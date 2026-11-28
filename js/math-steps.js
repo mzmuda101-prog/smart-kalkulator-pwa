@@ -768,7 +768,10 @@
         var alpha = nicePi(T.f === 'sin' ? Math.asin(a) : T.f === 'cos' ? Math.acos(a) : Math.atan(a));
         var fn = T.f === 'sin' ? Math.sin : T.f === 'cos' ? Math.cos : Math.tan;
         if (!alpha || alpha.d > 6n) throw new NotSupported(); // [EN] tylko wartości z tablicy (0, ±1/2, ±√2/2, ±√3/2, ±1, ±√3, ±√3/3)
-        steps.push({ label: 'Odczytuję kąt z tablicy', math: '⟦' + name + '(' + piText(alpha) + ')⟧ = ' + show(other, ctx), formula: { id: 'wartosci-trygonometryczne' } });
+        steps.push({ label: 'Odczytuję kąt z tablicy', math: '⟦' + name + '(' + piText(alpha) + ')⟧ = '
+            // [EN] S152: kąt spoza tablicy przez kąt z tablicy: sin(−π/6) = −sin(π/6), cos(2π/3) = −cos(π/3)
+            + (T.f !== 'cos' && alpha.n < 0n ? '−' + name + '(' + piText(neg(alpha)) + ') = ' : T.f === 'cos' && a < -1e-12 ? '−cos(' + piText(sub(ONE, alpha)) + ') = ' : '')
+            + show(other, ctx), formula: { id: 'wartosci-trygonometryczne' } });
         // [EN] serie rozwiązań dla argumentu u: {base, period} — wielokrotności π
         var TWO = R(2n), fams;
         if (T.f === 'tan') fams = [{ b: alpha, k: ONE }];
