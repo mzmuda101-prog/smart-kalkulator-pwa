@@ -865,14 +865,46 @@
                 dn.forEach(function (f) { den = C.cMul(den, C.cPow(C.atomExpr(f.b), K.neg(f.e))); });
                 var mult = fold(C.cMul(cb.D, C.cPow(den, K.neg(ONE))));
                 var prod = (C.isNumber(num) && K.eq(C.numberOf(num), ONE)) ? grp(mult) : isOne(mult) ? grp(num) : grp(num) + grp(mult);
-                parts.push({ minus: minus, prod: prod, ex: fold(C.expandExpr(C.cMul(num, mult))) });
+                parts.push({ minus: minus, prod: prod, num: num, mult: mult, ex: fold(C.expandExpr(C.cMul(num, mult))) });
             });
-        } catch (x) { return C.paren(cb.top) + '/' + grp(cb.D); }
+        } catch (x) { return { first: C.paren(cb.top) + '/' + grp(cb.D), mult: [], join: '' }; }
         var join = function (f) { return parts.map(function (q, i) { return (i ? (q.minus ? ' − ' : ' + ') : (q.minus ? '−' : '')) + f(q, i); }).join(''); };
-        var dText = grp(cb.D), rows = ['(' + join(function (q) { return q.prod; }) + ')/' + dText];
-        rows.push('(' + join(function (q, i) { return i && (q.minus || q.ex.length > 1) ? '(' + C.show(q.ex) + ')' : C.show(q.ex); }) + ')/' + dText);
-        rows.push(C.paren(cb.top) + '/' + dText);
-        return rows.filter(function (r, i) { return !i || bare(r) !== bare(rows[i - 1]); }).join(' = ');
+        // [EN] S164: pary kolorów — pierwszy iloczyn i jego wynik ⦃…⦄, drugi ⦅…⦆ (trzeci i dalsze bez koloru)
+        var tint = function (s, i) { return parts.length > 2 || i > 1 ? s : i ? '⦅' + s + '⦆' : '⦃' + s + '⦄'; };
+        var dText = grp(cb.D), topText = C.show(cb.top), out = { first: '(' + join(function (q, i) { return tint(q.prod, i); }) + ')/' + dText, mult: [], join: '', top: topText, D: dText };
+        var signed = function (list) { return list.map(function (s, i) { return !i ? s.replace(/^\+ /, '').replace(/^− /, '−') : ' ' + s; }).join(''); };
+        parts.forEach(function (q, i) {
+            var exT = C.show(q.ex);
+            if (bare(q.prod) === bare(exT)) return;
+            var flat = function (x) { return bare(C.show(x)) === bare(C.show(fold(C.expandExpr(x)))); };
+            var mid = flat(q.num) && flat(q.mult) ? signed([].concat.apply([], C.expandExpr(q.num).map(function (a) {
+                return C.expandExpr(q.mult).map(function (b) {
+                    var abs = function (x) { return C.show([x.c.n < 0n ? C.term(K.neg(x.c), x.fs) : x]); };
+                    return ((a.c.n < 0n) !== (b.c.n < 0n) ? '− ' : '+ ') + abs(a) + ' · ' + abs(b);
+                });
+            }))) + ' = ' : '';
+            // [EN] iloczyny policzone, jeszcze przed łączeniem: n² − 4n − n + 4 = n² − 5n + 4
+            var each = mid ? [].concat.apply([], C.expandExpr(q.num).map(function (a) { return C.expandExpr(q.mult).map(function (b) { var s = C.show(fold(C.cMul([a], [b]))); return s[0] === '−' ? '− ' + s.slice(1) : '+ ' + s; }); })) : [];
+            out.mult.push(tint(q.prod, i) + ' = ' + mid + (each.length > q.ex.length ? signed(each) + ' = ' : '') + tint(exT, i));
+        });
+        var closed = join(function (q, i) { var s = C.show(q.ex); return tint(i && q.minus && (q.ex.length > 1 || q.ex[0].c.n < 0n) ? '(' + s + ')' : s, i); });
+        var opened = parts.map(function (q, i) {
+            var s = C.show(q.ex), terms = [], d = 0, from = 0; // [EN] wyrazy w kolejności z zapisu, znak odwrócony po minusie
+            for (var k = 1; k < s.length; k++) {
+                if (s[k] === '(') d++; else if (s[k] === ')') d--;
+                else if (!d && (s.startsWith(' + ', k) || s.startsWith(' − ', k))) { terms.push(s.slice(from, k)); from = k + 1; k += 2; }
+            }
+            terms.push(s.slice(from));
+            terms = terms.map(function (x) {
+                var neg = x[0] === '−', body = x.replace(/^[+−] ?/, '');
+                return (neg !== q.minus ? '− ' : '+ ') + body;
+            });
+            return tint(i ? terms.join(' ') : signed(terms), i);
+        }).join(' ');
+        var plainT = function (s) { return bare(s).replace(/[⦃⦄⦅⦆\s]/g, ''); };
+        out.join = [closed, opened, topText].filter(function (r, i, all) { return !i || (plainT(r) !== plainT(all[i - 1]) || /\(/.test(all[i - 1]) && !/\(/.test(r)); }).join('\n= ');
+        if (plainT(closed) === plainT(opened) && !/\(/.test(closed)) out.join = [closed, topText].filter(function (r, i) { return !i || plainT(r) !== plainT(closed); }).join('\n= ');
+        return out;
     }
     var _curVar = 'x';
     var commonDenominator = {
@@ -888,7 +920,11 @@
             if (hasFracTerm(e, v)) {
                 var cb = combine(e);
                 out = C.cMul(cb.top, C.cPow(cb.D, K.neg(ONE)));
-                line(log, 'Sprowadzamy do wspólnego mianownika', C.show(e) + ' = ' + combineText(e, cb, v));
+                var ct = combineText(e, cb, v);
+                line(log, 'Sprowadzamy do wspólnego mianownika', C.show(e) + ' = ' + ct.first);
+                if (ct.mult.length) line(log, 'Wymnażamy licznik', ct.mult.join('\n'));
+                if (ct.join.indexOf('\n') > 0) line(log, 'Łączymy wyrazy podobne w liczniku', ct.join);
+                if (ct.join) line(log, 'Zapisujemy ułamek z policzonym licznikiem', limHead(v, t) + C.paren(cb.top) + '/' + ct.D);
             } else {
                 var only = e[0], rest = C.num(only.c), shown = '';
                 only.fs.forEach(function (f) {

@@ -220,6 +220,9 @@ Przy wierszach opartych o cytat z kroku nazwa kroku jest w kolumnie „krok”; 
 | S161 | równania | układy z ułamkami i dziesiętnymi (słaby uczeń 2026-11-28 wieczór) | różne | skok | powazna | x = −7/3/(−5/6) = 14/5 (dwuznaczna kreska), 4/1,75 = 16/7, 1/2x czyta się jak 1/(2x); „Porządkuję równania” z dymkiem o przenoszeniu, choć nic nie przenosi | (−7/3) : (−5/6) = 7/3 · 6/5; (1/2)x; dymek liczba-przy-x | zrobione 2026-11-28 (v1.05.93) |
 | S162 | reszta | rozłóż x^3 - 3x^2 - x + 3 (słaby uczeń 2026-11-28 wieczór) | 5 | zargon | powazna | „Składam całość” z dymkiem o x₁, x₂ i x² przy wielomianie 3. stopnia | Dymek skladanie-rozkladu | zrobione 2026-11-28 (v1.05.93) |
 | S163 | granice | lim x→1/2 1/(2x-1) | – | brak | powazna | Punkt jako ułamek nie jest czytany (x→0.5 działa); silnik trzyma punkt jako liczbę dziesiętną, więc 1/3 byłoby niedokładne | Punkt jako dokładny ułamek w całym silniku granic | do zrobienia |
+| S164 | granice | lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1)) (zrzut Mateusza 2026-11-28) | 2 | skok | powazna | Nawiasy wymnożone i odjęte w głowie | Mnożenie wyraz po wyrazie, opuszczony nawias po minusie, pary w dwóch kolorach | zrobione 2026-11-28 (v1.05.95; kolory tylko we wspólnym mianowniku — inne miejsca do rozważenia) |
+| S165 | różne | (słaby uczeń 2026-11-28 noc): g028, g121, e016, e048, z010-z014, trygonometria | różne | dlaczego-falszywe | powazna | Zdanie o „x na dole” przy n; „Opuszczam nawiasy” bez nawiasów; „Postać iloczynowa” przy 0,25(2x − 1)(2x + 1); cos(π) = −cos(0); brak reguły sin(−α) | Prawdziwe zdania, etykieta „Mnożę”, hasło o rozkładzie, reguły w zdaniu | zrobione 2026-11-28 (v1.05.95) |
+| S166 | różne | (słaby uczeń 2026-11-28 noc): g028 k3, g029/g030 ∛ i (2/3), g076 1/2, g077, g114 arcsin, g121 minus i 3, a018 litera u, e045-e049 ułamki | różne | skok | powazna | Raport `uczen-2026-11-28/uczen-noc.md` | jak w raporcie | do zrobienia |
 
 ## Lekka interaktywność (pomysły)
 

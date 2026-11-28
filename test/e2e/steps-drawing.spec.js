@@ -62,6 +62,23 @@ test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkac
   await expect(item.locator('.steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły');
 });
 
+test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę na 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.locator('#calcExpr').fill('lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1))');
+  await page.locator('#calcExplainTip').click();
+  const item = page.locator('#stepsView .steps-item', { has: page.locator('.steps-label', { hasText: 'Wymnażamy licznik' }) });
+  await expect(item.locator('[data-pair="a"]')).toHaveCount(2);
+  await expect(item.locator('[data-pair="b"]')).toHaveCount(2);
+  const color = (/** @type {string} */ p) => item.locator(`[data-pair="${p}"]`).first().evaluate(el => getComputedStyle(el).color);
+  expect(await color('a')).not.toBe(await color('b'));
+  await expect(item.locator('.steps-sr')).not.toContainText(/[⦃⦄⦅⦆]/);
+  const over = await page.locator('#stepsView .steps-item').evaluateAll(els => els.filter(el => [...el.querySelectorAll('.steps-chunk')]
+    .some(c => c.getBoundingClientRect().left + (c.classList.contains('is-wide') ? c.clientWidth : c.scrollWidth) > el.getBoundingClientRect().right)).length);
+  expect(over).toBe(0);
+});
+
 test('klawiatura: Tab do wzoru, Enter otwiera dymek', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_FORMULAS);

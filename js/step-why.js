@@ -68,7 +68,7 @@
             : 'Zmieniam znak na dole, żeby wyraz ze zmienną stał tam z plusem. Minus idzie na przód.'],
         [/^Wyłączam minus przed ułamek i skracam$/, 'Minus z mianownika idzie przed ułamek, a wspólny czynnik z góry i z dołu się skraca.'],
         [/^Wyłączam liczbę przed nawias$/, 'Wspólną liczbę wyłączam przed nawias, żeby było widać, który czynnik da się potem skrócić.'],
-        [/^Wyłączam liczbę ujemną przed nawias$/, 'Wyłączam liczbę z minusem, żeby w nawiasie $x$ stał na początku, tak jak na dole. Wtedy ten nawias da się skrócić.'],
+        [/^Wyłączam liczbę ujemną przed nawias$/, 'Wyłączam liczbę z minusem, żeby w nawiasie pierwszy wyraz stał z plusem. Z takim nawiasem łatwiej liczyć dalej.'],
         [/^Wyłączam liczbę przed nawias i zmieniam znaki$/, 'Wyłączam liczbę i zmieniam znak na górze i na dole, żeby w obu miejscach $x$ stał na początku. Wtedy widać wspólny czynnik.'],
         [/^Zmieniam znak licznika i mianownika$/, (_s, _t, c) => c.next && /sprzężenie/.test(c.next.label)
             ? 'Zmieniam znak na górze i na dole, bo zaraz pomnożę przez sprzężenie: $(a-b)(a+b)=a^{2}-b^{2}$. Dwa minusy się znoszą.'
@@ -174,6 +174,9 @@
             : c.next && /^(Wyłączamy|Wyciągamy|Pilnujemy znaku dla \w → )/.test(c.next.label) ? 'Po regule znowu wychodzi $\\frac{\\infty}{\\infty}$, więc dalej liczymy jak przy granicy w nieskończoności: wyłączamy najwyższą potęgę.'
             : c.next && !/^(Podstawiamy|Wynik)/.test(c.next.label) ? 'Po pochodnych ułamek nadal daje symbol nieoznaczony, więc przekształcamy go dalej.'
             : 'Pochodne licznika i mianownika są prostsze od nich samych i ich ułamek da się już policzyć.'],
+        [/^Wymnażamy licznik$/, 'Każdy wyraz z pierwszego nawiasu mnożę przez każdy wyraz z drugiego. Ten sam kolor to ten sam fragment w kolejnych krokach.'],
+        [/^Łączymy wyrazy podobne$/, (s) => / − ⦅?\(/.test(s.math) ? 'Minus przed nawiasem zmienia znak każdego wyrazu w środku. Potem łączę wyrazy z tą samą potęgą.' : 'Łączę wyrazy z tą samą potęgą.'],
+        [/^Zapisujemy ułamek z policzonym licznikiem$/, 'Mianownik się nie zmienił, więc w granicy podmieniam tylko licznik.'],
         [/^Sprowadzamy do wspólnego mianownika$/, 'Ułamki można dodać albo odjąć dopiero wtedy, gdy mają ten sam mianownik.'],
         [/^Zapisujemy oba wykładniki tak samo$/, 'Przerabiamy potęgi tak, żeby góra i dół ułamka miały nad sobą to samo.'],
         [/^Rozbijamy na dwie różnice$/, 'Dzielimy wyrażenie na dwie części, z których każda jest zwykłą różnicą pierwiastków.'],
@@ -266,7 +269,9 @@
             const m = /^⟦\w+\((−?)(\d*)π(?:\/(\d+))?\)⟧/.exec(s.math);
             const deg = m ? (m[1] ? -1 : 1) * 180 * Number(m[2] || 1) / Number(m[3] || 1) : null;
             const ang = m ? m[1].replace('−', '-') + (m[3] ? '\\frac{' + m[2] + '\\pi}{' + m[3] + '}' : m[2] + '\\pi') : '';
-            return 'Szukam kąta, dla którego funkcja daje tę wartość.' + (deg == null ? '' : ' Kąt $' + ang + '$ to ' + String(deg).replace('-', '−') + '°.');
+            const rule = /= −sin/.test(s.math) ? ' Korzystam z $\\sin(-\\alpha)=-\\sin\\alpha$.' : /= −tg/.test(s.math) ? ' Korzystam z $\\operatorname{tg}(-\\alpha)=-\\operatorname{tg}\\alpha$.'
+                : /= −cos/.test(s.math) ? ' Korzystam z $\\cos(\\pi-\\alpha)=-\\cos\\alpha$.' : '';
+            return 'Szukam kąta, dla którego funkcja daje tę wartość.' + (deg == null ? '' : ' Kąt $' + ang + '$ to ' + String(deg).replace('-', '−') + '°.') + rule;
         }],
         [/^Zapisuję wszystkie rozwiązania$/, (s, _t, c) => / lub /.test(s.math)
             ? (s.trig === 'sin' ? 'Sinus ma tę samą wartość dla kąta $\\alpha$ i $\\pi-\\alpha$, a potem powtarza się co $2\\pi$. Litera $k$ to dowolna liczba całkowita.'

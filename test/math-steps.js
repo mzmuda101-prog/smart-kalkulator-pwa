@@ -537,7 +537,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     const M = (q, i) => (i == null ? S.run(q).explain.steps : S.run(q).explain.methods[i].steps), has = (st, m) => st.some(x => x.math === m || x.math.split('\n').includes(m));
     const g = M('rozwiąż x + y + z = 6, 2x - y + z = 3, x + 2y - z = 2');
     ok('S158: 2 · I z tym samym znakiem co w „II − 2 · I”', has(g, '2 · I:  2x + 2y + 2z = 12') && !g.some(x => x.math.includes('−2 · I:')), g[1].math);
-    ok('S160: 4ˣ = (2²)ˣ = (2ˣ)²', M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math.startsWith('4^x = (2²)^x = ⟦(2^x)²⟧'), M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math);
+    ok('S160: 4ˣ = (2²)ˣ = (2ˣ)²', M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math.startsWith('4^x = (2²)^x = 2^(2x) = ⟦(2^x)²⟧'), M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math);
     const f = 'rozwiąż x/2 + y/3 = 2, x - y = 1', d = 'rozwiąż 0.5x + y = 2, x - 1.5y = 1';
     ok('S161: (1/2)x w podstawieniu', has(M(f, 0), '⟦(1/2)x + (1/3)(x − 1)⟧ = 2'), M(f, 0).map(x => x.math));
     ok('S161: 1/2 · 14/5 + (1/3)y', has(M(f, 1), '1/2 · 14/5 + (1/3)y = 2'), M(f, 1).map(x => x.math));
@@ -555,10 +555,21 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     const E = q => S.run(q).explain, whys = (q, re) => E(q).steps.map((x, i) => re.test(x.label) ? W.whyFor(x, E(q).title, E(q), i) : '').filter(Boolean), M = q => E(q).steps.map(x => x.math);
     ok('S152: kąt w stopniach', /45°/.test(whys('rozwiąż cos(x) = sqrt(2)/2', /tablicy/)[0]), whys('rozwiąż cos(x) = sqrt(2)/2', /tablicy/));
     ok('S152: sin(−π/6) = −sin(π/6)', M('rozwiąż sin(x) = -1/2').includes('⟦sin(−π/6)⟧ = −sin(π/6) = −1/2'), M('rozwiąż sin(x) = -1/2'));
-    ok('S152: cos(2π/3) = −cos(π/3)', M('rozwiąż cos(x) = -1/2').includes('⟦cos(2π/3)⟧ = −cos(π/3) = −1/2'), M('rozwiąż cos(x) = -1/2'));
+    ok('S152: cos(2π/3) = −cos(π/3)', M('rozwiąż cos(x) = -1/2').includes('⟦cos(2π/3)⟧ = cos(π − π/3) = −cos(π/3) = −1/2'), M('rozwiąż cos(x) = -1/2'));
     ok('S152: tg(−π/3) = −tg(π/3)', M('rozwiąż tg(x) = -sqrt(3)').includes('⟦tg(−π/3)⟧ = −tg(π/3) = −√3'), M('rozwiąż tg(x) = -sqrt(3)'));
     ok('S152: okres π przy cos x = 0', /π\/2|frac\{\\pi\}\{2\}/.test(whys('rozwiąż cos(x) = 0', /wszystkie/)[0]) && /zerem/.test(whys('rozwiąż cos(x) = 0', /wszystkie/)[0]), whys('rozwiąż cos(x) = 0', /wszystkie/));
     ok('S152: jedna seria przy sin x = 1', /raz/.test(whys('rozwiąż sin(x) = 1', /wszystkie/)[0]), whys('rozwiąż sin(x) = 1', /wszystkie/));
+}
+// ── S165: uczeń 2026-11-28 noc ──
+{
+    const W = require(require('path').join(__dirname, '..', 'js', 'step-why.js'));
+    const E = q => S.run(q).explain, M = q => E(q).steps.map(x => x.math), w = (q, re) => { const e = E(q), i = e.steps.findIndex(x => re.test(x.label)); return W.whyFor(e.steps[i], e.title, e, i); };
+    ok('S165: cos(π) = −1 wprost', M('rozwiąż cos(x) = -1').includes('⟦cos(π)⟧ = −1'), M('rozwiąż cos(x) = -1'));
+    ok('S165: reguła kąta ujemnego w zdaniu', /sin\(-\\alpha\)=-\\sin\\alpha/.test(w('rozwiąż sin(x) = -1/2', /tablicy/)) && /cos\(\\pi-\\alpha\)=-\\cos\\alpha/.test(w('rozwiąż cos(x) = -1/2', /tablicy/)), [w('rozwiąż sin(x) = -1/2', /tablicy/), w('rozwiąż cos(x) = -1/2', /tablicy/)]);
+    const second = E('rozłóż x^2-0.25').methods[1].steps;
+    ok('S165: 0,25(2x − 1)(2x + 1) bez hasła o (x − x₁)', second.find(x => x.label === 'Składam całość').formula.id === 'skladanie-rozkladu', second.map(x => x.formula));
+    ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę' && x.math === '7/5 + (1/3)y = 2') && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
+    ok('S165: 0,25 = 0,5 · 0,5', second[second.length - 1].math.startsWith('0,25 = 0,5 · 0,5\n'), second[second.length - 1].math);
 }
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

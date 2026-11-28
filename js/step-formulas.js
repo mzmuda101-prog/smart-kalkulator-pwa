@@ -1289,6 +1289,7 @@
         const rhs = step.math.split(' = ').pop() || '';
         const groups = rhs.match(/\([^()]*\)/g) || [];
         if (/[³⁴⁵⁶⁷⁸⁹]/.test(step.math.split(' = ')[0])) return false; // [EN] S162: hasło mówi o trójmianie (x₁, x₂, a przy x²)
+        if (groups.some(g => /^\(−?[\d(]/.test(g))) return false; // [EN] S165: (2x − 1) to nie (x − x₁)
         return groups.every(g => !/[²³⁴⁵⁶⁷⁸⁹^]/.test(g)) && /^[−-]?[\d,]*x?$/.test(rhs.replace(/\([^()]*\)[²³⁴⁵⁶⁷⁸⁹]*/g, '').trim());
     }
 
@@ -1378,7 +1379,9 @@
         { re: /^Wartość bezwzględna nie jest ujemna$/, id: 'wartosc-bezwzgledna' },
         // [EN] układ zależny: jedno równanie to drugie pomnożone przez liczbę
         { re: /^(Lewe strony są proporcjonalne|Prawe strony też — to jedno równanie)$/, id: 'obie-strony' },
-        { re: /^Wymnażam nawiasy$/, id: 'opuszczanie-nawiasow' },
+        { re: /^(Wymnażam nawiasy|Wymnażamy licznik)$/, id: 'opuszczanie-nawiasow' },
+        { re: /^Łączymy wyrazy podobne w liczniku$/, id: 'wyrazy-podobne' },
+        { re: /^Zapisujemy ułamek z policzonym licznikiem$/, id: 'wspolny-mianownik' },
         { re: /^Wyznaczam miejsca zerowe$/, id: 'iloczyn-rowny-zero' },
         { re: /^(Liczę W[a-z] i W[a-z]|Dzielę przez W)$/, id: 'cramer' },
         { re: /^Mnożę(, potęguję i redukuję wyrazy podobne| i potęguję)$/, id: 'kolejnosc-dzialan' },
