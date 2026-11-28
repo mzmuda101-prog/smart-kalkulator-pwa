@@ -172,12 +172,17 @@
             : 'To przygotowanie do następnego kroku: tam przed nawias trafi $\\sqrt{-x}$.'],
         [/^Korzystamy ze znanej granicy$/, 'Dopasowujemy wyrażenie do kształtu ze wzoru, nie zmieniając jego wartości.'],
         [/^Kolorowy ułamek dąży do 1$/, 'Kolorowa część wyrażenia dąży do 1, więc w iloczynie zostaje sama reszta.'],
-        [/^Reguła de l'Hospitala$/, (_s, _t, c) => c.prev && /^Reguła de l'Hospitala$/.test(c.prev.label)
-            ? 'Po pierwszym razie znowu wychodzi symbol nieoznaczony, więc stosujemy regułę drugi raz.'
-            // [EN] zdanie „da się już policzyć” tylko wtedy, gdy następny krok to podstawienie
-            : c.next && /^(Wyłączamy|Wyciągamy|Pilnujemy znaku dla \w → )/.test(c.next.label) ? 'Po regule znowu wychodzi $\\frac{\\infty}{\\infty}$, więc dalej liczymy jak przy granicy w nieskończoności: wyłączamy najwyższą potęgę.'
-            : c.next && !/^(Podstawiamy|Wynik)/.test(c.next.label) ? 'Po pochodnych ułamek nadal daje symbol nieoznaczony, więc przekształcamy go dalej.'
-            : 'Pochodne licznika i mianownika są prostsze od nich samych i ich ułamek da się już policzyć.'],
+        [/^Liczę pochodne licznika i mianownika$/, (s) => / · \(.*\)′/.test(s.math) ? 'Każdą pochodną biorę z tablicy, a przy funkcji złożonej mnożę jeszcze przez pochodną środka.'
+            : 'Liczę osobno pochodną licznika i pochodną mianownika, wzory biorę z tablicy pochodnych.'],
+        [/^Reguła de l'Hospitala$/, (_s, _t, c) => {
+            // [EN] S134: między regułą a następnym krokiem stoi teraz „Liczę pochodne…” — patrzę o krok dalej
+            const skip = (x, d) => x && /^Liczę pochodne licznika/.test(x.label) ? c.steps[c.steps.indexOf(x) + d] : x;
+            const prev = skip(c.prev, -1), next = skip(c.next, 1);
+            if (prev && /^Reguła de l'Hospitala$/.test(prev.label)) return 'Po pierwszym razie znowu wychodzi symbol nieoznaczony, więc stosujemy regułę drugi raz.';
+            if (next && /^(Wyłączamy|Wyciągamy|Pilnujemy znaku dla \w → )/.test(next.label)) return 'Po regule znowu wychodzi $\\frac{\\infty}{\\infty}$, więc dalej liczymy jak przy granicy w nieskończoności: wyłączamy najwyższą potęgę.';
+            if (next && !/^(Podstawiamy|Wynik)/.test(next.label)) return 'Po pochodnych ułamek nadal daje symbol nieoznaczony, więc przekształcamy go dalej.';
+            return 'Po pochodnych w punkcie nie wychodzi już symbol nieoznaczony, więc ułamek da się już policzyć.'; // [EN] „prostsze” było fałszem przy arcsin
+        }],
         [/^Wymnażamy licznik$/, 'Każdy wyraz z pierwszego nawiasu mnożę przez każdy wyraz z drugiego. Ten sam kolor to ten sam fragment w kolejnych krokach.'],
         [/^Łączymy wyrazy podobne$/, (s) => / − ⦅?\(/.test(s.math) ? 'Minus przed nawiasem zmienia znak każdego wyrazu w środku. Potem łączę wyrazy z tą samą potęgą.' : 'Łączę wyrazy z tą samą potęgą.'],
         [/^Zapisujemy ułamek z policzonym licznikiem$/, 'Mianownik się nie zmienił, więc w granicy podmieniam tylko licznik.'],
@@ -388,7 +393,7 @@
         [/^Rozpoznaję iloczyn$/, 'Nazywam obie części literami $u$ i $v$, żeby potem łatwo wstawić je do wzoru.'],
         [/^Rozpoznaję iloraz$/, 'Funkcja to ułamek: licznik nazywam $u$, mianownik $v$, żeby użyć wzoru na pochodną ilorazu.'],
         [/^Wstawiam do wzoru$/, 'Mam już $u$, $v$ i ich pochodne. Wstawiam je do wzoru w tej samej kolejności co we wzorze.'],
-        [/^Liczę pochodną złożoną$/, (s) => s.outer ? 'Cały nawias zastępuję jedną literą $u$. Wtedy widać, jaki wzór z tablicy pasuje do części zewnętrznej.' : 'W środku nie stoi samo $x$, tylko dłuższe wyrażenie, więc sama tablica nie wystarczy.'],
+        [/^Liczę pochodną złożoną$/, (s) => s.outer ? 'Cały nawias zastępuję jedną literą $' + ((/^([a-z]) = /.exec(s.math) || [0, 'u'])[1]) + '$. Wtedy widać, jaki wzór z tablicy pasuje do części zewnętrznej.' : 'W środku nie stoi samo $x$, tylko dłuższe wyrażenie, więc sama tablica nie wystarczy.'],
         [/^Liczę pochodną każdego wyrazu$|^Rozbijam na sumę pochodnych$/, 'Pochodną sumy liczymy wyraz po wyrazie, a pochodna stałej to 0.'],
         [/^Stała zostaje przed pochodną$/, 'Czynnik bez zmiennej, po której liczę pochodną, odsuwam na bok. Inna litera też jest takim czynnikiem.'],
         [/^Mnożę przez pochodną środka$/, 'Kończę wzór na funkcję złożoną: wstawiam policzoną pochodną środka i mnożę.'],

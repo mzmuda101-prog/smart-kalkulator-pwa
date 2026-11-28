@@ -438,7 +438,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
         && m[1].steps[m[1].steps.length - 1].math === m[0].steps[m[0].steps.length - 1].math && m[1].steps[m[1].steps.length - 1].final, m && m[1].steps);
     ok('sposoby: 9a — sprzężenie i de l\'Hospital', JSON.stringify(names('lim x→5 (x-5)/(3-sqrt(x+4))')) === JSON.stringify(['Sprzężenie', "de l'Hospital"]), names('lim x→5 (x-5)/(3-sqrt(x+4))'));
     // S25: pochodna pierwiastka z wielomianu — regułą łańcuchową, potem wyliczony środek, potem uproszczenie; po jednej postaci w wierszu
-    const hosp = q => { const ex = run(q).explain; const mm = ex.methods || [{ label: '', steps: ex.steps }]; const st = (mm.find(x => x.label === "de l'Hospital") || mm[0]).steps.find(x => x.label === "Reguła de l'Hospitala"); return st && st.math; };
+    const hosp = q => { const ex = run(q).explain; const mm = ex.methods || [{ label: '', steps: ex.steps }]; const st = (mm.find(x => x.label === "de l'Hospital") || mm[0]).steps; const i = st.findIndex(x => x.label === "Reguła de l'Hospitala"); return i < 0 ? undefined : st[i].math + (st[i + 1] && st[i + 1].label === 'Liczę pochodne licznika i mianownika' ? '\n= ' + st[i + 1].math : ''); }; // [EN] S134: reguła i pochodne to dwa kroki
     const inOrder = (m, parts) => m && parts.every((p, i) => m.includes(p) && (!i || m.indexOf(p) > m.indexOf(parts[i - 1])));
     const h9 = hosp('lim x→5 (x-5)/(3-sqrt(x+4))'), hg79 = hosp('lim x→1 (∜(x+15)-2)/(x^2-5x+4)');
     ok('S25: 9a √(x+4) — łańcuchowo, · 1, bez ukrytego uproszczenia (S133)', inOrder(h9, ['1/(2√(x + 4)) · (x + 4)′', '1/(2√(x + 4)) · 1', '(−1)/(1/(2√(x + 4)))']), h9);
@@ -860,7 +860,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
     const h = all('lim x→0 (x - sin(x))/x^3');
     ok('S166: bez wiersza z samym minusem', !h.some(m => m.includes('−(cos(x) − 1)')), h);
-    ok('S166: drugi de l\'Hospital na tym, co wyszło', h.includes('lim(x→0) ⟦(1 − cos(x))′/(3x²)′⟧') && h.includes('= lim(x→0) (sin(x))/(6x)'), h);
+    ok('S166: drugi de l\'Hospital na tym, co wyszło', h.includes('lim(x→0) ⟦(1 − cos(x))′/(3x²)′⟧') && h.includes('lim(x→0) (sin(x))/(6x)'), h);
     ok('S166: 2(…) w mianowniku pokazane', all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').includes('8x³ + 12x² − 6x − 10 = 2(4x³ + 6x² − 3x − 5)'));
     const c = all('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))');
     ok('S166: liczba spod pierwiastka', c.includes('8n³ − 4n² = 4(2n³ − n²)'), c);
@@ -872,8 +872,8 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 {
     const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
     const a = all('lim x→0 arcsin(2x)/x');
-    ok('S166: pochodna arcsin z łańcuchem', a.includes('= lim(x→0) (1/√(1 − (2x)²) · (2x)′)/(1)'), a);
-    ok('S166: pochodna arctg z łańcuchem', all('lim x→0 arctg(3x)/x').includes('= lim(x→0) (1/((3x)² + 1) · (3x)′)/(1)'), all('lim x→0 arctg(3x)/x'));
+    ok('S166: pochodna arcsin z łańcuchem', a.includes('lim(x→0) (1/√(1 − (2x)²) · (2x)′)/(1)'), a);
+    ok('S166: pochodna arctg z łańcuchem', all('lim x→0 arctg(3x)/x').includes('lim(x→0) (1/((3x)² + 1) · (3x)′)/(1)'), all('lim x→0 arctg(3x)/x'));
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js')), e = S.run('lim x→0 (1-cos(x))/x^2').explain, i = e.steps.findIndex(x => x.label === 'Wyłączam minus przed ułamek');
     ok('S166: minus z licznika — prawdziwe zdanie', /licznik/.test(W.whyFor(e.steps[i], 'Granica', e, i)), W.whyFor(e.steps[i], 'Granica', e, i));
     const g = all('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)');
@@ -889,6 +889,30 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S163: x → −2/3 z minusem', !!S.run('lim x→-2/3 (3x+2)/(9x^2-4)') && S.run('lim x→-2/3 (3x+2)/(9x^2-4)').text === '−1/4', S.run('lim x→-2/3 (3x+2)/(9x^2-4)') && S.run('lim x→-2/3 (3x+2)/(9x^2-4)').text);
     const all = q2 => (S.run(q2).explain.methods || [{ steps: S.run(q2).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
     ok('S166: dwójka zostaje w mianowniku, potem 1/2 przed ułamkiem', all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').includes('lim(x→−1) (9x + 7)(x + 1)/(2(x + 1)(4x² + 2x − 5)) = lim(x→−1) (1/2)(9x + 7)(x + 1)/((x + 1)(4x² + 2x − 5))'), all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').filter(m => /1\/2/.test(m)));
+}
+// ── S134, S139 ──
+{
+    const st = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps);
+    const a = st('lim n→∞ (8n^5+2n^3+n^2+3)/(4n^5+3n^4+7n+5)').find(x => /^Wyłączamy n⁵/.test(x.label)) || {};
+    ok('S139: dzielenie wyraz po wyrazie w liczniku', (a.math || '').includes('8n⁵ + 2n³ + n² + 3 = n⁵(8n⁵/n⁵ + 2n³/n⁵ + n²/n⁵ + 3/n⁵) = n⁵(8 + 2/n² + 1/n³ + 3/n⁵)'), a.math);
+    ok('S139: i w mianowniku', (a.math || '').includes('4n⁵ + 3n⁴ + 7n + 5 = n⁵(4n⁵/n⁵ + 3n⁴/n⁵ + 7n/n⁵ + 5/n⁵) = n⁵(4 + 3/n + 7/n⁴ + 5/n⁵)'), a.math);
+    ok('S139: minus w środku', ((st('lim n→∞ (2n^2-3n+1)/(5n^2+4)').find(x => /^Wyłączamy n²/.test(x.label)) || {}).math || '').includes('2n² − 3n + 1 = n²(2n²/n² − 3n/n² + 1/n²) = n²(2 − 3/n + 1/n²)'));
+    const h = st('lim x→0 (x - sin(x))/x^3'), i1 = h.findIndex(x => x.label === "Reguła de l'Hospitala");
+    ok('S134: reguła osobno, pochodne osobno z dymkiem tablicy', h[i1].math === 'lim(x→0) ⟦(x − sin(x))′/(x³)′⟧' && h[i1 + 1].label === 'Liczę pochodne licznika i mianownika'
+        && h[i1 + 1].formula && h[i1 + 1].formula.id === 'tablica-pochodnych', h.slice(i1, i1 + 2));
+    const z = st('lim x→0 arcsin(2x)/x'), i2 = z.findIndex(x => x.label === 'Liczę pochodne licznika i mianownika');
+    ok('S134: przy łańcuchu dymek pochodnej złożonej', i2 > 0 && z[i2].formula.id === 'pochodna-zlozona', z[i2]);
+    const p = st('lim x→4 (x^2-6x+8)/(3x^2-10x-8)'), i3 = p.findIndex(x => x.label === 'Liczę pochodne licznika i mianownika');
+    ok('S134: wielomiany — dymek pochodnej potęgi', i3 > 0 && p[i3].formula.id === 'pochodna-potegi', p[i3]);
+}
+// ── uczeń 2026-11-29 ──
+{
+    const st = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps), ms = q => st(q).flatMap(x => x.math.split('\n'));
+    ok('S139: liczba przed nawiasem zostaje po lewej', ms('lim n→∞ ((n+4)/n)^(n+5)').includes('4(n + 5) = 4n(n/n + 5/n) = 4n(1 + 5/n)'), ms('lim n→∞ ((n+4)/n)^(n+5)'));
+    ok('S139: bez wiersza, gdy liczba przeszła z licznika', !ms('lim n→∞ (ln(2n+1)-ln(2n+6))').some(m => /^\(?n \+ 3\)? = /.test(m)), ms('lim n→∞ (ln(2n+1)-ln(2n+6))'));
+    ok('S134: wzór z tablicy w kroku pochodnych', ms('lim x→0 arcsin(2x)/x').includes('(arcsin(u))′ = 1/√(1 − u²),  u = 2x'), ms('lim x→0 arcsin(2x)/x'));
+    const W = require(path.join(__dirname, '..', 'js', 'step-why.js')), e = S.run('pochodna x^2*sin(2x)').explain, k = e.steps.findIndex(x => x.label === 'Liczę pochodną złożoną');
+    ok('S122: zdanie mówi o literze t', /\$t\$/.test(W.whyFor(e.steps[k], e.title, e, k)), W.whyFor(e.steps[k], e.title, e, k));
 }
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
