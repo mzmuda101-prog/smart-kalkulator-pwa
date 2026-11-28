@@ -965,7 +965,28 @@
                 var partsD = viewOrder(F).map(function (t) { return grpT(dTerm(t, v, null)); });
                 rowsD.push(partsD.map(function (x, i) { return !i ? x : x[0] === '−' ? ' − ' + x.slice(1) : ' + ' + x; }).join('') + ' = ' + show(dF));
             }
-            if (rowsD.length && show(dF) !== show(e)) rowsD.push(show(dF) + ' = ' + show(e));
+            if (rowsD.length && show(dF) !== show(e)) {
+                // [EN] dwa ułamki na wspólnym mianowniku: 1/(2(x − 1)) − 1/(2(x + 1)) = (2(x + 1) − 2(x − 1))/(4(x − 1)(x + 1)) = … (S121)
+                var common = '';
+                try {
+                    if (dF.length === 2) {
+                        var parts2 = dF.map(function (t) {
+                            var up = [], down = [];
+                            t.fs.forEach(function (f) { (f.e.n < 0n ? down : up).push(f.e.n < 0n ? { b: f.b, e: neg(f.e) } : f); });
+                            return { N: [term(R(t.c.n), up)], D: [term(R(t.c.d), down)] };
+                        });
+                        if (parts2.every(function (q) { return hasVar(q.D, v); })) {
+                            var D1 = parts2[0].D, D2 = parts2[1].D, a1 = cMul(parts2[0].N, D2), a2 = cMul(parts2[1].N, D1);
+                            var a2s = show(a2), top = show(a1) + (a2s[0] === '−' ? ' − ' + a2s.slice(1) : ' + ' + a2s);
+                            var numE = expandExpr(cAdd(a1, a2)), denE = expandExpr(cMul(D1, D2));
+                            var check2 = cMul(numE, cPow(denE, neg(ONE)));
+                            if (show(check2) === show(e) || Math.abs(evalExpr(check2, { x: 1.37, t: 1.37, u: 1.37 }) - evalExpr(e, { x: 1.37, t: 1.37, u: 1.37 })) < 1e-9)
+                                common = ' = (' + top + ')/(' + show(cMul(D1, D2)) + ')' + (function () { var q = paren(numE) + '/(' + show(denE) + ')', np = function (x) { return x.replace(/[()]/g, ''); }; return np(q) === np(show(e)) ? '' : ' = ' + q; })();
+                        }
+                    }
+                } catch (x2) { common = ''; }
+                rowsD.push(show(dF) + common + ' = ' + show(e));
+            }
             // [EN] (x)′ = 1, (1)′ = 0, (x + 1)′ = 1 + 0 = 1 → jeden wiersz (x + 1)′ = 1; bez wierszy „A = A” (S123)
             var SUMD = /^(\([^()]*\)′) = −?\d+(?: [+−] \d+)+ = (−?\d+)$/, TRIV = /^\((−?\d+|[a-z])\)′ = [01]$/;
             rowsD = rowsD.filter(function (r) { var sd = r.split(' = '); return !(sd.length === 2 && sd[0] === sd[1]); });

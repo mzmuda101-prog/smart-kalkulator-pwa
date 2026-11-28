@@ -456,6 +456,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S140: g015 — zera wstawione, skąd 1/6', !!w && w.math.includes('(6∜(1 + 0) + 0 + 0 + 0 + 0)') && w.math.endsWith('1/6 · n^(1/12) → +∞'), w); }
     { const m = S.run('lim n→∞ ((5n+7)/(5n-8))^n').explain.methods.find(x => x.label === 'Wzór skrócony');
       ok('S141: f − 1 na wspólnym mianowniku', !!m && m.steps[1].math.startsWith('(5n + 7)/(5n − 8) − 1 = ((5n + 7) − (5n − 8))/(5n − 8) = 15/(5n − 8)\n'), m && m.steps[1]); }
+    ok('S136: 8^(2/3) = (∛8)² = 2² = 4 pod krokiem', S.run('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)').explain.methods.some(m => m.steps.some(x => x.math.includes('\n8^(2/3) = (∛8)² = 2² = 4'))));
     ok('sposoby: ∛ — różnica sześcianów, nie sprzężenie', names('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)')[0] === 'Różnica sześcianów', names('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)'));
     ok('sposoby: bez symbolu nieoznaczonego — jeden sposób, bez przełącznika', names('lim x→2 (x+1)/(x+3)').length === 0);
     // etap 1 sposobów (spec 2026-11-23-sposoby-design.md): 1^∞ — wzór skrócony, ∞/∞ — de l'Hospital
