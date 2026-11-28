@@ -549,5 +549,16 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S161: x/2 → (1/2)x to nie przenoszenie', M(f, 0)[1].label === 'Zapisuję ułamki przy niewiadomych jako liczby' && M(f, 0)[1].formula.id === 'liczba-przy-x' && S.run('rozwiąż x = 2y, x + y = 9').explain.steps[1].label === 'Porządkuję równania', M(f, 0)[1]);
     ok('S162: trzy nawiasy → hasło o wielomianie', M('rozłóż x^3 - 3x^2 - x + 3').pop().formula.id === 'skladanie-rozkladu' && M('rozłóż 2x^2-8').pop().formula.id === 'postac-iloczynowa');
 }
+// ── S152: trygonometria ──
+{
+    const W = require(require('path').join(__dirname, '..', 'js', 'step-why.js'));
+    const E = q => S.run(q).explain, whys = (q, re) => E(q).steps.map((x, i) => re.test(x.label) ? W.whyFor(x, E(q).title, E(q), i) : '').filter(Boolean), M = q => E(q).steps.map(x => x.math);
+    ok('S152: kąt w stopniach', /45°/.test(whys('rozwiąż cos(x) = sqrt(2)/2', /tablicy/)[0]), whys('rozwiąż cos(x) = sqrt(2)/2', /tablicy/));
+    ok('S152: sin(−π/6) = −sin(π/6)', M('rozwiąż sin(x) = -1/2').includes('⟦sin(−π/6)⟧ = −sin(π/6) = −1/2'), M('rozwiąż sin(x) = -1/2'));
+    ok('S152: cos(2π/3) = −cos(π/3)', M('rozwiąż cos(x) = -1/2').includes('⟦cos(2π/3)⟧ = −cos(π/3) = −1/2'), M('rozwiąż cos(x) = -1/2'));
+    ok('S152: tg(−π/3) = −tg(π/3)', M('rozwiąż tg(x) = -sqrt(3)').includes('⟦tg(−π/3)⟧ = −tg(π/3) = −√3'), M('rozwiąż tg(x) = -sqrt(3)'));
+    ok('S152: okres π przy cos x = 0', /π\/2|frac\{\\pi\}\{2\}/.test(whys('rozwiąż cos(x) = 0', /wszystkie/)[0]) && /zerem/.test(whys('rozwiąż cos(x) = 0', /wszystkie/)[0]), whys('rozwiąż cos(x) = 0', /wszystkie/));
+    ok('S152: jedna seria przy sin x = 1', /raz/.test(whys('rozwiąż sin(x) = 1', /wszystkie/)[0]), whys('rozwiąż sin(x) = 1', /wszystkie/));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

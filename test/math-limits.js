@@ -826,5 +826,16 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S137: n² z potęgi 2/3', ms(c3).includes('(n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = n²(1 + 8/n)^(2/3)'), ms(c3));
     ok('S159: bez podwójnych nawiasów', !ms('lim n→∞ (ln(2n+1)-ln(2n+6))').some(m => m.includes('((1 + 3/n))')) && ms('lim n→∞ (ln(2n+1)-ln(2n+6))').includes('lim(n→∞) n(2 + 1/n)/(2n(1 + 3/n))'), ms('lim n→∞ (ln(2n+1)-ln(2n+6))'));
 }
+// ── S135, S142 ──
+{
+    const E = q => S.run(q).explain, all = q => (E(q).methods || [{ steps: E(q).steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const h = all('lim x→0 (x - sin(x))/x^3');
+    ok('S135: po pochodnych znowu 0/0 z rachunkiem', h.includes('1 − cos(0) = 1 − 1 = 0') && h.includes('3 · 0² = 0'), h);
+    ok('S135: bez dwóch takich samych sposobów', !E('lim x→0 (x - sin(x))/x^3').methods, (E('lim x→0 (x - sin(x))/x^3').methods || []).map(m => m.label));
+    ok('S135: wielomiany po pochodnych', all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').includes('9 · (−1)² + 16 · (−1) + 7 = 9 − 16 + 7 = 0'));
+    const b = all('lim n→∞ ((2n^2+3)^2(5n+2)^5(n+6))/((4n^3+5)^3(3n+7)^2)');
+    ok('S142: potęgi osobno', b.includes('2² · 5⁵ = 4 · 3125 = 12500') && b.includes('3² · 4³ = 9 · 64 = 576'), b);
+    ok('S142: skracanie przez 4', b.includes('12500/576 = (4 · 3125)/(4 · 144) = 3125/144'), b);
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

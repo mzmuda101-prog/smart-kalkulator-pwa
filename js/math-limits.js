@@ -343,6 +343,20 @@
             if (out.indexOf(row) < 0 && math.indexOf(row) < 0) out.push(row);
             return m;
         });
+        // [EN] S142: 2² · 5⁵ = 4 · 3125 = 12500 i 12500/576 = (4 · 3125)/(4 · 144) = 3125/144 pod krokiem
+        var DIG = '⁰¹²³⁴⁵⁶⁷⁸⁹', add = function (row) { if (out.indexOf(row) < 0) out.push(row); };
+        if (/^→/.test(math)) {
+            math.replace(/(?<![\d)^])\d+[²³⁴⁵⁶⁷⁸⁹](?: · \d+[²³⁴⁵⁶⁷⁸⁹])+/g, function (m) {
+                var vals = m.split(' · ').map(function (x) { return Math.pow(Number(x.slice(0, -1)), DIG.indexOf(x.slice(-1))); }), prod = vals.reduce(function (p, x) { return p * x; }, 1);
+                if (prod > 100 && prod < 1e12) add(m + ' = ' + vals.join(' · ') + ' = ' + prod);
+                return m;
+            });
+            math.replace(/(?<![\d,^])(\d{3,})\/(\d{2,})(?![\d,])/g, function (m, p, q) {
+                var a = Number(p), b = Number(q), g = a, r = b; while (r) { var tmp = g % r; g = r; r = tmp; }
+                if (g > 1 && a < 1e12) add(m + ' = (' + g + ' · ' + a / g + ')/(' + g + ' · ' + b / g + ') = ' + a / g + (b / g === 1 ? '' : '/' + b / g));
+                return m;
+            });
+        }
         return out.length ? math + '\n' + out.join('\n') : math;
     }
     function singleParens(s) { // [EN] S159: 2n((1 + 3/n)) → 2n(1 + 3/n)
@@ -1571,6 +1585,13 @@
                     line(log, 'Podstawiamy ' + v + ' = ' + targetText({ at: t.at, src: t.src, side: 0 }), H + rawT + ' = ' + plugSteps(out, v, t, direct, rawT).join(' = '));
                     return { kind: 'num', e: direct };
                 }
+                // [EN] S135: „znowu 0/0” z rachunkiem: liczba wstawiona do obu pochodnych
+                if (log && aN && aD && !C.hasVar(aN, v) && !C.hasVar(aD, v) && Math.abs(vN) < 1e-12 && Math.abs(vD) < 1e-12)
+                    log[log.length - 1].math += [[dN, aN], [dD, aD]].map(function (x) {
+                        var ch = plugSteps(x[0], v, t, x[1]), known = ch[0].replace(/cos\(0\)/g, '1').replace(/(?:arcsin|arctg|sin|tg)\(0\)/g, '0'); // [EN] 1 − cos(0) = 1 − 1 = 0
+                        if (known !== ch[0] && known !== ch[1]) ch.splice(1, 0, known);
+                        return '\n' + ch.join(' = ');
+                    }).join('');
                 return limitOf(out, v, t, log, depth);
             } finally { _lhCount--; }
         }
@@ -1785,7 +1806,7 @@
                     var cube = steps.some(function (s) { return s.formula && s.formula.id === 'roznica-szescianow'; });
                     var fourth = steps.some(function (s) { return s.formula && s.formula.id === 'roznica-czwartych'; });
                     var name = cube ? 'Różnica sześcianów' : fourth ? 'Różnica czwartych potęg' : METHOD[first];
-                    res.explain.methods = [{ label: name, steps: steps }, { label: "de l'Hospital", steps: alt }];
+                    if (JSON.stringify(alt.map(function (x) { return x.math; })) !== JSON.stringify(steps.map(function (x) { return x.math; }))) res.explain.methods = [{ label: name, steps: steps }, { label: "de l'Hospital", steps: alt }]; // [EN] S135: bez dwóch identycznych
                 }
             } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
             finally { _prefer = null; _budget = Infinity; }

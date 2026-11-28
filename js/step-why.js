@@ -262,13 +262,20 @@
         [/^Odrzucam fałszywe rozwiązanie$/, 'Ta liczba spełnia równanie po podniesieniu do kwadratu, ale w oryginale pierwiastek równałby się liczbie ujemnej.'],
         [/^Sprawdzam rozwiązania$/, 'Wstawiam każdą liczbę do równania z pierwiastkiem: lewa i prawa strona wychodzą równe.'],
         [/^(Sinus|Cosinus) przyjmuje wartości od −1 do 1$/, 'Ta liczba leży poza przedziałem od −1 do 1, więc żaden kąt jej nie daje.'],
-        [/^Odczytuję kąt z tablicy$/, 'Szukam kąta, dla którego funkcja daje tę wartość. Takie kąty warto znać na pamięć.'],
-        [/^Zapisuję wszystkie rozwiązania$/, (s) => / lub /.test(s.math)
+        [/^Odczytuję kąt z tablicy$/, (s) => { // [EN] S152: kąt także w stopniach
+            const m = /^⟦\w+\((−?)(\d*)π(?:\/(\d+))?\)⟧/.exec(s.math);
+            const deg = m ? (m[1] ? -1 : 1) * 180 * Number(m[2] || 1) / Number(m[3] || 1) : null;
+            const ang = m ? m[1].replace('−', '-') + (m[3] ? '\\frac{' + m[2] + '\\pi}{' + m[3] + '}' : m[2] + '\\pi') : '';
+            return 'Szukam kąta, dla którego funkcja daje tę wartość.' + (deg == null ? '' : ' Kąt $' + ang + '$ to ' + String(deg).replace('-', '−') + '°.');
+        }],
+        [/^Zapisuję wszystkie rozwiązania$/, (s, _t, c) => / lub /.test(s.math)
             ? (s.trig === 'sin' ? 'Sinus ma tę samą wartość dla kąta $\\alpha$ i $\\pi-\\alpha$, a potem powtarza się co $2\\pi$. Litera $k$ to dowolna liczba całkowita.'
                 : s.trig === 'cos' ? 'Cosinus ma tę samą wartość dla kąta $\\alpha$ i $-\\alpha$, a potem powtarza się co $2\\pi$. Litera $k$ to dowolna liczba całkowita.'
                 : 'Wykres powtarza się co $2\\pi$, a w każdym okresie ta wartość pojawia się dwa razy.')
-            : /[+=] ⟦?kπ/.test(s.math) ? 'Ta wartość powtarza się co $\\pi$, więc do kąta dodaję dowolną wielokrotność $\\pi$.'
-                : 'Wykres powtarza się co $2\\pi$, więc do kąta dodaję dowolną wielokrotność $2\\pi$.'],
+            : /[+=] ⟦?kπ/.test(s.math) ? (c.prev && /^⟦cos/.test(c.prev.math) ? 'Cosinus jest zerem dla $\\frac{\\pi}{2}$, $-\\frac{\\pi}{2}$, $\\frac{3\\pi}{2}$ i tak dalej, czyli co $\\pi$.'
+                : c.prev && /^⟦sin/.test(c.prev.math) ? 'Sinus jest zerem dla $-\\pi$, $0$, $\\pi$ i tak dalej, czyli co $\\pi$.'
+                    : 'Tangens powtarza się co $\\pi$, więc do kąta dodaję dowolną wielokrotność $\\pi$.')
+                : 'Największą i najmniejszą wartość funkcja przyjmuje tylko raz na okres $2\\pi$, więc seria jest jedna.'],
         [/^Wyliczam \w$/, 'Dzielę każdą serię przez liczbę przy niewiadomej; okres też się dzieli.'],
         [/^Rozkładam na czynniki pierwsze$/, 'Dzielę każdą liczbę przez najmniejsze liczby pierwsze, aż zostanie 1. Wtedy widać, z czego się składa.'],
         [/^Mnożę wspólne czynniki$/, 'Biorę czynniki, które są w każdej liczbie, tyle razy, ile występują najmniej. Ich iloczyn dzieli wszystkie liczby.'],
