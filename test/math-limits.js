@@ -797,5 +797,20 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S143: 1/x bez zbędnego „x =”', z.some(x => x.label === 'Tuż z lewej, np. x = −0,01' && x.math === '−0,01 < 0'), z.map(x => x.math));
 }
 
+{
+    const a = S.run('lim n→∞ (log_2(8n+1)-log_2(n+6))').explain.steps, b = S.run('lim n→∞ (log_4(2n^2+3)-2log_4(4n+5))').explain.steps;
+    ok('S143: zapowiedź granicy pod logarytmem', a.some(x => x.label === 'Liczymy osobno granicę wyrażenia pod logarytmem' && x.math === 'lim(n→∞) (8n + 1)/(n + 6)'), a.map(x => x.label + ': ' + x.math));
+    ok('S142: log₂(8) = log₂(2³) = 3', a.some(x => x.math === '→ log₂(8) = log₂(2³) = 3'));
+    ok('S142: granica 1 pod logarytmem', S.run('lim n→∞ (log_2(n+1)-log_2(n+6))').explain.steps.some(x => x.math === '→ log₂(1) = log₂(2⁰) = 0'));
+    ok('S142: ln(1) = 0', S.run('lim n→∞ (ln(2n+1)-ln(2n+6))').explain.steps.some(x => x.math === '→ ln(1) = 0'));
+    ok('S142: log₄(1/8) = log₄(4^(−3/2))', b.some(x => x.math === '→ log₄(1/8) = log₄(4^(−3/2)) = −3/2'), b.map(x => x.math));
+}
+{
+    const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
+    const whys = q => { const e = S.run(q).explain; return e.steps.map((x, i) => /^Granica jednostronna/.test(x.label) ? W.whyFor(x, 'Granica', e, i) : '').filter(Boolean); };
+    const w = whys('lim x→3 x/(x-3)');
+    ok('S156: „dlaczego” zależne od znaku', /różne znaki/.test(w[0]) && /−∞/.test(w[0]) && /ten sam znak/.test(w[1]) && /\+∞/.test(w[1]) && !w.some(t => /rośnie bez końca/.test(t)), w);
+    ok('S157: równe granice jednostronne mają swój krok', S.run('lim x→0 1/x^2').explain.steps.some(x => x.label === 'Granice jednostronne są równe' && x.math === 'lim(x→0⁻) 1/x² = +∞,  lim(x→0⁺) 1/x² = +∞'));
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

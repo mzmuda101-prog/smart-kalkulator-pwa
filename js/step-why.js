@@ -65,7 +65,7 @@
         // [EN] kolejność w mianowniku pod sprzężenie: (a − b)(a + b) = a² − b²
         [/^Wyłączam minus przed ułamek$/, (_s, _t, c) => c.next && /sprzężenie/.test(c.next.label)
             ? 'Odwracam kolejność w mianowniku, bo zaraz pomnożę przez sprzężenie: $(a-b)(a+b)=a^{2}-b^{2}$. Stąd minus z przodu.'
-            : 'Zmieniam znak na dole, żeby pierwszy wyraz stał tam z plusem. Minus idzie na przód.'],
+            : 'Zmieniam znak na dole, żeby wyraz ze zmienną stał tam z plusem. Minus idzie na przód.'],
         [/^Wyłączam minus przed ułamek i skracam$/, 'Minus z mianownika idzie przed ułamek, a wspólny czynnik z góry i z dołu się skraca.'],
         [/^Wyłączam liczbę przed nawias$/, 'Wspólną liczbę wyłączam przed nawias, żeby było widać, który czynnik da się potem skrócić.'],
         [/^Wyłączam liczbę ujemną przed nawias$/, 'Wyłączam liczbę z minusem, żeby w nawiasie $x$ stał na początku, tak jak na dole. Wtedy ten nawias da się skrócić.'],
@@ -106,10 +106,14 @@
         [/^Wyłączamy potęgę \w z każdego nawiasu$/, 'Każdy nawias ma swoją najwyższą potęgę. Wyciągam ją z każdego osobno i dodaję wykładniki, żeby wiedzieć, co skrócić.'],
         [/^Dzielimy potęgi: odejmujemy wykładniki$/, 'Każdy wyraz dzielę przez najwyższą potęgę. Przy dzieleniu potęg tej samej liczby wykładniki się odejmuje, także ułamkowe.'],
         [/^Zapisujemy \w przez \(−\w\)$/, 'Dla ujemnej zmiennej wyłączamy dodatnie $-x$, więc każdy wyraz z nieparzystą potęgą zapisujemy przez $-x$ z minusem.'],
-        [/^Zamieniam kolejność równań$/, 'Na górę daję równanie z najprostszą liczbą przy pierwszej niewiadomej, żeby odejmować bez ułamków.'],
+        [/^Zamieniam kolejność równań$/, (_s, _t, c) => { // [EN] pierwsze równanie bez pierwszej niewiadomej (y + z = 3) nie może jej usuwać
+            const before = c.prev ? c.prev.math : '', first = (before.match(/[a-z]/g) || []).sort()[0];
+            return first && !before.split('\n')[0].includes(first) ? 'W pierwszym równaniu nie ma tej niewiadomej, którą chcę usuwać, więc na górę daję równanie, w którym ona jest.'
+                : 'Na górę daję równanie z najprostszą liczbą przy pierwszej niewiadomej, żeby odejmować bez ułamków.';
+        }],
         [/^Usuwam \w z równań II i III$/, 'Mnożę równania przez takie liczby, żeby przy tej niewiadomej stały liczby przeciwne, i dodaję je stronami. Niewiadoma się skraca.'],
-        [/^Usuwam \w z równania (II|III)[′″]*$/, 'Tak samo jednym z dwóch nowych równań usuwam następną niewiadomą z tego drugiego z nich. Zostaje w nim jedna litera.'],
-        [/^Zapisuję układ schodkowy$/, 'Każde kolejne równanie ma o jedną niewiadomą mniej, więc rozwiązuję od dołu.'],
+        [/^Usuwam \w z równania (II|III)[′″]*$/, 'Łączę to równanie z drugim z nowych równań tak, żeby ta niewiadoma się skróciła. Zostaje jedna litera.'],
+        [/^Zapisuję układ schodkowy$/, 'Przy każdej linii stoi nazwa równania. W ostatniej została jedna litera, więc zaczynam od niej.'],
         [/^Wyliczam \w z równania (II|III|I)[′″]*$/, 'W tym równaniu została jedna niewiadoma, więc dzielę przez liczbę, która przy niej stoi.'],
         [/^Wstawiam .* do równania (III|II|I)[′″]*$/, 'Znane już liczby wpisuję w miejsce liter. Zostaje równanie z jedną niewiadomą.'],
         [/^Liczę wyznacznik główny W$/, 'Biorę tylko liczby stojące przy niewiadomych. Gdy wynik nie jest zerem, wiem, że rozwiązanie jest jedno.'],
@@ -173,9 +177,12 @@
         [/^Dodajemy granice$/, 'Obie granice już mamy, zostaje działanie na dwóch liczbach.'],
         [/^Łączymy logarytmy/, 'Zamiast dwóch logarytmów zostaje jeden, z ułamkiem w środku.'],
         [/^Każdy ułamek daje logarytm$/, 'Liczba nad nawiasem zostaje przed logarytmem, a w środku logarytmu stoi ten sam nawias co na dole.'],
+        [/^Liczymy osobno granicę wyrażenia pod logarytmem$/, 'Na chwilę odkładamy logarytm. Wróci na końcu, gdy będzie wiadomo, do czego dąży wyrażenie w środku.'],
         [/^Logarytm jest ciągły$/, 'Ułamek pod logarytmem ma już granicę, więc liczymy samą wartość logarytmu.'],
         [/^Logarytm rośnie bez ograniczeń$/, 'To, co jest w logarytmie, rośnie bez końca, więc logarytm też rośnie bez końca.'],
-        [/^Granica jednostronna/, 'Mianownik dąży do 0, a licznik nie. Dzielimy przez coraz mniejszą liczbę, więc wynik rośnie bez końca; znak zależy od strony.'],
+        [/^Granica jednostronna/, (s) => 'Mianownik jest coraz bliżej 0, więc ułamek ma coraz większą wartość bezwzględną. ' + (/−∞$/.test(s.math)
+            ? 'Licznik i mianownik mają różne znaki, stąd −∞.' : 'Licznik i mianownik mają ten sam znak, stąd +∞.')],
+        [/^Granice jednostronne są równe$/, 'Z obu stron wychodzi to samo, więc to jest też zwykła granica.'],
         [/^Tuż z (lewej|prawej), np\. /, 'Wstawiamy liczbę bardzo blisko punktu, żeby zobaczyć znak mianownika: od niego zależy, czy wyjdzie +∞, czy −∞.'],
         [/^Granice jednostronne są różne$/, 'Z lewej strony wychodzi co innego niż z prawej, więc jednej granicy nie ma.'],
         [/^Usuwamy niewymierność z mianownika$/, 'Wynik zapisujemy bez pierwiastka w mianowniku, tak jak w szkole.'],
@@ -200,6 +207,7 @@
         [/^Liczę pierwiastek z delty$/, 'Pierwiastek z delty wchodzi do wzoru na rozwiązania.'],
         [/^Liczę dwa rozwiązania$/, 'Wstawiam liczby: raz odejmuję $\\sqrt{\\Delta}$, raz dodaję, i tak dostaję $x_{1}$ oraz $x_{2}$.'],
         [/^Liczę jedno rozwiązanie$/, 'Tu $\\Delta=0$, więc zostaje tylko $-b$ podzielone przez $2a$.'],
+        [/^Delta ujemna: ten czynnik/, 'Pierwiastka z liczby ujemnej nie ma, więc ten czynnik nigdy nie jest zerem. Rozwiązania z pozostałych czynników zostają.'],
         [/^Delta ujemna/, 'Delta jest ujemna, a pierwiastka z liczby ujemnej nie ma, więc równanie nie ma rozwiązań.'],
         [/^Szukam miejsc zerowych$/, (_s, title) => title === 'Nierówność'
             ? 'Miejsca zerowe dzielą oś na części, w których wyrażenie nie zmienia znaku.'

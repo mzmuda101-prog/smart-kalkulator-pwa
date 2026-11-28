@@ -13,7 +13,9 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Granice: podstawienie pokazuje rachunek poziomami (bramka w testach: każde „Podstawiamy” z rachunkiem, bez gołych liczb ujemnych); krok „Dzielimy schematem Hornera” z tabelkami przed rozkładem (bramka: każdy rozkład ma Hornera).
 - Przegląd całego silnika: 224 zadania, 4 działy + stare raporty C, D, E → 91 uwag (10 krytycznych), 14 wzorców lekkiej interaktywności.
 
-## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142, S149, S152, S153 (+ resztki, S143 logarytm)
+## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142 (część), S152 (część), S158-S162 (+ resztki)
+- v1.05.92: słaby uczeń na krokach z v1.05.90-92 (S154-S162, raport `uczen-2026-11-28/uczen-wieczor.md`); S128, S143, S149, S153 zamknięte; S130, S142, S152 częściowo. Decyzja Mateusza: `rozłóż x^2-0.25` →
+  0,25(2x − 1)(2x + 1) (dziś) czy (x − 0,5)(x + 0,5) (S130).
 - v1.05.90: S143 (znak mianownika liczbą tuż obok punktu), Gauss — nazwy równań po zamianie (II″), ściąga: układ 3×3,
   wyznaczniki, podstawienie t (ściąga kalkulatora: 184 ze 189 przykładów policzone i porównane z obietnicą; 5 zależy od
   stanu — stała użytkownika, ans, kursy walut; notatnik, inżynieria i wykres NIE sprawdzone).
