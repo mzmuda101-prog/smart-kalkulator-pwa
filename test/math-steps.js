@@ -120,14 +120,14 @@ ok('3e: redukcja 2x = 10', has('rozwiąż 3(x - 2) = x + 4', 'Redukuję wyrazy p
 ok('3e: tylko liczby na prawo: 2x = 11 − 3', has('rozwiąż 2x + 3 = 11', 'Przenoszę liczby na prawo', '2x = 11 − 3'), st('rozwiąż 2x + 3 = 11'));
 // sprawdzenie z podstawieniem
 ok('3e: sprawdzenie z podstawieniem', has('rozwiąż 3(x - 2) = x + 4', 'Sprawdzenie', 'x = 5:  L = 3(5 − 2) = 9,  P = 5 + 4 = 9 ✓'), st('rozwiąż 3(x - 2) = x + 4').slice(-2));
-ok('3e: sprawdzenie bez sklejania 5 · 2', st('rozwiąż x^2 - 5x + 6 = 0').some(x => x.label === 'Sprawdzenie' && x.math.includes('L = 2² − 5 · 2 + 6 = 0')), st('rozwiąż x^2 - 5x + 6 = 0').slice(-2));
+ok('3e: sprawdzenie bez sklejania 5 · 2, z wartościami wyrazów (S147)', st('rozwiąż x^2 - 5x + 6 = 0').some(x => x.label === 'Sprawdzenie' && x.math.includes('L = 2² − 5 · 2 + 6 = 4 − 10 + 6 = 0')), st('rozwiąż x^2 - 5x + 6 = 0').slice(-2));
 ok('3e: sprawdzenie liczby ujemnej w nawiasie', st('rozwiąż x^2 = 9').some(x => x.math.includes('L = (−3)² = 9')), st('rozwiąż x^2 = 9'));
 // Δ i wzory na x w dymkach, etykiety bez wzorów
 const q2 = 'rozwiąż x^2 - 5x + 6 = 0';
 ok('3e: Liczę deltę z podkreśleniem', has(q2, 'Liczę deltę') && fm(q2, 'delta'), st(q2));
 ok('3e: Liczę dwa rozwiązania, 2 · 1 w mianowniku', has(q2, 'Liczę dwa rozwiązania') && fm(q2, 'wzory-x12') && st(q2).some(x => x.math.includes('/ (2 · 1)')), st(q2));
 ok('3e: jedno rozwiązanie', has('rozwiąż x^2 - 4x + 4 = 0', 'Liczę jedno rozwiązanie') && fm('rozwiąż x^2 - 4x + 4 = 0', 'wzor-x0'), st('rozwiąż x^2 - 4x + 4 = 0'));
-ok('3e: sprawdzenie 6x² → 6 · 1²', st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').some(x => x.math.includes('L = 1³ − 6 · 1² + 11 · 1 − 6 = 0')), st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').slice(-2));
+ok('3e: sprawdzenie 6x² → 6 · 1²', st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').some(x => x.math.includes('L = 1³ − 6 · 1² + 11 · 1 − 6 = 1 − 6 + 11 − 6 = 0')), st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').slice(-2));
 // rozkład: miejsca zerowe, potem postać iloczynowa
 // rozkład jak w szkole: pierwiastki całkowite → suma i iloczyn; inaczej delta (R5)
 ok('3e: rozkład sumą i iloczynem', fm('rozłóż x^2 - 5x + 6', 'wzory-viete') && fm('rozłóż x^2 - 5x + 6', 'postac-iloczynowa') && !has('rozłóż x^2 - 5x + 6', 'Liczę deltę'), st('rozłóż x^2 - 5x + 6'));
@@ -255,7 +255,7 @@ pass += 3;
     ok('4b: podstawianie — wyznaczam y, podstawiam', sub.some(x => x.label === 'Wyznaczam y z pierwszego równania' && x.math === 'y = 5 − x')
         && sub.some(x => x.label === 'Podstawiam do drugiego równania' && x.math === '⟦x − (5 − x)⟧ = 1')
         && sub.some(x => x.label === 'Wstawiam x = 3' && x.math === 'y = 5 − 3 = 2'), sub);
-    ok('4b: przeciwne współczynniki — dodaję stronami', el.some(x => x.label === 'Dodaję równania stronami' && x.math === '⟦2x⟧ = ⟦6⟧'), el);
+    ok('4b: przeciwne współczynniki — dodaję stronami', el.some(x => x.label === 'Dodaję równania stronami' && x.math === '(x + y) + (x − y) = 5 + 1\n⟦2x⟧ = ⟦6⟧'), el);
     ok('4b: obie drogi kończą sprawdzeniem i tą samą odpowiedzią', [sub, el].every(s => s.some(x => x.label === 'Sprawdzenie') && s[s.length - 1].math === 'x = 3\ny = 2' && s[s.length - 1].final));
     ok('4b: mnożenie równania, gdy współczynniki nie są przeciwne', S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').text === 'x = 3, y = 2'
         && S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[1].steps.some(x => /^Mnożę/.test(x.label)), S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[1].steps);
@@ -501,5 +501,8 @@ ok('S150: 3y = 12 − 2x, potem dzielenie przez 3', S.run('rozwiąż 2x + 3y = 1
     ok('podstawienie t: sin²x = 4 bez rozwiązań', T('rozwiąż sin(x)^2 = 4') === 'Brak rozwiązań', T('rozwiąż sin(x)^2 = 4'));
 }
 
+ok('S147: układ — 2 · 3 + 3 · 2 = 6 + 6 = 12', S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[0].steps.some(x => x.label === 'Sprawdzenie' && x.math.startsWith('2 · 3 + 3 · 2 = 6 + 6 = 12 ✓')));
+ok('S151: |x − 2| = 3 — każdy przypadek z rachunkiem', S.run('rozwiąż |x-2| = 3').explain.steps.some(x => x.math === 'x − 2 = 3  →  x = 3 + 2 = 5\nx − 2 = −3  →  x = −3 + 2 = −1'));
+ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2| < 3').explain.steps.some(x => x.math === '−3 + 2 < x < 3 + 2\n−1 < x < 5'));
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

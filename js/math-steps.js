@@ -440,8 +440,22 @@
         return rows;
     }
     // [EN] strona równania w sprawdzeniu: zapis z wstawioną liczbą, przy ułamku poziomy rachunku, wynik
+    function termValues(n, first) { // [EN] każdy wyraz sumy policzony, suma zostaje: (−2)⁴ − 5 · (−2)² + 4 → 16 − 20 + 4 (S147)
+        if ((n.k === 'add' || n.k === 'sub') && !n.paren) return { k: n.k, a: termValues(n.a, first), b: termValues(n.b, false) };
+        var r = evalExact(n, {});
+        return { k: 'num', v: r, paren: !first && r.n < 0n };
+    }
+    function midValues(node, text, w) { // [EN] 2 · 3 + 3 · 2 = 6 + 6 = 12 (S147, układy)
+        var rows = [text];
+        if (node.k === 'add' || node.k === 'sub') try { var tv = show(termValues(node, true), {}), np = function (x) { return x.replace(/[()]/g, ''); }; if (np(tv) !== np(text) && tv !== w) rows.push(tv); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+        if (rows[rows.length - 1] !== w) rows.push(w);
+        return rows.join(' = ');
+    }
     function levelSide(plugged, w, levels, ctx) {
         var t = show(plugged, ctx), rows = [t];
+        if (!levels && (plugged.k === 'add' || plugged.k === 'sub')) {
+            try { var tv = show(termValues(plugged, true), ctx); if (tv !== t && tv !== w) rows.push(tv); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+        }
         if (levels) { try { exactLevels(plugged, ctx).forEach(function (r) { if (r !== rows[rows.length - 1]) rows.push(r); }); } catch (e) { if (!(e instanceof NotSupported)) throw e; } }
         if (rows[rows.length - 1] !== w) rows.push(w);
         return rows.join(' = ');
@@ -819,7 +833,15 @@
         steps.push({ label: 'Rozbijam na dwa przypadki', math: A + ' = ⟦' + fmt(c, ctx) + '⟧ lub ' + A + ' = ⟦' + fmt(neg(c), ctx) + '⟧', formula: absFormula(A, c, ctx) });
         var p1 = innerSolve(A + ' = ' + fmt(c, ctx)), p2 = innerSolve(A + ' = ' + fmt(neg(c), ctx));
         if (p1.sols.length !== 1 || p2.sols.length !== 1) throw new NotSupported();
-        steps.push({ label: 'Rozwiązuję oba przypadki', math: v + ' = ' + p1.sols[0].text + ' lub ' + v + ' = ' + p2.sols[0].text });
+        var path = function (head, pr) { // [EN] x − 2 = 3 → x = 3 + 2 = 5: każdy przypadek z rachunkiem (S151)
+            var out = [head];
+            pr.steps.forEach(function (st) { var m = st.math.replace(/[⟦⟧]/g, ''); if (m.indexOf('\n') < 0 && out.indexOf(m) < 0) out.push(m); });
+            var last = v + ' = ' + pr.sols[0].text, end = out[out.length - 1];
+            if (end !== last && !(end.indexOf(v + ' = ') === 0 && end.slice(-(pr.sols[0].text.length + 3)) === ' = ' + pr.sols[0].text)) out.push(last);
+            // [EN] x = 3 + 2, x = 5 → x = 3 + 2 = 5 (tylko gdy po lewej samo x)
+            return out.join('  →  ').replace(new RegExp('((?:^|  →  )' + v + ' = [^→]+?)  →  ' + v + ' = ', 'g'), '$1 = ');
+        };
+        steps.push({ label: 'Rozwiązuję oba przypadki', math: path(A + ' = ' + fmt(c, ctx), p1) + '\n' + path(A + ' = ' + fmt(neg(c), ctx), p2) });
         return listAnswer(v, p1.sols.concat(p2.sols), steps, lhs, rhs);
     }
     function solveRadical(lhs, rhs, ctx) {
@@ -1432,7 +1454,13 @@
         var e1 = at(neg(c)), e2 = at(c), lo = e1.value < e2.value ? e1 : e2, hi = lo === e1 ? e2 : e1;
         if (less) {
             steps.push({ label: 'Zamieniam na podwójną nierówność', math: '⟦' + fmt(neg(c), ctx) + '⟧ ' + rel + ' ' + A + ' ' + rel + ' ⟦' + fmt(c, ctx) + '⟧', formula: absFormula(A, c, ctx) });
-            steps.push({ label: 'Rozwiązuję podwójną nierówność', math: lo.text + ' ' + rel + ' ' + v + ' ' + rel + ' ' + hi.text });
+            var dbl = []; // [EN] −3 + 2 < x − 2 + 2 < 3 + 2 → −1 < x < 5: to samo działanie na trzech częściach (S151)
+            if (p.n > 0n && isInt(p) && !isZero(q)) {
+                var sh = function (x) { return fmt(x, ctx) + (q.n > 0n ? ' − ' + fmt(q, ctx) : ' + ' + fmt(neg(q), ctx)); }, px = polyText([ZERO, p], v, ctx);
+                dbl.push(sh(neg(c)) + ' ' + rel + ' ' + px + ' ' + rel + ' ' + sh(c));
+                if (!eq(p, ONE)) dbl.push(fmt(sub(neg(c), q), ctx) + ' ' + rel + ' ' + px + ' ' + rel + ' ' + fmt(sub(c, q), ctx));
+            }
+            steps.push({ label: 'Rozwiązuję podwójną nierówność', math: dbl.concat([lo.text + ' ' + rel + ' ' + v + ' ' + rel + ' ' + hi.text]).join('\n') });
             parts = [{ lo: lo, hi: hi, loIn: closed, hiIn: closed }];
         } else {
             var lessRel = closed ? '≤' : '<';
@@ -1712,7 +1740,7 @@
         var plugged = function (n) { return show(plugIn(plugIn(n, X, xv), Y, yv), ctx); };
         var check = { label: 'Sprawdzenie', math: parts.map(function (p) {
             var l = evalExact(p.lhs, env), lt = plugged(p.lhs), rt = plugged(p.rhs);
-            return lt + (lt === fmt(l, ctx) ? '' : ' = ' + fmt(l, ctx)) + (rt === fmt(l, ctx) ? '' : ' = ' + rt) + ' ✓';
+            return midValues(plugIn(plugIn(p.lhs, X, xv), Y, yv), lt, fmt(l, ctx)) + (rt === fmt(l, ctx) ? '' : ' = ' + rt) + ' ✓';
         }).join('\n') };
         var ans = X + ' = ' + fmt(xv, ctx) + '\n' + Y + ' = ' + fmt(yv, ctx);
         var inner = function (src) { // [EN] kroki równania z jedną niewiadomą, bez nagłówka, sprawdzenia i odpowiedzi
@@ -1766,7 +1794,9 @@
             elSteps.push({ label: 'Mnożę ' + what, math: eqText(s1) + '\n' + eqText(s2) });
         }
         var ve = {}; ve[V] = 1;
-        elSteps.push({ label: 'Dodaję równania stronami', math: '⟦' + showTerms([{ c: sumK, e: ve }], ctx, true) + '⟧ = ⟦' + fmt(sumC, ctx) + '⟧', formula: { id: 'uklad-przeciwne' } });
+        var e1 = eqText(s1).split(' = '), e2 = eqText(s2).split(' = '); // [EN] (2x + 3y) + (x − 3y) = 7 + 2, potem 3x = 9 (S148)
+        var added = '(' + e1[0] + ') + (' + e2[0] + ') = ' + e1[1] + ' + ' + fmtParen(s2.c, ctx);
+        elSteps.push({ label: 'Dodaję równania stronami', math: added + '\n⟦' + showTerms([{ c: sumK, e: ve }], ctx, true) + '⟧ = ⟦' + fmt(sumC, ctx) + '⟧', formula: { id: 'uklad-przeciwne' } });
         var vVal = V === X ? xv : yv;
         if (!eq(sumK, ONE)) elSteps.push({ label: 'Dzielę obie strony przez ' + fmt(sumK, ctx), math: V + ' = ' + fmt(sumC, ctx) + '/' + fmtDen(sumK, ctx) + ' = ' + fmt(vVal, ctx) });
         var into = isZero(A[eKey]) ? 1 : 0, back2 = put(lin[into][keep], fmtParen(vVal, ctx), true);
@@ -1898,8 +1928,9 @@
         parts.forEach(function (p) { if (!eq(evalExact(p.lhs, env), evalExact(p.rhs, env))) throw new NotSupported(); }); // [EN] bezpiecznik
         var plugged = function (n) { var m = n; V.forEach(function (v, j) { m = plugIn(m, v, val[j]); }); return show(m, ctx); };
         steps.push({ label: 'Sprawdzenie', math: parts.map(function (p) {
-            var l = evalExact(p.lhs, env), lt = plugged(p.lhs), rt = plugged(p.rhs);
-            return lt + (lt === fmt(l, ctx) ? '' : ' = ' + fmt(l, ctx)) + (rt === fmt(l, ctx) ? '' : ' = ' + rt) + ' ✓';
+            var l = evalExact(p.lhs, env), lt = plugged(p.lhs), rt = plugged(p.rhs), m = p.lhs;
+            V.forEach(function (v, j) { m = plugIn(m, v, val[j]); });
+            return midValues(m, lt, fmt(l, ctx)) + (rt === fmt(l, ctx) ? '' : ' = ' + rt) + ' ✓';
         }).join('\n') });
         var lines = V.map(function (v, j) { return v + ' = ' + fmt(val[j], ctx); });
         steps.push({ label: 'Odpowiedź', math: lines.join('\n') });

@@ -1140,7 +1140,13 @@
             var p = expOf(e), h = minusOne(p.f), gh = fold(C.cMul(p.g, h));
             var grp = function (x) { var s = C.show(x); return x.length > 1 || /[+−/]/.test(s) ? '(' + s + ')' : s; }; // [EN] n · (−1/n), (1/x²) · (…) — bez dwuznaczności
             var put = grp(p.g) + ' · ' + grp(h), sgh = C.show(gh), still = !C.hasVar(gh, v);
-            line(log, 'Liczę wykładnik ze wzoru skróconego', '⟦' + grp(p.g) + ' · (' + C.show(p.f) + ' − 1)⟧ = ' + put + (put === sgh ? '' : ' = ' + sgh), 'e-skrocony');
+            // [EN] f − 1 na wspólnym mianowniku: (5n + 7)/(5n − 8) − 1 = (5n + 7 − (5n − 8))/(5n − 8) = 15/(5n − 8) (S141)
+            var fr1 = splitFraction(p.f), minus = '';
+            if (C.hasVar(fr1.D, v)) {
+                var nT = C.show(fr1.N), dT = C.show(fr1.D), dW = fr1.D.length > 1 ? '(' + dT + ')' : dT;
+                minus = C.show(p.f) + ' − 1 = (' + nT + ' − ' + (fr1.D.length > 1 ? '(' + dT + ')' : dT) + ')/' + dW + ' = ' + C.show(h) + '\n';
+            }
+            line(log, 'Liczę wykładnik ze wzoru skróconego', minus + '⟦' + grp(p.g) + ' · (' + C.show(p.f) + ' − 1)⟧ = ' + put + (put === sgh ? '' : ' = ' + sgh), 'e-skrocony');
             if (log) log[log.length - 1].formula.here = 'f = ' + C.show(p.f) + ', g = ' + C.show(p.g); // [EN] bez tego dymek nie mówi, co jest f, a co g
             var mark = log ? log.length : 0;
             if (!still) line(log, 'Granica wykładnika', limOf(v, t, gh), 'e-skrocony');
