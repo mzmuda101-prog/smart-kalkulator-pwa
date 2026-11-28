@@ -1441,18 +1441,25 @@
             if (N.kind !== 'num') throw new NotSupported();
             var nv = numVal(N.e), cText = C.show(rationalize(fold(N.e)));
             function probeSign(side, sg) { // [EN] S143: liczba tuż obok punktu pokazuje znak mianownika (x < 3 ⇒ x − 3 < 0)
-                var a = Number(t.src != null ? t.src : t.at);
-                if (!log || !isFinite(a) || Math.round(a * 100) !== a * 100) return;
-                var p = Math.round(a * 100 + side) / 100, env = {};
-                env[v] = new (Dec())(p);
-                var r = null;
-                try { r = evalDec(fr.D, env); } catch (x) { return; }
-                var num = r && Number(Number(r.toString()).toPrecision(8));
-                if (!num || (num < 0 ? -1 : 1) !== sg) return;
-                function dec(x) { return String(x).replace('.', ',').replace('-', '−'); }
-                var dText = C.show(fr.D).replace(/^\(([^()]*)\)$/, '$1'), pText = p < 0 ? '(' + dec(p) + ')' : dec(p);
-                var plugged = dText === v ? '' : dText.replace(new RegExp('(^|[^a-z])' + v + '(?![a-z])', 'g'), function (_m, pre) { return pre + pText; }) + ' = ';
-                line(log, (side < 0 ? 'Tuż z lewej' : 'Tuż z prawej') + ', np. ' + v + ' = ' + dec(p), plugged + dec(num) + (sg < 0 ? ' < 0' : ' > 0'));
+                var a = Number(t.src != null ? t.src : t.at), D0 = Dec(), env = {}, r, plugged;
+                if (!log || !isFinite(a) || Math.abs(Math.round(a * 100) - a * 100) > 1e-9) return;
+                var p = new D0(Math.round(a * 100) + side).div(100);
+                var dec = function (x) { return x.toFixed().replace('.', ',').replace('-', '−'); };
+                // [EN] podstawiam w drzewie, nie w tekście: 3x → 3 · 0,99 (zamiana liter dawała 30,99)
+                var plug = function (n, bare) {
+                    if (n.k === 'var') return n.v === v ? { k: 'var', v: p.isNeg() && !bare ? '(' + dec(p) + ')' : dec(p) } : n;
+                    var out = Object.assign({}, n), free = n.k === 'fn' || n.k === 'sqrt';
+                    if (n.a) out.a = plug(n.a, free || n.k === 'add' || n.k === 'sub');
+                    if (n.b) out.b = plug(n.b, false);
+                    if (n.k === 'mul') out.implicit = false;
+                    return out;
+                };
+                try { env[v] = p; r = evalDec(fr.D, env); plugged = astText(plug(K.parse(C.show(fr.D)), true)); } catch (x) { return; }
+                if (!r.isFinite() || r.isZero() || (r.isNeg() ? -1 : 1) !== sg) return;
+                var short = r.toSignificantDigits(12), exact = short.eq(r);
+                if (!exact) short = r.toSignificantDigits(4);
+                line(log, (side < 0 ? 'Tuż z lewej' : 'Tuż z prawej') + ', np. ' + v + ' = ' + dec(p),
+                    (plugged === dec(short) ? '' : plugged + (exact ? ' = ' : ' ≈ ')) + dec(short) + (sg < 0 ? ' < 0' : ' > 0'));
             }
             function oneSide(side) {
                 var sg = sideSign(fr.D, v, t, side);
