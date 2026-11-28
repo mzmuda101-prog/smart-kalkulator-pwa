@@ -45,7 +45,7 @@ check('x^3+8', ['suma-szescianow']);
 check('x^2-5x+6', ['viete'], r => ok('Viète bez delty', !r.used.includes('delta'), r.used));
 check('2x^2-3x+1', ['delta']);
 check('x^3-2x^2+x-2', ['grupowanie'], r => {
-    ok('grupowanie: x²(x − 2) + (x − 2)', r.steps.some((/** @type {any} */ s) => s.math.includes('x²(x − 2) + (x − 2)')), r.steps);
+    ok('grupowanie: x²(x − 2) + (x − 2)', r.steps.some((/** @type {any} */ s) => s.math.includes('x²(x − 2) + 1 · (x − 2)')), r.steps);
     ok('grupowanie: (x − 2)(x² + 1)', r.steps.some((/** @type {any} */ s) => s.math.includes('(x − 2)(x² + 1)')), r.steps);
 });
 check('x^4-13x^2+36', ['podstawienie-t', 'roznica-kwadratow'], r => {
@@ -89,7 +89,7 @@ ok('rozłóż 2x^3+x^2+2x+1: bez „Porządkuję”', !st('rozłóż 2x^3+x^2+2x
 const fid = (/** @type {string} */ q, /** @type {string} */ id) => st(q).find((/** @type {any} */ s) => s.formula && s.formula.id === id);
 ok('x³ + 8: hasło suma-szescianow, b = 2', (fid('rozłóż x^3+8', 'suma-szescianow') || {}).formula?.here === 'a = x, b = 2', st('rozłóż x^3+8'));
 ok('x² − 6x + 9: hasło kwadrat-roznicy, b = 3', (fid('rozłóż x^2-6x+9', 'kwadrat-roznicy') || {}).formula?.here === 'a = x, b = 3', st('rozłóż x^2-6x+9'));
-ok('grupowanie z minusem: (x³ − 3x²) − (x − 3)', st('rozłóż x^3-3x^2-x+3').some((/** @type {any} */ s) => s.math.includes('(x³ − 3x²) − (x − 3) = ⟦x²(x − 3) − (x − 3)⟧')), st('rozłóż x^3-3x^2-x+3'));
+ok('grupowanie z minusem: (x³ − 3x²) − (x − 3)', st('rozłóż x^3-3x^2-x+3').some((/** @type {any} */ s) => s.math.includes('(x³ − 3x²) − (x − 3) = ⟦x²(x − 3) − 1 · (x − 3)⟧')), st('rozłóż x^3-3x^2-x+3'));
 {
     const { whyFor } = require(path.join(__dirname, '..', 'js', 'step-why.js'));
     const w1 = whyFor({ label: 'Porządkuję czynniki', math: '(2x − 3)(2x + 3) = 4(x − 3/2)(x + 3/2)' }, 'Rozkład na czynniki');

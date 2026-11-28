@@ -692,8 +692,8 @@
         },
         'wspolny-mianownik': {
             name: 'Wspólny mianownik',
-            tex: '\\frac{a}{b}\\pm\\frac{c}{d}=\\frac{a\\cdot d\\pm c\\cdot b}{b\\cdot d}',
-            why: 'Dodawać i odejmować można tylko ułamki o tym samym mianowniku. Rozszerzamy więc oba ułamki tak, żeby mianowniki się zrównały.',
+            tex: '\\frac{a}{b}\\pm\\frac{c}{d}=\\frac{a\\cdot k\\pm c\\cdot l}{m},\\quad m=b\\cdot k=d\\cdot l',
+            why: 'Dodawać i odejmować można tylko ułamki o tym samym mianowniku. Bierzemy wspólny mianownik $m$, najlepiej NWW mianowników, i rozszerzamy oba ułamki: pierwszy przez $k$, drugi przez $l$.',
             level: 'Szkoła podstawowa: ułamki zwykłe',
             more: [
                 'Przykład: $\\frac{3}{4}-\\frac{1}{6}$. Najmniejszy wspólny mianownik to 12, czyli NWW liczb 4 i 6. Rozszerzamy: $\\frac{3}{4}=\\frac{9}{12}$ i $\\frac{1}{6}=\\frac{2}{12}$.',
