@@ -65,7 +65,11 @@
         // [EN] kolejność w mianowniku pod sprzężenie: (a − b)(a + b) = a² − b²
         [/^Wyłączam minus przed ułamek$/, (_s, _t, c) => c.next && /sprzężenie/.test(c.next.label)
             ? 'Odwracam kolejność w mianowniku, bo zaraz pomnożę przez sprzężenie: $(a-b)(a+b)=a^{2}-b^{2}$. Stąd minus z przodu.'
-            : 'Zmieniam znak na dole, żeby wyraz ze zmienną stał tam z plusem. Minus idzie na przód.'],
+            : (() => { // [EN] S166: minus wyciągnięty z licznika albo z mianownika — zdanie zgodne z krokiem
+                const m = /^(.*)\/(\(?[^/]*\)?[²³]?) = −(.*)\/(\(?[^/]*\)?[²³]?)$/.exec(_s.math);
+                return m && m[2] === m[4] ? 'Wyłączam minus z licznika i stawiam go przed ułamkiem. Mianownik się nie zmienia.'
+                    : 'Zmieniam znak na dole, żeby wyraz ze zmienną stał tam z plusem. Minus idzie na przód.';
+            })()],
         [/^Wyłączam minus przed ułamek i skracam$/, 'Minus z mianownika idzie przed ułamek, a wspólny czynnik z góry i z dołu się skraca.'],
         [/^Wyłączam liczbę przed nawias$/, 'Wspólną liczbę wyłączam przed nawias, żeby było widać, który czynnik da się potem skrócić.'],
         [/^Wyłączam liczbę ujemną przed nawias$/, 'Wyłączam liczbę z minusem, żeby w nawiasie pierwszy wyraz stał z plusem. Z takim nawiasem łatwiej liczyć dalej.'],

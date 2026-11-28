@@ -1081,7 +1081,11 @@
                 var eA = fold(C.expandExpr(Ak)), eB = fold(C.expandExpr(Bk)), mid = C.showInner(eA) + ' − ' + shownB(eB);
                 // [EN] S138: nawias po minusie opuszczony: n² + 9n − (n² + n) = n² + 9n − n² − n
                 var opened = eB.length > 1 ? C.showInner(eA) + eB.map(function (x) { var s1 = C.show(C.cNeg([x])); return s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') : '';
-                line(log, 'Redukujemy wyrazy podobne w liczniku', raw + (mid !== raw && mid !== topText ? ' = ' + mid : '') + (opened && opened !== topText ? ' = ' + opened : '') + ' = ' + topText);
+                // [EN] S166: √a · √b = √(ab) = √(…) pod krokiem, gdy w kwadracie sumy powstał iloczyn pierwiastków
+                var rootsA = pair.A.filter(function (x) { return x.fs.length === 1 && x.fs[0].b.k === 'sum' && K.eq(x.fs[0].e, K.R(1, 2)); });
+                var prodRow = k === 2 && rootsA.length === 2 ? '\n' + C.show([rootsA[0]]) + ' · ' + C.show([rootsA[1]]) + ' = √(' + grp(rootsA[0].fs[0].b.s) + grp(rootsA[1].fs[0].b.s) + ') = √('
+                    + C.show(fold(C.expandExpr(C.cMul(rootsA[0].fs[0].b.s, rootsA[1].fs[0].b.s)))) + ')' : '';
+                line(log, 'Redukujemy wyrazy podobne w liczniku', raw + (mid !== raw && mid !== topText ? ' = ' + mid : '') + (opened && opened !== topText ? ' = ' + opened : '') + ' = ' + topText + prodRow);
             }
             var frac = C.cMul(top, C.cPow(S, K.neg(ONE)));
             var head = limHead(v, t), out, rest = null;
@@ -1569,6 +1573,18 @@
                 if (d.length) {
                     chain.push(outer + ' · (' + C.showInner(f.b.s) + ')′');
                     inner.push(outer + ' · ' + (d.length > 1 ? '(' + dt + ')' : dt));
+                    any = true;
+                    return;
+                }
+            }
+            // [EN] S166: funkcja z wyrażenia: (arcsin(2x))′ = 1/√(1 − (2x)²) · (2x)′ — wzór z tablicy, potem pochodna środka
+            if (f && f.b.k === 'fn' && K.eq(f.e, ONE) && !f.b.base && C.hasVar(f.b.a, v) && C.show(f.b.a) !== v) {
+                var L = v === 'u' ? 'w' : 'u', outerU = fold(C.dExpr([C.term(t.c, [{ b: Object.assign({}, f.b, { a: C.fromAst({ k: 'var', v: L }) }), e: ONE }])], L, null));
+                var mid = C.show(outerU).replace(new RegExp('(^|[^a-z])' + L + '(?![a-z])', 'g'), function (_m, pre) { return pre + '(' + C.show(f.b.a) + ')'; });
+                var din = fold(C.dExpr(f.b.a, v, null));
+                if (outerU.length && din.length) {
+                    chain.push(mid + ' · (' + C.showInner(f.b.a) + ')′');
+                    inner.push(mid + ' · ' + (din.length > 1 ? '(' + C.show(din) + ')' : C.show(din)));
                     any = true;
                     return;
                 }

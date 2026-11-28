@@ -868,5 +868,16 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S166: a² = (∛…)²', d.some(m => m.includes('a² = (∛(n³ + 8n²))² = (n³ + 8n²)^(2/3)')), d);
     ok('S166: (n³)^(2/3) osobno', d.includes('(n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = (n³)^(2/3) · (1 + 8/n)^(2/3) = n²(1 + 8/n)^(2/3)'), d);
 }
+// ── S166 cz. 2 ──
+{
+    const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const a = all('lim x→0 arcsin(2x)/x');
+    ok('S166: pochodna arcsin z łańcuchem', a.includes('= lim(x→0) (1/√(1 − (2x)²) · (2x)′)/(1)'), a);
+    ok('S166: pochodna arctg z łańcuchem', all('lim x→0 arctg(3x)/x').includes('= lim(x→0) (1/((3x)² + 1) · (3x)′)/(1)'), all('lim x→0 arctg(3x)/x'));
+    const W = require(path.join(__dirname, '..', 'js', 'step-why.js')), e = S.run('lim x→0 (1-cos(x))/x^2').explain, i = e.steps.findIndex(x => x.label === 'Wyłączam minus przed ułamek');
+    ok('S166: minus z licznika — prawdziwe zdanie', /licznik/.test(W.whyFor(e.steps[i], 'Granica', e, i)), W.whyFor(e.steps[i], 'Granica', e, i));
+    const g = all('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)');
+    ok('S166: iloczyn pod pierwiastkiem', g.includes('√(n⁴ + n³) · √(n⁴ − n³) = √((n⁴ + n³)(n⁴ − n³)) = √(n⁸ − n⁶)'), g);
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

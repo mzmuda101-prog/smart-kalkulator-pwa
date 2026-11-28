@@ -439,7 +439,8 @@
             var top = [term(ONE, ups)];
             var bottom = [term(ONE, downs.map(function (f) { return { b: f.b, e: neg(f.e) }; }))];
             line(log, 'Rozpoznaję iloraz', U + ' = ' + showInner(top) + ',  ' + V + ' = ' + showInner(bottom));
-            var dt = dPart(top, v, log, U), db = dPart(bottom, v, log, V);
+            var was = _taken; _taken = _taken.concat([U, V]); // [EN] S122: złożona w środku nie bierze liter u, v
+            try { var dt = dPart(top, v, log, U), db = dPart(bottom, v, log, V); } finally { _taken = was; }
             res = cMul(expandExpr(cSub(cMul(dt, bottom), cMul(top, db))), cPow(bottom, R(-2)));
             // [EN] wstawienie do wzoru w jego kolejności, potem uproszczenie
             // [EN] licznik wymnożony, ale jeszcze nie zredukowany: (2x² − 2x − x² − 1), potem wynik
@@ -453,7 +454,8 @@
         } else {
             var head = [term(ONE, [moving[0]])], tail = [term(ONE, moving.slice(1))];
             line(log, 'Rozpoznaję iloczyn', U + ' = ' + showInner(head) + ',  ' + V + ' = ' + showInner(tail));
-            var df = dPart(head, v, log, U), dg = dPart(tail, v, log, V);
+            var was2 = _taken; _taken = _taken.concat([U, V]);
+            try { var df = dPart(head, v, log, U), dg = dPart(tail, v, log, V); } finally { _taken = was2; }
             res = cAdd(cMul(df, tail), cMul(head, dg));
             var put = grpT(df) + ' · ' + grpN(tail) + ' + ' + grpT(head) + ' · ' + grpN(dg); // [EN] kolejność jak we wzorze; x · (−sin(x)), nie x · −sin(x)
             var out1 = cMul(constant, res);
@@ -463,6 +465,7 @@
             return out1;
         }
     }
+    var _taken = []; // [EN] litery części iloczynu/ilorazu w toku (S122)
     function dPart(e, v, log, name) { // [EN] krok części iloczynu/ilorazu zaczyna się od u′ = …, v′ = … (widać, którą liczymy)
         var mine = [], r = dExpr(e, v, mine);
         if (mine.length === 1) {
@@ -481,7 +484,7 @@
         var plain = u.length === 1 && u[0].fs.length === 1 && u[0].fs[0].b.k === 'var' && eq(u[0].c, ONE) && eq(u[0].fs[0].e, ONE);
         if (plain) { line(log, 'Korzystam z tablicy pochodnych', '⟦(' + name + ')′⟧ = ' + show(outer), 'tablica-pochodnych'); return outer; }
         // [EN] funkcja zewnętrzna nazwana: u = 3x + 1, (u⁵)′ = 5u⁴ (S30)
-        var U = inU ? inU(v === 'u' ? 't' : 'u') : null;
+        var U = inU ? inU(['u', 't', 'w', 'z'].filter(function (l) { return l !== v && _taken.indexOf(l) < 0; })[0]) : null;
         // [EN] wstawienie u do wzoru, gdy u jest w potędze: 1/(u² + 1) z u = x/2 → 1/((x/2)² + 1) = 1/(x²/4 + 1) = 4/(x² + 4) (S120)
         var putU = '';
         if (U && new RegExp(U[2] + '[²³⁴]').test(U[1])) {
