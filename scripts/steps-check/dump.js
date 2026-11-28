@@ -23,7 +23,8 @@ for (const q of queries) {
         steps: m.steps.map((/** @type {{label: string, math: string}} */ s) => ({
             label: s.label, math: s.math,
             // linia kroku = lista kawałków; '\n' w stepToLatex dzieli linie
-            lines: stepToLatex(s.math, 'f').join('\u0000').split('\u0000\n\u0000').map(l => l.split('\u0000')),
+            // kawałek od „{}” to dalszy ciąg poprzedniego (druga para kolorów), nie nowa relacja
+            lines: stepToLatex(s.math, 'f').join('\u0000').replace(/\u0000\{\}/g, '').split('\u0000\n\u0000').map(l => l.split('\u0000')),
         })),
     });
 }

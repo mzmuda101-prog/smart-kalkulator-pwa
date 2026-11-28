@@ -77,6 +77,9 @@
     "Wyciągam kwadrat spod pierwiastka",
     "Wyłączam liczbę spod pierwiastka"
   ],
+  "^(Wymnażam nawiasy|Wymnażamy licznik)$ → opuszczanie-nawiasow": [
+    "Wymnażamy licznik"
+  ],
   "^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$ → granice-podstawowe": [
     "Podstawiamy v → ∞",
     "Wyrazy z v w mianowniku dążą do #"
@@ -244,8 +247,7 @@
     "Skracamy (…)²"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → postac-iloczynowa": [
-    "Składam całość",
-    "Składam całość w liczniku"
+    "Składam całość"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → skladanie-rozkladu": [
     "Składam całość",
@@ -299,6 +301,9 @@
   "^Zapisujemy podstawę jako 1 \\+ 1\\/aₙ$ → e": [
     "Zapisujemy podstawę jako # + #/aₙ"
   ],
+  "^Zapisujemy ułamek z policzonym licznikiem$ → wspolny-mianownik": [
+    "Zapisujemy ułamek z policzonym licznikiem"
+  ],
   "^Zapisuję część jako ułamek$ → jaki-procent": [
     "Zapisuję część jako ułamek"
   ],
@@ -311,5 +316,8 @@
   "^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$ → wyrazy-podobne": [
     "Zmienna się skróciła, a zostało zdanie fałszywe",
     "Zmienna się skróciła, a zostało zdanie prawdziwe"
+  ],
+  "^Łączymy wyrazy podobne w liczniku$ → wyrazy-podobne": [
+    "Łączymy wyrazy podobne w liczniku"
   ]
 }

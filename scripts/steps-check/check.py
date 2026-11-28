@@ -39,7 +39,9 @@ class Skip(Exception):
 
 def strip_html_data(t: str) -> str:
     # \htmlData{formula=f}{X} → X (kolor wzoru)
+    # \htmlData{pair=a}{X} → X bez klamer („A{}-B” to odejmowanie, nie grupa)
     while (i := t.find(r"\htmlData{")) >= 0:
+        bare = t.startswith(r"\htmlData{pair", i)
         j = t.index("}", i) + 1
         depth, k = 0, j
         for k in range(j, len(t)):
@@ -47,7 +49,7 @@ def strip_html_data(t: str) -> str:
             depth -= t[k] == "}"
             if depth == 0:
                 break
-        t = t[:i] + "{" + t[j + 1:k] + "}" + t[k + 1:]
+        t = t[:i] + ("" if bare else "{") + (t[j + 1:k].replace("{}", "", 1) if bare else t[j + 1:k]) + ("" if bare else "}") + t[k + 1:]
     return t
 
 

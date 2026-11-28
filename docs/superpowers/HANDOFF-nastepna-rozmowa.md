@@ -13,8 +13,10 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Granice: podstawienie pokazuje rachunek poziomami (bramka w testach: każde „Podstawiamy” z rachunkiem, bez gołych liczb ujemnych); krok „Dzielimy schematem Hornera” z tabelkami przed rozkładem (bramka: każdy rozkład ma Hornera).
 - Przegląd całego silnika: 224 zadania, 4 działy + stare raporty C, D, E → 91 uwag (10 krytycznych), 14 wzorców lekkiej interaktywności.
 
-## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134, S135-S137 (części), S139, S142 (część), S159 (część), S163 (+ resztki)
+## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134, S135-S137 (części), S139, S142 (część), S159 (część), S163, S166 (+ resztki)
 - v1.05.94: S135 (część), S142 (część), S152.
+- v1.05.95: S164 (zrzut Mateusza: wymnażanie nawiasów, pary w dwóch kolorach ⦃…⦄ ⦅…⦆ — tokeny --pair-a/--pair-b), S165;
+  S166 = reszta uwag ucznia z nocy. Pomysł do decyzji: kolory par także w innych krokach (Gauss, rozkład, sprzężenie).
 - v1.05.93: S130 (decyzja Mateusza), S137 (część), S138, S158, S160-S162. Słaby uczeń: puścić po następnej partii.
 - v1.05.92: słaby uczeń na krokach z v1.05.90-92 (S154-S162, raport `uczen-2026-11-28/uczen-wieczor.md`); S128, S143, S149, S153 zamknięte; S130, S142, S152 częściowo.
 - v1.05.90: S143 (znak mianownika liczbą tuż obok punktu), Gauss — nazwy równań po zamianie (II″), ściąga: układ 3×3,

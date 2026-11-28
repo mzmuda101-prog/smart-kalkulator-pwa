@@ -111,7 +111,8 @@
     const SEPS = [[', więc ', ',\\ \\text{więc}\\ '], [' lub ', '\\quad\\text{lub}\\quad '], [':  ', ':\\quad '],
         [': ', ':\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '],
         [' ✓', '\\ \\checkmark']];
-    const OPEN = '([⟦⟨', CLOSE = ')]⟧⟩';
+    // ⦃…⦄ i ⦅…⦆ = para kolorów a/b: ten sam fragment w kolejnych krokach (iloczyn → jego wynik); bez stukania
+    const OPEN = '([⟦⟨⦃⦅', CLOSE = ')]⟧⟩⦄⦆';
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', 'ₙ': 'n', 'ₖ': 'k' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
@@ -127,6 +128,9 @@
             if (OPEN.includes(c)) depth++;
             else if (CLOSE.includes(c)) depth--;
             else if (depth === 0) {
+                // druga para kolorów zaczyna nowy kawałek: długi licznik zawija się między kolorami; {} = odstęp jak przy działaniu
+                const pair = /^ (?:([−+]) )?⦅/.exec(s.slice(i, i + 4));
+                if (pair && i > start) { out.push({ sep, part: s.slice(start, i) }); sep = '{}' + (pair[1] ? (pair[1] === '−' ? '-' : '+') : ''); start = i + pair[0].length - 1; i = start - 1; continue; }
                 if (s.startsWith('  [', i)) { out.push({ sep, part: s.slice(start, i) }); sep = '\\quad '; start = i + 2; i++; continue; }
                 // [EN] „ : ” ze spacją przed to dzielenie (3/5 : 9/10), nie dwukropek po „x = 1:”
                 const hit = SEPS.find(p => s.startsWith(p[0], i) && !(p[0][0] === ':' && s[i - 1] === ' '));
@@ -161,6 +165,15 @@
             return (m[1] === '(' ? '\\left(' : '\\left\\langle ') + a + ',\\,' + b + (m[4] === ')' ? '\\right)' : '\\right\\rangle ');
         });
         return out.some(x => x == null) ? null : out.join('\\cup ');
+    }
+
+    /** środek ⦃…⦄ / ⦅…⦆: nawias wokół całości i znak na początku zostają @param {string} s @param {string} fid @returns {string|null} */
+    function pairTex(s, fid) {
+        if (/^[−+] /.test(s)) { const r = pieceTex((s[0] === '−' ? '−' : '') + s.slice(2), fid); return r == null ? null : '{}' + (s[0] === '+' ? '+' : '') + r; }
+        let d = 0, j = 0;
+        if (s[0] === '(') for (; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')' && --d === 0) break; }
+        if (s[0] === '(' && j === s.length - 1) { const r = pieceTex(s.slice(1, -1), fid); return r == null ? null : '\\left(' + r + '\\right)'; }
+        return pieceTex(s, fid);
     }
 
     /** jeden kawałek wzoru → LaTeX; null, gdy parser go nie zna @param {string} p @param {string} fid @returns {string|null} */
@@ -226,6 +239,11 @@
         let s = '', i = 0;
         while (i < p.length) {
             const c = p[i];
+            if (c === '⦃' || c === '⦅') {
+                const j = p.indexOf(c === '⦃' ? '⦄' : '⦆', i), inner = j > 0 ? pairTex(p.slice(i + 1, j), fid) : null;
+                if (inner == null) return null;
+                s += hold('\\htmlData{pair=' + (c === '⦃' ? 'a' : 'b') + '}{' + inner + '}'); i = j + 1; continue;
+            }
             if (c === '[' || c === '⟦') {
                 let d = 0, j = i;
                 for (; j < p.length; j++) { if (OPEN.includes(p[j])) d++; else if (CLOSE.includes(p[j]) && --d === 0) break; }
@@ -289,7 +307,7 @@
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
                 try { t = pieceTex(part, fid || ''); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
-                const body = t != null ? t : textTex(part.replace(/[⟦⟧]/g, ''));
+                const body = t != null ? t : textTex(part.replace(/[⟦⟧⦃⦄⦅⦆]/g, ''));
                 // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
                 const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';
                 if (punct) out[out.length - 1] += punct === ':' ? '{:}' : punct; // {:} — dwukropek bez odstępów relacji

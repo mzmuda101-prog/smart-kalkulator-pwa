@@ -6285,7 +6285,7 @@
                 label.textContent = (i + 1) + '. ' + step.label;
                 var math = document.createElement('div');
                 math.className = 'steps-math';
-                var plain = String(step.math).replace(/[⟦⟧]/g, '');
+                var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
                 var sr = _stepsEl('span', 'steps-sr', plain); // [EN] czytnik czyta zapis, rysunek jest aria-hidden
                 var ink = _stepsEl('span', 'steps-ink', plain);
                 ink.setAttribute('aria-hidden', 'true');
@@ -6374,6 +6374,12 @@
                             return '<span class="steps-chunk">' + ml.convertLatexToMarkup(tex) + '</span>';
                         }).join('');
                         d.ink.classList.add('is-drawn');
+                        d.ink.querySelectorAll('.steps-chunk').forEach(function (c) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
+                            var room = d.ink.clientWidth, w = c.scrollWidth;
+                            if (!room || w <= room + 1) return;
+                            c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
+                            if (c.scrollWidth > room + 1) c.classList.add('is-wide');
+                        });
                     } catch (e) { /* zostaje tekst kroku */ }
                 });
             }).catch(function () {}); // [EN] offline bez cache — zostaje tekst

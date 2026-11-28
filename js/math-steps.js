@@ -255,8 +255,9 @@
     }
     function hasParenGroup(n) {
         if (n.k === 'mul' || n.k === 'pow' || n.k === 'neg' || n.k === 'sub') {
-            if (n.b && n.b.paren && n.b.k !== 'num') return true;
-            if (n.a && n.a.paren && n.a.k !== 'num') return true;
+            var coef = function (x) { return x.k === 'div' && !hasVars(x); }; // [EN] (1/3)y: ułamek przy literze to nie nawias do opuszczenia (S165)
+            if (n.b && n.b.paren && n.b.k !== 'num' && !coef(n.b)) return true;
+            if (n.a && n.a.paren && n.a.k !== 'num' && !coef(n.a)) return true;
         }
         return (n.a ? hasParenGroup(n.a) : false) || (n.b ? hasParenGroup(n.b) : false);
     }
@@ -770,7 +771,7 @@
         if (!alpha || alpha.d > 6n) throw new NotSupported(); // [EN] tylko wartości z tablicy (0, ±1/2, ±√2/2, ±√3/2, ±1, ±√3, ±√3/3)
         steps.push({ label: 'Odczytuję kąt z tablicy', math: '⟦' + name + '(' + piText(alpha) + ')⟧ = '
             // [EN] S152: kąt spoza tablicy przez kąt z tablicy: sin(−π/6) = −sin(π/6), cos(2π/3) = −cos(π/3)
-            + (T.f !== 'cos' && alpha.n < 0n ? '−' + name + '(' + piText(neg(alpha)) + ') = ' : T.f === 'cos' && a < -1e-12 ? '−cos(' + piText(sub(ONE, alpha)) + ') = ' : '')
+            + (T.f !== 'cos' && alpha.n < 0n ? '−' + name + '(' + piText(neg(alpha)) + ') = ' : T.f === 'cos' && a < -1e-12 && !eq(alpha, ONE) ? 'cos(π − ' + piText(sub(ONE, alpha)) + ') = −cos(' + piText(sub(ONE, alpha)) + ') = ' : '')
             + show(other, ctx), formula: { id: 'wartosci-trygonometryczne' } });
         // [EN] serie rozwiązań dla argumentu u: {base, period} — wielokrotności π
         var TWO = R(2n), fams;
@@ -1181,7 +1182,7 @@
                 var tT = { k: 'var', v: pw === 1 ? T : '(' + T + ')' + sup(pw) }; // [EN] zapis przez 2^x przed podstawieniem
                 repl.push({ node: q.node, with: eq(c, ONE) ? tPow : { k: 'mul', a: { k: 'num', v: c }, b: tPow, implicit: true },
                     withT: eq(c, ONE) ? tT : { k: 'mul', a: { k: 'num', v: c }, b: tT },
-                    via: d === 1n && q.node.b.k === 'var' && q.k > 1n ? '(' + gs + sup(Number(q.k)) + ')^' + v + ' = ' : '', // [EN] S160: 4^x = (2²)^x = (2^x)²
+                    via: d === 1n && q.node.b.k === 'var' && q.k > 1n ? '(' + gs + sup(Number(q.k)) + ')^' + v + ' = ' + gs + '^(' + q.k + v + ') = ' : '', // [EN] S160: 4^x = (2²)^x = (2^x)²
                     line: eq(c, ONE) ? as : fmt(c, {}) + ' · ' + as, same: as === show(q.node, {}) && eq(c, ONE) });
             });
             return { kind: 'exp', v: v, tv: tv, T: T, base: g, repl: repl };
@@ -1293,6 +1294,8 @@
         var parens = hasParenGroup(lhs) || hasParenGroup(rhs);
         if (parens && opened !== steps[0].math && opened !== reduced) {
             steps.push({ label: 'Opuszczam nawiasy', math: opened });
+        } else if (!parens && /\d · \d/.test(steps[steps.length - 1].math) && opened !== steps[steps.length - 1].math) {
+            steps.push({ label: 'Mnożę', math: opened }); // [EN] 1/2 · 14/5 + (1/3)y → 7/5 + (1/3)y (S165)
         }
         // [EN] x = 52 + 65: po lewej już samo x — tylko liczę prawą stronę, sprawdzenie nic by nie dodało
         var lone = L.length === 1 && eq(L[0].c, ONE) && Object.keys(L[0].e).length === 1 && L[0].e[Object.keys(L[0].e)[0]] === 1 && !varsOf(Rr).length;
@@ -2501,7 +2504,7 @@
             var half = function (s0) { return '(' + polyText([s0, pq], v0, ctx) + ')'; }, direct = half(neg(qq)) + half(qq), P0 = polyText(cs, v0, ctx), sk = sfK(sqrtExact(school.k), ctx);
             var first = [steps[0], { label: 'Rozkładam różnicę kwadratów', math: P0 + ' = ' + sfBase(pq, 1, v0, ctx) + '² − ' + sfNum(qq, ctx) + '² = ⟦' + direct + '⟧',
                 formula: { id: 'roznica-kwadratow', here: 'a = ' + polyText([ZERO, pq], v0, ctx) + ', b = ' + fmt(qq, ctx) } }];
-            var second = steps.concat([{ label: 'Wciągam liczbę do nawiasów', math: result + ' = ' + school.leaves.map(function (l) { return sk + sfPiece(l.c, 1, v0, ctx); }).join(' · ') + ' = ' + direct }]);
+            var second = steps.concat([{ label: 'Wciągam liczbę do nawiasów', math: fmt(school.k, ctx) + ' = ' + fmt(sqrtExact(school.k), ctx) + ' · ' + fmt(sqrtExact(school.k), ctx) + '\n' + result + ' = ' + school.leaves.map(function (l) { return sk + sfPiece(l.c, 1, v0, ctx); }).join(' · ') + ' = ' + direct }]);
             var res2 = done('Rozkład na czynniki', direct, null, first);
             res2.explain.methods = [{ label: 'Wzór od razu', steps: res2.explain.steps }, { label: 'Najpierw liczba przed nawias', steps: done('Rozkład na czynniki', direct, null, second).explain.steps }];
             return res2;

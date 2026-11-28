@@ -23,6 +23,8 @@
                w systemowym dark (patrz <meta name="color-scheme">). */
             color-scheme: light;
             --primary: #2563eb;
+            --pair-a: #7c3aed; /* na białym 5,7:1 */
+            --pair-b: #0f766e; /* na białym 5,5:1 */
             --primary-hover: #1d4ed8;
             --primary-light: #dbeafe;
             --bg: #f1f5f9;
@@ -120,6 +122,8 @@
         [data-theme="dark"] {
             color-scheme: dark;
             --primary: #4f8df9;
+            --pair-a: #c4b5fd;
+            --pair-b: #5eead4;
             --primary-hover: #6ba2fb;
             --primary-light: rgba(79, 141, 249, 0.18);
             --bg: #0e1217;
@@ -2141,9 +2145,13 @@
         .steps-sr, .steps-formula-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; border: 0; }
         .steps-ink.is-drawn { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; row-gap: 6px; white-space: normal; font-weight: 400; font-size: 1.15rem; }
         .steps-chunk { max-inline-size: 100%; }
+        .steps-chunk.is-wide { overflow-x: auto; overscroll-behavior-x: contain; padding-block: 4px; }
         .steps-br { flex-basis: 100%; block-size: 0; } /* nowa linia kroku */
         /* miejsce użycia wzoru (decyzja Mateusza 2026-11-22): kolor akcentu zamiast podkreślenia — podkreślenie mieszało
            się z kreskami ułamków i pierwiastków; kursor + cel dotykowy, tło przy otwartym dymku i przy najechaniu */
+        /* [PL] para kolorów: ten sam fragment w kolejnych krokach; nie do stukania (niebieski = wzór) */
+        .steps-ink [data-pair="a"] { color: var(--pair-a); }
+        .steps-ink [data-pair="b"] { color: var(--pair-b); }
         .steps-ink [data-formula] { color: var(--primary); cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
         .steps-math.is-open .steps-ink [data-formula] { background: var(--primary-light); }
         .steps-math:has(.steps-formula-sr:focus-visible) .steps-ink [data-formula] { outline: 2px solid var(--primary); outline-offset: 2px; }
