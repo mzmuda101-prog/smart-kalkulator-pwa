@@ -1,6 +1,26 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-27, v1.05.65)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.00)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (lista niżej). Kod zaczynaj dopiero po decyzji Mateusza.
+
+## Stan na start (2026-11-29, v1.06.00 na origin/main)
+- Kopia robocza tej pracy: `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+  Główny folder `smart-kalkulator-pwa` ma stary lokalny `main` — przed pracą tam: `git pull`.
+- Ostatnie wydania: v1.05.90–v1.06.00 (2026-11-28/29), opis niżej w „W TOKU”.
+- Do zrobienia w tabeli skoków (łączyć małe wiersze w jedną paczkę): **S168** (uwagi ucznia z paczki 3: skracanie
+  3/(9x − 6), 3/(18 · (−2/3)), drobne), resztki **S166** (ab z ∛4, ułamki w układach e045-e049, trójka z mianownika
+  przy x − tg x), części **S135, S137, S139** (potęgi ułamkowe, iloczyny), **S142** (−6/(2√8), 7/√7), **S159**
+  (1/8 = 4^(−3/2), 2n + 6 = 2(n + 3)), **S123** resztki. Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
+- Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): „=” jak kalkulator, przebudowa ściągi,
+  podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
+
+## Jak pracujemy (ustalone 2026-11-28)
+- Pełne testy (`npm run check:steps` + `npm run test:predeploy`, ~10 min) raz na wydanie; małe wiersze tabeli łączyć
+  w jedną paczkę (na wyczucie). W trakcie: szybkie testy Node dotkniętych modułów. Gdy testy lecą — nie zmieniać plików.
+- Słaby uczeń (agent na lżejszym modelu, `docs/superpowers/agents/slaby-uczen.md`) po większej paczce, równolegle
+  z pełnymi testami; fałszywe rzeczy poprawić przed wydaniem, skoki do tabeli.
+- Kolory par ⦃…⦄ ⦅…⦆ tylko tam, gdzie fragment przechodzi do następnego kroku; znak działania przed kolorem.
+- Pułapka: w Pythonie dopisującym kod `// komentarz` w środku wiersza połyka resztę wiersza — komentarz osobno.
+- SymPy łapie prawdziwe błędy w nowych wierszach (np. zgubione `lim` po „=”, liczba przed nawiasem) — nie omijać.
 
 ## Przeczytaj po kolei
 1. `AGENTS.md` i `../ZASADY-AGENTOW.md` (prosto, po polsku, git tłumaczyć, bez dopisków o AI w commitach).
