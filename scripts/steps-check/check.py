@@ -110,7 +110,7 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = t.replace("{:}", r"\div ")  # „:” w środku to dzielenie (3/5 : 9/10)
     if not t or r"\text" in t:
         raise Skip("słowa")
-    t = (t.replace(r"\left", "").replace(r"\right", "").replace("{,}", ".").replace(r"\,", " ")
+    t = (t.replace(r"\left", "").replace(r"\right", "").replace("{,}", ".").replace(r"\,", " ").replace(r"\:", " ")
          .replace(r"\operatorname{tg}", r"\tan").replace(r"\operatorname{ctg}", r"\cot")
          .replace(r"\operatorname{arctg}", r"\arctan").replace(r"\tg", r"\tan").replace(r"\ctg", r"\cot").replace(r"\arctg", r"\arctan"))
     t = re.sub(r"\\pi(?![a-z])", r" \\omega ", t)

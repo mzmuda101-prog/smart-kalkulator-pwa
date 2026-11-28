@@ -913,7 +913,7 @@
         var res = dExpr(e, v, steps);
         if (!sameAsDerivative(e, res, v)) throw new NotSupported();
         // [EN] wynik w kolejności z rachunku (3x² · sin(x) + x³ · cos(x)), nie posortowany na nowo
-        var prev = steps[steps.length - 1], tail = prev.math.split('\n').pop().split(' = ').pop().replace(/[⟦⟧]/g, '');
+        var prev = steps[steps.length - 1], tail = prev.math.split('\n').pop().split(' = ').pop().replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
         var body = prev.label === 'Wstawiam do wzoru' && sameText(tail, show(res)) ? tail : show(res);
         var text = "f′(" + v + ') = ' + body;
         steps.push({ label: 'Wynik', math: text });
@@ -953,7 +953,7 @@
             var dF = dExpr(F, v, dl);
             dl.forEach(function (st) {
                 st.math.split('\n').forEach(function (r) {
-                    r = r.replace(/[⟦⟧]/g, '');
+                    r = r.replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
                     if (r.indexOf(' = ') < 0 && /\)′ [+−] /.test(r)) r = '(' + show(F) + ')′ = ' + r; // [EN] rozbicie na sumę pochodnych
                     var sides = r.split(' = ');
                     if (sides.length === 2 && sides[0] === sides[1]) return; // [EN] 2 · eˣ = 2 · eˣ nic nie mówi

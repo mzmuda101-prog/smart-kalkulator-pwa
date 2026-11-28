@@ -130,7 +130,7 @@
             else if (depth === 0) {
                 // druga para kolorów zaczyna nowy kawałek: długi licznik zawija się między kolorami; {} = odstęp jak przy działaniu
                 const pair = /^ (?:([−+]) )?⦅/.exec(s.slice(i, i + 4));
-                if (pair && i > start) { out.push({ sep, part: s.slice(start, i) }); sep = '{}' + (pair[1] ? (pair[1] === '−' ? '-' : '+') : ''); start = i + pair[0].length - 1; i = start - 1; continue; }
+                if (pair && i > start) { out.push({ sep, part: s.slice(start, i) }); sep = '{}' + (pair[1] ? (pair[1] === '−' ? '-' : '+') + '\\:' : ''); start = i + pair[0].length - 1; i = start - 1; continue; } // {} = znacznik dalszego ciągu, \\: = odstęp działania
                 if (s.startsWith('  [', i)) { out.push({ sep, part: s.slice(start, i) }); sep = '\\quad '; start = i + 2; i++; continue; }
                 // [EN] „ : ” ze spacją przed to dzielenie (3/5 : 9/10), nie dwukropek po „x = 1:”
                 const hit = SEPS.find(p => s.startsWith(p[0], i) && !(p[0][0] === ':' && s[i - 1] === ' '));
@@ -169,7 +169,6 @@
 
     /** środek ⦃…⦄ / ⦅…⦆: nawias wokół całości i znak na początku zostają @param {string} s @param {string} fid @returns {string|null} */
     function pairTex(s, fid) {
-        if (/^[−+] /.test(s)) { const r = pieceTex((s[0] === '−' ? '−' : '') + s.slice(2), fid); return r == null ? null : '{}' + (s[0] === '+' ? '+' : '') + r; }
         let d = 0, j = 0;
         if (s[0] === '(') for (; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')' && --d === 0) break; }
         if (s[0] === '(' && j === s.length - 1) { const r = pieceTex(s.slice(1, -1), fid); return r == null ? null : '\\left(' + r + '\\right)'; }
@@ -240,8 +239,10 @@
         while (i < p.length) {
             const c = p[i];
             if (c === '⦃' || c === '⦅') {
-                const j = p.indexOf(c === '⦃' ? '⦄' : '⦆', i), inner = j > 0 ? pairTex(p.slice(i + 1, j), fid) : null;
+                const j = p.indexOf(c === '⦃' ? '⦄' : '⦆', i), body = j > 0 ? p.slice(i + 1, j) : '', sign = /^[−+] /.exec(body);
+                const inner = j > 0 ? pairTex(sign ? body.slice(2) : body, fid) : null;
                 if (inner == null) return null;
+                if (sign) s += sign[0][0] === '−' ? '-' : '+'; // znak przed kolorem: w środku grupy MathLive gubi odstępy działania
                 s += hold('\\htmlData{pair=' + (c === '⦃' ? 'a' : 'b') + '}{' + inner + '}'); i = j + 1; continue;
             }
             if (c === '[' || c === '⟦') {

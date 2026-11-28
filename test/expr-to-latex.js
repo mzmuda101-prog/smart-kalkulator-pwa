@@ -101,8 +101,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         && stepToLatex('lim(x→0⁺) 1/x = +∞').join('') === '\\lim_{x\\to 0^{+}}\\frac{1}{x}=+\\infty ', stepToLatex('f′(t) = 2at'));
     ok('kroki: wyznacznik 2×2', stepToLatex('W = |2 3; 1 −1/2| = 5')[1] === '=\\begin{vmatrix}2&3\\\\1&-\\frac{1}{2}\\end{vmatrix}', stepToLatex('W = |2 3; 1 −1/2| = 5'));
     ok('kroki: pary w dwóch kolorach', stepToLatex('(⦃(n + 1)(n + 2)⦄ − ⦅n²⦆)/n').join('') === '\\frac{\\htmlData{pair=a}{\\left(n+1\\right)\\left(n+2\\right)}-\\htmlData{pair=b}{n^{2}}}{n}', stepToLatex('(⦃(n + 1)(n + 2)⦄ − ⦅n²⦆)/n'));
-    ok('kroki: para z nawiasem i z minusem na początku', stepToLatex('⦃n + 1⦄ − ⦅(n + 2)⦆').join('|') === '\\htmlData{pair=a}{n+1}|{}-\\htmlData{pair=b}{\\left(n+2\\right)}'
-        && stepToLatex('⦃n + 1⦄ ⦅− n − 2⦆').join('|') === '\\htmlData{pair=a}{n+1}|{}\\htmlData{pair=b}{{}-n-2}', [stepToLatex('⦃n + 1⦄ − ⦅(n + 2)⦆'), stepToLatex('⦃n + 1⦄ ⦅− n − 2⦆')]);
+    ok('kroki: para z nawiasem i z minusem na początku', stepToLatex('⦃n + 1⦄ − ⦅(n + 2)⦆').join('|') === '\\htmlData{pair=a}{n+1}|{}-\\:\\htmlData{pair=b}{\\left(n+2\\right)}'
+        && stepToLatex('⦃n + 1⦄ ⦅− n − 2⦆').join('|') === '\\htmlData{pair=a}{n+1}|{}-\\htmlData{pair=b}{n-2}', [stepToLatex('⦃n + 1⦄ − ⦅(n + 2)⦆'), stepToLatex('⦃n + 1⦄ ⦅− n − 2⦆')]);
     // 15 grup [∞] w jednym kawałku to więcej niż liter zastępczych — kawałek zostaje tekstem, bez wyjątku
     let thrown = null, many = null;
     try { many = stepToLatex(Array(16).fill('∞').join(' · ')); } catch (e) { thrown = e.message; }
