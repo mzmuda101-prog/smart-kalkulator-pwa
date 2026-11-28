@@ -13,16 +13,16 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Granice: podstawienie pokazuje rachunek poziomami (bramka w testach: każde „Podstawiamy” z rachunkiem, bez gołych liczb ujemnych); krok „Dzielimy schematem Hornera” z tabelkami przed rozkładem (bramka: każdy rozkład ma Hornera).
 - Przegląd całego silnika: 224 zadania, 4 działy + stare raporty C, D, E → 91 uwag (10 krytycznych), 14 wzorców lekkiej interaktywności.
 
-## W TOKU (2026-11-28): poprawki z tabeli skoków (S121-S152)
-- Paczka B sposobów zamknięta (v1.05.85): wężyk, nierówności wymierne, wyznaczniki 2×2, **Gauss 3×3** (`solveSystem3`),
-  **podstawienie t** (`substPlan`, `solveSubstT`). Na później: 3×3 osobliwy, Sarrus, sin² + cos² w jednym równaniu.
-- v1.05.86: słaby uczeń przeczytał granice i równania (raporty: `docs/superpowers/research/uczen-2026-11-28/`),
-  wnioski w `skoki-tabela.md` jako **S132-S152** (krytyczne: S132, S133, S140, S150; zrobione: S144, S145, S146 częściowo).
-  Zrobione też S120, S124-S126 i S123 częściowo (sprawdzenie całki krótsze, kolejność jak w zapisie).
-- Dalej: S121, S122, S127-S131 (analiza i reszta), potem krytyczne z granic i równań, potem powtarzające się
-  (sprawdzenia z wartościami częściowymi S147, dodawanie stronami S148, tabelka wyznaczników S149).
+## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142, S143, S149, S152 (+ resztki)
+- v1.05.85 paczka B (Gauss 3×3, podstawienie t), v1.05.86 słaby uczeń na granicach i równaniach (S132-S152,
+  raporty w `docs/superpowers/research/uczen-2026-11-28/`), v1.05.87-89 poprawki: S120, S121, S124-S133, S136 (część),
+  S140, S141, S144-S148, S150, S151 (część). Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
+- Zostało: S122 (litery u, v), S123 resztki, S134 (dymki pochodnych w de l'Hospitalu — może w etapie interaktywność),
+  S135, S137-S139, S142, S143, S149 (tabelka wyznaczników), S152 (tablica trygonometryczna, stopnie), resztki S128, S130, S150, S151.
+- Uwaga: test czasu „zestaw < 300 ms” bywa czerwony przy obciążonym komputerze (2f ok. 290 ms także przed zmianami).
 - Następny etap (pomysł Mateusza 2026-11-28): „=” domyślnie jak w kalkulatorze (wynik do dalszych działań),
   kroki dopiero po kliknięciu; przełącznik w ustawieniach. Najpierw brainstorming i projekt do akceptacji.
+- Skaner (plan, spec `2026-11-21-skaner-i-granice-design.md`): 5.11 „Łap sam” z przełącznikiem, 5.11a podpunkty a), b).
 
 ## Zrobione (2026-11-27, v1.05.80): partia 2c (równania i reszta)
 - 12 wierszy (S2, S19, S33, S35, S41, S42, S48–S51, S56, S57), plan: `docs/superpowers/plans/2026-11-27-partia-2c.md`.
