@@ -1362,6 +1362,7 @@
         var bTxt = bCoef.n < 0n ? '−(' + fmt(bCoef, ctx) + ')' : '−' + fmt(bCoef, ctx);
         var num = function (z) { return z < 0n ? '−' + (-z) : String(z); }, par = function (z) { return z < 0n ? '(' + num(z) + ')' : String(z); };
         var tries = [], P = prod.n < 0n ? -prod.n : prod.n, found = false;
+        var why = prod.n > 0n ? (sum.n > 0n ? 'iloczyn > 0 i suma > 0, więc obie liczby dodatnie' : 'iloczyn > 0 i suma < 0, więc obie liczby ujemne') : 'iloczyn < 0, więc liczby mają różne znaki';
         if (isInt(sum) && isInt(prod)) {
             for (var dd = 1n; dd * dd <= P && !found && tries.length < 8; dd++) {
                 if (P % dd) continue;
@@ -1370,11 +1371,12 @@
                     var x1 = pairs[k][0], x2 = pairs[k][1], sm = x1 + x2;
                     found = sm === sum.n;
                     tries.push(num(x1) + ' · ' + par(x2) + ' = ' + fmt(prod, ctx) + ', ' + num(x1) + ' + ' + par(x2) + ' = ' + num(sm) + (found ? '' : ' ≠ ' + fmt(sum, ctx)));
+                    if (found) tries.push(v + '₁ = ' + num(x1 < x2 ? x1 : x2) + ', ' + v + '₂ = ' + num(x1 < x2 ? x2 : x1)); // [EN] para zapisana jako rozwiązania (S129)
                 }
             }
         }
         return '⟦' + v + '₁ + ' + v + '₂⟧ = −b/a = ' + bTxt + '/1 = ' + fmt(sum, ctx) + ', ⟦' + v + '₁ · ' + v + '₂⟧ = c/a = ' + fmt(prod, ctx) + '/1 = ' + fmt(prod, ctx)
-            + '\n' + (found ? tries.join('\n') : fallback);
+            + '\n' + (found ? (isInt(sum) && isInt(prod) && !isZero(sum) ? why + '\n' : '') + tries.join('\n') : fallback);
     }
     // [EN] drugi sposób dla x² + bx + c = 0 z całkowitymi różnymi pierwiastkami: „suma i iloczyn” (wzory Viète'a)
     function withVieta(res, c, v, sol, ctx) {
@@ -2266,7 +2268,7 @@
             if (eq(c[0], mul(kk, Ap[0]))) {
                 var br = '(' + polyText(Ap, v, ctx) + ')', top = monoC(c[ex[0]], ex[0]), bot = monoC(c[d], d);
                 top[ex[1]] = c[ex[1]]; bot[0] = c[0];
-                var kAbs = kk.n < 0n ? neg(kk) : kk, g2 = (kk.n < 0n ? ' − ' : ' + ') + (eq(kAbs, ONE) ? '' : sfNum(kAbs, ctx)) + br;
+                var kAbs = kk.n < 0n ? neg(kk) : kk, g2 = (kk.n < 0n ? ' − ' : ' + ') + (eq(kAbs, ONE) ? '1 · ' : sfNum(kAbs, ctx)) + br; // [EN] jedynka widoczna: x²(x − 2) + 1 · (x − 2) (S128)
                 var g1 = polyText(monoC(mA, ex[1]), v, ctx) + br, other = monoC(mA, ex[1]); other[0] = kk;
                 return {
                     steps: [
@@ -2391,7 +2393,8 @@
                 var b = sqrtExact(neg(c[0]));
                 steps.push({ label: 'Rozkładam różnicę kwadratów', math: v + '² − ' + fmt(b, ctx) + '² = ⟦(' + v + ' − ' + fmt(b, ctx) + ')(' + v + ' + ' + fmt(b, ctx) + ')⟧', formula: { id: 'roznica-kwadratow' } });
             }
-            var cur = c;
+            var keepLinear = c.length === 2 && !!prefix && c.every(isInt); // [EN] 6x + 3 = 3(2x + 1) i koniec, bez 6(x + 1/2) (S130)
+            var cur = keepLinear ? [] : c;
             while (cur.length > 2) {
                 var r = rationalRoot(cur);
                 if (!r) break;
@@ -2399,14 +2402,16 @@
                 cur = deflate(cur, r);
             }
             var leftover = cur;
-            if (leftover.length === 2) {
+            if (keepLinear) leftover = null;
+            else if (leftover.length === 2) {
                 factors.push(neg(div(leftover[0], leftover[1])));
                 lead = leftover[1];
                 leftover = null;
             } else {
                 lead = ONE;
             }
-            if (factors.length) {
+            if (keepLinear) { /* [EN] wynik: prefix(…), już w krokach */ }
+            else if (factors.length) {
                 factors.sort(function (x, y) { // [EN] (x − 2)(x + 2), (x − 2)(x − 3)
                     var ax = x.n < 0n ? neg(x) : x, ay = y.n < 0n ? neg(y) : y;
                     return cmp(ax, ay) || cmp(y, x);
@@ -2654,6 +2659,11 @@
         if (exact) return exact;
         var tree = foldFractions(ast);
         var steps = [{ label: 'Działanie', math: show(tree, ctx) }];
+        var cut = function (n, d) { // [EN] 18/12 = (6 · 3)/(6 · 2) = 3/2: skracanie przez NWD widać (S127)
+            var g = gcd(n, d), r = R(n, d);
+            if (g <= 1n) return fmt(r);
+            return '(' + g + ' · ' + fmt(R(n / g)) + ')/(' + g + ' · ' + (d / g) + ') = ' + fmt(r);
+        };
         for (var guard = 0; tree.k !== 'num' && guard < 60; guard++) {
             var node = findReducible(tree);
             if (!node || !OP_LABEL[node.k]) throw new NotSupported();
@@ -2683,7 +2693,7 @@
                     steps.push({ label: label, math: counted });
                     label = 'Skracam ułamek';
                     tree = { k: 'num', v: value, frac: !isInt(value) };
-                    steps.push({ label: label, math: fmt(R(rawN)) + '/' + den + ' = ' + show(tree, ctx) });
+                    steps.push({ label: label, math: fmt(R(rawN)) + '/' + den + ' = ' + (rawN > 0n ? cut(rawN, den) : show(tree, ctx)) });
                     continue;
                 }
             }
@@ -2696,7 +2706,7 @@
                 var topN = A.n * B.n, botN = A.d * B.d;
                 var prod = '(' + piece(A.n, B.n) + ')/' + (A.d === 1n || B.d === 1n ? piece(A.d, B.d) : '(' + piece(A.d, B.d) + ')');
                 var chain = (node.k === 'div' ? fmtQ(A) + ' : ' + fmtQ(node.b.v) + ' = ⟦' + fmtQ(A) + ' · ' + fmtQ(B) + '⟧ = ' + prod : fmtQ(A) + ' · ' + fmtQ(B) + ' = ⟦' + prod + '⟧')
-                    + ' = ' + fmt(R(topN)) + (botN === 1n ? '' : '/' + botN) + (fmt(R(topN, botN)) === fmt(R(topN)) + (botN === 1n ? '' : '/' + botN) ? '' : ' = ' + fmt(value));
+                    + ' = ' + fmt(R(topN)) + (botN === 1n ? '' : '/' + botN) + (fmt(R(topN, botN)) === fmt(R(topN)) + (botN === 1n ? '' : '/' + botN) ? '' : ' = ' + (topN > 0n && botN > 0n ? cut(topN, botN) : fmt(value)));
                 label = node.k === 'mul' ? 'Mnożę ułamki' : 'Dzielę ułamki';
                 fid = node.k === 'mul' ? 'mnozenie-ulamkow' : 'dzielenie-ulamkow';
                 whole = chain;
@@ -2773,7 +2783,8 @@
         var NAME = mode === 'gcd' ? 'NWD' : 'NWW', head = NAME + '(' + nums.join(', ') + ')';
         var fs = nums.map(primeFactors);
         var steps = [{ label: 'Liczby', math: nums.join(', ') }];
-        steps.push({ label: 'Rozkładam na czynniki pierwsze', math: nums.map(function (n, i) { return n + ' = ' + (fs[i].length ? fs[i].join(' · ') : '1'); }).join('\n') });
+        var ladder = function (n, f) { var cur = n, out = []; f.forEach(function (p) { out.push(cur + ' : ' + p + ' = ' + (cur / p)); cur /= p; }); return out.join(', '); }; // [EN] 12 : 2 = 6, 6 : 2 = 3, 3 : 3 = 1 (S131)
+        steps.push({ label: 'Rozkładam na czynniki pierwsze', math: nums.map(function (n, i) { return (fs[i].length > 1 ? ladder(n, fs[i]) + '\n' : '') + n + ' = ' + (fs[i].length ? fs[i].join(' · ') : '1'); }).join('\n') });
         var count = function (list) { var m = {}; list.forEach(function (p) { m[p] = (m[p] || 0) + 1; }); return m; };
         var maps = fs.map(count), primes = Object.keys(Object.assign.apply(null, [{}].concat(maps))).map(BigInt).sort(function (a, b) { return a < b ? -1 : 1; });
         var pick = [];
@@ -2808,7 +2819,8 @@
         var mb = b.n < 0n ? '−(' + fmt(b, ctx) + ')' : '−' + fmt(b, ctx);
         var raw = fmt(neg(b), ctx) + '/' + fmtDen(twoA, ctx);
         steps.push({ label: 'Liczę p', math: 'p = ⟦' + mb + '/(2 · ' + fmtParen(a, ctx) + ')⟧ = ' + (raw === fmt(p, ctx) || eq(twoA, ONE) ? '' : raw + ' = ') + fmt(p, ctx), formula: { id: 'wierzcholek', here: 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) } });
-        steps.push({ label: 'Liczę q', math: 'q = ⟦f(' + fmt(p, ctx) + ')⟧ = ' + show(plugIn(ast, v, p), ctx) + polyAtLevels(c, p, q, ctx) + ' = ' + fmt(q, ctx), formula: { id: 'wierzcholek', here: 'p = ' + fmt(p, ctx) } });
+        steps.push({ label: 'Liczę q', math: 'q = ⟦f(' + fmt(p, ctx) + ')⟧ = ' + (p.d === 1n ? midValues(plugIn(ast, v, p), show(plugIn(ast, v, p), ctx), fmt(q, ctx)) // [EN] 2² − 4 · 2 + 3 = 4 − 8 + 3 = −1 (S131)
+            : show(plugIn(ast, v, p), ctx) + polyAtLevels(c, p, q, ctx) + ' = ' + fmt(q, ctx)), formula: { id: 'wierzcholek', here: 'p = ' + fmt(p, ctx) } });
         var inner = isZero(p) ? v : '(' + v + (p.n < 0n ? ' + ' + fmt(neg(p), ctx) : ' − ' + fmt(p, ctx)) + ')';
         var lead = eq(a, ONE) ? '' : eq(a, neg(ONE)) ? '−' : fmt(a, ctx);
         var canon = lead + inner + '²' + (isZero(q) ? '' : q.n < 0n ? ' − ' + fmt(neg(q), ctx) : ' + ' + fmt(q, ctx));

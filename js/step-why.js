@@ -93,6 +93,8 @@
         [/^Skracamy /, 'Po skróceniu zostają same składniki, w których zmienna stoi na dole.'],
         [/^Wyłączam minus przed nawias$/, 'Wyłączamy minus, żeby nawias wyglądał tak samo jak w drugiej części ułamka. Wtedy da się go skrócić, a minus zostaje przed całością.'],
         [/^Zastrzegam dziedzinę$/, 'Przez zero nie wolno dzielić, więc pierwotny mianownik nie może być zerem. To zastrzeżenie zostaje także po skróceniu.'],
+        [/^Skracam ułamek$/, (s) => /\(\d+ · \d+\)\/\(\d+ · \d+\)/.test(s.math) ? 'Licznik i mianownik mają wspólny dzielnik, więc dzielę przez niego oba i ułamek ma tę samą wartość.'
+            : 'Licznik i mianownik dzielę przez tę samą liczbę, więc ułamek ma tę samą wartość.'],
         [/^Skracam /, (_s, _t, c) => 'Ten sam nawias jest na górze i na dole, więc zostaje z nich tylko jedynka.'
             + (c.steps.some(x => x.label === 'Zastrzegam dziedzinę') ? ' Wynik dotyczy tylko x z zastrzeżenia.' : '')],
         [/^Mnożymy przez sprzężenie$/, (s, _t, c) => {

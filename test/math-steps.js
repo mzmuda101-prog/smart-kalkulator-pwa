@@ -140,7 +140,7 @@ ok('3e: Dodaję liczniki', has('kroki 1/2 + 1/3', 'Dodaję liczniki'), st('kroki
 // wielomian: krótka etykieta, W(r) = 0
 ok('3e: wielomian W(1) = 0', st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').some(x => x.label === 'Szukam pierwiastka wśród dzielników' && /W\(1\) = .* = 0/.test(x.math)), st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0'));
 // uwagi „słabego ucznia” (3e-1)
-ok('3e: 4/6 + 5/6 → 9/6 → skracam do 3/2', has('kroki 2/3 + 5/6', 'Dodaję liczniki', '4/6 + 5/6 = (4 + 5)/6 = 9/6') && has('kroki 2/3 + 5/6', 'Skracam ułamek', '9/6 = 3/2'), st('kroki 2/3 + 5/6'));
+ok('3e: 4/6 + 5/6 → 9/6 → skracam do 3/2', has('kroki 2/3 + 5/6', 'Dodaję liczniki', '4/6 + 5/6 = (4 + 5)/6 = 9/6') && has('kroki 2/3 + 5/6', 'Skracam ułamek', '9/6 = (3 · 3)/(3 · 2) = 3/2'), st('kroki 2/3 + 5/6'));
 ok('3e: bez (5 · 1)/(6 · 1)', !st('kroki 2/3 + 5/6').some(x => x.math.includes('· 1)')), st('kroki 2/3 + 5/6'));
 ok('3e: rozwiązania z pierwiastkiem — podstawienie podkreślone', st('rozwiąż x^2 - 2x - 1 = 0').some(x => x.math.includes('x₁ = ⟦(2 − 2√2) / (2 · 1)⟧ = 1 − √2')), st('rozwiąż x^2 - 2x - 1 = 0'));
 ok('2c S50: kwadrat sumy ze wzoru, kolor bez + 2x, dymek z a i b', has('uprość (x + 1)^2 + 2x', 'Rozpisuję kwadrat sumy', '(x + 1)² = ⟦x² + 2 · x · 1 + 1²⟧\n(x + 1)² + 2x = x² + 2 · x · 1 + 1² + 2x')
@@ -215,8 +215,8 @@ pass += 3;
 {
     ok('3h: 3/5 : 9/10 = 2/3 (ułamek przez ułamek, nie 1/150)', S.run('kroki 3/5 : 9/10').text === '2/3', S.run('kroki 3/5 : 9/10').text);
     ok('3h: dzielenie ułamków — znak „:” w zapisie i mnożenie przez odwrotność', has('kroki 3/5 : 9/10', 'Działanie', '3/5 : 9/10')
-        && has('kroki 3/5 : 9/10', 'Dzielę ułamki', '3/5 : 9/10 = ⟦3/5 · 10/9⟧ = (3 · 10)/(5 · 9) = 30/45 = 2/3'), st('kroki 3/5 : 9/10'));
-    ok('3h: mnożenie ułamków — licznik razy licznik', has('kroki 2/3 * 9/4', 'Mnożę ułamki', '2/3 · 9/4 = ⟦(2 · 9)/(3 · 4)⟧ = 18/12 = 3/2'), st('kroki 2/3 * 9/4'));
+        && has('kroki 3/5 : 9/10', 'Dzielę ułamki', '3/5 : 9/10 = ⟦3/5 · 10/9⟧ = (3 · 10)/(5 · 9) = 30/45 = (15 · 2)/(15 · 3) = 2/3'), st('kroki 3/5 : 9/10'));
+    ok('3h: mnożenie ułamków — licznik razy licznik', has('kroki 2/3 * 9/4', 'Mnożę ułamki', '2/3 · 9/4 = ⟦(2 · 9)/(3 · 4)⟧ = 18/12 = (6 · 3)/(6 · 2) = 3/2'), st('kroki 2/3 * 9/4'));
     ok('3h: 6 : 2 · 3 = 9 (od lewej, bez zmian)', S.run('kroki 6 : 2 * 3').text === '9', S.run('kroki 6 : 2 * 3').text);
     ok('3h: dodawanie liczników z rachunkiem', has('kroki 1/2 + 1/3', 'Dodaję liczniki', '3/6 + 2/6 = (3 + 2)/6 = 5/6'), st('kroki 1/2 + 1/3'));
     ok('3h: odejmowanie liczników z rachunkiem', has('kroki 3/4 - 1/6', 'Odejmuję liczniki', '9/12 − 2/12 = (9 − 2)/12 = 7/12'), st('kroki 3/4 - 1/6'));
@@ -310,7 +310,7 @@ pass += 3;
         && st('rozwiąż √(x+3) = x - 3').some(x => /x = 1 ∉ D/.test(x.math)), st('rozwiąż √(x+3) = x - 3'));
     ok('2c S41: √8 = √(4 · 2) = √4 · √2 = 2√2', has('rozwiąż x^2 - 2x - 1 = 0', 'Upraszczam pierwiastek z delty', '√Δ = √8 = √(4 · 2) = √4 · √2 = 2√2'), st('rozwiąż x^2 - 2x - 1 = 0'));
     { const m = (S.run('rozwiąż x^2-5x+6=0').explain.methods || []).find(x => x.label === 'Suma i iloczyn'), v = m && m.steps.find(x => /^Szukam dwóch liczb/.test(x.label));
-      ok('2c S56: −b/a i sprawdzane pary', !!v && v.math === '⟦x₁ + x₂⟧ = −b/a = −(−5)/1 = 5, ⟦x₁ · x₂⟧ = c/a = 6/1 = 6\n1 · 6 = 6, 1 + 6 = 7 ≠ 5\n2 · 3 = 6, 2 + 3 = 5', v); }
+      ok('2c S56: −b/a i sprawdzane pary', !!v && v.math === '⟦x₁ + x₂⟧ = −b/a = −(−5)/1 = 5, ⟦x₁ · x₂⟧ = c/a = 6/1 = 6\niloczyn > 0 i suma > 0, więc obie liczby dodatnie\n1 · 6 = 6, 1 + 6 = 7 ≠ 5\n2 · 3 = 6, 2 + 3 = 5\nx₁ = 2, x₂ = 3', v); }
     ok('2c S35: 1/8 = 1/2³ = 2^(−3) jako linia', has('rozwiąż 2^x = 1/8', 'Zapisuję obie strony jako potęgi 2', '1/8 = 1/2³ = 2^(−3)\n2^x = 2^(−3)'), st('rozwiąż 2^x = 1/8'));
     ok('2c S57: log bez podstawy to log₁₀', st('rozwiąż log(x) = 2').some(x => x.label === 'Korzystam z definicji logarytmu' && x.math.startsWith('log(x) = log₁₀(x)\n')), st('rozwiąż log(x) = 2'));
     ok('4d: 2^x = 5 — logarytm', T('rozwiąż 2^x = 5') === 'x = log₂(5) ≈ 2,32193' && st('rozwiąż 2^x = 5').some(x => x.label === 'Zapisuję wykładnik jako logarytm'), [T('rozwiąż 2^x = 5'), st('rozwiąż 2^x = 5')]);
@@ -356,14 +356,14 @@ pass += 3;
 // ── 4g: NWD, NWW, wierzchołek paraboli (plan „jak Photomath”, pkt 7) ──
 {
     const T = q => { const r = S.run(q); return r && r.text; };
-    ok('4g: nwd(12, 18) = 6', T('nwd(12, 18)') === '6' && has('nwd(12, 18)', 'Rozkładam na czynniki pierwsze', '12 = 2 · 2 · 3\n18 = 2 · 3 · 3')
+    ok('4g: nwd(12, 18) = 6', T('nwd(12, 18)') === '6' && has('nwd(12, 18)', 'Rozkładam na czynniki pierwsze', '12 : 2 = 6, 6 : 2 = 3, 3 : 3 = 1\n12 = 2 · 2 · 3\n18 : 2 = 9, 9 : 3 = 3, 3 : 3 = 1\n18 = 2 · 3 · 3')
         && has('nwd(12, 18)', 'Mnożę wspólne czynniki', 'NWD(12, 18) = ⟦2 · 3⟧ = 6'), st('nwd(12, 18)'));
     ok('4g: NWD 12 18 (bez nawiasów, wielkie litery)', T('NWD 12 18') === '6', T('NWD 12 18'));
     ok('4g: nww(4, 6) = 12', T('nww(4, 6)') === '12' && has('nww(4, 6)', 'Mnożę czynniki w najwyższej potędze', 'NWW(4, 6) = ⟦2 · 2 · 3⟧ = 12'), st('nww(4, 6)'));
     ok('4g: względnie pierwsze', T('nwd(8, 15)') === '1' && T('nww(8, 15)') === '120', [T('nwd(8, 15)'), T('nww(8, 15)')]);
     ok('4g: trzy liczby', T('nwd(12, 18, 30)') === '6' && T('nww(2, 3, 4)') === '12', [T('nwd(12, 18, 30)'), T('nww(2, 3, 4)')]);
     ok('4g: wierzchołek x² − 4x + 3', T('wierzchołek x^2 - 4x + 3') === 'W = (2, −1)'
-        && has('wierzchołek x^2 - 4x + 3', 'Liczę q', 'q = ⟦f(2)⟧ = 2² − 4 · 2 + 3 = −1')
+        && has('wierzchołek x^2 - 4x + 3', 'Liczę q', 'q = ⟦f(2)⟧ = 2² − 4 · 2 + 3 = 4 − 8 + 3 = −1')
         && has('wierzchołek x^2 - 4x + 3', 'Zapisuję postać kanoniczną', 'f(x) = (x − 2)² − 1'), st('wierzchołek x^2 - 4x + 3'));
     ok('4g: wierzchołek z ułamkiem i a ≠ 1', T('wierzchołek 2x^2 + 3x - 2') === 'W = (−3/4, −25/8)', T('wierzchołek 2x^2 + 3x - 2'));
     ok('4g: wierzchołek y = …', T('wierzchołek y = -x^2 + 2x') === 'W = (1, 1)', T('wierzchołek y = -x^2 + 2x'));
