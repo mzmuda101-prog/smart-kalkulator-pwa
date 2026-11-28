@@ -853,7 +853,7 @@
         if (p1.sols.length !== 1 || p2.sols.length !== 1) throw new NotSupported();
         var path = function (head, pr) { // [EN] x − 2 = 3 → x = 3 + 2 = 5: każdy przypadek z rachunkiem (S151)
             var out = [head];
-            pr.steps.forEach(function (st) { var m = st.math.replace(/[⟦⟧]/g, ''); if (m.indexOf('\n') < 0 && out.indexOf(m) < 0) out.push(m); });
+            pr.steps.forEach(function (st) { var m = st.math.replace(/[⟦⟧⦃⦄⦅⦆]/g, ''); if (m.indexOf('\n') < 0 && out.indexOf(m) < 0) out.push(m); });
             var last = v + ' = ' + pr.sols[0].text, end = out[out.length - 1];
             if (end !== last && !(end.indexOf(v + ' = ') === 0 && end.slice(-(pr.sols[0].text.length + 3)) === ' = ' + pr.sols[0].text)) out.push(last);
             // [EN] x = 3 + 2, x = 5 → x = 3 + 2 = 5 (tylko gdy po lewej samo x)
@@ -1340,7 +1340,7 @@
             }
             // [EN] nazwa mówi, która strona naprawdę się zmieniła: √x = 3 → x = 3² → x = 9 to rachunek po prawej, nie ułamek przy x
             var sameSidesLabel = function (prev, next) {
-                var p = prev.replace(/[⟦⟧]/g, '').split(' = '), n = next.split(' = ');
+                var p = prev.replace(/[⟦⟧⦃⦄⦅⦆]/g, '').split(' = '), n = next.split(' = ');
                 var lc = p[0] !== n[0], rc = p[1] !== n[1];
                 if (lc && !rc && /\//.test(p[0])) return 'Zapisuję ułamek przy x jako liczbę razy x';
                 return lc && rc ? 'Upraszczam obie strony' : lc ? 'Upraszczam lewą stronę' : 'Liczę prawą stronę';
@@ -1797,10 +1797,10 @@
                 var we = {}; we[W] = 1;
                 var rest = [{ c: row.c, e: {} }, { c: neg(row[oKey]), e: oe }].filter(function (t) { return !isZero(t.c); });
                 var restT = rest.length ? showTerms(rest, ctx, true) : '0', left = showTerms([{ c: kw, e: we }], ctx, true);
-                if (eq(kw, ONE)) return (restT === expr ? '' : W + ' = ' + restT + '\n') + W + ' = ' + expr;
-                return left + ' = ' + restT + '\n' + W + ' = (' + restT + ')/' + fmtParen(kw, ctx) + ' = ' + expr;
+                if (eq(kw, ONE)) return (restT === expr ? '' : W + ' = ' + restT + '\n') + W + ' = ⦃' + expr + '⦄';
+                return left + ' = ' + restT + '\n' + W + ' = (' + restT + ')/' + fmtParen(kw, ctx) + ' = ⦃' + expr + '⦄';
             })() },
-            { label: 'Podstawiam do ' + ord[1 - I] + ' równania', math: subst.replace(/^(.*?) = /, '⟦$1⟧ = '), formula: { id: 'uklad-podstawianie' } }
+            { label: 'Podstawiam do ' + ord[1 - I] + ' równania', math: subst.replace(/^(.*?) = /, '⟦$1⟧ = ').replace(wrapped, '⦃' + wrapped + '⦄'), formula: { id: 'uklad-podstawianie' } } // [EN] S167: wyznaczone wyrażenie w tym samym kolorze
         ], inner(subst), [
             { label: 'Wstawiam ' + O + ' = ' + fmt(oVal, ctx), math: W + ' = ' + back + (back === fmt(wVal, ctx) ? '' : ' = ' + fmt(wVal, ctx)) },
             check, { label: 'Odpowiedź', math: ans }
@@ -2054,7 +2054,7 @@
             }
             steps.push(hasSquaredSum(ast) ? { label: 'Rozpisuję kwadrat sumy', math: underlineSquare(ast, opened, ctx), formula: { id: 'kwadrat-sumy' } } : { label: 'Opuszczam nawiasy', math: opened });
         }
-        if (final !== steps[steps.length - 1].math.replace(/[⟦⟧]/g, '')) {
+        if (final !== steps[steps.length - 1].math.replace(/[⟦⟧⦃⦄⦅⦆]/g, '')) {
             steps.push({ label: 'Redukuję wyrazy podobne', math: final });
         }
         return done('Upraszczanie', final, null, steps);
@@ -2299,7 +2299,7 @@
                 var g1 = polyText(monoC(mA, ex[1]), v, ctx) + br, other = monoC(mA, ex[1]); other[0] = kk;
                 return {
                     steps: [
-                        { label: 'Grupuję wyrazy w pary', math: (bot[d].n < 0n ? polyText(bot, v, ctx) + ' = −(' + polyText(bot.map(neg), v, ctx) + ')\n' : '') + P + ' = (' + polyText(top, v, ctx) + ')' + (bot[d].n < 0n ? ' − (' + polyText(bot.map(neg), v, ctx) : ' + (' + polyText(bot, v, ctx)) + ') = ⟦' + g1 + g2 + '⟧', formula: { id: 'grupowanie-wyrazow' } },
+                        { label: 'Grupuję wyrazy w pary', math: (bot[d].n < 0n ? polyText(bot, v, ctx) + ' = −(' + polyText(bot.map(neg), v, ctx) + ')\n' : '') + P + ' = ⦃(' + polyText(top, v, ctx) + ')⦄' + (bot[d].n < 0n ? ' − ⦅(' + polyText(bot.map(neg), v, ctx) : ' + ⦅(' + polyText(bot, v, ctx)) + ')⦆ = ⟦⦃' + g1 + '⦄ ⦅' + g2.trim() + '⦆⟧' /* [EN] S167: para → jej postać po wyłączeniu, ten sam kolor */, formula: { id: 'grupowanie-wyrazow' } },
                         { label: 'Wyłączam wspólny nawias', math: g1 + g2 + ' = ⟦' + br + '(' + polyText(other, v, ctx) + ')⟧', formula: { id: 'wylaczanie-przed-nawias', here: 'a = ' + br } }
                     ],
                     k: ONE, pieces: [{ c: Ap, n: 1 }, { c: other, n: 1 }], used: ['grupowanie']
@@ -2348,7 +2348,7 @@
         var t = schoolTree(c, v, ctx);
         if (!t) return null;
         var text = sfText(t.k, t.leaves, v, ctx), lead = t.k, factors = [];
-        var last = t.steps[t.steps.length - 1].math.split(' = ').pop().replace(/[⟦⟧]/g, '');
+        var last = t.steps[t.steps.length - 1].math.split(' = ').pop().replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
         if (last !== text) t.steps.push({ label: 'Składam całość', math: polyText(c, v, ctx) + ' = ' + text });
         // [EN] liczba przed iloczynem wchodzi do nawiasu z ułamkiem, gdy mianownik ją dzieli: 2(x − 1/2) → (2x − 1)
         var kk = t.k, inLeaves = t.leaves.map(function (l) {
@@ -2716,7 +2716,7 @@
                 steps.push({
                     dens: [node.a.v.d.toString(), node.b.v.d.toString(), lcm.toString()], // [EN] do zdania „dlaczego”: 12 dzieli 4 i 6
                     label: 'Sprowadzam do wspólnego mianownika ' + lcm.toString(),
-                    math: '⟦' + widen(node.a.v) + op + widen(node.b.v) + '⟧ = ' + fmt(mul(node.a.v, R(lcm))) + '/' + lcm + op + fmt(mul(node.b.v, R(lcm))) + '/' + lcm,
+                    math: '⟦⦃' + widen(node.a.v) + '⦄' + op + '⦅' + widen(node.b.v) + '⦆⟧ = ⦃' + fmt(mul(node.a.v, R(lcm))) + '/' + lcm + '⦄' + op + '⦅' + fmt(mul(node.b.v, R(lcm))) + '/' + lcm + '⦆', // [EN] S167: każdy ułamek i jego licznik w swoim kolorze
                     formula: { id: 'wspolny-mianownik' }
                 });
             }
@@ -2726,7 +2726,8 @@
                 var rawN = mul(value, R(den)).n;
                 // [EN] 3/6 + 2/6 = (3 + 2)/6 = 5/6 — dodawanie liczników widać (raport E, U2)
                 var nA = mul(node.a.v, R(den)), nB = mul(node.b.v, R(den)), sign = node.k === 'add' ? ' + ' : ' − ';
-                var counted = fmt(nA) + '/' + den + sign + fmt(nB) + '/' + den + ' = (' + fmt(nA) + sign + fmtParen(nB) + ')/' + den + ' = ' + fmt(R(rawN)) + '/' + den;
+                var wid = node.a.v.d !== node.b.v.d, ta = function (s) { return wid ? '⦃' + s + '⦄' : s; }, tb = function (s) { return wid ? '⦅' + s + '⦆' : s; };
+                var counted = ta(fmt(nA) + '/' + den) + sign + tb(fmt(nB) + '/' + den) + ' = (' + ta(fmt(nA)) + sign + tb(fmtParen(nB)) + ')/' + den + ' = ' + fmt(R(rawN)) + '/' + den;
                 if (value.d !== den && isInt(mul(value, R(den)))) {
                     steps.push({ label: label, math: counted });
                     label = 'Skracam ułamek';

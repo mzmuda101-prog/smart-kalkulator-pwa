@@ -89,7 +89,7 @@ ok('rozłóż 2x^3+x^2+2x+1: bez „Porządkuję”', !st('rozłóż 2x^3+x^2+2x
 const fid = (/** @type {string} */ q, /** @type {string} */ id) => st(q).find((/** @type {any} */ s) => s.formula && s.formula.id === id);
 ok('x³ + 8: hasło suma-szescianow, b = 2', (fid('rozłóż x^3+8', 'suma-szescianow') || {}).formula?.here === 'a = x, b = 2', st('rozłóż x^3+8'));
 ok('x² − 6x + 9: hasło kwadrat-roznicy, b = 3', (fid('rozłóż x^2-6x+9', 'kwadrat-roznicy') || {}).formula?.here === 'a = x, b = 3', st('rozłóż x^2-6x+9'));
-ok('grupowanie z minusem: (x³ − 3x²) − (x − 3)', st('rozłóż x^3-3x^2-x+3').some((/** @type {any} */ s) => s.math.includes('(x³ − 3x²) − (x − 3) = ⟦x²(x − 3) − 1 · (x − 3)⟧')), st('rozłóż x^3-3x^2-x+3'));
+ok('grupowanie z minusem: (x³ − 3x²) − (x − 3)', st('rozłóż x^3-3x^2-x+3').some((/** @type {any} */ s) => s.math.includes('⦃(x³ − 3x²)⦄ − ⦅(x − 3)⦆ = ⟦⦃x²(x − 3)⦄ ⦅− 1 · (x − 3)⦆⟧')), st('rozłóż x^3-3x^2-x+3'));
 {
     const { whyFor } = require(path.join(__dirname, '..', 'js', 'step-why.js'));
     const w1 = whyFor({ label: 'Porządkuję czynniki', math: '(2x − 3)(2x + 3) = 4(x − 3/2)(x + 3/2)' }, 'Rozkład na czynniki');

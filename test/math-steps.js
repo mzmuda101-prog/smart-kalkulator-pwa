@@ -135,12 +135,12 @@ ok('3e: rozkład przez miejsca zerowe (z delty, R5)', has('rozłóż 2x^2 - 3x +
 // kwadrat sumy
 ok('3e: kwadrat sumy', has('uprość (x + 1)^2 + 2x', 'Rozpisuję kwadrat sumy') && fm('uprość (x + 1)^2 + 2x', 'kwadrat-sumy'), st('uprość (x + 1)^2 + 2x'));
 // ułamki: rozszerzanie widać, czasowniki
-ok('3e: rozszerzanie ułamków', has('kroki 1/2 + 1/3', 'Sprowadzam do wspólnego mianownika 6', '⟦(1 · 3)/(2 · 3) + (1 · 2)/(3 · 2)⟧ = 3/6 + 2/6'), st('kroki 1/2 + 1/3'));
+ok('3e: rozszerzanie ułamków', has('kroki 1/2 + 1/3', 'Sprowadzam do wspólnego mianownika 6', '⟦⦃(1 · 3)/(2 · 3)⦄ + ⦅(1 · 2)/(3 · 2)⦆⟧ = ⦃3/6⦄ + ⦅2/6⦆'), st('kroki 1/2 + 1/3'));
 ok('3e: Dodaję liczniki', has('kroki 1/2 + 1/3', 'Dodaję liczniki'), st('kroki 1/2 + 1/3'));
 // wielomian: krótka etykieta, W(r) = 0
 ok('3e: wielomian W(1) = 0', st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').some(x => x.label === 'Szukam pierwiastka wśród dzielników' && /W\(1\) = .* = 0/.test(x.math)), st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0'));
 // uwagi „słabego ucznia” (3e-1)
-ok('3e: 4/6 + 5/6 → 9/6 → skracam do 3/2', has('kroki 2/3 + 5/6', 'Dodaję liczniki', '4/6 + 5/6 = (4 + 5)/6 = 9/6') && has('kroki 2/3 + 5/6', 'Skracam ułamek', '9/6 = (3 · 3)/(3 · 2) = 3/2'), st('kroki 2/3 + 5/6'));
+ok('3e: 4/6 + 5/6 → 9/6 → skracam do 3/2', has('kroki 2/3 + 5/6', 'Dodaję liczniki', '⦃4/6⦄ + ⦅5/6⦆ = (⦃4⦄ + ⦅5⦆)/6 = 9/6') && has('kroki 2/3 + 5/6', 'Skracam ułamek', '9/6 = (3 · 3)/(3 · 2) = 3/2'), st('kroki 2/3 + 5/6'));
 ok('3e: bez (5 · 1)/(6 · 1)', !st('kroki 2/3 + 5/6').some(x => x.math.includes('· 1)')), st('kroki 2/3 + 5/6'));
 ok('3e: rozwiązania z pierwiastkiem — podstawienie podkreślone', st('rozwiąż x^2 - 2x - 1 = 0').some(x => x.math.includes('x₁ = ⟦(2 − 2√2) / (2 · 1)⟧ = 1 − √2')), st('rozwiąż x^2 - 2x - 1 = 0'));
 ok('2c S50: kwadrat sumy ze wzoru, kolor bez + 2x, dymek z a i b', has('uprość (x + 1)^2 + 2x', 'Rozpisuję kwadrat sumy', '(x + 1)² = ⟦x² + 2 · x · 1 + 1²⟧\n(x + 1)² + 2x = x² + 2 · x · 1 + 1² + 2x')
@@ -218,8 +218,8 @@ pass += 3;
         && has('kroki 3/5 : 9/10', 'Dzielę ułamki', '3/5 : 9/10 = ⟦3/5 · 10/9⟧ = (3 · 10)/(5 · 9) = 30/45 = (15 · 2)/(15 · 3) = 2/3'), st('kroki 3/5 : 9/10'));
     ok('3h: mnożenie ułamków — licznik razy licznik', has('kroki 2/3 * 9/4', 'Mnożę ułamki', '2/3 · 9/4 = ⟦(2 · 9)/(3 · 4)⟧ = 18/12 = (6 · 3)/(6 · 2) = 3/2'), st('kroki 2/3 * 9/4'));
     ok('3h: 6 : 2 · 3 = 9 (od lewej, bez zmian)', S.run('kroki 6 : 2 * 3').text === '9', S.run('kroki 6 : 2 * 3').text);
-    ok('3h: dodawanie liczników z rachunkiem', has('kroki 1/2 + 1/3', 'Dodaję liczniki', '3/6 + 2/6 = (3 + 2)/6 = 5/6'), st('kroki 1/2 + 1/3'));
-    ok('3h: odejmowanie liczników z rachunkiem', has('kroki 3/4 - 1/6', 'Odejmuję liczniki', '9/12 − 2/12 = (9 − 2)/12 = 7/12'), st('kroki 3/4 - 1/6'));
+    ok('3h: dodawanie liczników z rachunkiem', has('kroki 1/2 + 1/3', 'Dodaję liczniki', '⦃3/6⦄ + ⦅2/6⦆ = (⦃3⦄ + ⦅2⦆)/6 = 5/6'), st('kroki 1/2 + 1/3'));
+    ok('3h: odejmowanie liczników z rachunkiem', has('kroki 3/4 - 1/6', 'Odejmuję liczniki', '⦃9/12⦄ − ⦅2/12⦆ = (⦃9⦄ − ⦅2⦆)/12 = 7/12'), st('kroki 3/4 - 1/6'));
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
     const whyCd = q => { const r = S.run(q), i = r.explain.steps.findIndex(x => /wspólnego mianownika/.test(x.label)); return W.whyFor(r.explain.steps[i], r.explain.title, r.explain, i); };
     ok('3h: skąd wspólny mianownik — konkretnie', /4.*6.*12|12.*4.*6/.test(whyCd('kroki 3/4 - 1/6')), whyCd('kroki 3/4 - 1/6'));
@@ -252,8 +252,8 @@ pass += 3;
     { const cr = m && m.find(x => x.label === 'Wyznaczniki');
       ok('cramer: W, Wx, Wy z rachunkiem', !!cr && cr.steps.some(x => x.math === 'W = |1 1; 1 −1| = 1 · (−1) − 1 · 1 = −1 − 1 = −2') && cr.steps.some(x => x.math === 'Wx = |5 1; 1 −1| = 5 · (−1) − 1 · 1 = −5 − 1 = −6\nWy = |1 5; 1 1| = 1 · 1 − 1 · 5 = 1 − 5 = −4'), cr && cr.steps.map(x => x.math)); }
     const sub = m ? m[0].steps : [], el = m ? m[1].steps : [];
-    ok('4b: podstawianie — wyznaczam y, podstawiam', sub.some(x => x.label === 'Wyznaczam y z pierwszego równania' && x.math === 'y = 5 − x')
-        && sub.some(x => x.label === 'Podstawiam do drugiego równania' && x.math === '⟦x − (5 − x)⟧ = 1')
+    ok('4b: podstawianie — wyznaczam y, podstawiam', sub.some(x => x.label === 'Wyznaczam y z pierwszego równania' && x.math === 'y = ⦃5 − x⦄')
+        && sub.some(x => x.label === 'Podstawiam do drugiego równania' && x.math === '⟦x − ⦃(5 − x)⦄⟧ = 1')
         && sub.some(x => x.label === 'Wstawiam x = 3' && x.math === 'y = 5 − 3 = 2'), sub);
     ok('4b: przeciwne współczynniki — dodaję stronami', el.some(x => x.label === 'Dodaję równania stronami' && x.math === '(x + y) + (x − y) = 5 + 1\n⟦2x⟧ = ⟦6⟧'), el);
     ok('4b: obie drogi kończą sprawdzeniem i tą samą odpowiedzią', [sub, el].every(s => s.some(x => x.label === 'Sprawdzenie') && s[s.length - 1].math === 'x = 3\ny = 2' && s[s.length - 1].final));
@@ -482,7 +482,7 @@ for (const q of ['rozwiąż x^4-5x^2+4=0', 'rozwiąż x^3-6x^2+11x-6=0']) {
 }
 
 // S150: wyznaczanie niewiadomej z rachunkiem, nie od razu z ułamkiem
-ok('S150: 3y = 12 − 2x, potem dzielenie przez 3', S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[0].steps.some(x => x.math === '3y = 12 − 2x\ny = (12 − 2x)/3 = 4 − (2/3)x'));
+ok('S150: 3y = 12 − 2x, potem dzielenie przez 3', S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[0].steps.some(x => x.math === '3y = 12 − 2x\ny = (12 − 2x)/3 = ⦃4 − (2/3)x⦄'));
 // ── paczka B: układ 3×3 metodą Gaussa i podstawienie t ──
 {
     const T = q => { const r = S.run(q); return r && r.text; }, L = q => S.run(q).explain.steps;
@@ -539,7 +539,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S158: 2 · I z tym samym znakiem co w „II − 2 · I”', has(g, '2 · I:  2x + 2y + 2z = 12') && !g.some(x => x.math.includes('−2 · I:')), g[1].math);
     ok('S160: 4ˣ = (2²)ˣ = (2ˣ)²', M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math.startsWith('4^x = (2²)^x = 2^(2x) = ⟦(2^x)²⟧'), M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math);
     const f = 'rozwiąż x/2 + y/3 = 2, x - y = 1', d = 'rozwiąż 0.5x + y = 2, x - 1.5y = 1';
-    ok('S161: (1/2)x w podstawieniu', has(M(f, 0), '⟦(1/2)x + (1/3)(x − 1)⟧ = 2'), M(f, 0).map(x => x.math));
+    ok('S161: (1/2)x w podstawieniu', has(M(f, 0), '⟦(1/2)x + (1/3)⦃(x − 1)⦄⟧ = 2'), M(f, 0).map(x => x.math));
     ok('S161: 1/2 · 14/5 + (1/3)y', has(M(f, 1), '1/2 · 14/5 + (1/3)y = 2'), M(f, 1).map(x => x.math));
     ok('S161: dzielenie ułamków rozpisane', has(M(f, 1), 'x = (7/3) : (5/6) = 7/3 · 6/5 = 42/15 = 14/5'), M(f, 1).map(x => x.math));
     ok('S161: Cramer z ułamkami', has(M(f, 2), 'x = (−7/3) : (−5/6) = 7/3 · 6/5 = 42/15 = 14/5') && has(M(f, 2), 'y = (−3/2) : (−5/6) = 3/2 · 6/5 = 18/10 = 9/5'), M(f, 2).map(x => x.math));
@@ -570,6 +570,15 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S165: 0,25(2x − 1)(2x + 1) bez hasła o (x − x₁)', second.find(x => x.label === 'Składam całość').formula.id === 'skladanie-rozkladu', second.map(x => x.formula));
     ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę' && x.math === '7/5 + (1/3)y = 2') && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
     ok('S165: 0,25 = 0,5 · 0,5', second[second.length - 1].math.startsWith('0,25 = 0,5 · 0,5\n'), second[second.length - 1].math);
+}
+// ── S167: pary kolorów tam, gdzie fragment przechodzi do następnego kroku ──
+{
+    const M = q => S.run(q).explain.steps.map(x => x.math);
+    ok('S167: liczniki w tych samych kolorach co rozszerzone ułamki', M('kroki 1/2 + 1/3').includes('⦃3/6⦄ + ⦅2/6⦆ = (⦃3⦄ + ⦅2⦆)/6 = 5/6'), M('kroki 1/2 + 1/3'));
+    ok('S167: grupowanie — pary w dwóch kolorach', M('rozłóż x^3 - 2x^2 + x - 2').includes('x³ − 2x² + x − 2 = ⦃(x³ − 2x²)⦄ + ⦅(x − 2)⦆ = ⟦⦃x²(x − 2)⦄ ⦅+ 1 · (x − 2)⦆⟧'), M('rozłóż x^3 - 2x^2 + x - 2'));
+    ok('S167: grupowanie z minusem', M('rozłóż x^3 - 3x^2 - x + 3').some(m => m.endsWith('= ⦃(x³ − 3x²)⦄ − ⦅(x − 3)⦆ = ⟦⦃x²(x − 3)⦄ ⦅− 1 · (x − 3)⦆⟧')), M('rozłóż x^3 - 3x^2 - x + 3'));
+    ok('S167: podstawianie — wyznaczone wyrażenie w kolorze', M('rozwiąż x + 2y = 5, 3x - y = 1').includes('x = ⦃5 − 2y⦄') && M('rozwiąż x + 2y = 5, 3x - y = 1').includes('⟦3⦃(5 − 2y)⦄ − y⟧ = 1'), M('rozwiąż x + 2y = 5, 3x - y = 1'));
+    ok('S167: wyniki bez zmian', S.run('kroki 1/2 + 1/3').text === '5/6' && S.run('rozwiąż x + 2y = 5, 3x - y = 1').text === 'x = 1, y = 2');
 }
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
