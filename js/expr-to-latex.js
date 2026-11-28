@@ -173,6 +173,8 @@
             const rest = pieceTex(lim[3], fid);
             return rest == null ? null : '\\lim_{' + lim[1] + '\\to ' + targetTex(lim[2]) + '}' + rest;
         }
+        const det = /^\|([^|; ]+) ([^|; ]+); ([^|; ]+) ([^|; ]+)\|$/.exec(p); // wyznacznik 2×2: |2 3; 1 −1|
+        if (det) { const c = det.slice(1).map(x => pieceTex(x, fid)); if (c.every(x => x != null)) return '\\begin{vmatrix}' + c[0] + '&' + c[1] + '\\\\' + c[2] + '&' + c[3] + '\\end{vmatrix}'; }
         if (p[0] === '±' || p[0] === '+') { const r = pieceTex(p.slice(1), fid); return r == null ? null : (p[0] === '+' ? '+' : '\\pm ') + r; }
         if (p[0] === '⟦' && p.indexOf('⟧') === p.length - 1) { const r = pieceTex(p.slice(1, -1), fid); return r == null ? null : '\\htmlData{formula=' + fid + '}{' + r + '}'; }
         // uprość: wynik (dla x ≠ −2, x ≠ 1) — zastrzeżenie dziedziny rysowane obok wyniku

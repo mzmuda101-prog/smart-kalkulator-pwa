@@ -137,8 +137,9 @@
   "^Całkuję stałą$ → calka-potegi": [
     "Całkuję stałą"
   ],
-  "^Delta ujemna: brak rozwiązań$ → delta": [
-    "Delta ujemna: brak rozwiązań"
+  "^Delta ujemna: (brak rozwiązań|ten czynnik nie daje rozwiązań)$ → delta": [
+    "Delta ujemna: brak rozwiązań",
+    "Delta ujemna: ten czynnik nie daje rozwiązań"
   ],
   "^Dzielę licznik przez mianownik$ → dzielenie-z-reszta": [
     "Dzielę licznik przez mianownik"
@@ -147,11 +148,15 @@
     "Granica jednostronna #⁺",
     "Granica jednostronna #⁻"
   ],
-  "^Granice jednostronne są różne$ → granica-jednostronna": [
+  "^Granice jednostronne są (różne|równe)$ → granica-jednostronna": [
+    "Granice jednostronne są równe",
     "Granice jednostronne są różne"
   ],
   "^Kwadrat nie może być ujemny$ → pierwiastkowanie-obu-stron": [
     "Kwadrat nie może być ujemny"
+  ],
+  "^Liczymy osobno granicę wyrażenia pod logarytmem$ → ciaglosc-logarytmu": [
+    "Liczymy osobno granicę wyrażenia pod logarytmem"
   ],
   "^Liczę pierwiastek z delty (w liczniku|w mianowniku)$ → delta": [
     "Liczę pierwiastek z delty w liczniku",

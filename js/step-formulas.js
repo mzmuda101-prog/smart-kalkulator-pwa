@@ -42,11 +42,12 @@
         'roznica-szescianow': {
             name: 'Różnica sześcianów',
             tex: 'a^{3}-b^{3}=(a-b)\\left(a^{2}+ab+b^{2}\\right)',
-            why: 'Przy pierwiastkach trzeciego stopnia kwadrat nie wystarczy. Mnożymy przez $a^{2}+ab+b^{2}$, żeby powstało $a^{3}-b^{3}$, a sześcian usuwa $\\sqrt[3]{\\ }$.',
+            why: 'Różnica dwóch sześcianów to nawias $a-b$ razy nawias $a^{2}+ab+b^{2}$, w którym wszystkie znaki są plusami.',
             level: 'Liceum (rozszerzenie); w granicach: studia',
             more: [
-                'Tu $a$ i $b$ to dwa pierwiastki sześcienne z zadania, np. $a=\\sqrt[3]{n^{3}+8n^{2}}$.',
-                'W mianowniku zostaje suma $a^{2}+ab+b^{2}$, która rośnie i nie daje już $\\infty-\\infty$.',
+                'Skąd wzór: wymnażamy prawą stronę, każdy wyraz przez każdy. Wychodzi $a^{3}+a^{2}b+ab^{2}-a^{2}b-ab^{2}-b^{3}$. Wyrazy $a^{2}b$ i $ab^{2}$ się znoszą i zostaje $a^{3}-b^{3}$.',
+                'W granicach czytamy wzór od prawej: $a-b$ to różnica pierwiastków sześciennych, np. $a=\\sqrt[3]{n^{3}+8n^{2}}$. Mnożymy ją przez $a^{2}+ab+b^{2}$, a sześcian usuwa pierwiastek.',
+                'W takiej granicy w mianowniku zostaje suma $a^{2}+ab+b^{2}$, która rośnie i nie daje już $\\infty-\\infty$.',
             ],
         },
         'suma-szescianow': {
@@ -504,7 +505,7 @@
         gauss: {
             name: 'Układ trzech równań: metoda Gaussa',
             tex: '\\begin{cases}a_{1}x+b_{1}y+c_{1}z=d_{1}\\\\ \\quad\\ \\ b_{2}^{\\prime}y+c_{2}^{\\prime}z=d_{2}^{\\prime}\\\\ \\qquad\\quad\\ \\ c_{3}^{\\prime\\prime}z=d_{3}^{\\prime\\prime}\\end{cases}',
-            why: 'Odejmujemy od równań wielokrotność pierwszego, aż w drugim nie ma $x$, a w trzecim ani $x$, ani $y$. Taki układ schodkowy rozwiązujemy od dołu: najpierw $z$, potem $y$, na końcu $x$.',
+            why: 'Odejmujemy od równań wielokrotność pierwszego, aż w drugim nie ma $x$, a w trzecim ani $x$, ani $y$. Taki układ schodkowy rozwiązujemy od dołu, od równania z jedną niewiadomą: zwykle najpierw $z$, potem $y$, na końcu $x$.',
             level: 'Liceum, zakres rozszerzony, i studia: układy równań',
             more: [
                 'Przykład: $x+y+z=6$, $x-y+z=2$, $x+y-z=0$. II − I daje $-2y=-4$, III − I daje $-2z=-6$. Stąd $z=3$, $y=2$, a z pierwszego $x=1$.',
@@ -1366,10 +1367,11 @@
         { re: /^Skracam (ułamek|\(.+\))$/, id: 'skracanie-ulamka' },
         // [EN] „Szukam miejsc zerowych” i „Odczytuję znak z paraboli” dostają hasło od silnika (zależy od liczby miejsc zerowych)
         { re: /^Brak miejsc zerowych$/, id: 'znak-trojmianu' },
-        { re: /^Granice jednostronne są różne$/, id: 'granica-jednostronna' },
+        { re: /^Granice jednostronne są (różne|równe)$/, id: 'granica-jednostronna' },
         { re: /^Tuż z (lewej|prawej), np\. [a-z] = /, id: 'granica-jednostronna' },
         { re: /^Wyłączam wspólny czynnik przed nawias$/, id: 'wylaczanie-przed-nawias' },
-        { re: /^Delta ujemna: brak rozwiązań$/, id: 'delta' },
+        { re: /^Delta ujemna: (brak rozwiązań|ten czynnik nie daje rozwiązań)$/, id: 'delta' },
+        { re: /^Liczymy osobno granicę wyrażenia pod logarytmem$/, id: 'ciaglosc-logarytmu' },
         { re: /^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$/, id: 'wyrazy-podobne' },
         { re: /^Wartość bezwzględna nie jest ujemna$/, id: 'wartosc-bezwzgledna' },
         // [EN] układ zależny: jedno równanie to drugie pomnożone przez liczbę

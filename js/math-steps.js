@@ -599,7 +599,9 @@
         var twoA = mul(R(2), a);
         var minusB = neg(b);
         if (delta.n < 0n) {
-            steps.push({ label: 'Delta ujemna: brak rozwiązań', math: 'brak rozwiązań rzeczywistych' });
+            var factor = steps.some(function (st) { return st.label === 'Przyrównuję każdy czynnik do zera'; }); // [EN] S152: brak rozwiązań ma tylko ten czynnik
+            steps.push(factor ? { label: 'Delta ujemna: ten czynnik nie daje rozwiązań', math: polyText(c, v, ctx) + ' = 0:  brak rozwiązań rzeczywistych' }
+                : { label: 'Delta ujemna: brak rozwiązań', math: 'brak rozwiązań rzeczywistych' });
             return;
         }
         if (isZero(delta)) {
@@ -1809,7 +1811,7 @@
         // ── wyznaczniki (wzory Cramera, rozszerzenie/studia): W, Wx, Wy z rachunkiem, potem x = Wx/W, y = Wy/W ──
         var d2 = function (p, q, r, t) { // [EN] p · t − r · q = … z wartościami częściowymi
             var pt = mul(p, t), rq = mul(r, q), out = sub(pt, rq);
-            return fmtParen(p, ctx) + ' · ' + fmtParen(t, ctx) + ' − ' + fmtParen(r, ctx) + ' · ' + fmtParen(q, ctx) + ' = ' + fmt(pt, ctx) + ' − ' + fmtParen(rq, ctx) + ' = ' + fmt(out, ctx);
+            return '|' + fmt(p, ctx) + ' ' + fmt(q, ctx) + '; ' + fmt(r, ctx) + ' ' + fmt(t, ctx) + '| = ' + fmtParen(p, ctx) + ' · ' + fmtParen(t, ctx) + ' − ' + fmtParen(r, ctx) + ' · ' + fmtParen(q, ctx) + ' = ' + fmt(pt, ctx) + ' − ' + fmtParen(rq, ctx) + ' = ' + fmt(out, ctx);
         };
         var wx = sub(mul(A.c, B.b), mul(B.c, A.b)), wy = sub(mul(A.a, B.c), mul(B.a, A.c));
         var frac = function (n, d) { var q0 = fmt(n, ctx) + '/' + fmtParen(d, ctx), q1 = fmt(div(n, d), ctx); return q0 === q1 ? q1 : q0 + ' = ' + q1; };
@@ -1889,13 +1891,18 @@
         steps.push({ label: 'Usuwam ' + V[0] + ' z równań II i III', math: eliminate(0, 0, [1, 2]).join('\n'), formula: F });
         var p1 = pickPivot(1, 1);
         if (p1 !== 1) { var tmp2 = rows[1]; rows[1] = rows[2]; rows[2] = tmp2; var nm = NAME[1]; NAME[1] = NAME[2]; NAME[2] = nm; } // shortcut: zamiana II′ z III′ bez osobnego kroku
-        if (!isZero(rows[2][1])) steps.push({ label: 'Usuwam ' + V[1] + ' z równania ' + NAME[2], math: eliminate(1, 1, [2]).join('\n'), formula: F });
-        if (isZero(rows[2][2])) throw new NotSupported();
-        steps.push({ label: 'Zapisuję układ schodkowy', math: rows.map(eqText).join('\n'), formula: F });
+        // [EN] S153: równanie z samym y (II − I usunęło x i z naraz) idzie na dół; y liczę od razu, bez dalszego usuwania
+        var lone = [1, 2].filter(function (i) { return isZero(rows[i][2]) && !isZero(rows[i][1]) && !isZero(rows[3 - i][1]) && !isZero(rows[3 - i][2]); })[0];
+        var order = lone ? [2, 1, 0] : [1, 2, 0]; // [EN] order[0] = kolumna wiersza 1, order[1] = kolumna wiersza 2
+        if (lone === 1) { tmp = rows[1]; rows[1] = rows[2]; rows[2] = tmp; tmp = NAME[1]; NAME[1] = NAME[2]; NAME[2] = tmp; }
+        var cLast = order[1], cMid = order[0];
+        if (!lone && !isZero(rows[2][1])) steps.push({ label: 'Usuwam ' + V[1] + ' z równania ' + NAME[2], math: eliminate(1, 1, [2]).join('\n'), formula: F });
+        if (isZero(rows[2][cLast])) throw new NotSupported();
+        steps.push({ label: 'Zapisuję układ schodkowy', math: rows.map(function (r, i) { return NAME[i] + ':  ' + eqText(r); }).join('\n'), formula: F }); // [EN] S154: nazwy, bo kolejność mogła się zmienić
         var val = [null, null, null];
-        val[2] = div(rows[2][3], rows[2][2]);
-        var zq = fmt(rows[2][3], ctx) + '/' + fmtParen(rows[2][2], ctx);
-        steps.push({ label: 'Wyliczam ' + V[2] + ' z równania ' + NAME[2], math: V[2] + ' = ' + (eq(rows[2][2], ONE) ? '' : zq + ' = ') + fmt(val[2], ctx), formula: F });
+        val[cLast] = div(rows[2][3], rows[2][cLast]);
+        var zq = fmt(rows[2][3], ctx) + '/' + fmtParen(rows[2][cLast], ctx);
+        steps.push({ label: 'Wyliczam ' + V[cLast] + ' z równania ' + NAME[2], math: V[cLast] + ' = ' + (eq(rows[2][cLast], ONE) ? '' : zq + ' = ') + fmt(val[cLast], ctx), formula: F });
         var put = function (coef, txt, first) {
             if (isZero(coef)) return '';
             var abs = coef.n < 0n ? neg(coef) : coef, body = eq(abs, ONE) ? txt : fmt(abs, ctx) + (/^[\d(]/.test(txt) ? ' · ' : '') + txt;
@@ -1915,15 +1922,15 @@
             return r.explain.steps.filter(function (st, i) { return i && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; });
         };
         [1, 0].forEach(function (i) {
-            var known = [i < 0, i < 1, true];
-            if (isZero(rows[i][i])) throw new NotSupported();
-            var named = [0, 1, 2].filter(function (j) { return known[j] && j > i && !isZero(rows[i][j]); }).map(function (j) { return V[j] + ' = ' + fmt(val[j], ctx); }).join(', ');
+            var ci = i ? cMid : 0, known = val.map(function (x) { return x !== null; });
+            if (isZero(rows[i][ci])) throw new NotSupported();
+            var named = [0, 1, 2].filter(function (j) { return known[j] && !isZero(rows[i][j]); }).map(function (j) { return V[j] + ' = ' + fmt(val[j], ctx); }).join(', ');
             var withV = backIn(rows[i], known);
             steps.push(named ? { label: 'Wstawiam ' + named + ' do równania ' + NAME[i], math: withV, formula: F }
-                : { label: 'Wyliczam ' + V[i] + ' z równania ' + NAME[i], math: withV, formula: F }); // [EN] w tym równaniu nie ma już znanych liter
+                : { label: 'Wyliczam ' + V[ci] + ' z równania ' + NAME[i], math: withV, formula: F }); // [EN] w tym równaniu nie ma już znanych liter
             var rest = ZERO;
-            for (var j = i + 1; j < 3; j++) rest = add(rest, mul(rows[i][j], val[j]));
-            val[i] = div(sub(rows[i][3], rest), rows[i][i]);
+            for (var j = 0; j < 3; j++) if (known[j]) rest = add(rest, mul(rows[i][j], val[j]));
+            val[ci] = div(sub(rows[i][3], rest), rows[i][ci]);
             steps = steps.concat(inner(withV));
         });
         var env = {}; V.forEach(function (v, j) { env[v] = val[j]; });
@@ -2272,7 +2279,7 @@
                 var g1 = polyText(monoC(mA, ex[1]), v, ctx) + br, other = monoC(mA, ex[1]); other[0] = kk;
                 return {
                     steps: [
-                        { label: 'Grupuję wyrazy w pary', math: P + ' = (' + polyText(top, v, ctx) + ')' + (bot[d].n < 0n ? ' − (' + polyText(bot.map(neg), v, ctx) : ' + (' + polyText(bot, v, ctx)) + ') = ⟦' + g1 + g2 + '⟧', formula: { id: 'grupowanie-wyrazow' } },
+                        { label: 'Grupuję wyrazy w pary', math: (bot[d].n < 0n ? polyText(bot, v, ctx) + ' = −(' + polyText(bot.map(neg), v, ctx) + ')\n' : '') + P + ' = (' + polyText(top, v, ctx) + ')' + (bot[d].n < 0n ? ' − (' + polyText(bot.map(neg), v, ctx) : ' + (' + polyText(bot, v, ctx)) + ') = ⟦' + g1 + g2 + '⟧', formula: { id: 'grupowanie-wyrazow' } },
                         { label: 'Wyłączam wspólny nawias', math: g1 + g2 + ' = ⟦' + br + '(' + polyText(other, v, ctx) + ')⟧', formula: { id: 'wylaczanie-przed-nawias', here: 'a = ' + br } }
                     ],
                     k: ONE, pieces: [{ c: Ap, n: 1 }, { c: other, n: 1 }], used: ['grupowanie']

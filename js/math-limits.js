@@ -915,6 +915,7 @@
             lp.parts.forEach(function (p) { inner = C.cMul(inner, C.cPow(p.u, p.k)); });
             var combined = C.cFn(lp.kind.f, inner, lp.kind.base);
             line(log, 'Łączymy logarytmy w jeden', limHead(v, t) + '⟦' + C.show(combined) + '⟧', 'log-iloraz');
+            line(log, 'Liczymy osobno granicę wyrażenia pod logarytmem', limOf(v, t, inner)); // [EN] S143: logarytm znika z zapisu — mówimy dlaczego
             var inn = limitOf(inner, v, t, log, depth);
             if (inn.kind === 'inf') {
                 if (inn.sign < 0) throw new NotSupported();
@@ -926,7 +927,13 @@
             if (!(val > 0)) throw new NotSupported();
             var res = C.isNumber(inn.e) ? exactLog(lp.kind.f, lp.kind.base, C.numberOf(inn.e)) : null;
             var resE = res ? C.num(res) : C.cFn(lp.kind.f, inn.e, lp.kind.base);
-            line(log, 'Logarytm jest ciągły', '→ ' + C.show(C.cFn(lp.kind.f, inn.e, lp.kind.base)) + (res ? ' = ' + C.show(resE) : ''));
+            var plainBase = !lp.kind.base || K.isInt(lp.kind.base); // [EN] podstawa ułamkowa: zapis silnika bez rozpisania
+            var logHead = fnName({ f: lp.kind.f, base: lp.kind.base && K.fmt(lp.kind.base) }) + '(', logText = res && plainBase ? logHead + C.show(inn.e) + ')' : C.show(C.cFn(lp.kind.f, inn.e, lp.kind.base)), asPow = '';
+            var lb = lp.kind.f === 'log' ? K.R(10) : lp.kind.f === 'ln' ? null : lp.kind.base;
+            if (res && lb && plainBase && !K.eq(res, ONE)) // [EN] S142: liczba jako potęga podstawy, log₂(8) = log₂(2³)
+                asPow = ' = ' + logHead + K.fmt(lb) + (K.isInt(res) && res.n >= 0n ? K.sup(res.n.toString()) : '^(' + K.fmt(res) + ')') + ')';
+            if (!res && logText === '0') logText = logHead + '1) = 0'; // [EN] ln(1) silnik zwija od razu do 0
+            line(log, 'Logarytm jest ciągły', '→ ' + logText + asPow + (res ? ' = ' + C.show(resE) : ''));
             return { kind: 'num', e: resE };
         }
     };
@@ -1471,9 +1478,9 @@
             }
             if (t.side) return { kind: 'inf', sign: oneSide(t.side) };
             var L = oneSide(-1), Rr = oneSide(1);
-            if (L === Rr) return { kind: 'inf', sign: L };
-            line(log, 'Granice jednostronne są różne', limOf(v, { at: t.at, src: t.src, side: -1 }, e) + ' = ' + (L > 0 ? '+∞' : '−∞') +
-                ',  ' + limOf(v, { at: t.at, src: t.src, side: 1 }, e) + ' = ' + (Rr > 0 ? '+∞' : '−∞'));
+            var both = limOf(v, { at: t.at, src: t.src, side: -1 }, e) + ' = ' + (L > 0 ? '+∞' : '−∞') + ',  ' + limOf(v, { at: t.at, src: t.src, side: 1 }, e) + ' = ' + (Rr > 0 ? '+∞' : '−∞');
+            if (L === Rr) { line(log, 'Granice jednostronne są równe', both); return { kind: 'inf', sign: L }; }
+            line(log, 'Granice jednostronne są różne', both);
             return { kind: 'dne', why: 'sides' };
         }
     };
