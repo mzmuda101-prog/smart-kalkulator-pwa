@@ -22,6 +22,12 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Uwaga: test czasu „zestaw < 300 ms” bywa czerwony przy obciążonym komputerze (2f ok. 290 ms także przed zmianami).
 - Następny etap (pomysł Mateusza 2026-11-28): „=” domyślnie jak w kalkulatorze (wynik do dalszych działań),
   kroki dopiero po kliknięciu; przełącznik w ustawieniach. Najpierw brainstorming i projekt do akceptacji.
+- Etap na później (pomysł Mateusza 2026-11-28): **układ przy powiększonym okienku** („Zawsze więcej miejsca na wzór”).
+  Przemyśleć od nowa, jak wykorzystać dodatkowe miejsce: co jest najbardziej potrzebne przy zwykłym liczeniu, przy
+  wzorach (ułamki, granice), przy krokach, przy jednostkach/pieniądzach — np. poprzedni wynik, wyrażenie nad wynikiem,
+  podgląd kroku, chipy. Pytanie do decyzji: układ stały przy włączonym ustawieniu czy zmieniany zależnie od tego, co liczymy.
+  Pomniejszone okienko zostaje, jak jest (dobrze wykorzystane), chyba że wyjdą przy okazji ulepszenia.
+  Najpierw analiza (skille `emil-design-eng`, `mobile-native`, przy potrzebie `skill-finder`), potem projekt do akceptacji.
 - Skaner (plan, spec `2026-11-21-skaner-i-granice-design.md`): 5.11 „Łap sam” z przełącznikiem, 5.11a podpunkty a), b).
 
 ## Zrobione (2026-11-27, v1.05.80): partia 2c (równania i reszta)
