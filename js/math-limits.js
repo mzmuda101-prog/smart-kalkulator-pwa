@@ -1440,18 +1440,33 @@
             var N = limitOf(fr.N, v, { at: t.at, src: t.src, side: t.side }, null, depth);
             if (N.kind !== 'num') throw new NotSupported();
             var nv = numVal(N.e), cText = C.show(rationalize(fold(N.e)));
+            function probeSign(side, sg) { // [EN] S143: liczba tuż obok punktu pokazuje znak mianownika (x < 3 ⇒ x − 3 < 0)
+                var a = Number(t.src != null ? t.src : t.at);
+                if (!log || !isFinite(a) || Math.round(a * 100) !== a * 100) return;
+                var p = Math.round(a * 100 + side) / 100, env = {};
+                env[v] = new (Dec())(p);
+                var r = null;
+                try { r = evalDec(fr.D, env); } catch (x) { return; }
+                var num = r && Number(Number(r.toString()).toPrecision(8));
+                if (!num || (num < 0 ? -1 : 1) !== sg) return;
+                function dec(x) { return String(x).replace('.', ',').replace('-', '−'); }
+                var dText = C.show(fr.D).replace(/^\(([^()]*)\)$/, '$1'), pText = p < 0 ? '(' + dec(p) + ')' : dec(p);
+                var plugged = dText === v ? '' : dText.replace(new RegExp('(^|[^a-z])' + v + '(?![a-z])', 'g'), function (_m, pre) { return pre + pText; }) + ' = ';
+                line(log, (side < 0 ? 'Tuż z lewej' : 'Tuż z prawej') + ', np. ' + v + ' = ' + dec(p), plugged + dec(num) + (sg < 0 ? ' < 0' : ' > 0'));
+            }
             function oneSide(side) {
                 var sg = sideSign(fr.D, v, t, side);
                 if (!sg) throw new NotSupported();
                 var tt = { at: t.at, src: t.src, side: side };
+                probeSign(side, sg);
                 line(log, 'Granica jednostronna ' + targetText(tt), 'licznik → ' + cText + ', mianownik → 0' + (sg > 0 ? '⁺' : '⁻') + ',  ' + limOf(v, tt, e) + ' = ' + ((nv > 0) === (sg > 0) ? '+∞' : '−∞'));
                 return (nv > 0) === (sg > 0) ? 1 : -1;
             }
             if (t.side) return { kind: 'inf', sign: oneSide(t.side) };
             var L = oneSide(-1), Rr = oneSide(1);
             if (L === Rr) return { kind: 'inf', sign: L };
-            line(log, 'Granice jednostronne są różne', 'lim(' + v + '→' + targetText({ at: t.at, src: t.src, side: -1 }) + ') = ' + (L > 0 ? '+∞' : '−∞') +
-                ',  lim(' + v + '→' + targetText({ at: t.at, src: t.src, side: 1 }) + ') = ' + (Rr > 0 ? '+∞' : '−∞'));
+            line(log, 'Granice jednostronne są różne', limOf(v, { at: t.at, src: t.src, side: -1 }, e) + ' = ' + (L > 0 ? '+∞' : '−∞') +
+                ',  ' + limOf(v, { at: t.at, src: t.src, side: 1 }, e) + ' = ' + (Rr > 0 ? '+∞' : '−∞'));
             return { kind: 'dne', why: 'sides' };
         }
     };

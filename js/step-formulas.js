@@ -1367,6 +1367,7 @@
         // [EN] „Szukam miejsc zerowych” i „Odczytuję znak z paraboli” dostają hasło od silnika (zależy od liczby miejsc zerowych)
         { re: /^Brak miejsc zerowych$/, id: 'znak-trojmianu' },
         { re: /^Granice jednostronne są różne$/, id: 'granica-jednostronna' },
+        { re: /^Tuż z (lewej|prawej), np\. [a-z] = /, id: 'granica-jednostronna' },
         { re: /^Wyłączam wspólny czynnik przed nawias$/, id: 'wylaczanie-przed-nawias' },
         { re: /^Delta ujemna: brak rozwiązań$/, id: 'delta' },
         { re: /^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$/, id: 'wyrazy-podobne' },

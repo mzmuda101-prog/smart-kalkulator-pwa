@@ -13,7 +13,10 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Granice: podstawienie pokazuje rachunek poziomami (bramka w testach: każde „Podstawiamy” z rachunkiem, bez gołych liczb ujemnych); krok „Dzielimy schematem Hornera” z tabelkami przed rozkładem (bramka: każdy rozkład ma Hornera).
 - Przegląd całego silnika: 224 zadania, 4 działy + stare raporty C, D, E → 91 uwag (10 krytycznych), 14 wzorców lekkiej interaktywności.
 
-## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142, S143, S149, S152 (+ resztki)
+## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142, S149, S152, S153 (+ resztki, S143 logarytm)
+- v1.05.90: S143 (znak mianownika liczbą tuż obok punktu), Gauss — nazwy równań po zamianie (II″), ściąga: układ 3×3,
+  wyznaczniki, podstawienie t (189 przykładów ściągi kalkulatora sprawdzonych skryptem: wszystkie liczą, poza 5 zależnymi
+  od stanu — stała użytkownika, ans, kursy walut).
 - v1.05.85 paczka B (Gauss 3×3, podstawienie t), v1.05.86 słaby uczeń na granicach i równaniach (S132-S152,
   raporty w `docs/superpowers/research/uczen-2026-11-28/`), v1.05.87-89 poprawki: S120, S121, S124-S133, S136 (część),
   S140, S141, S144-S148, S150, S151 (część). Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
@@ -22,6 +25,9 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Uwaga: test czasu „zestaw < 300 ms” bywa czerwony przy obciążonym komputerze (2f ok. 290 ms także przed zmianami).
 - Następny etap (pomysł Mateusza 2026-11-28): „=” domyślnie jak w kalkulatorze (wynik do dalszych działań),
   kroki dopiero po kliknięciu; przełącznik w ustawieniach. Najpierw brainstorming i projekt do akceptacji.
+- Etap na później (pomysł Mateusza 2026-11-28): **przebudowa ściągi** — przemyśleć od nowa układ, podział na działy
+  i wyszukiwanie (dziś długa lista z `command-definitions.js` + notatnik w `index.html`); przy okazji test, który liczy
+  każdy przykład ze ściągi (`yields` = wynik). Najpierw brainstorming i projekt do akceptacji.
 - Etap na później (pomysł Mateusza 2026-11-28): **układ przy powiększonym okienku** („Zawsze więcej miejsca na wzór”).
   Przemyśleć od nowa, jak wykorzystać dodatkowe miejsce: co jest najbardziej potrzebne przy zwykłym liczeniu, przy
   wzorach (ułamki, granice), przy krokach, przy jednostkach/pieniądzach — np. poprzedni wynik, wyrażenie nad wynikiem,

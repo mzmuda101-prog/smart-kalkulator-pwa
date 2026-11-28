@@ -1205,7 +1205,7 @@
         var poly = c.length === 2 ? polyText([ZERO, c[1]], tv, ctx) + ' = ' + fmt(neg(c[0]), ctx) // [EN] 3t = 12, t² = 4: od razu bez przenoszenia
             : isZero(c[1]) && !isZero(c[0]) ? polyText([ZERO, ZERO, c[2]], tv, ctx) + ' = ' + fmt(neg(c[0]), ctx) : polyText(c, tv, ctx) + ' = 0';
         var rawT = (show(replaceNodes(lhs, plan.repl), ctx) + ' = ' + show(replaceNodes(rhs, plan.repl), ctx)).replace(new RegExp('(\\d) · ' + tv + '(?![a-z])', 'g'), '$1' + tv); // [EN] 2t + t = 12, potem 3t = 12
-        steps.push({ label: 'Podstawiam ' + tv + ' w miejsce ' + T, math: tv + ' = ' + T + (cond ? ',  ' + cond : '') + (rawT !== poly && isExp ? '\n' + rawT : '') + '\n⟦' + poly + '⟧', formula: { id: fid } });
+        steps.push({ label: 'Podstawiam ' + tv + ' w miejsce ' + T, math: tv + ' = ' + T + (cond ? ',  ' + cond : '') + (rawT !== poly && isExp ? '\n' + rawT : '') + '\n' + poly.split(' = ').map(function (x, i) { return i ? x : '⟦' + x + '⟧'; }).join(' = '), formula: { id: fid } }); // [EN] kolor bez „=” w środku — rysownik koloruje jedną stronę
         var inn = innerSolve(poly);
         steps = steps.concat(inn.steps);
         var fits = function (s) { return isExp ? s.value > 0 : plan.f === 'tan' || Math.abs(s.value) <= 1 + 1e-12; };
@@ -1870,7 +1870,7 @@
                 if (!eq(mpAbs, ONE)) lines.push((mp.n < 0n ? '' : '−') + fmt(mpAbs, ctx) + ' · ' + NAME[p] + ':  ' + eqText(scaled(rows[p], neg(mp))));
                 var op = opText(i, mi, p, mp);
                 rows[i] = comb(i, mi, p, mp);
-                NAME[i] = ROM[i] + '′';
+                NAME[i] = /′$/.test(NAME[i]) ? NAME[i].slice(0, -1) + '″' : NAME[i] + '′'; // [EN] po zamianie II′ z III′ nazwa idzie za równaniem, nie za pozycją
                 lines.push(op + ':  ' + eqText(rows[i]));
             });
             return lines;
