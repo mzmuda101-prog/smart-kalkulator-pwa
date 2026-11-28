@@ -125,6 +125,16 @@ for (const q of ['rozłóż x^2y/2-y/8', 'rozłóż x^2/2-1/8', 'rozłóż 2x^2y
 ok('rozłóż x^2y/2-y/8 → (1/2)y(x − 1/2)(x + 1/2)', txt('rozłóż x^2y/2-y/8') === '(1/2)y(x − 1/2)(x + 1/2)', txt('rozłóż x^2y/2-y/8'));
 
 // liczby dziesiętne przed nawiasem bez nawiasu (jak przed gałęzią): 0,5(x − 2)(x + 2)
+// S130 (decyzja Mateusza 2026-11-28): różnica kwadratów z ułamkiem wprost ze wzoru, dawna droga jako drugi sposób
+for (const [q, t] of [['rozłóż x^2-0.25', '(x − 0,5)(x + 0,5)'], ['rozłóż x^2-1/4', '(x − 1/2)(x + 1/2)'], ['rozłóż 0.25x^2-1', '0,25(x − 2)(x + 2)'],
+    ['rozłóż 4x^2-0.25', '(2x − 0,5)(2x + 0,5)'], ['rozłóż x^2/4-1/9', '(1/36)(3x − 2)(3x + 2)'], ['rozłóż 4x^2-16', '4(x − 2)(x + 2)'], ['rozłóż x^2-0.5', '0,5(2x² − 1)'], ['rozłóż x^2-9', '(x − 3)(x + 3)']])
+    ok(q + ' → ' + t, txt(q) === t, txt(q));
+{
+    const m = S.run('rozłóż x^2-0.25').explain.methods || [];
+    ok('S130: dwa sposoby, pierwszy ze wzoru', m.map(x => x.label).join(' | ') === 'Wzór od razu | Najpierw liczba przed nawias', m.map(x => x.label));
+    ok('S130: kroki obu sposobów', !!m[0] && m[0].steps.some(x => x.math === 'x² − 0,25 = x² − 0,5² = ⟦(x − 0,5)(x + 0,5)⟧') && m[1].steps.some(x => x.math === 'x² − 0,25 = 0,25(2x − 1)(2x + 1)'), m.map(x => x.steps.map(y => y.math)));
+    ok('S130: zwykłe liczby bez drugiego sposobu', !S.run('rozłóż x^2-9').explain.methods);
+}
 ok('rozłóż 0.5x^2-2 → 0,5(x − 2)(x + 2)', txt('rozłóż 0.5x^2-2') === '0,5(x − 2)(x + 2)', txt('rozłóż 0.5x^2-2'));
 ok('rozłóż 1.5x^2-6x → 1,5x(x − 4)', txt('rozłóż 1.5x^2-6x') === '1,5x(x − 4)', txt('rozłóż 1.5x^2-6x'));
 

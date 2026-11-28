@@ -1288,6 +1288,7 @@
     function allLinear(step) {
         const rhs = step.math.split(' = ').pop() || '';
         const groups = rhs.match(/\([^()]*\)/g) || [];
+        if (/[³⁴⁵⁶⁷⁸⁹]/.test(step.math.split(' = ')[0])) return false; // [EN] S162: hasło mówi o trójmianie (x₁, x₂, a przy x²)
         return groups.every(g => !/[²³⁴⁵⁶⁷⁸⁹^]/.test(g)) && /^[−-]?[\d,]*x?$/.test(rhs.replace(/\([^()]*\)[²³⁴⁵⁶⁷⁸⁹]*/g, '').trim());
     }
 
@@ -1348,6 +1349,7 @@
         { re: /^Liczę pierwiastek z delty (w liczniku|w mianowniku)$/, id: 'delta' },
         { re: /^(Upraszczam pierwiastek z delty|Wyciągam kwadrat spod pierwiastka|Wyłączam liczbę spod pierwiastka)$/, id: 'pierwiastek-iloczynu' },
         { re: /^Wciągam liczbę do nawiasu( w (liczniku|mianowniku))?$/, id: 'wciaganie-do-nawiasu' },
+        { re: /^Wciągam liczbę do nawiasów$/, id: 'opuszczanie-nawiasow' },
         { re: /^(Wyłączam liczbę przed nawias( i zmieniam znaki)?|Wyłączam liczbę ujemną przed nawias)$/, id: 'wylaczanie-przed-nawias' },
         { re: /^(Wyłączam minus przed ułamek( i skracam)?|Zmieniam znak licznika i mianownika|Przenoszę minus do (mianownika|licznika))$/, id: 'znak-ulamka' },
         { re: /^Rozkładamy na czynniki$/, id: 'skladanie-rozkladu' },

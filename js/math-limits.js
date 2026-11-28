@@ -345,8 +345,16 @@
         });
         return out.length ? math + '\n' + out.join('\n') : math;
     }
+    function singleParens(s) { // [EN] S159: 2n((1 + 3/n)) → 2n(1 + 3/n)
+        for (var i = s.indexOf('(('); i >= 0; i = s.indexOf('((', i + 1)) {
+            var close = function (from) { for (var d = 0, j = from; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')' && !--d) return j; } return -1; };
+            var out = close(i), inn = close(i + 1);
+            if (out > 0 && inn === out - 1) { s = s.slice(0, i) + s.slice(i + 1, inn) + s.slice(out); i--; }
+        }
+        return s;
+    }
     function line(log, label, math, formula, extra) {
-        if (log && typeof math === 'string') math = powNotes(math);
+        if (log && typeof math === 'string') math = powNotes(singleParens(math));
         if (log) log.push(Object.assign(formula ? { label: label, math: math, formula: { id: formula } } : { label: label, math: math }, extra));
     }
     function isFiniteTarget(t) { return t.at !== 'inf' && t.at !== '-inf'; }
@@ -627,6 +635,10 @@
                     var under = rootSym + '(' + pulledText(v, sign, inner) + ')', uo = uText(v, sign, K.mul(inner.p, r)), out = uo + (/[√∛∜]/.test(uo) ? ' · ' : '') + rootSym + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)');
                     var row = C.show(C.cPow([C.term(ONE, [{ b: a, e: ONE }])], r)) + ' = ' + under + ' = ' + out;
                     if (!_pulls.some(function (x) { return x.row === row; })) _pulls.push({ kind: 'root', row: row });
+                }
+                if (_pulls && sign > 0 && rootSym && r.n > 1n && !K.isZero(inner.p) && a.s.length > 1) { // [EN] S137: (n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = n²(1 + 8/n)^(2/3)
+                    var ex = '^(' + K.fmt(r) + ')', rowP = '(' + C.show(a.s) + ')' + ex + ' = (' + pulledText(v, sign, inner) + ')' + ex + ' = ' + uText(v, sign, K.mul(inner.p, r)) + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + ex;
+                    if (!_pulls.some(function (x) { return x.row === rowP; })) _pulls.push({ kind: 'root', row: rowP });
                 }
                 if (_pulls && many && K.isInt(r) && r.n > 0n && !K.isZero(inner.p)) {
                     var one = K.eq(r, ONE), sup = one ? '' : K.sup(r.n.toString());
@@ -1005,14 +1017,21 @@
             else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
                 var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
                 var vals = [];
-                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
-                log && log.push({ label: 'Mnożymy przez sprzężenie', math: 'a = ' + aT + ',  b = ' + bT + '\n' + vals.join(',  ') + '\n' + dText + ' = (⟦' + raw + '⟧)/' + grp(S),
+                // [EN] S137: ab = ∛((n³ + 8n²)(n³ + 2n²)) = ∛(n⁶ + 2n⁵ + 8n⁵ + 16n⁴) = …, gdy a i b to same pierwiastki z sum
+                var under = function (x) { var f = x.length === 1 && K.eq(x[0].c, ONE) && x[0].fs.length === 1 ? x[0].fs[0] : null; return f && f.b.k === 'sum' && K.eq(f.e, K.R(1, 3)) && f.b.s.length > 1 ? f.b.s : null; };
+                var ua = k === 3 && under(pair.A), ub = k === 3 && under(pair.B);
+                var abVia = ua && ub ? '∛(' + grp(ua) + grp(ub) + ') = ∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
+                    .map(function (s1, i1) { return !i1 ? s1 : s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') + ') = ' : '';
+                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + (names[j] === 'ab' ? abVia : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
+                log && log.push({ label: 'Mnożymy przez sprzężenie', math: 'a = ' + aT + ',  b = ' + bT + '\n' + vals.join(abVia ? '\n' : ',  ') + '\n' + dText + ' = (⟦' + raw + '⟧)/' + grp(S),
                     formula: { id: CONJ_FORMULA[k], here: 'a = ' + aT + ', b = ' + bT } });
             }
             var topText = C.show(top);
             if (topText !== raw) { // [EN] licznik osobno: 2n + 5 − (2n + 1) = 4, (x + 1)² rozpisane
                 var eA = fold(C.expandExpr(Ak)), eB = fold(C.expandExpr(Bk)), mid = C.showInner(eA) + ' − ' + shownB(eB);
-                line(log, 'Redukujemy wyrazy podobne w liczniku', raw + (mid !== raw && mid !== topText ? ' = ' + mid : '') + ' = ' + topText);
+                // [EN] S138: nawias po minusie opuszczony: n² + 9n − (n² + n) = n² + 9n − n² − n
+                var opened = eB.length > 1 ? C.showInner(eA) + eB.map(function (x) { var s1 = C.show(C.cNeg([x])); return s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') : '';
+                line(log, 'Redukujemy wyrazy podobne w liczniku', raw + (mid !== raw && mid !== topText ? ' = ' + mid : '') + (opened && opened !== topText ? ' = ' + opened : '') + ' = ' + topText);
             }
             var frac = C.cMul(top, C.cPow(S, K.neg(ONE)));
             var head = limHead(v, t), out, rest = null;

@@ -31,7 +31,8 @@ const PENDING = /** @type {string[]} */ ([]);
 ok('STEP_RULES: każde id istnieje w słowniku', STEP_RULES.every((/** @type {{id: string}} */ r) => !!FORMULAS[r.id]),
     STEP_RULES.filter((/** @type {{id: string}} */ r) => !FORMULAS[r.id]).map((/** @type {{id: string}} */ r) => r.id));
 ok('„Liczę pierwiastek z delty” → delta', (attachRule({ label: 'Liczę pierwiastek z delty', math: '√Δ = √196 = 14' }).formula || {}).id === 'delta');
-ok('„Składam całość” → postac-iloczynowa', (attachRule({ label: 'Składam całość', math: 'x³ − x = x(x − 1)(x + 1)' }).formula || {}).id === 'postac-iloczynowa');
+ok('„Składam całość” trójmianu → postac-iloczynowa', (attachRule({ label: 'Składam całość', math: '2x² − 8 = 2(x − 2)(x + 2)' }).formula || {}).id === 'postac-iloczynowa');
+ok('S162: „Składam całość” stopnia 3 → skladanie-rozkladu', (attachRule({ label: 'Składam całość', math: 'x³ − x = x(x − 1)(x + 1)' }).formula || {}).id === 'skladanie-rozkladu');
 {
     const red = attachRule({ label: 'Redukuję wyrazy podobne', math: '2x = 10' });
     ok('„Redukuję wyrazy podobne”: hasło ze słownika albo rodzaj w PENDING',
@@ -55,9 +56,13 @@ ok('„Składam całość” → postac-iloczynowa', (attachRule({ label: 'Skła
         const st = step(q);
         ok(q + ': „Składam całość” bez postac-iloczynowa (czynnik kwadratowy)', !!st && !(st.formula && st.formula.id === 'postac-iloczynowa'), st);
     }
-    for (const q of ['rozłóż x^3-x', 'rozłóż 2x^3-8x', 'rozłóż x^3 - 3x + 2']) {
+    for (const q of ['rozłóż 2x^2-8', 'rozłóż 3x^2-27']) { // S162: hasło o trójmianie tylko przy trójmianie
         const st = step(q);
         ok(q + ': „Składam całość” → postac-iloczynowa', !!st && !!st.formula && st.formula.id === 'postac-iloczynowa', st);
+    }
+    for (const q of ['rozłóż x^3-x', 'rozłóż 2x^3-8x', 'rozłóż x^3 - 3x + 2']) {
+        const st = step(q);
+        ok(q + ': „Składam całość” stopnia 3 → skladanie-rozkladu', !!st && !!st.formula && st.formula.id === 'skladanie-rozkladu', st);
     }
 }
 { // podstawy równań (zadanie 3): etykieta → hasło, z liczbami z kroku tam, gdzie da się je odczytać
@@ -93,7 +98,7 @@ ok('„Składam całość” → postac-iloczynowa', (attachRule({ label: 'Skła
         ['Zbieram czynniki pierwsze', '84 = 2 · 2 · 3 · 7 = 2² · 3 · 7', 'czynniki-pierwsze'],
         ['Składam całość', 'x⁶ − 64 = (x − 2)(x + 2)(x² − 2x + 4)(x² + 2x + 4)', 'skladanie-rozkladu'],
         ['Składam całość w mianowniku', 'x⁴ − x² − 12 = (x² + 3)(x − 2)(x + 2)', 'skladanie-rozkladu'],
-        ['Składam całość w liczniku', 'x³ + 3x² − 6x − 8 = (x + 1)(x − 2)(x + 4)', 'postac-iloczynowa'],
+        ['Składam całość w liczniku', 'x³ + 3x² − 6x − 8 = (x + 1)(x − 2)(x + 4)', 'skladanie-rozkladu'],
     ];
     for (const [label, math, id, here] of MAP) {
         const f = rule(label, math);

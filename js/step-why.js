@@ -111,7 +111,7 @@
             return first && !before.split('\n')[0].includes(first) ? 'W pierwszym równaniu nie ma tej niewiadomej, którą chcę usuwać, więc na górę daję równanie, w którym ona jest.'
                 : 'Na górę daję równanie z najprostszą liczbą przy pierwszej niewiadomej, żeby odejmować bez ułamków.';
         }],
-        [/^Usuwam \w z równań II i III$/, 'Mnożę równania przez takie liczby, żeby przy tej niewiadomej stały liczby przeciwne, i dodaję je stronami. Niewiadoma się skraca.'],
+        [/^Usuwam \w z równań II i III$/, 'Do równania II i III dobieram taką wielokrotność pierwszego, żeby po odjęciu albo dodaniu stronami ta niewiadoma zniknęła.'],
         [/^Usuwam \w z równania (II|III)[′″]*$/, 'Łączę to równanie z drugim z nowych równań tak, żeby ta niewiadoma się skróciła. Zostaje jedna litera.'],
         [/^Zapisuję układ schodkowy$/, 'Przy każdej linii stoi nazwa równania. W ostatniej została jedna litera, więc zaczynam od niej.'],
         [/^Wyliczam \w z równania (II|III|I)[′″]*$/, 'W tym równaniu została jedna niewiadoma, więc dzielę przez liczbę, która przy niej stoi.'],
@@ -124,7 +124,10 @@
         [/^Rysuję wężyk i odczytuję znaki$/, (s) => s.snake && s.snake.roots.some(r => r.n % 2 === 0)
             ? 'Nawias do kwadratu nigdy nie jest ujemny, więc przy podwójnym zerze znak całości zostaje, a przy pojedynczym się zmienia.'
             : 'Liczba przy najwyższej potędze daje znak dla dużych $x$. Każdy nawias z pojedynczym zerem odwraca znak całości.'],
-        [/^Redukujemy wyrazy podobne$/, 'Pierwiastek podniesiony do swojej potęgi znika, więc w liczniku zostaje zwykłe odejmowanie.'],
+        [/^Redukujemy wyrazy podobne$/, (s) => /[√∛∜]/.test(s.math.split(' = ').pop() || '') && /\)²/.test(s.math)
+            ? 'Kwadrat sumy rozpisuję wzorem $(a+b)^{2}=a^{2}+2ab+b^{2}$. Kwadraty pierwiastków znikają, a iloczyn $2ab$ zostaje pod pierwiastkiem.'
+            : / − \d*\(/.test(s.math) ? 'Opuszczam nawias po minusie, więc w środku zmieniają się znaki. Potem łączę wyrazy podobne.'
+                : 'Pierwiastki ze sprzężenia już zniknęły, więc w liczniku zostaje zwykłe odejmowanie.'],
         [/^Wstawiamy do granicy$/, 'Zamiast różnicy z pierwiastkami wpisuję ułamek z poprzedniego kroku. Wartość jest ta sama.'],
         [/^Dzielimy przez ułamek$/, 'Ułamek stoi w mianowniku, więc odwracam go i mnożę. Tak łatwiej zobaczyć, co się skraca.'],
         [/^Mnożymy ułamki$/, 'Łączę dwa ułamki w jeden, a liczby od razu skracam.'],
@@ -235,6 +238,7 @@
             const sign = p.between === p.up ? 'ujemne' : 'dodatnie';
             return arms + ': wartości ' + sign + ' są ' + (p.between ? 'między miejscami zerowymi.' : 'na zewnątrz miejsc zerowych.');
         }],
+        [/^Zapisuję ułamki przy niewiadomych jako liczby$/, 'Teraz od razu widać, jaka liczba stoi przy każdej niewiadomej.'],
         [/^Porządkuję równania$/, 'Ustawiam oba równania tak samo: niewiadome po lewej w tej samej kolejności, liczba po prawej.'],
         [/^Podstawiam do (pierwszego|drugiego) równania$/, 'Zamiast tej litery wpisuję to, co wyszło w poprzednim kroku.'],
         [/^Wstawiam \w = .* do (pierwszego|drugiego) równania$/, 'Znam już jedną niewiadomą, więc z dowolnego równania wyliczę drugą.'],
@@ -328,6 +332,7 @@
             : 'Sinus i cosinus przyjmują wartości tylko od −1 do 1, więc liczba spoza tego przedziału odpada.'],
         [/^Wracam do [a-z]$/, (s) => /\^|sin|cos|tg/.test(s.math) ? 'Litera pomocnicza to nie wynik. Wpisuję z powrotem wyrażenie i rozwiązuję każde równanie osobno.'
             : 'Zamiast litery pomocniczej wpisuję z powrotem potęgę, bo wynik ma być zapisany przez wyjściową zmienną.'],
+        [/^Wciągam liczbę do nawiasów$/, 'Dzielę liczbę sprzed iloczynu na dwa równe czynniki i każdy wymnażam przez swój nawias. Wychodzi ta sama postać co ze wzoru.'],
         [/^Wciągam liczbę do nawiasu$/, 'Zamiast ułamka w nawiasie wolę liczby całkowite, bo tak zapisuje się czynniki.'],
         [/^Porządkuję czynniki$/, (s) => {
             const [l, r] = s.math.split(' = '), lead = (/** @type {string} */ t) => (/^[^(a-z]*/.exec(t) || [''])[0];

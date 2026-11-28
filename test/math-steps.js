@@ -532,5 +532,22 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S155: zamiana, bo w pierwszym nie ma x', /nie ma tej niewiadomej/.test(why('rozwiąż y+z=3, x+z=2, x+y=1', /^Zamieniam/)), why('rozwiąż y+z=3, x+z=2, x+y=1', /^Zamieniam/));
     ok('S155: zamiana, bo łatwiejsza liczba', /bez ułamków/.test(why('rozwiąż 2x + y + z = 7, x - y + z = 2, 3x + y - z = 2', /^Zamieniam/)), why('rozwiąż 2x + y + z = 7, x - y + z = 2, 3x + y - z = 2', /^Zamieniam/));
 }
+// ── S158, S160, S161, S162 ──
+{
+    const M = (q, i) => (i == null ? S.run(q).explain.steps : S.run(q).explain.methods[i].steps), has = (st, m) => st.some(x => x.math === m || x.math.split('\n').includes(m));
+    const g = M('rozwiąż x + y + z = 6, 2x - y + z = 3, x + 2y - z = 2');
+    ok('S158: 2 · I z tym samym znakiem co w „II − 2 · I”', has(g, '2 · I:  2x + 2y + 2z = 12') && !g.some(x => x.math.includes('−2 · I:')), g[1].math);
+    ok('S160: 4ˣ = (2²)ˣ = (2ˣ)²', M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math.startsWith('4^x = (2²)^x = ⟦(2^x)²⟧'), M('rozwiąż 4^x - 3*2^x + 2 = 0')[1].math);
+    const f = 'rozwiąż x/2 + y/3 = 2, x - y = 1', d = 'rozwiąż 0.5x + y = 2, x - 1.5y = 1';
+    ok('S161: (1/2)x w podstawieniu', has(M(f, 0), '⟦(1/2)x + (1/3)(x − 1)⟧ = 2'), M(f, 0).map(x => x.math));
+    ok('S161: 1/2 · 14/5 + (1/3)y', has(M(f, 1), '1/2 · 14/5 + (1/3)y = 2'), M(f, 1).map(x => x.math));
+    ok('S161: dzielenie ułamków rozpisane', has(M(f, 1), 'x = (7/3) : (5/6) = 7/3 · 6/5 = 42/15 = 14/5'), M(f, 1).map(x => x.math));
+    ok('S161: Cramer z ułamkami', has(M(f, 2), 'x = (−7/3) : (−5/6) = 7/3 · 6/5 = 42/15 = 14/5') && has(M(f, 2), 'y = (−3/2) : (−5/6) = 3/2 · 6/5 = 18/10 = 9/5'), M(f, 2).map(x => x.math));
+    ok('S161: dziesiętne przez ułamki', has(M(d, 1), 'x = 4/1,75 = 4 : (7/4) = 4 · 4/7 = 16/7') && has(M(d, 2), 'x = −4/(−1,75) = 4 : (7/4) = 4 · 4/7 = 16/7'), M(d, 2).map(x => x.math));
+    ok('S161: 1,75 = 7/4 przed mnożeniem', has(M(d, 0), '1,75 = 7/4, więc mnożę przez 4/7'), M(d, 0).map(x => x.math));
+    ok('S161: całkowite bez zmian', has(M('rozwiąż 2x + 3y = 7, x - y = 1', 2), 'x = −10/(−5) = 2'));
+    ok('S161: x/2 → (1/2)x to nie przenoszenie', M(f, 0)[1].label === 'Zapisuję ułamki przy niewiadomych jako liczby' && M(f, 0)[1].formula.id === 'liczba-przy-x' && S.run('rozwiąż x = 2y, x + y = 9').explain.steps[1].label === 'Porządkuję równania', M(f, 0)[1]);
+    ok('S162: trzy nawiasy → hasło o wielomianie', M('rozłóż x^3 - 3x^2 - x + 3').pop().formula.id === 'skladanie-rozkladu' && M('rozłóż 2x^2-8').pop().formula.id === 'postac-iloczynowa');
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
