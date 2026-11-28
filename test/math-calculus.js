@@ -198,5 +198,6 @@ pass += 2;
     ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').find(x => x.label === 'Sprawdzenie').math.split('\n');
         return c.includes('(x + 1)′ = 1') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
+ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Sprawdzenie').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = 1/(x² + x)'));
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

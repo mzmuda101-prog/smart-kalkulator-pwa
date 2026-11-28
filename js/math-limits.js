@@ -333,7 +333,20 @@
 
     // ── Reguły ───────────────────────────────────────────────────────
     // [EN] formula = id wzoru ze słownika (js/step-formulas.js); fragment w ⟦…⟧ jest wtedy wyróżniony kolorem i do stuknięcia
+    var ROOT_SIGN = { 2: '√', 3: '∛', 4: '∜' };
+    function powNotes(math) { // [EN] 16^(3/4) = (∜16)³ = 2³ = 8 pod krokiem, gdy liczba z potęgą ułamkową znika w rachunku (S136)
+        var out = [];
+        math.replace(/(?<![\d)])(\d+)\^\((\d+)\/([234])\)/g, function (m, a, p, q) {
+            var r = Math.round(Math.pow(Number(a), 1 / Number(q)));
+            if (Math.pow(r, Number(q)) !== Number(a) || p === '1') return m;
+            var val = Math.pow(r, Number(p)), row = m + ' = (' + ROOT_SIGN[q] + a + ')' + K.sup(p) + ' = ' + r + K.sup(p) + ' = ' + val;
+            if (out.indexOf(row) < 0 && math.indexOf(row) < 0) out.push(row);
+            return m;
+        });
+        return out.length ? math + '\n' + out.join('\n') : math;
+    }
     function line(log, label, math, formula, extra) {
+        if (log && typeof math === 'string') math = powNotes(math);
         if (log) log.push(Object.assign(formula ? { label: label, math: math, formula: { id: formula } } : { label: label, math: math }, extra));
     }
     function isFiniteTarget(t) { return t.at !== 'inf' && t.at !== '-inf'; }
