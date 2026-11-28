@@ -261,6 +261,10 @@
     "Szukam pierwiastka wśród dzielników w liczniku",
     "Szukam pierwiastka wśród dzielników w mianowniku"
   ],
+  "^Tuż z (lewej|prawej), np\\. [a-z] =  → granica-jednostronna": [
+    "Tuż z lewej, np. v = #",
+    "Tuż z prawej, np. v = #"
+  ],
   "^Wartość bezwzględna jest zerem tylko dla zera$ → wartosc-bezwzgledna": [
     "Wartość bezwzględna jest zerem tylko dla zera"
   ],

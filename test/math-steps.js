@@ -504,5 +504,10 @@ ok('S150: 3y = 12 − 2x, potem dzielenie przez 3', S.run('rozwiąż 2x + 3y = 1
 ok('S147: układ — 2 · 3 + 3 · 2 = 6 + 6 = 12', S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[0].steps.some(x => x.label === 'Sprawdzenie' && x.math.startsWith('2 · 3 + 3 · 2 = 6 + 6 = 12 ✓')));
 ok('S151: |x − 2| = 3 — każdy przypadek z rachunkiem', S.run('rozwiąż |x-2| = 3').explain.steps.some(x => x.math === 'x − 2 = 3  →  x = 3 + 2 = 5\nx − 2 = −3  →  x = −3 + 2 = −1'));
 ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2| < 3').explain.steps.some(x => x.math === '−3 + 2 < x < 3 + 2\n−1 < x < 5'));
+// gauss: po zamianie II′ z III′ nazwa idzie za równaniem (było „Wyliczam z z równania III′” dla nowego II′)
+{
+    const st = S.run('rozwiąż x + y + z = 6, 2x - y + z = 3, x + 2y - z = 2').explain.steps, lab = st.map(x => x.label);
+    ok('gauss: nowe II′ to II″, a III′ zostaje III′', lab.includes('Usuwam y z równania II′') && lab.includes('Wyliczam z z równania II″') && lab.includes('Wstawiam z = 3 do równania III′'), lab);
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

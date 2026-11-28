@@ -780,5 +780,15 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('szkolny: przy równych potęgach brak (to ten sam rachunek)', !m('lim n→∞ (2n+1)/(6n+5)'));
 }
 
+// ── S143: znak mianownika z liczbą tuż obok punktu; granice jednostronne z wyrażeniem ──
+{
+    const st = S.run('lim x→3 x/(x-3)').explain.steps;
+    ok('S143: z lewej 2,99 − 3 = −0,01 < 0', st.some(x => x.label === 'Tuż z lewej, np. x = 2,99' && x.math === '2,99 − 3 = −0,01 < 0'), st.map(x => x.math));
+    ok('S143: z prawej 3,01 − 3 = 0,01 > 0', st.some(x => x.label === 'Tuż z prawej, np. x = 3,01' && x.math === '3,01 − 3 = 0,01 > 0'));
+    ok('S143: różne granice z wyrażeniem', st.some(x => x.math === 'lim(x→3⁻) x/(x − 3) = −∞,  lim(x→3⁺) x/(x − 3) = +∞'));
+    const z = S.run('lim x→0 1/x').explain.steps;
+    ok('S143: 1/x bez zbędnego „x =”', z.some(x => x.label === 'Tuż z lewej, np. x = −0,01' && x.math === '−0,01 < 0'), z.map(x => x.math));
+}
+
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
