@@ -89,8 +89,8 @@ for (const [q, id, here] of COVER) {
         ok(q + ': bez dymku x₁ < x < x₂, znak z hasła znak-trojmianu', stepsWith(q, 'nierownosc-kwadratowa').length === 0
             && stepsWith(q, 'znak-trojmianu').some(s => s.label === 'Odczytuję znak z paraboli'), S.run(q).explain.steps.map(s => s.label + ' ' + (s.formula && s.formula.id)));
     }
-    ok('rozłóż 6x+3: „Szukam miejsc zerowych” bez dymku nierówności', !stepsWith('rozłóż 6x+3', 'nierownosc-kwadratowa').length
-        && stepsWith('rozłóż 6x+3', 'postac-iloczynowa').some(s => s.label === 'Szukam miejsc zerowych'), S.run('rozłóż 6x+3').explain.steps);
+    ok('rozłóż 6x+3: 3(2x + 1), bez dymku nierówności (S130)', !stepsWith('rozłóż 6x+3', 'nierownosc-kwadratowa').length
+        && S.run('rozłóż 6x+3').text === '3(2x + 1)', S.run('rozłóż 6x+3').explain.steps);
 }
 
 // pokrycie (spec, cel 1): każdy typ zadania z tabeli ma co najmniej jeden dymek od silnika w każdym sposobie (dymki z tabeli się nie liczą)
