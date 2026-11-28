@@ -13,9 +13,9 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Granice: podstawienie pokazuje rachunek poziomami (bramka w testach: każde „Podstawiamy” z rachunkiem, bez gołych liczb ujemnych); krok „Dzielimy schematem Hornera” z tabelkami przed rozkładem (bramka: każdy rozkład ma Hornera).
 - Przegląd całego silnika: 224 zadania, 4 działy + stare raporty C, D, E → 91 uwag (10 krytycznych), 14 wzorców lekkiej interaktywności.
 
-## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142 (część), S152 (część), S158-S162 (+ resztki)
-- v1.05.92: słaby uczeń na krokach z v1.05.90-92 (S154-S162, raport `uczen-2026-11-28/uczen-wieczor.md`); S128, S143, S149, S153 zamknięte; S130, S142, S152 częściowo. Decyzja Mateusza: `rozłóż x^2-0.25` →
-  0,25(2x − 1)(2x + 1) (dziś) czy (x − 0,5)(x + 0,5) (S130).
+## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S136, S137 (część), S139, S142 (część), S152 (część), S159 (część), S163 (+ resztki)
+- v1.05.93: S130 (decyzja Mateusza), S137 (część), S138, S158, S160-S162. Słaby uczeń: puścić po następnej partii.
+- v1.05.92: słaby uczeń na krokach z v1.05.90-92 (S154-S162, raport `uczen-2026-11-28/uczen-wieczor.md`); S128, S143, S149, S153 zamknięte; S130, S142, S152 częściowo.
 - v1.05.90: S143 (znak mianownika liczbą tuż obok punktu), Gauss — nazwy równań po zamianie (II″), ściąga: układ 3×3,
   wyznaczniki, podstawienie t (ściąga kalkulatora: 184 ze 189 przykładów policzone i porównane z obietnicą; 5 zależy od
   stanu — stała użytkownika, ans, kursy walut; notatnik, inżynieria i wykres NIE sprawdzone).
@@ -29,6 +29,9 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Uwaga: test czasu „zestaw < 300 ms” bywa czerwony przy obciążonym komputerze (2f ok. 290 ms także przed zmianami).
 - Następny etap (pomysł Mateusza 2026-11-28): „=” domyślnie jak w kalkulatorze (wynik do dalszych działań),
   kroki dopiero po kliknięciu; przełącznik w ustawieniach. Najpierw brainstorming i projekt do akceptacji.
+- Etap na później (pomysł Mateusza 2026-11-28): **podsposoby** — wewnątrz jednego sposobu różne drogi tego samego
+  kroku lub zapisu (np. x² − 0,25: wzór od razu albo najpierw liczba przed nawias; ułamki albo dziesiętne). Do przemyślenia:
+  jak to pokazać, żeby przełącznik się nie rozrósł (drugi poziom? „inaczej” przy kroku?). Pierwszy przykład: v1.05.93.
 - Etap na później (pomysł Mateusza 2026-11-28): **przebudowa ściągi** — przemyśleć od nowa układ, podział na działy
   i wyszukiwanie (dziś długa lista z `command-definitions.js` + notatnik w `index.html`); przy okazji test, który liczy
   każdy przykład ze ściągi (`yields` = wynik). Najpierw brainstorming i projekt do akceptacji.

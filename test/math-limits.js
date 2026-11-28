@@ -685,7 +685,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const a = at('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', 'Mnożymy przez sprzężenie');
     ok('2a-2 S12: linia środkowa (a − b)(a + b)/(a + b)', !!a && a.math.includes('(√(2n + 5) − √(2n + 1))(√(2n + 5) + √(2n + 1))/(√(2n + 5) + √(2n + 1))'), a);
     const r = at('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', 'Redukujemy wyrazy podobne w liczniku');
-    ok('2a-2 S13: licznik policzony osobno', !!r && r.math === '2n + 5 − (2n + 1) = 4', r);
+    ok('2a-2 S13: licznik policzony osobno', !!r && r.math === '2n + 5 − (2n + 1) = 2n + 5 − 2n − 1 = 4', r);
     const c = at('lim x→3 (x^2-5x+6)/(sqrt(x+6)-x)', 'Mnożymy przez sprzężenie');
     ok('2a-2 S23: a = x jak w zapisie, kolor a² − b²', !!c && c.math.includes('(⟦x² − (x + 6)⟧)/(x + √(x + 6))'), c);
     const five = st('lim x→5 (x-5)/(3-sqrt(x+4))');
@@ -811,6 +811,20 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const w = whys('lim x→3 x/(x-3)');
     ok('S156: „dlaczego” zależne od znaku', /różne znaki/.test(w[0]) && /−∞/.test(w[0]) && /ten sam znak/.test(w[1]) && /\+∞/.test(w[1]) && !w.some(t => /rośnie bez końca/.test(t)), w);
     ok('S157: równe granice jednostronne mają swój krok', S.run('lim x→0 1/x^2').explain.steps.some(x => x.label === 'Granice jednostronne są równe' && x.math === 'lim(x→0⁻) 1/x² = +∞,  lim(x→0⁺) 1/x² = +∞'));
+}
+// ── S137, S138, S159 ──
+{
+    const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
+    const st = q => S.run(q).explain.methods ? S.run(q).explain.methods.flatMap(m => m.steps) : S.run(q).explain.steps, ms = q => st(q).flatMap(x => x.math.split('\n'));
+    const why = q => { const e = S.run(q).explain, steps = st(q), i = steps.findIndex(x => x.label === 'Redukujemy wyrazy podobne w liczniku'); return W.whyFor(steps[i], 'Granica', { steps }, i); };
+    const a = 'lim n→∞ (sqrt(n^2+9n)-sqrt(n^2+n))', c3 = 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))';
+    ok('S138: nawias po minusie opuszczony', ms(a).includes('n² + 9n − (n² + n) = n² + 9n − n² − n = 8n'), ms(a));
+    ok('S138: „dlaczego” o nawiasie', /zmieniają się znaki/.test(why(a)), why(a));
+    ok('S138: pierwiastek zostaje', /zostaje pod pierwiastkiem/.test(why('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)')), why('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)'));
+    ok('S138: samo odejmowanie liczby', /odejmowanie/.test(why('lim x→5 (sqrt(x+4)-3)/(x-5)')) && ms('lim x→5 (sqrt(x+4)-3)/(x-5)').includes('x + 4 − 9 = x − 5'), why('lim x→5 (sqrt(x+4)-3)/(x-5)'));
+    ok('S137: iloczyn pod ∛ rozpisany', ms(c3).includes('ab = ∛((n³ + 8n²)(n³ + 2n²)) = ∛(n⁶ + 2n⁵ + 8n⁵ + 16n⁴) = ∛(n⁶ + 10n⁵ + 16n⁴)'), ms(c3));
+    ok('S137: n² z potęgi 2/3', ms(c3).includes('(n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = n²(1 + 8/n)^(2/3)'), ms(c3));
+    ok('S159: bez podwójnych nawiasów', !ms('lim n→∞ (ln(2n+1)-ln(2n+6))').some(m => m.includes('((1 + 3/n))')) && ms('lim n→∞ (ln(2n+1)-ln(2n+6))').includes('lim(n→∞) n(2 + 1/n)/(2n(1 + 3/n))'), ms('lim n→∞ (ln(2n+1)-ln(2n+6))'));
 }
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

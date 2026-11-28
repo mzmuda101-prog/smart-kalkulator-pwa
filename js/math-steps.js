@@ -88,6 +88,18 @@
         var s = fmt(a, ctx);
         return a.n < 0n || s.indexOf('/') >= 0 ? '(' + s + ')' : s;
     }
+    function quotSteps(n, d, ctx, sep) { // [EN] S161: n/d = wynik; ułamki i dziesiętne rozpisane: (7/3) : (5/6) = 7/3 · 6/5 = 42/15 = 14/5
+        var out = fmt(div(n, d), ctx), first = fmt(n, ctx) + (sep || '/') + fmtDen(d, ctx);
+        if (isInt(n) && isInt(d)) return first.replace(/ /g, '') === out ? out : first + ' = ' + out;
+        var an = n.n < 0n ? neg(n) : n, ad = d.n < 0n ? neg(d) : d, minus = (n.n < 0n) !== (d.n < 0n) ? '−' : '', par = function (q, t) { return isInt(q) && q.n >= 0n ? t : '(' + t + ')'; };
+        var dec = /,/.test(first), chain = dec ? [first, minus + par(an, fmt(an, {})) + ' : ' + par(ad, fmt(ad, {}))] : [par(n, fmt(n, {})) + ' : ' + par(d, fmt(d, {}))];
+        var inv = div(ONE, ad), top = an.n * inv.n, bot = an.d * inv.d;
+        chain.push(minus + fmt(an, {}) + ' · ' + fmt(inv, {}));
+        if (bot > 1n && !isInt(an) && gcd(top, bot) > 1n) chain.push(minus + top + '/' + bot);
+        chain.push(out);
+        return chain.filter(function (t, i) { return !i || t !== chain[i - 1]; }).join(' = ');
+    }
+    function coefText(abs, ctx) { var t = fmt(abs, ctx); return /\//.test(t) ? '(' + t + ')' : t; } // [EN] (1/2)x, nie 1/2x
     function fmtApprox(v) {
         var s = String(parseFloat(v.toPrecision(6))).replace('.', ',');
         return s.charAt(0) === '-' ? '−' + s.slice(1) : s;
@@ -1166,6 +1178,7 @@
                 var tT = { k: 'var', v: pw === 1 ? T : '(' + T + ')' + sup(pw) }; // [EN] zapis przez 2^x przed podstawieniem
                 repl.push({ node: q.node, with: eq(c, ONE) ? tPow : { k: 'mul', a: { k: 'num', v: c }, b: tPow, implicit: true },
                     withT: eq(c, ONE) ? tT : { k: 'mul', a: { k: 'num', v: c }, b: tT },
+                    via: d === 1n && q.node.b.k === 'var' && q.k > 1n ? '(' + gs + sup(Number(q.k)) + ')^' + v + ' = ' : '', // [EN] S160: 4^x = (2²)^x = (2^x)²
                     line: eq(c, ONE) ? as : fmt(c, {}) + ' · ' + as, same: as === show(q.node, {}) && eq(c, ONE) });
             });
             return { kind: 'exp', v: v, tv: tv, T: T, base: g, repl: repl };
@@ -1198,7 +1211,7 @@
         var fid = isExp ? 'podstawienie-t-wykladnicze' : 'podstawienie-t-trygonometryczne';
         if (isExp && plan.repl.some(function (r) { return !r.same; })) {
             steps.push({ label: 'Zapisuję potęgi przez ' + T, math: plan.repl.filter(function (r) { return !r.same; })
-                .map(function (r) { return show(Object.assign({}, r.node, { paren: false }), ctx) + ' = ⟦' + r.line + '⟧'; })
+                .map(function (r) { return show(Object.assign({}, r.node, { paren: false }), ctx) + ' = ' + (r.via || '') + '⟦' + r.line + '⟧'; })
                 .filter(function (l, i, all) { return all.indexOf(l) === i; }).join('\n')
                 + '\n' + (function () { var rT = plan.repl.map(function (r) { return { node: r.node, with: r.withT }; }); return show(replaceNodes(lhs, rT), ctx) + ' = ' + show(replaceNodes(rhs, rT), ctx); })(),
                 formula: { id: fid } });
@@ -1332,12 +1345,12 @@
             }
             if (!eq(a, ONE) && !isInt(a)) { // [EN] (1/2)x = 2 → mnożę przez 2, nie dzielę przez 1/2 (raport E, R3)
                 var inv = div(ONE, a);
-                steps.push({ label: 'Mnożę obie strony przez ' + fmt(inv, ctx), math: v + ' = ' + fmt(b, ctx) + ' · ' + fmtParen(inv, ctx) + ' = ' + fmt(div(b, a), ctx) });
+                steps.push({ label: 'Mnożę obie strony przez ' + fmt(inv, ctx), math: (/,/.test(fmt(a, ctx)) ? fmt(a, ctx) + ' = ' + fmt(a, {}) + ', więc mnożę przez ' + fmt(inv, {}) + '\n' : '') + v + ' = ' + fmt(b, ctx) + ' · ' + fmtParen(inv, ctx) + ' = ' + fmt(div(b, a), ctx) });
             } else if (eq(a, neg(ONE))) { // [EN] −x = 4 → x = −4, bez dzielenia przez −1
                 steps.push({ label: 'Zmieniam znak obu stron', math: v + ' = ' + fmt(neg(b), ctx) });
             } else if (!eq(a, ONE)) {
                 var q0 = fmt(b, ctx) + '/' + fmtDen(a, ctx), q1 = fmt(div(b, a), ctx); // [EN] x = 2/3, nie x = 2/3 = 2/3
-                steps.push({ label: 'Dzielę obie strony przez ' + fmt(a, ctx), math: v + ' = ' + (q0 === q1 ? q1 : fmt(b, ctx) + ' / ' + fmtDen(a, ctx) + ' = ' + q1) });
+                steps.push({ label: 'Dzielę obie strony przez ' + fmt(a, ctx), math: v + ' = ' + (q0 === q1 ? q1 : quotSteps(b, a, ctx, ' / ')) }); // [EN] S161: (3/7) : 3, nie 3/7 / 3
             }
             sol.push({ r: div(b, a) });
         } else {
@@ -1726,7 +1739,8 @@
         };
         var head = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('\n') }];
         var tidy = lin.map(eqText).join('\n');
-        if (tidy !== head[0].math) head.push({ label: 'Porządkuję równania', math: tidy });
+        if (tidy !== head[0].math) head.push(head[0].math.replace(/(\d*)([a-z])\/(\d+)/g, function (_m, n, x, d) { return '(' + (n || '1') + '/' + d + ')' + x; }) === tidy // [EN] S161: samo x/2 → (1/2)x, nic się nie przenosi
+            ? { label: 'Zapisuję ułamki przy niewiadomych jako liczby', math: tidy, formula: { id: 'liczba-przy-x' } } : { label: 'Porządkuję równania', math: tidy });
         var A = lin[0], B = lin[1], det = sub(mul(A.a, B.b), mul(B.a, A.b));
         if (isZero(det)) { // [EN] lewe strony proporcjonalne: sprzeczny albo nieoznaczony
             var k = !isZero(A.a) ? div(B.a, A.a) : div(B.b, A.b), same = eq(mul(A.c, k), B.c);
@@ -1763,7 +1777,7 @@
         var expr = exprTerms.length ? showTerms(exprTerms, ctx, true) : '0';
         var put = function (coef, txt, first) { // [EN] k · (wyrażenie) z dobrym znakiem; liczba po liczbie z kropką: 2 · 3, nie 23
             if (isZero(coef)) return '';
-            var abs = coef.n < 0n ? neg(coef) : coef, body = eq(abs, ONE) ? txt : fmt(abs, ctx) + (/^[\d(]/.test(txt) && !/^\(.*[+−].*\)$/.test(txt) ? ' · ' : '') + txt;
+            var abs = coef.n < 0n ? neg(coef) : coef, dot = /^[\d(]/.test(txt) && !/^\(.*[+−].*\)$/.test(txt), body = eq(abs, ONE) ? txt : dot ? fmt(abs, ctx) + ' · ' + txt : coefText(abs, ctx) + txt;
             return (first ? (coef.n < 0n ? '−' : '') : (coef.n < 0n ? ' − ' : ' + ')) + body;
         };
         // [EN] nawias tylko wokół sumy albo gdy przed wyrażeniem stoi liczba: 3x − 2(4 − x), ale 2y + y
@@ -1802,7 +1816,7 @@
         var added = '(' + e1[0] + ') + (' + e2[0] + ') = ' + e1[1] + ' + ' + fmtParen(s2.c, ctx);
         elSteps.push({ label: 'Dodaję równania stronami', math: added + '\n⟦' + showTerms([{ c: sumK, e: ve }], ctx, true) + '⟧ = ⟦' + fmt(sumC, ctx) + '⟧', formula: { id: 'uklad-przeciwne' } });
         var vVal = V === X ? xv : yv;
-        if (!eq(sumK, ONE)) elSteps.push({ label: 'Dzielę obie strony przez ' + fmt(sumK, ctx), math: V + ' = ' + fmt(sumC, ctx) + '/' + fmtDen(sumK, ctx) + ' = ' + fmt(vVal, ctx) });
+        if (!eq(sumK, ONE)) elSteps.push({ label: 'Dzielę obie strony przez ' + fmt(sumK, ctx), math: V + ' = ' + quotSteps(sumC, sumK, ctx) });
         var into = isZero(A[eKey]) ? 1 : 0, back2 = put(lin[into][keep], fmtParen(vVal, ctx), true);
         var withV = (keep === 'a' ? back2 + put(lin[into][eKey], U, !back2) : put(lin[into][eKey], U, true) + put(lin[into][keep], fmtParen(vVal, ctx), false)) + ' = ' + fmt(lin[into].c, ctx);
         elSteps = elSteps.concat([{ label: 'Wstawiam ' + V + ' = ' + fmt(vVal, ctx) + ' do ' + ord[into] + ' równania', math: withV }], inner(withV), [check, { label: 'Odpowiedź', math: ans, final: true }]);
@@ -1814,7 +1828,7 @@
             return '|' + fmt(p, ctx) + ' ' + fmt(q, ctx) + '; ' + fmt(r, ctx) + ' ' + fmt(t, ctx) + '| = ' + fmtParen(p, ctx) + ' · ' + fmtParen(t, ctx) + ' − ' + fmtParen(r, ctx) + ' · ' + fmtParen(q, ctx) + ' = ' + fmt(pt, ctx) + ' − ' + fmtParen(rq, ctx) + ' = ' + fmt(out, ctx);
         };
         var wx = sub(mul(A.c, B.b), mul(B.c, A.b)), wy = sub(mul(A.a, B.c), mul(B.a, A.c));
-        var frac = function (n, d) { var q0 = fmt(n, ctx) + '/' + fmtParen(d, ctx), q1 = fmt(div(n, d), ctx); return q0 === q1 ? q1 : q0 + ' = ' + q1; };
+        var frac = function (n, d) { return quotSteps(n, d, ctx); };
         var crSteps = head.concat([
             { label: 'Liczę wyznacznik główny W', math: 'W = ' + d2(A.a, A.b, B.a, B.b), formula: { id: 'cramer', here: 'a₁ = ' + fmt(A.a, ctx) + ', b₁ = ' + fmt(A.b, ctx) + ', a₂ = ' + fmt(B.a, ctx) + ', b₂ = ' + fmt(B.b, ctx) } },
             { label: 'Liczę W' + X + ' i W' + Y, math: 'W' + X + ' = ' + d2(A.c, A.b, B.c, B.b) + '\nW' + Y + ' = ' + d2(A.a, A.c, B.a, B.c) },
@@ -1850,7 +1864,8 @@
         };
         var head = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('\n') }];
         var tidy = rows.map(eqText).join('\n');
-        if (tidy !== head[0].math) head.push({ label: 'Porządkuję równania', math: tidy });
+        if (tidy !== head[0].math) head.push(head[0].math.replace(/(\d*)([a-z])\/(\d+)/g, function (_m, n, x, d) { return '(' + (n || '1') + '/' + d + ')' + x; }) === tidy // [EN] S161: samo x/2 → (1/2)x, nic się nie przenosi
+            ? { label: 'Zapisuję ułamki przy niewiadomych jako liczby', math: tidy, formula: { id: 'liczba-przy-x' } } : { label: 'Porządkuję równania', math: tidy });
         var steps = head.slice(), F = { id: 'gauss' };
         var comb = function (ri, mi, rp, mp) { return rows[ri].map(function (q, j) { return sub(mul(mi, q), mul(mp, rows[rp][j])); }); };
         var NAME = ROM.slice(); // [EN] po zmianie równanie dostaje prim: II′, III′ (żeby nie mylić z wyjściowym)
@@ -1869,7 +1884,7 @@
                 // [EN] pomnożone równania widać przed dodaniem (słaby uczeń e019): 2 · II, 3 · I, potem wynik
                 if (!eq(mi, ONE)) lines.push(fmt(mi, ctx) + ' · ' + NAME[i] + ':  ' + eqText(scaled(rows[i], mi)));
                 var mpAbs = mp.n < 0n ? neg(mp) : mp;
-                if (!eq(mpAbs, ONE)) lines.push((mp.n < 0n ? '' : '−') + fmt(mpAbs, ctx) + ' · ' + NAME[p] + ':  ' + eqText(scaled(rows[p], neg(mp))));
+                if (!eq(mpAbs, ONE)) lines.push(fmt(mpAbs, ctx) + ' · ' + NAME[p] + ':  ' + eqText(scaled(rows[p], mpAbs))); // [EN] S158: ten sam znak co w „II − 2 · I”
                 var op = opText(i, mi, p, mp);
                 rows[i] = comb(i, mi, p, mp);
                 NAME[i] = /′$/.test(NAME[i]) ? NAME[i].slice(0, -1) + '″' : NAME[i] + '′'; // [EN] po zamianie II′ z III′ nazwa idzie za równaniem, nie za pozycją
@@ -1901,11 +1916,10 @@
         steps.push({ label: 'Zapisuję układ schodkowy', math: rows.map(function (r, i) { return NAME[i] + ':  ' + eqText(r); }).join('\n'), formula: F }); // [EN] S154: nazwy, bo kolejność mogła się zmienić
         var val = [null, null, null];
         val[cLast] = div(rows[2][3], rows[2][cLast]);
-        var zq = fmt(rows[2][3], ctx) + '/' + fmtParen(rows[2][cLast], ctx);
-        steps.push({ label: 'Wyliczam ' + V[cLast] + ' z równania ' + NAME[2], math: V[cLast] + ' = ' + (eq(rows[2][cLast], ONE) ? '' : zq + ' = ') + fmt(val[cLast], ctx), formula: F });
+        steps.push({ label: 'Wyliczam ' + V[cLast] + ' z równania ' + NAME[2], math: V[cLast] + ' = ' + (eq(rows[2][cLast], ONE) ? fmt(val[cLast], ctx) : quotSteps(rows[2][3], rows[2][cLast], ctx)), formula: F });
         var put = function (coef, txt, first) {
             if (isZero(coef)) return '';
-            var abs = coef.n < 0n ? neg(coef) : coef, body = eq(abs, ONE) ? txt : fmt(abs, ctx) + (/^[\d(]/.test(txt) ? ' · ' : '') + txt;
+            var abs = coef.n < 0n ? neg(coef) : coef, body = eq(abs, ONE) ? txt : /^[\d(]/.test(txt) ? fmt(abs, ctx) + ' · ' + txt : coefText(abs, ctx) + txt;
             return (first ? (coef.n < 0n ? '−' : '') : (coef.n < 0n ? ' − ' : ' + ')) + body;
         };
         var backIn = function (r, known) { // [EN] wstawiam znane liczby, reszta jako litery: −3y − 3 = −7
@@ -2477,6 +2491,17 @@
             if (result === school.text) { /* [EN] gotowe */ } else if (tail.label === 'Składam całość' && parts(result) === parts(school.text)) {
                 tail.math = tail.math.slice(0, tail.math.lastIndexOf(' = ')) + ' = ' + result; // [EN] samo przestawienie nawiasów: bez osobnego kroku
             } else steps.push({ label: 'Porządkuję czynniki', math: school.text + ' = ' + result });
+        }
+        // [EN] S130: x² − 0,25 wprost ze wzoru a² − b²; (x²/4 − 1 zostaje (1/4)(x − 2)(x + 2)); droga z liczbą przed nawiasem to drugi sposób z tą samą postacią na końcu
+        var cs = school && vars.length === 1 ? coefs(poly, v0) : null, pq = cs && cs.length === 3 && isZero(cs[1]) ? sqrtExact(cs[2]) : null, qq = pq && cs[0].n < 0n ? sqrtExact(neg(cs[0])) : null;
+        if (pq && qq && isInt(pq) && !isInt(qq) && sqrtExact(school.k) && school.leaves.length === 2) {
+            var half = function (s0) { return '(' + polyText([s0, pq], v0, ctx) + ')'; }, direct = half(neg(qq)) + half(qq), P0 = polyText(cs, v0, ctx), sk = sfK(sqrtExact(school.k), ctx);
+            var first = [steps[0], { label: 'Rozkładam różnicę kwadratów', math: P0 + ' = ' + sfBase(pq, 1, v0, ctx) + '² − ' + sfNum(qq, ctx) + '² = ⟦' + direct + '⟧',
+                formula: { id: 'roznica-kwadratow', here: 'a = ' + polyText([ZERO, pq], v0, ctx) + ', b = ' + fmt(qq, ctx) } }];
+            var second = steps.concat([{ label: 'Wciągam liczbę do nawiasów', math: result + ' = ' + school.leaves.map(function (l) { return sk + sfPiece(l.c, 1, v0, ctx); }).join(' · ') + ' = ' + direct }]);
+            var res2 = done('Rozkład na czynniki', direct, null, first);
+            res2.explain.methods = [{ label: 'Wzór od razu', steps: res2.explain.steps }, { label: 'Najpierw liczba przed nawias', steps: done('Rozkład na czynniki', direct, null, second).explain.steps }];
+            return res2;
         }
         return done('Rozkład na czynniki', result, null, steps);
     }

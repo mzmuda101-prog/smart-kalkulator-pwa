@@ -57,9 +57,9 @@ test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkac
   await page.locator('#calcExpr').fill('lim x→5 (x-5)/(3-sqrt(x+4))');
   await page.locator('#calcExplainTip').click();
   await page.locator('#stepsView .steps-methods').getByRole('button', { name: 'Sprzężenie' }).click(); // domyślnie najkrótszy: de l'Hospital
-  // [EN] po sprzężeniu licznik liczony osobno (partia 2a-2, S13): zdanie o pierwiastku, który znika
+  // [EN] po sprzężeniu licznik liczony osobno (partia 2a-2, S13): zdanie o pierwiastkach, które już zniknęły (S138)
   const item = page.locator('#stepsView .steps-item', { has: page.locator('.steps-label', { hasText: 'Redukujemy wyrazy podobne w liczniku' }) });
-  await expect(item.locator('.steps-why')).toContainText('Pierwiastek podniesiony do swojej potęgi znika');
+  await expect(item.locator('.steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły');
 });
 
 test('klawiatura: Tab do wzoru, Enter otwiera dymek', async ({ page }) => {

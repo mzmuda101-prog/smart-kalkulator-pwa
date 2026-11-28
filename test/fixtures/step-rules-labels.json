@@ -245,11 +245,11 @@
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → postac-iloczynowa": [
     "Składam całość",
-    "Składam całość w liczniku",
-    "Składam całość w mianowniku"
+    "Składam całość w liczniku"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → skladanie-rozkladu": [
     "Składam całość",
+    "Składam całość w liczniku",
     "Składam całość w mianowniku"
   ],
   "^Sprawdzenie$ → sprawdzenie": [
@@ -280,6 +280,9 @@
     "Wciągam liczbę do nawiasu",
     "Wciągam liczbę do nawiasu w liczniku",
     "Wciągam liczbę do nawiasu w mianowniku"
+  ],
+  "^Wciągam liczbę do nawiasów$ → opuszczanie-nawiasow": [
+    "Wciągam liczbę do nawiasów"
   ],
   "^Wyliczam [a-z]$ → okresowosc": [
     "Wyliczam v"
