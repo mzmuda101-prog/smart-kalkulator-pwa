@@ -185,8 +185,9 @@
     }
     function limitBy(evalFn, target, mult) {
         if (target.at === 'inf' || target.at === '-inf') return judge(samples(evalFn, target.at, 1, mult));
-        if (target.side) return judge(samples(evalFn, target.at, target.side, mult));
-        var right = judge(samples(evalFn, target.at, 1, mult)), left = judge(samples(evalFn, target.at, -1, mult));
+        var atx = decAt(target); // [EN] 1/3 dokładnie, nie 0,333… z double (S163)
+        if (target.side) return judge(samples(evalFn, atx, target.side, mult));
+        var right = judge(samples(evalFn, atx, 1, mult)), left = judge(samples(evalFn, atx, -1, mult));
         if (!right || !left) return null;
         if (sameLimit(left, right)) return right;
         return { kind: 'sides', left: left, right: right };
@@ -201,7 +202,7 @@
     // ── Wykrywanie komendy ───────────────────────────────────────────
     var C = CALC._core, NotSupported = K.NotSupported, ONE = K.ONE;
     // [EN] strona: „0+”/„0-” bez spacji (z odstępem „x→0 - 1/x” to minus w wyrażeniu) albo słownie
-    var TARGET = '([+-]?(?:∞|inf(?:inity)?|nieskonczonosc[ia]?|nieskonczonosci)|-?\\d+(?:[.,]\\d+)?)(?:([+-])(?=[\\s})]|$)|\\s+(z\\s+prawej|z\\s+lewej|prawostronn\\w*|lewostronn\\w*))?';
+    var TARGET = '([+-]?(?:∞|inf(?:inity)?|nieskonczonosc[ia]?|nieskonczonosci)|-?\\d+(?:[.,]\\d+|\\/\\d+)?)(?:([+-])(?=[\\s})]|$)|\\s+(z\\s+prawej|z\\s+lewej|prawostronn\\w*|lewostronn\\w*))?';
     var ARROW = '\\s*(?:→|do|dazy\\s+do|zmierza\\s+do)\\s*';
     var HEAD_RE = new RegExp('^(?:oblicz\\s+)?(?:lim|limit|granica|granice|granicy)\\s*(?:_?\\{|\\(|_)?\\s*([a-z])' + ARROW + TARGET + '\\s*[})]?\\s+(.+)$');
     var TAIL_RE = new RegExp('^(?:oblicz\\s+)?(?:lim|limit|granica|granice|granicy)(?:\\s+(?:ciagu|funkcji|of))?\\s+(.+?)\\s+(?:przy|dla|gdy|as|when|for)\\s+([a-z])' + ARROW + TARGET + '$');
@@ -218,8 +219,8 @@
         if (sideTok) side = /^(?:\+|z\s+prawej|prawostronn)/.test(sideTok) ? 1 : -1;
         if (/^-/.test(t) && /∞|inf|nieskon/.test(t)) return { at: '-inf', side: 0 };
         if (/∞|inf|nieskon/.test(t)) return { at: 'inf', side: 0 };
-        var n = parseFloat(t.replace(',', '.'));
-        return isFinite(n) ? { at: n, side: side, src: t.replace(',', '.') } : null;
+        var fr = /^(-?\d+)\/(\d+)$/.exec(t), n = fr ? Number(fr[1]) / Number(fr[2]) : parseFloat(t.replace(',', '.')); // [EN] S163: x → 1/2
+        return isFinite(n) && (!fr || Number(fr[2])) ? { at: n, side: side, src: t.replace(',', '.') } : null;
     }
     function detect(raw) {
         var s = normalize(raw);
@@ -372,6 +373,10 @@
         if (log) log.push(Object.assign(formula ? { label: label, math: math, formula: { id: formula } } : { label: label, math: math }, extra));
     }
     function isFiniteTarget(t) { return t.at !== 'inf' && t.at !== '-inf'; }
+    function decAt(t) { // [EN] punkt jako dokładna liczba dziesiętna: 1/3 dzielone w Decimal, nie 0,333… z double (S163)
+        var D0 = Dec(), s = String(t.src != null ? t.src : t.at), fr = /^(-?\d+)\/(\d+)$/.exec(s);
+        return fr ? new D0(fr[1]).div(fr[2]) : new D0(s);
+    }
     function pointExpr(t) { // [EN] punkt docelowy jako dokładna liczba (ułamek dziesiętny → wymierny)
         return C.fromAst(K.parse(String(t.src != null ? t.src : t.at)));
     }
@@ -542,7 +547,7 @@
                 // [EN] każdy czynnik liczony LICZBOWO w punkcie: ln(0), ctg(0) to nie liczby, a ln 0 − ln 0
                 // nie wolno skrócić symbolicznie; mianownik ≠ 0 (∛8 − 2 to zero, choć nie wygląda)
                 var D0 = Dec(), env0 = {};
-                env0[v] = new D0(String(t.src != null ? t.src : t.at));
+                env0[v] = decAt(t);
                 e.forEach(function (term) {
                     term.fs.forEach(function (f) {
                         var r0 = valueAt(function () { return evalDec(C.atomExpr(f.b), env0); }, null);
@@ -1337,7 +1342,8 @@
                     if (c.length === 2 && K.eq(c[1], ONE)) { c = low; m++; continue; } // [EN] już dokładnie (x − a): dzielenie (x − a) : (x − a) = 1 to szum
                     tables.push({ name: down ? 'mianownik' : 'licznik', r: K.fmt(a), top: top.map(K.fmt), mid: mid, bot: bot.map(K.fmt) });
                     var dl = '(' + C.show(C.polyExpr(c, v)) + ') : (' + C.show(xa) + ') = ' + C.show(C.polyExpr(low, v));
-                    divLines.push({ name: tables[tables.length - 1].name, dl: dl });
+                    // [EN] S166: drugie dzielenie przez ten sam nawias — najpierw widać, że liczba zeruje też iloraz
+                    divLines.push({ name: tables[tables.length - 1].name, dl: dl, chk: m ? plugSteps(C.polyExpr(c, v), v, t, C.num(K.ZERO)).join(' = ') : '' });
                     c = low; m++;
                 }
                 M += (down ? -1 : 1) * m * pow;
@@ -1361,7 +1367,7 @@
             if (tables.length) { // [EN] licznik przed mianownikiem (sort jest stabilny)
                 var byName = function (x, y) { return x.name < y.name ? -1 : x.name > y.name ? 1 : 0; };
                 tables.sort(byName); divLines.sort(byName);
-                line(log, 'Dzielimy schematem Hornera', divLines.map(function (x) { return x.dl.replace(/^(.*?) = /, '⟦$1⟧ = '); }).join('\n'), 'schemat-hornera', { horner: tables });
+                line(log, 'Dzielimy schematem Hornera', divLines.map(function (x) { return (x.chk ? x.chk + '\n' : '') + x.dl.replace(/^(.*?) = /, '⟦$1⟧ = '); }).join('\n'), 'schemat-hornera', { horner: tables });
                 log[log.length - 1].formula.here = K.hornerHere(tables);
             }
             // [EN] strona: liczba (ułamek w nawiasie), potęga zmiennej, nawiasy zebrane w potęgę: 4(x − 1/2)², 2x(x − 1/2)
@@ -1401,7 +1407,7 @@
                 leaves = [{ c: [K.neg(a), ONE], n: p.m }];
                 if (p.cEnd.length > 1) leaves.push({ c: p.cEnd, n: 1 }); else k = p.cEnd[0];
                 if (p.c0.length > 2 && p.tables.length) {
-                    line(own, 'Dzielę schematem Hornera' + tail, p.divLines.map(function (x) { return x.dl.replace(/^(.*?) = /, '⟦$1⟧ = '); }).join('\n'), 'schemat-hornera', { horner: p.tables });
+                    line(own, 'Dzielę schematem Hornera' + tail, p.divLines.map(function (x) { return (x.chk ? x.chk + '\n' : '') + x.dl.replace(/^(.*?) = /, '⟦$1⟧ = '); }).join('\n'), 'schemat-hornera', { horner: p.tables });
                     own[own.length - 1].formula.here = K.hornerHere(p.tables);
                 }
             }
@@ -1424,12 +1430,15 @@
             return list.filter(Boolean).map(function (s, i) { return (i || lead) && !/^[(a-z]/.test(s) ? '(' + s + ')' : s; }).join('');
         };
         var den = function (x) { return /^[^\s()]+$/.test(x) || /^\([^()]*\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*$/.test(x) ? x : '(' + x + ')'; };
-        var frac = function () {
+        var frac = function (first) {
             var txt = function (down) { return sides.filter(function (sd) { return sd.down === down; }).map(function (sd) { return sd.text != null ? sd.text : K.factorText(sd.k, sd.leaves.filter(function (l) { return l.n > 0; }), v, {}); }); };
             var up = join(txt(false), !!coef), dn = join(txt(true), false);
-            return head + coef + upOr1(up) + (dn ? '/' + den(dn) : '');
+            var inv = /^\(1\/(\d+)\)$/.exec(coef), out = head + coef + upOr1(up) + (dn ? '/' + den(dn) : '');
+            // [EN] S166: dwójka z mianownika nie przeskakuje po cichu: …/(2(x + 1)(…)) = (1/2) · …/((x + 1)(…))
+            if (first && inv && dn && up) out = head + join(txt(false), false) + '/(' + inv[1] + dn.replace(/^\(([^()]*)\)$/, '($1)') + ') = ' + out; // [EN] lim po obu stronach „=”
+            return out;
         };
-        line(log, 'Rozkładamy na czynniki', frac());
+        line(log, 'Rozkładamy na czynniki', frac(true));
         [false, true].forEach(function (down) {
             var left = cut;
             sides.forEach(function (sd) {
@@ -1502,7 +1511,7 @@
 
     // ── Mianownik → 0, licznik → c ≠ 0: granice jednostronne ──────────
     function sideSign(D, v, t, side) { // [EN] znak mianownika tuż obok punktu
-        var D0 = Dec(), x = new D0(t.at).add(new D0(10).pow(-30).mul(side));
+        var D0 = Dec(), x = decAt(t).add(new D0(10).pow(-30).mul(side));
         var r = valueAt(function (xx) { var env = {}; env[v] = xx; return evalDec(D, env); }, x);
         return r && !r.isZero() ? (r.isNeg() ? -1 : 1) : 0;
     }
@@ -1521,7 +1530,7 @@
             if (N.kind !== 'num') throw new NotSupported();
             var nv = numVal(N.e), cText = C.show(rationalize(fold(N.e)));
             function probeSign(side, sg) { // [EN] S143: liczba tuż obok punktu pokazuje znak mianownika (x < 3 ⇒ x − 3 < 0)
-                var a = Number(t.src != null ? t.src : t.at), D0 = Dec(), env = {}, r, plugged;
+                var a = Number(t.at), D0 = Dec(), env = {}, r, plugged;
                 if (!log || !isFinite(a) || Math.abs(Math.round(a * 100) - a * 100) > 1e-9) return;
                 var p = new D0(Math.round(a * 100) + side).div(100);
                 var dec = function (x) { return x.toFixed().replace('.', ',').replace('-', '−'); };
