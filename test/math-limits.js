@@ -879,5 +879,16 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const g = all('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)');
     ok('S166: iloczyn pod pierwiastkiem', g.includes('√(n⁴ + n³) · √(n⁴ − n³) = √((n⁴ + n³)(n⁴ − n³)) = √(n⁸ − n⁶)'), g);
 }
+// ── S163, S166 cz. 3 ──
+{
+    const r = S.run('lim x→1/2 1/(2x-1)'), q = S.run('lim x→1/3 (3x^2-x)/(3x-1)');
+    ok('S163: x → 1/2 czytane', !!r && r.text === 'granica nie istnieje' && r.explain.steps[0].math === 'lim(x→1/2) 1/(2x − 1)', r && r.explain.steps.map(x => x.math));
+    ok('S163: x → 1/3 dokładnie', !!q && q.text === '1/3', q && q.text);
+    ok('S163: 1/(3x − 1) przy x → 1/3', !!S.run('lim x→1/3 1/(3x-1)') && S.run('lim x→1/3 1/(3x-1)').text === 'granica nie istnieje', S.run('lim x→1/3 1/(3x-1)') && S.run('lim x→1/3 1/(3x-1)').text);
+    ok('S166: drugie dzielenie Hornerem z uzasadnieniem', (S.run('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').explain.methods || []).flatMap(m => m.steps).some(x => x.label === 'Dzielimy schematem Hornera' && x.math.includes('\n3 · (−1)² + 5 · (−1) + 2 = 3 − 5 + 2 = 0\n⟦(3x² + 5x + 2) : (x + 1)⟧ = 3x + 2')));
+    ok('S163: x → −2/3 z minusem', !!S.run('lim x→-2/3 (3x+2)/(9x^2-4)') && S.run('lim x→-2/3 (3x+2)/(9x^2-4)').text === '−1/4', S.run('lim x→-2/3 (3x+2)/(9x^2-4)') && S.run('lim x→-2/3 (3x+2)/(9x^2-4)').text);
+    const all = q2 => (S.run(q2).explain.methods || [{ steps: S.run(q2).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    ok('S166: dwójka zostaje w mianowniku, potem 1/2 przed ułamkiem', all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').includes('lim(x→−1) (9x + 7)(x + 1)/(2(x + 1)(4x² + 2x − 5)) = lim(x→−1) (1/2)(9x + 7)(x + 1)/((x + 1)(4x² + 2x − 5))'), all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').filter(m => /1\/2/.test(m)));
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
