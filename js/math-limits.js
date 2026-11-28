@@ -651,7 +651,7 @@
                     if (!_pulls.some(function (x) { return x.row === row; })) _pulls.push({ kind: 'root', row: row });
                 }
                 if (_pulls && sign > 0 && rootSym && r.n > 1n && !K.isZero(inner.p) && a.s.length > 1) { // [EN] S137: (n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = n²(1 + 8/n)^(2/3)
-                    var ex = '^(' + K.fmt(r) + ')', rowP = '(' + C.show(a.s) + ')' + ex + ' = (' + pulledText(v, sign, inner) + ')' + ex + ' = ' + uText(v, sign, K.mul(inner.p, r)) + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + ex;
+                    var ex = '^(' + K.fmt(r) + ')', rowP = '(' + C.show(a.s) + ')' + ex + ' = (' + pulledText(v, sign, inner) + ')' + ex + ' = (' + uText(v, sign, inner.p) + ')' + ex + ' · ' + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + ex + ' = ' + uText(v, sign, K.mul(inner.p, r)) + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + ex;
                     if (!_pulls.some(function (x) { return x.row === rowP; })) _pulls.push({ kind: 'root', row: rowP });
                 }
                 if (_pulls && many && K.isInt(r) && r.n > 0n && !K.isZero(inner.p)) {
@@ -1072,7 +1072,7 @@
                 var ua = k === 3 && under(pair.A), ub = k === 3 && under(pair.B);
                 var abVia = ua && ub ? '∛(' + grp(ua) + grp(ub) + ') = ∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
                     .map(function (s1, i1) { return !i1 ? s1 : s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') + ') = ' : '';
-                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + (names[j] === 'ab' ? abVia : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
+                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + (names[j] === 'ab' ? abVia : names[j] === 'a²' && ua ? '(∛(' + C.show(ua) + '))² = ' : names[j] === 'b²' && ub ? '(∛(' + C.show(ub) + '))² = ' : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
                 log && log.push({ label: 'Mnożymy przez sprzężenie', math: 'a = ' + aT + ',  b = ' + bT + '\n' + vals.join(abVia ? '\n' : ',  ') + '\n' + dText + ' = (⟦' + raw + '⟧)/' + grp(S),
                     formula: { id: CONJ_FORMULA[k], here: 'a = ' + aT + ', b = ' + bT } });
             }
@@ -1555,7 +1555,7 @@
     };
 
     // ── Reguła de l'Hospitala dla [0/0] i [∞/∞] (najwyżej 3 razy) ──────
-    var _lhCount = 0;
+    var _lhCount = 0, _lhPrev = null;
     // [EN] pochodna członu z pierwiastkiem z wyrażenia (nie samej zmiennej) w trzech postaciach:
     // łańcuchowa 1/(2√(x + 4)) · (x + 4)′, ze środkiem policzonym · 1, i (po stronie wywołującej) uproszczona. Bez takiego członu: null.
     function chainMember(P, v) {
@@ -1587,7 +1587,8 @@
             return ind === '0/0' || ind === '∞/∞';
         },
         apply: function (e, v, t, log, depth) {
-            var fr = splitFraction(e);
+            // [EN] S166: drugi raz liczę pochodne tego, co wyszło za pierwszym razem ((1 − cos x)/(3x²)), nie postaci po porządkowaniu silnika
+            var fr = _lhPrev && _lhPrev.key === C.show(e) ? { N: _lhPrev.N, D: _lhPrev.D } : splitFraction(e);
             var dN = fold(C.dExpr(fr.N, v, null)), dD = fold(C.dExpr(fr.D, v, null));
             if (!dD.length) throw new NotSupported();
             var out = fold(C.cMul(dN, C.cPow(dD, K.neg(ONE))));
@@ -1612,10 +1613,14 @@
                     if (!C.hasVar(aN, v) && !C.hasVar(aD, v) && !C.hasVar(atOut, v) && isFinite(vN) && isFinite(vD) && Math.abs(vD) > 1e-12 && isFinite(vO)
                         && Math.abs(vN / vD - vO) < 1e-9 * (1 + Math.abs(vO))) direct = atOut;
                 } catch (x) { if (!(x instanceof NotSupported)) throw x; direct = null; }
-                if (!direct && raw.replace(/[()\s]/g, '') !== simple.replace(/[()\s]/g, '')) forms.push(limOf(v, t, out));
+                var factorRows = [], fm = /\/\((\d+)\(([^()]*)\)\)$/.exec(simple), fn = /^\((\d+)\(([^()]*)\)\)\//.exec(simple);
+                if (fm && C.show(dD) !== fm[1] + '(' + fm[2] + ')') factorRows.push(C.show(dD) + ' = ' + fm[1] + '(' + fm[2] + ')'); // [EN] 8x³ + … = 2(4x³ + …) widoczne (S166)
+                if (fn && C.show(dN) !== fn[1] + '(' + fn[2] + ')') factorRows.push(C.show(dN) + ' = ' + fn[1] + '(' + fn[2] + ')');
+                var signOnly = simple === '−(' + C.show(fold(C.cNeg(dN))) + ')/' + grp(dD); // [EN] −(cos x − 1)/(3x²) to tylko inny zapis (1 − cos x)/(3x²)
+                if (!direct && !signOnly && raw.replace(/[()\s]/g, '') !== simple.replace(/[()\s]/g, '')) forms.push(limOf(v, t, out));
                 var flat = function (x) { return x.replace(/[()\s]/g, ''); };
                 forms = forms.filter(function (x, i) { return !i || flat(x) !== flat(forms[i - 1]); });
-                line(log, "Reguła de l'Hospitala", H + '⟦(' + C.showInner(fr.N) + ')′/(' + C.showInner(fr.D) + ')′⟧\n= ' + forms.join('\n= '), 'lhospital');
+                line(log, "Reguła de l'Hospitala", H + '⟦(' + C.showInner(fr.N) + ')′/(' + C.showInner(fr.D) + ')′⟧\n= ' + forms.join('\n= ') + (factorRows.length ? '\n' + factorRows.join('\n') : ''), 'lhospital');
                 if (direct) {
                     var rawT = C.show(dD) === '1' ? C.show(dN) : raw; // [EN] (3 · cos(3x))/(1) → 3 · cos(3x)
                     line(log, 'Podstawiamy ' + v + ' = ' + targetText({ at: t.at, src: t.src, side: 0 }), H + rawT + ' = ' + plugSteps(out, v, t, direct, rawT).join(' = '));
@@ -1628,7 +1633,8 @@
                         if (known !== ch[0] && known !== ch[1]) ch.splice(1, 0, known);
                         return '\n' + ch.join(' = ');
                     }).join('');
-                return limitOf(out, v, t, log, depth);
+                _lhPrev = forms[forms.length - 1] === H + raw ? { key: C.show(out), N: dN, D: dD } : null; // [EN] dalej liczę z tego, co widać na końcu kroku
+                try { return limitOf(out, v, t, log, depth); } finally { _lhPrev = null; }
             } finally { _lhCount--; }
         }
     };
@@ -1770,7 +1776,12 @@
         var bare = function (x) { return /^\(.*\)$/.test(x) && !/\)\s*[^\s)]/.test(x.slice(1, -1).replace(/\([^()]*\)/g, '')) ? x.slice(1, -1) : x; };
         // [EN] pięć różnych przekształceń pod jedną etykietą rozbite na prawdziwe nazwy (każda ma własne hasło)
         var surd = /[√∛]\d+[√∛]/, label = surd.test(eng) && !surd.test(mine) ? 'Wyłączam liczbę spod pierwiastka' : rewriteLabel(mine, eng, d.v);
-        return { label: label, math: bare(mine) + ' = ' + bare(eng) };
+        var rows = [];
+        if (label === 'Wyłączam liczbę spod pierwiastka') eng.replace(/([√∛])(\d+)\1\(([^()]*)\)/g, function (m, r, k, inner) { // [EN] 8n³ − 4n² = 4(2n³ − n²) (S166)
+            try { rows.push(C.show(fold(C.expandExpr(C.cMul(C.num(K.R(BigInt(k))), C.fromAst(K.parse(inner))))) ) + ' = ' + k + '(' + inner + ')'); } catch (x) { /* [EN] bez wiersza */ }
+            return m;
+        });
+        return { label: label, math: bare(mine) + ' = ' + bare(eng) + (rows.length ? '\n' + rows.join('\n') : '') };
     }
     function run(d) {
         C.setVar(d.v); // [EN] przed budowaniem: kolejność wyrazów liczy się od potęgi TEJ zmiennej

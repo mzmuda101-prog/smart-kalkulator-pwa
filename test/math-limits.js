@@ -841,7 +841,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S138: pierwiastek zostaje', /zostaje pod pierwiastkiem/.test(why('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)')), why('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)'));
     ok('S138: samo odejmowanie liczby', /odejmowanie/.test(why('lim x→5 (sqrt(x+4)-3)/(x-5)')) && ms('lim x→5 (sqrt(x+4)-3)/(x-5)').includes('x + 4 − 9 = x − 5'), why('lim x→5 (sqrt(x+4)-3)/(x-5)'));
     ok('S137: iloczyn pod ∛ rozpisany', ms(c3).includes('ab = ∛((n³ + 8n²)(n³ + 2n²)) = ∛(n⁶ + 2n⁵ + 8n⁵ + 16n⁴) = ∛(n⁶ + 10n⁵ + 16n⁴)'), ms(c3));
-    ok('S137: n² z potęgi 2/3', ms(c3).includes('(n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = n²(1 + 8/n)^(2/3)'), ms(c3));
+    ok('S137: n² z potęgi 2/3', ms(c3).includes('(n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = (n³)^(2/3) · (1 + 8/n)^(2/3) = n²(1 + 8/n)^(2/3)'), ms(c3));
     ok('S159: bez podwójnych nawiasów', !ms('lim n→∞ (ln(2n+1)-ln(2n+6))').some(m => m.includes('((1 + 3/n))')) && ms('lim n→∞ (ln(2n+1)-ln(2n+6))').includes('lim(n→∞) n(2 + 1/n)/(2n(1 + 3/n))'), ms('lim n→∞ (ln(2n+1)-ln(2n+6))'));
 }
 // ── S135, S142 ──
@@ -854,6 +854,19 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const b = all('lim n→∞ ((2n^2+3)^2(5n+2)^5(n+6))/((4n^3+5)^3(3n+7)^2)');
     ok('S142: potęgi osobno', b.includes('2² · 5⁵ = 4 · 3125 = 12500') && b.includes('3² · 4³ = 9 · 64 = 576'), b);
     ok('S142: skracanie przez 4', b.includes('12500/576 = (4 · 3125)/(4 · 144) = 3125/144'), b);
+}
+// ── S166: uwagi ucznia z nocy ──
+{
+    const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const h = all('lim x→0 (x - sin(x))/x^3');
+    ok('S166: bez wiersza z samym minusem', !h.some(m => m.includes('−(cos(x) − 1)')), h);
+    ok('S166: drugi de l\'Hospital na tym, co wyszło', h.includes('lim(x→0) ⟦(1 − cos(x))′/(3x²)′⟧') && h.includes('= lim(x→0) (sin(x))/(6x)'), h);
+    ok('S166: 2(…) w mianowniku pokazane', all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').includes('8x³ + 12x² − 6x − 10 = 2(4x³ + 6x² − 3x − 5)'));
+    const c = all('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))');
+    ok('S166: liczba spod pierwiastka', c.includes('8n³ − 4n² = 4(2n³ − n²)'), c);
+    const d = all('lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))');
+    ok('S166: a² = (∛…)²', d.some(m => m.includes('a² = (∛(n³ + 8n²))² = (n³ + 8n²)^(2/3)')), d);
+    ok('S166: (n³)^(2/3) osobno', d.includes('(n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = (n³)^(2/3) · (1 + 8/n)^(2/3) = n²(1 + 8/n)^(2/3)'), d);
 }
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

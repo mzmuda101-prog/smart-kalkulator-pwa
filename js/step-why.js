@@ -61,7 +61,7 @@
             // [EN] bez symbolu nie obiecujemy „nic nie przeszkadza” — silnik nie każdy kłopot nazywa (np. 0 · ∞)
             return 'Sprawdzamy, do czego zbliża się wyrażenie, gdy zmienna zbliża się do celu.';
         }],
-        [/^Wyłączam liczbę spod pierwiastka$/, 'Wyrazy pod pierwiastkiem mają wspólny dzielnik, więc rozbijam pierwiastek na dwa, nawet gdy ten dzielnik nie jest kwadratem.'],
+        [/^Wyłączam liczbę spod pierwiastka$/, 'Wyrazy pod pierwiastkiem mają wspólną liczbę, więc zapisuję ją osobnym pierwiastkiem. Ta liczba nie musi być pełną potęgą: na końcu pierwiastki z liczb się połączą.'],
         // [EN] kolejność w mianowniku pod sprzężenie: (a − b)(a + b) = a² − b²
         [/^Wyłączam minus przed ułamek$/, (_s, _t, c) => c.next && /sprzężenie/.test(c.next.label)
             ? 'Odwracam kolejność w mianowniku, bo zaraz pomnożę przez sprzężenie: $(a-b)(a+b)=a^{2}-b^{2}$. Stąd minus z przodu.'
