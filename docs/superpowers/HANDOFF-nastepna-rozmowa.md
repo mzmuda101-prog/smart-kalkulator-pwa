@@ -15,8 +15,10 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 
 ## W TOKU (2026-11-28): poprawki z tabeli skoków — zostało S122, S134-S139, S142, S149, S152, S153 (+ resztki, S143 logarytm)
 - v1.05.90: S143 (znak mianownika liczbą tuż obok punktu), Gauss — nazwy równań po zamianie (II″), ściąga: układ 3×3,
-  wyznaczniki, podstawienie t (189 przykładów ściągi kalkulatora sprawdzonych skryptem: wszystkie liczą, poza 5 zależnymi
-  od stanu — stała użytkownika, ans, kursy walut).
+  wyznaczniki, podstawienie t (ściąga kalkulatora: 184 ze 189 przykładów policzone i porównane z obietnicą; 5 zależy od
+  stanu — stała użytkownika, ans, kursy walut; notatnik, inżynieria i wykres NIE sprawdzone).
+- v1.05.91: naprawa v1.05.90 — liczba próbna wstawiana w drzewie (było 30,99 zamiast 3 · 0,99), „≈” przy zaokrągleniu,
+  „dlaczego” w Gaussie. Brak: `lim x→1/2 …` (punkt jako ułamek) nie jest czytane.
 - v1.05.85 paczka B (Gauss 3×3, podstawienie t), v1.05.86 słaby uczeń na granicach i równaniach (S132-S152,
   raporty w `docs/superpowers/research/uczen-2026-11-28/`), v1.05.87-89 poprawki: S120, S121, S124-S133, S136 (część),
   S140, S141, S144-S148, S150, S151 (część). Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.

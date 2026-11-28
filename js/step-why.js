@@ -108,7 +108,7 @@
         [/^Zapisujemy \w przez \(−\w\)$/, 'Dla ujemnej zmiennej wyłączamy dodatnie $-x$, więc każdy wyraz z nieparzystą potęgą zapisujemy przez $-x$ z minusem.'],
         [/^Zamieniam kolejność równań$/, 'Na górę daję równanie z najprostszą liczbą przy pierwszej niewiadomej, żeby odejmować bez ułamków.'],
         [/^Usuwam \w z równań II i III$/, 'Mnożę równania przez takie liczby, żeby przy tej niewiadomej stały liczby przeciwne, i dodaję je stronami. Niewiadoma się skraca.'],
-        [/^Usuwam \w z równania (II|III)[′″]*$/, 'Tak samo jednym z nowych równań usuwam następną niewiadomą z drugiego. Zostaje w nim jedna litera.'],
+        [/^Usuwam \w z równania (II|III)[′″]*$/, 'Tak samo jednym z dwóch nowych równań usuwam następną niewiadomą z tego drugiego z nich. Zostaje w nim jedna litera.'],
         [/^Zapisuję układ schodkowy$/, 'Każde kolejne równanie ma o jedną niewiadomą mniej, więc rozwiązuję od dołu.'],
         [/^Wyliczam \w z równania (II|III|I)[′″]*$/, 'W tym równaniu została jedna niewiadoma, więc dzielę przez liczbę, która przy niej stoi.'],
         [/^Wstawiam .* do równania (III|II|I)[′″]*$/, 'Znane już liczby wpisuję w miejsce liter. Zostaje równanie z jedną niewiadomą.'],

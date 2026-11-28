@@ -245,7 +245,7 @@
                     { syntax: 'L m + P%', command: '19m + 47%', yields: 'L + (P% × L) w m', description: 'procent od bazy w tej samej jednostce' },
                     { syntax: 'T min na h', syntaxAlt: 'T min to h', command: '{timeMin} min na h', yields: 'T w godzinach (ułamek)', description: 'jawna konwersja' },
                     { syntax: 'T min', command: '145 min', yields: 'format czytelny (np. 2 h 25 min)', description: 'auto-dobór jednostek czasu' },
-                    { syntax: 'T h', syntaxAlt: 'T godz', command: '1000h', yields: 'format czytelny (np. 41 dni 16 h)', description: 'auto-dobór dni + godzin' },
+                    { syntax: 'T h', syntaxAlt: 'T godz', command: '1000h', yields: 'format czytelny (np. 5 tyg 6 dni 16 h)', description: 'auto-dobór dni + godzin' },
                     { syntax: 'T min na s', syntaxAlt: 'T min to s', command: '800min na s', yields: 'T × 60 sekund', description: 'surowa konwersja, nie format czytelny' },
                     { syntax: 'a h + b min', command: '2 h + 30 min', yields: 'suma w formacie czytelnym', description: 'np. 2 h 30 min' },
                     { syntax: 'T C na F', syntaxAlt: 'T C to F', command: '{tempC} C na F', yields: 'T°F = T°C × 9/5 + 32', description: 'temperatura' },

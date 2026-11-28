@@ -786,6 +786,13 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S143: z lewej 2,99 − 3 = −0,01 < 0', st.some(x => x.label === 'Tuż z lewej, np. x = 2,99' && x.math === '2,99 − 3 = −0,01 < 0'), st.map(x => x.math));
     ok('S143: z prawej 3,01 − 3 = 0,01 > 0', st.some(x => x.label === 'Tuż z prawej, np. x = 3,01' && x.math === '3,01 − 3 = 0,01 > 0'));
     ok('S143: różne granice z wyrażeniem', st.some(x => x.math === 'lim(x→3⁻) x/(x − 3) = −∞,  lim(x→3⁺) x/(x − 3) = +∞'));
+    const pr = q => S.run(q).explain.steps.filter(x => /^Tuż z/.test(x.label)).map(x => x.math).join(' | ');
+    ok('S143: 3x → 3 · 0,99 (było 30,99)', pr('lim x→1 1/(x^2-3x+2)') === '0,99² − 3 · 0,99 + 2 = 0,0101 > 0 | 1,01² − 3 · 1,01 + 2 = −0,0099 < 0', pr('lim x→1 1/(x^2-3x+2)'));
+    ok('S143: liczba ujemna w nawiasie', pr('lim x→-2 1/(x^2+2x)') === '(−2,01)² + 2 · (−2,01) = 0,0201 > 0 | (−1,99)² + 2 · (−1,99) = −0,0199 < 0', pr('lim x→-2 1/(x^2+2x)'));
+    ok('S143: wartość zaokrąglona z ≈', pr('lim x→4 1/(sqrt(x)-2)') === '√3,99 − 2 ≈ −0,002502 < 0 | √4,01 − 2 ≈ 0,002498 > 0', pr('lim x→4 1/(sqrt(x)-2)'));
+    ok('S143: bez zapisu 1e-10', pr('lim x→100 1/(x-100)^5') === '(99,99 − 100)⁵ = −0,0000000001 < 0 | (100,01 − 100)⁵ = 0,0000000001 > 0', pr('lim x→100 1/(x-100)^5'));
+    ok('S143: cos bez podwójnego nawiasu', pr('lim x→0 1/(1-cos(x))').startsWith('cos(−0,01) − 1 ≈ −0,00005 < 0'), pr('lim x→0 1/(1-cos(x))'));
+    ok('S143: punkt 0,07 (silnik liczy na 100x − 7)', pr('lim x→0.07 1/(x-0.07)').startsWith('100 · 0,06 − 7 = −1 < 0'), pr('lim x→0.07 1/(x-0.07)'));
     const z = S.run('lim x→0 1/x').explain.steps;
     ok('S143: 1/x bez zbędnego „x =”', z.some(x => x.label === 'Tuż z lewej, np. x = −0,01' && x.math === '−0,01 < 0'), z.map(x => x.math));
 }
