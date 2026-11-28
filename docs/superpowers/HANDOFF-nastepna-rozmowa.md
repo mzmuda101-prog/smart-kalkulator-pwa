@@ -19,6 +19,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   S166 = reszta uwag ucznia z nocy. Kolory par (decyzja Mateusza: „tam, gdzie pasuje”):
   v1.05.96 dodane w ułamkach, grupowaniu i podstawianiu w układzie (S167). Zasada: tylko gdy fragment przechodzi
   do następnego kroku; znak działania zawsze przed kolorem (w środku grupy MathLive gubi odstępy).
+- v1.05.98: S122, S166 (łańcuch funkcji, minus z licznika, √a · √b).
 - v1.05.97: S166 częściowo (de l'Hospital, wyłączanie spod ∛, potęgi 2/3); reszta S166 opisana w tabeli.
 - v1.05.93: S130 (decyzja Mateusza), S137 (część), S138, S158, S160-S162. Słaby uczeń: puścić po następnej partii.
 - v1.05.92: słaby uczeń na krokach z v1.05.90-92 (S154-S162, raport `uczen-2026-11-28/uczen-wieczor.md`); S128, S143, S149, S153 zamknięte; S130, S142, S152 częściowo.

@@ -199,5 +199,10 @@ pass += 2;
         return c.includes('(x + 1)′ = 1') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
 ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Sprawdzenie').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = 1/(x² + x)'));
+{ // S122: pochodna złożona wewnątrz iloczynu — inna litera niż u i v z iloczynu
+    const st = S.run('pochodna x^2*sin(2x)').explain.steps, c = st.find(x => x.label === 'Liczę pochodną złożoną');
+    ok('S122: litera t w złożonej, gdy u i v są zajęte', !!c && c.math.startsWith('t = 2x,  (sin(t))′ = cos(t)'), c && c.math);
+    ok('S122: sama złożona dalej z u', S.run('pochodna sin(2x)').explain.steps.some(x => x.math.startsWith('u = 2x,  (sin(u))′ = cos(u)')));
+}
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
