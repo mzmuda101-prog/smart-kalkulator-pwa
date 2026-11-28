@@ -804,7 +804,24 @@
                 if (negRows.length) line(log, 'Zapisujemy ' + v + ' przez (−' + v + ')', negRows.join('\n'), 'liczba-przeciwna');
             }
             if (powRows.length) line(log, 'Wyłączamy potęgę ' + v + ' z każdego nawiasu', powRows.join('\n'), 'potega-iloczynu');
-            if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (alone ? pn : pn + '/' + pdWrapped));
+            // [EN] S139: skąd nawias — każdy wyraz dzielony przez wyłączoną potęgę: 8n⁵ + 2n³ = n⁵(8n⁵/n⁵ + 2n³/n⁵) = n⁵(8 + 2/n²)
+            var divRows = [];
+            // [EN] nc.d: 1/2 z licznika przeniesione do mianownika — wiersz by się nie zgadzał
+            if (sign > 0 && nc.d === 1n && !expRows.length && !rootRows.length && !powRows.length && K.isInt(N.p) && K.isInt(D.p)) [[fr.N, N], [fr.D, D]].forEach(function (sd) {
+                var side = sd[0], X = sd[1], whole = C.show(side), kt = '';
+                if (side.length === 1 && side[0].fs.length === 1 && side[0].fs[0].b.k === 'sum' && K.eq(side[0].fs[0].e, ONE)) { // [EN] 4(n + 5): liczba zostaje przed nawiasem
+                    if (!K.eq(side[0].c, ONE)) kt = K.eq(side[0].c, K.neg(ONE)) ? '−' : K.fmt(side[0].c);
+                    side = side[0].fs[0].b.s;
+                    if (!kt) whole = C.show(side);
+                }
+                if (side.length < 2 || K.isZero(X.p) || K.toNum(X.p) < 0 || /\//.test(kt)) return;
+                var u = uText(v, 1, X.p), parts = side.map(function (t2, i2) {
+                    var s2 = C.show([t2]), ng = s2[0] === '−';
+                    return (i2 ? (ng ? ' − ' : ' + ') : (ng ? '−' : '')) + (ng ? s2.slice(1) : s2) + '/' + u;
+                });
+                divRows.push(whole + ' = ' + kt + u + '(' + parts.join('') + ') = ' + pulledText(v, sign, X));
+            });
+            if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (alone ? pn : pn + '/' + pdWrapped) + (divRows.length ? '\n' + divRows.join('\n') : ''));
             if (expRows.length) line(log, 'Dzielimy potęgi: odejmujemy wykładniki', expRows.join('\n'), 'potega-iloczynu');
             var q = K.sub(N.p, D.p);
             if (same && !K.isZero(N.p)) line(log, 'Skracamy ' + uText(v, sign, N.p), head + quotientText(N.rest, D.rest));
@@ -1572,7 +1589,7 @@
     // [EN] pochodna członu z pierwiastkiem z wyrażenia (nie samej zmiennej) w trzech postaciach:
     // łańcuchowa 1/(2√(x + 4)) · (x + 4)′, ze środkiem policzonym · 1, i (po stronie wywołującej) uproszczona. Bez takiego członu: null.
     function chainMember(P, v) {
-        var any = false, chain = [], inner = [];
+        var any = false, chain = [], inner = [], rules = [];
         var join = function (parts) { return parts.map(function (x, i) { return !i ? x : x[0] === '−' ? ' − ' + x.slice(1) : ' + ' + x; }).join(''); };
         C.expandExpr(P).forEach(function (t) {
             var f = t.fs.length === 1 ? t.fs[0] : null;
@@ -1592,6 +1609,7 @@
                 var mid = C.show(outerU).replace(new RegExp('(^|[^a-z])' + L + '(?![a-z])', 'g'), function (_m, pre) { return pre + '(' + C.show(f.b.a) + ')'; });
                 var din = fold(C.dExpr(f.b.a, v, null));
                 if (outerU.length && din.length) {
+                    rules.push('(' + C.show(C.atomExpr(Object.assign({}, f.b, { a: C.fromAst({ k: 'var', v: L }) }))) + ')′ = ' + C.show(outerU) + ',  ' + L + ' = ' + C.show(f.b.a)); // [EN] wzór z tablicy widoczny w kroku (uczeń 2026-11-29)
                     chain.push(mid + ' · (' + C.showInner(f.b.a) + ')′');
                     inner.push(mid + ' · ' + (din.length > 1 ? '(' + C.show(din) + ')' : C.show(din)));
                     any = true;
@@ -1602,7 +1620,7 @@
             if (!plain.length) return;
             chain.push(C.show(plain)); inner.push(C.show(plain));
         });
-        return any && chain.length ? { chain: join(chain), inner: join(inner) } : null;
+        return any && chain.length ? { chain: join(chain), inner: join(inner), rules: rules } : null;
     }
     var lHospital = {
         name: 'lHospital',
@@ -1645,7 +1663,11 @@
                 if (!direct && !signOnly && raw.replace(/[()\s]/g, '') !== simple.replace(/[()\s]/g, '')) forms.push(limOf(v, t, out));
                 var flat = function (x) { return x.replace(/[()\s]/g, ''); };
                 forms = forms.filter(function (x, i) { return !i || flat(x) !== flat(forms[i - 1]); });
-                line(log, "Reguła de l'Hospitala", H + '⟦(' + C.showInner(fr.N) + ')′/(' + C.showInner(fr.D) + ')′⟧\n= ' + forms.join('\n= ') + (factorRows.length ? '\n' + factorRows.join('\n') : ''), 'lhospital');
+                line(log, "Reguła de l'Hospitala", H + '⟦(' + C.showInner(fr.N) + ')′/(' + C.showInner(fr.D) + ')′⟧', 'lhospital');
+                // [EN] S134: pochodne osobnym krokiem z własnym dymkiem (tablica / złożona / potęga), reguła ma swój
+                var dFid = cN || cD ? 'pochodna-zlozona' : /[a-z]{2,}\(/.test(C.show(fr.N) + C.show(fr.D)) ? 'tablica-pochodnych' : 'pochodna-potegi';
+                var tabRules = [].concat(cN && cN.rules || [], cD && cD.rules || []);
+                line(log, 'Liczę pochodne licznika i mianownika', (tabRules.length ? tabRules.join('\n') + '\n' : '') + forms.join('\n= ') + (factorRows.length ? '\n' + factorRows.join('\n') : ''), dFid);
                 if (direct) {
                     var rawT = C.show(dD) === '1' ? C.show(dN) : raw; // [EN] (3 · cos(3x))/(1) → 3 · cos(3x)
                     line(log, 'Podstawiamy ' + v + ' = ' + targetText({ at: t.at, src: t.src, side: 0 }), H + rawT + ' = ' + plugSteps(out, v, t, direct, rawT).join(' = '));

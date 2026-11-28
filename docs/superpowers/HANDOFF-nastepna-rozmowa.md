@@ -19,6 +19,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   S166 = reszta uwag ucznia z nocy. Kolory par (decyzja Mateusza: „tam, gdzie pasuje”):
   v1.05.96 dodane w ułamkach, grupowaniu i podstawianiu w układzie (S167). Zasada: tylko gdy fragment przechodzi
   do następnego kroku; znak działania zawsze przed kolorem (w środku grupy MathLive gubi odstępy).
+- v1.06.00: S134 (pochodne w de l'Hospitalu osobnym krokiem z dymkiem), S139 (dzielenie wyraz po wyrazie).
 - v1.05.99: S163 (punkt granicy jako ułamek), S166 (dwójka w mianowniku przed (1/2), drugie dzielenie Hornerem z W(a) = 0).
 - v1.05.98: S122, S166 (łańcuch funkcji, minus z licznika, √a · √b).
 - v1.05.97: S166 częściowo (de l'Hospital, wyłączanie spod ∛, potęgi 2/3); reszta S166 opisana w tabeli.
