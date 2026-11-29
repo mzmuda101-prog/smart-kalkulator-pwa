@@ -4429,6 +4429,9 @@
             border-color: #60a5fa;
         }
         
+        /* Płynna szerokość pigułki (app.js flowWidth): na czas animacji treść od prawej, przycięta bez „…”. */
+        .nf-w { overflow: hidden !important; text-overflow: clip !important; direction: rtl; }
+        .nf-w-in { direction: ltr; unicode-bidi: isolate; display: inline-block; white-space: pre; }
         .help-highlight {
             background: rgba(250, 204, 21, 0.25);
 

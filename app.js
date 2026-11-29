@@ -858,9 +858,41 @@
             var first = !el.hasAttribute('data-nf');
             el.setAttribute('data-nf', '');
             if (prev === next && !first) return;
+            var oldW = !first && el.hasAttribute('data-nf-w') ? el.getBoundingClientRect().width : 0;
             if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
                 el.textContent = '';
                 (markup || _flowAppendText)(el, next);
+            }
+            if (oldW) flowWidth(el, oldW);
+        }
+        // [EN] Płynna szerokość (jak number-flow „shuffle”): pigułka z tłem dochodzi od starej szerokości do nowej
+        // razem z toczeniem cyfr. Animujemy `width` jednego małego elementu — tanie; po końcu inline width znika.
+        var _reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+        function flowWidth(el, oldW) {
+            if (!el || !oldW || (_reduceMotion && _reduceMotion.matches)) return;
+            // [EN] treść przyczepiona do prawej (pigułka rośnie w lewo): owijka ltr w kontenerze rtl, bez „…”
+            var inner = el.childNodes.length === 1 && el.firstChild.className === 'nf-w-in' ? el.firstChild : null;
+            if (!inner) {
+                inner = document.createElement('span');
+                inner.className = 'nf-w-in';
+                while (el.firstChild) inner.appendChild(el.firstChild);
+                el.appendChild(inner);
+            }
+            el.style.transition = 'none';
+            el.style.width = '';
+            var newW = el.getBoundingClientRect().width;
+            if (!newW || Math.abs(newW - oldW) < 1) { unwrap(); return; }
+            el.classList.add('nf-w');
+            el.style.width = oldW + 'px';
+            void el.offsetWidth; // [EN] start od starej szerokości
+            el.style.transition = 'width ' + (_ROLL_MS - 50) + 'ms cubic-bezier(0.2, 0, 0, 1)';
+            el.style.width = newW + 'px';
+            clearTimeout(el._nfW);
+            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); unwrap(); }, _ROLL_MS);
+            function unwrap() {
+                if (inner.parentNode !== el) return;
+                while (inner.firstChild) el.insertBefore(inner.firstChild, inner);
+                inner.remove();
             }
         }
         // [EN] Fuzja przy wpisywaniu/kasowaniu: nowa cyfra pojawia się jak dotąd, a reszta wyniku
@@ -12527,10 +12559,12 @@
             var from = changed ? prev.text : (prev && now < prev.until ? prev.from : null);
             map[key] = from == null ? { text: shown, from: null, until: 0 }
                 : { text: shown, from: from, until: changed ? now + _ROLL_MS : prev.until };
+            chip.dataset.npKey = key;
             if (from == null) return;
             chip.textContent = from;
             chip.setAttribute('data-nf', '');
             numberFlow(chip, shown, _appendResultMarkup);
+            chip.dataset.nfRoll = '1'; // [EN] po wstawieniu do kolumny: płynna szerokość (flowWidth)
         }
         function _npMakeResChip(info, kind, key) {
             var res = document.createElement('button');
@@ -12751,6 +12785,8 @@
             if (_npChipMemo.note !== _npCurrentId || _npChipMemo.count !== mirrorLines.length) {
                 _npChipMemo = { note: _npCurrentId, count: mirrorLines.length, map: {} };
             }
+            var oldChipW = {}; // [EN] szerokości chipów sprzed przebudowy — start płynnej szerokości
+            npGutter.querySelectorAll('[data-np-key]').forEach(function(c) { oldChipW[c.dataset.npKey] = c.getBoundingClientRect().width; });
             npWrapLayer.replaceChildren();
             npGutter.replaceChildren();
             npFoldLayer.replaceChildren();
@@ -12811,6 +12847,7 @@
                     npFoldLayer.appendChild(fRow);
                 }
             });
+            npGutter.querySelectorAll('[data-nf-roll]').forEach(function(c) { flowWidth(c, oldChipW[c.dataset.npKey]); });
             npBody.style.height = 'auto';
             npBody.style.height = Math.max(npMirror.scrollHeight, 48) + 'px';
             _npSyncEditorScroll();
