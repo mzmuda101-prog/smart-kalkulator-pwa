@@ -21,6 +21,11 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   etykieta „(\mathsf{a})”; gołe „sqrt n 1” = błąd (wcześniej cicho sqrt(n)1); dublowane „((” i \fracfrac → odczyt niepewny.
   **Podejrzenie na etap „skaner jak Photomath”:** dublowane tokeny (`\left((`, `\fracfrac`, `{{`, `x x`) wyglądają na problem
   dekodowania (`decodeTokens` w `js/formula-image.js`) albo modelu — sprawdzić najpierw, może dać dużo.
+- v1.06.19: Notatnik — chip toczył się od nowa przy każdym ułożeniu kolumny (50/150/300 ms), stara liczba wracała
+  (nagranie Mateusza: miganie 120 000 ↔ 10 000). Teraz kontynuacja przez ujemne `animation-delay` (`--nf-delay`).
+  Lekcja: animacje sprawdzać klatka po klatce (≥ 20 kl./s; przy 4 kl./s usterki nie było widać).
+- Pomysł Mateusza na później: narzędzie do oglądania animacji „jak człowiek” (film z klatkami, porównanie przed/po,
+  zwolnione tempo) — żeby każda animacja była sprawdzana tak samo; do przemyślenia w etapie „interaktywność/animacje”.
 - **Następny etap (ustalone z Mateuszem 2026-11-30): „skaner jak Photomath”**, kolejność wg zysku:
   1. PDF: „stuknij we wzór” — położenie linii z warstwy tekstu pdf.js (`page.getTextContent()`, PDF z LaTeX-a ma pozycje znaków),
      ten jeden wzór renderowany ponownie w 4–6× (ostry indeks pod „lim”), ręczne uchwyty jako zapas;
@@ -39,7 +44,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
-## Nowe (2026-11-29/30, v1.06.10–18)
+## Nowe (2026-11-29/30, v1.06.10–19)
 - Toczenie cyfr także w chipach Notatnika (linie, sumy sekcji) i w rozpisaniu (pensja, VAT) — spec
   `specs/2026-11-29-toczenie-notatnik-rozpisanie-design.md`, test `test/e2e/number-roll.spec.js`.
 

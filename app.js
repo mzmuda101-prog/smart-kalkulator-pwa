@@ -868,7 +868,7 @@
         // [EN] Płynna szerokość (jak number-flow „shuffle”): pigułka z tłem dochodzi od starej szerokości do nowej
         // razem z toczeniem cyfr. Animujemy `width` jednego małego elementu — tanie; po końcu inline width znika.
         var _reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-        function flowWidth(el, oldW) {
+        function flowWidth(el, oldW, ms) { // ms: ile zostało (kontynuacja przerwanej animacji)
             if (!el || !oldW || (_reduceMotion && _reduceMotion.matches)) return;
             // [EN] treść przyczepiona do prawej (pigułka rośnie w lewo): owijka ltr w kontenerze rtl, bez „…”
             var inner = el.childNodes.length === 1 && el.firstChild.className === 'nf-w-in' ? el.firstChild : null;
@@ -885,10 +885,10 @@
             el.classList.add('nf-w');
             el.style.width = oldW + 'px';
             void el.offsetWidth; // [EN] start od starej szerokości
-            el.style.transition = 'width ' + (_ROLL_MS - 50) + 'ms cubic-bezier(0.2, 0, 0, 1)';
+            el.style.transition = 'width ' + (ms != null ? ms : _ROLL_MS - 50) + 'ms cubic-bezier(0.2, 0, 0, 1)';
             el.style.width = newW + 'px';
             clearTimeout(el._nfW);
-            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); unwrap(); }, _ROLL_MS);
+            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); unwrap(); }, ms != null ? ms + 50 : _ROLL_MS);
             function unwrap() {
                 if (inner.parentNode !== el) return;
                 while (inner.firstChild) el.insertBefore(inner.firstChild, inner);
@@ -12565,6 +12565,13 @@
             chip.setAttribute('data-nf', '');
             numberFlow(chip, shown, _appendResultMarkup);
             chip.dataset.nfRoll = '1'; // [EN] po wstawieniu do kolumny: płynna szerokość (flowWidth)
+            // [EN] kolejne ułożenie w trakcie toczenia: animacja idzie DALEJ (ujemne opóźnienie), nie od nowa —
+            //      restart pokazywał starą liczbę jeszcze raz (nagranie Mateusza 2026-11-30: miganie 120 000 ↔ 10 000)
+            var left = map[key].until - now;
+            if (!changed && left < _ROLL_MS) {
+                chip.style.setProperty('--nf-delay', -(_ROLL_MS - left) + 'ms');
+                chip.dataset.nfLeft = String(Math.max(0, left));
+            }
         }
         function _npMakeResChip(info, kind, key) {
             var res = document.createElement('button');
@@ -12847,7 +12854,7 @@
                     npFoldLayer.appendChild(fRow);
                 }
             });
-            npGutter.querySelectorAll('[data-nf-roll]').forEach(function(c) { flowWidth(c, oldChipW[c.dataset.npKey]); });
+            npGutter.querySelectorAll('[data-nf-roll]').forEach(function(c) { flowWidth(c, oldChipW[c.dataset.npKey], c.dataset.nfLeft != null ? +c.dataset.nfLeft : null); });
             npBody.style.height = 'auto';
             npBody.style.height = Math.max(npMirror.scrollHeight, 48) + 'px';
             _npSyncEditorScroll();
