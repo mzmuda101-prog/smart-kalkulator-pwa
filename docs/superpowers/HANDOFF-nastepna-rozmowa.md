@@ -1,4 +1,4 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.04)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.07)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (lista niżej). Kod zaczynaj dopiero po decyzji Mateusza.
 
@@ -21,8 +21,10 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   cele ≥ 44 px (pointer: coarse), ruch krótszy i spójny, dostępność (kontrast, fokus, szuflady jako okna, wynik czytany raz),
   ikony SVG zamiast emoji, szuflady zamykane przeciągnięciem.
 - **Do sprawdzenia na iPhonie Mateusza:** przeciąganie szuflad, siła wciśnięcia klawiszy (0,95), szybsze cyfry przy pisaniu.
-- Zostało z audytu (osobne decyzje): układ długich wpisów w Historii i Notatniku (S03/S04), systemowy rozmiar tekstu (S09),
-  układ poziomy (D10), ruch arkusza „Narzędzia” (R10), porządek tokenów `:root` (dwie warstwy, W17). Globalnego `touchmove` nie ruszać.
+- v1.06.05–07: uchwyt szuflady łatwy do chwycenia, S170, S171 zamknięte; Historia: długie wpisy w dwóch wierszach (S03);
+  arkusz Narzędzia z ruchem (R10); drobne z audytu (D13, S11, S12, S15, W16, W23).
+- Zostało z audytu (osobne decyzje): układ długich linii w Notatniku (S04, uwaga na mechanizm kursora), systemowy rozmiar tekstu (S09),
+  układ poziomy (D10), porządek tokenów `:root` (dwie warstwy, W17). Globalnego `touchmove` nie ruszać.
 
 ## Jak pracujemy (ustalone 2026-11-28)
 - Pełne testy (`npm run check:steps` + `npm run test:predeploy`, ~10 min) raz na wydanie; małe wiersze tabeli łączyć
