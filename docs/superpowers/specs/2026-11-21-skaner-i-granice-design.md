@@ -420,6 +420,10 @@ które ustawiamy. Osobny, mały etap — wcześniej niż reszta skanera, dopraco
 - Powiększenie **niewielkie** (ok. 1,25–1,5×) — chodzi o odsłonięcie, nie o mocny zoom (decyzja Mateusza).
 - Okienko odskakuje w bok przy górnej krawędzi; znika po puszczeniu palca; tylko dotyk (nie mysz).
 - Wzór: lupa iOS przy zaznaczaniu tekstu. Przed kodem krótki projekt do akceptacji (skille `gestures`, `mobile-native`).
+- **Zrobione v1.06.11** (projekt zaakceptowany 2026-11-29): okrągła lupa 96 px, 1,4×, środek ok. 70 px nad palcem;
+  róg → środkiem lupy jest róg ramki z krzyżykiem; środek ramki (przesuwanie, dopisek Mateusza) → obraz spod palca;
+  przy górnej krawędzi lupa obok palca; tylko dotyk; aparat — lupa odświeżana z podglądem. Kod: `js/scanner.js`
+  `showLoupe`/`drawLoupe`, test `test/e2e/scanner.spec.js` „lupa przy ramce”. Do sprawdzenia na iPhonie.
 
 ### 5.11c Na później: skaner jak Photomath — przegląd całego trybu (pomysł Mateusza, 2026-11-29)
 

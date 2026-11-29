@@ -76,7 +76,8 @@
         const hint = el('p', 'scanner-hint'); hint.hidden = true; hint.setAttribute('aria-live', 'polite');
         const torch = /** @type {HTMLButtonElement} */ (el('button', 'scanner-torch', 'Latarka')); torch.type = 'button'; torch.hidden = true;
         torch.setAttribute('aria-pressed', 'false');
-        stage.append(empty, video, canvas, preview, frame, hint, torch, pages);
+        const loupe = document.createElement('canvas'); loupe.className = 'scanner-loupe'; loupe.hidden = true; loupe.setAttribute('aria-hidden', 'true');
+        stage.append(empty, video, canvas, preview, frame, loupe, hint, torch, pages);
 
         const error = el('p', 'scanner-error'); error.hidden = true; error.setAttribute('role', 'alert');
         /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
@@ -98,7 +99,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { dlg, title, pages, otherPage, close, stage, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, error, again, read, pick, input };
+        return { dlg, title, pages, otherPage, close, stage, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -121,6 +122,7 @@
         /** @type {{ el: HTMLCanvasElement|HTMLVideoElement, width: number, height: number, cover?: boolean, snapshot: () => HTMLCanvasElement }|null} */ source: null,
         f: { ...DEF },
         busy: false,
+        /** @type {{x:number,y:number,corner:boolean}|null} */ loupe: null, // lupa nad palcem (px sceny), patrz showLoupe
         /** @type {any} */ pdf: null, // otwarty dokument PDF (żyje, dopóki okno albo wybór innego pliku go nie zwolni)
         picking: false, // na scenie lista miniatur stron
         /** @type {IntersectionObserver|null} */ thumbs: null,
@@ -140,7 +142,7 @@
 
     function resetUi(/** @type {NonNullable<typeof ui>} */ u) {
         st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false;
-        leavePdf(u); stopCamera(u); setHint(u, '');
+        leavePdf(u); stopCamera(u); setHint(u, ''); hideLoupe(u);
         u.canvas.hidden = true; u.video.hidden = true; u.frame.hidden = true; u.empty.hidden = true;
         u.read.disabled = true; clearBusy(u);
         u.error.hidden = true; u.input.value = '';
@@ -209,6 +211,7 @@
                 syncVideo(u); // iOS potrafi zmienić wymiary (obrót) bez zdarzenia „resize”
                 const c = content(u), k = u.preview.width / Math.max(1, c.sw);
                 pctx2.drawImage(v, c.x * k, c.y * k, c.w * k, c.h * k);
+                if (st.loupe) drawLoupe(u); // podgląd żyje: lupa razem z nim
             };
             draw();
             const track = s.getVideoTracks()[0], caps = track && track.getCapabilities && track.getCapabilities();
@@ -313,6 +316,44 @@
         st.f = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
         layout(u);
     }
+
+    // Lupa nad palcem (dotyk): palec zasłania róg albo środek ramki, który właśnie ustawiamy.
+    // Lekkie powiększenie — chodzi o odsłonięcie, nie o zoom. st.loupe = punkt w px sceny + czy to róg.
+    const LOUPE = 96, LOUPE_ZOOM = 1.4, LOUPE_LIFT = 70;
+    function drawLoupe(/** @type {NonNullable<typeof ui>} */ u) {
+        const L = st.loupe, src = st.source; if (!L || !src) return;
+        const c = content(u), cv = u.loupe, dpr = Math.min(2, window.devicePixelRatio || 1), n = Math.round(LOUPE * dpr);
+        if (cv.width !== n) { cv.width = n; cv.height = n; }
+        const ctx = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')), z = LOUPE_ZOOM * dpr, half = LOUPE / 2 / LOUPE_ZOOM;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = getComputedStyle(u.stage).backgroundColor; ctx.fillRect(0, 0, n, n);
+        // z px sceny do px lupy: (s − punkt) · z + środek
+        ctx.setTransform(z, 0, 0, z, n / 2 - L.x * z, n / 2 - L.y * z);
+        if (src.cover) { const k = u.preview.width / Math.max(1, c.sw); ctx.drawImage(u.preview, (L.x - half) * k, (L.y - half) * k, 2 * half * k, 2 * half * k, L.x - half, L.y - half, 2 * half, 2 * half); }
+        else ctx.drawImage(u.canvas, c.x, c.y, c.w, c.h);
+        const f = st.f, fx = c.x + f.x * c.w, fy = c.y + f.y * c.h, fw = f.w * c.w, fh = f.h * c.h;
+        ctx.beginPath(); ctx.rect(L.x - half, L.y - half, 2 * half, 2 * half); ctx.rect(fx, fy, fw, fh);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)'; ctx.fill('evenodd'); // to samo przyciemnienie co wokół ramki
+        ctx.lineWidth = 2 / LOUPE_ZOOM; ctx.strokeStyle = getComputedStyle(u.frame).borderTopColor; ctx.strokeRect(fx, fy, fw, fh);
+        if (L.corner) { // krzyżyk dokładnie w rogu
+            const a = 7 / LOUPE_ZOOM; ctx.beginPath(); ctx.moveTo(L.x - a, L.y); ctx.lineTo(L.x + a, L.y); ctx.moveTo(L.x, L.y - a); ctx.lineTo(L.x, L.y + a);
+            ctx.lineWidth = 1.5 / LOUPE_ZOOM; ctx.strokeStyle = '#fff'; ctx.stroke();
+        }
+    }
+    /** Ustawia lupę: px, py = palec w px sceny; róg ramki (gdy ciągniemy róg) jest środkiem obrazu w lupie. */
+    function showLoupe(/** @type {NonNullable<typeof ui>} */ u, /** @type {number} */ px, /** @type {number} */ py, /** @type {string|null} */ corner) {
+        const c = content(u), f = st.f;
+        st.loupe = corner
+            ? { x: c.x + (f.x + (corner[1] === 'e' ? f.w : 0)) * c.w, y: c.y + (f.y + (corner[0] === 's' ? f.h : 0)) * c.h, corner: true }
+            : { x: px, y: py, corner: false };
+        let lx = px - LOUPE / 2, ly = py - LOUPE_LIFT - LOUPE / 2;
+        if (ly < 8) { ly = Math.max(8, py - LOUPE / 2); lx = px + LOUPE / 2 + 24 > c.sw - 8 ? px - LOUPE - 40 : px + 40; } // przy górze: obok palca
+        lx = Math.min(c.sw - LOUPE - 8, Math.max(8, lx));
+        Object.assign(u.loupe.style, { transform: 'translate(' + lx + 'px,' + ly + 'px)' });
+        u.loupe.hidden = false;
+        drawLoupe(u);
+    }
+    function hideLoupe(/** @type {NonNullable<typeof ui>} */ u) { st.loupe = null; u.loupe.hidden = true; }
 
     function moveFrame(/** @type {NonNullable<typeof ui>} */ u, /** @type {typeof st.f} */ start, dx, dy) {
         const c = content(u);
@@ -602,20 +643,22 @@
         u.video.addEventListener('loadedmetadata', () => syncVideo(u));
 
         // Przeciąganie: ramka = przesunięcie, uchwyt = zmiana rozmiaru. touch-action: none tylko tu.
-        /** @type {null | { id: number, x: number, y: number, start: typeof st.f, corner: string|null }} */ let drag = null;
+        /** @type {null | { id: number, x: number, y: number, start: typeof st.f, corner: string|null, touch: boolean }} */ let drag = null;
         u.frame.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
             const h = /** @type {HTMLElement} */ (e.target).closest('.scanner-handle');
-            drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: { ...st.f }, corner: h ? /** @type {HTMLElement} */ (h).dataset.corner || null : null };
+            drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: { ...st.f }, corner: h ? /** @type {HTMLElement} */ (h).dataset.corner || null : null, touch: e.pointerType !== 'mouse' };
             u.frame.setPointerCapture(e.pointerId);
             e.preventDefault();
+            if (drag.touch) { const s = u.stage.getBoundingClientRect(); showLoupe(u, e.clientX - s.left, e.clientY - s.top, drag.corner); }
         });
         u.frame.addEventListener('pointermove', (e) => {
             if (!drag || e.pointerId !== drag.id) return;
             const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
             if (drag.corner) dragCorner(u, drag.corner, drag.start, dx, dy); else moveFrame(u, drag.start, dx, dy);
+            if (drag.touch) { const s = u.stage.getBoundingClientRect(); showLoupe(u, e.clientX - s.left, e.clientY - s.top, drag.corner); }
         });
-        const end = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.id) drag = null; };
+        const end = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.id) { drag = null; hideLoupe(u); } };
         u.frame.addEventListener('pointerup', end); u.frame.addEventListener('pointercancel', end);
 
         // Klawiatura: strzałki przesuwają ramkę (uchwyt: jego narożnik) o 8 px, z Shift o 32 px.
