@@ -43,3 +43,24 @@ test('Rozpisanie pensji: kwoty toczą się w miejscu', async ({ page }, testInfo
   // inne etykiety (VAT) = przebudowa bez toczenia
   expect(await rolledAfter(page, '#calcExplain', () => H.setExpression(page, '100 zł netto'))).toBe(false);
 });
+
+test('płynna szerokość: chip „razem” rośnie od starej szerokości, potem bez stylu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
+  await NP.waitAppReady(page);
+  await NP.openNotepad(page);
+  await NP.setNotepadText(page, 'a: 9\nb: 4\nrazem');
+  await page.evaluate(() => {
+    window.__widths = [];
+    window.__wObs = new MutationObserver(() => {
+      document.querySelectorAll('.np-gutter .np-res').forEach((c) => { if (c.style.width) window.__widths.push(parseFloat(c.style.width)); });
+    });
+    window.__wObs.observe(document.querySelector('.np-gutter'), { attributes: true, attributeFilter: ['style'], subtree: true, childList: true });
+  });
+  await NP.setNotepadText(page, 'a: 9999\nb: 4\nrazem');
+  await page.waitForTimeout(500);
+  const ws = await page.evaluate(() => { window.__wObs.disconnect(); return window.__widths; });
+  expect(ws.length).toBeGreaterThan(1);
+  expect(Math.max(...ws)).toBeGreaterThan(Math.min(...ws) + 5); // od wąskiej do szerokiej
+  const left = await page.evaluate(() => [...document.querySelectorAll('.np-gutter .np-res')].map((c) => c.style.width).join(''));
+  expect(left).toBe(''); // po animacji bez stylu
+});

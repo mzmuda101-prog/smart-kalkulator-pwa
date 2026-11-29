@@ -15,13 +15,13 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - v1.06.12: ściąga z działami (chipy, karty Start) i nowym szukaniem — `specs/2026-11-29-sciaga-dzialy-i-szukanie-design.md`;
   test `test/help-examples.js` liczy każdy przykład. Do sprawdzenia na telefonie; później ew. wariant B (ściąga + podręcznik razem).
   Znane drobne: w zakładce Komenda pierwsza z dwóch „Legend symboli” bez dopisku (druga ma „· wykresy”).
-- Mały etap po ściądze (pomysł Mateusza 2026-11-29): **płynna szerokość jak na stronie number-flow** („shuffle”) —
-  tło/pigułka rozszerza się i zwęża, sąsiedzi dojeżdżają (FLIP na `transform`); chipy Notatnika, „Łącznie”, licznik
-  historii, jednostka za wynikiem. Warunek: lekkie, bez przycięć na telefonie (sprawdzić przed wdrożeniem szerzej).
+- v1.06.13: **płynna szerokość jak w number-flow** — pigułka (chipy Notatnika, „Łącznie”, licznik historii) dochodzi
+  od starej szerokości, treść przyczepiona do prawej (`flowWidth` w app.js, atrybut `data-nf-w`). Główny wynik bez zmian
+  (wyrównany do prawej, bez tła — nic nie skacze). Do sprawdzenia na telefonie.
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
-## Nowe (2026-11-29, v1.06.10–12)
+## Nowe (2026-11-29, v1.06.10–13)
 - Toczenie cyfr także w chipach Notatnika (linie, sumy sekcji) i w rozpisaniu (pensja, VAT) — spec
   `specs/2026-11-29-toczenie-notatnik-rozpisanie-design.md`, test `test/e2e/number-roll.spec.js`.
 
