@@ -72,7 +72,7 @@
                 langNote: 'Każda komenda: <strong>PL</strong> · <strong>EN</strong>. <code>→</code> pokazuje, <strong>co kalkulator policzy</strong> (wzór lub typ wyniku). Klik wstawia wersję PL.',
             },
             {
-                title: 'Legenda symboli',
+                title: 'Legenda symboli', legend: true,
                 items: [
                     { syntax: 'a, b, c — operandy', description: 'dowolne liczby w działaniu.' },
                     { syntax: 'P — procent (%)', description: 'wartość procentowa (np. 20% z bazy B).' },
@@ -82,14 +82,14 @@
                 ],
             },
             {
-                title: 'Podstawy',
+                title: 'Podstawy', group: 'Podstawy', keywords: 'działania, potęga, pierwiastek, sinus, trygonometria, logarytm, silnia, modulo',
                 items: [
-                    { syntax: '(a+b)*c', command: '({Ca}+{Cb})*{Cc}', yields: '(a+b)×c', description: 'nawiasy, kolejność działań' },
+                    { syntax: '(a+b)*c', featured: true, command: '({Ca}+{Cb})*{Cc}', yields: '(a+b)×c', description: 'nawiasy, kolejność działań' },
                     { syntax: 'a^n', command: '2^{pow}', yields: 'aⁿ', description: 'potęgowanie' },
                     { syntax: 'a do potęgi n', syntaxAlt: 'a to the power n', command: '2 do potegi {pow}', yields: 'aⁿ', description: 'potęga słownie' },
                     { syntax: 'sqrt(N)', command: 'sqrt({sqrtN})', yields: '√N', description: 'pierwiastek kwadratowy' },
-                    { syntax: 'pierwiastek z N', syntaxAlt: 'square root of N', command: 'pierwiastek z {sqrtN}', yields: '√N', description: 'pierwiastek słownie' },
-                    { syntax: 'sin(P)', syntaxAlt: ['cos(60)', 'tg(45)'], command: 'sin({deg})', yields: 'sin(P°)', description: 'trygonometria — domyślnie w stopniach' },
+                    { syntax: 'pierwiastek z N', syntaxAlt: 'square root of N', featured: true, command: 'pierwiastek z {sqrtN}', yields: '√N', description: 'pierwiastek słownie' },
+                    { syntax: 'sin(P)', syntaxAlt: ['cos(60)', 'tg(45)'], featured: true, command: 'sin({deg})', yields: 'sin(P°)', description: 'trygonometria — domyślnie w stopniach' },
                     { syntax: 'sin(pi/4)', syntaxAlt: 'sin(1 rad)', command: 'sin(pi/4)', yields: 'sin(kąt w rad)', description: 'radiany: z π albo z dopiskiem rad' },
                     { syntax: 'sin(P deg)', syntaxAlt: 'sin(P°)', command: 'sin({deg} deg)', yields: 'sin(P°)', description: 'kąt w stopniach w nawiasie' },
                     { syntax: 'sind(P)', syntaxAlt: ['cosd(60)'], command: 'sind({deg})', yields: 'sin(P°)', description: 'warianty stopniowe (tand, asind…)' },
@@ -104,7 +104,7 @@
                 ],
             },
             {
-                title: 'Wygodne pisanie',
+                title: 'Wygodne pisanie', group: 'Podstawy',
                 items: [
                     { prose: 'Kalkulator wybacza zapis „jak na kartce”: końcowe <code>=</code>, urwany operator w trakcie pisania i niedomknięty nawias.' },
                     { syntax: 'a + b =', command: '2 + 2 =', yields: 'wynik (końcowe = jest pomijane)', description: 'jak na kartce' },
@@ -113,10 +113,10 @@
                 ],
             },
             {
-                title: 'Procenty',
+                title: 'Procenty', group: 'Procenty i pieniądze', keywords: 'procent, rabat, zniżka, promocja, marża, odsetki, napiwek',
                 intro: 'Cztery kierunki: <strong>% z kwoty</strong> (<code>P% z B</code>), <strong>% z %</strong> (<code>P% z Q%</code>), <strong>jaki % to A z B</strong> (<code>ile % stanowi…</code>), <strong>znasz ułamek → szukasz reszty</strong> (<code>P% to A, ile 100%</code>). Szukaj linii <code>→</code> — tam widać typ wyniku.',
                 items: [
-                    { syntax: 'P% z B', syntaxAlt: 'P% of B', command: '{pct}% z {base}', yields: 'P% × B', description: 'też słowo: procent' },
+                    { syntax: 'P% z B', syntaxAlt: 'P% of B', featured: true, command: '{pct}% z {base}', yields: 'P% × B', description: 'też słowo: procent' },
                     { syntax: 'P% od B', command: '12% od 90000', yields: 'P% × B', description: 'to samo co „z” — np. podatek, odsetki od kwoty' },
                     { syntax: 'P% z B jednostka', syntaxAlt: 'P% of B unit', command: '20% z 5 km', yields: 'P% × B (z jednostką)', description: 'procent z wielkości — jednostka zostaje w wyniku' },
                     { syntax: 'P% z Q%', syntaxAlt: 'P% of Q%', command: '{pct}% z {pctOf}%', yields: 'P% × Q% ÷ 100', description: 'procent z procenta (składany %)' },
@@ -146,9 +146,9 @@
                 ],
             },
             {
-                title: 'Finanse — VAT (domyślnie 23%, własna stawka z % na końcu)',
+                title: 'Finanse — VAT (domyślnie 23%, własna stawka z % na końcu)', group: 'Procenty i pieniądze', keywords: 'podatek, faktura, cena',
                 items: [
-                    { syntax: 'brutto B', syntaxAlt: 'gross B', command: 'brutto {net}', yields: 'B × 1,23 (netto → brutto)', description: 'B = kwota netto; chip „To pensja?” liczy jako wypłatę' },
+                    { syntax: 'brutto B', syntaxAlt: 'gross B', featured: true, command: 'brutto {net}', yields: 'B × 1,23 (netto → brutto)', description: 'B = kwota netto; chip „To pensja?” liczy jako wypłatę' },
                     { syntax: 'netto B', syntaxAlt: 'net B', command: 'netto {gross}', yields: 'B ÷ 1,23 (brutto → netto)', description: 'B = kwota brutto; chip „To pensja?” liczy na rękę' },
                     { syntax: 'brutto B P%', syntaxAlt: 'gross B P%', command: 'brutto {net} {vatCustom}%', yields: 'B × (1 + P/100)', description: 'własna stawka VAT' },
                     { syntax: 'netto B P%', syntaxAlt: 'net B P%', command: 'netto {gross} {vatCustom}%', yields: 'B ÷ (1 + P/100)', description: 'brutto → netto przy stawce P' },
@@ -163,7 +163,7 @@
                 ],
             },
             {
-                title: 'Podatki — PIT i pensja (parametry 2026)',
+                title: 'Podatki — PIT i pensja (parametry 2026)', group: 'Procenty i pieniądze', keywords: 'wynagrodzenie, na rękę, wypłata, płaca, podatek dochodowy, zus',
                 intro: 'Szybki szacunek, nie zastępuje deklaracji. Kwoty zaokrąglane do pełnych złotych jak w Ordynacji podatkowej (składki ZUS — do grosza). Pełne rozliczenie krok po kroku: szablon <strong>PIT</strong> w notatniku.',
                 items: [
                     { syntax: 'pit D', command: 'pit {income}', yields: '12% × D − 3 600 (do 120 000), nadwyżka 32%', description: 'D = roczny DOCHÓD (przychód − koszty − ZUS); też: podatek od D, pit skala D' },
@@ -171,17 +171,17 @@
                     { syntax: 'pit liniowy D', command: 'pit liniowy {income}', yields: '19% × D', description: 'podatek liniowy (bez kwoty wolnej)' },
                     { syntax: 'ryczałt P% od B', command: 'ryczałt {ryczRate}% od {revenue}', yields: 'P% × B', description: 'B = PRZYCHÓD; stawka zależy od branży (2–17%)' },
                     { syntax: 'podatek P% od B', command: 'podatek 19% od {revenue}', yields: 'P% × B', description: 'dowolna stawka' },
-                    { syntax: 'pensja B', command: 'pensja {salary}', yields: 'netto „na rękę” z brutto (miesięcznie)', description: 'umowa o pracę; też: uop B, B brutto na rękę' },
+                    { syntax: 'pensja B', featured: true, command: 'pensja {salary}', yields: 'netto „na rękę” z brutto (miesięcznie)', description: 'umowa o pracę; też: uop B, B brutto na rękę' },
                     { syntax: 'pensja netto N', command: 'pensja netto {salaryNet}', yields: 'ile brutto daje N na rękę', description: 'też: ile brutto dla N na rękę' },
                     { syntax: 'pensja B do 26', command: 'pensja {salary} do 26', yields: 'netto bez zaliczki PIT', description: 'ulga dla młodych (limit 85 528 zł rocznie)' },
                     { prose: '<strong>Pensja zakłada standard:</strong> ZUS pracownika 13,71%, zdrowotna 9%, koszty 250 zł, złożony PIT-2 (−300 zł/mies.), pierwszy próg, bez PPK. Inaczej liczą: koszty 300 zł (dojazd), PPK, przekroczenie 120 000 zł w roku.' },
                 ],
             },
             {
-                title: 'Moje Stałe — własne nazwy (zakładka Moje Stałe)',
+                title: 'Moje Stałe — własne nazwy (zakładka Moje Stałe)', group: 'Moje stałe', keywords: 'zmienna, własna wartość',
                 items: [
                     { prose: 'Definiujesz w <strong>Moje Stałe</strong>, potem używasz nazwą wprost w działaniu (działają polskie znaki, np. <code>kwartał</code>).' },
-                    { syntax: 'k × NAZWA', command: '10 * DESKA', yields: 'k × wartość_stałej', description: 'podstawia zapisaną wartość (liczbę, % lub wyrażenie)' },
+                    { syntax: 'k × NAZWA', featured: true, command: '10 * DESKA', yields: 'k × wartość_stałej', description: 'podstawia zapisaną wartość (liczbę, % lub wyrażenie)' },
                     { prose: '<strong>Z jednostką:</strong> <code>cena</code> = <code>4,80 zł</code> → <code>cena * 12</code> = 57,6 zł (jednostka zostaje); <code>dł</code> = <code>120 cm</code> → <code>dł na m</code> = 1,2 m.' },
                     { prose: '<strong>Własna jednostka:</strong> dodaj samą <code>j.m.</code> bez wartości (np. <code>os.</code>) — potem jedzie z liczbą i sumuje się z samą sobą: <code>3 os. + 2 os.</code> = 5 os.' },
                     { prose: '<strong>Bezwymiarowa vs wymiarowa</strong> (checkbox przy dodawaniu): bezwymiarowa nie kłóci się z walutą — wygrywa „realna" jednostka: <code>3 os. × 180 zł</code> = 540 zł. Wymiarowa blokuje mieszanie (jak <code>kg</code> + <code>zł</code>).' },
@@ -190,11 +190,11 @@
                 ],
             },
             {
-                title: 'Równania i algebra — krok po kroku',
+                title: 'Równania i algebra — krok po kroku', group: 'Równania', keywords: 'matematyka, niewiadoma, funkcja, pochodna, całka, granica, nierówność, układ, szkoła',
                 items: [
                     { prose: 'Wynik ma przycisk <code>Kroki</code>, który otwiera całe rozwiązanie; <code>=</code> wstawia wynik do pola, żeby liczyć dalej; przytrzymane i puszczone <code>=</code> od razu otwiera kroki (w Ustawieniach można to ustawić na stałe). Liczy dokładnie, na ułamkach.' },
                     { syntax: 'rozwiąż równanie', syntaxAlt: 'solve equation', command: 'rozwiąż 3(x - 2) = x + 4', yields: 'x = 5', description: 'liniowe; samo równanie też działa' },
-                    { syntax: 'rozwiąż kwadratowe', syntaxAlt: 'solve quadratic', command: 'rozwiąż x^2 - 5x + 6 = 0', yields: 'x₁ = 2, x₂ = 3', description: 'przez wyróżnik Δ' },
+                    { syntax: 'rozwiąż kwadratowe', syntaxAlt: 'solve quadratic', featured: true, command: 'rozwiąż x^2 - 5x + 6 = 0', yields: 'x₁ = 2, x₂ = 3', description: 'przez wyróżnik Δ' },
                     { syntax: 'rozwiąż wielomian', command: 'rozwiąż x^3 - 6x^2 + 11x - 6 = 0', yields: 'x₁ = 1, x₂ = 2, x₃ = 3', description: 'gdy ma pierwiastek wymierny' },
                     { syntax: 'rozwiąż równanie wymierne', syntaxAlt: 'solve rational equation', command: 'rozwiąż (x + 1)/(x - 2) = 3', yields: 'x = 7/2', description: 'dziedzina, mnożenie przez mianownik, odrzucanie' },
                     { syntax: 'rozwiąż wykładnicze', syntaxAlt: 'solve exponential', command: 'rozwiąż 4^x = 2^(x+3)', yields: 'x = 3', description: 'wspólna podstawa albo logarytm' },
@@ -215,11 +215,11 @@
                     { syntax: 'rozłóż wyrażenie', syntaxAlt: 'factor', command: 'rozłóż x^2 - 5x + 6', yields: '(x − 2)(x − 3)', description: 'rozkład na czynniki' },
                     { syntax: 'kroki działanie', syntaxAlt: 'steps', command: 'kroki 1/2 + 1/3', yields: '5/6', description: 'kolejność działań i ułamki' },
                     { syntax: 'działanie krok po kroku', syntaxAlt: 'step by step', command: '2 * (3 + 4)^2 krok po kroku', yields: '98', description: 'to samo z dopiskiem na końcu' },
-                    { syntax: 'pochodna funkcji', syntaxAlt: ['derivative of', 'd/dx'], command: 'pochodna x^3 * sin(x)', yields: 'f′(x)', description: 'iloczyn, iloraz, funkcja złożona' },
+                    { syntax: 'pochodna funkcji', syntaxAlt: ['derivative of', 'd/dx'], featured: true, command: 'pochodna x^3 * sin(x)', yields: 'f′(x)', description: 'iloczyn, iloraz, funkcja złożona' },
                     { syntax: 'pochodna funkcji po t', command: 'pochodna a * t^2 po t', yields: 'f′(t) = 2at', description: 'inne litery to stałe' },
                     { syntax: 'całka funkcji', syntaxAlt: ['całka z …', 'integral of'], command: 'całka x * e^x', yields: 'x · e^x − e^x + C', description: 'podstawienie, przez części, ułamki proste' },
                     { syntax: 'całka funkcji od a do b', syntaxAlt: 'integral … from a to b', command: 'całka x^2 od 0 do 1', yields: '1/3', description: 'całka oznaczona' },
-                    { syntax: 'granica … przy x → a', syntaxAlt: ['lim x→a …', 'limit … as x->a'], command: 'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', yields: '1/7', description: 'rozkład na czynniki, sprzężenie, de l\'Hospital' },
+                    { syntax: 'granica … przy x → a', syntaxAlt: ['lim x→a …', 'limit … as x->a'], featured: true, command: 'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', yields: '1/7', description: 'rozkład na czynniki, sprzężenie, de l\'Hospital' },
                     { syntax: 'granica ciągu', syntaxAlt: ['lim n→∞ …', 'n→inf'], command: 'lim n→∞ (n/(n+3))^(2n)', yields: '1/e⁶', description: 'najwyższa potęga, liczba e, [1^∞]' },
                     { syntax: 'granica w −∞', syntaxAlt: 'lim x→-∞ …', command: 'lim x→-∞ x/sqrt(3x^2+5)', yields: '−√3/3', description: '√(x²) = |x| = −x' },
                     { syntax: 'granica jednostronna', syntaxAlt: ['x→0+', 'x do 0 z lewej'], command: 'lim x→0+ 1/x', yields: '+∞', description: 'bez znaku: „granica nie istnieje”, gdy strony różne' },
@@ -227,7 +227,7 @@
                 ],
             },
             {
-                title: 'Jednostki — konwersja',
+                title: 'Jednostki — konwersja', group: 'Jednostki', keywords: 'przelicz, zamień, konwersja, metry, cale',
                 items: [
                     { prose: 'Konwersja: <code>na</code> / <code>do</code> / <code>in</code> / <code>to</code> — np. <code>a jedn. na jedn.</code>' },
                     { syntax: 'L jedn. na jedn.', syntaxAlt: 'L unit to unit', command: '{lenVal}{lenUnit} na mm', yields: 'L w docelowej jednostce', description: 'np. cm → mm' },
@@ -237,7 +237,7 @@
                 ],
             },
             {
-                title: 'Jednostki — przykłady',
+                title: 'Jednostki — przykłady', group: 'Jednostki',
                 items: [
                     { syntax: 'L in na px przy PPI', syntaxAlt: 'L cal na px @ DPI', command: '2 in na px przy 96 ppi', yields: 'L × PPI pikseli', description: 'ekran lub druk' },
                     { syntax: 'a kg + b g', command: '{kgA} kg + {gB} g', yields: 'suma w kg (lub pierwszej jedn.)', description: 'mieszanie mas' },
@@ -247,15 +247,15 @@
                     { syntax: 'T min', command: '145 min', yields: 'format czytelny (np. 2 h 25 min)', description: 'auto-dobór jednostek czasu' },
                     { syntax: 'T h', syntaxAlt: 'T godz', command: '1000h', yields: 'format czytelny (np. 5 tyg 6 dni 16 h)', description: 'auto-dobór dni + godzin' },
                     { syntax: 'T min na s', syntaxAlt: 'T min to s', command: '800min na s', yields: 'T × 60 sekund', description: 'surowa konwersja, nie format czytelny' },
-                    { syntax: 'a h + b min', command: '2 h + 30 min', yields: 'suma w formacie czytelnym', description: 'np. 2 h 30 min' },
-                    { syntax: 'T C na F', syntaxAlt: 'T C to F', command: '{tempC} C na F', yields: 'T°F = T°C × 9/5 + 32', description: 'temperatura' },
+                    { syntax: 'a h + b min', featured: true, command: '2 h + 30 min', yields: 'suma w formacie czytelnym', description: 'np. 2 h 30 min' },
+                    { syntax: 'T C na F', syntaxAlt: 'T C to F', featured: true, command: '{tempC} C na F', yields: 'T°F = T°C × 9/5 + 32', description: 'temperatura' },
                     { syntax: 'a GB na MB', syntaxAlt: 'a GB to MB', command: '2 GB na MB', yields: 'a × 1000 MB', description: 'dane w SI (jak macOS/dyski)' },
                     { syntax: 'a GiB na MiB', syntaxAlt: 'a GiB to MiB', command: '1 GiB na MiB', yields: 'a × 1024 MiB', description: 'potęgi dwójki (IEC) — gdy chcesz 1024' },
-                    { syntax: 'V km/h na m/s', syntaxAlt: 'V km/h to m/s', command: '100 km/h na m/s', yields: 'V ÷ 3,6 m/s', description: 'prędkość' },
+                    { syntax: 'V km/h na m/s', syntaxAlt: 'V km/h to m/s', featured: true, command: '100 km/h na m/s', yields: 'V ÷ 3,6 m/s', description: 'prędkość' },
                 ],
             },
             {
-                title: 'Jednostki — mnożenie i dzielenie (wymiar wyniku)',
+                title: 'Jednostki — mnożenie i dzielenie (wymiar wyniku)', group: 'Jednostki',
                 items: [
                     { prose: 'Przy <code>×</code> i <code>÷</code> jednostka wyniku <strong>wynika z działania</strong>, a nie z pierwszej wpisanej: metr razy metr to metr kwadratowy, a metr na sekundę to prędkość.' },
                     { syntax: 'a m × b m', syntaxAlt: 'a m * b m', command: '5 km * 5 km', yields: 'a × b w jednostce kwadratowej', description: 'powierzchnia — wynik w km²' },
@@ -269,7 +269,7 @@
                 ],
             },
             {
-                title: 'Czas roboczy',
+                title: 'Czas roboczy', group: 'Daty i czas', keywords: 'praca, etat, urlop, święta',
                 items: [
                     { prose: 'Model: tydzień <strong>pn–pt</strong>, dzień roboczy <strong>8 h</strong>, <strong>bez świąt</strong> — założenie jest dopisane do wyniku.' },
                     { syntax: 'T h w dniach roboczych', syntaxAlt: 'T h in workdays', command: '55h w dniach roboczych', yields: 'T ÷ 8 dni roboczych', description: 'ile dni pracy zajmie' },
@@ -279,17 +279,17 @@
                 ],
             },
             {
-                title: 'Skróty liczbowe i ułamki',
+                title: 'Skróty liczbowe i ułamki', group: 'Liczby', keywords: 'tysiąc, milion, ułamek, średnia, suma, zaokrąglij, podział',
                 items: [
                     { syntax: 'aK', syntaxAlt: 'ak', command: '{qtyK}K * {multK}', yields: 'a × 1000 × mnożnik', description: 'K = tysiąc' },
                     { syntax: 'a tys', syntaxAlt: 'a k', command: '2.5 tys * 12', yields: 'a × 1000 × mnożnik', description: 'tysiące słownie' },
-                    { syntax: 'a k waluta', syntaxAlt: ['1k usd', 'usd 1k'], command: '2,5k zł', yields: 'a × 1000 w walucie', description: 'k + waluta, oba kierunki' },
+                    { syntax: 'a k waluta', syntaxAlt: ['1k usd', 'usd 1k'], featured: true, command: '2,5k zł', yields: 'a × 1000 w walucie', description: 'k + waluta, oba kierunki' },
                     { syntax: 'a mln', syntaxAlt: 'a million', command: '1.5 mln / 12', yields: 'a × 1 000 000 ÷ dzielnik', description: 'miliony' },
                     { syntax: 'połowa B', syntaxAlt: 'half of B', command: 'połowa 300', yields: 'B ÷ 2', description: 'połowa bazy' },
                     { syntax: 'trzecia B', syntaxAlt: 'a third of B', command: 'trzecia 120', yields: 'B ÷ 3', description: 'jedna trzecia' },
-                    { syntax: 'podziel A na N', syntaxAlt: 'split A by N', command: 'podziel 250 zł na 4', yields: 'A ÷ N', description: 'też: „250 zł na 4 osoby”' },
+                    { syntax: 'podziel A na N', syntaxAlt: 'split A by N', featured: true, command: 'podziel 250 zł na 4', yields: 'A ÷ N', description: 'też: „250 zł na 4 osoby”' },
                     { syntax: 'proporcja a do b', syntaxAlt: 'ratio of a to b', command: 'proporcja 3 do 5', yields: 'a ÷ b', description: 'stosunek a:b' },
-                    { syntax: 'średnia z a b c', syntaxAlt: 'average of a b c', command: 'średnia z 10 15 20 35 40', yields: '(a+b+c+…) ÷ n', description: 'średnia arytmetyczna listy liczb („z” opcjonalne)' },
+                    { syntax: 'średnia z a b c', syntaxAlt: 'average of a b c', featured: true, command: 'średnia z 10 15 20 35 40', yields: '(a+b+c+…) ÷ n', description: 'średnia arytmetyczna listy liczb („z” opcjonalne)' },
                     { syntax: 'suma z a b c', syntaxAlt: 'sum of a b c', command: 'suma z 10 15 20', yields: 'a+b+c+…', description: 'suma listy liczb („z” opcjonalne)' },
                     { syntax: 'min / max z a b c', syntaxAlt: 'min / max of a b c', command: 'max z 10 15 20', yields: 'najmniejsza / największa wartość', description: 'skrajna wartość z listy liczb' },
                     { syntax: 'mediana z a b c', syntaxAlt: 'median of a b c', command: 'mediana z 10 15 20 35', yields: 'środkowa wartość po sortowaniu', description: 'dla parzystej listy — średnia dwóch środkowych' },
@@ -302,7 +302,7 @@
                 ],
             },
             {
-                title: 'Duże liczby całkowite',
+                title: 'Duże liczby całkowite', group: 'Liczby', keywords: 'precyzja',
                 items: [
                     { prose: 'Dodawanie, odejmowanie i mnożenie liczb całkowitych liczy się <strong>dokładnie</strong>, bez zaokrąglania — nawet bardzo długie.' },
                     { syntax: '99999999999999999 + 1', command: '99999999999999999+1', yields: 'dokładna suma (bez zaokrągleń)', description: 'precyzja całkowita' },
@@ -311,14 +311,14 @@
                 ],
             },
             {
-                title: 'Poprzedni wynik',
+                title: 'Poprzedni wynik', group: 'Podstawy',
                 items: [
                     { prose: 'Po <code>=</code> wynik wraca do pola — licz dalej.' },
                     { syntax: 'ans * k', syntaxAlt: 'wynik * k', command: 'ans * 2', yields: 'ostatni_wynik × k', description: 'ans = poprzedni wynik z pola' },
                 ],
             },
             {
-                title: 'Daty i czas',
+                title: 'Daty i czas', group: 'Daty i czas', keywords: 'kalendarz, dzień, termin, godzina, strefa, zegar',
                 items: [
                     { syntax: 'teraz', syntaxAlt: ['now', 'czas', 'time'], command: 'teraz', yields: 'data + godzina + dzień tygodnia', description: 'bieżący moment' },
                     { syntax: 'dziś', syntaxAlt: 'today', command: 'dziś', yields: 'dzisiejsza data', description: 'kotwica od północy' },
@@ -326,11 +326,11 @@
                     { syntax: 'teraz - N dni', syntaxAlt: 'now - N days', command: 'teraz - {offsetDays} dni', yields: 'moment ± offset', description: 'też: h, godz, min' },
                     { syntax: 'za N tygodni', syntaxAlt: 'in N weeks', command: 'za {offsetWeeks} tygodnie', yields: 'data za N tygodni od dziś', description: 'przyszłość względna' },
                     { syntax: 'N dni temu', syntaxAlt: 'N days ago', command: '{offsetDays} dni temu', yields: 'data sprzed N dni', description: 'przeszłość względna' },
-                    { syntax: 'ile dni do data', syntaxAlt: 'how many days until date', command: 'ile dni do 1.09', yields: 'liczba dni do podanej daty', description: 'odliczanie' },
-                    { syntax: 'dziś + N dni', syntaxAlt: 'today + N days', command: 'dziś + 90 dni', yields: 'data za N dni', description: 'przesunięcie daty' },
+                    { syntax: 'ile dni do data', syntaxAlt: 'how many days until date', featured: true, command: 'ile dni do 1.09', yields: 'liczba dni do podanej daty', description: 'odliczanie' },
+                    { syntax: 'dziś + N dni', syntaxAlt: 'today + N days', featured: true, command: 'dziś + 90 dni', yields: 'data za N dni', description: 'przesunięcie daty' },
                     { syntax: 'ile dni od … do …', syntaxAlt: 'how many days from … to …', command: 'ile dni od 1.01.2026 do 1.02.2026', yields: 'różnica w dniach kalendarzowych', description: 'między dwiema datami' },
                     { syntax: 'GG:MM + T h', command: '17:00 + {offsetDur}h', yields: 'godzina po dodaniu czasu', description: 'zegar + trwanie' },
-                    { syntax: 'od GG:MM do GG:MM', syntaxAlt: 'from HH:MM to HH:MM', command: 'od 9:30 do 17:15', yields: 'czas trwania / różnica', description: 'między godzinami' },
+                    { syntax: 'od GG:MM do GG:MM', syntaxAlt: 'from HH:MM to HH:MM', featured: true, command: 'od 9:30 do 17:15', yields: 'czas trwania / różnica', description: 'między godzinami' },
                     { syntax: 'ile godzin od GG:MM do GG:MM', syntaxAlt: 'how many hours from HH:MM to HH:MM', command: 'ile godzin od 8:00 do 16:30', yields: 'czas trwania w podanej jednostce', description: 'też: minut, sekund' },
                     { syntax: 'ile tygodni do data', syntaxAlt: 'how many weeks until date', command: 'ile tygodni do 25.12', yields: 'odliczanie w podanej jednostce', description: 'też: godzin, lat' },
                     { syntax: 'ile dni do końca miesiąca', syntaxAlt: 'days left in this month', command: 'ile dni do końca miesiąca', yields: 'pozostałe dni (bez dzisiejszego)', description: 'też: tygodnia, roku; godzin do końca dnia' },
@@ -359,7 +359,7 @@
                 ],
             },
             {
-                title: 'Nauka i sport',
+                title: 'Nauka i sport', group: 'Jednostki', keywords: 'bieg, tempo, fizyka, chemia, stałe fizyczne',
                 items: [
                     { syntax: 'M:SS min/km na km/h', syntaxAlt: '5:00 min/km in km/h', command: '5:00 min/km na km/h', yields: 'tempo biegu → prędkość', description: 'w drugą stronę: 12 km/h na tempo' },
                     { syntax: 'D km w tempie M:SS', syntaxAlt: '10 km at 5:00', command: '10 km w tempie 5:00', yields: 'czas biegu', description: 'też mile: 3 mi at 8:00' },
@@ -370,7 +370,7 @@
                 ],
             },
             {
-                title: 'Koszt trasy / paliwo',
+                title: 'Koszt trasy / paliwo', group: 'Procenty i pieniądze', keywords: 'benzyna, spalanie, samochód, auto, podróż',
                 items: [
                     { prose: 'Potrzebne trzy liczby: <strong>dystans (km)</strong>, <strong>spalanie (l/100)</strong>, <strong>cena (zł/l)</strong> — kolejność i słowa dowolne.' },
                     { syntax: 'koszt trasy D km S l/100km C zł/l', command: 'koszt trasy {distKm} km {fuel} l/100km {fuelPrice} zł/l', yields: 'D × S/100 × C zł', description: 'koszt paliwa na trasie' },
@@ -378,7 +378,7 @@
                 ],
             },
             {
-                title: 'Waluty (NBP + Frankfurter)',
+                title: 'Waluty (NBP + Frankfurter)', group: 'Procenty i pieniądze', keywords: 'kurs, euro, dolar, wymiana, pieniądze',
                 items: [
                     { prose: 'Wymaga internetu przy pierwszym użyciu; potem offline z cache. Walutę możesz też podać w <strong>bazie procentowej</strong> (<code>P% to A zł</code>).' },
                     { syntax: 'a zł + b eur', command: '{plnAmt} zł + {eurAmt} eur', yields: 'suma w walucie domyślnej kalkulatora', description: 'przelicza eur → zł' },
@@ -387,7 +387,7 @@
                 ],
             },
             {
-                title: 'Klawiatura i edycja',
+                title: 'Klawiatura i edycja', group: 'Podstawy',
                 items: [
                     { prose: '<kbd>Enter</kbd> — oblicz · <kbd>Shift</kbd>+<kbd>Enter</kbd> — nowa linia w polu · <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> — kopiuj wynik.' },
                     { prose: '<kbd>↑</kbd> / <kbd>↓</kbd> w polu — poprzednie / następne działanie z historii (↓ za najnowszym wraca do tego, co było wpisane).' },
@@ -395,7 +395,7 @@
                 ],
             },
             {
-                title: 'Zdjęcie wzoru',
+                title: 'Zdjęcie wzoru', group: 'Podstawy',
                 items: [
                     { prose: 'Kalkulator odczyta wzór z wydruku lub zdjęcia i wstawi go do pola jako działanie.' },
                     { prose: '1. Stuknij ikonę aparatu w polu. 2. Ustaw ramkę na jednym wzorze. 3. Stuknij <strong>Zrób</strong> (albo <strong>Wybierz zdjęcie lub PDF</strong>). 4. Odczytane działanie trafia do pola: sprawdź je i licz.' },

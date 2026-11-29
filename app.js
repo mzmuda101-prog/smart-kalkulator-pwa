@@ -6081,6 +6081,9 @@
                 }
                 section.style.display = visible ? 'block' : 'none';
             });
+            if (helpSearch) helpSearch.placeholder = activeCommandTarget === 'notepad' ? 'Szukaj: suma, zmienna, sekcja…'
+                : activeCommandTarget === 'calculator' ? 'Szukaj: vat, pensja, data, pierwiastek…' : 'Szukaj: edges, kamera, sin…';
+            if (_helpSystemReady) buildHelpChips();
         }
 
         // Kroki rysowane jak na kartce (spec 5.12): tekst kroku → kawałki LaTeX (MATM0_TEX.stepToLatex, z drzewa parsera),
@@ -6551,13 +6554,7 @@
                 commandHelpDrawer.setAttribute('aria-hidden', 'true');
             }
             if (wasOpen) dialogClosed(commandHelpDrawer);
-            if (helpSearch) {
-                helpSearch.value = '';
-
-                document.querySelectorAll('.help-section p').forEach(function(item) {
-                    item.style.display = '';
-                });
-            }
+            if (helpSearch) helpSearch.value = ''; // [EN] widok i szukanie od nowa przy następnym otwarciu (buildHelpChips)
         }
 
         function getParserCapabilities() {
@@ -6610,6 +6607,14 @@
                 .replace(/[\u0300-\u036f]/g, '')
                 .replace(/\s+/g, ' ')
                 .trim();
+        }
+
+        // [EN] Szukanie w ściądze: bez ogonków (ł osobno — NFD go nie rozkłada), każde słowo od początku wyrazu.
+        function helpFoldText(text) { return normalizeHelpText(text).replace(/ł/g, 'l'); }
+        function helpQueryMatch(hay, tokens) {
+            return tokens.every(function(t) {
+                return /^[a-z0-9]/.test(t) ? new RegExp('(^|[^a-z0-9])' + escapeRegExp(t)).test(hay) : hay.indexOf(t) !== -1;
+            });
         }
 
         function definitionSearchText(groups) {
@@ -6702,6 +6707,147 @@
             var copyBtn = document.getElementById('calcCopyBtn');
             if (copyBtn && copyBtn.title) copyBtn.title = copyBtn.title.replace('⌘', mod);
         }
+        // [EN] Działy ściągi kalkulatora (kolejność chipów); sekcje mają `group` w command-definitions.js.
+        var HELP_GROUPS = ['Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Moje stałe'];
+        function _helpGoButton(cls, text, key) {
+            var b = document.createElement('button');
+            b.type = 'button'; b.className = cls; b.textContent = text; b.dataset.go = key;
+            return b;
+        }
+        // [EN] Start: karta na dział z 2–3 przykładami `featured` i „Wszystkie (N) ›”.
+        function buildHelpStart(groups) {
+            var wrap = document.createElement('div');
+            wrap.className = 'help-start';
+            HELP_GROUPS.forEach(function(g) {
+                var secs = groups.filter(function(x) { return x.group === g; });
+                if (!secs.length) return;
+                var items = [].concat.apply([], secs.map(function(x) { return x.items || []; }));
+                var card = document.createElement('div');
+                card.className = 'help-card';
+                card.appendChild(_helpGoButton('help-card-title', g, g));
+                items.filter(function(it) { return it.featured; }).forEach(function(it) { card.appendChild(createHelpCommandRow(it)); });
+                var n = items.filter(function(it) { return it.command; }).length;
+                card.appendChild(_helpGoButton('help-card-all', 'Wszystkie (' + n + ') ›', g));
+                wrap.appendChild(card);
+            });
+            return wrap;
+        }
+        var _helpView = 'start', _helpSecs = [];
+        // [EN] Pasek chipów z widocznych ściąg (kalkulator: działy; reszta: sekcja = chip). Przy otwarciu szuflady.
+        function buildHelpChips() {
+            var bar = document.getElementById('helpChips');
+            if (!bar) {
+                var search = document.querySelector('.command-help-content .help-search');
+                if (!search) return;
+                bar = document.createElement('div');
+                bar.id = 'helpChips';
+                bar.className = 'help-chips';
+                bar.setAttribute('role', 'group');
+                bar.setAttribute('aria-label', 'Działy ściągi');
+                search.after(bar);
+            }
+            _helpSecs = [];
+            var keys = [], labels = {}, seenTitle = {};
+            document.querySelectorAll('.help-section').forEach(function(hs) {
+                if (hs.style.display === 'none') return;
+                var type = hs.getAttribute('data-help');
+                hs.querySelectorAll(':scope > section').forEach(function(sec) {
+                    var h = sec.querySelector('h4'), title = h ? h.textContent : '';
+                    var key = sec.dataset.group || (type + '|' + title), label = sec.dataset.group || title;
+                    if (!sec.dataset.group && seenTitle[title] && seenTitle[title] !== type) label = title + (type === 'graph' ? ' · wykresy' : ' · inżynieria');
+                    if (!sec.dataset.group) seenTitle[title] = seenTitle[title] || type;
+                    sec.dataset.key = key;
+                    _helpSecs.push({ el: sec, key: key, hay: helpFoldText(title + ' ' + (sec.dataset.group || '') + ' ' + (sec.dataset.kw || '')) });
+                    if (keys.indexOf(key) === -1) { keys.push(key); labels[key] = label; }
+                });
+            });
+            var hasStart = !!document.querySelector('.help-section[data-help="calculator"]:not([style*="none"]) .help-start');
+            if (hasStart) keys.sort(function(a, b) { return HELP_GROUPS.indexOf(a) - HELP_GROUPS.indexOf(b); });
+            if (hasStart) { keys.unshift('start'); labels.start = 'Start'; }
+            bar.replaceChildren();
+            keys.forEach(function(k) {
+                var b = _helpGoButton('help-chip', labels[k], k);
+                var cnt = document.createElement('span');
+                cnt.className = 'help-chip-n';
+                b.appendChild(cnt);
+                bar.appendChild(b);
+            });
+            _helpView = keys[0] || 'start';
+            applyHelpView();
+        }
+        // [EN] Podświetlenie po węzłach tekstu (nie regex na innerHTML — nie trafi w znaczniki).
+        function _helpHighlight(row, tokens) {
+            var walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT), nodes = [], n;
+            while ((n = walker.nextNode())) nodes.push(n);
+            nodes.forEach(function(node) {
+                var text = node.nodeValue, fold = helpFoldText(text), marks = [];
+                if (fold.length !== text.length) return; // shortcut: rzadkie znaki zmieniające długość (np. ß) — bez podświetlenia
+                tokens.forEach(function(t) {
+                    var i = -1;
+                    while ((i = fold.indexOf(t, i + 1)) !== -1) {
+                        if (/^[a-z0-9]/.test(t) && i > 0 && /[a-z0-9]/.test(fold.charAt(i - 1))) continue;
+                        marks.push([i, i + t.length]);
+                    }
+                });
+                if (!marks.length) return;
+                marks.sort(function(a, b) { return a[0] - b[0]; });
+                var frag = document.createDocumentFragment(), at = 0;
+                marks.forEach(function(m) {
+                    if (m[0] < at) return;
+                    frag.appendChild(document.createTextNode(text.slice(at, m[0])));
+                    var span = document.createElement('span');
+                    span.className = 'help-highlight';
+                    span.textContent = text.slice(m[0], m[1]);
+                    frag.appendChild(span);
+                    at = m[1];
+                });
+                frag.appendChild(document.createTextNode(text.slice(at)));
+                node.parentNode.replaceChild(frag, node);
+            });
+        }
+        function applyHelpView() {
+            var q = helpSearch ? helpFoldText(helpSearch.value) : '';
+            var tokens = q ? q.split(' ') : [], searching = tokens.length > 0, counts = {}, total = 0;
+            _helpSecs.forEach(function(s) {
+                var inView = s.key === _helpView || (searching && _helpView === 'start'), hits = 0;
+                s.el.querySelectorAll('p').forEach(function(row) {
+                    if (row.dataset.originalHtml != null && row.dataset.hl) { row.innerHTML = row.dataset.originalHtml; delete row.dataset.hl; }
+                    var ok = !searching || helpQueryMatch(s.hay + ' ' + helpFoldText(row.textContent), tokens);
+                    row.hidden = !ok;
+                    if (ok && searching) {
+                        hits++;
+                        if (row.dataset.originalHtml == null) row.dataset.originalHtml = row.innerHTML;
+                        row.dataset.hl = '1';
+                        _helpHighlight(row, tokens);
+                    }
+                });
+                counts[s.key] = (counts[s.key] || 0) + hits;
+                if (inView) total += hits;
+                s.el.hidden = !inView || (searching && !hits);
+            });
+            var startShown = !searching && _helpView === 'start';
+            document.querySelectorAll('.help-start, .help-legend').forEach(function(el) { el.hidden = !startShown; });
+            var bar = document.getElementById('helpChips');
+            if (bar) bar.querySelectorAll('.help-chip').forEach(function(b) {
+                b.setAttribute('aria-pressed', String(b.dataset.go === _helpView));
+                var n = b.dataset.go === 'start' ? Object.keys(counts).reduce(function(a, k) { return a + counts[k]; }, 0) : (counts[b.dataset.go] || 0);
+                b.querySelector('.help-chip-n').textContent = searching ? String(n) : '';
+                b.classList.toggle('is-empty', searching && !n);
+            });
+            var empty = document.getElementById('helpEmpty');
+            if (!empty && bar) {
+                empty = document.createElement('p');
+                empty.id = 'helpEmpty';
+                empty.className = 'help-empty';
+                bar.after(empty);
+            }
+            if (empty) {
+                var labels = bar ? [].slice.call(bar.querySelectorAll('.help-chip')).map(function(b) { return b.firstChild.nodeValue; }).filter(function(l) { return l !== 'Start'; }) : [];
+                empty.hidden = !(searching && !total);
+                empty.textContent = 'Nic nie ma — spróbuj: ' + labels.slice(0, 3).join(', ').toLowerCase() + '.';
+            }
+        }
+
         function renderCommandHelpDefinitions() {
             var definitions = window.MATM0_COMMAND_DEFINITIONS;
             if (!definitions) return;
@@ -6715,16 +6861,28 @@
                 if (!helpSection || !Array.isArray(groups)) return;
 
                 helpSection.replaceChildren();
+                var legend = null; // [EN] kalkulator: notka + legenda zwinięte w „Jak czytać ściągę”
+                if (helpType === 'calculator') {
+                    legend = document.createElement('details');
+                    legend.className = 'help-legend';
+                    var sum = document.createElement('summary');
+                    sum.textContent = 'Jak czytać ściągę';
+                    legend.appendChild(sum);
+                    helpSection.appendChild(legend);
+                    helpSection.appendChild(buildHelpStart(groups));
+                }
                 groups.forEach(function(group) {
                     if (group.langNote) {
                         var note = document.createElement('p');
                         note.className = 'help-lang-note';
                         note.innerHTML = group.langNote;
-                        helpSection.appendChild(note);
+                        (legend || helpSection).appendChild(note);
                         return;
                     }
 
                     var section = document.createElement('section');
+                    if (group.group) section.dataset.group = group.group;
+                    if (group.keywords) section.dataset.kw = group.keywords;
                     if (group.title) {
                         var title = document.createElement('h4');
                         title.textContent = group.title;
@@ -6738,6 +6896,10 @@
                     (group.items || []).forEach(function(item) {
                         section.appendChild(createHelpCommandRow(item));
                     });
+                    if (group.legend && legend) {
+                        while (section.firstChild) legend.appendChild(section.firstChild);
+                        return;
+                    }
                     helpSection.appendChild(section);
                 });
 
@@ -6781,76 +6943,30 @@
             renderCommandHelpDefinitions();
             invalidateStdACSuggestions(); // T4-16 — ściąga doładowana po deferred init
 
-            /* ---- Cache original help HTML for safe highlighting ---- */
-            document.querySelectorAll('.help-section p').forEach(function(item) {
-
-                item.dataset.originalHtml = item.innerHTML;
-
-            });
 
             /* ============================================================
                [EN] Help Search
             ============================================================ */
 
-            if (helpSearch) {
-
-                helpSearch.addEventListener('input', function() {
-
-                    var query = helpSearch.value
-                        .trim()
-                        .toLowerCase();
-
-                    document.querySelectorAll('.help-section').forEach(function(section) {
-                        if (section.style.display === 'none') return; // [EN] search only active cheat sheet
-                        section.querySelectorAll('p').forEach(function(item) {
-
-                        var originalHtml = item.dataset.originalHtml || item.innerHTML;
-
-                        var originalText = item.textContent;
-
-                        var text = originalText.toLowerCase();
-
-                        var match = text.includes(query);
-
-                        item.style.display =
-                            match
-                                ? ''
-                                : 'none';
-
-                        if (!query) {
-
-                            item.innerHTML = originalHtml;
-
-                            return;
-
-                        }
-
-                        if (match) {
-
-                            var regex = new RegExp('(' + escapeRegExp(query) + ')', 'gi');
-
-                            item.innerHTML =
-                                originalHtml.replace(
-                                    regex,
-                                    '<span class="help-highlight">$1</span>'
-                                );
-
-                        }
-
-                    });
-                    });
-
-                });
-
-            }
+            if (helpSearch) helpSearch.addEventListener('input', applyHelpView);
 
             /* ============================================================
                [EN] Command Help — Click To Apply
             ============================================================ */
 
-            document.querySelectorAll('.help-command').forEach(function(item) {
-
-                item.addEventListener('click', function() {
+            var helpContent = document.querySelector('.command-help-content');
+            if (helpContent) helpContent.addEventListener('click', function(e) {
+                var go = e.target.closest('[data-go]');
+                if (go && helpContent.contains(go)) {
+                    _helpView = go.dataset.go;
+                    if (go.classList.contains('help-card-title') || go.classList.contains('help-card-all')) { if (helpSearch) helpSearch.value = ''; }
+                    applyHelpView();
+                    helpContent.scrollTop = 0;
+                    return;
+                }
+                var item = e.target.closest('.help-command');
+                if (!item || !helpContent.contains(item)) return;
+                (function() {
 
                     var command = item.getAttribute('data-command');
 
@@ -6890,7 +7006,7 @@
 
                     showToast('Wstawiono', 'success');
 
-                });
+                })();
 
             });
 
@@ -16785,7 +16901,7 @@
                 saveSettings: saveSettings,
                 fitCalcLayout: fitCalcLayout,
                 fitCalcDisplay: fitCalcDisplay,
-                rollSeq: _rollSeq, flowOps: _flowOps, numberFlow: numberFlow, // [EN] test/result-roll.js
+                rollSeq: _rollSeq, flowOps: _flowOps, numberFlow: numberFlow, helpFoldText: helpFoldText, helpQueryMatch: helpQueryMatch, // [EN] test/result-roll.js
                 calcLayoutTune: function() { return window.CALC_LAYOUT_TUNE; },
                 getCalcLayoutTune: getCalcLayoutTune,
                 reapplyCalcTune: window.reapplyCalcLayoutTune,

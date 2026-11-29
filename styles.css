@@ -2122,11 +2122,48 @@
             font-size: 0.8125rem;
             line-height: 1.7;
             display: grid;
+            grid-auto-rows: max-content; /* wiersz z overflow (pasek chipów) nie może się ściskać */
             gap: 14px;
             padding-right: 4px;
         }
         .command-help-drawer.is-steps .help-search,
+        .command-help-drawer.is-steps .help-chips,
+        .command-help-drawer.is-steps .help-empty,
         .command-help-drawer.is-steps .help-section { display: none !important; }
+        /* Ściąga: działy (chipy), karty startowe, wynik szukania — spec 2026-11-29-sciaga-dzialy-i-szukanie */
+        .command-help-content [hidden] { display: none !important; }
+        .help-chips {
+            position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain;
+            touch-action: pan-x; scrollbar-width: none; padding: 4px 0 8px; margin-top: -10px; background: var(--card-bg);
+        }
+        .help-chips::-webkit-scrollbar { display: none; }
+        .help-chip {
+            flex: 0 0 auto; min-block-size: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
+            background: var(--surface); color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 6px; -webkit-tap-highlight-color: transparent; user-select: none;
+        }
+        @media (pointer: coarse) { .help-chip { min-block-size: 44px; } }
+        .help-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); }
+        .help-chip.is-empty { opacity: 0.5; }
+        .help-chip-n:empty { display: none; }
+        .help-chip-n { font-variant-numeric: tabular-nums; font-weight: 700; opacity: 0.8; }
+        .help-chip:active { transform: scale(0.97); }
+        .help-chip:focus-visible, .help-card-title:focus-visible, .help-card-all:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) { .help-chip:not([aria-pressed="true"]):hover { border-color: var(--primary); color: var(--text); } }
+        .help-start { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+        .help-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--surface); }
+        .help-card-title, .help-card-all {
+            display: flex; align-items: center; min-block-size: 32px; padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
+        }
+        .help-card-title { color: var(--text); font-weight: 700; font-size: 0.875rem; }
+        .help-card-all { color: var(--primary); font-weight: 600; margin-top: 4px; }
+        @media (pointer: coarse) { .help-card-title, .help-card-all { min-block-size: 44px; } }
+        .help-legend summary { cursor: pointer; color: var(--text); font-weight: 600; min-block-size: 32px; display: flex; align-items: center; }
+        .help-empty { color: var(--text-secondary); text-align: center; padding: 16px 0; }
+        @media (prefers-reduced-motion: no-preference) {
+            .help-section > section, .help-start { animation: help-in 0.15s ease-out; }
+        }
+        @keyframes help-in { from { opacity: 0; } }
         .steps-view[hidden] { display: none; }
         .steps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
         .steps-item {

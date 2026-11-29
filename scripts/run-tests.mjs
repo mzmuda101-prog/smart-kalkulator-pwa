@@ -55,6 +55,7 @@ const SUITES = [
     'test/placeholder-examples.js',
     'test/settings-migration.js',
     'test/result-roll.js',
+    'test/help-examples.js',
     'test/sw-cache-keep.js',
 ];
 
