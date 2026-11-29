@@ -54,6 +54,14 @@ test('tryb zdania: pasek skrótów i chipy podpowiedzi przewijają się palcem',
     if (chips.overflow) expect(chips.prevented).toBe(false);
 });
 
+test('ściąga: pasek działów przewija się palcem', async ({ page }) => {
+    await page.evaluate(() => document.querySelector('#calcHelpOpen, #calcHelpOpenWide').click());
+    await expect(page.locator('#helpChips .help-chip').first()).toBeVisible();
+    const r = await probe(page, '#helpChips');
+    expect(r).not.toBeNull();
+    if (r.overflow) expect(r.prevented).toBe(false);
+});
+
 test('blokada nadal działa poza przewijanymi kontenerami (nagłówek)', async ({ page }) => {
     const r = await probe(page, '.app-header');
     expect(r && r.prevented).toBe(true);
