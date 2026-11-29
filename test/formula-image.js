@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, whitenBackground, trimEdgeBlobs, keepCentralLine, toTensor, decodeTokens } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, whitenBackground, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -68,6 +68,13 @@ const px = (img, x, y) => img.data[(y * img.width + x) * 4];
     const sc = blank(300, 160); rect(sc, 20, 72, 30, 8); rect(sc, 20, 100, 260, 50);
     const rs = keepCentralLine(sc);
     ok('środek: skrawek nie wygrywa', ink(rs, 100, 150) > 0 && ink(rs, 70, 82) === 0, [ink(rs, 100, 150), ink(rs, 70, 82)]);
+    // zgłoszenie 2026-11-29: ramka na nagłówku, wzorze i skrawku — kandydaci od środka, każdy z jedną linią (worker próbuje po kolei)
+    const three = blank(300, 180); rect(three, 20, 5, 200, 30); rect(three, 20, 60, 220, 30); rect(three, 20, 120, 260, 50);
+    const cs = lineCandidates(three);
+    ok('kandydaci: trzy linie, środkowa pierwsza', cs.length === 3 && ink(cs[0], 60, 90) > 0 && ink(cs[0], 120, 170) === 0, cs.length);
+    ok('kandydaci: każdy z jedną linią', cs.every((c) => [[5, 35], [60, 90], [120, 170]].filter(([a, b]) => ink(c, a, b) > 0).length === 1));
+    ok('kandydaci: keepCentralLine = pierwszy', ink(keepCentralLine(three), 0, 180) === ink(cs[0], 0, 180));
+    ok('kandydaci: jedna linia = sam obraz', lineCandidates(one).length === 1 && lineCandidates(one)[0] === one);
 }
 
 // whitenBackground: szare tło z gradientem (zdjęcie ekranu / kartki w pokoju) → białe, kreski zostają ciemne
