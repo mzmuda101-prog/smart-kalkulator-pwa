@@ -413,7 +413,7 @@
  "całka 1/(x^2-1)": "(1/2)ln|x − 1| − (1/2)ln|x + 1| + C",
  "całka (x+3)/(x^2-3x+2)": "5 · ln|x − 2| − 4 · ln|x − 1| + C",
  "całka 1/(x^2+x)": "ln|x| − ln|x + 1| + C",
- "całka x^3/(x^2-1)": "x²/2 + (1/2)ln|x + 1| + (1/2)ln|x − 1| + C",
+ "całka x^3/(x^2-1)": "x²/2 + (1/2)ln|x − 1| + (1/2)ln|x + 1| + C",
  "całka x*ln(x)": "x² · ln(x)/2 − x²/4 + C",
  "całka x*sin(x)": "sin(x) − x · cos(x) + C",
  "całka x^2*e^x": "x² · e^x − 2x · e^x + 2 · e^x + C",

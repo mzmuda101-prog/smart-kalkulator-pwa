@@ -179,13 +179,13 @@ pass += 2;
     { const w = require(path.join(__dirname, '..', 'js', 'step-why.js')).whyFor, a = S.run('całka 1/(x^2+4)').explain, i = a.steps.findIndex(x => x.label === 'Korzystam z tablicy całek');
       ok('2b S46: arctg bez „od razu przepisuję”', !/od razu przepisuję/.test(w(a.steps[i], a.title, a, i)), w(a.steps[i], a.title, a, i)); }
     ok('3h: tożsamość, potem każda część osobno', has('całka sin(x)^2', 'Całkuję każdą część', '∫ (1 − cos(2x))/2 dx = ∫ 1/2 dx − ∫ cos(2x)/2 dx\n∫ 1/2 dx = x/2\n∫ cos(2x) dx = sin(2x)/2\n∫ cos(2x)/2 dx = 1/2 · sin(2x)/2 = sin(2x)/4\n∫ sin²(x) dx = x/2 − sin(2x)/4'), show('całka sin(x)^2'));
-    ok('3h: ułamki proste — A i B wyliczone', has('całka 1/(x^2-1)', 'Rozkładam mianownik', 'x² − 1 = (x + 1)(x − 1)')
-        && has('całka 1/(x^2-1)', 'Zapisuję ułamki proste', '1/((x + 1)(x − 1)) = A/(x + 1) + B/(x − 1)\n1 = A(x − 1) + B(x + 1)')
-        && has('całka 1/(x^2-1)', 'Wyznaczam A i B', 'x = −1:  1 = A(−1 − 1) + B(−1 + 1) = −2A,  A = −1/2\nx = 1:  1 = A(1 − 1) + B(1 + 1) = 2B,  B = 1/2'), show('całka 1/(x^2-1)'));
+    ok('3h: ułamki proste — A i B wyliczone', has('całka 1/(x^2-1)', 'Rozkładam różnicę kwadratów w mianowniku', 'x² − 1 = x² − 1² = ⟦(x − 1)(x + 1)⟧')
+        && has('całka 1/(x^2-1)', 'Zapisuję ułamki proste', '1/((x − 1)(x + 1)) = A/(x − 1) + B/(x + 1)\n1 = A(x + 1) + B(x − 1)')
+        && has('całka 1/(x^2-1)', 'Wyznaczam A i B', 'x = 1:  1 = A(1 + 1) + B(1 − 1) = 2A,  A = 1/2\nx = −1:  1 = A(−1 + 1) + B(−1 − 1) = −2B,  B = −1/2'), show('całka 1/(x^2-1)'));
     ok('3h: podstawienie — dx = dt/2', st('całka (2x+1)^3').some(x => x.math.startsWith('dt = (2x + 1)′ dx = 2 dx, więc dx = dt/2')), show('całka (2x+1)^3'));
     ok('3h: arctg w kształcie wzoru 1/a · arctg(x/a)', st('całka 1/(x^2+4)').some(x => x.math.includes('= ⟦1/2 · arctg(x/2)⟧ = arctg(x/2)/2')), show('całka 1/(x^2+4)'));
     ok('2b S55: dzielenie pokazane: x³ = x · (x² − 1) + x', has('całka x^3/(x^2-1)', 'Dzielę licznik przez mianownik', 'x³ = x · (x² − 1) + x\nx³/(x² − 1) = x + x/(x² − 1)'), show('całka x^3/(x^2-1)'));
-    ok('2b S4: każdy ułamek osobno, kolejność z rozkładu', has('całka 1/(x^2-1)', 'Każdy ułamek daje logarytm', '∫ (−1/2)/(x + 1) dx = −(1/2)ln|x + 1|\n∫ (1/2)/(x − 1) dx = (1/2)ln|x − 1|'), show('całka 1/(x^2-1)'));
+    ok('2b S4: każdy ułamek osobno, kolejność z rozkładu', has('całka 1/(x^2-1)', 'Każdy ułamek daje logarytm', '∫ (1/2)/(x − 1) dx = (1/2)ln|x − 1|\n∫ (−1/2)/(x + 1) dx = −(1/2)ln|x + 1|'), show('całka 1/(x^2-1)'));
     ok('2b S4: A i B wstawione zamiast powtórzonego „Rozkład na ułamki proste”', has('całka 1/(x^2-1)', 'Wstawiam A i B') && !has('całka 1/(x^2-1)', 'Rozkład na ułamki proste'), show('całka 1/(x^2-1)'));
     ok('3e2: etykiety bez wzorów', bad.length === 0, [...new Set(bad)]);
 }
@@ -198,12 +198,21 @@ pass += 2;
     ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').find(x => x.label === 'Sprawdzenie').math.split('\n');
         return c.includes('(ln|x + 1|)′ = 1/(x + 1) · (x + 1)′ = 1/(x + 1) · 1 = 1/(x + 1)') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
-ok('S170/U10: A · (−1), bez (−1 − 0)', S.run('całka 1/(x^2+x)').explain.steps.some(x => x.math.includes('1 = A · (−1) + B(−1 + 1) = −A') && !x.math.includes('− 0)')));
+ok('S170/U10: A · (−1), bez (−1 − 0)', S.run('całka 1/(x^2+x)').explain.steps.some(x => x.math.includes('1 = A(−1 + 1) + B · (−1) = −B') && !x.math.includes('− 0)')));
 ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Sprawdzenie').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = (x + 1 − x)/(x² + x) = 1/(x² + x)'));
 { // S122: pochodna złożona wewnątrz iloczynu — inna litera niż u i v z iloczynu
     const st = S.run('pochodna x^2*sin(2x)').explain.steps, c = st.find(x => x.label === 'Liczę pochodną złożoną');
     ok('S122: litera t w złożonej, gdy u i v są zajęte', !!c && c.math.startsWith('t = 2x,  (sin(t))′ = cos(t)'), c && c.math);
     ok('S122: sama złożona dalej z u', S.run('pochodna sin(2x)').explain.steps.some(x => x.math.startsWith('u = 2x,  (sin(u))′ = cos(u)')));
+}
+// ── partia 3 (2026-11-29): S31 — rozkład mianownika w całce po szkolnemu ──
+{
+    const R = require('path').join(__dirname, '..', 'js', 'math-steps.js');
+    const st = q => require(R).run(q).explain.steps, ms = q => st(q).map(x => x.label + ': ' + x.math).join('\n');
+    ok('S31: x² − 1 ze wzoru', /x² − 1 = x² − 1² = /.test(ms('całka 1/(x^2-1)')), ms('całka 1/(x^2-1)'));
+    ok('S31: ta sama kolejność nawiasów dalej', /\(x − 1\)\(x \+ 1\)\) = A\/\(x − 1\)/.test(ms('całka 1/(x^2-1)')), ms('całka 1/(x^2-1)'));
+    ok('S31: trójmian z sumą i iloczynem / deltą', /Szukam dwóch liczb|Liczę deltę/.test(ms('całka 1/(x^2-3x+2)')), ms('całka 1/(x^2-3x+2)'));
+    ok('S31: wyniki bez zmian', require(R).run('całka 1/(x^2-1)').text === '(1/2)ln|x − 1| − (1/2)ln|x + 1| + C', require(R).run('całka 1/(x^2-1)').text);
 }
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
