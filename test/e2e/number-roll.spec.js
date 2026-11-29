@@ -64,3 +64,25 @@ test('płynna szerokość: chip „razem” rośnie od starej szerokości, potem
   const left = await page.evaluate(() => [...document.querySelectorAll('.np-gutter .np-res')].map((c) => c.style.width).join(''));
   expect(left).toBe(''); // po animacji bez stylu
 });
+
+test('kolejne ułożenie kolumny w trakcie toczenia nie zaczyna animacji od nowa (nagranie 2026-11-30)', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
+  await NP.waitAppReady(page);
+  await NP.openNotepad(page);
+  await NP.setNotepadText(page, 'a: 150 000\nb: 4');
+  // zapisuj czas startu każdej animacji toczenia w kolumnie wyników
+  await page.evaluate(() => {
+    window.__starts = [];
+    document.addEventListener('animationstart', (e) => {
+      if (e.target.closest && e.target.closest('.np-gutter') && e.target.classList.contains('calc-roll-col')) {
+        window.__starts.push({ t: performance.now(), d: getComputedStyle(e.target).animationDelay });
+      }
+    }, true);
+  });
+  await NP.setNotepadText(page, 'a: 120 000\nb: 4');
+  await page.waitForTimeout(600);
+  const st = await page.evaluate(() => window.__starts);
+  expect(st.length).toBeGreaterThan(0);
+  // każde ponowne ułożenie (po pierwszym) startuje z ujemnym opóźnieniem — kontynuacja, nie restart
+  expect(st.slice(1).every((x) => parseFloat(x.d) < 0)).toBe(true);
+});

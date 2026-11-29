@@ -4429,6 +4429,8 @@
             border-color: #60a5fa;
         }
         
+        /* Chip Notatnika przebudowany w trakcie toczenia: animacja kontynuowana (app.js _npChipFlow, --nf-delay < 0). */
+        .np-res .calc-roll-col, .np-res .calc-result-new, .np-res .nf-ghost::before { animation-delay: var(--nf-delay, 0s); }
         /* Płynna szerokość pigułki (app.js flowWidth): na czas animacji treść od prawej, przycięta bez „…”. */
         .nf-w { overflow: hidden !important; text-overflow: clip !important; direction: rtl; }
         .nf-w-in { direction: ltr; unicode-bidi: isolate; display: inline-block; white-space: pre; }
