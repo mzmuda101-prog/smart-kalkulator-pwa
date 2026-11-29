@@ -4015,6 +4015,7 @@
         var _calcExplainKey = '';
         var _calcStepsExplain = null;
         var _stepsHistoryExpr = null;
+        function _explainAmount(x) { var v = Number(x); return (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + ' zł'; }
         function renderCalcExplain(explain) {
             if (!calcExplain) return;
             var key = explain ? JSON.stringify(explain) : '';
@@ -4050,6 +4051,17 @@
                 calcExplainTip.dataset.hintClass = 'calc-eq';
                 calcExplainTip.hidden = false;
             }
+            // [EN] Te same etykiety co poprzednio (pensja 7000 → 7500): kwoty toczą się w miejscu.
+            var oldDt = calcExplain.hidden ? [] : calcExplain.querySelectorAll('.calc-explain-rows dt');
+            var oldDd = calcExplain.querySelectorAll('.calc-explain-rows dd');
+            var oldTitle = calcExplain.querySelector('.calc-explain-title');
+            if (oldTitle && oldDt.length === explain.rows.length && oldDd.length === oldDt.length &&
+                explain.rows.every(function(row, ri) { return oldDt[ri].textContent === row[0]; })) {
+                oldTitle.textContent = explain.title || '';
+                explain.rows.forEach(function(row, ri) { numberFlow(oldDd[ri], _explainAmount(row[1])); });
+                _scheduleAssistLayout(true);
+                return;
+            }
             var frag = document.createDocumentFragment();
             var title = document.createElement('div');
             title.className = 'calc-explain-title';
@@ -4061,8 +4073,7 @@
                 var dt = document.createElement('dt');
                 dt.textContent = row[0];
                 var dd = document.createElement('dd');
-                var v = Number(row[1]);
-                dd.textContent = (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + ' zł';
+                numberFlow(dd, _explainAmount(row[1]));
                 list.appendChild(dt);
                 list.appendChild(dd);
             });
@@ -12390,7 +12401,22 @@
                 });
             });
         }
-        function _npMakeResChip(info, kind) {
+        // [EN] Toczenie chipów: pamięć tekstu per linia, ważna tylko dla tej samej notatki i liczby linii
+        // (dopisana linia przesuwa wyniki — nie toczymy cudzej liczby). Kolumna układa się kilka razy pod rząd;
+        // ułożenie w trakcie toczenia toczy znowu od tej samej starej liczby, zamiast uciąć animację.
+        var _npChipMemo = { note: null, count: -1, map: {} };
+        function _npChipFlow(chip, key, shown) {
+            var map = _npChipMemo.map, prev = map[key], now = Date.now();
+            var changed = !!prev && prev.text !== shown;
+            var from = changed ? prev.text : (prev && now < prev.until ? prev.from : null);
+            map[key] = from == null ? { text: shown, from: null, until: 0 }
+                : { text: shown, from: from, until: changed ? now + _ROLL_MS : prev.until };
+            if (from == null) return;
+            chip.textContent = from;
+            chip.setAttribute('data-nf', '');
+            numberFlow(chip, shown, _appendResultMarkup);
+        }
+        function _npMakeResChip(info, kind, key) {
             var res = document.createElement('button');
             res.type = 'button';
             res.className = 'np-res';
@@ -12420,6 +12446,7 @@
                 if (info.negated) shown = '− ' + shown; // zaliczka / rabat / zwrot — odejmowane od sumy
                 if (_needsTightMarkup(shown)) _setResultMarkup(res, shown);
                 else res.textContent = shown;
+                if (key != null) _npChipFlow(res, key, shown);
                 if (info.negated) res.classList.add('np-res-minus');
                 res.dataset.eq = info.resolved || info.exprPart || '';
                 if (info.smart) res.classList.add('np-res-smart'); // policzone z „zwykłego zdania” — dymek mówi jak
@@ -12440,9 +12467,10 @@
                 }
                 res.setAttribute('aria-label', 'Wynik ' + info.text + (res.dataset.eq ? ', z: ' + res.dataset.eq.replace(/\/\|/g, '. ') : ''));
             }
+            else if (key != null) delete _npChipMemo.map[key]; // [EN] „?” / „…” nie toczy i nie jest punktem startu
             return res;
         }
-        function _npMakeSectionChip(sec) { // suma sekcji w pasku nagłówka (B3) — bez pisania „razem”
+        function _npMakeSectionChip(sec, key) { // suma sekcji w pasku nagłówka (B3) — bez pisania „razem”
             var res = document.createElement('button');
             res.type = 'button';
             res.className = 'np-res np-res-section';
@@ -12453,6 +12481,7 @@
             res.setAttribute('data-hint-touch', 'on');
             res.setAttribute('data-hint-class', 'np-eq');
             if (_needsTightMarkup(sec.text)) _setResultMarkup(res, sec.text); else res.textContent = sec.text;
+            if (key != null) _npChipFlow(res, key, sec.text);
             var eq = 'Suma sekcji „' + sec.name + '”: ' + sec.count + ' ' + _npPlural(sec.count, 'pozycja', 'pozycje', 'pozycji');
             if (sec.skipped.length) {
                 res.classList.add('np-res-partial');
@@ -12603,6 +12632,9 @@
                 var mirrorH0 = _npMirrorBlockH(mirrorLines[bi]);
                 blockHs[bi] = Math.max(lineH, probeH, mirrorH0, _npMeasureTaLineBlock(bi).h);
             }
+            if (_npChipMemo.note !== _npCurrentId || _npChipMemo.count !== mirrorLines.length) {
+                _npChipMemo = { note: _npCurrentId, count: mirrorLines.length, map: {} };
+            }
             npWrapLayer.replaceChildren();
             npGutter.replaceChildren();
             npFoldLayer.replaceChildren();
@@ -12645,8 +12677,8 @@
                 var gRow = document.createElement('div');
                 gRow.className = 'np-gutter-row np-' + kind + (kind === 'calc' || kind === 'total' || kind === 'subtotal' ? ' np-has' : '') + (kind === 'warn' ? ' np-warn' : '') + (info.isSumLine ? ' np-pure-sum' : '');
                 var hasChip = kind === 'calc' || kind === 'total' || kind === 'subtotal' || kind === 'warn' || kind === 'pending';
-                if (hasChip) gRow.appendChild(_npMakeResChip(info, kind));
-                else if (sec && sec.text) gRow.appendChild(_npMakeSectionChip(sec));
+                if (hasChip) gRow.appendChild(_npMakeResChip(info, kind, String(i)));
+                else if (sec && sec.text) gRow.appendChild(_npMakeSectionChip(sec, 's' + i));
                 gWrap.appendChild(gRow);
                 npGutter.appendChild(gWrap);
                 if (folded) {

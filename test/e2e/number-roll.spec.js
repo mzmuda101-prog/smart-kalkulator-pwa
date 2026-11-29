@@ -1,0 +1,45 @@
+// [PL] Toczenie cyfr poza głównym wynikiem: chipy Notatnika i kwoty rozpisania (pensja, VAT).
+// textContent zostaje dokładnie wynikiem; dopisana linia i inna notatka nie toczą (cudza liczba).
+const { test, expect } = require('playwright/test');
+const NP = require('./notepad-caret.helpers.js');
+const H = require('./calc-ui.helpers.js');
+
+// Czy w ciągu ~1 s po zmianie w selektorze pojawiła się kolumna toczenia (obserwator od razu).
+async function rolledAfter(page, sel, change) {
+  await page.evaluate((s) => {
+    window.__rolled = false;
+    window.__rollObs = new MutationObserver(() => {
+      if (document.querySelector(s + ' .calc-roll-col')) window.__rolled = true;
+    });
+    window.__rollObs.observe(document.body, { childList: true, subtree: true });
+  }, sel);
+  await change();
+  await page.waitForTimeout(400);
+  return page.evaluate(() => { window.__rollObs.disconnect(); return window.__rolled; });
+}
+
+test('Notatnik: zmieniona cena toczy się, dopisana linia nie', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
+  await NP.waitAppReady(page);
+  await NP.openNotepad(page);
+  await NP.setNotepadText(page, 'chleb: 12\nmleko: 4');
+  const chip = page.locator('.np-gutter-row.np-has .np-res').first();
+  await expect(chip).toHaveText('12');
+
+  expect(await rolledAfter(page, '.np-gutter', () => NP.setNotepadText(page, 'chleb: 19\nmleko: 4'))).toBe(true);
+  await expect(chip).toHaveText('19'); // textContent = dokładnie wynik
+
+  expect(await rolledAfter(page, '.np-gutter', () => NP.setNotepadText(page, 'ser: 7\nchleb: 19\nmleko: 4'))).toBe(false);
+});
+
+test('Rozpisanie pensji: kwoty toczą się w miejscu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'wiersze rozpisania widać na szerokim ekranie');
+  await H.waitAppReady(page);
+  await H.setExpression(page, 'pensja 7000');
+  const rows = page.locator('#calcExplain .calc-explain-rows dd');
+  await expect(rows.first()).toBeVisible();
+  expect(await rolledAfter(page, '#calcExplain', () => H.setExpression(page, 'pensja 7500'))).toBe(true);
+  await expect(rows.first()).toHaveText(/^7\s500,00 zł$/);
+  // inne etykiety (VAT) = przebudowa bez toczenia
+  expect(await rolledAfter(page, '#calcExplain', () => H.setExpression(page, '100 zł netto'))).toBe(false);
+});

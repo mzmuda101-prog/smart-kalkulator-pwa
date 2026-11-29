@@ -412,6 +412,21 @@ a nie jedno długie działanie.
   (2) przed odczytem — podział obrazu na wiersze i kolumny po pustych pasach (rzut poziomy/pionowy pikseli), każdy kawałek czytany osobno.
   Zacząć od (1), (2) gdy (1) nie wystarczy. Łączy się z nie-celem „wiele wzorów na stronie” — to jego mała, bezpieczna wersja.
 
+### 5.11b Najbliżej: lupa przy ramce (pomysł Mateusza, 2026-11-29)
+
+Przy przesuwaniu ramki lub uchwytu palcem (aparat, zdjęcie, PDF) palec zasłania dokładnie to miejsce,
+które ustawiamy. Osobny, mały etap — wcześniej niż reszta skanera, dopracowanie później.
+- Gdy palec trzyma uchwyt/róg ramki: małe okienko nad palcem pokazuje obraz pod palcem z krawędzią ramki.
+- Powiększenie **niewielkie** (ok. 1,25–1,5×) — chodzi o odsłonięcie, nie o mocny zoom (decyzja Mateusza).
+- Okienko odskakuje w bok przy górnej krawędzi; znika po puszczeniu palca; tylko dotyk (nie mysz).
+- Wzór: lupa iOS przy zaznaczaniu tekstu. Przed kodem krótki projekt do akceptacji (skille `gestures`, `mobile-native`).
+
+### 5.11c Na później: skaner jak Photomath — przegląd całego trybu (pomysł Mateusza, 2026-11-29)
+
+Etap dopracowania całego trybu (aparat / zdjęcie / PDF) w stronę Photomatha: przegląd z punktami
+z `docs/SCANNER-PLAN.md` §5 (podpowiedzi przy zdjęciu, niepewne znaki, alternatywy), w nim 5.11 „Łap sam”
+i 5.11a podpunkty. Najpierw przegląd i projekt, potem akceptacja Mateusza.
+
 ### 5.12 Na później: wzory w krokach — podświetlenie i dymek (pomysł Mateusza, 2026-11-22)
 
 Gdy krok rozwiązania korzysta ze znanego wzoru (podstawówka, liceum, studia — np. a² − b²,
