@@ -15,6 +15,9 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - v1.06.12: ściąga z działami (chipy, karty Start) i nowym szukaniem — `specs/2026-11-29-sciaga-dzialy-i-szukanie-design.md`;
   test `test/help-examples.js` liczy każdy przykład. Do sprawdzenia na telefonie; później ew. wariant B (ściąga + podręcznik razem).
   Znane drobne: w zakładce Komenda pierwsza z dwóch „Legend symboli” bez dopisku (druga ma „· wykresy”).
+- v1.06.17: skaner — kilka linii w ramce (nagłówek „4. Obliczyć…”, wzór, skrawek): worker czyta linie od środka, aż któraś da wzór
+  (`lineCandidates` w `js/formula-image.js`, najwyżej 3 odczyty). Otwarte: Mateusz nie widzi podglądu wzoru (rysunek obok wyniku)
+  po odczycie na iPhonie — w Chromium i WebKit działa, czekam na odpowiedź (wersja, czy podgląd jest przy wpisywaniu).
 - v1.06.14: skaner (zgłoszenie Mateusza, PDF): model gubi „)” po `\right` — `\right.` naprawiane, urwane `\right` = odczyt
   niepewny („koniec mógł się uciąć”, po stuknięciu); etykieta „(a)”/„b)” przed wzorem pomijana (`js/latex-to-expr.js`).
   Partia 3 tabeli skoków zaczęta: S29, S118 (v1.06.14), S31 (v1.06.15) zrobione, S39 częściowo (v1.06.16); S38, S43, S52-S54 były już naprawione. Dalej: reszta S39 (Wstawiam do wzoru), S60-S117.
@@ -24,7 +27,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
-## Nowe (2026-11-29, v1.06.10–14)
+## Nowe (2026-11-29, v1.06.10–17)
 - Toczenie cyfr także w chipach Notatnika (linie, sumy sekcji) i w rozpisaniu (pensja, VAT) — spec
   `specs/2026-11-29-toczenie-notatnik-rozpisanie-design.md`, test `test/e2e/number-roll.spec.js`.
 

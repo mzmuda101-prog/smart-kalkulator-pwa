@@ -38,12 +38,18 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             const t0 = performance.now();
             const g = /** @type {any} */ (globalThis);
             // tu, nie na stronie: wątek główny wolny. Najpierw białe tło (na szarym tle przycinanie brało całe tło za tusz).
-            const img = g.MATM0_FIMG.keepCentralLine(g.MATM0_FIMG.trimEdgeBlobs(g.MATM0_FIMG.whitenBackground(m.img))); // dwa wzory w ramce: zostaje środkowy
-            const x = g.MATM0_FIMG.toTensor(img, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std });
-            const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
-            const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
-            const conv = g.MATM0_LATEX.latexToExpr(latex);
-            const result = { latex, ...conv, ms: Math.round(performance.now() - t0) };
+            // kilka linii w ramce (nagłówek, wzór, skrawek): najpierw środkowa; gdy nie daje wzoru, następna (najwyżej 3 odczyty)
+            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(g.MATM0_FIMG.whitenBackground(m.img))).slice(0, 3);
+            let img = cands[0], result = null;
+            for (const cand of cands) {
+                const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std });
+                const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
+                const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
+                const conv = g.MATM0_LATEX.latexToExpr(latex);
+                if (!result || !conv.error) { result = { latex, ...conv }; img = cand; }
+                if (!conv.error) break;
+            }
+            result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model
             else self.postMessage({ id: m.id, result });
         }
