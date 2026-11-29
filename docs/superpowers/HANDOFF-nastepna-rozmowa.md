@@ -1,4 +1,4 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.00)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.04)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (lista niżej). Kod zaczynaj dopiero po decyzji Mateusza.
 
@@ -12,6 +12,17 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   (1/8 = 4^(−3/2), 2n + 6 = 2(n + 3)), **S123** resztki. Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): „=” jak kalkulator, przebudowa ściągi,
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
+
+## Nowe (2026-11-29, v1.06.01–v1.06.04)
+- v1.06.01–02: tabela skoków — S123, S135, S137, S139, S142, S159, S166, S168, S169 zamknięte; słaby uczeń na paczce 4
+  (`uczen-2026-11-29/uczen-paczka4.md`) → **S170 do zrobienia** (10 poważnych skoków). Okienko wzoru bez bujania (nagranie Mateusza).
+- v1.06.03–04: etap „dopracowanie całej aplikacji” (projekt `specs/2026-11-29-dopracowanie-design.md`, audyt
+  `research/audyt-2026-11-29/`): silnia dokładna (BigInt), wielkie liczby jako ≈ m · 10ᵏ, :hover tylko przy myszy,
+  cele ≥ 44 px (pointer: coarse), ruch krótszy i spójny, dostępność (kontrast, fokus, szuflady jako okna, wynik czytany raz),
+  ikony SVG zamiast emoji, szuflady zamykane przeciągnięciem.
+- **Do sprawdzenia na iPhonie Mateusza:** przeciąganie szuflad, siła wciśnięcia klawiszy (0,95), szybsze cyfry przy pisaniu.
+- Zostało z audytu (osobne decyzje): układ długich wpisów w Historii i Notatniku (S03/S04), systemowy rozmiar tekstu (S09),
+  układ poziomy (D10), ruch arkusza „Narzędzia” (R10), porządek tokenów `:root` (dwie warstwy, W17). Globalnego `touchmove` nie ruszać.
 
 ## Jak pracujemy (ustalone 2026-11-28)
 - Pełne testy (`npm run check:steps` + `npm run test:predeploy`, ~10 min) raz na wydanie; małe wiersze tabeli łączyć
