@@ -198,6 +198,7 @@ pass += 2;
     ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').find(x => x.label === 'Sprawdzenie').math.split('\n');
         return c.includes('(ln|x + 1|)′ = 1/(x + 1) · (x + 1)′ = 1/(x + 1) · 1 = 1/(x + 1)') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
+ok('S170/U10: A · (−1), bez (−1 − 0)', S.run('całka 1/(x^2+x)').explain.steps.some(x => x.math.includes('1 = A · (−1) + B(−1 + 1) = −A') && !x.math.includes('− 0)')));
 ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Sprawdzenie').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = (x + 1 − x)/(x² + x) = 1/(x² + x)'));
 { // S122: pochodna złożona wewnątrz iloczynu — inna litera niż u i v z iloczynu
     const st = S.run('pochodna x^2*sin(2x)').explain.steps, c = st.find(x => x.label === 'Liczę pochodną złożoną');

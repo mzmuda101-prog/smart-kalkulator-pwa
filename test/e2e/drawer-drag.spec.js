@@ -24,7 +24,7 @@ test('historia: krótkie przeciągnięcie wraca, długie zamyka', async ({ page 
   await page.locator('#openHistory').click();
   await expect(page.locator('body')).toHaveClass(/history-open/);
   await page.waitForTimeout(400);
-  await drag(page, '#historyDrawer .history-header h3', 30);
+  await drag(page, '#historyDrawer .history-header h3', 20); // poniżej 24 px nawet szybki ruch nie zamyka
   await expect(page.locator('body')).toHaveClass(/history-open/);
   expect(await page.locator('#historyDrawer').evaluate(el => el.style.transform)).toBe('');
   await drag(page, '#historyDrawer .history-header h3', 400);
@@ -38,4 +38,22 @@ test('historia: przycisk zamknięcia w nagłówku działa mimo przeciągania za 
   await page.waitForTimeout(400);
   await page.locator('#closeHistory').click();
   await expect(page.locator('body')).not.toHaveClass(/history-open/);
+});
+
+// Uwaga Mateusza 2026-11-29: za cienką belkę (uchwyt) nie dało się chwycić — działało dopiero pod nią.
+test('historia: chwyt za uchwyt i tuż nad krawędzią szuflady też zamyka', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  if (await page.evaluate(() => innerWidth >= 1024)) test.skip();
+  for (const above of [0, 8]) {
+    await page.locator('#openHistory').click();
+    await expect(page.locator('body')).toHaveClass(/history-open/);
+    await page.waitForTimeout(400);
+    const h = await page.locator('#historyDrawer .drawer-handle').boundingBox();
+    const d = await page.locator('#historyDrawer').boundingBox();
+    const x = h.x + h.width / 2 + 50, y = above ? d.y - above : h.y + h.height / 2; // 50 px obok belki, 8 px nad krawędzią
+    await page.mouse.move(x, y); await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + 50 * i);
+    await page.mouse.up(); await page.waitForTimeout(400);
+    await expect(page.locator('body')).not.toHaveClass(/history-open/);
+  }
 });
