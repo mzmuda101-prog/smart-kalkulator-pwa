@@ -74,6 +74,7 @@
                         standardAutocomplete: false, // T4-16: lista podpowiedzi Standard
                         suggestOnEmpty: true, // T4-19: fuzzy gdy brak wyniku — domyślnie ON od v1.02.81
                         calcFormulaRoomAlways: true, // [EN] okienko wyniku stale wyższe pod rysunek wzoru — domyślnie ON od v1.05.10 (Mateusz)
+                        equalsOpensSteps: false, // [EN] „=” przy zadaniach z krokami: wynik do pola jak w kalkulatorze; true = od razu kroki (dawne zachowanie, v1.06.08)
                         calcFormulaRoomDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         suggestOnEmptyDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         currencyCompactSymbols: true, // T4-20: $ € zamiast kodów ISO
@@ -178,6 +179,7 @@
         const settingStandardAutocomplete = $('#settingStandardAutocomplete');
         const settingSuggestOnEmpty = $('#settingSuggestOnEmpty');
         const settingCalcFormulaRoom = $('#settingCalcFormulaRoom');
+        const settingEqualsSteps = $('#settingEqualsSteps');
         const settingCurrencyCompactSymbols = $('#settingCurrencyCompactSymbols');
         const settingUnitNames = $('#settingUnitNames');
         const settingUnitSelects = Array.prototype.slice.call(document.querySelectorAll('#settingDefaultUnits select[data-unit-cat]'));
@@ -366,6 +368,7 @@
                     if (typeof stObj.standardAutocomplete === 'boolean') STATE.settings.standardAutocomplete = stObj.standardAutocomplete;
                     if (typeof stObj.suggestOnEmpty === 'boolean') STATE.settings.suggestOnEmpty = stObj.suggestOnEmpty;
                     if (typeof stObj.calcFormulaRoomAlways === 'boolean') STATE.settings.calcFormulaRoomAlways = stObj.calcFormulaRoomAlways;
+                    if (typeof stObj.equalsOpensSteps === 'boolean') STATE.settings.equalsOpensSteps = stObj.equalsOpensSteps;
                     // [EN] Migracja v1.05.10: „Zawsze więcej miejsca na wzór” domyślnie ON; w v1.05.08–09 OFF zapisywało się
                     //      u każdego, kto ruszył ⚙️ — podnosimy raz, świadome wyłączenie po migracji zostaje.
                     if (stObj.calcFormulaRoomDefaultV2 !== true) {
@@ -3902,7 +3905,10 @@
             // K26 — „Kopiuj” przy „—” nie ma czego kopiować; przycisk znika (miejsce zostaje).
             if (calcCopyBtn) calcCopyBtn.classList.toggle('is-unavailable', !hasResult);
             _setApproxMark(hasResult && (res.exact === false || fxMeta), res, fxMeta);
-            renderCalcExplain(hasResult ? res.explain : null);
+            // [EN] po „=” jak w kalkulatorze: w polu jest już wynik (1/e⁶), a „Kroki” dalej otwierają rozwiązanie policzonego zadania
+            var keptSteps = _equalsStepsKept && _equalsStepsKept.field === calcExpr.value ? _equalsStepsKept.explain : null;
+            if (!keptSteps) _equalsStepsKept = null;
+            renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
             fitCalcDisplay();
             updateCalcLiveHint();
             updateCalcEmptySuggest(res);
@@ -4264,7 +4270,7 @@
                 if (!expr.trim()) return;
                 // Nie twórz śmieciowego duplikatu historii przy kolejnym '=' na już zatwierdzonym wyniku.
                 if (STATE.calc.justEvaluated) return;
-                // [EN] Kroki: pole zostaje z zadaniem, „=” otwiera rozwiązanie.
+                // [EN] Kroki: „=” daje wynik do pola (jak kalkulator) albo — z ustawieniem — od razu rozwiązanie.
                 if (res.kind === 'steps') {
                     if (!res.explain) return;
                     if (_stepsHistoryExpr !== expr) { // historia dzieli wpis po „ = ”, więc znaki w środku bez spacji
@@ -4273,7 +4279,18 @@
                         _stepsHistoryExpr = expr;
                     }
                     if (res.value !== null) STATE.calc.ans = res.value;
-                    openStepsView(res.explain);
+                    if (STATE.settings && STATE.settings.equalsOpensSteps) { openStepsView(res.explain); return; }
+                    // [EN] „=” jak w kalkulatorze (pomysł Mateusza 2026-11-28, v1.06.08): liczba trafia do pola i liczymy dalej;
+                    //      kroki pod przyciskiem „Kroki”. Postać dokładna (1/e⁶), gdy silnik czyta ją z powrotem jako tę samą liczbę.
+                    if (res.value === null || !isFinite(res.value)) { STATE.calc.justEvaluated = true; return; } // [EN] równanie, pochodna, ∞: zadanie zostaje
+                    var back = _stepsResultToField(res);
+                    _equalsStepsKept = { field: back, explain: res.explain };
+                    calcExpr.value = back;
+                    calcExpr.setSelectionRange(back.length, back.length);
+                    STATE.calc.justEvaluated = true;
+                    STATE.calc._evalText = back;
+                    STATE.calc._evalUnit = null;
+                    liveEval();
                     return;
                 }
                 // Duża liczba całkowita (BigInt) — grouped text w polu (nie surowy bigStr)
@@ -4320,6 +4337,16 @@
             }
         }
 
+        var _equalsStepsKept = null; // [EN] { field, explain } — kroki zadania, którego wynik stoi w polu po „=”
+        // [EN] Wynik kroków do pola: dokładny zapis, gdy parser daje z niego tę samą wartość; inaczej liczba dziesiętna.
+        function _stepsResultToField(res) {
+            var t = String(res.text || '').replace(/\n/g, ' ').trim();
+            try {
+                var r = t ? evalCalcExpression(t) : null;
+                if (r && r.value !== null && Math.abs(r.value - res.value) <= 1e-9 * (1 + Math.abs(res.value))) return t;
+            } catch (e) { /* [EN] nieczytelny zapis — liczba dziesiętna */ }
+            return _calcEqualsExprText({ value: res.value, unit: null, text: null, kind: 'number' }) || String(res.value);
+        }
         function formatNumber(str) {
             var num = parseFloat(normalizeNumberText(str));
             if (isNaN(num)) return str;
@@ -10645,6 +10672,7 @@
             if (settingStandardAutocomplete) settingStandardAutocomplete.checked = !!STATE.settings.standardAutocomplete;
             if (settingSuggestOnEmpty) settingSuggestOnEmpty.checked = !!STATE.settings.suggestOnEmpty;
             if (settingCalcFormulaRoom) settingCalcFormulaRoom.checked = !!STATE.settings.calcFormulaRoomAlways;
+            if (settingEqualsSteps) settingEqualsSteps.checked = !!STATE.settings.equalsOpensSteps;
             if (settingCurrencyCompactSymbols) settingCurrencyCompactSymbols.checked = STATE.settings.currencyCompactSymbols !== false;
             if (settingUnitNames) settingUnitNames.value = STATE.settings.unitNames || 'typed';
             _npSyncFontSize(true);
@@ -13701,6 +13729,7 @@
         _bindAssistSetting(settingSuggestOnEmpty, 'suggestOnEmpty', function () { liveEval(); });
         // [EN] „zawsze” od razu daje pełne miejsce; wyłączenie — wraca do tego, ile potrzebuje bieżący wzór
         _bindAssistSetting(settingCalcFormulaRoom, 'calcFormulaRoomAlways', function () { _setFormulaRoom(0); _fitCalcFormula(); });
+        _bindAssistSetting(settingEqualsSteps, 'equalsOpensSteps');
         _setFormulaRoom(0); // [EN] start: przy „zawsze” od razu wyższe okienko
         window.addEventListener('resize', function () { // [EN] obrót / inny ekran — limit miejsca zależy od wysokości
             clearTimeout(_setFormulaRoom._r);
