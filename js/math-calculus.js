@@ -509,7 +509,8 @@
     function timesInner(outer, inner, log) { // [EN] 5(3x + 1)⁴ · 3 = 15(3x + 1)⁴ — bez skoku do wyniku
         var out = cMul(outer, inner);
         var put = show(outer) + ' · ' + grpN(inner); // [EN] sama zmiana kolejności — bez „= …”
-        if (show(inner) !== '1') line(log, 'Mnożę przez pochodną środka', put + (sameText(put, show(out)) ? '' : ' = ' + show(out)));
+        // [EN] S39: dosłowne porównanie — samo przestawienie czynników też dostaje „=”, żeby wynik nie zmieniał kolejności po cichu
+        if (show(inner) !== '1') line(log, 'Mnożę przez pochodną środka', put + (put.replace(/\s/g, '') === show(out).replace(/\s/g, '') ? '' : ' = ' + show(out)));
         return out;
     }
     function dFactor(f, v, log) {
