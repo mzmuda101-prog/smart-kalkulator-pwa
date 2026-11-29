@@ -716,3 +716,49 @@ test.describe('odporność skanera', () => {
     expect(await page.evaluate(async () => (await (await caches.open('matm0-models-v1')).keys()).length)).toBe(0);
   });
 });
+
+// Lupa nad palcem (spec skanera 5.11b): dotyk na rogu albo w środku ramki pokazuje obraz spod palca nad palcem.
+test.describe('lupa przy ramce', () => {
+  test.use({ serviceWorkers: 'block', hasTouch: true });
+  test.beforeEach(({}, testInfo) => test.skip(!/^(desktop|mobile)$/.test(testInfo.project.name), 'desktop + telefon'));
+
+  async function touch(page, cdp, type, x, y) {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  }
+
+  test('róg: lupa nad palcem, z obrazem, znika po puszczeniu; środek ramki też; mysz bez lupy', async ({ page }) => {
+    await openScanner(page);
+    await pickFile(page, fixtureBuf('frac'));
+    const loupe = page.locator('.scanner-loupe');
+    const cdp = await page.context().newCDPSession(page);
+    const h = await page.locator('.scanner-handle[data-corner="se"]').boundingBox();
+    const hx = h.x + h.width / 2, hy = h.y + h.height / 2;
+    await touch(page, cdp, 'touchStart', hx, hy);
+    await touch(page, cdp, 'touchMove', hx - 20, hy - 4);
+    await expect(loupe).toBeVisible();
+    const b = await loupe.boundingBox();
+    expect(b.y + b.height).toBeLessThan(hy - 4); // cała nad palcem
+    // w lupie jest obraz (nie sama jednolita plama)
+    const colors = await loupe.evaluate((c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, set = new Set();
+      for (let i = 0; i < d.length; i += 16) set.add(d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4);
+      return set.size;
+    });
+    expect(colors).toBeGreaterThan(3);
+    await touch(page, cdp, 'touchEnd');
+    await expect(loupe).toBeHidden();
+
+    const f = await page.locator('.scanner-frame').boundingBox();
+    await touch(page, cdp, 'touchStart', f.x + f.width / 2, f.y + f.height / 2);
+    await touch(page, cdp, 'touchMove', f.x + f.width / 2 + 6, f.y + f.height / 2 + 3);
+    await expect(loupe).toBeVisible();
+    await touch(page, cdp, 'touchEnd');
+    await expect(loupe).toBeHidden();
+
+    await page.mouse.move(hx - 20, hy - 4);
+    await page.mouse.down();
+    await page.mouse.move(hx - 30, hy - 8, { steps: 2 });
+    await expect(loupe).toBeHidden();
+    await page.mouse.up();
+  });
+});

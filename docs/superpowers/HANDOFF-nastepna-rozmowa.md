@@ -11,11 +11,11 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   przy x − tg x), części **S135, S137, S139** (potęgi ułamkowe, iloczyny), **S142** (−6/(2√8), 7/√7), **S159**
   (1/8 = 4^(−3/2), 2n + 6 = 2(n + 3)), **S123** resztki. Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
 - **Następny krok (ustalone z Mateuszem): większe etapy w NOWEJ rozmowie.** Propozycja: najpierw przebudowa ściągi.
-- **Mały etap najbliżej (Mateusz, 2026-11-29): lupa przy ramce skanera** — spec skanera §5.11b (lekkie powiększenie nad palcem).
+- v1.06.11: lupa przy ramce skanera (spec skanera §5.11b) — do sprawdzenia na iPhonie; dopracowanie później.
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
-## Nowe (2026-11-29, v1.06.10)
+## Nowe (2026-11-29, v1.06.10–11)
 - Toczenie cyfr także w chipach Notatnika (linie, sumy sekcji) i w rozpisaniu (pensja, VAT) — spec
   `specs/2026-11-29-toczenie-notatnik-rozpisanie-design.md`, test `test/e2e/number-roll.spec.js`.
 
