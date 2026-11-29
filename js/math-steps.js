@@ -1855,9 +1855,9 @@
         var wx = sub(mul(A.c, B.b), mul(B.c, A.b)), wy = sub(mul(A.a, B.c), mul(B.a, A.c));
         var frac = function (n, d) { return quotSteps(n, d, ctx); };
         var crSteps = head.concat([
-            { label: 'Liczę wyznacznik główny W', math: 'W = ' + d2(A.a, A.b, B.a, B.b), formula: { id: 'cramer', here: 'a₁ = ' + fmt(A.a, ctx) + ', b₁ = ' + fmt(A.b, ctx) + ', a₂ = ' + fmt(B.a, ctx) + ', b₂ = ' + fmt(B.b, ctx) } },
+            { label: 'Liczę wyznacznik główny W', math: 'W = |a₁ b₁; a₂ b₂| = ' + d2(A.a, A.b, B.a, B.b), formula: { id: 'cramer', here: 'a₁ = ' + fmt(A.a, ctx) + ', b₁ = ' + fmt(A.b, ctx) + ', a₂ = ' + fmt(B.a, ctx) + ', b₂ = ' + fmt(B.b, ctx) } },
             // [EN] S170/U09: podpisane liczby z prawej strony i która kolumna idzie na ich miejsce
-            { label: 'Liczę W' + X + ' i W' + Y, math: 'c₁ = ' + fmt(A.c, ctx) + ',  c₂ = ' + fmt(B.c, ctx) + '\nW' + X + ' = ' + d2(A.c, A.b, B.c, B.b) + '\nW' + Y + ' = ' + d2(A.a, A.c, B.a, B.c) },
+            { label: 'Liczę W' + X + ' i W' + Y, math: 'c₁ = ' + fmt(A.c, ctx) + ',  c₂ = ' + fmt(B.c, ctx) + '\nW' + X + ' = |c₁ b₁; c₂ b₂| = ' + d2(A.c, A.b, B.c, B.b) + '\nW' + Y + ' = |a₁ c₁; a₂ c₂| = ' + d2(A.a, A.c, B.a, B.c) }, // [EN] S171: która kolumna zamieniona — widać w szablonie
             { label: 'Dzielę przez W', math: X + ' = ' + frac(wx, det) + '\n' + Y + ' = ' + frac(wy, det) },
             check, { label: 'Odpowiedź', math: ans, final: true }
         ]);

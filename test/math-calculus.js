@@ -44,11 +44,11 @@ const NOPE = 'Jeszcze tego nie rozwiążę';
     ['całka x*sin(x)', 'sin(x) − x · cos(x) + C'], // bez minusa na początku (3f)
     ['całka ln(x)', 'x · ln(x) − x + C'],
     ['całka 1/(x^2+1)', 'arctg(x) + C'],
-    ['całka x/(x^2+1)', 'ln|x² + 1|/2 + C'],
+    ['całka x/(x^2+1)', '(1/2)ln|x² + 1| + C'],
     ['całka sin(2x)', '−cos(2x)/2 + C'],
     ['całka e^(3x)', 'e^(3x)/3 + C'],
     ['całka tg(x)', '−ln|cos(x)| + C'],
-    ['całka ln(x)/x', 'ln²(x)/2 + C'],
+    ['całka ln(x)/x', '(1/2)ln²(x) + C'],
     ['całka x*sqrt(x^2+1)', '(x² + 1)^(3/2)/3 + C'],
     ['całka (x^2+1)/x', 'x²/2 + ln|x| + C'],
     ['całka 3x^2+2x+1', 'x³ + x² + x + C'],
@@ -185,7 +185,7 @@ pass += 2;
     ok('3h: podstawienie — dx = dt/2', st('całka (2x+1)^3').some(x => x.math.startsWith('dt = (2x + 1)′ dx = 2 dx, więc dx = dt/2')), show('całka (2x+1)^3'));
     ok('3h: arctg w kształcie wzoru 1/a · arctg(x/a)', st('całka 1/(x^2+4)').some(x => x.math.includes('= ⟦1/2 · arctg(x/2)⟧ = arctg(x/2)/2')), show('całka 1/(x^2+4)'));
     ok('2b S55: dzielenie pokazane: x³ = x · (x² − 1) + x', has('całka x^3/(x^2-1)', 'Dzielę licznik przez mianownik', 'x³ = x · (x² − 1) + x\nx³/(x² − 1) = x + x/(x² − 1)'), show('całka x^3/(x^2-1)'));
-    ok('2b S4: każdy ułamek osobno, kolejność z rozkładu', has('całka 1/(x^2-1)', 'Każdy ułamek daje logarytm', '∫ (−1/2)/(x + 1) dx = −ln|x + 1|/2\n∫ (1/2)/(x − 1) dx = ln|x − 1|/2'), show('całka 1/(x^2-1)'));
+    ok('2b S4: każdy ułamek osobno, kolejność z rozkładu', has('całka 1/(x^2-1)', 'Każdy ułamek daje logarytm', '∫ (−1/2)/(x + 1) dx = −(1/2)ln|x + 1|\n∫ (1/2)/(x − 1) dx = (1/2)ln|x − 1|'), show('całka 1/(x^2-1)'));
     ok('2b S4: A i B wstawione zamiast powtórzonego „Rozkład na ułamki proste”', has('całka 1/(x^2-1)', 'Wstawiam A i B') && !has('całka 1/(x^2-1)', 'Rozkład na ułamki proste'), show('całka 1/(x^2-1)'));
     ok('3e2: etykiety bez wzorów', bad.length === 0, [...new Set(bad)]);
 }

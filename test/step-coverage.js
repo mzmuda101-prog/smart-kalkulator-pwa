@@ -155,7 +155,7 @@ ok('S162: „Składam całość” stopnia 3 → skladanie-rozkladu', (attachRul
         ['Podstawienie: t = 2x + 1', 'dt = 2 dx', 'podstawienie-w-calce'],
         ['Wracam do zmiennej x', '(2x + 1)⁴/8', 'podstawienie-w-calce'],
         ['Wyznaczam A i B', 'x = 1:  1 = 2B,  B = 1/2', 'ulamki-proste'],
-        ['Każdy ułamek daje logarytm', 'ln|x − 1|/2 − ln|x + 1|/2', 'ulamki-proste'],
+        ['Każdy ułamek daje logarytm', '(1/2)ln|x − 1| − (1/2)ln|x + 1|', 'ulamki-proste'],
         ['Sprawdzenie', '(x³/3)′ = x² ✓', 'sprawdzenie-calki'],
         ['Dzielę licznik przez mianownik', 'x³ = x · (x² − 1) + x', 'dzielenie-z-reszta'],
         ['Wstawiam A i B', '1/((x + 1)(x − 1)) = (−1/2)/(x + 1) + (1/2)/(x − 1)', 'ulamki-proste'],

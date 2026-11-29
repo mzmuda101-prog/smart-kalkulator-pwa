@@ -368,6 +368,12 @@
                 return m;
             });
             math.replace(/(\d+)√(\d+) · √\2(?!\d)/g, function (m, c, r) { add(m + ' = ' + c + ' · ' + r + ' = ' + Number(c) * Number(r)); return m; });
+            // [EN] S171: ∜16 = ∜(2⁴) = 2, ∛27 = ∛(3³) = 3 — dokładny pierwiastek trzeciego i czwartego stopnia w rachunku
+            math.replace(/([∛∜])(\d+)(?![\d(])/g, function (m, rs, n0) {
+                var q = rs === '∛' ? 3 : 4, r = Math.round(Math.pow(Number(n0), 1 / q));
+                if (r > 1 && Math.pow(r, q) === Number(n0)) add(m + ' = ' + rs + '(' + r + K.sup(String(q)) + ') = ' + r);
+                return m;
+            });
         }
         return out.length ? math + '\n' + out.join('\n') : math;
     }
@@ -575,10 +581,14 @@
         var q2 = /^(−?)(\d+)\/\((\d+)√(\d+)\)$/.exec(out[out.length - 1]); // [EN] 12/(2√3) = 6/√3
         if (q2) { // [EN] S142: wspólny dzielnik licznika i liczby przy pierwiastku: −6/(4√2) = −3/(2√2)
             var ga = Number(q2[2]), gb = Number(q2[3]), gg = ga; for (var gy = gb; gy;) { var gr = gg % gy; gg = gy; gy = gr; }
-            if (gg > 1) out.push(q2[1] + (ga / gg) + (gb / gg === 1 ? '/√' + q2[4] : '/(' + (gb / gg) + '√' + q2[4] + ')'));
+            if (gg > 1) {
+                out.push(q2[1] + '(' + gg + ' · ' + (ga / gg) + ')/(' + gg + (gb / gg === 1 ? '' : ' · ' + (gb / gg)) + '√' + q2[4] + ')'); // [EN] S171: skąd skrócenie
+                out.push(q2[1] + (ga / gg) + (gb / gg === 1 ? '/√' + q2[4] : '/(' + (gb / gg) + '√' + q2[4] + ')'));
+            }
         }
         var q3 = /^(−?)(\d+)\/\((\d+)√(\d+)\)$/.exec(out[out.length - 1]); // [EN] −3/(2√2) = −3√2/(2√2 · √2) = −3√2/4
         if (q3 && /√/.test(final)) {
+            out.push(q3[0] + ' · √' + q3[4] + '/√' + q3[4]); // [EN] S171: mnożę przez √2/√2 — nazwane w zapisie
             out.push(q3[1] + (q3[2] === '1' ? '' : q3[2]) + '√' + q3[4] + '/(' + q3[3] + '√' + q3[4] + ' · √' + q3[4] + ')');
             out.push(q3[1] + (q3[2] === '1' ? '' : q3[2]) + '√' + q3[4] + '/' + (Number(q3[3]) * Number(q3[4])));
         }
@@ -593,6 +603,7 @@
         if (q5 && /√/.test(final)) out.push(q5[1] + '√' + q5[2] + ' · √' + q5[3] + '/(√' + q5[3] + ' · √' + q5[3] + ')');
         var m = /^(−?)(\d*)\/√(\d+)$/.exec(out[out.length - 1]); // [EN] 1/√3 = √3/(√3 · √3) = √3/3: skąd √3 na górze
         if (m && /√/.test(final)) {
+            out.push(m[0] + ' · √' + m[3] + '/√' + m[3]);
             out.push(m[1] + (m[2] === '1' ? '' : m[2]) + '√' + m[3] + '/(√' + m[3] + ' · √' + m[3] + ')');
             out.push(m[1] + (m[2] === '1' ? '' : m[2]) + '√' + m[3] + '/' + m[3]); // [EN] 7/√7 = 7√7/7 = √7 (S142)
         }
@@ -727,10 +738,15 @@
                 if (_pulls && sign > 0 && rootSym && r.n > 1n && !K.isZero(inner.p) && a.s.length > 1) { // [EN] S137: (n³ + 8n²)^(2/3) = (n³(1 + 8/n))^(2/3) = n²(1 + 8/n)^(2/3)
                     var ex = '^(' + K.fmt(r) + ')', rowP = '(' + C.show(a.s) + ')' + ex + ' = (' + pulledText(v, sign, inner) + ')' + ex + ' = (' + uText(v, sign, inner.p) + ')' + ex + ' · ' + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + ex + ' = ' + uText(v, sign, K.mul(inner.p, r)) + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + ex;
                     if (!_pulls.some(function (x) { return x.row === rowP; })) _pulls.push({ kind: 'root', row: rowP });
+                    var rowE = '(' + uText(v, sign, inner.p) + ')' + ex + ' = ' + v + '^(' + K.fmt(inner.p) + ' · ' + K.fmt(r) + ') = ' + uText(v, sign, K.mul(inner.p, r)); // [EN] S171: (n³)^(2/3) = n^(3 · 2/3) = n²
+                    if (!_pulls.some(function (x) { return x.row === rowE; })) _pulls.push({ kind: 'root', row: rowE });
                 }
                 if (_pulls && many && K.isInt(r) && r.n > 0n && !K.isZero(inner.p)) {
                     var one = K.eq(r, ONE), sup = one ? '' : K.sup(r.n.toString());
-                    pows.push({ orig: '(' + C.show(a.s) + ')' + sup, pulled: one ? pulledText(v, sign, inner) : '(' + pulledText(v, sign, inner) + ')' + sup,
+                    // [EN] S171: każdy wyraz nawiasu dzielony przez wyłączoną potęgę: (n(3n/n + 1/n))², jak przy pojedynczym nawiasie
+                    var du = uText(v, sign, inner.p), dparts = a.s.map(function (t2, i2) { var s2 = C.show([t2]), ng = s2[0] === '−'; return (i2 ? (ng ? ' − ' : ' + ') : (ng ? '−' : '')) + (ng ? s2.slice(1) : s2) + '/' + du; }).join('');
+                    var divd = sign > 0 && /^[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*$/.test(du) ? du + '(' + dparts + ')' : null;
+                    pows.push({ orig: '(' + C.show(a.s) + ')' + sup, divd: divd ? (one ? divd : '(' + divd + ')' + sup) : null, pulled: one ? pulledText(v, sign, inner) : '(' + pulledText(v, sign, inner) + ')' + sup,
                         each: uText(v, sign, K.mul(inner.p, r)) + C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + sup, rest: C.paren(inner.rest).replace(/^(?!\()(.*)$/, '($1)') + sup });
                 }
                 p = K.add(p, K.mul(inner.p, r));
@@ -744,8 +760,8 @@
         });
         // [EN] jeden wiersz na licznik i jeden na mianownik: (4n + 1)²(3n + 2) = (n(4 + 1/n))² · n(3 + 2/n) = n²(4 + 1/n)² · n(3 + 2/n) = n³(4 + 1/n)²(3 + 2/n)
         if (_pulls && pows.length > 1) {
-            var chainP = [pows.map(function (q) { return q.orig; }).join(''), pows.map(function (q) { return q.pulled; }).join(' · '),
-                pows.map(function (q) { return q.each; }).join(' · '), uText(v, sign, p) + pows.map(function (q) { return q.rest; }).join('')];
+            var chainP = [pows.map(function (q) { return q.orig; }).join('')].concat(pows.every(function (q) { return q.divd; }) ? [pows.map(function (q) { return q.divd; }).join(' · ')] : [], [pows.map(function (q) { return q.pulled; }).join(' · '),
+                pows.map(function (q) { return q.each; }).join(' · '), uText(v, sign, p) + pows.map(function (q) { return q.rest; }).join('')]);
             _pulls.push({ kind: 'pow', row: chainP.filter(function (x, i) { return !i || x !== chainP[i - 1]; }).join(' = ') });
         }
         return { p: p, rest: rest, c: c };

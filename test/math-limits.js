@@ -480,7 +480,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     { const st = S.run('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))').explain.steps.map(x => x.math);
       ok('S166: ab z ∛4 wymnożone', st.some(x => x.includes('ab = ∛4∛((8n³ + 5n²)(2n³ − n²)) = ∛4∛(16n⁶ − 8n⁵ + 10n⁵ − 5n⁴) = ∛4∛(16n⁶ + 2n⁵ − 5n⁴)')), st); }
     { const a = S.run('lim x→-∞ (sqrt(8x^2+x)-sqrt(8x^2-5x))').explain.steps.map(x => x.math).join('\n'), b = S.run('lim x→-∞ sqrt(2-7x)/sqrt(8-15x)').explain.methods.map(m => m.steps.map(x => x.math).join('\n')).join('\n');
-      ok('S142: −6/(4√2) = −3/(2√2) = −3√2/(2√2 · √2) = −3√2/4', a.includes('−6/(4√2) = −3/(2√2) = −3√2/(2√2 · √2) = −3√2/4'), a);
+      ok('S142: −6/(4√2) = −3/(2√2) = −3√2/(2√2 · √2) = −3√2/4', a.includes('−6/(4√2) = −(2 · 3)/(2 · 2√2) = −3/(2√2) = −3/(2√2) · √2/√2 = −3√2/(2√2 · √2) = −3√2/4'), a);
       ok('S142: 7√15/(15√7) z usuwaniem niewymierności', b.includes('7√15/(15√7) = 7√15 · √7/(15√7 · √7) = 7√15 · √7/(15 · 7)'), b); }
     { const st = S.run('lim n→∞ (∜(n^4+7n^3)-∜(n^4-n^3))').explain.steps.map(x => x.math).join('\n');
       ok('S137: ∜ — a²b = (∜(…))² · ∜(…) = √(…) · ∜(…)', st.includes('a²b = (∜(n⁴ + 7n³))² · ∜(n⁴ − n³) = √(n⁴ + 7n³) · ∜(n⁴ − n³)'), st); }
@@ -746,10 +746,10 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const last = q => S.run(q).explain.steps.filter(x => /dążą do 0$/.test(x.label)).pop();
     const m = q => (last(q) || {}).math || '';
     ok('2a-2 S15: √4 = 2 i 4/16 przed 1/4', m('lim n→∞ (sqrt(n+5)-sqrt(n+3))/(sqrt(4n+9)-sqrt(4n-7))').includes('= (2 + 2)/(8(1 + 1)) = 4/(8 · 2) = 4/16 = 1/4'), m('lim n→∞ (sqrt(n+5)-sqrt(n+3))/(sqrt(4n+9)-sqrt(4n-7))'));
-    ok('2a-2 S15: 12/(2√3) = 6/√3 = … = 2√3', m('lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))').includes('12/(2√3) = 6/√3 = 6√3/(√3 · √3) = 6√3/3 = 2√3'), m('lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))'));
-    ok('2a-2 S15: 1/√3 = √3/(√3 · √3) = √3/3', m('lim x→∞ x/sqrt(3x^2+5)').endsWith('1/√3 = √3/(√3 · √3) = √3/3'), m('lim x→∞ x/sqrt(3x^2+5)'));
+    ok('2a-2 S15: 12/(2√3) = 6/√3 = … = 2√3', m('lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))').includes('12/(2√3) = (2 · 6)/(2√3) = 6/√3 = 6/√3 · √3/√3 = 6√3/(√3 · √3) = 6√3/3 = 2√3'), m('lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))'));
+    ok('2a-2 S15: 1/√3 = √3/(√3 · √3) = √3/3', m('lim x→∞ x/sqrt(3x^2+5)').endsWith('1/√3 = 1/√3 · √3/√3 = √3/(√3 · √3) = √3/3'), m('lim x→∞ x/sqrt(3x^2+5)'));
     ok('2a-2 S27: n³/n⁴ = 1/n pokazane', m('lim n→∞ (n^3+4n^2+n+6)/(n^4+3n^3+2n+7)').startsWith('→ n³/n⁴ · (1 + 0 + 0 + 0)/(1 + 0 + 0 + 0)'), m('lim n→∞ (n^3+4n^2+n+6)/(n^4+3n^3+2n+7)'));
-    ok('2a-2 S27: 4/(2√2) = √2 przed 1/√n', m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').includes('1/√n · 4/(2√2) = 1/√n · 2/√2') && m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').endsWith('= √2 · 1/√n → 0'), m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))'));
+    ok('2a-2 S27: 4/(2√2) = √2 przed 1/√n', m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').includes('1/√n · 4/(2√2) = 1/√n · (2 · 2)/(2√2) = 1/√n · 2/√2') && m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').endsWith('= √2 · 1/√n → 0'), m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))'));
 }
 
 // ── partia 2a-2, zadanie 3: spod pierwiastka (S14, S6) ──
@@ -785,7 +785,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 {
     const st = S.run('lim n→∞ ((2n^2+3)^2(5n+2)^5(n+6))/((4n^3+5)^3(3n+7)^2)').explain.steps.find(x => /z każdego nawiasu$/.test(x.label)) || {};
     const rows = (st.math || '').split('\n');
-    ok('2a-2 S8: jeden wiersz na licznik i mianownik, potęgi zebrane', rows.includes('(2n² + 3)²(5n + 2)⁵(n + 6) = (n²(2 + 3/n²))² · (n(5 + 2/n))⁵ · n(1 + 6/n) = n⁴(2 + 3/n²)² · n⁵(5 + 2/n)⁵ · n(1 + 6/n) = n¹⁰(2 + 3/n²)²(5 + 2/n)⁵(1 + 6/n)')
+    ok('2a-2 S8: jeden wiersz na licznik i mianownik, potęgi zebrane', rows.includes('(2n² + 3)²(5n + 2)⁵(n + 6) = (n²(2n²/n² + 3/n²))² · (n(5n/n + 2/n))⁵ · n(n/n + 6/n) = (n²(2 + 3/n²))² · (n(5 + 2/n))⁵ · n(1 + 6/n) = n⁴(2 + 3/n²)² · n⁵(5 + 2/n)⁵ · n(1 + 6/n) = n¹⁰(2 + 3/n²)²(5 + 2/n)⁵(1 + 6/n)')
         && rows.length === 2 && !rows.some(r => /^n[⁰-⁹]* · n/.test(r)), rows);
 }
 

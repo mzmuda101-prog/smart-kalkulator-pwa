@@ -250,7 +250,7 @@ pass += 3;
     ok('4b: x + y = 5, x − y = 1 → x = 3, y = 2', r && r.text === 'x = 3, y = 2', r && r.text);
     ok('4b: tytuł i trzy sposoby (wyznaczniki jako trzeci)', r && r.explain.title === 'Układ równań' && m && m.map(x => x.label).join('|') === 'Podstawianie|Przeciwne współczynniki|Wyznaczniki', m && m.map(x => x.label));
     { const cr = m && m.find(x => x.label === 'Wyznaczniki');
-      ok('cramer: W, Wx, Wy z rachunkiem', !!cr && cr.steps.some(x => x.math === 'W = |1 1; 1 −1| = 1 · (−1) − 1 · 1 = −1 − 1 = −2') && cr.steps.some(x => x.math === 'c₁ = 5,  c₂ = 1\nWx = |5 1; 1 −1| = 5 · (−1) − 1 · 1 = −5 − 1 = −6\nWy = |1 5; 1 1| = 1 · 1 − 1 · 5 = 1 − 5 = −4'), cr && cr.steps.map(x => x.math)); }
+      ok('cramer: W, Wx, Wy z rachunkiem', !!cr && cr.steps.some(x => x.math === 'W = |a₁ b₁; a₂ b₂| = |1 1; 1 −1| = 1 · (−1) − 1 · 1 = −1 − 1 = −2') && cr.steps.some(x => x.math === 'c₁ = 5,  c₂ = 1\nWx = |c₁ b₁; c₂ b₂| = |5 1; 1 −1| = 5 · (−1) − 1 · 1 = −5 − 1 = −6\nWy = |a₁ c₁; a₂ c₂| = |1 5; 1 1| = 1 · 1 − 1 · 5 = 1 − 5 = −4'), cr && cr.steps.map(x => x.math)); }
     const sub = m ? m[0].steps : [], el = m ? m[1].steps : [];
     ok('4b: podstawianie — wyznaczam y, podstawiam', sub.some(x => x.label === 'Wyznaczam y z pierwszego równania' && x.math === 'y = ⦃5 − x⦄')
         && sub.some(x => x.label === 'Podstawiam do drugiego równania' && x.math === '⟦x − ⦃(5 − x)⦄⟧ = 1')
@@ -512,8 +512,8 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
 // ── partia 2026-11-28 wieczór: S149, S153, S128, S152 ──
 {
     const cr = S.run('rozwiąż 2x + 3y = 7, x - y = 1').explain.methods[2].steps.map(x => x.math);
-    ok('S149: W z tabelką', cr.includes('W = |2 3; 1 −1| = 2 · (−1) − 1 · 3 = −2 − 3 = −5'), cr);
-    ok('S149: Wx i Wy z tabelką', cr.includes('c₁ = 7,  c₂ = 1\nWx = |7 3; 1 −1| = 7 · (−1) − 1 · 3 = −7 − 3 = −10\nWy = |2 7; 1 1| = 2 · 1 − 1 · 7 = 2 − 7 = −5'), cr);
+    ok('S149: W z tabelką', cr.includes('W = |a₁ b₁; a₂ b₂| = |2 3; 1 −1| = 2 · (−1) − 1 · 3 = −2 − 3 = −5'), cr);
+    ok('S149: Wx i Wy z tabelką', cr.includes('c₁ = 7,  c₂ = 1\nWx = |c₁ b₁; c₂ b₂| = |7 3; 1 −1| = 7 · (−1) − 1 · 3 = −7 − 3 = −10\nWy = |a₁ c₁; a₂ c₂| = |2 7; 1 1| = 2 · 1 − 1 · 7 = 2 − 7 = −5'), cr);
     const q = 'rozwiąż x + y + z = 6, x - y + z = 2, 2x + y - z = 1', st = S.run(q).explain.steps, lab = st.map(x => x.label);
     ok('S153: równanie z jedną niewiadomą liczone od razu', !lab.some(l => /^Usuwam y/.test(l)) && st.some(x => x.label === 'Wyliczam y z równania II′' && x.math === 'y = −4/(−2) = 2')
         && st.some(x => x.label === 'Wstawiam y = 2 do równania III′' && x.math === '−2 − 3z = −11') && st.some(x => x.label === 'Wstawiam y = 2, z = 3 do równania I') && S.run(q).text === 'x = 1, y = 2, z = 3', st.map(x => x.label + ': ' + x.math));
