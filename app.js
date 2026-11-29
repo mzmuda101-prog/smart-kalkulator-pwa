@@ -3914,7 +3914,7 @@
             if (disp) { // [EN] płynnie tylko ta zmiana; inne (obrót, klawiatura) bez animacji — kod układu mierzy od razu
                 disp.classList.add('fx-anim');
                 clearTimeout(_setFormulaRoom._t);
-                _setFormulaRoom._t = setTimeout(function () { disp.classList.remove('fx-anim'); requestAnimationFrame(fitCalcDisplay); }, 260);
+                _setFormulaRoom._t = setTimeout(function () { disp.classList.remove('fx-anim'); requestAnimationFrame(function () { fitCalcDisplay(); _fitCalcFormula(); }); }, 260);
             }
             requestAnimationFrame(fitCalcLayout);
         }
@@ -3948,6 +3948,10 @@
             // [EN] ile wysokości brakuje, żeby wzór nie malał (szerokość i tak może go zmniejszyć); drobiazg < 8 px — bez ruszania klawiszy
             var lack = Math.ceil(h * Math.min(1, free / w) - (calcFormula.clientHeight - _fxExtra));
             var want = lack >= 8 ? Math.min(_fxRoomMax(), lack) : 0;
+            // [EN] w trakcie animacji wysokości (fx-anim) pomiar łapie pośrednie wartości i okienko bujało się 0 ↔ 8 ↔ 12 px
+            //      co ~270 ms (nagranie Mateusza 2026-11-29, iPhone); decyzja dopiero po animacji (timer w _setFormulaRoom)
+            var disp = row.closest('.calc-display');
+            if (disp && disp.classList.contains('fx-anim')) return;
             // [EN] próg 4 px: inne metryki czcionek (iPhone) nie mogą bujać okienkiem o 1–2 px przy każdym przeliczeniu
             if (!(want && _fxExtra && Math.abs(want - _fxExtra) < 4)) _setFormulaRoom(want);
         }

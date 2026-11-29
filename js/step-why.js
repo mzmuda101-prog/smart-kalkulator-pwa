@@ -80,7 +80,8 @@
         [/^Przenoszę minus do (mianownika|licznika)$/, 'Minus sprzed ułamka chowam w jednej jego części, żeby dalej liczyć bez minusa z przodu.'],
         [/^Zapisuję to samo inaczej$/, 'Zapisuję ułamek w postaci, od której liczą kolejne kroki. Wartość się nie zmienia.'],
         [/^Podstawiamy \w → /, 'Zostały same ułamki ze zmienną na dole, więc od razu wstawiamy 0 za każdy z nich.'],
-        [/^Podstawiamy /, (s) => /\//.test(s.math.replace(/^lim\([^)]*\)/, '')) ? 'W mianowniku nie wychodzi zero, więc wystarczy wstawić liczbę.'
+        // [EN] S168: lim x = 1/3 to nie mianownik — patrzymy tylko przed pierwsze „=”
+        [/^Podstawiamy /, (s) => /\//.test(s.math.replace(/^lim\([^)]*\)/, '').split(' = ')[0]) ? 'W mianowniku nie wychodzi zero, więc wystarczy wstawić liczbę.'
             : 'Pozostał zwykły rachunek: za zmienną idzie liczba z granicy.'],
         [/^Dzielę licznik i mianownik przez /, 'Dzielę przez najwyższą potęgę z całego ułamka. Ułamek ma tę samą wartość, a w każdym wyrazie zmienna trafia na dół.'],
         [/^Wyrazy z \w w mianowniku dążą do 0$/, s => /0⁺\]/.test(s.math)
