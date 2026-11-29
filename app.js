@@ -538,6 +538,7 @@
         // (ms) lub wzór (tablica). Respektuje „ogranicz ruch/animacje" (dostępność).
         var _prefersReducedMotion = window.matchMedia &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function _smoothOrAuto() { return _prefersReducedMotion ? 'auto' : 'smooth'; } // [EN] audyt R17: przewijanie bez animacji przy „ogranicz ruch”
         function hapticTap(pattern) {
             if (_prefersReducedMotion) return;
             if (navigator.vibrate) {
@@ -1075,11 +1076,13 @@
                     document.body.classList.remove('history-open');
                     dialogClosed(drawer);
                     panel.appendChild(drawer);
+                    drawer.removeAttribute('role'); drawer.removeAttribute('aria-modal'); // [EN] na szerokim to stały panel, nie okno
                     drawer.setAttribute('aria-hidden', 'false');
                 } else if (!wide && _historyHome && drawer.parentElement === panel) {
                     _historyHome.parent.insertBefore(drawer, _historyHome.next);
                     document.body.classList.remove('history-open');
                     dialogClosed(drawer);
+                    drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-modal', 'true');
                     drawer.setAttribute('aria-hidden', 'true');
                 }
             }
@@ -2531,6 +2534,7 @@
             var _calcResizeRaf = 0;
             var onResize = function() {
                 if (_calcResizeRaf) return; // [EN] Coalesce RO + resize — jeden fitCalcLayout na klatkę
+                if (calcDisplay && calcDisplay.classList.contains('fx-anim')) return; // [EN] audyt R02: w trakcie animacji wysokości pomiar łapie pośrednie wartości; timer w _setFormulaRoom liczy po niej
                 _calcResizeRaf = requestAnimationFrame(function() {
                     _calcResizeRaf = 0;
                     _calcBtnScale = 1;
@@ -3576,6 +3580,21 @@
                 else _syncResultRowStable(disp);
             }
         }
+        // [EN] Audyt 2026-11-29 (S02): wielka liczba całkowita, która nie mieści się w 2 liniach nawet najmniejszą czcionką,
+        //      była ucięta bez śladu (100!, 2^200). Wtedy na ekranie ≈ 9,332622 · 10¹⁵⁷ jak w kalkulatorze iPhone'a;
+        //      dokładne cyfry zostają w ans, historii i polu po „=”.
+        function _bigSciFlat(flat, maxW, floorPx) {
+            var m = /^([−-]?)(\d{16,})$/.exec(String(flat).replace(/[\s\u00a0\u202f]/g, ''));
+            if (!m || !calcResult || !(maxW > 0)) return flat;
+            var cx = _bigSciFlat._c || (_bigSciFlat._c = document.createElement('canvas').getContext('2d'));
+            var cs = getComputedStyle(calcResult);
+            cx.font = cs.fontWeight + ' ' + floorPx + 'px ' + cs.fontFamily;
+            if (cx.measureText(flat).width <= 2 * maxW * 0.95) return flat;
+            var d = m[2], e = d.length - 1, rs = ((BigInt(d.slice(0, 8)) + 5n) / 10n).toString(); // [EN] 7 cyfr, zaokrąglone
+            if (rs.length > 7) { rs = rs.slice(0, 7); e++; }
+            var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', mant = rs.charAt(0) + (rs.slice(1).replace(/0+$/, '') ? ',' + rs.slice(1).replace(/0+$/, '') : '');
+            return '≈ ' + (m[1] ? '−' : '') + mant + ' · 10' + String(e).replace(/\d/g, function (c) { return SUP.charAt(+c); });
+        }
         function fitCalcResultSize() {
             if (!calcResult) return;
             calcResult.classList.remove('small', 'xsmall', 'xxsmall');
@@ -3612,7 +3631,7 @@
             var basePx = _calcResultBaseFontPx();
             var floorPx = _calcResultFloorPx();
             var flatSrc = _calcResultTargetDisplay ?? _calcResultFullText(); // [EN] '' = brak wyniku (nieprawidłowe wyrażenie), nie fallback na stary DOM
-            var flat = _normalizeResultFlat(String(flatSrc).replace(/\n/g, ' ').trim());
+            var flat = _bigSciFlat(_normalizeResultFlat(String(flatSrc).replace(/\n/g, ' ').trim()), maxW, floorPx);
             var prevRendered = _calcResultFullText(); // [EN] stan sprzed tego fit — jeden render z animacją
             if (_isDefaultResultFlat(flat)) {
                 _resetCalcResultFont();
@@ -3914,7 +3933,9 @@
             if (disp) { // [EN] płynnie tylko ta zmiana; inne (obrót, klawiatura) bez animacji — kod układu mierzy od razu
                 disp.classList.add('fx-anim');
                 clearTimeout(_setFormulaRoom._t);
-                _setFormulaRoom._t = setTimeout(function () { disp.classList.remove('fx-anim'); requestAnimationFrame(function () { fitCalcDisplay(); _fitCalcFormula(); }); }, 260);
+                // [EN] audyt R02: układ klawiszy liczony raz, po animacji wysokości (onResize w jej trakcie czeka)
+                _setFormulaRoom._t = setTimeout(function () { disp.classList.remove('fx-anim'); requestAnimationFrame(function () { fitCalcLayout(); fitCalcDisplay(); _fitCalcFormula(); }); }, 260);
+                return;
             }
             requestAnimationFrame(fitCalcLayout);
         }
@@ -4949,6 +4970,27 @@
             else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
         });
 
+        // [EN] audyt S13: wynik ma animowane cyfry w osobnych spanach — czytnik dostaje jedno zdanie 700 ms po ostatniej zmianie
+        (function () {
+            var res = document.getElementById('calcResult'), sr = document.getElementById('calcResultSr'), t = 0, last = '';
+            if (!res || !sr || typeof MutationObserver !== 'function') return;
+            new MutationObserver(function () {
+                clearTimeout(t);
+                t = setTimeout(function () {
+                    var txt = res.textContent.replace(/\s+/g, ' ').trim();
+                    if (!txt || txt === '0' || txt === last) return;
+                    last = txt; sr.textContent = 'Wynik: ' + txt;
+                }, 700);
+            }).observe(res, { childList: true, subtree: true, characterData: true });
+        })();
+        // [EN] audyt S05: zamknięta szuflada poza Tabem i czytnikiem — inert idzie za aria-hidden (każda ścieżka otwierania/zamykania je ustawia)
+        ['historyDrawer', 'commandHelpDrawer'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el || !('inert' in el) || typeof MutationObserver !== 'function') return;
+            var sync = function () { el.inert = el.getAttribute('aria-hidden') === 'true'; };
+            new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['aria-hidden'] });
+            sync();
+        });
         function openHistoryDrawer() {
             document.body.classList.add('history-open');
             dialogOpened(historyDrawer, closeHistoryBtn);
@@ -5883,7 +5925,7 @@
             updateGraph();
             // Przewiń do canvasu na mobile
             var canvas = $('#graphContainer');
-            if (canvas) canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (canvas) canvas.scrollIntoView({ behavior: _smoothOrAuto(), block: 'nearest' });
         }
 
         // Kreator: zmiany pól → tylko mini preview (NIE canvas główny)
@@ -9592,7 +9634,7 @@
         function scrollToGraph() {
             var card = (graphCanvas && graphCanvas.closest) ? graphCanvas.closest('.card') : null;
             var target = card || document.getElementById('graphContainer') || graphCanvas;
-            if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (target && target.scrollIntoView) target.scrollIntoView({ behavior: _smoothOrAuto(), block: 'start' });
         }
         graphDrawBtn.addEventListener('click', function() {
             updateGraph();
@@ -14908,7 +14950,7 @@
                 if (!r.ok) { showToast('⚠️ Najpierw podaj wymiary', 'error'); return; }
                 $('#wsCovArea').value = formatRawNum(r.net);
                 renderCoverage();
-                $('#wsCovArea').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                $('#wsCovArea').scrollIntoView({ behavior: _smoothOrAuto(), block: 'center' });
                 showToast('▽ Przeniesiono pole: ' + formatNum(r.net) + ' m²', 'success');
             });
 
@@ -16256,6 +16298,10 @@
             results.push({ expr: '123456789012345678+876543210987654322 (BigInt)', pass: evalCalcExpression('123456789012345678+876543210987654322').bigStr === '1000000000000000000', got: evalCalcExpression('123456789012345678+876543210987654322').bigStr });
             results.push({ expr: '10000000000000000-9999999999999999 (BigInt)', pass: evalCalcExpression('10000000000000000-9999999999999999').bigStr === '1', got: evalCalcExpression('10000000000000000-9999999999999999').bigStr });
             results.push({ expr: '99999999999*99999999999 (BigInt)', pass: evalCalcExpression('99999999999*99999999999').bigStr === '9999999999800000000001', got: evalCalcExpression('99999999999*99999999999').bigStr });
+            // [EN] silnia dokładna (audyt 2026-11-29): float dawał 25! = …3331000000000000
+            results.push({ expr: '25! (BigInt)', pass: evalCalcExpression('25!').bigStr === '15511210043330985984000000', got: evalCalcExpression('25!').bigStr });
+            results.push({ expr: '20!+1 (BigInt)', pass: evalCalcExpression('20!+1').bigStr === '2432902008176640001', got: evalCalcExpression('20!+1').bigStr });
+            results.push({ expr: '100! (BigInt, 158 cyfr)', pass: (evalCalcExpression('100!').bigStr || '').length === 158 && /^93326215443944152681/.test(evalCalcExpression('100!').bigStr), got: evalCalcExpression('100!').bigStr });
             results.push({ expr: '2+2 (zostaje float)', pass: evalCalcExpression('2+2').value === 4 && !evalCalcExpression('2+2').big, got: evalCalcExpression('2+2').value });
             // daty względne — sprawdzamy tylko, że zwracają sformatowaną datę (zależą od „dziś")
             results.push({ expr: 'za 3 tygodnie (data)', pass: !!evalCalcExpression('za 3 tygodnie').text, got: evalCalcExpression('za 3 tygodnie').text });
