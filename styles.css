@@ -335,7 +335,7 @@
             color: var(--text-secondary);
             font-size: 1.2rem;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -516,7 +516,7 @@
             font-size: 0.75rem;
             font-weight: 600;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             white-space: nowrap;
             min-height: 44px; /* [EN] Touch target minimum */
             display: flex;
@@ -596,7 +596,7 @@
 
         .panel {
             display: none;
-            animation: fadeSlideIn 0.30s ease;
+            animation: fadeSlideIn 150ms cubic-bezier(0.23, 1, 0.32, 1); /* [EN] audyt 2026-11-29: zakładki zmienia się często — krótko, sama przezroczystość (pomiar układu nie łapie przesunięcia) */
             content-visibility: hidden; /* [EN] nieaktywne panele — brak layout/paint poza display:none */
         }
         .panel.active {
@@ -605,10 +605,10 @@
             contain-intrinsic-size: auto 600px;
         }
         @keyframes fadeSlideIn {
-            from { opacity: 0; transform: translateY(25px); }
-            60%  { opacity: 1; transform: translateY(-5px); }
-            to   { opacity: 1; transform: translateY(0); }
+            from { opacity: 0; }
+            to   { opacity: 1; }
         }
+        @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
 
         /* ============================================================
            [EN] Card Component
@@ -656,7 +656,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             -webkit-tap-highlight-color: transparent;
             user-select: none;
             -webkit-user-select: none;
@@ -1177,15 +1177,15 @@
         /* [EN] Lekkie „pojawienie się" TYLKO dodanego/zmienionego znaku (Samsung-style): fade +
            delikatny wjazd w górę. JS wstawia zmienioną końcówkę w świeży <span class="calc-result-new">,
            więc animacja odpala się sama przy wstawieniu elementu. translateY w „em" skaluje z fontem. */
+        /* [EN] audyt 2026-11-29 (R05): cyfry przy pisaniu — krócej, bez przestrzelenia, krzywa ease-out (pisanie to setki razy dziennie) */
         @keyframes calcCharIn {
-            from { opacity: 0; transform: translateY(0.65em); }
-            75%  { opacity: 0.85; transform: translateY(-0.08em); }
+            from { opacity: 0; transform: translateY(0.3em); }
             to   { opacity: 1; transform: translateY(0); }
         }
         .calc-result-new {
             display: inline-block; /* transform wymaga blokowości */
             vertical-align: baseline;
-            animation: calcCharIn 0.2s cubic-bezier(0.2, 0, 0.8, 1);
+            animation: calcCharIn 140ms cubic-bezier(0.23, 1, 0.32, 1);
         }
         /* [EN] 2 linie — ciaśniejszy leading; tune: --calc-result-wrap-lh (domyślnie 1) */
         .calc-display.calc-result-wrap .calc-result {
@@ -1195,11 +1195,10 @@
         .calc-display.calc-result-wrap .calc-result-new {
             display: inline-block; /* [EN] transform w animacji — mniejszy translateY niż 1 linia */
             vertical-align: baseline;
-            animation: calcCharInWrap 0.2s cubic-bezier(0.2, 0, 0.8, 1);
+            animation: calcCharInWrap 140ms cubic-bezier(0.23, 1, 0.32, 1);
         }
         @keyframes calcCharInWrap {
-            from { opacity: 0; transform: translateY(0.35em); }
-            75%  { opacity: 0.85; transform: translateY(-0.04em); }
+            from { opacity: 0; transform: translateY(0.2em); }
             to   { opacity: 1; transform: translateY(0); }
         }
         /* [EN] Toczenie cyfr (licznik, wg number-flow): .calc-roll = okno z maską (wygaszone brzegi
@@ -1276,7 +1275,7 @@
             font-weight: 700;
             cursor: pointer;
             /* [EN] Release 2× szybsze odbicie; press osobno w :active / .is-pressed (~10% szybciej) */
-            transition: transform 0.06s cubic-bezier(0.2, 0, 0.2, 1), box-shadow 0.07s ease-out, background 0.14s ease-out, filter 0.06s ease-out;
+            transition: transform 0.06s cubic-bezier(0.2, 0, 0.2, 1), box-shadow 0.07s ease-out, background 0.14s ease-out;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1293,9 +1292,9 @@
         /* [EN] Samsung-style press: wciśnięcie + halo za przyciskiem (box-shadow, GPU-friendly) */
         .calc-btn.is-pressed,
         .calc-btn:active {
-            transition: transform 0.11s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.13s ease-out, background 0.14s ease-out, filter 0.11s ease-out;
-            transform: scale(0.915) translateY(1px);
-            filter: brightness(0.97);
+            /* [EN] audyt 2026-11-29 (R04/W10): 0,95 zamiast 0,915 i bez filter — filtr malował cały klawisz przy każdym stuknięciu */
+            transition: transform 0.11s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.13s ease-out, background 0.14s ease-out;
+            transform: scale(0.95) translateY(1px);
         }
         /* [EN] Samsung-style press bloom — spawned at pointer coords in app.js */
         .calc-btn-glow {
@@ -1320,7 +1319,7 @@
         }
         @media (prefers-reduced-motion: reduce) {
             .calc-btn-glow { animation: none; opacity: 0; }
-            .calc-btn.is-pressed, .calc-btn:active { filter: none; transition-duration: 0.01ms; }
+            .calc-btn.is-pressed, .calc-btn:active { transition-duration: 0.01ms; }
         }
         /* [EN] Ripple effect handled in JS — static styles only */
         .calc-btn.clear {
@@ -1402,7 +1401,7 @@
             font-weight: 700;
             cursor: pointer;
             white-space: nowrap;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             -webkit-tap-highlight-color: transparent;
             -webkit-user-select: none;
             user-select: none;
@@ -1429,7 +1428,7 @@
             justify-content: space-between;
             gap: 10px;
             padding: 0 14px;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .history-open-btn:active {
             background: var(--primary-light);
@@ -1548,7 +1547,7 @@
             color: var(--text-muted);
             cursor: pointer;
             font-family: var(--font);
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .history-clear-btn:not(:disabled):active { background: #fee2e2; color: var(--danger); border-color: var(--danger); }
         .history-clear-btn:disabled { opacity: 0.45; cursor: default; }
@@ -1562,7 +1561,7 @@
             font-size: 1.4rem;
             line-height: 1;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .history-close-btn:active {
             background: var(--primary-light);
@@ -1751,7 +1750,7 @@
             font-size: 1rem;
             color: var(--text);
             background: var(--surface-2);
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             -webkit-appearance: none;
             appearance: none;
             min-height: 48px;
@@ -1807,9 +1806,9 @@
             opacity: 0.5;
             transition: opacity var(--transition);
         }
-        .cmd-resize-grip:hover::after,
         .cmd-resize-grip:active::after,
         .cmd-resize-grip.dragging::after { opacity: 0.95; }
+        @media (hover: hover) { .cmd-resize-grip:hover::after { opacity: 0.95; } }
         .cmd-resize-grip:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
         /* Warstwa podświetleń — TYLKO kolorowe TŁA pod prawdziwym (widocznym) tekstem pola.
            Tekst textarei zostaje natywny i w pełni edytowalny → zero ingerencji w kasowanie/
@@ -2345,7 +2344,7 @@
             font-size: 1.25rem;
             font-weight: 700;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -2380,7 +2379,7 @@
             font-weight: 600;
             cursor: pointer;
             color: var(--text-secondary);
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             min-height: 40px;
         }
         .unit-btn.active {
@@ -2410,7 +2409,7 @@
             font-size: 0.75rem;
             font-weight: 700;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .mode-btn.active {
             background: var(--surface);
@@ -2441,7 +2440,7 @@
             font-weight: 600;
             cursor: pointer;
             color: var(--text-secondary);
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             min-height: 48px;
         }
         .axis-btn.active {
@@ -2581,7 +2580,7 @@
             font-size: 0.8125rem;
             font-weight: 700;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .example-chip:active {
             background: var(--primary-light);
@@ -2610,7 +2609,7 @@
             font-size: 0.75rem;
             font-weight: 700;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             max-width: 100%;
             -webkit-tap-highlight-color: transparent;
         }
@@ -2729,7 +2728,7 @@
             font-size: 0.9375rem;
             font-weight: 600;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             min-height: 48px;
             display: flex;
             align-items: center;
@@ -2802,7 +2801,7 @@
             cursor: pointer;
             transition: border-color var(--transition), background var(--transition);
         }
-        .const-unit-dim:hover { border-color: var(--border-focus); }
+        @media (hover: hover) { .const-unit-dim:hover { border-color: var(--border-focus); } }
         .const-unit-dim:has(input:checked) {
             border-color: var(--border-focus);
             background: var(--primary-light, rgba(37, 99, 235, 0.08));
@@ -3008,13 +3007,13 @@
             -webkit-tap-highlight-color: transparent;
             transition: background 0.15s, border-color 0.15s, color 0.15s;
         }
-        .np-help-btn:hover,
         .np-help-btn:focus-visible {
             border-color: var(--primary, #2563eb);
             color: var(--primary, #2563eb);
             background: var(--primary-light, rgba(37, 99, 235, 0.06));
             outline: none;
         }
+        @media (hover: hover) { .np-help-btn:hover { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); background: var(--primary-light, rgba(37, 99, 235, 0.06)); outline: none; } }
         .np-help-btn:active { opacity: 0.88; }
         .np-list-head {
             flex: 0 0 auto;
@@ -3574,7 +3573,8 @@
             -webkit-user-select: none;
             -webkit-touch-callout: none;
         }
-        .np-res:hover, .np-res:focus-visible { background: var(--primary-light, rgba(37, 99, 235, 0.12)); }
+        .np-res:focus-visible { background: var(--primary-light, rgba(37, 99, 235, 0.12)); }
+        @media (hover: hover) { .np-res:hover { background: var(--primary-light, rgba(37, 99, 235, 0.12)); } }
         /* Podczas EDYCJI wiersza wynik wychodzi z układu (prawy-górny róg, przygaszony) — pole tekstowe
            dostaje wtedy PEŁNĄ szerokość do pisania; po wyjściu z pola chip wraca na koniec linii. */
         .np-row:focus-within .np-res {
@@ -3640,7 +3640,7 @@
             #npListBtn.is-open .np-list-btn-icon{transform: rotate(90deg) scale(1.1); }
         }
         
-        #npListBtn:hover { background: var(--primary-light, rgba(37, 99, 235, 0.08)); }
+        @media (hover: hover) { #npListBtn:hover { background: var(--primary-light, rgba(37, 99, 235, 0.08)); } }
 
         /* ── Dymek silnika cursor-hint (js/cursor-hint.js) ────────────────
            Zastępuje dawny .np-tooltip: kotwiczy się nad chipem .np-res, podąża/zanika
@@ -3914,13 +3914,13 @@
             -webkit-tap-highlight-color: transparent;
             transition: color 0.15s, border-color 0.15s, background 0.15s;
         }
-        .np-learn-btn:hover,
         .np-learn-btn:focus-visible {
             color: var(--text-secondary);
             border-color: var(--primary, #2563eb);
             background: var(--primary-light, rgba(37, 99, 235, 0.06));
             outline: none;
         }
+        @media (hover: hover) { .np-learn-btn:hover { color: var(--text-secondary); border-color: var(--primary, #2563eb); background: var(--primary-light, rgba(37, 99, 235, 0.06)); outline: none; } }
         .np-learn-btn:active { opacity: 0.85; }
         .np-hint-details {
             flex: 0 0 auto;
@@ -4084,7 +4084,7 @@
             padding: 10px 12px;
             border: 1.5px solid var(--border);
             border-radius: var(--radius-sm);
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .settings-toggle-text { line-height: 1.3; }
         .settings-toggle-text small { color: var(--text-muted); font-size: 0.78rem; line-height: 1.3; }
@@ -4121,7 +4121,7 @@
             font-size: 0.8rem;
             font-weight: 700;
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
         }
         .settings-seg-btn.active {
             background: var(--surface);
@@ -4169,7 +4169,7 @@
             padding: 7px 12px;
             border-radius: var(--radius-pill);
             cursor: pointer;
-            transition: all var(--transition);
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             -webkit-tap-highlight-color: transparent;
         }
         .settings-version-btn:active { background: var(--primary-light); color: var(--primary); border-color: var(--primary); }
@@ -4314,12 +4314,7 @@
 
             transition: 0.2s;
         }
-
-        .cheat-item:hover {
-            transform: translateY(-2px);
-
-            background: rgba(255,255,255,0.07);
-        }
+        @media (hover: hover) { .cheat-item:hover { transform: translateY(-2px); background: rgba(255,255,255,0.07); } }
 
         .cheat-item code {
             color: #4ade80;
@@ -4440,10 +4435,10 @@
         .autocomplete-item:last-child {
             border-bottom: none;
         }
-        .autocomplete-item:hover,
         .autocomplete-item.active {
             background: var(--primary-light);
         }
+        @media (hover: hover) { .autocomplete-item:hover { background: var(--primary-light); } }
         .autocomplete-item code {
             font-family: var(--font-mono);
             font-size: 0.8125rem;
@@ -4721,12 +4716,9 @@
                 font-family: var(--font-mono);
                 font-size: 0.8125rem;
                 cursor: pointer;
-                transition: all var(--transition);
+                transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
             }
-            .calc-example-chip:hover {
-                border-color: var(--primary);
-                color: var(--primary);
-            }
+            @media (hover: hover) { .calc-example-chip:hover { border-color: var(--primary); color: var(--primary); } }
             .calc-example-chip:active { transform: scale(0.97); }
             .calc-examples-help {
                 display: block;
@@ -4951,9 +4943,7 @@
         .install-btn,
         .settings-btn,
         .orientation-btn { border-radius: 9px; background: var(--surface-2); border-color: transparent; }
-        .cache-refresh-btn:hover,
-        .settings-btn:hover,
-        .orientation-btn:hover { background: var(--primary-light); color: var(--primary); }
+        @media (hover: hover) { .cache-refresh-btn:hover, .settings-btn:hover, .orientation-btn:hover { background: var(--primary-light); color: var(--primary); } }
         .tab-nav { gap: 3px; padding-top: 9px; padding-bottom: 9px; background: var(--bg); }
         .tab-btn { border-radius: 8px; color: var(--text-muted); font-weight: 650; }
         .tab-btn.active { box-shadow: none; background: var(--card-bg); color: var(--primary); }
@@ -4980,18 +4970,18 @@
             color: #fff;
             box-shadow: var(--calc-clear-pink-halo);
         }
-        .calc-btn.clear:hover,
         .calc-btn.clear:focus-visible {
             background: var(--calc-clear-pink-hover);
             color: #fff;
             outline: none;
             transform: translateY(-1px);
         }
+        @media (hover: hover) { .calc-btn.clear:hover { background: var(--calc-clear-pink-hover); color: #fff; outline: none; transform: translateY(-1px); } }
         .calc-btn.clear.is-pressed,
         .calc-btn.clear:active {
             background: var(--calc-clear-pink-hover);
             box-shadow: var(--calc-clear-pink-halo), var(--calc-press-halo-clear);
-            transform: scale(.94);
+            transform: scale(.95);
         }
         .calc-copy-btn {
             display: none;
@@ -5014,8 +5004,8 @@
         .calc-examples-kicker { margin: 0 0 5px; color: var(--primary); font-size: .7rem; font-weight: 720; letter-spacing: .07em; text-transform: uppercase; }
         .calc-examples-title { color: var(--text); font-size: 1rem; letter-spacing: -.025em; }
         .calc-example-chip { border-radius: 7px; background: var(--surface-2); border-color: transparent; color: var(--text-secondary); transition: color var(--transition), background var(--transition), transform var(--transition); }
-        .calc-example-chip:hover,
         .calc-example-chip:focus-visible { outline: none; background: var(--primary-light); border-color: transparent; color: var(--primary); transform: translateY(-1px); }
+        @media (hover: hover) { .calc-example-chip:hover { outline: none; background: var(--primary-light); border-color: transparent; color: var(--primary); transform: translateY(-1px); } }
         .calc-examples-tip { margin: 15px 0 0; color: var(--text-muted); font-size: .72rem; line-height: 1.55; }
         .calc-examples-tip kbd { padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); color: var(--text-secondary); font: .68rem var(--font-mono); }
         .calc-examples-help { width: 100%; border-color: transparent; border-radius: 8px; background: var(--primary-light); }
@@ -5246,7 +5236,7 @@
     white-space: nowrap;
 }
 .calc-layout-toggle .ui-icon { width: 15px; height: 15px; }
-.calc-layout-toggle:hover { color: var(--primary); border-color: var(--primary); }
+@media (hover: hover) { .calc-layout-toggle:hover { color: var(--primary); border-color: var(--primary); } }
 .calc-layout-toggle--tools {
     flex-shrink: 0;
     min-height: 48px;
@@ -5805,7 +5795,8 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
-.np-total-val:hover, .np-total-val:focus-visible { background: var(--primary-light); outline: none; }
+.np-total-val:focus-visible { background: var(--primary-light); outline: none; }
+@media (hover: hover) { .np-total-val:hover { background: var(--primary-light); outline: none; } }
 .np-total-val.np-res-partial::before { content: "!"; display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 999px; background: var(--warning, #f59e0b); color: #1f1300; font-weight: 800; font-size: .72em; line-height: 1.5; vertical-align: 0.15em; }
 body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; padding-bottom: 2px; }
 
@@ -5995,4 +5986,53 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 
 /* Ciemny motyw: biały tekst na jasnym --primary ma ok. 2:1, więc na przyciskach głównych tekst jest ciemny. */
 [data-theme="dark"] .model-dialog-btn.primary,
-[data-theme="dark"] .scanner-btn.primary { color: var(--bg); }
+[data-theme="dark"] .scanner-btn.primary,
+[data-theme="dark"] .calc-btn--equals,
+[data-theme="dark"] .update-banner-btn { color: var(--bg); } /* [EN] audyt S06: „=” i „Odśwież” miały 2,24:1 */
+
+/* ============================================================
+   Dotyk (audyt 2026-11-29, D04/D05/D11/W03/W04/S08): cele ≥ 44 px bez zmiany wyglądu —
+   niewidoczne powiększenie pola stuknięcia (::after), w gęstych rzędach mniejsze w poziomie,
+   żeby sąsiednie przyciski na siebie nie nachodziły. Tylko palec (pointer: coarse).
+   ============================================================ */
+@media (pointer: coarse) {
+    .history-item-btn, .history-close-btn, .steps-rule-btn, .np-head-btn, .settings-close,
+    .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .orientation-btn,
+    .calc-explain-tip, .calc-hint-chip { position: relative; }
+    .history-item-btn::after, .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -2px; }
+    .steps-rule-btn::after, .settings-close::after, .update-banner-close::after, .history-close-btn::after,
+    .toast-action::after, .fs-exit-btn::after { content: ""; position: absolute; inset: -6px; }
+    .settings-btn::after, .orientation-btn::after { content: ""; position: absolute; inset: -2px; }
+    .calc-explain-tip::after, .calc-hint-chip::after { content: ""; position: absolute; inset: -10px -4px; }
+    .history-clear-btn, .settings-seg-btn { min-height: 44px; }
+    /* pola poniżej 16 px: iOS powiększa stronę przy wpisywaniu (D06) */
+    #helpSearch, .history-search-input, .np-list-search, .const-form input, .quick-calc input { font-size: 16px; }
+    /* bez hovera przyciski historii przy 0,4 wyglądały na wyłączone (W03) */
+    .history-item-btn { opacity: 0.75; }
+}
+
+/* ============================================================
+   Ruch szuflad, okna ustawień i toastu (audyt 2026-11-29, R09/W12/W13):
+   zamykanie krótsze niż otwieranie (przejście definiuje stan docelowy), a przy „ogranicz ruch” bez jazdy.
+   ============================================================ */
+.history-drawer, .command-help-drawer { transition-duration: 0.2s; }
+body.history-open .history-drawer, body.help-open .command-help-drawer { transition-duration: 0.28s; }
+.settings-modal { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease; }
+body.settings-open .settings-modal { transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease; }
+.toast { transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 0.2s; }
+.toast.show { transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 0s; }
+@media (prefers-reduced-motion: reduce) {
+    .history-drawer, .command-help-drawer, .settings-modal, .toast,
+    body.history-open .history-drawer, body.help-open .command-help-drawer, body.settings-open .settings-modal, .toast.show { transition-duration: 0.01ms; }
+}
+
+/* Fokus pól (audyt 2026-11-29, W20): sama zmiana jasnej ramki miała 1,9:1 — pierścień w kolorze --primary (≥ 3:1). */
+.ws-search input:focus-visible, .history-search-input:focus-visible, .settings-field select:focus-visible,
+.input-group input:focus-visible, .input-group select:focus-visible, .input-group textarea:focus-visible,
+#helpSearch:focus-visible, .np-list-search:focus-visible {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px var(--primary);
+}
+
+/* Tekst tylko dla czytnika ekranu (audyt 2026-11-29, S13: wynik czytany raz, po skończeniu pisania). */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }

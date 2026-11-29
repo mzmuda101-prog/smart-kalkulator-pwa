@@ -14,7 +14,7 @@
             .replace(/−/g, '-')
             .replace(/\s+/g, '');
         if (!s) return null;
-        if (!/^[0-9+\-*^()]+$/.test(s)) return null; // brak kropki/przecinka, „/”, liter
+        if (!/^[0-9+\-*^()!]+$/.test(s)) return null; // brak kropki/przecinka, „/”, liter
         if (!/[0-9]/.test(s)) return null;
         var i = 0;
         function peek() { return s.charAt(i); }
@@ -40,6 +40,15 @@
             if (peek() === '-') { i++; return -parsePow(); }
             if (peek() === '+') { i++; return parsePow(); }
             var base = parseFactor();
+            // [EN] Silnia w BigInt (audyt 2026-11-29): float dawał 25! = 15511210043331000000000000 zamiast …0985984000000
+            while (peek() === '!') {
+                i++;
+                if (base < 0n) throw new Error('neg-fact');
+                if (base > 1000n) throw new Error('fact-too-big'); // zapora: 1000! ma 2568 cyfr
+                var f = 1n;
+                for (var k = 2n; k <= base; k++) f *= k;
+                base = f;
+            }
             if (peek() !== '^') return base;
             i++;
             var exp = parsePow();

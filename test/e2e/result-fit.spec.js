@@ -211,3 +211,16 @@ test('tryb „Zdanie”: pole tuż nad paskiem skrótów — lista podpowiedzi o
   await expect(page.locator('#calcExpr')).not.toHaveValue('dzi');
   expect(await page.evaluate(() => document.getElementById('calcExprAC').classList.contains('open'))).toBe(false);
 });
+
+// Audyt 2026-11-29 (S02): wielka liczba całkowita nie może być ucięta bez śladu — gdy nie mieści się w 2 liniach,
+// ekran pokazuje ≈ m · 10ᵏ; mniejsze zostają w pełnych cyfrach (25! dokładnie, nie z floatu).
+test('wielka liczba: 100! jako ≈ · 10¹⁵⁷, 25! w pełnych cyfrach, nic nie wystaje', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  const over = () => page.evaluate(() => { const r = document.getElementById('calcResult'); return r.scrollWidth - r.clientWidth; });
+  await setExpr(page, '100!');
+  await expect(page.locator('#calcResult')).toHaveText(/^≈\s?9,332622\s·\s10¹⁵⁷$/);
+  expect(await over()).toBeLessThanOrEqual(1);
+  await setExpr(page, '25!');
+  await expect(page.locator('#calcResult')).toHaveText(/15\s?511\s?210\s?043\s?330\s?985\s?984\s?000\s?000/);
+  expect(await over()).toBeLessThanOrEqual(1);
+});
