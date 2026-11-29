@@ -160,7 +160,7 @@ pass += 2;
     ok('3g: 1/x zapisane jako potęga', has('pochodna 1/x', 'Liczę pochodną potęgi', '1/x = x^(−1)\n⟦(x^(−1))′⟧ = −1 · x^(−1 − 1) = −1 · x^(−2) = −1 · 1/x² = −1/x²'), show('pochodna 1/x'));
     ok('3g: x³ bez zbędnej linii', has('pochodna x^3', 'Liczę pochodną potęgi', '⟦(x³)′⟧ = 3x²'), show('pochodna x^3'));
     ok('3g: złożona — mnożę przez pochodną środka (5 · 3)', has('pochodna (3x+1)^5', 'Mnożę przez pochodną środka', '5(3x + 1)⁴ · 3 = 15(3x + 1)⁴'), show('pochodna (3x+1)^5'));
-    ok('3g: złożona — sin(x²)', has('pochodna sin(x^2)', 'Mnożę przez pochodną środka', 'cos(x²) · 2x'), show('pochodna sin(x^2)'));
+    ok('3g: złożona — sin(x²)', has('pochodna sin(x^2)', 'Mnożę przez pochodną środka', 'cos(x²) · 2x = 2x · cos(x²)'), show('pochodna sin(x^2)'));
     ok('3g: tablica (środek = x) bez mnożenia', !has('pochodna sin(x)', 'Mnożę przez pochodną środka'), show('pochodna sin(x)'));
     ok('3g: stała — ostatnie mnożenie 5 · 3x²', has('pochodna 5x^3', 'Mnożę przez stałą', '5 · 3x² = 15x²'), show('pochodna 5x^3'));
     ok('3g: stała — a · 2t', has('pochodna a * t^2 po t', 'Mnożę przez stałą', 'a · 2t = 2at'), show('pochodna a * t^2 po t'));
@@ -213,6 +213,12 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     ok('S31: ta sama kolejność nawiasów dalej', /\(x − 1\)\(x \+ 1\)\) = A\/\(x − 1\)/.test(ms('całka 1/(x^2-1)')), ms('całka 1/(x^2-1)'));
     ok('S31: trójmian z sumą i iloczynem / deltą', /Szukam dwóch liczb|Liczę deltę/.test(ms('całka 1/(x^2-3x+2)')), ms('całka 1/(x^2-3x+2)'));
     ok('S31: wyniki bez zmian', require(R).run('całka 1/(x^2-1)').text === '(1/2)ln|x − 1| − (1/2)ln|x + 1| + C', require(R).run('całka 1/(x^2-1)').text);
+}
+// S39: przestawienie czynników ma własne „=” (cos(x²) · 2x = 2x · cos(x²)), nie znika po cichu
+{
+    const R = require('path').join(__dirname, '..', 'js', 'math-steps.js');
+    const m = require(R).run('pochodna sin(x^2)').explain.steps.find(x => x.label === 'Mnożę przez pochodną środka');
+    ok('S39: cos(x²) · 2x = 2x · cos(x²)', m && m.math === 'cos(x²) · 2x = 2x · cos(x²)', m);
 }
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
