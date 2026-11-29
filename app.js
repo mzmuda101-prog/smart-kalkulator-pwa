@@ -1340,6 +1340,15 @@
             if (h.hot) { var alt = h.key.alts[+h.hot.dataset.alt]; _fkClosePop(); _fkDo(alt); return; } // przesunięcie na wariant
             // puszczone na dymku albo na klawiszu: dymek zostaje do stuknięcia; gdzie indziej (rozmyślił się) — zamknij
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
+            // [EN] pomysł Mateusza 2026-11-29: „=” przytrzymane i puszczone na klawiszu (bez przesunięcia na znak „=”) — kroki od razu
+            if (window.MATM0_FKEYS && h.key === window.MATM0_FKEYS.EQ && el && h.btn.contains(el)) {
+                _fkClosePop();
+                if (_equalsStepsKept && calcExpr && _equalsStepsKept.field === calcExpr.value) { openStepsView(_equalsStepsKept.explain); return; } // [EN] po „=” w polu już wynik
+                _equalsStepsOnce = true;
+                handleCalcAction('=');
+                _equalsStepsOnce = false;
+                return;
+            }
             if (el && ((_fkPop && _fkPop.contains(el)) || h.btn.contains(el))) h.sticky = true;
             else _fkClosePop();
         }
@@ -4279,7 +4288,7 @@
                         _stepsHistoryExpr = expr;
                     }
                     if (res.value !== null) STATE.calc.ans = res.value;
-                    if (STATE.settings && STATE.settings.equalsOpensSteps) { openStepsView(res.explain); return; }
+                    if (_equalsStepsOnce || (STATE.settings && STATE.settings.equalsOpensSteps)) { openStepsView(res.explain); return; }
                     // [EN] „=” jak w kalkulatorze (pomysł Mateusza 2026-11-28, v1.06.08): liczba trafia do pola i liczymy dalej;
                     //      kroki pod przyciskiem „Kroki”. Postać dokładna (1/e⁶), gdy silnik czyta ją z powrotem jako tę samą liczbę.
                     if (res.value === null || !isFinite(res.value)) { STATE.calc.justEvaluated = true; return; } // [EN] równanie, pochodna, ∞: zadanie zostaje
@@ -4337,6 +4346,7 @@
             }
         }
 
+        var _equalsStepsOnce = false; // [EN] przytrzymanie „=” bez przesunięcia: jednorazowo kroki zamiast wyniku do pola
         var _equalsStepsKept = null; // [EN] { field, explain } — kroki zadania, którego wynik stoi w polu po „=”
         // [EN] Wynik kroków do pola: dokładny zapis, gdy parser daje z niego tę samą wartość; inaczej liczba dziesiętna.
         function _stepsResultToField(res) {

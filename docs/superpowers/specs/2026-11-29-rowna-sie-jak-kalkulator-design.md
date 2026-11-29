@@ -11,11 +11,11 @@ Kroki zasłaniały zwykłe liczenie: „=” przy granicy otwierało szufladę, 
   - wynik, który nie jest jedną liczbą (równanie `x = 2, y = 1`, pochodna, ∞) → **tylko zapis do historii**, zadanie zostaje w polu, szuflada zamknięta.
   - w obu przypadkach wynik idzie do historii i `ans` jak dotąd.
 - „Kroki” przy wyniku otwierają rozwiązanie — także po „=”, gdy w polu stoi już sam wynik (dopóki pole się nie zmieni).
-- Ustawienia → „„=” od razu otwiera kroki” (domyślnie wyłączone) przywraca dawne zachowanie. Przytrzymanie „=” bez zmian (wstawia znak „=”).
+- Ustawienia → „„=” od razu otwiera kroki” (domyślnie wyłączone) przywraca dawne zachowanie. Przytrzymanie „=” (pomysł Mateusza, v1.06.09): puszczone na klawiszu → kroki od razu (po „=” — kroki policzonego zadania); przesunięte w górę na znak „=” → wstawia „=” jak dotąd; bez kroków (2+2) → zwykłe „=”.
 
 ## Sposoby (rozważone)
 1. Wynik do pola + „Kroki” pod przyciskiem + przełącznik — wybrane (prośba Mateusza, spójne z kalkulatorem).
-2. Przytrzymanie „=” jako „kroki” — odrzucone: przytrzymanie już wstawia znak „=”, zmiana zepsułaby nawyk.
+2. Przytrzymanie „=” jako „kroki” — najpierw odrzucone (przytrzymanie wstawiało znak „=”); Mateusz zaproponował podział: puszczone na klawiszu = kroki, przesunięte w górę = znak „=”. Wdrożone w v1.06.09.
 3. Liczba dziesiętna zawsze — odrzucone przez Mateusza: gubi postać dokładną.
 
 ## Testy
