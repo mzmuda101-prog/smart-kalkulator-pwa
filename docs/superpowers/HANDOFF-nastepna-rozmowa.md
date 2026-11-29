@@ -12,6 +12,10 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   (1/8 = 4^(−3/2), 2n + 6 = 2(n + 3)), **S123** resztki. Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
 - **Następny krok (ustalone z Mateuszem): większe etapy w NOWEJ rozmowie.** Propozycja: najpierw przebudowa ściągi.
 - v1.06.11: lupa przy ramce skanera (spec skanera §5.11b) — do sprawdzenia na iPhonie; dopracowanie później.
+- W TOKU (2026-11-29): przebudowa ściągi — wariant A, projekt `specs/2026-11-29-sciaga-dzialy-i-szukanie-design.md`.
+- Mały etap po ściądze (pomysł Mateusza 2026-11-29): **płynna szerokość jak na stronie number-flow** („shuffle”) —
+  tło/pigułka rozszerza się i zwęża, sąsiedzi dojeżdżają (FLIP na `transform`); chipy Notatnika, „Łącznie”, licznik
+  historii, jednostka za wynikiem. Warunek: lekkie, bez przycięć na telefonie (sprawdzić przed wdrożeniem szerzej).
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
