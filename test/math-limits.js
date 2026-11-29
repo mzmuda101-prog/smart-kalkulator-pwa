@@ -954,5 +954,18 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js')), e = S.run('pochodna x^2*sin(2x)').explain, k = e.steps.findIndex(x => x.label === 'Liczę pochodną złożoną');
     ok('S122: zdanie mówi o literze t', /\$t\$/.test(W.whyFor(e.steps[k], e.title, e, k)), W.whyFor(e.steps[k], e.title, e, k));
 }
+// ── partia 3 (2026-11-29) ──
+{
+    const kn = q => { const e = S.run(q).explain; return (e.methods ? e.methods.find(m => m.label === 'Znana granica') : e) || e; };
+    const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
+    const m = kn('lim x→0 sin(3x)/x'), k = m.steps.findIndex(x => x.label === 'Korzystamy ze znanej granicy');
+    ok('S29: mnożymy i dzielimy przez 3x widać w kroku', k > 0 && m.steps[k].math.includes('sin(3x)/x = lim(x→0) ⟦sin(3x)/(3x)⟧ · 3x/x = lim(x→0) ⟦sin(3x)/(3x)⟧ · 3'), m.steps[k]);
+    ok('S29: kolorowy ułamek → 1 · 3 = 3', /= 1 · 3 = 3$/.test(m.steps[k + 1].math), m.steps[k + 1]);
+    ok('S29: zdanie mówi o mnożeniu i dzieleniu', /mnożę i dzielę/.test(W.whyFor(m.steps[k], '', m, k)), W.whyFor(m.steps[k], '', m, k));
+    const h = S.run('lim x→0 (x - sin(x))/x^3').explain.steps, j = h.findIndex(x => x.label === 'Korzystamy ze znanej granicy');
+    ok('S29: po de l\'Hospitalu 1/6 z rachunkiem', j > 0 && h[j].math.includes('· x/(6x) = ') && /= 1 · 1\/6 = 1\/6$/.test(h[j + 1].math), h.slice(j, j + 2));
+    const one = kn('lim x→0 sin(x)/x'), o = one.steps.findIndex(x => x.label === 'Korzystamy ze znanej granicy');
+    ok('S29: sin(x)/x bez zbędnego · x/x', o < 0 || !one.steps[o].math.includes('x/x'), one.steps[o]);
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

@@ -406,6 +406,21 @@ test.describe('ramka na zdjęciu', () => {
     expect(await field.evaluate((f) => f.value.slice(f.selectionStart, f.selectionEnd))).toBe('?');
   });
 
+  test('ucięty koniec (zgłoszenie 2026-11-29): komunikat „mógł się uciąć”, wstawia po stuknięciu z kursorem na końcu', async ({ page }) => {
+    const { dlg } = await openScanner(page);
+    await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\left( x \\right', expr: 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))', uncertain: true, cut: true, ms: 1 }); });
+    await pickFile(page, fixtureBuf('frac'));
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(page.locator('.scanner-error')).toContainText('koniec wzoru mógł się uciąć');
+    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
+    await page.getByRole('button', { name: 'Wstaw i sprawdź' }).click();
+    await expect(dlg).toBeHidden();
+    const field = page.locator('#calcExpr');
+    await expect(field).toHaveValue('lim n→∞ (sqrt(3n+11)-sqrt(3n+2))');
+    expect(await field.evaluate((f) => f.selectionStart === f.value.length)).toBe(true);
+  });
+
   test('cropToImage: przycina w pikselach źródła i zmniejsza dłuższy bok do 2000', async ({ page }) => {
     await page.goto('index.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.loadScanner);

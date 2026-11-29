@@ -1311,8 +1311,10 @@
         var opened = showTerms(rawL, ctx, true) + ' = ' + showTerms(rawR, ctx, true);
         var reduced = showTerms(L, ctx) + ' = ' + showTerms(Rr, ctx);
         var parens = hasParenGroup(lhs) || hasParenGroup(rhs);
+        // [EN] S118: (x − 3)² najpierw jako (x − 3)(x − 3), potem wymnożone — kwadrat nawiasu nie znika bez śladu
+        var sq = function (m) { var p = steps[steps.length - 1].math.replace(/\(([^()]+)\)²/g, '($1)($1)'); return p !== steps[steps.length - 1].math ? p + '\n' + m : m; };
         if (parens && opened !== steps[0].math && opened !== reduced) {
-            steps.push({ label: 'Opuszczam nawiasy', math: opened });
+            steps.push({ label: 'Opuszczam nawiasy', math: sq(opened) });
         } else if (!parens && /\d · \d/.test(steps[steps.length - 1].math) && opened !== steps[steps.length - 1].math) {
             steps.push({ label: 'Mnożę', math: opened }); // [EN] 1/2 · 14/5 + (1/3)y → 7/5 + (1/3)y (S165)
         }
@@ -1322,7 +1324,8 @@
         var nz = function (list) { return list.filter(function (t) { return !isZero(t.c); }).length; };
         var merged = nz(rawL) !== L.length || nz(rawR) !== Rr.length; // [EN] sam inny zapis (x/2 → (1/2)x) to nie krok
         if (reduced !== steps[steps.length - 1].math && (merged || parens)) {
-            steps.push({ label: lone ? 'Liczę prawą stronę' : parens && opened === reduced ? 'Opuszczam nawiasy' : 'Porządkuję i redukuję wyrazy podobne', math: reduced });
+            var lab = lone ? 'Liczę prawą stronę' : parens && opened === reduced ? 'Opuszczam nawiasy' : 'Porządkuję i redukuję wyrazy podobne';
+            steps.push({ label: lab, math: lab === 'Opuszczam nawiasy' ? sq(reduced) : reduced });
         }
         var diff = collect(rawL.concat(negTerms(rawR)));
         var vars = varsOf(diff);

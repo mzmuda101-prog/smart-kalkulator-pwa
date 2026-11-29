@@ -1726,8 +1726,15 @@
             rest = fold(rest);
             // [EN] bez [ ] wokół koloru: nawias kwadratowy znaczy tu „co wychodzi po wstawieniu” (symbol nieoznaczony)
             var bracket = up ? '⟦' + C.paren(hit.top) + '/' + grp(u) + '⟧' : '⟦' + C.paren(u) + '/' + grp(hit.top) + '⟧';
-            line(log, 'Korzystamy ze znanej granicy', 'u = ' + uText + ' → 0:  ' + limHead(v, t) + bracket + ' · ' + C.show(rest), hit.label);
-            line(log, 'Kolorowy ułamek dąży do 1', limOf(v, t, rest), hit.label);
+            // [EN] S29: widać mnożenie i dzielenie przez u (sin(3x)/x = ⟦sin(3x)/(3x)⟧ · 3x/x) i na końcu 1 · reszta
+            // [EN] współczynnik p/q: p idzie do licznika, q do mianownika (15x/(2x), nie 15x/2/x)
+            var pc = K.R(hit.c.n), qc = K.R(hit.c.d), restTxt = C.show(rest), tail = limHead(v, t) + bracket + ' · ';
+            var cuN = fold(C.cMul(C.num(pc), u)), cuD = fold(C.cMul(C.num(qc), fr.D));
+            var mid = up ? (isOne(cuD) ? null : C.paren(cuN) + '/' + grp(cuD))
+                : C.paren(fold(C.cMul(C.num(qc), fr.N))) + '/' + grp(fold(C.cMul(C.num(pc), u)));
+            var showMid = mid && mid !== restTxt && bracket.replace(/[⟦⟧]/g, '') !== C.show(e);
+            line(log, 'Korzystamy ze znanej granicy', 'u = ' + uText + ' → 0:  ' + (showMid ? limHead(v, t) + C.show(e) + ' = ' + tail + mid + ' = ' : '') + tail + restTxt, hit.label);
+            line(log, 'Kolorowy ułamek dąży do 1', C.hasVar(rest, v) ? limOf(v, t, rest) : tail + restTxt + ' = 1 · ' + restTxt + ' = ' + restTxt, hit.label);
             return limitOf(rest, v, t, log, depth);
         }
     };

@@ -174,7 +174,9 @@
         [/^Potęga e$/, 'Liczba $e$ do coraz większej potęgi rośnie bez końca, a do coraz bardziej ujemnej spada do 0.'],
         [/^Pilnujemy znaku dla \w → −∞$/, (s) => /√\(.²\)/.test(s.math) ? 'Tu zmienna jest ujemna, więc wyciągając ją spod pierwiastka, piszemy przed nim minus.'
             : 'To przygotowanie do następnego kroku: tam przed nawias trafi $\\sqrt{-x}$.'],
-        [/^Korzystamy ze znanej granicy$/, 'Dopasowujemy wyrażenie do kształtu ze wzoru, nie zmieniając jego wartości.'],
+        [/^Korzystamy ze znanej granicy$/, (s) => /:  lim\([^)]*\) [^⟦]* = /.test(s.math)
+            ? 'Chcę, żeby w kolorowym ułamku obok funkcji stało to samo wyrażenie co pod nią, więc mnożę i dzielę przez to wyrażenie. Wartość się nie zmienia.'
+            : 'Dopasowujemy wyrażenie do kształtu ze wzoru, nie zmieniając jego wartości.'],
         [/^Kolorowy ułamek dąży do 1$/, 'Kolorowa część wyrażenia dąży do 1, więc w iloczynie zostaje sama reszta.'],
         [/^Liczę pochodne licznika i mianownika$/, (s) => / · \(.*\)′/.test(s.math) ? 'Każdą pochodną biorę z tablicy, a przy funkcji złożonej mnożę jeszcze przez pochodną środka.'
             : 'Liczę osobno pochodną licznika i pochodną mianownika, wzory biorę z tablicy pochodnych.'],

@@ -28,10 +28,17 @@
         // na początku same litery/polecenia (bez cyfr, nawiasów, \\frac, \\sqrt), potem _{x \\to …} — to zawsze granica
         // resztka etykiety „(b)” z lewej krawędzi ramki: zapis nie zaczyna się od ) , * ! . : ani spacji LaTeX-a
         // (model czyta ją jako „\\, ) , , *”, „! )”, „\\_ )”); samotne | tylko tuż przed głową granicy
-        const head = latex.replace(/^(?:\s|[),*!.:;]|\\[,;:! _])+/, '')
+        // etykieta podpunktu przed wzorem: „(a)”, „b)”, „( \\operatorname{a} )” (zgłoszenie 2026-11-29, PDF z zadaniami)
+        let head = latex.replace(/^\s*(?:\(\s*)?(?:\\(?:operatorname\*?|mathrm|text)\s*\{\s*[a-h]\s*\}|[a-h])\s*\)\s*(?:\\[ ,;:!]\s*)*(?=\\(?:lim|operatorname|mathop|mathrm|underset|frac|sqrt|left|int)(?![a-zA-Z])|lim)/, '')
+            .replace(/^(?:\s|[),*!.:;]|\\[,;:! _])+/, '')
             .replace(/^\|(?=[\s\\{]*(?:\\lim|\\mathop|\\operatorname|\\mathrm|operatorname|\\underset))/, '')
             .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}*~\\a-zA-Z]{0,60}?[\s}]*(?=_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, '\\lim')
             .replace(/^\\lim\s*_[\s,]+\{/, '\\lim_{').replace(/^\s*\\mathop\s*(?=\\underset)/, '');
+        // model gubi zamykający nawias przy cienkim „)” na końcu: \\left( … \\right. albo urwane \\right → \\right)
+        const opens = (head.match(/\\left\s*\(/g) || []).length, closes = (head.match(/\\right\s*\)/g) || []).length;
+        // \\right. = model skończył (pewne); urwane \\right mogło uciąć np. wykładnik — odczyt niepewny (cut), do pola po zgodzie
+        let cut = false;
+        if (opens > closes && /\\right\s*\.?\s*$/.test(head)) { cut = !/\\right\s*\.\s*$/.test(head); head = head.replace(/\\right\s*\.?\s*$/, '\\right)'); }
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
@@ -149,7 +156,7 @@
             let depth = 0;
             for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
             if (depth) fail('nawiasy');
-            return unsure ? { expr: s, uncertain: true } : { expr: s };
+            return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
 
