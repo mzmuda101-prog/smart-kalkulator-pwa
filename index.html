@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.06.06"></script>
+    <script src="js/theme-init.js?v=v1.06.07"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.06.06" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.06.06" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.06.07" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.06.07" data-phase="head"></script>
 </head>
 
 <body>
@@ -136,19 +136,19 @@
     [EN] Tab Navigation
     ============================================================ -->
     <nav class="tab-nav" role="tablist">
-        <button class="tab-btn active" data-tab="calculator" role="tab" aria-selected="true">
+        <button class="tab-btn active" data-tab="calculator" role="tab" id="tab-calculator" aria-controls="panel-calculator" aria-selected="true">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-calc"/></svg></span> Standard
         </button>
-        <button class="tab-btn" data-tab="komenda" role="tab" aria-selected="false">
+        <button class="tab-btn" data-tab="komenda" role="tab" id="tab-komenda" aria-controls="panel-komenda" aria-selected="false">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg></span> Komenda
         </button>
-        <button class="tab-btn" data-tab="warsztat" role="tab" aria-selected="false">
+        <button class="tab-btn" data-tab="warsztat" role="tab" id="tab-warsztat" aria-controls="panel-warsztat" aria-selected="false">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-wrench"/></svg></span> Warsztat
         </button>
-        <button class="tab-btn" data-tab="constants" role="tab" aria-selected="false">
+        <button class="tab-btn" data-tab="constants" role="tab" id="tab-constants" aria-controls="panel-constants" aria-selected="false">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-braces"/></svg></span> Moje Stałe
         </button>
-        <button class="tab-btn" data-tab="podrecznik" role="tab" aria-selected="false">
+        <button class="tab-btn" data-tab="podrecznik" role="tab" id="tab-podrecznik" aria-controls="panel-podrecznik" aria-selected="false">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-graduation"/></svg></span> Podręcznik
         </button>
     </nav>
@@ -159,7 +159,7 @@
     <main class="panels">
 
         <!-- ==================== PANEL: Standard Calculator ==================== -->
-        <section id="panel-calculator" class="panel active" role="tabpanel">
+        <section id="panel-calculator" class="panel active" role="tabpanel" aria-labelledby="tab-calculator">
             <div class="card">
                 <div class="calc-workspace-bar">
                     <span class="calc-workspace-mode">Standard</span>
@@ -263,7 +263,7 @@
         </section>
 
         <!-- ==================== PANEL: Komenda (merged Engineering + Graph) ==================== -->
-        <section id="panel-komenda" class="panel" role="tabpanel">
+        <section id="panel-komenda" class="panel" role="tabpanel" aria-labelledby="tab-komenda">
 
             <!-- Card 1: Command input -->
                 <details class="command-panel card" name="accordion1" id="komendaInputCard">
@@ -364,7 +364,7 @@
         </section>
 
         <!-- ==================== PANEL: Warsztat ==================== -->
-        <section id="panel-warsztat" class="panel" role="tabpanel">
+        <section id="panel-warsztat" class="panel" role="tabpanel" aria-labelledby="tab-warsztat">
 
             <p class="ws-intro">Praktyczne przeliczniki do prac w domu, remontu, ogrodu i warsztatu. Sekcja 1: policz pole powierzchni, a potem ile materiału je pokryje.</p>
             <!-- Wyszukiwarka przeliczników: tytuł + słowa kluczowe (data-ws-keywords) + etykiety pól. -->
@@ -970,7 +970,7 @@
         </section>
 
         <!-- ==================== PANEL: My Constants ==================== -->
-        <section id="panel-podrecznik" class="panel" role="tabpanel" aria-label="Podręcznik">
+        <section id="panel-podrecznik" class="panel" role="tabpanel" aria-labelledby="tab-podrecznik" aria-label="Podręcznik">
             <div class="hb">
                 <input type="search" id="hbSearch" class="hb-search" placeholder="Szukaj: delta, pochodna, procent…"
                     aria-label="Szukaj w podręczniku" autocomplete="off" enterkeyhint="search">
@@ -979,7 +979,7 @@
             </div>
         </section>
 
-        <section id="panel-constants" class="panel" role="tabpanel">
+        <section id="panel-constants" class="panel" role="tabpanel" aria-labelledby="tab-constants">
             <div class="card">
                 <div class="card-header"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></span> Dodaj stałą</div>
                 <div class="const-form" id="constForm">
@@ -1459,35 +1459,35 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.06.06" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.06.06"></script>
-    <script defer src="js/cursor-hint.js?v=v1.06.06"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.06.06"></script>
-    <script defer src="js/money-decimal.js?v=v1.06.06"></script>
-    <script defer src="js/numeric-eval.js?v=v1.06.06"></script>
-    <script defer src="js/data-tables.js?v=v1.06.06"></script>
-    <script defer src="js/format-pl.js?v=v1.06.06"></script>
-    <script defer src="js/pl-fold.js?v=v1.06.06"></script>
-    <script defer src="js/smart-parser.js?v=v1.06.06"></script>
-    <script defer src="js/smart-quantity.js?v=v1.06.06"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.06.06"></script>
-    <script defer src="js/synonyms.js?v=v1.06.06"></script>
-    <script defer src="js/math-steps.js?v=v1.06.06"></script>
-    <script defer src="js/math-calculus.js?v=v1.06.06"></script>
-    <script defer src="js/math-limits.js?v=v1.06.06"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.06.06"></script>
-    <script defer src="js/step-formulas.js?v=v1.06.06"></script>
-    <script defer src="js/handbook.js?v=v1.06.06"></script>
-    <script defer src="js/step-why.js?v=v1.06.06"></script>
-    <script defer src="js/formula-keys.js?v=v1.06.06"></script>
-    <script defer src="js/hint-rules.js?v=v1.06.06"></script>
-    <script defer src="js/model-store.js?v=v1.06.06"></script>
-    <script defer src="js/formula-ocr.js?v=v1.06.06"></script>
-    <script defer src="js/notepad-format.js?v=v1.06.06"></script>
-    <script defer src="js/notepad-engine.js?v=v1.06.06"></script>
-    <script defer src="command-definitions.js?v=v1.06.06"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.06.06"></script>
-    <script defer src="app.js?v=v1.06.06"></script>
+    <script src="js/cache-bust.js?v=v1.06.07" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.06.07"></script>
+    <script defer src="js/cursor-hint.js?v=v1.06.07"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.06.07"></script>
+    <script defer src="js/money-decimal.js?v=v1.06.07"></script>
+    <script defer src="js/numeric-eval.js?v=v1.06.07"></script>
+    <script defer src="js/data-tables.js?v=v1.06.07"></script>
+    <script defer src="js/format-pl.js?v=v1.06.07"></script>
+    <script defer src="js/pl-fold.js?v=v1.06.07"></script>
+    <script defer src="js/smart-parser.js?v=v1.06.07"></script>
+    <script defer src="js/smart-quantity.js?v=v1.06.07"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.06.07"></script>
+    <script defer src="js/synonyms.js?v=v1.06.07"></script>
+    <script defer src="js/math-steps.js?v=v1.06.07"></script>
+    <script defer src="js/math-calculus.js?v=v1.06.07"></script>
+    <script defer src="js/math-limits.js?v=v1.06.07"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.06.07"></script>
+    <script defer src="js/step-formulas.js?v=v1.06.07"></script>
+    <script defer src="js/handbook.js?v=v1.06.07"></script>
+    <script defer src="js/step-why.js?v=v1.06.07"></script>
+    <script defer src="js/formula-keys.js?v=v1.06.07"></script>
+    <script defer src="js/hint-rules.js?v=v1.06.07"></script>
+    <script defer src="js/model-store.js?v=v1.06.07"></script>
+    <script defer src="js/formula-ocr.js?v=v1.06.07"></script>
+    <script defer src="js/notepad-format.js?v=v1.06.07"></script>
+    <script defer src="js/notepad-engine.js?v=v1.06.07"></script>
+    <script defer src="command-definitions.js?v=v1.06.07"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.06.07"></script>
+    <script defer src="app.js?v=v1.06.07"></script>
 </body>
 
 </html>

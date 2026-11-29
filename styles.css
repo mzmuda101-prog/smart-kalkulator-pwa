@@ -751,7 +751,7 @@
         }
         .calc-expression::placeholder {
             color: var(--text-muted);
-            opacity: 0.75;
+            opacity: 1; /* [EN] audyt S12: przy 0,75 kontrast spadał do 3,4:1 */
         }
         .calc-expression:focus {
             color: var(--calc-expr-text-focus, var(--calc-expr-text, var(--text)));
@@ -1667,17 +1667,21 @@
         .history-confirm-btn.yes { background: var(--danger); color: var(--text-on-accent); }
         .history-confirm-btn.yes:active { background: var(--danger-hover); }
         .history-confirm-btn.no { background: var(--border); color: var(--text); }
+        /* [EN] audyt 2026-11-29 (S03): długi wpis — działanie na całą szerokość, wynik i przyciski w drugim wierszu
+           (flex-wrap), słowa łamane tylko między słowami; krótki wpis wygląda jak dawniej (jeden wiersz). */
+        .history-item .history-item-content { flex-wrap: wrap; row-gap: 4px; }
         .history-item .expr {
-            flex: 1;
+            flex: 1 1 auto; /* [EN] podstawa = naturalna szerokość: krótkie w jednym wierszu z wynikiem, długie na całą szerokość */
             min-width: 0;
-            overflow-wrap: anywhere;
+            overflow-wrap: break-word;
         }
         .history-item .result {
-            flex-shrink: 0;
+            flex: 0 1 auto;
+            margin-left: auto;
             font-weight: 700;
             color: var(--primary);
             overflow-wrap: anywhere;
-            max-width: 42%;
+            max-width: 100%;
             text-align: right;
         }
         /* ── Historia: szukanie + przypnij + kopiuj ── */
@@ -1708,6 +1712,7 @@
         }
         .history-item-actions {
             flex: 0 0 auto;
+            margin-left: auto; /* [EN] S03: po zawinięciu przyciski zostają przy prawej krawędzi */
             display: flex;
             gap: 2px;
             align-items: center;
@@ -5554,7 +5559,12 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
         border: 1px solid var(--border); border-radius: 16px;
         background: var(--card-bg);
         box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
+        /* [EN] audyt R10: arkusz wyrasta z dolnego paska (wejście), zamykanie bez ruchu */
+        transform-origin: bottom center;
+        transition: opacity 160ms ease-out, transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
     }
+    @starting-style { .tools-sheet:not([hidden]) { opacity: 0; transform: translateY(8px) scale(0.97); } }
+    @media (prefers-reduced-motion: reduce) { .tools-sheet:not([hidden]) { transition: none; } }
     .tools-sheet-item {
         display: flex; align-items: center; gap: 12px;
         min-height: 56px; padding: 8px 12px;
@@ -6048,3 +6058,14 @@ body.settings-open .settings-modal { transition: transform 0.24s cubic-bezier(0.
 .update-banner-icon { margin-right: -4px; }
 button > .ui-icon + * { margin-left: 0; }
 summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-secondary); }
+
+/* Audyt 2026-11-29, drobne: reakcja przełączników układu (D13), ciemny motyw bez jasnego różu (W16), większe pola wyboru (S11). */
+.calc-layout-toggle, .calc-keys-toggle { transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1); }
+.calc-layout-toggle:active, .calc-keys-toggle:active { transform: scale(0.97); background: var(--primary-light); }
+[data-theme="dark"] .history-clear-btn:not(:disabled):active,
+[data-theme="dark"] .btn-danger:active { background: rgba(239, 68, 68, 0.18); }
+@media (pointer: coarse) { .settings-check input[type="checkbox"], .const-unit-dim input[type="checkbox"] { width: 20px; height: 20px; } }
+/* W23: pasek nad klawiaturą notatnika i menu kontekstowe — wyczuwalne wciśnięcie, nie tylko bladą zmianą tła */
+.np-kb-btn, .np-ctx-btn { transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background-color 100ms ease; }
+.np-kb-btn:active, .np-ctx-btn:active { transform: scale(0.94); }
+@media (prefers-reduced-motion: reduce) { .np-kb-btn:active, .np-ctx-btn:active, .calc-layout-toggle:active, .calc-keys-toggle:active { transform: none; } }
