@@ -984,7 +984,10 @@
                             var numE = expandExpr(cAdd(a1, a2)), denE = expandExpr(cMul(D1, D2));
                             var check2 = cMul(numE, cPow(denE, neg(ONE)));
                             if (show(check2) === show(e) || Math.abs(evalExpr(check2, { x: 1.37, t: 1.37, u: 1.37 }) - evalExpr(e, { x: 1.37, t: 1.37, u: 1.37 })) < 1e-9)
-                                common = ' = (' + top + ')/(' + show(cMul(D1, D2)) + ')' + (function () { var q = paren(numE) + '/(' + show(denE) + ')', np = function (x) { return x.replace(/[()]/g, ''); }; return np(q) === np(show(e)) ? '' : ' = ' + q; })();
+                                // [EN] S123: nawiasy w liczniku otwarte, mianownik wymnożony — zanim liczby się zredukują
+                                var neg2 = a2s[0] === '−', openTop = show(expandExpr(a1)) + (neg2 ? (expandExpr(cNeg(a2)).length === 1 ? ' − ' + show(expandExpr(cNeg(a2))) : ' − (' + show(expandExpr(cNeg(a2))) + ')') : ' + ' + show(expandExpr(a2)));
+                                var openRow = openTop.replace(/\s/g, '') !== top.replace(/\s/g, '') ? ' = (' + openTop + ')/(' + show(denE) + ')' : '';
+                                common = ' = (' + top + ')/(' + show(cMul(D1, D2)) + ')' + openRow + (function () { var q = paren(numE) + '/(' + show(denE) + ')', np = function (x) { return x.replace(/[()]/g, ''); }; return np(q) === np(show(e)) ? '' : ' = ' + q; })();
                         }
                     }
                 } catch (x2) { common = ''; }
@@ -998,6 +1001,14 @@
                 for (var j = i + 1; j < rowsD.length && TRIV.test(rowsD[j]); j++);
                 return !(j < rowsD.length && SUMD.test(rowsD[j]));
             }).map(function (r) { return r.replace(SUMD, '$1 = $2'); });
+            // [EN] S123: (ln|x − 1|)′ = 1/(x − 1) · (x − 1)′ i osobno (x − 1)′ = 1 → jeden wiersz z wynikiem
+            rowsD = rowsD.reduce(function (acc, r, i, all) {
+                if (acc.skip === i) return acc;
+                var m = /^(.*) = (.*) · (\(([^()]*)\)′)$/.exec(r), nx = all[i + 1], nm = nx && /^(\([^()]*\)′) = (−?\d+)$/.exec(nx);
+                if (m && nm && nm[1] === m[3]) { acc.out.push(r + ' = ' + m[2] + ' · ' + nm[2] + (nm[2] === '1' ? ' = ' + m[2] : '')); acc.skip = i + 1; }
+                else acc.out.push(r);
+                return acc;
+            }, { out: [], skip: -1 }).out;
         } catch (x) { rowsD = []; }
         if (rowsD.length > 99) rowsD = []; // shortcut: bardzo długie sprawdzenie zostaje jednym wierszem, rozwinąć przy przeglądzie ucznia
         steps.push({ label: 'Sprawdzenie', math: (rowsD.length ? rowsD.join('\n') + '\n' : '') + '(' + show(F) + ')′ = ' + show(e) + ' ✓' });

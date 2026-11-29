@@ -542,8 +542,9 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S161: (1/2)x w podstawieniu', has(M(f, 0), '⟦(1/2)x + (1/3)⦃(x − 1)⦄⟧ = 2'), M(f, 0).map(x => x.math));
     ok('S161: 1/2 · 14/5 + (1/3)y', has(M(f, 1), '1/2 · 14/5 + (1/3)y = 2'), M(f, 1).map(x => x.math));
     ok('S161: dzielenie ułamków rozpisane', has(M(f, 1), 'x = (7/3) : (5/6) = 7/3 · 6/5 = 42/15 = 14/5'), M(f, 1).map(x => x.math));
-    ok('S161: Cramer z ułamkami', has(M(f, 2), 'x = (−7/3) : (−5/6) = 7/3 · 6/5 = 42/15 = 14/5') && has(M(f, 2), 'y = (−3/2) : (−5/6) = 3/2 · 6/5 = 18/10 = 9/5'), M(f, 2).map(x => x.math));
-    ok('S161: dziesiętne przez ułamki', has(M(d, 1), 'x = 4/1,75 = 4 : (7/4) = 4 · 4/7 = 16/7') && has(M(d, 2), 'x = −4/(−1,75) = 4 : (7/4) = 4 · 4/7 = 16/7'), M(d, 2).map(x => x.math));
+    ok('S161: Cramer z ułamkami', has(M(f, 2), 'x = (−7/3) : (−5/6) = (7/3) : (5/6) = 7/3 · 6/5 = 42/15 = 14/5') && has(M(f, 2), 'y = (−3/2) : (−5/6) = (3/2) : (5/6) = 3/2 · 6/5 = 18/10 = 9/5'), M(f, 2).map(x => x.math));
+    ok('S166: y = 14/5 − 5/5 przy wstawianiu', has(M(f, 0), 'y = (14/5) − 1 = 14/5 − 5/5 = 9/5'), M(f, 0).map(x => x.math));
+    ok('S161: dziesiętne przez ułamki', has(M(d, 1), 'x = 4/1,75 = 4 : 1,75 = 4 : (7/4) = 4 · 4/7 = 16/7') && has(M(d, 2), 'x = −4/(−1,75) = 4/1,75 = 4 : 1,75 = 4 : (7/4) = 4 · 4/7 = 16/7'), M(d, 2).map(x => x.math));
     ok('S161: 1,75 = 7/4 przed mnożeniem', has(M(d, 0), '1,75 = 7/4, więc mnożę przez 4/7'), M(d, 0).map(x => x.math));
     ok('S161: całkowite bez zmian', has(M('rozwiąż 2x + 3y = 7, x - y = 1', 2), 'x = −10/(−5) = 2'));
     ok('S161: x/2 → (1/2)x to nie przenoszenie', M(f, 0)[1].label === 'Zapisuję ułamki przy niewiadomych jako liczby' && M(f, 0)[1].formula.id === 'liczba-przy-x' && S.run('rozwiąż x = 2y, x + y = 9').explain.steps[1].label === 'Porządkuję równania', M(f, 0)[1]);

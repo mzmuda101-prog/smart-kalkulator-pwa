@@ -67,6 +67,9 @@
             ? 'Odwracam kolejność w mianowniku, bo zaraz pomnożę przez sprzężenie: $(a-b)(a+b)=a^{2}-b^{2}$. Stąd minus z przodu.'
             : (() => { // [EN] S166: minus wyciągnięty z licznika albo z mianownika — zdanie zgodne z krokiem
                 const m = /^(.*)\/(\(?[^/]*\)?[²³]?) = −(.*)\/(\(?[^/]*\)?[²³]?)$/.exec(_s.math);
+                // [EN] U05 (uczeń 2026-11-29): sam zapis lim −(40n³ + 1)/(…) bez „=” — minus wyszedł z licznika
+                const fromTop = !/ = /.test(_s.math) && /^−\(/.test(_s.math.replace(/^lim\([^)]*\) /, ''));
+                if (fromTop) return 'W liczniku same minusy, więc wyciągam jeden minus przed cały ułamek. Mianownik zostaje bez zmian.';
                 return m && m[2] === m[4] ? 'Wyłączam minus z licznika i stawiam go przed ułamkiem. Mianownik się nie zmienia.'
                     : 'Zmieniam znak na dole, żeby wyraz ze zmienną stał tam z plusem. Minus idzie na przód.';
             })()],

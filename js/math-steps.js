@@ -92,7 +92,10 @@
         var out = fmt(div(n, d), ctx), first = fmt(n, ctx) + (sep || '/') + fmtDen(d, ctx);
         if (isInt(n) && isInt(d)) return first.replace(/ /g, '') === out ? out : first + ' = ' + out;
         var an = n.n < 0n ? neg(n) : n, ad = d.n < 0n ? neg(d) : d, minus = (n.n < 0n) !== (d.n < 0n) ? '−' : '', par = function (q, t) { return isInt(q) && q.n >= 0n ? t : '(' + t + ')'; };
-        var dec = /,/.test(first), chain = dec ? [first, minus + par(an, fmt(an, {})) + ' : ' + par(ad, fmt(ad, {}))] : [par(n, fmt(n, {})) + ' : ' + par(d, fmt(d, {}))];
+        // [EN] S166: −4/(−1,75) = 4/1,75 (minusy się skracają) = 4 : 1,75 = 4 : (7/4) — zamiana 1,75 na 7/4 widoczna w miejscu
+        var dec = /,/.test(first), pd = function (q) { var t = fmt(q, ctx); return /^[\d,]+$/.test(t) ? t : '(' + t + ')'; };
+        var chain = dec ? [first, minus + pd(an) + '/' + pd(ad), minus + pd(an) + ' : ' + pd(ad), minus + par(an, fmt(an, {})) + ' : ' + par(ad, fmt(ad, {}))] : [par(n, fmt(n, {})) + ' : ' + par(d, fmt(d, {}))];
+        if (!dec && n.n < 0n && d.n < 0n) chain.push(par(an, fmt(an, {})) + ' : ' + par(ad, fmt(ad, {}))); // [EN] (−7/3) : (−5/6) = (7/3) : (5/6) — minusy się skracają
         var inv = div(ONE, ad), top = an.n * inv.n, bot = an.d * inv.d;
         chain.push(minus + fmt(an, {}) + ' · ' + fmt(inv, {}));
         if (bot > 1n && !isInt(an) && gcd(top, bot) > 1n) chain.push(minus + top + '/' + bot);
@@ -458,9 +461,25 @@
         var r = evalExact(n, {});
         return { k: 'num', v: r, paren: !first && r.n < 0n };
     }
+    // [EN] S166: 14/5 − 1 = 14/5 − 5/5 — wspólny mianownik widoczny, gdy ułamki mają różne mianowniki (tylko liczby całkowite)
+    function commonDenRow(text) {
+        var parts = text.split(/ ([+−]) /), terms = [];
+        for (var i = 0; i < parts.length; i += 2) {
+            var m = /^\(?(−?\d+)(?:\/(\d+))?\)?$/.exec(parts[i]);
+            if (!m) return null;
+            terms.push({ sg: i ? parts[i - 1] : '', n: Number(m[1].replace('−', '-')), d: Number(m[2] || 1) });
+        }
+        if (terms.length < 2 || terms.every(function (t) { return t.d === terms[0].d; })) return null;
+        var g = function (a, b) { while (b) { var r = a % b; a = b; b = r; } return a; };
+        var L = terms.reduce(function (a, t) { return a / g(a, t.d) * t.d; }, 1);
+        if (L > 1000) return null;
+        return terms.map(function (t) { var n = t.n * (L / t.d), body = (n < 0 ? '(−' + (-n) : String(n)) + '/' + L + (n < 0 ? ')' : ''); return (t.sg ? ' ' + t.sg + ' ' : '') + body; }).join('');
+    }
     function midValues(node, text, w) { // [EN] 2 · 3 + 3 · 2 = 6 + 6 = 12 (S147, układy)
         var rows = [text];
         if (node.k === 'add' || node.k === 'sub') try { var tv = show(termValues(node, true), {}), np = function (x) { return x.replace(/[()]/g, ''); }; if (np(tv) !== np(text) && tv !== w) rows.push(tv); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+        var cd = commonDenRow(rows[rows.length - 1]);
+        if (cd && cd !== w) rows.push(cd);
         if (rows[rows.length - 1] !== w) rows.push(w);
         return rows.join(' = ');
     }
@@ -1802,7 +1821,7 @@
             })() },
             { label: 'Podstawiam do ' + ord[1 - I] + ' równania', math: subst.replace(/^(.*?) = /, '⟦$1⟧ = ').replace(wrapped, '⦃' + wrapped + '⦄'), formula: { id: 'uklad-podstawianie' } } // [EN] S167: wyznaczone wyrażenie w tym samym kolorze
         ], inner(subst), [
-            { label: 'Wstawiam ' + O + ' = ' + fmt(oVal, ctx), math: W + ' = ' + back + (back === fmt(wVal, ctx) ? '' : ' = ' + fmt(wVal, ctx)) },
+            { label: 'Wstawiam ' + O + ' = ' + fmt(oVal, ctx), math: W + ' = ' + (back === fmt(wVal, ctx) ? back : midValues(plugIn(exprAst, O, oVal), back, fmt(wVal, ctx))) },
             check, { label: 'Odpowiedź', math: ans }
         ]);
         // ── przeciwne współczynniki: usuwam y (albo x, gdy już są przeciwne) ──
