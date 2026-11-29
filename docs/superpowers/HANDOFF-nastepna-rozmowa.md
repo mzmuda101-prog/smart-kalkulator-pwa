@@ -15,13 +15,16 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - v1.06.12: ściąga z działami (chipy, karty Start) i nowym szukaniem — `specs/2026-11-29-sciaga-dzialy-i-szukanie-design.md`;
   test `test/help-examples.js` liczy każdy przykład. Do sprawdzenia na telefonie; później ew. wariant B (ściąga + podręcznik razem).
   Znane drobne: w zakładce Komenda pierwsza z dwóch „Legend symboli” bez dopisku (druga ma „· wykresy”).
+- v1.06.14: skaner (zgłoszenie Mateusza, PDF): model gubi „)” po `\right` — `\right.` naprawiane, urwane `\right` = odczyt
+  niepewny („koniec mógł się uciąć”, po stuknięciu); etykieta „(a)”/„b)” przed wzorem pomijana (`js/latex-to-expr.js`).
+  Partia 3 tabeli skoków zaczęta: S29, S118 zrobione; S38, S43, S52-S54 były już naprawione. Dalej: S31, S39, S60-S117.
 - v1.06.13: **płynna szerokość jak w number-flow** — pigułka (chipy Notatnika, „Łącznie”, licznik historii) dochodzi
   od starej szerokości, treść przyczepiona do prawej (`flowWidth` w app.js, atrybut `data-nf-w`). Główny wynik bez zmian
   (wyrównany do prawej, bez tła — nic nie skacze). Do sprawdzenia na telefonie.
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
-## Nowe (2026-11-29, v1.06.10–13)
+## Nowe (2026-11-29, v1.06.10–14)
 - Toczenie cyfr także w chipach Notatnika (linie, sumy sekcji) i w rozpisaniu (pensja, VAT) — spec
   `specs/2026-11-29-toczenie-notatnik-rozpisanie-design.md`, test `test/e2e/number-roll.spec.js`.
 

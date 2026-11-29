@@ -581,5 +581,12 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S167: podstawianie — wyznaczone wyrażenie w kolorze', M('rozwiąż x + 2y = 5, 3x - y = 1').includes('x = ⦃5 − 2y⦄') && M('rozwiąż x + 2y = 5, 3x - y = 1').includes('⟦3⦃(5 − 2y)⦄ − y⟧ = 1'), M('rozwiąż x + 2y = 5, 3x - y = 1'));
     ok('S167: wyniki bez zmian', S.run('kroki 1/2 + 1/3').text === '5/6' && S.run('rozwiąż x + 2y = 5, 3x - y = 1').text === 'x = 1, y = 2');
 }
+// ── partia 3 (2026-11-29) ──
+{
+    const st = q => S.run(q).explain.steps, op = q => st(q).find(x => x.label === 'Opuszczam nawiasy');
+    ok('S118: (x − 3)² najpierw jako (x − 3)(x − 3)', (op('rozwiąż (x-3)^2=4') || {}).math === '(x − 3)(x − 3) = 4\nx² − 3x − 3x + 9 = 4', op('rozwiąż (x-3)^2=4'));
+    ok('S118: bez kwadratu bez zmian', !/\n/.test((op('rozwiąż 2(x+1)=6') || { math: '' }).math), op('rozwiąż 2(x+1)=6'));
+    ok('S118: wynik bez zmian', S.run('rozwiąż (x-3)^2=4').text === S.run('rozwiąż x^2-6x+5=0').text, S.run('rozwiąż (x-3)^2=4').text);
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

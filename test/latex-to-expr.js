@@ -48,6 +48,16 @@ const PAIRS = [
     ['\\mathop { l i m } _ { n \\to \\infty } \\, \\frac { n ^ { 2 } + 3 n + 4 } { 2 n ^ { 2 } + 5 n + 1 }', 'lim n→∞ (n^2+3n+4)/(2n^2+5n+1)'],
 ];
 for (const [l, e] of PAIRS) { const r = latexToExpr(l); ok(l, r.expr === e && !r.uncertain, r); }
+// Zgłoszenie Mateusza 2026-11-29 (PDF, „4 (a)”): model gubi zamykający nawias po \right i czyta etykietę „(a)”.
+for (const [l, e] of [
+    ['( \\operatorname { a } ) \\ \\operatorname* { l i m } _ { n \\to \\infty } \\left( \\sqrt { 3 n + 1 1 } - \\sqrt { 3 n + 2 } \\right.', 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))'],
+    ['b) \\lim_{n\\to\\infty}\\frac{2n+1}{6n+5}', 'lim n→∞ (2n+1)/(6n+5)'],
+]) { const r = latexToExpr(l); ok('zdjęcie Mateusza: ' + l, r.expr === e && !r.uncertain, r); }
+// urwane \\right (bez kropki): nawias dopisany, ale odczyt niepewny — koniec mógł się uciąć (np. wykładnik)
+{ const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left( \\sqrt { 3 n + 1 1 } - \\sqrt { 3 n + 2 } \\right ');
+  ok('urwane \\right: niepewny odczyt z „)”', r.expr === 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))' && r.uncertain && r.cut, r); }
+// nawias z prawej NIE dopisujemy, gdy \right. zamyka coś innego niż \left(
+{ const r = latexToExpr('\\left\\{ x \\right.'); ok('\\left\\{ … \\right. zostaje błędem (zgadujemy tylko nawias okrągły)', !!r.error, r); }
 // jeden nieznany znak (minus odczytany jako \|) nie odrzuca wzoru: „?” w zapisie + uncertain
 for (const [l, e] of [
     ['\\lim_{n\\to\\infty}\\left(\\frac{5n+7}{5n \\| 8}\\right)^{n}', 'lim n→∞ ((5n+7)/(5n ? 8))^n'],
@@ -63,8 +73,10 @@ for (const l of ['\\lim_{n\\to\\infty} \\foo f r a c n', '\\alpha+\\beta+\\gamma
     ok('śmieci → błąd: ' + l, typeof latexToExpr(l).error === 'string', latexToExpr(l));
 // indeks z \\to tylko po literach na początku: \\frac przed nim to nie głowa granicy
 ok('\\frac{1}{x}_{n\\to 1} nie staje się granicą', !/^lim/.test(latexToExpr('\\frac{1}{x}_{n\\to 1}').expr || ''), latexToExpr('\\frac{1}{x}_{n\\to 1}'));
-for (const l of ['\\begin{array}{l}x\\end{array}', '\\alpha', '\\| \\|', '\\frac{1}{', '\\lim_{n\\to\\infty}\\left(\\frac{n}{n+3}\\right', ''])
+for (const l of ['\\begin{array}{l}x\\end{array}', '\\alpha', '\\| \\|', '\\frac{1}{', ''])
     ok('błąd: ' + l, typeof latexToExpr(l).error === 'string', latexToExpr(l));
+// urwany odczyt nigdy nie idzie do pola po cichu: błąd albo niepewny (wykładnik mógł się uciąć)
+{ const r = latexToExpr('\\lim_{n\\to\\infty}\\left(\\frac{n}{n+3}\\right'); ok('urwane \\right nie po cichu', !!r.error || (r.uncertain && r.cut), r); }
 
 // ── zestaw: ta sama zmienna, cel i wartości ciała w punktach próbnych ──
 const split = s => { const m = /^lim\s*([a-z])\s*→\s*(\S+?)\s+(.*)$/.exec(s); return m && { v: m[1], at: m[2], body: m[3] }; };

@@ -535,20 +535,22 @@
     }
 
     /** Odczyt z „?” w miejscu nieznanego znaku: pokazujemy go i wstawiamy dopiero po „Wstaw i popraw”. */
-    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr) {
+    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, cut = false) {
         showError(u, '');
         u.error.classList.add('is-unsure');
-        const text = el('span', 'scanner-error-text', 'Odczytałem z niepewnym miejscem (?):');
+        // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
+        const text = el('span', 'scanner-error-text', cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):');
         text.append(el('span', 'scanner-error-expr', expr));
         u.error.append(text);
-        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Wstaw i popraw')); fix.type = 'button';
+        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', cut ? 'Wstaw i sprawdź' : 'Wstaw i popraw')); fix.type = 'button';
         fix.addEventListener('click', () => {
             const field = insertExpr(expr);
             closeDlg(u);
             if (!field) return;
             const at = expr.indexOf('?');
             field.focus();
-            field.setSelectionRange(at, at + 1); // zaznaczony „?” — wystarczy wpisać właściwy znak
+            if (at < 0) field.setSelectionRange(expr.length, expr.length); // ucięty koniec: kursor na końcu
+            else field.setSelectionRange(at, at + 1); // zaznaczony „?” — wystarczy wpisać właściwy znak
         });
         u.error.append(fix);
     }
@@ -573,7 +575,7 @@
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG }); // białe tło i skrawki: w workerze
             if (!done()) return;
             if (u.debug) showDebug(u.debug, res);
-            if (res && res.expr && !res.error && res.uncertain) showUnsure(u, res.expr); // do pola dopiero po stuknięciu
+            if (res && res.expr && !res.error && res.uncertain) showUnsure(u, res.expr, !!res.cut); // do pola dopiero po stuknięciu
             else if (res && res.expr && !res.error) {
                 insertExpr(res.expr);
                 if (!u.debug) closeDlg(u); // diagnostyka: okno zostaje, żeby było widać odczyt
