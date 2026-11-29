@@ -3,7 +3,7 @@
 //  — pojawia się dla wzorów, nie dla prostych działań i pieniędzy,
 //  — nie zmienia układu (wynik się nie zawija, klawisze się nie ruszają).
 // ============================================================
-const { test, expect } = require('playwright/test');
+const { test, expect, devices } = require('playwright/test');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -103,6 +103,31 @@ test('ustawienie „Zawsze więcej miejsca na wzór” (domyślnie włączone): 
   await setRoom(page, true);
   await page.waitForTimeout(600);
   expect((await geoOf(page)).disp[1]).toBe(z.disp[1]);
+});
+
+// Nagranie Mateusza 2026-11-29 (iPhone): bez „więcej miejsca” okienko wzoru bujało się 0 ↔ 8 ↔ 12 px co ~270 ms,
+// bo dopłatę mierzono w trakcie animacji wysokości. 414×852 odtwarzało to w Chromium.
+test.describe(() => {
+  // profil Androida: w Chromium z UA iPhone'a kod idzie inną ścieżką i błąd się nie odtwarza
+  test.use({ userAgent: devices['Pixel 7'].userAgent, viewport: { width: 414, height: 852 } });
+  test('bez „więcej miejsca”: okienko wzoru nie buja się (414×852)', async ({ page }) => {
+  await page.addInitScript(() => { // ustawienie wyłączone już przy starcie (jak u Mateusza), nie przełączane w trakcie
+    const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
+    s.calcFormulaRoomAlways = false; s.calcFormulaRoomDefaultV2 = true;
+    localStorage.setItem('matm0_settings', JSON.stringify(s));
+  });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, 'lim n→∞ (n/(n+3))^(2n)');
+  await expect(formula(page)).toBeVisible();
+  await page.waitForTimeout(1200);
+  const zmiany = await page.evaluate(() => new Promise(res => {
+    const row = document.getElementById('calcFormula').parentElement; let n = 0;
+    new MutationObserver(() => n++).observe(row, { attributes: true, attributeFilter: ['style'] });
+    setTimeout(() => res(n), 1500);
+  }));
+  expect(zmiany).toBe(0);
+  });
 });
 
 test('pusty ekran z miejscem na wzór: przykłady w dwóch rzędach, nic nie ucięte', async ({ page }) => {
