@@ -465,7 +465,9 @@
     function plugValues(n) { // [EN] każdy fragment bez dodawania → jedna liczba
         // [EN] S168: najpierw części: 3/(18 · (−2/3)) = 3/(−12), 3 · cos(0) = 3 · 1 (nie od razu wynik)
         var part = function (x) { return x && x.k !== 'num'; };
-        var split = n.k === 'div' ? part(n.a) || part(n.b) : n.k === 'fn' ? part(n.a) : n.k === 'mul' && ((n.a && n.a.k === 'fn') || (n.b && n.b.k === 'fn'));
+        // [EN] S135: 2 · (1/2)² = 2 · 1/4 — potęga ułamka liczona osobno przed mnożeniem
+        var fracPow = function (x) { if (!x || x.k !== 'pow') return false; var b = astValue(x.a); return !!b && b.d !== 1n; };
+        var split = n.k === 'div' ? part(n.a) || part(n.b) : n.k === 'fn' ? part(n.a) : n.k === 'mul' && ((n.a && n.a.k === 'fn') || (n.b && n.b.k === 'fn') || fracPow(n.a) || fracPow(n.b));
         if (!astHasSum(n) && n.k !== 'num' && !split) { var r = astValue(n); if (r) return astNum(r); }
         return n.a ? astMap(n, plugValues) : n;
     }
@@ -496,6 +498,8 @@
         if (d !== '' && / [+−] /.test(u)) u = '(' + u + ')'; // [EN] (x² + x + 1)/(x + 1), nie x² + x + 1/(x + 1)
         var dw = d === '' ? '' : /^[\w.]+$/.test(d) && !/^\d+[a-z]/.test(d) ? d : '(' + d + ')';
         var left = head + u + (dw ? '/' + dw : ''), steps = [left];
+        var pr = /^\((\d+) · (\d+)\)$/.exec(dw); // [EN] 2x/(3 · 2) = 2x/6
+        if (pr) steps.push(head + u + '/' + (Number(pr[1]) * Number(pr[2])));
         // [EN] wspólny dzielnik współczynników mianownika: 9x − 6 = 3(3x − 2)
         var terms = /^\d+$/.test(u) && /^[^()]+$/.test(d) ? d.split(/ [+−] /) : [];
         var cs = terms.map(function (x) { var m = /^(\d*)([a-z][a-z⁰¹²³⁴⁵⁶⁷⁸⁹]*)?$/.exec(x); return m ? Number(m[1] || (m[2] ? 1 : NaN)) : NaN; });
@@ -558,9 +562,29 @@
         });
         if (simp !== out[out.length - 1]) out.push(simp);
         var q2 = /^(−?)(\d+)\/\((\d+)√(\d+)\)$/.exec(out[out.length - 1]); // [EN] 12/(2√3) = 6/√3
-        if (q2 && Number(q2[2]) % Number(q2[3]) === 0) out.push(q2[1] + (Number(q2[2]) / Number(q2[3])) + '/√' + q2[4]);
+        if (q2) { // [EN] S142: wspólny dzielnik licznika i liczby przy pierwiastku: −6/(4√2) = −3/(2√2)
+            var ga = Number(q2[2]), gb = Number(q2[3]), gg = ga; for (var gy = gb; gy;) { var gr = gg % gy; gg = gy; gy = gr; }
+            if (gg > 1) out.push(q2[1] + (ga / gg) + (gb / gg === 1 ? '/√' + q2[4] : '/(' + (gb / gg) + '√' + q2[4] + ')'));
+        }
+        var q3 = /^(−?)(\d+)\/\((\d+)√(\d+)\)$/.exec(out[out.length - 1]); // [EN] −3/(2√2) = −3√2/(2√2 · √2) = −3√2/4
+        if (q3 && /√/.test(final)) {
+            out.push(q3[1] + (q3[2] === '1' ? '' : q3[2]) + '√' + q3[4] + '/(' + q3[3] + '√' + q3[4] + ' · √' + q3[4] + ')');
+            out.push(q3[1] + (q3[2] === '1' ? '' : q3[2]) + '√' + q3[4] + '/' + (Number(q3[3]) * Number(q3[4])));
+        }
+        // [EN] S142: 7√15/(15√7) = 7√15 · √7/(15√7 · √7) = 7√15 · √7/(15 · 7) — usuwanie niewymierności z pierwiastkiem na górze
+        var q4 = /^(−?)(\d*)√(\d+)\/\((\d+)\(?√(\d+)\)?\)$/.exec(out[out.length - 1]);
+        if (q4 && /√/.test(final)) {
+            out.push(q4[1] + q4[2] + '√' + q4[3] + '/(' + q4[4] + '√' + q4[5] + ')');
+            out.push(q4[1] + q4[2] + '√' + q4[3] + ' · √' + q4[5] + '/(' + q4[4] + '√' + q4[5] + ' · √' + q4[5] + ')');
+            out.push(q4[1] + q4[2] + '√' + q4[3] + ' · √' + q4[5] + '/(' + q4[4] + ' · ' + q4[5] + ')');
+        }
+        var q5 = /^(−?)√(\d+)\/√(\d+)$/.exec(out[out.length - 1]); // [EN] √7/√15 = √7 · √15/(√15 · √15) (S142)
+        if (q5 && /√/.test(final)) out.push(q5[1] + '√' + q5[2] + ' · √' + q5[3] + '/(√' + q5[3] + ' · √' + q5[3] + ')');
         var m = /^(−?)(\d*)\/√(\d+)$/.exec(out[out.length - 1]); // [EN] 1/√3 = √3/(√3 · √3) = √3/3: skąd √3 na górze
-        if (m && /√/.test(final)) out.push(m[1] + (m[2] === '1' ? '' : m[2]) + '√' + m[3] + '/(√' + m[3] + ' · √' + m[3] + ')');
+        if (m && /√/.test(final)) {
+            out.push(m[1] + (m[2] === '1' ? '' : m[2]) + '√' + m[3] + '/(√' + m[3] + ' · √' + m[3] + ')');
+            out.push(m[1] + (m[2] === '1' ? '' : m[2]) + '√' + m[3] + '/' + m[3]); // [EN] 7/√7 = 7√7/7 = √7 (S142)
+        }
         if (bare(out[out.length - 1]) !== bare(final)) out.push(final);
         return out;
     }
@@ -786,6 +810,11 @@
             if (e.length === 1 && e[0].fs.length === 1 && e[0].fs[0].b.k === 'sum' && K.eq(e[0].fs[0].e, ONE)) e = C.expandExpr(e); // [EN] (sum)/(sum): wyrazy z nawiasu
             e.forEach(function (t) {
                 var x; try { x = pullTerm(t, v, 1); } catch (err) { return; }
+                if (!C.isNumber(x.rest) && !K.eq(x.p, P) && !K.isZero(x.p) && !K.isInt(K.sub(P, x.p))) { // [EN] S139: 3n√(2 + 7/n²)/n^(5/4) = 3√(2 + 7/n²)/n^(1/4)
+                    var rt = C.show(x.rest), rm = /^(\d*)(.*)$/.exec(rt), qq = K.sub(P, x.p);
+                    if (/^[√∛∜]/.test(rm[2])) { frac = true; rows.push(rm[1] + pe(x.p) + rm[2] + '/' + pe(P) + ' = ' + rt + '/' + v + '^(' + K.fmt(P) + ' − ' + K.fmt(x.p) + ') = ' + rt + '/' + pe(qq)); }
+                    return;
+                }
                 if (!C.isNumber(x.rest) || K.eq(x.p, P) || K.isZero(x.p)) return; // [EN] sama liczba: c/nᵖ nie ma czego odejmować
                 if (!K.isInt(x.p) || !K.isInt(P)) frac = true;
                 var c = C.show(x.rest), q = K.sub(P, x.p);
@@ -855,8 +884,14 @@
                 });
                 divRows.push(whole + ' = ' + kt + u + '(' + parts.join('') + ') = ' + pulledText(v, sign, X));
             });
-            if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (alone ? pn : pn + '/' + pdWrapped) + (divRows.length ? '\n' + divRows.join('\n') : ''));
+            // [EN] S139: dzielenie potęg PRZED krokiem, który z niego korzysta, i do końca: 1/n^(1/2) = 1/√n
+            var ROOT = { '1/2': '√', '1/3': '∛', '1/4': '∜' };
+            expRows = expRows.map(function (r) {
+                var last = r.split(' = ').pop(), m = /^(.*?)([a-z])\^\((1\/[234])\)$/.exec(last);
+                return m ? r + ' = ' + m[1] + ROOT[m[3]] + m[2] : r;
+            });
             if (expRows.length) line(log, 'Dzielimy potęgi: odejmujemy wykładniki', expRows.join('\n'), 'potega-iloczynu');
+            if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (alone ? pn : pn + '/' + pdWrapped) + (divRows.length ? '\n' + divRows.join('\n') : ''));
             var q = K.sub(N.p, D.p);
             if (same && !K.isZero(N.p)) line(log, 'Skracamy ' + uText(v, sign, N.p), head + quotientText(N.rest, D.rest));
             var cval = C.cMul(N.c, C.cPow(D.c, K.neg(ONE)));
@@ -987,6 +1022,9 @@
                     if (f.b.k === 'sum' && hasFracTerm(f.b.s, v)) {
                         var c2 = combine(f.b.s), frac = C.cMul(c2.top, C.cPow(c2.D, K.neg(ONE)));
                         shown = C.show(f.b.s) + ' = ' + C.paren(c2.top) + '/' + grp(c2.D);
+                        // [EN] S166: 1 − 1/cos²x zapisane jako −(1/cos²x − 1) — minus widoczny, nie znika po drodze
+                        if (only.c.n < 0n) shown = C.show(fold(C.cNeg(f.b.s))) + ' = −(' + C.show(f.b.s) + ') = −' + C.paren(c2.top) + '/' + grp(c2.D)
+                            + ' = ' + C.paren(fold(C.cNeg(c2.top))) + '/' + grp(c2.D);
                         rest = C.cMul(rest, C.cPow(frac, f.e));
                     } else rest = C.cMul(rest, C.cPow(C.atomExpr(f.b), f.e));
                 });
@@ -1032,7 +1070,12 @@
             var lp = logParts(e), inner = C.num(ONE);
             lp.parts.forEach(function (p) { inner = C.cMul(inner, C.cPow(p.u, p.k)); });
             var combined = C.cFn(lp.kind.f, inner, lp.kind.base);
-            line(log, 'Łączymy logarytmy w jeden', limHead(v, t) + '⟦' + C.show(combined) + '⟧', 'log-iloraz');
+            // [EN] S159: najpierw zwykły iloraz ln((2n + 1)/(2n + 6)), dopiero potem postać silnika z 2(n + 3)
+            var naive = lp.parts.length === 2 && K.eq(lp.parts[0].k, ONE) && K.eq(lp.parts[1].k, K.neg(ONE))
+                ? fnName({ f: lp.kind.f, base: lp.kind.base && K.fmt(lp.kind.base) }) + '(' + C.paren(lp.parts[0].u) + '/' + grp(lp.parts[1].u) + ')' : '';
+            var shownC = C.show(combined), joinMath = naive && naive.replace(/[()\s]/g, '') !== shownC.replace(/[()\s]/g, '')
+                ? limHead(v, t) + '⟦' + naive + '⟧ = ' + limHead(v, t) + shownC : limHead(v, t) + '⟦' + shownC + '⟧';
+            line(log, 'Łączymy logarytmy w jeden', joinMath, 'log-iloraz');
             line(log, 'Liczymy osobno granicę wyrażenia pod logarytmem', limOf(v, t, inner)); // [EN] S143: logarytm znika z zapisu — mówimy dlaczego
             var inn = limitOf(inner, v, t, log, depth);
             if (inn.kind === 'inf') {
@@ -1051,7 +1094,20 @@
             if (res && lb && plainBase && !K.eq(res, ONE)) // [EN] S142: liczba jako potęga podstawy, log₂(8) = log₂(2³)
                 asPow = ' = ' + logHead + K.fmt(lb) + (K.isInt(res) && res.n >= 0n ? K.sup(res.n.toString()) : '^(' + K.fmt(res) + ')') + ')';
             if (!res && logText === '0') logText = logHead + '1) = 0'; // [EN] ln(1) silnik zwija od razu do 0
-            line(log, 'Logarytm jest ciągły', '→ ' + logText + asPow + (res ? ' = ' + C.show(resE) : ''));
+            // [EN] S159: 1/8 = 2⁻³ = (2²)^(−3/2) = 4^(−3/2) — skąd ułamkowy wykładnik przy podstawie 4
+            var powRow = '';
+            if (res && lb && plainBase && !K.isInt(res) && C.isNumber(inn.e)) {
+                var bN = Number(lb.n), qv = C.numberOf(inn.e);
+                for (var rr = 2; rr * rr <= bN && !powRow; rr++) {
+                    var pp = Math.round(Math.log(bN) / Math.log(rr));
+                    if (Math.pow(rr, pp) !== bN) continue;
+                    var mm = Math.round(Math.log(K.toNum(qv)) / Math.log(rr)), rp = K.powR(K.R(rr), Math.abs(mm));
+                    if (!K.eq(mm < 0 ? K.div(ONE, rp) : rp, qv)) continue;
+                    var sup = function (x) { return x < 0 ? '^(−' + (-x) + ')' : K.sup(String(x)); }; // [EN] 2^(−3): rysunek nie zna ⁻
+                    powRow = '\n' + K.fmt(qv) + ' = ' + rr + sup(mm) + ' = (' + rr + sup(pp) + ')^(' + K.fmt(res) + ') = ' + bN + '^(' + K.fmt(res) + ')';
+                }
+            }
+            line(log, 'Logarytm jest ciągły', '→ ' + logText + asPow + (res ? ' = ' + C.show(resE) : '') + powRow);
             return { kind: 'num', e: resE };
         }
     };
@@ -1124,11 +1180,26 @@
                 var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
                 var vals = [];
                 // [EN] S137: ab = ∛((n³ + 8n²)(n³ + 2n²)) = ∛(n⁶ + 2n⁵ + 8n⁵ + 16n⁴) = …, gdy a i b to same pierwiastki z sum
-                var under = function (x) { var f = x.length === 1 && K.eq(x[0].c, ONE) && x[0].fs.length === 1 ? x[0].fs[0] : null; return f && f.b.k === 'sum' && K.eq(f.e, K.R(1, 3)) && f.b.s.length > 1 ? f.b.s : null; };
+                // [EN] S166: liczba przed pierwiastkiem (b = ∛4∛(2n³ − n²)) zostaje z przodu: ab = ∛4∛((…)(…)) = ∛4∛(wymnożone)
+                var cubeOf = function (x) {
+                    if (x.length !== 1) return null;
+                    var sums = x[0].fs.filter(function (f) { return f.b.k === 'sum' && K.eq(f.e, K.R(1, 3)) && f.b.s.length > 1; });
+                    if (sums.length !== 1) return null;
+                    var rest = x[0].fs.filter(function (f) { return f !== sums[0]; });
+                    if (rest.some(function (f) { return C.hasVar([{ c: ONE, fs: [f] }], v) || f.b.k === 'sum'; })) return null;
+                    var pre = rest.length || !K.eq(x[0].c, ONE) ? C.show([{ c: x[0].c, fs: rest }]) : '';
+                    return { s: sums[0].b.s, pre: pre === '1' ? '' : pre };
+                };
+                var under = function (x) { var u = cubeOf(x); return u && !u.pre ? u.s : null; };
+                var ca = k === 3 && cubeOf(pair.A), cb = k === 3 && cubeOf(pair.B), abPre = ca && cb ? [ca.pre, cb.pre].filter(Boolean).join(' · ') : '';
                 var ua = k === 3 && under(pair.A), ub = k === 3 && under(pair.B);
-                var abVia = ua && ub ? '∛(' + grp(ua) + grp(ub) + ') = ∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
+                if (ca && cb && abPre) { ua = ca.s; ub = cb.s; }
+                var abVia = ua && ub ? abPre + '∛(' + grp(ua) + grp(ub) + ') = ' + abPre + '∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
                     .map(function (s1, i1) { return !i1 ? s1 : s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') + ') = ' : '';
-                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + (names[j] === 'ab' ? abVia : names[j] === 'a²' && ua ? '(∛(' + C.show(ua) + '))² = ' : names[j] === 'b²' && ub ? '(∛(' + C.show(ub) + '))² = ' : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
+                // [EN] S137: przy ∜ najpierw same a i b wstawione: a²b = (∜(…))² · ∜(…) = √(…) · ∜(…), (2n)³ = 8n³
+                var pw4 = function (x, p) { var t = C.show(x), w = /^([a-z]|\d+)$/.test(t) ? t : '(' + t + ')'; return p === 0 ? '' : p === 1 ? t : w + K.sup(String(p)); };
+                var via4 = function (j) { if (k !== 4) return ''; var t = [pw4(pair.A, k - 1 - j), pw4(pair.B, j)].filter(Boolean).join(' · '), r = C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))); return t.replace(/\s/g, '') === r.replace(/\s/g, '') ? '' : t + ' = '; };
+                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + via4(j) + (names[j] === 'ab' ? abVia : names[j] === 'a²' && ua && !abPre ? '(∛(' + C.show(ua) + '))² = ' : names[j] === 'b²' && ub && !abPre ? '(∛(' + C.show(ub) + '))² = ' : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
                 log && log.push({ label: 'Mnożymy przez sprzężenie', math: 'a = ' + aT + ',  b = ' + bT + '\n' + vals.join(abVia ? '\n' : ',  ') + '\n' + dText + ' = (⟦' + raw + '⟧)/' + grp(S),
                     formula: { id: CONJ_FORMULA[k], here: 'a = ' + aT + ', b = ' + bT } });
             }
@@ -1436,9 +1507,19 @@
                 return lead ? (out === '' || out === '−' ? out + '1' : out) : n > 1 ? '(' + out + ')' : out || '1';
             };
             var upText = sideText({ k: K.mul(e[0].c, upK.k), e: upK.e }, ups, true), dnText = sideText(dnK, downs, false);
-            line(log, 'Rozkładamy na czynniki', head + upText + '/' + dnText);
+            // [EN] S135: liczba wyłączona wcześniej i liczba z Hornera osobno: 3 · 2(x + 1/2) = 6(x + 1/2); 1/3 wraca do mianownika: 2x(…)/(3 · 2(…))
+            var cE = e[0].c, upShow = upText, dnShow = dnText;
+            if (!K.eq(cE, ONE) && cE.n > 0n && (cE.d === 1n || cE.n === 1n) && !(K.eq(upK.k, ONE) && K.eq(dnK.k, ONE))) {
+                var upRaw = sideText({ k: upK.k, e: upK.e }, ups, true), dnRaw = sideText(dnK, downs, false);
+                var unwrap = function (x) { return /^\((?:[^()]|\([^()]*\))*\)$/.test(x) ? x.slice(1, -1) : x; };
+                if (cE.d === 1n) upShow = K.fmt(cE) + ' · ' + upRaw;
+                else { upShow = upRaw; dnShow = '(' + cE.d + ' · ' + unwrap(dnRaw) + ')'; }
+            }
+            var same = (upShow + dnShow).replace(/[()\s]/g, '') === (upText + dnText).replace(/[()\s]/g, '');
+            var useShow = cE.d !== 1n && dnShow !== dnText; // [EN] 2x/(3 · 2) czytelniejsze niż (2/3)x/2
+            line(log, 'Rozkładamy na czynniki', head + upShow + '/' + dnShow + (same || useShow ? '' : ' = ' + head + upText + '/' + dnText));
             var out = M ? C.cMul(rest, C.cPow(xa, K.R(M))) : rest;
-            line(log, 'Skracamy (' + C.show(xa) + ')', cutChain(upText, dnText, '(' + C.show(xa) + ')', head, limOf(v, t, out)));
+            line(log, 'Skracamy (' + C.show(xa) + ')', cutChain(useShow ? upShow : upText, useShow ? dnShow : dnText, '(' + C.show(xa) + ')', head, limOf(v, t, out)));
             return limitOf(out, v, t, log, depth);
         }
     };
@@ -1703,7 +1784,10 @@
                 if (!direct && !signOnly && raw.replace(/[()\s]/g, '') !== simple.replace(/[()\s]/g, '')) forms.push(limOf(v, t, out));
                 var flat = function (x) { return x.replace(/[()\s]/g, ''); };
                 forms = forms.filter(function (x, i) { return !i || flat(x) !== flat(forms[i - 1]); });
-                line(log, "Reguła de l'Hospitala", H + '⟦(' + C.showInner(fr.N) + ')′/(' + C.showInner(fr.D) + ')′⟧', 'lhospital');
+                // [EN] S166: liczba z mianownika przechodzi do licznika jawnie: (…)/(3x² · …) = ((…)/3)/(x² · …), zanim liczymy pochodne
+                var asIs = limOf(v, t, e).slice(H.length), asNd = '(' + C.show(fr.N) + ')/(' + C.show(fr.D) + ')';
+                var moved = /\/\d+$/.test(C.show(fr.N)) && flat(asIs) !== flat(asNd) ? asIs + ' = ' + asNd + '\n' : '';
+                line(log, "Reguła de l'Hospitala", moved + H + '⟦(' + C.showInner(fr.N) + ')′/(' + C.showInner(fr.D) + ')′⟧', 'lhospital');
                 // [EN] S134: pochodne osobnym krokiem z własnym dymkiem (tablica / złożona / potęga), reguła ma swój
                 var dFid = cN || cD ? 'pochodna-zlozona' : /[a-z]{2,}\(/.test(C.show(fr.N) + C.show(fr.D)) ? 'tablica-pochodnych' : 'pochodna-potegi';
                 var tabRules = [].concat(cN && cN.rules || [], cD && cD.rules || []);
