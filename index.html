@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.06.03"></script>
+    <script src="js/theme-init.js?v=v1.06.04"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.06.03" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.06.03" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.06.04" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.06.04" data-phase="head"></script>
 </head>
 
 <body>
@@ -75,6 +75,23 @@
             <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
             <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/></symbol>
             <symbol id="i-percent" viewBox="0 0 24 24"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol>
+            <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></symbol>
+            <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+            <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></symbol>
+            <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7h2a5.5 5.5 0 0 0 5.5-5.5C22 6 17.5 2 12 2z"/><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/></symbol>
+            <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></symbol>
+            <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></symbol>
+            <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5A6 6 0 1 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/></symbol>
+            <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></symbol>
+            <symbol id="i-triangle" viewBox="0 0 24 24"><path d="M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/></symbol>
+            <symbol id="i-slope" viewBox="0 0 24 24"><path d="M3 20h18M3 20 21 6M15 20a5 5 0 0 0-1.6-3.7"/></symbol>
+            <symbol id="i-setsquare" viewBox="0 0 24 24"><path d="M3 21V3l18 18z"/><path d="M7 17v-5l5 5z"/></symbol>
+            <symbol id="i-bucket" viewBox="0 0 24 24"><path d="M5 9h14l-1.6 11.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8z"/><path d="M8 9a4 4 0 0 1 8 0"/></symbol>
+            <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.7-6L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.7 6L3 16M8 16H3v5"/></symbol>
+            <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></symbol>
+            <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+            <symbol id="i-hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
         </defs>
     </svg>
 
@@ -147,7 +164,7 @@
                 <div class="calc-workspace-bar">
                     <span class="calc-workspace-mode">Standard</span>
                     <span class="calc-workspace-live">Wynik aktualizuje się na żywo</span>
-                    <!-- Przełącznik układu: klawisze ↔ „zdanie najpierw” (to samo co ⚙️ → Układ kalkulatora). -->
+                    <!-- Przełącznik układu: klawisze ↔ „zdanie najpierw” (to samo co Ustawienia → Układ kalkulatora). -->
                     <button class="calc-layout-toggle no-haptic" type="button" aria-pressed="false"></button>
                     <!-- Klawiatura „Wzory” ↔ kalkulator (plan 2026-11-22, etap 2b); stan w STATE.settings.calcKeys -->
                     <button class="calc-keys-toggle no-haptic" type="button" aria-pressed="false">Wzory</button>
@@ -250,7 +267,7 @@
 
             <!-- Card 1: Command input -->
                 <details class="command-panel card" name="accordion1" id="komendaInputCard">
-                    <summary><span class="icon">⌨️</span> Komenda</summary>
+                    <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span> Komenda</summary>
 
                     <div class="input-group">
                         <div id="graphCmdModeBadge" class="cmd-mode-badge">
@@ -279,8 +296,8 @@
                     </div>
 
                     <div class="komenda-actions">
-                        <button class="btn btn-primary" id="graphDrawBtn" type="button">▶ Uruchom</button>
-                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button">📋 Ściąga</button>
+                        <button class="btn btn-primary" id="graphDrawBtn" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> Uruchom</button>
+                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-book"/></svg> Ściąga</button>
                     </div>
 
                     
@@ -288,7 +305,7 @@
 
             <!-- Card 3: Zakres widoku (ukryty dla komend podziału, widoczny dla wykresów) -->
             <details class="command-panel card" id="komendaViewCard">
-                <summary><span class="icon">🧭</span> Zakres widoku osi x/y</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-compass"/></svg></span> Zakres widoku osi x/y</summary>
                 <div class="input-row">
                     <div class="input-group">
                         <label for="graphXMin">X od</label>
@@ -323,7 +340,7 @@
             <!-- Card 2: Canvas -->
             <div class="card komenda-graph-card">
                 <div class="card-header">
-                    <span class="icon">🎨</span> Wizualizacja
+                    <span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-palette"/></svg></span> Wizualizacja
                     <span class="zoom-controls">
                         <button class="zoom-btn no-haptic" id="graphZoomOutBtn" type="button" aria-label="Pomniejsz">−</button>
                         <span class="zoom-label" id="graphZoomLabel">100%</span>
@@ -359,11 +376,11 @@
             <p class="ws-search-empty" id="wsSearchEmpty" hidden>Nic nie pasuje. Spróbuj innego słowa, np. „beton” albo „prąd”.</p>
 
             <!-- ---- Sekcja 3: Rozmieszczenie i rozstaw ---- -->
-            <h2 class="ws-section-title"><span class="ws-section-icon">📏</span> Rozmieszczenie i rozstaw</h2>
+            <h2 class="ws-section-title"><span class="ws-section-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-ruler"/></svg></span> Rozmieszczenie i rozstaw</h2>
 
             <!-- Tool 3A: Rozstaw na długości (przeniesiony Kreator podziału) -->
             <details class="section-panel card" data-ws-keywords="podział rozstaw słupki deski listwy otwory wiercenie co ile odstęp" id="kreatorPanel">
-                <summary><span class="icon">📏</span> Rozstaw na długości</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-ruler"/></svg></span> Rozstaw na długości</summary>
 
                 <div class="input-group">
                     <label>Jednostka</label>
@@ -433,14 +450,13 @@
                 <div class="kreator-preview" id="kreatorPreview" aria-hidden="true"></div>
                 <div class="kreator-preview-info" id="kreatorPreviewInfo"></div>
 
-                <button class="btn btn-primary kreator-apply-btn" id="kreatorApplyBtn" type="button">
-                    ▶ Pokaż wynik na canvasie
+                <button class="btn btn-primary kreator-apply-btn" id="kreatorApplyBtn" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> Pokaż wynik na canvasie
                 </button>
             </details>
 
             <!-- Tool 3B: Siatka (2D) -->
             <details class="section-panel card" data-ws-keywords="siatka punkty kafelki płytki wkręty kołki raster">
-                <summary><span class="icon">🔲</span> Siatka punktów (2D)</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-grid"/></svg></span> Siatka punktów (2D)</summary>
 
                 <div class="input-group">
                     <label>Jednostka</label>
@@ -496,11 +512,11 @@
             </details>
 
             <!-- ---- Sekcja 1: Powierzchnie i pokrycia ---- -->
-            <h2 class="ws-section-title"><span class="ws-section-icon">📐</span> Powierzchnie i pokrycia</h2>
+            <h2 class="ws-section-title"><span class="ws-section-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-setsquare"/></svg></span> Powierzchnie i pokrycia</h2>
 
             <!-- Tool 1A: Pole powierzchni -->
             <details class="section-panel card" data-ws-keywords="pole metraż m2 ściana podłoga pokój działka powierzchnia" name="accordion2">
-                <summary><span class="icon">📐</span> Pole powierzchni</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-setsquare"/></svg></span> Pole powierzchni</summary>
 
                 <div class="input-group">
                     <label>Kształt</label>
@@ -575,7 +591,7 @@
 
             <!-- Tool 1B: Ilość materiału / pokrycie -->
             <details class="section-panel card" data-ws-keywords="farba malowanie litry wydajność panele płytki tynk klej puszki opakowania">
-                <summary><span class="icon">🪣</span> Ilość materiału (pokrycie)</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-bucket"/></svg></span> Ilość materiału (pokrycie)</summary>
 
                 <div class="input-group">
                     <label>Pole do pokrycia (m²)</label>
@@ -627,11 +643,11 @@
             </details>
 
             <!-- ---- Sekcja 2: Objętości i wypełnienia ---- -->
-            <h2 class="ws-section-title"><span class="ws-section-icon">🧱</span> Objętości i wypełnienia</h2>
+            <h2 class="ws-section-title"><span class="ws-section-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-box"/></svg></span> Objętości i wypełnienia</h2>
 
             <!-- Tool 2A: Objętość -->
             <details class="section-panel card" data-ws-keywords="objętość beton wylewka ziemia piasek żwir kubatura m3 litry">
-                <summary><span class="icon">📦</span> Objętość</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-box"/></svg></span> Objętość</summary>
 
                 <div class="input-group">
                     <label>Bryła</label>
@@ -705,11 +721,11 @@
             </details>
 
             <!-- ---- Sekcja 4: Spadki, kąty i poziomy ---- -->
-            <h2 class="ws-section-title"><span class="ws-section-icon">🪜</span> Spadki, kąty i poziomy</h2>
+            <h2 class="ws-section-title"><span class="ws-section-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-slope"/></svg></span> Spadki, kąty i poziomy</h2>
 
             <!-- Tool 4A: Spadek / nachylenie -->
             <details class="section-panel card" data-ws-keywords="spadek nachylenie procent stopnie dach rynna rampa kąt">
-                <summary><span class="icon">📐</span> Spadek / nachylenie</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-setsquare"/></svg></span> Spadek / nachylenie</summary>
 
                 <div class="input-group">
                     <label>Co masz?</label>
@@ -737,7 +753,7 @@
 
             <!-- Tool 4B: Kąt prosty (Pitagoras) -->
             <details class="section-panel card" data-ws-keywords="pitagoras kąt prosty przekątna trójkąt 3-4-5 winkiel">
-                <summary><span class="icon">🔺</span> Kąt prosty (Pitagoras)</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-triangle"/></svg></span> Kąt prosty (Pitagoras)</summary>
 
                 <div class="input-group">
                     <label>Co liczysz?</label>
@@ -764,7 +780,7 @@
 
             <!-- Tool 4C: Pole widzenia (kamera / czujnik / reflektor) -->
             <details class="section-panel card" data-ws-keywords="kamera fov obiektyw ogniskowa czujnik monitoring zasięg">
-                <summary><span class="icon">📷</span> Pole widzenia (kamera / czujnik)</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-camera"/></svg></span> Pole widzenia (kamera / czujnik)</summary>
 
                 <div class="input-row">
                     <div class="input-group">
@@ -810,11 +826,11 @@
             </details>
 
             <!-- ---- Sekcja 5: Moc, prąd i koszt zużycia ---- -->
-            <h2 class="ws-section-title"><span class="ws-section-icon">⚡</span> Moc, prąd i koszt zużycia</h2>
+            <h2 class="ws-section-title"><span class="ws-section-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-zap"/></svg></span> Moc, prąd i koszt zużycia</h2>
 
             <!-- Tool 5A: Moc / prąd / napięcie (Ohm) -->
             <details class="section-panel card" data-ws-keywords="moc prąd napięcie wat amper wolt ohm bezpiecznik">
-                <summary><span class="icon">⚡</span> Moc / prąd / napięcie</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-zap"/></svg></span> Moc / prąd / napięcie</summary>
 
                 <div class="input-group">
                     <label>Co masz?</label>
@@ -841,7 +857,7 @@
 
             <!-- Tool 5B: Koszt energii -->
             <details class="section-panel card" data-ws-keywords="koszt prąd kwh rachunek zużycie energia urządzenie">
-                <summary><span class="icon">💡</span> Koszt energii</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-bulb"/></svg></span> Koszt energii</summary>
 
                 <div class="input-row">
                     <div class="input-group">
@@ -871,7 +887,7 @@
 
             <!-- Tool 5C: Spadek napięcia na kablu -->
             <details class="section-panel card" data-ws-keywords="kabel przewód przekrój spadek napięcia długość mm2 elektryka">
-                <summary><span class="icon">🔌</span> Spadek napięcia na kablu</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-plug"/></svg></span> Spadek napięcia na kablu</summary>
 
                 <div class="input-group">
                     <label>Materiał żyły</label>
@@ -916,11 +932,11 @@
             </details>
 
             <!-- ---- Sekcja 6: Przeliczniki i zaokrąglenia ---- -->
-            <h2 class="ws-section-title"><span class="ws-section-icon">🔄</span> Przeliczniki i zaokrąglenia</h2>
+            <h2 class="ws-section-title"><span class="ws-section-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-refresh"/></svg></span> Przeliczniki i zaokrąglenia</h2>
 
             <!-- Tool 6A: Przelicznik jednostek -->
             <details class="section-panel card" data-ws-keywords="przelicznik jednostki cale cm stopy mile zaokrąglenie konwersja">
-                <summary><span class="icon">🔄</span> Przelicznik jednostek</summary>
+                <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-refresh"/></svg></span> Przelicznik jednostek</summary>
 
                 <div class="input-group">
                     <label>Kategoria</label>
@@ -965,7 +981,7 @@
 
         <section id="panel-constants" class="panel" role="tabpanel">
             <div class="card">
-                <div class="card-header"><span class="icon">➕</span> Dodaj stałą</div>
+                <div class="card-header"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></span> Dodaj stałą</div>
                 <div class="const-form" id="constForm">
                     <div class="const-form-row">
                         <input type="text" id="constName" placeholder="Nazwa (np. Cena stali)" maxlength="40"
@@ -979,7 +995,7 @@
                         <input type="checkbox" id="constUnitDimensionless" checked>
                         <span>Jednostka <strong>bezwymiarowa</strong> (licznik, np. <code>os.</code>, <code>szt.</code>) — dotyczy dodawania samej j.m.</span>
                     </label>
-                    <button class="btn btn-primary" id="addConstBtn" style="margin-top:10px">💾 Zapisz stałą</button>
+                    <button class="btn btn-primary" id="addConstBtn" style="margin-top:10px"><svg class="ui-icon" aria-hidden="true"><use href="#i-save"/></svg> Zapisz stałą</button>
                     <p style="margin-top:8px;font-size:.8rem;color:var(--text-muted);line-height:1.45">
                         Wpisz samą <strong>j.m.</strong> bez wartości (np. <code>os.</code>), by dodać własną jednostkę —
                         jedzie z liczbą i sumuje się z samą sobą (<code>3 os. + 2 os.</code> = 5 os.).<br>
@@ -991,10 +1007,10 @@
             </div>
 
             <div class="card">
-                <div class="card-header"><span class="icon">📊</span> Moje Stałe</div>
+                <div class="card-header"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-chart"/></svg></span> Moje Stałe</div>
                 <ul class="const-list" id="constList">
                     <li class="empty-state">
-                        <div class="icon">📭</div>
+                        <div class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-inbox"/></svg></div>
                         <p>Brak zdefiniowanych stałych</p>
                     </li>
                 </ul>
@@ -1058,7 +1074,7 @@
         </div>
         <ul class="history-list" id="historyList">
             <li class="empty-state">
-                <div class="icon">📝</div>
+                <div class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-notes"/></svg></div>
                 <p>Brak historii — zacznij liczyć!</p>
             </li>
         </ul>
@@ -1121,7 +1137,7 @@
                     <p class="help-command" data-command="Zaliczka od Ani 200 zł"><span class="help-pair"><code>Zaliczka / rabat / zwrot / bon …</code></span> odejmuje się od sumy (pokazane jako „− 200 zł”); <code>+</code> przed kwotą = dodaj</p>
                     <p>Zwykła linia tekstu (np. <code>kupić prezent</code>) <strong>nie</strong> dzieli sum — tylko nagłówek.</p>
                     <p class="help-command" data-command="razem(usd)"><span class="help-pair"><code>razem(jednostka)</code><span class="help-sep">·</span><code>półsuma(jednostka)</code></span> ręczna jednostka sumy → też <code>@razem</code></p>
-                    <p><code>razem</code> dziedziczy jednostkę, gdy wszystkie pozycje mają tę samą (zł + zł → <code>720 zł</code>, też w <code>razem / 4</code>). Wyłączysz w ⚙️.</p>
+                    <p><code>razem</code> dziedziczy jednostkę, gdy wszystkie pozycje mają tę samą (zł + zł → <code>720 zł</code>, też w <code>razem / 4</code>). Wyłączysz w Ustawieniach.</p>
                     <p>Gdy jakaś linia z liczbą nie ma wyniku, <code>razem</code> dostaje <strong>„!”</strong> — dymek mówi, które linie pominęło. Wiersz z samym <code>razem</code> ma kreskę nad sobą, <code>suma wszystkiego</code> — podwójną.</p>
                 </section>
                 <section>
@@ -1133,17 +1149,17 @@
                 </section>
                 <section>
                     <h4>Jednostki i waluty (notatnik)</h4>
-                    <p class="help-command" data-command="115pln×10os"><span class="help-pair"><code>cena×ilość</code></span> miks bez spacji — w ⚙️ <strong>Pierwsza jednostka wygrywa</strong></p>
+                    <p class="help-command" data-command="115pln×10os"><span class="help-pair"><code>cena×ilość</code></span> miks bez spacji — w Ustawieniach <strong>Pierwsza jednostka wygrywa</strong></p>
                     <p class="help-command" data-command="10 pln × 5 km"><span class="help-pair"><code>a jedn. × b jedn.</code></span> wynik w jednostce pierwszej</p>
                     <p><strong>Waluty</strong> nie przeliczają się same: <code>razem(usd)</code> + <code>@razem × k</code> zostaje w USD. Konwersja jawnie:</p>
                     <p class="help-command" data-command="@razem na zł"><span class="help-pair"><code>@razem na jedn.</code><span class="help-sep">·</span><code>kwota waluta na waluta</code></span> przelicz dopiero gdy chcesz</p>
-                    <p>Nieznane słowa (<code>os</code>, <code>szt</code>) = liczniki bezwymiarowe. W ⚙️: <strong>zachowawczo</strong> (proza bez wyniku) lub <strong>pełne auto</strong>.</p>
+                    <p>Nieznane słowa (<code>os</code>, <code>szt</code>) = liczniki bezwymiarowe. W Ustawieniach: <strong>zachowawczo</strong> (proza bez wyniku) lub <strong>pełne auto</strong>.</p>
                 </section>
                 <section>
                     <h4>Edycja i widok</h4>
                     <p>Zaznaczanie wielu linii jak w zwykłym edytorze. Zaznacz tekst — pasek formatowania (B/I/U…). Przytrzymaj — systemowe Kopiuj/Wytnij.</p>
                     <p><strong>Skróty:</strong> <kbd>⌘/Ctrl</kbd>+<kbd>B</kbd> pogrubienie · <kbd>⌘/Ctrl</kbd>+<kbd>I</kbd> kursywa · <kbd>⌘/Ctrl</kbd>+<kbd>U</kbd> podkreślenie · <kbd>⌘/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> przekreślenie (na zaznaczonym tekście).</p>
-                    <p><strong>⋯</strong> → <strong>Same wyniki (zwiń działania)</strong>: wiersz pokazuje sam wynik (kliknij, by edytować). Na stałe — w ⚙️. Tytuł notatki: dotknij nagłówka.</p>
+                    <p><strong>⋯</strong> → <strong>Same wyniki (zwiń działania)</strong>: wiersz pokazuje sam wynik (kliknij, by edytować). Na stałe — w Ustawieniach. Tytuł notatki: dotknij nagłówka.</p>
                     <p><strong>Przykład: wyjazd</strong> — gotowy szablon do nauki (jednostki, <code>razem(usd)</code>, <code>@razem</code>): przycisk pod pustą notatką albo <strong>⋯</strong> → <strong>Wstaw przykład: wyjazd</strong>.</p>
                 </section>
                 <section>
@@ -1177,7 +1193,7 @@
         aria-labelledby="npTitleBtn" aria-hidden="true" inert>
         <div class="np-head">
             <button class="np-head-btn" id="npListBtn" type="button" aria-label="Lista notatek" title="Notatki"><span class="np-list-btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-list"/></svg></span></button>
-            <button type="button" id="npTitleBtn" class="np-title-btn" aria-label="Tytuł notatki — dotknij, by zmienić">📝 Notatnik</button>
+            <button type="button" id="npTitleBtn" class="np-title-btn" aria-label="Tytuł notatki — dotknij, by zmienić">Notatnik</button>
             <input type="text" id="npTitleInput" class="np-title-input" hidden maxlength="80" aria-label="Edytuj tytuł notatki" autocomplete="off">
             <button class="np-head-btn" id="npVarsBtn" type="button" aria-label="Zmienne w notatce" title="Zmienne" aria-expanded="false" aria-controls="npVarsPanel" hidden><svg class="ui-icon" aria-hidden="true"><use href="#i-braces"/></svg></button>
             <button class="np-head-btn" id="npNewBtn" type="button" aria-label="Nowa notatka" title="Nowa notatka"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
@@ -1431,7 +1447,7 @@
     [EN] Update banner — graceful PWA update prompt
     ============================================================ -->
     <div class="update-banner" id="updateBanner" role="status" aria-hidden="true" inert>
-        <span class="update-banner-text">🔄 Dostępna nowa wersja</span>
+        <svg class="ui-icon update-banner-icon" aria-hidden="true"><use href="#i-refresh"/></svg><span class="update-banner-text">Dostępna nowa wersja</span>
         <button class="update-banner-btn" id="updateBannerBtn" type="button">Odśwież</button>
         <button class="update-banner-close" id="updateBannerClose" type="button" aria-label="Zamknij">✕</button>
     </div>
@@ -1443,35 +1459,35 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.06.03" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.06.03"></script>
-    <script defer src="js/cursor-hint.js?v=v1.06.03"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.06.03"></script>
-    <script defer src="js/money-decimal.js?v=v1.06.03"></script>
-    <script defer src="js/numeric-eval.js?v=v1.06.03"></script>
-    <script defer src="js/data-tables.js?v=v1.06.03"></script>
-    <script defer src="js/format-pl.js?v=v1.06.03"></script>
-    <script defer src="js/pl-fold.js?v=v1.06.03"></script>
-    <script defer src="js/smart-parser.js?v=v1.06.03"></script>
-    <script defer src="js/smart-quantity.js?v=v1.06.03"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.06.03"></script>
-    <script defer src="js/synonyms.js?v=v1.06.03"></script>
-    <script defer src="js/math-steps.js?v=v1.06.03"></script>
-    <script defer src="js/math-calculus.js?v=v1.06.03"></script>
-    <script defer src="js/math-limits.js?v=v1.06.03"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.06.03"></script>
-    <script defer src="js/step-formulas.js?v=v1.06.03"></script>
-    <script defer src="js/handbook.js?v=v1.06.03"></script>
-    <script defer src="js/step-why.js?v=v1.06.03"></script>
-    <script defer src="js/formula-keys.js?v=v1.06.03"></script>
-    <script defer src="js/hint-rules.js?v=v1.06.03"></script>
-    <script defer src="js/model-store.js?v=v1.06.03"></script>
-    <script defer src="js/formula-ocr.js?v=v1.06.03"></script>
-    <script defer src="js/notepad-format.js?v=v1.06.03"></script>
-    <script defer src="js/notepad-engine.js?v=v1.06.03"></script>
-    <script defer src="command-definitions.js?v=v1.06.03"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.06.03"></script>
-    <script defer src="app.js?v=v1.06.03"></script>
+    <script src="js/cache-bust.js?v=v1.06.04" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.06.04"></script>
+    <script defer src="js/cursor-hint.js?v=v1.06.04"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.06.04"></script>
+    <script defer src="js/money-decimal.js?v=v1.06.04"></script>
+    <script defer src="js/numeric-eval.js?v=v1.06.04"></script>
+    <script defer src="js/data-tables.js?v=v1.06.04"></script>
+    <script defer src="js/format-pl.js?v=v1.06.04"></script>
+    <script defer src="js/pl-fold.js?v=v1.06.04"></script>
+    <script defer src="js/smart-parser.js?v=v1.06.04"></script>
+    <script defer src="js/smart-quantity.js?v=v1.06.04"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.06.04"></script>
+    <script defer src="js/synonyms.js?v=v1.06.04"></script>
+    <script defer src="js/math-steps.js?v=v1.06.04"></script>
+    <script defer src="js/math-calculus.js?v=v1.06.04"></script>
+    <script defer src="js/math-limits.js?v=v1.06.04"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.06.04"></script>
+    <script defer src="js/step-formulas.js?v=v1.06.04"></script>
+    <script defer src="js/handbook.js?v=v1.06.04"></script>
+    <script defer src="js/step-why.js?v=v1.06.04"></script>
+    <script defer src="js/formula-keys.js?v=v1.06.04"></script>
+    <script defer src="js/hint-rules.js?v=v1.06.04"></script>
+    <script defer src="js/model-store.js?v=v1.06.04"></script>
+    <script defer src="js/formula-ocr.js?v=v1.06.04"></script>
+    <script defer src="js/notepad-format.js?v=v1.06.04"></script>
+    <script defer src="js/notepad-engine.js?v=v1.06.04"></script>
+    <script defer src="command-definitions.js?v=v1.06.04"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.06.04"></script>
+    <script defer src="app.js?v=v1.06.04"></script>
 </body>
 
 </html>

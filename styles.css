@@ -6036,3 +6036,9 @@ body.settings-open .settings-modal { transition: transform 0.24s cubic-bezier(0.
 
 /* Tekst tylko dla czytnika ekranu (audyt 2026-11-29, S13: wynik czytany raz, po skończeniu pisania). */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Ikony SVG zamiast emoji (audyt 2026-11-29, W02/W05/S10): rozmiar jak dawny znak. */
+.icon > .ui-icon, .ws-section-icon > .ui-icon { width: 1em; height: 1em; vertical-align: -0.125em; }
+.update-banner-icon { margin-right: -4px; }
+button > .ui-icon + * { margin-left: 0; }
+summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-secondary); }
