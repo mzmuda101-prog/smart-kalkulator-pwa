@@ -192,7 +192,7 @@
             {
                 title: 'Równania i algebra — krok po kroku',
                 items: [
-                    { prose: 'Wynik ma przycisk <code>Kroki</code>, a <code>=</code> otwiera całe rozwiązanie. Liczy dokładnie, na ułamkach.' },
+                    { prose: 'Wynik ma przycisk <code>Kroki</code>, który otwiera całe rozwiązanie; <code>=</code> wstawia wynik do pola, żeby liczyć dalej (w Ustawieniach można wrócić do „<code>=</code> od razu otwiera kroki”). Liczy dokładnie, na ułamkach.' },
                     { syntax: 'rozwiąż równanie', syntaxAlt: 'solve equation', command: 'rozwiąż 3(x - 2) = x + 4', yields: 'x = 5', description: 'liniowe; samo równanie też działa' },
                     { syntax: 'rozwiąż kwadratowe', syntaxAlt: 'solve quadratic', command: 'rozwiąż x^2 - 5x + 6 = 0', yields: 'x₁ = 2, x₂ = 3', description: 'przez wyróżnik Δ' },
                     { syntax: 'rozwiąż wielomian', command: 'rozwiąż x^3 - 6x^2 + 11x - 6 = 0', yields: 'x₁ = 1, x₂ = 2, x₃ = 3', description: 'gdy ma pierwiastek wymierny' },
