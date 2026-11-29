@@ -1,4 +1,4 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.08)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.09)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (lista niżej). Kod zaczynaj dopiero po decyzji Mateusza.
 
@@ -10,6 +10,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   3/(9x − 6), 3/(18 · (−2/3)), drobne), resztki **S166** (ab z ∛4, ułamki w układach e045-e049, trójka z mianownika
   przy x − tg x), części **S135, S137, S139** (potęgi ułamkowe, iloczyny), **S142** (−6/(2√8), 7/√7), **S159**
   (1/8 = 4^(−3/2), 2n + 6 = 2(n + 3)), **S123** resztki. Status każdego wiersza w ostatniej kolumnie `skoki-tabela.md`.
+- **Następny krok (ustalone z Mateuszem): większe etapy w NOWEJ rozmowie.** Propozycja: najpierw przebudowa ściągi.
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi,
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
@@ -23,7 +24,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - **Do sprawdzenia na iPhonie Mateusza:** przeciąganie szuflad, siła wciśnięcia klawiszy (0,95), szybsze cyfry przy pisaniu.
 - v1.06.05–07: uchwyt szuflady łatwy do chwycenia, S170, S171 zamknięte; Historia: długie wpisy w dwóch wierszach (S03);
   arkusz Narzędzia z ruchem (R10); drobne z audytu (D13, S11, S12, S15, W16, W23).
-- v1.06.08: etap „=” jak w kalkulatorze zrobiony (`specs/2026-11-29-rowna-sie-jak-kalkulator-design.md`). Do sprawdzenia na telefonie.
+- v1.06.08–09: etap „=” jak w kalkulatorze zrobiony, plus przytrzymane „=” puszczone na klawiszu = kroki (`specs/2026-11-29-rowna-sie-jak-kalkulator-design.md`). Do sprawdzenia na telefonie.
 - Zostało z audytu (osobne decyzje): układ długich linii w Notatniku (S04, uwaga na mechanizm kursora), systemowy rozmiar tekstu (S09),
   układ poziomy (D10), porządek tokenów `:root` (dwie warstwy, W17). Globalnego `touchmove` nie ruszać.
 
