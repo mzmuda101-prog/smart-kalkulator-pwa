@@ -817,12 +817,16 @@
             var root = K.sqrtExact(delta);
             if (!root) return null;
             var r1 = div(sub(neg(b), root), mul(R(2), a)), r2 = div(add(neg(b), root), mul(R(2), a));
+            // [EN] S31: rozkład mianownika po szkolnemu (wzór, suma i iloczyn, delta); kolejność nawiasów jak w nim
+            var sf = K.schoolFactor ? K.schoolFactor(q, v, {}) : null, pre0 = eq(a, ONE) ? '' : fmt(a) + ' · ';
+            if (sf && sf.text === pre0 + paren(cSub(x, num(r2))) + paren(cSub(x, num(r1)))) { var sw = r1; r1 = r2; r2 = sw; }
             var A = div(add(mul(n1, r1), n0), mul(a, sub(r1, r2))), B = div(add(mul(n1, r2), n0), mul(a, sub(r2, r1)));
             var f1 = cSub(x, num(r1)), f2 = cSub(x, num(r2));
             // [EN] skąd A i B (raport E, C2): rozkład mianownika, równość liczników, wstawienie pierwiastków
             var aPre = eq(a, ONE) ? '' : fmt(a) + ' · ', numText = show(polyExpr([n0, n1], v));
             var times = function (k, L) { return eq(k, ONE) ? L : eq(k, neg(ONE)) ? '−' + L : (isInt(k) ? fmt(k) : '(' + fmt(k) + ')') + L; };
-            line(log, 'Rozkładam mianownik', show(polyExpr(q, v)) + ' = ' + aPre + paren(f1) + paren(f2));
+            if (sf && sf.text === aPre + paren(f1) + paren(f2)) sf.steps.forEach(function (st) { if (log) log.push(Object.assign({}, st, { label: st.label + ' w mianowniku' })); });
+            else line(log, 'Rozkładam mianownik', show(polyExpr(q, v)) + ' = ' + aPre + paren(f1) + paren(f2));
             var numE = polyExpr([n0, n1], v), den = aPre + paren(f1) + paren(f2);
             line(log, 'Zapisuję ułamki proste', paren(numE) + '/(' + den + ') = A/' + (aPre ? '(' + aPre + paren(f1) + ')' : paren(f1)) + ' + B/' + paren(f2)
                 + '\n' + numText + ' = ' + aPre + 'A' + paren(f2) + ' + ' + aPre + 'B' + paren(f1));

@@ -17,7 +17,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   Znane drobne: w zakładce Komenda pierwsza z dwóch „Legend symboli” bez dopisku (druga ma „· wykresy”).
 - v1.06.14: skaner (zgłoszenie Mateusza, PDF): model gubi „)” po `\right` — `\right.` naprawiane, urwane `\right` = odczyt
   niepewny („koniec mógł się uciąć”, po stuknięciu); etykieta „(a)”/„b)” przed wzorem pomijana (`js/latex-to-expr.js`).
-  Partia 3 tabeli skoków zaczęta: S29, S118 zrobione; S38, S43, S52-S54 były już naprawione. Dalej: S31, S39, S60-S117.
+  Partia 3 tabeli skoków zaczęta: S29, S118 (v1.06.14), S31 (v1.06.15) zrobione; S38, S43, S52-S54 były już naprawione. Dalej: S39 (kolejność czynników w pochodnych), S60-S117.
 - v1.06.13: **płynna szerokość jak w number-flow** — pigułka (chipy Notatnika, „Łącznie”, licznik historii) dochodzi
   od starej szerokości, treść przyczepiona do prawej (`flowWidth` w app.js, atrybut `data-nf-w`). Główny wynik bez zmian
   (wyrównany do prawej, bez tła — nic nie skacze). Do sprawdzenia na telefonie.
