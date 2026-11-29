@@ -1856,7 +1856,8 @@
         var frac = function (n, d) { return quotSteps(n, d, ctx); };
         var crSteps = head.concat([
             { label: 'Liczę wyznacznik główny W', math: 'W = ' + d2(A.a, A.b, B.a, B.b), formula: { id: 'cramer', here: 'a₁ = ' + fmt(A.a, ctx) + ', b₁ = ' + fmt(A.b, ctx) + ', a₂ = ' + fmt(B.a, ctx) + ', b₂ = ' + fmt(B.b, ctx) } },
-            { label: 'Liczę W' + X + ' i W' + Y, math: 'W' + X + ' = ' + d2(A.c, A.b, B.c, B.b) + '\nW' + Y + ' = ' + d2(A.a, A.c, B.a, B.c) },
+            // [EN] S170/U09: podpisane liczby z prawej strony i która kolumna idzie na ich miejsce
+            { label: 'Liczę W' + X + ' i W' + Y, math: 'c₁ = ' + fmt(A.c, ctx) + ',  c₂ = ' + fmt(B.c, ctx) + '\nW' + X + ' = ' + d2(A.c, A.b, B.c, B.b) + '\nW' + Y + ' = ' + d2(A.a, A.c, B.a, B.c) },
             { label: 'Dzielę przez W', math: X + ' = ' + frac(wx, det) + '\n' + Y + ' = ' + frac(wy, det) },
             check, { label: 'Odpowiedź', math: ans, final: true }
         ]);

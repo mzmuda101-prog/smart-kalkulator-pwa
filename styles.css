@@ -1500,7 +1500,13 @@
             border-radius: 999px;
             background: var(--drawer-handle-bg);
             margin: 0 auto 12px;
+            position: relative;
+            flex-shrink: 0;
+            cursor: grab;
         }
+        /* [EN] uwaga Mateusza 2026-11-29: za cienką belkę nie dało się chwycić — niewidoczny pas ok. 200 × 39 px,
+           sięga 12 px ponad krawędź szuflady i do nagłówka (przeciąganie: _drawerDragClose w app.js) */
+        .drawer-handle::before { content: ""; position: absolute; left: -80px; right: -80px; top: -22px; bottom: -12px; }
         .history-header {
             display: flex;
             justify-content: space-between;

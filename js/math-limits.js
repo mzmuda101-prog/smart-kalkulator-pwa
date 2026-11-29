@@ -358,6 +358,17 @@
                 return m;
             });
         }
+        // [EN] S170/U06: √8 = √(4 · 2) = 2√2, gdy dalej w rachunku stoi uproszczony pierwiastek; 2√2 · √2 = 2 · 2 = 4
+        if (/^→/.test(math)) {
+            math.replace(/(?<![\d∛∜])√(\d+)(?![\d(])/g, function (m, n0) {
+                var k = Number(n0), a = 1;
+                for (var d = Math.floor(Math.sqrt(k)); d > 1; d--) if (k % (d * d) === 0) { a = d; break; }
+                var b = k / (a * a);
+                if (a > 1 && b > 1 && new RegExp('(?<![\\d√])' + '\\d*' + '√' + b + '(?!\\d)').test(math)) add(m + ' = √(' + (a * a) + ' · ' + b + ') = ' + a + '√' + b);
+                return m;
+            });
+            math.replace(/(\d+)√(\d+) · √\2(?!\d)/g, function (m, c, r) { add(m + ' = ' + c + ' · ' + r + ' = ' + Number(c) * Number(r)); return m; });
+        }
         return out.length ? math + '\n' + out.join('\n') : math;
     }
     function singleParens(s) { // [EN] S159: 2n((1 + 3/n)) → 2n(1 + 3/n)
@@ -877,6 +888,16 @@
                     side = side[0].fs[0].b.s;
                     if (!kt) whole = C.show(side);
                 }
+                // [EN] S170/U03: nawias do potęgi: (4n + 5)² = (n(4n/n + 5/n))² = n²(4 + 5/n)²
+                var pw = side.length === 1 && side[0].fs.length === 1 && side[0].fs[0].b.k === 'sum' && K.isInt(side[0].fs[0].e) && side[0].fs[0].e.n > 1n && K.eq(side[0].c, ONE) ? side[0].fs[0] : null;
+                if (pw && !K.isZero(X.p) && K.toNum(X.p) > 0) {
+                    var ip = K.div(X.p, pw.e), iu = uText(v, 1, ip), ins = pw.b.s.map(function (t2, i2) {
+                        var s2 = C.show([t2]), ng = s2[0] === '−';
+                        return (i2 ? (ng ? ' − ' : ' + ') : (ng ? '−' : '')) + (ng ? s2.slice(1) : s2) + '/' + iu;
+                    });
+                    divRows.push(whole + ' = (' + iu + '(' + ins.join('') + '))' + K.sup(String(pw.e.n)) + ' = ' + pulledText(v, sign, X));
+                    return;
+                }
                 if (side.length < 2 || K.isZero(X.p) || K.toNum(X.p) < 0 || /\//.test(kt)) return;
                 var u = uText(v, 1, X.p), parts = side.map(function (t2, i2) {
                     var s2 = C.show([t2]), ng = s2[0] === '−';
@@ -890,7 +911,44 @@
                 var last = r.split(' = ').pop(), m = /^(.*?)([a-z])\^\((1\/[234])\)$/.exec(last);
                 return m ? r + ' = ' + m[1] + ROOT[m[3]] + m[2] : r;
             });
-            if (expRows.length) line(log, 'Dzielimy potęgi: odejmujemy wykładniki', expRows.join('\n'), 'potega-iloczynu');
+            if (expRows.length) {
+                // [EN] S170/U01: co znaczy wykładnik ułamkowy (n∛n = n · n^(1/3) = n^(4/3)); U02: 4/3 − 1/4 = 16/12 − 3/12 = 13/12
+                var gcdN = function (a, b) { while (b) { var r = a % b; a = b; b = r; } return a; };
+                var defs = [], subs = [], seenE = {}, txt = expRows.join('\n');
+                txt.replace(new RegExp(v + '\\^\\((\\d+)\\/([234])\\)', 'g'), function (m, a, b) {
+                    var A = Number(a), B = Number(b), k = Math.floor(A / B), key = A + '/' + B;
+                    if (seenE[key] || A % B === 0) return m; seenE[key] = 1;
+                    var rt = ROOT[1 + '/' + B] + v, nk = k === 0 ? '' : k === 1 ? v : v + K.sup(String(k));
+                    defs.push(k === 0 ? (A === 1 ? rt + ' = ' + m : '') : nk + rt + ' = ' + nk + ' · ' + v + '^(1/' + B + ') = ' + m);
+                    return m;
+                });
+                txt.replace(/\^\((\d+)(?:\/(\d+))? − (\d+)(?:\/(\d+))?\)/g, function (m, a, b, c, d) {
+                    var A = Number(a), B = Number(b || 1), C2 = Number(c), D = Number(d || 1);
+                    if (B === D) return m;
+                    var L = B / gcdN(B, D) * D, x = A * L / B, y = C2 * L / D, r = x - y, g = gcdN(Math.abs(r), L);
+                    var row = (b ? a + '/' + b : a) + ' − ' + (d ? c + '/' + d : c) + ' = ' + x + '/' + L + ' − ' + y + '/' + L + ' = ' + (r / g) + (L / g === 1 ? '' : '/' + (L / g));
+                    if (subs.indexOf(row) < 0) subs.push(row);
+                    return m;
+                });
+                defs = defs.filter(Boolean);
+                line(log, 'Dzielimy potęgi: odejmujemy wykładniki', defs.concat(expRows, subs).join('\n'), 'potega-iloczynu');
+            }
+            // [EN] S170/U08: iloczyn kilku czynników ze zmienną — każdy osobno, potem potęgi razem: √(…) · ∜(…) = n²√(…) · n∜(…) = n³√(…)∜(…)
+            var prodRows = [];
+            [fr.N, fr.D].forEach(function (sd) {
+                (sd.length === 1 && sd[0].fs.length === 1 && sd[0].fs[0].b.k === 'sum' && K.eq(sd[0].fs[0].e, ONE) ? sd[0].fs[0].b.s : sd).forEach(function (t2) {
+                    var vf = t2.fs.filter(function (f) { return C.hasVar([C.term(ONE, [f])], v); });
+                    if (vf.length < 2 || !vf.some(function (f) { return !K.isInt(f.e); })) return;
+                    try {
+                        var each = vf.map(function (f) { var x1 = pullTerm(C.term(ONE, [f]), v, sign); return uText(v, sign, x1.p) + (C.isNumber(x1.rest) && K.eq(C.numberOf(x1.rest), ONE) ? '' : C.show(x1.rest)); });
+                        var xt = pullTerm(t2, v, sign), c0 = C.show(C.num(t2.c)), cp = c0 === '1' ? '' : c0 === '−1' ? '−' : c0 + ' · ';
+                        var rs = C.isNumber(xt.rest) ? '' : C.show(xt.rest), lead = /^(−?\d*)(.*)$/.exec(rs); // [EN] znak razem z liczbą: −6n(…), nie n−6(…) (SymPy) // [EN] 4n³∜(…), nie n³ · 4∜(…)
+                        var row = C.show([t2]) + ' = ' + cp + each.join(' · ') + ' = ' + (lead ? lead[1] + uText(v, sign, xt.p) + lead[2] : uText(v, sign, xt.p) + rs);
+                        if (prodRows.indexOf(row) < 0) prodRows.push(row);
+                    } catch (x) { if (!(x instanceof NotSupported)) throw x; }
+                });
+            });
+            divRows = divRows.concat(prodRows);
             if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (alone ? pn : pn + '/' + pdWrapped) + (divRows.length ? '\n' + divRows.join('\n') : ''));
             var q = K.sub(N.p, D.p);
             if (same && !K.isZero(N.p)) line(log, 'Skracamy ' + uText(v, sign, N.p), head + quotientText(N.rest, D.rest));
@@ -1104,7 +1162,9 @@
                     var mm = Math.round(Math.log(K.toNum(qv)) / Math.log(rr)), rp = K.powR(K.R(rr), Math.abs(mm));
                     if (!K.eq(mm < 0 ? K.div(ONE, rp) : rp, qv)) continue;
                     var sup = function (x) { return x < 0 ? '^(−' + (-x) + ')' : K.sup(String(x)); }; // [EN] 2^(−3): rysunek nie zna ⁻
-                    powRow = '\n' + K.fmt(qv) + ' = ' + rr + sup(mm) + ' = (' + rr + sup(pp) + ')^(' + K.fmt(res) + ') = ' + bN + '^(' + K.fmt(res) + ')';
+                    // [EN] S170/U04: skąd wykładnik — 4^x = (2²)^x = 2^(2x) ma być równe 2^(−3), więc 2x = −3
+                    powRow = '\n' + K.fmt(qv) + ' = ' + rr + sup(mm) + '\n' + bN + '^x = (' + rr + sup(pp) + ')^x = ' + rr + '^(' + pp + 'x)'
+                        + ',  ' + pp + 'x = ' + String(mm).replace('-', '−') + ',  x = ' + K.fmt(res) + '\n' + K.fmt(qv) + ' = ' + bN + '^(' + K.fmt(res) + ')';
                 }
             }
             line(log, 'Logarytm jest ciągły', '→ ' + logText + asPow + (res ? ' = ' + C.show(resE) : '') + powRow);
@@ -1318,10 +1378,21 @@
                 .map(function (x, i) { var t = C.show([x]); return i === 0 ? t : /^−/.test(t) ? ' − ' + t.slice(1) : ' + ' + t; }).join('');
             var hn = C.show(splitFraction(h).N);
             var diff = isOne(fr.D) ? '' : '\n' + par(fr.N) + ' − ' + par(fr.D) + ' = ' + dsh + (hn !== dsh ? ' = ' + hn : '');
+            // [EN] S170/U07: jak na kartce — w liczniku dodaję i odejmuję mianownik: n/(n + 3) = (n + 3 − 3)/(n + 3) = 1 + (−3)/(n + 3)
+            var addSub = '';
+            if (!isOne(fr.D) && hn === dsh && dsum.length === 1 && C.isNumber(dsum)) {
+                var dT = C.show(fr.D).replace(/^\(([^()]*)\)$/, '$1'), dW = par(fr.D), dshP = /^−/.test(dsh) ? '(' + dsh + ')' : dsh;
+                addSub = fr.D.length === 1 && !/[+−]/.test(dT) // [EN] mianownik jednowyrazowy: (n + 4)/n = n/n + 4/n = 1 + 4/n
+                    ? ' = ' + dW + '/' + dW + (/^−/.test(dsh) ? ' − ' + dsh.slice(1) : ' + ' + dsh) + '/' + dW + ' = 1 + ' + dshP + '/' + dW
+                    : ' = (' + dT + (/^−/.test(dsh) ? ' − ' + dsh.slice(1) : ' + ' + dsh) + ')/' + dW + ' = 1 + ' + dshP + '/' + dW;
+                diff = '';
+            }
             var mp = function (x) { return /[+−\/]/.test(x) ? '(' + x + ')' : x; }; // [EN] nawias tylko przy sumie, ułamku i minusie
-            var sg = C.show(p.g), rline = /^−?n$/.test(sa) || sgh === '1' || sgh === '−1' ? '' : '\nr = ' + mp(sg) + '/' + pa + ' = ' + sgh;
+            var sg = C.show(p.g), rline = /^−?n$/.test(sa) || sgh === '1' || sgh === '−1' ? '' : '\nr = ' + mp(sg) + '/' + pa + (/\//.test(sa) ? ' = ' + mp(sg) + ' · ' + mp(sh) : '') + ' = ' + sgh; // [EN] U07: dzielenie przez ułamek = mnożenie przez odwrotność
             var split = sgh === '1' ? '' : rline + '\n' + sg + ' = ' + mp(sa) + ' · ' + mp(sgh); // [EN] wykładnik = aₙ: bez „n = n · 1”
-            line(log, 'Zapisujemy podstawę jako 1 + 1/aₙ', (diff ? diff.slice(1) + '\n' : '') + (onePlus === C.show(p.f) ? onePlus : C.show(p.f) + ' = ' + onePlus) + tail + ',  aₙ = ' + sa + split);
+            var chain1 = (onePlus === C.show(p.f) ? onePlus : C.show(p.f) + addSub + ' = ' + onePlus) + tail;
+            chain1 = chain1.split(' = ').filter(function (x, i, all) { return !i || x.replace(/[()\s]/g, '') !== all[i - 1].replace(/[()\s]/g, ''); }).join(' = '); // [EN] bez „A = A”
+            line(log, 'Zapisujemy podstawę jako 1 + 1/aₙ', (diff ? diff.slice(1) + '\n' : '') + chain1 + ',  aₙ = ' + sa + split);
             // [EN] bez osobnego kroku „Wzór na e” (spec 5.12): fragment ⟦…⟧ jest wyróżniony kolorem, stuknięcie → dymek ze wzorem
             var core = '⟦(' + onePlus + ')^' + pa + '⟧';
             var pw = function (x) { return x === '1' ? '' : /^\d+$/.test(x) ? K.sup(x) : '^(' + x + ')'; }; // [EN] e³, nie e^(3)

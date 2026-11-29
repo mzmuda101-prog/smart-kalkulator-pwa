@@ -188,24 +188,25 @@ const WANT_TEXT = { '1a': '1/3', '1d': '0', '1e': '+∞', '7a': '√3/3', '7b': 
     ok('(1−1/n)^n: 1 − 1/n = 1 + 1/(−n)', s1.some(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ' && x.math.includes('1 − 1/n = 1 + 1/(−n),  aₙ = −n')), s1.map(x => x.math));
     ok('(1−1/n)^n: podstawa → e w jednym kroku z wykładnikiem', s1.some(x => x.label === 'Kolorowa potęga dąży do e' && x.math.endsWith('(⟦(1 + 1/(−n))^(−n)⟧)^(−1) = e^(−1) = 1/e')), s1.map(x => x.math));
     ok('(1−1/n)^n: stały wykładnik bez osobnego kroku', !s1.some(x => /^(Granica wykładnika|Wykładnik)$/.test(x.label)), s1.map(x => x.label));
-    ok('6d: 1 + (−3/(n + 3))', st.some(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ' && x.math.includes('= 1 + (−3/(n + 3))')), st.map(x => x.math));
+    ok('6d/S170: n/(n + 3) = (n + 3 − 3)/(n + 3) = 1 + (−3)/(n + 3)', st.some(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ' && x.math.includes('n/(n + 3) = (n + 3 − 3)/(n + 3) = 1 + (−3)/(n + 3) = 1 + 1/(−(n + 3)/3)')), st.map(x => x.math));
     // Task 2 (S16, S20, S22): jedynka w podstawie krok po kroku
     const jed = (q) => (((S.run(q) || {}).explain || { steps: [] }).steps);
     const jedAll = (q) => jed(q).map(x => x.math).join('\n');
     ok('S16: (n+4)/n: 1 + 4/n = 1 + 1/(n/4)', jed('lim n→∞ ((n+4)/n)^(n+5)').some(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ' && x.math.includes('1 + 4/n = 1 + 1/(n/4)')), jedAll('lim n→∞ ((n+4)/n)^(n+5)'));
     ok('S20: (1−1/n)^n: n = (−n) · (−1)', jedAll('lim n→∞ (1-1/n)^n').includes('n = (−n) · (−1)'), jedAll('lim n→∞ (1-1/n)^n'));
     ok('S20: n + 5 = (n/4) · …', /n \+ 5 = \(n\/4\) · \(?4\(n \+ 5\)\/n\)?/.test(jedAll('lim n→∞ ((n+4)/n)^(n+5)')), jedAll('lim n→∞ ((n+4)/n)^(n+5)'));
-    ok('S22: (5n+7) − (5n−8) = 15', jedAll('lim n→∞ ((5n+7)/(5n-8))^n').includes('(5n + 7) − (5n − 8) = 15'), jedAll('lim n→∞ ((5n+7)/(5n-8))^n'));
+    ok('S22/S170: licznik = mianownik + 15', jedAll('lim n→∞ ((5n+7)/(5n-8))^n').includes('(5n + 7)/(5n − 8) = (5n − 8 + 15)/(5n − 8) = 1 + 15/(5n − 8)'), jedAll('lim n→∞ ((5n+7)/(5n-8))^n'));
     ok('S22: wielomiany: = −3n + 6', jedAll('lim n→∞ ((n^2+2n+7)/(n^2+5n+1))^(2n-1)').includes('(n² + 2n + 7) − (n² + 5n + 1) = −3n + 6'), jedAll('lim n→∞ ((n^2+2n+7)/(n^2+5n+1))^(2n-1)'));
     ok('żadna etykieta nie zawiera „Dorabiamy”', ['lim n→∞ ((n+4)/n)^(n+5)', 'lim n→∞ (1-1/n)^n', 'lim n→∞ ((5n+7)/(5n-8))^n', 'lim n→∞ ((n^2+2n+7)/(n^2+5n+1))^(2n-1)'].every(q => jed(q).every(x => !/Dorabiamy/.test(x.label))));
     [['lim n→∞ ((n+4)/n)^(n+5)', 'e⁴'], ['lim n→∞ (1-1/n)^n', '1/e'], ['lim n→∞ ((5n+7)/(5n-8))^n', 'e³'], ['lim n→∞ ((n^2+2n+7)/(n^2+5n+1))^(2n-1)', '1/e⁶']]
         .forEach(([q, want]) => ok('wynik bez zmian: ' + q, (S.run(q) || {}).text === want, (S.run(q) || {}).text));
     ['lim n→∞ ((n+4)/n)^(n+5)', 'lim n→∞ ((5n+7)/(5n-8))^n'].forEach(q => {
         const m = jed(q).find(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ').math;
-        ok('kolejność: różnica N − D przed 1 + 1/(: ' + q, m.indexOf(' − ') >= 0 && m.search(/^\(.*\) − \(?.*\)? = /) === 0 && m.indexOf('\n') > 0 && m.indexOf('1 + 1/(') > m.indexOf(' = ') && m.split('\n')[0].includes(' − '), m);
+        // S170/U07: zamiast osobnej różnicy N − D w liczniku dodaję i odejmuję mianownik, potem 1 + …
+        ok('kolejność: rozbicie licznika przed 1 + 1/(: ' + q, /^\(.*\)\/.* = .* = 1 \+ .* = 1 \+ 1\/\(/.test(m.split('\n')[0]), m);
     });
     ok('jednomian bez nawiasu: n = 2n · (1/2)', ((S.run('lim n→∞ (1+1/(2n))^n') || {}).explain || { steps: [] }).steps.some(x => x.math.includes('n = 2n · (1/2)')), jedAll('lim n→∞ (1+1/(2n))^n'));
-    ok('r = g/aₙ = 4(n + 5)/n', jedAll('lim n→∞ ((n+4)/n)^(n+5)').includes('r = (n + 5)/(n/4) = 4(n + 5)/n'), jedAll('lim n→∞ ((n+4)/n)^(n+5)'));
+    ok('r = g/aₙ = 4(n + 5)/n', jedAll('lim n→∞ ((n+4)/n)^(n+5)').includes('r = (n + 5)/(n/4) = (n + 5) · (4/n) = 4(n + 5)/n'), jedAll('lim n→∞ ((n+4)/n)^(n+5)'));
     ok('bez r = dla aₙ = −n', !jedAll('lim n→∞ (1-1/n)^n').includes('r ='), jedAll('lim n→∞ (1-1/n)^n'));
     const s2 = ((S.run('lim n→∞ (1+1/(2n))^n') || {}).explain || { steps: [] }).steps;
     ok('(1+1/(2n))^n: bez tautologii, aₙ w nawiasie', s2.some(x => x.math.startsWith('1 + 1/(2n),  aₙ = 2n')) && s2.some(x => x.math.includes('^(2n)⟧)^(1/2)')), s2.map(x => x.math));
@@ -487,6 +488,16 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S159: ln((2n + 1)/(2n + 6)) przed 2(n + 3)', st.includes('lim(n→∞) ⟦ln((2n + 1)/(2n + 6))⟧ = lim(n→∞) ln((2n + 1)/(2(n + 3)))'), st); }
     { const h = S.run('lim x→-0.5 (2x^2+x)/(6x+3)').explain.methods.find(m => m.label === 'Schemat Hornera').steps.find(x => /^Skracamy/.test(x.label));
       ok('S135: 2x/(3 · 2) = 2x/6 = x/3', !!h && h.math === 'lim(x→−0,5) 2x/(3 · 2) = lim(x→−0,5) 2x/6 = lim(x→−0,5) x/3', h); }
+    { const all = q => S.run(q).explain.methods ? S.run(q).explain.methods.map(m => m.steps.map(x => x.math).join('\n')).join('\n') : S.run(q).explain.steps.map(x => x.math).join('\n');
+      const g15 = all('lim n→∞ (5n+∛(n^4+1)+3∜(n)+2)/(3sqrt(2n^2+7)+2n+6∜(n^5+3)+3sqrt(n)+6)');
+      ok('S170/U01: n∛n = n · n^(1/3) = n^(4/3)', g15.includes('n∛n = n · n^(1/3) = n^(4/3)'), g15);
+      ok('S170/U02: 4/3 − 1/4 = 16/12 − 3/12 = 13/12', g15.includes('4/3 − 1/4 = 16/12 − 3/12 = 13/12'), g15);
+      const g20 = all('lim n→∞ (log_4(2n^2+3)-2log_4(4n+5))');
+      ok('S170/U03: (4n + 5)² z rachunkiem', g20.includes('(4n + 5)² = (n(4n/n + 5/n))² = n²(4 + 5/n)²'), g20);
+      const g58 = all('lim x→-∞ (sqrt(8x^2+x)-sqrt(8x^2-5x))');
+      ok('S170/U06: √8 = √(4 · 2) = 2√2 i 2√2 · √2 = 4', g58.includes('√8 = √(4 · 2) = 2√2') && g58.includes('2√2 · √2 = 2 · 2 = 4'), g58);
+      const g32 = all('lim n→∞ (∜(n^4+7n^3)-∜(n^4-n^3))');
+      ok('S170/U08: iloczyn czynników z n', g32.includes('√(n⁴ + 7n³) · ∜(n⁴ − n³) = n²√(1 + 7/n) · n∜(1 − 1/n) = n³√(1 + 7/n) · ∜(1 − 1/n)'), g32); }
     ok('S136: 8^(2/3) = (∛8)² = 2² = 4 pod krokiem', S.run('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)').explain.methods.some(m => m.steps.some(x => x.math.includes('\n8^(2/3) = (∛8)² = 2² = 4'))));
     ok('sposoby: ∛ — różnica sześcianów, nie sprzężenie', names('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)')[0] === 'Różnica sześcianów', names('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)'));
     ok('sposoby: bez symbolu nieoznaczonego — jeden sposób, bez przełącznika', names('lim x→2 (x+1)/(x+3)').length === 0);
@@ -850,7 +861,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S142: log₂(8) = log₂(2³) = 3', a.some(x => x.math === '→ log₂(8) = log₂(2³) = 3'));
     ok('S142: granica 1 pod logarytmem', S.run('lim n→∞ (log_2(n+1)-log_2(n+6))').explain.steps.some(x => x.math === '→ log₂(1) = log₂(2⁰) = 0'));
     ok('S142: ln(1) = 0', S.run('lim n→∞ (ln(2n+1)-ln(2n+6))').explain.steps.some(x => x.math === '→ ln(1) = 0'));
-    ok('S142: log₄(1/8) = log₄(4^(−3/2))', b.some(x => x.math === '→ log₄(1/8) = log₄(4^(−3/2)) = −3/2\n1/8 = 2^(−3) = (2²)^(−3/2) = 4^(−3/2)'), b.map(x => x.math));
+    ok('S142: log₄(1/8) = log₄(4^(−3/2))', b.some(x => x.math === '→ log₄(1/8) = log₄(4^(−3/2)) = −3/2\n1/8 = 2^(−3)\n4^x = (2²)^x = 2^(2x),  2x = −3,  x = −3/2\n1/8 = 4^(−3/2)'), b.map(x => x.math));
 }
 {
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));

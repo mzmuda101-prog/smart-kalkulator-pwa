@@ -125,7 +125,7 @@
         [/^Wyliczam \w z równania (II|III|I)[′″]*$/, 'W tym równaniu została jedna niewiadoma, więc dzielę przez liczbę, która przy niej stoi.'],
         [/^Wstawiam .* do równania (III|II|I)[′″]*$/, 'Znane już liczby wpisuję w miejsce liter. Zostaje równanie z jedną niewiadomą.'],
         [/^Liczę wyznacznik główny W$/, 'Biorę tylko liczby stojące przy niewiadomych. Gdy wynik nie jest zerem, wiem, że rozwiązanie jest jedno.'],
-        [/^Liczę W\w i W\w$/, 'Tak samo mnożę po przekątnych, tylko jedną kolumnę wymieniam na wyrazy wolne.'],
+        [/^Liczę W\w i W\w$/, 'Liczę tak samo jak W, mnożąc po przekątnych. Liczby z prawej strony równań podpisałem jako c₁ i c₂.'],
         [/^Dzielę przez W$/, 'Każdą niewiadomą dostaję, dzieląc jej wyznacznik przez wyznacznik główny: x = Wx : W, y = Wy : W.'],
         [/^Zamieniam iloraz na iloczyn$/, 'Nie mnożę przez mianownik, bo jego znak zależy od $x$. Iloczyn ma ten sam znak co ułamek, a mianownik odpada z dziedziny.'],
         [/^Wyznaczam miejsca zerowe$/, 'Każdy nawias jest zerem w jednym punkcie i tylko tam wielomian może zmienić znak.'],

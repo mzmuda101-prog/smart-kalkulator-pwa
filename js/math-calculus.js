@@ -826,7 +826,10 @@
                 + '\n' + numText + ' = ' + aPre + 'A' + paren(f2) + ' + ' + aPre + 'B' + paren(f1));
             var atR = function (r) { return fmt(add(n0, mul(n1, r))); };
             // [EN] wstawienie miejsca zerowego widoczne: 1 = A(−1 − 1) + B(−1 + 1) = −2A (S37)
-            var at = function (r, root) { return '(' + fmt(r) + (root.n < 0n ? ' + ' + fmt(neg(root)) : ' − ' + fmt(root)) + ')'; };
+            var at = function (r, root) {
+                if (root.n === 0n) return ' · ' + (r.n < 0n ? '(' + fmt(r) + ')' : fmt(r)); // [EN] S170/U10: czynnik x, nie (x − 0): A · (−1)
+                return '(' + fmt(r) + (root.n < 0n ? ' + ' + fmt(neg(root)) : ' − ' + fmt(root)) + ')';
+            };
             line(log, 'Wyznaczam A i B', v + ' = ' + fmt(r1) + ':  ' + atR(r1) + ' = ' + aPre + 'A' + at(r1, r2) + ' + ' + aPre + 'B' + at(r1, r1) + ' = ' + times(mul(a, sub(r1, r2)), 'A') + ',  A = ' + fmt(A)
                 + '\n' + v + ' = ' + fmt(r2) + ':  ' + atR(r2) + ' = ' + aPre + 'A' + at(r2, r2) + ' + ' + aPre + 'B' + at(r2, r1) + ' = ' + times(mul(a, sub(r2, r1)), 'B') + ',  B = ' + fmt(B));
             line(log, 'Wstawiam A i B', paren(numE) + '/(' + den + ') = ' + overText(A, f1) + (B.n < 0n ? ' − ' + overText(neg(B), f2) : ' + ' + overText(B, f2)));
