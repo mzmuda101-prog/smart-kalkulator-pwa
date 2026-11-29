@@ -296,6 +296,8 @@
         });
         var p = t.c.n < 0n ? -t.c.n : t.c.n, q = t.c.d;
         var top = joinFactors(ups);
+        // [EN] S171: (1/2)ln|x − 1|, nie ln|x − 1|/2 — tamto czyta się jak ln(|x − 1|/2)
+        if (q !== 1n && !downs.length && ups.length === 1 && ups[0].b.k === 'fn' && /^ln/.test(top)) return '(' + p + '/' + q + ')' + top;
         if (p !== 1n || !top) top = p.toString() + (top ? (ups[0].b.k === 'fn' || ups[0].b.k === 'exp' ? ' · ' : '') + top : '');
         if (q === 1n && !downs.length) return top;
         var bottom = joinFactors(downs);
