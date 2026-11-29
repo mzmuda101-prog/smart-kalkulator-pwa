@@ -56,6 +56,20 @@ for (const [l, e] of [
 // urwane \\right (bez kropki): nawias dopisany, ale odczyt niepewny — koniec mógł się uciąć (np. wykładnik)
 { const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left( \\sqrt { 3 n + 1 1 } - \\sqrt { 3 n + 2 } \\right ');
   ok('urwane \\right: niepewny odczyt z „)”', r.expr === 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))' && r.uncertain && r.cut, r); }
+// PDF Mateusza 2026-11-30: litera pod „lim” źle odczytana (\\imath, \\iota, z, 1) — zmienną ustala ciało wzoru
+for (const [l, e] of [
+    ['\\operatorname* { l i m } _ { \\imath \\to \\infty } \\left( \\sqrt { 1 6 n ^ { 2 } + 3 n + 1 } - 4 n \\right)', 'lim n→∞ (sqrt(16n^2+3n+1)-4n)'],
+    ['\\operatorname* { l i m } _ { z \\to \\infty } \\left( \\sqrt { 2 n ^ { 2 } + 1 5 n } - \\sqrt { 2 n ^ { 2 } - n } \\right)', 'lim n→∞ (sqrt(2n^2+15n)-sqrt(2n^2-n))'],
+    ['\\operatorname* { l i m } _ { 1 \\to \\infty } \\frac { 2 n + 1 } { 6 n + 5 }', 'lim n→∞ (2n+1)/(6n+5)'],
+    ['( \\mathsf { a } ) \\ \\operatorname* { l i m } _ { n \\to \\infty } \\left( { \\sqrt { 3 n + 1 1 } } - { \\sqrt { 3 n + 2 } } \\, \\right)', 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))'],
+]) { const r = latexToExpr(l); ok('PDF: ' + l, r.expr === e && !r.uncertain, r); }
+// zła litera, gdy w ciele są dwie litery — nie zgadujemy
+ok('PDF: dwie litery w ciele — bez zgadywania', !!latexToExpr('\\operatorname* { l i m } _ { \\imath \\to \\infty } \\frac { x + n } { 2 }').error);
+// gołe sqrt bez { } (zgubiona struktura) — błąd, nie zły wzór sqrt(n)1
+ok('PDF: gołe sqrt n 1 = błąd', !!latexToExpr('\\lim_{n \\to \\infty} \\frac{\\sqrt{4n+7}}{ sqrt n 1 }').error);
+// dublowane tokeny: \\left(( i \\fracfrac — nawias poprawiony, ale odczyt niepewny (do pola po zgodzie)
+{ const r = latexToExpr('\\operatorname* { l i m } _ { \\imath \\to \\infty } \\, \\left((  - \\sqrt { n ^ { 2 } + 6 n } \\, \\right)'); ok('\\left(( → niepewny', r.uncertain && !r.error, r); }
+{ const r = latexToExpr('\\operatorname* { l i m } _ { c \\to 3 } \\;{\\fracfrac{ x x^ { 3 } - 2 7 } { x ^ { 3 } + x ^ { 2 } - 3 6 } }'); ok('\\fracfrac → niepewny', r.uncertain && !r.error, r); }
 // nawias z prawej NIE dopisujemy, gdy \right. zamyka coś innego niż \left(
 { const r = latexToExpr('\\left\\{ x \\right.'); ok('\\left\\{ … \\right. zostaje błędem (zgadujemy tylko nawias okrągły)', !!r.error, r); }
 // jeden nieznany znak (minus odczytany jako \|) nie odrzuca wzoru: „?” w zapisie + uncertain
