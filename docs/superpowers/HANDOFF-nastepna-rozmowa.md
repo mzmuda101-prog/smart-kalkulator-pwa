@@ -15,6 +15,18 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - v1.06.12: ściąga z działami (chipy, karty Start) i nowym szukaniem — `specs/2026-11-29-sciaga-dzialy-i-szukanie-design.md`;
   test `test/help-examples.js` liczy każdy przykład. Do sprawdzenia na telefonie; później ew. wariant B (ściąga + podręcznik razem).
   Znane drobne: w zakładce Komenda pierwsza z dwóch „Legend symboli” bez dopisku (druga ma „· wykresy”).
+- v1.06.18: skaner na PDF-ie Mateusza („Matematyka Zadania zestaw listopad 2026.pdf”, iCloud → Dokumenty szkoła, 4 strony, 71 wzorów):
+  przed: ok. 20/71; po: 55 od razu poprawnych, 8 „niepewnych” (do sprawdzenia, 6 dobrych), 8 błędów, 0 cicho złych.
+  Poprawki w `js/latex-to-expr.js`: litera pod „lim” (\imath, \iota, z, k, 1…) brana z ciała wzoru, gdy ma jedną zmienną;
+  etykieta „(\mathsf{a})”; gołe „sqrt n 1” = błąd (wcześniej cicho sqrt(n)1); dublowane „((” i \fracfrac → odczyt niepewny.
+  **Podejrzenie na etap „skaner jak Photomath”:** dublowane tokeny (`\left((`, `\fracfrac`, `{{`, `x x`) wyglądają na problem
+  dekodowania (`decodeTokens` w `js/formula-image.js`) albo modelu — sprawdzić najpierw, może dać dużo.
+- **Następny etap (ustalone z Mateuszem 2026-11-30): „skaner jak Photomath”**, kolejność wg zysku:
+  1. PDF: „stuknij we wzór” — położenie linii z warstwy tekstu pdf.js (`page.getTextContent()`, PDF z LaTeX-a ma pozycje znaków),
+     ten jeden wzór renderowany ponownie w 4–6× (ostry indeks pod „lim”), ręczne uchwyty jako zapas;
+  2. sprawdzić dekodowanie (dublowane tokeny `((`, `fracfrac`, `x x`) w `decodeTokens`;
+  3. .docx z równaniami Worda (OMML = struktura) → zapis kalkulatora bez modelu (Google Docs eksportuje .docx);
+  4. aparat „Łap sam” (§5.11), potem podpunkty a), b) (§5.11a). Test: PDF Mateusza — 71 wzorów, porównanie jak w v1.06.18.
 - v1.06.17: skaner — kilka linii w ramce (nagłówek „4. Obliczyć…”, wzór, skrawek): worker czyta linie od środka, aż któraś da wzór
   (`lineCandidates` w `js/formula-image.js`, najwyżej 3 odczyty). Otwarte: Mateusz nie widzi podglądu wzoru (rysunek obok wyniku)
   po odczycie na iPhonie — w Chromium i WebKit działa, czekam na odpowiedź (wersja, czy podgląd jest przy wpisywaniu).
@@ -27,7 +39,7 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - Etapy na później (każdy: brainstorming → projekt → akceptacja Mateusza): przebudowa ściągi, skaner jak Photomath (§5.11c),
   podsposoby, układ przy powiększonym okienku, naukowy/smart bez osobnego trybu, rozumienie zdań, interaktywność.
 
-## Nowe (2026-11-29, v1.06.10–17)
+## Nowe (2026-11-29/30, v1.06.10–18)
 - Toczenie cyfr także w chipach Notatnika (linie, sumy sekcji) i w rozpisaniu (pensja, VAT) — spec
   `specs/2026-11-29-toczenie-notatnik-rozpisanie-design.md`, test `test/e2e/number-roll.spec.js`.
 
