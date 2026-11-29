@@ -178,9 +178,9 @@
                 ],
             },
             {
-                title: 'Moje Stałe — własne nazwy (zakładka 📊)',
+                title: 'Moje Stałe — własne nazwy (zakładka Moje Stałe)',
                 items: [
-                    { prose: 'Definiujesz w <strong>📊 Moje Stałe</strong>, potem używasz nazwą wprost w działaniu (działają polskie znaki, np. <code>kwartał</code>).' },
+                    { prose: 'Definiujesz w <strong>Moje Stałe</strong>, potem używasz nazwą wprost w działaniu (działają polskie znaki, np. <code>kwartał</code>).' },
                     { syntax: 'k × NAZWA', command: '10 * DESKA', yields: 'k × wartość_stałej', description: 'podstawia zapisaną wartość (liczbę, % lub wyrażenie)' },
                     { prose: '<strong>Z jednostką:</strong> <code>cena</code> = <code>4,80 zł</code> → <code>cena * 12</code> = 57,6 zł (jednostka zostaje); <code>dł</code> = <code>120 cm</code> → <code>dł na m</code> = 1,2 m.' },
                     { prose: '<strong>Własna jednostka:</strong> dodaj samą <code>j.m.</code> bez wartości (np. <code>os.</code>) — potem jedzie z liczbą i sumuje się z samą sobą: <code>3 os. + 2 os.</code> = 5 os.' },
@@ -233,7 +233,7 @@
                     { syntax: 'L jedn. na jedn.', syntaxAlt: 'L unit to unit', command: '{lenVal}{lenUnit} na mm', yields: 'L w docelowej jednostce', description: 'np. cm → mm' },
                     { syntax: 'a jedn. + b jedn.', command: '{mixA}m + {mixB}cm', yields: 'suma w jednostce roboczej', description: 'pierwsza wpisana jednostka wygrywa' },
                     { syntax: 'a ft + b in na cm', syntaxAlt: 'a ft + b in to cm', command: '10ft + 6in na cm', yields: 'suma w cm', description: 'stopy + cale → centymetry' },
-                    { prose: 'Nazwa jednostki w wyniku: domyślnie <strong>jak wpisano</strong> (<code>2 kg na lb</code> → lb, <code>na funty</code> → funta). W ⚙️ → <strong>Nazwy jednostek w wyniku</strong>: zawsze skróty (lb, ft, h) albo pełne polskie nazwy (funtów, stóp).' },
+                    { prose: 'Nazwa jednostki w wyniku: domyślnie <strong>jak wpisano</strong> (<code>2 kg na lb</code> → lb, <code>na funty</code> → funta). W Ustawieniach → <strong>Nazwy jednostek w wyniku</strong>: zawsze skróty (lb, ft, h) albo pełne polskie nazwy (funtów, stóp).' },
                 ],
             },
             {
@@ -370,7 +370,7 @@
                 ],
             },
             {
-                title: 'Koszt trasy / paliwo ⛽',
+                title: 'Koszt trasy / paliwo',
                 items: [
                     { prose: 'Potrzebne trzy liczby: <strong>dystans (km)</strong>, <strong>spalanie (l/100)</strong>, <strong>cena (zł/l)</strong> — kolejność i słowa dowolne.' },
                     { syntax: 'koszt trasy D km S l/100km C zł/l', command: 'koszt trasy {distKm} km {fuel} l/100km {fuelPrice} zł/l', yields: 'D × S/100 × C zł', description: 'koszt paliwa na trasie' },

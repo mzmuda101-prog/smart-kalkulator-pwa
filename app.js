@@ -395,7 +395,7 @@
             if (_storageCorruptKeys.length) {
                 // Po splashu, żeby dymek był widoczny. Dane nie przepadły — leżą w kopii _corrupt.
                 setTimeout(function() {
-                    showToast('⚠️ Część zapisanych danych była uszkodzona — zachowano kopię, reszta wczytana', 'error');
+                    showToast('Część zapisanych danych była uszkodzona — zachowano kopię, reszta wczytana', 'error');
                 }, 1800);
             }
             // [EN] Utrwal znacznik migracji od razu — także gdy inny klucz był uszkodzony,
@@ -410,7 +410,7 @@
             try {
                 localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(STATE.history));
             } catch (e) {
-                showToast('⚠️ Brak miejsca — wyczyść historię', 'error');
+                showToast('Brak miejsca — wyczyść historię', 'error');
             }
         }
 
@@ -418,7 +418,7 @@
             try {
                 localStorage.setItem(STORAGE_KEYS.constants, JSON.stringify(STATE.constants));
             } catch (e) {
-                showToast('⚠️ Brak miejsca na stałe', 'error');
+                showToast('Brak miejsca na stałe', 'error');
             }
         }
 
@@ -1721,8 +1721,8 @@
             var now = Date.now();
             if (now - _calcLimitNoticeAt < 3000) return;
             _calcLimitNoticeAt = now;
-            if (kind === 'chars') showToast('✂️ Działanie skrócone do ' + CALC_MAX_EXPR_CHARS + ' znaków', '');
-            else showToast('✂️ Liczba może mieć najwyżej ' + _calcMaxDigitsPerRun(val) + ' cyfr — dalej tracimy dokładność', '');
+            if (kind === 'chars') showToast('Działanie skrócone do ' + CALC_MAX_EXPR_CHARS + ' znaków', '');
+            else showToast('Liczba może mieć najwyżej ' + _calcMaxDigitsPerRun(val) + ' cyfr — dalej tracimy dokładność', '');
         }
         function _calcClampReason(val) {
             if (!val) return null;
@@ -4578,14 +4578,14 @@
                 var target = halves[Math.min(idx * 2, halves.length - 1)];
                 if (target) target.focus();
             }
-            showToast('🗑️ Usunięto wpis', '', idx === -1 ? null : {
+            showToast('Usunięto wpis', '', idx === -1 ? null : {
                 action: 'Cofnij',
                 onAction: function() {
                     if (STATE.history.indexOf(item) !== -1) return;
                     STATE.history.splice(Math.min(idx, STATE.history.length), 0, item);
                     saveHistory();
                     renderHistory();
-                    showToast('↩️ Przywrócono wpis', 'success');
+                    showToast('Przywrócono wpis', 'success');
                 }
             });
         }
@@ -4789,7 +4789,7 @@
                         liveEval();
                         switchTab('calculator');
                         closeHistoryDrawer();
-                        showToast(reuse.isResult ? '📋 Przywrócono wynik' : '📋 Przywrócono działanie', 'success');
+                        showToast(reuse.isResult ? 'Przywrócono wynik' : 'Przywrócono działanie', 'success');
                     }
                 });
                 delBtn.addEventListener('pointerdown', function(e) {
@@ -4983,6 +4983,47 @@
                 }, 700);
             }).observe(res, { childList: true, subtree: true, characterData: true });
         })();
+        // [EN] Audyt 2026-11-29 (D01, skill gestures): szuflady zamykane przeciągnięciem w dół za uchwyt lub nagłówek.
+        //      Palec w dół: szuflada idzie 1:1 za palcem (transform wprost, bez przejścia), w górę z oporem.
+        //      Puszczenie: zamyka po 35% wysokości albo przy szybkim ruchu (> 0,5 px/ms); inaczej wraca. Koniec ruchu robią
+        //      istniejące przejścia CSS (zamykanie 0,2 s, przy „ogranicz ruch” natychmiast).
+        function _drawerDragClose(drawer, openClass, close) {
+            if (!drawer || !window.PointerEvent) return;
+            var grips = drawer.querySelectorAll('.drawer-handle, .history-header');
+            var st = null;
+            var onMove = function (e) {
+                if (!st || e.pointerId !== st.id) return;
+                var dy = e.clientY - st.y0;
+                if (!st.on) { if (Math.abs(dy) < 6) return; st.on = true; drawer.style.transition = 'none'; }
+                var y = dy > 0 ? dy : dy * 0.2; // [EN] opór w górę
+                drawer.style.transform = 'translate(-50%, ' + y + 'px)';
+                var now = performance.now();
+                st.v = (e.clientY - st.lastY) / Math.max(1, now - st.lastT); st.lastY = e.clientY; st.lastT = now;
+            };
+            var onUp = function (e) {
+                if (!st || e.pointerId !== st.id) return;
+                var was = st; st = null;
+                window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
+                if (!was.on) return;
+                var dy = e.clientY - was.y0, h = drawer.getBoundingClientRect().height || 1;
+                drawer.style.transition = '';
+                var shut = e.type !== 'pointercancel' && (dy > h * 0.35 || (dy > 24 && was.v > 0.5));
+                // [EN] przejście CSS jedzie od bieżącego przesunięcia do stanu docelowego (zamkniętego albo otwartego)
+                drawer.style.transform = '';
+                if (shut) close();
+            };
+            grips.forEach(function (g) {
+                g.style.touchAction = 'none';
+                g.addEventListener('pointerdown', function (e) {
+                    if (!document.body.classList.contains(openClass) || e.button > 0) return;
+                    if (e.target.closest('button, input, a, select, textarea')) return; // [EN] przyciski w nagłówku działają normalnie
+                    st = { id: e.pointerId, y0: e.clientY, lastY: e.clientY, lastT: performance.now(), v: 0, on: false };
+                    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+                });
+            });
+        }
+        _drawerDragClose(document.getElementById('historyDrawer'), 'history-open', function () { closeHistoryDrawer(); });
+        _drawerDragClose(document.getElementById('commandHelpDrawer'), 'help-open', function () { if (typeof closeCommandHelp === 'function') closeCommandHelp(); });
         // [EN] audyt S05: zamknięta szuflada poza Tabem i czytnikiem — inert idzie za aria-hidden (każda ścieżka otwierania/zamykania je ustawia)
         ['historyDrawer', 'commandHelpDrawer'].forEach(function (id) {
             var el = document.getElementById(id);
@@ -5013,7 +5054,7 @@
             STATE.history = STATE.history.filter(function(it) { return it.pinned; }); // przypięte zostają
             saveHistory();
             renderHistory();
-            showToast(hadPins ? '🗑️ Wyczyszczono (przypięte zostają)' : '🗑️ Historia wyczyszczona', '', {
+            showToast(hadPins ? 'Wyczyszczono (przypięte zostają)' : 'Historia wyczyszczona', '', {
                 action: 'Cofnij',
                 onAction: function() {
                     // Wpisy dodane po wyczyszczeniu zostają na górze, reszta wraca w starej kolejności.
@@ -5021,7 +5062,7 @@
                     STATE.history = added.concat(before);
                     saveHistory();
                     renderHistory();
-                    showToast('↩️ Przywrócono historię', 'success');
+                    showToast('Przywrócono historię', 'success');
                 }
             });
         });
@@ -5132,7 +5173,7 @@
                 // fixedSpacing może być liczbą (stały odstęp) lub tablicą (naprzemienny: x, y, x, y…)
                 var spacings = (Array.isArray(fixedSpacing) ? fixedSpacing : [fixedSpacing]).filter(function (s) { return s > 0; });
                 if (!spacings.length) {
-                    return { error: '⚠️ Podaj dodatni stały odstęp między podziałami.' };
+                    return { error: 'Podaj dodatni stały odstęp między podziałami.' };
                 }
                 var start = marginStart;
                 var end = totalLength - marginEnd;
@@ -5143,7 +5184,7 @@
                     idx++;
                 }
                 if (positions.length === 0) {
-                    return { error: '⚠️ Stały odstęp nie mieści żadnego podziału w zadanym polu.' };
+                    return { error: 'Stały odstęp nie mieści żadnego podziału w zadanym polu.' };
                 }
                 return { positions: positions, step: spacings.length === 1 ? spacings[0] : spacings.slice() };
             }
@@ -5263,7 +5304,7 @@
             ctx.fillStyle = ENGINEERING_THEME_COLORS.warningText;
             ctx.font = lblFont('600', 16);
             ctx.textAlign = 'center';
-            ctx.fillText('⚠️ Nieprawidłowe dane', w / 2, h / 2);
+            ctx.fillText('Nieprawidłowe dane', w / 2, h / 2);
         }
 
         function drawEngineeringCanvasMulti(L, ms, me, allSeries, origin, _canvas, _ctx) {
@@ -5850,7 +5891,7 @@
             while (preview.firstChild) preview.removeChild(preview.firstChild);
 
             if (placement.error || !placement.positions || !placement.positions.length) {
-                if (infoEl) infoEl.textContent = '⚠️ Sprawdź wartości';
+                if (infoEl) infoEl.textContent = 'Sprawdź wartości';
                 return;
             }
 
@@ -6799,7 +6840,7 @@
 
                     closeCommandHelp();
 
-                    showToast('⚡ Wstawiono', 'success');
+                    showToast('Wstawiono', 'success');
 
                 });
 
@@ -8026,7 +8067,7 @@
                 (config.spacings && config.spacings.length > 1) ? config.spacings : config.spacing,
                 config.mode
             );
-            if (placement.error) throw new Error(placement.error.replace('⚠️ ', ''));
+            if (placement.error) throw new Error(placement.error);
             return placement.positions.map(function(pos) {
                 var shifted = pos + (config.origin || 0);
                 if (config.axis === 'Y') {
@@ -8503,7 +8544,7 @@
             var V = ['A', 'B', 'C'];
             var sideNames = ['AB', 'BC', 'CA'];
             var lines = [];
-            lines.push('🔺 Trójkąt ABC');
+            lines.push('Trójkąt ABC');
             lines.push('Wierzchołki: A(' + formatNum(pts[0].x) + ',' + formatNum(pts[0].y) + ') '
                 + 'B(' + formatNum(pts[1].x) + ',' + formatNum(pts[1].y) + ') '
                 + 'C(' + formatNum(pts[2].x) + ',' + formatNum(pts[2].y) + ')');
@@ -8529,7 +8570,7 @@
             var n = pts.length;
             var a = analyzePolygon(pts);
             var lines = [];
-            lines.push('🔷 Wielokąt nieforemny (' + n + ' wierzch.)');
+            lines.push('Wielokąt nieforemny (' + n + ' wierzch.)');
             lines.push('Obwód: ' + formatNum(a.perimeter) + '   Pole: ' + formatNum(a.area));
             lines.push('Boki: ' + a.sides.map(function(s) { return formatNum(s); }).join(', '));
             lines.push('Kąty: ' + a.angles.map(function(ang) { return formatNum(ang) + '°'; }).join(', '));
@@ -8597,14 +8638,14 @@
             if (geo.fovFromLens) fovTxt += ' (z ogniskowej ' + formatNum(geo.focal) + ' mm'
                 + (geo.sensorW > 0 ? ', matryca ' + formatNum(geo.sensorW) + (geo.sensorH > 0 ? '×' + formatNum(geo.sensorH) : '') + ' mm' : ', pełna klatka 36×24 mm')
                 + ')';
-            lines.push('📷 Pole widzenia (poziom) ' + fovTxt + ' → ' + dirTxt);
+            lines.push('Pole widzenia (poziom) ' + fovTxt + ' → ' + dirTxt);
             var mountTxt = 'Montaż: (' + formatNum(geo.ox) + ', ' + formatNum(geo.oy) + ')';
             if (geo.oz > 0) mountTxt += ' na wys. ' + formatNum(geo.oz);
             mountTxt += ', zasięg ' + formatNum(geo.range);
             lines.push(mountTxt);
             // Tryb krawędź 3D: parser rozwiązał orientację z przypiętego narożnika → pokaż wyliczony cel.
             if (geo.dirMode === 'krawędź' && geo.celCalcX != null)
-                lines.push('🎯 Wyliczony cel (oś na ziemi): (' + formatNum(geo.celCalcX) + ', ' + formatNum(geo.celCalcY) + ')');
+                lines.push('Wyliczony cel (oś na ziemi): (' + formatNum(geo.celCalcX) + ', ' + formatNum(geo.celCalcY) + ')');
 
             // Pionowy opis osi (tilt jest down-positive → tekst góra/dół).
             function vAimTxt(tiltDown) {
@@ -8617,9 +8658,9 @@
             // Kamera patrzy w górę / nad horyzont — pole widzenia nie sięga ziemi.
             if (geo.groundVanished) {
                 lines.push('Pion: ' + vAimTxt(geo.tilt));
-                lines.push('⚠️ Pole widzenia nie obejmuje ziemi — brak pokrycia (kamera patrzy w górę).');
+                lines.push('Pole widzenia nie obejmuje ziemi — brak pokrycia (kamera patrzy w górę).');
                 if (geo.oz > 0 && !(geo.fovV > 0))
-                    lines.push('ℹ️ Jeśli ma obejmować grunt: zmniejsz kąt w górę albo dodaj kątZ= (pionowy FOV).');
+                    lines.push('Jeśli ma obejmować grunt: zmniejsz kąt w górę albo dodaj kątZ= (pionowy FOV).');
                 return lines.join('\n');
             }
 
@@ -8639,11 +8680,11 @@
                 if (tiltSet) lines.push('Pion: ' + vAimTxt(geo.tilt));
                 if (geo.oz > 0) {
                     if (!(geo.fovV > 0))
-                        lines.push('ℹ️ Dodaj kąt_pionowy= (lub kątZ=), by policzyć martwą strefę i rzut na ziemię.');
+                        lines.push('Dodaj kąt_pionowy= (lub kątZ=), by policzyć martwą strefę i rzut na ziemię.');
                     else
-                        lines.push('ℹ️ Dodaj cel= na ziemi lub pochył=, by policzyć pokrycie na ziemi.');
+                        lines.push('Dodaj cel= na ziemi lub pochył=, by policzyć pokrycie na ziemi.');
                 } else if (tiltSet) {
-                    lines.push('ℹ️ Pochylenie podane, ale bez z= (wysokość) i kątZ= (pionowy FOV) rzut na ziemię się nie policzy — liczby niżej to płaskie uproszczenie (bez pochylenia).');
+                    lines.push('Pochylenie podane, ale bez z= (wysokość) i kątZ= (pionowy FOV) rzut na ziemię się nie policzy — liczby niżej to płaskie uproszczenie (bez pochylenia).');
                 }
                 if (geo.fov < 180) {
                     lines.push('Szerokość na wprost (na zasięgu): ' + formatNum(2 * geo.range * Math.tan(rad / 2)));
@@ -9031,7 +9072,7 @@
                     ctx.beginPath(); ctx.arc(apex.x, apex.y, 6, 0, Math.PI * 2);
                     ctx.fillStyle = color; ctx.fill();
                     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
-                    var camTxt = geo.label || '📷';
+                    var camTxt = geo.label || 'Kamera';
                     if (geo.oz > 0) camTxt += ' ↑' + formatNum(geo.oz);
                     // Marker kamery — kluczowy (force:true): zawsze widoczny, odsuwany od innych.
                     drawSmartLabel(ctx, camTxt, apex.x, apex.y, { font: lblFont('700', 10), fill: GRAPH_THEME_COLORS.pointLabel, bg: GRAPH_LABEL_PLATE, anchorR: 6, gap: 5, force: true, key: 'cam' + item.si });
@@ -9161,12 +9202,12 @@
             if (config.mode === 'fixed') {
                 var spacing = config.spacing || 20;
                 var placement = calculatePegPositions(length, 1, 0, 0, spacing, 'fixed');
-                if (placement.error) throw new Error(placement.error.replace('⚠️ ', ''));
+                if (placement.error) throw new Error(placement.error);
                 positions = placement.positions;
             } else {
                 var count = config.count || 1;
                 var placement2 = calculatePegPositions(length, count, 0, 0, 0, config.mode || 'between');
-                if (placement2.error) throw new Error(placement2.error.replace('⚠️ ', ''));
+                if (placement2.error) throw new Error(placement2.error);
                 positions = placement2.positions;
             }
 
@@ -9198,7 +9239,7 @@
 
             if (L <= 0) {
                 drawEmptyCanvas();
-                graphResult.textContent = '⚠️ Podaj dodatnią długość.';
+                graphResult.textContent = 'Podaj dodatnią długość.';
                 return;
             }
 
@@ -9227,10 +9268,10 @@
             var step2 = placement2.step || 0;
             var step2Str = Array.isArray(step2) ? step2.map(function (s) { return formatNum(s); }).join('/') : formatNum(step2);
             var positions2 = (placement2.positions || []).map(function(p) { return p + origin; });
-            var txt = '📏 ' + formatNum(L) + ' ' + unit2;
+            var txt = '' + formatNum(L) + ' ' + unit2;
             if (ms > 0 || me > 0) txt += '  ↔ marginesy: ' + formatNum(ms) + '/' + formatNum(me) + ' ' + unit2;
-            txt += '\n📐 Odstęp: ' + step2Str + (Array.isArray(step2) ? ' (naprzemiennie)' : '') + ' ' + unit2;
-            txt += '\n\n📍 Pozycje:\n';
+            txt += '\nOdstęp: ' + step2Str + (Array.isArray(step2) ? ' (naprzemiennie)' : '') + ' ' + unit2;
+            txt += '\n\nPozycje:\n';
             positions2.forEach(function(pos, i) {
                 txt += '  ' + (i + 1) + ': ' + formatNum(pos) + ' ' + unit2 + '\n';
             });
@@ -9273,8 +9314,8 @@
             var yStepRaw = parseFloat(graphYStep && graphYStep.value);
             var xs = (isFinite(xStepRaw) && xStepRaw > 0) ? xStepRaw : niceGridStep(bounds.xMax - bounds.xMin);
             var ys = (isFinite(yStepRaw) && yStepRaw > 0) ? yStepRaw : niceGridStep(bounds.yMax - bounds.yMin);
-            return '📊 Zakres X: ' + formatNum(bounds.xMin) + ' → ' + formatNum(bounds.xMax) + '   |   krok: ' + formatNum(xs) + '\n' +
-                   '📊 Zakres Y: ' + formatNum(bounds.yMin) + ' → ' + formatNum(bounds.yMax) + '   |   krok: ' + formatNum(ys) + '\n';
+            return 'Zakres X: ' + formatNum(bounds.xMin) + ' → ' + formatNum(bounds.xMax) + '   |   krok: ' + formatNum(xs) + '\n' +
+                   'Zakres Y: ' + formatNum(bounds.yMin) + ' → ' + formatNum(bounds.yMax) + '   |   krok: ' + formatNum(ys) + '\n';
         }
         function setGraphResultText(scene, bounds) {
             if (!scene || scene.type !== 'graph' || typeof scene.bodyText !== 'string') return;
@@ -9625,7 +9666,7 @@
                 graphScene = { type: 'empty' };
                 drawGraphBase(bounds);
                 setCommandError(err.message || 'Nieprawidłowa komenda.');
-                graphResult.textContent = '⚠️ ' + err.message +
+                graphResult.textContent = '' + err.message +
                     '\n\nPrzykłady:\n  f(x)=sin(x)\n  rect=400x300\n  siatka=400x300 | co=100x100\n  punkt=150;200 | label=A\n  x(d)=120/4 | m=10 | y=0';
             }
         }
@@ -9685,7 +9726,7 @@
                 emptyLi.className = 'empty-state';
                 var iconDiv = document.createElement('div');
                 iconDiv.className = 'icon';
-                iconDiv.textContent = '📭';
+                iconDiv.appendChild(_uiIcon('i-inbox'));
                 var emptyP = document.createElement('p');
                 emptyP.textContent = 'Brak zdefiniowanych stałych';
                 emptyLi.appendChild(iconDiv);
@@ -9718,7 +9759,7 @@
                     var uDel = document.createElement('button');
                     uDel.className = 'btn btn-sm btn-danger del-const';
                     uDel.setAttribute('data-idx', idx);
-                    uDel.textContent = '🗑️';
+                    uDel.appendChild(_uiIcon('i-trash')); uDel.setAttribute('aria-label', 'Usuń jednostkę');
                     uActions.appendChild(uDel);
                     li.appendChild(uInfo);
                     li.appendChild(uActions);
@@ -9749,11 +9790,11 @@
                 var useBtn = document.createElement('button');
                 useBtn.className = 'btn btn-sm btn-primary use-const';
                 useBtn.setAttribute('data-idx', idx);
-                useBtn.textContent = '🔢 Użyj';
+                useBtn.textContent = 'Użyj';
                 var delBtn = document.createElement('button');
                 delBtn.className = 'btn btn-sm btn-danger del-const';
                 delBtn.setAttribute('data-idx', idx);
-                delBtn.textContent = '🗑️';
+                delBtn.appendChild(_uiIcon('i-trash')); delBtn.setAttribute('aria-label', 'Usuń stałą');
                 actionsDiv.appendChild(useBtn);
                 actionsDiv.appendChild(delBtn);
 
@@ -9818,7 +9859,7 @@
                         saveConstants();
                         registerCustomUnits(); // gdy to była własna jednostka — wycofaj z silnika
                         renderConstants();
-                        showToast('🗑️ Usunięto: ' + (name || 'stałą'), '', !removedConst ? null : {
+                        showToast('Usunięto: ' + (name || 'stałą'), '', !removedConst ? null : {
                             action: 'Cofnij',
                             onAction: function() {
                                 if (STATE.constants.indexOf(removedConst) !== -1) return;
@@ -9826,7 +9867,7 @@
                                 saveConstants();
                                 registerCustomUnits();
                                 renderConstants();
-                                showToast('↩️ Przywrócono: ' + (name || 'stałą'), 'success');
+                                showToast('Przywrócono: ' + (name || 'stałą'), 'success');
                             }
                         });
                         return;
@@ -9848,7 +9889,7 @@
                                 switchTab('calculator');
                                 calcExpr.focus();
                                 calcExpr.setSelectionRange(insF.length, insF.length);
-                                showToast('🔢 ' + c.name + '( … ) — podaj x', '');
+                                showToast('' + c.name + '( … ) — podaj x', '');
                                 return;
                             }
                             // Stała-KOMENDA (nieliczbowa, wygląda jak komenda) → do pola Komendy,
@@ -9858,7 +9899,7 @@
                                 switchTab('komenda');
                                 updateGraph();
                                 if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(graphCommand.value.trim());
-                                showToast('📐 Wstawiono komendę: ' + c.name, 'success');
+                                showToast('Wstawiono komendę: ' + c.name, 'success');
                                 return;
                             }
                             // Mnożnik 1 → wstaw symbolicznie nazwę (rozwinie się na żywo i zostaje czytelna).
@@ -9874,7 +9915,7 @@
                             calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
                             liveEval();
                             switchTab('calculator');
-                            showToast('📊 ' + c.name + ' × ' + mult + ' = ' + toastVal, 'success');
+                            showToast('' + c.name + ' × ' + mult + ' = ' + toastVal, 'success');
                         }
                     }
                 });
@@ -9892,10 +9933,10 @@
             if (!valueStr && unit) {
                 var uKey = unit.toLowerCase();
                 if (CALC_UNITS[uKey] && !CALC_UNITS[uKey].custom) {
-                    showToast('⚠️ „' + unit + '" to już wbudowana jednostka', 'error'); return;
+                    showToast('„' + unit + '" to już wbudowana jednostka', 'error'); return;
                 }
                 if (STATE.constants.some(function(c) { return c.kind === 'unit' && String(c.unit).toLowerCase() === uKey; })) {
-                    showToast('⚠️ Taka jednostka już istnieje', 'error'); return;
+                    showToast('Taka jednostka już istnieje', 'error'); return;
                 }
                 var dimensionless = constUnitDimensionless ? constUnitDimensionless.checked : true;
                 STATE.constants.push({ name: name || unit, value: '', unit: unit, kind: 'unit', dimensionless: dimensionless });
@@ -9904,12 +9945,12 @@
                 renderConstants();
                 constName.value = ''; constValue.value = ''; constUnit.value = '';
                 if (constUnitDimensionless) constUnitDimensionless.checked = true; // reset do domyślnego
-                showToast('✅ Dodano jednostkę: ' + unit + (dimensionless ? ' (bezwymiarowa)' : ' (wymiarowa)'), 'success');
+                showToast('Dodano jednostkę: ' + unit + (dimensionless ? ' (bezwymiarowa)' : ' (wymiarowa)'), 'success');
                 return;
             }
 
-            if (!name) { showToast('⚠️ Podaj nazwę stałej', 'error'); return; }
-            if (!valueStr) { showToast('⚠️ Podaj wartość stałej', 'error'); return; }
+            if (!name) { showToast('Podaj nazwę stałej', 'error'); return; }
+            if (!valueStr) { showToast('Podaj wartość stałej', 'error'); return; }
 
             // Wartość: liczba ALBO wyrażenie/komenda/operacja („23%", „5+5*2", „5+5*vat",
             // „100 - 23%", „×5+2%"). Akceptujemy, jeśli da się policzyć w bieżącym kontekście
@@ -9931,7 +9972,7 @@
                     || /%/.test(valueStr)
                     || looksLikeCommand(valueStr); // wyrywek komendy, np. „x=120/4 ,, @edges"
             }
-            if (!valueOk) { showToast('⚠️ Nieprawidłowa wartość, wyrażenie, operacja lub komenda', 'error'); return; }
+            if (!valueOk) { showToast('Nieprawidłowa wartość, wyrażenie, operacja lub komenda', 'error'); return; }
 
             STATE.constants.push({ name: name, value: valueStr, unit: unit });
             saveConstants();
@@ -9939,7 +9980,7 @@
             constName.value = '';
             constValue.value = '';
             constUnit.value = '';
-            showToast('✅ Dodano: ' + name, 'success');
+            showToast('Dodano: ' + name, 'success');
         });
 
         /* ============================================================
@@ -10075,9 +10116,9 @@
             updateBanner.setAttribute('aria-hidden', 'false'); updateBanner.inert = false;
             var label = updateBanner.querySelector('.update-banner-text');
             var verLabel = remoteVer || swSoftUpdateVersion;
-            if (label && verLabel) label.textContent = '🔄 Dostępna wersja ' + verLabel;
+            if (label && verLabel) label.textContent = 'Dostępna wersja ' + verLabel;
             else if (label) fetchRemoteAppVersion().then(function(ver) {
-                if (label && ver) label.textContent = '🔄 Dostępna wersja ' + ver;
+                if (label && ver) label.textContent = 'Dostępna wersja ' + ver;
             });
         }
         function hideUpdateBanner() {
@@ -10133,7 +10174,7 @@
             if (btn && !opts.silent) btn.classList.add('spinning');
             swRefreshing = true;
             hideUpdateBanner();
-            if (!opts.silent) showToast('🔄 Czyszczenie cache…', '');
+            if (!opts.silent) showToast('Czyszczenie cache…', '');
             markAssetBustForReload();
             var fallbackTimer = setTimeout(function() {
                 console.warn('[EN] forceHardCacheRefresh timeout — reloading anyway');
@@ -10145,7 +10186,7 @@
                 .then(function() { return purgeAppCaches(); })
                 .then(function() {
                     clearTimeout(fallbackTimer);
-                    if (!opts.silent) showToast('🔄 Przeładowuję…', '');
+                    if (!opts.silent) showToast('Przeładowuję…', '');
                     hardReloadApp('refresh');
                 })
                 .catch(function(err) {
@@ -10158,7 +10199,7 @@
         function applyUpdate() {
             if (!swWaitingWorker && !swSoftUpdateVersion) { hideUpdateBanner(); return; }
             hideUpdateBanner();
-            showToast('🔄 Aktualizuję…', '');
+            showToast('Aktualizuję…', '');
             swRefreshing = true;
             markAssetBustForReload();
             if (swApplyReloadTimer) { clearTimeout(swApplyReloadTimer); swApplyReloadTimer = null; }
@@ -10185,12 +10226,12 @@
             if (!navigator.serviceWorker.controller) return false;
             if (swRegistration && swRegistration.waiting) {
                 showUpdateBanner(swRegistration.waiting, remoteVer);
-                if (showFeedback) showToast('🔄 Dostępna wersja ' + (remoteVer || installedVer), '');
+                if (showFeedback) showToast('Dostępna wersja ' + (remoteVer || installedVer), '');
                 return true;
             }
             if (serverNewer || cacheStale) {
                 showUpdateBanner(null, remoteVer);
-                if (showFeedback) showToast('🔄 Dostępna wersja ' + (remoteVer || ''), '');
+                if (showFeedback) showToast('Dostępna wersja ' + (remoteVer || ''), '');
                 return true;
             }
             return false;
@@ -10212,7 +10253,7 @@
                 function pollForWaiting() {
                     if (resolveUpdateNotice(remoteVer, installedVer, showFeedback)) return;
                     if (attempts++ < 6) { setTimeout(pollForWaiting, 400); return; }
-                    if (showFeedback) showToast('✅ Masz najnowszą wersję (' + localVer + ')', 'success');
+                    if (showFeedback) showToast('Masz najnowszą wersję (' + localVer + ')', 'success');
                 }
                 pollForWaiting();
             }).catch(function() {});
@@ -10379,7 +10420,7 @@
                     document.body.appendChild(a); a.click(); document.body.removeChild(a);
                     setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
                     showToast('⬇ Zapisano kopię danych', 'success');
-                } catch (e) { showToast('⚠️ Nie udało się zapisać kopii', 'error'); }
+                } catch (e) { showToast('Nie udało się zapisać kopii', 'error'); }
             });
             if (loadBtn && fileIn) loadBtn.addEventListener('click', function() { fileIn.value = ''; fileIn.click(); });
             if (fileIn) fileIn.addEventListener('change', function() {
@@ -10395,7 +10436,7 @@
                     if (confirmBox) confirmBox.hidden = false;
                 }).catch(function(err) {
                     hideConfirm();
-                    showToast('⚠️ ' + ((err && err.message) || 'Nie udało się wczytać pliku'), 'error');
+                    showToast('' + ((err && err.message) || 'Nie udało się wczytać pliku'), 'error');
                 });
             });
             var yes = $('#settingsBackupConfirmYes'), no = $('#settingsBackupConfirmNo');
@@ -10404,7 +10445,7 @@
                 if (!pending) return;
                 restoreBackup(pending);
                 hideConfirm();
-                showToast('✅ Wczytano kopię — przeładowuję', 'success');
+                showToast('Wczytano kopię — przeładowuję', 'success');
                 setTimeout(function() { location.reload(); }, 600);
             });
         })();
@@ -10702,7 +10743,7 @@
                 flushNotepadPersist();
             }
             if (opts.open) openNotepad();
-            if (!opts.silent) showToast('📝 Dodano do notatnika', 'success');
+            if (!opts.silent) showToast('Dodano do notatnika', 'success');
             return true;
         }
         function _npExportLineWithResult(rawLine, info, format) { // T3-14 v2 — dopisz wynik obok linii
@@ -10750,14 +10791,14 @@
         }
         function npCopyCurrentNote() {
             var body = _npCurrentNoteWithResults();
-            if (!body.trim()) { showToast('⚠️ Notatka jest pusta', 'error'); return; }
+            if (!body.trim()) { showToast('Notatka jest pusta', 'error'); return; }
             copyText(body).then(function() {
-                showToast('📋 Skopiowano notatkę z wynikami', 'success');
-            }).catch(function() { showToast('⚠️ Nie udało się skopiować', 'error'); });
+                showToast('Skopiowano notatkę z wynikami', 'success');
+            }).catch(function() { showToast('Nie udało się skopiować', 'error'); });
         }
         function npShareCurrentNote() {
             var body = _npCurrentNoteWithResults();
-            if (!body.trim()) { showToast('⚠️ Notatka jest pusta', 'error'); return; }
+            if (!body.trim()) { showToast('Notatka jest pusta', 'error'); return; }
             if (typeof navigator.share !== 'function') { npCopyCurrentNote(); return; } // komputer bez share → schowek
             var cur = _npCurrentNote();
             navigator.share({ title: cur ? _npTitleFull(cur) : 'Notatka', text: body }).catch(function(err) {
@@ -10770,7 +10811,7 @@
             var withResults = String(format || '').indexOf('-computed') >= 0;
             var fmt = format === 'md' || format === 'md-computed' ? 'md' : 'txt';
             var body = _npExportBody(fmt, withResults);
-            if (!body.trim()) { showToast('⚠️ Notatnik jest pusty', 'error'); return; }
+            if (!body.trim()) { showToast('Notatnik jest pusty', 'error'); return; }
             var fname = _npExportFilename(fmt, withResults);
             var mime = fmt === 'md' ? 'text/markdown' : 'text/plain';
             function downloadFallback() {
@@ -10782,7 +10823,7 @@
                     document.body.appendChild(a); a.click(); document.body.removeChild(a);
                     URL.revokeObjectURL(url);
                     showToast('⬇ Zapisano ' + fname, 'success');
-                } catch (e) { showToast('⚠️ Nie udało się zapisać', 'error'); }
+                } catch (e) { showToast('Nie udało się zapisać', 'error'); }
             }
             if (format === 'share' && typeof navigator.share === 'function') {
                 var shared = false;
@@ -10791,7 +10832,7 @@
                         var file = new File([body], fname, { type: mime + ';charset=utf-8' });
                         if (navigator.canShare({ files: [file] })) {
                             navigator.share({ files: [file], title: 'Notatnik Smart Kalkulator' }).then(function() {
-                                showToast('📤 Udostępniono', 'success');
+                                showToast('Udostępniono', 'success');
                             }).catch(function(err) {
                                 if (err && err.name !== 'AbortError') downloadFallback();
                             });
@@ -10801,7 +10842,7 @@
                 }
                 if (!shared) {
                     navigator.share({ title: 'Notatnik', text: body }).then(function() {
-                        showToast('📤 Udostępniono', 'success');
+                        showToast('Udostępniono', 'success');
                     }).catch(function(err) {
                         if (err && err.name !== 'AbortError') downloadFallback();
                     });
@@ -10824,7 +10865,7 @@
             npRenderList();
             npCloseList();
             if (!document.body.classList.contains('notepad-open')) openNotepad();
-            showToast('📝 ' + tpl.title, 'success');
+            showToast('' + tpl.title, 'success');
         }
         function npInsertLearnExample() { // [EN] fill empty note or spawn new one from learn template
             var tpl = _NP_TEMPLATES.filter(function(t) { return t.id === 'przyklad-jednostki'; })[0];
@@ -10838,7 +10879,7 @@
                 _npLoadCurrent();
                 npCloseList();
                 if (!document.body.classList.contains('notepad-open')) openNotepad();
-                showToast('📎 Wstawiono przykład', 'success');
+                showToast('Wstawiono przykład', 'success');
                 return;
             }
             npNewFromTemplate('przyklad-jednostki');
@@ -12881,7 +12922,7 @@
         }
         function saveNotepad() {
             try { localStorage.setItem(STORAGE_KEYS.notepads, JSON.stringify({ notes: _npNotes, currentId: _npCurrentId })); }
-            catch (e) { showToast('⚠️ Brak miejsca na notatnik', 'error'); }
+            catch (e) { showToast('Brak miejsca na notatnik', 'error'); }
         }
         var _npPersistTimer = null;
         function _npCancelPersistTimer() {
@@ -13039,11 +13080,11 @@
         function _npDeleteNoteWithUndo(id) {
             hapticTap(30);
             var delInfo = npDeleteNote(id);
-            showToast('🗑️ Usunięto notatkę', '', !delInfo ? null : {
+            showToast('Usunięto notatkę', '', !delInfo ? null : {
                 action: 'Cofnij',
                 onAction: function() {
                     npRestoreNote(delInfo);
-                    showToast('↩️ Przywrócono notatkę', 'success');
+                    showToast('Przywrócono notatkę', 'success');
                 }
             });
         }
@@ -13055,7 +13096,7 @@
             _npNotes.splice(_npNotes.indexOf(src) + 1, 0, copy);
             flushNotepadPersist();
             npRenderList();
-            showToast('📝 Zduplikowano notatkę', 'success');
+            showToast('Zduplikowano notatkę', 'success');
         }
         function npRestoreNote(info) {
             if (!info || _npNotes.some(function(x) { return x.id === info.note.id; })) return;
@@ -13632,7 +13673,7 @@
                 STATE.fx.ts = null;
                 updateFxStatusLine();
                 loadFxRates();
-                showToast('🌍 Silnik kursów: ' + radio.value.toUpperCase(), '');
+                showToast('Silnik kursów: ' + radio.value.toUpperCase(), '');
             });
         });
 
@@ -13766,7 +13807,7 @@
         window.addEventListener('appinstalled', function() {
             deferredPrompt = null;
             updateInstallButton();
-            showToast('✅ Aplikacja zainstalowana', 'success');
+            showToast('Aplikacja zainstalowana', 'success');
         });
 
         if (installAppBtn) {
@@ -13778,7 +13819,7 @@
                 deferredPrompt.prompt();
                 deferredPrompt.userChoice.then(function(choice) {
                     if (choice.outcome === 'accepted') {
-                        showToast('✅ Instalowanie aplikacji', 'success');
+                        showToast('Instalowanie aplikacji', 'success');
                     }
                     deferredPrompt = null;
                     updateInstallButton();
@@ -13966,7 +14007,7 @@
                 }
                 if (typeof showToast === 'function') showToast('⬇ Zapisano PNG', '');
             } catch (e) {
-                if (typeof showToast === 'function') showToast('⚠️ Nie udało się zapisać PNG', '');
+                if (typeof showToast === 'function') showToast('Nie udało się zapisać PNG', '');
             }
         }
         if (graphExportBtn) graphExportBtn.addEventListener('click', exportGraphPNG);
@@ -14740,7 +14781,7 @@
                 var a = num('#wsPyA', NaN), b = num('#wsPyB', NaN);
                 if (wsState.pyMode === 'leg') {
                     if (!(a > 0) || !(b > 0)) { el.textContent = 'Podaj przeciwprostokątną i ramię…'; return; }
-                    if (a <= b) { el.textContent = '⚠️ Przeciwprostokątna musi być większa od ramienia'; return; }
+                    if (a <= b) { el.textContent = 'Przeciwprostokątna musi być większa od ramienia'; return; }
                     el.textContent = 'Brakujące ramię: ' + formatNum(Math.sqrt(a * a - b * b));
                 } else {
                     if (!(a > 0) || !(b > 0)) { el.textContent = 'Podaj boki…'; return; }
@@ -14947,7 +14988,7 @@
             var toCov = $('#wsAreaToCoverageBtn');
             if (toCov) toCov.addEventListener('click', function() {
                 var r = netArea();
-                if (!r.ok) { showToast('⚠️ Najpierw podaj wymiary', 'error'); return; }
+                if (!r.ok) { showToast('Najpierw podaj wymiary', 'error'); return; }
                 $('#wsCovArea').value = formatRawNum(r.net);
                 renderCoverage();
                 $('#wsCovArea').scrollIntoView({ behavior: _smoothOrAuto(), block: 'center' });
