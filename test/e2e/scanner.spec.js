@@ -966,3 +966,33 @@ test.describe('powrót do PDF-u', () => {
     await expect(page.locator('.scanner-frame')).toBeHidden();
   });
 });
+
+// ============================================================
+//  Podpowiedź, gdzie są wzory (spec 2026-11-30-skaner-stuknij-i-zoom)
+// ============================================================
+test.describe('podpowiedź wzorów', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('po pokazaniu zdjęcia: obramowania 3 wzorów (bez etykiet), znikają po ok. 1,3 s, nie łapią dotyku', async ({ page }) => {
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png));
+    const hints = page.locator('.scanner-formula-hint');
+    await expect(hints).toHaveCount(3);
+    const img = await page.locator('.scanner-stage > canvas').first().boundingBox(), mid = await hints.nth(1).boundingBox();
+    expect(Math.abs((mid.x - img.x) / img.width - t.mid.x)).toBeLessThan(0.05);
+    expect(Math.abs((mid.y - img.y) / img.height - t.mid.y)).toBeLessThan(0.05);
+    expect(await page.locator('.scanner-hints').evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
+    await expect(hints).toHaveCount(0, { timeout: 2500 });
+  });
+
+  test('prefers-reduced-motion: bez animacji', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png));
+    const h = page.locator('.scanner-formula-hint').first();
+    await expect(h).toBeVisible();
+    expect(await h.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+  });
+});

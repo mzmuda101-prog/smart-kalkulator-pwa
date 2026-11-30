@@ -5976,7 +5976,13 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (hover: hover) { .scanner-close:hover { background: var(--border); } }
 .scanner-stage { position: relative; flex: 1 1 auto; min-block-size: 0; overflow: hidden; background: var(--border); }
 .scanner-stage.is-zoomable { touch-action: none; }
-.scanner-stage canvas.scanner-sharp { outline: none; pointer-events: none; } /* gesty strony/zdjęcia w JS (powiększanie, przesuwanie, stuknięcie) */
+.scanner-stage canvas.scanner-sharp { outline: none; pointer-events: none; }
+/* podpowiedź po pokazaniu strony: gdzie są wzory (~1 s, potem gasną); nie łapie dotyku */
+.scanner-hints { position: absolute; inset: 0; pointer-events: none; }
+.scanner-formula-hint { position: absolute; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px;
+    background: color-mix(in srgb, var(--primary) 8%, transparent); opacity: 0; animation: scanner-hint-flash 1300ms ease-out forwards; }
+@keyframes scanner-hint-flash { 0% { opacity: 0; } 12% { opacity: 1; } 77% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scanner-formula-hint { animation: none; opacity: 1; } } /* gesty strony/zdjęcia w JS (powiększanie, przesuwanie, stuknięcie) */
 .scanner-stage video, .scanner-stage canvas { position: absolute; display: block; outline: 1px solid var(--text-muted); } /* krawędź białego zdjęcia widoczna pod przyciemnieniem */
 .scanner-stage video { object-fit: cover; background: #000; }
 .scanner-hint {
