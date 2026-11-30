@@ -15,7 +15,9 @@ Kolejność:
 Test na wydruku (pliki w `test/fixtures-local/`, poza gitem):
 - `crop.py <pdf> <folder>` — każdy wzór (a), (b)… do PNG; `trim.py <z> <do>` — usuwa skrawki z brzegów.
 - `run.py <onnx> <folder> <wynik.json> [paddle]` — odczyt (i porównanie z Paddle); zapisuje też `tokenizer.json`.
-- `node score.js <repo> <wynik.json> [-v]` — trafienia względem `test/limits-zestaw.json` (`<repo>` jako ścieżka bezwzględna).
+- `node score.js <repo> <wynik.json> [<wzorzec.json>] [-v]` — trafienia względem `test/limits-zestaw.json` (domyślnie, 58 granic)
+  albo `test/limits-zestaw-listopad.json` (PDF „zestaw listopad 2026”, 69; wzorzec z `scripts/limits-reference/from-list.py`);
+  kategorie: dobrze / niepewne / błąd / cicho złe (`<repo>` jako ścieżka bezwzględna).
 - **Pomiar kodem apki (zalecany):** `npm run dev`, potem `node app-read.mjs <folder> <wynik.json> [...]` — Chrome,
   `MATM0_OCR.read` (worker, białe tło, przycinanie, model z `models/`), wynik w formacie `run.py` dla `score.js`.
   `run.py` ma inne przygotowanie obrazu i daje gorsze wyniki niż apka.

@@ -41,6 +41,7 @@ const SUITES = [
     'test/school-factor.js',
     'test/math-calculus.js',
     'test/math-limits.js',
+    'test/limits-zestaw-listopad.js',
     'test/latex-to-expr.js',
     'test/expr-to-latex.js',
     'test/handbook-data.js',
