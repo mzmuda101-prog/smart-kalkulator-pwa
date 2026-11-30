@@ -28,15 +28,15 @@ for (let p = 0; p < pairs.length; p += 2) {
     for (const f of fs.readdirSync(dir).filter((n) => /^[1-9].*\.(png|jpe?g)$/i.test(n)).sort()) {
         const b64 = fs.readFileSync(path.join(dir, f)).toString('base64');
         const mime = /png$/i.test(f) ? 'image/png' : 'image/jpeg';
-        const r = await page.evaluate(async ([s, m]) => {
+        const r = await page.evaluate(async ([s, m, enh]) => {
             const bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)); // bez fetch(data:) — CSP strony go blokuje
             const bmp = await createImageBitmap(new Blob([bytes], { type: m }));
             const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(bmp.width, bmp.height).getContext('2d'));
             ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, bmp.width, bmp.height); ctx.drawImage(bmp, 0, 0);
             const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
-            try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }); return { onnx: x.latex, ms: x.ms, retry: x.retry, otherLine: x.otherLine }; }
+            try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { enhance: enh }); return { onnx: x.latex, ms: x.ms, retry: x.retry, otherLine: x.otherLine }; }
             catch (e) { return { onnx: '', failed: String(e && e.message || e) }; }
-        }, [b64, mime]);
+        }, [b64, mime, process.env.ENHANCE === '1']);
         res[f.replace(/\.[a-z]+$/i, '')] = r;
     }
     fs.writeFileSync(out, JSON.stringify(res, null, 1));

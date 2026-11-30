@@ -32,3 +32,9 @@ Test na wydruku (pliki w `test/fixtures-local/`, poza gitem):
   Certyfikat obok skryptu: `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 7
   -subj "/CN=<IP Maca>" -addext "subjectAltName=IP:<IP Maca>"`. Model w kawałkach `.gz` w `www/parts/`.
 - `wq.py` — wariant pod WebGPU (int8 + DequantizeLinear); niepotrzebny, WASM na iPhonie wystarcza.
+
+## Pomiar zepsutych obrazów
+`degrade.py <wycinki> <wyjście> <poziom>` psuje wycinki (poziomy: `clean blur08 blur15 blur25 jpeg60 jpeg30 jpeg15 down2 down3 down4 noise dark phone`),
+`node degrade-bench.mjs <pdf> <folder> <wzorzec.json> [poziomy…]` (przy `npm run dev`) robi wycinki środkowe (tap-bench), psuje, czyta kodem apki
+i wypisuje tabelę (`<folder>/summary.json`); kod 1, gdy są cicho złe na poziomie realistycznym. `score.js … --json <plik>` zapisuje liczniki;
+`ENHANCE=1` trafia do `MATM0_OCR.read`. Wyniki: `docs/superpowers/research/pomiar-zepsute-2026-11-30.md`.
