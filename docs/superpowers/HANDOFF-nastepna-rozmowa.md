@@ -1,7 +1,24 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-30, v1.06.29)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-30, v1.06.30)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Stan (2026-11-30 noc, v1.06.30) — etap „aparat łap sam”, wydanie 1 zrobione
+- Projekt `specs/2026-11-30-aparat-lap-sam-design.md`, plan `plans/2026-11-30-aparat-lap-sam.md` (Task 1–5 zrobione, **Task 6 zostało**).
+- v1.06.30: „Łap sam” (Ustawienia → Skaner wzorów, domyślnie wł.): krzyżyk, ramka dociągana do wzoru z hamulcem,
+  podpowiedzi, dwa zgodne odczyty RÓŻNYCH klatek → karta „Wstaw / Jeszcze raz” (nic bez stuknięcia), najostrzejsza klatka,
+  w słabym świetle średnia 4 klatek z bezpiecznikiem ostrości; działa tylko przy pobranym modelu (inaczej „Zrób” jak dawniej).
+  Logika: `js/scanner-auto.js` (testy `test/scanner-auto.js`), podpięcie w `js/scanner.js` (autoTick/autoRead/bestCrop/showCaught).
+  Przy okazji: szuflady nie zjeżdżają puste przy szybkim machnięciu (`_drawerParkWhenClosed`).
+- **Pomiar zepsutych obrazów** (`scripts/formula-onnx/degrade-bench.mjs`, raport `research/pomiar-zepsute-2026-11-30.md`):
+  czysty listopad 69/69, ale cicho złe na poziomach realistycznych (blur15 27, down3 38, phone 5); granice 2f cicho złe już na
+  czystym (∛/∜ czytane jako √, stan od v1.06.26). **Task 6 = drugi odczyt słabego wycinka + filtr podejrzanych** (warunek ze speca
+  zadziałał), mocny model; bramka: 0 cicho złych na realistycznych.
+- **Do sprawdzenia na iPhonie (runda 1):** łapanie, hamulec ramki przy drżącej ręce, podpowiedzi, „Jeszcze raz”, karta,
+  bateria i ciepło po 3 min (porównać z dawnym aparatem; pusta kartka = pętla wykrywania co ~3 s), szuflady po szybkim machnięciu.
+  Testy e2e łapania biegną tylko na szerokim ekranie (fałszywa kamera 640×360) — telefon pokaże resztę.
+- Prośba do Mateusza: 2–3 filmy aparatem (dobre światło, słabe, drżąca ręka) na zestaw listopad → strojenie progów.
+- Etap animacji (pamięć): płynna szerokość jak number-flow tam, gdzie tekst zmienia długość.
 
 ## Stan (2026-11-30 wieczór)
 - **v1.06.21–29 na main.** Zrobione dziś: silnik rozwiązuje cały PDF „zestaw listopad 2026” (69) + zad. 8–9 z granic;
