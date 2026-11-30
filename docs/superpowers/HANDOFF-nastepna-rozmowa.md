@@ -1,6 +1,33 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-29, v1.06.09)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-30, v1.06.29)
 
-Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (lista niżej). Kod zaczynaj dopiero po decyzji Mateusza.
+Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
+Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Stan (2026-11-30 wieczór)
+- **v1.06.21–29 na main.** Zrobione dziś: silnik rozwiązuje cały PDF „zestaw listopad 2026” (69) + zad. 8–9 z granic;
+  skaner: ponowny odczyt, środkowa linia do skutku, stuknij we wzór, powiększanie/przesuwanie, powrót do PDF-u,
+  podpowiedź wzorów (wyłączana), brak śmieci LaTeX-a w polu (lista dozwolonych znaków); **interaktywność kroków**
+  (szczegóły ⟪…⟫ / `↳n`, „Wszystkie szczegóły”), SymPy sprawdza też linie z a, b, c i cały zestaw listopad.
+- **Następny etap (ustalony z Mateuszem): aparat „łap sam” + słabsze/rozpikselowane zdjęcia.** Najpierw brainstorming
+  (skill), projekt do akceptacji. Inspiracja: nagranie Photomatha `test/fixtures-local/nagrania/2026-11-30-19-34.mp4`
+  i notatka `docs/superpowers/research/photomath-nagranie-2026-11-30.md` (podpowiedzi na obrazie, ramka dociągana do wzoru,
+  pewny zły wynik „2” przy uciętym kadrze — u nas taki odczyt ma iść do potwierdzenia). Na iPhonie potrzebne 1–2 rundy testów.
+- Potem (kolejność Mateusza): .docx z równaniami (odłożone — zapytać o przykładowy plik), dalsze partie interaktywności
+  (I4–I14 z `research/skoki-tabela.md`, odtwarzacz kroków „Dalej”), S173/S174 z tabeli skoków.
+- **Do sprawdzenia na iPhonie Mateusza:** gesty skanera, ostra warstwa PDF, powrót, podpowiedź wzorów, szczegóły kroków.
+
+## Narzędzia i dane testowe (poza gitem: `test/fixtures-local/` w głównym folderze repo)
+- PDF-y: `zestaw-listopad-2026.pdf` (+ `-odpowiedzi.pdf`), `granice-2026.pdf`; nagrania: `nagrania/`.
+- Pomiar odczytu: `npm run dev`, potem `node scripts/formula-onnx/tap-bench.mjs <pdf> <folder> <wynik.json>` i
+  `node scripts/formula-onnx/score.js $PWD <wynik.json> test/limits-zestaw-listopad.json -v` (dziś: 69/69, 0 cicho złych;
+  granice 55/58 + 2 niepewne; „cicho zły” 6h to błąd miarki).
+- Wydanie bez czekania na Mateusza: `test:predeploy` w tle z `if … then git commit && git push`, powiadomienie po końcu
+  (Mateusz nie chce pilnować testów za mnie). Drobne uwagi zbierać do jednej paczki.
+- Zasady z pamięci: usuwać przyczynę całej klasy błędu (nie łatać przypadku), skaner „wolniej i pewnie”, inspiracje bez kopiowania.
+
+
+
+## Historia (starsze wpisy)
 
 ## Nowe (2026-11-30, v1.06.21–22)
 - v1.06.21: silnik rozwiązuje cały PDF „zestaw listopad 2026” (69) + zad. 8, 9 z granic (12): nowe reguły `shiftExponent`
