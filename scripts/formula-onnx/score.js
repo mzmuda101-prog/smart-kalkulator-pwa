@@ -1,11 +1,12 @@
 // Trafienia: odczyt modelu → tłumacz → czy to TO SAMO zadanie co we wzorcu (ta sama zmienna i cel,
 // to samo wyrażenie w 6 punktach) i czy kalkulator je rozwiązuje.
-// Użycie: node score.js <repo> <wyniki.json> [<wzorzec.json>] [-v]
+// Użycie: node score.js <repo> <wyniki.json> [<wzorzec.json>] [-v] [--json <plik>]  (--json: liczniki do pliku)
 //   wzorzec domyślnie test/limits-zestaw.json (58, granice); PDF listopad: test/limits-zestaw-listopad.json (69)
 // Kategorie: dobrze od razu / niepewne (do pola po stuknięciu) / błąd odczytu / CICHO ZŁE (pewny, a inny wzór).
 'use strict';
 const path = require('path');
-const args = process.argv.slice(2).filter((a) => a !== '-v');
+const jsonAt = process.argv.indexOf('--json'), jsonOut = jsonAt > 0 ? process.argv[jsonAt + 1] : null;
+const args = process.argv.slice(2).filter((a, i, all) => a !== '-v' && a !== '--json' && all[i - 1] !== '--json');
 const [repo, file, zfile] = args;
 const verbose = process.argv.includes('-v');
 const S = require(path.join(repo, 'js/math-steps.js'));
@@ -47,3 +48,4 @@ const n = zestaw.length;
 console.log(`${path.basename(file)}: od razu dobrze ${cat.ok.length}/${n}, niepewne ${cat.niepewneDobre.length + cat.niepewneZle.length}`
     + ` (dobre ${cat.niepewneDobre.length}), błędy ${cat.blad.length}, CICHO ZŁE ${cat.cichoZle.length}; dobrze odczytane i rozwiązane ${solved}`);
 if (verbose) for (const k of ['cichoZle', 'niepewneZle', 'niepewneDobre', 'blad']) cat[k].forEach((l) => console.log(`  [${k}] ${l}`));
+if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify({ ok: cat.ok.length, niepewneDobre: cat.niepewneDobre.length, niepewneZle: cat.niepewneZle.length, blad: cat.blad.length, cichoZle: cat.cichoZle.length, n, solved }));
