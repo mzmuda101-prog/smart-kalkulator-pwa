@@ -159,7 +159,7 @@
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
         touching: false, // palec trzyma ramkę/uchwyt
         frozen: false, caughtId: 0, blurAt: 0, // karta złapanego wzoru: podgląd stoi; znacznik karty (spóźniony rysunek); czas ostatniego sprawdzenia ostrości
-        /** @type {boolean|null} */ stillSharp: null, detected: false, // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
+        /** @type {boolean|null} */ stillSharp: null, detected: false, /** @type {any[]} */ stillBuf: [], // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
@@ -201,13 +201,13 @@
 
     /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
     function autoReset() {
-        st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false;
+        st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
         if (st.catcher) st.catcher.reset();
     }
     /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
     function autoHandOn() {
-        st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false;
+        st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
         if (st.catcher) st.catcher.retry();
     }
@@ -303,7 +303,7 @@
         const W = v.videoWidth, H = v.videoHeight, c = content(u);
         const cross = { x: (c.sw / 2 - c.x) / c.w, y: (c.sh / 2 - c.y) / c.h }; // krzyżyk = środek sceny, w ułamkach klatki
         const stats = win.__scannerAutoStats; // tylko testy: liczniki kosztownych kroków
-        if (diff >= A.STILL_DIFF) { st.stillSharp = null; st.detected = false; } // ruch: nowa seria
+        if (diff >= A.STILL_DIFF) { st.stillSharp = null; st.detected = false; st.stillBuf = []; } // ruch: nowa seria
         // ciężka praca tylko gdy łapacz może czytać i nic nie czyta; po „złapane”/pauzie/„locked” liczy się sam ruch
         const heavy = (cat.state === 'idle' || cat.state === 'reading') && !st.autoBusy;
         let sharp = true; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo)
@@ -331,9 +331,21 @@
         const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
         if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
         const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
-        if (!A.keepRect(st.snapRect, cross, diff)) st.snapRect = rect; // hamulec: drobne drgnięcie nie przesuwa ramki
+        if (!A.keepRect(st.snapRect, cross, diff)) { st.snapRect = rect; st.stillBuf = []; } // hamulec: drobne drgnięcie nie przesuwa ramki
         st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;
         autoRead(u);
+    }
+
+    /** Bufor <= 4 ostatnich wycinków ramki z tej serii nieruchomych klatek (czyszczony przy ruchu/resecie/zmianie ramki).
+     * Słabe światło (średnia < DARK_MEAN + 30) i równe wymiary: średnia (tłumi szum, pomiar noise4avg); inaczej najostrzejszy. */
+    function bestCrop(/** @type {{data:Uint8ClampedArray,width:number,height:number}} */ crop) {
+        const A = win.MATM0_SCAUTO, buf = st.stillBuf;
+        buf.push(crop); if (buf.length > 4) buf.shift();
+        if (buf.length < 2) return crop;
+        const d = crop.data; let sum = 0, n = 0;
+        for (let i = 1; i < d.length; i += 16) { sum += d[i]; n++; } // kanał G, co 4. piksel
+        const same = buf.every((b) => b.width === crop.width && b.height === crop.height);
+        return same && sum / n < DARK_MEAN + 30 ? A.averageImgs(buf) : A.pickSharpest(buf, win.MATM0_FIMG.blurScore);
     }
 
     /** Jeden odczyt ramki „Łap sam” z bieżącej (stojącej) klatki. Wynik trafia do łapacza tylko, gdy nic się od startu nie zmieniło
@@ -345,7 +357,7 @@
         st.autoBusy = true;
         let res = null, err = '';
         try {
-            const crop = cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H });
+            const crop = bestCrop(cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
             res = await win.MATM0_OCR.read(crop, { debug: DEBUG });
         } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
         st.autoBusy = false;

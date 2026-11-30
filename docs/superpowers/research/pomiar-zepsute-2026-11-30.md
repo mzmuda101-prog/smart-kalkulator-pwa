@@ -273,3 +273,19 @@ przycinania) i nie da się jej odtworzyć; 2f to stan wyjściowy modelu na tych 
 - `5d`: `lim n→∞ (sqrt(n^4+7n^3)-sqrt(n^4-n^3))` ← chcę: lim n→∞ (∜(n^4+7n^3)-∜(n^4-n^3))
 - `6h`: `lim n→∞ ((n+3)^(2n^2+12n))/((n^2+6n)^(n^2+6n))` ← chcę: lim n→∞ (n+3)^(2n^2+12n)/(n^2+6n)^(n^2+6n)
 - `9e`: `lim x→1 (sqrt(x+15)-2)/(x^2-5x+4)` ← chcę: lim x→1 (∜(x+15)-2)/(x^2-5x+4)
+
+## Uśrednianie 4 klatek w słabym świetle (Task 5, `noise4avg`)
+
+`noise4avg` = 4 niezależne ziarna szumu `noise` (sigma 12), uśrednione na piksel (symulacja 4 nieruchomych klatek aparatu).
+
+| zestaw | poziom | ok | niepewneDobre | niepewneZle | błąd | cichoZle | n |
+|---|---|---|---|---|---|---|---|
+| listopad | noise | 67 | 0 | 0 | 0 | 2 | 69 |
+| listopad | noise4avg | 67 | 0 | 1 | 0 | 1 | 69 |
+| listopad | dark | 68 | 1 | 0 | 0 | 0 | 69 |
+| granice | noise | 53 | 0 | 1 | 1 | 3 | 58 |
+| granice | noise4avg | 55 | 0 | 0 | 0 | 3 | 58 |
+| granice | dark | 54 | 0 | 1 | 0 | 3 | 58 |
+
+Cicho złe: listopad `noise` 9e, 9n; `noise4avg` 9n. Granice `noise` 5d, 6b, 6h; `noise4avg` 2f, 5d, 6h (2f/5d/6h są cicho złe też na `dark`, to znane trudne wzory).
+Razem: ok 120 -> 122 z 127, cicho złe 5 -> 4, błędy 1 -> 0. Zysk mały, ale bez nowych cichych błędów -> uśrednianie włączone tylko przy słabym świetle (średnia < DARK_MEAN + 30), w pozostałych przypadkach najostrzejsza klatka.

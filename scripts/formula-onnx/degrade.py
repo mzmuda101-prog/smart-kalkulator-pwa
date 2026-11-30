@@ -20,6 +20,10 @@ def noise(im, sigma, seed):
 def dark(im):
     return ImageEnhance.Contrast(ImageEnhance.Brightness(im).enhance(0.55)).enhance(0.6)
 
+def noise4avg(im, sigma, seed):  # 4 niezależne klatki z szumem, uśrednione (jak 4 nieruchome klatki aparatu)
+    a = sum(np.asarray(noise(im, sigma, seed + i), dtype=np.float32) for i in range(4)) / 4
+    return Image.fromarray(np.round(a).astype(np.uint8))
+
 LEVELS = {
     'clean': lambda im, s: im,
     'blur08': lambda im, s: im.filter(ImageFilter.GaussianBlur(0.8)),
@@ -28,6 +32,7 @@ LEVELS = {
     'jpeg60': lambda im, s: jpeg(im, 60), 'jpeg30': lambda im, s: jpeg(im, 30), 'jpeg15': lambda im, s: jpeg(im, 15),
     'down2': lambda im, s: down(im, 2), 'down3': lambda im, s: down(im, 3), 'down4': lambda im, s: down(im, 4),
     'noise': lambda im, s: noise(im, 12, s),
+    'noise4avg': lambda im, s: noise4avg(im, 12, s),
     'dark': lambda im, s: dark(im),
     'phone': lambda im, s: jpeg(noise(im.filter(ImageFilter.GaussianBlur(0.8)), 8, s), 40),
 }
