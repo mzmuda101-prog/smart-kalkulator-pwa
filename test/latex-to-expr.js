@@ -85,6 +85,10 @@ ok('PDF: gołe sqrt n 1 = błąd', !!latexToExpr('\\lim_{n \\to \\infty} \\frac{
 { const r = latexToExpr('\\lim_{n\\to\\infty} \\frac { 1 } { n } \\Bigg | .'); ok('samotne | na końcu → niepewny, bez | (4g)', r.expr === 'lim n→∞ 1/n' && r.uncertain, r); }
 { const r = latexToExpr('\\sqrt [ ] { n ^ { 4 } - n ^ { 3 } }'); ok('\\sqrt[ ] pusty stopień → niepewny (granice 5d)', r.uncertain === true, r); }
 { const r = latexToExpr('\\sqrt [ n ] { n ^ { 4 } + 1 }'); ok('\\sqrt[n] stopień literą → do sprawdzenia, bez „ucięcia” (granice 2f)', r.uncertain === true && r.check === 'root' && !r.cut, r); }
+// klamry bez pary i obce znaki (nagranie Mateusza 2026-11-30: „(sqrt(3n+11)−sqrt(3n+2))}}” w polu)
+{ const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left( \\sqrt { 3 n + 1 1 } - \\sqrt { 3 n + 2 } \\right) } }'); ok('„} }” na końcu → zdjęte, niepewny', r.expr === 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))' && r.uncertain === true, r); }
+{ const r = latexToExpr('x ^ { 2 } } + 1'); ok('„}” w środku → błąd', !!r.error, r); }
+{ const r = latexToExpr('\\lim_{n\\to\\infty} \\frac{1}{n} \\& 2'); ok('nieznana komenda (\\&) → nigdy pewny odczyt (błąd albo „?” do potwierdzenia)', !!r.error || r.uncertain === true, r); }
 { const r = latexToExpr('\\left| x \\right|'); ok('para |x| zostaje', !!r.expr && !r.uncertain, r); }
 { const r = latexToExpr('\\left(\\sqrt [ 4 ] ] { n }\\right)'); ok('\\sqrt[4]] → niepewny', r.expr === '(∜(n))' && r.uncertain, r); }
 { const r = latexToExpr('\\operatorname* { l i m } _ { c \\to 3 } \\;{\\fracfrac{ x x^ { 3 } - 2 7 } { x ^ { 3 } + x ^ { 2 } - 3 6 } }'); ok('\\fracfrac → niepewny', r.uncertain && !r.error, r); }

@@ -1274,11 +1274,15 @@
                     line(log, 'Mnożymy przez sprzężenie', A_ + ' = ⦃' + aS + '⦄,  ' + B_ + ' = ⦅' + bS + '⦆\n'
                         + H0 + r0W + '/(' + A_ + ' − ' + B_ + ') = ' + H0 + '⟪' + nm + '/(' + A_ + '² − ' + B_ + '²)⟫\n'
                         + '↳1 ' + r0W + '/(' + A_ + ' − ' + B_ + ') · (' + A_ + ' + ' + B_ + ')/(' + A_ + ' + ' + B_ + ') = ' + nm + '/((' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ')) = ' + nm + '/(' + A_ + '² − ' + B_ + '²)\n'
-                        + '= ' + H0 + '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
+                        + '↳1 (' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ') = ' + A_ + '² − ' + B_ + '²,  ' + A_ + '² − ' + B_ + '² = ' + raw + '\n'
+                        // [EN] czynnik przed ułamkiem (√n/(a − b)) zostaje także w postaci z pierwiastkami (słaby uczeń 2026-11-30: g025, g107)
+                        + '= ' + H0 + (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
                     if (log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
                 } else line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dText + ')⟫ = ' + H0 + numT + '/(⟦' + raw + '⟧)\n'
-                    + '↳1 ' + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S) + ' = ' + numT + '/((' + dText + ')' + grp(S) + ')', CONJ_FORMULA[k]);
-            } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n↳1 ' + dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S), CONJ_FORMULA[k]);
+                    + '↳1 ' + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S) + ' = ' + numT + '/((' + dText + ')' + grp(S) + ')\n'
+                    + '↳1 (' + dText + ')' + grp(S) + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami
+            } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n↳1 ' + dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S)
+                + '\n↳1 (' + dText + ')' + grp(S) + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
             else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
                 var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
                 var vals = [];
