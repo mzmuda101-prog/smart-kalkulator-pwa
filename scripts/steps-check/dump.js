@@ -10,6 +10,19 @@ const S = require(path.join(root, 'js', 'math-steps.js'));
 require(path.join(root, 'js', 'math-calculus.js'));
 require(path.join(root, 'js', 'math-limits.js'));
 const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+// kawałki → linie; linie szczegółów (znacznik '\n↳n', spec 2026-11-30-interaktywnosc-krokow) idą na koniec kroku:
+// łańcuch „= …” w linii głównej ciągnie się z poprzedniej linii głównej, a szczegóły sprawdzamy osobno (każde „=” też)
+function linesOf(/** @type {string[]} */ parts) {
+    const main = [], det = []; let cur = [], isDet = false;
+    const flush = () => { if (cur.length) (isDet ? det : main).push(cur); cur = []; };
+    for (const p of parts) {
+        if (p === '\n' || p.startsWith('\n↳')) { flush(); isDet = p !== '\n'; continue; }
+        if (p.startsWith('{}') && cur.length) { cur[cur.length - 1] += p.slice(2); continue; } // dalszy ciąg (druga para kolorów)
+        cur.push(p);
+    }
+    flush();
+    return main.concat(det);
+}
 const { FORMULAS } = require(path.join(root, 'js', 'step-formulas.js'));
 const queries = require('./queries.js');
 
@@ -24,7 +37,7 @@ for (const q of queries) {
             label: s.label, math: s.math,
             // linia kroku = lista kawałków; '\n' w stepToLatex dzieli linie
             // kawałek od „{}” to dalszy ciąg poprzedniego (druga para kolorów), nie nowa relacja
-            lines: stepToLatex(s.math, 'f').join('\u0000').replace(/\u0000\{\}/g, '').split('\u0000\n\u0000').map(l => l.split('\u0000')),
+            lines: linesOf(stepToLatex(s.math, 'f')),
         })),
     });
 }
