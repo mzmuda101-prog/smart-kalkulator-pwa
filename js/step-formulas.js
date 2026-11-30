@@ -1399,7 +1399,7 @@
         { re: /^Wyznaczam miejsca zerowe$/, id: 'iloczyn-rowny-zero' },
         { re: /^(Liczę W[a-z] i W[a-z]|Dzielę przez W)$/, id: 'cramer' },
         { re: /^Mnożę(, potęguję i redukuję wyrazy podobne| i potęguję)$/, id: 'kolejnosc-dzialan' },
-        { re: /^Redukujemy wyrazy podobne w liczniku$/, id: 'wyrazy-podobne' },
+        { re: /^Redukujemy wyrazy podobne w (liczniku|mianowniku)$/, id: 'wyrazy-podobne' },
         { re: /^Mnożymy ułamki$/, id: 'mnozenie-ulamkow' },
         { re: /^Rozwiązuję podwójną nierówność$/, id: 'wartosc-bezwzgledna' },
         { re: /^Kwadrat nie może być ujemny$/, id: 'pierwiastkowanie-obu-stron' },

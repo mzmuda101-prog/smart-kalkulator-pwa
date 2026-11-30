@@ -135,7 +135,7 @@
         [/^Redukujemy wyrazy podobne$/, (s) => /[√∛∜]/.test(s.math.split(' = ').pop() || '') && /\)²/.test(s.math)
             ? 'Kwadrat sumy rozpisuję wzorem $(a+b)^{2}=a^{2}+2ab+b^{2}$. Kwadraty pierwiastków znikają, a iloczyn $2ab$ zostaje pod pierwiastkiem.'
             : / − \d*\(/.test(s.math) ? 'Opuszczam nawias po minusie, więc w środku zmieniają się znaki. Potem łączę wyrazy podobne.'
-                : 'Pierwiastki ze sprzężenia już zniknęły, więc w liczniku zostaje zwykłe odejmowanie.'],
+                : 'Pierwiastki ze sprzężenia już zniknęły, więc ' + (/mianowniku$/.test(s.label) ? 'w mianowniku' : 'w liczniku') + ' zostaje zwykłe odejmowanie.'],
         [/^Wstawiamy do granicy$/, 'Zamiast różnicy z pierwiastkami wpisuję ułamek z poprzedniego kroku. Wartość jest ta sama.'],
         [/^Dzielimy przez ułamek$/, 'Ułamek stoi w mianowniku, więc odwracam go i mnożę. Tak łatwiej zobaczyć, co się skraca.'],
         [/^Mnożymy ułamki$/, 'Łączę dwa ułamki w jeden, a liczby od razu skracam.'],

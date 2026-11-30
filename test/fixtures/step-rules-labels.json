@@ -221,8 +221,9 @@
   "^Przyrównuję każdy czynnik do zera$ → iloczyn-rowny-zero": [
     "Przyrównuję każdy czynnik do zera"
   ],
-  "^Redukujemy wyrazy podobne w liczniku$ → wyrazy-podobne": [
-    "Redukujemy wyrazy podobne w liczniku"
+  "^Redukujemy wyrazy podobne w (liczniku|mianowniku)$ → wyrazy-podobne": [
+    "Redukujemy wyrazy podobne w liczniku",
+    "Redukujemy wyrazy podobne w mianowniku"
   ],
   "^Rozkładam na czynniki pierwsze$ → nwd-nww": [
     "Rozkładam na czynniki pierwsze"

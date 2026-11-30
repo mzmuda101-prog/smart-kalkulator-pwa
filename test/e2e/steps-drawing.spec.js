@@ -58,8 +58,9 @@ test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkac
   await page.locator('#calcExplainTip').click();
   await page.locator('#stepsView .steps-methods').getByRole('button', { name: 'Sprzężenie' }).click(); // domyślnie najkrótszy: de l'Hospital
   // [EN] po sprzężeniu licznik liczony osobno (partia 2a-2, S13): zdanie o pierwiastkach, które już zniknęły (S138)
-  const item = page.locator('#stepsView .steps-item', { has: page.locator('.steps-label', { hasText: 'Redukujemy wyrazy podobne w liczniku' }) });
-  await expect(item.locator('.steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły');
+  // [EN] różnica w mianowniku: sprzężenie na całym ułamku, redukcja w mianowniku (zrzut Mateusza 2026-11-30)
+  const item = page.locator('#stepsView .steps-item', { has: page.locator('.steps-label', { hasText: 'Redukujemy wyrazy podobne w mianowniku' }) });
+  await expect(item.locator('.steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły, więc w mianowniku');
 });
 
 test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę na 360 px', async ({ page }) => {
@@ -74,6 +75,18 @@ test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę n
   const color = (/** @type {string} */ p) => item.locator(`[data-pair="${p}"]`).first().evaluate(el => getComputedStyle(el).color);
   expect(await color('a')).not.toBe(await color('b'));
   await expect(item.locator('.steps-sr')).not.toContainText(/[⦃⦄⦅⦆]/);
+  const over = await page.locator('#stepsView .steps-item').evaluateAll(els => els.filter(el => [...el.querySelectorAll('.steps-chunk')]
+    .some(c => c.getBoundingClientRect().left + (c.classList.contains('is-wide') ? c.clientWidth : c.scrollWidth) > el.getBoundingClientRect().right)).length);
+  expect(over).toBe(0);
+});
+
+test('sprzężenie w mianowniku: długi krok nie wychodzi poza kartę na 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.locator('#calcExpr').fill('lim n→∞ 1/(sqrt(4n+5sqrt(n))-sqrt(4n-3sqrt(n)))');
+  await page.locator('#calcExplainTip').click();
+  await expect(page.locator('#stepsView .steps-label', { hasText: 'Mnożymy przez sprzężenie' })).toBeVisible();
   const over = await page.locator('#stepsView .steps-item').evaluateAll(els => els.filter(el => [...el.querySelectorAll('.steps-chunk')]
     .some(c => c.getBoundingClientRect().left + (c.classList.contains('is-wide') ? c.clientWidth : c.scrollWidth) > el.getBoundingClientRect().right)).length);
   expect(over).toBe(0);
