@@ -138,6 +138,7 @@
         raf: 0, // pętla rysowania podglądu
         torchOn: false,
         hintKind: '',
+        view: { z: 1, px: 0, py: 0 }, // powiększenie i przesunięcie strony/zdjęcia (js/scanner-view.js)
     };
 
     function resetUi(/** @type {NonNullable<typeof ui>} */ u) {
@@ -266,12 +267,27 @@
         return { x: (x0 - c.x) / c.w, y: (y0 - c.y) / c.h, w: (x1 - x0) / c.w, h: (y1 - y0) / c.h };
     }
 
+    /** Obraz przy 1x dla js/scanner-view.js (contain z marginesem PAD). */
+    function viewBase(/** @type {NonNullable<typeof ui>} */ u) {
+        const s = u.stage.getBoundingClientRect(), src = /** @type {NonNullable<typeof st.source>} */ (st.source);
+        const k = Math.min((s.width - 2 * PAD) / src.width, (s.height - 2 * PAD) / src.height);
+        return { bw: src.width * k, bh: src.height * k, sw: s.width, sh: s.height, pad: PAD };
+    }
+    /** Zmiana widoku (gest): nowy widok, ramka i strona przerysowane. */
+    function setView(/** @type {NonNullable<typeof ui>} */ u, /** @type {{z:number,px:number,py:number}} */ v) { st.view = v; layout(u); }
+    const zoomable = () => !!st.source && !st.source.cover && !st.picking;
+
     /** Prostokąt widocznego obrazu w pikselach sceny (object-fit: contain, więc z marginesami). */
     function content(/** @type {NonNullable<typeof ui>} */ u) {
         const s = u.stage.getBoundingClientRect(), src = st.source;
         if (!src) return { x: 0, y: 0, w: s.width, h: s.height, left: s.left, top: s.top, sw: s.width, sh: s.height, x0: 0, x1: 1, y0: 0, y1: 1 };
         // contain (zdjęcie): obraz w całości, z marginesami. cover (kamera): obraz większy od sceny, przycięty z boków albo z góry i dołu.
         const k = src.cover ? Math.max(s.width / src.width, s.height / src.height) : Math.min((s.width - 2 * PAD) / src.width, (s.height - 2 * PAD) / src.height);
+        if (!src.cover && st.view.z !== 1) { // powiększone zdjęcie/strona: ramka tylko w widocznej części (jak przy kamerze)
+            const r = win.MATM0_SCANVIEW.rectOf(st.view, viewBase(u));
+            return { ...r, left: s.left, top: s.top, sw: s.width, sh: s.height,
+                x0: Math.max(0, (PAD - r.x) / r.w), x1: Math.min(1, (s.width - PAD - r.x) / r.w), y0: Math.max(0, (PAD - r.y) / r.h), y1: Math.min(1, (s.height - PAD - r.y) / r.h) };
+        }
         const w = src.width * k, h = src.height * k, x = (s.width - w) / 2, y = (s.height - h) / 2;
         // dozwolony zakres ramki (ułamki obrazu): cały obraz dla contain, widoczna scena z PAD dla cover
         const lim = src.cover
@@ -290,6 +306,7 @@
 
     function layout(/** @type {NonNullable<typeof ui>} */ u) {
         const c = content(u), f = st.f;
+        u.stage.classList.toggle('is-zoomable', zoomable()); // touch-action: none tylko na stronie/zdjęciu, nie na liście stron
         Object.assign(/** @type {HTMLElement} */ (st.source ? st.source.el : u.canvas).style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
         if (st.source && st.source.cover) { // podgląd = cała scena; bufor w pikselach ekranu (najwyżej 2x)
             Object.assign(u.preview.style, { left: '0px', top: '0px', width: c.sw + 'px', height: c.sh + 'px' });
@@ -512,11 +529,15 @@
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
     }
 
+    /** Stuknięcie we wzór (Task 4). */
+    function tapAt(/** @type {NonNullable<typeof ui>} */ u, /** @type {number} */ cx, /** @type {number} */ cy) { void u; void cx; void cy; }
+
     /** Wspólne wejście dla każdego źródła (zdjęcie, później kamera i PDF). */
     function useSource(/** @type {NonNullable<typeof ui>} */ u, /** @type {NonNullable<typeof st.source>} */ src) {
         st.source = src; st.readId++; clearBusy(u);
         u.error.hidden = true; u.empty.hidden = true; u.canvas.hidden = src.el !== u.canvas; u.video.hidden = u.preview.hidden = src.el !== u.video; u.frame.hidden = false;
         u.read.disabled = false;
+        st.view = { z: 1, px: 0, py: 0 };
         st.f = defaultFrame(u);
         layout(u);
         if (st.mode !== 'camera' || st.shot) u.frame.focus({ preventScroll: true });
@@ -639,6 +660,7 @@
         new ResizeObserver(() => {
             if (!st.source) return;
             if (st.source.cover) clampFrame(st.f, content(u)); // obrót: scena ma inny kształt, ramka musi zostać w widocznej części
+            else if (zoomable()) st.view = win.MATM0_SCANVIEW.clampView(st.view, viewBase(u));
             layout(u);
         }).observe(u.stage);
         u.video.addEventListener('resize', () => syncVideo(u));
@@ -655,13 +677,59 @@
             if (drag.touch) { const s = u.stage.getBoundingClientRect(); showLoupe(u, e.clientX - s.left, e.clientY - s.top, drag.corner); }
         });
         u.frame.addEventListener('pointermove', (e) => {
-            if (!drag || e.pointerId !== drag.id) return;
+            if (!drag || e.pointerId !== drag.id || pinch) return; // dwa palce = powiększanie, ramka stoi
             const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
             if (drag.corner) dragCorner(u, drag.corner, drag.start, dx, dy); else moveFrame(u, drag.start, dx, dy);
             if (drag.touch) { const s = u.stage.getBoundingClientRect(); showLoupe(u, e.clientX - s.left, e.clientY - s.top, drag.corner); }
         });
         const end = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.id) { drag = null; hideLoupe(u); } };
         u.frame.addEventListener('pointerup', end); u.frame.addEventListener('pointercancel', end);
+
+        // Strona/zdjęcie (spec 2026-11-30-skaner-stuknij-i-zoom): dwa palce = powiększenie z przesuwaniem (także na ramce),
+        // jeden palec poza ramką = przesuwanie przy powiększeniu, krótkie stuknięcie = wzór pod palcem (tapAt), kółko = zoom.
+        const V = () => win.MATM0_SCANVIEW;
+        /** @type {Map<number, {x:number,y:number,t:number,sx:number,sy:number,onFrame:boolean,multi:boolean,v0:{z:number,px:number,py:number}}>} */
+        const pts = new Map();
+        /** @type {null | { d0: number, mx: number, my: number, v0: {z:number,px:number,py:number} }} */ let pinch = null;
+        const local = (/** @type {number} */ x, /** @type {number} */ y) => { const r = u.stage.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
+        const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+        u.stage.addEventListener('pointerdown', (e) => {
+            if (!zoomable() || (e.button !== 0 && e.pointerType === 'mouse')) return;
+            const onFrame = !!(/** @type {HTMLElement} */ (e.target).closest('.scanner-frame'));
+            pts.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, sx: e.clientX, sy: e.clientY, onFrame, multi: false, v0: st.view });
+            if (!onFrame) try { u.stage.setPointerCapture(e.pointerId); } catch { /* palec już puszczony */ }
+            if (pts.size === 2) {
+                pts.forEach((p) => { p.multi = true; });
+                if (drag) { st.f = drag.start; drag = null; hideLoupe(u); layout(u); } // ramka wraca na miejsce sprzed drugiego palca
+                const g = two(), m = local(g.mx, g.my);
+                pinch = { d0: Math.max(1, g.d), mx: m.x, my: m.y, v0: st.view };
+            }
+        });
+        u.stage.addEventListener('pointermove', (e) => {
+            const p = pts.get(e.pointerId); if (!p) return;
+            p.x = e.clientX; p.y = e.clientY;
+            if (pinch && pts.size >= 2) {
+                const g = two(), m = local(g.mx, g.my), b = viewBase(u);
+                setView(u, V().pan(V().zoomAt(pinch.v0, g.d / pinch.d0, pinch.mx, pinch.my, b), m.x - pinch.mx, m.y - pinch.my, b));
+            } else if (pts.size === 1 && !p.onFrame && !p.multi && st.view.z > 1 && Math.hypot(p.x - p.sx, p.y - p.sy) >= V().TAP_PX) {
+                setView(u, V().pan(p.v0, p.x - p.sx, p.y - p.sy, viewBase(u)));
+            }
+        });
+        const lift = (/** @type {PointerEvent} */ e) => {
+            const p = pts.get(e.pointerId); if (!p) return;
+            pts.delete(e.pointerId);
+            if (pts.size < 2) pinch = null;
+            if (pts.size === 1) { const q = [...pts.values()][0]; q.sx = q.x; q.sy = q.y; q.v0 = st.view; } // po pinchu jeden palec przesuwa od nowa
+            if (e.type === 'pointerup' && !p.multi && V().classify({ x: p.sx, y: p.sy, t: p.t }, { x: e.clientX, y: e.clientY, t: e.timeStamp }) === 'tap')
+                tapAt(u, e.clientX, e.clientY);
+        };
+        u.stage.addEventListener('pointerup', lift); u.stage.addEventListener('pointercancel', lift);
+        u.stage.addEventListener('wheel', (e) => {
+            if (!zoomable()) return;
+            e.preventDefault();
+            const m = local(e.clientX, e.clientY), dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+            setView(u, V().zoomAt(st.view, Math.pow(1.15, -dy / 100), m.x, m.y, viewBase(u))); // ząbek kółka ≈ 100 → ×1,15
+        }, { passive: false });
 
         // Klawiatura: strzałki przesuwają ramkę (uchwyt: jego narożnik) o 8 px, z Shift o 32 px.
         u.frame.addEventListener('keydown', (e) => {
@@ -681,5 +749,7 @@
         _setFrame(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) {
             if (!ui) return; st.f = { x, y, w, h }; layout(ui);
         },
+        _frame() { return { ...st.f }; },
+        _view() { return { ...st.view }; },
     };
 })();

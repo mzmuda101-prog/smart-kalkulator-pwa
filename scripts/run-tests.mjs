@@ -52,6 +52,7 @@ const SUITES = [
     'test/step-coverage.js',
     'test/formula-keys.js',
     'test/formula-image.js',
+    'test/scanner-view.js',
     'test/formula-model-manifest.js',
     'test/placeholder-examples.js',
     'test/settings-migration.js',
