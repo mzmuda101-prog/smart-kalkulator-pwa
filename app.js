@@ -15719,6 +15719,11 @@
                 { expr: 'lim x→4 (x^2-6x+8)/(3x^2-10x-8)', value: 1 / 7, tol: 1e-9 },
                 { expr: 'lim n→∞ (2n+1)/(6n+5)', value: 1 / 3, tol: 1e-9 },
                 { expr: 'lim n→∞ (n/(n+3))^(2n)', value: Math.exp(-6), tol: 1e-12 },
+                // zestaw listopad 2026: iloczyn potęg o wykładnikach różnych o stałą (6g, 6h, 6k) i √a − 2√b + √c (5b)
+                { expr: 'lim n→∞ ((3n+2)^n(5n+1)^n)/((5n+6)^n(3n+8)^n)', value: Math.exp(-3), tol: 1e-12 },
+                { expr: 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', value: 4 * Math.exp(5), tol: 1e-9 },
+                { expr: 'lim n→∞ ((n+3)^(n+1)(n+4)^(n-1))/((n^2-3n+8)^n)', value: Math.exp(10), tol: 1e-6 },
+                { expr: 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))', value: -1 / 8, tol: 1e-12 },
                 { expr: 'granica sin(3x)/x przy x → 0', value: 3, tol: 1e-9 },
                 { expr: 'uprość √8', value: 2 * Math.SQRT2, tol: 1e-9 },
                 // podręcznik: przykłady „Spróbuj” z liczbą w wyniku (js/step-formulas.js)

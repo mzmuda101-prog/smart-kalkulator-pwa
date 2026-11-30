@@ -7,6 +7,10 @@
     "Dzielę obie strony przez #",
     "Mnożę obie strony przez #"
   ],
+  "^(Granica iloczynu to iloczyn granic|Mnożymy granice)$ → granica-iloczynu": [
+    "Granica iloczynu to iloczyn granic",
+    "Mnożymy granice"
+  ],
   "^(Lewe strony są proporcjonalne|Prawe strony też — to jedno równanie)$ → obie-strony": [
     "Lewe strony są proporcjonalne",
     "Prawe strony też — to jedno równanie"
@@ -154,6 +158,9 @@
   "^Granice jednostronne są (różne|równe)$ → granica-jednostronna": [
     "Granice jednostronne są równe",
     "Granice jednostronne są różne"
+  ],
+  "^Grupujemy w dwie różnice$ → sprzezenie": [
+    "Grupujemy w dwie różnice"
   ],
   "^Kwadrat nie może być ujemny$ → pierwiastkowanie-obu-stron": [
     "Kwadrat nie może być ujemny"

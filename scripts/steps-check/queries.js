@@ -34,7 +34,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     'całka 1/(x^2+4)', 'całka 1/(x^2+3)', 'całka sin(x)^2', 'całka cos(x)^2', 'całka tan(x)^2', 'całka x^2 od 0 do 1',
     'całka sin(x) od 0 do π', 'całka 1/x od 1 do e', 'całka t^2 dt od -1 do 2', 'całka 2x+1 od 1 do 3', 'całka 1/(x^2-1)',
     'całka (x+3)/(x^2-3x+2)', 'całka 1/(x^2+x)', 'całka x^3/(x^2-1)', 'całka x*ln(x)', 'całka x*sin(x)', 'całka x^2*e^x',
-    'całka (2x+1)^3', 'całka x*e^(x^2)', 'całka √x', 'całka 1/x^2', 'całka 3/x^3', 'całka 2x*cos(x^2)'];
+    'całka (2x+1)^3', 'całka x*e^(x^2)', 'całka √x', 'całka 1/x^2', 'całka 3/x^3', 'całka 2x*cos(x^2)',
+    // [EN] zestaw listopad 2026: 5b, 6g, 6h, 6k
+    'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))', 'lim n→∞ ((3n+2)^n(5n+1)^n)/((5n+6)^n(3n+8)^n)',
+    'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', 'lim n→∞ ((n+3)^(n+1)(n+4)^(n-1))/((n^2-3n+8)^n)'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))
