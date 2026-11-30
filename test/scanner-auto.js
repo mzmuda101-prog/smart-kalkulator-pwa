@@ -1,0 +1,107 @@
+// Logika „łap sam” (js/scanner-auto.js): ruch, hamulec ramki, zgodność odczytów.
+// Uruchom: node test/scanner-auto.js
+'use strict';
+const path = require('path');
+const A = require(path.join(__dirname, '..', 'js', 'scanner-auto.js'));
+
+let pass = 0, fail = 0;
+function ok(name, cond, got) {
+    if (cond) { pass++; return; }
+    fail++;
+    console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
+}
+
+// frameDiff
+const flat = new Float32Array(64 * 36).fill(100);
+ok('frameDiff identycznych = 0', A.frameDiff(flat, flat) === 0);
+const half = new Float32Array(64 * 36); for (let i = 0; i < half.length; i++) half[i] = i % 2 ? 255 : 0;
+const shifted = new Float32Array(64 * 36); for (let i = 0; i < shifted.length; i++) shifted[i] = i % 2 ? 0 : 255;
+ok('frameDiff przesuniętej > MOVE_BIG', A.frameDiff(half, shifted) > A.MOVE_BIG, A.frameDiff(half, shifted));
+const rgba = new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255]);
+const lt = A.lumaThumb(rgba);
+ok('lumaThumb: biały 255, czarny 0', lt.length === 2 && Math.abs(lt[0] - 255) < 0.01 && lt[1] === 0, Array.from(lt));
+
+// keepRect
+const R = { x: 100, y: 100, w: 200, h: 50 };
+ok('keepRect w środku', A.keepRect(R, { x: 205, y: 125 }, 3) === true);
+ok('keepRect poza', A.keepRect(R, { x: 400, y: 125 }, 3) === false);
+ok('keepRect duży ruch', A.keepRect(R, { x: 205, y: 125 }, 40) === false);
+ok('keepRect old=null', A.keepRect(null, { x: 205, y: 125 }, 3) === false);
+ok('keepRect margines 10%', A.keepRect(R, { x: 85, y: 125 }, 3) === true);
+
+// touchesEdge
+ok('touchesEdge przy lewej', A.touchesEdge({ x: 2, y: 50, w: 100, h: 20 }, 640, 360) === true);
+ok('touchesEdge w środku', A.touchesEdge({ x: 50, y: 50, w: 100, h: 20 }, 640, 360) === false);
+ok('touchesEdge przy prawej', A.touchesEdge({ x: 50, y: 50, w: 588, h: 20 }, 640, 360) === true);
+
+// sameRead
+ok('sameRead spacje', A.sameRead({ expr: 'lim n→∞ (2n+1)/(6n+5)' }, { expr: 'lim n→∞ (2n+1)/(6n +5)' }) === true);
+ok('sameRead błąd', A.sameRead({ expr: 'a' }, { expr: 'a', error: 'x' }) === false);
+ok('sameRead różne', A.sameRead({ expr: 'a' }, { expr: 'b' }) === false);
+
+// pickSharpest / averageImgs
+const mk = v => ({ data: new Uint8ClampedArray(4).fill(v), width: 1, height: 1 });
+ok('pickSharpest', A.pickSharpest([mk(10), mk(50), mk(30)], im => im.data[0]).data[0] === 50);
+const av = A.averageImgs([mk(0), mk(255)]);
+ok('averageImgs 127/128', av.data[0] === 127 || av.data[0] === 128, av.data[0]);
+
+// łapacz
+function fresh() { const t = { v: 0 }; return { t, c: A.createCatcher(() => t.v) }; }
+const still = { diff: 1, sharp: true, dark: false };
+{
+    const { c } = fresh();
+    c.tick(still);
+    ok('2 spokojne ticki → read', c.tick(still).read === true);
+    ok('result(A) → null', c.result({ expr: 'x+1' }).caught === null);
+    const r = c.result({ expr: 'x +1', cut: false });
+    ok('result(A\') → caught', !!r.caught && r.caught.expr === 'x+1' || !!r.caught && r.caught.expr === 'x +1', r);
+    ok('caught nie uncertain', r.caught && r.caught.uncertain === false, r);
+}
+{
+    const { c } = fresh();
+    c.tick(still); c.tick(still);
+    c.result({ expr: 'a' }); c.result({ expr: 'a' });
+    c.retry();
+    ok('po retry spokojny nie czyta', c.tick(still).read === false);
+    ok('po retry diff 10 nie czyta', c.tick({ diff: 10, sharp: true }).read === false);
+    c.tick(still);
+    ok('po ruchu i 2 spokojnych czyta', c.tick(still).read === true);
+}
+{
+    const { c } = fresh();
+    let last = { caught: null };
+    for (let i = 0; i < 8 && !last.caught; i++) { c.tick(still); last = c.result({ expr: i % 2 ? 'b' : 'a' }); }
+    ok('3 niezgodne → uncertain', !!last.caught && last.caught.uncertain === true, last);
+}
+{
+    const { t, c } = fresh();
+    for (let i = 0; i < A.FAIL_PAUSE; i++) { c.tick(still); c.tick(still); c.result({ error: 'e' }); }
+    ok('po błędach pauza', c.tick(still).read === false);
+    t.v += A.PAUSE_MS - 1;
+    ok('w pauzie dalej nie czyta', c.tick(still).read === false);
+    t.v += 2;
+    c.tick(still);
+    ok('po pauzie czyta', c.tick(still).read === true);
+}
+{
+    const { t, c } = fresh();
+    const mv = { diff: 20, sharp: true, dark: false };
+    c.tick(mv); t.v += 1000;
+    ok('ruch < 1500 ms → bez hintu', c.tick(mv).hint === '');
+    t.v += 600;
+    ok('ruch ≥ 1500 ms → move', c.tick(mv).hint === 'move');
+    ok('dark ma priorytet', c.tick({ diff: 20, sharp: true, dark: true }).hint === 'dark');
+    ok('blur gdy stoi i nieostry', (c.tick({ diff: 1, sharp: false }), c.tick({ diff: 1, sharp: false }).hint === 'blur'));
+}
+{
+    const { c } = fresh();
+    c.tick(still); c.tick(still);
+    c.result({ expr: 'a' });
+    c.reset();
+    c.tick(still);
+    ok('reset: po resecie czyta', c.tick(still).read === true);
+    ok('reset czyści pierwszy odczyt', c.result({ expr: 'a' }).caught === null);
+}
+
+console.log(fail ? `❌ scanner-auto: ${fail} błędów (${pass} OK)` : `✅ scanner-auto: ${pass} OK`);
+process.exit(fail ? 1 : 0);

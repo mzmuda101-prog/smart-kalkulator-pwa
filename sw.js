@@ -47,6 +47,7 @@ const ASSETS_TO_CACHE = [
     './js/formula-ocr-worker.js',
     './js/formula-image.js',
     './js/scanner-view.js',
+    './js/scanner-auto.js',
     './js/latex-to-expr.js',
     './js/expr-to-latex.js',
     './js/step-formulas.js',
