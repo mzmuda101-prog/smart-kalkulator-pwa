@@ -67,6 +67,16 @@
         return { data: out, width: first.width, height: first.height };
     }
 
+    /** Najlepszy wycinek z bufora `{img, score}`: gdy `avgOk` (słabe światło, równe wymiary) średnia, o ile nie jest mniej ostra niż
+     * najostrzejszy pojedynczy (przesunięte klatki rozmywają kreski); inaczej najostrzejszy. @param {{img: Img, score: number}[]} buf @param {boolean} avgOk @param {(img: Img) => number} score */
+    function chooseCrop(buf, avgOk, score) {
+        let best = buf[0];
+        for (const e of buf) if (e.score > best.score) best = e;
+        if (!avgOk || buf.length < 2) return best.img;
+        const avg = averageImgs(buf.map((e) => e.img));
+        return score(avg) >= best.score ? avg : best.img;
+    }
+
     /** @param {() => number} now */
     function createCatcher(now) {
         /** @type {'idle'|'reading'|'caught'|'paused'|'locked'} */
@@ -133,7 +143,7 @@
         };
     }
 
-    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, EDGE_PX, lumaThumb, frameDiff, keepRect, touchesEdge, sameRead, pickSharpest, averageImgs, createCatcher };
+    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, EDGE_PX, lumaThumb, frameDiff, keepRect, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SCAUTO = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

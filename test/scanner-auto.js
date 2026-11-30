@@ -127,5 +127,16 @@ const still = { diff: 1, sharp: true, dark: false };
     ok('najlepszy odczyt serii', !!last.caught && last.caught.expr === 'a' && last.caught.uncertain === true, last);
 }
 
+{ // chooseCrop: średnia tylko gdy nie rozmywa
+    const sc = (im) => { let t = 0; for (let i = 4; i < im.data.length; i += 4) t += Math.abs(im.data[i] - im.data[i - 4]); return t; }; // krawędzie = ostrość
+    const strip = (shift) => { const d = new Uint8ClampedArray(64 * 4).fill(255); for (let x = 20; x < 24; x++) { const o = (x + shift) * 4; d[o] = d[o + 1] = d[o + 2] = 0; } return { data: d, width: 64, height: 1 }; };
+    const ent = (ims) => ims.map((img) => ({ img, score: sc(img) }));
+    const eq = ent([strip(0), strip(0), strip(0)]);
+    ok('chooseCrop równe klatki → średnia', A.chooseCrop(eq, true, sc) !== eq[0].img);
+    const sh = ent([strip(0), strip(0), strip(3)]);
+    ok('chooseCrop przesunięta o 3 px → najostrzejszy', sh.some((e) => e.img === A.chooseCrop(sh, true, sc)));
+    ok('chooseCrop bez zgody na średnią → najostrzejszy', sh.some((e) => e.img === A.chooseCrop(sh, false, sc)));
+}
+
 console.log(fail ? `❌ scanner-auto: ${fail} błędów (${pass} OK)` : `✅ scanner-auto: ${pass} OK`);
 process.exit(fail ? 1 : 0);
