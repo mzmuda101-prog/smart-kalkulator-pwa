@@ -108,7 +108,7 @@
                 if (read) pending = true;
                 return { hint: hint, read: read };
             },
-            /** @param {{expr?:string, error?:string, cut?:boolean, otherLine?:boolean, check?:any}} r */
+            /** @param {{expr?:string, error?:string, uncertain?:boolean, cut?:boolean, otherLine?:boolean, check?:any}} r */
             result(r) {
                 if (!pending || (state !== 'idle' && state !== 'reading')) return { caught: null };
                 pending = false;
