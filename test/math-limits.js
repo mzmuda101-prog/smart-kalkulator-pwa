@@ -182,7 +182,7 @@ const WANT_TEXT = { '1a': '1/3', '1d': '0', '1e': '+∞', '7a': '√3/3', '7b': 
     ok('6d: bez kroku „Wzór na e”', !st.some(x => x.label === 'Wzór na e'), st.map(x => x.label));
     ok('6d: krok z podkreślonym wzorem na e', st.some(x => x.formula && x.formula.id === 'e' && /⟦\(1 \+ .*⟧/.test(x.math)), st.map(x => x.label + ': ' + x.math));
     ok('6d: krok z aₙ = ', st.some(x => x.math.includes('aₙ = ')), st.map(x => x.math));
-    ok('6d: wykładnik → −6', st.some(x => /→ .* = −6$/.test(x.math)), st.map(x => x.math));
+    ok('6d: wykładnik → −6', st.some(x => /→ .* = −6$/m.test(x.math.replace(/[⟪⟫]/g, ''))), st.map(x => x.math));
     // (1 − 1/n)^n: jedynka dorobiona naprawdę, długi krok bez ucięcia, wykładnik stały = jeden krok
     const e1 = (S.run('lim n→∞ (1-1/n)^n') || {}).explain, s1 = e1 ? e1.steps : [];
     ok('(1−1/n)^n: 1 − 1/n = 1 + 1/(−n)', s1.some(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ' && x.math.includes('1 − 1/n = 1 + 1/(−n),  aₙ = −n')), s1.map(x => x.math));
@@ -878,7 +878,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── S137, S138, S159 ──
 {
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
-    const st = q => S.run(q).explain.methods ? S.run(q).explain.methods.flatMap(m => m.steps) : S.run(q).explain.steps, ms = q => st(q).flatMap(x => x.math.split('\n'));
+    const st = q => S.run(q).explain.methods ? S.run(q).explain.methods.flatMap(m => m.steps) : S.run(q).explain.steps, ms = q => st(q).flatMap(x => x.math.replace(/[⟪⟫]/g, '').split('\n').map(l => l.replace(/^↳\d+ /, ''))); // [EN] linie szczegółów (↳) liczą się tak samo
     const why = q => { const e = S.run(q).explain, steps = st(q), i = steps.findIndex(x => x.label === 'Redukujemy wyrazy podobne w liczniku'); return W.whyFor(steps[i], 'Granica', { steps }, i); };
     const a = 'lim n→∞ (sqrt(n^2+9n)-sqrt(n^2+n))', c3 = 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))';
     ok('S138: nawias po minusie opuszczony', ms(a).includes('n² + 9n − (n² + n) = n² + 9n − n² − n = 8n'), ms(a));
@@ -952,7 +952,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 }
 // ── uczeń 2026-11-29 ──
 {
-    const st = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps), ms = q => st(q).flatMap(x => x.math.split('\n'));
+    const st = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps), ms = q => st(q).flatMap(x => x.math.replace(/[⟪⟫]/g, '').split('\n').map(l => l.replace(/^↳\d+ /, '')));
     ok('S139: liczba przed nawiasem zostaje po lewej', ms('lim n→∞ ((n+4)/n)^(n+5)').includes('4(n + 5) = 4n(n/n + 5/n) = 4n(1 + 5/n)'), ms('lim n→∞ ((n+4)/n)^(n+5)'));
     ok('S139: bez wiersza, gdy liczba przeszła z licznika', !ms('lim n→∞ (ln(2n+1)-ln(2n+6))').some(m => /^\(?n \+ 3\)? = /.test(m)), ms('lim n→∞ (ln(2n+1)-ln(2n+6))'));
     ok('S134: wzór z tablicy w kroku pochodnych', ms('lim x→0 arcsin(2x)/x').includes('(arcsin(u))′ = 1/√(1 − u²),  u = 2x'), ms('lim x→0 arcsin(2x)/x'));

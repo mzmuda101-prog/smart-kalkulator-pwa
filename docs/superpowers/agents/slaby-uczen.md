@@ -83,3 +83,10 @@ Jedna tabela, jeden wiersz na uwagę:
 
 Na końcu KAŻDEGO zadania odpowiedz: „Czy umiałbym rozwiązać podobne zadanie sam, tylko z tych kroków?”
 Napisz tak lub nie, z jednym zdaniem uzasadnienia (pod tabelą, jako lista `id: odpowiedź`).
+
+## Szczegóły zwinięte (od v1.06.28)
+W `math` mogą być fragmenty `⟪…⟫` i linie zaczynające się od `↳n ` (n = 1, 2, …). Na ekranie linie `↳n` są
+**zwinięte** pod n-tym fragmentem `⟪…⟫` w tym kroku; uczeń widzi je po stuknięciu w podkreślony fragment
+(albo po „Wszystkie szczegóły”). Oceniaj dwie rzeczy: (1) czy główny tok (linie bez `↳`) jest zrozumiały bez
+rozwijania — czy wiadomo, gdzie stuknąć, gdy czegoś brakuje; (2) czy po rozwinięciu nie ma skoków.
+Zgłoś kategorią `schowane` miejsce, gdzie ważny rachunek jest schowany, a powinien być w głównym toku.
