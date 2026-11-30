@@ -200,14 +200,36 @@ test.describe('aparat na żywo', () => {
     expect(await live(page)).toBe(0);
   });
 
+  test('łap sam z prawdziwym modelem: karta pokazuje wzór z dwóch odczytów, „Zrób” wyłączone, „Wstaw” wstawia', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    test.setTimeout(180_000);
+    const { dlg } = await openCamera(page);
+    await page.evaluate(() => { // liczy prawdziwe odczyty (bez podmiany MATM0_OCR.read)
+      window.__real = 0; const o = MATM0_OCR.read; MATM0_OCR.read = (...a) => { window.__real++; return o.apply(MATM0_OCR, a); };
+    });
+    await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    const card = page.locator('.scanner-caught');
+    await expect(card).toBeVisible({ timeout: 120_000 });
+    await expect(card).toHaveAttribute('aria-label', 'Złapany wzór: ' + FRAC_EXPR);
+    expect(await page.evaluate(() => window.__real)).toBeGreaterThanOrEqual(2);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeDisabled();
+    await page.waitForTimeout(1500); // pętla przy otwartej karcie nic nie pokazuje
+    await expect(page.locator('.scanner-hint')).toBeHidden();
+    await card.getByRole('button', { name: 'Wstaw', exact: true }).click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
+  });
+
   test('„Jeszcze raz”: podgląd wraca, ta sama nieruchoma klatka nie łapie się ponownie przez 4 s', async ({ page }, testInfo) => {
     desktopOnly(testInfo);
     await openCamera(page);
     await mockOcr(page);
     const card = page.locator('.scanner-caught');
     await expect(card).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeDisabled(); // karta decyduje
     await card.getByRole('button', { name: 'Jeszcze raz' }).click();
     await expect(card).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
     await expect(page.locator('.scanner-preview')).toBeVisible();
     const n = await page.evaluate(() => window.__started);
     await page.waitForTimeout(4000);

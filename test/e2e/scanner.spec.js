@@ -232,6 +232,30 @@ test.describe('odczyt wzoru w workerze', () => {
     expect(await page.evaluate(() => MATM0_OCR._workers())).toBe(1);
   });
 
+  test('odczyt z oddanym (detached) buforem odrzuca się czysto, bez timera; następny odczyt działa', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page);
+    const run = () => page.evaluate(async () => {
+      MATM0_OCR._t.read = 2000; // krótki limit: zostawiony timer zresetowałby worker w czasie testu
+      const bmp = await createImageBitmap(await (await fetch('test/fixtures/formulas/frac.png')).blob());
+      const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+      ctx.drawImage(bmp, 0, 0);
+      const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
+      structuredClone(d.data.buffer, { transfer: [d.data.buffer] }); // bufor oddany: data.length = 0
+      const bad = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }).then(() => 'ok', (e) => e.name);
+      await new Promise((r) => setTimeout(r, 2600)); // dłużej niż limit
+      const d2 = ctx.getImageData(0, 0, bmp.width, bmp.height);
+      const good = await MATM0_OCR.read({ data: d2.data, width: d2.width, height: d2.height }).then((r) => r.expr, (e) => e.message);
+      return { bad, good, workers: MATM0_OCR._workers() };
+    });
+    const res = run();
+    await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    const r = await res;
+    expect(r.bad).toBe('DataCloneError');
+    expect(r.good).toBe(FIXTURES[0][1]);
+    expect(r.workers).toBe(1);
+  });
+
   test('odmowa zgody: read odrzuca się z „declined”', async ({ page }) => {
     await open(page);
     const result = page.evaluate(() => MATM0_OCR.read({ data: new Uint8ClampedArray(16), width: 2, height: 2 }).then(() => 'ok', (e) => e.message));
