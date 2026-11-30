@@ -2,6 +2,15 @@
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (lista niżej). Kod zaczynaj dopiero po decyzji Mateusza.
 
+## Nowe (2026-11-30, v1.06.21–22)
+- v1.06.21: silnik rozwiązuje cały PDF „zestaw listopad 2026” (69) + zad. 8, 9 z granic (12): nowe reguły `shiftExponent`
+  (A^(n+1)·B^n/C^n, hasło „granica-iloczynu”) i `threeRoots` (√a − 2√b + √c) w `js/math-limits.js`.
+- v1.06.22: skaner — **punkt 1 etapu „skaner jak Photomath” zrobiony**: ponowny odczyt pomniejszonego wycinka przy błędzie/niepewnym
+  (`formula-ocr-worker.js`, `toTensor` opcja `pad`). Zestaw: 61 → 68/69 + 1 niepewny dobry, 0 cicho złych; granice 55/58.
+  Dublowane znaki to model (pełny fp32 też dubluje), nie `decodeTokens` — punkt 2 przekazania zamknięty.
+  Dalej: PDF „stuknij we wzór”, .docx, „łap sam”. Pomiar: crop.py → app-read.mjs → ocena jak score.js (wzorzec 69 wzorów był w scratchpadzie;
+  przy następnym etapie warto dodać `test/zestaw-listopad.json`).
+
 ## Stan na start (2026-11-29, v1.06.00 na origin/main)
 - Kopia robocza tej pracy: `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
   Główny folder `smart-kalkulator-pwa` ma stary lokalny `main` — przed pracą tam: `git pull`.
