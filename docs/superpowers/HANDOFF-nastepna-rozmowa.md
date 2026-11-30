@@ -33,6 +33,18 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - **Do sprawdzenia na iPhonie:** gesty (pinch, przesuwanie, stuknięcie vs przeciąganie ramki), ostra warstwa, powrót, podpowiedź.
 - Dalej z etapu „skaner jak Photomath”: .docx z równaniami, „Łap sam” (aparat), odczyt z gorszych/rozpikselowanych zdjęć.
 
+- **.docx z równaniami odłożone (Mateusz 2026-11-30).** Kolejność: etap „interaktywność kroków”, potem aparat „łap sam” + słabsze zdjęcia.
+
+## Nowe (2026-11-30, v1.06.28): interaktywność kroków — szczegóły po kliknięciu w część wzoru
+- Projekt `specs/2026-11-30-interaktywnosc-krokow-design.md`, plan `plans/2026-11-30-interaktywnosc-krokow.md`.
+- Format: `⟪…⟫` w linii głównej + linie `↳n …` (zwinięte); rysownik `stepToLatex` (`\htmlData{detail=n}`), widok kroków
+  w `app.js` (`_toggleStepDetail`, przełącznik „Wszystkie szczegóły” = `STATE.settings.stepDetails`), bramka `test/step-details.js`,
+  SymPy sprawdza też linie `↳` (`scripts/steps-check/dump.js` `linesOf`).
+- Wzorce: P1 sprzężenie (3 odmiany), P2 wartości częściowe, P3 wyłączanie potęgi, P4 wymnażanie nawiasów, P5 trzy pierwiastki.
+  Dalej: I4–I14 z tabeli skoków (sekcja „Lekka interaktywność”).
+- Zestaw listopad dołączony do zapytań SymPy (`queries.js`) — wyłapał i naprawiono 9f, 9k, 9l (∛ gubione w zapisie), 5a.
+- Następny etap: aparat „łap sam” + słabsze zdjęcia.
+
 ## Stan na start (2026-11-29, v1.06.00 na origin/main)
 - Kopia robocza tej pracy: `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
   Główny folder `smart-kalkulator-pwa` ma stary lokalny `main` — przed pracą tam: `git pull`.

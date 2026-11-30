@@ -965,14 +965,18 @@
                 });
             });
             divRows = divRows.concat(prodRows);
-            if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (alone ? pn : pn + '/' + pdWrapped) + (divRows.length ? '\n' + divRows.join('\n') : ''));
+            // [EN] interaktywność (P3): dzielenie każdego wyrazu przez potęgę schowane pod ⟪postacią z nawiasem⟫
+            var pulledMain = alone ? pn : pn + '/' + pdWrapped;
+            if (!(C.isNumber(N.rest) && C.isNumber(D.rest))) line(log, label, head + (divRows.length && pulledMain.indexOf('⟦') < 0 ? '⟪' + pulledMain + '⟫' + divRows.map(function (r) { return '\n↳1 ' + r; }).join('') : pulledMain));
             var q = K.sub(N.p, D.p);
             if (same && !K.isZero(N.p)) line(log, 'Skracamy ' + uText(v, sign, N.p), head + quotientText(N.rest, D.rest));
             var cval = C.cMul(N.c, C.cPow(D.c, K.neg(ONE)));
             var cv = numVal(cval), cText = C.show(rationalize(cval));
             if (K.isZero(q)) { // [EN] pokazujemy podstawienie: (2 + 0)/(6 + 0) = 1/3, nie sam wynik
                 var plugged = plugText(quotientText(N.rest, D.rest), v, t);
-                line(log, 'Wyrazy z ' + v + ' w mianowniku dążą do 0', '→ ' + (plugged ? numberSteps(plugged, cText).join(' = ') : cText));
+                // [EN] interaktywność (P2): wartości częściowe (√4 = 2, 4/8 = 1/2) schowane pod ⟪wynikiem⟫, widać podstawienie zer i wynik
+                var ns = plugged ? numberSteps(plugged, cText) : [cText];
+                line(log, 'Wyrazy z ' + v + ' w mianowniku dążą do 0', ns.length >= 3 ? '→ ' + ns[0] + ' = ⟪' + ns[ns.length - 1] + '⟫\n↳1 ' + ns.join(' = ') : '→ ' + ns.join(' = '));
                 return { kind: 'num', e: cval };
             }
             var neg = K.toNum(q) < 0, infSign = cv > 0 ? 1 : -1;
@@ -1571,7 +1575,7 @@
         apply: function (e, v, t, log, depth) {
             var plan = shiftPlan(e), g = plan.g;
             var asAtom = function (x) { return x.length > 1 ? [C.term(ONE, [{ b: { k: 'sum', s: x }, e: ONE }])] : x; };
-            var R = C.num(e[0].c), N = C.num(ONE), D = C.num(ONE), why = [], ups = [], dns = [];
+            var R = C.num(e[0].c), N = C.num(ONE), D = C.num(ONE), why = [], ups = [], dns = [], mult = [];
             e[0].fs.forEach(function (f) { if (plan.parts.every(function (p) { return p.f !== f; })) R = C.cMul(R, [C.term(ONE, [f])]); });
             plan.parts.forEach(function (p) {
                 var b = p.f.b.b;
@@ -1598,13 +1602,14 @@
                 var row = '(' + C.showInner(two[0]) + ')(' + C.showInner(two[1]) + ') = ' + parts.map(function (q, i2) { return !i2 ? q : q[0] === '−' ? ' − ' + q.slice(1) : ' + ' + q; }).join('');
                 var done = C.show(fold(C.expandExpr(C.cMul(two[0], two[1]))));
                 if (row.split(' = ')[1] !== done) row += ' = ' + done;
-                why.push(row);
+                mult.push(row);
             });
             N = fold(C.expandExpr(N)); D = fold(C.expandExpr(D)); R = fold(R);
             var F = C.cExp(C.cMul(asAtom(N), C.cPow(asAtom(D), K.neg(ONE))), g);
             var whole = C.cMul(R, F);
             line(log, 'Zapisujemy wszystkie wykładniki tak samo', (why.length ? why.join('\n') + '\n' : '') + limHead(v, t)
-                + (rawS ? rawS + (C.hasVar(R, v) ? ' · ' + grp(R) : '') + ' = ' + limHead(v, t) : '') + '⟦' + C.show(whole) + '⟧', 'potega-ilorazu');
+                + (rawS ? (mult.length ? '⟪' + rawS + '⟫' : rawS) + (C.hasVar(R, v) ? ' · ' + grp(R) : '') + ' = ' + limHead(v, t) : '') + '⟦' + C.show(whole) + '⟧'
+                + (rawS && mult.length ? mult.map(function (m) { return '\n↳1 ' + m; }).join('') : ''), 'potega-ilorazu'); // [EN] wymnażanie nawiasów pod ⟪postacią z nawiasami⟫
             if (!C.hasVar(R, v)) return limitOf(fold(whole), v, t, log, depth);
             line(log, 'Granica iloczynu to iloczyn granic', limOf(v, t, R) + ' · ' + limOf(v, t, F));
             var a = limitOf(R, v, t, log, depth), b = limitOf(F, v, t, log, depth), res = mulAnswers(a, b);
@@ -1648,14 +1653,18 @@
             };
             var names = 'a = ' + sA + ',  b = ' + sB + ',  c = ' + sC;
             line(log, 'Grupujemy w dwie różnice', names + '\na − 2b + c = (a − b) − (b − c)\n' + H + '[(a − b) − (b − c)]');
-            line(log, 'Mnożymy przez sprzężenie', 'a − b = (a − b)(a + b)/(a + b) = (a² − b²)/(a + b),  b − c = (b² − c²)/(b + c)\n'
-                + 'a² − b² = ' + minus(p.a, p.b) + '\nb² − c² = ' + minus(p.b, p.c) + '\n' + H + '[' + dS + '/(a + b) − ' + dS + '/(b + c)]', 'sprzezenie');
-            line(log, 'Sprowadzamy do wspólnego mianownika', H + '[' + dS + '(b + c)/((a + b)(b + c)) − ' + dS + '(a + b)/((a + b)(b + c))]\n= '
-                + H + dS + '(b + c − (a + b))/((a + b)(b + c)) = ' + H + dS + '(b + c − a − b)/((a + b)(b + c)) = ' + H + dS + '(c − a)/((a + b)(b + c))');
+            // [EN] interaktywność: rachunek każdego ułamka schowany pod ⟪nim⟫ (spec 2026-11-30-interaktywnosc-krokow)
+            line(log, 'Mnożymy przez sprzężenie', H + '[⟪' + dS + '/(a + b)⟫ − ⟪' + dS + '/(b + c)⟫]\n'
+                + '↳1 a − b = (a − b)(a + b)/(a + b) = (a² − b²)/(a + b)\n↳1 a² − b² = ' + minus(p.a, p.b) + '\n'
+                + '↳2 b − c = (b − c)(b + c)/(b + c) = (b² − c²)/(b + c)\n↳2 b² − c² = ' + minus(p.b, p.c), 'sprzezenie');
+            line(log, 'Sprowadzamy do wspólnego mianownika', H + '[' + dS + '/(a + b) − ' + dS + '/(b + c)] = ' + H + '⟪' + dS + '(c − a)/((a + b)(b + c))⟫\n'
+                + '↳1 ' + dS + '/(a + b) − ' + dS + '/(b + c) = ' + dS + '(b + c)/((a + b)(b + c)) − ' + dS + '(a + b)/((a + b)(b + c))\n'
+                + '↳1 = ' + dS + '(b + c − (a + b))/((a + b)(b + c)) = ' + dS + '(b + c − a − b)/((a + b)(b + c)) = ' + dS + '(c − a)/((a + b)(b + c))');
             var out = fold(C.cMul(C.cMul(C.num(p.sign), C.cMul(asAtom(d), asAtom(ca))), C.cPow(C.cMul(C.cMul(AB, BC), AC), K.neg(ONE))));
             var caS = C.show(ca), prod = C.show(fold(C.expandExpr(C.cMul(d, ca))));
-            line(log, 'Mnożymy przez sprzężenie', 'c − a = (c² − a²)/(c + a),  c² − a² = ' + minus(p.c, p.a) + '\n'
-                + H + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + '/((a + b)(b + c)(c + a)) = ' + H + prod + '/((a + b)(b + c)(c + a))\n'
+            line(log, 'Mnożymy przez sprzężenie', H + dS + '(c − a)/((a + b)(b + c)) = ' + H + '⟪' + prod + '/((a + b)(b + c)(c + a))⟫\n'
+                + '↳1 c − a = (c − a)(c + a)/(c + a) = (c² − a²)/(c + a)\n↳1 c² − a² = ' + minus(p.c, p.a) + '\n'
+                + '↳1 ' + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + ' = ' + prod + '\n'
                 + '= ' + limOf(v, t, out), 'sprzezenie');
             return limitOf(out, v, t, log, depth);
         }
