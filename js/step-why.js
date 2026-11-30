@@ -192,6 +192,11 @@
         [/^Wymnażamy licznik$/, 'Każdy wyraz z pierwszego nawiasu mnożę przez każdy wyraz z drugiego. Ten sam kolor to ten sam fragment w kolejnych krokach.'],
         [/^Łączymy wyrazy podobne$/, (s) => / − ⦅?\(/.test(s.math) ? 'Minus przed nawiasem zmienia znak każdego wyrazu w środku. Potem łączę wyrazy z tą samą potęgą.' : 'Łączę wyrazy z tą samą potęgą.'],
         [/^Zapisujemy ułamek z policzonym licznikiem$/, 'Mianownik się nie zmienił, więc w granicy podmieniam tylko licznik.'],
+        // [EN] S172: nowe kroki granic (v1.06.21) — dotąd bez „dlaczego”
+        [/^Zapisujemy wszystkie wykładniki tak samo$/, 'Potęgi z tym samym wykładnikiem łączę pod jednym wykładnikiem: $a^{n}\\cdot b^{n}=(a\\cdot b)^{n}$. Gdy wykładnik jest o 1 większy albo mniejszy, jedną podstawę odkładam osobno.'],
+        [/^Granica iloczynu to iloczyn granic$/, 'Liczę granicę każdego czynnika osobno. Wolno tak, gdy obie wyjdą skończone, co widać w kolejnych krokach.'],
+        [/^Mnożymy granice$/, 'Obie granice wyszły skończone, więc granica całości to ich iloczyn.'],
+        [/^Grupujemy w dwie różnice$/, 'Środkowy pierwiastek z dwójką rozbijam na dwa: $-2b=-b-b$. Powstają dwie różnice bardzo bliskich pierwiastków, a każdą usuwam sprzężeniem.'],
         [/^Sprowadzamy do wspólnego mianownika$/, 'Ułamki można dodać albo odjąć dopiero wtedy, gdy mają ten sam mianownik.'],
         [/^Zapisujemy oba wykładniki tak samo$/, 'Przerabiamy potęgi tak, żeby góra i dół ułamka miały nad sobą to samo.'],
         [/^Rozbijamy na dwie różnice$/, 'Dzielimy wyrażenie na dwie części, z których każda jest zwykłą różnicą pierwiastków.'],
