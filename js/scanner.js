@@ -148,7 +148,8 @@
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
         /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
         /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined,
-        /** @type {typeof st.last} */ restore: null, // powrót w toku: widok i ramka do przywrócenia po renderze strony
+        /** @type {typeof st.last} */ restore: null,
+        resetGestures: () => {}, // ustawiane w wire(): palce i pinch od zera (palec zostawiony przy zamknięciu okna nie udaje drugiego) // powrót w toku: widok i ramka do przywrócenia po renderze strony
         /** @type {any} */ page: null, // strona PDF na scenie (render przy odczycie i ostra warstwa)
         /** @type {any} */ sharpTask: null, /** @type {ReturnType<typeof setTimeout>|undefined} */ sharpT: undefined,
         /** @type {{x0:number,y0:number,x1:number,y1:number}|null} */ sharpAt: null, // fragment obrazu (ułamki) na ostrej warstwie
@@ -157,7 +158,7 @@
 
     function resetUi(/** @type {NonNullable<typeof ui>} */ u) {
         st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false;
-        leavePdf(u); stopCamera(u); setHint(u, ''); hideLoupe(u);
+        leavePdf(u); stopCamera(u); setHint(u, ''); hideLoupe(u); st.resetGestures();
         u.canvas.hidden = true; u.video.hidden = true; u.frame.hidden = true; u.empty.hidden = true;
         u.read.disabled = true; clearBusy(u);
         u.error.hidden = true; u.input.value = '';
@@ -414,7 +415,7 @@
 
     /** Zwalnia PDF: dokument, zadania renderu, miniatury (canvasy). */
     function leavePdf(/** @type {NonNullable<typeof ui>} */ u) {
-        st.words = null; st.wordsReady = null; st.page = null; st.file = null; st.pageNo = 0; dropSharp(u); clearHints(u);
+        st.restore = null; st.words = null; st.wordsReady = null; st.page = null; st.file = null; st.pageNo = 0; dropSharp(u); clearHints(u);
         cancelPick(); releaseThumbs(u);
         u.pages.hidden = true; st.picking = false;
         u.title.textContent = 'Stuknij we wzór albo ustaw ramkę';
@@ -448,7 +449,7 @@
         }
         if (my !== st.token) { doc.loadingTask.destroy().catch(() => {}); return; }
         leavePdf(u); stopCamera(u); st.shot = false; st.source = null; setHint(u, ''); u.video.hidden = true; st.pdf = doc; st.file = file;
-        if (restore && restore.page <= doc.numPages) { st.restore = restore; pickPage(u, restore.page); return; } // powrót: od razu ta strona
+        if (restore && restore.page <= doc.numPages) { st.restore = restore; /* po leavePdf, które czyści restore */ pickPage(u, restore.page); return; } // powrót: od razu ta strona
         if (doc.numPages === 1) { pickPage(u, 1); return; }
         showPicker(u);
     }
@@ -520,7 +521,7 @@
                     const [x, y] = vp.convertToViewportPoint(e, f);
                     return /** @type {[number, number, number, number, string]} */ ([x, y - h * s0, x + (it.width || Math.abs(a) * it.str.length * 0.5) * s0, y + 0.25 * h * s0, it.str.trim()]);
                 });
-            }, () => {}); // brak warstwy tekstu (skan): podpowiedzi i etykiety bez słów
+            }).catch(() => { st.words = null; }); // brak warstwy tekstu (skan) albo błąd: podpowiedzi i etykiety bez słów
         } catch {
             if (my === st.token && st.pdf === doc) {
                 showError(u, 'Nie mogę otworzyć tego PDF-u.');
@@ -585,8 +586,8 @@
         if (!st.page || st.view.z <= 1) return;
         const c = content(u), at = { x0: Math.max(0, -c.x / c.w), y0: Math.max(0, -c.y / c.h), x1: Math.min(1, (c.sw - c.x) / c.w), y1: Math.min(1, (c.sh - c.y) / c.h) };
         const dpr = Math.min(3, window.devicePixelRatio || 1), vp0 = st.page.__vp;
-        // px warstwy na px obrazu bazowego: ekran × powiększenie, ale bok warstwy ≤ 4096 px (pamięć iPhone'a)
-        const k = Math.min(c.w * dpr / vp0.width, 4096 / ((at.x1 - at.x0) * vp0.width), 4096 / ((at.y1 - at.y0) * vp0.height));
+        // px warstwy na px obrazu bazowego: ekran × powiększenie, bok ≤ 3072 px (dwie warstwy naraz mieszczą się w limicie iOS)
+        const k = Math.min(c.w * dpr / vp0.width, 3072 / ((at.x1 - at.x0) * vp0.width), 3072 / ((at.y1 - at.y0) * vp0.height));
         if (st.sharpTask) { try { st.sharpTask.cancel(); } catch {} }
         const off = document.createElement('canvas'), page = st.page;
         try {
@@ -610,7 +611,8 @@
         Promise.all([st.wordsReady, new Promise((r) => setTimeout(r, 0))]).then(() => {
             if (st.source !== src || st.readId !== token) return;
             const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
-            const img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
+            let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
+            if (!st.page) img = win.MATM0_FIMG.whitenBackground(img); // zdjęcie: cień to nie tusz
             const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
             st.hintBoxes = win.MATM0_FIMG.findAllFormulas(img)
                 .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
@@ -642,7 +644,8 @@
         const wx0 = Math.max(0, Math.floor(px - 0.3 * W)), wx1 = Math.min(W, Math.ceil(px + 0.3 * W));
         const dy = Math.max(0.15 * H, 300), wy0 = Math.max(0, Math.floor(py - dy)), wy1 = Math.min(H, Math.ceil(py + dy));
         const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
-        const img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
+        let img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
+        if (!st.page) img = win.MATM0_FIMG.whitenBackground(img); // zdjęcie: cień i gradient światła to nie tusz
         const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
         if (!r) { setHint(u, 'Tu nie ma wzoru — stuknij w sam wzór', 'tap'); return; }
         let box = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
@@ -688,14 +691,14 @@
     }
 
     /** Odczyt z „?” w miejscu nieznanego znaku: pokazujemy go i wstawiamy dopiero po „Wstaw i popraw”. */
-    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, cut = false, other = false) {
+    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, cut = false, other = false, check = '') {
         showError(u, '');
         u.error.classList.add('is-unsure');
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
-        const text = el('span', 'scanner-error-text', other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):');
+        const text = el('span', 'scanner-error-text', other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):');
         text.append(el('span', 'scanner-error-expr', expr));
         u.error.append(text);
-        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', cut || other ? 'Wstaw i sprawdź' : 'Wstaw i popraw')); fix.type = 'button';
+        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', cut || other || check ? 'Wstaw i sprawdź' : 'Wstaw i popraw')); fix.type = 'button';
         fix.addEventListener('click', () => {
             const field = insertExpr(expr);
             closeDlg(u);
@@ -714,7 +717,7 @@
             st.last = { file: st.file, page: st.pageNo, view: { ...st.view }, f: { ...st.f } };
     }
     function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
-        remember();
+        remember(); st.resetGestures();
         st.token++; st.readId++; clearBusy(u); stopCamera(u); leavePdf(u);
         if (u.dlg.open) u.dlg.close();
         const o = st.opener; if (o && o.isConnected) o.focus();
@@ -735,7 +738,7 @@
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG }); // białe tło i skrawki: w workerze
             if (!done()) return;
             if (u.debug) showDebug(u.debug, res);
-            if (res && res.expr && !res.error && res.uncertain) showUnsure(u, res.expr, !!res.cut, !!res.otherLine); // do pola dopiero po stuknięciu
+            if (res && res.expr && !res.error && res.uncertain) showUnsure(u, res.expr, !!res.cut, !!res.otherLine, res.check || ''); // do pola dopiero po stuknięciu
             else if (res && res.expr && !res.error) {
                 insertExpr(res.expr);
                 if (!u.debug) closeDlg(u); // diagnostyka: okno zostaje, żeby było widać odczyt
@@ -810,6 +813,7 @@
         /** @type {null | { id: number, x: number, y: number, start: typeof st.f, corner: string|null, touch: boolean }} */ let drag = null;
         u.frame.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
+            if (drag) return; // drugi palec na ramce = powiększanie (scena), nie nowe przeciąganie
             const h = /** @type {HTMLElement} */ (e.target).closest('.scanner-handle');
             drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: { ...st.f }, corner: h ? /** @type {HTMLElement} */ (h).dataset.corner || null : null, touch: e.pointerType !== 'mouse' };
             u.frame.setPointerCapture(e.pointerId);
@@ -828,15 +832,16 @@
         // Strona/zdjęcie (spec 2026-11-30-skaner-stuknij-i-zoom): dwa palce = powiększenie z przesuwaniem (także na ramce),
         // jeden palec poza ramką = przesuwanie przy powiększeniu, krótkie stuknięcie = wzór pod palcem (tapAt), kółko = zoom.
         const V = () => win.MATM0_SCANVIEW;
-        /** @type {Map<number, {x:number,y:number,t:number,sx:number,sy:number,onFrame:boolean,multi:boolean,v0:{z:number,px:number,py:number}}>} */
+        /** @type {Map<number, {x:number,y:number,t:number,sx:number,sy:number,onFrame:boolean,onHandle:boolean,multi:boolean,v0:{z:number,px:number,py:number}}>} */
         const pts = new Map();
         /** @type {null | { d0: number, mx: number, my: number, v0: {z:number,px:number,py:number} }} */ let pinch = null;
         const local = (/** @type {number} */ x, /** @type {number} */ y) => { const r = u.stage.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
         const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
         u.stage.addEventListener('pointerdown', (e) => {
             if (!zoomable() || (e.button !== 0 && e.pointerType === 'mouse')) return;
-            const onFrame = !!(/** @type {HTMLElement} */ (e.target).closest('.scanner-frame'));
-            pts.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, sx: e.clientX, sy: e.clientY, onFrame, multi: false, v0: st.view });
+            const onFrame = !!(/** @type {HTMLElement} */ (e.target).closest('.scanner-frame')), onHandle = !!(/** @type {HTMLElement} */ (e.target).closest('.scanner-handle'));
+            if (st.hintKind === 'tap') setHint(u, ''); // „Tu nie ma wzoru” znika przy następnym dotknięciu
+            pts.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, sx: e.clientX, sy: e.clientY, onFrame, onHandle, multi: false, v0: st.view });
             if (!onFrame) try { u.stage.setPointerCapture(e.pointerId); } catch { /* palec już puszczony */ }
             if (pts.size === 2) {
                 pts.forEach((p) => { p.multi = true; });
@@ -859,11 +864,12 @@
             const p = pts.get(e.pointerId); if (!p) return;
             pts.delete(e.pointerId);
             if (pts.size < 2) pinch = null;
-            if (pts.size === 1) { const q = [...pts.values()][0]; q.sx = q.x; q.sy = q.y; q.v0 = st.view; } // po pinchu jeden palec przesuwa od nowa
-            if (e.type === 'pointerup' && !p.multi && V().classify({ x: p.sx, y: p.sy, t: p.t }, { x: e.clientX, y: e.clientY, t: e.timeStamp }) === 'tap')
+            if (pts.size === 1) { const q = [...pts.values()][0]; q.sx = q.x; q.sy = q.y; q.v0 = st.view; q.multi = false; q.t = -1e9; } // po pinchu jeden palec przesuwa od nowa (i nie jest stuknięciem)
+            if (e.type === 'pointerup' && !p.multi && !p.onHandle && V().classify({ x: p.sx, y: p.sy, t: p.t }, { x: e.clientX, y: e.clientY, t: e.timeStamp }) === 'tap')
                 tapAt(u, e.clientX, e.clientY);
         };
         u.stage.addEventListener('pointerup', lift); u.stage.addEventListener('pointercancel', lift);
+        st.resetGestures = () => { pts.clear(); pinch = null; if (drag) { drag = null; hideLoupe(u); } };
         u.stage.addEventListener('wheel', (e) => {
             if (!zoomable()) return;
             e.preventDefault();

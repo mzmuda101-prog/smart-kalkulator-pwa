@@ -903,6 +903,31 @@ test.describe('stuknij we wzór', () => {
     await expect(page.locator('#calcExpr')).toHaveValue('x2');
   });
 
+  test('stuknięcie w uchwyt ramki nie czyta (uchwyt = zmiana rozmiaru)', async ({ page }) => {
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page);
+    const h = await page.locator('.scanner-handle[data-corner="se"]').boundingBox();
+    await touch(page, 'pointerdown', 1, h.x + h.width / 2, h.y + h.height / 2); await touch(page, 'pointerup', 1, h.x + h.width / 2, h.y + h.height / 2);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__calls)).toBe(0);
+  });
+
+  test('palec zostawiony przy zamknięciu okna nie udaje drugiego palca po ponownym otwarciu', async ({ page }) => {
+    const { icon, dlg } = await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png));
+    const p0 = await at(page, 0.5, 0.05);
+    await touch(page, 'pointerdown', 7, p0.x, p0.y); // bez pointerup
+    await page.keyboard.press('Escape'); await expect(dlg).toBeHidden();
+    await icon.click();
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page);
+    const p = await at(page, 200 / t.W, 104 / t.H);
+    await touch(page, 'pointerdown', 1, p.x, p.y); await touch(page, 'pointerup', 1, p.x, p.y);
+    await expect.poll(() => page.evaluate(() => window.__calls)).toBe(1);
+    expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBe(1);
+  });
+
   test('przeciągnięcie ramki nie czyta; stuknięcie w ramkę bez ruchu czyta', async ({ page }) => {
     await openScanner(page);
     const t = await threeFormulas(page);
