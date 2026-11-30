@@ -29,6 +29,11 @@ const PAIRS = [
     ['\\sqrt[4]{x+15}', '∜(x+15)'],
     ['\\sqrt[5]{x}', '(x)^(1/5)'],
     ['\\log_{2}(8n+1)', 'log_2(8n+1)'],
+    // zestaw listopad 2026, 4b: przecinek zdania przed \right) znika; ułamek dziesiętny zostaje
+    ['\\lim_{n\\to\\infty}\\left(n-\\sqrt{n^{2}+6n}\\,,\\right)', 'lim n→∞ (n-sqrt(n^2+6n))'],
+    ['\\left(2.5+x\\right)', '(2.5+x)'],
+    ['\\left[ \\operatorname* { l i m } _ { n \\to \\infty } \\left( \\frac { n } { n + 3 } \\right) ^ { 2 n } \\right]', 'lim n→∞ (n/(n+3))^(2n)'],
+    ['\\lim_{n\\to\\infty}\\left.\\left(\\frac{1}{n}-1\\right)\\right\\|', 'lim n→∞ (1/n-1)'],
     ['\\log{_{4}}(2n^{2}+3)', 'log_4(2n^2+3)'],
     ['n\\cdot\\left(\\sqrt{4n^{2}+7}\\right)', 'n*(sqrt(4n^2+7))'],
     ['n+1,', 'n+1'], ['n+1.', 'n+1'], ['n+1^', 'n+1'],
@@ -69,6 +74,8 @@ ok('PDF: dwie litery w ciele — bez zgadywania', !!latexToExpr('\\operatorname*
 ok('PDF: gołe sqrt n 1 = błąd', !!latexToExpr('\\lim_{n \\to \\infty} \\frac{\\sqrt{4n+7}}{ sqrt n 1 }').error);
 // dublowane tokeny: \\left(( i \\fracfrac — nawias poprawiony, ale odczyt niepewny (do pola po zgodzie)
 { const r = latexToExpr('\\operatorname* { l i m } _ { \\imath \\to \\infty } \\, \\left((  - \\sqrt { n ^ { 2 } + 6 n } \\, \\right)'); ok('\\left(( → niepewny', r.uncertain && !r.error, r); }
+{ const r = latexToExpr('\\lim_{n\\to\\infty}\\left(\\sqrt[3]{8 n8 ^ { 3 }+5n^{2}}-n\\right)'); ok('n8^3 → niepewny', r.uncertain && !r.error, r); }
+{ const r = latexToExpr('\\left(\\sqrt [ 4 ] ] { n }\\right)'); ok('\\sqrt[4]] → niepewny', r.expr === '(∜(n))' && r.uncertain, r); }
 { const r = latexToExpr('\\operatorname* { l i m } _ { c \\to 3 } \\;{\\fracfrac{ x x^ { 3 } - 2 7 } { x ^ { 3 } + x ^ { 2 } - 3 6 } }'); ok('\\fracfrac → niepewny', r.uncertain && !r.error, r); }
 // nawias z prawej NIE dopisujemy, gdy \right. zamyka coś innego niż \left(
 { const r = latexToExpr('\\left\\{ x \\right.'); ok('\\left\\{ … \\right. zostaje błędem (zgadujemy tylko nawias okrągły)', !!r.error, r); }

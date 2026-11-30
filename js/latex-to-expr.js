@@ -47,6 +47,16 @@
         // \\right. = model skończył (pewne); urwane \\right mogło uciąć np. wykładnik — odczyt niepewny (cut), do pola po zgodzie
         let cut = false;
         if (opens > closes && /\\right\s*\.?\s*$/.test(head)) { cut = !/\\right\s*\.\s*$/.test(head); head = head.replace(/\\right\s*\.?\s*$/, '\\right)'); }
+        // cały wzór w „\\left[ … \\right]” (granice 6c, 6d przy ponownym odczycie) — nawias wokół granicy znika
+        head = head.replace(/^\s*\\left\s*\[\s*(?=\\(?:operatorname|lim|mathop))([\s\S]*?)\\right\s*\]\s*[.,]?\s*$/, '$1');
+        // pusty ogranicznik wokół całości: „\\left. ( … ) \\right\\|” (zestaw 3a, ponowny odczyt) — oba znikają
+        if (/\\left\s*\./.test(head) && /\\right\s*\\?[|.]\s*$/.test(head)) head = head.replace(/\\left\s*\./, ' ').replace(/\\right\s*\\?[|.]\s*$/, '');
+        // zdublowane „]” po stopniu pierwiastka: \\sqrt [ 4 ] ] { … } (zestaw 5g) — poprawione, ale odczyt niepewny
+        if (/\\sqrt\s*\[\s*\d\s*\]\s*\]/.test(head)) { dup = true; head = head.replace(/(\\sqrt\s*\[\s*\d\s*\])\s*\]/g, '$1'); }
+        // sklejony token „n8 ^ { 3 }” (granice 5b: 8n^3 czytane jako 8 n8^3) — zdublowana cyfra, zapis niepewny
+        if (/(?:^|[\s{(])[a-z]\d\s*\^/.test(head)) dup = true;
+        // kropka/przecinek zdania z PDF-u przed zamknięciem: „6n } \\, , \\right)” (zestaw 4b)
+        head = head.replace(/(?:\\[,;:! ]|\s)*[,.](?:\\[,;:! ]|\s)*(?=\\right\s*[)\]])/g, ' ');
         // gołe „sqrt n 1” / „frac a b” bez { } — model zgubił strukturę; „naprawa” dawała zły wzór (sqrt(n)1), więc to błąd
         if (/(^|[^\\a-zA-Z])(?:sqrt|frac)(?![a-zA-Z])(?!\s*[{[])/.test(head)) return { error: 'zgubiona struktura' };
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
