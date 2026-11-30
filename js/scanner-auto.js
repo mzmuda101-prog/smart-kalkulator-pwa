@@ -67,14 +67,22 @@
         return { data: out, width: first.width, height: first.height };
     }
 
-    /** Najlepszy wycinek z bufora `{img, score}`: gdy `avgOk` (słabe światło, równe wymiary) średnia, o ile nie jest mniej ostra niż
-     * najostrzejszy pojedynczy (przesunięte klatki rozmywają kreski); inaczej najostrzejszy. @param {{img: Img, score: number}[]} buf @param {boolean} avgOk @param {(img: Img) => number} score */
+    /** Najlepszy jeszcze niewysłany wycinek z bufora `{img, score, sent?}`: gdy `avgOk` (słabe światło, równe wymiary) średnia, o ile nie jest mniej ostra
+     * niż najostrzejszy pojedynczy (przesunięte klatki rozmywają kreski); inaczej najostrzejszy z niewysłanych. Wybór znaczy wpis jako wysłany
+     * (średnia: cały bufor), więc dwa kolejne wybory to nigdy ten sam obraz (model jest deterministyczny). Brak niewysłanych = null.
+     * @param {{img: Img, score: number, sent?: boolean}[]} buf @param {boolean} avgOk @param {(img: Img) => number} score @returns {Img|null} */
     function chooseCrop(buf, avgOk, score) {
-        let best = buf[0];
-        for (const e of buf) if (e.score > best.score) best = e;
-        if (!avgOk || buf.length < 2) return best.img;
-        const avg = averageImgs(buf.map((e) => e.img));
-        return score(avg) >= best.score ? avg : best.img;
+        const fresh = buf.filter((e) => !e.sent);
+        if (!fresh.length) return null;
+        let best = fresh[0];
+        for (const e of fresh) if (e.score > best.score) best = e;
+        if (avgOk && buf.length >= 2) {
+            const top = Math.max(best.score, ...buf.map((e) => e.score));
+            const avg = averageImgs(buf.map((e) => e.img));
+            if (score(avg) >= top) { for (const e of buf) e.sent = true; return avg; }
+        }
+        best.sent = true;
+        return best.img;
     }
 
     /** @param {() => number} now */

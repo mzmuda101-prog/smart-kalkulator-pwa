@@ -135,7 +135,21 @@ const still = { diff: 1, sharp: true, dark: false };
     ok('chooseCrop równe klatki → średnia', A.chooseCrop(eq, true, sc) !== eq[0].img);
     const sh = ent([strip(0), strip(0), strip(3)]);
     ok('chooseCrop przesunięta o 3 px → najostrzejszy', sh.some((e) => e.img === A.chooseCrop(sh, true, sc)));
-    ok('chooseCrop bez zgody na średnią → najostrzejszy', sh.some((e) => e.img === A.chooseCrop(sh, false, sc)));
+    const sh2 = ent([strip(0), strip(0), strip(3)]);
+    ok('chooseCrop bez zgody na średnią → najostrzejszy', sh2.some((e) => e.img === A.chooseCrop(sh2, false, sc)));
+    // wysłane wpisy nie wracają: dwa kolejne wybory z rosnącego bufora to różne obrazy
+    const buf = ent([strip(0)]);
+    const c1 = A.chooseCrop(buf, false, sc);
+    ok('chooseCrop: bez nowych wpisów → null (nie czytaj ponownie)', A.chooseCrop(buf, false, sc) === null);
+    buf.push(...ent([strip(0)]));
+    const c2 = A.chooseCrop(buf, false, sc);
+    ok('chooseCrop: nowy wpis → inny obraz niż poprzednio', c2 && c2 !== c1 && c2 === buf[1].img);
+    const b2 = ent([strip(0), strip(0)]);
+    const a1 = A.chooseCrop(b2, true, sc);
+    ok('chooseCrop: średnia oznacza cały bufor jako wysłany', b2.every((e) => e.sent) && A.chooseCrop(b2, true, sc) === null);
+    b2.push(...ent([strip(0)]));
+    const a2 = A.chooseCrop(b2, true, sc);
+    ok('chooseCrop: świeża średnia po nowym wpisie to nowy obraz', a2 && a2 !== a1);
 }
 
 console.log(fail ? `❌ scanner-auto: ${fail} błędów (${pass} OK)` : `✅ scanner-auto: ${pass} OK`);

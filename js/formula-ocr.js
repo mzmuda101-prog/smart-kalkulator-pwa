@@ -56,7 +56,8 @@
             const id = ++seq;
             const timer = setTimeout(() => reset(new Error('timeout')), T.read);
             pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
-            w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug) }, [img.data.buffer]);
+            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug) }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
+            catch (e) { pending.delete(id); clearTimeout(timer); reject(e); }
         });
     }
 

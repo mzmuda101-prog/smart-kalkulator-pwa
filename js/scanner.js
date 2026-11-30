@@ -207,6 +207,7 @@
     }
     /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
     function autoHandOn() {
+        if (ui && OWN_HINT(st.hintKind)) setHint(ui, '');
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
         if (st.catcher) st.catcher.retry();
@@ -257,7 +258,7 @@
             const draw = () => {
                 if (my !== st.camId) return;
                 st.raf = requestAnimationFrame(draw);
-                if (st.frozen) return; // karta złapanego wzoru: podgląd stoi na klatce, z której wzór został odczytany
+                if (st.frozen) return; // karta złapanego wzoru: podgląd stoi na klatce widocznej w chwili wyniku (nie koniecznie tej odczytanej)
                 if (st.source?.el !== v || v.readyState < 2) return;
                 syncVideo(u); // iOS potrafi zmienić wymiary (obrót) bez zdarzenia „resize”
                 const c = content(u), k = u.preview.width / Math.max(1, c.sw);
@@ -296,8 +297,8 @@
     /** Jeden tick „Łap sam” (z pętli 500 ms): ruch i ostrość -> podpowiedź; gdy obraz stoi i ostry, ramka dociąga się do wzoru pod krzyżykiem. */
     function autoTick(u, /** @type {Uint8ClampedArray} */ data, /** @type {boolean} */ dark) {
         const A = win.MATM0_SCAUTO, v = u.video, cat = st.catcher;
-        // nic nie robimy w tle, przy otwartej karcie z wynikiem i gdy palec trzyma ramkę
-        if (!cat || document.hidden || !u.dlg.open || st.shot || st.touching || !u.error.hidden || !v.videoWidth) { st.thumb = null; return; }
+        // nic nie robimy w tle, przy otwartej karcie z wynikiem (frozen) i gdy palec trzyma ramkę
+        if (!cat || st.frozen || document.hidden || !u.dlg.open || st.shot || st.touching || !u.error.hidden || !v.videoWidth) { st.thumb = null; return; }
         const th = A.lumaThumb(data), diff = st.thumb ? A.frameDiff(st.thumb, th) : 0;
         st.thumb = th;
         const W = v.videoWidth, H = v.videoHeight, c = content(u);
@@ -341,11 +342,10 @@
     function bestCrop(/** @type {{data:Uint8ClampedArray,width:number,height:number}} */ crop) {
         const buf = st.stillBuf, score = win.MATM0_FIMG.blurScore;
         buf.push({ img: crop, score: score(crop) }); if (buf.length > 4) buf.shift(); // ostrość liczona raz, przy wejściu do bufora
-        if (buf.length < 2) return crop;
         const d = crop.data; let sum = 0, n = 0;
         for (let i = 1; i < d.length; i += 16) { sum += d[i]; n++; } // kanał G, co 4. piksel
         const same = buf.every((b) => b.img.width === crop.width && b.img.height === crop.height);
-        return win.MATM0_SCAUTO.chooseCrop(buf, same && sum / n < DARK_MEAN + 30, score);
+        return win.MATM0_SCAUTO.chooseCrop(buf, same && sum / n < DARK_MEAN + 30, score); // null = nic nowego do wysłania
     }
 
     /** Jeden odczyt ramki „Łap sam” z bieżącej (stojącej) klatki. Wynik trafia do łapacza tylko, gdy nic się od startu nie zmieniło
@@ -358,7 +358,8 @@
         let res = null, err = '';
         try {
             const crop = bestCrop(cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
-            res = await win.MATM0_OCR.read(crop, { debug: DEBUG });
+            if (!crop) { st.autoBusy = false; return; } // nic nowego: czekamy na następny tick
+            res = await win.MATM0_OCR.read({ ...crop, data: crop.data.slice() }, { debug: DEBUG }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
         } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
         st.autoBusy = false;
         if (gen !== st.autoGen || cam !== st.camId || !u.dlg.open) return; // spóźniony wynik po zamknięciu/ręce/restarcie
@@ -370,7 +371,7 @@
     /** Karta złapanego wzoru: podgląd stoi, ramka błyska raz, lekka wibracja; nic nie trafia do pola bez „Wstaw”. */
     function showCaught(/** @type {NonNullable<typeof ui>} */ u, /** @type {{expr:string, uncertain:boolean, cut:boolean, otherLine:boolean, check?:string}} */ c) {
         const k = u.caught, my = ++st.caughtId, unsure = c.uncertain;
-        st.frozen = true;
+        st.frozen = true; u.shoot.disabled = true; // karta decyduje: „Wstaw” albo „Jeszcze raz”
         if (OWN_HINT(st.hintKind)) setHint(u, '');
         k.box.setAttribute('aria-label', 'Złapany wzór: ' + c.expr);
         k.ink.replaceChildren(); k.ink.classList.remove('is-text');
@@ -389,8 +390,9 @@
         k.insert.focus({ preventScroll: true });
     }
     function hideCaught() {
-        st.frozen = false; st.caughtId++;
+        const was = st.frozen; st.frozen = false; st.caughtId++;
         if (!ui) return;
+        if (was) ui.shoot.disabled = false; // „Zrób” wraca po karcie
         ui.caught.box.hidden = true; ui.frame.classList.remove('is-caught');
     }
 
