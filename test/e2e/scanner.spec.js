@@ -938,3 +938,31 @@ test.describe('ostry PDF', () => {
     await expect(sharp).toBeHidden();
   });
 });
+
+// ============================================================
+//  Powrót na to samo miejsce (spec 2026-11-30-skaner-stuknij-i-zoom)
+// ============================================================
+test.describe('powrót do PDF-u', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('zamknięcie i ponowne otwarcie: ta sama strona, powiększenie i ramka; nowy plik zaczyna od zera', async ({ page }) => {
+    const { icon, dlg } = await openScanner(page);
+    await pickPdf(page);
+    await dlg.getByRole('button', { name: 'Strona 2' }).click();
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+    const st = await page.locator('.scanner-stage').boundingBox();
+    await pinch(page, st.x + st.width / 2, st.y + 40, 20, 60);
+    await expect.poll(() => scan(page, () => window.MATM0_SCANNER._view().z)).toBeGreaterThan(1.3);
+    const v = await scan(page, () => window.MATM0_SCANNER._view()), f = await scan(page, () => window.MATM0_SCANNER._frame());
+    await page.keyboard.press('Escape'); await expect(dlg).toBeHidden();
+    await icon.click();
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+    await expect(dlg.locator('.scanner-page')).toHaveCount(0);
+    const v2 = await scan(page, () => window.MATM0_SCANNER._view()), f2 = await scan(page, () => window.MATM0_SCANNER._frame());
+    expect(v2.z).toBeCloseTo(v.z, 3); expect(f2).toEqual(f);
+    await pickFile(page, fixtureBuf('frac'));
+    expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBe(1);
+    await page.keyboard.press('Escape'); await icon.click(); // zdjęcie się nie zapamiętuje: zwykły start
+    await expect(page.locator('.scanner-frame')).toBeHidden();
+  });
+});

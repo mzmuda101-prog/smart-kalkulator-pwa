@@ -97,11 +97,12 @@
         const shoot = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn primary', 'Zrób')); shoot.type = 'button'; shoot.hidden = true;
         const gallery = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Wybierz zdjęcie lub PDF')); gallery.type = 'button'; gallery.hidden = true;
         const otherPage = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Inna strona')); otherPage.type = 'button'; otherPage.hidden = true;
-        bar.append(gallery, otherPage, again, shoot, read);
+        const camera = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Aparat')); camera.type = 'button'; camera.hidden = true; // z pliku/PDF-u z powrotem do aparatu
+        bar.append(gallery, camera, otherPage, again, shoot, read);
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { dlg, title, pages, otherPage, close, stage, sharp, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
+        return { dlg, title, pages, otherPage, camera, close, stage, sharp, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -114,6 +115,7 @@
         resetUi(u);
         if (win.MATM0_OCR) win.MATM0_OCR.keep();
         if (!u.dlg.open) u.dlg.showModal();
+        if (st.last && opts.source !== 'camera') { setMode(u, 'file'); loadPdf(st.last.file, st.last); return; } // powrót do zestawu z PDF-u
         if (opts.source !== 'file' && win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia) startCamera(u);
         else showFallback(u, opts.source === 'file' ? 'Wybierz zdjęcie z jednym wydrukowanym wzorem. Potem ustawisz ramkę na wzorze.' : undefined);
     }
@@ -142,6 +144,9 @@
         hintKind: '',
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
+        /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
+        /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
+        /** @type {typeof st.last} */ restore: null, // powrót w toku: widok i ramka do przywrócenia po renderze strony
         /** @type {any} */ page: null, // strona PDF na scenie (render przy odczycie i ostra warstwa)
         /** @type {any} */ sharpTask: null, /** @type {ReturnType<typeof setTimeout>|undefined} */ sharpT: undefined,
         /** @type {{x0:number,y0:number,x1:number,y1:number}|null} */ sharpAt: null, // fragment obrazu (ułamki) na ostrej warstwie
@@ -167,6 +172,7 @@
         u.again.textContent = cam ? 'Zrób ponownie' : st.pdf ? 'Zmień plik' : 'Zmień zdjęcie';
         u.read.hidden = st.picking || !(mode === 'file' || (cam && st.shot));
         u.otherPage.hidden = !(mode === 'file' && st.pdf && st.pdf.numPages > 1 && !st.picking);
+        u.camera.hidden = mode !== 'file' || !(win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia);
     }
 
     function setHint(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ text, kind = '') {
@@ -404,7 +410,7 @@
 
     /** Zwalnia PDF: dokument, zadania renderu, miniatury (canvasy). */
     function leavePdf(/** @type {NonNullable<typeof ui>} */ u) {
-        st.words = null; st.page = null; dropSharp(u);
+        st.words = null; st.page = null; st.file = null; st.pageNo = 0; dropSharp(u);
         cancelPick(); releaseThumbs(u);
         u.pages.hidden = true; st.picking = false;
         u.title.textContent = 'Stuknij we wzór albo ustaw ramkę';
@@ -423,7 +429,7 @@
     }
 
     /** @param {File} file */
-    async function loadPdf(file) {
+    async function loadPdf(file, /** @type {typeof st.last} */ restore = null) {
         const u = /** @type {NonNullable<typeof ui>} */ (ui);
         const my = ++st.token;
         let doc, task;
@@ -437,7 +443,8 @@
             return;
         }
         if (my !== st.token) { doc.loadingTask.destroy().catch(() => {}); return; }
-        leavePdf(u); stopCamera(u); st.shot = false; st.source = null; setHint(u, ''); u.video.hidden = true; st.pdf = doc;
+        leavePdf(u); stopCamera(u); st.shot = false; st.source = null; setHint(u, ''); u.video.hidden = true; st.pdf = doc; st.file = file;
+        if (restore && restore.page <= doc.numPages) { st.restore = restore; pickPage(u, restore.page); return; } // powrót: od razu ta strona
         if (doc.numPages === 1) { pickPage(u, 1); return; }
         showPicker(u);
     }
@@ -499,7 +506,7 @@
             u.canvas.width = c.width; u.canvas.height = c.height;
             /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(c, 0, 0);
             ok = true;
-            page.__vp = vp; st.page = page;
+            page.__vp = vp; st.page = page; st.pageNo = n;
             st.words = null;
             page.getTextContent().then((/** @type {any} */ tc) => { // etykiety podpunktów do odcięcia przy stuknięciu (bez czekania)
                 if (my !== st.token || st.pdf !== doc) return;
@@ -627,6 +634,8 @@
         u.read.disabled = false;
         st.view = { z: 1, px: 0, py: 0 }; dropSharp(u);
         st.f = defaultFrame(u);
+        const back = st.restore; st.restore = null;
+        if (back && src.el === u.canvas) { st.view = win.MATM0_SCANVIEW.clampView(back.view, viewBase(u)); st.f = { ...back.f }; scheduleSharp(u); }
         layout(u);
         if (st.mode !== 'camera' || st.shot) u.frame.focus({ preventScroll: true });
     }
@@ -664,7 +673,13 @@
         u.error.append(fix);
     }
 
+    /** Zamknięcie okna z otwartą stroną PDF: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji). */
+    function remember() {
+        if (st.pdf && st.file && st.pageNo && st.source && st.source.el === ui?.canvas)
+            st.last = { file: st.file, page: st.pageNo, view: { ...st.view }, f: { ...st.f } };
+    }
     function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
+        remember();
         st.token++; st.readId++; clearBusy(u); stopCamera(u); leavePdf(u);
         if (u.dlg.open) u.dlg.close();
         const o = st.opener; if (o && o.isConnected) o.focus();
@@ -723,12 +738,13 @@
     function wire(/** @type {NonNullable<typeof ui>} */ u) {
         u.close.addEventListener('click', () => closeDlg(u));
         u.dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDlg(u); }); // Escape
-        u.dlg.addEventListener('close', () => { st.token++; stopCamera(u); leavePdf(u); if (win.MATM0_OCR) win.MATM0_OCR.idle(); });
+        u.dlg.addEventListener('close', () => { remember(); st.token++; stopCamera(u); leavePdf(u); if (win.MATM0_OCR) win.MATM0_OCR.idle(); });
         const choose = () => u.input.click();
         u.pick.addEventListener('click', choose); u.gallery.addEventListener('click', choose);
         u.again.addEventListener('click', () => { if (st.mode === 'camera') startCamera(u); else choose(); });
         u.shoot.addEventListener('click', () => shoot(u));
         u.otherPage.addEventListener('click', () => showPicker(u));
+        u.camera.addEventListener('click', () => { st.last = null; st.token++; leavePdf(u); st.source = null; u.canvas.hidden = true; u.frame.hidden = true; startCamera(u); });
         u.pages.addEventListener('click', (e) => {
             const b = /** @type {HTMLElement} */ (e.target).closest('.scanner-page');
             if (b && !u.pages.inert) pickPage(u, Number(/** @type {HTMLElement} */ (b).dataset.page), /** @type {HTMLElement} */ (b));
@@ -744,7 +760,7 @@
             if (document.visibilityState === 'hidden') { stopCamera(u); st.source = null; u.frame.hidden = true; u.shoot.disabled = true; }
             else if (!st.stream) startCamera(u);
         });
-        u.input.addEventListener('change', () => { const f = u.input.files && u.input.files[0]; if (f) loadFile(f); });
+        u.input.addEventListener('change', () => { const f = u.input.files && u.input.files[0]; if (f) { st.last = null; loadFile(f); } });
         u.read.addEventListener('click', () => doRead(u));
         new ResizeObserver(() => {
             if (!st.source) return;
