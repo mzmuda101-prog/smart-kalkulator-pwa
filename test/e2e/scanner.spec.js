@@ -801,6 +801,7 @@ test.describe('powiększanie', () => {
   test('dwa palce: strona rośnie, ramka zostaje na tym samym fragmencie; przesuwanie poza ramką; bez odczytu', async ({ page }) => {
     await openScanner(page); await pickFile(page, fixtureBuf('frac'));
     await page.evaluate(() => { window.__reads = 0; const r = window.MATM0_OCR.read; window.MATM0_OCR.read = (...a) => { window.__reads++; return r(...a); }; });
+    await page.evaluate(() => window.MATM0_SCANNER._setFrame(0.4, 0.4, 0.2, 0.1)); // mała ramka: po powiększeniu zostaje miejsce poza nią
     const st = await page.locator('.scanner-stage').boundingBox();
     const f0 = await scan(page, () => window.MATM0_SCANNER._frame()), b0 = await page.locator('.scanner-frame').boundingBox();
     // poza ramką: róg sceny (przyciemnienie), nie środek, gdzie stoi ramka
@@ -813,10 +814,11 @@ test.describe('powiększanie', () => {
     // jeden palec poza ramką: przesuwa widok, ramka (ułamki) bez zmian
     // punkt sceny poza powiększoną ramką (nad nią albo pod nią; ruch poziomy zostaje poza ramką)
     const fb = await page.locator('.scanner-frame').boundingBox();
-    const above = fb.y - st.y, below = st.y + st.height - (fb.y + fb.height);
-    const x = st.x + 30, y = above > below ? Math.max(st.y + 10, fb.y - 20) : Math.min(st.y + st.height - 10, fb.y + fb.height + 20);
+    // punkt na scenie (nie w pasku przycisków) i nie na ramce: róg sceny, a gdy tam stoi ramka — przeciwny róg
+    const free = ([px, py]) => px < fb.x - 4 || px > fb.x + fb.width + 4 || py < fb.y - 4 || py > fb.y + fb.height + 4;
+    const [x, y] = [[st.x + 30, st.y + st.height - 30], [st.x + 30, st.y + 100], [st.x + st.width - 30, st.y + st.height - 30]].find(free);
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x, y })).not.toContain('scanner-frame');
-    await touch(page, 'pointerdown', 3, x, y); for (let i = 1; i <= 5; i++) await touch(page, 'pointermove', 3, x + i * 20, y); await touch(page, 'pointerup', 3, x + 100, y);
+    await touch(page, 'pointerdown', 3, x, y); for (let i = 1; i <= 5; i++) await touch(page, 'pointermove', 3, x + i * 20, y - i * 15); await touch(page, 'pointerup', 3, x + 100, y - 75); // po skosie: wąski obraz nie przesuwa się w poziomie
     const v2 = await scan(page, () => window.MATM0_SCANNER._view());
     expect(Math.abs(v2.px - v.px) + Math.abs(v2.py - v.py)).toBeGreaterThan(20);
     expect(await scan(page, () => window.MATM0_SCANNER._frame())).toEqual(f0);
