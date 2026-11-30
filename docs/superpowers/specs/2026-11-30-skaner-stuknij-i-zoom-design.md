@@ -22,9 +22,18 @@ miejsc — powiększenie strony palcami.
 4. **Ostry odczyt (PDF)**: przy odczycie obszar ramki jest renderowany z PDF-u osobno w skali 4–6×
    (dłuższy bok wycinka ≤ 2000 px), zamiast wycinka z obrazu 2×. Zdjęcia: wycinek jak dziś.
 
+5. **Powrót na to samo miejsce** (dodatek Mateusza): ponowne otwarcie skanera w tej samej sesji (bez przeładowania
+   strony) wraca do ostatniego PDF-u/zdjęcia, strony, powiększenia i przesunięcia. Trzymamy `File` i stan widoku
+   w pamięci modułu (nie w localStorage); dokument pdf.js po zamknięciu okna jest zwalniany jak dziś i ładowany
+   ponownie z trzymanego pliku. „Zmień plik” czyści zapamiętany stan.
+6. **Podpowiedź, gdzie są wzory** (dodatek Mateusza): po pokazaniu strony (i po powrocie) przez ok. 1 s widać
+   delikatne obramowania wykrytych wzorów, potem gasną (~300 ms). Wzory wyznacza `findAllFormulas(img)` — te same
+   reguły co stuknięcie, dla całej strony. Przy `prefers-reduced-motion` obramowania pojawiają się i znikają bez
+   przejścia. Obramowania nie przechwytują dotyku. Stuknięcie w obszar podpowiedzi = ten sam prostokąt.
+
 ## Poza zakresem (non-goals)
 - Kamera na żywo (podgląd wideo): bez stuknięcia i zoomu; po „Zrób” nieruchoma klatka działa jak zdjęcie.
-- Podwójne stuknięcie, przyciski +/−, obrót strony, kilka stron naraz, zaznaczanie kilku wzorów.
+- Ptaszki przy odczytanych wzorach (Mateusz: nie teraz). Podwójne stuknięcie, przyciski +/−, obrót strony, kilka stron naraz, zaznaczanie kilku wzorów.
 - Wykrywanie ze struktury PDF (litery + kreski z pdf.js) — odrzucone (tylko PDF z tekstem, kruche).
 - Aparat „Łap sam” i .docx — osobne etapy.
 
