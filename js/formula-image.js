@@ -140,6 +140,100 @@
                 return out;
             });
     }
+    // ── Stuknij we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): prostokąt wzoru wokół punktu, z samego obrazu ──
+    /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
+    /** Maska tuszu (jasność < 200 po rozciągnięciu) @param {Img} img */
+    function inkMask(img) { const g = stretched(img), m = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) m[i] = g[i] < 200 ? 1 : 0; return m; }
+    /** Bloki wierszy z tuszem w kolumnach [x0, x1): łączone jak w lineCandidates (przerwa < max(4, 15% wyższego)).
+     * @param {Uint8Array} m @param {number} w @param {number} h @returns {number[][]} [y0, y1) */
+    function rowBlocks(m, w, h, x0, x1, ya = 0, yb = h) {
+        /** @type {number[][]} */ const raw = [];
+        for (let y = ya; y < yb;) {
+            let has = false; for (let x = x0; x < x1 && !has; x++) has = !!m[y * w + x];
+            if (!has) { y++; continue; }
+            const a = y;
+            for (; y < yb; y++) { let any = false; for (let x = x0; x < x1 && !any; x++) any = !!m[y * w + x]; if (!any) break; }
+            raw.push([a, y]);
+        }
+        /** @type {number[][]} */ const out = [];
+        raw.forEach((r, i) => {
+            const last = out[out.length - 1], prev = raw[i - 1];
+            if (!last) { out.push(r.slice()); return; }
+            // kreska ułamka (≤ 3 px) łączy się z licznikiem i mianownikiem przy większej przerwie (do 0,6 wysokości sąsiada)
+            const thin = prev[1] - prev[0] <= 3 || r[1] - r[0] <= 3;
+            const lim = Math.max(4, thin ? 0.6 * Math.max(prev[1] - prev[0], r[1] - r[0]) : 0.15 * Math.max(last[1] - last[0], r[1] - r[0]));
+            if (r[0] - last[1] < lim) last[1] = r[1]; else out.push(r.slice());
+        });
+        return out;
+    }
+    /** Grupy kolumn z tuszem w wierszach [y0, y1); przerwa > próg rozdziela */
+    function colGroups(/** @type {Uint8Array} */ m, w, y0, y1, gap) {
+        /** @type {number[][]} */ const out = []; let a = -1, end = -1;
+        for (let x = 0; x < w; x++) {
+            let has = false; for (let y = y0; y < y1 && !has; y++) has = !!m[y * w + x];
+            if (!has) continue;
+            if (a >= 0 && x - end > gap) { out.push([a, end + 1]); a = -1; }
+            if (a < 0) a = x;
+            end = x;
+        }
+        if (a >= 0) out.push([a, end + 1]);
+        return out;
+    }
+    // przerwa rozdzielająca / wysokość bloku. Pomiar na PDF-ie zestawu: przerwy wewnątrz wzoru do ~14 pt przy wzorach
+    // 25–40 pt, a etykieta „(f)” tylko ~6 pt od wzoru — etykiety nie odetniemy przerwą (PDF: warstwa tekstu w skanerze,
+    // zdjęcia: latex-to-expr); próg ma tylko nie rozrywać wzoru i oddzielać dalekie kolumny
+    const GAP_K = 0.6;
+    /** Prostokąt wzoru wokół (px, py) albo null (puste miejsce). @param {Img} img @returns {Rect|null} */
+    function findFormulaAt(img, px, py) {
+        const { width: w, height: h } = img, m = inkMask(img);
+        let xa = Math.max(0, Math.floor(px - 0.25 * w)), xb = Math.min(w, Math.ceil(px + 0.25 * w)), box = null;
+        for (let pass = 0; pass < 2; pass++) {
+            const bl = rowBlocks(m, w, h, xa, xb);
+            let b = bl.find((q) => py >= q[0] && py < q[1]) || null;
+            if (!b) { // w przerwie: najbliższy blok, o ile nie dalej niż jego wysokość
+                let best = Infinity;
+                for (const q of bl) { const d = py < q[0] ? q[0] - py : py - q[1] + 1; if (d < best && d <= q[1] - q[0]) { best = d; b = q; } }
+            }
+            if (!b) return pass ? box : null;
+            const lh = b[1] - b[0], gr = colGroups(m, w, b[0], b[1], GAP_K * lh);
+            let g = gr.find((q) => px >= q[0] && px < q[1]) || null;
+            if (!g) { let best = Infinity; for (const q of gr) { const d = px < q[0] ? q[0] - px : px - q[1] + 1; if (d < best && d <= 2 * GAP_K * lh) { best = d; g = q; } } }
+            if (!g) return pass ? box : null;
+            box = { x: g[0], y: b[0], w: g[1] - g[0], h: b[1] - b[0] };
+            xa = g[0]; xb = g[1];
+        }
+        if (!box) return null;
+        const mg = Math.max(3, Math.round(0.04 * box.h)), x0 = Math.max(0, box.x - mg), y0 = Math.max(0, box.y - mg);
+        return { x: x0, y: y0, w: Math.min(w, box.x + box.w + mg) - x0, h: Math.min(h, box.y + box.h + mg) - y0 };
+    }
+    /** Odcina etykietę podpunktu („(f)”, „4.”) przy lewym brzegu prostokąta, gdy znamy słowa z warstwy tekstu PDF-u.
+     * @param {Rect} r @param {Array<[number, number, number, number, string]>} words [x0, y0, x1, y1, tekst] w tych samych px
+     * @returns {Rect} */
+    function cutLabel(r, words) {
+        let x = r.x;
+        for (const [x0, y0, x1, y1, t] of words || []) {
+            const cy = (y0 + y1) / 2;
+            if (!/^(\(?[a-z]\)|\d+\.)$/.test(t) || cy < r.y || cy > r.y + r.h || x0 > r.x + 0.15 * r.w || x1 <= r.x) continue;
+            x = Math.max(x, Math.ceil(x1) + 1);
+        }
+        return x === r.x || x >= r.x + r.w ? r : { x, y: r.y, w: r.x + r.w - x, h: r.h };
+    }
+    /** Wszystkie grupy tuszu na stronie (od góry) według tych samych reguł co stuknięcie. Tekst (nagłówki zadań)
+     * odsiewa skaner warstwą tekstu PDF-u; na zdjęciu zostaje wszystko. @param {Img} img @returns {Rect[]} */
+    function findAllFormulas(img) {
+        const { width: w, height: h } = img, m = inkMask(img), out = [];
+        for (const b of rowBlocks(m, w, h, 0, w)) {
+            for (const g of colGroups(m, w, b[0], b[1], GAP_K * (b[1] - b[0]))) {
+                const rb = rowBlocks(m, w, h, g[0], g[1], b[0], b[1]);
+                if (!rb.length) continue;
+                const y0 = rb[0][0], y1 = rb[rb.length - 1][1];
+                const mg = Math.max(3, Math.round(0.04 * (y1 - y0))), x0 = Math.max(0, g[0] - mg), yy = Math.max(0, y0 - mg);
+                out.push({ x: x0, y: yy, w: Math.min(w, g[1] + mg) - x0, h: Math.min(h, y1 + mg) - yy });
+            }
+        }
+        return out.sort((p, q) => p.y - q.y || p.x - q.x);
+    }
+
     /** Dwa wzory w ramce: zostaje środkowy. @param {Img} img @returns {Img} */
     function keepCentralLine(img) { return lineCandidates(img)[0]; }
 
@@ -254,7 +348,7 @@
 
     /** Próg: frac.png ma ok. 4170, z rozmyciem Gaussa sigma=1 ok. 350, sigma=2 ok. 45, sigma=3 ok. 10. */
     const BLUR_MIN = 100;
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, whitenBackground: whitenBackground, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens };
+    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, whitenBackground: whitenBackground, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

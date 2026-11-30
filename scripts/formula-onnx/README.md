@@ -15,6 +15,8 @@ Kolejność:
 Test na wydruku (pliki w `test/fixtures-local/`, poza gitem):
 - `crop.py <pdf> <folder>` — każdy wzór (a), (b)… do PNG; `trim.py <z> <do>` — usuwa skrawki z brzegów.
 - `run.py <onnx> <folder> <wynik.json> [paddle]` — odczyt (i porównanie z Paddle); zapisuje też `tokenizer.json`.
+- **Stuknij we wzór:** `node tap-bench.mjs <pdf> <folder> <wynik.json>` (przy `npm run dev`) — strony 2x (`pages.py`), stuknięcie
+  w środek / 25% / 75% każdego wzoru → `findFormulaAt` + `cutLabel` → odczyt apki; ocena `score.js` (2026-11-30: 69/69, 0 cicho złych).
 - `node score.js <repo> <wynik.json> [<wzorzec.json>] [-v]` — trafienia względem `test/limits-zestaw.json` (domyślnie, 58 granic)
   albo `test/limits-zestaw-listopad.json` (PDF „zestaw listopad 2026”, 69; wzorzec z `scripts/limits-reference/from-list.py`);
   kategorie: dobrze / niepewne / błąd / cicho złe (`<repo>` jako ścieżka bezwzględna).
