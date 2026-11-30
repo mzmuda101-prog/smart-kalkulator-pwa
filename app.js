@@ -2558,7 +2558,7 @@
             var loading = null;
             window.loadScanner = function () {
                 if (window.MATM0_SCANNER) return Promise.resolve();
-                if (!loading) loading = Promise.all(['js/formula-image.js', 'js/scanner-view.js', 'js/scanner.js'].map(function (src) {
+                if (!loading) loading = Promise.all(['js/formula-image.js', 'js/scanner-view.js', 'js/scanner-auto.js', 'js/scanner.js'].map(function (src) {
                     return new Promise(function (ok, fail) {
                         var el = document.createElement('script');
                         el.src = src; // bez ?v: tak je ma precache SW (offline po aktualizacji); świeżość daje wersjonowany cache

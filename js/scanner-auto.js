@@ -1,0 +1,132 @@
+// @ts-check
+(function () {
+    'use strict';
+    // Logika „łap sam” aparatu: ruch obrazu, hamulec ramki i zgodność dwóch odczytów. Czysta, bez timerów:
+    // zegar wstrzykuje wołający (scanner.js z pętli 500 ms), więc testy idą na sztucznym zegarze.
+
+    /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
+    /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
+
+    const STILL_DIFF = 6;      // średnia |Δ jasności| miniatury 64x36 poniżej = obraz stoi
+    const MOVE_BIG = 25;       // powyżej = ręka wyraźnie się ruszyła, stara ramka nie ma sensu
+    const STILL_TICKS = 2;     // tyle spokojnych ticków pod rząd przed odczytem
+    const MOVE_HINT_MS = 1500; // dopiero po tylu ms ruchu pokazujemy „trzymaj stabilnie”
+    const FAIL_PAUSE = 3;      // tyle błędów / niezgodnych par, zanim się poddamy
+    const PAUSE_MS = 3000;
+    const BRAKE_MARGIN = 0.1;  // krzyżyk może wyjść o 10% poza starą ramkę
+    const EDGE_PX = 4;
+
+    /** Jasność każdego piksela miniatury RGBA. @param {Uint8ClampedArray} data */
+    function lumaThumb(data) {
+        const n = data.length >> 2, out = new Float32Array(n);
+        for (let i = 0; i < n; i++) out[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114;
+        return out;
+    }
+
+    /** Średnia |a-b|. @param {Float32Array} a @param {Float32Array} b */
+    function frameDiff(a, b) {
+        const n = Math.min(a.length, b.length);
+        if (!n) return 0;
+        let s = 0;
+        for (let i = 0; i < n; i++) s += Math.abs(a[i] - b[i]);
+        return s / n;
+    }
+
+    /** true = zostaw starą ramkę (hamulec: drobne drgnięcie nie przesuwa ramki). @param {Rect|null} old @param {{x:number,y:number}} cross @param {number} diff */
+    function keepRect(old, cross, diff) {
+        if (!old || diff >= MOVE_BIG) return false;
+        const mx = old.w * BRAKE_MARGIN, my = old.h * BRAKE_MARGIN;
+        return cross.x >= old.x - mx && cross.x <= old.x + old.w + mx && cross.y >= old.y - my && cross.y <= old.y + old.h + my;
+    }
+
+    /** Ramka dotyka krawędzi klatki (wzór może być ucięty). @param {Rect} r */
+    function touchesEdge(r, w, h) {
+        return r.x <= EDGE_PX || r.y <= EDGE_PX || r.x + r.w >= w - EDGE_PX || r.y + r.h >= h - EDGE_PX;
+    }
+
+    /** Dwa odczyty zgodne: oba bez błędu i ten sam zapis (spacje nie liczą się). @param {{expr?:string,error?:string}} a @param {{expr?:string,error?:string}} b */
+    function sameRead(a, b) {
+        return !a.error && !b.error && !!a.expr && String(a.expr).replace(/\s+/g, '') === String(b.expr).replace(/\s+/g, '');
+    }
+
+    /** @param {Img[]} imgs @param {(img: Img) => number} score */
+    function pickSharpest(imgs, score) {
+        let best = imgs[0], bs = -Infinity;
+        for (const im of imgs) { const s = score(im); if (s > bs) { bs = s; best = im; } }
+        return best;
+    }
+
+    /** Średnia RGBA obrazów o tych samych wymiarach (tłumi szum). @param {Img[]} imgs @returns {Img} */
+    function averageImgs(imgs) {
+        const first = imgs[0], out = new Uint8ClampedArray(first.data.length);
+        for (let i = 0; i < out.length; i++) {
+            let s = 0;
+            for (const im of imgs) s += im.data[i];
+            out[i] = s / imgs.length; // Uint8ClampedArray zaokrągla
+        }
+        return { data: out, width: first.width, height: first.height };
+    }
+
+    /** @param {() => number} now */
+    function createCatcher(now) {
+        /** @type {'idle'|'reading'|'caught'|'paused'|'locked'} */
+        let state = 'idle';
+        let still = 0, moveSince = -1, errs = 0, mismatches = 0, pauseUntil = 0;
+        /** @type {any} */
+        let first = null;
+
+        function clear() { still = 0; moveSince = -1; errs = 0; mismatches = 0; first = null; }
+
+        /** @param {any} r @param {boolean} uncertain */
+        function catchIt(r, uncertain) {
+            state = 'caught';
+            return { caught: { expr: r.expr, uncertain: uncertain, cut: !!r.cut, otherLine: !!r.otherLine, check: r.check } };
+        }
+
+        return {
+            get state() { return state; },
+            /** @param {{diff:number, sharp:boolean, dark?:boolean}} t */
+            tick(t) {
+                if (state === 'paused' && now() >= pauseUntil) state = 'idle';
+                const moving = t.diff >= STILL_DIFF;
+                if (state === 'locked') { // po „Jeszcze raz”: czekamy, aż ręka się ruszy
+                    if (!moving) return { hint: t.dark ? 'dark' : '', read: false };
+                    state = 'idle'; still = 0; first = null;
+                }
+                let hint = '';
+                if (moving) {
+                    still = 0;
+                    if (moveSince < 0) moveSince = now();
+                    if (now() - moveSince >= MOVE_HINT_MS) hint = 'move'; // ruch ma pierwszeństwo przed „blur”
+                } else {
+                    still++; moveSince = -1;
+                    if (!t.sharp) hint = 'blur';
+                }
+                if (t.dark) hint = 'dark';
+                const read = !moving && still >= STILL_TICKS && t.sharp && !t.dark && (state === 'idle' || state === 'reading');
+                return { hint: hint, read: read };
+            },
+            /** @param {{expr?:string, error?:string, cut?:boolean, otherLine?:boolean, check?:any}} r */
+            result(r) {
+                if (state !== 'idle' && state !== 'reading') return { caught: null };
+                if (r.error || !r.expr) {
+                    first = null; state = 'idle';
+                    if (++errs >= FAIL_PAUSE) { errs = 0; mismatches = 0; state = 'paused'; pauseUntil = now() + PAUSE_MS; }
+                    return { caught: null };
+                }
+                errs = 0;
+                if (!first) { first = r; state = 'reading'; return { caught: null }; }
+                if (sameRead(first, r)) return catchIt(r, false);
+                if (++mismatches >= FAIL_PAUSE) return catchIt(r, true); // shortcut: bierzemy ostatni odczyt, bez oceny jakości
+                first = r;
+                return { caught: null };
+            },
+            retry() { clear(); state = 'locked'; },
+            reset() { clear(); state = 'idle'; }
+        };
+    }
+
+    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, EDGE_PX, lumaThumb, frameDiff, keepRect, touchesEdge, sameRead, pickSharpest, averageImgs, createCatcher };
+    /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SCAUTO = API;
+    if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})();
