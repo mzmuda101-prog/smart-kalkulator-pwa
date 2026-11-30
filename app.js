@@ -764,7 +764,7 @@
         // część całkowita od prawej, cyfry po przecinku od lewej. Zmieniona cyfra toczy się kolumną
         // (zawinięcie 9→0), cyfra bez pary (999→1 000) wjeżdża, zmieniony tekst (dzień tygodnia) też.
         // textContent = dokładnie `next` (kopiowanie, fit); kolumnę rysuje ::before z data-seq (styles.css .calc-roll).
-        var _ROLL_MS = 300;
+        var _ROLL_MS = 340; // [EN] = czas .calc-roll-col w styles.css
         function _rollSeq(from, to, dir) { // [EN] cyfry mijane po drodze, góra→dół kolumny
             var steps = [], d = from;
             while (d !== to && steps.length < 10) { steps.push(d); d = (d + dir + 10) % 10; }
