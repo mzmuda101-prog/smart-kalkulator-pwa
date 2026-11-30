@@ -337,15 +337,15 @@
     }
 
     /** Bufor <= 4 ostatnich wycinków ramki z tej serii nieruchomych klatek (czyszczony przy ruchu/resecie/zmianie ramki).
-     * Słabe światło (średnia < DARK_MEAN + 30) i równe wymiary: średnia (tłumi szum, pomiar noise4avg); inaczej najostrzejszy. */
+     * Słabe światło (średnia < DARK_MEAN + 30) i równe wymiary: średnia (tłumi szum, pomiar noise4avg), chyba że mniej ostra od najostrzejszego (przesunięcie); inaczej najostrzejszy. */
     function bestCrop(/** @type {{data:Uint8ClampedArray,width:number,height:number}} */ crop) {
-        const A = win.MATM0_SCAUTO, buf = st.stillBuf;
-        buf.push(crop); if (buf.length > 4) buf.shift();
+        const buf = st.stillBuf, score = win.MATM0_FIMG.blurScore;
+        buf.push({ img: crop, score: score(crop) }); if (buf.length > 4) buf.shift(); // ostrość liczona raz, przy wejściu do bufora
         if (buf.length < 2) return crop;
         const d = crop.data; let sum = 0, n = 0;
         for (let i = 1; i < d.length; i += 16) { sum += d[i]; n++; } // kanał G, co 4. piksel
-        const same = buf.every((b) => b.width === crop.width && b.height === crop.height);
-        return same && sum / n < DARK_MEAN + 30 ? A.averageImgs(buf) : A.pickSharpest(buf, win.MATM0_FIMG.blurScore);
+        const same = buf.every((b) => b.img.width === crop.width && b.img.height === crop.height);
+        return win.MATM0_SCAUTO.chooseCrop(buf, same && sum / n < DARK_MEAN + 30, score);
     }
 
     /** Jeden odczyt ramki „Łap sam” z bieżącej (stojącej) klatki. Wynik trafia do łapacza tylko, gdy nic się od startu nie zmieniło
