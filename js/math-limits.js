@@ -1266,13 +1266,15 @@
                 if (aS.length + bS.length >= 18) {
                     // [EN] a i b w dwóch kolorach par (zrzut Mateusza 2026-11-30): od razu widać, który pierwiastek jest którym
                     var A_ = '⦃a⦄', B_ = '⦅b⦆', nm = (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(' + A_ + ' + ' + B_ + ')';
+                    // [EN] interaktywność (spec 2026-11-30): łańcuch mnożenia przez sprzężenie schowany pod ⟪wynikiem⟫
                     line(log, 'Mnożymy przez sprzężenie', A_ + ' = ⦃' + aS + '⦄,  ' + B_ + ' = ⦅' + bS + '⦆\n'
-                        + H0 + r0W + '/(' + A_ + ' − ' + B_ + ') · (' + A_ + ' + ' + B_ + ')/(' + A_ + ' + ' + B_ + ') = ' + H0 + nm + '/((' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ')) = ' + H0 + nm + '/(' + A_ + '² − ' + B_ + '²)\n'
+                        + H0 + r0W + '/(' + A_ + ' − ' + B_ + ') = ' + H0 + '⟪' + nm + '/(' + A_ + '² − ' + B_ + '²)⟫\n'
+                        + '↳1 ' + r0W + '/(' + A_ + ' − ' + B_ + ') · (' + A_ + ' + ' + B_ + ')/(' + A_ + ' + ' + B_ + ') = ' + nm + '/((' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ')) = ' + nm + '/(' + A_ + '² − ' + B_ + '²)\n'
                         + '= ' + H0 + '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
                     if (log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
-                } else line(log, 'Mnożymy przez sprzężenie', H0 + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S)
-                    + ' = ' + H0 + numT + '/((' + dText + ')' + grp(S) + ') = ' + H0 + numT + '/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
-            } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S) + ' = (⟦' + raw + '⟧)/' + grp(S), CONJ_FORMULA[k]);
+                } else line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dText + ')⟫ = ' + H0 + numT + '/(⟦' + raw + '⟧)\n'
+                    + '↳1 ' + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S) + ' = ' + numT + '/((' + dText + ')' + grp(S) + ')', CONJ_FORMULA[k]);
+            } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n↳1 ' + dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S), CONJ_FORMULA[k]);
             else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
                 var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
                 var vals = [];
@@ -1339,7 +1341,7 @@
                 var naive = C.show(rest) + ' · ' + (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
                 line(log, 'Wstawiamy do granicy', head + naive, CONJ_FORMULA[k]);
                 if (!sameButOrder(naive, outText)) line(log, isSum && outText.indexOf(topText) < 0
-                    ? (C.show(rest).indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : 'Upraszczamy') : 'Mnożymy ułamki', head + outText);
+                    ? (C.show(rest).indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : 'Mnożymy ułamki') : 'Mnożymy ułamki', head + outText); // [EN] R · top/S to mnożenie ułamków (5a), nie ogólne „Upraszczamy”
             } else {
                 var naiveW = (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
                 if (!rest && !sameButOrder(naiveW, outText) && naiveW !== outText) { // [EN] 2√(…) − 2n⁴ → −2(n⁴ − √(…)): znak i liczba nazwane (S9)
@@ -1689,13 +1691,15 @@
             var a = C.numberOf(pointExpr(t)), xa = C.polyExpr([K.neg(a), ONE], v);
             var M = 0, rest = C.num(e[0].c), ups = [], downs = [], tables = [], divLines = [], upK = { k: ONE, e: 0 }, dnK = { k: ONE, e: 0 };
             var school = _factorMode === 'school' && !!log, parts = []; // [EN] parts: czynniki po kolei, dla zapisu szkolnego
+            // [EN] czynnik z potęgą ułamkową ((x² + 125)^(2/3)) zapisany w całości — wcześniej sam licznik wykładnika (…)², bez ∛ (9k, 9l)
+            var fText = function (f, pow) { return K.isInt(f.e) ? grpFactor(C.atomExpr(f.b), pow) : C.show([C.term(ONE, [{ b: f.b, e: f.e.n < 0n ? K.neg(f.e) : f.e }])]); };
             e[0].fs.forEach(function (f) {
                 var c = K.isInt(f.e) ? C.polyCoefs(C.atomExpr(f.b), v) : null;
                 var pow = Number(f.e.n < 0n ? -f.e.n : f.e.n), down = f.e.n < 0n, list = down ? downs : ups;
                 if (!c || c.length < 2) {
                     rest = C.cMul(rest, C.cPow(C.atomExpr(f.b), f.e));
-                    list.push(grpFactor(C.atomExpr(f.b), pow));
-                    parts.push({ down: down, text: grpFactor(C.atomExpr(f.b), pow), expr: C.cPow(C.atomExpr(f.b), f.e) });
+                    list.push(fText(f, pow));
+                    parts.push({ down: down, text: fText(f, pow), expr: C.cPow(C.atomExpr(f.b), f.e) });
                     return;
                 }
                 c = trimPoly(c);
@@ -1720,7 +1724,7 @@
                     sd.k = K.mul(sd.k, K.powR(c[at], pow)); sd.e += at * pow;
                 } else if (!isOne(Q)) list.push(grpFactor(Q, pow));
                 parts.push(m ? { down: down, pow: pow, c0: c0, m: m, cEnd: c, tables: tables.slice(t0), divLines: divLines.slice(t0) }
-                    : { down: down, text: grpFactor(C.atomExpr(f.b), pow), expr: C.cPow(C.atomExpr(f.b), f.e) });
+                    : { down: down, text: fText(f, pow), expr: C.cPow(C.atomExpr(f.b), f.e) });
             });
             if (!M && !ups.concat(downs).some(function (x) { return x === '(' + C.show(xa) + ')'; })) throw new NotSupported();
             // [EN] liczba przed iloczynem: −(x − 2)…, (1/2)(x − 3)… — ułamek w nawiasie, bo 1/2(x − 3) czyta się jak 1/(2(x − 3))
@@ -2023,8 +2027,10 @@
                         && Math.abs(vN / vD - vO) < 1e-9 * (1 + Math.abs(vO))) direct = atOut;
                 } catch (x) { if (!(x instanceof NotSupported)) throw x; direct = null; }
                 var factorRows = [], fm = /\/\((\d+)\(([^()]*)\)\)$/.exec(simple), fn = /^\((\d+)\(([^()]*)\)\)\//.exec(simple);
-                if (fm && C.show(dD) !== fm[1] + '(' + fm[2] + ')') factorRows.push(C.show(dD) + ' = ' + fm[1] + '(' + fm[2] + ')'); // [EN] 8x³ + … = 2(4x³ + …) widoczne (S166)
-                if (fn && C.show(dN) !== fn[1] + '(' + fn[2] + ')') factorRows.push(C.show(dN) + ' = ' + fn[1] + '(' + fn[2] + ')');
+                // [EN] wiersz „8x³ + … = 2(4x³ + …)” tylko, gdy to naprawdę ta sama suma (9f: dopasowanie trafiało w inny nawias → „2x + 1 = 2(2x + 1)”)
+                var sameSum = function (x, k, inner) { try { return C.show(fold(C.expandExpr(x))) === C.show(fold(C.expandExpr(C.cMul(C.num(K.R(Number(k))), C.fromAst(K.parse(inner.replace(/−/g, '-')))))));} catch (er) { return false; } };
+                if (fm && C.show(dD) !== fm[1] + '(' + fm[2] + ')' && sameSum(dD, fm[1], fm[2])) factorRows.push(C.show(dD) + ' = ' + fm[1] + '(' + fm[2] + ')'); // [EN] 8x³ + … = 2(4x³ + …) widoczne (S166)
+                if (fn && C.show(dN) !== fn[1] + '(' + fn[2] + ')' && sameSum(dN, fn[1], fn[2])) factorRows.push(C.show(dN) + ' = ' + fn[1] + '(' + fn[2] + ')');
                 var signOnly = simple === '−(' + C.show(fold(C.cNeg(dN))) + ')/' + grp(dD); // [EN] −(cos x − 1)/(3x²) to tylko inny zapis (1 − cos x)/(3x²)
                 if (!direct && !signOnly && raw.replace(/[()\s]/g, '') !== simple.replace(/[()\s]/g, '')) forms.push(limOf(v, t, out));
                 var flat = function (x) { return x.replace(/[()\s]/g, ''); };

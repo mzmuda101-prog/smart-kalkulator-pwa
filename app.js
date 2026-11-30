@@ -62,6 +62,7 @@
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
                         scannerHints: true, // skaner: obramowania wzorów przez ~1 s po pokazaniu strony
+                        stepDetails: 'collapsed', // kroki: szczegóły pod ⟪fragmentem⟫ zwinięte albo 'expanded' (przełącznik w widoku kroków)
                         notepadAutoUnit: 'safe', // notatnik: auto-jednostki niezdefiniowane — 'safe' | 'full'
                         notepadUnitMix: 'strict', // notatnik: miks jednostek — 'strict' | 'first'
                         notepadSumUnit: 'inherit', // notatnik: jednostka przy razem/suma — 'off' | 'inherit' (domyślnie 'inherit' od v1.04.24)
@@ -347,6 +348,7 @@
                     if (typeof stObj.fxBackup === 'boolean') STATE.settings.fxBackup = stObj.fxBackup;
                     if (typeof stObj.notepadFold === 'boolean') STATE.settings.notepadFold = stObj.notepadFold;
                     if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
+                    if (stObj.stepDetails === 'collapsed' || stObj.stepDetails === 'expanded') STATE.settings.stepDetails = stObj.stepDetails;
                     if (stObj.notepadAutoUnit === 'safe' || stObj.notepadAutoUnit === 'full') STATE.settings.notepadAutoUnit = stObj.notepadAutoUnit;
                     if (stObj.notepadUnitMix === 'strict' || stObj.notepadUnitMix === 'first') STATE.settings.notepadUnitMix = stObj.notepadUnitMix;
                     if (stObj.notepadSumUnit === 'off' || stObj.notepadSumUnit === 'inherit') STATE.settings.notepadSumUnit = stObj.notepadSumUnit;
@@ -6439,10 +6441,29 @@
             var more = t.closest('[data-formula-more]');
             if (more) { hbOpenFromSteps(more.dataset.formulaMore); return; }
             if (t.closest('.steps-pop')) return;
+            var det = t.closest('.steps-ink [data-detail]'); // fragment ze szczegółami (spec 2026-11-30-interaktywnosc-krokow)
+            if (det && !t.closest('[data-formula]')) { _toggleStepDetail(det.closest('.steps-item'), det.getAttribute('data-detail')); return; }
             var hit = t.closest('[data-formula]');
             if (hit) { _openStepsPop(hit.closest('.steps-item'), hit.dataset.formula); return; }
             _closeStepsPop();
         });
+        /** Szczegóły nr n w kroku: rozwiń/zwiń (open = undefined → przełącz). Fragment, linie i przycisk klawiatury razem. */
+        function _toggleStepDetail(li, n, open) {
+            if (!li) return;
+            var box = li.querySelector('.steps-details[data-for="' + n + '"]');
+            if (!box) return;
+            var on = open === undefined ? !box.classList.contains('is-open') : !!open;
+            box.classList.toggle('is-open', on);
+            li.querySelectorAll('.steps-ink [data-detail="' + n + '"]').forEach(function (a) { a.classList.toggle('is-open', on); });
+            var b = li.querySelector('.steps-detail-sr[data-n="' + n + '"]');
+            if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
+        }
+        function _stepDetailsAll(on) {
+            if (!stepsView) return;
+            stepsView.querySelectorAll('.steps-item').forEach(function (li) {
+                li.querySelectorAll('.steps-details').forEach(function (box) { _toggleStepDetail(li, box.getAttribute('data-for'), on); });
+            });
+        }
         function renderStepsView(explain) {
             _hbFromSteps = null; // [EN] nowe kroki: stara lista do „Wróć do kroków” już nieaktualna
             var gen = ++_stepsGen;
@@ -6458,7 +6479,7 @@
                 label.textContent = (i + 1) + '. ' + step.label;
                 var math = document.createElement('div');
                 math.className = 'steps-math';
-                var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
+                var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆⟪⟫]/g, '').replace(/^↳\d+ /gm, ''); // [EN] czytnik dostaje też szczegóły (zawsze dostępne)
                 var sr = _stepsEl('span', 'steps-sr', plain); // [EN] czytnik czyta zapis, rysunek jest aria-hidden
                 var ink = _stepsEl('span', 'steps-ink', plain);
                 ink.setAttribute('aria-hidden', 'true');
@@ -6484,6 +6505,14 @@
                     btn.setAttribute('aria-expanded', 'false');
                     math.appendChild(btn);
                 }
+                // [EN] klawiatura: niewidoczny przycisk na każdy fragment ⟪…⟫ (fokus obrysowuje fragment, Enter rozwija)
+                (String(step.math).match(/⟪[^⟫]*⟫/g) || []).forEach(function (frag, k) {
+                    var db = _stepsEl('button', 'steps-detail-sr', 'Szczegóły: ' + frag.slice(1, -1).replace(/[⦃⦄⦅⦆⟦⟧]/g, ''));
+                    db.type = 'button'; db.dataset.n = String(k + 1);
+                    db.setAttribute('aria-expanded', 'false');
+                    db.addEventListener('click', function () { _toggleStepDetail(li, db.dataset.n); });
+                    math.appendChild(db);
+                });
                 li.appendChild(label);
                 var whyText = W ? W.whyFor(step, explain.title, explain, i) : ''; // [EN] jedno zdanie „po co” pod etykietą (plan kroków 3c)
                 if (whyText) {
@@ -6531,6 +6560,18 @@
                 });
                 stepsView.appendChild(bar);
             }
+            if (explain.steps.some(function (st) { return String(st.math).indexOf('⟪') >= 0; })) { // [EN] tylko gdy są szczegóły
+                var expanded = STATE.settings && STATE.settings.stepDetails === 'expanded';
+                var all = _stepsEl('button', 'steps-details-all', 'Wszystkie szczegóły');
+                all.type = 'button'; all.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+                all.addEventListener('click', function () {
+                    var on = all.getAttribute('aria-pressed') !== 'true';
+                    all.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    STATE.settings.stepDetails = on ? 'expanded' : 'collapsed'; saveSettings();
+                    _stepDetailsAll(on);
+                });
+                stepsView.appendChild(all);
+            }
             stepsView.appendChild(list);
             var fillWhys = function (ml) { whys.forEach(function (w) { _stepsRich(w.el, ml, w.text); }); };
             if (!window.MATM0_TEX || !window.MATM0_TEX.stepToLatex) { fillWhys(null); return; }
@@ -6542,10 +6583,19 @@
                     try { // [EN] jeden nietypowy krok zostaje tekstem, reszta i tak się rysuje
                         var parts = window.MATM0_TEX.stepToLatex(d.step.math, d.fid);
                         if (!parts.length) return;
-                        d.ink.innerHTML = parts.map(function (tex) { // [EN] kawałek na „=”: długi krok zawija się jak na kartce
-                            if (tex === '\n') return '<span class="steps-br" aria-hidden="true"></span>'; // [EN] x₁ i x₂ w osobnych liniach
-                            return '<span class="steps-chunk">' + ml.convertLatexToMarkup(tex) + '</span>';
-                        }).join('');
+                        var html = '', openN = null, BR = '<span class="steps-br" aria-hidden="true"></span>';
+                        parts.forEach(function (tex) { // [EN] kawałek na „=”: długi krok zawija się jak na kartce
+                            if (tex.indexOf('\n↳') === 0) { // [EN] linia szczegółów: zwinięty blok pod fragmentem ⟪…⟫
+                                var n = tex.slice(2);
+                                if (openN !== n) { if (openN) html += '</span></span>'; html += '<span class="steps-details" data-for="' + n + '"><span class="steps-details-in">'; openN = n; }
+                                html += BR; return;
+                            }
+                            if (tex === '\n') { if (openN) { html += '</span></span>'; openN = null; } html += BR; return; } // [EN] x₁ i x₂ w osobnych liniach
+                            html += '<span class="steps-chunk">' + ml.convertLatexToMarkup(tex) + '</span>';
+                        });
+                        if (openN) html += '</span></span>';
+                        d.ink.innerHTML = html;
+                        if (STATE.settings && STATE.settings.stepDetails === 'expanded') d.ink.querySelectorAll('.steps-details').forEach(function (b) { _toggleStepDetail(d.ink.closest('.steps-item'), b.getAttribute('data-for'), true); });
                         d.ink.classList.add('is-drawn');
                         d.ink.querySelectorAll('.steps-chunk').forEach(function (c) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
                             var room = d.ink.clientWidth, w = c.scrollWidth;

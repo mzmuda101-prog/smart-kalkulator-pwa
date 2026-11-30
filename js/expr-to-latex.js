@@ -115,7 +115,8 @@
         [': ', ':\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '],
         [' ✓', '\\ \\checkmark']];
     // ⦃…⦄ i ⦅…⦆ = para kolorów a/b: ten sam fragment w kolejnych krokach (iloczyn → jego wynik); bez stukania
-    const OPEN = '([⟦⟨⦃⦅', CLOSE = ')]⟧⟩⦄⦆';
+    // ⟪n|…⟫ = fragment ze szczegółami nr n (spec 2026-11-30-interaktywnosc-krokow; numer nadaje stepToLatex)
+    const OPEN = '([⟦⟨⦃⦅⟪', CLOSE = ')]⟧⟩⦄⦆⟫';
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', 'ₙ': 'n', 'ₖ': 'k' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
@@ -248,6 +249,14 @@
                 if (sign) s += sign[0][0] === '−' ? '-' : '+'; // znak przed kolorem: w środku grupy MathLive gubi odstępy działania
                 s += hold('\\htmlData{pair=' + (c === '⦃' ? 'a' : 'b') + '}{' + inner + '}'); i = j + 1; continue;
             }
+            if (c === '⟪') { // fragment ze szczegółami: klikalny (data-detail), szczegóły w liniach ↳n
+                const m = /^⟪(\d+)\|/.exec(p.slice(i)); let d = 0, j = i;
+                for (; j < p.length; j++) { if (OPEN.includes(p[j])) d++; else if (CLOSE.includes(p[j]) && --d === 0) break; }
+                const inner = pieceTex(p.slice(i + (m ? m[0].length : 1), j), fid);
+                if (inner == null) return null;
+                s += hold('\\htmlData{detail=' + (m ? m[1] : '0') + '}{' + inner + '}');
+                i = j + 1; continue;
+            }
             if (c === '[' || c === '⟦') {
                 let d = 0, j = i;
                 for (; j < p.length; j++) { if (OPEN.includes(p[j])) d++; else if (CLOSE.includes(p[j]) && --d === 0) break; }
@@ -304,14 +313,17 @@
      */
     function stepToLatex(math, fid) {
         if (!S || !math) return [];
-        // kolejna linia kroku (x₁ …, x₂ …) zaczyna się od '\n' — rysunek łamie tam wiersz
-        return String(math).split('\n').flatMap((lineText, li) => {
+        let k = 0; // fragmenty ⟪…⟫ numerowane po kolei w kroku: n-ty ⟪ ↔ linie „↳n …”
+        const numbered = String(math).replace(/⟪/g, () => '⟪' + (++k) + '|');
+        // kolejna linia kroku (x₁ …, x₂ …) zaczyna się od '\n' — rysunek łamie tam wiersz; „↳n …” = linia szczegółów (znacznik '\n↳n')
+        return numbered.split('\n').flatMap((rawLine, li) => {
+            const det = /^↳(\d+) /.exec(rawLine), lineText = det ? rawLine.slice(det[0].length) : rawLine;
             /** @type {string[]} */ const out = [];
             const lead = li && lineText.startsWith('= '); // wiersz „= …” (jedna postać na wiersz): znak równości na początku wiersza
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
                 try { t = pieceTex(part, fid || ''); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
-                const body = t != null ? t : textTex(part.replace(/[⟦⟧⦃⦄⦅⦆]/g, ''));
+                const body = t != null ? t : textTex(part.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⟫]/g, ''));
                 // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
                 const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';
                 if (punct) out[out.length - 1] += punct === ':' ? '{:}' : punct; // {:} — dwukropek bez odstępów relacji
@@ -319,7 +331,7 @@
                 out.push((punct ? sep.slice(1).replace(/^\\quad |^\\ /, '') : sep) + body);
             }
             if (lead && out.length) out[0] = '=' + out[0];
-            return li ? ['\n'].concat(out) : out;
+            return det ? ['\n↳' + det[1]].concat(out) : li ? ['\n'].concat(out) : out;
         });
     }
 
