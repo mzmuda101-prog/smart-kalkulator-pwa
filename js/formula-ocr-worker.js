@@ -38,26 +38,26 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             const t0 = performance.now();
             const g = /** @type {any} */ (globalThis);
             // tu, nie na stronie: wątek główny wolny. Najpierw białe tło (na szarym tle przycinanie brało całe tło za tusz).
-            // kilka linii w ramce (nagłówek, wzór, skrawek): najpierw środkowa; gdy nie daje wzoru, następna (najwyżej 3 odczyty)
+            // kilka linii w ramce (nagłówek, wzór, skrawek): najpierw środkowa; gdy nie daje wzoru, następna
             const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(g.MATM0_FIMG.whitenBackground(m.img))).slice(0, 3);
+            const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {
+                const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad });
+                const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
+                const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
+                return { latex, ...g.MATM0_LATEX.latexToExpr(latex), ...(pad ? { retry: pad } : {}) };
+            };
+            // środkowa linia najpierw i do skutku: błąd/niepewny → ten sam wycinek pomniejszony (PDF 2026-11-30: dublowane
+            // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
+            // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], result = null;
-            for (const cand of cands) {
-                const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std });
-                const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
-                const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
-                const conv = g.MATM0_LATEX.latexToExpr(latex);
-                if (!result || !conv.error) { result = { latex, ...conv }; img = cand; }
-                if (!conv.error) break;
-            }
-            // błąd albo niepewny odczyt: ten sam wycinek jeszcze raz, pomniejszony (PDF 2026-11-30: dublowane znaki
-            // zależą od obrazu, nie od dekodowania); bierzemy pierwszy pewny, a niepewny tylko zamiast błędu
-            for (const pad of [0.15, 0.3]) {
-                if (!result.error && !result.uncertain) break;
-                const x = g.MATM0_FIMG.toTensor(img, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad });
-                const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
-                const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
-                const conv = g.MATM0_LATEX.latexToExpr(latex);
-                if (!conv.error && (!conv.uncertain || result.error)) result = { latex, ...conv, retry: pad };
+            for (let c = 0; c < cands.length; c++) {
+                for (const pad of [0, 0.15, 0.3]) {
+                    const r = await readOne(cands[c], pad);
+                    if (c > 0 && !r.error) { r.uncertain = true; r.otherLine = true; }
+                    if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cands[c]; }
+                    if (!result.error && !result.uncertain) break;
+                }
+                if (!result.error) break;
             }
             result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model

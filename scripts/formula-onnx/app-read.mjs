@@ -34,7 +34,7 @@ for (let p = 0; p < pairs.length; p += 2) {
             const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(bmp.width, bmp.height).getContext('2d'));
             ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, bmp.width, bmp.height); ctx.drawImage(bmp, 0, 0);
             const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
-            try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }); return { onnx: x.latex, ms: x.ms, retry: x.retry }; }
+            try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }); return { onnx: x.latex, ms: x.ms, retry: x.retry, otherLine: x.otherLine }; }
             catch (e) { return { onnx: '', failed: String(e && e.message || e) }; }
         }, [b64, mime]);
         res[f.replace(/\.[a-z]+$/i, '')] = r;
