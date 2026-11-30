@@ -777,3 +777,65 @@ test.describe('lupa przy ramce', () => {
     await page.mouse.up();
   });
 });
+
+// ============================================================
+//  Powiększanie i przesuwanie (spec 2026-11-30-skaner-stuknij-i-zoom)
+// ============================================================
+// palce jako zdarzenia wskaźnika wysłane w element pod punktem (jak przeglądarka przy dotyku)
+async function touch(page, type, id, x, y) {
+  await page.evaluate(({ type, id, x, y }) => {
+    const target = document.elementFromPoint(x, y) || document.body;
+    target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1, button: 0 }));
+  }, { type, id, x, y });
+}
+async function pinch(page, cx, cy, from, to, steps = 6) {
+  await touch(page, 'pointerdown', 1, cx - from, cy); await touch(page, 'pointerdown', 2, cx + from, cy);
+  for (let i = 1; i <= steps; i++) { const d = from + (to - from) * i / steps; await touch(page, 'pointermove', 1, cx - d, cy); await touch(page, 'pointermove', 2, cx + d, cy); }
+  await touch(page, 'pointerup', 1, cx - to, cy); await touch(page, 'pointerup', 2, cx + to, cy);
+}
+const scan = (page, fn) => page.evaluate(fn);
+
+test.describe('powiększanie', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('dwa palce: strona rośnie, ramka zostaje na tym samym fragmencie; przesuwanie poza ramką; bez odczytu', async ({ page }) => {
+    await openScanner(page); await pickFile(page, fixtureBuf('frac'));
+    await page.evaluate(() => { window.__reads = 0; const r = window.MATM0_OCR.read; window.MATM0_OCR.read = (...a) => { window.__reads++; return r(...a); }; });
+    const st = await page.locator('.scanner-stage').boundingBox();
+    const f0 = await scan(page, () => window.MATM0_SCANNER._frame()), b0 = await page.locator('.scanner-frame').boundingBox();
+    // poza ramką: róg sceny (przyciemnienie), nie środek, gdzie stoi ramka
+    await pinch(page, st.x + st.width / 2, st.y + 40, 30, 90);
+    const v = await scan(page, () => window.MATM0_SCANNER._view()), f1 = await scan(page, () => window.MATM0_SCANNER._frame());
+    expect(v.z).toBeGreaterThan(2.5);
+    expect(f1).toEqual(f0);
+    const b1 = await page.locator('.scanner-frame').boundingBox();
+    expect(b1.width / b0.width).toBeGreaterThan(2.5);
+    // jeden palec poza ramką: przesuwa widok, ramka (ułamki) bez zmian
+    // punkt sceny poza powiększoną ramką (nad nią albo pod nią; ruch poziomy zostaje poza ramką)
+    const fb = await page.locator('.scanner-frame').boundingBox();
+    const above = fb.y - st.y, below = st.y + st.height - (fb.y + fb.height);
+    const x = st.x + 30, y = above > below ? Math.max(st.y + 10, fb.y - 20) : Math.min(st.y + st.height - 10, fb.y + fb.height + 20);
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x, y })).not.toContain('scanner-frame');
+    await touch(page, 'pointerdown', 3, x, y); for (let i = 1; i <= 5; i++) await touch(page, 'pointermove', 3, x + i * 20, y); await touch(page, 'pointerup', 3, x + 100, y);
+    const v2 = await scan(page, () => window.MATM0_SCANNER._view());
+    expect(Math.abs(v2.px - v.px) + Math.abs(v2.py - v.py)).toBeGreaterThan(20);
+    expect(await scan(page, () => window.MATM0_SCANNER._frame())).toEqual(f0);
+    expect(await page.evaluate(() => window.__reads)).toBe(0);
+  });
+
+  test('dwa palce zaczęte na ramce: powiększają, ramka (ułamki) się nie rusza', async ({ page }) => {
+    await openScanner(page); await pickFile(page, fixtureBuf('frac'));
+    const b = await page.locator('.scanner-frame').boundingBox(), f0 = await scan(page, () => window.MATM0_SCANNER._frame());
+    await pinch(page, b.x + b.width / 2, b.y + b.height / 2, 10, 50);
+    expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBeGreaterThan(1.5);
+    expect(await scan(page, () => window.MATM0_SCANNER._frame())).toEqual(f0);
+  });
+
+  test('kółko myszy powiększa wokół kursora', async ({ page }) => {
+    await openScanner(page); await pickFile(page, fixtureBuf('frac'));
+    const st = await page.locator('.scanner-stage').boundingBox();
+    await page.mouse.move(st.x + 40, st.y + 40);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => scan(page, () => window.MATM0_SCANNER._view().z)).toBeGreaterThan(1.1); // ząbek zależy od urządzenia
+  });
+});
