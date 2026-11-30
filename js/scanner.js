@@ -269,7 +269,11 @@
             // system zabrał kamerę (np. inna aplikacja): w trybie podglądu wznów, inaczej ignoruj
             if (track) track.addEventListener('ended', () => { if (my === st.camId && u.dlg.open && st.mode === 'camera' && !st.shot) startCamera(u); });
             u.torch.hidden = !(caps && /** @type {any} */ (caps).torch);
-            const auto = typeof win.matm0ScannerAuto === 'function' ? !!win.matm0ScannerAuto() && !!win.MATM0_SCAUTO : false;
+            // „Łap sam” czyta sam, więc tylko gdy model już jest na urządzeniu (bez zgody w trakcie celowania); inaczej uśpione do następnego otwarcia
+            let have = false;
+            try { have = !!(win.MATM0_MODELS && (await win.MATM0_MODELS.status('formulanet-s')).ready); } catch { /* brak statusu = uśpione */ }
+            if (my !== st.camId) return;
+            const auto = have && typeof win.matm0ScannerAuto === 'function' ? !!win.matm0ScannerAuto() && !!win.MATM0_SCAUTO : false;
             st.catcher = auto ? win.MATM0_SCAUTO.createCatcher(() => performance.now()) : null; u.cross.hidden = !auto;
             u.shoot.disabled = false; u.shoot.focus();
             const probe = document.createElement('canvas'); probe.width = 64; probe.height = 36;
