@@ -48,4 +48,4 @@ const n = zestaw.length;
 console.log(`${path.basename(file)}: od razu dobrze ${cat.ok.length}/${n}, niepewne ${cat.niepewneDobre.length + cat.niepewneZle.length}`
     + ` (dobre ${cat.niepewneDobre.length}), błędy ${cat.blad.length}, CICHO ZŁE ${cat.cichoZle.length}; dobrze odczytane i rozwiązane ${solved}`);
 if (verbose) for (const k of ['cichoZle', 'niepewneZle', 'niepewneDobre', 'blad']) cat[k].forEach((l) => console.log(`  [${k}] ${l}`));
-if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify({ ok: cat.ok.length, niepewneDobre: cat.niepewneDobre.length, niepewneZle: cat.niepewneZle.length, blad: cat.blad.length, cichoZle: cat.cichoZle.length, n, solved }));
+if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify({ ok: cat.ok.length, niepewneDobre: cat.niepewneDobre.length, niepewneZle: cat.niepewneZle.length, blad: cat.blad.length, cichoZle: cat.cichoZle.length, n, solved, cichoZleLista: cat.cichoZle }));

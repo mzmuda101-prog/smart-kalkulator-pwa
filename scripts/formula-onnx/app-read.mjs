@@ -36,7 +36,7 @@ for (let p = 0; p < pairs.length; p += 2) {
             const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
             try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { enhance: enh }); return { onnx: x.latex, ms: x.ms, retry: x.retry, otherLine: x.otherLine }; }
             catch (e) { return { onnx: '', failed: String(e && e.message || e) }; }
-        }, [b64, mime, process.env.ENHANCE === '1']);
+        }, [b64, mime, process.env.ENHANCE === undefined ? undefined : process.env.ENHANCE === '1']);
         res[f.replace(/\.[a-z]+$/i, '')] = r;
     }
     fs.writeFileSync(out, JSON.stringify(res, null, 1));
