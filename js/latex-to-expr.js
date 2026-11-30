@@ -30,6 +30,9 @@
         // (model czyta ją jako „\\, ) , , *”, „! )”, „\\_ )”); samotne | tylko tuż przed głową granicy
         // etykieta podpunktu przed wzorem: „(a)”, „b)”, „( \\operatorname{a} )” (zgłoszenie 2026-11-29, PDF z zadaniami)
         let head = latex.replace(/^\s*(?:\(\s*)?(?:\\(?:operatorname\*?|math[a-z]*|text[a-z]*)\s*\{\s*[a-h]\s*\}|[a-h])\s*\)\s*(?:\\[ ,;:!]\s*)*(?=\\(?:lim|operatorname|mathop|mathrm|underset|frac|sqrt|left|int)(?![a-zA-Z])|lim)/, '')
+            // zniekształcona etykieta „(f)” przed głową granicy: „\\ mathrm (( operatorname) ) \\ \\operatorname*{l i m}_{n \\to …”
+            // (ramka z etykietą, 2026-11-30) — przedrostek bez cyfr i bez struktury (frac, sqrt, left) przed lim_{zmienna \\to} znika
+            .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}()*~\\a-zA-Z]{1,60}?(?=\\?(?:operatorname|lim|mathop)(?![a-zA-Z])[^_()]{0,40}_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, '')
             .replace(/^(?:\s|[),*!.:;]|\\[,;:! _])+/, '')
             .replace(/^\|(?=[\s\\{]*(?:\\lim|\\mathop|\\operatorname|\\mathrm|operatorname|\\underset))/, '')
             .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}*~\\a-zA-Z]{0,60}?[\s}]*(?=_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, '\\lim')
@@ -55,6 +58,8 @@
         if (/\\sqrt\s*\[\s*\d\s*\]\s*\]/.test(head)) { dup = true; head = head.replace(/(\\sqrt\s*\[\s*\d\s*\])\s*\]/g, '$1'); }
         // sklejony token „n8 ^ { 3 }” (granice 5b: 8n^3 czytane jako 8 n8^3) — zdublowana cyfra, zapis niepewny
         if (/(?:^|[\s{(])[a-z]\d\s*\^/.test(head)) dup = true;
+        // zdublowany minus „} - - \\sqrt” (ramka z etykietą 2026-11-30) — jeden minus, odczyt niepewny
+        if (/(?:^|[^-])-\s+-(?!-)/.test(head)) { dup = true; head = head.replace(/(^|[^-])-\s+-(?!-)/g, '$1-'); }
         // kropka/przecinek zdania z PDF-u przed zamknięciem: „6n } \\, , \\right)” (zestaw 4b)
         head = head.replace(/(?:\\[,;:! ]|\s)*[,.](?:\\[,;:! ]|\s)*(?=\\right\s*[)\]])/g, ' ');
         // gołe „sqrt n 1” / „frac a b” bez { } — model zgubił strukturę; „naprawa” dawała zły wzór (sqrt(n)1), więc to błąd
