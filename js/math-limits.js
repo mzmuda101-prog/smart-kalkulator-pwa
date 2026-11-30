@@ -823,7 +823,7 @@
         if (x.rest.length === 1 && !K.eq(x.rest[0].c, ONE)) { // [EN] 3n²(1 + …), nie n²3(1 + …)
             var k = x.rest[0].c, inner = [C.term(ONE, x.rest[0].fs)];
             var kt = K.eq(k, K.neg(ONE)) ? '−' : K.fmt(k);
-            return kt + u + C.paren(inner);
+            return C.paren(inner) === '(1)' ? kt + u : kt + u + C.paren(inner); // [EN] 8√n, nie 8√n(1)
         }
         return u + C.paren(x.rest);
     }
@@ -872,7 +872,7 @@
             var nc = N.rest.length === 1 ? N.rest[0].c : ONE;
             if (nc.d !== 1n && !isOne(fr.D)) {
                 N = Object.assign({}, N, { rest: [C.term(K.R(nc.n), N.rest[0].fs)] });
-                D = Object.assign({}, D, { rest: [C.term(K.R(nc.d), [{ b: { k: 'sum', s: D.rest }, e: ONE }])] });
+                D = Object.assign({}, D, { rest: [C.term(K.R(nc.d), isOne(D.rest) ? [] : [{ b: { k: 'sum', s: D.rest }, e: ONE }])] }); // [EN] /(8√n): 8, nie 8(1)
             }
             var pn = pulledText(v, sign, N), pd = pulledText(v, sign, D);
             var pdWrapped = K.isZero(D.p) ? grp(D.rest) : '(' + pd + ')';
@@ -1251,7 +1251,27 @@
             var shownB = function (x) { return x.length > 1 || (x[0] && x[0].c.n < 0n) ? '(' + C.show(x) + ')' : C.show(x); };
             var raw = C.showInner(Ak) + ' − ' + shownB(Bk), dText = C.show(hit.D);
             // [EN] linia środkowa (a − b)(a + b)/(a + b): widać, skąd nowy mianownik (S12)
-            if (k === 2) line(log, 'Mnożymy przez sprzężenie', dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S) + ' = (⟦' + raw + '⟧)/' + grp(S), CONJ_FORMULA[k]);
+            // [EN] różnica w mianowniku (zrzut Mateusza 2026-11-30, 1/(√a − √b)): cały ułamek razy (√a + √b)/(√a + √b), jak w szkole,
+            // a nie sam mianownik przerabiany osobno i odwracany „dzieleniem przez ułamek”
+            var denW = function (x) { var t0 = C.show(x); return /^[\w.,]+$/.test(t0) ? t0 : '(' + t0 + ')'; }; // [EN] /(8√n), /(−1)
+            var inDen = k === 2 && !hit.whole && !hit.up && e[0].fs.every(function (f, j) { return j === hit.idx || f.e.n > 0n; });
+            var R0 = null, numT = '';
+            if (inDen) {
+                R0 = C.num(e[0].c);
+                e[0].fs.forEach(function (f, j) { if (j !== hit.idx) R0 = C.cMul(R0, C.cPow(C.atomExpr(f.b), f.e)); });
+                var r0 = C.show(R0), r0W = R0.length > 1 ? '(' + r0 + ')' : r0; // [EN] −(x − 5) bez dodatkowego nawiasu
+                numT = r0 === '1' ? grp(S) : r0 === '−1' ? '−' + grp(S) : r0W + grp(S);
+                // [EN] długie pierwiastki (4f: √(4n + 5√n)) — nazwane a i b jak w dymku, żeby linie mieściły się na telefonie
+                var aS = C.show(pair.A), bS = C.show(pair.B), H0 = limHead(v, t);
+                if (aS.length + bS.length >= 18) {
+                    var nm = (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(a + b)';
+                    line(log, 'Mnożymy przez sprzężenie', 'a = ' + aS + ',  b = ' + bS + '\n'
+                        + H0 + r0W + '/(a − b) · (a + b)/(a + b) = ' + H0 + nm + '/((a − b)(a + b)) = ' + H0 + nm + '/(a² − b²)\n'
+                        + '= ' + H0 + numT + '/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
+                    if (log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
+                } else line(log, 'Mnożymy przez sprzężenie', H0 + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S)
+                    + ' = ' + H0 + numT + '/((' + dText + ')' + grp(S) + ') = ' + H0 + numT + '/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
+            } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S) + ' = (⟦' + raw + '⟧)/' + grp(S), CONJ_FORMULA[k]);
             else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
                 var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
                 var vals = [];
@@ -1288,7 +1308,8 @@
                 var rootsA = pair.A.filter(function (x) { return x.fs.length === 1 && x.fs[0].b.k === 'sum' && K.eq(x.fs[0].e, K.R(1, 2)); });
                 var prodRow = k === 2 && rootsA.length === 2 ? '\n' + C.show([rootsA[0]]) + ' · ' + C.show([rootsA[1]]) + ' = √(' + grp(rootsA[0].fs[0].b.s) + grp(rootsA[1].fs[0].b.s) + ') = √('
                     + C.show(fold(C.expandExpr(C.cMul(rootsA[0].fs[0].b.s, rootsA[1].fs[0].b.s)))) + ')' : '';
-                line(log, 'Redukujemy wyrazy podobne w liczniku', raw + (mid !== raw && mid !== topText ? ' = ' + mid : '') + (opened && opened !== topText ? ' = ' + opened : '') + ' = ' + topText + prodRow);
+                line(log, 'Redukujemy wyrazy podobne w ' + (inDen ? 'mianowniku' : 'liczniku'), raw + (mid !== raw && mid !== topText ? ' = ' + mid : '') + (opened && opened !== topText ? ' = ' + opened : '') + ' = ' + topText + prodRow
+                    + (inDen ? '\n' + limHead(v, t) + numT + '/' + denW(top) : ''));
             }
             var frac = C.cMul(top, C.cPow(S, K.neg(ONE)));
             var head = limHead(v, t), out, rest = null;
@@ -1301,7 +1322,12 @@
             out = fold(out);
             var outText = C.show(out), isSum = !C.isNumber(top);
             var plainRest = rest && rest.every(function (x) { return x.fs.every(function (f) { return f.e.n > 0n; }); });
-            if (rest && !hit.up && plainRest) { // [EN] różnica była w mianowniku: R/(top/S) = R · S/top (S28)
+            if (inDen) { // [EN] już jest R · S/top; dalej tylko, gdy silnik zapisuje to inaczej (skrócone liczby)
+                var mine = numT + '/' + denW(top);
+                if (topText === raw) line(log, 'Upraszczamy', limHead(v, t) + mine);
+                if (!sameButOrder(mine, outText) && mine !== outText && mine !== '(' + outText + ')')
+                    line(log, topText === '−1' ? 'Dzielimy przez −1' : isSum && numT.indexOf('(' + topText + ')') >= 0 ? 'Skracamy (' + topText + ')' : rewriteLabel(mine, outText, v), head + outText);
+            } else if (rest && !hit.up && plainRest) { // [EN] różnica była w mianowniku: R/(top/S) = R · S/top (S28)
                 var rText = C.show(rest);
                 line(log, 'Wstawiamy do granicy', head + rText + '/(' + (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S) + ')', CONJ_FORMULA[k]);
                 var flipped = (rText === '1' ? grp(S) : rText === '−1' ? '−' + grp(S) : rText + grp(S)) + '/' + (top.length > 1 ? '(' + topText + ')' : topText);

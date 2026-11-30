@@ -51,7 +51,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], result = null;
             for (let c = 0; c < cands.length; c++) {
-                for (const pad of [0, 0.15, 0.3]) {
+                for (const pad of c ? [0] : [0, 0.15, 0.3]) { // ponowne próby tylko na środkowej: najwyżej 3 + 2 odczyty (śmieci nie czekają 9×)
                     const r = await readOne(cands[c], pad);
                     if (c > 0 && !r.error) { r.uncertain = true; r.otherLine = true; }
                     if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cands[c]; }

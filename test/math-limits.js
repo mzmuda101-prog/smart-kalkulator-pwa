@@ -732,12 +732,17 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const r = at('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', 'Redukujemy wyrazy podobne w liczniku');
     ok('2a-2 S13: licznik policzony osobno', !!r && r.math === '2n + 5 − (2n + 1) = 2n + 5 − 2n − 1 = 4', r);
     const c = at('lim x→3 (x^2-5x+6)/(sqrt(x+6)-x)', 'Mnożymy przez sprzężenie');
-    ok('2a-2 S23: a = x jak w zapisie, kolor a² − b²', !!c && c.math.includes('(⟦x² − (x + 6)⟧)/(x + √(x + 6))'), c);
+    // [EN] różnica w mianowniku: cały ułamek razy sprzężenie, kolor a² − b² w mianowniku (zrzut Mateusza 2026-11-30)
+    ok('2a-2 S23: a = x jak w zapisie, kolor a² − b²', !!c && c.math.includes('(x + √(x + 6))/(⟦x² − (x + 6)⟧)'), c);
     const five = st('lim x→5 (x-5)/(3-sqrt(x+4))');
-    ok('2a-2 S28: dzielenie przez ułamek i skrócenie (x − 5)', five.some(x => x.label === 'Dzielimy przez ułamek' && x.math.endsWith('−(x − 5)(√(x + 4) + 3)/(x − 5)'))
+    ok('2a-2 S28: sprzężenie na całym ułamku i skrócenie (x − 5)', five.some(x => x.label === 'Redukujemy wyrazy podobne w mianowniku' && x.math.endsWith('−(x − 5)(√(x + 4) + 3)/(x − 5)'))
         && five.some(x => x.label === 'Skracamy (x − 5)' && x.math.endsWith('−(√(x + 4) + 3)')), sh(five));
     const q16 = st('lim n→∞ (sqrt(n+5)-sqrt(n+3))/(sqrt(4n+9)-sqrt(4n-7))');
     ok('2a-2 S28: 2/16 = 1/8 jako „Mnożymy ułamki”', q16.some(x => x.label === 'Mnożymy ułamki' && x.math.includes('8(')), sh(q16));
+    const f4 = st('lim n→∞ 1/(sqrt(4n+5sqrt(n))-sqrt(4n-3sqrt(n)))'), f4m = f4.find(x => x.label === 'Mnożymy przez sprzężenie');
+    ok('sprzężenie w mianowniku: a, b nazwane, 1/(a − b) · (a + b)/(a + b), bez „dzielimy przez ułamek” i „8(1)”', !!f4m
+        && f4m.math.startsWith('a = √(4n + 5√n),  b = √(4n − 3√n)') && f4m.math.includes('1/(a − b) · (a + b)/(a + b)')
+        && !f4.some(x => x.label === 'Dzielimy przez ułamek' || /\(1\)/.test(x.math)), sh(f4));
     ok('2a-2: bez „Upraszczamy” po sprzężeniu', !['lim x→5 (x-5)/(3-sqrt(x+4))', 'lim n→∞ 1/(sqrt(n+sqrt(n))-sqrt(n-1))'].some(q => st(q).some(x => x.label === 'Upraszczamy')));
 }
 

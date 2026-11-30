@@ -50,7 +50,10 @@
                 return n.implicit && !/^\d/.test(b) ? a + (/[a-zA-Z]$/.test(a) && /^[a-zA-Z]/.test(b) ? ' ' : '') + b : a + '\\cdot ' + b;
             }
             // a : b — znak dzielenia jak w zeszycie (3/5 : 9/10 to dwa ułamki, nie piętrowy ułamek)
-            case 'div': return n.colon ? tex(n.a, 3) + '{:}' + tex(n.b, 3) : '\\frac{' + node(n.a) + '}{' + node(n.b) + '}';
+            // a/b · (c)/d — dwa ułamki obok siebie (mnożenie przez sprzężenie), nie piętrowy ((a/b) · c)/d; wartość ta sama
+            case 'div': if (!n.colon && n.a.k === 'mul' && !n.a.paren && !n.a.implicit && n.a.b.paren && n.a.a.k === 'div' && !n.a.a.colon)
+                return tex(n.a.a, 3) + '\\cdot \\frac{' + node(n.a.b) + '}{' + node(n.b) + '}';
+                return n.colon ? tex(n.a, 3) + '{:}' + tex(n.b, 3) : '\\frac{' + node(n.a) + '}{' + node(n.b) + '}';
             case 'sqrt': return '\\sqrt{' + node(n.a) + '}';
             case 'pow': {
                 const e = n.b;

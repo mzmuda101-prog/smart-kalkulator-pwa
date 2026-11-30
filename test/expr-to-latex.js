@@ -27,6 +27,9 @@ const PAIRS = [
     ['lim n→∞ (log_2(8n+1)-log_2(n+6))', '\\lim_{n\\to \\infty}\\left(\\log_{2}\\left(8n+1\\right)-\\log_{2}\\left(n+6\\right)\\right)'],
     // rysunek pokazuje, co parser liczy: 1/2n = (1/2)·n
     ['1/2n', '\\frac{1}{2}n'],
+    // mnożenie przez sprzężenie: dwa ułamki obok siebie, nie piętrowy (zrzut 2026-11-30); jawny nawias zostaje piętrowy
+    ['1/(a-b)*(a+b)/(a+b)', '\\frac{1}{a-b}\\cdot \\frac{a+b}{a+b}'],
+    ['(1/a*(b))/c', '\\frac{\\frac{1}{a}\\cdot b}{c}'],
     ['2,5/x', '\\frac{2{,}5}{x}'],
     ['-x^2', '-x^{2}'], ['(-x)^2', '\\left(-x\\right)^{2}'],
     ['sin^2(x)+cos(x)^2', '\\sin^{2} x+\\cos^{2} x'],
