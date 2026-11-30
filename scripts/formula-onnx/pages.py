@@ -1,7 +1,7 @@
 # Strony PDF-u do pomiaru stuknięcia (tap-bench.mjs): render 2x (jak apka: PDF_SCALE) do surowego RGBA
 # i prostokąty wzorów (a), (b)… tą samą metodą co crop.py — oraz wycinanie PNG z prostokątów.
 # Użycie: pages.py render <pdf> <folder>   → <folder>/p<N>.rgba, <folder>/pages.json
-#         pages.py crop <folder> <rects.json> <out>   → <out>/<klucz>.png
+#         pages.py crop <folder> <rects.json> <out> [<pdf>]   → <out>/<klucz>.png (z <pdf>: render 4–6× jak apka)
 import json, re, sys, pymupdf
 SCALE = 2.0
 
@@ -36,10 +36,17 @@ def render(pdf, out):
     json.dump(meta, open(f"{out}/pages.json", "w"), ensure_ascii=False)
 
 
-def crop(folder, rects, out):
+def crop(folder, rects, out, pdf=None):
+    """pdf podany: obszar renderowany z PDF-u jak w apce (pdfCrop: skala min(6, 2000 / dłuższy bok w pt))."""
     from PIL import Image
     meta = json.load(open(f"{folder}/pages.json"))
+    doc = pymupdf.open(pdf) if pdf else None
     for key, r in json.load(open(rects)).items():
+        if doc:
+            clip = pymupdf.Rect(r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]) / SCALE
+            z = min(float(__import__("os").environ.get("ZMAX", 6)), 2000 / max(clip.width, clip.height))
+            doc[r["page"]].get_pixmap(matrix=pymupdf.Matrix(z, z), clip=clip, alpha=False).save(f"{out}/{key}.png")
+            continue
         pg = meta[r["page"]]
         im = Image.frombytes("RGBA", (pg["w"], pg["h"]), open(f"{folder}/p{r['page']}.rgba", "rb").read())
         bg = Image.new("RGBA", im.size, "white"); bg.alpha_composite(im)
@@ -47,4 +54,4 @@ def crop(folder, rects, out):
 
 
 if __name__ == "__main__":
-    {"render": lambda: render(*sys.argv[2:4]), "crop": lambda: crop(*sys.argv[2:5])}[sys.argv[1]]()
+    {"render": lambda: render(*sys.argv[2:4]), "crop": lambda: crop(*sys.argv[2:6])}[sys.argv[1]]()

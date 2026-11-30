@@ -81,6 +81,9 @@ ok('PDF: gołe sqrt n 1 = błąd', !!latexToExpr('\\lim_{n \\to \\infty} \\frac{
 { const r = latexToExpr('\\lim_{n\\to\\infty}\\left(\\sqrt[3]{8 n8 ^ { 3 }+5n^{2}}-n\\right)'); ok('n8^3 → niepewny', r.uncertain && !r.error, r); }
 { const r = latexToExpr('\\frac { 1 } { \\sqrt { n } - - \\sqrt { 2 n } }'); ok('- - → jeden minus, niepewny', r.expr === '1/(sqrt(n)-sqrt(2n))' && r.uncertain, r); }
 { const r = latexToExpr('\\operatorname* { l i m } _ { x \\to 3 } \; \\frac { x - 3 } { \\sqrt [ 4 ] { x + 1 } { } } - 2 \;'); ok('pusty { } → niepewny (9n)', r.uncertain === true || !!r.error, r); }
+{ const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left. \\left( \\frac { 1 } { n } \\right) \\right\\'); ok('samotne \\left. → niepewny, bez kropki (3a)', r.expr === 'lim n→∞ (1/n)' && r.uncertain, r); }
+{ const r = latexToExpr('\\lim_{n\\to\\infty} \\frac { 1 } { n } \\Bigg | .'); ok('samotne | na końcu → niepewny, bez | (4g)', r.expr === 'lim n→∞ 1/n' && r.uncertain, r); }
+{ const r = latexToExpr('\\left| x \\right|'); ok('para |x| zostaje', !!r.expr && !r.uncertain, r); }
 { const r = latexToExpr('\\left(\\sqrt [ 4 ] ] { n }\\right)'); ok('\\sqrt[4]] → niepewny', r.expr === '(∜(n))' && r.uncertain, r); }
 { const r = latexToExpr('\\operatorname* { l i m } _ { c \\to 3 } \\;{\\fracfrac{ x x^ { 3 } - 2 7 } { x ^ { 3 } + x ^ { 2 } - 3 6 } }'); ok('\\fracfrac → niepewny', r.uncertain && !r.error, r); }
 // nawias z prawej NIE dopisujemy, gdy \right. zamyka coś innego niż \left(
