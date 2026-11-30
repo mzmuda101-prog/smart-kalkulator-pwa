@@ -128,7 +128,7 @@ const still = { diff: 1, sharp: true, dark: false };
 }
 
 { // chooseCrop: średnia tylko gdy nie rozmywa
-    const sc = (im) => { let t = 0; for (let i = 4; i < im.data.length; i += 4) t += Math.abs(im.data[i] - im.data[i - 4]); return t; }; // krawędzie = ostrość
+    const sc = (im) => { let t = 0; for (let i = 4; i < im.data.length; i += 4) t += (im.data[i] - im.data[i - 4]) ** 2; return t; }; // kwadrat różnic: rozmycie obniża
     const strip = (shift) => { const d = new Uint8ClampedArray(64 * 4).fill(255); for (let x = 20; x < 24; x++) { const o = (x + shift) * 4; d[o] = d[o + 1] = d[o + 2] = 0; } return { data: d, width: 64, height: 1 }; };
     const ent = (ims) => ims.map((img) => ({ img, score: sc(img) }));
     const eq = ent([strip(0), strip(0), strip(0)]);
