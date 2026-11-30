@@ -5975,7 +5975,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 .scanner-close:active { transform: scale(0.94); }
 @media (hover: hover) { .scanner-close:hover { background: var(--border); } }
 .scanner-stage { position: relative; flex: 1 1 auto; min-block-size: 0; overflow: hidden; background: var(--border); }
-.scanner-stage.is-zoomable { touch-action: none; } /* gesty strony/zdjęcia w JS (powiększanie, przesuwanie, stuknięcie) */
+.scanner-stage.is-zoomable { touch-action: none; }
+.scanner-stage canvas.scanner-sharp { outline: none; pointer-events: none; } /* gesty strony/zdjęcia w JS (powiększanie, przesuwanie, stuknięcie) */
 .scanner-stage video, .scanner-stage canvas { position: absolute; display: block; outline: 1px solid var(--text-muted); } /* krawędź białego zdjęcia widoczna pod przyciemnieniem */
 .scanner-stage video { object-fit: cover; background: #000; }
 .scanner-hint {

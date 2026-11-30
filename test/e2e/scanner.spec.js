@@ -915,3 +915,26 @@ test.describe('stuknij we wzór', () => {
     await expect.poll(() => page.evaluate(() => window.__calls)).toBe(1);
   });
 });
+
+// ============================================================
+//  Ostry PDF: ostra warstwa po powiększeniu (odczyt zostaje z obrazu 2× — pomiar w tap-bench)
+// ============================================================
+test.describe('ostry PDF', () => {
+  test.use({ serviceWorkers: 'block' });
+  const ONE = () => require('fs').readFileSync(require('path').join(__dirname, '../fixtures/formulas/one-page.pdf'));
+
+  test('po powiększeniu pojawia się ostra warstwa, przy 1× znika', async ({ page }) => {
+    await openScanner(page); await pickPdf(page, ONE(), 'jedna.pdf');
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+    const st = await page.locator('.scanner-stage').boundingBox();
+    await page.mouse.move(st.x + st.width / 2, st.y + 60);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+    const sharp = page.locator('.scanner-stage canvas.scanner-sharp');
+    await expect(sharp).toBeVisible();
+    const sb = await sharp.boundingBox(), dpr = await page.evaluate(() => Math.min(3, devicePixelRatio));
+    const w = await sharp.evaluate((c) => c.width);
+    expect(w).toBeGreaterThan(sb.width * dpr * 0.9);
+    for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 200);
+    await expect(sharp).toBeHidden();
+  });
+});

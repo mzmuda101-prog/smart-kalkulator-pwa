@@ -77,7 +77,9 @@
         const torch = /** @type {HTMLButtonElement} */ (el('button', 'scanner-torch', 'Latarka')); torch.type = 'button'; torch.hidden = true;
         torch.setAttribute('aria-pressed', 'false');
         const loupe = document.createElement('canvas'); loupe.className = 'scanner-loupe'; loupe.hidden = true; loupe.setAttribute('aria-hidden', 'true');
-        stage.append(empty, video, canvas, preview, frame, loupe, hint, torch, pages);
+        // ostra warstwa PDF-u po powiększeniu (renderSharp): nad stroną, pod ramką; nie łapie dotyku
+        const sharp = document.createElement('canvas'); sharp.className = 'scanner-sharp'; sharp.hidden = true; sharp.setAttribute('aria-hidden', 'true');
+        stage.append(empty, video, canvas, sharp, preview, frame, loupe, hint, torch, pages);
 
         const error = el('p', 'scanner-error'); error.hidden = true; error.setAttribute('role', 'alert');
         /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
@@ -99,7 +101,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { dlg, title, pages, otherPage, close, stage, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
+        return { dlg, title, pages, otherPage, close, stage, sharp, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -140,6 +142,9 @@
         hintKind: '',
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
+        /** @type {any} */ page: null, // strona PDF na scenie (render przy odczycie i ostra warstwa)
+        /** @type {any} */ sharpTask: null, /** @type {ReturnType<typeof setTimeout>|undefined} */ sharpT: undefined,
+        /** @type {{x0:number,y0:number,x1:number,y1:number}|null} */ sharpAt: null, // fragment obrazu (ułamki) na ostrej warstwie
         view: { z: 1, px: 0, py: 0 }, // powiększenie i przesunięcie strony/zdjęcia (js/scanner-view.js)
     };
 
@@ -276,7 +281,7 @@
         return { bw: src.width * k, bh: src.height * k, sw: s.width, sh: s.height, pad: PAD };
     }
     /** Zmiana widoku (gest): nowy widok, ramka i strona przerysowane. */
-    function setView(/** @type {NonNullable<typeof ui>} */ u, /** @type {{z:number,px:number,py:number}} */ v) { st.view = v; layout(u); }
+    function setView(/** @type {NonNullable<typeof ui>} */ u, /** @type {{z:number,px:number,py:number}} */ v) { st.view = v; layout(u); scheduleSharp(u); }
     const zoomable = () => !!st.source && !st.source.cover && !st.picking;
 
     /** Prostokąt widocznego obrazu w pikselach sceny (object-fit: contain, więc z marginesami). */
@@ -309,6 +314,8 @@
     function layout(/** @type {NonNullable<typeof ui>} */ u) {
         const c = content(u), f = st.f;
         u.stage.classList.toggle('is-zoomable', zoomable()); // touch-action: none tylko na stronie/zdjęciu, nie na liście stron
+        if (st.sharpAt && !u.sharp.hidden) { const a = st.sharpAt; // ostra warstwa jedzie razem z obrazem (te same ułamki)
+            Object.assign(u.sharp.style, { left: c.x + a.x0 * c.w + 'px', top: c.y + a.y0 * c.h + 'px', width: (a.x1 - a.x0) * c.w + 'px', height: (a.y1 - a.y0) * c.h + 'px' }); }
         Object.assign(/** @type {HTMLElement} */ (st.source ? st.source.el : u.canvas).style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
         if (st.source && st.source.cover) { // podgląd = cała scena; bufor w pikselach ekranu (najwyżej 2x)
             Object.assign(u.preview.style, { left: '0px', top: '0px', width: c.sw + 'px', height: c.sh + 'px' });
@@ -397,7 +404,7 @@
 
     /** Zwalnia PDF: dokument, zadania renderu, miniatury (canvasy). */
     function leavePdf(/** @type {NonNullable<typeof ui>} */ u) {
-        st.words = null;
+        st.words = null; st.page = null; dropSharp(u);
         cancelPick(); releaseThumbs(u);
         u.pages.hidden = true; st.picking = false;
         u.title.textContent = 'Stuknij we wzór albo ustaw ramkę';
@@ -492,6 +499,7 @@
             u.canvas.width = c.width; u.canvas.height = c.height;
             /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(c, 0, 0);
             ok = true;
+            page.__vp = vp; st.page = page;
             st.words = null;
             page.getTextContent().then((/** @type {any} */ tc) => { // etykiety podpunktów do odcięcia przy stuknięciu (bez czekania)
                 if (my !== st.token || st.pdf !== doc) return;
@@ -542,6 +550,45 @@
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
     }
 
+    /** Obszar strony PDF (ułamki obrazu) wyrenderowany w skali `scale` × viewport bazowy → canvas (białe tło). */
+    function renderRegion(/** @type {any} */ page, /** @type {any} */ vp0, /** @type {{x0:number,y0:number,x1:number,y1:number}} */ r, /** @type {number} */ scale, /** @type {HTMLCanvasElement} */ out) {
+        const full = page.getViewport({ scale: vp0.scale * scale, rotation: vp0.rotation }); // ten sam obrót co obraz na scenie
+        const x = r.x0 * full.width, y = r.y0 * full.height;
+        // przesunięcie w samym viewporcie (offsetX/Y): `transform` w render() pdf.js 6 zostawiał pusty canvas
+        const vp = page.getViewport({ scale: vp0.scale * scale, rotation: vp0.rotation, offsetX: -x, offsetY: -y });
+        out.width = Math.max(1, Math.round((r.x1 - r.x0) * full.width)); out.height = Math.max(1, Math.round((r.y1 - r.y0) * full.height));
+        return page.render({ canvas: out, viewport: vp, background: '#fff' });
+    }
+    /** Po 150 ms ciszy gestu: widoczny fragment strony dorysowany w rozdzielczości ekranu × powiększenie (≤ 4096 px). */
+    function scheduleSharp(/** @type {NonNullable<typeof ui>} */ u) {
+        clearTimeout(st.sharpT);
+        if (!st.page || st.view.z <= 1) { dropSharp(u); return; }
+        st.sharpT = setTimeout(() => renderSharp(u), 150);
+    }
+    function dropSharp(/** @type {NonNullable<typeof ui>} */ u) {
+        clearTimeout(st.sharpT);
+        if (st.sharpTask) { try { st.sharpTask.cancel(); } catch {} st.sharpTask = null; }
+        st.sharpAt = null; u.sharp.hidden = true; u.sharp.width = u.sharp.height = 0;
+    }
+    async function renderSharp(/** @type {NonNullable<typeof ui>} */ u) {
+        if (!st.page || st.view.z <= 1) return;
+        const c = content(u), at = { x0: Math.max(0, -c.x / c.w), y0: Math.max(0, -c.y / c.h), x1: Math.min(1, (c.sw - c.x) / c.w), y1: Math.min(1, (c.sh - c.y) / c.h) };
+        const dpr = Math.min(3, window.devicePixelRatio || 1), vp0 = st.page.__vp;
+        // px warstwy na px obrazu bazowego: ekran × powiększenie, ale bok warstwy ≤ 4096 px (pamięć iPhone'a)
+        const k = Math.min(c.w * dpr / vp0.width, 4096 / ((at.x1 - at.x0) * vp0.width), 4096 / ((at.y1 - at.y0) * vp0.height));
+        if (st.sharpTask) { try { st.sharpTask.cancel(); } catch {} }
+        const off = document.createElement('canvas'), page = st.page;
+        try {
+            st.sharpTask = renderRegion(page, vp0, at, k, off);
+            await st.sharpTask.promise;
+        } catch { off.width = off.height = 0; return; } // anulowane nowym gestem
+        if (page !== st.page) { off.width = off.height = 0; return; }
+        u.sharp.width = off.width; u.sharp.height = off.height;
+        /** @type {CanvasRenderingContext2D} */ (u.sharp.getContext('2d')).drawImage(off, 0, 0);
+        off.width = off.height = 0;
+        st.sharpTask = null; st.sharpAt = at; u.sharp.hidden = false; layout(u);
+    }
+
     const TAP_WIN_PX = 2_000_000; // wykrywanie w oknie wokół palca; większe okno (zdjęcie 4096 px) zmniejszane
     /** Stuknięcie we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): ramka obejmuje wzór pod palcem i od razu odczyt.
      * Puste miejsce = tylko podpowiedź. Nowe stuknięcie w trakcie odczytu zastępuje poprzedni (readId). */
@@ -578,7 +625,7 @@
         st.source = src; st.readId++; clearBusy(u);
         u.error.hidden = true; u.empty.hidden = true; u.canvas.hidden = src.el !== u.canvas; u.video.hidden = u.preview.hidden = src.el !== u.video; u.frame.hidden = false;
         u.read.disabled = false;
-        st.view = { z: 1, px: 0, py: 0 };
+        st.view = { z: 1, px: 0, py: 0 }; dropSharp(u);
         st.f = defaultFrame(u);
         layout(u);
         if (st.mode !== 'camera' || st.shot) u.frame.focus({ preventScroll: true });
@@ -632,6 +679,7 @@
         try {
             const src = st.source.snapshot(), f = st.f;
             // ramka znormalizowana do widocznego obrazu = ułamek pikseli źródła (letterboxing już odjęty w content())
+            // wycinek z obrazu strony 2×; render ramki z PDF-u w 3–6× czytał się gorzej (pomiar 2026-11-30: 2× 69/69, 3× 67, 4–6× 66)
             const crop = cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
             if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — przytrzymaj telefon nieruchomo', 'blur');
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG }); // białe tło i skrawki: w workerze

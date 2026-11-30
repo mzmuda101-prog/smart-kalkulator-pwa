@@ -19,9 +19,10 @@ miejsc — powiększenie strony palcami.
    Ramka trzyma się tego samego miejsca na stronie (współrzędne w ułamkach obrazu, jak dziś).
 3. **Ostry obraz po powiększeniu (PDF)**: po zakończeniu gestu (~150 ms ciszy) widoczny fragment strony jest
    dorysowany przez pdf.js w rozdzielczości ekranu × powiększenie (warstwa nad canvasem, najwyżej 4096 px bok).
-4. **Ostry odczyt (PDF)**: przy odczycie obszar ramki jest renderowany z PDF-u osobno w skali 4–6×
-   (dłuższy bok wycinka ≤ 2000 px), zamiast wycinka z obrazu 2×. Zdjęcia: wycinek jak dziś.
-
+4. ~~**Ostry odczyt (PDF)**: render obszaru ramki 4–6×~~ — **odrzucone po pomiarze (2026-11-30)**: przy tych samych ramkach
+   wycinek z obrazu 2× czyta się najlepiej (69/69), render 3× 67/69, 4–6× 66/69 (model jest dostrojony do takiej
+   rozdzielczości; zmniejszanie dużego obrazu do 384 px zmienia krawędzie). Odczyt zostaje z obrazu strony 2×;
+   ostry render służy tylko do oglądania po powiększeniu (cel 3). Narzędzie: `tap-bench.mjs` z `HIRES=1 ZMAX=…`.
 5. **Powrót na to samo miejsce** (dodatek Mateusza): ponowne otwarcie skanera w tej samej sesji (bez przeładowania
    strony) wraca do ostatniego PDF-u/zdjęcia, strony, powiększenia i przesunięcia. Trzymamy `File` i stan widoku
    w pamięci modułu (nie w localStorage); dokument pdf.js po zamknięciu okna jest zwalniany jak dziś i ładowany

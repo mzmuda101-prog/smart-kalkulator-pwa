@@ -39,7 +39,8 @@ for (const [k, r] of Object.entries(rects)) {
     if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) cover++; else bad.push(k);
 }
 console.log(`prostokąty: ${cover}/${Object.keys(rects).length + miss.length} dobre; złe: ${bad.join(' ')}; brak: ${miss.join(' ')}`);
-execFileSync(py, ['-I', path.join(here, 'pages.py'), 'crop', work, path.join(work, 'rects.json'), path.join(work, 'crops')], { stdio: 'inherit' });
+// domyślnie wycinki z obrazu 2x jak apka; HIRES=1 (+ ZMAX=3..6): render obszaru z PDF-u — porównanie 2026-11-30: 2x 69/69, 3x 67, 4–6x 66
+execFileSync(py, ['-I', path.join(here, 'pages.py'), 'crop', work, path.join(work, 'rects.json'), path.join(work, 'crops'), ...(process.env.HIRES === '1' ? [pdf] : [])], { stdio: 'inherit' });
 execFileSync('node', [path.join(here, 'app-read.mjs'), path.join(work, 'crops'), out], { stdio: 'inherit' });
 const res = JSON.parse(fs.readFileSync(out, 'utf8')), { latexToExpr } = require(path.join(repo, 'js/latex-to-expr.js'));
 const ids = Object.keys(res).filter((k) => !k.includes('@')), diff = [];
