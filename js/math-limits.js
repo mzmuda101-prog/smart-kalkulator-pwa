@@ -1569,7 +1569,7 @@
         apply: function (e, v, t, log, depth) {
             var plan = shiftPlan(e), g = plan.g;
             var asAtom = function (x) { return x.length > 1 ? [C.term(ONE, [{ b: { k: 'sum', s: x }, e: ONE }])] : x; };
-            var R = C.num(e[0].c), N = C.num(ONE), D = C.num(ONE), why = [];
+            var R = C.num(e[0].c), N = C.num(ONE), D = C.num(ONE), why = [], ups = [], dns = [];
             e[0].fs.forEach(function (f) { if (plan.parts.every(function (p) { return p.f !== f; })) R = C.cMul(R, [C.term(ONE, [f])]); });
             plan.parts.forEach(function (p) {
                 var b = p.f.b.b;
@@ -1582,10 +1582,22 @@
                 }
                 var fr = splitFraction(b), up = p.s > 0 ? fr.N : fr.D, dn = p.s > 0 ? fr.D : fr.N, k = K.R(Math.abs(p.s));
                 N = C.cMul(N, C.cPow(asAtom(up), k)); D = C.cMul(D, C.cPow(asAtom(dn), k));
+                var flat = function (x) { return x.length === 1 && K.eq(x[0].c, ONE) && x[0].fs.length === 1 && x[0].fs[0].b.k === 'sum' && K.eq(x[0].fs[0].e, ONE) ? x[0].fs[0].b.s : x; };
+                if (K.eq(k, ONE)) { if (flat(up).length > 1) ups.push(flat(up)); if (flat(dn).length > 1) dns.push(flat(dn)); }
             });
             var gS = C.show(g), gW = /^[a-z]$/.test(gS) ? gS : '(' + gS + ')';
             var sN = C.show(N).replace(/\) · \(/g, ')('), sD = C.show(D).replace(/\) · \(/g, ')(');
             var rawS = (sN + sD).indexOf(')(') < 0 ? '' : ('(' + sN + '/' + (/[+−·()]/.test(sD) && !/^\(.*\)$/.test(sD) || sD.indexOf(')(') >= 0 ? '(' + sD + ')' : sD) + ')^' + gW); // [EN] najpierw iloczyn nawiasów, potem wymnożony
+            // [EN] S172: wymnażanie dwóch nawiasów rozpisane: (3n + 2)(5n + 1) = 15n² + 3n + 10n + 2 = 15n² + 13n + 2
+            [ups, dns].forEach(function (two) {
+                if (two.length !== 2) return;
+                two.sort(function (x, y) { return C.showInner(x) < C.showInner(y) ? -1 : 1; }); // kolejność jak w zapisie niżej
+                var parts = []; two[0].forEach(function (x) { two[1].forEach(function (y) { parts.push(C.show(fold(C.cMul([x], [y])))); }); });
+                var row = '(' + C.showInner(two[0]) + ')(' + C.showInner(two[1]) + ') = ' + parts.map(function (q, i2) { return !i2 ? q : q[0] === '−' ? ' − ' + q.slice(1) : ' + ' + q; }).join('');
+                var done = C.show(fold(C.expandExpr(C.cMul(two[0], two[1]))));
+                if (row.split(' = ')[1] !== done) row += ' = ' + done;
+                why.push(row);
+            });
             N = fold(C.expandExpr(N)); D = fold(C.expandExpr(D)); R = fold(R);
             var F = C.cExp(C.cMul(asAtom(N), C.cPow(asAtom(D), K.neg(ONE))), g);
             var whole = C.cMul(R, F);
@@ -1627,11 +1639,22 @@
             var AB = asAtom(C.cAdd(A, B)), BC = asAtom(C.cAdd(B, Cc)), AC = asAtom(C.cAdd(A, Cc));
             var sg = K.eq(p.sign, ONE) ? '' : K.eq(p.sign, K.neg(ONE)) ? '−' : K.fmt(p.sign) + ' · ';
             var dS = d.length > 1 ? '(' + C.show(d) + ')' : C.show(d), H = limHead(v, t) + sg;
-            line(log, 'Grupujemy w dwie różnice', H + '[(' + sA + ' − ' + sB + ') − (' + sB + ' − ' + sC + ')]');
-            line(log, 'Mnożymy przez sprzężenie', H + '[' + dS + '/(' + sA + ' + ' + sB + ') − ' + dS + '/(' + sB + ' + ' + sC + ')]', 'sprzezenie');
-            line(log, 'Sprowadzamy do wspólnego mianownika', H + dS + '(' + sC + ' − ' + sA + ')/((' + sA + ' + ' + sB + ')(' + sB + ' + ' + sC + '))');
+            // [EN] S172 (słaby uczeń): pierwiastki nazwane a, b, c; każdy licznik i wspólny mianownik z rachunkiem
+            var minus = function (x, y) { // (x) − (y) = x − y₁ − y₂ … = wynik
+                var open = C.showInner(x) + y.map(function (q) { var t1 = C.show(C.cNeg([q])); return t1[0] === '−' ? ' − ' + t1.slice(1) : ' + ' + t1; }).join('');
+                return '(' + C.showInner(x) + ') − (' + C.showInner(y) + ') = ' + open + ' = ' + C.show(fold(C.expandExpr(C.cSub(x, y))));
+            };
+            var names = 'a = ' + sA + ',  b = ' + sB + ',  c = ' + sC;
+            line(log, 'Grupujemy w dwie różnice', names + '\na − 2b + c = (a − b) − (b − c)\n' + H + '[(a − b) − (b − c)]');
+            line(log, 'Mnożymy przez sprzężenie', 'a − b = (a − b)(a + b)/(a + b) = (a² − b²)/(a + b),  b − c = (b² − c²)/(b + c)\n'
+                + 'a² − b² = ' + minus(p.a, p.b) + '\nb² − c² = ' + minus(p.b, p.c) + '\n' + H + '[' + dS + '/(a + b) − ' + dS + '/(b + c)]', 'sprzezenie');
+            line(log, 'Sprowadzamy do wspólnego mianownika', H + '[' + dS + '(b + c)/((a + b)(b + c)) − ' + dS + '(a + b)/((a + b)(b + c))]\n= '
+                + H + dS + '(b + c − (a + b))/((a + b)(b + c)) = ' + H + dS + '(b + c − a − b)/((a + b)(b + c)) = ' + H + dS + '(c − a)/((a + b)(b + c))');
             var out = fold(C.cMul(C.cMul(C.num(p.sign), C.cMul(asAtom(d), asAtom(ca))), C.cPow(C.cMul(C.cMul(AB, BC), AC), K.neg(ONE))));
-            line(log, 'Mnożymy przez sprzężenie', sC + ' − ' + sA + ' = ' + C.show(asAtom(ca)) + '/(' + sC + ' + ' + sA + ')\n' + limOf(v, t, out), 'sprzezenie');
+            var caS = C.show(ca), prod = C.show(fold(C.expandExpr(C.cMul(d, ca))));
+            line(log, 'Mnożymy przez sprzężenie', 'c − a = (c² − a²)/(c + a),  c² − a² = ' + minus(p.c, p.a) + '\n'
+                + H + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + '/((a + b)(b + c)(c + a)) = ' + H + prod + '/((a + b)(b + c)(c + a))\n'
+                + '= ' + limOf(v, t, out), 'sprzezenie');
             return limitOf(out, v, t, log, depth);
         }
     };
