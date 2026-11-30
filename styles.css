@@ -6002,6 +6002,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (hover: hover) { .scanner-page:hover { border-color: var(--primary); } }
 .scanner-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .scanner-empty-text { margin: 0; max-inline-size: 32ch; color: var(--text-secondary); line-height: 1.5; }
+.scanner-frame.is-snapping { transition: left 200ms ease-out, top 200ms ease-out, width 200ms ease-out, height 200ms ease-out; } /* stuknięcie we wzór */
+@media (prefers-reduced-motion: reduce) { .scanner-frame.is-snapping { transition: none; } }
 .scanner-frame {
     position: absolute; box-sizing: border-box; touch-action: none; cursor: move;
     border: 2px solid var(--primary); border-radius: 2px;

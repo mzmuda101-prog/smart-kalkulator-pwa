@@ -16,11 +16,11 @@
     /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
 
     /** Przycina canvas do prostokąta w pikselach źródła (RGBA). Dłuższy bok > 2000 px zmniejsza.
-     * @param {HTMLCanvasElement|OffscreenCanvas} src @param {{x:number,y:number,w:number,h:number}} r @returns {Img} */
-    function cropToImage(src, r) {
+     * @param {HTMLCanvasElement|OffscreenCanvas} src @param {{x:number,y:number,w:number,h:number}} r @param {number} [scale] @returns {Img} */
+    function cropToImage(src, r, scale = 0) {
         const x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y));
         const w = Math.max(1, Math.min(src.width - x, Math.round(r.w))), h = Math.max(1, Math.min(src.height - y, Math.round(r.h)));
-        const k = Math.min(1, MAX_SIDE / Math.max(w, h));
+        const k = scale || Math.min(1, MAX_SIDE / Math.max(w, h)); // scale: wykrywanie po stuknięciu (okno zmniejszone)
         const tw = Math.max(1, Math.round(w * k)), th = Math.max(1, Math.round(h * k));
         const c = document.createElement('canvas'); c.width = tw; c.height = th;
         const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
@@ -46,7 +46,7 @@
         const dlg = /** @type {HTMLDialogElement} */ (el('dialog', 'scanner-dialog'));
         dlg.setAttribute('aria-labelledby', 'scannerTitle');
         const head = el('div', 'scanner-head');
-        const title = el('h2', 'scanner-title', 'Ustaw ramkę na jednym wzorze'); title.id = 'scannerTitle';
+        const title = el('h2', 'scanner-title', 'Stuknij we wzór albo ustaw ramkę'); title.id = 'scannerTitle';
         const close = /** @type {HTMLButtonElement} */ (el('button', 'scanner-close')); close.type = 'button';
         close.setAttribute('aria-label', 'Zamknij'); close.innerHTML = icon('i-x');
         head.append(title, close);
@@ -138,6 +138,8 @@
         raf: 0, // pętla rysowania podglądu
         torchOn: false,
         hintKind: '',
+        /** @type {Array<[number, number, number, number, string]>|null} */ words: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
+        /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         view: { z: 1, px: 0, py: 0 }, // powiększenie i przesunięcie strony/zdjęcia (js/scanner-view.js)
     };
 
@@ -395,9 +397,10 @@
 
     /** Zwalnia PDF: dokument, zadania renderu, miniatury (canvasy). */
     function leavePdf(/** @type {NonNullable<typeof ui>} */ u) {
+        st.words = null;
         cancelPick(); releaseThumbs(u);
         u.pages.hidden = true; st.picking = false;
-        u.title.textContent = 'Ustaw ramkę na jednym wzorze';
+        u.title.textContent = 'Stuknij we wzór albo ustaw ramkę';
         const d = st.pdf; st.pdf = null;
         if (d) d.loadingTask.destroy().catch(() => {});
     }
@@ -489,6 +492,16 @@
             u.canvas.width = c.width; u.canvas.height = c.height;
             /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(c, 0, 0);
             ok = true;
+            st.words = null;
+            page.getTextContent().then((/** @type {any} */ tc) => { // etykiety podpunktów do odcięcia przy stuknięciu (bez czekania)
+                if (my !== st.token || st.pdf !== doc) return;
+                st.words = tc.items.filter((/** @type {any} */ it) => it.str && it.str.trim()).map((/** @type {any} */ it) => {
+                    const [a, b, , d, e, f] = it.transform, s0 = vp.scale, h = Math.hypot(b, d) || it.height;
+                    // pdf.js: (e, f) = początek linii bazowej w punktach PDF; viewport odwraca oś y
+                    const [x, y] = vp.convertToViewportPoint(e, f);
+                    return /** @type {[number, number, number, number, string]} */ ([x, y - h * s0, x + (it.width || Math.abs(a) * it.str.length * 0.5) * s0, y + 0.25 * h * s0, it.str.trim()]);
+                });
+            }, () => {});
         } catch {
             if (my === st.token && st.pdf === doc) {
                 showError(u, 'Nie mogę otworzyć tego PDF-u.');
@@ -501,7 +514,7 @@
         }
         if (!ok) return;
         releaseThumbs(u); u.pages.hidden = true; st.picking = false;
-        u.title.textContent = 'Ustaw ramkę na jednym wzorze';
+        u.title.textContent = 'Stuknij we wzór albo ustaw ramkę';
         setMode(u, 'file');
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
     }
@@ -529,8 +542,36 @@
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
     }
 
-    /** Stuknięcie we wzór (Task 4). */
-    function tapAt(/** @type {NonNullable<typeof ui>} */ u, /** @type {number} */ cx, /** @type {number} */ cy) { void u; void cx; void cy; }
+    const TAP_WIN_PX = 2_000_000; // wykrywanie w oknie wokół palca; większe okno (zdjęcie 4096 px) zmniejszane
+    /** Stuknięcie we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): ramka obejmuje wzór pod palcem i od razu odczyt.
+     * Puste miejsce = tylko podpowiedź. Nowe stuknięcie w trakcie odczytu zastępuje poprzedni (readId). */
+    function tapAt(/** @type {NonNullable<typeof ui>} */ u, /** @type {number} */ cx, /** @type {number} */ cy) {
+        if (!st.source || st.source.cover) return;
+        const c = content(u), src = st.source.snapshot();
+        const fx = (cx - c.left - c.x) / c.w, fy = (cy - c.top - c.y) / c.h;
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+        const W = src.width, H = src.height, px = fx * W, py = fy * H;
+        // okno: ±30% szerokości, ±max(15% wysokości, 300 px) — wzór i jego sąsiedzi, nie cała strona
+        const wx0 = Math.max(0, Math.floor(px - 0.3 * W)), wx1 = Math.min(W, Math.ceil(px + 0.3 * W));
+        const dy = Math.max(0.15 * H, 300), wy0 = Math.max(0, Math.floor(py - dy)), wy1 = Math.min(H, Math.ceil(py + dy));
+        const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
+        const img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
+        const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
+        if (!r) { setHint(u, 'Tu nie ma wzoru — stuknij w sam wzór', 'tap'); return; }
+        let box = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
+        if (st.words) box = win.MATM0_FIMG.cutLabel(box, st.words); // PDF: etykieta „(f)” z warstwy tekstu
+        if (st.hintKind === 'tap') setHint(u, '');
+        st.f = { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H };
+        snapFrame(u);
+        if (st.busy) { st.readId++; clearBusy(u); } // spóźniony wynik poprzedniego stuknięcia jest pomijany w doRead
+        doRead(u);
+    }
+    /** Ramka dojeżdża do wzoru (~200 ms); bez animacji przy prefers-reduced-motion (CSS). */
+    function snapFrame(/** @type {NonNullable<typeof ui>} */ u) {
+        u.frame.classList.add('is-snapping');
+        layout(u);
+        clearTimeout(st.snapT); st.snapT = setTimeout(() => u.frame.classList.remove('is-snapping'), 260);
+    }
 
     /** Wspólne wejście dla każdego źródła (zdjęcie, później kamera i PDF). */
     function useSource(/** @type {NonNullable<typeof ui>} */ u, /** @type {NonNullable<typeof st.source>} */ src) {

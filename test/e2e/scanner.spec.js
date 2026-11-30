@@ -264,7 +264,7 @@ test.describe('ramka na zdjęciu', () => {
   test('ikona w polu ma cel co najmniej 44x44, Escape zamyka okno i oddaje fokus ikonie', async ({ page }) => {
     const { icon, dlg } = await openScanner(page);
     await expect(dlg).toBeVisible();
-    await expect(dlg).toContainText('Ustaw ramkę na jednym wzorze');
+    await expect(dlg).toContainText('Stuknij we wzór albo ustaw ramkę');
     const box = await icon.boundingBox();
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -488,7 +488,7 @@ test.describe('strona PDF', () => {
 
     await dlg.getByRole('button', { name: 'Strona 2' }).click();
     await expect(page.locator('.scanner-frame')).toBeVisible();
-    await expect(dlg.getByRole('heading', { name: 'Ustaw ramkę na jednym wzorze' })).toBeVisible();
+    await expect(dlg.getByRole('heading', { name: 'Stuknij we wzór albo ustaw ramkę' })).toBeVisible();
     await expect(dlg.locator('.scanner-page')).toHaveCount(0);
     const size = await page.evaluate(() => { const c = document.querySelector('.scanner-stage > canvas'); return [c.width, c.height]; });
     expect(Math.max(...size)).toBeLessThanOrEqual(3000);
@@ -534,7 +534,7 @@ test.describe('strona PDF', () => {
     await expect(page.locator('.scanner-frame')).toBeVisible();
     await expect(dlg.locator('.scanner-page')).toHaveCount(0);
     await expect(dlg.getByRole('button', { name: 'Inna strona' })).toBeHidden();
-    await expect(dlg.getByRole('heading', { name: 'Ustaw ramkę na jednym wzorze' })).toBeVisible();
+    await expect(dlg.getByRole('heading', { name: 'Stuknij we wzór albo ustaw ramkę' })).toBeVisible();
     await expect(page.locator('.scanner-stage > canvas:not([hidden])')).toHaveCount(1);
   });
 });
@@ -837,5 +837,81 @@ test.describe('powiększanie', () => {
     await page.mouse.move(st.x + 40, st.y + 40);
     await page.mouse.wheel(0, -300);
     await expect.poll(() => scan(page, () => window.MATM0_SCANNER._view().z)).toBeGreaterThan(1.1); // ząbek zależy od urządzenia
+  });
+});
+
+// ============================================================
+//  Stuknij we wzór (spec 2026-11-30-skaner-stuknij-i-zoom)
+// ============================================================
+// trzy „wzory” jak w test/formula-image.js: lim + ułamek, etykieta 30 px w lewo; zwraca PNG i prostokąt środkowego (ułamki)
+async function threeFormulas(page) {
+  return page.evaluate(async () => {
+    const W = 400, H = 220, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000';
+    const f = (y0) => { x.fillRect(80, y0 + 14, 26, 12); x.fillRect(82, y0 + 29, 22, 7); x.fillRect(150, y0, 120, 14); x.fillRect(112, y0 + 19, 190, 2); x.fillRect(125, y0 + 26, 170, 14); x.fillRect(40, y0 + 15, 10, 10); };
+    [20, 84, 148].forEach(f);
+    const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+    return { png: Array.from(new Uint8Array(await b.arrayBuffer())), mid: { x: 80 / W, y: 84 / H, w: 222 / W, h: 40 / H }, W, H };
+  });
+}
+async function mockRead(page, slowFirst = 0) {
+  await page.evaluate((slow) => {
+    window.__calls = 0;
+    window.MATM0_OCR.read = () => new Promise((r) => { const n = ++window.__calls; setTimeout(() => r({ expr: 'x' + n }), n === 1 ? slow : 30); });
+  }, slowFirst);
+}
+// punkt (ułamki obrazu) → px ekranu: obraz na scenie = canvas skanera
+async function at(page, fx, fy) {
+  const b = await page.locator('.scanner-stage canvas:not(.scanner-loupe):not(.scanner-preview)').first().boundingBox();
+  return { x: b.x + fx * b.width, y: b.y + fy * b.height };
+}
+
+test.describe('stuknij we wzór', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('stuknięcie w środkowy wzór: ramka na nim i od razu odczyt do pola', async ({ page }) => {
+    const { dlg } = await openScanner(page);
+    await expect(dlg).toContainText('Stuknij we wzór albo ustaw ramkę');
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page);
+    const p = await at(page, 200 / t.W, 104 / t.H);
+    await touch(page, 'pointerdown', 1, p.x, p.y); await touch(page, 'pointerup', 1, p.x, p.y);
+    const f = await scan(page, () => window.MATM0_SCANNER._frame());
+    for (const k of ['x', 'y', 'w', 'h']) expect(Math.abs(f[k] - t.mid[k])).toBeLessThan(0.05);
+    await expect(page.locator('#calcExpr')).toHaveValue('x1');
+  });
+
+  test('stuknięcie w puste miejsce: podpowiedź, bez odczytu', async ({ page }) => {
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page);
+    const p = await at(page, 390 / t.W, 6 / t.H);
+    await touch(page, 'pointerdown', 1, p.x, p.y); await touch(page, 'pointerup', 1, p.x, p.y);
+    await expect(page.locator('.scanner-hint')).toHaveText('Tu nie ma wzoru — stuknij w sam wzór');
+    expect(await page.evaluate(() => window.__calls)).toBe(0);
+  });
+
+  test('drugie stuknięcie w trakcie odczytu: do pola trafia tylko jego wynik', async ({ page }) => {
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page, 800);
+    const a = await at(page, 200 / t.W, 40 / t.H), b = await at(page, 200 / t.W, 168 / t.H);
+    await touch(page, 'pointerdown', 1, a.x, a.y); await touch(page, 'pointerup', 1, a.x, a.y);
+    await touch(page, 'pointerdown', 2, b.x, b.y); await touch(page, 'pointerup', 2, b.x, b.y);
+    await expect(page.locator('#calcExpr')).toHaveValue('x2');
+    await page.waitForTimeout(900);
+    await expect(page.locator('#calcExpr')).toHaveValue('x2');
+  });
+
+  test('przeciągnięcie ramki nie czyta; stuknięcie w ramkę bez ruchu czyta', async ({ page }) => {
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page);
+    const fb = await page.locator('.scanner-frame').boundingBox(), cx = fb.x + fb.width / 2, cy = fb.y + fb.height / 2;
+    await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 30, cy + 5, { steps: 4 }); await page.mouse.up();
+    expect(await page.evaluate(() => window.__calls)).toBe(0);
+    const g = await page.locator('.scanner-frame').boundingBox();
+    await page.mouse.click(g.x + g.width / 2, g.y + g.height / 2);
+    await expect.poll(() => page.evaluate(() => window.__calls)).toBe(1);
   });
 });
