@@ -60,6 +60,8 @@
         if (/(?:^|[\s{(])[a-z]\d\s*\^/.test(head)) dup = true;
         // zdublowany minus „} - - \\sqrt” (ramka z etykietą 2026-11-30) — jeden minus, odczyt niepewny
         if (/(?:^|[^-])-\s+-(?!-)/.test(head)) { dup = true; head = head.replace(/(^|[^-])-\s+-(?!-)/g, '$1-'); }
+        // pusty nawias „{ }” po argumencie = zgubiony znak (9n: \\sqrt[4]{x + 1}{ } } - 2 — „3” zgubione, − 2 poza ułamkiem)
+        if (/\{\s*\}/.test(head)) dup = true;
         // kropka/przecinek zdania z PDF-u przed zamknięciem: „6n } \\, , \\right)” (zestaw 4b)
         head = head.replace(/(?:\\[,;:! ]|\s)*[,.](?:\\[,;:! ]|\s)*(?=\\right\s*[)\]])/g, ' ');
         // gołe „sqrt n 1” / „frac a b” bez { } — model zgubił strukturę; „naprawa” dawała zły wzór (sqrt(n)1), więc to błąd

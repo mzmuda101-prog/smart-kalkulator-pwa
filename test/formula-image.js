@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, whitenBackground, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, whitenBackground, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -188,6 +188,39 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('blur: ostry powyżej progu', sharp > BLUR_MIN, sharp);
     ok('blur: sigma=3 poniżej progu', soft < BLUR_MIN, soft);
     ok('blur: duży odstęp', sharp > 10 * soft, [sharp, soft]);
+}
+
+// ── stuknij we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): prostokąt wzoru wokół punktu ──
+{
+    // wzór: „lim” (z indeksem pod spodem) + ułamek (licznik, kreska, mianownik); etykieta „(a)” 30 px w lewo
+    const formula = (im, y0) => {
+        rect(im, 80, y0 + 14, 26, 12); rect(im, 82, y0 + 29, 22, 7);          // lim, n→∞
+        rect(im, 150, y0, 120, 14); rect(im, 112, y0 + 19, 190, 2); rect(im, 125, y0 + 26, 170, 14); // licznik, kreska, mianownik
+        rect(im, 40, y0 + 15, 10, 10);                                          // etykieta
+    };
+    const page = (gap) => { const im = blank(400, 3 * 40 + 2 * gap + 40); [0, 1, 2].forEach((k) => formula(im, 20 + k * (40 + gap))); return im; };
+    for (const gap of [24, 7]) {
+        const im = page(gap), y1 = 20 + 40 + gap, mid = y1 + 20;
+        const r = findFormulaAt(im, 200, mid);
+        const inside = r && r.x <= 80 && r.x + r.w >= 302 && r.y <= y1 && r.y + r.h >= y1 + 40;
+        ok(`stuk: środkowy wzór w całości (przerwa ${gap})`, !!inside, r);
+        ok(`stuk: bez sąsiadów (przerwa ${gap})`, !!r && r.y > y1 - gap && r.y + r.h < y1 + 40 + gap, r);
+        ok(`stuk: daleka etykieta (30 px przy wzorze 40 px) odcięta (przerwa ${gap})`, !!r && r.x > 50, r);
+        const l = findFormulaAt(im, 95, mid), p = findFormulaAt(im, 280, y1 + 33);
+        const same = (a, b) => !!a && !!b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 2);
+        ok(`stuk: lewa i prawa część = ten sam prostokąt (przerwa ${gap})`, same(r, l) && same(r, p), [r, l, p]);
+        const all = findAllFormulas(im);
+        const big = all.filter((q) => q.w > 100);
+        ok(`wszystkie: 3 wzory od góry (przerwa ${gap})`, big.length === 3 && big[0].y < big[1].y && big[1].y < big[2].y && big.every((q) => q.x > 50), all);
+    }
+    const lab = cutLabel({ x: 37, y: 81, w: 268, h: 46 }, [[38, 95, 52, 108, '(f)'], [80, 90, 110, 100, 'lim'], [10, 10, 60, 20, 'Zadania']]);
+    ok('etykieta z warstwy tekstu odcięta', lab.x === 53 && lab.x + lab.w === 305 && lab.y === 81, lab);
+    ok('bez etykiety — prostokąt bez zmian', cutLabel({ x: 37, y: 81, w: 268, h: 46 }, [[80, 90, 110, 100, 'lim']]).x === 37);
+    const im = page(24);
+    ok('stuk: puste miejsce z dala od tuszu = null', findFormulaAt(im, 380, 10) === null, findFormulaAt(im, 380, 10));
+    const gapY = 20 + 40 + 16; // w przerwie, bliżej drugiego wzoru (zaczyna się na 84)
+    const g = findFormulaAt(im, 200, gapY);
+    ok('stuk: w przerwie — najbliższy wzór', !!g && g.y <= 84 && g.y + g.h >= 124 && g.y > 50, g);
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
