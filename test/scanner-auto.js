@@ -53,6 +53,7 @@ const still = { diff: 1, sharp: true, dark: false };
     c.tick(still);
     ok('2 spokojne ticki → read', c.tick(still).read === true);
     ok('result(A) → null', c.result({ expr: 'x+1' }).caught === null);
+    c.tick(still);
     const r = c.result({ expr: 'x +1', cut: false });
     ok('result(A\') → caught', !!r.caught && r.caught.expr === 'x+1' || !!r.caught && r.caught.expr === 'x +1', r);
     ok('caught nie uncertain', r.caught && r.caught.uncertain === false, r);
@@ -60,7 +61,7 @@ const still = { diff: 1, sharp: true, dark: false };
 {
     const { c } = fresh();
     c.tick(still); c.tick(still);
-    c.result({ expr: 'a' }); c.result({ expr: 'a' });
+    c.result({ expr: 'a' }); c.tick(still); c.result({ expr: 'a' });
     c.retry();
     ok('po retry spokojny nie czyta', c.tick(still).read === false);
     ok('po retry diff 10 nie czyta', c.tick({ diff: 10, sharp: true }).read === false);
@@ -70,7 +71,7 @@ const still = { diff: 1, sharp: true, dark: false };
 {
     const { c } = fresh();
     let last = { caught: null };
-    for (let i = 0; i < 8 && !last.caught; i++) { c.tick(still); last = c.result({ expr: i % 2 ? 'b' : 'a' }); }
+    for (let i = 0; i < 8 && !last.caught; i++) { c.tick(still); c.tick(still); last = c.result({ expr: i % 2 ? 'b' : 'a' }); }
     ok('3 niezgodne → uncertain', !!last.caught && last.caught.uncertain === true, last);
 }
 {
@@ -101,6 +102,29 @@ const still = { diff: 1, sharp: true, dark: false };
     c.tick(still);
     ok('reset: po resecie czyta', c.tick(still).read === true);
     ok('reset czyści pierwszy odczyt', c.result({ expr: 'a' }).caught === null);
+}
+{ // spóźniony wynik po reset() jest ignorowany
+    const { c } = fresh();
+    c.tick(still); ok('tick → read', c.tick(still).read === true);
+    c.reset();
+    ok('spóźniony wynik po reset ignorowany', c.result({ expr: 'a' }).caught === null);
+    c.tick(still); c.tick(still); c.result({ expr: 'b' });
+    c.tick(still); const r = c.result({ expr: 'b' });
+    ok('po resecie nowa para łapie', !!r.caught && r.caught.expr === 'b', r);
+}
+{ // zgodne, ale oba niepewne → uncertain
+    const { c } = fresh();
+    c.tick(still); c.tick(still); c.result({ expr: 'a', uncertain: true, check: 'k' });
+    c.tick(still); const r = c.result({ expr: 'a', uncertain: true, cut: true });
+    ok('oba niepewne → uncertain, cut, check', !!r.caught && r.caught.uncertain === true && r.caught.cut === true && r.caught.check === 'k', r);
+}
+{ // seria niezgodnych: wygrywa wcześniejszy pewny odczyt
+    const { c } = fresh();
+    const seq = [{ expr: 'a' }, { expr: 'b', uncertain: true }, { expr: 'c', uncertain: true }, { expr: 'd', uncertain: true }];
+    let last = { caught: null };
+    c.tick(still);
+    for (const r of seq) { c.tick(still); last = c.result(r); }
+    ok('najlepszy odczyt serii', !!last.caught && last.caught.expr === 'a' && last.caught.uncertain === true, last);
 }
 
 console.log(fail ? `❌ scanner-auto: ${fail} błędów (${pass} OK)` : `✅ scanner-auto: ${pass} OK`);
