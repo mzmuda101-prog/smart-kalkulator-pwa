@@ -70,6 +70,17 @@
         if (/(?:^|[^-])-\s+-(?!-)/.test(head)) { dup = true; head = head.replace(/(^|[^-])-\s+-(?!-)/g, '$1-'); }
         // pusty nawias „{ }” po argumencie = zgubiony znak (9n: \\sqrt[4]{x + 1}{ } } - 2 — „3” zgubione, − 2 poza ułamkiem)
         if (/\{\s*\}/.test(head)) dup = true;
+        // klamry bez pary (nagranie Mateusza 2026-11-30: „…+2)}}” w polu): nadmiarowe „}” na końcu = śmieć po wzorze
+        // → zdjęte, odczyt niepewny; nadmiar w środku = zgubiona struktura → błąd. Wcześniej każdy nieznany token szedł do pola jako tekst.
+        {
+            const bare = head.replace(/\\[{}]/g, ''), opn = (bare.match(/\{/g) || []).length, cls = (bare.match(/\}/g) || []).length;
+            if (cls > opn) {
+                let extra = cls - opn, h = head;
+                while (extra > 0 && /\}(?:\s|\\[,;:! ]|[.,])*$/.test(h)) { h = h.replace(/\}((?:\s|\\[,;:! ]|[.,])*)$/, '$1'); extra--; }
+                if (extra) return { error: 'klamry bez pary' };
+                head = h; dup = true;
+            }
+        }
         // kropka/przecinek zdania z PDF-u przed zamknięciem: „6n } \\, , \\right)” (zestaw 4b)
         head = head.replace(/(?:\\[,;:! ]|\s)*[,.](?:\\[,;:! ]|\s)*(?=\\right\s*[)\]])/g, ' ');
         // gołe „sqrt n 1” / „frac a b” bez { } — model zgubił strukturę; „naprawa” dawała zły wzór (sqrt(n)1), więc to błąd
@@ -199,6 +210,10 @@
                 else if (lm[1] === '§') fail('dziwny indeks granicy');
                 else if (vars.some((x) => x !== lm[1])) fail('obca zmienna w granicy');
             }
+            // ostatnia kontrola: do pola idą tylko znaki zapisu kalkulatora; każdy inny (klamra, ukośnik, &, \\) to resztka
+            // LaTeX-a, której tłumacz nie zrozumiał — nigdy nie trafia do pola jako „pewny” wzór (przyczyna „}}”, nie jeden przypadek)
+            const alien = /[^a-zA-Z0-9 +\-*/^().,_?!|→∞√∛∜]/.exec(s);
+            if (alien) fail('obcy znak w zapisie: ' + alien[0]);
             let depth = 0;
             for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
             if (depth) fail('nawiasy');

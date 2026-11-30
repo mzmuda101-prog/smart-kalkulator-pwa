@@ -12,6 +12,18 @@ require(path.join(root, 'js', 'math-limits.js'));
 const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
 // kawałki → linie; linie szczegółów (znacznik '\n↳n', spec 2026-11-30-interaktywnosc-krokow) idą na koniec kroku:
 // łańcuch „= …” w linii głównej ciągnie się z poprzedniej linii głównej, a szczegóły sprawdzamy osobno (każde „=” też)
+// nazwy zdefiniowane w kroku („a = √(4n + 5√n),  b = …”, także w kolorach ⦃a⦄) podstawiane do pozostałych linii, żeby SymPy
+// sprawdzał linie z a, b, c zamiast je pomijać (słaby uczeń 2026-11-30: zgubiony √n w „= lim (a + b)/…” przeszedł bramkę)
+function withNames(/** @type {string} */ math) {
+    const lines = String(math).split('\n'), defs = {};
+    const def = /^(?:↳\d+ )?(?:[⦃⦅]?[a-c][⦄⦆]? = [⦃⦅]?[^,\n]+?[⦄⦆]?(?:,\s+|$))+$/;
+    const idx = lines.findIndex((l) => def.test(l));
+    if (idx < 0) return math;
+    for (const m of lines[idx].replace(/^↳\d+ /, '').matchAll(/[⦃⦅]?([a-c])[⦄⦆]? = [⦃⦅]?([^,⦄⦆]+?)[⦄⦆]?(?=,\s+|$)/g)) defs[m[1]] = m[2].trim();
+    if (!Object.keys(defs).length) return math;
+    const re = new RegExp('(?<![a-zA-Z√])([⦃⦅]?)(' + Object.keys(defs).join('|') + ')([⦄⦆]?)(?![a-zA-Z(])', 'g');
+    return lines.filter((_, i) => i !== idx).map((l) => l.replace(re, (_m, o, n, c) => o + '(' + defs[n] + ')' + c)).join('\n');
+}
 function linesOf(/** @type {string[]} */ parts) {
     const main = [], det = []; let cur = [], isDet = false;
     const flush = () => { if (cur.length) (isDet ? det : main).push(cur); cur = []; };
@@ -37,7 +49,7 @@ for (const q of queries) {
             label: s.label, math: s.math,
             // linia kroku = lista kawałków; '\n' w stepToLatex dzieli linie
             // kawałek od „{}” to dalszy ciąg poprzedniego (druga para kolorów), nie nowa relacja
-            lines: linesOf(stepToLatex(s.math, 'f')),
+            lines: linesOf(stepToLatex(withNames(s.math), 'f')),
         })),
     });
 }
