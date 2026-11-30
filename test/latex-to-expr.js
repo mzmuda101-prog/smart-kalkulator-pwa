@@ -84,7 +84,7 @@ ok('PDF: gołe sqrt n 1 = błąd', !!latexToExpr('\\lim_{n \\to \\infty} \\frac{
 { const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left. \\left( \\frac { 1 } { n } \\right) \\right\\'); ok('samotne \\left. → niepewny, bez kropki (3a)', r.expr === 'lim n→∞ (1/n)' && r.uncertain, r); }
 { const r = latexToExpr('\\lim_{n\\to\\infty} \\frac { 1 } { n } \\Bigg | .'); ok('samotne | na końcu → niepewny, bez | (4g)', r.expr === 'lim n→∞ 1/n' && r.uncertain, r); }
 { const r = latexToExpr('\\sqrt [ ] { n ^ { 4 } - n ^ { 3 } }'); ok('\\sqrt[ ] pusty stopień → niepewny (granice 5d)', r.uncertain === true, r); }
-{ const r = latexToExpr('\\sqrt [ n ] { n ^ { 4 } + 1 }'); ok('\\sqrt[n] stopień literą → niepewny (granice 2f)', r.uncertain === true, r); }
+{ const r = latexToExpr('\\sqrt [ n ] { n ^ { 4 } + 1 }'); ok('\\sqrt[n] stopień literą → do sprawdzenia, bez „ucięcia” (granice 2f)', r.uncertain === true && r.check === 'root' && !r.cut, r); }
 { const r = latexToExpr('\\left| x \\right|'); ok('para |x| zostaje', !!r.expr && !r.uncertain, r); }
 { const r = latexToExpr('\\left(\\sqrt [ 4 ] ] { n }\\right)'); ok('\\sqrt[4]] → niepewny', r.expr === '(∜(n))' && r.uncertain, r); }
 { const r = latexToExpr('\\operatorname* { l i m } _ { c \\to 3 } \\;{\\fracfrac{ x x^ { 3 } - 2 7 } { x ^ { 3 } + x ^ { 2 } - 3 6 } }'); ok('\\fracfrac → niepewny', r.uncertain && !r.error, r); }
