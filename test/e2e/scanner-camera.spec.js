@@ -28,6 +28,8 @@ test.describe('aparat na żywo', () => {
     await page.addInitScript(() => {
       const md = navigator.mediaDevices, orig = md.getUserMedia.bind(md);
       window.__streams = [];
+      // „Łap sam” czyta tylko przy gotowym modelu: w testach model jest „gotowy”, chyba że test ustawi __modelNotReady
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: !window.__modelNotReady }); } models = x; } });
       md.getUserMedia = async (c) => { const s = await orig(c); window.__streams.push(s); return s; };
     });
   });
@@ -246,6 +248,17 @@ test.describe('aparat na żywo', () => {
     await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
     const seen = await page.evaluate(() => window.__seen);
     expect(Math.abs(seen.w / seen.h / (f.width / f.height) - 1)).toBeLessThan(0.05);
+  });
+
+  test('łap sam bez pobranego modelu: uśpione, bez zgody, krzyżyka i karty; „Zrób” pokazuje zgodę', async ({ page }) => {
+    await page.addInitScript(() => { window.__modelNotReady = true; });
+    await openCamera(page);
+    await page.waitForTimeout(4000);
+    await expect(page.locator('dialog.model-dialog[open]')).toHaveCount(0);
+    await expect(page.locator('.scanner-caught')).toBeHidden();
+    await expect(page.locator('.scanner-cross')).toBeHidden();
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect(page.locator('dialog.model-dialog[open]')).toBeVisible();
   });
 
   test('łap sam wyłączone: po 4 s brak karty i odczytów', async ({ page }) => {
