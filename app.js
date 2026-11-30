@@ -4003,6 +4003,12 @@
             }
             return _fxLib;
         }
+        // Skaner (js/scanner.js, karta „złapane”): ten sam rysunek wzoru co przy wyniku; null = brak rysunku (zostaje tekst).
+        window.matm0FormulaMarkup = function (expr) {
+            var latex = window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(expr) : null;
+            if (!latex) return Promise.resolve(null);
+            return _loadFormulaLib().then(function (ml) { return ml.convertLatexToMarkup(latex); }).catch(function () { return null; });
+        };
         function _fitCalcFormula() { // [EN] szerokość = wolne miejsce na lewo od wyniku; skala do niego; poniżej ~10 px — chowamy
             if (!calcFormula || calcFormula.hidden) return;
             var row = calcFormula.parentElement, left = row.getBoundingClientRect().left, edge = Infinity;
