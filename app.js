@@ -5107,6 +5107,18 @@
                 });
             });
         }
+        // [EN] Treść zamkniętej szuflady przestaje się rysować (content-visibility w CSS) dopiero, gdy szuflada dojedzie w dół.
+        //      Wcześniej znikała w chwili zamknięcia, więc szybkie machnięcie pokazywało pustą kartę (Mateusz 2026-11-30).
+        //      Jeden mechanizm dla każdej drogi zamykania (przycisk, Escape, tło, przeciągnięcie).
+        function _drawerParkWhenClosed(drawer, openClass) {
+            if (!drawer) return;
+            var sync = function () { drawer.classList.toggle('drawer-parked', !document.body.classList.contains(openClass)); };
+            sync();
+            drawer.addEventListener('transitionend', function (e) { if (e.target === drawer && e.propertyName === 'transform') sync(); });
+            drawer.addEventListener('transitioncancel', function (e) { if (e.target === drawer && e.propertyName === 'transform') sync(); });
+        }
+        _drawerParkWhenClosed(document.getElementById('historyDrawer'), 'history-open');
+        _drawerParkWhenClosed(document.getElementById('commandHelpDrawer'), 'help-open');
         _drawerDragClose(document.getElementById('historyDrawer'), 'history-open', function () { closeHistoryDrawer(); });
         _drawerDragClose(document.getElementById('commandHelpDrawer'), 'help-open', function () { if (typeof closeCommandHelp === 'function') closeCommandHelp(); });
         // [EN] audyt S05: zamknięta szuflada poza Tabem i czytnikiem — inert idzie za aria-hidden (każda ścieżka otwierania/zamykania je ustawia)

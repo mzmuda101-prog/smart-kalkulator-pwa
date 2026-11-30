@@ -57,3 +57,21 @@ test('historia: chwyt za uchwyt i tuż nad krawędzią szuflady też zamyka', as
     await expect(page.locator('body')).not.toHaveClass(/history-open/);
   }
 });
+
+// Szybkie machnięcie (Mateusz 2026-11-30): szuflada zjeżdżała pusta, bo treść znikała w chwili zamknięcia.
+// Każda droga zamykania: w trakcie jazdy treść ma się rysować, po dojechaniu — nie.
+for (const [name, open, openCls, drawer, closeFn] of [
+  ['historia', '#openHistory', /history-open/, '#historyDrawer', () => document.body.classList.remove('history-open')],
+  ['ściąga', '#calcHelpOpen', /help-open/, '#commandHelpDrawer', () => document.body.classList.remove('help-open')],
+]) test(`${name}: treść widoczna w trakcie zamykania, schowana po dojechaniu`, async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  if (await page.evaluate(() => innerWidth >= 1024)) test.skip();
+  await page.locator(open).click();
+  await expect(page.locator('body')).toHaveClass(openCls);
+  await page.waitForTimeout(400);
+  const cv = () => page.locator(drawer).evaluate((el) => getComputedStyle(el).contentVisibility);
+  expect(await cv()).not.toBe('hidden');
+  await page.evaluate(closeFn);
+  expect(await cv()).not.toBe('hidden'); // w trakcie jazdy
+  await expect.poll(cv).toBe('hidden'); // po dojechaniu
+});
