@@ -972,6 +972,17 @@
                 'Skąd nazwa: to granica policzona z sumy (albo z różnicy), z podziałem na granice składników.',
             ],
         },
+        'granica-iloczynu': {
+            name: 'Granica iloczynu',
+            tex: '\\lim\\left(f\\cdot g\\right)=\\lim f\\cdot\\lim g',
+            why: 'Gdy obie części mają skończone granice, granica iloczynu to iloczyn granic. Wolno więc liczyć każdy czynnik oddzielnie i na końcu pomnożyć wyniki.',
+            level: 'Liceum (rozszerzenie) i studia: granice ciągów i funkcji',
+            more: [
+                'Przykład: $\\left(\\frac{8n+7}{2n-3}\\right)^{n+1}\\left(\\frac{2n+5}{8n-1}\\right)^{n}=\\frac{8n+7}{2n-3}\\cdot\\left(\\frac{16n^{2}+54n+35}{16n^{2}-26n+3}\\right)^{n}$. Pierwszy czynnik dąży do $4$, drugi do $e^{5}$, więc całość do $4e^{5}$.',
+                'Uwaga: wolno tylko wtedy, gdy obie granice są skończone (albo jedna nieskończona, a druga różna od zera). Gdy jedna część dąży do 0, a druga do nieskończoności, to symbol $\\left[0\\cdot\\infty\\right]$ i wzór nic nie mówi.',
+                'Skąd wzór: gdy $f$ jest bardzo blisko $A$, a $g$ bardzo blisko $B$, to $f\\cdot g$ jest bardzo blisko $A\\cdot B$. Na przykład $3{,}99\\cdot 2{,}01\\approx 8{,}02$, czyli blisko $4\\cdot 2$.',
+            ],
+        },
         'ciaglosc-logarytmu': {
             name: 'Granica logarytmu',
             tex: '\\lim\\log_{a}f(x)=\\log_{a}\\left(\\lim f(x)\\right)\\quad\\text{gdy}\\ \\lim f(x)>0',
@@ -1260,6 +1271,7 @@
         'skracanie-czynnika-w-granicy': ['granice', 'lr', ['skracanie w granicy', 'zero przez zero', 'wspólny czynnik', 'x różne od a'], 'lim x→4 (x^2-6x+8)/(3x^2-10x-8)', '1/7', ['nieoznaczone', 'granica-ciaglosc', 'skladanie-rozkladu', 'wylaczanie-przed-nawias']],
         'granica-jednostronna': ['granice', 'lr', ['granica jednostronna', 'z prawej', 'z lewej', 'zero plus', 'jeden przez zero'], 'lim x→0+ 1/x', '+∞', ['nieoznaczone', 'granice-podstawowe']],
         'granica-sumy': ['granice', 'lr', ['granica sumy', 'granica różnicy', 'suma granic', 'rozbijanie na części'], 'lim n→∞ (sqrt(n^2+9n)-2sqrt(n^2+1)+sqrt(n^2+5n))', '7', ['sprzezenie', 'nieoznaczone', 'granice-podstawowe']],
+        'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'e', 'granice-podstawowe']],
         'ciaglosc-logarytmu': ['granice', 'lr', ['granica logarytmu', 'logarytm jest ciągły', 'logarytm z granicy'], 'lim n→∞ (log_2(8n+1)-log_2(n+6))', '3', ['granica-ciaglosc', 'definicja-logarytmu', 'granice-podstawowe']],
         'sprawdzenie-calki': ['calki', 'st', ['sprawdzenie całki', 'pochodna wyniku', 'funkcja pierwotna'], 'całka x^2', 'x³/3 + C', ['calka-potegi', 'pochodna-potegi', 'sprawdzenie']],
         'liniowosc-pochodnej': ['pochodne', 'lr', ['stała przed pochodną', 'pochodna sumy', 'liczba przy funkcji', 'różniczkowanie'], 'pochodna 5x^3', 'f′(x) = 15x²', ['pochodna-potegi', 'tablica-pochodnych', 'liniowosc-calki']],
@@ -1345,6 +1357,8 @@
         { re: /^Podstawiamy [a-z] = /, id: 'granica-ciaglosc', when: s => /^lim\(/.test(s.math), here: s => 'a = ' + s.label.replace(/^Podstawiamy [a-z] = /, '') },
         { re: /^Granica jednostronna .+[⁺⁻]$/, id: 'granica-jednostronna' },
         { re: /^(Rozbijamy na dwie różnice|Dodajemy granice)$/, id: 'granica-sumy' },
+        { re: /^(Granica iloczynu to iloczyn granic|Mnożymy granice)$/, id: 'granica-iloczynu' },
+        { re: /^Grupujemy w dwie różnice$/, id: 'sprzezenie' },
         { re: /^Logarytm jest ciągły$/, id: 'ciaglosc-logarytmu' },
         // analiza i reszta (zadanie 5)
         { re: /^Liczę pierwiastek z delty (w liczniku|w mianowniku)$/, id: 'delta' },

@@ -1507,6 +1507,107 @@
             return limitOf(combined, v, t, log, depth);
         }
     };
+    // ── Kilka potęg z wykładnikami różniącymi się o stałą: A^(n+1) · B^n / C^n = A · (A·B/C)^n ──
+    function mulAnswers(a, b) {
+        if (a.kind === 'num' && b.kind === 'num') return { kind: 'num', e: C.cMul(a.e, b.e) };
+        var num = a.kind === 'num' ? a : b, inf = a.kind === 'inf' ? a : b;
+        if (num.kind !== 'num' || inf.kind !== 'inf') throw new NotSupported();
+        var x = numVal(num.e);
+        if (!(Math.abs(x) > 1e-12)) throw new NotSupported();
+        return { kind: 'inf', sign: x > 0 ? inf.sign : -inf.sign };
+    }
+    function shiftPlan(e) { // [EN] { g, parts: [{ f, s, d }] } — każdy wykładnik = s·g + d (s całkowite, d całkowite)
+        if (e.length !== 1) return null;
+        var ex = e[0].fs.filter(function (f) { return f.b.k === 'exp' && !C.isNumber(f.b.x); });
+        if (ex.length < 2) return null;
+        var E = ex.map(function (f) { return fold(C.expandExpr(C.cMul(f.b.x, C.num(f.e)))); }), best = null;
+        E.forEach(function (g0) {
+            var g = C.show(g0).charAt(0) === '−' ? fold(C.cNeg(g0)) : g0, cost = 0, parts = [];
+            for (var i = 0; i < E.length && parts; i++) {
+                var hit = null;
+                [1, -1, 2, -2, 3, -3].some(function (s) {
+                    var d = fold(C.expandExpr(C.cSub(E[i], C.cMul(C.num(K.R(s)), g))));
+                    if (!C.isNumber(d) || !K.isInt(C.numberOf(d))) return false;
+                    hit = { f: ex[i], s: s, d: Number(C.numberOf(d).n) }; return true;
+                });
+                if (hit && Math.abs(hit.d) <= 3) { parts.push(hit); cost += Math.abs(hit.d); } else parts = null;
+            }
+            if (parts && (!best || cost < best.cost)) best = { g: g, parts: parts, cost: cost };
+        });
+        return best;
+    }
+    var shiftExponent = {
+        name: 'shiftExponent',
+        test: function (e, v, t) { return !isFiniteTarget(t) && !sameExponent.test(e) && !!shiftPlan(e); },
+        apply: function (e, v, t, log, depth) {
+            var plan = shiftPlan(e), g = plan.g;
+            var asAtom = function (x) { return x.length > 1 ? [C.term(ONE, [{ b: { k: 'sum', s: x }, e: ONE }])] : x; };
+            var R = C.num(e[0].c), N = C.num(ONE), D = C.num(ONE), why = [];
+            e[0].fs.forEach(function (f) { if (plan.parts.every(function (p) { return p.f !== f; })) R = C.cMul(R, [C.term(ONE, [f])]); });
+            plan.parts.forEach(function (p) {
+                var b = p.f.b.b;
+                if (p.d) {
+                    R = C.cMul(R, C.cPow(asAtom(b), K.R(p.d)));
+                    var bw = b.length > 1 || /\//.test(C.show(b)) ? '(' + C.show(b) + ')' : C.show(b);
+                    var pw = function (x) { return /^[a-z]$/.test(x) ? '^' + x : '^(' + x + ')'; }, big = pw(C.show(fold(C.cMul(C.num(K.R(p.s)), g))));
+                    why.push(bw + pw(C.show(fold(C.expandExpr(C.cAdd(C.cMul(C.num(K.R(p.s)), g), C.num(K.R(p.d))))))) + ' = '
+                        + (p.d > 0 ? bw + (p.d === 1 ? '' : K.sup(String(p.d))) + ' · ' + bw + big : bw + big + '/' + bw + (p.d === -1 ? '' : K.sup(String(-p.d)))));
+                }
+                var fr = splitFraction(b), up = p.s > 0 ? fr.N : fr.D, dn = p.s > 0 ? fr.D : fr.N, k = K.R(Math.abs(p.s));
+                N = C.cMul(N, C.cPow(asAtom(up), k)); D = C.cMul(D, C.cPow(asAtom(dn), k));
+            });
+            var gS = C.show(g), gW = /^[a-z]$/.test(gS) ? gS : '(' + gS + ')';
+            var sN = C.show(N).replace(/\) · \(/g, ')('), sD = C.show(D).replace(/\) · \(/g, ')(');
+            var rawS = (sN + sD).indexOf(')(') < 0 ? '' : ('(' + sN + '/' + (/[+−·()]/.test(sD) && !/^\(.*\)$/.test(sD) || sD.indexOf(')(') >= 0 ? '(' + sD + ')' : sD) + ')^' + gW); // [EN] najpierw iloczyn nawiasów, potem wymnożony
+            N = fold(C.expandExpr(N)); D = fold(C.expandExpr(D)); R = fold(R);
+            var F = C.cExp(C.cMul(asAtom(N), C.cPow(asAtom(D), K.neg(ONE))), g);
+            var whole = C.cMul(R, F);
+            line(log, 'Zapisujemy wszystkie wykładniki tak samo', (why.length ? why.join('\n') + '\n' : '') + limHead(v, t)
+                + (rawS ? rawS + (C.hasVar(R, v) ? ' · ' + grp(R) : '') + ' = ' + limHead(v, t) : '') + '⟦' + C.show(whole) + '⟧', 'potega-ilorazu');
+            if (!C.hasVar(R, v)) return limitOf(fold(whole), v, t, log, depth);
+            line(log, 'Granica iloczynu to iloczyn granic', limOf(v, t, R) + ' · ' + limOf(v, t, F));
+            var a = limitOf(R, v, t, log, depth), b = limitOf(F, v, t, log, depth), res = mulAnswers(a, b);
+            if (a.kind === 'num' && b.kind === 'num')
+                line(log, 'Mnożymy granice', C.show(rationalize(fold(a.e))) + ' · ' + formatAnswer(b).text + ' = ' + formatAnswer(res).text);
+            return res;
+        }
+    };
+    // ── √a − 2√b + √c, gdy a − b = b − c: pary osobno dają ∞ − ∞, więc sprzężenie dwa razy (−1/8) ──
+    function threeRootsPlan(e) {
+        if (e.length !== 3) return null;
+        var root = function (x) { return x.fs.length === 1 && x.fs[0].b.k === 'sum' && K.eq(x.fs[0].e, K.R(1, 2)) ? x.fs[0].b.s : null; };
+        var mid = -1;
+        e.forEach(function (x, i) { if (mid < 0 && (K.eq(x.c, K.R(2)) || K.eq(x.c, K.R(-2)))) mid = i; });
+        if (mid < 0 || !e.every(root)) return null;
+        var o = e.filter(function (x, i) { return i !== mid; }), half = K.neg(K.div(e[mid].c, K.R(2)));
+        if (!o.every(function (x) { return K.eq(x.c, half); })) return null;
+        var a = root(o[0]), b = root(e[mid]), c = root(o[1]);
+        if (!C.isNumber(fold(C.expandExpr(C.cAdd(C.cSub(a, C.cMul(C.num(K.R(2)), b)), c))))) return null;
+        return { sign: half, a: a, b: b, c: c };
+    }
+    var threeRoots = {
+        name: 'threeRoots',
+        test: function (e, v, t) {
+            var p = threeRootsPlan(e);
+            return !!p && !isFiniteTarget(t) && cancels(e, v, t);
+        },
+        apply: function (e, v, t, log, depth) {
+            var p = threeRootsPlan(e);
+            var asAtom = function (x) { return x.length > 1 ? [C.term(ONE, [{ b: { k: 'sum', s: x }, e: ONE }])] : x; };
+            var R = function (x) { return [C.term(ONE, [{ b: { k: 'sum', s: x }, e: K.R(1, 2) }])]; };
+            var A = R(p.a), B = R(p.b), Cc = R(p.c), sA = C.show(A), sB = C.show(B), sC = C.show(Cc);
+            var d = fold(C.expandExpr(C.cSub(p.a, p.b))), ca = fold(C.expandExpr(C.cSub(p.c, p.a)));
+            var AB = asAtom(C.cAdd(A, B)), BC = asAtom(C.cAdd(B, Cc)), AC = asAtom(C.cAdd(A, Cc));
+            var sg = K.eq(p.sign, ONE) ? '' : K.eq(p.sign, K.neg(ONE)) ? '−' : K.fmt(p.sign) + ' · ';
+            var dS = d.length > 1 ? '(' + C.show(d) + ')' : C.show(d), H = limHead(v, t) + sg;
+            line(log, 'Grupujemy w dwie różnice', H + '[(' + sA + ' − ' + sB + ') − (' + sB + ' − ' + sC + ')]');
+            line(log, 'Mnożymy przez sprzężenie', H + '[' + dS + '/(' + sA + ' + ' + sB + ') − ' + dS + '/(' + sB + ' + ' + sC + ')]', 'sprzezenie');
+            line(log, 'Sprowadzamy do wspólnego mianownika', H + dS + '(' + sC + ' − ' + sA + ')/((' + sA + ' + ' + sB + ')(' + sB + ' + ' + sC + '))');
+            var out = fold(C.cMul(C.cMul(C.num(p.sign), C.cMul(asAtom(d), asAtom(ca))), C.cPow(C.cMul(C.cMul(AB, BC), AC), K.neg(ONE))));
+            line(log, 'Mnożymy przez sprzężenie', sC + ' − ' + sA + ' = ' + C.show(asAtom(ca)) + '/(' + sC + ' + ' + sA + ')\n' + limOf(v, t, out), 'sprzezenie');
+            return limitOf(out, v, t, log, depth);
+        }
+    };
     // ── 0/0 w punkcie: rozkład wielomianów (schemat Hornera) i skracanie (x − a) ──
     function hornerAt(c, a) { // [EN] c rosnąco, dokładnie
         var r = K.ZERO;
@@ -1903,7 +2004,7 @@
             } finally { _lhCount--; }
         }
     };
-    RULES.push(commonDenominator, logCombine, factorCancel, knownLimits, conjugate, splitPairs, sameExponent, eLimit, dominantPower, oneSided, lHospital);
+    RULES.push(commonDenominator, logCombine, factorCancel, knownLimits, conjugate, splitPairs, threeRoots, sameExponent, shiftExponent, eLimit, dominantPower, oneSided, lHospital);
 
     // ── Symbol nieoznaczony (do pierwszego kroku, jak na zajęciach) ──────
     function kindOf(x) {
