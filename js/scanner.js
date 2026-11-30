@@ -150,6 +150,7 @@
         /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
         touching: false, // palec trzyma ramkę/uchwyt
+        /** @type {boolean|null} */ stillSharp: null, detected: false, // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
@@ -191,12 +192,12 @@
 
     /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
     function autoReset() {
-        st.autoGen++; st.snapRect = null; st.thumb = null;
+        st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false;
         if (st.catcher) st.catcher.reset();
     }
     /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
     function autoHandOn() {
-        st.autoGen++; st.snapRect = null; st.thumb = null;
+        st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false;
         if (st.catcher) st.catcher.retry();
     }
     const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
@@ -284,14 +285,24 @@
         st.thumb = th;
         const W = v.videoWidth, H = v.videoHeight, c = content(u);
         const cross = { x: (c.sw / 2 - c.x) / c.w, y: (c.sh / 2 - c.y) / c.h }; // krzyżyk = środek sceny, w ułamkach klatki
+        const stats = win.__scannerAutoStats; // tylko testy: liczniki kosztownych kroków
+        if (diff >= A.STILL_DIFF) { st.stillSharp = null; st.detected = false; } // ruch: nowa seria
+        // ciężka praca tylko gdy łapacz może czytać i nic nie czyta; po „złapane”/pauzie/„locked” liczy się sam ruch
+        const heavy = (cat.state === 'idle' || cat.state === 'reading') && !st.autoBusy;
         let sharp = true; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo)
-        if (diff < A.STILL_DIFF && !dark) {
-            const f = st.snapRect || st.f;
-            sharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: (cross.x - f.w / 2) * W, y: (cross.y - f.h / 2) * H, w: f.w * W, h: f.h * H })) >= win.MATM0_FIMG.BLUR_MIN;
+        if (diff < A.STILL_DIFF && !dark && heavy) {
+            if (st.stillSharp === null) { // raz na serię, z wycinka zmniejszonego do <= 512 px
+                const f = st.snapRect || st.f, bw = f.w * W, bh = f.h * H;
+                if (stats) stats.blur = (stats.blur || 0) + 1;
+                st.stillSharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: cross.x * W - bw / 2, y: cross.y * H - bh / 2, w: bw, h: bh }, Math.min(1, 512 / Math.max(bw, bh)))) >= win.MATM0_FIMG.BLUR_MIN;
+            }
+            sharp = st.stillSharp;
         }
         const t = cat.tick({ diff, sharp, dark }), h = /** @type {Record<string, string[]>} */ (AUTO_HINTS)[t.hint];
         if (h) setHint(u, h[0], h[1]); else if (OWN_HINT(st.hintKind)) setHint(u, '');
-        if (!t.read || st.autoBusy) return; // nigdy drugiego odczytu przy odczycie w toku
+        if (!t.read || !heavy) return; // nigdy drugiego odczytu przy odczycie w toku
+        if (st.detected && st.snapRect) { autoRead(u); return; } // ta sama nieruchoma klatka: ramka już dociągnięta, bez ponownego wykrywania
+        if (stats) stats.detect = (stats.detect || 0) + 1;
         const wx0 = Math.max(0, Math.round((cross.x - 0.3) * W)), wy0 = Math.max(0, Math.round((cross.y - 0.3) * H));
         const wx1 = Math.min(W, Math.round((cross.x + 0.3) * W)), wy1 = Math.min(H, Math.round((cross.y + 0.3) * H));
         const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
@@ -299,10 +310,10 @@
         const r = win.MATM0_FIMG.findFormulaAt(img, (cross.x * W - wx0) * k, (cross.y * H - wy0) * k);
         if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
         const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
-        if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); return; }
+        if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
         const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
         if (!A.keepRect(st.snapRect, cross, diff)) st.snapRect = rect; // hamulec: drobne drgnięcie nie przesuwa ramki
-        st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u);
+        st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;
         autoRead(u);
     }
 
