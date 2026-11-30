@@ -82,7 +82,15 @@
         // ostra warstwa PDF-u po powiększeniu (renderSharp): nad stroną, pod ramką; nie łapie dotyku
         const hints = el('div', 'scanner-hints'); hints.setAttribute('aria-hidden', 'true'); // podpowiedź: gdzie są wzory (~1 s)
         const sharp = document.createElement('canvas'); sharp.className = 'scanner-sharp'; sharp.hidden = true; sharp.setAttribute('aria-hidden', 'true');
-        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, cross, hint, torch, pages); // podpowiedzi nad przyciemnieniem ramki
+        // „Łap sam”: karta złapanego wzoru na dole sceny (w zasięgu kciuka)
+        const caught = el('div', 'scanner-caught'); caught.hidden = true; caught.setAttribute('role', 'group'); caught.setAttribute('aria-label', 'Złapany wzór');
+        const caughtInk = el('div', 'scanner-caught-ink'); caughtInk.setAttribute('aria-hidden', 'true');
+        const caughtNote = el('p', 'scanner-caught-note');
+        const caughtAgain = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Jeszcze raz')); caughtAgain.type = 'button';
+        const caughtInsert = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn primary', 'Wstaw')); caughtInsert.type = 'button';
+        const caughtBar = el('div', 'scanner-caught-bar'); caughtBar.append(caughtAgain, caughtInsert);
+        caught.append(caughtInk, caughtNote, caughtBar);
+        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, cross, hint, torch, pages, caught); // podpowiedzi nad przyciemnieniem ramki
 
         const error = el('p', 'scanner-error'); error.hidden = true; error.setAttribute('role', 'alert');
         /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
@@ -105,7 +113,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { dlg, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
+        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -150,6 +158,7 @@
         /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
         touching: false, // palec trzyma ramkę/uchwyt
+        frozen: false, caughtId: 0, blurAt: 0, // karta złapanego wzoru: podgląd stoi; znacznik karty (spóźniony rysunek); czas ostatniego sprawdzenia ostrości
         /** @type {boolean|null} */ stillSharp: null, detected: false, // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
@@ -193,13 +202,16 @@
     /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
     function autoReset() {
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false;
+        hideCaught();
         if (st.catcher) st.catcher.reset();
     }
     /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
     function autoHandOn() {
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false;
+        hideCaught();
         if (st.catcher) st.catcher.retry();
     }
+    const BLUR_RECHECK_MS = 1500;
     const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
     const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge';
 
@@ -245,6 +257,7 @@
             const draw = () => {
                 if (my !== st.camId) return;
                 st.raf = requestAnimationFrame(draw);
+                if (st.frozen) return; // karta złapanego wzoru: podgląd stoi na klatce, z której wzór został odczytany
                 if (st.source?.el !== v || v.readyState < 2) return;
                 syncVideo(u); // iOS potrafi zmienić wymiary (obrót) bez zdarzenia „resize”
                 const c = content(u), k = u.preview.width / Math.max(1, c.sw);
@@ -291,7 +304,9 @@
         const heavy = (cat.state === 'idle' || cat.state === 'reading') && !st.autoBusy;
         let sharp = true; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo)
         if (diff < A.STILL_DIFF && !dark && heavy) {
-            if (st.stillSharp === null) { // raz na serię, z wycinka zmniejszonego do <= 512 px
+            // raz na serię (iPhone: ostrość dochodzi przy stojącym telefonie, więc rozmazaną klatkę sprawdzamy co ~1,5 s), z wycinka <= 512 px
+            if (st.stillSharp === null || (!st.stillSharp && performance.now() - st.blurAt >= BLUR_RECHECK_MS)) {
+                st.blurAt = performance.now();
                 const f = st.snapRect || st.f, bw = f.w * W, bh = f.h * H;
                 if (stats) stats.blur = (stats.blur || 0) + 1;
                 st.stillSharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: cross.x * W - bw / 2, y: cross.y * H - bh / 2, w: bw, h: bh }, Math.min(1, 512 / Math.max(bw, bh)))) >= win.MATM0_FIMG.BLUR_MIN;
@@ -317,11 +332,50 @@
         autoRead(u);
     }
 
-    /** Odczyt zatrzymanej ramki dla „Łap sam”. Zaślepka (Task 4): tu dojdzie odczyt, a po nim `if (gen === st.autoGen) st.catcher.result(...)`. */
-    function autoRead(u) {
-        if (st.autoBusy) return;
-        void u;
-        // st.autoBusy = true; const gen = st.autoGen; ... koniec: st.autoBusy = false; if (gen !== st.autoGen) return;
+    /** Jeden odczyt ramki „Łap sam” z bieżącej (stojącej) klatki. Wynik trafia do łapacza tylko, gdy nic się od startu nie zmieniło
+     * (reset/ręka/zamknięcie/restart kamery = inne `autoGen`, inny `camId`); dopiero dwa zgodne odczyty dają kartę. */
+    async function autoRead(u) {
+        const cat = st.catcher, r = st.snapRect, v = u.video;
+        if (st.autoBusy || !cat || !r || !v.videoWidth) return;
+        const gen = st.autoGen, cam = st.camId, W = v.videoWidth, H = v.videoHeight;
+        st.autoBusy = true;
+        let res = null, err = '';
+        try {
+            const crop = cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H });
+            res = await win.MATM0_OCR.read(crop, { debug: DEBUG });
+        } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
+        st.autoBusy = false;
+        if (gen !== st.autoGen || cam !== st.camId || !u.dlg.open) return; // spóźniony wynik po zamknięciu/ręce/restarcie
+        if (err === 'declined') { closeDlg(u); return; }
+        const out = cat.result(res && res.expr && !res.error ? res : { error: err || 'brak odczytu' });
+        if (out.caught) showCaught(u, out.caught);
+    }
+
+    /** Karta złapanego wzoru: podgląd stoi, ramka błyska raz, lekka wibracja; nic nie trafia do pola bez „Wstaw”. */
+    function showCaught(/** @type {NonNullable<typeof ui>} */ u, /** @type {{expr:string, uncertain:boolean, cut:boolean, otherLine:boolean, check?:string}} */ c) {
+        const k = u.caught, my = ++st.caughtId, unsure = c.uncertain;
+        st.frozen = true;
+        if (OWN_HINT(st.hintKind)) setHint(u, '');
+        k.box.setAttribute('aria-label', 'Złapany wzór: ' + c.expr);
+        k.ink.replaceChildren(); k.ink.classList.remove('is-text');
+        const fx = win.matm0FormulaMarkup ? Promise.resolve(win.matm0FormulaMarkup(c.expr)).catch(() => null) : Promise.resolve(null);
+        fx.then((html) => {
+            if (my !== st.caughtId) return; // karta zamknięta/zastąpiona w trakcie rysowania
+            if (html) k.ink.innerHTML = html; else { k.ink.classList.add('is-text'); k.ink.textContent = c.expr; }
+        });
+        k.note.textContent = unsure ? unsureText(c.cut, c.otherLine, c.check || '') : ''; k.note.hidden = !unsure;
+        k.insert.textContent = unsure ? unsureLabel(c.cut || c.otherLine || !!c.check) : 'Wstaw';
+        k.again.onclick = () => autoHandOn(); // „Jeszcze raz”: karta znika, podgląd wraca, ta sama nieruchoma klatka nie łapie od nowa
+        k.insert.onclick = () => commitExpr(u, c.expr, unsure);
+        k.box.hidden = false;
+        u.frame.classList.remove('is-caught'); void u.frame.offsetWidth; u.frame.classList.add('is-caught'); // błysk 240 ms (CSS; bez animacji przy reduced motion)
+        if (navigator.vibrate) navigator.vibrate(15);
+        k.insert.focus({ preventScroll: true });
+    }
+    function hideCaught() {
+        st.frozen = false; st.caughtId++;
+        if (!ui) return;
+        ui.caught.box.hidden = true; ui.frame.classList.remove('is-caught');
     }
 
     /** Zrób: klatka do canvasa, kamera stoi PRZED odczytem (pamięć iPhone'a), ramka zostaje na tym samym kawałku obrazu. */
@@ -763,24 +817,33 @@
         return field;
     }
 
+    /** Jedno miejsce na ostrzeżenia o niepewnym odczycie (okno odczytu i karta złapanego wzoru). */
+    function unsureText(/** @type {boolean} */ cut, /** @type {boolean} */ other, /** @type {string} */ check) {
+        // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
+        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
+    }
+    const unsureLabel = (/** @type {boolean} */ checking) => checking ? 'Wstaw i sprawdź' : 'Wstaw i popraw';
+
+    /** Wstawia odczyt i zamyka okno; przy niepewnym kursor stoi na „?” (albo na końcu uciętego wzoru). */
+    function commitExpr(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, unsure = false) {
+        const field = insertExpr(expr);
+        closeDlg(u);
+        if (!unsure || !field) return;
+        const at = expr.indexOf('?');
+        field.focus();
+        if (at < 0) field.setSelectionRange(expr.length, expr.length); // ucięty koniec: kursor na końcu
+        else field.setSelectionRange(at, at + 1); // zaznaczony „?” — wystarczy wpisać właściwy znak
+    }
+
     /** Odczyt z „?” w miejscu nieznanego znaku: pokazujemy go i wstawiamy dopiero po „Wstaw i popraw”. */
     function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, cut = false, other = false, check = '') {
         showError(u, '');
         u.error.classList.add('is-unsure');
-        // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
-        const text = el('span', 'scanner-error-text', other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):');
+        const text = el('span', 'scanner-error-text', unsureText(cut, other, check));
         text.append(el('span', 'scanner-error-expr', expr));
         u.error.append(text);
-        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', cut || other || check ? 'Wstaw i sprawdź' : 'Wstaw i popraw')); fix.type = 'button';
-        fix.addEventListener('click', () => {
-            const field = insertExpr(expr);
-            closeDlg(u);
-            if (!field) return;
-            const at = expr.indexOf('?');
-            field.focus();
-            if (at < 0) field.setSelectionRange(expr.length, expr.length); // ucięty koniec: kursor na końcu
-            else field.setSelectionRange(at, at + 1); // zaznaczony „?” — wystarczy wpisać właściwy znak
-        });
+        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', unsureLabel(cut || other || !!check))); fix.type = 'button';
+        fix.addEventListener('click', () => commitExpr(u, expr, true));
         u.error.append(fix);
     }
 

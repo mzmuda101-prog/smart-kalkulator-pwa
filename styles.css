@@ -6041,6 +6041,23 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 .scanner-error.is-unsure { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-inline-start-color: var(--warning); }
 .scanner-error-text { flex: 1 1 12rem; min-inline-size: 0; }
 .scanner-error-expr { display: block; font-weight: 600; }
+/* „Łap sam”: karta złapanego wzoru na dole sceny (kciuk), błysk ramki */
+.scanner-caught {
+    position: absolute; inset-block-end: 12px; inset-inline: 12px; z-index: 3; box-sizing: border-box; max-inline-size: 32rem; margin-inline: auto;
+    display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1.5px solid var(--border-focus); border-radius: var(--radius);
+    background: var(--card-bg); color: var(--text); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3); animation: scanner-caught-in 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.scanner-caught[hidden] { display: none; }
+.scanner-caught-ink { font-size: 1.6rem; line-height: 1.2; min-block-size: 2.4rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; text-align: center; }
+.scanner-caught-ink.is-text { font-size: 1.125rem; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.scanner-caught-note { margin: 0; font-size: 0.9375rem; line-height: 1.4; color: var(--text-secondary); }
+.scanner-caught-note[hidden] { display: none; }
+.scanner-caught-bar { display: flex; gap: 8px; }
+.scanner-caught-bar .scanner-btn { flex: 1 1 0; }
+@keyframes scanner-caught-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.scanner-frame.is-caught { animation: scanner-caught-flash 240ms ease-out; }
+@keyframes scanner-caught-flash { 0% { opacity: 1; } 40% { opacity: 0.4; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .scanner-caught, .scanner-frame.is-caught { animation: none; } }
 .scanner-debug { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 8px 16px 0; } /* tylko ?debug=1 */
 .scanner-debug-out { flex: 1 1 16rem; min-inline-size: 0; margin: 0; padding: 8px 12px; background: var(--card-bg); color: var(--text); font: 0.8125rem/1.4 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 8rem; overflow: auto; }
 .scanner-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; flex: 0 0 auto; }

@@ -156,6 +156,107 @@ test.describe('aparat na żywo', () => {
     await expect.poll(() => page.evaluate(() => window.__read)).toBe(1);
   });
 
+  test('łap sam: rozmazany nieruchomy kadr — ostrość sprawdzana ponownie co ~1,5 s, nie co tick', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__scannerAutoStats = {};
+      let v; // blurScore zawsze „rozmazane”, zanim skaner cokolwiek policzy
+      Object.defineProperty(window, 'MATM0_FIMG', { configurable: true, get: () => v, set: (x) => { if (x) x.blurScore = () => 1; v = x; } });
+    });
+    await openCamera(page);
+    await page.waitForTimeout(4200);
+    const s = await page.evaluate(() => window.__scannerAutoStats);
+    expect(s.blur).toBeGreaterThanOrEqual(2); expect(s.blur).toBeLessThanOrEqual(4);
+    await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon');
+  });
+
+  // Fałszywy odczyt (bez pobierania modelu): każdy tick z read:true dostaje ten sam wzór, więc dwa odczyty są zgodne.
+  const mockOcr = (page, delay = 0) => page.evaluate(([expr, delay]) => {
+    window.__started = 0; window.__reads = 0; window.__delay = delay; window.__seen = null;
+    MATM0_OCR.read = async (img) => {
+      window.__started++; window.__seen = { w: img.width, h: img.height };
+      if (window.__delay) await new Promise((r) => setTimeout(r, window.__delay));
+      window.__reads++;
+      return { latex: '', expr, ms: 1 };
+    };
+  }, [FRAC_EXPR, delay]);
+  const desktopOnly = (testInfo) => test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+
+  test('łap sam: bez „Zrób” pojawia się karta z wzorem, pole bez zmian; „Wstaw” wstawia i zamyka okno', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    const { dlg } = await openCamera(page);
+    await mockOcr(page);
+    const card = page.locator('.scanner-caught');
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await expect(card.locator('.scanner-caught-ink > *').first()).toBeAttached(); // wzór narysowany
+    await expect(page.locator('#calcExpr')).toHaveValue('');
+    const b = await card.getByRole('button', { name: 'Wstaw', exact: true }).boundingBox();
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect((await card.getByRole('button', { name: 'Jeszcze raz' }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await card.getByRole('button', { name: 'Wstaw', exact: true }).click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
+    expect(await live(page)).toBe(0);
+  });
+
+  test('„Jeszcze raz”: podgląd wraca, ta sama nieruchoma klatka nie łapie się ponownie przez 4 s', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await openCamera(page);
+    await mockOcr(page);
+    const card = page.locator('.scanner-caught');
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await card.getByRole('button', { name: 'Jeszcze raz' }).click();
+    await expect(card).toBeHidden();
+    await expect(page.locator('.scanner-preview')).toBeVisible();
+    const n = await page.evaluate(() => window.__started);
+    await page.waitForTimeout(4000);
+    await expect(card).toBeHidden();
+    expect(await page.evaluate(() => window.__started)).toBe(n);
+    await expect(page.locator('#calcExpr')).toHaveValue('');
+  });
+
+  test('łap sam: Escape w trakcie odczytu — okno zamknięte, żadnej karty, ścieżki zatrzymane, pole bez zmian', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    const { dlg } = await openCamera(page);
+    await mockOcr(page, 1500);
+    await expect.poll(() => page.evaluate(() => window.__started), { timeout: 8000 }).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(dlg).toBeHidden();
+    await page.waitForTimeout(3500); // spóźnione odczyty dochodzą po zamknięciu
+    await expect(page.locator('.scanner-caught')).toBeHidden();
+    expect(await live(page)).toBe(0);
+    await expect(page.locator('#calcExpr')).toHaveValue('');
+    expect(await page.evaluate(() => window.__started)).toBeLessThanOrEqual(2); // nic nie czyta po zamknięciu
+  });
+
+  test('łap sam: ręczne przeciągnięcie ramki w trakcie — łapanie wstrzymane, „Zrób” czyta ręczną ramkę', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await openCamera(page);
+    await mockOcr(page, 1500);
+    await expect.poll(() => page.evaluate(() => window.__started), { timeout: 8000 }).toBeGreaterThan(0);
+    const f0 = await page.locator('.scanner-frame').boundingBox(), cx = f0.x + f0.width / 2, cy = f0.y + f0.height / 2;
+    await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 40, cy + 12, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(3500); // odczyt w locie kończy się, ale jego wynik odpada
+    await expect(page.locator('.scanner-caught')).toBeHidden();
+    const n = await page.evaluate(() => window.__started);
+    await page.waitForTimeout(2000);
+    expect(await page.evaluate(() => window.__started)).toBe(n); // wstrzymane do ruchu obrazu
+    const f = await page.locator('.scanner-frame').boundingBox();
+    await page.evaluate(() => { window.__delay = 0; });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
+    const seen = await page.evaluate(() => window.__seen);
+    expect(Math.abs(seen.w / seen.h / (f.width / f.height) - 1)).toBeLessThan(0.05);
+  });
+
+  test('łap sam wyłączone: po 4 s brak karty i odczytów', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false })));
+    await openCamera(page);
+    await mockOcr(page);
+    await page.waitForTimeout(4000);
+    await expect(page.locator('.scanner-caught')).toBeHidden();
+    expect(await page.evaluate(() => window.__started)).toBe(0);
+  });
+
   test('reduced motion: ramka staje bez przejścia', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openCamera(page);
