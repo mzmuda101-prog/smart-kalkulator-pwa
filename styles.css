@@ -1490,7 +1490,8 @@
         body.history-open .history-drawer {
             transform: translate(-50%, 0);
         }
-        body:not(.history-open) .history-drawer {
+        /* [EN] treść chowana dopiero po dojechaniu (drawer-parked z transitionend) — inaczej szuflada zjeżdżała pusta (szybkie machnięcie, Mateusz 2026-11-30) */
+        body:not(.history-open) .history-drawer.drawer-parked {
             content-visibility: hidden; /* [EN] szuflada poza ekranem — nie renderuj treści listy */
             contain-intrinsic-size: auto 320px;
         }
@@ -2109,7 +2110,7 @@
         body.help-open .command-help-drawer {
             transform: translate(-50%, 0);
         }
-        body:not(.help-open) .command-help-drawer {
+        body:not(.help-open) .command-help-drawer.drawer-parked {
             content-visibility: hidden; /* [EN] ściąga zamknięta — pomija ~550 linii help w paint */
             contain-intrinsic-size: auto 400px;
         }
