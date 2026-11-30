@@ -146,7 +146,7 @@
     function inkMask(img) { const g = stretched(img), m = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) m[i] = g[i] < 200 ? 1 : 0; return m; }
     /** Bloki wierszy z tuszem w kolumnach [x0, x1): łączone jak w lineCandidates (przerwa < max(4, 15% wyższego)).
      * @param {Uint8Array} m @param {number} w @param {number} h @returns {number[][]} [y0, y1) */
-    function rowBlocks(m, w, h, x0, x1, ya = 0, yb = h) {
+    function rowBlocks(m, w, h, x0, x1, ya = 0, yb = h, k = ROW_K) {
         /** @type {number[][]} */ const raw = [];
         for (let y = ya; y < yb;) {
             let has = false; for (let x = x0; x < x1 && !has; x++) has = !!m[y * w + x];
@@ -161,7 +161,7 @@
             if (!last) { out.push(r.slice()); return; }
             // kreska ułamka (≤ 3 px) łączy się z licznikiem i mianownikiem przy większej przerwie (do 0,6 wysokości sąsiada)
             const thin = prev[1] - prev[0] <= 3 || r[1] - r[0] <= 3;
-            const lim = Math.max(4, thin ? 0.6 * Math.max(prev[1] - prev[0], r[1] - r[0]) : 0.15 * Math.max(last[1] - last[0], r[1] - r[0]));
+            const lim = Math.max(4, thin ? 0.6 * Math.max(prev[1] - prev[0], r[1] - r[0]) : k * Math.max(last[1] - last[0], r[1] - r[0]));
             if (r[0] - last[1] < lim) last[1] = r[1]; else out.push(r.slice());
         });
         return out;
@@ -183,6 +183,9 @@
     // 25–40 pt, a etykieta „(f)” tylko ~6 pt od wzoru — etykiety nie odetniemy przerwą (PDF: warstwa tekstu w skanerze,
     // zdjęcia: latex-to-expr); próg ma tylko nie rozrywać wzoru i oddzielać dalekie kolumny
     const GAP_K = 0.6;
+    // zwykła przerwa w pionie łączy wiersze, gdy < ROW_K × wyższy z nich (kreska ułamka ma własną regułę). Wewnątrz wzoru
+    // takich przerw prawie nie ma, a ciasno złożone zadania (granice 6g–6j: wysokie nawiasy) mają przerwy ~10% — 0,15 je sklejało
+    const ROW_K = 0.05;
     /** Prostokąt wzoru wokół (px, py) albo null (puste miejsce). @param {Img} img @returns {Rect|null} */
     function findFormulaAt(img, px, py) {
         const { width: w, height: h } = img, m = inkMask(img);

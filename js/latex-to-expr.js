@@ -58,6 +58,8 @@
         if (/\\left\s*\.(?![\s\S]*\\right\s*\\?[|.]\s*$)/.test(head)) { dup = true; head = head.replace(/\\left\s*\./g, ' '); }
         // „|” na końcu bez pary (4g: „…+5)|”) — model dopisał kreskę; niepewny
         if (/\|\s*[.,]?\s*$/.test(head) && ((head.match(/\|/g) || []).length % 2)) { dup = true; head = head.replace(/(?:\\[Bb]igg?[lr]?\s*)?\\?\|\s*[.,]?\s*$/, ''); }
+        // stopień pierwiastka pusty albo literą (\\sqrt[ ]{…}, \\sqrt[n]{…}) — model zgubił „3”/„4” (granice 2f, 5d): niepewny
+        if (/\\sqrt\s*\[\s*(?:\]|[a-z]\s*\])/.test(head)) dup = true;
         // zdublowane „]” po stopniu pierwiastka: \\sqrt [ 4 ] ] { … } (zestaw 5g) — poprawione, ale odczyt niepewny
         if (/\\sqrt\s*\[\s*\d\s*\]\s*\]/.test(head)) { dup = true; head = head.replace(/(\\sqrt\s*\[\s*\d\s*\])\s*\]/g, '$1'); }
         // sklejony token „n8 ^ { 3 }” (granice 5b: 8n^3 czytane jako 8 n8^3) — zdublowana cyfra, zapis niepewny

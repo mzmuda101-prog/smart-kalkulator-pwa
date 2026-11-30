@@ -21,6 +21,18 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - v1.06.25+: sprzężenie w mianowniku po szkolnemu (a, b nazwane i w kolorach par). **Na etap „interaktywność” (Mateusz, zrzut 2026-11-30):**
   pośrednie wyprowadzenie (1/(a − b) · (a + b)/(a + b) = … = (a + b)/(a² − b²)) pokazywać po kliknięciu w odpowiednią część wzoru, nie zawsze rozwinięte.
 
+## Nowe (2026-11-30, v1.06.26): skaner — stuknij we wzór, powiększanie, powrót, podpowiedź
+- Projekt `specs/2026-11-30-skaner-stuknij-i-zoom-design.md`, plan `plans/2026-11-30-skaner-stuknij-i-zoom.md` (Task 1–8 zrobione).
+- Stuknięcie we wzór (PDF i zdjęcie) = ramka na wzorze + od razu odczyt (`findFormulaAt`, `cutLabel` w `js/formula-image.js`,
+  `tapAt` w `js/scanner.js`); dwa palce / kółko = zoom 1–6×, jeden palec poza ramką = przesuwanie (`js/scanner-view.js`);
+  ostra warstwa PDF po powiększeniu; powrót do tej samej strony PDF, zoomu i ramki; przycisk „Aparat” w trybie pliku;
+  podpowiedź, gdzie są wzory (~1 s, cienka przerywana, wyłączana w Ustawieniach → Skaner wzorów).
+- **Odczyt NIE z renderu 4–6×**: pomiar pokazał, że model czyta najlepiej wycinek z obrazu 2× (69/69; 3× 67, 4–6× 66).
+- Pomiar: `scripts/formula-onnx/tap-bench.mjs` (+ `pages.py`): zestaw listopad 69/69, 0 cicho złych; granice 55/58 + 2 niepewne,
+  jedyny „cicho zły” 6h to błąd miarki (wykładnik n² przepełnia porównanie; apka liczy e⁹ dobrze).
+- **Do sprawdzenia na iPhonie:** gesty (pinch, przesuwanie, stuknięcie vs przeciąganie ramki), ostra warstwa, powrót, podpowiedź.
+- Dalej z etapu „skaner jak Photomath”: .docx z równaniami, „Łap sam” (aparat), odczyt z gorszych/rozpikselowanych zdjęć.
+
 ## Stan na start (2026-11-29, v1.06.00 na origin/main)
 - Kopia robocza tej pracy: `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
   Główny folder `smart-kalkulator-pwa` ma stary lokalny `main` — przed pracą tam: `git pull`.
