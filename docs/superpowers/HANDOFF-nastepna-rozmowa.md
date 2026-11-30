@@ -11,6 +11,13 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   Dalej: PDF „stuknij we wzór”, .docx, „łap sam”. Pomiar: crop.py → app-read.mjs → ocena jak score.js (wzorzec 69 wzorów był w scratchpadzie;
   przy następnym etapie warto dodać `test/zestaw-listopad.json`).
 
+- v1.06.23–24: ramka na kilku wzorach — środkowa linia do skutku, sąsiednia tylko „do sprawdzenia”; etykieta „(f)” w ramce
+  i „- -” naprawiane. **Następny etap (ustalone 2026-11-30): PDF — powiększanie/przesuwanie strony (pinch, pan) + „stuknij we wzór”**
+  (oba na ostrzejszym renderze). Znany błąd modelu do sprawdzenia tam: luźna ramka na 4f czyta jeden długi √ nad całym mianownikiem.
+  **Na później (Mateusz):** odczyt z gorszych, lekko rozpikselowanych zdjęć (np. powiększenie/wyostrzenie przed modelem, pomiar na
+  `prep.js` z jpeg/blur). Pomiar: PDF-y w `test/fixtures-local/` (zestaw-listopad-2026.pdf + odpowiedzi), `score.js … test/limits-zestaw-listopad.json`.
+  S172 (słaby uczeń na nowych krokach granic) — do zrobienia.
+
 ## Stan na start (2026-11-29, v1.06.00 na origin/main)
 - Kopia robocza tej pracy: `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
   Główny folder `smart-kalkulator-pwa` ma stary lokalny `main` — przed pracą tam: `git pull`.
