@@ -134,6 +134,15 @@ test.describe('aparat na żywo', () => {
     }), { timeout: 3000 }).toBeLessThan(0.05);
   });
 
+  test('łap sam: nieruchoma klatka — wykrywanie i ostrość nie powtarzają się co tick', async ({ page }) => {
+    await page.addInitScript(() => { window.__scannerAutoStats = {}; });
+    await openCamera(page);
+    await page.waitForTimeout(4000); // ~8 ticków na stojącej klatce
+    const s = await page.evaluate(() => window.__scannerAutoStats);
+    expect(s.detect).toBeGreaterThanOrEqual(1); expect(s.detect).toBeLessThanOrEqual(2);
+    expect(s.blur).toBeLessThanOrEqual(2);
+  });
+
   test('łap sam wyłączone: brak krzyżyka, ramka domyślna, „Zrób” działa jak dziś', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false })));
     await openCamera(page);
