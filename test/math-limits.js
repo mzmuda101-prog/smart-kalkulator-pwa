@@ -741,7 +741,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('2a-2 S28: 2/16 = 1/8 jako „Mnożymy ułamki”', q16.some(x => x.label === 'Mnożymy ułamki' && x.math.includes('8(')), sh(q16));
     const f4 = st('lim n→∞ 1/(sqrt(4n+5sqrt(n))-sqrt(4n-3sqrt(n)))'), f4m = f4.find(x => x.label === 'Mnożymy przez sprzężenie');
     ok('sprzężenie w mianowniku: a, b nazwane, 1/(a − b) · (a + b)/(a + b), bez „dzielimy przez ułamek” i „8(1)”', !!f4m
-        && f4m.math.startsWith('a = √(4n + 5√n),  b = √(4n − 3√n)') && f4m.math.includes('1/(a − b) · (a + b)/(a + b)')
+        && f4m.math.replace(/[⦃⦄⦅⦆]/g, '').startsWith('a = √(4n + 5√n),  b = √(4n − 3√n)') && f4m.math.includes('1/(⦃a⦄ − ⦅b⦆) · (⦃a⦄ + ⦅b⦆)/(⦃a⦄ + ⦅b⦆)')
         && !f4.some(x => x.label === 'Dzielimy przez ułamek' || /\(1\)/.test(x.math)), sh(f4));
     ok('2a-2: bez „Upraszczamy” po sprzężeniu', !['lim x→5 (x-5)/(3-sqrt(x+4))', 'lim n→∞ 1/(sqrt(n+sqrt(n))-sqrt(n-1))'].some(q => st(q).some(x => x.label === 'Upraszczamy')));
 }

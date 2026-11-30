@@ -18,6 +18,9 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
   `prep.js` z jpeg/blur). Pomiar: PDF-y w `test/fixtures-local/` (zestaw-listopad-2026.pdf + odpowiedzi), `score.js … test/limits-zestaw-listopad.json`.
   S172 (słaby uczeń na nowych krokach granic) — do zrobienia.
 
+- v1.06.25+: sprzężenie w mianowniku po szkolnemu (a, b nazwane i w kolorach par). **Na etap „interaktywność” (Mateusz, zrzut 2026-11-30):**
+  pośrednie wyprowadzenie (1/(a − b) · (a + b)/(a + b) = … = (a + b)/(a² − b²)) pokazywać po kliknięciu w odpowiednią część wzoru, nie zawsze rozwinięte.
+
 ## Stan na start (2026-11-29, v1.06.00 na origin/main)
 - Kopia robocza tej pracy: `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
   Główny folder `smart-kalkulator-pwa` ma stary lokalny `main` — przed pracą tam: `git pull`.

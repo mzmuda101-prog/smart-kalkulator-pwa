@@ -1264,10 +1264,11 @@
                 // [EN] długie pierwiastki (4f: √(4n + 5√n)) — nazwane a i b jak w dymku, żeby linie mieściły się na telefonie
                 var aS = C.show(pair.A), bS = C.show(pair.B), H0 = limHead(v, t);
                 if (aS.length + bS.length >= 18) {
-                    var nm = (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(a + b)';
-                    line(log, 'Mnożymy przez sprzężenie', 'a = ' + aS + ',  b = ' + bS + '\n'
-                        + H0 + r0W + '/(a − b) · (a + b)/(a + b) = ' + H0 + nm + '/((a − b)(a + b)) = ' + H0 + nm + '/(a² − b²)\n'
-                        + '= ' + H0 + numT + '/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
+                    // [EN] a i b w dwóch kolorach par (zrzut Mateusza 2026-11-30): od razu widać, który pierwiastek jest którym
+                    var A_ = '⦃a⦄', B_ = '⦅b⦆', nm = (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(' + A_ + ' + ' + B_ + ')';
+                    line(log, 'Mnożymy przez sprzężenie', A_ + ' = ⦃' + aS + '⦄,  ' + B_ + ' = ⦅' + bS + '⦆\n'
+                        + H0 + r0W + '/(' + A_ + ' − ' + B_ + ') · (' + A_ + ' + ' + B_ + ')/(' + A_ + ' + ' + B_ + ') = ' + H0 + nm + '/((' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ')) = ' + H0 + nm + '/(' + A_ + '² − ' + B_ + '²)\n'
+                        + '= ' + H0 + '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
                     if (log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
                 } else line(log, 'Mnożymy przez sprzężenie', H0 + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S)
                     + ' = ' + H0 + numT + '/((' + dText + ')' + grp(S) + ') = ' + H0 + numT + '/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
