@@ -24,6 +24,8 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 - v1.06.19: Notatnik — chip toczył się od nowa przy każdym ułożeniu kolumny (50/150/300 ms), stara liczba wracała
   (nagranie Mateusza: miganie 120 000 ↔ 10 000). Teraz kontynuacja przez ujemne `animation-delay` (`--nf-delay`).
   Lekcja: animacje sprawdzać klatka po klatce (≥ 20 kl./s; przy 4 kl./s usterki nie było widać).
+- v1.06.20: animacje odrobinę wolniej (Mateusz: „bliżej tego, co było”, ale nie tak wolno jak przed audytem): cyfry 170 ms,
+  zakładki 220 ms, toczenie 340 ms (`_ROLL_MS` = CSS `.calc-roll-col`), znikające cyfry 200 ms; szuflady bez zmian.
 - Pomysł Mateusza na później: narzędzie do oglądania animacji „jak człowiek” (film z klatkami, porównanie przed/po,
   zwolnione tempo) — żeby każda animacja była sprawdzana tak samo; do przemyślenia w etapie „interaktywność/animacje”.
 - **Następny etap (ustalone z Mateuszem 2026-11-30): „skaner jak Photomath”**, kolejność wg zysku:

@@ -8,8 +8,11 @@ const H = require('./calc-ui.helpers.js');
 async function rolledAfter(page, sel, change) {
   await page.evaluate((s) => {
     window.__rolled = false;
-    window.__rollObs = new MutationObserver(() => {
-      if (document.querySelector(s + ' .calc-roll-col')) window.__rolled = true;
+    // tylko NOWO dodane kolumny toczenia (stare, zakończone mogą zostać w chipie po ostatnim ułożeniu)
+    window.__rollObs = new MutationObserver((recs) => {
+      for (const r of recs) for (const n of r.addedNodes) {
+        if (n.nodeType === 1 && n.closest(s) && (n.matches('.calc-roll-col') || n.querySelector('.calc-roll-col'))) window.__rolled = true;
+      }
     });
     window.__rollObs.observe(document.body, { childList: true, subtree: true });
   }, sel);
@@ -28,6 +31,7 @@ test('Notatnik: zmieniona cena toczy się, dopisana linia nie', async ({ page },
 
   expect(await rolledAfter(page, '.np-gutter', () => NP.setNotepadText(page, 'chleb: 19\nmleko: 4'))).toBe(true);
   await expect(chip).toHaveText('19'); // textContent = dokładnie wynik
+  await page.waitForTimeout(500); // poprzednie toczenie i jego kontynuacje przy ułożeniach kolumny się kończą
 
   expect(await rolledAfter(page, '.np-gutter', () => NP.setNotepadText(page, 'ser: 7\nchleb: 19\nmleko: 4'))).toBe(false);
 });
