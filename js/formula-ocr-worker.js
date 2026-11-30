@@ -49,6 +49,16 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                 if (!result || !conv.error) { result = { latex, ...conv }; img = cand; }
                 if (!conv.error) break;
             }
+            // błąd albo niepewny odczyt: ten sam wycinek jeszcze raz, pomniejszony (PDF 2026-11-30: dublowane znaki
+            // zależą od obrazu, nie od dekodowania); bierzemy pierwszy pewny, a niepewny tylko zamiast błędu
+            for (const pad of [0.15, 0.3]) {
+                if (!result.error && !result.uncertain) break;
+                const x = g.MATM0_FIMG.toTensor(img, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad });
+                const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
+                const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
+                const conv = g.MATM0_LATEX.latexToExpr(latex);
+                if (!conv.error && (!conv.uncertain || result.error)) result = { latex, ...conv, retry: pad };
+            }
             result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model
             else self.postMessage({ id: m.id, result });

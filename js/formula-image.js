@@ -184,7 +184,7 @@
     /**
      * Obraz → tensor 1x1xSxS: przycięcie marginesu, krótszy bok do S (bilinear), ograniczenie dłuższego do S
      * (thumbnail, bicubic), wyśrodkowanie na czarnym tle, (v/255 − mean)/std.
-     * @param {Img} img @param {{ size?: number, mean?: number, std?: number }} [opt]
+     * @param {Img} img @param {{ size?: number, mean?: number, std?: number, pad?: number }} [opt]
      */
     function toTensor(img, opt) {
         const size = (opt && opt.size) || 384, mean = (opt && opt.mean) || 0.7931, std = (opt && opt.std) || 0.1738;
@@ -216,6 +216,9 @@
             else th = rnd(size / aspect, n => (n === 0 ? 0 : Math.abs(aspect - size / n)));
             r = resample(r.d, r.w, r.h, tw, th, cubic, 2);
         }
+        // ponowny odczyt (pad > 0): wzór mniejszy na tym samym płótnie — inny obraz, inne potknięcia modelu
+        const pad = (opt && opt.pad) || 0;
+        if (pad > 0) r = resample(r.d, r.w, r.h, Math.max(1, Math.round(r.w * (1 - pad))), Math.max(1, Math.round(r.h * (1 - pad))), triangle, 1);
         const out = new Float32Array(size * size).fill((0 - mean) / std);
         const ox = ((size - r.w) / 2) | 0, oy = ((size - r.h) / 2) | 0;
         for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) out[(y + oy) * size + x + ox] = (r.d[y * r.w + x] / 255 - mean) / std;
