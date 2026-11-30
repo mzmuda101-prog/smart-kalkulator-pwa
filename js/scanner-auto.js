@@ -72,10 +72,11 @@
         /** @type {'idle'|'reading'|'caught'|'paused'|'locked'} */
         let state = 'idle';
         let still = 0, moveSince = -1, errs = 0, mismatches = 0, pauseUntil = 0;
+        let pending = false; // wyszedł tick z read:true i nie przyszedł jeszcze wynik (spóźniony wynik po reset() ignorujemy)
         /** @type {any} */
-        let first = null;
+        let first = null, best = null; // best = najlepszy odczyt w serii niezgodnych par
 
-        function clear() { still = 0; moveSince = -1; errs = 0; mismatches = 0; first = null; }
+        function clear() { still = 0; moveSince = -1; errs = 0; mismatches = 0; first = null; best = null; pending = false; }
 
         /** @param {any} r @param {boolean} uncertain */
         function catchIt(r, uncertain) {
@@ -91,7 +92,7 @@
                 const moving = t.diff >= STILL_DIFF;
                 if (state === 'locked') { // po „Jeszcze raz”: czekamy, aż ręka się ruszy
                     if (!moving) return { hint: t.dark ? 'dark' : '', read: false };
-                    state = 'idle'; still = 0; first = null;
+                    state = 'idle'; still = 0; first = null; best = null;
                 }
                 let hint = '';
                 if (moving) {
@@ -104,20 +105,26 @@
                 }
                 if (t.dark) hint = 'dark';
                 const read = !moving && still >= STILL_TICKS && t.sharp && !t.dark && (state === 'idle' || state === 'reading');
+                if (read) pending = true;
                 return { hint: hint, read: read };
             },
             /** @param {{expr?:string, error?:string, cut?:boolean, otherLine?:boolean, check?:any}} r */
             result(r) {
-                if (state !== 'idle' && state !== 'reading') return { caught: null };
+                if (!pending || (state !== 'idle' && state !== 'reading')) return { caught: null };
+                pending = false;
                 if (r.error || !r.expr) {
-                    first = null; state = 'idle';
+                    first = null; best = null; state = 'idle';
                     if (++errs >= FAIL_PAUSE) { errs = 0; mismatches = 0; state = 'paused'; pauseUntil = now() + PAUSE_MS; }
                     return { caught: null };
                 }
                 errs = 0;
-                if (!first) { first = r; state = 'reading'; return { caught: null }; }
-                if (sameRead(first, r)) return catchIt(r, false);
-                if (++mismatches >= FAIL_PAUSE) return catchIt(r, true); // shortcut: bierzemy ostatni odczyt, bez oceny jakości
+                if (!first) { first = best = r; state = 'reading'; return { caught: null }; }
+                if (sameRead(first, r)) {
+                    // zgodne, ale gdy któryś niepewny, łapiemy z kartą „sprawdź”
+                    return catchIt({ expr: r.expr, cut: first.cut || r.cut, otherLine: first.otherLine || r.otherLine, check: r.check || first.check }, !!(first.uncertain || r.uncertain));
+                }
+                if (best.uncertain && !r.uncertain) best = r; // remis: zostaje wcześniejszy
+                if (++mismatches >= FAIL_PAUSE) return catchIt(best, true);
                 first = r;
                 return { caught: null };
             },
