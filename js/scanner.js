@@ -78,8 +78,9 @@
         torch.setAttribute('aria-pressed', 'false');
         const loupe = document.createElement('canvas'); loupe.className = 'scanner-loupe'; loupe.hidden = true; loupe.setAttribute('aria-hidden', 'true');
         // ostra warstwa PDF-u po powiększeniu (renderSharp): nad stroną, pod ramką; nie łapie dotyku
+        const hints = el('div', 'scanner-hints'); hints.setAttribute('aria-hidden', 'true'); // podpowiedź: gdzie są wzory (~1 s)
         const sharp = document.createElement('canvas'); sharp.className = 'scanner-sharp'; sharp.hidden = true; sharp.setAttribute('aria-hidden', 'true');
-        stage.append(empty, video, canvas, sharp, preview, frame, loupe, hint, torch, pages);
+        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, hint, torch, pages); // podpowiedzi nad przyciemnieniem ramki
 
         const error = el('p', 'scanner-error'); error.hidden = true; error.setAttribute('role', 'alert');
         /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
@@ -102,7 +103,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { dlg, title, pages, otherPage, camera, close, stage, sharp, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
+        return { dlg, title, pages, otherPage, camera, close, stage, sharp, hints, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -142,10 +143,11 @@
         raf: 0, // pętla rysowania podglądu
         torchOn: false,
         hintKind: '',
-        /** @type {Array<[number, number, number, number, string]>|null} */ words: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
+        /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
         /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
+        /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined,
         /** @type {typeof st.last} */ restore: null, // powrót w toku: widok i ramka do przywrócenia po renderze strony
         /** @type {any} */ page: null, // strona PDF na scenie (render przy odczycie i ostra warstwa)
         /** @type {any} */ sharpTask: null, /** @type {ReturnType<typeof setTimeout>|undefined} */ sharpT: undefined,
@@ -320,6 +322,8 @@
     function layout(/** @type {NonNullable<typeof ui>} */ u) {
         const c = content(u), f = st.f;
         u.stage.classList.toggle('is-zoomable', zoomable()); // touch-action: none tylko na stronie/zdjęciu, nie na liście stron
+        u.hints.querySelectorAll('.scanner-formula-hint').forEach((/** @type {any} */ d, /** @type {number} */ i) => { const b = st.hintBoxes[i]; if (b)
+            Object.assign(d.style, { left: c.x + b.x * c.w - 4 + 'px', top: c.y + b.y * c.h - 4 + 'px', width: b.w * c.w + 8 + 'px', height: b.h * c.h + 8 + 'px' }); }); // obwódka obok tuszu, nie na nim
         if (st.sharpAt && !u.sharp.hidden) { const a = st.sharpAt; // ostra warstwa jedzie razem z obrazem (te same ułamki)
             Object.assign(u.sharp.style, { left: c.x + a.x0 * c.w + 'px', top: c.y + a.y0 * c.h + 'px', width: (a.x1 - a.x0) * c.w + 'px', height: (a.y1 - a.y0) * c.h + 'px' }); }
         Object.assign(/** @type {HTMLElement} */ (st.source ? st.source.el : u.canvas).style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
@@ -410,7 +414,7 @@
 
     /** Zwalnia PDF: dokument, zadania renderu, miniatury (canvasy). */
     function leavePdf(/** @type {NonNullable<typeof ui>} */ u) {
-        st.words = null; st.page = null; st.file = null; st.pageNo = 0; dropSharp(u);
+        st.words = null; st.wordsReady = null; st.page = null; st.file = null; st.pageNo = 0; dropSharp(u); clearHints(u);
         cancelPick(); releaseThumbs(u);
         u.pages.hidden = true; st.picking = false;
         u.title.textContent = 'Stuknij we wzór albo ustaw ramkę';
@@ -508,7 +512,7 @@
             ok = true;
             page.__vp = vp; st.page = page; st.pageNo = n;
             st.words = null;
-            page.getTextContent().then((/** @type {any} */ tc) => { // etykiety podpunktów do odcięcia przy stuknięciu (bez czekania)
+            st.wordsReady = page.getTextContent().then((/** @type {any} */ tc) => { // etykiety podpunktów do odcięcia przy stuknięciu (bez czekania)
                 if (my !== st.token || st.pdf !== doc) return;
                 st.words = tc.items.filter((/** @type {any} */ it) => it.str && it.str.trim()).map((/** @type {any} */ it) => {
                     const [a, b, , d, e, f] = it.transform, s0 = vp.scale, h = Math.hypot(b, d) || it.height;
@@ -516,7 +520,7 @@
                     const [x, y] = vp.convertToViewportPoint(e, f);
                     return /** @type {[number, number, number, number, string]} */ ([x, y - h * s0, x + (it.width || Math.abs(a) * it.str.length * 0.5) * s0, y + 0.25 * h * s0, it.str.trim()]);
                 });
-            }, () => {});
+            }, () => {}); // brak warstwy tekstu (skan): podpowiedzi i etykiety bez słów
         } catch {
             if (my === st.token && st.pdf === doc) {
                 showError(u, 'Nie mogę otworzyć tego PDF-u.');
@@ -596,6 +600,34 @@
         st.sharpTask = null; st.sharpAt = at; u.sharp.hidden = false; layout(u);
     }
 
+    /** Podpowiedź po pokazaniu strony/zdjęcia: obramowania wykrytych wzorów przez ~1 s, potem gasną (CSS), bez dotyku. */
+    function showHints(/** @type {NonNullable<typeof ui>} */ u) {
+        clearHints(u);
+        const src = st.source; if (!src || src.cover) return;
+        const token = st.readId;
+        // PDF: po wczytaniu słów (nagłówki „Obliczyć …” odsiewane), zdjęcie: po pierwszej klatce
+        Promise.all([st.wordsReady, new Promise((r) => setTimeout(r, 0))]).then(() => {
+            if (st.source !== src || st.readId !== token) return;
+            const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
+            const img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
+            const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
+            st.hintBoxes = win.MATM0_FIMG.findAllFormulas(img)
+                .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
+                .map((/** @type {any} */ r) => ({ x: r.x / img.width, y: r.y / img.height, w: r.w / img.width, h: r.h / img.height }))
+                // w linii nagłówka (słowo ≥ 4 liter, np. „Obliczyć”, „Zestaw”) i nie wyższe niż ta linia = tekst, nie wzór
+                .filter((/** @type {any} */ r) => !(st.words || []).some(([, y0, , y1, t]) => {
+                    if (!t.split(/\s+/).some((w) => prose.test(w))) return false; // pdf.js daje całe linie albo ich kawałki
+                    const a = y0 / c.height, b = y1 / c.height, over = Math.min(b, r.y + r.h) - Math.max(a, r.y);
+                    return over >= 0.5 * r.h && r.h <= 1.6 * (b - a);
+                }));
+            u.hints.replaceChildren(...st.hintBoxes.map(() => el('div', 'scanner-formula-hint')));
+            layout(u);
+            const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            st.hintT = setTimeout(() => clearHints(u), still ? 1000 : 1300);
+        });
+    }
+    function clearHints(/** @type {NonNullable<typeof ui>} */ u) { clearTimeout(st.hintT); st.hintBoxes = []; u.hints.replaceChildren(); }
+
     const TAP_WIN_PX = 2_000_000; // wykrywanie w oknie wokół palca; większe okno (zdjęcie 4096 px) zmniejszane
     /** Stuknięcie we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): ramka obejmuje wzór pod palcem i od razu odczyt.
      * Puste miejsce = tylko podpowiedź. Nowe stuknięcie w trakcie odczytu zastępuje poprzedni (readId). */
@@ -615,6 +647,7 @@
         let box = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
         if (st.words) box = win.MATM0_FIMG.cutLabel(box, st.words); // PDF: etykieta „(f)” z warstwy tekstu
         if (st.hintKind === 'tap') setHint(u, '');
+        clearHints(u);
         st.f = { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H };
         snapFrame(u);
         if (st.busy) { st.readId++; clearBusy(u); } // spóźniony wynik poprzedniego stuknięcia jest pomijany w doRead
@@ -637,6 +670,7 @@
         const back = st.restore; st.restore = null;
         if (back && src.el === u.canvas) { st.view = win.MATM0_SCANVIEW.clampView(back.view, viewBase(u)); st.f = { ...back.f }; scheduleSharp(u); }
         layout(u);
+        showHints(u);
         if (st.mode !== 'camera' || st.shot) u.frame.focus({ preventScroll: true });
     }
 
