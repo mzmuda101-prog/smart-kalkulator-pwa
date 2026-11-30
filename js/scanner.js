@@ -323,7 +323,7 @@
         const c = content(u), f = st.f;
         u.stage.classList.toggle('is-zoomable', zoomable()); // touch-action: none tylko na stronie/zdjęciu, nie na liście stron
         u.hints.querySelectorAll('.scanner-formula-hint').forEach((/** @type {any} */ d, /** @type {number} */ i) => { const b = st.hintBoxes[i]; if (b)
-            Object.assign(d.style, { left: c.x + b.x * c.w - 4 + 'px', top: c.y + b.y * c.h - 4 + 'px', width: b.w * c.w + 8 + 'px', height: b.h * c.h + 8 + 'px' }); }); // obwódka obok tuszu, nie na nim
+            Object.assign(d.style, { left: c.x + b.x * c.w - 2 + 'px', top: c.y + b.y * c.h - 2 + 'px', width: b.w * c.w + 4 + 'px', height: b.h * c.h + 4 + 'px' }); }); // obwódka obok tuszu, nie na nim
         if (st.sharpAt && !u.sharp.hidden) { const a = st.sharpAt; // ostra warstwa jedzie razem z obrazem (te same ułamki)
             Object.assign(u.sharp.style, { left: c.x + a.x0 * c.w + 'px', top: c.y + a.y0 * c.h + 'px', width: (a.x1 - a.x0) * c.w + 'px', height: (a.y1 - a.y0) * c.h + 'px' }); }
         Object.assign(/** @type {HTMLElement} */ (st.source ? st.source.el : u.canvas).style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
@@ -604,6 +604,7 @@
     function showHints(/** @type {NonNullable<typeof ui>} */ u) {
         clearHints(u);
         const src = st.source; if (!src || src.cover) return;
+        if (typeof win.matm0ScannerHints === 'function' && !win.matm0ScannerHints()) return; // wyłączone w ustawieniach
         const token = st.readId;
         // PDF: po wczytaniu słów (nagłówki „Obliczyć …” odsiewane), zdjęcie: po pierwszej klatce
         Promise.all([st.wordsReady, new Promise((r) => setTimeout(r, 0))]).then(() => {

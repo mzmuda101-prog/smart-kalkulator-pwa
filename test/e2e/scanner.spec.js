@@ -986,6 +986,15 @@ test.describe('podpowiedź wzorów', () => {
     await expect(hints).toHaveCount(0, { timeout: 2500 });
   });
 
+  test('wyłączone w ustawieniach: brak obramowań', async ({ page }) => {
+    await openScanner(page);
+    await page.evaluate(() => { window.matm0ScannerHints = () => false; });
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png));
+    await page.waitForTimeout(300);
+    await expect(page.locator('.scanner-formula-hint')).toHaveCount(0);
+  });
+
   test('prefers-reduced-motion: bez animacji', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openScanner(page);

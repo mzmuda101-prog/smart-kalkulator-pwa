@@ -61,6 +61,7 @@
                         defaultUnits: { speed: '__auto__', length: '__auto__', mass: '__auto__', volume: '__auto__',
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
+                        scannerHints: true, // skaner: obramowania wzorów przez ~1 s po pokazaniu strony
                         notepadAutoUnit: 'safe', // notatnik: auto-jednostki niezdefiniowane — 'safe' | 'full'
                         notepadUnitMix: 'strict', // notatnik: miks jednostek — 'strict' | 'first'
                         notepadSumUnit: 'inherit', // notatnik: jednostka przy razem/suma — 'off' | 'inherit' (domyślnie 'inherit' od v1.04.24)
@@ -186,6 +187,7 @@
         const settingFxBackup = $('#settingFxBackup');
         const settingFxBackupRow = $('#settingFxBackupRow');
         const settingNotepadFold = $('#settingNotepadFold');
+        const settingScannerHints = $('#settingScannerHints');
         const settingNotepadAutoUnit = $('#settingNotepadAutoUnit');
         const settingNotepadUnitMix = $('#settingNotepadUnitMix');
         const settingNotepadSumUnit = $('#settingNotepadSumUnit');
@@ -344,6 +346,7 @@
                     if (stObj.fxEngine) STATE.settings.fxEngine = stObj.fxEngine;
                     if (typeof stObj.fxBackup === 'boolean') STATE.settings.fxBackup = stObj.fxBackup;
                     if (typeof stObj.notepadFold === 'boolean') STATE.settings.notepadFold = stObj.notepadFold;
+                    if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
                     if (stObj.notepadAutoUnit === 'safe' || stObj.notepadAutoUnit === 'full') STATE.settings.notepadAutoUnit = stObj.notepadAutoUnit;
                     if (stObj.notepadUnitMix === 'strict' || stObj.notepadUnitMix === 'first') STATE.settings.notepadUnitMix = stObj.notepadUnitMix;
                     if (stObj.notepadSumUnit === 'off' || stObj.notepadSumUnit === 'inherit') STATE.settings.notepadSumUnit = stObj.notepadSumUnit;
@@ -13947,6 +13950,13 @@
                 liveEval();
                 if (document.body.classList.contains('notepad-open')) npRecompute();
             });
+        }
+
+        // skaner (js/scanner.js) pyta przez tę funkcję, czy pokazać podpowiedź, gdzie są wzory
+        window.matm0ScannerHints = function () { return !(STATE.settings && STATE.settings.scannerHints === false); };
+        if (settingScannerHints) {
+            settingScannerHints.checked = window.matm0ScannerHints();
+            settingScannerHints.addEventListener('change', function() { STATE.settings.scannerHints = settingScannerHints.checked; saveSettings(); });
         }
 
         if (settingNotepadFold) {
