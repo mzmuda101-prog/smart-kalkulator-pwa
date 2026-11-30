@@ -16,10 +16,11 @@
     /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
 
     /** Przycina canvas do prostokąta w pikselach źródła (RGBA). Dłuższy bok > 2000 px zmniejsza.
-     * @param {HTMLCanvasElement|OffscreenCanvas} src @param {{x:number,y:number,w:number,h:number}} r @param {number} [scale] @returns {Img} */
+     * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {number} [scale] @returns {Img} */
     function cropToImage(src, r, scale = 0) {
+        const sw = /** @type {any} */ (src).videoWidth || src.width, sh = /** @type {any} */ (src).videoHeight || src.height; // <video>: wymiary klatki
         const x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y));
-        const w = Math.max(1, Math.min(src.width - x, Math.round(r.w))), h = Math.max(1, Math.min(src.height - y, Math.round(r.h)));
+        const w = Math.max(1, Math.min(sw - x, Math.round(r.w))), h = Math.max(1, Math.min(sh - y, Math.round(r.h)));
         const k = scale || Math.min(1, MAX_SIDE / Math.max(w, h)); // scale: wykrywanie po stuknięciu (okno zmniejszone)
         const tw = Math.max(1, Math.round(w * k)), th = Math.max(1, Math.round(h * k));
         const c = document.createElement('canvas'); c.width = tw; c.height = th;
@@ -73,6 +74,7 @@
             h.innerHTML = '<span class="scanner-knob"></span>';
             frame.append(h); return h;
         });
+        const cross = el('div', 'scanner-cross'); cross.hidden = true; cross.setAttribute('aria-hidden', 'true'); // „Łap sam”: środek, pod którym aparat szuka wzoru
         const hint = el('p', 'scanner-hint'); hint.hidden = true; hint.setAttribute('aria-live', 'polite');
         const torch = /** @type {HTMLButtonElement} */ (el('button', 'scanner-torch', 'Latarka')); torch.type = 'button'; torch.hidden = true;
         torch.setAttribute('aria-pressed', 'false');
@@ -80,7 +82,7 @@
         // ostra warstwa PDF-u po powiększeniu (renderSharp): nad stroną, pod ramką; nie łapie dotyku
         const hints = el('div', 'scanner-hints'); hints.setAttribute('aria-hidden', 'true'); // podpowiedź: gdzie są wzory (~1 s)
         const sharp = document.createElement('canvas'); sharp.className = 'scanner-sharp'; sharp.hidden = true; sharp.setAttribute('aria-hidden', 'true');
-        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, hint, torch, pages); // podpowiedzi nad przyciemnieniem ramki
+        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, cross, hint, torch, pages); // podpowiedzi nad przyciemnieniem ramki
 
         const error = el('p', 'scanner-error'); error.hidden = true; error.setAttribute('role', 'alert');
         /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
@@ -103,7 +105,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { dlg, title, pages, otherPage, camera, close, stage, sharp, hints, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
+        return { dlg, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -143,6 +145,11 @@
         raf: 0, // pętla rysowania podglądu
         torchOn: false,
         hintKind: '',
+        /** @type {ReturnType<typeof win.MATM0_SCAUTO.createCatcher>|null} */ catcher: null, // „Łap sam” (js/scanner-auto.js); null = wyłączone
+        /** @type {{x:number,y:number,w:number,h:number}|null} */ snapRect: null, // ramka dociągnięta do wzoru (ułamki klatki)
+        /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
+        autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
+        touching: false, // palec trzyma ramkę/uchwyt
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
@@ -182,6 +189,19 @@
         u.hint.textContent = text; u.hint.hidden = !text; st.hintKind = text ? kind : '';
     }
 
+    /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
+    function autoReset() {
+        st.autoGen++; st.snapRect = null; st.thumb = null;
+        if (st.catcher) st.catcher.reset();
+    }
+    /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
+    function autoHandOn() {
+        st.autoGen++; st.snapRect = null; st.thumb = null;
+        if (st.catcher) st.catcher.retry();
+    }
+    const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
+    const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge';
+
     /** Brak kamery albo odmowa: komunikat i wybór pliku. */
     function showFallback(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ msg = 'Nie mam dostępu do aparatu.') {
         stopCamera(u); setMode(u, 'fallback');
@@ -192,7 +212,7 @@
     }
 
     function stopCamera(/** @type {NonNullable<typeof ui>} */ u) {
-        st.camId++;
+        st.camId++; autoReset(); u.cross.hidden = true;
         if (st.timer) { clearInterval(st.timer); st.timer = null; }
         cancelAnimationFrame(st.raf); st.raf = 0; u.preview.hidden = true;
         if (st.stream) { st.stream.getTracks().forEach((t) => t.stop()); st.stream = null; }
@@ -235,6 +255,8 @@
             // system zabrał kamerę (np. inna aplikacja): w trybie podglądu wznów, inaczej ignoruj
             if (track) track.addEventListener('ended', () => { if (my === st.camId && u.dlg.open && st.mode === 'camera' && !st.shot) startCamera(u); });
             u.torch.hidden = !(caps && /** @type {any} */ (caps).torch);
+            const auto = typeof win.matm0ScannerAuto === 'function' ? !!win.matm0ScannerAuto() && !!win.MATM0_SCAUTO : false;
+            st.catcher = auto ? win.MATM0_SCAUTO.createCatcher(() => performance.now()) : null; u.cross.hidden = !auto;
             u.shoot.disabled = false; u.shoot.focus();
             const probe = document.createElement('canvas'); probe.width = 64; probe.height = 36;
             const pctx = /** @type {CanvasRenderingContext2D} */ (probe.getContext('2d', { willReadFrequently: true }));
@@ -243,12 +265,52 @@
                 pctx.drawImage(u.video, 0, 0, 64, 36);
                 const d = pctx.getImageData(0, 0, 64, 36).data; let sum = 0;
                 for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                if (sum / (d.length / 4) < DARK_MEAN) setHint(u, 'Za ciemno — włącz światło', 'dark');
+                const dark = sum / (d.length / 4) < DARK_MEAN;
+                if (st.catcher) { autoTick(u, d, dark); return; }
+                if (dark) setHint(u, 'Za ciemno — włącz światło', 'dark');
                 else if (st.hintKind === 'dark') setHint(u, '');
             }, 500);
         } catch {
             if (my === st.camId) showFallback(u); // odmowa, brak urządzenia, zajęta kamera, błąd: wybór pliku
         }
+    }
+
+    /** Jeden tick „Łap sam” (z pętli 500 ms): ruch i ostrość -> podpowiedź; gdy obraz stoi i ostry, ramka dociąga się do wzoru pod krzyżykiem. */
+    function autoTick(u, /** @type {Uint8ClampedArray} */ data, /** @type {boolean} */ dark) {
+        const A = win.MATM0_SCAUTO, v = u.video, cat = st.catcher;
+        // nic nie robimy w tle, przy otwartej karcie z wynikiem i gdy palec trzyma ramkę
+        if (!cat || document.hidden || !u.dlg.open || st.shot || st.touching || !u.error.hidden || !v.videoWidth) { st.thumb = null; return; }
+        const th = A.lumaThumb(data), diff = st.thumb ? A.frameDiff(st.thumb, th) : 0;
+        st.thumb = th;
+        const W = v.videoWidth, H = v.videoHeight, c = content(u);
+        const cross = { x: (c.sw / 2 - c.x) / c.w, y: (c.sh / 2 - c.y) / c.h }; // krzyżyk = środek sceny, w ułamkach klatki
+        let sharp = true; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo)
+        if (diff < A.STILL_DIFF && !dark) {
+            const f = st.snapRect || st.f;
+            sharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: (cross.x - f.w / 2) * W, y: (cross.y - f.h / 2) * H, w: f.w * W, h: f.h * H })) >= win.MATM0_FIMG.BLUR_MIN;
+        }
+        const t = cat.tick({ diff, sharp, dark }), h = /** @type {Record<string, string[]>} */ (AUTO_HINTS)[t.hint];
+        if (h) setHint(u, h[0], h[1]); else if (OWN_HINT(st.hintKind)) setHint(u, '');
+        if (!t.read || st.autoBusy) return; // nigdy drugiego odczytu przy odczycie w toku
+        const wx0 = Math.max(0, Math.round((cross.x - 0.3) * W)), wy0 = Math.max(0, Math.round((cross.y - 0.3) * H));
+        const wx1 = Math.min(W, Math.round((cross.x + 0.3) * W)), wy1 = Math.min(H, Math.round((cross.y + 0.3) * H));
+        const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
+        const img = win.MATM0_FIMG.whitenBackground(cropToImage(v, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k));
+        const r = win.MATM0_FIMG.findFormulaAt(img, (cross.x * W - wx0) * k, (cross.y * H - wy0) * k);
+        if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
+        const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
+        if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); return; }
+        const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
+        if (!A.keepRect(st.snapRect, cross, diff)) st.snapRect = rect; // hamulec: drobne drgnięcie nie przesuwa ramki
+        st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u);
+        autoRead(u);
+    }
+
+    /** Odczyt zatrzymanej ramki dla „Łap sam”. Zaślepka (Task 4): tu dojdzie odczyt, a po nim `if (gen === st.autoGen) st.catcher.result(...)`. */
+    function autoRead(u) {
+        if (st.autoBusy) return;
+        void u;
+        // st.autoBusy = true; const gen = st.autoGen; ... koniec: st.autoBusy = false; if (gen !== st.autoGen) return;
     }
 
     /** Zrób: klatka do canvasa, kamera stoi PRZED odczytem (pamięć iPhone'a), ramka zostaje na tym samym kawałku obrazu. */
@@ -317,7 +379,7 @@
         const v = u.video, src = st.source;
         if (!src || src.el !== v || !v.videoWidth || (src.width === v.videoWidth && src.height === v.videoHeight)) return;
         src.width = v.videoWidth; src.height = v.videoHeight;
-        st.f = defaultFrame(u); layout(u);
+        autoReset(); st.f = defaultFrame(u); layout(u);
     }
 
     function layout(/** @type {NonNullable<typeof ui>} */ u) {
@@ -802,7 +864,7 @@
         u.read.addEventListener('click', () => doRead(u));
         new ResizeObserver(() => {
             if (!st.source) return;
-            if (st.source.cover) clampFrame(st.f, content(u)); // obrót: scena ma inny kształt, ramka musi zostać w widocznej części
+            if (st.source.cover) { autoReset(); clampFrame(st.f, content(u)); } // obrót: scena ma inny kształt, ramka musi zostać w widocznej części
             else if (zoomable()) st.view = win.MATM0_SCANVIEW.clampView(st.view, viewBase(u));
             layout(u);
         }).observe(u.stage);
@@ -817,6 +879,7 @@
             const h = /** @type {HTMLElement} */ (e.target).closest('.scanner-handle');
             drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: { ...st.f }, corner: h ? /** @type {HTMLElement} */ (h).dataset.corner || null : null, touch: e.pointerType !== 'mouse' };
             u.frame.setPointerCapture(e.pointerId);
+            st.touching = true; autoHandOn();
             e.preventDefault();
             if (drag.touch) { const s = u.stage.getBoundingClientRect(); showLoupe(u, e.clientX - s.left, e.clientY - s.top, drag.corner); }
         });
@@ -826,7 +889,7 @@
             if (drag.corner) dragCorner(u, drag.corner, drag.start, dx, dy); else moveFrame(u, drag.start, dx, dy);
             if (drag.touch) { const s = u.stage.getBoundingClientRect(); showLoupe(u, e.clientX - s.left, e.clientY - s.top, drag.corner); }
         });
-        const end = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.id) { drag = null; hideLoupe(u); } };
+        const end = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.id) { drag = null; st.touching = false; hideLoupe(u); } };
         u.frame.addEventListener('pointerup', end); u.frame.addEventListener('pointercancel', end);
 
         // Strona/zdjęcie (spec 2026-11-30-skaner-stuknij-i-zoom): dwa palce = powiększenie z przesuwaniem (także na ramce),
@@ -845,7 +908,7 @@
             if (!onFrame) try { u.stage.setPointerCapture(e.pointerId); } catch { /* palec już puszczony */ }
             if (pts.size === 2) {
                 pts.forEach((p) => { p.multi = true; });
-                if (drag) { st.f = drag.start; drag = null; hideLoupe(u); layout(u); } // ramka wraca na miejsce sprzed drugiego palca
+                if (drag) { st.f = drag.start; drag = null; st.touching = false; hideLoupe(u); layout(u); } // ramka wraca na miejsce sprzed drugiego palca
                 const g = two(), m = local(g.mx, g.my);
                 pinch = { d0: Math.max(1, g.d), mx: m.x, my: m.y, v0: st.view };
             }
@@ -869,7 +932,7 @@
                 tapAt(u, e.clientX, e.clientY);
         };
         u.stage.addEventListener('pointerup', lift); u.stage.addEventListener('pointercancel', lift);
-        st.resetGestures = () => { pts.clear(); pinch = null; if (drag) { drag = null; hideLoupe(u); } };
+        st.resetGestures = () => { pts.clear(); pinch = null; st.touching = false; if (drag) { drag = null; hideLoupe(u); } };
         u.stage.addEventListener('wheel', (e) => {
             if (!zoomable()) return;
             e.preventDefault();
@@ -882,6 +945,7 @@
             const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[/** @type {'ArrowLeft'} */ (e.key)];
             if (!d) return;
             e.preventDefault();
+            autoHandOn();
             const step = e.shiftKey ? 32 : 8, h = /** @type {HTMLElement} */ (e.target).closest('.scanner-handle');
             const start = { ...st.f };
             if (h) dragCorner(u, /** @type {HTMLElement} */ (h).dataset.corner || 'se', start, d[0] * step, d[1] * step);

@@ -61,6 +61,7 @@
                         defaultUnits: { speed: '__auto__', length: '__auto__', mass: '__auto__', volume: '__auto__',
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
+                        scannerAuto: true, // skaner: „Łap sam” (aparat sam łapie wzór pod krzyżykiem)
                         scannerHints: true, // skaner: obramowania wzorów przez ~1 s po pokazaniu strony
                         stepDetails: 'collapsed', // kroki: szczegóły pod ⟪fragmentem⟫ zwinięte albo 'expanded' (przełącznik w widoku kroków)
                         notepadAutoUnit: 'safe', // notatnik: auto-jednostki niezdefiniowane — 'safe' | 'full'
@@ -189,6 +190,7 @@
         const settingFxBackupRow = $('#settingFxBackupRow');
         const settingNotepadFold = $('#settingNotepadFold');
         const settingScannerHints = $('#settingScannerHints');
+        const settingScannerAuto = $('#settingScannerAuto');
         const settingNotepadAutoUnit = $('#settingNotepadAutoUnit');
         const settingNotepadUnitMix = $('#settingNotepadUnitMix');
         const settingNotepadSumUnit = $('#settingNotepadSumUnit');
@@ -347,6 +349,7 @@
                     if (stObj.fxEngine) STATE.settings.fxEngine = stObj.fxEngine;
                     if (typeof stObj.fxBackup === 'boolean') STATE.settings.fxBackup = stObj.fxBackup;
                     if (typeof stObj.notepadFold === 'boolean') STATE.settings.notepadFold = stObj.notepadFold;
+                    if (typeof stObj.scannerAuto === 'boolean') STATE.settings.scannerAuto = stObj.scannerAuto;
                     if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
                     if (stObj.stepDetails === 'collapsed' || stObj.stepDetails === 'expanded') STATE.settings.stepDetails = stObj.stepDetails;
                     if (stObj.notepadAutoUnit === 'safe' || stObj.notepadAutoUnit === 'full') STATE.settings.notepadAutoUnit = stObj.notepadAutoUnit;
@@ -14019,6 +14022,12 @@
         if (settingScannerHints) {
             settingScannerHints.checked = window.matm0ScannerHints();
             settingScannerHints.addEventListener('change', function() { STATE.settings.scannerHints = settingScannerHints.checked; saveSettings(); });
+        }
+
+        window.matm0ScannerAuto = function () { return !(STATE.settings && STATE.settings.scannerAuto === false); };
+        if (settingScannerAuto) {
+            settingScannerAuto.checked = window.matm0ScannerAuto();
+            settingScannerAuto.addEventListener('change', function() { STATE.settings.scannerAuto = settingScannerAuto.checked; saveSettings(); });
         }
 
         if (settingNotepadFold) {

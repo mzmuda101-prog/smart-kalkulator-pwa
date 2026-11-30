@@ -124,6 +124,36 @@ test.describe('aparat na żywo', () => {
     expect(await live(page)).toBe(0);
   });
 
+  test('łap sam: krzyżyk widoczny, ramka dociąga się do wzoru', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await openCamera(page);
+    await expect(page.locator('.scanner-cross')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const f = MATM0_SCANNER._frame(), t = [0.2484, 0.3306, 0.4969, 0.3306]; // sam tusz wzoru (319x119 px z 640x360); FRAME_ON_FORMULA to tusz z marginesem obrazka
+      return Math.max(Math.abs(f.x - t[0]), Math.abs(f.y - t[1]), Math.abs(f.w - t[2]), Math.abs(f.h - t[3]));
+    }), { timeout: 3000 }).toBeLessThan(0.05);
+  });
+
+  test('łap sam wyłączone: brak krzyżyka, ramka domyślna, „Zrób” działa jak dziś', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false })));
+    await openCamera(page);
+    await expect(page.locator('.scanner-cross')).toBeHidden();
+    await page.waitForTimeout(3000);
+    const stage = await page.locator('.scanner-stage').boundingBox(), f = await page.locator('.scanner-frame').boundingBox();
+    expect(Math.abs(f.width / stage.width - 0.8)).toBeLessThan(0.02);
+    expect(Math.abs(f.height / stage.height - 0.25)).toBeLessThan(0.02);
+    await page.evaluate(() => { window.__read = 0; MATM0_OCR.read = async () => { window.__read++; return { latex: '', expr: '', ms: 1 }; }; });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__read)).toBe(1);
+  });
+
+  test('reduced motion: ramka staje bez przejścia', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCamera(page);
+    await page.locator('.scanner-frame').evaluate((e) => e.classList.add('is-snapping'));
+    expect(await page.locator('.scanner-frame').evaluate((e) => getComputedStyle(e).transitionDuration)).toMatch(/^0s(, 0s)*$/);
+  });
+
   test('odmowa dostępu: widok zapasowy w czasie krótszym niż 2 s, przycisk otwiera wybór pliku', async ({ page }) => {
     // Nadpisanie getUserMedia (NotAllowedError) jest deterministyczne; flagi Chromium i uprawnienia kontekstu zachowują się różnie w trybie headless.
     await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('x', 'NotAllowedError')); });
