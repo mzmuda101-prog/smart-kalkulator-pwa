@@ -62,6 +62,9 @@ test.describe('aparat na żywo', () => {
       window.__seen = null;
       MATM0_OCR.read = async (img) => { window.__seen = { w: img.width, h: img.height, live: window.__streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length }; return { latex: '', expr: '', ms: 1 }; };
     });
+    // ręczne ruszenie ramki: „Zrób” ma wtedy zachować dokładne proporcje tej ramki (bez auto-dociągania)
+    await page.locator('.scanner-frame').focus();
+    await page.keyboard.press('ArrowRight');
     const f = await page.locator('.scanner-frame').boundingBox();
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();
@@ -335,7 +338,10 @@ test.describe('aparat na żywo', () => {
     const vp = page.viewportSize();
     await page.setViewportSize({ width: vp.height, height: vp.width });
     await page.waitForTimeout(500);
-    const stage = await page.locator('.scanner-stage').boundingBox(), f = await page.locator('.scanner-frame').boundingBox();
+    const stage = await page.locator('.scanner-stage').boundingBox();
+    await page.locator('.scanner-frame').focus();
+    await page.keyboard.press('ArrowRight');
+    const f = await page.locator('.scanner-frame').boundingBox();
     expect(f.x).toBeGreaterThanOrEqual(stage.x - 1); expect(f.x + f.width).toBeLessThanOrEqual(stage.x + stage.width + 1);
     expect(f.y).toBeGreaterThanOrEqual(stage.y - 1); expect(f.y + f.height).toBeLessThanOrEqual(stage.y + stage.height + 1);
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
@@ -454,5 +460,106 @@ test.describe('podgląd kryje scenę', () => {
     await page.evaluate(() => { window.__shift = 0; });
     // ramka ma urosnąć do nowego wzoru zamiast zostać zamrożona na 0.23
     await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 6000 }).toBeGreaterThan(0.42);
+  });
+
+  test('„Zrób” bez złapanej ramki (wzór w środku): dociąga ramkę do wzoru ze środka zdjęcia i czyta go', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      // model niegotowy → „Łap sam” uśpione, więc snapRect jest null w chwili kliknięcia „Zrób”
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: false }); } models = x; } });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+          g.fillStyle = '#000';
+          // zwarty wzór 220x56 dokładnie na środku (0.344 x 0.156 — wyraźnie mniejszy niż domyślne 0.8 x 0.25)
+          for (let x = 210; x < 430; x += 6) g.fillRect(x, 152, 2, 56);
+          g.fillRect(210, 179, 220, 2);
+        };
+        draw(); setInterval(draw, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      window.__seen = null;
+      MATM0_OCR.read = async (img) => { window.__seen = { w: img.width, h: img.height }; return { latex: '', error: 'brak', ms: 1 }; };
+    });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();
+    const f = await page.evaluate(() => MATM0_SCANNER._frame());
+    expect(f.w).toBeGreaterThan(0.28); expect(f.w).toBeLessThan(0.45);
+    expect(f.h).toBeGreaterThan(0.11); expect(f.h).toBeLessThan(0.24);
+  });
+
+  test('„Zrób” bez złapanej ramki (pusto w środku, wzór obok): nie czyta na ślepo, zostawia stałe podświetlenia do stuknięcia', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: false }); } models = x; } });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+          g.fillStyle = '#000';
+          // dwa wzory na górze i na dole, środek (y=120..240) zupełnie pusty
+          for (const y0 of [32, 280]) {
+            for (let x = 180; x < 440; x += 6) g.fillRect(x, y0, 2, 46);
+            g.fillRect(180, y0 + 22, 260, 2);
+          }
+        };
+        draw(); setInterval(draw, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      window.__reads = 0;
+      MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '2+2', ms: 1 }; };
+    });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    const hints = page.locator('.scanner-formula-hint.is-persistent');
+    await expect(hints).toHaveCount(2, { timeout: 3000 });
+    await expect(page.locator('.scanner-hint')).toHaveText('Stuknij we wzór albo ustaw ramkę');
+    expect(await page.evaluate(() => window.__reads)).toBe(0);
+    // nie gasną po standardowym 1,3 s
+    await page.waitForTimeout(1600);
+    await expect(hints).toHaveCount(2);
+    expect(await hints.first().evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+    // stuknięcie w pierwszy podświetlony wzór: czyści podpowiedzi, dociąga ramkę i czyta
+    const box = await hints.first().boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
+    expect(await page.evaluate(() => window.__reads)).toBe(1);
+  });
+
+  test('„Zrób” bez złapanej ramki (pusta kartka): nie czyta na ślepo, ręczne „Odczytaj” dalej działa', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: false }); } models = x; } });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+        setInterval(() => { g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360); }, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      window.__reads = 0;
+      MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '3+3', ms: 1 }; };
+    });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect(page.locator('.scanner-hint')).toHaveText('Nie widzę wzoru — ustaw ramkę ręcznie', { timeout: 3000 });
+    expect(await page.evaluate(() => window.__reads)).toBe(0);
+    // przesunięcie ramki strzałką gasi podpowiedź; ręczne „Odczytaj” wywołuje odczyt
+    await page.locator('.scanner-frame').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.scanner-hint')).toBeHidden();
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(page.locator('#calcExpr')).toHaveValue('3+3');
+    expect(await page.evaluate(() => window.__reads)).toBe(1);
   });
 });
