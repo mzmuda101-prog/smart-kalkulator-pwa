@@ -2214,10 +2214,11 @@
         /* Kroki jak na kartce (spec 5.12): rysunek MathLive, kawałki zawijają się na „=”; czytnik czyta .steps-sr */
         .steps-math { position: relative; }
         .steps-sr, .steps-formula-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; border: 0; }
-        .steps-ink.is-drawn { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; row-gap: 6px; white-space: normal; font-weight: 400; font-size: 1.15rem; }
+        .steps-ink.is-drawn { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; row-gap: 11px; white-space: normal; font-weight: 400; font-size: 1.15rem; }
         .steps-chunk { max-inline-size: 100%; }
         .steps-chunk.is-wide { overflow-x: auto; overscroll-behavior-x: contain; padding-block: 4px; }
         .steps-br { flex-basis: 100%; block-size: 0; } /* nowa linia kroku */
+        .steps-ink > .steps-br { margin-block: -2px; } /* osobne równanie: ~18 px (wyraźniej niż zawinięte „=” 11 px, ale zwarto) */
         /* miejsce użycia wzoru (decyzja Mateusza 2026-11-22): kolor akcentu zamiast podkreślenia — podkreślenie mieszało
            się z kreskami ułamków i pierwiastków; kursor + cel dotykowy, tło przy otwartym dymku i przy najechaniu */
         /* [PL] para kolorów: ten sam fragment w kolejnych krokach; w kroku z „Pokaż, jak” (.has-how) stukalny */
@@ -6259,8 +6260,8 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 /* MathLive układa ułamki warstwami .ML__vlist-r — puste dystanse zasłaniały kliknięcia w mianownik i licznik */
 .steps-ink .ML__vlist-t, .steps-ink .ML__vlist-r, .steps-ink .ML__vlist { pointer-events: none; }
 .steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; }
-/* kolorowy fragment w kroku z „Pokaż, jak”: czysty kolor (bez zakreślenia i bez kreski na ułamku), stuknięcie rozwija/zwija podkroki */
-.steps-item.has-how > .steps-math .steps-ink { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* kolorowy fragment w kroku z „Pokaż, jak”: czysty kolor (bez zakreślenia i bez kreski na ułamku), stuknięcie w wyraz rozwija/zwija podkroki */
+.steps-item.has-how > .steps-math .steps-ink > .steps-chunk { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .steps-item.has-how > .steps-math .steps-ink [data-pair] {
     cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
     transition: opacity 120ms ease-out;
@@ -6270,11 +6271,12 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
     .steps-item.has-how > .steps-math .steps-ink [data-pair]:hover { opacity: 0.75; }
 }
 /* krok „Pokaż, jak” zmieniający całe wyrażenie (np. Wyłączamy √n, Rozkładamy na czynniki): kolor zmiany po lim, samo lim czarne */
-.steps-item.has-how-whole > .steps-math .steps-ink { color: var(--how-color); transition: opacity 120ms ease-out; }
+.steps-item.has-how-whole > .steps-math .steps-ink { color: var(--how-color); }
+.steps-item.has-how-whole > .steps-math .steps-ink > .steps-chunk { transition: opacity 120ms ease-out; }
 .steps-item.has-how-whole > .steps-math .steps-ink .ML__op-group:has(.ML__vlist-t) { color: var(--text); }
-.steps-item.has-how-whole > .steps-math .steps-ink:active { opacity: 0.7; }
+.steps-item.has-how-whole > .steps-math .steps-ink > .steps-chunk:active { opacity: 0.7; }
 @media (hover: hover) and (pointer: fine) {
-    .steps-item.has-how-whole > .steps-math .steps-ink:hover { opacity: 0.82; }
+    .steps-item.has-how-whole > .steps-math .steps-ink > .steps-chunk:hover { opacity: 0.82; }
 }
 /* ciągłość koloru: krok liczący dalej zaznaczone w poprzednim kroku podwyrażenie (js/step-focus.js linkColors) */
 .steps-math[data-link-color="formula"] .steps-ink { color: var(--primary); }

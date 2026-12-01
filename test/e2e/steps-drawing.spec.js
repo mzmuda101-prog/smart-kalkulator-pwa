@@ -52,7 +52,9 @@ test('lim n→∞ (1 − 1/n)^n: kroki narysowane, wzór na e w dymku i w „Wi�
   await hit.click(); // drugie stuknięcie zamyka
   await expect(pop).toHaveCount(0);
 
-  // w tym samym kroku (Kolorowa potęga dąży do e) klik poza niebieskim wzorem rozwija „Pokaż, jak”
+  // w tym samym kroku (Kolorowa potęga dąży do e): otwarty dymek + klik w resztę wyrażenia zamyka dymek i rozwija „Pokaż, jak”
+  await hit.click();
+  await expect(pop).toBeVisible();
   const eStep = stepItem(page, 'Kolorowa potęga dąży do e');
   const eHow = eStep.locator(':scope > .steps-how');
   await expect(eHow).toHaveAttribute('aria-expanded', 'false');
@@ -330,17 +332,18 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(pull).toHaveClass(/has-how-whole/);
   const pullHow = pull.locator(':scope > .steps-how');
   const pullInk = pull.locator(':scope > .steps-math .steps-ink');
+  const pullChunk = pullInk.locator('> .steps-chunk').first();
   await expect(pullHow).toHaveAttribute('aria-expanded', 'false');
-  await pullInk.click();
+  await pullChunk.click();
   await expect(pullHow).toHaveAttribute('aria-expanded', 'true');
   const pullInkColor = await pullInk.evaluate((el) => getComputedStyle(el).color);
   const pullHowColor = await pullHow.evaluate((el) => getComputedStyle(el).color);
   const pullLimColor = await pullInk.locator('.ML__op-group:has(.ML__vlist-t)').first().evaluate((el) => getComputedStyle(el).color);
   expect(pullInkColor).toBe(pullHowColor);
   expect(pullLimColor).not.toBe(pullHowColor);
-  await pull.locator('.steps-sublist > .steps-item').first().locator(':scope > .steps-math .steps-ink').click();
+  await pull.locator('.steps-sublist > .steps-item').first().locator(':scope > .steps-math .steps-ink > .steps-chunk').first().click();
   await expect(pullHow).toHaveAttribute('aria-expanded', 'true'); // klik w podkrok nie zwija rodzica
-  await pullInk.click();
+  await pullChunk.click();
   await expect(pullHow).toHaveAttribute('aria-expanded', 'false');
   // ciągłość koloru: przycisk „Pokaż, jak” dziedziczy kolor kawałka (licznik ≠ mianownik)
   const topHowColor = await how.evaluate((el) => getComputedStyle(el).color);

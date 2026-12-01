@@ -6667,8 +6667,8 @@
             if (det && !t.closest('[data-formula]')) { _toggleStepDetail(det.closest('.steps-item'), det.getAttribute('data-detail')); return; }
             var hit = t.closest('[data-formula]');
             if (hit) { _openStepsPop(hit.closest('.steps-item'), hit.dataset.formula); return; }
-            var howInk = t.closest('.steps-item.has-how > .steps-math .steps-ink'); // [EN] klik „na czuja” w wyrażenie kroku z „Pokaż, jak” (spec 2026-12-01-kroki-klikalne-calosc)
-            if (howInk) { _toggleStepsHow(howInk.closest('.steps-item')); return; }
+            var howChunk = t.closest('.steps-item.has-how > .steps-math .steps-ink > .steps-chunk'); // [EN] klik w wyrażenie (nie puste tło) kroku z „Pokaż, jak”
+            if (howChunk) { _closeStepsPop(); _toggleStepsHow(howChunk.closest('.steps-item')); return; }
             _closeStepsPop();
         });
         /** Szczegóły nr n w kroku: rozwiń/zwiń (open = undefined → przełącz). Fragment, linie i przycisk klawiatury razem. */
