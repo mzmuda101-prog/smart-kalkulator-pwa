@@ -413,6 +413,8 @@ test.describe('podgląd kryje scenę', () => {
       MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '1+1', ms: 1 }; };
     });
     await expect(page.locator('.scanner-hint')).toHaveText('Podejdź bliżej', { timeout: 5000 });
+    await page.waitForTimeout(2600); // bez migotania / 3-sekundowej pauzy po FAIL_PAUSE tickach
+    await expect(page.locator('.scanner-hint')).toHaveText('Podejdź bliżej');
     expect(await page.evaluate(() => window.__reads)).toBe(0);
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
     // przybliżenie: wzór rośnie (diff < MOVE_BIG, bo to dalej biała kartka) → podpowiedź znika i karta się pojawia

@@ -305,6 +305,28 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const csh2 = cleanPaper(sh2);
         ok('cleanPaper: ciągłe szare tło 225 bez halo', px(csh2, 10, 10) === 225 && px(csh2, 39, 22) === 225, [px(csh2, 10, 10), px(csh2, 39, 22)]);
 
+        // pusty papier w kropki (bez żadnego ciemnego tuszu): kropki usunięte, findFormulaAt → null
+        const bdot = blank(120, 80);
+        for (let y = 10; y < 80; y += 18) for (let x = 10; x < 120; x += 18) rect(bdot, x, y, 2, 2, 195);
+        const cbdot = cleanPaper(bdot);
+        ok('cleanPaper: pusty papier w kropki → białe i findFormulaAt=null', px(cbdot, 10, 10) === 255 && findFormulaAt(cbdot, 10, 10) === null, [px(cbdot, 10, 10), findFormulaAt(cbdot, 10, 10)]);
+
+        // niebieski długopis (40,80,170) na niebieskiej kratce (170,200,235) PO whitenBackground (bez czarnego tuszu)
+        const bgPen = blank(200, 80);
+        for (let y = 0; y < 80; y += 20) for (let x = 0; x < 200; x++) { const i = (y * 200 + x) * 4; bgPen.data[i] = 170; bgPen.data[i + 1] = 200; bgPen.data[i + 2] = 235; }
+        for (let x = 0; x < 200; x += 20) for (let y = 0; y < 80; y++) { const i = (y * 200 + x) * 4; bgPen.data[i] = 170; bgPen.data[i + 1] = 200; bgPen.data[i + 2] = 235; }
+        for (let y = 30; y < 38; y++) for (let x = 40; x < 140; x++) { const i = (y * 200 + x) * 4; bgPen.data[i] = 40; bgPen.data[i + 1] = 80; bgPen.data[i + 2] = 170; }
+        const cbgPen = cleanPaper(whitenBackground(bgPen));
+        const gPx = (32 * 200 + 80) * 4, gLuma = 0.299 * cbgPen.data[gPx] + 0.587 * cbgPen.data[gPx + 1] + 0.114 * cbgPen.data[gPx + 2];
+        ok('whiten + cleanPaper: niebieski długopis na niebieskiej kratce (kratka znika, długopis ciemny)', px(cbgPen, 5, 20) >= 245 && gLuma <= 110, [px(cbgPen, 5, 20), Math.round(gLuma)]);
+
+        // gęsty kafelek z ciemnoniebieskim długopisem (20,40,140): whitenBackground nie zamienia go w jasny cyjan
+        const dbTile = blank(120, 30);
+        for (let y = 0; y < 30; y++) for (let x = 0; x < 14; x++) { const i = (y * 120 + x) * 4; dbTile.data[i] = 20; dbTile.data[i + 1] = 40; dbTile.data[i + 2] = 140; }
+        const rdb = whitenBackground(dbTile);
+        const dbi = (15 * 120 + 5) * 4, dbLuma = 0.299 * rdb.data[dbi] + 0.587 * rdb.data[dbi + 1] + 0.114 * rdb.data[dbi + 2];
+        ok('whiten: gęsty ciemnoniebieski kafelek nie robi się cyjanem', dbLuma <= 120, [rdb.data[dbi], rdb.data[dbi + 1], rdb.data[dbi + 2]]);
+
         // czas O(N) na oknie 1000x600
         const big = blank(1000, 600); rect(big, 100, 250, 600, 40, 20);
         const t0 = performance.now(); cleanPaper(big); const ms = performance.now() - t0;
