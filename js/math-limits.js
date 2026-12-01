@@ -1346,10 +1346,14 @@
                 if (!sameButOrder(flipped, outText) && flipped !== outText)
                     line(log, isSum && rText.indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : rewriteLabel(flipped, outText, v), head + outText);
             } else if (rest && !C.isNumber(rest) || (rest && !K.eq(C.numberOf(rest), ONE))) { // [EN] R · top/S, potem skrócone liczby (2/16 = 1/8)
-                var naive = C.show(rest) + ' · ' + (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
+                var fracT = (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
+                // [EN] ułamek wstawiony w miejsce różnicy w całej granicy (zrzut Mateusza 2026-12-01): widać, że reszta została,
+                // a różnica w mianowniku nie zamienia się w mnożenie (9/(S₁) · 3/(S₂) było błędne)
+                var whole0 = C.show(e), plug = whole0.replace('(' + dText + ')', '(' + fracT + ')');
+                var naive = plug !== whole0 ? plug : C.show(rest) + ' · ' + fracT;
                 line(log, 'Wstawiamy do granicy', head + naive, CONJ_FORMULA[k]);
-                if (!sameButOrder(naive, outText)) line(log, isSum && outText.indexOf(topText) < 0
-                    ? (C.show(rest).indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : 'Mnożymy ułamki') : 'Mnożymy ułamki', head + outText); // [EN] R · top/S to mnożenie ułamków (5a), nie ogólne „Upraszczamy”
+                if (!sameButOrder(naive, outText)) line(log, !hit.up ? 'Dzielimy przez ułamek' : isSum && outText.indexOf(topText) < 0
+                    ? (C.show(rest).indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : 'Mnożymy ułamki') : 'Mnożymy ułamki', head + outText, hit.up ? undefined : 'dzielenie-ulamkow'); // [EN] R · top/S to mnożenie ułamków (5a), nie ogólne „Upraszczamy”
             } else {
                 var naiveW = (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
                 if (!rest && !sameButOrder(naiveW, outText) && naiveW !== outText) { // [EN] 2√(…) − 2n⁴ → −2(n⁴ − √(…)): znak i liczba nazwane (S9)

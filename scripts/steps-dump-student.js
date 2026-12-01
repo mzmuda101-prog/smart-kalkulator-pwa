@@ -1,7 +1,7 @@
 // @ts-check
 // Zrzut kroków dla agenta „słaby uczeń” (docs/superpowers/agents/slaby-uczen.md).
 // Użycie: node scripts/steps-dump-student.js <granice|rownania|analiza|reszta|all> <plik.json>
-// Zapis: [{ id, q, title, method, steps: [{ k, label, why, math, formula?, horner? }] }]
+// Zapis: [{ id, q, title, method, steps: [{ k, label, why, math, formula?, horner?, sub?, focus? }] }]
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -50,6 +50,8 @@ for (const q of queries) {
                 const f = FORMULAS[s.formula.id];
                 o.formula = { name: f.name, tex: f.tex, why: f.why, here: s.formula.here || '' };
             }
+            if (s.sub) o.sub = true; // [EN] schowany pod „Pokaż, jak” najbliższego kroku z `focus` (js/step-focus.js)
+            if (s.focus) o.focus = s.focus.n;
             if (s.horner) o.horner = (Array.isArray(s.horner) ? s.horner : [s.horner]).map((/** @type {any} */ h) => hornerText(h, h.name));
             return o;
         });

@@ -6680,8 +6680,32 @@
             var b = li.querySelector('.steps-detail-sr[data-n="' + n + '"]');
             if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
         }
+        function _fitStepChunks(ink) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
+            ink.querySelectorAll('.steps-chunk').forEach(function (c) {
+                var room = ink.clientWidth, w = c.scrollWidth;
+                if (!room || w <= room + 1) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
+                c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
+                if (c.scrollWidth > room + 1) c.classList.add('is-wide');
+            });
+        }
+        function _setStepsHow(how, n, open) { // [EN] „Pokaż, jak · 2 kroki” / „Zwiń”
+            var m10 = n % 10, m100 = n % 100;
+            how.querySelector('.steps-how-text').textContent = open ? 'Zwiń' : 'Pokaż, jak';
+            how.querySelector('.steps-how-count').textContent = open ? '' : '· ' + n + ' ' + (n === 1 ? 'krok' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'kroki' : 'kroków');
+        }
+        /** „Pokaż, jak” w kroku głównym: rozwiń/zwiń kroki-fragmenty (open = undefined → przełącz) */
+        function _toggleStepsHow(li, open) {
+            var how = li && li.querySelector(':scope > .steps-how'), box = li && li.querySelector(':scope > .steps-subbox');
+            if (!how || !box) return;
+            var on = open === undefined ? how.getAttribute('aria-expanded') !== 'true' : !!open;
+            how.setAttribute('aria-expanded', on ? 'true' : 'false');
+            _setStepsHow(how, box.querySelectorAll('.steps-sublist > .steps-item').length, on);
+            box.classList.toggle('is-open', on);
+            if (on) box.querySelectorAll('.steps-ink.is-drawn').forEach(_fitStepChunks);
+        }
         function _stepDetailsAll(on) {
             if (!stepsView) return;
+            stepsView.querySelectorAll('.steps-item').forEach(function (li) { _toggleStepsHow(li, on); });
             stepsView.querySelectorAll('.steps-item').forEach(function (li) {
                 li.querySelectorAll('.steps-details').forEach(function (box) { _toggleStepDetail(li, box.getAttribute('data-for'), on); });
             });
@@ -6693,12 +6717,14 @@
             list.className = 'steps-list';
             var formulas = _stepsFormulas(), toDraw = [], whys = [];
             var W = window.MATM0_WHY;
+            var shown = 0, pendingSubs = []; // [EN] kroki-fragmenty (step.sub) czekają na krok główny (step.focus) — js/step-focus.js
             explain.steps.forEach(function(step, i) {
                 var li = document.createElement('li');
-                li.className = 'steps-item' + (step.final ? ' is-final' : '');
+                li.className = 'steps-item' + (step.final ? ' is-final' : '') + (step.sub ? ' is-sub' : '');
                 var label = document.createElement('div');
                 label.className = 'steps-label';
-                label.textContent = (i + 1) + '. ' + step.label;
+                if (!step.sub) label.textContent = (++shown) + '. ' + step.label;
+                else { label.textContent = step.label; pendingSubs.push({ li: li, label: label }); } // [EN] numer „4.1” nadaje krok główny
                 var math = document.createElement('div');
                 math.className = 'steps-math';
                 var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆⟪⟫]/g, '').replace(/^↳\d+ /gm, ''); // [EN] czytnik dostaje też szczegóły (zawsze dostępne)
@@ -6755,9 +6781,31 @@
                         li.appendChild(hw);
                     });
                 }
-                list.appendChild(li);
+                if (step.focus && pendingSubs.length) { // [EN] „Pokaż, jak”: rachunek na kawałku zwinięty pod całym wyrażeniem (jak w Photomath)
+                    var subs = pendingSubs; pendingSubs = [];
+                    var how = _stepsEl('button', 'steps-how');
+                    how.type = 'button';
+                    how.appendChild(_stepsEl('span', 'steps-how-text'));
+                    how.appendChild(_stepsEl('span', 'steps-how-count'));
+                    var chev = _stepsEl('span', 'steps-how-chev'); chev.setAttribute('aria-hidden', 'true');
+                    how.appendChild(chev);
+                    how.setAttribute('aria-expanded', 'false');
+                    var box = _stepsEl('div', 'steps-subbox');
+                    var sub = document.createElement('ol');
+                    sub.className = 'steps-list steps-sublist';
+                    subs.forEach(function (x, k) { x.label.insertBefore(document.createTextNode(shown + '.' + (k + 1) + '. '), x.label.firstChild); x.li.style.setProperty('--i', String(Math.min(k, 6))); sub.appendChild(x.li); }); // [EN] kaskada, najwyżej ~0,4 s
+                    var boxIn = _stepsEl('div', 'steps-subbox-in');
+                    boxIn.appendChild(sub);
+                    box.appendChild(boxIn);
+                    how.addEventListener('click', function () { _toggleStepsHow(li); });
+                    li.appendChild(how);
+                    li.appendChild(box);
+                    _setStepsHow(how, subs.length, false);
+                }
+                if (!step.sub) list.appendChild(li);
                 toDraw.push({ ink: ink, step: step, fid: fid });
             });
+            pendingSubs.forEach(function (x) { shown++; x.label.insertBefore(document.createTextNode(shown + '. '), x.label.firstChild); list.appendChild(x.li); }); // [EN] bez kroku głównego: zwykłe kroki
             stepsView.textContent = '';
             var ways = explain.methods && explain.methods.length > 1 ? explain.methods : null;
             if (ways) { // [EN] kilka sposobów (rozkład / de l'Hospital): przełącznik nad krokami, ten sam wygląd co w ustawieniach
@@ -6782,7 +6830,7 @@
                 });
                 stepsView.appendChild(bar);
             }
-            if (explain.steps.some(function (st) { return String(st.math).indexOf('⟪') >= 0; })) { // [EN] tylko gdy są szczegóły
+            if (explain.steps.some(function (st) { return st.sub || String(st.math).indexOf('⟪') >= 0; })) { // [EN] tylko gdy są szczegóły
                 var expanded = STATE.settings && STATE.settings.stepDetails === 'expanded';
                 var all = _stepsEl('button', 'steps-details-all', 'Wszystkie szczegóły');
                 all.type = 'button'; all.setAttribute('aria-pressed', expanded ? 'true' : 'false');
@@ -6817,14 +6865,10 @@
                         });
                         if (openN) html += '</span></span>';
                         d.ink.innerHTML = html;
+                        if (STATE.settings && STATE.settings.stepDetails === 'expanded' && d.step.focus) _toggleStepsHow(d.ink.closest('.steps-item'), true);
                         if (STATE.settings && STATE.settings.stepDetails === 'expanded') d.ink.querySelectorAll('.steps-details').forEach(function (b) { _toggleStepDetail(d.ink.closest('.steps-item'), b.getAttribute('data-for'), true); });
                         d.ink.classList.add('is-drawn');
-                        d.ink.querySelectorAll('.steps-chunk').forEach(function (c) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
-                            var room = d.ink.clientWidth, w = c.scrollWidth;
-                            if (!room || w <= room + 1) return;
-                            c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
-                            if (c.scrollWidth > room + 1) c.classList.add('is-wide');
-                        });
+                        _fitStepChunks(d.ink);
                     } catch (e) { /* zostaje tekst kroku */ }
                 });
             }).catch(function () {}); // [EN] offline bez cache — zostaje tekst

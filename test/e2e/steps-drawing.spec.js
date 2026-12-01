@@ -6,6 +6,8 @@
 const { test, expect } = require('playwright/test');
 
 test.use({ serviceWorkers: 'block' });
+// [EN] karta kroku po etykiecie — także kroku schowanego pod „Pokaż, jak” (karta główna zawiera karty podkroków, więc etykieta bezpośrednio w karcie)
+const stepItem = (/** @type {any} */ page, /** @type {string} */ text) => page.locator('#stepsView .steps-item', { has: page.locator(':scope > .steps-label', { hasText: text }) });
 
 test('lim n→∞ (1 − 1/n)^n: kroki narysowane, wzór na e w dymku i w „Więcej”', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
@@ -59,8 +61,8 @@ test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkac
   await page.locator('#stepsView .steps-methods').getByRole('button', { name: 'Sprzężenie' }).click(); // domyślnie najkrótszy: de l'Hospital
   // [EN] po sprzężeniu licznik liczony osobno (partia 2a-2, S13): zdanie o pierwiastkach, które już zniknęły (S138)
   // [EN] różnica w mianowniku: sprzężenie na całym ułamku, redukcja w mianowniku (zrzut Mateusza 2026-11-30)
-  const item = page.locator('#stepsView .steps-item', { has: page.locator('.steps-label', { hasText: 'Redukujemy wyrazy podobne w mianowniku' }) });
-  await expect(item.locator('.steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły, więc w mianowniku');
+  const item = stepItem(page, 'Redukujemy wyrazy podobne w mianowniku');
+  await expect(item.locator(':scope > .steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły, więc w mianowniku');
 });
 
 test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę na 360 px', async ({ page }) => {
@@ -69,12 +71,13 @@ test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę n
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await page.locator('#calcExpr').fill('lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1))');
   await page.locator('#calcExplainTip').click();
-  const item = page.locator('#stepsView .steps-item', { has: page.locator('.steps-label', { hasText: 'Wymnażamy licznik' }) });
+  const item = stepItem(page, 'Wymnażamy licznik');
   await expect(item.locator('[data-pair="a"]')).toHaveCount(2);
   await expect(item.locator('[data-pair="b"]')).toHaveCount(2);
   const color = (/** @type {string} */ p) => item.locator(`[data-pair="${p}"]`).first().evaluate(el => getComputedStyle(el).color);
   expect(await color('a')).not.toBe(await color('b'));
   await expect(item.locator('.steps-sr')).not.toContainText(/[⦃⦄⦅⦆]/);
+  await page.getByRole('button', { name: 'Wszystkie szczegóły' }).click(); // [EN] rozwinięte „Pokaż, jak” też musi się mieścić
   const over = await page.locator('#stepsView .steps-item').evaluateAll(els => els.filter(el => [...el.querySelectorAll('.steps-chunk')]
     .some(c => c.getBoundingClientRect().left + (c.classList.contains('is-wide') ? c.clientWidth : c.scrollWidth) > el.getBoundingClientRect().right)).length);
   expect(over).toBe(0);
@@ -86,6 +89,7 @@ test('sprzężenie w mianowniku: długi krok nie wychodzi poza kartę na 360 px'
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await page.locator('#calcExpr').fill('lim n→∞ 1/(sqrt(4n+5sqrt(n))-sqrt(4n-3sqrt(n)))');
   await page.locator('#calcExplainTip').click();
+  await page.getByRole('button', { name: 'Wszystkie szczegóły' }).click(); // [EN] sprzężenie jest pod „Pokaż, jak”
   await expect(page.locator('#stepsView .steps-label', { hasText: 'Mnożymy przez sprzężenie' })).toBeVisible();
   const over = await page.locator('#stepsView .steps-item').evaluateAll(els => els.filter(el => [...el.querySelectorAll('.steps-chunk')]
     .some(c => c.getBoundingClientRect().left + (c.classList.contains('is-wide') ? c.clientWidth : c.scrollWidth) > el.getBoundingClientRect().right)).length);
@@ -115,8 +119,9 @@ test('sposoby: 0/0 — rozkład albo de l\'Hospital, przełącznik nad krokami',
   await expect(page.locator('#stepsView .steps-label').nth(1)).toContainText("Reguła de l'Hospitala");
   const horner = ways.filter({ hasText: 'Schemat Hornera' });
   await horner.click();
-  await expect(page.locator('#stepsView .steps-label').nth(1)).toContainText('Dzielimy schematem Hornera');
-  await expect(page.locator('#stepsView .steps-label').nth(2)).toContainText('Rozkładamy na czynniki');
+  // [EN] Horner to rachunek na liczniku i mianowniku: schowany pod „Pokaż, jak” kroku z całą granicą (spec 2026-12-01-kroki-kontekst)
+  await expect(page.locator('#stepsView .steps-label').nth(1)).toContainText('Rozkładamy na czynniki');
+  await expect(stepItem(page, 'Dzielimy schematem Hornera')).toHaveClass(/is-sub/);
   await expect(page.locator('#stepsView .steps-horner')).toHaveCount(2);
   await expect(horner).toHaveAttribute('aria-pressed', 'true');
   await expect(horner).toBeFocused();
@@ -259,4 +264,31 @@ test('krok z regułą bez koloru: przycisk z książką otwiera dymek, Esc oddaj
   await expect(btn).toBeFocused();
   // krok z kolorowym fragmentem nie ma takiego przycisku
   await expect(page.locator('#stepsView .steps-item:has(.steps-ink [data-formula]) .steps-rule-btn')).toHaveCount(0);
+});
+
+test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuje przycisk reguły', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_FORMULAS);
+  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(3n+7)-sqrt(3n-2))/(sqrt(n+4)-sqrt(n+1))');
+  await page.locator('#calcExplainTip').click();
+  const top = stepItem(page, 'W liczniku: pozbywamy się różnicy pierwiastków');
+  await expect(top).toBeVisible();
+  await expect(top.locator(':scope > .steps-math [data-pair="a"]')).toHaveCount(2);
+  const how = top.locator(':scope > .steps-how');
+  await expect(how).toHaveAttribute('aria-expanded', 'false');
+  await expect(how).toContainText('Pokaż, jak');
+  const sub = top.locator('.steps-sublist > .steps-item');
+  await expect(sub.first()).toBeHidden();
+  await how.click();
+  await expect(how).toHaveAttribute('aria-expanded', 'true');
+  await expect(how).toContainText('Zwiń');
+  await expect(sub.first()).toBeVisible();
+  await expect(sub.first().locator(':scope > .steps-label')).toContainText(/^2\.1\./);
+  await expect(sub.nth(1).locator(':scope > .steps-label .steps-rule-btn')).toHaveCount(1); // numer „2.2.” nie kasuje przycisku z książką
+  const den = stepItem(page, 'W mianowniku: pozbywamy się różnicy pierwiastków');
+  await expect(den.locator(':scope > .steps-math [data-pair="b"]')).toHaveCount(2);
+  await how.click();
+  await expect(how).toHaveAttribute('aria-expanded', 'false');
+  await expect(sub.first()).toBeHidden();
 });

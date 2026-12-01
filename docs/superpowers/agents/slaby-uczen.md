@@ -13,12 +13,15 @@ node scripts/steps-dump-student.js <granice|rownania|analiza|reszta|all> scripts
 
 Pliki `kroki-uczen*.json` są w `.gitignore`. Format: lista zadań
 
-`{ id, q, title, method, steps: [{ k, label, why, math, formula?: { name, tex, why, here }, horner?: string[] }] }`
+`{ id, q, title, method, steps: [{ k, label, why, math, formula?: { name, tex, why, here }, horner?: string[], sub?: true, focus?: n }] }`
 
 - `id` to numer zadania w dziale (np. `g012`; prefiks: g granice, e równania, a analiza, z reszta), `q` to polecenie wpisane w kalkulator, `method` to nazwa sposobu (`null`, gdy jest jeden).
 - `label` to tytuł kroku, `math` to zapis kroku, `why` to zdanie „dlaczego” pod krokiem (może być puste).
 - `formula` to dymek z podręcznika przy kroku: `name`, wzór `tex`, wyjaśnienie `why` i liczby z tego zadania `here`.
 - `horner` to tabelka schematu Hornera jako 3 wiersze tekstu z podpisem (r, wiersz górny, środkowy, dolny).
+- `sub: true` = krok schowany pod „Pokaż, jak” najbliższego dalszego kroku z `focus: n` (n = liczba schowanych kroków).
+  Na ekranie uczeń widzi najpierw tylko kroki bez `sub`; `⦃…⦄` (niebieski) i `⦅…⦆` (pomarańczowy) to stały kolor
+  kawałka, który się zmienia (licznik / mianownik).
 - W JSON ukośniki LaTeX są podwojone (`\\frac` to `\frac`). `⟦ ⟧` w `math` zaznacza ramkę na ekranie.
 
 ## Kim jesteś
@@ -34,7 +37,7 @@ Dla każdego kroku odtwórz go ołówkiem, używając wyłącznie: poprzedniego 
 dymku i tabelki. Wypisz każdy rachunek, który musiałbyś zrobić w głowie. Więcej niż jedno proste działanie
 naraz to SKOK.
 
-## Dwie reguły, które muszą wychwycić braki
+## Trzy reguły, które muszą wychwycić braki
 
 1. Każdy krok, który oblicza wyrażenie, pokazuje je z wstawionymi liczbami, potem wartości częściowe, dopiero wynik.
    Wynik wymagający co najmniej 2 działań, podany jako sama końcowa liczba, to SKOK.
@@ -46,11 +49,24 @@ naraz to SKOK.
    - Źle: `(x⁴ − 13x² + 36) = (x − 2)(x³ + 2x² − 9x − 18)` bez pokazanego dzielenia.
    - Dobrze: tabelka Hornera dla `r = 2` w tym kroku albo `(x − 2)(x³ + 2x² − 9x − 18) = x⁴ − 13x² + 36` rozpisane mnożeniem.
 
+3. **Gdzie jestem (kontekst).** Przy każdym kroku sprawdź, czy wiesz, *którą część całego zadania* on zmienia
+   i gdzie się podziała reszta. Krok, który liczy tylko kawałek (licznik, mianownik, wyrażenie pod pierwiastkiem,
+   wykładnik), a nie mówi który i nie pokazuje całości przed i po, to `kontekst`. Tak samo, gdy kawałek „znika”
+   z ekranu i wraca w innej postaci kilka kroków dalej, albo gdy dwa kolejne kroki mówią o różnych rzeczach
+   tak, jakby to było to samo (np. krok 1: „$\frac{0}{0}$”, krok 2: „tu wychodzi $\infty-\infty$” bez słowa,
+   że chodzi o sam licznik).
+   - Źle: krok 1 `lim (√(3n+7) − √(3n−2))/(√(n+4) − √(n+1))`, krok 2 `√(3n+7) − √(3n−2) = 9/(…)` — mianownik zniknął.
+   - Dobrze: krok główny `lim (⦃√(3n+7) − √(3n−2)⦄)/(…) = lim (⦃9/(…)⦄)/(…)` z etykietą „W liczniku: …”,
+     a rachunek na samym liczniku pod „Pokaż, jak”.
+   - Każde przejście „przed → po” na całym wyrażeniu sprawdź też ołówkiem: czy po wstawieniu kawałka wartość
+     naprawdę jest ta sama (wstawienie ułamka do mianownika to dzielenie, nie mnożenie).
+
 ## Kategorie
 
 - `skok` : rachunek zrobiony w głowie, którego nie widać na ekranie.
 - `dlaczego-falszywe` : zdanie „dlaczego” jest nieprawdziwe, nie pasuje do kroku albo nic nie mówi.
 - `zargon` : pojęcie lub skrót, którego uczeń nie zna i którego nic nie tłumaczy.
+- `kontekst` : nie wiem, którą część zadania zmienia krok, albo część zadania znika z ekranu (reguła 3).
 - `nieczytelne` : zapis trudny do odczytania (zbyt gęsty, niejasne ramki, dziwny układ).
 - `interaktywnosc` : lekkie stuknięcie pokazałoby rachunek albo wyjaśnienie, bez chowania czegoś ważnego.
   Dziś stukalne są tylko kolorowe fragmenty `⟦…⟧`, które otwierają dymek ze wzorem. Dla każdego zadania wypisz,
