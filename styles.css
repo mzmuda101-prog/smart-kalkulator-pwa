@@ -1226,10 +1226,11 @@
         .calc-result .calc-result-new.calc-roll, /* (0,3,0) — wygrywa z .calc-result-wrap .calc-result-new */
         .calc-result-new.calc-roll { /* [EN] numberFlow() poza wynikiem (licznik historii, „Łącznie”) */
             animation: none;
-            overflow: clip;
+            /* [EN] BEZ overflow:clip/hidden! W CSS inline-block z overflow!=visible przesuwa linię bazową
+               na dolną krawędź pudełka, przez co toczone cyfry siedzą wyżej/niżej od sąsiednich.
+               mask-image (domyślne mask-clip: border-box) sam obcina kolumnę ::before bez ruszania baseline. */
             padding-block: 0.14em;
             margin-block: -0.14em;
-            /* [EN] wygaszenie w buforze poza wysokością cyfry — nie podjada górnej/dolnej krawędzi pogrubionych cyfr */
             -webkit-mask-image: linear-gradient(to bottom, transparent, #000 0.16em, #000 calc(100% - 0.14em), transparent);
             mask-image: linear-gradient(to bottom, transparent, #000 0.16em, #000 calc(100% - 0.14em), transparent);
         }
