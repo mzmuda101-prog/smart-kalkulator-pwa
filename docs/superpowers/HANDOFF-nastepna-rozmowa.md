@@ -1,16 +1,16 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.33)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.34)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
 
-## Nowe (2026-12-01): pomiar lekkich modeli pisma ręcznego (HMER offline) — raport gotowy
-- Raport: `docs/superpowers/research/modele-reczne-2026-12-01.md`. Brak zmian w kodzie aplikacji i modelach.
-- Zmierzone na HME100K (100 zdjęć), zeszycie Mateusza (16 granic, po czyszczeniu z v1.06.33) i druku *listopad* (69, `trim.py`):
-  - **Obecny `PP-FormulaNet-S` (Apache-2.0, 35,7 MiB `.gz`):** HME 59/100, zeszyt 0/16 (sim 54,3 %), druk 56/69 (w apce 69/69).
-  - **`PP-FormulaNet_plus-S` (Apache-2.0):** gorszy na wszystkim (HME 53/100, zeszyt 0/16, druk 45/69) — odpada.
-  - **`Pix2Text MFR 1.5` (MIT, 25,2 MiB `.gz` int8):** nie wyprzedza obecnego modelu (HME 59/100, zeszyt 0/16 po int8, druk 47/69, 2–3× wolniejszy) — odpada.
-  - **`Texo / alephpi/FormulaNet` (AGPL-3.0, ~31,7 MiB `.gz` int8, 71–83 ms):** wyraźnie najlepszy lekki model (HME 68/100 FP32 / 67/100 int8, zeszyt 3/16 i sim 75,4 % dzięki naszemu czyszczeniu z v1.06.33, druk 64/69), ale ma licencję **AGPL-3.0** i na długich polskich granicach nadal myli przekreśloną `7`, otwartą `4` i `n→∞`.
-- **Ustalona mała poprawka skanera w kolejce (po pomiarze HMER, potwierdzona przez Mateusza):** po naciśnięciu „Zrób” zanim „Łap sam” zdążyło dociągnąć ramkę (`!st.snapRect`), skaner sam dociąga ramkę do wzoru pod środkiem zdjęcia i czyta ten czysty wycinek; jeśli w środku nic nie ma, nie czyta dużej pustej ramki na ślepo, tylko zostawia wykryte wzory podświetlone do stuknięcia.
+## Nowe (2026-12-01, v1.06.34): skaner — dociąganie ramki po „Zrób” i pomiar modeli pisma ręcznego
+- **Dociąganie ramki po „Zrób” (`js/scanner.js`, `styles.css`, `test/e2e/scanner-camera.spec.js`):**
+  - Gdy użytkownik naciśnie „Zrób” zanim „Łap sam” złapie wzór i bez ręcznego ruszania ramki (`!st.snapRect && !st.manualFrame`), skaner po zatrzymaniu kamery sam szuka wzoru pod środkiem kadru (`detectFormulaAt`), dociąga ramkę i od razu go czyta.
+  - Gdy pod środkiem zdjęcia nie ma wzoru, NIE uruchamia ślepego odczytu dużej ramki — zostawia zdjęcie ze **stałymi podświetleniami wykrytych wzorów** (`.scanner-formula-hint.is-persistent`) i podpowiedzią „Stuknij we wzór albo ustaw ramkę” (albo „Nie widzę wzoru — ustaw ramkę ręcznie”, jeśli kartka pusta). Stuknięcie we wzór, ruszenie ramki lub „Odczytaj” czyści podpowiedzi.
+  - Ręcznie ustawiona ramka (`manualFrame`) albo już złapana (`snapRect`) jest szanowana bez zmian.
+- **Pomiar lekkich modeli pisma ręcznego (HMER offline):** raport `docs/superpowers/research/modele-reczne-2026-12-01.md`.
+  - Zmierzone na HME100K (100), zeszycie Mateusza (16, po czyszczeniu z v1.06.33) i druku *listopad* (69, `trim.py`): obecny `PP-FormulaNet-S` 59/100 HME, 0/16 zeszyt; `PP-FormulaNet_plus-S` słabszy (53/100); `Pix2Text MFR 1.5` int8 (MIT, 25,2 MiB `.gz`) nie bije obecnego (59/100, 0/16, 2–3× wolniejszy); `Texo` (AGPL-3.0, 31,7 MiB `.gz`, 71–83 ms) najlepszy (68/100 HME, 3/16 i 75,4 % sim w zeszycie, 64/69 druk), ale blokuje licencja AGPL-3.0 i polski styl pisma (`7`, `4`, `1`, `lim`).
+  - **Na niedaleką przyszłość (Mateusz):** wrócić do pisma ręcznego i wybrać kierunek — własne douczenie `PP-FormulaNet-S` (Apache-2.0) pod polskie pismo vs Texo vs bezpieczna dla prywatności hybryda (np. wyłącznie opt-in za wyraźną zgodą, wysyłanie co najwyżej czystych wycinków wzorów bez reszty zdjęcia).
 
 ## Nowe (2026-12-01, v1.06.33): skaner w trudnych warunkach + baza pod zeszyt (100 % offline)
 - Projekt `specs/2026-12-01-skaner-trudne-warunki-design.md`, plan `plans/2026-12-01-skaner-trudne-warunki.md`, pomiar `research/trudne-warunki-2026-12-01.md`.

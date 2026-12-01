@@ -155,6 +155,7 @@
         hintKind: '',
         /** @type {ReturnType<typeof win.MATM0_SCAUTO.createCatcher>|null} */ catcher: null, // „Łap sam” (js/scanner-auto.js); null = wyłączone
         /** @type {{x:number,y:number,w:number,h:number}|null} */ snapRect: null, // ramka dociągnięta do wzoru (ułamki klatki)
+        manualFrame: false, // użytkownik ręcznie przesunął/zmienił rozmiar ramki — „Zrób” nie nadpisuje jej auto-dociągnięciem
         /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
         touching: false, // palec trzyma ramkę/uchwyt
@@ -164,7 +165,7 @@
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
         /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
-        /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined,
+        /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined, hintGen: 0,
         /** @type {typeof st.last} */ restore: null,
         resetGestures: () => {}, // ustawiane w wire(): palce i pinch od zera (palec zostawiony przy zamknięciu okna nie udaje drugiego) // powrót w toku: widok i ramka do przywrócenia po renderze strony
         /** @type {any} */ page: null, // strona PDF na scenie (render przy odczycie i ostra warstwa)
@@ -174,7 +175,7 @@
     };
 
     function resetUi(/** @type {NonNullable<typeof ui>} */ u) {
-        st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false;
+        st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false; st.manualFrame = false;
         leavePdf(u); stopCamera(u); setHint(u, ''); hideLoupe(u); st.resetGestures();
         u.canvas.hidden = true; u.video.hidden = true; u.frame.hidden = true; u.empty.hidden = true;
         u.read.disabled = true; clearBusy(u);
@@ -397,18 +398,26 @@
         ui.caught.box.hidden = true; ui.frame.classList.remove('is-caught');
     }
 
-    /** Zrób: klatka do canvasa, kamera stoi PRZED odczytem (pamięć iPhone'a), ramka zostaje na tym samym kawałku obrazu. */
+    /** Zrób: klatka do canvasa, kamera stoi PRZED odczytem (pamięć iPhone'a). Gdy ramka nie była złapana ani ustawiona ręcznie,
+     * dociąga ją do wzoru ze środka zdjęcia i czyta; gdy w środku pusto, zostawia stałe podświetlenia wykrytych wzorów do stuknięcia. */
     function shoot(/** @type {NonNullable<typeof ui>} */ u) {
         const v = u.video;
         if (st.mode !== 'camera' || st.shot || st.source?.el !== v || !v.videoWidth) return;
         const k = Math.min(1, MAX_DISPLAY / Math.max(v.videoWidth, v.videoHeight));
         u.canvas.width = Math.max(1, Math.round(v.videoWidth * k)); u.canvas.height = Math.max(1, Math.round(v.videoHeight * k));
         /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(v, 0, 0, u.canvas.width, u.canvas.height);
-        const f = { ...st.f };
+        const f = { ...st.f }, kept = !!st.snapRect || st.manualFrame;
         stopCamera(u); st.shot = true; setHint(u, ''); setMode(u, 'camera');
-        useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
+        useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas }, { hints: false });
         st.f = f; layout(u); // frakcje obrazu: ten sam wycinek, choć scena pokazuje teraz całe zdjęcie
-        doRead(u, true);
+        if (kept) { doRead(u, true); return; }
+        const box = detectFormulaAt(u.canvas, f.x + f.w / 2, f.y + f.h / 2);
+        if (box) {
+            st.f = box; clampFrame(st.f, content(u)); snapFrame(u);
+            doRead(u, true);
+        } else {
+            showHints(u, { persist: true });
+        }
     }
 
     function clearBusy(/** @type {NonNullable<typeof ui>} */ u) {
@@ -463,7 +472,7 @@
         const v = u.video, src = st.source;
         if (!src || src.el !== v || !v.videoWidth || (src.width === v.videoWidth && src.height === v.videoHeight)) return;
         src.width = v.videoWidth; src.height = v.videoHeight;
-        autoReset(); st.f = defaultFrame(u); layout(u);
+        autoReset(); st.manualFrame = false; st.f = defaultFrame(u); layout(u);
     }
 
     function layout(/** @type {NonNullable<typeof ui>} */ u) {
@@ -497,6 +506,9 @@
         if (west) x0 = Math.min(x1 - mw, Math.max(c.x0, x0 + fx)); else x1 = Math.max(x0 + mw, Math.min(c.x1, x1 + fx));
         if (north) y0 = Math.min(y1 - mh, Math.max(c.y0, y0 + fy)); else y1 = Math.max(y0 + mh, Math.min(c.y1, y1 + fy));
         st.f = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        st.manualFrame = true;
+        if (st.hintBoxes.length) clearHints(u);
+        if (st.hintKind === 'pick') setHint(u, '');
         layout(u);
     }
 
@@ -541,6 +553,9 @@
     function moveFrame(/** @type {NonNullable<typeof ui>} */ u, /** @type {typeof st.f} */ start, dx, dy) {
         const c = content(u);
         st.f = { ...start, x: start.x + dx / c.w, y: start.y + dy / c.h };
+        st.manualFrame = true;
+        if (st.hintBoxes.length) clearHints(u);
+        if (st.hintKind === 'pick') setHint(u, '');
         clampFrame(st.f, c); layout(u);
     }
 
@@ -748,15 +763,16 @@
         st.sharpTask = null; st.sharpAt = at; u.sharp.hidden = false; layout(u);
     }
 
-    /** Podpowiedź po pokazaniu strony/zdjęcia: obramowania wykrytych wzorów przez ~1 s, potem gasną (CSS), bez dotyku. */
-    function showHints(/** @type {NonNullable<typeof ui>} */ u) {
+    /** Podpowiedź po pokazaniu strony/zdjęcia: obramowania wykrytych wzorów przez ~1 s (albo na stałe przy persist: po „Zrób” bez wzoru w środku). */
+    function showHints(/** @type {NonNullable<typeof ui>} */ u, /** @type {{persist?: boolean}} */ opts = {}) {
         clearHints(u);
+        const persist = !!opts.persist;
         const src = st.source; if (!src || src.cover) return;
-        if (typeof win.matm0ScannerHints === 'function' && !win.matm0ScannerHints()) return; // wyłączone w ustawieniach
-        const token = st.readId;
+        if (!persist && typeof win.matm0ScannerHints === 'function' && !win.matm0ScannerHints()) return; // wyłączone w ustawieniach (persist: zawsze po „Zrób” bez wzoru w środku)
+        const token = st.readId, gen = st.hintGen;
         // PDF: po wczytaniu słów (nagłówki „Obliczyć …” odsiewane), zdjęcie: po pierwszej klatce
         Promise.all([st.wordsReady, new Promise((r) => setTimeout(r, 0))]).then(() => {
-            if (st.source !== src || st.readId !== token) return;
+            if (st.source !== src || st.readId !== token || st.hintGen !== gen) return;
             const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
             let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
             if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
@@ -770,22 +786,22 @@
                     const a = y0 / c.height, b = y1 / c.height, over = Math.min(b, r.y + r.h) - Math.max(a, r.y);
                     return over >= 0.5 * r.h && r.h <= 1.6 * (b - a);
                 }));
-            u.hints.replaceChildren(...st.hintBoxes.map(() => el('div', 'scanner-formula-hint')));
+            const cls = persist ? 'scanner-formula-hint is-persistent' : 'scanner-formula-hint';
+            u.hints.replaceChildren(...st.hintBoxes.map(() => el('div', cls)));
             layout(u);
+            if (persist) {
+                setHint(u, st.hintBoxes.length ? 'Stuknij we wzór albo ustaw ramkę' : 'Nie widzę wzoru — ustaw ramkę ręcznie', 'pick');
+                return;
+            }
             const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             st.hintT = setTimeout(() => clearHints(u), still ? 1000 : 1300);
         });
     }
-    function clearHints(/** @type {NonNullable<typeof ui>} */ u) { clearTimeout(st.hintT); st.hintBoxes = []; u.hints.replaceChildren(); }
+    function clearHints(/** @type {NonNullable<typeof ui>} */ u) { st.hintGen++; clearTimeout(st.hintT); st.hintBoxes = []; u.hints.replaceChildren(); }
 
     const TAP_WIN_PX = 2_000_000; // wykrywanie w oknie wokół palca; większe okno (zdjęcie 4096 px) zmniejszane
-    /** Stuknięcie we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): ramka obejmuje wzór pod palcem i od razu odczyt.
-     * Puste miejsce = tylko podpowiedź. Nowe stuknięcie w trakcie odczytu zastępuje poprzedni (readId). */
-    function tapAt(/** @type {NonNullable<typeof ui>} */ u, /** @type {number} */ cx, /** @type {number} */ cy) {
-        if (!st.source || st.source.cover) return;
-        const c = content(u), src = st.source.snapshot();
-        const fx = (cx - c.left - c.x) / c.w, fy = (cy - c.top - c.y) / c.h;
-        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+    /** Wykrywa wzór wokół punktu (fx, fy w ułamkach obrazu) z czyszczeniem papieru; zwraca ułamki obrazu albo null. */
+    function detectFormulaAt(/** @type {HTMLCanvasElement} */ src, /** @type {number} */ fx, /** @type {number} */ fy) {
         const W = src.width, H = src.height, px = fx * W, py = fy * H;
         // okno: ±30% szerokości, ±max(15% wysokości, 300 px) — wzór i jego sąsiedzi, nie cała strona
         const wx0 = Math.max(0, Math.floor(px - 0.3 * W)), wx1 = Math.min(W, Math.ceil(px + 0.3 * W));
@@ -794,12 +810,23 @@
         let img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
         if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
         const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
-        if (!r) { setHint(u, 'Tu nie ma wzoru — stuknij w sam wzór', 'tap'); return; }
+        if (!r) return null;
         let box = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
         if (st.words) box = win.MATM0_FIMG.cutLabel(box, st.words); // PDF: etykieta „(f)” z warstwy tekstu
-        if (st.hintKind === 'tap') setHint(u, '');
+        return { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H };
+    }
+    /** Stuknięcie we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): ramka obejmuje wzór pod palcem i od razu odczyt.
+     * Puste miejsce = tylko podpowiedź. Nowe stuknięcie w trakcie odczytu zastępuje poprzedni (readId). */
+    function tapAt(/** @type {NonNullable<typeof ui>} */ u, /** @type {number} */ cx, /** @type {number} */ cy) {
+        if (!st.source || st.source.cover) return;
+        const c = content(u), src = st.source.snapshot();
+        const fx = (cx - c.left - c.x) / c.w, fy = (cy - c.top - c.y) / c.h;
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+        const box = detectFormulaAt(src, fx, fy);
+        if (!box) { setHint(u, 'Tu nie ma wzoru — stuknij w sam wzór', 'tap'); return; }
+        if (st.hintKind === 'tap' || st.hintKind === 'pick') setHint(u, '');
         clearHints(u);
-        st.f = { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H };
+        st.f = box;
         snapFrame(u);
         if (st.busy) { st.readId++; clearBusy(u); } // spóźniony wynik poprzedniego stuknięcia jest pomijany w doRead
         doRead(u);
@@ -812,8 +839,8 @@
     }
 
     /** Wspólne wejście dla każdego źródła (zdjęcie, później kamera i PDF). */
-    function useSource(/** @type {NonNullable<typeof ui>} */ u, /** @type {NonNullable<typeof st.source>} */ src) {
-        st.source = src; st.readId++; clearBusy(u);
+    function useSource(/** @type {NonNullable<typeof ui>} */ u, /** @type {NonNullable<typeof st.source>} */ src, /** @type {{hints?: boolean}} */ opts = {}) {
+        st.source = src; st.readId++; st.manualFrame = false; clearBusy(u);
         u.error.hidden = true; u.empty.hidden = true; u.canvas.hidden = src.el !== u.canvas; u.video.hidden = u.preview.hidden = src.el !== u.video; u.frame.hidden = false;
         u.read.disabled = false;
         st.view = { z: 1, px: 0, py: 0 }; dropSharp(u);
@@ -821,7 +848,7 @@
         const back = st.restore; st.restore = null;
         if (back && src.el === u.canvas) { st.view = win.MATM0_SCANVIEW.clampView(back.view, viewBase(u)); st.f = { ...back.f }; scheduleSharp(u); }
         layout(u);
-        showHints(u);
+        if (opts.hints !== false) showHints(u);
         if (st.mode !== 'camera' || st.shot) u.frame.focus({ preventScroll: true });
     }
 
@@ -883,6 +910,7 @@
         if (st.busy || !st.source) return;
         const my = ++st.readId;
         st.busy = true; u.error.hidden = true;
+        clearHints(u); if (st.hintKind === 'pick' || st.hintKind === 'tap') setHint(u, '');
         u.read.setAttribute('aria-busy', 'true'); u.read.classList.add('is-busy');
         const done = () => { if (my !== st.readId) return false; clearBusy(u); return true; }; // spóźniony odczyt nie rusza nowego stanu
         try {
@@ -1051,7 +1079,7 @@
         open, cropToImage,
         /** Tylko do testów: ramka w ułamkach widocznego obrazu. */
         _setFrame(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) {
-            if (!ui) return; st.f = { x, y, w, h }; layout(ui);
+            if (!ui) return; st.f = { x, y, w, h }; st.manualFrame = true; layout(ui);
         },
         _frame() { return { ...st.f }; },
         _view() { return { ...st.view }; },
