@@ -290,7 +290,25 @@
     // ── Stuknij we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): prostokąt wzoru wokół punktu, z samego obrazu ──
     /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
     /** Maska tuszu (jasność < 200 po rozciągnięciu) @param {Img} img */
-    function inkMask(img) { const g = stretched(img), m = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) m[i] = g[i] < 200 ? 1 : 0; return m; }
+    function inkMask(img) {
+        const { width: w, height: h } = img, g = stretched(img), m = new Uint8Array(g.length);
+        for (let i = 0; i < g.length; i++) m[i] = g[i] < 200 ? 1 : 0;
+        // długa cienka pionowa kreska (krawędź karty na zrzucie ekranu, brzeg tabeli) to nie wzór: skleja wiersze kilku
+        // wzorów w jeden blok (zgłoszenie 2026-12-01). Kreska wzoru (|x|, nawias) jest krótsza niż 30% okna.
+        const L = Math.max(40, Math.round(0.3 * h));
+        for (let x = 0; x < w; x++) {
+            for (let y = 0; y < h;) {
+                if (!m[y * w + x]) { y++; continue; }
+                const a = y; while (y < h && m[y * w + x]) y++;
+                if (y - a < L) continue;
+                const mid = ((a + y) >> 1) * w; let l = x, r = x;
+                while (l > 0 && m[mid + l - 1]) l--;
+                while (r < w - 1 && m[mid + r + 1]) r++;
+                if (r - l <= 4) for (let yy = a; yy < y; yy++) m[yy * w + x] = 0;
+            }
+        }
+        return m;
+    }
     /** Bloki wierszy z tuszem w kolumnach [x0, x1): łączone jak w lineCandidates (przerwa < max(4, 15% wyższego)).
      * @param {Uint8Array} m @param {number} w @param {number} h @returns {number[][]} [y0, y1) */
     function rowBlocks(m, w, h, x0, x1, ya = 0, yb = h, k = ROW_K) {
@@ -383,6 +401,10 @@
         }
         return out.sort((p, q) => p.y - q.y || p.x - q.x);
     }
+
+    /** Które boki prostokąta leżą na brzegu obrazu (findFormulaAt przycina margines do obrazu, więc tusz przy brzegu daje 0/w).
+     * @param {Rect} r @param {number} w @param {number} h */
+    function edgeCut(r, w, h) { return { l: r.x <= 1, t: r.y <= 1, r: r.x + r.w >= w - 1, b: r.y + r.h >= h - 1 }; }
 
     /** Dwa wzory w ramce: zostaje środkowy. @param {Img} img @returns {Img} */
     function keepCentralLine(img) { return lineCandidates(img)[0]; }
@@ -530,7 +552,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
