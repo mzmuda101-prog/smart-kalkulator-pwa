@@ -11,7 +11,7 @@
     // [EN] bez powtarzania wzoru — wzór jest w dymku pod kolorowym fragmentem (bez dubli)
     // [EN] przy kroku z dymkiem: zdanie mówi o tym zadaniu, dymek o regule (test/step-why.js pilnuje dubli)
     const SAME = 'Licznik i mianownik mnożymy przez to samo, więc wartość ułamka się nie zmienia.';
-    const SPRZ_INF = 'Tu wychodzi $\\infty-\\infty$. ' + SAME;
+    const SPRZ_INF = 'Oba pierwiastki rosną bez końca, więc ta różnica to $\\infty-\\infty$. ' + SAME;
     const SPRZ_NUM = 'Ta różnica z pierwiastkiem daje zero po wstawieniu liczby. ' + SAME;
     /** czy rozwiązanie idzie sposobem „Wzór skrócony” (krok z wzorem e-skrocony) @param {Ctx} c */
     const isShortcut = (c) => c.steps.some(x => !!x.formula && x.formula.id === 'e-skrocony');
@@ -136,9 +136,20 @@
             ? 'Kwadrat sumy rozpisuję wzorem $(a+b)^{2}=a^{2}+2ab+b^{2}$. Kwadraty pierwiastków znikają, a iloczyn $2ab$ zostaje pod pierwiastkiem.'
             : / − \d*\(/.test(s.math) ? 'Opuszczam nawias po minusie, więc w środku zmieniają się znaki. Potem łączę wyrazy podobne.'
                 : 'Pierwiastki ze sprzężenia już zniknęły, więc ' + (/mianowniku$/.test(s.label) ? 'w mianowniku' : 'w liczniku') + ' zostaje zwykłe odejmowanie.'],
+        // [EN] krok główny nad zwiniętym rachunkiem (js/step-focus.js): co się zmienia, a co zostaje — kontekst całej granicy
+        [/^W (liczniku|mianowniku|wykładniku): /, (s) => {
+            const part = /^W (\S+):/.exec(s.label)[1], other = part === 'liczniku' ? 'Mianownik' : part === 'mianowniku' ? 'Licznik' : 'Reszta';
+            const what = /różnicy pierwiastków/.test(s.label) ? 'różnicę pierwiastków zamieniamy na równy jej ułamek bez tej różnicy'
+                : 'zmieniamy tylko ten kawałek, wartość zostaje ta sama';
+            return 'W ' + part + ' ' + what + '. ' + other + ' zostaje bez zmian. Jak to policzyć, pokazuje „Pokaż, jak”.';
+        }],
+        [/^Pozbywamy się różnicy pierwiastków$/, 'Różnicę pierwiastków zamieniamy na równy jej ułamek bez tej różnicy. Jak to policzyć, pokazuje „Pokaż, jak”.'],
+        [/^Łączymy ułamki w jeden$/, 'Ułamki zamieniamy na jeden ułamek o tej samej wartości. Jak to policzyć, pokazuje „Pokaż, jak”.'],
         [/^Wstawiamy do granicy$/, 'Zamiast różnicy z pierwiastkami wpisuję ułamek z poprzedniego kroku. Wartość jest ta sama.'],
         [/^Dzielimy przez ułamek$/, 'Ułamek stoi w mianowniku, więc odwracam go i mnożę. Tak łatwiej zobaczyć, co się skraca.'],
-        [/^Mnożymy ułamki$/, 'Łączę dwa ułamki w jeden, a liczby od razu skracam.'],
+        [/^Mnożymy ułamki$/, (_s, _t, c) => c.prev && /^W liczniku: /.test(c.prev.label) // [EN] po „W liczniku: …” to ułamek piętrowy, nie skracanie (słaby uczeń g108)
+            ? 'W liczniku stoi ułamek, więc jego mianownik przechodzi na dół. Wszystko stoi pod jedną kreską ułamkową.'
+            : 'Łączę dwa ułamki w jeden, a liczby od razu skracam.'],
         [/^Upraszczamy( licznik)?$/, (_s, _t, c) => c.prev && /sprzężenie/.test(c.prev.label)
             ? 'Wymnażamy: tam, gdzie była różnica z pierwiastkiem, pierwiastki się skasowały.'
             : 'Wymnażamy i zbieramy podobne wyrazy, żeby wyrażenie było krótsze.'],

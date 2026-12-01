@@ -6232,3 +6232,37 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
     border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text-secondary); font: inherit; font-size: 0.9rem; cursor: pointer; }
 .steps-details-all[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); }
 @media (hover: hover) { .steps-details-all:hover { border-color: var(--primary); } }
+
+/* „Pokaż, jak” (spec 2026-12-01-kroki-kontekst): rachunek na kawałku zwinięty pod krokiem z całą granicą, jak w Photomath.
+   Napis ze strzałką (nie pigułka), płynne rozwijanie wysokości, kroki na osi z kropkami wchodzą kaskadą. */
+.steps-how { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px;
+    margin: 2px 0 -6px -6px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--primary);
+    font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms ease, opacity 120ms ease; }
+.steps-how-count { color: var(--text-secondary); font-weight: 400; }
+.steps-how-chev { inline-size: 8px; block-size: 8px; margin-inline-start: 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: translateY(-2px) rotate(45deg); transition: transform 260ms var(--ease-out); }
+.steps-how[aria-expanded="true"] .steps-how-chev { transform: translateY(2px) rotate(225deg); }
+.steps-how:active { opacity: 0.6; }
+@media (hover: hover) { .steps-how:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); } }
+.steps-how:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.steps-subbox { display: grid; grid-template-rows: 0fr; opacity: 0;
+    transition: grid-template-rows 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease-out; } /* zwijanie szybsze */
+.steps-subbox.is-open { grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms ease-out; }
+.steps-subbox-in { overflow: hidden; min-block-size: 0; transition: visibility 0s linear 200ms; }
+.steps-subbox.is-open .steps-subbox-in { transition-delay: 0s; }
+.steps-subbox:not(.is-open) .steps-subbox-in { visibility: hidden; } /* zwinięte: poza fokusem klawiatury i czytnikiem */
+/* oś: cienka linia w kolorze akcentu, kropka przy każdym kroku */
+.steps-sublist { position: relative; gap: 4px; margin: 8px 0 2px; padding-inline-start: 18px; }
+.steps-sublist::before { content: ''; position: absolute; inset-block: 10px 14px; inset-inline-start: 4px; inline-size: 2px; border-radius: 1px;
+    background: color-mix(in srgb, var(--primary) 30%, transparent); }
+.steps-item.is-sub { position: relative; padding: 4px 0 8px; border: 0; border-radius: 0;
+    opacity: 0; transform: translateY(-6px); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.steps-item.is-sub::before { content: ''; position: absolute; inset-block-start: 9px; inset-inline-start: -18px; inline-size: 10px; block-size: 10px;
+    border-radius: 50%; background: var(--surface, var(--bg)); border: 2px solid var(--primary); box-sizing: border-box; }
+.steps-subbox.is-open .steps-item.is-sub { opacity: 1; transform: none; transition-duration: 260ms; transition-delay: calc(var(--i, 0) * 50ms + 60ms); }
+.steps-item.is-sub .steps-label { font-size: 0.8125rem; }
+@media (prefers-reduced-motion: reduce) {
+    .steps-subbox, .steps-subbox.is-open, .steps-how-chev { transition: opacity 150ms ease; }
+    .steps-item.is-sub, .steps-subbox.is-open .steps-item.is-sub { transform: none; transition: opacity 150ms ease; transition-delay: 0s; }
+}

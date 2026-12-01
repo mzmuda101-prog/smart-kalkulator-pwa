@@ -51,6 +51,7 @@ const SUITES = [
     'test/results-unchanged.js',
     'test/step-why.js',
     'test/step-coverage.js',
+    'test/step-focus.js',
     'test/formula-keys.js',
     'test/formula-image.js',
     'test/scanner-view.js',

@@ -2973,6 +2973,9 @@
         var F = (typeof window !== 'undefined' && window.MATM0_FORMULAS) || (typeof require === 'function' && require('./step-formulas.js'));
         if (!F || !F.attachRule) return; // [EN] w przeglądarce bez słownika kroki zostają bez dymków z tabeli
         (res.explain.methods || []).concat([res.explain]).forEach(function (m) { m.steps.forEach(F.attachRule); });
+        // [EN] kroki-fragmenty pod krokiem z całością (js/step-focus.js); po dymkach, bo krok główny bierze wzór z kroku „Wstawiamy”
+        var Fo = (typeof window !== 'undefined' && window.MATM0_FOCUS) || (typeof require === 'function' && require('./step-focus.js'));
+        if (Fo && Fo.groupFocus) Fo.groupFocus(res);
     }
 
     var _last = { key: null, value: null }; // [EN] liveEval woła to przy każdym znaku
