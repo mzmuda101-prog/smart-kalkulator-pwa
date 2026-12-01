@@ -34,7 +34,7 @@ for (let p = 0; p < pairs.length; p += 2) {
             const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(bmp.width, bmp.height).getContext('2d'));
             ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, bmp.width, bmp.height); ctx.drawImage(bmp, 0, 0);
             const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
-            try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { weakCheck: wc }); return { onnx: x.latex, ms: x.ms, retry: x.retry, otherLine: x.otherLine, uncertain: x.uncertain, check: x.check }; }
+            try { const x = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { weakCheck: wc }); return { onnx: x.latex, expr: x.expr, error: x.error, ms: x.ms, retry: x.retry, otherLine: x.otherLine, uncertain: x.uncertain, check: x.check }; } // error = odrzucenie przez tłumacza (apka mówi wtedy „Nie odczytałem”), nie tylko LaTeX
             catch (e) { return { onnx: '', failed: String(e && e.message || e) }; }
         }, [b64, mime, process.env.WEAKCHECK === undefined ? undefined : process.env.WEAKCHECK === '1']);
         res[f.replace(/\.[a-z]+$/i, '')] = r;

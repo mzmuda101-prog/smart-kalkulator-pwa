@@ -9,7 +9,10 @@
         '\\biggl', '\\biggr', '\\Biggl', '\\Biggr', '~', '\\limits', '\\nolimits']);
     const WORD = { '\\infty': '∞', '\\to': '→', '\\rightarrow': '→', '\\longrightarrow': '→', '\\cdot': '*', '\\times': '*',
         '\\pi': 'pi', '\\{': '(', '\\}': ')', '\\lbrace': '(', '\\rbrace': ')', '\\lbrack': '(', '\\rbrack': ')',
-        '\\cdots': null, '\\ldots': null };
+        '\\cdots': null, '\\ldots': null,
+        // równania i nierówności (zgłoszenie 2026-12-01: „2x² − 5x − 3 = 0” z ekranu — model czytał dobrze, tłumacz odrzucał „=”);
+        // kalkulator rozwiązuje je wprost (x^2-4<=0, 2x^2-5x-3=0)
+        '\\leq': '≤', '\\le': '≤', '\\leqslant': '≤', '\\geq': '≥', '\\ge': '≥', '\\geqslant': '≥', '\\lt': '<', '\\gt': '>' };
     const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'lim']);
 
     /** @param {string} s */
@@ -213,13 +216,21 @@
             }
             // ostatnia kontrola: do pola idą tylko znaki zapisu kalkulatora; każdy inny (klamra, ukośnik, &, \\) to resztka
             // LaTeX-a, której tłumacz nie zrozumiał — nigdy nie trafia do pola jako „pewny” wzór (przyczyna „}}”, nie jeden przypadek)
-            const alien = /[^a-zA-Z0-9 +\-*/^().,_?!|→∞√∛∜]/.exec(s);
+            const alien = /[^a-zA-Z0-9 +\-*/^().,_?!|→∞√∛∜=<>≤≥]/.exec(s);
             if (alien) fail('obcy znak w zapisie: ' + alien[0]);
+            // najwyżej jeden znak relacji, z treścią po obu stronach i bez działania tuż przy nim („x+=3”, „=0” to rozsypany odczyt)
+            const rels = s.match(/<=|>=|[=<>≤≥]/g) || [];
+            if (rels.length > 1) fail('kilka znaków relacji');
+            if (rels.length && /^\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*$|[+\-*/^(,]\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*[*/^),]/.test(s)) fail('śmieci przy znaku relacji');
             let depth = 0;
             for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
             if (depth) fail('nawiasy');
             // bez treści: same nawiasy, kreski |…| i „?” to nie wzór (szum dawał „| ? |” do „Wstaw i popraw”, test 2026-12-01)
             if (!/[a-zA-Z0-9∞√∛∜]/.test(s)) fail('brak treści wzoru');
+            // zwykły tekst czytany litera po literze (np. nagłówek „Oto losowe równanie…” → „o s o o r o o n a n i e”) albo
+            // zapętlony dekoder („1000000000000000…”): nigdy nie jest wzorem; odrzucenie pozwala workerowi spróbować kolejnej linii
+            if (/(?:^|[^a-zA-Z])[a-zA-Z](?: [a-zA-Z]){3,}(?![a-zA-Z])/.test(s)) fail('tekst zamiast wzoru');
+            if (/(\d)\1{14,}/.test(s)) fail('zapętlony odczyt');
             // filtr podejrzanych (pomiar 2026-11-30, zepsute obrazy): zapisy, których nie ma w druku, a model je produkuje.
             // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
             // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”) — do sprawdzenia, nie po cichu
