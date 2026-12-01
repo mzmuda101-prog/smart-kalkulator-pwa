@@ -6,7 +6,7 @@
 // a zmieniony kawałek ma stały kolor: licznik ⦃…⦄, mianownik ⦅…⦆.
 (function () {
     'use strict';
-    /** @typedef {{label: string, math: string, sub?: boolean, focus?: {n: number, where?: string}, linkColor?: 'formula'|'a'|'b'}} Step */
+    /** @typedef {{label: string, math: string, sub?: boolean, focus?: {n: number, where?: string, whole?: boolean}, linkColor?: 'formula'|'a'|'b', formula?: any}} Step */
     const MARKS = /[⟦⟧⦃⦄⦅⦆⟪⟫]/g;
     /** @param {string} s */
     const strip = (s) => s.replace(MARKS, '');
@@ -133,6 +133,24 @@
                     head.label = gl.charAt(0).toUpperCase() + gl.slice(1);
                 }
             }
+            // [EN] krok „Pokaż, jak” z jednoczesnym ⟪…⟫/↳ na wierzchu (np. Wyłączamy n³ przed nawias):
+            // przenosimy linie ↳ jako ostatni podkrok, żeby na wierzchu był jeden czysty poziom rozwijania (spec 2026-12-01-kroki-klikalne-calosc)
+            if (String(head.math).includes('⟪')) {
+                const lines = String(head.math).split('\n');
+                const main = lines.filter((l) => !/^↳\d+ /.test(l)).map((l) => l.replace(/[⟪⟫]/g, ''));
+                const det = lines.filter((l) => /^↳\d+ /.test(l)).map((l) => l.replace(/^↳\d+ /, ''));
+                if (det.length) {
+                    head.math = main.join('\n');
+                    const subStep = /** @type {Step} */ ({ label: 'Wyłączamy potęgę z każdego wyrazu', math: det.join('\n'), sub: true });
+                    if (head.formula) subStep.formula = head.formula;
+                    L.splice(j, 0, subStep);
+                    whole.splice(j, 0, false);
+                    W.cur.splice(j, 0, W.cur[j - 1] || '');
+                    j++;
+                    head.focus.n++;
+                }
+            }
+            if (!/[⦃⦅⟦]/.test(head.math)) head.focus.whole = true; // [EN] zmieniła się całość: cały wyraz po lim jest kolorowy i klikalny
             i = j;
         }
     }

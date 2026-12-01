@@ -51,6 +51,14 @@ test('lim n→∞ (1 − 1/n)^n: kroki narysowane, wzór na e w dymku i w „Wi�
 
   await hit.click(); // drugie stuknięcie zamyka
   await expect(pop).toHaveCount(0);
+
+  // w tym samym kroku (Kolorowa potęga dąży do e) klik poza niebieskim wzorem rozwija „Pokaż, jak”
+  const eStep = stepItem(page, 'Kolorowa potęga dąży do e');
+  const eHow = eStep.locator(':scope > .steps-how');
+  await expect(eHow).toHaveAttribute('aria-expanded', 'false');
+  await eStep.locator(':scope > .steps-math .steps-ink .steps-chunk').last().click();
+  await expect(eHow).toHaveAttribute('aria-expanded', 'true');
+  await expect(pop).toHaveCount(0);
 });
 
 test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkach', async ({ page }) => {
@@ -317,6 +325,23 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(den.locator('.steps-sublist > .steps-item').nth(1).locator(':scope > .steps-math')).toHaveAttribute('data-link-color', 'formula');
   await denPairs.nth(1).click();
   await expect(denHow).toHaveAttribute('aria-expanded', 'false');
+  // krok zmieniający całość (Wyłączamy √n przed nawias): fioletowe wyrażenie klikalne „na czuja”, samo lim czarne, klik w podkrok nie zwija
+  const pull = stepItem(page, 'Wyłączamy √n przed nawias');
+  await expect(pull).toHaveClass(/has-how-whole/);
+  const pullHow = pull.locator(':scope > .steps-how');
+  const pullInk = pull.locator(':scope > .steps-math .steps-ink');
+  await expect(pullHow).toHaveAttribute('aria-expanded', 'false');
+  await pullInk.click();
+  await expect(pullHow).toHaveAttribute('aria-expanded', 'true');
+  const pullInkColor = await pullInk.evaluate((el) => getComputedStyle(el).color);
+  const pullHowColor = await pullHow.evaluate((el) => getComputedStyle(el).color);
+  const pullLimColor = await pullInk.locator('.ML__op-group:has(.ML__vlist-t)').first().evaluate((el) => getComputedStyle(el).color);
+  expect(pullInkColor).toBe(pullHowColor);
+  expect(pullLimColor).not.toBe(pullHowColor);
+  await pull.locator('.steps-sublist > .steps-item').first().locator(':scope > .steps-math .steps-ink').click();
+  await expect(pullHow).toHaveAttribute('aria-expanded', 'true'); // klik w podkrok nie zwija rodzica
+  await pullInk.click();
+  await expect(pullHow).toHaveAttribute('aria-expanded', 'false');
   // ciągłość koloru: przycisk „Pokaż, jak” dziedziczy kolor kawałka (licznik ≠ mianownik)
   const topHowColor = await how.evaluate((el) => getComputedStyle(el).color);
   const topPairColor = await pairs.first().evaluate((el) => getComputedStyle(el).color);
@@ -328,6 +353,18 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await how.click();
   await expect(how).toHaveAttribute('aria-expanded', 'false');
   await expect(sub.first()).toBeHidden();
+
+  // w kroku has-how-whole z funkcją trygonometryczną: lim czarne, ale cos zostaje fioletowy (nie łapie go reguła na lim)
+  await page.keyboard.press('Escape');
+  await page.locator('#calcExpr').fill('lim x→0 1/(1-cos(x))');
+  await page.locator('#calcExplainTip').click();
+  const trigStep = stepItem(page, 'Granice jednostronne są równe');
+  const trigInk = trigStep.locator(':scope > .steps-math .steps-ink');
+  const trigColor = await trigInk.evaluate((el) => getComputedStyle(el).color);
+  const trigLimColor = await trigInk.locator('.ML__op-group:has(.ML__vlist-t)').first().evaluate((el) => getComputedStyle(el).color);
+  const trigCosColor = await trigInk.locator('.ML__op-group:not(:has(.ML__vlist-t))').first().evaluate((el) => getComputedStyle(el).color);
+  expect(trigLimColor).not.toBe(trigColor);
+  expect(trigCosColor).toBe(trigColor);
 
   // dwa fragmenty z przerywaną linią (⟪…⟫) w jednym kroku dostają różne kolory pary (a ≠ b)
   await page.keyboard.press('Escape');
