@@ -49,3 +49,22 @@ Dodatkowe sprawdzenia:
 1. **Zostać na razie przy obecnym `PP-FormulaNet-S` (Apache-2.0)** — bez dokładania 30 MB słabego lub licencyjnie problematycznego modelu — i przejść do następnych usprawnień skanera (najpierw dociągnięcie ramki po „Zrób”).
 2. **Własne douczenie `PP-FormulaNet-S` (Apache-2.0)** na HME100K + MathWriting + polskich/europejskich próbkach pisma (dokładnie tak powstało Texo, tylko bez AGPL-3.0 i z polskimi `7`, `4`, `1` oraz `\lim`). Wymaga krótkiego treningu na GPU (np. Colab/RunPod).
 3. **W przyszłości: opcjonalny tryb serwerowy (wyłącznie opt-in za wyraźną zgodą użytkownika)** dla trudnego pisma ręcznego (duży model VLM/HMER), przy zachowaniu 100 % offline jako domyślnego trybu aplikacji.
+
+## 6. Pomysł Mateusza: dekodowanie z sensem matematycznym (triki kontekstowe przy odczycie)
+
+Zamiast ślepo brać pojedynczy najbardziej prawdopodobny znak z modelu (greedy decoding), można na etapie dekodowania i wyboru kandydata wykorzystać fakt, że **czytamy matematykę, a nie dowolne zdania**:
+
+1. **Wycinanie bezsensownych tokenów (maskowanie słownika i składni):**
+   - Zablokowanie w dekoderze egzotycznych lub niematematycznych tokenów LaTeX-a, których w szkolnych i studenckich zadaniach po prostu nie ma (np. rzadkie fonty literackie, znaki nieliczone przez kalkulator).
+   - Pilnowanie poprawnej składni LaTeX-a już w trakcie generowania: domykanie nawiasów i klamer, brak urwanych `\frac{a}` bez mianownika, brak nielogicznych złożeń operatorów (np. `+*`, `==`).
+2. **Kilka najlepszych kandydatów (beam search, np. top 3–5) + ocena naszym parserem:**
+   - Zamiast jednego ciągu model oddaje kilka najbardziej prawdopodobnych wersji odczytu (już wcześniejszy test pewności pokazał, że przy zjedzonej cyfrze w `9n` drugim kandydatem modelu była dokładnie brakująca cyfra).
+   - Odrzucenie lub obniżenie oceny kandydatom, których nasz własny parser (`latex-to-expr` / `smart-parser`) w ogóle nie potrafi złożyć w sensowne wyrażenie matematyczne.
+3. **Kontekst matematyczny dla mylonych par znaków:**
+   - **Spójność zmiennej w wyrażeniu:** jeśli reszta wzoru to granica po `n` (`\lim_{n\to\infty}`) albo wielomian ze zmienną `x`, a w jednym miejscu model waha się blisko 50/50 między `n` a `h`/`\eta` (albo `x` a `×`/`\chi`), kontekst przechyla szalę na zmienną pasującą do reszty wzoru.
+   - **Kontekst cyfra vs litera / funkcja:** w typowych parach mylonych w piśmie ręcznym (`l`/`1`, `O`/`0`, `S`/`5`, `z`/`2`, `t`/`+`, `x`/`×`) kontekst sąsiednich znaków mówi bardzo dużo (np. `sin(x)` zamiast `5in(x)` albo `s1n(x)`, `20` zamiast `2O`, wykładnik `n+1` zamiast `n t 1`).
+
+**Bezpieczniki (żeby „triki” pomagały, a nie psuły odczytów):**
+- **Interwencja wyłącznie przy wahaniu modelu** (mała różnica prawdopodobieństw między 1. a 2. kandydatem) — nigdy wbrew bardzo pewnej decyzji sieci, żeby nie „dopowiadać” zmyślonej matematyki.
+- **Szacunek dla wzorów wielozmiennych i fizycznych** (`2x + 3y = 10`, `a^2 + b^2 = c^2`, `F = m \cdot a`) — spójność zmiennej to lekki bonus w ocenie kandydatów, nie twardy zakaz drugiej litery.
+- **Twarda bramka pomiarowa:** każda reguła/maska musi realnie podnosić wynik na `zeszyt-mateusza` i `HME100K`, przy **0 regresjach** (i 0 nowych „cicho złych”) na druku `zestaw-listopad`.

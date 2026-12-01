@@ -19,7 +19,7 @@ Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`
   - Wyśrodkowana, przerywalna płynna zmiana szerokości dla `.scanner-hint` (zmiany komunikatów aparatu) oraz już widocznego `.toast` w `showToast`, ze sprzątaniem inline `style.width` po zakończeniu i pełnym poszanowaniem `prefers-reduced-motion: reduce`.
 - **Następne etapy (kolejność potwierdzona przez Mateusza):**
   1. **Klawiatura z nagrania Photomatha** — najpierw przeczytać `docs/superpowers/research/photomath-klawiatura-2026-12-01.md` (4 zakładki-chipy, czerwona kropka = warianty pod przytrzymaniem, szablony z polami, wynik na żywo, łagodny komunikat przy niepełnym zapisie).
-  2. **Pismo ręczne** — wybór drogi po raporcie `research/modele-reczne-2026-12-01.md` (własne douczenie `PP-FormulaNet-S` Apache-2.0 vs Texo vs bezpieczna dla prywatności hybryda opt-in).
+  2. **Pismo ręczne** — wybór drogi po raporcie `research/modele-reczne-2026-12-01.md` (własne douczenie `PP-FormulaNet-S` Apache-2.0 vs Texo vs bezpieczna dla prywatności hybryda opt-in) + **dekodowanie z sensem matematycznym** (§6 raportu: maskowanie bezsensownych tokenów/składni, beam search top 3–5 + ocena parserem, kontekst zmiennych i mylonych par tylko przy wahaniu modelu, z bramką 0 regresji na druku).
 
 ## Nowe (2026-12-01, v1.06.34): skaner — dociąganie ramki po „Zrób” i pomiar modeli pisma ręcznego
 - **Dociąganie ramki po „Zrób” (`js/scanner.js`, `styles.css`, `test/e2e/scanner-camera.spec.js`):**
