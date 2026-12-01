@@ -562,4 +562,71 @@ test.describe('podgląd kryje scenę', () => {
     await expect(page.locator('#calcExpr')).toHaveValue('3+3');
     expect(await page.evaluate(() => window.__reads)).toBe(1);
   });
+
+  test('animacje skanera: .is-reading podczas odczytu, krzyżyk gaśnie przy karcie, tło ramki nie mruga przy .is-caught', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+          g.fillStyle = '#000';
+          for (let x = 200; x < 440; x += 6) g.fillRect(x, 145, 2, 70);
+          g.fillRect(200, 179, 240, 2);
+        };
+        draw(); setInterval(draw, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      MATM0_OCR.read = () => new Promise((ok) => setTimeout(() => ok({ latex: '2+2', expr: '2+2', ms: 1 }), 500));
+    });
+    const frame = page.locator('.scanner-frame');
+    await expect(frame).toHaveClass(/is-reading/, { timeout: 4000 });
+    await expect(page.locator('.scanner-caught')).toBeVisible({ timeout: 6000 });
+    await expect(frame).not.toHaveClass(/is-reading/);
+    await expect(frame).toHaveClass(/is-caught/);
+    // błysk idzie po ::after, więc sama ramka i jej ciemne tło (box-shadow) mają stałe opacity 1
+    expect(await frame.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+    await expect(page.locator('.scanner-cross')).toHaveClass(/is-gone/);
+    await page.locator('.scanner-caught').getByRole('button', { name: 'Jeszcze raz' }).click();
+    await expect(page.locator('.scanner-cross')).not.toHaveClass(/is-gone/);
+  });
+
+  test('płynna szerokość .scanner-hint sprząta inline width, a reduced-motion wyłącza animacje skanera', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
+      window.__mode = 'small';
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = window.__mode === 'dark' ? '#101010' : '#fff'; g.fillRect(0, 0, 640, 360);
+          if (window.__mode === 'small') {
+            g.fillStyle = '#000';
+            for (let x = 260; x < 380; x += 6) g.fillRect(x, 173, 2, 14);
+            g.fillRect(260, 179, 120, 2);
+          }
+        };
+        draw(); setInterval(draw, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    const hint = page.locator('.scanner-hint');
+    await expect(hint).toHaveText('Podejdź bliżej', { timeout: 5000 });
+    // zmiana na dłuższy komunikat: pigułka przechodzi szerokością, a po 350 ms sprząta inline style.width
+    await page.evaluate(() => { window.__mode = 'dark'; });
+    await expect(hint).toHaveText('Za ciemno — włącz światło', { timeout: 4000 });
+    await page.waitForTimeout(350);
+    expect(await hint.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
+    // reduced motion: brak animacji linii skanu i dialogu
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.scanner-frame').evaluate((e) => e.classList.add('is-reading'));
+    expect(await page.locator('.scanner-scan').evaluate((e) => getComputedStyle(e, '::before').animationName)).toBe('none');
+    expect(await page.locator('dialog.scanner-dialog').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+  });
 });

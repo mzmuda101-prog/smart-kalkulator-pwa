@@ -503,8 +503,17 @@
             var t = String(text || '').replace(/\s+/g, ' ').trim();
             showToast('Skopiowano: ' + (t.length > 40 ? t.slice(0, 39) + '…' : t), 'success');
         }
+        var toastMorphTimer = null;
+        function _clearToastMorph() {
+            if (toastMorphTimer) { clearTimeout(toastMorphTimer); toastMorphTimer = null; }
+            toast.style.width = ''; toast.style.transition = ''; toast.classList.remove('is-morphing');
+        }
         function showToast(message, type, opts) {
             if (toastTimer) clearTimeout(toastTimer);
+            var wasShown = toast.classList.contains('show');
+            var canMorph = wasShown && !(_prefersReducedMotion && _prefersReducedMotion.matches);
+            var oldW = canMorph ? toast.getBoundingClientRect().width : 0;
+            _clearToastMorph();
             toast.className = 'toast ' + (type || '');
             var msgSpan = document.createElement('span');
             msgSpan.className = 'toast-msg';
@@ -524,17 +533,38 @@
                 actBtn.addEventListener('click', function(e) {
                     e.stopPropagation();
                     if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+                    _clearToastMorph();
                     toast.classList.remove('show');
                     opts.onAction();
                 }, { once: true });
                 toast.appendChild(actBtn);
                 toast.classList.add('has-action');
             }
-            // [EN] Force reflow to restart animation
-            void toast.offsetWidth;
-            toast.classList.add('show');
-            _positionToast();
+            if (canMorph && oldW) {
+                toast.classList.add('show');
+                _positionToast();
+                var rect = toast.getBoundingClientRect(), newW = rect.width;
+                if (newW && Math.abs(newW - oldW) >= 2 && rect.height <= 56) {
+                    toast.classList.add('is-morphing');
+                    toast.style.transition = 'none';
+                    toast.style.width = oldW + 'px';
+                    void toast.offsetWidth;
+                    toast.style.transition = 'transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), width 0.22s cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 0s';
+                    toast.style.width = newW + 'px';
+                    msgSpan.classList.add('is-swap');
+                    toastMorphTimer = setTimeout(function() {
+                        _clearToastMorph();
+                        msgSpan.classList.remove('is-swap');
+                    }, 250);
+                }
+            } else {
+                // [EN] Force reflow to restart animation
+                void toast.offsetWidth;
+                toast.classList.add('show');
+                _positionToast();
+            }
             toastTimer = setTimeout(function() {
+                _clearToastMorph();
                 toast.classList.remove('show');
                 toastTimer = null;
             }, (opts && opts.duration) || (hasAction ? 5000 : 2000));
