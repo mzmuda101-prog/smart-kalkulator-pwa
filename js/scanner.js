@@ -303,7 +303,7 @@
         const W = v.videoWidth, H = v.videoHeight, c = content(u);
         const cross = { x: (c.sw / 2 - c.x) / c.w, y: (c.sh / 2 - c.y) / c.h }; // krzyżyk = środek sceny, w ułamkach klatki
         const stats = win.__scannerAutoStats; // tylko testy: liczniki kosztownych kroków
-        if (diff >= A.STILL_DIFF) { st.stillSharp = null; st.detected = false; st.stillBuf = []; } // ruch: nowa seria
+        if (diff >= A.STILL_DIFF) { st.stillSharp = null; st.detected = false; st.stillBuf = []; if (st.hintKind === 'small') setHint(u, ''); } // ruch: nowa seria
         // ciężka praca tylko gdy łapacz może czytać i nic nie czyta; po „złapane”/pauzie/„locked” liczy się sam ruch
         const heavy = (cat.state === 'idle' || cat.state === 'reading') && !st.autoBusy;
         let sharp = true; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo)
@@ -318,7 +318,7 @@
             sharp = st.stillSharp;
         }
         const t = cat.tick({ diff, sharp, dark }), h = /** @type {Record<string, string[]>} */ (AUTO_HINTS)[t.hint];
-        if (h) setHint(u, h[0], h[1]); else if (OWN_HINT(st.hintKind)) setHint(u, '');
+        if (h) setHint(u, h[0], h[1]); else if (OWN_HINT(st.hintKind) && st.hintKind !== 'small') setHint(u, '');
         if (!t.read || !heavy) return; // nigdy drugiego odczytu przy odczycie w toku
         if (st.detected && st.snapRect) { autoRead(u); return; } // ta sama nieruchoma klatka: ramka już dociągnięta, bez ponownego wykrywania
         if (stats) stats.detect = (stats.detect || 0) + 1;
@@ -330,7 +330,8 @@
         if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
         const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
         if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
-        if (A.tooSmall(px)) { setHint(u, 'Podejdź bliżej', 'small'); cat.result({ error: 'za daleko' }); return; } // za mały w px: nie zapisujemy snapRect, więc zbliżenie od razu łapie
+        if (A.tooSmall(px)) { st.snapRect = null; st.stillBuf = []; cat.reset(); setHint(u, 'Podejdź bliżej', 'small'); return; } // za mały w px: czyści snapRect, bez pauzy 3 s (nie miga)
+        if (st.hintKind === 'small') setHint(u, '');
         const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
         if (!A.keepRect(st.snapRect, cross, diff, rect)) { st.snapRect = rect; st.stillBuf = []; } // hamulec: drobne drgnięcie nie przesuwa ramki; inny rozmiar/wzór → nowa ramka
         st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;

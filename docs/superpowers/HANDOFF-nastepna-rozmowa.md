@@ -1,7 +1,14 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.32)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.33)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Nowe (2026-12-01, v1.06.33): skaner w trudnych warunkach + baza pod zeszyt (100 % offline)
+- Projekt `specs/2026-12-01-skaner-trudne-warunki-design.md`, plan `plans/2026-12-01-skaner-trudne-warunki.md`, pomiar `research/trudne-warunki-2026-12-01.md`.
+- `js/formula-image.js`: mocniejsze wyrównanie cieni (`whitenBackground`: brak fałszywego negatywu przy cieniu i sąsiad liczony po jasności kafelka); `cleanPaper` usuwa niebieską kratkę i blade kropki tła bez halo na cieniu i bez ruszania ciemnej kropki mnożenia ani niebieskiego długopisu (w workerze + przy wykrywaniu w `js/scanner.js`); `deskew` prostuje wyraźne przechyły (≥ 4°).
+- `js/scanner-auto.js` + `js/scanner.js`: podpowiedź „Podejdź bliżej” (`SMALL_H = 28`, bez migania w pauzie) oraz naprawa zamrożonej ramki z nagrania iPhone'a (`2026-12-01-15-03-iphone-skaner.mp4`: `keepRect` z pokryciem IoU ≥ 0,85 i sprawdzaniem wystawania poza ramkę).
+- Pomiar: kratka `1 → 68/69` (0 cicho złych) i `2 → 55/58` (0 cicho złych); kropki `13 → 66/69` i `18 → 57/58` (0 cicho złych); cień granice `54 → 57/58` (0 cicho złych); `lis-noise` `68 (1 cicho zły) → 69/69 (0 cicho złych)`; czysty listopad `69/69`.
+- **Następny etap skanera (ustalone z Mateuszem):** pomiar lekkich modeli pisma ręcznego ONNX do przeglądarki offline (**Pix2Text MFR 1.5** int8, **Texo**, ew. **UniMERNet-tiny**) na notatkach Mateusza (`test/fixtures-local/zeszyt-mateusza/`, 10 PDF-ów, 16 wyciętych zadań w `crops/`) i otwartym zbiorze **HME100K** / **UniMER-Test HWE**. Tryb serwerowy tylko ewentualnie w przyszłości i wyłącznie za świadomą zgodą użytkownika.
 
 ## Nowe (2026-12-01): pomiar pewności znaków — decyzja „nie idziemy”
 - Sprawdzono podejście A (`scripts/formula-onnx/addscores.py` + `conf-bench.py`, raport `docs/superpowers/research/pewnosc-znakow-2026-12-01.md`).

@@ -14,7 +14,7 @@
     const FAIL_PAUSE = 3;      // tyle błędów / niezgodnych par, zanim się poddamy
     const PAUSE_MS = 3000;
     const BRAKE_MARGIN = 0.1;  // krzyżyk może wyjść o 10% poza starą ramkę
-    const KEEP_IOU = 0.7;      // hamulec trzyma starą ramkę tylko, gdy nowy prostokąt pokrywa się z nią w >= 70% (inny wzór → nowa ramka)
+    const KEEP_IOU = 0.85;     // hamulec trzyma starą ramkę tylko przy dużym pokryciu (drobne drgnięcie, nie szerszy/wyższy wzór)
     const EDGE_PX = 4;
     const SMALL_H = 28;        // minimalna wysokość wzoru w px kadru wideo (poniżej: cyfry/stopnie giną → „Podejdź bliżej”)
 
@@ -41,6 +41,9 @@
         const mx = old.w * BRAKE_MARGIN, my = old.h * BRAKE_MARGIN;
         if (!(cross.x >= old.x - mx && cross.x <= old.x + old.w + mx && cross.y >= old.y - my && cross.y <= old.y + old.h + my)) return false;
         if (next) {
+            // nowy wzór wystający poza starą ramkę (> 8%) nigdy nie może zostać przez nią przycięty
+            const ox = old.w * 0.08, oy = old.h * 0.08;
+            if (next.x < old.x - ox || next.x + next.w > old.x + old.w + ox || next.y < old.y - oy || next.y + next.h > old.y + old.h + oy) return false;
             const ix = Math.max(0, Math.min(old.x + old.w, next.x + next.w) - Math.max(old.x, next.x));
             const iy = Math.max(0, Math.min(old.y + old.h, next.y + next.h) - Math.max(old.y, next.y));
             const inter = ix * iy, uni = old.w * old.h + next.w * next.h - inter;

@@ -66,4 +66,41 @@ Notatki odręczne (`zeszyt-mateusza`, 16): 0/16 dokładnych (ten sam sufit `PP-F
   - `lis-rot6`: mediana **2,1 ms**, p90 **5,0 ms**, max **21,8 ms** (budżet ≤ 60 ms),
   - `lis-grid` / `shadow` / `dots`: mediana **0,9–1,1 ms**, max **3,9 ms**.
 
+## 5. Końcowa bramka regresji (wszystkie 10 dotychczasowych + 5 nowych poziomów, `WEAKCHECK=1`)
+
+### Zestaw listopad 2026 (69): v1.06.32 → v1.06.33
+| poziom | v1.06.32 (ok / bł / cichoZłe) | v1.06.33 (ok / niepD / bł / cichoZłe) | uwaga |
+|---|---:|---:|---|
+| clean | 69 / 0 / 0 | **69** / 0 / 0 / **0** | bez zmian |
+| blur08 | 41 / 0 / 0 | **41** / 27 / 0 / **0** | bez zmian |
+| blur15 | 0 / 7 / 0 (33 dobrze) | **0** / 36 / 3 / **0** | +3 dobrze (33 → 36), błędy 7 → 3 |
+| jpeg60 | 65 / 1 / 1 | **66** / 1 / 1 / **1** | +1 ok |
+| jpeg30 | 67 / 1 / 0 | **67** / 0 / 1 / **0** | bez zmian |
+| down2 | 36 / 1 / 0 | **35** / 25 / 2 / **0** | 0 cicho złych |
+| down3 | 0 / 9 / 0 | **0** / 19 / 12 / **0** | 0 cicho złych |
+| noise | 68 / 0 / **1** | **69** / 0 / 0 / **0** | cicho złe `9n` zniknęło (1 → 0) |
+| dark | 68 / 0 / 0 | **68** / 1 / 0 / **0** | bez zmian |
+| phone | 37 / 1 / 0 | **35** / 25 / 2 / **0** | 0 cicho złych |
+| **rot6 (nowy)** | 64 / 1 / 2 | **65** / 2 / 0 / **0** | błędy 1 → 0, cicho złe 2 → 0 |
+| **persp (nowy)** | 68 / 0 / 1 | **68** / 0 / 0 / **1** | próg deskew 4° (bez zmiękczania 3°) |
+| **shadow (nowy)** | 66 / 1 / 0 | **67** / 0 / 0 / **1** (`9n`) | błędy 1 → 0 |
+| **grid (nowy)** | 1 / 33 / 8 | **68** / 1 / 0 / **0** | 1 → 69 dobrze, 0 cicho złych |
+| **dots (nowy)** | 13 / 27 / 21 | **66** / 0 / 0 / **3** | 13 → 66 dobrze, cicho złe 21 → 3 |
+
+Suma cicho złych na 10 dotychczasowych poziomach realistycznych listopad: **2 → 1** (poprawa na `noise`).
+
+### Granice 2026 (58): v1.06.32 → v1.06.33 (kluczowe i nowe poziomy)
+| poziom | v1.06.32 (ok / bł / cichoZłe) | v1.06.33 (ok / niepD / bł / cichoZłe) |
+|---|---:|---:|
+| clean | 56 / 0 / 0 | **56** / 0 / 0 / **0** |
+| blur08 | 30 / 1 / 0 | **30** / 23 / 1 / **0** |
+| down2 | 28 / 0 / 0 | **28** / 21 / 0 / **0** |
+| phone | 29 / 2 / 0 | **29** / 24 / 1 / **0** |
+| **rot6 (nowy)** | 52 / 1 / 0 | **52** / 3 / 0 / **1** |
+| **persp (nowy)** | 54 / 0 / 1 | **54** / 0 / 0 / **1** |
+| **shadow (nowy)** | 54 / 0 / 2 | **57** / 0 / 0 / **0** |
+| **grid (nowy)** | 2 / 29 / 8 | **55** / 0 / 0 / **0** |
+| **dots (nowy)** | 18 / 24 / 8 | **57** / 0 / 1 / **0** |
+
+
 

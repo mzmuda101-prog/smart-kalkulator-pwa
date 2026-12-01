@@ -31,6 +31,10 @@ ok('keepRect margines 10%', A.keepRect(R, { x: 85, y: 125 }, 3) === true);
 // nagranie 2026-12-01-15-03: powolne przesunięcie na inny wzór (cross nadal w środku, diff < MOVE_BIG), ale nowy rect ma inny rozmiar → aktualizujemy ramkę!
 ok('keepRect inny rozmiar wzoru (next) → false', A.keepRect(R, { x: 200, y: 125 }, 3, { x: 80, y: 90, w: 280, h: 75 }) === false);
 ok('keepRect ten sam wzór (drobne drgnięcie next) → true', A.keepRect(R, { x: 200, y: 125 }, 3, { x: 103, y: 99, w: 196, h: 51 }) === true);
+// dokładne proporcje z nagrania iPhone 2026-12-01-15-03 (IoU 0.775 i 0.746): szerszy 4(a) i wyższy 3(b) nie mogą zostać przycięte
+const R3c = { x: 360, y: 1376, w: 434, h: 91 };
+ok('keepRect nagranie 3c→4a (szerszy o 29%) → false', A.keepRect(R3c, { x: 577, y: 1421 }, 3, { x: 297, y: 1376, w: 560, h: 91 }) === false);
+ok('keepRect nagranie 3c→3b (wyższy o 34%) → false', A.keepRect(R3c, { x: 577, y: 1421 }, 3, { x: 360, y: 1360, w: 434, h: 122 }) === false);
 
 // tooSmall („Podejdź bliżej”)
 ok('SMALL_H jest liczbą dodatnią', typeof A.SMALL_H === 'number' && A.SMALL_H >= 20, A.SMALL_H);
