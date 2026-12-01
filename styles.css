@@ -5982,6 +5982,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     margin: 0; padding: 0; border: 0;
     inline-size: 100vw; max-inline-size: none; block-size: 100dvh; max-block-size: none;
     background: var(--bg); color: var(--text);
+    /* iOS: chwila bezruchu przy szczypaniu/przeciąganiu = przytrzymanie, które zaznaczało całe okno na niebiesko (zgłoszenie 2026-12-01) */
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 .scanner-dialog[open] {
     display: flex; flex-direction: column;

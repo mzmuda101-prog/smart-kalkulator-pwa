@@ -929,6 +929,12 @@ test.describe('stuknij we wzór', () => {
     expect(await page.evaluate(() => window.__calls)).toBe(0);
   });
 
+  test('okno skanera nie daje się zaznaczyć (iOS: przytrzymanie przy szczypaniu malowało całe okno na niebiesko)', async ({ page }) => {
+    const { dlg } = await openScanner(page);
+    const s = await dlg.evaluate((e) => { const c = getComputedStyle(e); return c.userSelect || c.webkitUserSelect; });
+    expect(s).toBe('none');
+  });
+
   test('stuknięcie w puste miejsce: podpowiedź, bez odczytu', async ({ page }) => {
     await openScanner(page);
     const t = await threeFormulas(page);
