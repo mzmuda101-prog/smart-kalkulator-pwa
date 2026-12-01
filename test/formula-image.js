@@ -381,6 +381,16 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('karta: ramka tylko na wzorze pod palcem', r && r.y > 120 && r.y + r.h < 180, r);
     ok('karta: krótka pionowa kreska wzoru (|x|) zostaje', (() => { const q = blank(400, 300); rect(q, 100, 140, 3, 30); rect(q, 110, 145, 80, 20); const b = findFormulaAt(q, 150, 155); return b && b.x <= 100; })());
 }
+// ciasno złożone zadania (zgłoszenie 2026-12-01): przerwy ~11% między liniami — (e) osobno od skrawków (d) i (f) przy brzegach
+{
+    const im = blank(300, 122); rect(im, 40, 0, 200, 26); rect(im, 30, 33, 240, 68); rect(im, 140, 109, 10, 13); // przerwy 7 i 8 px przy linii 68 px
+    const c = lineCandidates(im);
+    ok('ciasno: pierwsza kandydatka to sama środkowa linia', px(c[0], 150, 10) === 255 && px(c[0], 100, 60) === 0 && px(c[0], 145, 115) === 255);
+    // licznik „x” nad przechyloną (grubą) kreską ułamka: mały kawałek wewnątrz kadru wraca do ułamka, nie znika
+    const r = blank(200, 80); rect(r, 95, 8, 12, 10); rect(r, 40, 24, 130, 12); rect(r, 50, 40, 110, 30);
+    const cr = lineCandidates(r);
+    ok('rot6: licznik zostaje z ułamkiem', cr.length === 1 && px(cr[0], 100, 12) === 0, cr.length);
+}
 // edgeCut: które boki dotykają brzegu okna (detectFormulaAt w skanerze poszerza wtedy okno)
 {
     const e = edgeCut({ x: 0, y: 10, w: 50, h: 30 }, 100, 40);

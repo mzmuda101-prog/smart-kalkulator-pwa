@@ -717,7 +717,20 @@
         ctx.drawImage(bmp, 0, 0, u.canvas.width, u.canvas.height);
         bmp.close();
         leavePdf(u); stopCamera(u); st.shot = false; setHint(u, ''); setMode(u, 'file'); u.video.hidden = true;
+        const restoring = !!st.restore;
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
+        if (!restoring) snapFirstFrame(u);
+    }
+
+    /** Pierwsza ramka na zdjęciu dociągnięta do wzoru przy środku (zgłoszenie 2026-12-01: domyślna ramka obejmowała nagłówek
+     * i pół ułamka). Bez odczytu — czyta „Odczytaj” albo stuknięcie. Nic pod środkiem, kawałek tekstu za wąski na wzór
+     * albo blok wyższy niż dwie domyślne ramki (cała karta) = zostaje domyślna. */
+    function snapFirstFrame(/** @type {NonNullable<typeof ui>} */ u) {
+        const c = content(u), f = st.f;
+        if (c.w / c.h >= 1.9 || (f.w >= 0.999 && f.h >= 0.999)) return; // już przycięty wzór: defaultFrame bierze cały obraz
+        const box = detectFormulaAt(u.canvas, f.x + f.w / 2, f.y + f.h / 2);
+        if (!box || box.w * c.w < 1.6 * box.h * c.h || box.h > 2 * f.h) return;
+        st.f = box; clampFrame(st.f, c); layout(u);
     }
 
     /** Obszar strony PDF (ułamki obrazu) wyrenderowany w skali `scale` × viewport bazowy → canvas (białe tło). */

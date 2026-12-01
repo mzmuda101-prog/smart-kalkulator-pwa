@@ -919,6 +919,16 @@ test.describe('stuknij we wzór', () => {
     await expect(page.locator('#calcExpr')).toHaveValue('x1');
   });
 
+  test('zdjęcie z galerii: pierwsza ramka od razu na wzorze przy środku, bez odczytu', async ({ page }) => {
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await mockRead(page);
+    await pickFile(page, Buffer.from(t.png));
+    const f = await scan(page, () => window.MATM0_SCANNER._frame());
+    for (const k of ['x', 'y', 'w', 'h']) expect(Math.abs(f[k] - t.mid[k])).toBeLessThan(0.05);
+    expect(await page.evaluate(() => window.__calls)).toBe(0);
+  });
+
   test('stuknięcie w puste miejsce: podpowiedź, bez odczytu', async ({ page }) => {
     await openScanner(page);
     const t = await threeFormulas(page);
