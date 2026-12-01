@@ -1,0 +1,42 @@
+# Skaner w trudnych warunkach + baza pod zeszyt — pomiar (2026-12-01)
+
+Spec: `docs/superpowers/specs/2026-12-01-skaner-trudne-warunki-design.md`
+Plan: `docs/superpowers/plans/2026-12-01-skaner-trudne-warunki.md`
+
+Nowe deterministyczne poziomy w `scripts/formula-onnx/degrade.py`:
+- `rot6`: obrót ±6° na białym rozszerzonym płótnie,
+- `persp`: zwężenie góry o 6 % bezpośrednio na wycinku + obrót ±3°,
+- `shadow`: mocny ukośny cień (spadek do ~0,42 po jednej stronie) + ciepłe światło lampy + szum σ = 3,
+- `grid`: niebieska kratka zeszytowa RGB `(170, 200, 235)` co 20 px,
+- `dots`: kremowe tło `(248, 246, 238)` + jasnoszare kropki `(195, 193, 186)` co 18 px, promień 1,5 px.
+
+Lokalny zestaw odręczny (poza gitem): `test/fixtures-local/zeszyt-mateusza/crops/` — 16 zadań (`1a..4f`) z `05_Przygotowanie_do_kolokwium_1.pdf` (kremowy papier w kropki, czarne pismo ręczne Mateusza), wzorzec `test/fixtures-local/zeszyt-mateusza/zestaw.json`.
+
+## 1. Diagnoza nagrania iPhone'a (`2026-12-01-15-03-iphone-skaner.mp4`)
+- Na klatkach 06–17 s ramka ma **co do piksela identyczne współrzędne** (`x=360..794, y=1376..1467`, `434×91` na 1290×2796) mimo powolnego przesuwania telefonu między wzorami `3(c)` → `4(a)` → `3(d)` → `3(b)`.
+- Przyczyna (bug w `keepRect` w `js/scanner-auto.js`): `cross` to zawsze środek sceny, a przy powolnym ruchu po białej stronie `diff < MOVE_BIG` (25), więc `keepRect(st.snapRect, cross, diff)` zwracało zawsze `true` i zamrażało rozmiar pierwszego wzoru (`3(c)`), ucinając prawy brzeg szerszego `4(a)` oraz górę i dół wyższego `3(b)`.
+- Naprawa: `keepRect` w Task 4 dostaje także nowo wykryty prostokąt `next` i trzyma starą ramkę tylko, gdy pokrycie IoU ≥ 0,70 (ten sam wzór, drobne drgnięcie).
+- Wysokości czystych wycinków PDF 2×: min 40 px (listopad), min 41 px (granice), nagrania iPhone'a 23:22: 54–105 px → próg `SMALL_H = 28` px bezpiecznie odrzuca za daleki kadr bez blokowania normalnych zdjęć.
+
+## 2. Baseline — stan wyjściowy (v1.06.32, `WEAKCHECK=1`, kod apki)
+
+### Zestaw listopad 2026 (69)
+| poziom | dobrze od razu | niepewne dobre | niepewne złe | błąd | cicho złe | n |
+|---|---:|---:|---:|---:|---:|---:|
+| rot6 | 64 | 2 | 0 | 1 | 2 | 69 |
+| persp | 68 | 0 | 0 | 0 | 1 | 69 |
+| shadow | 66 | 1 | 1 | 1 | 0 | 69 |
+| grid | 1 | 4 | 23 | 33 | 8 | 69 |
+| dots | 13 | 0 | 8 | 27 | 21 | 69 |
+
+### Granice 2026 (58)
+| poziom | dobrze od razu | niepewne dobre | niepewne złe | błąd | cicho złe | n |
+|---|---:|---:|---:|---:|---:|---:|
+| rot6 | 52 | 2 | 3 | 1 | 0 | 58 |
+| persp | 54 | 0 | 3 | 0 | 1 | 58 |
+| shadow | 54 | 1 | 1 | 0 | 2 | 58 |
+| grid | 2 | 4 | 15 | 29 | 8 | 58 |
+| dots | 18 | 0 | 8 | 24 | 8 | 58 |
+
+### Notatki odręczne Mateusza (`zeszyt-mateusza`, 16 zadań na papierze w kropki)
+- v1.06.32: **0/16** od razu dobrze, 0 niepewnych dobrych, 8 niepewnych złych, 6 błędów, **2 cicho złe** (`1c`, `3d`).

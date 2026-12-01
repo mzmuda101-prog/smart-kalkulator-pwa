@@ -8,9 +8,10 @@ import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname), repo = path.resolve(here, '../..');
 const [pdf, work, ref, ...rest] = process.argv.slice(2);
 if (!ref) { console.error('Użycie: degrade-bench.mjs <pdf> <folder> <wzorzec.json> [poziomy…]'); process.exit(2); }
-const REALISTIC = ['clean', 'blur08', 'blur15', 'jpeg60', 'jpeg30', 'down2', 'down3', 'noise', 'dark', 'phone'];
+const REALISTIC = ['clean', 'blur08', 'blur15', 'jpeg60', 'jpeg30', 'down2', 'down3', 'noise', 'dark', 'phone', 'rot6', 'persp', 'shadow', 'grid', 'dots'];
+const HARD_NEW = ['rot6', 'persp', 'shadow', 'grid', 'dots'];
 const ALL = ['clean', 'blur08', 'blur15', 'blur25', 'jpeg60', 'jpeg30', 'jpeg15', 'down2', 'down3', 'down4', 'noise', 'dark', 'phone'];
-const levels = rest.length ? rest : ALL;
+const levels = rest.length ? rest.flatMap((a) => (a === '--new' ? HARD_NEW : a === '--all' ? [...ALL, ...HARD_NEW] : [a])) : ALL;
 const py = path.join(process.env.HOME, '.venvs/paddle-onnx/bin/python');
 const run = (cmd, a) => execFileSync(cmd, a, { stdio: ['ignore', 'inherit', 'inherit'] });
 fs.mkdirSync(work, { recursive: true });
