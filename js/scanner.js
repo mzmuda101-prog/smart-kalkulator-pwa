@@ -277,8 +277,7 @@
             const auto = have && typeof win.matm0ScannerAuto === 'function' ? !!win.matm0ScannerAuto() && !!win.MATM0_SCAUTO : false;
             st.catcher = auto ? win.MATM0_SCAUTO.createCatcher(() => performance.now()) : null; u.cross.hidden = !auto;
             u.shoot.disabled = false; u.shoot.focus();
-            const probe = document.createElement('canvas'); probe.width = 64; probe.height = 36;
-            const pctx = /** @type {CanvasRenderingContext2D} */ (probe.getContext('2d', { willReadFrequently: true }));
+            const pctx = win.MATM0_SCAUTO.thumbCtx(64, 36); // uśrednia przy zmniejszaniu (WebKit), inaczej szum = „ruch”
             st.timer = setInterval(() => {
                 if (st.source?.el !== u.video) return;
                 pctx.drawImage(u.video, 0, 0, 64, 36);
@@ -701,6 +700,7 @@
         const k = Math.min(1, MAX_DISPLAY / Math.max(bmp.width, bmp.height));
         u.canvas.width = Math.max(1, Math.round(bmp.width * k)); u.canvas.height = Math.max(1, Math.round(bmp.height * k));
         const ctx = /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d'));
+        ctx.imageSmoothingQuality = 'high'; // WebKit: bez tego duże zdjęcie zmniejszane bez uśredniania (schodki, szum)
         ctx.drawImage(bmp, 0, 0, u.canvas.width, u.canvas.height);
         bmp.close();
         leavePdf(u); stopCamera(u); st.shot = false; setHint(u, ''); setMode(u, 'file'); u.video.hidden = true;

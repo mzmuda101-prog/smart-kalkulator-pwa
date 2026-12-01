@@ -151,7 +151,16 @@
         };
     }
 
-    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, EDGE_PX, lumaThumb, frameDiff, keepRect, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher };
+    /** Płótno do miniatur: WebKit (iPhone) bez imageSmoothingQuality='high' zmniejsza bez uśredniania (bierze pojedyncze
+     * piksele), więc szum aparatu wyglądał jak ruch i „łap sam” nigdy nie widział stojącego obrazu (nagranie 2026-11-30). */
+    function thumbCtx(/** @type {number} */ w, /** @type {number} */ h) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
+        ctx.imageSmoothingQuality = 'high';
+        return ctx;
+    }
+
+    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, EDGE_PX, lumaThumb, frameDiff, keepRect, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher, thumbCtx };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SCAUTO = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
