@@ -1,12 +1,14 @@
 // Trafienia: odczyt modelu → tłumacz → czy to TO SAMO zadanie co we wzorcu (ta sama zmienna i cel,
 // to samo wyrażenie w 6 punktach) i czy kalkulator je rozwiązuje.
-// Użycie: node score.js <repo> <wyniki.json> [<wzorzec.json>] [-v] [--json <plik>]  (--json: liczniki do pliku)
+// Użycie: node score.js <repo> <wyniki.json> [<wzorzec.json>] [-v] [--json <plik>] [--cats <plik>]  (--json: liczniki do pliku)
 //   wzorzec domyślnie test/limits-zestaw.json (58, granice); PDF listopad: test/limits-zestaw-listopad.json (69)
 // Kategorie: dobrze od razu / niepewne (do pola po stuknięciu) / błąd odczytu / CICHO ZŁE (pewny, a inny wzór).
 'use strict';
 const path = require('path');
 const jsonAt = process.argv.indexOf('--json'), jsonOut = jsonAt > 0 ? process.argv[jsonAt + 1] : null;
-const args = process.argv.slice(2).filter((a, i, all) => a !== '-v' && a !== '--json' && all[i - 1] !== '--json');
+// --cats <plik>: per wzór { same, error, trUnsure (tłumacz bez reguły „suspect”), trCheck } — dla conf-bench.py
+const catsAt = process.argv.indexOf('--cats'), catsOut = catsAt > 0 ? process.argv[catsAt + 1] : null, cats = {};
+const args = process.argv.slice(2).filter((a, i, all) => a !== '-v' && a !== '--json' && a !== '--cats' && all[i - 1] !== '--json' && all[i - 1] !== '--cats');
 const [repo, file, zfile] = args;
 const verbose = process.argv.includes('-v');
 const S = require(path.join(repo, 'js/math-steps.js'));
@@ -47,6 +49,7 @@ for (const z of zestaw) {
     else if (tr.uncertain || r.uncertain) (same ? cat.niepewneDobre : cat.niepewneZle).push(line);
     else if (same) cat.ok.push(line);
     else cat.cichoZle.push(line);
+    cats[z.id] = { same, error: !tr.expr, trUnsure: !!tr.uncertain && tr.check !== 'suspect', trCheck: tr.check || '' };
     if (same) { const run = S.run(tr.expr); if (run && run.text !== 'Jeszcze tego nie rozwiążę') solved++; }
 }
 const n = zestaw.length;
@@ -54,3 +57,4 @@ console.log(`${path.basename(file)}: od razu dobrze ${cat.ok.length}/${n}, niepe
     + ` (dobre ${cat.niepewneDobre.length}), błędy ${cat.blad.length}, CICHO ZŁE ${cat.cichoZle.length}; dobrze odczytane i rozwiązane ${solved}`);
 if (verbose) for (const k of ['cichoZle', 'niepewneZle', 'niepewneDobre', 'blad']) cat[k].forEach((l) => console.log(`  [${k}] ${l}`));
 if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify({ ok: cat.ok.length, niepewneDobre: cat.niepewneDobre.length, niepewneZle: cat.niepewneZle.length, blad: cat.blad.length, cichoZle: cat.cichoZle.length, n, solved, cichoZleLista: cat.cichoZle }));
+if (catsOut) require('fs').writeFileSync(catsOut, JSON.stringify(cats));

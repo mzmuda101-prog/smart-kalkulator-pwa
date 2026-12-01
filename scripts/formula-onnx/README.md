@@ -38,3 +38,10 @@ Test na wydruku (pliki w `test/fixtures-local/`, poza gitem):
 `node degrade-bench.mjs <pdf> <folder> <wzorzec.json> [poziomy…]` (przy `npm run dev`) robi wycinki środkowe (tap-bench), psuje, czyta kodem apki
 i wypisuje tabelę (`<folder>/summary.json`); kod 1, gdy są cicho złe na poziomie realistycznym. `score.js … --json <plik>` zapisuje liczniki;
 `WEAKCHECK=1` trafia do `MATM0_OCR.read`. Wyniki: `docs/superpowers/research/pomiar-zepsute-2026-11-30.md`.
+
+## Pewność znaków (2026-12-01, pomiar — nie wpięte do budowy)
+- `addscores.py wej.onnx wyj.onnx` — dokłada w pętli `Loop` przy jedynym `ArgMax` gałąź `Softmax` → `TopK(2)` (wyjścia
+  `scores` float32 `[tokeny, 2]` i `alt` int64 `[tokeny]`, 1:1 z `fetch_name_0`, tokeny startowe dostają `(1, 0)`).
+- `conf-bench.py ident <stary.onnx> <nowy.onnx> <folder>…` — sprawdzenie tożsamości tokenów (Python ORT).
+- `conf-bench.py gate <repo> <wzorzec.json> <res.json>…` — ocena jak `score.js` (`--cats`) i bramka dla progów 0.3…0.95.
+- Wyniki i decyzja („nie idziemy”, zostaje model v1 i filtr z v1.06.32): `docs/superpowers/research/pewnosc-znakow-2026-12-01.md`.
