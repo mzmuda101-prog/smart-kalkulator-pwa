@@ -838,7 +838,7 @@
     /** Jedno miejsce na ostrzeżenia o niepewnym odczycie (okno odczytu i karta złapanego wzoru). */
     function unsureText(/** @type {boolean} */ cut, /** @type {boolean} */ other, /** @type {string} */ check) {
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
-        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'enhance' ? 'Obraz słaby — sprawdź odczyt:' : check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
+        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
     }
     const unsureLabel = (/** @type {boolean} */ checking) => checking ? 'Wstaw i sprawdź' : 'Wstaw i popraw';
 

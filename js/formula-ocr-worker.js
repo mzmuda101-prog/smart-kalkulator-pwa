@@ -1,6 +1,6 @@
 // @ts-check
 // Worker odczytu wzoru (moduł ES): onnxruntime-web + model FormulaNet. Nie dotyka DOM-u.
-// Wiadomości: {type:'init', parts:ArrayBuffer[]} -> {type:'ready'}; {type:'read', id, img, debug?, enhance?} -> {id, result}|{id, error}.
+// Wiadomości: {type:'init', parts:ArrayBuffer[]} -> {type:'ready'}; {type:'read', id, img, debug?, weakCheck?} -> {id, result}|{id, error}.
 import * as ort from '../vendor/onnxruntime-web/ort.wasm.min.mjs';
 
 /** @type {Promise<any>|null} */
@@ -66,8 +66,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                 result = { ...result, uncertain: true, check: 'root' };
             // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.
             // Bez dodatkowego odczytu: drugi odczyt poprawionego obrazu nie dawał zysku (model myli się tak samo), reguła — tak.
-            if (m.enhance !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(g.MATM0_FIMG.inkBlur(cands[0]), result.expr))
-                result = { ...result, uncertain: true, check: 'enhance' };
+            if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(g.MATM0_FIMG.inkBlur(cands[0]), result.expr))
+                result = { ...result, uncertain: true, check: 'weak' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model
             else self.postMessage({ id: m.id, result });

@@ -328,12 +328,12 @@ Zgodność na czystych wycinkach kosztuje ok na clean (np. `both` zgadza się ty
    Sama „lim x→1” bez wyrażenia = błąd (9e jpeg30).
 2. **Stopień pierwiastka zgubiony przy ponownym odczycie** (`rootLost`, worker, `check: 'root'`): wcześniejszy odczyt tego wycinka
    miał `\sqrt[4]` / nawias stopnia, a wynik ponownej próby już nie (granice 2f clean, 5d, listopad 5g down2, 9e blur08).
-3. **Słaby obraz** (`inkBlur` = wariancja laplasjanu prostokąta tuszu, `check: 'enhance'`, tekst „Obraz słaby — sprawdź odczyt:”):
+3. **Słaby obraz** (`inkBlur` = wariancja laplasjanu prostokąta tuszu, `check: 'weak'`, tekst „Obraz słaby — sprawdź odczyt:”):
    < 1000 (blur15, down3: czyste ≥ 7341) — każdy pewny odczyt do sprawdzenia; < 5500 (blur08, down2, phone ≤ 4867) — pewny odczyt
    z `sqrt` do sprawdzenia (model gubi mały stopień ∛/∜). Wysokość wzoru nie rozdziela poziomów (czyste od 33 px) — nie używana.
 
-### Pomiar kodem apki (`degrade-bench`, ENHANCE=1 = z filtrem słabego obrazu; ENHANCE=0 = tylko 1 i 2)
-Zestaw listopad 2026 (69), ENHANCE=1:
+### Pomiar kodem apki (`degrade-bench`, WEAKCHECK=1 = z filtrem słabego obrazu; WEAKCHECK=0 = tylko 1 i 2)
+Zestaw listopad 2026 (69), WEAKCHECK=1:
 | poziom | dobrze od razu | niepewne dobre | niepewne złe | błąd | cicho złe | n |
 |---|---|---|---|---|---|---|
 | clean | 69 | 0 | 0 | 0 | 0 | 69 |
@@ -350,7 +350,7 @@ Zestaw listopad 2026 (69), ENHANCE=1:
 | dark | 68 | 1 | 0 | 0 | 0 | 69 |
 | phone | 37 | 25 | 6 | 1 | 0 | 69 |
 
-Granice 2026 (58), ENHANCE=1:
+Granice 2026 (58), WEAKCHECK=1:
 | poziom | dobrze od razu | niepewne dobre | niepewne złe | błąd | cicho złe | n |
 |---|---|---|---|---|---|---|
 | clean | 56 | 0 | 2 | 0 | 0 | 58 |
@@ -367,20 +367,51 @@ Granice 2026 (58), ENHANCE=1:
 | dark | 55 | 0 | 3 | 0 | 0 | 58 |
 | phone | 29 | 22 | 5 | 2 | 0 | 58 |
 
-ENHANCE=0 (tylko reguły 1–2), cicho złe na realistycznych: listopad blur15 27, jpeg60 1, down2 1, down3 37, noise 1, phone 3;
+WEAKCHECK=0 (tylko reguły 1–2), cicho złe na realistycznych: listopad blur15 27, jpeg60 1, down2 1, down3 37, noise 1, phone 3;
 granice blur15 21, down2 4, down3 34, phone 3; clean listopad 69 ok, granice 56 ok + 0 cicho złych.
 
 Miarka (`score.js`): przy ±∞ drugi zestaw punktów bliżej zera — granice 6h (wykładnik n²) przepełniał liczby i był liczony jako
 cicho zły, choć odczyt jest dobry (teraz ok, 56/58 na clean). Liczy też `uncertain` z workera (wcześniej tylko z tłumacza).
 
-### Wynik bramki
-Cicho złe na realistycznych: listopad 79 → 2, granice 88 → 0 (przed: tabele z pierwszej części tego pliku, granice ze starą miarką — część to 6h). Czysty listopad 69/69,
-te same `expr` (żaden czysty wycinek nie jest słaby, reguły na nich nie strzelają); czyste granice 55 → 56 ok (6h), 2 → 0 cicho złych.
+### Wynik bramki (przed i po tą samą miarką)
+„Przed” = kod sprzed filtra (ef1ddb9, osobna kopia) przeczytany na nowo tymi samymi wycinkami i oceniony nową miarką (`score.js` z tego
+zadania, tłumacz z ef1ddb9). Cicho złe na poziomach realistycznych, przed → po (WEAKCHECK=1):
+
+| poziom | listopad | granice |
+|---|---|---|
+| clean | 0 → 0 | 1 → 0 (2f) |
+| blur08 | 1 → 0 | 2 → 0 |
+| blur15 | 27 → 0 | 21 → 0 |
+| jpeg60 | 2 → **1** | 2 → 0 |
+| jpeg30 | 0 → 0 | 1 → 0 |
+| down2 | 4 → 0 | 9 → 0 |
+| down3 | 38 → 0 | 36 → 0 |
+| noise | 2 → **1** | 2 → 0 |
+| dark | 0 → 0 | 2 → 0 |
+| phone | 5 → 0 | 4 → 0 |
+| razem | 79 → 2 | 80 → 0 |
+
+Ok na clean: listopad 69 → 69 (te same `expr`), granice 56 → 56. Ciężkie (tylko raport): listopad blur25 9 → 0, jpeg15 1 → 0,
+down4 34 → 0; granice blur25 2 → 0, jpeg15 4 → 2, down4 20 → 0.
 **Zostają 2:** listopad 9n na jpeg60 i noise — `∜(x+1)` zamiast `∜(x+13)`: obraz ostry (inkBlur ok. 14 000), wszystkie warianty obrazu
 czytają tak samo, zapis wygląda normalnie. Do złapania tylko pewnością modelu (prawdopodobieństwa tokenów = nowy eksport modelu)
 albo zgodnością dla każdego ∛/∜, która na czystych kosztuje 1–7 dobrych odczytów. Koszt filtra: na blur08/down2/phone część dobrych
 odczytów przechodzi w „sprawdź” (np. listopad blur08 67 → 41 ok + 27 niepewnych dobrych).
 
-Uwaga: progi ostrości są dla skali wycinka z PDF w 2x (kreska 1–2 px). Zdjęcie z aparatu w większej rozdzielczości ma niższy inkBlur
-przy tej samej ostrości (2x powiększenie czystego: mediana ok. 1000) — więcej „Obraz słaby — sprawdź”. Próby normalizacji (do wysokości
-wzoru, grubości kreski, skali modelu, wysokości znaków) psuły rozdzielenie; progi stroić na nagraniach aparatem.
+### Skala obrazu a próg ostrości (przegląd, runda 1)
+`inkBlur` (wariancja laplasjanu) zależy od skali: ten sam ostry wzór powiększony dwuliniowo wychodzi „miękki”.
+- Fixtures (inkBlur 1x / 1,5x / 2x / 3x; rozmyty sigma=1,5 po 2x): frac 7761 / 1186 / 771 / 901; 186. power 5394 / 1637 / 1471 / 1600; 425.
+  sqrt-lim 7415 / 1801 / 1427 / 1735; 358.
+- Wycinki z pomiaru (oba PDF-y, 127): czyste 1x min 7341, 1,5x 1023–4918, 2x 580–4758, 3x 414–4144 — powiększone wszystkie < WEAK_BLUR.
+- Próby normalizacji skali (przed liczeniem ostrości): do wysokości wzoru (24/32/40/96 px), do grubości kreski, do skali modelu (z i bez
+  powiększania), do szerokości wzoru (160–320 px), do wysokości linii (gęste wiersze), do wysokości znaków (plamy tuszu). Każda albo
+  psuła rozdzielenie na pomiarze (czyste vs blur08/down2/phone nakładają się), albo nie dawała niezależności od powiększenia.
+  Powód: wycinki PDF 2x mają kreskę 1 px, a powiększenie dwuliniowe 1 px kreski ma ten sam profil co rozmycie; różni je tylko
+  wielkość znaków, a jej ocena sama rośnie z rozmyciem.
+- **Prawdziwy aparat** (nagranie ekranu iPhone'a, podgląd aparatu na ekran laptopa z PDF-em listopad, klatki 9,5 / 10,0 / 10,5 s,
+  6 linii: 1c, 3b, 3c, 3d, 4g, 4h): wysokość wzoru 54–105 px (jak w pomiarze 33–93), inkBlur 1224–2770 — wszystkie „słabe”
+  (poziom down2/blur08), żadna „bardzo słaba”. Odczyt modelem (kod sprzed filtra): 14/18 dobrze, 3 błędy (nie do pola), 1 pewny zły (`3n./sqrt(n)`, 1c 10,5 s).
+  Z filtrem do „sprawdź” idą pewne odczyty z sqrt: 11 z 15 pewnych (w tym ten zły; 10 dobrych pyta niepotrzebnie). To nie skutek skali (ta sama wysokość co w pomiarze): obraz
+  z aparatu przez ekran jest naprawdę tak miękki jak down2/blur08, a na tym poziomie pomiar pokazuje cicho złe ∛/∜ → sqrt.
+- Wniosek: progi zostają (bramka na pomiarze), ale na aparacie filtr pyta o każdy wzór z pierwiastkiem. Do decyzji Mateusza: czy
+  „sprawdź” przy każdym pierwiastku z aparatu jest do przyjęcia, czy łagodniejszy próg (więcej cicho złych ∛/∜ na down2/blur08/phone).
