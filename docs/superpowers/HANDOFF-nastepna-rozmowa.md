@@ -1,14 +1,24 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.31)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.32)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Nowe (2026-12-01, v1.06.32): filtr podejrzanych odczytów (Task 6) — etap „łap sam” zamknięty
+- Filtr słabego obrazu w workerze (`inkBlur`, `weakSuspect`, `rootLost`, reguły „nietypowy zapis” → `check: 'suspect'`),
+  opcja `weakCheck` (env `WEAKCHECK`); komunikat „Obraz słaby — sprawdź odczyt:”. Drugi odczyt zmierzony — bez zysku, nie wszedł.
+  Pomiar (jedna miara przed/po): cicho złe na realistycznych listopad 79 → 2, granice 80 → 0; czysty listopad 69/69 bez zmian.
+- **Decyzja Mateusza: filtr surowy** — na iPhonie wzory z pierwiastkiem często pokażą „sprawdź” (próg zależny od skali,
+  `shortcut:` w `js/formula-image.js`). **NASTĘPNY ETAP SKANERA (warunek Mateusza, nie zapomnieć):** eksport modelu z
+  prawdopodobieństwami tokenów → próg pewności zamiast/obok progu ostrości; zdejmie nadmiar „sprawdź” i 2 ostatnie cicho złe
+  (listopad 9n: ∜(x+13) czytane jako ∜(x+1) na jpeg60/noise). Pamięć: `ocr-token-confidence-todo`.
+- Ramka skanera cieńsza (1,5 px, kropki 12 px, krzyżyk 1,5 px), pole chwytu bez zmian 44 px.
+- Mateusz potwierdził na iPhonie: „łap sam” działa (v1.06.31). Później: animacje skanera inspirowane Photomathem (pamięć).
 
 ## Nowe (2026-12-01, v1.06.31): „łap sam” na iPhonie
 - Runda 1 na iPhonie (nagranie 2026-11-30 23:22): nic się nie łapało, ciągle „Przytrzymaj nieruchomo”. Przyczyna: WebKit zmniejsza
   canvas bez uśredniania, gdy `imageSmoothingQuality` ≠ 'high' → miniatura ruchu 64×36 pełna szumu aparatu. Poprawka: `thumbCtx`
   w `js/scanner-auto.js`, 'high' przy wczytaniu zdjęcia; test w WebKit `test/e2e/webkit-downscale.spec.js` (bez poprawki szum 17,3).
   Odtwarzanie nagrania jako fałszywej kamery: skrypt w scratchpadzie (`replay.mjs`) — warto przenieść do `scripts/` przy okazji.
-- **Task 6 przerwany limitem**: niedokończone zmiany na gałęzi `wip-task6` (commit WIP cd7043f) — wznowić agenta albo dokończyć.
 
 ## Stan (2026-11-30 noc, v1.06.30) — etap „aparat łap sam”, wydanie 1 zrobione
 - Projekt `specs/2026-11-30-aparat-lap-sam-design.md`, plan `plans/2026-11-30-aparat-lap-sam.md` (Task 1–5 zrobione, **Task 6 zostało**).
