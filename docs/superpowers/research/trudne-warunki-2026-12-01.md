@@ -59,3 +59,11 @@ Zmiany:
 
 Notatki odręczne (`zeszyt-mateusza`, 16): 0/16 dokładnych (ten sam sufit `PP-FormulaNet-S` na piśmie ręcznym — potrzebny model HMER w kolejnym etapie), ale zniknęły śmieci z kropek (`sin`, `c d o t s`) i wyraźnie poprawiła się struktura odczytów wielomianów (`1a`, `1c`).
 
+## 4. Po Task 3: prostowanie kąta (`deskew`)
+- Pomiar przy progu `1,5°`: na `rot6` (±6°) wyraźny zysk (listopad `64 → 65 ok + 2 niepD`, błędy `1 → 0`, cicho złe `2 → 0`; granice błędy `1 → 0`, dobrze `54 → 55`), ale na `persp` (±3°) interpolacja dwuliniowa lekko zmiękczyła 1-px kreski (listopad `68 → 64`, cicho złe `1 → 2`).
+- Wniosek i zmiana: próg włączenia `deskew` podniesiony z `1,5°` do **`4°`** (model sam dobrze czyta 2–3°, prostujemy wyraźne przechyły ≥ 4°). Dodatkowy shear niepotrzebny (na `persp` bez obrotu mamy `68/69` i `54/58`).
+- Czasy całego preprocessingu (`whitenBackground` + `cleanPaper` + `trimEdgeBlobs` + `lineCandidates` + `deskew`) w Node:
+  - `lis-rot6`: mediana **2,1 ms**, p90 **5,0 ms**, max **21,8 ms** (budżet ≤ 60 ms),
+  - `lis-grid` / `shadow` / `dots`: mediana **0,9–1,1 ms**, max **3,9 ms**.
+
+

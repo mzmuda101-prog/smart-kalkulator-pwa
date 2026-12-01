@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -309,6 +309,45 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const big = blank(1000, 600); rect(big, 100, 250, 600, 40, 20);
         const t0 = performance.now(); cleanPaper(big); const ms = performance.now() - t0;
         ok('cleanPaper: szybki O(N) na 1000x600 (< 80 ms)', ms < 80, Math.round(ms));
+    }
+
+    // deskew: prostowanie obróconych zdjęć (0° i wąskie bez zmian; ±6° prostowane bez ucinania)
+    ok('deskew istnieje', typeof deskew === 'function');
+    if (typeof deskew === 'function') {
+        const flat = blank(320, 80);
+        rect(flat, 30, 14, 240, 12, 10); rect(flat, 20, 38, 280, 3, 10); rect(flat, 35, 50, 230, 12, 10);
+        const d0 = deskew(flat);
+        ok('deskew: prosty wzór (0°) nietknięty', d0.angle === 0 && d0.img === flat, d0.angle);
+
+        const sq = blank(100, 100);
+        for (let t = 0; t < 40; t++) rect(sq, 30 + t, 30 + Math.round(t * 0.1), 3, 40, 10);
+        const dsq = deskew(sq);
+        ok('deskew: wąski/kwadratowy nietknięty', dsq.angle === 0 && dsq.img === sq, dsq.angle);
+
+        const rotImg = (src, deg) => {
+            const rad = deg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+            const W = src.width + 60, H = src.height + 60, out = blank(W, H);
+            const cx = src.width / 2, cy = src.height / 2, ox = W / 2, oy = H / 2;
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const u = x - ox, v = y - oy, sx = Math.round(u * ca + v * sa + cx), sy = Math.round(-u * sa + v * ca + cy);
+                if (sx >= 0 && sx < src.width && sy >= 0 && sy < src.height) {
+                    const si = (sy * src.width + sx) * 4, di = (y * W + x) * 4;
+                    out.data[di] = src.data[si]; out.data[di + 1] = src.data[si + 1]; out.data[di + 2] = src.data[si + 2];
+                }
+            }
+            return out;
+        };
+        const { inkBox } = require(path.join(root, 'js', 'formula-image.js'));
+        for (const deg of [6, -6]) {
+            const r = rotImg(flat, deg);
+            const t0 = performance.now();
+            const d = deskew(r);
+            const ms = performance.now() - t0;
+            ok(`deskew ${deg}°: wykrywa kąt w granicach ±1,2°`, Math.abs(Math.abs(d.angle) - 6) <= 1.2 && Math.sign(d.angle) === Math.sign(deg), d.angle);
+            const bBefore = inkBox(r), bAfter = inkBox(d.img);
+            ok(`deskew ${deg}°: po wyprostowaniu niższy i nie ucięty`, !!bAfter && bAfter.h < bBefore.h - 10 && bAfter.x > 0 && bAfter.y > 0 && bAfter.x + bAfter.w < d.img.width && bAfter.y + bAfter.h < d.img.height, [bBefore, bAfter]);
+            ok(`deskew ${deg}°: szybki (< 50 ms)`, ms < 50, Math.round(ms));
+        }
     }
 }
 

@@ -49,20 +49,21 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // środkowa linia najpierw i do skutku: błąd/niepewny → ten sam wycinek pomniejszony (PDF 2026-11-30: dublowane
             // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
-            let img = cands[0], result = null;
+            let img = cands[0], bestIdx = 0, result = null;
             /** @type {string[]} */ const seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
+                const cand = g.MATM0_FIMG.deskew(cands[c]).img; // prostowanie obrotu raz na linię (0° wraca bez zmian)
                 for (const pad of c ? [0] : [0, 0.15, 0.3]) { // ponowne próby tylko na środkowej: najwyżej 3 + 2 odczyty (śmieci nie czekają 9×)
-                    const r = await readOne(cands[c], pad);
+                    const r = await readOne(cand, pad);
                     if (c === 0) seen.push(r.latex);
                     if (c > 0 && !r.error) { r.uncertain = true; r.otherLine = true; }
-                    if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cands[c]; }
+                    if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cand; bestIdx = c; }
                     if (!result.error && !result.uncertain) break;
                 }
                 if (!result.error) break;
             }
             // ponowny odczyt bez stopnia pierwiastka, który widział wcześniejszy odczyt (∜ → sqrt) — nie jest potwierdzeniem
-            if (!result.error && !result.uncertain && img === cands[0] && g.MATM0_LATEX.rootLost(seen.filter((l) => l !== result.latex), result.latex))
+            if (!result.error && !result.uncertain && bestIdx === 0 && g.MATM0_LATEX.rootLost(seen.filter((l) => l !== result.latex), result.latex))
                 result = { ...result, uncertain: true, check: 'root' };
             // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.
             // Bez dodatkowego odczytu: drugi odczyt poprawionego obrazu nie dawał zysku (model myli się tak samo), reguła — tak.

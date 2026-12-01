@@ -143,6 +143,74 @@
     }
 
     /**
+     * Prostuje lekko obrócony wycinek wzoru (zakres [-12°, +12°]) przez maksymalizację wariancji rzutowania poziomego tuszu.
+     * Obraca dwuliniowo na rozszerzonym białym płótnie (nie ucina wykładników/indeksów) TYLKO gdy szerokość tuszu >= 2 * wysokość,
+     * wykryty kąt ma |angle| >= 4° i poprawa wariancji > 8%; prosty druk i lekkie 2–3° wracają bez zmiękczania pikseli.
+     * @param {Img} img @returns {{ img: Img, angle: number }}
+     */
+    function deskew(img) {
+        const { width: w, height: h, data: src } = img, g = stretched(img);
+        let minx = w, miny = h, maxx = -1, maxy = -1, count = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 175) {
+            count++;
+            if (x < minx) minx = x; if (x > maxx) maxx = x;
+            if (y < miny) miny = y; if (y > maxy) maxy = y;
+        }
+        const bw = maxx - minx + 1, bh = maxy - miny + 1;
+        if (count < 20 || bw < 2 * bh) return { img, angle: 0 };
+        const step = Math.max(1, Math.floor(count / 2500));
+        const maxPts = Math.ceil(count / step) + 1;
+        const xs = new Float32Array(maxPts), ys = new Float32Array(maxPts);
+        let n = 0, seen = 0, sx = 0, sy = 0;
+        for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) if (g[y * w + x] < 175) {
+            if ((seen++ % step) === 0) { xs[n] = x; ys[n] = y; sx += x; sy += y; n++; }
+        }
+        const mx = sx / n, my = sy / n;
+        for (let i = 0; i < n; i++) { xs[i] -= mx; ys[i] -= my; }
+        const diag = Math.ceil(Math.hypot(bw, bh)) + 4, bins = new Int32Array(diag * 2 + 1);
+        const score = (/** @type {number} */ deg) => {
+            const rad = deg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+            bins.fill(0);
+            for (let i = 0; i < n; i++) {
+                const b = Math.round(-xs[i] * sa + ys[i] * ca) + diag;
+                if (b >= 0 && b < bins.length) bins[b]++;
+            }
+            let s = 0;
+            for (let i = 0; i < bins.length; i++) s += bins[i] * bins[i];
+            return s;
+        };
+        const s0 = score(0);
+        let bestA = 0, bestS = s0;
+        for (let deg = -12; deg <= 12; deg++) { const s = score(deg); if (s > bestS) { bestS = s; bestA = deg; } }
+        const baseA = bestA;
+        for (let k = -4; k <= 4; k++) { const d = baseA + k * 0.25, s = score(d); if (s > bestS) { bestS = s; bestA = d; } }
+        if (Math.abs(bestA) < 4.0 || bestS <= s0 * 1.08) return { img, angle: 0 };
+        const rad = bestA * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad), aca = Math.abs(ca), asa = Math.abs(sa);
+        const W2 = Math.ceil(w * aca + h * asa) + 2, H2 = Math.ceil(w * asa + h * aca) + 2;
+        const out = new Uint8ClampedArray(W2 * H2 * 4).fill(255);
+        const cx = w / 2, cy = h / 2, ox = W2 / 2, oy = H2 / 2;
+        for (let y = 0; y < H2; y++) {
+            const v = y - oy;
+            for (let x = 0; x < W2; x++) {
+                const u = x - ox;
+                const fx = u * ca - v * sa + cx, fy = u * sa + v * ca + cy;
+                const x0 = Math.floor(fx), y0 = Math.floor(fy);
+                if (x0 < -1 || y0 < -1 || x0 >= w || y0 >= h) continue;
+                const ax = fx - x0, ay = fy - y0, x1 = x0 + 1, y1 = y0 + 1;
+                const di = (y * W2 + x) * 4;
+                for (let c = 0; c < 3; c++) {
+                    const s00 = x0 >= 0 && y0 >= 0 ? src[(y0 * w + x0) * 4 + c] : 255;
+                    const s10 = x1 < w && y0 >= 0 ? src[(y0 * w + x1) * 4 + c] : 255;
+                    const s01 = x0 >= 0 && y1 < h ? src[(y1 * w + x0) * 4 + c] : 255;
+                    const s11 = x1 < w && y1 < h ? src[(y1 * w + x1) * 4 + c] : 255;
+                    out[di + c] = (s00 * (1 - ax) + s10 * ax) * (1 - ay) + (s01 * (1 - ax) + s11 * ax) * ay;
+                }
+            }
+        }
+        return { img: { data: out, width: W2, height: H2 }, angle: bestA };
+    }
+
+    /**
      * Wybiela skrawki sąsiednich wzorów przy górnej i dolnej krawędzi. Skrawek = pas tuszu od krawędzi nie wyższy niż
      * 25% kadru, oddzielony od reszty pustym pasem (żadnego tuszu w całej szerokości) wysokim na co najmniej 8% kadru.
      * Wykładnik albo indeks granicy przy ciasnej ramce stoi obok nawiasu czy „lim”, więc pustego pasa nie ma i zostaje.
@@ -450,7 +518,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
