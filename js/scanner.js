@@ -637,8 +637,10 @@
     let pdfjs = null;
     /** pdf.js ładuje się dopiero przy pierwszym PDF-ie, nie przy starcie ani otwarciu skanera. */
     function loadPdfjs() {
-        if (!pdfjs) pdfjs = import(/** @type {string} */ (new URL('vendor/pdfjs/pdf.min.mjs', document.baseURI).href)).then((m) => {
-            m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+        // łatki przed pdf.js — bez nich PDF nie otwiera się na Safari 18 (iPad 7. gen.); worker ładuje je sam (js/pdfjs-worker.mjs)
+        if (!pdfjs) pdfjs = import(/** @type {string} */ (new URL('js/pdfjs-polyfills.js', document.baseURI).href))
+            .then(() => import(/** @type {string} */ (new URL('vendor/pdfjs/pdf.min.mjs', document.baseURI).href))).then((m) => {
+            m.GlobalWorkerOptions.workerSrc = new URL('js/pdfjs-worker.mjs', document.baseURI).href;
             return m;
         }, (e) => { pdfjs = null; throw e; });
         return pdfjs;
