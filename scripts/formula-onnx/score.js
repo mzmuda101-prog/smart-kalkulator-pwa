@@ -29,17 +29,22 @@ for (const z of zestaw) {
     const tr = latexToExpr(typeof r === "string" ? r : r.onnx); // run.py/app-read: { onnx }, fixtures: sam LaTeX
     const g = split(z.input), o = tr.expr && split(tr.expr);
     let same = !!(o && o.v === g.v && o.at === g.at), cmp = 0;
-    if (same) for (const x of pts(g.at)) {
-        const a = val(g.body, g.v, x), b = val(o.body, o.v, x);
-        if (Number.isNaN(a) && Number.isNaN(b)) continue; // poza dziedziną w obu
-        cmp++;
-        if (!(a === b || Math.abs(a - b) <= 1e-9 * (1 + Math.abs(a)))) { same = false; break; }
+    // przy ±∞ drugi zestaw bliżej zera: wykładnik rzędu n² przepełnia liczby w dalekich punktach (granice 6h: Infinity/Infinity w obu)
+    const sets = g.at === '∞' || g.at === '-∞' ? [pts(g.at), pts(g.at).map((x) => Math.sign(x) * (1 + Math.abs(x) / 25))] : [pts(g.at)];
+    for (const ps of sets) {
+        if (!same || cmp >= 3) break;
+        for (const x of ps) {
+            const a = val(g.body, g.v, x), b = val(o.body, o.v, x);
+            if (Number.isNaN(a) && Number.isNaN(b)) continue; // poza dziedziną w obu
+            cmp++;
+            if (!(a === b || Math.abs(a - b) <= 1e-9 * (1 + Math.abs(a)))) { same = false; break; }
+        }
     }
-    // shortcut: wykładnik rzędu n² przepełnia porównanie (granice 6h) — taki wzór liczy się tu jako zły, sprawdzić ręcznie z -v
     if (cmp < 3) same = false;
     const line = `${z.id} | ${tr.expr || 'BŁĄD: ' + tr.error}${r.retry ? ' (ponowny odczyt ' + r.retry + ')' : ''} | chcę: ${z.input}`;
     if (!tr.expr) cat.blad.push(line);
-    else if (tr.uncertain) (same ? cat.niepewneDobre : cat.niepewneZle).push(line);
+    // r.uncertain: niepewny z workera (drugi odczyt słabego wycinka, sąsiednia linia), nie tylko z tłumacza
+    else if (tr.uncertain || r.uncertain) (same ? cat.niepewneDobre : cat.niepewneZle).push(line);
     else if (same) cat.ok.push(line);
     else cat.cichoZle.push(line);
     if (same) { const run = S.run(tr.expr); if (run && run.text !== 'Jeszcze tego nie rozwiążę') solved++; }

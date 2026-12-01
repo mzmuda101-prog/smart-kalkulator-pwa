@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const S = require(path.join(root, 'js', 'math-steps.js'));
 const C = require(path.join(root, 'js', 'math-calculus.js'))._core;
 require(path.join(root, 'js', 'math-limits.js'));
-const { latexToExpr } = require(path.join(root, 'js', 'latex-to-expr.js'));
+const { latexToExpr, rootLost } = require(path.join(root, 'js', 'latex-to-expr.js'));
 const ZESTAW = require('./limits-zestaw.json');
 const OCR = require('./fixtures/formula-ocr-outputs.json');
 
@@ -90,6 +90,22 @@ ok('PDF: gołe sqrt n 1 = błąd', !!latexToExpr('\\lim_{n \\to \\infty} \\frac{
 { const r = latexToExpr('x ^ { 2 } } + 1'); ok('„}” w środku → błąd', !!r.error, r); }
 { const r = latexToExpr('\\lim_{n\\to\\infty} \\frac{1}{n} \\& 2'); ok('nieznana komenda (\\&) → nigdy pewny odczyt (błąd albo „?” do potwierdzenia)', !!r.error || r.uncertain === true, r); }
 { const r = latexToExpr('\\left| x \\right|'); ok('para |x| zostaje', !!r.expr && !r.uncertain, r); }
+// filtr podejrzanych (pomiar zepsutych obrazów 2026-11-30): zapis spoza druku → „sprawdź”, nie po cichu
+for (const [l, why] of [
+    ['\\left| \\lim_{n\\to\\infty} \\left(\\sqrt{3n+11}-\\sqrt{3n+2}\\right) \\right|', 'ramka |…| wokół całej granicy (4a)'],
+    ['\\lim_{n\\to\\infty}\\frac{5n+3}{2n+1\\sqrt{n}}', 'samotna 1 przed pierwiastkiem (2f)'],
+    ['\\lim_{n\\to\\infty}\\left(+\\frac{1}{2n}\\right)^{n}', '„(+” (6b)'],
+    ['\\lim_{x\\to 2} , \\frac{\\sqrt{x+14}-x^{2}}{\\sqrt{2x+5}-3}', 'przecinek poza liczbą (9e)'],
+    ['\\lim_{n\\to\\infty}\\left(\\sqrt[3]{8n^{3}+5n^{2}}-\\sqrt[3]{8^{83}-4n^{2}}\\right)', 'liczba do potęgi liczby (5b)'],
+]) { const r = latexToExpr(l); ok('podejrzany: ' + why, !!r.expr && r.uncertain === true && r.check === 'suspect', r); }
+for (const l of ['\\lim_{n\\to\\infty}\\frac{10n+1}{21n}', '\\lim_{x\\to 0}\\frac{x}{|x|}', '\\lim_{x\\to 1} 0,5x', '\\lim_{n\\to\\infty}\\left(1-\\frac{1}{3n}\\right)^{n}', '\\lim_{n\\to\\infty} n^{2}'])
+    { const r = latexToExpr(l); ok('nie podejrzany: ' + l, !!r.expr && !r.uncertain, r); }
+ok('rootLost: wcześniej \\sqrt[4], teraz sam \\sqrt (5g)', rootLost(['\\sqrt [ 4 ] { 16n } - \\sqrt [ 4 ] { n }'], '\\sqrt { 16n } - \\sqrt { n }'));
+ok('rootLost: wcześniej [4], teraz [3] (5d)', rootLost(['\\sqrt [ ] ] { n } - \\sqrt [ 4 ] { n }'], '\\sqrt [ 3 ] { n } - \\sqrt [ 3 ] { n }'));
+ok('rootLost: urwany nawias stopnia, teraz bez stopnia (9e)', rootLost(['\\frac { \\sqrt [ x + 1 5 - 2 } { x }'], '\\frac { \\sqrt { x + 1 5 } - 2 } { x }'));
+ok('rootLost: ten sam stopień = zgoda (9n clean)', !rootLost(['\\sqrt [ 4 ] { x + 1 }'], '\\sqrt [ 4 ] { x + 1 3 }'));
+ok('rootLost: bez stopni w ogóle = nic', !rootLost(['\\sqrt { x }', 'x'], '\\sqrt { x }'));
+{ const r = latexToExpr('\\lim_{x\\to 1}'); ok('sama „lim x→1” bez wyrażenia = błąd (9e jpeg30)', !!r.error, r); }
 { const r = latexToExpr('\\left(\\sqrt [ 4 ] ] { n }\\right)'); ok('\\sqrt[4]] → niepewny', r.expr === '(∜(n))' && r.uncertain, r); }
 { const r = latexToExpr('\\operatorname* { l i m } _ { c \\to 3 } \\;{\\fracfrac{ x x^ { 3 } - 2 7 } { x ^ { 3 } + x ^ { 2 } - 3 6 } }'); ok('\\fracfrac → niepewny', r.uncertain && !r.error, r); }
 // nawias z prawej NIE dopisujemy, gdy \right. zamyka coś innego niż \left(

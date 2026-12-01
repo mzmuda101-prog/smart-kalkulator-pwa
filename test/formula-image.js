@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, whitenBackground, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -188,6 +188,20 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('blur: ostry powyżej progu', sharp > BLUR_MIN, sharp);
     ok('blur: sigma=3 poniżej progu', soft < BLUR_MIN, soft);
     ok('blur: duży odstęp', sharp > 10 * soft, [sharp, soft]);
+    // warstwa 2: słaby wycinek — ostrość prostokąta tuszu i reguła „sprawdź”
+    const half = (/** @type {any} */ m) => { const w = m.width >> 1, h = m.height >> 1, o = blank(w, h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) { let a = 0; for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) a += m.data[((2 * y + dy) * m.width + 2 * x + dx) * 4 + c]; o.data[(y * w + x) * 4 + c] = a / 4; }
+        const u = blank(m.width, m.height); // z powrotem do pełnego rozmiaru (jak poziom down2): te same piksele, mniej szczegółów
+        for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) for (let c = 0; c < 4; c++) u.data[(y * m.width + x) * 4 + c] = o.data[(Math.min(h - 1, y >> 1) * w + Math.min(w - 1, x >> 1)) * 4 + c];
+        return u; };
+    const crisp = inkBlur(im), soft2 = inkBlur(blur(im, 2)), soft1 = inkBlur(blur(half(im), 1));
+    ok('inkBlur: ostry frac.png powyżej WEAK_BLUR', crisp >= WEAK_BLUR, crisp);
+    ok('inkBlur: rozmyty sigma=2 poniżej WEAK_HARD', soft2 < WEAK_HARD, soft2);
+    ok('inkBlur: pomniejszony 2x i rozmyty poniżej WEAK_BLUR', soft1 < WEAK_BLUR, soft1);
+    ok('weakSuspect: ostry wycinek nigdy', !weakSuspect(crisp, 'lim x→3 (sqrt(x+6)-3)/(x-3)'));
+    ok('weakSuspect: słaby z sqrt (∜ czytany jako sqrt)', weakSuspect(WEAK_BLUR - 1, 'lim x→3 (x-3)/(sqrt(x+13)-2)'));
+    ok('weakSuspect: słaby bez sqrt zostaje pewny', !weakSuspect(WEAK_BLUR - 1, 'lim n→∞ (2n+1)/(6n+5)'));
+    ok('weakSuspect: bardzo rozmyty — każdy odczyt', weakSuspect(WEAK_HARD - 1, 'lim n→∞ (2n+1)/(6n+5)'));
 }
 
 // ── stuknij we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): prostokąt wzoru wokół punktu ──
