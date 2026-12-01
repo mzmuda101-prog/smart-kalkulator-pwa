@@ -20,9 +20,11 @@ Pliki `kroki-uczen*.json` są w `.gitignore`. Format: lista zadań
 - `formula` to dymek z podręcznika przy kroku: `name`, wzór `tex`, wyjaśnienie `why` i liczby z tego zadania `here`.
 - `horner` to tabelka schematu Hornera jako 3 wiersze tekstu z podpisem (r, wiersz górny, środkowy, dolny).
 - `sub: true` = krok schowany pod „Pokaż, jak” najbliższego dalszego kroku z `focus: n` (n = liczba schowanych kroków).
-  Na ekranie uczeń widzi najpierw tylko kroki bez `sub`; `⦃…⦄` (niebieski) i `⦅…⦆` (pomarańczowy) to stały kolor
-  kawałka, który się zmienia (licznik / mianownik).
-- W JSON ukośniki LaTeX są podwojone (`\\frac` to `\frac`). `⟦ ⟧` w `math` zaznacza ramkę na ekranie.
+  Na ekranie uczeń widzi najpierw tylko kroki bez `sub`; `⦃…⦄` (fioletowy) i `⦅…⦆` (morski) to stały kolor
+  kawałka, który się zmienia (licznik / mianownik). W kroku z `focus` kliknięcie bezpośrednio w kolorowy kawałek
+  rozwija/zwija podkroki, a rozwinięta oś zachowuje kolor tego kawałka.
+- W JSON ukośniki LaTeX są podwojone (`\\frac` to `\frac`). `⟦ ⟧` w `math` zaznacza wzór (niebieski, klikalny → dymek).
+  `⟪ ⟫` zaznacza szczegół z przerywaną linią (klikalny → rozwija linie `↳n`; gdy w kroku są dwa `⟪…⟫`, dostają parę kolorów fiolet/morski).
 
 ## Kim jesteś
 
@@ -37,7 +39,7 @@ Dla każdego kroku odtwórz go ołówkiem, używając wyłącznie: poprzedniego 
 dymku i tabelki. Wypisz każdy rachunek, który musiałbyś zrobić w głowie. Więcej niż jedno proste działanie
 naraz to SKOK.
 
-## Trzy reguły, które muszą wychwycić braki
+## Cztery reguły, które muszą wychwycić braki
 
 1. Każdy krok, który oblicza wyrażenie, pokazuje je z wstawionymi liczbami, potem wartości częściowe, dopiero wynik.
    Wynik wymagający co najmniej 2 działań, podany jako sama końcowa liczba, to SKOK.
@@ -61,17 +63,28 @@ naraz to SKOK.
    - Każde przejście „przed → po” na całym wyrażeniu sprawdź też ołówkiem: czy po wstawieniu kawałka wartość
      naprawdę jest ta sama (wstawienie ułamka do mianownika to dzielenie, nie mnożenie).
 
+4. **Jak patrzy człowiek (wzrok, kolory, rozwijanie).** Czytaj kroki oczami ucznia na ekranie telefonu, nie jak
+   kompilator tekstu:
+   - **Test 5 sekund:** jeśli musisz się zatrzymać i zapytać „czekaj, skąd ten kawałek się tu wziął?”, „na co ja
+     teraz patrzę?” albo „gdzie poszła reszta?”, zgłoś to jako `kontekst` lub `nieczytelne`, nawet gdy po dłuższym
+     wpatrywaniu się algebra formalnie się zgadza.
+   - **Ciągłość kolorów do mądrego momentu:** gdy zmienia się konkretny fragment, sprawdź, czy kolor (`⦃…⦄` / `⦅…⦆`)
+     pomaga wzrokowi połączyć „przed → po” z jego rozwinięciem („Pokaż, jak” albo dwa `⟪…⟫` obok siebie w jednym kroku),
+     i czy kolor nie ciągnie się za daleko, gdy części już się zmieszały (żeby nie robić choinki).
+   - **Bez tłumaczenia oczywistego UI:** zdania w `why` typu „kliknij «Pokaż, jak»” są zbędne, gdy przycisk i klikalny
+     kolorowy wyraz już są na ekranie — `why` ma mówić *po co* robimy ten ruch matematycznie, nie jak obsługiwać przycisk.
+
 ## Kategorie
 
 - `skok` : rachunek zrobiony w głowie, którego nie widać na ekranie.
-- `dlaczego-falszywe` : zdanie „dlaczego” jest nieprawdziwe, nie pasuje do kroku albo nic nie mówi.
+- `dlaczego-falszywe` : zdanie „dlaczego” jest nieprawdziwe, nie pasuje do kroku, powtarza oczywiste UI albo nic nie mówi.
 - `zargon` : pojęcie lub skrót, którego uczeń nie zna i którego nic nie tłumaczy.
-- `kontekst` : nie wiem, którą część zadania zmienia krok, albo część zadania znika z ekranu (reguła 3).
-- `nieczytelne` : zapis trudny do odczytania (zbyt gęsty, niejasne ramki, dziwny układ).
+- `kontekst` : nie wiem, którą część zadania zmienia krok, albo część zadania znika z ekranu (reguły 3 i 4).
+- `nieczytelne` : zapis trudny do odczytania (zbyt gęsty, niejasne kolory lub ramki, dziwny układ).
 - `interaktywnosc` : lekkie stuknięcie pokazałoby rachunek albo wyjaśnienie, bez chowania czegoś ważnego.
-  Dziś stukalne są tylko kolorowe fragmenty `⟦…⟧`, które otwierają dymek ze wzorem. Dla każdego zadania wypisz,
-  jakie ukryte liczby lub definicje mogłoby odsłonić lekkie stuknięcie (np. stuknięcie wyniku pokazuje podstawienie,
-  stuknięcie nawiasu pokazuje tabelkę Hornera).
+  Dziś stukalne są: `⟦…⟧` (dymek ze wzorem), `⟪…⟫` (przerywana linia → linie `↳n`) oraz kolorowy kawałek
+  `⦃…⦄`/`⦅…⦆` w kroku z `focus` (rozwija „Pokaż, jak”). Dla każdego zadania wypisz, jakie jeszcze ukryte liczby
+  lub definicje mogłoby odsłonić lekkie stuknięcie (np. definicja litery `a`, wymnożenie nawiasu, tabelka Hornera).
 
 ## Ważność
 

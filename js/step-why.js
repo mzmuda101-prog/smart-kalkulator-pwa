@@ -141,10 +141,10 @@
             const part = /^W (\S+):/.exec(s.label)[1], other = part === 'liczniku' ? 'Mianownik' : part === 'mianowniku' ? 'Licznik' : 'Reszta';
             const what = /różnicy pierwiastków/.test(s.label) ? 'różnicę pierwiastków zamieniamy na równy jej ułamek bez tej różnicy'
                 : 'zmieniamy tylko ten kawałek, wartość zostaje ta sama';
-            return 'W ' + part + ' ' + what + '. ' + other + ' zostaje bez zmian. Jak to policzyć, pokazuje „Pokaż, jak”.';
+            return 'W ' + part + ' ' + what + '. ' + other + ' zostaje bez zmian.';
         }],
-        [/^Pozbywamy się różnicy pierwiastków$/, 'Różnicę pierwiastków zamieniamy na równy jej ułamek bez tej różnicy. Jak to policzyć, pokazuje „Pokaż, jak”.'],
-        [/^Łączymy ułamki w jeden$/, 'Ułamki zamieniamy na jeden ułamek o tej samej wartości. Jak to policzyć, pokazuje „Pokaż, jak”.'],
+        [/^Pozbywamy się różnicy pierwiastków$/, 'Różnicę pierwiastków zamieniamy na równy jej ułamek bez tej różnicy.'],
+        [/^Łączymy ułamki w jeden$/, 'Ułamki zamieniamy na jeden ułamek o tej samej wartości.'],
         [/^Wstawiamy do granicy$/, 'Zamiast różnicy z pierwiastkami wpisuję ułamek z poprzedniego kroku. Wartość jest ta sama.'],
         [/^Dzielimy przez ułamek$/, 'Ułamek stoi w mianowniku, więc odwracam go i mnożę. Tak łatwiej zobaczyć, co się skraca.'],
         [/^Mnożymy ułamki$/, (_s, _t, c) => c.prev && /^W liczniku: /.test(c.prev.label) // [EN] po „W liczniku: …” to ułamek piętrowy, nie skracanie (słaby uczeń g108)
