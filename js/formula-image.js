@@ -255,7 +255,7 @@
 
     /**
      * Dwa wzory w ramce (ramka za wysoka na ciasnej stronie): zostaje grupa wierszy tuszu najbliżej środka.
-     * Granica między wzorami = pusty pas ≥ 15% wysokości wyższego sąsiada (min. 4 px); wewnątrz wzoru
+     * Granica między wzorami jak w rowBlocks (pusty pas ≥ 5% wyższego sąsiada, min. 4 px; kreska ułamka łączy szerzej); wewnątrz wzoru
      * przerwy mają 0–3 px (ułamek, lim nad n→∞), więc ułamek się nie rozpada. Liczą się tylko grupy
      * co najmniej w połowie tak wysokie jak najwyższa (drobny skrawek w środku nie wygrywa).
      * Każda linia jako osobny obraz, najbliższa środka pierwsza (zgłoszenie 2026-11-29: środkiem bywa nagłówek „4. Oblicz…”,
@@ -263,21 +263,23 @@
      * @param {Img} img @returns {Img[]}
      */
     function lineCandidates(img) {
-        const { width: w, height: h } = img, g = stretched(img);
-        /** @type {number[][]} */ const groups = [];
-        let y = 0;
-        while (y < h) {
-            let has = false;
-            for (let x = 0; x < w && !has; x++) has = g[y * w + x] < 200;
-            if (!has) { y++; continue; }
-            const a = y;
-            for (; y < h; y++) { let any = false; for (let x = 0; x < w && !any; x++) any = g[y * w + x] < 200; if (!any) break; }
-            const last = groups[groups.length - 1];
-            if (last && a - last[1] < Math.max(4, 0.15 * Math.max(last[1] - last[0], y - a))) last[1] = y;
-            else groups.push([a, y]);
+        const { width: w, height: h } = img;
+        // te same reguły co ramka po stuknięciu (rowBlocks: przerwa < 5% wyższego, kreska ułamka osobno). Stary próg 15%
+        // sklejał ciasno złożone zadania (zgłoszenie 2026-12-01: (d), (e) i licznik (f) z przerwami ~11% szły jako jedna linia)
+        const groups = rowBlocks(inkMask(img), w, h, 0, w), hgt = (/** @type {number[]} */ p) => p[1] - p[0];
+        // mały kawałek wewnątrz kadru (licznik „x” nad przechyloną, więc grubą kreską ułamka — pomiar rot6) wraca do
+        // bliższego sąsiada po staremu (przerwa < 15% najwyższej); mały przy brzegu kadru to ucięty sąsiedni wzór — osobno
+        for (let i = 0; i < groups.length; i++) {
+            const g = groups[i], tall = Math.max(...groups.map(hgt));
+            if (hgt(g) >= tall / 2 || g[0] <= 1 || g[1] >= h - 1) continue;
+            const up = i > 0 ? g[0] - groups[i - 1][1] : Infinity, dn = i < groups.length - 1 ? groups[i + 1][0] - g[1] : Infinity;
+            if (Math.min(up, dn) >= Math.max(4, 0.15 * tall)) continue;
+            const j = up <= dn ? i - 1 : i + 1;
+            groups[j] = [Math.min(groups[j][0], g[0]), Math.max(groups[j][1], g[1])];
+            groups.splice(i, 1); i = -1; // od nowa: wysokości się zmieniły
         }
         if (groups.length < 2) return [img];
-        const tall = Math.max(...groups.map((p) => p[1] - p[0]));
+        const tall = Math.max(...groups.map(hgt));
         return groups.filter((p) => p[1] - p[0] >= tall / 2)
             .sort((p, q) => Math.abs((p[0] + p[1]) / 2 - h / 2) - Math.abs((q[0] + q[1]) / 2 - h / 2) || (q[1] - q[0]) - (p[1] - p[0]))
             .map((best) => {
