@@ -1,0 +1,51 @@
+# Lekkie modele pisma ręcznego (HMER offline) — pomiar (2026-12-01)
+
+Cel: sprawdzić, czy istniejący lekki model ONNX (do uruchomienia w 100 % offline w przeglądarce na telefonie) daje realny skok jakości na piśmie ręcznym (szczególnie w zeszycie Mateusza) przy rozsądnej wadze (MB), czasie i czystej licencji — zanim zmienimy cokolwiek w kodzie aplikacji.
+
+## 1. Przegląd kandydatów
+
+Sprawdzone repozytoria na Hugging Face:
+- **PP-FormulaNet-S** *(obecny model w apce, `models/formulanet-s/`)* — Apache-2.0, 56,2 MiB raw / **35,7 MiB `.gz`** (int8).
+- **PP-FormulaNet_plus-S** (`PaddlePaddle/PP-FormulaNet_plus-S`) — Apache-2.0, 318 MB FP32 (eksport `paddle2onnx`), ta sama rodzina co obecny model.
+- **Pix2Text MFR 1.5** (`breezedeus/pix2text-mfr-1.5`) — **MIT**, gotowy ONNX (DeiT + TrOCR): 114 MiB FP32 → **33,1 MiB raw / 25,2 MiB `.gz`** po `quantize_dynamic` int8.
+- **Texo** (`alephpi/FormulaNet`) — **AGPL-3.0**, douczony `PP-FormulaNet-S` na `UniMER-Train` (tylko 2 warstwy dekodera z KV-cache): 76,4 MiB FP32 → **38,0 MiB raw / 31,7 MiB `.gz`** po int8 (sam enkoder spadł z 51,7 do 13,2 MiB; dekoder `merged` ma podgrafy `If`, stąd został przy 24,8 MiB).
+- **Odrzucone jako za ciężkie na telefon offline:** `UniMERNet-tiny` (410 MB PyTorch), `PP-FormulaNet_plus-M` (588 MB), `fhswf/TrOCR_Math_handwritten` (2,3 GB), `Azu/trocr-handwritten-math` (235 MB, brak licencji i ONNX).
+
+## 2. Zestawy pomiarowe
+1. **HME100K (próbka 100 zdjęć)** — `VLM-Perception/HME100k-400` (pierwsze 100 realnych zdjęć pisma ręcznego z telefonów, kratka/linie, krótkie i średnie równania szkolne). Metryki: `exact` (identyczna sekwencja tokenów LaTeX po normalizacji spacji i aliasów `\rarr`/`\infin`/`\to`/`\left`/`\right`), `<=2 tok` (co najwyżej 2 różniące się tokeny), `token-sim` (średnie podobieństwo 1 − Levenshtein/max_len).
+2. **Zeszyt Mateusza (`test/fixtures-local/zeszyt-mateusza/crops/`, 16 zadań)** — długie granice ze studiów (`1a..4f`, po 35–60 tokenów, kremowy papier w kropki, polskie pismo z przekreśloną `7` i otwartą `4`), oceniane prawdziwym `scripts/formula-onnx/score.js` oraz podobieństwem tokenów (`token-sim`). Zastosowano nasze czyszczenie tła i kropek z v1.06.33 (`whitenBackground` + `cleanPaper`).
+3. **Czysty druk (`zestaw-listopad-2026.pdf`, 69 granic)** — wycinki z `crop.py` + `trim.py` (bez ponownego odczytu i poduszki workera, żeby porównać same modele 1:1; dla Pix2Text i Texo ujednolicono dialekt `\underset{…}{\operatorname*{lim}}` → `\lim_{…}`, `\cfrac` → `\frac`, `\rarr` → `\rightarrow`, `\infin` → `\infty`).
+
+## 3. Wyniki
+
+| Model | Licencja | Rozmiar raw / `.gz` | Mediana czasu (CPU) | HME100K (100): exact / ≤2 tok / sim | Zeszyt Mateusza (16, clean): ok / cicho złe / sim (≥80 %) | Druk listopad (69, trim): ok / cicho złe |
+|---|---|---:|---:|---:|---:|---:|
+| **PP-FormulaNet-S** (obecny, int8) | Apache-2.0 | 56,2 / **35,7 MiB** | 85–112 ms | 59 / 82 / 90,2 % | 0 / 2 / 54,3 % (1/16) | 56 / 0 *(w apce z retry: **69/69**)* |
+| **PP-FormulaNet_plus-S** (FP32) | Apache-2.0 | 318 MB *(~60 int8)* | 84–152 ms | 53 / 82 / 89,6 % | 0 / 4 / 54,5 % (3/16) | 45 / 1 |
+| **Pix2Text MFR 1.5** (FP32) | MIT | 114 / 105 MiB | 260–570 ms | 60 / 81 / 89,5 % | 1 / 3 / 66,5 % (4/16) | 36* / 2 *(przed trim)* |
+| **Pix2Text MFR 1.5** (int8) | MIT | 33,1 / **25,2 MiB** | 100–271 ms | 59 / 79 / 89,2 % | 0 / 3 / 63,4 % (3/16) | 47 / 0 |
+| **Texo / FormulaNet** (FP32) | **AGPL-3.0** | 76,4 / 70,9 MiB | **71–83 ms** | **68** / 86 / 93,4 % | **3** / 3 / **75,4 %** (**8/16**) | **64** / 1 |
+| **Texo / FormulaNet** (int8) | **AGPL-3.0** | 38,0 / **31,7 MiB** | 78–105 ms | **67** / **87** / **93,9 %** | **3** / 6 / **75,4 %** (7/16) | 58 / 4 *(Conv `quantize_dynamic`)* |
+
+Dodatkowe sprawdzenia:
+- **Wpływ naszego filtra z v1.06.33 (`whitenBackground + cleanPaper`) na pismo ręczne:**
+  - Zeszyt Mateusza (papier w kropki) + Texo FP32: **1/16 (8 cicho złych, sim 61,5 %) → 3/16 (3 cicho złe, sim 75,4 %)**. Wyraźny zysk.
+  - HME100K (100 szumiących zdjęć z telefonów): Texo int8 **67/100 → 67/100** (bez straty), PP-FormulaNet-S `59 → 55/100` (drobny spadek na bardzo niskorozdzielczych JPEG-ach).
+- **Preprocesing Pix2Text MFR 1.5:** rozciągnięcie 384×384 (domyślne dla TrOCR) daje lepszą strukturę na większości zadań niż kwadratowy padding (oba trafiły max 1/16: `1c`), ale przy 8:1 ściska poziomo długie granice.
+- **Kwantyzacja int8 Texo:** `quantize_dynamic` na warstwach `Conv` nie psuje HME100K (`68 → 67/100`), ale na druku zwiększa cicho złe (`1 → 4`) — przy ewentualnym wdrożeniu trzeba użyć `convq.py` (per-channel DequantizeLinear) tak jak w `PP-FormulaNet-S`.
+
+## 4. Dlaczego wszystkie lekkie modele trafiają tylko 0–3/16 w zeszycie Mateusza?
+1. **Długość zadań:** zadania z zeszytu mają po 40–60 tokenów. Przy skuteczności 94 % na pojedynczy token prawdopodobieństwo bezbłędnego odczytu całego wzoru to $0{,}94^{50} \approx 4{,}5\%$ (dla krótkich 10-tokenowych równań z HME100K: $0{,}94^{10} \approx 54\%$, w praktyce 67–68 %).
+2. **Polski/europejski styl pisma:** przekreślona `7` (systematycznie czytana jako `4` lub `t`), otwarta `4` (czytana jako `h`/`n`), `1` z daszkiem i odręczne `\lim_{n\to\infty}` prawie nie występują w azjatyckich i amerykańskich zbiorach HME100K / UniMER.
+
+## 5. Wnioski i decyzja („nie dokładamy gotowego modelu teraz”)
+- **Pix2Text MFR 1.5 (MIT):** **NIE** — na HME100K nie wyprzedza naszego obecnego `PP-FormulaNet-S` (59/100 vs 59/100), jest 2–3× wolniejszy, gorszy na druku (47/69) i w zeszycie Mateusza daje 0/16 po int8.
+- **PP-FormulaNet_plus-S (Apache-2.0):** **NIE** — słabszy od obecnego `PP-FormulaNet-S` na każdym z trzech zbiorów (53/100 HME, 0/16 zeszyt, 45/69 druk).
+- **Texo (`alephpi/FormulaNet`):** technicznie wyraźnie najlepszy lekki model (68/100 HME, 75,4 % sim i 3/16 w zeszycie, 64/69 druk, 81 ms), ale:
+  1. ma licencję **AGPL-3.0** (silny copyleft — wymagałaby otwarcia kodu aplikacji na AGPL-3.0),
+  2. i tak trafia w całości tylko 3/16 długich granic z polskiego zeszytu (często z 1–3 pomyłkami w cyfrach, czyli wymaga poprawiania w polu).
+
+**Realne kierunki na pismo ręczne (do wyboru przez Mateusza):**
+1. **Zostać na razie przy obecnym `PP-FormulaNet-S` (Apache-2.0)** — bez dokładania 30 MB słabego lub licencyjnie problematycznego modelu — i przejść do następnych usprawnień skanera (najpierw dociągnięcie ramki po „Zrób”).
+2. **Własne douczenie `PP-FormulaNet-S` (Apache-2.0)** na HME100K + MathWriting + polskich/europejskich próbkach pisma (dokładnie tak powstało Texo, tylko bez AGPL-3.0 i z polskimi `7`, `4`, `1` oraz `\lim`). Wymaga krótkiego treningu na GPU (np. Colab/RunPod).
+3. **W przyszłości: opcjonalny tryb serwerowy (wyłącznie opt-in za wyraźną zgodą użytkownika)** dla trudnego pisma ręcznego (duży model VLM/HMER), przy zachowaniu 100 % offline jako domyślnego trybu aplikacji.

@@ -3,6 +3,15 @@
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
 
+## Nowe (2026-12-01): pomiar lekkich modeli pisma ręcznego (HMER offline) — raport gotowy
+- Raport: `docs/superpowers/research/modele-reczne-2026-12-01.md`. Brak zmian w kodzie aplikacji i modelach.
+- Zmierzone na HME100K (100 zdjęć), zeszycie Mateusza (16 granic, po czyszczeniu z v1.06.33) i druku *listopad* (69, `trim.py`):
+  - **Obecny `PP-FormulaNet-S` (Apache-2.0, 35,7 MiB `.gz`):** HME 59/100, zeszyt 0/16 (sim 54,3 %), druk 56/69 (w apce 69/69).
+  - **`PP-FormulaNet_plus-S` (Apache-2.0):** gorszy na wszystkim (HME 53/100, zeszyt 0/16, druk 45/69) — odpada.
+  - **`Pix2Text MFR 1.5` (MIT, 25,2 MiB `.gz` int8):** nie wyprzedza obecnego modelu (HME 59/100, zeszyt 0/16 po int8, druk 47/69, 2–3× wolniejszy) — odpada.
+  - **`Texo / alephpi/FormulaNet` (AGPL-3.0, ~31,7 MiB `.gz` int8, 71–83 ms):** wyraźnie najlepszy lekki model (HME 68/100 FP32 / 67/100 int8, zeszyt 3/16 i sim 75,4 % dzięki naszemu czyszczeniu z v1.06.33, druk 64/69), ale ma licencję **AGPL-3.0** i na długich polskich granicach nadal myli przekreśloną `7`, otwartą `4` i `n→∞`.
+- **Ustalona mała poprawka skanera w kolejce (po pomiarze HMER, potwierdzona przez Mateusza):** po naciśnięciu „Zrób” zanim „Łap sam” zdążyło dociągnąć ramkę (`!st.snapRect`), skaner sam dociąga ramkę do wzoru pod środkiem zdjęcia i czyta ten czysty wycinek; jeśli w środku nic nie ma, nie czyta dużej pustej ramki na ślepo, tylko zostawia wykryte wzory podświetlone do stuknięcia.
+
 ## Nowe (2026-12-01, v1.06.33): skaner w trudnych warunkach + baza pod zeszyt (100 % offline)
 - Projekt `specs/2026-12-01-skaner-trudne-warunki-design.md`, plan `plans/2026-12-01-skaner-trudne-warunki.md`, pomiar `research/trudne-warunki-2026-12-01.md`.
 - `js/formula-image.js`: mocniejsze wyrównanie cieni (`whitenBackground`: brak fałszywego negatywu przy cieniu i sąsiad liczony po jasności kafelka); `cleanPaper` usuwa niebieską kratkę i blade kropki tła bez halo na cieniu i bez ruszania ciemnej kropki mnożenia ani niebieskiego długopisu (w workerze + przy wykrywaniu w `js/scanner.js`); `deskew` prostuje wyraźne przechyły (≥ 4°).
