@@ -155,5 +155,9 @@ for (const z of ZESTAW) {
 }
 ok('zestaw ≥ ' + MIN_SAME + '/58 (jest ' + same + ')', same >= MIN_SAME, misses);
 console.log('zestaw: ' + same + '/58, pudła: ' + misses.join(' '));
+// bez treści (szum → „| ? |”, 2026-12-01): to błąd odczytu, nie „Wstaw i popraw”; |x| zostaje wzorem
+ok('bez treści: |?| = błąd', !!latexToExpr('\\left| \\square \\right|').error);
+ok('bez treści: ( ? ) = błąd', !!latexToExpr('( ? )').error);
+ok('bez treści: |x| nadal wzór', latexToExpr('|x|').expr === '|x|');
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);
