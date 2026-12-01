@@ -6,7 +6,7 @@
 // a zmieniony kawałek ma stały kolor: licznik ⦃…⦄, mianownik ⦅…⦆.
 (function () {
     'use strict';
-    /** @typedef {{label: string, math: string, sub?: boolean, focus?: {n: number, where?: string}}} Step */
+    /** @typedef {{label: string, math: string, sub?: boolean, focus?: {n: number, where?: string}, linkColor?: 'formula'|'a'|'b'}} Step */
     const MARKS = /[⟦⟧⦃⦄⦅⦆⟪⟫]/g;
     /** @param {string} s */
     const strip = (s) => s.replace(MARKS, '');
@@ -137,19 +137,74 @@
         }
     }
 
+    /** kolorowe podwyrażenia w pierwszej linii kroku (ściśle część jednej strony „=”, nie cała strona równania) @param {string} math */
+    function markedSubSpans(math) {
+        const first = String(math).split('\n')[0];
+        const sides = strip(first).split(' = ').map(bare);
+        /** @type {{kind: 'formula'|'a'|'b', text: string}[]} */ const out = [];
+        /** @type {[string, 'formula'|'a'|'b'][]} */ const marks = [['⟦', 'formula'], ['⦃', 'a'], ['⦅', 'b']];
+        for (const [open, kind] of marks) {
+            let idx = 0;
+            while ((idx = first.indexOf(open, idx)) >= 0) {
+                let d = 0, j = idx;
+                for (; j < first.length; j++) {
+                    if ('([⟦⟨⦃⦅⟪'.includes(first[j])) d++;
+                    else if (')]⟧⟩⦄⦆⟫'.includes(first[j]) && --d === 0) break;
+                }
+                if (j < first.length) {
+                    const text = first.slice(idx + 1, j);
+                    if (!sides.includes(bare(text))) out.push({ kind, text });
+                }
+                idx = j + 1;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * ciągłość koloru: gdy krok liczy dalej podwyrażenie zaznaczone kolorem w poprzednim kroku
+     * (np. niebieski licznik ze sprzężenia → redukcja wyrazów podobnych), dostaje ten sam kolor (bez fałszywego dymku).
+     * @param {Step[]} L
+     */
+    function linkColors(L) {
+        /** @type {'formula'|'a'|'b'|null} */ let prevLink = null;
+        for (let i = 1; i < L.length; i++) {
+            const a = L[i - 1], b = L[i];
+            const firstB = String(b.math).split('\n')[0];
+            if (/[⟦⦃⦅]/.test(firstB) || b.label === 'Sprawdzenie' || b.label === 'Wynik' || b.label === 'Odpowiedź' || firstB.includes(':  ')) {
+                prevLink = null; continue;
+            }
+            const lhsB = strip(firstB).split(' = ')[0];
+            const nl = bare(lhsB);
+            if (nl.length < 2 || /^lim\(/.test(lhsB)) { prevLink = null; continue; }
+            /** @type {'formula'|'a'|'b'|null} */ let kind = null;
+            for (const sp of markedSubSpans(a.math)) {
+                if (bare(sp.text) === nl) { kind = sp.kind; break; }
+            }
+            if (!kind && prevLink) {
+                const rhsA = strip(String(a.math).split('\n')[0]).split(' = ').pop() || '';
+                if (bare(rhsA) === nl) kind = prevLink;
+            }
+            prevLink = kind;
+            if (kind) L[i] = Object.assign({}, b, { linkColor: kind });
+        }
+    }
+
     /** @param {{explain?: {title?: string, steps: Step[], methods?: {steps: Step[]}[]}} | null | undefined} res */
     function groupFocus(res) {
         const ex = res && res.explain;
-        if (!ex || !ex.steps || !/^Granica/.test(ex.title || '')) return; // [EN] najpierw granice (zakres etapu); reszta działów w drugiej partii
+        if (!ex || !ex.steps) return;
+        const isLimit = /^Granica/.test(ex.title || ''); // [EN] najpierw granice dla „Pokaż, jak”; ciągłość koloru działa wszędzie
         const seen = new Set();
         (ex.methods || []).map((m) => m.steps).concat([ex.steps]).forEach((L) => {
-            if (seen.has(L) || L.some((s) => s.sub || s.focus)) return; // [EN] ta sama tablica w kilku sposobach / drugi przebieg
+            if (seen.has(L) || L.some((s) => s.sub || s.focus || s.linkColor)) return; // [EN] ta sama tablica w kilku sposobach / drugi przebieg
             seen.add(L);
-            groupSteps(L);
+            if (isLimit) groupSteps(L);
+            linkColors(L);
         });
     }
 
-    const API = { groupFocus: groupFocus, markChange: markChange, lastWhole: lastWhole, wholeFlags: wholeFlags };
+    const API = { groupFocus: groupFocus, markChange: markChange, lastWhole: lastWhole, wholeFlags: wholeFlags, linkColors: linkColors };
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     g.MATM0_FOCUS = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

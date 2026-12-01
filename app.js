@@ -6730,6 +6730,7 @@
                 else { label.textContent = step.label; pendingSubs.push({ li: li, label: label }); } // [EN] numer „4.1” nadaje krok główny
                 var math = document.createElement('div');
                 math.className = 'steps-math';
+                if (step.linkColor) math.dataset.linkColor = step.linkColor; // [EN] ciągłość koloru z poprzedniego kroku (js/step-focus.js)
                 var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆⟪⟫]/g, '').replace(/^↳\d+ /gm, ''); // [EN] czytnik dostaje też szczegóły (zawsze dostępne)
                 var sr = _stepsEl('span', 'steps-sr', plain); // [EN] czytnik czyta zapis, rysunek jest aria-hidden
                 var ink = _stepsEl('span', 'steps-ink', plain);
