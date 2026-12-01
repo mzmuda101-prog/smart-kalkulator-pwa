@@ -1023,13 +1023,13 @@
                         var pr = oldRects.get(n.dataset.nfK);
                         if (!pr) return;
                         var nr = n.getBoundingClientRect();
-                        var dx = pr.left - nr.left, dy = pr.top - nr.top;
+                        var dx = pr.left - nr.left;
                         if (n.dataset.nfK === 'i0' && dx > intShiftLeft) intShiftLeft = dx;
-                        if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moves.push([n, dx, dy]);
+                        if (Math.abs(dx) >= 0.5) moves.push([n, dx]);
                     });
                     for (var mi = 0; mi < moves.length; mi++) {
                         moves[mi][0].animate(
-                            [{ transform: 'translate3d(' + moves[mi][1].toFixed(2) + 'px,' + moves[mi][2].toFixed(2) + 'px,0)' }, { transform: 'translate3d(0,0,0)' }],
+                            [{ transform: 'translate3d(' + moves[mi][1].toFixed(2) + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
                             moveTiming
                         );
                     }

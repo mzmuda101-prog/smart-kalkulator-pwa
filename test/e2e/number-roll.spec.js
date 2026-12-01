@@ -185,6 +185,23 @@ test('Notatnik Łącznie: brak podwójnego toczenia po flowWidth i „!” zawsz
   expect(starts.length).toBeGreaterThan(0);
   // Wszystkie starty z jednego przejścia mieszczą się w 120 ms — brak powtórki po zakończeniu flowWidth (~340 ms)
   expect(Math.max(...starts) - Math.min(...starts)).toBeLessThan(120);
+  // Wszystkie cyfry w „Łącznie” i chipach Notatnika stoją na tej samej linii bazowej (bez przesunięcia z overflow:clip)
+  const npSpread = await page.evaluate(() => {
+    const check = (root) => {
+      const tops = [];
+      root.querySelectorAll('.nf-ch, .nf-enter, .calc-roll-col').forEach((el) => {
+        if (!/\d/.test(el.textContent || '')) return;
+        const rng = document.createRange();
+        rng.selectNodeContents(el);
+        tops.push(rng.getBoundingClientRect().top);
+      });
+      return tops.length > 1 ? Math.max(...tops) - Math.min(...tops) : 0;
+    };
+    const tot = check(document.getElementById('npTotalVal'));
+    const chip = document.querySelector('.np-gutter .np-res');
+    return Math.max(tot, chip ? check(chip) : 0);
+  });
+  expect(npSpread).toBeLessThanOrEqual(0.5);
 
   // Pominięta linia (?): „!” z lewej (bez direction:rtl), bez .nf-w-in i bez ucięcia pierwszej cyfry „3” z 30 000,00 zł
   await NP.setNotepadText(page, 'Przychód: @brak + 5 zł\nKoszty: 20 000 zł\nSkładki: 10 000 zł');
@@ -232,4 +249,24 @@ test('Kalkulator: pierwsza cyfra nie toczy od 0, ułamek czeka aż całkowite od
   });
   expect(state.delayed).toBeGreaterThan(0);
   expect(state.ox).toBe('visible');
+
+  // 3. Wszystkie cyfry (.nf-ch, .nf-enter, .calc-roll-col) po skończeniu animacji siedzą na TEJ SAMEJ linii bazowej (≤ 0.5 px)
+  await H.setExpression(page, '65*8');
+  await expect(page.locator('#calcResult')).toHaveText('520');
+  await H.setExpression(page, '65*89');
+  await expect(page.locator('#calcResult')).toHaveText(/5\s*785/);
+  await page.waitForTimeout(450);
+  const spread = await page.evaluate(() => {
+    const r = document.getElementById('calcResult');
+    const tops = [];
+    r.querySelectorAll('.nf-ch, .nf-enter, .calc-roll-col').forEach((el) => {
+      if (!/\d/.test(el.textContent || '')) return;
+      const rng = document.createRange();
+      rng.selectNodeContents(el);
+      tops.push(rng.getBoundingClientRect().top);
+    });
+    return tops.length > 1 ? Math.max(...tops) - Math.min(...tops) : -1;
+  });
+  expect(spread).toBeGreaterThanOrEqual(0);
+  expect(spread).toBeLessThanOrEqual(0.5);
 });
