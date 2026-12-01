@@ -351,7 +351,39 @@
 
     /** Próg: frac.png ma ok. 4170, z rozmyciem Gaussa sigma=1 ok. 350, sigma=2 ok. 45, sigma=3 ok. 10. */
     const BLUR_MIN = 100;
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, whitenBackground: whitenBackground, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+
+    /** Prostokąt tuszu (jasność < 200 po rozciągnięciu) albo null. @param {Img} img */
+    function inkBox(img) {
+        const { width: w, height: h } = img, g = stretched(img);
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 200) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    }
+
+    /** Ostrość samego prostokąta tuszu (bez białego marginesu, który zaniża wynik). @param {Img} img */
+    function inkBlur(img) {
+        const b = inkBox(img);
+        if (!b) return Infinity;
+        const out = new Uint8ClampedArray(b.w * b.h * 4);
+        for (let y = 0; y < b.h; y++) out.set(img.data.subarray(((b.y + y) * img.width + b.x) * 4, ((b.y + y) * img.width + b.x + b.w) * 4), y * b.w * 4);
+        return blurScore({ data: out, width: b.w, height: b.h });
+    }
+
+    // Słaby wycinek (warstwa 2, pomiar 2026-11-30 na wycinkach PDF w 2x): inkBlur czystych >= 7341, blur08/down2/phone <= 4867,
+    // blur15/down3 <= 977. Wysokość wzoru nie rozdziela (czyste od 33 px). shortcut: progi dla skali wycinka z PDF 2x —
+    // wycinek z aparatu w większej rozdzielczości wychodzi bardziej „miękki”; stroić na nagraniach (test/fixtures-local/nagrania/).
+    const WEAK_BLUR = 5500, WEAK_HARD = 1000;
+    /**
+     * Pewny odczyt słabego wycinka, któremu nie wolno ufać: bardzo rozmyty (cyfry i stopnie pierwiastków giną) albo słaby
+     * z „sqrt” (model gubi mały stopień ∛/∜ i czyta zwykły pierwiastek). Pomiar: zgodność drugiego odczytu nie łapie tych
+     * pomyłek (model myli się tak samo), a ta reguła łapie wszystkie bez straty na czystych.
+     * @param {number} blur inkBlur wycinka @param {string} expr @returns {boolean}
+     */
+    function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
+
+    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

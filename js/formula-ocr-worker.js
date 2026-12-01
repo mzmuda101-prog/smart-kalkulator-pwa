@@ -1,6 +1,6 @@
 // @ts-check
 // Worker odczytu wzoru (moduł ES): onnxruntime-web + model FormulaNet. Nie dotyka DOM-u.
-// Wiadomości: {type:'init', parts:ArrayBuffer[]} -> {type:'ready'}; {type:'read', id, img, debug?} -> {id, result}|{id, error}.
+// Wiadomości: {type:'init', parts:ArrayBuffer[]} -> {type:'ready'}; {type:'read', id, img, debug?, enhance?} -> {id, result}|{id, error}.
 import * as ort from '../vendor/onnxruntime-web/ort.wasm.min.mjs';
 
 /** @type {Promise<any>|null} */
@@ -50,15 +50,24 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], result = null;
+            /** @type {string[]} */ const seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
                 for (const pad of c ? [0] : [0, 0.15, 0.3]) { // ponowne próby tylko na środkowej: najwyżej 3 + 2 odczyty (śmieci nie czekają 9×)
                     const r = await readOne(cands[c], pad);
+                    if (c === 0) seen.push(r.latex);
                     if (c > 0 && !r.error) { r.uncertain = true; r.otherLine = true; }
                     if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cands[c]; }
                     if (!result.error && !result.uncertain) break;
                 }
                 if (!result.error) break;
             }
+            // ponowny odczyt bez stopnia pierwiastka, który widział wcześniejszy odczyt (∜ → sqrt) — nie jest potwierdzeniem
+            if (!result.error && !result.uncertain && img === cands[0] && g.MATM0_LATEX.rootLost(seen.filter((l) => l !== result.latex), result.latex))
+                result = { ...result, uncertain: true, check: 'root' };
+            // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.
+            // Bez dodatkowego odczytu: drugi odczyt poprawionego obrazu nie dawał zysku (model myli się tak samo), reguła — tak.
+            if (m.enhance !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(g.MATM0_FIMG.inkBlur(cands[0]), result.expr))
+                result = { ...result, uncertain: true, check: 'enhance' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model
             else self.postMessage({ id: m.id, result });

@@ -445,6 +445,17 @@ test.describe('ramka na zdjęciu', () => {
     expect(await field.evaluate((f) => f.selectionStart === f.value.length)).toBe(true);
   });
 
+  test('słaby obraz (check enhance): „Obraz słaby — sprawdź odczyt”, nic bez stuknięcia', async ({ page }) => {
+    await openScanner(page);
+    await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: 'x', expr: 'lim x→3 (x-3)/(∜(x+1)-2)', uncertain: true, check: 'enhance', ms: 1 }); });
+    await pickFile(page, fixtureBuf('frac'));
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(page.locator('.scanner-error')).toContainText('Obraz słaby — sprawdź odczyt:');
+    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
+    await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
+  });
+
   test('cropToImage: przycina w pikselach źródła i zmniejsza dłuższy bok do 2000', async ({ page }) => {
     await page.goto('index.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.loadScanner);

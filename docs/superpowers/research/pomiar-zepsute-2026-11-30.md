@@ -289,3 +289,98 @@ przycinania) i nie da się jej odtworzyć; 2f to stan wyjściowy modelu na tych 
 
 Cicho złe: listopad `noise` 9e, 9n; `noise4avg` 9n. Granice `noise` 5d, 6b, 6h; `noise4avg` 2f, 5d, 6h (2f/5d/6h są cicho złe też na `dark`, to znane trudne wzory).
 Razem: ok 120 -> 122 z 127, błędy 1 -> 0. Prawdziwy zysk tylko na granicach (ok 53 -> 55); na listopadzie cicho złe plus niepewne złe wychodzi 2 -> 2 (cicho złe 2 -> 1, ale niepewne złe 0 -> 1). Same cicho złe 5 -> 4 to zbyt optymistyczny nagłówek: jeden cichy błąd stał się niepewnym. Zysk mały, bez nowych cichych błędów -> uśrednianie włączone tylko przy słabym świetle (średnia < DARK_MEAN + 30), w pozostałych przypadkach najostrzejsza klatka.
+
+## Filtr podejrzanych (Task 6, 2026-12-01)
+
+Cel (Mateusz): 0 cicho złych na poziomach realistycznych obu PDF-ów, czysty listopad 69/69 ok. Cicho zły zamieniony w „niepewny”
+(„sprawdź”, nic nie idzie do pola bez stuknięcia) liczy się jako sukces.
+
+### Pewność z modelu (prawdopodobieństwa tokenów)
+Niedostępna bez przebudowy modelu. Graf ONNX ma jedno wyjście (`fetch_name_0`, id tokenów); dekodowanie zachłanne siedzi w pętli
+`Loop` (Softmax/ArgMax w środku), a jedyny niesiony tensor logitów to ostatni krok (EOS). Wyjęcie wyników per token wymaga zmiany
+grafu (wyjście skanowane pętli) = nowy model do pobrania. W tym zadaniu nie ruszany.
+
+### Mechanizmy (każdy osobno; symulacja na zapisanych odczytach wszystkich wariantów, tłumacz i reguły z repo)
+Suma cicho złych na 10 poziomach realistycznych obu PDF-ów; „ok clean” = listopad + granice (69 + 58, 6h liczony już poprawnie).
+
+| mechanizm | cicho złe (realistyczne) | ok clean | dodatkowe odczyty |
+|---|---|---|---|
+| dziś (bez zmian) | 159 | 125 | 0 |
+| reguły zapisu + stopień pierwiastka | 131 | 125 | 0 |
+| sam filtr słabego obrazu (ostrość + sqrt) | 12 | 125 | 0 |
+| drugi odczyt `sharp` (unsharp σ1, 0,6), zgodność, słabe < 5500 | 63 | 125 | +1 na słabym |
+| drugi odczyt `up` (2x cubic) | 67 | 125 | +1 |
+| drugi odczyt `both` | 59 | 125 | +1 |
+| drugi odczyt pad 0,15 | 45 | 125 | +1 |
+| dwa odczyty `sharp` + `up` | 43 | 125 | +2 |
+| reguły + bardzo rozmyte zawsze „sprawdź” + zgodność `both` | 6 | 125 | +1 |
+| reguły + filtr słabego obrazu (wybrane) | 2 | 125 | 0 |
+| to samo + zgodność `both` | 2 | 125 (mniej ok na słabych) | +1 |
+| zgodność dla każdego ∛/∜ także na czystych | 4–5 | 118–124 | +1 |
+
+Wnioski: na rozmytych/pomniejszonych wycinkach model myli się **tak samo** na każdym wariancie obrazu (∜ → sqrt, zgubiona cyfra
+w wykładniku), więc zgodność dwóch odczytów ich nie łapie. Drugi odczyt nie daje zysku ponad regułę → nie wchodzi (brief, krok 3).
+Zgodność na czystych wycinkach kosztuje ok na clean (np. `both` zgadza się tylko 65/69 na czystym listopadzie) — odpada.
+
+### Wybrane (bez dodatkowych odczytów, czas bez zmian)
+1. **Reguły zapisu** (`latex-to-expr.js`, `check: 'suspect'`): `|lim …|` (4a), samotna „1” przed literą/pierwiastkiem (2f `1sqrt(n)`),
+   „(+” (6b), przecinek poza liczbą (9e `,(sqrt`), liczba do potęgi liczby (5b `8^83`); żaden wzór ze wzorców tego nie ma.
+   Sama „lim x→1” bez wyrażenia = błąd (9e jpeg30).
+2. **Stopień pierwiastka zgubiony przy ponownym odczycie** (`rootLost`, worker, `check: 'root'`): wcześniejszy odczyt tego wycinka
+   miał `\sqrt[4]` / nawias stopnia, a wynik ponownej próby już nie (granice 2f clean, 5d, listopad 5g down2, 9e blur08).
+3. **Słaby obraz** (`inkBlur` = wariancja laplasjanu prostokąta tuszu, `check: 'enhance'`, tekst „Obraz słaby — sprawdź odczyt:”):
+   < 1000 (blur15, down3: czyste ≥ 7341) — każdy pewny odczyt do sprawdzenia; < 5500 (blur08, down2, phone ≤ 4867) — pewny odczyt
+   z `sqrt` do sprawdzenia (model gubi mały stopień ∛/∜). Wysokość wzoru nie rozdziela poziomów (czyste od 33 px) — nie używana.
+
+### Pomiar kodem apki (`degrade-bench`, ENHANCE=1 = z filtrem słabego obrazu; ENHANCE=0 = tylko 1 i 2)
+Zestaw listopad 2026 (69), ENHANCE=1:
+| poziom | dobrze od razu | niepewne dobre | niepewne złe | błąd | cicho złe | n |
+|---|---|---|---|---|---|---|
+| clean | 69 | 0 | 0 | 0 | 0 | 69 |
+| blur08 | 41 | 27 | 1 | 0 | 0 | 69 |
+| blur15 | 0 | 33 | 29 | 7 | 0 | 69 |
+| blur25 | 0 | 0 | 14 | 55 | 0 | 69 |
+| jpeg60 | 65 | 2 | 0 | 1 | 1 | 69 |
+| jpeg30 | 67 | 1 | 0 | 1 | 0 | 69 |
+| jpeg15 | 64 | 0 | 1 | 4 | 0 | 69 |
+| down2 | 36 | 26 | 6 | 1 | 0 | 69 |
+| down3 | 0 | 20 | 40 | 9 | 0 | 69 |
+| down4 | 0 | 0 | 40 | 29 | 0 | 69 |
+| noise | 68 | 0 | 0 | 0 | 1 | 69 |
+| dark | 68 | 1 | 0 | 0 | 0 | 69 |
+| phone | 37 | 25 | 6 | 1 | 0 | 69 |
+
+Granice 2026 (58), ENHANCE=1:
+| poziom | dobrze od razu | niepewne dobre | niepewne złe | błąd | cicho złe | n |
+|---|---|---|---|---|---|---|
+| clean | 56 | 0 | 2 | 0 | 0 | 58 |
+| blur08 | 30 | 23 | 4 | 1 | 0 | 58 |
+| blur15 | 0 | 31 | 23 | 4 | 0 | 58 |
+| blur25 | 0 | 0 | 7 | 51 | 0 | 58 |
+| jpeg60 | 55 | 0 | 3 | 0 | 0 | 58 |
+| jpeg30 | 56 | 0 | 0 | 2 | 0 | 58 |
+| jpeg15 | 51 | 1 | 3 | 1 | 2 | 58 |
+| down2 | 28 | 21 | 9 | 0 | 0 | 58 |
+| down3 | 0 | 18 | 37 | 3 | 0 | 58 |
+| down4 | 0 | 0 | 26 | 32 | 0 | 58 |
+| noise | 55 | 0 | 2 | 1 | 0 | 58 |
+| dark | 55 | 0 | 3 | 0 | 0 | 58 |
+| phone | 29 | 22 | 5 | 2 | 0 | 58 |
+
+ENHANCE=0 (tylko reguły 1–2), cicho złe na realistycznych: listopad blur15 27, jpeg60 1, down2 1, down3 37, noise 1, phone 3;
+granice blur15 21, down2 4, down3 34, phone 3; clean listopad 69 ok, granice 56 ok + 0 cicho złych.
+
+Miarka (`score.js`): przy ±∞ drugi zestaw punktów bliżej zera — granice 6h (wykładnik n²) przepełniał liczby i był liczony jako
+cicho zły, choć odczyt jest dobry (teraz ok, 56/58 na clean). Liczy też `uncertain` z workera (wcześniej tylko z tłumacza).
+
+### Wynik bramki
+Cicho złe na realistycznych: listopad 79 → 2, granice 88 → 0 (przed: tabele z pierwszej części tego pliku, granice ze starą miarką — część to 6h). Czysty listopad 69/69,
+te same `expr` (żaden czysty wycinek nie jest słaby, reguły na nich nie strzelają); czyste granice 55 → 56 ok (6h), 2 → 0 cicho złych.
+**Zostają 2:** listopad 9n na jpeg60 i noise — `∜(x+1)` zamiast `∜(x+13)`: obraz ostry (inkBlur ok. 14 000), wszystkie warianty obrazu
+czytają tak samo, zapis wygląda normalnie. Do złapania tylko pewnością modelu (prawdopodobieństwa tokenów = nowy eksport modelu)
+albo zgodnością dla każdego ∛/∜, która na czystych kosztuje 1–7 dobrych odczytów. Koszt filtra: na blur08/down2/phone część dobrych
+odczytów przechodzi w „sprawdź” (np. listopad blur08 67 → 41 ok + 27 niepewnych dobrych).
+
+Uwaga: progi ostrości są dla skali wycinka z PDF w 2x (kreska 1–2 px). Zdjęcie z aparatu w większej rozdzielczości ma niższy inkBlur
+przy tej samej ostrości (2x powiększenie czystego: mediana ok. 1000) — więcej „Obraz słaby — sprawdź”. Próby normalizacji (do wysokości
+wzoru, grubości kreski, skali modelu, wysokości znaków) psuły rozdzielenie; progi stroić na nagraniach aparatem.

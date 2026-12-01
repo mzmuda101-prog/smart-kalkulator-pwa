@@ -196,6 +196,7 @@
                 unsure = q > 0;
             }
             if (!s || /^[\s?]*$/.test(s)) fail('pusty odczyt');
+            if (/^lim \S+→\S+$/.test(s)) fail('brak wyrażenia pod granicą'); // granice 9e jpeg30: „lim x→1” i nic
             if (/\(\)|\(\s*$/.test(s)) fail('pusty nawias');
             // śmieci z rozsypanego odczytu: (+), (.), --, +*, działanie na końcu
             if (/\(\s*[+\-*/.^,]\s*\)|[+\-*/]\s*[+\-*/]|[+\-*/^]$|[(^]\s*\^|[+\-*/^]\s*\)/.test(s)) fail('śmieci w odczycie');
@@ -217,11 +218,27 @@
             let depth = 0;
             for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
             if (depth) fail('nawiasy');
-            return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : { expr: s };
+            // filtr podejrzanych (pomiar 2026-11-30, zepsute obrazy): zapisy, których nie ma w druku, a model je produkuje.
+            // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
+            // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”) — do sprawdzenia, nie po cichu
+            const suspect = /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
+                || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s);
+            return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
 
-    var API = { latexToExpr: latexToExpr };
+    /**
+     * Stopień pierwiastka zgubiony przy ponownym odczycie: wcześniejszy odczyt tego samego wycinka miał \\sqrt[3]/[4]
+     * (albo nawias stopnia w ogóle), a ostateczny nie ma tego stopnia (granice 2f, 5d; listopad 5g: ∜ → sqrt po pomniejszeniu).
+     * @param {string[]} earlier LaTeX wcześniejszych odczytów @param {string} fin LaTeX wyniku @returns {boolean}
+     */
+    function rootLost(earlier, fin) {
+        const degs = (/** @type {string} */ l) => [...(l || '').matchAll(/\\sqrt\s*\[\s*([0-9]?)/g)].map((m) => m[1] || '?');
+        const f = degs(fin);
+        return earlier.some((l) => degs(l).some((d) => (d === '?' ? !f.length : !f.includes(d))));
+    }
+
+    var API = { latexToExpr: latexToExpr, rootLost: rootLost };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_LATEX = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
