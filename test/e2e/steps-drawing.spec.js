@@ -290,6 +290,14 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(sub.first()).toBeVisible();
   await expect(sub.first().locator(':scope > .steps-label')).toContainText(/^2\.1\./);
   await expect(sub.nth(1).locator(':scope > .steps-label .steps-rule-btn')).toHaveCount(1); // numer „2.2.” nie kasuje przycisku z książką
+  // krok 2.2 (redukcja niebieskiego licznika z 2.1) zachowuje niebieski kolor (ciągłość koloru)
+  await expect(sub.nth(1).locator(':scope > .steps-math')).toHaveAttribute('data-link-color', 'formula');
+  const blueFormula = await sub.first().locator(':scope > .steps-math [data-formula]').first().evaluate((el) => getComputedStyle(el).color);
+  const redColor = await sub.nth(1).locator(':scope > .steps-math .steps-ink').evaluate((el) => getComputedStyle(el).color);
+  expect(redColor).toBe(blueFormula);
+  // klikalny kolorowy fragment ma czysty kolor bez zakreślenia tłem (i bez zasłaniania przez .ML__vlist w mianowniku)
+  const pairBgOpen = await pairs.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(pairBgOpen).toBe('rgba(0, 0, 0, 0)');
   // stuknięcie w kolorowy wyraz po prawej stronie „=” zwija z powrotem
   await pairs.nth(1).click();
   await expect(how).toHaveAttribute('aria-expanded', 'false');
@@ -300,12 +308,20 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(how).toHaveAttribute('aria-expanded', 'true');
   await expect(sub.first()).toBeVisible();
   const den = stepItem(page, 'W mianowniku: pozbywamy się różnicy pierwiastków');
-  await expect(den.locator(':scope > .steps-math [data-pair="b"]')).toHaveCount(2);
+  const denPairs = den.locator(':scope > .steps-math [data-pair="b"]');
+  await expect(denPairs).toHaveCount(2);
+  // kliknięcie w kolorowy mianownik pod kreską ułamkową musi naprawdę otwierać „Pokaż, jak” (bez blokady .ML__vlist)
+  const denHow = den.locator(':scope > .steps-how');
+  await denPairs.first().click();
+  await expect(denHow).toHaveAttribute('aria-expanded', 'true');
+  await expect(den.locator('.steps-sublist > .steps-item').nth(1).locator(':scope > .steps-math')).toHaveAttribute('data-link-color', 'formula');
+  await denPairs.nth(1).click();
+  await expect(denHow).toHaveAttribute('aria-expanded', 'false');
   // ciągłość koloru: przycisk „Pokaż, jak” dziedziczy kolor kawałka (licznik ≠ mianownik)
   const topHowColor = await how.evaluate((el) => getComputedStyle(el).color);
   const topPairColor = await pairs.first().evaluate((el) => getComputedStyle(el).color);
-  const denHowColor = await den.locator(':scope > .steps-how').evaluate((el) => getComputedStyle(el).color);
-  const denPairColor = await den.locator(':scope > .steps-math [data-pair="b"]').first().evaluate((el) => getComputedStyle(el).color);
+  const denHowColor = await denHow.evaluate((el) => getComputedStyle(el).color);
+  const denPairColor = await denPairs.first().evaluate((el) => getComputedStyle(el).color);
   expect(topHowColor).toBe(topPairColor);
   expect(denHowColor).toBe(denPairColor);
   expect(topHowColor).not.toBe(denHowColor);

@@ -52,8 +52,22 @@ t('zrzut: licznik i mianownik z kolorem, rachunek schowany', () => {
     const T = require(path.join(root, 'js', 'expr-to-latex.js'));
     assert.ok(/\\htmlData\{pair=b\}\{\\left\(/.test(T.stepToLatex(heads[1].math).join(' ')), 'nawias w kolorze');
     assert.ok(L[1].sub && L[2].sub, 'sprzężenie i redukcja pod „Pokaż, jak”');
+    assert.strictEqual(L[2].linkColor, 'formula', 'redukcja niebieskiego licznika po sprzężeniu zachowuje niebieski kolor');
+    assert.strictEqual(L[6].linkColor, 'formula', 'redukcja niebieskiego licznika w mianowniku też zachowuje niebieski kolor');
     // [EN] różnica w mianowniku nie zamienia się w mnożenie (było 9/(S₁) · 3/(S₂))
     assert.ok(!L.some((s) => /\) · 3\/\(√\(n \+ 4\) \+ √\(n \+ 1\)\)$/.test(s.math)), 'wstawienie w mianownik bez zamiany na iloczyn');
+});
+
+t('linkColors: równanie z całą stroną w kolorze nie dostaje linkColor, podwyrażenie dostaje', () => {
+    const eq = [{ label: 'K1', math: '1 = ⟦2x⟧' }, { label: 'K2', math: '2x = 1' }];
+    F.linkColors(eq);
+    assert.strictEqual(eq[1].linkColor, undefined);
+    const sub = [
+        { label: 'K1', math: 'a = (⦃x + 1 − x⦄)/d' },
+        { label: 'K2', math: 'x + 1 − x = 1' },
+    ];
+    F.linkColors(sub);
+    assert.strictEqual(sub[1].linkColor, 'a');
 });
 
 // [EN] bramka na wszystkich granicach z zestawu SymPy
