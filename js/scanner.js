@@ -214,7 +214,7 @@
     }
     const BLUR_RECHECK_MS = 1500;
     const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
-    const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge';
+    const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge' || k === 'small';
 
     /** Brak kamery albo odmowa: komunikat i wybór pliku. */
     function showFallback(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ msg = 'Nie mam dostępu do aparatu.') {
@@ -330,8 +330,9 @@
         if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
         const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
         if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
+        if (A.tooSmall(px)) { setHint(u, 'Podejdź bliżej', 'small'); cat.result({ error: 'za daleko' }); return; } // za mały w px: nie zapisujemy snapRect, więc zbliżenie od razu łapie
         const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
-        if (!A.keepRect(st.snapRect, cross, diff)) { st.snapRect = rect; st.stillBuf = []; } // hamulec: drobne drgnięcie nie przesuwa ramki
+        if (!A.keepRect(st.snapRect, cross, diff, rect)) { st.snapRect = rect; st.stillBuf = []; } // hamulec: drobne drgnięcie nie przesuwa ramki; inny rozmiar/wzór → nowa ramka
         st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;
         autoRead(u);
     }

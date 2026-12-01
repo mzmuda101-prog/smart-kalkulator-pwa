@@ -28,6 +28,18 @@ ok('keepRect poza', A.keepRect(R, { x: 400, y: 125 }, 3) === false);
 ok('keepRect duży ruch', A.keepRect(R, { x: 205, y: 125 }, 40) === false);
 ok('keepRect old=null', A.keepRect(null, { x: 205, y: 125 }, 3) === false);
 ok('keepRect margines 10%', A.keepRect(R, { x: 85, y: 125 }, 3) === true);
+// nagranie 2026-12-01-15-03: powolne przesunięcie na inny wzór (cross nadal w środku, diff < MOVE_BIG), ale nowy rect ma inny rozmiar → aktualizujemy ramkę!
+ok('keepRect inny rozmiar wzoru (next) → false', A.keepRect(R, { x: 200, y: 125 }, 3, { x: 80, y: 90, w: 280, h: 75 }) === false);
+ok('keepRect ten sam wzór (drobne drgnięcie next) → true', A.keepRect(R, { x: 200, y: 125 }, 3, { x: 103, y: 99, w: 196, h: 51 }) === true);
+
+// tooSmall („Podejdź bliżej”)
+ok('SMALL_H jest liczbą dodatnią', typeof A.SMALL_H === 'number' && A.SMALL_H >= 20, A.SMALL_H);
+ok('tooSmall istnieje', typeof A.tooSmall === 'function');
+if (typeof A.tooSmall === 'function') {
+    ok('tooSmall poniżej progu → true', A.tooSmall({ x: 10, y: 10, w: 100, h: A.SMALL_H - 1 }) === true);
+    ok('tooSmall na progu → false', A.tooSmall({ x: 10, y: 10, w: 100, h: A.SMALL_H }) === false);
+    ok('tooSmall powyżej progu → false', A.tooSmall({ x: 10, y: 10, w: 100, h: A.SMALL_H + 20 }) === false);
+}
 
 // touchesEdge
 ok('touchesEdge przy lewej', A.touchesEdge({ x: 2, y: 50, w: 100, h: 20 }, 640, 360) === true);

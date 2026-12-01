@@ -14,7 +14,9 @@
     const FAIL_PAUSE = 3;      // tyle błędów / niezgodnych par, zanim się poddamy
     const PAUSE_MS = 3000;
     const BRAKE_MARGIN = 0.1;  // krzyżyk może wyjść o 10% poza starą ramkę
+    const KEEP_IOU = 0.7;      // hamulec trzyma starą ramkę tylko, gdy nowy prostokąt pokrywa się z nią w >= 70% (inny wzór → nowa ramka)
     const EDGE_PX = 4;
+    const SMALL_H = 28;        // minimalna wysokość wzoru w px kadru wideo (poniżej: cyfry/stopnie giną → „Podejdź bliżej”)
 
     /** Jasność każdego piksela miniatury RGBA. @param {Uint8ClampedArray} data */
     function lumaThumb(data) {
@@ -32,12 +34,23 @@
         return s / n;
     }
 
-    /** true = zostaw starą ramkę (hamulec: drobne drgnięcie nie przesuwa ramki). @param {Rect|null} old @param {{x:number,y:number}} cross @param {number} diff */
-    function keepRect(old, cross, diff) {
+    /** true = zostaw starą ramkę (hamulec: drobne drgnięcie nie przesuwa ramki; inny rozmiar/wzór `next` → aktualizuj).
+     * @param {Rect|null} old @param {{x:number,y:number}} cross @param {number} diff @param {Rect} [next] */
+    function keepRect(old, cross, diff, next) {
         if (!old || diff >= MOVE_BIG) return false;
         const mx = old.w * BRAKE_MARGIN, my = old.h * BRAKE_MARGIN;
-        return cross.x >= old.x - mx && cross.x <= old.x + old.w + mx && cross.y >= old.y - my && cross.y <= old.y + old.h + my;
+        if (!(cross.x >= old.x - mx && cross.x <= old.x + old.w + mx && cross.y >= old.y - my && cross.y <= old.y + old.h + my)) return false;
+        if (next) {
+            const ix = Math.max(0, Math.min(old.x + old.w, next.x + next.w) - Math.max(old.x, next.x));
+            const iy = Math.max(0, Math.min(old.y + old.h, next.y + next.h) - Math.max(old.y, next.y));
+            const inter = ix * iy, uni = old.w * old.h + next.w * next.h - inter;
+            if (!uni || inter / uni < KEEP_IOU) return false;
+        }
+        return true;
     }
+
+    /** Wzór za mały w pikselach kadru wideo („Podejdź bliżej”). @param {Rect|null} r */
+    function tooSmall(r) { return !r || r.h < SMALL_H; }
 
     /** Ramka dotyka krawędzi klatki (wzór może być ucięty). @param {Rect} r */
     function touchesEdge(r, w, h) {
@@ -160,7 +173,7 @@
         return ctx;
     }
 
-    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, EDGE_PX, lumaThumb, frameDiff, keepRect, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher, thumbCtx };
+    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, KEEP_IOU, EDGE_PX, SMALL_H, lumaThumb, frameDiff, keepRect, tooSmall, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher, thumbCtx };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SCAUTO = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

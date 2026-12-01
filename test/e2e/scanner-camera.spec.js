@@ -385,4 +385,72 @@ test.describe('podgląd kryje scenę', () => {
       for (const px of corner) { expect(px[3]).toBe(255); expect(Math.abs(px[0] - 0xc8)).toBeLessThan(12); }
     });
   }
+
+  test('łap sam: za mały wzór pokazuje „Podejdź bliżej”, nie czyta, „Zrób” działa; zbliżenie łapie od nowa', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
+      window.__boxH = 14; // < SMALL_H (28 px)
+      window.__boxW = 120;
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+          g.fillStyle = '#000';
+          const bw = window.__boxW, bh = window.__boxH, x0 = (640 - bw) >> 1, y0 = (360 - bh) >> 1;
+          // gęsty wzór pionowych i poziomych kresek, żeby blurScore był wysoki (ostry!)
+          for (let x = x0; x < x0 + bw; x += 6) g.fillRect(x, y0, 2, bh);
+          g.fillRect(x0, y0 + (bh >> 1), bw, 2);
+        };
+        draw(); setInterval(draw, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      window.__reads = 0;
+      MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '1+1', ms: 1 }; };
+    });
+    await expect(page.locator('.scanner-hint')).toHaveText('Podejdź bliżej', { timeout: 5000 });
+    expect(await page.evaluate(() => window.__reads)).toBe(0);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    // przybliżenie: wzór rośnie (diff < MOVE_BIG, bo to dalej biała kartka) → podpowiedź znika i karta się pojawia
+    await page.evaluate(() => { window.__boxW = 260; window.__boxH = 72; });
+    await expect(page.locator('.scanner-caught')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('.scanner-hint')).toBeHidden();
+  });
+
+  test('łap sam: zmiana rozmiaru wzoru przy powolnym ruchu odblokowuje ramkę (fix nagrania 2026-12-01)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
+      window.__boxW = 150; window.__boxH = 44; window.__shift = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+          g.fillStyle = '#000';
+          const bw = window.__boxW, bh = window.__boxH, x0 = ((640 - bw) >> 1) + window.__shift, y0 = (360 - bh) >> 1;
+          for (let x = x0; x < x0 + bw; x += 6) g.fillRect(x, y0, 2, bh);
+          g.fillRect(x0, y0 + (bh >> 1), bw, 2);
+        };
+        draw(); setInterval(draw, 100);
+        return c.captureStream(10);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      MATM0_OCR.read = async () => ({ latex: '', error: 'brak', ms: 1 });
+    });
+    // 1. ramka dociąga się do mniejszego wzoru (~150/640 = 0.234 szerokości)
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 4000 }).toBeLessThan(0.32);
+    // 2. powolny ruch (krótkie szarpnięcie ponad STILL_DIFF, ale poniżej MOVE_BIG) + nowy większy wzór (~320/640 = 0.50)
+    await page.evaluate(() => { window.__shift = 40; window.__boxW = 320; window.__boxH = 96; });
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { window.__shift = 0; });
+    // ramka ma urosnąć do nowego wzoru zamiast zostać zamrożona na 0.23
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 6000 }).toBeGreaterThan(0.42);
+  });
 });
