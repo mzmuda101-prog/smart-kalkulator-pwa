@@ -274,21 +274,54 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await page.locator('#calcExplainTip').click();
   const top = stepItem(page, 'W liczniku: pozbywamy się różnicy pierwiastków');
   await expect(top).toBeVisible();
-  await expect(top.locator(':scope > .steps-math [data-pair="a"]')).toHaveCount(2);
+  await expect(top.locator(':scope > .steps-why')).not.toContainText('Pokaż, jak');
+  const pairs = top.locator(':scope > .steps-math [data-pair="a"]');
+  await expect(pairs).toHaveCount(2);
   const how = top.locator(':scope > .steps-how');
   await expect(how).toHaveAttribute('aria-expanded', 'false');
   await expect(how).toContainText('Pokaż, jak');
   const sub = top.locator('.steps-sublist > .steps-item');
   await expect(sub.first()).toBeHidden();
-  await how.click();
+  // stuknięcie bezpośrednio w kolorowy wyraz rozwija podkroki (jak w Photomath)
+  await pairs.first().click();
   await expect(how).toHaveAttribute('aria-expanded', 'true');
+  await expect(top).toHaveClass(/is-how-open/);
   await expect(how).toContainText('Zwiń');
   await expect(sub.first()).toBeVisible();
   await expect(sub.first().locator(':scope > .steps-label')).toContainText(/^2\.1\./);
   await expect(sub.nth(1).locator(':scope > .steps-label .steps-rule-btn')).toHaveCount(1); // numer „2.2.” nie kasuje przycisku z książką
+  // stuknięcie w kolorowy wyraz po prawej stronie „=” zwija z powrotem
+  await pairs.nth(1).click();
+  await expect(how).toHaveAttribute('aria-expanded', 'false');
+  await expect(top).not.toHaveClass(/is-how-open/);
+  await expect(sub.first()).toBeHidden();
+  // przycisk „Pokaż, jak” dalej działa tak samo
+  await how.click();
+  await expect(how).toHaveAttribute('aria-expanded', 'true');
+  await expect(sub.first()).toBeVisible();
   const den = stepItem(page, 'W mianowniku: pozbywamy się różnicy pierwiastków');
   await expect(den.locator(':scope > .steps-math [data-pair="b"]')).toHaveCount(2);
+  // ciągłość koloru: przycisk „Pokaż, jak” dziedziczy kolor kawałka (licznik ≠ mianownik)
+  const topHowColor = await how.evaluate((el) => getComputedStyle(el).color);
+  const topPairColor = await pairs.first().evaluate((el) => getComputedStyle(el).color);
+  const denHowColor = await den.locator(':scope > .steps-how').evaluate((el) => getComputedStyle(el).color);
+  const denPairColor = await den.locator(':scope > .steps-math [data-pair="b"]').first().evaluate((el) => getComputedStyle(el).color);
+  expect(topHowColor).toBe(topPairColor);
+  expect(denHowColor).toBe(denPairColor);
+  expect(topHowColor).not.toBe(denHowColor);
   await how.click();
   await expect(how).toHaveAttribute('aria-expanded', 'false');
   await expect(sub.first()).toBeHidden();
+
+  // dwa fragmenty z przerywaną linią (⟪…⟫) w jednym kroku dostają różne kolory pary (a ≠ b)
+  await page.keyboard.press('Escape');
+  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))');
+  await page.locator('#calcExplainTip').click();
+  const d1 = page.locator('#stepsView .steps-ink [data-detail="1"]').first();
+  const d2 = page.locator('#stepsView .steps-ink [data-detail="2"]').first();
+  await expect(d1).toBeVisible();
+  await expect(d2).toBeVisible();
+  const b1 = await d1.evaluate((el) => getComputedStyle(el).borderBottomColor);
+  const b2 = await d2.evaluate((el) => getComputedStyle(el).borderBottomColor);
+  expect(b1).not.toBe(b2);
 });

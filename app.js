@@ -6665,6 +6665,8 @@
             if (t.closest('.steps-pop')) return;
             var det = t.closest('.steps-ink [data-detail]'); // fragment ze szczegółami (spec 2026-11-30-interaktywnosc-krokow)
             if (det && !t.closest('[data-formula]')) { _toggleStepDetail(det.closest('.steps-item'), det.getAttribute('data-detail')); return; }
+            var pair = t.closest('.steps-item.has-how > .steps-math .steps-ink [data-pair]'); // [EN] kolorowy fragment w kroku z „Pokaż, jak”: stuknięcie rozwija/zwija podkroki
+            if (pair && !t.closest('[data-formula]')) { _toggleStepsHow(pair.closest('.steps-item')); return; }
             var hit = t.closest('[data-formula]');
             if (hit) { _openStepsPop(hit.closest('.steps-item'), hit.dataset.formula); return; }
             _closeStepsPop();
@@ -6700,6 +6702,7 @@
             var on = open === undefined ? how.getAttribute('aria-expanded') !== 'true' : !!open;
             how.setAttribute('aria-expanded', on ? 'true' : 'false');
             _setStepsHow(how, box.querySelectorAll('.steps-sublist > .steps-item').length, on);
+            li.classList.toggle('is-how-open', on);
             box.classList.toggle('is-open', on);
             if (on) box.querySelectorAll('.steps-ink.is-drawn').forEach(_fitStepChunks);
         }
@@ -6783,6 +6786,9 @@
                 }
                 if (step.focus && pendingSubs.length) { // [EN] „Pokaż, jak”: rachunek na kawałku zwinięty pod całym wyrażeniem (jak w Photomath)
                     var subs = pendingSubs; pendingSubs = [];
+                    li.classList.add('has-how');
+                    var pairKind = String(step.math).indexOf('⦅') >= 0 ? 'b' : String(step.math).indexOf('⦃') >= 0 ? 'a' : '';
+                    if (pairKind) li.dataset.howPair = pairKind; // [EN] oś i przycisk dziedziczą kolor kawałka (licznik/mianownik)
                     var how = _stepsEl('button', 'steps-how');
                     how.type = 'button';
                     how.appendChild(_stepsEl('span', 'steps-how-text'));
