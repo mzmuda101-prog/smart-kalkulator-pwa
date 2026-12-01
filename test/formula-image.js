@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -371,6 +371,22 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
             ok(`deskew ${deg}°: szybki (< 50 ms)`, ms < 50, Math.round(ms));
         }
     }
+}
+
+// zrzut ekranu z kartą (zgłoszenie 2026-12-01): pionowa krawędź karty nie skleja dwóch wzorów w jeden blok
+{
+    const im = blank(400, 300);
+    rect(im, 100, 60, 200, 20); rect(im, 100, 140, 200, 20); rect(im, 92, 20, 2, 260); // krawędź 6 px od wzoru: bliżej niż przerwa rozdzielająca
+    const r = findFormulaAt(im, 200, 150);
+    ok('karta: ramka tylko na wzorze pod palcem', r && r.y > 120 && r.y + r.h < 180, r);
+    ok('karta: krótka pionowa kreska wzoru (|x|) zostaje', (() => { const q = blank(400, 300); rect(q, 100, 140, 3, 30); rect(q, 110, 145, 80, 20); const b = findFormulaAt(q, 150, 155); return b && b.x <= 100; })());
+}
+// edgeCut: które boki dotykają brzegu okna (detectFormulaAt w skanerze poszerza wtedy okno)
+{
+    const e = edgeCut({ x: 0, y: 10, w: 50, h: 30 }, 100, 40);
+    ok('edgeCut: lewy i dół', e.l && !e.r && !e.t && e.b, e);
+    const f = edgeCut({ x: 5, y: 5, w: 90, h: 30 }, 100, 40);
+    ok('edgeCut: w środku nic', !f.l && !f.r && !f.t && !f.b, f);
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);

@@ -323,13 +323,9 @@
         if (!t.read || !heavy) return; // nigdy drugiego odczytu przy odczycie w toku
         if (st.detected && st.snapRect) { autoRead(u); return; } // ta sama nieruchoma klatka: ramka już dociągnięta, bez ponownego wykrywania
         if (stats) stats.detect = (stats.detect || 0) + 1;
-        const wx0 = Math.max(0, Math.round((cross.x - 0.3) * W)), wy0 = Math.max(0, Math.round((cross.y - 0.3) * H));
-        const wx1 = Math.min(W, Math.round((cross.x + 0.3) * W)), wy1 = Math.min(H, Math.round((cross.y + 0.3) * H));
-        const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
-        const img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(cropToImage(v, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k)));
-        const r = win.MATM0_FIMG.findFormulaAt(img, (cross.x * W - wx0) * k, (cross.y * H - wy0) * k);
+        const r = detectFormulaAt(v, cross.x, cross.y); // to samo wykrywanie co stuknięcie (okno rośnie, gdy ucina wzór)
         if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
-        const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
+        const px = { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H };
         if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
         if (A.tooSmall(px)) { st.snapRect = null; st.stillBuf = []; cat.reset(); setHint(u, 'Podejdź bliżej', 'small'); return; } // za mały w px: czyści snapRect, bez pauzy 3 s (nie miga)
         if (st.hintKind === 'small') setHint(u, '');
@@ -801,17 +797,35 @@
 
     const TAP_WIN_PX = 2_000_000; // wykrywanie w oknie wokół palca; większe okno (zdjęcie 4096 px) zmniejszane
     /** Wykrywa wzór wokół punktu (fx, fy w ułamkach obrazu) z czyszczeniem papieru; zwraca ułamki obrazu albo null. */
-    function detectFormulaAt(/** @type {HTMLCanvasElement} */ src, /** @type {number} */ fx, /** @type {number} */ fy) {
-        const W = src.width, H = src.height, px = fx * W, py = fy * H;
+    function detectFormulaAt(/** @type {HTMLCanvasElement|HTMLVideoElement} */ src, /** @type {number} */ fx, /** @type {number} */ fy) {
+        const W = 'videoWidth' in src ? src.videoWidth : src.width, H = 'videoHeight' in src ? src.videoHeight : src.height, px = fx * W, py = fy * H;
         // okno: ±30% szerokości, ±max(15% wysokości, 300 px) — wzór i jego sąsiedzi, nie cała strona
-        const wx0 = Math.max(0, Math.floor(px - 0.3 * W)), wx1 = Math.min(W, Math.ceil(px + 0.3 * W));
-        const dy = Math.max(0.15 * H, 300), wy0 = Math.max(0, Math.floor(py - dy)), wy1 = Math.min(H, Math.ceil(py + dy));
-        const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
-        let img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
-        if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
-        const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
-        if (!r) return null;
-        let box = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
+        const dx = 0.3 * W, dy = Math.max(0.15 * H, 300);
+        let wx0 = Math.max(0, Math.floor(px - dx)), wx1 = Math.min(W, Math.ceil(px + dx));
+        let wy0 = Math.max(0, Math.floor(py - dy)), wy1 = Math.min(H, Math.ceil(py + dy));
+        let box = null, side = { x: false, y: false };
+        // wzór dotyka brzegu okna (nie zdjęcia) = okno go ucięło (zgłoszenie 2026-12-01: stuknięcie z boku długiej granicy
+        // gubiło końcowe √n) — okno rośnie w tę stronę i wykrywanie od nowa
+        for (let tries = 0; tries < 4; tries++) {
+            const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
+            let img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
+            if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
+            const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
+            if (!r) break; // większe okno nic nie dało — zostaje poprzednia ramka
+            const nb = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
+            // poszerzenie w bok nie może mocno podnieść ramki (i odwrotnie): to już sklejenie z ramką karty czy sąsiadem
+            if (box && ((side.x && !side.y && nb.h > 1.5 * box.h) || (side.y && !side.x && nb.w > 1.5 * box.w))) break;
+            box = nb;
+            const cut = win.MATM0_FIMG.edgeCut(r, img.width, img.height);
+            const grow = { l: cut.l && wx0 > 0, r: cut.r && wx1 < W, t: cut.t && wy0 > 0, b: cut.b && wy1 < H };
+            if (!grow.l && !grow.r && !grow.t && !grow.b) break;
+            side = { x: grow.l || grow.r, y: grow.t || grow.b };
+            if (grow.l) wx0 = Math.max(0, Math.floor(wx0 - dx));
+            if (grow.r) wx1 = Math.min(W, Math.ceil(wx1 + dx));
+            if (grow.t) wy0 = Math.max(0, Math.floor(wy0 - dy));
+            if (grow.b) wy1 = Math.min(H, Math.ceil(wy1 + dy));
+        }
+        if (!box) return null;
         if (st.words) box = win.MATM0_FIMG.cutLabel(box, st.words); // PDF: etykieta „(f)” z warstwy tekstu
         return { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H };
     }
