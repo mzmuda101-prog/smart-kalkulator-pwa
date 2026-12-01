@@ -161,3 +161,75 @@ test('wynik główny: zmiana --nf-speed proporcjonalnie skaluje CSS i WAAPI FLIP
   await expect(page.locator('#calcResult')).toHaveText('520,5');
   expect(await page.evaluate(() => window.__flips.length)).toBe(0);
 });
+
+test('Notatnik Łącznie: brak podwójnego toczenia po flowWidth i „!” zawsze z lewej bez ucinania cyfry (nagranie 2026-12-01)', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
+  await NP.waitAppReady(page);
+  await NP.openNotepad(page);
+  await NP.setNotepadText(page, 'Przychód: 124 000 zł\nKoszty: 20 000 zł\nSkładki: 10 000 zł');
+  const total = page.locator('#npTotalVal');
+  await expect(total).toHaveText(/154\s*000,00\s*zł/);
+  // Zliczaj starty toczenia na #npTotalVal — zmiana szerokości (154 000 → 44 000) NIE może odpalić toczenia drugi raz po ~340 ms
+  await page.evaluate(() => {
+    window.__totStarts = [];
+    document.addEventListener('animationstart', (e) => {
+      if (e.target.closest && e.target.closest('#npTotalVal') && e.target.classList.contains('calc-roll-col')) {
+        window.__totStarts.push(performance.now());
+      }
+    }, true);
+  });
+  await NP.setNotepadText(page, 'Przychód: 14 000 zł\nKoszty: 20 000 zł\nSkładki: 10 000 zł');
+  await expect(total).toHaveText(/44\s*000,00\s*zł/);
+  await page.waitForTimeout(650);
+  const starts = await page.evaluate(() => window.__totStarts);
+  expect(starts.length).toBeGreaterThan(0);
+  // Wszystkie starty z jednego przejścia mieszczą się w 120 ms — brak powtórki po zakończeniu flowWidth (~340 ms)
+  expect(Math.max(...starts) - Math.min(...starts)).toBeLessThan(120);
+
+  // Pominięta linia (?): „!” z lewej (bez direction:rtl), bez .nf-w-in i bez ucięcia pierwszej cyfry „3” z 30 000,00 zł
+  await NP.setNotepadText(page, 'Przychód: @brak + 5 zł\nKoszty: 20 000 zł\nSkładki: 10 000 zł');
+  await expect(total).toHaveText(/30\s*000,00\s*zł/);
+  const partialState = await page.evaluate(() => {
+    const el = document.getElementById('npTotalVal');
+    const cs = getComputedStyle(el);
+    return {
+      partial: el.classList.contains('np-res-partial'),
+      dir: cs.direction,
+      hasInnerWrap: !!el.querySelector('.nf-w-in'),
+      overflow: el.scrollWidth - el.clientWidth,
+    };
+  });
+  expect(partialState.partial).toBe(true);
+  expect(partialState.dir).toBe('ltr');
+  expect(partialState.hasInnerWrap).toBe(false);
+  expect(partialState.overflow).toBeLessThanOrEqual(2);
+});
+
+test('Kalkulator: pierwsza cyfra nie toczy od 0, ułamek czeka aż całkowite odjadą, a 1-liniowy wynik nie ma lewej ściany', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
+  await H.waitAppReady(page);
+  // 1. Pierwsza cyfra z pustego ekranu (np. „6”) bez toczenia 0→6
+  await page.evaluate(() => {
+    window.__calcRolls = 0;
+    document.addEventListener('animationstart', (e) => {
+      if (e.target.closest && e.target.closest('#calcResult') && e.target.classList.contains('calc-roll-col')) window.__calcRolls++;
+    }, true);
+  });
+  await H.setExpression(page, '6');
+  await expect(page.locator('#calcResult')).toHaveText('6');
+  await page.waitForTimeout(80);
+  expect(await page.evaluate(() => window.__calcRolls)).toBe(0);
+
+  // 2. Całkowita → długi ułamek: nowe cyfry po przecinku dostają .nf-enter--delay (zero kolizji z przesuwającymi się całkowitymi)
+  await H.setExpression(page, '65*9866');
+  await expect(page.locator('#calcResult')).toHaveText(/641\s*290/);
+  await H.setExpression(page, '65*9866/6');
+  await expect(page.locator('#calcResult')).toHaveText(/106\s*881,666667/);
+  const state = await page.evaluate(() => {
+    const r = document.getElementById('calcResult');
+    const delayed = r.querySelectorAll('.nf-enter--trail.nf-enter--delay').length;
+    return { delayed, ox: getComputedStyle(r).overflowX };
+  });
+  expect(state.delayed).toBeGreaterThan(0);
+  expect(state.ox).toBe('visible');
+});
