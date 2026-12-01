@@ -235,17 +235,19 @@
         if (!canMorph || !oldW) return;
         const rect = h.getBoundingClientRect(), newW = rect.width;
         if (!newW || Math.abs(newW - oldW) < 2 || rect.height > 48) { h.style.transition = ''; return; }
+        const spd = parseFloat(getComputedStyle(h).getPropertyValue('--nf-speed')) || 1;
+        const morphMs = Math.max(80, Math.min(800, Math.round(220 / (spd > 0 ? spd : 1))));
         h.classList.add('is-morphing');
         h.style.width = oldW + 'px';
         void h.offsetWidth;
-        h.style.transition = 'width 220ms cubic-bezier(0.23, 1, 0.32, 1)';
+        h.style.transition = 'width ' + morphMs + 'ms cubic-bezier(0.22, 1, 0.36, 1)';
         h.style.width = newW + 'px';
         span.classList.add('is-swap');
         st.hintMorphT = setTimeout(() => {
             h.style.width = h.style.transition = '';
             h.classList.remove('is-morphing');
             span.classList.remove('is-swap');
-        }, 250);
+        }, morphMs + 30);
     }
 
     /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
