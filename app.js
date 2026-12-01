@@ -545,17 +545,18 @@
                 _positionToast();
                 var rect = toast.getBoundingClientRect(), newW = rect.width;
                 if (newW && Math.abs(newW - oldW) >= 2 && rect.height <= 56) {
+                    var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.65)));
                     toast.classList.add('is-morphing');
                     toast.style.transition = 'none';
                     toast.style.width = oldW + 'px';
                     void toast.offsetWidth;
-                    toast.style.transition = 'transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), width 0.22s cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 0s';
+                    toast.style.transition = 'transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), width ' + toastDur + 'ms ' + _NF_EASE + ', visibility 0s linear 0s';
                     toast.style.width = newW + 'px';
                     msgSpan.classList.add('is-swap');
                     toastMorphTimer = setTimeout(function() {
                         _clearToastMorph();
                         msgSpan.classList.remove('is-swap');
-                    }, 250);
+                    }, toastDur + 30);
                 }
             } else {
                 // [EN] Force reflow to restart animation
@@ -802,22 +803,85 @@
         // część całkowita od prawej, cyfry po przecinku od lewej. Zmieniona cyfra toczy się kolumną
         // (zawinięcie 9→0), cyfra bez pary (999→1 000) wjeżdża, zmieniony tekst (dzień tygodnia) też.
         // textContent = dokładnie `next` (kopiowanie, fit); kolumnę rysuje ::before z data-seq (styles.css .calc-roll).
-        var _ROLL_MS = 340; // [EN] = czas .calc-roll-col w styles.css
+        var _ROLL_MS = 340; // [EN] domyślna baza (= --nf-base-ms w styles.css)
+        var _NF_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        function _parseCssMs(raw, fallback) {
+            var m = /^([\d.]+)\s*(m?s)$/i.exec(String(raw || '').trim());
+            if (!m) return fallback;
+            var v = parseFloat(m[1]) * (m[2].toLowerCase() === 's' ? 1000 : 1);
+            return isFinite(v) && v > 0 ? v : fallback;
+        }
+        // [EN] Jedno źródło czasu dla JS (WAAPI FLIP, flowWidth, _markResultAnim) z CSS --nf-base-ms / --nf-speed.
+        // Bezpiecznie ścięte do [80, 1200] ms: suwak prędkości nigdy nie rozjedzie ani nie zawiesi animacji.
+        function _nfMs(el) {
+            if (typeof getComputedStyle === 'function' && el && el.isConnected) {
+                var cs = getComputedStyle(el);
+                var base = _parseCssMs(cs.getPropertyValue('--nf-base-ms'), _ROLL_MS);
+                var spd = parseFloat(cs.getPropertyValue('--nf-speed'));
+                if (!isFinite(spd) || spd <= 0) spd = 1;
+                return Math.max(80, Math.min(1200, Math.round(base / spd)));
+            }
+            return _ROLL_MS;
+        }
         function _rollSeq(from, to, dir) { // [EN] cyfry mijane po drodze, góra→dół kolumny
             var steps = [], d = from;
             while (d !== to && steps.length < 10) { steps.push(d); d = (d + dir + 10) % 10; }
             return dir > 0 ? steps : steps.reverse();
         }
         function _flowNum(core) { // [EN] wartość wiodącej liczby (kierunek toczenia) albo NaN
-            var m = /^[−-]?\d+(?:,\d+)?/.exec(core);
+            var m = /^[−-]?\d+(?:[.,]\d+)?/.exec(core);
             return m ? parseFloat(m[0].replace('−', '-').replace(',', '.')) : NaN;
         }
-        // [EN] ops[i] dla i-tego znaku `next` bez białych: 'keep' | 'new' | cyfra startowa (toczenie). null = inny układ.
+        var _NF_SINGLE = /^([^0-9−+-]*)([−+-]?)(\d+)(?:([.,])(\d+))?([^0-9]*)$/;
+        // [EN] ops[i] dla i-tego znaku `next` bez białych: 'keep' | 'new' | cyfra startowa (toczenie).
+        // keys[i]: stabilny klucz semantyczny znaku (i0..iN od prawej, dec, f0..fN od lewej, sign, pre, suf) dla poziomego FLIP-a.
+        // null = brak cyfr albo niekompatybilny układ wieloliczbowy.
         function _flowOps(prev, next) {
             var pc = String(prev).replace(/\s/g, ''), nc = String(next).replace(/\s/g, '');
+            var ops = [], keys = [], ghosts = [], firstRoll = null;
+            var pm = _NF_SINGLE.exec(pc), nm = _NF_SINGLE.exec(nc);
+            if (pm && nm) {
+                var pPre = pm[1], pSign = pm[2], pInt = pm[3], pSep = pm[4] || '', pFrac = pm[5] || '', pSuf = pm[6];
+                var nPre = nm[1], nSign = nm[2], nInt = nm[3], nSep = nm[4] || '', nFrac = nm[5] || '', nSuf = nm[6];
+                if (pPre && !nPre) ghosts.push({ at: ops.length, text: pPre, side: 'lead' });
+                for (var j = 0; j < nPre.length; j++) {
+                    ops.push(pPre === nPre || (j < pPre.length && pPre.slice(0, j + 1) === nPre.slice(0, j + 1)) ? 'keep' : 'new');
+                    keys.push('pre' + j);
+                }
+                if (pSign && !nSign) ghosts.push({ at: ops.length, text: pSign, side: 'lead' });
+                if (nSign) { ops.push(pSign === nSign ? 'keep' : 'new'); keys.push('sign'); }
+                if (pInt.length > nInt.length) ghosts.push({ at: ops.length, text: pInt.slice(0, pInt.length - nInt.length), side: 'lead' });
+                for (var j2 = 0; j2 < nInt.length; j2++) {
+                    var idx = j2 - (nInt.length - pInt.length);
+                    if (idx < 0 || idx >= pInt.length) ops.push('new');
+                    else if (pInt.charAt(idx) === nInt.charAt(j2)) ops.push('keep');
+                    else { ops.push(+pInt.charAt(idx)); if (firstRoll === null) firstRoll = [+pInt.charAt(idx), +nInt.charAt(j2)]; }
+                    keys.push('i' + (nInt.length - 1 - j2));
+                }
+                if (pSep && !nSep) ghosts.push({ at: ops.length, text: pSep + pFrac, side: 'trail' });
+                if (nSep) { ops.push(pSep === nSep ? 'keep' : 'new'); keys.push('dec'); }
+                if (nFrac) {
+                    if (pSep && pFrac.length > nFrac.length) ghosts.push({ at: ops.length + nFrac.length, text: pFrac.slice(nFrac.length), side: 'trail' });
+                    for (var jf = 0; jf < nFrac.length; jf++) {
+                        if (!pSep || jf >= pFrac.length) ops.push('new');
+                        else if (pFrac.charAt(jf) === nFrac.charAt(jf)) ops.push('keep');
+                        else { ops.push(+pFrac.charAt(jf)); if (firstRoll === null) firstRoll = [+pFrac.charAt(jf), +nFrac.charAt(jf)]; }
+                        keys.push('f' + jf);
+                    }
+                }
+                if (pSuf && !nSuf) ghosts.push({ at: ops.length, text: pSuf, side: 'trail' });
+                for (var js = 0; js < nSuf.length; js++) {
+                    ops.push(pSuf === nSuf || (js < pSuf.length && pSuf.slice(0, js + 1) === nSuf.slice(0, js + 1)) ? 'keep' : 'new');
+                    keys.push('suf' + js);
+                }
+                var vpS = (pSign === '−' || pSign === '-' ? -1 : 1) * parseFloat(pInt + (pFrac ? '.' + pFrac : ''));
+                var vnS = (nSign === '−' || nSign === '-' ? -1 : 1) * parseFloat(nInt + (nFrac ? '.' + nFrac : ''));
+                var dirS = (isFinite(vpS) && isFinite(vnS) && vpS !== vnS) ? (vnS > vpS ? 1 : -1)
+                    : (firstRoll && (firstRoll[1] < firstRoll[0]) !== (nSign === '−' || nSign === '-') ? -1 : 1);
+                return { ops: ops, keys: keys, dir: dirS, ghosts: ghosts };
+            }
             var pt = pc.match(/\d+|\D+/g) || [], nt = nc.match(/\d+|\D+/g) || [];
             if (!pt.length || pt.length !== nt.length) return null;
-            var ops = [], ghosts = [], firstRoll = null;
             for (var t = 0; t < nt.length; t++) {
                 var a = pt[t], b = nt[t], isNum = /\d/.test(b.charAt(0));
                 if (isNum !== /\d/.test(a.charAt(0))) return null;
@@ -826,19 +890,24 @@
                     ghosts.push(leftAlign ? { at: ops.length + b.length, text: a.slice(b.length), side: 'trail' }
                         : { at: ops.length, text: a.slice(0, a.length - b.length), side: 'lead' });
                 }
-                for (var j = 0; j < b.length; j++) {
-                    if (!isNum) { ops.push(a === b || (j < a.length && a.slice(0, j + 1) === b.slice(0, j + 1)) ? 'keep' : 'new'); continue; }
-                    var i = leftAlign ? j : j - (b.length - a.length);
+                for (var jt = 0; jt < b.length; jt++) {
+                    if (!isNum) {
+                        ops.push(a === b || (jt < a.length && a.slice(0, jt + 1) === b.slice(0, jt + 1)) ? 'keep' : 'new');
+                        keys.push('t' + t + 'c' + jt);
+                        continue;
+                    }
+                    var i = leftAlign ? jt : jt - (b.length - a.length);
                     if (i < 0 || i >= a.length) ops.push('new');
-                    else if (a.charAt(i) === b.charAt(j)) ops.push('keep');
-                    else { ops.push(+a.charAt(i)); if (firstRoll === null) firstRoll = [+a.charAt(i), +b.charAt(j)]; }
+                    else if (a.charAt(i) === b.charAt(jt)) ops.push('keep');
+                    else { ops.push(+a.charAt(i)); if (firstRoll === null) firstRoll = [+a.charAt(i), +b.charAt(jt)]; }
+                    keys.push('t' + t + (leftAlign ? 'f' + jt : 'i' + (b.length - 1 - jt)));
                 }
             }
             var vp = _flowNum(pc), vn = _flowNum(nc), dir;
             // biome-ignore lint/suspicious/noSelfCompare: x === x to celowy test „nie NaN”
             if (vp === vp && vn === vn && vp !== vn) dir = vn > vp ? 1 : -1;
             else dir = firstRoll && (firstRoll[1] < firstRoll[0]) !== /^[−-]/.test(nc) ? -1 : 1;
-            return { ops: ops, dir: dir, ghosts: ghosts };
+            return { ops: ops, keys: keys, dir: dir, ghosts: ghosts };
         }
         // [EN] Wychodzący znak: pusty span (nie zmienia textContent), tekst rysuje ::before i gaśnie.
         function _flowGhost(parent, text, side) {
@@ -849,30 +918,76 @@
             parent.appendChild(g);
         }
         function _flowAppendText(el, plain) { el.appendChild(document.createTextNode(plain)); }
+        function _flowSpaceNode(ch, prevCh, nextCh, key, useTight) {
+            var sep = document.createElement('span');
+            if (useTight) {
+                sep.className = (ch === '\u00a0' ? 'num-grp-sep' : ((prevCh === '=' || nextCh === '=') ? 'eq-sep' : 'txt-sep')) + ' nf-ch';
+                if (ch === '\u00a0') sep.innerHTML = '\u00a0'; else sep.textContent = ch;
+            } else {
+                sep.className = 'nf-ch';
+                sep.textContent = ch;
+            }
+            if (key) sep.dataset.nfK = key;
+            return sep;
+        }
         function _renderFlow(el, prev, next, markup) {
             var f = _flowOps(prev, next);
             if (!f) return false;
-            markup = markup || _appendResultMarkup;
-            el.textContent = '';
-            var plain = '', fresh = '', ci = 0, rolled = false, gi = 0;
-            function flush() {
-                if (plain) { markup(el, plain); plain = ''; }
-                if (fresh) { _appendAnimatedDigits(el, fresh); fresh = ''; }
+            var useTight = !markup || markup === _appendResultMarkup;
+            var hasNL = prev.indexOf('\n') >= 0 || next.indexOf('\n') >= 0;
+            var canFlip = !hasNL && typeof el.animate === 'function' && el.isConnected && !(_reduceMotion && _reduceMotion.matches);
+            // 1. READ (przed zmianą DOM): zapamiętaj pozycje X/Y każdej cyfry, spacji, znaku i sąsiadów (≈)
+            var oldRects = null, approxBefore = null;
+            if (canFlip) {
+                oldRects = new Map();
+                el.querySelectorAll('[data-nf-k]').forEach(function(n) {
+                    oldRects.set(n.dataset.nfK, n.getBoundingClientRect());
+                });
+                if (el === calcResult && calcApprox && !calcApprox.hidden) {
+                    approxBefore = calcApprox.getBoundingClientRect();
+                }
             }
+            // 2. WRITE (jedna zmiana DOM): każdy znak dostaje stabilny data-nf-k bez ruszania textContent
+            el.textContent = '';
+            var ci = 0, gi = 0, spIdx = 0, rolled = false, entered = false;
             function ghostsAt(at) {
-                while (gi < f.ghosts.length && f.ghosts[gi].at === at) { flush(); _flowGhost(el, f.ghosts[gi].text, f.ghosts[gi].side); gi++; }
+                while (gi < f.ghosts.length && f.ghosts[gi].at === at) { _flowGhost(el, f.ghosts[gi].text, f.ghosts[gi].side); gi++; }
             }
             for (var k = 0; k < next.length; k++) {
                 var ch = next.charAt(k);
-                if (/\s/.test(ch)) { if (fresh) fresh += ch; else plain += ch; continue; }
+                if (ch === '\n') { el.appendChild(document.createTextNode('\n')); continue; }
+                if (/\s/.test(ch)) {
+                    var nextKey = ci < f.keys.length ? f.keys[ci] : '';
+                    var spKey = /^i(\d+)$/.test(nextKey) ? ('s' + (parseInt(nextKey.slice(1), 10) + 1)) : ('sp' + (spIdx++));
+                    var prevCh = k > 0 ? next.charAt(k - 1) : '', nextCh = k < next.length - 1 ? next.charAt(k + 1) : '';
+                    el.appendChild(_flowSpaceNode(ch, prevCh, nextCh, spKey, useTight));
+                    continue;
+                }
                 ghostsAt(ci);
-                var op = f.ops[ci++];
-                if (op === 'keep') { if (fresh) flush(); plain += ch; continue; }
-                if (op === 'new') { if (plain) flush(); fresh += ch; continue; }
-                flush();
+                var op = f.ops[ci], key = f.keys[ci];
+                ci++;
+                if (op === 'keep') {
+                    var ks = document.createElement('span');
+                    ks.className = 'nf-ch';
+                    ks.dataset.nfK = key;
+                    ks.textContent = ch;
+                    el.appendChild(ks);
+                    continue;
+                }
+                if (op === 'new') {
+                    var ns = document.createElement('span');
+                    var isLead = key === 'sign' || key.indexOf('pre') === 0 || key.charAt(0) === 'i';
+                    ns.className = 'calc-result-new nf-enter ' + (isLead ? 'nf-enter--lead' : 'nf-enter--trail');
+                    ns.dataset.nfK = key;
+                    ns.textContent = ch;
+                    el.appendChild(ns);
+                    entered = true;
+                    continue;
+                }
                 var seq = _rollSeq(op, +ch, f.dir);
                 var outer = document.createElement('span');
                 outer.className = 'calc-result-new calc-roll' + (f.dir > 0 ? ' calc-roll--up' : ' calc-roll--down');
+                outer.dataset.nfK = key;
                 var col = document.createElement('span');
                 col.className = 'calc-roll-col';
                 col.dataset.seq = seq.join('\n');
@@ -883,8 +998,37 @@
                 rolled = true;
             }
             ghostsAt(ci);
-            flush();
-            if (rolled && el === calcResult) _markResultAnim(_ROLL_MS + 40);
+            var ms = _nfMs(el);
+            // 3. READ + 4. ANIMATE (composite-only WAAPI FLIP, przerywalny przez composite: 'accumulate')
+            if (canFlip) {
+                var moveTiming = { duration: Math.round(ms * 0.95), easing: _NF_EASE, composite: 'accumulate' };
+                if (oldRects && oldRects.size) {
+                    var moves = [];
+                    el.querySelectorAll('[data-nf-k]').forEach(function(n) {
+                        var pr = oldRects.get(n.dataset.nfK);
+                        if (!pr) return;
+                        var nr = n.getBoundingClientRect();
+                        var dx = pr.left - nr.left, dy = pr.top - nr.top;
+                        if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moves.push([n, dx, dy]);
+                    });
+                    for (var mi = 0; mi < moves.length; mi++) {
+                        moves[mi][0].animate(
+                            [{ transform: 'translate3d(' + moves[mi][1].toFixed(2) + 'px,' + moves[mi][2].toFixed(2) + 'px,0)' }, { transform: 'translate3d(0,0,0)' }],
+                            moveTiming
+                        );
+                    }
+                }
+                if (approxBefore && calcApprox && !calcApprox.hidden) {
+                    var approxDx = approxBefore.left - calcApprox.getBoundingClientRect().left;
+                    if (Math.abs(approxDx) >= 0.5) {
+                        calcApprox.animate(
+                            [{ transform: 'translate3d(' + approxDx.toFixed(2) + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
+                            moveTiming
+                        );
+                    }
+                }
+            }
+            if ((rolled || entered) && el === calcResult) _markResultAnim(ms + 40);
             return true;
         }
         // [EN] number-flow dla dowolnego elementu z liczbą (licznik, suma): pierwsze ustawienie bez
@@ -908,6 +1052,8 @@
         var _reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
         function flowWidth(el, oldW, ms) { // ms: ile zostało (kontynuacja przerwanej animacji)
             if (!el || !oldW || (_reduceMotion && _reduceMotion.matches)) return;
+            var baseMs = _nfMs(el);
+            var dur = ms != null ? ms : Math.round(baseMs * 0.85);
             // [EN] treść przyczepiona do prawej (pigułka rośnie w lewo): owijka ltr w kontenerze rtl, bez „…”
             var inner = el.childNodes.length === 1 && el.firstChild.className === 'nf-w-in' ? el.firstChild : null;
             if (!inner) {
@@ -923,10 +1069,10 @@
             el.classList.add('nf-w');
             el.style.width = oldW + 'px';
             void el.offsetWidth; // [EN] start od starej szerokości
-            el.style.transition = 'width ' + (ms != null ? ms : _ROLL_MS - 50) + 'ms cubic-bezier(0.2, 0, 0, 1)';
+            el.style.transition = 'width ' + dur + 'ms ' + _NF_EASE;
             el.style.width = newW + 'px';
             clearTimeout(el._nfW);
-            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); unwrap(); }, ms != null ? ms + 50 : _ROLL_MS);
+            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); unwrap(); }, dur + 50);
             function unwrap() {
                 if (inner.parentNode !== el) return;
                 while (inner.firstChild) el.insertBefore(inner.firstChild, inner);
@@ -4214,10 +4360,12 @@
             }
             _flowLastReal = (next === '—') ? _flowLastReal : (next === '0' ? '' : next);
             var pFlow = prev.replace(/\s/g, ''), nFlow = next.replace(/\s/g, '');
+            var exprFlat = calcExpr ? calcExpr.value.replace(/\s/g, '').replace(/\./g, ',') : '';
+            var isBareTyping = !!(pFlow && (nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0) && exprFlat && exprFlat === nFlow);
             if (pFlow === nFlow) {
                 if (_flowBase !== null && _resultAnimActive() && _renderFlow(calcResult, _flowBase, next)) return;
-            } else if (!(pFlow && (nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0)) && _renderFlow(calcResult, prev, next)) {
-                // [EN] dopisanie/skasowanie na końcu (wpisywanie) → fuzja niżej, nie toczenie całej liczby
+            } else if (!isBareTyping && _renderFlow(calcResult, prev, next)) {
+                // [EN] dopisanie/skasowanie na końcu gołej liczby (wpisywanie) → fuzja niżej; każde obliczenie → pełny NumberFlow + FLIP
                 _flowBase = prev;
                 return;
             }

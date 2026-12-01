@@ -1,7 +1,14 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.35)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.37)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Nowe (2026-12-01, v1.06.37): NumberFlow — poziomy FLIP cyfr wyniku i proporcjonalna prędkość (`--nf-speed`)
+- **`app.js` + `styles.css` + `js/scanner.js`:**
+  - Rozszerzony `_flowOps`: rozbija pojedyncze liczby na role (`pre`, `sign`, cyfry całkowite `i0..iN` od prawej, `dec`, ułamkowe `f0..fN` od lewej, `suf`), więc płynnie działają też zmiany znaku (`5 ↔ -5`), pojawianie/znikanie ułamka (`520 ↔ 520,5`) i jednostki (`520 → 520,00 zł`).
+  - Poziomy GPU WAAPI FLIP (`translate3d` + `composite: 'accumulate'`) na każdej cyfrze, spacji tysięcznej (`s3`, `s6`…), znaku, jednostce i sąsiednim znaczku `≈` (`#calcApprox`), z wyłączeniem poziomego wysuwu na wynikach 2-liniowych (`\n` / `.calc-result-wrap`).
+  - Jedno proporcjonalne źródło czasu `--nf-base-ms: 340ms` i mnożnik `--nf-speed: 1` (CSS `calc(...)` + JS `_nfMs(el)` w `[80, 1200]` ms): zmiana prędkości (np. pod przyszły suwak lub wolniejszy notatnik vs szybszy kalkulator) skaluje równocześnie toczenie (`1.0×`), FLIP (`0.95×`), pigułki (`0.85×`), wejścia (`0.78×`) i duchy (`0.62×`) bez rozjazdu.
+  - Ulepszony skill `~/.skills-archive/ui-patterns/number-flow/SKILL.md` o ten sam wzorzec (per-digit FLIP, rozbicie znaku/ułamka/jednostki, `--nf-base-ms`/`--nf-speed`, zasada dla wyników 2-liniowych).
 
 ## Nowe (2026-12-01, v1.06.35): animacje skanera + płynna szerokość pigułek
 - **Animacje skanera (`js/scanner.js`, `styles.css`, `test/e2e/scanner-camera.spec.js`):**

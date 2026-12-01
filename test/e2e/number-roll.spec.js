@@ -90,3 +90,74 @@ test('kolejne ułożenie kolumny w trakcie toczenia nie zaczyna animacji od nowa
   // każde ponowne ułożenie (po pierwszym) startuje z ujemnym opóźnieniem — kontynuacja, nie restart
   expect(st.slice(1).every((x) => parseFloat(x.d) < 0)).toBe(true);
 });
+
+test('wynik główny: zmiana szerokości (520 → 520,5 → −479,5 → 520 zł) uruchamia poziomy FLIP cyfr i zachowuje textContent', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
+  await H.waitAppReady(page);
+  // 1. pierwsze obliczenie buduje klucze data-nf-k (i2, i1, i0)
+  await H.setExpression(page, '65*8');
+  await expect(page.locator('#calcResult')).toHaveText('520');
+  await expect(page.locator('#calcResult [data-nf-k="i0"]')).toBeAttached();
+  // 2. dodanie części ułamkowej przesuwa cyfry całkowite w lewo przez WAAPI FLIP
+  await page.evaluate(() => {
+    window.__flips = [];
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (kf, opt) {
+      if (this.dataset && this.dataset.nfK) window.__flips.push({ k: this.dataset.nfK, kf, dur: opt && opt.duration, comp: opt && opt.composite });
+      return orig.call(this, kf, opt);
+    };
+  });
+  await H.setExpression(page, '65*8+0.5');
+  await expect(page.locator('#calcResult')).toHaveText('520,5');
+  const flips = await page.evaluate(() => window.__flips);
+  const i0 = flips.find((x) => x.k === 'i0');
+  expect(i0).toBeTruthy();
+  expect(i0.comp).toBe('accumulate');
+  expect(i0.dur).toBeGreaterThanOrEqual(250);
+  // 3. zmiana znaku i dodanie jednostki działają płynnie i zostawiają dokładny textContent
+  await H.setExpression(page, '65*8+0.5-1000');
+  await expect(page.locator('#calcResult')).toHaveText('-479,5');
+  await expect(page.locator('#calcResult [data-nf-k="sign"]')).toHaveText('-');
+  await H.setExpression(page, '65*8 zł');
+  await expect(page.locator('#calcResult')).toHaveText(/^520,00\s*zł$/);
+  await expect(page.locator('#calcResult [data-nf-k="suf0"]')).toBeAttached();
+});
+
+test('wynik główny: zmiana --nf-speed proporcjonalnie skaluje CSS i WAAPI FLIP, a reduced-motion wyłącza FLIP', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'wystarczy raz na desktop');
+  await H.waitAppReady(page);
+  await H.setExpression(page, '65*8');
+  await expect(page.locator('#calcResult')).toHaveText('520');
+  await page.evaluate(() => {
+    window.__flips = [];
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (kf, opt) {
+      if (this.dataset && this.dataset.nfK) window.__flips.push({ k: this.dataset.nfK, dur: opt && opt.duration });
+      return orig.call(this, kf, opt);
+    };
+    document.documentElement.style.setProperty('--nf-speed', '2'); // 2x szybciej → ~170 ms baza, ~162 ms FLIP
+  });
+  await H.setExpression(page, '65*8+0.5');
+  await expect(page.locator('#calcResult')).toHaveText('520,5');
+  const fast = await page.evaluate(() => {
+    const enter = document.querySelector('#calcResult .nf-enter');
+    return {
+      flipDur: (window.__flips.find((x) => x.k === 'i0') || {}).dur || 0,
+      enterCss: enter ? parseFloat(getComputedStyle(enter).animationDuration) * 1000 : 0,
+    };
+  });
+  expect(fast.flipDur).toBeGreaterThan(130); expect(fast.flipDur).toBeLessThan(190);
+  expect(fast.enterCss).toBeGreaterThan(100); expect(fast.enterCss).toBeLessThan(160);
+  // 2x wolniej (--nf-speed: 0.5) → ~680 ms baza, ~646 ms FLIP
+  await page.evaluate(() => { window.__flips = []; document.documentElement.style.setProperty('--nf-speed', '0.5'); });
+  await H.setExpression(page, '65*8');
+  await expect(page.locator('#calcResult')).toHaveText('520');
+  const slowDur = await page.evaluate(() => (window.__flips.find((x) => x.k === 'i0') || {}).dur || 0);
+  expect(slowDur).toBeGreaterThan(580); expect(slowDur).toBeLessThan(700);
+  // reduced-motion: zero WAAPI FLIP
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => { window.__flips = []; });
+  await H.setExpression(page, '65*8+0.5');
+  await expect(page.locator('#calcResult')).toHaveText('520,5');
+  expect(await page.evaluate(() => window.__flips.length)).toBe(0);
+});

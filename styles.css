@@ -1201,21 +1201,40 @@
             from { opacity: 0; transform: translateY(0.2em); }
             to   { opacity: 1; transform: translateY(0); }
         }
-        /* [EN] Toczenie cyfr (licznik, wg number-flow): .calc-roll = okno z maską (wygaszone brzegi
-           w pustym leadingu wiersza), .calc-roll-col = cyfra
-           docelowa + ::before z mijanymi cyframi (data-seq, po jednej na linię). Kolumna startuje
-           przesunięta o --k linii i dojeżdża do 0. JS: _renderRollingDigits w app.js. */
+        /* [EN] Toczenie cyfr i płynna szerokość (wg number-flow): jedno źródło czasu --nf-base-ms / --nf-speed,
+           wszystkie pod-animacje (toczenie 1.0x, FLIP poziomy 0.95x w JS, wejście 0.78x, duchy 0.62x)
+           skalują się proporcjonalnie — zmiana prędkości nigdy nie rozjeżdża faz animacji. */
+        :root {
+            --nf-base-ms: 340ms;
+            --nf-speed: 1;
+            --nf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+            --nf-roll-ease: cubic-bezier(0.2, 1.12, 0.36, 1);
+        }
+        .nf-ch { display: inline-block; vertical-align: baseline; }
+        .calc-result .calc-result-new.nf-enter,
+        .calc-result-new.nf-enter {
+            display: inline-block;
+            vertical-align: baseline;
+            animation: nfEnterLead calc(var(--nf-base-ms) / var(--nf-speed) * 0.78) var(--nf-ease) both;
+        }
+        .calc-result .calc-result-new.nf-enter--trail,
+        .calc-result-new.nf-enter--trail { animation-name: nfEnterTrail; }
+        .calc-display.calc-result-wrap .calc-result-new.nf-enter { animation-name: calcCharInWrap; } /* 2 linie: bez poziomego wysuwu poza prawy brzeg wiersza 1 */
+        @keyframes nfEnterLead { from { opacity: 0; transform: translate3d(0.32em, 0.08em, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+        @keyframes nfEnterTrail { from { opacity: 0; transform: translate3d(-0.22em, 0.08em, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
         .calc-result .calc-result-new.calc-roll, /* (0,3,0) — wygrywa z .calc-result-wrap .calc-result-new */
         .calc-result-new.calc-roll { /* [EN] numberFlow() poza wynikiem (licznik historii, „Łącznie”) */
             animation: none;
-            /* [EN] wygaszenie wewnątrz wiersza — .calc-result ma overflow:hidden, więc maska poza nim by nie zadziałała */
-            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 0.14em, #000 calc(100% - 0.12em), transparent);
-            mask-image: linear-gradient(to bottom, transparent, #000 0.14em, #000 calc(100% - 0.12em), transparent);
+            padding-block: 0.06em;
+            margin-block: -0.06em;
+            /* [EN] wygaszenie wewnątrz wiersza — miększe brzegi jak w NumberFlow bez zmiany wysokości wyniku */
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 0.2em, #000 calc(100% - 0.18em), transparent);
+            mask-image: linear-gradient(to bottom, transparent, #000 0.2em, #000 calc(100% - 0.18em), transparent);
         }
         .calc-roll-col {
             display: inline-block;
             position: relative;
-            animation: calcRollUp 0.34s cubic-bezier(0.2, 1.15, 0.4, 1) both; /* Mateusz 2026-11-30: odrobinę wolniej niż po audycie */
+            animation: calcRollUp calc(var(--nf-base-ms) / var(--nf-speed)) var(--nf-roll-ease) both;
         }
         .calc-roll--down .calc-roll-col { animation-name: calcRollDown; }
         .calc-result-new .calc-roll-col::before {
@@ -1230,8 +1249,8 @@
         .calc-roll--down .calc-roll-col::before { top: 100%; }
         @keyframes calcRollUp { from { transform: translateY(calc(var(--k, 1) * 100%)); } }
         @keyframes calcRollDown { from { transform: translateY(calc(var(--k, 1) * -100%)); } }
-        /* [EN] Wychodzące znaki (1 000 → 999, kasowanie): span o zerowej szerokości, tekst w ::before
-           (poza textContent — kopiowanie i fit go nie widzą) gaśnie. --lead wystaje w lewo (rtl). */
+        /* [EN] Wychodzące znaki (1 000 → 999, 520,5 → 520, kasowanie): span o zerowej szerokości, tekst w ::before
+           (poza textContent — kopiowanie i fit go nie widzą) gaśnie zanim sąsiednie cyfry skończą dojazd (0.62x). */
         .nf-ghost {
             display: inline-block;
             width: 0;
@@ -1239,21 +1258,21 @@
             pointer-events: none;
         }
         .nf-ghost--lead { direction: rtl; }
-        .nf-ghost--trail::before { animation-duration: 0.12s; } /* [EN] przy kasowaniu jedzie z resztą ku krawędzi — gaśnie zanim ją dotknie */
+        .nf-ghost--trail::before { animation-duration: calc(var(--nf-base-ms) / var(--nf-speed) * 0.48); } /* [EN] przy kasowaniu jedzie z resztą ku krawędzi — gaśnie zanim ją dotknie */
         .nf-ghost::before {
             content: attr(data-ghost);
             display: inline-block;
-            animation: nfGhostOut 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+            animation: nfGhostOut calc(var(--nf-base-ms) / var(--nf-speed) * 0.62) cubic-bezier(0.4, 0, 1, 1) forwards;
         }
-        @keyframes nfGhostOut { to { opacity: 0; transform: translateY(-0.25em) scale(0.9); } }
+        @keyframes nfGhostOut { to { opacity: 0; transform: translate3d(0, -0.22em, 0) scale(0.92); } }
         /* [EN] Fuzja przy wpisywaniu/kasowaniu: reszta wyniku dojeżdża z poprzedniego miejsca (FLIP, em). */
         .nf-shift {
             display: inline-block;
-            animation: nfShift 0.22s cubic-bezier(0.2, 0, 0, 1);
+            animation: nfShift calc(var(--nf-base-ms) / var(--nf-speed) * 0.65) var(--nf-ease);
         }
         @keyframes nfShift { from { transform: translateX(var(--nf-dx, 0)); } }
         @media (prefers-reduced-motion: reduce) {
-            .calc-result-new { animation: none; }
+            .calc-result-new, .calc-result-new.nf-enter { animation: none; }
             .calc-roll-col { animation: none; }
             .calc-result-new .calc-roll-col::before { content: none; }
             .nf-ghost::before { content: none; }
