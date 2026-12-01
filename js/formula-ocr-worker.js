@@ -39,7 +39,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             const g = /** @type {any} */ (globalThis);
             // tu, nie na stronie: wątek główny wolny. Najpierw białe tło (na szarym tle przycinanie brało całe tło za tusz).
             // kilka linii w ramce (nagłówek, wzór, skrawek): najpierw środkowa; gdy nie daje wzoru, następna
-            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(g.MATM0_FIMG.whitenBackground(m.img))).slice(0, 3);
+            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img)))).slice(0, 3);
             const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {
                 const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad });
                 const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });

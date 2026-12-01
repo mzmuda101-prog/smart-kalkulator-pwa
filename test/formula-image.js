@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -246,6 +246,70 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     const gapY = 20 + 40 + 16; // w przerwie, bliżej drugiego wzoru (zaczyna się na 84)
     const g = findFormulaAt(im, 200, gapY);
     ok('stuk: w przerwie — najbliższy wzór', !!g && g.y <= 84 && g.y + g.h >= 124 && g.y > 50, g);
+}
+
+// ── trudne warunki: mocny cień (whitenBackground) i usuwanie kratki/kropek (cleanPaper) ──
+{
+    // mocny cień: lewa połowa jasność 105, prawa 240 — tło po obu stronach ma być >= 235, tusz <= 60
+    const sh = blank(300, 90);
+    for (let y = 0; y < 90; y++) for (let x = 0; x < 300; x++) {
+        const i = (y * 300 + x) * 4, v = x < 150 ? 105 : 240;
+        sh.data[i] = sh.data[i + 1] = sh.data[i + 2] = v;
+    }
+    rect(sh, 30, 35, 60, 6, 15); rect(sh, 190, 35, 60, 6, 20);
+    const rs = whitenBackground(sh);
+    ok('whiten cień: tło w cieniu >= 235', px(rs, 120, 15) >= 235 && px(rs, 60, 70) >= 235, [px(rs, 120, 15), px(rs, 60, 70)]);
+    ok('whiten cień: tło w świetle >= 235', px(rs, 200, 15) >= 235, px(rs, 200, 15));
+    ok('whiten cień: tusz w cieniu <= 60', px(rs, 50, 37) <= 60, px(rs, 50, 37));
+
+    ok('cleanPaper istnieje', typeof cleanPaper === 'function');
+    if (typeof cleanPaper === 'function') {
+        // czysty czarno-biały wzór: bajt w bajt bez zmian
+        const bw = blank(200, 60); rect(bw, 20, 20, 100, 8, 0);
+        const cbw = cleanPaper(bw);
+        ok('cleanPaper: czysty biało-czarny bez zmian', cbw.data.every((v, i) => v === bw.data[i]));
+
+        // niebieska kratka (170,200,235) + czarny tusz + ciemnoniebieski długopis (20,40,140)
+        const gr = blank(200, 80);
+        for (let y = 0; y < 80; y += 20) for (let x = 0; x < 200; x++) { const i = (y * 200 + x) * 4; gr.data[i] = 170; gr.data[i + 1] = 200; gr.data[i + 2] = 235; }
+        for (let x = 0; x < 200; x += 20) for (let y = 0; y < 80; y++) { const i = (y * 200 + x) * 4; gr.data[i] = 170; gr.data[i + 1] = 200; gr.data[i + 2] = 235; }
+        rect(gr, 30, 30, 50, 6, 10); // czarny tusz
+        for (let y = 30; y < 36; y++) for (let x = 110; x < 160; x++) { const i = (y * 200 + x) * 4; gr.data[i] = 20; gr.data[i + 1] = 40; gr.data[i + 2] = 140; } // ciemnoniebieski długopis
+        const cgr = cleanPaper(gr);
+        ok('cleanPaper: niebieska kratka usunięta', px(cgr, 5, 20) === 255 && px(cgr, 40, 5) === 255, [px(cgr, 5, 20), px(cgr, 40, 5)]);
+        ok('cleanPaper: czarny tusz zachowany', px(cgr, 50, 32) <= 20, px(cgr, 50, 32));
+        ok('cleanPaper: ciemnoniebieski długopis zachowany', cgr.data[(32 * 200 + 130) * 4] <= 30 && cgr.data[(32 * 200 + 130) * 4 + 2] >= 120, [cgr.data[(32 * 200 + 130) * 4], cgr.data[(32 * 200 + 130) * 4 + 2]]);
+        const fg = findFormulaAt(cgr, 50, 32);
+        ok('cleanPaper + findFormulaAt: kratka nie skleja całej strony', !!fg && fg.h < 40 && fg.y >= 20 && fg.y + fg.h <= 50, fg);
+
+        // blade kropki tła (~195, 2x2 px) + ciemna kropka mnożenia (2x2 px, jasność 20)
+        const dt = blank(200, 80);
+        for (let y = 10; y < 80; y += 18) for (let x = 10; x < 200; x += 18) rect(dt, x, y, 2, 2, 195);
+        rect(dt, 90, 38, 2, 2, 20); // ciemna kropka mnożenia
+        rect(dt, 40, 30, 35, 16, 15); // wzór po lewej
+        const cdt = cleanPaper(dt);
+        ok('cleanPaper: blade kropki tła usunięte', px(cdt, 10, 10) === 255 && px(cdt, 154, 64) === 255, [px(cdt, 10, 10), px(cdt, 154, 64)]);
+        ok('cleanPaper: ciemna kropka mnożenia zachowana', px(cdt, 90, 38) <= 30, px(cdt, 90, 38));
+        const fd = findAllFormulas(cdt);
+        ok('cleanPaper + findAllFormulas: kropki nie tworzą fałszywych wzorów', fd.length <= 2 && fd.every((r) => r.y >= 24 && r.y + r.h <= 52), fd);
+
+        // ciemny motyw po whitenBackground + cleanPaper
+        const dk = blank(200, 60, 0x12); for (let i = 3; i < dk.data.length; i += 4) dk.data[i] = 255;
+        rect(dk, 40, 22, 100, 12, 250);
+        const cdk = cleanPaper(whitenBackground(dk));
+        ok('cleanPaper: ciemny motyw zachowany', px(cdk, 10, 10) >= 240 && px(cdk, 80, 26) <= 60, [px(cdk, 10, 10), px(cdk, 80, 26)]);
+
+        // brak halo na ciągłym lekkim cieniu (tło 225): cleanPaper nie wycina pasów 225, nie tworzy ramek wokół liter
+        const sh2 = blank(200, 60, 225); for (let i = 3; i < sh2.data.length; i += 4) sh2.data[i] = 255;
+        rect(sh2, 40, 22, 100, 12, 15);
+        const csh2 = cleanPaper(sh2);
+        ok('cleanPaper: ciągłe szare tło 225 bez halo', px(csh2, 10, 10) === 225 && px(csh2, 39, 22) === 225, [px(csh2, 10, 10), px(csh2, 39, 22)]);
+
+        // czas O(N) na oknie 1000x600
+        const big = blank(1000, 600); rect(big, 100, 250, 600, 40, 20);
+        const t0 = performance.now(); cleanPaper(big); const ms = performance.now() - t0;
+        ok('cleanPaper: szybki O(N) na 1000x600 (< 80 ms)', ms < 80, Math.round(ms));
+    }
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);

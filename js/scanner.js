@@ -325,7 +325,7 @@
         const wx0 = Math.max(0, Math.round((cross.x - 0.3) * W)), wy0 = Math.max(0, Math.round((cross.y - 0.3) * H));
         const wx1 = Math.min(W, Math.round((cross.x + 0.3) * W)), wy1 = Math.min(H, Math.round((cross.y + 0.3) * H));
         const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
-        const img = win.MATM0_FIMG.whitenBackground(cropToImage(v, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k));
+        const img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(cropToImage(v, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k)));
         const r = win.MATM0_FIMG.findFormulaAt(img, (cross.x * W - wx0) * k, (cross.y * H - wy0) * k);
         if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
         const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
@@ -757,7 +757,7 @@
             if (st.source !== src || st.readId !== token) return;
             const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
             let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
-            if (!st.page) img = win.MATM0_FIMG.whitenBackground(img); // zdjęcie: cień to nie tusz
+            if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
             const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
             st.hintBoxes = win.MATM0_FIMG.findAllFormulas(img)
                 .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
@@ -790,7 +790,7 @@
         const dy = Math.max(0.15 * H, 300), wy0 = Math.max(0, Math.floor(py - dy)), wy1 = Math.min(H, Math.ceil(py + dy));
         const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
         let img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
-        if (!st.page) img = win.MATM0_FIMG.whitenBackground(img); // zdjęcie: cień i gradient światła to nie tusz
+        if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
         const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
         if (!r) { setHint(u, 'Tu nie ma wzoru — stuknij w sam wzór', 'tap'); return; }
         let box = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
