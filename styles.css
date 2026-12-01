@@ -5993,8 +5993,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 }
 .scanner-cross { position: absolute; left: 50%; top: 50%; inline-size: 28px; block-size: 28px; margin: -14px 0 0 -14px; pointer-events: none; z-index: 1; }
 .scanner-cross::before, .scanner-cross::after { content: ""; position: absolute; background: var(--text-on-accent); box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.6); }
-.scanner-cross::before { left: 13px; top: 0; inline-size: 2px; block-size: 28px; }
-.scanner-cross::after { top: 13px; left: 0; block-size: 2px; inline-size: 28px; }
+.scanner-cross::before { left: 13.25px; top: 0; inline-size: 1.5px; block-size: 28px; }
+.scanner-cross::after { top: 13.25px; left: 0; block-size: 1.5px; inline-size: 28px; }
 .scanner-torch {
     position: absolute; inset-block-end: 12px; inset-inline-end: 16px; z-index: 2; min-block-size: 44px; min-inline-size: 44px; padding: 0 16px;
     border: 1.5px solid var(--border-focus); border-radius: var(--radius); background: var(--card-bg); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
@@ -6018,7 +6018,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (prefers-reduced-motion: reduce) { .scanner-frame.is-snapping { transition: none; } }
 .scanner-frame {
     position: absolute; box-sizing: border-box; touch-action: none; cursor: move;
-    border: 2px solid var(--primary); border-radius: 2px;
+    border: 1.5px solid var(--primary); border-radius: 2px; /* cienka na wzrok; chwyt to pola 44 px uchwytów i całe wnętrze */
     box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.55); /* przyciemnia wszystko poza ramką; scena ma overflow: hidden */
 }
 /* Lupa nad palcem przy ciągnięciu ramki (js/scanner.js showLoupe): obraz spod palca 1,4x. */
@@ -6031,7 +6031,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     position: absolute; inline-size: 44px; block-size: 44px; padding: 0; border: 0; background: transparent;
     touch-action: none; display: flex; align-items: center; justify-content: center; cursor: nwse-resize;
 }
-.scanner-knob { inline-size: 16px; block-size: 16px; border-radius: 50%; background: var(--primary); border: 2px solid var(--text-on-accent); box-sizing: border-box; }
+.scanner-knob { inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--primary); border: 1.5px solid var(--text-on-accent); box-sizing: border-box; }
 .scanner-handle:focus-visible .scanner-knob { outline: 2px solid var(--text-on-accent); outline-offset: 2px; }
 .scanner-handle[data-corner="nw"] { inset: -22px auto auto -22px; }
 .scanner-handle[data-corner="ne"] { inset: -22px -22px auto auto; cursor: nesw-resize; }
