@@ -345,7 +345,8 @@ test.describe('ramka na zdjęciu', () => {
     const noise = await page.evaluate(async () => {
       const c = document.createElement('canvas'); c.width = 240; c.height = 120;
       const x = c.getContext('2d'); const d = x.createImageData(240, 120);
-      for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+      let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648; // stały szum: test powtarzalny
+      for (let i = 0; i < d.data.length; i += 4) { const v = rnd() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
       x.putImageData(d, 0, 0);
       const b = await new Promise((r) => c.toBlob(r, 'image/png'));
       return Array.from(new Uint8Array(await b.arrayBuffer()));

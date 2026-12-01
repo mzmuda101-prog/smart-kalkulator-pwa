@@ -218,6 +218,8 @@
             let depth = 0;
             for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
             if (depth) fail('nawiasy');
+            // bez treści: same nawiasy, kreski |…| i „?” to nie wzór (szum dawał „| ? |” do „Wstaw i popraw”, test 2026-12-01)
+            if (!/[a-zA-Z0-9∞√∛∜]/.test(s)) fail('brak treści wzoru');
             // filtr podejrzanych (pomiar 2026-11-30, zepsute obrazy): zapisy, których nie ma w druku, a model je produkuje.
             // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
             // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”) — do sprawdzenia, nie po cichu
