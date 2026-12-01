@@ -1,7 +1,14 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-11-30, v1.06.30)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.31)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Nowe (2026-12-01, v1.06.31): „łap sam” na iPhonie
+- Runda 1 na iPhonie (nagranie 2026-11-30 23:22): nic się nie łapało, ciągle „Przytrzymaj nieruchomo”. Przyczyna: WebKit zmniejsza
+  canvas bez uśredniania, gdy `imageSmoothingQuality` ≠ 'high' → miniatura ruchu 64×36 pełna szumu aparatu. Poprawka: `thumbCtx`
+  w `js/scanner-auto.js`, 'high' przy wczytaniu zdjęcia; test w WebKit `test/e2e/webkit-downscale.spec.js` (bez poprawki szum 17,3).
+  Odtwarzanie nagrania jako fałszywej kamery: skrypt w scratchpadzie (`replay.mjs`) — warto przenieść do `scripts/` przy okazji.
+- **Task 6 przerwany limitem**: niedokończone zmiany na gałęzi `wip-task6` (commit WIP cd7043f) — wznowić agenta albo dokończyć.
 
 ## Stan (2026-11-30 noc, v1.06.30) — etap „aparat łap sam”, wydanie 1 zrobione
 - Projekt `specs/2026-11-30-aparat-lap-sam-design.md`, plan `plans/2026-11-30-aparat-lap-sam.md` (Task 1–5 zrobione, **Task 6 zostało**).
