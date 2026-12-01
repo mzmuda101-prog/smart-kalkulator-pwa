@@ -37,14 +37,22 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             const { session, manifest, vocab } = await ready;
             const t0 = performance.now();
             const g = /** @type {any} */ (globalThis);
-            // tu, nie na stronie: wątek główny wolny. Najpierw białe tło (na szarym tle przycinanie brało całe tło za tusz).
-            // kilka linii w ramce (nagłówek, wzór, skrawek): najpierw środkowa; gdy nie daje wzoru, następna
-            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img)))).slice(0, 3);
+            // tu, nie na stronie: wątek główny wolny. Najpierw białe tło (na szarym tle przycinanie brało całe tło za tusz),
+            // potem prostowanie całego wycinka — na przechylonym zdjęciu dwie linie zachodzą na siebie w pionie i bez wcześniejszego
+            // prostowania lineCandidates skleja nagłówek ze wzorem (zgłoszenie 2026-12-01, ?debug=1).
+            const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img));
+            const flat = g.MATM0_FIMG.deskew(cleaned);
+            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(flat.img)).slice(0, 3);
             const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {
                 const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad });
                 const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
-                const latex = g.MATM0_FIMG.decodeTokens(out[session.outputNames[0]].data, vocab, manifest.eosId);
-                return { latex, ...g.MATM0_LATEX.latexToExpr(latex), ...(pad ? { retry: pad } : {}) };
+                const ids = out[session.outputNames[0]].data;
+                const latex = g.MATM0_FIMG.decodeTokens(ids, vocab, manifest.eosId);
+                let ended = false;
+                for (let k = 0; k < ids.length; k++) if (Number(ids[k]) === manifest.eosId) { ended = true; break; }
+                // brak tokenu końca = dekoder dobił do limitu długości (zapętlenie na tekście/dwóch liniach: „0 0 0…”, „\ \ \…”)
+                const parsed = ended ? g.MATM0_LATEX.latexToExpr(latex) : { error: 'zapętlony odczyt' };
+                return { latex, ...parsed, ...(pad ? { retry: pad } : {}) };
             };
             // środkowa linia najpierw i do skutku: błąd/niepewny → ten sam wycinek pomniejszony (PDF 2026-11-30: dublowane
             // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
@@ -52,7 +60,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             let img = cands[0], bestIdx = 0, result = null;
             /** @type {string[]} */ const seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
-                const cand = g.MATM0_FIMG.deskew(cands[c]).img; // prostowanie obrotu raz na linię (0° wraca bez zmian)
+                // gdy cały wycinek był już prostowany, nie obracamy drugi raz; gdy nie (np. kwadrat z 2 liniami), prostujemy wybraną linię
+                const cand = flat.angle ? cands[c] : g.MATM0_FIMG.deskew(cands[c]).img;
                 for (const pad of c ? [0] : [0, 0.15, 0.3]) { // ponowne próby tylko na środkowej: najwyżej 3 + 2 odczyty (śmieci nie czekają 9×)
                     const r = await readOne(cand, pad);
                     if (c === 0) seen.push(r.latex);
@@ -67,7 +76,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                 result = { ...result, uncertain: true, check: 'root' };
             // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.
             // Bez dodatkowego odczytu: drugi odczyt poprawionego obrazu nie dawał zysku (model myli się tak samo), reguła — tak.
-            if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(g.MATM0_FIMG.inkBlur(cands[0]), result.expr))
+            // Gdy prostowanie poszło przed podziałem linii, mierzymy ostrość przed obrotem (obrót dwuliniowy lekko zmiękcza ostry obraz).
+            if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(g.MATM0_FIMG.inkBlur(flat.angle ? cleaned : cands[0]), result.expr))
                 result = { ...result, uncertain: true, check: 'weak' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model

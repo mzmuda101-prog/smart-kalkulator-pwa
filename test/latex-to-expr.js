@@ -62,6 +62,23 @@ for (const [l, e] of [
     ['( \\operatorname { a } ) \\ \\operatorname* { l i m } _ { n \\to \\infty } \\left( \\sqrt { 3 n + 1 1 } - \\sqrt { 3 n + 2 } \\right.', 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))'],
     ['b) \\lim_{n\\to\\infty}\\frac{2n+1}{6n+5}', 'lim n→∞ (2n+1)/(6n+5)'],
 ]) { const r = latexToExpr(l); ok('zdjęcie Mateusza: ' + l, r.expr === e && !r.uncertain, r); }
+// Zgłoszenie 2026-12-01 (ekran laptopa, ?debug=1): model czytał równanie dobrze, tłumacz odrzucał „=”. Równania i nierówności
+// idą do pola jak wpisane ręcznie (kalkulator je rozwiązuje); rozsypane odczyty przy znaku relacji — nadal błąd
+for (const [l, e] of [
+    ['2 x ^ { 2 } - 5 x - 3 = 0', '2x^2-5x-3=0'],
+    ['2 x + 3 = 7', '2x+3=7'],
+    ['x ^ { 2 } - 4 < 0', 'x^2-4<0'],
+    ['x ^ { 2 } - 4 \\leq 0', 'x^2-4≤0'],
+    ['x ^ { 2 } \\geqslant 4', 'x^2≥4'],
+]) { const r = latexToExpr(l); ok('relacja: ' + l, r.expr === e && !r.uncertain, r); }
+for (const l of ['= 0', 'x + = 3', 'x = y = 2', '2 x \\leq']) ok('relacja, śmieci: ' + l, !!latexToExpr(l).error, latexToExpr(l));
+// Zgłoszenie 2026-12-01 (ekran laptopa, szersza ramka z nagłówkiem): zwykły tekst czytany litera po literze albo
+// zapętlenie dekodera („1000000000000000…”) to śmieć, nie wzór — odrzucenie pozwala workerowi przejść do kolejnej linii
+for (const l of [
+    '5 0 0 0  o s o \\  o r o o n a n i e \\  a t e m a t y c o n e ( k w a ) . 0',
+    '\\  1     0 0 1 ' + '0 '.repeat(40),
+]) ok('tekst / zapętlenie = błąd', !!latexToExpr(l).error, latexToExpr(l));
+ok('iloczyn 3 zmiennych (a b c) nadal przechodzi', latexToExpr('a b c = 0').expr === 'a b c=0', latexToExpr('a b c = 0'));
 // urwane \\right (bez kropki): nawias dopisany, ale odczyt niepewny — koniec mógł się uciąć (np. wykładnik)
 { const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left( \\sqrt { 3 n + 1 1 } - \\sqrt { 3 n + 2 } \\right ');
   ok('urwane \\right: niepewny odczyt z „)”', r.expr === 'lim n→∞ (sqrt(3n+11)-sqrt(3n+2))' && r.uncertain && r.cut, r); }

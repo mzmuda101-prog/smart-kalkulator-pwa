@@ -390,6 +390,21 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     const r = blank(200, 80); rect(r, 95, 8, 12, 10); rect(r, 40, 24, 130, 12); rect(r, 50, 40, 110, 30);
     const cr = lineCandidates(r);
     ok('rot6: licznik zostaje z ułamkiem', cr.length === 1 && px(cr[0], 100, 12) === 0, cr.length);
+    // dwie linie przechylone o ~7° (zgłoszenie 2026-12-01: nagłówek + równanie z ekranu laptopa): przed prostowaniem
+    // zachodzą na siebie w pionie i lineCandidates skleja je w 1 blok; po deskew → osobno 2 linie
+    const two = blank(420, 120); rect(two, 20, 18, 380, 20, 10); rect(two, 20, 74, 150, 20, 10);
+    const rad = 7 * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+    const W = 460, H = 170, til = blank(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const u = x - W / 2, v = y - H / 2, sx = Math.round(u * ca + v * sa + two.width / 2), sy = Math.round(-u * sa + v * ca + two.height / 2);
+        if (sx >= 0 && sx < two.width && sy >= 0 && sy < two.height) {
+            const si = (sy * two.width + sx) * 4, di = (y * W + x) * 4;
+            til.data[di] = two.data[si]; til.data[di + 1] = two.data[si + 1]; til.data[di + 2] = two.data[si + 2];
+        }
+    }
+    const beforeDeskew = lineCandidates(til);
+    const afterDeskew = lineCandidates(deskew(til).img);
+    ok('przechylone 2 linie: przed deskew sklejone, po deskew osobno', beforeDeskew.length === 1 && afterDeskew.length === 2, [beforeDeskew.length, afterDeskew.length]);
 }
 // edgeCut: które boki dotykają brzegu okna (detectFormulaAt w skanerze poszerza wtedy okno)
 {
