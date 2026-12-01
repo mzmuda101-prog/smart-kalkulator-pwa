@@ -194,6 +194,8 @@ test.describe('aparat na żywo', () => {
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card.locator('.scanner-caught-ink > *').first()).toBeAttached(); // wzór narysowany
     await expect(page.locator('#calcExpr')).toHaveValue('');
+    // wymiary dopiero po animacji wejścia karty (w trakcie skali < 1 przycisk bywa niższy niż 44 px)
+    await card.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
     const b = await card.getByRole('button', { name: 'Wstaw', exact: true }).boundingBox();
     expect(b.height).toBeGreaterThanOrEqual(44);
     expect((await card.getByRole('button', { name: 'Jeszcze raz' }).boundingBox()).height).toBeGreaterThanOrEqual(44);
