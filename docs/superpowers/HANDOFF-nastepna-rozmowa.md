@@ -12,6 +12,8 @@ Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`
   prawdopodobieństwami tokenów → próg pewności zamiast/obok progu ostrości; zdejmie nadmiar „sprawdź” i 2 ostatnie cicho złe
   (listopad 9n: ∜(x+13) czytane jako ∜(x+1) na jpeg60/noise). Pamięć: `ocr-token-confidence-todo`.
 - Ramka skanera cieńsza (1,5 px, kropki 12 px, krzyżyk 1,5 px), pole chwytu bez zmian 44 px.
+- Etap klawiatury / „naukowy bez trybu”: najpierw przeczytać `research/photomath-klawiatura-2026-12-01.md` (nagranie klawiatury
+  Photomatha: zakładki-chipy, kropka = warianty pod przytrzymaniem, szablony z polami, wynik na żywo, komunikat o niepełnym zapisie).
 - Mateusz potwierdził na iPhonie: „łap sam” działa (v1.06.31). Później: animacje skanera inspirowane Photomathem (pamięć).
 
 ## Nowe (2026-12-01, v1.06.31): „łap sam” na iPhonie
