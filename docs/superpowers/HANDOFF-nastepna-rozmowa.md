@@ -3,6 +3,13 @@
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
 
+## Nowe (2026-12-01): pomiar pewności znaków — decyzja „nie idziemy”
+- Sprawdzono podejście A (`scripts/formula-onnx/addscores.py` + `conf-bench.py`, raport `docs/superpowers/research/pewnosc-znakow-2026-12-01.md`).
+- Technicznie czyste (130/130 Python ORT, 1699/1699 WASM identyczne tokeny, czas +1,8 %), ale próg pewności **nie spełnia bramki**:
+  model myli się pewnie na rozmyciu (0,70–0,996), a na czystym PDF-ie daje 0,45 na cyfrze `4` (`5g`) — mniej niż na błędnym `9n` (0,50–0,52).
+- Zostaje model v1 i filtr z v1.06.32; bez zmian w `models/formulanet-s/`. Ciekawostka na przyszłość: przy zjedzonej cyfrze `9n` drugim
+  kandydatem modelu była dokładnie brakująca cyfra `3`.
+
 ## Nowe (2026-12-01, v1.06.32): filtr podejrzanych odczytów (Task 6) — etap „łap sam” zamknięty
 - Filtr słabego obrazu w workerze (`inkBlur`, `weakSuspect`, `rootLost`, reguły „nietypowy zapis” → `check: 'suspect'`),
   opcja `weakCheck` (env `WEAKCHECK`); komunikat „Obraz słaby — sprawdź odczyt:”. Drugi odczyt zmierzony — bez zysku, nie wszedł.
