@@ -68,6 +68,8 @@
         const frame = el('div', 'scanner-frame'); frame.hidden = true; frame.tabIndex = 0;
         frame.setAttribute('role', 'group');
         frame.setAttribute('aria-label', 'Ramka odczytu. Strzałki przesuwają, z Shift o więcej.');
+        const scan = el('div', 'scanner-scan'); scan.setAttribute('aria-hidden', 'true'); // linia skanu w środku ramki (nie ucina uchwytów ani box-shadow)
+        frame.append(scan);
         const handles = CORNERS.map((c) => {
             const h = /** @type {HTMLButtonElement} */ (el('button', 'scanner-handle')); h.type = 'button';
             h.dataset.corner = c; h.setAttribute('aria-label', 'Rozmiar ramki, ' + CORNER_PL[/** @type {'nw'} */ (c)] + ' róg');
@@ -166,6 +168,7 @@
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
         /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
         /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined, hintGen: 0,
+        /** @type {ReturnType<typeof setTimeout>|undefined} */ hintMorphT: undefined,
         /** @type {typeof st.last} */ restore: null,
         resetGestures: () => {}, // ustawiane w wire(): palce i pinch od zera (palec zostawiony przy zamknięciu okna nie udaje drugiego) // powrót w toku: widok i ramka do przywrócenia po renderze strony
         /** @type {any} */ page: null, // strona PDF na scenie (render przy odczycie i ostra warstwa)
@@ -196,14 +199,60 @@
         u.camera.hidden = mode !== 'file' || !(win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia);
     }
 
+    const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    function syncReading(/** @type {NonNullable<typeof ui>} */ u) {
+        u.frame.classList.toggle('is-reading', !!(st.busy || st.autoBusy));
+    }
+    function syncCross(/** @type {NonNullable<typeof ui>} */ u) {
+        u.cross.classList.toggle('is-dim', !!st.snapRect && !st.frozen);
+        u.cross.classList.toggle('is-gone', !!st.frozen);
+    }
+
     function setHint(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ text, kind = '') {
-        u.hint.textContent = text; u.hint.hidden = !text; st.hintKind = text ? kind : '';
+        const h = u.hint;
+        if (!text) {
+            clearTimeout(st.hintMorphT);
+            h.style.width = h.style.transition = '';
+            h.classList.remove('is-morphing', 'is-entering');
+            h.textContent = ''; h.hidden = true; st.hintKind = '';
+            return;
+        }
+        const wasHidden = h.hidden, prevText = h.textContent || '';
+        st.hintKind = kind;
+        if (!wasHidden && prevText === text) return; // ten sam napis co tick: bez zbędnego resetu animacji
+        clearTimeout(st.hintMorphT);
+        const canMorph = !wasHidden && !reduceMotion();
+        const oldW = canMorph ? h.getBoundingClientRect().width : 0;
+        h.style.transition = 'none'; h.style.width = ''; h.classList.remove('is-morphing');
+        const span = el('span', 'scanner-hint-text', text);
+        h.replaceChildren(span);
+        h.hidden = false;
+        if (wasHidden) {
+            if (!reduceMotion()) { h.classList.remove('is-entering'); void h.offsetWidth; h.classList.add('is-entering'); }
+            return;
+        }
+        if (!canMorph || !oldW) return;
+        const rect = h.getBoundingClientRect(), newW = rect.width;
+        if (!newW || Math.abs(newW - oldW) < 2 || rect.height > 48) { h.style.transition = ''; return; }
+        h.classList.add('is-morphing');
+        h.style.width = oldW + 'px';
+        void h.offsetWidth;
+        h.style.transition = 'width 220ms cubic-bezier(0.23, 1, 0.32, 1)';
+        h.style.width = newW + 'px';
+        span.classList.add('is-swap');
+        st.hintMorphT = setTimeout(() => {
+            h.style.width = h.style.transition = '';
+            h.classList.remove('is-morphing');
+            span.classList.remove('is-swap');
+        }, 250);
     }
 
     /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
     function autoReset() {
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
+        if (ui) { syncCross(ui); syncReading(ui); }
         if (st.catcher) st.catcher.reset();
     }
     /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
@@ -211,6 +260,7 @@
         if (ui && OWN_HINT(st.hintKind)) setHint(ui, '');
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
+        if (ui) { syncCross(ui); syncReading(ui); }
         if (st.catcher) st.catcher.retry();
     }
     const BLUR_RECHECK_MS = 1500;
@@ -227,7 +277,7 @@
     }
 
     function stopCamera(/** @type {NonNullable<typeof ui>} */ u) {
-        st.camId++; autoReset(); u.cross.hidden = true;
+        st.camId++; st.autoBusy = false; autoReset(); u.cross.hidden = true; syncReading(u);
         if (st.timer) { clearInterval(st.timer); st.timer = null; }
         cancelAnimationFrame(st.raf); st.raf = 0; u.preview.hidden = true;
         if (st.stream) { st.stream.getTracks().forEach((t) => t.stop()); st.stream = null; }
@@ -331,10 +381,11 @@
         if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
         const px = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
         if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
-        if (A.tooSmall(px)) { st.snapRect = null; st.stillBuf = []; cat.reset(); setHint(u, 'Podejdź bliżej', 'small'); return; } // za mały w px: czyści snapRect, bez pauzy 3 s (nie miga)
+        if (A.tooSmall(px)) { st.snapRect = null; st.stillBuf = []; cat.reset(); syncCross(u); setHint(u, 'Podejdź bliżej', 'small'); return; } // za mały w px: czyści snapRect, bez pauzy 3 s (nie miga)
         if (st.hintKind === 'small') setHint(u, '');
         const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
         if (!A.keepRect(st.snapRect, cross, diff, rect)) { st.snapRect = rect; st.stillBuf = []; } // hamulec: drobne drgnięcie nie przesuwa ramki; inny rozmiar/wzór → nowa ramka
+        syncCross(u);
         st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;
         autoRead(u);
     }
@@ -356,14 +407,14 @@
         const cat = st.catcher, r = st.snapRect, v = u.video;
         if (st.autoBusy || !cat || !r || !v.videoWidth) return;
         const gen = st.autoGen, cam = st.camId, W = v.videoWidth, H = v.videoHeight;
-        st.autoBusy = true;
+        st.autoBusy = true; syncReading(u);
         let res = null, err = '';
         try {
             const crop = bestCrop(cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
-            if (!crop) { st.autoBusy = false; return; } // nic nowego: czekamy na następny tick
+            if (!crop) { st.autoBusy = false; syncReading(u); return; } // nic nowego: czekamy na następny tick
             res = await win.MATM0_OCR.read({ ...crop, data: crop.data.slice() }, { debug: DEBUG }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
         } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
-        st.autoBusy = false;
+        st.autoBusy = false; syncReading(u);
         if (gen !== st.autoGen || cam !== st.camId || !u.dlg.open) return; // spóźniony wynik po zamknięciu/ręce/restarcie
         if (err === 'declined') { closeDlg(u); return; }
         const out = cat.result(res && res.expr && !res.error ? res : { error: err || 'brak odczytu' });
@@ -373,7 +424,7 @@
     /** Karta złapanego wzoru: podgląd stoi, ramka błyska raz, lekka wibracja; nic nie trafia do pola bez „Wstaw”. */
     function showCaught(/** @type {NonNullable<typeof ui>} */ u, /** @type {{expr:string, uncertain:boolean, cut:boolean, otherLine:boolean, check?:string}} */ c) {
         const k = u.caught, my = ++st.caughtId, unsure = c.uncertain;
-        st.frozen = true; u.shoot.disabled = true; // karta decyduje: „Wstaw” albo „Jeszcze raz”
+        st.frozen = true; u.shoot.disabled = true; syncCross(u); // karta decyduje: „Wstaw” albo „Jeszcze raz”
         if (OWN_HINT(st.hintKind)) setHint(u, '');
         k.box.setAttribute('aria-label', 'Złapany wzór: ' + c.expr);
         k.ink.replaceChildren(); k.ink.classList.remove('is-text');
@@ -395,6 +446,7 @@
         const was = st.frozen; st.frozen = false; st.caughtId++;
         if (!ui) return;
         if (was) ui.shoot.disabled = false; // „Zrób” wraca po karcie
+        syncCross(ui);
         ui.caught.box.hidden = true; ui.frame.classList.remove('is-caught');
     }
 
@@ -421,7 +473,7 @@
     }
 
     function clearBusy(/** @type {NonNullable<typeof ui>} */ u) {
-        st.busy = false; u.read.removeAttribute('aria-busy'); u.read.classList.remove('is-busy');
+        st.busy = false; u.read.removeAttribute('aria-busy'); u.read.classList.remove('is-busy'); syncReading(u);
     }
 
     /** Domyślna ramka: 80% x 25% sceny, na środku, przecięta z widocznym obrazem (krótki obraz dostaje cały). */
@@ -909,7 +961,7 @@
     async function doRead(/** @type {NonNullable<typeof ui>} */ u, /** @type {boolean} */ checkBlur = false) {
         if (st.busy || !st.source) return;
         const my = ++st.readId;
-        st.busy = true; u.error.hidden = true;
+        st.busy = true; u.error.hidden = true; syncReading(u);
         clearHints(u); if (st.hintKind === 'pick' || st.hintKind === 'tap') setHint(u, '');
         u.read.setAttribute('aria-busy', 'true'); u.read.classList.add('is-busy');
         const done = () => { if (my !== st.readId) return false; clearBusy(u); return true; }; // spóźniony odczyt nie rusza nowego stanu

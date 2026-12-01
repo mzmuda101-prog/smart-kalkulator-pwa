@@ -1,7 +1,18 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.34)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.35)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Nowe (2026-12-01, v1.06.35): animacje skanera + płynna szerokość pigułek
+- **Animacje skanera (`js/scanner.js`, `styles.css`, `test/e2e/scanner-camera.spec.js`):**
+  - Stan odczytu (`.scanner-frame.is-reading`): symetryczny przejazd cienkiej linii skanu wewnątrz `.scanner-scan` wyłącznie przez GPU `transform`/`opacity` podczas `autoRead` i `doRead` (przy `prefers-reduced-motion: reduce`: statyczna obwódka bez ruchu).
+  - Naprawa błysku złapania (`.scanner-frame.is-caught::after`): błyska sama zielona krawędź bez mrugania ciemnego tła ekranu (`box-shadow: 100vmax`).
+  - Krzyżyk (`.scanner-cross`): przygasa przy złapanej ramce (`.is-dim`) i znika przy otwartej karcie (`.is-gone`); miękkie wejście okna skanera, karty złapanego wzoru, stałych podświetleń wzorów i lupy; ujednolicona krzywa `cubic-bezier(0.23, 1, 0.32, 1)`.
+- **Płynna szerokość pigułek (`js/scanner.js`, `app.js`, `styles.css`, `test/e2e/qol-theme-undo.spec.js`):**
+  - Wyśrodkowana, przerywalna płynna zmiana szerokości dla `.scanner-hint` (zmiany komunikatów aparatu) oraz już widocznego `.toast` w `showToast`, ze sprzątaniem inline `style.width` po zakończeniu i pełnym poszanowaniem `prefers-reduced-motion: reduce`.
+- **Następne etapy (kolejność potwierdzona przez Mateusza):**
+  1. **Klawiatura z nagrania Photomatha** — najpierw przeczytać `docs/superpowers/research/photomath-klawiatura-2026-12-01.md` (4 zakładki-chipy, czerwona kropka = warianty pod przytrzymaniem, szablony z polami, wynik na żywo, łagodny komunikat przy niepełnym zapisie).
+  2. **Pismo ręczne** — wybór drogi po raporcie `research/modele-reczne-2026-12-01.md` (własne douczenie `PP-FormulaNet-S` Apache-2.0 vs Texo vs bezpieczna dla prywatności hybryda opt-in).
 
 ## Nowe (2026-12-01, v1.06.34): skaner — dociąganie ramki po „Zrób” i pomiar modeli pisma ręcznego
 - **Dociąganie ramki po „Zrób” (`js/scanner.js`, `styles.css`, `test/e2e/scanner-camera.spec.js`):**

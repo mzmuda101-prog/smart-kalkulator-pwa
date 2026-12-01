@@ -4289,6 +4289,9 @@
             width: max-content;
         }
         .toast-msg { min-width: 0; overflow-wrap: normal; }
+        .toast.is-morphing { overflow: hidden; white-space: nowrap; }
+        .toast-msg.is-swap { animation: scanner-text-swap 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+        @media (prefers-reduced-motion: reduce) { .toast-msg.is-swap { animation: none; } }
         .toast.has-action:not(.show) { pointer-events: none; }
         .toast-action {
             flex-shrink: 0;
@@ -5965,8 +5968,10 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     box-sizing: border-box;
+    animation: scanner-fade-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.scanner-dialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+.scanner-dialog::backdrop { background: rgba(15, 23, 42, 0.55); animation: scanner-fade-in 180ms ease-out; }
+@keyframes scanner-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .scanner-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 16px; flex: 0 0 auto; }
 .scanner-title { margin: 0; font-size: 1.0625rem; }
 .scanner-close {
@@ -5982,17 +5987,27 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 .scanner-hints { position: absolute; inset: 0; pointer-events: none; }
 .scanner-formula-hint { position: absolute; box-sizing: border-box; border: 1px dashed var(--primary); border-radius: 4px;
     opacity: 0; animation: scanner-hint-flash 1300ms ease-out forwards; } /* cienko i przerywanie: wskazówka, nie zaznaczenie (Mateusz) */
-.scanner-formula-hint.is-persistent { animation: none; opacity: 1; border-width: 1.5px; background: color-mix(in srgb, var(--primary) 10%, transparent); } /* po „Zrób” bez wzoru w środku: zostają do stuknięcia */
+.scanner-formula-hint.is-persistent { animation: scanner-hint-persist-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards; opacity: 1; border-width: 1.5px; background: color-mix(in srgb, var(--primary) 10%, transparent); } /* po „Zrób” bez wzoru w środku: zostają do stuknięcia */
+@keyframes scanner-hint-persist-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes scanner-hint-flash { 0% { opacity: 0; } 12% { opacity: 1; } 77% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .scanner-formula-hint { animation: none; opacity: 1; } } /* gesty strony/zdjęcia w JS (powiększanie, przesuwanie, stuknięcie) */
+@media (prefers-reduced-motion: reduce) { .scanner-formula-hint, .scanner-formula-hint.is-persistent { animation: none; opacity: 1; } } /* gesty strony/zdjęcia w JS (powiększanie, przesuwanie, stuknięcie) */
 .scanner-stage video, .scanner-stage canvas { position: absolute; display: block; outline: 1px solid var(--text-muted); } /* krawędź białego zdjęcia widoczna pod przyciemnieniem */
 .scanner-stage video { object-fit: cover; background: #000; }
 .scanner-hint {
     position: absolute; inset-block-start: 12px; inset-inline: 16px; margin: 0 auto; inline-size: fit-content; max-inline-size: calc(100% - 32px);
-    padding: 8px 14px; border-radius: 999px; background: var(--card-bg); color: var(--text); border: 1.5px solid var(--border-focus);
+    box-sizing: border-box; padding: 8px 14px; border-radius: 999px; background: var(--card-bg); color: var(--text); border: 1.5px solid var(--border-focus);
     font-weight: 600; font-size: 0.9375rem; text-align: center; pointer-events: none; z-index: 2;
 }
-.scanner-cross { position: absolute; left: 50%; top: 50%; inline-size: 28px; block-size: 28px; margin: -14px 0 0 -14px; pointer-events: none; z-index: 1; }
+.scanner-hint.is-entering { animation: scanner-hint-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+.scanner-hint.is-morphing { overflow: hidden; white-space: nowrap; }
+.scanner-hint-text { display: inline-block; }
+.scanner-hint-text.is-swap { animation: scanner-text-swap 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes scanner-hint-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes scanner-text-swap { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.scanner-cross { position: absolute; left: 50%; top: 50%; inline-size: 28px; block-size: 28px; margin: -14px 0 0 -14px; pointer-events: none; z-index: 1;
+    transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+.scanner-cross.is-dim { opacity: 0.22; transform: scale(0.92); }
+.scanner-cross.is-gone { opacity: 0; transform: scale(0.84); }
 .scanner-cross::before, .scanner-cross::after { content: ""; position: absolute; background: var(--text-on-accent); box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.6); }
 .scanner-cross::before { left: 13.25px; top: 0; inline-size: 1.5px; block-size: 28px; }
 .scanner-cross::after { top: 13.25px; left: 0; block-size: 1.5px; inline-size: 28px; }
@@ -6015,17 +6030,36 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (hover: hover) { .scanner-page:hover { border-color: var(--primary); } }
 .scanner-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .scanner-empty-text { margin: 0; max-inline-size: 32ch; color: var(--text-secondary); line-height: 1.5; }
-.scanner-frame.is-snapping { transition: left 200ms cubic-bezier(0.2, 0, 0, 1), top 200ms cubic-bezier(0.2, 0, 0, 1), width 200ms cubic-bezier(0.2, 0, 0, 1), height 200ms cubic-bezier(0.2, 0, 0, 1); } /* stuknięcie we wzór */
+.scanner-frame.is-snapping { transition: left 220ms cubic-bezier(0.23, 1, 0.32, 1), top 220ms cubic-bezier(0.23, 1, 0.32, 1), width 220ms cubic-bezier(0.23, 1, 0.32, 1), height 220ms cubic-bezier(0.23, 1, 0.32, 1); } /* stuknięcie we wzór */
 @media (prefers-reduced-motion: reduce) { .scanner-frame.is-snapping { transition: none; } }
 .scanner-frame {
     position: absolute; box-sizing: border-box; touch-action: none; cursor: move;
     border: 1.5px solid var(--primary); border-radius: 2px; /* cienka na wzrok; chwyt to pola 44 px uchwytów i całe wnętrze */
     box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.55); /* przyciemnia wszystko poza ramką; scena ma overflow: hidden */
 }
+/* Linia skanu w trakcie odczytu (autoRead/doRead) — tylko GPU transform/opacity wewnątrz osobnego slotu */
+.scanner-scan { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
+.scanner-scan::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to bottom, transparent 36%, color-mix(in srgb, var(--primary) 18%, transparent) 48%, var(--primary) 50%, color-mix(in srgb, var(--primary) 18%, transparent) 52%, transparent 64%);
+    opacity: 0; transform: translateY(-48%);
+}
+.scanner-frame.is-reading .scanner-scan::before {
+    opacity: 0.9; animation: scanner-scan-sweep 1100ms ease-in-out infinite alternate;
+}
+@keyframes scanner-scan-sweep { from { transform: translateY(-48%); } to { transform: translateY(48%); } }
+/* Błysk samej krawędzi po złapaniu (bez mrugania ciemnego tła box-shadow: 100vmax) */
+.scanner-frame::after {
+    content: ""; position: absolute; inset: -2px; border-radius: 4px; pointer-events: none;
+    border: 2px solid var(--success); opacity: 0;
+}
+.scanner-frame.is-caught::after { animation: scanner-caught-ring 280ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes scanner-caught-ring { 0% { opacity: 0; transform: scale(1.02); } 35% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
 /* Lupa nad palcem przy ciągnięciu ramki (js/scanner.js showLoupe): obraz spod palca 1,4x. */
 .scanner-stage canvas.scanner-loupe {
     left: 0; top: 0; inline-size: 96px; block-size: 96px; border-radius: 50%; outline: none; pointer-events: none;
     border: 2px solid var(--text-on-accent); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); box-sizing: border-box;
+    animation: scanner-fade-in 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .scanner-frame:focus-visible { outline: 3px solid var(--text-on-accent); outline-offset: 2px; }
 .scanner-handle {
@@ -6046,19 +6080,24 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 .scanner-caught {
     position: absolute; inset-block-end: 12px; inset-inline: 12px; z-index: 3; box-sizing: border-box; max-inline-size: 32rem; margin-inline: auto;
     display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1.5px solid var(--border-focus); border-radius: var(--radius);
-    background: var(--card-bg); color: var(--text); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3); animation: scanner-caught-in 180ms cubic-bezier(0.2, 0, 0, 1);
+    background: var(--card-bg); color: var(--text); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3); animation: scanner-caught-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .scanner-caught[hidden] { display: none; }
 .scanner-caught-ink { font-size: 1.6rem; line-height: 1.2; min-block-size: 2.4rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; text-align: center; }
+.scanner-caught-ink > * { animation: scanner-fade-in 140ms ease-out; }
 .scanner-caught-ink.is-text { font-size: 1.125rem; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 .scanner-caught-note { margin: 0; font-size: 0.9375rem; line-height: 1.4; color: var(--text-secondary); }
 .scanner-caught-note[hidden] { display: none; }
 .scanner-caught-bar { display: flex; gap: 8px; }
 .scanner-caught-bar .scanner-btn { flex: 1 1 0; }
-@keyframes scanner-caught-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.scanner-frame.is-caught { animation: scanner-caught-flash 240ms ease-out; }
-@keyframes scanner-caught-flash { 0% { opacity: 1; } 40% { opacity: 0.4; } 100% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .scanner-caught, .scanner-frame.is-caught { animation: none; } }
+@keyframes scanner-caught-in { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .scanner-dialog[open], .scanner-dialog::backdrop, .scanner-hint.is-entering, .scanner-hint-text.is-swap,
+    .scanner-caught, .scanner-caught-ink > *, .scanner-frame.is-caught::after, .scanner-stage canvas.scanner-loupe { animation: none; }
+    .scanner-cross { transition: none; }
+    .scanner-frame.is-reading .scanner-scan::before { animation: none; opacity: 0; }
+    .scanner-frame.is-reading { outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: -2px; }
+}
 .scanner-debug { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 8px 16px 0; } /* tylko ?debug=1 */
 .scanner-debug-out { flex: 1 1 16rem; min-inline-size: 0; margin: 0; padding: 8px 12px; background: var(--card-bg); color: var(--text); font: 0.8125rem/1.4 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 8rem; overflow: auto; }
 .scanner-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; flex: 0 0 auto; }

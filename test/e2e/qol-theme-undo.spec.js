@@ -393,3 +393,18 @@ test('klawiatura: Esc w ⚙️ nie czyści działania, ⌘/Ctrl+C nie robi AC', 
   await expect(page.locator('body')).not.toHaveClass(/settings-open/);
   await expect(page.locator('#calcExpr')).toHaveValue('7 * 6');
 });
+
+test('toast: zmiana komunikatu na widocznym dymku płynnie zmienia szerokość i sprząta inline width', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await NP.waitAppReady(page);
+  await page.locator('#calcExpr').fill('2+2');
+  await page.locator('#calcCopyBtn').click();
+  const toast = page.locator('#toast.show');
+  await expect(toast).toContainText('Skopiowano: 4');
+  // druga zmiana, gdy dymek już wisi — znacznie dłuższy wynik
+  await page.locator('#calcExpr').fill('123456 * 1000');
+  await page.locator('#calcCopyBtn').click();
+  await expect(toast).toContainText('123 456 000');
+  await page.waitForTimeout(350);
+  expect(await toast.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
+});
