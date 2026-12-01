@@ -833,9 +833,10 @@
             return m ? parseFloat(m[0].replace('−', '-').replace(',', '.')) : NaN;
         }
         var _NF_SINGLE = /^([^0-9−+-]*)([−+-]?)(\d+)(?:([.,])(\d+))?([^0-9]*)$/;
+        var _NF_MATH_SYM = /[√∛∜π∞∑∫∏/()^]/;
         // [EN] ops[i] dla i-tego znaku `next` bez białych: 'keep' | 'new' | cyfra startowa (toczenie).
         // keys[i]: stabilny klucz semantyczny znaku (i0..iN od prawej, dec, f0..fN od lewej, sign, pre, suf) dla poziomego FLIP-a.
-        // null = brak cyfr albo niekompatybilny układ wieloliczbowy.
+        // null = brak cyfr albo niekompatybilny układ wieloliczbowy / skok na wynik symboliczny (√3 ↔ liczba).
         function _flowOps(prev, next) {
             var pc = String(prev).replace(/\s/g, ''), nc = String(next).replace(/\s/g, '');
             var ops = [], keys = [], ghosts = [], firstRoll = null;
@@ -843,14 +844,23 @@
             if (pm && nm) {
                 var pPre = pm[1], pSign = pm[2], pInt = pm[3], pSep = pm[4] || '', pFrac = pm[5] || '', pSuf = pm[6];
                 var nPre = nm[1], nSign = nm[2], nInt = nm[3], nSep = nm[4] || '', nFrac = nm[5] || '', nSuf = nm[6];
+                // [EN] Skok między zwykłą liczbą a wynikiem symbolicznym (978 ↔ √3) nie toczy cyfr na przełaj.
+                if (pPre !== nPre && (_NF_MATH_SYM.test(pPre) || _NF_MATH_SYM.test(nPre))) return null;
                 if (pPre && !nPre) ghosts.push({ at: ops.length, text: pPre, side: 'lead' });
                 for (var j = 0; j < nPre.length; j++) {
                     ops.push(pPre === nPre || (j < pPre.length && pPre.slice(0, j + 1) === nPre.slice(0, j + 1)) ? 'keep' : 'new');
                     keys.push('pre' + j);
                 }
-                if (pSign && !nSign) ghosts.push({ at: ops.length, text: pSign, side: 'lead' });
+                var leadIntGhost = pInt.length > nInt.length ? pInt.slice(0, pInt.length - nInt.length) : '';
+                if (pSign && !nSign) {
+                    ghosts.push({ at: ops.length, text: pSign + leadIntGhost, side: 'lead' });
+                    leadIntGhost = '';
+                }
+                var signAt = ops.length;
                 if (nSign) { ops.push(pSign === nSign ? 'keep' : 'new'); keys.push('sign'); }
-                if (pInt.length > nInt.length) ghosts.push({ at: ops.length, text: pInt.slice(0, pInt.length - nInt.length), side: 'lead' });
+                // [EN] Gdy znak zostaje lub wchodzi (−26 000 → −6 000, 19 000 → −1 000), duch nadmiarowej cyfry idzie
+                //      PRZED znak, żeby z direction:rtl nie przykrył minusa.
+                if (leadIntGhost) ghosts.push({ at: nSign ? signAt : ops.length, text: leadIntGhost, side: 'lead' });
                 for (var j2 = 0; j2 < nInt.length; j2++) {
                     var idx = j2 - (nInt.length - pInt.length);
                     if (idx < 0 || idx >= pInt.length) ops.push('new');
@@ -909,12 +919,13 @@
             else dir = firstRoll && (firstRoll[1] < firstRoll[0]) !== /^[−-]/.test(nc) ? -1 : 1;
             return { ops: ops, keys: keys, dir: dir, ghosts: ghosts };
         }
-        // [EN] Wychodzący znak: pusty span (nie zmienia textContent), tekst rysuje ::before i gaśnie.
-        function _flowGhost(parent, text, side) {
+        // [EN] Wychodzący znak: pusty span (nie zmienia textContent), tekst rysuje ::before i gaśnie w kierunku toczenia.
+        function _flowGhost(parent, text, side, dir) {
             var g = document.createElement('span');
             g.className = 'nf-ghost nf-ghost--' + side;
             g.setAttribute('aria-hidden', 'true');
             g.dataset.ghost = text;
+            if (dir) g.style.setProperty('--nf-ghost-y', dir > 0 ? '-0.32em' : '0.32em');
             parent.appendChild(g);
         }
         function _flowAppendText(el, plain) { el.appendChild(document.createTextNode(plain)); }
@@ -950,8 +961,9 @@
             // 2. WRITE (jedna zmiana DOM): każdy znak dostaje stabilny data-nf-k bez ruszania textContent
             el.textContent = '';
             var ci = 0, gi = 0, spIdx = 0, rolled = false, entered = false;
+            var enterY = f.dir > 0 ? '0.34em' : '-0.34em';
             function ghostsAt(at) {
-                while (gi < f.ghosts.length && f.ghosts[gi].at === at) { _flowGhost(el, f.ghosts[gi].text, f.ghosts[gi].side); gi++; }
+                while (gi < f.ghosts.length && f.ghosts[gi].at === at) { _flowGhost(el, f.ghosts[gi].text, f.ghosts[gi].side, f.dir); gi++; }
             }
             for (var k = 0; k < next.length; k++) {
                 var ch = next.charAt(k);
@@ -978,6 +990,7 @@
                     var ns = document.createElement('span');
                     var isLead = key === 'sign' || key.indexOf('pre') === 0 || key.charAt(0) === 'i';
                     ns.className = 'calc-result-new nf-enter ' + (isLead ? 'nf-enter--lead' : 'nf-enter--trail');
+                    ns.style.setProperty('--nf-enter-y', enterY);
                     ns.dataset.nfK = key;
                     ns.textContent = ch;
                     el.appendChild(ns);
@@ -1000,8 +1013,10 @@
             ghostsAt(ci);
             var ms = _nfMs(el);
             // 3. READ + 4. ANIMATE (composite-only WAAPI FLIP, przerywalny przez composite: 'accumulate')
+            var delayedTrail = false;
             if (canFlip) {
                 var moveTiming = { duration: Math.round(ms * 0.95), easing: _NF_EASE, composite: 'accumulate' };
+                var intShiftLeft = 0;
                 if (oldRects && oldRects.size) {
                     var moves = [];
                     el.querySelectorAll('[data-nf-k]').forEach(function(n) {
@@ -1009,6 +1024,7 @@
                         if (!pr) return;
                         var nr = n.getBoundingClientRect();
                         var dx = pr.left - nr.left, dy = pr.top - nr.top;
+                        if (n.dataset.nfK === 'i0' && dx > intShiftLeft) intShiftLeft = dx;
                         if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moves.push([n, dx, dy]);
                     });
                     for (var mi = 0; mi < moves.length; mi++) {
@@ -1017,6 +1033,14 @@
                             moveTiming
                         );
                     }
+                }
+                // [EN] Gdy część całkowita odjeżdża w lewo pod nowy ułamek/jednostkę (641 290 → 106 881,666667),
+                //      nowe znaki z prawej czekają chwilę z opacity:0, aż zrobi się dla nich puste miejsce.
+                if (intShiftLeft > 12) {
+                    el.querySelectorAll('.nf-enter--trail').forEach(function(tn) {
+                        tn.classList.add('nf-enter--delay');
+                        delayedTrail = true;
+                    });
                 }
                 if (approxBefore && calcApprox && !calcApprox.hidden) {
                     var approxDx = approxBefore.left - calcApprox.getBoundingClientRect().left;
@@ -1028,19 +1052,19 @@
                     }
                 }
             }
-            if ((rolled || entered) && el === calcResult) _markResultAnim(ms + 40);
+            if ((rolled || entered) && el === calcResult) _markResultAnim(Math.round(ms * (delayedTrail ? 1.08 : 1)) + 40);
             return true;
         }
         // [EN] number-flow dla dowolnego elementu z liczbą (licznik, suma): pierwsze ustawienie bez
         // animacji, potem toczenie tylko zmienionych cyfr. textContent zawsze = `next`.
-        function numberFlow(el, next, markup) {
+        function numberFlow(el, next, markup, prevW) {
             if (!el) return;
             next = String(next == null ? '' : next);
             var prev = el.textContent;
             var first = !el.hasAttribute('data-nf');
             el.setAttribute('data-nf', '');
             if (prev === next && !first) return;
-            var oldW = !first && el.hasAttribute('data-nf-w') ? el.getBoundingClientRect().width : 0;
+            var oldW = prevW != null ? prevW : (!first && el.hasAttribute('data-nf-w') ? el.getBoundingClientRect().width : 0);
             if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
                 el.textContent = '';
                 (markup || _flowAppendText)(el, next);
@@ -1048,36 +1072,25 @@
             if (oldW) flowWidth(el, oldW);
         }
         // [EN] Płynna szerokość (jak number-flow „shuffle”): pigułka z tłem dochodzi od starej szerokości do nowej
-        // razem z toczeniem cyfr. Animujemy `width` jednego małego elementu — tanie; po końcu inline width znika.
+        // razem z toczeniem cyfr. Bez owijania/odwijania dzieci (.nf-w-in) i bez direction:rtl — przenoszenie węzłów
+        // restartowało animacje CSS na Safari, a rtl przerzucało ::before (!) na prawą stronę.
         var _reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
         function flowWidth(el, oldW, ms) { // ms: ile zostało (kontynuacja przerwanej animacji)
             if (!el || !oldW || (_reduceMotion && _reduceMotion.matches)) return;
             var baseMs = _nfMs(el);
             var dur = ms != null ? ms : Math.round(baseMs * 0.85);
-            // [EN] treść przyczepiona do prawej (pigułka rośnie w lewo): owijka ltr w kontenerze rtl, bez „…”
-            var inner = el.childNodes.length === 1 && el.firstChild.className === 'nf-w-in' ? el.firstChild : null;
-            if (!inner) {
-                inner = document.createElement('span');
-                inner.className = 'nf-w-in';
-                while (el.firstChild) inner.appendChild(el.firstChild);
-                el.appendChild(inner);
-            }
             el.style.transition = 'none';
             el.style.width = '';
+            el.classList.remove('nf-w');
             var newW = el.getBoundingClientRect().width;
-            if (!newW || Math.abs(newW - oldW) < 1) { unwrap(); return; }
+            if (!newW || Math.abs(newW - oldW) < 1) return;
             el.classList.add('nf-w');
             el.style.width = oldW + 'px';
             void el.offsetWidth; // [EN] start od starej szerokości
             el.style.transition = 'width ' + dur + 'ms ' + _NF_EASE;
             el.style.width = newW + 'px';
             clearTimeout(el._nfW);
-            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); unwrap(); }, dur + 50);
-            function unwrap() {
-                if (inner.parentNode !== el) return;
-                while (inner.firstChild) el.insertBefore(inner.firstChild, inner);
-                inner.remove();
-            }
+            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); }, dur + 50);
         }
         // [EN] Fuzja przy wpisywaniu/kasowaniu: nowa cyfra pojawia się jak dotąd, a reszta wyniku
         // (wyrównana do prawej) nie skacze o szerokość cyfry, tylko dojeżdża (FLIP w em — fit może zmienić font).
@@ -4339,12 +4352,21 @@
         }
         var _flowBase = null; // [EN] wynik sprzed ostatniego toczenia (ponowny render po zawinięciu)
         var _flowLastReal = ''; // [EN] ostatni wynik inny niż „—”/„0” (baza toczenia po „—”)
+        var _skipNextFlow = false; // [EN] wczytanie niezwiązanego wpisu (np. z Historii) — czysta podmiana bez toczenia
         function renderCalcResult(prev, next) {
             if (next === '') {
+                _skipNextFlow = false;
                 _setResultMarkup(calcResult, next);
                 return;
             }
             if (next === prev) return; // [EN] drugi fit — nie kasuj świeżych spanów animacji
+            if (_skipNextFlow) {
+                _skipNextFlow = false;
+                _flowBase = null;
+                _flowLastReal = (next === '—' || next === '0') ? '' : next;
+                _setResultMarkup(calcResult, next);
+                return;
+            }
             // [EN] Toczenie (reduced-motion: CSS wyłącza). Dopisywanie na końcu (wpisywanie cyfr) zostaje
             // „Samsung-style” niżej. Samo przełamanie wiersza w trakcie toczenia → rysujemy toczenie
             // jeszcze raz z tej samej bazy, inaczej drugi fit uciąłby animację.
@@ -4361,7 +4383,7 @@
             _flowLastReal = (next === '—') ? _flowLastReal : (next === '0' ? '' : next);
             var pFlow = prev.replace(/\s/g, ''), nFlow = next.replace(/\s/g, '');
             var exprFlat = calcExpr ? calcExpr.value.replace(/\s/g, '').replace(/\./g, ',') : '';
-            var isBareTyping = !!(pFlow && (nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0) && exprFlat && exprFlat === nFlow);
+            var isBareTyping = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0' || nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0));
             if (pFlow === nFlow) {
                 if (_flowBase !== null && _resultAnimActive() && _renderFlow(calcResult, _flowBase, next)) return;
             } else if (!isBareTyping && _renderFlow(calcResult, prev, next)) {
@@ -5058,6 +5080,7 @@
                             }
                         }
                         calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
+                        _skipNextFlow = true; // [EN] inny wpis z Historii — bez toczenia starej liczby w nową
                         liveEval();
                         switchTab('calculator');
                         closeHistoryDrawer();
@@ -12805,12 +12828,14 @@
         // (dopisana linia przesuwa wyniki — nie toczymy cudzej liczby). Kolumna układa się kilka razy pod rząd;
         // ułożenie w trakcie toczenia toczy znowu od tej samej starej liczby, zamiast uciąć animację.
         var _npChipMemo = { note: null, count: -1, map: {} };
+        var _npLastLayoutSig = '';
         function _npChipFlow(chip, key, shown) {
             var map = _npChipMemo.map, prev = map[key], now = Date.now();
+            var rollMs = _nfMs(npGutter);
             var changed = !!prev && prev.text !== shown;
             var from = changed ? prev.text : (prev && now < prev.until ? prev.from : null);
             map[key] = from == null ? { text: shown, from: null, until: 0 }
-                : { text: shown, from: from, until: changed ? now + _ROLL_MS : prev.until };
+                : { text: shown, from: from, until: changed ? now + rollMs : prev.until };
             chip.dataset.npKey = key;
             if (from == null) return;
             chip.textContent = from;
@@ -12820,8 +12845,8 @@
             // [EN] kolejne ułożenie w trakcie toczenia: animacja idzie DALEJ (ujemne opóźnienie), nie od nowa —
             //      restart pokazywał starą liczbę jeszcze raz (nagranie Mateusza 2026-11-30: miganie 120 000 ↔ 10 000)
             var left = map[key].until - now;
-            if (!changed && left < _ROLL_MS) {
-                chip.style.setProperty('--nf-delay', -(_ROLL_MS - left) + 'ms');
+            if (!changed && left < rollMs) {
+                chip.style.setProperty('--nf-delay', -(rollMs - left) + 'ms');
                 chip.dataset.nfLeft = String(Math.max(0, left));
             }
         }
@@ -13043,15 +13068,34 @@
             }
             if (_npChipMemo.note !== _npCurrentId || _npChipMemo.count !== mirrorLines.length) {
                 _npChipMemo = { note: _npCurrentId, count: mirrorLines.length, map: {} };
+                _npLastLayoutSig = '';
             }
+            // B3: sekcje jako bloki — nagłówek = pasek z sumą sekcji, linie sekcji = szyna z lewej
+            var eng = _npEngine();
+            var secs = eng && eng.sectionTotals ? eng.sectionTotals(infos) : {};
+            // [EN] Jeśli po rAF/settle (50/150/300 ms) wysokości linii i wyniki się nie zmieniły, nie niszcz
+            //      guttera — unikamy zbędnego rozbiórki/odbudowy toczących się chipów.
+            var sigParts = [_npCurrentId || '', folded ? '1' : '0', blockHs.join(',')];
+            for (var si = 0; si < mirrorLines.length; si++) {
+                var infS = infos[si] || {};
+                var ltS = String((infS.raw != null ? infS.raw : lines[si]) || '').trim();
+                var secS = secs[si];
+                sigParts.push(_npLineKind(infS, ltS) + ':' + (infS.text || '') + ':' + (infS.negated ? '1' : '0') + ':' + (infS.isSumLine ? '1' : '0') + ':' + (infS.sumSkipped ? infS.sumSkipped.length : 0) + ':' + (secS ? secS.text : '') + ':' + (folded ? ltS : ''));
+            }
+            var layoutSig = sigParts.join('|');
+            if (_npLastLayoutSig === layoutSig && npGutter.childElementCount === mirrorLines.length) {
+                npBody.style.height = 'auto';
+                npBody.style.height = Math.max(npMirror.scrollHeight, 48) + 'px';
+                _npSyncEditorScroll();
+                _npLayoutSeq++;
+                return;
+            }
+            _npLastLayoutSig = layoutSig;
             var oldChipW = {}; // [EN] szerokości chipów sprzed przebudowy — start płynnej szerokości
             npGutter.querySelectorAll('[data-np-key]').forEach(function(c) { oldChipW[c.dataset.npKey] = c.getBoundingClientRect().width; });
             npWrapLayer.replaceChildren();
             npGutter.replaceChildren();
             npFoldLayer.replaceChildren();
-            // B3: sekcje jako bloki — nagłówek = pasek z sumą sekcji, linie sekcji = szyna z lewej
-            var eng = _npEngine();
-            var secs = eng && eng.sectionTotals ? eng.sectionTotals(infos) : {};
             var inSec = [];
             Object.keys(secs).forEach(function(k) {
                 for (var li = secs[k].head + 1; li <= secs[k].last; li++) inSec[li] = true;
@@ -13181,8 +13225,10 @@
             tn.nodeValue = tn.nodeValue.slice(m[0].length);
             tn.parentNode.insertBefore(sp, tn);
         }
+        var _npChromeRenderSeq = 0;
         function _npRenderEditorChrome(lines, infos) {
             if (!npBody || !npMirror || !npGutter || !npFoldLayer || !npWrapLayer) return;
+            var renderSeq = ++_npChromeRenderSeq;
             _npLastChrome = { lines: lines.slice(), infos: infos.slice() };
             npMirror.replaceChildren();
             if (!lines.length) lines = [''];
@@ -13199,6 +13245,7 @@
             _npLayoutPending++;
             requestAnimationFrame(function() {
                 relayout();
+                if (renderSeq === _npChromeRenderSeq) npRenderTotalBar(infos); // [EN] „Łącznie” rusza w tej samej klatce co wiersze
                 requestAnimationFrame(function() {
                     try {
                         relayout();
@@ -13254,7 +13301,7 @@
             _npRenderEditorChrome(lines, infos);
             if (npEditor) npEditor.classList.toggle('np-fold', !!(STATE.settings && STATE.settings.notepadFold));
             _npSyncGutterHidden();
-            npRenderTotalBar(infos);
+            if (!npGutter || typeof requestAnimationFrame !== 'function') npRenderTotalBar(infos);
             npBindHints();
             npRenderVarsPanel();
             if (notepadModal) notepadModal.classList.toggle('np-is-empty', !String(text).trim());
@@ -13271,16 +13318,19 @@
             var sum = eng && eng.summarize ? eng.summarize(infos || []) : null;
             npTotalBar.hidden = !sum;
             if (!sum) return;
-            numberFlow(npTotalVal, sum.text, _appendResultMarkup); // [EN] suma toczy się przy pisaniu notatki
             var parts = ['Suma ' + sum.count + ' pozycji z całej notatki'];
             if (sum.sections.length > 1) sum.sections.forEach(function(sct) { parts.push(sct.name + ': ' + sct.text); });
-            var partial = sum.skipped && sum.skipped.length;
+            var partial = !!(sum.skipped && sum.skipped.length);
             if (partial) {
                 var n = sum.skipped.length;
                 parts.push('Uwaga: pominięto ' + n + ' ' + _npPlural(n, 'linię', 'linie', 'linii') + ' bez wyniku (nr ' + sum.skipped.join(', ') + ')');
             }
+            // [EN] Pomiar starej szerokości PRZED przełączeniem .np-res-partial (!), a nowa szerokość już Z (!),
+            //      żeby flowWidth nie ucinało pierwszej cyfry na 340 ms (nagranie 2026-12-01 18:08).
+            var prevW = npTotalVal.hasAttribute('data-nf') && npTotalVal.hasAttribute('data-nf-w') ? npTotalVal.getBoundingClientRect().width : 0;
+            npTotalVal.classList.toggle('np-res-partial', partial);
+            numberFlow(npTotalVal, sum.text, _appendResultMarkup, prevW); // [EN] suma toczy się przy pisaniu notatki
             npTotalVal.dataset.eq = parts.join('/|');
-            npTotalVal.classList.toggle('np-res-partial', !!partial);
             npTotalVal.setAttribute('aria-label', 'Łącznie ' + sum.text + '. ' + parts.join('. '));
         }
         function _npRecomputeSync(text) {

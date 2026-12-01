@@ -1,7 +1,15 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.37)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-01, v1.06.39)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w kopii roboczej `.worktrees/dymki-podstawy` (gałąź `poprawki-skoki-3`, wypychana `git push origin HEAD:main`).
+
+## Nowe (2026-12-01, v1.06.39): poprawki NumberFlow po nagraniach iPhone 60 kl./s (Notatnik + Kalkulator)
+- **`app.js` + `styles.css`:**
+  - **`flowWidth` bez `.nf-w-in` i bez `direction: rtl`:** zamiast owijać/odwijać dzieci (co na Safari/iOS restartowało wszystkie animacje CSS po ~340 ms → podwójne toczenie w „Łącznie”) i zamiast `direction: rtl` (co przerzucało `!` z `.np-res-partial::before` na prawą stronę), `.nf-w` używa `display: inline-flex; justify-content: flex-end; align-items: baseline` bez ruszania węzłów dzieci.
+  - **`npRenderTotalBar` + synchronizacja Notatnika:** `.np-res-partial` przełączane przed pomiarem nowej szerokości (koniec ucinania pierwszej cyfry `3` w `! 30 000,00 zł`), start „Łącznie” zsynchronizowany z pierwszą klatką kolumny chipów, brak zbędnych przebudów `npGutter` przy niezmienionych wysokościach/wynikach, `_npChipFlow` podpięty pod `_nfMs(npGutter)`.
+  - **Wejścia, duchy i maska:** wejścia `.nf-enter` czysto pionowe w kierunku toczenia (zero nachodzenia na sąsiada), opóźnione wejście nowego ułamka `.nf-enter--delay` gdy część całkowita odjeżdża w lewo (`641 290 → 106 881,666667`), szybsze duchy `ease-out` (`0.42×` / `0.32×`) umieszczane zawsze PRZED znakiem `-` (koniec znikania minusa w `-26 000 → -6 000`), większy bufor maski toczenia (`0.14em`) i `line-height: 1.3` w `.np-total-val`.
+  - **Kalkulator:** `overflow: visible; overflow-y: clip` na jedno-liniowym `.calc-result` (koniec niewidzialnej lewej ściany przy skracaniu `106 881,666667 → 9 866`), pierwsza cyfra z pustego ekranu bez toczenia od `0`, czyste wczytanie wpisu z Historii (`_skipNextFlow`) i brak toczenia między zwykłą liczbą a wynikiem z symbolem (`978 ↔ √3`).
+- **Testy i skill:** rozszerzone `test/result-roll.js`, `test/e2e/number-roll.spec.js` oraz `~/.skills-archive/ui-patterns/number-flow/SKILL.md`.
 
 ## Nowe (2026-12-01, v1.06.37): NumberFlow — poziomy FLIP cyfr wyniku i proporcjonalna prędkość (`--nf-speed`)
 - **`app.js` + `styles.css` + `js/scanner.js`:**

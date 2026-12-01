@@ -51,5 +51,13 @@ eq(d.ops.slice(10, 13), ['keep', 'keep', 'new']);  // „(p” zostaje, „onied
 // brak cyfr (kreska → data, nieskończoność → liczba) → zwykłe pojawianie
 eq(f('—', '13.11.2026 (piątek)'), null);
 eq(f('∞', '5'), null);
+// duch nadmiarowych cyfr przy znaku minus stoi PRZED znakiem (at: 0), nigdy na minusie
+eq(f('-26 000,00 zł', '-6 000,00 zł').ghosts, [{ at: 0, text: '2', side: 'lead' }]);
+eq(f('19 000,00 zł', '-1 000,00 zł').ghosts, [{ at: 0, text: '1', side: 'lead' }]);
+eq(f('-26 000', '6 000').ghosts, [{ at: 0, text: '-2', side: 'lead' }]);
+// skok między zwykłą liczbą a wynikiem z pierwiastkiem (√3) nie toczy cyfr na przełaj; √3 → √5 dalej się toczy
+eq(f('978', '√3'), null);
+eq(f('√3', '162 754,791419'), null);
+eq(f('√3', '√5').ops, ['keep', 3]);
 console.log('✓ result-roll: PASS');
 process.exit(0); // _bootstrap zostawia timery aplikacji — bez tego proces wisi

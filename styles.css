@@ -1140,6 +1140,8 @@
             min-width: 0;
             width: auto;
             max-width: 100%;
+            overflow: visible;
+            overflow-y: clip; /* [EN] 1 linia: poziomy FLIP przy skracaniu (106 881,666 → 9 866) nie trafia w lewą ścianę */
         }
         .calc-approx {
             flex: 0 0 auto;
@@ -1210,26 +1212,26 @@
             --nf-ease: cubic-bezier(0.22, 1, 0.36, 1);
             --nf-roll-ease: cubic-bezier(0.2, 1.12, 0.36, 1);
         }
-        .nf-ch { display: inline-block; vertical-align: baseline; }
+        .nf-ch { display: inline-block; vertical-align: baseline; white-space: pre; }
         .calc-result .calc-result-new.nf-enter,
         .calc-result-new.nf-enter {
             display: inline-block;
             vertical-align: baseline;
-            animation: nfEnterLead calc(var(--nf-base-ms) / var(--nf-speed) * 0.78) var(--nf-ease) both;
+            animation: nfEnter calc(var(--nf-base-ms) / var(--nf-speed) * 0.78) var(--nf-ease) both;
         }
-        .calc-result .calc-result-new.nf-enter--trail,
-        .calc-result-new.nf-enter--trail { animation-name: nfEnterTrail; }
-        .calc-display.calc-result-wrap .calc-result-new.nf-enter { animation-name: calcCharInWrap; } /* 2 linie: bez poziomego wysuwu poza prawy brzeg wiersza 1 */
-        @keyframes nfEnterLead { from { opacity: 0; transform: translate3d(0.32em, 0.08em, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-        @keyframes nfEnterTrail { from { opacity: 0; transform: translate3d(-0.22em, 0.08em, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+        .calc-result .calc-result-new.nf-enter--delay,
+        .calc-result-new.nf-enter--delay { animation-delay: calc(var(--nf-base-ms) / var(--nf-speed) * 0.28); }
+        .calc-display.calc-result-wrap .calc-result-new.nf-enter { animation-name: calcCharInWrap; animation-delay: 0s; }
+        @keyframes nfEnter { from { opacity: 0; transform: translate3d(0, var(--nf-enter-y, 0.34em), 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
         .calc-result .calc-result-new.calc-roll, /* (0,3,0) — wygrywa z .calc-result-wrap .calc-result-new */
         .calc-result-new.calc-roll { /* [EN] numberFlow() poza wynikiem (licznik historii, „Łącznie”) */
             animation: none;
-            padding-block: 0.06em;
-            margin-block: -0.06em;
-            /* [EN] wygaszenie wewnątrz wiersza — miększe brzegi jak w NumberFlow bez zmiany wysokości wyniku */
-            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 0.2em, #000 calc(100% - 0.18em), transparent);
-            mask-image: linear-gradient(to bottom, transparent, #000 0.2em, #000 calc(100% - 0.18em), transparent);
+            overflow: clip;
+            padding-block: 0.14em;
+            margin-block: -0.14em;
+            /* [EN] wygaszenie w buforze poza wysokością cyfry — nie podjada górnej/dolnej krawędzi pogrubionych cyfr */
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 0.16em, #000 calc(100% - 0.14em), transparent);
+            mask-image: linear-gradient(to bottom, transparent, #000 0.16em, #000 calc(100% - 0.14em), transparent);
         }
         .calc-roll-col {
             display: inline-block;
@@ -1250,21 +1252,22 @@
         @keyframes calcRollUp { from { transform: translateY(calc(var(--k, 1) * 100%)); } }
         @keyframes calcRollDown { from { transform: translateY(calc(var(--k, 1) * -100%)); } }
         /* [EN] Wychodzące znaki (1 000 → 999, 520,5 → 520, kasowanie): span o zerowej szerokości, tekst w ::before
-           (poza textContent — kopiowanie i fit go nie widzą) gaśnie zanim sąsiednie cyfry skończą dojazd (0.62x). */
+           (poza textContent — kopiowanie i fit go nie widzą) gaśnie szybko z ease-out zanim nowe cyfry dojadą. */
         .nf-ghost {
             display: inline-block;
+            flex: 0 0 0;
             width: 0;
             white-space: pre;
             pointer-events: none;
         }
         .nf-ghost--lead { direction: rtl; }
-        .nf-ghost--trail::before { animation-duration: calc(var(--nf-base-ms) / var(--nf-speed) * 0.48); } /* [EN] przy kasowaniu jedzie z resztą ku krawędzi — gaśnie zanim ją dotknie */
+        .nf-ghost--trail::before { animation-duration: calc(var(--nf-base-ms) / var(--nf-speed) * 0.32); }
         .nf-ghost::before {
             content: attr(data-ghost);
             display: inline-block;
-            animation: nfGhostOut calc(var(--nf-base-ms) / var(--nf-speed) * 0.62) cubic-bezier(0.4, 0, 1, 1) forwards;
+            animation: nfGhostOut calc(var(--nf-base-ms) / var(--nf-speed) * 0.42) var(--nf-ease) forwards;
         }
-        @keyframes nfGhostOut { to { opacity: 0; transform: translate3d(0, -0.22em, 0) scale(0.92); } }
+        @keyframes nfGhostOut { to { opacity: 0; transform: translate3d(0, var(--nf-ghost-y, -0.32em), 0) scale(0.88); } }
         /* [EN] Fuzja przy wpisywaniu/kasowaniu: reszta wyniku dojeżdża z poprzedniego miejsca (FLIP, em). */
         .nf-shift {
             display: inline-block;
@@ -4455,8 +4458,9 @@
         /* Chip Notatnika przebudowany w trakcie toczenia: animacja kontynuowana (app.js _npChipFlow, --nf-delay < 0). */
         .np-res .calc-roll-col, .np-res .calc-result-new, .np-res .nf-ghost::before { animation-delay: var(--nf-delay, 0s); }
         /* Płynna szerokość pigułki (app.js flowWidth): na czas animacji treść od prawej, przycięta bez „…”. */
-        .nf-w { overflow: hidden !important; text-overflow: clip !important; direction: rtl; }
-        .nf-w-in { direction: ltr; unicode-bidi: isolate; display: inline-block; white-space: pre; }
+        .nf-w { display: inline-flex !important; justify-content: flex-end; align-items: baseline; overflow: hidden !important; text-overflow: clip !important; }
+        .nf-w > *, .nf-w::before { flex: 0 0 auto; }
+        .nf-w > .nf-ghost { flex: 0 0 0; }
         .help-highlight {
             background: rgba(250, 204, 21, 0.25);
 
@@ -5869,6 +5873,7 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
     font-variant-numeric: tabular-nums;
     font-size: 1.05rem;
     font-weight: 750;
+    line-height: 1.3;
     color: var(--primary);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
