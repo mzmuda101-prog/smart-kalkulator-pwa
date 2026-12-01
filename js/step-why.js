@@ -145,6 +145,7 @@
         }],
         [/^Pozbywamy się różnicy pierwiastków$/, 'Różnicę pierwiastków zamieniamy na równy jej ułamek bez tej różnicy.'],
         [/^Łączymy ułamki w jeden$/, 'Ułamki zamieniamy na jeden ułamek o tej samej wartości.'],
+        [/^Wyłączamy potęgę z każdego wyrazu$/, 'Każdy składnik rozpisujemy z tą samą potęgą, żeby potem wyciągnąć ją przed nawias.'],
         [/^Wstawiamy do granicy$/, 'Zamiast różnicy z pierwiastkami wpisuję ułamek z poprzedniego kroku. Wartość jest ta sama.'],
         [/^Dzielimy przez ułamek$/, 'Ułamek stoi w mianowniku, więc odwracam go i mnożę. Tak łatwiej zobaczyć, co się skraca.'],
         [/^Mnożymy ułamki$/, (_s, _t, c) => c.prev && /^W liczniku: /.test(c.prev.label) // [EN] po „W liczniku: …” to ułamek piętrowy, nie skracanie (słaby uczeń g108)

@@ -1352,6 +1352,7 @@
         // podstawy granic (zadanie 4). „Podstawiamy n → ∞” i „Wyrazy z n …” to jedno hasło (granice-podstawowe): oba kroki robią to samo,
         // wstawiają granice c/nᵏ → 0 i nᵏ → +∞; „Podstawiamy x = a” to inny fakt (ciągłość), więc osobne hasło.
         { re: /^(Wyłączamy .+ przed nawias|Skracamy .+)$/, id: 'granica-najwyzsza-potega', when: atInf }, // [EN] w ±∞; „Skracamy (x − a)” z punktu niżej
+        { re: /^Wyłączamy potęgę z każdego wyrazu$/, id: 'granica-najwyzsza-potega' }, // [EN] podkrok przeniesiony z ↳ w js/step-focus.js
         { re: /^Skracamy \(.+\)[²³⁴⁵⁶⁷⁸⁹]?$/, id: 'skracanie-czynnika-w-granicy', when: s => !atInf(s), here: s => 'czynnik = ' + s.label.replace(/^Skracamy /, '') },
         { re: /^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$/, id: 'granice-podstawowe' },
         { re: /^Podstawiamy [a-z] = /, id: 'granica-ciaglosc', when: s => /^lim\(/.test(s.math), here: s => 'a = ' + s.label.replace(/^Podstawiamy [a-z] = /, '') },

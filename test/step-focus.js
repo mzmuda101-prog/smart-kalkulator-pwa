@@ -54,6 +54,8 @@ t('zrzut: licznik i mianownik z kolorem, rachunek schowany', () => {
     assert.ok(L[1].sub && L[2].sub, 'sprzężenie i redukcja pod „Pokaż, jak”');
     assert.strictEqual(L[2].linkColor, 'formula', 'redukcja niebieskiego licznika po sprzężeniu zachowuje niebieski kolor');
     assert.strictEqual(L[6].linkColor, 'formula', 'redukcja niebieskiego licznika w mianowniku też zachowuje niebieski kolor');
+    const pull = L.find((s) => s.label === 'Wyłączamy √n przed nawias');
+    assert.ok(pull && pull.focus && pull.focus.whole === true, 'Wyłączamy √n przed nawias dostaje focus.whole');
     // [EN] różnica w mianowniku nie zamienia się w mnożenie (było 9/(S₁) · 3/(S₂))
     assert.ok(!L.some((s) => /\) · 3\/\(√\(n \+ 4\) \+ √\(n \+ 1\)\)$/.test(s.math)), 'wstawienie w mianownik bez zamiany na iloczyn');
 });
@@ -71,7 +73,7 @@ t('linkColors: równanie z całą stroną w kolorze nie dostaje linkColor, podwy
 });
 
 // [EN] bramka na wszystkich granicach z zestawu SymPy
-const visible = [], orphans = [];
+const visible = [], orphans = [], unmarkedFocus = [], focusWithDetail = [];
 let tasks = 0, groups = 0;
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
@@ -79,6 +81,11 @@ for (const q of queries) {
     tasks++;
     for (const m of r.explain.methods || [r.explain]) {
         const L = m.steps, W = F.wholeFlags(L).flags;
+        for (const st of L) {
+            if (!st.focus) continue;
+            if (!/[⦃⦅⟦]/.test(st.math) && !st.focus.whole) unmarkedFocus.push(q + ' :: ' + st.label);
+            if (String(st.math).includes('⟪')) focusWithDetail.push(q + ' :: ' + st.label);
+        }
         for (let i = 1; i < L.length; i++) {
             if (L[i].sub) {
                 let j = i; while (j < L.length && L[j].sub) j++;
@@ -93,6 +100,8 @@ for (const q of queries) {
 }
 t('każdy krok-fragment w granicach jest pod krokiem z całością', () => assert.deepStrictEqual(visible, []));
 t('każda grupa ma krok główny z właściwą liczbą kroków', () => assert.deepStrictEqual(orphans, []));
+t('każdy krok „Pokaż, jak” ma kolorowy obszar klikalny (⦃/⦅, focus.whole albo ⟦)', () => assert.deepStrictEqual(unmarkedFocus, []));
+t('żaden krok „Pokaż, jak” nie ma jednocześnie ⟪…⟫ na wierzchu', () => assert.deepStrictEqual(focusWithDetail, []));
 t('bramka coś sprawdza', () => assert.ok(tasks > 150 && groups > 200, tasks + ' zadań, ' + groups + ' grup'));
 
 console.log('  granic: ' + tasks + '  grup „Pokaż, jak”: ' + groups);

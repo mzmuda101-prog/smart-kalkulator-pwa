@@ -303,6 +303,9 @@
   "^Wyłączam wspólny czynnik przed nawias$ → wylaczanie-przed-nawias": [
     "Wyłączam wspólny czynnik przed nawias"
   ],
+  "^Wyłączamy potęgę z każdego wyrazu$ → granica-najwyzsza-potega": [
+    "Wyłączamy potęgę z każdego wyrazu"
+  ],
   "^Zapisujemy podstawę jako 1 \\+ 1\\/aₙ$ → e": [
     "Zapisujemy podstawę jako # + #/aₙ"
   ],

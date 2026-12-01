@@ -6260,6 +6260,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 .steps-ink .ML__vlist-t, .steps-ink .ML__vlist-r, .steps-ink .ML__vlist { pointer-events: none; }
 .steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; }
 /* kolorowy fragment w kroku z „Pokaż, jak”: czysty kolor (bez zakreślenia i bez kreski na ułamku), stuknięcie rozwija/zwija podkroki */
+.steps-item.has-how > .steps-math .steps-ink { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .steps-item.has-how > .steps-math .steps-ink [data-pair] {
     cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
     transition: opacity 120ms ease-out;
@@ -6267,6 +6268,13 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 .steps-item.has-how > .steps-math .steps-ink [data-pair]:active { opacity: 0.6; }
 @media (hover: hover) and (pointer: fine) {
     .steps-item.has-how > .steps-math .steps-ink [data-pair]:hover { opacity: 0.75; }
+}
+/* krok „Pokaż, jak” zmieniający całe wyrażenie (np. Wyłączamy √n, Rozkładamy na czynniki): kolor zmiany po lim, samo lim czarne */
+.steps-item.has-how-whole > .steps-math .steps-ink { color: var(--how-color); transition: opacity 120ms ease-out; }
+.steps-item.has-how-whole > .steps-math .steps-ink .ML__op-group:has(.ML__vlist-t) { color: var(--text); }
+.steps-item.has-how-whole > .steps-math .steps-ink:active { opacity: 0.7; }
+@media (hover: hover) and (pointer: fine) {
+    .steps-item.has-how-whole > .steps-math .steps-ink:hover { opacity: 0.82; }
 }
 /* ciągłość koloru: krok liczący dalej zaznaczone w poprzednim kroku podwyrażenie (js/step-focus.js linkColors) */
 .steps-math[data-link-color="formula"] .steps-ink { color: var(--primary); }
