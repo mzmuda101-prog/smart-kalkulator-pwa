@@ -58,6 +58,8 @@ const ASSETS_TO_CACHE = [
     './js/scanner.js',
     './vendor/pdfjs/pdf.min.mjs',
     './vendor/pdfjs/pdf.worker.min.mjs',
+    './js/pdfjs-polyfills.js',
+    './js/pdfjs-worker.mjs',
     './js/notepad-format.js',
     './js/notepad-engine.js',
     './js/notepad-worker.js',

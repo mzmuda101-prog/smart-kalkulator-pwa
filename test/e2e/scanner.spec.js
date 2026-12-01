@@ -537,6 +537,29 @@ test.describe('strona PDF', () => {
     await expect(dlg.getByRole('button', { name: 'Odczytaj', exact: true })).toBeHidden();
   });
 
+  // iPad 7. gen. (iPadOS 18, nowszego nie dostanie): pdf.js 6 woła funkcje, których Safari 18 nie ma.
+  // Usuwamy je na stronie i w workerze (raz na świat — plik łatek ładuje się przed workerem i ma je przywrócić).
+  test('stary Safari (iPadOS 18): PDF otwiera się dzięki łatkom', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'wystarczy raz');
+    const kill = `if (!self.__oldSafari) { self.__oldSafari = 1;
+for (const C of [Map, WeakMap]) { delete C.prototype.getOrInsertComputed; delete C.prototype.getOrInsert; }
+delete Math.sumPrecise;
+if (typeof ReadableStream !== "undefined") { delete ReadableStream.prototype.values; delete ReadableStream.prototype[Symbol.asyncIterator]; } }
+`;
+    await page.addInitScript(kill);
+    await page.context().route(/\/(js\/pdfjs-polyfills\.js|vendor\/pdfjs\/pdf\.worker\.min\.mjs)/, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: kill + (await res.text()) });
+    });
+    const { dlg } = await openScanner(page);
+    await pickPdf(page);
+    const thumbs = dlg.locator('.scanner-page');
+    await expect(thumbs).toHaveCount(2);
+    await expect.poll(() => thumbs.nth(0).locator('canvas').evaluate((c) => c.width > 0 && Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).some((v, i) => i % 4 === 0 && v < 100))).toBe(true);
+    await dlg.getByRole('button', { name: 'Strona 2' }).click();
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+  });
+
   test('odczyt wzoru ze strony 2 PDF-u: wartość trafia do pola', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'model testujemy raz');
     test.setTimeout(180_000);
