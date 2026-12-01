@@ -1,5 +1,5 @@
 // @ts-check
-// Strona: MATM0_OCR.read(img, {debug?, enhance?}) -> Promise<{latex, expr?, error?, ms, img?}>. Worker powstaje leniwie, raz.
+// Strona: MATM0_OCR.read(img, {debug?, weakCheck?}) -> Promise<{latex, expr?, error?, ms, img?}>. Worker powstaje leniwie, raz.
 (function () {
     'use strict';
     /** @type {Worker|null} */ let worker = null;
@@ -49,14 +49,14 @@
     }
 
     /** Worker sam wybiela tło i przycina skrawki; debug: wynik niesie też ten obraz (img).
-     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, enhance?: boolean}} [opt] enhance (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
+     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
     async function read(img, opt) {
         const w = await start();
         return new Promise((resolve, reject) => {
             const id = ++seq;
             const timer = setTimeout(() => reset(new Error('timeout')), T.read);
             pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
-            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug), enhance: !(opt && opt.enhance === false) }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
+            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug), weakCheck: !(opt && opt.weakCheck === false) }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
             catch (e) { pending.delete(id); clearTimeout(timer); reject(e); }
         });
     }

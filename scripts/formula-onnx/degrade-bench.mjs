@@ -1,5 +1,5 @@
 // Pomiar odczytu na zepsutych obrazach (spec 2026-11-30-aparat-lap-sam, warstwa 3): wycinki środkowe z tap-bench
-// (bez @l/@r) → degrade.py → app-read.mjs → score.js --json. ENHANCE=0|1 trafia do app-read.mjs.
+// (bez @l/@r) → degrade.py → app-read.mjs → score.js --json. WEAKCHECK=0|1 trafia do app-read.mjs.
 // Użycie: npm run dev; node scripts/formula-onnx/degrade-bench.mjs <pdf> <folder> <wzorzec.json> [poziomy…]
 // Kod wyjścia 1, gdy są cicho złe na poziomie realistycznym.
 import { execFileSync } from 'node:child_process';
