@@ -40,3 +40,22 @@ Lokalny zestaw odręczny (poza gitem): `test/fixtures-local/zeszyt-mateusza/crop
 
 ### Notatki odręczne Mateusza (`zeszyt-mateusza`, 16 zadań na papierze w kropki)
 - v1.06.32: **0/16** od razu dobrze, 0 niepewnych dobrych, 8 niepewnych złych, 6 błędów, **2 cicho złe** (`1c`, `3d`).
+
+## 3. Po Task 2: wzmocnione `whitenBackground` + `cleanPaper` (`WEAKCHECK=1`)
+Zmiany:
+- `whitenBackground`: negatyw ciemnego motywu tylko gdy `q(0.75) < 130` (połowa kartki w cieniu nie odpala już negatywu); kafelek tła bierze własny 90. centyl (sąsiada tylko przy zalaniu czarnym tuszem `< 40`), więc cień wyrównuje się do bieli bez rozjaśniania przez sąsiednie światło.
+- `cleanPaper`: usuwa niebieską kratkę (`B - R >= 22 && R >= 140 && G >= 165 && B >= 190`) i blade izolowane kropki tła (`175 <= luma < 240`, brak tuszu `< 175` w promieniu `R = 2`, co najmniej 3 z 4 punktów w odległości `D = 4` są tłem `>= max(240, luma + 16)` — zero halo na cieniu, zachowane ciemne kropki mnożenia i ciemnoniebieski długopis). Wpięte w workerze i przed wykrywaniem w `js/scanner.js`.
+
+| zestaw | poziom | przed (ok / bł / cichoZłe) | po Task 2 (ok / bł / cichoZłe) |
+|---|---|---:|---:|
+| listopad (69) | clean | 69 / 0 / 0 | **69** / 0 / 0 |
+| listopad (69) | shadow | 66 / 1 / 0 | **67** / 0 / 1 (`9n`) |
+| listopad (69) | grid | 1 / 33 / 8 | **68** (+1 niepD) / 0 / **0** |
+| listopad (69) | dots | 13 / 27 / 21 | **66** / 0 / **3** |
+| granice (58) | clean | 56 / 0 / 0 | **56** / 0 / 0 |
+| granice (58) | shadow | 54 / 0 / 2 | **57** / 0 / **0** |
+| granice (58) | grid | 2 / 29 / 8 | **55** / 0 / **0** |
+| granice (58) | dots | 18 / 24 / 8 | **57** / 1 / **0** |
+
+Notatki odręczne (`zeszyt-mateusza`, 16): 0/16 dokładnych (ten sam sufit `PP-FormulaNet-S` na piśmie ręcznym — potrzebny model HMER w kolejnym etapie), ale zniknęły śmieci z kropek (`sin`, `c d o t s`) i wyraźnie poprawiła się struktura odczytów wielomianów (`1a`, `1c`).
+

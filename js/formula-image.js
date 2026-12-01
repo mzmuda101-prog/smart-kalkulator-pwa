@@ -31,9 +31,9 @@
         const lh = new Uint32Array(256);
         for (let i = 0; i < w * h; i++) lh[Math.round(out[i * 4] * 0.299 + out[i * 4 + 1] * 0.587 + out[i * 4 + 2] * 0.114)]++;
         const q = (/** @type {number} */ f) => { let v = 0; for (let acc = 0; v < 255 && acc + lh[v] < w * h * f; v++) acc += lh[v]; return v; };
-        const med = q(0.5), p1 = q(0.01), p99 = q(0.99);
-        // negatyw tylko, gdy jasny ogon jest rzadkim sygnałem (tusz); ciemne zdjęcie kartki ma tusz w ciemnym ogonie
-        if (med < 110 && p99 - med > med - p1) for (let i = 0; i < out.length; i++) if ((i & 3) !== 3) out[i] = 255 - out[i];
+        const med = q(0.5), p75 = q(0.75), p1 = q(0.01), p99 = q(0.99);
+        // negatyw tylko, gdy >=75% tła jest ciemne i jasny ogon jest rzadkim sygnałem (tusz); połowa kartki w cieniu ma wysokie p75
+        if (med < 110 && p75 < 130 && p99 - med > med - p1) for (let i = 0; i < out.length; i++) if ((i & 3) !== 3) out[i] = 255 - out[i];
         const d = new Uint8ClampedArray(out);
         const B = Math.max(8, Math.round(Math.min(w, h) / 3)); // ok. 3 kafelki na wysokość wzoru: tuszu w kafelku zwykle < 10%
         const bw = Math.ceil(w / B), bh = Math.ceil(h / B), step = Math.max(1, Math.floor(B / 24));
@@ -45,9 +45,10 @@
             while (k > 0 && acc + hist[k] < n * 0.1) acc += hist[k--];
             tile[c][by * bw + bx] = k;
         }
-        // kafelek gęsty od tuszu bierze jasność najjaśniejszego sąsiada
-        const bg = tile.map((t) => t.map((_, i) => {
-            const bx = i % bw, by = (i / bw) | 0; let m = 0;
+        // sąsiada bierzemy tylko dla kafelka zalanego czarnym tuszem (< 40), inaczej cień obok jasnego pola dostawałby jasność światła
+        const bg = tile.map((t) => t.map((v, i) => {
+            if (v >= 40) return v;
+            const bx = i % bw, by = (i / bw) | 0; let m = v;
             for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
                 const x = bx + dx, y = by + dy;
                 if (x >= 0 && y >= 0 && x < bw && y < bh) m = Math.max(m, t[y * bw + x]);
@@ -72,6 +73,72 @@
         // czarny punkt: 0,5. centyl; biały: 80. centyl (kartka; szum i reszta gradientu), o ile to już jasne tło, nie tusz
         const lo = pct(0.005), pw = pct(0.8), hi = pw >= 180 ? pw : 255;
         if ((lo > 0 || hi < 255) && hi - lo >= 64) for (let i = 0; i < out.length; i++) if ((i & 3) !== 3) out[i] = (out[i] - lo) * 255 / (hi - lo);
+        return { data: out, width: w, height: h };
+    }
+
+    /**
+     * Usuwa tło zeszytu (niebieską kratkę i blade izolowane kropki) bez ruszania ciemnego tuszu, ciemnoniebieskiego
+     * długopisu, cienkich strzałek ani ciemnej kropki mnożenia. Czysty biało-czarny obraz wraca bez zmian. Czas O(N).
+     * @param {Img} img @returns {Img}
+     */
+    function cleanPaper(img) {
+        const { width: w, height: h, data: src } = img, n = w * h;
+        const luma = new Uint8Array(n);
+        let blueAny = false, paleAny = false, darkAny = false;
+        for (let i = 0; i < n; i++) {
+            const o = i * 4, r = src[o], g = src[o + 1], b = src[o + 2];
+            if (b - r >= 22 && r >= 140 && g >= 165 && b >= 190) { blueAny = true; luma[i] = 255; continue; }
+            const v = Math.round(r * 0.299 + g * 0.587 + b * 0.114);
+            luma[i] = v;
+            if (v < 175) darkAny = true;
+            else if (v < 240) paleAny = true;
+        }
+        if (!blueAny && (!paleAny || !darkAny)) return img;
+        const out = new Uint8ClampedArray(src);
+        if (blueAny) {
+            for (let i = 0; i < n; i++) {
+                const o = i * 4;
+                if (out[o + 2] - out[o] >= 22 && out[o] >= 140 && out[o + 1] >= 165 && out[o + 2] >= 190) {
+                    out[o] = out[o + 1] = out[o + 2] = 255;
+                }
+            }
+        }
+        if (paleAny && darkAny) {
+            // separowalne rozszerzenie maski tuszu (< 175) o promień R=2 (chroni antyaliasing i ciemne kropki) +
+            // warunek lokalnej izolacji (4 punkty w odległości D=4 są jasnym tłem >= max(240, v+16)): nie tworzy halo na cieniu
+            const R = 2, D = 4, nearX = new Uint8Array(n);
+            for (let y = 0; y < h; y++) {
+                const row = y * w;
+                let run = 0;
+                for (let x = 0; x < Math.min(w, R); x++) if (luma[row + x] < 175) run++;
+                for (let x = 0; x < w; x++) {
+                    if (x + R < w && luma[row + x + R] < 175) run++;
+                    if (x - R - 1 >= 0 && luma[row + x - R - 1] < 175) run--;
+                    if (run > 0) nearX[row + x] = 1;
+                }
+            }
+            for (let x = 0; x < w; x++) {
+                let run = 0;
+                for (let y = 0; y < Math.min(h, R); y++) if (nearX[y * w + x]) run++;
+                for (let y = 0; y < h; y++) {
+                    if (y + R < h && nearX[(y + R) * w + x]) run++;
+                    if (y - R - 1 >= 0 && nearX[(y - R - 1) * w + x]) run--;
+                    if (run === 0) {
+                        const i = y * w + x, v = luma[i];
+                        if (v >= 175 && v < 240) {
+                            const thr = v + 16 > 240 ? v + 16 : 240;
+                            const up = y >= D ? luma[(y - D) * w + x] : 255;
+                            const dn = y + D < h ? luma[(y + D) * w + x] : 255;
+                            const lf = x >= D ? luma[y * w + x - D] : 255;
+                            const rt = x + D < w ? luma[y * w + x + D] : 255;
+                            if ((up >= thr ? 1 : 0) + (dn >= thr ? 1 : 0) + (lf >= thr ? 1 : 0) + (rt >= thr ? 1 : 0) >= 3) {
+                                const o = i * 4; out[o] = out[o + 1] = out[o + 2] = 255;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return { data: out, width: w, height: h };
     }
 
@@ -383,7 +450,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
