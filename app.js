@@ -1515,6 +1515,15 @@
                 // [EN] Wpis z klawiatury fizycznej/systemowej przy kursorze tuż obok □ podmienia □ zamiast doklejać obok
                 calcExpr.addEventListener('beforeinput', function(e) {
                     var FK = window.MATM0_FKEYS;
+                    // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — ta sama logika co klawisze
+                    if (FK && e.inputType === 'deleteContentBackward') {
+                        var bs = calcExpr.selectionStart, be = calcExpr.selectionEnd, bv = calcExpr.value;
+                        if (bs == null || bv.slice(Math.max(0, bs - 1), Math.max(be, bs)).indexOf(FK.SLOT) < 0) return;
+                        e.preventDefault();
+                        _calcSmartBackspace(bs, be);
+                        liveEval();
+                        return;
+                    }
                     if (!FK || e.inputType !== 'insertText' || !e.data) return;
                     var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
                     if (s == null || s !== en) return;
@@ -2949,6 +2958,20 @@
         // Zamiana fragmentu pola. Przy fokusie przez execCommand, nie „value =”: przypisanie
         // value kasuje natywną historię cofania, więc ⌘/Ctrl+Z nie przywróciłoby tekstu
         // (ta sama zasada co w notatniku). Bez fokusu (pad na telefonie) — zwykłe przypisanie.
+        // [EN] Jedna ścieżka ⌫ (klawisze Liczby, Backspace fizyczny i systemowy): szablony □ przez smartBackspace,
+        //      zmiana wpisana przez _calcEditRange (zostaje ⌘Z), potem kursor/zaznaczenie z wyniku.
+        function _calcSmartBackspace(s, e) {
+            var FK = window.MATM0_FKEYS, cur = calcExpr.value;
+            if (!FK) { if (s !== e) _calcEditRange(s, e, ''); else if (s > 0) _calcEditRange(s - 1, s, ''); return; }
+            var res = FK.smartBackspace(cur, s, e), nx = res.value;
+            if (nx !== cur) {
+                var a = 0, bc = cur.length, bn = nx.length;
+                while (a < bc && a < bn && cur.charAt(a) === nx.charAt(a)) a++;
+                while (bc > a && bn > a && cur.charAt(bc - 1) === nx.charAt(bn - 1)) { bc--; bn--; }
+                _calcEditRange(a, bc, nx.slice(a, bn));
+            }
+            try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
+        }
         function _calcEditRange(start, end, text) {
             var cur = calcExpr.value;
             var next = cur.slice(0, start) + text + cur.slice(end);
@@ -4835,8 +4858,7 @@
                 var focused = document.activeElement === calcExpr;
                 var s = focused ? calcExpr.selectionStart : expr.length;
                 var eb = focused ? calcExpr.selectionEnd : expr.length;
-                if (s !== eb) _calcEditRange(s, eb, '');
-                else if (s > 0) _calcEditRange(s - 1, s, '');
+                _calcSmartBackspace(s, eb);
                 liveEval();
                 return;
             }

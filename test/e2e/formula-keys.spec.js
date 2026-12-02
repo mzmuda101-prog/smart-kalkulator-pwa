@@ -320,3 +320,36 @@ test('responsywność: brak poziomego przewijania na 320, 375, 768 i 1280 px', a
     }
   }
 });
+
+// v1.06.69 (nagranie IMG_1324): jedna ścieżka ⌫ — klawiatura systemowa/fizyczna i klawisz ⌫ „Liczby” idą przez smartBackspace
+async function setField(page, v, s, e) {
+  await page.evaluate(([v, s, e]) => {
+    const el = document.getElementById('calcExpr');
+    el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.setSelectionRange(s, e);
+  }, [v, s, e]);
+}
+test('⌫ z klawiatury w polu na □ przed treścią usuwa samo □', async ({ page }) => {
+  await open(page);
+  await setField(page, 'lim n→∞ □(n+2)', 8, 9);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ (n+2)');
+});
+test('⌫ z klawiatury na całkiem pustym (□)/(□) usuwa cały szablon', async ({ page }) => {
+  await open(page);
+  await setField(page, '2+(□)/(□)', 3, 4);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#calcExpr')).toHaveValue('2+');
+});
+test('klawisz ⌫ „Liczby” na pustym (□)/(□) usuwa cały szablon', async ({ page }) => {
+  await open(page);
+  await setField(page, '2+(□)/(□)', 3, 4);
+  await page.locator('#calcGrid [data-action="⌫"]').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('2+');
+});
+test('⌫ paska „Wzory” na □ przed treścią usuwa samo □ (ścieżka z nagrania)', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  await setField(page, 'lim n→∞ □(n+2)', 8, 9);
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ (n+2)');
+});
