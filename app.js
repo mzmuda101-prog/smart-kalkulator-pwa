@@ -76,7 +76,8 @@
                         standardLiveHintDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         standardAutocomplete: false, // T4-16: lista podpowiedzi Standard
                         suggestOnEmpty: true, // T4-19: fuzzy gdy brak wyniku — domyślnie ON od v1.02.81
-                        calcTextWhileEditing: false, // [EN] wydanie 2 ekranika: true = kursor w środku wzoru pokazuje tekst (jak v1.07.0x)
+                        calcTextWhileEditing: true, // [EN] v1.07.13: true (domyślnie) = stuknięcie we wzór przełącza od razu na tekst w tym miejscu; false = kursor w rysunku
+                        calcTextWhileEditingDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         equalsOpensSteps: false, // [EN] „=” przy zadaniach z krokami: wynik do pola jak w kalkulatorze; true = od razu kroki (dawne zachowanie, v1.06.08)
                         suggestOnEmptyDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         currencyCompactSymbols: true, // T4-20: $ € zamiast kodów ISO
@@ -376,6 +377,11 @@
                     if (typeof stObj.suggestOnEmpty === 'boolean') STATE.settings.suggestOnEmpty = stObj.suggestOnEmpty;
                     if (typeof stObj.equalsOpensSteps === 'boolean') STATE.settings.equalsOpensSteps = stObj.equalsOpensSteps;
                     if (typeof stObj.calcTextWhileEditing === 'boolean') STATE.settings.calcTextWhileEditing = stObj.calcTextWhileEditing;
+                    // [EN] Migracja v1.07.13: stuknięcie we wzór → tekst domyślnie ON; stare false z v1.07.10–12 podnosimy raz
+                    if (stObj.calcTextWhileEditingDefaultV2 !== true) {
+                        STATE.settings.calcTextWhileEditing = true;
+                        _settingsNeedMigrationSave = true;
+                    }
                     // [EN] Migracja T4-19 (v1.02.81): do v1.02.80 opcja była domyślnie OFF i zapisywała się
                     //      jako false u KAŻDEGO, kto ruszył cokolwiek w ⚙️ — sama zmiana domyślnej by ich ominęła.
                     //      Podnosimy ją raz; świadome wyłączenie PO migracji zostaje (znacznik już zapisany).
@@ -1540,20 +1546,29 @@
                     if (v.charAt(s) === FK.SLOT) { try { calcExpr.setSelectionRange(s, s + 1); } catch (err) {} }
                     else if (s > 0 && v.charAt(s - 1) === FK.SLOT) { try { calcExpr.setSelectionRange(s - 1, s); } catch (err) {} }
                 });
-                ['keyup', 'click', 'select', 'input'].forEach(function(ev) {
+                ['keyup', 'select', 'input'].forEach(function(ev) {
                     calcExpr.addEventListener(ev, function() { _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn(); });
+                });
+                calcExpr.addEventListener('click', function() {
+                    if (STATE.settings && STATE.settings.calcTextWhileEditing && calcFormula && !calcFormula.hidden &&
+                        !(window.MATM0_FKEYS && window.MATM0_FKEYS.activeSlotIndex(calcExpr.value, calcExpr.selectionStart, calcExpr.selectionEnd) >= 0)) {
+                        _calcTapText = true;
+                    }
+                    _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
                 });
                 // [EN] A1: ruch kursora (strzałki systemowe, stuknięcie, ⌫) i fokus przełączają rysunek ↔ tekst
                 document.addEventListener('selectionchange', function() { if (document.activeElement === calcExpr) _syncCalcDrawn(); });
                 calcExpr.addEventListener('focus', _syncCalcDrawn);
                 // [EN] A1: stuknięcie w rysunek poza samym polem (obszar zapisu jest wyższy niż pole) — fokus synchronicznie
-                //      w geście (iOS: klawiatura nie może się schować), kursor na koniec; inputmode bez zmian (pad zostaje padem)
+                //      w geście (iOS: klawiatura nie może się schować); inputmode bez zmian (pad zostaje padem)
                 if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('click', function(e) {
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                     if (!_calcDrawnMode()) return; // [EN] tylko gdy widać rysunek (nie w trybie „Zdanie”, nie przy samym tekście)
-                    calcExpr.focus();
-                    // [EN] wydanie 2: kursor w miejscu stuknięcia (rysunek z mapowaniem); bez mapowania — na koniec
+                    // [EN] v1.07.13: najpierw pomiar pozycji na rysunku, potem fokus i (domyślnie) natychmiastowe przejście na tekst
                     var n = calcExpr.value.length, at = _calcDrawnTap() ? _calcPosFromPoint(e.clientX, e.clientY) : null;
+                    var isSlot = !!(at && at[0] !== at[1]);
+                    _calcTapText = !!(STATE.settings && STATE.settings.calcTextWhileEditing && !isSlot);
+                    calcExpr.focus();
                     try { if (at) calcExpr.setSelectionRange(at[0], at[1]); else calcExpr.setSelectionRange(n, n); } catch (err) {}
                     _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
                 });
@@ -1562,12 +1577,12 @@
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                     if (_calcDrawnTap() && document.activeElement === calcExpr) e.preventDefault();
                 });
-                calcExpr.addEventListener('blur', _syncCalcDrawn);
+                calcExpr.addEventListener('blur', function() { _calcTapText = false; _syncCalcDrawn(); });
                 // [EN] strzałki z klawiatury (komputer, iPad) w rysunku — ten sam krok co ← → na pasku
                 calcExpr.addEventListener('keydown', function(e) {
                     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
                     var s0 = calcExpr.selectionStart;
-                    if (s0 !== calcExpr.selectionEnd || !_calcDrawnTap() || !_calcFormulaCover()) return;
+                    if (s0 !== calcExpr.selectionEnd || !_calcDrawnEdit() || !_calcFormulaCover()) return;
                     var FK = window.MATM0_FKEYS, nv = calcExpr.value;
                     if (FK && nv.indexOf(FK.SLOT) >= 0) return; // [EN] okienka □: zostaje dotychczasowa nawigacja
                     e.preventDefault();
@@ -1660,16 +1675,18 @@
                 if (!FK) return;
                 var sel = _kbReadSel();
                 var next = FK.moveCursor(calcExpr.value, sel.start, sel.end, id === 'right' ? 1 : -1);
-                if (sel.start === sel.end && next.selStart === next.selEnd && _calcDrawnTap()) { // [EN] rysunek: krok do widocznie innego miejsca
+                if (sel.start === sel.end && next.selStart === next.selEnd && _calcDrawnEdit()) { // [EN] rysunek: krok do widocznie innego miejsca
                     var np = _calcDrawnStep(calcExpr.value, sel.start, id === 'right' ? 1 : -1);
                     next = { selStart: np, selEnd: np };
                 }
+                if (id === 'right' && sel.start < calcExpr.value.length && next.selStart === calcExpr.value.length) _calcTapText = false;
                 if (!keepFocus) _fkFocusNone(next.selStart, next.selEnd);
                 else {
                     _kbSetSel(next.selStart, next.selEnd);
                     try { calcExpr.setSelectionRange(next.selStart, next.selEnd); } catch (err) {}
                 }
                 _fkRefreshFormulaSlot();
+                _syncCalcDrawn();
                 return;
             }
             if (id === 'bksp') {
@@ -4558,7 +4575,7 @@
         }
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
-        var _fxLib = null, _fxLatex = null, _fxObs = null;
+        var _fxLib = null, _fxLatex = null, _fxObs = null, _calcTapText = false;
         // Miejsce na rysunek: okienko wyniku stale wyższe o FX_ROOM (od v1.06.64 jedyna wersja ekranika — decyzja Mateusza),
         // klawisze oddają to miejsce. Zależy tylko od rozmiaru ekranu, więc nic nie skacze w trakcie pisania.
         var FX_ROOM = 56, _fxExtra = 0;
@@ -4599,9 +4616,10 @@
             if (document.body.classList.contains('calc-sentence')) return false; // [EN] tryb „Zdanie” bez rysunku (CSS go chowa)
             if (document.activeElement !== calcExpr) return true;
             var v = calcExpr.value, s = calcExpr.selectionStart, e = calcExpr.selectionEnd;
-            if (s === v.length && e === v.length) return true;
             var FK = window.MATM0_FKEYS;
             if (FK && FK.activeSlotIndex(v, s, e) >= 0) return true;
+            if (_calcTapText && STATE.settings && STATE.settings.calcTextWhileEditing) return false;
+            if (s === v.length && e === v.length) return true;
             if (s !== e) return false; // [EN] zaznaczenie kilku znaków — tekst
             // [EN] wydanie 2: kursor w rysunku, gdy wiadomo, gdzie go narysować (zakresy data-at); ustawienie → tylko przed domknięciami
             var cover = _calcFormulaCover();
@@ -4619,7 +4637,7 @@
         }
         // [EN] ⌫ z kursorem tuż za klockiem → bez klocka (treść pod granicą zostaje); null = zwykłe kasowanie
         function _calcUnitBksp(v, s, e) {
-            if (s !== e || !_calcDrawnTap()) return null;
+            if (s !== e || !_calcDrawnEdit()) return null;
             var u = _calcUnits().filter(function (x) { return x.b === s; })[0];
             if (!u) return null;
             return { value: v.slice(0, u.a) + v.slice(u.b), selStart: u.a, selEnd: u.a };
@@ -4638,10 +4656,14 @@
                 if (!same(_calcCaretSpot(p), from)) return p;
             }
         }
-        // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie i nie włączono „tekst przy poprawianiu”
+        // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie
         function _calcDrawnTap() {
             var disp = calcFormula && calcFormula.closest('.calc-display');
             return !!(disp && disp.classList.contains('drawn-tap'));
+        }
+        // [EN] edycja w samym rysunku (strzałki, ⌫ za klockiem): tylko przy włączonej opcji kursora w rysunku
+        function _calcDrawnEdit() {
+            return _calcDrawnTap() && !(STATE.settings && STATE.settings.calcTextWhileEditing);
         }
         // [EN] punkt stuknięcia → [start, end] w polu: najbliższa cyfra/litera/□; w liczbie — najbliższa granica cyfr;
         //      □ — zaznaczone okienko; za całym rysunkiem — koniec zapisu
@@ -4729,9 +4751,10 @@
         function _syncCalcDrawn() {
             var disp = calcFormula && calcFormula.closest('.calc-display');
             if (!disp) return;
+            if (!calcExpr || !calcExpr.value) _calcTapText = false;
             var on = _calcDrawnMode();
             disp.classList.toggle('is-drawn', on);
-            disp.classList.toggle('drawn-tap', on && !!_calcFormulaCover() && !(STATE.settings && STATE.settings.calcTextWhileEditing));
+            disp.classList.toggle('drawn-tap', on && !!_calcFormulaCover());
             var FK = window.MATM0_FKEYS, v = calcExpr ? calcExpr.value : '';
             var cs = calcExpr ? calcExpr.selectionStart : null;
             var endCaret = on && document.activeElement === calcExpr && _calcCaretAtEnd(v, cs, calcExpr.selectionEnd) &&
@@ -5056,6 +5079,7 @@
             }
 
             if (action === 'AC') {
+                _calcTapText = false;
                 var clearedExpr = calcExpr.value;
                 var wasResult = STATE.calc.justEvaluated;
                 var hasOsKb = document.activeElement === calcExpr && calcExpr.getAttribute('inputmode') !== 'none';
@@ -5085,6 +5109,7 @@
             }
 
             if (action === '=') {
+                _calcTapText = false;
                 var res = evalCalcExpression(expr);
                 if (!expr.trim()) return;
                 // Nie twórz śmieciowego duplikatu historii przy kolejnym '=' na już zatwierdzonym wyniku.
@@ -11785,7 +11810,7 @@
             if (settingStandardAutocomplete) settingStandardAutocomplete.checked = !!STATE.settings.standardAutocomplete;
             if (settingSuggestOnEmpty) settingSuggestOnEmpty.checked = !!STATE.settings.suggestOnEmpty;
             if (settingEqualsSteps) settingEqualsSteps.checked = !!STATE.settings.equalsOpensSteps;
-            if (settingCalcTextEdit) settingCalcTextEdit.checked = !!STATE.settings.calcTextWhileEditing;
+            if (settingCalcTextEdit) settingCalcTextEdit.checked = !STATE.settings.calcTextWhileEditing;
             if (settingCurrencyCompactSymbols) settingCurrencyCompactSymbols.checked = STATE.settings.currencyCompactSymbols !== false;
             if (settingUnitNames) settingUnitNames.value = STATE.settings.unitNames || 'typed';
             _npSyncFontSize(true);
@@ -14921,7 +14946,14 @@
         _bindAssistSetting(settingStandardAutocomplete, 'standardAutocomplete');
         _bindAssistSetting(settingSuggestOnEmpty, 'suggestOnEmpty', function () { liveEval(); });
         _bindAssistSetting(settingEqualsSteps, 'equalsOpensSteps');
-        _bindAssistSetting(settingCalcTextEdit, 'calcTextWhileEditing', function () { _syncCalcDrawn(); });
+        if (settingCalcTextEdit) {
+            settingCalcTextEdit.addEventListener('change', function () {
+                STATE.settings.calcTextWhileEditing = !settingCalcTextEdit.checked;
+                _calcTapText = false;
+                saveSettings();
+                _syncCalcDrawn();
+            });
+        }
         _applyFormulaRoom(); // [EN] start: od razu wyższe okienko
         window.addEventListener('resize', function () { // [EN] obrót / inny ekran — limit miejsca zależy od wysokości
             clearTimeout(_applyFormulaRoom._r);

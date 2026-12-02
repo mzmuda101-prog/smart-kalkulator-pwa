@@ -330,7 +330,14 @@ test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez sy
   await expect(page.locator('#calcExpr')).toBeFocused();
 });
 
-// ===== Wydanie 2 ekranika: kursor w rysunku (plan 2026-12-02-ekranik-wydanie-2-kursor) =====
+// ===== Wydanie 2 ekranika: kursor w rysunku (opcja w ustawieniach od v1.07.13) =====
+async function enableDrawnCaret(page) {
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
+    s.calcTextWhileEditing = false; s.calcTextWhileEditingDefaultV2 = true;
+    localStorage.setItem('matm0_settings', JSON.stringify(s));
+  });
+}
 async function caretAt(page, s, e = s) {
   await page.evaluate(([a, b]) => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(a, b); el.dispatchEvent(new Event('select')); }, [s, e]);
   await page.waitForTimeout(200);
@@ -367,6 +374,7 @@ test('kursor przed „)” stoi w mianowniku, za „)” — za całym ułamkiem
 });
 
 test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async ({ page }) => {
+  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(546)/(7)');
@@ -384,6 +392,7 @@ test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async 
 });
 
 test('kursor w nagłówku granicy (poza rysowanym ciałem) → tekst; zaznaczenie kilku znaków → tekst', async ({ page }) => {
+  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, 'lim n→∞ (2n+1)/(6n+5)');
@@ -396,18 +405,14 @@ test('kursor w nagłówku granicy (poza rysowanym ciałem) → tekst; zaznaczeni
   expect(await isDrawn(page)).toBe(false);
 });
 
-test('ustawienie „pokazuj zapis tekstowy przy poprawianiu”: kursor w środku = tekst', async ({ page }) => {
-  await page.addInitScript(() => {
-    const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
-    s.calcTextWhileEditing = true; localStorage.setItem('matm0_settings', JSON.stringify(s));
-  });
+test('domyślnie: kursor w środku = tekst, przed domknięciem przy pisaniu = rysunek', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(546)/(7)');
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 3);
   expect(await isDrawn(page)).toBe(false);
-  await caretAt(page, 8); // przed samym „)” — nadal rysunek, kreska w mianowniku
+  await caretAt(page, 8); // przed samym „)” przy pisaniu — nadal rysunek, kreska w mianowniku
   expect(await isDrawn(page)).toBe(true);
   const c = await caretBox(page), d = await atBox(page, '7-8');
   expect(Math.abs(c.x - d.r)).toBeLessThanOrEqual(4);
@@ -422,7 +427,8 @@ async function tapDrawing(page, fx, fy, r) { // fx, fy — ułamek szerokości/w
 }
 const selOf = (page) => page.evaluate(() => { const el = document.getElementById('calcExpr'); return [el.selectionStart, el.selectionEnd, document.activeElement === el]; });
 
-test('stuknięcie w rysunek: kursor przy cyfrze, w liczbie, za wzorem i na □', async ({ page }) => {
+test('kursor w rysunku (opcja): stuknięcie stawia kursor przy cyfrze, w liczbie, za wzorem i na □', async ({ page }) => {
+  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
@@ -454,19 +460,34 @@ test('stuknięcie w rysunek nie zmienia klawiatury (Wzory: inputmode none)', asy
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
 });
 
-test('z ustawieniem „tekst przy poprawianiu” stuknięcie trafia w pole jak dawniej', async ({ page }) => {
-  await page.addInitScript(() => {
-    const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
-    s.calcTextWhileEditing = true; localStorage.setItem('matm0_settings', JSON.stringify(s));
-  });
+test('domyślnie (v1.07.13): stuknięcie gdziekolwiek we wzór przełącza od razu na tekst w trafionym miejscu', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
   await expect(formula(page)).toBeVisible();
+  // stuknięcie w prawy brzeg mianownika (przed „)”) — od razu tekst i kursor dokładnie w miejscu stuknięcia
+  await tapDrawing(page, 0.92, 0.5, '7-10');
+  expect(await selOf(page)).toEqual([10, 10, true]);
+  expect(await isDrawn(page)).toBe(false);
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).pointerEvents)).not.toBe('none');
+  // wyjście z pola (blur) → znów rysunek
+  await page.evaluate(() => document.getElementById('calcExpr').blur());
+  await page.waitForTimeout(150);
+  expect(await isDrawn(page)).toBe(true);
+  // stuknięcie w środek licznika → od razu tekst między 5 a 2
+  await tapDrawing(page, 0.36, 0.5, '1-4');
+  expect(await selOf(page)).toEqual([2, 2, true]);
+  expect(await isDrawn(page)).toBe(false);
+  // stuknięcie w okienko □ zostaje przy rysunku
+  await type(page, '(□)/(□)');
+  await page.evaluate(() => document.getElementById('calcExpr').blur());
+  await page.waitForTimeout(150);
+  await tapDrawing(page, 0.5, 0.5, '5-6');
+  expect(await selOf(page)).toEqual([5, 6, true]);
+  expect(await isDrawn(page)).toBe(true);
 });
 
-test('przełącznik „Przy poprawianiu pokazuj zapis tekstowy” działa od razu i zostaje po odświeżeniu', async ({ page }) => {
+test('przełącznik „Poprawiaj kursorem w rysunku wzoru” działa od razu i zostaje po odświeżeniu', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   const box = page.locator('#settingCalcTextEdit');
@@ -474,16 +495,16 @@ test('przełącznik „Przy poprawianiu pokazuj zapis tekstowy” działa od raz
   await expect(box).not.toBeChecked();
   await type(page, '(546)/(7)');
   await caretAt(page, 3);
-  expect(await isDrawn(page)).toBe(true);
+  expect(await isDrawn(page)).toBe(false);
   await page.evaluate(() => { const b = document.getElementById('settingCalcTextEdit'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
   await caretAt(page, 3);
-  expect(await isDrawn(page)).toBe(false);
+  expect(await isDrawn(page)).toBe(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('matm0_settings') || '{}').calcTextWhileEditing)).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('matm0_settings') || '{}').calcTextWhileEditing)).toBe(false);
   await type(page, '(546)/(7)');
   await caretAt(page, 3);
-  expect(await isDrawn(page)).toBe(false); // ustawienie działa po odświeżeniu
+  expect(await isDrawn(page)).toBe(true); // ustawienie działa po odświeżeniu
 });
 
 test('kursor na końcu zapisu z ogonem bez mapowania („′”, „dx”) stoi za całym rysunkiem', async ({ page }) => {
@@ -511,6 +532,7 @@ async function openWzory(page) {
 const util = (page, id) => page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="' + id + '"]');
 
 test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ page }) => {
+  await enableDrawnCaret(page);
   await openWzory(page);
   await type(page, '(526)/(654)');
   await caretAt(page, 11);
@@ -530,6 +552,7 @@ test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ p
 });
 
 test('granica jednym klockiem: stuknięcie przed/za, strzałka przeskakuje, ⌫ za nią kasuje samo lim', async ({ page }) => {
+  await enableDrawnCaret(page);
   await openWzory(page);
   const q = 'lim n→∞ (2n+1)/(6n+5)';
   await type(page, q);
@@ -548,6 +571,7 @@ test('granica jednym klockiem: stuknięcie przed/za, strzałka przeskakuje, ⌫ 
 });
 
 test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, klocek lim przeskakiwany', async ({ page }) => {
+  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');

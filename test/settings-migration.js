@@ -120,9 +120,24 @@ function reload(stored) {
     check('stary zapis calcFormulaRoomAlways pominięty', 'calcFormulaRoomAlways' in r.settings, false);
 }
 
+// v1.07.13: stuknięcie we wzór przełącza na tekst (calcTextWhileEditing ON domyślnie); stare false z v1.07.10–12 podnosimy raz.
+{
+    const r = reload(null);
+    check('świeża instalacja: calcTextWhileEditing', r.settings.calcTextWhileEditing, true);
+}
+{
+    const r = reload({ calcTextWhileEditing: false, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
+    check('stary zapis false z v1.07.10–12: podniesione do ON', r.settings.calcTextWhileEditing, true);
+    check('stary zapis: znacznik calcTextWhileEditingDefaultV2', r.saved && r.saved.calcTextWhileEditingDefaultV2, true);
+}
+{
+    const r = reload({ calcTextWhileEditing: false, calcTextWhileEditingDefaultV2: true, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
+    check('świadomy kursor w rysunku po migracji zostaje', r.settings.calcTextWhileEditing, false);
+}
+
 if (failed) {
     console.error('❌ settings-migration: ' + failed + ' błędów');
     process.exit(1);
 }
-console.log('✅ settings-migration: 25 asercji OK');
+console.log('✅ settings-migration: 29 asercji OK');
 process.exit(0); // [EN] atrapa fetch/timerów trzyma event-loop przy życiu
