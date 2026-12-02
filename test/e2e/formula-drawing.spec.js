@@ -465,3 +465,23 @@ test('z ustawieniem „tekst przy poprawianiu” stuknięcie trafia w pole jak d
   await expect(formula(page)).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).pointerEvents)).not.toBe('none');
 });
+
+test('przełącznik „Przy poprawianiu pokazuj zapis tekstowy” działa od razu i zostaje po odświeżeniu', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  const box = page.locator('#settingCalcTextEdit');
+  await expect(box).toHaveCount(1);
+  await expect(box).not.toBeChecked();
+  await type(page, '(546)/(7)');
+  await caretAt(page, 3);
+  expect(await isDrawn(page)).toBe(true);
+  await page.evaluate(() => { const b = document.getElementById('settingCalcTextEdit'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  await caretAt(page, 3);
+  expect(await isDrawn(page)).toBe(false);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('matm0_settings') || '{}').calcTextWhileEditing)).toBe(true);
+  await type(page, '(546)/(7)');
+  await caretAt(page, 3);
+  expect(await isDrawn(page)).toBe(false); // ustawienie działa po odświeżeniu
+});

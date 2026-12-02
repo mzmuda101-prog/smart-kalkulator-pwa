@@ -181,6 +181,7 @@
         const settingStandardAutocomplete = $('#settingStandardAutocomplete');
         const settingSuggestOnEmpty = $('#settingSuggestOnEmpty');
         const settingEqualsSteps = $('#settingEqualsSteps');
+        const settingCalcTextEdit = $('#settingCalcTextEdit');
         const settingCurrencyCompactSymbols = $('#settingCurrencyCompactSymbols');
         const settingUnitNames = $('#settingUnitNames');
         const settingUnitSelects = Array.prototype.slice.call(document.querySelectorAll('#settingDefaultUnits select[data-unit-cat]'));
@@ -11733,6 +11734,7 @@
             if (settingStandardAutocomplete) settingStandardAutocomplete.checked = !!STATE.settings.standardAutocomplete;
             if (settingSuggestOnEmpty) settingSuggestOnEmpty.checked = !!STATE.settings.suggestOnEmpty;
             if (settingEqualsSteps) settingEqualsSteps.checked = !!STATE.settings.equalsOpensSteps;
+            if (settingCalcTextEdit) settingCalcTextEdit.checked = !!STATE.settings.calcTextWhileEditing;
             if (settingCurrencyCompactSymbols) settingCurrencyCompactSymbols.checked = STATE.settings.currencyCompactSymbols !== false;
             if (settingUnitNames) settingUnitNames.value = STATE.settings.unitNames || 'typed';
             _npSyncFontSize(true);
@@ -14868,6 +14870,7 @@
         _bindAssistSetting(settingStandardAutocomplete, 'standardAutocomplete');
         _bindAssistSetting(settingSuggestOnEmpty, 'suggestOnEmpty', function () { liveEval(); });
         _bindAssistSetting(settingEqualsSteps, 'equalsOpensSteps');
+        _bindAssistSetting(settingCalcTextEdit, 'calcTextWhileEditing', function () { _syncCalcDrawn(); });
         _applyFormulaRoom(); // [EN] start: od razu wyższe okienko
         window.addEventListener('resize', function () { // [EN] obrót / inny ekran — limit miejsca zależy od wysokości
             clearTimeout(_applyFormulaRoom._r);
