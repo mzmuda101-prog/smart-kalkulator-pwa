@@ -51,9 +51,10 @@ t('zrzut: licznik i mianownik z kolorem, rachunek schowany', () => {
     // [EN] rysunek nie gubi nawiasu wokół kolorowego kawałka w iloczynie
     const T = require(path.join(root, 'js', 'expr-to-latex.js'));
     assert.ok(/\\htmlData\{pair=b\}\{\\left\(/.test(T.stepToLatex(heads[1].math).join(' ')), 'nawias w kolorze');
-    assert.ok(L[1].sub && L[2].sub, 'sprzężenie i redukcja pod „Pokaż, jak”');
-    assert.strictEqual(L[2].linkColor, 'formula', 'redukcja niebieskiego licznika po sprzężeniu zachowuje niebieski kolor');
-    assert.strictEqual(L[6].linkColor, 'formula', 'redukcja niebieskiego licznika w mianowniku też zachowuje niebieski kolor');
+    assert.ok(L[1].sub && L[1].math.includes('= (⟪9⟫)/'), 'sprzężenie kończy się od razu uproszczonym wynikiem pod „Pokaż, jak”');
+    assert.ok(L[1].math.includes('\n↳2 3n + 7 − (3n − 2) = 3n + 7 − 3n + 2 = 9'), 'redukcja licznika w szczegółach ↳2');
+    assert.strictEqual(heads[0].focus && heads[0].focus.n, 1, 'jeden spójny podkrok pod licznikiem');
+    assert.strictEqual(heads[1].focus && heads[1].focus.n, 1, 'jeden spójny podkrok pod mianownikiem');
     const pull = L.find((s) => s.label === 'Wyłączamy √n przed nawias');
     assert.ok(pull && pull.focus && pull.focus.whole === true, 'Wyłączamy √n przed nawias dostaje focus.whole');
     // [EN] różnica w mianowniku nie zamienia się w mnożenie (było 9/(S₁) · 3/(S₂))
@@ -124,13 +125,49 @@ for (const q of queries) {
     }
 }
 t('uzasadnienie nie stoi pod krokiem po użyciu wyniku', () => assert.deepStrictEqual(late, []));
-t('zrzut 2026-12-02: √(n⁴ + 10n³ + 21n²) podkreślone tam, gdzie się pojawia, skąd — pod nim', () => {
-    const st = S.run('lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)').explain.steps.find((x) => /^Redukujemy/.test(x.label));
-    assert.ok(st, 'jest krok redukcji');
-    const [main, det] = st.math.split('\n');
-    assert.ok(main.includes('2⟪√(n⁴ + 10n³ + 21n²)⟫'), main);
-    assert.ok(det.startsWith('↳1 √(n² + 7n) · √(n² + 3n) = '), det);
+t('zrzut 2026-12-02: √(n⁴ + 10n³ + 21n²) oraz 4n² − 20n³ od razu jako wynik ze szczegółami pod spodem', () => {
+    const methods = S.run('lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)').explain.methods || [];
+    const whole = methods.find((m) => m.variant === 'Sprzężenie całości');
+    assert.ok(whole, 'jest wariant Sprzężenie całości');
+    const conj = whole.steps.filter((x) => x.label === 'Mnożymy przez sprzężenie');
+    assert.strictEqual(conj.length, 2);
+    assert.ok(conj[0].math.split('\n')[0].includes('= (⟪10n − 2n² + 2√(n⁴ + 10n³ + 21n²)⟫)/'), conj[0].math);
+    assert.ok(conj[0].math.includes('\n↳2 √(n² + 7n) · √(n² + 3n) = '), conj[0].math);
+    assert.ok(conj[1].math.split('\n')[0].includes('= (⟪4n² − 20n³⟫)/((n² − 5n) + √(n⁴ + 10n³ + 21n²))'), conj[1].math);
+    assert.ok(conj[1].math.includes('\n↳2 (n² − 5n)² − (n⁴ + 10n³ + 21n²) = '), conj[1].math);
+    assert.ok(!whole.steps.some((x) => /^Redukujemy/.test(x.label)), 'brak osobnego kroku redukcji bez mianownika');
+    const pairs = methods.find((m) => m.variant === 'Rozbijamy na dwie różnice');
+    assert.ok(pairs, 'jest wariant Rozbijamy na dwie różnice');
+    const pConj = pairs.steps.filter((x) => x.label === 'Mnożymy przez sprzężenie');
+    assert.ok(pConj.length === 2 && pConj[0].math.split('\n')[0].includes('= (⟪7n⟫)/') && pConj[1].math.split('\n')[0].includes('= (⟪3n⟫)/'), pConj.map((x) => x.math));
 });
+
+t('wspólny mianownik: cały uproszczony licznik bez gubienia drugiego składnika', () => {
+    const check = (/** @type {string} */ q, /** @type {string} */ want) => {
+        const st = S.run(q).explain.steps.find((x) => x.label === 'Sprowadzamy do wspólnego mianownika');
+        assert.ok(st && st.math.split('\n')[0].endsWith(want), q + ' → ' + (st && st.math.split('\n')[0]));
+    };
+    check('lim n→∞ (n - n^2/(n+1))', '= (⟪n⟫)/(n + 1)');
+    check('lim x→1 (1/(x-1)-2/(x^2-1))', '= (⟪x² − 2x + 1⟫)/((x − 1) · (x² − 1))');
+    check('lim x→0 (1/x - 1/(x^2+x))', '= (⟪x²⟫)/(x(x² + x))');
+});
+
+// [EN] bramka (zrzut Mateusza 2026-12-02 wieczór): żaden krok porządkujący (redukcja bez własnego lim, wymnażanie/łączenie licznika,
+// wciąganie liczby do nawiasu) nie stoi osobno po kroku, który dał jego wejście
+{
+    const SPLIT_TIDY = /^(Redukujemy wyrazy podobne w (liczniku|mianowniku)|Wymnażamy licznik|Łączymy wyrazy podobne w liczniku|Wciągam liczbę do nawias(u|ów)( w (liczniku|mianowniku))?)$/;
+    const split = [];
+    for (const q of queries) {
+        let r; try { r = S.run(q); } catch { continue; }
+        if (!r || !r.explain) continue;
+        for (const m of r.explain.methods || [r.explain]) for (const s of m.steps) {
+            if (!SPLIT_TIDY.test(s.label)) continue;
+            const hasLim = String(s.math).split('\n').some((l) => !/^↳/.test(l) && /^(lim\(|→)/.test(l.replace(/[⟦⟧⦃⦄⦅⦆⟪⟫]/g, '')));
+            if (!hasLim) split.push(q + ' :: ' + s.label);
+        }
+    }
+    t('kroki porządkujące bez własnego lim są scalone w poprzedni krok', () => assert.deepStrictEqual(split, []));
+}
 
 // [EN] kroki z ⟪szczegółami⟫ rysują się wzorem, nie tekstem (log₄⟪(…)⟫ parser oddawał jako tekst — 2026-12-02)
 {

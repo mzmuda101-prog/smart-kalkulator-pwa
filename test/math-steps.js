@@ -570,7 +570,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     const second = E('rozłóż x^2-0.25').methods[1].steps;
     ok('S165: 0,25(2x − 1)(2x + 1) bez hasła o (x − x₁)', second.find(x => x.label === 'Składam całość').formula.id === 'skladanie-rozkladu', second.map(x => x.formula));
     ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę' && x.math === '7/5 + (1/3)y = 2') && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
-    ok('S165: 0,25 = 0,5 · 0,5', second[second.length - 1].math.startsWith('0,25 = 0,5 · 0,5\n'), second[second.length - 1].math);
+    ok('S165: 0,25 = 0,5 · 0,5', second[second.length - 1].math.includes('\n↳1 0,25 = 0,5 · 0,5\n'), second[second.length - 1].math);
 }
 // ── S167: pary kolorów tam, gdzie fragment przechodzi do następnego kroku ──
 {

@@ -731,8 +731,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const at = (q, label) => st(q).find(x => x.label === label);
     const a = at('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', 'Mnożymy przez sprzężenie');
     ok('2a-2 S12: linia środkowa (a − b)(a + b)/(a + b)', !!a && a.math.includes('(√(2n + 5) − √(2n + 1))(√(2n + 5) + √(2n + 1))/(√(2n + 5) + √(2n + 1))'), a);
-    const r = at('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', 'Redukujemy wyrazy podobne w liczniku');
-    ok('2a-2 S13: licznik policzony osobno', !!r && r.math === '2n + 5 − (2n + 1) = 2n + 5 − 2n − 1 = 4', r);
+    ok('2a-2 S13: licznik uproszczony od razu z redukcją w szczegółach', !!a && a.math.split('\n')[0].endsWith('= (⟪4⟫)/(√(2n + 5) + √(2n + 1))') && a.math.includes('\n↳2 2n + 5 − (2n + 1) = 2n + 5 − 2n − 1 = 4'), a);
     const c = at('lim x→3 (x^2-5x+6)/(sqrt(x+6)-x)', 'Mnożymy przez sprzężenie');
     // [EN] różnica w mianowniku: cały ułamek razy sprzężenie, kolor a² − b² w mianowniku (zrzut Mateusza 2026-11-30)
     ok('2a-2 S23: a = x jak w zapisie, kolor a² − b²', !!c && c.math.includes('(x + √(x + 6))/(⟦x² − (x + 6)⟧)'), c);
@@ -771,19 +770,19 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── partia 2a-2, zadanie 4: wspólny mianownik (S7) ──
 {
     const st = S.run('lim n→∞ ((n^2+5)/(2n+1)-(2n^2+1)/(4n+5))').explain.steps, by = l => (st.find(x => x.label === l) || {}).math || '';
-    ok('2a-2 S7: iloczyny nad wspólnym mianownikiem', by('Sprowadzamy do wspólnego mianownika').endsWith('= (⦃(n² + 5)(4n + 5)⦄ − ⦅(2n² + 1)(2n + 1)⦆)/((2n + 1) · (4n + 5))'), st.map(x => x.math));
+    ok('2a-2 S7: iloczyny nad wspólnym mianownikiem i od razu uproszczony licznik', by('Sprowadzamy do wspólnego mianownika').split('\n')[0].endsWith('= (⦃(n² + 5)(4n + 5)⦄ − ⦅(2n² + 1)(2n + 1)⦆)/((2n + 1) · (4n + 5)) = (⟪3n² + 18n + 24⟫)/((2n + 1) · (4n + 5))'), st.map(x => x.math));
     ok('2a-2 S7: ułamek z policzonym licznikiem', by('Zapisujemy ułamek z policzonym licznikiem') === 'lim(n→∞) (3n² + 18n + 24)/((2n + 1) · (4n + 5))', st.map(x => x.math));
 }
-// ── S164 (zrzut Mateusza 2026-11-28): mnożenie nawiasów wyraz po wyrazie, pary w dwóch kolorach ──
+// ── S164 (zrzut Mateusza 2026-11-28): mnożenie nawiasów wyraz po wyrazie, pary w dwóch kolorach (po scaleniu pod wspólnym mianownikiem) ──
 {
-    const by = (q, l) => (S.run(q).explain.steps.find(x => x.label === l) || {}).math || '', q = 'lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1))';
-    ok('S164: mnożenie wyraz po wyrazie', by(q, 'Wymnażamy licznik') === '⦃(6n² + 1)(2n + 1)⦄ = 6n² · 2n + 6n² · 1 + 1 · 2n + 1 · 1 = ⦃12n³ + 6n² + 2n + 1⦄\n⦅(4n² + 3)(3n + 2)⦆ = 4n² · 3n + 4n² · 2 + 3 · 3n + 3 · 2 = ⦅12n³ + 8n² + 9n + 6⦆', by(q, 'Wymnażamy licznik'));
-    ok('S164: odejmowanie z opuszczonym nawiasem', by(q, 'Łączymy wyrazy podobne w liczniku') === '⦃12n³ + 6n² + 2n + 1⦄ − ⦅(12n³ + 8n² + 9n + 6)⦆\n= ⦃12n³ + 6n² + 2n + 1⦄ ⦅− 12n³ − 8n² − 9n − 6⦆\n= −2n² − 7n − 5', by(q, 'Łączymy wyrazy podobne w liczniku'));
+    const by = (q) => (S.run(q).explain.steps.find(x => x.label === 'Sprowadzamy do wspólnego mianownika') || {}).math || '', q = 'lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1))';
+    ok('S164: mnożenie wyraz po wyrazie', by(q).includes('↳1 ⦃(6n² + 1)(2n + 1)⦄ = 6n² · 2n + 6n² · 1 + 1 · 2n + 1 · 1 = ⦃12n³ + 6n² + 2n + 1⦄\n↳1 ⦅(4n² + 3)(3n + 2)⦆ = 4n² · 3n + 4n² · 2 + 3 · 3n + 3 · 2 = ⦅12n³ + 8n² + 9n + 6⦆'), by(q));
+    ok('S164: odejmowanie z opuszczonym nawiasem', by(q).includes('↳1 ⦃12n³ + 6n² + 2n + 1⦄ − ⦅(12n³ + 8n² + 9n + 6)⦆ = ⦃12n³ + 6n² + 2n + 1⦄ ⦅− 12n³ − 8n² − 9n − 6⦆ = −2n² − 7n − 5'), by(q));
     const r = 'lim x→1 (1/(x-1)-2/(x^2-1))';
-    ok('S164: liczba razy nawias, sam mianownik', by(r, 'Wymnażamy licznik') === '⦅2(x − 1)⦆ = 2 · x − 2 · 1 = ⦅2x − 2⦆', by(r, 'Wymnażamy licznik'));
-    ok('S164: znaki przy odejmowaniu nawiasu z minusem', by(r, 'Łączymy wyrazy podobne w liczniku').includes('= ⦃x² − 1⦄ ⦅− 2x + 2⦆'), by(r, 'Łączymy wyrazy podobne w liczniku'));
-    ok('S164: iloczyny przed łączeniem', by('lim n→∞ ((n-1)/(n+2)-(2n-3)/(n-4))', 'Wymnażamy licznik').startsWith('⦃(n − 1)(n − 4)⦄ = n · n − n · 4 − 1 · n + 1 · 4 = n² − 4n − n + 4 = ⦃n² − 5n + 4⦄'), by('lim n→∞ ((n-1)/(n+2)-(2n-3)/(n-4))', 'Wymnażamy licznik'));
-    ok('S164: jeden wyraz bez nawiasu', by('lim n→∞ (n - n^2/(n+1))', 'Łączymy wyrazy podobne w liczniku') === '⦃n² + n⦄ − ⦅n²⦆\n= n', by('lim n→∞ (n - n^2/(n+1))', 'Łączymy wyrazy podobne w liczniku'));
+    ok('S164: liczba razy nawias, sam mianownik', by(r).includes('↳1 ⦅2(x − 1)⦆ = 2 · x − 2 · 1 = ⦅2x − 2⦆'), by(r));
+    ok('S164: znaki przy odejmowaniu nawiasu z minusem', by(r).includes('= ⦃x² − 1⦄ ⦅− 2x + 2⦆'), by(r));
+    ok('S164: iloczyny przed łączeniem', by('lim n→∞ ((n-1)/(n+2)-(2n-3)/(n-4))').includes('↳1 ⦃(n − 1)(n − 4)⦄ = n · n − n · 4 − 1 · n + 1 · 4 = n² − 4n − n + 4 = ⦃n² − 5n + 4⦄'), by('lim n→∞ ((n-1)/(n+2)-(2n-3)/(n-4))'));
+    ok('S164: jeden wyraz bez nawiasu', by('lim n→∞ (n - n^2/(n+1))').includes('↳1 ⦃n² + n⦄ − ⦅n²⦆ = n') && by('lim n→∞ (n - n^2/(n+1))').split('\n')[0].endsWith('= (⟪n⟫)/(n + 1)'), by('lim n→∞ (n - n^2/(n+1))'));
 }
 {
 }
@@ -799,7 +798,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── partia 2a-2, zadanie 6: trzy pierwiastki (S9) ──
 {
     const st = S.run('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)').explain.steps;
-    ok('2a-2 S9: (A + B)² rozpisane i −2 wyłączone nazwanym krokiem', st.some(x => x.label === 'Redukujemy wyrazy podobne w liczniku' && plain(x.math).includes('= (n⁴ + n³) + 2√(n⁸ − n⁶) + (n⁴ − n³) − 4n⁴ = '))
+    ok('2a-2 S9: (A + B)² rozpisane i −2 wyłączone nazwanym krokiem', st.some(x => x.label === 'Mnożymy przez sprzężenie' && plain(x.math).includes('= (n⁴ + n³) + 2√(n⁸ − n⁶) + (n⁴ − n³) − 4n⁴ = '))
         && st.some(x => x.label === 'Wyłączam liczbę ujemną przed nawias' && x.math.includes('−2(n⁴ − √(n⁸ − n⁶))')) && !st.some(x => x.label === 'Upraszczamy'), st.map(x => x.label));
 }
 
@@ -881,7 +880,14 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 {
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
     const st = q => S.run(q).explain.methods ? S.run(q).explain.methods.flatMap(m => m.steps) : S.run(q).explain.steps, ms = q => st(q).flatMap(x => x.math.replace(/[⟪⟫]/g, '').split('\n').map(l => l.replace(/^↳\d+ /, ''))); // [EN] linie szczegółów (↳) liczą się tak samo
-    const why = q => { const e = S.run(q).explain, steps = st(q), i = steps.findIndex(x => x.label === 'Redukujemy wyrazy podobne w liczniku'); return W.whyFor(steps[i], 'Granica', { steps }, i); };
+    const why = q => {
+        const steps = st(q);
+        const i = steps.findIndex(x => x.label === 'Redukujemy wyrazy podobne w liczniku');
+        if (i >= 0) return W.whyFor(steps[i], 'Granica', { steps }, i);
+        const conj = steps.find(x => x.label === 'Mnożymy przez sprzężenie' && x.math.includes('\n↳2 '));
+        const red = conj ? conj.math.split('\n').filter(l => l.startsWith('↳2 ')).map(l => l.slice(3)).join('\n') : '';
+        return W.whyFor({ label: 'Redukujemy wyrazy podobne w liczniku', math: red }, 'Granica', { steps }, 0);
+    };
     const a = 'lim n→∞ (sqrt(n^2+9n)-sqrt(n^2+n))', c3 = 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))';
     ok('S138: nawias po minusie opuszczony', ms(a).includes('n² + 9n − (n² + n) = n² + 9n − n² − n = 8n'), ms(a));
     ok('S138: „dlaczego” o nawiasie', /zmieniają się znaki/.test(why(a)), why(a));
@@ -982,7 +988,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const p = ms[1] ? ms[1].steps : [], vis = p.filter(x => !x.sub);
     ok('W1: rozbicie — każda para pod jednym krokiem „Pokaż, jak”, mniej widocznych kroków', vis.map(x => x.label).join('|') === 'Granica|Rozbijamy na dwie różnice|Liczymy pierwszą różnicę|Liczymy drugą różnicę|Dodajemy granice|Wynik'
         && vis.length < ms[0].steps.filter(x => !x.sub).length, vis.map(x => x.label));
-    ok('W1: pary w kolorach i z wynikiem', vis[2] && vis[2].math === 'lim(n→∞) ⦃(√(n² + 7n) − n)⦄ = 7/2' && vis[2].focus && vis[2].focus.n === 7
+    ok('W1: pary w kolorach i z wynikiem', vis[2] && vis[2].math === 'lim(n→∞) ⦃(√(n² + 7n) − n)⦄ = 7/2' && vis[2].focus && vis[2].focus.n === 6
         && vis[3] && vis[3].math === 'lim(n→∞) ⦅(√(n² + 3n) − n)⦆ = 3/2', vis.map(x => x.math));
     ok('W1: ten sam wynik', ms.every(m => m.steps[m.steps.length - 1].math.endsWith('= 5')));
     const H = S.run('lim x→4 (x^2-6x+8)/(3x^2-10x-8)').explain.methods || [];

@@ -81,13 +81,15 @@ test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę n
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await page.locator('#calcExpr').fill('lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1))');
   await page.locator('#calcExplainTip').click();
-  const item = stepItem(page, 'Wymnażamy licznik');
-  await expect(item.locator('[data-pair="a"]')).toHaveCount(2);
-  await expect(item.locator('[data-pair="b"]')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Wszystkie szczegóły' }).click(); // [EN] rozwinięte „Pokaż, jak” i szczegóły mnożenia
+  const item = stepItem(page, 'Sprowadzamy do wspólnego mianownika');
+  await expect(item.locator('[data-pair="a"]').first()).toBeVisible();
+  await expect(item.locator('[data-pair="b"]').first()).toBeVisible();
+  expect(await item.locator('[data-pair="a"]').count()).toBeGreaterThanOrEqual(3);
+  expect(await item.locator('[data-pair="b"]').count()).toBeGreaterThanOrEqual(3);
   const color = (/** @type {string} */ p) => item.locator(`[data-pair="${p}"]`).first().evaluate(el => getComputedStyle(el).color);
   expect(await color('a')).not.toBe(await color('b'));
   await expect(item.locator('.steps-sr')).not.toContainText(/[⦃⦄⦅⦆]/);
-  await page.getByRole('button', { name: 'Wszystkie szczegóły' }).click(); // [EN] rozwinięte „Pokaż, jak” też musi się mieścić
   const over = await page.locator('#stepsView .steps-item').evaluateAll(els => els.filter(el => [...el.querySelectorAll('.steps-chunk')]
     .some(c => c.getBoundingClientRect().left + (c.classList.contains('is-wide') ? c.clientWidth : c.scrollWidth) > el.getBoundingClientRect().right)).length);
   expect(over).toBe(0);
@@ -300,14 +302,18 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(how).toHaveAttribute('aria-expanded', 'true');
   await expect(top).toHaveClass(/is-how-open/);
   await expect(how).toContainText('Zwiń');
+  await expect(sub).toHaveCount(1);
   await expect(sub.first()).toBeVisible();
   await expect(sub.first().locator(':scope > .steps-label')).toContainText(/^2\.1\./);
-  await expect(sub.nth(1).locator(':scope > .steps-label .steps-rule-btn')).toHaveCount(1); // numer „2.2.” nie kasuje przycisku z książką
-  // krok 2.2 (redukcja niebieskiego licznika z 2.1) zachowuje niebieski kolor (ciągłość koloru)
-  await expect(sub.nth(1).locator(':scope > .steps-math')).toHaveAttribute('data-link-color', 'formula');
-  const blueFormula = await sub.first().locator(':scope > .steps-math [data-formula]').first().evaluate((el) => getComputedStyle(el).color);
-  const redColor = await sub.nth(1).locator(':scope > .steps-math .steps-ink').evaluate((el) => getComputedStyle(el).color);
-  expect(redColor).toBe(blueFormula);
+  // uproszczony wynik (9) jest od razu w 2.1, a po kliknięciu rozwija się redukcja wyrazów podobnych
+  const redTrig = sub.first().locator(':scope > .steps-math [data-detail="2"]');
+  const redBox = sub.first().locator(':scope > .steps-math .steps-details[data-for="2"]');
+  await expect(redTrig).toBeVisible();
+  await expect(redBox).not.toHaveClass(/is-open/);
+  await redTrig.click();
+  await expect(redBox).toHaveClass(/is-open/);
+  await redTrig.click();
+  await expect(redBox).not.toHaveClass(/is-open/);
   // klikalny kolorowy fragment ma czysty kolor bez zakreślenia tłem (i bez zasłaniania przez .ML__vlist w mianowniku)
   const pairBgOpen = await pairs.first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(pairBgOpen).toBe('rgba(0, 0, 0, 0)');
@@ -327,7 +333,8 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   const denHow = den.locator(':scope > .steps-how');
   await denPairs.first().click();
   await expect(denHow).toHaveAttribute('aria-expanded', 'true');
-  await expect(den.locator('.steps-sublist > .steps-item').nth(1).locator(':scope > .steps-math')).toHaveAttribute('data-link-color', 'formula');
+  await expect(den.locator('.steps-sublist > .steps-item')).toHaveCount(1);
+  await expect(den.locator('.steps-sublist > .steps-item').first().locator(':scope > .steps-math [data-detail="2"]')).toBeVisible();
   await denPairs.nth(1).click();
   await expect(denHow).toHaveAttribute('aria-expanded', 'false');
   // krok zmieniający całość (Wyłączamy √n przed nawias): fioletowe wyrażenie klikalne „na czuja”, samo lim czarne, klik w podkrok nie zwija
@@ -339,6 +346,7 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(pullHow).toHaveAttribute('aria-expanded', 'false');
   await pullChunk.click();
   await expect(pullHow).toHaveAttribute('aria-expanded', 'true');
+  await expect(pull.locator('.steps-sublist > .steps-item').first().locator(':scope > .steps-label .steps-rule-btn')).toHaveCount(1); // numer „6.1.” nie kasuje przycisku z książką
   const pullInkColor = await pullInk.evaluate((el) => getComputedStyle(el).color);
   const pullHowColor = await pullHow.evaluate((el) => getComputedStyle(el).color);
   const pullLimColor = await pullInk.locator('.ML__op-group:has(.ML__vlist-t)').first().evaluate((el) => getComputedStyle(el).color);

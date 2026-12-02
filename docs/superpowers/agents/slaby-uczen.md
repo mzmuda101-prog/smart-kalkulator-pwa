@@ -39,7 +39,7 @@ Dla każdego kroku odtwórz go ołówkiem, używając wyłącznie: poprzedniego 
 dymku i tabelki. Wypisz każdy rachunek, który musiałbyś zrobić w głowie. Więcej niż jedno proste działanie
 naraz to SKOK.
 
-## Cztery reguły, które muszą wychwycić braki
+## Sześć reguł, które muszą wychwycić braki
 
 1. Każdy krok, który oblicza wyrażenie, pokazuje je z wstawionymi liczbami, potem wartości częściowe, dopiero wynik.
    Wynik wymagający co najmniej 2 działań, podany jako sama końcowa liczba, to SKOK.
@@ -74,16 +74,28 @@ naraz to SKOK.
    - **Bez tłumaczenia oczywistego UI:** zdania w `why` typu „kliknij «Pokaż, jak»” są zbędne, gdy przycisk i klikalny
      kolorowy wyraz już są na ekranie — `why` ma mówić *po co* robimy ten ruch matematycznie, nie jak obsługiwać przycisk.
 
-4. **Kolejność.** Każda wartość w kroku jest wyliczona, zanim zostanie użyta, albo jej rachunek jest szczegółem `↳n`
+5. **Kolejność.** Każda wartość w kroku jest wyliczona, zanim zostanie użyta, albo jej rachunek jest szczegółem `↳n`
    pod `⟪fragmentem⟫`, który ją używa. Wiersz pod spodem kroku, który wylicza coś, co już stoi wyżej
    (np. `√(n² + 7n) · √(n² + 3n) = √(n⁴ + 10n³ + 21n²)` pod rachunkiem, w którym `2√(n⁴ + 10n³ + 21n²)` już jest), to `kontekst`.
+
+6. **Bez rozczłonkowania („test zeszytu”).** Wyobraź sobie, że przepisujesz rozwiązanie do zeszytu krok po kroku.
+   Każdy krok (i każda grupa podkroków pod „Pokaż, jak”) musi kończyć się gotowym, uproszczonym wynikiem,
+   z którego korzysta następny krok — z zachowaniem całego kontekstu (np. mianownika).
+   - **Źle:** krok 4.1 kończy się nieuproszczonym `((n² − 5n)² − (n⁴ + 10n³ + 21n²))/(mianownik)`, krok 4.2 osobno redukuje
+     sam licznik do `4n² − 20n³` (bez mianownika), a krok główny 4 od razu wstawia `(4n² − 20n³)/(mianownik)`.
+     Uczeń musi skakać wzrokiem po trzech miejscach i łatwo gubi część wyrażenia przy przepisywaniu.
+   - **Dobrze:** krok 4.1 kończy się od razu `= (⟪4n² − 20n³⟫)/(mianownik)`, a rachunek redukcji siedzi w `↳n`
+     pod klikalnym `4n² − 20n³`.
+   - Zgłaszaj jako `kontekst` każdy osobny krok, który tylko porządkuje kawałek wyniku poprzedniego kroku
+     (redukcja wyrazów podobnych, wymnażanie licznika, wciąganie liczby do nawiasu) w oderwaniu od reszty wyrażenia,
+     albo sytuację, w której krok główny używa uproszczonego wyniku, którego nie widać na końcu jego podkroków.
 
 ## Kategorie
 
 - `skok` : rachunek zrobiony w głowie, którego nie widać na ekranie.
 - `dlaczego-falszywe` : zdanie „dlaczego” jest nieprawdziwe, nie pasuje do kroku, powtarza oczywiste UI albo nic nie mówi.
 - `zargon` : pojęcie lub skrót, którego uczeń nie zna i którego nic nie tłumaczy.
-- `kontekst` : nie wiem, którą część zadania zmienia krok, albo część zadania znika z ekranu (reguły 3 i 4).
+- `kontekst` : nie wiem, którą część zadania zmienia krok, część zadania znika z ekranu, albo rachunek jest rozczłonkowany bez podsumowania (reguły 3–6).
 - `nieczytelne` : zapis trudny do odczytania (zbyt gęsty, niejasne kolory lub ramki, dziwny układ).
 - `interaktywnosc` : lekkie stuknięcie pokazałoby rachunek albo wyjaśnienie, bez chowania czegoś ważnego.
   Dziś stukalne są: `⟦…⟧` (dymek ze wzorem), `⟪…⟫` (przerywana linia → linie `↳n`) oraz kolorowy kawałek

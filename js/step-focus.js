@@ -209,6 +209,88 @@
         }
     }
 
+    // [EN] krok, który tylko porządkuje wynik poprzedniego (redukcja wyrazów, wymnażanie, wciąganie liczby), dokleja się do niego:
+    // poprzedni kończy się od razu prostym wynikiem ⟪…⟫, a rachunek porządkowania jest pod nim do rozwinięcia
+    // (zrzut Mateusza 2026-12-02: 4n² − 20n³ pojawiało się w kroku głównym, a liczyło dopiero dwa kroki niżej)
+    const TIDY = /^(Redukujemy wyrazy podobne w (liczniku|mianowniku)|Wymnażamy licznik|Łączymy wyrazy podobne w liczniku|Wciągam liczbę do nawias(u|ów)( w (liczniku|mianowniku))?)$/;
+    /** bez znaczników dymku i szczegółów; kolory par zostają (widać, który iloczyn jest który) @param {string} x */
+    const plainRow = (x) => x.replace(/[⟦⟧⟪⟫]/g, '');
+    /** czy krok ma główną linię z całą granicą (wtedy sam utrzymuje kontekst i nie zwijamy go w poprzedni) @param {Step} st */
+    const hasWholeLine = (st) => String(st.math).split('\n').some((l) => !/^↳/.test(l) && /^(lim\(|→)/.test(strip(l)));
+    /**
+     * gdy prawa strona kroku ma parę kolorów ⦃A⦄ ± ⦅B⦆ (wspólny mianownik), a ostatni krok ciągu łączy oba te kolory
+     * tym samym znakiem, zwraca dokładny zakres [from, to] całego wyrażenia A ± B w strip(rawR)
+     * @param {string} rawR @param {string} lastFirst @returns {[number, number] | null}
+     */
+    function pairRange(rawR, lastFirst) {
+        const mA = rawR.match(/⦃[^⦃⦄]*⦄/g), mB = rawR.match(/⦅[^⦅⦆]*⦆/g);
+        const lA = lastFirst.match(/⦃[^⦃⦄]*⦄/g), lB = lastFirst.match(/⦅[^⦅⦆]*⦆/g);
+        if (!mA || mA.length !== 1 || !mB || mB.length !== 1 || !lA || lA.length !== 1 || !lB || lB.length !== 1) return null;
+        const pA = rawR.indexOf(mA[0]), pB = rawR.indexOf(mB[0]);
+        const s1 = Math.min(pA, pB), e1 = pA < pB ? pA + mA[0].length : pB + mB[0].length;
+        const s2 = Math.max(pA, pB), e2 = pA < pB ? pB + mB[0].length : pA + mA[0].length;
+        const opR = strip(rawR.slice(e1, s2));
+        if (opR !== ' + ' && opR !== ' − ') return null;
+        const qA = lastFirst.indexOf(lA[0]), qB = lastFirst.indexOf(lB[0]);
+        const le1 = qA < qB ? qA + lA[0].length : qB + lB[0].length, ls2 = Math.max(qA, qB);
+        if (strip(lastFirst.slice(le1, ls2)) !== opR) return null;
+        return [strip(rawR.slice(0, s1)).length, strip(rawR.slice(0, e2)).length];
+    }
+    /** @param {Step[]} L */
+    function foldTidy(L) {
+        for (let i = 1; i < L.length; i++) {
+            const a = L[i - 1], sub = !!a.sub;
+            if (!TIDY.test(L[i].label) || !!L[i].sub !== sub || hasWholeLine(L[i])) continue;
+            let j = i;
+            while (j < L.length && TIDY.test(L[j].label) && !!L[j].sub === sub && !hasWholeLine(L[j])) j++;
+            const run = L.slice(i, j);
+            const al = String(a.math).split('\n');
+            let m = -1;
+            for (let k = al.length - 1; k >= 0; k--) if (!/^↳/.test(al[k])) { m = k; break; }
+            if (m < 0) continue;
+            const ap = al[m].split(' = ');
+            if (ap.length < 2) continue;
+            const rawR = ap[ap.length - 1], R = strip(rawR);
+            const lastRaw = String(run[run.length - 1].math).split('\n').filter((l) => !/^↳/.test(l));
+            /** @type {string[]} */ const lastJoined = [];
+            lastRaw.forEach((l) => { if (/^= /.test(l) && lastJoined.length) lastJoined[lastJoined.length - 1] += ' ' + l; else lastJoined.push(l); });
+            const lastMain = lastJoined[lastJoined.length - 1] || '';
+            const lastParts = strip(lastMain).split(' = ');
+            const Y = lastParts.length >= 2 ? lastParts[lastParts.length - 1] : '';
+            if (!Y) continue;
+            let range = pairRange(rawR, (lastJoined[0] || '').split(' = ')[0]);
+            if (!range && run.length === 1) {
+                const X = lastParts[0], at = R.indexOf(X);
+                if (at >= 0 && R.indexOf(X, at + 1) < 0) {
+                    const before = at > 0 ? R[at - 1] : '', after = at + X.length < R.length ? R[at + X.length] : '';
+                    if ((!before && !after) || (before === '(' && after === ')')) range = [at, at + X.length];
+                }
+            }
+            if (!range) continue;
+            const [from, to] = range;
+            /** @type {string[]} */ const rows = [];
+            run.forEach((st) => String(st.math).split('\n').forEach((l) => {
+                const t = plainRow(l.replace(/^↳\d+ /, ''));
+                if (/^= /.test(t) && rows.length) rows[rows.length - 1] += ' ' + t; else rows.push(t);
+            }));
+            const n = (String(a.math).match(/⟪/g) || []).length + 1;
+            al[m] = al[m] + ' = ' + R.slice(0, from) + '⟪' + Y + '⟫' + R.slice(to);
+            const keep = al.filter((l) => /^↳/.test(l)), main = al.filter((l) => !/^↳/.test(l));
+            L[i - 1] = Object.assign({}, a, { math: main.concat(keep, rows.map((r) => '↳' + n + ' ' + r)).join('\n') }); // [EN] kopia: krok bywa w kilku sposobach
+            const cut = j - i;
+            L.splice(i, cut);
+            if (sub) {
+                let p = i;
+                while (p < L.length && L[p].sub) p++;
+                if (L[p] && L[p].focus) L[p] = Object.assign({}, L[p], { focus: Object.assign({}, L[p].focus, { n: L[p].focus.n - cut }) });
+            }
+            i--;
+        }
+    }
+
+    /** @type {WeakSet<Step[]>} */
+    const processed = new WeakSet();
+
     /** @param {{explain?: {title?: string, steps: Step[], methods?: {steps: Step[]}[]}} | null | undefined} res */
     function groupFocus(res) {
         const ex = res && res.explain;
@@ -216,8 +298,10 @@
         const isLimit = /^Granica/.test(ex.title || ''); // [EN] najpierw granice dla „Pokaż, jak”; ciągłość koloru działa wszędzie
         const seen = new Set();
         (ex.methods || []).map((m) => m.steps).concat([ex.steps]).forEach((L) => {
-            if (seen.has(L) || L.some((s) => s.sub || s.focus || s.linkColor)) return; // [EN] ta sama tablica w kilku sposobach / drugi przebieg
+            if (seen.has(L) || processed.has(L)) return; // [EN] ta sama tablica w kilku sposobach / drugi przebieg
             seen.add(L);
+            processed.add(L);
+            foldTidy(L);
             if (isLimit) groupSteps(L);
             linkColors(L);
         });

@@ -83,9 +83,6 @@
     "Wyciągam kwadrat spod pierwiastka",
     "Wyłączam liczbę spod pierwiastka"
   ],
-  "^(Wymnażam nawiasy|Wymnażamy licznik)$ → opuszczanie-nawiasow": [
-    "Wymnażamy licznik"
-  ],
   "^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$ → granice-podstawowe": [
     "Podstawiamy v → ∞",
     "Wyrazy z v w mianowniku dążą do #"
@@ -224,7 +221,6 @@
     "Przyrównuję każdy czynnik do zera"
   ],
   "^Redukujemy wyrazy podobne w (liczniku|mianowniku)$ → wyrazy-podobne": [
-    "Redukujemy wyrazy podobne w liczniku",
     "Redukujemy wyrazy podobne w mianowniku"
   ],
   "^Rozkładam na czynniki pierwsze$ → nwd-nww": [
@@ -285,14 +281,6 @@
   "^Wartość bezwzględna nie jest ujemna$ → wartosc-bezwzgledna": [
     "Wartość bezwzględna nie jest ujemna"
   ],
-  "^Wciągam liczbę do nawiasu( w (liczniku|mianowniku))?$ → wciaganie-do-nawiasu": [
-    "Wciągam liczbę do nawiasu",
-    "Wciągam liczbę do nawiasu w liczniku",
-    "Wciągam liczbę do nawiasu w mianowniku"
-  ],
-  "^Wciągam liczbę do nawiasów$ → opuszczanie-nawiasow": [
-    "Wciągam liczbę do nawiasów"
-  ],
   "^Wyliczam [a-z]$ → okresowosc": [
     "Wyliczam v"
   ],
@@ -326,8 +314,5 @@
   "^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$ → wyrazy-podobne": [
     "Zmienna się skróciła, a zostało zdanie fałszywe",
     "Zmienna się skróciła, a zostało zdanie prawdziwe"
-  ],
-  "^Łączymy wyrazy podobne w liczniku$ → wyrazy-podobne": [
-    "Łączymy wyrazy podobne w liczniku"
   ]
 }

@@ -132,7 +132,7 @@ for (const [q, t] of [['rozłóż x^2-0.25', '(x − 0,5)(x + 0,5)'], ['rozłó�
 {
     const m = S.run('rozłóż x^2-0.25').explain.methods || [];
     ok('S130: dwa sposoby, pierwszy ze wzoru', m.map(x => x.label).join(' | ') === 'Wzór od razu | Najpierw liczba przed nawias', m.map(x => x.label));
-    ok('S130: kroki obu sposobów', !!m[0] && m[0].steps.some(x => x.math === 'x² − 0,25 = x² − 0,5² = ⟦(x − 0,5)(x + 0,5)⟧') && m[1].steps.some(x => x.math === 'x² − 0,25 = 0,25(2x − 1)(2x + 1)'), m.map(x => x.steps.map(y => y.math)));
+    ok('S130: kroki obu sposobów', !!m[0] && m[0].steps.some(x => x.math === 'x² − 0,25 = x² − 0,5² = ⟦(x − 0,5)(x + 0,5)⟧') && m[1].steps.some(x => x.math.startsWith('x² − 0,25 = 0,25(2x − 1)(2x + 1) = ⟪(x − 0,5)(x + 0,5)⟫')), m.map(x => x.steps.map(y => y.math)));
     ok('S130: zwykłe liczby bez drugiego sposobu', !S.run('rozłóż x^2-9').explain.methods);
 }
 ok('rozłóż 0.5x^2-2 → 0,5(x − 2)(x + 2)', txt('rozłóż 0.5x^2-2') === '0,5(x − 2)(x + 2)', txt('rozłóż 0.5x^2-2'));
