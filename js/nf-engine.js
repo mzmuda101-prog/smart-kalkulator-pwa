@@ -30,6 +30,7 @@
     var REDUCED_MQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
     // [EN] 5 copies of 0..9 (indices 0..49, home copy 20..29 → ±20 rows of headroom for accumulated rapid taps)
+    var STEP_EM = 1.5; // [EN] > 1 + 2*maskH (0.25em): sąsiednie cyfry w bębnie nie wystają w strefę fade podczas hamowania
     var STRIP_50 = (function () {
         var rows = [];
         for (var c = 0; c < 5; c++) {
@@ -39,17 +40,18 @@
     })();
 
     var SHADOW_CSS = [
-        ':host{display:inline-block;direction:ltr;white-space:nowrap;line-height:1;vertical-align:baseline}',
-        '.nf-root{display:inline-flex;align-items:baseline;position:relative;padding-block:var(--number-flow-mask-height,0.25em);',
-        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--number-flow-mask-height,0.25em),#000 calc(100% - var(--number-flow-mask-height,0.25em)),transparent 100%);',
-        'mask-image:linear-gradient(to bottom,transparent 0,#000 var(--number-flow-mask-height,0.25em),#000 calc(100% - var(--number-flow-mask-height,0.25em)),transparent 100%);',
-        'clip-path:inset(0 -100vw)}',
+        ':host{display:inline-block;direction:ltr;white-space:nowrap;line-height:inherit;vertical-align:baseline}',
+        '.nf-root{display:inline-flex;align-items:baseline;position:relative;isolation:isolate}',
         '.nf-sec{display:inline-flex;align-items:baseline;position:relative}',
-        '.nf-item{display:inline-block;position:relative;line-height:1}',
+        '.nf-item{display:inline-block;position:relative;line-height:inherit}',
         '.nf-digit{text-align:center}',
         '.nf-sizer{display:inline-block;visibility:hidden;line-height:1}',
-        '.nf-strip{position:absolute;top:0;left:0;right:0;text-align:center;line-height:1;white-space:pre;pointer-events:none}',
-        '.nf-sym{white-space:pre}',
+        '.nf-reel{position:absolute;top:calc(-1 * var(--number-flow-mask-height,0.25em));bottom:calc(-1 * var(--number-flow-mask-height,0.25em));left:-0.06em;right:-0.06em;pointer-events:none}',
+        '.nf-digit.is-spinning .nf-reel{overflow:hidden;',
+        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--number-flow-mask-height,0.25em),#000 calc(100% - var(--number-flow-mask-height,0.25em)),transparent 100%);',
+        'mask-image:linear-gradient(to bottom,transparent 0,#000 var(--number-flow-mask-height,0.25em),#000 calc(100% - var(--number-flow-mask-height,0.25em)),transparent 100%)}',
+        '.nf-strip{position:absolute;top:calc(50% - 0.75em);left:0;right:0;text-align:center;line-height:1.5;white-space:pre;pointer-events:none}',
+        '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
         ':host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip{will-change:transform}'
     ].join('');
@@ -167,6 +169,7 @@
             this._sr.appendChild(root);
 
             this._secs = { pre: pre, integer: intSec, fraction: fracSec, post: post };
+            this._numEl = num;
             this._fillSection('pre', data.pre || []);
             this._fillSection('integer', data.integer || []);
             this._fillSection('fraction', data.fraction || []);
@@ -204,12 +207,15 @@
                 sizer = document.createElement('span');
                 sizer.className = 'nf-sizer';
                 sizer.textContent = strVal;
+                var reel = document.createElement('span');
+                reel.className = 'nf-reel';
+                reel.setAttribute('aria-hidden', 'true');
                 strip = document.createElement('span');
                 strip.className = 'nf-strip';
-                strip.setAttribute('aria-hidden', 'true');
                 strip.textContent = strVal;
+                reel.appendChild(strip);
                 el.appendChild(sizer);
-                el.appendChild(strip);
+                el.appendChild(reel);
             } else {
                 el.className = 'nf-item nf-sym';
                 el.setAttribute('part', 'symbol ' + part.type);
@@ -259,6 +265,7 @@
                     toDelete.push(k);
                 } else if (entry.spinning && entry.strip) {
                     entry.spinning = false;
+                    entry.el.classList.remove('is-spinning');
                     entry.strip.textContent = String(entry.value);
                     entry.strip.style.transform = '';
                 }
@@ -294,16 +301,21 @@
                 }
             }
 
-            // 1. READ BEFORE: capture viewport left of every live entry & local coords of exiting entries
-            /** @type {Map<string, { left: number, localLeft: number, localTop: number }>} */
+            // 1. READ BEFORE: capture viewport left of every live entry, local coords (anchored right for pre/integer!), and num left
+            /** @type {Map<string, { left: number, localLeft: number, localRight: number, localTop: number }>} */
             var beforePos = new Map();
+            var prevNumLeft = 0;
             if (animate) {
+                if (this._numEl) prevNumLeft = this._numEl.getBoundingClientRect().left;
+                var selfSecs = this._secs;
                 this._entries.forEach(function (entry, k) {
                     if (entry.exiting) return;
                     var r = entry.el.getBoundingClientRect();
+                    var parentW = selfSecs[entry.sec] ? selfSecs[entry.sec].offsetWidth : 0;
                     beforePos.set(k, {
                         left: r.left,
                         localLeft: entry.el.offsetLeft,
+                        localRight: Math.max(0, parentW - entry.el.offsetLeft - entry.el.offsetWidth),
                         localTop: entry.el.offsetTop
                     });
                 });
@@ -333,7 +345,14 @@
                         entry.exiting = true;
                         entry.el.classList.add('nf-exit');
                         if (bp) {
-                            entry.el.style.left = bp.localLeft + 'px';
+                            // [EN] pre i integer rosną/kurczą się od prawej — kotwiczenie do right trzyma gasnące cyfry w ich starym miejscu!
+                            if (entry.sec === 'integer' || entry.sec === 'pre') {
+                                entry.el.style.left = '';
+                                entry.el.style.right = bp.localRight + 'px';
+                            } else {
+                                entry.el.style.right = '';
+                                entry.el.style.left = bp.localLeft + 'px';
+                            }
                             entry.el.style.top = bp.localTop + 'px';
                         }
                         exitingNow.push(entry);
@@ -362,13 +381,13 @@
                         secEl.insertBefore(entry.el, cursor);
                         enteringNow.push(entry);
                         if (animate && entry.isDigit && entry.strip) {
-                            var startDelta = calcDigitDelta(0, Number(entry.value), trend || 1);
-                            if (startDelta) {
-                                entry.spinning = true;
-                                entry.strip.textContent = STRIP_50;
-                                entry.strip.style.transform = 'translate3d(0,' + (-(20 + Number(entry.value))) + 'em,0)';
-                                spinningNow.push({ entry: entry, delta: startDelta });
-                            }
+                            // [EN] Krótki, spójny obrót nowej cyfry (±2 kroki w kierunku trendu) — bez wiodących zer „001” i przelotu przez „−9 071”
+                            var startDelta = (trend || 1) * 2;
+                            entry.spinning = true;
+                            entry.el.classList.add('is-spinning');
+                            entry.strip.textContent = STRIP_50;
+                            entry.strip.style.transform = 'translate3d(0,' + (-(20 + Number(entry.value)) * STEP_EM) + 'em,0)';
+                            spinningNow.push({ entry: entry, delta: startDelta });
                         }
                     } else {
                         var wasExiting = entry.exiting;
@@ -376,6 +395,7 @@
                             entry.exiting = false;
                             entry.el.classList.remove('nf-exit');
                             entry.el.style.left = '';
+                            entry.el.style.right = '';
                             entry.el.style.top = '';
                             if (typeof entry.el.getAnimations === 'function') {
                                 var ea = entry.el.getAnimations();
@@ -402,13 +422,15 @@
                                     if (delta) {
                                         if (!entry.spinning) {
                                             entry.spinning = true;
+                                            entry.el.classList.add('is-spinning');
                                             entry.strip.textContent = STRIP_50;
                                         }
-                                        entry.strip.style.transform = 'translate3d(0,' + (-(20 + nextNum)) + 'em,0)';
+                                        entry.strip.style.transform = 'translate3d(0,' + (-(20 + nextNum) * STEP_EM) + 'em,0)';
                                         spinningNow.push({ entry: entry, delta: delta });
                                     }
                                 } else {
                                     entry.spinning = false;
+                                    entry.el.classList.remove('is-spinning');
                                     entry.strip.textContent = String(nextNum);
                                     entry.strip.style.transform = '';
                                 }
@@ -442,12 +464,13 @@
                 var dx = prev.left - nr.left;
                 if (Math.abs(dx) >= 0.5) flips.push({ entry: le, dx: dx });
             }
+            var growLeft = (this._numEl && prevNumLeft) ? (prevNumLeft - this._numEl.getBoundingClientRect().left) : 0;
 
             if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length) {
                 return;
             }
 
-            // 4. ANIMATE (100% GPU compositor: translate3d + opacity only, composite: 'accumulate')
+            // 4. ANIMATE (100% GPU compositor: translate3d + opacity + clip-path only)
             var tCfg = this.transformTiming || { duration: 650, easing: DEFAULT_SPRING };
             var sCfg = this.spinTiming || tCfg;
             var oCfg = this.opacityTiming || { duration: Math.round((tCfg.duration || 650) * 0.5), easing: 'ease-out' };
@@ -467,13 +490,23 @@
                 easing: safeEasing(oCfg.easing || 'ease-out')
             };
             var opOutTiming = {
-                duration: Math.max(120, Math.round((oCfg.duration || 300) * 0.85)),
+                duration: Math.max(110, Math.round((tCfg.duration || 650) * 0.36)),
                 easing: safeEasing(oCfg.easing || 'ease-out'),
                 fill: /** @type {FillMode} */ ('forwards')
             };
 
             /** @type {Animation[]} */
             var anims = [];
+            // [EN] Kurtyna clip-path przy rozszerzaniu w lewo: nowe cyfry wyłaniają się dokładnie za jadącym w lewo znakiem „−” (0 nachodzenia!)
+            if (this._numEl && growLeft > 1) {
+                anims.push(this._numEl.animate(
+                    [
+                        { clipPath: 'inset(-0.6em -100vw -0.6em ' + growLeft.toFixed(1) + 'px)' },
+                        { clipPath: 'inset(-0.6em -100vw -0.6em 0px)' }
+                    ],
+                    { duration: moveTiming.duration, easing: moveTiming.easing }
+                ));
+            }
             for (var fi = 0; fi < flips.length; fi++) {
                 var f = flips[fi];
                 anims.push(f.entry.el.animate(
@@ -485,7 +518,7 @@
                 var spItem = spinningNow[spI];
                 if (spItem.entry.strip) {
                     anims.push(spItem.entry.strip.animate(
-                        [{ transform: 'translate3d(0,' + spItem.delta + 'em,0)' }, { transform: 'translate3d(0,0,0)' }],
+                        [{ transform: 'translate3d(0,' + (spItem.delta * STEP_EM) + 'em,0)' }, { transform: 'translate3d(0,0,0)' }],
                         spinTiming
                     ));
                 }

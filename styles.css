@@ -1289,18 +1289,8 @@
         .calc-display.calc-result-wrap .calc-result number-flow {
             --number-flow-mask-height: 0.14em;
         }
-        /* [EN] Kompensacja pionowego paddingu maski Shadow DOM (--number-flow-mask-height):
-           zwykły tekst („500”, „—”, „8 h 30 min”) i <number-flow> zajmują tę samą wysokość
-           linii na każdej przeglądarce — zero podskoku wiersza przy wpisywaniu i odejmowaniu. */
-        number-flow {
-            margin-block: calc(-1 * var(--number-flow-mask-height, 0.25em));
-        }
-        .calc-result number-flow {
-            margin-block: calc(0.05em - var(--number-flow-mask-height, 0.25em));
-        }
-        .calc-display.calc-result-wrap .calc-result number-flow {
-            margin-block: calc(-1 * var(--number-flow-mask-height, 0.14em));
-        }
+        /* [EN] Maska żyje na absolutnym .nf-reel w Shadow DOM — sam <number-flow> dziedziczy line-height
+           bez dodatkowego paddingu, więc wysokość zgadza się 0.00 px ze zwykłym tekstem na każdej przeglądarce. */
         .calc-result number-flow::part(group) {
             width: var(--calc-num-grp-sep, 0.25em);
             overflow: hidden;
