@@ -1,7 +1,17 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.61)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.07.00)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
+
+## Nowe (2026-12-02, v1.06.66 → v1.07.00): ekranik „Kartka” (A1) — wydanie 1
+- v1.06.66: usunięta mniejsza wersja ekranika (ustawienie „Zawsze więcej miejsca na wzór”) — zostało tylko duże okienko.
+- Projekt [specs/2026-12-02-ekranik-kartka-design.md](specs/2026-12-02-ekranik-kartka-design.md), plan [plans/2026-12-02-ekranik-kartka-wydanie-1.md](plans/2026-12-02-ekranik-kartka-wydanie-1.md).
+- v1.07.00: jeden zapis od lewej (zwykła czcionka); przy wzorze rysunek w miejscu pola (`.calc-display.is-drawn`, pole przezroczyste, ale ma fokus);
+  wynik duży po prawej; „Kroki ›/Rozpisz ›” szerokim paskiem (< 600 px); podpowiedź „Uzupełnij …” pod zapisem i znika pierwsza;
+  ⌫ po kawałku (□ przed treścią kasuje samo □ — nagranie Mateusza z lim), jedna ścieżka ⌫ (klawisze + `beforeinput`).
+- **Następny krok — wydanie 2:** kursor w dowolnym miejscu rysunku + stuknięcie w rysunek stawia kursor (mapowanie tekst ↔ rysunek przez `\htmlData` w `exprToLatex`). Dziś kursor w środku wzoru pokazuje tekst.
+- Odłożone drobiazgi z recenzji: ⌫ paska „Wzory” bez historii ⌘Z; 3 przeliczenia układu na klawisz (`_syncCalcDrawn` — złączyć w rAF); słabszy test „Uzupełnij”.
+- Testy e2e: port 7920 bywa zajęty przez worktree innej sesji (reuseExistingServer podaje jej kod!) — uruchamiaj z `CALC_URL=http://127.0.0.1:<własny port>/` i własnym `node scripts/dev-server.mjs <port>`.
 
 ## Nowe (2026-12-02, v1.06.60–61): Etap 1 — klawiatura matematyczna (inspiracja Photomathem)
 - Projekt [specs/2026-12-02-klawiatura-matematyczna-design.md](specs/2026-12-02-klawiatura-matematyczna-design.md), plan [plans/2026-12-02-klawiatura-matematyczna.md](plans/2026-12-02-klawiatura-matematyczna.md).
