@@ -325,7 +325,7 @@ test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez sy
   await page.locator('.calc-keys-toggle:visible').first().click();
   await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^□\/□$/ }) }).first().click();
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
-  await page.locator('#calcExpr').tap();
+  await page.locator('#calcExpr').tap({ force: true }); // [EN] wydanie 2: palec trafia w rysunek nad polem
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
   await expect(page.locator('#calcExpr')).toBeFocused();
 });
@@ -344,7 +344,7 @@ const atBox = (page, r) => page.evaluate((r) => {
   const el = document.querySelector('#calcFormula [data-at="' + r + '"]');
   if (!el) return null;
   let a = el.getBoundingClientRect(), L = a.left, R = a.right, T = a.top, B = a.bottom;
-  el.querySelectorAll('*').forEach(x => { const q = x.getBoundingClientRect(); if (q.width || q.height) { L = Math.min(L, q.left); R = Math.max(R, q.right); T = Math.min(T, q.top); B = Math.max(B, q.bottom); } });
+  el.querySelectorAll('*').forEach(x => { const q = x.getBoundingClientRect(); if (q.width && q.height) { L = Math.min(L, q.left); R = Math.max(R, q.right); T = Math.min(T, q.top); B = Math.max(B, q.bottom); } });
   return { l: L, r: R, t: T, b: B, h: B - T };
 }, r);
 
@@ -411,4 +411,57 @@ test('ustawienie „pokazuj zapis tekstowy przy poprawianiu”: kursor w środku
   expect(await isDrawn(page)).toBe(true);
   const c = await caretBox(page), d = await atBox(page, '7-8');
   expect(Math.abs(c.x - d.r)).toBeLessThanOrEqual(4);
+});
+
+// ===== Wydanie 2, krok 3: stuknięcie w rysunek stawia kursor w tym miejscu =====
+async function tapDrawing(page, fx, fy, r) { // fx, fy — ułamek szerokości/wysokości elementu data-at=r
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  const b = await atBox(page, r);
+  await page.mouse.click(b.l + (b.r - b.l) * fx, b.t + (b.b - b.t) * fy);
+  await page.waitForTimeout(200);
+}
+const selOf = (page) => page.evaluate(() => { const el = document.getElementById('calcExpr'); return [el.selectionStart, el.selectionEnd, document.activeElement === el]; });
+
+test('stuknięcie w rysunek: kursor przy cyfrze, w liczbie, za wzorem i na □', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(526)/(654)');
+  await expect(formula(page)).toBeVisible();
+  await tapDrawing(page, 0.92, 0.5, '7-10'); // prawy brzeg mianownika
+  expect(await selOf(page)).toEqual([10, 10, true]);
+  expect(await isDrawn(page)).toBe(true);
+  await tapDrawing(page, 0.08, 0.5, '1-4'); // lewy brzeg licznika
+  expect(await selOf(page)).toEqual([1, 1, true]);
+  await tapDrawing(page, 0.36, 0.5, '1-4'); // między 5 a 2
+  expect(await selOf(page)).toEqual([2, 2, true]);
+  const ink = await atBox(page, '0-11');
+  await page.mouse.click(ink.r + 40, (ink.t + ink.b) / 2); // za wzorem
+  await page.waitForTimeout(200);
+  expect(await selOf(page)).toEqual([11, 11, true]);
+  await type(page, '(□)/(□)');
+  await tapDrawing(page, 0.5, 0.5, '5-6');
+  expect(await selOf(page)).toEqual([5, 6, true]);
+});
+
+test('stuknięcie w rysunek nie zmienia klawiatury (Wzory: inputmode none)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS && !!document.querySelector('.calc-keys-toggle'));
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await type(page, '(526)/(654)');
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setAttribute('inputmode', 'none'); });
+  await tapDrawing(page, 0.92, 0.5, '7-10');
+  expect(await selOf(page)).toEqual([10, 10, true]);
+  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
+});
+
+test('z ustawieniem „tekst przy poprawianiu” stuknięcie trafia w pole jak dawniej', async ({ page }) => {
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
+    s.calcTextWhileEditing = true; localStorage.setItem('matm0_settings', JSON.stringify(s));
+  });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(526)/(654)');
+  await expect(formula(page)).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).pointerEvents)).not.toBe('none');
 });

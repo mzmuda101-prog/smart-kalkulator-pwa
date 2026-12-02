@@ -1545,12 +1545,18 @@
                 // [EN] A1: stuknięcie w rysunek poza samym polem (obszar zapisu jest wyższy niż pole) — fokus synchronicznie
                 //      w geście (iOS: klawiatura nie może się schować), kursor na koniec; inputmode bez zmian (pad zostaje padem)
                 if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('click', function(e) {
-                    if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown')) return;
+                    if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                     if (!_calcDrawnMode()) return; // [EN] tylko gdy widać rysunek (nie w trybie „Zdanie”, nie przy samym tekście)
                     calcExpr.focus();
-                    var n = calcExpr.value.length;
-                    try { calcExpr.setSelectionRange(n, n); } catch (err) {}
-                    _kbSyncSel(); _syncCalcDrawn();
+                    // [EN] wydanie 2: kursor w miejscu stuknięcia (rysunek z mapowaniem); bez mapowania — na koniec
+                    var n = calcExpr.value.length, at = _calcDrawnTap() ? _calcPosFromPoint(e.clientX, e.clientY) : null;
+                    try { if (at) calcExpr.setSelectionRange(at[0], at[1]); else calcExpr.setSelectionRange(n, n); } catch (err) {}
+                    _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
+                });
+                // [EN] stuknięcie w rysunek nie zabiera fokusu polu (klawiatura nie mruga); fokus i kursor ustawia click
+                if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('mousedown', function(e) {
+                    if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
+                    if (_calcDrawnTap() && document.activeElement === calcExpr) e.preventDefault();
                 });
                 calcExpr.addEventListener('blur', _syncCalcDrawn);
             }
@@ -4585,6 +4591,33 @@
             if (STATE.settings && STATE.settings.calcTextWhileEditing) return _calcCaretAtEnd(v, s, e);
             return (s >= cover[0] && s <= cover[1]) || _calcCaretAtEnd(v, s, e);
         }
+        // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie i nie włączono „tekst przy poprawianiu”
+        function _calcDrawnTap() {
+            var disp = calcFormula && calcFormula.closest('.calc-display');
+            return !!(disp && disp.classList.contains('drawn-tap'));
+        }
+        // [EN] punkt stuknięcia → [start, end] w polu: najbliższa cyfra/litera/□; w liczbie — najbliższa granica cyfr;
+        //      □ — zaznaczone okienko; za całym rysunkiem — koniec zapisu
+        function _calcPosFromPoint(x, y) {
+            var ink = calcFormula.firstElementChild, all = calcFormula.querySelectorAll('[data-at]');
+            if (!all.length) return null;
+            var whole = _calcInkRect(ink), v = calcExpr.value;
+            if (x > whole.right) return [v.length, v.length];
+            var best = null, bestD = Infinity;
+            for (var i = 0; i < all.length; i++) {
+                if (all[i].querySelector('[data-at]')) continue; // [EN] tylko liście
+                var q = _calcInkRect(all[i]);
+                var dx = x < q.left ? q.left - x : x > q.right ? x - q.right : 0, dy = y < q.top ? q.top - y : y > q.bottom ? y - q.bottom : 0;
+                var d = dx * dx + dy * dy;
+                if (d < bestD) { bestD = d; best = { el: all[i], q: q }; }
+            }
+            if (!best) return null;
+            var r = best.el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
+            if (best.el.querySelector('.calc-slot')) return [a, b];
+            var f = (x - best.q.left) / Math.max(1, best.q.right - best.q.left);
+            var p = a + Math.round(Math.max(0, Math.min(1, f)) * (b - a));
+            return [p, p];
+        }
         // [EN] [najmniejszy początek, największy koniec] zakresów data-at w rysunku; null = rysunek bez mapowania
         function _calcFormulaCover() {
             var els = calcFormula ? calcFormula.querySelectorAll('[data-at]') : [];
@@ -4599,7 +4632,7 @@
             var all = el.querySelectorAll('*');
             for (var i = 0; i < all.length; i++) {
                 var r = all[i].getBoundingClientRect();
-                if (!r.width && !r.height) continue;
+                if (!r.width || !r.height) continue; // [EN] podpórki MathLive (pstrut): zero szerokości, duża wysokość
                 L = Math.min(L, r.left); R = Math.max(R, r.right); T = Math.min(T, r.top); B = Math.max(B, r.bottom);
             }
             return { left: L, right: R, top: T, bottom: B };
@@ -4647,6 +4680,7 @@
             if (!disp) return;
             var on = _calcDrawnMode();
             disp.classList.toggle('is-drawn', on);
+            disp.classList.toggle('drawn-tap', on && !!_calcFormulaCover() && !(STATE.settings && STATE.settings.calcTextWhileEditing));
             var FK = window.MATM0_FKEYS, v = calcExpr ? calcExpr.value : '';
             var cs = calcExpr ? calcExpr.selectionStart : null;
             var endCaret = on && document.activeElement === calcExpr && _calcCaretAtEnd(v, cs, calcExpr.selectionEnd) &&
