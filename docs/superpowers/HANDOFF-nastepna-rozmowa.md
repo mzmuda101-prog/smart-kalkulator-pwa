@@ -4,17 +4,15 @@ Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj nastę
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
 ## Stan po v1.07.12 (2026-12-02) — START NOWEJ ROZMOWY TUTAJ
-**ZACZNIJ OD TEGO:** v1.07.11 + v1.07.12 są ZACOMMITOWANE LOKALNIE, ale NIE WYPCHNIĘTE (commit „…(v1.07.12)”).
-Pełne e2e leciały w chwili przekazania (wynik nieznany). Kroki:
-1. `git status`, `git log --oneline -3`, `git fetch && git log -1 origin/main` (inna sesja wydaje często → rebase + podbij wersję).
-2. Własny serwer (port 7920 bywa zajęty przez inną sesję!): `node scripts/dev-server.mjs 7941 &`, potem
-   `npm test` i `CALC_URL=http://127.0.0.1:7941/ npx playwright test` (~9 min; wynik do pliku, czytać ogon).
-3. Zielone → `git push origin main`. Czerwone → naprawić (przyczyna, nie łatka), test, dopiero wtedy push.
-   Ostatnio niestabilny był test „pusty ułamek □/□” (desktop-low) — naprawiony (podpowiedź po narysowaniu), 10/10.
-4. Potem „NASTĘPNY KROK” niżej (v1.07.13), plan → krótko do akceptacji Mateusza → kod.
+**v1.07.12 WYSŁANE** (e2e: 798 passed, 1 niestabilny test skanera „aparat na żywo” na desktopie — sam 3/3 OK;
+po rebase na v1.07.11 innej sesji: npm test 46/46 + e2e ekranika/klawiatury/kroków 258 passed).
+Uwaga: v1.07.11 to wydanie INNEJ sesji (kroki); moje zmiany strzałek/klocka lim są w v1.07.12.
+Na start: `git status`, `git fetch && git log -1 origin/main`; e2e zawsze na własnym serwerze
+(`node scripts/dev-server.mjs 7941 &` + `CALC_URL=http://127.0.0.1:7941/ npx playwright test`) — port 7920 bywa zajęty przez inną sesję.
+Dalej: „NASTĘPNY KROK” niżej (v1.07.13), plan → krótko do akceptacji Mateusza → kod.
 Mateusz: krótko, po polsku, prosto; wydania (commit+push) bez pytania po zielonych testach; bez dopisków AI w commitach.
 
-- v1.07.11 (w tym samym wydaniu): strzałki ← → w rysunku zawsze przesuwają kreskę w widocznie nowe miejsce (_calcDrawnStep);
+- (w v1.07.12): strzałki ← → w rysunku zawsze przesuwają kreskę w widocznie nowe miejsce (_calcDrawnStep);
   „lim n→∞” = jeden klocek (\htmlData{at=a-b,unit=1}): stuknięcie przed/za, strzałki przeskakują, ⌫ za nim kasuje samo lim.
 - v1.07.12: ⌫ ostatniego znaku w nawiasie szablonu przywraca □ (także ⌫ klawiatury iPhone'a — beforeinput przejmuje,
   gdy smartBackspace ≠ zwykłe kasowanie); □/□ po ×, :, ÷, /, ^ wstawia ((□)/(□)) — osobny ułamek (wcześniej jedna kreska,
