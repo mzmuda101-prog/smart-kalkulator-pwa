@@ -74,6 +74,10 @@ naraz to SKOK.
    - **Bez tłumaczenia oczywistego UI:** zdania w `why` typu „kliknij «Pokaż, jak»” są zbędne, gdy przycisk i klikalny
      kolorowy wyraz już są na ekranie — `why` ma mówić *po co* robimy ten ruch matematycznie, nie jak obsługiwać przycisk.
 
+4. **Kolejność.** Każda wartość w kroku jest wyliczona, zanim zostanie użyta, albo jej rachunek jest szczegółem `↳n`
+   pod `⟪fragmentem⟫`, który ją używa. Wiersz pod spodem kroku, który wylicza coś, co już stoi wyżej
+   (np. `√(n² + 7n) · √(n² + 3n) = √(n⁴ + 10n³ + 21n²)` pod rachunkiem, w którym `2√(n⁴ + 10n³ + 21n²)` już jest), to `kontekst`.
+
 ## Kategorie
 
 - `skok` : rachunek zrobiony w głowie, którego nie widać na ekranie.

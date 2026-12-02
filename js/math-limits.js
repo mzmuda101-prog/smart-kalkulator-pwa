@@ -385,8 +385,78 @@
         }
         return s;
     }
+    /**
+     * Wiersz-uzasadnienie „X = … = Y” dopisany pod krokiem, gdy Y stoi już wyżej (zrzut Mateusza 2026-12-02:
+     * √(n⁴ + 10n³ + 21n²) użyte w rachunku, a skąd się wzięło — dopiero pod wynikiem). Przenosimy go pod linię,
+     * która Y używa: tam Y staje się ⟪fragmentem⟫, a wiersz jego szczegółem ↳n (stuknięcie / „Wszystkie szczegóły”).
+     * Bez miejsca na ⟪⟫ wiersz staje zwyczajnie zaraz pod tą linią.
+     */
+    function attachRows(math) {
+        var norm = function (s) { return s.replace(/[⟦⟧⦃⦄⦅⦆⟪⟫\s]/g, ''); };
+        var W = /[\w.,²³⁴⁵⁶⁷⁸⁹]/;
+        var spot = function (t, y) { // [EN] poza ⟦⟧ ⟪⟫ ⦃⦄ ⦅⦆ i nie w środku liczby / wyrazu (2√(…) wolno, 12500 w 112500 nie)
+            for (var from = 0, at; (at = t.indexOf(y, from)) >= 0; from = at + 1) {
+                var pre = t.slice(0, at), post = t.slice(at + y.length);
+                var open = (pre.match(/[⟦⟪⦃⦅]/g) || []).length - (pre.match(/[⟧⟫⦄⦆]/g) || []).length;
+                if (!open && !(W.test(pre.slice(-1)) && W.test(y[0])) && !(W.test(post[0] || '') && W.test(y.slice(-1)))) return at;
+            }
+            return -1;
+        };
+        var L = [];
+        math.split('\n').forEach(function (l) { // [EN] linia + jej szczegóły; istniejące ↳n zostają przy swojej linii
+            if (/^↳\d+ /.test(l) && L.length) L[L.length - 1].det.push({ text: l.replace(/^↳\d+ /, ''), old: Number(/^↳(\d+)/.exec(l)[1]) });
+            else L.push({ text: l, det: [] });
+        });
+        var moved = false;
+        for (var i = 1; i < L.length; i++) {
+            var pcs = L[i].text.split(' = ');
+            if (/^(= |→ |lim\()/.test(L[i].text) || pcs.length < 2 || L[i].det.length) continue;
+            var x = pcs[0], y = pcs[pcs.length - 1], host = -1, j;
+            var has = function (k, s) { return norm(L[k].text).indexOf(norm(s)) >= 0; };
+            // [EN] gospodarz: linia z X i Y (2/n^(3/2 − 1) = 2/n^(1/2)), inaczej pierwsza z Y; krótkie Y bez X to przypadek
+            for (j = 0; j < i && host < 0; j++) if (has(j, y) && has(j, x)) host = j;
+            for (j = 0; j < i && host < 0 && norm(y).length >= 4; j++) if (has(j, y)) host = j;
+            if (host < 0) continue;
+            var h = L[host], at = spot(h.text, y), frag = null;
+            if (at >= 0) {
+                frag = (h.text.slice(0, at).match(/⟪/g) || []).length; // [EN] który ⟪ w tej linii
+                h.det.forEach(function (d) { if (d.frag != null && d.frag >= frag) d.frag++; });
+                // [EN] Y wypełnia cały nawias: ⟪⟫ obejmuje nawias, inaczej rysunek go gubi (log₄(⟪…⟫) → log₄ 4^(…));
+                // cały licznik / mianownik /(…) zostaje w środku — tam grupuje kreska ułamkowa
+                var a0 = at, a1 = at + y.length;
+                if (h.text[a0 - 1] === '(' && h.text[a1] === ')' && h.text[a0 - 2] !== '/' && h.text[a1 + 1] !== '/') {
+                    a0--; a1++;
+                    while (a0 > 0 && /[A-Za-z₀-₉√∛∜]/.test(h.text[a0 - 1])) a0--; // [EN] nazwa funkcji razem z nawiasem: ⟪log₄(…)⟫, nie log₄⟪(…)⟫
+                }
+                h.text = h.text.slice(0, a0) + '⟪' + h.text.slice(a0, a1) + '⟫' + h.text.slice(a1);
+            }
+            h.det.push({ text: L[i].text, frag: frag });
+            L.splice(i--, 1);
+            moved = true;
+        }
+        if (!moved) return math;
+        var n = 0, out = [];
+        L.forEach(function (ml) { // [EN] ⟪ numerowane od nowa w kolejności zapisu; szczegóły każdej linii zaraz pod nią
+            var first = n + 1, byOld = {}, k = 0;
+            n += (ml.text.match(/⟪/g) || []).length;
+            out.push(ml.text);
+            var rows = ml.det.map(function (d) {
+                if (d.old != null) { if (!byOld[d.old]) byOld[d.old] = 0; } // [EN] stare ↳ zachowują swoją kolejność fragmentów
+                return d;
+            });
+            var olds = Object.keys(byOld).map(Number).sort(function (a, b) { return a - b; });
+            var newFrags = rows.filter(function (d) { return d.frag != null; }).map(function (d) { return d.frag; });
+            // [EN] numer fragmentu w linii: indeksy wolne od nowych ⟪ dostają stare ↳ po kolei
+            var free = [];
+            for (k = 0; k < n - first + 1; k++) if (newFrags.indexOf(k) < 0) free.push(k);
+            rows.forEach(function (d) { d.num = d.old != null ? first + free[olds.indexOf(d.old)] : d.frag != null ? first + d.frag : 0; });
+            rows.slice().sort(function (a, b) { return (a.num || 1e9) - (b.num || 1e9); })
+                .forEach(function (d) { out.push(d.num ? '↳' + d.num + ' ' + d.text : d.text); });
+        });
+        return out.join('\n');
+    }
     function line(log, label, math, formula, extra) {
-        if (log && typeof math === 'string') math = powNotes(singleParens(math));
+        if (log && typeof math === 'string') math = attachRows(powNotes(singleParens(math)));
         if (log) log.push(Object.assign(formula ? { label: label, math: math, formula: { id: formula } } : { label: label, math: math }, extra));
     }
     function isFiniteTarget(t) { return t.at !== 'inf' && t.at !== '-inf'; }
@@ -1183,8 +1253,10 @@
                     if (!K.eq(mm < 0 ? K.div(ONE, rp) : rp, qv)) continue;
                     var sup = function (x) { return x < 0 ? '^(−' + (-x) + ')' : K.sup(String(x)); }; // [EN] 2^(−3): rysunek nie zna ⁻
                     // [EN] S170/U04: skąd wykładnik — 4^x = (2²)^x = 2^(2x) ma być równe 2^(−3), więc 2x = −3
-                    powRow = '\n' + K.fmt(qv) + ' = ' + rr + sup(mm) + '\n' + bN + '^x = (' + rr + sup(pp) + ')^x = ' + rr + '^(' + pp + 'x)'
-                        + ',  ' + pp + 'x = ' + String(mm).replace('-', '−') + ',  x = ' + K.fmt(res) + '\n' + K.fmt(qv) + ' = ' + bN + '^(' + K.fmt(res) + ')';
+                    // [EN] łańcuch pod ⟪4^(−3/2)⟫ w kolejności rachunku (zrzut Mateusza 2026-12-02: uzasadnienie pod wynikiem było nie po kolei)
+                    powRow = '\n↳1 ' + K.fmt(qv) + ' = ' + rr + sup(mm) + '\n↳1 ' + bN + '^x = (' + rr + sup(pp) + ')^x = ' + rr + '^(' + pp + 'x)'
+                        + ',  ' + pp + 'x = ' + String(mm).replace('-', '−') + ',  x = ' + K.fmt(res) + '\n↳1 ' + K.fmt(qv) + ' = ' + bN + '^(' + K.fmt(res) + ')';
+                    asPow = asPow.replace(logHead, '⟪' + logHead) + '⟫'; // [EN] całe wywołanie ⟪log₄(…)⟫: inaczej rysunek gubi nawias
                 }
             }
             line(log, 'Logarytm jest ciągły', '→ ' + logText + asPow + (res ? ' = ' + C.show(resE) : '') + powRow);

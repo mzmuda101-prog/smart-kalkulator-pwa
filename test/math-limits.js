@@ -9,6 +9,8 @@ require(path.join(__dirname, '..', 'js', 'math-calculus.js'));
 let L = null;
 try { L = require(path.join(__dirname, '..', 'js', 'math-limits.js')); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 const ZESTAW = require('./limits-zestaw.json');
+// [EN] treść kroku bez znaczników szczegółów: wiersz-uzasadnienie bywa szczegółem ↳n pod ⟪użytym wynikiem⟫ (2026-12-02)
+const plain = (/** @type {string} */ m) => m.replace(/^↳\d+ /gm, '').replace(/[⟪⟫]/g, '');
 
 const MIN_COVERED = 47; // [EN] ≥ 80% z 58 (spec 5.7, etap 1)
 const NOPE = 'Jeszcze tego nie rozwiążę';
@@ -488,7 +490,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S159: ln((2n + 1)/(2n + 6)) przed 2(n + 3)', st.includes('lim(n→∞) ⟦ln((2n + 1)/(2n + 6))⟧ = lim(n→∞) ln((2n + 1)/(2(n + 3)))'), st); }
     { const h = S.run('lim x→-0.5 (2x^2+x)/(6x+3)').explain.methods.find(m => m.label === 'Schemat Hornera').steps.find(x => /^Skracamy/.test(x.label));
       ok('S135: 2x/(3 · 2) = 2x/6 = x/3', !!h && h.math === 'lim(x→−0,5) 2x/(3 · 2) = lim(x→−0,5) 2x/6 = lim(x→−0,5) x/3', h); }
-    { const all = q => S.run(q).explain.methods ? S.run(q).explain.methods.map(m => m.steps.map(x => x.math).join('\n')).join('\n') : S.run(q).explain.steps.map(x => x.math).join('\n');
+    { const all = q => S.run(q).explain.methods ? S.run(q).explain.methods.map(m => m.steps.map(x => plain(x.math)).join('\n')).join('\n') : S.run(q).explain.steps.map(x => plain(x.math)).join('\n');
       const g15 = all('lim n→∞ (5n+∛(n^4+1)+3∜(n)+2)/(3sqrt(2n^2+7)+2n+6∜(n^5+3)+3sqrt(n)+6)');
       ok('S170/U01: n∛n = n · n^(1/3) = n^(4/3)', g15.includes('n∛n = n · n^(1/3) = n^(4/3)'), g15);
       ok('S170/U02: 4/3 − 1/4 = 16/12 − 3/12 = 13/12', g15.includes('4/3 − 1/4 = 16/12 − 3/12 = 13/12'), g15);
@@ -498,7 +500,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S170/U06: √8 = √(4 · 2) = 2√2 i 2√2 · √2 = 4', g58.includes('√8 = √(4 · 2) = 2√2') && g58.includes('2√2 · √2 = 2 · 2 = 4'), g58);
       const g32 = all('lim n→∞ (∜(n^4+7n^3)-∜(n^4-n^3))');
       ok('S170/U08: iloczyn czynników z n', g32.includes('√(n⁴ + 7n³) · ∜(n⁴ − n³) = n²√(1 + 7/n) · n∜(1 − 1/n) = n³√(1 + 7/n) · ∜(1 − 1/n)'), g32); }
-    ok('S136: 8^(2/3) = (∛8)² = 2² = 4 pod krokiem', S.run('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)').explain.methods.some(m => m.steps.some(x => x.math.includes('\n8^(2/3) = (∛8)² = 2² = 4'))));
+    ok('S136: 8^(2/3) = (∛8)² = 2² = 4 pod krokiem', S.run('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)').explain.methods.some(m => m.steps.some(x => plain(x.math).includes('\n8^(2/3) = (∛8)² = 2² = 4'))));
     ok('sposoby: ∛ — różnica sześcianów, nie sprzężenie', names('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)')[0] === 'Różnica sześcianów', names('lim x→3 (x^2-8x+15)/(∛(3x-1)-2)'));
     ok('sposoby: bez symbolu nieoznaczonego — jeden sposób, bez przełącznika', names('lim x→2 (x+1)/(x+3)').length === 0);
     // etap 1 sposobów (spec 2026-11-23-sposoby-design.md): 1^∞ — wzór skrócony, ∞/∞ — de l'Hospital
@@ -789,7 +791,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── partia 2a-2, zadanie 5: iloczyn potęg (S8) ──
 {
     const st = S.run('lim n→∞ ((2n^2+3)^2(5n+2)^5(n+6))/((4n^3+5)^3(3n+7)^2)').explain.steps.find(x => /z każdego nawiasu$/.test(x.label)) || {};
-    const rows = (st.math || '').split('\n');
+    const rows = plain(st.math || '').split('\n');
     ok('2a-2 S8: jeden wiersz na licznik i mianownik, potęgi zebrane', rows.includes('(2n² + 3)²(5n + 2)⁵(n + 6) = (n²(2n²/n² + 3/n²))² · (n(5n/n + 2/n))⁵ · n(n/n + 6/n) = (n²(2 + 3/n²))² · (n(5 + 2/n))⁵ · n(1 + 6/n) = n⁴(2 + 3/n²)² · n⁵(5 + 2/n)⁵ · n(1 + 6/n) = n¹⁰(2 + 3/n²)²(5 + 2/n)⁵(1 + 6/n)')
         && rows.length === 2 && !rows.some(r => /^n[⁰-⁹]* · n/.test(r)), rows);
 }
@@ -797,7 +799,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── partia 2a-2, zadanie 6: trzy pierwiastki (S9) ──
 {
     const st = S.run('lim n→∞ (sqrt(n^4+n^3)+sqrt(n^4-n^3)-2n^2)').explain.steps;
-    ok('2a-2 S9: (A + B)² rozpisane i −2 wyłączone nazwanym krokiem', st.some(x => x.label === 'Redukujemy wyrazy podobne w liczniku' && x.math.includes('= (n⁴ + n³) + 2√(n⁸ − n⁶) + (n⁴ − n³) − 4n⁴ = '))
+    ok('2a-2 S9: (A + B)² rozpisane i −2 wyłączone nazwanym krokiem', st.some(x => x.label === 'Redukujemy wyrazy podobne w liczniku' && plain(x.math).includes('= (n⁴ + n³) + 2√(n⁸ − n⁶) + (n⁴ − n³) − 4n⁴ = '))
         && st.some(x => x.label === 'Wyłączam liczbę ujemną przed nawias' && x.math.includes('−2(n⁴ − √(n⁸ − n⁶))')) && !st.some(x => x.label === 'Upraszczamy'), st.map(x => x.label));
 }
 
@@ -815,7 +817,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── partia 2a-2, zadanie 8: wykładniki ułamkowe (S10) ──
 {
     const st = S.run('lim n→∞ (5n+∛(n^4+1)+3∜(n)+2)/(3sqrt(2n^2+7)+2n+6∜(n^5+3)+3sqrt(n)+6)').explain.steps.find(x => /odejmujemy wykładniki$/.test(x.label)) || {};
-    const rows = (st.math || '').split('\n');
+    const rows = plain(st.math || '').split('\n');
     ok('2a-2 S10: 3∜n/n^(4/3) = 3/n^(13/12) i n^(4/3)/n^(5/4) = n^(1/12)', rows.includes('3n^(1/4)/n^(4/3) = 3/n^(4/3 − 1/4) = 3/n^(13/12)') && rows.includes('n^(4/3)/n^(5/4) = n^(4/3 − 5/4) = n^(1/12)'), rows);
     ok('2a-2 S10: bez kroku przy całkowitych potęgach', !S.run('lim n→∞ (2n+1)/(6n+5)').explain.steps.some(x => /odejmujemy wykładniki$/.test(x.label)));
 }
@@ -866,7 +868,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S142: log₂(8) = log₂(2³) = 3', a.some(x => x.math === '→ log₂(8) = log₂(2³) = 3'));
     ok('S142: granica 1 pod logarytmem', S.run('lim n→∞ (log_2(n+1)-log_2(n+6))').explain.steps.some(x => x.math === '→ log₂(1) = log₂(2⁰) = 0'));
     ok('S142: ln(1) = 0', S.run('lim n→∞ (ln(2n+1)-ln(2n+6))').explain.steps.some(x => x.math === '→ ln(1) = 0'));
-    ok('S142: log₄(1/8) = log₄(4^(−3/2))', b.some(x => x.math === '→ log₄(1/8) = log₄(4^(−3/2)) = −3/2\n1/8 = 2^(−3)\n4^x = (2²)^x = 2^(2x),  2x = −3,  x = −3/2\n1/8 = 4^(−3/2)'), b.map(x => x.math));
+    ok('S142: log₄(1/8) = log₄(4^(−3/2))', b.some(x => x.math === '→ log₄(1/8) = ⟪log₄(4^(−3/2))⟫ = −3/2\n↳1 1/8 = 2^(−3)\n↳1 4^x = (2²)^x = 2^(2x),  2x = −3,  x = −3/2\n↳1 1/8 = 4^(−3/2)'), b.map(x => x.math));
 }
 {
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
@@ -891,7 +893,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 }
 // ── S135, S142 ──
 {
-    const E = q => S.run(q).explain, all = q => (E(q).methods || [{ steps: E(q).steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const E = q => S.run(q).explain, all = q => (E(q).methods || [{ steps: E(q).steps }]).flatMap(m => m.steps).flatMap(x => plain(x.math).split('\n'));
     const h = all('lim x→0 (x - sin(x))/x^3');
     ok('S135: po pochodnych znowu 0/0 z rachunkiem', h.includes('1 − cos(0) = 1 − 1 = 0') && h.includes('3 · 0² = 0'), h);
     ok('S135: bez dwóch takich samych sposobów', !E('lim x→0 (x - sin(x))/x^3').methods, (E('lim x→0 (x - sin(x))/x^3').methods || []).map(m => m.label));
@@ -902,7 +904,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 }
 // ── S166: uwagi ucznia z nocy ──
 {
-    const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => plain(x.math).split('\n'));
     const h = all('lim x→0 (x - sin(x))/x^3');
     ok('S166: bez wiersza z samym minusem', !h.some(m => m.includes('−(cos(x) − 1)')), h);
     ok('S166: drugi de l\'Hospital na tym, co wyszło', h.includes('lim(x→0) ⟦(1 − cos(x))′/(3x²)′⟧') && h.includes('lim(x→0) (sin(x))/(6x)'), h);
@@ -915,7 +917,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 }
 // ── S166 cz. 2 ──
 {
-    const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const all = q => (S.run(q).explain.methods || [{ steps: S.run(q).explain.steps }]).flatMap(m => m.steps).flatMap(x => plain(x.math).split('\n'));
     const a = all('lim x→0 arcsin(2x)/x');
     ok('S166: pochodna arcsin z łańcuchem', a.includes('lim(x→0) 1/√(1 − (2x)²) · (2x)′'), a);
     ok('S166: pochodna arctg z łańcuchem', all('lim x→0 arctg(3x)/x').includes('lim(x→0) 1/((3x)² + 1) · (3x)′'), all('lim x→0 arctg(3x)/x'));
@@ -932,7 +934,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S163: 1/(3x − 1) przy x → 1/3', !!S.run('lim x→1/3 1/(3x-1)') && S.run('lim x→1/3 1/(3x-1)').text === 'granica nie istnieje', S.run('lim x→1/3 1/(3x-1)') && S.run('lim x→1/3 1/(3x-1)').text);
     ok('S166: drugie dzielenie Hornerem z uzasadnieniem', (S.run('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').explain.methods || []).flatMap(m => m.steps).some(x => x.label === 'Dzielimy schematem Hornera' && x.math.includes('\n3 · (−1)² + 5 · (−1) + 2 = 3 − 5 + 2 = 0\n⟦(3x² + 5x + 2) : (x + 1)⟧ = 3x + 2')));
     ok('S163: x → −2/3 z minusem', !!S.run('lim x→-2/3 (3x+2)/(9x^2-4)') && S.run('lim x→-2/3 (3x+2)/(9x^2-4)').text === '−1/4', S.run('lim x→-2/3 (3x+2)/(9x^2-4)') && S.run('lim x→-2/3 (3x+2)/(9x^2-4)').text);
-    const all = q2 => (S.run(q2).explain.methods || [{ steps: S.run(q2).explain.steps }]).flatMap(m => m.steps).flatMap(x => x.math.split('\n'));
+    const all = q2 => (S.run(q2).explain.methods || [{ steps: S.run(q2).explain.steps }]).flatMap(m => m.steps).flatMap(x => plain(x.math).split('\n'));
     ok('S166: dwójka zostaje w mianowniku, potem 1/2 przed ułamkiem', all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').includes('lim(x→−1) (9x + 7)(x + 1)/(2(x + 1)(4x² + 2x − 5)) = lim(x→−1) (1/2)(9x + 7)(x + 1)/((x + 1)(4x² + 2x − 5))'), all('lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)').filter(m => /1\/2/.test(m)));
 }
 // ── S134, S139 ──
