@@ -269,6 +269,9 @@
         if (st.catcher) st.catcher.retry();
     }
     const BLUR_RECHECK_MS = 1500;
+    // nieostry podgląd: ramka dociąga się do wzoru tylko od tej ostrości (blurScore; ~Gauss sigma 2), poniżej rozlany tusz daje złe ramki
+    // (zgłoszenie 2026-12-02, Samsung M21). Odczyt dalej od BLUR_MIN. shortcut: próg z tabeli przy BLUR_MIN, nie z klatek M21 — stroić na nagraniach
+    const BLUR_SNAP = 40;
     const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
     const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge' || k === 'small';
 
@@ -371,8 +374,9 @@
                 st.blurAt = performance.now();
                 const f = st.snapRect || st.f, bw = f.w * W, bh = f.h * H;
                 if (stats) stats.blur = (stats.blur || 0) + 1;
-                st.stillSharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: cross.x * W - bw / 2, y: cross.y * H - bh / 2, w: bw, h: bh }, Math.min(1, 512 / Math.max(bw, bh)))) >= win.MATM0_FIMG.BLUR_MIN;
-                blurry = !st.stillSharp;
+                const score = win.MATM0_FIMG.blurScore(cropToImage(v, { x: cross.x * W - bw / 2, y: cross.y * H - bh / 2, w: bw, h: bh }, Math.min(1, 512 / Math.max(bw, bh))));
+                st.stillSharp = score >= win.MATM0_FIMG.BLUR_MIN;
+                blurry = !st.stillSharp && score >= BLUR_SNAP;
             }
             sharp = st.stillSharp;
         }
@@ -516,7 +520,8 @@
         const k = Math.min(1, MAX_DISPLAY / Math.max(v.videoWidth, v.videoHeight));
         u.canvas.width = Math.max(1, Math.round(v.videoWidth * k)); u.canvas.height = Math.max(1, Math.round(v.videoHeight * k));
         /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(v, 0, 0, u.canvas.width, u.canvas.height); // klatka z chwili stuknięcia (zapas)
-        const f = { ...st.f }, kept = !!st.snapRect || st.manualFrame;
+        // ramce „Łap sam” ufamy tylko z ostrego podglądu; dociągniętą na nieostrym szukamy od nowa na zdjęciu (ostrzejszym)
+        const f = { ...st.f }, kept = (!!st.snapRect && st.stillSharp === true) || st.manualFrame;
         const track = st.stream && st.stream.getVideoTracks()[0], my = st.camId;
         st.shotInfo = 'Zdjęcie: klatka podglądu';
         // przy włączonej latarce klatka jest dobra, a zdjęcie potrafi przełączyć lampę
@@ -1093,7 +1098,7 @@
             // ramka znormalizowana do widocznego obrazu = ułamek pikseli źródła (letterboxing już odjęty w content())
             // wycinek z obrazu strony 2×; render ramki z PDF-u w 3–6× czytał się gorzej (pomiar 2026-11-30: 2× 69/69, 3× 67, 4–6× 66)
             const crop = cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
-            if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — przytrzymaj telefon nieruchomo', 'blur');
+            if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — odsuń trochę telefon i zrób ponownie', 'blur');
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG }); // białe tło i skrawki: w workerze
             if (!done()) return;
             if (u.debug) showDebug(u.debug, res);

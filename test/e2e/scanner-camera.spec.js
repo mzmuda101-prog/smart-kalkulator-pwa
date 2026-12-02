@@ -643,7 +643,7 @@ test.describe('aparat Androida (atrapa)', () => {
     const scene = (W, H, dx, blur) => {
       const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
       const k = W / 640;
-      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; if (blur) g.filter = `blur(${blur}px)`;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = opt.ink || '#000'; if (blur) g.filter = `blur(${blur}px)`;
       for (let x = 210; x < 430; x += 6) g.fillRect((x + dx) * k, 152 * k, 2 * k, 56 * k);
       g.fillRect((210 + dx) * k, 179 * k, 220 * k, 2 * k);
       return c;
@@ -705,16 +705,29 @@ test.describe('aparat Androida (atrapa)', () => {
   }
 
   // słaby aparat (Samsung M21): obraz stoi, ale nie dochodzi do progu ostrości — ramka i tak ma pokazać, że widzi wzór pod krzyżykiem
-  test('nieostry, nieruchomy obraz: ramka dociąga się do wzoru, odczytu brak, podpowiedź „Nieostro”', async ({ page }, testInfo) => {
+  test('lekko nieostry, nieruchomy obraz: podpowiedź „Nieostro” i ramka dociąga się do wzoru', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
-    await page.addInitScript(fakeCamera, { auto: true, blur: 6 });
+    await page.addInitScript(fakeCamera, { auto: true, blur: 1.5, ink: '#808080' }); // blurScore szerokiej ramki ~67: między BLUR_SNAP a BLUR_MIN
     await openScanner(page);
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
-    await page.evaluate(() => { window.__reads = 0; MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '1+1', ms: 1 }; }; });
-    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 5000 }).toBeLessThan(0.5); // wzór 220/640 = 0.34, domyślna ramka szersza
-    await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon');
-    await page.waitForTimeout(1600);
-    expect(await page.evaluate(() => window.__reads)).toBe(0);
+    await page.evaluate(() => { MATM0_OCR.read = async () => ({ latex: '', error: 'brak', ms: 1 }); });
+    await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 5000 });
+    // wzór 220/640 = 0.34; potem ostrość liczona już na ciasnej ramce (bez marginesu), więc odczyt może ruszyć — to poprawne
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 5000 }).toBeLessThan(0.5);
+  });
+
+  // bardzo rozmyty podgląd (M21, zrzut 2026-12-02): rozlany tusz dawał złą ramkę, a „Zrób” jej ufał — ramka stoi, „Zrób” szuka na zdjęciu
+  test('bardzo rozmyty obraz: ramka nie skacze; „Zrób” szuka wzoru na zdjęciu', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(fakeCamera, { auto: true, blur: 6, photo: 'same' });
+    await openScanner(page);
+    await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 6000 });
+    await page.waitForTimeout(1700); // dwa pomiary ostrości
+    expect((await page.evaluate(() => MATM0_SCANNER._frame())).w).toBeGreaterThan(0.7); // domyślna ramka
+    const r = await shootAndRead(page); // zdjęcie z atrapy jest ostre: ramka dociągnięta na nim
+    expect(r.canvas).toBe(1280);
+    const f = await page.evaluate(() => MATM0_SCANNER._frame());
+    expect(f.w).toBeGreaterThan(0.28); expect(f.w).toBeLessThan(0.45);
   });
 
   // regresja v1.06.64 (Samsung M21): przełączanie focusMode restartowało autofokus i podgląd nigdy się nie wyostrzał
