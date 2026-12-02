@@ -942,6 +942,37 @@ test.describe('stuknij we wzór', () => {
     await expect(page.locator('#calcExpr')).toHaveValue('x1');
   });
 
+  test('mały wzór na dużym zdjęciu: po stuknięciu widok płynnie przybliża ramkę do czytelnego rozmiaru; duży wzór — bez przybliżenia', async ({ page }) => {
+    await openScanner(page);
+    // zdjęcie 1200x900, wzór 150x40 poza środkiem (jak jedna linijka na całej kartce)
+    const png = await page.evaluate(async () => {
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 1200, 900); x.fillStyle = '#000';
+      x.fillRect(800, 600, 40, 12); x.fillRect(850, 590, 100, 14); x.fillRect(850, 610, 100, 2); x.fillRect(855, 618, 90, 12);
+      const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+      return Array.from(new Uint8Array(await b.arrayBuffer()));
+    });
+    await pickFile(page, Buffer.from(png)); await mockRead(page, 2500); // przybliżenie widać w trakcie odczytu (udany odczyt zamyka okno)
+    expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBe(1); // pierwsza ramka: wzór daleko od środka, nic się nie rusza
+    const p = await at(page, 900 / 1200, 610 / 900);
+    await touch(page, 'pointerdown', 1, p.x, p.y); await touch(page, 'pointerup', 1, p.x, p.y);
+    await expect.poll(() => scan(page, () => window.MATM0_SCANNER._view().z)).toBeGreaterThan(1.5);
+    await page.waitForTimeout(600); // koniec animacji (260 ms dojazd ramki + 300 ms)
+    const s = await page.locator('.scanner-stage').boundingBox(), f = await page.locator('.scanner-frame').boundingBox();
+    expect(f.width / s.width).toBeGreaterThan(0.3); expect(f.width / s.width).toBeLessThan(0.75);
+    expect(f.x).toBeGreaterThanOrEqual(s.x); expect(f.x + f.width).toBeLessThanOrEqual(s.x + s.width); // ramka cała na ekranie
+    expect(f.y).toBeGreaterThanOrEqual(s.y); expect(f.y + f.height).toBeLessThanOrEqual(s.y + s.height);
+    await expect(page.locator('#calcExpr')).toHaveValue('x1'); // odczyt jak zawsze
+    // duży wzór (połowa szerokości obrazu) — widok zostaje 1x
+    await openScanner(page);
+    const t = await threeFormulas(page);
+    await pickFile(page, Buffer.from(t.png)); await mockRead(page);
+    const q = await at(page, 200 / t.W, 104 / t.H);
+    await touch(page, 'pointerdown', 1, q.x, q.y); await touch(page, 'pointerup', 1, q.x, q.y);
+    await page.waitForTimeout(700);
+    expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBe(1);
+  });
+
   test('zdjęcie z galerii: pierwsza ramka od razu na wzorze przy środku, bez odczytu', async ({ page }) => {
     await openScanner(page);
     const t = await threeFormulas(page);

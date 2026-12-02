@@ -37,7 +37,22 @@
     function classify(/** @type {{x:number,y:number,t:number}} */ down, /** @type {{x:number,y:number,t:number}} */ up) {
         return Math.hypot(up.x - down.x, up.y - down.y) < TAP_PX && up.t - down.t < TAP_MS ? 'tap' : 'drag';
     }
-    const API = { rectOf, clampView, zoomAt, pan, classify, Z_MIN, Z_MAX, TAP_PX };
+    /** Widok dopasowany do ramki f (ułamki obrazu), jak w Photomath: przy 1x mała ramka (< SMALL sceny w obu osiach) dostaje
+     * przybliżenie do FIT_W szerokości albo FIT_H wysokości sceny i stoi na środku; przybliżony ręcznie widok zostaje, chyba że
+     * ramka wychodzi poza scenę — wtedy tylko przesunięcie. Bez zmiany zwraca to samo v. @returns {View} */
+    function fitView(/** @type {View} */ v, /** @type {Base} */ b, /** @type {{x:number,y:number,w:number,h:number}} */ f) {
+        const r = rectOf(v, b), fx = r.x + f.x * r.w, fy = r.y + f.y * r.h, fw = f.w * r.w, fh = f.h * r.h;
+        let z = v.z;
+        if (v.z === 1) {
+            if (fw >= SMALL * b.sw || fh >= SMALL * b.sh) return v;
+            z = Math.min(Z_MAX, FIT_W * b.sw / (f.w * b.bw), FIT_H * b.sh / (f.h * b.bh));
+            if (z <= 1.05) return v;
+        } else if (fx >= b.pad && fy >= b.pad && fx + fw <= b.sw - b.pad && fy + fh <= b.sh - b.pad) return v;
+        const w = b.bw * z, h = b.bh * z;
+        return clampView({ z, px: (0.5 - f.x - f.w / 2) * w, py: (0.5 - f.y - f.h / 2) * h }, b);
+    }
+    const SMALL = 0.4, FIT_W = 0.7, FIT_H = 0.45;
+    const API = { rectOf, clampView, zoomAt, pan, classify, fitView, Z_MIN, Z_MAX, TAP_PX };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SCANVIEW = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

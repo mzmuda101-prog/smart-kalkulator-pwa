@@ -23,5 +23,23 @@ ok('granica 1x: wycentrowane', (() => { const v = V.zoomAt({ z: 2, px: 40, py: -
 ok('stuk: 7 px / 300 ms', V.classify({ x: 0, y: 0, t: 0 }, { x: 7, y: 0, t: 300 }) === 'tap');
 ok('przeciąganie: 9 px', V.classify({ x: 0, y: 0, t: 0 }, { x: 9, y: 0, t: 100 }) === 'drag');
 ok('przeciąganie: 400 ms', V.classify({ x: 0, y: 0, t: 0 }, { x: 1, y: 0, t: 400 }) === 'drag');
+// fitView: mała ramka → przybliżenie i ramka na środku; duża albo ręcznie przybliżony widok → bez zmian; ramka poza ekranem → tylko przesunięcie
+{
+    const B = { bw: 360, bh: 480, sw: 400, sh: 600, pad: 10 };
+    const v1 = { z: 1, px: 0, py: 0 };
+    const small = { x: 0.6, y: 0.7, w: 0.2, h: 0.05 };
+    const f = V.fitView(v1, B, small), r = V.rectOf(f, B);
+    const fw = small.w * r.w, fcx = r.x + (small.x + small.w / 2) * r.w, fcy = r.y + (small.y + small.h / 2) * r.h;
+    ok('fitView: mała ramka przybliża', f.z > 1.5, f);
+    ok('fitView: ramka ~70% szerokości sceny (lub mniej przez limit)', fw <= 0.7 * B.sw + 0.5 && fw >= 0.4 * B.sw, fw);
+    ok('fitView: ramka na środku (o ile pozwala brzeg)', Math.abs(fcx - B.sw / 2) < 40 && Math.abs(fcy - B.sh / 2) < 40, [fcx, fcy]);
+    ok('fitView: nie dalej niż Z_MAX', V.fitView(v1, B, { x: 0.5, y: 0.5, w: 0.01, h: 0.005 }).z === V.Z_MAX);
+    ok('fitView: duża ramka bez zmian', V.fitView(v1, B, { x: 0.1, y: 0.3, w: 0.8, h: 0.2 }) === v1);
+    const zoomed = { z: 2, px: 0, py: 0 };
+    ok('fitView: ręczne przybliżenie, ramka widoczna → bez zmian', V.fitView(zoomed, B, { x: 0.45, y: 0.45, w: 0.1, h: 0.05 }) === zoomed);
+    const moved = V.fitView(zoomed, B, { x: 0.02, y: 0.9, w: 0.1, h: 0.05 });
+    ok('fitView: ramka poza ekranem → to samo z, inne przesunięcie', moved.z === 2 && (moved.px !== 0 || moved.py !== 0), moved);
+}
+
 console.log(fail ? `❌ scanner-view: ${fail} błędów (${pass} OK)` : `✅ scanner-view: ${pass} OK`);
 process.exit(fail ? 1 : 0);

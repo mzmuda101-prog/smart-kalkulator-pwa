@@ -161,6 +161,7 @@
         /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
         touching: false, // palec trzyma ramkę/uchwyt
+        fitGen: 0, // płynne dopasowanie widoku do ramki: nowy znacznik przerywa poprzednie (ręka, nowe źródło)
         camInfo: '', shotInfo: '', // ?debug=1: możliwości aparatu i źródło zdjęcia „Zrób”
         // celowo bez applyConstraints(focusMode) w podglądzie: przełączanie trybu restartowało autofokus i Samsung M21 nie łapał ostrości (v1.06.64)
         frozen: false, caughtId: 0, blurAt: 0, // karta złapanego wzoru: podgląd stoi; znacznik karty (spóźniony rysunek); czas ostatniego sprawdzenia ostrości
@@ -528,10 +529,10 @@
         stopCamera(u); st.shot = true; setHint(u, ''); setMode(u, 'camera');
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas }, { hints: false });
         st.f = f; layout(u); // frakcje obrazu: ten sam wycinek, choć scena pokazuje teraz całe zdjęcie
-        if (kept) { doRead(u, true); return; }
+        if (kept) { fitToFrame(u); doRead(u, true); return; }
         const box = detectFormulaAt(u.canvas, f.x + f.w / 2, f.y + f.h / 2);
         if (box) {
-            st.f = box; clampFrame(st.f, content(u)); snapFrame(u);
+            st.f = box; clampFrame(st.f, content(u)); snapFrame(u); fitToFrame(u);
             doRead(u, true);
         } else {
             showHints(u, { persist: true });
@@ -854,7 +855,7 @@
         if (c.w / c.h >= 1.9 || (f.w >= 0.999 && f.h >= 0.999)) return; // już przycięty wzór: defaultFrame bierze cały obraz
         const box = detectFormulaAt(u.canvas, f.x + f.w / 2, f.y + f.h / 2);
         if (!box || box.w * c.w < 1.6 * box.h * c.h || box.h > 2 * f.h) return;
-        st.f = box; clampFrame(st.f, c); layout(u);
+        st.f = box; clampFrame(st.f, c); layout(u); fitToFrame(u);
     }
 
     /** Obszar strony PDF (ułamki obrazu) wyrenderowany w skali `scale` × viewport bazowy → canvas (białe tło). */
@@ -978,7 +979,7 @@
         if (st.hintKind === 'tap' || st.hintKind === 'pick') setHint(u, '');
         clearHints(u);
         st.f = box;
-        snapFrame(u);
+        snapFrame(u); fitToFrame(u);
         if (st.busy) { st.readId++; clearBusy(u); } // spóźniony wynik poprzedniego stuknięcia jest pomijany w doRead
         doRead(u);
     }
@@ -989,9 +990,32 @@
         clearTimeout(st.snapT); st.snapT = setTimeout(() => u.frame.classList.remove('is-snapping'), 260);
     }
 
+    const FIT_MS = 300;
+    /** Po dociągnięciu ramki do wzoru na zdjęciu/stronie: widok płynnie dojeżdża tak, żeby mała ramka była czytelna (jak w Photomath).
+     * Startuje po dojeździe ramki (is-snapping), przybliżenie w skali logarytmicznej (równe tempo); dotyk albo kółko przerywa. */
+    function fitToFrame(/** @type {NonNullable<typeof ui>} */ u) {
+        if (!zoomable()) return;
+        const from = st.view, to = win.MATM0_SCANVIEW.fitView(from, viewBase(u), st.f), my = ++st.fitGen;
+        if (to === from) return;
+        if (reduceMotion()) { setView(u, to); return; }
+        const run = () => {
+            if (my !== st.fitGen || !u.dlg.open) return;
+            const t0 = performance.now();
+            const step = (/** @type {number} */ now) => {
+                if (my !== st.fitGen || !u.dlg.open) return;
+                const k = Math.min(1, (now - t0) / FIT_MS), e = 1 - Math.pow(1 - k, 3);
+                if (k >= 1) { setView(u, to); return; }
+                st.view = { z: from.z * Math.pow(to.z / from.z, e), px: from.px + (to.px - from.px) * e, py: from.py + (to.py - from.py) * e };
+                layout(u); requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        };
+        if (u.frame.classList.contains('is-snapping')) setTimeout(run, 260); else run();
+    }
+
     /** Wspólne wejście dla każdego źródła (zdjęcie, później kamera i PDF). */
     function useSource(/** @type {NonNullable<typeof ui>} */ u, /** @type {NonNullable<typeof st.source>} */ src, /** @type {{hints?: boolean}} */ opts = {}) {
-        st.source = src; st.readId++; st.manualFrame = false; clearBusy(u);
+        st.source = src; st.readId++; st.fitGen++; st.manualFrame = false; clearBusy(u);
         u.error.hidden = true; u.empty.hidden = true; u.canvas.hidden = src.el !== u.canvas; u.video.hidden = u.preview.hidden = src.el !== u.video; u.frame.hidden = false;
         u.read.disabled = false;
         st.view = { z: 1, px: 0, py: 0 }; dropSharp(u);
@@ -1175,6 +1199,7 @@
         const local = (/** @type {number} */ x, /** @type {number} */ y) => { const r = u.stage.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
         const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
         u.stage.addEventListener('pointerdown', (e) => {
+            st.fitGen++; // ręka przejmuje widok
             if (!zoomable() || (e.button !== 0 && e.pointerType === 'mouse')) return;
             const onFrame = !!(/** @type {HTMLElement} */ (e.target).closest('.scanner-frame')), onHandle = !!(/** @type {HTMLElement} */ (e.target).closest('.scanner-handle'));
             if (st.hintKind === 'tap') setHint(u, ''); // „Tu nie ma wzoru” znika przy następnym dotknięciu
@@ -1208,6 +1233,7 @@
         u.stage.addEventListener('pointerup', lift); u.stage.addEventListener('pointercancel', lift);
         st.resetGestures = () => { pts.clear(); pinch = null; st.touching = false; if (drag) { drag = null; hideLoupe(u); } };
         u.stage.addEventListener('wheel', (e) => {
+            st.fitGen++;
             if (!zoomable()) return;
             e.preventDefault();
             const m = local(e.clientX, e.clientY), dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
