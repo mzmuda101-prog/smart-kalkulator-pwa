@@ -1,17 +1,23 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.52)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.54)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
-## Nowe (2026-12-02, v1.06.51–52): oficjalny NumberFlow (Vanilla JS, MIT, offline) + naprawa `uprość √8985`
-- **Oficjalny `number-flow@0.6.2` (MIT, 100 % offline):**
+## Nowe (2026-12-02, v1.06.51–54): oficjalny NumberFlow (Vanilla JS, MIT, offline), naprawa `2√22` i spłaszczone „Kroki ›” pod wynikiem
+- **Spłaszczone „Kroki ›” / „Rozpisz ›” pod wynikiem po prawej (v1.06.54):**
+  - `#calcExplainTip` wyjęty z poziomej linii `.calc-result-row` bezpośrednio do `.calc-display` (prawy dolny róg pod wynikiem, identycznie na telefonie, tablecie i desktopie) — wzór i wynik odzyskały pełną szerokość bez spychania przycisku w lewo.
+  - Smukła pigułka 20 px z subtelnym `›` w CSS `::before` (`textContent` zostaje `'Kroki'` / `'Rozpisz'`), powiększoną niewidoczną strefą dotyku `≥ 44 px` (`::after` przy `pointer: coarse`), sprzężeniem `:active` (`scale(0.96)`), hoverem tylko w `@media (hover: hover) and (pointer: fine)` i zerowym skokiem wysokości wyświetlacza/klawiatury (także na niskim iPhone SE 375×667 i desktopie dzięki `--number-flow-mask-height: 0.14em` i zrównoważeniu górnego/dolnego paddingu).
+- **Uproszczenie `renderCalcResult` i obsługa `a√b` (v1.06.53):**
+  - `js/nf-bridge.js` parsuje `a√b` (`2√2`, `2√22`, `2√222`) w oficjalnym `<number-flow>` i usunięto stary fallback `_renderFlow` z `renderCalcResult` (koniec kurczenia czcionki po kasowaniu `2√222 → 2√22` i płynne `2√2 ↔ √85`).
+- **Oficjalny `number-flow@0.6.2` (MIT, 100 % offline, v1.06.51–52):**
   - `js/vendor/number-flow.js`: lokalna paczka oficjalnego `<number-flow>` (z zamkniętym Shadow DOM `mode: "closed"`, żeby `el.textContent` i testy Playwright widziały wyłącznie czysty wynik w nie-slotowanym light DOM, przy zachowaniu `::part(group)`).
-  - `js/nf-bridge.js` (`// @ts-check`): jedno źródło prawdy parsujące polskie zapisy (`1 234,50 zł`, `− 7 000,00 zł`, `106 881,666667`, `√89`, `√898`, `√8985`) do formatu `Data` oficjalnego NumberFlow, skalujące czas z `--nf-base-ms` (`430 ms` w kalkulatorze, `520 ms` w Notatniku/„Łącznie” od v1.06.52) i globalnego `--nf-speed: 1`, oraz przesuwające sąsiadów (`Kroki`, `Rozpisz`, `≈`) tą samą sprężyną `linear(...)`.
+  - `js/nf-bridge.js` (`// @ts-check`): jedno źródło prawdy parsujące polskie zapisy (`1 234,50 zł`, `− 7 000,00 zł`, `106 881,666667`, `√89`, `√898`, `√8985`, `2√222`) do formatu `Data` oficjalnego NumberFlow, skalujące czas z `--nf-base-ms` (`430 ms` w kalkulatorze, `520 ms` w Notatniku/„Łącznie” od v1.06.52) i globalnego `--nf-speed: 1`, oraz przesuwające sąsiada `≈` tą samą sprężyną `linear(...)`.
   - **Na później (Mateusz):** opcjonalny wybór tempa animacji w Ustawieniach z sensownymi progami (np. Spokojne / Normalne / Szybkie, bez pełnego dowolnego suwaka) podpięty pod jedno `--nf-speed`.
   - **Kalkulator, Notatnik i „Łącznie”:** chipy Notatnika aktualizowane w miejscu (bez niszczenia DOM przy każdym znaku), `#npTotalVal` bez `data-nf-w` / `flowWidth` (zero podwójnego toczenia i zero ucinania pierwszej cyfry przy `!`), zweryfikowane wizualnie klatka po klatce na mobilnym viewporcie.
 - **Naprawa błędu matematycznego (`app.js` `_normalizeResultFlat`):** `uprość √8985` nie zjada już znaku `√` (wcześniej grupowanie tysięcy zdejmowało wszystko poza cyframi i robiło z `√8985` błędne `8 985`).
-- **Skill i etap na przyszłość (decyzja Mateusza):**
+- **Skille i etap na przyszłość (decyzja Mateusza):**
   - W `~/.skills-archive/ui-patterns/number-flow/SKILL.md` zapisano pełny wzorzec offline `<number-flow>` oraz 6 zasad do późniejszego napisania **własnego, czystego silnika NumberFlow od zera** (gdy zechcemy dodać animacje wykraczające poza Vanilla `number-flow`, bez powtarzania pułapek ze starego posklejanego kodu).
+  - W `~/.agents/skills/karpathy-guidelines/SKILL.md` dopisano **Two-Patch Stop Rule** (zatrzymaj się po 2 łatkach i sprawdź, czy nie uprościć / nie usunąć zbędnej warstwy).
 
 ## Nowe (2026-12-01, v1.06.39): poprawki NumberFlow po nagraniach iPhone 60 kl./s (Notatnik + Kalkulator)
 - **`app.js` + `styles.css`:**

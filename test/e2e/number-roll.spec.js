@@ -127,21 +127,21 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   await H.setExpression(page, '65*8 zł');
   await expect(page.locator('#calcResult')).toHaveText(/^520,00\s*zł$/);
 
-  // 3. Regresja nagrania 2026-12-02: uprość √89 → √898 → √8985 zachowuje „√”, toczy cyfry i przesuwa przycisk „Kroki”
+  // 3. Regresja nagrania 2026-12-02: uprość √89 → √898 → √8985 zachowuje „√”, toczy cyfry, a „Kroki” stoi stabilnie pod wynikiem po prawej
   await H.setExpression(page, 'uprość √89');
   await expect(page.locator('#calcResult')).toHaveText('√89');
   await expect(page.locator('#calcExplainTip')).toBeVisible();
   await page.waitForTimeout(720);
-  await page.evaluate(() => {
-    window.__krokiMoved = 0;
-    const tip = document.getElementById('calcExplainTip');
-    const orig = tip.animate.bind(tip);
-    tip.animate = function (kf, opt) { window.__krokiMoved++; return orig(kf, opt); };
-  });
+  const tipBefore = await page.locator('#calcExplainTip').boundingBox();
   const radStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, 'uprość √898'));
   await expect(page.locator('#calcResult')).toHaveText('√898');
   expect(radStarts.length).toBe(1);
-  expect(await page.evaluate(() => window.__krokiMoved)).toBeGreaterThan(0);
+  const [tipAfter, resAfter] = await Promise.all([
+    page.locator('#calcExplainTip').boundingBox(),
+    page.locator('#calcResult').boundingBox(),
+  ]);
+  expect(Math.abs((tipAfter.x + tipAfter.width) - (tipBefore.x + tipBefore.width))).toBeLessThanOrEqual(1);
+  expect(tipAfter.y).toBeGreaterThanOrEqual(resAfter.y + resAfter.height - 2);
   await H.setExpression(page, 'uprość √8985');
   await expect(page.locator('#calcResult')).toHaveText('√8985'); // znak √ NIE znika!
 

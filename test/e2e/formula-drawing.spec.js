@@ -80,9 +80,18 @@ test('wysoki wzór: okienko rośnie najwyżej o 56 px, klawisze oddają miejsce,
   await expect(page.locator('#calcResult')).toHaveText('e³');
   const scale = await page.locator('.calc-formula-ink').evaluate(el => +getComputedStyle(el).getPropertyValue('--fx-scale'));
   if (await page.evaluate(() => innerWidth < 640)) expect(scale).toBeGreaterThanOrEqual(0.95); // próg 4 px przeciw bujaniu okienka
-  // rysunek kończy się przed wynikiem i „Kroki”
-  const [f, tip] = await Promise.all([formula(page).boundingBox(), page.locator('#calcExplainTip').boundingBox()]);
-  expect(f.x + f.width).toBeLessThanOrEqual(tip.x);
+  // rysunek kończy się przed wynikiem, a „Kroki” stoi spłaszczone pod wynikiem po prawej (bez nachodzenia)
+  const [f, res, row, tip, disp] = await Promise.all([
+    formula(page).boundingBox(),
+    page.locator('#calcResult').boundingBox(),
+    page.locator('.calc-result-row').boundingBox(),
+    page.locator('#calcExplainTip').boundingBox(),
+    page.locator('.calc-display').boundingBox(),
+  ]);
+  expect(f.x + f.width).toBeLessThanOrEqual(res.x);
+  expect(tip.y).toBeGreaterThanOrEqual(res.y + res.height - 2);
+  expect(tip.y + tip.height).toBeLessThanOrEqual(disp.y + disp.height + 1);
+  expect(Math.abs((tip.x + tip.width) - (row.x + row.width))).toBeLessThanOrEqual(4);
   // wzór usunięty → okienko wraca
   await type(page, '2+2');
   await page.waitForTimeout(600);

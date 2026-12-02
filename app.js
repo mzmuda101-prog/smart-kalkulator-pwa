@@ -2972,7 +2972,7 @@
                 var exprMaxLines = df.resultWrapExprMaxLines != null ? df.resultWrapExprMaxLines : 2;
                 var rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
                 var linePx = Math.ceil(wrapExprRem * rootFs * 1.3);
-                display.style.paddingBottom = padBottom + 'px';
+                display.style.setProperty('--calc-display-pad-bottom', padBottom + 'px');
                 display.style.setProperty('--calc-expr-font', wrapExprRem + 'rem');
                 display.style.setProperty('--calc-expr-min-rem', wrapExprMinRem + 'rem');
                 display.style.setProperty('--calc-expr-wrap-lines', String(exprMaxLines));
@@ -2980,7 +2980,7 @@
                 display.style.setProperty('--calc-expr-min', Math.min(t.exprMinHeight != null ? t.exprMinHeight : 44, linePx) + 'px');
                 _syncResultRowStable(display);
             } else {
-                display.style.removeProperty('padding-bottom');
+                display.style.removeProperty('--calc-display-pad-bottom');
                 display.style.removeProperty('--calc-expr-font');
                 display.style.removeProperty('--calc-expr-min-rem');
                 display.style.removeProperty('--calc-expr-wrap-lines');
@@ -4256,6 +4256,7 @@
             if (key === _calcExplainKey) return;
             _calcExplainKey = key;
             _calcStepsExplain = explain && explain.steps ? explain : null;
+            var disp = calcExplain.closest('.calc-display');
             if (calcExplainTip) {
                 calcExplainTip.classList.toggle('is-steps', !!_calcStepsExplain);
                 calcExplainTip.textContent = _calcStepsExplain ? 'Kroki' : 'Rozpisz';
@@ -4265,6 +4266,7 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { delete calcExplainTip.dataset.eq; calcExplainTip.hidden = false; }
+                if (disp) { disp.classList.add('has-steps-tip'); disp.classList.remove('has-breakdown-tip'); }
                 _scheduleAssistLayout(true);
                 return;
             }
@@ -4272,9 +4274,11 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { calcExplainTip.hidden = true; delete calcExplainTip.dataset.eq; }
+                if (disp) { disp.classList.remove('has-steps-tip', 'has-breakdown-tip'); }
                 _scheduleAssistLayout(true);
                 return;
             }
+            if (disp) { disp.classList.remove('has-steps-tip'); disp.classList.add('has-breakdown-tip'); }
             // Telefon: ekranik nie ma miejsca na wiersze — przycisk „Rozpisz” obok wyniku
             // otwiera ten sam dymek co ≈ (cursor-hint, linie rozdzielone „/|”).
             if (calcExplainTip) {
@@ -4353,9 +4357,10 @@
         var _flowLastReal = ''; // [EN] ostatni wynik inny niż „—”/„0” (baza toczenia po „—”)
         var _skipNextFlow = false; // [EN] wczytanie niezwiązanego wpisu (np. z Historii) — czysta podmiana bez toczenia
         function _calcResultSiblings() {
+            // [EN] #calcExplainTip stoi już na stałe pod wynikiem po prawej (bez poziomego FLIP);
+            //      w linii wyniku pływa tylko znak ≈ tuż przed liczbą.
             var arr = [];
             if (calcApprox) arr.push(calcApprox);
-            if (calcExplainTip) arr.push(calcExplainTip);
             return arr;
         }
         function renderCalcResult(prev, next) {
