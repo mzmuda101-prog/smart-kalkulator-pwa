@@ -161,7 +161,8 @@
         /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
         touching: false, // palec trzyma ramkę/uchwyt
-        focusAt: 0, camInfo: '', shotInfo: '', // ostatnia prośba o ostrzenie; ?debug=1: możliwości aparatu i źródło zdjęcia „Zrób”
+        camInfo: '', shotInfo: '', // ?debug=1: możliwości aparatu i źródło zdjęcia „Zrób”
+        // celowo bez applyConstraints(focusMode) w podglądzie: przełączanie trybu restartowało autofokus i Samsung M21 nie łapał ostrości (v1.06.64)
         frozen: false, caughtId: 0, blurAt: 0, // karta złapanego wzoru: podgląd stoi; znacznik karty (spóźniony rysunek); czas ostatniego sprawdzenia ostrości
         /** @type {boolean|null} */ stillSharp: null, detected: false, /** @type {any[]} */ stillBuf: [], // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
@@ -369,7 +370,6 @@
                 const f = st.snapRect || st.f, bw = f.w * W, bh = f.h * H;
                 if (stats) stats.blur = (stats.blur || 0) + 1;
                 st.stillSharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: cross.x * W - bw / 2, y: cross.y * H - bh / 2, w: bw, h: bh }, Math.min(1, 512 / Math.max(bw, bh)))) >= win.MATM0_FIMG.BLUR_MIN;
-                if (!st.stillSharp) refocus(cross);
             }
             sharp = st.stillSharp;
         }
@@ -452,7 +452,6 @@
     }
 
     const PHOTO_MS = 3000, PHOTO_MAX = 2560; // limit czasu takePhoto (stare Androidy ostrzą ~1–2 s) i dłuższy bok zdjęcia na scenie
-    const REFOCUS_MS = 3000, REFOCUS_BACK_MS = 1500; // najwyżej jedna prośba o ostrzenie na tyle ms; po tylu ms z „single-shot” z powrotem ciągła
     const withTimeout = (/** @type {Promise<any>} */ p, /** @type {number} */ ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('limit czasu')), ms))]);
 
     /** ?debug=1: co aparat zgłasza (sprawdzanie telefonów Mateusza). @param {MediaStreamTrack} track @param {any} caps */
@@ -463,27 +462,6 @@
         return 'Aparat: ' + s.width + 'x' + s.height + ', focusMode=' + ((c.focusMode || []).join(',') || 'brak') + ' (teraz ' + (s.focusMode || '?') + ')'
             + ', pointsOfInterest=' + (sup.pointsOfInterest ? 'tak' : 'nie') + ', focusDistance=' + rng(c.focusDistance) + ', zoom=' + rng(c.zoom)
             + ', takePhoto=' + ('ImageCapture' in win ? 'tak' : 'nie');
-    }
-
-    /** Długo rozmyte pod krzyżykiem: prośba o ponowne ostrzenie w punkcie krzyżyka (Android; iPhone nie zgłasza focusMode = nic). */
-    function refocus(/** @type {{x:number,y:number}} */ cross) {
-        const track = st.stream && st.stream.getVideoTracks()[0];
-        const caps = /** @type {any} */ (track && track.getCapabilities ? track.getCapabilities() : null);
-        const modes = (caps && caps.focusMode) || [];
-        const mode = modes.includes('single-shot') ? 'single-shot' : modes.includes('continuous') ? 'continuous' : '';
-        if (!track || !mode || performance.now() - st.focusAt < REFOCUS_MS) return;
-        st.focusAt = performance.now();
-        const my = st.camId, md = /** @type {any} */ (win.navigator.mediaDevices), sup = md.getSupportedConstraints ? md.getSupportedConstraints() : {};
-        const cl = (/** @type {number} */ n) => Math.min(1, Math.max(0, n));
-        /** @type {any} */ const c = { focusMode: mode };
-        if (sup.pointsOfInterest) c.pointsOfInterest = [{ x: cl(cross.x), y: cl(cross.y) }];
-        // zestaw „advanced” niespełnialny w całości jest pomijany: bez punktu też ma przejść sam tryb
-        track.applyConstraints({ advanced: c.pointsOfInterest ? [c, { focusMode: mode }] : [c] }).then(() => {
-            // „single-shot” trzyma ostrość po jednym ustawieniu: po chwili wraca ciągła, żeby ruch telefonu znów ostrzył
-            if (mode === 'single-shot' && modes.includes('continuous')) setTimeout(() => {
-                if (my === st.camId && track.readyState === 'live') track.applyConstraints({ advanced: [/** @type {any} */ ({ focusMode: 'continuous' })] }).catch(() => {});
-            }, REFOCUS_BACK_MS);
-        }).catch(() => {});
     }
 
     /** Miniatura jasności fragmentu obrazu (48x48). @param {CanvasImageSource} src */

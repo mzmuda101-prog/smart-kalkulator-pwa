@@ -704,24 +704,13 @@ test.describe('aparat Androida (atrapa)', () => {
     });
   }
 
-  test('rozmyty obraz pod krzyżykiem: prośba o ostrzenie w punkcie krzyżyka, najwyżej raz na 3 s; bez focusMode nic', async ({ page }, testInfo) => {
+  // regresja v1.06.64 (Samsung M21): przełączanie focusMode restartowało autofokus i podgląd nigdy się nie wyostrzał
+  test('rozmyty obraz, aparat z focusMode: podgląd nie rusza ustawień ostrości', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
     await page.addInitScript(fakeCamera, { auto: true, blur: 6, caps: { focusMode: ['continuous', 'single-shot'] } });
     await openScanner(page);
-    await expect.poll(() => page.evaluate(() => window.__applied.length), { timeout: 5000 }).toBeGreaterThan(0);
-    const first = await page.evaluate(() => window.__applied[0].advanced[0]);
-    expect(first.focusMode).toBe('single-shot');
-    if (first.pointsOfInterest) { expect(Math.abs(first.pointsOfInterest[0].x - 0.5)).toBeLessThan(0.1); expect(Math.abs(first.pointsOfInterest[0].y - 0.5)).toBeLessThan(0.1); }
-    await page.waitForTimeout(2000); // po 1,5 s powrót do ciągłej, ale nie druga prośba
-    const modes = await page.evaluate(() => window.__applied.map((a) => a.advanced[0].focusMode));
-    expect(modes).toEqual(['single-shot', 'continuous']);
-  });
-
-  test('rozmyty obraz, aparat bez focusMode: żadnych applyConstraints', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
-    await page.addInitScript(fakeCamera, { auto: true, blur: 6, caps: {} });
-    await openScanner(page);
     await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 6000 });
+    await page.waitForTimeout(3500); // dawniej prośba szła co 3 s
     expect(await page.evaluate(() => window.__applied.length)).toBe(0);
   });
 });
