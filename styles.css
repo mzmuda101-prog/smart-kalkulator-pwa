@@ -1182,6 +1182,11 @@
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula.has-caret-end .calc-formula-ink::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.1em; margin-inline-start: 2px; vertical-align: middle; background: var(--primary); border-radius: 1px; animation: calcCaretBlink 1s steps(1) infinite; }
         @keyframes calcCaretBlink { 50% { opacity: 0; } }
+        /* [EN] wydanie 2: kursor w rysunku — wysokość kawałka, w którym stoi (mianownik niski, za ułamkiem wysoki) */
+        .calc-caret { position: absolute; inline-size: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; animation: calcCaretBlink 1s steps(1) 0.5s infinite; }
+        .calc-caret[hidden] { display: none; }
+        .calc-display:not(.is-drawn) .calc-caret { display: none; }
+        @media (prefers-reduced-motion: reduce) { .calc-caret { animation: none; } }
         @media (prefers-reduced-motion: reduce) { .calc-formula.has-caret-end .calc-formula-ink::after { animation: none; } }
         body.calc-sentence .calc-formula { display: none; } /* tryb „Zdanie” bez zmian */
         body.calc-sentence .calc-display.is-drawn .calc-expression { color: inherit !important; caret-color: var(--primary); opacity: 1; }

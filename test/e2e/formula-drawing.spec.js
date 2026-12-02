@@ -283,11 +283,9 @@ test('kursor przed samymi domknięciami „)” liczy się jako koniec — rysun
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); const n = el.value.length - 1; el.setSelectionRange(n, n); el.dispatchEvent(new Event('select')); });
   await page.waitForTimeout(150);
   expect(await isDrawn(page)).toBe(true);
-  expect(await page.evaluate(() => document.getElementById('calcFormula').classList.contains('has-caret-end'))).toBe(true);
-  // w środku (przed „/”) nadal tekst
-  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setSelectionRange(5, 5); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(150);
-  expect(await isDrawn(page)).toBe(false);
+  // wydanie 2: kreska w rysunku (nie doklejona na końcu) — widać, że pisze się w mianowniku
+  expect(await page.evaluate(() => { const c = document.querySelector('#calcFormula .calc-caret'); return !!c && !c.hidden; })).toBe(true);
+  expect(await page.evaluate(() => document.getElementById('calcFormula').classList.contains('has-caret-end'))).toBe(false);
 });
 
 test('przy rysunku pole jest całkiem niewidoczne (iOS nie rysuje zaznaczenia □ na rysunku)', async ({ page }) => {
@@ -330,4 +328,87 @@ test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez sy
   await page.locator('#calcExpr').tap();
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
   await expect(page.locator('#calcExpr')).toBeFocused();
+});
+
+// ===== Wydanie 2 ekranika: kursor w rysunku (plan 2026-12-02-ekranik-wydanie-2-kursor) =====
+async function caretAt(page, s, e = s) {
+  await page.evaluate(([a, b]) => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(a, b); el.dispatchEvent(new Event('select')); }, [s, e]);
+  await page.waitForTimeout(200);
+}
+const caretBox = (page) => page.evaluate(() => {
+  const c = document.querySelector('#calcFormula .calc-caret');
+  if (!c || c.hidden || !c.getClientRects().length) return null;
+  const b = c.getBoundingClientRect(); return { x: b.left + b.width / 2, top: b.top, h: b.height };
+});
+const atBox = (page, r) => page.evaluate((r) => {
+  const el = document.querySelector('#calcFormula [data-at="' + r + '"]');
+  if (!el) return null;
+  let a = el.getBoundingClientRect(), L = a.left, R = a.right, T = a.top, B = a.bottom;
+  el.querySelectorAll('*').forEach(x => { const q = x.getBoundingClientRect(); if (q.width || q.height) { L = Math.min(L, q.left); R = Math.max(R, q.right); T = Math.min(T, q.top); B = Math.max(B, q.bottom); } });
+  return { l: L, r: R, t: T, b: B, h: B - T };
+}, r);
+
+test('kursor przed „)” stoi w mianowniku, za „)” — za całym ułamkiem (nagranie 17:40)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(526)/(654)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 10);
+  expect(await isDrawn(page)).toBe(true);
+  const inDen = await caretBox(page), den = await atBox(page, '7-10'), all = await atBox(page, '0-11');
+  expect(inDen).not.toBeNull();
+  expect(Math.abs(inDen.x - den.r)).toBeLessThanOrEqual(4);
+  expect(inDen.top).toBeGreaterThanOrEqual(den.t - 3); // w dolnej części — przy mianowniku
+  expect(inDen.h).toBeLessThan(all.h * 0.75);
+  await caretAt(page, 11);
+  const after = await caretBox(page);
+  expect(after).not.toBeNull();
+  expect(after.h).toBeGreaterThan(all.h * 0.75); // wysokość całego ułamka — widać, że pisze się poza nim
+});
+
+test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(546)/(7)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 3);
+  expect(await isDrawn(page)).toBe(true);
+  const c = await caretBox(page), n = await atBox(page, '1-4');
+  expect(c.x).toBeGreaterThan(n.l + 3);
+  expect(c.x).toBeLessThan(n.r - 3);
+  await type(page, '(□)/(7)');
+  await caretAt(page, 1, 2);
+  expect(await isDrawn(page)).toBe(true);
+  expect(await caretBox(page)).toBeNull();
+  await expect(page.locator('#calcFormula .calc-slot--active')).toHaveCount(1);
+});
+
+test('kursor w nagłówku granicy (poza rysowanym ciałem) → tekst; zaznaczenie kilku znaków → tekst', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, 'lim n→∞ (2n+1)/(6n+5)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 2);
+  expect(await isDrawn(page)).toBe(false);
+  await caretAt(page, 12);
+  expect(await isDrawn(page)).toBe(true);
+  await caretAt(page, 9, 14);
+  expect(await isDrawn(page)).toBe(false);
+});
+
+test('ustawienie „pokazuj zapis tekstowy przy poprawianiu”: kursor w środku = tekst', async ({ page }) => {
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
+    s.calcTextWhileEditing = true; localStorage.setItem('matm0_settings', JSON.stringify(s));
+  });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(546)/(7)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 3);
+  expect(await isDrawn(page)).toBe(false);
+  await caretAt(page, 8); // przed samym „)” — nadal rysunek, kreska w mianowniku
+  expect(await isDrawn(page)).toBe(true);
+  const c = await caretBox(page), d = await atBox(page, '7-8');
+  expect(Math.abs(c.x - d.r)).toBeLessThanOrEqual(4);
 });

@@ -76,6 +76,7 @@
                         standardLiveHintDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         standardAutocomplete: false, // T4-16: lista podpowiedzi Standard
                         suggestOnEmpty: true, // T4-19: fuzzy gdy brak wyniku — domyślnie ON od v1.02.81
+                        calcTextWhileEditing: false, // [EN] wydanie 2 ekranika: true = kursor w środku wzoru pokazuje tekst (jak v1.07.0x)
                         equalsOpensSteps: false, // [EN] „=” przy zadaniach z krokami: wynik do pola jak w kalkulatorze; true = od razu kroki (dawne zachowanie, v1.06.08)
                         suggestOnEmptyDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         currencyCompactSymbols: true, // T4-20: $ € zamiast kodów ISO
@@ -373,6 +374,7 @@
                     if (typeof stObj.standardAutocomplete === 'boolean') STATE.settings.standardAutocomplete = stObj.standardAutocomplete;
                     if (typeof stObj.suggestOnEmpty === 'boolean') STATE.settings.suggestOnEmpty = stObj.suggestOnEmpty;
                     if (typeof stObj.equalsOpensSteps === 'boolean') STATE.settings.equalsOpensSteps = stObj.equalsOpensSteps;
+                    if (typeof stObj.calcTextWhileEditing === 'boolean') STATE.settings.calcTextWhileEditing = stObj.calcTextWhileEditing;
                     // [EN] Migracja T4-19 (v1.02.81): do v1.02.80 opcja była domyślnie OFF i zapisywała się
                     //      jako false u KAŻDEGO, kto ruszył cokolwiek w ⚙️ — sama zmiana domyślnej by ich ominęła.
                     //      Podnosimy ją raz; świadome wyłączenie PO migracji zostaje (znacznik już zapisany).
@@ -4573,9 +4575,70 @@
             if (document.body.classList.contains('calc-sentence')) return false; // [EN] tryb „Zdanie” bez rysunku (CSS go chowa)
             if (document.activeElement !== calcExpr) return true;
             var v = calcExpr.value, s = calcExpr.selectionStart, e = calcExpr.selectionEnd;
-            if (_calcCaretAtEnd(v, s, e)) return true;
+            if (s === v.length && e === v.length) return true;
             var FK = window.MATM0_FKEYS;
-            return !!(FK && FK.activeSlotIndex(v, s, e) >= 0);
+            if (FK && FK.activeSlotIndex(v, s, e) >= 0) return true;
+            if (s !== e) return false; // [EN] zaznaczenie kilku znaków — tekst
+            // [EN] wydanie 2: kursor w rysunku, gdy wiadomo, gdzie go narysować (zakresy data-at); ustawienie → tylko przed domknięciami
+            var cover = _calcFormulaCover();
+            if (!cover) return _calcCaretAtEnd(v, s, e);
+            if (STATE.settings && STATE.settings.calcTextWhileEditing) return _calcCaretAtEnd(v, s, e);
+            return (s >= cover[0] && s <= cover[1]) || _calcCaretAtEnd(v, s, e);
+        }
+        // [EN] [najmniejszy początek, największy koniec] zakresów data-at w rysunku; null = rysunek bez mapowania
+        function _calcFormulaCover() {
+            var els = calcFormula ? calcFormula.querySelectorAll('[data-at]') : [];
+            if (!els.length) return null;
+            var a = Infinity, b = -Infinity;
+            for (var i = 0; i < els.length; i++) { var r = els[i].getAttribute('data-at').split('-'); a = Math.min(a, +r[0]); b = Math.max(b, +r[1]); }
+            return [a, b];
+        }
+        // [EN] prostokąt elementu rysunku razem z dziećmi (MathLive przesuwa części ułamka względem rodzica)
+        function _calcInkRect(el) {
+            var q = el.getBoundingClientRect(), L = q.left, R = q.right, T = q.top, B = q.bottom;
+            var all = el.querySelectorAll('*');
+            for (var i = 0; i < all.length; i++) {
+                var r = all[i].getBoundingClientRect();
+                if (!r.width && !r.height) continue;
+                L = Math.min(L, r.left); R = Math.max(R, r.right); T = Math.min(T, r.top); B = Math.max(B, r.bottom);
+            }
+            return { left: L, right: R, top: T, bottom: B };
+        }
+        // [EN] gdzie w rysunku stoi pozycja pos pola: w liczbie — między cyframi; na granicy — kawałek najszerszy (koniec przed początkiem),
+        //      więc „(654|)” = przy mianowniku, „(654)|” = za całym ułamkiem (nagranie 2026-12-02 17:40)
+        function _calcCaretSpot(pos) {
+            var els = calcFormula.querySelectorAll('[data-at]'), best = null, bestRank = null;
+            for (var i = 0; i < els.length; i++) {
+                var r = els[i].getAttribute('data-at').split('-'), a = +r[0], b = +r[1], size = b - a;
+                var leaf = !els[i].querySelector('[data-at]'), rank, side;
+                if (leaf && a < pos && pos < b) { rank = [0, 0]; side = (pos - a) / size; }
+                else if (b === pos) { rank = [1, -size]; side = 1; }
+                else if (a === pos) { rank = [2, -size]; side = 0; }
+                else { rank = [3, Math.min(Math.abs(pos - a), Math.abs(pos - b))]; side = Math.abs(pos - a) <= Math.abs(pos - b) ? 0 : 1; }
+                if (!bestRank || rank[0] < bestRank[0] || (rank[0] === bestRank[0] && rank[1] < bestRank[1])) { best = { el: els[i], side: side }; bestRank = rank; }
+            }
+            if (!best) return null;
+            var q = _calcInkRect(best.el);
+            return { x: q.left + (q.right - q.left) * best.side, top: q.top, bottom: q.bottom };
+        }
+        function _placeCalcCaret(on) {
+            if (!calcFormula) return;
+            var c = calcFormula.querySelector('.calc-caret');
+            var v = calcExpr ? calcExpr.value : '', s = calcExpr ? calcExpr.selectionStart : null;
+            var FK = window.MATM0_FKEYS;
+            var want = on && document.activeElement === calcExpr && s === calcExpr.selectionEnd && s != null &&
+                !(FK && FK.activeSlotIndex(v, s, s) >= 0) && !!_calcFormulaCover();
+            var spot = want ? _calcCaretSpot(s) : null;
+            if (!spot) { if (c) c.hidden = true; return false; }
+            if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
+            var fr = calcFormula.getBoundingClientRect();
+            var h = Math.max(14, spot.bottom - spot.top);
+            c.style.left = Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1) + 'px';
+            c.style.top = Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2) + 'px';
+            c.style.height = Math.round(h) + 'px';
+            c.hidden = false;
+            c.classList.remove('is-moving'); void c.offsetWidth; c.classList.add('is-moving'); // [EN] w ruchu bez migania (jak w polu tekstowym)
+            return true;
         }
         // [EN] „Koniec” = za ostatnim znakiem albo przed samymi domknięciami — pisanie w mianowniku „(6|)” nie przeskakuje na tekst
         function _calcCaretAtEnd(v, s, e) { return s === e && s != null && /^[)\]}]*$/.test(v.slice(s)); }
@@ -4588,7 +4651,8 @@
             var cs = calcExpr ? calcExpr.selectionStart : null;
             var endCaret = on && document.activeElement === calcExpr && _calcCaretAtEnd(v, cs, calcExpr.selectionEnd) &&
                 !(FK && FK.activeSlotIndex(v, cs, cs) >= 0);
-            calcFormula.classList.toggle('has-caret-end', endCaret);
+            var drawnCaret = _placeCalcCaret(on);
+            calcFormula.classList.toggle('has-caret-end', endCaret && !drawnCaret); // [EN] kreska na końcu tylko bez mapowania
             if (on) _fitCalcFormula();
         }
         function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; skala do 0,5×, dalej przewijanie w poziomie do końca
@@ -4602,6 +4666,7 @@
             calcFormula.style.setProperty('--fx-ink-w', Math.ceil(w * s) + 'px'); // [EN] szerokość do przewijania (transform nie liczy się do układu)
             // [EN] widoczne miejsce pisania: aktywne okienko □, a bez niego koniec zapisu
             var slot = calcFormula.querySelector('.calc-slot--active');
+            if (!slot) { var cr = calcFormula.querySelector('.calc-caret'); if (cr && !cr.hidden) _placeCalcCaret(true); slot = cr && !cr.hidden ? cr : null; }
             if (!slot) { calcFormula.scrollLeft = calcFormula.scrollWidth; return; }
             var fr = calcFormula.getBoundingClientRect(), sr = slot.getBoundingClientRect(), pad = 16;
             if (sr.left < fr.left + pad) calcFormula.scrollLeft += sr.left - fr.left - pad;
@@ -4610,7 +4675,7 @@
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
             var slotIdx = raw ? _fkActiveSlotIdx(raw) : -1;
-            var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx) : null;
+            var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
             if (latex === _fxLatex) return;
             _fxLatex = latex;
             if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
