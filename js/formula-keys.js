@@ -303,7 +303,8 @@
         /\(□\)\//g,
         /\/\(□\)/g,
         /\^\(□\)/g,
-        /(?:[a-zA-Z0-9_]+(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
+        // [EN] tylko prawdziwe nazwy funkcji z klawiszy — „458(□)”, „2n(□)” to mnożenie, nie funkcja (nagranie 2026-12-02)
+        /(?:(?:arcsin|arccos|arctg|sinh|cosh|tanh|sin|cos|ctg|tg|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|sum)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
         /\(□\)/g,
     ];
 

@@ -226,6 +226,15 @@ const c5 = K.smartBackspace('2+lim n→∞ □', 11, 11);
 ok('⌫ za pustym lim usuwa szablon, zostawia 2+', c5.value === '2+' && c5.selStart === 2, c5);
 const c6 = K.smartBackspace('log_□(□)', 4, 5);
 ok('⌫ na pustym log_□(□) usuwa cały szablon', c6.value === '' && c6.selStart === 0, c6);
+// nagranie 2026-12-02 17:34: ⌫ w pustym (□) za liczbą kasował też liczbę („458(□)” brane za funkcję „458”)
+const c7 = K.smartBackspace('(546)/(458(□))', 11, 12);
+ok('⌫ w pustym (□) za liczbą usuwa tylko (□), liczba zostaje', c7.value === '(546)/(458)' && c7.selStart === 10, c7);
+const c8 = K.smartBackspace('2n(□)', 3, 4);
+ok('⌫ w pustym (□) za literą usuwa tylko (□)', c8.value === '2n' && c8.selStart === 2, c8);
+for (const t of ['sin(□)', 'cos^2(□)', 'log_2(□)', 'arctg(□)', 'abs(□)', 'max(□; □)', '∛(□)']) {
+  const at = t.indexOf('□'), r = K.smartBackspace('3+' + t, at + 2, at + 3);
+  ok('⌫ na pustym ' + t + ' usuwa całą funkcję', r.value === '3+' && r.selStart === 2, r);
+}
 const rAdj = K.insertTemplate('(□)/(□)', 2, 2, { label: '7', ins: '7' });
 ok('insertTemplate z kursorem tuż za □ [2,2] też podmienia □', rAdj.value === '(7)/(□)' && rAdj.selStart === 2 && rAdj.selEnd === 2, rAdj);
 
