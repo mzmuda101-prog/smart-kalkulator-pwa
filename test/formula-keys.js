@@ -213,6 +213,19 @@ const b9 = K.smartBackspace('całka sqrt(□) od □ do □', 11, 12);
 ok('smartBackspace na całka sqrt(□) od □ do □ przywraca □', b9.value === 'całka □ od □ do □' && b9.selStart === 6 && b9.selEnd === 7, b9);
 const b10 = K.smartBackspace('(□)/(5)', 1, 2);
 ok('smartBackspace na (□)/(5) nie zostawia zepsutego /(5)', b10.value === '(5)', b10);
+// v1.06.69 (nagranie IMG_1324): ⌫ na □, za którym stoi treść, kasuje samo □ — nie cały szablon lim
+const c1 = K.smartBackspace('lim n→∞ □(n+2)/(2n+1)', 8, 9);
+ok('⌫ na □ przed treścią usuwa samo □ (lim zostaje)', c1.value === 'lim n→∞ (n+2)/(2n+1)' && c1.selStart === 8 && c1.selEnd === 8, c1);
+const c1b = K.smartBackspace('lim n→∞ □(n+2)', 9, 9);
+ok('⌫ z kursorem tuż za □ przed treścią usuwa samo □', c1b.value === 'lim n→∞ (n+2)' && c1b.selStart === 8, c1b);
+const c3 = K.smartBackspace('(□)/(□)', 5, 6);
+ok('⌫ w mianowniku całkiem pustego ułamka usuwa cały ułamek', c3.value === '' && c3.selStart === 0, c3);
+const c4 = K.smartBackspace('lim n→∞ □', 8, 9);
+ok('⌫ na całkiem pustym lim usuwa cały szablon', c4.value === '' && c4.selStart === 0, c4);
+const c5 = K.smartBackspace('2+lim n→∞ □', 11, 11);
+ok('⌫ za pustym lim usuwa szablon, zostawia 2+', c5.value === '2+' && c5.selStart === 2, c5);
+const c6 = K.smartBackspace('log_□(□)', 4, 5);
+ok('⌫ na pustym log_□(□) usuwa cały szablon', c6.value === '' && c6.selStart === 0, c6);
 const rAdj = K.insertTemplate('(□)/(□)', 2, 2, { label: '7', ins: '7' });
 ok('insertTemplate z kursorem tuż za □ [2,2] też podmienia □', rAdj.value === '(7)/(□)' && rAdj.selStart === 2 && rAdj.selEnd === 2, rAdj);
 

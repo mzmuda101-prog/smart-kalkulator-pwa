@@ -307,6 +307,9 @@
         /\(□\)/g,
     ];
 
+    // Treść zaraz za □ (cyfra, litera, nawias otwierający, funkcja) — nie separator, nie koniec.
+    const CONTENT_AFTER_RE = /^[0-9a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻπ∞(√∛∜|.,]/;
+
     /** Sprawdza, czy usunięcie wewnętrznego szablonu zostawiło pustą wnękę innego szablonu, gdzie trzeba przywrócić □.
      * @param {string} before @param {string} after @returns {boolean} */
     function _needsRestoredSlot(before, after) {
@@ -340,6 +343,9 @@
                     if (slotIdx >= mStart && slotIdx < mEnd) {
                         const before = v.slice(0, mStart);
                         const after = v.slice(mEnd);
+                        // [EN] szablon kończący się □, za którym stoi treść (lim n→∞ □(n+2)…), nie jest pusty —
+                        //      treść jest jego wnętrzem; kasujemy samo □ (nagranie IMG_1324: znikało całe lim)
+                        if (m[0].charAt(m[0].length - 1) === SLOT && CONTENT_AFTER_RE.test(after)) continue;
                         if (_needsRestoredSlot(before, after)) {
                             const restored = before + SLOT + after;
                             return { value: restored, selStart: mStart, selEnd: mStart + 1 };
