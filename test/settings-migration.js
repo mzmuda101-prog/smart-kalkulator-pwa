@@ -120,19 +120,19 @@ function reload(stored) {
     check('stary zapis calcFormulaRoomAlways pominięty', 'calcFormulaRoomAlways' in r.settings, false);
 }
 
-// v1.07.13: stuknięcie we wzór przełącza na tekst (calcTextWhileEditing ON domyślnie); stare false z v1.07.10–12 podnosimy raz.
+// v1.07.16: kursor w rysunku + lupka domyślnie ON (calcTextWhileEditing=false); stare true z v1.07.14 cofamy raz.
 {
     const r = reload(null);
-    check('świeża instalacja: calcTextWhileEditing', r.settings.calcTextWhileEditing, true);
+    check('świeża instalacja: calcTextWhileEditing', r.settings.calcTextWhileEditing, false);
 }
 {
-    const r = reload({ calcTextWhileEditing: false, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
-    check('stary zapis false z v1.07.10–12: podniesione do ON', r.settings.calcTextWhileEditing, true);
-    check('stary zapis: znacznik calcTextWhileEditingDefaultV2', r.saved && r.saved.calcTextWhileEditingDefaultV2, true);
+    const r = reload({ calcTextWhileEditing: true, calcTextWhileEditingDefaultV2: true, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
+    check('stary zapis true z v1.07.14: cofnięte do OFF (kursor w rysunku)', r.settings.calcTextWhileEditing, false);
+    check('stary zapis: znacznik calcTextWhileEditingDefaultV3', r.saved && r.saved.calcTextWhileEditingDefaultV3, true);
 }
 {
-    const r = reload({ calcTextWhileEditing: false, calcTextWhileEditingDefaultV2: true, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
-    check('świadomy kursor w rysunku po migracji zostaje', r.settings.calcTextWhileEditing, false);
+    const r = reload({ calcTextWhileEditing: true, calcTextWhileEditingDefaultV3: true, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
+    check('świadomy tryb tekstowy po migracji V3 zostaje', r.settings.calcTextWhileEditing, true);
 }
 
 if (failed) {

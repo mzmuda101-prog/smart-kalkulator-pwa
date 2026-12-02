@@ -330,11 +330,11 @@ test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez sy
   await expect(page.locator('#calcExpr')).toBeFocused();
 });
 
-// ===== Wydanie 2 ekranika: kursor w rysunku (opcja w ustawieniach od v1.07.13) =====
-async function enableDrawnCaret(page) {
+// ===== Wydanie 2 + v1.07.16: kursor w rysunku domyślnie, tryb tekstowy jako opcja =====
+async function enableTextWhileEditing(page) {
   await page.addInitScript(() => {
     const s = JSON.parse(localStorage.getItem('matm0_settings') || '{}');
-    s.calcTextWhileEditing = false; s.calcTextWhileEditingDefaultV2 = true;
+    s.calcTextWhileEditing = true; s.calcTextWhileEditingDefaultV3 = true;
     localStorage.setItem('matm0_settings', JSON.stringify(s));
   });
 }
@@ -374,7 +374,6 @@ test('kursor przed „)” stoi w mianowniku, za „)” — za całym ułamkiem
 });
 
 test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async ({ page }) => {
-  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(546)/(7)');
@@ -392,7 +391,6 @@ test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async 
 });
 
 test('kursor w nagłówku granicy (poza rysowanym ciałem) → tekst; zaznaczenie kilku znaków → tekst', async ({ page }) => {
-  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, 'lim n→∞ (2n+1)/(6n+5)');
@@ -405,7 +403,8 @@ test('kursor w nagłówku granicy (poza rysowanym ciałem) → tekst; zaznaczeni
   expect(await isDrawn(page)).toBe(false);
 });
 
-test('domyślnie: kursor w środku = tekst, przed domknięciem przy pisaniu = rysunek', async ({ page }) => {
+test('opcja „tekst przy poprawianiu”: kursor w środku = tekst, przed domknięciem przy pisaniu = rysunek', async ({ page }) => {
+  await enableTextWhileEditing(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(546)/(7)');
@@ -427,8 +426,7 @@ async function tapDrawing(page, fx, fy, r) { // fx, fy — ułamek szerokości/w
 }
 const selOf = (page) => page.evaluate(() => { const el = document.getElementById('calcExpr'); return [el.selectionStart, el.selectionEnd, document.activeElement === el]; });
 
-test('kursor w rysunku (opcja): stuknięcie stawia kursor przy cyfrze, w liczbie, za wzorem i na □', async ({ page }) => {
-  await enableDrawnCaret(page);
+test('stuknięcie w rysunek: kursor przy cyfrze, w liczbie, za wzorem i na □', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
@@ -460,7 +458,8 @@ test('stuknięcie w rysunek nie zmienia klawiatury (Wzory: inputmode none)', asy
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
 });
 
-test('domyślnie (v1.07.13): stuknięcie gdziekolwiek we wzór przełącza od razu na tekst w trafionym miejscu', async ({ page }) => {
+test('opcja „tekst przy poprawianiu”: stuknięcie gdziekolwiek we wzór przełącza od razu na tekst w trafionym miejscu', async ({ page }) => {
+  await enableTextWhileEditing(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
@@ -487,7 +486,7 @@ test('domyślnie (v1.07.13): stuknięcie gdziekolwiek we wzór przełącza od ra
   expect(await isDrawn(page)).toBe(true);
 });
 
-test('przełącznik „Poprawiaj kursorem w rysunku wzoru” działa od razu i zostaje po odświeżeniu', async ({ page }) => {
+test('przełącznik „Przy poprawianiu pokazuj zapis tekstowy” działa od razu i zostaje po odświeżeniu', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   const box = page.locator('#settingCalcTextEdit');
@@ -495,16 +494,16 @@ test('przełącznik „Poprawiaj kursorem w rysunku wzoru” działa od razu i z
   await expect(box).not.toBeChecked();
   await type(page, '(546)/(7)');
   await caretAt(page, 3);
-  expect(await isDrawn(page)).toBe(false);
+  expect(await isDrawn(page)).toBe(true);
   await page.evaluate(() => { const b = document.getElementById('settingCalcTextEdit'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
   await caretAt(page, 3);
-  expect(await isDrawn(page)).toBe(true);
+  expect(await isDrawn(page)).toBe(false);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('matm0_settings') || '{}').calcTextWhileEditing)).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('matm0_settings') || '{}').calcTextWhileEditing)).toBe(true);
   await type(page, '(546)/(7)');
   await caretAt(page, 3);
-  expect(await isDrawn(page)).toBe(true); // ustawienie działa po odświeżeniu
+  expect(await isDrawn(page)).toBe(false); // ustawienie działa po odświeżeniu
 });
 
 test('kursor na końcu zapisu z ogonem bez mapowania („′”, „dx”) stoi za całym rysunkiem', async ({ page }) => {
@@ -532,7 +531,6 @@ async function openWzory(page) {
 const util = (page, id) => page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="' + id + '"]');
 
 test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ page }) => {
-  await enableDrawnCaret(page);
   await openWzory(page);
   await type(page, '(526)/(654)');
   await caretAt(page, 11);
@@ -552,7 +550,6 @@ test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ p
 });
 
 test('granica jednym klockiem: stuknięcie przed/za, strzałka przeskakuje, ⌫ za nią kasuje samo lim', async ({ page }) => {
-  await enableDrawnCaret(page);
   await openWzory(page);
   const q = 'lim n→∞ (2n+1)/(6n+5)';
   await type(page, q);
@@ -571,7 +568,6 @@ test('granica jednym klockiem: stuknięcie przed/za, strzałka przeskakuje, ⌫ 
 });
 
 test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, klocek lim przeskakiwany', async ({ page }) => {
-  await enableDrawnCaret(page);
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
@@ -600,4 +596,97 @@ test('⌫ z klawiatury systemowej na ostatnim znaku w mianowniku przywraca □ (
   await page.keyboard.press('Backspace');
   await expect(page.locator('#calcExpr')).toHaveValue('(5)/(□)');
   expect((await selOf(page)).slice(0, 2)).toEqual([5, 6]);
+});
+
+// ===== v1.07.16: przytrzymanie (~0,28 s) + przesuwanie kursora 1:1 z lupką (styl Photomath) =====
+test('przytrzymanie na rysunku otwiera lupkę i przesuwa kreskę 1:1 (licznik → mianownik), puszczenie zamyka lupkę', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '(526)/(654)');
+  await expect(formula(page)).toBeVisible();
+  const num = await atBox(page, '1-4'), den = await atBox(page, '7-10');
+  // krótkie stuknięcie NIE otwiera lupki
+  await page.mouse.click(num.l + (num.r - num.l) * 0.36, (num.t + num.b) / 2);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => { const l = document.querySelector('.calc-loupe'); return !l || l.hidden; })).toBe(true);
+  expect(await selOf(page)).toEqual([2, 2, true]);
+  // przytrzymanie 340 ms na lewym brzegu licznika → lupka otwarta i kreska w liczniku
+  await page.mouse.move(num.l + (num.r - num.l) * 0.08, (num.t + num.b) / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  const opened = await page.evaluate(() => {
+    const l = document.querySelector('.calc-loupe'), c = document.querySelector('.calc-loupe-caret');
+    const b = l ? l.getBoundingClientRect() : null;
+    return {
+      open: !!(l && !l.hidden && l.classList.contains('is-open')),
+      dragging: document.querySelector('#panel-calculator .calc-display').classList.contains('is-dragging'),
+      caret: !!(c && !c.hidden),
+      inView: !!(b && b.left >= 7 && b.top >= 7 && b.right <= innerWidth - 7)
+    };
+  });
+  expect(opened).toEqual({ open: true, dragging: true, caret: true, inView: true });
+  expect((await selOf(page)).slice(0, 2)).toEqual([1, 1]);
+  // przeciągnięcie w dół na prawy brzeg mianownika → kursor 1:1 przeskakuje do 10
+  await page.mouse.move(den.l + (den.r - den.l) * 0.92, (den.t + den.b) / 2, { steps: 6 });
+  await page.waitForTimeout(50);
+  expect((await selOf(page)).slice(0, 2)).toEqual([10, 10]);
+  expect(await isDrawn(page)).toBe(true);
+  // puszczenie → lupka znika, kursor zostaje na 10
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => { const l = document.querySelector('.calc-loupe'); return !l || l.hidden; })).toBe(true);
+  expect(await page.evaluate(() => document.querySelector('#panel-calculator .calc-display').classList.contains('is-dragging'))).toBe(false);
+  expect(await selOf(page)).toEqual([10, 10, true]);
+});
+
+test('przeciąganie z lupką na okienko □ zaznacza je i chowa kreskę w lupce', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '(□)/(□)');
+  await expect(formula(page)).toBeVisible();
+  const s1 = await atBox(page, '1-2'), s2 = await atBox(page, '5-6');
+  await page.mouse.move((s1.l + s1.r) / 2, (s1.t + s1.b) / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  await page.mouse.move((s2.l + s2.r) / 2, (s2.t + s2.b) / 2, { steps: 4 });
+  await page.waitForTimeout(50);
+  expect((await selOf(page)).slice(0, 2)).toEqual([5, 6]);
+  const st = await page.evaluate(() => ({
+    loupeCaretHidden: !!document.querySelector('.calc-loupe-caret')?.hidden,
+    loupeActiveSlots: document.querySelectorAll('.calc-loupe .calc-slot--active').length
+  }));
+  expect(st).toEqual({ loupeCaretHidden: true, loupeActiveSlots: 1 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect((await selOf(page)).slice(0, 2)).toEqual([5, 6]);
+});
+
+test('wieloliniowy niepełny zapis (zrzut 20:16): chip nie wchodzi na tekst i nie wini słowa „lim”', async ({ page }) => {
+  await enableTextWhileEditing(page);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3)');
+  await caretAt(page, 25); // tryb tekstowy (jak na zrzucie)
+  expect(await isDrawn(page)).toBe(false);
+  await page.waitForTimeout(1400);
+  const st = await page.evaluate(() => {
+    const h = document.getElementById('calcLiveHint');
+    if (!h || h.hidden) return { vis: false, text: '' };
+    const cs = getComputedStyle(h), ex = document.getElementById('calcExpr');
+    const ecs = getComputedStyle(ex);
+    const vis = cs.display !== 'none' && cs.visibility !== 'hidden' && !h.classList.contains('is-noroom');
+    // rzeczywista wysokość tekstu przez kopię lustrzaną o tej samej szerokości (bez min-height)
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;left:-9999px;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:' + ex.clientWidth + 'px;font:' + ecs.font + ';letter-spacing:' + ecs.letterSpacing + ';line-height:' + ecs.lineHeight + ';padding:' + ecs.padding + ';';
+    m.textContent = ex.value;
+    document.body.appendChild(m);
+    const textBottom = ex.getBoundingClientRect().top + m.getBoundingClientRect().height;
+    m.remove();
+    return { vis, text: h.textContent || '', top: h.getBoundingClientRect().top, textBottom };
+  });
+  expect(st.text).not.toContain('Nie rozumiem słowa „lim”');
+  if (st.vis) expect(st.top).toBeGreaterThanOrEqual(st.textBottom - 4);
 });
