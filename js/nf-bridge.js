@@ -1,7 +1,7 @@
 // @ts-check
 /* ============================================================
- * [EN] Bridge between Smart Kalkulator formatted strings and official
- *      number-flow v0.6.2 (js/vendor/number-flow.js, MIT).
+ * [EN] Bridge between Smart Kalkulator formatted strings and our compositor-only
+ *      <number-flow> engine (js/nf-engine.js).
  *      Single source of truth for:
  *      - parsing Polish/symbolic single-number strings into NumberFlow Data
  *      - proportional speed scaling via CSS --nf-base-ms / --nf-speed

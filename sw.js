@@ -3,7 +3,7 @@
    Caching strategy: Stale-While-Revalidate (instant z cache + odświeżenie w tle)
    Wersja: JEDNO źródło prawdy w version.js (APP_VERSION).
    ============================================================ */
-var SW_FINGERPRINT = 'v1.06.57'; // [EN] auto-synced — triggers SW reinstall on bump
+var SW_FINGERPRINT = 'v1.06.58'; // [EN] auto-synced — triggers SW reinstall on bump
 importScripts('version.js'); // ustawia self.APP_VERSION (np. 'v36')
 const CACHE_NAME = 'matm0-calc-' + (self.APP_VERSION || 'v0');
 /* [EN] Cache modeli (model-store.js) żyje poza wersją apki — activate i purge go nie ruszają.
@@ -27,7 +27,7 @@ const ASSETS_TO_CACHE = [
     './js/theme-init.js',
     './js/cache-bust.js',
     './js/vendor/decimal.js',
-    './js/vendor/number-flow.js',
+    './js/nf-engine.js',
     './js/nf-bridge.js',
     './js/money-decimal.js',
     './js/numeric-eval.js',

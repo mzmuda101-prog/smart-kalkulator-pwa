@@ -116,7 +116,7 @@ function load(file) {
 
 try {
   load('js/vendor/decimal.js');
-  load('js/vendor/number-flow.js');
+  load('js/nf-engine.js');
   load('js/nf-bridge.js');
   load('js/money-decimal.js');
   load('js/numeric-eval.js');
