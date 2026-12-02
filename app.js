@@ -1509,7 +1509,9 @@
             calcGrid.addEventListener('contextmenu', function(e) { if (_fkPage !== 'calc' || e.target.closest('[data-action="="]')) e.preventDefault(); }); // [EN] Android: przytrzymanie ≠ menu
             _bindCalcBtnPressFeedback(calcGrid); // [EN] press + halo — osobny listener (passive, bez blokowania akcji)
             if (calcExpr) {
-                calcExpr.addEventListener('pointerdown', function() {
+                calcExpr.addEventListener('pointerdown', function(e) {
+                    // [EN] Wzory + palec: zostaje klawiatura kalkulatora (systemowa tylko przez „abc”); mysz/Liczby — jak dotąd
+                    if (_fkPage === 'wzory' && e.pointerType !== 'mouse') return;
                     if (calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
                 });
                 // [EN] Wpis z klawiatury fizycznej/systemowej przy kursorze tuż obok □ podmienia □ zamiast doklejać obok
@@ -2637,8 +2639,10 @@
             // [EN] A1: przy rysunku zapisem jest rysunek — podpowiedź pod jego dołem, nigdy obok ani na nim
             var drawn = disp.classList.contains('is-drawn') && calcFormula && !calcFormula.hidden;
             if (drawn) {
-                var inkR = calcFormula.firstElementChild.getBoundingClientRect();
-                textBottom = Math.min(w.bottom, inkR.bottom);
+                // [EN] mianownik ułamka wystaje poza pudełko rysunku — dół liczony po wszystkich częściach
+                var inkB = calcFormula.firstElementChild.getBoundingClientRect().bottom;
+                calcFormula.firstElementChild.querySelectorAll('*').forEach(function (el) { var b = el.getBoundingClientRect(); if (b.height) inkB = Math.max(inkB, b.bottom); });
+                textBottom = Math.min(w.bottom, inkB);
             }
             var set = function(top, left, width) { // top/left od krawędzi wewnętrznej panelu (bez ramki)
                 calcLiveHint.style.setProperty('--lh-top', Math.round(top - disp.clientTop) + 'px');
@@ -4569,18 +4573,21 @@
             if (document.body.classList.contains('calc-sentence')) return false; // [EN] tryb „Zdanie” bez rysunku (CSS go chowa)
             if (document.activeElement !== calcExpr) return true;
             var v = calcExpr.value, s = calcExpr.selectionStart, e = calcExpr.selectionEnd;
-            if (s === v.length && e === v.length) return true;
+            if (_calcCaretAtEnd(v, s, e)) return true;
             var FK = window.MATM0_FKEYS;
             return !!(FK && FK.activeSlotIndex(v, s, e) >= 0);
         }
+        // [EN] „Koniec” = za ostatnim znakiem albo przed samymi domknięciami — pisanie w mianowniku „(6|)” nie przeskakuje na tekst
+        function _calcCaretAtEnd(v, s, e) { return s === e && s != null && /^[)\]}]*$/.test(v.slice(s)); }
         function _syncCalcDrawn() {
             var disp = calcFormula && calcFormula.closest('.calc-display');
             if (!disp) return;
             var on = _calcDrawnMode();
             disp.classList.toggle('is-drawn', on);
             var FK = window.MATM0_FKEYS, v = calcExpr ? calcExpr.value : '';
-            var endCaret = on && document.activeElement === calcExpr && calcExpr.selectionStart === v.length && calcExpr.selectionEnd === v.length &&
-                !(FK && FK.activeSlotIndex(v, v.length, v.length) >= 0);
+            var cs = calcExpr ? calcExpr.selectionStart : null;
+            var endCaret = on && document.activeElement === calcExpr && _calcCaretAtEnd(v, cs, calcExpr.selectionEnd) &&
+                !(FK && FK.activeSlotIndex(v, cs, cs) >= 0);
             calcFormula.classList.toggle('has-caret-end', endCaret);
             if (on) _fitCalcFormula();
         }

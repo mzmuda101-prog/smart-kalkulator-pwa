@@ -1176,7 +1176,7 @@
         .calc-formula::after { content: ""; display: block; inline-size: var(--fx-ink-w, 0px); block-size: 1px; } /* [EN] szerokość do przewijania */
         .calc-formula[hidden] { display: none; }
         .calc-display.is-drawn .calc-formula { opacity: 1; }
-        .calc-display.is-drawn .calc-expression { color: transparent !important; caret-color: transparent; }
+        .calc-display.is-drawn .calc-expression { color: transparent !important; caret-color: transparent; opacity: 0; } /* [EN] opacity 0: iOS nie rysuje wtedy swojego zaznaczenia/kursora na rysunku */
         .calc-display.is-drawn .calc-expression::selection { background: transparent; color: transparent; } /* [EN] zaznaczenie □ w niewidocznym polu nie może prześwitywać przez rysunek */
         .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 50%; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left center; transform: translateY(-50%) scale(var(--fx-scale, 1)); }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
@@ -1184,7 +1184,7 @@
         @keyframes calcCaretBlink { 50% { opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .calc-formula.has-caret-end .calc-formula-ink::after { animation: none; } }
         body.calc-sentence .calc-formula { display: none; } /* tryb „Zdanie” bez zmian */
-        body.calc-sentence .calc-display.is-drawn .calc-expression { color: inherit !important; caret-color: var(--primary); }
+        body.calc-sentence .calc-display.is-drawn .calc-expression { color: inherit !important; caret-color: var(--primary); opacity: 1; }
 
         /* okienko rośnie pod wysoki wzór płynnie (wysokość ustawia fitCalcLayout); bez ruchu, gdy użytkownik go nie chce */
         .calc-result-row {

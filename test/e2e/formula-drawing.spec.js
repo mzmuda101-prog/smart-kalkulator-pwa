@@ -273,3 +273,61 @@ test('przełączanie tekst ↔ rysunek bez przenikania (jeden zapis naraz, zero 
   const d = await page.evaluate(() => getComputedStyle(document.getElementById('calcFormula')).transitionDuration);
   expect(d.split(',').every(x => parseFloat(x) === 0)).toBe(true);
 });
+
+// ===== v1.07.03: poprawki trybu „tekst przy poprawianiu” (nagranie z iPhone'a 2026-12-02) =====
+test('kursor przed samymi domknięciami „)” liczy się jako koniec — rysunek nie skacze w trakcie pisania', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(546)/(6)');
+  await expect(formula(page)).toBeVisible();
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); const n = el.value.length - 1; el.setSelectionRange(n, n); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(150);
+  expect(await isDrawn(page)).toBe(true);
+  expect(await page.evaluate(() => document.getElementById('calcFormula').classList.contains('has-caret-end'))).toBe(true);
+  // w środku (przed „/”) nadal tekst
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setSelectionRange(5, 5); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(150);
+  expect(await isDrawn(page)).toBe(false);
+});
+
+test('przy rysunku pole jest całkiem niewidoczne (iOS nie rysuje zaznaczenia □ na rysunku)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(□)/(□)');
+  await expect(formula(page)).toBeVisible();
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(1, 2); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(150);
+  expect(await isDrawn(page)).toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).opacity)).toBe('0');
+});
+
+test('pusty ułamek □/□: podpowiedź nie nachodzi na żadne okienko □ (393×852)', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(□)/(□)');
+  await expect(formula(page)).toBeVisible();
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(1, 2); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(400);
+  const r = await page.evaluate(() => {
+    const h = document.querySelector('#calcLiveHint .calc-incomplete-hint');
+    if (!h || !h.getClientRects().length || getComputedStyle(document.getElementById('calcLiveHint')).visibility === 'hidden') return { shown: false, hits: 0 };
+    const a = h.getBoundingClientRect();
+    const hits = [...document.querySelectorAll('#calcFormula .calc-slot')].map(s => s.getBoundingClientRect())
+      .filter(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).length;
+    return { shown: true, hits };
+  });
+  expect(r.hits).toBe(0);
+});
+
+test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez systemowej)', async ({ page }) => {
+  test.skip(!(await page.evaluate(() => 'ontouchstart' in window || navigator.maxTouchPoints > 0)), 'tylko ekrany dotykowe');
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS && !!document.querySelector('.calc-keys-toggle'));
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^□\/□$/ }) }).first().click();
+  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
+  await page.locator('#calcExpr').tap();
+  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
+  await expect(page.locator('#calcExpr')).toBeFocused();
+});
