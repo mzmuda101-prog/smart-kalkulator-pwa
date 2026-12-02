@@ -1004,5 +1004,20 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const C0 = S.run('lim x→4 1/(sqrt(x+5)-3)').explain.steps;
     ok('PX4: c/0 bez sprzężenia — od razu granice jednostronne', !C0.some(x => /sprzężenie/.test(x.label)) && C0[1].label.startsWith('Tuż z lewej'), C0.map(x => x.label));
 }
+// ── skąd −2(…) (zrzut Mateusza 2026-12-02): każdy „Wyłączam liczbę … przed nawias” ma rozwinięcie z dzieleniem każdego wyrazu ──
+{
+    const st = S.run('lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)').explain.methods.find(m => m.variant === 'Sprzężenie całości').steps.find(x => x.label === 'Wyłączam liczbę ujemną przed nawias');
+    ok('WL1: −2(…) klikalne, pod nim każdy wyraz podzielony przez −2', !!st && st.math.includes('⟪−2(n² − 5n − √(n⁴ + 10n³ + 21n²))⟫/')
+        && st.math.includes('\n↳1 10n − 2n² + 2√(n⁴ + 10n³ + 21n²) = −2(−5n + n² − √(n⁴ + 10n³ + 21n²)) = −2(n² − 5n − √(n⁴ + 10n³ + 21n²))'), st && st.math);
+    const f = S.run('lim x→3 (2x^2-6x)/(4x-12)').explain.steps.find(x => x.label === 'Wyłączam liczbę przed nawias');
+    ok('WL2: wyłączam i skracam — cały ułamek w rozwinięciu', !!f && f.math.includes('↳1 (2x² − 6x)/(4x − 12) = 2(x² − 3x)/(4(x − 3)) = (x² − 3x)/(2(x − 3))'), f && f.math);
+    let bez = [];
+    for (const q of require(path.join(__dirname, '..', 'scripts', 'steps-check', 'queries.js'))) {
+        let r; try { r = S.run(q); } catch (e) { continue; }
+        if (!r || !r.explain) continue;
+        for (const m of r.explain.methods || [r.explain]) for (const x of m.steps) if (/^Wyłączam liczbę (ujemną )?przed nawias/.test(x.label) && !/↳/.test(x.math)) bez.push(q);
+    }
+    ok('WL3: żaden krok „Wyłączam liczbę … przed nawias” bez rozwinięcia', !bez.length, [...new Set(bez)]);
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

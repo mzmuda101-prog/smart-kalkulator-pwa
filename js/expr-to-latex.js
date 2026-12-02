@@ -77,7 +77,10 @@
             // a + (−b), a − (−b): minus po plusie/minusie zawsze w nawiasie, jak na kartce
             case 'add': return tex(n.a, 1) + '+' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 1));
             case 'sub': return tex(n.a, 1) + '-' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 2));
-            case 'neg': return '-' + tex(n.a, 3);
+            // −2(…)/(…): minus należy do liczby w liczniku — rysujemy go w liczniku, nie przed kreską (zrzut Mateusza 2026-12-02);
+            // −(…)/(…) („Wyłączam minus przed ułamek”) zostaje przed ułamkiem
+            case 'neg': return n.a.k === 'div' && !n.a.paren && !n.a.colon && n.a.a.k === 'mul' && !n.a.a.paren && n.a.a.a.k === 'num'
+                ? '\\frac{-' + node(n.a.a) + '}{' + node(n.a.b) + '}' : '-' + tex(n.a, 3);
             case 'mul': {
                 const a = tex(n.a, 3), b = tex(n.b, 3), a0 = AT ? bare(a) : a, b0 = AT ? bare(b) : b;
                 // 2n, n√x — bez kropki; liczba po czymś (n·2) i dwie liczby — z kropką

@@ -1409,15 +1409,19 @@
             if (inDen) { // [EN] już jest R · S/top; dalej tylko, gdy silnik zapisuje to inaczej (skrócone liczby)
                 var mine = numT + '/' + denW(top);
                 if (topText === raw) line(log, 'Upraszczamy', limHead(v, t) + mine);
-                if (!sameButOrder(mine, outText) && mine !== outText && mine !== '(' + outText + ')')
-                    line(log, topText === '−1' ? 'Dzielimy przez −1' : isSum && numT.indexOf('(' + topText + ')') >= 0 ? 'Skracamy (' + topText + ')' : rewriteLabel(mine, outText, v), head + outText);
+                if (!sameButOrder(mine, outText) && mine !== outText && mine !== '(' + outText + ')') {
+                    var lb1 = topText === '−1' ? 'Dzielimy przez −1' : isSum && numT.indexOf('(' + topText + ')') >= 0 ? 'Skracamy (' + topText + ')' : rewriteLabel(mine, outText, v);
+                    line(log, lb1, head + outText + factorRows(lb1, mine, outText));
+                }
             } else if (rest && !hit.up && plainRest) { // [EN] różnica była w mianowniku: R/(top/S) = R · S/top (S28)
                 var rText = C.show(rest);
                 line(log, 'Wstawiamy do granicy', head + rText + '/(' + (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S) + ')', CONJ_FORMULA[k]);
                 var flipped = (rText === '1' ? grp(S) : rText === '−1' ? '−' + grp(S) : rText + grp(S)) + '/' + (top.length > 1 ? '(' + topText + ')' : topText);
                 line(log, 'Dzielimy przez ułamek', head + flipped, 'dzielenie-ulamkow');
-                if (!sameButOrder(flipped, outText) && flipped !== outText)
-                    line(log, isSum && rText.indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : rewriteLabel(flipped, outText, v), head + outText);
+                if (!sameButOrder(flipped, outText) && flipped !== outText) {
+                    var lb2 = isSum && rText.indexOf(topText) >= 0 ? 'Skracamy (' + topText + ')' : rewriteLabel(flipped, outText, v);
+                    line(log, lb2, head + outText + factorRows(lb2, flipped, outText));
+                }
             } else if (rest && !C.isNumber(rest) || (rest && !K.eq(C.numberOf(rest), ONE))) { // [EN] R · top/S, potem skrócone liczby (2/16 = 1/8)
                 var fracT = (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
                 // [EN] ułamek wstawiony w miejsce różnicy w całej granicy (zrzut Mateusza 2026-12-01): widać, że reszta została,
@@ -1431,7 +1435,8 @@
                 var naiveW = (top.length > 1 ? '(' + topText + ')' : topText) + '/' + grp(S);
                 if (!rest && !sameButOrder(naiveW, outText) && naiveW !== outText) { // [EN] 2√(…) − 2n⁴ → −2(n⁴ − √(…)): znak i liczba nazwane (S9)
                     line(log, 'Wstawiamy do granicy', head + naiveW, CONJ_FORMULA[k]);
-                    line(log, rewriteLabel(naiveW, outText, v), head + outText);
+                    var lb3 = rewriteLabel(naiveW, outText, v);
+                    line(log, lb3, head + outText + factorRows(lb3, naiveW, outText));
                 } else line(log, isSum && outText.indexOf(topText) < 0 ? 'Upraszczamy' : 'Wstawiamy do granicy', limOf(v, t, out), CONJ_FORMULA[k]);
             }
             return limitOf(out, v, t, log, depth);
@@ -2333,6 +2338,63 @@
         } catch (x) { /* [EN] nie da się sprawdzić — neutralna nazwa niżej */ }
         return 'Zapisuję to samo inaczej';
     }
+    // [EN] „Wyłączam liczbę (ujemną) przed nawias”: skąd −2(…) — każdy wyraz dzielony przez −2 (zrzut Mateusza 2026-12-02:
+    // „nie wiem, skąd tu się wziął minus”). Linia „przed = k(…)” idzie pod ⟪k(…)⟫ (attachRows); przy obu stronach — cały ułamek.
+    function factorRows(label, before, after) {
+        if (!/^Wyłączam liczbę (ujemną )?przed nawias/.test(label)) return '';
+        var parts = function (t) {
+            var n = K.parse(t), minus = false;
+            if (n.k === 'neg') { minus = true; n = n.a; }
+            return n.k === 'div' ? { minus: minus, num: n.a, den: n.b } : { minus: minus, num: n, den: null };
+        };
+        var unp = function (n) { return n.paren ? Object.assign({}, n, { paren: false }) : n; };
+        var terms = function (n, sign, out) { // [EN] wyrazy sumy w kolejności z zapisu, ze znakiem
+            if (n.k === 'add' && !n.paren) { terms(n.a, sign, out); terms(n.b, sign, out); }
+            else if (n.k === 'sub' && !n.paren) { terms(n.a, sign, out); terms(n.b, -sign, out); }
+            else out.push(sign < 0 ? { k: 'neg', a: n } : n);
+            return out;
+        };
+        var fsKey = function (t) { return C.show([C.term(ONE, t.fs)]); };
+        // [EN] przed = k · inner (inner: strona „po” bez liczby z przodu); null, gdy to nie jest stała wielokrotność
+        var side = function (x, y, minusAfter) {
+            if (!x || !y) return null;
+            y = unp(y);
+            var kA = ONE, inner = y;
+            if (y.k === 'mul' && y.a.k === 'num' && y.b.paren) { kA = y.a.v; inner = unp(y.b); }
+            if (minusAfter) kA = K.neg(kA);
+            var B = fold(C.expandExpr(C.fromAst(unp(x)))), I = fold(C.expandExpr(C.fromAst(inner)));
+            var mate = B.length && I.filter(function (t) { return fsKey(t) === fsKey(B[0]); })[0];
+            if (!mate) return null;
+            var k = K.div(B[0].c, mate.c);
+            if (fold(C.expandExpr(C.cSub(B, C.cMul(C.num(k), I)))).length) return null;
+            return { k: k, kA: kA, x: unp(x), inner: inner };
+        };
+        var kText = function (k, body) { return (K.eq(k, ONE) ? '' : K.eq(k, K.neg(ONE)) ? '−' : K.fmt(k)) + '(' + body + ')'; };
+        try {
+            var a = parts(before), b = parts(after);
+            if (a.minus) return '';
+            var N = side(a.num, b.num, b.minus), D = a.den ? side(a.den, b.den, false) : null;
+            if (!N || (a.den && !D)) return '';
+            var moved = [N, D].filter(function (q) { return q && !K.eq(q.k, ONE); });
+            if (!moved.length) return '';
+            var lineOf = function (q) { // [EN] 10n − 2n² + 2√… = −2(−5n + n² − √…) = −2(n² − 5n − √…)
+                var ts = terms(q.x, 1, []), inner = ts.map(function (t, i) {
+                    var w = C.show(fold(C.cMul(C.fromAst(t), C.num(K.div(ONE, q.k)))));
+                    return i === 0 ? w : /^−/.test(w) ? ' − ' + w.slice(1) : ' + ' + w;
+                }).join(''), innerAfter = astText(q.inner);
+                return astText(q.x) + ' = ' + kText(q.k, inner) + (inner !== innerAfter ? ' = ' + kText(q.k, innerAfter) : '');
+            };
+            var one = moved.length === 1 && K.eq(moved[0].k, moved[0].kA) && (moved[0] === N ? !D || K.eq(D.kA, ONE) : K.eq(N.kA, ONE));
+            if (one) {
+                var target = kText(moved[0].k, astText(moved[0].inner));
+                return after.indexOf(target) >= 0 ? '\n' + lineOf(moved[0]) : '';
+            }
+            if (!D) return '';
+            // [EN] obie strony (wyłączam i skracam): (2x² − 6x)/(4x − 12) = 2(x² − 3x)/(4(x − 3)) = (x² − 3x)/(2(x − 3))
+            var pn = function (q) { return kText(q.k, astText(q.inner)); };
+            return after.indexOf('/') > 0 ? '\n' + before + ' = ' + pn(N) + '/(' + pn(D) + ') = ' + after : '';
+        } catch (err) { return ''; }
+    }
     function rewriteStep(ast, d, e) {
         var head = limHead(d.v, d.target), mine;
         try { mine = astText(ast, 2); } catch (x) { return null; }
@@ -2348,7 +2410,7 @@
             try { rows.push(C.show(fold(C.expandExpr(C.cMul(C.num(K.R(BigInt(k))), C.fromAst(K.parse(inner))))) ) + ' = ' + k + '(' + inner + ')'); } catch (x) { /* [EN] bez wiersza */ }
             return m;
         });
-        return { label: label, math: bare(mine) + ' = ' + bare(eng) + (rows.length ? '\n' + rows.join('\n') : '') };
+        return { label: label, math: attachRows(bare(mine) + ' = ' + bare(eng) + (rows.length ? '\n' + rows.join('\n') : '') + factorRows(label, mine, eng)) };
     }
     function run(d) {
         C.setVar(d.v); // [EN] przed budowaniem: kolejność wyrazów liczy się od potęgi TEJ zmiennej
