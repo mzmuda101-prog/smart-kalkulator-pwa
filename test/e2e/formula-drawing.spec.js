@@ -230,3 +230,46 @@ for (const vp of [{ width: 393, height: 852 }, { width: 375, height: 667 }]) {
     expect(res && res.vis).toBeTruthy(); // wynik zostaje
   });
 }
+
+// ===== Poprawki po recenzji wydania 1 =====
+test('tryb „Zdanie”: wzór nie włącza trybu rysunku (pole widoczne, podpowiedź w ekraniku)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.evaluate(() => { if (!document.body.classList.contains('calc-sentence')) document.querySelector('.calc-layout-toggle').click(); });
+  await expect(page.locator('body')).toHaveClass(/calc-sentence/);
+  await type(page, 'lim n→∞ □(n+2)');
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(8, 9); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(400);
+  expect(await isDrawn(page)).toBe(false);
+  const top = await page.evaluate(() => { const h = document.querySelector('#calcLiveHint'); return h && !h.hidden ? h.getBoundingClientRect().top - document.querySelector('.card .calc-display').getBoundingClientRect().top : 0; });
+  expect(top).toBeGreaterThanOrEqual(0);
+});
+
+test('⌫ systemowe, którego nie da się anulować (IME Androida), nie kasuje drugi raz', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS);
+  const v = await page.evaluate(() => {
+    const el = document.getElementById('calcExpr'); el.focus(); el.value = '2+(□)/(□)'; el.setSelectionRange(3, 4);
+    el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', cancelable: false, bubbles: true }));
+    return el.value;
+  });
+  expect(v).toBe('2+(□)/(□)'); // natywne kasowanie zrobi przeglądarka — nasz kod nie może dołożyć swojego
+});
+
+test('szeroki wzór: aktywne okienko □ na początku jest widoczne (przewinięcie do niego, nie do końca)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(□)/(3)+1/2+1/3+1/4+1/5+1/6+1/7+1/8+1/9+1/10+1/11+1/12+1/13+1/14');
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(1, 2); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(400);
+  expect(await isDrawn(page)).toBe(true);
+  const r = await page.evaluate(() => { const s = document.querySelector('#calcFormula .calc-slot--active').getBoundingClientRect(), f = document.getElementById('calcFormula').getBoundingClientRect(); return { l: s.left - f.left, r: f.right - s.right }; });
+  expect(r.l).toBeGreaterThanOrEqual(-1);
+  expect(r.r).toBeGreaterThanOrEqual(-1);
+});
+
+test('przełączanie tekst ↔ rysunek bez przenikania (jeden zapis naraz, zero podwójnego obrazu)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  const d = await page.evaluate(() => getComputedStyle(document.getElementById('calcFormula')).transitionDuration);
+  expect(d.split(',').every(x => parseFloat(x) === 0)).toBe(true);
+});

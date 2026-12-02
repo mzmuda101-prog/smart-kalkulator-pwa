@@ -1516,7 +1516,8 @@
                 calcExpr.addEventListener('beforeinput', function(e) {
                     var FK = window.MATM0_FKEYS;
                     // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — ta sama logika co klawisze
-                    if (FK && e.inputType === 'deleteContentBackward') {
+                    // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
+                    if (FK && e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
                         var bs = calcExpr.selectionStart, be = calcExpr.selectionEnd, bv = calcExpr.value;
                         if (bs == null || bv.slice(Math.max(0, bs - 1), Math.max(be, bs)).indexOf(FK.SLOT) < 0) return;
                         e.preventDefault();
@@ -1541,7 +1542,7 @@
                 //      w geście (iOS: klawiatura nie może się schować), kursor na koniec; inputmode bez zmian (pad zostaje padem)
                 if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('click', function(e) {
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown')) return;
-                    if (calcFormula && calcFormula.hidden) return;
+                    if (!_calcDrawnMode()) return; // [EN] tylko gdy widać rysunek (nie w trybie „Zdanie”, nie przy samym tekście)
                     calcExpr.focus();
                     var n = calcExpr.value.length;
                     try { calcExpr.setSelectionRange(n, n); } catch (err) {}
@@ -4565,6 +4566,7 @@
         // kursor w środku wzoru → widać tekst (wydanie 2: kursor w dowolnym miejscu rysunku).
         function _calcDrawnMode() {
             if (!calcFormula || calcFormula.hidden || !calcExpr) return false;
+            if (document.body.classList.contains('calc-sentence')) return false; // [EN] tryb „Zdanie” bez rysunku (CSS go chowa)
             if (document.activeElement !== calcExpr) return true;
             var v = calcExpr.value, s = calcExpr.selectionStart, e = calcExpr.selectionEnd;
             if (s === v.length && e === v.length) return true;
@@ -4591,7 +4593,12 @@
             var s = Math.max(minS, Math.min(1, free / w, H / h));
             ink.style.setProperty('--fx-scale', String(s));
             calcFormula.style.setProperty('--fx-ink-w', Math.ceil(w * s) + 'px'); // [EN] szerokość do przewijania (transform nie liczy się do układu)
-            calcFormula.scrollLeft = calcFormula.scrollWidth; // [EN] koniec zapisu (tam pisze się dalej) zawsze widoczny
+            // [EN] widoczne miejsce pisania: aktywne okienko □, a bez niego koniec zapisu
+            var slot = calcFormula.querySelector('.calc-slot--active');
+            if (!slot) { calcFormula.scrollLeft = calcFormula.scrollWidth; return; }
+            var fr = calcFormula.getBoundingClientRect(), sr = slot.getBoundingClientRect(), pad = 16;
+            if (sr.left < fr.left + pad) calcFormula.scrollLeft += sr.left - fr.left - pad;
+            else if (sr.right > fr.right - pad) calcFormula.scrollLeft += sr.right - fr.right + pad;
         }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;

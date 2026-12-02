@@ -1171,7 +1171,7 @@
            od wyniku (--fx-w z JS). Dzięki temu pomiary zawijania wyniku i układ klawiszy go nie widzą. */
         /* Ekranik „Kartka” (A1, v1.06.69): rysunek wzoru leży w miejscu pola (.calc-expr-wrap) — jeden zapis.
            Pole pod spodem ma fokus i zaznaczenie (klawiatura systemowa), stuknięcie przechodzi do niego. */
-        .calc-formula { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; pointer-events: none; color: var(--text); opacity: 0; transition: opacity 120ms ease-out; }
+        .calc-formula { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; pointer-events: none; color: var(--text); opacity: 0; } /* [EN] bez przenikania: tekst i rysunek zamieniają się w tej samej klatce (jeden zapis naraz) */
         .calc-formula::-webkit-scrollbar { display: none; }
         .calc-formula::after { content: ""; display: block; inline-size: var(--fx-ink-w, 0px); block-size: 1px; } /* [EN] szerokość do przewijania */
         .calc-formula[hidden] { display: none; }
@@ -1182,7 +1182,7 @@
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula.has-caret-end .calc-formula-ink::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.1em; margin-inline-start: 2px; vertical-align: middle; background: var(--primary); border-radius: 1px; animation: calcCaretBlink 1s steps(1) infinite; }
         @keyframes calcCaretBlink { 50% { opacity: 0; } }
-        @media (prefers-reduced-motion: reduce) { .calc-formula { transition: none; } .calc-formula.has-caret-end .calc-formula-ink::after { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .calc-formula.has-caret-end .calc-formula-ink::after { animation: none; } }
         body.calc-sentence .calc-formula { display: none; } /* tryb „Zdanie” bez zmian */
         body.calc-sentence .calc-display.is-drawn .calc-expression { color: inherit !important; caret-color: var(--primary); }
 
