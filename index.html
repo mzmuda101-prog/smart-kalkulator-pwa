@@ -184,12 +184,12 @@
                         <!-- Pierwszy przykład STATYCZNIE — pierwszy paint bez migotania;
                              dalszą rotację przejmuje startPlaceholderExamples() w app.js. -->
                         <span class="calc-ph" id="calcPh" aria-hidden="true"><span>np. 100 zł + 23% vat</span></span>
+                        <!-- Ekranik „Kartka” (A1): rysunek wzoru w miejscu pola — jeden zapis; pole pod spodem zostaje źródłem prawdy (aria-hidden). -->
+                        <div class="calc-formula" id="calcFormula" aria-hidden="true" hidden><span class="calc-formula-ink"></span></div>
                         <div class="autocomplete-dropdown calc-ac-dropdown" id="calcExprAC" role="listbox" aria-label="Podpowiedzi wyrażenia"></div>
                     </div>
                     <div class="calc-live-hint" id="calcLiveHint" hidden aria-live="polite"></div>
                     <div class="calc-result-row">
-                        <!-- Rysunek wzoru jak na kartce (js/expr-to-latex.js + vendor/mathlive); ten sam zapis co pole, więc aria-hidden. -->
-                        <div class="calc-formula" id="calcFormula" aria-hidden="true" hidden><span class="calc-formula-ink"></span></div>
                         <span class="calc-approx" id="calcApprox" hidden aria-label="Szczegóły wyniku"
                             data-hint data-hint-from="data-eq" data-hint-anchor="element"
                             data-hint-touch="on" data-hint-tap data-hint-fade>≈</span>

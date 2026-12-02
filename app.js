@@ -1532,8 +1532,22 @@
                     else if (s > 0 && v.charAt(s - 1) === FK.SLOT) { try { calcExpr.setSelectionRange(s - 1, s); } catch (err) {} }
                 });
                 ['keyup', 'click', 'select', 'input'].forEach(function(ev) {
-                    calcExpr.addEventListener(ev, function() { _kbSyncSel(); _fkRefreshFormulaSlot(); });
+                    calcExpr.addEventListener(ev, function() { _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn(); });
                 });
+                // [EN] A1: ruch kursora (strzałki systemowe, stuknięcie, ⌫) i fokus przełączają rysunek ↔ tekst
+                document.addEventListener('selectionchange', function() { if (document.activeElement === calcExpr) _syncCalcDrawn(); });
+                calcExpr.addEventListener('focus', _syncCalcDrawn);
+                // [EN] A1: stuknięcie w rysunek poza samym polem (obszar zapisu jest wyższy niż pole) — fokus synchronicznie
+                //      w geście (iOS: klawiatura nie może się schować), kursor na koniec; inputmode bez zmian (pad zostaje padem)
+                if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('click', function(e) {
+                    if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown')) return;
+                    if (calcFormula && calcFormula.hidden) return;
+                    calcExpr.focus();
+                    var n = calcExpr.value.length;
+                    try { calcExpr.setSelectionRange(n, n); } catch (err) {}
+                    _kbSyncSel(); _syncCalcDrawn();
+                });
+                calcExpr.addEventListener('blur', _syncCalcDrawn);
             }
         }
 
@@ -4524,10 +4538,8 @@
         function _applyFormulaRoom() {
             var px = _fxRoomMax();
             if (px === _fxExtra) return;
-            _fxExtra = px;
-            var row = calcFormula && calcFormula.parentElement;
-            if (row) row.style.minHeight = px ? 'calc(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)) + ' + px + 'px)' : '';
-            var disp = row && row.closest('.calc-display');
+            _fxExtra = px; // [EN] A1: dodatkowe miejsce trafia do obszaru zapisu (rząd 1 siatki), nie do wiersza wyniku
+            var disp = calcFormula && calcFormula.closest('.calc-display');
             if (disp) disp.classList.toggle('fx-room', px >= 40); // [EN] pusty ekran: przykłady w dwóch rzędach
             requestAnimationFrame(fitCalcLayout);
         }
@@ -4546,24 +4558,37 @@
             if (!latex) return Promise.resolve(null);
             return _loadFormulaLib().then(function (ml) { return ml.convertLatexToMarkup(latex); }).catch(function () { return null; });
         };
-        function _fitCalcFormula() { // [EN] szerokość = wolne miejsce na lewo od wyniku; skala do niego; poniżej ~10 px — chowamy
+        // A1 „Kartka”: rysunek zastępuje pole, gdy kursor stoi na końcu albo w okienku □ (albo pole nie ma fokusu);
+        // kursor w środku wzoru → widać tekst (wydanie 2: kursor w dowolnym miejscu rysunku).
+        function _calcDrawnMode() {
+            if (!calcFormula || calcFormula.hidden || !calcExpr) return false;
+            if (document.activeElement !== calcExpr) return true;
+            var v = calcExpr.value, s = calcExpr.selectionStart, e = calcExpr.selectionEnd;
+            if (s === v.length && e === v.length) return true;
+            var FK = window.MATM0_FKEYS;
+            return !!(FK && FK.activeSlotIndex(v, s, e) >= 0);
+        }
+        function _syncCalcDrawn() {
+            var disp = calcFormula && calcFormula.closest('.calc-display');
+            if (!disp) return;
+            var on = _calcDrawnMode();
+            disp.classList.toggle('is-drawn', on);
+            var FK = window.MATM0_FKEYS, v = calcExpr ? calcExpr.value : '';
+            var endCaret = on && document.activeElement === calcExpr && calcExpr.selectionStart === v.length && calcExpr.selectionEnd === v.length &&
+                !(FK && FK.activeSlotIndex(v, v.length, v.length) >= 0);
+            calcFormula.classList.toggle('has-caret-end', endCaret);
+            if (on) _fitCalcFormula();
+        }
+        function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; skala do 0,5×, dalej przewijanie w poziomie do końca
             if (!calcFormula || calcFormula.hidden) return;
-            var row = calcFormula.parentElement, left = row.getBoundingClientRect().left, edge = Infinity;
-            for (var i = 0; i < row.children.length; i++) {
-                var el = row.children[i];
-                if (el === calcFormula || !el.getClientRects().length) continue;
-                var r = el.getBoundingClientRect();
-                if (r.width) edge = Math.min(edge, r.left);
-            }
-            var free = Math.max(0, (edge === Infinity ? row.clientWidth + left : edge) - left - 12);
-            calcFormula.style.setProperty('--fx-w', free + 'px');
             var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
-            if (!w || !h) return;
-            var s = Math.min(1, free / w, calcFormula.clientHeight / h);
-            // [EN] próg chowania: poniżej 0,50× rysunek zamienia się w nieczytelny maczek obok wyniku
+            var free = calcFormula.clientWidth, H = calcFormula.clientHeight;
+            if (!w || !h || !free || !H) return;
             var minS = Math.max(0.5, 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20));
-            calcFormula.classList.toggle('is-tight', s < minS);
-            ink.style.setProperty('--fx-scale', String(Math.max(s, minS)));
+            var s = Math.max(minS, Math.min(1, free / w, H / h));
+            ink.style.setProperty('--fx-scale', String(s));
+            calcFormula.style.setProperty('--fx-ink-w', Math.ceil(w * s) + 'px'); // [EN] szerokość do przewijania (transform nie liczy się do układu)
+            calcFormula.scrollLeft = calcFormula.scrollWidth; // [EN] koniec zapisu (tam pisze się dalej) zawsze widoczny
         }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
@@ -4571,19 +4596,18 @@
             var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx) : null;
             if (latex === _fxLatex) return;
             _fxLatex = latex;
-            if (!latex) { calcFormula.hidden = true; return; }
+            if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
             _loadFormulaLib().then(function (ml) {
                 if (_fxLatex !== latex) return; // [EN] spóźnione wczytanie — pole już ma inny wzór
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
                 calcFormula.hidden = false;
                 if (!_fxObs && window.ResizeObserver) {
                     _fxObs = new ResizeObserver(_fitCalcFormula);
-                    _fxObs.observe(calcFormula.parentElement); _fxObs.observe(calcFormula.firstElementChild);
-                    if (calcResult) _fxObs.observe(calcResult); // [EN] wynik rośnie/maleje → mniej/więcej miejsca
+                    _fxObs.observe(calcFormula); _fxObs.observe(calcFormula.firstElementChild);
                 }
-                _fitCalcFormula();
+                _syncCalcDrawn();
                 if (document.fonts) document.fonts.ready.then(_fitCalcFormula); // [EN] czcionki KaTeX zmieniają rozmiar
-            }).catch(function () { calcFormula.hidden = true; _fxLatex = null; }); // [EN] offline bez cache — bez rysunku
+            }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _syncCalcDrawn(); }); // [EN] offline bez cache — bez rysunku
         }
         // Rozpisanie wyniku (PIT, pensja…) — tytuł „jak to zrozumiałem" + wiersze kwot.
         // Pokazujemy tylko, gdy silnik je dał; zwykłe działania zostają bez zmian.

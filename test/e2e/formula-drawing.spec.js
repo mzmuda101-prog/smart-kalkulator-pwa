@@ -83,7 +83,7 @@ test('wysoki wzór: okienko stałe (od v1.06.64 jedna wersja), rysunek bez zmnie
     page.locator('#calcExplainTip').boundingBox(),
     page.locator('.calc-display').boundingBox(),
   ]);
-  expect(f.x + f.width).toBeLessThanOrEqual(res.x);
+  expect(f.y + f.height).toBeLessThanOrEqual(res.y + 1); // A1: rysunek nad wynikiem, nie obok
   expect(tip.y).toBeGreaterThanOrEqual(res.y + res.height - 2);
   expect(tip.y + tip.height).toBeLessThanOrEqual(disp.y + disp.height + 1);
   expect(Math.abs((tip.x + tip.width) - (row.x + row.width))).toBeLessThanOrEqual(4);
@@ -106,4 +106,92 @@ test('pusty ekran z miejscem na wzór: przykłady w dwóch rzędach, nic nie uci
   });
   expect(r.rows).toBe(2);
   expect(r.cut).toBe(0);
+});
+
+// ===== A1 „Kartka” (spec 2026-12-02-ekranik-kartka): jeden zapis od lewej, rysunek w miejscu pola =====
+const isDrawn = (page) => page.evaluate(() => document.querySelector('#panel-calculator .calc-display').classList.contains('is-drawn'));
+async function focusEnd(page) {
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(150);
+}
+
+test('A1: przy wzorze widać jeden zapis (pole przezroczyste, rysunek w jego miejscu)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, 'lim n→∞ ((5n+7)/(5n-8))^n');
+  await expect(formula(page)).toBeVisible();
+  await focusEnd(page);
+  expect(await isDrawn(page)).toBe(true);
+  const r = await page.evaluate(() => {
+    const ex = document.getElementById('calcExpr'), f = document.getElementById('calcFormula');
+    const ink = f.querySelector('.calc-formula-ink').getBoundingClientRect(), wrap = ex.parentElement.getBoundingClientRect();
+    const res = document.getElementById('calcResult').getBoundingClientRect(), row = document.querySelector('.calc-result-row').getBoundingClientRect();
+    return { color: getComputedStyle(ex).color, inWrap: f.parentElement === ex.parentElement, inkLeft: ink.left - wrap.left, resRight: res.left + res.width / 2 > row.left + row.width / 2 };
+  });
+  expect(r.color).toMatch(/rgba\(.*,\s*0\)|transparent/);
+  expect(r.inWrap).toBe(true);
+  expect(r.inkLeft).toBeLessThanOrEqual(2);
+  expect(r.resRight).toBe(true); // wynik po prawej (na szerokich ekranach obok stoi jeszcze „Kopiuj”)
+  await expect(page.locator('#calcResult')).toHaveText('e³');
+});
+
+test('A1: przełączanie tekst ↔ rysunek nie zmienia wysokości ekranika ani klawiszy', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '2+2'); await page.waitForTimeout(400);
+  const a = await geoOf(page);
+  await type(page, 'sqrt(2)'); await expect(formula(page)).toBeVisible(); await page.waitForTimeout(400);
+  const b = await geoOf(page);
+  await type(page, '2+2'); await page.waitForTimeout(400);
+  const c = await geoOf(page);
+  expect(b.disp).toEqual(a.disp); expect(b.grid).toEqual(a.grid);
+  expect(c.disp).toEqual(a.disp); expect(c.grid).toEqual(a.grid);
+});
+
+test('A1: zwykły tekst od lewej, czcionką proporcjonalną, wynik po prawej', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await type(page, '125*8+40');
+  const r = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById('calcExpr')); return { align: cs.textAlign, font: cs.fontFamily }; });
+  expect(['left', 'start']).toContain(r.align);
+  expect(r.font.toLowerCase()).not.toMatch(/mono|menlo|courier/);
+  await expect(page.locator('#calcResult')).toHaveText(/1\s?040/);
+});
+
+test('A1: kursor w środku wzoru → tekst, na końcu → rysunek', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, 'lim n→∞ (2n+1)/(6n+5)');
+  await expect(formula(page)).toBeVisible();
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(3, 3); el.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(150);
+  expect(await isDrawn(page)).toBe(false);
+  await focusEnd(page);
+  expect(await isDrawn(page)).toBe(true);
+});
+
+test('A1: stuknięcie w rysunek zostawia fokus w polu', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, 'lim n→∞ (2n+1)/(6n+5)');
+  await expect(formula(page)).toBeVisible();
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  const b = await formula(page).boundingBox();
+  await page.mouse.click(b.x + 20, b.y + b.height / 2);
+  expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('calcExpr');
+});
+
+test('A1: szeroki wzór nie wychodzi poza ekranik, widać koniec zapisu', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(1/2+1/3+1/4+1/5+1/6+1/7+1/8+1/9+1/10+1/11)/(1/8+1/9+1/10)');
+  await expect(formula(page)).toBeVisible();
+  await focusEnd(page);
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => {
+    const f = document.getElementById('calcFormula'), wrap = f.getBoundingClientRect();
+    return { sw: document.documentElement.scrollWidth, iw: innerWidth, atEnd: f.scrollWidth <= f.clientWidth + 1 || Math.abs(f.scrollLeft + f.clientWidth - f.scrollWidth) <= 2, inside: wrap.right <= document.querySelector('.calc-display').getBoundingClientRect().right + 1 };
+  });
+  expect(r.sw).toBeLessThanOrEqual(r.iw);
+  expect(r.atEnd).toBe(true);
+  expect(r.inside).toBe(true);
 });
