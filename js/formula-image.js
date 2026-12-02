@@ -452,7 +452,7 @@
     /**
      * Obraz → tensor 1x1xSxS: przycięcie marginesu, krótszy bok do S (bilinear), ograniczenie dłuższego do S
      * (thumbnail, bicubic), wyśrodkowanie na czarnym tle, (v/255 − mean)/std.
-     * @param {Img} img @param {{ size?: number, mean?: number, std?: number, pad?: number }} [opt]
+     * @param {Img} img @param {{ size?: number, mean?: number, std?: number, pad?: number, sharpen?: number, sigma?: number }} [opt]
      */
     function toTensor(img, opt) {
         const size = (opt && opt.size) || 384, mean = (opt && opt.mean) || 0.7931, std = (opt && opt.std) || 0.1738;
@@ -484,12 +484,28 @@
             else th = rnd(size / aspect, n => (n === 0 ? 0 : Math.abs(aspect - size / n)));
             r = resample(r.d, r.w, r.h, tw, th, cubic, 2);
         }
+        const sharpen = (opt && opt.sharpen) || 0;
+        if (sharpen > 0) r = { ...r, d: unsharp(r.d, r.w, r.h, (opt && opt.sigma) || 1.5, sharpen) };
         // ponowny odczyt (pad > 0): wzór mniejszy na tym samym płótnie — inny obraz, inne potknięcia modelu
         const pad = (opt && opt.pad) || 0;
         if (pad > 0) r = resample(r.d, r.w, r.h, Math.max(1, Math.round(r.w * (1 - pad))), Math.max(1, Math.round(r.h * (1 - pad))), triangle, 1);
         const out = new Float32Array(size * size).fill((0 - mean) / std);
         const ox = ((size - r.w) / 2) | 0, oy = ((size - r.h) / 2) | 0;
         for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) out[(y + oy) * size + x + ox] = (r.d[y * r.w + x] / 255 - mean) / std;
+        return out;
+    }
+
+    /** Maska wyostrzająca na szarości: v + amount·(v − gauss(v, sigma)). @param {Uint8ClampedArray} d */
+    function unsharp(d, /** @type {number} */ w, /** @type {number} */ h, /** @type {number} */ sigma, /** @type {number} */ amount) {
+        const R = Math.ceil(sigma * 3), k = new Float64Array(2 * R + 1);
+        let ks = 0;
+        for (let i = -R; i <= R; i++) { k[i + R] = Math.exp(-(i * i) / (2 * sigma * sigma)); ks += k[i + R]; }
+        for (let i = 0; i < k.length; i++) k[i] /= ks;
+        const t = new Float64Array(w * h), b = new Float64Array(w * h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * d[y * w + Math.min(w - 1, Math.max(0, x + i))]; t[y * w + x] = s; }
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * t[Math.min(h - 1, Math.max(0, y + i)) * w + x]; b[y * w + x] = s; }
+        const out = new Uint8ClampedArray(w * h);
+        for (let i = 0; i < out.length; i++) out[i] = d[i] + amount * (d[i] - b[i]);
         return out;
     }
 
@@ -546,6 +562,9 @@
     // blur15/down3 <= 977. Wysokość wzoru nie rozdziela (czyste od 33 px). shortcut: progi dla skali wycinka z PDF 2x —
     // wycinek z aparatu w większej rozdzielczości wychodzi bardziej „miękki”; stroić na nagraniach (test/fixtures-local/nagrania/).
     const WEAK_BLUR = 5500, WEAK_HARD = 1000;
+    // Wyostrzenie wycinków z inkBlur < WEAK_HARD (pomiar degrade-bench 2026-12-02, dobre z 58): blur15 31→38, down3 18→22,
+    // phone/blur08 bez zmian, 0 cicho złych. Szersze (< WEAK_BLUR) albo mocniejsze (amount 1) psuło phone 53→50 (szum + JPEG).
+    const SHARPEN = { sharpen: 0.6, sigma: 1.5 };
     /**
      * Pewny odczyt słabego wycinka, któremu nie wolno ufać: bardzo rozmyty (cyfry i stopnie pierwiastków giną) albo słaby
      * z „sqrt” (model gubi mały stopień ∛/∜ i czyta zwykły pierwiastek). Pomiar: zgodność drugiego odczytu nie łapie tych
@@ -554,7 +573,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

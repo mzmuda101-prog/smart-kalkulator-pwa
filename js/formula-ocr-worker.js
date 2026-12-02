@@ -43,8 +43,10 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img));
             const flat = g.MATM0_FIMG.deskew(cleaned);
             const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(flat.img)).slice(0, 3);
+            // bardzo miękki wycinek (rozmyty / mały) dostaje wyostrzenie; słabiej miękkich nie ruszamy — szum telefonu rośnie razem z krawędziami
+            const blur = g.MATM0_FIMG.inkBlur(flat.angle ? cleaned : cands[0]), sharp = blur < g.MATM0_FIMG.WEAK_HARD ? g.MATM0_FIMG.SHARPEN : {};
             const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {
-                const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad });
+                const x = g.MATM0_FIMG.toTensor(cand, { size: manifest.inputShape[2], mean: manifest.mean, std: manifest.std, pad, ...sharp });
                 const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });
                 const ids = out[session.outputNames[0]].data;
                 const latex = g.MATM0_FIMG.decodeTokens(ids, vocab, manifest.eosId);
@@ -77,7 +79,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.
             // Bez dodatkowego odczytu: drugi odczyt poprawionego obrazu nie dawał zysku (model myli się tak samo), reguła — tak.
             // Gdy prostowanie poszło przed podziałem linii, mierzymy ostrość przed obrotem (obrót dwuliniowy lekko zmiękcza ostry obraz).
-            if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(g.MATM0_FIMG.inkBlur(flat.angle ? cleaned : cands[0]), result.expr))
+            if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(blur, result.expr))
                 result = { ...result, uncertain: true, check: 'weak' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model

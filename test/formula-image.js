@@ -414,5 +414,15 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('edgeCut: w środku nic', !f.l && !f.r && !f.t && !f.b, f);
 }
 
+// toTensor sharpen: 0 = bez zmian; > 0 = ostrzejsze krawędzie (większa wariancja różnic sąsiadów), szare tło bez zmian
+{
+    const im = blank(200, 60); rect(im, 40, 20, 120, 4); rect(im, 98, 5, 4, 50);
+    const t0 = toTensor(im), tz = toTensor(im, { sharpen: 0 }), ts = toTensor(im, { sharpen: 1 });
+    ok('toTensor sharpen 0 = bez opcji', t0.every((v, i) => v === tz[i]));
+    const edge = (t) => { let s = 0; for (let i = 1; i < t.length; i++) s += (t[i] - t[i - 1]) ** 2; return s; };
+    ok('toTensor sharpen 1: ostrzejsze krawędzie', edge(ts) > edge(t0) * 1.05, [edge(t0), edge(ts)]);
+    ok('toTensor sharpen 1: róg (tło) bez zmian', ts[0] === t0[0]);
+}
+
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
 process.exit(fail ? 1 : 0);
