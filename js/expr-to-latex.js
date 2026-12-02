@@ -57,7 +57,11 @@
     function group(n, s) {
         if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || n.pp)) return s;
         const r = span(n);
-        return r ? '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + s + '}' : s;
+        if (!r) return s;
+        // potęga bez nawiasu wokół wykładnika (n^3): koniec potęgi == koniec wykładnika →
+        // nie owijaj całości, żeby kreska po „3” była mała przy wykładniku (cyfra dopisuje do potęgi)
+        if (n.k === 'pow' && !n.pp && !(n.b && n.b.pp)) return s;
+        return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + s + '}';
     }
 
     /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu */

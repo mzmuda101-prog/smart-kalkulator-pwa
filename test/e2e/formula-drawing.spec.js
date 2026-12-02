@@ -690,3 +690,41 @@ test('wieloliniowy niepełny zapis (zrzut 20:16): chip nie wchodzi na tekst i ni
   expect(st.text).not.toContain('Nie rozumiem słowa „lim”');
   if (st.vis) expect(st.top).toBeGreaterThanOrEqual(st.textBottom - 4);
 });
+
+// ===== v1.07.17: kreska przy potędze wyraźnie mniejsza + palec niżej pod wzorem nie przeskakuje potęg (nagrania 20:35 / iPad) =====
+test('potęga bez nawiasów (4n^4+5n^3): kreska za 4 i za 3 jest mała przy wykładniku, a palec poniżej linii łapie wykładnik', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  const q = 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))';
+  await type(page, q);
+  await expect(formula(page)).toBeVisible();
+  // 4n^4|: indeks 18 (tuż po wykładniku „4”), 5: indeks 19 (linia główna po „+”)
+  await caretAt(page, 18);
+  const cExp = await caretBox(page);
+  await caretAt(page, 19);
+  const cBase = await caretBox(page);
+  expect(cExp).not.toBeNull();
+  expect(cBase).not.toBeNull();
+  expect(cExp.h).toBeLessThan(cBase.h * 0.85);
+  expect(cExp.top).toBeLessThan(cBase.top);
+  // potęga z nawiasem n^(3): przed „)” mała kreska w wykładniku, za „)” wysoka poza potęgą
+  await type(page, 'n^(3)+1');
+  await caretAt(page, 4);
+  const inExp = await caretBox(page);
+  await caretAt(page, 5);
+  const outExp = await caretBox(page);
+  expect(inExp.h).toBeLessThan(outExp.h * 0.85);
+  // przeciąganie z palcem 22 px PONIŻEJ linii wzoru łapie wykładnik „4” zamiast przeskakiwać do „5”
+  await type(page, q);
+  await expect(formula(page)).toBeVisible();
+  const b4 = await atBox(page, '17-18'), bn = await atBox(page, '15-16');
+  await page.mouse.move((bn.l + bn.r) / 2, (bn.t + bn.b) / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  await page.mouse.move((b4.l + b4.r) / 2, bn.b + 22, { steps: 4 });
+  await page.waitForTimeout(50);
+  const posAtExp = (await selOf(page))[0];
+  expect([17, 18]).toContain(posAtExp);
+  await page.mouse.up();
+});

@@ -4708,9 +4708,9 @@
             return { value: v.slice(0, u.a) + v.slice(u.b), selStart: u.a, selEnd: u.a };
         }
         // [EN] strzałka w rysunku: krok do najbliższej pozycji, w której kreska wygląda inaczej (bez „martwych” naciśnięć);
-        //      klocek przeskakiwany w całości
+        //      klocek przeskakiwany w całości; jeden zrzut geometrii zamiast powtórnych pomiarów
         function _calcDrawnStep(v, pos, dir) {
-            var units = _calcUnits(), from = _calcCaretSpot(pos), p = pos;
+            var snap = _calcSnapshotRects(), units = _calcUnits(), from = _calcCaretSpot(pos, snap), p = pos;
             var same = function (a, b) { return a && b && Math.abs(a.x - b.x) < 1.5 && Math.abs(a.top - b.top) < 1.5 && Math.abs(a.bottom - b.bottom) < 1.5; };
             while (true) {
                 p += dir;
@@ -4718,7 +4718,7 @@
                 if (p >= v.length) return v.length;
                 for (var i = 0; i < units.length; i++) if (units[i].a < p && p < units[i].b) p = dir > 0 ? units[i].b : units[i].a;
                 if (p <= 0 || p >= v.length) return Math.max(0, Math.min(v.length, p));
-                if (!same(_calcCaretSpot(p), from)) return p;
+                if (!same(_calcCaretSpot(p, snap), from)) return p;
             }
         }
         // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie
@@ -4729,6 +4729,23 @@
         // [EN] edycja w samym rysunku (strzałki, ⌫ za klockiem): tylko przy włączonej opcji kursora w rysunku
         function _calcDrawnEdit() {
             return _calcDrawnTap() && !(STATE.settings && STATE.settings.calcTextWhileEditing);
+        }
+        // [EN] v1.07.17: strefy trafienia liści — płaski wykładnik (n^4) bez piętra pod sobą łapie całą wysokość wzoru,
+        //      więc palec niżej pod linią nie przeskakuje potęg; piętra ułamka dzielą się w połowie między sobą
+        function _calcBuildHitBoxes(leaves, whole) {
+            for (var i = 0; i < leaves.length; i++) {
+                var q = leaves[i].q, top = whole.top, bot = whole.bottom, w1 = Math.max(1, q.right - q.left);
+                for (var j = 0; j < leaves.length; j++) {
+                    if (i === j) continue;
+                    var o = leaves[j].q;
+                    if (o.bottom > q.top + 2 && q.bottom > o.top + 2) continue; // [EN] obok siebie, nie piętrowo
+                    var ov = Math.min(q.right, o.right) - Math.max(q.left, o.left);
+                    if (ov <= Math.min(w1, Math.max(1, o.right - o.left)) * 0.25) continue;
+                    if (o.bottom <= q.top + 2) { var up = (o.bottom + q.top) / 2; if (up > top) top = up; }
+                    else { var dn = (q.bottom + o.top) / 2; if (dn < bot) bot = dn; }
+                }
+                leaves[i].h = { left: q.left, right: q.right, top: top, bottom: bot };
+            }
         }
         // [EN] jednorazowy zrzut geometrii rysunku na czas gestu przeciągania (zero powtórnych reflow podczas ruchu palca)
         function _calcSnapshotRects() {
@@ -4741,12 +4758,13 @@
             for (var i = 0; i < els.length; i++) {
                 var el = els[i], r = el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
                 var leaf = !el.querySelector('[data-at]'), q = _calcInkRect(el);
-                var item = { a: a, b: b, leaf: leaf, unit: el.hasAttribute('data-unit'), slot: !!el.querySelector('.calc-slot'), q: q };
+                var item = { a: a, b: b, leaf: leaf, unit: el.hasAttribute('data-unit'), slot: !!el.querySelector('.calc-slot'), q: q, h: q };
                 items.push(item);
                 if (leaf) leaves.push(item);
                 if (a < aMin) aMin = a;
                 if (b > bMax) bMax = b;
             }
+            _calcBuildHitBoxes(leaves, whole);
             return {
                 fr: fr, inkLeft: ir.left, inkTop: ir.top, whole: whole, items: items, leaves: leaves,
                 cover: [aMin, bMax], scroll0: calcFormula.scrollLeft,
@@ -4757,46 +4775,25 @@
         // [EN] punkt stuknięcia/palca → [start, end] w polu: najbliższa cyfra/litera/□; w liczbie — najbliższa granica cyfr;
         //      □ — zaznaczone okienko; za całym rysunkiem — koniec zapisu; wyraźnie przed — początek
         function _calcPosFromPoint(x, y, snap) {
-            var v = calcExpr.value;
-            if (snap) {
-                var ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
-                if (sx > snap.whole.right) return [v.length, v.length];
-                if (sx < snap.whole.left - 12) return [0, 0];
-                var sb = null, sd = Infinity;
-                for (var si = 0; si < snap.leaves.length; si++) {
-                    var lf = snap.leaves[si], lq = lf.q;
-                    var sdx = sx < lq.left ? lq.left - sx : sx > lq.right ? sx - lq.right : 0;
-                    var sdy = y < lq.top ? lq.top - y : y > lq.bottom ? y - lq.bottom : 0;
-                    var d2 = sdx * sdx + sdy * sdy;
-                    if (d2 < sd) { sd = d2; sb = lf; }
-                }
-                if (!sb) return null;
-                if (sb.slot) return [sb.a, sb.b];
-                var sf = (sx - sb.q.left) / Math.max(1, sb.q.right - sb.q.left);
-                if (sb.unit) return sf < 0.5 ? [sb.a, sb.a] : [sb.b, sb.b];
-                var sp = sb.a + Math.round(Math.max(0, Math.min(1, sf)) * (sb.b - sb.a));
-                return [sp, sp];
+            snap = snap || _calcSnapshotRects();
+            if (!snap || !snap.leaves.length) return null;
+            var v = calcExpr.value, ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
+            if (sx > snap.whole.right) return [v.length, v.length];
+            if (sx < snap.whole.left - 12) return [0, 0];
+            var sb = null, sd = Infinity;
+            for (var si = 0; si < snap.leaves.length; si++) {
+                var lf = snap.leaves[si], lh = lf.h;
+                var sdx = sx < lh.left ? lh.left - sx : sx > lh.right ? sx - lh.right : 0;
+                var sdy = y < lh.top ? lh.top - y : y > lh.bottom ? y - lh.bottom : 0;
+                var d2 = sdx * sdx + sdy * sdy;
+                if (d2 < sd) { sd = d2; sb = lf; }
             }
-            var ink = calcFormula.firstElementChild, all = calcFormula.querySelectorAll('[data-at]');
-            if (!all.length) return null;
-            var whole = _calcInkRect(ink);
-            if (x > whole.right) return [v.length, v.length];
-            if (x < whole.left - 12) return [0, 0];
-            var best = null, bestD = Infinity;
-            for (var i = 0; i < all.length; i++) {
-                if (all[i].querySelector('[data-at]')) continue; // [EN] tylko liście
-                var q = _calcInkRect(all[i]);
-                var dx = x < q.left ? q.left - x : x > q.right ? x - q.right : 0, dy = y < q.top ? q.top - y : y > q.bottom ? y - q.bottom : 0;
-                var d = dx * dx + dy * dy;
-                if (d < bestD) { bestD = d; best = { el: all[i], q: q }; }
-            }
-            if (!best) return null;
-            var r = best.el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
-            if (best.el.querySelector('.calc-slot')) return [a, b];
-            var f = (x - best.q.left) / Math.max(1, best.q.right - best.q.left);
-            if (best.el.hasAttribute('data-unit')) return f < 0.5 ? [a, a] : [b, b]; // [EN] klocek: przed albo za
-            var p = a + Math.round(Math.max(0, Math.min(1, f)) * (b - a));
-            return [p, p];
+            if (!sb) return null;
+            if (sb.slot) return [sb.a, sb.b];
+            var sf = (sx - sb.q.left) / Math.max(1, sb.q.right - sb.q.left);
+            if (sb.unit) return sf < 0.5 ? [sb.a, sb.a] : [sb.b, sb.b];
+            var sp = sb.a + Math.round(Math.max(0, Math.min(1, sf)) * (sb.b - sb.a));
+            return [sp, sp];
         }
         // [EN] [najmniejszy początek, największy koniec] zakresów data-at w rysunku; null = rysunek bez mapowania
         function _calcFormulaCover() {
@@ -4862,7 +4859,7 @@
             if (!spot) { if (c) c.hidden = true; return false; }
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
             var fr = snap ? snap.fr : calcFormula.getBoundingClientRect();
-            var h = Math.max(14, spot.bottom - spot.top);
+            var h = Math.max(8, spot.bottom - spot.top);
             c.style.left = Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1) + 'px';
             c.style.top = Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2) + 'px';
             c.style.height = Math.round(h) + 'px';
@@ -4918,7 +4915,7 @@
             } else if (spot) {
                 fx = (spot.x + ds) - d.snap.inkLeft;
                 fy = (spot.top + spot.bottom) / 2 - d.snap.inkTop;
-                var ch = Math.max(14, spot.bottom - spot.top);
+                var ch = Math.max(8, spot.bottom - spot.top);
                 _calcLoupe.caret.style.left = Math.round(fx - 1) + 'px';
                 _calcLoupe.caret.style.top = Math.round(spot.top - d.snap.inkTop - (ch - (spot.bottom - spot.top)) / 2) + 'px';
                 _calcLoupe.caret.style.height = Math.round(ch) + 'px';
