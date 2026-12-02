@@ -1,7 +1,19 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.58)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.61)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
+
+## Nowe (2026-12-02, v1.06.60–61): Etap 1 — klawiatura matematyczna (inspiracja Photomathem)
+- Projekt [specs/2026-12-02-klawiatura-matematyczna-design.md](specs/2026-12-02-klawiatura-matematyczna-design.md), plan [plans/2026-12-02-klawiatura-matematyczna.md](plans/2026-12-02-klawiatura-matematyczna.md).
+- Zostawiony domyślny prosty kalkulator 4×5 („Liczby”) dla codziennych rachunków; przycisk **Wzory** przełącza w pełną klawiaturę matematyczną bez skoku wysokości (`0 px`): stały pasek narzędzi (`abc`, `←`, `→`, `AC`, szeroki `⌫`), 4 zakładki-chipy (`+ − × ÷` 6×4, `f(x) log` 5×4, `sin cos` 5×4, `lim ∫` 5×4), hybrydowe wskaźniki w rogach (1–2 krótkie znaki vs czysta kropka akcentu), poziomy dymek wariantów z głównym znakiem na pierwszej pozycji (puszczenie bez wyboru od razu zamyka dymek, v1.06.61), szablony z polami `□` rysowane w `#calcFormula` (w tym `ⁿ√□` i `|□|`), łagodna podpowiedź przy niepełnym zapisie, `inputmode="none"` bez chowania dolnego paska na Androidzie.
+- **v1.06.61 (po pierwszych testach na iPhonie Mateusza):**
+  - Dymek wariantów znika natychmiast po puszczeniu palca bez wybrania opcji (zero zasłaniania klawiszy; dla `=` zostaje gest: przytrzymaj i puść = Kroki, przesuń na `=` = znak `=`).
+  - Przycisk aparatu (skanera) przeniesiony z pola tekstowego `#calcExpr` do dolnego paska narzędzi `.calc-tools` (strefa kciuka w „Liczby”, „Wzory” i „Zdanie”) oraz do `.calc-workspace-bar` na szerokim ekranie ≥ 1024 px — koniec przypadkowych kliknięć przy edycji + +44 px szerokości dla pola wyrażenia.
+  - Szerszy i wyraźniejszy przycisk kasowania `⌫` po prawej stronie górnego paska klawiatury matematycznej (1.55fr + tło i większa ikona).
+- Testy: `test/formula-keys.js` (198/198, 100 % klawiszy liczy w silniku), `test/expr-to-latex.js` (262/262), `test/e2e/formula-keys.spec.js` (40/40), `test/e2e/scanner.spec.js` (ikona/fokus 4/4), `npm test` (46/46).
+- **Na kolejny etap (pomysł Mateusza, 2026-12-02):**
+  - **Interaktywny edytor wzorów 2D na górze ekranu** (jak na nagraniu `klawiatura photomatcha.MP4`): zamiast edytować liniowy tekst z osobnym podglądem obok wyniku, bezpośrednia edycja w piętrowym zapisie matematycznym (ułamki piętrowe, pierwiastki, wykładniki, granice z klikalnymi kwadracikami `□` i swobodnym klikaniem/przechodzeniem kursorem w dowolne miejsce wzoru). Wymaga osobnego przemyślenia budżetu miejsca na ekranie i pogodzenia z pisaniem zdań po polsku (`100 zł + 23% vat`).
+  - **Postacie alternatywne wyniku** (Etap 1b: np. `π/2` → `90°`, `≈ 1,5708`; `0,5` ↔ `1/2`, notacja naukowa pod wynikiem).
 
 ## Nowe (2026-12-02, v1.06.51–58): własny compositor-only silnik NumberFlow (`js/nf-engine.js`), 2 linie, notacja naukowa i spłaszczone „Kroki ›”
 - **Własny 100 % compositor-only GPU silnik `<number-flow>` (`js/nf-engine.js`, `// @ts-check`, v1.06.58):**

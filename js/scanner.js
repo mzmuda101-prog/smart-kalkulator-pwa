@@ -119,11 +119,11 @@
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
-    function open(/** @type {{source?: 'camera'|'file'}} */ opts) {
+    function open(/** @type {{source?: 'camera'|'file', opener?: HTMLElement}} */ opts) {
         opts = opts || {};
         if (!ui) { ui = build(); wire(ui); }
         const u = ui;
-        const opener = /** @type {HTMLElement|null} */ (document.activeElement);
+        const opener = opts.opener || /** @type {HTMLElement|null} */ (document.activeElement);
         st.opener = opener && opener !== document.body ? opener : document.querySelector('.calc-scan-btn');
         resetUi(u);
         if (win.MATM0_OCR) win.MATM0_OCR.keep();

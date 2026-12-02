@@ -1844,10 +1844,9 @@
         }
         function _fkPointerUp(e) {
             var h = _fkHold;
-            if (!h || h.sticky) return;
+            if (!h) return;
             if (h.timer) { clearTimeout(h.timer); _fkHold = null; _fkDo(h.key); return; } // krótkie stuknięcie = główny znak
             if (h.hot) { var choice = _fkResolvePopChoice(h.key, h.hot.dataset.alt); _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
-            // puszczone na dymku albo na klawiszu: dymek zostaje do stuknięcia; gdzie indziej (rozmyślił się) — zamknij
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
             // [EN] pomysł Mateusza 2026-11-29: „=” przytrzymane i puszczone na klawiszu (bez przesunięcia na znak „=”) — kroki od razu
             if (window.MATM0_FKEYS && h.key === window.MATM0_FKEYS.EQ && el && h.btn.contains(el)) {
@@ -1858,14 +1857,11 @@
                 _equalsStepsOnce = false;
                 return;
             }
-            if (el && ((_fkPop && _fkPop.contains(el)) || h.btn.contains(el))) h.sticky = true;
-            else _fkClosePop();
+            // [EN] Decyzja Mateusza (2026-12-02, testy iPhone): puszczenie bez wyboru wariantu zamyka dymek, żeby nie zasłaniał klawiszy
+            _fkClosePop();
         }
         function _fkPointerCancel() {
-            var h = _fkHold;
-            if (!h) return;
-            if (h.timer) { clearTimeout(h.timer); _fkHold = null; return; }
-            if (!h.sticky) h.sticky = true; // przewijanie/system przerwał gest — dymek zostaje do stuknięcia
+            _fkClosePop();
         }
         function _fkOpenPop(h) {
             _fkClosePop(true);
@@ -3076,9 +3072,9 @@
                 _calcPh.classList.add('is-scrolling');
             }
         }
-        // Skaner wzoru ze zdjęcia (js/scanner.js): ikona aparatu w polu.
+        // Skaner wzoru ze zdjęcia (js/scanner.js): przycisk aparatu w pasku narzędzi pod klawiaturą (mobile) i pasku trybu (desktop).
         (function () {
-            var scanBtn = document.getElementById('calcScanBtn');
+            var scanBtns = document.querySelectorAll('.calc-scan-btn');
             // Skrypty skanera ładują się dopiero przy pierwszym dotknięciu (zero kosztu na starcie).
             var loading = null;
             window.loadScanner = function () {
@@ -3093,9 +3089,11 @@
                 })).catch(function (e) { loading = null; throw e; });
                 return loading;
             };
-            if (scanBtn) scanBtn.addEventListener('click', function () {
-                window.loadScanner().then(function () { window.MATM0_SCANNER.open(); }, function () {
-                    showToast('Nie udało się wczytać skanera. Sprawdź połączenie.', 'error');
+            scanBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    window.loadScanner().then(function () { window.MATM0_SCANNER.open({ opener: btn }); }, function () {
+                        showToast('Nie udało się wczytać skanera. Sprawdź połączenie.', 'error');
+                    });
                 });
             });
         })();

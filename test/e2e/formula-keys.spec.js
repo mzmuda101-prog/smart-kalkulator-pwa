@@ -126,15 +126,23 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await expect(page.locator('#calcExpr')).toHaveValue('∛(□)');
   await expect(page.locator('.calc-alt-pop')).toHaveCount(0);
 
-  // Przytrzymanie i puszczenie w miejscu: dymek zostaje do stuknięcia
+  // Przytrzymanie i puszczenie w miejscu (rozmyślił się): dymek od razu znika i nic nie wstawia
   await util(page, 'ac').click();
   const xBox = await key(page, 'x').boundingBox();
   await page.mouse.move(xBox.x + xBox.width / 2, xBox.y + xBox.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
   await page.mouse.up();
+  await expect(page.locator('.calc-alt-pop')).toHaveCount(0);
+  await expect(page.locator('#calcExpr')).toHaveValue('');
+
+  // Przesunięcie na wariant „t” w dymku i puszczenie wstawia „t” i zamyka dymek
+  await page.mouse.move(xBox.x + xBox.width / 2, xBox.y + xBox.height / 2);
+  await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  await page.locator('.calc-alt-opt', { hasText: /^t$/ }).click();
+  const tBox = await page.locator('.calc-alt-opt', { hasText: /^t$/ }).boundingBox();
+  await page.mouse.move(tBox.x + tBox.width / 2, tBox.y + tBox.height / 2, { steps: 4 });
+  await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('t');
   await expect(page.locator('.calc-alt-pop')).toHaveCount(0);
 
@@ -273,6 +281,23 @@ test('tryb „Zdanie” chowa przełącznik, a klawiatura fizyczna obsługuje ch
   // Tryb Zdanie ukrywa przełącznik
   await page.evaluate(() => document.querySelector('.calc-layout-toggle').click());
   await expect(page.locator('.calc-keys-toggle:visible')).toHaveCount(0);
+});
+
+test('aparat poza polem tekstowym (≥44×44) i szerszy przycisk kasowania ⌫', async ({ page }) => {
+  await open(page);
+  // Aparat nie leży już wewnątrz .calc-expr-wrap i dokładnie 1 przycisk jest widoczny
+  await expect(page.locator('.calc-expr-wrap .calc-scan-btn')).toHaveCount(0);
+  const cam = page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' });
+  await expect(cam).toHaveCount(1);
+  const camBox = await cam.boundingBox();
+  expect(camBox.width).toBeGreaterThanOrEqual(44);
+  expect(camBox.height).toBeGreaterThanOrEqual(44);
+
+  // W trybie Wzory przycisk ⌫ jest wyraźnie szerszy niż strzałki ←/→
+  await toggle(page).click();
+  const bkspBox = await util(page, 'bksp').boundingBox();
+  const leftBox = await util(page, 'left').boundingBox();
+  expect(bkspBox.width).toBeGreaterThan(leftBox.width * 1.4);
 });
 
 test('responsywność: brak poziomego przewijania na 320, 375, 768 i 1280 px', async ({ page }) => {
