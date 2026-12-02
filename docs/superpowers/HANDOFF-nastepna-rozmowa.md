@@ -1,9 +1,13 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.55)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.56)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
-## Nowe (2026-12-02, v1.06.51–55): oficjalny NumberFlow (Vanilla JS, MIT, offline), `2√22`, spłaszczone „Kroki ›” i stabilna wysokość linii
+## Nowe (2026-12-02, v1.06.51–56): oficjalny NumberFlow (Vanilla JS, MIT, offline), `2√22`, spłaszczone „Kroki ›”, stała wysokość i optymalizacja
+- **Optymalizacja wydajności animacji bez utraty wyglądu (v1.06.56):**
+  - `app.js`: usunięte zbędne powtórki reflow w `fitCalcDisplay` dla 1-liniowego wyniku (guardy przed nadpisywaniem tych samych custom properties na `.calc-display`, pominięcie 2. przebiegu `fitCalcExpr` i `_forceResultToFit` w trakcie aktywnej animacji 1-liniowej) → **−28 % layoutów** (`227 → 164`) i **−16 % czasu layoutu** w benchmarku 4× CPU throttle.
+  - `js/vendor/number-flow.js`: 1-warstwowa pionowa maska `linear-gradient` zamiast 6-warstwowej maski z 4 `radial-gradient` i zdjęte `mix-blend-mode: plus-lighter` z symboli (lżejszy composite na słabszym GPU Androida).
+  - `js/nf-bridge.js`: `nf.willChange = true` wyłącznie dla dwóch głównych liczników (`#calcResult`, `#npTotalVal`) oraz przekazanie już policzonego `dur` do `animateSiblings`.
 - **Zero skoku wysokości linii między zwykłym tekstem a `<number-flow>` (v1.06.55):**
   - Kompensacja pionowego paddingu maski Shadow DOM (`2 * round(nearest, maskH/2, 1px)`) przez `@supports (line-height: round(nearest, 1px, 1px))` (plus fallback `padding-block: 0.05em` na starszych przeglądarkach bez `round()`): przejścia `500 → 500- → 498` w Kalkulatorze oraz chipy w Notatniku mają teraz dokładnie `0.00 px` skoku wysokości.
   - Wnioski z testów na dwóch Samsungach Galaxy M21 dopisane do `~/.skills-archive/ui-patterns/number-flow/SKILL.md` (wymaganie Chrome 125+ / Samsung Internet 27+ dla `CSS mod()/round()` oraz budżet GPU na starszych Androidach do zbadania przy przyszłym własnym silniku od zera).

@@ -2909,7 +2909,10 @@
         }
         function _syncResultRowStable(display) {
             if (!display) return;
-            display.style.setProperty('--calc-result-row-min', _calcResultStableRowPx() + 'px');
+            var nextMin = _calcResultStableRowPx() + 'px';
+            if (display.style.getPropertyValue('--calc-result-row-min') !== nextMin) {
+                display.style.setProperty('--calc-result-row-min', nextMin);
+            }
         }
         // [EN] Stable row height when JS fitted inline font — avoids reserve yo-yo during CSS transition
         function _calcResultStableLinePx(fsPx) {
@@ -2954,14 +2957,22 @@
             if (!display || !calcResult) return;
             _syncResultRowStable(display);
             var rh = _calcResultStableRowPx();
-            display.style.setProperty('--calc-result-reserve', rh > 0 ? (rh + 'px') : 'auto');
+            var nextRes = rh > 0 ? (rh + 'px') : 'auto';
+            if (display.style.getPropertyValue('--calc-result-reserve') !== nextRes) {
+                display.style.setProperty('--calc-result-reserve', nextRes);
+            }
         }
         // [EN] 2-line result: bez powiększania ekranika — expr 1–2 linie @ mniejszym fontcie
         function _syncResultWrapLayout(display) {
             if (!display) return;
+            var lines = _calcResultWrapLines || 1;
+            var wasWrap = display.classList.contains('calc-result-wrap');
+            if (lines <= 1 && !wasWrap) {
+                _syncResultReserve(display, null);
+                return;
+            }
             var t = getCalcLayoutTune();
             var df = _displayFontTune();
-            var lines = _calcResultWrapLines || 1;
             var card = display.closest('.card');
             display.classList.toggle('calc-result-wrap', lines > 1);
             if (card) card.classList.toggle('calc-result-wrap', lines > 1);
@@ -3896,8 +3907,12 @@
             _applyResultMarkupFromFit(prevRendered, targetMarkup);
             _syncResultWhiteSpace();
             if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx);
-            if (!calcResult.querySelector('.calc-result-new')) _finalizeResultFit(row, flat, floorPx, basePx, prevRendered);
-            _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered);
+            if (!calcResult.querySelector('.calc-result-new') && !(_resultAnimActive() && (_calcResultWrapLines || 1) === 1)) {
+                _finalizeResultFit(row, flat, floorPx, basePx, prevRendered);
+                _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered);
+            } else if ((_calcResultWrapLines || 1) > 1) {
+                _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered);
+            }
             var fitRow = row, fitFlat = flat, fitPrev = prevRendered;
             requestAnimationFrame(function() { // [EN] po layout — dopasowanie na żywym DOM (1 i 2 linie)
                 requestAnimationFrame(function() {
@@ -3920,11 +3935,15 @@
             var display = calcExpr && calcExpr.closest('.calc-display');
             fitCalcExpr();
             if (display) {
-                _syncResultRowStable(display);
+                var isWrap = (_calcResultWrapLines || 1) > 1 || display.classList.contains('calc-result-wrap');
                 _syncResultWrapLayout(display);
-                _rebalanceWrapDisplayBudget(display); // [EN] niski budżet + 2 linie — expr przed wynikiem
-                fitCalcExpr();
-                _syncResultRowStable(display);
+                if (isWrap) {
+                    _rebalanceWrapDisplayBudget(display); // [EN] niski budżet + 2 linie — expr przed wynikiem
+                    fitCalcExpr();
+                    _syncResultRowStable(display);
+                } else {
+                    _clearWrapStableFont();
+                }
             }
             updatePlaceholderMarquee();
             _clampResultInDisplay();

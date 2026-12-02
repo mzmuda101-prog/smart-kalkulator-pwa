@@ -156,9 +156,9 @@
         return saved;
     }
 
-    function animateSiblings(saved, hostEl) {
+    function animateSiblings(saved, hostEl, durOverride) {
         if (!saved || !saved.length || _reducedMotion()) return;
-        var dur = readMs(hostEl, DEFAULT_BASE_MS);
+        var dur = durOverride || readMs(hostEl, DEFAULT_BASE_MS);
         var timing = { duration: dur, easing: SPRING_EASING, composite: 'accumulate' };
         for (var i = 0; i < saved.length; i++) {
             var s = saved[i][0];
@@ -211,6 +211,7 @@
             el.textContent = '';
             nf = document.createElement('number-flow');
             nf.respectMotionPreference = true;
+            if (el.id === 'calcResult' || el.id === 'npTotalVal') nf.willChange = true;
             nf.animated = false;
             el.appendChild(nf);
             createdNow = true;
@@ -234,7 +235,7 @@
         nf.textContent = data.valueAsString;
         nf.animated = (!createdNow || seededPrev) && animate;
         nf.data = data;
-        if (saved && saved.length) animateSiblings(saved, el);
+        if (saved && saved.length) animateSiblings(saved, el, dur);
         return dur;
     }
 
