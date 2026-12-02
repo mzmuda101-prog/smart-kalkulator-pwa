@@ -76,9 +76,7 @@
                         standardLiveHintDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         standardAutocomplete: false, // T4-16: lista podpowiedzi Standard
                         suggestOnEmpty: true, // T4-19: fuzzy gdy brak wyniku — domyślnie ON od v1.02.81
-                        calcFormulaRoomAlways: true, // [EN] okienko wyniku stale wyższe pod rysunek wzoru — domyślnie ON od v1.05.10 (Mateusz)
                         equalsOpensSteps: false, // [EN] „=” przy zadaniach z krokami: wynik do pola jak w kalkulatorze; true = od razu kroki (dawne zachowanie, v1.06.08)
-                        calcFormulaRoomDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         suggestOnEmptyDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadState)
                         currencyCompactSymbols: true, // T4-20: $ € zamiast kodów ISO
                         unitNames: 'typed', // K10: nazwy jednostek w wyniku: typed (jak wpisano) / short / long
@@ -181,7 +179,6 @@
         const settingStandardLiveHint = $('#settingStandardLiveHint');
         const settingStandardAutocomplete = $('#settingStandardAutocomplete');
         const settingSuggestOnEmpty = $('#settingSuggestOnEmpty');
-        const settingCalcFormulaRoom = $('#settingCalcFormulaRoom');
         const settingEqualsSteps = $('#settingEqualsSteps');
         const settingCurrencyCompactSymbols = $('#settingCurrencyCompactSymbols');
         const settingUnitNames = $('#settingUnitNames');
@@ -375,14 +372,7 @@
                     if (typeof stObj.standardLiveHint === 'boolean') STATE.settings.standardLiveHint = stObj.standardLiveHint;
                     if (typeof stObj.standardAutocomplete === 'boolean') STATE.settings.standardAutocomplete = stObj.standardAutocomplete;
                     if (typeof stObj.suggestOnEmpty === 'boolean') STATE.settings.suggestOnEmpty = stObj.suggestOnEmpty;
-                    if (typeof stObj.calcFormulaRoomAlways === 'boolean') STATE.settings.calcFormulaRoomAlways = stObj.calcFormulaRoomAlways;
                     if (typeof stObj.equalsOpensSteps === 'boolean') STATE.settings.equalsOpensSteps = stObj.equalsOpensSteps;
-                    // [EN] Migracja v1.05.10: „Zawsze więcej miejsca na wzór” domyślnie ON; w v1.05.08–09 OFF zapisywało się
-                    //      u każdego, kto ruszył ⚙️ — podnosimy raz, świadome wyłączenie po migracji zostaje.
-                    if (stObj.calcFormulaRoomDefaultV2 !== true) {
-                        STATE.settings.calcFormulaRoomAlways = true;
-                        _settingsNeedMigrationSave = true;
-                    }
                     // [EN] Migracja T4-19 (v1.02.81): do v1.02.80 opcja była domyślnie OFF i zapisywała się
                     //      jako false u KAŻDEGO, kto ruszył cokolwiek w ⚙️ — sama zmiana domyślnej by ich ominęła.
                     //      Podnosimy ją raz; świadome wyłączenie PO migracji zostaje (znacznik już zapisany).
@@ -3106,7 +3096,6 @@
             var _calcResizeRaf = 0;
             var onResize = function() {
                 if (_calcResizeRaf) return; // [EN] Coalesce RO + resize — jeden fitCalcLayout na klatkę
-                if (calcDisplay && calcDisplay.classList.contains('fx-anim')) return; // [EN] audyt R02: w trakcie animacji wysokości pomiar łapie pośrednie wartości; timer w _setFormulaRoom liczy po niej
                 _calcResizeRaf = requestAnimationFrame(function() {
                     _calcResizeRaf = 0;
                     _calcBtnScale = 1;
@@ -4499,10 +4488,9 @@
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
         var _fxLib = null, _fxLatex = null, _fxObs = null;
-        // Miejsce na rysunek (decyzja Mateusza 2026-11-22): okienko rośnie tylko, gdy wzór by się zmniejszył
-        // (najwyżej o FX_ROOM), klawisze oddają to miejsce; ustawienie „zawsze” daje pełne FX_ROOM na stałe.
+        // Miejsce na rysunek: okienko wyniku stale wyższe o FX_ROOM (od v1.06.64 jedyna wersja ekranika — decyzja Mateusza),
+        // klawisze oddają to miejsce. Zależy tylko od rozmiaru ekranu, więc nic nie skacze w trakcie pisania.
         var FX_ROOM = 56, _fxExtra = 0;
-        // [EN] mały ekran (iPhone SE 667 px): mniej miejsca, żeby klawisze nie zeszły poniżej ~50 px
         // [EN] tylko telefon: tablet i komputer mają duże okienko z własnym zapasem; niski telefon (SE) — bez dopłaty,
         //      bo 6 rzędów „Wzory” zeszłoby poniżej 44 px, a przełączanie Wzory ↔ Liczby ma trzymać tę samą wysokość
         function _fxRoomMax() {
@@ -4510,22 +4498,14 @@
             if (w >= 640 || h < 700) return 0;
             return h >= 780 ? FX_ROOM : 40;
         }
-        function _fxRoomAlways() { return !!(STATE.settings && STATE.settings.calcFormulaRoomAlways); }
-        function _setFormulaRoom(px) {
-            px = Math.min(_fxRoomMax(), _fxRoomAlways() ? FX_ROOM : px);
+        function _applyFormulaRoom() {
+            var px = _fxRoomMax();
             if (px === _fxExtra) return;
             _fxExtra = px;
             var row = calcFormula && calcFormula.parentElement;
             if (row) row.style.minHeight = px ? 'calc(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)) + ' + px + 'px)' : '';
             var disp = row && row.closest('.calc-display');
             if (disp) disp.classList.toggle('fx-room', px >= 40); // [EN] pusty ekran: przykłady w dwóch rzędach
-            if (disp) { // [EN] płynnie tylko ta zmiana; inne (obrót, klawiatura) bez animacji — kod układu mierzy od razu
-                disp.classList.add('fx-anim');
-                clearTimeout(_setFormulaRoom._t);
-                // [EN] audyt R02: układ klawiszy liczony raz, po animacji wysokości (onResize w jej trakcie czeka)
-                _setFormulaRoom._t = setTimeout(function () { disp.classList.remove('fx-anim'); requestAnimationFrame(function () { fitCalcLayout(); fitCalcDisplay(); _fitCalcFormula(); }); }, 260);
-                return;
-            }
             requestAnimationFrame(fitCalcLayout);
         }
         function _loadFormulaLib() {
@@ -4561,15 +4541,6 @@
             var minS = Math.max(0.5, 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20));
             calcFormula.classList.toggle('is-tight', s < minS);
             ink.style.setProperty('--fx-scale', String(Math.max(s, minS)));
-            // [EN] ile wysokości brakuje, żeby wzór nie malał (szerokość i tak może go zmniejszyć); drobiazg < 8 px — bez ruszania klawiszy
-            var lack = Math.ceil(h * Math.min(1, free / w) - (calcFormula.clientHeight - _fxExtra));
-            var want = lack >= 8 ? Math.min(_fxRoomMax(), lack) : 0;
-            // [EN] w trakcie animacji wysokości (fx-anim) pomiar łapie pośrednie wartości i okienko bujało się 0 ↔ 8 ↔ 12 px
-            //      co ~270 ms (nagranie Mateusza 2026-11-29, iPhone); decyzja dopiero po animacji (timer w _setFormulaRoom)
-            var disp = row.closest('.calc-display');
-            if (disp && disp.classList.contains('fx-anim')) return;
-            // [EN] próg 4 px: inne metryki czcionek (iPhone) nie mogą bujać okienkiem o 1–2 px przy każdym przeliczeniu
-            if (!(want && _fxExtra && Math.abs(want - _fxExtra) < 4)) _setFormulaRoom(want);
         }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
@@ -4577,7 +4548,7 @@
             var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx) : null;
             if (latex === _fxLatex) return;
             _fxLatex = latex;
-            if (!latex) { calcFormula.hidden = true; _setFormulaRoom(0); return; }
+            if (!latex) { calcFormula.hidden = true; return; }
             _loadFormulaLib().then(function (ml) {
                 if (_fxLatex !== latex) return; // [EN] spóźnione wczytanie — pole już ma inny wzór
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
@@ -4589,7 +4560,7 @@
                 }
                 _fitCalcFormula();
                 if (document.fonts) document.fonts.ready.then(_fitCalcFormula); // [EN] czcionki KaTeX zmieniają rozmiar
-            }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _setFormulaRoom(0); }); // [EN] offline bez cache — bez rysunku
+            }).catch(function () { calcFormula.hidden = true; _fxLatex = null; }); // [EN] offline bez cache — bez rysunku
         }
         // Rozpisanie wyniku (PIT, pensja…) — tytuł „jak to zrozumiałem" + wiersze kwot.
         // Pokazujemy tylko, gdy silnik je dał; zwykłe działania zostają bez zmian.
@@ -11535,7 +11506,6 @@
             if (settingStandardLiveHint) settingStandardLiveHint.checked = !!STATE.settings.standardLiveHint;
             if (settingStandardAutocomplete) settingStandardAutocomplete.checked = !!STATE.settings.standardAutocomplete;
             if (settingSuggestOnEmpty) settingSuggestOnEmpty.checked = !!STATE.settings.suggestOnEmpty;
-            if (settingCalcFormulaRoom) settingCalcFormulaRoom.checked = !!STATE.settings.calcFormulaRoomAlways;
             if (settingEqualsSteps) settingEqualsSteps.checked = !!STATE.settings.equalsOpensSteps;
             if (settingCurrencyCompactSymbols) settingCurrencyCompactSymbols.checked = STATE.settings.currencyCompactSymbols !== false;
             if (settingUnitNames) settingUnitNames.value = STATE.settings.unitNames || 'typed';
@@ -14671,13 +14641,11 @@
         _bindAssistSetting(settingStandardLiveHint, 'standardLiveHint', function () { updateCalcLiveHint(); });
         _bindAssistSetting(settingStandardAutocomplete, 'standardAutocomplete');
         _bindAssistSetting(settingSuggestOnEmpty, 'suggestOnEmpty', function () { liveEval(); });
-        // [EN] „zawsze” od razu daje pełne miejsce; wyłączenie — wraca do tego, ile potrzebuje bieżący wzór
-        _bindAssistSetting(settingCalcFormulaRoom, 'calcFormulaRoomAlways', function () { _setFormulaRoom(0); _fitCalcFormula(); });
         _bindAssistSetting(settingEqualsSteps, 'equalsOpensSteps');
-        _setFormulaRoom(0); // [EN] start: przy „zawsze” od razu wyższe okienko
+        _applyFormulaRoom(); // [EN] start: od razu wyższe okienko
         window.addEventListener('resize', function () { // [EN] obrót / inny ekran — limit miejsca zależy od wysokości
-            clearTimeout(_setFormulaRoom._r);
-            _setFormulaRoom._r = setTimeout(function () { _setFormulaRoom(0); _fitCalcFormula(); }, 150);
+            clearTimeout(_applyFormulaRoom._r);
+            _applyFormulaRoom._r = setTimeout(function () { _applyFormulaRoom(); _fitCalcFormula(); }, 150);
         });
         _bindAssistSetting(settingCurrencyCompactSymbols, 'currencyCompactSymbols', function () { liveEval(); });
         if (settingUnitNames) {

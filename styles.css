@@ -1175,8 +1175,6 @@
         .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 50%; font-size: var(--fx-font, 1.6rem); /* większy rysunek — okienko rośnie pod wysoki wzór (FX_ROOM w app.js) */ line-height: 1; white-space: nowrap; transform-origin: left center; transform: translateY(-50%) scale(var(--fx-scale, 1)); }
         body.calc-sentence .calc-formula { display: none; } /* tryb „Zdanie”: wynik stoi po lewej — rysunek dopiero z edytorem (etap 2) */
         /* okienko rośnie pod wysoki wzór płynnie (wysokość ustawia fitCalcLayout); bez ruchu, gdy użytkownik go nie chce */
-        #panel-calculator .calc-display.fx-anim { transition: height 200ms cubic-bezier(0.23, 1, 0.32, 1), min-height 200ms cubic-bezier(0.23, 1, 0.32, 1), max-height 200ms cubic-bezier(0.23, 1, 0.32, 1); }
-        @media (prefers-reduced-motion: reduce) { #panel-calculator .calc-display.fx-anim { transition: none; } }
         .calc-result-row {
             position: relative; /* [EN] kotwica .calc-formula */
             display: flex;

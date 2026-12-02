@@ -54,7 +54,8 @@
         '.nf-strip{position:absolute;top:calc(50% - 0.75em);left:0;right:0;text-align:center;line-height:1.5;white-space:pre;pointer-events:none}',
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
-        ':host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip{will-change:transform}'
+        // [EN] .nf-clip/.nf-num: kurtyna przy dopisywaniu w lewo — bez gotowej warstwy Safari tworzył ją w 1. klatce (mikrozacinka na iPhonie)
+        ':host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip,:host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num{will-change:transform}'
     ].join('');
 
     function safeEasing(easing) {
