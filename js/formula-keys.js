@@ -10,7 +10,7 @@
 
     /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean,
      *   cls?: string, aria?: string, var?: boolean, hint?: string, focus?: boolean,
-     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string }> }} Key */
+     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string }> }} Key */
 
     /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
     /** @typedef {{ id: 'abc'|'left'|'right'|'ac'|'bksp', label: string, icon?: string, aria: string }} UtilKey */
@@ -46,8 +46,11 @@
     const VAR = { label: 'x', var: true, fresh: true, cls: 'fn', aria: 'zmienna' };
     /** @type {Key} */
     const PAREN = {
-        label: '(□)', tpl: '(□)', fresh: true, cls: 'fn', aria: 'nawiasy',
-        alts: [{ label: '|□|', hint: '|x|', tpl: 'abs(□)', fresh: true, aria: 'wartość bezwzględna' }],
+        label: '(□)', tpl: '(□)', fresh: true, cls: 'fn', aria: 'nawiasy z polem',
+        alts: [
+            { label: '|□|', hint: '|x|', tpl: 'abs(□)', fresh: true, aria: 'wartość bezwzględna' },
+            { label: '()', smart: 'paren', fresh: true, aria: 'inteligentny nawias (otwórz lub zamknij)' },
+        ],
     };
     /** @type {Key} */
     const POW = {
@@ -211,7 +214,7 @@
         };
     }
 
-    /** Hybrydowy wskaźnik w rogu: 1 krótki (≤ 3 znaki) → prawy róg; 2 bardzo krótkie (≤ 2 znaki) → lewy i prawy;
+    /** Hybrydowy wskaźnik w rogu: 1 krótki (≤ 3 znaki) → prawy róg; 2 krótkie (≤ 3 znaki każdy i łącznie ≤ 5) → lewy i prawy;
      *  3+ lub dłuższe → czysta kropka akcentu ({ dot: true }). Nigdy nie łączy kropki z napisem.
      * @param {Key | null | undefined} key @returns {{ tl?: string, tr?: string, dot?: boolean }} */
     function cornerHint(key) {
@@ -219,14 +222,17 @@
         if (!a.length) return {};
         const h = (/** @type {NonNullable<Key['alts']>[number]} */ x) => (x.hint != null ? x.hint : x.label);
         if (a.length === 1 && h(a[0]).length <= 3) return { tr: h(a[0]) };
-        if (a.length === 2 && a.every((x) => h(x).length <= 2)) return { tl: h(a[0]), tr: h(a[1]) };
+        if (a.length === 2 && a.every((x) => h(x).length <= 3) && h(a[0]).length + h(a[1]).length <= 5) {
+            return { tl: h(a[0]), tr: h(a[1]) };
+        }
         return { dot: true };
     }
 
     /** Wylicza surowy tekst do wstawienia (z ewentualnymi □).
      * @param {Key | NonNullable<Key['alts']>[number]} key @param {string} before @returns {string} */
     function insertText(key, before) {
-        if (/** @type {Key} */ (key).smart === 'frac') {
+        const smart = /** @type {Key} */ (key).smart;
+        if (smart === 'frac') {
             const b = String(before || '');
             const hasAtom = /[0-9a-zA-Z)π!°∞²³]$/.test(b);
             // [EN] po ×, :, /, ^ ułamek w nawiasie — inaczej parser czyta A×(□)/(□) jako (A×□)/□ (jedna kreska; przy : i / inna wartość)
@@ -234,6 +240,14 @@
             if (!hasAtom) return '(' + SLOT + ')/(' + SLOT + ')';
             const open = (b.match(/\(/g) || []).length - (b.match(/\)/g) || []).length;
             return open > 0 ? ')/(' + SLOT + ')' : '/(' + SLOT + ')';
+        }
+        if (smart === 'paren') {
+            const b = String(before || '');
+            const opens = (b.match(/\(/g) || []).length;
+            const closes = (b.match(/\)/g) || []).length;
+            const prev = b.slice(-1);
+            // [EN] Ta sama zasada co „()” w standardowej klawiaturze 4×5: domknij po liczbie/zmiennej/„)”, inaczej otwórz „(”
+            return opens > closes && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
         }
         return key.tpl || key.ins || '';
     }

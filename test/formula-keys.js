@@ -144,7 +144,7 @@ const byBasic = (l) => K.PAGES && K.PAGES.basic && K.PAGES.basic.find((k) => k.l
 const byCalc = (l) => K.PAGES && K.PAGES.calc && K.PAGES.calc.find((k) => k.label === l);
 const byFn = (l) => K.PAGES && K.PAGES.fn && K.PAGES.fn.find((k) => k.label === l);
 
-ok('cornerHint (□) → { tr: "|x|" } bez dot', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tr: '|x|' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
+ok('cornerHint (□) → { tl: "|x|", tr: "()" } bez dot', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tl: '|x|', tr: '()' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
 ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×'))) === JSON.stringify({ tr: 'n!' }), byBasic('×') && K.cornerHint(byBasic('×')));
 ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
 ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
@@ -178,6 +178,26 @@ ok('zagnieżdżenie √□ w liczniku (□)/(□)', r5.value === '(sqrt(□))/(�
 const fracInv = fracKey && fracKey.alts && fracKey.alts.find((a) => a.label === '1/□');
 const r6 = K.insertTemplate('', 0, 0, fracInv);
 ok('wariant 1/□ → 1/(□), sel [3,4]', r6.value === '1/(□)' && r6.selStart === 3 && r6.selEnd === 4, r6);
+// Wariant () na klawiszu (□): inteligentny nawias jak w standardowej klawiaturze 4×5
+const parenKey = byBasic('(□)');
+const parenSmart = parenKey && parenKey.alts && parenKey.alts.find((a) => a.label === '()');
+ok('klawisz (□) ma wariant () z smart: "paren"', !!(parenSmart && parenSmart.smart === 'paren'), parenSmart);
+if (parenSmart) {
+    const p1 = K.insertTemplate('', 0, 0, parenSmart);
+    ok('() na pustym → "("', p1.value === '(' && p1.selStart === 1 && p1.selEnd === 1, p1);
+    const p2 = K.insertTemplate('2+', 2, 2, parenSmart);
+    ok('() po "2+" → "2+("', p2.value === '2+(' && p2.selStart === 3 && p2.selEnd === 3, p2);
+    const p3 = K.insertTemplate('(2+3', 4, 4, parenSmart);
+    ok('() po "(2+3" → "(2+3)"', p3.value === '(2+3)' && p3.selStart === 5 && p3.selEnd === 5, p3);
+    const p4 = K.insertTemplate('2*(3+4', 6, 6, parenSmart);
+    ok('() domyka wyrażenie i liczy się w silniku: 2*(3+4) = 14', p4.value === '2*(3+4)' && near(val(p4.value), 14), p4);
+    const p5 = K.insertTemplate('((', 2, 2, parenSmart);
+    ok('() po "((" otwiera nowy "("', p5.value === '(((', p5);
+    const p6 = K.insertTemplate('lim n→∞ (2n+1', 13, 13, parenSmart);
+    ok('() domyka po zmiennej/liczbie w granicy', p6.value === 'lim n→∞ (2n+1)', p6);
+    const p7 = K.insertTemplate('(□)/(□)', 1, 2, parenSmart);
+    ok('() na zaznaczonym □ wstawia "("', p7.value === '(()/(□)' && p7.selStart === 2 && p7.selEnd === 2, p7);
+}
 
 // 6. Kursor: moveCursor
 const m1 = K.moveCursor('(2n+1)/(□)', 6, 6, 1);

@@ -98,8 +98,10 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await open(page);
   await toggle(page).click();
 
-  // 1 krótki wariant → mini-napis w rogu; 3+ lub dłuższe → czysta kropka .has-alt-dot (bez „⋯”)
-  await expect(key(page, '(□)').locator('.calc-btn-alt--tr')).toHaveText('|x|');
+  // 1–2 krótkie warianty → mini-napisy w rogach; 3+ lub dłuższe → czysta kropka .has-alt-dot (bez „⋯”)
+  await expect(key(page, '(□)').locator('.calc-btn-alt--tl')).toHaveText('|x|');
+  await expect(key(page, '(□)').locator('.calc-btn-alt--tr')).toHaveText('()');
+  await expect(key(page, '(□)')).not.toHaveClass(/has-alt-dot/);
   await expect(key(page, '×').locator('.calc-btn-alt--tr')).toHaveText('n!');
   await expect(key(page, '÷').locator('.calc-btn-alt--tr')).toHaveText('mod');
   for (const lbl of ['π', '√□', '□ⁿ', '□/□', 'x']) {
@@ -155,6 +157,28 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await page.mouse.up();
   await expect(page.locator('.calc-alt-pop')).toHaveCount(0);
   await expect(page.locator('#calcExpr')).toHaveValue('t');
+
+  // Przytrzymanie (□) → przesunięcie na () działa jak inteligentny nawias ze standardowej klawiatury
+  await util(page, 'ac').click();
+  const parenBox = await key(page, '(□)').boundingBox();
+  const holdSmartParen = async () => {
+    await page.mouse.move(parenBox.x + parenBox.width / 2, parenBox.y + parenBox.height / 2);
+    await page.mouse.down();
+    await expect(page.locator('.calc-alt-pop')).toBeVisible();
+    const opt = await page.locator('.calc-alt-opt', { hasText: /^\(\)$/ }).boundingBox();
+    await page.mouse.move(opt.x + opt.width / 2, opt.y + opt.height / 2, { steps: 4 });
+    await page.mouse.up();
+  };
+  await key(page, '2').click();
+  await key(page, '×').click();
+  await holdSmartParen();
+  await expect(page.locator('#calcExpr')).toHaveValue('2×(');
+  await key(page, '3').click();
+  await key(page, '+').click();
+  await key(page, '4').click();
+  await holdSmartParen();
+  await expect(page.locator('#calcExpr')).toHaveValue('2×(3+4)');
+  await expect(page.locator('#calcResult')).toHaveText('14');
 });
 
 test('abc przełącza inputmode="text", a klawisze matematyczne i strzałki trzymają inputmode="none"', async ({ page }) => {
