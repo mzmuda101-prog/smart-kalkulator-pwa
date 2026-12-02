@@ -68,12 +68,15 @@ eq(d1.integer.map((p) => p.key), ['integer:3', 'group:0', 'integer:2', 'integer:
 eq(d1.fraction.map((p) => p.key), ['decimal:0', 'fraction:0', 'fraction:1']);
 eq(d1.post.map((p) => p.value), ['\u00a0', 'zł']);
 const dRad = nf.parseData('√8985');
-eq(dRad.pre, [{ type: 'prefix', value: '√', key: 'prefix:0' }]);
-eq(dRad.value, 8985);
+eq(dRad.pre, [{ type: 'radical', value: '√', key: 'radical:0' }]);
+eq(Math.round(dRad.value * 100), Math.round(Math.sqrt(8985) * 100));
+const dCoefRad = nf.parseData('2√22');
+eq(dCoefRad.pre, [{ type: 'coef', value: '2', key: 'coef:0' }, { type: 'radical', value: '√', key: 'radical:0' }]);
+eq(dCoefRad.integer.map((p) => p.value), [2, 2]);
+eq(Math.round(dCoefRad.value * 100), Math.round(2 * Math.sqrt(22) * 100));
 const dNeg = nf.parseData('− 7 000,00 zł');
 eq(dNeg.value, -7000);
 eq(dNeg.pre[0], { type: 'sign', value: '−', key: 'sign:0' });
-eq(nf.parseData('2√2'), null);
 eq(nf.parseData('13.11.2026 (piątek)'), null);
 eq(nf.parseData('0xFF'), null);
 eq(nf.parseData('12\n34'), null);

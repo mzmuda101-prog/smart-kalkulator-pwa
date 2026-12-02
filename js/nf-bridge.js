@@ -13,7 +13,7 @@
     var DEFAULT_BASE_MS = 650;
     // [EN] Official NumberFlow spring easing (linear()) — smooth physical deceleration, no abrupt snap
     var SPRING_EASING = 'linear(0,.005,.019,.039,.066,.096,.129,.165,.202,.24,.278,.316,.354,.39,.426,.461,.494,.526,.557,.586,.614,.64,.665,.689,.711,.731,.751,.769,.786,.802,.817,.831,.844,.856,.867,.877,.887,.896,.904,.912,.919,.925,.931,.937,.942,.947,.951,.955,.959,.962,.965,.968,.971,.973,.976,.978,.98,.981,.983,.984,.986,.987,.988,.989,.99,.991,.992,.992,.993,.994,.994,.995,.995,.996,.996,.9963,.9967,.9969,.9972,.9975,.9977,.9979,.9981,.9982,.9984,.9985,.9987,.9988,.9989,1)';
-    var SINGLE_RE = /^([√∛∜≈$€£¥₴₹\s]*)([−+-])?(\s*)(\d+(?:[\s\u00a0\u202f]\d{3})*)(?:([.,])(\d+))?([^0-9]*)$/;
+    var SINGLE_RE = /^([≈$€£¥₴₹\s]*)([−+-])?(\s*)(?:(\d*)([√∛∜]))?(\d+(?:[\s\u00a0\u202f]\d{3})*)(?:([.,])(\d+))?([^0-9]*)$/;
     var POST_OK_RE = /^(?:$|[\s\u00a0\u202f%°′″€$£¥₴₹‰])/;
 
     function _parseCssMs(raw, fallback) {
@@ -52,10 +52,12 @@
         var preRaw = m[1] || '';
         var sign = m[2] || '';
         var signGap = m[3] || '';
-        var intRaw = m[4] || '';
-        var dec = m[5] || '';
-        var fracRaw = m[6] || '';
-        var postRaw = m[7] || '';
+        var coefRaw = m[4] || '';
+        var radSym = m[5] || '';
+        var intRaw = m[6] || '';
+        var dec = m[7] || '';
+        var fracRaw = m[8] || '';
+        var postRaw = m[9] || '';
         if (!intRaw || !POST_OK_RE.test(postRaw)) return null;
 
         var counts = {};
@@ -72,6 +74,12 @@
         }
         if (sign) pre.push({ type: 'sign', value: sign, key: keyOf('sign') });
         if (signGap) pre.push({ type: 'literal', value: signGap, key: keyOf('literal') });
+        if (coefRaw) {
+            for (var ci = 0; ci < coefRaw.length; ci++) {
+                pre.push({ type: 'coef', value: coefRaw.charAt(ci), key: 'coef:' + (coefRaw.length - 1 - ci) });
+            }
+        }
+        if (radSym) pre.push({ type: 'radical', value: radSym, key: keyOf('radical') });
 
         // [EN] Integer digits & group separators keyed right-to-left (matches official formatToData)
         var intParts = [];
@@ -108,6 +116,11 @@
         var numStr = (sign === '−' || sign === '-' ? '-' : '') + intRaw.replace(/[\s\u00a0\u202f]/g, '') + (fracRaw ? '.' + fracRaw : '');
         var val = parseFloat(numStr);
         if (!isFinite(val)) val = 0;
+        if (radSym && val >= 0) {
+            var rootVal = radSym === '∛' ? Math.cbrt(val) : (radSym === '∜' ? Math.pow(val, 0.25) : Math.sqrt(val));
+            var coefMul = coefRaw ? parseFloat(coefRaw) : 1;
+            val = (sign === '−' || sign === '-' ? -1 : 1) * (isFinite(coefMul) ? coefMul : 1) * rootVal;
+        }
 
         return {
             pre: pre,
@@ -191,8 +204,8 @@
             var prevData = animate && o.prevText ? parseData(o.prevText) : null;
             // [EN] Nie tocz z gołej liczby na pierwiastek (978 → √3) ani odwrotnie przy pierwszym montażu
             if (prevData) {
-                var pHasRad = prevData.pre.some(function (p) { return p.type === 'prefix' && /[√∛∜]/.test(p.value); });
-                var nHasRad = data.pre.some(function (p) { return p.type === 'prefix' && /[√∛∜]/.test(p.value); });
+                var pHasRad = prevData.pre.some(function (p) { return p.type === 'radical'; });
+                var nHasRad = data.pre.some(function (p) { return p.type === 'radical'; });
                 if (pHasRad !== nHasRad) prevData = null;
             }
             el.textContent = '';
@@ -212,7 +225,7 @@
             if (nf.textContent === data.valueAsString) return 0;
             // [EN] Skok między liczbą a pierwiastkiem (978 ↔ √3) na żywym <number-flow>: czysta podmiana bez przelotu cyfr
             var curRad = /[√∛∜]/.test(nf.textContent || '');
-            var nextRad = data.pre.some(function (p) { return p.type === 'prefix' && /[√∛∜]/.test(p.value); });
+            var nextRad = data.pre.some(function (p) { return p.type === 'radical'; });
             if (curRad !== nextRad) animate = false;
         }
         var dur = applyTiming(nf, el);

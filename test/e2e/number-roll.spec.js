@@ -144,6 +144,23 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   expect(await page.evaluate(() => window.__krokiMoved)).toBeGreaterThan(0);
   await H.setExpression(page, 'uprość √8985');
   await expect(page.locator('#calcResult')).toHaveText('√8985'); // znak √ NIE znika!
+
+  // 4. Regresja nagrania 2026-12-02 01:33: 2√2 → 2√22 → 2√222 → 2√22 → 2√2 ↔ √85 bez kurczenia fontu i z oficjalnym NumberFlow
+  await H.setExpression(page, 'uprosc sqrt(8)');
+  await expect(page.locator('#calcResult')).toHaveText('2√2');
+  const fsStart = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize));
+  await H.setExpression(page, 'uprosc sqrt(88)');
+  await expect(page.locator('#calcResult')).toHaveText('2√22');
+  await H.setExpression(page, 'uprosc sqrt(888)');
+  await expect(page.locator('#calcResult')).toHaveText('2√222');
+  await H.setExpression(page, 'uprosc sqrt(88)');
+  await expect(page.locator('#calcResult')).toHaveText('2√22');
+  await page.waitForTimeout(550);
+  const fsBack = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize));
+  expect(fsBack).toBeGreaterThanOrEqual(fsStart - 1); // font NIE kurczy się po kasowaniu 2√222 → 2√22!
+  const swapStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, 'uprosc sqrt(85)'));
+  await expect(page.locator('#calcResult')).toHaveText('√85');
+  expect(swapStarts.length).toBe(1); // 2√22 → √85 płynnie toczy się w oficjalnym NumberFlow!
 });
 
 test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow, a reduced-motion wyłącza animację', async ({ page }, testInfo) => {

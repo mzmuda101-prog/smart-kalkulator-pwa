@@ -4390,7 +4390,7 @@
             var exprFlat = calcExpr ? calcExpr.value.replace(/\s/g, '').replace(/\./g, ',') : '';
             var isBareTyping = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0' || nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0));
             if (pFlow === nFlow) {
-                if (_flowBase !== null && _resultAnimActive() && _renderFlow(calcResult, _flowBase, next)) return;
+                if (_flowBase !== null && _resultAnimActive()) return;
             } else if (!isBareTyping) {
                 var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: prev, siblings: sibs }) : 0;
                 if (nfDur) {
@@ -4398,13 +4398,9 @@
                     _markResultAnim(nfDur + 60);
                     return;
                 }
+                // [EN] Uproszczenie: w kalkulatorze poza oficjalnym <number-flow> NIE wracamy do starego _renderFlow
+                //      (dla dat, 2 linii, „—” — czysta podmiana + płynny przesuw „Kroki” / „≈”, bez błędów zmniejszania fontu).
                 var savedSibs = _NF_BRIDGE ? _NF_BRIDGE.captureSiblings(sibs) : null;
-                if (_renderFlow(calcResult, prev, next)) {
-                    if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
-                    _flowBase = prev;
-                    return;
-                }
-                // [EN] Zapis nieliczbowy (np. 2√2, —): czysta podmiana + płynny przesuw „Kroki” / „≈”
                 _flowBase = null;
                 if (next.indexOf('\n') < 0 && prev.indexOf('\n') < 0) {
                     _setResultMarkup(calcResult, next);
