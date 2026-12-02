@@ -1,9 +1,12 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.54)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.55)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
-## Nowe (2026-12-02, v1.06.51–54): oficjalny NumberFlow (Vanilla JS, MIT, offline), naprawa `2√22` i spłaszczone „Kroki ›” pod wynikiem
+## Nowe (2026-12-02, v1.06.51–55): oficjalny NumberFlow (Vanilla JS, MIT, offline), `2√22`, spłaszczone „Kroki ›” i stabilna wysokość linii
+- **Zero skoku wysokości linii między zwykłym tekstem a `<number-flow>` (v1.06.55):**
+  - Kompensacja pionowego paddingu maski Shadow DOM (`2 * round(nearest, maskH/2, 1px)`) przez `@supports (line-height: round(nearest, 1px, 1px))` (plus fallback `padding-block: 0.05em` na starszych przeglądarkach bez `round()`): przejścia `500 → 500- → 498` w Kalkulatorze oraz chipy w Notatniku mają teraz dokładnie `0.00 px` skoku wysokości.
+  - Wnioski z testów na dwóch Samsungach Galaxy M21 dopisane do `~/.skills-archive/ui-patterns/number-flow/SKILL.md` (wymaganie Chrome 125+ / Samsung Internet 27+ dla `CSS mod()/round()` oraz budżet GPU na starszych Androidach do zbadania przy przyszłym własnym silniku od zera).
 - **Spłaszczone „Kroki ›” / „Rozpisz ›” pod wynikiem po prawej (v1.06.54):**
   - `#calcExplainTip` wyjęty z poziomej linii `.calc-result-row` bezpośrednio do `.calc-display` (prawy dolny róg pod wynikiem, identycznie na telefonie, tablecie i desktopie) — wzór i wynik odzyskały pełną szerokość bez spychania przycisku w lewo.
   - Smukła pigułka 20 px z subtelnym `›` w CSS `::before` (`textContent` zostaje `'Kroki'` / `'Rozpisz'`), powiększoną niewidoczną strefą dotyku `≥ 44 px` (`::after` przy `pointer: coarse`), sprzężeniem `:active` (`scale(0.96)`), hoverem tylko w `@media (hover: hover) and (pointer: fine)` i zerowym skokiem wysokości wyświetlacza/klawiatury (także na niskim iPhone SE 375×667 i desktopie dzięki `--number-flow-mask-height: 0.14em` i zrównoważeniu górnego/dolnego paddingu).

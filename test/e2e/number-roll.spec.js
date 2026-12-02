@@ -109,10 +109,20 @@ test('Notatnik Łącznie: brak podwójnego toczenia, „!” z lewej bez ucinani
 test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł oraz uprość √89 → √898 → √8985 z płynnym „Kroki”', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop' && testInfo.project.name !== 'mobile', 'desktop + telefon wystarczą');
   await H.waitAppReady(page);
-  // 1. Pierwsza cyfra z pustego ekranu nie toczy się od 0
-  const firstStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, '6'));
-  await expect(page.locator('#calcResult')).toHaveText('6');
+  // 1. Pierwsza cyfra z pustego ekranu nie toczy się od 0, a przejście tekst → <number-flow> przy odejmowaniu ma 0 px skoku wysokości
+  const firstStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, '500'));
+  await expect(page.locator('#calcResult')).toHaveText('500');
   expect(firstStarts.length).toBe(0);
+  const plainBox = await page.locator('#calcResult').boundingBox();
+  const plainRow = await page.locator('.calc-result-row').boundingBox();
+  await H.setExpression(page, '500-2');
+  await expect(page.locator('#calcResult')).toHaveText('498');
+  await expect(page.locator('#calcResult number-flow')).toBeAttached();
+  const nfBox = await page.locator('#calcResult').boundingBox();
+  const nfRow = await page.locator('.calc-result-row').boundingBox();
+  expect(Math.abs(nfBox.height - plainBox.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(nfBox.y - plainBox.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(nfRow.height - plainRow.height)).toBeLessThanOrEqual(1);
 
   // 2. Złożone obliczenia używają <number-flow> i zachowują dokładny textContent
   await H.setExpression(page, '65*8');

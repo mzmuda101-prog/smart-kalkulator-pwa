@@ -905,7 +905,6 @@
             --calc-tip-pad-bottom: 28px;
             --calc-display-pad-y: 12px;
         }
-        .calc-result number-flow { --number-flow-mask-height: 0.14em; }
         .calc-explain-tip {
             position: absolute;
             grid-area: auto !important;
@@ -1198,7 +1197,6 @@
             width: auto;
             max-width: 100%;
             overflow: visible;
-            overflow-y: clip; /* [EN] 1 linia: poziomy FLIP przy skracaniu (106 881,666 → 9 866) nie trafia w lewą ścianę */
         }
         .calc-approx {
             flex: 0 0 auto;
@@ -1282,7 +1280,24 @@
             --nf-base-ms: 430ms; /* [EN] szybsze, sprężyste tempo pod klikanie; globalne --nf-speed nadal skaluje wszystko proporcjonalnie */
         }
         .calc-result number-flow {
+            --number-flow-mask-height: 0.14em;
             --number-flow-mask-width: 0.06em;
+        }
+        /* [EN] Kompensacja pionowego paddingu maski Shadow DOM (2 * round(maskH/2)):
+           zwykły tekst („500”, „—”, „8 h 30 min”) i <number-flow> zajmują tę samą wysokość
+           linii — zero podskoku wiersza przy wpisywaniu, odejmowaniu i przejściach między trybami. */
+        @supports (line-height: round(nearest, 1px, 1px)) {
+            number-flow {
+                margin-block: calc(-2 * round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px));
+            }
+            .calc-result number-flow {
+                margin-block: calc(0.05em - 2 * round(nearest, calc(var(--number-flow-mask-height, 0.14em) / 2), 1px));
+            }
+        }
+        @supports not (line-height: round(nearest, 1px, 1px)) {
+            .calc-result number-flow {
+                padding-block: 0.05em;
+            }
         }
         .calc-result number-flow::part(group) {
             width: var(--calc-num-grp-sep, 0.25em);
