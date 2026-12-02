@@ -60,6 +60,9 @@
                 // ∛u, ∜u (parser: u^(1/n)) — rysujemy jako pierwiastek, jak na kartce
                 if (e.k === 'num' && e.v.n === 1n && e.v.d > 1n && e.v.d <= 9n && !e.dec)
                     return e.v.d === 2n ? '\\sqrt{' + node(n.a) + '}' : '\\sqrt[' + e.v.d + ']{' + node(n.a) + '}';
+                // (a)^(1/(n)) z klawisza ⁿ√□ — rysujemy jako pierwiastek n-tego stopnia
+                if (e.k === 'div' && e.a.k === 'num' && e.a.v.n === 1n && e.a.v.d === 1n && !e.a.dec && e.b.paren && (e.b.k === 'num' || e.b.k === 'var'))
+                    return '\\sqrt[' + node(e.b) + ']{' + node(n.a) + '}';
                 // sin²(x) — potęga przy nazwie; (sin(x))′ z jawnym nawiasem — potęga za nawiasem
                 const fnSup = n.a.k === 'fn' && !n.a.paren;
                 const base = fnSup ? fnTex(n.a, '^{' + node(e) + '}') : n.a.k === 'fn' ? big(node(n.a)) : tex(n.a, 6);
@@ -89,21 +92,64 @@
     const shaped = (/** @type {any} */ n) => !!n && typeof n === 'object' &&
         (['div', 'pow', 'sqrt', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
 
-    /** @param {string} raw zapis z pola @returns {string|null} */
-    function exprToLatex(raw) {
+    /** @param {string} raw zapis z pola @param {number} [activeSlotIdx] indeks 0-based aktywnego □ @returns {string|null} */
+    function exprToLatex(raw, activeSlotIdx) {
         if (!S || !raw || !String(raw).trim()) return null;
-        try {
-            const l = L && L.detect(raw);
+        let src = String(raw);
+        // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
+        if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
+        /** @type {string[]} */
+        const slotTokens = [];
+        if (src.indexOf('\u25A1') >= 0) {
+            // Podstawiamy unikalne duże liczby całkowite (BigInt-safe, działają w parse/lim/całka/log_N)
+            let base = 987654300;
+            while (src.indexOf(String(base).slice(0, 7)) >= 0) base += 1000;
+            src = src.replace(/\u25A1/g, () => {
+                const tok = String(base + slotTokens.length);
+                slotTokens.push(tok);
+                return tok;
+            });
+        }
+        const render = (/** @type {string} */ s) => {
+            const trimmed = s.trim();
+            // Wartość bezwzględna abs(...) nieznana parserowi symbolicznemu: narysuj jako |…|
+            const absM = /^abs\((.+)\)$/.exec(trimmed);
+            if (absM && !/(?:^|[^a-zA-Z])abs\s*\(/i.test(absM[1])) {
+                const inner = render(absM[1]) || node(S._core.parse(absM[1]));
+                return '\\left|' + inner + '\\right|';
+            }
+            if (/(?:^|[^a-zA-Z])abs\s*\(/i.test(trimmed)) return null;
+            const l = L && L.detect(s);
             if (l) return '\\lim_{' + l.v + '\\to ' + target(l.target) + '}' + whole(l.src);
-            const c = D && D.detect(raw);
+            const c = D && D.detect(s);
             if (c && c.kind === 'd') return '\\left(' + body(c.src) + '\\right)^{\\prime}';
             if (c && c.kind === 'i') {
                 const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from) + '}^{' + body(c.to) + '}' : '';
                 return '\\int' + lim + ' ' + whole(c.src) + '\\,d' + v;
             }
-            const ast = S._core.parse(raw); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, funkcja)
-            return shaped(ast) ? node(ast) : null;
-        } catch { return null; } // nie parsuje się (jednostki, pieniądze, tekst) — bez rysunku
+            const ast = S._core.parse(s); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, funkcja)
+            if (shaped(ast)) return node(ast);
+            if (slotTokens.length) return ast.paren ? big(node(ast)) : node(ast);
+            return null;
+        };
+        let out = null;
+        try {
+            out = render(src);
+        } catch {
+            // Jeśli użytkownik właśnie pisze i ma niedomknięte „(”, spróbuj domknąć tylko do podglądu
+            const open = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
+            if (open > 0 && open <= 4) {
+                try { out = render(src + ')'.repeat(open)); } catch { return null; }
+            } else {
+                return null;
+            }
+        }
+        if (!out || !slotTokens.length) return out;
+        for (let i = 0; i < slotTokens.length; i++) {
+            const cls = i === activeSlotIdx ? 'calc-slot calc-slot--active' : 'calc-slot';
+            out = out.split(slotTokens[i]).join('\\htmlClass{' + cls + '}{\\square}');
+        }
+        return out;
     }
 
     // ── Kroki rozwiązania jak na kartce (spec 5.12) ───────────────────────────────

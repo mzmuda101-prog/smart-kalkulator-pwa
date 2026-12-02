@@ -129,5 +129,32 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('kroki: przecinek zostaje przy wzorze', stepToLatex('1 − 1/n = 1 + 1/(−n),  aₙ = −n').join('|') === '1-\\frac{1}{n}|=1+\\frac{1}{-n},|a_{n}|=-n');
 }
 
+// ── szablony klawiatury matematycznej (pola □ i pierwiastek n-tego stopnia) ──
+{
+    const f0 = exprToLatex('(□)/(□)', 0);
+    ok('szablon (□)/(□) z aktywnym licznikiem', f0 === '\\frac{\\htmlClass{calc-slot calc-slot--active}{\\square}}{\\htmlClass{calc-slot}{\\square}}', f0);
+    const f1 = exprToLatex('(□)/(□)', 1);
+    ok('szablon (□)/(□) z aktywnym mianownikiem', f1 === '\\frac{\\htmlClass{calc-slot}{\\square}}{\\htmlClass{calc-slot calc-slot--active}{\\square}}', f1);
+    const nr = exprToLatex('(x)/(∛(□))', 0);
+    ok('zagnieżdżony (x)/(∛(□))', nr === '\\frac{x}{\\sqrt[3]{\\htmlClass{calc-slot calc-slot--active}{\\square}}}', nr);
+    const nth1 = exprToLatex('(8)^(1/(3))');
+    ok('pierwiastek n-tego stopnia (8)^(1/(3)) → \\sqrt[3]{8}', nth1 === '\\sqrt[3]{8}', nth1);
+    const nth2 = exprToLatex('(□)^(1/(□))', 0);
+    ok('szablon (□)^(1/(□)) → \\sqrt[□]{□}', nth2 === '\\sqrt[\\htmlClass{calc-slot}{\\square}]{\\htmlClass{calc-slot calc-slot--active}{\\square}}', nth2);
+    const limS = exprToLatex('lim x→□ (□)/(□)', 0);
+    ok('granica z □: lim x→□ (□)/(□)', !!limS && limS.includes('\\lim_{x\\to \\htmlClass{calc-slot calc-slot--active}{\\square}}') && limS.includes('\\frac{\\htmlClass{calc-slot}{\\square}}{\\htmlClass{calc-slot}{\\square}}'), limS);
+    const sqS = exprToLatex('sqrt(□)', 0);
+    ok('pierwiastek z □: sqrt(□)', sqS === '\\sqrt{\\htmlClass{calc-slot calc-slot--active}{\\square}}', sqS);
+    const logS = exprToLatex('log_□(□)', 0);
+    ok('logarytm z podstawą □: log_□(□)', !!logS && logS.includes('\\log_{\\htmlClass{calc-slot calc-slot--active}{\\square}}'), logS);
+    const intS = exprToLatex('całka □ od □ do □', 1);
+    ok('całka oznaczona z □', !!intS && intS.includes('\\int_{\\htmlClass{calc-slot calc-slot--active}{\\square}}^{\\htmlClass{calc-slot}{\\square}}'), intS);
+    ok('niedomknięte sqrt( bez wyjątku', exprToLatex('sqrt(') === null || typeof exprToLatex('sqrt(') === 'string');
+    ok('round(□) nie rysuje rozbitego r o u n d · □', exprToLatex('round(□)', 0) === null, exprToLatex('round(□)', 0));
+    ok('sinh(□) nie rysuje rozbitego sin(h·□)', exprToLatex('sinh(□)', 0) === null, exprToLatex('sinh(□)', 0));
+    ok('abs(□) rysuje |□|', exprToLatex('abs(□)', 0) === '\\left|\\htmlClass{calc-slot calc-slot--active}{\\square}\\right|', exprToLatex('abs(□)', 0));
+    ok('(□) rysuje nawiasy wokół □', exprToLatex('(□)', 0) === '\\left(\\htmlClass{calc-slot calc-slot--active}{\\square}\\right)', exprToLatex('(□)', 0));
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

@@ -5430,7 +5430,7 @@
     color: var(--text-secondary); font: 600 .74rem/1 var(--font); padding: 6px 10px; cursor: pointer; white-space: nowrap;
 }
 .calc-keys-toggle[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
-@media (hover: hover) { .calc-keys-toggle:hover { color: var(--primary); border-color: var(--primary); } }
+@media (hover: hover) and (pointer: fine) { .calc-keys-toggle:hover { color: var(--primary); border-color: var(--primary); } }
 .calc-keys-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .calc-keys-toggle--tools { flex-shrink: 0; min-height: 48px; border-radius: var(--radius); padding: 0 12px; }
 .calc-workspace-bar .calc-keys-toggle { margin-left: 8px; }
@@ -5439,40 +5439,248 @@
     .calc-tools .history-open-btn { position: relative; justify-content: center; }
 }
 body.calc-sentence .calc-keys-toggle { display: none; } /* tryb „Zdanie” nie ma klawiatury */
-.calc-grid.calc-grid--wzory { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-/* 6 rzędów w tej samej wysokości — także na komputerze (calc-split-active ustawia 5 rzędów wyższym selektorem) */
+
+/* Klawiatura matematyczna „Wzory” (spec 2026-12-02): pasek narzędzi + 4 chipy + 4 rzędy w tej samej wysokości co 4×5 */
 #panel-calculator .calc-grid.calc-grid--wzory,
-body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory { grid-template-rows: repeat(6, minmax(0, 1fr)); }
+body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
+.calc-grid.calc-grid--wzory {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    grid-template-columns: none;
+    grid-template-rows: none;
+}
+.calc-kb-util {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+}
+.calc-kb-util-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card-bg);
+    color: var(--text-secondary);
+    font: 700 0.82rem/1 var(--font);
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: transform 110ms cubic-bezier(0.23, 1, 0.32, 1), background-color 110ms ease, color 110ms ease;
+}
+.calc-kb-util-btn .ui-icon { width: 16px; height: 16px; }
+.calc-kb-util-btn--ac { color: var(--danger); }
+.calc-kb-util-btn:active { transform: scale(0.95); background: var(--calc-fn-active); color: var(--text); }
+.calc-kb-util-btn--ac:active { color: var(--danger); }
+.calc-kb-util-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+    .calc-kb-util-btn:hover { background: var(--calc-fn-bg); color: var(--text); border-color: var(--primary); }
+    .calc-kb-util-btn--ac:hover { color: var(--danger); border-color: var(--danger); }
+}
+
+.calc-kb-tabs {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--calc-fn-bg);
+    border: 1px solid var(--border);
+}
+.calc-kb-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: 700 0.74rem/1 var(--font);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background-color 120ms ease, color 120ms ease;
+}
+.calc-kb-tab.is-active {
+    background: var(--primary);
+    color: var(--text-on-accent);
+    box-shadow: var(--shadow-sm);
+}
+.calc-kb-tab:active { transform: scale(0.96); }
+.calc-kb-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+    .calc-kb-tab:not(.is-active):hover { color: var(--text); background: var(--card-bg); }
+}
+
+.calc-kb-keys {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+}
+.calc-kb-keys--cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.calc-kb-keys--cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
 .calc-grid--wzory .calc-btn {
-    position: relative; aspect-ratio: 24 / 25; /* poza ekranem dzielonym: 5 × 6 w wysokości siatki 4 × 5 */
-    -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    position: relative;
+    aspect-ratio: auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    padding: 0 2px;
+    border-radius: 12px;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
 }
-/* napis, nie klawisz: rozmiar klawisza ustawia układ kalkulatora (#panel-calculator), my tylko zmniejszamy tekst */
-.calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: .82em; letter-spacing: -0.01em; }
-.calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: .64em; letter-spacing: -0.02em; } /* arcsin, arccos: 6 znaków */
-@media (max-width: 340px) { /* najwęższe telefony: klawisz ok. 38 px */
-    .calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: .7em; }
-    .calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: .52em; }
+/* Hierarchia tonów: cyfry odróżnione delikatnym tłem i wagą, funkcje spokojniejsze, działania czytelne */
+.calc-grid--wzory .calc-btn--fn {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    box-shadow: none;
 }
+.calc-grid--wzory .calc-btn--number {
+    background: var(--calc-fn-bg);
+    border: 1px solid transparent;
+    font-weight: 700;
+}
+.calc-grid--wzory .calc-btn--number.is-pressed,
+.calc-grid--wzory .calc-btn--number:active {
+    background: color-mix(in srgb, var(--calc-fn-bg) 78%, var(--text) 14%);
+}
+.calc-kb-keys--cols-6 .calc-btn--fn .calc-btn-label { font-size: 0.84em; }
+.calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: 0.78em; letter-spacing: -0.015em; }
+.calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: 0.62em; letter-spacing: -0.025em; }
+
+/* Hybrydowy wskaźnik wariantów w rogu: kropka dla 3+ / długich; dyskretny mini-napis dla 1–2 krótkich */
+.calc-btn.has-alt-dot::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: var(--primary);
+    opacity: 0.85;
+    pointer-events: none;
+}
+.calc-btn--equals.has-alt-dot::after { background: currentColor; opacity: 0.75; }
 .calc-btn-alt {
-    position: absolute; inset-block-start: 5px; font-size: .55em; font-weight: 600; line-height: 1;
-    opacity: .5; pointer-events: none;
+    position: absolute;
+    inset-block-start: 4px;
+    font-size: 0.5em;
+    font-weight: 600;
+    line-height: 1;
+    opacity: 0.52;
+    pointer-events: none;
 }
-.calc-btn-alt--tr { inset-inline-end: 6px; }
-.calc-btn-alt--tl { inset-inline-start: 6px; }
+.calc-btn-alt--tr { inset-inline-end: 5px; }
+.calc-btn-alt--tl { inset-inline-start: 5px; }
+
+@media (max-width: 360px) {
+    .calc-kb-util, .calc-kb-keys { gap: 4px; }
+    .calc-kb-tab { font-size: 0.68rem; }
+    .calc-kb-keys--cols-6 .calc-btn--fn .calc-btn-label { font-size: 0.74em; }
+    .calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: 0.68em; }
+    .calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: 0.54em; }
+    .calc-btn-alt { font-size: 0.44em; }
+}
+@media (max-width: 340px) {
+    /* Najwęższe telefony (320 px): ciasny odstęp i lekkie poszerzenie wewnątrz karty, żeby 6 kolumn trzymało ≥ 44 px */
+    #panel-calculator .calc-grid.calc-grid--wzory { margin-inline: -6px; }
+    .calc-kb-keys--cols-6 { gap: 3px; }
+}
+@media (min-width: 640px) {
+    .calc-kb-util-btn { min-height: 36px; font-size: 0.88rem; }
+    .calc-kb-tab { min-height: 32px; font-size: 0.82rem; }
+    .calc-grid.calc-grid--wzory { gap: 7px; }
+    .calc-kb-keys { gap: 7px; }
+}
+
+/* Poziomy dymek wariantów w stylu akcentów iOS — wejście od punktu klawisza (origin-aware) */
 .calc-alt-pop {
-    position: fixed; z-index: 60; display: flex; gap: 6px; padding: 6px;
-    background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
-    box-shadow: var(--shadow-lg); max-inline-size: min(22rem, calc(100vw - 16px));
-    flex-wrap: wrap; justify-content: center; /* zawijanie, nie przewijanie — przy przesuwaniu palca każda opcja widoczna */
+    position: fixed; z-index: 60; display: flex; gap: 5px; padding: 5px;
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: var(--shadow-lg); max-inline-size: min(24rem, calc(100vw - 16px));
+    flex-wrap: wrap; justify-content: center;
+    transform-origin: var(--pop-origin, 50% 100%);
+    opacity: 0;
+    transform: scale(0.95);
+    transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.calc-alt-pop.is-open {
+    opacity: 1;
+    transform: scale(1);
 }
 .calc-alt-opt {
-    min-inline-size: 48px; min-block-size: 48px; padding: 0 10px; border: 1px solid var(--border); border-radius: 12px;
-    background: var(--surface); color: var(--text); font: 700 1rem/1 var(--font); white-space: nowrap; cursor: pointer;
+    min-inline-size: 46px; min-block-size: 46px; padding: 0 10px; border: 1px solid var(--border); border-radius: 11px;
+    background: var(--surface); color: var(--text); font: 700 0.98rem/1 var(--font); white-space: nowrap; cursor: pointer;
+    touch-action: manipulation;
     -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+    transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease, transform 90ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.calc-alt-opt--primary {
+    background: var(--primary-light);
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+    color: var(--primary);
 }
 .calc-alt-opt.is-hot, .calc-alt-opt:focus-visible { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); outline: none; }
-@media (hover: hover) { .calc-alt-opt:hover { border-color: var(--primary); } }
+@media (hover: hover) and (pointer: fine) { .calc-alt-opt:hover { border-color: var(--primary); } }
+
+/* Puste pola szablonu □ w podglądzie wzoru (#calcFormula) + łagodna podpowiedź niepełnego zapisu */
+.calc-formula .calc-slot {
+    display: inline-block;
+    color: var(--text-secondary);
+    opacity: 0.72;
+    border-radius: 3px;
+    padding: 0 1px;
+}
+.calc-formula .calc-slot--active {
+    color: var(--primary);
+    opacity: 1;
+    background: var(--primary-light);
+    border-radius: 3px;
+}
+.calc-incomplete-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--calc-fn-bg);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font: 600 0.76rem/1.25 var(--font);
+    white-space: nowrap;
+}
+.calc-live-hint.is-bottom {
+    justify-content: flex-start;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .calc-alt-pop { transform: none; transition: opacity 100ms ease; }
+    .calc-kb-util-btn:active, .calc-kb-tab:active { transform: none; }
+}
 
 body.calc-sentence #calcGrid { display: none !important; }
 body.calc-sentence #panel-calculator .calc-display {
@@ -6241,6 +6449,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 [data-theme="dark"] .model-dialog-btn.primary,
 [data-theme="dark"] .scanner-btn.primary,
 [data-theme="dark"] .calc-btn--equals,
+[data-theme="dark"] .calc-kb-tab.is-active,
+[data-theme="dark"] .calc-alt-opt.is-hot,
 [data-theme="dark"] .update-banner-btn { color: var(--bg); } /* [EN] audyt S06: „=” i „Odśwież” miały 2,24:1 */
 
 /* ============================================================
@@ -6258,6 +6468,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .settings-btn::after, .orientation-btn::after { content: ""; position: absolute; inset: -2px; }
     .calc-hint-chip::after { content: ""; position: absolute; inset: -10px -4px; }
     .calc-explain-tip::after { content: ""; position: absolute; inset: -11px -8px -13px -8px; }
+    .calc-kb-util-btn::after { content: ""; position: absolute; inset: -6px -2px; }
+    .calc-kb-tab::after { content: ""; position: absolute; inset: -8px -2px; }
     .history-clear-btn, .settings-seg-btn { min-height: 44px; }
     /* pola poniżej 16 px: iOS powiększa stronę przy wpisywaniu (D06) */
     #helpSearch, .history-search-input, .np-list-search, .const-form input, .quick-calc input { font-size: 16px; }

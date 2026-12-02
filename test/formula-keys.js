@@ -1,4 +1,7 @@
-// Klawiatura „Wzory” (js/formula-keys.js): każdy klawisz i wariant wstawia zapis, który silnik naprawdę liczy.
+// Klawiatura matematyczna „Wzory” (js/formula-keys.js):
+// - każdy klawisz i wariant na 4 zakładkach po wypełnieniu pól □ naprawdę liczy się w silniku,
+// - hybrydowy cornerHint (1–2 krótkie znaki w rogach, 3+ lub długie → kropka),
+// - szablony □: insertTemplate, moveCursor, smartBackspace, incompleteHint, activeSlotIndex.
 // Uruchom: node test/formula-keys.js
 'use strict';
 const path = require('path');
@@ -11,61 +14,222 @@ function ok(name, cond, got) {
     fail++;
     console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
 }
-const val = (q) => { try { const r = api.evalCalcExpression(q); return r ? (typeof r.value === 'number' && isFinite(r.value) ? r.value : r.text) : null; } catch (e) { return 'ERR ' + e.message; } };
+const val = (q) => {
+    try {
+        const r = api.evalCalcExpression(q);
+        return r ? (typeof r.value === 'number' && isFinite(r.value) ? r.value : r.text) : null;
+    } catch (e) {
+        return 'ERR ' + e.message;
+    }
+};
 const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 1e-9 * (1 + Math.abs(b));
 
-// wstawka → [przed, po, oczekiwany wynik (liczba albo tekst)]
-const SAMPLE = {
-    'lim n→∞ ': ['', '1/n', 0], 'lim x→0 ': ['', 'sin(x)/x', 1], 'lim x→0+ ': ['', '1/x', '+∞'], 'lim x→0- ': ['', '1/x', '−∞'],
-    'lim x→∞ ': ['', '1/x', 0], 'lim x→': ['', '2 x^2', 4], '∞': ['lim n→', ' 1/n', 0], '-∞': ['lim x→', ' 1/x', 0],
-    'abs(': ['', '-3)', 3], 'sqrt(': ['', '16)', 4], '∛(': ['', '27)', 3], '∜(': ['', '16)', 2], ' mod ': ['10', '3', 1],
-    '^(': ['2', '3)', 8], '^3': ['2', '', 8], '^(-1)': ['4', '', 0.25], 'e^(': ['', '0)', 1], '^2': ['3', '', 9], '!': ['5', '', 120],
-    'x': ['lim ', '→2 x^2', 4], 'y': ['lim ', '→2 y^2', 4], 't': ['lim ', '→2 t^2', 4], 'n': ['lim ', '→2 n^2', 4],
-    'k': ['lim ', '→2 k^2', 4], 'm': ['lim ', '→2 m^2', 4], 'a': ['lim ', '→2 a^2', 4], 'b': ['lim ', '→2 b^2', 4], 'e': ['', '', Math.E], 'π': ['', '', Math.PI],
-    'sin(': ['', '0)', 0], 'cos(': ['', '0)', 1], 'tg(': ['', '0)', 0], 'ctg(': ['', 'pi/4)', 1], 'arcsin(': ['', '1)', 90],
-    'arccos(': ['', '1)', 0], 'arctg(': ['', '1)', 45], 'ln(': ['', 'e)', 1], 'log(': ['', '100)', 2], 'log_2(': ['', '8)', 3],
-    'pochodna ': ['', 'x^2', 'f′(x) = 2x'], 'całka ': ['', 'x^2 od 0 do 3', 9], 'rozwiąż ': ['', 'x+1=3', 2], '=': ['x+1', '3', 2],
-    ' dx': ['całka 2x', '', 'x² + C'], '→': ['lim x', '0 sin(x)/x', 1],
-};
-const seen = new Set();
-function check(page, k, where) {
-    k = K.view(k, ''); // klawisz zmiennej: litera z pola (puste → x)
-    if (k.act || k.page) return;
-    const ins = K.insertText(k, '');
-    seen.add(ins);
-    const s = SAMPLE[ins];
-    if (!s) { ok(where + ': brak przykładu dla ' + JSON.stringify(ins), false); return; }
-    const q = s[0] + ins + s[1], got = val(q);
-    ok(where + ' ' + JSON.stringify(q) + ' = ' + s[2], typeof s[2] === 'number' ? near(got, s[2]) : got === s[2], got);
+// 1. Struktura 4 zakładek i paska narzędzi
+ok('SLOT === □', K.SLOT === '\u25A1', K.SLOT);
+ok('TABS: 4 zakładki', Array.isArray(K.TABS) && K.TABS.length === 4, K.TABS && K.TABS.map((t) => t.id));
+ok('TABS kolejność i kolumny',
+    Array.isArray(K.TABS) && JSON.stringify(K.TABS.map((t) => [t.id, t.cols])) ===
+    JSON.stringify([['basic', 6], ['fn', 5], ['trig', 5], ['calc', 5]]),
+    K.TABS);
+ok('UTILITY_KEYS: 5 przycisków',
+    Array.isArray(K.UTILITY_KEYS) && JSON.stringify(K.UTILITY_KEYS.map((u) => u.id)) ===
+    JSON.stringify(['abc', 'left', 'right', 'ac', 'bksp']),
+    K.UTILITY_KEYS);
+
+const EXPECTED_COUNTS = { basic: 24, fn: 20, trig: 20, calc: 20 };
+for (const [id, count] of Object.entries(EXPECTED_COUNTS)) {
+    const keys = K.PAGES && K.PAGES[id];
+    ok('PAGES.' + id + ': ' + count + ' klawiszy', Array.isArray(keys) && keys.length === count, keys && keys.length);
 }
-for (const [name, keys] of Object.entries(K.PAGES)) {
-    ok(name + ': 30 klawiszy (5 kolumn × 6 rzędów)', keys.length === 30, keys.length);
-    for (const k of keys) {
-        if (!k.smart) check(name, k, name + '/' + k.label);
-        for (const a of K.view(k, '').alts || []) check(name, a, name + '/' + k.label + '→' + a.label);
+
+// 2. Każdy klawisz i każdy jego wariant naprawdę działa w silniku
+// Wzorzec: klucz = surowy szablon (ins / tpl) → [prefix, fills[], suffix, oczekiwany wynik]
+const SAMPLE = {
+    '(□)': ['', ['2+3'], '', 5],
+    'abs(□)': ['', ['-3'], '', 3],
+    '^(□)': ['2', ['3'], '', 8],
+    '^3': ['2', [], '', 8],
+    '^(-1)': ['4', [], '', 0.25],
+    'e^(□)': ['', ['0'], '', 1],
+    '^2': ['3', [], '', 9],
+    ' mod ': ['10', [], '3', 1],
+    '1/(□)': ['', ['4'], '', 0.25],
+    '□ □/□': ['', ['2', '1', '2'], '', 2.5],
+    'sqrt(□)': ['', ['16'], '', 4],
+    '∛(□)': ['', ['27'], '', 3],
+    '∜(□)': ['', ['16'], '', 2],
+    '(□)^(1/(□))': ['', ['8', '3'], '', 2],
+    '!': ['5', [], '', 120],
+    'x': ['lim ', [], '→2 x^2', 4],
+    'n': ['lim ', [], '→2 n^2', 4],
+    'y': ['lim ', [], '→2 y^2', 4],
+    'z': ['lim ', [], '→2 z^2', 4],
+    't': ['lim ', [], '→2 t^2', 4],
+    'k': ['lim ', [], '→2 k^2', 4],
+    'a': ['lim ', [], '→2 a^2', 4],
+    'b': ['lim ', [], '→2 b^2', 4],
+    'π': ['', [], '', Math.PI],
+    'π/2': ['', [], '', Math.PI / 2],
+    'π/3': ['', [], '', Math.PI / 3],
+    'π/4': ['', [], '', Math.PI / 4],
+    'π/6': ['', [], '', Math.PI / 6],
+    'e': ['', [], '', Math.E],
+    '=': ['x+1', [], '3', 2],
+    'log(□)': ['', ['100'], '', 2],
+    'log_2(□)': ['', ['8'], '', 3],
+    'log_□(□)': ['', ['3', '9'], '', 2],
+    'ln(□)': ['', ['e'], '', 1],
+    'rozwiąż □': ['', ['x+1=3'], '', 2],
+    'min(□; □)': ['', ['3', '7'], '', 3],
+    'max(□; □)': ['', ['3', '7'], '', 7],
+    'avg(□; □)': ['', ['2', '4'], '', 3],
+    'sum(□; □)': ['', ['2', '4'], '', 6],
+    'round(□)': ['', ['2.6'], '', 3],
+    'floor(□)': ['', ['2.6'], '', 2],
+    'ceil(□)': ['', ['2.1'], '', 3],
+    'sin(□)': ['', ['0'], '', 0],
+    'cos(□)': ['', ['0'], '', 1],
+    'tg(□)': ['', ['0'], '', 0],
+    'ctg(□)': ['', ['pi/4'], '', 1],
+    '°': ['sin(30', [], ')', 0.5],
+    'arcsin(□)': ['', ['1'], '', 90],
+    'arccos(□)': ['', ['1'], '', 0],
+    'arctg(□)': ['', ['1'], '', 45],
+    'sin^2(□)': ['', ['pi/6'], '', 0.25],
+    'cos^2(□)': ['', ['0'], '', 1],
+    'sinh(□)': ['', ['0'], '', 0],
+    'cosh(□)': ['', ['0'], '', 1],
+    'tanh(□)': ['', ['0'], '', 0],
+    'lim n→∞ □': ['', ['1/n'], '', 0],
+    'lim x→0 □': ['', ['sin(x)/x'], '', 1],
+    'lim x→0+ □': ['', ['1/x'], '', '+∞'],
+    'lim x→0- □': ['', ['1/x'], '', '−∞'],
+    'lim x→∞ □': ['', ['1/x'], '', 0],
+    'lim x→-∞ □': ['', ['1/x'], '', 0],
+    'lim x→□ □': ['', ['2', 'x^2'], '', 4],
+    '→': ['lim x', [], '0 sin(x)/x', 1],
+    'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
+    'całka □': ['', ['2x dx'], '', 'x² + C'],
+    'całka □ od □ do □': ['', ['x^2', '0', '3'], '', 9],
+    ' dx': ['całka 2x', [], '', 'x² + C'],
+    '∞': ['lim n→', [], ' 1/n', 0],
+    '-∞': ['lim x→', [], ' 1/x', 0],
+};
+
+function fillSlots(tpl, fills) {
+    let i = 0;
+    return tpl.replace(/\u25A1/g, () => (i < fills.length ? fills[i++] : ''));
+}
+function checkKey(k, where) {
+    k = K.view(k, '');
+    if (k.act || k.smart) return;
+    const raw = k.tpl || k.ins || '';
+    const s = SAMPLE[raw];
+    if (!s) { ok(where + ': brak przykładu dla ' + JSON.stringify(raw), false); return; }
+    const q = s[0] + fillSlots(raw, s[1]) + s[2];
+    const got = val(q);
+    ok(where + ' ' + JSON.stringify(q) + ' = ' + s[3], typeof s[3] === 'number' ? near(got, s[3]) : got === s[3], got);
+}
+if (K.PAGES) {
+    for (const [name, keys] of Object.entries(K.PAGES)) {
+        for (const k of keys) {
+            checkKey(k, name + '/' + k.label);
+            for (const a of K.view(k, '').alts || []) checkKey(a, name + '/' + k.label + '→' + a.label);
+        }
     }
 }
-// ułamek: zamyka otwarty licznik, inaczej otwiera mianownik
-const frac = K.PAGES.wzory.find((k) => k.smart === 'frac');
-ok('a/b po „(2n+1” → „)/(”', K.insertText(frac, 'lim n→∞ (2n+1') === ')/(');
-ok('a/b po „5” → „/(”', K.insertText(frac, '5') === '/(');
-ok('a/b: lim n→∞ (2n+1)/(6n+5) = 1/3', near(val('lim n→∞ (2n+1' + K.insertText(frac, '(2n+1') + '6n+5)'), 1 / 3));
-// wszystko spod przytrzymania jest też na karcie Funkcje (poza literami zmiennych i wariantami lim)
-const funk = new Set(K.PAGES.funkcje.map((k) => k.ins).filter(Boolean));
-for (const k of K.PAGES.wzory) for (const a of k.alts || [])
-    if (!/^[a-z]$/.test(a.ins || '') && !/^lim/.test(a.ins || '')) ok('na karcie Funkcje: ' + a.label, funk.has(a.ins), a.ins);
-// znaczki w rogach (pomysł Mateusza)
-const by = (l) => K.PAGES.wzory.find((k) => k.label === l);
-const VAR = K.PAGES.wzory.find((k) => k.var);
-ok('zmienna: pusto → x, ⋯ w rogu', K.view(VAR, '').label === 'x' && K.cornerHint(K.view(VAR, '')).tr === '⋯');
-ok('zmienna: po „lim n→∞” → n, x pod przytrzymaniem', K.view(VAR, 'lim n→∞ (').label === 'n' && K.view(VAR, 'lim n→∞ (').alts.some((a) => a.label === 'x'));
+
+// 3. Hybrydowy cornerHint (1–2 krótkie → rogi; 3+ lub dłuższe → dot; nigdy oba naraz)
+const byBasic = (l) => K.PAGES && K.PAGES.basic && K.PAGES.basic.find((k) => k.label === l);
+const byCalc = (l) => K.PAGES && K.PAGES.calc && K.PAGES.calc.find((k) => k.label === l);
+const byFn = (l) => K.PAGES && K.PAGES.fn && K.PAGES.fn.find((k) => k.label === l);
+
+ok('cornerHint (□) → { tr: "|x|" } bez dot', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tr: '|x|' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
+ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×'))) === JSON.stringify({ tr: 'n!' }), byBasic('×') && K.cornerHint(byBasic('×')));
+ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
+ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
+ok('cornerHint lim x→0 → { tl: "0⁺", tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→0'))) === JSON.stringify({ tl: '0⁺', tr: '0⁻' }), byCalc('lim x→0') && K.cornerHint(byCalc('lim x→0')));
+for (const [name, k] of [['π', byBasic('π')], ['√□', byBasic('√□')], ['□ⁿ', byBasic('□ⁿ')], ['□/□', byBasic('□/□')], ['x', K.view(byBasic('x'), '')], ['min', byFn('min')], ['zaokr.', byFn('zaokr.')]]) {
+    const h = k ? K.cornerHint(k) : null;
+    ok('cornerHint ' + name + ' → { dot: true }', JSON.stringify(h) === JSON.stringify({ dot: true }), h);
+}
+ok('cornerHint 7 → {}', JSON.stringify(K.cornerHint(byBasic('7'))) === '{}');
+
+// 4. Zmienna dynamiczna z granicy
+const VAR = byBasic('x');
+ok('zmienna: pusto → x', K.view(VAR, '').label === 'x');
+ok('zmienna: po „lim n→∞ ” → n', K.view(VAR, 'lim n→∞ ').label === 'n' && K.view(VAR, 'lim n→∞ ').alts.some((a) => a.label === 'x'));
 ok('zmienna: „przy t → 0” → t', K.varFor('granica sin(t)/t przy t → 0') === 't');
 ok('zmienna: ostatnia granica wygrywa', K.varFor('lim n→∞ 1/n + lim k→∞ ') === 'k');
-ok('lim: wariant „własny punkt” otwiera klawiaturę telefonu', by('lim').alts.some((a) => a.ins === 'lim x→' && a.focus === true));
-ok('√: ∛ i ∜ w rogach', JSON.stringify(K.cornerHint(by('√'))) === JSON.stringify({ tl: '∛', tr: '∜' }));
-ok('∞: jeden wariant w prawym rogu', JSON.stringify(K.cornerHint(by('∞'))) === JSON.stringify({ tr: '−∞' }));
-ok('lim: wiele — ⋯', JSON.stringify(K.cornerHint(by('lim'))) === JSON.stringify({ tr: '⋯' }));
-ok('7: bez znaczka', JSON.stringify(K.cornerHint(by('7'))) === '{}');
+
+// 5. Szablony □: insertTemplate
+const fracKey = byBasic('□/□');
+const sqrtKey = byBasic('√□');
+const r1 = K.insertTemplate('', 0, 0, fracKey);
+ok('□/□ na pustym → (□)/(□), sel [1,2]', r1.value === '(□)/(□)' && r1.selStart === 1 && r1.selEnd === 2, r1);
+const r2 = K.insertTemplate('5', 1, 1, fracKey);
+ok('□/□ po „5” → 5/(□), sel [3,4]', r2.value === '5/(□)' && r2.selStart === 3 && r2.selEnd === 4, r2);
+const r3 = K.insertTemplate('(2n+1', 5, 5, fracKey);
+ok('□/□ po „(2n+1” → (2n+1)/(□), sel [8,9]', r3.value === '(2n+1)/(□)' && r3.selStart === 8 && r3.selEnd === 9, r3);
+const r4 = K.insertTemplate('(□)/(□)', 1, 2, { label: '7', ins: '7' });
+ok('cyfra na zaznaczonym □ zastępuje □', r4.value === '(7)/(□)' && r4.selStart === 2 && r4.selEnd === 2, r4);
+const r5 = K.insertTemplate('(□)/(□)', 1, 2, sqrtKey);
+ok('zagnieżdżenie √□ w liczniku (□)/(□)', r5.value === '(sqrt(□))/(□)' && r5.selStart === 6 && r5.selEnd === 7, r5);
+const fracInv = fracKey && fracKey.alts && fracKey.alts.find((a) => a.label === '1/□');
+const r6 = K.insertTemplate('', 0, 0, fracInv);
+ok('wariant 1/□ → 1/(□), sel [3,4]', r6.value === '1/(□)' && r6.selStart === 3 && r6.selEnd === 4, r6);
+
+// 6. Kursor: moveCursor
+const m1 = K.moveCursor('(2n+1)/(□)', 6, 6, 1);
+ok('moveCursor → skacze na □ w mianowniku', m1.selStart === 8 && m1.selEnd === 9, m1);
+const m2 = K.moveCursor('(□)/(□)', 1, 2, 1);
+ok('moveCursor → z 1. □ na 2. □', m2.selStart === 5 && m2.selEnd === 6, m2);
+const m3 = K.moveCursor('(□)/(□)', 5, 6, -1);
+ok('moveCursor ← z 2. □ na 1. □', m3.selStart === 1 && m3.selEnd === 2, m3);
+const m4 = K.moveCursor('12 + 34', 4, 4, -1);
+ok('moveCursor ← w zwykłym tekście o 1 znak', m4.selStart === 3 && m4.selEnd === 3, m4);
+const m5 = K.moveCursor('12 + 34', 7, 7, 1);
+ok('moveCursor → zatrzymuje się na końcu', m5.selStart === 7 && m5.selEnd === 7, m5);
+
+// 7. smartBackspace
+const b1 = K.smartBackspace('(sqrt(□))/(□)', 6, 7);
+ok('smartBackspace na pustym sqrt(□) w liczniku przywraca □', b1.value === '(□)/(□)' && b1.selStart === 1 && b1.selEnd === 2, b1);
+const b2 = K.smartBackspace('sqrt(□)', 5, 6);
+ok('smartBackspace na całym pustym sqrt(□) → ""', b2.value === '' && b2.selStart === 0 && b2.selEnd === 0, b2);
+const b3 = K.smartBackspace('(□)/(□)', 1, 2);
+ok('smartBackspace na całym pustym (□)/(□) → ""', b3.value === '' && b3.selStart === 0 && b3.selEnd === 0, b3);
+const b4 = K.smartBackspace('123', 3, 3);
+ok('smartBackspace w zwykłym tekście', b4.value === '12' && b4.selStart === 2 && b4.selEnd === 2, b4);
+const b5 = K.smartBackspace('1234', 1, 3);
+ok('smartBackspace z zaznaczeniem usuwa zaznaczenie', b5.value === '14' && b5.selStart === 1 && b5.selEnd === 1, b5);
+// Review Focus #2 i #4: (2)/(□), zagnieżdżenia poza nawiasami, (□)/(5), kursor obok □
+const b6 = K.smartBackspace('(2)/(□)', 5, 6);
+ok('smartBackspace na (2)/(□) nie psuje nawiasu → (2)', b6.value === '(2)' && b6.selStart === 3 && b6.selEnd === 3, b6);
+const b7 = K.smartBackspace('lim n→∞ sqrt(□)', 13, 14);
+ok('smartBackspace na lim n→∞ sqrt(□) przywraca □ → lim n→∞ □', b7.value === 'lim n→∞ □' && b7.selStart === 8 && b7.selEnd === 9, b7);
+const b8 = K.smartBackspace('min(sqrt(□); □)', 9, 10);
+ok('smartBackspace na min(sqrt(□); □) przywraca □ → min(□; □)', b8.value === 'min(□; □)' && b8.selStart === 4 && b8.selEnd === 5, b8);
+const b9 = K.smartBackspace('całka sqrt(□) od □ do □', 11, 12);
+ok('smartBackspace na całka sqrt(□) od □ do □ przywraca □', b9.value === 'całka □ od □ do □' && b9.selStart === 6 && b9.selEnd === 7, b9);
+const b10 = K.smartBackspace('(□)/(5)', 1, 2);
+ok('smartBackspace na (□)/(5) nie zostawia zepsutego /(5)', b10.value === '(5)', b10);
+const rAdj = K.insertTemplate('(□)/(□)', 2, 2, { label: '7', ins: '7' });
+ok('insertTemplate z kursorem tuż za □ [2,2] też podmienia □', rAdj.value === '(7)/(□)' && rAdj.selStart === 2 && rAdj.selEnd === 2, rAdj);
+
+// 8. incompleteHint i activeSlotIndex
+ok('incompleteHint (2)/(□) → mianownik', /mianownik/i.test(K.incompleteHint('(2)/(□)') || ''), K.incompleteHint('(2)/(□)'));
+ok('incompleteHint (□)/(□) → licznik', /licznik/i.test(K.incompleteHint('(□)/(□)') || ''), K.incompleteHint('(□)/(□)'));
+ok('incompleteHint 2^(□) → wykładnik', /wykładnik/i.test(K.incompleteHint('2^(□)') || ''), K.incompleteHint('2^(□)'));
+ok('incompleteHint lim x→□ □ → granic', /granic/i.test(K.incompleteHint('lim x→□ □') || ''), K.incompleteHint('lim x→□ □'));
+ok('incompleteHint sqrt(□) → niepusta podpowiedź', !!K.incompleteHint('sqrt(□)'), K.incompleteHint('sqrt(□)'));
+ok('incompleteHint sqrt( → niepusta podpowiedź', !!K.incompleteHint('sqrt('), K.incompleteHint('sqrt('));
+ok('incompleteHint (2n+1)/(6n+5) → null', K.incompleteHint('(2n+1)/(6n+5)') === null, K.incompleteHint('(2n+1)/(6n+5)'));
+ok('incompleteHint "" → null', K.incompleteHint('') === null);
+
+ok('activeSlotIndex (□)/(□) [1,2] → 0', K.activeSlotIndex('(□)/(□)', 1, 2) === 0, K.activeSlotIndex('(□)/(□)', 1, 2));
+ok('activeSlotIndex (□)/(□) [5,6] → 1', K.activeSlotIndex('(□)/(□)', 5, 6) === 1, K.activeSlotIndex('(□)/(□)', 5, 6));
+ok('activeSlotIndex (□)/(□) [0,0] → -1', K.activeSlotIndex('(□)/(□)', 0, 0) === -1, K.activeSlotIndex('(□)/(□)', 0, 0));
+ok('activeSlotIndex 2+2 [1,1] → -1', K.activeSlotIndex('2+2', 1, 1) === -1);
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);
