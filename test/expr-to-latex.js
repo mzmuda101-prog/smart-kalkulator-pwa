@@ -156,5 +156,36 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('(□) rysuje nawiasy wokół □', exprToLatex('(□)', 0) === '\\left(\\htmlClass{calc-slot calc-slot--active}{\\square}\\right)', exprToLatex('(□)', 0));
 }
 
+// ── wydanie 2 ekranika: zakresy w tekście na liściach rysunku ({ at: true }) ──
+{
+    // zdejmuje owijki \htmlData{at=s-e}{…} (dopasowanie klamer) — rysunek bez nich musi być identyczny jak bez { at }
+    const unwrap = (t) => { let out = t, i;
+        while ((i = out.indexOf('\\htmlData{at=')) >= 0) {
+            const open = out.indexOf('}{', i) + 1; let d = 0, j = open;
+            for (; j < out.length; j++) { if (out[j] === '{') d++; else if (out[j] === '}' && --d === 0) break; }
+            out = out.slice(0, i) + out.slice(open + 1, j) + out.slice(j + 1);
+        }
+        return out; };
+    const leaves = (t) => [...t.matchAll(/\\htmlData\{at=(\d+)-(\d+)\}\{/g)].map(m => [+m[1], +m[2]]);
+    const LEAF = /^(?:\d+(?:[.,]\d+)?|[a-zA-Z]|π|pi|□|[²³⁴⁵⁶⁷⁸⁹])$/;
+    const inputs = ['(546)/(6452)', '(546)/(458(□))', '(□)/(□)', '(2+3', 'lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ ((5n+7)/(5n-8))^n',
+        'sin^2(x)+cos(x)^2', '2,5/x', 'sqrt(x^2+1)', '∛(□)', 'abs(x-2)/x', 'pochodna x^2*sin x', 'całka od 0 do 1 x^2 dx',
+        '(8)^(1/(3))', 'lim x→0+ sin x/x', 'x²/2', '1/2n', 'lim x→□ (□)/(□)', 'log_2(8n+1)/n'].concat(ZESTAW.map(z => z.input));
+    let bad = 0;
+    for (const q of inputs) {
+        const plain = exprToLatex(q, 0), withAt = exprToLatex(q, 0, { at: true });
+        if (unwrap(withAt || '') !== (plain || '')) { bad++; ok('at: rysunek bez owijek taki sam: ' + q, false, withAt); continue; }
+        for (const [a, b] of leaves(withAt || '')) if (!LEAF.test(q.slice(a, b))) { bad++; ok('at: zakres wskazuje liść: ' + q + ' [' + a + ',' + b + ']', false, q.slice(a, b)); }
+    }
+    ok('at: wszystkie zapisy spójne', bad === 0);
+    const fr = exprToLatex('(546)/(6452)', -1, { at: true });
+    ok('at: (546)/(6452) — licznik i mianownik', fr.includes('\\htmlData{at=1-4}{546}') && fr.includes('\\htmlData{at=7-11}{6452}'), fr);
+    const sl = exprToLatex('(□)/(□)', 0, { at: true });
+    ok('at: □ przeliczone na pozycję w polu (1-2, 5-6)', /at=1-2\}\{\\htmlClass\{calc-slot calc-slot--active\}/.test(sl) && /at=5-6\}\{\\htmlClass\{calc-slot\}/.test(sl), sl);
+    const lm = exprToLatex('lim n→∞ (2n+1)/(6n+5)', -1, { at: true });
+    ok('at: granica — liście ciała (2, n, 1, 6, n, 5)', leaves(lm).length === 6, leaves(lm));
+    ok('at: bez { at } bez owijek', !/htmlData\{at=/.test(exprToLatex('(546)/(6452)') || ''));
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

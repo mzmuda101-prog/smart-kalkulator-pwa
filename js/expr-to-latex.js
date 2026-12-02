@@ -28,6 +28,22 @@
         return '\\frac{' + r.n + '}{' + r.d + '}';
     }
 
+    // Wydanie 2 ekranika: liście (liczba, litera, stała, □) owinięte \htmlData{at=s-e}{…} — zakres w tekście pola.
+    // AT = przeliczenie pozycji w src (po podstawieniu □) na pozycję w polu; null = bez owijek (kroki, testy, dotychczasowe wywołania).
+    /** @type {((p: number) => number) | null} */ let AT = null;
+    /** @param {any} n @param {string} s */
+    const leaf = (n, s) => AT && n.at ? '\\htmlData{at=' + AT(n.at[0]) + '-' + AT(n.at[1]) + '}{' + s + '}' : s;
+    // zdejmuje owijki at (dopasowanie klamer) — reguły odstępów w mnożeniu patrzą na sam zapis
+    const bare = (/** @type {string} */ t) => {
+        let out = t, i;
+        while ((i = out.indexOf('\\htmlData{at=')) >= 0) {
+            const open = out.indexOf('}{', i) + 1; let d = 0, j = open;
+            for (; j < out.length; j++) { if (out[j] === '{') d++; else if (out[j] === '}' && --d === 0) break; }
+            out = out.slice(0, i) + out.slice(open + 1, j) + out.slice(j + 1);
+        }
+        return out;
+    };
+
     /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu */
     function tex(n, need = 0) {
         const s = node(n);
@@ -37,17 +53,17 @@
     /** @param {any} n @returns {string} */
     function node(n) {
         switch (n.k) {
-            case 'num': return num(n.v, n.dec);
-            case 'var': return n.v;
-            case 'const': return n.v === 'pi' ? '\\pi' : 'e';
+            case 'num': return leaf(n, num(n.v, n.dec));
+            case 'var': return leaf(n, n.v);
+            case 'const': return leaf(n, n.v === 'pi' ? '\\pi' : 'e');
             // a + (−b), a − (−b): minus po plusie/minusie zawsze w nawiasie, jak na kartce
             case 'add': return tex(n.a, 1) + '+' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 1));
             case 'sub': return tex(n.a, 1) + '-' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 2));
             case 'neg': return '-' + tex(n.a, 3);
             case 'mul': {
-                const a = tex(n.a, 3), b = tex(n.b, 3);
+                const a = tex(n.a, 3), b = tex(n.b, 3), a0 = AT ? bare(a) : a, b0 = AT ? bare(b) : b;
                 // 2n, n√x — bez kropki; liczba po czymś (n·2) i dwie liczby — z kropką
-                return n.implicit && !/^\d/.test(b) ? a + (/[a-zA-Z]$/.test(a) && /^[a-zA-Z]/.test(b) ? ' ' : '') + b : a + '\\cdot ' + b;
+                return n.implicit && !/^\d/.test(b0) ? a + (/[a-zA-Z]$/.test(a0) && /^[a-zA-Z]/.test(b0) ? ' ' : '') + b : a + '\\cdot ' + b;
             }
             // a : b — znak dzielenia jak w zeszycie (3/5 : 9/10 to dwa ułamki, nie piętrowy ułamek)
             // a/b · (c)/d — dwa ułamki obok siebie (mnożenie przez sprzężenie), nie piętrowy ((a/b) · c)/d; wartość ta sama
@@ -85,61 +101,90 @@
         if (t.at === '-inf') return '-\\infty';
         return String(t.src != null ? t.src : t.at).replace('.', '{,}') + (t.side > 0 ? '^{+}' : t.side < 0 ? '^{-}' : '');
     }
-    const body = (/** @type {string} */ src) => node(S._core.parse(src));
+    // base = gdzie src zaczyna się w całym zapisie (null = nie wiadomo → bez zakresów)
+    /** @param {any} n @param {number} base */
+    const shiftAt = (n, base) => { if (!n || typeof n !== 'object') return n;
+        if (n.at) n.at = [n.at[0] + base, n.at[1] + base];
+        shiftAt(n.a, base); shiftAt(n.b, base); return n; };
+    const parseAt = (/** @type {string} */ src, /** @type {number|null} */ base) =>
+        AT && base != null ? shiftAt(S._core.parsePos(src), base) : S._core.parse(src);
+    const body = (/** @type {string} */ src, /** @type {number|null} */ base = null) => node(parseAt(src, base));
     // ciało granicy/całki: suma bez nawiasu czytałaby się jak „(lim A) − B”
-    const whole = (/** @type {string} */ src) => tex(S._core.parse(src), 3);
+    const whole = (/** @type {string} */ src, /** @type {number|null} */ base = null) => tex(parseAt(src, base), 3);
+    // shortcut: fragment szukany po tekście — przy dwóch wystąpieniach (granice całki „0”, „1”) bez zakresów; wystarczy do kursora
+    const uniq = (/** @type {string} */ s, /** @type {string} */ sub, /** @type {number|null} */ base) => {
+        if (base == null || !sub) return null;
+        const i = s.indexOf(sub); return i >= 0 && s.indexOf(sub, i + 1) < 0 ? base + i : null; };
     // coś więcej niż prosta arytmetyka: dopiero wtedy rysunek coś daje
     const shaped = (/** @type {any} */ n) => !!n && typeof n === 'object' &&
         (['div', 'pow', 'sqrt', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
 
-    /** @param {string} raw zapis z pola @param {number} [activeSlotIdx] indeks 0-based aktywnego □ @returns {string|null} */
-    function exprToLatex(raw, activeSlotIdx) {
+    /** @param {string} raw zapis z pola @param {number} [activeSlotIdx] indeks 0-based aktywnego □
+     * @param {{at?: boolean}} [opts] at: liście z zakresem w polu (\\htmlData{at=s-e}) @returns {string|null} */
+    function exprToLatex(raw, activeSlotIdx, opts) {
+        AT = null;
+        try { return toLatex(raw, activeSlotIdx, !!(opts && opts.at)); } finally { AT = null; }
+    }
+    /** @param {string} raw @param {number|undefined} activeSlotIdx @param {boolean} withAt @returns {string|null} */
+    function toLatex(raw, activeSlotIdx, withAt) {
         if (!S || !raw || !String(raw).trim()) return null;
         let src = String(raw);
         // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
         if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
         /** @type {string[]} */
         const slotTokens = [];
+        /** @type {number[]} */ const slotAt = []; // początki tokenów □ w src
         if (src.indexOf('\u25A1') >= 0) {
             // Podstawiamy unikalne duże liczby całkowite (BigInt-safe, działają w parse/lim/całka/log_N)
             let base = 987654300;
             while (src.indexOf(String(base).slice(0, 7)) >= 0) base += 1000;
-            src = src.replace(/\u25A1/g, () => {
+            src = src.replace(/\u25A1/g, (_m, off) => {
                 const tok = String(base + slotTokens.length);
+                slotAt.push(off + slotTokens.length * (tok.length - 1));
                 slotTokens.push(tok);
                 return tok;
             });
         }
-        const render = (/** @type {string} */ s) => {
+        if (withAt) AT = (p) => { // pozycja w src → pozycja w polu (token □ ma 9 znaków, □ jeden)
+            let shift = 0;
+            for (let k = 0; k < slotAt.length; k++) {
+                const L = slotTokens[k].length;
+                if (p >= slotAt[k] + L) shift += L - 1;
+                else if (p > slotAt[k]) return slotAt[k] - shift + 1;
+            }
+            return p - shift;
+        };
+        const render = (/** @type {string} */ s, /** @type {number|null} */ at = null) => {
             const trimmed = s.trim();
             // Wartość bezwzględna abs(...) nieznana parserowi symbolicznemu: narysuj jako |…|
             const absM = /^abs\((.+)\)$/.exec(trimmed);
             if (absM && !/(?:^|[^a-zA-Z])abs\s*\(/i.test(absM[1])) {
-                const inner = render(absM[1]) || node(S._core.parse(absM[1]));
+                const inAt = at == null ? null : at + (s.length - s.trimStart().length) + 4;
+                const inner = render(absM[1], inAt) || node(parseAt(absM[1], inAt));
                 return '\\left|' + inner + '\\right|';
             }
             if (/(?:^|[^a-zA-Z])abs\s*\(/i.test(trimmed)) return null;
             const l = L && L.detect(s);
-            if (l) return '\\lim_{' + l.v + '\\to ' + target(l.target) + '}' + whole(l.src);
+            if (l) return '\\lim_{' + l.v + '\\to ' + target(l.target) + '}' + whole(l.src, uniq(s, l.src, at));
             const c = D && D.detect(s);
-            if (c && c.kind === 'd') return '\\left(' + body(c.src) + '\\right)^{\\prime}';
+            if (c && c.kind === 'd') return '\\left(' + body(c.src, uniq(s, c.src, at)) + '\\right)^{\\prime}';
             if (c && c.kind === 'i') {
-                const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from) + '}^{' + body(c.to) + '}' : '';
-                return '\\int' + lim + ' ' + whole(c.src) + '\\,d' + v;
+                const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from, uniq(s, c.from, at)) + '}^{' + body(c.to, uniq(s, c.to, at)) + '}' : '';
+                return '\\int' + lim + ' ' + whole(c.src, uniq(s, c.src, at)) + '\\,d' + v;
             }
-            const ast = S._core.parse(s); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, funkcja)
+            const ast = parseAt(s, at); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, funkcja)
             if (shaped(ast)) return node(ast);
             if (slotTokens.length) return ast.paren ? big(node(ast)) : node(ast);
             return null;
         };
         let out = null;
         try {
-            out = render(src);
+            out = render(src, 0);
         } catch {
             // Jeśli użytkownik właśnie pisze i ma niedomknięte „(”, spróbuj domknąć tylko do podglądu
             const open = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
             if (open > 0 && open <= 4) {
-                try { out = render(src + ')'.repeat(open)); } catch { return null; }
+                try { out = render(src + ')'.repeat(open), 0); } catch { return null; }
             } else {
                 return null;
             }

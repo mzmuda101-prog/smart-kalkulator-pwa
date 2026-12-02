@@ -113,8 +113,11 @@
     var FN_NAMES = { arcsin: 'asin', arccos: 'acos', arctan: 'atan', arctg: 'atan', tg: 'tan', ctg: 'cot' };
 
     function tokenize(src, opts) {
-        var out = [], i = 0, s = src;
+        var out = [], i = 0, s = src, from = 0, st = 0;
+        // [EN] opts.pos: token dostaje p = [początek, koniec) w src — rysunek wzoru stawia kursor w miejscu stuknięcia
+        function close() { if (opts.pos) for (; from < out.length; from++) out[from].p = [st, i]; }
         while (i < s.length) {
+            close(); st = i;
             var c = s.charAt(i);
             if (/\s/.test(c)) { i++; continue; }
             var num = /^\d+(?:[.,]\d+)?/.exec(s.slice(i));
@@ -157,6 +160,7 @@
             if (c === '÷' || c === ':') { out.push({ t: 'op', v: ':' }); i++; continue; } // [EN] dzielenie „:” — prawa strona może być ułamkiem (3/5 : 9/10)
             throw new SyntaxError('char');
         }
+        close();
         return out;
     }
 
@@ -217,12 +221,12 @@
             if (t.t === 'num') {
                 var parts = t.v.split('.');
                 var r = parts[1] ? R(BigInt(parts[0] + parts[1]), 10n ** BigInt(parts[1].length)) : R(BigInt(parts[0]));
-                return { k: 'num', v: r, dec: !!parts[1] };
+                return t.p ? { k: 'num', v: r, dec: !!parts[1], at: t.p } : { k: 'num', v: r, dec: !!parts[1] };
             }
-            if (t.t === 'var') return { k: 'var', v: t.v };
+            if (t.t === 'var') return t.p ? { k: 'var', v: t.v, at: t.p } : { k: 'var', v: t.v };
             if (t.t === 'sqrt') { return { k: 'sqrt', a: atom() }; }
             if (t.t === 'root') return { k: 'pow', a: atom(), b: { k: 'num', v: R(1n, BigInt(t.n)) } };
-            if (t.t === 'const') return { k: 'const', v: t.v };
+            if (t.t === 'const') return t.p ? { k: 'const', v: t.v, at: t.p } : { k: 'const', v: t.v };
             if (t.t === 'fn') {
                 if (isOp('^')) { // [EN] sin²x, sin^2(x)
                     i++;
@@ -3044,7 +3048,8 @@
                 var t = collect(termsOf(parseTokens(tokenize(src, {})))), vs = varsOf(t);
                 return vs.length === 1 ? { c: coefs(t, vs[0]), v: vs[0] } : null;
             },
-            parse: function (src) { return parseTokens(tokenize(src, { calculus: true })); }
+            parse: function (src) { return parseTokens(tokenize(src, { calculus: true })); },
+            parsePos: function (src) { return parseTokens(tokenize(src, { calculus: true, pos: true })); } // [EN] liście z at = [s, e) w src
         }
     };
     if (typeof window !== 'undefined') window.MATM0_STEPS = API;
