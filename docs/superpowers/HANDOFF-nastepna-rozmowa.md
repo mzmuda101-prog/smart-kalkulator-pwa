@@ -3,6 +3,40 @@
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
+## Stan po v1.07.12 (2026-12-02) — START NOWEJ ROZMOWY TUTAJ
+**ZACZNIJ OD TEGO:** v1.07.11 + v1.07.12 są ZACOMMITOWANE LOKALNIE, ale NIE WYPCHNIĘTE (commit „…(v1.07.12)”).
+Pełne e2e leciały w chwili przekazania (wynik nieznany). Kroki:
+1. `git status`, `git log --oneline -3`, `git fetch && git log -1 origin/main` (inna sesja wydaje często → rebase + podbij wersję).
+2. Własny serwer (port 7920 bywa zajęty przez inną sesję!): `node scripts/dev-server.mjs 7941 &`, potem
+   `npm test` i `CALC_URL=http://127.0.0.1:7941/ npx playwright test` (~9 min; wynik do pliku, czytać ogon).
+3. Zielone → `git push origin main`. Czerwone → naprawić (przyczyna, nie łatka), test, dopiero wtedy push.
+   Ostatnio niestabilny był test „pusty ułamek □/□” (desktop-low) — naprawiony (podpowiedź po narysowaniu), 10/10.
+4. Potem „NASTĘPNY KROK” niżej (v1.07.13), plan → krótko do akceptacji Mateusza → kod.
+Mateusz: krótko, po polsku, prosto; wydania (commit+push) bez pytania po zielonych testach; bez dopisków AI w commitach.
+
+- v1.07.11 (w tym samym wydaniu): strzałki ← → w rysunku zawsze przesuwają kreskę w widocznie nowe miejsce (_calcDrawnStep);
+  „lim n→∞” = jeden klocek (\htmlData{at=a-b,unit=1}): stuknięcie przed/za, strzałki przeskakują, ⌫ za nim kasuje samo lim.
+- v1.07.12: ⌫ ostatniego znaku w nawiasie szablonu przywraca □ (także ⌫ klawiatury iPhone'a — beforeinput przejmuje,
+  gdy smartBackspace ≠ zwykłe kasowanie); □/□ po ×, :, ÷, /, ^ wstawia ((□)/(□)) — osobny ułamek (wcześniej jedna kreska,
+  przy : i / inna wartość); podpowiedź „Uzupełnij” liczona po narysowaniu (bez podpórek MathLive).
+
+### NASTĘPNY KROK (uzgodniony z Mateuszem, jeszcze nie zrobiony) — v1.07.13
+Stuknięcie w rysunek DOMYŚLNIE przełącza na tekst, z kursorem dokładnie w trafionym miejscu (pozycja z _calcPosFromPoint,
+nie z ukrytego pola) → działa systemowe przytrzymanie/lupka iOS. Wyjście (kursor na końcu / blur) → znów rysunek.
+Obecny „kursor w rysunku” (v1.07.10–12) zostaje jako opcja w ustawieniach. Technicznie: drawn-tap także przy trybie tekstowym
+(pierwsze stuknięcie liczone z rysunku), potem pole widoczne i dostaje stuknięcia natywnie. Zmiana domyślnej =
+jednorazowa migracja ze znacznikiem (test/settings-migration.js) — v1.07.10 zapisywało calcTextWhileEditing=false.
+Uwaga: nazwa/opis ustawienia do odwrócenia sensu (domyślnie tekst przy poprawianiu).
+
+### Etap potem — „jak w Photomath”
+Własne przytrzymanie (~0,3 s) i przesuwanie kreski palcem po rysunku (mapowanie już jest), potem lupka nad palcem.
+Wtedy domyślnie wraca kursor w rysunku, a „tekst przy poprawianiu” zostaje opcją.
+
+### Odłożone drobiazgi (recenzja wydania 2)
+2^10| bez nawiasów (kreska za całą potęgą), 1,50 rysowane jako 1,5, strzałki przez „od/do” w całce (całka/pochodna
+bez klocka jak lim), „2□” jednym liściem, powtórne pomiary przy ruchu kursora, sqrt(x^2+1)/(2x) → „Nie dzielimy przez 0”
+(stare). Decyzja Mateusza otwarta: przytrzymanie „Wklej” na rysunku wyłączone.
+
 ## Stan po v1.07.10 (2026-12-02) — ekranik, wydanie 2
 - v1.07.03: rysunek nie skacze przy „)”, podpowiedź pod kratkami, stuknięcie we Wzorach nie wysuwa klawiatury systemowej.
 - v1.07.04: ⌫ w pustym (□) za liczbą/literą kasuje tylko okienko (regex nazw funkcji z listy).

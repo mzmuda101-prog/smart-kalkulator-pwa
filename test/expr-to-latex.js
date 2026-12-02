@@ -199,6 +199,9 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('at: potęga x^(n+1) cała 0-7', has('x^(n+1)', '0-7'));
     ok('at: funkcja sin(x)/x — sin(x) 0-6', has('sin(x)/x', '0-6'));
     { const q = 'lim n→∞ (2n+1)/(6n+5)'; ok('at: ułamek w granicy od „(” do końca', has(q, q.indexOf('(') + '-' + q.length)); }
+    { const q = 'lim n→∞ (2n+1)/(6n+5)', t = exprToLatex(q, -1, { at: true }) || '';
+      ok('at: nagłówek granicy jednym klockiem 0-8 (unit)', t.startsWith('\\htmlData{at=0-8,unit=1}{\\lim_{'), t); }
+    ok('at: granica z □ w celu — bez klocka (□ zostaje osobno)', !/unit=1/.test(exprToLatex('lim x→□ (□)/(□)', 0, { at: true }) || ''));
     ok('at: bez { at } bez owijek', !/htmlData\{at=/.test(exprToLatex('(546)/(6452)') || ''));
 }
 

@@ -501,3 +501,79 @@ test('kursor na końcu zapisu z ogonem bez mapowania („′”, „dx”) stoi 
     expect(r).toEqual({ bar: false, end: true });
   }
 });
+
+// ===== v1.07.11: strzałki bez „martwych” naciśnięć, granica jednym klockiem (zgłoszenie Mateusza) =====
+async function openWzory(page) {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_TEX && !!document.querySelector('.calc-keys-toggle'));
+  await page.locator('.calc-keys-toggle:visible').first().click();
+}
+const util = (page, id) => page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="' + id + '"]');
+
+test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ page }) => {
+  await openWzory(page);
+  await type(page, '(526)/(654)');
+  await caretAt(page, 11);
+  const seen = [JSON.stringify(await caretBox(page))];
+  for (let i = 0; i < 12; i++) {
+    const before = await selOf(page);
+    if (before[0] === 0) break;
+    await util(page, 'left').click();
+    await page.waitForTimeout(80);
+    const s = await selOf(page);
+    if (s[0] === 0) break;
+    const c = JSON.stringify(await caretBox(page));
+    expect(c).not.toBe(seen[seen.length - 1]);
+    seen.push(c);
+  }
+  expect((await selOf(page))[0]).toBe(0);
+});
+
+test('granica jednym klockiem: stuknięcie przed/za, strzałka przeskakuje, ⌫ za nią kasuje samo lim', async ({ page }) => {
+  await openWzory(page);
+  const q = 'lim n→∞ (2n+1)/(6n+5)';
+  await type(page, q);
+  await expect(formula(page)).toBeVisible();
+  await tapDrawing(page, 0.2, 0.5, '0-8');
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  expect(await isDrawn(page)).toBe(true);
+  await util(page, 'right').click();
+  expect((await selOf(page)).slice(0, 2)).toEqual([8, 8]);
+  await util(page, 'left').click();
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  await tapDrawing(page, 0.85, 0.5, '0-8');
+  expect((await selOf(page)).slice(0, 2)).toEqual([8, 8]);
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('(2n+1)/(6n+5)');
+});
+
+test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, klocek lim przeskakiwany', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await type(page, '(526)/(654)');
+  await caretAt(page, 11);
+  let prev = JSON.stringify(await caretBox(page));
+  for (let i = 0; i < 12 && (await selOf(page))[0] > 0; i++) {
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(60);
+    if ((await selOf(page))[0] === 0) break;
+    const c = JSON.stringify(await caretBox(page));
+    expect(c).not.toBe(prev);
+    prev = c;
+  }
+  expect((await selOf(page))[0]).toBe(0);
+  await type(page, 'lim n→∞ (2n+1)/(6n+5)');
+  await caretAt(page, 8);
+  await page.keyboard.press('ArrowLeft');
+  expect((await selOf(page))[0]).toBe(0);
+});
+
+test('⌫ z klawiatury systemowej na ostatnim znaku w mianowniku przywraca □ (nagranie 18:21)', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_TEX);
+  await type(page, '(5)/(i)');
+  await caretAt(page, 6);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#calcExpr')).toHaveValue('(5)/(□)');
+  expect((await selOf(page)).slice(0, 2)).toEqual([5, 6]);
+});

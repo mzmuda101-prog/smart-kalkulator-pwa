@@ -235,6 +235,25 @@ for (const t of ['sin(□)', 'cos^2(□)', 'log_2(□)', 'arctg(□)', 'abs(□)
   const at = t.indexOf('□'), r = K.smartBackspace('3+' + t, at + 2, at + 3);
   ok('⌫ na pustym ' + t + ' usuwa całą funkcję', r.value === '3+' && r.selStart === 2, r);
 }
+// nagranie 2026-12-02 18:21: ⌫ ostatniego znaku w mianowniku zostawiało „/()” — okienko □ ma wrócić
+const d1 = K.smartBackspace('(5)/(i)', 6, 6);
+ok('⌫ ostatniego znaku w (…) przywraca □ i je zaznacza', d1.value === '(5)/(□)' && d1.selStart === 5 && d1.selEnd === 6, d1);
+const d2 = K.smartBackspace('lim n→∞ (2n)/(ab)', 16, 16);
+ok('⌫ nie-ostatniego znaku w (…) — zwykłe kasowanie', d2.value === 'lim n→∞ (2n)/(a)' && d2.selStart === 15, d2);
+const d3 = K.smartBackspace('sqrt(7)', 6, 6);
+ok('⌫ ostatniego znaku w sqrt(…) przywraca □', d3.value === 'sqrt(□)' && d3.selStart === 5 && d3.selEnd === 6, d3);
+const d4 = K.smartBackspace('2*(3', 4, 4);
+ok('⌫ w niedomkniętym nawiasie — zwykłe kasowanie', d4.value === '2*(' && d4.selStart === 3, d4);
+// nagranie 2026-12-02 18:21: □/□ po „×”, „:”, „/”, „^” — osobny ułamek (w nawiasie), nie wszystko pod jedną kreską
+{ const fr = Object.values(K.PAGES).flat().find(k => k && k.smart === 'frac');
+  for (const op of ['*', '×', '·', ':', '÷', '/', '^']) {
+    const v = '(a+1)' + op, r = K.insertTemplate(v, v.length, v.length, fr);
+    ok('□/□ po „' + op + '” → ((□)/(□))', r.value === v + '((□)/(□))' && r.selStart === v.length + 2 && r.selEnd === v.length + 3, r);
+  }
+  for (const op of ['+', '-', '−', '(']) {
+    const v = '5' + op, r = K.insertTemplate(v, v.length, v.length, fr);
+    ok('□/□ po „' + op + '” → (□)/(□) bez dodatkowego nawiasu', r.value === v + '(□)/(□)', r);
+  } }
 const rAdj = K.insertTemplate('(□)/(□)', 2, 2, { label: '7', ins: '7' });
 ok('insertTemplate z kursorem tuż za □ [2,2] też podmienia □', rAdj.value === '(7)/(□)' && rAdj.selStart === 2 && rAdj.selEnd === 2, rAdj);
 

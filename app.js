@@ -1524,7 +1524,10 @@
                     // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
                     if (FK && e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
                         var bs = calcExpr.selectionStart, be = calcExpr.selectionEnd, bv = calcExpr.value;
-                        if (bs == null || bv.slice(Math.max(0, bs - 1), Math.max(be, bs)).indexOf(FK.SLOT) < 0) return;
+                        if (bs == null) return;
+                        // [EN] przejmujemy tylko, gdy mądre kasowanie robi coś innego niż zwykłe (□, klocek lim, powrót □ w „()”)
+                        var plain = bs !== be ? bv.slice(0, bs) + bv.slice(be) : bv.slice(0, Math.max(0, bs - 1)) + bv.slice(bs);
+                        if (FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be)) return;
                         e.preventDefault();
                         _calcSmartBackspace(bs, be);
                         liveEval();
@@ -1560,6 +1563,18 @@
                     if (_calcDrawnTap() && document.activeElement === calcExpr) e.preventDefault();
                 });
                 calcExpr.addEventListener('blur', _syncCalcDrawn);
+                // [EN] strzałki z klawiatury (komputer, iPad) w rysunku — ten sam krok co ← → na pasku
+                calcExpr.addEventListener('keydown', function(e) {
+                    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
+                    var s0 = calcExpr.selectionStart;
+                    if (s0 !== calcExpr.selectionEnd || !_calcDrawnTap() || !_calcFormulaCover()) return;
+                    var FK = window.MATM0_FKEYS, nv = calcExpr.value;
+                    if (FK && nv.indexOf(FK.SLOT) >= 0) return; // [EN] okienka □: zostaje dotychczasowa nawigacja
+                    e.preventDefault();
+                    var np = _calcDrawnStep(nv, s0, e.key === 'ArrowRight' ? 1 : -1);
+                    try { calcExpr.setSelectionRange(np, np); } catch (err) {}
+                    _kbSyncSel(); _syncCalcDrawn();
+                });
             }
         }
 
@@ -1645,6 +1660,10 @@
                 if (!FK) return;
                 var sel = _kbReadSel();
                 var next = FK.moveCursor(calcExpr.value, sel.start, sel.end, id === 'right' ? 1 : -1);
+                if (sel.start === sel.end && next.selStart === next.selEnd && _calcDrawnTap()) { // [EN] rysunek: krok do widocznie innego miejsca
+                    var np = _calcDrawnStep(calcExpr.value, sel.start, id === 'right' ? 1 : -1);
+                    next = { selStart: np, selEnd: np };
+                }
                 if (!keepFocus) _fkFocusNone(next.selStart, next.selEnd);
                 else {
                     _kbSetSel(next.selStart, next.selEnd);
@@ -1657,7 +1676,7 @@
                 STATE.calc.justEvaluated = false;
                 if (!FK) { handleCalcAction('⌫'); return; }
                 var curSel = _kbReadSel();
-                var res = FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
+                var res = _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
                 calcExpr.value = res.value;
                 if (!keepFocus) _fkFocusNone(res.selStart, res.selEnd);
                 else {
@@ -2649,9 +2668,7 @@
             var drawn = disp.classList.contains('is-drawn') && calcFormula && !calcFormula.hidden;
             if (drawn) {
                 // [EN] mianownik ułamka wystaje poza pudełko rysunku — dół liczony po wszystkich częściach
-                var inkB = calcFormula.firstElementChild.getBoundingClientRect().bottom;
-                calcFormula.firstElementChild.querySelectorAll('*').forEach(function (el) { var b = el.getBoundingClientRect(); if (b.height) inkB = Math.max(inkB, b.bottom); });
-                textBottom = Math.min(w.bottom, inkB);
+                textBottom = Math.min(w.bottom, _calcInkRect(calcFormula.firstElementChild).bottom); // [EN] bez podpórek MathLive
             }
             var set = function(top, left, width) { // top/left od krawędzi wewnętrznej panelu (bez ramki)
                 calcLiveHint.style.setProperty('--lh-top', Math.round(top - disp.clientTop) + 'px');
@@ -2994,7 +3011,7 @@
         function _calcSmartBackspace(s, e) {
             var FK = window.MATM0_FKEYS, cur = calcExpr.value;
             if (!FK) { if (s !== e) _calcEditRange(s, e, ''); else if (s > 0) _calcEditRange(s - 1, s, ''); return; }
-            var res = FK.smartBackspace(cur, s, e), nx = res.value;
+            var res = _calcUnitBksp(cur, s, e) || FK.smartBackspace(cur, s, e), nx = res.value;
             if (nx !== cur) {
                 var a = 0, bc = cur.length, bn = nx.length;
                 while (a < bc && a < bn && cur.charAt(a) === nx.charAt(a)) a++;
@@ -4590,7 +4607,36 @@
             var cover = _calcFormulaCover();
             if (!cover) return _calcCaretAtEnd(v, s, e);
             if (STATE.settings && STATE.settings.calcTextWhileEditing) return _calcCaretAtEnd(v, s, e);
+            // [EN] kursor w środku klocka (np. w „lim”) — tekst: wpisany znak trafi w nagłówek, rysunek by tego nie pokazał
+            if (_calcUnits().some(function (u) { return u.a < s && s < u.b; })) return false;
             return (s >= cover[0] && s <= cover[1]) || _calcCaretAtEnd(v, s, e);
+        }
+        // [EN] klocki rysunku (nagłówek „lim n→∞ ”): kursor tylko przed albo za, ⌫ za klockiem kasuje cały klocek
+        function _calcUnits() {
+            var out = [], els = calcFormula ? calcFormula.querySelectorAll('[data-unit]') : [];
+            for (var i = 0; i < els.length; i++) { var r = els[i].getAttribute('data-at').split('-'); out.push({ a: +r[0], b: +r[1] }); }
+            return out;
+        }
+        // [EN] ⌫ z kursorem tuż za klockiem → bez klocka (treść pod granicą zostaje); null = zwykłe kasowanie
+        function _calcUnitBksp(v, s, e) {
+            if (s !== e || !_calcDrawnTap()) return null;
+            var u = _calcUnits().filter(function (x) { return x.b === s; })[0];
+            if (!u) return null;
+            return { value: v.slice(0, u.a) + v.slice(u.b), selStart: u.a, selEnd: u.a };
+        }
+        // [EN] strzałka w rysunku: krok do najbliższej pozycji, w której kreska wygląda inaczej (bez „martwych” naciśnięć);
+        //      klocek przeskakiwany w całości
+        function _calcDrawnStep(v, pos, dir) {
+            var units = _calcUnits(), from = _calcCaretSpot(pos), p = pos;
+            var same = function (a, b) { return a && b && Math.abs(a.x - b.x) < 1.5 && Math.abs(a.top - b.top) < 1.5 && Math.abs(a.bottom - b.bottom) < 1.5; };
+            while (true) {
+                p += dir;
+                if (p <= 0) return 0;
+                if (p >= v.length) return v.length;
+                for (var i = 0; i < units.length; i++) if (units[i].a < p && p < units[i].b) p = dir > 0 ? units[i].b : units[i].a;
+                if (p <= 0 || p >= v.length) return Math.max(0, Math.min(v.length, p));
+                if (!same(_calcCaretSpot(p), from)) return p;
+            }
         }
         // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie i nie włączono „tekst przy poprawianiu”
         function _calcDrawnTap() {
@@ -4616,6 +4662,7 @@
             var r = best.el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
             if (best.el.querySelector('.calc-slot')) return [a, b];
             var f = (x - best.q.left) / Math.max(1, best.q.right - best.q.left);
+            if (best.el.hasAttribute('data-unit')) return f < 0.5 ? [a, a] : [b, b]; // [EN] klocek: przed albo za
             var p = a + Math.round(Math.max(0, Math.min(1, f)) * (b - a));
             return [p, p];
         }
@@ -4645,7 +4692,7 @@
             for (var i = 0; i < els.length; i++) {
                 var r = els[i].getAttribute('data-at').split('-'), a = +r[0], b = +r[1], size = b - a;
                 var leaf = !els[i].querySelector('[data-at]'), rank, side;
-                if (leaf && a < pos && pos < b) { rank = [0, 0]; side = (pos - a) / size; }
+                if (leaf && a < pos && pos < b) { rank = [0, 0]; side = els[i].hasAttribute('data-unit') ? (pos - a < b - pos ? 0 : 1) : (pos - a) / size; }
                 else if (b === pos) { rank = [1, -size]; side = 1; }
                 else if (a === pos) { rank = [2, -size]; side = 0; }
                 else { rank = [3, Math.min(Math.abs(pos - a), Math.abs(pos - b))]; side = Math.abs(pos - a) <= Math.abs(pos - b) ? 0 : 1; }
@@ -4726,7 +4773,8 @@
                     _fxObs.observe(calcFormula); _fxObs.observe(calcFormula.firstElementChild);
                 }
                 _syncCalcDrawn();
-                if (document.fonts) document.fonts.ready.then(_fitCalcFormula); // [EN] czcionki KaTeX zmieniają rozmiar
+                _placeInlineHint(); // [EN] podpowiedź liczona przed narysowaniem stała na rysunku (wyścig przy pierwszym wczytaniu)
+                if (document.fonts) document.fonts.ready.then(function () { _fitCalcFormula(); _placeInlineHint(); }); // [EN] czcionki KaTeX zmieniają rozmiar
             }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _syncCalcDrawn(); }); // [EN] offline bez cache — bez rysunku
         }
         // Rozpisanie wyniku (PIT, pensja…) — tytuł „jak to zrozumiałem" + wiersze kwot.

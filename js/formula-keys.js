@@ -229,6 +229,8 @@
         if (/** @type {Key} */ (key).smart === 'frac') {
             const b = String(before || '');
             const hasAtom = /[0-9a-zA-Z)π!°∞²³]$/.test(b);
+            // [EN] po ×, :, /, ^ ułamek w nawiasie — inaczej parser czyta A×(□)/(□) jako (A×□)/□ (jedna kreska; przy : i / inna wartość)
+            if (!hasAtom && /[*×·:÷/^]\s*$/.test(b)) return '((' + SLOT + ')/(' + SLOT + '))';
             if (!hasAtom) return '(' + SLOT + ')/(' + SLOT + ')';
             const open = (b.match(/\(/g) || []).length - (b.match(/\)/g) || []).length;
             return open > 0 ? ')/(' + SLOT + ')' : '/(' + SLOT + ')';
@@ -363,6 +365,10 @@
             return { value: v.slice(0, start) + v.slice(end), selStart: start, selEnd: start };
         }
         if (start === 0) return { value: v, selStart: 0, selEnd: 0 };
+        // [EN] skasowany ostatni znak w nawiasie szablonu (/(i) → /()) — wraca okienko □, zaznaczone (nagranie 2026-12-02 18:21)
+        if (v.charAt(start - 2) === '(' && v.charAt(start) === ')' && v.charAt(start - 1) !== '(') {
+            return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };
+        }
         return { value: v.slice(0, start - 1) + v.slice(start), selStart: start - 1, selEnd: start - 1 };
     }
 

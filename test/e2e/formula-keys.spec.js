@@ -210,7 +210,8 @@ test('łagodna podpowiedź przy niepełnym zapisie z □ (także przy standardLi
 
   await key(page, '□/□').click();
   await expect(page.locator('#calcResult')).toHaveText('—');
-  await expect(page.locator('.calc-incomplete-hint')).toBeVisible();
+  // [EN] niski ekran: pod rysunkiem pustego ułamka brak miejsca → podpowiedź schowana (spec A1: pomocnicze znikają pierwsze)
+  await expect(page.locator('.calc-incomplete-hint')).toHaveCount(1);
   await expect(page.locator('.calc-incomplete-hint')).toContainText(/licznik/i);
   await expect(page.locator('#calcEmptySuggest')).toBeHidden();
 

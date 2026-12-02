@@ -186,7 +186,15 @@
             }
             if (/(?:^|[^a-zA-Z])abs\s*\(/i.test(trimmed)) return null;
             const l = L && L.detect(s);
-            if (l) return '\\lim_{' + l.v + '\\to ' + target(l.target) + '}' + whole(l.src, uniq(s, l.src, at));
+            if (l) {
+                const bodyAt = uniq(s, l.src, at), head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
+                // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka
+                const pad = s.length - s.trimStart().length, lead = at == null ? 0 : at + pad;
+                const headSrc = at == null || bodyAt == null ? '' : s.slice(pad, bodyAt - at);
+                const unit = AT && bodyAt != null && bodyAt > lead && slotTokens.every(t => headSrc.indexOf(t) < 0)
+                    ? '\\htmlData{at=' + AT(lead) + '-' + AT(bodyAt) + ',unit=1}{' + head + '}' : head;
+                return unit + whole(l.src, bodyAt);
+            }
             const c = D && D.detect(s);
             if (c && c.kind === 'd') return '\\left(' + body(c.src, uniq(s, c.src, at)) + '\\right)^{\\prime}';
             if (c && c.kind === 'i') {
