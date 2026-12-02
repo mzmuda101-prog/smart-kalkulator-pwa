@@ -4661,7 +4661,10 @@
             var v = calcExpr ? calcExpr.value : '', s = calcExpr ? calcExpr.selectionStart : null;
             var FK = window.MATM0_FKEYS;
             var want = on && document.activeElement === calcExpr && s === calcExpr.selectionEnd && s != null &&
-                !(FK && FK.activeSlotIndex(v, s, s) >= 0) && !!_calcFormulaCover();
+                !(FK && FK.activeSlotIndex(v, s, s) >= 0);
+            var cover = want ? _calcFormulaCover() : null;
+            // [EN] poza zakresami (ogon „′”, „dx” bez mapowania) — bez kreski w środku; na końcu rysuje ją has-caret-end (recenzja wydania 2)
+            if (!cover || s < cover[0] || s > cover[1]) want = false;
             var spot = want ? _calcCaretSpot(s) : null;
             if (!spot) { if (c) c.hidden = true; return false; }
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }

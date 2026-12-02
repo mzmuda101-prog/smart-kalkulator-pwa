@@ -485,3 +485,19 @@ test('przełącznik „Przy poprawianiu pokazuj zapis tekstowy” działa od raz
   await caretAt(page, 3);
   expect(await isDrawn(page)).toBe(false); // ustawienie działa po odświeżeniu
 });
+
+test('kursor na końcu zapisu z ogonem bez mapowania („′”, „dx”) stoi za całym rysunkiem', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  for (const q of ["(x^3+1)'", 'całka x^2 dx']) {
+    await type(page, q);
+    await expect(formula(page)).toBeVisible();
+    await caretAt(page, q.length);
+    expect(await isDrawn(page)).toBe(true);
+    const r = await page.evaluate(() => {
+      const c = document.querySelector('#calcFormula .calc-caret'), f = document.getElementById('calcFormula');
+      return { bar: !!c && !c.hidden, end: f.classList.contains('has-caret-end') };
+    });
+    expect(r).toEqual({ bar: false, end: true });
+  }
+});
