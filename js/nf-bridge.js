@@ -35,7 +35,7 @@
             var base = _parseCssMs(cs.getPropertyValue('--nf-base-ms'), def);
             var spd = parseFloat(cs.getPropertyValue('--nf-speed'));
             if (!isFinite(spd) || spd <= 0) spd = 1;
-            return Math.max(120, Math.min(1800, Math.round(base / spd)));
+            return Math.max(80, Math.min(1800, Math.round(base / spd)));
         }
         return def;
     }
@@ -178,15 +178,16 @@
     function animateSiblings(saved, hostEl, durOverride) {
         if (!saved || !saved.length || _reducedMotion()) return;
         var dur = durOverride || readMs(hostEl, DEFAULT_BASE_MS);
-        var timing = { duration: dur, easing: SPRING_EASING, composite: 'accumulate' };
+        var timing = { duration: dur, easing: SPRING_EASING };
         for (var i = 0; i < saved.length; i++) {
             var s = saved[i][0];
             if (!s.isConnected || s.hidden || typeof s.animate !== 'function') continue;
+            if (s._nfSibAnim) { try { s._nfSibAnim.cancel(); } catch (_) {} s._nfSibAnim = null; }
             var nr = s.getBoundingClientRect();
             if (nr.width <= 0) continue;
             var dx = saved[i][1] - nr.left;
             if (Math.abs(dx) >= 0.5) {
-                s.animate(
+                s._nfSibAnim = s.animate(
                     [{ transform: 'translate3d(' + dx.toFixed(2) + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
                     timing
                 );

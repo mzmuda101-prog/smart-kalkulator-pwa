@@ -4,12 +4,13 @@
  *
  * Drop-in <number-flow> custom element with the same .data / timing / event API
  * as official number-flow, engineered for 100% off-main-thread GPU animation:
- *  - 1 DOM text node per digit (5-copy 0..9 vertical strip during spin, 1 char at rest)
+ *  - 1 DOM text node per digit (21-row 0..9 strip during spin = <4096px GPU tile even at 40px @3x DPR, 1 char at rest)
  *  - ZERO @property / inherited CSS custom properties → ~0 RecalcStyle during flight
  *  - ZERO CSS mod() / round() → works smoothly even on older Android browsers (< Chrome 125)
- *  - Direct WAAPI translate3d + opacity with composite: 'accumulate' (interruptible at 120 Hz)
+ *  - Direct WAAPI translate3d + opacity with composite: 'replace' (true GPU compositor in Blink & WebKit,
+ *    interruptible at 120 Hz via live visual read before cancel)
+ *  - 2-layer GPU counter-slide curtain (overflow: clip + translate3d ±dx) → 0 CPU Paints on left-expand
  *  - Closed Shadow DOM + unslotted light DOM → el.textContent stays 100% verbatim
- *  - Vertical-only mask + clip-path: inset(0 -100vw) → soft fade, zero baseline shift, free X-FLIP
  * ============================================================ */
 (function () {
     'use strict';
@@ -29,19 +30,19 @@
     })();
     var REDUCED_MQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-    // [EN] 5 copies of 0..9 (indices 0..49, home copy 20..29 → ±20 rows of headroom for accumulated rapid taps)
+    // [EN] 21 rows (0..9, 0..9, 0): mieści każdy obrót ±9 i płynne przejęcie w locie, a przy 40px @3x DPR zajmuje 3780px (< 4096px 1 kafelek GPU na iOS!)
     var STEP_EM = 1.5; // [EN] > 1 + 2*maskH (0.25em): sąsiednie cyfry w bębnie nie wystają w strefę fade podczas hamowania
-    var STRIP_50 = (function () {
+    var STRIP_21 = (function () {
         var rows = [];
-        for (var c = 0; c < 5; c++) {
-            for (var d = 0; d < 10; d++) rows.push(String(d));
-        }
+        for (var i = 0; i < 21; i++) rows.push(String(i % 10));
         return rows.join('\n');
     })();
 
     var SHADOW_CSS = [
         ':host{display:inline-block;direction:ltr;white-space:nowrap;line-height:inherit;vertical-align:baseline}',
         '.nf-root{display:inline-flex;align-items:baseline;position:relative;isolation:isolate}',
+        '.nf-clip{display:inline-flex;align-items:baseline;position:relative}',
+        '.nf-clip.is-curtain{overflow:clip;padding-block:0.35em;margin-block:-0.35em}',
         '.nf-sec{display:inline-flex;align-items:baseline;position:relative}',
         '.nf-item{display:inline-block;position:relative;line-height:inherit}',
         '.nf-digit{text-align:center}',
@@ -63,22 +64,61 @@
     }
 
     /**
-     * @param {number} prev
+     * [EN] Extract live translateY in px from computed transform matrix (works in Blink & WebKit).
+     * @param {Element} el
+     * @returns {number}
+     */
+    function readTranslateYPx(el) {
+        var tr = getComputedStyle(el).transform;
+        if (!tr || tr === 'none') return 0;
+        var m3 = /^matrix3d\(([^)]+)\)$/.exec(tr);
+        if (m3) {
+            var p3 = m3[1].split(',');
+            return parseFloat(p3[13]) || 0;
+        }
+        var m2 = /^matrix\(([^)]+)\)$/.exec(tr);
+        if (m2) {
+            var p2 = m2[1].split(',');
+            return parseFloat(p2[5]) || 0;
+        }
+        return 0;
+    }
+
+    /**
+     * [EN] Compute [fromIdx, toIdx] inside STRIP_21 (0..20) for any starting visual index (fractional when interrupted)
+     *      and target digit next (0..9) moving in direction trend.
+     * @param {number} startVal
      * @param {number} next
      * @param {number} trend
+     * @returns {{ fromIdx: number, toIdx: number } | null}
      */
-    function calcDigitDelta(prev, next, trend) {
-        var diff = next - prev;
-        if (!diff) return 0;
-        var dir = trend || (diff > 0 ? 1 : -1);
-        if (dir > 0 && next < prev) return 10 - prev + next;
-        if (dir < 0 && next > prev) return next - 10 - prev;
-        return diff;
+    function calcSpinRange(startVal, next, trend) {
+        var curMod = ((startVal % 10) + 10) % 10;
+        var rawDiff = next - curMod;
+        if (Math.abs(rawDiff) < 0.001 || Math.abs(Math.abs(rawDiff) - 10) < 0.001) return null;
+        var dir = trend;
+        if (!dir) {
+            var shortest = ((rawDiff + 15) % 10) - 5;
+            dir = shortest >= 0 ? 1 : -1;
+        }
+        if (dir > 0) {
+            var distUp = rawDiff < 0 ? rawDiff + 10 : rawDiff;
+            var toUp = 10 + next;
+            return { fromIdx: toUp - distUp, toIdx: toUp };
+        }
+        var distDn = rawDiff > 0 ? rawDiff - 10 : rawDiff;
+        var toDn = next;
+        return { fromIdx: toDn - distDn, toIdx: toDn };
+    }
+
+    /** @param {Animation | null | undefined} a */
+    function cancelAnim(a) {
+        if (a) { try { a.cancel(); } catch (_) {} }
     }
 
     /**
      * @typedef {{ type: string, value: string | number, key: string, pos?: number }} NFPart
-     * @typedef {{ el: HTMLSpanElement, isDigit: boolean, strip: HTMLSpanElement | null, sizer: HTMLSpanElement | null, value: string | number, key: string, sec: string, exiting: boolean, spinning: boolean, prevLeft: number }} NFEntry
+     * @typedef {{ el: HTMLSpanElement, isDigit: boolean, strip: HTMLSpanElement | null, sizer: HTMLSpanElement | null, value: string | number, key: string, sec: string, exiting: boolean, spinning: boolean, flipAnim: Animation | null, spinAnim: Animation | null }} NFEntry
      */
 
     class NumberFlowElement extends HTMLElement {
@@ -101,6 +141,8 @@
             this._secs = {};
             /** @type {Map<string, NFEntry>} */
             this._entries = new Map();
+            /** @type {Animation[]} */
+            this._curtainAnims = [];
             this._animGen = 0;
             this._animating = false;
             this._created = false;
@@ -157,18 +199,22 @@
             this._root = root;
 
             var pre = this._makeSec('nf-pre', 'left');
+            var clip = document.createElement('span');
+            clip.className = 'nf-clip';
             var num = this._makeSec('nf-num', 'number');
             var intSec = this._makeSec('nf-int', 'integer');
             var fracSec = this._makeSec('nf-frac', 'fraction');
             var post = this._makeSec('nf-post', 'right');
             num.appendChild(intSec);
             num.appendChild(fracSec);
+            clip.appendChild(num);
             root.appendChild(pre);
-            root.appendChild(num);
+            root.appendChild(clip);
             root.appendChild(post);
             this._sr.appendChild(root);
 
             this._secs = { pre: pre, integer: intSec, fraction: fracSec, post: post };
+            this._clipEl = clip;
             this._numEl = num;
             this._fillSection('pre', data.pre || []);
             this._fillSection('integer', data.integer || []);
@@ -231,7 +277,8 @@
                 sec: secName,
                 exiting: false,
                 spinning: false,
-                prevLeft: 0
+                flipAnim: null,
+                spinAnim: null
             };
         }
 
@@ -248,7 +295,14 @@
             }
         }
 
+        _clearCurtain() {
+            for (var i = 0; i < this._curtainAnims.length; i++) cancelAnim(this._curtainAnims[i]);
+            this._curtainAnims.length = 0;
+            if (this._clipEl) this._clipEl.classList.remove('is-curtain');
+        }
+
         _finishAllAnims() {
+            this._clearCurtain();
             if (!this._sr) return;
             var anims = typeof this._sr.getAnimations === 'function' ? this._sr.getAnimations() : [];
             for (var i = 0; i < anims.length; i++) {
@@ -258,8 +312,11 @@
         }
 
         _cleanupAfterAnims() {
+            this._clearCurtain();
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
+                entry.flipAnim = null;
+                entry.spinAnim = null;
                 if (entry.exiting) {
                     if (entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
                     toDelete.push(k);
@@ -301,13 +358,17 @@
                 }
             }
 
-            // 1. READ BEFORE: capture viewport left of every live entry, local coords (anchored right for pre/integer!), and num left
+            // 1. READ BEFORE: live visual viewport left of every entry, local coords (right-anchored for pre/integer),
+            //    live curtain edge, and live mid-flight spin row (only for already-spinning digits).
             /** @type {Map<string, { left: number, localLeft: number, localRight: number, localTop: number }>} */
             var beforePos = new Map();
-            var prevNumLeft = 0;
+            /** @type {Map<string, number>} */
+            var beforeSpinIdx = new Map();
+            var prevClipLeft = 0;
             if (animate) {
-                if (this._numEl) prevNumLeft = this._numEl.getBoundingClientRect().left;
+                if (this._clipEl) prevClipLeft = this._clipEl.getBoundingClientRect().left;
                 var selfSecs = this._secs;
+                var stepPx = 0;
                 this._entries.forEach(function (entry, k) {
                     if (entry.exiting) return;
                     var r = entry.el.getBoundingClientRect();
@@ -318,16 +379,27 @@
                         localRight: Math.max(0, parentW - entry.el.offsetLeft - entry.el.offsetWidth),
                         localTop: entry.el.offsetTop
                     });
+                    if (entry.spinning && entry.strip) {
+                        if (!stepPx) {
+                            var fs = parseFloat(getComputedStyle(entry.strip).fontSize) || 16;
+                            stepPx = fs * STEP_EM;
+                        }
+                        if (stepPx > 0) beforeSpinIdx.set(k, -readTranslateYPx(entry.strip) / stepPx);
+                    }
                 });
             }
 
-            // 2. WRITE DOM: mark exiting, create/reuse live entries in exact target order
+            // 2. WRITE DOM: cancel old horizontal FLIPs + curtain before mutating so step 3 reads clean layout targets.
+            if (animate) this._clearCurtain();
+
             /** @type {NFEntry[]} */
             var exitingNow = [];
             /** @type {NFEntry[]} */
             var enteringNow = [];
-            /** @type {Array<{ entry: NFEntry, delta: number }>} */
+            /** @type {Array<{ entry: NFEntry, fromIdx: number, toIdx: number }>} */
             var spinningNow = [];
+            /** @type {Animation[]} */
+            var carryAnims = [];
             /** @type {NFEntry[]} */
             var symbolChanged = [];
             /** @type {NFEntry[]} */
@@ -338,10 +410,14 @@
             this._entries.forEach(function (entry, k) {
                 if (!nextKeys.has(k)) {
                     if (!animate) {
+                        cancelAnim(entry.flipAnim);
+                        cancelAnim(entry.spinAnim);
                         if (entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
                         toDropSync.push(k);
                     } else if (!entry.exiting) {
                         var bp = beforePos.get(k);
+                        cancelAnim(entry.flipAnim);
+                        entry.flipAnim = null;
                         entry.exiting = true;
                         entry.el.classList.add('nf-exit');
                         if (bp) {
@@ -382,14 +458,21 @@
                         enteringNow.push(entry);
                         if (animate && entry.isDigit && entry.strip) {
                             // [EN] Krótki, spójny obrót nowej cyfry (±2 kroki w kierunku trendu) — bez wiodących zer „001” i przelotu przez „−9 071”
-                            var startDelta = (trend || 1) * 2;
+                            var nextV = Number(entry.value);
+                            var dirIn = trend || 1;
+                            var toIn = dirIn > 0 ? (10 + nextV) : nextV;
+                            var fromIn = toIn - dirIn * 2;
                             entry.spinning = true;
                             entry.el.classList.add('is-spinning');
-                            entry.strip.textContent = STRIP_50;
-                            entry.strip.style.transform = 'translate3d(0,' + (-(20 + Number(entry.value)) * STEP_EM) + 'em,0)';
-                            spinningNow.push({ entry: entry, delta: startDelta });
+                            entry.strip.textContent = STRIP_21;
+                            entry.strip.style.transform = 'translate3d(0,' + (-toIn * STEP_EM) + 'em,0)';
+                            spinningNow.push({ entry: entry, fromIdx: fromIn, toIdx: toIn });
                         }
                     } else {
+                        if (animate && entry.flipAnim) {
+                            cancelAnim(entry.flipAnim);
+                            entry.flipAnim = null;
+                        }
                         var wasExiting = entry.exiting;
                         if (wasExiting) {
                             entry.exiting = false;
@@ -418,22 +501,30 @@
                                 entry.value = nextNum;
                                 if (entry.sizer) entry.sizer.textContent = String(nextNum);
                                 if (animate) {
-                                    var delta = calcDigitDelta(prevNum, nextNum, trend);
-                                    if (delta) {
+                                    var startVal = beforeSpinIdx.has(key) ? /** @type {number} */ (beforeSpinIdx.get(key)) : prevNum;
+                                    var range = calcSpinRange(startVal, nextNum, trend);
+                                    cancelAnim(entry.spinAnim);
+                                    entry.spinAnim = null;
+                                    if (range) {
                                         if (!entry.spinning) {
                                             entry.spinning = true;
                                             entry.el.classList.add('is-spinning');
-                                            entry.strip.textContent = STRIP_50;
+                                            entry.strip.textContent = STRIP_21;
                                         }
-                                        entry.strip.style.transform = 'translate3d(0,' + (-(20 + nextNum) * STEP_EM) + 'em,0)';
-                                        spinningNow.push({ entry: entry, delta: delta });
+                                        entry.strip.style.transform = 'translate3d(0,' + (-range.toIdx * STEP_EM) + 'em,0)';
+                                        spinningNow.push({ entry: entry, fromIdx: range.fromIdx, toIdx: range.toIdx });
                                     }
                                 } else {
+                                    cancelAnim(entry.spinAnim);
+                                    entry.spinAnim = null;
                                     entry.spinning = false;
                                     entry.el.classList.remove('is-spinning');
                                     entry.strip.textContent = String(nextNum);
                                     entry.strip.style.transform = '';
                                 }
+                            } else if (animate && entry.spinAnim && entry.spinAnim.playState === 'running') {
+                                // [EN] Cyfra się nie zmieniła, ale wciąż kończy wcześniejszy obrót — nie przerywamy i czekamy z cleanupem
+                                carryAnims.push(entry.spinAnim);
                             }
                         } else {
                             var nextStr = String(part.value);
@@ -453,7 +544,7 @@
                 return;
             }
 
-            // 3. READ AFTER: single batch of getBoundingClientRect() before any .animate()
+            // 3. READ AFTER: single batch of getBoundingClientRect() on clean target layout before any .animate()
             /** @type {Array<{ entry: NFEntry, dx: number }>} */
             var flips = [];
             for (var li = 0; li < liveEntries.length; li++) {
@@ -464,63 +555,74 @@
                 var dx = prev.left - nr.left;
                 if (Math.abs(dx) >= 0.5) flips.push({ entry: le, dx: dx });
             }
-            var growLeft = (this._numEl && prevNumLeft) ? (prevNumLeft - this._numEl.getBoundingClientRect().left) : 0;
+            var growLeft = (this._clipEl && prevClipLeft) ? (prevClipLeft - this._clipEl.getBoundingClientRect().left) : 0;
 
-            if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length) {
+            if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !(growLeft > 1)) {
                 return;
             }
 
-            // 4. ANIMATE (100% GPU compositor: translate3d + opacity + clip-path only)
+            // 4. ANIMATE (100% GPU compositor: translate3d + opacity, composite: 'replace' — zero CPU style/paint in flight!)
             var tCfg = this.transformTiming || { duration: 650, easing: DEFAULT_SPRING };
             var sCfg = this.spinTiming || tCfg;
             var oCfg = this.opacityTiming || { duration: Math.round((tCfg.duration || 650) * 0.5), easing: 'ease-out' };
 
             var moveTiming = {
                 duration: tCfg.duration || 650,
-                easing: safeEasing(tCfg.easing),
-                composite: /** @type {CompositeOperation} */ ('accumulate')
+                easing: safeEasing(tCfg.easing)
             };
             var spinTiming = {
                 duration: sCfg.duration || tCfg.duration || 650,
-                easing: safeEasing(sCfg.easing || tCfg.easing),
-                composite: /** @type {CompositeOperation} */ ('accumulate')
+                easing: safeEasing(sCfg.easing || tCfg.easing)
             };
             var opInTiming = {
                 duration: oCfg.duration || 300,
                 easing: safeEasing(oCfg.easing || 'ease-out')
             };
             var opOutTiming = {
-                duration: Math.max(110, Math.round((tCfg.duration || 650) * 0.36)),
+                duration: Math.max(60, Math.round((tCfg.duration || 650) * 0.36)),
                 easing: safeEasing(oCfg.easing || 'ease-out'),
                 fill: /** @type {FillMode} */ ('forwards')
             };
 
             /** @type {Animation[]} */
-            var anims = [];
-            // [EN] Kurtyna clip-path przy rozszerzaniu w lewo: nowe cyfry wyłaniają się dokładnie za jadącym w lewo znakiem „−” (0 nachodzenia!)
-            if (this._numEl && growLeft > 1) {
-                anims.push(this._numEl.animate(
-                    [
-                        { clipPath: 'inset(-0.6em -100vw -0.6em ' + growLeft.toFixed(1) + 'px)' },
-                        { clipPath: 'inset(-0.6em -100vw -0.6em 0px)' }
-                    ],
-                    { duration: moveTiming.duration, easing: moveTiming.easing }
-                ));
+            var anims = carryAnims.slice();
+            // [EN] Dwuwarstwowa kurtyna GPU przy rozszerzaniu w lewo: .nf-clip (overflow: clip) jedzie +growLeft→0
+            //      dokładnie razem ze znakiem „−”, a .nf-num jedzie −growLeft→0 — 0 Paintów na CPU, 0 przesunięcia baseline!
+            if (this._clipEl && this._numEl && growLeft > 1) {
+                this._clipEl.classList.add('is-curtain');
+                var gx = growLeft.toFixed(2);
+                var cAnim = this._clipEl.animate(
+                    [{ transform: 'translate3d(' + gx + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
+                    moveTiming
+                );
+                var nAnim = this._numEl.animate(
+                    [{ transform: 'translate3d(-' + gx + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
+                    moveTiming
+                );
+                this._curtainAnims.push(cAnim, nAnim);
+                anims.push(cAnim, nAnim);
             }
             for (var fi = 0; fi < flips.length; fi++) {
                 var f = flips[fi];
-                anims.push(f.entry.el.animate(
+                var fAnim = f.entry.el.animate(
                     [{ transform: 'translate3d(' + f.dx.toFixed(2) + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
                     moveTiming
-                ));
+                );
+                f.entry.flipAnim = fAnim;
+                anims.push(fAnim);
             }
             for (var spI = 0; spI < spinningNow.length; spI++) {
                 var spItem = spinningNow[spI];
                 if (spItem.entry.strip) {
-                    anims.push(spItem.entry.strip.animate(
-                        [{ transform: 'translate3d(0,' + (spItem.delta * STEP_EM) + 'em,0)' }, { transform: 'translate3d(0,0,0)' }],
+                    var sAnim = spItem.entry.strip.animate(
+                        [
+                            { transform: 'translate3d(0,' + (-spItem.fromIdx * STEP_EM).toFixed(4) + 'em,0)' },
+                            { transform: 'translate3d(0,' + (-spItem.toIdx * STEP_EM).toFixed(4) + 'em,0)' }
+                        ],
                         spinTiming
-                    ));
+                    );
+                    spItem.entry.spinAnim = sAnim;
+                    anims.push(sAnim);
                 }
             }
             for (var ei = 0; ei < enteringNow.length; ei++) {

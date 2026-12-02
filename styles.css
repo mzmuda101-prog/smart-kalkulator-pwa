@@ -1220,8 +1220,8 @@
             -webkit-tap-highlight-color: transparent;
             transform-origin: center;
             /* * Pojawienie = ODWRÓCONA animacja znikania dymków (cursor-hint: opacity+blur), z lekkim
-               * opóźnieniem względem wyniku. fill-mode „both" → w czasie delaya trzyma stan 0% (nie mignie). */
-            animation: calcApproxIn 0.4s ease-out 90ms both;
+               * opóźnieniem względem wyniku. Podpięte pod --nf-base-ms / --nf-speed, więc skaluje się razem z cyframi. */
+            animation: calcApproxIn calc(var(--nf-base-ms) / var(--nf-speed) * 0.78) cubic-bezier(0.23, 1, 0.32, 1) calc(var(--nf-base-ms) / var(--nf-speed) * 0.14) both;
         }
         .calc-approx[hidden] { display: none; }
         @keyframes calcApproxIn {
@@ -1279,8 +1279,8 @@
             --number-flow-mask-height: 0.25em;
             --number-flow-mask-width: 0.12em;
         }
-        .calc-result {
-            --nf-base-ms: 430ms; /* [EN] szybsze, sprężyste tempo pod klikanie; globalne --nf-speed nadal skaluje wszystko proporcjonalnie */
+        #panel-calculator {
+            --nf-base-ms: 320ms; /* [EN] szybsze, sprężyste tempo całej sekcji „Licz” (wynik, ≈, rozpisanie, licznik historii); Notatki zostają na 520ms, a globalne --nf-speed skaluje oba proporcjonalnie */
         }
         .calc-result number-flow {
             --number-flow-mask-height: 0.25em;

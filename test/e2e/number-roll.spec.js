@@ -202,7 +202,15 @@ test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow
   await H.setExpression(page, '65*8');
   await expect(page.locator('#calcResult')).toHaveText('520');
 
-  // 2x szybciej (--nf-speed: 2) → 430 / 2 = 215 ms
+  // Sekcja „Licz” ma własne, szybsze tempo (--nf-base-ms: 320ms), Notatki zostają na :root (520ms)
+  const scopedBase = await page.evaluate(() => ({
+    calcMs: parseFloat(getComputedStyle(document.querySelector('#calcResult')).getPropertyValue('--nf-base-ms')),
+    rootMs: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nf-base-ms')),
+  }));
+  expect(scopedBase.calcMs).toBe(320);
+  expect(scopedBase.rootMs).toBe(520);
+
+  // 2x szybciej (--nf-speed: 2) → 320 / 2 = 160 ms
   await page.evaluate(() => { document.documentElement.style.setProperty('--nf-speed', '2'); });
   await H.setExpression(page, '65*8+0.5');
   await expect(page.locator('#calcResult')).toHaveText('520,5');
@@ -210,10 +218,10 @@ test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow
     const nf = document.querySelector('#calcResult number-flow');
     return nf && nf.transformTiming ? nf.transformTiming.duration : 0;
   });
-  expect(fastDur).toBeGreaterThan(180);
-  expect(fastDur).toBeLessThan(260);
+  expect(fastDur).toBeGreaterThan(130);
+  expect(fastDur).toBeLessThan(190);
 
-  // 2x wolniej (--nf-speed: 0.5) → 430 / 0.5 = 860 ms
+  // 2x wolniej (--nf-speed: 0.5) → 320 / 0.5 = 640 ms
   await page.evaluate(() => { document.documentElement.style.setProperty('--nf-speed', '0.5'); });
   await H.setExpression(page, '65*8');
   await expect(page.locator('#calcResult')).toHaveText('520');
@@ -221,8 +229,8 @@ test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow
     const nf = document.querySelector('#calcResult number-flow');
     return nf && nf.transformTiming ? nf.transformTiming.duration : 0;
   });
-  expect(slowDur).toBeGreaterThan(800);
-  expect(slowDur).toBeLessThan(920);
+  expect(slowDur).toBeGreaterThan(590);
+  expect(slowDur).toBeLessThan(690);
 
   // reduced-motion: zero animationsstart
   await page.emulateMedia({ reducedMotion: 'reduce' });
