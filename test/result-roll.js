@@ -59,5 +59,26 @@ eq(f('-26 000', '6 000').ghosts, [{ at: 0, text: '-2', side: 'lead' }]);
 eq(f('978', '√3'), null);
 eq(f('√3', '162 754,791419'), null);
 eq(f('√3', '√5').ops, ['keep', 3]);
+
+// Oficjalny mostek NumberFlow (js/nf-bridge.js): parsowanie polskich liczb i pierwiastków
+const nf = require('../js/nf-bridge.js');
+const d1 = nf.parseData('1 234,50\u00a0zł');
+eq(d1.value, 1234.5);
+eq(d1.integer.map((p) => p.key), ['integer:3', 'group:0', 'integer:2', 'integer:1', 'integer:0']);
+eq(d1.fraction.map((p) => p.key), ['decimal:0', 'fraction:0', 'fraction:1']);
+eq(d1.post.map((p) => p.value), ['\u00a0', 'zł']);
+const dRad = nf.parseData('√8985');
+eq(dRad.pre, [{ type: 'prefix', value: '√', key: 'prefix:0' }]);
+eq(dRad.value, 8985);
+const dNeg = nf.parseData('− 7 000,00 zł');
+eq(dNeg.value, -7000);
+eq(dNeg.pre[0], { type: 'sign', value: '−', key: 'sign:0' });
+eq(nf.parseData('2√2'), null);
+eq(nf.parseData('13.11.2026 (piątek)'), null);
+eq(nf.parseData('0xFF'), null);
+eq(nf.parseData('12\n34'), null);
+eq(nf.parseData('—'), null);
+// Regresja: uprość √8985 zachowuje znak pierwiastka (wcześniej _normalizeResultFlat zjadało „√” → „8 985”)
+eq(api.evalCalcExpression('uprość √8985').text, '√8985');
 console.log('✓ result-roll: PASS');
 process.exit(0); // _bootstrap zostawia timery aplikacji — bez tego proces wisi

@@ -545,7 +545,7 @@
                 _positionToast();
                 var rect = toast.getBoundingClientRect(), newW = rect.width;
                 if (newW && Math.abs(newW - oldW) >= 2 && rect.height <= 56) {
-                    var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.65)));
+                    var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.34)));
                     toast.classList.add('is-morphing');
                     toast.style.transition = 'none';
                     toast.style.width = oldW + 'px';
@@ -1055,8 +1055,10 @@
             if ((rolled || entered) && el === calcResult) _markResultAnim(Math.round(ms * (delayedTrail ? 1.08 : 1)) + 40);
             return true;
         }
-        // [EN] number-flow dla dowolnego elementu z liczbą (licznik, suma): pierwsze ustawienie bez
-        // animacji, potem toczenie tylko zmienionych cyfr. textContent zawsze = `next`.
+        // [EN] number-flow dla dowolnego elementu z liczbą (licznik, suma, chipy Notatnika):
+        //      używa oficjalnego <number-flow> (js/vendor/number-flow.js + js/nf-bridge.js) dla pojedynczych liczb,
+        //      z fallbackiem na _renderFlow/statyczny zapis dla dat i wyrażeń nieliczbowych. textContent zawsze = `next`.
+        var _NF_BRIDGE = (typeof window !== 'undefined' && window.MATM0_NF) || null;
         function numberFlow(el, next, markup, prevW) {
             if (!el) return;
             next = String(next == null ? '' : next);
@@ -1065,9 +1067,12 @@
             el.setAttribute('data-nf', '');
             if (prev === next && !first) return;
             var oldW = prevW != null ? prevW : (!first && el.hasAttribute('data-nf-w') ? el.getBoundingClientRect().width : 0);
-            if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
-                el.textContent = '';
-                (markup || _flowAppendText)(el, next);
+            var usedOfficial = _NF_BRIDGE && _NF_BRIDGE.sync(el, next, { animate: !first && !!prev, prevText: prev });
+            if (!usedOfficial) {
+                if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
+                    el.textContent = '';
+                    (markup || _flowAppendText)(el, next);
+                }
             }
             if (oldW) flowWidth(el, oldW);
         }
@@ -3529,14 +3534,8 @@
         function _normalizeResultFlat(flat) { // [EN] fit mierzy jak DOM — surowe cyfry bez spacji zaniżają probe vs groupBigIntStr
             var s = String(flat || '').replace(/\n/g, ' ').trim();
             if (!s || /[ \t\u00a0\u202f]/.test(s)) return s;
-            if (/[,.]\d/.test(s)) return s; // [EN] ułamek dziesiętny — nie zdejmuj przecinka (0,0486 ≠ 00486)
-            // [EN] Godzina to NIE liczba: „20:00" po zdjęciu dwukropka wygląda jak 2000,
-            // więc grupowanie tysięcy robiło z niej „2 000" (a z 23:00+2h — „0 100").
-            // Dotyczyło każdego wyniku zegarowego bez spacji w tekście.
-            // [EN] Ułamek z kroków („3800/9009”) to samo: bez kreski byłby „38 009 009”.
-            if (s.indexOf(':') !== -1 || s.indexOf('/') !== -1) return s;
-            var core = s.replace(/[^\d-]/g, '');
-            if (/^-?\d+$/.test(core) && core.replace('-', '').length >= 4) return groupBigIntStr(core);
+            // [EN] Grupujemy TYLKO gołą liczbę całkowitą (≥ 4 cyfry) — nie zdejmujemy symboli (√8985, 2√2000, 20:00, 3/4, 1000π)!
+            if (/^[−-]?\d{4,}$/.test(s)) return (s.charAt(0) === '−' ? '−' : '') + groupBigIntStr(s.replace(/^−/, ''));
             return s;
         }
         function _joinCalcResultFlat(flat) {
@@ -4353,6 +4352,12 @@
         var _flowBase = null; // [EN] wynik sprzed ostatniego toczenia (ponowny render po zawinięciu)
         var _flowLastReal = ''; // [EN] ostatni wynik inny niż „—”/„0” (baza toczenia po „—”)
         var _skipNextFlow = false; // [EN] wczytanie niezwiązanego wpisu (np. z Historii) — czysta podmiana bez toczenia
+        function _calcResultSiblings() {
+            var arr = [];
+            if (calcApprox) arr.push(calcApprox);
+            if (calcExplainTip) arr.push(calcExplainTip);
+            return arr;
+        }
         function renderCalcResult(prev, next) {
             if (next === '') {
                 _skipNextFlow = false;
@@ -4360,24 +4365,24 @@
                 return;
             }
             if (next === prev) return; // [EN] drugi fit — nie kasuj świeżych spanów animacji
+            var sibs = _calcResultSiblings();
             if (_skipNextFlow) {
                 _skipNextFlow = false;
                 _flowBase = null;
                 _flowLastReal = (next === '—' || next === '0') ? '' : next;
-                _setResultMarkup(calcResult, next);
+                if (!_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false })) {
+                    _setResultMarkup(calcResult, next);
+                }
                 return;
             }
-            // [EN] Toczenie (reduced-motion: CSS wyłącza). Dopisywanie na końcu (wpisywanie cyfr) zostaje
-            // „Samsung-style” niżej. Samo przełamanie wiersza w trakcie toczenia → rysujemy toczenie
-            // jeszcze raz z tej samej bazy, inaczej drugi fit uciąłby animację.
             // [EN] Komendy w trakcie pisania („dziś + 3 d…” → „—”): po powrocie wyniku toczymy od
             // ostatniego prawdziwego wyniku, a nie rysujemy wszystkiego od nowa.
             if (prev === '—' && _flowLastReal) {
                 var base = _flowLastReal;
                 _flowLastReal = next;
-                // [EN] Ten sam wynik po „—” (dzi → dzis) wjeżdża jak przy pierwszym pokazaniu — bez animacji wyglądało,
-                // jakby komenda nie zadziałała. Inny wynik toczy się od poprzedniego prawdziwego.
                 if (base.replace(/\s/g, '') === next.replace(/\s/g, '')) { calcResult.textContent = ''; _appendAnimatedDigits(calcResult, next); return; }
+                var durFromDash = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: base, siblings: sibs }) : 0;
+                if (durFromDash) { _flowBase = base; _markResultAnim(durFromDash + 60); return; }
                 if (_renderFlow(calcResult, base, next)) { _flowBase = base; return; }
             }
             _flowLastReal = (next === '—') ? _flowLastReal : (next === '0' ? '' : next);
@@ -4386,10 +4391,26 @@
             var isBareTyping = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0' || nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0));
             if (pFlow === nFlow) {
                 if (_flowBase !== null && _resultAnimActive() && _renderFlow(calcResult, _flowBase, next)) return;
-            } else if (!isBareTyping && _renderFlow(calcResult, prev, next)) {
-                // [EN] dopisanie/skasowanie na końcu gołej liczby (wpisywanie) → fuzja niżej; każde obliczenie → pełny NumberFlow + FLIP
-                _flowBase = prev;
-                return;
+            } else if (!isBareTyping) {
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: prev, siblings: sibs }) : 0;
+                if (nfDur) {
+                    _flowBase = prev;
+                    _markResultAnim(nfDur + 60);
+                    return;
+                }
+                var savedSibs = _NF_BRIDGE ? _NF_BRIDGE.captureSiblings(sibs) : null;
+                if (_renderFlow(calcResult, prev, next)) {
+                    if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
+                    _flowBase = prev;
+                    return;
+                }
+                // [EN] Zapis nieliczbowy (np. 2√2, —): czysta podmiana + płynny przesuw „Kroki” / „≈”
+                _flowBase = null;
+                if (next.indexOf('\n') < 0 && prev.indexOf('\n') < 0) {
+                    _setResultMarkup(calcResult, next);
+                    if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
+                    return;
+                }
             }
             _flowBase = null;
             var prevNL = prev.indexOf('\n') >= 0;
@@ -12902,6 +12923,39 @@
                 chip.dataset.nfLeft = String(Math.max(0, left));
             }
         }
+        function _npApplyResChipMeta(res, info, kind) {
+            var shown = String(info.text).replace(/\s*\((poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela)\)/, '');
+            if (shown !== String(info.text)) res.dataset.eqFull = '1';
+            else delete res.dataset.eqFull;
+            if (info.negated) shown = '− ' + shown; // zaliczka / rabat / zwrot — odejmowane od sumy
+            res.classList.toggle('np-res-minus', !!info.negated);
+            res.classList.toggle('np-res-smart', !!info.smart);
+            res.classList.toggle('np-res-grand', !!info.isGrand);
+            res.classList.toggle('np-res-partial', !!(info.sumSkipped && info.sumSkipped.length));
+            if (kind === 'total' || kind === 'subtotal') res.setAttribute('data-nf-w', '');
+            else res.removeAttribute('data-nf-w');
+            res.dataset.eq = info.resolved || info.exprPart || '';
+            if (String(info.text).length > 14 || res.dataset.eqFull) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + '= ' + info.text;
+            if (info.negated) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + 'Odejmuje się od sumy (zaliczka / rabat / zwrot). Chcesz dodać? Napisz „+” przed kwotą.';
+            if (info.isGrand) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + 'Suma całej notatki (wszystkie sekcje)';
+            if (info.sumSkipped && info.sumSkipped.length) {
+                var n = info.sumSkipped.length;
+                var word = n === 1 ? 'linię' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'linie' : 'linii');
+                res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') +
+                    'Uwaga: pominięto ' + n + ' ' + word + ' bez wyniku (nr ' + info.sumSkipped.join(', ') + ')';
+            }
+            res.setAttribute('aria-label', 'Wynik ' + info.text + (res.dataset.eq ? ', z: ' + res.dataset.eq.replace(/\/\|/g, '. ') : ''));
+            return shown;
+        }
+        function _npApplySectionChipMeta(res, sec) {
+            var eq = 'Suma sekcji „' + sec.name + '”: ' + sec.count + ' ' + _npPlural(sec.count, 'pozycja', 'pozycje', 'pozycji');
+            res.classList.toggle('np-res-partial', !!(sec.skipped && sec.skipped.length));
+            if (sec.skipped && sec.skipped.length) {
+                eq += '/|Uwaga: pominięto ' + sec.skipped.length + ' ' + _npPlural(sec.skipped.length, 'linię', 'linie', 'linii') + ' bez wyniku (nr ' + sec.skipped.join(', ') + ')';
+            }
+            res.dataset.eq = eq;
+            res.setAttribute('aria-label', eq.replace(/\/\|/g, '. ') + ' — ' + sec.text);
+        }
         function _npMakeResChip(info, kind, key) {
             var res = document.createElement('button');
             res.type = 'button';
@@ -12915,7 +12969,6 @@
             res.setAttribute('data-hint-fade', '');
             res.setAttribute('data-hint-class', 'np-eq');
             if (kind === 'warn') {
-                // „?” zamiast „—”: linia wygląda na działanie, ale się nie policzyła — dymek mówi, co zrobić.
                 res.textContent = '?';
                 res.classList.add('np-res-warn');
                 res.dataset.eq = 'Nie umiem policzyć tej linii./|Spróbuj zapisu „Nazwa: 2 * 95 zł”./|Pełna lista: ⋯ → Ściąga notatnika';
@@ -12925,35 +12978,11 @@
                 res.classList.add('np-res-warn');
                 res.dataset.eq = 'Pobieram kursy walut…';
             } else if (kind === 'calc' || kind === 'total' || kind === 'subtotal') {
-                // W kolumnie sama data — dzień tygodnia rozpychał kolumnę i łamał tekst obok (telefon);
-                // pełny wynik z dniem tygodnia jest w dymku („= 2.11.2026 (poniedziałek)”).
-                var shown = String(info.text).replace(/\s*\((poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela)\)/, '');
-                if (shown !== String(info.text)) res.dataset.eqFull = '1';
-                if (info.negated) shown = '− ' + shown; // zaliczka / rabat / zwrot — odejmowane od sumy
-                if (_needsTightMarkup(shown)) _setResultMarkup(res, shown);
-                else res.textContent = shown;
-                if (key != null) _npChipFlow(res, key, shown);
-                if (info.negated) res.classList.add('np-res-minus');
-                res.dataset.eq = info.resolved || info.exprPart || '';
-                if (info.smart) res.classList.add('np-res-smart'); // policzone z „zwykłego zdania” — dymek mówi jak
-                // długi wynik (np. data z dniem tygodnia) jest w kolumnie ucięty „…” — pełny tekst w dymku
-                if (String(info.text).length > 14 || res.dataset.eqFull) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + '= ' + info.text;
-                if (info.negated) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + 'Odejmuje się od sumy (zaliczka / rabat / zwrot). Chcesz dodać? Napisz „+” przed kwotą.';
-                if (info.isGrand) {
-                    res.classList.add('np-res-grand');
-                    res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + 'Suma całej notatki (wszystkie sekcje)';
-                }
-                // „razem” pominęło linie bez wyniku — nie udajemy pełnej sumy
-                if (info.sumSkipped && info.sumSkipped.length) {
-                    var n = info.sumSkipped.length;
-                    res.classList.add('np-res-partial');
-                    var word = n === 1 ? 'linię' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'linie' : 'linii');
-                    res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') +
-                        'Uwaga: pominięto ' + n + ' ' + word + ' bez wyniku (nr ' + info.sumSkipped.join(', ') + ')';
-                }
-                res.setAttribute('aria-label', 'Wynik ' + info.text + (res.dataset.eq ? ', z: ' + res.dataset.eq.replace(/\/\|/g, '. ') : ''));
+                var shown = _npApplyResChipMeta(res, info, kind);
+                if (key != null) res.dataset.npKey = key;
+                numberFlow(res, shown, _appendResultMarkup);
             }
-            else if (key != null) delete _npChipMemo.map[key]; // [EN] „?” / „…” nie toczy i nie jest punktem startu
+            if (kind === 'warn' || kind === 'pending') { if (key != null) delete _npChipMemo.map[key]; }
             return res;
         }
         function _npMakeSectionChip(sec, key) { // suma sekcji w pasku nagłówka (B3) — bez pisania „razem”
@@ -12966,15 +12995,10 @@
             res.setAttribute('data-hint-anchor', 'element');
             res.setAttribute('data-hint-touch', 'on');
             res.setAttribute('data-hint-class', 'np-eq');
-            if (_needsTightMarkup(sec.text)) _setResultMarkup(res, sec.text); else res.textContent = sec.text;
-            if (key != null) _npChipFlow(res, key, sec.text);
-            var eq = 'Suma sekcji „' + sec.name + '”: ' + sec.count + ' ' + _npPlural(sec.count, 'pozycja', 'pozycje', 'pozycji');
-            if (sec.skipped.length) {
-                res.classList.add('np-res-partial');
-                eq += '/|Uwaga: pominięto ' + sec.skipped.length + ' ' + _npPlural(sec.skipped.length, 'linię', 'linie', 'linii') + ' bez wyniku (nr ' + sec.skipped.join(', ') + ')';
-            }
-            res.dataset.eq = eq;
-            res.setAttribute('aria-label', eq.replace(/\/\|/g, '. ') + ' — ' + sec.text);
+            res.setAttribute('data-nf-w', '');
+            if (key != null) res.dataset.npKey = key;
+            _npApplySectionChipMeta(res, sec);
+            numberFlow(res, sec.text, _appendResultMarkup);
             return res;
         }
         function _npLineHeightPx() {
@@ -13118,15 +13142,15 @@
                 var mirrorH0 = _npMirrorBlockH(mirrorLines[bi]);
                 blockHs[bi] = Math.max(lineH, probeH, mirrorH0, _npMeasureTaLineBlock(bi).h);
             }
-            if (_npChipMemo.note !== _npCurrentId || _npChipMemo.count !== mirrorLines.length) {
+            var canReuseGutter = _npChipMemo.note === _npCurrentId && _npChipMemo.count === mirrorLines.length && npGutter.childElementCount === mirrorLines.length;
+            if (!canReuseGutter) {
                 _npChipMemo = { note: _npCurrentId, count: mirrorLines.length, map: {} };
                 _npLastLayoutSig = '';
             }
             // B3: sekcje jako bloki — nagłówek = pasek z sumą sekcji, linie sekcji = szyna z lewej
             var eng = _npEngine();
             var secs = eng && eng.sectionTotals ? eng.sectionTotals(infos) : {};
-            // [EN] Jeśli po rAF/settle (50/150/300 ms) wysokości linii i wyniki się nie zmieniły, nie niszcz
-            //      guttera — unikamy zbędnego rozbiórki/odbudowy toczących się chipów.
+            // [EN] Jeśli po rAF/settle (50/150/300 ms) wysokości linii i wyniki się nie zmieniły, nie ruszaj guttera.
             var sigParts = [_npCurrentId || '', folded ? '1' : '0', blockHs.join(',')];
             for (var si = 0; si < mirrorLines.length; si++) {
                 var infS = infos[si] || {};
@@ -13143,10 +13167,8 @@
                 return;
             }
             _npLastLayoutSig = layoutSig;
-            var oldChipW = {}; // [EN] szerokości chipów sprzed przebudowy — start płynnej szerokości
-            npGutter.querySelectorAll('[data-np-key]').forEach(function(c) { oldChipW[c.dataset.npKey] = c.getBoundingClientRect().width; });
             npWrapLayer.replaceChildren();
-            npGutter.replaceChildren();
+            if (!canReuseGutter) npGutter.replaceChildren();
             npFoldLayer.replaceChildren();
             var inSec = [];
             Object.keys(secs).forEach(function(k) {
@@ -13177,17 +13199,37 @@
                 if (sec) sumCls += ' np-k-head';
                 if (sumCls) wrapSlot.className += sumCls;
                 if (inSec[i]) wrapSlot.className += ' np-in-sec';
-                var gWrap = document.createElement('div');
+                var gWrap = canReuseGutter ? npGutter.children[i] : document.createElement('div');
                 gWrap.className = 'np-gutter-wrap' + (wrapped ? ' np-wrapped' : '') + sumCls;
                 gWrap.style.height = h + 'px';
                 gWrap.style.minHeight = h + 'px';
-                var gRow = document.createElement('div');
+                var gRow = canReuseGutter ? gWrap.firstElementChild : document.createElement('div');
                 gRow.className = 'np-gutter-row np-' + kind + (kind === 'calc' || kind === 'total' || kind === 'subtotal' ? ' np-has' : '') + (kind === 'warn' ? ' np-warn' : '') + (info.isSumLine ? ' np-pure-sum' : '');
-                var hasChip = kind === 'calc' || kind === 'total' || kind === 'subtotal' || kind === 'warn' || kind === 'pending';
-                if (hasChip) gRow.appendChild(_npMakeResChip(info, kind, String(i)));
-                else if (sec && sec.text) gRow.appendChild(_npMakeSectionChip(sec, 's' + i));
-                gWrap.appendChild(gRow);
-                npGutter.appendChild(gWrap);
+                var isNumKind = kind === 'calc' || kind === 'total' || kind === 'subtotal';
+                var hasChip = isNumKind || kind === 'warn' || kind === 'pending';
+                var existingChip = canReuseGutter ? gRow.querySelector('.np-res') : null;
+                if (hasChip) {
+                    if (isNumKind && existingChip && existingChip.dataset.npKey === String(i) && !existingChip.classList.contains('np-res-warn') && !existingChip.classList.contains('np-res-section')) {
+                        // [EN] Aktualizacja istniejącego chipu w miejscu — żywy <number-flow> toczy się bez przebudowy DOM
+                        var shownUpd = _npApplyResChipMeta(existingChip, info, kind);
+                        numberFlow(existingChip, shownUpd, _appendResultMarkup);
+                    } else {
+                        gRow.replaceChildren(_npMakeResChip(info, kind, String(i)));
+                    }
+                } else if (sec && sec.text) {
+                    if (existingChip && existingChip.dataset.npKey === 's' + i && existingChip.classList.contains('np-res-section')) {
+                        _npApplySectionChipMeta(existingChip, sec);
+                        numberFlow(existingChip, sec.text, _appendResultMarkup);
+                    } else {
+                        gRow.replaceChildren(_npMakeSectionChip(sec, 's' + i));
+                    }
+                } else if (canReuseGutter && existingChip) {
+                    gRow.replaceChildren();
+                }
+                if (!canReuseGutter) {
+                    gWrap.appendChild(gRow);
+                    npGutter.appendChild(gWrap);
+                }
                 if (folded) {
                     var fRow = document.createElement('button');
                     fRow.type = 'button';
@@ -13202,7 +13244,6 @@
                     npFoldLayer.appendChild(fRow);
                 }
             });
-            npGutter.querySelectorAll('[data-nf-roll]').forEach(function(c) { flowWidth(c, oldChipW[c.dataset.npKey], c.dataset.nfLeft != null ? +c.dataset.nfLeft : null); });
             npBody.style.height = 'auto';
             npBody.style.height = Math.max(npMirror.scrollHeight, 48) + 'px';
             _npSyncEditorScroll();

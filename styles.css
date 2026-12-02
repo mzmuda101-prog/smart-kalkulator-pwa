@@ -1207,10 +1207,26 @@
            wszystkie pod-animacje (toczenie 1.0x, FLIP poziomy 0.95x w JS, wejście 0.78x, duchy 0.62x)
            skalują się proporcjonalnie — zmiana prędkości nigdy nie rozjeżdża faz animacji. */
         :root {
-            --nf-base-ms: 340ms;
+            --nf-base-ms: 650ms;
             --nf-speed: 1;
             --nf-ease: cubic-bezier(0.22, 1, 0.36, 1);
             --nf-roll-ease: cubic-bezier(0.2, 1.12, 0.36, 1);
+        }
+        /* [EN] Oficjalny <number-flow> (js/vendor/number-flow.js + js/nf-bridge.js): dziedziczy font/kolor,
+           zachowuje wąską polską spację tysięcy w głównym wyniku bez zaburzania linii bazowej. */
+        number-flow {
+            display: inline-block;
+            vertical-align: baseline;
+            font-variant-numeric: tabular-nums;
+            --number-flow-mask-height: 0.25em;
+            --number-flow-mask-width: 0.12em;
+        }
+        .calc-result number-flow {
+            --number-flow-mask-width: 0.06em;
+        }
+        .calc-result number-flow::part(group) {
+            width: var(--calc-num-grp-sep, 0.25em);
+            overflow: hidden;
         }
         .nf-ch { display: inline-block; vertical-align: baseline; white-space: pre; }
         .calc-result .calc-result-new.nf-enter,
