@@ -171,6 +171,29 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   const swapStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, 'uprosc sqrt(85)'));
   await expect(page.locator('#calcResult')).toHaveText('√85');
   expect(swapStarts.length).toBe(1); // 2√22 → √85 płynnie toczy się w oficjalnym NumberFlow!
+
+  // 5. Regresja nagrania 2026-12-02 10:43: 2 linie (2× <number-flow>), notacja naukowa i brak mikro-wzoru przy „Liczba za duża”
+  await H.setExpression(page, '65*54^12');
+  await page.waitForTimeout(600);
+  const twoLineState = await page.evaluate(() => {
+    const r = document.getElementById('calcResult');
+    return { text: r.textContent, nfCount: r.querySelectorAll('number-flow').length };
+  });
+  expect(twoLineState.text).toContain('39');
+  if (twoLineState.text.includes('\n')) expect(twoLineState.nfCount).toBe(2);
+  else expect(twoLineState.nfCount).toBe(1);
+
+  await H.setExpression(page, '65*54^120');
+  await expect(page.locator('#calcResult')).toContainText('10²⁰⁹');
+  await expect(page.locator('#calcResult number-flow')).toHaveCount(1);
+  await page.waitForTimeout(650);
+  const sciStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, '65*54^1200'));
+  await expect(page.locator('#calcResult')).toContainText('10²⁰⁸⁰');
+  expect(sciStarts.length).toBe(1);
+
+  await H.setExpression(page, '65*54^12002');
+  await expect(page.locator('#calcResult')).toHaveText('Liczba za duża');
+  await expect(page.locator('#calcFormula')).toBeHidden();
 });
 
 test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow, a reduced-motion wyłącza animację', async ({ page }, testInfo) => {

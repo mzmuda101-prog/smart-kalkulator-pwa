@@ -1280,8 +1280,11 @@
             --nf-base-ms: 430ms; /* [EN] szybsze, sprężyste tempo pod klikanie; globalne --nf-speed nadal skaluje wszystko proporcjonalnie */
         }
         .calc-result number-flow {
-            --number-flow-mask-height: 0.14em;
+            --number-flow-mask-height: 0.25em;
             --number-flow-mask-width: 0.06em;
+        }
+        .calc-display.calc-result-wrap .calc-result number-flow {
+            --number-flow-mask-height: 0.14em;
         }
         /* [EN] Kompensacja pionowego paddingu maski Shadow DOM (2 * round(maskH/2)):
            zwykły tekst („500”, „—”, „8 h 30 min”) i <number-flow> zajmują tę samą wysokość
@@ -1291,7 +1294,10 @@
                 margin-block: calc(-2 * round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px));
             }
             .calc-result number-flow {
-                margin-block: calc(0.05em - 2 * round(nearest, calc(var(--number-flow-mask-height, 0.14em) / 2), 1px));
+                margin-block: calc(0.05em - 2 * round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px));
+            }
+            .calc-display.calc-result-wrap .calc-result number-flow {
+                margin-block: calc(-2 * round(nearest, calc(var(--number-flow-mask-height, 0.14em) / 2), 1px));
             }
         }
         @supports not (line-height: round(nearest, 1px, 1px)) {

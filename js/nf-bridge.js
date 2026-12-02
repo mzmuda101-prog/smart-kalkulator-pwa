@@ -13,8 +13,9 @@
     var DEFAULT_BASE_MS = 650;
     // [EN] Official NumberFlow spring easing (linear()) — smooth physical deceleration, no abrupt snap
     var SPRING_EASING = 'linear(0,.005,.019,.039,.066,.096,.129,.165,.202,.24,.278,.316,.354,.39,.426,.461,.494,.526,.557,.586,.614,.64,.665,.689,.711,.731,.751,.769,.786,.802,.817,.831,.844,.856,.867,.877,.887,.896,.904,.912,.919,.925,.931,.937,.942,.947,.951,.955,.959,.962,.965,.968,.971,.973,.976,.978,.98,.981,.983,.984,.986,.987,.988,.989,.99,.991,.992,.992,.993,.994,.994,.995,.995,.996,.996,.9963,.9967,.9969,.9972,.9975,.9977,.9979,.9981,.9982,.9984,.9985,.9987,.9988,.9989,1)';
-    var SINGLE_RE = /^([≈$€£¥₴₹\s]*)([−+-])?(\s*)(?:(\d*)([√∛∜]))?(\d+(?:[\s\u00a0\u202f]\d{3})*)(?:([.,])(\d+))?([^0-9]*)$/;
+    var SINGLE_RE = /^([≈$€£¥₴₹\s]*)([−+-])?(\s*)(?:(\d*)([√∛∜]))?(\d+(?:[\s\u00a0\u202f]\d{3})*)(?:([.,])(\d+))?(?:(\s*[·×]\s*10)([⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹]+))?([^0-9]*)$/;
     var POST_OK_RE = /^(?:$|[\s\u00a0\u202f%°′″€$£¥₴₹‰])/;
+    var SUP_MAP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
 
     function _parseCssMs(raw, fallback) {
         var m = /^([\d.]+)\s*(m?s)$/i.exec(String(raw || '').trim());
@@ -57,7 +58,9 @@
         var intRaw = m[6] || '';
         var dec = m[7] || '';
         var fracRaw = m[8] || '';
-        var postRaw = m[9] || '';
+        var sciBase = m[9] || '';
+        var sciExp = m[10] || '';
+        var postRaw = m[11] || '';
         if (!intRaw || !POST_OK_RE.test(postRaw)) return null;
 
         var counts = {};
@@ -103,6 +106,12 @@
         }
 
         var post = [];
+        if (sciBase) {
+            post.push({ type: 'literal', value: sciBase, key: keyOf('scibase') });
+            for (var se = 0; se < sciExp.length; se++) {
+                post.push({ type: 'suffix', value: sciExp.charAt(se), key: 'sciexp:' + se });
+            }
+        }
         if (postRaw) {
             var spMatch = /^([\s\u00a0\u202f]+)(.*)$/.exec(postRaw);
             if (spMatch) {
@@ -116,6 +125,16 @@
         var numStr = (sign === '−' || sign === '-' ? '-' : '') + intRaw.replace(/[\s\u00a0\u202f]/g, '') + (fracRaw ? '.' + fracRaw : '');
         var val = parseFloat(numStr);
         if (!isFinite(val)) val = 0;
+        if (sciExp) {
+            // [EN] Porządek monotoniczny bez przepełnienia float (10^2080 = Infinity): trend zależy od wykładnika, potem mantysy
+            var expStr = '';
+            for (var ei = 0; ei < sciExp.length; ei++) expStr += SUP_MAP[sciExp.charAt(ei)] || '';
+            var expNum = parseInt(expStr, 10);
+            if (isFinite(expNum)) {
+                var sgn = (sign === '−' || sign === '-' || val < 0) ? -1 : 1;
+                val = sgn * (expNum * 1e6 + Math.abs(val));
+            }
+        }
         if (radSym && val >= 0) {
             var rootVal = radSym === '∛' ? Math.cbrt(val) : (radSym === '∜' ? Math.pow(val, 0.25) : Math.sqrt(val));
             var coefMul = coefRaw ? parseFloat(coefRaw) : 1;
@@ -175,10 +194,24 @@
         }
     }
 
-    function _findFlow(el) {
-        if (!el || el.childNodes.length !== 1) return null;
-        var c = el.firstElementChild;
-        return c && c.tagName === 'NUMBER-FLOW' ? c : null;
+    function _findFlows(el) {
+        if (!el) return [];
+        var out = [];
+        for (var i = 0; i < el.childNodes.length; i++) {
+            var n = el.childNodes[i];
+            if (n.nodeType === 1 && n.tagName === 'NUMBER-FLOW') out.push(n);
+            else if (n.nodeType === 3 && n.nodeValue === '\n') continue;
+            else return [];
+        }
+        return out;
+    }
+
+    function _createFlow(el) {
+        var nf = document.createElement('number-flow');
+        nf.respectMotionPreference = true;
+        if (el.id === 'calcResult' || el.id === 'npTotalVal') nf.willChange = true;
+        nf.animated = false;
+        return nf;
     }
 
     function isAvailable() {
@@ -186,20 +219,75 @@
     }
 
     /**
-     * [EN] Update container `el` with official <number-flow> if `nextText` is a single number.
-     *      Keeps `nf.textContent = nextText` in unslotted light DOM so `el.textContent` stays verbatim.
-     *      Returns true if rendered via <number-flow>, false if caller should fall back to static markup.
+     * [EN] Update container `el` with official <number-flow> (1 line, scientific notation, or 2-line wrapped digits).
+     *      Keeps `nf.textContent = line` in unslotted light DOM so `el.textContent` stays verbatim.
+     *      Returns animation duration (ms) if rendered via <number-flow>, or 0/false if caller should fall back to static markup.
      */
     function sync(el, nextText, opts) {
         if (!el || !isAvailable()) return false;
-        var data = parseData(nextText);
-        if (!data) return false;
+        var raw = String(nextText == null ? '' : nextText);
         var o = opts || {};
         var animate = o.animate !== false && !_reducedMotion();
+
+        // [EN] Wynik 2-liniowy (duża liczba złamana na '\n'): dwa <number-flow> rozdzielone '\n' —
+        //      ten sam silnik toczenia bez przełączania na stary kod, textContent zostaje 100% wierne.
+        if (raw.indexOf('\n') >= 0) {
+            var lines = raw.split('\n');
+            if (lines.length !== 2) return false;
+            var d1 = parseData(lines[0]);
+            var d2 = parseData(lines[1]);
+            if (!d1 || !d2) return false;
+            var savedM = animate ? captureSiblings(o.siblings) : null;
+            var existingM = _findFlows(el);
+            var nf1 = existingM[0] || null;
+            var nf2 = existingM[1] || null;
+            var nf1New = false;
+            var nf2New = false;
+            if (!nf1) {
+                el.textContent = '';
+                nf1 = _createFlow(el);
+                el.appendChild(nf1);
+                nf1New = true;
+            }
+            if (!nf2) {
+                // [EN] Przejście 1 linia → 2 linie: górny <number-flow> zostaje w DOM i toczy się płynnie, dolny dopinamy po '\n'
+                while (el.childNodes.length > 1) el.removeChild(el.lastChild);
+                el.appendChild(document.createTextNode('\n'));
+                nf2 = _createFlow(el);
+                el.appendChild(nf2);
+                nf2New = true;
+            } else if (nf1.textContent === d1.valueAsString && nf2.textContent === d2.valueAsString) {
+                return 0;
+            }
+            var durM = applyTiming(nf1, el);
+            applyTiming(nf2, el);
+            nf1.textContent = d1.valueAsString;
+            nf1.animated = !nf1New && animate;
+            nf1.data = d1;
+            nf2.textContent = d2.valueAsString;
+            nf2.animated = !nf2New && animate;
+            nf2.data = d2;
+            if (nf2New && animate && typeof nf2.animate === 'function') {
+                nf2.animate(
+                    [{ opacity: 0, transform: 'translate3d(0,0.22em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
+                    { duration: Math.round(durM * 0.6), easing: 'ease-out' }
+                );
+            }
+            if (savedM && savedM.length) animateSiblings(savedM, el, durM);
+            return durM;
+        }
+
+        var data = parseData(raw);
+        if (!data) return false;
         var saved = animate ? captureSiblings(o.siblings) : null;
-        var nf = _findFlow(el);
+        var existing = _findFlows(el);
+        var nf = existing[0] || null;
         var createdNow = false;
         var seededPrev = false;
+        if (existing.length > 1) {
+            // [EN] Przejście 2 linie → 1 linia: zostawiamy górny <number-flow>, żeby płynnie toczył się dalej
+            while (el.childNodes.length > 1) el.removeChild(el.lastChild);
+        }
         if (!nf) {
             var prevData = animate && o.prevText ? parseData(o.prevText) : null;
             // [EN] Nie tocz z gołej liczby na pierwiastek (978 → √3) ani odwrotnie przy pierwszym montażu
@@ -209,10 +297,7 @@
                 if (pHasRad !== nHasRad) prevData = null;
             }
             el.textContent = '';
-            nf = document.createElement('number-flow');
-            nf.respectMotionPreference = true;
-            if (el.id === 'calcResult' || el.id === 'npTotalVal') nf.willChange = true;
-            nf.animated = false;
+            nf = _createFlow(el);
             el.appendChild(nf);
             createdNow = true;
             if (prevData) {

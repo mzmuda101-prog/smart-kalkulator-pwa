@@ -4124,14 +4124,12 @@
                 calcExpr.value = clamped;
                 if (atEnd) { try { calcExpr.setSelectionRange(clamped.length, clamped.length); } catch (e) {} }
             }
-            updateCalcFormula(calcExpr.value);
-            _fkRefreshVar();
-            // Po „=” wynik wraca do pola jako normalny, edytowalny tekst. Przez
-            // pierwsze przeliczenie zachowujemy jednostkę wybraną przez jawną
-            // konwersję; następna zmiana użytkownika wraca do zwykłego auto-trybu.
             var readbackUnit = STATE.calc.justEvaluated && calcExpr.value === STATE.calc._evalText
                 ? STATE.calc._evalUnit : null;
             var res = evalCalcExpression(calcExpr.value, readbackUnit ? { readbackUnit: readbackUnit } : null);
+            // [EN] Przy komunikacie błędu („Liczba za duża”, „Nie dzielimy przez 0”) nie wciskaj mikro-wzoru po lewej
+            updateCalcFormula(res && res.error ? null : calcExpr.value);
+            _fkRefreshVar();
             // Waluty: kursów brak/przeterminowane — pobierz i pokaż status zamiast wyniku.
             if (res.pendingFx) {
                 ensureFxRates();
@@ -4230,8 +4228,8 @@
             var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
             if (!w || !h) return;
             var s = Math.min(1, free / w, calcFormula.clientHeight / h);
-            // [EN] próg chowania liczony w px, nie w skali: rysunek 1,6 rem nie znika tam, gdzie 1,25 rem się mieścił (min ≈ 10 px)
-            var minS = 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20);
+            // [EN] próg chowania: poniżej 0,50× rysunek zamienia się w nieczytelny maczek obok wyniku
+            var minS = Math.max(0.5, 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20));
             calcFormula.classList.toggle('is-tight', s < minS);
             ink.style.setProperty('--fx-scale', String(Math.max(s, minS)));
             // [EN] ile wysokości brakuje, żeby wzór nie malał (szerokość i tak może go zmniejszyć); drobiazg < 8 px — bez ruszania klawiszy
@@ -4411,31 +4409,30 @@
             }
             _flowLastReal = (next === '—') ? _flowLastReal : (next === '0' ? '' : next);
             var pFlow = prev.replace(/\s/g, ''), nFlow = next.replace(/\s/g, '');
+            var prevNL = prev.indexOf('\n') >= 0, nextNL = next.indexOf('\n') >= 0;
             var exprFlat = calcExpr ? calcExpr.value.replace(/\s/g, '').replace(/\./g, ',') : '';
-            var isBareTyping = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0' || nFlow.indexOf(pFlow) === 0 || pFlow.indexOf(nFlow) === 0));
-            if (pFlow === nFlow) {
+            var isFirstBare = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0'));
+            if (pFlow === nFlow && prevNL === nextNL) {
                 if (_flowBase !== null && _resultAnimActive()) return;
-            } else if (!isBareTyping) {
-                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: prev, siblings: sibs }) : 0;
+            } else {
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, prevText: prev, siblings: sibs }) : 0;
                 if (nfDur) {
-                    _flowBase = prev;
-                    _markResultAnim(nfDur + 60);
+                    _flowBase = isFirstBare ? null : prev;
+                    if (!isFirstBare) _markResultAnim(nfDur + 60);
                     return;
                 }
                 // [EN] Uproszczenie: w kalkulatorze poza oficjalnym <number-flow> NIE wracamy do starego _renderFlow
-                //      (dla dat, 2 linii, „—” — czysta podmiana + płynny przesuw „Kroki” / „≈”, bez błędów zmniejszania fontu).
+                //      (dla dat, tekstów, „—” — czysta podmiana + płynny przesuw „≈”, bez błędów zmniejszania fontu).
                 var savedSibs = _NF_BRIDGE ? _NF_BRIDGE.captureSiblings(sibs) : null;
                 _flowBase = null;
-                if (next.indexOf('\n') < 0 && prev.indexOf('\n') < 0) {
+                if (!nextNL && !prevNL) {
                     _setResultMarkup(calcResult, next);
                     if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
                     return;
                 }
             }
             _flowBase = null;
-            var prevNL = prev.indexOf('\n') >= 0;
-            var nextNL = next.indexOf('\n') >= 0;
-            if (nextNL && !prevNL) { // [EN] wrap 1→2 linie — diff końcówki by zignorował \n (np. 12→13 cyfr)
+            if (nextNL && !prevNL) { // [EN] wrap 1→2 linie dla wyników nie-liczbowych (np. z „=”)
                 if (_calcResultFullText().replace(/\s/g, '') === next.replace(/\s/g, '') && _calcResultFullText().indexOf('\n') >= 0) return;
                 var nlAt = next.indexOf('\n');
                 calcResult.textContent = '';

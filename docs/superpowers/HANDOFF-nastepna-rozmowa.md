@@ -1,9 +1,13 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.56)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.57)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
-## Nowe (2026-12-02, v1.06.51–56): oficjalny NumberFlow (Vanilla JS, MIT, offline), `2√22`, spłaszczone „Kroki ›”, stała wysokość i optymalizacja
+## Nowe (2026-12-02, v1.06.51–57): oficjalny NumberFlow (Vanilla JS, MIT, offline), `2√22`, spłaszczone „Kroki ›”, 2 linie, notacja naukowa i optymalizacja
+- **Spójność całego toru NumberFlow (v1.06.57):**
+  - `js/nf-bridge.js`: obsługa notacji naukowej (`≈ 5,013771 · 10²⁰⁹ → ≈ 4,846466 · 10²⁰⁸⁰` — mantysa toczy się bębnem, wykładnik płynnie się podmienia bez przepełnienia float) oraz wyników 2-liniowych (`2× <number-flow>` rozdzielone `\n`, z płynnymi przejściami `1 ↔ 2` linie i wiernym `textContent`).
+  - `app.js`: uproszczenie wpisywania liczb (`6 → 65` idzie przez ten sam `<number-flow>` bez nachodzenia cyfr ze starego `_flowShiftFrom`, pierwsza cyfra z pustego/`0` dalej bez toczenia od zera); chowanie rysunku `.calc-formula` przy błędach (`Liczba za duża`, `Nie dzielimy przez 0`) i poniżej czytelnej skali `0.5`.
+  - `styles.css`: przywrócona miękka maska `--number-flow-mask-height: 0.25em` dla 1-liniowego wyniku (wysokość nadal dokładnie `44 px` dzięki kompensacji `margin-block`, `0.14em` zachowane dla 2 linii).
 - **Optymalizacja wydajności animacji bez utraty wyglądu (v1.06.56):**
   - `app.js`: usunięte zbędne powtórki reflow w `fitCalcDisplay` dla 1-liniowego wyniku (guardy przed nadpisywaniem tych samych custom properties na `.calc-display`, pominięcie 2. przebiegu `fitCalcExpr` i `_forceResultToFit` w trakcie aktywnej animacji 1-liniowej) → **−28 % layoutów** (`227 → 164`) i **−16 % czasu layoutu** w benchmarku 4× CPU throttle.
   - `js/vendor/number-flow.js`: 1-warstwowa pionowa maska `linear-gradient` zamiast 6-warstwowej maski z 4 `radial-gradient` i zdjęte `mix-blend-mode: plus-lighter` z symboli (lżejszy composite na słabszym GPU Androida).
