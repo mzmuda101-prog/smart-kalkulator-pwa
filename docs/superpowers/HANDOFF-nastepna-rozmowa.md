@@ -9,6 +9,13 @@ Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulat
 - v1.07.00: jeden zapis od lewej (zwykła czcionka); przy wzorze rysunek w miejscu pola (`.calc-display.is-drawn`, pole przezroczyste, ale ma fokus);
   wynik duży po prawej; „Kroki ›/Rozpisz ›” szerokim paskiem (< 600 px); podpowiedź „Uzupełnij …” pod zapisem i znika pierwsza;
   ⌫ po kawałku (□ przed treścią kasuje samo □ — nagranie Mateusza z lim), jedna ścieżka ⌫ (klawisze + `beforeinput`).
+- **Stan na koniec rozmowy (2026-12-02):** v1.07.00 wysłane (`main`, zielone: Node 46/46, e2e 729/729). Skill `~/.skills-archive/ui-patterns/number-flow-optimized` zsynchronizowany z poprawką kurtyny (will-change na `.nf-clip`/`.nf-num`, v1.06.66). Makiety A1 w `.superpowers/brainstorm/` (poza gitem).
+- **Kolejka (w tej kolejności):**
+  1. Mateusz testuje v1.07.00 na iPhonie i Androidzie: pisanie/⌫/wklejanie klawiaturą systemową przy wzorze, wygląd A1, czy zniknęły mikro-zacinki przy dopisywaniu cyfr (v1.06.66). Jego uwagi → poprawki przed wydaniem 2.
+  2. Wydanie 2 ekranika (osobny plan przez writing-plans, spec ten sam): kursor w dowolnym miejscu rysunku, stuknięcie w rysunek stawia kursor tam, gdzie trafiono.
+  3. Drobiazgi z recenzji (niżej) — przy okazji wydania 2.
+  4. Do decyzji Mateusza: tablet, komputer i niski telefon (SE) nadal bez dopłaty miejsca (`_fxRoomMax` = 0).
+  5. Dalsze pomysły z pamięci: „=” jak kalkulator, postacie alternatywne wyniku, etap animacji.
 - **Następny krok — wydanie 2:** kursor w dowolnym miejscu rysunku + stuknięcie w rysunek stawia kursor (mapowanie tekst ↔ rysunek przez `\htmlData` w `exprToLatex`). Dziś kursor w środku wzoru pokazuje tekst.
 - Odłożone drobiazgi z recenzji: ⌫ paska „Wzory” bez historii ⌘Z; 3 przeliczenia układu na klawisz (`_syncCalcDrawn` — złączyć w rAF); słabszy test „Uzupełnij”.
 - Testy e2e: port 7920 bywa zajęty przez worktree innej sesji (reuseExistingServer podaje jej kod!) — uruchamiaj z `CALC_URL=http://127.0.0.1:<własny port>/` i własnym `node scripts/dev-server.mjs <port>`.
