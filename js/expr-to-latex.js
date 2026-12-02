@@ -58,11 +58,15 @@
         if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || n.pp)) return s;
         const r = span(n);
         if (!r) return s;
-        // potęga bez nawiasu wokół wykładnika (n^3): koniec potęgi == koniec wykładnika →
-        // nie owijaj całości, żeby kreska po „3” była mała przy wykładniku (cyfra dopisuje do potęgi)
-        if (n.k === 'pow' && !n.pp && !(n.b && n.b.pp)) return s;
-        return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + s + '}';
+        // potęga/ułamek bez nawiasu wokół wykładnika/mianownika (n^3, 1/2): koniec kontenera == koniec dziecka →
+        // oznacz exit=1, żeby kursor miał oba przystanki: mały w wykładniku/mianowniku i wysoki za całą potęgą/ułamkiem
+        const er = (n.k === 'pow' || n.k === 'div') && !n.pp && !(n.b && n.b.pp) ? span(n.b) : null;
+        const exit = er && er[1] === r[1] ? ',exit=1' : '';
+        return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + exit + '}{' + s + '}';
     }
+    // dziecko bez syntetycznej owijki nawiasów (np. w sqrt(x+1), n^(3), (x+1)^(1/(3)), sin(x) — bez pułapek kursora między nazwą a „(”)
+    /** @param {any} n @returns {string} */
+    function unwrapped(n) { return GROUP[/** @type {'div'} */ (n.k)] ? node(n) : inner(n); }
 
     /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu */
     function tex(n, need = 0) {
@@ -95,19 +99,20 @@
             case 'div': if (!n.colon && n.a.k === 'mul' && !n.a.paren && !n.a.implicit && n.a.b.paren && n.a.a.k === 'div' && !n.a.a.colon)
                 return tex(n.a.a, 3) + '\\cdot \\frac{' + node(n.a.b) + '}{' + node(n.b) + '}';
                 return n.colon ? tex(n.a, 3) + '{:}' + tex(n.b, 3) : '\\frac{' + node(n.a) + '}{' + node(n.b) + '}';
-            case 'sqrt': return '\\sqrt{' + node(n.a) + '}';
+            case 'sqrt': return '\\sqrt{' + unwrapped(n.a) + '}';
             case 'pow': {
                 const e = n.b;
                 // ∛u, ∜u (parser: u^(1/n)) — rysujemy jako pierwiastek, jak na kartce
                 if (e.k === 'num' && e.v.n === 1n && e.v.d > 1n && e.v.d <= 9n && !e.dec)
-                    return e.v.d === 2n ? '\\sqrt{' + node(n.a) + '}' : '\\sqrt[' + e.v.d + ']{' + node(n.a) + '}';
+                    return e.v.d === 2n ? '\\sqrt{' + unwrapped(n.a) + '}' : '\\sqrt[' + e.v.d + ']{' + unwrapped(n.a) + '}';
                 // (a)^(1/(n)) z klawisza ⁿ√□ — rysujemy jako pierwiastek n-tego stopnia
                 if (e.k === 'div' && e.a.k === 'num' && e.a.v.n === 1n && e.a.v.d === 1n && !e.a.dec && e.b.paren && (e.b.k === 'num' || e.b.k === 'var'))
-                    return '\\sqrt[' + node(e.b) + ']{' + node(n.a) + '}';
+                    return '\\sqrt[' + unwrapped(e.b) + ']{' + unwrapped(n.a) + '}';
                 // sin²(x) — potęga przy nazwie; (sin(x))′ z jawnym nawiasem — potęga za nawiasem
                 const fnSup = n.a.k === 'fn' && !n.a.paren;
-                const base = fnSup ? fnTex(n.a, '^{' + node(e) + '}') : n.a.k === 'fn' ? big(node(n.a)) : tex(n.a, 6);
-                return fnSup ? base : base + '^{' + node(e) + '}';
+                const expTex = e.paren ? unwrapped(e) : node(e);
+                const base = fnSup ? fnTex(n.a, '^{' + expTex + '}') : n.a.k === 'fn' ? big(node(n.a)) : tex(n.a, 6);
+                return fnSup ? base : base + '^{' + expTex + '}';
             }
             case 'fn': return fnTex(n, '');
             default: throw new Error('nieznany węzeł ' + n.k);
@@ -117,7 +122,7 @@
     function fnTex(n, sup) {
         const name = n.f === 'logb' ? '\\log_{' + n.base + '}' : FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
-        return name + sup + (simple && !a.paren ? ' ' + node(a) : big(node(a)));
+        return name + sup + (simple && !a.paren ? ' ' + node(a) : big(unwrapped(a)));
     }
 
     /** @param {any} t cel granicy z math-limits */

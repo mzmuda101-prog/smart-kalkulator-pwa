@@ -197,7 +197,11 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('at: licznik z nawiasami 0-5, mianownik 6-11, cyfry 1-4 i 7-10', ['0-5', '6-11', '1-4', '7-10'].every(r => has('(526)/(654)', r)));
     ok('at: pierwiastek sqrt(x+1) cały 0-9', has('sqrt(x+1)', '0-9'));
     ok('at: potęga x^(n+1) cała 0-7', has('x^(n+1)', '0-7'));
-    ok('at: potęga bez nawiasu n^3 nie przykrywa końca wykładnika (kursor po 3 = w wykładniku)', !has('n^3', '0-3') && has('n^3', '2-3'));
+    ok('at: potęga bez nawiasu n^3 ma znacznik exit=1 (oba przystanki: w wykładniku i za potęgą)', /at=0-3,exit=1/.test(exprToLatex('n^3', -1, { at: true }) || '') && has('n^3', '2-3'));
+    ok('at: ułamek bez nawiasu 1/2 ma znacznik exit=1', /at=0-3,exit=1/.test(exprToLatex('1/2', -1, { at: true }) || '') && has('1/2', '2-3'));
+    ok('at: pierwiastki cbrt(x+1) i (x+1)^(1/(3)) mają zewnętrzny at bez pułapek nawiasów',
+        has('cbrt(x+1)', '0-9') && !has('cbrt(x+1)', '4-9') &&
+        has('(x+1)^(1/(3))', '0-13') && !has('(x+1)^(1/(3))', '0-5') && !has('(x+1)^(1/(3))', '9-12'));
     ok('at: funkcja sin(x)/x — sin(x) 0-6', has('sin(x)/x', '0-6'));
     { const q = 'lim n→∞ (2n+1)/(6n+5)'; ok('at: ułamek w granicy od „(” do końca', has(q, q.indexOf('(') + '-' + q.length)); }
     { const q = 'lim n→∞ (2n+1)/(6n+5)', t = exprToLatex(q, -1, { at: true }) || '';

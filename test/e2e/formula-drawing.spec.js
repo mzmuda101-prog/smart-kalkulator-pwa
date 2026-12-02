@@ -718,6 +718,8 @@ test('potęga bez nawiasów (4n^4+5n^3): kreska za 4 i za 3 jest mała przy wyk�
   // przeciąganie z palcem 22 px PONIŻEJ linii wzoru łapie wykładnik „4” zamiast przeskakiwać do „5”
   await type(page, q);
   await expect(formula(page)).toBeVisible();
+  await page.evaluate(() => document.fonts && document.fonts.ready);
+  await page.waitForTimeout(100);
   const b4 = await atBox(page, '17-18'), bn = await atBox(page, '15-16');
   await page.mouse.move((bn.l + bn.r) / 2, (bn.t + bn.b) / 2);
   await page.mouse.down();
@@ -727,4 +729,67 @@ test('potęga bez nawiasów (4n^4+5n^3): kreska za 4 i za 3 jest mała przy wyk�
   const posAtExp = (await selOf(page))[0];
   expect([17, 18]).toContain(posAtExp);
   await page.mouse.up();
+});
+
+// ===== v1.07.18: ogólny model przystanków — wyjście palcem/strzałką z potęgi, ułamka, √ i ⁿ√ =====
+test('wyjście z potęgi bez nawiasów (5n^3): pociągnięcie lekko w prawo albo → daje wysoki kursor i cyfra wpisuje ×5 zamiast 35', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '5n^3');
+  await expect(formula(page)).toBeVisible();
+  // najpierw mały kursor w wykładniku 3 (indeks 4)
+  await caretAt(page, 4);
+  const smallCaret = await caretBox(page);
+  // jedno naciśnięcie → wychodzi z wykładnika na wysoki kursor za 5n^3
+  await util(page, 'right').click();
+  await page.waitForTimeout(100);
+  const tallCaret = await caretBox(page);
+  expect(tallCaret.h).toBeGreaterThan(smallCaret.h * 1.2);
+  // wpis cyfry „5” po wyjściu z wykładnika wstawia ×5 (nie dokleja 5n^35!)
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^5$/ }) }).first().click();
+  await expect(page.locator('#calcExpr')).toHaveValue('5n^3×5');
+  // przeciągnięcie lupką lekko za prawy brzeg 5n^3 też wchodzi na wysoki kursor
+  await type(page, '5n^3+1');
+  await expect(formula(page)).toBeVisible();
+  const b3 = await atBox(page, '3-4');
+  await page.mouse.move(b3.l + 2, (b3.t + b3.b) / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  const cIn = await caretBox(page);
+  await page.mouse.move(b3.r + 5, (b3.t + b3.b) / 2, { steps: 4 });
+  await page.waitForTimeout(50);
+  const cOut = await caretBox(page);
+  expect(cOut.h).toBeGreaterThan(cIn.h * 1.2);
+  await page.mouse.up();
+});
+
+test('wyjście palcem z pierwiastków √, ∛ i ⁿ√ oraz ułamka w środku wyrażenia', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  // 1) pierwiastek n-tego stopnia ∛(x+1) + 2 — palec łapie stopień 3, środek x+1 i wyjście za cały pierwiastek (13)
+  await type(page, '(x+1)^(1/(3))+2');
+  await expect(formula(page)).toBeVisible();
+  const deg = await atBox(page, '10-11'), wholeRoot = await atBox(page, '0-13');
+  await page.mouse.click((deg.l + deg.r) / 2, (deg.t + deg.b) / 2);
+  await page.waitForTimeout(150);
+  expect([10, 11]).toContain((await selOf(page))[0]);
+  // stuknięcie tuż za prawym brzegiem całego ∛(x+1) wychodzi na indeks 13 (przed „+2”)
+  await page.mouse.click(wholeRoot.r + 4, (wholeRoot.t + wholeRoot.b) / 2);
+  await page.waitForTimeout(150);
+  expect((await selOf(page))[0]).toBe(13);
+  // 2) pierwiastek kwadratowy sqrt(x+1) + 2 — wyjście na indeks 9 (przed „+2”)
+  await type(page, 'sqrt(x+1)+2');
+  await expect(formula(page)).toBeVisible();
+  const sq = await atBox(page, '0-9');
+  await page.mouse.click(sq.r + 4, (sq.t + sq.b) / 2);
+  await page.waitForTimeout(150);
+  expect((await selOf(page))[0]).toBe(9);
+  // 3) ułamek (1)/(2) + 3 — wyjście na indeks 7 (przed „+3”)
+  await type(page, '(1)/(2)+3');
+  await expect(formula(page)).toBeVisible();
+  const fr = await atBox(page, '0-7');
+  await page.mouse.click(fr.r + 4, (fr.t + fr.b) / 2);
+  await page.waitForTimeout(150);
+  expect((await selOf(page))[0]).toBe(7);
 });
