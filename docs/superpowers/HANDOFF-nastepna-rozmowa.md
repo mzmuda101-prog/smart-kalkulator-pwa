@@ -3,6 +3,17 @@
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
+## Stan po v1.07.10 (2026-12-02) — ekranik, wydanie 2
+- v1.07.03: rysunek nie skacze przy „)”, podpowiedź pod kratkami, stuknięcie we Wzorach nie wysuwa klawiatury systemowej.
+- v1.07.04: ⌫ w pustym (□) za liczbą/literą kasuje tylko okienko (regex nazw funkcji z listy).
+- v1.07.10: kursor w rysunku (nakładka .calc-caret z zakresów data-at), stuknięcie stawia kursor, ustawienie
+  „Przy poprawianiu pokazuj zapis tekstowy” (calcTextWhileEditing). Plan: docs/superpowers/plans/2026-12-02-ekranik-wydanie-2-kursor.md.
+- Decyzja do potwierdzenia przez Mateusza: przytrzymanie „Wklej” na rysunku wyłączone (pole przepuszcza stuknięcia).
+- Odłożone drobiazgi: 2^10| bez nawiasów (kreska za całą potęgą), 1,50 rysowane jako 1,5 (kursor w liczbie lekko obok),
+  strzałki przez „od/do” w całce, „2□” jednym liściem, powtórne pomiary przy ruchu kursora.
+- Osobno do zbadania: sqrt(x^2+1)/(2x) → „Nie dzielimy przez 0” i brak rysunku (było przed zmianami).
+- Nie sprawdzone na telefonie: stukanie w rysunek, kreska, brak dymka „Wklej” na iOS.
+
 ## Nowe (2026-12-02, v1.06.66 → v1.07.00): ekranik „Kartka” (A1) — wydanie 1
 - v1.06.66: usunięta mniejsza wersja ekranika (ustawienie „Zawsze więcej miejsca na wzór”) — zostało tylko duże okienko.
 - Projekt [specs/2026-12-02-ekranik-kartka-design.md](specs/2026-12-02-ekranik-kartka-design.md), plan [plans/2026-12-02-ekranik-kartka-wydanie-1.md](plans/2026-12-02-ekranik-kartka-wydanie-1.md).
