@@ -1,12 +1,13 @@
-# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.51)
+# Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.06.52)
 
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
-## Nowe (2026-12-02, v1.06.51): oficjalny NumberFlow (Vanilla JS, MIT, offline) + naprawa `uprość √8985`
+## Nowe (2026-12-02, v1.06.51–52): oficjalny NumberFlow (Vanilla JS, MIT, offline) + naprawa `uprość √8985`
 - **Oficjalny `number-flow@0.6.2` (MIT, 100 % offline):**
   - `js/vendor/number-flow.js`: lokalna paczka oficjalnego `<number-flow>` (z zamkniętym Shadow DOM `mode: "closed"`, żeby `el.textContent` i testy Playwright widziały wyłącznie czysty wynik w nie-slotowanym light DOM, przy zachowaniu `::part(group)`).
-  - `js/nf-bridge.js` (`// @ts-check`): jedno źródło prawdy parsujące polskie zapisy (`1 234,50 zł`, `− 7 000,00 zł`, `106 881,666667`, `√89`, `√898`, `√8985`) do formatu `Data` oficjalnego NumberFlow, skalujące czas z `--nf-base-ms: 650ms` / `--nf-speed: 1` i przesuwające sąsiadów (`Kroki`, `Rozpisz`, `≈`) tą samą sprężyną `linear(...)`.
+  - `js/nf-bridge.js` (`// @ts-check`): jedno źródło prawdy parsujące polskie zapisy (`1 234,50 zł`, `− 7 000,00 zł`, `106 881,666667`, `√89`, `√898`, `√8985`) do formatu `Data` oficjalnego NumberFlow, skalujące czas z `--nf-base-ms` (`430 ms` w kalkulatorze, `520 ms` w Notatniku/„Łącznie” od v1.06.52) i globalnego `--nf-speed: 1`, oraz przesuwające sąsiadów (`Kroki`, `Rozpisz`, `≈`) tą samą sprężyną `linear(...)`.
+  - **Na później (Mateusz):** opcjonalny wybór tempa animacji w Ustawieniach z sensownymi progami (np. Spokojne / Normalne / Szybkie, bez pełnego dowolnego suwaka) podpięty pod jedno `--nf-speed`.
   - **Kalkulator, Notatnik i „Łącznie”:** chipy Notatnika aktualizowane w miejscu (bez niszczenia DOM przy każdym znaku), `#npTotalVal` bez `data-nf-w` / `flowWidth` (zero podwójnego toczenia i zero ucinania pierwszej cyfry przy `!`), zweryfikowane wizualnie klatka po klatce na mobilnym viewporcie.
 - **Naprawa błędu matematycznego (`app.js` `_normalizeResultFlat`):** `uprość √8985` nie zjada już znaku `√` (wcześniej grupowanie tysięcy zdejmowało wszystko poza cyframi i robiło z `√8985` błędne `8 985`).
 - **Skill i etap na przyszłość (decyzja Mateusza):**

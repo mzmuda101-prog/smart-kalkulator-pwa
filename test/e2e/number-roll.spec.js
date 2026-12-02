@@ -152,7 +152,7 @@ test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow
   await H.setExpression(page, '65*8');
   await expect(page.locator('#calcResult')).toHaveText('520');
 
-  // 2x szybciej (--nf-speed: 2) → 650 / 2 = 325 ms
+  // 2x szybciej (--nf-speed: 2) → 430 / 2 = 215 ms
   await page.evaluate(() => { document.documentElement.style.setProperty('--nf-speed', '2'); });
   await H.setExpression(page, '65*8+0.5');
   await expect(page.locator('#calcResult')).toHaveText('520,5');
@@ -160,10 +160,10 @@ test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow
     const nf = document.querySelector('#calcResult number-flow');
     return nf && nf.transformTiming ? nf.transformTiming.duration : 0;
   });
-  expect(fastDur).toBeGreaterThan(280);
-  expect(fastDur).toBeLessThan(370);
+  expect(fastDur).toBeGreaterThan(180);
+  expect(fastDur).toBeLessThan(260);
 
-  // 2x wolniej (--nf-speed: 0.5) → 650 / 0.5 = 1300 ms
+  // 2x wolniej (--nf-speed: 0.5) → 430 / 0.5 = 860 ms
   await page.evaluate(() => { document.documentElement.style.setProperty('--nf-speed', '0.5'); });
   await H.setExpression(page, '65*8');
   await expect(page.locator('#calcResult')).toHaveText('520');
@@ -171,8 +171,8 @@ test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow
     const nf = document.querySelector('#calcResult number-flow');
     return nf && nf.transformTiming ? nf.transformTiming.duration : 0;
   });
-  expect(slowDur).toBeGreaterThan(1200);
-  expect(slowDur).toBeLessThan(1400);
+  expect(slowDur).toBeGreaterThan(800);
+  expect(slowDur).toBeLessThan(920);
 
   // reduced-motion: zero animationsstart
   await page.emulateMedia({ reducedMotion: 'reduce' });

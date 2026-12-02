@@ -545,7 +545,7 @@
                 _positionToast();
                 var rect = toast.getBoundingClientRect(), newW = rect.width;
                 if (newW && Math.abs(newW - oldW) >= 2 && rect.height <= 56) {
-                    var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.34)));
+                    var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.42)));
                     toast.classList.add('is-morphing');
                     toast.style.transition = 'none';
                     toast.style.width = oldW + 'px';
