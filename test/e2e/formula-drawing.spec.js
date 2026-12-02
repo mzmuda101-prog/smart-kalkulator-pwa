@@ -195,3 +195,38 @@ test('A1: szeroki wzór nie wychodzi poza ekranik, widać koniec zapisu', async 
   expect(r.atEnd).toBe(true);
   expect(r.inside).toBe(true);
 });
+
+// ===== A1: pasek „Kroki/Rozpisz” i podpowiedź niepełnego zapisu pod zapisem (pierwsza znika) =====
+const boxOf = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, vis: cs.visibility !== 'hidden' && cs.display !== 'none' && !e.hidden }; }, sel);
+const cross = (a, b) => a && b && a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+
+test('pasek Kroki: pełna szerokość ekranika na telefonie, w środku ekranika, pod wynikiem', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  if (await page.evaluate(() => innerWidth >= 600)) test.skip(); // szerokie ekrany: rozpisanie/kroki w panelu
+  await type(page, 'lim n→∞ ((5n+7)/(5n-8))^n');
+  await expect(page.locator('#calcExplainTip')).toBeVisible();
+  const [tip, disp, res] = await Promise.all([boxOf(page, '#calcExplainTip'), boxOf(page, '.card .calc-display'), boxOf(page, '#calcResult')]);
+  expect(tip.w).toBeGreaterThanOrEqual(disp.w - 32);
+  expect(tip.b).toBeLessThanOrEqual(disp.b);
+  expect(cross(tip, res)).toBeFalsy();
+});
+
+for (const vp of [{ width: 393, height: 852 }, { width: 375, height: 667 }]) {
+  test(`podpowiedź „Uzupełnij” nie zasłania zapisu ani wyniku (${vp.width}×${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.MATM0_TEX);
+    await type(page, 'lim n→∞ □(n+2)/(2n+1)');
+    await expect(formula(page)).toBeVisible();
+    await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(8, 9); el.dispatchEvent(new Event('select')); });
+    await page.waitForTimeout(400);
+    const [hint, ink, res] = await Promise.all([boxOf(page, '#calcLiveHint .calc-incomplete-hint'), boxOf(page, '.calc-formula-ink'), boxOf(page, '#calcResult')]);
+    if (hint && hint.vis) {
+      expect(cross(hint, ink)).toBeFalsy();
+      expect(cross(hint, res)).toBeFalsy();
+    }
+    expect(ink && ink.vis).toBeTruthy(); // zapis zostaje
+    expect(res && res.vis).toBeTruthy(); // wynik zostaje
+  });
+}

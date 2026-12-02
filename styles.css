@@ -1177,6 +1177,7 @@
         .calc-formula[hidden] { display: none; }
         .calc-display.is-drawn .calc-formula { opacity: 1; }
         .calc-display.is-drawn .calc-expression { color: transparent !important; caret-color: transparent; }
+        .calc-display.is-drawn .calc-expression::selection { background: transparent; color: transparent; } /* [EN] zaznaczenie □ w niewidocznym polu nie może prześwitywać przez rysunek */
         .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 50%; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left center; transform: translateY(-50%) scale(var(--fx-scale, 1)); }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula.has-caret-end .calc-formula-ink::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.1em; margin-inline-start: 2px; vertical-align: middle; background: var(--primary); border-radius: 1px; animation: calcCaretBlink 1s steps(1) infinite; }
@@ -5685,11 +5686,6 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     font: 600 0.76rem/1.25 var(--font);
     white-space: nowrap;
 }
-.calc-live-hint.is-bottom {
-    justify-content: flex-start;
-    pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
     .calc-alt-pop { transform: none; transition: opacity 100ms ease; }
     .calc-kb-util-btn:active, .calc-kb-tab:active { transform: none; }
@@ -6626,3 +6622,14 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 body:not(.calc-sentence) #panel-calculator.active .calc-expression,
 body:not(.calc-sentence) #panel-calculator.active .calc-ph { text-align: left; font-family: var(--font); letter-spacing: normal; }
 body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: flex-start; }
+
+/* A1 (v1.06.69): „Kroki ›” / „Rozpisz ›” jako szeroki pasek na dole ekranika (telefon < 600 px) zamiast małej pigułki;
+   wysokość ekranika bez zmian — pasek bierze dolny oddech (--calc-tip-pad-bottom). */
+@media (max-width: 599px) {
+    body:not(.calc-sentence) .calc-display.has-steps-tip,
+    body:not(.calc-sentence) .calc-display.has-breakdown-tip { --calc-tip-pad-bottom: 40px; }
+    body:not(.calc-sentence) #panel-calculator .calc-explain-tip {
+        left: 10px; right: 10px; bottom: 8px; height: 28px;
+        border-radius: 9px; font-size: 0.875rem; gap: 4px;
+    }
+}

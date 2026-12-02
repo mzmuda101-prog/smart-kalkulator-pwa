@@ -2612,7 +2612,7 @@
             if (!calcLiveHint || !calcLiveHint.classList.contains('is-inline')) return;
             calcLiveHint.hidden = true;
             calcLiveHint.replaceChildren();
-            calcLiveHint.classList.remove('is-inline', 'is-noroom', 'is-beside', 'is-bottom', 'can-scroll');
+            calcLiveHint.classList.remove('is-inline', 'is-noroom', 'is-beside', 'can-scroll');
             var disp = calcLiveHint.closest('.calc-display');
             if (disp) disp.classList.remove('has-inline-hint');
         }
@@ -2620,7 +2620,7 @@
             if (!calcLiveHint || calcLiveHint.hidden || !calcLiveHint.classList.contains('is-inline') || !calcExpr || !calcResult) return;
             var disp = calcLiveHint.closest('.calc-display'), wrap = calcExpr.parentElement, row = calcResult.closest('.calc-result-row');
             if (!disp || !wrap || !row) return;
-            calcLiveHint.classList.remove('is-noroom', 'is-beside', 'is-bottom');
+            calcLiveHint.classList.remove('is-noroom', 'is-beside');
             var d = disp.getBoundingClientRect(), w = wrap.getBoundingClientRect(), r = row.getBoundingClientRect();
             var cs = getComputedStyle(calcExpr);
             var fs = parseFloat(cs.fontSize) || 16;
@@ -2633,17 +2633,25 @@
             var tw = _inlineHintCtx.measureText(calcExpr.value).width + (parseFloat(cs.letterSpacing) || 0) * calcExpr.value.length;
             var lines = Math.max(1, Math.ceil(tw / Math.max(1, w.width - padX)));
             var textBottom = w.top + Math.min(padT + lines * lh, w.height);
+            // [EN] A1: przy rysunku zapisem jest rysunek — podpowiedź pod jego dołem, nigdy obok ani na nim
+            var drawn = disp.classList.contains('is-drawn') && calcFormula && !calcFormula.hidden;
+            if (drawn) {
+                var inkR = calcFormula.firstElementChild.getBoundingClientRect();
+                textBottom = Math.min(w.bottom, inkR.bottom);
+            }
             var set = function(top, left, width) { // top/left od krawędzi wewnętrznej panelu (bez ramki)
                 calcLiveHint.style.setProperty('--lh-top', Math.round(top - disp.clientTop) + 'px');
                 calcLiveHint.style.setProperty('--lh-left', Math.round(left - disp.clientLeft) + 'px');
                 calcLiveHint.style.setProperty('--lh-w', Math.max(0, Math.round(width)) + 'px');
                 calcLiveHint.classList.toggle('can-scroll', calcLiveHint.scrollWidth > calcLiveHint.clientWidth + 1);
             };
-            if (r.top - textBottom >= _INLINE_CHIP_H + 4) { // wolny pas pod wyrażeniem → pełny rząd
+            // [EN] A1: wolny pas liczony do samego wyniku (wiersz wyniku bywa wyższy niż cyfry — pusta góra wiersza to też miejsce)
+            var resTop = Math.max(r.top, calcResult.getBoundingClientRect().top);
+            if (resTop - textBottom >= _INLINE_CHIP_H + 4) { // wolny pas pod wyrażeniem → pełny rząd
                 set(textBottom - d.top + 2, w.left - d.left, w.width);
                 return;
             }
-            if (lines === 1 && calcExpr.value) { // obok wyrażenia: lewa, wolna część wiersza (wyrażenie stoi z prawej)
+            if (!drawn && lines === 1 && calcExpr.value) { // obok wyrażenia: prawa, wolna część wiersza (A1: wyrażenie stoi z lewej)
                 var free = w.width - tw - padX - 12;
                 var firstChip = calcLiveHint.firstElementChild; // krótki chip („To pensja?”) mieści się w mniejszej szczelinie
                 var need = _inlineHintKind === 'incomplete'
@@ -2651,16 +2659,11 @@
                     : Math.min(96, firstChip ? firstChip.offsetWidth + 4 : 96);
                 if (free >= need) {
                     calcLiveHint.classList.add('is-beside');
-                    set(w.top - d.top + padT + (lh - _INLINE_CHIP_H) / 2, w.left - d.left, free);
+                    set(w.top - d.top + padT + (lh - _INLINE_CHIP_H) / 2, w.right - d.left - free, free);
                     return;
                 }
             }
-            if (_inlineHintKind === 'incomplete') {
-                // Dół po lewej — zostawia prawy dolny róg dla „—” w #calcResult bez kolizji
-                calcLiveHint.classList.add('is-bottom');
-                set(d.height - disp.clientTop - disp.clientBottom - _INLINE_CHIP_H - 4, w.left - d.left, Math.max(0, w.width - 48));
-                return;
-            }
+            // [EN] brak miejsca: podpowiedź (także „Uzupełnij …”) znika pierwsza — zapis i wynik zostają (spec A1, cel 5)
             calcLiveHint.classList.add('is-noroom');
         }
 
