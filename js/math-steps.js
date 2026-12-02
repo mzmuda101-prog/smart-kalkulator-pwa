@@ -164,6 +164,8 @@
         return out;
     }
 
+    // [EN] parsePos: węzeł zaczynający się od własnego znaku (√, sin, −) pamięta jego początek — zakres całego kawałka wzoru
+    function ps(n, t) { if (t && t.p) n.ps = t.p; return n; }
     function parseTokens(tokens) {
         var i = 0;
         function peek() { return tokens[i]; }
@@ -173,7 +175,8 @@
             return !!t && (t.t === 'var' || t.t === 'sqrt' || t.t === 'root' || t.t === 'fn' || t.t === 'const' || (t.t === 'op' && t.v === '('));
         }
         function sum() {
-            var left = isOp('-') ? (i++, { k: 'neg', a: product() }) : (isOp('+') ? (i++, product()) : product());
+            var t0 = tokens[i];
+            var left = isOp('-') ? (i++, ps({ k: 'neg', a: product() }, t0)) : (isOp('+') ? (i++, product()) : product());
             while (isOp('+') || isOp('-')) {
                 var op = tokens[i++].v;
                 left = { k: op === '+' ? 'add' : 'sub', a: left, b: product() };
@@ -224,25 +227,26 @@
                 return t.p ? { k: 'num', v: r, dec: !!parts[1], at: t.p } : { k: 'num', v: r, dec: !!parts[1] };
             }
             if (t.t === 'var') return t.p ? { k: 'var', v: t.v, at: t.p } : { k: 'var', v: t.v };
-            if (t.t === 'sqrt') { return { k: 'sqrt', a: atom() }; }
-            if (t.t === 'root') return { k: 'pow', a: atom(), b: { k: 'num', v: R(1n, BigInt(t.n)) } };
+            if (t.t === 'sqrt') { return ps({ k: 'sqrt', a: atom() }, t); }
+            if (t.t === 'root') return ps({ k: 'pow', a: atom(), b: { k: 'num', v: R(1n, BigInt(t.n)) } }, t);
             if (t.t === 'const') return t.p ? { k: 'const', v: t.v, at: t.p } : { k: 'const', v: t.v };
             if (t.t === 'fn') {
                 if (isOp('^')) { // [EN] sin²x, sin^2(x)
                     i++;
                     var outer = atom();
-                    return { k: 'pow', a: { k: 'fn', f: t.v, a: fnArg() }, b: outer };
+                    return ps({ k: 'pow', a: ps({ k: 'fn', f: t.v, a: fnArg() }, t), b: outer }, t);
                 }
-                return t.base ? { k: 'fn', f: t.v, base: t.base, a: fnArg() } : { k: 'fn', f: t.v, a: fnArg() };
+                return ps(t.base ? { k: 'fn', f: t.v, base: t.base, a: fnArg() } : { k: 'fn', f: t.v, a: fnArg() }, t);
             }
             if (t.t === 'op' && t.v === '(') {
                 var inner = sum();
                 if (!isOp(')')) throw new SyntaxError('paren');
+                if (t.p) inner.pp = [t.p[0], tokens[i].p[1]]; // [EN] parsePos: zakres razem z nawiasami
                 i++;
                 inner.paren = true;
                 return inner;
             }
-            if (t.t === 'op' && t.v === '-') return { k: 'neg', a: atom() };
+            if (t.t === 'op' && t.v === '-') return ps({ k: 'neg', a: atom() }, t);
             if (t.t === 'op' && t.v === '|') {
                 var inside = sum();
                 if (!isOp('|')) throw new SyntaxError('abs');

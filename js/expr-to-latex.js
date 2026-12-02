@@ -44,14 +44,32 @@
         return out;
     };
 
+    // zakres całego kawałka (ułamek, potęga, pierwiastek, funkcja, nawias) — kursor za ułamkiem ≠ kursor w mianowniku
+    const GROUP = { div: 1, pow: 1, sqrt: 1, fn: 1, neg: 1 };
+    /** @param {any} n @returns {number[]|null} */
+    function span(n) {
+        if (!n || typeof n !== 'object' || !n.k) return null;
+        let a = Infinity, b = -Infinity;
+        for (const r of [n.at, n.pp, n.ps, span(n.a), span(n.b)]) if (r) { a = Math.min(a, r[0]); b = Math.max(b, r[1]); }
+        return a <= b ? [a, b] : null;
+    }
+    /** @param {any} n @param {string} s */
+    function group(n, s) {
+        if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || n.pp)) return s;
+        const r = span(n);
+        return r ? '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + s + '}' : s;
+    }
+
     /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu */
     function tex(n, need = 0) {
-        const s = node(n);
-        return prec(n) < need ? big(s) : s;
+        return prec(n) < need ? group(n, big(inner(n))) : node(n);
     }
 
     /** @param {any} n @returns {string} */
-    function node(n) {
+    function node(n) { return group(n, inner(n)); }
+
+    /** @param {any} n @returns {string} */
+    function inner(n) {
         switch (n.k) {
             case 'num': return leaf(n, num(n.v, n.dec));
             case 'var': return leaf(n, n.v);
@@ -104,7 +122,7 @@
     // base = gdzie src zaczyna się w całym zapisie (null = nie wiadomo → bez zakresów)
     /** @param {any} n @param {number} base */
     const shiftAt = (n, base) => { if (!n || typeof n !== 'object') return n;
-        if (n.at) n.at = [n.at[0] + base, n.at[1] + base];
+        for (const key of ['at', 'pp', 'ps']) if (n[key]) n[key] = [n[key][0] + base, n[key][1] + base];
         shiftAt(n.a, base); shiftAt(n.b, base); return n; };
     const parseAt = (/** @type {string} */ src, /** @type {number|null} */ base) =>
         AT && base != null ? shiftAt(S._core.parsePos(src), base) : S._core.parse(src);

@@ -166,7 +166,15 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
             out = out.slice(0, i) + out.slice(open + 1, j) + out.slice(j + 1);
         }
         return out; };
-    const leaves = (t) => [...t.matchAll(/\\htmlData\{at=(\d+)-(\d+)\}\{/g)].map(m => [+m[1], +m[2]]);
+    const ranges = (t) => [...t.matchAll(/\\htmlData\{at=(\d+)-(\d+)\}\{/g)].map(m => [+m[1], +m[2]]);
+    // liście = owijki bez owijek w środku
+    const leaves = (t) => { const out = []; let i;
+        for (const m of t.matchAll(/\\htmlData\{at=(\d+)-(\d+)\}\{/g)) {
+            let d = 0, j = m.index + m[0].length - 1;
+            for (; j < t.length; j++) { if (t[j] === '{') d++; else if (t[j] === '}' && --d === 0) break; }
+            if (t.slice(m.index + m[0].length, j).indexOf('\\htmlData{at=') < 0) out.push([+m[1], +m[2]]);
+        }
+        return out; };
     const LEAF = /^(?:\d+(?:[.,]\d+)?|[a-zA-Z]|π|pi|□|[²³⁴⁵⁶⁷⁸⁹])$/;
     const inputs = ['(546)/(6452)', '(546)/(458(□))', '(□)/(□)', '(2+3', 'lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ ((5n+7)/(5n-8))^n',
         'sin^2(x)+cos(x)^2', '2,5/x', 'sqrt(x^2+1)', '∛(□)', 'abs(x-2)/x', 'pochodna x^2*sin x', 'całka od 0 do 1 x^2 dx',
@@ -184,6 +192,13 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('at: □ przeliczone na pozycję w polu (1-2, 5-6)', /at=1-2\}\{\\htmlClass\{calc-slot calc-slot--active\}/.test(sl) && /at=5-6\}\{\\htmlClass\{calc-slot\}/.test(sl), sl);
     const lm = exprToLatex('lim n→∞ (2n+1)/(6n+5)', -1, { at: true });
     ok('at: granica — liście ciała (2, n, 1, 6, n, 5)', leaves(lm).length === 6, leaves(lm));
+    const has = (q, r) => ranges(exprToLatex(q, -1, { at: true }) || '').some(([a, b]) => a + '-' + b === r);
+    ok('at: cały ułamek (526)/(654) ma zakres 0-11', has('(526)/(654)', '0-11'));
+    ok('at: licznik z nawiasami 0-5, mianownik 6-11, cyfry 1-4 i 7-10', ['0-5', '6-11', '1-4', '7-10'].every(r => has('(526)/(654)', r)));
+    ok('at: pierwiastek sqrt(x+1) cały 0-9', has('sqrt(x+1)', '0-9'));
+    ok('at: potęga x^(n+1) cała 0-7', has('x^(n+1)', '0-7'));
+    ok('at: funkcja sin(x)/x — sin(x) 0-6', has('sin(x)/x', '0-6'));
+    { const q = 'lim n→∞ (2n+1)/(6n+5)'; ok('at: ułamek w granicy od „(” do końca', has(q, q.indexOf('(') + '-' + q.length)); }
     ok('at: bez { at } bez owijek', !/htmlData\{at=/.test(exprToLatex('(546)/(6452)') || ''));
 }
 
