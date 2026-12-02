@@ -1272,7 +1272,7 @@
             if (!kk) return 0;
             if (k && kk !== k) return 0;
             k = kk;
-            if (f.b.k === 'sum' && C.hasVar(f.b.s, v)) sums++;
+            if ((f.b.k === 'sum' && C.hasVar(f.b.s, v)) || (f.b.k === 'var' && f.b.v === v)) sums++; // [EN] goły √x też jest pierwiastkiem (√x − 2)
             else if (f.b.k !== 'num') return 0;
         }
         return sums === 1 ? k : 0;
@@ -1315,7 +1315,8 @@
     var CONJ_FORMULA = { 2: 'sprzezenie', 3: 'roznica-szescianow', 4: 'roznica-czwartych' }; // [EN] wzór w dymku, nie w etykiecie
     var conjugate = {
         name: 'conjugate',
-        test: function (e, v, t) { return !!findDifference(e, v, t); },
+        // [EN] x → liczba: tylko przy symbolu nieoznaczonym — przy c/0 sprzężenie nic nie daje, decydują granice jednostronne (2026-12-02)
+        test: function (e, v, t) { return !!findDifference(e, v, t) && (!isFiniteTarget(t) || !!indeterminate(e, v, t)); },
         apply: function (e, v, t, log, depth) {
             var hit = findDifference(e, v, t), pair = conjPair(hit.D, v), k = pair.k;
             // [EN] a i b w kolejności z zapisu (x − √(x + 6): a = x), żeby kolor a² − b² zgadzał się ze wzorem w dymku
@@ -1472,6 +1473,49 @@
             var sum = addAnswers(a, b);
             if (sum.kind === 'num') line(log, 'Dodajemy granice', '→ ' + C.show(rationalize(a.e)) + ' + ' + C.show(rationalize(b.e)) + ' = ' + C.show(rationalize(sum.e)));
             return sum;
+        }
+    };
+    // ── Podstawienie t = √x (2026-12-02): x występuje tylko jako √x i jego potęgi → zwykły ułamek wymierny w t ──
+    function toSqrtVar(e, v, tv) { // [EN] x^(k/2) → t^k (t = √x ≥ 0, więc √(t²) = t); null, gdy x siedzi gdzie indziej
+        var ok = true, hasRoot = false;
+        var walk = function (ex) {
+            return ex.map(function (t) {
+                return C.term(t.c, t.fs.map(function (f) {
+                    if (f.b.k === 'var' && f.b.v === v) {
+                        var k2 = K.mul(f.e, K.R(2));
+                        if (!K.isInt(k2)) ok = false;
+                        if (!K.isInt(f.e)) hasRoot = true;
+                        return { b: { k: 'var', v: tv }, e: k2 };
+                    }
+                    if (f.b.k === 'sum') return { b: { k: 'sum', s: walk(f.b.s) }, e: f.e };
+                    if (f.b.k !== 'num' && f.b.k !== 'const') ok = false;
+                    return f;
+                }));
+            });
+        };
+        var out = walk(e);
+        return ok && hasRoot ? out : null;
+    }
+    function sqrtPoint(t) { // [EN] √a jako liczba wymierna albo null (x → 4 ⇒ t → 2)
+        var a = pointExpr(t);
+        if (!C.isNumber(a) || !a.length) return null;
+        var c = a[0].c;
+        if (c.n <= 0n) return null;
+        var r = function (n) { var q = BigInt(Math.round(Math.sqrt(Number(n)))); return q * q === n ? q : null; };
+        var p = r(c.n), q = r(c.d);
+        return p && q ? K.R(p, q) : null;
+    }
+    var sqrtSub = {
+        name: 'sqrtSub',
+        test: function (e, v, t) { return isFiniteTarget(t) && !t.side && v !== 't' && !!toSqrtVar(e, v, 't') && !!sqrtPoint(t); },
+        apply: function (e, v, t, log, depth) {
+            var e2 = fold(toSqrtVar(e, v, 't')), r = sqrtPoint(t), tt = { at: K.fmt(r).replace('−', '-') };
+            var at = targetText(t);
+            // [EN] jeden krok: skąd t i nowa granica (osobno linia z t wyglądałaby na fragment i chowała się pod „Pokaż, jak”)
+            line(log, 'Podstawiamy t = √' + v, 't = √' + v + ',  ' + v + ' = t²,  ' + v + ' → ' + at + ' ⇒ t → ' + targetText(tt) + '\n' + limOf('t', tt, e2));
+            C.setVar('t');
+            try { return limitOf(e2, 't', tt, log, depth); }
+            finally { C.setVar(v); }
         }
     };
     // ── 1^∞: lim f^g = e^(lim g·(f − 1)), jak na zajęciach: f = 1 + 1/aₙ ──────
@@ -2293,7 +2337,9 @@
         var head = limHead(d.v, d.target), mine;
         try { mine = astText(ast, 2); } catch (x) { return null; }
         var eng = limOf(d.v, d.target, e).slice(head.length);
-        if (mine === eng || sameButOrder(mine, eng)) return null;
+        if (mine === eng) return null;
+        // [EN] te same znaki w innej kolejności to też (3 − √x)/(4 − x) → (√x − 3)/(x − 4): przemilczana zmiana znaków (2026-12-02)
+        if (sameButOrder(mine, eng) && rewriteLabel(mine, eng, d.v) === 'Zapisuję to samo inaczej') return null;
         var bare = function (x) { return /^\(.*\)$/.test(x) && !/\)\s*[^\s)]/.test(x.slice(1, -1).replace(/\([^()]*\)/g, '')) ? x.slice(1, -1) : x; };
         // [EN] pięć różnych przekształceń pod jedną etykietą rozbite na prawdziwe nazwy (każda ma własne hasło)
         var surd = /[√∛]\d+[√∛]/, label = surd.test(eng) && !surd.test(mine) ? 'Wyłączam liczbę spod pierwiastka' : rewriteLabel(mine, eng, d.v);
@@ -2407,6 +2453,22 @@
                 }
             } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
             finally { _prefer = null; _budget = Infinity; }
+        }
+        // [EN] wariant rozkładu przy √x (x → a, 0/0): podstawienie t = √x i zwykły ułamek wymierny w t
+        if (ind === '0/0' && sqrtSub.test(e, d.v, d.target)) {
+            var alt5 = methodStart(steps);
+            _prefer = sqrtSub; _work = 0; _budget = WORK_BUDGET;
+            try {
+                var ansT = limitOf(e, d.v, d.target, alt5, 0);
+                if (_first === 'sqrtSub' && agrees(ansT, truth) && formatAnswer(ansT).text === out.text) {
+                    alt5.push({ label: 'Wynik', math: userLim(d, e) + ' = ' + out.text, final: true });
+                    var ms5 = res.explain.methods || [{ label: METHOD[first], steps: steps }];
+                    var at5 = ms5.map(function (m) { return m.label; }).indexOf('de l\'Hospital');
+                    var item5 = { label: METHOD.factorCancel, variant: 'Podstawienie t = √' + d.v, steps: alt5 };
+                    res.explain.methods = at5 < 0 ? ms5.concat([item5]) : ms5.slice(0, at5).concat([item5], ms5.slice(at5)); // [EN] szkolny przed de l'Hospitalem
+                }
+            } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
+            finally { _prefer = null; _budget = Infinity; C.setVar(d.v); }
         }
         // [EN] etap 1 sposobów: 1^∞ — wzór skrócony obok dorabiania jedynki; ∞/∞ — de l'Hospital obok najwyższej potęgi
         var other = !res.explain.methods && (ind === '1^∞' && first === 'eLimit' ? eShortcut : ind === '∞/∞' && first === 'dominantPower' && d.v !== 'n' ? lHospital : null);

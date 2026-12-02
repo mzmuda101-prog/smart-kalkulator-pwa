@@ -2289,7 +2289,7 @@
             if ((cmp(abs(r2), abs(r1)) || cmp(r1, r2)) < 0) { var sw = r1; r1 = r2; r2 = sw; } // [EN] kolejność jak w wyniku: (x − 1)(x + 4), (x − 2)(x + 2)
             var lf = function (r) { return [neg(r), ONE]; };
             var fac = '(' + polyText(lf(r1), v, ctx) + ')(' + polyText(lf(r2), v, ctx) + ')';
-            if (eq(lc, ONE) && isInt(r1) && isInt(r2) && !eq(r1, r2)) {
+            if (eq(lc, ONE) && isInt(r1) && isInt(r2) && !eq(r1, r2) && !_sfNoVieta) {
                 var S1 = neg(b), sub1 = v + '₁', sub2 = v + '₂';
                 return {
                     steps: [
@@ -2404,7 +2404,18 @@
         steps.push({ label: 'Zbieram czynniki pierwsze', math: m + n + ' = ' + m + (flat === text ? text : flat + ' = ' + m + text) });
         return done('Rozkład na czynniki pierwsze', m + text, null, steps);
     }
+    // [EN] „rozłóż” trójmianu: suma i iloczyn (Viète) albo delta — dwa sposoby jak przy równaniu kwadratowym (2026-12-02)
+    var _sfNoVieta = false;
     function factorize(ast) {
+        var a = factorizeOnce(ast), st = a && a.explain && a.explain.steps;
+        if (!st || !st.some(function (x) { return x.formula && x.formula.id === 'wzory-viete'; })) return a;
+        var b;
+        _sfNoVieta = true;
+        try { b = factorizeOnce(ast); } finally { _sfNoVieta = false; }
+        if (b && b.text === a.text && b.explain) a.explain.methods = [{ label: 'Suma i iloczyn', steps: st }, { label: 'Delta', steps: b.explain.steps }];
+        return a;
+    }
+    function factorizeOnce(ast) {
         var ctx = { dec: hasDecimal(ast) };
         var steps = [{ label: 'Wyrażenie', math: show(ast, ctx) }];
         var poly = sorted(collect(termsOf(ast)));

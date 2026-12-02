@@ -1,10 +1,15 @@
 # Katalog brakujących sposobów i wariantów (2026-12-02, v1.06.70)
 
-Zastępuje stary katalog z 2026-11-24. Stan apki sprawdzony prawdziwym silnikiem (`S.run`, ~120 zapytań).
+Uzupełnia stary katalog `sposoby-katalog.md` z 2026-11-24 (tamten zostaje). Stan apki sprawdzony prawdziwym silnikiem (`S.run`, ~120 zapytań).
 Słowniczek: **Sposób** = nowy pomysł (osobny przełącznik na górze). **Wariant** = ten sam pomysł, inne wykonanie (podpunkt rodzica).
 Poziom: SZ = szkoła, ST = studia. Częstość: często / czasem / rzadko. Nakład: S małe, M średnie, L duże.
 Uwaga: „BRAK” = apka dziś w ogóle nie daje kroków (to dziura, nie tylko brak drugiego sposobu); część „BRAK” mogła wyjść z mojej pisowni zapytania, ale przy tych z tabel sprawdziłem warianty zapisu.
 
+
+**Sprawdzone 2026-12-02 (v1.07.02):** wszystkie „BRAK” z tabel potwierdzone silnikiem (G2–G6, R3–R5, R8–R10, U2, P1,
+C1–C3, C5, C8, X2, X3). Nieaktualne: R2 (`x⁴−5x²+4` już idzie przez t = x², Horner to wariant), G9 (`(x⁴−1)/(x²−1)`
+już przez różnicę kwadratów, 5 widocznych kroków). Zrobione w v1.07.01–02: G1, G10, √x w granicach (sprzężenie +
+wariant t = √x), X1 (`rozłóż`: suma i iloczyn / delta przy a = 1).
 ## Co apka ma dziś (skrót)
 - Granice: najwyższa potęga (+ „Dzielenie przez najwyższą potęgę”), wspólny mianownik, sprzężenie (jeden wariant, zagnieżdżone), dorabianie jedynki / wzór skrócony (1^∞), znana granica, rozkład na czynniki, de l'Hospital, granice jednostronne.
 - 0/0 przy x→a dostaje 3 sposoby: „Rozkład na czynniki” (tu jest już wyłączanie, wzory, grupowanie, Viète), de l'Hospital, „Schemat Hornera”.

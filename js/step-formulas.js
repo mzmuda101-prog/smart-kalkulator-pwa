@@ -1355,6 +1355,7 @@
         { re: /^Wyłączamy potęgę z każdego wyrazu$/, id: 'granica-najwyzsza-potega' }, // [EN] podkrok przeniesiony z ↳ w js/step-focus.js
         { re: /^Skracamy \(.+\)[²³⁴⁵⁶⁷⁸⁹]?$/, id: 'skracanie-czynnika-w-granicy', when: s => !atInf(s), here: s => 'czynnik = ' + s.label.replace(/^Skracamy /, '') },
         { re: /^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$/, id: 'granice-podstawowe' },
+        { re: /^Podstawiamy t = √[a-z]$/, id: 'podstawienie-t' }, // [EN] granica z √x: zamiana zmiennej (wariant rozkładu)
         { re: /^Podstawiamy [a-z] = /, id: 'granica-ciaglosc', when: s => /^lim\(/.test(s.math), here: s => 'a = ' + s.label.replace(/^Podstawiamy [a-z] = /, '') },
         { re: /^Granica jednostronna .+[⁺⁻]$/, id: 'granica-jednostronna' },
         { re: /^(Rozbijamy na dwie różnice|Liczymy (pierwszą|drugą) różnicę|Dodajemy granice)$/, id: 'granica-sumy' },

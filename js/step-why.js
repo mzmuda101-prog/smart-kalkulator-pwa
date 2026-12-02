@@ -82,6 +82,7 @@
             : 'Zmieniam znak na górze i na dole. Dwa minusy się znoszą, więc ułamek ma tę samą wartość.'],
         [/^Przenoszę minus do (mianownika|licznika)$/, 'Minus sprzed ułamka chowam w jednej jego części, żeby dalej liczyć bez minusa z przodu.'],
         [/^Zapisuję to samo inaczej$/, 'Zapisuję ułamek w postaci, od której liczą kolejne kroki. Wartość się nie zmienia.'],
+        [/^Podstawiamy t = √/, 'Pod pierwiastkiem jest samo x, więc po zamianie √x na t zostaje zwykły ułamek, który umiemy rozłożyć.'],
         [/^Podstawiamy \w → /, 'Zostały same ułamki ze zmienną na dole, więc od razu wstawiamy 0 za każdy z nich.'],
         // [EN] S168: lim x = 1/3 to nie mianownik — patrzymy tylko przed pierwsze „=”
         [/^Podstawiamy /, (s) => /\//.test(s.math.replace(/^lim\([^)]*\)/, '').split(' = ')[0]) ? 'W mianowniku nie wychodzi zero, więc wystarczy wstawić liczbę.'

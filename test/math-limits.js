@@ -988,5 +988,21 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const H = S.run('lim x→4 (x^2-6x+8)/(3x^2-10x-8)').explain.methods || [];
     ok('W2: Horner to wariant rozkładu', H.map(m => m.label + '/' + (m.variant || '')).join('|') === "Rozkład na czynniki/Zwykły rozkład|de l'Hospital/|Rozkład na czynniki/Schemat Hornera", H.map(m => m.label + '/' + m.variant));
 }
+// ── goły √x (2026-12-02): sprzężenie i podstawienie t = √x; zmiana znaków zawsze jawna; c/0 bez sprzężenia ──
+{
+    const ms = q => S.run(q).explain.methods || [];
+    const A = ms('lim x→4 (sqrt(x)-2)/(x-4)');
+    ok('PX1: √x − 2 — sprzężenie, rozkład przez t = √x i de l\'Hospital', A.map(m => m.variant || m.label).join('|') === "Sprzężenie|Podstawienie t = √x|de l'Hospital", A.map(m => m.variant || m.label));
+    const T = (A.find(m => m.variant === 'Podstawienie t = √x') || { steps: [] }).steps;
+    ok('PX1: krok z t widoczny i z nową granicą', T.some(x => !x.sub && x.label === 'Podstawiamy t = √x' && x.math === 't = √x,  x = t²,  x → 4 ⇒ t → 2\nlim(t→2) (t − 2)/(t² − 4)'), T.map(x => x.label));
+    const B = ms('lim x→4 (x-sqrt(x)-2)/(sqrt(x)-2)'), bt = B.find(m => m.variant === 'Podstawienie t = √x');
+    ok('PX2: t = √x krótsze niż sprzężenie', !!bt && bt.steps.filter(x => !x.sub).length < B[0].steps.filter(x => !x.sub).length);
+    for (const q of ['lim x→9 (3-sqrt(x))/(9-x)', 'lim x→4 (3-sqrt(x+5))/(4-x)']) {
+        const st = S.run(q).explain.methods[0].steps;
+        ok('PX3: ' + q + ' — zmiana znaków jawnym krokiem przed sprzężeniem', st[1] && st[1].label === 'Zmieniam znak licznika i mianownika', st.map(x => x.label));
+    }
+    const C0 = S.run('lim x→4 1/(sqrt(x+5)-3)').explain.steps;
+    ok('PX4: c/0 bez sprzężenia — od razu granice jednostronne', !C0.some(x => /sprzężenie/.test(x.label)) && C0[1].label.startsWith('Tuż z lewej'), C0.map(x => x.label));
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

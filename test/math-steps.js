@@ -588,5 +588,14 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S118: bez kwadratu bez zmian', !/\n/.test((op('rozwiąż 2(x+1)=6') || { math: '' }).math), op('rozwiąż 2(x+1)=6'));
     ok('S118: wynik bez zmian', S.run('rozwiąż (x-3)^2=4').text === S.run('rozwiąż x^2-6x+5=0').text, S.run('rozwiąż (x-3)^2=4').text);
 }
+// rozłóż trójmianu: suma i iloczyn albo delta (2026-12-02)
+{
+    for (const [q, out] of [['rozłóż x^2-5x+6', '(x − 2)(x − 3)'], ['rozłóż x^3-5x^2+6x', 'x(x − 2)(x − 3)']]) {
+        const r = S.run(q), m = r.explain.methods || [];
+        ok('RZ1: ' + q + ' — dwa sposoby, ten sam wynik', r.text === out && m.map(x => x.label).join('|') === 'Suma i iloczyn|Delta'
+            && m[1].steps.some(x => x.label === 'Liczę deltę') && !m[1].steps.some(x => x.formula && x.formula.id === 'wzory-viete'), m.map(x => x.label));
+    }
+    ok('RZ1: 2x² − 3x + 1 — tylko delta (Viète tylko przy a = 1)', !S.run('rozłóż 2x^2-3x+1').explain.methods);
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
