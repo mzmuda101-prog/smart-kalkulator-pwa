@@ -704,6 +704,19 @@ test.describe('aparat Androida (atrapa)', () => {
     });
   }
 
+  // słaby aparat (Samsung M21): obraz stoi, ale nie dochodzi do progu ostrości — ramka i tak ma pokazać, że widzi wzór pod krzyżykiem
+  test('nieostry, nieruchomy obraz: ramka dociąga się do wzoru, odczytu brak, podpowiedź „Nieostro”', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(fakeCamera, { auto: true, blur: 6 });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => { window.__reads = 0; MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '1+1', ms: 1 }; }; });
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 5000 }).toBeLessThan(0.5); // wzór 220/640 = 0.34, domyślna ramka szersza
+    await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon');
+    await page.waitForTimeout(1600);
+    expect(await page.evaluate(() => window.__reads)).toBe(0);
+  });
+
   // regresja v1.06.64 (Samsung M21): przełączanie focusMode restartowało autofokus i podgląd nigdy się nie wyostrzał
   test('rozmyty obraz, aparat z focusMode: podgląd nie rusza ustawień ostrości', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');

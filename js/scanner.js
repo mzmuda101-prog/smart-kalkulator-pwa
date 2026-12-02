@@ -349,7 +349,8 @@
         }
     }
 
-    /** Jeden tick „Łap sam” (z pętli 500 ms): ruch i ostrość -> podpowiedź; gdy obraz stoi i ostry, ramka dociąga się do wzoru pod krzyżykiem. */
+    /** Jeden tick „Łap sam” (z pętli 500 ms): ruch i ostrość -> podpowiedź; gdy obraz stoi, ramka dociąga się do wzoru pod krzyżykiem,
+     * a odczyt rusza dopiero przy ostrym obrazie. */
     function autoTick(u, /** @type {Uint8ClampedArray} */ data, /** @type {boolean} */ dark) {
         const A = win.MATM0_SCAUTO, v = u.video, cat = st.catcher;
         // nic nie robimy w tle, przy otwartej karcie z wynikiem (frozen) i gdy palec trzyma ramkę
@@ -362,7 +363,7 @@
         if (diff >= A.STILL_DIFF) { st.stillSharp = null; st.detected = false; st.stillBuf = []; if (st.hintKind === 'small') setHint(u, ''); } // ruch: nowa seria
         // ciężka praca tylko gdy łapacz może czytać i nic nie czyta; po „złapane”/pauzie/„locked” liczy się sam ruch
         const heavy = (cat.state === 'idle' || cat.state === 'reading') && !st.autoBusy;
-        let sharp = true; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo)
+        let sharp = true, blurry = false; // w ruchu ostrość nie jest liczona (podpowiedź „ruch” ma pierwszeństwo); blurry = ten tick zmierzył nieostro
         if (diff < A.STILL_DIFF && !dark && heavy) {
             // raz na serię (iPhone: ostrość dochodzi przy stojącym telefonie, więc rozmazaną klatkę sprawdzamy co ~1,5 s), z wycinka <= 512 px
             if (st.stillSharp === null || (!st.stillSharp && performance.now() - st.blurAt >= BLUR_RECHECK_MS)) {
@@ -370,17 +371,21 @@
                 const f = st.snapRect || st.f, bw = f.w * W, bh = f.h * H;
                 if (stats) stats.blur = (stats.blur || 0) + 1;
                 st.stillSharp = win.MATM0_FIMG.blurScore(cropToImage(v, { x: cross.x * W - bw / 2, y: cross.y * H - bh / 2, w: bw, h: bh }, Math.min(1, 512 / Math.max(bw, bh)))) >= win.MATM0_FIMG.BLUR_MIN;
+                blurry = !st.stillSharp;
             }
             sharp = st.stillSharp;
         }
         const t = cat.tick({ diff, sharp, dark }), h = /** @type {Record<string, string[]>} */ (AUTO_HINTS)[t.hint];
         if (h) setHint(u, h[0], h[1]); else if (OWN_HINT(st.hintKind) && st.hintKind !== 'small') setHint(u, '');
-        if (!t.read || !heavy) return; // nigdy drugiego odczytu przy odczycie w toku
-        if (st.detected && st.snapRect) { autoRead(u); return; } // ta sama nieruchoma klatka: ramka już dociągnięta, bez ponownego wykrywania
+        if (!heavy || !(t.read || blurry)) return; // nigdy drugiego odczytu przy odczycie w toku
+        // nieostro (słaby aparat): ramka i tak dociąga się do wzoru — widać, że aparat go „widzi”; bez odczytu, bez podpowiedzi o kadrze
+        // (co 1,5 s, razem z pomiarem ostrości), a gdy obraz się wyostrzy, odczyt bierze tę ramkę
+        if (t.read && st.detected && st.snapRect) { autoRead(u); return; } // ta sama nieruchoma klatka: ramka już dociągnięta, bez ponownego wykrywania
         if (stats) stats.detect = (stats.detect || 0) + 1;
         const r = detectFormulaAt(v, cross.x, cross.y); // to samo wykrywanie co stuknięcie (okno rośnie, gdy ucina wzór)
-        if (!r) { cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
+        if (!r) { if (t.read) cat.result({ error: 'brak wzoru' }); return; } // cicho: bez karty, po 3 próbach przerwa
         const px = { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H };
+        if (!t.read && (A.touchesEdge(px, W, H) || A.tooSmall(px))) return;
         if (A.touchesEdge(px, W, H)) { setHint(u, 'Wzór wychodzi poza kadr', 'edge'); cat.result({ error: 'poza kadrem' }); return; } // liczy się do przerwy jak brak wzoru
         if (A.tooSmall(px)) { st.snapRect = null; st.stillBuf = []; cat.reset(); syncCross(u); setHint(u, 'Podejdź bliżej', 'small'); return; } // za mały w px: czyści snapRect, bez pauzy 3 s (nie miga)
         if (st.hintKind === 'small') setHint(u, '');
@@ -388,7 +393,7 @@
         if (!A.keepRect(st.snapRect, cross, diff, rect)) { st.snapRect = rect; st.stillBuf = []; } // hamulec: drobne drgnięcie nie przesuwa ramki; inny rozmiar/wzór → nowa ramka
         syncCross(u);
         st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;
-        autoRead(u);
+        if (t.read) autoRead(u);
     }
 
     /** Bufor <= 4 ostatnich wycinków ramki z tej serii nieruchomych klatek (czyszczony przy ruchu/resecie/zmianie ramki).
