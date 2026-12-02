@@ -1324,6 +1324,66 @@
             width: var(--calc-num-grp-sep, 0.25em);
             overflow: hidden;
         }
+        /* [EN] v1.07.19: ułamek piętrowy w wyniku (−1/8, √2/2, 1 1/2) — stała wysokość ~44 px (0 px skoku ekranika) */
+        .nf-frac {
+            display: inline-flex;
+            align-items: center;
+            vertical-align: top;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .nf-frac-pre {
+            display: inline-flex;
+            align-items: center;
+            margin-inline-end: 0.14em;
+            font-size: 0.72em;
+            line-height: 1;
+            transform: translateY(-0.03em);
+        }
+        .nf-frac-pre:empty { display: none; }
+        .nf-frac-stack {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+        .nf-frac-num, .nf-frac-den {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.52em;
+            line-height: 0.95;
+            padding-inline: 0.16em;
+            letter-spacing: -0.02em;
+        }
+        .nf-frac-num number-flow, .nf-frac-den number-flow {
+            --number-flow-mask-height: 0.14em;
+        }
+        .nf-frac-bar {
+            position: relative;
+            display: block;
+            width: 100%;
+            height: 2px;
+            margin-block: 1.5px;
+        }
+        .nf-frac-bar-slash {
+            position: absolute;
+            width: 0;
+            height: 0;
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .nf-frac-bar-line {
+            display: block;
+            width: 100%;
+            height: 2px;
+            background: currentColor;
+            border-radius: 1px;
+            transform-origin: left center;
+            will-change: transform;
+        }
         .nf-ch { display: inline-block; vertical-align: baseline; white-space: pre; }
         .calc-result .calc-result-new.nf-enter,
         .calc-result-new.nf-enter {

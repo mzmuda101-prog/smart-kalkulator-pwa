@@ -793,3 +793,48 @@ test('wyjście palcem z pierwiastków √, ∛ i ⁿ√ oraz ułamka w środku w
   await page.waitForTimeout(150);
   expect((await selOf(page))[0]).toBe(7);
 });
+
+// ===== v1.07.19: piętrowy wynik ułamkowy (−1/8) na silniku <number-flow>, 0 px skoku i bez psucia jednostek =====
+test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>, bez skoku wysokości i z wiernym textContent', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_NF);
+  await type(page, '125');
+  await page.waitForTimeout(250);
+  const plainGeo = await geoOf(page);
+  await type(page, 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))');
+  await page.waitForTimeout(350);
+  await expect(page.locator('#calcResult')).toHaveText('−1/8');
+  const fracInfo = await page.evaluate(() => {
+    const r = document.getElementById('calcResult');
+    const f = r.querySelector('.nf-frac'), num = r.querySelector('.nf-frac-num'), den = r.querySelector('.nf-frac-den'), bar = r.querySelector('.nf-frac-bar-line');
+    if (!f || !num || !den || !bar) return null;
+    const nb = num.getBoundingClientRect(), db = den.getBoundingClientRect(), bb = bar.getBoundingClientRect();
+    return {
+      stacked: nb.bottom <= bb.top + 2 && bb.bottom <= db.top + 2,
+      numFlow: !!num.querySelector('number-flow'),
+      denFlow: !!den.querySelector('number-flow'),
+      barW: bb.width
+    };
+  });
+  expect(fracInfo).not.toBeNull();
+  expect(fracInfo.stacked).toBe(true);
+  expect(fracInfo.numFlow).toBe(true);
+  expect(fracInfo.denFlow).toBe(true);
+  expect(fracInfo.barW).toBeGreaterThan(8);
+  const fracGeo = await geoOf(page);
+  expect(Math.abs(fracGeo.disp[1] - plainGeo.disp[1])).toBeLessThanOrEqual(1);
+  expect(fracGeo.grid).toEqual(plainGeo.grid);
+  // zmiana ułamka (1/3 → 2/3) reużywa istniejący .nf-frac w miejscu (płynne toczenie licznika bez przebudowy)
+  await type(page, 'lim n→∞ n/(3n+1)');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#calcResult')).toHaveText('1/3');
+  await page.evaluate(() => { document.querySelector('#calcResult .nf-frac').__kept = true; });
+  await type(page, 'lim n→∞ (2n)/(3n+1)');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#calcResult')).toHaveText('2/3');
+  expect(await page.evaluate(() => !!document.querySelector('#calcResult .nf-frac')?.__kept)).toBe(true);
+  // jednostki z „/” (km/h) NIE zamieniają się w ułamek piętrowy
+  await type(page, '36 m/s na km/h');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => !!document.querySelector('#calcResult .nf-frac'))).toBe(false);
+});

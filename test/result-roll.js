@@ -83,5 +83,17 @@ eq(nf.parseData('12\n34'), null);
 eq(nf.parseData('—'), null);
 // Regresja: uprość √8985 zachowuje znak pierwiastka (wcześniej _normalizeResultFlat zjadało „√” → „8 985”)
 eq(api.evalCalcExpression('uprość √8985').text, '√8985');
+// Ułamki piętrowe w wyniku (v1.07.19): czyste ułamki matematyczne rozpoznane, jednostki/daty/równania odrzucone
+eq(nf.parseFraction('-1/8'), { pre: '', sign: '-', signGap: '', whole: '', wholeGap: '', num: '1', den: '8', valueAsString: '-1/8' });
+eq(nf.parseFraction('− 3/4'), { pre: '', sign: '−', signGap: ' ', whole: '', wholeGap: '', num: '3', den: '4', valueAsString: '− 3/4' });
+eq(nf.parseFraction('1 1/2'), { pre: '', sign: '', signGap: '', whole: '1', wholeGap: ' ', num: '1', den: '2', valueAsString: '1 1/2' });
+eq(nf.parseFraction('2√3/5').num, '2√3');
+eq(nf.parseFraction('1/e⁶').den, 'e⁶');
+eq(nf.parseFraction('π/2').num, 'π');
+eq(nf.parseFraction('100 km/h'), null);
+eq(nf.parseFraction('5:00 min/km'), null);
+eq(nf.parseFraction('12/05/2026'), null);
+eq(nf.parseFraction('x = 1/2'), null);
+eq(nf.parseFraction('0,125'), null);
 console.log('✓ result-roll: PASS');
 process.exit(0); // _bootstrap zostawia timery aplikacji — bez tego proces wisi

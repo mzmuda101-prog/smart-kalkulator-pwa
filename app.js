@@ -5297,7 +5297,7 @@
                 _skipNextFlow = false;
                 _flowBase = null;
                 _flowLastReal = (next === '—' || next === '0') ? '' : next;
-                if (!_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false })) {
+                if (!_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false, fractions: true })) {
                     _setResultMarkup(calcResult, next);
                 }
                 return;
@@ -5307,8 +5307,8 @@
             if (prev === '—' && _flowLastReal) {
                 var base = _flowLastReal;
                 _flowLastReal = next;
-                if (base.replace(/\s/g, '') === next.replace(/\s/g, '')) { calcResult.textContent = ''; _appendAnimatedDigits(calcResult, next); return; }
-                var durFromDash = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: base, siblings: sibs }) : 0;
+                if (base.replace(/\s/g, '') === next.replace(/\s/g, '') && !(_NF_BRIDGE && _NF_BRIDGE.parseFraction && _NF_BRIDGE.parseFraction(next))) { calcResult.textContent = ''; _appendAnimatedDigits(calcResult, next); return; }
+                var durFromDash = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: base, siblings: sibs, fractions: true }) : 0;
                 if (durFromDash) { _flowBase = base; _markResultAnim(durFromDash + 60); return; }
                 if (_renderFlow(calcResult, base, next)) { _flowBase = base; return; }
             }
@@ -5320,7 +5320,7 @@
             if (pFlow === nFlow && prevNL === nextNL) {
                 if (_flowBase !== null && _resultAnimActive()) return;
             } else {
-                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, prevText: prev, siblings: sibs }) : 0;
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, prevText: prev, siblings: sibs, fractions: true }) : 0;
                 if (nfDur) {
                     _flowBase = isFirstBare ? null : prev;
                     if (!isFirstBare) _markResultAnim(nfDur + 60);

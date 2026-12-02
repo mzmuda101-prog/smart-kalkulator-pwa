@@ -16,6 +16,9 @@
     var SINGLE_RE = /^([≈$€£¥₴₹\s]*)([−+-])?(\s*)(?:(\d*)([√∛∜]))?(\d+(?:[\s\u00a0\u202f]\d{3})*)(?:([.,])(\d+))?(?:(\s*[·×]\s*10)([⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹]+))?([^0-9]*)$/;
     var POST_OK_RE = /^(?:$|[\s\u00a0\u202f%°′″€$£¥₴₹‰])/;
     var SUP_MAP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
+    // [EN] Czysty ułamek matematyczny (−1/8, 3/4, 1 1/2, √2/2, 2√3/5, π/2, 1/e⁶): bez jednostek (km/h), dat i równań
+    var FRAC_PART_RE = /^(?:\d+(?:[\u00a0\u202f]\d{3})*(?:[.,]\d+)?|(?:\d*)?(?:[√∛∜]\d+|[πe][⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹]*))$/;
+    var FRAC_RE = /^([≈\s]*)([−+-])?(\s*)(?:(\d+(?:[\s\u00a0\u202f]\d{3})*)(\s+))?([^/\s]+)\/([^/\s]+)$/;
 
     function _parseCssMs(raw, fallback) {
         var m = /^([\d.]+)\s*(m?s)$/i.exec(String(raw || '').trim());
@@ -151,6 +154,29 @@
         };
     }
 
+    /**
+     * [EN] Parse a pure mathematical fraction (e.g. "-1/8", "1 1/2", "√2/2", "π/2", "1/e⁶").
+     *      Returns null for units ("100 km/h"), dates ("12/05/2026"), equations, or multi-line strings.
+     */
+    function parseFraction(text) {
+        var s = String(text == null ? '' : text);
+        if (!s || s.indexOf('\n') >= 0 || s.indexOf('/') < 0) return null;
+        var m = FRAC_RE.exec(s);
+        if (!m) return null;
+        var num = m[6], den = m[7];
+        if (!FRAC_PART_RE.test(num) || !FRAC_PART_RE.test(den)) return null;
+        return {
+            pre: m[1] || '',
+            sign: m[2] || '',
+            signGap: m[3] || '',
+            whole: m[4] || '',
+            wholeGap: m[5] || '',
+            num: num,
+            den: den,
+            valueAsString: s
+        };
+    }
+
     function _reducedMotion() {
         return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
@@ -215,6 +241,152 @@
         return nf;
     }
 
+    function _findFrac(el) {
+        if (!el || el.childNodes.length !== 1) return null;
+        var n = el.firstChild;
+        return (n && n.nodeType === 1 && n.classList && n.classList.contains('nf-frac')) ? n : null;
+    }
+
+    function _setFracPart(slotEl, hostEl, text, animate) {
+        var d = parseData(text);
+        if (!d) {
+            slotEl.textContent = text;
+            return;
+        }
+        var nf = slotEl.firstChild && slotEl.firstChild.nodeType === 1 && slotEl.firstChild.tagName === 'NUMBER-FLOW' ? slotEl.firstChild : null;
+        var created = false;
+        if (!nf) {
+            slotEl.textContent = '';
+            nf = _createFlow(hostEl);
+            slotEl.appendChild(nf);
+            created = true;
+        } else if (nf.textContent === d.valueAsString) {
+            return;
+        }
+        applyTiming(nf, hostEl);
+        nf.textContent = d.valueAsString;
+        nf.animated = !created && animate;
+        nf.data = d;
+    }
+
+    function _setFracPre(preEl, hostEl, frac, animate) {
+        var head = frac.pre + frac.sign + frac.signGap + frac.whole;
+        if (!frac.whole) {
+            preEl.textContent = head;
+            return;
+        }
+        var d = parseData(head);
+        if (!d) {
+            preEl.textContent = head + frac.wholeGap;
+            return;
+        }
+        var nf = preEl.firstChild && preEl.firstChild.nodeType === 1 && preEl.firstChild.tagName === 'NUMBER-FLOW' ? preEl.firstChild : null;
+        var created = false;
+        if (!nf) {
+            preEl.textContent = '';
+            nf = _createFlow(hostEl);
+            preEl.appendChild(nf);
+            preEl.appendChild(document.createTextNode(frac.wholeGap));
+            created = true;
+        } else {
+            if (preEl.childNodes.length !== 2 || preEl.lastChild.nodeValue !== frac.wholeGap) {
+                while (preEl.childNodes.length > 1) preEl.removeChild(preEl.lastChild);
+                preEl.appendChild(document.createTextNode(frac.wholeGap));
+            }
+            if (nf.textContent === d.valueAsString) return;
+        }
+        applyTiming(nf, hostEl);
+        nf.textContent = d.valueAsString;
+        nf.animated = !created && animate;
+        nf.data = d;
+    }
+
+    function _syncFraction(el, frac, animate, siblings) {
+        var saved = animate ? captureSiblings(siblings) : null;
+        var wrap = _findFrac(el);
+        var created = false;
+        var oldBarW = 0;
+        if (wrap) {
+            if (el.textContent === frac.valueAsString) return 0;
+            var oldLine = wrap.querySelector('.nf-frac-bar-line');
+            if (animate && oldLine) oldBarW = oldLine.getBoundingClientRect().width;
+        } else {
+            el.textContent = '';
+            wrap = document.createElement('span');
+            wrap.className = 'nf-frac';
+            var preEl = document.createElement('span');
+            preEl.className = 'nf-frac-pre';
+            var stackEl = document.createElement('span');
+            stackEl.className = 'nf-frac-stack';
+            var numEl = document.createElement('span');
+            numEl.className = 'nf-frac-num';
+            var barEl = document.createElement('span');
+            barEl.className = 'nf-frac-bar';
+            var slashEl = document.createElement('span');
+            slashEl.className = 'nf-frac-bar-slash';
+            slashEl.textContent = '/';
+            var lineEl = document.createElement('span');
+            lineEl.className = 'nf-frac-bar-line';
+            lineEl.setAttribute('aria-hidden', 'true');
+            barEl.appendChild(slashEl);
+            barEl.appendChild(lineEl);
+            var denEl = document.createElement('span');
+            denEl.className = 'nf-frac-den';
+            stackEl.appendChild(numEl);
+            stackEl.appendChild(barEl);
+            stackEl.appendChild(denEl);
+            wrap.appendChild(preEl);
+            wrap.appendChild(stackEl);
+            el.appendChild(wrap);
+            created = true;
+        }
+        var dur = readMs(el, DEFAULT_BASE_MS);
+        var preNode = wrap.querySelector('.nf-frac-pre');
+        var numNode = wrap.querySelector('.nf-frac-num');
+        var denNode = wrap.querySelector('.nf-frac-den');
+        var lineNode = wrap.querySelector('.nf-frac-bar-line');
+        _setFracPre(preNode, el, frac, !created && animate);
+        _setFracPart(numNode, el, frac.num, !created && animate);
+        _setFracPart(denNode, el, frac.den, !created && animate);
+        if (animate && lineNode && typeof lineNode.animate === 'function') {
+            if (created) {
+                // [EN] Kreska ułamkowa wyjeżdża z lewej na GPU, licznik i mianownik rozsuwają się wokół niej
+                lineNode.animate(
+                    [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+                    { duration: Math.round(dur * 0.72), easing: SPRING_EASING, composite: 'replace' }
+                );
+                if (numNode && typeof numNode.animate === 'function') {
+                    numNode.animate(
+                        [{ opacity: 0, transform: 'translate3d(0,0.2em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
+                        { duration: Math.round(dur * 0.65), easing: SPRING_EASING, composite: 'replace' }
+                    );
+                }
+                if (denNode && typeof denNode.animate === 'function') {
+                    denNode.animate(
+                        [{ opacity: 0, transform: 'translate3d(0,-0.2em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
+                        { duration: Math.round(dur * 0.65), easing: SPRING_EASING, composite: 'replace' }
+                    );
+                }
+                if (preNode && preNode.textContent && typeof preNode.animate === 'function') {
+                    preNode.animate(
+                        [{ opacity: 0 }, { opacity: 1 }],
+                        { duration: Math.round(dur * 0.48), easing: 'ease-out', composite: 'replace' }
+                    );
+                }
+            } else if (oldBarW > 1) {
+                var newBarW = lineNode.getBoundingClientRect().width;
+                if (newBarW > 1 && Math.abs(oldBarW - newBarW) >= 1) {
+                    lineNode.animate(
+                        [{ transform: 'scaleX(' + (oldBarW / newBarW).toFixed(4) + ')' }, { transform: 'scaleX(1)' }],
+                        { duration: dur, easing: SPRING_EASING, composite: 'replace' }
+                    );
+                }
+            }
+        }
+        if (saved && saved.length) animateSiblings(saved, el, dur);
+        return dur;
+    }
+
     function isAvailable() {
         return typeof customElements !== 'undefined' && !!customElements.get('number-flow');
     }
@@ -229,6 +401,12 @@
         var raw = String(nextText == null ? '' : nextText);
         var o = opts || {};
         var animate = o.animate !== false && !_reducedMotion();
+
+        // [EN] Ułamek piętrowy w wyniku kalkulatora (v1.07.19): kreska wyjeżdża z lewej, licznik/mianownik toczą się przez <number-flow>
+        if (o.fractions && raw.indexOf('/') >= 0) {
+            var frac = parseFraction(raw);
+            if (frac) return _syncFraction(el, frac, animate, o.siblings);
+        }
 
         // [EN] Wynik 2-liniowy (duża liczba złamana na '\n'): dwa <number-flow> rozdzielone '\n' —
         //      ten sam silnik toczenia bez przełączania na stary kod, textContent zostaje 100% wierne.
@@ -330,6 +508,7 @@
         SPRING_EASING: SPRING_EASING,
         readMs: readMs,
         parseData: parseData,
+        parseFraction: parseFraction,
         applyTiming: applyTiming,
         captureSiblings: captureSiblings,
         animateSiblings: animateSiblings,
