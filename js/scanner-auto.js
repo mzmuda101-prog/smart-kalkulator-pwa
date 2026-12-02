@@ -16,6 +16,7 @@
     const BRAKE_MARGIN = 0.1;  // krzyżyk może wyjść o 10% poza starą ramkę
     const KEEP_IOU = 0.85;     // hamulec trzyma starą ramkę tylko przy dużym pokryciu (drobne drgnięcie, nie szerszy/wyższy wzór)
     const EDGE_PX = 4;
+    const PHOTO_MATCH = 0.8;   // zdjęcie z takePhoto bierzemy tylko, gdy jego miniatura koreluje z klatką podglądu co najmniej tak
     const SMALL_H = 28;        // minimalna wysokość wzoru w px kadru wideo (poniżej: cyfry/stopnie giną → „Podejdź bliżej”)
 
     /** Jasność każdego piksela miniatury RGBA. @param {Uint8ClampedArray} data */
@@ -23,6 +24,17 @@
         const n = data.length >> 2, out = new Float32Array(n);
         for (let i = 0; i < n; i++) out[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114;
         return out;
+    }
+
+    /** Korelacja Pearsona dwóch miniatur (odporna na inną ekspozycję zdjęcia); płaska miniatura = 0. @param {Float32Array} a @param {Float32Array} b */
+    function thumbCorr(a, b) {
+        const n = Math.min(a.length, b.length);
+        let sa = 0, sb = 0;
+        for (let i = 0; i < n; i++) { sa += a[i]; sb += b[i]; }
+        const ma = sa / n, mb = sb / n;
+        let ab = 0, aa = 0, bb = 0;
+        for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; ab += x * y; aa += x * x; bb += y * y; }
+        return aa < 1e-6 || bb < 1e-6 ? 0 : ab / Math.sqrt(aa * bb);
     }
 
     /** Średnia |a-b|. @param {Float32Array} a @param {Float32Array} b */
@@ -176,7 +188,7 @@
         return ctx;
     }
 
-    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, KEEP_IOU, EDGE_PX, SMALL_H, lumaThumb, frameDiff, keepRect, tooSmall, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher, thumbCtx };
+    const API = { STILL_DIFF, MOVE_BIG, STILL_TICKS, MOVE_HINT_MS, FAIL_PAUSE, PAUSE_MS, BRAKE_MARGIN, KEEP_IOU, EDGE_PX, SMALL_H, PHOTO_MATCH, lumaThumb, frameDiff, thumbCorr, keepRect, tooSmall, touchesEdge, sameRead, pickSharpest, averageImgs, chooseCrop, createCatcher, thumbCtx };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SCAUTO = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

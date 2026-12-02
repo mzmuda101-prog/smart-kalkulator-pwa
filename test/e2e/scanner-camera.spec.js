@@ -632,3 +632,96 @@ test.describe('podgląd kryje scenę', () => {
     expect(await page.locator('dialog.scanner-dialog').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
   });
 });
+
+// ============================================================
+//  Android (atrapa): możliwości aparatu w ?debug=1, „Zrób” przez ImageCapture.takePhoto, ponowne ostrzenie przy rozmyciu
+// ============================================================
+test.describe('aparat Androida (atrapa)', () => {
+  // scena: biała kartka, zwarty „wzór” na środku; opcje: blur (px), caps (getCapabilities), photo: 'same'|'other'|'reject'
+  const fakeCamera = (opt) => {
+    window.__applied = [];
+    const scene = (W, H, dx, blur) => {
+      const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+      const k = W / 640;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; if (blur) g.filter = `blur(${blur}px)`;
+      for (let x = 210; x < 430; x += 6) g.fillRect((x + dx) * k, 152 * k, 2 * k, 56 * k);
+      g.fillRect((210 + dx) * k, 179 * k, 220 * k, 2 * k);
+      return c;
+    };
+    let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: !!opt.auto }); } models = x; } });
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+      const draw = () => g.drawImage(scene(640, 360, 0, opt.blur || 0), 0, 0);
+      draw(); setInterval(draw, 100);
+      const s = c.captureStream(10), t = s.getVideoTracks()[0];
+      t.getCapabilities = () => opt.caps || {};
+      t.applyConstraints = async (x) => { window.__applied.push(x); };
+      return s;
+    };
+    window.ImageCapture = class {
+      constructor(track) { this.track = track; }
+      async getPhotoCapabilities() { return { fillLightMode: ['off', 'flash'] }; }
+      async takePhoto() {
+        if (opt.photo === 'reject') throw new Error('zajęta');
+        // zdjęcie 4:3 i 2x większe (jak sensor), środek 16:9 to ta sama scena; „other” = przesunięty wzór
+        const W = 1280, H = 960, img = scene(W, 720, opt.photo === 'other' ? 180 : 0, 0), c = document.createElement('canvas');
+        c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 120);
+        return new Promise((ok) => c.toBlob(ok, 'image/png'));
+      }
+    };
+  };
+  async function shootAndRead(page) {
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => { window.__seen = null; MATM0_OCR.read = async (img) => { window.__seen = { w: img.width, h: img.height }; return { latex: '', error: 'brak', ms: 1 }; }; });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();
+    return page.evaluate(() => ({ seen: window.__seen, canvas: document.querySelector('.scanner-stage canvas:not(.scanner-preview)').width }));
+  }
+
+  test('?debug=1 pokazuje możliwości aparatu', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { caps: { focusMode: ['continuous', 'single-shot'], zoom: { min: 1, max: 4 } } });
+    await page.goto('index.html?debug=1', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.MATM0_OCR && !!window.loadScanner);
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+    const out = page.locator('.scanner-debug-out');
+    await expect(out).toContainText('focusMode=continuous,single-shot');
+    await expect(out).toContainText('zoom=1–4');
+    await expect(out).toContainText('takePhoto=tak');
+  });
+
+  for (const [photo, want] of [['same', 1280], ['reject', 640], ['other', 640]]) {
+    test(`„Zrób” z takePhoto (${photo}): ${want === 640 ? 'zostaje klatka podglądu' : 'odczyt ze zdjęcia w pełnej rozdzielczości'}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+      await page.addInitScript(fakeCamera, { photo });
+      await openScanner(page);
+      const r = await shootAndRead(page);
+      expect(r.canvas).toBe(want);
+      // ten sam wzór ze środka: wycinek rośnie razem z rozdzielczością, proporcje bez zmian
+      expect(r.seen.w).toBeGreaterThan(want === 1280 ? 300 : 150);
+      expect(r.seen.w).toBeLessThan(want === 1280 ? 600 : 300);
+      expect(r.seen.w / r.seen.h).toBeGreaterThan(2.5);
+    });
+  }
+
+  test('rozmyty obraz pod krzyżykiem: prośba o ostrzenie w punkcie krzyżyka, najwyżej raz na 3 s; bez focusMode nic', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { auto: true, blur: 6, caps: { focusMode: ['continuous', 'single-shot'] } });
+    await openScanner(page);
+    await expect.poll(() => page.evaluate(() => window.__applied.length), { timeout: 5000 }).toBeGreaterThan(0);
+    const first = await page.evaluate(() => window.__applied[0].advanced[0]);
+    expect(first.focusMode).toBe('single-shot');
+    if (first.pointsOfInterest) { expect(Math.abs(first.pointsOfInterest[0].x - 0.5)).toBeLessThan(0.1); expect(Math.abs(first.pointsOfInterest[0].y - 0.5)).toBeLessThan(0.1); }
+    await page.waitForTimeout(2000); // po 1,5 s powrót do ciągłej, ale nie druga prośba
+    const modes = await page.evaluate(() => window.__applied.map((a) => a.advanced[0].focusMode));
+    expect(modes).toEqual(['single-shot', 'continuous']);
+  });
+
+  test('rozmyty obraz, aparat bez focusMode: żadnych applyConstraints', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { auto: true, blur: 6, caps: {} });
+    await openScanner(page);
+    await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 6000 });
+    expect(await page.evaluate(() => window.__applied.length)).toBe(0);
+  });
+});

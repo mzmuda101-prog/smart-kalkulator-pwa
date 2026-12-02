@@ -168,5 +168,16 @@ const still = { diff: 1, sharp: true, dark: false };
     ok('chooseCrop: świeża średnia po nowym wpisie to nowy obraz', a2 && a2 !== a1);
 }
 
+// thumbCorr: czy zdjęcie z takePhoto pokazuje to samo co klatka podglądu (inna jasność nie przeszkadza, przesunięcie tak)
+{
+    const W = 32, H = 32, scene = (dx, gain, off) => { const t = new Float32Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) t[y * W + x] = off + gain * ((x - dx >= 10 && x - dx < 22 && y >= 12 && y < 20) ? 0 : 200);
+        return t; };
+    const a = scene(0, 1, 30);
+    ok('thumbCorr: ta sama scena jaśniej/ciemniej ~1', A.thumbCorr(a, scene(0, 0.7, 60)) > 0.99, A.thumbCorr(a, scene(0, 0.7, 60)));
+    ok('thumbCorr: przesunięta scena < PHOTO_MATCH', A.thumbCorr(a, scene(9, 1, 30)) < A.PHOTO_MATCH, A.thumbCorr(a, scene(9, 1, 30)));
+    ok('thumbCorr: pusta (płaska) miniatura = 0', A.thumbCorr(new Float32Array(W * H).fill(200), a) === 0);
+}
+
 console.log(fail ? `❌ scanner-auto: ${fail} błędów (${pass} OK)` : `✅ scanner-auto: ${pass} OK`);
 process.exit(fail ? 1 : 0);
