@@ -69,7 +69,7 @@ ok('krok 1 bez symbolu — neutralnie', !/nie przeszkadza/.test(first('lim x→-
 // uwagi „słabego ucznia” (3c): zdanie pasuje do konkretnego kroku, nie tylko do nazwy
 const whyOf = (q, label) => { const r = S.run(q), st = r.explain.steps, i = st.findIndex(x => x.label.startsWith(label)); return i < 0 ? null : whyFor(st[i], r.explain.title, r.explain, i); };
 // [EN] sposób z przełącznika (zad. 4: Horner w granicy to osobny sposób „Schemat Hornera”)
-const whyOfM = (q, method, label) => { const r = S.run(q), m = (r.explain.methods || []).find(x => x.label === method), st = m ? m.steps : [], i = st.findIndex(x => x.label.startsWith(label)); return i < 0 ? null : whyFor(st[i], r.explain.title, { title: r.explain.title, steps: st }, i); };
+const whyOfM = (q, method, label) => { const r = S.run(q), m = (r.explain.methods || []).find(x => [x.variant, x.label].includes(method)), st = m ? m.steps : [], i = st.findIndex(x => x.label.startsWith(label)); return i < 0 ? null : whyFor(st[i], r.explain.title, { title: r.explain.title, steps: st }, i); };
 ok('sprzężenie przy x → liczba nie mówi o ∞ − ∞', !/infty/.test(whyOf('lim x→5 (x-5)/(3-sqrt(x+4))', 'Mnożymy przez sprzężenie') || 'infty'));
 ok('sprzężenie przy n → ∞ mówi o ∞ − ∞', /infty-\\infty/.test(whyOf('lim n→∞ (sqrt(n^2+n)-n)', 'Mnożymy przez sprzężenie') || ''));
 ok('„Skracamy (−x)” przy −∞ bez „nawias nie jest zerem”', !/nie jest zerem/.test(whyOf('lim x→-∞ x/sqrt(3x^2+5)', 'Skracamy (') || 'nie jest zerem'));

@@ -1457,8 +1457,18 @@
             var half = [C.term(K.div(e[mid].c, K.R(2)), e[mid].fs)];
             var others = e.filter(function (x, i) { return i !== mid; });
             var P = C.cAdd([others[0]], half), Q = C.cAdd([others[1]], half);
-            line(log, 'Rozbijamy na dwie różnice', limHead(v, t) + '[(' + C.show(P) + ') + (' + C.show(Q) + ')]');
-            var a = limitOf(P, v, t, log, depth), b = limitOf(Q, v, t, log, depth);
+            line(log, 'Rozbijamy na dwie różnice', limHead(v, t) + '[⦃(' + C.show(P) + ')⦄ + ⦅(' + C.show(Q) + ')⦆]');
+            // [EN] rachunek każdej różnicy chowa się pod jednym krokiem w jej kolorze (Pokaż, jak) — widać plan, nie 16 kroków
+            var pair = function (X, name, o, c) {
+                var mark = log ? log.length : 0, r = limitOf(X, v, t, log, depth);
+                if (!log) return r;
+                for (var k = mark; k < log.length; k++) log[k].sub = true;
+                var n = log.length - mark;
+                line(log, name, limHead(v, t) + o + '(' + C.show(X) + ')' + c + (r.kind === 'num' ? ' = ' + C.show(rationalize(r.e)) : ' = ' + (r.sign > 0 ? '+∞' : '−∞')));
+                if (n) log[log.length - 1].focus = { n: n };
+                return r;
+            };
+            var a = pair(P, 'Liczymy pierwszą różnicę', '⦃', '⦄'), b = pair(Q, 'Liczymy drugą różnicę', '⦅', '⦆');
             var sum = addAnswers(a, b);
             if (sum.kind === 'num') line(log, 'Dodajemy granice', '→ ' + C.show(rationalize(a.e)) + ' + ' + C.show(rationalize(b.e)) + ' = ' + C.show(rationalize(sum.e)));
             return sum;
@@ -2378,10 +2388,25 @@
                 if (_first === 'factorCancel' && agrees(ansH, truth) && formatAnswer(ansH).text === out.text) {
                     alt3.push({ label: 'Wynik', math: userLim(d, e) + ' = ' + out.text, final: true });
                     var key = function (st) { return JSON.stringify(st.map(function (x) { return x.math; })); }; // [EN] same etykiety się różnią (x⁵ − 1) — to nie inny sposób
-                    if (key(alt3) !== key(steps)) res.explain.methods = (res.explain.methods || [{ label: METHOD[first], steps: steps }]).concat([{ label: 'Schemat Hornera', steps: alt3 }]);
+                    if (key(alt3) !== key(steps)) res.explain.methods = (res.explain.methods || [{ label: METHOD[first], steps: steps }]).map(function (m, i) { return i ? m : Object.assign({ variant: 'Zwykły rozkład' }, m); }).concat([{ label: METHOD[first], variant: 'Schemat Hornera', steps: alt3 }]); // [EN] wariant rozkładu, nie osobny pomysł
                 }
             } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
             finally { _prefer = null; _factorMode = 'school'; _budget = Infinity; }
+        }
+        // [EN] wariant sprzężenia: √A + √B − 2n → (√A − n) + (√B − n), każda para osobno — bez piętrowego sprzężenia (Gemini, zeszyt 2026-12-02)
+        if (first === 'conjugate' && splitPairs.test(e, d.v, d.target)) {
+            var alt4 = methodStart(steps);
+            _prefer = splitPairs; _work = 0; _budget = WORK_BUDGET;
+            try {
+                var ansP = limitOf(e, d.v, d.target, alt4, 0);
+                if (_first === 'splitPairs' && agrees(ansP, truth) && formatAnswer(ansP).text === out.text) {
+                    alt4.push({ label: 'Wynik', math: userLim(d, e) + ' = ' + out.text, final: true });
+                    var base = res.explain.methods || [{ label: METHOD[first], steps: steps }];
+                    base[0].variant = base[0].variant || 'Sprzężenie całości';
+                    res.explain.methods = base.slice(0, 1).concat([{ label: base[0].label, variant: 'Rozbijamy na dwie różnice', steps: alt4 }], base.slice(1));
+                }
+            } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
+            finally { _prefer = null; _budget = Infinity; }
         }
         // [EN] etap 1 sposobów: 1^∞ — wzór skrócony obok dorabiania jedynki; ∞/∞ — de l'Hospital obok najwyższej potęgi
         var other = !res.explain.methods && (ind === '1^∞' && first === 'eLimit' ? eShortcut : ind === '∞/∞' && first === 'dominantPower' && d.v !== 'n' ? lHospital : null);
@@ -2401,7 +2426,7 @@
         if (ind === '∞/∞' && first === 'dominantPower') {
             var sch = null;
             try { sch = schoolDivide(d, ast, steps, out.text); } catch (err) { if (!(err instanceof NotSupported)) throw err; }
-            if (sch) res.explain.methods = (res.explain.methods || [{ label: METHOD[first], steps: steps }]).concat([{ label: 'Dzielenie przez najwyższą potęgę', steps: sch }]);
+            if (sch) res.explain.methods = (res.explain.methods || [{ label: METHOD[first], steps: steps }]).concat([{ label: METHOD[first], variant: 'Dzielimy przez najwyższą potęgę', steps: sch }]); // [EN] ten sam pomysł, inne wykonanie
         }
         return res;
     }

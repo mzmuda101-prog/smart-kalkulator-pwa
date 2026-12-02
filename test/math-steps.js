@@ -248,7 +248,7 @@ pass += 3;
     const R1 = 'rozwiąż x + y = 5, x - y = 1';
     const r = S.run(R1), m = r && r.explain && r.explain.methods;
     ok('4b: x + y = 5, x − y = 1 → x = 3, y = 2', r && r.text === 'x = 3, y = 2', r && r.text);
-    ok('4b: tytuł i trzy sposoby (wyznaczniki jako trzeci)', r && r.explain.title === 'Układ równań' && m && m.map(x => x.label).join('|') === 'Podstawianie|Przeciwne współczynniki|Wyznaczniki', m && m.map(x => x.label));
+    ok('4b: tytuł i trzy sposoby (wyznaczniki jako trzeci)', r && r.explain.title === 'Układ równań' && m && m.map(x => x.variant || x.label).join('|') === 'Podstawianie|Przeciwne współczynniki|Wyznaczniki', m && m.map(x => x.variant || x.label));
     { const cr = m && m.find(x => x.label === 'Wyznaczniki');
       ok('cramer: W, Wx, Wy z rachunkiem', !!cr && cr.steps.some(x => x.math === 'W = |a₁ b₁; a₂ b₂| = |1 1; 1 −1| = 1 · (−1) − 1 · 1 = −1 − 1 = −2') && cr.steps.some(x => x.math === 'c₁ = 5,  c₂ = 1\nWx = |c₁ b₁; c₂ b₂| = |5 1; 1 −1| = 5 · (−1) − 1 · 1 = −5 − 1 = −6\nWy = |a₁ c₁; a₂ c₂| = |1 5; 1 1| = 1 · 1 − 1 · 5 = 1 − 5 = −4'), cr && cr.steps.map(x => x.math)); }
     const sub = m ? m[0].steps : [], el = m ? m[1].steps : [];
@@ -381,7 +381,7 @@ pass += 3;
 
 // sposoby etap 2+3 (spec 2026-11-23-sposoby-design.md): suma i iloczyn obok delty, schemat Hornera przy Bezoucie
 {
-    const meth = q => { const m = S.run(q).explain.methods; return m ? m.map(x => x.label) : []; };
+    const meth = q => { const m = S.run(q).explain.methods; return m ? m.map(x => x.variant || x.label) : []; };
     const Q = 'rozwiąż x^2 - 5x + 6 = 0', mq = S.run(Q).explain.methods;
     ok('2+3: x² − 5x + 6 — delta i suma i iloczyn', JSON.stringify(meth(Q)) === JSON.stringify(['Delta', 'Suma i iloczyn']), meth(Q));
     const vs = mq && mq[1].steps.find(x => x.formula && x.formula.id === 'wzory-viete');
@@ -411,7 +411,7 @@ pass += 3;
     ok('x^4+x^2-6=0: brak rozwiązań rzeczywistych w kroku', S.run('rozwiąż x^4+x^2-6=0').explain.steps.some(x => /brak rozwiązań rzeczywistych/.test(x.math)));
     ['rozwiąż x^3-6x^2+11x-6=0', 'rozwiąż x^4-5x^2+4=0', 'rozwiąż 2x^3-3x^2-2x+3=0'].forEach(q => {
         const m = hs(q).methods;
-        ok(q + ': sposoby', !!m && m.map(x => x.label).join('|') === 'Rozkład na czynniki|Schemat Hornera', m && m.map(x => x.label));
+        ok(q + ': sposoby', !!m && m.map(x => x.variant || x.label).join('|') === 'Zwykły rozkład|Schemat Hornera', m && m.map(x => x.variant || x.label));
         ok(q + ': ten sam ostatni krok', !!m && JSON.stringify(m[0].steps.slice(-1)) === JSON.stringify(m[1].steps.slice(-1)));
     });
 }

@@ -123,11 +123,12 @@ test('sposoby: 0/0 — rozkład albo de l\'Hospital, przełącznik nad krokami',
   await page.locator('#calcExpr').fill('lim x→4 (x^2-6x+8)/(3x^2-10x-8)');
   await page.locator('#calcExplainTip').click();
   const ways = page.locator('#stepsView .steps-methods .settings-seg-btn');
-  await expect(ways).toHaveText(["de l'Hospital", 'Rozkład na czynniki', 'Schemat Hornera']); // najkrótszy, szkolny, reszta
+  await expect(ways).toHaveText(["de l'Hospital", 'Rozkład na czynniki']); // najkrótszy, szkolny; Horner to wariant rozkładu
   // domyślnie najkrótszy sposób (spec 2026-11-23-sposoby-design.md): tu de l'Hospital
   await expect(ways.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#stepsView .steps-label').nth(1)).toContainText("Reguła de l'Hospitala");
-  const horner = ways.filter({ hasText: 'Schemat Hornera' });
+  await ways.filter({ hasText: 'Rozkład na czynniki' }).click();
+  const horner = page.locator('#stepsView .steps-fork .settings-seg-btn', { hasText: 'Schemat Hornera' }); // rządek w miejscu rozwidlenia
   await horner.click();
   // [EN] Horner to rachunek na liczniku i mianowniku: schowany pod „Pokaż, jak” kroku z całą granicą (spec 2026-12-01-kroki-kontekst)
   await expect(page.locator('#stepsView .steps-label').nth(1)).toContainText('Rozkładamy na czynniki');
@@ -224,7 +225,9 @@ test('granica 0/0: dwie tabelki Hornera z podpisami, mieszczą się na 360 px', 
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await page.locator('#calcExpr').fill('lim x→2 (x^4-13x^2+36)/(x^3-2x^2+x-2)');
   await page.locator('#calcExplainTip').click();
-  await page.locator('#stepsView .steps-methods .settings-seg-btn', { hasText: 'Schemat Hornera' }).click(); // tabelki są w sposobie „Schemat Hornera”
+  const fac = page.locator('#stepsView .steps-methods .settings-seg-btn', { hasText: 'Rozkład na czynniki' });
+  if (await fac.count()) await fac.click();
+  await page.locator('#stepsView .steps-fork .settings-seg-btn', { hasText: 'Schemat Hornera' }).click(); // tabelki są w wariancie „Schemat Hornera”
   await expect(page.locator('#stepsView .steps-horner')).toHaveCount(2);
   await expect(page.locator('#stepsView .steps-horner-name')).toHaveText(['Licznik', 'Mianownik']);
   await expect(page.locator('#stepsView .steps-horner-name').first()).toHaveAttribute('aria-hidden', 'true');
@@ -380,4 +383,28 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   const b1 = await d1.evaluate((el) => getComputedStyle(el).borderBottomColor);
   const b2 = await d2.evaluate((el) => getComputedStyle(el).borderBottomColor);
   expect(b1).not.toBe(b2);
+});
+
+test('warianty: rządek w miejscu rozwidlenia podmienia kroki poniżej, wyżej nic się nie zmienia', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)');
+  await page.locator('#calcExplainTip').click();
+  await expect(page.locator('#stepsView .steps-methods')).toHaveCount(0); // jeden pomysł (sprzężenie) — bez górnego przełącznika
+  const fork = page.locator('#stepsView .steps-fork');
+  await expect(fork).toHaveCount(1);
+  const opts = fork.locator('.settings-seg-btn');
+  await expect(opts).toHaveCount(2);
+  await expect(opts.nth(0)).toHaveAttribute('aria-pressed', 'true'); // domyślnie mniej widocznych kroków: rozbicie na pary
+  await expect(opts.nth(0)).toContainText('Rozbijamy na dwie różnice');
+  await expect(stepItem(page, 'Liczymy pierwszą różnicę')).toBeVisible();
+  const first = await page.locator('#stepsView .steps-list > .steps-item').first().textContent();
+  await opts.nth(1).click();
+  await expect(fork.locator('.active')).toContainText('Sprzężenie całości');
+  await expect(fork.locator('.active')).toBeFocused();
+  await expect(page.locator('#stepsView .steps-list > .steps-item').first()).toHaveText(first || '');
+  await expect(stepItem(page, 'Liczymy pierwszą różnicę')).toHaveCount(0);
+  await expect(page.locator('#stepsView .steps-item.is-final')).toContainText('5');
+  await page.locator('#stepsView .steps-fork .settings-seg-btn').nth(0).click(); // i z powrotem
+  await expect(stepItem(page, 'Liczymy pierwszą różnicę')).toBeVisible();
 });

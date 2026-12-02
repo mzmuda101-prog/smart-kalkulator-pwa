@@ -62,8 +62,10 @@
     "Porządkuję i redukuję wyrazy podobne",
     "Redukuję wyrazy podobne"
   ],
-  "^(Rozbijamy na dwie różnice|Dodajemy granice)$ → granica-sumy": [
+  "^(Rozbijamy na dwie różnice|Liczymy (pierwszą|drugą) różnicę|Dodajemy granice)$ → granica-sumy": [
     "Dodajemy granice",
+    "Liczymy drugą różnicę",
+    "Liczymy pierwszą różnicę",
     "Rozbijamy na dwie różnice"
   ],
   "^(Stała zostaje przed pochodną|Mnożę przez stałą)$ → liniowosc-pochodnej": [

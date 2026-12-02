@@ -212,6 +212,7 @@
         [/^Sprowadzamy do wspólnego mianownika$/, 'Ułamki można dodać albo odjąć dopiero wtedy, gdy mają ten sam mianownik.'],
         [/^Zapisujemy oba wykładniki tak samo$/, 'Przerabiamy potęgi tak, żeby góra i dół ułamka miały nad sobą to samo.'],
         [/^Rozbijamy na dwie różnice$/, 'Dzielimy wyrażenie na dwie części, z których każda jest zwykłą różnicą pierwiastków.'],
+        [/^Liczymy (pierwszą|drugą) różnicę$/, 'Tę różnicę liczymy osobno jak zwykłą różnicę pierwiastków; rachunek jest pod spodem.'],
         [/^Dodajemy granice$/, 'Obie granice już mamy, zostaje działanie na dwóch liczbach.'],
         [/^Łączymy logarytmy/, 'Zamiast dwóch logarytmów zostaje jeden, z ułamkiem w środku.'],
         [/^Każdy ułamek daje logarytm$/, 'Liczba nad nawiasem zostaje przed logarytmem, a w środku logarytmu stoi ten sam nawias co na dole.'],

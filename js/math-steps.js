@@ -722,7 +722,7 @@
         if (hok) {
             var resH = finishSolutions(hsol, v, lhs, rhs, hs, ctx);
             if (JSON.stringify(resH.explain.steps) !== JSON.stringify(res.explain.steps)) {
-                res.explain.methods = [{ label: 'Rozkład na czynniki', steps: res.explain.steps }, { label: 'Schemat Hornera', steps: resH.explain.steps }];
+                res.explain.methods = [{ label: 'Rozkład na czynniki', variant: 'Zwykły rozkład', steps: res.explain.steps }, { label: 'Rozkład na czynniki', variant: 'Schemat Hornera', steps: resH.explain.steps }];
             }
         }
         return res;

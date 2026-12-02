@@ -1357,7 +1357,7 @@
         { re: /^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$/, id: 'granice-podstawowe' },
         { re: /^Podstawiamy [a-z] = /, id: 'granica-ciaglosc', when: s => /^lim\(/.test(s.math), here: s => 'a = ' + s.label.replace(/^Podstawiamy [a-z] = /, '') },
         { re: /^Granica jednostronna .+[⁺⁻]$/, id: 'granica-jednostronna' },
-        { re: /^(Rozbijamy na dwie różnice|Dodajemy granice)$/, id: 'granica-sumy' },
+        { re: /^(Rozbijamy na dwie różnice|Liczymy (pierwszą|drugą) różnicę|Dodajemy granice)$/, id: 'granica-sumy' },
         { re: /^(Granica iloczynu to iloczyn granic|Mnożymy granice)$/, id: 'granica-iloczynu' },
         { re: /^Grupujemy w dwie różnice$/, id: 'sprzezenie' },
         { re: /^Logarytm jest ciągły$/, id: 'ciaglosc-logarytmu' },

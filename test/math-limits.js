@@ -432,9 +432,9 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── Sposoby (Mateusz, zrzut zadań 7–9): 0/0 przy x → liczba — rozkład/sprzężenie i de l'Hospital do wyboru ──
 {
     const run = q => S.run(q);
-    const names = q => { const m = run(q).explain.methods; return m ? m.map(x => x.label) : []; };
+    const names = q => { const m = run(q).explain.methods; return m ? m.map(x => x.variant || x.label) : []; };
     const A = 'lim x→4 (x^2-6x+8)/(3x^2-10x-8)';
-    ok('sposoby: 8a — rozkład, de l\'Hospital i Horner', JSON.stringify(names(A)) === JSON.stringify(['Rozkład na czynniki', "de l'Hospital", 'Schemat Hornera']), names(A));
+    ok('sposoby: 8a — rozkład, de l\'Hospital i Horner', JSON.stringify(names(A)) === JSON.stringify(['Zwykły rozkład', "de l'Hospital", 'Schemat Hornera']), names(A));
     const m = run(A).explain.methods;
     ok('sposoby: domyślny = pierwszy, kroki rozwiązania to jego kroki', m && run(A).explain.steps === m[0].steps);
     ok('sposoby: de l\'Hospital zaczyna od reguły i ma ten sam wynik', m && m[1].steps[1].label === "Reguła de l'Hospitala"
@@ -466,7 +466,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S141: f − 1 na wspólnym mianowniku', !!m && m.steps[1].math.startsWith('(5n + 7)/(5n − 8) − 1 = (5n + 7)/(5n − 8) − (5n − 8)/(5n − 8) = ((5n + 7) − (5n − 8))/(5n − 8) = (5n + 7 − 5n + 8)/(5n − 8) = 15/(5n − 8)\n'), m && m.steps[1]); }
     { const m = S.run('lim n→∞ (n/(n+3))^(2n)').explain.methods.find(x => x.label === 'Wzór skrócony');
       ok('S169: 1 = (n + 3)/(n + 3) i otwarty nawias przed −3', !!m && m.steps[1].math.startsWith('n/(n + 3) − 1 = n/(n + 3) − (n + 3)/(n + 3) = (n − (n + 3))/(n + 3) = (n − n − 3)/(n + 3) = −3/(n + 3)\n'), m && m.steps[1]); }
-    { const ms = S.run('lim x→-2/3 (3x+2)/(9x^2-4)').explain.methods, st = l => ms.find(m => m.label === l).steps;
+    { const ms = S.run('lim x→-2/3 (3x+2)/(9x^2-4)').explain.methods, st = l => ms.find(m => [m.variant, m.label].includes(l)).steps;
       const hc = st('Schemat Hornera').find(x => /^Skracamy/.test(x.label)), lp = st("de l'Hospital").find(x => /^Podstawiamy/.test(x.label));
       ok('S168: 3/(9x − 6) = 3/(3(3x − 2)) przy skracaniu', !!hc && hc.math.includes('3/(9x − 6) = lim(x→−2/3) 3/(3(3x − 2)) = lim(x→−2/3) 1/(3x − 2)'), hc);
       ok('S168: 3/(18 · (−2/3)) = 3/(−12) i bez (3)/(…)', !!lp && lp.math === 'lim(x→−2/3) 3/(18x) = 3/(18 · (−2/3)) = 3/(−12) = −1/4', lp); }
@@ -474,7 +474,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S168: cos(0) = 1 widoczne, bez /(1)', !!p && p.math.endsWith('3 · cos(0) = 3 · 1 = 3') && !st.some(x => x.math.includes('/(1)')), st.map(x => x.math)); }
     { const p = S.run('lim x→0 arcsin(2x)/x').explain.methods.find(m => m.label === "de l'Hospital").steps.find(x => /^Podstawiamy/.test(x.label));
       ok('S168: 2/√(1 − 4 · 0²) = 2/√(1 − 0) = 2/√1 = 2', !!p && p.math.endsWith('2/√(1 − 4 · 0²) = 2/√(1 − 0) = 2/√1 = 2'), p); }
-    { const h = S.run('lim x→1/3 (3x^2-x)/(3x-1)').explain.methods.find(m => m.label === 'Schemat Hornera').steps.find(x => /^Skracamy/.test(x.label));
+    { const h = S.run('lim x→1/3 (3x^2-x)/(3x-1)').explain.methods.find(m => [m.variant, m.label].includes('Schemat Hornera')).steps.find(x => /^Skracamy/.test(x.label));
       ok('S168: 3x/3 = x po skróceniu', !!h && h.math === 'lim(x→1/3) 3x/3 = lim(x→1/3) x', h); }
     { const st = S.run('lim x→0 (x-tan(x))/x^3').explain.steps.map(x => x.math);
       ok('S166: x − tg x — minus przy wspólnym mianowniku', st.includes('1 − 1/cos²(x) = −(1/cos²(x) − 1) = −(1 − cos²(x))/cos²(x) = (cos²(x) − 1)/cos²(x)'), st);
@@ -488,7 +488,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
       ok('S137: ∜ — a²b = (∜(…))² · ∜(…) = √(…) · ∜(…)', st.includes('a²b = (∜(n⁴ + 7n³))² · ∜(n⁴ − n³) = √(n⁴ + 7n³) · ∜(n⁴ − n³)'), st); }
     { const st = S.run('lim n→∞ (ln(2n+1)-ln(2n+6))').explain.steps.map(x => x.math);
       ok('S159: ln((2n + 1)/(2n + 6)) przed 2(n + 3)', st.includes('lim(n→∞) ⟦ln((2n + 1)/(2n + 6))⟧ = lim(n→∞) ln((2n + 1)/(2(n + 3)))'), st); }
-    { const h = S.run('lim x→-0.5 (2x^2+x)/(6x+3)').explain.methods.find(m => m.label === 'Schemat Hornera').steps.find(x => /^Skracamy/.test(x.label));
+    { const h = S.run('lim x→-0.5 (2x^2+x)/(6x+3)').explain.methods.find(m => [m.variant, m.label].includes('Schemat Hornera')).steps.find(x => /^Skracamy/.test(x.label));
       ok('S135: 2x/(3 · 2) = 2x/6 = x/3', !!h && h.math === 'lim(x→−0,5) 2x/(3 · 2) = lim(x→−0,5) 2x/6 = lim(x→−0,5) x/3', h); }
     { const all = q => S.run(q).explain.methods ? S.run(q).explain.methods.map(m => m.steps.map(x => plain(x.math)).join('\n')).join('\n') : S.run(q).explain.steps.map(x => plain(x.math)).join('\n');
       const g15 = all('lim n→∞ (5n+∛(n^4+1)+3∜(n)+2)/(3sqrt(2n^2+7)+2n+6∜(n^5+3)+3sqrt(n)+6)');
@@ -529,7 +529,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 
 // ── Partia 1 (spec 2026-11-24-przeglad-skokow): podstawienie z rachunkiem ──
 {
-    const steps = q => { const r = S.run(q); if (!r || !r.explain) return []; const h = (r.explain.methods || []).find(m => m.label === 'Schemat Hornera'); return h ? h.steps : r.explain.steps; };
+    const steps = q => { const r = S.run(q); if (!r || !r.explain) return []; const h = (r.explain.methods || []).find(m => [m.variant, m.label].includes('Schemat Hornera')); return h ? h.steps : r.explain.steps; };
     const sub = (st, v) => st.find(x => new RegExp('^Podstawiamy ' + v + ' = ').test(x.label));
     const s1 = sub(steps('lim x→2 (x^4-13x^2+36)/(x^3-2x^2+x-2)'), 'x');
     ok('P1: wstawione liczby', !!s1 && /\(2³ \+ 2 ?· ?2² − 9 ?· ?2 − 18\)\/\(2² \+ 1\)/.test(s1.math), s1 && s1.math);
@@ -573,7 +573,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 
 // ── Rozkład szkolny w granicy 0/0 (zad. 4): domyślnie jak w szkole, Horner jako osobny sposób ──
 {
-    const meth = (q, label) => { const m = S.run(q).explain.methods || []; return (m.find(x => x.label === label) || {}).steps || []; };
+    const meth = (q, label) => { const m = S.run(q).explain.methods || []; return (m.find(x => [x.variant, x.label].includes(label)) || {}).steps || []; };
     const ids = st => st.map(x => x.formula && x.formula.id).filter(Boolean);
     const endsWith = (st, v) => st.length && new RegExp('= ' + v + '$').test(st[st.length - 1].math);
     const Q1 = 'lim x→2 (x^2-4)/(x^2-5x+6)';
@@ -610,7 +610,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('SZK3: 2/(x + 3)', sk('lim x→3 (2x-6)/(x^2-9)', 'Rozkład na czynniki') === 'lim(x→3) 2/(x + 3)', sk('lim x→3 (2x-6)/(x^2-9)', 'Rozkład na czynniki'));
     const fr = ['Rozkład na czynniki', 'Schemat Hornera'].map(m => (meth('lim x→3 (x^2-9)/(2x-6)', m).find(x => x.label === 'Rozkładamy na czynniki') || {}).math || '');
     ok('SZK3: ułamek przed iloczynem w nawiasie (1/2)(x − 3)', fr.every(x => x.includes('(1/2)(x − 3)')), fr);
-    ok('SZK3: Horner równy szkolnemu (x⁵ − 1) — bez osobnego sposobu', !(S.run('lim x→1 (x^5-1)/(x-1)').explain.methods || []).some(m => m.label === 'Schemat Hornera'), (S.run('lim x→1 (x^5-1)/(x-1)').explain.methods || []).map(m => m.label));
+    ok('SZK3: Horner równy szkolnemu (x⁵ − 1) — bez osobnego sposobu', !(S.run('lim x→1 (x^5-1)/(x-1)').explain.methods || []).some(m => [m.variant, m.label].includes('Schemat Hornera')), (S.run('lim x→1 (x^5-1)/(x-1)').explain.methods || []).map(m => m.label));
     // bramka: po „lim(…) ” liczba sklejona z „1/(” (31/(…)) w zestawie i zadaniach bramki kroków; wartość po skróceniu = wynik
     const glued = [], wrong = [];
     for (const q of ZESTAW.map(z => z.input).concat(require('../scripts/steps-check/queries.js').filter(q => /^lim /.test(q)))) {
@@ -630,7 +630,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 
 // ── Partia 1: Horner w granicy (sposób „Schemat Hornera”) ──
 {
-    const steps = q => { const ex = S.run(q).explain; return ((ex.methods || []).find(m => m.label === 'Schemat Hornera') || { steps: [] }).steps; };
+    const steps = q => { const ex = S.run(q).explain; return ((ex.methods || []).find(m => [m.variant, m.label].includes('Schemat Hornera')) || { steps: [] }).steps; };
     const st = steps('lim x→2 (x^4-13x^2+36)/(x^3-2x^2+x-2)');
     const i = st.findIndex(x => x.label === 'Rozkładamy na czynniki');
     const h = st[i - 1];
@@ -657,7 +657,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const bad = [];
     for (const z of ZESTAW) {
         const r = S.run(z.input); if (!r || !r.explain) continue;
-        for (const m of (r.explain.methods || []).filter(x => x.label === 'Schemat Hornera')) m.steps.forEach((s, k) => {
+        for (const m of (r.explain.methods || []).filter(x => [x.variant, x.label].includes('Schemat Hornera'))) m.steps.forEach((s, k) => {
             if (s.label !== 'Rozkładamy na czynniki') return;
             const p = m.steps[k - 1];
             if (!p || !Array.isArray(p.horner) || !p.horner.length || p.horner.some(t => t.bot[t.bot.length - 1] !== '0')) bad.push(z.input);
@@ -709,7 +709,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 
 // Horner w punktach połówkowych: liczba przed nawiasami, nawiasy zebrane w potęgę, bez sklejania liczb
 {
-    const meth2 = (q, m) => ((S.run(q).explain.methods || []).find(x => x.label === m) || { steps: [] }).steps;
+    const meth2 = (q, m) => ((S.run(q).explain.methods || []).find(x => [x.variant, x.label].includes(m)) || { steps: [] }).steps;
     const fac2 = q => (meth2(q, 'Schemat Hornera').find(x => x.label === 'Rozkładamy na czynniki') || {}).math || '';
     ok('FX6: 4(x − 1/2)²/(2x(x − 1/2))', fac2('lim x→0.5 (4x^2-4x+1)/(2x^2-x)') === 'lim(x→0,5) 4(x − 1/2)²/(2x(x − 1/2))', fac2('lim x→0.5 (4x^2-4x+1)/(2x^2-x)'));
     ok('FX6/S135: 2x(x + 1/2)/(3 · 2(x + 1/2))', fac2('lim x→-0.5 (2x^2+x)/(6x+3)') === 'lim(x→−0,5) 2x(x + 1/2)/(3 · 2(x + 1/2))', fac2('lim x→-0.5 (2x^2+x)/(6x+3)'));
@@ -833,7 +833,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 
 // ── sposób szkolny (zeszyt Mateusza 2026-11-27): dzielenie przez najwyższą potęgę całego ułamka, [1/0⁺] ──
 {
-    const m = q => (S.run(q).explain.methods || []).find(x => x.label === 'Dzielenie przez najwyższą potęgę');
+    const m = q => (S.run(q).explain.methods || []).find(x => [x.variant, x.label].includes('Dzielimy przez najwyższą potęgę'));
     const a = m('lim n→∞ (n^4+2n^3+n^2+2)/(3n^3+5n^2+7n+3)');
     ok('szkolny: dodatkowa opcja, domyślny bez zmian', !!a && S.run('lim n→∞ (n^4+2n^3+n^2+2)/(3n^3+5n^2+7n+3)').explain.methods[0].label === 'Najwyższa potęga');
     ok('szkolny: dzielenie przez n⁴ i [1/0⁺] = +∞', !!a && a.steps.some(x => x.label === 'Dzielę licznik i mianownik przez n⁴' && x.math.endsWith('(1 + 2/n + 1/n² + 2/n⁴)/(3/n + 5/n² + 7/n³ + 3/n⁴)'))
@@ -973,6 +973,20 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('S29: po de l\'Hospitalu 1/6 z rachunkiem', j > 0 && h[j].math.includes('· x/(6x) = ') && /= 1 · 1\/6 = 1\/6$/.test(h[j + 1].math), h.slice(j, j + 2));
     const one = kn('lim x→0 sin(x)/x'), o = one.steps.findIndex(x => x.label === 'Korzystamy ze znanej granicy');
     ok('S29: sin(x)/x bez zbędnego · x/x', o < 0 || !one.steps[o].math.includes('x/x'), one.steps[o]);
+}
+// ── warianty (2026-12-02): ten sam pomysł, inne wykonanie — jedna nazwa `label`, rządek w miejscu rozwidlenia ──
+{
+    const Q = 'lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)', ms = S.run(Q).explain.methods || [];
+    ok('W1: sprzężenie całości i rozbicie na pary to warianty jednego sposobu', ms.length === 2 && ms.every(m => m.label === 'Sprzężenie')
+        && ms.map(m => m.variant).join('|') === 'Sprzężenie całości|Rozbijamy na dwie różnice', ms.map(m => m.label + '/' + m.variant));
+    const p = ms[1] ? ms[1].steps : [], vis = p.filter(x => !x.sub);
+    ok('W1: rozbicie — każda para pod jednym krokiem „Pokaż, jak”, mniej widocznych kroków', vis.map(x => x.label).join('|') === 'Granica|Rozbijamy na dwie różnice|Liczymy pierwszą różnicę|Liczymy drugą różnicę|Dodajemy granice|Wynik'
+        && vis.length < ms[0].steps.filter(x => !x.sub).length, vis.map(x => x.label));
+    ok('W1: pary w kolorach i z wynikiem', vis[2] && vis[2].math === 'lim(n→∞) ⦃(√(n² + 7n) − n)⦄ = 7/2' && vis[2].focus && vis[2].focus.n === 7
+        && vis[3] && vis[3].math === 'lim(n→∞) ⦅(√(n² + 3n) − n)⦆ = 3/2', vis.map(x => x.math));
+    ok('W1: ten sam wynik', ms.every(m => m.steps[m.steps.length - 1].math.endsWith('= 5')));
+    const H = S.run('lim x→4 (x^2-6x+8)/(3x^2-10x-8)').explain.methods || [];
+    ok('W2: Horner to wariant rozkładu', H.map(m => m.label + '/' + (m.variant || '')).join('|') === "Rozkład na czynniki/Zwykły rozkład|de l'Hospital/|Rozkład na czynniki/Schemat Hornera", H.map(m => m.label + '/' + m.variant));
 }
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

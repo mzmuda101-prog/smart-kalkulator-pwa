@@ -44,7 +44,7 @@ for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
     if (!r || !r.explain || !r.explain.steps) continue;
     for (const m of r.explain.methods || [r.explain]) out.push({ // każdy sposób jak osobne zadanie
-        q: q + (m.label ? ' [' + m.label + ']' : ''), title: r.explain.title,
+        q: q + (m.label ? ' [' + m.label + (m.variant ? ' / ' + m.variant : '') + ']' : ''), title: r.explain.title,
         steps: m.steps.map((/** @type {{label: string, math: string}} */ s) => ({
             label: s.label, math: s.math,
             // linia kroku = lista kawałków; '\n' w stepToLatex dzieli linie

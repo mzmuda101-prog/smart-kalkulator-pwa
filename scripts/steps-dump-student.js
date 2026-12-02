@@ -55,7 +55,7 @@ for (const q of queries) {
             if (s.horner) o.horner = (Array.isArray(s.horner) ? s.horner : [s.horner]).map((/** @type {any} */ h) => hornerText(h, h.name));
             return o;
         });
-        out.push({ id: PREFIX[/** @type {'granice'} */ (sec)] + String(++counter[/** @type {'granice'} */ (sec)]).padStart(3, '0'), q, title: r.explain.title, method: m.label || null, steps });
+        out.push({ id: PREFIX[/** @type {'granice'} */ (sec)] + String(++counter[/** @type {'granice'} */ (sec)]).padStart(3, '0'), q, title: r.explain.title, method: m.label ? m.label + (m.variant ? ' / ' + m.variant : '') : null, steps });
     }
 }
 fs.writeFileSync(outFile, JSON.stringify(out, null, 1));

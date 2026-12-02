@@ -103,7 +103,8 @@
             }
             return false;
         };
-        const flags = L.map((s, i) => { const f = isWhole(s); after[i] = cur; return f; });
+        // [EN] kroki, które silnik sam schował (sub) pod swój krok (np. każda para w „Rozbijamy na dwie różnice”), zostają, jak są
+        const flags = L.map((s, i) => { const f = s.sub || isWhole(s); after[i] = cur; return f; });
         return { flags, cur: after };
     }
 
