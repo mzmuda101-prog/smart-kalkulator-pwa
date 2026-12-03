@@ -404,6 +404,17 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   const firstTop = await det2.locator('> .steps-chunk').first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
   const lastTop = await det2.locator('> .steps-chunk').last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
   expect(lastTop).toBeGreaterThan(firstTop);
+  // przewijany wzór ma wygaszanie krawędzi tylko po stronie, w którą jest co przewinąć
+  const wide = s3.locator(':scope > .steps-math .steps-chunk.is-wide').first();
+  await wide.evaluate((el) => { el.scrollLeft = 0; el.dispatchEvent(new Event('scroll')); });
+  await expect(wide).toHaveClass(/can-scroll-end/);
+  await expect(wide).not.toHaveClass(/can-scroll-start/);
+  await wide.evaluate((el) => { el.scrollLeft = Math.round((el.scrollWidth - el.clientWidth) / 2); el.dispatchEvent(new Event('scroll')); });
+  await expect(wide).toHaveClass(/can-scroll-start/);
+  await expect(wide).toHaveClass(/can-scroll-end/);
+  await wide.evaluate((el) => { el.scrollLeft = el.scrollWidth; el.dispatchEvent(new Event('scroll')); });
+  await expect(wide).toHaveClass(/can-scroll-start/);
+  await expect(wide).not.toHaveClass(/can-scroll-end/);
 });
 
 test('warianty: rządek w miejscu rozwidlenia podmienia kroki poniżej, wyżej nic się nie zmienia', async ({ page }) => {

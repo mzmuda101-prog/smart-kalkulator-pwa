@@ -7667,14 +7667,31 @@
             li.querySelectorAll('.steps-ink [data-detail="' + n + '"]').forEach(function (a) { a.classList.toggle('is-open', on); });
             var b = li.querySelector('.steps-detail-sr[data-n="' + n + '"]');
             if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
+            if (on) { var ink = li.querySelector(':scope > .steps-math .steps-ink.is-drawn'); if (ink) _fitStepChunks(ink); }
+        }
+        function _syncWideFade(el) {
+            var sl = el.scrollLeft, max = el.scrollWidth - el.clientWidth;
+            el.classList.toggle('can-scroll-start', max > 2 && sl > 2);
+            el.classList.toggle('can-scroll-end', max > 2 && max - sl > 2);
+        }
+        function _bindWideFade(el) {
+            _syncWideFade(el);
+            if (el._wideFade) return;
+            el._wideFade = true;
+            el.addEventListener('scroll', function () { _syncWideFade(el); }, { passive: true });
         }
         function _fitStepChunks(ink) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
             ink.querySelectorAll('.steps-chunk').forEach(function (c) {
                 var box = c.closest('.steps-details-in'), room = box ? box.clientWidth - 12 : ink.clientWidth, w = c.scrollWidth;
-                if (!room || room < 40 || w <= room + 1) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
-                c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
-                if (c.scrollWidth > room + 1) c.classList.add('is-wide');
+                if (!room || room < 40) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
+                if (w > room + 1) {
+                    c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
+                    if (c.scrollWidth > room + 1) c.classList.add('is-wide');
+                }
+                if (c.classList.contains('is-wide')) _bindWideFade(c);
             });
+            var item = ink.closest('.steps-item');
+            if (item) item.querySelectorAll(':scope > .steps-horner-wrap').forEach(_bindWideFade);
         }
         function _setStepsHow(how, n, open) { // [EN] „Pokaż, jak · 2 kroki” / „Zwiń”
             var m10 = n % 10, m100 = n % 100;
