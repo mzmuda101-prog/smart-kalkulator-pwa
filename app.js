@@ -7670,8 +7670,8 @@
         }
         function _fitStepChunks(ink) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
             ink.querySelectorAll('.steps-chunk').forEach(function (c) {
-                var room = ink.clientWidth, w = c.scrollWidth;
-                if (!room || w <= room + 1) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
+                var box = c.closest('.steps-details-in'), room = box ? box.clientWidth - 12 : ink.clientWidth, w = c.scrollWidth;
+                if (!room || room < 40 || w <= room + 1) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
                 c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
                 if (c.scrollWidth > room + 1) c.classList.add('is-wide');
             });
@@ -7719,7 +7719,7 @@
                 var math = document.createElement('div');
                 math.className = 'steps-math';
                 if (step.linkColor) math.dataset.linkColor = step.linkColor; // [EN] ciągłość koloru z poprzedniego kroku (js/step-focus.js)
-                var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆⟪⟫]/g, '').replace(/^↳\d+ /gm, ''); // [EN] czytnik dostaje też szczegóły (zawsze dostępne)
+                var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g, '').replace(/^↳\d+ /gm, ''); // [EN] czytnik dostaje też szczegóły (zawsze dostępne)
                 var sr = _stepsEl('span', 'steps-sr', plain); // [EN] czytnik czyta zapis, rysunek jest aria-hidden
                 var ink = _stepsEl('span', 'steps-ink', plain);
                 ink.setAttribute('aria-hidden', 'true');
@@ -7747,7 +7747,7 @@
                 }
                 // [EN] klawiatura: niewidoczny przycisk na każdy fragment ⟪…⟫ (fokus obrysowuje fragment, Enter rozwija)
                 (String(step.math).match(/⟪[^⟫]*⟫/g) || []).forEach(function (frag, k) {
-                    var db = _stepsEl('button', 'steps-detail-sr', 'Szczegóły: ' + frag.slice(1, -1).replace(/[⦃⦄⦅⦆⟦⟧]/g, ''));
+                    var db = _stepsEl('button', 'steps-detail-sr', 'Szczegóły: ' + frag.slice(1, -1).replace(/[⦃⦄⦅⦆⦇⦈⟦⟧]/g, ''));
                     db.type = 'button'; db.dataset.n = String(k + 1);
                     db.setAttribute('aria-expanded', 'false');
                     db.addEventListener('click', function () { _toggleStepDetail(li, db.dataset.n); });
@@ -7864,7 +7864,7 @@
                         parts.forEach(function (tex) { // [EN] kawałek na „=”: długi krok zawija się jak na kartce
                             if (tex.indexOf('\n↳') === 0) { // [EN] linia szczegółów: zwinięty blok pod fragmentem ⟪…⟫
                                 var n = tex.slice(2);
-                                if (openN !== n) { if (openN) html += '</span></span>'; html += '<span class="steps-details" data-for="' + n + '"><span class="steps-details-in">'; openN = n; }
+                                if (openN !== n) { if (openN) html += '</span></span>'; html += '<span class="steps-details" data-for="' + n + '"><span class="steps-details-in">'; openN = n; return; }
                                 html += BR; return;
                             }
                             if (tex === '\n') { if (openN) { html += '</span></span>'; openN = null; } html += BR; return; } // [EN] x₁ i x₂ w osobnych liniach

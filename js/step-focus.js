@@ -7,7 +7,7 @@
 (function () {
     'use strict';
     /** @typedef {{label: string, math: string, sub?: boolean, focus?: {n: number, where?: string, whole?: boolean}, linkColor?: 'formula'|'a'|'b', formula?: any}} Step */
-    const MARKS = /[⟦⟧⦃⦄⦅⦆⟪⟫]/g;
+    const MARKS = /[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g;
     /** @param {string} s */
     const strip = (s) => s.replace(MARKS, '');
 
@@ -167,8 +167,8 @@
             while ((idx = first.indexOf(open, idx)) >= 0) {
                 let d = 0, j = idx;
                 for (; j < first.length; j++) {
-                    if ('([⟦⟨⦃⦅⟪'.includes(first[j])) d++;
-                    else if (')]⟧⟩⦄⦆⟫'.includes(first[j]) && --d === 0) break;
+                    if ('([⟦⟨⦃⦅⦇⟪'.includes(first[j])) d++;
+                    else if (')]⟧⟩⦄⦆⦈⟫'.includes(first[j]) && --d === 0) break;
                 }
                 if (j < first.length) {
                     const text = first.slice(idx + 1, j);

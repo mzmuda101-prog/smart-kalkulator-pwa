@@ -239,9 +239,9 @@
     const SEPS = [[', więc ', ',\\ \\text{więc}\\ '], [' lub ', '\\quad\\text{lub}\\quad '], [':  ', ':\\quad '],
         [': ', ':\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '],
         [' ✓', '\\ \\checkmark']];
-    // ⦃…⦄ i ⦅…⦆ = para kolorów a/b: ten sam fragment w kolejnych krokach (iloczyn → jego wynik); bez stukania
+    // ⦃…⦄, ⦅…⦆ i ⦇…⦈ = kolory a/b/c: ten sam fragment w kolejnych krokach (iloczyn → wynik, 3 pierwiastki); bez stukania
     // ⟪n|…⟫ = fragment ze szczegółami nr n (spec 2026-11-30-interaktywnosc-krokow; numer nadaje stepToLatex)
-    const OPEN = '([⟦⟨⦃⦅⟪', CLOSE = ')]⟧⟩⦄⦆⟫';
+    const OPEN = '([⟦⟨⦃⦅⦇⟪', CLOSE = ')]⟧⟩⦄⦆⦈⟫';
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', 'ₙ': 'n', 'ₖ': 'k' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
@@ -367,12 +367,12 @@
         let s = '', i = 0;
         while (i < p.length) {
             const c = p[i];
-            if (c === '⦃' || c === '⦅') {
-                const j = p.indexOf(c === '⦃' ? '⦄' : '⦆', i), body = j > 0 ? p.slice(i + 1, j) : '', sign = /^[−+] /.exec(body);
+            if (c === '⦃' || c === '⦅' || c === '⦇') {
+                const j = p.indexOf(c === '⦃' ? '⦄' : c === '⦅' ? '⦆' : '⦈', i), body = j > 0 ? p.slice(i + 1, j) : '', sign = /^[−+] /.exec(body);
                 const inner = j > 0 ? pairTex(sign ? body.slice(2) : body, fid) : null;
                 if (inner == null) return null;
                 if (sign) s += sign[0][0] === '−' ? '-' : '+'; // znak przed kolorem: w środku grupy MathLive gubi odstępy działania
-                s += hold('\\htmlData{pair=' + (c === '⦃' ? 'a' : 'b') + '}{' + inner + '}'); i = j + 1; continue;
+                s += hold('\\htmlData{pair=' + (c === '⦃' ? 'a' : c === '⦅' ? 'b' : 'c') + '}{' + inner + '}'); i = j + 1; continue;
             }
             if (c === '⟪') { // fragment ze szczegółami: klikalny (data-detail), szczegóły w liniach ↳n
                 const m = /^⟪(\d+)\|/.exec(p.slice(i)); let d = 0, j = i;
@@ -448,7 +448,7 @@
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
                 try { t = pieceTex(part, fid || ''); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
-                const body = t != null ? t : textTex(part.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⟫]/g, ''));
+                const body = t != null ? t : textTex(part.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟫]/g, ''));
                 // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
                 const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';
                 if (punct) out[out.length - 1] += punct === ':' ? '{:}' : punct; // {:} — dwukropek bez odstępów relacji

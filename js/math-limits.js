@@ -392,12 +392,12 @@
      * Bez miejsca na ⟪⟫ wiersz staje zwyczajnie zaraz pod tą linią.
      */
     function attachRows(math) {
-        var norm = function (s) { return s.replace(/[⟦⟧⦃⦄⦅⦆⟪⟫\s]/g, ''); };
+        var norm = function (s) { return s.replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫\s]/g, ''); };
         var W = /[\w.,²³⁴⁵⁶⁷⁸⁹]/;
-        var spot = function (t, y) { // [EN] poza ⟦⟧ ⟪⟫ ⦃⦄ ⦅⦆ i nie w środku liczby / wyrazu (2√(…) wolno, 12500 w 112500 nie)
+        var spot = function (t, y) { // [EN] poza ⟦⟧ ⟪⟫ ⦃⦄ ⦅⦆ ⦇⦈ i nie w środku liczby / wyrazu (2√(…) wolno, 12500 w 112500 nie)
             for (var from = 0, at; (at = t.indexOf(y, from)) >= 0; from = at + 1) {
                 var pre = t.slice(0, at), post = t.slice(at + y.length);
-                var open = (pre.match(/[⟦⟪⦃⦅]/g) || []).length - (pre.match(/[⟧⟫⦄⦆]/g) || []).length;
+                var open = (pre.match(/[⟦⟪⦃⦅⦇]/g) || []).length - (pre.match(/[⟧⟫⦄⦆⦈]/g) || []).length;
                 if (!open && !(W.test(pre.slice(-1)) && W.test(y[0])) && !(W.test(post[0] || '') && W.test(y.slice(-1)))) return at;
             }
             return -1;
@@ -1338,22 +1338,16 @@
                 e[0].fs.forEach(function (f, j) { if (j !== hit.idx) R0 = C.cMul(R0, C.cPow(C.atomExpr(f.b), f.e)); });
                 var r0 = C.show(R0), r0W = R0.length > 1 ? '(' + r0 + ')' : r0; // [EN] −(x − 5) bez dodatkowego nawiasu
                 numT = r0 === '1' ? grp(S) : r0 === '−1' ? '−' + grp(S) : r0W + grp(S);
-                // [EN] długie pierwiastki (4f: √(4n + 5√n)) — nazwane a i b jak w dymku, żeby linie mieściły się na telefonie
+                // [EN] prawdziwe pierwiastki (bez skrótów a, b); przy długich dwa stałe kolory pomagają wzrokowi (zrzut Mateusza 2026-12-02)
                 var aS = C.show(pair.A), bS = C.show(pair.B), H0 = limHead(v, t);
-                if (aS.length + bS.length >= 18) {
-                    // [EN] a i b w dwóch kolorach par (zrzut Mateusza 2026-11-30): od razu widać, który pierwiastek jest którym
-                    var A_ = '⦃a⦄', B_ = '⦅b⦆', nm = (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(' + A_ + ' + ' + B_ + ')';
-                    // [EN] interaktywność (spec 2026-11-30): łańcuch mnożenia przez sprzężenie schowany pod ⟪wynikiem⟫
-                    line(log, 'Mnożymy przez sprzężenie', A_ + ' = ⦃' + aS + '⦄,  ' + B_ + ' = ⦅' + bS + '⦆\n'
-                        + H0 + r0W + '/(' + A_ + ' − ' + B_ + ') = ' + H0 + '⟪' + nm + '/(' + A_ + '² − ' + B_ + '²)⟫\n'
-                        + '↳1 ' + r0W + '/(' + A_ + ' − ' + B_ + ') · (' + A_ + ' + ' + B_ + ')/(' + A_ + ' + ' + B_ + ') = ' + nm + '/((' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ')) = ' + nm + '/(' + A_ + '² − ' + B_ + '²)\n'
-                        + '↳1 (' + A_ + ' − ' + B_ + ')(' + A_ + ' + ' + B_ + ') = ' + A_ + '² − ' + B_ + '²,  ' + A_ + '² − ' + B_ + '² = ' + raw + '\n'
-                        // [EN] czynnik przed ułamkiem (√n/(a − b)) zostaje także w postaci z pierwiastkami (słaby uczeń 2026-11-30: g025, g107)
-                        + '= ' + H0 + (r0 === '1' ? '' : r0 === '−1' ? '−' : r0W) + '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)/(⟦' + raw + '⟧)', CONJ_FORMULA[k]);
-                    if (log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
-                } else line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dText + ')⟫ = ' + H0 + numT + '/(⟦' + raw + '⟧)\n'
-                    + '↳1 ' + r0W + '/(' + dText + ') · ' + grp(S) + '/' + grp(S) + ' = ' + numT + '/((' + dText + ')' + grp(S) + ')\n'
-                    + '↳1 (' + dText + ')' + grp(S) + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami
+                var tint = aS.length + bS.length >= 18 && dText === aS + ' − ' + bS;
+                var dC = tint ? '⦃' + aS + '⦄ − ⦅' + bS + '⦆' : dText;
+                var sC = tint ? '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)' : grp(S);
+                var nmC = r0 === '1' ? sC : r0 === '−1' ? '−' + sC : r0W + sC;
+                line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dC + ')⟫ = ' + H0 + nmC + '/(⟦' + raw + '⟧)\n'
+                    + '↳1 ' + r0W + '/(' + dC + ') · ' + sC + '/' + sC + ' = ' + nmC + '/((' + dC + ')' + sC + ')\n'
+                    + '↳1 (' + dC + ')' + sC + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami
+                if (tint && log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
             } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n↳1 ' + dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S)
                 + '\n↳1 (' + dText + ')' + grp(S) + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
             else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
@@ -1785,26 +1779,33 @@
             var AB = asAtom(C.cAdd(A, B)), BC = asAtom(C.cAdd(B, Cc)), AC = asAtom(C.cAdd(A, Cc));
             var sg = K.eq(p.sign, ONE) ? '' : K.eq(p.sign, K.neg(ONE)) ? '−' : K.fmt(p.sign) + ' · ';
             var dS = d.length > 1 ? '(' + C.show(d) + ')' : C.show(d), H = limHead(v, t) + sg;
-            // [EN] S172 (słaby uczeń): pierwiastki nazwane a, b, c; każdy licznik i wspólny mianownik z rachunkiem
+            // [EN] prawdziwe pierwiastki wszędzie w trzech stałych kolorach (bez liter a, b, c — zrzut Mateusza 2026-12-02)
+            var cA = '⦃' + sA + '⦄', cB = '⦅' + sB + '⦆', cC = '⦇' + sC + '⦈';
+            var ab = '(' + cA + ' + ' + cB + ')', bc = '(' + cB + ' + ' + cC + ')', caP = '(' + cC + ' + ' + cA + ')';
             var minus = function (x, y) { // (x) − (y) = x − y₁ − y₂ … = wynik
                 var open = C.showInner(x) + y.map(function (q) { var t1 = C.show(C.cNeg([q])); return t1[0] === '−' ? ' − ' + t1.slice(1) : ' + ' + t1; }).join('');
                 return '(' + C.showInner(x) + ') − (' + C.showInner(y) + ') = ' + open + ' = ' + C.show(fold(C.expandExpr(C.cSub(x, y))));
             };
-            var names = 'a = ' + sA + ',  b = ' + sB + ',  c = ' + sC;
-            line(log, 'Grupujemy w dwie różnice', names + '\na − 2b + c = (a − b) − (b − c)\n' + H + '[(a − b) − (b − c)]');
+            var numAB = '(' + C.showInner(p.a) + ') − (' + C.showInner(p.b) + ')';
+            var numBC = '(' + C.showInner(p.b) + ') − (' + C.showInner(p.c) + ')';
+            var numCA = '(' + C.showInner(p.c) + ') − (' + C.showInner(p.a) + ')';
+            line(log, 'Grupujemy w dwie różnice', H + '[(' + cA + ' − ' + cB + ') − (' + cB + ' − ' + cC + ')]');
             // [EN] interaktywność: rachunek każdego ułamka schowany pod ⟪nim⟫ (spec 2026-11-30-interaktywnosc-krokow)
-            line(log, 'Mnożymy przez sprzężenie', H + '[⟪' + dS + '/(a + b)⟫ − ⟪' + dS + '/(b + c)⟫]\n'
-                + '↳1 a − b = (a − b)(a + b)/(a + b) = (a² − b²)/(a + b)\n↳1 a² − b² = ' + minus(p.a, p.b) + '\n'
-                + '↳2 b − c = (b − c)(b + c)/(b + c) = (b² − c²)/(b + c)\n↳2 b² − c² = ' + minus(p.b, p.c), 'sprzezenie');
-            line(log, 'Sprowadzamy do wspólnego mianownika', H + '[' + dS + '/(a + b) − ' + dS + '/(b + c)] = ' + H + '⟪' + dS + '(c − a)/((a + b)(b + c))⟫\n'
-                + '↳1 ' + dS + '/(a + b) − ' + dS + '/(b + c) = ' + dS + '(b + c)/((a + b)(b + c)) − ' + dS + '(a + b)/((a + b)(b + c))\n'
-                + '↳1 = ' + dS + '(b + c − (a + b))/((a + b)(b + c)) = ' + dS + '(b + c − a − b)/((a + b)(b + c)) = ' + dS + '(c − a)/((a + b)(b + c))');
+            line(log, 'Mnożymy przez sprzężenie', H + '[⟪' + dS + '/' + ab + '⟫ − ⟪' + dS + '/' + bc + '⟫]\n'
+                + '↳1 ' + cA + ' − ' + cB + ' = (' + cA + ' − ' + cB + ')' + ab + '/' + ab + ' = (' + numAB + ')/' + ab + '\n'
+                + '↳1 ' + minus(p.a, p.b) + '\n'
+                + '↳2 ' + cB + ' − ' + cC + ' = (' + cB + ' − ' + cC + ')' + bc + '/' + bc + ' = (' + numBC + ')/' + bc + '\n'
+                + '↳2 ' + minus(p.b, p.c), 'sprzezenie');
+            line(log, 'Sprowadzamy do wspólnego mianownika', H + '[' + dS + '/' + ab + ' − ' + dS + '/' + bc + '] = ' + H + '⟪' + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ')⟫\n'
+                + '↳1 ' + dS + '/' + ab + ' − ' + dS + '/' + bc + ' = ' + dS + bc + '/(' + ab + bc + ') − ' + dS + ab + '/(' + ab + bc + ')\n'
+                + '↳1 = ' + dS + '(' + cB + ' + ' + cC + ' − ' + ab + ')/(' + ab + bc + ')\n'
+                + '↳1 = ' + dS + '(' + cB + ' + ' + cC + ' − ' + cA + ' − ' + cB + ')/(' + ab + bc + ') = ' + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ')');
             var out = fold(C.cMul(C.cMul(C.num(p.sign), C.cMul(asAtom(d), asAtom(ca))), C.cPow(C.cMul(C.cMul(AB, BC), AC), K.neg(ONE))));
             var caS = C.show(ca), prod = C.show(fold(C.expandExpr(C.cMul(d, ca))));
-            line(log, 'Mnożymy przez sprzężenie', H + dS + '(c − a)/((a + b)(b + c)) = ' + H + '⟪' + prod + '/((a + b)(b + c)(c + a))⟫\n'
-                + '↳1 c − a = (c − a)(c + a)/(c + a) = (c² − a²)/(c + a)\n↳1 c² − a² = ' + minus(p.c, p.a) + '\n'
-                + '↳1 ' + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + ' = ' + prod + '\n'
-                + '= ' + limOf(v, t, out), 'sprzezenie');
+            line(log, 'Mnożymy przez sprzężenie', H + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ') = ' + H + '⟪' + prod + '/(' + ab + bc + caP + ')⟫\n'
+                + '↳1 ' + cC + ' − ' + cA + ' = (' + cC + ' − ' + cA + ')' + caP + '/' + caP + ' = (' + numCA + ')/' + caP + '\n'
+                + '↳1 ' + minus(p.c, p.a) + '\n'
+                + '↳1 ' + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + ' = ' + prod, 'sprzezenie');
             return limitOf(out, v, t, log, depth);
         }
     };

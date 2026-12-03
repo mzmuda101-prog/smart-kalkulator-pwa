@@ -391,6 +391,19 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   const b1 = await d1.evaluate((el) => getComputedStyle(el).borderBottomColor);
   const b2 = await d2.evaluate((el) => getComputedStyle(el).borderBottomColor);
   expect(b1).not.toBe(b2);
+  // trzy pierwiastki mają 3 różne kolory bez skrótów a+b / b+c, a rozwinięte linie ↳2 łamią się w osobnych wierszach
+  const s3 = stepItem(page, 'Mnożymy przez sprzężenie').first();
+  await expect(s3.locator('.steps-sr')).not.toContainText(/a \+ b|b \+ c/);
+  const colors = await Promise.all(['a', 'b', 'c'].map((p) => s3.locator(`[data-pair="${p}"]`).first().evaluate((el) => getComputedStyle(el).color)));
+  expect(new Set(colors).size).toBe(3);
+  await d2.click();
+  const det2 = s3.locator('.steps-details[data-for="2"] .steps-details-in');
+  await expect(s3.locator('.steps-details[data-for="2"]')).toHaveClass(/is-open/);
+  const rowTops = await det2.locator('> .steps-br').evaluateAll((brs) => brs.map((br) => Math.round(br.getBoundingClientRect().top)));
+  expect(rowTops.length).toBeGreaterThanOrEqual(1);
+  const firstTop = await det2.locator('> .steps-chunk').first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  const lastTop = await det2.locator('> .steps-chunk').last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(lastTop).toBeGreaterThan(firstTop);
 });
 
 test('warianty: rządek w miejscu rozwidlenia podmienia kroki poniżej, wyżej nic się nie zmienia', async ({ page }) => {

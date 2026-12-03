@@ -39,7 +39,7 @@ Dla każdego kroku odtwórz go ołówkiem, używając wyłącznie: poprzedniego 
 dymku i tabelki. Wypisz każdy rachunek, który musiałbyś zrobić w głowie. Więcej niż jedno proste działanie
 naraz to SKOK.
 
-## Sześć reguł, które muszą wychwycić braki
+## Siedem reguł, które muszą wychwycić braki
 
 1. Każdy krok, który oblicza wyrażenie, pokazuje je z wstawionymi liczbami, potem wartości częściowe, dopiero wynik.
    Wynik wymagający co najmniej 2 działań, podany jako sama końcowa liczba, to SKOK.
@@ -90,12 +90,18 @@ naraz to SKOK.
      (redukcja wyrazów podobnych, wymnażanie licznika, wciąganie liczby do nawiasu) w oderwaniu od reszty wyrażenia,
      albo sytuację, w której krok główny używa uproszczonego wyniku, którego nie widać na końcu jego podkroków.
 
+7. **Prawdziwe wyrażenia zamiast skrótów literowych.** W głównych równaniach (np. pod `lim`, w ułamkach) piszemy
+   prawdziwe pierwiastki, tak jak na kartce, a wzrokowi pomagają stałe kolory (`⦃…⦄`, `⦅…⦆`, `⦇…⦈`).
+   - **Źle:** podstawianie `a = √(…)`, `b = √(…)`, `c = √(…)` i liczenie dalej na `2n³/(a + b) − 2n³/(b + c)`.
+   - **Dobrze:** pełne pierwiastki w stałych kolorach przez całe zadanie; stuknięcie w ułamek rozwija rachunek.
+   - Zgłaszaj jako `kontekst` każde miejsce, gdzie równanie w kroku zastępuje długie pierwiastki literami `a, b, c`.
+
 ## Kategorie
 
 - `skok` : rachunek zrobiony w głowie, którego nie widać na ekranie.
 - `dlaczego-falszywe` : zdanie „dlaczego” jest nieprawdziwe, nie pasuje do kroku, powtarza oczywiste UI albo nic nie mówi.
 - `zargon` : pojęcie lub skrót, którego uczeń nie zna i którego nic nie tłumaczy.
-- `kontekst` : nie wiem, którą część zadania zmienia krok, część zadania znika z ekranu, albo rachunek jest rozczłonkowany bez podsumowania (reguły 3–6).
+- `kontekst` : nie wiem, którą część zadania zmienia krok, część zadania znika z ekranu, rachunek jest rozczłonkowany albo używa skrótów literowych zamiast wyrażeń (reguły 3–7).
 - `nieczytelne` : zapis trudny do odczytania (zbyt gęsty, niejasne kolory lub ramki, dziwny układ).
 - `interaktywnosc` : lekkie stuknięcie pokazałoby rachunek albo wyjaśnienie, bez chowania czegoś ważnego.
   Dziś stukalne są: `⟦…⟧` (dymek ze wzorem), `⟪…⟫` (przerywana linia → linie `↳n`) oraz kolorowy kawałek

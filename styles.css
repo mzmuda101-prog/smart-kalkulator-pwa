@@ -25,6 +25,7 @@
             --primary: #2563eb;
             --pair-a: #7c3aed; /* na białym 5,7:1 */
             --pair-b: #0f766e; /* na białym 5,5:1 */
+            --pair-c: #b45309; /* na białym 5,0:1 */
             --primary-hover: #1d4ed8;
             --primary-light: #dbeafe;
             --bg: #f1f5f9;
@@ -124,6 +125,7 @@
             --primary: #4f8df9;
             --pair-a: #c4b5fd;
             --pair-b: #5eead4;
+            --pair-c: #fbbf24;
             --primary-hover: #6ba2fb;
             --primary-light: rgba(79, 141, 249, 0.18);
             --bg: #0e1217;
@@ -2405,6 +2407,7 @@
         /* [PL] para kolorów: ten sam fragment w kolejnych krokach; w kroku z „Pokaż, jak” (.has-how) stukalny */
         .steps-ink [data-pair="a"] { color: var(--pair-a); }
         .steps-ink [data-pair="b"] { color: var(--pair-b); }
+        .steps-ink [data-pair="c"] { color: var(--pair-c); }
         .steps-ink [data-formula] { color: var(--primary); cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
         .steps-math.is-open .steps-ink [data-formula] { background: var(--primary-light); }
         .steps-math:has(.steps-formula-sr:focus-visible) .steps-ink [data-formula] { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -6627,9 +6630,9 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 .steps-ink .ML__mfrac [data-detail] { display: inline; padding: 0 4px; border: 1px dashed color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 65%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 6%, transparent); }
 .steps-ink .ML__mfrac [data-detail].is-open { border-style: solid; background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 13%, transparent); }
 @media (hover: hover) and (pointer: fine) { .steps-ink [data-detail]:hover { background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 8%, transparent); } }
-.steps-details { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 200ms ease-out, opacity 200ms ease-out; opacity: 0; }
+.steps-details { flex-basis: 100%; min-inline-size: 0; max-inline-size: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 200ms ease-out, opacity 200ms ease-out; opacity: 0; }
 .steps-details.is-open { grid-template-rows: 1fr; opacity: 1; }
-.steps-details-in { overflow: hidden; min-block-size: 0; display: block; padding-inline-start: 12px; border-inline-start: 2px solid color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 38%, transparent); }
+.steps-details-in { overflow: hidden; min-block-size: 0; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; row-gap: 8px; padding-inline-start: 12px; border-inline-start: 2px solid color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 38%, transparent); }
 .steps-math:has([data-detail="2"]) [data-detail="1"],
 .steps-math:has([data-detail="2"]) .steps-details[data-for="1"] { --detail-color: var(--pair-a); }
 .steps-math:has([data-detail="2"]) [data-detail="2"],

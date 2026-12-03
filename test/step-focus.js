@@ -109,7 +109,7 @@ t('bramka coś sprawdza', () => assert.ok(tasks > 150 && groups > 200, tasks + '
 // ma być szczegółem ↳ pod linią, która Y używa. Wszystkie działy. Wyjątki: sprawdzenie i odpowiedź z natury kończą się znaną wartością,
 // a przepisanie równania ma po prawej tę samą stronę.
 const OK_LATE = /^(Sprawdzenie|Odpowiedź|Zapisuję obie strony)/;
-const norm = (/** @type {string} */ x) => x.replace(/[⟦⟧⦃⦄⦅⦆⟪⟫\s]/g, '');
+const norm = (/** @type {string} */ x) => x.replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫\s]/g, '');
 const late = [];
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
@@ -162,12 +162,31 @@ t('wspólny mianownik: cały uproszczony licznik bez gubienia drugiego składnik
         if (!r || !r.explain) continue;
         for (const m of r.explain.methods || [r.explain]) for (const s of m.steps) {
             if (!SPLIT_TIDY.test(s.label)) continue;
-            const hasLim = String(s.math).split('\n').some((l) => !/^↳/.test(l) && /^(lim\(|→)/.test(l.replace(/[⟦⟧⦃⦄⦅⦆⟪⟫]/g, '')));
+            const hasLim = String(s.math).split('\n').some((l) => !/^↳/.test(l) && /^(lim\(|→)/.test(l.replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g, '')));
             if (!hasLim) split.push(q + ' :: ' + s.label);
         }
     }
     t('kroki porządkujące bez własnego lim są scalone w poprzedni krok', () => assert.deepStrictEqual(split, []));
 }
+
+// [EN] bramka (zrzut Mateusza 2026-12-02 noc): w głównych równaniach nie wprowadzamy skrótów literowych a, b, c za pierwiastki kwadratowe
+{
+    const alias = [];
+    for (const q of queries) {
+        let r; try { r = S.run(q); } catch { continue; }
+        if (!r || !r.explain || !/^Granica/.test(r.explain.title || '')) continue;
+        for (const m of r.explain.methods || [r.explain]) for (const s of m.steps) {
+            const plain = String(s.math).replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g, '');
+            if (/(^|\n|,  )[a-c] = [^,\n]*√/.test(plain)) alias.push(q + ' :: ' + s.label);
+        }
+    }
+    t('granice nie podstawiają liter a, b, c za pierwiastki kwadratowe', () => assert.deepStrictEqual(alias, []));
+}
+t('zrzut 2026-12-02 noc: trzy pierwiastki wszędzie w 3 kolorach bez a, b, c', () => {
+    const st = S.run('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))').explain.steps;
+    assert.ok(!st.some((s) => /\ba\s*[+−]\s*b\b|\bb\s*[+−]\s*c\b/.test(s.math)), 'brak liter a+b / b+c');
+    assert.ok(st[1].math.includes('⦃√(4n⁴ + 5n³)⦄') && st[1].math.includes('⦅√(4n⁴ + 3n³)⦆') && st[1].math.includes('⦇√(4n⁴ + n³)⦈'), st[1].math);
+});
 
 // [EN] kroki z ⟪szczegółami⟫ rysują się wzorem, nie tekstem (log₄⟪(…)⟫ parser oddawał jako tekst — 2026-12-02)
 {
