@@ -463,18 +463,6 @@
                         this._entries.set(key, entry);
                         secEl.insertBefore(entry.el, cursor);
                         enteringNow.push(entry);
-                        if (animate && entry.isDigit && entry.strip) {
-                            // [EN] Krótki, spójny obrót nowej cyfry (±2 kroki w kierunku trendu) — bez wiodących zer „001” i przelotu przez „−9 071”
-                            var nextV = Number(entry.value);
-                            var dirIn = trend || 1;
-                            var toIn = dirIn > 0 ? (10 + nextV) : nextV;
-                            var fromIn = toIn - dirIn * 2;
-                            entry.spinning = true;
-                            entry.el.classList.add('is-spinning');
-                            entry.strip.textContent = STRIP_21;
-                            entry.strip.style.transform = 'translate3d(0,' + (-toIn * STEP_EM) + 'em,0)';
-                            spinningNow.push({ entry: entry, fromIdx: fromIn, toIdx: toIn });
-                        }
                     } else {
                         if (animate && entry.flipAnim) {
                             cancelAnim(entry.flipAnim);
@@ -637,8 +625,23 @@
                     anims.push(sAnim);
                 }
             }
+            var enterY = (trend || 1) > 0 ? '0.38em' : '-0.38em';
+            var opInFast = {
+                duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.42)),
+                easing: safeEasing(oCfg.easing || 'ease-out')
+            };
             for (var ei = 0; ei < enteringNow.length; ei++) {
-                anims.push(enteringNow[ei].el.animate([{ opacity: 0 }, { opacity: 1 }], opInTiming));
+                var ent = enteringNow[ei];
+                anims.push(ent.el.animate([{ opacity: 0 }, { opacity: 1 }], opInFast));
+                // [EN] Nowa cyfra wjeżdża 1 glifem bez STRIP_21 i bez maski GPU na klatce 0 — symetryczna lekkość wejścia i wyjścia na iOS
+                if (ent.isDigit && ent.strip && !ent.spinning) {
+                    var eSlide = ent.strip.animate(
+                        [{ transform: 'translate3d(0,' + enterY + ',0)' }, { transform: 'translate3d(0,0,0)' }],
+                        moveTiming
+                    );
+                    ent.spinAnim = eSlide;
+                    anims.push(eSlide);
+                }
             }
             for (var xi = 0; xi < exitingNow.length; xi++) {
                 anims.push(exitingNow[xi].el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
