@@ -1878,8 +1878,8 @@
                 _fkKeysAnim = reduced
                     ? box.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 100, easing: 'ease-out', composite: 'replace' })
                     : box.animate(
-                        [{ transform: 'translate3d(' + (dir * 18) + 'px,0,0)', opacity: 0.35 }, { transform: 'translate3d(0,0,0)', opacity: 1 }],
-                        { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', composite: 'replace' }
+                        [{ transform: 'translate3d(' + (dir * 34) + 'px,0,0)', opacity: 0.6 }, { transform: 'translate3d(0,0,0)', opacity: 1 }],
+                        { duration: 250, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', composite: 'replace' }
                     );
             }
             requestAnimationFrame(function() { fitCalcLayout(); });

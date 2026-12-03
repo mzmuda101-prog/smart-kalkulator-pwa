@@ -5661,7 +5661,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     box-shadow: var(--shadow-sm);
     pointer-events: none;
     z-index: 0;
-    transition: transform 220ms var(--ease-out);
+    transition: transform 250ms var(--ease-out);
     will-change: transform;
 }
 .calc-kb-tab {
