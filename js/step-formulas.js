@@ -1157,6 +1157,83 @@
                 'Skąd nazwa: liczbę stojącą przy niewiadomej nazywamy współczynnikiem.',
             ],
         },
+        'symbol-newtona': {
+            name: 'Symbol Newtona (kombinacje)',
+            tex: '\\binom{n}{k}=\\frac{n!}{k!(n-k)!}',
+            why: 'Liczy, na ile sposobów można wybrać $k$ elementów spośród $n$, gdy kolejność wyboru nie ma znaczenia.',
+            level: 'Liceum, zakres rozszerzony: kombinatoryka',
+            more: [
+                'Przykład: z 5 osób wybieramy 2 do pary. Kolejność nie gra roli (Ania i Jan to ta sama para co Jan i Ania), więc mamy $\\binom{5}{2}=\\frac{5!}{2!\\cdot 3!}=\\frac{5\\cdot 4}{2\\cdot 1}=10$ par.',
+                'Skąd wzór: gdyby kolejność była ważna, pierwszym wyborem byłoby $n$ możliwości, drugim $n-1$, itd., czyli $\\frac{n!}{(n-k)!}$. Każdą tę samą grupę $k$ elementów policzyliśmy jednak $k!$ razy (tyle jest jej ustawień), więc dzielimy przez $k!$.',
+                'Skąd nazwa: liczby $\\binom{n}{k}$ pojawiają się jako współczynniki w dwumianie Newtona $(a+b)^{n}$ i tworzą trójkąt Pascala. Czytamy je „$n$ po $k$”.',
+            ],
+        },
+        wariacje: {
+            name: 'Wariacje bez powtórzeń',
+            tex: 'V_{n}^{k}=\\frac{n!}{(n-k)!}=n\\cdot(n-1)\\cdot\\ldots\\cdot(n-k+1)',
+            why: 'Liczy, na ile sposobów można ustawić w kolejności $k$ różnych elementów wybranych z $n$ dostępnych.',
+            level: 'Liceum: kombinatoryka',
+            more: [
+                'Przykład: na podium (1. i 2. miejsce) spośród 5 biegaczy można stanąć na $V_{5}^{2}=5\\cdot 4=20$ sposobów — kolejność ma znaczenie.',
+                'Skąd wzór: na pierwsze miejsce mamy $n$ kandydatów, na drugie już $n-1$, a na $k$-te zostaje $n-k+1$. To dokładnie skrócone $\\frac{n!}{(n-k)!}$.',
+                'Skąd nazwa: łacińskie „variatio” oznacza odmianę lub zmianę układu — tu liczymy wszystkie odmienne uporządkowane wybory.',
+            ],
+        },
+        permutacje: {
+            name: 'Permutacje',
+            tex: 'P_{n}=n!=1\\cdot 2\\cdot\\ldots\\cdot n',
+            why: 'Liczy wszystkie możliwe kolejności ustawienia $n$ różnych elementów (każdy element występuje raz).',
+            level: 'Liceum: kombinatoryka',
+            more: [
+                'Przykład: 5 książek na półce można ułożyć na $5!=5\\cdot 4\\cdot 3\\cdot 2\\cdot 1=120$ sposobów. Przyjmujemy też $0!=1$.',
+                'Skąd wzór: pierwsze miejsce obsadzamy na $n$ sposobów, drugie na $n-1$, trzecie na $n-2$, aż ostatni element ma już tylko 1 miejsce. Mnożymy te wybory i dostajemy $n!$.',
+                'Skąd nazwa: łacińskie „permutatio” znaczy przestawienie — permutacja to właśnie jedno przestawienie kolejności całego zbioru.',
+            ],
+        },
+        'suma-poteg': {
+            name: 'Suma kolejnych liczb i potęg',
+            tex: '\\sum_{k=1}^{n} k=\\frac{n(n+1)}{2},\\quad \\sum_{k=1}^{n} k^{2}=\\frac{n(n+1)(2n+1)}{6}',
+            why: 'Zamiast dodawać setki składników po kolei, zapisujemy sumę jednym wzorem zależnym tylko od górnej granicy $n$.',
+            level: 'Liceum i studia: ciągi i szeregi',
+            more: [
+                'Przykład: suma liczb od 1 do 100 to $\\frac{100\\cdot 101}{2}=5050$. Dla trzecich potęg działa $\\sum_{k=1}^{n} k^{3}=\\left(\\frac{n(n+1)}{2}\\right)^{2}$.',
+                'Skąd wzór: przy sumie $1+2+\\ldots+n$ łączymy wyrazy w pary z obu końców: $(1+n)+(2+(n-1))+\\ldots$. Każda para daje $n+1$, a par jest $\\frac{n}{2}$, stąd $\\frac{n(n+1)}{2}$.',
+                'Skąd nazwa: znak $\\Sigma$ to wielka grecka litera sigma, pierwsza litera słowa „suma”. Wprowadził go Leonhard Euler w 1755 roku.',
+            ],
+        },
+        'ciag-arytmetyczny': {
+            name: 'Ciąg arytmetyczny',
+            tex: 'a_{n}=a_{1}+(n-1)r,\\quad r=a_{n+1}-a_{n}',
+            why: 'Każdy kolejny wyraz powstaje przez dodanie tej samej liczby $r$ (różnicy ciągu), więc $n$-ty wyraz można policzyć od razu z pierwszego.',
+            level: 'Liceum: ciągi liczbowe',
+            more: [
+                'Przykład: w ciągu $2, 5, 8, 11$ różnica wynosi $r=3$. Dlatego $a_{n}=2+(n-1)\\cdot 3=3n-1$, a piąty wyraz to $11+3=14$.',
+                'Skąd wzór: żeby przejść z $a_{1}$ do $a_{n}$, robimy dokładnie $n-1$ kroków w przód, za każdym razem dodając $r$. Stąd $a_{1}+(n-1)r$.',
+                'Skąd nazwa: każdy wyraz (poza skrajnymi) jest średnią arytmetyczną swoich dwóch sąsiadów: $a_{n}=\\frac{a_{n-1}+a_{n+1}}{2}$.',
+            ],
+        },
+        'ciag-geometryczny': {
+            name: 'Ciąg geometryczny',
+            tex: 'a_{n}=a_{1}\\cdot q^{n-1},\\quad q=\\frac{a_{n+1}}{a_{n}}',
+            why: 'Każdy kolejny wyraz powstaje przez pomnożenie poprzedniego przez tę samą liczbę $q$ (iloraz ciągu).',
+            level: 'Liceum: ciągi liczbowe',
+            more: [
+                'Przykład: w ciągu $3, 6, 12, 24$ iloraz to $q=2$, więc $a_{n}=3\\cdot 2^{n-1}$, a kolejny wyraz wynosi $24\\cdot 2=48$.',
+                'Skąd wzór: od $a_{1}$ do $a_{n}$ mnożymy przez $q$ dokładnie $n-1$ razy, co daje potęgę $q^{n-1}$.',
+                'Skąd nazwa: w ciągu o wyrazach dodatnich każdy wyraz środkowy jest średnią geometryczną sąsiadów: $a_{n}=\\sqrt{a_{n-1}\\cdot a_{n+1}}$.',
+            ],
+        },
+        'ciag-fibonacciego': {
+            name: 'Ciąg rekurencyjny (Fibonacciego)',
+            tex: 'a_{n}=a_{n-1}+a_{n-2}',
+            why: 'Kolejny wyraz nie jest podany wprost od $n$, tylko powstaje jako suma dwóch bezpośrednio poprzednich wyrazów.',
+            level: 'Liceum: ciągi rekurencyjne',
+            more: [
+                'Przykład: dla $1, 1, 2, 3, 5$ mamy $1+1=2$, $1+2=3$, $2+3=5$, więc następny wyraz to $3+5=8$.',
+                'Skąd wzór: taka definicja nazywa się rekurencyjną — żeby policzyć wyraz, sięgasz krok lub dwa wstecz. Dla Fibonacciego istnieje też wzór jawny Bineta ze złotą liczbą $\\frac{1+\\sqrt{5}}{2}$.',
+                'Skąd nazwa: włoski matematyk Leonardo z Pizy, zwany Fibonaccim, opisał ten ciąg w 1202 roku w księdze „Liber Abaci” na przykładzie rozmnażania się królików.',
+            ],
+        },
     };
     // tg, arcsin, arctg: ten sam pomysł co sin u/u, inny wzór w dymku
     for (const [id, fn, name] of [['tgu', '\\operatorname{tg}', 'tg'], ['arcsinu', '\\arcsin', 'arcsin'], ['arctgu', '\\operatorname{arctg}', 'arctg']]) {
@@ -1175,6 +1252,7 @@
         { id: 'funkcje', name: 'Funkcje' },
         { id: 'potegi-log', name: 'Potęgi i logarytmy' },
         { id: 'trygonometria', name: 'Trygonometria' },
+        { id: 'ciagi-kombinatoryka', name: 'Ciągi i kombinatoryka' },
         { id: 'granice', name: 'Granice' },
         { id: 'pochodne', name: 'Pochodne' },
         { id: 'calki', name: 'Całki' },
@@ -1286,6 +1364,13 @@
         'wciaganie-do-nawiasu': ['wyrazenia', 'lp', ['wciąganie liczby do nawiasu', 'ułamek w nawiasie', 'postać iloczynowa'], 'rozłóż 2x^2 - 3x + 1', '(2x − 1)(x − 1)', ['opuszczanie-nawiasow', 'postac-iloczynowa']],
         'znak-ulamka': ['wyrazenia', 'lp', ['minus w ułamku', 'zmiana znaku ułamka', 'minus przed ułamek', 'licznik i mianownik'], 'lim x→5 (x-5)/(3-sqrt(x+4))', '−6', ['skracanie-ulamka', 'sprzezenie', 'obie-strony']],
         'liczba-przy-x': ['rownania', 'lp', ['współczynnik przy x', 'ułamek przy x', 'równanie z ułamkiem'], 'rozwiąż 2x/3 = 4', 'x = 6', ['obie-strony', 'przenoszenie', 'wyrazy-podobne']],
+        'symbol-newtona': ['ciagi-kombinatoryka', 'lr', ['symbol Newtona', 'kombinacje', 'n po k', 'dwumian', 'binom', 'silnia'], 'C(5; 2)', '10', ['wariacje', 'permutacje']],
+        wariacje: ['ciagi-kombinatoryka', 'lp', ['wariacje', 'wariacje bez powtórzeń', 'kolejność ważna', 'kombinatoryka'], 'V(5; 2)', '20', ['permutacje', 'symbol-newtona']],
+        permutacje: ['ciagi-kombinatoryka', 'lp', ['permutacje', 'silnia', 'ustawienia', 'kolejność', 'kombinatoryka'], 'P(5)', '120', ['wariacje', 'symbol-newtona']],
+        'suma-poteg': ['ciagi-kombinatoryka', 'lr', ['suma sigma', 'szereg', 'suma kolejnych liczb', 'suma kwadratów', 'Gauss'], 'Σ(k=1..n) k', 'n(n + 1)/2', ['ciag-arytmetyczny', 'granice-podstawowe']],
+        'ciag-arytmetyczny': ['ciagi-kombinatoryka', 'lp', ['ciąg arytmetyczny', 'różnica ciągu', 'wzór ogólny ciągu', 'kolejny wyraz'], 'ciąg 2; 5; 8; 11', 'aₙ = 3n − 1, kolejny: 14', ['ciag-geometryczny', 'suma-poteg']],
+        'ciag-geometryczny': ['ciagi-kombinatoryka', 'lp', ['ciąg geometryczny', 'iloraz ciągu', 'wzór ogólny ciągu', 'potęga'], 'ciąg 3; 6; 12; 24', 'aₙ = 3 · 2^(n − 1), kolejny: 48', ['ciag-arytmetyczny', 'potega-iloczynu']],
+        'ciag-fibonacciego': ['ciagi-kombinatoryka', 'lp', ['ciąg Fibonacciego', 'rekurencja', 'ciąg rekurencyjny', 'suma dwóch poprzednich'], 'ciąg 1; 1; 2; 3; 5', 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 8', ['ciag-arytmetyczny', 'ciag-geometryczny']],
     };
     for (const [id, [dzial, poziom, keywords, tryExpr, expect, related]] of Object.entries(HANDBOOK)) {
         if (FORMULAS[id]) Object.assign(FORMULAS[id], { dzial: dzial, poziom: poziom, keywords: keywords, try: tryExpr, expect: expect, related: related });
@@ -1408,13 +1493,20 @@
         { re: /^Porządkuję równania$/, id: 'przenoszenie' },
         { re: /^Wyliczam [a-z]$/, id: 'okresowosc' },
         { re: /^Zapisuję ułamek przy x jako liczbę razy x$/, id: 'liczba-przy-x' },
+        { re: /^Kombinacje \(symbol Newtona\)$/, id: 'symbol-newtona' },
+        { re: /^Wariacje bez powtórzeń$/, id: 'wariacje' },
+        { re: /^Permutacje$/, id: 'permutacje' },
+        { re: /^Stosuję wzory na sumy potęg$/, id: 'suma-poteg' },
+        { re: /^Wzór ogólny ciągu arytmetycznego$/, id: 'ciag-arytmetyczny' },
+        { re: /^Wzór ogólny ciągu geometrycznego$/, id: 'ciag-geometryczny' },
+        { re: /^Wzór rekurencyjny ciągu$/, id: 'ciag-fibonacciego' },
     ];
     // Kroki-stwierdzenia: bez dymku z założenia (spec, cel 2). Lista ma być krótka; każde dopisanie z uzasadnieniem.
     // „Granica” bez symbolu nieoznaczonego: krok z symbolem ma już formula „nieoznaczone” od silnika.
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Kombinacje \(symbol Newtona\)|Wariacje bez powtórzeń|Permutacje|Suma szeregu|Rozpisuję składniki sumy|Stosuję wzory na sumy potęg|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu arytmetycznego|Wzór ogólny ciągu geometrycznego|Wzór ogólny ciągu kwadratowego|Wzór rekurencyjny ciągu|Kolejny wyraz ciągu)$/,
+        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

@@ -190,7 +190,7 @@
                 ],
             },
             {
-                title: 'Równania i algebra — krok po kroku', group: 'Równania', keywords: 'matematyka, niewiadoma, funkcja, pochodna, całka, granica, nierówność, układ, szkoła',
+                title: 'Równania i algebra — krok po kroku', group: 'Równania', keywords: 'matematyka, niewiadoma, funkcja, pochodna, całka, granica, nierówność, układ, szkoła, ciąg, sigma, kombinatoryka, newton, permutacje, wariacje, indeks, abs',
                 items: [
                     { prose: 'Wynik ma przycisk <code>Kroki</code>, który otwiera całe rozwiązanie; <code>=</code> wstawia wynik do pola, żeby liczyć dalej; przytrzymane i puszczone <code>=</code> od razu otwiera kroki (w Ustawieniach można to ustawić na stałe). Liczy dokładnie, na ułamkach.' },
                     { syntax: 'rozwiąż równanie', syntaxAlt: 'solve equation', command: 'rozwiąż 3(x - 2) = x + 4', yields: 'x = 5', description: 'liniowe; samo równanie też działa' },
@@ -199,7 +199,7 @@
                     { syntax: 'rozwiąż równanie wymierne', syntaxAlt: 'solve rational equation', command: 'rozwiąż (x + 1)/(x - 2) = 3', yields: 'x = 7/2', description: 'dziedzina, mnożenie przez mianownik, odrzucanie' },
                     { syntax: 'rozwiąż wykładnicze', syntaxAlt: 'solve exponential', command: 'rozwiąż 4^x = 2^(x+3)', yields: 'x = 3', description: 'wspólna podstawa albo logarytm' },
                     { syntax: 'rozwiąż logarytmiczne', syntaxAlt: 'solve logarithmic', command: 'rozwiąż log_3(2x-1) = 2', yields: 'x = 5', description: 'dziedzina i definicja logarytmu' },
-                    { syntax: 'rozwiąż z wartością bezwzględną', syntaxAlt: 'solve absolute value', command: 'rozwiąż |x - 2| < 3', yields: 'x ∈ (−1, 5)', description: 'równania i nierówności z |…|' },
+                    { syntax: 'rozwiąż z wartością bezwzględną', syntaxAlt: 'solve absolute value', command: 'rozwiąż |x - 2| < 3', yields: 'x ∈ (−1, 5)', description: 'równania i nierówności z |…| lub abs(…)' },
                     { syntax: 'rozwiąż z pierwiastkiem', syntaxAlt: 'solve radical', command: 'rozwiąż √(x + 3) = x - 3', yields: 'x = 6', description: 'kwadrat obu stron i odrzucenie fałszywych rozwiązań' },
                     { syntax: 'rozwiąż trygonometryczne', syntaxAlt: 'solve trigonometric', command: 'rozwiąż sin(x) = 1/2', yields: 'x = π/6 + 2kπ lub x = 5π/6 + 2kπ, k ∈ ℤ', description: 'sin, cos, tg z wartością z tablicy; też sin(2x)' },
                     { syntax: 'kroki procent', syntaxAlt: 'percent steps', command: 'kroki 20% z 150', yields: '30', description: 'też kroki 150 + 20%, kroki ile procent 30 z 120' },
@@ -391,18 +391,20 @@
                 ],
             },
             {
-                title: 'Klawiatura i edycja', group: 'Podstawy',
+                title: 'Klawiatura i edycja', group: 'Podstawy', keywords: 'wzory, klawiatura, lupka, kursor, szablony, skróty',
                 items: [
+                    { prose: 'Przełącznik <strong>Wzory / Liczby</strong> otwiera klawiaturę matematyczną z 4 zakładkami (<code>+ − × ÷</code>, <code>f(x) log</code>, <code>sin cos</code>, <code>lim ∫</code>). Przytrzymanie klawisza z kropką lub mini-znakiem w rogu otwiera warianty; strzałki <code>←</code> / <code>→</code> skaczą między pustymi polami <code>□</code>, a <code>abc</code> włącza zwykłą klawiaturę do pisania po polsku.' },
+                    { prose: '<strong>Edycja wprost na rysunku wzoru:</strong> stuknięcie ustawia kursor w tym miejscu; przytrzymanie i przesunięcie palca otwiera <strong>lupkę</strong>. Z potęgi, ułamka, pierwiastka i indeksu dolnego wychodzisz strzałką <code>→</code> albo przesunięciem palca w prawo.' },
                     { prose: '<kbd>Enter</kbd> — oblicz · <kbd>Shift</kbd>+<kbd>Enter</kbd> — nowa linia w polu · <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> — kopiuj wynik.' },
                     { prose: '<kbd>↑</kbd> / <kbd>↓</kbd> w polu — poprzednie / następne działanie z historii (↓ za najnowszym wraca do tego, co było wpisane).' },
                     { prose: '<kbd>Esc</kbd> — wyczyść pole; <kbd>⌘/Ctrl</kbd>+<kbd>Z</kbd> przywraca tekst. <strong>AC</strong> na padzie przy dłuższym działaniu pokazuje w dymku <strong>Cofnij</strong>.' },
                 ],
             },
             {
-                title: 'Zdjęcie wzoru', group: 'Podstawy',
+                title: 'Zdjęcie wzoru', group: 'Podstawy', keywords: 'skaner, aparat, pdf, zdjęcie, ocr',
                 items: [
-                    { prose: 'Kalkulator odczyta wzór z wydruku lub zdjęcia i wstawi go do pola jako działanie.' },
-                    { prose: '1. Stuknij ikonę aparatu w polu. 2. Ustaw ramkę na jednym wzorze. 3. Stuknij <strong>Zrób</strong> (albo <strong>Wybierz zdjęcie lub PDF</strong>). 4. Odczytane działanie trafia do pola: sprawdź je i licz.' },
+                    { prose: 'Kalkulator odczyta wzór z wydruku, zdjęcia lub PDF-a (granice, równania, nierówności, indeksy dolne <code>a_n</code>, dwumian Newtona, sumy <code>Σ</code>) i wstawi go jako działanie.' },
+                    { prose: '1. Stuknij przycisk aparatu w pasku narzędzi. 2. Zrób zdjęcie albo wybierz obraz / plik PDF. 3. Stuknij w konkretny wzór albo dopasuj ramkę i kliknij <strong>Odczytaj</strong>. 4. Odczytane działanie trafia do pola: sprawdź je i licz.' },
                     { prose: 'Model pobiera się raz (52,9 MB, za zgodą). Zdjęcia nie opuszczają telefonu.' },
                 ],
             },

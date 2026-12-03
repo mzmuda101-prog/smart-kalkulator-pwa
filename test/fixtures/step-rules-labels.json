@@ -161,6 +161,9 @@
   "^Grupujemy w dwie różnice$ → sprzezenie": [
     "Grupujemy w dwie różnice"
   ],
+  "^Kombinacje \\(symbol Newtona\\)$ → symbol-newtona": [
+    "Kombinacje (…)"
+  ],
   "^Kwadrat nie może być ujemny$ → pierwiastkowanie-obu-stron": [
     "Kwadrat nie może być ujemny"
   ],
@@ -194,6 +197,9 @@
   ],
   "^Opuszczam nawiasy$ → opuszczanie-nawiasow": [
     "Opuszczam nawiasy"
+  ],
+  "^Permutacje$ → permutacje": [
+    "Permutacje"
   ],
   "^Pierwiastkuję obie strony → pierwiastkowanie-obu-stron": [
     "Pierwiastkuję obie strony (…)"
@@ -266,6 +272,9 @@
   "^Sprowadzamy do wspólnego mianownika$ → wspolny-mianownik": [
     "Sprowadzamy do wspólnego mianownika"
   ],
+  "^Stosuję wzory na sumy potęg$ → suma-poteg": [
+    "Stosuję wzory na sumy potęg"
+  ],
   "^Szukam pierwiastka wśród dzielników( w (liczniku|mianowniku))?$ → bezout": [
     "Szukam pierwiastka wśród dzielników",
     "Szukam pierwiastka wśród dzielników w liczniku",
@@ -274,6 +283,9 @@
   "^Tuż z (lewej|prawej), np\\. [a-z] =  → granica-jednostronna": [
     "Tuż z lewej, np. v = #",
     "Tuż z prawej, np. v = #"
+  ],
+  "^Wariacje bez powtórzeń$ → wariacje": [
+    "Wariacje bez powtórzeń"
   ],
   "^Wartość bezwzględna jest zerem tylko dla zera$ → wartosc-bezwzgledna": [
     "Wartość bezwzględna jest zerem tylko dla zera"
@@ -295,6 +307,15 @@
   ],
   "^Wyłączamy potęgę z każdego wyrazu$ → granica-najwyzsza-potega": [
     "Wyłączamy potęgę z każdego wyrazu"
+  ],
+  "^Wzór ogólny ciągu arytmetycznego$ → ciag-arytmetyczny": [
+    "Wzór ogólny ciągu arytmetycznego"
+  ],
+  "^Wzór ogólny ciągu geometrycznego$ → ciag-geometryczny": [
+    "Wzór ogólny ciągu geometrycznego"
+  ],
+  "^Wzór rekurencyjny ciągu$ → ciag-fibonacciego": [
+    "Wzór rekurencyjny ciągu"
   ],
   "^Zapisujemy podstawę jako 1 \\+ 1\\/aₙ$ → e": [
     "Zapisujemy podstawę jako # + #/aₙ"

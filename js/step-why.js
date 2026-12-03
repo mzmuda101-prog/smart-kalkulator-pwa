@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Kombinacje \(symbol Newtona\)|Wariacje bez powtórzeń|Permutacje|Suma szeregu|Rozpisuję składniki sumy|Stosuję wzory na sumy potęg|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu arytmetycznego|Wzór ogólny ciągu geometrycznego|Wzór ogólny ciągu kwadratowego|Wzór rekurencyjny ciągu|Kolejny wyraz ciągu)$/, ''],
+        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);
@@ -464,6 +464,14 @@
         [/^Wstawiam A i B$/, 'Z policzonymi A i B ułamek rozpada się na dwa proste, z których każdy umiem scałkować.'],
         [/^Rozkład na ułamki proste$/, 'Dzielimy ułamek na prostsze części, z których każdą umiemy scałkować.'],
         [/^Liczę F\(b\) − F\(a\)$/, 'Najpierw górna granica, potem dolna; kolejność jest ważna, bo odejmujemy.'],
+        // ── ciągi i kombinatoryka ──
+        [/^Kombinacje \(symbol Newtona\)$/, 'Wybieramy podzbiór bez patrzenia na kolejność, więc dzielimy jeszcze przez liczbę przestawień wybranych elementów.'],
+        [/^Wariacje bez powtórzeń$/, 'Wybieramy kolejne miejsca bez powtarzania elementów, a kolejność ma tu znaczenie.'],
+        [/^Permutacje$/, 'Ustawiamy wszystkie elementy w szeregu, więc na każde kolejne miejsce zostaje o jeden wybór mniej.'],
+        [/^Stosuję wzory na sumy potęg$/, 'Zamiast sumować każdy wyraz z osobna, zastępujemy sumę potęg gotowym wzorem zależnym od górnej granicy.'],
+        [/^Wzór ogólny ciągu arytmetycznego$/, 'Skoro różnica między sąsiednimi wyrazami jest stała, cały ciąg daje się zapisać jednym liniowym wzorem.'],
+        [/^Wzór ogólny ciągu geometrycznego$/, 'Skoro iloraz kolejnych wyrazów jest stały, każdy wyraz powstaje z pierwszego przez kolejne mnożenia przez iloraz.'],
+        [/^Wzór rekurencyjny ciągu$/, 'Każdy wyraz od trzeciego jest sumą dwóch poprzednich, więc reguła pozwala dopisać dowolną liczbę kolejnych wyrazów.'],
     ];
 
     /**
