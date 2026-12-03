@@ -107,7 +107,9 @@
                daje przyjazny krój offline, bez pobierania; reszta spada na dotychczasowy stack. */
             --font: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             --font-mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
-            --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+            --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+            --transition: 160ms var(--ease-out);
             --safe-bottom: env(safe-area-inset-bottom, 0px);
             --safe-top: env(safe-area-inset-top, 0px);
             --safe-left: env(safe-area-inset-left, 0px);
@@ -1480,8 +1482,8 @@
             font-size: 1.3rem;
             font-weight: 700;
             cursor: pointer;
-            /* [EN] Release 2× szybsze odbicie; press osobno w :active / .is-pressed (~10% szybciej) */
-            transition: transform 0.06s cubic-bezier(0.2, 0, 0.2, 1), box-shadow 0.07s ease-out, background 0.14s ease-out;
+            /* [EN] Release 2× szybsze odbicie; press osobno w :active / .is-pressed (bez paintu box-shadow na 100+/dzień) */
+            transition: transform 60ms var(--ease-out), background-color 140ms ease-out;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1498,8 +1500,8 @@
         /* [EN] Samsung-style press: wciśnięcie + halo za przyciskiem (box-shadow, GPU-friendly) */
         .calc-btn.is-pressed,
         .calc-btn:active {
-            /* [EN] audyt 2026-11-29 (R04/W10): 0,95 zamiast 0,915 i bez filter — filtr malował cały klawisz przy każdym stuknięciu */
-            transition: transform 0.11s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.13s ease-out, background 0.14s ease-out;
+            /* [EN] audyt 2026-11-29 (R04/W10) + v1.07.41: ease-out i bez animowanego box-shadow (0 Paint w locie) */
+            transition: transform 110ms var(--ease-out), background-color 140ms ease-out;
             transform: scale(0.95) translateY(1px);
         }
         /* [EN] Samsung-style press bloom — spawned at pointer coords in app.js */
@@ -1813,7 +1815,7 @@
             cursor: pointer;
             touch-action: pan-y;                 /* pionowy scroll natywny; poziomy gest bierze JS */
             -webkit-tap-highlight-color: transparent;
-            transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: transform 220ms var(--ease-out);
         }
         .history-item.swiping .history-item-content { will-change: transform; }
         .history-item-content:active { background: var(--primary-light); }
@@ -3241,8 +3243,9 @@
             padding: 4px 8px;
             border-radius: var(--radius-sm);
             -webkit-tap-highlight-color: transparent;
+            transition: transform 110ms var(--ease-out), background-color 140ms ease, color 140ms ease;
         }
-        .np-head-btn:active { background: var(--primary-light); color: var(--primary); }
+        .np-head-btn:active { background: var(--primary-light); color: var(--primary); transform: scale(0.94); }
         .np-head-btn.is-on { color: var(--primary); background: var(--primary-light); } /* fold aktywny */
         .np-body {
             position: relative;       /* kotwica dla panelu listy notatek */
@@ -3343,7 +3346,10 @@
             max-height: calc(100dvh - 96px);
             overflow-y: auto;
             overscroll-behavior: contain;
+            transform-origin: calc(100% - 18px) top;
+            transition: opacity 150ms var(--ease-out), transform 170ms var(--ease-out);
         }
+        @starting-style { .np-export-menu:not([hidden]) { opacity: 0; transform: translateY(-4px) scale(0.96); } }
         .np-export-menu[hidden] { display: none; }
         .np-export-menu [role="menuitem"] {
             display: block;
@@ -3390,7 +3396,7 @@
             cursor: pointer;
             touch-action: pan-y;
             -webkit-tap-highlight-color: transparent;
-            transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: transform 220ms var(--ease-out);
         }
         .np-note-item.swiping .np-note-content { will-change: transform; }
         .np-note-content:active { background: var(--primary-light, rgba(37, 99, 235, 0.08)); }
@@ -3447,7 +3453,10 @@
             border-radius: var(--radius);
             background: var(--surface-2, var(--surface));
             overflow: hidden;
+            transform-origin: top right;
+            transition: opacity 150ms var(--ease-out), transform 170ms var(--ease-out);
         }
+        @starting-style { .np-vars-panel:not([hidden]) { opacity: 0; transform: translateY(-4px) scale(0.96); } }
         .np-vars-panel[hidden] { display: none !important; }
         .np-vars-toggle {
             display: flex;
@@ -4080,6 +4089,11 @@
             border-radius: var(--radius);
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
         }
+        .np-ctx-menu:not(.is-selection) {
+            transform-origin: top left;
+            transition: opacity 140ms var(--ease-out), transform 150ms var(--ease-out);
+        }
+        @starting-style { .np-ctx-menu:not(.is-selection):not([hidden]) { opacity: 0; transform: scale(0.95); } }
         .np-ctx-menu.is-selection {
             flex-wrap: nowrap;
             max-width: min(360px, calc(100vw - 16px));
@@ -4441,10 +4455,10 @@
             padding: 7px 12px;
             border-radius: var(--radius-pill);
             cursor: pointer;
-            transition: background-color var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition), opacity var(--transition);
+            transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 110ms var(--ease-out);
             -webkit-tap-highlight-color: transparent;
         }
-        .settings-version-btn:active { background: var(--primary-light); color: var(--primary); border-color: var(--primary); }
+        .settings-version-btn:active { background: var(--primary-light); color: var(--primary); border-color: var(--primary); transform: scale(0.97); }
 
         /* ── Update banner (graceful PWA update) ──────────────────── */
         .update-banner {
@@ -4485,9 +4499,9 @@
             border-radius: var(--radius-pill);
             cursor: pointer;
             -webkit-tap-highlight-color: transparent;
-            transition: background var(--transition);
+            transition: background-color 140ms ease, transform 110ms var(--ease-out);
         }
-        .update-banner-btn:active { background: var(--primary-hover); }
+        .update-banner-btn:active { background: var(--primary-hover); transform: scale(0.97); }
         .update-banner-close {
             flex-shrink: 0;
             border: none;
@@ -4497,7 +4511,9 @@
             cursor: pointer;
             padding: 4px 6px;
             -webkit-tap-highlight-color: transparent;
+            transition: transform 110ms var(--ease-out), opacity 120ms ease;
         }
+        .update-banner-close:active { transform: scale(0.94); opacity: 1; }
 
         /* Schowany dymek nie może być widoczny nigdzie (pomiar pozycji, pusta treść).
            visibility czeka na koniec wysuwania, żeby wyjście dalej było animowane. */
@@ -4591,7 +4607,7 @@
 
             background: rgba(255,255,255,0.04);
 
-            transition: 0.2s;
+            transition: transform 160ms var(--ease-out), background-color 160ms ease;
         }
         @media (hover: hover) { .cheat-item:hover { transform: translateY(-2px); background: rgba(255,255,255,0.07); } }
 
@@ -4605,7 +4621,7 @@
         }
         .help-command {
             cursor: pointer;
-            transition: 0.2s;
+            transition: transform 160ms var(--ease-out), opacity 160ms ease;
         }
 
         /* Tylko z myszą — na dotyku :hover zostaje po stuknięciu i przykład wygląda na „wciśnięty”. */
@@ -6053,7 +6069,10 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
         min-height: 56px; padding: 8px 12px;
         border: none; border-radius: 12px; background: transparent;
         color: var(--text); text-align: left; cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 110ms var(--ease-out), background-color 140ms ease;
     }
+    .tools-sheet-item:active { background: var(--primary-light); transform: scale(0.97); }
     .tools-sheet-item .ui-icon { width: 22px; height: 22px; color: var(--primary); }
     .tools-sheet-item span { display: flex; flex-direction: column; }
     .tools-sheet-item strong { font-size: .95rem; }
@@ -6600,11 +6619,21 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 body.history-open .history-drawer, body.help-open .command-help-drawer { transition-duration: 0.28s; }
 .settings-modal { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease; }
 body.settings-open .settings-modal { transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease; }
-.toast { transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 0.2s; }
-.toast.show { transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 0s; }
+.toast { transition: transform 200ms var(--ease-out), visibility 0s linear 200ms; }
+.toast.show { transition: transform 280ms var(--ease-out), visibility 0s linear 0s; }
+.settings-close, .fs-exit-btn { transition: transform 110ms var(--ease-out), background-color 140ms ease, color 140ms ease; }
+.settings-close:active, .fs-exit-btn:active { transform: scale(0.94); }
+.scanner-torch { transition: transform 110ms var(--ease-out), background-color 140ms ease; }
+.scanner-torch:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) {
     .history-drawer, .command-help-drawer, .settings-modal, .toast,
+    .notepad-modal, .np-list-panel, .update-banner, .history-item-content, .np-note-content,
     body.history-open .history-drawer, body.help-open .command-help-drawer, body.settings-open .settings-modal, .toast.show { transition-duration: 0.01ms; }
+    .cursor-hint, .cursor-hint.is-fading { filter: none !important; transition: opacity 100ms ease !important; }
+    .np-export-menu, .np-vars-panel, .np-ctx-menu:not(.is-selection) { transition: opacity 100ms ease; transform: none; }
+    .np-head-btn:active, .settings-close:active, .fs-exit-btn:active, .scanner-torch:active,
+    .settings-version-btn:active, .update-banner-btn:active, .update-banner-close:active,
+    .tools-sheet-item:active, .cheat-item:hover, .help-command:hover { transform: none; }
 }
 
 /* Fokus pól (audyt 2026-11-29, W20): sama zmiana jasnej ramki miała 1,9:1 — pierścień w kolorze --primary (≥ 3:1). */

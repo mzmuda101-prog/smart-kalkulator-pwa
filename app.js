@@ -6196,7 +6196,7 @@
         }
         function _bindHistorySwipe(li, content) {
             var delBtn = li.querySelector('.history-item-delete');
-            var startX = 0, startY = 0, dragging = false, decided = false, horizontal = false, curX = 0;
+            var startX = 0, startY = 0, lastX = 0, lastT = 0, velX = 0, dragging = false, decided = false, horizontal = false, curX = 0;
             function _openConfirmFromRelease(e) {
                 if (!delBtn || li.classList.contains('confirming')) return;
                 var rect = delBtn.getBoundingClientRect();
@@ -6209,7 +6209,7 @@
             }
             content.addEventListener('pointerdown', function(e) {
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
-                startX = e.clientX; startY = e.clientY;
+                startX = lastX = e.clientX; startY = e.clientY; lastT = performance.now(); velX = 0;
                 dragging = true; decided = false; horizontal = false;
                 curX = li.classList.contains('swiped') ? _HIST_SWIPE_OPEN : 0;
             });
@@ -6230,9 +6230,13 @@
                 }
                 if (!horizontal) return;        // gest pionowy → zostaw natywnemu scrollowi
                 e.preventDefault();
+                var now = performance.now();
+                var dt = now - lastT;
+                if (dt > 0) velX = (e.clientX - lastX) / dt;
+                lastX = e.clientX; lastT = now;
                 var base = li.classList.contains('swiped') ? _HIST_SWIPE_OPEN : 0;
                 var x = base + dx;
-                if (x > 0) x = 0;                                       // tylko w lewo
+                if (x > 0) x = Math.min(18, x * 0.15);                  // delikatny rubber-band przy ciągnięciu w prawo
                 if (x < _HIST_SWIPE_OPEN - 24) x = _HIST_SWIPE_OPEN - 24; // lekki opór za progiem
                 curX = x;
                 _histSetX(content, x, false);
@@ -6243,7 +6247,7 @@
                 if (!horizontal) return;
                 li._swipeHandled = true;                                // zablokuj klik-reuse tuż po swipe
                 setTimeout(function() { li._swipeHandled = false; }, 60);
-                if (curX <= _HIST_SWIPE_OPEN / 2) {
+                if (curX <= _HIST_SWIPE_OPEN / 2 || (curX < -16 && velX < -0.45)) {
                     _histSwipeOpen(li, content, true);
                     if (e) _openConfirmFromRelease(e);                  // [EN] release on „Usuń" = confirm in one gesture
                 } else _histSwipeClose(li, content);
@@ -14897,7 +14901,7 @@
         }
         function _bindNpNoteSwipe(li, content, note) {
             var delBtn = li.querySelector('.np-note-delete');
-            var startX = 0, startY = 0, dragging = false, decided = false, horizontal = false, curX = 0;
+            var startX = 0, startY = 0, lastX = 0, lastT = 0, velX = 0, dragging = false, decided = false, horizontal = false, curX = 0;
             function _openConfirmFromRelease(e) {
                 if (!delBtn || li.classList.contains('confirming')) return;
                 var rect = delBtn.getBoundingClientRect();
@@ -14938,7 +14942,7 @@
             });
             content.addEventListener('pointerdown', function(e) {
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
-                startX = e.clientX; startY = e.clientY;
+                startX = lastX = e.clientX; startY = e.clientY; lastT = performance.now(); velX = 0;
                 dragging = true; decided = false; horizontal = false;
                 curX = li.classList.contains('swiped') ? _NP_NOTE_SWIPE_OPEN : 0;
             });
@@ -14957,9 +14961,13 @@
                 }
                 if (!horizontal) return;
                 e.preventDefault();
+                var now = performance.now();
+                var dt = now - lastT;
+                if (dt > 0) velX = (e.clientX - lastX) / dt;
+                lastX = e.clientX; lastT = now;
                 var base = li.classList.contains('swiped') ? _NP_NOTE_SWIPE_OPEN : 0;
                 var x = base + dx;
-                if (x > 0) x = 0;
+                if (x > 0) x = Math.min(18, x * 0.15);
                 if (x < _NP_NOTE_SWIPE_OPEN - 24) x = _NP_NOTE_SWIPE_OPEN - 24;
                 curX = x;
                 _npNoteSetX(content, x, false);
@@ -14970,7 +14978,7 @@
                 if (!horizontal) return;
                 li._swipeHandled = true;
                 setTimeout(function() { li._swipeHandled = false; }, 60);
-                if (curX <= _NP_NOTE_SWIPE_OPEN / 2) {
+                if (curX <= _NP_NOTE_SWIPE_OPEN / 2 || (curX < -16 && velX < -0.45)) {
                     _npNoteSwipeOpen(li, content, true);
                     if (e) _openConfirmFromRelease(e);
                 } else _npNoteSwipeClose(li, content);
