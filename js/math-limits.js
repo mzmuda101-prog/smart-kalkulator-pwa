@@ -1331,6 +1331,7 @@
             // [EN] różnica w mianowniku (zrzut Mateusza 2026-11-30, 1/(√a − √b)): cały ułamek razy (√a + √b)/(√a + √b), jak w szkole,
             // a nie sam mianownik przerabiany osobno i odwracany „dzieleniem przez ułamek”
             var denW = function (x) { var t0 = C.show(x); return /^[\w.,]+$/.test(t0) ? t0 : '(' + t0 + ')'; }; // [EN] /(8√n), /(−1)
+            var wrapPow = function (t0, p) { return (/^([a-z]|\d+)$/.test(t0) ? t0 : '(' + t0 + ')') + K.sup(String(p)); };
             var inDen = k === 2 && !hit.whole && !hit.up && e[0].fs.every(function (f, j) { return j === hit.idx || f.e.n > 0n; });
             var R0 = null, numT = '';
             if (inDen) {
@@ -1344,16 +1345,20 @@
                 var dC = tint ? '⦃' + aS + '⦄ − ⦅' + bS + '⦆' : dText;
                 var sC = tint ? '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)' : grp(S);
                 var nmC = r0 === '1' ? sC : r0 === '−1' ? '−' + sC : r0W + sC;
+                var aSq = wrapPow(aS, 2), bSq = wrapPow(bS, 2);
+                var sqMid = aSq + ' − ' + bSq !== raw ? ' = ' + (tint ? '⦃' + aSq + '⦄ − ⦅' + bSq + '⦆' : aSq + ' − ' + bSq) : '';
                 line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dC + ')⟫ = ' + H0 + nmC + '/(⟦' + raw + '⟧)\n'
                     + '↳1 ' + r0W + '/(' + dC + ') · ' + sC + '/' + sC + ' = ' + nmC + '/((' + dC + ')' + sC + ')\n'
-                    + '↳1 (' + dC + ')' + sC + ' = ' + raw, { id: CONJ_FORMULA[k], here: tint ? 'a = ⦃' + aS + '⦄, b = ⦅' + bS + '⦆' : 'a = ' + aS + ', b = ' + bS }); // [EN] (a − b)(a + b) = a² − b² z liczbami
+                    + '↳1 (' + dC + ')' + sC + sqMid + ' = ' + raw, { id: CONJ_FORMULA[k], here: tint ? 'a = ⦃' + aS + '⦄, b = ⦅' + bS + '⦆' : 'a = ' + aS + ', b = ' + bS }); // [EN] (a − b)(a + b) = a² − b² z liczbami
             } else if (k === 2) {
                 var a2 = C.show(pair.A), b2 = C.show(pair.B);
                 var t2 = pair.A.length === 1 && pair.B.length === 1 && a2.length + b2.length >= 20 && dText === a2 + ' − ' + b2;
                 var d2 = t2 ? '⦃' + a2 + '⦄ − ⦅' + b2 + '⦆' : dText;
                 var s2 = t2 ? '(⦃' + a2 + '⦄ + ⦅' + b2 + '⦆)' : grp(S);
+                var aSq2 = wrapPow(a2, 2), bSq2 = wrapPow(b2, 2);
+                var sqMid2 = aSq2 + ' − ' + bSq2 !== raw ? ' = ' + (t2 ? '⦃' + aSq2 + '⦄ − ⦅' + bSq2 + '⦆' : aSq2 + ' − ' + bSq2) : '';
                 line(log, 'Mnożymy przez sprzężenie', '⟪' + d2 + '⟫ = (⟦' + raw + '⟧)/' + s2 + '\n↳1 ' + d2 + ' = (' + d2 + ')' + s2 + '/' + s2
-                    + '\n↳1 (' + d2 + ')' + s2 + ' = ' + raw, { id: CONJ_FORMULA[k], here: t2 ? 'a = ⦃' + a2 + '⦄, b = ⦅' + b2 + '⦆' : 'a = ' + a2 + ', b = ' + b2 }); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
+                    + '\n↳1 (' + d2 + ')' + s2 + sqMid2 + ' = ' + raw, { id: CONJ_FORMULA[k], here: t2 ? 'a = ⦃' + a2 + '⦄, b = ⦅' + b2 + '⦆' : 'a = ' + a2 + ', b = ' + b2 }); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
             }
             else { // [EN] a, b i składniki długiego nawiasu w dwóch kolorach par (⦃a⦄, ⦅b⦆), w ↳1 (zrzut Mateusza 2026-12-03)
                 var aT = C.show(pair.A), bT = C.show(pair.B);
@@ -1377,7 +1382,7 @@
                 var abVia = ua && ub ? abPre + '∛(⦃' + grp(ua) + '⦄⦅' + grp(ub) + '⦆) = ' + abPre + '∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
                     .map(function (s1, i1) { return !i1 ? s1 : s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') + ') = ' : '';
                 // [EN] S137: przy ∜ najpierw same a i b wstawione: a²b = (∜(…))² · ∜(…) = √(…) · ∜(…), (2n)³ = 8n³
-                var pw4 = function (x, p, o, cl) { var t = C.show(x), w = /^([a-z]|\d+)$/.test(t) ? t : '(' + t + ')'; return p === 0 ? '' : o + (p === 1 ? t : w + K.sup(String(p))) + cl; };
+                var pw4 = function (x, p, o, cl) { var t = C.show(x); return p === 0 ? '' : o + (p === 1 ? t : wrapPow(t, p)) + cl; };
                 var via4 = function (j) { if (k !== 4) return ''; var t = [pw4(pair.A, k - 1 - j, '⦃', '⦄'), pw4(pair.B, j, '⦅', '⦆')].filter(Boolean).join(' · '), r = C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))); return t.replace(/[⦃⦄⦅⦆\s]/g, '') === r.replace(/\s/g, '') ? '' : t + ' = '; };
                 var termTexts = [];
                 for (var j = 0; j < k; j++) {
@@ -1389,9 +1394,18 @@
                 var mulRule = k === 3
                     ? '⦃a⦄ − ⦅b⦆ = (⦃a⦄ − ⦅b⦆)(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆)/(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆) = (⦃a³⦄ − ⦅b³⦆)/(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆)'
                     : '⦃a⦄ − ⦅b⦆ = (⦃a⦄ − ⦅b⦆)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (⦃a⁴⦄ − ⦅b⁴⦆)/(a³ + a²b + ab² + b³)';
+                // [EN] skąd w liczniku znika ab i skąd znika pierwiastek (uwaga Mateusza 2026-12-03)
+                var numExpand = k === 3
+                    ? '(⦃a⦄ − ⦅b⦆)(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆) = ⦃a³⦄ + ⦃a²⦄⦅b⦆ + ⦃a⦄⦅b²⦆ − ⦃a²⦄⦅b⦆ − ⦃a⦄⦅b²⦆ − ⦅b³⦆ = ⦃a³⦄ − ⦅b³⦆'
+                    : '(⦃a⦄ − ⦅b⦆)(a³ + a²b + ab² + b³) = ⦃a⁴⦄ + a³b + a²b² + ab³ − a³b − a²b² − ab³ − ⦅b⁴⦆ = ⦃a⁴⦄ − ⦅b⁴⦆';
+                var supK = K.sup(String(k));
+                var aKExpr = wrapPow(aT, k), aKVal = C.showInner(Ak), bKExpr = wrapPow(bT, k), bKVal = C.showInner(Bk);
+                var aKLine = '⦃a' + supK + '⦄ = ⦃' + aKExpr + '⦄' + (aKExpr === aKVal ? '' : ' = ⦃' + aKVal + '⦄');
+                var bKLine = '⦅b' + supK + '⦆ = ⦅' + bKExpr + '⦆' + (bKExpr === bKVal ? '' : ' = ⦅' + bKVal + '⦆');
+                var powRows = (abVia || aKLine.length + bKLine.length > 64) ? [aKLine, bKLine] : [aKLine + ',  ' + bKLine];
                 var dC3 = dText === aT + ' − ' + bT ? '⦃' + aT + '⦄ − ⦅' + bT + '⦆' : dText;
                 var denC = '(' + termTexts.join(' + ') + ')';
-                var detRows = [mulRule, '⦃a⦄ = ⦃' + aT + '⦄,  ⦅b⦆ = ⦅' + bT + '⦆'].concat(abVia ? vals : [vals.join(',  ')]).map(function (r1) { return '↳1 ' + r1; });
+                var detRows = [mulRule, numExpand, '⦃a⦄ = ⦃' + aT + '⦄,  ⦅b⦆ = ⦅' + bT + '⦆'].concat(powRows).concat(abVia ? vals : [vals.join(',  ')]).map(function (r1) { return '↳1 ' + r1; });
                 log && log.push({ label: 'Mnożymy przez sprzężenie', math: '⟪' + dC3 + '⟫ = (⟦' + raw + '⟧)/' + denC + '\n' + detRows.join('\n'),
                     formula: { id: CONJ_FORMULA[k], here: 'a = ⦃' + aT + '⦄, b = ⦅' + bT + '⦆' } });
             }

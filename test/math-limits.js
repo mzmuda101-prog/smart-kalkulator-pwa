@@ -806,14 +806,19 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 {
     const st = q => S.run(q).explain.steps;
     const c4 = st('lim x→1 (∜(x+15)-2)/(x-1)').find(x => x.label === 'Mnożymy przez sprzężenie') || {};
-    ok('2a-2 S24: mnożenie przez a³+a²b+ab²+b³ i składniki nawiasu pod ↳1, dymek z a i b w kolorach', (c4.math || '').replace(/[⦃⦄⦅⦆⦇⦈]/g, '').includes('\n↳1 a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)\n↳1 a = ∜(x + 15),  b = 2\n↳1 a³ = (∜(x + 15))³ = (x + 15)^(3/4),  a²b = (∜(x + 15))² · 2 = 2√(x + 15),  ab² = ∜(x + 15) · 2² = 4∜(x + 15),  b³ = 2³ = 8')
+    ok('2a-2 S24: mnożenie przez a³+a²b+ab²+b³, skracanie w liczniku, a⁴/b⁴ i składniki pod ↳1', (c4.math || '').replace(/[⦃⦄⦅⦆⦇⦈]/g, '').includes('\n↳1 a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)\n↳1 (a − b)(a³ + a²b + ab² + b³) = a⁴ + a³b + a²b² + ab³ − a³b − a²b² − ab³ − b⁴ = a⁴ − b⁴\n↳1 a = ∜(x + 15),  b = 2\n↳1 a⁴ = (∜(x + 15))⁴ = x + 15,  b⁴ = 2⁴ = 16\n↳1 a³ = (∜(x + 15))³ = (x + 15)^(3/4),  a²b = (∜(x + 15))² · 2 = 2√(x + 15),  ab² = ∜(x + 15) · 2² = 4∜(x + 15),  b³ = 2³ = 8')
         && (c4.math || '').includes('⦃a⦄ = ⦃∜(x + 15)⦄,  ⦅b⦆ = ⦅2⦆')
         && !!c4.formula && c4.formula.here === 'a = ⦃∜(x + 15)⦄, b = ⦅2⦆', c4);
     const c3 = st('lim n→∞ (∛(27n^3+7n^2)-∛(27n^3+4n^2))').find(x => x.label === 'Mnożymy przez sprzężenie') || {};
-    ok('2a-2 S24: ∛ kolory a/b w głównym kroku, w ↳1 i w dymku', (c3.math || '').includes('⦃∛(27n³ + 7n²)⦄ − ⦅∛(27n³ + 4n²)⦆')
+    ok('2a-2 S24: ∛ kolory a/b, wymnożenie licznika i a³/b³ w ↳1 i w dymku', (c3.math || '').includes('⦃∛(27n³ + 7n²)⦄ − ⦅∛(27n³ + 4n²)⦆')
+        && (c3.math || '').includes('(⦃a⦄ − ⦅b⦆)(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆) = ⦃a³⦄ + ⦃a²⦄⦅b⦆ + ⦃a⦄⦅b²⦆ − ⦃a²⦄⦅b⦆ − ⦃a⦄⦅b²⦆ − ⦅b³⦆ = ⦃a³⦄ − ⦅b³⦆')
+        && (c3.math || '').includes('⦃a³⦄ = ⦃(∛(27n³ + 7n²))³⦄ = ⦃27n³ + 7n²⦄')
+        && (c3.math || '').includes('⦅b³⦆ = ⦅(∛(27n³ + 4n²))³⦆ = ⦅27n³ + 4n²⦆')
         && (c3.math || '').includes('⦃a⦄ = ⦃∛(27n³ + 7n²)⦄,  ⦅b⦆ = ⦅∛(27n³ + 4n²)⦆')
         && (c3.math || '').includes('⦃a²⦄ = ') && (c3.math || '').includes('⦃a⦄⦅b⦆ = ') && (c3.math || '').includes('⦅b²⦆ = ')
         && !!c3.formula && c3.formula.here === 'a = ⦃∛(27n³ + 7n²)⦄, b = ⦅∛(27n³ + 4n²)⦆', c3);
+    const c2 = st('lim x→5 (sqrt(x+4)-3)/(x-5)').find(x => x.label === 'Mnożymy przez sprzężenie') || {};
+    ok('2a-2 S24: √ pokazuje (√…)² − b² przed uproszczeniem w ↳1', plain(c2.math || '').includes('(√(x + 4) − 3)(√(x + 4) + 3) = (√(x + 4))² − 3² = x + 4 − 9'), c2);
     ok('2a-2 S24: skrócenie (x − 1) nazwane', st('lim x→1 (∜(x+15)-2)/(x-1)').some(x => x.label === 'Skracamy (x − 1)'));
     const last = (st('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))').filter(x => /dążą do 0$/.test(x.label)).pop() || {}).math || '';
     ok('2a-2 S3: ∛4∛16 = ∛64 i 4^(2/3) · 2^(2/3) = 8^(2/3) policzone', last.includes('= 9/(4 + ∛64 + 8^(2/3)) = 9/(4 + 4 + 4) = 9/12 = 3/4'), last);
