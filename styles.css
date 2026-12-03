@@ -2403,18 +2403,18 @@
         /* wygaszanie krawędzi przewijanych wzorów i tabelek (tylko po stronie, w którą realnie jest co przewinąć) */
         .steps-chunk.is-wide.can-scroll-start,
         .steps-horner-wrap.can-scroll-start {
-            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
-            mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
+            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 100%);
         }
         .steps-chunk.is-wide.can-scroll-end,
         .steps-horner-wrap.can-scroll-end {
-            -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
-            mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+            -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
+            mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
         }
         .steps-chunk.is-wide.can-scroll-start.can-scroll-end,
         .steps-horner-wrap.can-scroll-start.can-scroll-end {
-            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
-            mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
         }
         .steps-br { flex-basis: 100%; block-size: 0; } /* nowa linia kroku */
         .steps-ink > .steps-br { margin-block: -2px; } /* osobne równanie: ~18 px (wyraźniej niż zawinięte „=” 11 px, ale zwarto) */
