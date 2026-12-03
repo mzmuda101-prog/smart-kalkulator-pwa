@@ -3752,17 +3752,62 @@
             var disp = calcResult && calcResult.closest('.calc-display');
             return !!(disp && disp.classList.contains('calc-result-wrap'));
         }
+        var _calcMeasureCtx = null;
+        function _parseEmToken(raw, fallback) {
+            var v = parseFloat(raw);
+            return isFinite(v) && v > 0 ? v : fallback;
+        }
         function _measureCalcResultWidth(text, fontSizePx, row, wrapProbe) {
-            if (!calcResult || !row) return 0;
+            if (!calcResult || !row || !text) return 0;
             var cs = getComputedStyle(calcResult);
             var inWrap = _useWrapResultProbe(text, wrapProbe);
+            var curFs = parseFloat(cs.fontSize) || 16;
+            var probeFs = fontSizePx != null ? fontSizePx : curFs;
+            var ls = parseFloat(cs.letterSpacing);
+            var lsEm = isFinite(ls) ? (ls / curFs) : 0;
+            // [EN] Pomiar na 2D canvas: 0 mutacji DOM, 0 innerHTML i 0 wymuszonych reflowów (wcześniej 38× offsetWidth na 1 tap przy ≥18 cyfrach!).
+            if (!_calcMeasureCtx && typeof document !== 'undefined') {
+                try { _calcMeasureCtx = document.createElement('canvas').getContext('2d'); } catch (e) { _calcMeasureCtx = null; }
+            }
+            if (_calcMeasureCtx) {
+                var s = String(text);
+                var ctx = _calcMeasureCtx;
+                ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + probeFs + 'px ' + cs.fontFamily;
+                var lsPx = lsEm * probeFs;
+                var grpEm = _parseEmToken(cs.getPropertyValue('--calc-num-grp-sep'), 0.25);
+                var txtEm = _parseEmToken(cs.getPropertyValue('--calc-txt-sep'), 0.26);
+                var eqEm = _parseEmToken(cs.getPropertyValue('--calc-eq-sep'), 0.08);
+                var total = 0, runStart = -1;
+                var flushRun = function(end) {
+                    if (runStart < 0) return;
+                    var run = s.slice(runStart, end);
+                    total += ctx.measureText(run).width + lsPx * run.length;
+                    runStart = -1;
+                };
+                for (var i = 0; i < s.length; i++) {
+                    var ch = s.charAt(i);
+                    if (ch === '\u00a0') {
+                        flushRun(i);
+                        total += grpEm * probeFs;
+                    } else if (!inWrap && (ch === ' ' || ch === '\u202f')) {
+                        flushRun(i);
+                        var prev = i > 0 ? s.charAt(i - 1) : '';
+                        var next = i < s.length - 1 ? s.charAt(i + 1) : '';
+                        total += ((prev === '=' || next === '=') ? eqEm : txtEm) * probeFs;
+                    } else if (runStart < 0) {
+                        runStart = i;
+                    }
+                }
+                flushRun(s.length);
+                return Math.ceil(total);
+            }
             var probeEl;
             if (inWrap) {
                 if (!_calcFitProbeWrap || !_calcFitProbeWrap.isConnected) {
                     _calcFitProbeWrap = document.createElement('div');
                     _calcFitProbeWrap.className = 'calc-display calc-result-wrap';
                     _calcFitProbeWrap.setAttribute('aria-hidden', 'true');
-                    _calcFitProbeWrap.style.cssText = 'position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none;';
+                    _calcFitProbeWrap.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none;contain:layout style;';
                     var inner = document.createElement('span');
                     inner.className = 'calc-result-probe';
                     inner.style.whiteSpace = 'nowrap';
@@ -3771,31 +3816,19 @@
                 }
                 probeEl = _calcFitProbeWrap.querySelector('.calc-result-probe');
             } else {
-                if (!_calcFitProbe || !_calcFitProbe.isConnected) { // [EN] renderCalcResult textContent='' orphanuje probe → w=0, brak wrap
+                if (!_calcFitProbe || !_calcFitProbe.isConnected) {
                     _calcFitProbe = document.createElement('span');
                     _calcFitProbe.setAttribute('aria-hidden', 'true');
-                    _calcFitProbe.style.cssText = 'position:absolute;left:-9999px;top:0;opacity:0;white-space:nowrap;pointer-events:none;';
-                    document.body.appendChild(_calcFitProbe); // [EN] poza .calc-result — probe nie psuje textContent
+                    _calcFitProbe.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;white-space:nowrap;pointer-events:none;contain:layout style;';
+                    document.body.appendChild(_calcFitProbe);
                 }
                 probeEl = _calcFitProbe;
             }
-            // [EN] Kopia longhandów, nie `cs.font`: przy tabular-nums skrót `font` jest PUSTY (Chrome i Safari),
-            // więc sonda mierzyła zwykłym krojem strony i zaniżała szerokość o ~15% — stąd wynik za szeroki
-            // przez pierwsze klatki i skok fontu po animacji. letter-spacing w em (CSS: -0.06em), nie w px
-            // z bieżącego rozmiaru — inaczej sonda przy innym rozmiarze liczy zły odstęp.
-            var curFs = parseFloat(cs.fontSize) || 16;
-            var probeFs = fontSizePx != null ? fontSizePx : curFs;
             probeEl.style.fontFamily = cs.fontFamily;
             probeEl.style.fontWeight = cs.fontWeight;
             probeEl.style.fontStyle = cs.fontStyle;
-            probeEl.style.fontStretch = cs.fontStretch;
-            probeEl.style.fontVariantNumeric = cs.fontVariantNumeric;
-            probeEl.style.fontFeatureSettings = cs.fontFeatureSettings;
-            probeEl.style.fontKerning = cs.fontKerning;
             probeEl.style.fontSize = probeFs + 'px';
-            var ls = parseFloat(cs.letterSpacing);
-            probeEl.style.letterSpacing = isFinite(ls) ? ((ls / curFs) + 'em') : cs.letterSpacing;
-            probeEl.style.wordSpacing = cs.wordSpacing;
+            probeEl.style.letterSpacing = isFinite(ls) ? (lsEm + 'em') : cs.letterSpacing;
             if (_needsTightMarkup(text)) probeEl.innerHTML = _htmlTightResult(text);
             else probeEl.textContent = text;
             return probeEl.offsetWidth;
@@ -4002,10 +4035,10 @@
             var best = null, bestW1 = 0; // [EN] maks. cyfr w linii 1 zanim wrap — wynik do prawej krawędzi
             for (var i = 1; i < tokens.length; i++) {
                 var l1 = tokens.slice(0, i).join('\u00a0');
-                var l2 = tokens.slice(i).join('\u00a0');
-                if (_calcResultOverflows(maxW, row, l1, fontSizePx, true, true)) break; // [EN] wrap probe — inline sep w live DOM
-                if (_calcResultOverflows(maxW, row, l2, fontSizePx, true, true)) continue;
                 var w1 = _measureCalcResultWidth(l1, fontSizePx, row, true);
+                if (w1 + _RESULT_PROBE_FUDGE > maxW) break; // [EN] wrap probe — inline sep w live DOM
+                var l2 = tokens.slice(i).join('\u00a0');
+                if (_calcResultOverflows(maxW, row, l2, fontSizePx, true, true)) continue;
                 if (w1 >= bestW1) { bestW1 = w1; best = [l1, l2]; }
             }
             if (best) return best;
@@ -4083,9 +4116,17 @@
         // [EN] Zawsze sonda JEDNEJ linii i ten sam margines co decyzja w _resolveResultLayout — inaczej
         // stan „złamany” mierzy szerzej (pełne spacje) i decyzja przełącza się 1↔2 co przebieg (pętla fit).
         function _largestLineFitPx(maxW, floorPx, basePx, line, row) {
-            if (!_calcResultOverflows(maxW, row, line, basePx, true, false)) return basePx;
-            var lo = floorPx, hi = basePx, best = floorPx;
-            while (hi - lo > 0.1) { // [EN] 0,1 px — późniejszy sync (+0,5 px) nie ma czego „dopompować” (skok po 250 ms)
+            var wBase = _measureCalcResultWidth(line, basePx, row, false);
+            if (wBase + _RESULT_PROBE_FUDGE <= maxW) return basePx;
+            // [EN] Proporcjonalny skok (szerokość ∝ fontSize) zawęża bisekcję z 9 do 2–3 wywołań sondy!
+            var avail = Math.max(1, maxW - _RESULT_PROBE_FUDGE);
+            var est = wBase > 0 ? (basePx * avail / wBase) : floorPx;
+            var lo = Math.max(floorPx, Math.min(basePx, est - 1.2));
+            var hi = Math.max(lo, Math.min(basePx, est + 1.2));
+            if (lo > floorPx && _calcResultOverflows(maxW, row, line, lo, true, false)) lo = floorPx;
+            if (hi < basePx && !_calcResultOverflows(maxW, row, line, hi, true, false)) hi = basePx;
+            var best = lo;
+            while (hi - lo > 0.15) {
                 var mid = (lo + hi) / 2;
                 if (_calcResultOverflows(maxW, row, line, mid, true, false)) hi = mid;
                 else { best = mid; lo = mid; }
@@ -4165,7 +4206,6 @@
             var line = _joinCalcResultFlat(flat);
             var maxLines = _resultMaxLines();
             var liveWrap = (_calcResultWrapLines || 1) > 1;
-            calcResult.style.removeProperty('font-size');
             if (!liveWrap && !_resultAnimActive()) { // [EN] nowrap reset w trakcie wrap anim psuje calcCharInWrap
                 _calcResultWrapLines = 1;
                 _syncResultWhiteSpace();
@@ -4197,9 +4237,19 @@
                 return { targetMarkup: line, wrapLines: 1, fontPx: fsFallback };
             }
             var fsMulti = fsWrap;
-            if (_linesOverflow(maxW, row, wrapped, fsWrap)) { // [EN] obie linie za szerokie nawet przy foncie wysokości → mniejszy, PRZED malowaniem
-                var lo = floorPx, hi = fsWrap; fsMulti = floorPx;
-                while (hi - lo > 0.1) {
+            var maxLineW = 0;
+            for (var wi = 0; wi < wrapped.length; wi++) {
+                var ww = _measureCalcResultWidth(wrapped[wi], fsWrap, row, true);
+                if (ww > maxLineW) maxLineW = ww;
+            }
+            if (maxLineW + _RESULT_PROBE_FUDGE > maxW) { // [EN] obie linie za szerokie nawet przy foncie wysokości → proporcjonalny skok + krótka bisekcja
+                var estM = maxLineW > 0 ? (fsWrap * Math.max(1, maxW - _RESULT_PROBE_FUDGE) / maxLineW) : floorPx;
+                var lo = Math.max(floorPx, Math.min(fsWrap, estM - 1.2));
+                var hi = Math.max(lo, Math.min(fsWrap, estM + 1.2));
+                if (lo > floorPx && _linesOverflow(maxW, row, wrapped, lo)) lo = floorPx;
+                if (hi < fsWrap && !_linesOverflow(maxW, row, wrapped, hi)) hi = fsWrap;
+                fsMulti = lo;
+                while (hi - lo > 0.15) {
                     var mid = (lo + hi) / 2;
                     if (_linesOverflow(maxW, row, wrapped, mid)) hi = mid; else { fsMulti = mid; lo = mid; }
                 }
