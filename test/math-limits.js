@@ -10,7 +10,7 @@ let L = null;
 try { L = require(path.join(__dirname, '..', 'js', 'math-limits.js')); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 const ZESTAW = require('./limits-zestaw.json');
 // [EN] treść kroku bez znaczników szczegółów: wiersz-uzasadnienie bywa szczegółem ↳n pod ⟪użytym wynikiem⟫ (2026-12-02)
-const plain = (/** @type {string} */ m) => m.replace(/^↳\d+ /gm, '').replace(/[⟪⟫]/g, '');
+const plain = (/** @type {string} */ m) => m.replace(/^↳\d+ /gm, '').replace(/[⟪⟫⦃⦄⦅⦆⦇⦈]/g, '');
 
 const MIN_COVERED = 47; // [EN] ≥ 80% z 58 (spec 5.7, etap 1)
 const NOPE = 'Jeszcze tego nie rozwiążę';
@@ -479,12 +479,12 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     { const st = S.run('lim x→0 (x-tan(x))/x^3').explain.steps.map(x => x.math);
       ok('S166: x − tg x — minus przy wspólnym mianowniku', st.includes('1 − 1/cos²(x) = −(1/cos²(x) − 1) = −(1 − cos²(x))/cos²(x) = (cos²(x) − 1)/cos²(x)'), st);
       ok('S166: x − tg x — trójka z mianownika jawnie', st.some(x => x.startsWith('(cos²(x) − 1)/(3x² · cos²(x)) = ((cos²(x) − 1)/3)/(x² · cos²(x))\n')), st); }
-    { const st = S.run('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))').explain.steps.map(x => x.math);
+    { const st = S.run('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))').explain.steps.map(x => plain(x.math));
       ok('S166: ab z ∛4 wymnożone', st.some(x => x.includes('ab = ∛4∛((8n³ + 5n²)(2n³ − n²)) = ∛4∛(16n⁶ − 8n⁵ + 10n⁵ − 5n⁴) = ∛4∛(16n⁶ + 2n⁵ − 5n⁴)')), st); }
     { const a = S.run('lim x→-∞ (sqrt(8x^2+x)-sqrt(8x^2-5x))').explain.steps.map(x => x.math).join('\n'), b = S.run('lim x→-∞ sqrt(2-7x)/sqrt(8-15x)').explain.methods.map(m => m.steps.map(x => x.math).join('\n')).join('\n');
       ok('S142: −6/(4√2) = −3/(2√2) = −3√2/(2√2 · √2) = −3√2/4', a.includes('−6/(4√2) = −(2 · 3)/(2 · 2√2) = −3/(2√2) = −3/(2√2) · √2/√2 = −3√2/(2√2 · √2) = −3√2/4'), a);
       ok('S142: 7√15/(15√7) z usuwaniem niewymierności', b.includes('7√15/(15√7) = 7√15 · √7/(15√7 · √7) = 7√15 · √7/(15 · 7)'), b); }
-    { const st = S.run('lim n→∞ (∜(n^4+7n^3)-∜(n^4-n^3))').explain.steps.map(x => x.math).join('\n');
+    { const st = S.run('lim n→∞ (∜(n^4+7n^3)-∜(n^4-n^3))').explain.steps.map(x => plain(x.math)).join('\n');
       ok('S137: ∜ — a²b = (∜(…))² · ∜(…) = √(…) · ∜(…)', st.includes('a²b = (∜(n⁴ + 7n³))² · ∜(n⁴ − n³) = √(n⁴ + 7n³) · ∜(n⁴ − n³)'), st); }
     { const st = S.run('lim n→∞ (ln(2n+1)-ln(2n+6))').explain.steps.map(x => x.math);
       ok('S159: ln((2n + 1)/(2n + 6)) przed 2(n + 3)', st.includes('lim(n→∞) ⟦ln((2n + 1)/(2n + 6))⟧ = lim(n→∞) ln((2n + 1)/(2(n + 3)))'), st); }
@@ -806,8 +806,14 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 {
     const st = q => S.run(q).explain.steps;
     const c4 = st('lim x→1 (∜(x+15)-2)/(x-1)').find(x => x.label === 'Mnożymy przez sprzężenie') || {};
-    ok('2a-2 S24: mnożenie przez a³+a²b+ab²+b³ i składniki nawiasu pod ↳1, dymek z a i b', (c4.math || '').includes('\n↳1 a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)\n↳1 a = ∜(x + 15),  b = 2\n↳1 a³ = (∜(x + 15))³ = (x + 15)^(3/4),  a²b = (∜(x + 15))² · 2 = 2√(x + 15),  ab² = ∜(x + 15) · 2² = 4∜(x + 15),  b³ = 2³ = 8')
-        && !!c4.formula && c4.formula.here === 'a = ∜(x + 15), b = 2', c4);
+    ok('2a-2 S24: mnożenie przez a³+a²b+ab²+b³ i składniki nawiasu pod ↳1, dymek z a i b w kolorach', (c4.math || '').replace(/[⦃⦄⦅⦆⦇⦈]/g, '').includes('\n↳1 a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)\n↳1 a = ∜(x + 15),  b = 2\n↳1 a³ = (∜(x + 15))³ = (x + 15)^(3/4),  a²b = (∜(x + 15))² · 2 = 2√(x + 15),  ab² = ∜(x + 15) · 2² = 4∜(x + 15),  b³ = 2³ = 8')
+        && (c4.math || '').includes('⦃a⦄ = ⦃∜(x + 15)⦄,  ⦅b⦆ = ⦅2⦆')
+        && !!c4.formula && c4.formula.here === 'a = ⦃∜(x + 15)⦄, b = ⦅2⦆', c4);
+    const c3 = st('lim n→∞ (∛(27n^3+7n^2)-∛(27n^3+4n^2))').find(x => x.label === 'Mnożymy przez sprzężenie') || {};
+    ok('2a-2 S24: ∛ kolory a/b w głównym kroku, w ↳1 i w dymku', (c3.math || '').includes('⦃∛(27n³ + 7n²)⦄ − ⦅∛(27n³ + 4n²)⦆')
+        && (c3.math || '').includes('⦃a⦄ = ⦃∛(27n³ + 7n²)⦄,  ⦅b⦆ = ⦅∛(27n³ + 4n²)⦆')
+        && (c3.math || '').includes('⦃a²⦄ = ') && (c3.math || '').includes('⦃a⦄⦅b⦆ = ') && (c3.math || '').includes('⦅b²⦆ = ')
+        && !!c3.formula && c3.formula.here === 'a = ⦃∛(27n³ + 7n²)⦄, b = ⦅∛(27n³ + 4n²)⦆', c3);
     ok('2a-2 S24: skrócenie (x − 1) nazwane', st('lim x→1 (∜(x+15)-2)/(x-1)').some(x => x.label === 'Skracamy (x − 1)'));
     const last = (st('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))').filter(x => /dążą do 0$/.test(x.label)).pop() || {}).math || '';
     ok('2a-2 S3: ∛4∛16 = ∛64 i 4^(2/3) · 2^(2/3) = 8^(2/3) policzone', last.includes('= 9/(4 + ∛64 + 8^(2/3)) = 9/(4 + 4 + 4) = 9/12 = 3/4'), last);
@@ -879,7 +885,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 // ── S137, S138, S159 ──
 {
     const W = require(path.join(__dirname, '..', 'js', 'step-why.js'));
-    const st = q => S.run(q).explain.methods ? S.run(q).explain.methods.flatMap(m => m.steps) : S.run(q).explain.steps, ms = q => st(q).flatMap(x => x.math.replace(/[⟪⟫]/g, '').split('\n').map(l => l.replace(/^↳\d+ /, ''))); // [EN] linie szczegółów (↳) liczą się tak samo
+    const st = q => S.run(q).explain.methods ? S.run(q).explain.methods.flatMap(m => m.steps) : S.run(q).explain.steps, ms = q => st(q).flatMap(x => plain(x.math).split('\n').map(l => l.replace(/^↳\d+ /, ''))); // [EN] linie szczegółów (↳) liczą się tak samo
     const why = q => {
         const steps = st(q);
         const i = steps.findIndex(x => x.label === 'Redukujemy wyrazy podobne w liczniku');

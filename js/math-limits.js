@@ -1340,17 +1340,24 @@
                 numT = r0 === '1' ? grp(S) : r0 === '−1' ? '−' + grp(S) : r0W + grp(S);
                 // [EN] prawdziwe pierwiastki (bez skrótów a, b); przy długich dwa stałe kolory pomagają wzrokowi (zrzut Mateusza 2026-12-02)
                 var aS = C.show(pair.A), bS = C.show(pair.B), H0 = limHead(v, t);
-                var tint = aS.length + bS.length >= 18 && dText === aS + ' − ' + bS;
+                var tint = pair.A.length === 1 && pair.B.length === 1 && aS.length + bS.length >= 18 && dText === aS + ' − ' + bS;
                 var dC = tint ? '⦃' + aS + '⦄ − ⦅' + bS + '⦆' : dText;
                 var sC = tint ? '(⦃' + aS + '⦄ + ⦅' + bS + '⦆)' : grp(S);
                 var nmC = r0 === '1' ? sC : r0 === '−1' ? '−' + sC : r0W + sC;
                 line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dC + ')⟫ = ' + H0 + nmC + '/(⟦' + raw + '⟧)\n'
                     + '↳1 ' + r0W + '/(' + dC + ') · ' + sC + '/' + sC + ' = ' + nmC + '/((' + dC + ')' + sC + ')\n'
-                    + '↳1 (' + dC + ')' + sC + ' = ' + raw, { id: CONJ_FORMULA[k], here: 'a = ' + aS + ', b = ' + bS }); // [EN] (a − b)(a + b) = a² − b² z liczbami
-            } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n↳1 ' + dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S)
-                + '\n↳1 (' + dText + ')' + grp(S) + ' = ' + raw, { id: CONJ_FORMULA[k], here: 'a = ' + C.show(pair.A) + ', b = ' + C.show(pair.B) }); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
-            else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
-                var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
+                    + '↳1 (' + dC + ')' + sC + ' = ' + raw, { id: CONJ_FORMULA[k], here: tint ? 'a = ⦃' + aS + '⦄, b = ⦅' + bS + '⦆' : 'a = ' + aS + ', b = ' + bS }); // [EN] (a − b)(a + b) = a² − b² z liczbami
+            } else if (k === 2) {
+                var a2 = C.show(pair.A), b2 = C.show(pair.B);
+                var t2 = pair.A.length === 1 && pair.B.length === 1 && a2.length + b2.length >= 20 && dText === a2 + ' − ' + b2;
+                var d2 = t2 ? '⦃' + a2 + '⦄ − ⦅' + b2 + '⦆' : dText;
+                var s2 = t2 ? '(⦃' + a2 + '⦄ + ⦅' + b2 + '⦆)' : grp(S);
+                line(log, 'Mnożymy przez sprzężenie', '⟪' + d2 + '⟫ = (⟦' + raw + '⟧)/' + s2 + '\n↳1 ' + d2 + ' = (' + d2 + ')' + s2 + '/' + s2
+                    + '\n↳1 (' + d2 + ')' + s2 + ' = ' + raw, { id: CONJ_FORMULA[k], here: t2 ? 'a = ⦃' + a2 + '⦄, b = ⦅' + b2 + '⦆' : 'a = ' + a2 + ', b = ' + b2 }); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
+            }
+            else { // [EN] a, b i składniki długiego nawiasu w dwóch kolorach par (⦃a⦄, ⦅b⦆), w ↳1 (zrzut Mateusza 2026-12-03)
+                var aT = C.show(pair.A), bT = C.show(pair.B);
+                var names = k === 3 ? ['⦃a²⦄', '⦃a⦄⦅b⦆', '⦅b²⦆'] : ['⦃a³⦄', '⦃a²⦄⦅b⦆', '⦃a⦄⦅b²⦆', '⦅b³⦆'];
                 var vals = [];
                 // [EN] S137: ab = ∛((n³ + 8n²)(n³ + 2n²)) = ∛(n⁶ + 2n⁵ + 8n⁵ + 16n⁴) = …, gdy a i b to same pierwiastki z sum
                 // [EN] S166: liczba przed pierwiastkiem (b = ∛4∛(2n³ − n²)) zostaje z przodu: ab = ∛4∛((…)(…)) = ∛4∛(wymnożone)
@@ -1367,18 +1374,26 @@
                 var ca = k === 3 && cubeOf(pair.A), cb = k === 3 && cubeOf(pair.B), abPre = ca && cb ? [ca.pre, cb.pre].filter(Boolean).join(' · ') : '';
                 var ua = k === 3 && under(pair.A), ub = k === 3 && under(pair.B);
                 if (ca && cb && abPre) { ua = ca.s; ub = cb.s; }
-                var abVia = ua && ub ? abPre + '∛(' + grp(ua) + grp(ub) + ') = ' + abPre + '∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
+                var abVia = ua && ub ? abPre + '∛(⦃' + grp(ua) + '⦄⦅' + grp(ub) + '⦆) = ' + abPre + '∛(' + [].concat.apply([], ua.map(function (x) { return ub.map(function (y) { return C.show(fold(C.cMul([x], [y]))); }); }))
                     .map(function (s1, i1) { return !i1 ? s1 : s1[0] === '−' ? ' − ' + s1.slice(1) : ' + ' + s1; }).join('') + ') = ' : '';
                 // [EN] S137: przy ∜ najpierw same a i b wstawione: a²b = (∜(…))² · ∜(…) = √(…) · ∜(…), (2n)³ = 8n³
-                var pw4 = function (x, p) { var t = C.show(x), w = /^([a-z]|\d+)$/.test(t) ? t : '(' + t + ')'; return p === 0 ? '' : p === 1 ? t : w + K.sup(String(p)); };
-                var via4 = function (j) { if (k !== 4) return ''; var t = [pw4(pair.A, k - 1 - j), pw4(pair.B, j)].filter(Boolean).join(' · '), r = C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))); return t.replace(/\s/g, '') === r.replace(/\s/g, '') ? '' : t + ' = '; };
-                for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + via4(j) + (names[j] === 'ab' ? abVia : names[j] === 'a²' && ua && !abPre ? '(∛(' + C.show(ua) + '))² = ' : names[j] === 'b²' && ub && !abPre ? '(∛(' + C.show(ub) + '))² = ' : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
+                var pw4 = function (x, p, o, cl) { var t = C.show(x), w = /^([a-z]|\d+)$/.test(t) ? t : '(' + t + ')'; return p === 0 ? '' : o + (p === 1 ? t : w + K.sup(String(p))) + cl; };
+                var via4 = function (j) { if (k !== 4) return ''; var t = [pw4(pair.A, k - 1 - j, '⦃', '⦄'), pw4(pair.B, j, '⦅', '⦆')].filter(Boolean).join(' · '), r = C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))); return t.replace(/[⦃⦄⦅⦆\s]/g, '') === r.replace(/\s/g, '') ? '' : t + ' = '; };
+                var termTexts = [];
+                for (var j = 0; j < k; j++) {
+                    var resJ = C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j)))));
+                    var resC = j === 0 ? '⦃' + resJ + '⦄' : j === k - 1 ? '⦅' + resJ + '⦆' : resJ;
+                    termTexts.push(resC);
+                    vals.push(names[j] + ' = ' + via4(j) + (j === 1 && k === 3 ? abVia : j === 0 && k === 3 && ua && !abPre ? '⦃(∛(' + C.show(ua) + '))²⦄ = ' : j === 2 && k === 3 && ub && !abPre ? '⦅(∛(' + C.show(ub) + '))²⦆ = ' : '') + resC);
+                }
                 var mulRule = k === 3
-                    ? 'a − b = (a − b)(a² + ab + b²)/(a² + ab + b²) = (a³ − b³)/(a² + ab + b²)'
-                    : 'a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)';
-                var detRows = [mulRule, 'a = ' + aT + ',  b = ' + bT].concat(abVia ? vals : [vals.join(',  ')]).map(function (r1) { return '↳1 ' + r1; });
-                log && log.push({ label: 'Mnożymy przez sprzężenie', math: '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n' + detRows.join('\n'),
-                    formula: { id: CONJ_FORMULA[k], here: 'a = ' + aT + ', b = ' + bT } });
+                    ? '⦃a⦄ − ⦅b⦆ = (⦃a⦄ − ⦅b⦆)(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆)/(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆) = (⦃a³⦄ − ⦅b³⦆)/(⦃a²⦄ + ⦃a⦄⦅b⦆ + ⦅b²⦆)'
+                    : '⦃a⦄ − ⦅b⦆ = (⦃a⦄ − ⦅b⦆)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (⦃a⁴⦄ − ⦅b⁴⦆)/(a³ + a²b + ab² + b³)';
+                var dC3 = dText === aT + ' − ' + bT ? '⦃' + aT + '⦄ − ⦅' + bT + '⦆' : dText;
+                var denC = '(' + termTexts.join(' + ') + ')';
+                var detRows = [mulRule, '⦃a⦄ = ⦃' + aT + '⦄,  ⦅b⦆ = ⦅' + bT + '⦆'].concat(abVia ? vals : [vals.join(',  ')]).map(function (r1) { return '↳1 ' + r1; });
+                log && log.push({ label: 'Mnożymy przez sprzężenie', math: '⟪' + dC3 + '⟫ = (⟦' + raw + '⟧)/' + denC + '\n' + detRows.join('\n'),
+                    formula: { id: CONJ_FORMULA[k], here: 'a = ⦃' + aT + '⦄, b = ⦅' + bT + '⦆' } });
             }
             var topText = C.show(top);
             if (topText !== raw) { // [EN] licznik osobno: 2n + 5 − (2n + 1) = 4, (x + 1)² rozpisane
