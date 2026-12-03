@@ -7733,13 +7733,21 @@
             el.addEventListener('scroll', function () { _syncWideFade(el); }, { passive: true });
         }
         function _fitStepChunks(ink) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
+            var sub = ink.closest('.steps-subbox');
+            if (sub && !sub.classList.contains('is-open')) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
             ink.querySelectorAll('.steps-chunk').forEach(function (c) {
-                var box = c.closest('.steps-details-in'), room = box ? box.clientWidth - 12 : ink.clientWidth, w = c.scrollWidth;
-                if (!room || room < 40) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
-                if (w > room + 1) {
-                    c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
-                    if (c.scrollWidth > room + 1) c.classList.add('is-wide');
+                var det = c.closest('.steps-details');
+                if (det && !det.classList.contains('is-open')) return; // [EN] WebKit przy grid-template-rows:0fr przekłamuje pomiar — dopasujemy przy otwarciu
+                var box = c.closest('.steps-details-in'), room = box ? box.clientWidth - 12 : ink.clientWidth;
+                if (!room || room < 40) return;
+                if (c.dataset.fitW !== String(room)) {
+                    c.dataset.fitW = String(room);
+                    c.style.fontSize = '';
+                    c.classList.remove('is-wide', 'can-scroll-start', 'can-scroll-end');
+                    var w = c.scrollWidth;
+                    if (w > room + 1) c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
                 }
+                if (c.scrollWidth > room + 1) c.classList.add('is-wide');
                 if (c.classList.contains('is-wide')) _bindWideFade(c);
             });
             var item = ink.closest('.steps-item');
@@ -7765,7 +7773,7 @@
             if (!stepsView) return;
             stepsView.querySelectorAll('.steps-item').forEach(function (li) { _toggleStepsHow(li, on); });
             stepsView.querySelectorAll('.steps-item').forEach(function (li) {
-                li.querySelectorAll('.steps-details').forEach(function (box) { _toggleStepDetail(li, box.getAttribute('data-for'), on); });
+                li.querySelectorAll(':scope > .steps-math .steps-details').forEach(function (box) { _toggleStepDetail(li, box.getAttribute('data-for'), on); });
             });
         }
         function renderStepsView(explain) {

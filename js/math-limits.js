@@ -1373,7 +1373,11 @@
                 var pw4 = function (x, p) { var t = C.show(x), w = /^([a-z]|\d+)$/.test(t) ? t : '(' + t + ')'; return p === 0 ? '' : p === 1 ? t : w + K.sup(String(p)); };
                 var via4 = function (j) { if (k !== 4) return ''; var t = [pw4(pair.A, k - 1 - j), pw4(pair.B, j)].filter(Boolean).join(' · '), r = C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))); return t.replace(/\s/g, '') === r.replace(/\s/g, '') ? '' : t + ' = '; };
                 for (var j = 0; j < k; j++) vals.push(names[j] + ' = ' + via4(j) + (names[j] === 'ab' ? abVia : names[j] === 'a²' && ua && !abPre ? '(∛(' + C.show(ua) + '))² = ' : names[j] === 'b²' && ub && !abPre ? '(∛(' + C.show(ub) + '))² = ' : '') + C.show(fold(C.cMul(C.cPow(pair.A, K.R(k - 1 - j)), C.cPow(pair.B, K.R(j))))));
-                log && log.push({ label: 'Mnożymy przez sprzężenie', math: 'a = ' + aT + ',  b = ' + bT + '\n' + vals.join(abVia ? '\n' : ',  ') + '\n' + dText + ' = (⟦' + raw + '⟧)/' + grp(S),
+                var mulRule = k === 3
+                    ? 'a − b = (a − b)(a² + ab + b²)/(a² + ab + b²) = (a³ − b³)/(a² + ab + b²)'
+                    : 'a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)';
+                var detRows = [mulRule, 'a = ' + aT + ',  b = ' + bT].concat(abVia ? vals : [vals.join(',  ')]).map(function (r1) { return '↳1 ' + r1; });
+                log && log.push({ label: 'Mnożymy przez sprzężenie', math: '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n' + detRows.join('\n'),
                     formula: { id: CONJ_FORMULA[k], here: 'a = ' + aT + ', b = ' + bT } });
             }
             var topText = C.show(top);

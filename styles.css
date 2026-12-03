@@ -2476,7 +2476,7 @@
         .steps-pop-here { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--text-secondary); font-size: 0.875rem; }
         .steps-pop-here-ink { color: var(--text); font-size: 1rem; display: inline-flex; flex-wrap: wrap; gap: 6px 16px; max-inline-size: 100%; }
         .steps-pop-here-pair { max-inline-size: 100%; overflow-x: auto; }
-        .steps-tex { white-space: nowrap; }
+        .steps-tex { display: inline-block; white-space: nowrap; }
         .steps-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
         .steps-pop-level { color: var(--text-secondary); font-size: 0.8125rem; }
         .steps-pop-more {
@@ -6640,7 +6640,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 
 /* Szczegóły kroku po kliknięciu w ⟪fragment⟫ (spec 2026-11-30-interaktywnosc-krokow).
    Jeden ⟪…⟫ w kroku bierze kolor osi „Pokaż, jak” (albo --primary); dwa ⟪…⟫ dostają parę kolorów a/b, żeby było widać, który blok jest do którego wyrazu. */
-.steps-ink [data-detail] { display: inline-block; border-bottom: 2px dashed var(--detail-color, var(--how-color, var(--primary))); background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 5%, transparent); cursor: pointer; border-radius: 4px; padding: 0 2px 1px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background-color 150ms ease-out; }
+.steps-ink [data-detail] { display: inline-block; border-bottom: 1px dashed color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 55%, transparent); background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 5%, transparent); cursor: pointer; border-radius: 4px; padding: 0 2px 1px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background-color 150ms ease-out; }
 .steps-ink [data-detail]:active { background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 14%, transparent); }
 .steps-ink [data-detail].is-open { border-bottom-style: solid; }
 /* wewnątrz ułamka podkreślenie wchodziło pod kreskę ułamkową — tam delikatna przerywana obwódka zamiast dolnej kreski */

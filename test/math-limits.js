@@ -806,7 +806,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 {
     const st = q => S.run(q).explain.steps;
     const c4 = st('lim x→1 (∜(x+15)-2)/(x-1)').find(x => x.label === 'Mnożymy przez sprzężenie') || {};
-    ok('2a-2 S24: a, b i składniki nawiasu nazwane, dymek z a i b', (c4.math || '').startsWith('a = ∜(x + 15),  b = 2\na³ = (∜(x + 15))³ = (x + 15)^(3/4),  a²b = (∜(x + 15))² · 2 = 2√(x + 15),  ab² = ∜(x + 15) · 2² = 4∜(x + 15),  b³ = 2³ = 8')
+    ok('2a-2 S24: mnożenie przez a³+a²b+ab²+b³ i składniki nawiasu pod ↳1, dymek z a i b', (c4.math || '').includes('\n↳1 a − b = (a − b)(a³ + a²b + ab² + b³)/(a³ + a²b + ab² + b³) = (a⁴ − b⁴)/(a³ + a²b + ab² + b³)\n↳1 a = ∜(x + 15),  b = 2\n↳1 a³ = (∜(x + 15))³ = (x + 15)^(3/4),  a²b = (∜(x + 15))² · 2 = 2√(x + 15),  ab² = ∜(x + 15) · 2² = 4∜(x + 15),  b³ = 2³ = 8')
         && !!c4.formula && c4.formula.here === 'a = ∜(x + 15), b = 2', c4);
     ok('2a-2 S24: skrócenie (x − 1) nazwane', st('lim x→1 (∜(x+15)-2)/(x-1)').some(x => x.label === 'Skracamy (x − 1)'));
     const last = (st('lim n→∞ (∛(8n^3+5n^2)-∛(8n^3-4n^2))').filter(x => /dążą do 0$/.test(x.label)).pop() || {}).math || '';
