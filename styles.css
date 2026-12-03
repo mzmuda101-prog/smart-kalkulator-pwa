@@ -427,12 +427,14 @@
         @media (max-width: 1023px) {
             .app-header {
                 overflow: hidden;
-                height: var(--header-h, auto);   /* numeryczna wysokość → płynne zwijanie (JS mierzy) */
-                transition: height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-                will-change: height;
+                height: var(--header-h, auto);
             }
             .app-header .header-row {
-                transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+                transition: opacity 150ms ease-out, transform 180ms var(--ease-out);
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .app-header .header-row { transition: opacity 90ms ease; }
+                body.header-collapsed .app-header .header-row { transform: none; }
             }
             .header-grip {
                 display: block;
@@ -2171,6 +2173,28 @@
             transition: opacity 0.2s;
         }
 
+        .command-panel,
+        .section-panel {
+            interpolate-size: allow-keywords;
+        }
+        .command-panel::details-content,
+        .section-panel::details-content {
+            block-size: 0;
+            opacity: 0;
+            overflow: hidden;
+            transition: block-size 220ms var(--ease-out), opacity 180ms ease-out, content-visibility 220ms allow-discrete;
+        }
+        .command-panel[open]::details-content,
+        .section-panel[open]::details-content {
+            block-size: auto;
+            opacity: 1;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .command-panel::details-content,
+            .section-panel::details-content {
+                transition: opacity 120ms ease-out, content-visibility 120ms allow-discrete;
+            }
+        }
         .command-panel {
             border: 1px solid var(--border);
             border-radius: var(--radius);
@@ -5948,7 +5972,7 @@ body.calc-sentence .calc-key-bar.is-floating {
 .np-editor-inner { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
 .np-editor-inner.gutter-hidden { grid-template-columns: minmax(0, 1fr) 0fr; }
 .np-gutter { max-width: 42vw; }
-.np-gutter-row .np-res { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.np-gutter-row .np-res { max-width: 100%; font-size: clamp(0.68rem, 3.2vw, 0.82rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 /* Pusta notatka: wieloliniowy placeholder (mini-ściąga) się mieści, a duże pole łatwo trafić palcem. */
 .np-text:placeholder-shown { min-height: 11em; }
 .np-text::placeholder { white-space: pre-line; }
@@ -6296,16 +6320,16 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
 .np-total-label { flex: 0 0 auto; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
 .np-total-val {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-align: right;
+    white-space: normal;
     border: none;
     background: transparent;
     padding: 4px 8px;
     border-radius: 8px;
     font-family: var(--font);
     font-variant-numeric: tabular-nums;
-    font-size: 1.05rem;
+    font-size: clamp(0.84rem, 3.8vw, 1.05rem);
     font-weight: 750;
     line-height: 1.3;
     color: var(--primary);
@@ -6490,8 +6514,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (hover: hover) { .scanner-page:hover { border-color: var(--primary); } }
 .scanner-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .scanner-empty-text { margin: 0; max-inline-size: 32ch; color: var(--text-secondary); line-height: 1.5; }
-.scanner-frame.is-snapping { transition: left 220ms cubic-bezier(0.23, 1, 0.32, 1), top 220ms cubic-bezier(0.23, 1, 0.32, 1), width 220ms cubic-bezier(0.23, 1, 0.32, 1), height 220ms cubic-bezier(0.23, 1, 0.32, 1); } /* stuknięcie we wzór */
-@media (prefers-reduced-motion: reduce) { .scanner-frame.is-snapping { transition: none; } }
+.scanner-frame.is-snapping { will-change: transform; } /* FLIP na GPU (js/scanner.js snapFrame) — 0 reflowu i 0 paintu 100vmax cienia */
 .scanner-frame {
     position: absolute; box-sizing: border-box; touch-action: none; cursor: move;
     border: 1.5px solid var(--primary); border-radius: 2px; /* cienka na wzrok; chwyt to pola 44 px uchwytów i całe wnętrze */

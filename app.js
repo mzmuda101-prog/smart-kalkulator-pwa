@@ -1365,7 +1365,7 @@
                     fitCalcLayout();
                     fitCalcDisplay();
                 }
-            }, 360);
+            }, 220);
         }
         if (appHeaderEl) {
             measureHeaderH();
@@ -5231,8 +5231,11 @@
             var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
             var free = calcFormula.clientWidth, H = calcFormula.clientHeight;
             if (!w || !h || !free || !H) return;
-            var minS = Math.max(0.5, 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20));
-            var s = Math.max(minS, Math.min(1, Math.max(1, free - 8) / w, H / h));
+            var minW = Math.max(0.5, 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20));
+            // [EN] Szerokie wzory trzymają podłogę 0,5× i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
+            var sW = Math.max(minW, Math.min(1, Math.max(1, free - 8) / w));
+            var sH = Math.max(0.34, Math.min(1, H / h));
+            var s = Math.min(sW, sH);
             ink.style.setProperty('--fx-scale', String(s));
             calcFormula.style.setProperty('--fx-ink-w', Math.ceil(w * s) + 8 + 'px'); // [EN] szerokość do przewijania + miejsce na kreskę za wzorem (bez 4 px skoku)
             // [EN] widoczne miejsce pisania: aktywne okienko □, a bez niego koniec zapisu

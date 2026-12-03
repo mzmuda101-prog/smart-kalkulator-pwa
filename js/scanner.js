@@ -168,6 +168,7 @@
         /** @type {boolean|null} */ stillSharp: null, detected: false, /** @type {any[]} */ stillBuf: [], // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
         /** @type {Array<[number, number, number, number, string]>|null} */ words: null, /** @type {Promise<void>|null} */ wordsReady: null, // słowa strony PDF w px canvasu (etykiety „(f)”)
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
+        /** @type {Animation|null} */ snapAnim: null,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
         /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
         /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined, hintGen: 0,
@@ -988,11 +989,31 @@
         if (st.busy) { st.readId++; clearBusy(u); } // spóźniony wynik poprzedniego stuknięcia jest pomijany w doRead
         doRead(u);
     }
-    /** Ramka dojeżdża do wzoru (~200 ms); bez animacji przy prefers-reduced-motion (CSS). */
+    /** Ramka dojeżdża do wzoru (~200 ms) przez GPU FLIP transform (0 reflowu left/top/width/height); bez animacji przy prefers-reduced-motion. */
     function snapFrame(/** @type {NonNullable<typeof ui>} */ u) {
-        u.frame.classList.add('is-snapping');
+        const before = u.frame.getBoundingClientRect();
         layout(u);
-        clearTimeout(st.snapT); st.snapT = setTimeout(() => u.frame.classList.remove('is-snapping'), 260);
+        clearTimeout(st.snapT);
+        if (st.snapAnim) { try { st.snapAnim.cancel(); } catch (_) {} st.snapAnim = null; }
+        if (reduceMotion() || before.width < 4 || before.height < 4 || typeof u.frame.animate !== 'function') {
+            u.frame.classList.remove('is-snapping');
+            return;
+        }
+        const after = u.frame.getBoundingClientRect();
+        if (after.width < 4 || after.height < 4) return;
+        const dx = before.left - after.left, dy = before.top - after.top;
+        const sx = before.width / after.width, sy = before.height / after.height;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+        u.frame.classList.add('is-snapping');
+        u.frame.style.transformOrigin = 'top left';
+        st.snapAnim = u.frame.animate(
+            [
+                { transform: 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sx.toFixed(4) + ',' + sy.toFixed(4) + ')' },
+                { transform: 'translate3d(0,0,0) scale(1,1)' }
+            ],
+            { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', composite: 'replace' }
+        );
+        st.snapT = setTimeout(() => { u.frame.classList.remove('is-snapping'); st.snapAnim = null; }, 220);
     }
 
     const FIT_MS = 300;
@@ -1015,7 +1036,7 @@
             };
             requestAnimationFrame(step);
         };
-        if (u.frame.classList.contains('is-snapping')) setTimeout(run, 260); else run();
+        if (u.frame.classList.contains('is-snapping')) setTimeout(run, 220); else run();
     }
 
     /** Wspólne wejście dla każdego źródła (zdjęcie, później kamera i PDF). */
