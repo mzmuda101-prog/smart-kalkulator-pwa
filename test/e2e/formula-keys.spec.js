@@ -342,6 +342,13 @@ test('responsywność: brak poziomego przewijania na 320, 375, 768 i 1280 px', a
       expect(info.overflow, `overflow at ${w}x${h} tab=${id}`).toBe(false);
       expect(info.minW, `minW at ${w}x${h} tab=${id}`).toBeGreaterThanOrEqual(44);
       if (w >= 375) expect(info.minH, `minH at ${w}x${h} tab=${id}`).toBeGreaterThanOrEqual(44);
+      if (id === 'basic' && w >= 375) {
+        const wPair = await page.evaluate(() => {
+          const btns = Array.from(document.querySelectorAll('#calcGrid .calc-kb-keys .calc-btn'));
+          return { fnW: btns[0].getBoundingClientRect().width, numW: btns[2].getBoundingClientRect().width };
+        });
+        expect(wPair.numW, `numpad wider than fn cols at ${w}x${h}`).toBeGreaterThan(wPair.fnW + 2);
+      }
     }
   }
 });

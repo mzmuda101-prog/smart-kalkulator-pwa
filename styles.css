@@ -5649,7 +5649,8 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     grid-template-rows: repeat(4, minmax(0, 1fr));
     gap: 5px;
 }
-.calc-kb-keys--cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* Lewe 2 kolumny funkcji lekko węższe (≥ 44 px), dzięki czemu blok cyfr 7–9 i działań po prawej jest szerszy */
+.calc-kb-keys--cols-6 { grid-template-columns: repeat(2, minmax(44px, 0.84fr)) repeat(4, minmax(0, 1fr)); }
 .calc-kb-keys--cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 .calc-grid--wzory .calc-btn {
@@ -5713,6 +5714,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 
 @media (max-width: 360px) {
     .calc-kb-util, .calc-kb-keys { gap: 4px; }
+    .calc-kb-keys--cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .calc-kb-tab { font-size: 0.68rem; }
     .calc-kb-keys--cols-6 .calc-btn--fn .calc-btn-label { font-size: 0.74em; }
     .calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: 0.68em; }
