@@ -209,7 +209,7 @@ window.MateuszCursorHint = (() => {
     // użytkownik preferuje reduced motion, albo dotyk bez jawnego zezwolenia,
     // albo urządzenie z grubym wskaźnikiem (tablet) bez myszy
     function isDisabled(el, pointerType = "") {
-      if (!cursorHint || prefersReducedMotion) return true;
+      if (!cursorHint) return true;
       if (pointerType === "touch") return !allowsTouchHint(el);
       // (pointer: coarse) = ekran dotykowy bez myszy — tam hint myszowy nie ma sensu
       return pointerType !== "mouse" && window.matchMedia("(pointer: coarse)").matches;
@@ -380,6 +380,15 @@ window.MateuszCursorHint = (() => {
       cursorHintTargetX = tx;
       cursorHintTargetY = ty;
 
+      // Przy reduced-motion dymek nadal działa (np. Rozpisz/≈ na telefonie), tylko bez rAF lerpu
+      if (prefersReducedMotion) {
+        if (cursorHintFrame !== null) { window.cancelAnimationFrame(cursorHintFrame); cursorHintFrame = null; }
+        cursorHintX = tx;
+        cursorHintY = ty;
+        cursorHint.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+        return;
+      }
+
       // Nie startuj nowej pętli animacji jeśli już działa
       if (cursorHintFrame !== null) return;
 
@@ -516,7 +525,8 @@ window.MateuszCursorHint = (() => {
       programmaticAnchorEl = null;
       if (!cursorHint) return;
 
-      const slowFade = (useProgFade || (fadingEl && fadingEl.dataset.hintFade !== undefined))
+      const slowFade = !prefersReducedMotion
+        && (useProgFade || (fadingEl && fadingEl.dataset.hintFade !== undefined))
         && cursorHint.classList.contains("is-visible");
 
       if (slowFade) {

@@ -1813,9 +1813,9 @@
             cursor: pointer;
             touch-action: pan-y;                 /* pionowy scroll natywny; poziomy gest bierze JS */
             -webkit-tap-highlight-color: transparent;
-            will-change: transform;
             transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
         }
+        .history-item.swiping .history-item-content { will-change: transform; }
         .history-item-content:active { background: var(--primary-light); }
         /* Przycisk „Usuń" — odsłaniany swipe'em w lewo, wypełnia prawą krawędź wpisu. */
         .history-item-delete {
@@ -2973,9 +2973,12 @@
             max-width: 100%;
         }
         .const-form-row {
-            display: flex;
-            grid-template-columns: 2fr 1fr 1fr;
+            display: grid;
+            grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
             gap: 8px;
+        }
+        @media (max-width: 480px) {
+            .const-form-row { grid-template-columns: 1fr; }
         }
         .const-form input:not([type="checkbox"]) {
             padding: 12px;
@@ -3041,16 +3044,18 @@
             gap: 8px;
             flex-wrap: wrap;
         }
-        .const-item .info { flex: 1; min-width: 120px; }
+        .const-item .info { flex: 1 1 120px; min-width: 0; }
         .const-item .name {
             font-weight: 700;
             font-size: 0.9375rem;
             color: var(--text);
+            overflow-wrap: anywhere;
         }
         .const-item .detail {
             font-size: 0.75rem;
             color: var(--text-muted);
             font-family: var(--font-mono);
+            overflow-wrap: anywhere;
         }
         .const-item .actions {
             display: flex;
@@ -3385,9 +3390,9 @@
             cursor: pointer;
             touch-action: pan-y;
             -webkit-tap-highlight-color: transparent;
-            will-change: transform;
             transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
         }
+        .np-note-item.swiping .np-note-content { will-change: transform; }
         .np-note-content:active { background: var(--primary-light, rgba(37, 99, 235, 0.08)); }
         .np-note-content:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
         .np-note-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; color: var(--text); }
@@ -3503,7 +3508,6 @@
             align-items: start;
             min-height: 100%;
             position: relative;
-            transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
         .np-editor-inner.gutter-hidden { grid-template-columns: minmax(0, 1fr) 0fr; }
         .np-editor-inner.gutter-hidden .np-gutter {
@@ -3550,13 +3554,9 @@
             flex: 0 0 auto;
             overflow: hidden;
             padding: 6px 0;
-            transform: translateX(var(--np-gutter-drag-x, 0px));
-            transition: none;
-            will-change: transform;
+            transition: opacity 160ms var(--nf-ease, cubic-bezier(0.22, 1, 0.36, 1));
         }
-        .np-editor-inner.gutter-drag-preview {
-            --np-gutter-drag-x: 0px;
-        }
+        .np-editor-inner.gutter-drag-preview .np-gutter { will-change: transform; }
         .np-editor-inner.gutter-hidden.gutter-drag-preview .np-gutter {
             position: absolute;
             right: 0;
@@ -3750,7 +3750,6 @@
         .np-gutter-shell, .np-row-shell {
             position: relative;
             background: var(--bg, #fff);
-            will-change: transform;
             height: 100%;
         }
         .np-gutter-row, .np-row {
@@ -4412,6 +4411,7 @@
         }
         .settings-version {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
             gap: 10px;
@@ -4453,8 +4453,10 @@
             bottom: calc(16px + var(--safe-bottom));
             transform: translateX(-50%) translateY(calc(100% + 24px));
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
-            gap: 12px;
+            justify-content: center;
+            gap: 8px 12px;
             max-width: min(94vw, 460px);
             padding: 12px 14px 12px 18px;
             background: var(--text);
@@ -4471,8 +4473,9 @@
             opacity: 1;
             pointer-events: auto;
         }
-        .update-banner-text { font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+        .update-banner-text { flex: 1 1 auto; min-width: 0; font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
         .update-banner-btn {
+            flex-shrink: 0;
             border: none;
             background: var(--primary);
             color: var(--text-on-accent);
@@ -4486,6 +4489,7 @@
         }
         .update-banner-btn:active { background: var(--primary-hover); }
         .update-banner-close {
+            flex-shrink: 0;
             border: none;
             background: transparent;
             color: rgba(255, 255, 255, 0.7);
@@ -4636,24 +4640,17 @@
 
         #helpSearch {
             width: 100%;
-
             padding: 12px 14px;
-
             border-radius: 14px;
-
-            border: 1px solid rgba(255,255,255,0.08);
-
-            background: rgba(255,255,255,0.04);
-
-            color: black;
-
-            font-size: 14px;
-
+            border: 1.5px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-size: 1rem;
             outline: none;
         }
 
         #helpSearch:focus {
-            border-color: #60a5fa;
+            border-color: var(--border-focus);
         }
         
         /* Chip Notatnika przebudowany w trakcie toczenia: animacja kontynuowana (app.js _npChipFlow, --nf-delay < 0). */

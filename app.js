@@ -743,7 +743,12 @@
                     var next = i < s.length - 1 ? s.charAt(i + 1) : '';
                     var cls = (prev === '=' || next === '=') ? 'eq-sep' : 'txt-sep'; // [EN] tighter gap around =
                     out += '<span class="' + cls + '">' + ch + '</span>';
-                } else out += ch;
+                } else if (ch === '&') out += '&amp;';
+                else if (ch === '<') out += '&lt;';
+                else if (ch === '>') out += '&gt;';
+                else if (ch === '"') out += '&quot;';
+                else if (ch === "'") out += '&#39;';
+                else out += ch;
             }
             return out;
         }
@@ -8595,8 +8600,9 @@
             if (window.__calcKeyBarForce) return true; // testy — w przeglądarce bez okna nie ma klawiatury
             return !!vv && window.innerHeight - vv.height > 120;
         }
-        function _placeCalcKeyBar() {
-            if (!calcKeyBar) return;
+        var _keyBarH = 0, _keyBarWatchUntil = 0, _keyBarStableFrames = 0;
+        function _placeCalcKeyBar(refreshH) {
+            if (!calcKeyBar) return false;
             var floating = _calcSentence() && document.activeElement === calcExpr && _calcKeyboardOpen();
             calcKeyBar.classList.toggle('is-floating', floating);
             // Pływający pasek mieszka w <body>: przodek z transform (animacje paneli) robi z siebie
@@ -8606,25 +8612,34 @@
             if (!floating) {
                 if (calcKeyBar.style.transform) calcKeyBar.style.transform = '';
                 _keyBarTop = NaN;
+                _keyBarH = 0;
                 return false;
             }
             var vv = window.visualViewport;
-            var h = calcKeyBar.offsetHeight || 52;
-            var top = vv ? vv.offsetTop + vv.height - h : window.innerHeight - h;
+            if (refreshH || !_keyBarH) _keyBarH = calcKeyBar.offsetHeight || 52;
+            var top = vv ? vv.offsetTop + vv.height - _keyBarH : window.innerHeight - _keyBarH;
             if (top !== _keyBarTop) {
                 _keyBarTop = top;
+                _keyBarStableFrames = 0;
                 calcKeyBar.style.transform = 'translate3d(0,' + Math.round(top) + 'px,0)';
+            } else {
+                _keyBarStableFrames++;
             }
             return true;
         }
         function _watchCalcKeyBar() {
             _keyBarFrame = 0;
-            // Klawiatura wjeżdża animacją, a iOS nie zawsze daje zdarzenie — póki pasek pływa, pilnujemy w rAF.
-            if (_placeCalcKeyBar()) _keyBarFrame = requestAnimationFrame(_watchCalcKeyBar);
+            // [EN] Pilnuj wjazdu klawiatury max 420 ms (lub do 3 stałych klatek) zamiast nieskończonego rAF 60–120 Hz
+            if (!_placeCalcKeyBar(false)) return;
+            if (Date.now() < _keyBarWatchUntil && _keyBarStableFrames < 4) {
+                _keyBarFrame = requestAnimationFrame(_watchCalcKeyBar);
+            }
         }
         function _syncCalcKeyBar() {
             if (_keyBarFrame) { cancelAnimationFrame(_keyBarFrame); _keyBarFrame = 0; }
-            if (_placeCalcKeyBar()) _keyBarFrame = requestAnimationFrame(_watchCalcKeyBar);
+            _keyBarStableFrames = 0;
+            _keyBarWatchUntil = Date.now() + 420;
+            if (_placeCalcKeyBar(true)) _keyBarFrame = requestAnimationFrame(_watchCalcKeyBar);
         }
         function _syncCalcLayoutToggles() {
             var on = _calcSentence();
@@ -8661,8 +8676,11 @@
             calcExpr.addEventListener('focus', function() { setTimeout(_syncCalcKeyBar, 0); });
             calcExpr.addEventListener('blur', function() { setTimeout(_syncCalcKeyBar, 0); });
         }
-        // klawiatura wjeżdża PO focusie — dopiero resize visualViewport mówi, że jest otwarta
-        if (window.visualViewport) window.visualViewport.addEventListener('resize', function() { if (_calcSentence()) _syncCalcKeyBar(); });
+        // klawiatura wjeżdża PO focusie — dopiero resize/scroll visualViewport mówi, że jest otwarta lub przesunięta
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', function() { if (_calcSentence()) _syncCalcKeyBar(); });
+            window.visualViewport.addEventListener('scroll', function() { if (_calcSentence()) _syncCalcKeyBar(); });
+        }
 
         /* ── Faza 3: taśma historii (tryb zdania) ─────────────────────────────────
            Ostatnie obliczenia nad polem, jak w notatniku: najstarsze u góry, najnowsze tuż nad
@@ -12905,9 +12923,10 @@
             npEditorInner.classList.toggle('gutter-drag-preview', !!on);
         }
         function _npSetGutterDragOffset(px) {
-            if (!npEditorInner) return;
+            if (!npGutter) return;
             var v = Math.round(Number(px) || 0);
-            npEditorInner.style.setProperty('--np-gutter-drag-x', v + 'px');
+            // [EN] Bezpośredni transform na .np-gutter (nie dziedziczona zmienna CSS na rodzicu) — 0 przeliczania stylów linii podczas gestu
+            npGutter.style.transform = v ? ('translate3d(' + v + 'px,0,0)') : '';
         }
         function _npMeasureGutterWidth() {
             if (!npGutter) return 96;
