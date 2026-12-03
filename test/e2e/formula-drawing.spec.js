@@ -926,3 +926,36 @@ test('skasowanie „)” w granicy od razu pokazuje brakujący nawias (bez widma
   expect(st.drawn).toBe(false);
   if (st.vis) expect(st.hintTop).toBeGreaterThanOrEqual(st.textBottom - 2);
 });
+
+test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek z kreską po lewej (nie wraca do tekstu)', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, 'Σ(k=1..5) k^2');
+  await expect(formula(page)).toBeVisible();
+  // krok ← od końca aż do poz. 0 — w każdym kroku ma zostać rysunek i kreska
+  await caretAt(page, 4); // przed „1” w dolnej granicy k=1
+  expect(await isDrawn(page)).toBe(true);
+  await util(page, 'left').click();
+  await page.waitForTimeout(120);
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  expect(await isDrawn(page)).toBe(true);
+  const c0 = await caretBox(page);
+  const head = await atBox(page, '0-10');
+  expect(c0).not.toBeNull();
+  expect(head).not.toBeNull();
+  expect(c0.x).toBeLessThanOrEqual(head.l + 2);
+  // krok → z poz. 0 wraca do „1” (poz. 4), nadal w rysunku
+  await util(page, 'right').click();
+  await page.waitForTimeout(120);
+  expect((await selOf(page)).slice(0, 2)).toEqual([4, 4]);
+  expect(await isDrawn(page)).toBe(true);
+  // tak samo dla C(5; 2): poz. 0 zostaje w rysunku
+  await type(page, 'C(5; 2)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 2);
+  await util(page, 'left').click();
+  await page.waitForTimeout(120);
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  expect(await isDrawn(page)).toBe(true);
+  expect(await caretBox(page)).not.toBeNull();
+});

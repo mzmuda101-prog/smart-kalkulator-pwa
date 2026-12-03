@@ -2928,7 +2928,7 @@
         var _calcKnownWordsCache = null;
         var _CALC_FUNC_WORDS = ['sin','cos','tan','asin','acos','atan','sinh','cosh','tanh',
             'cot','csc','sqrt','abs','log','ln','exp','floor','ceil','round','pi','e','x',
-            'sum','suma','min','max','avg','mean',
+            'sum','suma','min','max','avg','mean','mediana','median',
             'sind','cosd','tand','asind','acosd','atand',
             'tg','ctg','arcsin','arccos','arctg','arctan','mod'];
         var _CALC_KEYWORDS = [

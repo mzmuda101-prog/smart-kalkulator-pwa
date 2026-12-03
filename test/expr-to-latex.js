@@ -198,7 +198,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     const LEAF = /^(?:\d+(?:[.,]\d+)?|[a-zA-Z]|π|pi|□|[²³⁴⁵⁶⁷⁸⁹])$/;
     const inputs = ['(546)/(6452)', '(546)/(458(□))', '(□)/(□)', '(2+3', 'lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ ((5n+7)/(5n-8))^n',
         'sin^2(x)+cos(x)^2', '2,5/x', 'sqrt(x^2+1)', '∛(□)', 'abs(x-2)/x', 'pochodna x^2*sin x', 'całka od 0 do 1 x^2 dx',
-        '(8)^(1/(3))', 'lim x→0+ sin x/x', 'x²/2', '1/2n', 'lim x→□ (□)/(□)', 'log_2(8n+1)/n'].concat(ZESTAW.map(z => z.input));
+        '(8)^(1/(3))', 'lim x→0+ sin x/x', 'x²/2', '1/2n', 'lim x→□ (□)/(□)', 'log_2(8n+1)/n',
+        'Σ(k=1..5) k^2', 'Σ(k=□..□) □', 'C(5; 2)', 'C(□; □)', 'V(5; 2)', 'P(5)'].concat(ZESTAW.map(z => z.input));
     let bad = 0;
     for (const q of inputs) {
         const plain = exprToLatex(q, 0), withAt = exprToLatex(q, 0, { at: true });
@@ -229,6 +230,9 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
       ok('at: nagłówek granicy jednym klockiem 0-8 (unit)', t.startsWith('\\htmlData{at=0-8,unit=1}{\\lim_{'), t); }
     ok('at: granica z □ w celu — bez klocka (□ zostaje osobno)', !/unit=1/.test(exprToLatex('lim x→□ (□)/(□)', 0, { at: true }) || ''));
     ok('at: bez { at } bez owijek', !/htmlData\{at=/.test(exprToLatex('(546)/(6452)') || ''));
+    ok('at: Σ(k=1..5) k^2 nagłówek obejmuje poz. 0 (0-10), ciało ma własny zakres', has('Σ(k=1..5) k^2', '0-10') && has('Σ(k=1..5) k^2', '4-5') && has('Σ(k=1..5) k^2', '7-8'));
+    ok('at: Σ(k=□..□) □ nagłówek obejmuje poz. 0 (0-10)', has('Σ(k=□..□) □', '0-10'));
+    ok('at: C(5; 2), V(5; 2), P(5) obejmują poz. 0..koniec', has('C(5; 2)', '0-7') && has('V(5; 2)', '0-7') && has('P(5)', '0-4'));
 }
 
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');

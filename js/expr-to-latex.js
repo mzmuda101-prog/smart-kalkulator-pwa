@@ -185,7 +185,7 @@
         if (!S || !raw || !String(raw).trim()) return null;
         let src = String(raw);
         // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
-        if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
+        if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|nwd|nww|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
         /** @type {string[]} */
         const slotTokens = [];
         /** @type {number[]} */ const slotAt = []; // początki tokenów □ w src
@@ -213,15 +213,20 @@
             // Kombinatoryka: C(n; k) / binom(n; k), V(n; k), P(n)
             const combM = /^\s*(?:(c|binom|v)\s*\(([^;]+);([^)]+)\)|(p)\s*\(([^)]+)\))\s*$/i.exec(s);
             if (combM) {
+                const s0 = at == null ? null : at + (s.length - s.trimStart().length);
+                const e0 = at == null ? null : at + s.trimEnd().length;
+                const wrap = (/** @type {string} */ t) =>
+                    AT && s0 != null && e0 != null && e0 > s0 && t.indexOf('\\htmlData{at=') >= 0
+                        ? '\\htmlData{at=' + AT(s0) + '-' + AT(e0) + '}{' + t + '}' : t;
                 if (combM[4]) {
                     const aStr = combM[5], aAt = at == null ? null : at + s.indexOf('(') + 1;
-                    return 'P_{' + body(aStr, aAt) + '}';
+                    return wrap('P_{' + body(aStr, aAt) + '}');
                 }
                 const fn = combM[1].toLowerCase(), aStr = combM[2], bStr = combM[3];
                 const open = s.indexOf('('), semi = s.indexOf(';', open);
                 const aTex = body(aStr, at == null ? null : at + open + 1);
                 const bTex = body(bStr, at == null ? null : at + semi + 1);
-                return fn === 'v' ? 'V_{' + aTex + '}^{' + bTex + '}' : '\\binom{' + aTex + '}{' + bTex + '}';
+                return wrap(fn === 'v' ? 'V_{' + aTex + '}^{' + bTex + '}' : '\\binom{' + aTex + '}{' + bTex + '}');
             }
             // Suma sigma: Σ(k=a..b) wyrażenie
             const sigM = /^\s*(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/i.exec(s);
@@ -231,7 +236,11 @@
                 const loAt = at == null ? null : at + eqI + 1 + (s.slice(eqI + 1, ddI).indexOf(lo));
                 const hiAt = at == null ? null : at + ddI + 2 + (s.slice(ddI + 2, cpI).indexOf(hi));
                 const exAt = at == null ? null : at + cpI + 1 + (s.slice(cpI + 1).indexOf(ex));
-                return '\\sum_{' + v + '=' + body(lo, loAt) + '}^{' + body(hi, hiAt) + '} ' + whole(ex, exAt);
+                const headTex = '\\sum_{' + v + '=' + body(lo, loAt) + '}^{' + body(hi, hiAt) + '}';
+                const s0 = at == null ? null : at + (s.length - s.trimStart().length);
+                const head = AT && s0 != null && exAt != null && exAt > s0 && headTex.indexOf('\\htmlData{at=') >= 0
+                    ? '\\htmlData{at=' + AT(s0) + '-' + AT(exAt) + '}{' + headTex + '}' : headTex;
+                return head + ' ' + whole(ex, exAt);
             }
             const l = L && L.detect(s);
             if (l) {

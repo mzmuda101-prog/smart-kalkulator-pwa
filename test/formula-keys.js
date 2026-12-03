@@ -80,10 +80,16 @@ const SAMPLE = {
     'log_□(□)': ['', ['3', '9'], '', 2],
     'ln(□)': ['', ['e'], '', 1],
     'rozwiąż □': ['', ['x+1=3'], '', 2],
+    'uprość □': ['', ['(x+1)^2-x^2'], '', '2x + 1'],
+    'rozłóż □': ['', ['x^2-9'], '', '(x − 3)(x + 3)'],
+    'wierzchołek □': ['', ['x^2-4x+3'], '', 'W = (2, −1)'],
+    'nwd(□; □)': ['', ['12', '18'], '', 6],
+    'nww(□; □)': ['', ['4', '6'], '', 12],
     'min(□; □)': ['', ['3', '7'], '', 3],
     'max(□; □)': ['', ['3', '7'], '', 7],
     'avg(□; □)': ['', ['2', '4'], '', 3],
     'sum(□; □)': ['', ['2', '4'], '', 6],
+    'mediana(□; □; □)': ['', ['2', '8', '4'], '', 4],
     'round(□)': ['', ['2.6'], '', 3],
     'floor(□)': ['', ['2.6'], '', 2],
     'ceil(□)': ['', ['2.1'], '', 3],
@@ -122,9 +128,11 @@ const SAMPLE = {
     'V(□; □)': ['', ['5', '2'], '', 20],
     'P(□)': ['', ['5'], '', 120],
     'Σ(k=□..□) □': ['', ['1', '5', 'k^2'], '', 55],
+    'Σ(k=1..n) □': ['', ['k'], '', 'n(n + 1)/2'],
     'ciąg □; □; □; □': ['', ['2', '5', '8', '11'], '', 'aₙ = 3n − 1, kolejny: 14'],
     '→': ['lim x', [], '0 sin(x)/x', 1],
     'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
+    'pochodna □ po □': ['', ['t^3', 't'], '', 'f′(t) = 3t²'],
     'całka □': ['', ['2x dx'], '', 'x² + C'],
     'całka □ od □ do □': ['', ['x^2', '0', '3'], '', 9],
     ' dx': ['całka 2x', [], '', 'x² + C'],
@@ -192,6 +200,18 @@ ok('⌫ na pustym Σ(k=□..□) □ usuwa szablon', K.smartBackspace('Σ(k=□.
 ok('⌫ na pustym ciąg □; □; □; □ usuwa szablon', K.smartBackspace('ciąg □; □; □; □', 5, 6).value === '', K.smartBackspace('ciąg □; □; □; □', 5, 6));
 ok('incompleteHint Σ(k=□..□) □ → sum', /sum|granic/i.test(K.incompleteHint('Σ(k=□..□) □') || ''), K.incompleteHint('Σ(k=□..□) □'));
 ok('incompleteHint ciąg □; □; □; □ → ciąg', /ciąg|wyraz/i.test(K.incompleteHint('ciąg □; □; □; □') || ''), K.incompleteHint('ciąg □; □; □; □'));
+// Nowe warianty klawiatury: rozwiąż/uprość/rozłóż/wierzchołek, mod→NWD/NWW, min→mediana, Σ→1..n, f′→po t
+ok('rozwiąż ma warianty uprość/rozłóż/wierzchołek', (byFn('rozwiąż')?.alts || []).map(a => a.label).join(',') === 'uprość,rozłóż,wierzchołek', byFn('rozwiąż')?.alts);
+ok('mod ma warianty NWD/NWW', (byFn('mod')?.alts || []).map(a => a.label).join(',') === 'NWD,NWW', byFn('mod')?.alts);
+ok('min ma wariant mediana', (byFn('min')?.alts || []).some(a => a.label === 'mediana'), byFn('min')?.alts);
+ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ')));
+ok('f′ ma wariant f′ po t', (byCalc('f′')?.alts || []).some(a => a.tpl === 'pochodna □ po □'), byCalc('f′')?.alts);
+for (const t of ['uprość □', 'rozłóż □', 'wierzchołek □', 'nwd(□; □)', 'nww(□; □)', 'mediana(□; □; □)', 'Σ(k=1..n) □', 'pochodna □ po □']) {
+    const at = t.indexOf('□'), r = K.smartBackspace(t, at, at + 1);
+    ok('⌫ na pustym ' + t + ' usuwa szablon', r.value === '' && r.selStart === 0, r);
+}
+ok('mediana(2; 8; 4) i mediana 2 8 4 obie dają 4', val('mediana(2; 8; 4)') === 4 && val('mediana 2 8 4') === 4, [val('mediana(2; 8; 4)'), val('mediana 2 8 4')]);
+ok('incompleteHint pochodna t^3 po □ → zmienn', /zmienn/i.test(K.incompleteHint('pochodna t^3 po □') || ''), K.incompleteHint('pochodna t^3 po □'));
 for (const [name, k] of [['π', byBasic('π')], ['√□', byBasic('√□')], ['□ⁿ', byBasic('□ⁿ')], ['□/□', byBasic('□/□')], ['x', K.view(byBasic('x'), '')], ['min', byFn('min')], ['zaokr.', byFn('zaokr.')]]) {
     const h = k ? K.cornerHint(k) : null;
     ok('cornerHint ' + name + ' → { dot: true }', JSON.stringify(h) === JSON.stringify({ dot: true }), h);

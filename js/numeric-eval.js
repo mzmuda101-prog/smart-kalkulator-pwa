@@ -96,7 +96,7 @@
             .replace(/^y\s*=/i, '');
     }
 
-    var _FN_NAMES = ['srednia', 'logb', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sqrt', 'floor', 'round', 'suma', 'mean',
+    var _FN_NAMES = ['srednia', 'mediana', 'median', 'logb', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sqrt', 'floor', 'round', 'suma', 'mean',
         'ceil', 'sin', 'cos', 'tan', 'cot', 'csc', 'abs', 'log', 'exp', 'sum', 'min', 'max', 'avg', 'ln'];
     function insertImplicitMultiplication(expr) {
         // [EN] nazwy funkcji chowamy przed regułą — inaczej „max(” = „ma·x·(”, „exp(” = „e·xp(”
@@ -149,7 +149,7 @@
             ceil: true,
             round: true,
             logb: true,
-            sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true,
+            sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true, mediana: true, median: true,
         };
 
         var names = expr.match(/[a-z]+/g) || [];
@@ -312,6 +312,11 @@
             switch (name) { // [EN] funkcje wieloargumentowe; reszta przyjmuje dokładnie jeden argument
                 case 'sum': case 'suma': return args.reduce(function (a, b) { return a + b; }, 0);
                 case 'avg': case 'mean': case 'srednia': return args.reduce(function (a, b) { return a + b; }, 0) / args.length;
+                case 'mediana': case 'median': {
+                    var sorted = args.slice().sort(function (a, b) { return a - b; });
+                    var mid = Math.floor(sorted.length / 2);
+                    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+                }
                 case 'min': return Math.min.apply(Math, args);
                 case 'logb': // log_2(8) → logb(2;8)
                     if (args.length !== 2) throw new Error('Logarytm o podstawie: log_2(liczba).');

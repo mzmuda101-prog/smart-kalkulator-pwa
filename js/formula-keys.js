@@ -137,9 +137,22 @@
                     { label: 'P(n)', tpl: 'P(□)', fresh: true, aria: 'permutacje' },
                 ],
             },
-            { label: 'mod', ins: ' mod ', cls: 'word', aria: 'reszta z dzielenia' },
+            {
+                label: 'mod', ins: ' mod ', cls: 'word', aria: 'reszta z dzielenia',
+                alts: [
+                    { label: 'NWD', tpl: 'nwd(□; □)', fresh: true, aria: 'największy wspólny dzielnik' },
+                    { label: 'NWW', tpl: 'nww(□; □)', fresh: true, aria: 'najmniejsza wspólna wielokrotność' },
+                ],
+            },
 
-            { label: 'rozwiąż', tpl: 'rozwiąż □', fresh: true, cls: 'word', aria: 'rozwiąż równanie' },
+            {
+                label: 'rozwiąż', tpl: 'rozwiąż □', fresh: true, cls: 'word', aria: 'rozwiąż równanie',
+                alts: [
+                    { label: 'uprość', tpl: 'uprość □', fresh: true, aria: 'uprość wyrażenie' },
+                    { label: 'rozłóż', tpl: 'rozłóż □', fresh: true, aria: 'rozłóż na czynniki' },
+                    { label: 'wierzchołek', tpl: 'wierzchołek □', fresh: true, aria: 'wierzchołek paraboli' },
+                ],
+            },
             {
                 label: 'a=b', ins: '=', cls: 'word', aria: 'znak równania',
                 alts: [
@@ -153,6 +166,7 @@
                     { label: 'max', tpl: 'max(□; □)', fresh: true, aria: 'maksimum' },
                     { label: 'średnia', tpl: 'avg(□; □)', fresh: true, aria: 'średnia arytmetyczna' },
                     { label: 'suma', tpl: 'sum(□; □)', fresh: true, aria: 'suma' },
+                    { label: 'mediana', tpl: 'mediana(□; □; □)', fresh: true, aria: 'mediana' },
                 ],
             },
             {
@@ -209,14 +223,20 @@
             },
             { label: '→', ins: '→', cls: 'fn', aria: 'strzałka granicy' },
 
-            { label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna' },
+            {
+                label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
+                alts: [{ label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' }],
+            },
             { label: '∫', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },
             { label: '∫ₐᵇ', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b' },
             { label: 'dx', ins: ' dx', cls: 'word', aria: 'd x na końcu całki' },
             { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
 
             VAR,
-            { label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma' },
+            {
+                label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma',
+                alts: [{ label: 'Σ 1..n', hint: '1…n', tpl: 'Σ(k=1..n) □', fresh: true, aria: 'suma symboliczna od 1 do n' }],
+            },
             { label: 'ln', tpl: 'ln(□)', fresh: true, cls: 'word', aria: 'logarytm naturalny' },
             FRAC,
             ROOT,
@@ -356,8 +376,9 @@
     // Wzorce pustych szablonów do czystego usuwania jednym ⌫ (kolejność: dłuższe/złożone najpierw)
     const EMPTY_TPL_RES = [
         /całka □ od □ do □/g,
+        /pochodna □ po □/g,
         /ciąg □; □; □; □/g,
-        /Σ\([a-z]=□\.\.□\) □/g,
+        /Σ\([a-z]=(?:□\.\.□|1\.\.n)\) □/g,
         /lim [a-z]→(?:□[+-]?|0[+-]?|-?∞) □/g,
         /□=□; □=□/g,
         /a_n=□/g,
@@ -369,14 +390,14 @@
         /log_□\(□\)/g,
         /□_□/g,
         /_□/g,
-        /(?:pochodna|całka|rozwiąż) □/g,
+        /(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek) □/g,
         /e\^\(□\)/g,
         /1\/\(□\)/g,
         /\(□\)\//g,
         /\/\(□\)/g,
         /\^\(□\)/g,
         // [EN] tylko prawdziwe nazwy funkcji z klawiszy — „458(□)”, „2n(□)” to mnożenie, nie funkcja (nagranie 2026-12-02)
-        /(?:(?:arcsin|arccos|arctg|sinh|cosh|tanh|sin|cos|ctg|tg|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|sum)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
+        /(?:(?:arcsin|arccos|arctg|sinh|cosh|tanh|sin|cos|ctg|tg|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|sum|mediana|nwd|nww)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
         /\(□\)/g,
     ];
 
@@ -390,7 +411,7 @@
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
         if (before.endsWith('_') && !after.startsWith('(')) return true;
-        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|całka|rozwiąż|\bod|\bdo)\s+$/.test(before)) return true;
+        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|\bod|\bdo|\bpo)\s+$/.test(before)) return true;
         if (/\d\s+$/.test(before) && after.startsWith('/')) return true;
         return false;
     }
@@ -461,6 +482,7 @@
             if (/□_/.test(s)) return 'Wpisz literę przed indeksem';
             if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
+            if (/pochodna\b.*\bpo\s+□/.test(s)) return 'Wpisz zmienną różniczkowania';
             if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';
             if (/^ciąg\b/i.test(s)) return 'Wpisz kolejne wyrazy ciągu';
             if (/(?:Σ|sigma)\s*\(/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
@@ -470,10 +492,10 @@
         }
         if (/(?:^|\s)lim\s+[a-z]\s*→\S*\s*$/.test(s)) return 'Wpisz wyrażenie pod granicą';
         if (/(?:\/|\^)\(\s*$/.test(s)) return 'Dokończ wyrażenie w nawiasie';
-        if (/(?:sqrt|∛|∜|sin|cos|tg|ctg|arcsin|arccos|arctg|sinh|cosh|tanh|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|sum)\(\s*$/.test(s)) {
+        if (/(?:sqrt|∛|∜|sin|cos|tg|ctg|arcsin|arccos|arctg|sinh|cosh|tanh|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|sum|mediana|nwd|nww)\(\s*$/.test(s)) {
             return 'Uzupełnij argument w nawiasie';
         }
-        if (/^(?:pochodna|całka|rozwiąż)$/.test(s)) return 'Dokończ wyrażenie';
+        if (/^(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek)$/.test(s)) return 'Dokończ wyrażenie';
         return null;
     }
 
