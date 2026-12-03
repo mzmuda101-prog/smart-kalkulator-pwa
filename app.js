@@ -7442,13 +7442,15 @@
             if (!here) return null;
             var p = _stepsEl('p', 'steps-pop-here');
             p.appendChild(_stepsEl('span', 'steps-pop-here-label', 'W tym zadaniu:'));
-            p.appendChild(_stepsEl('span', 'steps-sr', here)); // [EN] czytnik ekranu: liczby jako tekst (rysunek ma aria-hidden)
-            var ink = _stepsEl('span', 'steps-pop-here-ink', here);
+            p.appendChild(_stepsEl('span', 'steps-sr', here.replace(/[⦃⦄⦅⦆⦇⦈]/g, ''))); // [EN] czytnik ekranu: liczby jako tekst (rysunek ma aria-hidden)
+            var ink = _stepsEl('span', 'steps-pop-here-ink', here.replace(/[⦃⦄⦅⦆⦇⦈]/g, ''));
             ink.setAttribute('aria-hidden', 'true');
             try {
-                if (ml && window.MATM0_TEX) ink.innerHTML = here.split(', ').map(function (pair) { // [EN] każda para „a = 1” osobno, z odstępem
-                    return '<span class="steps-pop-here-pair">' + ml.convertLatexToMarkup(window.MATM0_TEX.stepToLatex(pair).join('')) + '</span>';
-                }).join('');
+                if (ml && window.MATM0_TEX) ink.innerHTML = here.split('\n').map(function (row) {
+                    return row.split(', ').map(function (pair) { // [EN] każda para „a = 1” osobno, z odstępem; „\n” = nowy wiersz
+                        return '<span class="steps-pop-here-pair">' + ml.convertLatexToMarkup(window.MATM0_TEX.stepToLatex(pair).join('')) + '</span>';
+                    }).join('');
+                }).join('<span class="steps-br" aria-hidden="true"></span>');
             } catch (e) { /* zostaje tekst */ }
             p.appendChild(ink);
             return p;

@@ -186,6 +186,10 @@ t('zrzut 2026-12-02 noc: trzy pierwiastki wszędzie w 3 kolorach bez a, b, c', (
     const st = S.run('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))').explain.steps;
     assert.ok(!st.some((s) => /\ba\s*[+−]\s*b\b|\bb\s*[+−]\s*c\b/.test(s.math)), 'brak liter a+b / b+c');
     assert.ok(st[1].math.includes('⦃√(4n⁴ + 5n³)⦄') && st[1].math.includes('⦅√(4n⁴ + 3n³)⦆') && st[1].math.includes('⦇√(4n⁴ + n³)⦈'), st[1].math);
+    assert.ok(st[1].formula && st[1].formula.here && st[1].formula.here.includes('a − 2b + c = (a − b) − (b − c)'), 'krok 2 ma schemat i a, b, c w dymku');
+    assert.ok(st[2].formula && st[2].formula.here && st[3].formula && st[3].formula.here && st[4].formula && st[4].formula.here, 'kroki 3–5 mają „W tym zadaniu” w dymku');
+    const conj = S.run('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').explain.steps.find((s) => s.label === 'Mnożymy przez sprzężenie');
+    assert.ok(conj && conj.formula && conj.formula.here === 'a = √(2n + 5), b = √(2n + 1)', conj && conj.formula);
 });
 
 // [EN] kroki z ⟪szczegółami⟫ rysują się wzorem, nie tekstem (log₄⟪(…)⟫ parser oddawał jako tekst — 2026-12-02)

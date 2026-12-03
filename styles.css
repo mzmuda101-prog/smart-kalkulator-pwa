@@ -2421,9 +2421,9 @@
         /* miejsce użycia wzoru (decyzja Mateusza 2026-11-22): kolor akcentu zamiast podkreślenia — podkreślenie mieszało
            się z kreskami ułamków i pierwiastków; kursor + cel dotykowy, tło przy otwartym dymku i przy najechaniu */
         /* [PL] para kolorów: ten sam fragment w kolejnych krokach; w kroku z „Pokaż, jak” (.has-how) stukalny */
-        .steps-ink [data-pair="a"] { color: var(--pair-a); }
-        .steps-ink [data-pair="b"] { color: var(--pair-b); }
-        .steps-ink [data-pair="c"] { color: var(--pair-c); }
+        .steps-ink [data-pair="a"], .steps-pop-here-ink [data-pair="a"] { color: var(--pair-a); }
+        .steps-ink [data-pair="b"], .steps-pop-here-ink [data-pair="b"] { color: var(--pair-b); }
+        .steps-ink [data-pair="c"], .steps-pop-here-ink [data-pair="c"] { color: var(--pair-c); }
         .steps-ink [data-formula] { color: var(--primary); cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
         .steps-math.is-open .steps-ink [data-formula] { background: var(--primary-light); }
         .steps-math:has(.steps-formula-sr:focus-visible) .steps-ink [data-formula] { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -2474,7 +2474,8 @@
         .steps-horner tr.is-sum td { border-block-start: 2px solid var(--border-strong, var(--text-secondary)); font-weight: 600; }
         .steps-horner .steps-horner-rest { color: var(--primary); }
         .steps-pop-here { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--text-secondary); font-size: 0.875rem; }
-        .steps-pop-here-ink { color: var(--text); font-size: 1rem; display: inline-flex; flex-wrap: wrap; gap: 4px 16px; }
+        .steps-pop-here-ink { color: var(--text); font-size: 1rem; display: inline-flex; flex-wrap: wrap; gap: 6px 16px; max-inline-size: 100%; }
+        .steps-pop-here-pair { max-inline-size: 100%; overflow-x: auto; }
         .steps-tex { white-space: nowrap; }
         .steps-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
         .steps-pop-level { color: var(--text-secondary); font-size: 0.8125rem; }
@@ -6680,7 +6681,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 .steps-how:focus-visible { outline: 2px solid var(--how-color); outline-offset: 2px; }
 /* MathLive układa ułamki warstwami .ML__vlist-r — puste dystanse zasłaniały kliknięcia w mianownik i licznik */
 .steps-ink .ML__vlist-t, .steps-ink .ML__vlist-r, .steps-ink .ML__vlist { pointer-events: none; }
-.steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; }
+.steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; text-shadow: 0 0 0.018em currentColor; }
 /* kolorowy fragment w kroku z „Pokaż, jak”: czysty kolor (bez zakreślenia i bez kreski na ułamku), stuknięcie w wyraz rozwija/zwija podkroki */
 .steps-item.has-how > .steps-math .steps-ink > .steps-chunk { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .steps-item.has-how > .steps-math .steps-ink [data-pair] {

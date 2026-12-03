@@ -457,7 +457,7 @@
     }
     function line(log, label, math, formula, extra) {
         if (log && typeof math === 'string') math = attachRows(powNotes(singleParens(math)));
-        if (log) log.push(Object.assign(formula ? { label: label, math: math, formula: { id: formula } } : { label: label, math: math }, extra));
+        if (log) log.push(Object.assign(formula ? { label: label, math: math, formula: typeof formula === 'string' ? { id: formula } : formula } : { label: label, math: math }, extra));
     }
     function isFiniteTarget(t) { return t.at !== 'inf' && t.at !== '-inf'; }
     function decAt(t) { // [EN] punkt jako dokładna liczba dziesiętna: 1/3 dzielone w Decimal, nie 0,333… z double (S163)
@@ -1160,7 +1160,7 @@
                 var cb = combine(e);
                 out = C.cMul(cb.top, C.cPow(cb.D, K.neg(ONE)));
                 var ct = combineText(e, cb, v);
-                line(log, 'Sprowadzamy do wspólnego mianownika', C.show(e) + ' = ' + ct.first);
+                line(log, 'Sprowadzamy do wspólnego mianownika', C.show(e) + ' = ' + ct.first, { id: 'wspolny-mianownik', here: 'm = ' + ct.D.replace(/^\((.*)\)$/, '$1') });
                 if (ct.mult.length) line(log, 'Wymnażamy licznik', ct.mult.join('\n'));
                 if (ct.join.indexOf('\n') > 0) line(log, 'Łączymy wyrazy podobne w liczniku', ct.join);
                 if (ct.join) line(log, 'Zapisujemy ułamek z policzonym licznikiem', limHead(v, t) + C.paren(cb.top) + '/' + ct.D);
@@ -1346,10 +1346,9 @@
                 var nmC = r0 === '1' ? sC : r0 === '−1' ? '−' + sC : r0W + sC;
                 line(log, 'Mnożymy przez sprzężenie', H0 + '⟪' + r0W + '/(' + dC + ')⟫ = ' + H0 + nmC + '/(⟦' + raw + '⟧)\n'
                     + '↳1 ' + r0W + '/(' + dC + ') · ' + sC + '/' + sC + ' = ' + nmC + '/((' + dC + ')' + sC + ')\n'
-                    + '↳1 (' + dC + ')' + sC + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami
-                if (tint && log) log[log.length - 1].formula.here = 'a = ' + aS + ', b = ' + bS;
+                    + '↳1 (' + dC + ')' + sC + ' = ' + raw, { id: CONJ_FORMULA[k], here: 'a = ' + aS + ', b = ' + bS }); // [EN] (a − b)(a + b) = a² − b² z liczbami
             } else if (k === 2) line(log, 'Mnożymy przez sprzężenie', '⟪' + dText + '⟫ = (⟦' + raw + '⟧)/' + grp(S) + '\n↳1 ' + dText + ' = (' + dText + ')' + grp(S) + '/' + grp(S)
-                + '\n↳1 (' + dText + ')' + grp(S) + ' = ' + raw, CONJ_FORMULA[k]); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
+                + '\n↳1 (' + dText + ')' + grp(S) + ' = ' + raw, { id: CONJ_FORMULA[k], here: 'a = ' + C.show(pair.A) + ', b = ' + C.show(pair.B) }); // [EN] (a − b)(a + b) = a² − b² z liczbami (słaby uczeń)
             else { // [EN] a, b i składniki długiego nawiasu nazwane (S24): a² + ab + b² dla ∛, a³ + a²b + ab² + b³ dla ∜
                 var aT = C.show(pair.A), bT = C.show(pair.B), names = k === 3 ? ['a²', 'ab', 'b²'] : ['a³', 'a²b', 'ab²', 'b³'];
                 var vals = [];
@@ -1789,23 +1788,25 @@
             var numAB = '(' + C.showInner(p.a) + ') − (' + C.showInner(p.b) + ')';
             var numBC = '(' + C.showInner(p.b) + ') − (' + C.showInner(p.c) + ')';
             var numCA = '(' + C.showInner(p.c) + ') − (' + C.showInner(p.a) + ')';
-            line(log, 'Grupujemy w dwie różnice', H + '[(' + cA + ' − ' + cB + ') − (' + cB + ' − ' + cC + ')]');
+            line(log, 'Grupujemy w dwie różnice', H + '[(' + cA + ' − ' + cB + ') − (' + cB + ' − ' + cC + ')]',
+                { id: 'sprzezenie', here: 'a − 2b + c = (a − b) − (b − c)\na = ' + cA + ', b = ' + cB + ', c = ' + cC });
             // [EN] interaktywność: rachunek każdego ułamka schowany pod ⟪nim⟫ (spec 2026-11-30-interaktywnosc-krokow)
             line(log, 'Mnożymy przez sprzężenie', H + '[⟪' + dS + '/' + ab + '⟫ − ⟪' + dS + '/' + bc + '⟫]\n'
                 + '↳1 ' + cA + ' − ' + cB + ' = (' + cA + ' − ' + cB + ')' + ab + '/' + ab + ' = (' + numAB + ')/' + ab + '\n'
                 + '↳1 ' + minus(p.a, p.b) + '\n'
                 + '↳2 ' + cB + ' − ' + cC + ' = (' + cB + ' − ' + cC + ')' + bc + '/' + bc + ' = (' + numBC + ')/' + bc + '\n'
-                + '↳2 ' + minus(p.b, p.c), 'sprzezenie');
+                + '↳2 ' + minus(p.b, p.c), { id: 'sprzezenie', here: 'a = ' + cA + ', b = ' + cB + '\na = ' + cB + ', b = ' + cC });
             line(log, 'Sprowadzamy do wspólnego mianownika', H + '[' + dS + '/' + ab + ' − ' + dS + '/' + bc + '] = ' + H + '⟪' + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ')⟫\n'
                 + '↳1 ' + dS + '/' + ab + ' − ' + dS + '/' + bc + ' = ' + dS + bc + '/(' + ab + bc + ') − ' + dS + ab + '/(' + ab + bc + ')\n'
                 + '↳1 = ' + dS + '(' + cB + ' + ' + cC + ' − ' + ab + ')/(' + ab + bc + ')\n'
-                + '↳1 = ' + dS + '(' + cB + ' + ' + cC + ' − ' + cA + ' − ' + cB + ')/(' + ab + bc + ') = ' + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ')');
+                + '↳1 = ' + dS + '(' + cB + ' + ' + cC + ' − ' + cA + ' − ' + cB + ')/(' + ab + bc + ') = ' + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ')',
+                { id: 'wspolny-mianownik', here: 'b = ' + cA + ' + ' + cB + ', d = ' + cB + ' + ' + cC });
             var out = fold(C.cMul(C.cMul(C.num(p.sign), C.cMul(asAtom(d), asAtom(ca))), C.cPow(C.cMul(C.cMul(AB, BC), AC), K.neg(ONE))));
             var caS = C.show(ca), prod = C.show(fold(C.expandExpr(C.cMul(d, ca))));
             line(log, 'Mnożymy przez sprzężenie', H + dS + '(' + cC + ' − ' + cA + ')/(' + ab + bc + ') = ' + H + '⟪' + prod + '/(' + ab + bc + caP + ')⟫\n'
                 + '↳1 ' + cC + ' − ' + cA + ' = (' + cC + ' − ' + cA + ')' + caP + '/' + caP + ' = (' + numCA + ')/' + caP + '\n'
                 + '↳1 ' + minus(p.c, p.a) + '\n'
-                + '↳1 ' + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + ' = ' + prod, 'sprzezenie');
+                + '↳1 ' + dS + ' · ' + (caS[0] === '−' ? '(' + caS + ')' : caS) + ' = ' + prod, { id: 'sprzezenie', here: 'a = ' + cC + ', b = ' + cA });
             return limitOf(out, v, t, log, depth);
         }
     };

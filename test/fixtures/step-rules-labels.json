@@ -158,9 +158,6 @@
     "Granice jednostronne są równe",
     "Granice jednostronne są różne"
   ],
-  "^Grupujemy w dwie różnice$ → sprzezenie": [
-    "Grupujemy w dwie różnice"
-  ],
   "^Kombinacje \\(symbol Newtona\\)$ → symbol-newtona": [
     "Kombinacje (…)"
   ],
@@ -268,9 +265,6 @@
   ],
   "^Sprawdzenie$ → sprawdzenie-calki": [
     "Sprawdzenie"
-  ],
-  "^Sprowadzamy do wspólnego mianownika$ → wspolny-mianownik": [
-    "Sprowadzamy do wspólnego mianownika"
   ],
   "^Stosuję wzory na sumy potęg$ → suma-poteg": [
     "Stosuję wzory na sumy potęg"

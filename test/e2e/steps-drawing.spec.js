@@ -415,6 +415,15 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await wide.evaluate((el) => { el.scrollLeft = el.scrollWidth; el.dispatchEvent(new Event('scroll')); });
   await expect(wide).toHaveClass(/can-scroll-start/);
   await expect(wide).not.toHaveClass(/can-scroll-end/);
+  // dymek „W tym zadaniu” przy grupowaniu 3 pierwiastków pokazuje schemat i kolorowe a, b, c bez surowych znaczników w .steps-sr
+  const s2 = stepItem(page, 'Grupujemy w dwie różnice');
+  await s2.locator('.steps-rule-btn').click();
+  const pop = page.locator('#stepsView .steps-pop');
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('.steps-pop-here-ink [data-pair="a"]')).toHaveCount(1);
+  await expect(pop.locator('.steps-pop-here-ink [data-pair="b"]')).toHaveCount(1);
+  await expect(pop.locator('.steps-pop-here-ink [data-pair="c"]')).toHaveCount(1);
+  await expect(pop.locator('.steps-pop-here .steps-sr')).not.toContainText(/[⦃⦄⦅⦆⦇⦈]/);
 });
 
 test('warianty: rządek w miejscu rozwidlenia podmienia kroki poniżej, wyżej nic się nie zmienia', async ({ page }) => {
