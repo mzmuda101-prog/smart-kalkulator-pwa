@@ -322,6 +322,41 @@ test.describe('aparat na żywo', () => {
     await expect(page.getByRole('button', { name: 'Odczytaj', exact: true })).toBeEnabled();
   });
 
+  test('odmowa dostępu: „Zapytaj ponownie o aparat” ponawia próbę i po zgodzie otwiera podgląd', async ({ page }) => {
+    await page.addInitScript(() => {
+      const md = navigator.mediaDevices, orig = md.getUserMedia.bind(md);
+      window.__camTries = 0;
+      md.getUserMedia = async (c) => {
+        window.__camTries++;
+        if (window.__camTries === 1) throw new DOMException('denied', 'NotAllowedError');
+        return orig(c);
+      };
+    });
+    const { dlg } = await openScanner(page);
+    await expect(dlg).toContainText('Nie mam dostępu do aparatu.');
+    const retry = dlg.getByRole('button', { name: 'Zapytaj ponownie o aparat' });
+    await expect(retry).toBeVisible();
+    await retry.click();
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await expect(page.locator('.scanner-empty')).toBeHidden();
+    expect(await page.evaluate(() => window.__camTries)).toBe(2);
+    expect(await live(page)).toBe(1);
+  });
+
+  test('ponowna odmowa dostępu: pokazuje instrukcję odblokowania (w tym dla iOS PWA)', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15' });
+      Object.defineProperty(navigator, 'standalone', { get: () => true });
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+    });
+    const { dlg } = await openScanner(page);
+    const hint = dlg.locator('.scanner-empty-hint');
+    await expect(hint).toContainText('Jeśli odmówiono przypadkiem');
+    await dlg.getByRole('button', { name: 'Zapytaj ponownie o aparat' }).click();
+    await expect(hint).toContainText('Ustawienia → Safari → Aparat');
+    await expect(hint).toContainText('Zrób zdjęcie');
+  });
+
   test('„Wybierz zdjęcie” z podglądu przełącza na plik i zatrzymuje kamerę', async ({ page }) => {
     await openCamera(page);
     await page.locator('dialog.scanner-dialog input[type=file]').setInputFiles({ name: 'w.png', mimeType: 'image/png', buffer: fixtureBuf('frac') });

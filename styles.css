@@ -6534,6 +6534,9 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (hover: hover) { .scanner-page:hover { border-color: var(--primary); } }
 .scanner-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .scanner-empty-text { margin: 0; max-inline-size: 32ch; color: var(--text-secondary); line-height: 1.5; }
+.scanner-empty-hint { margin: -6px 0 0; max-inline-size: 38ch; font-size: 0.875rem; color: var(--text-secondary); line-height: 1.5; }
+.scanner-empty-hint[hidden] { display: none; }
+.scanner-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-inline-size: 100%; }
 .scanner-frame.is-snapping { will-change: transform; } /* FLIP na GPU (js/scanner.js snapFrame) — 0 reflowu i 0 paintu 100vmax cienia */
 .scanner-frame {
     position: absolute; box-sizing: border-box; touch-action: none; cursor: move;
@@ -6607,6 +6610,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 .scanner-btn {
     min-block-size: 44px; min-inline-size: 44px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     border: 1.5px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 .scanner-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); }
 .scanner-btn:active { transform: scale(0.97); }

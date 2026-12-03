@@ -56,8 +56,12 @@
         const pages = el('div', 'scanner-pages'); pages.hidden = true; pages.setAttribute('role', 'group'); pages.setAttribute('aria-label', 'Strony PDF');
         const empty = el('div', 'scanner-empty');
         const emptyText = el('p', 'scanner-empty-text', 'Wybierz zdjęcie z jednym wydrukowanym wzorem. Potem ustawisz ramkę na wzorze.');
+        const emptyHint = el('p', 'scanner-empty-hint'); emptyHint.hidden = true; emptyHint.setAttribute('aria-live', 'polite');
+        const emptyActions = el('div', 'scanner-empty-actions');
+        const retryCamera = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Zapytaj ponownie o aparat')); retryCamera.type = 'button'; retryCamera.hidden = true;
         const pick = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn primary', 'Wybierz zdjęcie')); pick.type = 'button';
-        empty.append(emptyText, pick);
+        emptyActions.append(pick, retryCamera);
+        empty.append(emptyText, emptyHint, emptyActions);
         const video = /** @type {HTMLVideoElement} */ (el('video')); video.hidden = true;
         video.playsInline = true; video.muted = true; video.autoplay = true; video.setAttribute('aria-label', 'Podgląd z aparatu');
         // Podgląd na żywo rysujemy sami na canvasie (cover liczony w JS): WebKit na iOS dopasowuje warstwę wideo z kamery
@@ -115,7 +119,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
+        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, emptyHint, retryCamera, video, preview, debug, hint, torch, shoot, gallery, canvas, frame, handles, loupe, error, again, read, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -185,6 +189,7 @@
         st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false; st.manualFrame = false;
         leavePdf(u); stopCamera(u); setHint(u, ''); hideLoupe(u); st.resetGestures();
         u.canvas.hidden = true; u.video.hidden = true; u.frame.hidden = true; u.empty.hidden = true;
+        u.emptyHint.hidden = true; u.emptyHint.textContent = ''; u.retryCamera.hidden = true;
         u.read.disabled = true; clearBusy(u);
         u.error.hidden = true; u.input.value = '';
         if (u.debug) u.debug.box.hidden = true;
@@ -276,13 +281,67 @@
     const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
     const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge' || k === 'small';
 
-    /** Brak kamery albo odmowa: komunikat i wybór pliku. */
-    function showFallback(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ msg = 'Nie mam dostępu do aparatu.') {
+    /** Krótka podpowiedź odblokowania aparatu dopasowana do platformy (gdy system nie wyświetla już pytania). */
+    function blockedCameraHint() {
+        const nav = win.navigator || {};
+        const ua = String(nav.userAgent || '');
+        const ios = /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && Number(nav.maxTouchPoints) > 1);
+        const standalone = !!(win.matchMedia && win.matchMedia('(display-mode: standalone)').matches) || !!nav.standalone;
+        if (ios && standalone) return 'Jeśli okno zgody nie pojawia się: zamknij aplikację z paska ostatnich i otwórz ponownie, albo sprawdź Ustawienia → Safari → Aparat. Przez przycisk poniżej możesz też od razu wybrać „Zrób zdjęcie”.';
+        if (ios) return 'Jeśli okno zgody nie pojawia się: stuknij ikonę w pasku adresu → Ustawienia witryny → Aparat → Pytaj lub Zezwalaj.';
+        if (/Android/i.test(ua)) return 'Przeglądarka zapamiętała blokadę. Stuknij ikonę przy adresie strony → Uprawnienia → Aparat → Zezwalaj, a potem spróbuj ponownie.';
+        return 'Przeglądarka zapamiętała blokadę. Kliknij ikonę przy adresie strony → Aparat → Zezwalaj, a potem spróbuj ponownie.';
+    }
+
+    /** @param {unknown} err @param {boolean} retried */
+    function cameraFallbackOpts(err, retried) {
+        const name = err && typeof err === 'object' && 'name' in err ? String(/** @type {any} */ (err).name) : '';
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            return { msg: 'Nie wykryto aparatu na tym urządzeniu.', hint: '', retryLabel: '', checkPerm: false };
+        }
+        if (name === 'NotReadableError' || name === 'TrackStartError') {
+            return {
+                msg: 'Aparat jest teraz używany przez inną aplikację.',
+                hint: 'Zamknij drugą aplikację i spróbuj ponownie.',
+                retryLabel: 'Spróbuj ponownie',
+                checkPerm: false,
+            };
+        }
+        const denied = name === 'NotAllowedError' || name === 'PermissionDeniedError' || !name;
+        return {
+            msg: 'Nie mam dostępu do aparatu.',
+            hint: retried
+                ? blockedCameraHint()
+                : denied
+                    ? 'Jeśli odmówiono przypadkiem, stuknij „Zapytaj ponownie o aparat” albo użyj wyboru zdjęcia (możesz tam też zrobić zdjęcie).'
+                    : 'Możesz spróbować ponownie albo wybrać zdjęcie z urządzenia.',
+            retryLabel: 'Zapytaj ponownie o aparat',
+            checkPerm: denied && !retried,
+        };
+    }
+
+    /** Brak kamery albo odmowa: komunikat, opcjonalne ponowienie i wybór pliku.
+     * @param {NonNullable<typeof ui>} u @param {string} [msg] @param {{ hint?: string, retryLabel?: string, checkPerm?: boolean }} [opts] */
+    function showFallback(u, msg = 'Nie mam dostępu do aparatu.', opts = {}) {
         stopCamera(u); setMode(u, 'fallback');
+        const my = st.camId;
         u.video.hidden = true; u.canvas.hidden = true; u.frame.hidden = true;
         u.emptyText.textContent = msg;
+        u.emptyHint.textContent = opts.hint || '';
+        u.emptyHint.hidden = !opts.hint;
+        const canRetry = !!(opts.retryLabel && win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia);
+        u.retryCamera.textContent = opts.retryLabel || 'Zapytaj ponownie o aparat';
+        u.retryCamera.hidden = !canRetry;
         u.pick.textContent = 'Wybierz zdjęcie lub PDF';
         u.empty.hidden = false; u.pick.focus();
+        if (opts.checkPerm && canRetry && win.navigator.permissions && typeof win.navigator.permissions.query === 'function') {
+            win.navigator.permissions.query({ name: /** @type {PermissionName} */ ('camera') }).then((res) => {
+                if (my === st.camId && st.mode === 'fallback' && !u.empty.hidden && res && res.state === 'denied') {
+                    u.emptyHint.textContent = blockedCameraHint();
+                    u.emptyHint.hidden = false;
+                }
+            }).catch(() => {});
+        }
     }
 
     function stopCamera(/** @type {NonNullable<typeof ui>} */ u) {
@@ -293,7 +352,7 @@
         u.video.srcObject = null; u.torch.hidden = true; st.torchOn = false; u.torch.setAttribute('aria-pressed', 'false');
     }
 
-    async function startCamera(/** @type {NonNullable<typeof ui>} */ u) {
+    async function startCamera(/** @type {NonNullable<typeof ui>} */ u, retried = false) {
         stopCamera(u); // nigdy dwóch strumieni naraz
         leavePdf(u);
         const my = st.camId;
@@ -349,8 +408,11 @@
                 if (dark) setHint(u, 'Za ciemno — włącz światło', 'dark');
                 else if (st.hintKind === 'dark') setHint(u, '');
             }, 500);
-        } catch {
-            if (my === st.camId) showFallback(u); // odmowa, brak urządzenia, zajęta kamera, błąd: wybór pliku
+        } catch (e) {
+            if (my === st.camId) {
+                const info = cameraFallbackOpts(e, retried);
+                showFallback(u, info.msg, info);
+            }
         }
     }
 
@@ -1165,6 +1227,7 @@
         u.dlg.addEventListener('close', () => { remember(); st.token++; stopCamera(u); leavePdf(u); if (win.MATM0_OCR) win.MATM0_OCR.idle(); });
         const choose = () => u.input.click();
         u.pick.addEventListener('click', choose); u.gallery.addEventListener('click', choose);
+        u.retryCamera.addEventListener('click', () => startCamera(u, true));
         u.again.addEventListener('click', () => { if (st.mode === 'camera') startCamera(u); else choose(); });
         u.shoot.addEventListener('click', () => shoot(u));
         u.otherPage.addEventListener('click', () => showPicker(u));
