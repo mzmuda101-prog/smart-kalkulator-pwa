@@ -1824,12 +1824,29 @@
             svg.appendChild(use);
             return svg;
         }
-        function _renderFkTabKeys(tabId) {
+        var _fkKeysAnim = null;
+        function _renderFkTabKeys(tabId, opts) {
             var FK = window.MATM0_FKEYS;
             if (!FK || !calcGrid) return;
-            var tabDef = FK.TABS.find(function(t) { return t.id === tabId; }) || FK.TABS[0];
+            var prevIdx = FK.TABS.findIndex(function(t) { return t.id === _fkTab; });
+            var nextIdx = FK.TABS.findIndex(function(t) { return t.id === tabId; });
+            if (nextIdx < 0) nextIdx = 0;
+            var tabDef = FK.TABS[nextIdx];
+            var animate = !(opts && opts.animate === false) && prevIdx >= 0 && prevIdx !== nextIdx;
             _fkTab = tabDef.id;
             var keys = FK.PAGES[_fkTab];
+            var pill = calcGrid.querySelector('.calc-kb-tab-pill');
+            if (pill) {
+                var targetTr = nextIdx ? ('translate3d(calc(' + nextIdx + ' * (100% + 4px)),0,0)') : 'translate3d(0,0,0)';
+                if (!animate) {
+                    pill.style.transition = 'none';
+                    pill.style.transform = targetTr;
+                    void pill.offsetWidth;
+                    pill.style.transition = '';
+                } else {
+                    pill.style.transform = targetTr;
+                }
+            }
             calcGrid.querySelectorAll('.calc-kb-tab').forEach(function(el) {
                 var on = el.dataset.kbTab === _fkTab;
                 el.classList.toggle('is-active', on);
@@ -1853,6 +1870,18 @@
                 _fkFillKey(b, k);
                 box.appendChild(b);
             });
+            if (animate && typeof box.animate === 'function') {
+                if (_fkKeysAnim) { try { _fkKeysAnim.cancel(); } catch (_) {} _fkKeysAnim = null; }
+                var reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+                    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                var dir = nextIdx > prevIdx ? 1 : -1;
+                _fkKeysAnim = reduced
+                    ? box.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 100, easing: 'ease-out', composite: 'replace' })
+                    : box.animate(
+                        [{ transform: 'translate3d(' + (dir * 18) + 'px,0,0)', opacity: 0.35 }, { transform: 'translate3d(0,0,0)', opacity: 1 }],
+                        { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', composite: 'replace' }
+                    );
+            }
             requestAnimationFrame(function() { fitCalcLayout(); });
         }
         function renderCalcKeys(page) {
@@ -1889,6 +1918,10 @@
             tabBar.className = 'calc-kb-tabs';
             tabBar.setAttribute('role', 'tablist');
             tabBar.setAttribute('aria-label', 'Kategorie klawiatury matematycznej');
+            var tabPill = document.createElement('span');
+            tabPill.className = 'calc-kb-tab-pill';
+            tabPill.setAttribute('aria-hidden', 'true');
+            tabBar.appendChild(tabPill);
             FK.TABS.forEach(function(t) {
                 var b = document.createElement('button');
                 b.type = 'button';
@@ -1904,7 +1937,7 @@
             calcGrid.appendChild(utilBar);
             calcGrid.appendChild(tabBar);
             calcGrid.appendChild(keysBox);
-            _renderFkTabKeys(_fkTab);
+            _renderFkTabKeys(_fkTab, { animate: false });
         }
         function _fkDo(k, opts) {
             if (!k || !calcExpr) return;
