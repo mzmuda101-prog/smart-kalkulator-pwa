@@ -1459,21 +1459,8 @@
             calcGrid.addEventListener('click', function(e) {
                 if (_fkPage === 'calc') return;
                 var util = e.target.closest('.calc-kb-util-btn[data-kb-util="abc"]');
-                if (!util || !calcGrid.contains(util)) return;
-                if (Date.now() - _fkAbcAt < 450) return; // [EN] już obsłużone w touchend — bez podwójnego blur+focus
-                _fkAbcTap = null;
-                _fkFocusText();
+                if (util && calcGrid.contains(util)) _fkFocusText();
             });
-            calcGrid.addEventListener('touchend', function(e) {
-                if (_fkPage === 'calc' || !_fkAbcTap) return;
-                var tap = _fkAbcTap;
-                _fkAbcTap = null;
-                var t = e.changedTouches && e.changedTouches[0];
-                if (t && Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > 24) return;
-                _fkAbcAt = Date.now();
-                _fkFocusText();
-            });
-            calcGrid.addEventListener('touchcancel', function() { _fkAbcTap = null; });
             calcGrid.addEventListener('mousedown', function(e) {
                 // [EN] Android Chrome: kliknięcie <button> (←, →, ⌫, klawisze) nie kradnie fokusu #calcExpr (abc otwiera OS klawiaturę w click)
                 if (e.target.closest('.calc-kb-util-btn[data-kb-util="abc"]')) return;
@@ -1508,7 +1495,7 @@
             });
             calcGrid.addEventListener('pointermove', _fkPointerMove);
             calcGrid.addEventListener('pointerup', function(e) { _fkStopRepeat(); _fkPointerUp(e); });
-            calcGrid.addEventListener('pointercancel', function() { _fkAbcTap = null; _fkStopRepeat(); _fkPointerCancel(); });
+            calcGrid.addEventListener('pointercancel', function() { _fkStopRepeat(); _fkPointerCancel(); });
             calcGrid.addEventListener('keydown', function(e) { // [EN] klawiatura fizyczna / czytnik: Enter/Spacja/strzałki
                 var tab = e.target.closest('.calc-kb-tab');
                 if (tab && calcGrid.contains(tab)) {
@@ -1682,7 +1669,6 @@
            4 zakładki-chipy (+ − × ÷, f(x) log, sin cos, lim ∫), hybrydowy cornerHint (mini-znak / kropka),
            poziomy dymek wariantów i szablony z polami □. Dane: js/formula-keys.js (MATM0_FKEYS). ── */
         var _calcGridHtml = null, _fkPage = 'calc', _fkTab = 'basic', _fkHold = null, _fkPop = null;
-        var _fkAbcTap = null, _fkAbcAt = 0;
         var _fkRepeatTimer = 0, _fkRepeatIv = 0;
         var _kbSel = { start: 0, end: 0 }, _kbSelVal = '';
         var _calcIncompleteHint = null;
@@ -1745,15 +1731,16 @@
         function _fkUtilDown(e, utilBtn) {
             var id = utilBtn.dataset.kbUtil;
             if (id === 'abc') {
-                // [EN] blur + inputmode="text" już w pointerdown, a focus() w touchend/click (osobna klatka — WebKit iOS nie scala blur+focus w no-op)
+                // [EN] blur + inputmode="text" już w pointerdown, a focus() wyłącznie w click (iOS Safari wymaga click do wysunięcia klawiatury OS; osobna klatka = WebKit nie scala blur+focus)
                 if (calcExpr) {
-                    if (document.activeElement === calcExpr) {
+                    var vv = window.visualViewport;
+                    var kbVis = !!vv && (window.innerHeight - vv.height > 120);
+                    if (document.activeElement === calcExpr && (calcExpr.getAttribute('inputmode') === 'none' || !kbVis)) {
                         _kbSyncSel();
                         try { calcExpr.blur(); } catch (err) {}
                     }
                     calcExpr.setAttribute('inputmode', 'text');
                 }
-                _fkAbcTap = e && e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
                 return;
             }
             _fkRunUtil(id, { keepFocus: false });
