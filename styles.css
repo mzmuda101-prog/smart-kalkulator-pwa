@@ -2424,7 +2424,7 @@
         .steps-ink [data-pair="a"], .steps-pop-here-ink [data-pair="a"] { color: var(--pair-a); }
         .steps-ink [data-pair="b"], .steps-pop-here-ink [data-pair="b"] { color: var(--pair-b); }
         .steps-ink [data-pair="c"], .steps-pop-here-ink [data-pair="c"] { color: var(--pair-c); }
-        .steps-ink [data-formula] { color: var(--primary); cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
+        .steps-ink [data-formula] { color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); padding: 0 3px; cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
         .steps-math.is-open .steps-ink [data-formula] { background: var(--primary-light); }
         .steps-math:has(.steps-formula-sr:focus-visible) .steps-ink [data-formula] { outline: 2px solid var(--primary); outline-offset: 2px; }
         @media (hover: hover) { .steps-ink [data-formula]:hover { background: var(--primary-light); } }
@@ -6638,7 +6638,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 
 /* Szczegóły kroku po kliknięciu w ⟪fragment⟫ (spec 2026-11-30-interaktywnosc-krokow).
    Jeden ⟪…⟫ w kroku bierze kolor osi „Pokaż, jak” (albo --primary); dwa ⟪…⟫ dostają parę kolorów a/b, żeby było widać, który blok jest do którego wyrazu. */
-.steps-ink [data-detail] { display: inline-block; border-bottom: 1.5px dashed var(--detail-color, var(--how-color, var(--primary))); cursor: pointer; border-radius: 3px; padding: 0 1px 1px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background-color 150ms ease-out; }
+.steps-ink [data-detail] { display: inline-block; border-bottom: 2px dashed var(--detail-color, var(--how-color, var(--primary))); background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 5%, transparent); cursor: pointer; border-radius: 4px; padding: 0 2px 1px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background-color 150ms ease-out; }
 .steps-ink [data-detail]:active { background: color-mix(in srgb, var(--detail-color, var(--how-color, var(--primary))) 14%, transparent); }
 .steps-ink [data-detail].is-open { border-bottom-style: solid; }
 /* wewnątrz ułamka podkreślenie wchodziło pod kreskę ułamkową — tam delikatna przerywana obwódka zamiast dolnej kreski */
@@ -6681,7 +6681,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 .steps-how:focus-visible { outline: 2px solid var(--how-color); outline-offset: 2px; }
 /* MathLive układa ułamki warstwami .ML__vlist-r — puste dystanse zasłaniały kliknięcia w mianownik i licznik */
 .steps-ink .ML__vlist-t, .steps-ink .ML__vlist-r, .steps-ink .ML__vlist { pointer-events: none; }
-.steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; text-shadow: 0 0 0.018em currentColor; }
+.steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; text-shadow: 0.35px 0 0 currentColor, -0.2px 0 0 currentColor; }
 /* kolorowy fragment w kroku z „Pokaż, jak”: czysty kolor (bez zakreślenia i bez kreski na ułamku), stuknięcie w wyraz rozwija/zwija podkroki */
 .steps-item.has-how > .steps-math .steps-ink > .steps-chunk { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .steps-item.has-how > .steps-math .steps-ink [data-pair] {
