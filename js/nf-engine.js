@@ -564,7 +564,11 @@
             }
             var growLeft = (this._clipEl && prevClipLeft) ? (prevClipLeft - this._clipEl.getBoundingClientRect().left) : 0;
 
-            var wantCurtain = !!(this._clipEl && this._numEl && growLeft > 1);
+            // [EN] Kurtyna clip+counter-slide jest potrzebna TYLKO gdy po lewej jedzie prefiks (−, √, $):
+            //      przy gołej liczbie dodatniej (6 → 64 → 645) nic nie stoi z lewej, więc bez niej unikamy
+            //      dwóch przeciwstawnych warstw CALayer (+gx/−gx) i ścinania wchodzącej cyfry na iOS WebKit!
+            var hasPre = !!(nextData.pre && nextData.pre.length);
+            var wantCurtain = !!(hasPre && this._clipEl && this._numEl && growLeft > 1);
             if (this._clipEl) this._clipEl.classList.toggle('is-curtain', wantCurtain);
             if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !wantCurtain) {
                 return;
