@@ -161,7 +161,7 @@
                 const nm = name();
                 if (nm === 'lim') return limit();
                 if (FUNCS.has(nm)) return func(nm);
-                if (/^[a-z]$/.test(nm)) return nm;
+                if (/^[a-zA-Z]$/.test(nm)) return subscript(nm);
                 fail('nieznana nazwa ' + nm);
             }
             if (x === '\\underset') { const sub = arg(); const what = arg(); if (what.replace(/\s+/g, '') !== 'lim') fail('underset bez lim'); t.splice(i, 0, '_', '{', ...tokenize(sub), '}'); return limit(); }
@@ -170,7 +170,18 @@
             if (x.startsWith('\\')) { unsure = true; return ' ? '; }
             if (x === '[' ) return '(';
             if (x === ']') return ')';
+            if (/^[a-zA-Z]$/.test(x)) return subscript(x);
             return x;
+        }
+        // indeks dolny po literze: a_n, a_{1}, a_{n+1} → a_n, a_1, a_(n+1)
+        function subscript(/** @type {string} */ ch) {
+            while (SKIP.has(peek())) i++;
+            let sub = null;
+            if (peek() === '{' && t[i + 1] === '_') { i += 2; sub = arg().replace(/\s+/g, ''); if (peek() !== '}') fail('zły indeks dolny'); i++; }
+            else if (peek() === '_') { i++; sub = arg().replace(/\s+/g, ''); }
+            if (sub == null) return ch;
+            if (!sub || /→|to/.test(sub)) fail('zły indeks dolny: ' + sub);
+            return /^[a-zA-Z0-9]+$/.test(sub) ? ch + '_' + sub : ch + '_(' + sub + ')';
         }
         // \log_{2}( … ) → log_2( … ); \log{_{4}} też (taki zapis daje model)
         function func(/** @type {string} */ f) {

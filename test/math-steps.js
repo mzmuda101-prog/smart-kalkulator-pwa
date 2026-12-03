@@ -597,5 +597,25 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     }
     ok('RZ1: 2x² − 3x + 1 — tylko delta (Viète tylko przy a = 1)', !S.run('rozłóż 2x^2-3x+1').explain.methods);
 }
+// Paczka 1: abs(...) w równaniach i nierównościach (spójność z klawiszem |□|)
+{
+    const rb = q => { const r = S.runBare(q); return r && r.text; };
+    ok('abs(x-2) = 5 daje ten sam wynik co |x-2| = 5', rb('abs(x-2)=5') === rb('|x-2|=5') && rb('abs(x-2)=5') === 'x₁ = −3, x₂ = 7', rb('abs(x-2)=5'));
+    ok('abs(x-2) <= 3 daje ten sam wynik co |x-2| <= 3', rb('abs(x-2)<=3') === rb('|x-2|<=3') && rb('abs(x-2)<=3') === 'x ∈ ⟨−1, 5⟩', rb('abs(x-2)<=3'));
+    ok('rozwiąż abs(2x+1) = 7', text('rozwiąż abs(2x+1) = 7') === 'x₁ = −4, x₂ = 3', text('rozwiąż abs(2x+1) = 7'));
+}
+// Paczka 2: indeksy dolne w równaniach, układach i ciągach (w tym wzór Fibonacciego)
+{
+    const rb = q => { const r = S.runBare(q); return r && r.text; };
+    ok('równanie z a_1: 2a_1 + 4 = 10 → a₁ = 3', rb('2a_1 + 4 = 10') === 'a₁ = 3', rb('2a_1 + 4 = 10'));
+    ok('równanie z a₁ (Unicode): 2a₁ + 4 = 10 → a₁ = 3', rb('2a₁ + 4 = 10') === 'a₁ = 3', rb('2a₁ + 4 = 10'));
+    ok('układ z a_1 i r: a_1 + r = 5; a_1 + 3r = 11', rb('a_1 + r = 5; a_1 + 3r = 11') === 'a₁ = 2, r = 3', rb('a_1 + r = 5; a_1 + 3r = 11'));
+    ok('nierówność z x_1: x_1^2 - 4 <= 0', rb('x_1^2 - 4 <= 0') === 'x₁ ∈ ⟨−2, 2⟩', rb('x_1^2 - 4 <= 0'));
+    ok('gołe a_1 = 3 to już odpowiedź (null)', rb('a_1 = 3') === null, rb('a_1 = 3'));
+    ok('ciąg a_n = 2n + 1 → pierwsze 5 wyrazów', rb('a_n = 2n + 1') === 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11', rb('a_n = 2n + 1'));
+    ok('ciąg wymierny a_n = (2n+1)/(n+1)', rb('a_n = (2n+1)/(n+1)') === 'a₁ = 3/2, a₂ = 5/3, a₃ = 7/4, a₄ = 9/5, a₅ = 11/6', rb('a_n = (2n+1)/(n+1)'));
+    const fibQ = 'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)';
+    ok('ciąg Fibonacciego ze zrzutu → a₁=1, a₂=1, a₃=2, a₄=3, a₅=5', rb(fibQ) === 'a₁ = 1, a₂ = 1, a₃ = 2, a₄ = 3, a₅ = 5', rb(fibQ));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

@@ -378,3 +378,35 @@ test('⌫ paska „Wzory” na □ przed treścią usuwa samo □ (ścieżka z n
   await util(page, 'bksp').click();
   await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ (n+2)');
 });
+test('nierówność >, indeks dolny □_□ i ciąg aₙ= na klawiaturze Wzory', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  // Nierówność 2x-4>0 → x ∈ (2, +∞)
+  await key(page, '2').click();
+  await key(page, 'x').click();
+  await key(page, '−').click();
+  await key(page, '4').click();
+  await key(page, '>').click();
+  await key(page, '0').click();
+  await expect(page.locator('#calcResult')).toHaveText('x ∈ (2, +∞)');
+
+  // Indeks dolny □_□ na karcie fn po literze → a_□
+  await util(page, 'ac').click();
+  await setField(page, 'a', 1, 1);
+  await tab(page, 'fn').click();
+  await key(page, '□_□').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('a_□');
+
+  // Wzór ciągu aₙ= na karcie calc → zmienna przełącza się na n, wynik a₁..a₅
+  await util(page, 'ac').click();
+  await tab(page, 'calc').click();
+  await key(page, 'aₙ=').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('a_n=□');
+  await tab(page, 'basic').click();
+  await expect(key(page, 'n')).toBeVisible();
+  await key(page, '2').click();
+  await key(page, 'n').click();
+  await key(page, '+').click();
+  await key(page, '1').click();
+  await expect(page.locator('#calcResult')).toHaveText('a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11');
+});

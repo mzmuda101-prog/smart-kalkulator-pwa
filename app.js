@@ -17438,6 +17438,20 @@
             });
             // Czas: „16:9" to proporcja, NIE zegar (1-cyfrowe minuty) → zegar zwraca null
             results.push({ expr: '16:9 nie jest zegarem', pass: _PARSER.evalClockExpression('16:9') === null, got: String(_PARSER.evalClockExpression('16:9')) });
+            // Moduł abs(...), indeksy dolne i ciągi (Paczka 1+2)
+            [
+                { expr: 'abs(x-2)=5', text: 'x₁ = −3, x₂ = 7' },
+                { expr: 'abs(x-2)<=3', text: 'x ∈ ⟨−1, 5⟩' },
+                { expr: '2a_1+4=10', text: 'a₁ = 3' },
+                { expr: 'a_1+r=5; a_1+3r=11', text: 'a₁ = 2, r = 3' },
+                { expr: 'a_n=2n+1', text: 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11' },
+                { expr: 'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)', text: 'a₁ = 1, a₂ = 1, a₃ = 2, a₄ = 3, a₅ = 5' }
+            ].forEach(function(t) {
+                try {
+                    var rs = evalCalcExpression(t.expr);
+                    results.push({ expr: t.expr + ' (indeksy/moduł)', pass: rs.text === t.text, got: rs.text });
+                } catch (err) { results.push({ expr: t.expr + ' (indeksy/moduł)', pass: false, error: err.message }); }
+            });
             // Kanoniczny model wartości (pkt 1): kind + exact na różnych ścieżkach
             [
                 { expr: '2+2', kind: 'number', exact: true },

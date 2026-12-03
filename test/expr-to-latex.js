@@ -128,6 +128,7 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('kroki: (dla x ≠ −2) narysowane', dla[1] === '=\\htmlData{formula=f}{x-2\\ \\left(\\text{dla}\\ x\\ne -2\\right)}', dla);
     ok('kroki: dwa zastrzeżenia', stepToLatex('1/(x − 1) (dla x ≠ 0, x ≠ 1)')[0] === '\\frac{1}{x-1}\\ \\left(\\text{dla}\\ x\\ne 0,\\ x\\ne 1\\right)', stepToLatex('1/(x − 1) (dla x ≠ 0, x ≠ 1)'));
     ok('kroki: przecinek zostaje przy wzorze', stepToLatex('1 − 1/n = 1 + 1/(−n),  aₙ = −n').join('|') === '1-\\frac{1}{n}|=1+\\frac{1}{-n},|a_{n}|=-n');
+    ok('kroki: a₄ i a₅ z SUBS', stepToLatex('a₄ = 3, a₅ = 5').join('|') === 'a_{4}|=3,|a_{5}|=5', stepToLatex('a₄ = 3, a₅ = 5'));
 }
 
 // ── szablony klawiatury matematycznej (pola □ i pierwiastek n-tego stopnia) ──
@@ -155,6 +156,17 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('round(□) nie rysuje rozbitego r o u n d · □', exprToLatex('round(□)', 0) === null, exprToLatex('round(□)', 0));
     ok('sinh(□) nie rysuje rozbitego sin(h·□)', exprToLatex('sinh(□)', 0) === null, exprToLatex('sinh(□)', 0));
     ok('abs(□) rysuje |□|', exprToLatex('abs(□)', 0) === '\\left|\\htmlClass{calc-slot calc-slot--active}{\\square}\\right|', exprToLatex('abs(□)', 0));
+    ok('abs(x-2)/x rysuje \\frac{|x-2|}{x}', exprToLatex('abs(x-2)/x') === '\\frac{\\left|x-2\\right|}{x}', exprToLatex('abs(x-2)/x'));
+    ok('|x-2|=5 rysuje |x-2|=5', exprToLatex('|x-2|=5') === '\\left|x-2\\right|=5', exprToLatex('|x-2|=5'));
+    ok('x^2-4<=0 rysuje x^{2}-4\\le 0', exprToLatex('x^2-4<=0') === 'x^{2}-4\\le 0', exprToLatex('x^2-4<=0'));
+    ok('x^2-4≥0 rysuje x^{2}-4\\ge 0', exprToLatex('x^2-4≥0') === 'x^{2}-4\\ge 0', exprToLatex('x^2-4≥0'));
+    ok('a_n rysuje a_{n}', exprToLatex('a_n') === 'a_{n}', exprToLatex('a_n'));
+    ok('a_n^2 rysuje a_{n}^{2}', exprToLatex('a_n^2') === 'a_{n}^{2}', exprToLatex('a_n^2'));
+    ok('a_(n+1) rysuje a_{n+1}', exprToLatex('a_(n+1)') === 'a_{n+1}', exprToLatex('a_(n+1)'));
+    ok('a_□ rysuje a_{□}', exprToLatex('a_□', 0) === 'a_{\\htmlClass{calc-slot calc-slot--active}{\\square}}', exprToLatex('a_□', 0));
+    ok('□_□ rysuje □_{□}', exprToLatex('□_□', 0) === '\\htmlClass{calc-slot calc-slot--active}{\\square}_{\\htmlClass{calc-slot}{\\square}}', exprToLatex('□_□', 0));
+    ok('a_n=2n+1 rysuje a_{n}=2n+1', exprToLatex('a_n=2n+1') === 'a_{n}=2n+1', exprToLatex('a_n=2n+1'));
+    ok('układ □=□; □=□ rysuje \\begin{cases}', !!exprToLatex('□=□; □=□', 0) && exprToLatex('□=□; □=□', 0).startsWith('\\begin{cases}'), exprToLatex('□=□; □=□', 0));
     ok('(□) rysuje nawiasy wokół □', exprToLatex('(□)', 0) === '\\left(\\htmlClass{calc-slot calc-slot--active}{\\square}\\right)', exprToLatex('(□)', 0));
 }
 
@@ -201,6 +213,7 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('at: potęga x^(n+1) cała 0-7', has('x^(n+1)', '0-7'));
     ok('at: potęga bez nawiasu n^3 ma znacznik exit=1 (oba przystanki: w wykładniku i za potęgą)', /at=0-3,exit=1/.test(exprToLatex('n^3', -1, { at: true }) || '') && has('n^3', '2-3'));
     ok('at: ułamek bez nawiasu 1/2 ma znacznik exit=1', /at=0-3,exit=1/.test(exprToLatex('1/2', -1, { at: true }) || '') && has('1/2', '2-3'));
+    ok('at: indeks dolny bez nawiasu a_n ma znacznik exit=1', /at=0-3,exit=1/.test(exprToLatex('a_n', -1, { at: true }) || '') && has('a_n', '2-3'));
     ok('at: pierwiastki cbrt(x+1) i (x+1)^(1/(3)) mają zewnętrzny at bez pułapek nawiasów',
         has('cbrt(x+1)', '0-9') && !has('cbrt(x+1)', '4-9') &&
         has('(x+1)^(1/(3))', '0-13') && !has('(x+1)^(1/(3))', '0-5') && !has('(x+1)^(1/(3))', '9-12'));

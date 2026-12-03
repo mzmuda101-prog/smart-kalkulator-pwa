@@ -107,6 +107,17 @@ const SAMPLE = {
     'lim x→∞ □': ['', ['1/x'], '', 0],
     'lim x→-∞ □': ['', ['1/x'], '', 0],
     'lim x→□ □': ['', ['2', 'x^2'], '', 4],
+    'lim x→□+ □': ['', ['2', '1/(x-2)'], '', '+∞'],
+    'lim x→□- □': ['', ['2', '1/(x-2)'], '', '−∞'],
+    '>': ['2x-4', [], '0', 'x ∈ (2, +∞)'],
+    '<': ['x^2-4', [], '0', 'x ∈ (−2, 2)'],
+    '≤': ['x^2-4', [], '0', 'x ∈ ⟨−2, 2⟩'],
+    '≥': ['x^2-4', [], '0', 'x ∈ (−∞, −2⟩ ∪ ⟨2, +∞)'],
+    '; ': ['x+y=5', [], 'x-y=1', 'x = 3, y = 2'],
+    '□=□; □=□': ['', ['x+y', '5', 'x-y', '1'], '', 'x = 3, y = 2'],
+    'a_1': ['2', [], '+4=10', 3],
+    'a_n=□': ['', ['2n+1'], '', 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11'],
+    'a_n': ['', [], '=2n+1', 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11'],
     '→': ['lim x', [], '0 sin(x)/x', 1],
     'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
     'całka □': ['', ['2x dx'], '', 'x² + C'],
@@ -149,6 +160,26 @@ ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×')))
 ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
 ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
 ok('cornerHint lim x→0 → { tl: "0⁺", tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→0'))) === JSON.stringify({ tl: '0⁺', tr: '0⁻' }), byCalc('lim x→0') && K.cornerHint(byCalc('lim x→0')));
+ok('cornerHint lim x→□ → { tl: "□⁺", tr: "□⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→□'))) === JSON.stringify({ tl: '□⁺', tr: '□⁻' }), byCalc('lim x→□') && K.cornerHint(byCalc('lim x→□')));
+ok('cornerHint > → { dot: true }', JSON.stringify(K.cornerHint(byBasic('>'))) === JSON.stringify({ dot: true }), byBasic('>') && K.cornerHint(byBasic('>')));
+ok('cornerHint a=b → { tl: ";", tr: "{" }', JSON.stringify(K.cornerHint(byFn('a=b'))) === JSON.stringify({ tl: ';', tr: '{' }), byFn('a=b') && K.cornerHint(byFn('a=b')));
+ok('abs(x-2)=5 liczy się w silniku', val('abs(x-2)=5') === 'x₁ = −3, x₂ = 7', val('abs(x-2)=5'));
+ok('abs(x-2)≤3 liczy się w silniku', val('abs(x-2)≤3') === 'x ∈ ⟨−1, 5⟩', val('abs(x-2)≤3'));
+// Indeks dolny □_□ (smart: 'sub') na karcie fn i aₙ= na karcie calc
+const subKey = byFn('□_□');
+ok('klawisz □_□ istnieje na karcie fn z smart: "sub"', !!(subKey && subKey.smart === 'sub'), subKey);
+if (subKey) {
+    const s1 = K.insertTemplate('', 0, 0, subKey);
+    ok('□_□ na pustym → □_□, sel [0,1]', s1.value === '□_□' && s1.selStart === 0 && s1.selEnd === 1, s1);
+    const s2 = K.insertTemplate('a', 1, 1, subKey);
+    ok('□_□ po literze „a” → a_□, sel [2,3]', s2.value === 'a_□' && s2.selStart === 2 && s2.selEnd === 3, s2);
+    const s3 = K.insertTemplate('2+', 2, 2, subKey);
+    ok('□_□ po „2+” → 2+□_□, sel [2,3]', s3.value === '2+□_□' && s3.selStart === 2 && s3.selEnd === 3, s3);
+}
+ok('⌫ na pustym □_□ usuwa cały szablon', K.smartBackspace('□_□', 0, 1).value === '', K.smartBackspace('□_□', 0, 1));
+ok('⌫ na pustym a_n=□ usuwa cały szablon', K.smartBackspace('a_n=□', 4, 5).value === '', K.smartBackspace('a_n=□', 4, 5));
+ok('incompleteHint a_□ → indeks', /indeks/i.test(K.incompleteHint('a_□') || ''), K.incompleteHint('a_□'));
+ok('incompleteHint a_n=□ → ciąg', /ciąg/i.test(K.incompleteHint('a_n=□') || ''), K.incompleteHint('a_n=□'));
 for (const [name, k] of [['π', byBasic('π')], ['√□', byBasic('√□')], ['□ⁿ', byBasic('□ⁿ')], ['□/□', byBasic('□/□')], ['x', K.view(byBasic('x'), '')], ['min', byFn('min')], ['zaokr.', byFn('zaokr.')]]) {
     const h = k ? K.cornerHint(k) : null;
     ok('cornerHint ' + name + ' → { dot: true }', JSON.stringify(h) === JSON.stringify({ dot: true }), h);
@@ -246,6 +277,10 @@ const c5 = K.smartBackspace('2+lim n→∞ □', 11, 11);
 ok('⌫ za pustym lim usuwa szablon, zostawia 2+', c5.value === '2+' && c5.selStart === 2, c5);
 const c6 = K.smartBackspace('log_□(□)', 4, 5);
 ok('⌫ na pustym log_□(□) usuwa cały szablon', c6.value === '' && c6.selStart === 0, c6);
+const c6b = K.smartBackspace('□=□; □=□', 0, 1);
+ok('⌫ na pustym □=□; □=□ usuwa cały układ', c6b.value === '' && c6b.selStart === 0, c6b);
+const c6c = K.smartBackspace('lim x→□+ □', 6, 7);
+ok('⌫ na pustym lim x→□+ □ usuwa całą granicę', c6c.value === '' && c6c.selStart === 0, c6c);
 // nagranie 2026-12-02 17:34: ⌫ w pustym (□) za liczbą kasował też liczbę („458(□)” brane za funkcję „458”)
 const c7 = K.smartBackspace('(546)/(458(□))', 11, 12);
 ok('⌫ w pustym (□) za liczbą usuwa tylko (□), liczba zostaje', c7.value === '(546)/(458)' && c7.selStart === 10, c7);

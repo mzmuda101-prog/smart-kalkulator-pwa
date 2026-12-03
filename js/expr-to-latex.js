@@ -44,8 +44,8 @@
         return out;
     };
 
-    // zakres całego kawałka (ułamek, potęga, pierwiastek, funkcja, nawias) — kursor za ułamkiem ≠ kursor w mianowniku
-    const GROUP = { div: 1, pow: 1, sqrt: 1, fn: 1, neg: 1 };
+    // zakres całego kawałka (ułamek, potęga, indeks dolny, pierwiastek, funkcja, moduł, nawias) — kursor za ułamkiem ≠ kursor w mianowniku
+    const GROUP = { div: 1, pow: 1, idx: 1, sqrt: 1, abs: 1, fn: 1, neg: 1 };
     /** @param {any} n @returns {number[]|null} */
     function span(n) {
         if (!n || typeof n !== 'object' || !n.k) return null;
@@ -58,9 +58,9 @@
         if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || n.pp)) return s;
         const r = span(n);
         if (!r) return s;
-        // potęga/ułamek bez nawiasu wokół wykładnika/mianownika (n^3, 1/2): koniec kontenera == koniec dziecka →
-        // oznacz exit=1, żeby kursor miał oba przystanki: mały w wykładniku/mianowniku i wysoki za całą potęgą/ułamkiem
-        const er = (n.k === 'pow' || n.k === 'div') && !n.pp && !(n.b && n.b.pp) ? span(n.b) : null;
+        // potęga/ułamek/indeks bez nawiasu wokół wykładnika/mianownika/indeksu (n^3, 1/2, a_n): koniec kontenera == koniec dziecka →
+        // oznacz exit=1, żeby kursor miał oba przystanki: mały w środku i wysoki za całym klockiem
+        const er = (n.k === 'pow' || n.k === 'div' || n.k === 'idx') && !n.pp && !(n.b && n.b.pp) ? span(n.b) : null;
         const exit = er && er[1] === r[1] ? ',exit=1' : '';
         return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + exit + '}{' + s + '}';
     }
@@ -100,6 +100,8 @@
                 return tex(n.a.a, 3) + '\\cdot \\frac{' + node(n.a.b) + '}{' + node(n.b) + '}';
                 return n.colon ? tex(n.a, 3) + '{:}' + tex(n.b, 3) : '\\frac{' + node(n.a) + '}{' + node(n.b) + '}';
             case 'sqrt': return '\\sqrt{' + unwrapped(n.a) + '}';
+            case 'abs': return '\\left|' + unwrapped(n.a) + '\\right|';
+            case 'idx': return tex(n.a, 6) + '_{' + (n.b.paren ? unwrapped(n.b) : node(n.b)) + '}';
             case 'pow': {
                 const e = n.b;
                 // ∛u, ∜u (parser: u^(1/n)) — rysujemy jako pierwiastek, jak na kartce
@@ -147,7 +149,29 @@
         const i = s.indexOf(sub); return i >= 0 && s.indexOf(sub, i + 1) < 0 ? base + i : null; };
     // coś więcej niż prosta arytmetyka: dopiero wtedy rysunek coś daje
     const shaped = (/** @type {any} */ n) => !!n && typeof n === 'object' &&
-        (['div', 'pow', 'sqrt', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
+        (['div', 'pow', 'idx', 'sqrt', 'abs', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
+    /** @type {Record<string, string>} */
+    const REL_TEX = { '=': '=', '<=': '\\le ', '>=': '\\ge ', '≤': '\\le ', '≥': '\\ge ', '<': '<', '>': '>' };
+    /** Szuka pojedynczego znaku relacji na poziomie 0 nawiasów. @param {string} s */
+    function splitRel(s) {
+        let d = 0, hit = null;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '(') d++;
+            else if (c === ')') d--;
+            else if (d === 0) {
+                const two = s.slice(i, i + 2);
+                if (two === '<=' || two === '>=') {
+                    if (hit) return null;
+                    hit = { idx: i, len: 2, op: two }; i++;
+                } else if (c === '=' || c === '<' || c === '>' || c === '≤' || c === '≥') {
+                    if (hit) return null;
+                    hit = { idx: i, len: 1, op: c };
+                }
+            }
+        }
+        return hit;
+    }
 
     /** @param {string} raw zapis z pola @param {number} [activeSlotIdx] indeks 0-based aktywnego □
      * @param {{at?: boolean}} [opts] at: liście z zakresem w polu (\\htmlData{at=s-e}) @returns {string|null} */
@@ -185,15 +209,6 @@
             return p - shift;
         };
         const render = (/** @type {string} */ s, /** @type {number|null} */ at = null) => {
-            const trimmed = s.trim();
-            // Wartość bezwzględna abs(...) nieznana parserowi symbolicznemu: narysuj jako |…|
-            const absM = /^abs\((.+)\)$/.exec(trimmed);
-            if (absM && !/(?:^|[^a-zA-Z])abs\s*\(/i.test(absM[1])) {
-                const inAt = at == null ? null : at + (s.length - s.trimStart().length) + 4;
-                const inner = render(absM[1], inAt) || node(parseAt(absM[1], inAt));
-                return '\\left|' + inner + '\\right|';
-            }
-            if (/(?:^|[^a-zA-Z])abs\s*\(/i.test(trimmed)) return null;
             const l = L && L.detect(s);
             if (l) {
                 const bodyAt = uniq(s, l.src, at), head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
@@ -210,7 +225,32 @@
                 const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from, uniq(s, c.from, at)) + '}^{' + body(c.to, uniq(s, c.to, at)) + '}' : '';
                 return '\\int' + lim + ' ' + whole(c.src, uniq(s, c.src, at)) + '\\,d' + v;
             }
-            const ast = parseAt(s, at); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, funkcja)
+            if (s.indexOf(';') >= 0) {
+                const eqParts = s.split(';');
+                if (eqParts.length >= 2 && eqParts.length <= 3 && eqParts.every(p => splitRel(p) !== null)) {
+                    let off = at == null ? null : at;
+                    const rows = [];
+                    for (let k = 0; k < eqParts.length; k++) {
+                        const part = eqParts[k], r = splitRel(part);
+                        if (!r) return null;
+                        const lSrc = part.slice(0, r.idx), rSrc = part.slice(r.idx + r.len);
+                        if (!lSrc.trim() || !rSrc.trim()) return null;
+                        const astL = parseAt(lSrc, off), astR = parseAt(rSrc, off == null ? null : off + r.idx + r.len);
+                        rows.push(node(astL) + REL_TEX[r.op] + node(astR));
+                        if (off != null) off += part.length + 1;
+                    }
+                    return '\\begin{cases}' + rows.join('\\\\') + '\\end{cases}';
+                }
+            }
+            const rel = splitRel(s);
+            if (rel) {
+                const lSrc = s.slice(0, rel.idx), rSrc = s.slice(rel.idx + rel.len);
+                if (!lSrc.trim() || !rSrc.trim()) return null;
+                const astL = parseAt(lSrc, at), astR = parseAt(rSrc, at == null ? null : at + rel.idx + rel.len);
+                if (shaped(astL) || shaped(astR) || slotTokens.length) return node(astL) + REL_TEX[rel.op] + node(astR);
+                return null;
+            }
+            const ast = parseAt(s, at); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, moduł, funkcja)
             if (shaped(ast)) return node(ast);
             if (slotTokens.length) return ast.paren ? big(node(ast)) : node(ast);
             return null;
@@ -242,7 +282,7 @@
     // ⦃…⦄, ⦅…⦆ i ⦇…⦈ = kolory a/b/c: ten sam fragment w kolejnych krokach (iloczyn → wynik, 3 pierwiastki); bez stukania
     // ⟪n|…⟫ = fragment ze szczegółami nr n (spec 2026-11-30-interaktywnosc-krokow; numer nadaje stepToLatex)
     const OPEN = '([⟦⟨⦃⦅⦇⟪', CLOSE = ')]⟧⟩⦄⦆⦈⟫';
-    const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', 'ₙ': 'n', 'ₖ': 'k' };
+    const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
     const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = /arcsin|arccos|arctan|arctg|sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|lim/g;

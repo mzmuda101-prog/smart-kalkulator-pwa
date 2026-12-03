@@ -56,9 +56,19 @@
     const POW = {
         label: '□ⁿ', tpl: '^(□)', cls: 'fn', aria: 'potęga',
         alts: [
+            { label: '□²', ins: '^2', aria: 'do kwadratu' },
             { label: '□³', ins: '^3', aria: 'do sześcianu' },
             { label: '□⁻¹', ins: '^(-1)', aria: 'odwrotność' },
             { label: 'e^□', tpl: 'e^(□)', fresh: true, aria: 'e do potęgi' },
+        ],
+    };
+    /** @type {Key} */
+    const INEQ = {
+        label: '>', ins: '>', cls: 'fn', aria: 'większe niż',
+        alts: [
+            { label: '<', ins: '<', aria: 'mniejsze niż' },
+            { label: '≤', ins: '≤', aria: 'mniejsze lub równe' },
+            { label: '≥', ins: '≥', aria: 'większe lub równe' },
         ],
     };
     /** @type {Key} */
@@ -96,9 +106,9 @@
     const PAGES = {
         // 6 kolumn × 4 rzędy (24 klawisze): po lewej 2 kolumny wzorów, po prawej klasyczne 4×4
         basic: [
-            PAREN, POW, D('7'), D('8'), D('9'), OP('÷', 'dzielenie', [{ label: 'mod', ins: ' mod ', aria: 'reszta z dzielenia' }]),
+            PAREN, INEQ, D('7'), D('8'), D('9'), OP('÷', 'dzielenie', [{ label: 'mod', ins: ' mod ', aria: 'reszta z dzielenia' }]),
             FRAC, ROOT, D('4'), D('5'), D('6'), OP('×', 'mnożenie', [{ label: 'n!', ins: '!', aria: 'silnia' }]),
-            SQ, VAR, D('1'), D('2'), D('3'), OP('−', 'minus'),
+            POW, VAR, D('1'), D('2'), D('3'), OP('−', 'minus'),
             PI, { label: '%', act: '%', cls: 'fn', aria: 'procent' }, D('0'), { label: ',', act: '.', cls: 'number', aria: 'przecinek dziesiętny' }, EQ, OP('+', 'plus'),
         ],
         // 5 kolumn × 4 rzędy (20 klawiszy)
@@ -115,14 +125,22 @@
             { label: 'ⁿ√□', tpl: '(□)^(1/(□))', fresh: true, cls: 'fn', aria: 'pierwiastek n-tego stopnia' },
             { label: 'n!', ins: '!', cls: 'fn', aria: 'silnia' },
 
-            { label: '∛□', tpl: '∛(□)', fresh: true, cls: 'fn', aria: 'pierwiastek trzeciego stopnia' },
-            { label: '∜□', tpl: '∜(□)', fresh: true, cls: 'fn', aria: 'pierwiastek czwartego stopnia' },
+            { label: '∛□', tpl: '∛(□)', fresh: true, cls: 'fn', aria: 'pierwiastek trzeciego stopnia',
+                alts: [{ label: '∜□', tpl: '∜(□)', fresh: true, aria: 'pierwiastek czwartego stopnia' }] },
+            { label: '□_□', smart: 'sub', fresh: true, cls: 'fn', aria: 'indeks dolny',
+                alts: [{ label: 'a₁', ins: 'a_1', fresh: true, aria: 'pierwszy wyraz ciągu a 1' }] },
             { label: '□³', ins: '^3', cls: 'fn', aria: 'do sześcianu' },
             { label: '□⁻¹', ins: '^(-1)', cls: 'fn', aria: 'odwrotność' },
             { label: 'mod', ins: ' mod ', cls: 'word', aria: 'reszta z dzielenia' },
 
             { label: 'rozwiąż', tpl: 'rozwiąż □', fresh: true, cls: 'word', aria: 'rozwiąż równanie' },
-            { label: 'a=b', ins: '=', cls: 'word', aria: 'znak równania' },
+            {
+                label: 'a=b', ins: '=', cls: 'word', aria: 'znak równania',
+                alts: [
+                    { label: ';', ins: '; ', aria: 'średnik (kolejne równanie układu)' },
+                    { label: 'układ', hint: '{', tpl: '□=□; □=□', fresh: true, aria: 'układ dwóch równań' },
+                ],
+            },
             {
                 label: 'min', tpl: 'min(□; □)', fresh: true, cls: 'word', aria: 'minimum',
                 alts: [
@@ -176,7 +194,13 @@
                 label: 'lim x→∞', tpl: 'lim x→∞ □', fresh: true, cls: 'word', aria: 'granica x do nieskończoności',
                 alts: [{ label: 'lim x→−∞', hint: '−∞', tpl: 'lim x→-∞ □', fresh: true, aria: 'granica x do minus nieskończoności' }],
             },
-            { label: 'lim x→□', tpl: 'lim x→□ □', fresh: true, cls: 'word', aria: 'granica we własnym punkcie' },
+            {
+                label: 'lim x→□', tpl: 'lim x→□ □', fresh: true, cls: 'word', aria: 'granica we własnym punkcie',
+                alts: [
+                    { label: 'lim x→□⁺', hint: '□⁺', tpl: 'lim x→□+ □', fresh: true, aria: 'granica prawostronna w punkcie' },
+                    { label: 'lim x→□⁻', hint: '□⁻', tpl: 'lim x→□- □', fresh: true, aria: 'granica lewostronna w punkcie' },
+                ],
+            },
             { label: '→', ins: '→', cls: 'fn', aria: 'strzałka granicy' },
 
             { label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna' },
@@ -191,16 +215,22 @@
             FRAC,
             ROOT,
 
-            PAREN, SQ, POW, PI, EQ,
+            PAREN,
+            { label: 'aₙ=', tpl: 'a_n=□', fresh: true, cls: 'fn', aria: 'wzór ogólny ciągu',
+                alts: [{ label: 'aₙ', ins: 'a_n', fresh: true, aria: 'wyraz ciągu a n' }] },
+            POW, PI, EQ,
         ],
     };
 
-    /** Litera klawisza zmiennej: z ostatniej wpisanej granicy („lim n→”, „przy t → 0”), inaczej x.
+    /** Litera klawisza zmiennej: z ostatniej wpisanej granicy („lim n→”, „przy t → 0”) lub ciągu („a_n=”), inaczej x.
      * @param {string} text @returns {string} */
     function varFor(text) {
-        const m = String(text || '').match(/(?:lim|przy|dla|gdy)\s*\{?\s*([a-z])\s*(?:→|->|do\s)/g);
+        const s = String(text || '');
+        const m = s.match(/(?:lim|przy|dla|gdy)\s*\{?\s*([a-z])\s*(?:→|->|do\s)/g);
         const last = m && /([a-z])\s*(?:→|->|do\s)$/.exec(m[m.length - 1].replace(/^(?:lim|przy|dla|gdy)\s*\{?\s*/, ''));
-        return last ? last[1] : 'x';
+        if (last) return last[1];
+        const seq = /^\s*[a-z]_([a-z])\s*=/.exec(s);
+        return seq ? seq[1] : 'x';
     }
 
     /** Klawisz z danymi zależnymi od pola (klawisz zmiennej); inne bez zmian.
@@ -249,6 +279,10 @@
             // [EN] Ta sama zasada co „()” w standardowej klawiaturze 4×5: domknij po liczbie/zmiennej/„)”, inaczej otwórz „(”
             return opens > closes && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
         }
+        if (smart === 'sub') {
+            const b = String(before || '');
+            return /[a-zA-Z]$/.test(b) ? '_' + SLOT : SLOT + '_' + SLOT;
+        }
         return key.tpl || key.ins || '';
     }
 
@@ -260,7 +294,8 @@
         let start = Math.max(0, Math.min(selStart, v.length));
         let end = Math.max(start, Math.min(selEnd, v.length));
         const isSmartFrac = /** @type {Key} */ (key).smart === 'frac';
-        if (start === end && !isSmartFrac) {
+        const isSmartSub = /** @type {Key} */ (key).smart === 'sub';
+        if (start === end && !isSmartFrac && !isSmartSub) {
             if (v.charAt(start) === SLOT) end = start + 1;
             else if (start > 0 && v.charAt(start - 1) === SLOT) start = start - 1;
         }
@@ -308,11 +343,15 @@
     // Wzorce pustych szablonów do czystego usuwania jednym ⌫ (kolejność: dłuższe/złożone najpierw)
     const EMPTY_TPL_RES = [
         /całka □ od □ do □/g,
-        /lim [a-z]→(?:□|0[+-]?|-?∞) □/g,
+        /lim [a-z]→(?:□[+-]?|0[+-]?|-?∞) □/g,
+        /□=□; □=□/g,
+        /a_n=□/g,
         /\(□\)\^\(1\/\(□\)\)/g,
         /\(□\)\/\(□\)/g,
         /□ □\/□/g,
         /log_□\(□\)/g,
+        /□_□/g,
+        /_□/g,
         /(?:pochodna|całka|rozwiąż) □/g,
         /e\^\(□\)/g,
         /1\/\(□\)/g,
@@ -333,6 +372,7 @@
         if (before.endsWith('(') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
+        if (before.endsWith('_') && !after.startsWith('(')) return true;
         if (/(?:lim\s+[a-z]\s*→\S*|pochodna|całka|rozwiąż|\bod|\bdo)\s+$/.test(before)) return true;
         if (/\d\s+$/.test(before) && after.startsWith('/')) return true;
         return false;
@@ -399,9 +439,13 @@
             if (/\^\(\s*□\s*\)/.test(s)) return 'Wpisz wykładnik';
             if (/(?:sqrt|∛|∜)\(\s*□\s*\)/.test(s) || /\^\(1\/\(\s*□\s*\)\)/.test(s)) return 'Uzupełnij pierwiastek';
             if (/log_□/.test(s)) return 'Wpisz podstawę';
+            if (/a_n\s*=\s*□/.test(s)) return 'Wpisz wzór ciągu';
+            if (/_□/.test(s)) return 'Wpisz indeks dolny';
+            if (/□_/.test(s)) return 'Wpisz literę przed indeksem';
             if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
             if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';
+            if (/□=□;\s*□=□/.test(s) || /;\s*[^;]*□/.test(s)) return 'Uzupełnij układ równań';
             return 'Uzupełnij pole □';
         }
         if (/(?:^|\s)lim\s+[a-z]\s*→\S*\s*$/.test(s)) return 'Wpisz wyrażenie pod granicą';

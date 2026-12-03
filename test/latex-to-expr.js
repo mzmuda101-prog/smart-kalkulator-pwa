@@ -176,5 +176,14 @@ console.log('zestaw: ' + same + '/58, pudła: ' + misses.join(' '));
 ok('bez treści: |?| = błąd', !!latexToExpr('\\left| \\square \\right|').error);
 ok('bez treści: ( ? ) = błąd', !!latexToExpr('( ? )').error);
 ok('bez treści: |x| nadal wzór', latexToExpr('|x|').expr === '|x|');
+// Paczka 2: indeksy dolne (zrzut Mateusza — wzór jawny Fibonacciego)
+for (const [l, e] of [
+    ['a_{n}=2n+1', 'a_n=2n+1'],
+    ['a _ { 1 } + 3 = 10', 'a_1+3=10'],
+    ['a_{n+1}=2a_{n}+1', 'a_(n+1)=2a_n+1'],
+    ['a_{n}^{2}+1', 'a_n^2+1'],
+    ['a_{n}=\\frac{1}{\\sqrt{5}}\\left(\\left(\\frac{1+\\sqrt{5}}{2}\\right)^{n}-\\left(\\frac{1-\\sqrt{5}}{2}\\right)^{n}\\right)',
+     'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)'],
+]) { const r = latexToExpr(l); ok('indeks dolny: ' + l, r.expr === e && !r.uncertain, r); }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);
