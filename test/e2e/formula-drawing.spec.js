@@ -718,6 +718,7 @@ test('potęga bez nawiasów (4n^4+5n^3): kreska za 4 i za 3 jest mała przy wyk�
   // przeciąganie z palcem 22 px PONIŻEJ linii wzoru łapie wykładnik „4” zamiast przeskakiwać do „5”
   await type(page, q);
   await expect(formula(page)).toBeVisible();
+  await page.waitForSelector('#calcFormula [data-at="17-18"]');
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.waitForTimeout(100);
   const b4 = await atBox(page, '17-18'), bn = await atBox(page, '15-16');
@@ -802,7 +803,7 @@ test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>,
   await page.waitForTimeout(250);
   const plainGeo = await geoOf(page);
   await type(page, 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))');
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(550); // po _guardResultDomFit — nie może zmniejszyć fontu wyniku z 40 px do 19 px
   await expect(page.locator('#calcResult')).toHaveText('−1/8');
   const fracInfo = await page.evaluate(() => {
     const r = document.getElementById('calcResult');
@@ -813,7 +814,9 @@ test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>,
       stacked: nb.bottom <= bb.top + 2 && bb.bottom <= db.top + 2,
       numFlow: !!num.querySelector('number-flow'),
       denFlow: !!den.querySelector('number-flow'),
-      barW: bb.width
+      barW: bb.width,
+      resFs: parseFloat(getComputedStyle(r).fontSize),
+      numFs: parseFloat(getComputedStyle(num).fontSize)
     };
   });
   expect(fracInfo).not.toBeNull();
@@ -821,6 +824,8 @@ test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>,
   expect(fracInfo.numFlow).toBe(true);
   expect(fracInfo.denFlow).toBe(true);
   expect(fracInfo.barW).toBeGreaterThan(8);
+  expect(fracInfo.resFs).toBeGreaterThanOrEqual(32);
+  expect(fracInfo.numFs).toBeGreaterThanOrEqual(18);
   const fracGeo = await geoOf(page);
   expect(Math.abs(fracGeo.disp[1] - plainGeo.disp[1])).toBeLessThanOrEqual(1);
   expect(fracGeo.grid).toEqual(plainGeo.grid);
@@ -837,4 +842,61 @@ test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>,
   await type(page, '36 m/s na km/h');
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => !!document.querySelector('#calcResult .nf-frac'))).toBe(false);
+});
+
+// ===== v1.07.20: poprawki Android (Samsung) i iPad — fokus ←/→, blokada contextmenu i brak wysuwania klawiatury przy lupce =====
+test('Android/iPad: strzałka ← po zamknięciu klawiatury pokazuje kreskę (przycisk nie kradnie fokusu), a lupka w Liczby nie wysuwa klawiatury OS i blokuje contextmenu', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '(6n^2+1)/(3n+2)');
+  await expect(formula(page)).toBeVisible();
+  // symulacja zamknięcia klawiatury Androida (blur) → klik ← musi zostawić fokus na #calcExpr i pokazać kreskę
+  await page.evaluate(() => document.getElementById('calcExpr').blur());
+  await page.waitForTimeout(100);
+  await util(page, 'left').click();
+  await page.waitForTimeout(120);
+  expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('calcExpr');
+  expect(await caretBox(page)).not.toBeNull();
+  // przełączenie do Liczby, blur → przytrzymanie lupki NIE wysuwa klawiatury OS (inputmode="none") i blokuje contextmenu
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setAttribute('inputmode', 'text'); el.blur(); });
+  await page.waitForTimeout(100);
+  const b = await atBox(page, '1-2');
+  await page.mouse.move((b.l + b.r) / 2, (b.t + b.b) / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  const st = await page.evaluate(() => {
+    const w = document.getElementById('calcExpr').parentElement;
+    const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    w.dispatchEvent(ev);
+    return {
+      inputmode: document.getElementById('calcExpr').getAttribute('inputmode'),
+      ctxBlocked: ev.defaultPrevented,
+      loupeOpen: !!document.querySelector('.calc-loupe.is-open')
+    };
+  });
+  expect(st).toEqual({ inputmode: 'none', ctxBlocked: true, loupeOpen: true });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  // zwykłe krótkie stuknięcie w Liczby przywraca inputmode="text"
+  await page.mouse.click((b.l + b.r) / 2, (b.t + b.b) / 2);
+  await page.waitForTimeout(100);
+  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'text');
+});
+
+test('Wzory: szybkie nakładające się stuknięcie (× + 5 przed puszczeniem ×) nie gubi operatora', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '7');
+  const val = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll('#calcGrid .calc-btn')];
+    const bMul = btns.find((b) => b.querySelector('.calc-btn-label')?.textContent.trim() === '×');
+    const b5 = btns.find((b) => b.querySelector('.calc-btn-label')?.textContent.trim() === '5');
+    bMul.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }));
+    b5.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 2 }));
+    bMul.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 }));
+    b5.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 2 }));
+    return document.getElementById('calcExpr').value;
+  });
+  expect(val).toBe('7×5');
 });

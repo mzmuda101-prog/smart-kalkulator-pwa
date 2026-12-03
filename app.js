@@ -1451,20 +1451,23 @@
                     }
                 });
             }
-            calcGrid.addEventListener('mousedown', function(e) {
-                if (_fkPage === 'calc') return;
-                // [EN] Klawisze padu, zakładki i narzędzia nie zabierają fokusu z #calcExpr (abc otwiera OS klawiaturę w click)
-                if (e.target.closest('.calc-kb-util-btn') || e.target.closest('.calc-kb-tab') || e.target.closest('.calc-btn')) e.preventDefault();
-            });
             calcGrid.addEventListener('click', function(e) {
                 if (_fkPage === 'calc') return;
                 var util = e.target.closest('.calc-kb-util-btn[data-kb-util="abc"]');
                 if (util && calcGrid.contains(util)) _fkFocusText();
             });
+            calcGrid.addEventListener('mousedown', function(e) {
+                // [EN] Android Chrome: kliknięcie <button> (←, →, ⌫, klawisze) nie kradnie fokusu #calcExpr (abc otwiera OS klawiaturę w click)
+                if (e.target.closest('.calc-kb-util-btn[data-kb-util="abc"]')) return;
+                if (e.target.closest('.calc-kb-util-btn, .calc-btn, .calc-kb-tab')) e.preventDefault();
+            });
+            // [EN] press + halo PRZED pointerdown akcji — czyta czysty rect klawisza bez wymuszania dodatkowego reflow po liveEval()
+            _bindCalcBtnPressFeedback(calcGrid);
             calcGrid.addEventListener('pointerdown', function(e) {
                 if (e.button !== undefined && e.button !== 0) return;
                 var tab = e.target.closest('.calc-kb-tab');
                 if (tab && calcGrid.contains(tab)) {
+                    _fkFlushPendingTap();
                     _fkClosePop();
                     _renderFkTabKeys(tab.dataset.kbTab);
                     hapticTap(6);
@@ -1472,13 +1475,17 @@
                 }
                 var util = e.target.closest('.calc-kb-util-btn');
                 if (util && calcGrid.contains(util)) {
+                    if (util.dataset.kbUtil !== 'abc') e.preventDefault();
+                    _fkFlushPendingTap();
                     _fkClosePop();
                     _fkUtilDown(e, util);
                     return;
                 }
                 var btn = e.target.closest('.calc-btn');
                 if (!btn || !calcGrid.contains(btn)) return;
+                if (_fkPage === 'wzory') e.preventDefault();
                 if (btn.dataset.fk != null || btn.getAttribute('data-action') === '=') { _fkPointerDown(e, btn); return; } // „Wzory” i „=” (przytrzymanie wstawia znak =)
+                _fkFlushPendingTap();
                 handleCalcAction(btn.getAttribute('data-action'));
             });
             calcGrid.addEventListener('pointermove', _fkPointerMove);
@@ -1516,7 +1523,6 @@
                 _fkDo(_fkKeyAt(btn), { keepFocus: true });
             });
             calcGrid.addEventListener('contextmenu', function(e) { if (_fkPage !== 'calc' || e.target.closest('[data-action="="]')) e.preventDefault(); }); // [EN] Android: przytrzymanie ≠ menu
-            _bindCalcBtnPressFeedback(calcGrid); // [EN] press + halo — osobny listener (passive, bez blokowania akcji)
             if (calcExpr) {
                 calcExpr.addEventListener('pointerdown', function(e) {
                     // [EN] Wzory + palec: zostaje klawiatura kalkulatora (systemowa tylko przez „abc”); mysz/Liczby — jak dotąd
@@ -1577,13 +1583,22 @@
                     var isSlot = !!(pick && pick.s !== pick.e);
                     _calcTapText = !!(STATE.settings && STATE.settings.calcTextWhileEditing && !isSlot);
                     _calcExitPos = pick && pick.exit && !_calcTapText ? pick.s : -1;
+                    // [EN] w trybie Liczby po wcześniejszej lupce przywróć inputmode="text" przy zwykłym stuknięciu
+                    if (_fkPage !== 'wzory' && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
                     calcExpr.focus();
                     try { if (pick) calcExpr.setSelectionRange(pick.s, pick.e); else calcExpr.setSelectionRange(n, n); } catch (err) {}
                     _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
                 });
-                // [EN] v1.07.16: przytrzymanie (~0,28 s) i przesuwanie kursora 1:1 z lupką nad palcem (styl Photomath)
+                // [EN] v1.07.16/20: przytrzymanie (~0,28 s) i przesuwanie kursora 1:1 z lupką nad palcem (styl Photomath)
                 if (calcExpr.parentElement) {
                     var _exprWrap = calcExpr.parentElement;
+                    _exprWrap.addEventListener('contextmenu', function(e) {
+                        // [EN] Android Chrome: przytrzymanie ~500 ms odpalało contextmenu + pointercancel i zamykało lupkę w locie
+                        if (_calcDrawnEdit() || (_calcDrag && _calcDrag.active)) e.preventDefault();
+                    });
+                    _exprWrap.addEventListener('touchmove', function(e) {
+                        if (_calcDrag && _calcDrag.active && e.cancelable) e.preventDefault();
+                    }, { passive: false });
                     _exprWrap.addEventListener('pointerdown', function(e) {
                         if (e.button > 0 || e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                         if (!_calcDrawnEdit()) return;
@@ -1601,7 +1616,8 @@
                         d.x = e.clientX; d.y = e.clientY;
                         if (!d.active) {
                             var dx = d.x - d.x0, dy = d.y - d.y0;
-                            if (d.panned || (dx * dx + dy * dy) > 100) {
+                            // [EN] 16 px tolerancji drgnięcia kciuka na Androidzie podczas 280 ms przytrzymania
+                            if (d.panned || (dx * dx + dy * dy) > 256) {
                                 if (d.timer) { clearTimeout(d.timer); d.timer = 0; }
                                 if (calcFormula && calcFormula.scrollWidth > calcFormula.clientWidth + 2) {
                                     d.panned = true;
@@ -1622,10 +1638,10 @@
                         });
                     });
                 }
-                // [EN] stuknięcie w rysunek nie zabiera fokusu polu (klawiatura nie mruga); fokus i kursor ustawia click
+                // [EN] stuknięcie w rysunek nie zabiera fokusu polu (klawiatura nie mruga, Android nie chowa kreski)
                 if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('mousedown', function(e) {
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
-                    if (_calcDrawnTap() && document.activeElement === calcExpr) e.preventDefault();
+                    if (_calcDrawnTap()) e.preventDefault();
                 });
                 calcExpr.addEventListener('blur', function() { _calcTapText = false; _calcExitPos = -1; _calcDragEnd(false); _syncCalcDrawn(); });
                 // [EN] strzałki z klawiatury (komputer, iPad) w rysunku — ten sam krok co ← → na pasku
@@ -1932,8 +1948,18 @@
             }
             liveEval();
         }
+        function _fkFlushPendingTap() {
+            // [EN] Szybkie pisanie dwoma kciukami: wciśnięcie kolejnego klawisza przed puszczeniem klawisza z wariantami (×, ÷, √□…) nie gubi pierwszego znaku
+            if (_fkHold && _fkHold.timer && !_fkPop) {
+                var pending = _fkHold.key;
+                clearTimeout(_fkHold.timer);
+                _fkHold = null;
+                _fkDo(pending);
+            }
+        }
         function _fkPointerDown(e, btn) {
             var k = btn.dataset.fk != null ? _fkKeyAt(btn) : window.MATM0_FKEYS && window.MATM0_FKEYS.EQ;
+            _fkFlushPendingTap();
             _fkClosePop();
             if (!k) return;
             if (!k.alts || !k.alts.length) { _fkDo(k); return; } // bez wariantów: od razu, jak zwykły klawisz
@@ -4216,6 +4242,13 @@
             if (!calcResult || !calcResult.firstChild) return 0;
             var box = calcResult.getBoundingClientRect();
             if (!box.width) return 0;
+            // [EN] Ułamek piętrowy (.nf-frac): flex-kolumna z ukrytym '/' — Range.getClientRects() daje fałszywy prostokąt za prawym brzegiem
+            var fracEl = calcResult.firstElementChild;
+            if (fracEl && fracEl.classList && fracEl.classList.contains('nf-frac')) {
+                var row = calcResult.closest('.calc-result-row');
+                var maxW = row ? _calcResultMaxWidth(row) : box.width;
+                return maxW > 0 ? Math.max(0, fracEl.getBoundingClientRect().width - maxW) : 0;
+            }
             var cs = getComputedStyle(calcResult);
             var left = box.left + (parseFloat(cs.paddingLeft) || 0);
             var right = box.right - (parseFloat(cs.paddingRight) || 0);
@@ -5044,6 +5077,9 @@
             d.active = true; d.timer = 0; d.snap = snap;
             try { wrap.setPointerCapture(d.id); } catch (err) {}
             try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) {}
+            // [EN] v1.07.20: jeśli klawiatura systemowa nie była otwarta (Samsung Liczby / iPad), nie wysuwaj jej w trakcie lupki
+            var osKbOpen = document.activeElement === calcExpr && calcExpr.getAttribute('inputmode') !== 'none';
+            if (!osKbOpen) calcExpr.setAttribute('inputmode', 'none');
             try { calcExpr.focus({ preventScroll: true }); } catch (err) { try { calcExpr.focus(); } catch (e2) {} }
             var disp = calcFormula && calcFormula.closest('.calc-display');
             if (disp) disp.classList.add('is-dragging');

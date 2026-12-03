@@ -359,9 +359,9 @@
                 }
             }
 
-            // 1. READ BEFORE: live visual viewport left of every entry, local coords (right-anchored for pre/integer),
+            // 1. READ BEFORE: live visual viewport left of every entry, local coords ONLY for exiting entries,
             //    live curtain edge, and live mid-flight spin row (only for already-spinning digits).
-            /** @type {Map<string, { left: number, localLeft: number, localRight: number, localTop: number }>} */
+            /** @type {Map<string, { left: number, localLeft?: number, localRight?: number, localTop?: number }>} */
             var beforePos = new Map();
             /** @type {Map<string, number>} */
             var beforeSpinIdx = new Map();
@@ -373,13 +373,17 @@
                 this._entries.forEach(function (entry, k) {
                     if (entry.exiting) return;
                     var r = entry.el.getBoundingClientRect();
-                    var parentW = selfSecs[entry.sec] ? selfSecs[entry.sec].offsetWidth : 0;
-                    beforePos.set(k, {
-                        left: r.left,
-                        localLeft: entry.el.offsetLeft,
-                        localRight: Math.max(0, parentW - entry.el.offsetLeft - entry.el.offsetWidth),
-                        localTop: entry.el.offsetTop
-                    });
+                    if (!nextKeys.has(k)) {
+                        var parentW = selfSecs[entry.sec] ? selfSecs[entry.sec].offsetWidth : 0;
+                        beforePos.set(k, {
+                            left: r.left,
+                            localLeft: entry.el.offsetLeft,
+                            localRight: Math.max(0, parentW - entry.el.offsetLeft - entry.el.offsetWidth),
+                            localTop: entry.el.offsetTop
+                        });
+                    } else {
+                        beforePos.set(k, { left: r.left });
+                    }
                     if (entry.spinning && entry.strip) {
                         if (!stepPx) {
                             var fs = parseFloat(getComputedStyle(entry.strip).fontSize) || 16;
