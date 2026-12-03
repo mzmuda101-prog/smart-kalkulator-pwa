@@ -196,6 +196,56 @@ test('abc przełącza inputmode="text", a klawisze matematyczne i strzałki trzy
   await expect(page.locator('#calcExpr')).toBeFocused();
 });
 
+test('abc wymusza świeży blur→focus przy każdym kliknięciu (też z już sfokusowanego pola i przy lekkim drgnięciu palca)', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  await key(page, '□/□').click(); // #calcExpr już sfokusowane z inputmode="none" i sel [1,2]
+  await page.evaluate(() => {
+    window.__abcFocusModes = [];
+    document.getElementById('calcExpr').addEventListener('focus', function () {
+      window.__abcFocusModes.push(this.getAttribute('inputmode'));
+    });
+  });
+
+  // 1. iOS touch: <button> nie odbiera fokusu #calcExpr przed click — click na abc musi mimo to dać świeży focus z inputmode="text" i zachować sel [1,2]
+  await page.evaluate(() => {
+    const b = document.querySelector('#calcGrid .calc-kb-util-btn[data-kb-util="abc"]');
+    b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+  const after1 = await page.evaluate(() => {
+    const el = document.getElementById('calcExpr');
+    return { modes: window.__abcFocusModes.slice(), sel: [el.selectionStart, el.selectionEnd], active: document.activeElement === el };
+  });
+  expect(after1).toEqual({ modes: ['text'], sel: [1, 2], active: true });
+
+  // 2. Ponowne kliknięcie abc (np. po schowaniu klawiatury OS gestem gdy #calcExpr nadal ma fokus) znów daje świeży focus
+  await page.evaluate(() => {
+    const b = document.querySelector('#calcGrid .calc-kb-util-btn[data-kb-util="abc"]');
+    b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+  expect(await page.evaluate(() => window.__abcFocusModes)).toEqual(['text', 'text']);
+
+  // 3. Dotyk z lekkim drgnięciem (8 px) bez syntetycznego click: pointerdown (blur + inputmode=text) → touchend (świeży focus)
+  await key(page, '7').click(); // wraca inputmode="none"
+  await page.evaluate(() => { window.__abcFocusModes = []; });
+  const r = await util(page, 'abc').boundingBox();
+  const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+  await page.evaluate(([x, y]) => {
+    const b = document.querySelector('#calcGrid .calc-kb-util-btn[data-kb-util="abc"]');
+    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 7, pointerType: 'touch', clientX: x, clientY: y }));
+    const blurAfterDown = document.activeElement !== document.getElementById('calcExpr');
+    window.__abcBlurAfterDown = blurAfterDown;
+    const t = new Touch({ identifier: 7, target: b, clientX: x + 8, clientY: y + 4 });
+    b.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, changedTouches: [t], touches: [] }));
+  }, [cx, cy]);
+  expect(await page.evaluate(() => ({
+    blurAfterDown: window.__abcBlurAfterDown,
+    modes: window.__abcFocusModes,
+    im: document.getElementById('calcExpr').getAttribute('inputmode'),
+    active: document.activeElement === document.getElementById('calcExpr')
+  }))).toEqual({ blurAfterDown: true, modes: ['text'], im: 'text', active: true });
+});
+
 test('Liczby → Wzory i przytrzymanie = w Liczby nie gubi pozycji kursora (brak przestarzałego _kbSel)', async ({ page }) => {
   await open(page);
   const pad7 = page.locator('#calcGrid .calc-btn[data-action="7"]');
