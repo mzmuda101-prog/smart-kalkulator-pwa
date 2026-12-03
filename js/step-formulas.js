@@ -1414,7 +1414,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu)$/,
+        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Kombinacje \(symbol Newtona\)|Wariacje bez powtórzeń|Permutacje|Suma szeregu|Rozpisuję składniki sumy|Stosuję wzory na sumy potęg|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu arytmetycznego|Wzór ogólny ciągu geometrycznego|Wzór ogólny ciągu kwadratowego|Wzór rekurencyjny ciągu|Kolejny wyraz ciągu)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

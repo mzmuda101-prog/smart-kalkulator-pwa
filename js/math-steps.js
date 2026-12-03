@@ -164,7 +164,7 @@
             if ((c === '<' || c === '>') && s.charAt(i + 1) === '=') { out.push({ t: 'op', v: c === '<' ? '≤' : '≥' }); i += 2; continue; }
             if ('<>≤≥'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; } // [EN] nierówności
             if (c === '|') { out.push({ t: 'op', v: '|' }); i++; continue; } // [EN] wartość bezwzględna |x − 2|
-            if ('+-*/^()=_'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; }
+            if ('+-*/^()=_!'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; }
             if (c === '−' || c === '–') { out.push({ t: 'op', v: '-' }); i++; continue; }
             if (c === '×' || c === '·' || c === '∙') { out.push({ t: 'op', v: '*' }); i++; continue; }
             if (c === '÷' || c === ':') { out.push({ t: 'op', v: ':' }); i++; continue; } // [EN] dzielenie „:” — prawa strona może być ułamkiem (3/5 : 9/10)
@@ -216,8 +216,9 @@
             var base = atom();
             if (isOp('_')) {
                 i++;
-                return { k: 'idx', a: base, b: atom() };
+                base = { k: 'idx', a: base, b: atom() };
             }
+            while (isOp('!')) { i++; base = { k: 'fact', a: base }; }
             return base;
         }
         function power() {
@@ -326,6 +327,7 @@
                 else if (n.a.k === 'var' && n.b.k === 'var' && SUB[n.b.v]) s = n.a.v + SUB[n.b.v];
                 else s = show(n.a, ctx) + '_(' + show(Object.assign({}, n.b, { paren: false }), ctx) + ')';
                 break;
+            case 'fact': s = (n.a.k === 'num' || n.a.k === 'var' ? show(n.a, ctx) : '(' + show(n.a, ctx) + ')') + '!'; break;
             case 'fn': // [EN] log₂(2x − 1), log(x), ln(x) — w równaniach logarytmicznych
                 s = (n.f === 'logb' ? 'log' + sub_(n.base) : ({ tan: 'tg', cot: 'ctg', atan: 'arctg' })[n.f] || n.f) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
                 break;
@@ -454,6 +456,12 @@
                 if (!isInt(k) || k.n > BigInt(MAX_POW) || k.n < -BigInt(MAX_POW)) throw new NotSupported();
                 return powR(evalExact(n.a, env), Number(k.n));
             case 'abs': var av = evalExact(n.a, env); return av.n < 0n ? neg(av) : av;
+            case 'fact':
+                var fv = evalExact(n.a, env);
+                if (!isInt(fv) || fv.n < 0n || fv.n > 170n) throw new NotSupported();
+                var fp = 1n;
+                for (var fi = 2n; fi <= fv.n; fi++) fp *= fi;
+                return R(fp);
             case 'sqrt':
                 var r = sqrtExact(evalExact(n.a, env));
                 if (!r) throw new NotSupported();
@@ -539,6 +547,12 @@
             case 'pow': return Math.pow(evalNum(n.a, env), evalNum(n.b, env));
             case 'sqrt': return Math.sqrt(evalNum(n.a, env));
             case 'abs': return Math.abs(evalNum(n.a, env));
+            case 'fact':
+                var fnv = evalNum(n.a, env);
+                if (!Number.isInteger(fnv) || fnv < 0 || fnv > 170) return NaN;
+                var fnp = 1;
+                for (var fni = 2; fni <= fnv; fni++) fnp *= fni;
+                return fnp;
             case 'fn': // [EN] sprawdzenie równań logarytmicznych (tylko liczbowo)
                 if (n.f === 'log') return Math.log10(evalNum(n.a, env));
                 if (n.f === 'logb') return Math.log(evalNum(n.a, env)) / Math.log(+n.base);
@@ -2861,8 +2875,17 @@
     function detect(raw) { // [EN] komenda z nazwy; zwykłe działania zostają w parserze
         var s = fold(raw);
         if (!s || s.length > MAX_INPUT) return null;
+        var m;
+        if ((m = /^(?:c|binom)\s*\(\s*(\d+)\s*(?:;|,\s*)\s*(\d+)\s*\)$/.exec(s))) return { mode: 'comb', kind: 'C', n: +m[1], k: +m[2] };
+        if ((m = /^(\d+)\s+po\s+(\d+)$/.exec(s))) return { mode: 'comb', kind: 'C', n: +m[1], k: +m[2] };
+        if ((m = /^v\s*\(\s*(\d+)\s*(?:;|,\s*)\s*(\d+)\s*\)$/.exec(s))) return { mode: 'comb', kind: 'V', n: +m[1], k: +m[2] };
+        if ((m = /^p\s*\(\s*(\d+)\s*\)$/.exec(s))) return { mode: 'comb', kind: 'P', n: +m[1], k: 0 };
+        if ((m = /^(?:σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/.exec(s))) {
+            return { mode: 'sigma', v: m[1], fromSrc: m[2].trim(), toSrc: m[3].trim(), bodySrc: m[4].trim() };
+        }
+        if ((m = /^(?:ciag|sequence)\s+(.+)$/.exec(s))) return { mode: 'seqdetect', src: m[1].trim() };
         for (var i = 0; i < HEADS.length; i++) {
-            var m = HEADS[i].re.exec(s);
+            m = HEADS[i].re.exec(s);
             if (m) {
                 var body = s.slice(m[0].length).replace(TAIL, '').trim();
                 return body ? { mode: HEADS[i].mode, src: body } : null;
@@ -3054,7 +3077,218 @@
         return done('Ciąg', answers.join(', '), null, steps);
     }
 
+    // ── Kombinatoryka: C(n; k), V(n; k), P(n) (dokładne BigInt) ──
+    function factBig(n) { var p = 1n; for (var i = 2n; i <= BigInt(n); i++) p *= i; return p; }
+    function prodChain(from, count) {
+        var arr = [];
+        for (var i = 0; i < count; i++) arr.push(String(from - i));
+        return arr.join(' · ');
+    }
+    function solveCombinatorics(kind, n, k) {
+        if (!Number.isInteger(n) || n < 0) throw new NotSupported();
+        var res, steps, head, title;
+        if (kind === 'P') {
+            if (n > 170) throw new NotSupported();
+            res = factBig(n); head = 'P(' + n + ')'; title = 'Permutacje';
+            steps = [{ label: 'Permutacje', math: head + ' = ' + n + '!' + (n >= 2 && n <= 6 ? ' = ' + prodChain(n, n) : '') + ' = ' + res.toString() },
+                { label: 'Wynik', math: head + ' = ' + res.toString() }];
+        } else if (kind === 'V') {
+            if (!Number.isInteger(k) || k < 0 || k > n || n > 200) throw new NotSupported();
+            res = 1n; for (var vi = 0; vi < k; vi++) res *= BigInt(n - vi);
+            head = 'V(' + n + '; ' + k + ')'; title = 'Wariacje bez powtórzeń';
+            var diffV = n - k;
+            steps = [{ label: 'Wariacje bez powtórzeń', math: head + ' = ' + n + '!/' + diffV + '!' + (k >= 1 && k <= 6 ? ' = ' + prodChain(n, k) : '') + ' = ' + res.toString() },
+                { label: 'Wynik', math: head + ' = ' + res.toString() }];
+        } else {
+            if (!Number.isInteger(k) || k < 0 || n > 1000) throw new NotSupported();
+            head = 'C(' + n + '; ' + k + ')'; title = 'Kombinacje';
+            if (k > n) {
+                res = 0n;
+                steps = [{ label: 'Kombinacje (symbol Newtona)', math: head + ' = 0' }, { label: 'Wynik', math: head + ' = 0' }];
+            } else {
+                var m = Math.min(k, n - k);
+                res = 1n; for (var ci = 0; ci < m; ci++) res = res * BigInt(n - ci) / BigInt(ci + 1);
+                var stepMath = head + ' = ' + n + '!/(' + k + '! · ' + (n - k) + '!)';
+                if (m >= 1 && m <= 6) stepMath += ' = (' + prodChain(n, m) + ')/(' + prodChain(m, m) + ')';
+                stepMath += ' = ' + res.toString();
+                steps = [{ label: 'Kombinacje (symbol Newtona)', math: stepMath },
+                    { label: 'Wynik', math: head + ' = ' + res.toString() }];
+            }
+        }
+        var numVal = res <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(res) : null;
+        return done(title, res.toString(), numVal, steps);
+    }
+
+    // ── Suma sigma: Σ(k=a..b) wyrażenie (skończona lub symbolowa 1..n dla wielomianów st. ≤ 3) ──
+    function solveSigma(v, fromSrc, toSrc, bodySrc) {
+        var bodyAst = parseTokens(tokenize(bodySrc, { calculus: true }));
+        var ctx = { dec: hasDecimal(bodyAst) };
+        var bodyText = show(bodyAst, ctx);
+        var head = 'Σ(' + v + '=' + fromSrc + '..' + toSrc + ') ' + bodyText;
+        if (/^-?\d+$/.test(fromSrc) && /^-?\d+$/.test(toSrc)) {
+            var lo = Number(fromSrc), hi = Number(toSrc);
+            if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo > hi || hi - lo > 100) throw new NotSupported();
+            var exactOk = true, totalR = ZERO, exactTerms = [];
+            for (var i = lo; i <= hi; i++) {
+                try {
+                    var envR = {}; envR[v] = R(BigInt(i));
+                    var rv = evalExact(bodyAst, envR);
+                    exactTerms.push(rv);
+                    totalR = add(totalR, rv);
+                } catch (_e) { exactOk = false; break; }
+            }
+            if (exactOk) {
+                var fmtT = function (r, idx) { var t = fmt(r, ctx); return idx > 0 && r.n < 0n ? '(' + t + ')' : t; };
+                var chain = exactTerms.length <= 8
+                    ? exactTerms.map(fmtT).join(' + ')
+                    : fmtT(exactTerms[0], 0) + ' + ' + fmtT(exactTerms[1], 1) + ' + ' + fmtT(exactTerms[2], 2) + ' + … + ' + fmtT(exactTerms[exactTerms.length - 1], 1);
+                var ansT = fmt(totalR, ctx);
+                var stepsF = [
+                    { label: 'Suma szeregu', math: head },
+                    { label: 'Rozpisuję składniki sumy', math: chain + ' = ' + ansT },
+                    { label: 'Wynik', math: ansT }
+                ];
+                return done('Suma szeregu', ansT, toNum(totalR), stepsF);
+            }
+            var totalN = 0, numTerms = [];
+            for (var j = lo; j <= hi; j++) {
+                var envN = {}; envN[v] = j;
+                var nv = evalNum(bodyAst, envN);
+                if (!isFinite(nv)) throw new NotSupported();
+                numTerms.push(nv); totalN += nv;
+            }
+            var ansN = fmtApprox(totalN);
+            var nChain = numTerms.length <= 6 ? numTerms.map(fmtApprox).join(' + ') : fmtApprox(numTerms[0]) + ' + ' + fmtApprox(numTerms[1]) + ' + … + ' + fmtApprox(numTerms[numTerms.length - 1]);
+            return done('Suma szeregu', ansN, totalN, [
+                { label: 'Suma szeregu', math: head },
+                { label: 'Rozpisuję składniki sumy', math: nChain + ' ≈ ' + ansN },
+                { label: 'Wynik', math: ansN }
+            ]);
+        }
+        // Symbolowa górna granica: Σ(k=1..n) wielomian(k) stopnia ≤ 3
+        if (fromSrc === '1' && /^[a-z]$/.test(toSrc) && toSrc !== v) {
+            var poly = collect(termsOf(bodyAst)), vs = varsOf(poly);
+            if (vs.length > 1 || (vs.length === 1 && vs[0] !== v)) throw new NotSupported();
+            var c = coefs(poly, v);
+            if (c.length > 4) throw new NotSupported();
+            var c0 = c[0] || ZERO, c1 = c[1] || ZERO, c2 = c[2] || ZERO, c3 = c[3] || ZERO;
+            var N = toSrc;
+            // Klasyczne zwarte postaci dla pojedynczych potęg k, k², k³
+            var closed = null;
+            if (isZero(c0) && eq(c1, ONE) && isZero(c2) && isZero(c3)) closed = N + '(' + N + ' + 1)/2';
+            else if (isZero(c0) && isZero(c1) && eq(c2, ONE) && isZero(c3)) closed = N + '(' + N + ' + 1)(2' + N + ' + 1)/6';
+            else if (isZero(c0) && isZero(c1) && isZero(c2) && eq(c3, ONE)) closed = '(' + N + '(' + N + ' + 1)/2)²';
+            var outC = [
+                ZERO,
+                add(add(c0, mul(c1, R(1, 2))), mul(c2, R(1, 6))),
+                add(add(mul(c1, R(1, 2)), mul(c2, R(1, 2))), mul(c3, R(1, 4))),
+                add(mul(c2, R(1, 3)), mul(c3, R(1, 2))),
+                mul(c3, R(1, 4))
+            ];
+            while (outC.length > 1 && isZero(outC[outC.length - 1])) outC.pop();
+            // Bezpiecznik: wynik zgadza się z sumą dla n = 1, 2, 3, 4
+            var acc = ZERO;
+            for (var chk = 1; chk <= 4; chk++) {
+                var eC = {}; eC[v] = R(BigInt(chk));
+                acc = add(acc, evalExact(bodyAst, eC));
+                var pv = ZERO, np = ONE, nvR = R(BigInt(chk));
+                for (var pi = 0; pi < outC.length; pi++) { pv = add(pv, mul(outC[pi], np)); np = mul(np, nvR); }
+                if (!eq(acc, pv)) throw new NotSupported();
+            }
+            var ansS = closed || polyText(outC, N, ctx);
+            return done('Suma szeregu', ansS, null, [
+                { label: 'Suma szeregu', math: head },
+                { label: 'Stosuję wzory na sumy potęg', math: head + ' = ' + ansS },
+                { label: 'Wynik', math: ansS }
+            ]);
+        }
+        throw new NotSupported();
+    }
+
+    // ── Rozpoznawanie ciągu z podanych wyrazów: arytmetyczny, geometryczny, kwadratowy, Fibonacciego ──
+    function solveSequenceDetect(src) {
+        var rawParts = src.split(/\s*;\s*|,\s+/).map(function (x) { return x.trim(); }).filter(Boolean);
+        if (rawParts.length < 3 || rawParts.length > 20) throw new NotSupported();
+        var dec = rawParts.some(function (x) { return /[.,]\d/.test(x); });
+        var ctx = { dec: dec };
+        var a = rawParts.map(function (p) { return evalExact(parseTokens(tokenize(p, {})), {}); });
+        var m = a.length, listText = a.map(function (x) { return fmt(x, ctx); }).join(', ');
+        var head = { label: 'Wyrazy ciągu', math: listText };
+        // 1. Ciąg arytmetyczny (stała różnica r)
+        var r = sub(a[1], a[0]), isArith = true;
+        for (var i = 2; i < m; i++) if (!eq(sub(a[i], a[i - 1]), r)) { isArith = false; break; }
+        if (isArith) {
+            var c0 = sub(a[0], r);
+            var formulaA = polyText([c0, r], 'n', ctx);
+            var nextA = add(a[m - 1], r);
+            var diffsA = [];
+            for (var di = 1; di < Math.min(m, 5); di++) diffsA.push(fmt(a[di], ctx) + ' − ' + fmtParen(a[di - 1], ctx) + ' = ' + fmt(r, ctx));
+            return done('Ciąg arytmetyczny', 'aₙ = ' + formulaA + ', kolejny: ' + fmt(nextA, ctx), null, [
+                head,
+                { label: 'Sprawdzam różnice kolejnych wyrazów', math: diffsA.join(',  ') + '\nr = ' + fmt(r, ctx) },
+                { label: 'Wzór ogólny ciągu arytmetycznego', math: 'aₙ = ' + formulaA },
+                { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(m + 1)) + ' = ' + fmt(a[m - 1], ctx) + (r.n < 0n ? ' − ' + fmt(neg(r), ctx) : ' + ' + fmt(r, ctx)) + ' = ' + fmt(nextA, ctx) }
+            ]);
+        }
+        // 2. Ciąg geometryczny (stały iloraz q ≠ 0)
+        if (a.every(function (x) { return !isZero(x); })) {
+            var q = div(a[1], a[0]), isGeom = true;
+            for (var gi = 2; gi < m; gi++) if (!eq(div(a[gi], a[gi - 1]), q)) { isGeom = false; break; }
+            if (isGeom) {
+                var qTxt = q.n < 0n || !isInt(q) ? '(' + fmt(q, ctx) + ')' : fmt(q, ctx);
+                var formulaG = eq(a[0], ONE) ? qTxt + '^(n − 1)' : eq(a[0], q) ? qTxt + '^n' : fmt(a[0], ctx) + ' · ' + qTxt + '^(n − 1)';
+                var nextG = mul(a[m - 1], q);
+                var ratsG = [];
+                for (var ri = 1; ri < Math.min(m, 5); ri++) ratsG.push(fmt(a[ri], ctx) + '/' + fmtDen(a[ri - 1], ctx) + ' = ' + fmt(q, ctx));
+                return done('Ciąg geometryczny', 'aₙ = ' + formulaG + ', kolejny: ' + fmt(nextG, ctx), null, [
+                    head,
+                    { label: 'Sprawdzam ilorazy kolejnych wyrazów', math: ratsG.join(',  ') + '\nq = ' + fmt(q, ctx) },
+                    { label: 'Wzór ogólny ciągu geometrycznego', math: 'aₙ = ' + formulaG },
+                    { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(m + 1)) + ' = ' + fmt(a[m - 1], ctx) + ' · ' + fmtParen(q, ctx) + ' = ' + fmt(nextG, ctx) }
+                ]);
+            }
+        }
+        // 3. Ciąg kwadratowy (min. 4 wyrazy, stałe drugie różnice ≠ 0)
+        if (m >= 4) {
+            var d1 = []; for (var k1 = 1; k1 < m; k1++) d1.push(sub(a[k1], a[k1 - 1]));
+            var d20 = sub(d1[1], d1[0]), isQuad = !isZero(d20);
+            for (var k2 = 2; k2 < d1.length; k2++) if (!eq(sub(d1[k2], d1[k2 - 1]), d20)) { isQuad = false; break; }
+            if (isQuad) {
+                var A = div(d20, R(2)), B = sub(d1[0], mul(R(3), A)), C = sub(sub(a[0], A), B);
+                var evalQ = function (nn) { var nr = R(BigInt(nn)); return add(add(mul(mul(A, nr), nr), mul(B, nr)), C); };
+                var validQ = true;
+                for (var qk = 1; qk <= m; qk++) if (!eq(evalQ(qk), a[qk - 1])) { validQ = false; break; }
+                if (validQ) {
+                    var formulaQ = polyText([C, B, A], 'n', ctx);
+                    var nextQ = evalQ(m + 1);
+                    return done('Ciąg kwadratowy', 'aₙ = ' + formulaQ + ', kolejny: ' + fmt(nextQ, ctx), null, [
+                        head,
+                        { label: 'Sprawdzam drugie różnice', math: 'Δ² = ' + fmt(d20, ctx) },
+                        { label: 'Wzór ogólny ciągu kwadratowego', math: 'aₙ = ' + formulaQ },
+                        { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(m + 1)) + ' = ' + fmt(nextQ, ctx) }
+                    ]);
+                }
+            }
+            // 4. Ciąg rekurencyjny addytywny (Fibonacciego): a_n = a_(n-1) + a_(n-2)
+            var isFib = true;
+            for (var fi2 = 2; fi2 < m; fi2++) if (!eq(a[fi2], add(a[fi2 - 1], a[fi2 - 2]))) { isFib = false; break; }
+            if (isFib) {
+                var nextF = add(a[m - 1], a[m - 2]);
+                return done('Ciąg rekurencyjny', 'aₙ = a_(n − 1) + a_(n − 2), kolejny: ' + fmt(nextF, ctx), null, [
+                    head,
+                    { label: 'Sprawdzam zależność rekurencyjną', math: fmt(a[0], ctx) + ' + ' + fmtParen(a[1], ctx) + ' = ' + fmt(a[2], ctx) + ',  ' + fmt(a[1], ctx) + ' + ' + fmtParen(a[2], ctx) + ' = ' + fmt(a[3], ctx) },
+                    { label: 'Wzór rekurencyjny ciągu', math: 'aₙ = a_(n − 1) + a_(n − 2)' },
+                    { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(m + 1)) + ' = ' + fmt(a[m - 1], ctx) + ' + ' + fmtParen(a[m - 2], ctx) + ' = ' + fmt(nextF, ctx) }
+                ]);
+            }
+        }
+        throw new NotSupported();
+    }
+
     function runParsed(d, opts) {
+        if (d.mode === 'comb') return solveCombinatorics(d.kind, d.n, d.k);
+        if (d.mode === 'sigma') return solveSigma(d.v, d.fromSrc, d.toSrc, d.bodySrc);
+        if (d.mode === 'seqdetect') return solveSequenceDetect(d.src);
         if (d.mode === 'auto' && /%|procent/.test(d.src)) { var pr = percentSteps(d.src.trim()); if (pr) return pr; }
         if (d.mode === 'gcd' || d.mode === 'lcm') return gcdLcm(d.src, d.mode);
         if (d.mode === 'vertex') return vertex(d.src);

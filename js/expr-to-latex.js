@@ -102,6 +102,7 @@
             case 'sqrt': return '\\sqrt{' + unwrapped(n.a) + '}';
             case 'abs': return '\\left|' + unwrapped(n.a) + '\\right|';
             case 'idx': return tex(n.a, 6) + '_{' + (n.b.paren ? unwrapped(n.b) : node(n.b)) + '}';
+            case 'fact': return (n.a.k === 'num' || n.a.k === 'var' ? node(n.a) : big(node(n.a))) + '!';
             case 'pow': {
                 const e = n.b;
                 // ∛u, ∜u (parser: u^(1/n)) — rysujemy jako pierwiastek, jak na kartce
@@ -209,6 +210,29 @@
             return p - shift;
         };
         const render = (/** @type {string} */ s, /** @type {number|null} */ at = null) => {
+            // Kombinatoryka: C(n; k) / binom(n; k), V(n; k), P(n)
+            const combM = /^\s*(?:(c|binom|v)\s*\(([^;]+);([^)]+)\)|(p)\s*\(([^)]+)\))\s*$/i.exec(s);
+            if (combM) {
+                if (combM[4]) {
+                    const aStr = combM[5], aAt = at == null ? null : at + s.indexOf('(') + 1;
+                    return 'P_{' + body(aStr, aAt) + '}';
+                }
+                const fn = combM[1].toLowerCase(), aStr = combM[2], bStr = combM[3];
+                const open = s.indexOf('('), semi = s.indexOf(';', open);
+                const aTex = body(aStr, at == null ? null : at + open + 1);
+                const bTex = body(bStr, at == null ? null : at + semi + 1);
+                return fn === 'v' ? 'V_{' + aTex + '}^{' + bTex + '}' : '\\binom{' + aTex + '}{' + bTex + '}';
+            }
+            // Suma sigma: Σ(k=a..b) wyrażenie
+            const sigM = /^\s*(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/i.exec(s);
+            if (sigM) {
+                const v = sigM[1], lo = sigM[2], hi = sigM[3], ex = sigM[4];
+                const eqI = s.indexOf('='), ddI = s.indexOf('..', eqI), cpI = s.indexOf(')', ddI);
+                const loAt = at == null ? null : at + eqI + 1 + (s.slice(eqI + 1, ddI).indexOf(lo));
+                const hiAt = at == null ? null : at + ddI + 2 + (s.slice(ddI + 2, cpI).indexOf(hi));
+                const exAt = at == null ? null : at + cpI + 1 + (s.slice(cpI + 1).indexOf(ex));
+                return '\\sum_{' + v + '=' + body(lo, loAt) + '}^{' + body(hi, hiAt) + '} ' + whole(ex, exAt);
+            }
             const l = L && L.detect(s);
             if (l) {
                 const bodyAt = uniq(s, l.src, at), head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
@@ -354,6 +378,21 @@
             const rest = pieceTex(lim[3], fid);
             return rest == null ? null : '\\lim_{' + lim[1] + '\\to ' + targetTex(lim[2]) + '}' + rest;
         }
+        const sig = /^Σ\(([a-z])=([^.]+)\.\.([^)]+)\)\s*([\s\S]*)$/.exec(p);
+        if (sig) {
+            const lo = pieceTex(sig[2], fid), hi = pieceTex(sig[3], fid), rest = pieceTex(sig[4], fid);
+            return lo == null || hi == null || rest == null ? null : '\\sum_{' + sig[1] + '=' + lo + '}^{' + hi + '} ' + rest;
+        }
+        const cmb = /^([CV])\(([^;]+);\s*([^)]+)\)$/.exec(p);
+        if (cmb) {
+            const a = pieceTex(cmb[2], fid), b = pieceTex(cmb[3], fid);
+            if (a != null && b != null) return cmb[1] === 'C' ? '\\binom{' + a + '}{' + b + '}' : 'V_{' + a + '}^{' + b + '}';
+        }
+        const prm = /^P\(([^)]+)\)$/.exec(p);
+        if (prm) {
+            const a = pieceTex(prm[1], fid);
+            if (a != null) return 'P_{' + a + '}';
+        }
         const det = /^\|([^|; ]+) ([^|; ]+); ([^|; ]+) ([^|; ]+)\|$/.exec(p); // wyznacznik 2×2: |2 3; 1 −1|
         if (det) { const c = det.slice(1).map(x => pieceTex(x, fid)); if (c.every(x => x != null)) return '\\begin{vmatrix}' + c[0] + '&' + c[1] + '\\\\' + c[2] + '&' + c[3] + '\\end{vmatrix}'; }
         if (p[0] === '±' || p[0] === '+') { const r = pieceTex(p.slice(1), fid); return r == null ? null : (p[0] === '+' ? '+' : '\\pm ') + r; }
@@ -442,6 +481,7 @@
                 s += hold(c + '_{' + sub + '}'); i = j; continue;
             }
             if (c === '∞') { s += hold('\\infty '); i++; continue; }
+            if (c === '…') { s += hold('\\ldots '); i++; continue; }
             // f(x), F(1), f′(t) — zapis funkcji, nie iloczyn f·x
             const fx = /^([fghA-Z])(′?)\(/.exec(p.slice(i)); // f(x), F(1), W(x) — zapis funkcji
             if (fx && !/[a-zA-Z]/.test(p[i - 1] || '')) {

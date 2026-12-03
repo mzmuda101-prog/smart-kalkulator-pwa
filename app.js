@@ -17445,7 +17445,14 @@
                 { expr: '2a_1+4=10', text: 'a₁ = 3' },
                 { expr: 'a_1+r=5; a_1+3r=11', text: 'a₁ = 2, r = 3' },
                 { expr: 'a_n=2n+1', text: 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11' },
-                { expr: 'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)', text: 'a₁ = 1, a₂ = 1, a₃ = 2, a₄ = 3, a₅ = 5' }
+                { expr: 'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)', text: 'a₁ = 1, a₂ = 1, a₃ = 2, a₄ = 3, a₅ = 5' },
+                { expr: 'C(5; 2)', text: '10' },
+                { expr: 'V(5; 2)', text: '20' },
+                { expr: 'P(5)', text: '120' },
+                { expr: 'Σ(k=1..5) k^2', text: '55' },
+                { expr: 'Σ(k=1..n) k', text: 'n(n + 1)/2' },
+                { expr: 'ciąg 2; 5; 8; 11', text: 'aₙ = 3n − 1, kolejny: 14' },
+                { expr: 'ciąg 3; 6; 12; 24', text: 'aₙ = 3 · 2^(n − 1), kolejny: 48' }
             ].forEach(function(t) {
                 try {
                     var rs = evalCalcExpression(t.expr);

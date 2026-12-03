@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu)$/, ''],
+        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Kombinacje \(symbol Newtona\)|Wariacje bez powtórzeń|Permutacje|Suma szeregu|Rozpisuję składniki sumy|Stosuję wzory na sumy potęg|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu arytmetycznego|Wzór ogólny ciągu geometrycznego|Wzór ogólny ciągu kwadratowego|Wzór rekurencyjny ciągu|Kolejny wyraz ciągu)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);

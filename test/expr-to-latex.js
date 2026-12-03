@@ -167,6 +167,12 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('□_□ rysuje □_{□}', exprToLatex('□_□', 0) === '\\htmlClass{calc-slot calc-slot--active}{\\square}_{\\htmlClass{calc-slot}{\\square}}', exprToLatex('□_□', 0));
     ok('a_n=2n+1 rysuje a_{n}=2n+1', exprToLatex('a_n=2n+1') === 'a_{n}=2n+1', exprToLatex('a_n=2n+1'));
     ok('układ □=□; □=□ rysuje \\begin{cases}', !!exprToLatex('□=□; □=□', 0) && exprToLatex('□=□; □=□', 0).startsWith('\\begin{cases}'), exprToLatex('□=□; □=□', 0));
+    ok('C(5; 2) rysuje \\binom{5}{2}', exprToLatex('C(5; 2)') === '\\binom{5}{2}', exprToLatex('C(5; 2)'));
+    ok('C(□; □) rysuje \\binom{□}{□}', exprToLatex('C(□; □)', 0) === '\\binom{\\htmlClass{calc-slot calc-slot--active}{\\square}}{\\htmlClass{calc-slot}{\\square}}', exprToLatex('C(□; □)', 0));
+    ok('V(5; 2) rysuje V_{5}^{2}', exprToLatex('V(5; 2)') === 'V_{5}^{2}', exprToLatex('V(5; 2)'));
+    ok('P(5) rysuje P_{5}', exprToLatex('P(5)') === 'P_{5}', exprToLatex('P(5)'));
+    ok('Σ(k=1..5) k^2 rysuje \\sum_{k=1}^{5} k^{2}', exprToLatex('Σ(k=1..5) k^2') === '\\sum_{k=1}^{5} k^{2}', exprToLatex('Σ(k=1..5) k^2'));
+    ok('Σ(k=□..□) □ rysuje \\sum z polami', !!exprToLatex('Σ(k=□..□) □', 0) && exprToLatex('Σ(k=□..□) □', 0).includes('\\sum_{k=\\htmlClass{calc-slot calc-slot--active}{\\square}}'), exprToLatex('Σ(k=□..□) □', 0));
     ok('(□) rysuje nawiasy wokół □', exprToLatex('(□)', 0) === '\\left(\\htmlClass{calc-slot calc-slot--active}{\\square}\\right)', exprToLatex('(□)', 0));
 }
 

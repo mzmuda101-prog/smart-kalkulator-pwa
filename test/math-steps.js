@@ -617,5 +617,32 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     const fibQ = 'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)';
     ok('ciąg Fibonacciego ze zrzutu → a₁=1, a₂=1, a₃=2, a₄=3, a₅=5', rb(fibQ) === 'a₁ = 1, a₂ = 1, a₃ = 2, a₄ = 3, a₅ = 5', rb(fibQ));
 }
+// Paczka 3: kombinatoryka (C, V, P, n po k), suma sigma Σ, rozpoznawanie ciągu z wyrazów
+{
+    const T = q => { const r = S.run(q); return r && r.text; };
+    // Kombinatoryka
+    ok('C(5; 2) = 10', T('C(5; 2)') === '10' && S.run('C(5; 2)').value === 10, T('C(5; 2)'));
+    ok('binom(6; 3) = 20', T('binom(6; 3)') === '20', T('binom(6; 3)'));
+    ok('5 po 2 = 10', T('5 po 2') === '10', T('5 po 2'));
+    ok('C(10; 0) = 1 i C(10; 10) = 1', T('C(10; 0)') === '1' && T('C(10; 10)') === '1', [T('C(10; 0)'), T('C(10; 10)')]);
+    ok('C(60; 30) dokładny BigInt', T('C(60; 30)') === '118264581564861424', T('C(60; 30)'));
+    ok('V(5; 2) = 20', T('V(5; 2)') === '20', T('V(5; 2)'));
+    ok('P(5) = 120', T('P(5)') === '120', T('P(5)'));
+    ok('P(0) = 1', T('P(0)') === '1', T('P(0)'));
+    // Suma sigma
+    ok('Σ(k=1..5) k^2 = 55', T('Σ(k=1..5) k^2') === '55' && S.run('Σ(k=1..5) k^2').value === 55, T('Σ(k=1..5) k^2'));
+    ok('sigma(k=1..4) 1/k = 25/12', T('sigma(k=1..4) 1/k') === '25/12', T('sigma(k=1..4) 1/k'));
+    ok('Σ(k=0..4) 2^k = 31', T('Σ(k=0..4) 2^k') === '31', T('Σ(k=0..4) 2^k'));
+    ok('Σ(k=1..n) k = n(n + 1)/2', T('Σ(k=1..n) k') === 'n(n + 1)/2', T('Σ(k=1..n) k'));
+    ok('Σ(k=1..n) k^2 = n(n + 1)(2n + 1)/6', T('Σ(k=1..n) k^2') === 'n(n + 1)(2n + 1)/6', T('Σ(k=1..n) k^2'));
+    ok('Σ(k=1..n) (2k + 1) = n² + 2n', T('Σ(k=1..n) (2k + 1)') === 'n² + 2n', T('Σ(k=1..n) (2k + 1)'));
+    // Rozpoznawanie ciągu z wyrazów
+    ok('ciąg arytmetyczny 2; 5; 8; 11', T('ciąg 2; 5; 8; 11') === 'aₙ = 3n − 1, kolejny: 14', T('ciąg 2; 5; 8; 11'));
+    ok('ciąg arytmetyczny z przecinkami ze spacją: 10, 7, 4, 1', T('ciąg 10, 7, 4, 1') === 'aₙ = −3n + 13, kolejny: −2', T('ciąg 10, 7, 4, 1'));
+    ok('ciąg geometryczny 3; 6; 12; 24', T('ciąg 3; 6; 12; 24') === 'aₙ = 3 · 2^(n − 1), kolejny: 48', T('ciąg 3; 6; 12; 24'));
+    ok('ciąg kwadratowy 1; 4; 9; 16', T('ciąg 1; 4; 9; 16') === 'aₙ = n², kolejny: 25', T('ciąg 1; 4; 9; 16'));
+    ok('ciąg Fibonacciego 1; 1; 2; 3; 5', T('ciąg 1; 1; 2; 3; 5') === 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 8', T('ciąg 1; 1; 2; 3; 5'));
+    ok('ciąg bez reguły 1; 2; 4; 9 → nie zgaduje', /Jeszcze tego nie/.test(T('ciąg 1; 2; 4; 9') || ''), T('ciąg 1; 2; 4; 9'));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

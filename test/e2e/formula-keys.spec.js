@@ -410,3 +410,31 @@ test('nierówność >, indeks dolny □_□ i ciąg aₙ= na klawiaturze Wzory',
   await key(page, '1').click();
   await expect(page.locator('#calcResult')).toHaveText('a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11');
 });
+test('kombinatoryka C(n;k) i suma sigma Σ na klawiaturze Wzory', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  // C(5; 2) = 10 z karty fn
+  await tab(page, 'fn').click();
+  await key(page, 'C(n;k)').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('C(□; □)');
+  await tab(page, 'basic').click();
+  await key(page, '5').click();
+  await util(page, 'right').click();
+  await key(page, '2').click();
+  await expect(page.locator('#calcResult')).toHaveText('10');
+
+  // Σ(k=1..5) k^2 = 55 z karty calc (zmienna automatycznie k)
+  await util(page, 'ac').click();
+  await tab(page, 'calc').click();
+  await key(page, 'Σ').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('Σ(k=□..□) □');
+  await tab(page, 'basic').click();
+  await expect(key(page, 'k')).toBeVisible();
+  await key(page, '1').click();
+  await util(page, 'right').click();
+  await key(page, '5').click();
+  await util(page, 'right').click();
+  await key(page, 'k').click();
+  await page.keyboard.type('^2');
+  await expect(page.locator('#calcResult')).toHaveText('55');
+});

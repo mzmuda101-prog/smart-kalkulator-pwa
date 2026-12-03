@@ -185,5 +185,12 @@ for (const [l, e] of [
     ['a_{n}=\\frac{1}{\\sqrt{5}}\\left(\\left(\\frac{1+\\sqrt{5}}{2}\\right)^{n}-\\left(\\frac{1-\\sqrt{5}}{2}\\right)^{n}\\right)',
      'a_n=1/sqrt(5)(((1+sqrt(5))/2)^n-((1-sqrt(5))/2)^n)'],
 ]) { const r = latexToExpr(l); ok('indeks dolny: ' + l, r.expr === e && !r.uncertain, r); }
+// Paczka 3: dwumian Newtona (\binom) i suma sigma (\sum)
+for (const [l, e] of [
+    ['\\binom{5}{2}', 'C(5; 2)'],
+    ['\\binom{n+1}{k}', 'C(n+1; k)'],
+    ['\\sum_{k=1}^{5} k^{2}', 'Σ(k=1..5) k^2'],
+    ['\\sum_{i=0}^{n} \\frac{1}{i+1}', 'Σ(i=0..n) 1/(i+1)'],
+]) { const r = latexToExpr(l); ok('kombinatoryka/sigma: ' + l, r.expr === e && !r.uncertain, r); }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

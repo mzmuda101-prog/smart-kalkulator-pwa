@@ -130,7 +130,13 @@
             { label: '□_□', smart: 'sub', fresh: true, cls: 'fn', aria: 'indeks dolny',
                 alts: [{ label: 'a₁', ins: 'a_1', fresh: true, aria: 'pierwszy wyraz ciągu a 1' }] },
             { label: '□³', ins: '^3', cls: 'fn', aria: 'do sześcianu' },
-            { label: '□⁻¹', ins: '^(-1)', cls: 'fn', aria: 'odwrotność' },
+            {
+                label: 'C(n;k)', tpl: 'C(□; □)', fresh: true, cls: 'word', aria: 'symbol Newtona (kombinacje)',
+                alts: [
+                    { label: 'V(n;k)', tpl: 'V(□; □)', fresh: true, aria: 'wariacje bez powtórzeń' },
+                    { label: 'P(n)', tpl: 'P(□)', fresh: true, aria: 'permutacje' },
+                ],
+            },
             { label: 'mod', ins: ' mod ', cls: 'word', aria: 'reszta z dzielenia' },
 
             { label: 'rozwiąż', tpl: 'rozwiąż □', fresh: true, cls: 'word', aria: 'rozwiąż równanie' },
@@ -210,14 +216,19 @@
             { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
 
             VAR,
-            { label: 'e^□', tpl: 'e^(□)', fresh: true, cls: 'fn', aria: 'e do potęgi' },
+            { label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma' },
             { label: 'ln', tpl: 'ln(□)', fresh: true, cls: 'word', aria: 'logarytm naturalny' },
             FRAC,
             ROOT,
 
             PAREN,
-            { label: 'aₙ=', tpl: 'a_n=□', fresh: true, cls: 'fn', aria: 'wzór ogólny ciągu',
-                alts: [{ label: 'aₙ', ins: 'a_n', fresh: true, aria: 'wyraz ciągu a n' }] },
+            {
+                label: 'aₙ=', tpl: 'a_n=□', fresh: true, cls: 'fn', aria: 'wzór ogólny ciągu',
+                alts: [
+                    { label: 'aₙ', ins: 'a_n', fresh: true, aria: 'wyraz ciągu a n' },
+                    { label: 'ciąg', tpl: 'ciąg □; □; □; □', fresh: true, aria: 'rozpoznaj ciąg z podanych wyrazów' },
+                ],
+            },
             POW, PI, EQ,
         ],
     };
@@ -229,6 +240,8 @@
         const m = s.match(/(?:lim|przy|dla|gdy)\s*\{?\s*([a-z])\s*(?:→|->|do\s)/g);
         const last = m && /([a-z])\s*(?:→|->|do\s)$/.exec(m[m.length - 1].replace(/^(?:lim|przy|dla|gdy)\s*\{?\s*/, ''));
         if (last) return last[1];
+        const sig = /(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=/i.exec(s);
+        if (sig) return sig[1];
         const seq = /^\s*[a-z]_([a-z])\s*=/.exec(s);
         return seq ? seq[1] : 'x';
     }
@@ -343,9 +356,13 @@
     // Wzorce pustych szablonów do czystego usuwania jednym ⌫ (kolejność: dłuższe/złożone najpierw)
     const EMPTY_TPL_RES = [
         /całka □ od □ do □/g,
+        /ciąg □; □; □; □/g,
+        /Σ\([a-z]=□\.\.□\) □/g,
         /lim [a-z]→(?:□[+-]?|0[+-]?|-?∞) □/g,
         /□=□; □=□/g,
         /a_n=□/g,
+        /[CV]\(□; □\)/g,
+        /P\(□\)/g,
         /\(□\)\^\(1\/\(□\)\)/g,
         /\(□\)\/\(□\)/g,
         /□ □\/□/g,
@@ -445,6 +462,9 @@
             if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
             if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';
+            if (/^ciąg\b/i.test(s)) return 'Wpisz kolejne wyrazy ciągu';
+            if (/(?:Σ|sigma)\s*\(/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
+            if (/^[CVP]\(/i.test(s)) return 'Wpisz parametry kombinatoryki';
             if (/□=□;\s*□=□/.test(s) || /;\s*[^;]*□/.test(s)) return 'Uzupełnij układ równań';
             return 'Uzupełnij pole □';
         }

@@ -146,6 +146,18 @@
             if (x === '^') { const a = arg(); return a ? '^' + wrap(a) : ''; }  // „^” na końcu odczytu — pomijamy
             if (x === '_') fail('indeks dolny poza lim/log');
             if (x === '\\frac' || x === '\\dfrac' || x === '\\tfrac') { const a = arg(), b = arg(); return wrap(a) + '/' + wrap(b); }
+            if (x === '\\binom' || x === '\\dbinom' || x === '\\tbinom') { const a = arg(), b = arg(); return 'C(' + a + '; ' + b + ')'; }
+            if (x === '\\sum') {
+                let lo = '', hi = '';
+                for (let s = 0; s < 2; s++) {
+                    while (SKIP.has(peek())) i++;
+                    if (peek() === '_' && !lo) { i++; lo = arg().replace(/\s+/g, ''); }
+                    else if (peek() === '^' && !hi) { i++; hi = arg().replace(/\s+/g, ''); }
+                }
+                const sm = /^([a-z])=(.+)$/.exec(lo);
+                if (!sm || !hi) fail('niepełna suma sigma');
+                return 'Σ(' + sm[1] + '=' + sm[2] + '..' + hi + ') ';
+            }
             if (x === '\\sqrt') {
                 let n = '';
                 if (peek() === '[') { i++; n = seq(']'); i++; }
@@ -227,12 +239,13 @@
             }
             // ostatnia kontrola: do pola idą tylko znaki zapisu kalkulatora; każdy inny (klamra, ukośnik, &, \\) to resztka
             // LaTeX-a, której tłumacz nie zrozumiał — nigdy nie trafia do pola jako „pewny” wzór (przyczyna „}}”, nie jeden przypadek)
-            const alien = /[^a-zA-Z0-9 +\-*/^().,_?!|→∞√∛∜=<>≤≥]/.exec(s);
+            const alien = /[^a-zA-Z0-9 +\-*/^().,;_?!|→∞√∛∜=<>≤≥Σ]/.exec(s);
             if (alien) fail('obcy znak w zapisie: ' + alien[0]);
-            // najwyżej jeden znak relacji, z treścią po obu stronach i bez działania tuż przy nim („x+=3”, „=0” to rozsypany odczyt)
-            const rels = s.match(/<=|>=|[=<>≤≥]/g) || [];
+            // najwyżej jeden znak relacji (pomijając „=” wewnątrz nagłówka Σ(k=…)), z treścią po obu stronach
+            const relStr = s.replace(/Σ\([a-z]=[^)]+\)/g, 'Σ');
+            const rels = relStr.match(/<=|>=|[=<>≤≥]/g) || [];
             if (rels.length > 1) fail('kilka znaków relacji');
-            if (rels.length && /^\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*$|[+\-*/^(,]\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*[*/^),]/.test(s)) fail('śmieci przy znaku relacji');
+            if (rels.length && /^\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*$|[+\-*/^(,]\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*[*/^),]/.test(relStr)) fail('śmieci przy znaku relacji');
             let depth = 0;
             for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
             if (depth) fail('nawiasy');

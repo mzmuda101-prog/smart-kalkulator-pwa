@@ -118,6 +118,11 @@ const SAMPLE = {
     'a_1': ['2', [], '+4=10', 3],
     'a_n=□': ['', ['2n+1'], '', 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11'],
     'a_n': ['', [], '=2n+1', 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11'],
+    'C(□; □)': ['', ['5', '2'], '', 10],
+    'V(□; □)': ['', ['5', '2'], '', 20],
+    'P(□)': ['', ['5'], '', 120],
+    'Σ(k=□..□) □': ['', ['1', '5', 'k^2'], '', 55],
+    'ciąg □; □; □; □': ['', ['2', '5', '8', '11'], '', 'aₙ = 3n − 1, kolejny: 14'],
     '→': ['lim x', [], '0 sin(x)/x', 1],
     'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
     'całka □': ['', ['2x dx'], '', 'x² + C'],
@@ -180,6 +185,13 @@ ok('⌫ na pustym □_□ usuwa cały szablon', K.smartBackspace('□_□', 0, 1
 ok('⌫ na pustym a_n=□ usuwa cały szablon', K.smartBackspace('a_n=□', 4, 5).value === '', K.smartBackspace('a_n=□', 4, 5));
 ok('incompleteHint a_□ → indeks', /indeks/i.test(K.incompleteHint('a_□') || ''), K.incompleteHint('a_□'));
 ok('incompleteHint a_n=□ → ciąg', /ciąg/i.test(K.incompleteHint('a_n=□') || ''), K.incompleteHint('a_n=□'));
+// Paczka 3: C(n;k), Σ, ciąg — smartBackspace, varFor i incompleteHint
+ok('zmienna po Σ(k=1..5) → k', K.varFor('Σ(k=1..5) ') === 'k', K.varFor('Σ(k=1..5) '));
+ok('⌫ na pustym C(□; □) usuwa szablon', K.smartBackspace('C(□; □)', 2, 3).value === '', K.smartBackspace('C(□; □)', 2, 3));
+ok('⌫ na pustym Σ(k=□..□) □ usuwa szablon', K.smartBackspace('Σ(k=□..□) □', 4, 5).value === '', K.smartBackspace('Σ(k=□..□) □', 4, 5));
+ok('⌫ na pustym ciąg □; □; □; □ usuwa szablon', K.smartBackspace('ciąg □; □; □; □', 5, 6).value === '', K.smartBackspace('ciąg □; □; □; □', 5, 6));
+ok('incompleteHint Σ(k=□..□) □ → sum', /sum|granic/i.test(K.incompleteHint('Σ(k=□..□) □') || ''), K.incompleteHint('Σ(k=□..□) □'));
+ok('incompleteHint ciąg □; □; □; □ → ciąg', /ciąg|wyraz/i.test(K.incompleteHint('ciąg □; □; □; □') || ''), K.incompleteHint('ciąg □; □; □; □'));
 for (const [name, k] of [['π', byBasic('π')], ['√□', byBasic('√□')], ['□ⁿ', byBasic('□ⁿ')], ['□/□', byBasic('□/□')], ['x', K.view(byBasic('x'), '')], ['min', byFn('min')], ['zaokr.', byFn('zaokr.')]]) {
     const h = k ? K.cornerHint(k) : null;
     ok('cornerHint ' + name + ' → { dot: true }', JSON.stringify(h) === JSON.stringify({ dot: true }), h);
