@@ -2782,7 +2782,13 @@
             var ls = parseFloat(cs.letterSpacing) || 0;
             var tw = _inlineHintCtx.measureText(calcExpr.value).width + ls * calcExpr.value.length;
             var lines = _countWrappedLines(_inlineHintCtx, calcExpr.value, w.width - padX, ls);
-            var textBottom = w.top + Math.min(padT + lines * lh, w.height);
+            var padB = parseFloat(cs.paddingBottom) || 0;
+            // [EN] Prawdziwa wysokość z textarea (scrollHeight) łapie łamanie długich tokenów bez spacji (np. +sqrt…),
+            //      gdy ręczne zliczanie słów zaniży o 1 wiersz; dla 1 linii scrollHeight może mieć min-height 44 px, stąd próg > 1.5*lh.
+            var realTextH = calcExpr.scrollHeight > Math.max(48, padT + padB + lh * 1.5)
+                ? (calcExpr.scrollHeight - padB)
+                : (padT + lines * lh);
+            var textBottom = w.top + Math.min(Math.max(padT + lines * lh, realTextH), w.height);
             // [EN] A1: przy rysunku zapisem jest rysunek — podpowiedź pod jego dołem, nigdy obok ani na nim
             var drawn = disp.classList.contains('is-drawn') && calcFormula && !calcFormula.hidden;
             if (drawn) {

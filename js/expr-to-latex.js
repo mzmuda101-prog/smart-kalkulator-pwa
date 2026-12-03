@@ -219,13 +219,9 @@
         try {
             out = render(src, 0);
         } catch {
-            // Jeśli użytkownik właśnie pisze i ma niedomknięte „(”, spróbuj domknąć tylko do podglądu
-            const open = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
-            if (open > 0 && open <= 4) {
-                try { out = render(src + ')'.repeat(open), 0); } catch { return null; }
-            } else {
-                return null;
-            }
+            // [EN] Niedomknięty nawias (np. po ⌫ na końcu „lim n→∞ (…)”) NIE udaje istniejącego „)” na rysunku —
+            //      natychmiast wraca do prawdziwego tekstu, żeby użytkownik widział, co faktycznie skasował.
+            return null;
         }
         if (!out || !slotTokens.length) return out;
         for (let i = 0; i < slotTokens.length; i++) {

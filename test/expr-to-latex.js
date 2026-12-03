@@ -149,7 +149,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('logarytm z podstawą □: log_□(□)', !!logS && logS.includes('\\log_{\\htmlClass{calc-slot calc-slot--active}{\\square}}'), logS);
     const intS = exprToLatex('całka □ od □ do □', 1);
     ok('całka oznaczona z □', !!intS && intS.includes('\\int_{\\htmlClass{calc-slot calc-slot--active}{\\square}}^{\\htmlClass{calc-slot}{\\square}}'), intS);
-    ok('niedomknięte sqrt( bez wyjątku', exprToLatex('sqrt(') === null || typeof exprToLatex('sqrt(') === 'string');
+    ok('niedomknięte sqrt( bez wyjątku', exprToLatex('sqrt(') === null);
+    ok('skasowany nawias ) w granicy nie rysuje fałszywego )', exprToLatex('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3)') === null);
     ok('round(□) nie rysuje rozbitego r o u n d · □', exprToLatex('round(□)', 0) === null, exprToLatex('round(□)', 0));
     ok('sinh(□) nie rysuje rozbitego sin(h·□)', exprToLatex('sinh(□)', 0) === null, exprToLatex('sinh(□)', 0));
     ok('abs(□) rysuje |□|', exprToLatex('abs(□)', 0) === '\\left|\\htmlClass{calc-slot calc-slot--active}{\\square}\\right|', exprToLatex('abs(□)', 0));

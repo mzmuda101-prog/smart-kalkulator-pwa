@@ -41,8 +41,8 @@
     var SHADOW_CSS = [
         ':host{display:inline-block;direction:ltr;white-space:nowrap;line-height:inherit;vertical-align:baseline}',
         '.nf-root{display:inline-flex;align-items:baseline;position:relative;isolation:isolate}',
-        '.nf-clip{display:inline-flex;align-items:baseline;position:relative}',
-        '.nf-clip.is-curtain{overflow:clip;padding-block:0.35em;margin-block:-0.35em}',
+        '.nf-clip{display:inline-flex;align-items:baseline;position:relative;padding-block:0.35em;margin-block:-0.35em}',
+        '.nf-clip.is-curtain{overflow:clip}',
         '.nf-sec{display:inline-flex;align-items:baseline;position:relative}',
         '.nf-item{display:inline-block;position:relative;line-height:inherit}',
         '.nf-digit{text-align:center}',
@@ -296,10 +296,11 @@
             }
         }
 
-        _clearCurtain() {
+        /** @param {boolean} [keepClass] */
+        _clearCurtain(keepClass) {
             for (var i = 0; i < this._curtainAnims.length; i++) cancelAnim(this._curtainAnims[i]);
             this._curtainAnims.length = 0;
-            if (this._clipEl) this._clipEl.classList.remove('is-curtain');
+            if (!keepClass && this._clipEl) this._clipEl.classList.remove('is-curtain');
         }
 
         _finishAllAnims() {
@@ -394,8 +395,9 @@
                 });
             }
 
-            // 2. WRITE DOM: cancel old horizontal FLIPs + curtain before mutating so step 3 reads clean layout targets.
-            if (animate) this._clearCurtain();
+            // 2. WRITE DOM: cancel old horizontal FLIPs + curtain animations before mutating so step 3 reads clean layout targets.
+            //    [EN] Nie zdejmujemy .is-curtain przed krokiem 4 — podczas szybkiego dopisywania unikamy przebudowy warstwy clip co tap (1-klatkowy skok na iOS).
+            if (animate) this._clearCurtain(true);
 
             /** @type {NFEntry[]} */
             var exitingNow = [];
@@ -562,7 +564,9 @@
             }
             var growLeft = (this._clipEl && prevClipLeft) ? (prevClipLeft - this._clipEl.getBoundingClientRect().left) : 0;
 
-            if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !(growLeft > 1)) {
+            var wantCurtain = !!(this._clipEl && this._numEl && growLeft > 1);
+            if (this._clipEl) this._clipEl.classList.toggle('is-curtain', wantCurtain);
+            if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !wantCurtain) {
                 return;
             }
 
@@ -593,8 +597,7 @@
             var anims = carryAnims.slice();
             // [EN] Dwuwarstwowa kurtyna GPU przy rozszerzaniu w lewo: .nf-clip (overflow: clip) jedzie +growLeft→0
             //      dokładnie razem ze znakiem „−”, a .nf-num jedzie −growLeft→0 — 0 Paintów na CPU, 0 przesunięcia baseline!
-            if (this._clipEl && this._numEl && growLeft > 1) {
-                this._clipEl.classList.add('is-curtain');
+            if (wantCurtain && this._clipEl && this._numEl) {
                 var gx = growLeft.toFixed(2);
                 var cAnim = this._clipEl.animate(
                     [{ transform: 'translate3d(' + gx + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
