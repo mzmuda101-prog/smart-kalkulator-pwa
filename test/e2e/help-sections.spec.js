@@ -12,8 +12,8 @@ const visibleRows = (page) => page.locator('.help-section[data-help="calculator"
 test('start: karty działów; chip i „Wszystkie” pokazują tylko dział', async ({ page }) => {
   await openCalcHelp(page);
   const chips = page.locator('#helpChips .help-chip');
-  await expect(chips).toHaveText(['Start', 'Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Moje stałe']);
-  await expect(page.locator('.help-card')).toHaveCount(7);
+  await expect(chips).toHaveText(['Start', 'Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Kolory', 'Online', 'Moje stałe']);
+  await expect(page.locator('.help-card')).toHaveCount(9);
   await expect(visibleRows(page)).toHaveCount(0); // na starcie tylko karty
   await page.locator('#helpChips .help-chip', { hasText: 'Równania' }).click();
   await expect(page.locator('.help-start')).toBeHidden();

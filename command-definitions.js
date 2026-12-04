@@ -310,12 +310,12 @@
                 ],
             },
             {
-                title: 'Kolory i kontrast WCAG', group: 'Liczby', keywords: 'kolor, hex, rgb, hsl, oklch, cmyk, kontrast, wcag, mix, paleta',
+                title: 'Kolory i kontrast WCAG', group: 'Kolory', keywords: 'kolor, hex, rgb, hsl, oklch, cmyk, kontrast, wcag, mix, paleta',
                 items: [
                     { prose: 'Konwersje (HEX, RGB, HSL, HSV, HWB, OKLCH, OKLab, Lab, LCH, CMYK), mieszanie, rozjaśnianie i sprawdzanie <strong>kontrastu WCAG 2.1</strong> z podglądem próbki pod wynikiem. W 100% offline.' },
-                    { syntax: 'kolor na format', syntaxAlt: ['tomato as hex', '#12F999 as oklch'], command: 'tomato as hex', yields: 'przeliczony kolor + paleta formatów', description: '148 nazw CSS, polskie kolory, #HEX, rgb(), hsl(), oklch()' },
-                    { syntax: '#HEX na oklch', syntaxAlt: '#HEX na hsl / cmyk / rgb', command: '#12F999 na oklch', yields: 'zapis w wybranej przestrzeni barw', description: 'też: rgb(18 249 153) → #12F999' },
-                    { syntax: 'kontrast A B', syntaxAlt: 'contrast #fff on #12F999', command: 'kontrast #fff #2563eb', yields: 'współczynnik kontrastu i poziom WCAG', description: 'AAA ≥ 7:1 · AA ≥ 4,5:1 · AA duży ≥ 3:1' },
+                    { syntax: 'kolor na format', syntaxAlt: ['tomato as hex', '#12F999 as oklch'], featured: true, command: 'tomato as hex', yields: 'przeliczony kolor + paleta formatów', description: '148 nazw CSS, polskie kolory, #HEX, rgb(), hsl(), oklch()' },
+                    { syntax: '#HEX na oklch', syntaxAlt: '#HEX na hsl / cmyk / rgb', featured: true, command: '#12F999 na oklch', yields: 'zapis w wybranej przestrzeni barw', description: 'też: rgb(18 249 153) → #12F999' },
+                    { syntax: 'kontrast A B', syntaxAlt: 'contrast #fff on #12F999', featured: true, command: 'kontrast #fff #2563eb', yields: 'współczynnik kontrastu i poziom WCAG', description: 'AAA ≥ 7:1 · AA ≥ 4,5:1 · AA duży ≥ 3:1' },
                     { syntax: 'mix P% A B', syntaxAlt: 'zmieszaj A i B', command: 'mix 30% red blue', yields: 'mieszanka dwóch kolorów', description: 'bez procentu miesza 50/50' },
                     { syntax: 'przyciemnij / rozjaśnij kolor o P%', syntaxAlt: 'lighten / darken color by P%', command: 'przyciemnij #12F999 o 20%', yields: 'skorygowany kolor (domyślnie o 10%)', description: 'też: nasyć/odsyć, odwróć, dopełniający, tomato at 50%' },
                     { syntax: 'barwa / luminancja koloru', syntaxAlt: ['hue of #12F999', 'luminance of #fff'], command: 'hue of #12F999', yields: 'liczba składowej koloru', description: 'też: saturation, lightness, red, green, blue, alpha' },
@@ -409,12 +409,12 @@
                 ],
             },
             {
-                title: 'Online na żądanie (pogoda, dojazd, akcje/krypto)', group: 'Jednostki', keywords: 'pogoda, weather, dojazd, trasa, odległość, akcje, giełda, etf, krypto, btc, stock, online',
+                title: 'Online na żądanie (pogoda, dojazd, akcje/krypto)', group: 'Online', keywords: 'pogoda, weather, dojazd, trasa, odległość, akcje, giełda, etf, krypto, btc, stock, online',
                 items: [
                     { prose: 'Wysyła zapytanie dopiero po wpisaniu komendy i zapisuje wynik w pamięci podręcznej. Bez sieci pokazuje komunikat offline, a reszta kalkulatora działa normalnie. Można wyłączyć w Ustawieniach.' },
-                    { syntax: 'pogoda w MIEŚCIE', syntaxAlt: ['weather in Paris', 'pogoda jutro w Gdańsku'], command: 'pogoda w Paryżu', yields: 'temperatura i warunki (Open-Meteo)', description: 'też: odczuwalna w …, pogoda za 4 h w …, temperatura w … na F' },
-                    { syntax: 'czas dojazdu z A do B autem', syntaxAlt: ['odległość z A do B', 'time from A to B by car'], command: 'czas dojazdu z Gdańska do Krakowa autem', yields: 'czas i dystans drogowy (OSRM)', description: 'tryby: autem, rowerem, pieszo; też dowolne miasteczka: czas w Chamonix' },
-                    { syntax: '$TICKER / akcje SPÓŁKA', syntaxAlt: ['stock apple', '25 * $AAPL w PLN'], command: '$AAPL', yields: 'bieżący kurs akcji / ETF (Yahoo Finance)', description: 'też GPW (akcje CDR.WA) i mnożenie/przeliczanie na PLN' },
+                    { syntax: 'pogoda w MIEŚCIE', syntaxAlt: ['weather in Paris', 'pogoda jutro w Gdańsku'], featured: true, command: 'pogoda w Paryżu', yields: 'temperatura i warunki (Open-Meteo)', description: 'też: odczuwalna w …, pogoda za 4 h w …, temperatura w … na F' },
+                    { syntax: 'czas dojazdu z A do B autem', syntaxAlt: ['odległość z A do B', 'time from A to B by car'], featured: true, command: 'czas dojazdu z Gdańska do Krakowa autem', yields: 'czas i dystans drogowy (OSRM)', description: 'tryby: autem, rowerem, pieszo; też dowolne miasteczka: czas w Chamonix' },
+                    { syntax: '$TICKER / akcje SPÓŁKA', syntaxAlt: ['stock apple', '25 * $AAPL w PLN'], featured: true, command: '$AAPL', yields: 'bieżący kurs akcji / ETF (Yahoo Finance)', description: 'też GPW (akcje CDR.WA) i mnożenie/przeliczanie na PLN' },
                     { syntax: 'N BTC na PLN', syntaxAlt: ['kurs ETH', '0.5 ETH na USD'], command: '1 BTC na PLN', yields: 'kurs kryptowaluty (Coinbase)', description: 'BTC, ETH, SOL, ADA, XRP, DOGE, LTC, BNB…' },
                 ],
             },

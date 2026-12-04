@@ -3,7 +3,7 @@
 const assert = require('assert');
 const { api } = require('./_bootstrap');
 const w = global.window;
-const GROUPS = ['Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Moje stałe'];
+const GROUPS = ['Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Kolory', 'Online', 'Moje stałe'];
 // Wyniki zależne od stanu aplikacji — w czystym silniku nie ma czego policzyć.
 const STATEFUL = {
   '10 * DESKA': 'stała użytkownika z zakładki Moje Stałe',

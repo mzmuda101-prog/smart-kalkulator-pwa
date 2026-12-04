@@ -8515,7 +8515,7 @@
             if (copyBtn && copyBtn.title) copyBtn.title = copyBtn.title.replace('⌘', mod);
         }
         // [EN] Działy ściągi kalkulatora (kolejność chipów); sekcje mają `group` w command-definitions.js.
-        var HELP_GROUPS = ['Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Moje stałe'];
+        var HELP_GROUPS = ['Podstawy', 'Procenty i pieniądze', 'Równania', 'Jednostki', 'Daty i czas', 'Liczby', 'Kolory', 'Online', 'Moje stałe'];
         function _helpGoButton(cls, text, key) {
             var b = document.createElement('button');
             b.type = 'button'; b.className = cls; b.textContent = text; b.dataset.go = key;
