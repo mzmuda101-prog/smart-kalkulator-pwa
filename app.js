@@ -1080,26 +1080,27 @@
             }
             if (oldW) flowWidth(el, oldW);
         }
-        // [EN] Płynna szerokość (jak number-flow „shuffle”): pigułka z tłem dochodzi od starej szerokości do nowej
-        // razem z toczeniem cyfr. Bez owijania/odwijania dzieci (.nf-w-in) i bez direction:rtl — przenoszenie węzłów
-        // restartowało animacje CSS na Safari, a rtl przerzucało ::before (!) na prawą stronę.
+        // [EN] Płynna szerokość pigułki bez animowania `width` (0 Layout w locie, 0 wymuszonego reflow):
+        //      przy poszerzaniu odkrywamy krawędź przez WAAPI `clip-path: inset(...)` (GPU), a cyfry toczy <number-flow>.
         var _reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
         function flowWidth(el, oldW, ms) { // ms: ile zostało (kontynuacja przerwanej animacji)
             if (!el || !oldW || (_reduceMotion && _reduceMotion.matches)) return;
+            if (el._nfWAnim) { try { el._nfWAnim.cancel(); } catch (_) {} el._nfWAnim = null; }
+            var newW = el.getBoundingClientRect().width;
+            var dw = newW - oldW;
+            if (!newW || dw < 1 || typeof el.animate !== 'function') return;
             var baseMs = _nfMs(el);
             var dur = ms != null ? ms : Math.round(baseMs * 0.85);
-            el.style.transition = 'none';
-            el.style.width = '';
-            el.classList.remove('nf-w');
-            var newW = el.getBoundingClientRect().width;
-            if (!newW || Math.abs(newW - oldW) < 1) return;
-            el.classList.add('nf-w');
-            el.style.width = oldW + 'px';
-            void el.offsetWidth; // [EN] start od starej szerokości
-            el.style.transition = 'width ' + dur + 'ms ' + _NF_EASE;
-            el.style.width = newW + 'px';
-            clearTimeout(el._nfW);
-            el._nfW = setTimeout(function() { el.style.width = el.style.transition = ''; el.classList.remove('nf-w'); }, dur + 50);
+            var centered = el.classList && el.classList.contains('history-count');
+            var fromClip = centered
+                ? ('inset(0 ' + (dw / 2).toFixed(1) + 'px 0 ' + (dw / 2).toFixed(1) + 'px round 999px)')
+                : ('inset(0 0 0 ' + dw.toFixed(1) + 'px round 999px)');
+            var anim = el.animate(
+                [{ clipPath: fromClip }, { clipPath: 'inset(0 0 0 0 round 999px)' }],
+                { duration: dur, easing: _NF_EASE, composite: 'replace' }
+            );
+            el._nfWAnim = anim;
+            anim.finished.then(function() { if (el._nfWAnim === anim) el._nfWAnim = null; }, function() {});
         }
         // [EN] Fuzja przy wpisywaniu/kasowaniu: nowa cyfra pojawia się jak dotąd, a reszta wyniku
         // (wyrównana do prawej) nie skacze o szerokość cyfry, tylko dojeżdża (FLIP w em — fit może zmienić font).
@@ -3492,11 +3493,13 @@
             return _calcResultStableLinePx(fs) * (_calcResultWrapLines || 1);
         }
         function _syncResultRowStable(display) {
-            if (!display) return;
-            var nextMin = _calcResultStableRowPx() + 'px';
+            if (!display) return 0;
+            var rh = _calcResultStableRowPx();
+            var nextMin = rh + 'px';
             if (display.style.getPropertyValue('--calc-result-row-min') !== nextMin) {
                 display.style.setProperty('--calc-result-row-min', nextMin);
             }
+            return rh;
         }
         // [EN] Stable row height when JS fitted inline font — avoids reserve yo-yo during CSS transition
         function _calcResultStableLinePx(fsPx) {
@@ -3531,20 +3534,22 @@
         }
         function _applyResultFontPx(px) {
             if (!calcResult || !isFinite(px)) return;
-            calcResult.style.fontSize = px + 'px';
-            calcResult.style.removeProperty('min-height');
+            var nextFs = px + 'px';
+            if (calcResult.style.fontSize !== nextFs) calcResult.style.fontSize = nextFs;
+            if (calcResult.style.minHeight) calcResult.style.removeProperty('min-height');
             if (calcApprox && !calcApprox.hidden) { // [EN] scale ≈ with result — keeps vertical center on all viewports
-                calcApprox.style.fontSize = Math.max(13, Math.round(px * 0.58)) + 'px';
+                var nextApprox = Math.max(13, Math.round(px * 0.58)) + 'px';
+                if (calcApprox.style.fontSize !== nextApprox) calcApprox.style.fontSize = nextApprox;
             }
+        }
+        function _setCssPropIfChanged(el, prop, val) {
+            if (el.style.getPropertyValue(prop) !== val) el.style.setProperty(prop, val);
         }
         function _syncResultReserve(display, resultRow) {
             if (!display || !calcResult) return;
-            _syncResultRowStable(display);
-            var rh = _calcResultStableRowPx();
+            var rh = _syncResultRowStable(display);
             var nextRes = rh > 0 ? (rh + 'px') : 'auto';
-            if (display.style.getPropertyValue('--calc-result-reserve') !== nextRes) {
-                display.style.setProperty('--calc-result-reserve', nextRes);
-            }
+            _setCssPropIfChanged(display, '--calc-result-reserve', nextRes);
         }
         // [EN] 2-line result: bez powiększania ekranika — expr 1–2 linie @ mniejszym fontcie
         function _syncResultWrapLayout(display) {
@@ -3558,8 +3563,10 @@
             var t = getCalcLayoutTune();
             var df = _displayFontTune();
             var card = display.closest('.card');
-            display.classList.toggle('calc-result-wrap', lines > 1);
-            if (card) card.classList.toggle('calc-result-wrap', lines > 1);
+            if ((lines > 1) !== wasWrap) {
+                display.classList.toggle('calc-result-wrap', lines > 1);
+                if (card) card.classList.toggle('calc-result-wrap', lines > 1);
+            }
             if (lines > 1 && calcResult) {
                 var padBottom = t.resultWrapPadBottom != null ? t.resultWrapPadBottom : 6;
                 var wrapExprRem = df.resultWrapExprRem != null ? df.resultWrapExprRem : 1.05;
@@ -3567,13 +3574,12 @@
                 var exprMaxLines = df.resultWrapExprMaxLines != null ? df.resultWrapExprMaxLines : 2;
                 var rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
                 var linePx = Math.ceil(wrapExprRem * rootFs * 1.3);
-                display.style.setProperty('--calc-display-pad-bottom', padBottom + 'px');
-                display.style.setProperty('--calc-expr-font', wrapExprRem + 'rem');
-                display.style.setProperty('--calc-expr-min-rem', wrapExprMinRem + 'rem');
-                display.style.setProperty('--calc-expr-wrap-lines', String(exprMaxLines));
-                display.style.setProperty('--calc-expr-max-h', (linePx * exprMaxLines) + 'px');
-                display.style.setProperty('--calc-expr-min', Math.min(t.exprMinHeight != null ? t.exprMinHeight : 44, linePx) + 'px');
-                _syncResultRowStable(display);
+                _setCssPropIfChanged(display, '--calc-display-pad-bottom', padBottom + 'px');
+                _setCssPropIfChanged(display, '--calc-expr-font', wrapExprRem + 'rem');
+                _setCssPropIfChanged(display, '--calc-expr-min-rem', wrapExprMinRem + 'rem');
+                _setCssPropIfChanged(display, '--calc-expr-wrap-lines', String(exprMaxLines));
+                _setCssPropIfChanged(display, '--calc-expr-max-h', (linePx * exprMaxLines) + 'px');
+                _setCssPropIfChanged(display, '--calc-expr-min', Math.min(t.exprMinHeight != null ? t.exprMinHeight : 44, linePx) + 'px');
             } else {
                 display.style.removeProperty('--calc-display-pad-bottom');
                 display.style.removeProperty('--calc-expr-font');
@@ -3631,16 +3637,16 @@
             }
             return false;
         }
-        function _syncExprFieldToWrap(wrap) {
+        function _syncExprFieldToWrap(wrap, skipMaxH) {
             if (!calcExpr || !wrap) return 0;
-            calcExpr.style.width = '100%';
+            if (calcExpr.style.width !== '100%') calcExpr.style.width = '100%';
             if (!_usesCalcFlexSplit()) {
-                calcExpr.style.height = '';
-                calcExpr.style.maxHeight = '';
+                if (calcExpr.style.height) calcExpr.style.height = '';
+                if (!skipMaxH && calcExpr.style.maxHeight) calcExpr.style.maxHeight = '';
                 return Math.max(wrap.clientHeight, wrap.scrollHeight, 28);
             }
-            calcExpr.style.height = '100%';
-            calcExpr.style.maxHeight = '100%';
+            if (calcExpr.style.height !== '100%') calcExpr.style.height = '100%';
+            if (!skipMaxH && calcExpr.style.maxHeight !== '100%') calcExpr.style.maxHeight = '100%';
             return wrap.clientHeight || 0;
         }
         // [EN] Pusty ekran: budżet placeholdera. Aktywny: grid przydziela wiersz — bez sztucznego max.
@@ -3648,14 +3654,14 @@
             var wrap = calcExpr && calcExpr.parentElement;
             if (!display || !wrap) return 0;
             if (!_usesCalcFlexSplit()) {
-                wrap.style.minHeight = '';
-                wrap.style.maxHeight = '';
+                if (wrap.style.minHeight) wrap.style.minHeight = '';
+                if (wrap.style.maxHeight) wrap.style.maxHeight = '';
                 return _calcExprMaxH(display, resultRow, wrap);
             }
             var t = getCalcLayoutTune();
             if (!_calcIsEmpty()) {
-                wrap.style.minHeight = '';
-                wrap.style.maxHeight = '';
+                if (wrap.style.minHeight) wrap.style.minHeight = '';
+                if (wrap.style.maxHeight) wrap.style.maxHeight = '';
                 return _calcExprMaxH(display, resultRow, wrap);
             }
             var innerH = _calcDisplayInnerH(display);
@@ -3663,9 +3669,11 @@
             var boost = t.exprBudgetBoost != null ? t.exprBudgetBoost : 0;
             var exprMin = t.exprMinHeight != null ? t.exprMinHeight : 28;
             var maxH = Math.max(exprMin, innerH - reserve + boost);
-            if (_isCalcMobileLayout() && wrap.clientHeight >= exprMin) maxH = Math.max(maxH, wrap.clientHeight);
-            wrap.style.maxHeight = maxH + 'px';
-            wrap.style.minHeight = '';
+            var wrapH = _isCalcMobileLayout() ? wrap.clientHeight : 0;
+            if (wrapH >= exprMin) maxH = Math.max(maxH, wrapH);
+            var nextMax = maxH + 'px';
+            if (wrap.style.maxHeight !== nextMax) wrap.style.maxHeight = nextMax;
+            if (wrap.style.minHeight) wrap.style.minHeight = '';
             if (t.debug) {
                 console.log('[calc-expr-bounds]', { innerH: innerH, reserve: reserve, maxH: maxH, empty: true });
             }
@@ -3679,7 +3687,8 @@
             var innerH = _calcDisplayInnerH(display);
             var reserve = _calcResultReserve(display, resultRow);
             var budget = Math.max(exprMin, innerH - reserve + boost);
-            if (_usesCalcFlexSplit() && wrap && wrap.clientHeight >= exprMin) return Math.max(budget, wrap.clientHeight);
+            var wrapH = (_usesCalcFlexSplit() && wrap) ? wrap.clientHeight : 0;
+            if (wrapH >= exprMin) return Math.max(budget, wrapH);
             return budget;
         }
         // [EN] Last resort: wynik wyszedł poza .calc-display — zmniejsz textarea.
@@ -3719,51 +3728,58 @@
             var resultRow = display && display.querySelector('.calc-result-row');
             var wrap = calcExpr.parentElement;
             var wrapMode = (_calcResultWrapLines || 1) > 1;
+            var hasVal = !!calcExpr.value;
             if (!wrapMode) {
-                calcExpr.style.fontSize = '';
-                calcExpr.style.maxHeight = '';
-                if (_calcPh) _calcPh.style.fontSize = '';
+                if (calcExpr.style.fontSize) calcExpr.style.fontSize = '';
+                if (!hasVal && calcExpr.style.maxHeight) calcExpr.style.maxHeight = '';
+                if (_calcPh && _calcPh.style.fontSize) _calcPh.style.fontSize = '';
             }
-            calcExpr.classList.remove('is-clipped');
+            if (calcExpr.classList.contains('is-clipped')) calcExpr.classList.remove('is-clipped');
             if (display && resultRow) {
                 _syncResultReserve(display, resultRow);
                 _syncExprWrapBounds(display, resultRow);
             }
-            var maxExprH = _syncExprFieldToWrap(wrap);
+            var maxExprH = _syncExprFieldToWrap(wrap, hasVal);
             var df = _displayFontTune();
             var wrapMaxH = wrapMode ? parseFloat(getComputedStyle(display || calcExpr).getPropertyValue('--calc-expr-max-h')) : 0;
             if (wrapMode && isFinite(wrapMaxH) && wrapMaxH > 0) maxExprH = Math.min(maxExprH || wrapMaxH, wrapMaxH);
             if (!maxExprH) {
-                calcExpr.style.height = '';
-                calcExpr.style.maxHeight = '';
-                calcExpr.style.width = '';
+                if (calcExpr.style.height) calcExpr.style.height = '';
+                if (calcExpr.style.maxHeight) calcExpr.style.maxHeight = '';
+                if (calcExpr.style.width) calcExpr.style.width = '';
                 return;
             }
-            if (!calcExpr.value) return;
+            if (!hasVal) return;
             var fs = df.exprRem != null ? df.exprRem : 1.25;
             if (wrapMode && df.resultWrapExprRem != null) fs = df.resultWrapExprRem;
             var minFs = wrapMode
                 ? (df.resultWrapExprMinRem != null ? df.resultWrapExprMinRem : 0.82)
                 : (df.exprMinRem != null ? df.exprMinRem : (_isCalcMobileLayout() ? 1 : 0.9));
             var minPx = df.exprMinPx != null ? df.exprMinPx : 16;
-            calcExpr.style.maxHeight = maxExprH + 'px';
+            var nextMaxExprH = maxExprH + 'px';
+            if (calcExpr.style.maxHeight !== nextMaxExprH) calcExpr.style.maxHeight = nextMaxExprH;
             var sh = calcExpr.scrollHeight;
+            var fsChanged = false;
             while (sh > maxExprH + 1 && fs > minFs) {
                 fs = Math.round((fs - 0.04) * 100) / 100;
                 calcExpr.style.fontSize = fs + 'rem';
                 if (_calcPh) _calcPh.style.fontSize = fs + 'rem';
                 sh = calcExpr.scrollHeight;
+                fsChanged = true;
             }
-            if (parseFloat(calcExpr.style.fontSize) * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) < minPx) {
+            if (calcExpr.style.fontSize && parseFloat(calcExpr.style.fontSize) * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) < minPx) {
                 calcExpr.style.fontSize = minPx + 'px'; // [EN] iOS — bez zoomu przy focus
                 if (_calcPh) _calcPh.style.fontSize = minPx + 'px';
+                fsChanged = true;
             }
-            var clipped = calcExpr.scrollHeight > maxExprH + 1;
-            calcExpr.classList.toggle('is-clipped', clipped);
+            if (fsChanged) sh = calcExpr.scrollHeight;
+            var clipped = sh > maxExprH + 1;
+            if (calcExpr.classList.contains('is-clipped') !== clipped) calcExpr.classList.toggle('is-clipped', clipped);
             var atEnd = document.activeElement === calcExpr
                 && calcExpr.selectionStart != null
                 && calcExpr.selectionStart >= calcExpr.value.length;
-            calcExpr.scrollTop = (clipped || atEnd) ? calcExpr.scrollHeight - maxExprH : 0;
+            var nextScrollTop = (clipped || atEnd) ? Math.max(0, sh - maxExprH) : 0;
+            if (calcExpr.scrollTop !== nextScrollTop) calcExpr.scrollTop = nextScrollTop;
         }
         var _calcFitProbe = null;
         var _calcFitProbeWrap = null; // [EN] probe w .calc-result-wrap — inline sep ma inną szerokość niż inline-block
@@ -4035,16 +4051,8 @@
                 && !_calcResultOverflows(maxW, row, l2, fontSizePx, true, true)) return [l1, l2];
             return null;
         }
-        function _resultHorizOverflows(row) {
-            if (!calcResult) return false;
-            row = row || calcResult.closest('.calc-result-row');
-            var maxW = _calcResultMaxWidth(row);
-            if (maxW <= 0) return calcResult.scrollWidth > calcResult.clientWidth + 1;
-            var fs = parseFloat(calcResult.style.fontSize);
-            if (!isFinite(fs) || fs <= 0) fs = _calcResultBaseFontPx();
-            var wrapLines = _calcResultWrapLines || 1;
-            var text = _calcResultFullText();
-            if (wrapLines > 1) { // [EN] pre-line — scrollWidth kłamie; każda linia osobno
+        function _resultCanvasOverflowsAt(text, wrapLines, maxW, row, fs) {
+            if (wrapLines > 1) {
                 var lines = text.split('\n');
                 for (var i = 0; i < lines.length; i++) {
                     var ln = lines[i].replace(/[\s\u00a0\u202f]+$/g, '').replace(/^[\s\u00a0\u202f]+/g, '');
@@ -4052,10 +4060,21 @@
                 }
                 return false;
             }
-            if (calcResult.scrollWidth > calcResult.clientWidth + 1) return true;
             var line = text.replace(/\n/g, ' ').trim();
-            if (line && _measureCalcResultWidth(line, fs, row) + _RESULT_PROBE_FUDGE > maxW) return true;
-            return false;
+            return !!(line && _measureCalcResultWidth(line, fs, row) + _RESULT_PROBE_FUDGE > maxW);
+        }
+        function _resultHorizOverflows(row, maxWOverride) {
+            if (!calcResult) return false;
+            row = row || calcResult.closest('.calc-result-row');
+            var maxW = maxWOverride > 0 ? maxWOverride : _calcResultMaxWidth(row);
+            if (maxW <= 0) return calcResult.scrollWidth > calcResult.clientWidth + 1;
+            var fs = parseFloat(calcResult.style.fontSize);
+            if (!isFinite(fs) || fs <= 0) fs = _calcResultBaseFontPx();
+            var wrapLines = _calcResultWrapLines || 1;
+            var text = _calcResultFullText();
+            if (wrapLines > 1) return _resultCanvasOverflowsAt(text, wrapLines, maxW, row, fs);
+            if (calcResult.scrollWidth > calcResult.clientWidth + 1) return true;
+            return _resultCanvasOverflowsAt(text, 1, maxW, row, fs);
         }
         function _splitChunkTwoLines(text, maxW, row, fontSizePx) { // [EN] wrap w jednym tokenie — gdy brak separatorów tysięcy
             var s = String(text || '').trim();
@@ -4157,7 +4176,8 @@
         function _syncResultWhiteSpace() {
             if (!calcResult) return;
             // [EN] pre — tylko jawne \n (2 linie); pre-line owija spacje → mignięcie 3. linii przed shrink
-            calcResult.style.whiteSpace = (_calcResultWrapLines || 1) > 1 ? 'pre' : 'nowrap';
+            var nextWs = (_calcResultWrapLines || 1) > 1 ? 'pre' : 'nowrap';
+            if (calcResult.style.whiteSpace !== nextWs) calcResult.style.whiteSpace = nextWs;
         }
         function _normalizeResultFlat(flat) { // [EN] fit mierzy jak DOM — surowe cyfry bez spacji zaniżają probe vs groupBigIntStr
             var s = String(flat || '').replace(/\n/g, ' ').trim();
@@ -4244,9 +4264,9 @@
             return best;
         }
         // [EN] Po renderze 2 linii — shrink dopóki któraś linia overflow (tight probe); stabilizuje odstęp 15+ cyfr
-        function _shrinkWrapUntilLinesFit(row, floorPx, basePx, markupText) {
+        function _shrinkWrapUntilLinesFit(row, floorPx, basePx, markupText, maxWOverride) {
             if ((_calcResultWrapLines || 1) <= 1 || !calcResult || !row) return basePx;
-            var maxW = _calcResultMaxWidth(row);
+            var maxW = maxWOverride > 0 ? maxWOverride : _calcResultMaxWidth(row);
             if (maxW <= 0) return basePx;
             var src = markupText != null ? String(markupText) : _calcResultFullText();
             var parts = src.split('\n');
@@ -4255,7 +4275,8 @@
             var stablePx = disp ? _getWrapStableFontPx(disp) : basePx;
             var fs = parseFloat(calcResult.style.fontSize);
             if (!isFinite(fs) || fs <= 0) fs = stablePx;
-            if (fs > stablePx + 0.35) { fs = stablePx; _applyResultFontPx(fs); }
+            if (fs > stablePx + 0.35) fs = stablePx;
+            // [EN] Cała pętla na 2D canvas w pamięci — jeden zapis font-size na końcu (0 wymuszonych layoutów w locie).
             while (fs > floorPx + 0.35) {
                 var ok = true;
                 for (var i = 0; i < parts.length; i++) {
@@ -4264,9 +4285,9 @@
                 }
                 if (ok) break;
                 fs = Math.round((fs - 0.5) * 100) / 100;
-                _applyResultFontPx(fs);
             }
-            if (fs >= stablePx - 0.5) _applyResultFontPx(stablePx);
+            if (fs >= stablePx - 0.5) fs = stablePx;
+            _applyResultFontPx(fs);
             if (disp) _syncResultRowStable(disp);
             return fs;
         }
@@ -4330,33 +4351,48 @@
             if (!calcResult) return;
             calcResult.querySelectorAll('.calc-result-new').forEach(function(el) { el.classList.remove('calc-result-new'); });
         }
-        function _syncResultFontToBox(row, floorPx, basePx) {
+        function _syncResultFontToBox(row, floorPx, basePx, maxWOverride) {
             if (!calcResult) return;
             row = row || calcResult.closest('.calc-result-row');
-            if ((_calcResultWrapLines || 1) <= 1 && _resultMaxLines() > 1) { // [EN] najpierw wrap @ base — sync nie shrinkuje 1 linii
+            var wrapLines = _calcResultWrapLines || 1;
+            if (wrapLines <= 1 && _resultMaxLines() > 1) { // [EN] najpierw wrap @ base — sync nie shrinkuje 1 linii
                 var dispSkip = calcResult.closest('.calc-display');
                 if (dispSkip) _syncResultRowStable(dispSkip);
                 return;
             }
             var disp = calcResult.closest('.calc-display');
             var capPx = basePx;
-            if ((_calcResultWrapLines || 1) > 1 && disp) capPx = _getWrapStableFontPx(disp);
+            if (wrapLines > 1 && disp) capPx = _getWrapStableFontPx(disp);
             var fs = parseFloat(calcResult.style.fontSize);
             if (!isFinite(fs) || fs <= 0) fs = capPx;
-            var guard = 0;
-            while (guard++ < 80 && fs > floorPx && _resultHorizOverflows(row)) { // [EN] getBoundingClientRect — overflow:hidden kłamie scrollWidth
-                fs -= 0.45;
-                calcResult.style.fontSize = fs + 'px';
+            var maxW = maxWOverride > 0 ? maxWOverride : _calcResultMaxWidth(row);
+            if (maxW > 0) {
+                // [EN] Jeden odczyt maxW + pętla wyłącznie na 2D canvas: 0 wymuszonych layoutów (wcześniej 17–30 przy 2 liniach / 2^100!).
+                var text = _calcResultFullText();
+                var guard = 0;
+                while (guard++ < 80 && fs > floorPx && _resultCanvasOverflowsAt(text, wrapLines, maxW, row, fs)) {
+                    fs = Math.max(floorPx, Math.round((fs - 0.45) * 100) / 100);
+                }
+                guard = 0;
+                while (guard++ < 80 && fs < capPx - 0.35 && !_resultCanvasOverflowsAt(text, wrapLines, maxW, row, fs)) {
+                    var tryFs = Math.min(capPx, Math.round((fs + 0.5) * 100) / 100);
+                    if (_resultCanvasOverflowsAt(text, wrapLines, maxW, row, tryFs)) break;
+                    fs = tryFs;
+                }
+            } else {
+                var guardFb = 0;
+                while (guardFb++ < 80 && fs > floorPx && _resultHorizOverflows(row)) {
+                    fs -= 0.45;
+                    calcResult.style.fontSize = fs + 'px';
+                }
             }
-            guard = 0;
-            while (guard++ < 80 && fs < capPx - 0.35 && !_resultHorizOverflows(row)) { // [EN] wrap — nie odtwarzaj base, tylko stable cap
-                var tryFs = Math.min(capPx, Math.round((fs + 0.5) * 100) / 100);
-                calcResult.style.fontSize = tryFs + 'px';
-                if (_resultHorizOverflows(row)) { calcResult.style.fontSize = fs + 'px'; break; }
-                fs = tryFs;
+            if (wrapLines <= 1 && fs >= basePx - 0.5) {
+                if (calcResult.style.fontSize) calcResult.style.removeProperty('font-size');
+            } else if (wrapLines > 1 && fs >= capPx - 0.5) {
+                _applyResultFontPx(capPx);
+            } else {
+                _applyResultFontPx(fs);
             }
-            if ((_calcResultWrapLines || 1) <= 1 && fs >= basePx - 0.5) calcResult.style.removeProperty('font-size');
-            else if ((_calcResultWrapLines || 1) > 1 && fs >= capPx - 0.5) _applyResultFontPx(capPx);
             if (disp) _syncResultRowStable(disp);
         }
         // Strażnik „prawdy z DOM”: sondy szerokości (_measureCalcResultWidth) potrafią się różnić od
@@ -4401,26 +4437,28 @@
                 calcResult.style.fontSize = fs + 'px';
             }
         }
-        function _finalizeResultFit(row, flat, floorPx, basePx, prevRendered) {
-            _finalizeResultFitCore(row, flat, floorPx, basePx, prevRendered);
+        function _finalizeResultFit(row, flat, floorPx, basePx, prevRendered, maxWOverride) {
+            _finalizeResultFitCore(row, flat, floorPx, basePx, prevRendered, maxWOverride);
             _guardResultDomFit(floorPx);
         }
-        function _finalizeResultFitCore(row, flat, floorPx, basePx, prevRendered) {
+        function _finalizeResultFitCore(row, flat, floorPx, basePx, prevRendered, maxWOverride) {
             if (!calcResult || !row) return;
+            var maxW = maxWOverride > 0 ? maxWOverride : _calcResultMaxWidth(row);
             if (_resultAnimActive()) { // [EN] nie przerywaj calcCharIn — font sync + shrink wrap na gotowym DOM
                 if ((_calcResultWrapLines || 1) > 1) {
-                    _syncResultFontToBox(row, floorPx, basePx);
-                    _shrinkWrapUntilLinesFit(row, floorPx, basePx);
+                    _syncResultFontToBox(row, floorPx, basePx, maxW);
+                    _shrinkWrapUntilLinesFit(row, floorPx, basePx, null, maxW);
                 }
                 return;
             }
             if (_calcResultWrapLines === 1 && _resultMaxLines() > 1) { // [EN] wrap @ base zanim sync zmniejszy 1 linię
-                calcResult.style.removeProperty('font-size');
-                if (_resultHorizOverflows(row)) {
-                    var maxWPre = _calcResultMaxWidth(row);
-                    var layoutPre = _resolveResultLayout(flat, maxWPre, row, floorPx, basePx);
-                    // [EN] 1 linia: od razu font z layoutu — inaczej zostawał bazowy (zdjęty wyżej), a strażnik DOM
-                    // zjeżdżał krokami 0,5 px do innej wartości niż layout (29,36 → 30 → 29,36 px po animacji).
+                var flatLine = _joinCalcResultFlat(flat);
+                var fitsAtBase = maxW > 0 && !_calcResultOverflows(maxW, row, flatLine, basePx, true);
+                if (fitsAtBase) {
+                    if (calcResult.style.fontSize) calcResult.style.removeProperty('font-size');
+                } else {
+                    var layoutPre = _resolveResultLayout(flat, maxW, row, floorPx, basePx);
+                    // [EN] 1 linia: od razu font z layoutu — bez zbędnego zdejmowania inline font-size i powrotnego reflow
                     if (layoutPre.wrapLines <= 1) _applyResultFontFromLayout(layoutPre, basePx);
                     if (layoutPre.wrapLines > 1) {
                         _calcResultWrapLines = layoutPre.wrapLines;
@@ -4433,12 +4471,11 @@
                     }
                 }
             }
-            _syncResultFontToBox(row, floorPx, basePx);
-            if ((_calcResultWrapLines || 1) > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx);
-            if (!_resultHorizOverflows(row)) return;
+            _syncResultFontToBox(row, floorPx, basePx, maxW);
+            if ((_calcResultWrapLines || 1) > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, null, maxW);
+            if (!_resultHorizOverflows(row, maxW)) return;
             if (_calcResultWrapLines === 1 && _resultMaxLines() > 1) { // [EN] sync zmniejszył 1 linię — najpierw wrap @ base, nie dalszy shrink
-                var maxW2 = _calcResultMaxWidth(row);
-                var layout2 = _resolveResultLayout(flat, maxW2, row, floorPx, basePx);
+                var layout2 = _resolveResultLayout(flat, maxW, row, floorPx, basePx);
                 if (layout2.wrapLines > 1) {
                     _calcResultWrapLines = layout2.wrapLines;
                     _syncResultWhiteSpace();
@@ -4447,17 +4484,17 @@
                     _syncResultWhiteSpace();
                     var disp2 = calcResult.closest('.calc-display');
                     if (disp2) _syncResultWrapLayout(disp2);
-                    _syncResultFontToBox(row, floorPx, basePx);
-                    if (!_resultHorizOverflows(row)) return;
+                    _syncResultFontToBox(row, floorPx, basePx, maxW);
+                    if (!_resultHorizOverflows(row, maxW)) return;
                 }
             }
-            _forceResultToFit(row, flat, _calcResultMaxWidth(row), floorPx, basePx, prevRendered || _calcResultFullText());
-            _syncResultFontToBox(row, floorPx, basePx);
+            _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered || _calcResultFullText());
+            _syncResultFontToBox(row, floorPx, basePx, maxW);
             _clearResultAnimClasses(); // [EN] po fit — animacja już minęła; kolejny klawisz znów diff
         }
         function _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered) {
             if (!calcResult || !row || calcResult.querySelector('.calc-result-new')) return;
-            if (!_resultHorizOverflows(row)) return;
+            if (!_resultHorizOverflows(row, maxW)) return;
             var layout = _resolveResultLayout(flat, maxW, row, floorPx, basePx);
             _calcResultWrapLines = layout.wrapLines;
             _syncResultWhiteSpace();
@@ -4544,12 +4581,12 @@
                 if (dispEarly) _syncResultWrapLayout(dispEarly);
             }
             _applyResultFontFromLayout(layout, basePx);
-            if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, targetMarkup); // [EN] shrink przed DOM — bez mignięcia 3. linii
+            if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, targetMarkup, maxW); // [EN] shrink przed DOM — bez mignięcia 3. linii
             _applyResultMarkupFromFit(prevRendered, targetMarkup);
             _syncResultWhiteSpace();
-            if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx);
+            if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, null, maxW);
             if (!calcResult.querySelector('.calc-result-new') && !(_resultAnimActive() && (_calcResultWrapLines || 1) === 1)) {
-                _finalizeResultFit(row, flat, floorPx, basePx, prevRendered);
+                _finalizeResultFit(row, flat, floorPx, basePx, prevRendered, maxW);
                 _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered);
             } else if ((_calcResultWrapLines || 1) > 1) {
                 _forceResultToFit(row, flat, maxW, floorPx, basePx, prevRendered);
@@ -4577,8 +4614,8 @@
             fitCalcExpr();
             if (display) {
                 var isWrap = (_calcResultWrapLines || 1) > 1 || display.classList.contains('calc-result-wrap');
-                _syncResultWrapLayout(display);
                 if (isWrap) {
+                    _syncResultWrapLayout(display);
                     _rebalanceWrapDisplayBudget(display); // [EN] niski budżet + 2 linie — expr przed wynikiem
                     fitCalcExpr();
                     _syncResultRowStable(display);
@@ -5043,7 +5080,7 @@
             return {
                 fr: fr, inkLeft: ir.left, inkTop: ir.top, whole: whole, items: items, leaves: leaves, stops: stops,
                 cover: [aMin, bMax], hasEndExit: hasEndExit, scroll0: calcFormula.scrollLeft,
-                fxScale: parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1,
+                fxScale: ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1,
                 fontSize: getComputedStyle(ink).fontSize
             };
         }
@@ -5300,8 +5337,17 @@
             var sW = Math.max(minW, Math.min(1, Math.max(1, free - 8) / w));
             var sH = Math.max(0.34, Math.min(1, H / h));
             var s = Math.min(sW, sH);
-            ink.style.setProperty('--fx-scale', String(s));
-            calcFormula.style.setProperty('--fx-ink-w', Math.ceil(w * s) + 8 + 'px'); // [EN] szerokość do przewijania + miejsce na kreskę za wzorem (bez 4 px skoku)
+            if (ink._fxScale !== s) {
+                ink._fxScale = s;
+                // [EN] Bezpośredni transform + nie-dziedziczone @property --fx-scale: 0 RecalcStyle na 50–96 dzieciach MathLive
+                ink.style.setProperty('--fx-scale', String(s));
+                ink.style.transform = s === 1 ? 'translateY(-50%)' : ('translateY(-50%) scale(' + s + ')');
+            }
+            var nextInkW = Math.ceil(w * s) + 8 + 'px';
+            if (calcFormula._fxInkW !== nextInkW) {
+                calcFormula._fxInkW = nextInkW;
+                calcFormula.style.setProperty('--fx-ink-w', nextInkW); // [EN] szerokość do przewijania + miejsce na kreskę za wzorem (bez 4 px skoku)
+            }
             // [EN] widoczne miejsce pisania: aktywne okienko □, a bez niego koniec zapisu
             var slot = calcFormula.querySelector('.calc-slot--active');
             if (!slot) { var cr = calcFormula.querySelector('.calc-caret'); if (cr && !cr.hidden) _placeCalcCaret(true); slot = cr && !cr.hidden ? cr : null; }

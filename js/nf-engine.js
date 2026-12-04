@@ -54,8 +54,10 @@
         '.nf-strip{position:absolute;top:calc(50% - 0.75em);left:0;right:0;text-align:center;line-height:1.5;white-space:pre;pointer-events:none}',
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
-        // [EN] .nf-clip/.nf-num: kurtyna przy dopisywaniu w lewo — bez gotowej warstwy Safari tworzył ją w 1. klatce (mikrozacinka na iPhonie)
-        ':host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip,:host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num{will-change:transform}'
+        // [EN] .nf-clip/.nf-num: kurtyna (2 warstwy stałe — bez mikrozacinki na 1. klatce w Safari);
+        //      cyfry i bębny promujemy dopiero w trakcie lotu ([data-animating]), żeby nie trzymać 50 warstw GPU w spoczynku.
+        ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num{will-change:transform}',
+        ':host([data-will-change][data-animating]) .nf-item,:host([data-will-change][data-animating]) .nf-digit.is-spinning .nf-strip{will-change:transform}'
     ].join('');
 
     function safeEasing(easing) {
@@ -310,11 +312,13 @@
             for (var i = 0; i < anims.length; i++) {
                 try { anims[i].finish(); } catch (_) {}
             }
+            this._animating = false;
             this._cleanupAfterAnims();
         }
 
         _cleanupAfterAnims() {
             this._clearCurtain();
+            if (!this._animating) this.removeAttribute('data-animating');
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
                 entry.flipAnim = null;
@@ -559,6 +563,7 @@
             var wantCurtain = !!(hasPre && this._clipEl && this._numEl && growLeft > 1);
             if (this._clipEl) this._clipEl.classList.toggle('is-curtain', wantCurtain);
             if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !wantCurtain) {
+                if (!this._animating) this.removeAttribute('data-animating');
                 return;
             }
 
@@ -653,6 +658,7 @@
             var gen = ++this._animGen;
             if (!this._animating) {
                 this._animating = true;
+                if (this._willChange) this.setAttribute('data-animating', '');
                 this.dispatchEvent(new Event('animationsstart'));
             }
             Promise.all(anims.map(function (a) { return a.finished.catch(function () {}); })).then(function () {
