@@ -479,6 +479,8 @@
                             entry.el.style.left = '';
                             entry.el.style.right = '';
                             entry.el.style.top = '';
+                            cancelAnim(entry.spinAnim);
+                            entry.spinAnim = null;
                             if (typeof entry.el.getAnimations === 'function') {
                                 var ea = entry.el.getAnimations();
                                 for (var eai = 0; eai < ea.length; eai++) ea[eai].cancel();
@@ -584,8 +586,13 @@
                 easing: safeEasing(oCfg.easing || 'ease-out')
             };
             var opOutTiming = {
-                duration: Math.max(60, Math.round((tCfg.duration || 650) * 0.36)),
+                duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.42)),
                 easing: safeEasing(oCfg.easing || 'ease-out'),
+                fill: /** @type {FillMode} */ ('forwards')
+            };
+            var moveOutTiming = {
+                duration: moveTiming.duration,
+                easing: moveTiming.easing,
                 fill: /** @type {FillMode} */ ('forwards')
             };
 
@@ -647,8 +654,20 @@
                     anims.push(eSlide);
                 }
             }
+            var exitY = (trend || 1) > 0 ? '-0.38em' : '0.38em';
             for (var xi = 0; xi < exitingNow.length; xi++) {
-                anims.push(exitingNow[xi].el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
+                var ex = exitingNow[xi];
+                anims.push(ex.el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
+                // [EN] Lustrzana symetria z enteringNow: wychodząca cyfra jedzie w pionie o ±0.38em tą samą sprężyną co wejście
+                if (ex.isDigit && ex.strip && !ex.spinning) {
+                    cancelAnim(ex.spinAnim);
+                    var xSlide = ex.strip.animate(
+                        [{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,' + exitY + ',0)' }],
+                        moveOutTiming
+                    );
+                    ex.spinAnim = xSlide;
+                    anims.push(xSlide);
+                }
             }
             for (var sci = 0; sci < symbolChanged.length; sci++) {
                 anims.push(symbolChanged[sci].el.animate([{ opacity: 0.25 }, { opacity: 1 }], opInTiming));
