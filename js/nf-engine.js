@@ -55,9 +55,9 @@
         '.nf-strip{position:absolute;top:calc(50% - 0.775em);left:0;right:0;text-align:center;line-height:1.55;white-space:pre;pointer-events:none}',
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
-        // [EN] Stała promocja tylko lekkich kontenerów (.nf-clip/.nf-num/.nf-item — bez .nf-strip):
-        //      zero tworzenia/niszczenia warstw CALayer w klatce 0 na iOS Safari i o połowę mniej warstw niż wcześniej.
-        ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num,:host([data-will-change]) .nf-item{will-change:transform}'
+        // [EN] Stała promocja warstw GPU dla #calcResult/#npTotalVal (.nf-strip włącznie — rozgrzana taśma STRIP_21):
+        //      zero tworzenia/niszczenia warstw CALayer i maski w klatce 0 startu bębna na iOS Safari.
+        ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num,:host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip{will-change:transform}'
     ].join('');
 
     function safeEasing(easing) {
@@ -182,6 +182,10 @@
             this._update(nextData);
         }
 
+        _isWarm() {
+            return !!(this._willChange && !(this._respectMotionPreference && REDUCED_MQ && REDUCED_MQ.matches));
+        }
+
         _canAnimate() {
             if (!this._animated) return false;
             if (this._respectMotionPreference && REDUCED_MQ && REDUCED_MQ.matches) return false;
@@ -252,8 +256,9 @@
             var strip = null;
             /** @type {HTMLSpanElement | null} */
             var sizer = null;
+            var warm = isDigit && this._isWarm();
             if (isDigit) {
-                el.className = 'nf-item nf-digit';
+                el.className = warm ? 'nf-item nf-digit is-spinning' : 'nf-item nf-digit';
                 el.setAttribute('part', 'digit ' + part.type + '-digit');
                 sizer = document.createElement('span');
                 sizer.className = 'nf-sizer';
@@ -263,7 +268,8 @@
                 reel.setAttribute('aria-hidden', 'true');
                 strip = document.createElement('span');
                 strip.className = 'nf-strip';
-                strip.textContent = strVal;
+                strip.textContent = warm ? STRIP_21 : strVal;
+                if (warm) strip.style.transform = 'translate3d(0,' + (-Number(part.value) * STEP_EM).toFixed(4) + 'em,0)';
                 reel.appendChild(strip);
                 el.appendChild(sizer);
                 el.appendChild(reel);
@@ -281,7 +287,7 @@
                 key: secName + '|' + part.key,
                 sec: secName,
                 exiting: false,
-                spinning: false,
+                spinning: warm,
                 flipAnim: null,
                 spinAnim: null
             };
@@ -315,12 +321,18 @@
         }
 
         _settleSpins() {
+            var keepWarm = this._isWarm();
             this._entries.forEach(function (entry) {
                 if (!entry.exiting && entry.spinning && entry.strip) {
-                    entry.spinning = false;
-                    entry.el.classList.remove('is-spinning');
-                    entry.strip.textContent = String(entry.value);
-                    entry.strip.style.transform = '';
+                    if (keepWarm) {
+                        // [EN] Zostawiamy taśmę STRIP_21 i maskę rozgrzane na GPU (0 przebudowy w klatce 0), tylko wracamy na wiersze 0..9
+                        entry.strip.style.transform = 'translate3d(0,' + (-Number(entry.value) * STEP_EM).toFixed(4) + 'em,0)';
+                    } else {
+                        entry.spinning = false;
+                        entry.el.classList.remove('is-spinning');
+                        entry.strip.textContent = String(entry.value);
+                        entry.strip.style.transform = '';
+                    }
                 }
             });
         }
@@ -350,6 +362,7 @@
         /** @param {boolean} [keepSpins] */
         _cleanupAfterAnims(keepSpins) {
             this._clearCurtain();
+            var keepWarm = this._isWarm();
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
                 entry.flipAnim = null;
@@ -358,10 +371,14 @@
                     if (entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
                     toDelete.push(k);
                 } else if (!keepSpins && entry.spinning && entry.strip) {
-                    entry.spinning = false;
-                    entry.el.classList.remove('is-spinning');
-                    entry.strip.textContent = String(entry.value);
-                    entry.strip.style.transform = '';
+                    if (keepWarm) {
+                        entry.strip.style.transform = 'translate3d(0,' + (-Number(entry.value) * STEP_EM).toFixed(4) + 'em,0)';
+                    } else {
+                        entry.spinning = false;
+                        entry.el.classList.remove('is-spinning');
+                        entry.strip.textContent = String(entry.value);
+                        entry.strip.style.transform = '';
+                    }
                 }
             });
             for (var i = 0; i < toDelete.length; i++) this._entries.delete(toDelete[i]);
@@ -552,10 +569,14 @@
                                 } else {
                                     cancelAnim(entry.spinAnim);
                                     entry.spinAnim = null;
-                                    entry.spinning = false;
-                                    entry.el.classList.remove('is-spinning');
-                                    entry.strip.textContent = String(nextNum);
-                                    entry.strip.style.transform = '';
+                                    if (this._isWarm() && entry.spinning) {
+                                        entry.strip.style.transform = 'translate3d(0,' + (-nextNum * STEP_EM).toFixed(4) + 'em,0)';
+                                    } else {
+                                        entry.spinning = false;
+                                        entry.el.classList.remove('is-spinning');
+                                        entry.strip.textContent = String(nextNum);
+                                        entry.strip.style.transform = '';
+                                    }
                                 }
                             } else if (animate && entry.spinAnim && entry.spinAnim.playState === 'running') {
                                 // [EN] Cyfra się nie zmieniła, ale wciąż kończy wcześniejszy obrót — nie przerywamy i czekamy z cleanupem
@@ -671,7 +692,7 @@
                     anims.push(sAnim);
                 }
             }
-            var enterY = (trend || 1) > 0 ? '0.38em' : '-0.38em';
+            var enterDelta = (trend || 1) > 0 ? 0.38 : -0.38;
             var opInFast = {
                 duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.42)),
                 easing: safeEasing(oCfg.easing || 'ease-out')
@@ -679,10 +700,14 @@
             for (var ei = 0; ei < enteringNow.length; ei++) {
                 var ent = enteringNow[ei];
                 anims.push(ent.el.animate([{ opacity: 0 }, { opacity: 1 }], opInFast));
-                // [EN] Nowa cyfra wjeżdża 1 glifem bez STRIP_21 i bez maski GPU na klatce 0 — symetryczna lekkość wejścia i wyjścia na iOS
-                if (ent.isDigit && ent.strip && !ent.spinning) {
+                // [EN] Wejście nowej cyfry: przesuw o ±0.38em wokół pozycji spoczynkowej (obsługuje też rozgrzany STRIP_21)
+                if (ent.isDigit && ent.strip && !ent.spinAnim) {
+                    var baseEm = ent.spinning ? (-Number(ent.value) * STEP_EM) : 0;
                     var eSlide = ent.strip.animate(
-                        [{ transform: 'translate3d(0,' + enterY + ',0)' }, { transform: 'translate3d(0,0,0)' }],
+                        [
+                            { transform: 'translate3d(0,' + (baseEm + enterDelta).toFixed(4) + 'em,0)' },
+                            { transform: 'translate3d(0,' + baseEm.toFixed(4) + 'em,0)' }
+                        ],
                         moveTiming
                     );
                     ent.spinAnim = eSlide;
