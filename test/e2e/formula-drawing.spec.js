@@ -330,6 +330,35 @@ test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez sy
   await expect(page.locator('#calcExpr')).toBeFocused();
 });
 
+test('Wzory: stuknięcie palcem w zwykły tekst albo puste pole (bez rysunku) przełącza inputmode="text" i robi blur przed świeżym fokusem', async ({ page }) => {
+  await openWzory(page);
+  // Wpis zwykłej liczby przez Wzory → #calcExpr sfokusowane z inputmode="none", bez rysunku wzoru
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^5$/ }) }).first().click();
+  await expect(page.locator('#calcExpr')).toHaveValue('5');
+  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
+  expect(await isDrawn(page)).toBe(false);
+
+  // Dotknięcie palcem w #calcExpr (zwykły tekst, brak rysunku) → inputmode="text" i blur z pointerdown (iOS otworzy klawiaturę OS)
+  const st = await page.evaluate(() => {
+    const el = document.getElementById('calcExpr');
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 3, pointerType: 'touch' }));
+    return { im: el.getAttribute('inputmode'), blurred: document.activeElement !== el };
+  });
+  expect(st).toEqual({ im: 'text', blurred: true });
+
+  // A przy narysowanym wzorze (□)/(□) dotknięcie palcem dalej zostawia inputmode="none"
+  await util(page, 'ac').click();
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^□\/□$/ }) }).first().click();
+  await expect(formula(page)).toBeVisible();
+  expect(await isDrawn(page)).toBe(true);
+  const stDrawn = await page.evaluate(() => {
+    const el = document.getElementById('calcExpr');
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 4, pointerType: 'touch' }));
+    return { im: el.getAttribute('inputmode'), active: document.activeElement === el };
+  });
+  expect(stDrawn).toEqual({ im: 'none', active: true });
+});
+
 // ===== Wydanie 2 + v1.07.16: kursor w rysunku domyślnie, tryb tekstowy jako opcja =====
 async function enableTextWhileEditing(page) {
   await page.addInitScript(() => {

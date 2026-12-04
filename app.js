@@ -1530,9 +1530,18 @@
             calcGrid.addEventListener('contextmenu', function(e) { if (_fkPage !== 'calc' || e.target.closest('[data-action="="]')) e.preventDefault(); }); // [EN] Android: przytrzymanie ≠ menu
             if (calcExpr) {
                 calcExpr.addEventListener('pointerdown', function(e) {
-                    // [EN] Wzory + palec: zostaje klawiatura kalkulatora (systemowa tylko przez „abc”); mysz/Liczby — jak dotąd
-                    if (_fkPage === 'wzory' && e.pointerType !== 'mouse') return;
-                    if (calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
+                    // [EN] Wzory + palec na narysowanym wzorze: zostaje klawiatura kalkulatora (systemowa przez „abc”);
+                    //      na pustym polu albo zwykłym tekście (bez rysunku) stuknięcie otwiera klawiaturę OS jak w Liczbach
+                    if (_fkPage === 'wzory' && e.pointerType !== 'mouse' && _calcDrawnMode()) return;
+                    if (calcExpr.getAttribute('inputmode') === 'none') {
+                        var wasFocused = document.activeElement === calcExpr;
+                        calcExpr.setAttribute('inputmode', 'text');
+                        // [EN] iOS Safari: pole już sfokusowane z inputmode="none" po stuknięciu otwiera menu Kopiuj zamiast klawiatury OS — blur daje świeży focus z tego tapu
+                        if (wasFocused && e.pointerType !== 'mouse') {
+                            _kbSyncSel();
+                            try { calcExpr.blur(); } catch (err) {}
+                        }
+                    }
                 });
                 // [EN] Wpis z klawiatury fizycznej/systemowej przy kursorze tuż obok □ podmienia □ zamiast doklejać obok
                 calcExpr.addEventListener('beforeinput', function(e) {
@@ -1582,7 +1591,7 @@
                 if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('click', function(e) {
                     if (Date.now() < _calcSuppressClickUntil) return;
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
-                    if (!_calcDrawnMode()) return; // [EN] tylko gdy widać rysunek (nie w trybie „Zdanie”, nie przy samym tekście)
+                    if (!_calcDrawnMode()) { _fkFocusText(); return; } // [EN] zwykły tekst / puste pole poza linią textarea — otwiera klawiaturę OS
                     // [EN] najpierw pomiar pozycji na rysunku, potem fokus i (z opcją tekstową) natychmiastowe przejście na tekst
                     var n = calcExpr.value.length, pick = _calcDrawnTap() ? _calcPickStop(e.clientX, e.clientY) : null;
                     var isSlot = !!(pick && pick.s !== pick.e);
@@ -1606,6 +1615,13 @@
                     }, { passive: false });
                     _exprWrap.addEventListener('pointerdown', function(e) {
                         if (e.button > 0 || e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
+                        if (!_calcDrawnMode()) {
+                            if (calcExpr.getAttribute('inputmode') === 'none') {
+                                if (document.activeElement === calcExpr) { _kbSyncSel(); try { calcExpr.blur(); } catch (err) {} }
+                                calcExpr.setAttribute('inputmode', 'text');
+                            }
+                            return;
+                        }
                         if (!_calcDrawnEdit()) return;
                         _calcDragEnd(false);
                         var d = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, scroll0: calcFormula ? calcFormula.scrollLeft : 0, active: false, panned: false, snap: null, edgeRaf: 0, timer: 0 };
