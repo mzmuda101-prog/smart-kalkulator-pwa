@@ -2311,8 +2311,22 @@
     function _normalizeCompactMultiplier(s) {
         return String(s).replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 × ');
     }
+    // [EN] Fast-path for plain numbers (<=15 int digits or <=9 int + <=6 frac digits):
+    // skips ~20 date/NLP/unit/currency regex passes on every keypad digit tap (100% identical result shape).
+    var _PLAIN_NUM_FAST_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
     function _evaluateCore(raw, options) {
         var opts = options || {};
+        var fastStr = raw == null ? '' : String(raw).trim();
+        if (fastStr && !opts.readbackUnit && _PLAIN_NUM_FAST_RE.test(fastStr)) {
+            var fastVal = Number(fastStr.replace('−', '-').replace(',', '.'));
+            if (isFinite(fastVal)) {
+                if (fastVal === 0) fastVal = 0;
+                return {
+                    value: fastVal, unit: null, text: null, kind: 'number',
+                    exact: true, exactText: null, preciseValue: null, explain: null,
+                };
+            }
+        }
         var firstUnitWins = !!opts.firstUnitWins;
         var tolerated = _tolerateInput(raw);
         if (!tolerated) return _dbgFail(opts, 'empty_input');

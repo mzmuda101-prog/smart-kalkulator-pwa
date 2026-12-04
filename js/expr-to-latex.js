@@ -184,6 +184,7 @@
     function toLatex(raw, activeSlotIdx, withAt) {
         if (!S || !raw || !String(raw).trim()) return null;
         let src = String(raw);
+        if (/^\s*[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.test(src)) return null; // [EN] goła liczba nigdy nie ma rysunku wzoru
         // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
         if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|nwd|nww|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
         /** @type {string[]} */

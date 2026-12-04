@@ -1509,29 +1509,28 @@
             transition: transform 110ms var(--ease-out), background-color 140ms ease-out;
             transform: scale(0.95) translateY(1px);
         }
-        /* [EN] Samsung-style press bloom — spawned at pointer coords in app.js */
+        /* [EN] Samsung-style press bloom — persistent GPU layer per button, driven by WAAPI in app.js (0 DOM churn, 0 mid-spin layout) */
         .calc-btn-glow {
             position: absolute;
+            left: 0;
+            top: 0;
             width: 2.6em;
             height: 2.6em;
             margin: -1.3em 0 0 -1.3em;
             border-radius: 50%;
             pointer-events: none;
             z-index: 0;
+            opacity: 0;
+            transform: translate3d(0, 0, 0) scale(0.12);
             background: var(--calc-glow-default);
-            animation: calcBtnGlow 0.38s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
             will-change: transform, opacity;
         }
         .calc-btn-glow[data-kind="operator"] { background: var(--calc-glow-operator); }
         .calc-btn-glow[data-kind="equals"] { background: var(--calc-glow-equals); }
         .calc-btn-glow[data-kind="clear"] { background: var(--calc-glow-clear); }
         .calc-btn-glow[data-kind="fn"] { background: var(--calc-glow-fn); }
-        @keyframes calcBtnGlow {
-            0%   { transform: scale(0.12); opacity: 0.9; }
-            100% { transform: scale(2.8); opacity: 0; }
-        }
         @media (prefers-reduced-motion: reduce) {
-            .calc-btn-glow { animation: none; opacity: 0; }
+            .calc-btn-glow { opacity: 0; will-change: auto; }
             .calc-btn.is-pressed, .calc-btn:active { transition-duration: 0.01ms; }
         }
         /* [EN] Ripple effect handled in JS — static styles only */

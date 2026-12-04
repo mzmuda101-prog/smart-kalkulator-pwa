@@ -1178,33 +1178,54 @@
                 _pressedCalcBtn = null;
             }
         }
-        function _spawnCalcBtnGlow(btn, clientX, clientY) {
-            if (!btn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            var rect = btn.getBoundingClientRect();
-            if (rect.width < 4 || rect.height < 4) return;
-            var glow = document.createElement('span');
+        function _ensureCalcBtnGlow(btn) {
+            var glow = btn._calcGlowEl;
+            if (glow && glow.parentNode === btn) return glow;
+            glow = document.createElement('span');
             glow.className = 'calc-btn-glow';
             glow.setAttribute('aria-hidden', 'true');
-            glow.style.left = (clientX - rect.left) + 'px';
-            glow.style.top = (clientY - rect.top) + 'px';
             if (btn.classList.contains('calc-btn--equals')) glow.dataset.kind = 'equals';
             else if (btn.classList.contains('calc-btn--operator')) glow.dataset.kind = 'operator';
             else if (btn.classList.contains('clear') || btn.classList.contains('calc-btn--clear')) glow.dataset.kind = 'clear';
             else if (btn.classList.contains('calc-btn--fn')) glow.dataset.kind = 'fn';
             btn.appendChild(glow);
-            glow.addEventListener('animationend', function() { glow.remove(); }, { once: true });
+            btn._calcGlowEl = glow;
+            return glow;
+        }
+        function _spawnCalcBtnGlow(btn, clientX, clientY, rect) {
+            if (!btn || (_reduceMotion && _reduceMotion.matches)) return;
+            var r = rect || btn.getBoundingClientRect();
+            if (r.width < 4 || r.height < 4) return;
+            var glow = _ensureCalcBtnGlow(btn);
+            if (typeof glow.animate !== 'function') return;
+            var dx = Math.round((clientX - r.left) * 10) / 10;
+            var dy = Math.round((clientY - r.top) * 10) / 10;
+            if (glow._calcGlowAnim) {
+                try { glow._calcGlowAnim.cancel(); } catch (err) {}
+            }
+            glow._calcGlowAnim = glow.animate([
+                { transform: 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(0.12)', opacity: 0.9 },
+                { transform: 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(2.8)', opacity: 0 }
+            ], { duration: 380, easing: 'cubic-bezier(0.2, 0.85, 0.3, 1)', fill: 'none' });
         }
         function _bindCalcBtnPressFeedback(grid) {
             if (!grid || grid.dataset.pressFxBound) return;
             grid.dataset.pressFxBound = '1';
+            // [EN] Pre-mount glow spans once so taps never append/remove DOM nodes or allocate CALayers mid-spin
+            if (!(_reduceMotion && _reduceMotion.matches)) {
+                var btns = grid.querySelectorAll('.calc-btn');
+                for (var i = 0; i < btns.length; i++) _ensureCalcBtnGlow(btns[i]);
+            }
             grid.addEventListener('pointerdown', function(e) {
                 if (e.button !== undefined && e.button !== 0) return;
                 var btn = e.target.closest('.calc-btn');
                 if (!btn || !grid.contains(btn)) return;
+                // [EN] Read button rect BEFORE toggling .is-pressed so we never force a synchronous UpdateLayoutTree
+                var rect = (_reduceMotion && _reduceMotion.matches) ? null : btn.getBoundingClientRect();
                 _clearCalcBtnPress();
                 _pressedCalcBtn = btn;
                 _setCalcBtnPressed(btn, true);
-                _spawnCalcBtnGlow(btn, e.clientX, e.clientY);
+                _spawnCalcBtnGlow(btn, e.clientX, e.clientY, rect);
             }, { passive: true });
             ['pointerup', 'pointercancel'].forEach(function(ev) {
                 grid.addEventListener(ev, _clearCalcBtnPress, { passive: true });
@@ -2544,10 +2565,12 @@
                 STATE.calc.lastUnit = r.unit != null ? r.unit : null;
             }
         }
+        var _CALC_PLAIN_NUM_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
         function evalCalcExpression(raw, opts) {
             opts = opts || {};
             var original = String(raw || '').trim();
-            var stepsApi = window.MATM0_STEPS;
+            var isPlainNum = original && _CALC_PLAIN_NUM_RE.test(original);
+            var stepsApi = !isPlainNum ? window.MATM0_STEPS : null;
             var stepsRes = stepsApi ? stepsApi.run(original) : null; // [EN] „rozwiąż …”, „uprość …”, „kroki …”
             if (stepsRes) return makeVal(stepsRes);
             var r = _PARSER.evaluate(original, _parserEvaluateOpts(opts));
@@ -3291,11 +3314,13 @@
         }
 
         // Placeholder: na wąsko — marquee; gdy jest miejsce w pionie — zawijanie (2 linie, wyrównane do prawej).
-        var _calcPh = null, _calcPhInner = null, _calcPhWrapProbe = null;
+        var _calcPh = null, _calcPhInner = null, _calcPhWrapProbe = null, _calcPhShown = true;
         function updatePlaceholderMarquee() {
             if (!_calcPh || !_calcPhInner) return;
             var wrap = calcExpr && calcExpr.parentElement;
             var empty = !calcExpr.value;
+            if (!empty && !_calcPhShown && !_calcPh.classList.contains('is-visible')) return;
+            _calcPhShown = empty;
             _calcPh.classList.toggle('is-visible', empty);
             // Podpowiedź leży DOKŁADNIE tam, gdzie zacznie się pisany tekst: ta sama wysokość linii
             // i górny odstęp co w polu (każdy układ — telefon/tablet/komputer — ma inne wartości).
@@ -3813,8 +3838,39 @@
         function _calcResultFullText() {
             return calcResult ? (calcResult.textContent || '') : '';
         }
+        var _calcMaxWCacheKey = '', _calcMaxWCacheVal = 0, _calcMaxWRowObs = null, _calcMaxWRowEl = null;
+        function _invalidateCalcMaxWCache() { _calcMaxWCacheKey = ''; }
+        function _calcResultMaxWKey(row) {
+            var disp = calcResult && calcResult.closest('.calc-display');
+            // [EN] Zero layout-triggering reads (no innerWidth/innerHeight); ResizeObserver on row handles any size change
+            var key = (document.body ? document.body.className : '') + '|' +
+                (disp ? disp.className : '') + '|' +
+                (calcApprox ? (calcApprox.hidden ? '0' : '1:' + calcApprox.style.fontSize) : '') + '|' +
+                (calcExplainTip ? (calcExplainTip.hidden ? '0' : '1:' + calcExplainTip.textContent) : '');
+            var kids = row.children, nKids = +kids.length || 0;
+            key += '|' + nKids;
+            for (var i = 0; i < nKids; i++) {
+                var c = kids[i];
+                if (!c || c === calcResult) continue;
+                key += ',' + (c.hidden ? 'h' : 'v') + ':' + (c.className || '');
+            }
+            return key;
+        }
         function _calcResultMaxWidth(row) {
             if (!row) return 0;
+            var canCache = typeof ResizeObserver === 'function';
+            var cacheKey = '';
+            if (canCache) {
+                if (_calcMaxWRowEl !== row) {
+                    if (_calcMaxWRowObs) _calcMaxWRowObs.disconnect();
+                    _calcMaxWRowEl = row;
+                    _calcMaxWCacheKey = '';
+                    _calcMaxWRowObs = new ResizeObserver(_invalidateCalcMaxWCache);
+                    _calcMaxWRowObs.observe(row);
+                }
+                cacheKey = _calcResultMaxWKey(row);
+                if (cacheKey === _calcMaxWCacheKey && _calcMaxWCacheVal > 0) return _calcMaxWCacheVal;
+            }
             // [EN] Wynik ma szerokość treści (≈ stoi tuż przy liczbie, nie na lewym brzegu), więc miejsce
             // liczymy jawnie: wiersz minus widoczni sąsiedzi w przepływie (≈, Rozpisz, Kopiuj) i odstępy.
             var maxW = row.clientWidth;
@@ -3831,7 +3887,12 @@
                 var rcs = getComputedStyle(calcResult);
                 maxW -= (parseFloat(rcs.paddingLeft) || 0) + (parseFloat(rcs.paddingRight) || 0);
             }
-            return Math.max(0, maxW - _RESULT_FIT_SLACK);
+            var res = Math.max(0, maxW - _RESULT_FIT_SLACK);
+            if (canCache && res > 0) {
+                _calcMaxWCacheKey = cacheKey;
+                _calcMaxWCacheVal = res;
+            }
+            return res;
         }
         // [EN] Measure one result line width (probe — bez skracania fontu).
         function _useWrapResultProbe(text, wrapProbe) {
@@ -4711,6 +4772,7 @@
             _calcBtnScale = 1;
         }
         function fitCalcLayout() {
+            _invalidateCalcMaxWCache();
             var panel = document.getElementById('panel-calculator');
             if (!panel || !calcGrid) return;
             var card = panel.querySelector('.card');
