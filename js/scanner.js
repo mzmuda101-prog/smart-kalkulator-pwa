@@ -222,6 +222,7 @@
         const h = u.hint;
         if (!text) {
             clearTimeout(st.hintMorphT);
+            if (st.hintMorphAnim) { try { st.hintMorphAnim.cancel(); } catch (_) {} st.hintMorphAnim = null; }
             h.style.width = h.style.transition = '';
             h.classList.remove('is-morphing', 'is-entering');
             h.textContent = ''; h.hidden = true; st.hintKind = '';
@@ -231,9 +232,10 @@
         st.hintKind = kind;
         if (!wasHidden && prevText === text) return; // ten sam napis co tick: bez zbędnego resetu animacji
         clearTimeout(st.hintMorphT);
+        if (st.hintMorphAnim) { try { st.hintMorphAnim.cancel(); } catch (_) {} st.hintMorphAnim = null; }
         const canMorph = !wasHidden && !reduceMotion();
         const oldW = canMorph ? h.getBoundingClientRect().width : 0;
-        h.style.transition = 'none'; h.style.width = ''; h.classList.remove('is-morphing');
+        h.style.transition = ''; h.style.width = ''; h.classList.remove('is-morphing');
         const span = el('span', 'scanner-hint-text', text);
         h.replaceChildren(span);
         h.hidden = false;
@@ -243,18 +245,23 @@
         }
         if (!canMorph || !oldW) return;
         const rect = h.getBoundingClientRect(), newW = rect.width;
-        if (!newW || Math.abs(newW - oldW) < 2 || rect.height > 48) { h.style.transition = ''; return; }
+        if (!newW || Math.abs(newW - oldW) < 2 || rect.height > 48) return;
         const spd = parseFloat(getComputedStyle(h).getPropertyValue('--nf-speed')) || 1;
         const morphMs = Math.max(80, Math.min(800, Math.round(220 / (spd > 0 ? spd : 1))));
-        h.classList.add('is-morphing');
-        h.style.width = oldW + 'px';
-        void h.offsetWidth;
-        h.style.transition = 'width ' + morphMs + 'ms cubic-bezier(0.22, 1, 0.36, 1)';
-        h.style.width = newW + 'px';
+        // [EN] GPU clip-path reveal zamiast animacji width (0 reflow/paint w locie)
+        if (newW > oldW && typeof h.animate === 'function') {
+            const dw2 = ((newW - oldW) / 2).toFixed(1);
+            st.hintMorphAnim = h.animate(
+                [
+                    { clipPath: 'inset(0 ' + dw2 + 'px 0 ' + dw2 + 'px round 999px)' },
+                    { clipPath: 'inset(0 0 0 0 round 999px)' }
+                ],
+                { duration: morphMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', composite: 'replace' }
+            );
+        }
         span.classList.add('is-swap');
         st.hintMorphT = setTimeout(() => {
-            h.style.width = h.style.transition = '';
-            h.classList.remove('is-morphing');
+            if (st.hintMorphAnim) { try { st.hintMorphAnim.cancel(); } catch (_) {} st.hintMorphAnim = null; }
             span.classList.remove('is-swap');
         }, morphMs + 30);
     }

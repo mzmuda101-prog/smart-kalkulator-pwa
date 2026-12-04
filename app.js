@@ -505,14 +505,16 @@
             showToast('Skopiowano: ' + (t.length > 40 ? t.slice(0, 39) + '…' : t), 'success');
         }
         var toastMorphTimer = null;
+        var toastMorphAnim = null;
         function _clearToastMorph() {
             if (toastMorphTimer) { clearTimeout(toastMorphTimer); toastMorphTimer = null; }
+            if (toastMorphAnim) { try { toastMorphAnim.cancel(); } catch (_) {} toastMorphAnim = null; }
             toast.style.width = ''; toast.style.transition = ''; toast.classList.remove('is-morphing');
         }
         function showToast(message, type, opts) {
             if (toastTimer) clearTimeout(toastTimer);
             var wasShown = toast.classList.contains('show');
-            var canMorph = wasShown && !(_prefersReducedMotion && _prefersReducedMotion.matches);
+            var canMorph = wasShown && !_isReducedMotion();
             var oldW = canMorph ? toast.getBoundingClientRect().width : 0;
             _clearToastMorph();
             toast.className = 'toast ' + (type || '');
@@ -547,12 +549,17 @@
                 var rect = toast.getBoundingClientRect(), newW = rect.width;
                 if (newW && Math.abs(newW - oldW) >= 2 && rect.height <= 56) {
                     var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.42)));
-                    toast.classList.add('is-morphing');
-                    toast.style.transition = 'none';
-                    toast.style.width = oldW + 'px';
-                    void toast.offsetWidth;
-                    toast.style.transition = 'transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), width ' + toastDur + 'ms ' + _NF_EASE + ', visibility 0s linear 0s';
-                    toast.style.width = newW + 'px';
+                    // [EN] GPU clip-path reveal (0 Layout/Paint w locie zamiast animacji width)
+                    if (newW > oldW && typeof toast.animate === 'function') {
+                        var dw2 = ((newW - oldW) / 2).toFixed(1);
+                        toastMorphAnim = toast.animate(
+                            [
+                                { clipPath: 'inset(0 ' + dw2 + 'px 0 ' + dw2 + 'px round 999px)' },
+                                { clipPath: 'inset(0 0 0 0 round 999px)' }
+                            ],
+                            { duration: toastDur, easing: _NF_EASE, composite: 'replace' }
+                        );
+                    }
                     msgSpan.classList.add('is-swap');
                     toastMorphTimer = setTimeout(function() {
                         _clearToastMorph();
@@ -579,15 +586,73 @@
 
         // Wzór wibracji jako sygnał dotykowy — łagodny, opcjonalny. Akceptuje liczbę
         // (ms) lub wzór (tablica). Respektuje „ogranicz ruch/animacje" (dostępność).
-        var _prefersReducedMotion = window.matchMedia &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        function _smoothOrAuto() { return _prefersReducedMotion ? 'auto' : 'smooth'; } // [EN] audyt R17: przewijanie bez animacji przy „ogranicz ruch”
+        var _prefersReducedMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+        function _isReducedMotion() { return !!(_prefersReducedMotionMQ && _prefersReducedMotionMQ.matches); }
+        function _smoothOrAuto() { return _isReducedMotion() ? 'auto' : 'smooth'; } // [EN] audyt R17: przewijanie bez animacji przy „ogranicz ruch”
         function hapticTap(pattern) {
-            if (_prefersReducedMotion) return;
+            if (_isReducedMotion()) return;
             if (navigator.vibrate) {
                 navigator.vibrate(pattern == null ? 15 : pattern);
             }
         }
+
+        // [EN] Fallback płynnego akordeonu <details> dla WebKit/Safari (brak interpolate-size: allow-keywords)
+        (function _initDetailsAccordionFallback() {
+            if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('interpolate-size', 'allow-keywords')) return;
+            document.addEventListener('click', function(e) {
+                var target = e.target;
+                if (!target || !target.closest) return;
+                var summary = target.closest('details.command-panel > summary, details.section-panel > summary');
+                if (!summary) return;
+                var det = summary.parentElement;
+                if (!det || det.tagName !== 'DETAILS' || typeof det.animate !== 'function' || _isReducedMotion()) return;
+                e.preventDefault();
+                if (det._detAnim) {
+                    try { det._detAnim.cancel(); } catch (_) {}
+                    det._detAnim = null;
+                }
+                var cs = getComputedStyle(det);
+                var startH = det.getBoundingClientRect().height;
+                var closedH = summary.getBoundingClientRect().height
+                    + (parseFloat(cs.borderTopWidth) || 0)
+                    + (parseFloat(cs.borderBottomWidth) || 0)
+                    + (parseFloat(cs.paddingTop) || 0);
+                var opening = !det.open;
+                if (opening) {
+                    det.open = true;
+                    var endH = det.getBoundingClientRect().height;
+                    if (Math.abs(endH - startH) < 2) return;
+                    det.style.overflow = 'hidden';
+                    var openAnim = det.animate(
+                        [{ height: startH.toFixed(1) + 'px' }, { height: endH.toFixed(1) + 'px' }],
+                        { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+                    );
+                    det._detAnim = openAnim;
+                    var finishOpen = function() {
+                        if (det._detAnim === openAnim) { det._detAnim = null; det.style.overflow = ''; }
+                    };
+                    openAnim.onfinish = finishOpen;
+                    openAnim.oncancel = finishOpen;
+                } else {
+                    if (Math.abs(startH - closedH) < 2) { det.open = false; return; }
+                    det.style.overflow = 'hidden';
+                    var closeAnim = det.animate(
+                        [{ height: startH.toFixed(1) + 'px' }, { height: closedH.toFixed(1) + 'px' }],
+                        { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+                    );
+                    det._detAnim = closeAnim;
+                    closeAnim.onfinish = function() {
+                        if (det._detAnim !== closeAnim) return;
+                        det._detAnim = null;
+                        det.open = false;
+                        det.style.overflow = '';
+                    };
+                    closeAnim.oncancel = function() {
+                        if (det._detAnim === closeAnim) { det._detAnim = null; det.style.overflow = ''; }
+                    };
+                }
+            });
+        })();
 
         /* ============================================================
            [EN] Tryb ciemny. Atrybut [data-theme="dark"] na <html> ustawia już
@@ -1051,9 +1116,10 @@
                 if (approxBefore && calcApprox && !calcApprox.hidden) {
                     var approxDx = approxBefore.left - calcApprox.getBoundingClientRect().left;
                     if (Math.abs(approxDx) >= 0.5) {
-                        calcApprox.animate(
+                        if (calcApprox._nfApproxAnim) { try { calcApprox._nfApproxAnim.cancel(); } catch (_) {} }
+                        calcApprox._nfApproxAnim = calcApprox.animate(
                             [{ transform: 'translate3d(' + approxDx.toFixed(2) + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
-                            moveTiming
+                            { duration: moveTiming.duration, easing: moveTiming.easing, composite: 'replace' }
                         );
                     }
                 }
@@ -1381,15 +1447,17 @@
             if (document.body.classList.contains('header-collapsed') === on) return; // bez zmiany → nie ruszaj
             document.body.classList.toggle('header-collapsed', on);
             _headerAnimating = true;
-            clearTimeout(_headerAnimTimer);
-            _headerAnimTimer = setTimeout(function() {
-                _headerAnimating = false;
-                if (STATE.activeTab === 'calculator') {
+            if (STATE.activeTab === 'calculator') {
+                requestAnimationFrame(function() {
                     _calcBtnScale = 1;
                     fitCalcLayout();
                     fitCalcDisplay();
-                }
-            }, 220);
+                });
+            }
+            clearTimeout(_headerAnimTimer);
+            _headerAnimTimer = setTimeout(function() {
+                _headerAnimating = false;
+            }, 180);
         }
         if (appHeaderEl) {
             measureHeaderH();
@@ -5297,7 +5365,6 @@
             c.style.height = Math.round(h) + 'px';
             c.classList.toggle('is-resting', !focused);
             c.hidden = false;
-            if (!snap && focused) { c.classList.remove('is-moving'); void c.offsetWidth; c.classList.add('is-moving'); } // [EN] w ruchu bez migania; podczas drag animacja już wyłączona w CSS
             return spot;
         }
         // [EN] v1.07.16: lupka nad palcem + przesuwanie kursora 1:1 po rysunku (styl Photomath)
@@ -5368,10 +5435,11 @@
             if (!_calcLoupe) return;
             _calcLoupe.root.classList.remove('is-open');
             if (_calcLoupeHideTimer) clearTimeout(_calcLoupeHideTimer);
+            if (_isReducedMotion()) { _calcLoupe.root.hidden = true; return; }
             _calcLoupeHideTimer = setTimeout(function() {
                 _calcLoupeHideTimer = 0;
                 if (_calcLoupe && !_calcLoupe.root.classList.contains('is-open')) _calcLoupe.root.hidden = true;
-            }, 130);
+            }, 145);
         }
         function _calcDragStart(d, wrap) {
             if (!_calcDrawnEdit()) { _calcDragEnd(false); return; }
@@ -5413,17 +5481,20 @@
                 }
             }
             _loupeUpdate(d, spot, slotRect);
-            // [EN] szerokie wzory: łagodne auto-przewijanie przy lewej/prawej krawędzi ekranika
+            // [EN] szerokie wzory: łagodne auto-przewijanie przy lewej/prawej krawędzi ekranika (tempo niezależne od Hz)
             if (calcFormula.scrollWidth > calcFormula.clientWidth + 2) {
                 var edge = 28, fr = d.snap.fr;
-                var spd = d.x < fr.left + edge ? -6 : d.x > fr.right - edge ? 6 : 0;
-                if (spd && !d.edgeRaf) {
-                    var tick = function() {
+                var dir = d.x < fr.left + edge ? -1 : d.x > fr.right - edge ? 1 : 0;
+                if (dir && !d.edgeRaf) {
+                    var lastT = performance.now();
+                    var tick = function(now) {
                         if (_calcDrag !== d || !d.active) { d.edgeRaf = 0; return; }
-                        var curSpd = d.x < fr.left + edge ? -6 : d.x > fr.right - edge ? 6 : 0;
-                        if (!curSpd) { d.edgeRaf = 0; return; }
+                        var curDir = d.x < fr.left + edge ? -1 : d.x > fr.right - edge ? 1 : 0;
+                        if (!curDir) { d.edgeRaf = 0; return; }
+                        var dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+                        lastT = now;
                         var prev = calcFormula.scrollLeft;
-                        calcFormula.scrollLeft = prev + curSpd;
+                        calcFormula.scrollLeft = prev + curDir * 360 * dt;
                         if (calcFormula.scrollLeft !== prev) _calcDragMove(d);
                         d.edgeRaf = requestAnimationFrame(tick);
                     };
@@ -13951,7 +14022,7 @@
                 var rawLv = st.level - (st.dragPx / SLOT_ITEM);
                 var lv = clampLv(rawLv);
                 var snap = Math.round(lv);
-                reel.style.transition = anim ? 'transform 180ms cubic-bezier(.22,.9,.28,1)' : 'none';
+                reel.style.transition = (anim && !_isReducedMotion()) ? 'transform 180ms var(--ease-out)' : 'none';
                 reel.style.transform = 'translateY(' + (-lv * SLOT_ITEM + SLOT_PEEK) + 'px)';
                 reel.querySelectorAll('.np-heading-slot-item').forEach(function(it, idx) {
                     it.classList.toggle('is-active', idx === snap);
@@ -14035,6 +14106,9 @@
             var vw = window.innerWidth, vh = window.innerHeight;
             var left = Math.min(Math.max(8, x), vw - rect.width - 8);
             var top = Math.min(Math.max(_npCtxMenuMode === 'selection' ? _npMenuTopLimit() : 8, y), vh - rect.height - 8);
+            var ox = Math.max(8, Math.min(rect.width - 8, Math.round(x - left)));
+            var oy = Math.max(8, Math.min(rect.height - 8, Math.round(y - top)));
+            npCtxMenu.style.setProperty('--pop-origin', ox + 'px ' + oy + 'px');
             npCtxMenu.style.left = left + 'px';
             npCtxMenu.style.top = top + 'px';
         }

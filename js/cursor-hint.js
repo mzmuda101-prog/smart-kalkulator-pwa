@@ -160,7 +160,17 @@
 // =============================================================================
 
 window.MateuszCursorHint = (() => {
+  /**
+   * @param {{ cursorHint: HTMLElement | null, prefersReducedMotion?: boolean | MediaQueryList | (() => boolean), getFallbackHint?: () => string }} opts
+   */
   function createCursorHintController({ cursorHint, prefersReducedMotion = false, getFallbackHint = () => "" }) {
+    const isReducedMotion = () => {
+      if (typeof prefersReducedMotion === "function") return !!prefersReducedMotion();
+      if (prefersReducedMotion && typeof prefersReducedMotion === "object" && "matches" in prefersReducedMotion) {
+        return !!prefersReducedMotion.matches;
+      }
+      return !!prefersReducedMotion;
+    };
     // Aktualna pozycja dymka (interpolowana, zmienia się co klatkę animacji)
     let cursorHintX = -999;
     let cursorHintY = -999;
@@ -169,6 +179,13 @@ window.MateuszCursorHint = (() => {
     let cursorHintTargetY = -999;
     // ID klatki requestAnimationFrame — null gdy animacja nie jest aktywna
     let cursorHintFrame = null;
+    let cursorHintLastT = 0;
+    // Cache rozmiaru i offsetu dymka (odświeżane przy pokazaniu, nie w każdym pointermove)
+    let cachedHintW = 0;
+    let cachedHintH = 0;
+    let cachedOffsetX = 22;
+    let cachedOffsetY = 18;
+    let hintMetricsDirty = true;
     // ID setTimeout dla opóźnionego pokazania hinta — null gdy brak aktywnego timera
     let cursorHintTimer = null;
     // ID setTimeout dla automatycznego ukrycia hinta — null gdy brak aktywnego timera
@@ -271,30 +288,36 @@ window.MateuszCursorHint = (() => {
       return 0;
     }
 
+    function refreshHintMetrics() {
+      if (!cursorHint) return;
+      const style = getComputedStyle(cursorHint);
+      const parsedOffsetX = parseInt(style.getPropertyValue("--hint-offset-x"), 10);
+      const parsedOffsetY = parseInt(style.getPropertyValue("--hint-offset-y"), 10);
+      cachedOffsetX = Number.isNaN(parsedOffsetX) ? 22 : parsedOffsetX;
+      cachedOffsetY = Number.isNaN(parsedOffsetY) ? 18 : parsedOffsetY;
+      const rect = cursorHint.getBoundingClientRect();
+      cachedHintW = rect.width || 0;
+      cachedHintH = rect.height || 0;
+      hintMetricsDirty = false;
+    }
+
     // Oblicza docelową pozycję dymka tak żeby nie wychodził poza viewport.
-    // Odczytuje rozmiar dymka przez getBoundingClientRect (działa bo dymek
-    // jest już w DOM, tylko niewidoczny — opacity/scale przez CSS).
+    // Odczytuje rozmiar dymka z cache (odświeżanego przy zmianie tekstu/klasy, nie co pointermove).
     // Zwraca też originX/Y dla transformOrigin żeby animacja scale
     // zawsze wychodziła z narożnika bliższego kursorowi.
     function computeHintPosition(x, y) {
       if (!cursorHint) return { tx: x + 22, ty: y - 18, originX: "left", originY: "bottom" };
+      if (hintMetricsDirty) refreshHintMetrics();
 
-      // Offset dymka od kursora — można nadpisać przez CSS custom properties
-      const style = getComputedStyle(cursorHint);
-      const parsedOffsetX = parseInt(style.getPropertyValue("--hint-offset-x"), 10);
-      const parsedOffsetY = parseInt(style.getPropertyValue("--hint-offset-y"), 10);
-      const offsetX = Number.isNaN(parsedOffsetX) ? 22 : parsedOffsetX;
-      const offsetY = Number.isNaN(parsedOffsetY) ? 18 : parsedOffsetY;
+      const offsetX = cachedOffsetX;
+      const offsetY = cachedOffsetY;
 
       const W = window.innerWidth;
       const H = window.innerHeight;
       const MARGIN = 8; // minimalna odległość od krawędzi ekranu
 
-      // Rozmiar dymka znany dopiero po renderze — dlatego liczymy pozycję
-      // tutaj, a nie przed pokazaniem
-      const rect = cursorHint.getBoundingClientRect();
-      const hintW = rect.width || 0;
-      const hintH = rect.height || 0;
+      const hintW = cachedHintW;
+      const hintH = cachedHintH;
 
       // Domyślna pozycja: prawo-góra względem kursora
       let tx = x + offsetX;
@@ -336,14 +359,12 @@ window.MateuszCursorHint = (() => {
     // Pozycja STABILNA względem elementu: wyśrodkowana nad nim, a gdy nie mieści
     // się u góry — pod nim. Clampowana do viewportu. Odstęp z --hint-offset-y.
     function computeAnchoredPosition(el) {
+      if (hintMetricsDirty) refreshHintMetrics();
       const r = el.getBoundingClientRect();
-      const style = getComputedStyle(cursorHint);
-      const parsedOffsetY = parseInt(style.getPropertyValue("--hint-offset-y"), 10);
-      const offsetY = Number.isNaN(parsedOffsetY) ? 18 : parsedOffsetY;
+      const offsetY = cachedOffsetY;
 
-      const hint = cursorHint.getBoundingClientRect();
-      const hintW = hint.width || 0;
-      const hintH = hint.height || 0;
+      const hintW = cachedHintW;
+      const hintH = cachedHintH;
       const W = window.innerWidth;
       const H = window.innerHeight;
       const MARGIN = 8;
@@ -367,7 +388,7 @@ window.MateuszCursorHint = (() => {
     // Każde wywołanie tylko aktualizuje target — animacja sama dobiegnie do celu.
     // Gdy aktywny element kotwiczy (data-hint-anchor) — pozycja liczona z jego
     // bounding-rect, a (x, y) kursora jest ignorowane (dymek nie goni myszy).
-    function moveCursorHint(x, y) {
+    function moveCursorHint(x, y, snapImmediate = false) {
       if (!cursorHint) return;
 
       const { tx, ty, originX, originY } = (activeHintEl && isAnchored(activeHintEl))
@@ -380,8 +401,8 @@ window.MateuszCursorHint = (() => {
       cursorHintTargetX = tx;
       cursorHintTargetY = ty;
 
-      // Przy reduced-motion dymek nadal działa (np. Rozpisz/≈ na telefonie), tylko bez rAF lerpu
-      if (prefersReducedMotion) {
+      // Przy reduced-motion albo pierwszym pojawieniu (snapImmediate) ustawiamy od razu bez lotu przez ekran
+      if (snapImmediate || isReducedMotion() || (cursorHintX <= -900 && cursorHintY <= -900)) {
         if (cursorHintFrame !== null) { window.cancelAnimationFrame(cursorHintFrame); cursorHintFrame = null; }
         cursorHintX = tx;
         cursorHintY = ty;
@@ -392,10 +413,15 @@ window.MateuszCursorHint = (() => {
       // Nie startuj nowej pętli animacji jeśli już działa
       if (cursorHintFrame !== null) return;
 
-      const animateHint = () => {
-        // Lerp 24% per klatka — hint "goni" kursor z lekkim opóźnieniem
-        cursorHintX += (cursorHintTargetX - cursorHintX) * 0.24;
-        cursorHintY += (cursorHintTargetY - cursorHintY) * 0.24;
+      cursorHintLastT = nowMs();
+      const animateHint = (ts) => {
+        const now = typeof ts === "number" ? ts : nowMs();
+        const dt = Math.min(0.05, Math.max(0.001, (now - cursorHintLastT) / 1000));
+        cursorHintLastT = now;
+        // Wykładniczy lerp niezależny od Hz (k=16.5 ≈ 24% klatki przy 60 Hz — identycznie na 60 Hz WebKit i 120 Hz Chromium)
+        const alpha = 1 - Math.exp(-16.5 * dt);
+        cursorHintX += (cursorHintTargetX - cursorHintX) * alpha;
+        cursorHintY += (cursorHintTargetY - cursorHintY) * alpha;
 
         // Snap do celu gdy różnica jest sub-pikselowa — zatrzymuje pętlę rAF
         if (Math.abs(cursorHintTargetX - cursorHintX) < 0.2) cursorHintX = cursorHintTargetX;
@@ -442,11 +468,13 @@ window.MateuszCursorHint = (() => {
       const text = getHintText(el);
       // Źródło data-hint-from puste → nic do pokazania (nie odsłaniaj pustego dymka).
       if (el.dataset.hintFrom && !text) return;
+      const wasVisible = cursorHint.classList.contains("is-visible") && !cursorHint.classList.contains("is-fading");
       setHintText(text);
       // Resetujemy className żeby wyczyścić poprzednią data-hint-class,
       // potem dokładamy is-visible i ewentualną klasę z atrybutu
       cursorHint.className = `cursor-hint is-visible ${el.dataset.hintClass || ""}`.trim();
-      moveCursorHint(x, y);
+      hintMetricsDirty = true;
+      moveCursorHint(x, y, !wasVisible);
       // Auto-hide: jeśli element ma data-hint-duration (lub opts.durationMs), ukryj po czasie
       if (autoHideTimer) { window.clearTimeout(autoHideTimer); autoHideTimer = null; }
       const autoHide = !opts || opts.autoHide !== false;
@@ -497,14 +525,19 @@ window.MateuszCursorHint = (() => {
       }, delayMs);
     }
 
-    // Finalizuje ukrycie — usuwa klasy, kasuje zmienną fade i wysyła dymek poza ekran
+    // Finalizuje ukrycie — usuwa klasy, kasuje zmienną fade i zatrzymuje rAF bez „odlotu" w róg ekranu
     function finishHide() {
       if (!cursorHint) return;
+      if (cursorHintFrame !== null) {
+        window.cancelAnimationFrame(cursorHintFrame);
+        cursorHintFrame = null;
+      }
       cursorHint.classList.remove("is-fading", "is-visible");
       cursorHint.style.removeProperty("--hint-fade-ms");
+      cursorHintX = -999;
+      cursorHintY = -999;
       cursorHintTargetX = -999;
       cursorHintTargetY = -999;
-      moveCursorHint(-999, -999);
     }
 
     // Chowa hint i anuluje wszystkie aktywne timery i stany.
@@ -525,7 +558,7 @@ window.MateuszCursorHint = (() => {
       programmaticAnchorEl = null;
       if (!cursorHint) return;
 
-      const slowFade = !prefersReducedMotion
+      const slowFade = !isReducedMotion()
         && (useProgFade || (fadingEl && fadingEl.dataset.hintFade !== undefined))
         && cursorHint.classList.contains("is-visible");
 
@@ -534,7 +567,7 @@ window.MateuszCursorHint = (() => {
         const parsedFade = parseFloat(String(rawFade).replace(",", "."));
         const fadeDurationMs = Number.isFinite(parsedFade) && parsedFade > 0
           ? Math.round(parsedFade * 1000)
-          : 460;
+          : 220;
         cursorHint.style.setProperty("--hint-fade-ms", `${fadeDurationMs}ms`);
         cursorHint.classList.add("is-fading");
         fadingOutTimer = window.setTimeout(() => {
@@ -684,11 +717,13 @@ window.MateuszCursorHint = (() => {
       activeHintEl = anchorEl;
       activePointerType = "mouse";
 
+      const wasVisible = cursorHint.classList.contains("is-visible") && !cursorHint.classList.contains("is-fading");
       setHintText(text);
       const classes = ["cursor-hint", "is-visible", hintClass];
       if (onTap) classes.push("is-tappable");
       cursorHint.className = classes.filter(Boolean).join(" ").trim();
-      moveCursorHint(0, 0);
+      hintMetricsDirty = true;
+      moveCursorHint(0, 0, !wasVisible);
 
       if (autoHide && durationMs > 0) {
         autoHideTimer = window.setTimeout(() => {
@@ -733,10 +768,10 @@ window.MateuszCursorHint = (() => {
     fallbackHint = "", // tekst gdy element ma pusty data-hint (np. "Kliknij")
   } = {}) {
     const cursorHint = document.getElementById("cursorHint") || document.getElementById("cursor-hint");
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotionMQ = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     const controller = createCursorHintController({
       cursorHint,
-      prefersReducedMotion,
+      prefersReducedMotion: reducedMotionMQ || false,
       getFallbackHint: () => fallbackHint,
     });
     const bindTargets = () => controller.setupCursorHint(document.querySelectorAll(selector));

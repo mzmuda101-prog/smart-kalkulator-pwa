@@ -13,6 +13,22 @@
     var DEFAULT_BASE_MS = 650;
     // [EN] Critically-damped spring (ω=9.22) znormalizowana do [0,1] bez 11-krotnego schodka .9989→1 na końcu
     var SPRING_EASING = 'linear(0,.005,.0187,.0394,.0655,.0958,.1292,.1648,.2018,.2396,.2777,.3157,.3533,.39,.4258,.4605,.4939,.526,.5567,.5859,.6137,.6401,.665,.6885,.7106,.7314,.7509,.7692,.7863,.8023,.8172,.8311,.8441,.8561,.8673,.8777,.8874,.8963,.9046,.9122,.9193,.9259,.9319,.9375,.9427,.9475,.9518,.9559,.9596,.963,.9662,.9691,.9718,.9742,.9765,.9785,.9804,.9822,.9838,.9852,.9866,.9878,.9889,.99,.9909,.9918,.9926,.9933,.994,.9946,.9952,.9957,.9961,.9966,.9969,.9973,.9976,.9979,.9982,.9984,.9987,.9989,.9991,.9992,.9994,.9995,.9997,.9998,.9999,1)';
+    var FALLBACK_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    var SUPPORTS_LINEAR = (function () {
+        try {
+            if (typeof document === 'undefined' || !document.createElement) return false;
+            var a = document.createElement('div').animate({ opacity: [0, 1] }, { duration: 1, easing: 'linear(0, 1)' });
+            a.cancel();
+            return true;
+        } catch (_) {
+            return false;
+        }
+    })();
+    function _safeEasing(easing) {
+        if (!easing) return SUPPORTS_LINEAR ? SPRING_EASING : FALLBACK_EASING;
+        if (!SUPPORTS_LINEAR && String(easing).indexOf('linear(') === 0) return FALLBACK_EASING;
+        return easing;
+    }
     var SINGLE_RE = /^([≈$€£¥₴₹\s]*)([−+-])?(\s*)(?:(\d*)([√∛∜]))?(\d+(?:[\s\u00a0\u202f]\d{3})*)(?:([.,])(\d+))?(?:(\s*[·×]\s*10)([⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹]+))?([^0-9]*)$/;
     var POST_OK_RE = /^(?:$|[\s\u00a0\u202f%°′″€$£¥₴₹‰])/;
     var SUP_MAP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
@@ -204,7 +220,7 @@
     function animateSiblings(saved, hostEl, durOverride) {
         if (!saved || !saved.length || _reducedMotion()) return;
         var dur = durOverride || readMs(hostEl, DEFAULT_BASE_MS);
-        var timing = { duration: dur, easing: SPRING_EASING };
+        var timing = { duration: dur, easing: _safeEasing(SPRING_EASING) };
         for (var i = 0; i < saved.length; i++) {
             var s = saved[i][0];
             if (!s.isConnected || s.hidden || typeof s.animate !== 'function') continue;
@@ -349,22 +365,23 @@
         _setFracPart(numNode, el, frac.num, !created && animate);
         _setFracPart(denNode, el, frac.den, !created && animate);
         if (animate && lineNode && typeof lineNode.animate === 'function') {
+            var fracEase = _safeEasing(SPRING_EASING);
             if (created) {
                 // [EN] Kreska ułamkowa wyjeżdża z lewej na GPU, licznik i mianownik rozsuwają się wokół niej
                 lineNode.animate(
                     [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
-                    { duration: Math.round(dur * 0.72), easing: SPRING_EASING, composite: 'replace' }
+                    { duration: Math.round(dur * 0.72), easing: fracEase, composite: 'replace' }
                 );
                 if (numNode && typeof numNode.animate === 'function') {
                     numNode.animate(
                         [{ opacity: 0, transform: 'translate3d(0,0.2em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
-                        { duration: Math.round(dur * 0.65), easing: SPRING_EASING, composite: 'replace' }
+                        { duration: Math.round(dur * 0.65), easing: fracEase, composite: 'replace' }
                     );
                 }
                 if (denNode && typeof denNode.animate === 'function') {
                     denNode.animate(
                         [{ opacity: 0, transform: 'translate3d(0,-0.2em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
-                        { duration: Math.round(dur * 0.65), easing: SPRING_EASING, composite: 'replace' }
+                        { duration: Math.round(dur * 0.65), easing: fracEase, composite: 'replace' }
                     );
                 }
                 if (preNode && preNode.textContent && typeof preNode.animate === 'function') {
@@ -378,7 +395,7 @@
                 if (newBarW > 1 && Math.abs(oldBarW - newBarW) >= 1) {
                     lineNode.animate(
                         [{ transform: 'scaleX(' + (oldBarW / newBarW).toFixed(4) + ')' }, { transform: 'scaleX(1)' }],
-                        { duration: dur, easing: SPRING_EASING, composite: 'replace' }
+                        { duration: dur, easing: fracEase, composite: 'replace' }
                     );
                 }
             }
