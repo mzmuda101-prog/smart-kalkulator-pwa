@@ -21,6 +21,10 @@
         return (typeof window !== 'undefined' && window.MATM0_QALG) ||
             (typeof self !== 'undefined' && self.MATM0_QALG) || null;
     }
+    function _color() { // [EN] lazy — color-calc loads next to smart-parser
+        return (typeof window !== 'undefined' && window.MATM0_COLOR) ||
+            (typeof self !== 'undefined' && self.MATM0_COLOR) || null;
+    }
     function _qty() { // [EN] lazy — smart-quantity loads after smart-parser in index.html
         return (typeof window !== 'undefined' && window.MATM0_QTY) ||
             (typeof self !== 'undefined' && self.MATM0_QTY) || null;
@@ -310,9 +314,13 @@
             return '' + _plainNum(n * factor / workFactor) + '';
         }
         function _joinAdjacent(s) {
+            // [PL] Seria >=2 sasiadujacych wielkosci ("2 h 30 min") dostaje nawias, zeby
+            // "2 h 30 min * 2" liczylo sie jako (2+0.5)*2 = 5 h, a nie 2+0.5*2 = 3 h.
             return String(s)
-                .replace(/(\s*)/g, '+')
-                .replace(/[]/g, '');
+                .replace(/\u0001([^\u0001\u0002]+)\u0002(?:\s*\u0001([^\u0001\u0002]+)\u0002)+/g, function (grp) {
+                    return '(' + grp.replace(/\u0002\s*\u0001/g, '+').replace(/[\u0001\u0002]/g, '') + ')';
+                })
+                .replace(/[\u0001\u0002]/g, '');
         }
         expr = expr.replace(/([\d.,]+)\s*'/g, function(_, n) {
             if (cat && cat !== 'length') { mixed = true; return _; }
@@ -323,7 +331,13 @@
             return _emitUnit(n, 25.4, 'length', 'mm', 'in');
         });
         var unitRe = new RegExp('([\\d.,]+)\\s*(' + unitNamesRe + ')(?![A-Za-z0-9])', 'gi');
-        expr = expr.replace(unitRe, function(m, numStr, unit) {
+        expr = expr.replace(unitRe, function(m, numStr, unit, offset, fullStr) {
+            // [PL] Samotne „w” po spacji (np. „255 w systemie 36”, „5 w 10”) to polski przyimek,
+            // chyba że po nim stoi koniec, operator albo słowo konwersji (np. „500 W * 30 min”, „500 W na kW”).
+            if (unit.toLowerCase() === 'w' && /\s$/.test(m.slice(0, -1))) {
+                var after = String(fullStr).slice(offset + m.length);
+                if (!/^\s*(?:$|[+\-*\/^)×÷−]|(?:na|do|to|in|w)\b)/i.test(after)) return m;
+            }
             var def = unitDefs[unit.toLowerCase()];
             if (!def) return m;
             if (cat && def.cat !== cat) {
@@ -363,6 +377,10 @@
         if (unitNamesRe) {
             var unitRe = new RegExp('([\\d.,]+)\\s*(' + unitNamesRe + ')(?![A-Za-z0-9])', 'gi');
             while ((m = unitRe.exec(s)) !== null) {
+                if (m[2].toLowerCase() === 'w' && /\s$/.test(m[0].slice(0, -1))) {
+                    var afterMix = s.slice(m.index + m[0].length);
+                    if (!/^\s*(?:$|[+\-*\/^)×÷−]|(?:na|do|to|in|w)\b)/i.test(afterMix)) continue;
+                }
                 var def = unitDefs[m[2].toLowerCase()];
                 if (!def) continue;
                 hits.push({ idx: m.index, kind: 'physical', cat: def.cat, dimensionless: !!(def.custom && def.dimensionless) });
@@ -589,6 +607,18 @@
                 }
             }
         }
+        // „115 min po 11:00” / „115 minutes after 11:00” / „30 min przed 17:00”
+        if ((m = low.match(new RegExp('^(.+?)\\s+(po|after|przed|before)\\s+(' + _CLOCK_TOKEN_RE + ')\\s*$')))) {
+            var durRel = _parseDuration(m[1]);
+            var baseRel = _parseClockToken(m[3]);
+            if (baseRel != null && durRel != null) {
+                var signRel = (m[2] === 'przed' || m[2] === 'before') ? -1 : 1;
+                var resRel = baseRel + signRel * durRel;
+                var isExactRel = Number.isInteger(resRel);
+                return { text: _fmtClock(resRel) + _dayShift(resRel), value: null, kind: 'clock', exact: isExactRel,
+                         exactText: isExactRel ? null : _fmtClockSec(resRel) };
+            }
+        }
         // „HH:MM + <trwanie>" / „5pm - 90 min" → nowy czas zegarowy
         if ((m = low.match(new RegExp('^(' + _CLOCK_TOKEN_RE + ')\\s*([+\\-])\\s*(.+)$')))) {
             var base = _parseClockToken(m[1]);
@@ -733,7 +763,7 @@
         return _fmtDateResult(d, !!anchor.moment);
     }
     // → { d: Date, hasYear: bool, moment?: bool, relDay?: bool } albo null. moment=true → kotwica z godziną („teraz").
-    function _parseDateToken(str) {
+    function _parseDateToken(str, allowShortSlash) {
         var s = _plFold(str);
         if (s === 'teraz' || s === 'now' || s === 'czas' || s === 'time') return { d: _now(), hasYear: true, moment: true };
         if (/^dzis$|^dzisiaj$|^today$/.test(s)) return { d: _today(), hasYear: true, relDay: true };
@@ -748,6 +778,19 @@
             var yZ = +m[1], moZ = +m[2], daZ = +m[3], hZ = +m[4], miZ = +m[5], sZ = +(m[6] || 0);
             if (_validDMY(daZ, moZ, yZ) && hZ <= 23 && miZ <= 59 && sZ <= 59) {
                 return { d: new Date(Date.UTC(yZ, moZ - 1, daZ, hZ, miZ, sZ)), hasYear: true, moment: true };
+            }
+            return null;
+        }
+        // DD/MM/RRRR (dzień-najpierw jak w PL/EU; 4-cyfrowy rok nie koliduje ze zwykłym dzieleniem).
+        // Dla 2-cyfrowego roku DD/MM/RR: tylko w kontekście dat (allowShortSlash) lub przy wiodącym zerze („01/04/26”).
+        m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+        if (m) {
+            var dS = +m[1], mS = +m[2], yS = +m[3];
+            var is4 = m[3].length === 4;
+            var leadZero = (m[1].length === 2 && m[1].charAt(0) === '0') || (m[2].length === 2 && m[2].charAt(0) === '0');
+            if (is4 ? (yS >= 1900 && yS <= 2199) : (allowShortSlash || leadZero)) {
+                if (!is4) yS += 2000;
+                if (_validDMY(dS, mS, yS)) return { d: new Date(yS, mS - 1, dS), hasYear: true };
             }
             return null;
         }
@@ -842,18 +885,18 @@
         }
         // „jaki/który/which/what day … <data>"
         if ((m = low.match(/^(?:jaki|ktory|which|what)\s+(?:to\s+)?(?:day(?:\s+of\s+week)?|dzien(?:\s+tygodnia)?)\s+(?:jest\s+|is\s+|to\s+|wypada\s+|bedzie\s+)?(.+)$/))) {
-            var dWd = _parseDateToken(m[1].trim());
+            var dWd = _parseDateToken(m[1].trim(), true);
             if (dWd) return { text: _fmtDate(dWd.d), value: null };
         }
         // „ile dni od A do B" / „how many days from A to B"
         if ((m = low.match(/^(?:ile\s+dni|how\s+many\s+days)\s+(?:od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/))) {
-            var a = _parseDateToken(m[1]), b = _parseDateToken(m[2]);
-            if (a && b) { var n = Math.round((b.d - a.d) / 86400000); return { text: _fmtDays(n), value: n }; }
+            var a = _parseDateToken(m[1], true), b = _parseDateToken(m[2], true);
+            if (a && b) { var n = _dayDiff(a.d, b.d); return { text: _fmtDays(n), value: n }; }
             return null;
         }
         // „ile dni do B" / „how many days until B" / „ile dni od dziś do B"
         if ((m = low.match(/^(?:ile\s+dni|how\s+many\s+days|days|dni)\s+(?:(?:od|from)\s+(?:dzis|dzisiaj|today|teraz|now|czas|time)\s+)?(?:(?:do|zostalo\s+do|pozostalo\s+do)|(?:until|till|to|left\s+to))\s+(.+)$/))) {
-            var b2 = _parseDateToken(m[1]);
+            var b2 = _parseDateToken(m[1], true);
             if (b2) {
                 if (!b2.hasYear && b2.d < _today()) b2.d.setFullYear(b2.d.getFullYear() + 1);
                 var n2 = Math.round((b2.d - _today()) / 86400000);
@@ -882,6 +925,19 @@
             var anch = _parseDateToken(m[3]);
             if (offRev && anch) {
                 return { text: _resolveDateOffsetResult(anch, offRev, 1), value: null };
+            }
+        }
+        // „<data1> - <data2>” → różnica w dniach (np. „2026-12-25 - 2026-12-04”, „dziś - 11/04/26”).
+        // Spacja wokół „-” albo brak ISO po lewej, żeby nie rozcinać myślników wewnątrz RRRR-MM-DD.
+        var mDiff = low.match(/^(.+?)\s+-\s+(.+)$/) || (!/^\d{4}-/.test(low) && low.match(/^(.+?)-(.+)$/));
+        if (mDiff) {
+            var dl = _parseDateToken(mDiff[1].trim(), true);
+            var dr = _parseDateToken(mDiff[2].trim(), true);
+            var okL = dl && (dl.hasYear || dl.namedMonth || dl.relDay || dl.moment);
+            var okR = dr && (dr.hasYear || dr.namedMonth || dr.relDay || dr.moment);
+            if (okL && okR) {
+                var diffD = _dayDiff(dr.d, dl.d);
+                return { text: _fmtDays(diffD), value: diffD };
             }
         }
         // „<data> + offset" / „<data> - offset" — dni/tyg/mies + trwania czasowe (20h, 90min)
@@ -1154,15 +1210,25 @@
         function num(e) {
             if (/^-?\d+(?:[.,]\d+)?$/.test(e.trim())) return { value: parseFloat(e.replace(',', '.')), unit: null }; // [EN] „3.3” sam = data
             var x = inner(e); return x && x.value != null && isFinite(x.value) && x.text == null ? x : null; }
-        // ── zaokrąglanie: „zaokrąglij 23,456 do 1 miejsca”, „round 1234 to hundreds”, „3,3 do najbliższej ćwiartki”
+        // ── zaokrąglanie: „zaokrąglij 23,456 do 1 miejsca”, „round 1234 to hundreds”, „3,3 do najbliższej ćwiartki”, „1234 as % on 123 to 4 dp”
         if ((m = s.match(/^(?:zaokraglij|round)\s+(.+?)\s+(?:do|to)\s+(?:the\s+)?(?:nearest\s+|najblizsz[a-z]*\s+)?(.+)$/)) ||
-            (m = s.match(/^(.+?)\s+(?:zaokraglone\s+|rounded\s+)?(?:do|to)\s+(?:the\s+)?(?:nearest|najblizsz[a-z]*)\s+(.+)$/))) {
+            (m = s.match(/^(.+?)\s+(?:zaokraglone\s+|rounded\s+)?(?:do|to)\s+(?:the\s+)?(?:nearest|najblizsz[a-z]*)\s+(.+)$/)) ||
+            (m = s.match(/^(.+?)\s+(?:do|to)\s+(\d{1,2}\s*(?:dp|d\.p\.|miejsc[a-z]*|decimals?|places?|decimal places?|cyfr[a-z]*)(?:\s+po\s+przecinku)?)$/))) {
             w = m[2];
-            if ((dec = w.match(/^(\d{1,2})\s*(?:miejsc[a-z]*|decimals?|places?|decimal places?|cyfr[a-z]*)(?:\s+po\s+przecinku)?$/))) step = Math.pow(10, -(+dec[1]));
-            else step = _roundStep(w);
-            if (step && (r = num(m[1]))) {
-                v = parseFloat((Math.round(r.value / step) * step).toPrecision(12));
-                return { value: v, unit: r.unit || null, kind: r.kind || 'number', exact: true };
+            if ((dec = w.match(/^(\d{1,2})\s*(?:dp|d\.p\.|miejsc[a-z]*|decimals?|places?|decimal places?|cyfr[a-z]*)(?:\s+po\s+przecinku)?$/))) {
+                var dp = +dec[1];
+                if ((r = num(m[1]))) {
+                    var p10 = Math.pow(10, dp);
+                    v = Math.round(r.value * p10) / p10;
+                    if (Object.is(v, -0)) v = 0;
+                    return { value: v, unit: r.unit || null, kind: r.kind || 'number', exact: true };
+                }
+            } else {
+                step = _roundStep(w);
+                if (step && (r = num(m[1]))) {
+                    v = parseFloat((Math.round(r.value / step) * step).toPrecision(12));
+                    return { value: v, unit: r.unit || null, kind: r.kind || 'number', exact: true };
+                }
             }
         }
         // ── ułamek: „1,75 jako ułamek” → 7/4, „1,75 jako liczba mieszana” → 1 3/4
@@ -1381,6 +1447,10 @@
             return _pctFrac(m[1], m[2]);
         }
         if ((m = s.match(new RegExp('^jaki\\s+(?:procent[a-z]*|' + PCT + ')\\s+(?:stanowi\\s+|to\\s+)?' + P + '\\s+z\\s+' + P + '\\s*$')))) {
+            return _pctFrac(m[1], m[2]);
+        }
+        // „1234 as % on 123” / „30 as % of 120” / „30 jako % z 120”
+        if ((m = s.match(new RegExp('^' + P + '\\s+(?:as|jako)\\s+' + PCT + '\\s+(?:of|on|z|od)\\s+' + P + '\\s*$')))) {
             return _pctFrac(m[1], m[2]);
         }
         return null;
@@ -2184,7 +2254,7 @@
         if (!res || !isFinite(res.value)) return null;
         var oldDim = unitResult && unitResult.unit !== null && unitResult.cat
             ? QALG.catDimKey(unitResult.cat) : null;
-        if (oldDim && oldDim === res.dimKey) return null;   // stara ścieżka jest zgodna → jej wynik
+        if (oldDim && oldDim === res.dimKey && !/[a-zA-ZÀ-ſ]/.test(String(unitResult.expr || ''))) return null;   // stara ścieżka jest zgodna → jej wynik
         var value = res.value;
         if (Math.abs(value) < 1e308 && value !== 0 &&
             !(Number.isInteger(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER)) {
@@ -2390,6 +2460,9 @@
         if (taxQ) return taxQ;
         var sciQ = evalScience(original);
         if (sciQ) return sciQ;
+        var C = _color();
+        var colorQ = C && C.evalColorExpression ? C.evalColorExpression(tolerated) : null;
+        if (colorQ) return colorQ;
         var fmtQ = evalNumberFormat(original, function (e) { return _evaluateCore(e, opts); });
         if (fmtQ) return fmtQ;
         try {

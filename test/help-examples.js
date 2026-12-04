@@ -11,6 +11,10 @@ const STATEFUL = {
   '12 zł + 20 eur': 'kursy walut z sieci',
   '20 eur na zł': 'kursy walut z sieci',
   '50 usd na eur': 'kursy walut z sieci',
+  'pogoda w Paryżu': 'zapytanie online (Open-Meteo)',
+  'czas dojazdu z Gdańska do Krakowa autem': 'zapytanie online (OSRM)',
+  '$AAPL': 'zapytanie online (Yahoo Finance)',
+  '1 BTC na PLN': 'zapytanie online (Coinbase + FX)',
 };
 const isValue = (y) => /^[−\-0-9∞√][0-9\/,.\s−√eπ⁰-⁹]*$/.test(y);
 let n = 0, cmp = 0;

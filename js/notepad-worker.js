@@ -13,6 +13,7 @@ importScripts(
     'format-pl.js',
     'pl-fold.js',
     'smart-parser.js',
+    'color-calc.js',
     'smart-quantity.js',
     'quantity-algebra.js',
     'notepad-format.js',

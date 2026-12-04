@@ -4,7 +4,11 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const quoteHandler = require('../api/quote.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.argv[2] || process.env.PORT) || 3000;
@@ -23,6 +27,11 @@ http.createServer((req, res) => {
     };
     let rel;
     try { rel = decodeURIComponent(new URL(req.url || '/', 'http://x').pathname); } catch { res.writeHead(400, head); return res.end(); }
+    if (rel === '/api/quote') {
+        Object.entries(head).forEach(([k, v]) => res.setHeader(k, v));
+        quoteHandler(req, res);
+        return;
+    }
     let p = path.join(root, rel);
     if (p !== root && !p.startsWith(root + path.sep)) { res.writeHead(403, head); return res.end(); }
     if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');

@@ -57,7 +57,7 @@
             //   fxEngine — 'auto' (NBP priorytet, Frankfurter dla reszty+backup) | 'nbp' | 'frankfurter'.
             //   fxBackup — dla trybów 'nbp'/'frankfurter': gdy główny silnik padnie, dobierz z drugiego.
             //   defaultUnits — domyślna jednostka WYŚWIETLANIA per kategoria; '__auto__' = czytelny autodobór.
-            settings: { defaultCurrency: 'PLN', fxEngine: 'auto', fxBackup: true,
+            settings: { defaultCurrency: 'PLN', fxEngine: 'auto', fxBackup: true, onlineQueries: true,
                         defaultUnits: { speed: '__auto__', length: '__auto__', mass: '__auto__', volume: '__auto__',
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
@@ -188,6 +188,7 @@
         const settingUnitSelects = Array.prototype.slice.call(document.querySelectorAll('#settingDefaultUnits select[data-unit-cat]'));
         const settingFxBackup = $('#settingFxBackup');
         const settingFxBackupRow = $('#settingFxBackupRow');
+        const settingOnlineQueries = $('#settingOnlineQueries');
         const settingNotepadFold = $('#settingNotepadFold');
         const settingScannerHints = $('#settingScannerHints');
         const settingScannerAuto = $('#settingScannerAuto');
@@ -348,6 +349,7 @@
                     if (stObj.defaultCurrency) STATE.settings.defaultCurrency = String(stObj.defaultCurrency).toUpperCase();
                     if (stObj.fxEngine) STATE.settings.fxEngine = stObj.fxEngine;
                     if (typeof stObj.fxBackup === 'boolean') STATE.settings.fxBackup = stObj.fxBackup;
+                    if (typeof stObj.onlineQueries === 'boolean') STATE.settings.onlineQueries = stObj.onlineQueries;
                     if (typeof stObj.notepadFold === 'boolean') STATE.settings.notepadFold = stObj.notepadFold;
                     if (typeof stObj.scannerAuto === 'boolean') STATE.settings.scannerAuto = stObj.scannerAuto;
                     if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
@@ -2529,6 +2531,10 @@
                 exactText: o.exactText != null ? o.exactText : null,  // dokładna wartość „z czego" zaokrąglono (≈)
                 preciseValue: o.preciseValue != null ? o.preciseValue : null, // [EN] przed zaokr. waluty do groszy — hint ≈
                 pendingFx: !!o.pendingFx,
+                pendingOnline: !!o.pendingOnline,
+                onlineQuery: o.onlineQuery || null,
+                onlineLabel: o.onlineLabel || null,
+                _staleOnline: o._staleOnline || null,
                 big: !!o.big,
                 bigStr: o.bigStr != null ? o.bigStr : null,
                 explain: o.explain || null, // { title, rows: [[etykieta, kwota]] } — rozpisanie pod wynikiem (PIT/pensja); { title, steps } — MATM0_STEPS
@@ -2579,6 +2585,18 @@
             if (stepsApi && r.value == null && r.text == null && !r.pendingFx) {
                 var bareSteps = stepsApi.runBare(original);
                 if (bareSteps) return makeVal(bareSteps);
+            }
+            // [PL] Zapytania online na żądanie (pogoda, dojazd, akcje/krypto) — tylko gdy offline parser nic nie zwrócił.
+            var onlineApi = window.MATM0_ONLINE;
+            if (onlineApi && r.value == null && r.text == null && !r.pendingFx && !r.error) {
+                var onlineRes = onlineApi.resolveSync(original, {
+                    enabled: !(STATE.settings && STATE.settings.onlineQueries === false),
+                    fxRates: (STATE.fx && STATE.fx.rates) || {},
+                });
+                if (onlineRes) {
+                    if (!opts.preview && !onlineRes.pendingOnline && !onlineRes.pendingFx) _syncCalcStateFromResult(onlineRes);
+                    return makeVal(onlineRes);
+                }
             }
             // [EN] opts.preview — ewaluacja tylko na PODGLĄD (B3): nie dotykaj STATE.calc
             // (ans/lastResult), bo user jeszcze nie zaakceptował interpretacji.
@@ -4852,6 +4870,8 @@
             });
         }
 
+        var _onlineFetchTimer = 0;
+
         function liveEval() {
             var empty = !calcExpr.value;
             _calcWasEmpty = empty;
@@ -4898,6 +4918,35 @@
                 updateCalcLiveHint();
                 updateCalcEmptySuggest(res);
                 return;
+            }
+            // Zapytania online (pogoda, dojazd, akcje/krypto): pobierz z debounce 450 ms, pokaż status.
+            if (res.pendingOnline && res.onlineQuery && window.MATM0_ONLINE) {
+                _calcIncompleteHint = null;
+                clearTimeout(_onlineFetchTimer);
+                var qPending = res.onlineQuery;
+                _onlineFetchTimer = setTimeout(function() {
+                    window.MATM0_ONLINE.fetchQuery(qPending, function() {
+                        requestAnimationFrame(function() { if (typeof liveEval === 'function') liveEval(); });
+                    });
+                }, 450);
+                calcResult.textContent = 'Pobieram: ' + (res.onlineLabel || 'dane online') + '…';
+                calcResult.classList.remove('small', 'xsmall', 'xxsmall');
+                calcResult.classList.add('small');
+                _lastCopyFormats = null;
+                if (calcCopyBtn) calcCopyBtn.classList.add('is-unavailable');
+                fitCalcDisplay();
+                _setApproxMark(false, null, null);
+                renderCalcExplain(null);
+                updateCalcLiveHint();
+                updateCalcEmptySuggest(res);
+                return;
+            }
+            clearTimeout(_onlineFetchTimer);
+            // Stary wynik online z cache: pokazujemy od razu, a w tle cicho odświeżamy.
+            if (res._staleOnline && window.MATM0_ONLINE) {
+                window.MATM0_ONLINE.fetchQuery(res._staleOnline, function() {
+                    requestAnimationFrame(function() { if (typeof liveEval === 'function') liveEval(); });
+                });
             }
             // Mamy kursy, ale warto odświeżyć w tle, gdy stare (wynik z cache pokazujemy od razu).
             if (calcExpr.value && _fxReady() && !_fxFresh() && _inputHasCurrency(calcExpr.value)) ensureFxRates();
@@ -5497,7 +5546,9 @@
                 _scheduleAssistLayout(true);
                 return;
             }
-            if (!explain || !explain.rows || !explain.rows.length) {
+            var hasNumRows = !!(explain && explain.rows && explain.rows.length);
+            var hasTextRows = !!(explain && explain.textRows && explain.textRows.length);
+            if (!hasNumRows && !hasTextRows && !(explain && explain.color)) {
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { calcExplainTip.hidden = true; delete calcExplainTip.dataset.eq; }
@@ -5506,6 +5557,54 @@
                 return;
             }
             if (disp) { disp.classList.remove('has-steps-tip'); disp.classList.add('has-breakdown-tip'); }
+            if (hasTextRows || (explain && explain.color)) {
+                var tRows = explain.textRows || [];
+                if (calcExplainTip) {
+                    calcExplainTip.dataset.eq = [explain.title || 'Szczegóły'].concat(tRows.map(function(row) {
+                        return row[0] + ': ' + row[1];
+                    })).join('/|');
+                    calcExplainTip.dataset.hintClass = 'calc-eq';
+                    calcExplainTip.hidden = false;
+                }
+                var fragT = document.createDocumentFragment();
+                var headT = document.createElement('div');
+                headT.className = 'calc-explain-title';
+                if (explain.color && explain.color.type === 'swatch') {
+                    var sw = document.createElement('span');
+                    sw.className = 'calc-color-swatch';
+                    sw.style.background = explain.color.css;
+                    sw.setAttribute('aria-hidden', 'true');
+                    headT.appendChild(sw);
+                } else if (explain.color && explain.color.type === 'contrast') {
+                    var chip = document.createElement('span');
+                    chip.className = 'calc-color-contrast';
+                    chip.style.color = explain.color.fg;
+                    chip.style.background = explain.color.bg;
+                    chip.textContent = 'Aa';
+                    chip.setAttribute('aria-hidden', 'true');
+                    headT.appendChild(chip);
+                }
+                headT.appendChild(document.createTextNode(explain.title || ''));
+                fragT.appendChild(headT);
+                if (tRows.length) {
+                    var listT = document.createElement('dl');
+                    listT.className = 'calc-explain-rows calc-explain-rows--text';
+                    tRows.forEach(function(row) {
+                        var dtT = document.createElement('dt');
+                        dtT.textContent = row[0];
+                        var ddT = document.createElement('dd');
+                        ddT.textContent = String(row[1]);
+                        listT.appendChild(dtT);
+                        listT.appendChild(ddT);
+                    });
+                    fragT.appendChild(listT);
+                }
+                calcExplain.textContent = '';
+                calcExplain.appendChild(fragT);
+                calcExplain.hidden = false;
+                _scheduleAssistLayout(true);
+                return;
+            }
             // Telefon: ekranik nie ma miejsca na wiersze — przycisk „Rozpisz” obok wyniku
             // otwiera ten sam dymek co ≈ (cursor-hint, linie rozdzielone „/|”).
             if (calcExplainTip) {
@@ -12521,6 +12620,7 @@
             var radios = document.querySelectorAll('#settingFxEngine input[name="fxEngine"]');
             radios.forEach(function(r) { r.checked = (r.value === STATE.settings.fxEngine); });
             syncFxBackupRow();
+            if (settingOnlineQueries) settingOnlineQueries.checked = STATE.settings.onlineQueries !== false;
             syncFoldSetting(STATE.settings.notepadFold);
             if (settingNotepadAutoUnit) settingNotepadAutoUnit.value = STATE.settings.notepadAutoUnit || 'safe';
             if (settingNotepadUnitMix) settingNotepadUnitMix.value = STATE.settings.notepadUnitMix || 'strict';
@@ -15658,6 +15758,14 @@
                 loadFxRates();
             });
         }
+        if (settingOnlineQueries) {
+            settingOnlineQueries.addEventListener('change', function() {
+                STATE.settings.onlineQueries = settingOnlineQueries.checked;
+                saveSettings();
+                if (typeof liveEval === 'function') liveEval();
+                showToast(settingOnlineQueries.checked ? 'Zapytania online włączone' : 'Tryb offline (bez pogody, tras i giełdy)', '');
+            });
+        }
 
         function _bindAssistSetting(el, key, onChange) {
             if (!el) return;
@@ -17378,6 +17486,19 @@
                 { expr: '1 ft/s na cm/s', value: 30.48, unit: 'cm/s', tol: 1e-6 },
                 { expr: '36 km/h', value: 36, unit: 'km/h', tol: 1e-9 },               // jednostka robocza km/h
                 { expr: '2 mil na km', value: 3.218688, unit: 'km', tol: 1e-6 },      // regresja: „mil" dalej = mile (długość)
+                // moc i energia + czas złożony w mnożeniu + skracanie stawek (Raycast 2.14–2.15)
+                { expr: '2 kW * 3 h 30 min', value: 7, unit: 'kWh', tol: 1e-6 },
+                { expr: '500 W * 30 min', value: 250, unit: 'Wh', tol: 1e-6 },
+                { expr: '500 W na kW', value: 0.5, unit: 'kW', tol: 1e-6 },
+                { expr: '10 kWh na MJ', value: 36, unit: 'MJ', tol: 1e-6 },
+                { expr: '1000 J / 2 s', value: 500, unit: 'W', tol: 1e-6 },
+                { expr: '7 kWh / 2 kW', value: 3.5, unit: 'h', tol: 1e-6 },
+                { expr: '2 h 30 min * 2', value: 5, unit: 'h', tol: 1e-6 },
+                { expr: '(2 s / 1 frame) * (50 frame / 1 s)', value: 100, unit: null, tol: 1e-6 },
+                { expr: '1234 as % on 123 to 4 dp', value: 1003.252, unit: '%', tol: 1e-6 },
+                { expr: '1/3 do 2 miejsc', value: 0.33, unit: null, tol: 1e-6 },
+                { expr: 'hue of #12F999', value: 155.1, unit: '°', tol: 0.2 },
+                { expr: 'luminance of #ffffff', value: 1, unit: null, tol: 1e-6 },
                 // miks kategorii → brak konwersji (nie wybucha, po prostu bez wyniku jednostkowego)
                 { expr: '2 kg + 3 cm', unit: null },
                 { expr: '36 km/h + 5 kg', unit: null },                               // prędkość + masa → miks

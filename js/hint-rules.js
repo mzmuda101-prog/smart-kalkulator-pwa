@@ -85,6 +85,18 @@
             chips: function () {
                 return [chip('+ 300 m', ' + 300 m'), chip('na ft', ' na ft')];
             }
+        },
+        {
+            test: function (n) { return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(n); },
+            chips: function () {
+                return [chip('na rgb', ' na rgb'), chip('na oklch', ' na oklch'), chip('na hsl', ' na hsl')];
+            }
+        },
+        {
+            test: function (n) { return /\b\d+\s*kw\b/.test(n) && !/\bna\b/.test(n); },
+            chips: function () {
+                return [chip('* 3 h 30 min', ' * 3 h 30 min'), chip('na W', ' na W')];
+            }
         }
     ];
 
@@ -114,6 +126,12 @@
         '1,75 jako ułamek', '255 na hex', '255 na bin',
         '5:00 min/km na km/h', '12 km/h na tempo', '10 km w tempie 5:00', '1 TB przy 100 Mbps',
         'prędkość światła w km/s', 'a4 na hz', 'masa molowa H2O',
+        // parytet z Raycast 2.13–2.15 (moc/energia, daty, kolory, online na żądanie)
+        '2 kW * 3 h 30 min', '10 kWh na MJ', '1000 J / 2 s', '115 min po 11:00',
+        '2026-12-25 - 2026-12-04', '1234 as % on 123 to 4 dp',
+        'tomato as hex', '#12F999 na oklch', 'kontrast #fff #2563eb', 'mix 30% red blue',
+        'przyciemnij #12F999 o 20%', 'pogoda w Paryżu', 'czas dojazdu z Gdańska do Krakowa autem',
+        'odległość z Warszawy do Berlina', '$AAPL', '1 BTC na PLN',
         // granice krok po kroku (js/math-limits.js)
         'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', 'lim n→∞ (n/(n+3))^(2n)', 'lim x→-∞ x/sqrt(3x^2+5)',
         'lim x→0+ 1/x', 'granica sin(3x)/x przy x → 0', 'uprość √8'

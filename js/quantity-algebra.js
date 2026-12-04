@@ -41,6 +41,8 @@
         area: { dim: { L: 2 }, cf: 1e6 },              // base m2  = 1e6 mm²
         volume: { dim: { L: 3 }, cf: 1000 },           // base ml  = 1000 mm³
         speed: { dim: { L: 1, T: -1 }, cf: 1000 },     // base m/s = 1000 mm/s
+        power: { dim: { M: 1, L: 2, T: -3 }, cf: 1e9 },  // base W = 1 kg·m²/s³ = 1e9 g·mm²/s³
+        energy: { dim: { M: 1, L: 2, T: -2 }, cf: 1e9 }, // base J = 1 kg·m²/s² = 1e9 g·mm²/s²
     };
 
     /* Wymiar → kategoria, z której dobieramy ładną jednostkę wyniku. */
@@ -116,14 +118,26 @@
         return { sym: sym, cf: cf };
     }
 
+    /* Słowa, których NIGDY nie traktujemy jako nieznanych jednostek skracanych w ułamkach. */
+    var RESERVED_WORDS = {
+        sin: 1, cos: 1, tan: 1, tg: 1, cot: 1, ctg: 1, asin: 1, acos: 1, atan: 1,
+        sinh: 1, cosh: 1, tanh: 1, sqrt: 1, cbrt: 1, abs: 1, ln: 1, log: 1, exp: 1,
+        round: 1, floor: 1, ceil: 1, min: 1, max: 1, sum: 1, suma: 1, avg: 1,
+        pi: 1, e: 1, x: 1, y: 1, z: 1, ans: 1, mod: 1,
+        vat: 1, netto: 1, brutto: 1, na: 1, do: 1, in: 1, to: 1, w: 1, of: 1, od: 1, po: 1, za: 1,
+    };
+
     /* ---------- tokenizer ----------
        Wejście: wyrażenie PO preprocesingu pipeline'u (stałe, skróty, NL już rozwinięte).
        Zwraca null przy czymkolwiek, czego nie rozumiemy — wtedy decyduje stara ścieżka. */
-    function tokenize(src, unitLookup) {
+    function tokenize(src, unitLookup, tokOpts) {
+        var isTarget = !!(tokOpts && tokOpts.isTarget);
+        var allowUnknown = !!(tokOpts && tokOpts.allowUnknown);
         var s = String(src == null ? '' : src)
             .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
         if (/['"]/.test(s)) return null;                  // 5' / 5" — stopy/cale, zostaw starej ścieżce
-        var toks = [], i = 0, sawUnit = false;
+        var toks = [], i = 0, sawUnit = false, sawElec = false;
+        var unkCounts = {};
         var NUM = /^(\d+(?:[.,]\d+)?|[.,]\d+)/;
         var WORD = /^[A-Za-zÀ-ſ°µ€$£¥₺₹₽₴][A-Za-zÀ-ſ0-9°µ€$£¥₺₹₽₴]*(?:\/[A-Za-zÀ-ſ][A-Za-zÀ-ſ0-9]*)?/;
         while (i < s.length) {
@@ -145,6 +159,11 @@
             if (mWord) {
                 sawUnit = true;
                 var word = mWord[0];
+                // [PL] Samotne „w” po spacji (np. „10 w 20”) to polski przyimek, chyba że po nim stoi koniec/operator.
+                if (!isTarget && word.toLowerCase() === 'w' && i > 0 && /\s/.test(s.charAt(i - 1))) {
+                    var afterW = s.slice(i + word.length);
+                    if (!/^\s*(?:$|[+\-*\/^)])/.test(afterW)) return null;
+                }
                 /* najdłuższy pasujący prefiks słowa, który jest znaną jednostką
                    („km/h” zanim „km”) — reszta słowa musi zostać pusta */
                 var hit = null;
@@ -153,6 +172,9 @@
                     if (unitLookup(cand) && len === word.length) { hit = cand; break; }
                 }
                 if (hit) {
+                    var hInfo = unitLookup(hit);
+                    var hLow = hit.toLowerCase();
+                    if (hInfo && (hInfo.cat === 'power' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh')) sawElec = true;
                     toks.push({ t: 'unit', v: hit });
                     i += word.length;
                     continue;
@@ -163,20 +185,43 @@
                 var slash = word.indexOf('/');
                 if (slash > 0) {
                     var left = word.slice(0, slash), right = word.slice(slash + 1);
-                    if (left && right && unitLookup(left) && unitLookup(right)) {
-                        toks.push({ t: 'unit', v: left });
-                        toks.push({ t: '/' });
-                        toks.push({ t: 'unit', v: right });
-                        i += word.length;
-                        continue;
+                    if (left && right) {
+                        var lKnown = !!unitLookup(left), rKnown = !!unitLookup(right);
+                        var lUnk = !lKnown && allowUnknown && /^[A-Za-zÀ-ſ]+$/.test(left) && !RESERVED_WORDS[left.toLowerCase()];
+                        var rUnk = !rKnown && allowUnknown && /^[A-Za-zÀ-ſ]+$/.test(right) && !RESERVED_WORDS[right.toLowerCase()];
+                        if ((lKnown || lUnk) && (rKnown || rUnk)) {
+                            if (lUnk) unkCounts[left.toLowerCase()] = (unkCounts[left.toLowerCase()] || 0) + 1;
+                            if (rUnk) unkCounts[right.toLowerCase()] = (unkCounts[right.toLowerCase()] || 0) + 1;
+                            toks.push({ t: 'unit', v: left, unk: lUnk });
+                            toks.push({ t: '/' });
+                            toks.push({ t: 'unit', v: right, unk: rUnk });
+                            i += word.length;
+                            continue;
+                        }
                     }
+                }
+                // Nieznana jednostka w stawce (np. „frame”, „szt”) — dopuszczamy tylko gdy nie jest
+                // funkcją ani słowem zastrzeżonym i powtarza się ≥2 razy (żeby mogła się skrócić).
+                var nextCh = s.slice(i + word.length).replace(/^\s+/, '').charAt(0);
+                if (allowUnknown && slash < 0 && nextCh !== '(' && /^[A-Za-zÀ-ſ]+$/.test(word) && !RESERVED_WORDS[word.toLowerCase()]) {
+                    var uk = word.toLowerCase();
+                    unkCounts[uk] = (unkCounts[uk] || 0) + 1;
+                    toks.push({ t: 'unit', v: word, unk: true });
+                    i += word.length;
+                    continue;
                 }
                 return null;                              // sin, pi, x, nieznana jednostka → bail
             }
             return null;                                  // %, =, przecinek listy itp. → bail
         }
         if (!toks.length) return null;
+        // Każda nieznana jednostka musi wystąpić ≥ 2 razy — inaczej nie ma szans się skrócić.
+        for (var ui = 0; ui < toks.length; ui++) {
+            if (toks[ui].unk && (unkCounts[toks[ui].v.toLowerCase()] || 0) < 2) return null;
+        }
         toks.sawUnit = sawUnit;
+        toks.sawElec = sawElec;
+        toks.unkCounts = unkCounts;
         return toks;
     }
 
@@ -234,7 +279,25 @@
                 var n = toks[p].v; p++;
                 var u = at('unit') ? unitExpr() : null;
                 if (at('unit')) return fail();            // jednostka, której nie złożyliśmy
-                return u ? Q(n * u.cf, u.dim) : Q(n, {});
+                if (!u) return Q(n, {});
+                var accN = n * u.cf;
+                var lastCf = u.cf;
+                // [PL] Sąsiadujące wielkości tego samego prostego wymiaru w kolejności malejącej
+                // („3 h 30 min”, „1 km 500 m”) to jedna zgrupowana suma: 2 kW * 3 h 30 min = 7 kWh.
+                if (dimIsSimple(u.dim)) {
+                    while (at('num') && toks[p + 1] && toks[p + 1].t === 'unit') {
+                        var peekInfo = unitLookup(toks[p + 1].v);
+                        if (!peekInfo || !dimEq(peekInfo.dim, u.dim) || !(peekInfo.cf < lastCf)) break;
+                        // Jeśli za kolejną jednostką stoi „/” lub „^”, nie kleimy jej w sumę (to stawka/potęga)
+                        var after = toks[p + 2];
+                        if (after && (after.t === '^' || (after.t === '/' && toks[p + 3] && toks[p + 3].t === 'unit'))) break;
+                        var n2 = toks[p].v;
+                        p += 2;
+                        accN += n2 * peekInfo.cf;
+                        lastCf = peekInfo.cf;
+                    }
+                }
+                return Q(accN, u.dim);
             }
             return fail();
         }
@@ -336,15 +399,27 @@
         var target = null, body = src;
         var conv = src.match(/^(.+?)\s+(?:na|do|in|to|w)\s+([^\s].*?)\s*$/i);
         if (conv) {
-            var tToks = tokenize(conv[2], unitLookup);
+            var tToks = tokenize(conv[2], unitLookup, { isTarget: true });
             var tEval = tToks && makeEvaluator(tToks, unitLookup).unitExprOnly();
             if (tEval) { target = { dim: tEval.dim, cf: tEval.cf, label: conv[2].trim() }; body = conv[1]; }
         }
 
-        var toks = tokenize(body, unitLookup);
+        var toks = tokenize(body, unitLookup, { allowUnknown: true });
         if (!toks) return null;
-        var res = makeEvaluator(toks, unitLookup).run();
+        var evalLookup = function (token) {
+            var known = unitLookup(token);
+            if (known) return known;
+            var k = String(token).toLowerCase();
+            if (toks.unkCounts && toks.unkCounts[k] >= 2) {
+                var ud = {}; ud['U:' + k] = 1;
+                return { dim: ud, cf: 1, cat: null, unknown: true };
+            }
+            return null;
+        };
+        var res = makeEvaluator(toks, evalLookup).run();
         if (!res || !isFinite(res.n)) return null;
+        // Nieznane jednostki wolno użyć TYLKO gdy całkowicie się skróciły w wyniku.
+        if (Object.keys(res.dim).some(function (k) { return k.indexOf('U:') === 0; })) return null;
 
         if (dimIsEmpty(res.dim)) {
             /* Iloraz tych samych jednostek jest BEZWYMIAROWY: „10 km / 2 km” = 5, nie „5 km”.
@@ -369,12 +444,13 @@
 
         if (target) {
             if (!dimEq(target.dim, res.dim)) return null;
+            var tDisp = unitDisplay[target.label.toLowerCase()] || target.label;
             return {
-                value: res.n / target.cf, unit: pretty(target.label), dim: res.dim,
+                value: res.n / target.cf, unit: pretty(tDisp), dim: res.dim,
                 dimKey: dimKey(res.dim), cat: DIM_CAT[dimKey(res.dim)] || null, explicitConvert: true,
             };
         }
-        return display(res, defaultUnits, unitDisplay, opts.qty);
+        return display(res, defaultUnits, unitDisplay, opts.qty, toks.sawElec);
     }
 
     /* „Czytelna” wartość = najwyżej 2 miejsca po przecinku (jak MATM0_QTY.isCleanDisplay),
@@ -394,9 +470,13 @@
        „18 km/h” zamiast „5 m/s”. Tu sortujemy, więc awans działa jak trzeba. */
     /* „ar” (100 m²) zostaje jednostką wejścia i celem konwersji, ale nie awansujemy
        do niej automatycznie — „10 m * 10 m” ma pokazać 100 m², nie „1 ar”. */
-    var LADDER_OVERRIDE = { area: ['mm2', 'cm2', 'm2', 'ha', 'km2'] };
-    function ladderFor(cat, QTY) {
-        var nice = LADDER_OVERRIDE[cat] ||
+    var LADDER_OVERRIDE = {
+        area: ['mm2', 'cm2', 'm2', 'ha', 'km2'],
+        energy_elec: ['Wh', 'kWh', 'MWh'],
+    };
+    function ladderFor(cat, QTY, preferElec) {
+        var nice = (cat === 'energy' && preferElec ? LADDER_OVERRIDE.energy_elec : null) ||
+            LADDER_OVERRIDE[cat] ||
             (QTY && QTY._NICE_UNITS ? QTY._NICE_UNITS[cat] : null);
         if (!nice || !nice.length || !QTY.unitInfo) return null;
         return nice.map(function (u) {
@@ -404,8 +484,8 @@
             return info ? { u: u, factor: info.factor } : null;
         }).filter(Boolean).sort(function (a, b) { return a.factor - b.factor; });
     }
-    function pickFromLadder(cat, baseValue, QTY) {
-        var ladder = ladderFor(cat, QTY);
+    function pickFromLadder(cat, baseValue, QTY, preferElec) {
+        var ladder = ladderFor(cat, QTY, preferElec);
         if (!ladder || !ladder.length) return null;
         var abs = Math.abs(baseValue);
         if (!(abs > 0)) return ladder[0];
@@ -420,7 +500,7 @@
     }
 
     /* Dobór jednostki wyniku: kategoria (ładna drabinka) → inaczej złożony symbol SI. */
-    function display(res, defaultUnits, unitDisplay, qtyApi) {
+    function display(res, defaultUnits, unitDisplay, qtyApi, preferElec) {
         var key = dimKey(res.dim);
         var cat = DIM_CAT[key];
         var QTY = qtyApi || (typeof window !== 'undefined' && window.MATM0_QTY) ||
@@ -431,16 +511,16 @@
             var pick = defaultUnits[cat];
             var factor = null, unitKey = null;
             if (pick && pick !== '__auto__' && QTY && QTY.unitInfo) {
-                var pi = QTY.unitInfo(String(pick).toLowerCase());
-                if (pi && pi.dim === cat) { factor = pi.factor; unitKey = String(pick).toLowerCase(); }
+                var pi = QTY.unitInfo(String(pick)) || QTY.unitInfo(String(pick).toLowerCase());
+                if (pi && pi.dim === cat) { factor = pi.factor; unitKey = String(pick); }
             }
             if (factor == null) {
-                var chosen = pickFromLadder(cat, baseValue, QTY);
+                var chosen = pickFromLadder(cat, baseValue, QTY, preferElec);
                 if (chosen) { factor = chosen.factor; unitKey = chosen.u; }
             }
             if (factor != null) {
                 return {
-                    value: baseValue / factor, unit: pretty(unitDisplay[unitKey] || unitKey),
+                    value: baseValue / factor, unit: pretty(unitDisplay[unitKey.toLowerCase()] || unitDisplay[unitKey] || unitKey),
                     dim: res.dim, dimKey: key, cat: cat,
                 };
             }

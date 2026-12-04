@@ -92,6 +92,23 @@
             'węzeł': 1852 / 3600, 'węzły': 1852 / 3600, 'węzłów': 1852 / 3600,
             wezel: 1852 / 3600, wezly: 1852 / 3600, wezlow: 1852 / 3600,
         } },
+        // Moc (W = J/s) i energia (J = kg·m²/s²). Pomijamy mW/mWh (kolizja case-insensitive z MW/MWh),
+        // KM (kolizja z km) i cal (kolizja z cal = inch w length).
+        power: { base: 'W', units: {
+            W: 1, kW: 1000, MW: 1e6, GW: 1e9,
+            wat: 1, waty: 1, watow: 1, 'watów': 1, watach: 1, watt: 1, watts: 1,
+            kilowat: 1000, kilowaty: 1000, kilowatow: 1000, 'kilowatów': 1000, kilowatach: 1000,
+            megawat: 1e6, megawaty: 1e6, megawatow: 1e6,
+            hp: 745.6998715822702,
+        } },
+        energy: { base: 'J', units: {
+            J: 1, kJ: 1000, MJ: 1e6, GJ: 1e9,
+            dzul: 1, dzule: 1, dzuli: 1, 'dżul': 1, 'dżule': 1, 'dżuli': 1, joule: 1, joules: 1,
+            kilodzul: 1000, megadzul: 1e6,
+            Wh: 3600, kWh: 3600000, MWh: 3600000000, Ws: 1,
+            kcal: 4184, kilokaloria: 4184, kilokalorie: 4184, kilokalorii: 4184,
+            kaloria: 4.184, kalorie: 4.184, kalorii: 4.184,
+        } },
     };
 
     /* Rozwlekłe aliasy wejściowe (odmiana PL, nazwy EN) → symbol pokazywany w wyniku.
@@ -113,6 +130,16 @@
         // Indeks górny także na starej ścieżce — żeby „5 km2" i „5 km * 5 km"
         // pokazywały tę samą jednostkę (wcześniej: „km2" kontra „km²").
         mm2: 'mm\u00b2', cm2: 'cm\u00b2', dm2: 'dm\u00b2', m2: 'm\u00b2', km2: 'km\u00b2', m3: 'm\u00b3',
+        // Moc i energia — wielkość liter symboli SI (buildUnitRegistry trzyma klucze lowercase).
+        w: 'W', kw: 'kW', mw: 'MW', gw: 'GW',
+        wat: 'W', waty: 'W', watow: 'W', 'watów': 'W', watach: 'W', watt: 'W', watts: 'W',
+        kilowat: 'kW', kilowaty: 'kW', kilowatow: 'kW', 'kilowatów': 'kW', kilowatach: 'kW',
+        megawat: 'MW', megawaty: 'MW', megawatow: 'MW',
+        j: 'J', kj: 'kJ', mj: 'MJ', gj: 'GJ',
+        dzul: 'J', dzule: 'J', dzuli: 'J', 'dżul': 'J', 'dżule': 'J', 'dżuli': 'J', joule: 'J', joules: 'J',
+        kilodzul: 'kJ', megadzul: 'MJ',
+        wh: 'Wh', kwh: 'kWh', mwh: 'MWh', ws: 'Ws',
+        kilokaloria: 'kcal', kilokalorie: 'kcal', kilokalorii: 'kcal',
     };
 
     // Polskie nazwy miesięcy (mianownik + dopełniacz, z/bez diakrytyków) → numer.

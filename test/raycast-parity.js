@@ -182,8 +182,66 @@ eq('molar mass of Ca(OH)2', '74,092 g/mol');
     eq('ile dni do piątku', '6 dni');
     eq('days until friday', '6 dni');
     eq('do soboty', '7 dni');
+    eq('today - 11/04/26', '217 dni');
     P.clearTodayForTests(); P.clearNowForTests();
 }
+
+// ════════ Raycast 2.13–2.15 (listopad–grudzień 2026) ════════
+
+// ── Moc, energia, czas złożony w mnożeniu i skracanie stawek ──
+eq('2 kW * 3 h 30 min', '7 kWh');
+eq('500 W * 30 min', '250 Wh');
+eq('500 W na kW', '0.5 kW');
+eq('2 kW na W', '2000 W');
+eq('10 kWh na MJ', '36 MJ');
+eq('1000 J / 2 s', '500 W');
+eq('7 kWh / 2 kW', '3.5 h');
+eq('7 kWh / 3.5 h', '2 kW');
+eq('2 h 30 min * 2', '5 h');
+eq('100 km / 2 h 30 min', '40 km/h');
+eq('150 l / 10 l/min', '15 min');
+eq('(2 s / 1 frame) * (50 frame / 1 s)', '100');
+eq('(100 m / 1 okrazenie) * 5 okrazenie', '500 m');
+
+// ── Czas po/przed godziną, odejmowanie dat, DD/MM/RRRR, zaokrąglanie końcowe ──
+eq('115 min po 11:00', '12:55');
+eq('115 minutes after 11:00', '12:55');
+eq('30 min przed 17:00', '16:30');
+eq('2026-12-25 - 2026-12-04', '21 dni');
+eq('25.12.2026 - 04.12.2026', '21 dni');
+eq('01/12/2025', '1.12.2025 (poniedziałek)');
+eq('1234 as % on 123 to 4 dp', '1003.252 %');
+eq('30 jako % z 120', '25 %');
+eq('1/3 do 2 miejsc', '0.33');
+eq('20c in f', '68 °F');
+eq('35" in cm', '88.9 cm');
+eq('5\'10" in cm', '177.8 cm');
+
+// ── Kolory i kontrast WCAG (v2.13–2.14) ──
+eq('tomato as hex', '#FF6347');
+eq('tomato na rgb', 'rgb(255, 99, 71)');
+eq('czerwony na hex', '#FF0000');
+eq('rgb(18 249 153)', '#12F999');
+eq('#12F999 na hsl', 'hsl(155, 95%, 52%)');
+eq('#12F999 na cmyk', 'cmyk(93%, 0%, 39%, 2%)');
+eq('#12F999 as oklch', 'oklch(0.865 0.205 156.6)');
+eq('contrast #fff on #12F999', '1,40:1 (Fail)');
+eq('contrast #fff #12F999', '1,40:1 (Fail)');
+eq('kontrast #000 na #fff', '21,00:1 (AAA)');
+eq('kontrast biały #2563eb', '5,17:1 (AA)');
+eq('mix red and blue', '#800080');
+eq('mix red blue', '#800080');
+eq('mix 30% red and blue', '#4D00B3');
+eq('lighten #12F999 by 10%', '#44FAAE');
+eq('przyciemnij #12F999 o 20%', '#04A160');
+eq('invert #12F999', '#ED0666');
+eq('complementary rebeccapurple', '#669933');
+eq('tomato at 50%', 'rgba(255, 99, 71, 0.5)');
+eq('hue of #12F999', '155.1 °');
+eq('luminance of #ffffff', '1');
+eq('luminance of #12F999 do 2 miejsc', '0.7');
+eq('tan(45 deg)', '1');
+eq('tan', '∅');
 
 console.log('');
 if (fail) {

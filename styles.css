@@ -906,6 +906,31 @@
             background: var(--bg);
         }
         .calc-explain-rows dt { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .calc-explain-rows--text dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; user-select: text; }
+        .calc-color-swatch {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            vertical-align: -2px;
+            margin-right: 6px;
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+        }
+        .calc-color-contrast {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 22px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 4px;
+            margin-right: 6px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            line-height: 1;
+            vertical-align: -1px;
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+        }
         /* [EN] Spłaszczona pigułka „Kroki ›” / „Rozpisz ›” pod wynikiem po prawej:
            poza przepływem siatki (zero skoku wysokości ekranika/klawiatury), pełna szerokość
            zostaje dla wzoru i wyniku; przy widocznej pigułce podnosimy tylko dolny oddech

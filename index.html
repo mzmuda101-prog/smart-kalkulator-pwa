@@ -8,9 +8,9 @@
          color-scheme na :root / [data-theme="dark"], więc selecty/inputy/scrollbary pasują
          do wybranego motywu (nie do systemu). -->
     <meta name="color-scheme" content="light dark">
-    <!-- [EN] CSP — app is local/offline except FX rates APIs (NBP + Frankfurter) in connect-src.
+    <!-- [EN] CSP — app is local/offline except on-demand FX (NBP/Frankfurter) and online lookups (Open-Meteo, OSRM, Coinbase; stocks go via 'self' /api/quote).
          style-src 'unsafe-inline' bo kilka legacy atrybutów style="" w markupie. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.nbp.pl https://api.frankfurter.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.nbp.pl https://api.frankfurter.dev https://geocoding-api.open-meteo.com https://api.open-meteo.com https://router.project-osrm.org https://api.coinbase.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Smart Kalkulator">
@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.07.56"></script>
+    <script src="js/theme-init.js?v=v1.07.60"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.07.56" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.07.56" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.07.60" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.07.60" data-phase="head"></script>
 </head>
 
 <body>
@@ -1326,6 +1326,12 @@
                 <button type="button" class="settings-version-btn" id="settingsFxRefresh">Odśwież kursy</button>
             </div>
             <div class="settings-field">
+                <label class="settings-check">
+                    <input type="checkbox" id="settingOnlineQueries">
+                    <span><strong>Zapytania online (pogoda, dojazd, akcje/krypto)</strong><br><small>Wysyła zapytanie dopiero po wpisaniu takiej komendy i zapisuje wynik w pamięci podręcznej. Bez sieci te komendy pokazują komunikat offline, a reszta kalkulatora działa normalnie.</small></span>
+                </label>
+            </div>
+            <div class="settings-field">
                 <div class="settings-toggle-row settings-theme-row">
                     <span class="settings-toggle-text"><strong>Motyw</strong><br><small>Systemowy podąża za ustawieniem telefonu/komputera. Przycisk księżyca w nagłówku wybiera jasny lub ciemny na stałe.</small></span>
                     <div class="settings-seg settings-seg-3" id="settingTheme" role="group" aria-label="Motyw">
@@ -1479,38 +1485,40 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.07.56" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.07.56"></script>
-    <script defer src="js/cursor-hint.js?v=v1.07.56"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.07.56"></script>
-    <script defer src="js/nf-engine.js?v=v1.07.56"></script>
-    <script defer src="js/nf-bridge.js?v=v1.07.56"></script>
-    <script defer src="js/money-decimal.js?v=v1.07.56"></script>
-    <script defer src="js/numeric-eval.js?v=v1.07.56"></script>
-    <script defer src="js/data-tables.js?v=v1.07.56"></script>
-    <script defer src="js/format-pl.js?v=v1.07.56"></script>
-    <script defer src="js/pl-fold.js?v=v1.07.56"></script>
-    <script defer src="js/smart-parser.js?v=v1.07.56"></script>
-    <script defer src="js/smart-quantity.js?v=v1.07.56"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.07.56"></script>
-    <script defer src="js/synonyms.js?v=v1.07.56"></script>
-    <script defer src="js/math-steps.js?v=v1.07.56"></script>
-    <script defer src="js/math-calculus.js?v=v1.07.56"></script>
-    <script defer src="js/math-limits.js?v=v1.07.56"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.07.56"></script>
-    <script defer src="js/step-formulas.js?v=v1.07.56"></script>
-    <script defer src="js/step-focus.js?v=v1.07.56"></script>
-    <script defer src="js/handbook.js?v=v1.07.56"></script>
-    <script defer src="js/step-why.js?v=v1.07.56"></script>
-    <script defer src="js/formula-keys.js?v=v1.07.56"></script>
-    <script defer src="js/hint-rules.js?v=v1.07.56"></script>
-    <script defer src="js/model-store.js?v=v1.07.56"></script>
-    <script defer src="js/formula-ocr.js?v=v1.07.56"></script>
-    <script defer src="js/notepad-format.js?v=v1.07.56"></script>
-    <script defer src="js/notepad-engine.js?v=v1.07.56"></script>
-    <script defer src="command-definitions.js?v=v1.07.56"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.07.56"></script>
-    <script defer src="app.js?v=v1.07.56"></script>
+    <script src="js/cache-bust.js?v=v1.07.60" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.07.60"></script>
+    <script defer src="js/cursor-hint.js?v=v1.07.60"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.07.60"></script>
+    <script defer src="js/nf-engine.js?v=v1.07.60"></script>
+    <script defer src="js/nf-bridge.js?v=v1.07.60"></script>
+    <script defer src="js/money-decimal.js?v=v1.07.60"></script>
+    <script defer src="js/numeric-eval.js?v=v1.07.60"></script>
+    <script defer src="js/data-tables.js?v=v1.07.60"></script>
+    <script defer src="js/format-pl.js?v=v1.07.60"></script>
+    <script defer src="js/pl-fold.js?v=v1.07.60"></script>
+    <script defer src="js/smart-parser.js?v=v1.07.60"></script>
+    <script defer src="js/color-calc.js?v=v1.07.60"></script>
+    <script defer src="js/online-live.js?v=v1.07.60"></script>
+    <script defer src="js/smart-quantity.js?v=v1.07.60"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.07.60"></script>
+    <script defer src="js/synonyms.js?v=v1.07.60"></script>
+    <script defer src="js/math-steps.js?v=v1.07.60"></script>
+    <script defer src="js/math-calculus.js?v=v1.07.60"></script>
+    <script defer src="js/math-limits.js?v=v1.07.60"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.07.60"></script>
+    <script defer src="js/step-formulas.js?v=v1.07.60"></script>
+    <script defer src="js/step-focus.js?v=v1.07.60"></script>
+    <script defer src="js/handbook.js?v=v1.07.60"></script>
+    <script defer src="js/step-why.js?v=v1.07.60"></script>
+    <script defer src="js/formula-keys.js?v=v1.07.60"></script>
+    <script defer src="js/hint-rules.js?v=v1.07.60"></script>
+    <script defer src="js/model-store.js?v=v1.07.60"></script>
+    <script defer src="js/formula-ocr.js?v=v1.07.60"></script>
+    <script defer src="js/notepad-format.js?v=v1.07.60"></script>
+    <script defer src="js/notepad-engine.js?v=v1.07.60"></script>
+    <script defer src="command-definitions.js?v=v1.07.60"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.07.60"></script>
+    <script defer src="app.js?v=v1.07.60"></script>
 </body>
 
 </html>

@@ -64,17 +64,14 @@ Z recenzji zadań; żaden nie psuje odczytu w zwykłym użyciu.
       skrypt `npm run serve` nadal na `python http.server` (bez COOP/COEP)
 - [ ] CSP strony: sprawdzić, czy `'wasm-unsafe-eval'` i `worker-src blob:` są potrzebne na stronie (ORT działa w workerze)
 
-## Funkcje online na żądanie (pomysł na później)
+## Funkcje online na żądanie (zrobione z wyjątkiem lotów)
 
-**Status:** zaplanować później (decyzja 2026-11-14, inspiracja: Raycast 2.12). NIE teraz.
-
-Pogoda (`pogoda w Paryżu`, `pogoda jutro`), loty (`lot BA117`), czas dojazdu
-(`czas dojazdu do Gdańska autem`), odległość między dowolnymi miejscami.
-
-Zasada: aplikacja domyślnie działa w 100% offline i nic nie wysyła. Sieć tylko wtedy,
-gdy jest internet ORAZ użytkownik wpisze taką komendę — szybko i bezpiecznie, z jasną
-informacją, że zapytanie idzie do sieci, i sensownym komunikatem bez internetu.
-Do przemyślenia: opt-in w ustawieniach, jakie API (bez kluczy / prywatne), cache wyników.
+- [x] **Pogoda** (`pogoda w Paryżu`, `pogoda jutro`, `odczuwalna w …`, `temperatura w … na F` — Open-Meteo, cache 30 min)
+- [x] **Dojazd i odległość** (`czas dojazdu z A do B autem/rowerem/pieszo`, `odległość z A do B` — Open-Meteo + OSRM, cache 7 dni)
+- [x] **Dowolne miejscowości** (`czas w Chamonix` — geokoder Open-Meteo, cache 30 dni; znane miasta zostają offline)
+- [x] **Akcje / ETF / krypto** (`$AAPL`, `25 * $AAPL w PLN`, `akcje CDR.WA`, `1 BTC na PLN` — `/api/quote` + Coinbase, cache 15 min)
+- [x] **Bezpieczeństwo offline-first:** zero zapytań bez komendy, debounce 450 ms, komunikat offline bez sieci, przełącznik w Ustawieniach
+- [ ] **Loty na żywo** (`lot BA117`): wymaga płatnego klucza API (AeroDataBox / AviationStack) — do dodania dopiero po podpięciu klucza w zmiennych środowiskowych Vercela.
 
 ## AI — wąska, bezpieczna integracja (pomysł na przyszłość)
 
@@ -182,7 +179,20 @@ zamiast policzonego wyrażenia (`-2 h na min` → 120, `2 h * 3 na min` → 120,
       nuty ↔ Hz, masa molowa
 
 Bramka: `test/raycast-parity.js` (114 przypadków) + 8 nowych przypadków UI w `test/e2e/smoke-cases.data.js`.
-Poza zakresem (decyzja): tekst (`first 10 characters of …`), funkcje online — patrz wyżej.
+Poza zakresem (decyzja): tekst (`first 10 characters of …`), loty na żywo (wymagają płatnego klucza API).
+
+### Naprawione (Raycast 2.13–2.15)
+
+- [x] Moc i energia (`W`, `kW`, `MW`, `GW`, `hp`, `J`, `kJ`, `MJ`, `Wh`, `kWh`, `MWh`, `kcal`) + algebra wymiarowa (`2 kW * 3 h 30 min` → `7 kWh`, `1000 J / 2 s` → `500 W`)
+- [x] Czas złożony w mnożeniu/dzieleniu (`2 h 30 min * 2` → `5 h`, `100 km / 2 h 30 min` → `40 km/h`)
+- [x] Skracanie nieznanych jednostek w ułamkach/stawkach (`(2 s / 1 frame) * (50 frame / 1 s)` → `100`)
+- [x] Czas „po / przed godziną” (`115 min po 11:00` → `12:55`, `30 min przed 17:00` → `16:30`)
+- [x] Odejmowanie dat (`2026-12-25 - 2026-12-04` → `21 dni`, `today - 11/04/26`) i daty `DD/MM/RRRR` (`01/12/2025`)
+- [x] `X as % of/on Y` oraz ogólny sufiks zaokrąglania `do N miejsc` / `to N dp` (`1234 as % on 123 to 4 dp`)
+- [x] Kolory i kontrast WCAG 2.1 (`js/color-calc.js`): HEX/RGB/HSL/HSV/HWB/OKLCH/OKLab/Lab/LCH/CMYK, `mix`, `lighten`/`darken`/`saturate`/`desaturate`/`invert`/`complementary`, `at 50%`, składowe (`hue`, `luminance`), próbka koloru i podgląd kontrastu pod wynikiem
+- [x] Online na żądanie (`js/online-live.js` + `api/quote.js`): pogoda, dojazd/odległość, dowolne miejscowości, akcje/ETF/krypto z cache i komunikatem offline.
+
+Bramka: `test/raycast-parity.js` + `test/color-online.js` + `test/help-examples.js`.
 
 ### Znane flaky (NIE od zmian silnika)
 
@@ -224,7 +234,7 @@ Największa dźwignia jakościowa to warstwa synonimów, nie kolejne regexy.
 ### Do rozważenia później
 
 - [x] Piksele przy ppi: `2 in na px przy 96 ppi` (T2-7 · 2026-07-07).
-- [ ] Krypto (BTC/ETH) — wymaga innego API kursów (NBP/Frankfurter nie mają).
+- [x] Krypto (BTC/ETH) — wdrożone przez Coinbase w `js/online-live.js` (na żądanie, z cache i trybem offline).
 - [ ] Jednostka × TA SAMA jednostka daje bzdurę z etykietą: `5 zł * 2 zł`, `2 h * 3 h`, `8h * 22 dni`.
       Algebra wymiarowa celowo ich NIE przejmuje (s²/zł² byłyby gorsze). Do decyzji:
       pokazywać pusty wynik + „nie rozumiem”, czy zostawić jak jest.

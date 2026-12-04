@@ -124,6 +124,8 @@ try {
   load('js/format-pl.js');
   load('js/pl-fold.js');
   load('js/smart-parser.js'); // podsilniki czasu+dat (MATM0_PARSER) — app.js wiąże się z nimi
+  load('js/color-calc.js'); // kalkulator kolorów i kontrastu WCAG (MATM0_COLOR) — parytet z index.html
+  load('js/online-live.js'); // zapytania online na żądanie z cache (MATM0_ONLINE) — parytet z index.html
   load('js/smart-quantity.js'); // fundament typowanej wielkości (MATM0_QTY) — parytet z index.html
   load('js/quantity-algebra.js'); // algebra wymiarowa (MATM0_QALG) — parytet z index.html
   load('js/synonyms.js'); // warstwa synonimów (MATM0_SYN) — fallback parsera, parytet z index.html
