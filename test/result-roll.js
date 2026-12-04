@@ -95,5 +95,12 @@ eq(nf.parseFraction('5:00 min/km'), null);
 eq(nf.parseFraction('12/05/2026'), null);
 eq(nf.parseFraction('x = 1/2'), null);
 eq(nf.parseFraction('0,125'), null);
+// Krzywa sprężyny bez nagłego schodka na końcu (.9989 → 1 dawało 11× skok prędkości w ostatniej klatce)
+const springPts = nf.SPRING_EASING.replace(/^linear\(|\)$/g, '').split(',').map(Number);
+assert.strictEqual(springPts[0], 0);
+assert.strictEqual(springPts[springPts.length - 1], 1);
+const lastStep = springPts[springPts.length - 1] - springPts[springPts.length - 2];
+const prevStep = springPts[springPts.length - 2] - springPts[springPts.length - 3];
+assert.ok(lastStep <= prevStep + 0.00011 && lastStep <= 0.0002, `tail cliff: prev=${prevStep}, last=${lastStep}`);
 console.log('✓ result-roll: PASS');
 process.exit(0); // _bootstrap zostawia timery aplikacji — bez tego proces wisi

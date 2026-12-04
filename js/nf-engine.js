@@ -17,7 +17,8 @@
     if (typeof window === 'undefined' || typeof document === 'undefined' || typeof HTMLElement === 'undefined') return;
     if (typeof customElements === 'undefined' || customElements.get('number-flow')) return;
 
-    var DEFAULT_SPRING = 'linear(0,.005,.019,.039,.066,.096,.129,.165,.202,.24,.278,.316,.354,.39,.426,.461,.494,.526,.557,.586,.614,.64,.665,.689,.711,.731,.751,.769,.786,.802,.817,.831,.844,.856,.867,.877,.887,.896,.904,.912,.919,.925,.931,.937,.942,.947,.951,.955,.959,.962,.965,.968,.971,.973,.976,.978,.98,.981,.983,.984,.986,.987,.988,.989,.99,.991,.992,.992,.993,.994,.994,.995,.995,.996,.996,.9963,.9967,.9969,.9972,.9975,.9977,.9979,.9981,.9982,.9984,.9985,.9987,.9988,.9989,1)';
+    // [EN] Critically-damped spring (ω=9.22) znormalizowana do [0,1] bez 11-krotnego schodka .9989→1 na końcu
+    var DEFAULT_SPRING = 'linear(0,.005,.0187,.0394,.0655,.0958,.1292,.1648,.2018,.2396,.2777,.3157,.3533,.39,.4258,.4605,.4939,.526,.5567,.5859,.6137,.6401,.665,.6885,.7106,.7314,.7509,.7692,.7863,.8023,.8172,.8311,.8441,.8561,.8673,.8777,.8874,.8963,.9046,.9122,.9193,.9259,.9319,.9375,.9427,.9475,.9518,.9559,.9596,.963,.9662,.9691,.9718,.9742,.9765,.9785,.9804,.9822,.9838,.9852,.9866,.9878,.9889,.99,.9909,.9918,.9926,.9933,.994,.9946,.9952,.9957,.9961,.9966,.9969,.9973,.9976,.9979,.9982,.9984,.9987,.9989,.9991,.9992,.9994,.9995,.9997,.9998,.9999,1)';
     var FALLBACK_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
     var SUPPORTS_LINEAR = (function () {
         try {
@@ -147,6 +148,8 @@
             this._curtainAnims = [];
             this._animGen = 0;
             this._animating = false;
+            /** @type {ReturnType<typeof setTimeout> | null} */
+            this._settleTimer = null;
             this._created = false;
         }
 
@@ -304,7 +307,36 @@
             if (!keepClass && this._clipEl) this._clipEl.classList.remove('is-curtain');
         }
 
+        _cancelSettle() {
+            if (this._settleTimer !== null) {
+                clearTimeout(this._settleTimer);
+                this._settleTimer = null;
+            }
+        }
+
+        _settleSpins() {
+            this._entries.forEach(function (entry) {
+                if (!entry.exiting && entry.spinning && entry.strip) {
+                    entry.spinning = false;
+                    entry.el.classList.remove('is-spinning');
+                    entry.strip.textContent = String(entry.value);
+                    entry.strip.style.transform = '';
+                }
+            });
+        }
+
+        _scheduleSettle() {
+            this._cancelSettle();
+            var self = this;
+            // [EN] Zdejmujemy maskę i STRIP_21 dopiero po 120 ms bezruchu — bez skoku ostrości warstwy GPU w klatce lądowania na iOS
+            this._settleTimer = setTimeout(function () {
+                self._settleTimer = null;
+                if (!self._animating) self._settleSpins();
+            }, 120);
+        }
+
         _finishAllAnims() {
+            this._cancelSettle();
             this._clearCurtain();
             if (!this._sr) return;
             var anims = typeof this._sr.getAnimations === 'function' ? this._sr.getAnimations() : [];
@@ -312,10 +344,11 @@
                 try { anims[i].finish(); } catch (_) {}
             }
             this._animating = false;
-            this._cleanupAfterAnims();
+            this._cleanupAfterAnims(false);
         }
 
-        _cleanupAfterAnims() {
+        /** @param {boolean} [keepSpins] */
+        _cleanupAfterAnims(keepSpins) {
             this._clearCurtain();
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
@@ -324,7 +357,7 @@
                 if (entry.exiting) {
                     if (entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
                     toDelete.push(k);
-                } else if (entry.spinning && entry.strip) {
+                } else if (!keepSpins && entry.spinning && entry.strip) {
                     entry.spinning = false;
                     entry.el.classList.remove('is-spinning');
                     entry.strip.textContent = String(entry.value);
@@ -336,6 +369,7 @@
 
         /** @param {any} nextData */
         _update(nextData) {
+            this._cancelSettle();
             var prevData = this._data;
             this._data = nextData;
             if (this._root) this._root.setAttribute('aria-label', String(nextData.valueAsString || ''));
@@ -565,6 +599,7 @@
             var wantCurtain = !!(hasPre && this._clipEl && this._numEl && growLeft > 1);
             if (this._clipEl) this._clipEl.classList.toggle('is-curtain', wantCurtain);
             if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !wantCurtain) {
+                if (!this._animating) this._scheduleSettle();
                 return;
             }
 
@@ -658,15 +693,12 @@
             for (var xi = 0; xi < exitingNow.length; xi++) {
                 var ex = exitingNow[xi];
                 anims.push(ex.el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
-                // [EN] Lustrzana symetria z enteringNow: wychodząca cyfra jedzie w pionie o ±0.38em tą samą sprężyną co wejście
-                if (ex.isDigit && ex.strip && !ex.spinning) {
-                    cancelAnim(ex.spinAnim);
-                    var xSlide = ex.strip.animate(
+                // [EN] Lustrzana symetria z enteringNow: wychodząca cyfra jedzie w pionie o ±0.38em (działa też gdy strip czeka na settle)
+                if (ex.isDigit) {
+                    anims.push(ex.el.animate(
                         [{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,' + exitY + ',0)' }],
                         moveOutTiming
-                    );
-                    ex.spinAnim = xSlide;
-                    anims.push(xSlide);
+                    ));
                 }
             }
             for (var sci = 0; sci < symbolChanged.length; sci++) {
@@ -681,7 +713,8 @@
             Promise.all(anims.map(function (a) { return a.finished.catch(function () {}); })).then(function () {
                 if (gen !== self._animGen) return;
                 self._animating = false;
-                self._cleanupAfterAnims();
+                self._cleanupAfterAnims(true);
+                self._scheduleSettle();
                 self.dispatchEvent(new Event('animationsfinish'));
             });
         }
