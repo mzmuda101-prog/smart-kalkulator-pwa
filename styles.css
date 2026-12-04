@@ -1321,11 +1321,11 @@
             --nf-base-ms: 320ms; /* [EN] szybsze, sprężyste tempo całej sekcji „Licz” (wynik, ≈, rozpisanie, licznik historii); Notatki zostają na 520ms, a globalne --nf-speed skaluje oba proporcjonalnie */
         }
         .calc-result number-flow {
-            --number-flow-mask-height: 0.25em;
+            --number-flow-mask-height: 0.32em;
             --number-flow-mask-width: 0.06em;
         }
         .calc-display.calc-result-wrap .calc-result number-flow {
-            --number-flow-mask-height: 0.14em;
+            --number-flow-mask-height: 0.16em;
         }
         /* [EN] Maska żyje na absolutnym .nf-reel w Shadow DOM — sam <number-flow> dziedziczy line-height
            bez dodatkowego paddingu, więc wysokość zgadza się 0.00 px ze zwykłym tekstem na każdej przeglądarce. */

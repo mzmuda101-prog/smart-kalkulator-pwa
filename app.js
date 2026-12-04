@@ -4580,14 +4580,22 @@
             var layout = _resolveResultLayout(flat, maxW, row, floorPx, basePx);
             var targetMarkup = layout.targetMarkup;
             _calcResultWrapLines = layout.wrapLines;
-            _syncResultWhiteSpace();
-            if (_calcResultWrapLines > 1) {
-                var dispEarly = calcResult.closest('.calc-display');
-                if (dispEarly) _syncResultWrapLayout(dispEarly);
-            }
-            _applyResultFontFromLayout(layout, basePx);
-            if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, targetMarkup, maxW); // [EN] shrink przed DOM — bez mignięcia 3. linii
-            _applyResultMarkupFromFit(prevRendered, targetMarkup);
+            // [EN] Zmianę font-size/white-space wykonujemy Wewnątrz nf-engine (po READ BEFORE, przed READ AFTER),
+            //      żeby przy kasowaniu długiej liczby (16→15 cyfr, wzrost fontu) FLIP nie wypychał cyfr za prawą krawędź!
+            var fontApplied = false;
+            var applyFontNow = function() {
+                if (fontApplied) return;
+                fontApplied = true;
+                _syncResultWhiteSpace();
+                if (_calcResultWrapLines > 1) {
+                    var dispEarly = calcResult.closest('.calc-display');
+                    if (dispEarly) _syncResultWrapLayout(dispEarly);
+                }
+                _applyResultFontFromLayout(layout, basePx);
+                if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, targetMarkup, maxW); // [EN] shrink przed DOM — bez mignięcia 3. linii
+            };
+            _applyResultMarkupFromFit(prevRendered, targetMarkup, applyFontNow);
+            applyFontNow();
             _syncResultWhiteSpace();
             if (_calcResultWrapLines > 1) _shrinkWrapUntilLinesFit(row, floorPx, basePx, null, maxW);
             if (!calcResult.querySelector('.calc-result-new') && !(_resultAnimActive() && (_calcResultWrapLines || 1) === 1)) {
@@ -5506,9 +5514,9 @@
         // tekstem, a różnica trafia do ŚWIEŻEGO <span> (nowy element sam odpala animację CSS przy
         // wstawieniu — bez hacka z reflow). Definicja animacji + reduced-motion żyją w styles.css.
         // textContent czytany gdzie indziej (kopiowanie, „=") nadal zwraca pełny wynik.
-        function _applyResultMarkupFromFit(prev, next) { // [EN] zawsze diff+anim — finalize nie nadpisuje _setResultMarkup
+        function _applyResultMarkupFromFit(prev, next, beforeMutate) { // [EN] zawsze diff+anim — finalize nie nadpisuje _setResultMarkup
             if (next === '' || next === prev) return;
-            renderCalcResult(prev, next);
+            renderCalcResult(prev, next, beforeMutate);
         }
         var _flowBase = null; // [EN] wynik sprzed ostatniego toczenia (ponowny render po zawinięciu)
         var _flowLastReal = ''; // [EN] ostatni wynik inny niż „—”/„0” (baza toczenia po „—”)
@@ -5520,9 +5528,10 @@
             if (calcApprox) arr.push(calcApprox);
             return arr;
         }
-        function renderCalcResult(prev, next) {
+        function renderCalcResult(prev, next, beforeMutate) {
             if (next === '') {
                 _skipNextFlow = false;
+                if (typeof beforeMutate === 'function') beforeMutate();
                 _setResultMarkup(calcResult, next);
                 return;
             }
@@ -5532,7 +5541,8 @@
                 _skipNextFlow = false;
                 _flowBase = null;
                 _flowLastReal = (next === '—' || next === '0') ? '' : next;
-                if (!_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false, fractions: true })) {
+                if (!_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false, fractions: true, beforeMutate: beforeMutate })) {
+                    if (typeof beforeMutate === 'function') beforeMutate();
                     _setResultMarkup(calcResult, next);
                 }
                 return;
@@ -5542,9 +5552,10 @@
             if (prev === '—' && _flowLastReal) {
                 var base = _flowLastReal;
                 _flowLastReal = next;
-                if (base.replace(/\s/g, '') === next.replace(/\s/g, '') && !(_NF_BRIDGE && _NF_BRIDGE.parseFraction && _NF_BRIDGE.parseFraction(next))) { calcResult.textContent = ''; _appendAnimatedDigits(calcResult, next); return; }
-                var durFromDash = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: base, siblings: sibs, fractions: true }) : 0;
+                if (base.replace(/\s/g, '') === next.replace(/\s/g, '') && !(_NF_BRIDGE && _NF_BRIDGE.parseFraction && _NF_BRIDGE.parseFraction(next))) { if (typeof beforeMutate === 'function') beforeMutate(); calcResult.textContent = ''; _appendAnimatedDigits(calcResult, next); return; }
+                var durFromDash = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: true, prevText: base, siblings: sibs, fractions: true, beforeMutate: beforeMutate }) : 0;
                 if (durFromDash) { _flowBase = base; _markResultAnim(durFromDash + 60); return; }
+                if (typeof beforeMutate === 'function') beforeMutate();
                 if (_renderFlow(calcResult, base, next)) { _flowBase = base; return; }
             }
             _flowLastReal = (next === '—') ? _flowLastReal : (next === '0' ? '' : next);
@@ -5552,10 +5563,12 @@
             var prevNL = prev.indexOf('\n') >= 0, nextNL = next.indexOf('\n') >= 0;
             var exprFlat = calcExpr ? calcExpr.value.replace(/\s/g, '').replace(/\./g, ',') : '';
             var isFirstBare = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0'));
+            var exprNorm = exprFlat.replace(/−/g, '-');
+            var isBareTyping = !!(exprNorm && exprNorm === nFlow.replace(/−/g, '-') && pFlow && pFlow !== '0' && pFlow !== '—' && !prevNL && !nextNL);
             if (pFlow === nFlow && prevNL === nextNL) {
                 if (_flowBase !== null && _resultAnimActive()) return;
             } else {
-                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, prevText: prev, siblings: sibs, fractions: true }) : 0;
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, prevText: prev, siblings: sibs, fractions: true, typing: isBareTyping, beforeMutate: beforeMutate }) : 0;
                 if (nfDur) {
                     _flowBase = isFirstBare ? null : prev;
                     if (!isFirstBare) _markResultAnim(nfDur + 60);
@@ -5566,11 +5579,13 @@
                 var savedSibs = _NF_BRIDGE ? _NF_BRIDGE.captureSiblings(sibs) : null;
                 _flowBase = null;
                 if (!nextNL && !prevNL) {
+                    if (typeof beforeMutate === 'function') beforeMutate();
                     _setResultMarkup(calcResult, next);
                     if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
                     return;
                 }
             }
+            if (typeof beforeMutate === 'function') beforeMutate();
             _flowBase = null;
             if (nextNL && !prevNL) { // [EN] wrap 1→2 linie dla wyników nie-liczbowych (np. z „=”)
                 if (_calcResultFullText().replace(/\s/g, '') === next.replace(/\s/g, '') && _calcResultFullText().indexOf('\n') >= 0) return;

@@ -405,7 +405,10 @@
         // [EN] Ułamek piętrowy w wyniku kalkulatora (v1.07.19): kreska wyjeżdża z lewej, licznik/mianownik toczą się przez <number-flow>
         if (o.fractions && raw.indexOf('/') >= 0) {
             var frac = parseFraction(raw);
-            if (frac) return _syncFraction(el, frac, animate, o.siblings);
+            if (frac) {
+                if (typeof o.beforeMutate === 'function') o.beforeMutate();
+                return _syncFraction(el, frac, animate, o.siblings);
+            }
         }
 
         // [EN] Wynik 2-liniowy (duża liczba złamana na '\n'): dwa <number-flow> rozdzielone '\n' —
@@ -440,9 +443,11 @@
             }
             var durM = applyTiming(nf1, el);
             applyTiming(nf2, el);
+            if (typeof o.beforeMutate === 'function') d1._beforeMutate = o.beforeMutate;
             nf1.textContent = d1.valueAsString;
             nf1.animated = !nf1New && animate;
             nf1.data = d1;
+            if (nf1New && typeof o.beforeMutate === 'function') o.beforeMutate();
             nf2.textContent = d2.valueAsString;
             nf2.animated = !nf2New && animate;
             nf2.data = d2;
@@ -468,6 +473,7 @@
             while (el.childNodes.length > 1) el.removeChild(el.lastChild);
         }
         if (!nf) {
+            if (typeof o.beforeMutate === 'function') o.beforeMutate();
             var prevData = animate && o.prevText ? parseData(o.prevText) : null;
             // [EN] Nie tocz z gołej liczby na pierwiastek (978 → √3) ani odwrotnie przy pierwszym montażu
             if (prevData) {
@@ -494,6 +500,8 @@
             if (curRad !== nextRad) animate = false;
         }
         var dur = applyTiming(nf, el);
+        if (o.typing) data._typing = true;
+        if (!createdNow && typeof o.beforeMutate === 'function') data._beforeMutate = o.beforeMutate;
         // [EN] Unslotted light DOM: invisible visually (shadowRoot has no <slot>),
         //      while keeping el.textContent === nextText verbatim for copy/fit/tests.
         nf.textContent = data.valueAsString;

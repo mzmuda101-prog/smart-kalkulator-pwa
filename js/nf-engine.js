@@ -30,8 +30,8 @@
     })();
     var REDUCED_MQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-    // [EN] 21 rows (0..9, 0..9, 0): mieści każdy obrót ±9 i płynne przejęcie w locie, a przy 40px @3x DPR zajmuje 3780px (< 4096px 1 kafelek GPU na iOS!)
-    var STEP_EM = 1.5; // [EN] > 1 + 2*maskH (0.25em): sąsiednie cyfry w bębnie nie wystają w strefę fade podczas hamowania
+    // [EN] 21 rows (0..9, 0..9, 0): mieści każdy obrót ±9 i płynne przejęcie w locie, a przy 40px @3x DPR zajmuje 3906px (< 4096px 1 kafelek GPU na iOS!)
+    var STEP_EM = 1.55; // [EN] > 1 + 2*maskH (0.32em): sąsiednie cyfry w bębnie nie stoją dwiema połówkami naraz w oknie maski
     var STRIP_21 = (function () {
         var rows = [];
         for (var i = 0; i < 21; i++) rows.push(String(i % 10));
@@ -41,23 +41,22 @@
     var SHADOW_CSS = [
         ':host{display:inline-block;direction:ltr;white-space:nowrap;line-height:inherit;vertical-align:baseline}',
         '.nf-root{display:inline-flex;align-items:baseline;position:relative;isolation:isolate}',
-        '.nf-clip{display:inline-flex;align-items:baseline;position:relative;padding-block:0.35em;margin-block:-0.35em}',
+        '.nf-clip{display:inline-flex;align-items:baseline;position:relative;padding-block:0.4em;margin-block:-0.4em}',
         '.nf-clip.is-curtain{overflow:clip}',
         '.nf-sec{display:inline-flex;align-items:baseline;position:relative}',
         '.nf-item{display:inline-block;position:relative;line-height:inherit}',
         '.nf-digit{text-align:center}',
         '.nf-sizer{display:inline-block;visibility:hidden;line-height:1}',
-        '.nf-reel{position:absolute;top:calc(-1 * var(--number-flow-mask-height,0.25em));bottom:calc(-1 * var(--number-flow-mask-height,0.25em));left:-0.06em;right:-0.06em;pointer-events:none}',
+        '.nf-reel{position:absolute;top:calc(-1 * var(--number-flow-mask-height,0.32em));bottom:calc(-1 * var(--number-flow-mask-height,0.32em));left:-0.06em;right:-0.06em;pointer-events:none}',
         '.nf-digit.is-spinning .nf-reel{overflow:hidden;',
-        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--number-flow-mask-height,0.25em),#000 calc(100% - var(--number-flow-mask-height,0.25em)),transparent 100%);',
-        'mask-image:linear-gradient(to bottom,transparent 0,#000 var(--number-flow-mask-height,0.25em),#000 calc(100% - var(--number-flow-mask-height,0.25em)),transparent 100%)}',
-        '.nf-strip{position:absolute;top:calc(50% - 0.75em);left:0;right:0;text-align:center;line-height:1.5;white-space:pre;pointer-events:none}',
+        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,0.32) calc(var(--number-flow-mask-height,0.32em) * 0.48),#000 var(--number-flow-mask-height,0.32em),#000 calc(100% - var(--number-flow-mask-height,0.32em)),rgba(0,0,0,0.32) calc(100% - var(--number-flow-mask-height,0.32em) * 0.48),transparent 100%);',
+        'mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,0.32) calc(var(--number-flow-mask-height,0.32em) * 0.48),#000 var(--number-flow-mask-height,0.32em),#000 calc(100% - var(--number-flow-mask-height,0.32em)),rgba(0,0,0,0.32) calc(100% - var(--number-flow-mask-height,0.32em) * 0.48),transparent 100%)}',
+        '.nf-strip{position:absolute;top:calc(50% - 0.775em);left:0;right:0;text-align:center;line-height:1.55;white-space:pre;pointer-events:none}',
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
-        // [EN] .nf-clip/.nf-num: kurtyna (2 warstwy stałe — bez mikrozacinki na 1. klatce w Safari);
-        //      cyfry i bębny promujemy dopiero w trakcie lotu ([data-animating]), żeby nie trzymać 50 warstw GPU w spoczynku.
-        ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num{will-change:transform}',
-        ':host([data-will-change][data-animating]) .nf-item,:host([data-will-change][data-animating]) .nf-digit.is-spinning .nf-strip{will-change:transform}'
+        // [EN] Stała promocja tylko lekkich kontenerów (.nf-clip/.nf-num/.nf-item — bez .nf-strip):
+        //      zero tworzenia/niszczenia warstw CALayer w klatce 0 na iOS Safari i o połowę mniej warstw niż wcześniej.
+        ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num,:host([data-will-change]) .nf-item{will-change:transform}'
     ].join('');
 
     function safeEasing(easing) {
@@ -147,6 +146,7 @@
             /** @type {Animation[]} */
             this._curtainAnims = [];
             this._animGen = 0;
+            this._exitSeq = 0;
             this._animating = false;
             this._created = false;
         }
@@ -318,7 +318,6 @@
 
         _cleanupAfterAnims() {
             this._clearCurtain();
-            if (!this._animating) this.removeAttribute('data-animating');
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
                 entry.flipAnim = null;
@@ -336,6 +335,16 @@
             for (var i = 0; i < toDelete.length; i++) this._entries.delete(toDelete[i]);
         }
 
+        /** @param {any} data */
+        _intDigitsStr(data) {
+            var parts = (data && data.integer) || [];
+            var out = '';
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i].type === 'integer') out += String(parts[i].value);
+            }
+            return out;
+        }
+
         /** @param {any} nextData */
         _update(nextData) {
             var prevData = this._data;
@@ -346,6 +355,45 @@
             var trend = typeof this.trend === 'function'
                 ? this.trend(Number(prevData.value || 0), Number(nextData.value || 0))
                 : Number(this.trend || 0);
+
+            // [EN] Dopisywanie / kasowanie gołej liczby (64223 ↔ 642235): przemapowanie kluczy całkowitych o Δ długości,
+            //      żeby stare cyfry zostały w swoich węzłach (czysty FLIP poziomy bez 15 bębnów STRIP_21),
+            //      a wjeżdżała/znikała wyłącznie ostatnia cyfra po prawej — 100% symetria i 0 zacięć na iOS!
+            var prevIntStr = this._intDigitsStr(prevData);
+            var nextIntStr = this._intDigitsStr(nextData);
+            var isPrefixEdit = !!(
+                animate
+                && nextData._typing
+                && prevIntStr.length > 0 && nextIntStr.length > 0
+                && prevIntStr.length !== nextIntStr.length
+                && (nextIntStr.indexOf(prevIntStr) === 0 || prevIntStr.indexOf(nextIntStr) === 0)
+            );
+            if (isPrefixEdit) {
+                var delta = nextIntStr.length - prevIntStr.length;
+                /** @type {Map<string, NFEntry>} */
+                var remapped = new Map();
+                var selfRemap = this;
+                this._entries.forEach(function (entry, k) {
+                    if (entry.sec === 'integer' && entry.isDigit) {
+                        if (entry.exiting) {
+                            var exKey = 'integer|exit:' + (++selfRemap._exitSeq);
+                            entry.key = exKey;
+                            remapped.set(exKey, entry);
+                            return;
+                        }
+                        var pos = parseInt(k.slice('integer|integer:'.length), 10);
+                        if (isFinite(pos)) {
+                            var newPos = pos + delta;
+                            var nextK = newPos >= 0 ? ('integer|integer:' + newPos) : ('integer|exit:' + (++selfRemap._exitSeq));
+                            entry.key = nextK;
+                            remapped.set(nextK, entry);
+                            return;
+                        }
+                    }
+                    remapped.set(k, entry);
+                });
+                this._entries = remapped;
+            }
 
             /** @type {Array<{ sec: string, parts: NFPart[] }>} */
             var secList = [
@@ -400,7 +448,9 @@
             }
 
             // 2. WRITE DOM: cancel old horizontal FLIPs + curtain animations before mutating so step 3 reads clean layout targets.
+            //    [EN] Najpierw ewentualna zmiana font-size/white-space (po READ BEFORE, przed READ AFTER — 0 ucięcia przy prawej krawędzi!).
             //    [EN] Nie zdejmujemy .is-curtain przed krokiem 4 — podczas szybkiego dopisywania unikamy przebudowy warstwy clip co tap (1-klatkowy skok na iOS).
+            if (typeof nextData._beforeMutate === 'function') nextData._beforeMutate();
             if (animate) this._clearCurtain(true);
 
             /** @type {NFEntry[]} */
@@ -563,7 +613,6 @@
             var wantCurtain = !!(hasPre && this._clipEl && this._numEl && growLeft > 1);
             if (this._clipEl) this._clipEl.classList.toggle('is-curtain', wantCurtain);
             if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !wantCurtain) {
-                if (!this._animating) this.removeAttribute('data-animating');
                 return;
             }
 
@@ -630,7 +679,7 @@
                     anims.push(sAnim);
                 }
             }
-            var enterY = (trend || 1) > 0 ? '0.38em' : '-0.38em';
+            var enterY = isPrefixEdit ? '0.32em' : ((trend || 1) > 0 ? '0.38em' : '-0.38em');
             var opInFast = {
                 duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.42)),
                 easing: safeEasing(oCfg.easing || 'ease-out')
@@ -649,7 +698,12 @@
                 }
             }
             for (var xi = 0; xi < exitingNow.length; xi++) {
-                anims.push(exitingNow[xi].el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
+                anims.push(exitingNow[xi].el.animate(
+                    isPrefixEdit
+                        ? [{ opacity: 1, transform: 'translate3d(0,0,0)' }, { opacity: 0, transform: 'translate3d(0,0.32em,0)' }]
+                        : [{ opacity: 1 }, { opacity: 0 }],
+                    opOutTiming
+                ));
             }
             for (var sci = 0; sci < symbolChanged.length; sci++) {
                 anims.push(symbolChanged[sci].el.animate([{ opacity: 0.25 }, { opacity: 1 }], opInTiming));
@@ -658,7 +712,6 @@
             var gen = ++this._animGen;
             if (!this._animating) {
                 this._animating = true;
-                if (this._willChange) this.setAttribute('data-animating', '');
                 this.dispatchEvent(new Event('animationsstart'));
             }
             Promise.all(anims.map(function (a) { return a.finished.catch(function () {}); })).then(function () {
