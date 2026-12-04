@@ -68,3 +68,27 @@ Zamiast ślepo brać pojedynczy najbardziej prawdopodobny znak z modelu (greedy 
 - **Interwencja wyłącznie przy wahaniu modelu** (mała różnica prawdopodobieństw między 1. a 2. kandydatem) — nigdy wbrew bardzo pewnej decyzji sieci, żeby nie „dopowiadać” zmyślonej matematyki.
 - **Szacunek dla wzorów wielozmiennych i fizycznych** (`2x + 3y = 10`, `a^2 + b^2 = c^2`, `F = m \cdot a`) — spójność zmiennej to lekki bonus w ocenie kandydatów, nie twardy zakaz drugiej litery.
 - **Twarda bramka pomiarowa:** każda reguła/maska musi realnie podnosić wynik na `zeszyt-mateusza` i `HME100K`, przy **0 regresjach** (i 0 nowych „cicho złych”) na druku `zestaw-listopad`.
+
+## 7. Pomiar 2026-12-04: OpenCV, Top-2 dekodowanie z sensem i MinerU (decyzja: nie łatać wokół obecnego modelu)
+
+Sprawdzono na `PP-FormulaNet-S` (`model_scores.onnx` przez `addscores.py`) oraz na `MinerU` (skill `mineru` v3.3.1, Agent API):
+
+1. **MinerU (chmurowy Agent API i lokalny open-source):**
+   - Na pojedynczym wycinku odręcznym (`zeszyt-mateusza/crops/1a.png`): wynik **pusty (0 B)** — MinerU szuka układu całej strony dokumentu.
+   - Na pełnej stronie PDF z zeszytu (`00_C_w_03.11.26..pdf`, `--ocr` także z `--lang latin`): nieczytelna sieczka — model strojony pod drukowane artykuły/PDF-y, nie polskie pismo odręczne.
+   - Lokalny tryb offline open-source MinerU (VLM `MinerU2.5-Pro` 1,2B, licencja oparta na Apache-2.0) wymaga Pythona / GPU / `llama.cpp` (~1–2,5 GB wag) — za ciężki dla przeglądarkowej PWA; `--engine local` w samym skillu to tylko `pymupdf4llm` dla PDF-ów z warstwą tekstową (bez OCR). Przydatny wyłącznie jako lokalne narzędzie pomocnicze do wyciągania wzorów z **drukowanych PDF-ów**.
+
+2. **OpenCV preprocessing (15 wariantów na `zeszyt-mateusza`, 16 zadań):**
+   - Biały margines (`pad_white > 0`) mocno psuje wynik (`expr_sim 19,8% → 4,5%`), bo `PP-FormulaNet-S` uczony był na ciasnym przycięciu z czarnym dopełnieniem do 384×384.
+   - Z `pad=0` najlepszy filtr: `erode_light` (35 % erozji 2×2 lekko pogrubiającej cienki długopis) podniósł `parse_ok 5/16 → 6/16` (`expr_sim 19,8%`, **`exact 0/16`**), ale na bramce druku `zestaw-listopad` (69 zadań, 1 odczyt) dał `56/69` od razu + 1 niepewny dobry (0 cicho złych) wobec `57/69` dla `raw`. Zysk za mały na zmianę produkcyjnego pipeline'u.
+
+3. **Top-2 wahania (`scores`/`alt`) + ocena parserem `latex-to-expr`:**
+   - Na `zeszyt-mateusza`: `parse_ok 6/16 → 7/16`, `expr_sim 19,8% → 26,3%` (odzyskało `n^4` w `1b`, naprawiło `n→00 → n→∞` w `1c`, usunęło błąd nawiasów w `4a`), **ale `exact` dalej `0/16`**.
+   - Na druku `zestaw-listopad`: `57/69` bez zmian (**0 regresji, 0 cicho złych, +0 nowych trafień**).
+
+4. **Przyczyna sufitu i decyzja strategiczna (do pamiętania w kolejnych sesjach):**
+   - W 7/16 zadaniach z zeszytu `PP-FormulaNet-S` myli pierwszy token `@4` (`\sin` zamiast `\lim`, np. `2c`: `'sin'(0.28)` vs `'lim'(0.15)`), po czym autoregresyjny dekoder halucynuje `\sin \cos \alpha \pi` do końca wzoru. Podmiana po fakcie nie cofa wykolejenia, a prawdziwy beam search wymagałby rozbicia wewnętrznej pętli ONNX `Loop` (31 wejść, 29 wyjść, 1826 węzłów) i dalej nie nauczyłby modelu polskich `7`, `4`, `1` ani odręcznego `lim`.
+   - **Nie wdrażać** łatek OpenCV/Top-2 do produkcyjnej aplikacji.
+   - **Realna ścieżka na pismo ręczne (zapisana na później):**
+     - **Opcja A (docelowa offline):** własne douczenie `PP-FormulaNet-S` (Apache-2.0) na GPU na HME100K + MathWriting + polskich próbkach pisma.
+     - **Opcja B (szybsza / przejściowa):** opcjonalny tryb chmurowy **wyłącznie opt-in** (za wyraźną zgodą użytkownika) dla trudnego pisma ręcznego — możliwa kolejność: najpierw wdrożyć Opcję B, a gdy Opcja A osiągnie wysoką jakość offline, wycofać lub zostawić B jako zapas.
