@@ -1665,7 +1665,11 @@
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                     if (_calcDrawnTap()) e.preventDefault();
                 });
-                calcExpr.addEventListener('blur', function() { _calcTapText = false; _calcExitPos = -1; _calcDragEnd(false); _syncCalcDrawn(); });
+                calcExpr.addEventListener('blur', function() { _kbSyncSel(); _calcTapText = false; _calcExitPos = -1; _calcDragEnd(false); _syncCalcDrawn(); });
+                // [EN] Wzory: gdy kursor spoczynkowy (.is-resting) świeci po zamknięciu klawiatury OS, a fokus wejdzie w inny input/modal — schowaj kreskę
+                document.addEventListener('focusin', function(e) {
+                    if (_fkPage === 'wzory' && e.target !== calcExpr && calcFormula && calcFormula.classList.contains('is-resting')) _syncCalcDrawn();
+                });
                 // [EN] strzałki z klawiatury (komputer, iPad) w rysunku — ten sam krok co ← → na pasku
                 calcExpr.addEventListener('keydown', function(e) {
                     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
@@ -1928,6 +1932,7 @@
             if (!isWzory) {
                 if (calcExpr && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
                 calcGrid.innerHTML = _calcGridHtml;
+                _syncCalcDrawn();
                 requestAnimationFrame(function() { fitCalcLayout(); });
                 return;
             }
@@ -5137,26 +5142,43 @@
             var ds = calcFormula.scrollLeft - snap.scroll0;
             return { x: sp.x - ds, top: sp.top, bottom: sp.bottom };
         }
+        // [EN] Wzory: po zamknięciu klawiatury OS (blur) klawiatura kalkulatora nadal jest gotowa — zostawiamy
+        //      widoczną kreskę (.is-resting) w ostatniej pozycji _kbSel, żeby było widać, gdzie wpadnie kolejny klawisz
+        function _calcShowCaret() {
+            if (!calcExpr) return false;
+            if (document.activeElement === calcExpr) return true;
+            if (_fkPage !== 'wzory' || !calcExpr.value) return false;
+            var ae = document.activeElement;
+            if (ae && ae !== document.body && ae !== document.documentElement && (!calcGrid || !calcGrid.contains(ae))) return false;
+            var panel = calcExpr.closest('.tab-panel');
+            if (panel && !panel.classList.contains('active')) return false;
+            return true;
+        }
         function _placeCalcCaret(on, snap) {
             if (!calcFormula) return;
             var c = calcFormula.querySelector('.calc-caret');
-            var v = calcExpr ? calcExpr.value : '', s = calcExpr ? calcExpr.selectionStart : null;
+            var focused = document.activeElement === calcExpr;
+            var show = _calcShowCaret();
+            var v = calcExpr ? calcExpr.value : '';
+            var sel = focused ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd } : _kbReadSel();
+            var s = sel.start;
             var FK = window.MATM0_FKEYS;
-            var want = on && document.activeElement === calcExpr && s === calcExpr.selectionEnd && s != null &&
+            var want = on && show && s === sel.end && s != null &&
                 !(FK && FK.activeSlotIndex(v, s, s) >= 0);
             var cover = want ? (snap ? snap.cover : _calcFormulaCover()) : null;
             // [EN] poza zakresami (ogon „′”, „dx” bez mapowania) — bez kreski w środku; na końcu rysuje ją has-caret-end (recenzja wydania 2)
             if (!cover || s < cover[0] || s > cover[1]) want = false;
             var spot = want ? _calcCaretSpot(s, snap) : null;
-            if (!spot) { if (c) c.hidden = true; return false; }
+            if (!spot) { if (c) { c.hidden = true; c.classList.remove('is-resting'); } return false; }
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
             var fr = snap ? snap.fr : calcFormula.getBoundingClientRect();
             var h = Math.max(8, spot.bottom - spot.top);
             c.style.left = Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1) + 'px';
             c.style.top = Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2) + 'px';
             c.style.height = Math.round(h) + 'px';
+            c.classList.toggle('is-resting', !focused);
             c.hidden = false;
-            if (!snap) { c.classList.remove('is-moving'); void c.offsetWidth; c.classList.add('is-moving'); } // [EN] w ruchu bez migania; podczas drag animacja już wyłączona w CSS
+            if (!snap && focused) { c.classList.remove('is-moving'); void c.offsetWidth; c.classList.add('is-moving'); } // [EN] w ruchu bez migania; podczas drag animacja już wyłączona w CSS
             return spot;
         }
         // [EN] v1.07.16: lupka nad palcem + przesuwanie kursora 1:1 po rysunku (styl Photomath)
@@ -5320,11 +5342,14 @@
             disp.classList.toggle('drawn-tap', on && hasCover);
             disp.classList.toggle('drawn-edit', on && hasCover && !(STATE.settings && STATE.settings.calcTextWhileEditing));
             var FK = window.MATM0_FKEYS, v = calcExpr ? calcExpr.value : '';
-            var cs = calcExpr ? calcExpr.selectionStart : null;
-            var endCaret = on && document.activeElement === calcExpr && _calcCaretAtEnd(v, cs, calcExpr.selectionEnd) &&
-                !(FK && FK.activeSlotIndex(v, cs, cs) >= 0);
+            var focused = document.activeElement === calcExpr;
+            var show = _calcShowCaret();
+            var sel = focused ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd } : _kbReadSel();
+            var endCaret = on && show && _calcCaretAtEnd(v, sel.start, sel.end) &&
+                !(FK && FK.activeSlotIndex(v, sel.start, sel.start) >= 0);
             var drawnCaret = !!_placeCalcCaret(on);
             calcFormula.classList.toggle('has-caret-end', endCaret && !drawnCaret); // [EN] kreska na końcu tylko bez mapowania
+            calcFormula.classList.toggle('is-resting', show && !focused);
             if (on) _fitCalcFormula();
         }
         function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; skala do 0,5×, dalej przewijanie w poziomie do końca

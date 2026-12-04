@@ -988,3 +988,32 @@ test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek
   expect(await isDrawn(page)).toBe(true);
   expect(await caretBox(page)).not.toBeNull();
 });
+
+test('Wzory: po zamknięciu klawiatury OS (blur) kursor zostaje widoczny w ostatniej pozycji (is-resting), a w Liczby znika', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '(526)/(654)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 3); // między 2 a 6 w liczniku
+  const before = await caretBox(page);
+  expect(before).not.toBeNull();
+
+  // Symulacja zamknięcia klawiatury iOS („Gotowe” → blur): kreska zostaje w tym samym miejscu z klasą is-resting
+  await page.evaluate(() => document.getElementById('calcExpr').blur());
+  await page.waitForTimeout(120);
+  const afterBlur = await caretBox(page);
+  expect(afterBlur).not.toBeNull();
+  expect(Math.abs(afterBlur.x - before.x)).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => document.querySelector('#calcFormula .calc-caret')?.classList.contains('is-resting'))).toBe(true);
+
+  // Klawisz z Wzorów wstawia dokładnie w tej pozycji (bez klikania ←/→)
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^9$/ }) }).first().click();
+  await expect(page.locator('#calcExpr')).toHaveValue('(5296)/(654)');
+  expect(await page.evaluate(() => document.querySelector('#calcFormula .calc-caret')?.classList.contains('is-resting'))).toBe(false);
+
+  // W trybie Liczby po blur kreska znika jak dotychczas
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await page.evaluate(() => document.getElementById('calcExpr').blur());
+  await page.waitForTimeout(120);
+  expect(await caretBox(page)).toBeNull();
+});

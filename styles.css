@@ -1192,6 +1192,8 @@
         /* [EN] wydanie 2: kursor w rysunku — wysokość kawałka, w którym stoi (mianownik niski, za ułamkiem wysoki) */
         .calc-caret { position: absolute; inline-size: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; animation: calcCaretBlink 1s steps(1) 0.5s infinite; }
         .calc-caret[hidden] { display: none; }
+        .calc-caret.is-resting { animation: none; opacity: 0.78; } /* [EN] Wzory: spoczynkowy kursor po zamknięciu klawiatury OS (nie znika) */
+        .calc-formula.has-caret-end.is-resting .calc-formula-ink::after { animation: none; opacity: 0.78; }
         .calc-display.drawn-tap .calc-expression { pointer-events: none; } /* [EN] stuknięcie trafia w rysunek → kursor w tym miejscu */
         .calc-display.drawn-edit .calc-expr-wrap { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* [EN] v1.07.16: przytrzymanie w rysunku → własna lupka i przesuwanie, bez zaznaczania iOS */
         .calc-display.is-dragging .calc-caret { animation: none; opacity: 1; } /* [EN] w trakcie przesuwania kreska nie miga */
