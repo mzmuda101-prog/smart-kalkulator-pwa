@@ -146,7 +146,6 @@
             /** @type {Animation[]} */
             this._curtainAnims = [];
             this._animGen = 0;
-            this._exitSeq = 0;
             this._animating = false;
             this._created = false;
         }
@@ -335,16 +334,6 @@
             for (var i = 0; i < toDelete.length; i++) this._entries.delete(toDelete[i]);
         }
 
-        /** @param {any} data */
-        _intDigitsStr(data) {
-            var parts = (data && data.integer) || [];
-            var out = '';
-            for (var i = 0; i < parts.length; i++) {
-                if (parts[i].type === 'integer') out += String(parts[i].value);
-            }
-            return out;
-        }
-
         /** @param {any} nextData */
         _update(nextData) {
             var prevData = this._data;
@@ -355,45 +344,6 @@
             var trend = typeof this.trend === 'function'
                 ? this.trend(Number(prevData.value || 0), Number(nextData.value || 0))
                 : Number(this.trend || 0);
-
-            // [EN] Dopisywanie / kasowanie gołej liczby (64223 ↔ 642235): przemapowanie kluczy całkowitych o Δ długości,
-            //      żeby stare cyfry zostały w swoich węzłach (czysty FLIP poziomy bez 15 bębnów STRIP_21),
-            //      a wjeżdżała/znikała wyłącznie ostatnia cyfra po prawej — 100% symetria i 0 zacięć na iOS!
-            var prevIntStr = this._intDigitsStr(prevData);
-            var nextIntStr = this._intDigitsStr(nextData);
-            var isPrefixEdit = !!(
-                animate
-                && nextData._typing
-                && prevIntStr.length > 0 && nextIntStr.length > 0
-                && prevIntStr.length !== nextIntStr.length
-                && (nextIntStr.indexOf(prevIntStr) === 0 || prevIntStr.indexOf(nextIntStr) === 0)
-            );
-            if (isPrefixEdit) {
-                var delta = nextIntStr.length - prevIntStr.length;
-                /** @type {Map<string, NFEntry>} */
-                var remapped = new Map();
-                var selfRemap = this;
-                this._entries.forEach(function (entry, k) {
-                    if (entry.sec === 'integer' && entry.isDigit) {
-                        if (entry.exiting) {
-                            var exKey = 'integer|exit:' + (++selfRemap._exitSeq);
-                            entry.key = exKey;
-                            remapped.set(exKey, entry);
-                            return;
-                        }
-                        var pos = parseInt(k.slice('integer|integer:'.length), 10);
-                        if (isFinite(pos)) {
-                            var newPos = pos + delta;
-                            var nextK = newPos >= 0 ? ('integer|integer:' + newPos) : ('integer|exit:' + (++selfRemap._exitSeq));
-                            entry.key = nextK;
-                            remapped.set(nextK, entry);
-                            return;
-                        }
-                    }
-                    remapped.set(k, entry);
-                });
-                this._entries = remapped;
-            }
 
             /** @type {Array<{ sec: string, parts: NFPart[] }>} */
             var secList = [
@@ -679,7 +629,7 @@
                     anims.push(sAnim);
                 }
             }
-            var enterY = isPrefixEdit ? '0.32em' : ((trend || 1) > 0 ? '0.38em' : '-0.38em');
+            var enterY = (trend || 1) > 0 ? '0.38em' : '-0.38em';
             var opInFast = {
                 duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.42)),
                 easing: safeEasing(oCfg.easing || 'ease-out')
@@ -698,12 +648,7 @@
                 }
             }
             for (var xi = 0; xi < exitingNow.length; xi++) {
-                anims.push(exitingNow[xi].el.animate(
-                    isPrefixEdit
-                        ? [{ opacity: 1, transform: 'translate3d(0,0,0)' }, { opacity: 0, transform: 'translate3d(0,0.32em,0)' }]
-                        : [{ opacity: 1 }, { opacity: 0 }],
-                    opOutTiming
-                ));
+                anims.push(exitingNow[xi].el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
             }
             for (var sci = 0; sci < symbolChanged.length; sci++) {
                 anims.push(symbolChanged[sci].el.animate([{ opacity: 0.25 }, { opacity: 1 }], opInTiming));

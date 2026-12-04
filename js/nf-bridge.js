@@ -500,13 +500,19 @@
             if (curRad !== nextRad) animate = false;
         }
         var dur = applyTiming(nf, el);
-        if (o.typing) data._typing = true;
         if (!createdNow && typeof o.beforeMutate === 'function') data._beforeMutate = o.beforeMutate;
         // [EN] Unslotted light DOM: invisible visually (shadowRoot has no <slot>),
         //      while keeping el.textContent === nextText verbatim for copy/fit/tests.
         nf.textContent = data.valueAsString;
         nf.animated = (!createdNow || seededPrev) && animate;
         nf.data = data;
+        // [EN] Pierwsza cyfra z pustego ekranu ("" → "6"): lekki wjazd na GPU zamiast nagłego pojawienia (bez toczenia od 0).
+        if (createdNow && !seededPrev && o.enterFirst && !_reducedMotion() && typeof nf.animate === 'function') {
+            nf.animate(
+                [{ opacity: 0, transform: 'translate3d(0,0.24em,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
+                { duration: 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', composite: 'replace' }
+            );
+        }
         if (saved && saved.length) animateSiblings(saved, el, dur);
         return dur;
     }

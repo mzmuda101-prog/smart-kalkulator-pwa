@@ -5563,12 +5563,10 @@
             var prevNL = prev.indexOf('\n') >= 0, nextNL = next.indexOf('\n') >= 0;
             var exprFlat = calcExpr ? calcExpr.value.replace(/\s/g, '').replace(/\./g, ',') : '';
             var isFirstBare = !!(exprFlat && exprFlat === nFlow && (!pFlow || pFlow === '0'));
-            var exprNorm = exprFlat.replace(/−/g, '-');
-            var isBareTyping = !!(exprNorm && exprNorm === nFlow.replace(/−/g, '-') && pFlow && pFlow !== '0' && pFlow !== '—' && !prevNL && !nextNL);
             if (pFlow === nFlow && prevNL === nextNL) {
                 if (_flowBase !== null && _resultAnimActive()) return;
             } else {
-                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, prevText: prev, siblings: sibs, fractions: true, typing: isBareTyping, beforeMutate: beforeMutate }) : 0;
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, enterFirst: isFirstBare, prevText: prev, siblings: sibs, fractions: true, beforeMutate: beforeMutate }) : 0;
                 if (nfDur) {
                     _flowBase = isFirstBare ? null : prev;
                     if (!isFirstBare) _markResultAnim(nfDur + 60);
