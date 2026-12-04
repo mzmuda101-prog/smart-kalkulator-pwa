@@ -86,3 +86,75 @@ test('WebKit: panele, isolation:isolate, reduced-motion toast i brak odlotu curs
   expect(hintAfterHide.afterHideTr).toBe(hintAfterHide.shownTr);
   expect(hintAfterHide.afterHideTr).not.toContain('-999');
 });
+
+test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudowy DOM i 0 reflow w locie', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS && !!document.querySelector('.calc-keys-toggle'));
+  await page.locator('.calc-keys-toggle:visible').first().tap();
+  await page.waitForSelector('#calcGrid .calc-kb-tabs-active');
+  await page.waitForTimeout(80);
+
+  await page.evaluate(() => {
+    window.__wzAdded = 0;
+    window.__wzRemoved = 0;
+    window.__wzCardMut = 0;
+    new MutationObserver((list) => {
+      for (const m of list) { window.__wzAdded += m.addedNodes.length; window.__wzRemoved += m.removedNodes.length; }
+    }).observe(document.getElementById('calcGrid'), { childList: true, subtree: true });
+    const card = document.querySelector('#panel-calculator .card');
+    if (card) new MutationObserver((list) => { window.__wzCardMut += list.length; })
+      .observe(card, { attributes: true, attributeFilter: ['style'] });
+  });
+
+  const clipStart = await page.evaluate(() => getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath);
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').tap();
+  await page.waitForTimeout(65);
+  const mid = await page.evaluate(() => {
+    const pages = Array.from(document.querySelectorAll('.calc-kb-page'));
+    return {
+      clipPath: getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath,
+      leaving: pages.filter((p) => p.classList.contains('is-leaving')).length,
+      active: pages.filter((p) => p.classList.contains('calc-kb-keys')).length,
+      added: window.__wzAdded,
+      removed: window.__wzRemoved,
+      cardMut: window.__wzCardMut,
+    };
+  });
+  await page.waitForTimeout(260);
+  const clipEnd = await page.evaluate(() => getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath);
+  expect(mid.clipPath).not.toBe(clipStart);
+  expect(mid.clipPath).not.toBe(clipEnd);
+  expect(mid.leaving).toBe(1);
+  expect(mid.active).toBe(1);
+  expect(mid.added).toBe(0);
+  expect(mid.removed).toBe(0);
+  expect(mid.cardMut).toBe(0);
+
+  // Szybkie przerywanie w locie nie zostawia przyklejonych warstw ani is-leaving
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="calc"]').tap();
+  await page.waitForTimeout(50);
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="fn"]').tap();
+  await page.waitForTimeout(50);
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="basic"]').tap();
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => {
+    const pages = Array.from(document.querySelectorAll('.calc-kb-page'));
+    return {
+      activePage: pages.find((p) => p.classList.contains('calc-kb-keys'))?.dataset.kbPage,
+      leaving: pages.filter((p) => p.classList.contains('is-leaving')).length,
+      willChangeStuck: pages.filter((p) => p.style.willChange !== '').length,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      added: window.__wzAdded,
+      removed: window.__wzRemoved,
+    };
+  });
+  expect(after).toEqual({ activePage: 'basic', leaving: 0, willChangeStuck: 0, overflow: false, added: 0, removed: 0 });
+
+  // Tryb ciemny: napis pod spodem pozostaje czytelny (nie ciemnieje przed dojazdem pigułki)
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+  const darkColors = await page.evaluate(() => ({
+    tab: getComputedStyle(document.querySelector('.calc-kb-tab.is-active')).color,
+    pill: getComputedStyle(document.querySelector('.calc-kb-tabs-active')).color,
+  }));
+  expect(darkColors.tab).not.toBe(darkColors.pill);
+});

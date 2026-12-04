@@ -1907,7 +1907,9 @@
         }
         function _fkKeyAt(btn) { // [EN] widok klawisza: klawisz zmiennej zależy od pola (lim n→… → n)
             var FK = window.MATM0_FKEYS, pages = FK && FK.PAGES;
-            var raw = pages && pages[_fkTab] ? pages[_fkTab][+btn.dataset.fk] : null;
+            var host = btn && btn.closest ? btn.closest('[data-kb-page]') : null;
+            var tabId = (host && host.dataset.kbPage) || _fkTab;
+            var raw = pages && pages[tabId] ? pages[tabId][+btn.dataset.fk] : null;
             return raw ? FK.view(raw, calcExpr ? calcExpr.value : '') : null;
         }
         function _fkFillKey(b, k) { // [EN] napis, hybrydowy cornerHint (mini-znak albo kropka) i aria
@@ -1935,12 +1937,12 @@
             if (k.alts && k.alts.length) aria += '; przytrzymaj: ' + k.alts.map(function(a) { return a.aria || a.label; }).join(', ');
             b.setAttribute('aria-label', aria);
         }
-        function _fkRefreshVar() { // [EN] po każdej zmianie pola: klawisz zmiennej pokazuje literę z granicy
+        function _fkRefreshVar() { // [EN] po każdej zmianie pola: klawisz zmiennej pokazuje literę z granicy (wszystkie pre-mounted strony)
             if (_fkPage === 'calc' || !calcGrid) return;
-            var b = calcGrid.querySelector('.calc-btn[data-var]');
-            if (!b) return;
-            var k = _fkKeyAt(b);
-            if (k && b.dataset.var !== k.label) { b.dataset.var = k.label; _fkFillKey(b, k); }
+            calcGrid.querySelectorAll('.calc-btn[data-var]').forEach(function(b) {
+                var k = _fkKeyAt(b);
+                if (k && b.dataset.var !== k.label) { b.dataset.var = k.label; _fkFillKey(b, k); }
+            });
         }
         function _fkMakeSvg(id) {
             var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1951,27 +1953,47 @@
             svg.appendChild(use);
             return svg;
         }
-        var _fkKeysAnim = null;
+        var _fkPageAnims = [];
+        var _fkAnimGen = 0;
+        function _fkStopPageAnims() {
+            _fkAnimGen++;
+            while (_fkPageAnims.length) {
+                var a = _fkPageAnims.pop();
+                try { a.cancel(); } catch (_) {}
+            }
+            if (!calcGrid) return;
+            calcGrid.querySelectorAll('.calc-kb-page').forEach(function(pg) {
+                pg.classList.remove('is-leaving');
+                pg.style.willChange = '';
+            });
+        }
+        function _fkTabClip(idx, count) {
+            var n = count || 4;
+            var pct = 100 / n;
+            var rIdx = (n - 1) - idx;
+            return 'inset(0px calc(' + (rIdx * pct) + '% + ' + rIdx + 'px) 0px calc(' + (idx * pct) + '% + ' + idx + 'px) round 9px)';
+        }
         function _renderFkTabKeys(tabId, opts) {
             var FK = window.MATM0_FKEYS;
             if (!FK || !calcGrid) return;
-            var prevIdx = FK.TABS.findIndex(function(t) { return t.id === _fkTab; });
+            var prevTab = _fkTab;
+            var prevIdx = FK.TABS.findIndex(function(t) { return t.id === prevTab; });
             var nextIdx = FK.TABS.findIndex(function(t) { return t.id === tabId; });
             if (nextIdx < 0) nextIdx = 0;
             var tabDef = FK.TABS[nextIdx];
             var animate = !(opts && opts.animate === false) && prevIdx >= 0 && prevIdx !== nextIdx;
             _fkTab = tabDef.id;
-            var keys = FK.PAGES[_fkTab];
-            var pill = calcGrid.querySelector('.calc-kb-tab-pill');
-            if (pill) {
-                var targetTr = nextIdx ? ('translate3d(calc(' + nextIdx + ' * (100% + 4px)),0,0)') : 'translate3d(0,0,0)';
+            _fkStopPageAnims();
+            var activeLayer = calcGrid.querySelector('.calc-kb-tabs-active');
+            if (activeLayer) {
+                var targetClip = _fkTabClip(nextIdx, FK.TABS.length);
                 if (!animate) {
-                    pill.style.transition = 'none';
-                    pill.style.transform = targetTr;
-                    void pill.offsetWidth;
-                    pill.style.transition = '';
+                    activeLayer.style.transition = 'none';
+                    activeLayer.style.clipPath = targetClip;
+                    void activeLayer.offsetWidth;
+                    activeLayer.style.transition = '';
                 } else {
-                    pill.style.transform = targetTr;
+                    activeLayer.style.clipPath = targetClip;
                 }
             }
             calcGrid.querySelectorAll('.calc-kb-tab').forEach(function(el) {
@@ -1980,36 +2002,57 @@
                 el.setAttribute('aria-selected', on ? 'true' : 'false');
                 el.tabIndex = on ? 0 : -1;
             });
-            var box = calcGrid.querySelector('.calc-kb-keys');
-            if (!box || !keys) return;
-            box.classList.toggle('calc-kb-keys--cols-6', tabDef.cols === 6);
-            box.classList.toggle('calc-kb-keys--cols-5', tabDef.cols === 5);
-            box.replaceChildren();
-            keys.forEach(function(raw, i) {
-                var k = FK.view(raw, calcExpr ? calcExpr.value : '');
-                var b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'calc-btn ' + (k.cls === 'word'
-                    ? 'calc-btn--fn calc-btn--word' + (k.label.length > 5 ? ' calc-btn--long' : '')
-                    : 'calc-btn--' + (k.cls || 'fn'));
-                b.dataset.fk = String(i);
-                if (raw.var) b.dataset.var = k.label;
-                _fkFillKey(b, k);
-                box.appendChild(b);
+            var prevPage = null;
+            var nextPage = null;
+            calcGrid.querySelectorAll('.calc-kb-page').forEach(function(pg) {
+                var id = pg.dataset.kbPage;
+                var on = id === _fkTab;
+                if (id === prevTab) prevPage = pg;
+                if (on) nextPage = pg;
+                pg.classList.toggle('calc-kb-keys', on);
+                pg.setAttribute('aria-hidden', on ? 'false' : 'true');
+                if ('inert' in pg) pg.inert = !on;
             });
-            if (animate && typeof box.animate === 'function') {
-                if (_fkKeysAnim) { try { _fkKeysAnim.cancel(); } catch (_) {} _fkKeysAnim = null; }
-                var reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-                    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (animate && nextPage && typeof nextPage.animate === 'function') {
+                var gen = _fkAnimGen;
+                var reduced = _isReducedMotion();
                 var dir = nextIdx > prevIdx ? 1 : -1;
-                _fkKeysAnim = reduced
-                    ? box.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 100, easing: 'ease-out', composite: 'replace' })
-                    : box.animate(
-                        [{ transform: 'translate3d(' + (dir * 34) + 'px,0,0)', opacity: 0.6 }, { transform: 'translate3d(0,0,0)', opacity: 1 }],
-                        { duration: 250, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', composite: 'replace' }
-                    );
+                if (prevPage && prevPage !== nextPage && typeof prevPage.animate === 'function') {
+                    prevPage.classList.add('is-leaving');
+                    prevPage.style.willChange = reduced ? 'opacity' : 'transform, opacity';
+                    var outKf = reduced
+                        ? [{ opacity: 1 }, { opacity: 0 }]
+                        : [{ transform: 'translate3d(0,0,0)', opacity: 1 }, { transform: 'translate3d(' + (-dir * 16) + 'px,0,0)', opacity: 0 }];
+                    var outAnim = prevPage.animate(outKf, {
+                        duration: reduced ? 70 : 140,
+                        easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+                        fill: 'forwards',
+                        composite: 'replace'
+                    });
+                    _fkPageAnims.push(outAnim);
+                    var finishOut = function() {
+                        if (gen !== _fkAnimGen) return;
+                        prevPage.classList.remove('is-leaving');
+                        prevPage.style.willChange = '';
+                        try { outAnim.cancel(); } catch (_) {}
+                    };
+                    outAnim.onfinish = finishOut;
+                    outAnim.oncancel = function() { prevPage.style.willChange = ''; };
+                }
+                nextPage.style.willChange = reduced ? 'opacity' : 'transform, opacity';
+                var inKf = reduced
+                    ? [{ opacity: 0 }, { opacity: 1 }]
+                    : [{ transform: 'translate3d(' + (dir * 16) + 'px,0,0)', opacity: 0 }, { transform: 'translate3d(0,0,0)', opacity: 1 }];
+                var inAnim = nextPage.animate(inKf, {
+                    duration: reduced ? 90 : 220,
+                    easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+                    composite: 'replace'
+                });
+                _fkPageAnims.push(inAnim);
+                inAnim.onfinish = function() { if (gen === _fkAnimGen) nextPage.style.willChange = ''; };
+                inAnim.oncancel = function() { nextPage.style.willChange = ''; };
             }
-            requestAnimationFrame(function() { fitCalcLayout(); });
+            _fkRefreshVar();
         }
         function renderCalcKeys(page) {
             if (!calcGrid) return;
@@ -2046,10 +2089,9 @@
             tabBar.className = 'calc-kb-tabs';
             tabBar.setAttribute('role', 'tablist');
             tabBar.setAttribute('aria-label', 'Kategorie klawiatury matematycznej');
-            var tabPill = document.createElement('span');
-            tabPill.className = 'calc-kb-tab-pill';
-            tabPill.setAttribute('aria-hidden', 'true');
-            tabBar.appendChild(tabPill);
+            var activeLayer = document.createElement('div');
+            activeLayer.className = 'calc-kb-tabs-active';
+            activeLayer.setAttribute('aria-hidden', 'true');
             FK.TABS.forEach(function(t) {
                 var b = document.createElement('button');
                 b.type = 'button';
@@ -2059,13 +2101,40 @@
                 b.textContent = t.label;
                 b.setAttribute('aria-label', t.aria);
                 tabBar.appendChild(b);
+                var copy = document.createElement('span');
+                copy.className = 'calc-kb-tab-copy';
+                copy.textContent = t.label;
+                activeLayer.appendChild(copy);
             });
-            var keysBox = document.createElement('div');
-            keysBox.className = 'calc-kb-keys';
+            tabBar.appendChild(activeLayer);
+            // [EN] Pre-mount wszystkich 4 stron klawiatury Wzory raz w jednej komórce grid (0 DOM/reflow przy zmianie zakładki)
+            var viewport = document.createElement('div');
+            viewport.className = 'calc-kb-viewport';
+            var exprVal = calcExpr ? calcExpr.value : '';
+            FK.TABS.forEach(function(t) {
+                var pg = document.createElement('div');
+                pg.className = 'calc-kb-page ' + (t.cols === 6 ? 'calc-kb-page--cols-6' : 'calc-kb-page--cols-5');
+                pg.dataset.kbPage = t.id;
+                var keys = FK.PAGES[t.id] || [];
+                keys.forEach(function(raw, i) {
+                    var k = FK.view(raw, exprVal);
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'calc-btn ' + (k.cls === 'word'
+                        ? 'calc-btn--fn calc-btn--word' + (k.label.length > 5 ? ' calc-btn--long' : '')
+                        : 'calc-btn--' + (k.cls || 'fn'));
+                    b.dataset.fk = String(i);
+                    if (raw.var) b.dataset.var = k.label;
+                    _fkFillKey(b, k);
+                    pg.appendChild(b);
+                });
+                viewport.appendChild(pg);
+            });
             calcGrid.appendChild(utilBar);
             calcGrid.appendChild(tabBar);
-            calcGrid.appendChild(keysBox);
+            calcGrid.appendChild(viewport);
             _renderFkTabKeys(_fkTab, { animate: false });
+            requestAnimationFrame(function() { fitCalcLayout(); });
         }
         function _fkDo(k, opts) {
             if (!k || !calcExpr) return;
