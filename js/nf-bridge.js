@@ -250,7 +250,7 @@
     }
 
     function _createFlow(el) {
-        var nf = document.createElement('number-flow');
+        var nf = /** @type {any} */ (document.createElement('number-flow')); // [EN] własny element (number-flow) z polami spoza HTMLElement
         nf.respectMotionPreference = true;
         if (el.id === 'calcResult' || el.id === 'npTotalVal') nf.willChange = true;
         nf.animated = false;

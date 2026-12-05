@@ -282,6 +282,16 @@
         // przerywa wczytania notatek i ustawień. Surową wartość odkładamy do
         // „<klucz>_corrupt_<czas>”, bo kolejny zapis nadpisałby ją wartością domyślną.
         var _storageCorruptKeys = [];
+        // Najwyżej `keep` najnowszych kopii uszkodzonego klucza — starsze zjadałyby miejsce notatkom (audyt 2026-12-05).
+        function _pruneCorrupt(key, keep) {
+            var mine = [];
+            for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (k && k.indexOf(key + '_corrupt_') === 0) mine.push(k);
+            }
+            mine.sort(function(a, b) { return Number(b.slice(key.length + 9)) - Number(a.slice(key.length + 9)); });
+            mine.slice(keep).forEach(function(k) { localStorage.removeItem(k); });
+        }
         function _loadStoredJSON(key, apply, onFail) {
             var raw = null;
             try { raw = localStorage.getItem(key); } catch (e) { return; }
@@ -289,7 +299,7 @@
             try {
                 apply(JSON.parse(raw));
             } catch (e) {
-                try { localStorage.setItem(key + '_corrupt_' + Date.now(), raw); } catch (e2) {}
+                try { _pruneCorrupt(key, 2); localStorage.setItem(key + '_corrupt_' + Date.now(), raw); } catch (e2) {}
                 _storageCorruptKeys.push(key);
                 if (onFail) onFail();
             }
@@ -8534,7 +8544,7 @@
                     { syntax: 'sin cos tan sqrt abs log ln exp', command: 'f(x)=sqrt(abs(x))', description: 'obslugiwane funkcje w wykresach.', terms: ['sin cos tan sqrt abs log ln exp'] },
                     { syntax: 'asin acos atan sinh cosh tanh cot csc', command: 'f(x)=asin(x)', description: 'odwrotna i hiperboliczna trygonometria w wykresach.', terms: ['asin acos atan sinh cosh tanh'] },
                     { syntax: 'floor ceil round', command: 'f(x)=floor(x)', description: 'zaokraglenia.', terms: ['floor ceil round'] },
-                    { syntax: 'pi / π / e', command: 'f(x)=sin(pi*x)', description: 'stale matematyczne.', terms: ['pi'] },
+                    { syntax: 'pi / π / e / φ', command: 'f(x)=sin(pi*x)', description: 'stale matematyczne.', terms: ['pi'] },
                     { syntax: 'punkt=x;y', command: 'punkt={Xp};{Yp} | opis=A', description: 'punkt 2D.', terms: ['punkt=x;y'] },
                     { syntax: 'rect=WxH / prostokat=WxH', command: 'prostokat={W}x{H}', description: 'prostokat 2D.', terms: ['prostokat=WxH'] },
                     { syntax: 'okrąg=R / circle=R', command: 'okrąg={R}', description: 'okrag.', terms: ['okrąg=R'] },
@@ -12513,14 +12523,23 @@
             try { hist = JSON.parse(obj.data[STORAGE_KEYS.history] || '[]').length; } catch (e) {}
             return { backup: obj, notes: notes, history: hist };
         }
+        // Wszystko albo nic: gdy zapis jednego klucza się nie uda (brak miejsca), wracają stare dane i leci błąd —
+        // inaczej historia byłaby z kopii, a notatki stare, przy komunikacie „Wczytano” (audyt 2026-12-05).
         function restoreBackup(backup) {
-            _npPersistFrozen = true;
-            BACKUP_KEYS.forEach(function(k) {
-                try {
+            var old = {};
+            BACKUP_KEYS.forEach(function(k) { try { old[k] = localStorage.getItem(k); } catch (e) { old[k] = null; } });
+            try {
+                BACKUP_KEYS.forEach(function(k) {
                     if (Object.prototype.hasOwnProperty.call(backup.data, k)) localStorage.setItem(k, backup.data[k]);
                     else localStorage.removeItem(k);
-                } catch (e) {}
-            });
+                });
+            } catch (e) {
+                BACKUP_KEYS.forEach(function(k) {
+                    try { if (old[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, old[k]); } catch (e2) {}
+                });
+                throw new Error('Za mało miejsca w przeglądarce — kopia nie została wczytana, dane bez zmian.');
+            }
+            _npPersistFrozen = true;
         }
         function _backupFilename() {
             var d = new Date();
@@ -12567,7 +12586,8 @@
             if (no) no.addEventListener('click', hideConfirm);
             if (yes) yes.addEventListener('click', function() {
                 if (!pending) return;
-                restoreBackup(pending);
+                try { restoreBackup(pending); }
+                catch (err) { hideConfirm(); showToast(err.message, 'error'); return; }
                 hideConfirm();
                 showToast('Wczytano kopię — przeładowuję', 'success');
                 setTimeout(function() { location.reload(); }, 600);
@@ -17761,6 +17781,9 @@
                 { expr: 'nwd(12, 18)', value: 6 },
                 // klawiatura „Wzory” (etap 2a): polskie nazwy funkcji, |x|, n!, log o podstawie, sin²x, mod
                 { expr: 'tg(pi/4)', value: 1, tol: 1e-9 },
+                { expr: 'φ^2 - φ', value: 1, tol: 1e-12 },        // złota liczba (wykład AIE): φ² = φ + 1
+                { expr: '2phi', value: 3.2360679775, tol: 1e-9 },
+                { expr: 'π²', value: 9.8696044011, tol: 1e-9 },     // indeks górny po π/φ to potęga
                 { expr: 'ctg(pi/4)', value: 1, tol: 1e-9 },
                 { expr: 'arctg(1)', value: 45, tol: 1e-9 },     // domyślnie stopnie (decyzja 2026-11-24)
                 { expr: 'arcsin(1)', value: 90, tol: 1e-9 },

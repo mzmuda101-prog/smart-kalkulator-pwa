@@ -3,5 +3,6 @@
 // gdy jakiś moduł dostanie typy, dopisz go tu konkretnie.
 interface Window { [key: string]: any }
 declare var XLSX: any;
+declare var Decimal: any; // js/vendor/decimal.js (w Node: pakiet decimal.js)
 declare var JSZip: any;
 declare var LanguageModel: any;

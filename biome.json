@@ -8,10 +8,15 @@
 			"js/**/*.js",
 			"!js/vendor",
 			"sw.js"
-		]
+		],
+		"maxSize": 3145728
 	},
-	"formatter": { "enabled": false },
-	"assist": { "enabled": false },
+	"formatter": {
+		"enabled": false
+	},
+	"assist": {
+		"enabled": false
+	},
 	"linter": {
 		"rules": {
 			"preset": "none",
@@ -37,5 +42,10 @@
 				"noShadowRestrictedNames": "error"
 			}
 		}
+	},
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
 	}
 }

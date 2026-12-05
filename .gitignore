@@ -79,3 +79,9 @@ scripts/steps-check/.venv/
 scripts/steps-check/steps.json
 scripts/steps-check/kroki-uczen*.json
 .superpowers/
+
+# śmieci po debugowaniu i zrzuty — nigdy do publicznego repo (audyt 2026-12-05)
+tmp/
+test-screenshots/
+.playwright-mcp/
+.worktrees/

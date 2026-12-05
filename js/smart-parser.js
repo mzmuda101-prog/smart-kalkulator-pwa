@@ -2330,7 +2330,7 @@
         // cos²(x) = (cos x)² — przed regułą jednostek (m² → m2), która zrobiłaby z tego „cos2(x)”
         out = out.replace(/\b(sin|cos|tg|tan|ctg|cot)([\u00b2\u00b3])(?=\s*\()/g, function (_, f, s) { return f + '^' + (s === '\u00b2' ? 2 : 3); });
         out = out.replace(/([A-Za-zÀ-ſ])\u00b2/g, '$12').replace(/([A-Za-zÀ-ſ])\u00b3/g, '$13');
-        out = out.replace(/(\d)\s*\u00b2/g, '$1^2').replace(/(\d)\s*\u00b3/g, '$1^3');
+        out = out.replace(/([\dπφ])\s*\u00b2/g, '$1^2').replace(/([\dπφ])\s*\u00b3/g, '$1^3'); // [EN] także π², φ³
         var m = out.match(/^(.*\S)\s*\(([^()]*)\)\s*$/);
         if (m) {
             var inner = String(m[2]).trim().replace(/,\s*(?:jutro|wczoraj|[+-]?\d+\s*dni)$/i, ''); // „(Tokio, jutro)”

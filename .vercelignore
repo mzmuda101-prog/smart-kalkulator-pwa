@@ -1,0 +1,13 @@
+# Na stronę idzie tylko aplikacja: bez testów, narzędzi, dokumentacji i śmieci (audyt 2026-12-05)
+tmp/
+test/
+test-results/
+test-screenshots/
+playwright-report/
+scripts/
+docs/
+mockups/
+.worktrees/
+.playwright-mcp/
+.superpowers/
+*.md

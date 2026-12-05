@@ -6,7 +6,7 @@
     // Reguła: [wzorzec etykiety, zdanie | (krok, tytuł) => zdanie, tytuł zadania (opcjonalnie)].
     // Kawałki między $…$ to LaTeX (rysowane jak na kartce). Kroki-stwierdzenia (Wynik, Równanie…) — bez zdania.
 
-    /** @typedef {{label: string, math: string, formula?: {id: string}}} Step */
+    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string}, snake?: any, horner?: any, parabola?: any, trig?: any, dens?: any, outer?: any, partsU?: any}} Step */
     // [EN] sprzężenie = ten sam nawias z przeciwnym znakiem (raz suma, raz różnica); powód zależy od celu granicy
     // [EN] bez powtarzania wzoru — wzór jest w dymku pod kolorowym fragmentem (bez dubli)
     // [EN] przy kroku z dymkiem: zdanie mówi o tym zadaniu, dymek o regule (test/step-why.js pilnuje dubli)

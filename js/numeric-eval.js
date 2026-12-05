@@ -115,7 +115,7 @@
 
     function compileGraphExpression(raw) {
         var expr = stripFunctionPrefix(raw).toLowerCase();
-        expr = expr.replace(/π/g, 'pi');
+        expr = expr.replace(/π/g, 'pi').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
         // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), |x|, mod — przed mnożeniem domyślnym

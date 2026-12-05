@@ -104,8 +104,9 @@
         return chain.filter(function (t, i) { return !i || t !== chain[i - 1]; }).join(' = ');
     }
     function coefText(abs, ctx) { var t = fmt(abs, ctx); return /\//.test(t) ? '(' + t + ')' : t; } // [EN] (1/2)x, nie 1/2x
-    function fmtApprox(v) {
-        var s = String(parseFloat(v.toPrecision(6))).replace('.', ',');
+    function fmtApprox(v) { // [EN] 6 cyfr znaczących, ale bez gubienia cyfr całości (kwoty: 1061836,55, nie 1061840)
+        var a = Math.abs(v), digits = a >= 1 ? Math.floor(Math.log10(a)) + 1 : 0;
+        var s = String(parseFloat(v.toPrecision(Math.min(15, Math.max(6, digits + 2))))).replace('.', ',');
         return s.charAt(0) === '-' ? '−' + s.slice(1) : s;
     }
 

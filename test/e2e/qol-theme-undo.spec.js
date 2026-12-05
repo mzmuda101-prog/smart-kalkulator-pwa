@@ -408,3 +408,41 @@ test('toast: zmiana komunikatu na widocznym dymku płynnie zmienia szerokość i
   await page.waitForTimeout(350);
   expect(await toast.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
 });
+
+// ── audyt 2026-12-05 — wczytanie kopii wszystko albo nic ──
+test('kopia zapasowa: brak miejsca przy wczytaniu — błąd, stare dane zostają', async ({ page }, testInfo) => {
+  await NP.waitAppReady(page);
+  await page.locator('#settingsBtn').click();
+  const file = testInfo.outputPath('kopia-duza.json');
+  require('fs').writeFileSync(file, JSON.stringify({ app: 'smart-kalkulator', createdAt: Date.now(), data: {
+    matm0_notepads: JSON.stringify({ notes: [{ id: 'n', text: 'z kopii', updatedAt: 1 }], currentId: 'n' }),
+    matm0_calc_history: JSON.stringify([{ expr: 'z kopii', result: '1' }]),
+  } }));
+  await page.evaluate(() => {
+    localStorage.setItem('matm0_notepads', JSON.stringify({ notes: [{ id: 'x', text: 'stare', updatedAt: 1 }], currentId: 'x' }));
+    localStorage.setItem('matm0_calc_history', '[]');
+  });
+  await page.locator('#settingsBackupFile').setInputFiles(file);
+  await expect(page.locator('#settingsBackupConfirm')).toBeVisible();
+  await page.evaluate(() => { // pełna pamięć: zapis notatek z kopii się nie mieści
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'matm0_notepads' && String(v).includes('z kopii')) throw new DOMException('full', 'QuotaExceededError'); return orig.call(this, k, v); };
+  });
+  await page.locator('#settingsBackupConfirmYes').click();
+  await expect(page.locator('#toast.show')).toContainText('kopia nie została wczytana');
+  const st = await page.evaluate(() => ({ notes: JSON.parse(localStorage.getItem('matm0_notepads')).notes.map((n) => n.text), hist: localStorage.getItem('matm0_calc_history') }));
+  expect(st).toEqual({ notes: ['stare'], hist: '[]' });
+});
+
+test('start: najwyżej 3 kopie uszkodzonego klucza (starsze sprzątnięte)', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    for (let i = 1; i <= 4; i++) localStorage.setItem('matm0_calc_history_corrupt_' + i, 'stara ' + i);
+    localStorage.setItem('matm0_calc_history', '{zepsute');
+  });
+  await NP.waitAppReady(page);
+  const left = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('matm0_calc_history_corrupt_') === 0)
+    .map((k) => localStorage.getItem(k)).sort());
+  expect(left).toEqual(['stara 3', 'stara 4', '{zepsute'].sort());
+});

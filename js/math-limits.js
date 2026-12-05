@@ -169,7 +169,7 @@
      * @param {any} e wyrażenie MATM0_CALC
      * @param {string} v zmienna
      * @param {{at: number|'inf'|'-inf', side: number}} target
-     * @returns {{kind:'num', value:number, err:number}|{kind:'inf', sign:number}|{kind:'sides', left:any, right:any}|null}
+     * @returns {{kind: string, value?: number, err?: number, sign?: number, left?: any, right?: any} | null} kind: 'num' | 'inf' | 'sides'
      */
     function numericLimit(e, v, target) {
         return limitBy(function (x) { var env = {}; env[v] = x; return evalDec(e, env); }, target);
@@ -283,11 +283,6 @@
     }
     function userLim(d, e) { // [EN] węzeł, którego nie umiemy wypisać → zapis silnika
         try { return limHead(d.v, d.target) + astText(K.parse(d.src), 2); } catch (x) { return limOf(d.v, d.target, e); }
-    }
-    function approxText(v) { // [EN] 6 cyfr znaczących, ale bez gubienia cyfr całości (kwoty: 1061836,55, nie 1061840)
-        var a = Math.abs(v), digits = a >= 1 ? Math.floor(Math.log10(a)) + 1 : 0;
-        var s = String(parseFloat(v.toPrecision(Math.min(15, Math.max(6, digits + 2))))).replace('.', ',');
-        return s.charAt(0) === '-' ? '−' + s.slice(1) : s;
     }
     function formatAnswer(ans) {
         if (ans.kind === 'inf') return { text: ans.sign > 0 ? '+∞' : '−∞', value: ans.sign > 0 ? Infinity : -Infinity };
@@ -687,6 +682,7 @@
         return out;
     }
     var _noConstInf = false; // [EN] true: wariant bez skrótu [c/∞] = 0 (dawne zakończenie)
+    /** @type {any[]} reguły różnych kształtów; RULES.push dokłada dalsze */
     var RULES = [
         { // [EN] bez zmiennej: granica stałej to ta stała
             name: 'constant',
@@ -727,13 +723,19 @@
                 return C.hasVar(f.D, v) && !C.hasVar(f.N, v);
             },
             apply: function (e, v, t, log) {
-                var f = splitFraction(e), lb = numericLimit(f.D, v, t);
-                if (!lb || lb.kind !== 'inf') throw new NotSupported();
-                line(log, 'Podstawiamy ' + v + ' → ' + targetText(t), limHead(v, t) + C.show(e) + ' = [' + C.show(f.N) + '/' + (lb.sign < 0 ? '(−∞)' : '∞') + '] = 0');
+                var f = splitFraction(e), m = constOverInfMath(v, t, C.show(e), C.show(f.N), f.D);
+                if (!m) throw new NotSupported();
+                line(log, 'Podstawiamy ' + v + ' → ' + targetText(t), m);
                 return { kind: 'num', e: [] };
             }
         }
     ];
+    // [EN] „lim … = [c/∞] = 0” — jeden zapis dla reguły constOverInf i dla quickPlug; null, gdy mianownik nie ucieka do ±∞
+    function constOverInfMath(v, t, exprTxt, cTxt, D) {
+        var lb = numericLimit(D, v, t);
+        if (!lb || lb.kind !== 'inf') return null;
+        return limHead(v, t) + exprTxt + ' = [' + cTxt + '/' + (lb.sign < 0 ? '(−∞)' : '∞') + '] = 0';
+    }
     // ── Rozbiór na licznik i mianownik ─────────────────────────────────
     function splitFraction(e) {
         if (e.length !== 1) return { N: e, D: C.num(ONE) };
@@ -2361,13 +2363,10 @@
         // [EN] cały ułamek to „stała / coś → ±∞” (ciąg wzorcowy z wykładu): [c/∞] = 0 zamiast „1/n → 0: 0 = 0”
         var core = ast.k === 'neg' ? ast.a : ast;
         if (core.k === 'div' && !astHasVar(core.a, d.v)) {
-            var lb = numericLimit(C.fromAst(core.b), d.v, d.target);
-            if (lb && lb.kind === 'inf') {
-                var cTxt = astText(core.a), negC = ast.k === 'neg';
-                var c = negC ? (/^[\d,.]+$|^√\d+$/.test(cTxt) ? '−' + cTxt : '−(' + cTxt + ')') : cTxt;
-                return { label: 'Podstawiamy ' + d.v + ' → ' + targetText(d.target),
-                    math: limHead(d.v, d.target) + astText(ast) + ' = [' + c + '/' + (lb.sign < 0 ? '(−∞)' : '∞') + '] = 0' };
-            }
+            var cTxt = astText(core.a);
+            var c = ast.k === 'neg' ? (/^[\d,.]+$|^√\d+$/.test(cTxt) ? '−' + cTxt : '−(' + cTxt + ')') : cTxt;
+            var m = constOverInfMath(d.v, d.target, astText(ast), c, C.fromAst(core.b));
+            if (m) return { label: 'Podstawiamy ' + d.v + ' → ' + targetText(d.target), math: m };
         }
         return { label: 'Podstawiamy ' + d.v + ' → ' + targetText(d.target), math: hits.join(', ') + ':  ' + astText(sub) + ' = ' + formatAnswer(ans).text };
     }
@@ -2719,7 +2718,7 @@
         }
         // [EN] e², 1000000e^(3/50): przybliżenie w kroku „Wynik”, jak na wykładzie (K·e^0,06 ≈ 1 061 836,55)
         if (/[eπ√]/.test(out.text) && !/[a-df-zA-Zą-ž]/.test(out.text) && typeof out.value === 'number' && isFinite(out.value) && (Math.abs(out.value) >= 1e-4 && Math.abs(out.value) < 1e15)) { // [EN] bez zapisu „e-14”
-            var approx = ' ≈ ' + approxText(out.value);
+            var approx = ' ≈ ' + K.fmtApprox(out.value);
             [steps].concat((res.explain.methods || []).map(function (m) { return m.steps; })).forEach(function (st) {
                 var w = st[st.length - 1];
                 if (w && w.label === 'Wynik' && w.math.slice(-out.text.length) === out.text) w.math += approx;
