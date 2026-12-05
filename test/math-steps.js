@@ -642,6 +642,16 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('ciąg geometryczny 3; 6; 12; 24', T('ciąg 3; 6; 12; 24') === 'aₙ = 3 · 2^(n − 1), kolejny: 48', T('ciąg 3; 6; 12; 24'));
     ok('ciąg kwadratowy 1; 4; 9; 16', T('ciąg 1; 4; 9; 16') === 'aₙ = n², kolejny: 25', T('ciąg 1; 4; 9; 16'));
     ok('ciąg Fibonacciego 1; 1; 2; 3; 5', T('ciąg 1; 1; 2; 3; 5') === 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 8', T('ciąg 1; 1; 2; 3; 5'));
+    // wykład AIE: monotoniczność (znak aₙ₊₁ − aₙ), ograniczoność, ciąg z ułamków, liczby pierwsze, φ
+    { const r = S.run('monotoniczność (2n+5)/(3n+1)'), all = r.explain.steps.map(x => x.math).join('\n');
+      ok('AIE: (2n+5)/(3n+1) malejący, różnica −13/((3n + 4)(3n + 1))', r.text.startsWith('ciąg malejący') && all.includes('= −13/((3n + 4)(3n + 1))'), all); }
+    ok('AIE: n/(2n+1) rosnący (bez modułu granic)', T('ograniczoność n/(2n+1)') === 'ciąg rosnący', T('ograniczoność n/(2n+1)'));
+    ok('monotoniczność n² − 5n: rosnący od n = 3', T('monotoniczność n^2-5n') === 'ciąg rosnący od n = 3', T('monotoniczność n^2-5n'));
+    ok('monotoniczność (n−10)²: rosnący od n = 10', T('monotoniczność (n-10)^2') === 'ciąg rosnący od n = 10', T('monotoniczność (n-10)^2'));
+    ok('monotoniczność: mianownik zero dla n = 3 → nie zgaduje', /Jeszcze tego nie/.test(T('monotoniczność 1/(n-3)') || ''), T('monotoniczność 1/(n-3)'));
+    ok('AIE: ciąg 3/2; 4/3; 5/4; 6/5', T('ciąg 3/2; 4/3; 5/4; 6/5') === 'aₙ = (n + 2)/(n + 1), kolejny: 7/6', T('ciąg 3/2; 4/3; 5/4; 6/5'));
+    ok('AIE: liczby pierwsze 2; 3; 5; 7; 11', T('ciąg 2; 3; 5; 7; 11') === 'kolejne liczby pierwsze, kolejny: 13', T('ciąg 2; 3; 5; 7; 11'));
+    ok('AIE: Fibonacci z φ', S.run('ciąg 1; 1; 2; 3; 5').explain.steps.some(x => /φ = \(1 \+ √5\)\/2/.test(x.math)));
     ok('ciąg bez reguły 1; 2; 4; 9 → nie zgaduje', /Jeszcze tego nie/.test(T('ciąg 1; 2; 4; 9') || ''), T('ciąg 1; 2; 4; 9'));
 }
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);

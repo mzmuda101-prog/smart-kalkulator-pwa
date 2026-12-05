@@ -747,6 +747,16 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('2a-2: bez „Upraszczamy” po sprzężeniu', !['lim x→5 (x-5)/(3-sqrt(x+4))', 'lim n→∞ 1/(sqrt(n+sqrt(n))-sqrt(n-1))'].some(q => st(q).some(x => x.label === 'Upraszczamy')));
 }
 
+// ── wykład AIE, paczka B: n!, ∛ we wzorze na e (podstawienie t = aₙ) i „dwie granice z e” ──
+{
+    const r1 = S.run('lim n→∞ (1+e/n!)^(n!)');
+    ok('AIE: (1 + e/n!)^(n!) = e^e przez t = n!', r1.text === 'e^e' && r1.explain.steps[1].label === 'Podstawiamy t = n!', r1.text);
+    ok('AIE: 5/(3 + n!) = 0', text('lim n→∞ 5/(3+n!)') === '0', text('lim n→∞ 5/(3+n!)'));
+    ok('AIE: (1 + 1/∛(n + 1))^∛(n + 1) = e', text('lim n→∞ (1+1/∛(n+1))^(∛(n+1))') === 'e', text('lim n→∞ (1+1/∛(n+1))^(∛(n+1))'));
+    const ms = (S.run('lim n→∞ ((2n+3)/(2n+11))^n').explain.methods || []).filter(m => m.label === 'Dwie granice z e')[0];
+    ok('AIE: sposób „Dwie granice z e” — e^(3/2)/e^(11/2)', !!ms && ms.steps.some(x => /e\^\(3\/2\)\/e\^\(11\/2\) = e\^\(3\/2 − 11\/2\) = e\^\(−4\)/.test(x.math)), ms && ms.steps.map(x => x.math));
+    ok('AIE: n!/(n! + 1) = 1 przez t = n!', text('lim n→∞ n!/(n!+1)') === '1', text('lim n→∞ n!/(n!+1)'));
+}
 // ── partia 2a-2, zadanie 2: wartości częściowe na końcu (S15, S27) ──
 {
     const last = q => S.run(q).explain.steps.filter(x => /dążą do 0$/.test(x.label)).pop();

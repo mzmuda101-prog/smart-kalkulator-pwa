@@ -2883,6 +2883,7 @@
         if ((m = /^(?:σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/.exec(s))) {
             return { mode: 'sigma', v: m[1], fromSrc: m[2].trim(), toSrc: m[3].trim(), bodySrc: m[4].trim() };
         }
+        if ((m = /^(?:(?:zbadaj\s+)?(?:monotonicznosc|ograniczonosc|monotonicity)(?:\s+i\s+ograniczonosc)?(?:\s+ciagu)?|czy\s+ciag\s+(?:rosnie|maleje|jest\s+monotoniczny))\s+(?:a_?n\s*=\s*)?(.+)$/.exec(s))) return { mode: 'monotonic', src: m[1].trim() };
         if ((m = /^(?:ciag|sequence)\s+(.+)$/.exec(s))) return { mode: 'seqdetect', src: m[1].trim() };
         for (var i = 0; i < HEADS.length; i++) {
             m = HEADS[i].re.exec(s);
@@ -3279,16 +3280,221 @@
                     { label: 'Sprawdzam zależność rekurencyjną', math: fmt(a[0], ctx) + ' + ' + fmtParen(a[1], ctx) + ' = ' + fmt(a[2], ctx) + ',  ' + fmt(a[1], ctx) + ' + ' + fmtParen(a[2], ctx) + ' = ' + fmt(a[3], ctx) },
                     { label: 'Wzór rekurencyjny ciągu', math: 'aₙ = a_(n − 1) + a_(n − 2)' },
                     { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(m + 1)) + ' = ' + fmt(a[m - 1], ctx) + ' + ' + fmtParen(a[m - 2], ctx) + ' = ' + fmt(nextF, ctx) }
-                ]);
+                ].concat(fibGolden(a, ctx)));
+            }
+        }
+        var fr = fracSequence(rawParts, head, ctx);
+        if (fr) return fr;
+        var pr = primeSequence(a, head, ctx);
+        if (pr) return pr;
+        throw new NotSupported();
+    }
+    // [EN] wykład AIE: ilorazy kolejnych liczb Fibonacciego → φ = (1 + √5)/2, wzór jawny Bineta (tylko ciąg od 1, 1)
+    function fibGolden(a, ctx) {
+        if (!eq(a[0], ONE) || !eq(a[1], ONE)) return [];
+        var lines = [], fib = [1, 1];
+        while (fib.length < 15) fib.push(fib[fib.length - 1] + fib[fib.length - 2]);
+        [4, 5, 6, 9, 14].forEach(function (k) { var q = fib[k] / fib[k - 1], ex = Math.abs(q * 1000 - Math.round(q * 1000)) < 1e-9; lines.push(fib[k] + '/' + fib[k - 1] + (ex ? ' = ' : ' ≈ ') + fmtApprox(q)); });
+        return [
+            { label: 'Ilorazy kolejnych wyrazów dążą do złotej liczby', math: lines.join(',  ') + '\nlim(n→∞) aₙ₊₁/aₙ = φ = (1 + √5)/2 ≈ 1,61803' },
+            { label: 'Wzór jawny (Bineta)', math: 'aₙ = 1/√5 · (((1 + √5)/2)ⁿ − ((1 − √5)/2)ⁿ)' }
+        ];
+    }
+    // [EN] 3/2; 4/3; 5/4 → liczniki i mianowniki osobno arytmetyczne: aₙ = (n + 2)/(n + 1)
+    function fracSequence(rawParts, head, ctx) {
+        var mm = rawParts.map(function (x) { return /^(-?\d+)\s*\/\s*(\d+)$/.exec(x); });
+        if (mm.some(function (x) { return !x; })) return null;
+        var nums = mm.map(function (x) { return R(x[1]); }), dens = mm.map(function (x) { return R(x[2]); }), k = mm.length;
+        var rn = sub(nums[1], nums[0]), rd = sub(dens[1], dens[0]);
+        for (var i = 2; i < k; i++) if (!eq(sub(nums[i], nums[i - 1]), rn) || !eq(sub(dens[i], dens[i - 1]), rd)) return null;
+        if (isZero(rd)) return null; // [EN] stały mianownik to zwykły ciąg arytmetyczny
+        var nP = polyText([sub(nums[0], rn), rn], 'n', ctx), dP = polyText([sub(dens[0], rd), rd], 'n', ctx);
+        var wrap = function (t) { return /[+−]/.test(t.replace(/^−/, '')) ? '(' + t + ')' : t; };
+        var formula = wrap(nP) + '/' + wrap(dP), next = fmt(add(nums[k - 1], rn), ctx) + '/' + fmt(add(dens[k - 1], rd), ctx);
+        return done('Ciąg', 'aₙ = ' + formula + ', kolejny: ' + next, null, [
+            head,
+            { label: 'Sprawdzam liczniki i mianowniki', math: 'liczniki: ' + nums.map(function (x) { return fmt(x, ctx); }).join(', ') + ' (co ' + fmt(rn, ctx) + ')\nmianowniki: ' + dens.map(function (x) { return fmt(x, ctx); }).join(', ') + ' (co ' + fmt(rd, ctx) + ')' },
+            { label: 'Wzór ogólny ciągu', math: 'aₙ = ' + formula },
+            { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(k + 1)) + ' = ' + next }
+        ]);
+    }
+    // [EN] 2, 3, 5, 7, 11: kolejne liczby pierwsze — wykład: nie ma wzoru na n-tą liczbę pierwszą
+    function primeSequence(a, head, ctx) {
+        if (a.length < 4 || a.some(function (x) { return !isInt(x) || x.n < 2n || x.n > 1000000n; })) return null;
+        var isP = function (n) { if (n < 2) return false; for (var d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; };
+        var vals = a.map(function (x) { return Number(x.n); });
+        if (!isP(vals[0])) return null;
+        for (var i = 1; i < vals.length; i++) { var q = vals[i - 1] + 1; while (!isP(q)) q++; if (q !== vals[i]) return null; }
+        var nx = vals[vals.length - 1] + 1; while (!isP(nx)) nx++;
+        return done('Ciąg', 'kolejne liczby pierwsze, kolejny: ' + nx, null, [
+            head,
+            { label: 'Sprawdzam, czy to kolejne liczby pierwsze', math: vals.join(', ') + ' — każda dzieli się tylko przez 1 i przez siebie, a między nimi nie ma innych liczb pierwszych' },
+            { label: 'Kolejny wyraz ciągu', math: 'a' + sub_(String(vals.length + 1)) + ' = ' + nx + ' (nie ma wzoru na n-tą liczbę pierwszą)' }
+        ]);
+    }
+
+    // ── Monotoniczność i ograniczoność ciągu (wykład AIE): znak aₙ₊₁ − aₙ dla każdego n ∈ ℕ ──
+    // aₙ = P(n)/Q(n), wielomiany o współczynnikach wymiernych. Znak sprawdzany dokładnie: do granicy Cauchy'ego
+    // każde n osobno, dalej decyduje najwyższy współczynnik — bez zgadywania z wykresu.
+    function pTrim(c) { while (c.length > 1 && isZero(c[c.length - 1])) c.pop(); return c; }
+    function pAdd(a, b) { var o = []; for (var i = 0; i < Math.max(a.length, b.length); i++) o.push(add(a[i] || ZERO, b[i] || ZERO)); return pTrim(o); }
+    function pNeg(a) { return a.map(neg); }
+    function pMul(a, b) {
+        var o = []; for (var i = 0; i < a.length + b.length - 1; i++) o.push(ZERO);
+        for (var x = 0; x < a.length; x++) for (var y = 0; y < b.length; y++) o[x + y] = add(o[x + y], mul(a[x], b[y]));
+        return pTrim(o);
+    }
+    function pShift(a) { // [EN] P(n) → P(n + 1)
+        var o = [ZERO];
+        for (var i = a.length - 1; i >= 0; i--) o = pAdd(pMul(o, [ONE, ONE]), [a[i]]);
+        return o;
+    }
+    function pAt(a, n) { var r = ZERO; for (var i = a.length - 1; i >= 0; i--) r = add(mul(r, R(n)), a[i]); return r; }
+    function pZero(a) { return a.length === 1 && isZero(a[0]); }
+    function ratOf(n, v) { // [EN] AST → {N, D}: tylko liczby, zmienna v i działania wymierne
+        switch (n.k) {
+            case 'num': return { N: [n.v], D: [ONE] };
+            case 'var': if (n.v !== v) throw new NotSupported(); return { N: [ZERO, ONE], D: [ONE] };
+            case 'neg': var q = ratOf(n.a, v); return { N: pNeg(q.N), D: q.D };
+            case 'add': case 'sub': {
+                var x = ratOf(n.a, v), y = ratOf(n.b, v), yN = n.k === 'sub' ? pNeg(y.N) : y.N;
+                return { N: pAdd(pMul(x.N, y.D), pMul(yN, x.D)), D: pMul(x.D, y.D) };
+            }
+            case 'mul': { var m1 = ratOf(n.a, v), m2 = ratOf(n.b, v); return { N: pMul(m1.N, m2.N), D: pMul(m1.D, m2.D) }; }
+            case 'div': {
+                var d1 = ratOf(n.a, v), d2 = ratOf(n.b, v);
+                if (pZero(d2.N)) throw new NotSupported();
+                return { N: pMul(d1.N, d2.D), D: pMul(d1.D, d2.N) };
+            }
+            case 'pow': {
+                if (n.b.k !== 'num' || !isInt(n.b.v) || n.b.v.n < 0n || n.b.v.n > 12n) throw new NotSupported();
+                var base = ratOf(n.a, v), out = { N: [ONE], D: [ONE] };
+                for (var k = 0n; k < n.b.v.n; k++) out = { N: pMul(out.N, base.N), D: pMul(out.D, base.D) };
+                return out;
             }
         }
         throw new NotSupported();
+    }
+    function signsFrom1(c, limit) { // [EN] znaki P(1..limit); dalej znak najwyższego współczynnika
+        var out = [];
+        for (var n = 1; n <= limit; n++) { var v = pAt(c, n); out.push(isZero(v) ? 0 : v.n < 0n ? -1 : 1); }
+        return out;
+    }
+    function cauchy(c) { // [EN] wszystkie pierwiastki rzeczywiste leżą w |x| ≤ 1 + max |aᵢ/aₙ|
+        if (c.length < 2) return 1;
+        var lead = c[c.length - 1], m = 0;
+        for (var i = 0; i < c.length - 1; i++) m = Math.max(m, Math.abs(toNum(div(c[i], lead))));
+        return Math.ceil(1 + m) + 1;
+    }
+    function polyShow(c, v, ctx) { return polyText(c, v, ctx); }
+    function wrapP(t) { return /[+−]/.test(t.replace(/^−/, '')) ? '(' + t + ')' : t; }
+    function fracShow(N, D, v, ctx) {
+        var nt = polyShow(N, v, ctx);
+        if (D.length === 1 && eq(D[0], ONE)) return nt;
+        return wrapP(nt) + '/' + wrapP(polyShow(D, v, ctx));
+    }
+    function solveMonotonic(src) {
+        var v = 'n', ast = parseTokens(tokenize(src, { calculus: true }));
+        var ctx = { dec: hasDecimal(ast) };
+        var q = ratOf(ast, v);
+        if (pZero(q.N) && q.N.length === 1) throw new NotSupported();
+        var N0 = q.N, D0 = q.D, N1 = pShift(N0), D1 = pShift(D0);
+        var ND = pAdd(pMul(N1, D0), pNeg(pMul(N0, D1))), DD = pMul(D1, D0);
+        var limit = Math.max(cauchy(ND), cauchy(D0), cauchy(D1), 3);
+        if (limit > 5000) throw new NotSupported();
+        var sD0 = signsFrom1(D0, limit + 1);
+        if (sD0.indexOf(0) >= 0) throw new NotSupported(); // [EN] mianownik zero dla jakiegoś n ∈ ℕ — ciąg nieokreślony
+        var userTxt = show(ast, ctx);
+        var shifted = userTxt.replace(/n/g, '(n + 1)');
+        var a1Txt = fracShow(N1, D1, v, ctx), a0Txt = fracShow(N0, D0, v, ctx);
+        var steps = [{ label: 'Wzór ogólny ciągu', math: 'aₙ = ' + userTxt }];
+        steps.push({ label: 'Wyznaczam aₙ₊₁', math: 'aₙ₊₁ = ' + shifted + (shifted.replace(/\s/g, '') !== a1Txt.replace(/\s/g, '') ? ' = ' + a1Txt : '') });
+        // [EN] różnica jak na wykładzie: wspólny mianownik, iloczyny rozpisane osobno, na końcu jeden ułamek
+        var diffLines;
+        var simpleD = D0.length === 1 && D1.length === 1;
+        var ndTxt = polyShow(ND, v, ctx);
+        if (simpleD) {
+            var dv = D0[0]; // [EN] stały mianownik: różnica wielomianów
+            diffLines = 'aₙ₊₁ − aₙ = ' + a1Txt + ' − ' + wrapP(a0Txt) + ' = ' + fracShow(ND, [mul(dv, dv)], v, ctx);
+        } else {
+            var prod = function (A, B) { var x = wrapP(polyShow(A, v, ctx)), y = wrapP(polyShow(B, v, ctx)); return /^\(/.test(y) || !/^\(/.test(x) ? x + y : y + x; }; // [EN] n(n² + 1), nie (n² + 1)n
+            var p1 = prod(N1, D0), p0 = prod(N0, D1), den = prod(D1, D0);
+            var e1 = polyShow(pMul(N1, D0), v, ctx), e0 = polyShow(pMul(N0, D1), v, ctx);
+            diffLines = 'aₙ₊₁ − aₙ = ' + a1Txt + ' − ' + a0Txt + ' = (' + p1 + ' − ' + p0 + ')/(' + den + ')'
+                + '\n= (' + e1 + ' − ' + wrapP(e0) + ')/(' + den + ')'
+                + '\n= ' + wrapP(ndTxt) + '/(' + den + ')';
+        }
+        steps.push({ label: 'Liczę różnicę aₙ₊₁ − aₙ', math: diffLines });
+        // [EN] znak różnicy dla każdego n ∈ ℕ
+        var sN = signsFrom1(ND, limit), sDD = signsFrom1(DD, limit), sg = [];
+        for (var i = 0; i < limit; i++) sg.push(sN[i] * sDD[i]);
+        var leadSign = pZero(ND) ? 0 : (ND[ND.length - 1].n < 0n ? -1 : 1) * (DD[DD.length - 1].n < 0n ? -1 : 1);
+        var allSame = function (arr, x) { return arr.every(function (y) { return y === x; }); };
+        var constSign = function (arr) { return arr.every(function (y) { return y === arr[0]; }) ? arr[0] : null; };
+        var word = function (x) { return x > 0 ? 'dodatni' : 'ujemny'; };
+        var numC = constSign(sN), denC = constSign(sDD), why;
+        if (pZero(ND)) why = 'aₙ₊₁ − aₙ = 0 dla każdego n';
+        else {
+            var numTxt = ND.length === 1 ? ndTxt + (sN[0] < 0 ? ' < 0' : ' > 0') : (simpleD ? 'różnica ' : 'licznik ') + ndTxt + (numC ? ' jest ' + word(numC) + ' dla każdego n ≥ 1' : ' zmienia znak');
+            var denTxt = DD.length === 1 ? '' : 'mianownik ' + (simpleD ? '' : '') + 'jest ' + (denC ? word(denC) + ' dla każdego n ≥ 1, bo każdy nawias jest ' + word(denC === 1 ? 1 : -1) : 'różnego znaku');
+            why = numTxt + (denTxt ? ', ' + denTxt : '');
+        }
+        var kind, n0 = 1, resText;
+        if (pZero(ND)) { kind = 'stały'; resText = 'ciąg stały'; }
+        else if (allSame(sg, 1)) { kind = 'rosnący'; }
+        else if (allSame(sg, -1)) { kind = 'malejący'; }
+        else if (sg.every(function (x) { return x >= 0; })) { kind = 'słabo rosnący (niemalejący)'; }
+        else if (sg.every(function (x) { return x <= 0; })) { kind = 'słabo malejący (nierosnący)'; }
+        else {
+            n0 = sg.length; while (n0 > 1 && sg[n0 - 2] === leadSign) n0--;
+            kind = leadSign > 0 ? 'rosnący od n = ' + n0 : 'malejący od n = ' + n0;
+        }
+        var rel = pZero(ND) ? 'aₙ₊₁ = aₙ' : kind === 'rosnący' ? 'aₙ₊₁ − aₙ > 0, czyli aₙ₊₁ > aₙ' : kind === 'malejący' ? 'aₙ₊₁ − aₙ < 0, czyli aₙ₊₁ < aₙ' : null;
+        if (!rel) {
+            var tbl = [];
+            for (var j = 1; j <= Math.min(sg.length, n0 + 1, 8); j++) tbl.push('n = ' + j + ': ' + (sg[j - 1] > 0 ? '> 0' : sg[j - 1] < 0 ? '< 0' : '= 0'));
+            rel = tbl.join(',  ');
+        }
+        steps.push({ label: 'Badam znak różnicy', math: why + '\n' + rel });
+        resText = resText || 'ciąg ' + kind;
+        var monoFrom1 = kind === 'rosnący' || kind === 'malejący' || /^słabo/.test(kind);
+        steps.push({ label: 'Wniosek o monotoniczności', math: monoFrom1 || kind === 'stały' ? 'dla każdego n ∈ ℕ: ' + rel.split(', czyli ').pop() + ' — ' + resText
+            : 'ciąg nie jest monotoniczny od początku, ale dla n ≥ ' + n0 + ' jest ' + (leadSign > 0 ? 'rosnący' : 'malejący') });
+        // [EN] ograniczoność: granica + pierwszy wyraz (twierdzenie o ciągu monotonicznym i ograniczonym)
+        var a1 = div(pAt(N0, 1), pAt(D0, 1));
+        var limTxt = null, limVal = null;
+        if (_limits) {
+            try {
+                var ld = _limits.detect('lim n→∞ ' + src), lr = ld && _limits.run(ld);
+                if (lr && lr.text && lr.text !== UNSUPPORTED) { limTxt = lr.text; limVal = lr.value; }
+            } catch (_e) { /* granica opcjonalna */ }
+        }
+        if (limTxt) {
+            var finite = typeof limVal === 'number' && isFinite(limVal);
+            steps.push({ label: 'Granica ciągu przy n → ∞', math: 'lim(n→∞) aₙ = ' + limTxt });
+            var bound;
+            if (!finite) {
+                var up = !/−∞/.test(limTxt), extreme = null, kk = monoFrom1 ? 1 : n0;
+                for (var t = 1; t <= kk; t++) { var at = div(pAt(N0, t), pAt(D0, t)); if (!extreme || (up ? toNum(at) < toNum(extreme) : toNum(at) > toNum(extreme))) extreme = at; }
+                bound = 'ciąg nie jest ograniczony ' + (up ? 'z góry' : 'z dołu') + ', bo aₙ → ' + limTxt
+                    + (extreme && (monoFrom1 || leadSign === (up ? 1 : -1)) ? '\nale ' + (up ? 'z dołu' : 'z góry') + ' tak: aₙ ' + (up ? '≥ ' : '≤ ') + fmt(extreme, ctx) + ' (' + (up ? 'najmniejszy' : 'największy') + ' wyraz)' : '');
+            }
+            else if (kind === 'malejący' || kind === 'słabo malejący (nierosnący)') bound = limTxt + (kind === 'malejący' ? ' < ' : ' ≤ ') + 'aₙ ≤ a₁ = ' + fmt(a1, ctx) + ', więc ciąg jest ograniczony';
+            else if (kind === 'rosnący' || kind === 'słabo rosnący (niemalejący)') bound = 'a₁ = ' + fmt(a1, ctx) + ' ≤ aₙ' + (kind === 'rosnący' ? ' < ' : ' ≤ ') + limTxt + ', więc ciąg jest ograniczony';
+            else if (kind === 'stały') bound = 'aₙ = ' + fmt(a1, ctx) + ' dla każdego n, więc ciąg jest ograniczony';
+            else bound = 'ciąg ma skończoną granicę ' + limTxt + ', więc jest ograniczony (każdy ciąg zbieżny jest ograniczony)';
+            steps.push({ label: 'Ograniczoność', math: bound });
+            if (finite && monoFrom1) steps.push({ label: 'Wniosek o zbieżności', math: 'ciąg monotoniczny i ograniczony jest zbieżny: lim(n→∞) aₙ = ' + limTxt });
+            if (finite) resText += ', ograniczony';
+        }
+        return done('Monotoniczność ciągu', resText, null, steps);
     }
 
     function runParsed(d, opts) {
         if (d.mode === 'comb') return solveCombinatorics(d.kind, d.n, d.k);
         if (d.mode === 'sigma') return solveSigma(d.v, d.fromSrc, d.toSrc, d.bodySrc);
         if (d.mode === 'seqdetect') return solveSequenceDetect(d.src);
+        if (d.mode === 'monotonic') return solveMonotonic(d.src);
         if (d.mode === 'auto' && /%|procent/.test(d.src)) { var pr = percentSteps(d.src.trim()); if (pr) return pr; }
         if (d.mode === 'gcd' || d.mode === 'lcm') return gcdLcm(d.src, d.mode);
         if (d.mode === 'vertex') return vertex(d.src);

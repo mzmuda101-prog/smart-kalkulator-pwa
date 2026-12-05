@@ -998,6 +998,55 @@
                 'Skąd wzór: cyfry po przecinku to setne, tysięczne… Dwie cyfry po przecinku oznaczają setne części, więc $0{,}06$ to sześć setnych, czyli $\\frac{6}{100}$.',
             ],
         },
+        'podstawienie-w-granicy': {
+            name: 'Podstawienie w granicy: t = aₙ',
+            tex: '\\lim_{n\\to\\infty}F(a_{n})=\\lim_{t\\to\\infty}F(t)\\quad\\text{gdy}\\ a_{n}\\to\\infty',
+            why: 'Zmienna występuje tylko w jednym kawałku, który rośnie bez końca. Oznaczamy go jedną literą $t$ i liczymy prostszą granicę przy $t\\to\\infty$.',
+            level: 'Studia: analiza matematyczna, granice ciągów i funkcji',
+            more: [
+                'Przykład z wykładu: $\\left(1+\\frac{e}{n!}\\right)^{n!}$. Podstawiamy $t=n!$, a $n!\\to\\infty$, więc liczymy $\\left(1+\\frac{e}{t}\\right)^{t}\\to e^{e}$.',
+                'Tak działa twierdzenie z wykładu: $\\left(1+\\frac{1}{a_{n}}\\right)^{a_{n}}\\to e$ dla dowolnego ciągu $a_{n}\\to\\pm\\infty$, np. $a_{n}=n^{2}$ albo $a_{n}=\\sqrt[3]{n+1}$.',
+                'Skąd wzór: gdy $n$ rośnie, $t=a_{n}$ też rośnie bez końca, więc wartości $F(a_{n})$ są wartościami $F(t)$ dla coraz większych $t$. Jeśli $F(t)$ zbliża się do liczby $L$, to $F(a_{n})$ też.',
+                'Uwaga: podstawiamy cały kawałek naraz. Po podstawieniu w wyrażeniu nie może zostać żadne $n$.',
+            ],
+        },
+        'monotonicznosc-ciagu': {
+            name: 'Monotoniczność ciągu',
+            tex: 'a_{n+1}-a_{n}>0\\ \\Rightarrow\\ \\text{rosnący},\\qquad a_{n+1}-a_{n}<0\\ \\Rightarrow\\ \\text{malejący}',
+            why: 'Porównujemy dwa kolejne wyrazy: liczymy różnicę $a_{n+1}-a_{n}$ i badamy jej znak dla każdego $n\\in\\mathbb{N}$.',
+            level: 'Liceum i studia: ciągi liczbowe',
+            more: [
+                'Przykład z wykładu: $a_{n}=\\frac{2n+5}{3n+1}$. Wtedy $a_{n+1}=\\frac{2n+7}{3n+4}$ i $a_{n+1}-a_{n}=\\frac{-13}{(3n+4)(3n+1)}<0$, więc ciąg jest malejący.',
+                'Definicje: rosnący, gdy $a_{n}<a_{n+1}$ dla każdego $n$; słabo rosnący (niemalejący), gdy $a_{n}\\le a_{n+1}$; malejący, gdy $a_{n}>a_{n+1}$; słabo malejący (nierosnący), gdy $a_{n}\\ge a_{n+1}$. Ciąg słabo rosnący albo słabo malejący nazywamy monotonicznym.',
+                'Uwaga: znak trzeba sprawdzić dla każdego $n\\ge 1$, a nie tylko dla kilku pierwszych. Ciąg może zacząć rosnąć dopiero od któregoś wyrazu, wtedy mówimy, że jest rosnący od $n_{0}$.',
+                'Gdy wyrazy są dodatnie, można też porównać iloraz $\\frac{a_{n+1}}{a_{n}}$ z jedynką. To wygodne przy potęgach i silniach.',
+                'Skąd nazwa: „monotoniczny” od greckiego „monotonos”, czyli jednostajny, na jedną nutę. Ciąg idzie cały czas w jedną stronę.',
+            ],
+        },
+        'ograniczonosc-ciagu': {
+            name: 'Ciąg ograniczony',
+            tex: 'p\\le a_{n}\\le q\\ \\text{dla każdego}\\ n\\in\\mathbb{N}',
+            why: 'Ciąg jest ograniczony, gdy wszystkie jego wyrazy mieszczą się między dwiema stałymi liczbami $p$ i $q$.',
+            level: 'Liceum i studia: ciągi liczbowe',
+            more: [
+                'Przykład z wykładu: $\\frac{n}{2n+1}$ spełnia $0\\le\\frac{n}{2n+1}\\le 1$, więc jest ograniczony.',
+                'Twierdzenie z wykładu: ciąg monotoniczny i ograniczony jest zbieżny, czyli ma skończoną granicę. Tak wykazuje się, że $\\left(1+\\frac{1}{n}\\right)^{n}$ ma granicę $e$.',
+                'Ciąg malejący ma największy wyraz $a_{1}$, a z dołu ogranicza go jego granica. Ciąg rosnący odwrotnie: najmniejszy jest $a_{1}$, a z góry ogranicza go granica.',
+                'Każdy ciąg zbieżny jest ograniczony. Odwrotnie nie: $(-1)^{n}$ jest ograniczony, ale nie ma granicy.',
+            ],
+        },
+        'zlota-liczba': {
+            name: 'Złota liczba i wzór Bineta',
+            tex: '\\varphi=\\frac{1+\\sqrt{5}}{2}\\approx 1{,}618,\\qquad a_{n}=\\frac{1}{\\sqrt{5}}\\left(\\varphi^{n}-\\left(\\frac{1-\\sqrt{5}}{2}\\right)^{n}\\right)',
+            why: 'Ilorazy kolejnych liczb Fibonacciego zbliżają się do złotej liczby $\\varphi$, a wzór Bineta podaje $n$-ty wyraz bez liczenia poprzednich.',
+            level: 'Studia: ciągi (wykład z matematyki)',
+            more: [
+                'Złoty podział: odcinek dzielimy na części $a>b$ tak, że $\\frac{a+b}{a}=\\frac{a}{b}=\\varphi$. Z równania $\\varphi^{2}=\\varphi+1$ wychodzi $\\varphi=\\frac{1+\\sqrt{5}}{2}$.',
+                'Ciekawa zależność z wykładu: $\\frac{1}{\\varphi}=\\varphi-1=\\frac{\\sqrt{5}-1}{2}\\approx 0{,}618$.',
+                'Ilorazy z wykładu: $\\frac{8}{5}=1{,}6$, $\\frac{13}{8}=1{,}625$, $\\frac{21}{13}\\approx 1{,}615$, $\\frac{610}{377}\\approx 1{,}61803$. Wartości skaczą raz powyżej, raz poniżej $\\varphi$ i są coraz bliżej.',
+                'Prostokąt o bokach w stosunku $\\varphi$ ma tę własność, że po odcięciu największego kwadratu zostaje prostokąt podobny do wyjściowego.',
+            ],
+        },
         'granica-ilorazu': {
             name: 'Granica ilorazu',
             tex: '\\lim\\frac{f}{g}=\\frac{\\lim f}{\\lim g}\\quad\\text{gdy}\\ \\lim g\\neq 0',
@@ -1378,6 +1427,10 @@
         'granica-sumy': ['granice', 'lr', ['granica sumy', 'granica różnicy', 'suma granic', 'rozbijanie na części'], 'lim n→∞ (sqrt(n^2+9n)-2sqrt(n^2+1)+sqrt(n^2+5n))', '7', ['sprzezenie', 'nieoznaczone', 'granice-podstawowe']],
         'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'granica-ilorazu', 'e', 'granice-podstawowe']],
         'ulamek-dziesietny': ['wyrazenia', 'lp', ['ułamek dziesiętny', 'zamiana na ułamek zwykły', 'procent na ułamek'], 'lim n→∞ 1000000(1+0.06/n)^n', '1000000e^(3/50)', ['skracanie-ulamka', 'e']],
+        'podstawienie-w-granicy': ['granice', 'st', ['podstawienie w granicy', 'silnia w granicy', 'dowolny ciąg do nieskończoności', 'zamiana zmiennej'], 'lim n→∞ 5/(3+n!)', '0', ['e', 'granice-podstawowe', 'podstawienie-t']],
+        'monotonicznosc-ciagu': ['ciagi-kombinatoryka', 'lp', ['monotoniczność', 'ciąg rosnący', 'ciąg malejący', 'różnica kolejnych wyrazów', 'niemalejący', 'nierosnący'], 'monotoniczność (2n+5)/(3n+1)', 'ciąg malejący, ograniczony', ['ograniczonosc-ciagu', 'ciag-arytmetyczny', 'wspolny-mianownik']],
+        'ograniczonosc-ciagu': ['ciagi-kombinatoryka', 'st', ['ciąg ograniczony', 'ograniczoność', 'monotoniczny i ograniczony', 'zbieżny'], 'ograniczoność n/(2n+1)', 'ciąg rosnący, ograniczony', ['monotonicznosc-ciagu', 'granice-podstawowe', 'e']],
+        'zlota-liczba': ['ciagi-kombinatoryka', 'st', ['złota liczba', 'złoty podział', 'fi', 'wzór Bineta', 'Fibonacci'], 'ciąg 1; 1; 2; 3; 5; 8', 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 13', ['ciag-fibonacciego']],
         'granica-ilorazu': ['granice', 'lr', ['granica ilorazu', 'iloraz granic', 'dzielenie granic', 'arytmetyka granic', 'twierdzenie o arytmetyce granic'], 'lim n→∞ (n+5)/(2n+3)', '1/2', ['granica-sumy', 'granica-iloczynu', 'granica-najwyzsza-potega']],
         'ciaglosc-logarytmu': ['granice', 'lr', ['granica logarytmu', 'logarytm jest ciągły', 'logarytm z granicy'], 'lim n→∞ (log_2(8n+1)-log_2(n+6))', '3', ['granica-ciaglosc', 'definicja-logarytmu', 'granice-podstawowe']],
         'sprawdzenie-calki': ['calki', 'st', ['sprawdzenie całki', 'pochodna wyniku', 'funkcja pierwotna'], 'całka x^2', 'x³/3 + C', ['calka-potegi', 'pochodna-potegi', 'sprawdzenie']],
@@ -1469,6 +1522,13 @@
         { re: /^Wyłączamy potęgę z każdego wyrazu$/, id: 'granica-najwyzsza-potega' }, // [EN] podkrok przeniesiony z ↳ w js/step-focus.js
         { re: /^Skracamy \(.+\)[²³⁴⁵⁶⁷⁸⁹]?$/, id: 'skracanie-czynnika-w-granicy', when: s => !atInf(s), here: s => 'czynnik = ' + s.label.replace(/^Skracamy /, '') },
         { re: /^Zamieniam ułamek dziesiętny na zwykły$/, id: 'ulamek-dziesietny' },
+        { re: /^(Wyznaczam aₙ₊₁|Badam znak różnicy|Wniosek o monotoniczności)$/, id: 'monotonicznosc-ciagu' },
+        { re: /^Liczę różnicę aₙ₊₁ − aₙ$/, id: 'wspolny-mianownik' },
+        { re: /^(Ograniczoność|Wniosek o zbieżności)$/, id: 'ograniczonosc-ciagu' },
+        { re: /^(Ilorazy kolejnych wyrazów dążą do złotej liczby|Wzór jawny \(Bineta\))$/, id: 'zlota-liczba' },
+        { re: /^Sprawdzam liczniki i mianowniki$/, id: 'ciag-arytmetyczny' },
+        { re: /^Sprawdzam, czy to kolejne liczby pierwsze$/, id: 'czynniki-pierwsze' },
+        { re: /^Podstawiamy [tm] = (?!√[a-z]$)/, id: 'podstawienie-w-granicy' },
         { re: /^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → −?∞)$/, id: 'granice-podstawowe' },
         { re: /^Podstawiamy t = √[a-z]$/, id: 'podstawienie-t' }, // [EN] granica z √x: zamiana zmiennej (wariant rozkładu)
         { re: /^Podstawiamy [a-z] = /, id: 'granica-ciaglosc', when: s => /^lim\(/.test(s.math), here: s => 'a = ' + s.label.replace(/^Podstawiamy [a-z] = /, '') },
@@ -1536,7 +1596,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu)$/,
+        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

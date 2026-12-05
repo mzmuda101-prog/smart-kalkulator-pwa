@@ -11,6 +11,10 @@
     "Granica iloczynu to iloczyn granic",
     "Mnożymy granice"
   ],
+  "^(Ilorazy kolejnych wyrazów dążą do złotej liczby|Wzór jawny \\(Bineta\\))$ → zlota-liczba": [
+    "Ilorazy kolejnych wyrazów dążą do złotej liczby",
+    "Wzór jawny (…)"
+  ],
   "^(Lewe strony są proporcjonalne|Prawe strony też — to jedno równanie)$ → obie-strony": [
     "Lewe strony są proporcjonalne",
     "Prawe strony też — to jedno równanie"
@@ -53,6 +57,10 @@
     "Odrzucam fałszywe rozwiązanie",
     "Sprawdzam rozwiązania"
   ],
+  "^(Ograniczoność|Wniosek o zbieżności)$ → ograniczonosc-ciagu": [
+    "Ograniczoność",
+    "Wniosek o zbieżności"
+  ],
   "^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$ → podstawienie-w-calce": [
     "Podstawienie: v = #v + #",
     "Podstawienie: v = v²",
@@ -92,6 +100,11 @@
     "Wstawiam v = #",
     "Wyznaczam v z drugiego równania",
     "Wyznaczam v z pierwszego równania"
+  ],
+  "^(Wyznaczam aₙ₊₁|Badam znak różnicy|Wniosek o monotoniczności)$ → monotonicznosc-ciagu": [
+    "Badam znak różnicy",
+    "Wniosek o monotoniczności",
+    "Wyznaczam aₙ₊₁"
   ],
   "^(Wyznaczam|Sprawdzam|Zastrzegam) dziedzinę$|^Odrzucam rozwiązanie spoza dziedziny$ → dziedzina": [
     "Odrzucam rozwiązanie spoza dziedziny",
@@ -174,6 +187,9 @@
   ],
   "^Liczę pierwiastek z delty$ → delta": [
     "Liczę pierwiastek z delty"
+  ],
+  "^Liczę różnicę aₙ₊₁ − aₙ$ → wspolny-mianownik": [
+    "Liczę różnicę aₙ₊₁ − aₙ"
   ],
   "^Logarytm jest ciągły$ → ciaglosc-logarytmu": [
     "Logarytm jest ciągły"
@@ -260,6 +276,12 @@
     "Składam całość",
     "Składam całość w liczniku",
     "Składam całość w mianowniku"
+  ],
+  "^Sprawdzam liczniki i mianowniki$ → ciag-arytmetyczny": [
+    "Sprawdzam liczniki i mianowniki"
+  ],
+  "^Sprawdzam, czy to kolejne liczby pierwsze$ → czynniki-pierwsze": [
+    "Sprawdzam, czy to kolejne liczby pierwsze"
   ],
   "^Sprawdzenie$ → sprawdzenie": [
     "Sprawdzenie"

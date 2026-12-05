@@ -17750,6 +17750,10 @@
                 { expr: 'lim n→∞ ((n+3)^(n+1)(n+4)^(n-1))/((n^2-3n+8)^n)', value: Math.exp(10), tol: 1e-6 },
                 { expr: 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))', value: -1 / 8, tol: 1e-12 },
                 { expr: 'granica sin(3x)/x przy x → 0', value: 3, tol: 1e-9 },
+                // wykład AIE (paczka B): podstawienie t = n! i t = ∛(n + 1) — „dowolny ciąg aₙ → ∞”
+                { expr: 'lim n→∞ 5/(3+n!)', value: 0, tol: 1e-12 },
+                { expr: 'lim n→∞ (1+e/n!)^(n!)', value: Math.exp(Math.E), tol: 1e-9 },
+                { expr: 'lim n→∞ (1+1/∛(n+1))^(∛(n+1))', value: Math.E, tol: 1e-12 },
                 { expr: 'uprość √8', value: 2 * Math.SQRT2, tol: 1e-9 },
                 // podręcznik: przykłady „Spróbuj” z liczbą w wyniku (js/step-formulas.js)
                 { expr: 'kroki 20% z 150', value: 30 },
@@ -17966,7 +17970,10 @@
                 { expr: 'Σ(k=1..5) k^2', text: '55' },
                 { expr: 'Σ(k=1..n) k', text: 'n(n + 1)/2' },
                 { expr: 'ciąg 2; 5; 8; 11', text: 'aₙ = 3n − 1, kolejny: 14' },
-                { expr: 'ciąg 3; 6; 12; 24', text: 'aₙ = 3 · 2^(n − 1), kolejny: 48' }
+                { expr: 'ciąg 3; 6; 12; 24', text: 'aₙ = 3 · 2^(n − 1), kolejny: 48' },
+                // wykład AIE (paczka C): monotoniczność przez znak aₙ₊₁ − aₙ, ciąg z ułamków, liczby pierwsze
+                { expr: 'monotoniczność (2n+5)/(3n+1)', text: 'ciąg malejący, ograniczony' },
+                { expr: 'ciąg 3/2; 4/3; 5/4; 6/5', text: 'aₙ = (n + 2)/(n + 1), kolejny: 7/6' }
             ].forEach(function(t) {
                 try {
                     var rs = evalCalcExpression(t.expr);

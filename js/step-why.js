@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu)$/, ''],
+        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);
@@ -82,6 +82,16 @@
             : 'Zmieniam znak na górze i na dole. Dwa minusy się znoszą, więc ułamek ma tę samą wartość.'],
         [/^Przenoszę minus do (mianownika|licznika)$/, 'Minus sprzed ułamka chowam w jednej jego części, żeby dalej liczyć bez minusa z przodu.'],
         [/^Zapisuję to samo inaczej$/, 'Zapisuję ułamek w postaci, od której liczą kolejne kroki. Wartość się nie zmienia.'],
+        [/^Każda potęga dąży do e$/, 'Każda potęga ma postać $\\left(1+\\frac{x}{n}\\right)^{n}$, a taka dąży do $e^{x}$. Liczymy więc licznik i mianownik osobno.'],
+        [/^Dzielę potęgi o tej samej podstawie$/, 'Przy dzieleniu potęg o tej samej podstawie odejmujemy wykładniki: $\\frac{e^{a}}{e^{b}}=e^{a-b}$.'],
+        [/^Podstawiamy [tm] = (?!√[a-z]$)/, 'Zmienna siedzi tylko w tym jednym kawałku, a on rośnie bez końca. Oznaczam go jedną literą, a granica nowej litery liczy się już zwykłymi sposobami.'],
+        [/^Wyznaczam aₙ₊₁$/, 'Za każde n wstawiam n + 1. Tak dostaję wyraz następny po aₙ, który za chwilę porównam z aₙ.'],
+        [/^Liczę różnicę aₙ₊₁ − aₙ$/, 'Odejmuję ułamki: sprowadzam do wspólnego mianownika i rozpisuję iloczyny w liczniku, żeby zobaczyć, co zostaje.'],
+        [/^Badam znak różnicy$/, 'Znak różnicy mówi wszystko: dodatnia znaczy, że następny wyraz jest większy, ujemna, że mniejszy. Musi to działać dla każdego n ≥ 1.'],
+        [/^Wniosek o monotoniczności$/, 'Znak różnicy jest taki sam dla każdego n, więc każdy kolejny wyraz jest większy (albo mniejszy) od poprzedniego. Tak brzmi definicja ciągu rosnącego (malejącego).'],
+        [/^Wniosek o zbieżności$/, 'Twierdzenie z wykładu: ciąg monotoniczny i ograniczony ma skończoną granicę. Tu oba warunki są spełnione.'],
+        [/^Ograniczoność$/, 'Ciąg monotoniczny ma najmniejszy albo największy wyraz na początku, a z drugiej strony ogranicza go jego granica.'],
+        [/^Ilorazy kolejnych wyrazów dążą do złotej liczby$/, 'Dzielę każdą liczbę Fibonacciego przez poprzednią. Wyniki są coraz bliżej złotej liczby φ.'],
         [/^Podstawiamy t = √/, 'Pod pierwiastkiem jest samo x, więc po zamianie √x na t zostaje zwykły ułamek, który umiemy rozłożyć.'],
         [/^Podstawiamy \w → /, (s) => /\/\(?−?∞\)?\] = 0$/.test(s.math)
             ? 'Licznik jest stały, a mianownik rośnie bez końca. Stała dzielona przez coraz większą liczbę zbliża się do 0, stąd $\\left[\\frac{c}{\\infty}\\right]=0$.'

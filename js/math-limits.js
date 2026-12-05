@@ -269,6 +269,7 @@
             }
             case 'div': return astText(n.a, n.a.k === 'div' ? 4 : 3) + '/' + astText(n.b, 4); // [EN] (1/4)/(5/6), nie 1/4/(5/6)
             case 'sqrt': return '√' + astGroup(n.a);
+            case 'fact': return astGroup(n.a) + '!'; // [EN] n! (tylko w zapisie; liczymy przez podstawienie t = n!)
             case 'fn': return fnName(n) + '(' + astText(n.a) + ')';
             case 'pow': {
                 var b = n.b, a = n.a;
@@ -2479,7 +2480,80 @@
         });
         return { label: label, math: attachRows(bare(mine) + ' = ' + bare(eng) + (rows.length ? '\n' + rows.join('\n') : '') + factorRows(label, mine, eng)) };
     }
+    // ── Podstawienie t = g(n) (wykład AIE: (1 + 1/aₙ)^aₙ → e dla KAŻDEGO ciągu aₙ → ±∞): n!, ∛(n + 1) ──
+    // Gdy zwykłe reguły nie dają rady, a zmienna siedzi tylko w kopiach jednego kawałka g → ±∞, liczymy lim F(t) przy t → ±∞.
+    // Poprawne zawsze: granica funkcji F(t) przy t → ∞ daje tę samą granicę F(g(n)), gdy g(n) → ∞.
+    var _substDepth = 0;
     function run(d) {
+        try { return runDirect(d); }
+        catch (err) {
+            if (!(err instanceof NotSupported) || _substDepth || isFiniteTarget(d.target)) throw err;
+            var got = null;
+            _substDepth++;
+            try { got = runSubst(d); } finally { _substDepth--; }
+            if (got) return got;
+            throw err;
+        }
+    }
+    function replaceKey(n, key, repl) {
+        if (!n || typeof n !== 'object' || !n.k) return n;
+        if (n.k !== 'num' && n.k !== 'var' && astText(n) === key) return Object.assign({}, repl, { paren: n.paren });
+        var out = Object.assign({}, n);
+        if (n.a) out.a = replaceKey(n.a, key, repl);
+        if (n.b) out.b = replaceKey(n.b, key, repl);
+        return out;
+    }
+    function runSubst(d) {
+        var ast = K.parse(d.src), v = d.v, seen = {}, cands = [];
+        (function walk(n) {
+            if (!n || typeof n !== 'object' || !n.k) return;
+            // [EN] tylko silnia i pierwiastek (n!, √(n + 1), ∛n) — inne kawałki zwykłe reguły już próbowały; każda próba kosztuje (pisanie na żywo)
+            var rootLike = n.k === 'sqrt' || (n.k === 'pow' && n.b.k === 'num' && !K.isInt(n.b.v));
+            if (n !== ast && (n.k === 'fact' || rootLike) && astHasVar(n, v)) {
+                var key = astText(n);
+                if (!seen[key]) { seen[key] = 1; cands.push({ n: n, key: key }); }
+            }
+            walk(n.a); walk(n.b);
+        })(ast);
+        // [EN] najpierw silnia (n! to „ciąg aₙ” z wykładu), potem największy kawałek
+        cands.sort(function (x, y) { return (y.n.k === 'fact' ? 1 : 0) - (x.n.k === 'fact' ? 1 : 0) || y.key.length - x.key.length; });
+        var tv = /(^|[^a-z])t([^a-z]|$)/.test(astText(ast)) ? 'm' : 't';
+        for (var i = 0; i < cands.length && i < 3; i++) {
+            var c = cands[i], sub = replaceKey(ast, c.key, { k: 'var', v: tv });
+            if (astHasVar(sub, v)) continue;
+            var tt;
+            if (c.n.k === 'fact') {
+                if (d.target.at !== 'inf' || !(c.n.a.k === 'var' && c.n.a.v === v)) continue;
+                tt = { at: 'inf', side: 0 };
+            } else {
+                var lg = numericLimitAst(c.n, v, d.target);
+                if (!lg || lg.kind !== 'inf') continue;
+                tt = { at: lg.sign < 0 ? '-inf' : 'inf', side: 0 };
+            }
+            var inner;
+            try { inner = runDirect({ src: astText(sub), v: tv, target: tt }); }
+            catch (err) { if (err instanceof NotSupported || err instanceof RangeError) continue; throw err; }
+            finally { C.setVar(v); }
+            if (!inner || !inner.explain || /nie istnieje/.test(inner.text)) continue;
+            var head = limHead(v, d.target) + astText(ast);
+            var wrap = function (st) {
+                var out = [{ label: 'Granica', math: head },
+                    { label: 'Podstawiamy ' + tv + ' = ' + c.key, math: tv + ' = ' + c.key + ',  ' + v + ' → ' + targetText(d.target) + ' ⇒ ' + tv + ' → ' + targetText(tt), formula: { id: 'podstawienie-w-granicy' } }];
+                st.forEach(function (x, j) {
+                    if (j === st.length - 1 && x.label === 'Wynik') {
+                        var at = x.math.indexOf(' = ' + inner.text);
+                        out.push(Object.assign({}, x, { math: head + (at >= 0 ? x.math.slice(at) : ' = ' + inner.text) }));
+                    } else out.push(x);
+                });
+                return out;
+            };
+            var res = K.done('Granica', inner.text, inner.value, wrap(inner.explain.steps));
+            if (inner.explain.methods) res.explain.methods = inner.explain.methods.map(function (m) { return Object.assign({}, m, { steps: wrap(m.steps) }); });
+            return res;
+        }
+        return null;
+    }
+    function runDirect(d) {
         C.setVar(d.v); // [EN] przed budowaniem: kolejność wyrazów liczy się od potęgi TEJ zmiennej
         _first = null;
         var ast = K.parse(d.src), e = C.fromAst(ast);
@@ -2631,6 +2705,12 @@
             } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
             finally { _prefer = null; _budget = Infinity; }
         }
+        // [EN] wykład AIE, pierwszy sposób dla 1^∞: ((an + b)/(an + c))^(pn) = (1 + (b/a)/n)^(pn) / (1 + (c/a)/n)^(pn) → e^(pb/a) / e^(pc/a)
+        if (ind === '1^∞' && d.target.at === 'inf') {
+            var alt7 = null;
+            try { alt7 = twoELimits(d, ast, steps, out.text); } catch (err) { if (!(err instanceof NotSupported)) throw err; }
+            if (alt7) res.explain.methods = (res.explain.methods || [{ label: METHOD[first], steps: steps }]).concat([{ label: 'Dwie granice z e', steps: alt7 }]);
+        }
         // [EN] sposób szkolny jako dodatkowa opcja w przełączniku (domyślny zostaje pierwszy, najkrótszy)
         if (ind === '∞/∞' && first === 'dominantPower') {
             var sch = null;
@@ -2646,6 +2726,46 @@
             });
         }
         return res;
+    }
+    // [EN] współczynniki [c0, c1] wyrażenia liniowego w v (2n + 3, n, −n + 5); null, gdy to nie jest c1·v + c0
+    function linOf(n, v) {
+        switch (n.k) {
+            case 'num': return [n.v, K.ZERO];
+            case 'var': return n.v === v ? [K.ZERO, ONE] : null;
+            case 'neg': { var a = linOf(n.a, v); return a && [K.neg(a[0]), K.neg(a[1])]; }
+            case 'add': case 'sub': {
+                var x = linOf(n.a, v), y = linOf(n.b, v);
+                if (!x || !y) return null;
+                return n.k === 'add' ? [K.add(x[0], y[0]), K.add(x[1], y[1])] : [K.sub(x[0], y[0]), K.sub(x[1], y[1])];
+            }
+            case 'mul': {
+                var p = linOf(n.a, v), q = linOf(n.b, v);
+                if (!p || !q) return null;
+                if (K.isZero(p[1])) return [K.mul(p[0], q[0]), K.mul(p[0], q[1])];
+                if (K.isZero(q[1])) return [K.mul(q[0], p[0]), K.mul(q[0], p[1])];
+                return null;
+            }
+        }
+        return null;
+    }
+    function twoELimits(d, ast, steps, outText) {
+        if (ast.k !== 'pow' || ast.a.k !== 'div') return null;
+        var v = d.v, N = linOf(ast.a.a, v), D = linOf(ast.a.b, v), G = linOf(ast.b, v);
+        if (!N || !D || !G || K.isZero(N[1]) || !K.eq(N[1], D[1]) || !K.isZero(G[0]) || K.isZero(G[1])) return null;
+        var a = N[1], b = K.div(N[0], a), c = K.div(D[0], a), p = G[1];
+        var fr = function (x) { return K.isInt(x) ? K.fmt(x) : '(' + K.fmt(x) + ')'; };
+        var piece = function (x) { var neg = x.n < 0n; return (neg ? ' − ' : ' + ') + fr(neg ? K.neg(x) : x) + '/' + v; };
+        var aV = (K.eq(a, ONE) ? '' : fr(a)) + v, gT = astText(ast.b, 6);
+        var eP = function (x) { return K.isInt(x) && x.n >= 0n ? 'e^' + K.fmt(x) : 'e^(' + K.fmt(x) + ')'; };
+        var head = limHead(v, d.target);
+        var bigB = K.mul(p, b), bigC = K.mul(p, c), diff = K.sub(bigB, bigC);
+        var alt = [steps[0]];
+        alt.push({ label: 'Dzielę licznik i mianownik przez ' + aV, math: head + '((' + astText(ast.a.a, 1) + ')/(' + astText(ast.a.b, 1) + '))^' + gT
+            + ' = ' + head + '(1' + piece(b) + ')^' + gT + '/(1' + piece(c) + ')^' + gT, formula: { id: 'granica-najwyzsza-potega' } });
+        alt.push({ label: 'Każda potęga dąży do e', math: '(1' + piece(b) + ')^' + gT + ' → ' + eP(bigB) + '\n(1' + piece(c) + ')^' + gT + ' → ' + eP(bigC), formula: { id: 'e' } });
+        alt.push({ label: 'Dzielę potęgi o tej samej podstawie', math: eP(bigB) + '/' + eP(bigC) + ' = e^(' + K.fmt(bigB) + (bigC.n < 0n ? ' + ' + K.fmt(K.neg(bigC)) : ' − ' + K.fmt(bigC)) + ') = ' + eP(diff) + ' = ' + outText, formula: { id: 'granica-ilorazu' } });
+        alt.push({ label: 'Wynik', math: steps[steps.length - 1].math, final: true });
+        return alt;
     }
     // [EN] sposób szkolny (Mateusz, zeszyt 2026-11-27): dzielimy licznik i mianownik przez najwyższą potęgę CAŁEGO ułamka;
     // gdy wyższa jest na górze, wychodzi [c/0⁺] = ±∞ („bo n jest zawsze dodatnie”), gdy na dole — 0/c = 0

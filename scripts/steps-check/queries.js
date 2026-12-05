@@ -18,6 +18,8 @@ const EXTRA = [// [EN] paczka B: wężyk
     'lim n→∞ (1-2/sqrt(3n^2+5))^(sqrt(3n^2+5))', 'lim n→∞ 1000000(1+0.06/n)^n', 'lim n→∞ ((2n+3)/(2n+11))^n', 'lim n→∞ ((n^2+3n+2)/(n^2+n+1))^(n+3)',
     'lim x→∞ (2x^2+x+3)/(x^2+3x+5)', 'lim x→∞ (1+1/x)^(2x)', 'lim x→∞ sqrt(x^2+1)/x', 'lim x→-∞ sqrt(x^2+1)/x', 'lim x→-∞ (sqrt(x^2+4x)+x)',
     'lim x→2 (x^2-4)/(x^2-5x+6)', 'lim x→9 (sqrt(x-5)-2)/(x-9)', 'lim x→-∞ 5/x',
+    'monotoniczność (2n+5)/(3n+1)', 'monotoniczność n/(2n+1)', 'monotoniczność n^2-5n', 'monotoniczność (n^2+1)/n', 'ciąg 3/2; 4/3; 5/4; 6/5', 'ciąg 2; 3; 5; 7; 11',
+    'lim n→∞ 5/(3+n!)', 'lim n→∞ (1+e/n!)^(n!)', 'lim n→∞ (1+1/∛(n+1))^(∛(n+1))', 'lim n→∞ (1+2/∛n)^(∛n)', 'lim n→∞ ((n+1)/(n-2))^(3n)',
     // [EN] paczka B: Gauss i podstawienie t
     'rozwiąż x + y + z = 6, x - y + z = 2, x + y - z = 0', 'rozwiąż 2x + y - z = 8, -3x - y + 2z = -11, -2x + y + 2z = -3', 'rozwiąż y+z=3, x+z=2, x+y=1',
     'rozwiąż 4^x - 3*2^x + 2 = 0', 'rozwiąż 4^x + 2^x - 6 = 0', 'rozwiąż 2^(x+1) + 2^x = 12', 'rozwiąż 9^x - 4*3^x + 3 = 0',
