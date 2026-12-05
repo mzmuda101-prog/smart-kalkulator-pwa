@@ -207,6 +207,20 @@ const WANT_TEXT = { '1a': '1/3', '1d': '0', '1e': '+∞', '7a': '√3/3', '7b': 
         // S170/U07: zamiast osobnej różnicy N − D w liczniku dodaję i odejmuję mianownik, potem 1 + …
         ok('kolejność: rozbicie licznika przed 1 + 1/(: ' + q, /^\(.*\)\/.* = .* = 1 \+ .* = 1 \+ 1\/\(/.test(m.split('\n')[0]), m);
     });
+    // Gemini 2026-12-05: reszta-wielomian też jako „(mianownik + reszta)/mianownik”, a przy aₙ założenie wzoru (→ ±∞)
+    const Q1 = ['lim n→∞ ((n^2+5n+1)/(n^2+2n+1))^(4n-3)', 'lim n→∞ ((n^2+2n+7)/(n^2+5n+1))^(2n-1)', 'lim n→∞ ((2n^2+3)/(2n^2-n))^n',
+        'lim n→∞ ((n^2+3n)/n^2)^n', 'lim n→∞ ((5n+7)/(5n-8))^n', 'lim n→∞ ((n+4)/n)^(n+5)', 'lim n→∞ ((2n+6)/(2n))^n'];
+    for (const q of Q1) {
+        const m = (jed(q).find(x => x.label === 'Zapisujemy podstawę jako 1 + 1/aₙ') || { math: '' }).math;
+        ok('reszta nad mianownikiem przed „1 + …”: ' + q, /\)\/\(?[^=]+\)? = \(?[^=]+[+−][^=]*\)?\/[^=]+ = 1 \+ /.test(m) || /^\S+\/\S+ = \S+\/\S+ [+−] /.test(m), m);
+        ok('aₙ z granicą (założenie wzoru): ' + q, /aₙ = [^\n]* → −?∞/.test(m), m);
+    }
+    ok('Gemini: (n² + 2n + 1 + 3n)/(n² + 2n + 1)', jedAll(Q1[0]).includes('(n² + 5n + 1)/(n² + 2n + 1) = (n² + 2n + 1 + 3n)/(n² + 2n + 1) = 1 + 3n/(n² + 2n + 1)'), jedAll(Q1[0]));
+    ok('aₙ → −∞ przy ujemnej reszcie', jedAll(Q1[1]).includes('aₙ = −(n² + 5n + 1)/(3(n − 2)) → −∞'), jedAll(Q1[1]));
+    ok('x → 0: aₙ = 1/x → ±∞', jedAll('lim x→0 (1+x)^(1/x)').includes('aₙ = 1/x → ±∞'), jedAll('lim x→0 (1+x)^(1/x)'));
+    // klasa: różnica licznika i mianownika nie może „równać się” licznikowi skróconej reszty (3n/n² = 3/n dawało „3n = 3”)
+    ok('bez fałszywego 3n = 3', !/= 3n = 3\b/.test(jedAll(Q1[3])) && jedAll(Q1[3]).includes('(n² + 3n) − n² = 3n'), jedAll(Q1[3]));
+    ok('bez „n + 3 = (n + 3)”', !jedAll(Q1[2]).includes('n + 3 = (n + 3)'), jedAll(Q1[2]));
     ok('jednomian bez nawiasu: n = 2n · (1/2)', ((S.run('lim n→∞ (1+1/(2n))^n') || {}).explain || { steps: [] }).steps.some(x => x.math.includes('n = 2n · (1/2)')), jedAll('lim n→∞ (1+1/(2n))^n'));
     ok('r = g/aₙ = 4(n + 5)/n', jedAll('lim n→∞ ((n+4)/n)^(n+5)').includes('r = (n + 5)/(n/4) = (n + 5) · (4/n) = 4(n + 5)/n'), jedAll('lim n→∞ ((n+4)/n)^(n+5)'));
     ok('bez r = dla aₙ = −n', !jedAll('lim n→∞ (1-1/n)^n').includes('r ='), jedAll('lim n→∞ (1-1/n)^n'));

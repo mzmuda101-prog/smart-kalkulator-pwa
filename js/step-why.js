@@ -6,7 +6,7 @@
     // Reguła: [wzorzec etykiety, zdanie | (krok, tytuł) => zdanie, tytuł zadania (opcjonalnie)].
     // Kawałki między $…$ to LaTeX (rysowane jak na kartce). Kroki-stwierdzenia (Wynik, Równanie…) — bez zdania.
 
-    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string}, snake?: any, horner?: any, parabola?: any, trig?: any, dens?: any, outer?: any, partsU?: any}} Step */
+    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string}, snake?: any, horner?: any, parabola?: any, trig?: any, dens?: any, outer?: any, partsU?: any, rest?: boolean}} Step rest: 1^∞, jedynka wyciągnięta z ułamka */
     // [EN] sprzężenie = ten sam nawias z przeciwnym znakiem (raz suma, raz różnica); powód zależy od celu granicy
     // [EN] bez powtarzania wzoru — wzór jest w dymku pod kolorowym fragmentem (bez dubli)
     // [EN] przy kroku z dymkiem: zdanie mówi o tym zadaniu, dymek o regule (test/step-why.js pilnuje dubli)
@@ -178,10 +178,16 @@
             const sgn = r.startsWith('−') ? '+' + r.slice(1) : '-' + r;
             return 'Liczba $' + r.replace('−', '-') + '$ zeruje licznik i mianownik, więc oba dzielą się przez $' + (r === '0' ? 'x' : '(x' + sgn + ')') + '$.';
         }],
-        [/^Zapisujemy podstawę jako 1 \+ 1\/aₙ$/, s => /^r = /m.test(s.math)
-            ? 'Wzór na $e$ wymaga postaci $1+\\frac{1}{a_{n}}$ i $a_{n}$ w potędze. Wykładnik dzielimy przez $a_{n}$: wynik $r$ to reszta wykładnika.'
-            : 'Wzór na $e$ wymaga postaci $1+\\frac{1}{\\text{coś}}$, a w potędze tego samego „coś”. Przerabiamy podstawę na ten kształt.'],
-        [/^Kolorowa potęga dąży do e$/, 'W nawiasie jest $1+\\frac{1}{a_{n}}$, a nad nim to samo $a_{n}$. Resztę wykładnika liczymy osobno.'],
+        // [EN] Gemini 2026-12-05: uczeń gubi się na „skąd 3n” i „czemu odwrotność” — zdanie mówi oba mechanizmy
+        [/^Zapisujemy podstawę jako 1 \+ 1\/aₙ$/, s => (s.rest
+            ? 'Jedynkę wyciągam jak z $\\frac{7}{4}=1+\\frac{3}{4}$: od licznika odejmuję mianownik. Ułamek z resztą odwracam i mam $a_{n}$'
+            : 'Ułamek przy jedynce zapisuję jako $\\frac{1}{a_{n}}$, czyli $a_{n}$ to ten ułamek odwrócony')
+            + (/^r = /m.test(s.math) ? ', a $r$ to reszta wykładnika po podzieleniu przez $a_{n}$.' : '.')],
+        [/^Kolorowa potęga dąży do e$/, (_s, _t, c) => {
+            const to = (c && c.prev && /aₙ = [^\n]* → (−∞|±∞|∞)/.exec(c.prev.math) || [])[1] || '±∞';
+            return 'W nawiasie jest $1+\\frac{1}{a_{n}}$, a nad nim to samo $a_{n}\\to ' + { '∞': '\\infty', '−∞': '-\\infty', '±∞': '\\pm\\infty' }[to]
+                + '$, więc całość dąży do $e$. Resztę wykładnika liczymy osobno.';
+        }],
         [/^Granica wykładnika$/, (_s, _t, c) => isShortcut(c)
             ? 'Wzór skrócony daje $e$ do potęgi $\\lim g\\cdot(f-1)$, więc liczymy właśnie tę granicę.'
             : 'Środek nawiasu daje $e$. Zostaje policzyć, do czego dąży potęga nad nawiasem.'],

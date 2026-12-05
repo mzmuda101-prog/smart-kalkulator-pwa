@@ -1613,23 +1613,30 @@
             var dsum = fold(C.expandExpr(C.cSub(fr.N, fr.D)));
             var dsh = dsum.slice().sort(function (x, y) { return Number(y.fs.length > 0) - Number(x.fs.length > 0); })
                 .map(function (x, i) { var t = C.show([x]); return i === 0 ? t : /^−/.test(t) ? ' − ' + t.slice(1) : ' + ' + t; }).join('');
-            var hn = C.show(splitFraction(h).N);
+            // [EN] licznik h to reszta tylko przy tym samym mianowniku; po skróceniu (3n/n² = 3/n) byłoby fałszywe „3n = 3”
+            var hfr = splitFraction(h), hn = C.show(hfr.D) === C.show(fr.D) ? C.show(hfr.N).replace(/^\(([^()]*)\)$/, '$1') : dsh; // [EN] bez „n + 3 = (n + 3)”
             var diff = isOne(fr.D) ? '' : '\n' + par(fr.N) + ' − ' + par(fr.D) + ' = ' + dsh + (hn !== dsh ? ' = ' + hn : '');
             // [EN] S170/U07: jak na kartce — w liczniku dodaję i odejmuję mianownik: n/(n + 3) = (n + 3 − 3)/(n + 3) = 1 + (−3)/(n + 3)
+            // [EN] Gemini 2026-12-05: dla każdej reszty (też 3n, −3n + 6), nie tylko liczby — tu uczeń gubi, skąd „1 + …”
             var addSub = '';
-            if (!isOne(fr.D) && hn === dsh && dsum.length === 1 && C.isNumber(dsum)) {
-                var dT = C.show(fr.D).replace(/^\(([^()]*)\)$/, '$1'), dW = par(fr.D), dshP = /^−/.test(dsh) ? '(' + dsh + ')' : dsh;
+            if (!isOne(fr.D)) {
+                var dT = C.show(fr.D).replace(/^\(([^()]*)\)$/, '$1'), dW = par(fr.D), many = dsum.length > 1;
+                var dshP = /^−/.test(dsh) || many ? '(' + dsh + ')' : dsh, signed = /^−/.test(dsh) ? ' − ' + dsh.slice(1) : ' + ' + dsh;
                 addSub = fr.D.length === 1 && !/[+−]/.test(dT) // [EN] mianownik jednowyrazowy: (n + 4)/n = n/n + 4/n = 1 + 4/n
-                    ? ' = ' + dW + '/' + dW + (/^−/.test(dsh) ? ' − ' + dsh.slice(1) : ' + ' + dsh) + '/' + dW + ' = 1 + ' + dshP + '/' + dW
-                    : ' = (' + dT + (/^−/.test(dsh) ? ' − ' + dsh.slice(1) : ' + ' + dsh) + ')/' + dW + ' = 1 + ' + dshP + '/' + dW;
-                diff = '';
+                    ? ' = ' + dW + '/' + dW + (many ? ' + ' + dshP : signed) + '/' + dW + ' = 1 + ' + dshP + '/' + dW
+                    : ' = (' + dT + signed + ')/' + dW + ' = 1 + ' + dshP + '/' + dW;
+                if (hn === dsh && dsum.length === 1 && C.isNumber(dsum)) diff = ''; // [EN] reszta-liczba widać w (D + 15)/D; wielomian liczymy osobno
             }
             var mp = function (x) { return /[+−\/]/.test(x) ? '(' + x + ')' : x; }; // [EN] nawias tylko przy sumie, ułamku i minusie
             var sg = C.show(p.g), rline = /^−?n$/.test(sa) || sgh === '1' || sgh === '−1' ? '' : '\nr = ' + mp(sg) + '/' + pa + (/\//.test(sa) ? ' = ' + mp(sg) + ' · ' + mp(sh) : '') + ' = ' + sgh; // [EN] U07: dzielenie przez ułamek = mnożenie przez odwrotność
             var split = sgh === '1' ? '' : rline + '\n' + sg + ' = ' + mp(sa) + ' · ' + mp(sgh); // [EN] wykładnik = aₙ: bez „n = n · 1”
             var chain1 = (onePlus === C.show(p.f) ? onePlus : C.show(p.f) + addSub + ' = ' + onePlus) + tail;
             chain1 = chain1.split(' = ').filter(function (x, i, all) { return !i || x.replace(/[()\s]/g, '') !== all[i - 1].replace(/[()\s]/g, ''); }).join(' = '); // [EN] bez „A = A”
-            line(log, 'Zapisujemy podstawę jako 1 + 1/aₙ', (diff ? diff.slice(1) + '\n' : '') + chain1 + ',  aₙ = ' + sa + split);
+            // [EN] założenie wzoru na e (aₙ → ±∞) wprost przy aₙ — na kolokwium bez niego leci punkt
+            var al = numericLimit(a, v, t), ainf = function (s) { return s && s.kind === 'inf' ? (s.sign < 0 ? '−∞' : '∞') : null; };
+            var aTo = al && al.kind === 'sides' ? (ainf(al.left) === ainf(al.right) ? ainf(al.left) : '±∞') : ainf(al);
+            line(log, 'Zapisujemy podstawę jako 1 + 1/aₙ', (diff ? diff.slice(1) + '\n' : '') + chain1 + ',  aₙ = ' + sa + (aTo ? ' → ' + aTo : '') + split);
+            if (log && addSub) log[log.length - 1].rest = true; // [EN] dymek: jedynka wyciągnięta z ułamka (licznik − mianownik)
             // [EN] bez osobnego kroku „Wzór na e” (spec 5.12): fragment ⟦…⟧ jest wyróżniony kolorem, stuknięcie → dymek ze wzorem
             var core = '⟦(' + onePlus + ')^' + pa + '⟧';
             var pw = function (x) { return x === '1' ? '' : /^\d+$/.test(x) ? K.sup(x) : '^(' + x + ')'; }; // [EN] e³, nie e^(3)

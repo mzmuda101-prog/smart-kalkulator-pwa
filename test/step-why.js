@@ -146,6 +146,11 @@ ok('Sprawdzenie w całce ≠ w równaniu', whyFor({ label: 'Sprawdzenie', math: 
     ok('FF6: zdanie mówi, czym jest r', /\$r\$/.test(wr || '') && /reszt/.test(wr || ''), wr);
     const w0 = whyOf('lim n→∞ (1+1/n)^n', 'Zapisujemy podstawę');
     ok('FF6: bez r w zadaniu bez r — zdanie bez r', !/\$r\$/.test(w0 || ''), w0);
+    // Gemini 2026-12-05: jedynka z ułamka = licznik − mianownik; podstawa już „1 + …” — bez tego zdania
+    ok('1^∞: ułamek — zdanie o odejmowaniu mianownika', /od licznika odejmuję mianownik/.test(wr || ''), wr);
+    ok('1^∞: podstawa 1 + … — bez odejmowania', !/odejmuję mianownik/.test(w0 || ''), w0);
+    const wk = q => whyOf(q, 'Kolorowa potęga') || '';
+    ok('1^∞: kolorowa potęga mówi, dokąd dąży aₙ', /a_\{n\}\\to \\infty/.test(wk('lim n→∞ (1+1/n)^n')) && /\\to -\\infty/.test(wk('lim n→∞ (1-1/n)^n')), [wk('lim n→∞ (1+1/n)^n'), wk('lim n→∞ (1-1/n)^n')]);
     const lh = q => { const r = S.run(q), m = r.explain.methods.find(x => x.label === "de l'Hospital"), i = m.steps.findIndex(x => /^Reguła de l/.test(x.label));
         return whyFor(m.steps[i], r.explain.title, Object.assign({}, r.explain, { steps: m.steps }), i); };
     for (const q of ['lim x→∞ x/sqrt(3x^2+5)', 'lim x→-∞ x/sqrt(3x^2+5)', 'lim x→-1 (3x^3+8x^2+7x+2)/(2x^4+4x^3-3x^2-10x-5)'])

@@ -26,6 +26,13 @@
                 'Wzór działa dla każdego ciągu $a_{n}$, który dąży do $+\\infty$ albo do $-\\infty$, nie tylko dla $n$. Na przykład '
                     + '$\\left(1-\\frac{1}{n}\\right)^{n}=\\left[\\left(1+\\frac{1}{-n}\\right)^{-n}\\right]^{-1}$, czyli $a_{n}=-n$, '
                     + 'więc granica to $e^{-1}=\\frac{1}{e}$.',
+                'Jak dojść do tej postaci (dopisanie jedynki). Krok 1: jedynkę wyciągamy z ułamka jak w $\\frac{7}{4}=\\frac{4+3}{4}=1+\\frac{3}{4}$, czyli od licznika odejmujemy mianownik: '
+                    + '$\\frac{L}{M}=1+\\frac{L-M}{M}$. Krok 2: resztę $\\frac{X}{Y}$ piszemy jako $\\frac{1}{Y/X}$, więc $a_{n}=\\frac{Y}{X}$ to ułamek odwrócony do góry nogami. '
+                    + 'Krok 3: wykładnik $W$ mnożymy przez $1=\\frac{Y}{X}\\cdot\\frac{X}{Y}$, więc niczego nie zmieniamy: '
+                    + '$\\left(1+\\frac{X}{Y}\\right)^{W}=\\left[\\left(1+\\frac{X}{Y}\\right)^{\\frac{Y}{X}}\\right]^{\\frac{X}{Y}\\cdot W}\\to e^{\\lim\\frac{X}{Y}\\cdot W}$.',
+                'Najczęstszy błąd: w potędze samo $Y$ zamiast $\\frac{Y}{X}$. Ułamek w nawiasie razy wykładnik nad nim musi dać 1, inaczej to nie jest wzór na $e$. '
+                    + 'Z minusem jest tak samo: przy $1-\\frac{3n}{n^{2}+1}$ bierzemy $X=-3n$, a $a_{n}=\\frac{n^{2}+1}{-3n}$. '
+                    + 'Na kolokwium dopisz, że $a_{n}\\to\\infty$ (albo $-\\infty$): to założenie wzoru i bez niego można stracić punkt.',
                 'Skąd nazwa: Jakob Bernoulli w 1683 roku, licząc właśnie procent składany, zauważył, że kwota rośnie do jakiejś granicy między 2 a 3. Oznaczenie $e$ wprowadził Leonhard Euler w pierwszej połowie XVIII wieku. To, że litera pochodzi od jego nazwiska, jest raczej legendą, bo sam tego nigdzie nie tłumaczył.',
             ],
         },
