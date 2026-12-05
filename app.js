@@ -63,6 +63,7 @@
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
                         scannerAuto: true, // skaner: „Łap sam” (aparat sam łapie wzór pod krzyżykiem)
                         scannerHints: true, // skaner: obramowania wzorów przez ~1 s po pokazaniu strony
+                        stepsMode: 'list', // kroki: 'list' | 'player' (odtwarzacz); nowe pole, bez migracji
                         stepDetails: 'collapsed', // kroki: szczegóły pod ⟪fragmentem⟫ zwinięte albo 'expanded' (przełącznik w widoku kroków)
                         notepadAutoUnit: 'safe', // notatnik: auto-jednostki niezdefiniowane — 'safe' | 'full'
                         notepadUnitMix: 'strict', // notatnik: miks jednostek — 'strict' | 'first'
@@ -364,6 +365,7 @@
                     if (typeof stObj.scannerAuto === 'boolean') STATE.settings.scannerAuto = stObj.scannerAuto;
                     if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
                     if (stObj.stepDetails === 'collapsed' || stObj.stepDetails === 'expanded') STATE.settings.stepDetails = stObj.stepDetails;
+                    if (stObj.stepsMode === 'list' || stObj.stepsMode === 'player') STATE.settings.stepsMode = stObj.stepsMode;
                     if (stObj.notepadAutoUnit === 'safe' || stObj.notepadAutoUnit === 'full') STATE.settings.notepadAutoUnit = stObj.notepadAutoUnit;
                     if (stObj.notepadUnitMix === 'strict' || stObj.notepadUnitMix === 'first') STATE.settings.notepadUnitMix = stObj.notepadUnitMix;
                     if (stObj.notepadSumUnit === 'off' || stObj.notepadSumUnit === 'inherit') STATE.settings.notepadSumUnit = stObj.notepadSumUnit;
@@ -5114,6 +5116,7 @@
             // [EN] po „=” jak w kalkulatorze: w polu jest już wynik (1/e⁶), a „Kroki” dalej otwierają rozwiązanie policzonego zadania
             var keptSteps = _equalsStepsKept && _equalsStepsKept.field === calcExpr.value ? _equalsStepsKept.explain : null;
             if (!keptSteps) _equalsStepsKept = null;
+            if (hasResult) _tagSteps(res, calcExpr.value);
             renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
             fitCalcDisplay();
             updateCalcLiveHint();
@@ -6037,6 +6040,7 @@
                 _calcTapText = false; _calcExitPos = -1;
                 var res = evalCalcExpression(expr);
                 if (!expr.trim()) return;
+                _tagSteps(res, expr);
                 // Nie twórz śmieciowego duplikatu historii przy kolejnym '=' na już zatwierdzonym wyniku.
                 if (STATE.calc.justEvaluated) return;
                 // [EN] Kroki: „=” daje wynik do pola (jak kalkulator) albo — z ustawieniem — od razu rozwiązanie.
@@ -6896,7 +6900,7 @@
             }
             if (e.key === 'Escape' && document.body.classList.contains('help-open')) {
                 e.preventDefault();
-                if (_stepsPopEscape()) { e.stopImmediatePropagation(); return; } // [EN] otwarty dymek: Esc zamyka tylko dymek
+                if (_stepsViewApi && _stepsViewApi.escape()) { e.stopImmediatePropagation(); return; } // [EN] otwarty dymek: Esc zamyka tylko dymek
                 closeCommandHelp();
                 e.stopImmediatePropagation(); // [EN] don't close notepad on same Esc
             }
@@ -7855,38 +7859,8 @@
         // Kroki rysowane jak na kartce (spec 5.12): tekst kroku → kawałki LaTeX (MATM0_TEX.stepToLatex, z drzewa parsera),
         // rysuje ten sam MathLive co wzór obok wyniku. Bez biblioteki (offline bez cache) zostaje tekst.
         // Fragment ⟦…⟧ to miejsce użycia wzoru: podkreślony, stuknięcie → dymek, „Więcej” → widok z „Wróć”.
-        var _stepsGen = 0; // [EN] numer widoku: spóźnione wczytanie biblioteki nie podmienia nowszych kroków
-        function _stepsFormulas() { return (window.MATM0_FORMULAS && window.MATM0_FORMULAS.FORMULAS) || {}; }
-        function _stepsRich(el, ml, text) { // [EN] tekst z $…$ → zdania z narysowanymi wzorami (bez zapisu z klawiatury)
-            String(text).split('$').forEach(function (part, i) {
-                if (!(i % 2)) { el.appendChild(document.createTextNode(part)); return; }
-                var tex = document.createElement('span');
-                tex.className = 'steps-tex';
-                if (ml) tex.innerHTML = ml.convertLatexToMarkup(part); // [EN] LaTeX z naszego słownika
-                else tex.textContent = part.replace(/\\[a-z]+|[{}]/gi, ' '); // shortcut: offline bez biblioteki — surowy zapis, rzadki przypadek
-                el.appendChild(tex);
-            });
-            return el;
-        }
-        // [EN] schemat Hornera jak na kartce: współczynniki, iloczyny po skosie (strzałka), sumy pod kreską; r po lewej
-        var _HORNER_ARROW = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>';
-        function _stepsHorner(h) {
-            var t = _stepsEl('table', 'steps-horner');
-            t.setAttribute('aria-label', (h.name ? h.name.charAt(0).toUpperCase() + h.name.slice(1) + ': ' : '') + 'Schemat Hornera dla r = ' + h.r + ': współczynniki ' + h.top.join(', ') + '; iloczyny ' + h.mid.slice(1).join(', ')
-                + '; iloraz ' + h.bot.slice(0, -1).join(', ') + '; reszta ' + h.bot[h.bot.length - 1]);
-            [['', h.top], [h.r, h.mid], ['', h.bot]].forEach(function (row, ri) {
-                var tr = _stepsEl('tr', ri === 2 ? 'is-sum' : '');
-                tr.appendChild(_stepsEl('td', 'steps-horner-r', row[0]));
-                row[1].forEach(function (x, ci) {
-                    var td = _stepsEl('td', '', x);
-                    if (ri === 1 && x !== '') td.insertAdjacentHTML('afterbegin', _HORNER_ARROW); // [EN] z dołu poprzedniej kolumny, razy r
-                    if (ri === 2 && ci === row[1].length - 1) td.className = 'steps-horner-rest';
-                    tr.appendChild(td);
-                });
-                t.appendChild(tr);
-            });
-            return t;
-        }
+        // Ekran kroków: js/steps-view.js (jedyny renderer kroków). Tu tylko wejście: explain → Rozwiązanie → widok.
+        function _stepsRich(el, ml, text) { return window.MATM0_STEPS_VIEW.rich(el, ml, text); } // [EN] zdania z $…$ (podręcznik)
         function _stepsEl(tag, cls, text) {
             var el = document.createElement(tag);
             el.className = cls;
@@ -7894,76 +7868,14 @@
             return el;
         }
         function _stepsScroller() { return stepsView && stepsView.closest('.command-help-content'); }
-        function _closeStepsPop() {
-            if (!stepsView) return;
-            stepsView.querySelectorAll('.steps-pop').forEach(function (p) { p.remove(); });
-            stepsView.querySelectorAll('.steps-formula-sr[aria-expanded="true"], .steps-rule-btn[aria-expanded="true"]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
-            stepsView.querySelectorAll('.steps-math.is-open').forEach(function (m) { m.classList.remove('is-open'); });
-        }
-        function _stepsPopEscape() { // [EN] zamyka otwarty dymek, fokus na fragment wzoru; false = nie było dymku
-            var open = stepsView && !stepsView.hidden && stepsView.querySelector('.steps-math.is-open');
-            if (!open) return false;
-            var sr = open.closest('.steps-item').querySelector('.steps-rule-btn, .steps-formula-sr');
-            _closeStepsPop();
-            if (sr) sr.focus({ preventScroll: true });
-            return true;
-        }
-        function _stepsHere(li, ml) { // [EN] „W tym zadaniu: a = 1, b = −5, c = 6” — rysowane jak krok
-            var here = li.dataset.formulaHere;
-            if (!here) return null;
-            var p = _stepsEl('p', 'steps-pop-here');
-            p.appendChild(_stepsEl('span', 'steps-pop-here-label', 'W tym zadaniu:'));
-            p.appendChild(_stepsEl('span', 'steps-sr', here.replace(/[⦃⦄⦅⦆⦇⦈]/g, ''))); // [EN] czytnik ekranu: liczby jako tekst (rysunek ma aria-hidden)
-            var ink = _stepsEl('span', 'steps-pop-here-ink', here.replace(/[⦃⦄⦅⦆⦇⦈]/g, ''));
-            ink.setAttribute('aria-hidden', 'true');
-            try {
-                if (ml && window.MATM0_TEX) ink.innerHTML = here.split('\n').map(function (row) {
-                    return row.split(', ').map(function (pair) { // [EN] każda para „a = 1” osobno, z odstępem; „\n” = nowy wiersz
-                        return '<span class="steps-pop-here-pair">' + ml.convertLatexToMarkup(window.MATM0_TEX.stepToLatex(pair).join('')) + '</span>';
-                    }).join('');
-                }).join('<span class="steps-br" aria-hidden="true"></span>');
-            } catch (e) { /* zostaje tekst */ }
-            p.appendChild(ink);
-            return p;
-        }
-        function _openStepsPop(li, id) {
-            var f = _stepsFormulas()[id], math = li.querySelector('.steps-math');
-            if (!f || !math) return;
-            var wasOpen = math.classList.contains('is-open');
-            _closeStepsPop();
-            if (wasOpen) return; // [EN] drugie stuknięcie w ten sam fragment zamyka dymek
-            math.classList.add('is-open'); // [EN] od razu: dwa szybkie stuknięcia przy wczytywaniu nie dadzą dwóch dymków
-            var gen = _stepsGen;
-            _loadFormulaLib().catch(function () { return null; }).then(function (ml) {
-                if (gen !== _stepsGen || !math.classList.contains('is-open')) return; // [EN] w międzyczasie zamknięty albo nowe kroki
-                var pop = _stepsEl('div', 'steps-pop');
-                pop.setAttribute('role', 'group');
-                pop.setAttribute('aria-label', f.name);
-                pop.appendChild(_stepsEl('div', 'steps-pop-name', f.name));
-                var tex = _stepsEl('div', 'steps-pop-tex');
-                tex.setAttribute('aria-hidden', 'true');
-                if (ml) tex.innerHTML = ml.convertLatexToMarkup(f.tex);
-                pop.appendChild(tex);
-                var here = _stepsHere(li, ml);
-                if (here) pop.appendChild(here);
-                pop.appendChild(_stepsRich(_stepsEl('p', 'steps-pop-why'), ml, f.why));
-                var foot = _stepsEl('div', 'steps-pop-foot');
-                foot.appendChild(_stepsEl('span', 'steps-pop-level', f.level));
-                var more = _stepsEl('button', 'steps-pop-more', 'W podręczniku'); // [EN] każde hasło jest w podręczniku
-                more.type = 'button';
-                more.dataset.formulaMore = id;
-                more.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>');
-                foot.appendChild(more);
-                pop.appendChild(foot);
-                // [EN] strzałka dymku i punkt, z którego rośnie, celują w podkreślony fragment
-                var hit = li.querySelector('.steps-rule-btn') || math.querySelector('.steps-ink [data-formula]') || math;
-                var lr = li.getBoundingClientRect(), hr = hit.getBoundingClientRect();
-                pop.style.setProperty('--pop-x', Math.max(16, Math.min(lr.width - 16, hr.left + hr.width / 2 - lr.left)) + 'px');
-                math.after(pop);
-                var sr = li.querySelector('.steps-rule-btn, .steps-formula-sr');
-                if (sr) sr.setAttribute('aria-expanded', 'true');
-            });
-        }
+        var _stepsViewApi = stepsView && window.MATM0_STEPS_VIEW ? window.MATM0_STEPS_VIEW.create(stepsView, {
+            loadMath: function () { return _loadFormulaLib(); },
+            formulas: function () { return (window.MATM0_FORMULAS && window.MATM0_FORMULAS.FORMULAS) || {}; },
+            onHandbook: function (id) { hbOpenFromSteps(id); },
+            settings: function () { return STATE.settings; },
+            save: function () { saveSettings(); },
+            scroller: _stepsScroller
+        }) : null;
         // Podręcznik (spec 2026-11-23-podrecznik-design.md): start → dział → hasło, stos do „Wróć”.
         // Dane i wyszukiwanie: MATM0_HANDBOOK (js/handbook.js); rysunki: ten sam MathLive co w krokach.
         var hbView = $('#hbView'), hbSearch = $('#hbSearch'), hbStatus = $('#hbStatus');
@@ -8150,7 +8062,7 @@
             if (top && top.el === commandHelpDrawer && b.ret) top.ret = b.ret; // [EN] Esc wraca tam, skąd otwarto kroki, nie do ukrytego podręcznika
             var scroller = _stepsScroller();
             if (scroller) scroller.scrollTop = b.scroll; // [EN] to samo miejsce w krokach, dymek dalej otwarty
-            var sr = stepsView.querySelector('.steps-item:has(.steps-math.is-open) :is(.steps-rule-btn, .steps-formula-sr)');
+            var sr = stepsView.querySelector('.steps-item:has(> .steps-math.is-open) :is(.steps-rule-link, .steps-formula-sr)');
             if (sr) {
                 sr.focus({ preventScroll: true });
                 requestAnimationFrame(function () { sr.focus({ preventScroll: true }); }); // [EN] po klatce dialogOpened (fokus na ×)
@@ -8167,326 +8079,24 @@
         }
         if (hbSearch) hbSearch.addEventListener('input', function () { _hbRender(null); });
 
-        if (stepsView) stepsView.addEventListener('click', function (e) {
-            var t = e.target;
-            var more = t.closest('[data-formula-more]');
-            if (more) { hbOpenFromSteps(more.dataset.formulaMore); return; }
-            if (t.closest('.steps-pop')) return;
-            var det = t.closest('.steps-ink [data-detail]'); // fragment ze szczegółami (spec 2026-11-30-interaktywnosc-krokow)
-            if (det && !t.closest('[data-formula]')) { _toggleStepDetail(det.closest('.steps-item'), det.getAttribute('data-detail')); return; }
-            var hit = t.closest('[data-formula]');
-            if (hit) { _openStepsPop(hit.closest('.steps-item'), hit.dataset.formula); return; }
-            var howChunk = t.closest('.steps-item.has-how > .steps-math .steps-ink > .steps-chunk'); // [EN] klik w wyrażenie (nie puste tło) kroku z „Pokaż, jak”
-            if (howChunk) { _closeStepsPop(); _toggleStepsHow(howChunk.closest('.steps-item')); return; }
-            _closeStepsPop();
-        });
-        /** Szczegóły nr n w kroku: rozwiń/zwiń (open = undefined → przełącz). Fragment, linie i przycisk klawiatury razem. */
-        function _toggleStepDetail(li, n, open) {
-            if (!li) return;
-            var box = li.querySelector('.steps-details[data-for="' + n + '"]');
-            if (!box) return;
-            var on = open === undefined ? !box.classList.contains('is-open') : !!open;
-            box.classList.toggle('is-open', on);
-            li.querySelectorAll('.steps-ink [data-detail="' + n + '"]').forEach(function (a) { a.classList.toggle('is-open', on); });
-            var b = li.querySelector('.steps-detail-sr[data-n="' + n + '"]');
-            if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
-            if (on) { var ink = li.querySelector(':scope > .steps-math .steps-ink.is-drawn'); if (ink) _fitStepChunks(ink); }
-        }
-        function _syncWideFade(el) {
-            var sl = el.scrollLeft, max = el.scrollWidth - el.clientWidth;
-            el.classList.toggle('can-scroll-start', max > 2 && sl > 2);
-            el.classList.toggle('can-scroll-end', max > 2 && max - sl > 2);
-        }
-        function _bindWideFade(el) {
-            _syncWideFade(el);
-            if (el._wideFade) return;
-            el._wideFade = true;
-            el.addEventListener('scroll', function () { _syncWideFade(el); }, { passive: true });
-        }
-        function _fitStepChunks(ink) { // [EN] kawałek szerszy niż karta: najpierw mniejsze pismo, dopiero potem przewijanie w bok
-            var sub = ink.closest('.steps-subbox');
-            if (sub && !sub.classList.contains('is-open')) return; // [EN] zwinięty „Pokaż, jak”: dopasujemy po rozwinięciu
-            ink.querySelectorAll('.steps-chunk').forEach(function (c) {
-                var det = c.closest('.steps-details');
-                if (det && !det.classList.contains('is-open')) return; // [EN] WebKit przy grid-template-rows:0fr przekłamuje pomiar — dopasujemy przy otwarciu
-                var box = c.closest('.steps-details-in'), room = box ? box.clientWidth - 12 : ink.clientWidth;
-                if (!room || room < 40) return;
-                if (c.dataset.fitW !== String(room)) {
-                    c.dataset.fitW = String(room);
-                    c.style.fontSize = '';
-                    c.classList.remove('is-wide', 'can-scroll-start', 'can-scroll-end');
-                    var w = c.scrollWidth;
-                    if (w > room + 1) c.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
-                }
-                if (c.scrollWidth > room + 1) c.classList.add('is-wide');
-                if (c.classList.contains('is-wide')) _bindWideFade(c);
-            });
-            var item = ink.closest('.steps-item');
-            if (item) item.querySelectorAll(':scope > .steps-horner-wrap').forEach(_bindWideFade);
-        }
-        function _setStepsHow(how, n, open) { // [EN] „Pokaż, jak · 2 kroki” / „Zwiń”
-            var m10 = n % 10, m100 = n % 100;
-            how.querySelector('.steps-how-text').textContent = open ? 'Zwiń' : 'Pokaż, jak';
-            how.querySelector('.steps-how-count').textContent = open ? '' : '· ' + n + ' ' + (n === 1 ? 'krok' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'kroki' : 'kroków');
-        }
-        /** „Pokaż, jak” w kroku głównym: rozwiń/zwiń kroki-fragmenty (open = undefined → przełącz) */
-        function _toggleStepsHow(li, open) {
-            var how = li && li.querySelector(':scope > .steps-how'), box = li && li.querySelector(':scope > .steps-subbox');
-            if (!how || !box) return;
-            var on = open === undefined ? how.getAttribute('aria-expanded') !== 'true' : !!open;
-            how.setAttribute('aria-expanded', on ? 'true' : 'false');
-            _setStepsHow(how, box.querySelectorAll('.steps-sublist > .steps-item').length, on);
-            li.classList.toggle('is-how-open', on);
-            box.classList.toggle('is-open', on);
-            if (on) box.querySelectorAll('.steps-ink.is-drawn').forEach(_fitStepChunks);
-        }
-        function _stepDetailsAll(on) {
-            if (!stepsView) return;
-            stepsView.querySelectorAll('.steps-item').forEach(function (li) { _toggleStepsHow(li, on); });
-            stepsView.querySelectorAll('.steps-item').forEach(function (li) {
-                li.querySelectorAll(':scope > .steps-math .steps-details').forEach(function (box) { _toggleStepDetail(li, box.getAttribute('data-for'), on); });
-            });
-        }
-        function renderStepsView(explain) {
-            _hbFromSteps = null; // [EN] nowe kroki: stara lista do „Wróć do kroków” już nieaktualna
-            var gen = ++_stepsGen;
-            var list = document.createElement('ol');
-            list.className = 'steps-list';
-            var formulas = _stepsFormulas(), toDraw = [], whys = [];
-            var W = window.MATM0_WHY;
-            var shown = 0, pendingSubs = []; // [EN] kroki-fragmenty (step.sub) czekają na krok główny (step.focus) — js/step-focus.js
-            var topLi = []; // [EN] krok i → widoczny element listy (fragment siedzi w kroku głównym) — tu wstawia się rządek wariantów
-            explain.steps.forEach(function(step, i) {
-                var li = document.createElement('li');
-                li.className = 'steps-item' + (step.final ? ' is-final' : '') + (step.sub ? ' is-sub' : '');
-                var label = document.createElement('div');
-                label.className = 'steps-label';
-                if (!step.sub) label.textContent = (++shown) + '. ' + step.label;
-                else { label.textContent = step.label; pendingSubs.push({ li: li, label: label, i: i }); } // [EN] numer „4.1” nadaje krok główny
-                topLi[i] = li;
-                var math = document.createElement('div');
-                math.className = 'steps-math';
-                if (step.linkColor) math.dataset.linkColor = step.linkColor; // [EN] ciągłość koloru z poprzedniego kroku (js/step-focus.js)
-                var plain = String(step.math).replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g, '').replace(/^↳\d+ /gm, ''); // [EN] czytnik dostaje też szczegóły (zawsze dostępne)
-                var sr = _stepsEl('span', 'steps-sr', plain); // [EN] czytnik czyta zapis, rysunek jest aria-hidden
-                var ink = _stepsEl('span', 'steps-ink', plain);
-                ink.setAttribute('aria-hidden', 'true');
-                math.appendChild(sr);
-                math.appendChild(ink);
-                var fid = step.formula && formulas[step.formula.id] ? step.formula.id : '';
-                var ruleBtn = null;
-                if (fid && String(step.math).indexOf('⟦') < 0) { // [EN] wzór bez koloru w zapisie: widoczny przycisk z książką w wierszu etykiety (jedna kontrolka na dymek)
-                    ruleBtn = _stepsEl('button', 'steps-rule-btn');
-                    ruleBtn.type = 'button';
-                    ruleBtn.dataset.formula = fid;
-                    ruleBtn.setAttribute('aria-label', 'Reguła: ' + formulas[fid].name);
-                    ruleBtn.setAttribute('aria-expanded', 'false');
-                    ruleBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>';
-                    if (step.formula.here) li.dataset.formulaHere = step.formula.here;
-                    label.appendChild(ruleBtn);
-                }
-                if (fid && !ruleBtn) { // [EN] klawiatura i czytnik: niewidoczny przycisk; fokus rysuje obwódkę na podkreślonym fragmencie
-                    var btn = _stepsEl('button', 'steps-formula-sr', formulas[fid].name + ', wyjaśnienie');
-                    btn.type = 'button';
-                    btn.dataset.formula = fid;
-                    if (step.formula.here) li.dataset.formulaHere = step.formula.here; // [EN] liczby z zadania do dymku
-                    btn.setAttribute('aria-expanded', 'false');
-                    math.appendChild(btn);
-                }
-                // [EN] klawiatura: niewidoczny przycisk na każdy fragment ⟪…⟫ (fokus obrysowuje fragment, Enter rozwija)
-                (String(step.math).match(/⟪[^⟫]*⟫/g) || []).forEach(function (frag, k) {
-                    var db = _stepsEl('button', 'steps-detail-sr', 'Szczegóły: ' + frag.slice(1, -1).replace(/[⦃⦄⦅⦆⦇⦈⟦⟧]/g, ''));
-                    db.type = 'button'; db.dataset.n = String(k + 1);
-                    db.setAttribute('aria-expanded', 'false');
-                    db.addEventListener('click', function () { _toggleStepDetail(li, db.dataset.n); });
-                    math.appendChild(db);
-                });
-                li.appendChild(label);
-                var whyText = W ? W.whyFor(step, explain.title, explain, i) : ''; // [EN] jedno zdanie „po co” pod etykietą (plan kroków 3c)
-                if (whyText) {
-                    var why = _stepsEl('p', 'steps-why');
-                    li.appendChild(why);
-                    whys.push({ el: why, text: whyText });
-                }
-                li.appendChild(math);
-                if (step.horner) { // [EN] szeroka tabelka przewija się w swoim pudełku (krawędź pokazuje, że jest dalej)
-                    [].concat(step.horner).forEach(function (h) { // [EN] równania: jeden obiekt; granice: licznik i mianownik
-                        if (h.name) {
-                            var hn = _stepsEl('p', 'steps-horner-name', h.name.charAt(0).toUpperCase() + h.name.slice(1));
-                            hn.setAttribute('aria-hidden', 'true'); // [EN] nazwę czyta już aria-label tabelki
-                            li.appendChild(hn);
-                        }
-                        var hw = _stepsEl('div', 'steps-horner-wrap');
-                        hw.appendChild(_stepsHorner(h));
-                        li.appendChild(hw);
-                    });
-                }
-                if (step.focus && pendingSubs.length) { // [EN] „Pokaż, jak”: rachunek na kawałku zwinięty pod całym wyrażeniem (jak w Photomath)
-                    var subs = pendingSubs; pendingSubs = [];
-                    subs.forEach(function (x) { topLi[x.i] = li; });
-                    li.classList.add('has-how');
-                    var pairKind = String(step.math).indexOf('⦅') >= 0 ? 'b' : (String(step.math).indexOf('⦃') >= 0 || step.focus.whole) ? 'a' : '';
-                    if (pairKind) li.dataset.howPair = pairKind; // [EN] oś i przycisk dziedziczą kolor kawałka (licznik/mianownik/całość)
-                    if (step.focus.whole) li.classList.add('has-how-whole'); // [EN] zmieniła się całość po lim: fioletowe klikalne wyrażenie
-                    var how = _stepsEl('button', 'steps-how');
-                    how.type = 'button';
-                    how.appendChild(_stepsEl('span', 'steps-how-text'));
-                    how.appendChild(_stepsEl('span', 'steps-how-count'));
-                    var chev = _stepsEl('span', 'steps-how-chev'); chev.setAttribute('aria-hidden', 'true');
-                    how.appendChild(chev);
-                    how.setAttribute('aria-expanded', 'false');
-                    var box = _stepsEl('div', 'steps-subbox');
-                    var sub = document.createElement('ol');
-                    sub.className = 'steps-list steps-sublist';
-                    subs.forEach(function (x, k) { x.label.insertBefore(document.createTextNode(shown + '.' + (k + 1) + '. '), x.label.firstChild); x.li.style.setProperty('--i', String(Math.min(k, 6))); sub.appendChild(x.li); }); // [EN] kaskada, najwyżej ~0,4 s
-                    var boxIn = _stepsEl('div', 'steps-subbox-in');
-                    boxIn.appendChild(sub);
-                    box.appendChild(boxIn);
-                    how.addEventListener('click', function () { _toggleStepsHow(li); });
-                    li.appendChild(how);
-                    li.appendChild(box);
-                    _setStepsHow(how, subs.length, false);
-                }
-                if (!step.sub) list.appendChild(li);
-                toDraw.push({ ink: ink, step: step, fid: fid });
-            });
-            pendingSubs.forEach(function (x) { shown++; x.label.insertBefore(document.createTextNode(shown + '. '), x.label.firstChild); list.appendChild(x.li); }); // [EN] bez kroku głównego: zwykłe kroki
-            stepsView.textContent = '';
-            var ways = explain.methods && explain.methods.length > 1 ? explain.methods : null;
-            var cur = ways && ways.filter(function (m) { return m.steps === explain.steps; })[0];
-            // [EN] sposób = pomysł (ta sama nazwa `label`); warianty pomysłu wybiera rządek w kroku, w którym drogi się rozchodzą
-            var groups = [];
-            (ways || []).forEach(function (m) {
-                var g = groups.filter(function (x) { return x[0].label === m.label; })[0];
-                if (g) g.push(m); else groups.push([m]);
-            });
-            if (groups.length > 1) { // [EN] kilka pomysłów (rozkład / de l'Hospital): przełącznik nad krokami, ten sam wygląd co w ustawieniach
-                var bar = _stepsEl('div', 'settings-seg steps-methods');
-                bar.setAttribute('role', 'group');
-                bar.setAttribute('aria-label', 'Sposób rozwiązania');
-                var shortest = groups.filter(function (g) { return g.indexOf(_stepsShortest(ways)) >= 0; })[0];
-                var school = groups.filter(function (g) { return g !== shortest && g[0].label === 'Rozkład na czynniki'; });
-                var order = [shortest].concat(school, groups.filter(function (g) { return g !== shortest && school.indexOf(g) < 0; })); // [EN] najkrótszy, szkolny, reszta wg silnika
-                order.forEach(function(g) {
-                    var on = g.indexOf(cur) >= 0;
-                    var b = _stepsEl('button', 'settings-seg-btn' + (on ? ' active' : ''), g[0].label);
-                    b.type = 'button';
-                    b.setAttribute('aria-pressed', on ? 'true' : 'false');
-                    b.addEventListener('click', function() {
-                        if (g.indexOf(cur) >= 0) return;
-                        explain.steps = g.reduce(function (best, m) { return _stepsVisible(m) < _stepsVisible(best) ? m : best; }).steps; // [EN] w grupie remis → kolejność silnika (szkolny rozkład przed Hornerem)
-                        renderStepsView(explain);
-                        var again = stepsView.querySelector('.steps-methods .active');
-                        if (again) again.focus();
-                    });
-                    bar.appendChild(b);
-                });
-                stepsView.appendChild(bar);
-            }
-            var variants = cur ? groups.filter(function (g) { return g.indexOf(cur) >= 0; })[0] : null;
-            if (variants && variants.length > 1) _stepsFork(explain, variants, cur, list, topLi);
-            if (explain.steps.some(function (st) { return st.sub || String(st.math).indexOf('⟪') >= 0; })) { // [EN] tylko gdy są szczegóły
-                var expanded = STATE.settings && STATE.settings.stepDetails === 'expanded';
-                var all = _stepsEl('button', 'steps-details-all', 'Wszystkie szczegóły');
-                all.type = 'button'; all.setAttribute('aria-pressed', expanded ? 'true' : 'false');
-                all.addEventListener('click', function () {
-                    var on = all.getAttribute('aria-pressed') !== 'true';
-                    all.setAttribute('aria-pressed', on ? 'true' : 'false');
-                    STATE.settings.stepDetails = on ? 'expanded' : 'collapsed'; saveSettings();
-                    _stepDetailsAll(on);
-                });
-                stepsView.appendChild(all);
-            }
-            stepsView.appendChild(list);
-            var fillWhys = function (ml) { whys.forEach(function (w) { _stepsRich(w.el, ml, w.text); }); };
-            if (!window.MATM0_TEX || !window.MATM0_TEX.stepToLatex) { fillWhys(null); _stepsAnchor = null; return; }
-            _loadFormulaLib().catch(function () { return null; }).then(function (ml) {
-                if (gen !== _stepsGen) return;
-                fillWhys(ml);
-                if (!ml) { _stepsAnchor = null; return; } // [EN] offline bez cache — zostaje tekst kroków
-                toDraw.forEach(function (d) {
-                    try { // [EN] jeden nietypowy krok zostaje tekstem, reszta i tak się rysuje
-                        var parts = window.MATM0_TEX.stepToLatex(d.step.math, d.fid);
-                        if (!parts.length) return;
-                        var html = '', openN = null, BR = '<span class="steps-br" aria-hidden="true"></span>';
-                        parts.forEach(function (tex) { // [EN] kawałek na „=”: długi krok zawija się jak na kartce
-                            if (tex.indexOf('\n↳') === 0) { // [EN] linia szczegółów: zwinięty blok pod fragmentem ⟪…⟫
-                                var n = tex.slice(2);
-                                if (openN !== n) { if (openN) html += '</span></span>'; html += '<span class="steps-details" data-for="' + n + '"><span class="steps-details-in">'; openN = n; return; }
-                                html += BR; return;
-                            }
-                            if (tex === '\n') { if (openN) { html += '</span></span>'; openN = null; } html += BR; return; } // [EN] x₁ i x₂ w osobnych liniach
-                            html += '<span class="steps-chunk">' + ml.convertLatexToMarkup(tex) + '</span>';
-                        });
-                        if (openN) html += '</span></span>';
-                        d.ink.innerHTML = html;
-                        if (STATE.settings && STATE.settings.stepDetails === 'expanded' && d.step.focus) _toggleStepsHow(d.ink.closest('.steps-item'), true);
-                        if (STATE.settings && STATE.settings.stepDetails === 'expanded') d.ink.querySelectorAll('.steps-details').forEach(function (b) { _toggleStepDetail(d.ink.closest('.steps-item'), b.getAttribute('data-for'), true); });
-                        d.ink.classList.add('is-drawn');
-                        _fitStepChunks(d.ink);
-                    } catch (e) { /* zostaje tekst kroku */ }
-                });
-                _stepsKeepAnchor(); _stepsAnchor = null;
-            }).catch(function () {}); // [EN] offline bez cache — zostaje tekst
-        }
-        // [EN] rządek wariantów tuż przed pierwszym krokiem, który się różni; klik podmienia kroki poniżej, wyżej nic się nie rusza
-        function _stepsFork(explain, variants, cur, list, topLi) {
-            var same = function (a, b) { return a && b && a.label === b.label && a.math === b.math; };
-            var fork = Math.min.apply(null, variants.filter(function (m) { return m !== cur; }).map(function (m) {
-                var k = 0; while (same(m.steps[k], cur.steps[k])) k++; return k;
-            }));
-            var at = topLi[Math.min(fork, cur.steps.length - 1)];
-            if (!at || at.parentNode !== list) return;
-            var row = _stepsEl('li', 'steps-fork');
-            row.appendChild(_stepsEl('p', 'steps-fork-title', 'Dalej można na ' + (variants.length === 2 ? 'dwa sposoby' : variants.length + ' sposoby') + ':'));
-            var seg = _stepsEl('div', 'settings-seg steps-fork-seg');
-            seg.setAttribute('role', 'group');
-            seg.setAttribute('aria-label', 'Wariant od tego kroku');
-            variants.slice().sort(function (x, y) { return _stepsVisible(x) - _stepsVisible(y); }).forEach(function (m) { // [EN] najkrótszy pierwszy (remis: kolejność silnika)
-                var on = m === cur;
-                var b = _stepsEl('button', 'settings-seg-btn' + (on ? ' active' : ''));
-                b.type = 'button';
-                b.setAttribute('aria-pressed', on ? 'true' : 'false');
-                b.appendChild(_stepsEl('span', 'steps-fork-name', m.variant || (m.steps[fork] || m.steps[m.steps.length - 1]).label));
-                var n = _stepsVisible(m);
-                b.appendChild(_stepsEl('span', 'steps-fork-n', n + (n === 1 ? ' krok' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' kroki' : ' kroków')));
-                b.addEventListener('click', function () {
-                    if (m === cur) return;
-                    _stepsAnchor = row.getBoundingClientRect().top;
-                    explain.steps = m.steps;
-                    renderStepsView(explain);
-                    var again = stepsView.querySelector('.steps-fork');
-                    if (!again) return;
-                    _stepsKeepAnchor();
-                    var j = 0;
-                    for (var el = again.nextElementSibling; el; el = el.nextElementSibling) { el.style.setProperty('--j', String(Math.min(j++, 6))); el.classList.add('is-swapped'); }
-                    var act = again.querySelector('.active');
-                    if (act) act.focus({ preventScroll: true });
-                });
-                seg.appendChild(b);
-            });
-            row.appendChild(seg);
-            list.insertBefore(row, at);
-        }
-        // [EN] rządek wariantów zostaje pod palcem: raz od razu, drugi raz po narysowaniu wzorów (zmieniają wysokość kroków nad nim)
-        var _stepsAnchor = null;
-        function _stepsKeepAnchor() {
-            var row = stepsView.querySelector('.steps-fork'), sc = _stepsScroller();
-            if (_stepsAnchor == null || !row || !sc) return;
-            sc.scrollTop += row.getBoundingClientRect().top - _stepsAnchor;
-        }
-        // [EN] długość sposobu = kroki widoczne na liście (rachunek schowany pod „Pokaż, jak” się nie liczy); remis → kolejność silnika
-        function _stepsVisible(m) { return m.steps.filter(function (s) { return !s.sub; }).length; }
-        function _stepsLonger(a, b) { return _stepsVisible(a) - _stepsVisible(b) || a.steps.length - b.steps.length; } // [EN] remis widocznych → wszystkie kroki
-        function _stepsShortest(ms) { return ms.reduce(function (best, m) { return _stepsLonger(m, best) < 0 ? m : best; }); }
         function openStepsView(explain) { // [EN] ta sama szuflada co ściąga: Esc, tło, × i przeciąganie już działają
-            if (!stepsView || !commandHelpDrawer) return;
-            if (explain.methods && explain.methods.length > 1 && !explain.picked) { // [EN] domyślnie najkrótszy sposób (remis → kolejność silnika)
-                explain.picked = true;
-                explain.steps = _stepsShortest(explain.methods.filter(function (m) { return !m.extra; })).steps; // [EN] sposób dodatkowy (studencki, np. wyznaczniki) nigdy domyślny
-            }
-            renderStepsView(explain);
+            if (!stepsView || !commandHelpDrawer || !_stepsViewApi) return;
+            _hbFromSteps = null; // [EN] nowe kroki: stara lista do „Wróć do kroków” już nieaktualna
+            var T = window.MATM0_SOLUTION, task = explain.__task || {};
+            var sol = window.MATM0_LEGACY.legacyToSolution(explain, { zadanie: task.zadanie || '', wynik: task.wynik, przybliżenie: task.przybliżenie });
+            var opts = { rules: (window.MATM0_FORMULAS && window.MATM0_FORMULAS.FORMULAS) || {}, concepts: (window.MATM0_CONCEPTS || {}).CONCEPTS };
+            // [EN] sposób z błędem walidatora pomijamy (spec 6.3) — nie wywraca widoku
+            sol.sposoby = sol.sposoby.filter(function (sp) {
+                var e = T.validateSolution(Object.assign({}, sol, { sposoby: [sp] }), opts);
+                if (e.length && window.console) console.warn('kroki: pominięty sposób', sp.nazwa, e.slice(0, 3));
+                return !e.length;
+            });
+            _stepsViewApi.show(sol);
             _showStepsDrawer(explain.title + ' krok po kroku');
+        }
+        // [EN] zadanie i wynik do kroków (sprawdzenie, przybliżenie e/π) — dopinane tam, gdzie powstaje wynik
+        function _tagSteps(res, expr) {
+            if (res && res.explain && res.explain.steps) res.explain.__task = { zadanie: expr, wynik: res.text, przybliżenie: res.value };
         }
         function _showStepsDrawer(title) {
             stepsView.hidden = false;

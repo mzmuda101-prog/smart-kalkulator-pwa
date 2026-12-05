@@ -163,12 +163,12 @@ test('z kroków z przełącznikiem sposobów: Wróć do kroków przywraca przeł
   await page.keyboard.press('Escape');
   await page.locator('#calcExpr').fill('lim x→4 (x^2-6x+8)/(3x^2-10x-8)');
   await page.locator('#calcExplainTip').click();
-  await page.locator('#stepsView .steps-methods').getByRole('button', { name: 'Rozkład na czynniki' }).click();
+  await page.locator('#stepsView .steps-way', { hasText: "de l'Hospital" }).click(); // nie domyślny sposób: powrót ma go zachować
   const n = await page.locator('#stepsView .steps-item').count();
   await page.locator('#stepsView .steps-ink [data-formula="postac-iloczynowa"], #stepsView .steps-ink [data-formula]').first().click();
   await page.locator('#stepsView .steps-pop').getByRole('button', { name: /W podręczniku/ }).click();
   await page.locator('#hbView .hb-back').click();
-  await expect(page.locator('#stepsView .steps-methods')).toBeVisible();
-  await expect(page.locator('#stepsView .steps-methods .active')).toHaveText('Rozkład na czynniki');
+  await expect(page.locator('#stepsView .steps-ways')).toBeVisible();
+  await expect(page.locator('#stepsView .steps-way[aria-pressed="true"] b')).toHaveText("de l'Hospital");
   await expect(page.locator('#stepsView .steps-item')).toHaveCount(n);
 });

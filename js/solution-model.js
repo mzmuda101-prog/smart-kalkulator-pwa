@@ -13,7 +13,7 @@
      *   stwierdzenie?: boolean, dawne?: Record<string, any>}} Krok
      * @typedef {{pytanie: string, warianty: {nazwa: string, elementy: Element[]}[]}} Rozwidlenie
      * @typedef {Krok | Rozwidlenie} Element
-     * @typedef {{id: string, nazwa: string, opis: string, rodzaj: string, polecany?: boolean, plan: string[],
+     * @typedef {{id: string, nazwa: string, opis: string, rodzaj: string, polecany?: boolean, dodatkowy?: boolean, plan: string[],
      *   elementy: Element[], ściąga: string[], zapis: Wyr[]}} Sposob
      * @typedef {{zadanie: Wyr, wynik: Wyr, przybliżenie?: number, tytuł: string, sposoby: Sposob[]}} Rozwiazanie
      */
@@ -70,6 +70,17 @@
         };
         walk(elementy);
         return out;
+    }
+
+    /** liczba kroków na liście przy domyślnych wariantach (rachunek pod „Pokaż, jak” się nie liczy) @param {Sposob} s */
+    const visibleCount = (s) => flattenVariant(s.elementy).length;
+    /** kolejność sposobów (spec 2.): polecany → najkrótszy (spośród niedodatkowych) → reszta w kolejności silnika @param {Sposob[]} sposoby @returns {Sposob[]} */
+    function orderSposoby(sposoby) {
+        const rec = sposoby.filter((s) => s.polecany);
+        const rest = sposoby.filter((s) => !s.polecany);
+        const cand = rest.filter((s) => !(/** @type {any} */ (s).dodatkowy));
+        const short = cand.length ? cand.reduce((best, s) => visibleCount(s) < visibleCount(best) ? s : best) : null;
+        return rec.concat(short ? [short] : [], rest.filter((s) => s !== short));
     }
 
     /** @param {any} w */
@@ -176,7 +187,7 @@
         return err;
     }
 
-    const API = { createBuilder, validateSolution, validateRuleExtras, childrenOf, nodeAt, flattenVariant, isFork, RELACJE, RODZAJE };
+    const API = { createBuilder, validateSolution, validateRuleExtras, childrenOf, nodeAt, flattenVariant, isFork, visibleCount, orderSposoby, RELACJE, RODZAJE };
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     g.MATM0_SOLUTION = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

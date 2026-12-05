@@ -46,7 +46,10 @@ for (const q of queries) {
         const group = old.filter((/** @type {any} */ x) => x.label === m.label);
         const fork = forkOf(sp);
         ok(q + ' [' + m.label + ']: rozwidlenie ⇔ warianty', !!fork === group.length > 1);
-        const got = expand(M.flattenVariant(sp.elementy, fork ? [group.indexOf(m)] : []));
+        // wariant tej metody: ten, którego spłaszczenie daje jej kroki (adapter układa warianty od najkrótszego)
+        const pick = fork ? fork.warianty.map((/** @type {any} */ _w, /** @type {number} */ i) => expand(M.flattenVariant(sp.elementy, [i])))
+            .find((/** @type {any[]} */ l) => l.length === m.steps.length && l.every((k, i) => k.po.zapis === m.steps[i].math)) : null;
+        const got = pick || expand(M.flattenVariant(sp.elementy, []));
         const at = q + ' [' + m.label + (m.variant ? ' / ' + m.variant : '') + ']';
         ok(at + ': liczba kroków', got.length === m.steps.length, [got.length, m.steps.length]);
         ok(at + ': zapisy kroków', got.every((k, i) => m.steps[i] && 'zapis' in k.po && k.po.zapis === m.steps[i].math));

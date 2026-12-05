@@ -3,7 +3,7 @@
    Caching strategy: Stale-While-Revalidate (instant z cache + odświeżenie w tle)
    Wersja: JEDNO źródło prawdy w version.js (APP_VERSION).
    ============================================================ */
-var SW_FINGERPRINT = 'v1.07.70'; // [EN] auto-synced — triggers SW reinstall on bump
+var SW_FINGERPRINT = 'v1.07.75'; // [EN] auto-synced — triggers SW reinstall on bump
 importScripts('version.js'); // ustawia self.APP_VERSION (np. 'v36')
 const CACHE_NAME = 'matm0-calc-' + (self.APP_VERSION || 'v0');
 /* [EN] Cache modeli (model-store.js) żyje poza wersją apki — activate i purge go nie ruszają.
@@ -58,6 +58,11 @@ const ASSETS_TO_CACHE = [
     './js/step-focus.js',
     './js/handbook.js',
     './js/step-why.js',
+    './js/concepts.js',
+    './js/solution-model.js',
+    './js/solution-legacy.js',
+    './js/solution-enrich.js',
+    './js/steps-view.js',
     './js/formula-keys.js',
     './js/scanner.js',
     './vendor/pdfjs/pdf.min.mjs',

@@ -55,6 +55,7 @@ const SUITES = [
     'test/step-coverage.js',
     'test/solution-model.js',
     'test/solution-legacy.js',
+    'test/solution-enrich.js',
     'test/step-focus.js',
     'test/formula-keys.js',
     'test/formula-image.js',

@@ -3603,7 +3603,7 @@
             NotSupported: NotSupported, R: R, ZERO: ZERO, ONE: ONE, gcd: gcd, add: add, neg: neg, sub: sub,
             mul: mul, div: div, isZero: isZero, isInt: isInt, eq: eq, toNum: toNum, powR: powR,
             sqrtExact: sqrtExact, sup: sup, sub_: sub_, fmt: fmt, fmtApprox: fmtApprox, fold: fold, done: done,
-            MAX_INPUT: MAX_INPUT, hornerHere: hornerHere, schoolFactor: schoolFactor, polyText: polyText, factorText: sfText,
+            MAX_INPUT: MAX_INPUT, evalNum: evalNum, hornerHere: hornerHere, schoolFactor: schoolFactor, polyText: polyText, factorText: sfText,
             polyCoefs: function (src) { // [EN] wielomian z tekstu → {c, v} tak jak w factorize; null przy kilku zmiennych
                 var t = collect(termsOf(parseTokens(tokenize(src, {})))), vs = varsOf(t);
                 return vs.length === 1 ? { c: coefs(t, vs[0]), v: vs[0] } : null;

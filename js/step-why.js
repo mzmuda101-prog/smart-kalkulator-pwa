@@ -74,7 +74,7 @@
                     : 'Zmieniam znak na dole, żeby wyraz ze zmienną stał tam z plusem. Minus idzie na przód.';
             })()],
         [/^Wyłączam minus przed ułamek i skracam$/, 'Minus z mianownika idzie przed ułamek, a wspólny czynnik z góry i z dołu się skraca.'],
-        [/^Wyłączam liczbę przed nawias$/, 'Wspólną liczbę wyłączam przed nawias, żeby było widać, który czynnik da się potem skrócić.'],
+        [/^Wyłączam liczbę przed nawias$/, 'Wspólną liczbę wyłączam przed [[nawiasy|nawias]], żeby było widać, który czynnik da się potem skrócić.'],
         [/^Wyłączam liczbę ujemną przed nawias$/, 'Wyłączam liczbę z minusem, żeby w nawiasie pierwszy wyraz stał z plusem. Z takim nawiasem łatwiej liczyć dalej.'],
         [/^Wyłączam liczbę przed nawias i zmieniam znaki$/, 'Wyłączam liczbę i zmieniam znak na górze i na dole, żeby w obu miejscach $x$ stał na początku. Wtedy widać wspólny czynnik.'],
         [/^Zmieniam znak licznika i mianownika$/, (_s, _t, c) => c.next && /sprzężenie/.test(c.next.label)
@@ -82,11 +82,11 @@
             : 'Zmieniam znak na górze i na dole. Dwa minusy się znoszą, więc ułamek ma tę samą wartość.'],
         [/^Przenoszę minus do (mianownika|licznika)$/, 'Minus sprzed ułamka chowam w jednej jego części, żeby dalej liczyć bez minusa z przodu.'],
         [/^Zapisuję to samo inaczej$/, 'Zapisuję ułamek w postaci, od której liczą kolejne kroki. Wartość się nie zmienia.'],
-        [/^Każda potęga dąży do e$/, 'Każda potęga ma postać $\\left(1+\\frac{x}{n}\\right)^{n}$, a taka dąży do $e^{x}$. Liczymy więc licznik i mianownik osobno.'],
+        [/^Każda potęga dąży do e$/, 'Każda potęga ma postać $\\left(1+\\frac{x}{n}\\right)^{n}$, a taka dąży do $e^{x}$ ([[e|liczba e]]). Liczymy więc licznik i mianownik osobno.'],
         [/^Dzielę potęgi o tej samej podstawie$/, 'Przy dzieleniu potęg o tej samej podstawie odejmujemy wykładniki: $\\frac{e^{a}}{e^{b}}=e^{a-b}$.'],
         [/^Podstawiamy [tm] = (?!√[a-z]$)/, 'Zmienna siedzi tylko w tym jednym kawałku, a on rośnie bez końca. Oznaczam go jedną literą, a granica nowej litery liczy się już zwykłymi sposobami.'],
         [/^Wyznaczam aₙ₊₁$/, 'Za każde n wstawiam n + 1. Tak dostaję wyraz następny po aₙ, który za chwilę porównam z aₙ.'],
-        [/^Liczę różnicę aₙ₊₁ − aₙ$/, 'Odejmuję ułamki: sprowadzam do wspólnego mianownika i rozpisuję iloczyny w liczniku, żeby zobaczyć, co zostaje.'],
+        [/^Liczę różnicę aₙ₊₁ − aₙ$/, 'Odejmuję ułamki: sprowadzam do [[ulamki|wspólnego mianownika]] i rozpisuję iloczyny w liczniku, żeby zobaczyć, co zostaje.'],
         [/^Badam znak różnicy$/, 'Znak różnicy mówi wszystko: dodatnia znaczy, że następny wyraz jest większy, ujemna, że mniejszy. Musi to działać dla każdego n ≥ 1.'],
         [/^Wniosek o monotoniczności$/, 'Znak różnicy jest taki sam dla każdego n, więc każdy kolejny wyraz jest większy (albo mniejszy) od poprzedniego. Tak brzmi definicja ciągu rosnącego (malejącego).'],
         [/^Wniosek o zbieżności$/, 'Twierdzenie z wykładu: ciąg monotoniczny i ograniczony ma skończoną granicę. Tu oba warunki są spełnione.'],
@@ -123,7 +123,7 @@
             if (id === 'roznica-szescianow' || id === 'roznica-czwartych') return (id === 'roznica-szescianow' ? 'Tu stoją pierwiastki $\\sqrt[3]{\\ }$. ' : 'Tu stoją pierwiastki $\\sqrt[4]{\\ }$. ') + SAME;
             return c.atInf ? SPRZ_INF : SPRZ_NUM;
         }],
-        [/^Wyciągamy \w spod pierwiastka$/, 'Pod pierwiastkiem wyłączam najwyższą potęgę zmiennej, a jej pierwiastek wychodzi przed znak pierwiastka.'],
+        [/^Wyciągamy \w spod pierwiastka$/, 'Pod [[pierwiastki|pierwiastkiem]] wyłączam najwyższą [[potegi|potęgę]] zmiennej, a jej pierwiastek wychodzi przed znak pierwiastka.'],
         [/^Wyłączamy potęgę \w z każdego nawiasu$/, 'Każdy nawias ma swoją najwyższą potęgę. Wyciągam ją z każdego osobno i dodaję wykładniki, żeby wiedzieć, co skrócić.'],
         [/^Dzielimy potęgi: odejmujemy wykładniki$/, 'Każdy wyraz dzielę przez najwyższą potęgę. Przy dzieleniu potęg tej samej liczby wykładniki się odejmuje, także ułamkowe.'],
         [/^Zapisujemy \w przez \(−\w\)$/, 'Dla ujemnej zmiennej wyłączamy dodatnie $-x$, więc każdy wyraz z nieparzystą potęgą zapisujemy przez $-x$ z minusem.'],
@@ -228,7 +228,7 @@
         [/^Granica iloczynu to iloczyn granic$/, 'Liczę granicę każdego czynnika osobno. Wolno tak, gdy obie wyjdą skończone, co widać w kolejnych krokach.'],
         [/^Mnożymy granice$/, 'Obie granice wyszły skończone, więc granica całości to ich iloczyn.'],
         [/^Grupujemy w dwie różnice$/, 'Środkowy pierwiastek z dwójką rozbijam na dwa: $-2b=-b-b$. Powstają dwie różnice bardzo bliskich pierwiastków, a każdą usuwam sprzężeniem.'],
-        [/^Sprowadzamy do wspólnego mianownika$/, 'Ułamki można dodać albo odjąć dopiero wtedy, gdy mają ten sam mianownik.'],
+        [/^Sprowadzamy do wspólnego mianownika$/, '[[ulamki|Ułamki]] można dodać albo odjąć dopiero wtedy, gdy mają ten sam mianownik.'],
         [/^Zapisujemy oba wykładniki tak samo$/, 'Przerabiamy potęgi tak, żeby góra i dół ułamka miały nad sobą to samo.'],
         [/^Rozbijamy na dwie różnice$/, 'Dzielimy wyrażenie na dwie części, z których każda jest zwykłą różnicą pierwiastków.'],
         [/^Liczymy (pierwszą|drugą) różnicę$/, 'Tę różnicę liczymy osobno jak zwykłą różnicę pierwiastków; rachunek jest pod spodem.'],
@@ -260,7 +260,7 @@
             : /Układ/.test(title) ? 'Wstawiam obie liczby do obu równań: każde musi wyjść prawdziwe.'
                 : 'Wstawiam wynik do równania: lewa strona (L) i prawa (P) muszą dać to samo.'],
         [/^Odczytuję współczynniki$/, 'Wzory na deltę i rozwiązania potrzebują liczb $a$, $b$, $c$ z postaci $ax^{2}+bx+c=0$.'],
-        [/^Liczę deltę$/, 'Wstawiam $a$, $b$, $c$ z tego równania do wzoru na deltę.'],
+        [/^Liczę deltę$/, 'Wstawiam $a$, $b$, $c$ z tego równania do wzoru na [[delta|deltę]].'],
         [/^Upraszczam pierwiastek z delty$/, 'Wyciągamy spod pierwiastka pełny kwadrat, żeby wynik był prostszy.'],
         [/^Liczę pierwiastek z delty$/, 'Pierwiastek z delty wchodzi do wzoru na rozwiązania.'],
         [/^Liczę dwa rozwiązania$/, 'Wstawiam liczby: raz odejmuję $\\sqrt{\\Delta}$, raz dodaję, i tak dostaję $x_{1}$ oraz $x_{2}$.'],

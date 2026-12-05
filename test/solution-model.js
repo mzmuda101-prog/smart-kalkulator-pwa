@@ -68,6 +68,18 @@ ok('zła relacja → błąd', errs((s) => { s.sposoby[0].elementy[0].relacja = '
 ok('podkrok bez reguły i stwierdzenia → błąd', errs((s) => { delete s.sposoby[0].elementy[1].zmiana.jak[0].stwierdzenie; }).length > 0);
 ok('nodeAt([1,0]) → n w mianowniku', (M.nodeAt(tree, [1, 0]) || {}).v === 'n');
 
+// ── kolejność sposobów: polecany → najkrótszy (bez dodatkowych) → reszta ──
+{
+    const k = (/** @type {number} */ n) => Array.from({ length: n }, () => ({ etap: 0, co: 'k', po: { zapis: '1' }, relacja: ':', dlaczego: '', stwierdzenie: true }));
+    const sp = (/** @type {string} */ id, /** @type {number} */ n, /** @type {any} */ x = {}) => Object.assign({ id, nazwa: id, opis: '', rodzaj: 'inne', plan: ['K'], elementy: k(n), ściąga: [], zapis: [] }, x);
+    const ids = (/** @type {any[]} */ l) => M.orderSposoby(l).map((s) => s.id).join(',');
+    ok('polecany pierwszy, potem najkrótszy', ids([sp('a', 5), sp('b', 3), sp('c', 7, { polecany: true })]) === 'c,b,a', ids([sp('a', 5), sp('b', 3), sp('c', 7, { polecany: true })]));
+    ok('bez polecanego: najkrótszy pierwszy', ids([sp('a', 5), sp('b', 3), sp('c', 4)]) === 'b,a,c');
+    ok('dodatkowy nie jest najkrótszym', ids([sp('a', 5), sp('w', 2, { dodatkowy: true }), sp('c', 4)]) === 'c,a,w');
+    ok('remis → kolejność silnika', ids([sp('a', 3), sp('b', 3)]) === 'a,b');
+    ok('najkrótszy liczony po widocznych krokach (rozwidlenie: wariant 0)', M.visibleCount(good().sposoby[0]) === 3);
+}
+
 // ── schemat nowych pól reguł ──
 const badRules = Object.entries(FORMULAS).map(([id, f]) => [id, M.validateRuleExtras(id, f)]).filter(([, e]) => e.length);
 ok('każdy wpis FORMULAS przechodzi schemat nowych pól', badRules.length === 0, badRules.slice(0, 3));

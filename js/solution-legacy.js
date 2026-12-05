@@ -72,7 +72,7 @@
 
     /**
      * @param {any} explain stare rozwiązanie z silnika ({title, steps, methods?})
-     * @param {{zadanie: string, wynik?: string}} o zapis zadania i wyniku (wynik domyślnie = zapis ostatniego kroku)
+     * @param {{zadanie: string, wynik?: string, przybliżenie?: number|null}} o zapis zadania i wyniku (wynik domyślnie = zapis ostatniego kroku), wartość liczbowa wyniku
      * @returns {any} Rozwiązanie (js/solution-model.js)
      */
     function legacyToSolution(explain, o) {
@@ -88,7 +88,11 @@
             while (ids.has(id)) id += '-2';
             ids.add(id);
             const kind = METHOD_KINDS[title + '|' + nazwa] || { rodzaj: g[0].extra ? 'studia' : 'inne' };
-            const lists = g.map((m) => toItems(m.steps, title));
+            // warianty od najkrótszego (widoczne kroki; remis → kolejność silnika) — domyślny wariant 0 to najkrótsza droga
+            const byLen = g.map((m) => ({ m, l: toItems(m.steps, title) })).map((x, i) => Object.assign(x, { i }))
+                .sort((a, b) => a.l.length - b.l.length || a.i - b.i);
+            g = byLen.map((x) => x.m);
+            const lists = byLen.map((x) => x.l);
             let elementy;
             if (lists.length === 1) elementy = lists[0].map((x) => x.krok);
             else {
@@ -103,18 +107,22 @@
             /** @type {any} */
             const sp = { id, nazwa, opis: '', rodzaj: kind.rodzaj, plan: ['Kroki'], elementy, ściąga: [], zapis: [] };
             if (kind.polecany) sp.polecany = true;
+            if (g[0].extra) sp.dodatkowy = true; // sposób dodatkowy (np. wyznaczniki) nigdy nie jest „najkrótszym” domyślnym
             return sp;
         });
         // najwyżej jeden polecany: przy dwóch (różnica sześcianów + rozkład Hornerem) zostaje pierwszy w kolejności silnika
         sposoby.filter((s) => s.polecany).slice(1).forEach((s) => { delete s.polecany; });
         const last = explain.steps && explain.steps.length ? explain.steps[explain.steps.length - 1]
             : methods[0].steps[methods[0].steps.length - 1];
-        return {
+        /** @type {any} */
+        const sol = {
             zadanie: { zapis: String(o.zadanie) },
             wynik: { zapis: o.wynik != null ? String(o.wynik) : String(last ? last.math : '') },
             tytuł: title,
             sposoby,
         };
+        if (typeof o.przybliżenie === 'number' && !isNaN(o.przybliżenie)) sol.przybliżenie = o.przybliżenie;
+        return sol;
     }
 
     const API = { legacyToSolution, METHOD_KINDS };
