@@ -1,0 +1,450 @@
+<title>Makieta kroków 3</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE everyday: nauka, ekran aplikacji
+   IDEA prawdziwy kalkulator: wynik, „Kroki ›”, rozwiązanie wysuwa się od dołu i przewija się w dół jak w Photomath
+   PICTURE ramka telefonu z kalkulatorem i arkuszem kroków, w którym wszystko się rozwija, przesuwa i wyskakuje
+   COLOUR barwy apki: tło #f4f6f9, karty białe, niebieski #3068cf (wzory, pojęcia), fiolet #7c3aed (zmiana)
+   TYPE systemowy sans jak w apce, wzory w foncie matematycznym, klikalne pogrubione
+   LAYOUT laptop: telefon po lewej, ocena po prawej; telefon: telefon na całą szerokość, pod nim ocena */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#101217);--card:light-dark(#fff,#191c23);--sub:light-dark(#f4f6fa,#20242c);--ink:light-dark(#181b22,#f1f3f7);--ink2:light-dark(#5d6470,#adb4c0);--line:light-dark(#e3e7ee,#2b303a);--pri:light-dark(#3068cf,#82adff);--pril:light-dark(#e9f0ff,#1d2a44);--a:light-dark(#7c3aed,#c4b5fd);--ok:light-dark(#0f766e,#5eead4);--okl:light-dark(#e6f6f3,#123230);--bad:light-dark(#b42318,#ff9b8f);--badl:light-dark(#fdeceb,#3a1d1b);--warn:light-dark(#8a5a00,#f5c66b);--warnl:light-dark(#fff6e0,#33290f);--key:light-dark(#eef1f6,#232833)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;overflow-x:clip;margin:0}
+math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",math;font-size:1.1em}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-block:20px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1180px;margin:0 auto}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,420px) minmax(0,1fr)}.side{position:sticky;top:16px;align-self:start;max-height:calc(100svh - 32px);overflow:auto}}
+h1{font-size:clamp(26px,3.6vw,38px);line-height:1.08;letter-spacing:-.02em;margin:0 0 6px}
+.lede{color:var(--ink2);margin:0 0 14px}
+.frame{position:relative;height:min(840px,calc(100svh - 24px));min-height:620px;border:1px solid var(--line);border-radius:28px;overflow:hidden;background:var(--bg);box-shadow:0 10px 30px rgb(0 0 0/.08)}
+.top{display:flex;align-items:center;gap:8px;padding:12px 16px;font-weight:700}
+.logo{width:28px;height:28px;border-radius:8px;background:#1f2937;color:#fff;display:grid;place-items:center;font:600 14px Georgia,serif}
+.calc{margin:0 12px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px}
+.disp{background:var(--sub);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
+.disp .expr{color:var(--ink2);font-size:14px;overflow-x:auto}
+.disp .val{display:flex;justify-content:flex-end;align-items:baseline;gap:10px;margin-top:6px}
+.disp .val .ex{font-size:22px}
+.disp .val .num{font-size:34px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.kroki{width:100%;margin-top:10px;min-height:40px;border:1px solid color-mix(in srgb,var(--pri) 35%,transparent);background:var(--pril);color:var(--pri);border-radius:10px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.keys span{height:58px;border-radius:14px;background:var(--key);display:grid;place-items:center;font-size:20px;font-weight:600;color:var(--ink2)}
+.keys .eq{background:var(--pri);color:#fff}
+.dim{position:absolute;inset:0;background:rgb(0 0 0/.3);opacity:0;pointer-events:none;transition:opacity .3s}
+.dim.open{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:52px;background:var(--bg);border-radius:20px 20px 0 0;transform:translateY(102%);transition:transform .42s cubic-bezier(.32,.72,0,1);display:flex;flex-direction:column;box-shadow:0 -8px 30px rgb(0 0 0/.15)}
+.sheet.open{transform:none}
+.shead{padding:8px 14px 10px;background:var(--card);border-radius:20px 20px 0 0;border-bottom:1px solid var(--line)}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
+.shead .row1{display:flex;align-items:center;gap:8px}
+.shead h2{font-size:18px;margin:0;flex:1}
+.x{width:40px;height:40px;border-radius:10px;border:0;background:var(--sub);font-size:18px}
+.mscroll{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:10px 0 2px;margin:0 -14px;padding-left:14px;padding-right:14px}
+.mchip{flex:none;scroll-snap-align:start;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:7px 12px;text-align:left;min-height:52px;display:grid;gap:1px;max-width:180px}
+.mchip b{font-size:14px;line-height:1.25}
+.mchip i{font-style:normal;font-size:12px;color:var(--ink2)}
+.mchip i.rec{color:var(--ok);font-weight:600}
+.mchip[aria-pressed=true]{border-color:var(--pri);background:var(--pril)}
+.sbody{flex:1;overflow-y:auto;padding:12px;display:grid;gap:10px;align-content:start;overscroll-behavior:contain}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.lbl{font-size:13px;color:var(--ink2);margin:0 0 6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mdesc{margin:0;font-size:14px;color:var(--ink2)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--sub);border-radius:10px;padding:3px;gap:3px;margin-top:8px}
+.seg button{border:0;background:none;border-radius:8px;min-height:34px;font-size:13px;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.plan button{border:0;background:var(--sub);border-radius:10px;padding:7px 8px;text-align:left;font-size:13px;line-height:1.3;min-height:52px}
+.plan button b{display:block;font-size:12px;color:var(--ink2);font-weight:500}
+.plan button.on{background:var(--pril);color:var(--pri)}
+.why{margin:6px 0 0;color:var(--ink2);font-size:15px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;scroll-margin-top:8px}
+.step.swap{animation:in .3s cubic-bezier(.2,.8,.2,1)}
+.sh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.sn{width:24px;height:24px;border-radius:50%;background:var(--sub);display:grid;place-items:center;font-weight:600;color:var(--ink);font-size:13px}
+.co{font-size:16px;font-weight:600;margin:6px 0 2px;line-height:1.35}
+.mx{overflow-x:auto;padding:3px 0}
+.m-how,.m-rule{border-radius:3px;cursor:pointer;padding:0 1px;-webkit-text-stroke:.45px currentColor}
+.m-how{color:var(--a);background:color-mix(in srgb,var(--a) 7%,transparent)}
+.m-rule{color:var(--pri);background:color-mix(in srgb,var(--pri) 7%,transparent)}
+.anim{display:grid}
+.anim>div{grid-area:1/1;transition:opacity .35s ease,transform .35s cubic-bezier(.2,.8,.2,1)}
+.anim .from{opacity:0;transform:translateY(-8px);pointer-events:none}
+.anim.play .from{opacity:1;transform:none}
+.anim.play .to{opacity:0;transform:translateY(8px)}
+.links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:2px}
+.lnk{border:0;background:none;padding:6px 0;min-height:36px;font-weight:700;font-size:14px;color:var(--a)}
+.lnk.blue{color:var(--pri)}
+.cpt{border:0;background:none;padding:0;font-weight:700;color:var(--pri);font-size:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--pri) 30%,transparent);text-underline-offset:3px}
+.cbox{margin-top:8px;background:var(--pril);border-radius:10px;padding:8px 10px;font-size:14px;animation:in .22s cubic-bezier(.2,.8,.2,1)}
+.cbox b{color:var(--pri)}
+.fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s cubic-bezier(.2,.8,.2,1)}
+.fold.open{grid-template-rows:1fr}
+.fold>div{overflow:hidden}
+.sub{list-style:none;margin:6px 0 0;padding:0 0 0 12px;border-left:2px solid color-mix(in srgb,var(--a) 45%,transparent);display:grid;gap:6px}
+.sub p{margin:0;font-size:14px;color:var(--ink2)}
+.pop{margin-top:8px;border:1px solid color-mix(in srgb,var(--pri) 30%,transparent);background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgb(0 0 0/.12);transform-origin:50% 0;animation:pop .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:scale(.96) translateY(-4px)}}
+.pop h4{margin:0 0 2px;font-size:15px}
+.pop h5{margin:8px 0 0;font-size:13px;color:var(--ink2);font-weight:600}
+.pop p{margin:0;font-size:14px}
+.mist{margin-top:8px;background:var(--warnl);border-radius:10px;padding:8px 10px;font-size:14px}
+.mist b{color:var(--warn)}
+.ask{margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.qchip{border:1px solid color-mix(in srgb,var(--pri) 30%,transparent);background:var(--card);color:var(--pri);font-weight:600;border-radius:999px;min-height:36px;padding:4px 12px;font-size:14px;text-align:left}
+.qchip:disabled{opacity:.45;cursor:default}
+.thread{display:grid;gap:6px;margin-top:8px}
+.thread:empty{display:none}
+.bq{justify-self:end;max-width:85%;background:var(--pri);color:#fff;border-radius:14px 14px 4px 14px;padding:6px 12px;font-size:14px;animation:in .2s cubic-bezier(.2,.8,.2,1)}
+.ba{justify-self:start;max-width:96%;background:var(--sub);border-radius:14px 14px 14px 4px;padding:8px 12px;font-size:15px;animation:in .25s .12s cubic-bezier(.2,.8,.2,1) both}
+.ba p{margin:0 0 4px}
+.ba small{color:var(--ink2);font-size:12px}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.fork{background:var(--card);border:1.5px dashed color-mix(in srgb,var(--a) 50%,transparent);border-radius:16px;padding:10px 14px}
+.fork p{margin:0 0 6px;font-size:14px;font-weight:600}
+.fork .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.fork button{border:1.5px solid var(--line);background:var(--card);border-radius:12px;min-height:44px;padding:6px 10px;font-size:14px;text-align:left}
+.fork button[aria-pressed=true]{border-color:var(--a);color:var(--a);font-weight:700}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--ink2)}
+.fig{position:relative;height:150px;margin-top:8px;touch-action:pan-y}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-size:12px;fill:var(--ink2);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.okline{margin:0 0 6px;color:var(--ok);font-weight:600;font-size:15px}
+.recipe{margin:4px 0 0;padding-left:20px;font-size:15px}
+.recipe li{margin:4px 0}
+.player{display:grid;gap:10px}
+.dots{display:flex;gap:6px;justify-content:center;align-items:center}
+.dots button{width:10px;height:10px;border-radius:50%;border:0;background:var(--line);padding:0;position:relative}
+.dots button::after{content:"";position:absolute;inset:-12px}
+.dots button.on{background:var(--pri);width:22px;border-radius:5px}
+.pnav{display:grid;grid-template-columns:48px 1fr 48px;gap:8px;align-items:center}
+.arr{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px}
+.arr:disabled{opacity:.35}
+.pri{background:var(--pri);color:#fff;border:0;border-radius:12px;min-height:48px;padding:8px 16px;font-weight:600}
+.side h2{font-size:22px;margin:0 0 4px}
+.legend{list-style:none;margin:12px 0;padding:0;display:grid;gap:2px}
+.legend li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.legend .t{font-size:14px;line-height:1.35}
+.legend .t b{display:block;font-size:15px}
+.legend .t em{display:block;font-style:normal;font-size:12px;color:var(--ink2);margin-top:2px}
+.vote{display:flex;gap:2px}
+.vote button{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:34px;min-width:44px;font-size:13px;padding:2px 6px}
+.vote button[aria-pressed=true][data-v=tak]{background:var(--okl);color:var(--ok);border-color:var(--ok)}
+.vote button[aria-pressed=true][data-v=nie]{background:var(--badl);color:var(--bad);border-color:var(--bad)}
+.vote button[aria-pressed=true][data-v=zmien]{background:var(--warnl);color:var(--warn);border-color:var(--warn)}
+.bd{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:#e8590c;color:#fff;font-size:11px;font-weight:700;padding:0 5px;vertical-align:middle;flex:none}
+body.nobd .frame .bd{display:none}
+pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;line-height:1.45}
+textarea{width:100%;font:14px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card);color:var(--ink);min-height:64px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{font-size:13px;color:var(--ink2)}
+.act{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:40px;padding:6px 12px;font-size:14px}
+@media(hover:hover){.mchip:hover,.qchip:not(:disabled):hover,.plan button:hover,.fork button:hover,.kroki:hover,.act:hover,.arr:not(:disabled):hover{filter:brightness(.97)}.lnk:hover,.cpt:hover{text-decoration:underline}}
+button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.sheet,.dim,.fold,.anim>div{transition:none}.pop,.bq,.ba,.cbox,.step.swap{animation:none}}
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>Makieta kroków, wersja 3</h1>
+    <p class="lede">Zaczyna się od zwykłego kalkulatora z wynikiem. Stuknij „Kroki”, a potem przewijaj w dół i klikaj, co tylko jest pogrubione.</p>
+    <div class="frame" id="frame">
+      <div class="top"><span class="logo">M</span>Smart Kalkulator</div>
+      <div class="calc">
+        <div class="disp">
+          <div class="expr" id="expr"></div>
+          <div class="val"><span class="ex" id="ex"></span><span class="num">≈ 54,59815</span></div>
+        </div>
+        <button class="kroki" id="open">Kroki › <span class="bd">1</span></button>
+        <div class="keys" aria-hidden="true"><span>AC</span><span>( )</span><span>%</span><span>÷</span><span>7</span><span>8</span><span>9</span><span>×</span><span>4</span><span>5</span><span>6</span><span>−</span><span>1</span><span>2</span><span>3</span><span>+</span><span>0</span><span>,</span><span>⌫</span><span class="eq">=</span></div>
+      </div>
+      <div class="dim" id="dim"></div>
+      <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sT">
+        <div class="shead">
+          <div class="grab"></div>
+          <div class="row1"><h2 id="sT">Granica krok po kroku</h2><button class="x" id="close" aria-label="Zamknij">✕</button></div>
+          <div class="mscroll" id="methods"></div>
+        </div>
+        <div class="sbody" id="sbody"></div>
+      </section>
+    </div>
+  </div>
+
+  <aside class="side" aria-label="Ocena makiety">
+    <h2>Oceń makietę 3</h2>
+    <p class="note">Tak / Nie / Zmień, potem „Kopiuj oceny”. Pod każdym punktem: co się zmieniło po makiecie 2.</p>
+    <div class="row" style="margin-top:8px"><button class="act" id="bdT">Ukryj numery</button></div>
+    <ol class="legend" id="legend"></ol>
+    <div class="row"><button class="pri" id="copy">Kopiuj oceny</button><span class="note" id="copied"></span></div>
+    <textarea id="out" readonly aria-label="Oceny do skopiowania" style="margin-top:8px"></textarea>
+    <h2 style="margin-top:20px">Model pod spodem <span class="bd">14</span></h2>
+<pre>Sposób {                        // wtyczka, jedna na pomysł
+  id, nazwa, opis,
+  rodzaj: "studia" | "szkoła",  // kolejność (3)
+  pasuje(zadanie) → tak/nie,
+  rozwiąż(zadanie) → [Krok | Rozwidlenie]
+}
+Rozwidlenie {                   // (4)
+  pytanie: "Wykładnik policzysz na dwa sposoby",
+  warianty: [{ nazwa, kroki }]
+}
+Krok {
+  etap, co, przed, po,          // drzewa wyrażeń (6)
+  zmiana: { gdzie, jak: [podkroki] },        // (7)
+  reguła,                       // słownik reguł (8)
+  dlaczego,                     // z [[pojęciami]] (9)
+  dopytaj: [...pytania reguły,  // (10) pisane raz na regułę
+            naLiczbach]         //      liczone przez silnik
+}
+Kolejność: polecany (studia) → najkrótszy → reszta.
+Każdy sposób musi dać ten sam wynik (bramka).</pre>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+{
+const A='#7c3aed',B='#2563eb';
+const how=s=>`\\textcolor{${A}}{${s}}`, rule=s=>`\\textcolor{${B}}{${s}}`;
+const LIM='\\lim_{n\\to\\infty}', LIMX='\\lim_{x\\to\\infty}', LE='\\lim\\nolimits_{n\\to\\infty}';
+const BASE='\\left(\\frac{n+3}{n+1}\\right)^{2n}', TASK=LIM+BASE;
+const f=n=>Math.pow((n+3)/(n+1),2*n);
+const pl=(x,d)=>x.toLocaleString('pl-PL',{maximumFractionDigits:d});
+
+const CONCEPTS={
+  granice:{name:'Granica ciągu',r:'$\\lim_{n\\to\\infty}$ czytamy: do czego zbliża się wyrażenie, gdy $n$ rośnie bez końca. Na przykład $\\frac{1}{n}\\to 0$.'},
+  potegi:{name:'Potęgi',r:'$x^{a}$: podstawa na dole, wykładnik u góry. Potęgę potęgi mnożymy: $(x^{a})^{b}=x^{a\\cdot b}$.'},
+  ulamki:{name:'Ułamki',r:'$1=\\frac{b}{b}$, więc $\\frac{a}{b}-1=\\frac{a-b}{b}$. Dzielenie przez ułamek to mnożenie przez odwrotność: $\\frac{2}{11}=\\frac{1}{11/2}$.'},
+  e:{name:'Liczba e',r:'$e\\approx 2{,}718$ to stała jak $\\pi$. Wychodzi przy procencie składanym.'},
+  ln:{name:'Logarytm naturalny',r:'$\\ln y$ to wykładnik, do którego trzeba podnieść $e$, żeby dostać $y$. Zamienia potęgę na iloczyn: $\\ln a^{b}=b\\ln a$.'},
+  pochodne:{name:'Pochodne',r:'$(\\ln u)\'=\\frac{u\'}{u}$, a $\\left(\\frac{1}{x}\\right)\'=-\\frac{1}{x^{2}}$.'}
+};
+const RULES={
+  'e-skrocony':{name:'Wzór skrócony dla typu 1^∞',tex:'\\lim f^{\\,g}=e^{\\lim g\\,(f-1)}',when:'Gdy $f\\to 1$ i $g\\to\\pm\\infty$.',here:'Tu $f=\\frac{n+3}{n+1}$, a $g=2n$.',from:'$f^{g}=e^{g\\ln f}$, a gdy $f$ jest bardzo blisko 1, to $\\ln f\\approx f-1$. Zostaje wykładnik $g\\,(f-1)$.'},
+  e:{name:'Wzór na liczbę e',tex:'\\left(1+\\frac{1}{a_n}\\right)^{a_n}\\to e',when:'Gdy $a_n\\to\\pm\\infty$. Dopisz to założenie na kolokwium.',here:'Tu $a_n=\\frac{n+1}{2}$.',from:'Procent składany: odsetki dopisywane $n$ razy w roku dają $\\left(1+\\frac{1}{n}\\right)^{n}$, a im częściej, tym bliżej $e\\approx 2{,}718$.'},
+  ex:{name:'Granica (1 + x/n) do n',tex:'\\left(1+\\frac{x}{n}\\right)^{n}\\to e^{x}',when:'Dla każdej stałej $x$, gdy $n\\to\\infty$.',here:'Raz $x=3$, raz $x=1$. Wykładnik $2n$ daje jeszcze kwadrat.',from:'To wzór na $e$ po podstawieniu $m=\\frac{n}{x}$: $\\left(1+\\frac{1}{m}\\right)^{mx}=\\left[\\left(1+\\frac{1}{m}\\right)^{m}\\right]^{x}\\to e^{x}$.'},
+  hospital:{name:'Reguła de l\'Hospitala',tex:'\\lim\\frac{u}{v}=\\lim\\frac{u\'}{v\'}',when:'Gdy wychodzi $\\frac{0}{0}$ albo $\\frac{\\infty}{\\infty}$, a funkcje mają pochodne.',here:'Tu $u=\\ln\\frac{x+3}{x+1}$, a $v=\\frac{1}{2x}$.',from:'Blisko granicy funkcje zachowują się jak swoje styczne, więc stosunek wartości to stosunek nachyleń, czyli pochodnych.'},
+  ln1t:{name:'Granica ln(1+t)/t',tex:'\\lim_{t\\to 0}\\frac{\\ln(1+t)}{t}=1',when:'Gdy $t\\to 0$.',here:'Tu $t=\\frac{2}{n+1}$.',from:'Wykres $\\ln(1+t)$ przy zerze prawie pokrywa się z prostą $y=t$ (to jego styczna), więc $\\ln(1+t)\\approx t$.'}
+};
+const TABLE='table';
+// [EN] "na liczbach" liczone automatycznie: wstawiamy n = 10 do fragmentu przed i po
+const autoNum=(tb,fb,ta,fa)=>({auto:[tb,fb,ta,fa]});
+
+const S1={phase:0,co:'Sprawdzamy, co wychodzi dla bardzo dużego n',from:TASK,tex:TASK+'\\;\\to\\;'+how('1^{\\infty}'),
+  how:[['Podstawa: dzielimy licznik i mianownik przez $n$','\\frac{n+3}{n+1}=\\frac{1+\\frac{3}{n}}{1+\\frac{1}{n}}\\to\\frac{1+0}{1+0}=1'],['Wykładnik rośnie bez końca','2n\\to\\infty']],
+  why:'Gdy $n$ rośnie ([[granice|granica]]), podstawa zbliża się do 1, a [[potegi|wykładnik]] rośnie bez końca. To typ $1^{\\infty}$: wynik nie musi być 1.',
+  ask:[['Powiedz prościej','Liczba odrobinę większa od 1, na przykład 1,002, podniesiona do ogromnej potęgi, na przykład 2000. Bliskość jedynki ciągnie w dół, ogromna potęga w górę. Od razu nie widać, kto wygra.'],['Pokaż na liczbach',TABLE],['Przecież 1 do każdej potęgi to 1?','Tak, ale tu podstawa nie jest równa 1, tylko się do niej zbliża. A $1{,}002^{2000}\\approx 54$.']]};
+const RESULT=(from,tex)=>({phase:2,co:'Wynik',from,tex,why:'Wszystko, co było trudne, zamieniło się w jedną liczbę: $e^{4}\\approx 54{,}598$. Sprawdzenie na liczbach jest niżej.'});
+
+const METHODS=[
+ {id:'jedynka',name:'Dorabianie jedynki',tag:'polecany · studia',rec:true,desc:'Doprowadzamy do wzoru na e. Tak liczy się na ćwiczeniach i kolokwium.',plan:['Rozpoznaj typ','Doprowadź do wzoru na e','Policz wykładnik'],
+  recipe:['Duże $n$: podstawa $\\to 1$, wykładnik $\\to\\infty$, czyli $1^{\\infty}$.','Wyciągnij jedynkę: $\\frac{L}{M}=1+\\frac{L-M}{M}$.','Odwróć resztę: $1+\\frac{1}{a_n}$ i dopisz $a_n\\to\\infty$.','Pomnóż wykładnik przez $a_n\\cdot\\frac{1}{a_n}$, środek zamień na $e$, policz wykładnik.'],
+  steps:[S1,
+  {phase:1,co:'Wyciągamy jedynkę z ułamka',from:'\\left('+how('\\frac{n+3}{n+1}')+'\\right)^{2n}',tex:'\\left('+how('1+\\frac{2}{n+1}')+'\\right)^{2n}',
+   how:[['Licznik rozbijamy na mianownik i resztę','\\frac{n+3}{n+1}=\\frac{(n+1)+2}{n+1}=1+\\frac{2}{n+1}']],
+   why:'Wzór na [[e|liczbę e]] wymaga postaci $1+\\frac{1}{a_n}$, więc wydzielamy jedynkę, jak przy [[ulamki|ułamkach]]: $\\frac{7}{4}=1+\\frac{3}{4}$.',
+   ask:[['Powiedz prościej','Z licznika zabieramy tyle, ile wynosi mianownik. To daje 1, a reszta zostaje w ułamku.'],['Pokaż na liczbach',autoNum('\\frac{n+3}{n+1}',n=>(n+3)/(n+1),'1+\\frac{2}{n+1}',n=>1+2/(n+1))]]},
+  {phase:1,co:'Odwracamy resztę, żeby w liczniku była jedynka',from:'\\left(1+'+how('\\frac{2}{n+1}')+'\\right)^{2n}',tex:'\\left(1+\\frac{1}{'+how('\\frac{n+1}{2}')+'}\\right)^{2n},\\quad a_n=\\frac{n+1}{2}\\to\\infty',
+   why:'We wzorze na $e$ w liczniku reszty stoi 1. [[ulamki|Dzielenie przez ułamek]] to mnożenie przez odwrotność.',
+   ask:[['Powiedz prościej','$\\frac{2}{11}$ to to samo co $\\frac{1}{5{,}5}$. Odwracamy ułamek do góry nogami i wkładamy pod jedynkę.'],['Pokaż na liczbach',autoNum('\\frac{2}{n+1}',n=>2/(n+1),'\\frac{1}{\\frac{n+1}{2}}',n=>1/((n+1)/2))]],
+   mist:'Dopisz $a_n\\to\\infty$. To założenie wzoru i bez niego można stracić punkt.'},
+  {phase:1,co:'Mnożymy wykładnik przez 1, żeby pojawiło się aₙ',from:'\\left(1+\\frac{1}{a_n}\\right)^{'+how('2n')+'}',tex:'\\left['+rule('\\left(1+\\frac{1}{a_n}\\right)^{a_n}')+'\\right]^{\\frac{2}{n+1}\\cdot 2n}',rule:'e',
+   how:[['Jedynka zapisana sprytnie','2n=\\frac{n+1}{2}\\cdot\\frac{2}{n+1}\\cdot 2n'],['Potęga potęgi','x^{a\\cdot b}=\\left(x^{a}\\right)^{b}']],
+   why:'Wykładnik musi być taki sam jak $a_n$. Mnożymy go przez $\\frac{n+1}{2}\\cdot\\frac{2}{n+1}=1$ i rozdzielamy [[potegi|potęgę potęgi]].',
+   ask:[['Powiedz prościej','Mnożenie przez 1 niczego nie psuje. Zapisujemy 1 tak, żeby z wykładnika „wyskoczyło” $a_n$.'],['Czy wolno tak mnożyć?','Tak, mnożenie przez 1 nie zmienia wartości. Ta sama sztuczka co rozszerzanie ułamka.']],
+   mist:'Najczęstszy błąd: w wykładniku samo $n+1$ zamiast $\\frac{n+1}{2}$. Reszta razy wykładnik nad nią musi dać 1.'},
+  {phase:2,co:'Środek dąży do e, zostaje wykładnik',from:'\\left['+how('\\left(1+\\frac{1}{a_n}\\right)^{a_n}')+'\\right]^{\\frac{2}{n+1}\\cdot 2n}',tex:'\\to e^{'+LE+'\\frac{4n}{n+1}}',
+   why:'Nawias to wzór na [[e|liczbę e]]. Wykładnik po skróceniu: $\\frac{2}{n+1}\\cdot 2n=\\frac{4n}{n+1}$.'},
+  {fork:{q:'Granicę wykładnika policzysz na dwa sposoby',opts:[
+    {name:'Dzielimy przez n',steps:[{phase:2,co:'Dzielimy licznik i mianownik przez n',from:LIM+how('\\frac{4n}{n+1}'),tex:LIM+'\\frac{4n}{n+1}='+how(LIM+'\\frac{4}{1+\\frac{1}{n}}')+'=4',
+      how:[['Każdy wyraz dzielimy przez $n$','\\frac{4n:n}{(n+1):n}=\\frac{4}{1+\\frac{1}{n}}'],['Ułamek z $n$ na dole znika','\\frac{1}{n}\\to 0\\;\\Rightarrow\\;\\frac{4}{1+0}=4']],
+      why:'Licznik i mianownik rosną, więc dzielimy oba przez najwyższą potęgę $n$. Potem [[granice|ułamek z n na dole znika]].',
+      ask:[['Powiedz prościej','Przy ogromnym $n$ dodanie 1 nic nie zmienia: $\\frac{4n}{n+1}\\approx\\frac{4n}{n}=4$.'],['Pokaż na liczbach',autoNum('\\frac{4n}{n+1}',n=>4*n/(n+1),'\\frac{4}{1+\\frac{1}{n}}',n=>4/(1+1/n))]]}]},
+    {name:'Wyłączamy n przed nawias',steps:[{phase:2,co:'Wyłączamy n przed nawias i skracamy',from:LIM+'\\frac{4n}{'+how('n+1')+'}',tex:LIM+'\\frac{4n}{'+how('n\\left(1+\\frac{1}{n}\\right)')+'}='+LIM+'\\frac{4}{1+\\frac{1}{n}}=4',
+      how:[['Z mianownika wyciągamy $n$','n+1=n\\left(1+\\frac{1}{n}\\right)'],['Skracamy $n$ z licznikiem','\\frac{4n}{n\\left(1+\\frac{1}{n}\\right)}=\\frac{4}{1+\\frac{1}{n}}\\to 4']],
+      why:'Wyciągamy najszybciej rosnący składnik przed nawias, żeby skrócić go z licznikiem.',
+      ask:[['Powiedz prościej','$n+1$ to $n$ razy „prawie 1”. Po skróceniu $n$ zostaje 4 podzielone przez „prawie 1”.'],['Pokaż na liczbach',autoNum('n+1',n=>n+1,'n\\left(1+\\frac{1}{n}\\right)',n=>n*(1+1/n))]]}]}
+  ]}},
+  RESULT(LIM+'\\ldots=e^{'+LE+'\\frac{4n}{n+1}}',TASK+'=e^{4}')]},
+ {id:'dwie',name:'Dwie granice z e',tag:'najkrótszy',desc:'Dzielimy przez n i korzystamy z gotowej granicy (1 + x/n)ⁿ → eˣ.',plan:['Rozpoznaj typ','Rozdziel na dwie potęgi','Złóż wynik'],
+  recipe:['Duże $n$: typ $1^{\\infty}$.','Podziel licznik i mianownik przez $n$.','Każdą potęgę $\\left(1+\\frac{x}{n}\\right)^{n}$ zamień na $e^{x}$.','Podziel wyniki.'],
+  steps:[S1,
+  {phase:1,co:'Dzielimy licznik i mianownik przez n',from:'\\left('+how('\\frac{n+3}{n+1}')+'\\right)^{2n}',tex:'\\left('+how('\\frac{1+\\frac{3}{n}}{1+\\frac{1}{n}}')+'\\right)^{2n}=\\frac{\\left(1+\\frac{3}{n}\\right)^{2n}}{\\left(1+\\frac{1}{n}\\right)^{2n}}',
+   how:[['Każdy wyraz dzielimy przez $n$','\\frac{(n+3):n}{(n+1):n}=\\frac{1+\\frac{3}{n}}{1+\\frac{1}{n}}'],['Potęgę ilorazu rozdzielamy','\\left(\\frac{a}{b}\\right)^{k}=\\frac{a^{k}}{b^{k}}']],
+   why:'Chcemy dwóch nawiasów w postaci $1+\\frac{x}{n}$, bo na nie jest gotowa granica.',
+   ask:[['Pokaż na liczbach',autoNum('\\frac{n+3}{n+1}',n=>(n+3)/(n+1),'\\frac{1+\\frac{3}{n}}{1+\\frac{1}{n}}',n=>(1+3/n)/(1+1/n))]]},
+  {phase:2,co:'Każda potęga dąży do e',from:'\\frac{\\left(1+\\frac{3}{n}\\right)^{2n}}{\\left(1+\\frac{1}{n}\\right)^{2n}}',tex:rule('\\left(1+\\frac{3}{n}\\right)^{2n}')+'\\to e^{6},\\qquad\\left(1+\\frac{1}{n}\\right)^{2n}\\to e^{2}',rule:'ex',
+   why:'Wykładnik $2n$ to dwa razy $n$, więc każda granica wychodzi do kwadratu: $(e^{3})^{2}=e^{6}$ i $(e^{1})^{2}=e^{2}$ ([[potegi|potęga potęgi]]).',
+   ask:[['Powiedz prościej','Gotowa granica mówi: $\\left(1+\\frac{3}{n}\\right)^{n}\\to e^{3}$. My mamy potęgę $2n$, czyli to samo do kwadratu.'],['Pokaż na liczbach','Dla $n=1000$: $\\left(1{,}003\\right)^{2000}\\approx '+pl(Math.pow(1.003,2000),1)+'$, a $e^{6}\\approx 403{,}4$.']]},
+  RESULT('\\frac{e^{6}}{e^{2}}',TASK+'=\\frac{e^{6}}{e^{2}}=e^{4}')]},
+ {id:'skrocony',name:'Wzór skrócony',tag:'szybki wzór',desc:'Od razu zamieniamy na e do potęgi g·(f − 1).',plan:['Rozpoznaj typ','Użyj wzoru','Policz wykładnik'],
+  recipe:['Typ $1^{\\infty}$?','Zapisz $e^{\\lim g\\,(f-1)}$.','Policz $f-1$ i pomnóż przez $g$.','Policz granicę wykładnika.'],
+  steps:[S1,
+  {phase:1,co:'Używamy wzoru dla typu 1^∞',from:TASK,tex:'='+rule('e^{'+LE+'2n\\left(\\frac{n+3}{n+1}-1\\right)}'),rule:'e-skrocony',
+   why:'Wzór zamienia trudną potęgę na [[e|liczbę e]] do potęgi: wykładnik razy (podstawa minus 1).',
+   ask:[['Powiedz prościej','Jak lokata: 0,2% odsetek dopisywane 2000 razy. Liczy się iloczyn $0{,}002\\cdot 2000=4$.'],['Czy na kolokwium mogę tak pisać?','Zależy od prowadzącego. Bezpieczniej „Dorabianie jedynki” albo napisać, skąd wzór.']],
+   mist:'Wzór działa tylko przy typie $1^{\\infty}$. Przy $2^{\\infty}$ wynik to po prostu $\\infty$.'},
+  {phase:1,co:'Odejmujemy 1 od podstawy',from:'e^{'+LE+'2n\\left('+how('\\frac{n+3}{n+1}-1')+'\\right)}',tex:'e^{'+LE+'2n\\cdot'+how('\\frac{2}{n+1}')+'}=e^{'+LE+'\\frac{4n}{n+1}}',
+   how:[['Jedynka jako ułamek o tym samym mianowniku','\\frac{n+3}{n+1}-\\frac{n+1}{n+1}=\\frac{n+3-(n+1)}{n+1}=\\frac{2}{n+1}']],
+   why:'Sprowadzamy do [[ulamki|wspólnego mianownika]], potem mnożymy przez $2n$.',
+   ask:[['Pokaż na liczbach',autoNum('\\frac{n+3}{n+1}-1',n=>(n+3)/(n+1)-1,'\\frac{2}{n+1}',n=>2/(n+1))]],
+   mist:'Bez nawiasu wychodzi $n+3-n+1=4$. Minus stoi przed całym $(n+1)$.'},
+  {phase:2,co:'Liczymy granicę wykładnika',from:LIM+how('\\frac{4n}{n+1}'),tex:LIM+'\\frac{4n}{n+1}='+LIM+'\\frac{4}{1+\\frac{1}{n}}=4',why:'Dzielimy licznik i mianownik przez $n$, a [[granice|ułamek z n na dole znika]].'},
+  RESULT('e^{4}',TASK+'=e^{4}')]},
+ {id:'lnh',name:'Logarytm i de l\'Hospital',tag:'studia',desc:'Logarytm zamienia potęgę na iloczyn, potem reguła de l\'Hospitala.',plan:['Rozpoznaj typ','Logarytmuj','Policz i wróć z logarytmu'],
+  recipe:['Typ $1^{\\infty}$?','Policz $\\ln y_n=g\\ln f$.','Zrób ułamek $\\frac{0}{0}$, przejdź do zmiennej $x$, zastosuj de l\'Hospitala.','Wynik: $e$ do otrzymanej liczby.'],
+  steps:[S1,
+  {phase:1,co:'Logarytmujemy',from:'y_n='+BASE,tex:'\\ln y_n='+how('2n\\,\\ln\\frac{n+3}{n+1}'),
+   why:'[[ln|Logarytm]] ściąga wykładnik na dół, więc zamiast potęgi mamy iloczyn.',
+   ask:[['Pokaż na liczbach',autoNum('\\ln y_n',n=>Math.log(f(n)),'2n\\ln\\frac{n+3}{n+1}',n=>2*n*Math.log((n+3)/(n+1)))]]},
+  {phase:1,co:'Robimy ułamek 0/0 i przechodzimy do zmiennej x',from:'2n\\,\\ln\\frac{n+3}{n+1}',tex:LIMX+how('\\frac{\\ln\\frac{x+3}{x+1}}{\\frac{1}{2x}}')+'\\;\\left[\\tfrac{0}{0}\\right]',
+   why:'Iloczyn $\\infty\\cdot 0$ zamieniamy na ułamek, bo reguła de l\'Hospitala działa tylko na ułamki.',
+   mist:'Do ciągu nie wolno wprost liczyć pochodnej, bo $n$ skacze co 1. Najpierw zamieniamy $n$ na zmienną $x$ (twierdzenie Heinego).'},
+  {phase:2,co:'Stosujemy regułę de l\'Hospitala',from:LIMX+'\\frac{\\ln\\frac{x+3}{x+1}}{\\frac{1}{2x}}',tex:rule(LIMX+'\\frac{\\frac{1}{x+3}-\\frac{1}{x+1}}{-\\frac{1}{2x^{2}}}')+'='+LIMX+'\\frac{4x^{2}}{(x+3)(x+1)}=4',rule:'hospital',
+   how:[['Pochodna licznika','\\left(\\ln(x+3)-\\ln(x+1)\\right)\'=\\frac{1}{x+3}-\\frac{1}{x+1}=\\frac{-2}{(x+3)(x+1)}'],['Pochodna mianownika','\\left(\\frac{1}{2x}\\right)\'=-\\frac{1}{2x^{2}}'],['Dzielimy','\\frac{-2}{(x+3)(x+1)}\\cdot\\left(-2x^{2}\\right)=\\frac{4x^{2}}{(x+3)(x+1)}\\to 4']],
+   why:'Liczymy [[pochodne|pochodne]] licznika i mianownika osobno, potem granicę ich ilorazu.'},
+  RESULT('\\ln y_n\\to 4',' y_n\\to e^{4}')]},
+ {id:'lnt',name:'Logarytm i ln(1+t) ≈ t',tag:'studia',desc:'Logarytmujemy i używamy granicy ln(1+t)/t → 1.',plan:['Rozpoznaj typ','Logarytmuj','Policz i wróć z logarytmu'],
+  recipe:['Typ $1^{\\infty}$?','$\\ln y_n=g\\ln(1+t)$ z małym $t$.','$\\ln(1+t)\\approx t$, więc $\\ln y_n\\approx g\\,t$.','Wynik: $e^{\\lim g\\,t}$.'],
+  steps:[S1,
+  {phase:1,co:'Logarytmujemy i wyciągamy jedynkę',from:'y_n='+BASE,tex:'\\ln y_n=2n\\,\\ln\\left(1+'+how('\\frac{2}{n+1}')+'\\right)',
+   why:'[[ln|Logarytm]] ściąga wykładnik na dół, a jedynkę wyciągamy jak przy [[ulamki|ułamkach]].'},
+  {phase:2,co:'Używamy granicy ln(1+t)/t → 1',from:'2n\\,\\ln\\left(1+t\\right)',tex:'2n\\cdot\\frac{2}{n+1}\\cdot'+rule('\\frac{\\ln(1+t)}{t}')+'\\to 4\\cdot 1=4',rule:'ln1t',
+   why:'Mnożymy i dzielimy przez $t=\\frac{2}{n+1}$. Ułamek z logarytmem dąży do 1, a reszta to $\\frac{4n}{n+1}\\to 4$.'},
+  RESULT('\\ln y_n\\to 4',' y_n\\to e^{4}')]}
+];
+const LEGEND=[
+ ['Wynik jak w kalkulatorze','Wynik zostaje, kroki dopiero po „Kroki ›”, rozwiązanie wysuwa się od dołu.','Było „zmień”: teraz to Twój prawdziwy kalkulator.'],
+ ['Sprawdzenie na końcu','Po wyniku: tabela i wykres do dotykania.','Przeniesione z początku na koniec.'],
+ ['Wiele sposobów, kolejność','5 sposobów: polecany (studia), najkrótszy, reszta. Przewijane karty u góry.','Nowe: Twoja kolejność.'],
+ ['Rozwidlenie w środku','Przy wykładniku: dwa warianty, podmieniają kroki poniżej.','Nowe.'],
+ ['Plan','3 etapy, klik przewija.','Bez zmian.'],
+ ['Przejście w miejscu','„Pokaż przejście”: wzór przed zamienia się w wzór po w tym samym miejscu.','Nowe: z odtwarzacza do listy.'],
+ ['Kolor zmiany i „Pokaż, jak”','Fiolet: klik rozwija rachunek pod spodem.','Bez zmian.'],
+ ['Reguła wyskakuje w miejscu','Niebieski wzór: karta wyskakuje pod wzorem, nie od dołu ekranu.','Zmiana: arkusz w arkuszu byłby za ciężki.'],
+ ['„Dlaczego” i pojęcia','Zdanie pod krokiem, pogrubione pojęcia rozwijają przypomnienie.','Bez zmian.'],
+ ['Dopytaj','Pytania pisane raz na regułę, „Na liczbach” liczone samo przez silnik.','Zmiana: tak da się to zrobić dla setek kroków.'],
+ ['Odtwarzacz','Przełącznik „Lista / Odtwarzacz” w arkuszu.','Bez zmian.'],
+ ['Typowy błąd','Żółta ramka.','Bez zmian.'],
+ ['Ściąga','Schemat danego sposobu.','Bez zmian.'],
+ ['Model pod spodem','Sposoby jako wtyczki, rozwidlenia, kolejność.','Rozbudowany.']
+];
+
+let S={m:0,fork:{},view:'list',cur:0,votes:{}};
+try{S.votes=JSON.parse(localStorage.getItem('mk3-votes')||'{}')}catch(e){}
+
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const M=(t,d=true)=>{try{return katex.renderToString(t,{output:'mathml',displayMode:d,throwOnError:false})}catch(e){return '<code>'+esc(t)+'</code>'}};
+const T=s=>String(s).split(/\$([^$]+)\$/).map((p,i)=>i%2?M(p,false):esc(p).replace(/\[\[(\w+)\|([^\]]+)\]\]/g,'<button class="cpt" data-c="$1" aria-expanded="false">$2</button>')).join('');
+const BD=n=>`<span class="bd">${n}</span>`;
+const $=id=>document.getElementById(id);
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const sm=()=>RM.matches?'auto':'smooth';
+
+function paint(root){root.querySelectorAll('[mathcolor]').forEach(el=>{const c=(el.getAttribute('mathcolor')||'').toLowerCase();el.removeAttribute('mathcolor');if(c===A)el.setAttribute('class','m-how');else if(c===B)el.setAttribute('class','m-rule')})}
+// [EN] spłaszczenie sposobu: kroki + wybrany wariant rozwidlenia
+function flat(){const m=METHODS[S.m],out=[];m.steps.forEach((s,k)=>{if(s.fork){out.push({forkAt:k,fork:s.fork});s.fork.opts[S.fork[m.id+k]||0].steps.forEach(x=>out.push(x))}else out.push(s)});return out}
+function answer(a){
+  if(a===TABLE)return '<div class="tbl"><table><thead><tr><th>n</th><th>podstawa</th><th>wykładnik</th><th>wartość</th></tr></thead><tbody>'+[10,100,1000,10000].map(n=>`<tr><td>${pl(n,0)}</td><td>${pl((n+3)/(n+1),5)}</td><td>${pl(2*n,0)}</td><td>${pl(f(n),2)}</td></tr>`).join('')+'</tbody></table></div><p>Podstawa coraz bliżej 1, a wartość rośnie do około 54,6, nie do 1.</p>';
+  if(a.auto){const [tb,fb,ta,fa]=a.auto;return `<p>Wstawiam $n=10$:</p>`.replace(/\$([^$]+)\$/,(_,x)=>M(x,false))+`<div class="mx">${M(tb+'\\approx '+pl(fb(10),4).replace(',','{,}')+'\\qquad '+ta+'\\approx '+pl(fa(10),4).replace(',','{,}'))}</div><p>Wychodzi to samo, więc przekształcenie jest dobre.</p><small>Liczone automatycznie przez silnik.</small>`}
+  return '<p>'+T(a)+'</p>';
+}
+function stepHTML(st,i,player){
+  const mark=(n,cond)=>cond&&!player?' '+BD(n):'';
+  const math=st.from?`<div class="anim" data-anim><div class="from mx">${M(st.from)}</div><div class="to mx">${M(st.tex)}</div></div>`:`<div class="mx">${M(st.tex)}</div>`;
+  const links=[st.from?`<button class="lnk" data-act="morph">Pokaż przejście</button>${mark(6,i===1)}`:'',st.how?`<button class="lnk" data-act="how" aria-expanded="false">Pokaż, jak (${st.how.length})</button>${mark(7,i===1)}`:''].join('');
+  const howF=st.how?`<div class="fold" data-fold="how"><div><ol class="sub">${st.how.map(([c,t])=>`<li><p>${T(c)}</p><div class="mx">${M(t)}</div></li>`).join('')}</ol></div></div>`:'';
+  const mist=st.mist?`<div class="mist">${mark(12,i===2||i===3)}<b>Uwaga, częsty błąd.</b> ${T(st.mist)}</div>`:'';
+  const ask=st.ask?`<div class="ask"><p class="lbl">Dopytaj${mark(10,i===1||i===2)}</p><div class="chips">${st.ask.map(([q],j)=>`<button class="qchip" data-q="${j}">${T(q)}</button>`).join('')}</div><div class="thread" aria-live="polite"></div></div>`:'';
+  return `<${player?'div':'li'} class="step" data-i="${i}">
+    <div class="sh"><span class="sn">${i+1}</span><span>${esc(METHODS[S.m].plan[st.phase])}</span>${st.rule?mark(8,true):''}</div>
+    <h3 class="co">${T(st.co)}</h3>${math}<div class="links">${links}</div>${howF}
+    <p class="why">${T(st.why)}${mark(9,i===0)}</p>${mist}${ask}
+  </${player?'div':'li'}>`;
+}
+function render(scrollTop){
+  const m=METHODS[S.m],items=flat(),steps=items.filter(x=>!x.forkAt&&x.forkAt!==0);
+  $('methods').innerHTML=METHODS.map((x,k)=>`<button class="mchip" data-m="${k}" aria-pressed="${k===S.m}"><b>${esc(x.name)}</b><i class="${x.rec?'rec':''}">${esc(x.tag)} · ${x.steps.filter(s=>!s.fork).length+(x.steps.some(s=>s.fork)?1:0)} kroków</i></button>`).join('')+'';
+  let h=`<div class="card"><p class="lbl">${BD(3)} Sposób ${S.m+1} z ${METHODS.length}</p><p class="mdesc">${esc(m.desc)}</p>
+    <div class="seg" id="view"><button data-v="list" aria-pressed="${S.view==='list'}">Lista</button><button data-v="play" aria-pressed="${S.view==='play'}">Odtwarzacz</button></div></div>
+    <div class="card"><p class="lbl">Plan ${BD(5)}</p><div class="plan">${m.plan.map((p,k)=>`<button data-phase="${k}" class="${S.view==='play'&&steps[S.cur]&&steps[S.cur].phase===k?'on':''}"><b>Etap ${k+1}</b>${esc(p)}</button>`).join('')}</div></div>`;
+  if(S.view==='list'){
+    let n=0;h+='<ol class="steps">'+items.map(x=>{
+      if(x.fork){const key=m.id+x.forkAt,sel=S.fork[key]||0;return `<li class="fork"><p>${esc(x.fork.q)} ${BD(4)}</p><div class="opts">${x.fork.opts.map((o,k)=>`<button data-fork="${key}" data-k="${k}" aria-pressed="${k===sel}">${esc(o.name)}</button>`).join('')}</div></li>`}
+      return stepHTML(x,n++,false)}).join('')+'</ol>';
+  } else {
+    const N=steps.length;S.cur=Math.min(S.cur,N-1);
+    h+=`<section class="player"><div class="dots">${steps.map((_,k)=>`<button data-go="${k}" class="${k===S.cur?'on':''}" aria-label="Krok ${k+1}"></button>`).join('')}</div>
+      <div id="pcard">${stepHTML(steps[S.cur],S.cur,true)}</div>
+      <div class="pnav"><button class="arr" data-go="${S.cur-1}" ${S.cur?'':'disabled'} aria-label="Poprzedni">‹</button><button class="pri" data-go="${S.cur<N-1?S.cur+1:0}">${S.cur<N-1?`Dalej (${S.cur+2} z ${N})`:'Od początku'}</button><button class="arr" data-go="${S.cur+1}" ${S.cur<N-1?'':'disabled'} aria-label="Następny">›</button></div></section>`;
+  }
+  h+=`<div class="card"><p class="lbl">Sprawdzenie ${BD(2)}</p><p class="okline">Wynik ${M('e^{4}\\approx 54{,}598',false)} się zgadza.</p>${answer(TABLE)}<p class="lbl" style="margin-top:8px">Dotknij wykresu: wartości dla kolejnych n</p><div class="fig" id="fig"></div></div>
+    <div class="card"><p class="lbl">Ściąga: ${esc(m.name.toLowerCase())} ${BD(13)}</p><ol class="recipe">${m.recipe.map(r=>`<li>${T(r)}</li>`).join('')}</ol></div>`;
+  const sb=$('sbody');sb.innerHTML=h;paint(sb);paint($('methods'));
+  if(scrollTop)sb.scrollTop=0;
+  drawInit();
+  if(S.view==='play'){const a=sb.querySelector('#pcard [data-anim]');if(a)morph(a)}
+}
+function morph(a){if(RM.matches)return;a.classList.add('play');setTimeout(()=>a.classList.remove('play'),750)}
+function go(k){const N=flat().filter(x=>!x.fork).length;if(k<0||k>=N)return;S.cur=k;render()}
+
+// arkusz
+const sheet=$('sheet'),dim=$('dim');
+function openS(){sheet.classList.add('open');dim.classList.add('open');$('close').focus()}
+function closeS(){sheet.classList.remove('open');dim.classList.remove('open');$('open').focus()}
+$('open').onclick=openS;$('close').onclick=closeS;dim.onclick=closeS;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('open'))closeS();if(S.view==='play'&&sheet.classList.contains('open')){if(e.key==='ArrowRight')go(S.cur+1);if(e.key==='ArrowLeft')go(S.cur-1)}});
+
+$('frame').addEventListener('click',e=>{
+  const t=e.target;
+  const mc=t.closest('.mchip');if(mc){S.m=+mc.dataset.m;S.cur=0;render(true);mc.scrollIntoView({behavior:sm(),inline:'nearest',block:'nearest'});return}
+  const vw=t.closest('#view button');if(vw){S.view=vw.dataset.v;S.cur=0;render();return}
+  const fk=t.closest('[data-fork]');if(fk){S.fork[fk.dataset.fork]=+fk.dataset.k;const li=fk.closest('.fork');const y=li.offsetTop;render();const sb=$('sbody');const nx=sb.querySelector('.fork');if(nx&&nx.nextElementSibling){nx.nextElementSibling.classList.add('swap')}return}
+  const ph=t.closest('[data-phase]');if(ph){const steps=flat().filter(x=>!x.fork);const k=steps.findIndex(s=>s.phase===+ph.dataset.phase);if(S.view==='play'){go(k);return}const el=$('sbody').querySelector(`.steps [data-i="${k}"]`);el&&el.scrollIntoView({behavior:sm(),block:'start'});return}
+  const g=t.closest('[data-go]');if(g){go(+g.dataset.go);return}
+  const step=t.closest('.step');if(!step)return;
+  const st=flat().filter(x=>!x.fork)[+step.dataset.i];
+  if(t.closest('[data-act="morph"]')){const a=step.querySelector('[data-anim]');if(a){a.classList.add('play');if(!RM.matches)setTimeout(()=>a.classList.remove('play'),900);else setTimeout(()=>a.classList.remove('play'),1200)}return}
+  if(t.closest('.m-rule')){const ex=step.querySelector('.pop');if(ex){ex.remove();return}const r=RULES[st.rule];const p=document.createElement('div');p.className='pop';p.innerHTML=`<h4>${esc(r.name)}</h4><div class="mx">${M(r.tex)}</div><h5>Kiedy wolno</h5><p>${T(r.when)}</p><h5>Co tu jest czym</h5><p>${T(r.here)}</p><h5>Skąd się bierze</h5><p>${T(r.from)}</p>`;step.querySelector('.links').after(p);paint(p);return}
+  if(t.closest('[data-act="how"]')||t.closest('.m-how')){const fold=step.querySelector('[data-fold="how"]');if(!fold)return;const open=!fold.classList.contains('open');fold.classList.toggle('open',open);const b=step.querySelector('[data-act="how"]');b.setAttribute('aria-expanded',String(open));b.textContent=open?'Zwiń':`Pokaż, jak (${st.how.length})`;return}
+  const c=t.closest('.cpt');if(c){const host=c.closest('p');const ex=host.nextElementSibling;if(ex&&ex.classList.contains('cbox')&&ex.dataset.c===c.dataset.c){ex.remove();c.setAttribute('aria-expanded','false');return}if(ex&&ex.classList.contains('cbox'))ex.remove();const box=document.createElement('div');box.className='cbox';box.dataset.c=c.dataset.c;const k=CONCEPTS[c.dataset.c];box.innerHTML=`<b>Przypomnienie: ${esc(k.name.toLowerCase())}.</b> ${T(k.r)}`;host.after(box);paint(box);c.setAttribute('aria-expanded','true');return}
+  const q=t.closest('.qchip');if(q){const [qq,aa]=st.ask[+q.dataset.q];const th=step.querySelector('.thread');th.insertAdjacentHTML('beforeend',`<div class="bq">${T(qq)}</div><div class="ba">${answer(aa)}</div>`);paint(th);q.disabled=true;return}
+});
+let sx=null;
+$('frame').addEventListener('pointerdown',e=>{if(S.view==='play'&&e.target.closest('#pcard'))sx=e.clientX});
+$('frame').addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx;sx=null;if(Math.abs(dx)>60)go(S.cur+(dx<0?1:-1))});
+
+// wykres w sprawdzeniu: prawdziwe wartości, linia e⁴, dotyk pokazuje wartość
+let hot=40,ro=null;
+function drawInit(){const fig=$('fig');if(!fig)return;if(ro)ro.disconnect();ro=new ResizeObserver(()=>draw(fig));ro.observe(fig);
+  fig.onpointerdown=e=>{pick(fig,e);fig.setPointerCapture(e.pointerId)};fig.onpointermove=e=>{if(e.buttons||e.pointerType==='mouse')pick(fig,e)}}
+function draw(fig){
+  const W=fig.clientWidth,H=fig.clientHeight;if(!W)return;const l=32,r=10,tp=12,b=22,N=60,yMax=60,e4=Math.exp(4);
+  const x=n=>l+(n-1)/(N-1)*(W-l-r),y=v=>tp+(1-v/yMax)*(H-tp-b);
+  let pts='';for(let n=1;n<=N;n++)pts+=`<circle cx="${x(n).toFixed(1)}" cy="${y(f(n)).toFixed(1)}" r="${n===hot?5:2.4}" fill="var(--a)" ${n===hot?'stroke="var(--card)" stroke-width="2"':''}/>`;
+  const ticks=[0,20,40,60].map(v=>`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('');
+  const xt=[1,20,40,60].map(n=>`<text x="${x(n)}" y="${H-4}" text-anchor="middle">n=${n}</text>`).join('');
+  const hx=x(hot),hy=y(f(hot)),left=hx>W/2;
+  fig.innerHTML=`<svg role="img" aria-label="Wartości rosną i zbliżają się do e do czwartej, 54,6">${ticks}<line x1="${l}" x2="${W-r}" y1="${y(e4)}" y2="${y(e4)}" stroke="var(--pri)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${l+4}" y="${y(e4)-6}" style="fill:var(--pri)">e⁴ ≈ 54,6</text><line x1="${hx}" x2="${hx}" y1="${tp}" y2="${H-b}" stroke="var(--a)" stroke-opacity=".3"/>${pts}<text x="${hx+(left?-8:8)}" y="${hy+18}" text-anchor="${left?'end':'start'}" style="fill:var(--ink);font-weight:600">n = ${hot}: ${pl(f(hot),2)}</text>${xt}</svg>`;
+  fig._l=l;fig._r=r;
+}
+function pick(fig,e){const rc=fig.getBoundingClientRect();hot=Math.max(1,Math.min(60,Math.round(1+(e.clientX-rc.left-fig._l)/(rc.width-fig._l-fig._r)*59)));draw(fig)}
+
+function legend(){
+  $('legend').innerHTML=LEGEND.map(([n,d,ch],i)=>{const v=S.votes[i+1];return `<li><span class="bd">${i+1}</span><span class="t"><b>${esc(n)}</b>${esc(d)}<em>${esc(ch)}</em></span><span class="vote" data-n="${i+1}">${['tak','nie','zmien'].map(k=>`<button data-v="${k}" aria-pressed="${v===k}">${k==='zmien'?'Zmień':k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span></li>`}).join('');
+  const done=Object.entries(S.votes).sort((a,b)=>a[0]-b[0]).map(([n,v])=>`${n} ${v==='zmien'?'zmień':v}`);
+  $('out').value=done.length?'Makieta 3: '+done.join(', '):'';
+}
+$('legend').addEventListener('click',e=>{const b=e.target.closest('.vote button');if(!b)return;const n=b.parentNode.dataset.n;if(S.votes[n]===b.dataset.v)delete S.votes[n];else S.votes[n]=b.dataset.v;try{localStorage.setItem('mk3-votes',JSON.stringify(S.votes))}catch(err){}legend()});
+$('copy').onclick=async()=>{const o=$('out');try{await navigator.clipboard.writeText(o.value);$('copied').textContent='Skopiowane.'}catch(err){o.select();$('copied').textContent='Zaznaczone, skopiuj ręcznie.'}};
+$('bdT').onclick=()=>{const off=document.body.classList.toggle('nobd');$('bdT').textContent=off?'Pokaż numery':'Ukryj numery'};
+
+legend();
+if(window.katex){$('expr').innerHTML=M(TASK,false);$('ex').innerHTML=M('e^{4}',false);render(true)}
+else $('sbody').innerHTML='<p class="card">Nie wczytała się biblioteka wzorów. Odśwież stronę.</p>';
+}
+</script>
