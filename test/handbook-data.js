@@ -71,5 +71,15 @@ for (const id of ['granica-najwyzsza-potega', 'granice-podstawowe', 'granica-cia
     ok(id + ': akapit „Skąd nazwa”', (f.more || []).some(t => /^Skąd nazwa:/.test(t)), f.more);
 }
 
+// klasa: polecenie TeX, którego MathLive nie zna, rysuje się na czerwono (\dots w karcie e, 2026-12-05) — karty i dymki
+{
+    const fs = require('fs'), ml = fs.readFileSync(path.join(root, 'vendor', 'mathlive', 'mathlive-ssr.min.mjs'), 'utf8');
+    const texts = Object.values(FORMULAS).flatMap(f => [f.tex, f.why].concat(f.more || []))
+        .concat(fs.readFileSync(path.join(root, 'js', 'step-why.js'), 'utf8').replace(/\\\\/g, '\\'));
+    const unknown = new Set();
+    for (const t of texts) for (const m of t.matchAll(/\\([a-zA-Z]+)/g)) if (!ml.includes('\\\\' + m[1])) unknown.add('\\' + m[1]);
+    ok('TeX w kartach i dymkach: tylko polecenia znane MathLive', unknown.size === 0, [...unknown]);
+}
+
 console.log(`handbook-data: ${pass} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

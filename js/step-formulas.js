@@ -16,7 +16,7 @@
             more: [
                 'Skąd ta liczba: z procentu składanego. Wkładamy 1 zł na 100% rocznie. Gdy odsetki dopisuje się raz na rok, po roku jest 2 zł. Gdy dwa razy, po pół roku dochodzi połowa, potem połowa od większej kwoty: $\\left(1+\\frac{1}{2}\\right)^{2}=2{,}25$. Przy $n$ dopisaniach mamy $\\left(1+\\frac{1}{n}\\right)^{n}$, a im częściej, tym bliżej jest liczba $e$, której ta kwota nigdy nie przekroczy.',
                 'Skąd wiadomo, że ta granica w ogóle istnieje: ciąg $a_{n}=\\left(1+\\frac{1}{n}\\right)^{n}$ rośnie, a ciąg $b_{n}=\\left(1+\\frac{1}{n}\\right)^{n+1}$ maleje (oba fakty wynikają z nierówności między średnią geometryczną a arytmetyczną). '
-                    + 'Do tego $a_{n}<b_{n}$, więc $2=a_{1}<a_{2}<\\dots<a_{n}<b_{n}<\\dots<b_{1}=4$. Ciąg rosnący i ograniczony ma skończoną granicę (twierdzenie o ciągu monotonicznym i ograniczonym). Tę granicę nazywamy $e$, a $b_{n}=a_{n}\\left(1+\\frac{1}{n}\\right)$ dąży do $e\\cdot 1=e$.',
+                    + 'Do tego $a_{n}<b_{n}$, więc $2=a_{1}<a_{2}<\\ldots<a_{n}<b_{n}<\\ldots<b_{1}=4$. Ciąg rosnący i ograniczony ma skończoną granicę (twierdzenie o ciągu monotonicznym i ograniczonym). Tę granicę nazywamy $e$, a $b_{n}=a_{n}\\left(1+\\frac{1}{n}\\right)$ dąży do $e\\cdot 1=e$.',
                 'Lokata z wykładu: 1 000 000 zł na 6% rocznie. Kapitalizacja raz w roku daje 1 060 000 zł, co pół roku 1 060 900 zł, co miesiąc około 1 061 677,81 zł, codziennie około 1 061 831,31 zł. '
                     + 'Przy kapitalizacji ciągłej $\\lim_{n\\to\\infty}K\\left(1+\\frac{p}{n}\\right)^{n}=Ke^{p}$, czyli $1\\,000\\,000\\cdot e^{0{,}06}\\approx 1\\,061\\,836{,}55$ zł. Więcej się nie da, choćby odsetki dopisywano co sekundę.',
                 'Liczba $e\\approx 2{,}71828$ to granica $\\left(1+\\frac{1}{n}\\right)^{n}$ przy $n\\to\\infty$. Tak się ją często definiuje.',
@@ -907,7 +907,7 @@
         // ── podstawy granic (spec 2026-11-24-dymki-podstawy, zadanie 4) ──
         'granica-najwyzsza-potega': {
             name: 'Wyłączenie najwyższej potęgi w granicy',
-            tex: '\\frac{a\\,n^{k}+\\dots}{b\\,n^{k}+\\dots}=\\frac{n^{k}\\left(a+\\dots\\right)}{n^{k}\\left(b+\\dots\\right)}=\\frac{a+\\dots}{b+\\dots}',
+            tex: '\\frac{a\\,n^{k}+\\ldots}{b\\,n^{k}+\\ldots}=\\frac{n^{k}\\left(a+\\ldots\\right)}{n^{k}\\left(b+\\ldots\\right)}=\\frac{a+\\ldots}{b+\\ldots}',
             why: 'Przy zmiennej rosnącej bez końca o wyniku decyduje wyraz, który rośnie najszybciej. Wyciągamy go przed nawias z góry i z dołu ułamka, skracamy, a reszta ma postać $\\frac{c}{n}$ i dąży do 0.',
             level: 'Liceum (rozszerzenie) i studia: granice ciągów i funkcji',
             more: [
@@ -1171,7 +1171,7 @@
             level: 'Szkoła podstawowa i liceum: ułamki',
             more: [
                 'Przykład z liczbami: $\\frac{9}{6}=\\frac{3\\cdot 3}{2\\cdot 3}=\\frac{3}{2}$.',
-                'Przykład z $x$: $\\frac{(2x-1)(2x+1)}{2x-1}=2x+1$, ale tylko dla $x\\neq\\frac{1}{2}$, bo wtedy $2x-1=0$ i przez zero dzielić nie wolno. Dlatego krok dopisuje „dla $x\\neq\\dots$”.',
+                'Przykład z $x$: $\\frac{(2x-1)(2x+1)}{2x-1}=2x+1$, ale tylko dla $x\\neq\\frac{1}{2}$, bo wtedy $2x-1=0$ i przez zero dzielić nie wolno. Dlatego krok dopisuje „dla $x\\neq\\ldots$”.',
                 'Skracać można tylko czynniki, czyli to, co jest pomnożone. W $\\frac{x+2}{2}$ nie wolno „skrócić” dwójek, bo $x+2$ to suma.',
                 'Skąd wzór: $\\frac{a\\cdot k}{b\\cdot k}=\\frac{a}{b}\\cdot\\frac{k}{k}=\\frac{a}{b}\\cdot 1$. Ułamek $\\frac{k}{k}$ to jedynka, a mnożenie przez jeden niczego nie zmienia.',
                 'Skąd nazwa: ułamek „skracamy”, bo licznik i mianownik stają się mniejsze, krótsze w zapisie.',

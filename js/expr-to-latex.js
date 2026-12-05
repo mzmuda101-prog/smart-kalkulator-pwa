@@ -535,6 +535,7 @@
             const det = /^↳(\d+) /.exec(rawLine), lineText = det ? rawLine.slice(det[0].length) : rawLine;
             /** @type {string[]} */ const out = [];
             const lead = li && lineText.startsWith('= '); // wiersz „= …” (jedna postać na wiersz): znak równości na początku wiersza
+            let glue = false; // [EN] „, aₙ” / „, r” po przecinku to nazwa — zawijanie nie oderwie jej od „= wartość”
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
                 try { t = pieceTex(part, fid || ''); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
@@ -542,8 +543,10 @@
                 // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
                 const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';
                 if (punct) out[out.length - 1] += punct === ':' ? '{:}' : punct; // {:} — dwukropek bez odstępów relacji
-                if (sep === SEPS[SEPS.length - 1][1] && out.length) { out[out.length - 1] += sep + body; continue; } // ✓ przy wyniku
+                // ✓ przy wyniku; po nazwie jej wartość; „→ ∞” przy tym, co dąży
+                if (out.length && (sep === SEPS[SEPS.length - 1][1] || glue || /^[−-]?[±]?∞$/.test(part.trim()))) { out[out.length - 1] += sep + body; glue = false; continue; }
                 out.push((punct ? sep.slice(1).replace(/^\\quad |^\\ /, '') : sep) + body);
+                glue = (punct === ',' || out.length === 1) && /^[A-Za-zΔ][₀-₉ₙₖ]*$/.test(part.trim());
             }
             if (lead && out.length) out[0] = '=' + out[0];
             return det ? ['\n↳' + det[1]].concat(out) : li ? ['\n'].concat(out) : out;

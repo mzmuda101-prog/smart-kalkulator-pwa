@@ -98,11 +98,16 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         ok('wzór ' + id + ': ma treść dymku', !!(f.name && f.tex && f.why && f.level));
         ok('wzór ' + id + ': dymek bez zapisu z klawiatury', ![f.why].concat(f.more).some(t => /\^\(|sqrt\(|√\(/.test(t.replace(/\$[^$]*\$/g, ''))));
     }
+    { // zawijanie: nazwa (aₙ, r, x₁) nie odrywa się od „= wartość”, a „→ ∞” od tego, co dąży (2026-12-05)
+        const p = stepToLatex('1 + 3n/(n + 1),  aₙ = (n + 1)/(3n) → ∞\nr = 4n/((n + 1)/(3n)) = 12n²/(n + 1)');
+        ok('kroki: „aₙ = … → ∞” jednym kawałkiem', p.some(x => /^a_\{n\}=\\frac\{n\+1\}\{3n\}\\to \\infty/.test(x)), p);
+        ok('kroki: „r = …” jednym kawałkiem', p.some(x => /^r=\\frac/.test(x)) && !p.includes('r'), p);
+    }
     ok('kroki: 1 + (−b) z nawiasem', stepToLatex('1 + (−3/(n + 3))')[0] === '1+\\left(-\\frac{3}{n+3}\\right)', stepToLatex('1 + (−3/(n + 3))'));
     ok('kroki: f′(t), ∫ … dx, 0⁺, +∞', stepToLatex('f′(t) = 2at').join('') === 'f^{\\prime}\\left(t\\right)=2a t'
         && stepToLatex('∫ x² dx = x³/3').join('') === '\\int x^{2}\\,dx=\\frac{x^{3}}{3}'
         && stepToLatex('lim(x→0⁺) 1/x = +∞').join('') === '\\lim_{x\\to 0^{+}}\\frac{1}{x}=+\\infty ', stepToLatex('f′(t) = 2at'));
-    ok('kroki: wyznacznik 2×2', stepToLatex('W = |2 3; 1 −1/2| = 5')[1] === '=\\begin{vmatrix}2&3\\\\1&-\\frac{1}{2}\\end{vmatrix}', stepToLatex('W = |2 3; 1 −1/2| = 5'));
+    ok('kroki: wyznacznik 2×2', stepToLatex('W = |2 3; 1 −1/2| = 5')[0] === 'W=\\begin{vmatrix}2&3\\\\1&-\\frac{1}{2}\\end{vmatrix}', stepToLatex('W = |2 3; 1 −1/2| = 5'));
     ok('kroki: pary w dwóch kolorach', stepToLatex('(⦃(n + 1)(n + 2)⦄ − ⦅n²⦆)/n').join('') === '\\frac{\\htmlData{pair=a}{\\left(n+1\\right)\\left(n+2\\right)}-\\htmlData{pair=b}{n^{2}}}{n}', stepToLatex('(⦃(n + 1)(n + 2)⦄ − ⦅n²⦆)/n'));
     ok('kroki: trzeci kolor (trzy pierwiastki)', stepToLatex('⦃√(n + 1)⦄ − ⦅√n⦆ + ⦇√(n − 1)⦈').join('|') === '\\htmlData{pair=a}{\\sqrt{n+1}}|{}-\\:\\htmlData{pair=b}{\\sqrt{n}}+\\htmlData{pair=c}{\\sqrt{n-1}}', stepToLatex('⦃√(n + 1)⦄ − ⦅√n⦆ + ⦇√(n − 1)⦈'));
     ok('kroki: para z nawiasem i z minusem na początku', stepToLatex('⦃n + 1⦄ − ⦅(n + 2)⦆').join('|') === '\\htmlData{pair=a}{n+1}|{}-\\:\\htmlData{pair=b}{\\left(n+2\\right)}'
@@ -111,7 +116,7 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     let thrown = null, many = null;
     try { many = stepToLatex(Array(16).fill('∞').join(' · ')); } catch (e) { thrown = e.message; }
     ok('kroki: za dużo grup → tekst, nie wyjątek', !thrown && many && many.length === 1, thrown || many);
-    ok('kroki: druga linia kroku zaczyna się znacznikiem', JSON.stringify(stepToLatex('x₁ = 2\nx₂ = 3')) === JSON.stringify(['x_{1}', '=2', '\n', 'x_{2}', '=3']), stepToLatex('x₁ = 2\nx₂ = 3'));
+    ok('kroki: druga linia kroku zaczyna się znacznikiem', JSON.stringify(stepToLatex('x₁ = 2\nx₂ = 3')) === JSON.stringify(['x_{1}=2', '\n', 'x_{2}=3']), stepToLatex('x₁ = 2\nx₂ = 3'));
     ok('kroki: (sin(x))′ z nawiasem, nie sin′ x', stepToLatex('(sin(x))′ = cos(x)')[0] === '\\left(\\sin x\\right)^{\\prime}', stepToLatex('(sin(x))′ = cos(x)'));
     ok('kroki: całka z granicami', stepToLatex('∫(0→1) x² dx').join('') === '\\int_{0}^{1} x^{2}\\,dx', stepToLatex('∫(0→1) x² dx'));
     ok('kroki: W(1) to zapis funkcji, nie iloczyn', stepToLatex('W(1) = 0').join('') === 'W\\left(1\\right)=0', stepToLatex('W(1) = 0'));
@@ -127,8 +132,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     const dla = stepToLatex('(x − 2)(x + 2)/(x + 2) = ⟦x − 2 (dla x ≠ −2)⟧', 'f');
     ok('kroki: (dla x ≠ −2) narysowane', dla[1] === '=\\htmlData{formula=f}{x-2\\ \\left(\\text{dla}\\ x\\ne -2\\right)}', dla);
     ok('kroki: dwa zastrzeżenia', stepToLatex('1/(x − 1) (dla x ≠ 0, x ≠ 1)')[0] === '\\frac{1}{x-1}\\ \\left(\\text{dla}\\ x\\ne 0,\\ x\\ne 1\\right)', stepToLatex('1/(x − 1) (dla x ≠ 0, x ≠ 1)'));
-    ok('kroki: przecinek zostaje przy wzorze', stepToLatex('1 − 1/n = 1 + 1/(−n),  aₙ = −n').join('|') === '1-\\frac{1}{n}|=1+\\frac{1}{-n},|a_{n}|=-n');
-    ok('kroki: a₄ i a₅ z SUBS', stepToLatex('a₄ = 3, a₅ = 5').join('|') === 'a_{4}|=3,|a_{5}|=5', stepToLatex('a₄ = 3, a₅ = 5'));
+    ok('kroki: przecinek zostaje przy wzorze', stepToLatex('1 − 1/n = 1 + 1/(−n),  aₙ = −n').join('|') === '1-\\frac{1}{n}|=1+\\frac{1}{-n},|a_{n}=-n');
+    ok('kroki: a₄ i a₅ z SUBS', stepToLatex('a₄ = 3, a₅ = 5').join('|') === 'a_{4}=3,|a_{5}=5', stepToLatex('a₄ = 3, a₅ = 5'));
 }
 
 // ── szablony klawiatury matematycznej (pola □ i pierwiastek n-tego stopnia) ──
