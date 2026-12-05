@@ -8084,6 +8084,7 @@
             _hbFromSteps = null; // [EN] nowe kroki: stara lista do „Wróć do kroków” już nieaktualna
             var T = window.MATM0_SOLUTION, task = explain.__task || {};
             var sol = window.MATM0_LEGACY.legacyToSolution(explain, { zadanie: task.zadanie || '', wynik: task.wynik, przybliżenie: task.przybliżenie });
+            if (window.MATM0_METHODS) sol = window.MATM0_METHODS.mergeNative(sol, { zadanie: task.zadanie || '', tytuł: String(explain.title || '') }); // [EN] sposoby natywne (E2)
             var opts = { rules: (window.MATM0_FORMULAS && window.MATM0_FORMULAS.FORMULAS) || {}, concepts: (window.MATM0_CONCEPTS || {}).CONCEPTS };
             // [EN] sposób z błędem walidatora pomijamy (spec 6.3) — nie wywraca widoku
             sol.sposoby = sol.sposoby.filter(function (sp) {

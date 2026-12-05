@@ -2456,10 +2456,8 @@
         .steps-ink [data-pair="a"], .steps-pop-here-ink [data-pair="a"] { color: var(--pair-a); }
         .steps-ink [data-pair="b"], .steps-pop-here-ink [data-pair="b"] { color: var(--pair-b); }
         .steps-ink [data-pair="c"], .steps-pop-here-ink [data-pair="c"] { color: var(--pair-c); }
-        .steps-ink [data-formula] { color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); padding: 0 3px; cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
-        .steps-math.is-open .steps-ink [data-formula] { background: var(--primary-light); }
-        .steps-math:has(.steps-formula-sr:focus-visible) .steps-ink [data-formula] { outline: 2px solid var(--primary); outline-offset: 2px; }
-        @media (hover: hover) and (pointer: fine) { .steps-ink [data-formula]:hover { background: var(--primary-light); } }
+        .steps-ink [data-formula] { color: var(--primary); cursor: pointer; -webkit-tap-highlight-color: transparent; } /* tło: .steps-hl (markBoxes) */
+        .steps-math:has(.steps-formula-sr:focus-visible) .steps-hl:not(.is-how) { outline: 2px solid var(--primary); outline-offset: 1px; }
         .steps-pop {
             position: relative; margin-top: 12px; padding: 10px 12px;
             border: 1px solid var(--border-focus); border-radius: var(--radius-sm, 10px);
@@ -2511,7 +2509,7 @@
 .steps-view { --steps-ease: cubic-bezier(0.23, 1, 0.32, 1); --steps-change: var(--pair-a); display: grid; gap: 10px; color: var(--text); font-size: 0.9375rem; line-height: 1.5; }
 .steps-empty { margin: 0; color: var(--text-secondary); }
 .steps-ways { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
-    margin: 0 -4px; padding: 2px 4px 8px; background: var(--card-bg); scrollbar-width: none; }
+    margin: 0 -4px; padding: 2px 4px 8px; scroll-padding-inline: 4px; background: var(--card-bg); scrollbar-width: none; } /* snap nie przesuwa o padding — inaczej mgła z lewej na starcie */
 .steps-ways::-webkit-scrollbar { display: none; }
 .steps-way { flex: none; scroll-snap-align: start; display: grid; gap: 1px; max-inline-size: 220px; min-block-size: 52px; padding: 7px 12px; text-align: start;
     border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
@@ -2552,8 +2550,6 @@
 .steps-plan-btn:focus-visible, .steps-fork-btn:focus-visible, .steps-dot:focus-visible, .steps-arr:focus-visible, .steps-next:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .steps-links .steps-how { margin: 0 0 0 -6px; min-block-size: 36px; font-weight: 700; }
 /* zmiana fioletem, reguła niebieskim — lekko (tło ~7%), pogrubione */
-.steps-ink [data-formula] { background: color-mix(in srgb, var(--primary) 7%, transparent); }
-.steps-item.has-how > .steps-math .steps-ink [data-pair] { background: color-mix(in srgb, var(--how-color) 7%, transparent); border-radius: 3px; }
 /* „Pokaż przejście”: wzór przed pod spodem, w miejscu wzoru po (~350 ms) */
 .steps-math.has-from { display: grid; grid-template-columns: minmax(0, 1fr); }
 .steps-math.has-from > .steps-from, .steps-math.has-from > .steps-ink { min-inline-size: 0; }
@@ -6927,7 +6923,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 .steps-ink .ML__vlist-t, .steps-ink .ML__vlist-r, .steps-ink .ML__vlist { pointer-events: none; }
 .steps-ink [data-formula], .steps-ink [data-detail], .steps-item.has-how > .steps-math .steps-ink [data-pair] { pointer-events: auto; text-shadow: 0.35px 0 0 currentColor, -0.2px 0 0 currentColor; }
 /* kolorowy fragment w kroku z „Pokaż, jak”: czysty kolor (bez zakreślenia i bez kreski na ułamku), stuknięcie w wyraz rozwija/zwija podkroki */
-.steps-item.has-how > .steps-math .steps-ink > .steps-chunk { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.steps-item.has-how-whole > .steps-math .steps-ink > .steps-chunk { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .steps-item.has-how > .steps-math .steps-ink [data-pair] {
     cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
     transition: opacity 120ms ease-out;
@@ -6989,3 +6985,22 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
         border-radius: 9px; font-size: 0.875rem; gap: 4px;
     }
 }
+
+/* wspólne tło fragmentu reguły / zmiany (js/steps-view.js markBoxes): jedno pod wszystkimi częściami, także pod wysokim
+   ułamkiem i wykładnikiem; jest też celem stuknięcia. Sam znacznik bez tła (MathLive kroi go na kawałki). */
+.steps-chunk { position: relative; isolation: isolate; }
+.steps-chunk > .steps-hl { position: absolute; z-index: -1; border-radius: 6px; pointer-events: auto; cursor: pointer;
+    background: color-mix(in srgb, var(--primary) 7%, transparent); -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    transition: background-color 150ms ease-out; }
+.steps-chunk > .steps-hl.is-how { background: color-mix(in srgb, var(--how-color) 7%, transparent); }
+.steps-math.is-open .steps-chunk > .steps-hl:not(.is-how) { background: var(--primary-light); }
+.steps-chunk > .steps-hl:active { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+    .steps-chunk:has([data-formula]:hover) > .steps-hl:not(.is-how), .steps-chunk > .steps-hl:not(.is-how):hover { background: var(--primary-light); }
+    .steps-chunk:has([data-pair]:hover) > .steps-hl.is-how, .steps-chunk > .steps-hl.is-how:hover { background: color-mix(in srgb, var(--how-color) 14%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .steps-chunk > .steps-hl { transition: none; } }
+/* mgła przy przewijaniu w bok — wszędzie (js/scroll-fade.js); tylko po stronie, w którą jest co przewinąć */
+.h-fade.can-scroll-start { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); }
+.h-fade.can-scroll-end { -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); }
+.h-fade.can-scroll-start.can-scroll-end { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }

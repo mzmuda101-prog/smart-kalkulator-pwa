@@ -10,6 +10,7 @@
     const mod = (name, file) => g[name] || (typeof module !== 'undefined' && module.exports ? require(file) : null);
     const core = () => mod('MATM0_STEPS', './math-steps.js')._core;
     const limits = () => mod('MATM0_LIMITS', './math-limits.js');
+    const tree = () => mod('MATM0_TREE', './solve-tree.js');
 
     /** zadania, w których linia kroku to łańcuch tożsamości (w równaniach strony nie są sobie równe) */
     const IDENTITY_TITLES = ['Granica', 'Rozkład na czynniki'];
@@ -79,6 +80,7 @@
      * @returns {{v: string, at: number, przed: string, po: string, a: number, b: number} | null}
      */
     function numbersFor(krok, ctx, prev) {
+        if (krok && krok.po && 'drzewo' in krok.po) return nativeNumbers(krok, ctx);
         if (!IDENTITY_TITLES.includes(ctx.tytuł)) return null;
         const only = (/** @type {any} */ x) => { const s = varsOf(x.t); return s.size === 1 && !s.has('?') && (!ctx.v || s.has(ctx.v)); };
         const cur = piecesOf(krok).filter(only);
@@ -100,17 +102,45 @@
         return { v, at, przed: A.p, po: B.p, a: valueAt(A.t, v, at), b: valueAt(B.t, v, at) };
     }
 
+    /**
+     * „na liczbach” w kroku natywnym: schodzimy po wspólnej części przed i po (lim, e^…, ten sam drugi czynnik),
+     * a zmieniony fragment liczymy w dwóch punktach; wszystkie litery dostają tę samą wartość (n → x w de l'Hospitalu)
+     * @param {any} krok @param {{v: string|null, at: number[]}} ctx
+     */
+    function nativeNumbers(krok, ctx) {
+        if (krok.relacja !== '=' || !krok.przed || !('drzewo' in krok.przed)) return null;
+        const T = tree();
+        let a = krok.przed.drzewo, b = krok.po.drzewo;
+        for (let guard = 0; guard < 50; guard++) {
+            if (a.k === 'lim' && b.k === 'lim') { a = a.a; b = b.a; continue; }
+            if (a.k === b.k && a.a && a.b && b.a && b.b) {
+                if (T.treeText(a.a) === T.treeText(b.a)) { a = a.b; b = b.b; continue; }
+                if (T.treeText(a.b) === T.treeText(b.b)) { a = a.a; b = b.a; continue; }
+            }
+            break;
+        }
+        if (T.hasLim(a) || T.hasLim(b)) return null;
+        const vs = new Set([...varsOf(a), ...varsOf(b)]);
+        if (!vs.size || vs.has('?')) return null;
+        const env = (/** @type {number} */ x) => Object.fromEntries([...vs].map((k) => [k, x]));
+        const va = (/** @type {number} */ x) => T.evalTree(a, env(x)), vb = (/** @type {number} */ x) => T.evalTree(b, env(x));
+        for (const x of ctx.at) if (!close(va(x), vb(x))) return null;
+        const at = ctx.at.find((x) => Math.abs(va(x)) > 1e-9);
+        if (at === undefined) return null;
+        return { v: [...vs].join(', '), at, przed: T.treeText(a), po: T.treeText(b), a: va(at), b: vb(at) };
+    }
+
     /** LaTeX wyrażenia z modelu @param {any} w */
     function texOf(w) {
         const T = g.MATM0_TEX;
         if (!w || !T) return null;
         if ('zapis' in w) { const t = T.stepToLatex(String(w.zapis)); return t.length ? t.join('') : null; }
-        return null; // shortcut: drzewa do LaTeX dojdą z pierwszymi sposobami natywnymi (E2)
+        return 'drzewo' in w && T.treeToLatex ? T.treeToLatex(w.drzewo) : null;
     }
-    /** szablon pytania reguły: {f} → $LaTeX f$ z wiązań kroku; brak wiązania → null (pytanie pominięte) @param {string} t @param {Record<string, any>} [w] */
+    /** szablon pytania reguły: «f» → $LaTeX f$ z wiązań kroku; brak wiązania → null (pytanie pominięte) @param {string} t @param {Record<string, any>} [w] */
     function fillTemplate(t, w) {
         let ok = true;
-        const out = String(t).replace(/\{([A-Za-z_]\w*)\}/g, (_m, name) => {
+        const out = String(t).replace(/«([A-Za-z_]\w*)»/g, (_m, name) => {
             const tex = w && w[name] ? texOf(w[name]) : null;
             if (tex == null) { ok = false; return ''; }
             return '$' + tex + '$';

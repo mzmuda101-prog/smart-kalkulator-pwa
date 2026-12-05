@@ -15,6 +15,8 @@ const M = require(path.join(root, 'js', 'solution-model.js'));
 const E = require(path.join(root, 'js', 'solution-enrich.js'));
 const { legacyToSolution } = require(path.join(root, 'js', 'solution-legacy.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
+const NAT = require(path.join(root, 'js', 'solve-methods.js'));
+require(path.join(root, 'js', 'methods-limits.js'));
 
 let pass = 0, fail = 0;
 /** @param {string} name @param {boolean} cond @param {unknown} [got] */
@@ -57,11 +59,11 @@ ok('1^∞: pierwszy „Dorabianie jedynki” (polecany)', M.orderSposoby(sol('li
 }
 
 // ── szablony i Dopytaj ──
-ok('szablon z wiązaniem', E.fillTemplate('Tu {f}.', { f: { zapis: 'n' } }) === 'Tu $n$.', E.fillTemplate('Tu {f}.', { f: { zapis: 'n' } }));
-ok('szablon bez wiązania → null', E.fillTemplate('Tu {g}.', { f: { zapis: 'n' } }) === null);
+ok('szablon z wiązaniem', E.fillTemplate('Tu «f».', { f: { zapis: 'n' } }) === 'Tu $n$.', E.fillTemplate('Tu «f».', { f: { zapis: 'n' } }));
+ok('szablon bez wiązania → null', E.fillTemplate('Tu «g».', { f: { zapis: 'n' } }) === null);
 {
     const k = { dopytaj: [{ pytanie: 'Z kroku?', odp: 'Tak.' }], wiązania: { f: { zapis: 'n' } } };
-    const rule = { prościej: 'Prosto.', pytania: [['Czym jest {f}?', 'To {f}.'], ['A {g}?', 'Nie wiem.']] };
+    const rule = { prościej: 'Prosto.', pytania: [['Czym jest «f»?', 'To «f».'], ['A «g»?', 'Nie wiem.']] };
     const q = E.askFor(k, rule, { v: 'n', at: 10, przed: 'a', po: 'b', a: 1, b: 1 }).map((x) => x.pytanie);
     ok('kolejność: z kroku → prościej → reguła → na liczbach; szablon bez wiązania pominięty',
         q.join('|') === 'Z kroku?|Powiedz prościej|Czym jest $n$?|Pokaż na liczbach', q);
@@ -80,19 +82,20 @@ ok('szablon bez wiązania → null', E.fillTemplate('Tu {g}.', { f: { zapis: 'n'
 
 // ── na wszystkich przykładach: enrich nie wywraca się, liczby się zgadzają, raport braków ──
 // Kroki granic z łańcuchem „=” (≥ 2 kawałki), które nie dostały „na liczbach”. Liczba może tylko maleć — po poprawie obniż próg.
-const MAX_BEZ_LICZB = 810;
+const MAX_BEZ_LICZB = 701;
 let bez = 0, z = 0, checks = 0;
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
     if (!r || !r.explain || !r.explain.steps) continue;
-    const s = legacyToSolution(r.explain, { zadanie: q, wynik: r.text, przybliżenie: r.value });
+    // jak w apce: sposoby natywne zastępują stare o tej samej nazwie (adapter kurczy się zasięgiem)
+    const s = NAT.mergeNative(legacyToSolution(r.explain, { zadanie: q, wynik: r.text, przybliżenie: r.value }), { zadanie: q, tytuł: String(r.explain.title || '') });
     let c;
     try { c = E.enrich(s, (id) => FORMULAS[id]); } catch (e) { ok(q + ': enrich bez wyjątku', false, String(e)); continue; }
     if (c) checks++;
     for (const sp of s.sposoby) for (const k of all(sp.elementy)) {
         const nl = (k.pytania || []).find((/** @type {any} */ p) => p.liczby);
         if (nl) { z++; ok(q + ': na liczbach zgodne', Math.abs(nl.liczby.a - nl.liczby.b) <= 1e-9 * Math.max(1, Math.abs(nl.liczby.a))); }
-        else if (s.tytuł === 'Granica' && E.splitTop(String(k.po.zapis).split('\n')[0]).length >= 2) bez++;
+        else if (s.tytuł === 'Granica' && 'zapis' in k.po && E.splitTop(String(k.po.zapis).split('\n')[0]).length >= 2) bez++;
     }
 }
 ok('kroki z „na liczbach” są (≥ 100)', z >= 100, z);

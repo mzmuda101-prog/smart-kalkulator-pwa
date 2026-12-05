@@ -633,6 +633,23 @@
                 'To ten sam wynik co przy dorabianiu jedynki, tylko bez szukania $a_{n}$. Wzór przydaje się właśnie przy symbolu $1^{\\infty}$: podstawa dąży do 1, a wykładnik do nieskończoności. Przy innych granicach zwykle wystarczy podstawić liczby.',
             ],
         },
+        'potega-przez-e': {
+            name: 'Potęga zapisana przez e i logarytm',
+            tex: 'a^{b}=e^{b\\ln a}\\quad(a>0)',
+            why: 'Liczba $e$ podniesiona do $\\ln a$ daje $a$. Wykładnik $b$ schodzi przed logarytm jako mnożnik, więc potęgę ze zmiennym wykładnikiem zamieniamy na iloczyn w wykładniku $e$.',
+            level: 'Studia: analiza matematyczna, granice i pochodne',
+            more: [
+                'Przykład: $2^{3}=e^{3\\ln 2}$, bo $e^{\\ln 2}=2$, a potęga potęgi mnoży wykładniki.',
+                'Przy granicy $1^{\\infty}$ zamiast potęgi $f^{g}$ liczymy granicę iloczynu $g\\ln f$. Ten iloczyn jest typu $\\infty\\cdot 0$, więc da się go zamienić na ułamek $\\left[\\frac{0}{0}\\right]$.',
+            ],
+        },
+        'iloraz-poteg': {
+            name: 'Dzielenie potęg o tej samej podstawie',
+            tex: '\\frac{a^{m}}{a^{k}}=a^{m-k}',
+            why: 'Przy dzieleniu potęg o tej samej podstawie wykładniki odejmujemy.',
+            level: 'Szkoła podstawowa i liceum: potęgi',
+            more: ['Przykład: $\\frac{2^{5}}{2^{3}}=2^{2}=4$.'],
+        },
         'wzory-viete': {
             name: 'Wzory Viète\'a: suma i iloczyn rozwiązań',
             tex: 'x_{1}+x_{2}=-\\frac{b}{a},\\quad x_{1}\\cdot x_{2}=\\frac{c}{a}',
@@ -1437,6 +1454,8 @@
         'podstawienie-w-granicy': ['granice', 'st', ['podstawienie w granicy', 'silnia w granicy', 'dowolny ciąg do nieskończoności', 'zamiana zmiennej'], 'lim n→∞ 5/(3+n!)', '0', ['e', 'granice-podstawowe', 'podstawienie-t']],
         'monotonicznosc-ciagu': ['ciagi-kombinatoryka', 'lp', ['monotoniczność', 'ciąg rosnący', 'ciąg malejący', 'różnica kolejnych wyrazów', 'niemalejący', 'nierosnący'], 'monotoniczność (2n+5)/(3n+1)', 'ciąg malejący, ograniczony', ['ograniczonosc-ciagu', 'ciag-arytmetyczny', 'wspolny-mianownik']],
         'ograniczonosc-ciagu': ['ciagi-kombinatoryka', 'st', ['ciąg ograniczony', 'ograniczoność', 'monotoniczny i ograniczony', 'zbieżny'], 'ograniczoność n/(2n+1)', 'ciąg rosnący, ograniczony', ['monotonicznosc-ciagu', 'granice-podstawowe', 'e']],
+        'potega-przez-e': ['granice', 'st', ['potęga przez e', 'logarytmowanie', 'e do ln', 'jeden do nieskończoności'], 'lim n→∞ (1+2/n)^n', 'e²', ['e-skrocony', 'lhospital', 'ln1u']],
+        'iloraz-poteg': ['liczby', 'lp', ['dzielenie potęg', 'iloraz potęg', 'odejmowanie wykładników'], 'lim n→∞ ((n+3)/(n+1))^(2n)', 'e⁴', ['e', 'potega-ilorazu']],
         'zlota-liczba': ['ciagi-kombinatoryka', 'st', ['złota liczba', 'złoty podział', 'fi', 'wzór Bineta', 'Fibonacci'], 'ciąg 1; 1; 2; 3; 5; 8', 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 13', ['ciag-fibonacciego']],
         'granica-ilorazu': ['granice', 'lr', ['granica ilorazu', 'iloraz granic', 'dzielenie granic', 'arytmetyka granic', 'twierdzenie o arytmetyce granic'], 'lim n→∞ (n+5)/(2n+3)', '1/2', ['granica-sumy', 'granica-iloczynu', 'granica-najwyzsza-potega']],
         'ciaglosc-logarytmu': ['granice', 'lr', ['granica logarytmu', 'logarytm jest ciągły', 'logarytm z granicy'], 'lim n→∞ (log_2(8n+1)-log_2(n+6))', '3', ['granica-ciaglosc', 'definicja-logarytmu', 'granice-podstawowe']],
@@ -1461,6 +1480,79 @@
         'ciag-geometryczny': ['ciagi-kombinatoryka', 'lp', ['ciąg geometryczny', 'iloraz ciągu', 'wzór ogólny ciągu', 'potęga'], 'ciąg 3; 6; 12; 24', 'aₙ = 3 · 2^(n − 1), kolejny: 48', ['ciag-arytmetyczny', 'potega-iloczynu']],
         'ciag-fibonacciego': ['ciagi-kombinatoryka', 'lp', ['ciąg Fibonacciego', 'rekurencja', 'ciąg rekurencyjny', 'suma dwóch poprzednich'], 'ciąg 1; 1; 2; 3; 5', 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 8', ['ciag-arytmetyczny', 'ciag-geometryczny']],
     };
+    // „Dopytaj” (spec 2026-12-05-przebudowa-krokow, 6.5): pisane raz na regułę. «a», «f», «g», «u» = wiązania kroku;
+    // pytanie z wiązaniem, którego krok nie ma, jest pomijane (lepiej brak pytania niż zły tekst).
+    /** @type {Record<string, {prościej?: string, kiedyWolno?: string, skąd?: string, pytania?: [string, string][]}>} */
+    const ASK = {
+        nieoznaczone: {
+            prościej: 'Po wstawieniu wychodzi coś, co nie jest liczbą, np. $1^{\\infty}$ albo $\\frac{0}{0}$. To znak, że trzeba najpierw przekształcić wyrażenie, a dopiero potem liczyć.',
+            kiedyWolno: 'Symbol to tylko diagnoza, nie wynik. Nie wolno z niego nic odczytywać, np. $1^{\\infty}$ to nie zawsze 1.',
+            pytania: [['Czemu 1^∞ to nie po prostu 1?', 'Podstawa jest tylko blisko 1, a nie równa 1, a wykładnik rośnie. Np. $\\left(1+\\frac{1}{n}\\right)^{n}$ dąży do $e\\approx 2{,}718$, a $\\left(1+\\frac{1}{n^{2}}\\right)^{n}$ dąży do 1. Wynik zależy od tego, co szybciej działa.']],
+        },
+        e: {
+            prościej: 'Gdy podstawa to $1+\\frac{1}{\\text{coś dużego}}$, a wykładnik to dokładnie to samo coś, całość dąży do liczby $e\\approx 2{,}718$.',
+            kiedyWolno: 'Tylko gdy w mianowniku ułamka i w wykładniku stoi to samo wyrażenie, a ono dąży do $\\infty$ albo $-\\infty$.',
+            skąd: 'Z procentu składanego: $\\left(1+\\frac{1}{n}\\right)^{n}$ to kwota po roku, gdy odsetki dopisuje się $n$ razy. Im częściej, tym bliżej $e$.',
+            pytania: [
+                ['Co tu jest aₙ?', 'Tutaj $a_n$ to «a». Właśnie to wyrażenie ma stać w mianowniku pod jedynką i w wykładniku.'],
+                ['Po co mnożyć wykładnik przez 1?', 'Wzór na $e$ działa tylko, gdy wykładnik to dokładnie $a_n$. Mnożymy przez $a_n\\cdot\\frac{1}{a_n}=1$, więc wartość się nie zmienia, a w środku pojawia się potrzebna postać.'],
+            ],
+        },
+        'e-skrocony': {
+            prościej: 'Zamiast przerabiać podstawę, od razu liczymy jedną granicę: wykładnik razy (podstawa minus 1). Wynik to $e$ do tej granicy.',
+            kiedyWolno: 'Tylko przy symbolu $1^{\\infty}$: podstawa dąży do 1, a wykładnik do $\\pm\\infty$.',
+            pytania: [['Co tu jest f, a co g?', 'Podstawa $f$ to «f», a wykładnik $g$ to «g». Liczymy granicę $g\\cdot(f-1)$.']],
+        },
+        'potega-przez-e': {
+            prościej: 'Każdą potęgę $a^{b}$ można zapisać jako $e^{b\\ln a}$. Wtedy zmienny wykładnik staje się zwykłym mnożnikiem.',
+            kiedyWolno: 'Gdy podstawa jest dodatnia (logarytm istnieje). Przy granicy $1^{\\infty}$ podstawa jest blisko 1, więc dodatnia.',
+            skąd: 'Z definicji logarytmu naturalnego: $e^{\\ln a}=a$. Podnosimy obie strony do potęgi $b$ i korzystamy z potęgi potęgi.',
+            pytania: [['Po co zamieniać na e?', 'Granicę potęgi ze zmiennym wykładnikiem trudno liczyć wprost. Po zamianie liczymy granicę zwykłego iloczynu w wykładniku, a na końcu podnosimy $e$ do wyniku.']],
+        },
+        'iloraz-poteg': {
+            prościej: 'Dzielimy potęgi o tej samej podstawie, więc odejmujemy wykładniki.',
+            kiedyWolno: 'Tylko gdy podstawy są takie same.',
+        },
+        'granica-najwyzsza-potega': {
+            prościej: 'Dzielimy górę i dół ułamka przez największą potęgę zmiennej. Wszystko, co ma zmienną na dole, i tak zniknie, więc zostają same liczby.',
+            kiedyWolno: 'Gdy zmienna dąży do $\\infty$ albo $-\\infty$. Dzielimy licznik i mianownik przez to samo, więc wartość ułamka się nie zmienia.',
+            pytania: [['Czemu akurat przez najwyższą potęgę?', 'Bo wtedy w mianowniku zostaje liczba różna od zera, a wszystkie pozostałe wyrazy mają zmienną na dole ułamka i dążą do 0.']],
+        },
+        'granica-ilorazu': {
+            prościej: 'Gdy licznik i mianownik dążą do zwykłych liczb, a mianownik nie do zera, granica ułamka to po prostu ułamek tych liczb.',
+            kiedyWolno: 'Granica mianownika musi być różna od 0.',
+            pytania: [['Czemu c/n dąży do 0?', 'Stała dzielona przez coraz większą liczbę daje coraz mniejszy wynik: $\\frac{5}{1000}=0{,}005$, a $\\frac{5}{1000000}=0{,}000005$.']],
+        },
+        ln1u: {
+            prościej: 'Dla bardzo małego $t$ logarytm $\\ln(1+t)$ jest prawie równy samemu $t$, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy to, co stoi przy jedynce, dąży do 0.',
+            skąd: 'Z ciągłości logarytmu i wzoru na $e$: $\\frac{\\ln(1+t)}{t}=\\ln(1+t)^{\\frac{1}{t}}$, a $(1+t)^{\\frac{1}{t}}\\to e$, więc całość dąży do $\\ln e=1$.',
+            pytania: [['Co tu jest t?', 'Tutaj $t$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        lhospital: {
+            prościej: 'Gdy ułamek daje $\\frac{0}{0}$ albo $\\frac{\\infty}{\\infty}$, wolno osobno policzyć pochodną licznika i pochodną mianownika. Nowy ułamek ma tę samą granicę.',
+            kiedyWolno: 'Tylko przy $\\left[\\frac{0}{0}\\right]$ albo $\\left[\\frac{\\infty}{\\infty}\\right]$ i dla funkcji (ciąg zamieniamy na funkcję zmiennej $x$). To nie jest pochodna ilorazu: licznik i mianownik liczymy osobno.',
+            skąd: 'Blisko punktu, w którym licznik i mianownik są zerami, obie funkcje są prawie liniowe. Ich iloraz to wtedy prawie iloraz nachyleń, czyli pochodnych.',
+            pytania: [['Co tu jest licznikiem i mianownikiem?', 'Licznik $f$ to «f», a mianownik $g$ to «g». Liczymy osobno $f\'$ i $g\'$.']],
+        },
+        'dzielenie-sumy': {
+            prościej: 'Sumę na górze ułamka można rozdzielić na osobne ułamki z tym samym mianownikiem.',
+            kiedyWolno: 'Zawsze, gdy mianownik jest różny od 0. Rozbijać wolno tylko sumę w liczniku, nie w mianowniku.',
+        },
+        'dzielenie-ulamkow': {
+            prościej: 'Dzielenie przez ułamek to mnożenie przez ułamek odwrócony do góry nogami.',
+            kiedyWolno: 'Gdy ułamek, przez który dzielimy, nie jest zerem.',
+        },
+        'mnozenie-ulamkow': {
+            prościej: 'Mnożymy licznik przez licznik i mianownik przez mianownik. Liczba bez kreski to ułamek z jedynką na dole.',
+            kiedyWolno: 'Zawsze. Potem warto skrócić, co się da.',
+        },
+        'wspolny-mianownik': {
+            prościej: 'Żeby dodać albo odjąć ułamki, oba muszą mieć ten sam dół. Jedynkę zapisujemy jako mianownik przez mianownik.',
+            kiedyWolno: 'Zawsze. Uważaj na minus przed ułamkiem: zmienia znaki całego licznika.',
+        },
+    };
+    for (const [id, extra] of Object.entries(ASK)) if (FORMULAS[id]) Object.assign(FORMULAS[id], extra);
     for (const [id, [dzial, poziom, keywords, tryExpr, expect, related]] of Object.entries(HANDBOOK)) {
         if (FORMULAS[id]) Object.assign(FORMULAS[id], { dzial: dzial, poziom: poziom, keywords: keywords, try: tryExpr, expect: expect, related: related });
     }

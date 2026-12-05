@@ -11,10 +11,10 @@ const stepItem = (/** @type {any} */ page, /** @type {string} */ text) => page.l
 // [EN] karta sposobu u góry (nowy ekran kroków, makieta 3): nazwa w <b>, pod nią tagi i liczba kroków
 const way = (/** @type {any} */ page, /** @type {string} */ name) => page.locator('#stepsView .steps-way', { has: page.locator('b', { hasText: name }) });
 
-test('lim n→∞ (1 − 1/n)^n: kroki narysowane, wzór na e w dymku i w „Więcej”', async ({ page }) => {
+test('lim n→∞ (1 − π/n)^n (stary krok przez adapter): kroki narysowane, wzór na e w dymku i w „Więcej”', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_FORMULAS);
-  await page.locator('#calcExpr').fill('lim n→∞ (1 - 1/n)^n');
+  await page.locator('#calcExpr').fill('lim n→∞ (1-π/n)^n'); // π: poza klasą natywną, zostaje adapter
   await page.locator('#calcExplainTip').click();
   await expect(way(page, 'Dorabianie jedynki')).toHaveAttribute('aria-pressed', 'true'); // polecany pierwszy (spec 2026-12-05)
   const steps = page.locator('#stepsView .steps-item');
@@ -54,15 +54,19 @@ test('lim n→∞ (1 − 1/n)^n: kroki narysowane, wzór na e w dymku i w „Wi�
   await hit.click(); // drugie stuknięcie zamyka
   await expect(pop).toHaveCount(0);
 
-  // w tym samym kroku (Kolorowa potęga dąży do e): otwarty dymek + klik w resztę wyrażenia zamyka dymek i rozwija „Pokaż, jak”
+  // w tym samym kroku (Kolorowa potęga dąży do e): klik w czarną resztę wzoru tylko zamyka dymek — „Pokaż, jak” rozwija
+  // łącze albo widoczny fioletowy fragment, nie niewidoczne pole obok niebieskiej reguły (Mateusz 2026-12-05)
   await hit.click();
   await expect(pop).toBeVisible();
   const eStep = stepItem(page, 'Kolorowa potęga dąży do e');
   const eHow = eStep.locator(':scope > .steps-links > .steps-how');
   await expect(eHow).toHaveAttribute('aria-expanded', 'false');
-  await eStep.locator(':scope > .steps-math .steps-ink .steps-chunk').last().click();
-  await expect(eHow).toHaveAttribute('aria-expanded', 'true');
+  const lim = await eStep.locator(':scope > .steps-math .steps-ink .steps-chunk').first().boundingBox();
+  await page.mouse.click(lim.x + 6, lim.y + lim.height / 2); // „lim” na początku wzoru
   await expect(pop).toHaveCount(0);
+  await expect(eHow).toHaveAttribute('aria-expanded', 'false');
+  await eHow.click();
+  await expect(eHow).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkach', async ({ page }) => {
@@ -179,9 +183,9 @@ test('sposoby: polecany pierwszy (1^∞ → dorabianie jedynki), bez polecanego 
   const active = page.locator('#stepsView .steps-way[aria-pressed="true"] b');
   await open('lim n→∞ ((3n^2+4n+1)/(3n^2-2n+5))^(4n+3)');
   await expect(active).toHaveText('Dorabianie jedynki');
-  await expect(page.locator('#stepsView .steps-co', { hasText: 'Zapisujemy podstawę jako 1 + 1/aₙ' })).toHaveCount(1);
+  await expect(page.locator('#stepsView .steps-co', { hasText: 'Wyciągamy jedynkę z ułamka' })).toHaveCount(1); // sposób natywny (E2)
   await way(page, 'Wzór skrócony').click();
-  await expect(page.locator('#stepsView .steps-co', { hasText: 'Liczę wykładnik ze wzoru skróconego' })).toHaveCount(1);
+  await expect(page.locator('#stepsView .steps-co', { hasText: 'Używamy wzoru dla typu' })).toHaveCount(1);
   await page.keyboard.press('Escape');
   await open('rozwiąż 2x + y = 7, x - y = 2');
   await expect(active).toHaveText('Przeciwne współczynniki');
@@ -318,7 +322,8 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await redTrig.click();
   await expect(redBox).not.toHaveClass(/is-open/);
   // klikalny kolorowy fragment: lekkie tło ~7% (makieta 3), nie mocne zakreślenie
-  const pairBgOpen = await pairs.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  // tło leży pod fragmentem jako jedna warstwa .steps-hl (markBoxes) — wspólne dla wszystkich części fragmentu
+  const pairBgOpen = await pairs.first().evaluate((el) => getComputedStyle(el.closest('.steps-chunk').querySelector(':scope > .steps-hl.is-how')).backgroundColor);
   expect(pairBgOpen).not.toBe('rgba(0, 0, 0, 0)');
   expect(Number((/[,/]\s*([\d.]+)\)$/.exec(pairBgOpen) || [0, 1])[1])).toBeLessThan(0.15); // rgba(…, a) albo color(srgb … / a)
   // stuknięcie w kolorowy wyraz po prawej stronie „=” zwija z powrotem

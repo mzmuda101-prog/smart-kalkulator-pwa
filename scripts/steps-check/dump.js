@@ -54,6 +54,31 @@ for (const q of queries) {
     });
 }
 
+// Sposoby natywne (plan 2026-12-05-kroki-e2): czytamy MODEL, nie napisy — każdy krok „=” (z podkrokami i wariantami)
+// jako para przed = po z treeToLatex. SymPy sprawdza też granicę i wynik (krok „Wynik”: zadanie = wynik).
+const M = require(path.join(root, 'js', 'solution-model.js'));
+const { treeToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+const NAT = require(path.join(root, 'js', 'solve-methods.js'));
+require(path.join(root, 'js', 'methods-limits.js'));
+/** @param {any[]} els @returns {any[]} */
+const allSteps = (els) => els.flatMap((e) => M.isFork(e) ? e.warianty.flatMap((/** @type {any} */ w) => allSteps(w.elementy))
+    : [e].concat(e.zmiana && e.zmiana.jak ? allSteps(e.zmiana.jak) : []));
+// e^{lim X} → lim e^{X} (funkcja wykładnicza jest ciągła): check.py czyta granicę tylko na początku kawałka
+/** @param {any} t */
+const hoist = (t) => t.k === 'pow' && t.a.k === 'const' && t.a.v === 'e' && t.b.k === 'lim' ? { k: 'lim', v: t.b.v, t: t.b.t, a: { k: 'pow', a: t.a, b: t.b.a } } : t;
+let nativeSteps = 0;
+for (const q of queries) {
+    let r; try { r = S.run(q); } catch { continue; }
+    if (!r || !r.explain || !r.explain.steps) continue;
+    for (const sp of NAT.solveNative({ zadanie: q, tytuł: String(r.explain.title || '') }).sposoby) {
+        const steps = allSteps(sp.elementy).filter((k) => k.relacja === '=' && k.przed && 'drzewo' in k.przed && 'drzewo' in k.po)
+            .map((k) => ({ label: k.co, math: '(model)', lines: [[treeToLatex(hoist(k.przed.drzewo)), '=' + treeToLatex(hoist(k.po.drzewo))]] }));
+        nativeSteps += steps.length;
+        if (steps.length) out.push({ q: q + ' [natywny: ' + sp.nazwa + ']', title: r.explain.title, steps });
+    }
+}
+console.log('sposoby natywne: kroków „=” z modelu:', nativeSteps);
+
 // Hasła podręcznika: każda równość $… = …$ z tekstów (why, more) jako osobne zadanie.
 // Pomijamy warunki i definicje: strzałki, nierówności, słowa, „Δ = 0” (różne litery po stronach znaku =).
 /** @type {Record<string, string>} fragment → dlaczego SymPy go nie sprawdza */

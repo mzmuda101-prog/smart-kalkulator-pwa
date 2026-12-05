@@ -1,0 +1,91 @@
+# Kroki E2 — granice natywnie (sposoby-wtyczki) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (zadania są ze sobą mocno związane — jeden wykonawca).
+
+**Goal:** Pierwsze sposoby natywne: kroki granic budowane z drzew wyrażeń przez budowniczego, z rejestrem wtyczek, kolorami ze
+ścieżek `zmiana.gdzie`, „Pokaż przejście” i „na liczbach” z prawdziwych par przed/po, Dopytaj z tekstów reguł i czerwonymi bramkami.
+
+**Spec:** `docs/superpowers/specs/2026-12-05-przebudowa-krokow-design.md` (5, 6.1–6.5, 6.8, 7: E2, 9). Poprzednie: plany E0, E1.
+
+## Podział (E2 jest za duże na jedną rozmowę)
+- **E2a (v1.07.80):** infrastruktura sposobów natywnych + rodzina **1^∞** (5 sposobów) + teksty reguł 1^∞ do Dopytaj.
+- **E2b (następna rozmowa):** 0/0, ∞/∞, ∞ − ∞, 0·∞ z katalogu (G1, G8, G9, G10 jako warianty) na tej samej infrastrukturze,
+  teksty ich reguł, decyzja o silniku przepisań (C) — wstępna rekomendacja zapisana już w E2a (na końcu tego pliku).
+
+## Global Constraints
+- Wyniki kalkulatora bez zmian (`test/baseline.js`, `test/results-unchanged.js`); silniki liczące bez zmian.
+- Sposób natywny zastępuje w widoku stary sposób **o tej samej nazwie**; stare sposoby bez odpowiednika zostają (adapter).
+  Zadania, których wtyczka nie umie (pierwiastki, π, wynik nieskończony), idą dalej przez adapter — adapter kurczy się zasięgiem.
+- Jeden renderer: widok rysuje `Wyr {drzewo}` tym samym torem co `{zapis}` (kawałki LaTeX → MathLive), kolory z tych samych klas.
+- Nowe pliki od `// @ts-check`, IIFE + `window.MATM0_*` + `module.exports`, wpisane do `index.html` (przed `app.js`) i `sw.js`.
+- Bez emoji; teksty po polsku, krótkie; `$…$` w tekstach reguł.
+
+## Decyzje E2a (doprecyzowanie spec)
+1. **Węzeł `lim`** tylko w modelu: `{k: 'lim', v, t: 'inf'|'-inf'|liczba, a}`. Rysuje go `treeToLatex`; `evalNum` go nie zna
+   („na liczbach” zdejmuje wspólną głowę `lim` z przed i po).
+2. **Kolory ze ścieżek:** `zmiana.gdzie` (ścieżki w `po`) → fiolet (`\htmlData{pair=a}`); nowe pole `regułaGdzie?: Ścieżka`
+   (jedna ścieżka w `po`) → niebieski fragment reguły (`\htmlData{formula=id}`). Walidator sprawdza oba.
+3. **Linia kroku natywnego** = sam `po` (cały bieżący stan, jak w Photomath); `relacja '→'` rysuje „→” przed wzorem.
+   Ostatni krok „Wynik”: `przed` = zadanie, `po` = wynik, `stwierdzenie` (podsumowanie).
+4. **Klasa zadań 1^∞ natywnie:** `lim v→±∞ f^g`, f = P/Q albo 1 ± a/R (wymierna, współczynniki wymierne), g wielomian,
+   f → 1, g → ±∞, granica wykładnika L = lim g(f − 1) **skończona**. Poza klasą `pasuje` = false (adapter).
+5. **Pięć sposobów** (rodzaj studia; polecany = Dorabianie jedynki; kolejność `orderSposoby`):
+   Dorabianie jedynki, Wzór skrócony, Dwie granice z e (tylko f liniowa/liniowa, g = p·v), Logarytm i de l'Hospital,
+   Logarytm i ln(1+t)/t. Logarytm zapisujemy jako $f^g = e^{g\ln f}$ (równość, którą sprawdza SymPy) zamiast $\ln y_n$.
+6. **Granica wykładnika** (wymierna w ∞) liczona wspólnym pomocnikiem: „Dzielimy licznik i mianownik przez $n^k$” → wynik
+   (każdy krok to „=”, więc SymPy sprawdza całość).
+7. **Nowa reguła** `potega-przez-e` ($a^b = e^{b\ln a}$) w `step-formulas.js` (z pełnym wpisem jak inne).
+8. **Teksty reguł do Dopytaj** (`prościej`, `kiedyWolno`, `skąd`, `pytania` z wiązaniami) dla reguł używanych przez 1^∞:
+   e, e-skrocony, nieoznaczone, granica-najwyzsza-potega, granica-ilorazu, ln1u, lhospital, dzielenie-sumy, potega-przez-e.
+9. **SymPy:** `dump.js` dla sposobów natywnych wypisuje parę `przed = po` każdego kroku „=” (także podkroków i wariantów)
+   z `treeToLatex`; stare sposoby dalej jak dotąd.
+
+## Pliki
+- Create `js/solve-tree.js` — konstruktory drzew, `treeText`, wielomiany/wymierne (`polyOf`, `ratOf`, `polyTree`), `treeEq`.
+- Create `js/solve-methods.js` — rejestr `register`, `solveNative(task)`, `mergeNative(sol, task)` (podmiana po nazwie).
+- Create `js/methods-limits.js` — wtyczki 1^∞ i pomocnik granicy wymiernej.
+- Modify `js/expr-to-latex.js` — `treeToLatex(tree, {gdzie, regułaGdzie, fid})`, węzeł `lim`.
+- Modify `js/solution-model.js` — `regułaGdzie` w walidatorze.
+- Modify `js/solution-enrich.js` — `numbersFor`/`texOf` dla drzew.
+- Modify `js/steps-view.js` — rysowanie `Wyr {drzewo}`.
+- Modify `app.js` (`openStepsView`: `mergeNative`), `index.html`, `sw.js`, `js/step-formulas.js`, `scripts/steps-check/dump.js`.
+- Create `test/solve-methods.js` (bramki czerwone), wpiąć w `scripts/run-tests.mjs`; e2e: krok natywny w `test/e2e/steps-view.spec.js`.
+
+## Bramki (czerwone dla sposobów natywnych)
+- walidator z regułami i pojęciami = `[]`; każdy krok-przekształcenie ma regułę; każdy „=” ma `przed`;
+- wyniki wszystkich sposobów równe sobie i wartości `S.run` (liczbowo);
+- „na liczbach” zgodne w każdym kroku „=”, w którym obie strony się liczą (i co najmniej jeden taki krok na sposób);
+- szablony Dopytaj reguł natywnych wypełniają się bez `{…}`; każda reguła natywna ma `prościej`;
+- zasięg: liczba zadań 1^∞ z `queries.js` rozwiązanych natywnie ≥ zapisany próg (może tylko rosnąć).
+
+## Tasks
+- [x] 1. `solve-tree.js` + testy jednostkowe (wielomiany, wymierne, tekst, równość).
+- [x] 2. `treeToLatex` + `lim` + walidator `regułaGdzie`.
+- [x] 3. `solve-methods.js` + `methods-limits.js` (5 sposobów) + `test/solve-methods.js` (bramki) → zielone.
+- [x] 4. Widok, wzbogacanie, `app.js`, `index.html`, `sw.js`; e2e kroku natywnego.
+- [x] 4b. Zgłoszenie Mateusza (zrzut 2026-12-05, `((n²+5n+1)/(n²+2n+1))^(4n−3)`): niebieski fragment reguły rozpada się
+      na dwa kawałki (podstawa z tłem w złym miejscu + osobno klikalny wykładnik). Przyczyna, nie łatka: MathLive rozdaje
+      `data-formula` kilku elementom — jeden fragment reguły ma być jedną całością (wspólne tło po obrysie wszystkich części,
+      jeden cel kliknięcia, wspólne podświetlenie). Dotyczy starych i natywnych kroków; test e2e na tym zadaniu.
+- [x] 5. Reguła `potega-przez-e` i teksty Dopytaj (pkt 8); `dump.js` czyta model.
+- [ ] 6. Pełne testy (`npm run test:predeploy`, `npm run check:steps`, `npm run check`, `npm run lint`), v1.07.80, commit, push, HANDOFF E2b.
+
+## Zrobione poza planem (E2a, uwagi Mateusza w trakcie)
+- Kolor reguły pod potęgą: przyczyna w `expr-to-latex` (litera zastępcza gubiła nawias → `A^B^C`, wykładnik poza kolorem)
+  i w CSS (tło na elemencie MathLive krojonym na części). Teraz nawias wraca, a tło to jedna warstwa `.steps-hl` z obrysu
+  wszystkich części (`markBoxes`), trafiana też geometrycznie. Czarna reszta wzoru nie ma ukrytej akcji „Pokaż, jak”.
+- Szablony Dopytaj: wiązanie to `«f»` (klamry `{…}` należą do LaTeX-a); pytanie = napis na przycisku, bez `$…$`.
+- Mgła przy przewijaniu w bok wszędzie: `js/scroll-fade.js`.
+
+## Decyzja o silniku przepisań (C) — rekomendacja po E2a
+**Nie budować teraz ogólnego silnika przepisań (wzorzec → przekształcenie).** Zamiast tego rozwijać w B bibliotekę
+małych kroków-cegiełek na drzewach (każda: reguła + przekształcenie + ścieżka `gdzie`), tak jak w `methods-limits.js`:
+`typeStep`, `logStep`, `finish` (granica wymierna w ∞), `frac`/`onePlus`.
+
+Dlaczego: pięć sposobów 1^∞ powtarza się w cegiełkach (ta sama granica wykładnika w 4 z 5, ten sam logarytm w 2 z 5),
+a nie we wzorcach do dopasowania. Prawdziwa praca to rachunek na wielomianach (jak w CAS), którego silnik przepisań
+by nie zastąpił. Model (drzewa, ścieżki, reguły jako dane) jest już gotowy pod C, więc decyzję nic nie blokuje.
+
+Kiedy wrócić do C: gdy ta sama cegiełka zacznie być potrzebna w ≥ 3 działach (np. „dzielimy przez najwyższą potęgę”
+w granicach, całkach wymiernych i asymptotach) albo gdy w E3 (równania) kroki okażą się głównie przepisywaniem
+obu stron według wzorców (przenoszenie, dzielenie stronami). Ostateczna decyzja po E2b i pierwszych sposobach E3.

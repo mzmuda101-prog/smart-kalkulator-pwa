@@ -37,6 +37,15 @@
     }
     /** zapis bez znaczników (czytnik, tekst zastępczy) @param {string} s */
     const plain = (s) => String(s).replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g, '').replace(/^↳\d+ /gm, '');
+    const isTree = (/** @type {any} */ w) => !!w && typeof w === 'object' && 'drzewo' in w;
+    /** tekst wyrażenia z modelu (czytnik, tekst zastępczy) @param {any} w */
+    const wyrText = (w) => isTree(w) ? g.MATM0_TREE.treeText(w.drzewo) : plain(w.zapis);
+    /** kawałki LaTeX kroku natywnego: sam stan po kroku; podsumowanie (stwierdzenie z przed) jako „przed = po” @param {any} k @param {string} fid */
+    function treeParts(k, fid) {
+        const X = g.MATM0_TEX, o = { gdzie: k.zmiana && k.zmiana.gdzie, regułaGdzie: k.regułaGdzie, fid };
+        if (k.stwierdzenie && isTree(k.przed) && k.relacja === '=') return [X.treeToLatex(k.przed.drzewo), '=' + X.treeToLatex(k.po.drzewo, o)];
+        return [(k.relacja === '→' ? '\\to ' : '') + X.treeToLatex(k.po.drzewo, o)];
+    }
     /** [[id|tekst]] → tekst @param {string} s */
     const noConcepts = (s) => String(s).replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_m, id, t) => t || id);
 
@@ -124,10 +133,66 @@
         });
         const item = ink.closest('.steps-item');
         if (item) item.querySelectorAll(':scope > .steps-horner-wrap').forEach(bindFade);
+        markBoxes(ink);
     }
-    /** kawałki LaTeX kroku → HTML (kawałek na „=”, linie szczegółów ⟪⟫ zwinięte) @param {any} ml @param {string} zapis @param {string} fid */
-    function drawHtml(ml, zapis, fid) {
-        const parts = g.MATM0_TEX.stepToLatex(zapis, fid);
+    /**
+     * Wspólne tło fragmentu reguły (i koloru zmiany w kroku z „Pokaż, jak”). MathLive rozdaje znacznik kilku elementom
+     * (podstawa i wykładnik osobno), a wysokie części (ułamki, potęgi) wystają poza obrys elementu — tło CSS na elemencie
+     * wychodziło pocięte i przesunięte (zgłoszenie 2026-12-05). Liczymy obrys wszystkich części i kładziemy pod nimi jedno
+     * tło, które jest też celem stuknięcia (te same data-*, więc klik działa jak na samym wzorze).
+     * @param {Element} ink
+     */
+    function markBoxes(ink) {
+        const fonts = /** @type {any} */ (document).fonts;
+        if (fonts && fonts.status !== 'loaded' && !(/** @type {any} */ (ink)).__hlWait) { // czcionki wzorów zmieniają obrys — policz jeszcze raz po wczytaniu (raz)
+            (/** @type {any} */ (ink)).__hlWait = true;
+            fonts.ready.then(() => markBoxes(ink));
+        }
+        const how = !!ink.closest('.steps-item.has-how > .steps-math');
+        ink.querySelectorAll('.steps-chunk').forEach((c) => {
+            const ch = /** @type {HTMLElement} */ (c);
+            const cr = ch.getBoundingClientRect();
+            if (!cr.width) return; // zwinięte — policzymy przy rozwinięciu
+            /** @type {{attr: string, v: string, l: number, t: number, w: number, h: number}[]} */ const want = [];
+            for (const [attr, on] of /** @type {[string, boolean][]} */ ([['formula', true], ['pair', how]])) {
+                if (!on) continue;
+                const sel = '[data-' + attr + ']';
+                /** @type {{v: string, l: number, t: number, r: number, b: number}[]} */ const boxes = [];
+                ch.querySelectorAll(sel).forEach((e) => {
+                    if (e.parentElement && e.parentElement.closest(sel) && ch.contains(e.parentElement.closest(sel))) return; // tylko zewnętrzne
+                    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+                    [e, ...e.querySelectorAll('*')].forEach((x) => {
+                        const q = x.getBoundingClientRect();
+                        if (q.width < 0.5 || q.height < 0.5) return;
+                        l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+                    });
+                    if (l < r) boxes.push({ v: /** @type {HTMLElement} */ (e).dataset[attr] || '', l, t, r, b });
+                });
+                boxes.sort((x, y) => x.l - y.l);
+                /** @type {typeof boxes} */ const merged = [];
+                for (const x of boxes) { // stykające się części jednego znacznika = jedno tło
+                    const m = merged[merged.length - 1];
+                    if (m && m.v === x.v && x.l <= m.r + 3) { m.r = Math.max(m.r, x.r); m.t = Math.min(m.t, x.t); m.b = Math.max(m.b, x.b); } else merged.push(Object.assign({}, x));
+                }
+                merged.forEach((m) => want.push({ attr, v: m.v, l: Math.round(m.l - cr.left + ch.scrollLeft - 3), t: Math.round(m.t - cr.top + ch.scrollTop - 2),
+                    w: Math.round(m.r - m.l + 6), h: Math.round(m.b - m.t + 4) }));
+            }
+            // bez zmian = bez dotykania DOM (inaczej obserwator rozmiaru i ponowne liczenie kręciłyby się w kółko)
+            const key = JSON.stringify(want);
+            if (ch.dataset.hlKey === key) return;
+            ch.dataset.hlKey = key;
+            ch.querySelectorAll(':scope > .steps-hl').forEach((x) => x.remove());
+            want.forEach((m) => {
+                const hl = el('span', 'steps-hl' + (m.attr === 'pair' ? ' is-how' : ''));
+                hl.setAttribute('aria-hidden', 'true');
+                hl.dataset.hlFor = m.attr; hl.dataset.hlValue = m.v; // stuknięcie w tło = stuknięcie w sam fragment (click na nim)
+                Object.assign(hl.style, { left: m.l + 'px', top: m.t + 'px', width: m.w + 'px', height: m.h + 'px' });
+                ch.insertBefore(hl, ch.firstChild);
+            });
+        });
+    }
+    /** kawałki LaTeX kroku → HTML (kawałek na „=”, linie szczegółów ⟪⟫ zwinięte) @param {any} ml @param {string[]} parts */
+    function drawHtml(ml, parts) {
         if (!parts.length) return '';
         let html = '', openN = null;
         const BR = '<span class="steps-br" aria-hidden="true"></span>';
@@ -158,7 +223,7 @@
         /** @type {Record<string, number>} */ let forks = {};
         /** @type {number|null} */ let anchor = null;
         /** @type {any} */ let mlCache = null;
-        /** @type {{ink: HTMLElement, zapis: string, fid: string, li: HTMLElement}[]} */ let toDraw = [];
+        /** @type {{ink: HTMLElement, parts: () => string[], li: HTMLElement}[]} */ let toDraw = [];
         /** @type {{host: HTMLElement, text: string}[]} */ let texts = [];
         /** @type {Map<HTMLElement, any>} */ const stepOf = new Map();
         const mode = () => (hooks.settings().stepsMode === 'player' ? 'player' : 'list');
@@ -235,7 +300,7 @@
         }
         /** @param {any} sp @param {any[]} all */
         function sposobCard(sp, all) {
-            const hasDetails = sp && JSON.stringify(sp.elementy).match(/"jak":|⟪/);
+            const hasDetails = sp && JSON.stringify(sp.elementy, (_k, v) => typeof v === 'bigint' ? String(v) : v).match(/"jak":|⟪/); // drzewa mają liczby BigInt
             if (order.length < 2 && !sp.opis && all.length < 2 && !hasDetails) return null;
             const c = el('section', 'steps-card');
             if (order.length > 1) c.appendChild(el('p', 'steps-card-lbl', 'Sposób ' + (cur + 1) + ' z ' + order.length));
@@ -352,21 +417,24 @@
             texts.push({ host: co, text: k.co });
             head.appendChild(co);
             li.appendChild(head);
+            const tree = isTree(k.po);
             const zapis = 'zapis' in k.po ? k.po.zapis : '';
             const fid = k.reguła && formulas[k.reguła] ? k.reguła : '';
-            const marked = zapis.indexOf('⟦') >= 0;
+            const marked = tree ? !!(fid && k.regułaGdzie) : zapis.indexOf('⟦') >= 0;
+            const text = tree ? k.stwierdzenie && isTree(k.przed) && k.relacja === '=' ? wyrText(k.przed) + ' = ' + wyrText(k.po) : (k.relacja === '→' ? '→ ' : '') + wyrText(k.po) : plain(zapis);
+            const hasFrom = tree ? isTree(k.przed) && !k.stwierdzenie : !!(k.przed && 'zapis' in k.przed);
             if (d.here) li.dataset.formulaHere = d.here;
             const math = el('div', 'steps-math');
             if (d.linkColor) math.dataset.linkColor = d.linkColor; // ciągłość koloru z poprzedniego kroku (js/step-focus.js)
-            math.appendChild(el('span', 'steps-sr', plain(zapis)));
-            if (k.przed && 'zapis' in k.przed) { // „Pokaż przejście”: wzór przed pod spodem, wzór po na wierzchu
+            math.appendChild(el('span', 'steps-sr', text));
+            if (hasFrom) { // „Pokaż przejście”: wzór przed pod spodem, wzór po na wierzchu
                 math.classList.add('has-from');
-                const from = el('span', 'steps-from', plain(k.przed.zapis));
+                const from = el('span', 'steps-from', wyrText(k.przed));
                 from.setAttribute('aria-hidden', 'true');
                 math.appendChild(from);
-                toDraw.push({ ink: from, zapis: k.przed.zapis, fid: '', li });
+                toDraw.push({ ink: from, parts: () => isTree(k.przed) ? [g.MATM0_TEX.treeToLatex(k.przed.drzewo)] : g.MATM0_TEX.stepToLatex(k.przed.zapis, ''), li });
             }
-            const ink = el('span', 'steps-ink', plain(zapis));
+            const ink = el('span', 'steps-ink', text);
             ink.setAttribute('aria-hidden', 'true');
             math.appendChild(ink);
             if (fid && marked) { // klawiatura i czytnik: niewidoczny przycisk; fokus rysuje obwódkę na niebieskim fragmencie
@@ -382,7 +450,7 @@
                 math.appendChild(db);
             });
             const approx = o.final && !o.sub && typeof sol.przybliżenie === 'number' && isFinite(sol.przybliżenie)
-                && /e|π/.test(plain(zapis).split(' = ').pop() || '') && zapis.indexOf('≈') < 0; // e/π w samym wyniku
+                && /e|π/.test(text.split(' = ').pop() || '') && text.indexOf('≈') < 0; // e/π w samym wyniku
             if (approx) {
                 math.dataset.approx = num(sol.przybliżenie);
                 const ab = btn('steps-approx-sr', 'Pokaż przybliżenie wyniku');
@@ -390,7 +458,7 @@
                 math.appendChild(ab);
             }
             li.appendChild(math);
-            toDraw.push({ ink, zapis, fid, li });
+            toDraw.push({ ink, parts: () => tree ? treeParts(k, fid) : g.MATM0_TEX.stepToLatex(zapis, fid), li });
             [].concat(d.horner || []).forEach((/** @type {any} */ h) => { // równania: jeden obiekt; granice: licznik i mianownik
                 if (h.name) {
                     const hn = el('p', 'steps-horner-name', h.name.charAt(0).toUpperCase() + h.name.slice(1));
@@ -402,7 +470,7 @@
                 li.appendChild(hw);
             });
             const links = el('div', 'steps-links');
-            if (k.przed) { const b = btn('steps-link', 'Pokaż przejście'); b.dataset.act = 'morph'; links.appendChild(b); }
+            if (hasFrom) { const b = btn('steps-link', 'Pokaż przejście'); b.dataset.act = 'morph'; links.appendChild(b); }
             const jak = k.zmiana && k.zmiana.jak;
             if (fid && !marked) { // reguła bez niebieskiego fragmentu we wzorze: pogrubione łącze w rzędzie łączy
                 const b = btn('steps-link steps-rule-link', 'Reguła: ' + formulas[fid].name);
@@ -413,7 +481,7 @@
             /** @type {HTMLElement|null} */ let box = null;
             if (jak && jak.length) {
                 li.classList.add('has-how');
-                const pair = zapis.indexOf('⦅') >= 0 ? 'b' : (zapis.indexOf('⦃') >= 0 || k.zmiana.cała || (d.focus && d.focus.whole)) ? 'a' : '';
+                const pair = tree ? (k.zmiana.gdzie && k.zmiana.gdzie.length ? 'a' : '') : zapis.indexOf('⦅') >= 0 ? 'b' : (zapis.indexOf('⦃') >= 0 || k.zmiana.cała || (d.focus && d.focus.whole)) ? 'a' : '';
                 if (pair) li.dataset.howPair = pair;
                 if (k.zmiana.cała || (d.focus && d.focus.whole)) li.classList.add('has-how-whole');
                 const how = btn('steps-how');
@@ -423,7 +491,7 @@
                 how.appendChild(chev);
                 how.setAttribute('aria-expanded', 'false');
                 setHow(how, jak.length, false);
-                links.insertBefore(how, links.firstChild && k.przed ? links.firstChild.nextSibling : links.firstChild);
+                links.insertBefore(how, links.firstChild && hasFrom ? links.firstChild.nextSibling : links.firstChild);
                 box = el('div', 'steps-subbox');
                 const sub = el('ol', 'steps-list steps-sublist');
                 jak.forEach((/** @type {any} */ s, /** @type {number} */ j) => {
@@ -589,7 +657,7 @@
                 const expanded = hooks.settings().stepDetails === 'expanded';
                 toDraw.forEach((d) => {
                     try { // jeden nietypowy krok zostaje tekstem, reszta i tak się rysuje
-                        const html = drawHtml(ml, d.zapis, d.fid);
+                        const html = drawHtml(ml, d.parts());
                         if (!html) return;
                         d.ink.innerHTML = html;
                         d.ink.classList.add('is-drawn');
@@ -746,6 +814,19 @@
 
         root.addEventListener('click', (e) => {
             const t = /** @type {HTMLElement} */ (e.target);
+            // stuknięcie w tło fragmentu: trafiamy geometrycznie (nad tłem leżą warstwy MathLive, więc sam element tła rzadko dostaje klik)
+            const chunk = t.closest('.steps-chunk');
+            const hl = /** @type {HTMLElement|null} */ (t.closest('.steps-hl') || (chunk && Array.from(chunk.querySelectorAll(':scope > .steps-hl')).find((h) => {
+                const q = h.getBoundingClientRect(), me = /** @type {MouseEvent} */ (e);
+                return me.clientX >= q.left && me.clientX <= q.right && me.clientY >= q.top && me.clientY <= q.bottom
+                    && !t.closest('[data-' + /** @type {HTMLElement} */ (h).dataset.hlFor + ']');
+            })) || null);
+            if (hl) {
+                const real = /** @type {HTMLElement|null} */ (Array.from((hl.parentElement || root).querySelectorAll('[data-' + hl.dataset.hlFor + ']'))
+                    .find((x) => /** @type {HTMLElement} */ (x).dataset[hl.dataset.hlFor || ''] === hl.dataset.hlValue) || null);
+                if (real) real.click();
+                return;
+            }
             const more = /** @type {HTMLElement|null} */ (t.closest('[data-formula-more]'));
             if (more) { hooks.onHandbook(more.dataset.formulaMore || ''); return; }
             const cpt = /** @type {HTMLElement|null} */ (t.closest('.steps-cpt'));
@@ -825,8 +906,10 @@
             if (hit) { openPop(li, hit.dataset.formula || '', hit); return; }
             const ap = t.closest('.steps-approx-sr') || (t.closest('.steps-math[data-approx] .steps-ink') && !t.closest('.steps-sublist'));
             if (ap) { toggleApprox(/** @type {HTMLElement} */ (li.querySelector(':scope > .steps-math'))); return; }
-            const howChunk = t.closest('.steps-item.has-how > .steps-math .steps-ink > .steps-chunk'); // klik w wyrażenie kroku z „Pokaż, jak”
-            if (howChunk && howChunk.closest('.steps-item') === li) { closePop(); toggleHow(li); return; }
+            // „Pokaż, jak” ze wzoru tylko przez WIDOCZNY fioletowy fragment (albo cały wzór w kolorze zmiany); czarna reszta wzoru
+            // nic nie robi — bez niewidocznych akcji obok niebieskiej reguły (Mateusz 2026-12-05)
+            const howChunk = t.closest('.steps-item.has-how > .steps-math .steps-ink > .steps-chunk');
+            if (howChunk && howChunk.closest('.steps-item') === li && (t.closest('[data-pair]') || li.classList.contains('has-how-whole'))) { closePop(); toggleHow(li); return; }
             closePop();
         });
         // odtwarzacz: przeciąganie palcem w bok

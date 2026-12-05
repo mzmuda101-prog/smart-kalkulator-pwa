@@ -14,7 +14,7 @@
     const FN = { sin: '\\sin', cos: '\\cos', tan: '\\operatorname{tg}', cot: '\\operatorname{ctg}', ln: '\\ln', log: '\\log', exp: '\\exp',
         asin: '\\arcsin', acos: '\\arccos', atan: '\\operatorname{arctg}' };
     // siła wiązania: wyższa = mocniej; nawias, gdy dziecko wiąże słabiej niż wymaga rodzic
-    const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5 };
+    const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
     const big = (/** @type {string} */ s) => '\\left(' + s + '\\right)';
 
@@ -66,15 +66,19 @@
     }
     // dziecko bez syntetycznej owijki nawiasów (np. w sqrt(x+1), n^(3), (x+1)^(1/(3)), sin(x) — bez pułapek kursora między nazwą a „(”)
     /** @param {any} n @returns {string} */
-    function unwrapped(n) { return GROUP[/** @type {'div'} */ (n.k)] ? node(n) : inner(n); }
+    function unwrapped(n) { return GROUP[/** @type {'div'} */ (n.k)] ? node(n) : mark(n, inner(n)); }
 
     /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu */
     function tex(n, need = 0) {
-        return prec(n) < need ? group(n, big(inner(n))) : node(n);
+        return prec(n) < need ? group(n, big(mark(n, inner(n)))) : node(n); // kolor w środku nawiasu, nie na nim
     }
 
     /** @param {any} n @returns {string} */
-    function node(n) { return group(n, inner(n)); }
+    function node(n) { return mark(n, group(n, inner(n))); }
+    // kroki natywne: węzły wskazane ścieżkami (zmiana.gdzie, regułaGdzie) owinięte tak jak znaczniki ⦃⦄ i ⟦⟧ starych kroków
+    /** @type {Map<any, string>|null} */ let MARK = null;
+    /** @param {any} n @param {string} s */
+    const mark = (n, s) => MARK && MARK.has(n) ? '\\htmlData{' + MARK.get(n) + '}{' + s + '}' : s;
 
     /** @param {any} n @returns {string} */
     function inner(n) {
@@ -118,6 +122,7 @@
                 return fnSup ? base : base + '^{' + expTex + '}';
             }
             case 'fn': return fnTex(n, '');
+            case 'lim': return '\\lim_{' + n.v + '\\to ' + target({ at: n.t }) + '}' + tex(n.a, 2); // węzeł tylko z modelu kroków
             default: throw new Error('nieznany węzeł ' + n.k);
         }
     }
@@ -518,7 +523,11 @@
         }
         let out;
         try { out = node(S._core.parse(s)); } catch { return null; }
-        return out.replace(/(^|[^\\a-zA-Z])([a-z])(?![a-zA-Z])/g, (m, pre, ch) => ph[ch] != null ? pre + ph[ch] : m);
+        // kolorowy fragment pod potęgą: (⟦A^B⟧)^C — parser widzi literę bez nawiasu, więc nawias wraca tu; bez niego
+        // MathLive rysował A^B^C z wykładnikiem B poza kolorem (zrzut Mateusza 2026-12-05)
+        const needsParen = (/** @type {string} */ t) => /^\\htmlData\{(?:formula|pair|detail)=/.test(t) && /[\^+\-]|\\cdot|\\frac/.test(t.slice(t.indexOf('}{') + 2, -1));
+        return out.replace(/(^|[^\\a-zA-Z])([a-z])(?![a-zA-Z])(?=(\^)?)/g, (m, pre, ch, up) => ph[ch] == null ? m
+            : pre + (up && needsParen(ph[ch]) ? '\\left(' + ph[ch] + '\\right)' : ph[ch]));
     }
 
     /**
@@ -553,7 +562,21 @@
         });
     }
 
-    const API = { exprToLatex: exprToLatex, stepToLatex: stepToLatex };
+    /**
+     * drzewo kroku natywnego → LaTeX; ścieżki wskazują węzły jak w solution-model (nodeAt)
+     * @param {any} tree @param {{gdzie?: number[][], regułaGdzie?: number[], fid?: string}} [o] @returns {string}
+     */
+    function treeToLatex(tree, o = {}) {
+        const M = g.MATM0_SOLUTION || (typeof module !== 'undefined' && module.exports ? require('./solution-model.js') : null);
+        const m = new Map();
+        (o.gdzie || []).forEach((p) => { const x = M.nodeAt(tree, p); if (x) m.set(x, 'pair=a'); });
+        if (o.regułaGdzie) { const x = M.nodeAt(tree, o.regułaGdzie); if (x) m.set(x, 'formula=' + (o.fid || '')); }
+        const prev = MARK, prevAt = AT;
+        MARK = m.size ? m : null; AT = null;
+        try { return node(tree); } finally { MARK = prev; AT = prevAt; }
+    }
+
+    const API = { exprToLatex: exprToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex };
     g.MATM0_TEX = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

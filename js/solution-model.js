@@ -9,7 +9,7 @@
      * @typedef {{drzewo: any} | {zapis: string}} Wyr drzewo z _core.parse (sposoby natywne) albo stary napis (tylko adapter)
      * @typedef {{gdzie?: number[][], jak?: Krok[], cała?: boolean}} Zmiana
      * @typedef {{etap: number, co: string, przed?: Wyr, po: Wyr, relacja: string, zmiana?: Zmiana, reguła?: string,
-     *   wiązania?: Record<string, Wyr>, dlaczego: string, błąd?: string, dopytaj?: {pytanie: string, odp: string}[],
+     *   regułaGdzie?: number[], wiązania?: Record<string, Wyr>, dlaczego: string, błąd?: string, dopytaj?: {pytanie: string, odp: string}[],
      *   stwierdzenie?: boolean, dawne?: Record<string, any>}} Krok
      * @typedef {{pytanie: string, warianty: {nazwa: string, elementy: Element[]}[]}} Rozwidlenie
      * @typedef {Krok | Rozwidlenie} Element
@@ -152,6 +152,10 @@
             }
             if (k.dopytaj !== undefined && !(Array.isArray(k.dopytaj) && k.dopytaj.every((/** @type {any} */ d) => d && nonEmpty(d.pytanie) && nonEmpty(d.odp)))) bad(at, 'dopytaj');
             if (k.wiązania !== undefined && !(k.wiązania && typeof k.wiązania === 'object' && Object.values(k.wiązania).every(isWyr))) bad(at, 'wiązania');
+            if (k.regułaGdzie !== undefined) { // niebieski fragment reguły (kroki natywne): jedna ścieżka w drzewie „po”
+                if (!nonEmpty(k.reguła)) bad(at, 'regułaGdzie bez reguły');
+                else if (!Array.isArray(k.regułaGdzie) || !(k.po && 'drzewo' in k.po) || !nodeAt(k.po.drzewo, k.regułaGdzie)) bad(at, 'regułaGdzie poza drzewem');
+            }
             const z = k.zmiana;
             if (z === undefined) return;
             if (!z || typeof z !== 'object') { bad(at, 'zmiana nie jest obiektem'); return; }
@@ -172,8 +176,13 @@
         /** @type {string[]} */ const err = [];
         const tpl = (/** @type {string} */ field, /** @type {any} */ t) => {
             if (!nonEmpty(t)) { err.push(id + '.' + field + ': pusty albo nie napis'); return; }
-            const rest = String(t).replace(/\{[A-Za-z_]\w*\}/g, '');
-            if (/[{}]/.test(rest)) err.push(id + '.' + field + ': zły szablon {…} w „' + t + '”');
+            // wiązanie to «nazwa» (klamry {…} należą do LaTeX-a: \frac{1}{n}); klamry LaTeX-a muszą się domykać
+            const rest = String(t).replace(/«[A-Za-z_]\w*»/g, '');
+            if (/[«»]/.test(rest)) err.push(id + '.' + field + ': zły szablon «…» w „' + t + '”');
+            if (String(t).split('$').some((p, i) => i % 2 === 1 && /«/.test(p))) err.push(id + '.' + field + ': wiązanie «…» w środku $…$ (wstawia własny wzór)');
+            let depth = 0;
+            for (const ch of String(t)) { if (ch === '{') depth++; else if (ch === '}' && --depth < 0) break; }
+            if (depth !== 0) err.push(id + '.' + field + ': niedomknięta klamra w „' + t + '”');
         };
         if (!f || typeof f !== 'object') return [id + ': wpis nie jest obiektem'];
         for (const k of ['prościej', 'kiedyWolno', 'skąd']) if (f[k] !== undefined) tpl(k, f[k]);
@@ -182,6 +191,7 @@
             else f.pytania.forEach((/** @type {any} */ p, i) => {
                 if (!Array.isArray(p) || p.length !== 2) { err.push(id + '.pytania[' + i + ']: nie para [pytanie, odpowiedź]'); return; }
                 tpl('pytania[' + i + '][0]', p[0]); tpl('pytania[' + i + '][1]', p[1]);
+                if (/[$«]/.test(String(p[0]))) err.push(id + '.pytania[' + i + ']: pytanie to napis na przycisku — bez wzorów $…$ i wiązań');
             });
         }
         return err;

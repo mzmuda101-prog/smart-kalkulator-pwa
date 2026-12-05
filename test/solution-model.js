@@ -83,8 +83,10 @@ ok('nodeAt([1,0]) → n w mianowniku', (M.nodeAt(tree, [1, 0]) || {}).v === 'n')
 // ── schemat nowych pól reguł ──
 const badRules = Object.entries(FORMULAS).map(([id, f]) => [id, M.validateRuleExtras(id, f)]).filter(([, e]) => e.length);
 ok('każdy wpis FORMULAS przechodzi schemat nowych pól', badRules.length === 0, badRules.slice(0, 3));
-ok('pytania z wiązaniem {f} → OK', M.validateRuleExtras('x', { prościej: 'a', kiedyWolno: 'b', skąd: 'c', pytania: [['Tu {f}?', 'Bo {g_1}.']] }).length === 0);
-ok('niedomknięte { → błąd', M.validateRuleExtras('x', { pytania: [['Tu {f', 'odp']] }).length > 0);
+ok('pytania z wiązaniem «f» i LaTeX-em → OK', M.validateRuleExtras('x', { prościej: 'a $\\frac{1}{n}$', kiedyWolno: 'b', skąd: 'c', pytania: [['Co tu jest f?', 'Tu f to «f», a g to «g_1».']] }).length === 0);
+ok('wzór w pytaniu (przycisk) → błąd', M.validateRuleExtras('x', { pytania: [['Co to $f$?', 'odp']] }).length > 0);
+ok('niedomknięte « → błąd', M.validateRuleExtras('x', { pytania: [['Tu «f', 'odp']] }).length > 0);
+ok('niedomknięta klamra → błąd', M.validateRuleExtras('x', { prościej: '$\\frac{1$' }).length > 0);
 ok('prościej pusty → błąd', M.validateRuleExtras('x', { prościej: '' }).length > 0);
 ok('pytanie nie para → błąd', M.validateRuleExtras('x', { pytania: [['samo pytanie']] }).length > 0);
 
