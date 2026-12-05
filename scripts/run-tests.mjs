@@ -15,6 +15,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITES = [
     // strażniki wydania — muszą iść pierwsze i zawsze się odpalić
     'test/version-compare.js',
+    'test/vercel-deploy.js',
     // silnik
     'test/smoke-node.js',
     'test/property.js',

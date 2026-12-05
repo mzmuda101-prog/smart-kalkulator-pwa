@@ -4,7 +4,8 @@ test/
 test-results/
 test-screenshots/
 playwright-report/
-scripts/
+scripts/*
+!scripts/vendor-decimal.mjs
 docs/
 mockups/
 .worktrees/
