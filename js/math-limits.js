@@ -283,6 +283,11 @@
     function userLim(d, e) { // [EN] węzeł, którego nie umiemy wypisać → zapis silnika
         try { return limHead(d.v, d.target) + astText(K.parse(d.src), 2); } catch (x) { return limOf(d.v, d.target, e); }
     }
+    function approxText(v) { // [EN] 6 cyfr znaczących, ale bez gubienia cyfr całości (kwoty: 1061836,55, nie 1061840)
+        var a = Math.abs(v), digits = a >= 1 ? Math.floor(Math.log10(a)) + 1 : 0;
+        var s = String(parseFloat(v.toPrecision(Math.min(15, Math.max(6, digits + 2))))).replace('.', ',');
+        return s.charAt(0) === '-' ? '−' + s.slice(1) : s;
+    }
     function formatAnswer(ans) {
         if (ans.kind === 'inf') return { text: ans.sign > 0 ? '+∞' : '−∞', value: ans.sign > 0 ? Infinity : -Infinity };
         if (ans.kind === 'dne') return { text: 'granica nie istnieje', value: null };
@@ -680,6 +685,7 @@
         if (bare(out[out.length - 1]) !== bare(final)) out.push(final);
         return out;
     }
+    var _noConstInf = false; // [EN] true: wariant bez skrótu [c/∞] = 0 (dawne zakończenie)
     var RULES = [
         { // [EN] bez zmiennej: granica stałej to ta stała
             name: 'constant',
@@ -710,6 +716,20 @@
                 if (C.hasVar(at, v) || !isFinite(val)) throw new NotSupported();
                 line(log, 'Podstawiamy ' + v + ' = ' + targetText({ at: t.at, src: t.src, side: 0 }), limOf(v, t, e) + ' = ' + plugSteps(e, v, t, at).join(' = '));
                 return { kind: 'num', e: at };
+            }
+        },
+        { // [EN] stała / (coś → ±∞) = 0 od razu, jak „ciągi wzorcowe” z wykładu (6/(√(n+7) + √(n+1)) po sprzężeniu)
+            name: 'constOverInf',
+            test: function (e, v, t) {
+                if (_noConstInf || isFiniteTarget(t)) return false;
+                var f = splitFraction(e);
+                return C.hasVar(f.D, v) && !C.hasVar(f.N, v);
+            },
+            apply: function (e, v, t, log) {
+                var f = splitFraction(e), lb = numericLimit(f.D, v, t);
+                if (!lb || lb.kind !== 'inf') throw new NotSupported();
+                line(log, 'Podstawiamy ' + v + ' → ' + targetText(t), limHead(v, t) + C.show(e) + ' = [' + C.show(f.N) + '/' + (lb.sign < 0 ? '(−∞)' : '∞') + '] = 0');
+                return { kind: 'num', e: [] };
             }
         }
     ];
@@ -2337,6 +2357,17 @@
         if (!hits.length || astHasVar(sub, d.v)) return null;
         var got = numVal(C.fromAst(sub)), want = numVal(ans.e);
         if (!(Math.abs(got - want) <= 1e-9 * (1 + Math.abs(want)))) return null;
+        // [EN] cały ułamek to „stała / coś → ±∞” (ciąg wzorcowy z wykładu): [c/∞] = 0 zamiast „1/n → 0: 0 = 0”
+        var core = ast.k === 'neg' ? ast.a : ast;
+        if (core.k === 'div' && !astHasVar(core.a, d.v)) {
+            var lb = numericLimit(C.fromAst(core.b), d.v, d.target);
+            if (lb && lb.kind === 'inf') {
+                var cTxt = astText(core.a), negC = ast.k === 'neg';
+                var c = negC ? (/^[\d,.]+$|^√\d+$/.test(cTxt) ? '−' + cTxt : '−(' + cTxt + ')') : cTxt;
+                return { label: 'Podstawiamy ' + d.v + ' → ' + targetText(d.target),
+                    math: limHead(d.v, d.target) + astText(ast) + ' = [' + c + '/' + (lb.sign < 0 ? '(−∞)' : '∞') + '] = 0' };
+            }
+        }
         return { label: 'Podstawiamy ' + d.v + ' → ' + targetText(d.target), math: hits.join(', ') + ':  ' + astText(sub) + ' = ' + formatAnswer(ans).text };
     }
     // [EN] krok 1 pokazuje zapis użytkownika, a reguły liczą postać silnika (znak wyciągnięty, liczba spod pierwiastka).
@@ -2371,6 +2402,7 @@
             if (!cancel && rn < 0 && rd < 0) return 'Zmieniam znak licznika i mianownika';
             if (!cancel && a.minus && !b.minus && (rn < 0) !== (rd < 0)) return rd < 0 ? 'Przenoszę minus do mianownika' : 'Przenoszę minus do licznika';
         } catch (x) { /* [EN] nie da się sprawdzić — neutralna nazwa niżej */ }
+        if (/\d,\d/.test(mine) && !/\d,\d/.test(eng)) return 'Zamieniam ułamek dziesiętny na zwykły'; // [EN] 0,06/n → 3/(50n) (lokata z wykładu AIE)
         return 'Zapisuję to samo inaczej';
     }
     // [EN] „Wyłączam liczbę (ujemną) przed nawias”: skąd −2(…) — każdy wyraz dzielony przez −2 (zrzut Mateusza 2026-12-02:
@@ -2551,6 +2583,24 @@
             } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
             finally { _prefer = null; _budget = Infinity; }
         }
+        // [EN] skrót [c/∞] = 0 (wykład AIE) jest domyślny; dawne zakończenie z wyciąganiem najwyższej potęgi zostaje jako wariant
+        var usedShort = function (st) { return st.slice(1, -1).some(function (x) { return /^Podstawiamy \w → /.test(x.label) && /\] = 0$/.test(x.math); }); };
+        if (!isFiniteTarget(d.target) && usedShort(steps) && !/^Podstawiamy /.test(steps[1].label)) {
+            var alt6 = methodStart(steps);
+            _noConstInf = true; _prefer = RULES.filter(function (r) { return r.name === first; })[0] || null; _work = 0; _budget = WORK_BUDGET;
+            try {
+                var ansW = limitOf(e, d.v, d.target, alt6, 0);
+                if (agrees(ansW, truth) && formatAnswer(ansW).text === out.text) {
+                    alt6.push({ label: 'Wynik', math: userLim(d, e) + ' = ' + out.text, final: true });
+                    var ms6 = res.explain.methods || [{ label: METHOD[first] || 'Krok po kroku', steps: steps }];
+                    var at6 = ms6.indexOf(ms6.filter(function (m) { return m.steps === steps; })[0]);
+                    if (at6 < 0) at6 = 0;
+                    ms6[at6].variant = ms6[at6].variant || 'Krótko: [c/∞] = 0';
+                    res.explain.methods = ms6.slice(0, at6 + 1).concat([{ label: ms6[at6].label, variant: 'Wyciągamy najwyższą potęgę', steps: alt6 }], ms6.slice(at6 + 1));
+                }
+            } catch (err) { if (!(err instanceof NotSupported) && !(err instanceof RangeError)) throw err; }
+            finally { _noConstInf = false; _prefer = null; _budget = Infinity; }
+        }
         // [EN] wariant rozkładu przy √x (x → a, 0/0): podstawienie t = √x i zwykły ułamek wymierny w t
         if (ind === '0/0' && sqrtSub.test(e, d.v, d.target)) {
             var alt5 = methodStart(steps);
@@ -2586,6 +2636,14 @@
             var sch = null;
             try { sch = schoolDivide(d, ast, steps, out.text); } catch (err) { if (!(err instanceof NotSupported)) throw err; }
             if (sch) res.explain.methods = (res.explain.methods || [{ label: METHOD[first], steps: steps }]).concat([{ label: METHOD[first], variant: 'Dzielimy przez najwyższą potęgę', steps: sch }]); // [EN] ten sam pomysł, inne wykonanie
+        }
+        // [EN] e², 1000000e^(3/50): przybliżenie w kroku „Wynik”, jak na wykładzie (K·e^0,06 ≈ 1 061 836,55)
+        if (/[eπ√]/.test(out.text) && !/[a-df-zA-Zą-ž]/.test(out.text) && typeof out.value === 'number' && isFinite(out.value) && (Math.abs(out.value) >= 1e-4 && Math.abs(out.value) < 1e15)) { // [EN] bez zapisu „e-14”
+            var approx = ' ≈ ' + approxText(out.value);
+            [steps].concat((res.explain.methods || []).map(function (m) { return m.steps; })).forEach(function (st) {
+                var w = st[st.length - 1];
+                if (w && w.label === 'Wynik' && w.math.slice(-out.text.length) === out.text) w.math += approx;
+            });
         }
         return res;
     }

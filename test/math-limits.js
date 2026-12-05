@@ -508,7 +508,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     const E = 'lim n→∞ ((3n^2+4n+1)/(3n^2-2n+5))^(4n+3)';
     ok('sposoby: 1^∞ — dorabianie jedynki i wzór skrócony', JSON.stringify(names(E)) === JSON.stringify(['Dorabianie jedynki', 'Wzór skrócony']), names(E));
     const me = run(E).explain.methods;
-    ok('sposoby: 1^∞ — ten sam wynik e⁸, wzór skrócony krótszy i z dymkiem', !!me && end(me[1].steps).math === end(me[0].steps).math && /e⁸$/.test(end(me[1].steps).math)
+    ok('sposoby: 1^∞ — ten sam wynik e⁸, wzór skrócony krótszy i z dymkiem', !!me && end(me[1].steps).math === end(me[0].steps).math && /e⁸ ≈ 2980,96$/.test(end(me[1].steps).math)
         && me[1].steps.length < me[0].steps.length && me[1].steps.some(x => x.formula && x.formula.id === 'e-skrocony' && /⟦/.test(x.math)), me && me[1].steps);
     ok('sposoby: 1^∞ przy (1 − 1/n)^n też ma wzór skrócony', names('lim n→∞ (1-1/n)^n').includes('Wzór skrócony'), names('lim n→∞ (1-1/n)^n'));
     ok('sposoby: wzór skrócony ma here „f = …, g = …”', ['lim n→∞ (1-1/n)^n', 'lim n→∞ ((n+4)/n)^(n+5)', 'lim n→∞ (1+2/n)^n'].every(q => {
@@ -755,7 +755,7 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     ok('2a-2 S15: 12/(2√3) = 6/√3 = … = 2√3', m('lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))').includes('12/(2√3) = (2 · 6)/(2√3) = 6/√3 = 6/√3 · √3/√3 = 6√3/(√3 · √3) = 6√3/3 = 2√3'), m('lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))'));
     ok('2a-2 S15: 1/√3 = √3/(√3 · √3) = √3/3', m('lim x→∞ x/sqrt(3x^2+5)').endsWith('1/√3 = 1/√3 · √3/√3 = √3/(√3 · √3) = √3/3'), m('lim x→∞ x/sqrt(3x^2+5)'));
     ok('2a-2 S27: n³/n⁴ = 1/n pokazane', m('lim n→∞ (n^3+4n^2+n+6)/(n^4+3n^3+2n+7)').startsWith('→ n³/n⁴ · (1 + 0 + 0 + 0)/(1 + 0 + 0 + 0)'), m('lim n→∞ (n^3+4n^2+n+6)/(n^4+3n^3+2n+7)'));
-    ok('2a-2 S27: 4/(2√2) = √2 przed 1/√n', m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').includes('1/√n · 4/(2√2) = 1/√n · (2 · 2)/(2√2) = 1/√n · 2/√2') && m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').endsWith('= √2 · 1/√n → 0'), m('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))'));
+    { const st = S.run('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').explain.steps, sm = st[st.length - 2].math; ok('wykład AIE: po sprzężeniu stała/∞ od razu [4/∞] = 0', sm.endsWith('= [4/∞] = 0') && !st.some(x => /1\/√n ·/.test(x.math)), sm); }
 }
 
 // ── partia 2a-2, zadanie 3: spod pierwiastka (S14, S6) ──

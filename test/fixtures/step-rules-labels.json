@@ -83,7 +83,8 @@
     "Wyciągam kwadrat spod pierwiastka",
     "Wyłączam liczbę spod pierwiastka"
   ],
-  "^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$ → granice-podstawowe": [
+  "^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → −?∞)$ → granice-podstawowe": [
+    "Podstawiamy v → −∞",
     "Podstawiamy v → ∞",
     "Wyrazy z v w mianowniku dążą do #"
   ],
@@ -310,6 +311,9 @@
   ],
   "^Wzór rekurencyjny ciągu$ → ciag-fibonacciego": [
     "Wzór rekurencyjny ciągu"
+  ],
+  "^Zamieniam ułamek dziesiętny na zwykły$ → ulamek-dziesietny": [
+    "Zamieniam ułamek dziesiętny na zwykły"
   ],
   "^Zapisujemy podstawę jako 1 \\+ 1\\/aₙ$ → e": [
     "Zapisujemy podstawę jako # + #/aₙ"

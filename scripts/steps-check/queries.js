@@ -12,6 +12,12 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] wykład AIE (Matematyka, granice ciągów i funkcji) — każdy przykład z wykładu, który apka rozwiązuje
+    'lim n→∞ 1/(n^2+7)', 'lim n→∞ -2/(n+sqrt(n+1))', 'lim n→∞ sqrt(3)/(n^3+n^5)', 'lim n→∞ (n+5)/(2n+3)', 'lim n→∞ (sqrt(n+7)-sqrt(n+1))',
+    'lim n→∞ (sqrt(n^2+9n)-sqrt(n^2+n))', 'lim n→∞ (1+1/n)^(n+1)', 'lim n→∞ (1+1/n^2)^(n^2)', 'lim n→∞ (1+5/n)^n', 'lim n→∞ (1-π/n)^n',
+    'lim n→∞ (1-2/sqrt(3n^2+5))^(sqrt(3n^2+5))', 'lim n→∞ 1000000(1+0.06/n)^n', 'lim n→∞ ((2n+3)/(2n+11))^n', 'lim n→∞ ((n^2+3n+2)/(n^2+n+1))^(n+3)',
+    'lim x→∞ (2x^2+x+3)/(x^2+3x+5)', 'lim x→∞ (1+1/x)^(2x)', 'lim x→∞ sqrt(x^2+1)/x', 'lim x→-∞ sqrt(x^2+1)/x', 'lim x→-∞ (sqrt(x^2+4x)+x)',
+    'lim x→2 (x^2-4)/(x^2-5x+6)', 'lim x→9 (sqrt(x-5)-2)/(x-9)', 'lim x→-∞ 5/x',
     // [EN] paczka B: Gauss i podstawienie t
     'rozwiąż x + y + z = 6, x - y + z = 2, x + y - z = 0', 'rozwiąż 2x + y - z = 8, -3x - y + 2z = -11, -2x + y + 2z = -3', 'rozwiąż y+z=3, x+z=2, x+y=1',
     'rozwiąż 4^x - 3*2^x + 2 = 0', 'rozwiąż 4^x + 2^x - 6 = 0', 'rozwiąż 2^(x+1) + 2^x = 12', 'rozwiąż 9^x - 4*3^x + 3 = 0',

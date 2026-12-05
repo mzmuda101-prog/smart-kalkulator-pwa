@@ -15,6 +15,10 @@
             level: 'Studia: analiza matematyczna, granice ciągów',
             more: [
                 'Skąd ta liczba: z procentu składanego. Wkładamy 1 zł na 100% rocznie. Gdy odsetki dopisuje się raz na rok, po roku jest 2 zł. Gdy dwa razy, po pół roku dochodzi połowa, potem połowa od większej kwoty: $\\left(1+\\frac{1}{2}\\right)^{2}=2{,}25$. Przy $n$ dopisaniach mamy $\\left(1+\\frac{1}{n}\\right)^{n}$, a im częściej, tym bliżej jest liczba $e$, której ta kwota nigdy nie przekroczy.',
+                'Skąd wiadomo, że ta granica w ogóle istnieje: ciąg $a_{n}=\\left(1+\\frac{1}{n}\\right)^{n}$ rośnie, a ciąg $b_{n}=\\left(1+\\frac{1}{n}\\right)^{n+1}$ maleje (oba fakty wynikają z nierówności między średnią geometryczną a arytmetyczną). '
+                    + 'Do tego $a_{n}<b_{n}$, więc $2=a_{1}<a_{2}<\\dots<a_{n}<b_{n}<\\dots<b_{1}=4$. Ciąg rosnący i ograniczony ma skończoną granicę (twierdzenie o ciągu monotonicznym i ograniczonym). Tę granicę nazywamy $e$, a $b_{n}=a_{n}\\left(1+\\frac{1}{n}\\right)$ dąży do $e\\cdot 1=e$.',
+                'Lokata z wykładu: 1 000 000 zł na 6% rocznie. Kapitalizacja raz w roku daje 1 060 000 zł, co pół roku 1 060 900 zł, co miesiąc około 1 061 677,81 zł, codziennie około 1 061 831,31 zł. '
+                    + 'Przy kapitalizacji ciągłej $\\lim_{n\\to\\infty}K\\left(1+\\frac{p}{n}\\right)^{n}=Ke^{p}$, czyli $1\\,000\\,000\\cdot e^{0{,}06}\\approx 1\\,061\\,836{,}55$ zł. Więcej się nie da, choćby odsetki dopisywano co sekundę.',
                 'Liczba $e\\approx 2{,}71828$ to granica $\\left(1+\\frac{1}{n}\\right)^{n}$ przy $n\\to\\infty$. Tak się ją często definiuje.',
                 'Dla $n=10$ wychodzi około 2,594, dla $n=100$ około 2,705, a dla $n=1000$ około 2,717. Wartości rosną i zbliżają się do $e$.',
                 'Dlaczego nie 1? Podstawa jest tylko trochę większa (albo mniejsza) od 1, ale podnosimy ją do coraz większej potęgi. '
@@ -152,13 +156,14 @@
         },
         nieoznaczone: {
             name: 'Symbol nieoznaczony',
-            tex: '\\left[\\frac{0}{0}\\right],\\ \\left[\\frac{\\infty}{\\infty}\\right],\\ \\left[\\infty-\\infty\\right],\\ \\left[0\\cdot\\infty\\right],\\ \\left[1^{\\infty}\\right]',
+            tex: '\\left[\\frac{0}{0}\\right],\\ \\left[\\frac{\\infty}{\\infty}\\right],\\ \\left[\\infty-\\infty\\right],\\ \\left[0\\cdot\\infty\\right],\\ \\left[1^{\\infty}\\right],\\ \\left[\\infty^{0}\\right],\\ \\left[0^{0}\\right]',
             why: 'Nawias kwadratowy pokazuje, co wychodzi po wstawieniu. To nie jest liczba: wynik może być dowolny, więc najpierw przekształcamy wyrażenie.',
             level: 'Liceum (rozszerzenie) i studia: granice',
             more: [
                 'Wszystkie trzy dają $\\left[\\frac{0}{0}\\right]$ przy $x\\to 0^{+}$, a wyniki są różne: $\\frac{x}{x}\\to 1$, $\\frac{x^{2}}{x}\\to 0$, $\\frac{x}{x^{2}}\\to+\\infty$.',
                 'Nieoznaczone nie są np. $\\left[\\frac{1}{0^{+}}\\right]=+\\infty$ i $\\left[\\frac{5}{\\infty}\\right]=0$: tu wynik od razu wiadomo.',
                 '$\\left[1^{\\infty}\\right]$ też jest nieoznaczony: podstawa bliska 1, ale wykładnik ogromny. Pomaga wzór na $e$.',
+                'Razem jest ich siedem. Trzy potęgowe, $\\left[1^{\\infty}\\right]$, $\\left[\\infty^{0}\\right]$ i $\\left[0^{0}\\right]$, sprowadzamy do pozostałych przez $f^{g}=e^{g\\ln f}$: wykładnik $g\\ln f$ daje wtedy $\\left[\\infty\\cdot 0\\right]$. Na przykład $\\left(x^{x}\\right)$ przy $x\\to 0^{+}$ to $\\left[0^{0}\\right]$, a granica wynosi 1.',
             ],
         },
         delta: {
@@ -983,6 +988,28 @@
                 'Skąd wzór: gdy $f$ jest bardzo blisko $A$, a $g$ bardzo blisko $B$, to $f\\cdot g$ jest bardzo blisko $A\\cdot B$. Na przykład $3{,}99\\cdot 2{,}01\\approx 8{,}02$, czyli blisko $4\\cdot 2$.',
             ],
         },
+        'ulamek-dziesietny': {
+            name: 'Ułamek dziesiętny jako zwykły',
+            tex: '0{,}06=\\frac{6}{100}=\\frac{3}{50}',
+            why: 'Ułamek dziesiętny zapisujemy jako ułamek zwykły o mianowniku 10, 100, 1000… i skracamy. Wartość się nie zmienia, a dalej łatwiej liczyć dokładnie.',
+            level: 'Szkoła podstawowa i liceum: ułamki',
+            more: [
+                'Przykład: $0{,}25=\\frac{25}{100}=\\frac{1}{4}$, bo licznik i mianownik dzielimy przez 25.',
+                'Skąd wzór: cyfry po przecinku to setne, tysięczne… Dwie cyfry po przecinku oznaczają setne części, więc $0{,}06$ to sześć setnych, czyli $\\frac{6}{100}$.',
+            ],
+        },
+        'granica-ilorazu': {
+            name: 'Granica ilorazu',
+            tex: '\\lim\\frac{f}{g}=\\frac{\\lim f}{\\lim g}\\quad\\text{gdy}\\ \\lim g\\neq 0',
+            why: 'Gdy licznik i mianownik mają skończone granice, a granica mianownika nie jest zerem, granica ułamka to iloraz granic. Dlatego po skróceniu najwyższej potęgi wolno wstawić 0 za każde $\\frac{c}{n}$ i podzielić.',
+            level: 'Liceum (rozszerzenie) i studia: granice ciągów i funkcji (twierdzenie o arytmetyce granic)',
+            more: [
+                'Przykład z wykładu: $\\frac{n+5}{2n+3}=\\frac{1+\\frac{5}{n}}{2+\\frac{3}{n}}$. Licznik dąży do $1$, mianownik do $2\\neq 0$, więc granica to $\\frac{1}{2}$.',
+                'Uwaga: bez skrócenia nie wolno. W $\\frac{n+5}{2n+3}$ licznik i mianownik dążą do $\\infty$, a $\\frac{\\infty}{\\infty}$ to symbol nieoznaczony, nie liczba. Tak samo gdy granica mianownika to 0: wtedy patrzymy na znak, np. $\\left[\\frac{1}{0^{+}}\\right]=+\\infty$.',
+                'Twierdzenie o arytmetyce granic ma cztery części: granica sumy, różnicy, iloczynu i ilorazu. Wszystkie wymagają, żeby ciągi były zbieżne, czyli miały skończone granice, a iloraz dodatkowo, żeby granica mianownika nie była zerem.',
+                'Skąd wzór: gdy $f$ jest bardzo blisko $A$, a $g$ bardzo blisko $B\\neq 0$, to $\\frac{f}{g}$ jest bardzo blisko $\\frac{A}{B}$. Na przykład $\\frac{0{,}99}{2{,}01}\\approx 0{,}49$, czyli blisko $\\frac{1}{2}$. Przy $B=0$ dzielenie przez liczby bliskie zera może dać cokolwiek, dlatego ten przypadek jest wyłączony.',
+            ],
+        },
         'ciaglosc-logarytmu': {
             name: 'Granica logarytmu',
             tex: '\\lim\\log_{a}f(x)=\\log_{a}\\left(\\lim f(x)\\right)\\quad\\text{gdy}\\ \\lim f(x)>0',
@@ -1349,7 +1376,9 @@
         'skracanie-czynnika-w-granicy': ['granice', 'lr', ['skracanie w granicy', 'zero przez zero', 'wspólny czynnik', 'x różne od a'], 'lim x→4 (x^2-6x+8)/(3x^2-10x-8)', '1/7', ['nieoznaczone', 'granica-ciaglosc', 'skladanie-rozkladu', 'wylaczanie-przed-nawias']],
         'granica-jednostronna': ['granice', 'lr', ['granica jednostronna', 'z prawej', 'z lewej', 'zero plus', 'jeden przez zero'], 'lim x→0+ 1/x', '+∞', ['nieoznaczone', 'granice-podstawowe']],
         'granica-sumy': ['granice', 'lr', ['granica sumy', 'granica różnicy', 'suma granic', 'rozbijanie na części'], 'lim n→∞ (sqrt(n^2+9n)-2sqrt(n^2+1)+sqrt(n^2+5n))', '7', ['sprzezenie', 'nieoznaczone', 'granice-podstawowe']],
-        'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'e', 'granice-podstawowe']],
+        'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'granica-ilorazu', 'e', 'granice-podstawowe']],
+        'ulamek-dziesietny': ['wyrazenia', 'lp', ['ułamek dziesiętny', 'zamiana na ułamek zwykły', 'procent na ułamek'], 'lim n→∞ 1000000(1+0.06/n)^n', '1000000e^(3/50)', ['skracanie-ulamka', 'e']],
+        'granica-ilorazu': ['granice', 'lr', ['granica ilorazu', 'iloraz granic', 'dzielenie granic', 'arytmetyka granic', 'twierdzenie o arytmetyce granic'], 'lim n→∞ (n+5)/(2n+3)', '1/2', ['granica-sumy', 'granica-iloczynu', 'granica-najwyzsza-potega']],
         'ciaglosc-logarytmu': ['granice', 'lr', ['granica logarytmu', 'logarytm jest ciągły', 'logarytm z granicy'], 'lim n→∞ (log_2(8n+1)-log_2(n+6))', '3', ['granica-ciaglosc', 'definicja-logarytmu', 'granice-podstawowe']],
         'sprawdzenie-calki': ['calki', 'st', ['sprawdzenie całki', 'pochodna wyniku', 'funkcja pierwotna'], 'całka x^2', 'x³/3 + C', ['calka-potegi', 'pochodna-potegi', 'sprawdzenie']],
         'liniowosc-pochodnej': ['pochodne', 'lr', ['stała przed pochodną', 'pochodna sumy', 'liczba przy funkcji', 'różniczkowanie'], 'pochodna 5x^3', 'f′(x) = 15x²', ['pochodna-potegi', 'tablica-pochodnych', 'liniowosc-calki']],
@@ -1439,7 +1468,8 @@
         { re: /^(Wyłączamy .+ przed nawias|Skracamy .+)$/, id: 'granica-najwyzsza-potega', when: atInf }, // [EN] w ±∞; „Skracamy (x − a)” z punktu niżej
         { re: /^Wyłączamy potęgę z każdego wyrazu$/, id: 'granica-najwyzsza-potega' }, // [EN] podkrok przeniesiony z ↳ w js/step-focus.js
         { re: /^Skracamy \(.+\)[²³⁴⁵⁶⁷⁸⁹]?$/, id: 'skracanie-czynnika-w-granicy', when: s => !atInf(s), here: s => 'czynnik = ' + s.label.replace(/^Skracamy /, '') },
-        { re: /^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → ∞)$/, id: 'granice-podstawowe' },
+        { re: /^Zamieniam ułamek dziesiętny na zwykły$/, id: 'ulamek-dziesietny' },
+        { re: /^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → −?∞)$/, id: 'granice-podstawowe' },
         { re: /^Podstawiamy t = √[a-z]$/, id: 'podstawienie-t' }, // [EN] granica z √x: zamiana zmiennej (wariant rozkładu)
         { re: /^Podstawiamy [a-z] = /, id: 'granica-ciaglosc', when: s => /^lim\(/.test(s.math), here: s => 'a = ' + s.label.replace(/^Podstawiamy [a-z] = /, '') },
         { re: /^Granica jednostronna .+[⁺⁻]$/, id: 'granica-jednostronna' },
