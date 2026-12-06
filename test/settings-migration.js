@@ -135,9 +135,24 @@ function reload(stored) {
     check('świadomy tryb tekstowy po migracji V3 zostaje', r.settings.calcTextWhileEditing, true);
 }
 
+// v1.07.87: domyślnie tryb hybrydowy (scannerAuto=false); stare true migrujemy raz do false, opt-in zostaje.
+{
+    const r = reload(null);
+    check('świeża instalacja: scannerAuto OFF (tryb hybrydowy)', r.settings.scannerAuto, false);
+}
+{
+    const r = reload({ scannerAuto: true, calcTextWhileEditingDefaultV3: true, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
+    check('stary zapis scannerAuto=true: cofnięty do OFF (hybryda)', r.settings.scannerAuto, false);
+    check('stary zapis: znacznik scannerAutoDefaultV2', r.saved && r.saved.scannerAutoDefaultV2, true);
+}
+{
+    const r = reload({ scannerAuto: true, scannerAutoDefaultV2: true, calcTextWhileEditingDefaultV3: true, standardLiveHintDefaultV2: true, suggestOnEmptyDefaultV2: true, notepadSumUnitDefaultV2: true });
+    check('świadome włączenie „Łap sam” po migracji zostaje ON', r.settings.scannerAuto, true);
+}
+
 if (failed) {
     console.error('❌ settings-migration: ' + failed + ' błędów');
     process.exit(1);
 }
-console.log('✅ settings-migration: 29 asercji OK');
+console.log('✅ settings-migration: 33 asercji OK');
 process.exit(0); // [EN] atrapa fetch/timerów trzyma event-loop przy życiu

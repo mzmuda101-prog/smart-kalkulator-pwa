@@ -28,7 +28,10 @@ test.describe('aparat na żywo', () => {
     await page.addInitScript(() => {
       const md = navigator.mediaDevices, orig = md.getUserMedia.bind(md);
       window.__streams = [];
-      // „Łap sam” czyta tylko przy gotowym modelu: w testach model jest „gotowy”, chyba że test ustawi __modelNotReady
+      // „Łap sam” jest opcjonalne w ⚙️ (domyślnie tryb hybrydowy): w tym bloku włączamy je jawnie dla testów trybu auto
+      if (!localStorage.getItem('matm0_settings')) {
+        localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
+      }
       let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: !window.__modelNotReady }); } models = x; } });
       md.getUserMedia = async (c) => { const s = await orig(c); window.__streams.push(s); return s; };
     });
@@ -41,7 +44,7 @@ test.describe('aparat na żywo', () => {
   }
 
   test('podgląd gra, ramka jest na scenie, ścieżka żywa; Escape zatrzymuje ścieżki', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false }))); // testuje domyślną ramkę 80%×25%, zanim „Łap sam” dociągnie ją do wzoru
+    await page.addInitScript(() => { window.__modelNotReady = true; }); // testuje domyślną ramkę 80%×25%, zanim celownik dociągnie ją do wzoru
     const { dlg } = await openCamera(page);
     const v = page.locator('.scanner-stage video');
     await expect(v).toBeVisible();
@@ -149,15 +152,17 @@ test.describe('aparat na żywo', () => {
     expect(s.blur).toBeLessThanOrEqual(2);
   });
 
-  test('łap sam wyłączone: brak krzyżyka, ramka domyślna, „Zrób” działa jak dziś', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false })));
+  test('tryb hybrydowy (domyślny, „Łap sam” wyłączone): krzyżyk + celownik dociąga ramkę, ZERO auto-OCR; dopiero „Zrób” czyta raz', async ({ page }, testInfo) => {
+    await page.addInitScript(() => { localStorage.removeItem('matm0_settings'); }); // czysta instalacja = domyślna hybryda (scannerAuto=false)
     await openCamera(page);
-    await expect(page.locator('.scanner-cross')).toBeHidden();
-    await page.waitForTimeout(3000);
-    const stage = await page.locator('.scanner-stage').boundingBox(), f = await page.locator('.scanner-frame').boundingBox();
-    expect(Math.abs(f.width / stage.width - 0.8)).toBeLessThan(0.02);
-    expect(Math.abs(f.height / stage.height - 0.25)).toBeLessThan(0.02);
+    await expect(page.locator('.scanner-cross')).toBeVisible();
     await page.evaluate(() => { window.__read = 0; MATM0_OCR.read = async () => { window.__read++; return { latex: '', expr: '', ms: 1 }; }; });
+    await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => window.__read)).toBe(0); // brak auto-OCR w tle
+    if (testInfo.project.name === 'desktop') {
+      // w desktopie wzór mieści się w kadrze — celownik WASM dociąga ramkę bez uruchamiania OCR
+      expect((await page.evaluate(() => MATM0_SCANNER._frame())).w).toBeLessThan(0.65);
+    }
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__read)).toBe(1);
   });
@@ -434,6 +439,7 @@ test.describe('podgląd kryje scenę', () => {
   test('łap sam: za mały wzór pokazuje „Podejdź bliżej”, nie czyta, „Zrób” działa; zbliżenie łapie od nowa', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
     await page.addInitScript(() => {
+      localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
       let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
       window.__boxH = 14; // < SMALL_H (28 px)
       window.__boxW = 120;
@@ -471,6 +477,7 @@ test.describe('podgląd kryje scenę', () => {
   test('łap sam: zmiana rozmiaru wzoru przy powolnym ruchu odblokowuje ramkę (fix nagrania 2026-12-01)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
     await page.addInitScript(() => {
+      localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
       let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
       window.__boxW = 150; window.__boxH = 44; window.__shift = 0;
       navigator.mediaDevices.getUserMedia = async () => {
@@ -605,6 +612,7 @@ test.describe('podgląd kryje scenę', () => {
   test('animacje skanera: .is-reading podczas odczytu, krzyżyk gaśnie przy karcie, tło ramki nie mruga przy .is-caught', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
     await page.addInitScript(() => {
+      localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
       let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
       navigator.mediaDevices.getUserMedia = async () => {
         const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
@@ -638,6 +646,7 @@ test.describe('podgląd kryje scenę', () => {
   test('płynna szerokość .scanner-hint sprząta inline width, a reduced-motion wyłącza animacje skanera', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
     await page.addInitScript(() => {
+      localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
       let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
       window.__mode = 'small';
       navigator.mediaDevices.getUserMedia = async () => {
@@ -685,6 +694,7 @@ test.describe('aparat Androida (atrapa)', () => {
       g.fillRect((210 + dx) * k, 179 * k, 220 * k, 2 * k);
       return c;
     };
+    if (opt.auto) localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
     let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: !!opt.auto }); } models = x; } });
     navigator.mediaDevices.getUserMedia = async () => {
       const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
@@ -775,5 +785,21 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 6000 });
     await page.waitForTimeout(3500); // dawniej prośba szła co 3 s
     expect(await page.evaluate(() => window.__applied.length)).toBe(0);
+  });
+
+  // v1.07.87: wieloobiektywowy iPhone (zoom=0.5–10) startuje na 1,5× (główny obiektyw bez makro), przycisk przełącza 1,5× → 2× → 1×
+  test('zoom aparatu (0.5–10): startuje na 1,5× i przełącza 1,5× → 2× → 1×', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { caps: { zoom: { min: 0.5, max: 10 } } });
+    await openScanner(page);
+    const zbtn = page.locator('.scanner-zoom');
+    await expect(zbtn).toBeVisible();
+    await expect(zbtn).toHaveText('1,5×');
+    await expect.poll(() => page.evaluate(() => window.__applied.map((c) => c.advanced && c.advanced[0] && c.advanced[0].zoom))).toEqual([1.5]);
+    await zbtn.click();
+    await expect(zbtn).toHaveText('2×');
+    await zbtn.click();
+    await expect(zbtn).toHaveText('1×');
+    await expect.poll(() => page.evaluate(() => window.__applied.map((c) => c.advanced && c.advanced[0] && c.advanced[0].zoom))).toEqual([1.5, 2, 1]);
   });
 });

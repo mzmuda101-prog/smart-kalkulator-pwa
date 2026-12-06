@@ -61,7 +61,8 @@
                         defaultUnits: { speed: '__auto__', length: '__auto__', mass: '__auto__', volume: '__auto__',
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
-                        scannerAuto: true, // skaner: „Łap sam” (aparat sam łapie wzór pod krzyżykiem)
+                        scannerAuto: false, // skaner: „Łap sam” (bez klikania spustu; domyślnie wyłączone od v1.07.87 — tryb hybrydowy)
+                        scannerAutoDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadFromStorage)
                         scannerHints: true, // skaner: obramowania wzorów przez ~1 s po pokazaniu strony
                         stepsMode: 'list', // kroki: 'list' | 'player' (odtwarzacz); nowe pole, bez migracji
                         stepDetails: 'collapsed', // kroki: szczegóły pod ⟪fragmentem⟫ zwinięte albo 'expanded' (przełącznik w widoku kroków)
@@ -363,6 +364,11 @@
                     if (typeof stObj.onlineQueries === 'boolean') STATE.settings.onlineQueries = stObj.onlineQueries;
                     if (typeof stObj.notepadFold === 'boolean') STATE.settings.notepadFold = stObj.notepadFold;
                     if (typeof stObj.scannerAuto === 'boolean') STATE.settings.scannerAuto = stObj.scannerAuto;
+                    // Migracja (v1.07.87): domyślnie tryb hybrydowy (lekki celownik + spust), „Łap sam” bez klikania opcjonalne w ⚙️.
+                    if (stObj.scannerAutoDefaultV2 !== true) {
+                        STATE.settings.scannerAuto = false;
+                        _settingsNeedMigrationSave = true;
+                    }
                     if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
                     if (stObj.stepDetails === 'collapsed' || stObj.stepDetails === 'expanded') STATE.settings.stepDetails = stObj.stepDetails;
                     if (stObj.stepsMode === 'list' || stObj.stepsMode === 'player') STATE.settings.stepsMode = stObj.stepsMode;
@@ -15587,7 +15593,7 @@
             settingScannerHints.addEventListener('change', function() { STATE.settings.scannerHints = settingScannerHints.checked; saveSettings(); });
         }
 
-        window.matm0ScannerAuto = function () { return !(STATE.settings && STATE.settings.scannerAuto === false); };
+        window.matm0ScannerAuto = function () { return !!(STATE.settings && STATE.settings.scannerAuto === true); };
         if (settingScannerAuto) {
             settingScannerAuto.checked = window.matm0ScannerAuto();
             settingScannerAuto.addEventListener('change', function() { STATE.settings.scannerAuto = settingScannerAuto.checked; saveSettings(); });
