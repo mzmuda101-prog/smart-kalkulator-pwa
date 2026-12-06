@@ -1194,6 +1194,18 @@
                 'Skąd nazwa: ułamek „skracamy”, bo licznik i mianownik stają się mniejsze, krótsze w zapisie.',
             ],
         },
+        'usuwanie-niewymiernosci': {
+            name: 'Usuwanie niewymierności z mianownika',
+            tex: '\\frac{a}{\\sqrt{b}}=\\frac{a\\sqrt{b}}{b}',
+            why: 'Mnożymy licznik i mianownik przez pierwiastek z mianownika. Wartość się nie zmienia, bo to mnożenie przez 1, a w mianowniku zostaje zwykła liczba: $\\sqrt{b}\\cdot\\sqrt{b}=b$.',
+            level: 'Liceum: pierwiastki',
+            more: [
+                'Przykład: $\\frac{12}{2\\sqrt{3}}=\\frac{12\\sqrt{3}}{2\\cdot 3}=\\frac{12\\sqrt{3}}{6}=2\\sqrt{3}$.',
+                'Wynik bez pierwiastka w mianowniku łatwiej porównać i oszacować: $2\\sqrt{3}\\approx 2\\cdot 1{,}73=3{,}46$.',
+                'Skąd wzór: $\\frac{a}{\\sqrt{b}}=\\frac{a}{\\sqrt{b}}\\cdot\\frac{\\sqrt{b}}{\\sqrt{b}}$, a $\\frac{\\sqrt{b}}{\\sqrt{b}}=1$.',
+                'Skąd nazwa: liczba niewymierna (tu pierwiastek) „znika” z mianownika.',
+            ],
+        },
         'dzielenie-z-reszta': {
             name: 'Dzielenie licznika przez mianownik',
             tex: '\\frac{P(x)}{Q(x)}=W(x)+\\frac{R(x)}{Q(x)}',
@@ -1466,6 +1478,7 @@
         'podstawienie-w-calce': ['calki', 'st', ['podstawienie', 'całka przez podstawienie', 'nowa zmienna', 'wracam do x'], 'całka (2x+1)^3', '(2x + 1)⁴/8 + C', ['pochodna-zlozona', 'liniowosc-calki', 'tablica-calek']],
         'kolejnosc-dzialan': ['liczby', 'lp', ['kolejność działań', 'nawias najpierw', 'potęga przed mnożeniem', 'mnożenie przed dodawaniem'], 'kroki 2 * (3 + 4)^2', '98', ['wspolny-mianownik', 'mnozenie-ulamkow']],
         'dzielenie-sumy': ['wyrazenia', 'lp', ['dzielenie sumy', 'rozbijanie ułamka', 'każdy wyraz licznika', 'licznik przez mianownik'], 'całka (x^2+1)/x', 'x²/2 + ln|x| + C', ['skracanie-ulamka', 'liniowosc-calki']],
+        'usuwanie-niewymiernosci': ['wyrazenia', 'lp', ['usuwanie niewymierności', 'niewymierność z mianownika', 'pierwiastek w mianowniku', 'wymiernianie'], 'lim n→∞ (sqrt(3n^2+17n)-sqrt(3n^2+5n))', '2√3', ['pierwiastek-iloczynu', 'sprzezenie', 'skracanie-ulamka']],
         'skracanie-ulamka': ['wyrazenia', 'lp', ['skracanie ułamka', 'skracanie wyrażenia', 'wspólny czynnik', 'dla x różnego od'], 'uprość (4x^2-1)/(2x-1)', '2x + 1 (dla x ≠ 1/2)', ['nwd-nww', 'roznica-kwadratow', 'skracanie-czynnika-w-granicy']],
         'dzielenie-z-reszta': ['calki', 'st', ['dzielenie wielomianów', 'całość i reszta', 'całka wymierna', 'stopień licznika'], 'całka x^3/(x^2-1)', 'x²/2 + (1/2)ln|x − 1| + (1/2)ln|x + 1| + C', ['ulamki-proste', 'schemat-hornera']],
         'pierwiastek-iloczynu': ['wyrazenia', 'lp', ['pierwiastek z iloczynu', 'wyłączanie spod pierwiastka', 'upraszczanie pierwiastka', 'pierwiastek z delty'], 'uprość √8', '2√2', ['delta', 'sprzezenie', 'pierwiastek-z-kwadratu']],
@@ -1643,6 +1656,38 @@
         'granice-podstawowe': {
             prościej: 'Liczba podzielona przez coś, co rośnie bez końca, jest coraz bliżej zera.',
             kiedyWolno: 'Gdy licznik zostaje stały (albo ograniczony), a mianownik rośnie bez końca.',
+        },
+        sprzezenie: {
+            prościej: 'Różnicę z pierwiastkiem mnożymy przez tę samą sumę (i dzielimy przez nią). Ze wzoru $(a-b)(a+b)=a^{2}-b^{2}$ pierwiastki podnoszą się do kwadratu i znikają.',
+            kiedyWolno: 'Zawsze, gdy sprzężenie nie jest zerem: mnożymy licznik i mianownik przez to samo, czyli przez 1. W granicy sprawdzamy, że sprzężenie nie dąży do 0.',
+            pytania: [
+                ['Co to jest sprzężenie?', 'To samo wyrażenie ze zmienionym znakiem w środku: dla $a-b$ sprzężenie to $a+b$, a dla $a+b$ to $a-b$.'],
+                ['Po co to robić?', 'Różnica dwóch dużych pierwiastków to symbol $\\infty-\\infty$. Po sprzężeniu w liczniku nie ma już pierwiastków, a w mianowniku jest suma, która niczego nie znosi.'],
+            ],
+        },
+        'pierwiastek-z-kwadratu': {
+            prościej: 'Pierwiastek z kwadratu to liczba bez minusa: $\\sqrt{x^{2}}=|x|$. Dla ujemnego $x$ to $-x$.',
+            kiedyWolno: 'Zawsze. Przy $x\\to-\\infty$ trzeba pamiętać, że $x$ jest ujemne, więc $|x|=-x$.',
+            pytania: [['Czemu nie po prostu x?', 'Bo pierwiastek nie daje liczby ujemnej. Dla $x=-3$ mamy $\\sqrt{(-3)^{2}}=\\sqrt{9}=3$, czyli $-x$, a nie $x$.']],
+        },
+        'pierwiastek-iloczynu': {
+            prościej: 'Pierwiastek z iloczynu to iloczyn pierwiastków, więc czynnik, który jest kwadratem, wychodzi przed pierwiastek.',
+            kiedyWolno: 'Gdy oba czynniki są nieujemne. Uwaga: z sumy tak nie wolno, $\\sqrt{a+b}\\neq\\sqrt{a}+\\sqrt{b}$.',
+            pytania: [['Czemu najpierw wyłączamy pod pierwiastkiem?', 'Bo wyciągać wolno tylko czynnik iloczynu. Najpierw zamieniamy sumę pod pierwiastkiem na iloczyn, potem kwadrat wychodzi na zewnątrz.']],
+        },
+        'usuwanie-niewymiernosci': {
+            prościej: 'Mnożymy licznik i mianownik przez pierwiastek z dołu. Na dole zostaje zwykła liczba, bo $\\sqrt{b}\\cdot\\sqrt{b}=b$.',
+            kiedyWolno: 'Zawsze: mnożymy przez $\\frac{\\sqrt{b}}{\\sqrt{b}}=1$, więc wartość się nie zmienia.',
+            pytania: [['Czy wynik z pierwiastkiem na dole byłby zły?', 'Nie, to ta sama liczba. Tak tylko przyjęło się zapisywać wynik, bo łatwiej go porównać.']],
+        },
+        'granica-sumy': {
+            prościej: 'Gdy każdy składnik ma skończoną granicę, granica sumy to suma tych granic.',
+            kiedyWolno: 'Tylko gdy granice składników istnieją i są skończone. Przy $\\infty-\\infty$ tak rozbić nie wolno, dlatego najpierw dobieramy składniki w pary.',
+            pytania: [['Czemu rozbijamy na pary?', 'Pojedynczy pierwiastek rośnie bez końca, ale para pierwiastków rosnących tak samo szybko ma skończoną granicę. Dopiero takie pary wolno dodać.']],
+        },
+        'kolejnosc-dzialan': {
+            prościej: 'Najpierw nawiasy i pierwiastki, potem potęgi, potem mnożenie i dzielenie, na końcu dodawanie i odejmowanie.',
+            kiedyWolno: 'Zawsze. Po wstawieniu liczby liczymy wyrażenie zwykłą kolejnością działań.',
         },
     };
     for (const [id, extra] of Object.entries(ASK)) if (FORMULAS[id]) Object.assign(FORMULAS[id], extra);

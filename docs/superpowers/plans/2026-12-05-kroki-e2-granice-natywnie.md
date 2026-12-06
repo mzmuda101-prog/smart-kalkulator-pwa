@@ -172,3 +172,47 @@ przechodzi do **E2d** — wymaga pierwiastka w rachunku dokładnym na drzewach.
 - [x] 2. Wtyczka `n-rozklad` z `cancelPlan`/`factorSteps`; tabelka Hornera w widoku.
 - [x] 3. Teksty Dopytaj; e2e „0/0 — rozkład albo de l'Hospital” na nowe nazwy podkroków.
 - [x] 4. Pełne testy, v1.07.84, commit, push, HANDOFF E2d.
+
+---
+
+# E2d — sprzężenie z pierwiastkami kwadratowymi natywnie (2026-12-06, v1.07.86)
+
+**Podział po przeglądzie `queries.js`** (~80 granic z pierwiastkami): E2d = **pierwiastki kwadratowe ze sprzężeniem**
+(~30 zadań). Do **E2e** przechodzą: ∛/∜ (G13, wzór $a^3-b^3$ z podpowiedzią mianownika), ∞/∞ z pierwiastkami (najwyższa
+potęga), pierwiastki zagnieżdżone ($\sqrt{n+\sqrt n}$), ilorazy różnic pierwiastków, $\frac{1}{\sqrt{P}-\sqrt{Q}}$, mnożnik
+z pierwiastkiem ($\sqrt{7-2x}(\dots)$), wynik nieskończony.
+
+## Decyzje E2d
+1. **Liczby z pierwiastkiem dokładnie:** w `solve-tree.js` rachunek $q\sqrt r$ (r bez kwadratów): `surdOf`, `surdEval`
+   (drzewo liczbowe → wartość albo null), `surdTree`. Wynik bierzemy z drzewa ostatniego kroku, nie z przewidywania.
+   `treeText` zna `sqrt` i `abs`.
+2. **∞ − ∞ w ±∞** (sposób „Sprzężenie”, szkoła, polecany, `zastępuje: ['Granica']`): para $A\pm B$ (A, B to $c\sqrt{P}$
+   albo wielomian), opcjonalny mnożnik-wielomian ($n(\sqrt{\dots}-\sqrt{\dots})$, 0·∞). Kroki: mnożymy przez sprzężenie →
+   wzór $a^2-b^2$ → pierwiastki znikają (podkroki) → wyłączamy $v^{2k}$ spod pierwiastków (podkroki) → [$x\to-\infty$:
+   $|x|=-x$] → wyłączamy $v^k$ przed nawias → skracamy → wyrazy z $v$ na dole dążą do 0 → liczymy (usuwanie niewymierności).
+   Stały licznik nad rosnącym mianownikiem → od razu 0.
+3. **$x\to-\infty$ przez wartość bezwzględną** (jak w szkole): $\sqrt{x^2(\dots)}=|x|\sqrt{\dots}$ to tożsamość (sprawdza się
+   na liczbach i w SymPy), a $|x|=-x$ to osobny krok pod granicą. Odrzucone: podstawienie $x=-t$ (litera t poza SymPy).
+4. **G1 (pary):** trzy i więcej składników, jeden z mnożnikiem m (np. $-2n$, $-2\sqrt{n^2+1}$), m pozostałych z przeciwnym
+   znakiem → rozbijamy na m par, granica sumy = suma granic (gdy każda para ma granicę skończoną; inaczej adapter),
+   każda para liczona w „Pokaż, jak”. Sprzężenia całości przy trzech składnikach nie robimy (było 15 kroków).
+5. **0/0 w punkcie:** licznik i/lub mianownik to $c\sqrt{P}\pm$ wielomian (jeden pierwiastek na stronę), druga strona
+   wielomian albo też taki dwumian (podwójne sprzężenie). Kroki: mnożymy przez sprzężenie (jedno albo oba) → wzór
+   $a^2-b^2$ → pierwiastki znikają → wyłączamy $(x-a)$ (wspólny `splitLin` z „Wspólnego mianownika”) → skracamy →
+   wstawiamy $x=a$ → liczymy.
+6. **Nowa reguła** `usuwanie-niewymiernosci`; teksty Dopytaj dla `sprzezenie`, `pierwiastek-z-kwadratu`,
+   `pierwiastek-iloczynu`, `granica-sumy`, `usuwanie-niewymiernosci`.
+
+## Tasks E2d
+- [x] 1. `solve-tree`: `sqrt`/`abs` w `treeText`, konstruktory, rachunek $q\sqrt r$ + testy jednostkowe.
+- [x] 2. Wtyczka „Sprzężenie” ∞ − ∞ (para, mnożnik, ±∞) i G1 (pary).
+- [x] 3. 0/0 w punkcie (jedno i podwójne sprzężenie); `splitLin` wspólny.
+- [x] 4. Reguła i teksty Dopytaj; bramki (`MIN_NATYWNE` w górę, `MAX_BEZ_LICZB` w dół).
+- [x] 5. Pełne testy, v1.07.86, commit, push, HANDOFF E2e.
+
+## Zrobione poza planem (E2d)
+- G1 z wielomianem ($\sqrt{n^2+7n}+\sqrt{n^2+3n}-2n$) zostaje adapterowi: stary sposób ma tam wariant „Sprzężenie całości”
+  (podwójne sprzężenie), którego natywnie jeszcze nie ma — do E2e. Pary z pierwiastkiem ($-2\sqrt{n^2+1}$) są natywne.
+- Wariant G8 (podstawienie $t=\sqrt{x+c}$) nie zrobiony — do E2e.
+- SymPy (`check.py`): $x(\dots)$ to iloczyn zmiennej i nawiasu, a nie funkcja $x$ (lark czytał to jako funkcję).
+- Zasięg: 100 zadań natywnie (było 73); braki „na liczbach” w granicach 354 (było 420).

@@ -381,21 +381,30 @@
         : n.k === 'neg' ? termsOf(n.a, -s) : [{ s, n }];
 
     /** rozpoznanie granicy wymiernej @param {{zadanie: string, tytuł: string}} task */
-    function analyzeRat(task) {
+    /** wspólny początek analizy granicy: zmienna, cel (±∞ albo liczba wymierna), drzewo, węzeł lim @param {{zadanie: string, tytuł: string}} task @returns {any} */
+    function headOf(task) {
         if (task.tytuł !== 'Granica' || !LIM()) return null;
         const d = LIM().detect(task.zadanie);
         if (!d || d.target.side) return null;
-        const t = T(), c = C(), v = d.v, atInf = d.target.at === 'inf' || d.target.at === '-inf';
+        const t = T(), v = d.v, atInf = d.target.at === 'inf' || d.target.at === '-inf';
         let tree, a = null;
         try {
             tree = t.parse(d.src);
             if (!atInf) { const p = t.polyOf(t.parse(String(d.target.src != null ? d.target.src : d.target.at)), 'ζ'); a = p && t.deg(p) <= 0 ? p[0] : null; }
         } catch { return null; }
         if (!tree || (!atInf && !a)) return null;
+        const x = { v, atInf, t: atInf ? d.target.at : a, src: atInf ? undefined : String(d.target.src != null ? d.target.src : d.target.at), a, tree, X: null };
+        x.X = t.lim(v, x.t, tree, x.src);
+        return x;
+    }
+    /** rozpoznanie granicy wymiernej @param {{zadanie: string, tytuł: string}} task */
+    function analyzeRat(task) {
+        const h = headOf(task);
+        if (!h) return null;
+        const t = T(), c = C(), { v, atInf, a, tree } = h;
         const F = t.ratOf(tree, v);
         if (!F || t.deg(F.Q) < 0) return null;
-        const x = /** @type {any} */ ({ v, atInf, t: atInf ? d.target.at : a, src: atInf ? undefined : String(d.target.src != null ? d.target.src : d.target.at), a, tree, P: F.P, Q: F.Q });
-        x.X = t.lim(v, x.t, tree, x.src);
+        const x = Object.assign(h, { P: F.P, Q: F.Q });
         const L = ratLimit(F.P, F.Q, x);
         if (!L) return null;
         x.L = L;
@@ -426,6 +435,23 @@
     }
     const tgtTex = (/** @type {any} */ x) => x.atInf ? TGT(x.t) : x.src && !/\//.test(x.src) ? x.src.replace('.', '{,}') : texR(x.a);
     const tex = (/** @type {any} */ n) => g.MATM0_TEX.treeToLatex(n);
+    /** nawias (x − a) @param {any} x */
+    const linOf = (x) => T().polyTree([C().neg(x.a), C().ONE], x.v);
+    /** (x − a)^m @param {any} x @param {number} m */
+    const linPow = (x, m) => m === 1 ? linOf(x) : T().pow(linOf(x), T().N(m));
+    /**
+     * wyłączenie (x − a)^m z wielomianu (podkrok „Dzielimy przez (x − a)”, gdy zapis się zmienia): {tree, m, rest, jak}
+     * @param {any} x @param {any[]} p @param {any} tree @param {string} gdzie @param {number} etap
+     */
+    function splitLin(x, p, tree, gdzie, etap) {
+        const t = T(), c = C(), v = x.v, lin = linOf(x);
+        const [m, rest] = t.pMult(p, x.a);
+        if (!m) return { tree: cl(tree), m: 0, rest: cl(tree), jak: [] };
+        const restT = t.polyTree(rest, v), po = t.deg(rest) === 0 && c.eq(rest[0], c.ONE) ? linPow(x, m) : t.mul(linPow(x, m), restT);
+        if (t.treeText(po) === t.treeText(tree)) return { tree: po, m, rest: restT, jak: [] }; // już jest (x − a)
+        return { tree: po, m, rest: restT, jak: [{ etap, co: 'Dzielimy przez $' + tex(lin) + '$ ' + gdzie, przed: W(tree), po: W(po), relacja: '=', reguła: 'schemat-hornera',
+            dlaczego: 'Dla $' + v + '=' + tgtTex(x) + '$ wyrażenie jest zerem, więc dzieli się przez $' + tex(lin) + '$ bez reszty' + (m > 1 ? ' (tu ' + m + ' razy)' : '') + '.' }] };
+    }
     /** krok-diagnoza: jaki symbol wychodzi @param {any} b @param {any} x */
     function ratTypeStep(b, x) {
         const v = x.v, t = T(), c = C();
@@ -663,16 +689,8 @@
                 if (x.atInf) {
                     divideByTop(b, { cur: po1, wrap: (e) => e, pre: [], num: { P: NP }, den: { P: DP, F: dens.length > 1 ? dens.map((d) => ({ p: d.P, e: 1, tree: d.tree })) : null }, v, t: x.t, L: x.L, etap: 2, co: 'granica' });
                 } else {
-                    const a = x.a, lin = t.polyTree([c.neg(a), c.ONE], v);
-                    const lp = (/** @type {number} */ m) => m === 1 ? cl(lin) : t.pow(cl(lin), t.N(m));
-                    const split = (/** @type {any[]} */ p, /** @type {any} */ tree, /** @type {string} */ gdzie) => {
-                        const [m, rest] = t.pMult(p, a);
-                        if (!m) return { tree: cl(tree), m: 0, rest: cl(tree), jak: [] };
-                        const restT = t.polyTree(rest, v), po = t.deg(rest) === 0 && c.eq(rest[0], c.ONE) ? lp(m) : t.mul(lp(m), restT);
-                        if (t.treeText(po) === t.treeText(tree)) return { tree: po, m, rest: restT, jak: [] }; // już jest (x − a)
-                        return { tree: po, m, rest: restT, jak: [{ etap: 2, co: 'Dzielimy przez $' + tex(lin) + '$ ' + gdzie, przed: W(tree), po: W(po), relacja: '=', reguła: 'schemat-hornera',
-                            dlaczego: 'Dla $' + v + '=' + tgtTex(x) + '$ wyrażenie jest zerem, więc dzieli się przez $' + tex(lin) + '$ bez reszty' + (m > 1 ? ' (tu ' + m + ' razy)' : '') + '.' }] };
-                    };
+                    const lin = linOf(x), lp = (/** @type {number} */ m) => linPow(x, m);
+                    const split = (/** @type {any[]} */ p, /** @type {any} */ tree, /** @type {string} */ gdzie) => splitLin(x, p, tree, gdzie, 2);
                     const top = split(NP, t.polyTree(NP, v), 'w liczniku');
                     const bots = dens.map((d) => split(d.P, d.tree, 'w mianowniku'));
                     const mD = bots.reduce((s, q) => s + q.m, 0);
@@ -696,8 +714,398 @@
     ];
     RAT_METHODS.forEach((m) => REG().register(m));
 
+    // ── E2d: sprzężenie z pierwiastkami kwadratowymi — ∞ − ∞ w ±∞ (para, mnożnik, pary G1) i 0/0 w punkcie (plan E2d) ──
+    // Kawałek sumy to c·√P albo wielomian L; para A ± B mnożona przez sprzężenie A ∓ B daje A² − B² bez pierwiastków.
 
-    const API = { METHODS, RAT_METHODS, analyze, analyzeRat, frac, simplify, termsOver, TGT };
+    /** @param {any} n @returns {boolean} */
+    const hasSqrt = (n) => !!n && typeof n === 'object' && (n.k === 'sqrt' || hasSqrt(n.a) || hasSqrt(n.b));
+    /** iloczyn bez kropki: 2n√…, (…)(…) @param {any} a @param {any} b */
+    const imp = (a, b) => Object.assign(T().mul(a, b), { implicit: true });
+    /** −x bez podwójnego minusa @param {any} a */
+    const negT = (a) => a.k === 'neg' ? a.a : T().neg(a);
+    /** suma ze znakami: [{s, t}] → a − b + c (minus z drzewa przechodzi na znak) @param {{s: number, t: any}[]} xs */
+    function sumOf(xs) {
+        const t = T();
+        /** @type {any} */ let out = null;
+        for (let { s, t: u } of xs) {
+            if (u.k === 'neg') { s = -s; u = u.a; }
+            out = !out ? (s < 0 ? t.neg(u) : u) : s < 0 ? t.sub(out, u) : t.add(out, u);
+        }
+        return out;
+    }
+    /** kawałek sumy: c·√P albo wielomian @param {{s: number, n: any}} q @param {string} v @returns {any} */
+    function pieceOf(q, v) {
+        const t = T(), c = C(), n = q.n;
+        const rt = n.k === 'sqrt' ? { c: c.ONE, rad: n.a } : n.k === 'mul' && n.a.k === 'num' && n.b.k === 'sqrt' ? { c: n.a.v, rad: n.b.a } : null;
+        if (rt) { const P = t.polyOf(rt.rad, v); return P && t.deg(P) >= 1 ? { s: q.s, root: true, c: rt.c, P, rad: rt.rad } : null; }
+        const L = t.polyOf(n, v);
+        return L ? { s: q.s, root: false, L, tree: n } : null;
+    }
+    /** kawałki sumy; wielomiany złączone w jeden (w miejscu pierwszego, znak z pierwszego) @param {any} n @param {string} v @returns {any[]|null} */
+    function piecesOf(n, v) {
+        const t = T(), c = C(), out = [];
+        /** @type {any} */ let poly = null, many = false;
+        for (const q of termsOf(n)) {
+            const p = pieceOf(q, v);
+            if (!p) return null;
+            if (p.root) { out.push(p); continue; }
+            if (!poly) { poly = Object.assign({}, p, { L: c.ONE && t.pScale(p.L, c.ONE) }); out.push(poly); continue; }
+            many = true;
+            poly.L = t.pAdd(poly.L, t.pScale(p.L, c.R(p.s * poly.s)));
+        }
+        if (poly && many) { if (t.deg(poly.L) < 0) return null; poly.tree = t.polyTree(poly.L, v); }
+        return out;
+    }
+    /** para A + sg·B (A z plusem) @param {any} p @param {any} q */
+    const mkPair = (p, q) => p.s > 0 ? { A: p, B: q, sg: q.s } : q.s > 0 ? { A: q, B: p, sg: p.s } : null;
+    /** kawałek bez znaku jako drzewo @param {any} p */
+    const pieceT = (p) => p.root ? (C().eq(p.c, C().ONE) ? T().sqrt(cl(p.rad)) : imp(T().N(p.c), T().sqrt(cl(p.rad)))) : cl(p.tree);
+    /** kwadrat kawałka jako wielomian @param {any} p */
+    const sqPoly = (p) => p.root ? T().pScale(p.P, C().mul(p.c, p.c)) : T().pMul(p.L, p.L);
+    /** kwadrat kawałka po zniknięciu pierwiastka: x + 6, 4(n² + 1), 9 @param {any} p @param {string} v */
+    const sqValT = (p, v) => p.root ? (C().eq(p.c, C().ONE) ? cl(p.rad) : T().mul(T().N(C().mul(p.c, p.c)), cl(p.rad))) : T().polyTree(sqPoly(p), v);
+    /** A ± B (wielomian B rozpisany wyraz po wyrazie) @param {any} pr @param {number} sg */
+    const pairT = (pr, sg) => sumOf([{ s: 1, t: pieceT(pr.A) }].concat(pr.B.root ? [{ s: sg, t: pieceT(pr.B) }] : termsOf(cl(pr.B.tree)).map((q) => ({ s: sg * q.s, t: q.n }))));
+    /** (A)² − (B)² @param {any} pr */
+    const sqDiff = (pr) => T().sub(T().pow(pieceT(pr.A), T().N(2)), T().pow(pieceT(pr.B), T().N(2)));
+    /** podkroki „kwadrat pierwiastka znika, redukujemy” @param {any} pr @param {string} v @param {number} etap */
+    function sqJak(pr, v, etap) {
+        const t = T(), out = [];
+        const s0 = sqDiff(pr), s1 = t.sub(sqValT(pr.A, v), sqValT(pr.B, v)), s2 = t.polyTree(t.pSub(sqPoly(pr.A), sqPoly(pr.B)), v);
+        out.push({ etap, co: 'Kwadrat pierwiastka to liczba spod pierwiastka', przed: W(s0), po: W(s1), relacja: '=', reguła: 'sprzezenie',
+            dlaczego: '$\\left(\\sqrt{a}\\right)^{2}=a$: [[pierwiastki|pierwiastek]] i kwadrat znoszą się.' });
+        if (t.treeText(s2) !== t.treeText(s1)) out.push({ etap, co: 'Redukujemy wyrazy podobne', przed: W(s1), po: W(s2), relacja: '=', reguła: 'wyrazy-podobne',
+            dlaczego: '[[nawiasy|Opuszczamy nawias]] z minusem (zmienia znak każdego wyrazu) i dodajemy wyrazy z tą samą potęgą.' });
+        return out;
+    }
+
+    /** granica pary w ±∞ (z mnożnikiem M) dokładnie: {R, k, negOdd, L} albo null @param {any} pr @param {any[]|null} M @param {any} x */
+    function pairInfo(pr, M, x) {
+        const t = T(), c = C();
+        const R = t.pMul(M || [c.ONE], t.pSub(sqPoly(pr.A), sqPoly(pr.B)));
+        if (t.deg(R) < 0) return null;
+        const dd = (/** @type {any} */ p) => p.root ? t.deg(p.P) : 2 * t.deg(p.L);
+        const K2 = dd(pr.A);
+        if (dd(pr.B) !== K2 || K2 < 1) return null;
+        if (K2 % 2) { // √ stopnia nieparzystego: oba pierwiastki, takie same przody, stały licznik → 0
+            if (!pr.A.root || !pr.B.root || pr.sg > 0 || t.deg(R) !== 0) return null;
+            const mag = (/** @type {any} */ p) => t.surdEval(t.mul(t.N(p.c), t.sqrt(t.N(sgn(t.lead(p.P)) < 0 ? c.neg(t.lead(p.P)) : t.lead(p.P)))));
+            const a = mag(pr.A), b = mag(pr.B);
+            return a && b && a.r === b.r && c.eq(a.q, b.q) ? { R, k: K2 / 2, negOdd: false, L: { q: c.ZERO, r: 1n } } : null;
+        }
+        const k = K2 / 2, negOdd = x.t === '-inf' && k % 2 === 1;
+        const val = (/** @type {any} */ p) => p.root ? t.mul(t.N(negOdd ? c.neg(p.c) : p.c), t.sqrt(t.N(t.lead(p.P)))) : t.N(t.lead(p.L));
+        if (pr.A.root && sgn(t.lead(pr.A.P)) < 0 || pr.B.root && sgn(t.lead(pr.B.P)) < 0) return null;
+        const orig = t.surdEval(pr.sg > 0 ? t.add(val(pr.A), val(pr.B)) : t.sub(val(pr.A), val(pr.B)));
+        const Dt = pr.sg > 0 ? t.sub(val(pr.A), val(pr.B)) : t.add(val(pr.A), val(pr.B)), D = t.surdEval(Dt);
+        if (!orig || !c.isZero(orig.q) || !D || c.isZero(D.q)) return null; // nie ∞ − ∞ albo mianownik nie rośnie jak v^k
+        if (t.deg(R) > k) return null; // wynik nieskończony — adapter
+        const L = t.deg(R) < k ? { q: c.ZERO, r: 1n } : t.surdEval(t.div(t.N(t.lead(R)), Dt));
+        return L && { R, k, negOdd, L };
+    }
+
+    /**
+     * łańcuch kroków jednej pary w ±∞: sprzężenie → a² − b² → wyłączanie spod pierwiastka → skracanie → liczba
+     * @param {any} x @param {any} pr @param {any} info @param {any} Mtree mnożnik (drzewo) albo null @param {number} e1 @param {number} e2
+     * @returns {{steps: any[], value: any}}
+     */
+    function pairChain(x, pr, info, Mtree, e1, e2) {
+        const t = T(), c = C(), v = x.v, out = /** @type {any[]} */ ([]);
+        const L = (/** @type {any} */ e) => t.lim(v, x.t, e);
+        const step = (/** @type {any} */ k) => out.push(Object.assign({ relacja: '=' }, k));
+        const withM = (/** @type {any} */ e) => Mtree ? mulImp(cl(Mtree), e) : e;
+        const pt = pairT(pr, pr.sg), cj = pairT(pr, -pr.sg);
+        const X0 = L(withM(pt)), X1 = L(t.mul(withM(pt), t.div(cl(cj), cl(cj))));
+        step({ etap: e1, co: 'Mnożymy przez sprzężenie', przed: W(X0), po: W(X1), zmiana: { gdzie: [[0, 1]] }, reguła: 'sprzezenie',
+            dlaczego: 'Mnożymy i dzielimy przez $' + tex(cj) + '$, czyli to samo wyrażenie ze zmienionym znakiem w środku. To mnożenie przez 1, więc granica się nie zmienia.' });
+        const sqPath = Mtree ? [0, 0, 1] : [0, 0];
+        const X2 = L(t.div(withM(sqDiff(pr)), cl(cj)));
+        step({ etap: e1, co: 'Korzystamy ze wzoru $(a-b)(a+b)=a^{2}-b^{2}$', przed: W(X1), po: W(X2), zmiana: { gdzie: [sqPath] }, reguła: 'sprzezenie',
+            dlaczego: 'W liczniku stoi iloczyn różnicy i sumy tych samych wyrażeń, więc to [[wzory-skrocone|różnica kwadratów]]. W mianowniku zostaje sprzężenie.' });
+        const R = info.R, Rt = t.polyTree(R, v), D0 = t.polyTree(t.pSub(sqPoly(pr.A), sqPoly(pr.B)), v);
+        const jak = sqJak(pr, v, e1);
+        if (Mtree && t.treeText(withM(D0)) !== t.treeText(Rt)) jak.push({ etap: e1, co: 'Mnożymy przez $' + tex(Mtree) + '$', przed: W(withM(cl(D0))), po: W(Rt), relacja: '=', reguła: 'opuszczanie-nawiasow',
+            dlaczego: 'Mnożymy każdy wyraz w [[nawiasy|nawiasie]] przez $' + tex(Mtree) + '$.' });
+        const X3 = L(fracT(cl(Rt), cl(cj)));
+        step({ etap: e1, co: 'Pierwiastki znikają', przed: W(X2), po: W(X3), reguła: 'wyrazy-podobne', zmiana: { gdzie: [X3.a.k === 'neg' ? [0, 0, 0] : [0, 0]], jak },
+            dlaczego: 'Kwadrat [[pierwiastki|pierwiastka]] to liczba spod pierwiastka. W liczniku zostaje zwykły wielomian.' });
+        if (t.deg(R) === 0) {
+            step({ etap: e2, co: 'Liczba przez coś, co rośnie, dąży do 0', przed: W(X3), po: W(t.N(0)), reguła: 'granice-podstawowe',
+                dlaczego: 'Licznik jest stały, a mianownik to suma [[pierwiastki|pierwiastków]], które rosną bez końca. Ułamek jest więc coraz bliższy 0.' });
+            return { steps: out, value: { q: c.ZERO, r: 1n } };
+        }
+        const k = info.k, negOdd = info.negOdd, VK = vPow(v, k), vk = k === 1 ? v : v + '^{' + k + '}', v2k = v + '^{' + 2 * k + '}';
+        const absK = x.t === '-inf' && k % 2 === 1;
+        const roots = [pr.A, pr.B].filter((p) => p.root);
+        const inside = (/** @type {any} */ p) => termsOver(p.P, 2 * k, v);
+        /** c·front·√(…) @param {any} p @param {any} front */
+        const outT = (p, front) => imp(c.eq(p.c, c.ONE) ? front : imp(t.N(p.c), front), t.sqrt(inside(p)));
+        /** mianownik na kolejnych etapach: kawałki pary sprzężonej [{s, t}] @param {(p: any) => any} f */
+        const denOf = (f) => sumOf([{ s: 1, t: f(pr.A) }].concat(pr.B.root ? [{ s: -pr.sg, t: f(pr.B) }] : termsOf(f(pr.B)).map((q) => ({ s: -pr.sg * q.s, t: q.n }))));
+        // 1) wyłączamy v^{2k} spod pierwiastków
+        const front = absK ? t.abs(vPow(v, k)) : vPow(v, k);
+        const jak4 = [];
+        for (const p of roots) {
+            const body = inside(p), inT = mulImp(vPow(v, 2 * k), body);
+            const r0 = pieceT(p), r1 = c.eq(p.c, C().ONE) ? t.sqrt(inT) : imp(t.N(p.c), t.sqrt(cl(inT)));
+            if (body.k !== 'num') jak4.push({ etap: e2, co: 'Wyłączamy $' + v2k + '$ pod pierwiastkiem', przed: W(r0), po: W(r1), relacja: '=', reguła: 'wylaczanie-przed-nawias',
+                dlaczego: 'Każdy wyraz pod [[pierwiastki|pierwiastkiem]] dzielimy przez $' + v2k + '$ i zapisujemy ją raz przed nawiasem.' });
+            jak4.push({ etap: e2, co: 'Wyciągamy $' + v2k + '$ spod pierwiastka', przed: W(body.k !== 'num' ? r1 : r0), po: W(outT(p, front)), relacja: '=', reguła: absK ? 'pierwiastek-z-kwadratu' : 'pierwiastek-iloczynu',
+                dlaczego: absK ? '$\\sqrt{' + v2k + '}=\\left|' + vk + '\\right|$, bo [[pierwiastki|pierwiastek]] nie daje liczby ujemnej.' : '$\\sqrt{' + v2k + '}=' + vk + '$, bo $' + v + '>0$. Reszta zostaje pod [[pierwiastki|pierwiastkiem]].' });
+        }
+        const den4 = denOf((p) => p.root ? outT(p, front) : cl(p.tree));
+        let cur = L(fracT(cl(Rt), den4));
+        const denPath = cur.a.k === 'neg' ? [0, 0, 1] : [0, 1];
+        step({ etap: e2, co: 'Wyłączamy $' + v2k + '$ spod ' + (roots.length > 1 ? 'pierwiastków' : 'pierwiastka'), przed: W(X3), po: W(cur), zmiana: { gdzie: [denPath], jak: jak4 }, reguła: 'pierwiastek-iloczynu',
+            dlaczego: 'Pod [[pierwiastki|pierwiastkiem]] wyłączamy najwyższą potęgę $' + v + '$ i wyciągamy ją przed pierwiastek. Zostają liczby i ułamki z $' + v + '$ na dole.' });
+        // 2) x → −∞: |x| = −x
+        if (absK) {
+            const po = L(fracT(cl(Rt), denOf((p) => p.root ? t.neg(outT(p, vPow(v, k))) : cl(p.tree))));
+            step({ etap: e2, co: 'Dla $' + v + '\\to-\\infty$ jest $\\left|' + vk + '\\right|=-' + vk + '$', przed: W(cur), po: W(po), zmiana: { gdzie: [denPath] }, reguła: 'pierwiastek-z-kwadratu',
+                dlaczego: 'Gdy $' + v + '$ dąży do $-\\infty$, jest ujemne, a wartość bezwzględna liczby ujemnej to liczba przeciwna.' });
+            cur = po;
+        }
+        // 3) v^k przed nawias w mianowniku (i w liczniku, gdy to nie jednomian)
+        const sgnF = negOdd ? -1 : 1;
+        const body = denOf((p) => p.root ? (c.eq(p.c, c.ONE) ? t.sqrt(inside(p)) : imp(t.N(p.c), t.sqrt(inside(p)))) : termsOver(t.pScale(p.L, c.R(sgnF)), k, v));
+        const den5 = sgnF < 0 ? t.neg(mulImp(vPow(v, k), body)) : mulImp(vPow(v, k), body);
+        const mono = t.trim(R).filter((q) => !c.isZero(q)).length === 1 && t.deg(R) === k;
+        const numB = mono ? t.N(t.lead(R)) : termsOver(R, k, v);
+        const num5 = mono ? cl(Rt) : mulImp(vPow(v, k), cl(numB));
+        const X5 = L(fracT(num5, den5));
+        step({ etap: e2, co: 'Wyłączamy $' + (sgnF < 0 ? '-' : '') + vk + '$ przed nawias' + (mono ? ' w mianowniku' : ' w liczniku i mianowniku'), przed: W(cur), po: W(X5), zmiana: { gdzie: [X5.a.k === 'neg' ? [0, 0] : [0]] }, reguła: 'wylaczanie-przed-nawias',
+            dlaczego: 'Każdy składnik mianownika ma czynnik $' + vk + '$, więc zapisujemy go raz przed [[nawiasy|nawiasem]].' });
+        // 4) skracamy v^k
+        const X6 = L(sgnF < 0 ? negT(fracT(cl(numB), cl(body))) : fracT(cl(numB), cl(body)));
+        step({ etap: e2, co: 'Skracamy $' + vk + '$', przed: W(X5), po: W(X6), zmiana: { gdzie: [[0]] }, reguła: 'skracanie-ulamka',
+            dlaczego: 'Ten sam czynnik w liczniku i w mianowniku skracamy, bo dla ' + vWord(v).replace('dużego', 'dalekiego') + ' nie jest zerem.' + (sgnF < 0 ? ' Minus z mianownika idzie przed ułamek.' : '') });
+        // 5) wyrazy z v na dole → 0
+        const lv = (/** @type {any} */ p) => p.root ? t.surdTree(/** @type {any} */ (t.surdEval(t.mul(t.N(p.c), t.sqrt(t.N(t.lead(p.P))))))) : t.N(c.mul(c.R(sgnF), t.deg(p.L) === k ? t.lead(p.L) : c.ZERO));
+        const denV = sumOf([{ s: 1, t: lv(pr.A) }, { s: -pr.sg, t: lv(pr.B) }]);
+        const numV = t.N(t.deg(R) === k ? t.lead(R) : c.ZERO);
+        const X7 = c.isZero(numV.k === 'num' ? numV.v : c.ONE) ? t.N(0) : sgnF < 0 ? negT(fracT(numV, denV)) : fracT(numV, denV);
+        step({ etap: e2, co: 'Wyrazy z $' + v + '$ w mianowniku dążą do 0', przed: W(X6), po: W(X7), reguła: 'granica-ilorazu',
+            dlaczego: 'Ułamek $\\frac{c}{' + v + '}$ jest coraz bliższy 0, a pod [[pierwiastki|pierwiastkiem]] zostaje sama liczba. Mianownik dąży do liczby różnej od 0.' });
+        const V = t.surdEval(X7);
+        if (!V) throw new Error('sprzężenie: wynik poza q√r');
+        simplifySteps((k) => step(k), X7, numV, denV, sgnF, V, e2);
+        return { steps: out, value: V };
+    }
+    /**
+     * liczba → postać q√r: „Dodajemy w mianowniku”, „Usuwamy niewymierność” / „Skracamy”
+     * @param {(k: any) => void} step @param {any} X liczba-drzewo @param {any} numV @param {any} denV @param {number} sg @param {any} V
+     * @param {number} etap
+     */
+    function simplifySteps(step, X, numV, denV, sg, V, etap) {
+        const t = T(), fin = t.surdTree(V);
+        if (t.treeText(X) === t.treeText(fin)) return;
+        const dv = t.surdEval(denV);
+        let cur = X;
+        if (dv && !C().isZero(dv.q)) {
+            const fr = fracT(cl(numV), t.surdTree(dv)), mid = sg < 0 ? negT(fr) : fr;
+            if (t.treeText(mid) !== t.treeText(X) && t.treeText(mid) !== t.treeText(fin)) {
+                step({ etap, co: 'Liczymy mianownik', przed: W(X), po: W(mid), reguła: 'wyrazy-podobne',
+                    dlaczego: 'Dodajemy liczby w mianowniku; takie same [[pierwiastki|pierwiastki]] dodajemy jak wyrazy podobne: $\\sqrt{a}+\\sqrt{a}=2\\sqrt{a}$.' });
+                cur = mid;
+            }
+        }
+        const irr = !!dv && dv.r > 1n;
+        step({ etap, co: irr ? 'Usuwamy niewymierność z mianownika' : 'Skracamy ułamek', przed: W(cur), po: W(fin), reguła: irr ? 'usuwanie-niewymiernosci' : 'skracanie-ulamka',
+            dlaczego: irr ? 'Mnożymy licznik i mianownik przez $\\sqrt{' + (dv ? String(dv.r) : '') + '}$, bo $\\sqrt{a}\\cdot\\sqrt{a}=a$. W mianowniku zostaje liczba bez [[pierwiastki|pierwiastka]], potem skracamy.'
+                : 'Dzielimy licznik i mianownik przez ich wspólny dzielnik.' });
+    }
+
+    /** wynik q√r @param {any} b @param {any} x @param {any} V @param {number} etap */
+    function rootResult(b, x, V, etap) {
+        const res = T().surdTree(V);
+        b.krok({ etap, co: 'Wynik', przed: W(x.X), po: W(res), relacja: '=', stwierdzenie: true,
+            dlaczego: 'Granica wyszła równa $' + tex(res) + '$. Sprawdzenie na liczbach jest niżej.' });
+        b.wynik(W(res));
+    }
+
+    /** rozpoznanie: ∞ − ∞ z pierwiastkami w ±∞ (para / mnożnik / pary) albo 0/0 w punkcie @param {{zadanie: string, tytuł: string}} task */
+    function analyzeRoot(task) {
+        const x = headOf(task);
+        if (!x || !hasSqrt(x.tree)) return null;
+        return x.atInf ? rootInf(x) : rootZero(x);
+    }
+    /** @param {any} x */
+    function rootInf(x) {
+        const t = T(), c = C(), v = x.v;
+        let body = x.tree, M = null, Mtree = null;
+        if (body.k === 'mul' && (body.b.k === 'add' || body.b.k === 'sub')) { M = t.polyOf(body.a, v); Mtree = body.a; body = body.b; if (!M || t.deg(M) < 1) return null; }
+        if (body.k !== 'add' && body.k !== 'sub') return null;
+        const ps = piecesOf(body, v);
+        if (!ps || ps.length < 2 || !ps.some((p) => p.root)) return null;
+        if (ps.length === 2) {
+            const pr = mkPair(ps[0], ps[1]), info = pr && pairInfo(pr, M, x);
+            if (!info) return null;
+            const own = M ? pairInfo(pr, null, x) : info; // 0·∞, gdy sam nawias dąży do 0
+            return Object.assign(x, { kind: 'pair', pr, info, Mtree, zeroInf: !!(M && own && c.isZero(own.L.q)), L: info.L });
+        }
+        if (M) return null;
+        // G1: jeden kawałek z mnożnikiem m, m kawałków o przeciwnym znaku → m par
+        const m = ps.length - 1;
+        const bigI = ps.findIndex((p) => p.root && c.eq(p.c, c.R(m)));
+        if (bigI < 0) return null;
+        const big = ps[bigI], rest = ps.filter((p) => p !== big);
+        // shortcut: przy −2n stary sposób ma też wariant „Sprzężenie całości” (podwójne sprzężenie) — do E2e zostaje adapter
+        if (!big.root) return null;
+        if (rest.some((p) => p.s !== -big.s || (p.root && !c.eq(p.c, c.ONE)))) return null;
+        const unit = Object.assign({}, big, { c: c.ONE });
+        const pairs = rest.map((p) => mkPair(p, unit));
+        if (pairs.some((p) => !p)) return null;
+        const infos = pairs.map((p) => pairInfo(p, null, x));
+        if (infos.some((i) => !i)) return null;
+        let L = /** @type {any} */ ({ q: c.ZERO, r: 1n });
+        for (const i of infos) { L = t.surdEval(t.add(t.surdTree(L), t.surdTree(i.L))); if (!L) return null; }
+        return Object.assign(x, { kind: 'pairs', big, unit, m, pairs, infos, L });
+    }
+    /** strona ułamka w 0/0: wielomian albo dwumian c√P ± L zerujący się w a @param {any} n @param {any} x @returns {any} */
+    function zeroSide(n, x) {
+        const t = T(), c = C(), v = x.v;
+        const P = t.polyOf(n, v);
+        if (P) return c.isZero(t.pAt(P, x.a)) && t.deg(P) >= 1 ? { root: false, P, tree: n } : null;
+        const ps = piecesOf(n, v);
+        if (!ps || ps.length !== 2 || ps.filter((p) => p.root).length !== 1) return null;
+        const pr = mkPair(ps[0], ps[1]);
+        if (!pr) return null;
+        const val = (/** @type {any} */ p) => p.root ? t.surdEval(t.mul(t.N(p.c), t.sqrt(t.N(t.pAt(p.P, x.a))))) : { q: t.pAt(p.L, x.a), r: 1n };
+        const a = val(pr.A), b = val(pr.B);
+        if (!a || !b || a.r !== 1n || b.r !== 1n || c.isZero(a.q) || !c.isZero(c.add(a.q, c.mul(c.R(pr.sg), b.q)))) return null;
+        return { root: true, pr, tree: n, P: t.pSub(sqPoly(pr.A), sqPoly(pr.B)), conjAt: c.add(a.q, a.q) };
+    }
+    /** @param {any} x */
+    function rootZero(x) {
+        const t = T(), c = C();
+        if (x.tree.k !== 'div') return null;
+        const N = zeroSide(x.tree.a, x), D = zeroSide(x.tree.b, x);
+        if (!N || !D || (!N.root && !D.root)) return null;
+        const [mN, rN] = t.pMult(N.P, x.a), [mD, rD] = t.pMult(D.P, x.a);
+        if (!mD || mN < mD) return null;
+        const L = mN > mD ? c.ZERO : c.div(c.mul(t.pAt(rN, x.a), D.root ? D.conjAt : c.ONE), c.mul(t.pAt(rD, x.a), N.root ? N.conjAt : c.ONE));
+        return Object.assign(x, { kind: '0/0', N, D, L: { q: L, r: 1n } });
+    }
+
+    /** ∞ − ∞ w parach (G1) @param {any} b @param {any} x */
+    function pairsSteps(b, x) {
+        const t = T(), c = C(), v = x.v;
+        const parts = x.pairs.map((/** @type {any} */ pr) => pairT(pr, pr.sg));
+        const flat = sumOf(parts.flatMap((/** @type {any} */ p) => termsOf(p).map((q) => ({ s: q.s, t: q.n }))));
+        const X1 = t.lim(v, x.t, flat);
+        const bigT = pieceT(x.big), unitT = pieceT(x.unit);
+        b.krok({ etap: 1, co: 'Rozbijamy $' + tex(bigT) + '$ na ' + x.m + ' równe części', przed: W(x.X), po: W(X1), relacja: '=', reguła: 'wyrazy-podobne', zmiana: { gdzie: [[0]] },
+            dlaczego: '$' + tex(bigT) + '=' + Array(x.m).fill(tex(unitT)).join('+') + '$. Każdą część dobieramy w parę z jednym [[pierwiastki|pierwiastkiem]], który rośnie tak samo szybko.' });
+        const lims = parts.map((/** @type {any} */ p) => t.lim(v, x.t, p));
+        const X2 = sumOf(lims.map((/** @type {any} */ l) => ({ s: 1, t: l })));
+        b.krok({ etap: 1, co: 'Granica sumy to suma granic', przed: W(X1), po: W(X2), relacja: '=', reguła: 'granica-sumy',
+            dlaczego: 'Każda para ma skończoną [[granice|granicę]] (sprawdzimy to zaraz), więc granicę sumy wolno liczyć osobno dla każdej pary.' });
+        // ścieżka i-tej granicy w łańcuchu ((l0 + l1) + l2) …
+        const pathOf = (/** @type {number} */ i) => Array(Math.max(0, lims.length - 1 - Math.max(i, 1))).fill(0).concat(lims.length > 1 ? [i ? 1 : 0] : []);
+        let cur = X2;
+        const vals = [];
+        x.pairs.forEach((/** @type {any} */ pr, /** @type {number} */ i) => {
+            const ch = pairChain(x, pr, x.infos[i], null, 2, 2);
+            vals.push(t.surdTree(ch.value));
+            const po = sumOf(lims.map((/** @type {any} */ l, /** @type {number} */ j) => ({ s: 1, t: j <= i ? cl(vals[j]) : cl(l) })));
+            b.krok({ etap: 2, co: (i ? 'Liczymy następną granicę' : 'Liczymy pierwszą granicę') + ' przez sprzężenie', przed: W(cur), po: W(po), relacja: '=', reguła: 'sprzezenie',
+                zmiana: { gdzie: [pathOf(i)], jak: ch.steps }, dlaczego: 'Mnożymy parę przez sprzężenie, pozbywamy się [[pierwiastki|pierwiastków]] i wyłączamy najwyższą potęgę. Szczegóły w „Pokaż, jak”.' });
+            cur = po;
+        });
+        const fin = t.surdTree(x.L);
+        if (t.treeText(fin) !== t.treeText(cur)) b.krok({ etap: 2, co: 'Dodajemy', przed: W(cur), po: W(fin), relacja: '=', reguła: 'wyrazy-podobne',
+            dlaczego: 'Zostaje suma liczb' + (x.L.r > 1n ? '; takie same pierwiastki dodajemy jak wyrazy podobne.' : '.') });
+        void c;
+    }
+
+    /** 0/0 w punkcie: sprzężenie licznika i/lub mianownika @param {any} b @param {any} x */
+    function zeroSteps(b, x) {
+        const t = T(), c = C(), v = x.v, { N, D } = x;
+        const L = (/** @type {any} */ e) => t.lim(v, x.t, e, x.src);
+        const cjN = N.root ? pairT(N.pr, -N.pr.sg) : null, cjD = D.root ? pairT(D.pr, -D.pr.sg) : null;
+        const K = cjN && cjD ? imp(cl(cjN), cl(cjD)) : cl(cjN || cjD);
+        const X1 = L(t.mul(t.div(cl(N.tree), cl(D.tree)), t.div(K, cl(K))));
+        const kto = cjN && cjD ? 'licznika i mianownika' : cjN ? 'licznika' : 'mianownika';
+        b.krok({ etap: 1, co: 'Mnożymy przez sprzężenie ' + kto, przed: W(x.X), po: W(X1), relacja: '=', reguła: 'sprzezenie', zmiana: { gdzie: [[0, 1]] },
+            dlaczego: 'Mnożymy i dzielimy przez $' + tex(K) + '$: ' + (cjN && cjD ? 'każdy dwumian z pierwiastkiem' : 'dwumian z pierwiastkiem') + ' ze zmienionym znakiem w środku. To mnożenie przez 1, a [[pierwiastki|pierwiastek]] zniknie ze wzoru $(a-b)(a+b)=a^{2}-b^{2}$.' });
+        const side = (/** @type {any} */ S, /** @type {any} */ other) => { const a = S.root ? sqDiff(S.pr) : cl(S.tree); return other ? imp(a, cl(other)) : a; };
+        const X2 = L(t.div(side(N, cjD), side(D, cjN)));
+        const sqPaths = [];
+        if (N.root) sqPaths.push(cjD ? [0, 0, 0] : [0, 0]);
+        if (D.root) sqPaths.push(cjN ? [0, 1, 0] : [0, 1]);
+        b.krok({ etap: 1, co: 'Mnożymy ułamki i korzystamy ze wzoru $(a-b)(a+b)=a^{2}-b^{2}$', przed: W(X1), po: W(X2), relacja: '=', reguła: 'sprzezenie', zmiana: { gdzie: sqPaths },
+            dlaczego: 'Dwumian razy jego sprzężenie to [[wzory-skrocone|różnica kwadratów]]. Drugie sprzężenie zostaje po drugiej stronie kreski ułamkowej.' });
+        const NP = t.polyTree(N.P, v), DP = t.polyTree(D.P, v);
+        const sideP = (/** @type {any} */ S, /** @type {any} */ p, /** @type {any} */ other) => { const a = S.root ? cl(p) : cl(S.tree); return other ? imp(a, cl(other)) : a; };
+        const X3 = L(t.div(sideP(N, NP, cjD), sideP(D, DP, cjN)));
+        const jak = (N.root ? sqJak(N.pr, v, 1) : []).concat(D.root ? sqJak(D.pr, v, 1) : []);
+        b.krok({ etap: 1, co: 'Pierwiastki znikają', przed: W(X2), po: W(X3), relacja: '=', reguła: 'wyrazy-podobne', zmiana: { gdzie: sqPaths, jak },
+            dlaczego: 'Kwadrat [[pierwiastki|pierwiastka]] to liczba spod pierwiastka. Zostaje zwykły wielomian, który też zeruje się dla $' + v + '=' + tgtTex(x) + '$.' });
+        const top = splitLin(x, N.P, N.root ? NP : N.tree, 'w liczniku', 2), bot = splitLin(x, D.P, D.root ? DP : D.tree, 'w mianowniku', 2);
+        const mk = (/** @type {any} */ a, /** @type {any} */ other) => other ? imp(a, cl(other)) : a;
+        let cur = X3;
+        if (top.jak.length || bot.jak.length) {
+            const po = L(t.div(mk(cl(top.tree), cjD), mk(cl(bot.tree), cjN)));
+            const gd = [];
+            if (top.jak.length) gd.push(cjD ? [0, 0, 0] : [0, 0]);
+            if (bot.jak.length) gd.push(cjN ? [0, 1, 0] : [0, 1]);
+            b.krok({ etap: 2, co: 'Wyłączamy $' + tex(linOf(x)) + '$', przed: W(cur), po: W(po), relacja: '=', reguła: 'skladanie-rozkladu', zmiana: { gdzie: gd, jak: top.jak.concat(bot.jak) },
+                dlaczego: 'Wielomian zeruje się dla $' + v + '=' + tgtTex(x) + '$, więc ma czynnik $' + tex(linOf(x)) + '$. Wypisujemy go, żeby dało się skrócić.' });
+            cur = po;
+        }
+        const keep = top.m - bot.m, one = (/** @type {any} */ r) => r.k === 'num' && c.eq(r.v, c.ONE);
+        const numL = keep ? (one(top.rest) ? linPow(x, keep) : t.mul(linPow(x, keep), top.rest)) : top.rest;
+        const factors = (/** @type {any[]} */ xs) => { const f = xs.filter((q) => q && !one(q)); return f.length ? f.reduce((a, q) => imp(a, q)) : t.N(1); };
+        const X5 = L(fracT(factors([numL, cjD && cl(cjD)]), factors([bot.rest, cjN && cl(cjN)])));
+        b.krok({ etap: 2, co: 'Skracamy $' + tex(linPow(x, bot.m)) + '$', przed: W(cur), po: W(X5), relacja: '=', reguła: 'skracanie-czynnika-w-granicy', zmiana: { gdzie: [[0]] },
+            dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(linOf(x)) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
+        // x → a; „2x” po wstawieniu to „2 · 2”, więc mnożenie przez liczbę dostaje kropkę
+        /** @param {any} n @returns {any} */
+        const sub = (n) => {
+            if (n.k === 'var' && n.v === v) return t.N(x.a);
+            const o = Object.fromEntries(Object.entries(n).map(([k, q]) => [k, q && typeof q === 'object' && typeof q.k === 'string' ? sub(q) : q]));
+            if (o.k === 'mul' && o.implicit && (o.b.k === 'num' || o.b.k === 'neg' || o.b.k === 'pow' && o.b.a.k !== 'var')) o.implicit = false;
+            return o;
+        };
+        const Xs = sub(cl(X5.a));
+        b.krok({ etap: 2, co: 'Wstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(X5), po: W(Xs), relacja: '=', reguła: 'granica-ciaglosc',
+            dlaczego: 'Mianownik nie jest już zerem, więc [[granice|granica]] to po prostu wartość w punkcie.' });
+        const fin = t.surdTree(x.L);
+        if (t.treeText(fin) !== t.treeText(Xs)) b.krok({ etap: 2, co: 'Liczymy', przed: W(Xs), po: W(fin), relacja: '=', reguła: 'kolejnosc-dzialan',
+            dlaczego: 'Liczymy [[pierwiastki|pierwiastki]] (spod każdego wychodzi kwadrat liczby), potem mnożymy i dzielimy.' });
+    }
+
+    /** krok-diagnoza dla pierwiastków @param {any} b @param {any} x */
+    function rootTypeStep(b, x) {
+        if (x.kind === '0/0') return ratTypeStep(b, x);
+        const sym = '[[granice|symbol nieoznaczony]]';
+        const dl = x.zeroInf
+            ? 'Nawias z pierwiastkami dąży do 0, a $' + tex(x.Mtree) + '$ rośnie bez końca. To ' + sym + ' $\\left[0\\cdot\\infty\\right]$: najpierw pozbywamy się różnicy pierwiastków.'
+            : 'Składniki rosną bez końca, a odejmujemy je od siebie. To ' + sym + ' $\\left[\\infty-\\infty\\right]$: wynik zależy od tego, co dokładnie zostaje po odjęciu, więc pozbywamy się [[pierwiastki|pierwiastków]].';
+        const co = x.t === 'inf' ? 'Sprawdzamy, co wychodzi dla bardzo ' + vWord(x.v) : 'Sprawdzamy, co wychodzi dla $' + x.v + '\\to-\\infty$';
+        b.krok({ etap: 0, co, po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone', dlaczego: dl });
+    }
+
+    /** @type {any[]} */
+    const ROOT_METHODS = [
+        {
+            id: 'n-sprzezenie', nazwa: 'Sprzężenie', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+            opis: 'Mnożymy i dzielimy przez to samo wyrażenie ze zmienionym znakiem w środku. Ze wzoru $(a-b)(a+b)=a^{2}-b^{2}$ pierwiastki znikają.',
+            plan: ['Symbol', 'Sprzężenie', 'Liczba'],
+            pasuje: analyzeRoot,
+            rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+                rootTypeStep(b, x);
+                if (x.kind === 'pair') { for (const k of pairChain(x, x.pr, x.info, x.Mtree, 1, 2).steps) b.krok(k); }
+                else if (x.kind === 'pairs') pairsSteps(b, x);
+                else zeroSteps(b, x);
+                rootResult(b, x, x.L, 2);
+            },
+        },
+    ];
+    ROOT_METHODS.forEach((m) => REG().register(m));
+
+
+    const API = { METHODS, RAT_METHODS, ROOT_METHODS, analyzeRoot, analyze, analyzeRat, frac, simplify, termsOver, TGT };
     g.MATM0_METHODS_LIMITS = API;
     if (node) module.exports = API;
 })();

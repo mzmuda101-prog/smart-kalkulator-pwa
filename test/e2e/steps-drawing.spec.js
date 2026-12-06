@@ -72,9 +72,9 @@ test('lim n→∞ (1 − π/n)^n (stary krok przez adapter): kroki narysowane, w
 test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkach', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_WHY);
-  await page.locator('#calcExpr').fill('lim x→5 (x-5)/(3-sqrt(x+4))');
+  // [EN] zadanie ze starego sposobu (0/0 z pierwiastkiem idzie od E2d natywnie, z własnymi „dlaczego”)
+  await page.locator('#calcExpr').fill('lim x→2 (∛(2x-3)-1)/(sqrt(x+2)-2)');
   await page.locator('#calcExplainTip').click();
-  await expect(way(page, 'Sprzężenie')).toHaveAttribute('aria-pressed', 'true'); // polecany przy 0/0 z pierwiastkiem
   // [EN] po sprzężeniu licznik liczony osobno (partia 2a-2, S13): zdanie o pierwiastkach, które już zniknęły (S138)
   // [EN] różnica w mianowniku: sprzężenie na całym ułamku, redukcja w mianowniku (zrzut Mateusza 2026-11-30)
   const item = stepItem(page, 'Redukujemy wyrazy podobne w mianowniku');

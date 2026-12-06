@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 73;
+const MIN_NATYWNE = 100;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
@@ -49,6 +49,13 @@ function allSteps(els) {
     const t = T.pow(T.add(T.N(1), T.div(T.N(2), T.add(T.V('n'), T.N(1)))), T.mul(T.N(2), T.V('n')));
     assert.ok(close(T.evalTree(T.parse(T.treeText(t)), { n: 7 }), T.evalTree(t, { n: 7 })), 'treeText ↔ parse');
     assert.ok(isNaN(T.evalTree(T.lim('n', 'inf', T.V('n')), { n: 1 })), 'lim się nie liczy');
+    // liczby q·√r (E2d): dokładne upraszczanie, różne pierwiastki → null
+    const sv = (/** @type {string} */ e) => { const v = T.surdEval(C.parse(e)); return v && T.treeText(T.surdTree(v)); };
+    assert.strictEqual(sv('12/(sqrt(3)+sqrt(3))'), '2sqrt(3)');
+    assert.strictEqual(sv('-12/(2*sqrt(8))'), '−3sqrt(2)/2');
+    assert.strictEqual(sv('3/(sqrt(16)+4)'), '3/8');
+    assert.strictEqual(sv('sqrt(1/2)'), 'sqrt(2)/2');
+    assert.strictEqual(sv('sqrt(2)+sqrt(3)'), null);
     // kolorowy fragment pod potęgą zostaje w nawiasie (zrzut 2026-12-05: wykładnik wypadał poza kolor, nawias znikał)
     const X = require(path.join(root, 'js', 'expr-to-latex.js'));
     const tex = X.stepToLatex('lim(n→∞) (⟦(1 + 1/(n/7))^(n/7)⟧)^(3n)', 'e').join('');

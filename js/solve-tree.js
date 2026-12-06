@@ -21,10 +21,13 @@
     const sub = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'sub', a, b });
     const neg = (/** @type {any} */ a) => ({ k: 'neg', a });
     /** iloczyn; „2n”, „2(n + 1)” bez kropki jak na kartce @param {any} a @param {any} b */
-    const mul = (a, b) => ({ k: 'mul', a, b, implicit: a.k === 'num' && (b.k === 'var' || b.k === 'pow' && b.a.k === 'var' || b.k === 'add' || b.k === 'sub' || b.k === 'fn') });
+    const mul = (a, b) => ({ k: 'mul', a, b, implicit: a.k === 'num' && (b.k === 'var' || b.k === 'pow' && b.a.k === 'var' || b.k === 'add' || b.k === 'sub' || b.k === 'fn' || b.k === 'sqrt')
+        || (a.k === 'var' || a.k === 'pow' && a.a.k === 'var' || a.k === 'abs') && b.k === 'sqrt' });
     const div = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'div', a, b });
     const pow = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'pow', a, b });
     const fn = (/** @type {string} */ f, /** @type {any} */ a) => ({ k: 'fn', f, a });
+    const sqrt = (/** @type {any} */ a) => ({ k: 'sqrt', a });
+    const abs = (/** @type {any} */ a) => ({ k: 'abs', a });
     /** granica (tylko w modelu); cel-liczba: t wymierne {n, d}, src = zapis jak w zadaniu („0.5”) @param {string} v @param {any} t @param {any} a @param {string} [src] */
     const lim = (v, t, a, src) => src ? { k: 'lim', v, t, a, src } : { k: 'lim', v, t, a };
 
@@ -135,10 +138,12 @@
             case 'add': return wrap(treeText(n.a, 1) + ' + ' + treeText(n.b, 2));
             case 'sub': return wrap(treeText(n.a, 1) + ' − ' + treeText(n.b, 2));
             case 'neg': return wrap('−' + treeText(n.a, 3));
-            case 'mul': return wrap(n.implicit ? treeText(n.a, 3) + treeText(n.b, 3) : treeText(n.a, 3) + ' · ' + treeText(n.b, 3));
+            case 'mul': { const a = treeText(n.a, 3), b = treeText(n.b, 3); return wrap(n.implicit ? a + (/[a-z]$/i.test(a) && /^[a-z]/i.test(b) ? ' ' : '') + b : a + ' · ' + b); }
             case 'div': return wrap(treeText(n.a, n.a.k === 'mul' && n.a.implicit ? 3 : 9) + '/' + treeText(n.b, 9));
             case 'pow': return wrap(treeText(n.a, 9) + '^' + treeText(n.b, 9));
             case 'fn': return n.f + '(' + treeText(n.a) + ')';
+            case 'sqrt': return 'sqrt(' + treeText(n.a) + ')';
+            case 'abs': return '|' + treeText(n.a) + '|';
             case 'lim': return wrap('lim(' + n.v + '→' + TGT(n.t) + ') ' + treeText(n.a, 2));
             default: throw new Error('treeText: węzeł ' + n.k);
         }
@@ -155,7 +160,58 @@
         try { return core().evalNum(n, env); } catch { return NaN; }
     }
 
-    const API = { N, V, E, add, sub, neg, mul, div, pow, fn, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
+    // ── liczby q·√r (r całkowite bez kwadratów, r = 1 → wymierna) — dokładne wyniki granic z pierwiastkami ──
+    /** n = s²·r: [s, r] (n do 10¹², inaczej null) @param {bigint} n @returns {[bigint, bigint]|null} */
+    function sqFree(n) {
+        if (n > 10n ** 12n) return null;
+        let s = 1n, r = 1n, m = n;
+        for (let p = 2n; p * p <= m; p++) {
+            let e = 0;
+            while (m % p === 0n) { m /= p; e++; }
+            if (e >= 2) s *= p ** BigInt(e >> 1);
+            if (e % 2) r *= p;
+        }
+        return [s, r * m];
+    }
+    /** √a dla wymiernego a ≥ 0 jako {q, r} albo null @param {any} a */
+    function surdOf(a) {
+        const C = core();
+        if (a.n < 0n) return null;
+        if (a.n === 0n) return { q: C.ZERO, r: 1n };
+        const f = sqFree(BigInt(a.n) * BigInt(a.d));
+        return f && { q: C.div(C.R(f[0]), C.R(a.d)), r: f[1] };
+    }
+    /** wartość drzewa liczbowego (num, neg, add, sub, mul, div, sqrt) jako q·√r albo null (litery, różne pierwiastki) @param {any} n @returns {{q: any, r: bigint}|null} */
+    function surdEval(n) {
+        const C = core();
+        if (!n) return null;
+        const a = n.a && n.k !== 'num' ? surdEval(n.a) : null, b = n.b && n.k !== 'num' ? surdEval(n.b) : null;
+        switch (n.k) {
+            case 'num': return { q: n.v, r: 1n };
+            case 'neg': return a && { q: C.neg(a.q), r: a.r };
+            case 'add': case 'sub': {
+                if (!a || !b) return null;
+                const bq = n.k === 'sub' ? C.neg(b.q) : b.q;
+                if (C.isZero(a.q)) return { q: bq, r: b.r };
+                if (C.isZero(bq)) return a;
+                return a.r === b.r ? { q: C.add(a.q, bq), r: a.r } : null;
+            }
+            case 'mul': { if (!a || !b) return null; const f = sqFree(a.r * b.r); return f && { q: C.mul(C.mul(a.q, b.q), C.R(f[0])), r: f[1] }; }
+            case 'div': { if (!a || !b || C.isZero(b.q)) return null; const f = sqFree(a.r * b.r); return f && { q: C.div(C.mul(a.q, C.R(f[0])), C.mul(b.q, C.R(b.r))), r: f[1] }; }
+            case 'sqrt': { if (!a || a.r !== 1n) return null; return surdOf(a.q); }
+            default: return null;
+        }
+    }
+    /** q·√r jako drzewo: 2√3, √3/3, −3√2/4 @param {{q: any, r: bigint}} s */
+    function surdTree(s) {
+        const C = core();
+        if (s.r === 1n || C.isZero(s.q)) return N(s.q);
+        if (s.q.n < 0n) return neg(surdTree({ q: C.neg(s.q), r: s.r }));
+        const rt = sqrt(N(C.R(s.r))), top = s.q.n === 1n ? rt : mul(N(C.R(s.q.n)), rt);
+        return s.q.d === 1n ? top : div(top, N(C.R(s.q.d)));
+    }
+
+    const API = { N, V, E, add, sub, neg, mul, div, pow, fn, sqrt, abs, surdOf, surdEval, surdTree, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
     g.MATM0_TREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

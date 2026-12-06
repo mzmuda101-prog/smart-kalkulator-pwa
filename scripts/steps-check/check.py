@@ -124,6 +124,8 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = t.replace("[", "(").replace("]", ")").replace("§", "[").replace("¤", "]")
     t = re.sub(r"\)\s*\(", r")\\cdot (", t)
     t = times_after_group(t)
+    # x(…) to iloczyn zmiennej i nawiasu (kroki: „wyłączamy x przed nawias”), nie funkcja x — lark czytał to jako x(…)
+    t = re.sub(r"(?<![a-zA-Z\\])" + re.escape(str(var)) + r"\s*(?=\\left\(|\()", str(var) + r"\\cdot ", t)
     # pochodne z primem: (G)′ → znacznik, G liczone osobno
     while (i := t.find(r"^{\prime}")) >= 0:
         s = group_before(t, i)
