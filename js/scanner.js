@@ -156,6 +156,8 @@
         camId: 0, // start kamery: spóźniony strumień po zamknięciu/zmianie trybu jest zatrzymywany
         /** @type {MediaStream|null} */ stream: null,
         /** @type {ReturnType<typeof setInterval>|null} */ timer: null,
+        /** @type {ReturnType<typeof setTimeout>|undefined} */ reReadT: undefined,
+        /** @type {(() => void)|null} */ sampleTick: null,
         raf: 0, // pętla rysowania podglądu
         torchOn: false,
         hintKind: '',
@@ -266,22 +268,32 @@
         }, morphMs + 30);
     }
 
+    /** Przerywa trwającą animację FLIP dociągania ramki (np. gdy ręka/klawiatura przejmuje ramkę). */
+    function cancelSnap(/** @type {NonNullable<typeof ui>} */ u) {
+        clearTimeout(st.snapT);
+        if (st.snapAnim) { try { st.snapAnim.cancel(); } catch (_) {} st.snapAnim = null; }
+        u.frame.classList.remove('is-snapping');
+    }
     /** „Łap sam” od zera: nowe pokolenie odczytu (spóźniony wynik zostanie wyrzucony), bez zapamiętanej ramki i miniatury. */
     function autoReset() {
+        clearTimeout(st.reReadT);
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
-        if (ui) { syncCross(ui); syncReading(ui); }
+        if (ui) { cancelSnap(ui); syncCross(ui); syncReading(ui); }
         if (st.catcher) st.catcher.reset();
     }
     /** Ręka wygrywa: łapanie czeka, aż obraz się ruszy (retry = „locked”), a spóźniony wynik odpada. */
     function autoHandOn() {
+        clearTimeout(st.reReadT);
         if (ui && OWN_HINT(st.hintKind)) setHint(ui, '');
         st.autoGen++; st.snapRect = null; st.thumb = null; st.stillSharp = null; st.detected = false; st.stillBuf = [];
         hideCaught();
-        if (ui) { syncCross(ui); syncReading(ui); }
+        if (ui) { cancelSnap(ui); syncCross(ui); syncReading(ui); }
         if (st.catcher) st.catcher.retry();
     }
-    const BLUR_RECHECK_MS = 1500;
+    const AUTO_TICK_MS = 300;
+    const BLUR_RECHECK_MS = 450;
+    const REREAD_DELAY_MS = 60; // ~2 klatki kamery 30 fps przed 2. odczytem potwierdzającym
     // nieostry podgląd: ramka dociąga się do wzoru tylko od tej ostrości (blurScore; ~Gauss sigma 2), poniżej rozlany tusz daje złe ramki
     // (zgłoszenie 2026-12-02, Samsung M21). Odczyt dalej od BLUR_MIN. shortcut: próg z tabeli przy BLUR_MIN, nie z klatek M21 — stroić na nagraniach
     const BLUR_SNAP = 40;
@@ -352,7 +364,7 @@
     }
 
     function stopCamera(/** @type {NonNullable<typeof ui>} */ u) {
-        st.camId++; st.autoBusy = false; autoReset(); u.cross.hidden = true; syncReading(u);
+        st.camId++; st.autoBusy = false; st.sampleTick = null; autoReset(); u.cross.hidden = true; syncReading(u);
         if (st.timer) { clearInterval(st.timer); st.timer = null; }
         cancelAnimationFrame(st.raf); st.raf = 0; u.preview.hidden = true;
         if (st.stream) { st.stream.getTracks().forEach((t) => t.stop()); st.stream = null; }
@@ -403,10 +415,11 @@
             if (my !== st.camId) return;
             const auto = have && typeof win.matm0ScannerAuto === 'function' ? !!win.matm0ScannerAuto() && !!win.MATM0_SCAUTO : false;
             st.catcher = auto ? win.MATM0_SCAUTO.createCatcher(() => performance.now()) : null; u.cross.hidden = !auto;
+            if (have && win.MATM0_OCR && win.MATM0_OCR.warm) win.MATM0_OCR.warm(); // rozgrzej worker w tle (tylko gdy model jest już w cache)
             u.shoot.disabled = false; u.shoot.focus();
             const pctx = win.MATM0_SCAUTO.thumbCtx(64, 36); // uśrednia przy zmniejszaniu (WebKit), inaczej szum = „ruch”
-            st.timer = setInterval(() => {
-                if (st.source?.el !== u.video) return;
+            const sampleTick = () => {
+                if (my !== st.camId || st.source?.el !== u.video) return;
                 pctx.drawImage(u.video, 0, 0, 64, 36);
                 const d = pctx.getImageData(0, 0, 64, 36).data; let sum = 0;
                 for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
@@ -414,7 +427,9 @@
                 if (st.catcher) { autoTick(u, d, dark); return; }
                 if (dark) setHint(u, 'Za ciemno — włącz światło', 'dark');
                 else if (st.hintKind === 'dark') setHint(u, '');
-            }, 500);
+            };
+            st.sampleTick = sampleTick;
+            st.timer = setInterval(sampleTick, AUTO_TICK_MS);
         } catch (e) {
             if (my === st.camId) {
                 const info = cameraFallbackOpts(e, retried);
@@ -499,7 +514,15 @@
         if (gen !== st.autoGen || cam !== st.camId || !u.dlg.open) return; // spóźniony wynik po zamknięciu/ręce/restarcie
         if (err === 'declined') { closeDlg(u); return; }
         const out = cat.result(res && res.expr && !res.error ? res : { error: err || 'brak odczytu' });
-        if (out.caught) showCaught(u, out.caught);
+        if (out.caught) { showCaught(u, out.caught); return; }
+        // Po 1. udanym odczycie nie czekamy na kolejny tick interwału: po ~2 klatkach kamery bierzemy świeżą klatkę do potwierdzenia.
+        if (cat.state === 'reading' && !st.frozen && !st.touching && !st.shot && st.sampleTick) {
+            clearTimeout(st.reReadT);
+            st.reReadT = setTimeout(() => {
+                if (gen !== st.autoGen || cam !== st.camId || !u.dlg.open || st.autoBusy || !st.sampleTick) return;
+                st.sampleTick();
+            }, REREAD_DELAY_MS);
+        }
     }
 
     /** Karta złapanego wzoru: podgląd stoi, ramka błyska raz, lekka wibracja; nic nie trafia do pola bez „Wstaw”. */
@@ -701,6 +724,7 @@
         if (north) y0 = Math.min(y1 - mh, Math.max(c.y0, y0 + fy)); else y1 = Math.max(y0 + mh, Math.min(c.y1, y1 + fy));
         st.f = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
         st.manualFrame = true;
+        cancelSnap(u);
         if (st.hintBoxes.length) clearHints(u);
         if (st.hintKind === 'pick') setHint(u, '');
         layout(u);
@@ -748,6 +772,7 @@
         const c = content(u);
         st.f = { ...start, x: start.x + dx / c.w, y: start.y + dy / c.h };
         st.manualFrame = true;
+        cancelSnap(u);
         if (st.hintBoxes.length) clearHints(u);
         if (st.hintKind === 'pick') setHint(u, '');
         clampFrame(st.f, c); layout(u);
@@ -1062,10 +1087,8 @@
     function snapFrame(/** @type {NonNullable<typeof ui>} */ u) {
         const before = u.frame.getBoundingClientRect();
         layout(u);
-        clearTimeout(st.snapT);
-        if (st.snapAnim) { try { st.snapAnim.cancel(); } catch (_) {} st.snapAnim = null; }
+        cancelSnap(u);
         if (reduceMotion() || before.width < 4 || before.height < 4 || typeof u.frame.animate !== 'function') {
-            u.frame.classList.remove('is-snapping');
             return;
         }
         const after = u.frame.getBoundingClientRect();

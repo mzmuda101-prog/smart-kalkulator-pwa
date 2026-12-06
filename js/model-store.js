@@ -182,6 +182,26 @@
         });
     }
 
+    /** Zwraca bajty modelu, TYLKO gdy całość jest już w Cache Storage (bez sieci i bez okna zgody); inaczej null.
+     * @param {string} name @returns {Promise<ArrayBuffer[]|null>} */
+    async function readCached(name) {
+        if (typeof caches === 'undefined') return null;
+        const cache = await caches.open(CACHE);
+        const mres = await cache.match(modelUrl(name, 'manifest.json'));
+        if (!mres) return null;
+        const m = await mres.json();
+        const resps = [];
+        for (const p of m.parts) {
+            const hit = await cache.match(modelUrl(name, p.file));
+            if (!hit) return null;
+            resps.push(hit);
+        }
+        for (const e of m.extras || []) {
+            if (!(await cache.match(new URL(e.url, document.baseURI).href))) return null;
+        }
+        return Promise.all(resps.map((r) => r.arrayBuffer()));
+    }
+
     /** @param {string} name @param {{onProgress?:(got:number,total:number)=>void}=} opts */
     function ensure(name, opts) {
         if (running[name]) return running[name];
@@ -210,5 +230,5 @@
         await cache.delete(modelUrl(name, 'manifest.json'));
     }
 
-    /** @type {any} */ (window).MATM0_MODELS = { status, ensure, remove };
+    /** @type {any} */ (window).MATM0_MODELS = { status, ensure, readCached, remove };
 })();

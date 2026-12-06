@@ -41,6 +41,7 @@ test.describe('aparat na żywo', () => {
   }
 
   test('podgląd gra, ramka jest na scenie, ścieżka żywa; Escape zatrzymuje ścieżki', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false }))); // testuje domyślną ramkę 80%×25%, zanim „Łap sam” dociągnie ją do wzoru
     const { dlg } = await openCamera(page);
     const v = page.locator('.scanner-stage video');
     await expect(v).toBeVisible();
@@ -161,7 +162,7 @@ test.describe('aparat na żywo', () => {
     await expect.poll(() => page.evaluate(() => window.__read)).toBe(1);
   });
 
-  test('łap sam: rozmazany nieruchomy kadr — ostrość sprawdzana ponownie co ~1,5 s, nie co tick', async ({ page }) => {
+  test('łap sam: rozmazany nieruchomy kadr — ostrość sprawdzana ponownie co ~0,5 s, nie co tick', async ({ page }) => {
     await page.addInitScript(() => {
       window.__scannerAutoStats = {};
       let v; // blurScore zawsze „rozmazane”, zanim skaner cokolwiek policzy
@@ -170,7 +171,7 @@ test.describe('aparat na żywo', () => {
     await openCamera(page);
     await page.waitForTimeout(4200);
     const s = await page.evaluate(() => window.__scannerAutoStats);
-    expect(s.blur).toBeGreaterThanOrEqual(2); expect(s.blur).toBeLessThanOrEqual(4);
+    expect(s.blur).toBeGreaterThanOrEqual(4); expect(s.blur).toBeLessThanOrEqual(10);
     await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon');
   });
 
@@ -381,6 +382,7 @@ test.describe('aparat na żywo', () => {
     const f = await page.locator('.scanner-frame').boundingBox();
     expect(f.x).toBeGreaterThanOrEqual(stage.x - 1); expect(f.x + f.width).toBeLessThanOrEqual(stage.x + stage.width + 1);
     expect(f.y).toBeGreaterThanOrEqual(stage.y - 1); expect(f.y + f.height).toBeLessThanOrEqual(stage.y + stage.height + 1);
+    await page.evaluate(() => { window.__seen = null; }); // wyczyść ewentualny szybki auto-odczyt sprzed ArrowRight
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();
     const seen = await page.evaluate(() => window.__seen);
