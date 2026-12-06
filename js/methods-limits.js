@@ -95,6 +95,46 @@
         b.krok({ etap: 0, co: 'Sprawdzamy, co wychodzi dla bardzo ' + vWord(x.v), po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone',
             dlaczego: 'Podstawa dąży do 1, a wykładnik do $' + inf(sAt(x.G, x.t)) + '$. To [[granice|symbol nieoznaczony]] $1^{\\infty}$: wynik wcale nie musi być równy 1, więc najpierw przekształcamy wyrażenie.' });
     }
+    /** n, n² … @param {string} v @param {number} k */
+    const vPow = (v, k) => k === 1 ? T().V(v) : T().pow(T().V(v), T().N(k));
+    /**
+     * strona ułamka podzielona przez vᵏ: iloczyn nawiasów (k = jego stopień) dzielimy nawias po nawiasie, wielomian wyraz po wyrazie
+     * @param {{P: any[], F?: any[]|null}} side @param {number} k @param {string} v
+     */
+    function overPow(side, k, v) {
+        const t = T();
+        if (!side.F || t.deg(side.P) !== k) return termsOver(side.P, k, v);
+        return prodOf(side.F.map((f) => { const d = t.deg(f.p), body = d > 0 ? termsOver(f.p, d, v) : cl(f.tree); return f.e > 1 ? t.pow(body, t.N(f.e)) : body; }));
+    }
+    /** a · b · c … @param {any[]} xs */
+    const prodOf = (xs) => xs.reduce((acc, x) => acc ? T().mul(acc, x) : x, null);
+    /** a/b; mianownik 1 znika; minus z przodu licznika wychodzi przed ułamek @param {any} a @param {any} b */
+    function fracT(a, b) {
+        const t = T(), c = C();
+        if (b.k === 'num' && c.eq(b.v, c.ONE)) return a;
+        return a.k === 'neg' ? t.neg(t.div(a.a, b)) : t.div(a, b);
+    }
+    /**
+     * cegiełka „najwyższa potęga”: dzielimy licznik i mianownik przez vᵏ, potem wyrazy z v na dole dążą do 0 → liczba L.
+     * Wspólna dla 1^∞ (wykładnik pod e^…), ∞/∞ i ∞ − ∞. `pre` = ścieżka do węzła lim w bieżącym wyrażeniu.
+     * @param {any} b @param {{cur: any, wrap: (e: any) => any, pre: number[], num: any, den: any, v: string, t: any, src?: string, L: any, etap: number, co: string}} o
+     */
+    function divideByTop(b, o) {
+        const t = T(), v = o.v, k = t.deg(o.den.P);
+        const body = fracT(overPow(o.num, k, v), overPow(o.den, k, v));
+        const vk = k === 1 ? v : v + '^{' + k + '}';
+        const po1 = o.wrap(t.lim(v, o.t, body, o.src));
+        b.krok({ etap: o.etap, co: 'Dzielimy licznik i mianownik przez $' + vk + '$', przed: W(o.cur), po: W(po1), relacja: '=', zmiana: { gdzie: [o.pre.concat(0)] }, reguła: 'granica-najwyzsza-potega',
+            dlaczego: 'Dzielimy przez najwyższą [[potegi|potęgę]] mianownika. Wtedy każdy wyraz z $' + v + '$ ma $' + v + '$ na dole ułamka.' });
+        return toNumber(b, Object.assign({}, o, { cur: po1 }));
+    }
+    /** krok „wyrazy z v na dole dążą do 0”: lim … = L @param {any} b @param {{cur: any, wrap: (e: any) => any, pre: number[], v: string, L: any, etap: number, co: string}} o */
+    function toNumber(b, o) {
+        const t = T(), v = o.v, po = o.wrap(t.N(o.L));
+        b.krok({ etap: o.etap, co: 'Wyrazy z $' + v + '$ w mianowniku dążą do 0', przed: W(o.cur), po: W(po), relacja: '=', zmiana: { gdzie: [o.pre] }, reguła: 'granica-ilorazu',
+            dlaczego: 'Ułamek $\\frac{c}{' + v + '}$ dla bardzo dużego $' + v + '$ jest bliski 0. Zostają same liczby, więc ' + o.co + ' to $' + texR(o.L) + '$.' });
+        return po;
+    }
     /**
      * granica wykładnika e^{lim N/D} aż do liczby + krok „Wynik”
      * @param {any} b @param {any} x analiza @param {any} cur bieżące wyrażenie (drzewo) @param {any} expTree wykładnik pod lim przed rachunkiem
@@ -115,14 +155,7 @@
                 step({ co: 'Mnożymy ułamki', po: W(wrap(t.lim(v, x.t, fr))), zmiana: { gdzie: [[1, 0]] }, reguła: 'mnozenie-ulamkow',
                     dlaczego: 'Zapisujemy wykładnik jako jeden [[ulamki|ułamek]]: licznik razy licznik, mianownik razy mianownik.' });
             }
-            const k = t.deg(Ds), top = termsOver(Ns, k, v), bot = termsOver(Ds, k, v);
-            const one = bot.k === 'num' && c.eq(bot.v, c.ONE);
-            const body = one ? top : top.k === 'neg' ? t.neg(t.div(top.a, bot)) : t.div(top, bot);
-            const vk = k === 1 ? v : v + '^{' + k + '}';
-            step({ co: 'Dzielimy licznik i mianownik przez $' + vk + '$', po: W(wrap(t.lim(v, x.t, body))), zmiana: { gdzie: [[1, 0]] }, reguła: 'granica-najwyzsza-potega',
-                dlaczego: 'Dzielimy przez najwyższą [[potegi|potęgę]] mianownika. Wtedy każdy wyraz z $' + v + '$ ma $' + v + '$ na dole ułamka.' });
-            step({ co: 'Wyrazy z $' + v + '$ w mianowniku dążą do 0', po: W(wrap(t.N(L))), zmiana: { gdzie: [[1]] }, reguła: 'granica-ilorazu',
-                dlaczego: 'Ułamek $\\frac{c}{' + v + '}$ dla bardzo dużego $' + v + '$ jest bliski 0. Zostają same liczby, więc granica wykładnika to $' + texR(L) + '$.' });
+            divideByTop(b, { cur, wrap, pre: [1], num: { P: Ns }, den: { P: Ds }, v, t: x.t, L, etap, co: 'granica wykładnika' });
         }
         const res = eTo(L);
         b.krok({ etap: last, co: 'Wynik', przed: W(x.X), po: W(res), relacja: '=', stwierdzenie: true,
@@ -309,7 +342,304 @@
     ];
     METHODS.forEach((m) => REG().register(m));
 
-    const API = { METHODS, analyze, frac, simplify, termsOver, TGT };
+    // ── E2b: granice funkcji wymiernych — ∞/∞ (±∞), 0/0 (w punkcie), ∞ − ∞ ułamków (plan E2b w pliku planu E2) ──
+    // Klasa: f wymierna w v (ratOf), cel ±∞ albo liczba wymierna, bez granic jednostronnych, wynik skończony. Reszta → adapter.
+
+    /** iloczyn bez kropki, gdy za potęgą zmiennej stoi nawias: n²(2 + 1/n) @param {any} a @param {any} b */
+    const mulImp = (a, b) => Object.assign(T().mul(a, b), b.k === 'add' || b.k === 'sub' ? { implicit: true } : {});
+    /** czynniki iloczynu nawiasów: [{p, e, tree}] albo null @param {any} n @param {string} v @returns {any[]|null} */
+    function factorsOf(n, v) {
+        const t = T(), c = C();
+        if (n.k === 'mul') { const a = factorsOf(n.a, v), b = factorsOf(n.b, v); return a && b ? a.concat(b) : null; }
+        if (n.k === 'pow' && n.b.k === 'num' && c.isInt(n.b.v) && n.b.v.n >= 1n && n.b.v.n <= 12n) {
+            const p = t.polyOf(n.a, v);
+            return p ? [{ p, e: Number(n.b.v.n), tree: n.a }] : null;
+        }
+        const p = t.polyOf(n, v);
+        return p ? [{ p, e: 1, tree: n }] : null;
+    }
+    /** strona ułamka: drzewo, wielomian po wymnożeniu, czynniki (gdy to iloczyn nawiasów) @param {any} n @param {string} v */
+    function sideOf(n, v) {
+        const P = T().polyOf(n, v);
+        if (!P) return null;
+        const F = factorsOf(n, v);
+        const prod = !!F && F.filter((f) => T().deg(f.p) >= 1).length > 0 && (F.length > 1 || F[0].e > 1);
+        return { tree: n, P, F: prod ? F : null };
+    }
+    /** granica P/Q (dokładnie): liczba wymierna albo null (nieskończoność, brak granicy) @param {any[]} P @param {any[]} Q @param {any} x */
+    function ratLimit(P, Q, x) {
+        const t = T(), c = C();
+        if (x.atInf) return t.deg(P) < t.deg(Q) ? c.ZERO : t.deg(P) === t.deg(Q) ? c.div(t.lead(P), t.lead(Q)) : null;
+        const [mP, P1] = t.pMult(P, x.a), [mQ, Q1] = t.pMult(Q, x.a);
+        if (t.deg(P) < 0) return c.ZERO;
+        if (mP < mQ) return null;
+        return mP > mQ ? c.ZERO : c.div(t.pAt(P1, x.a), t.pAt(Q1, x.a));
+    }
+    /** składniki sumy ze znakiem: a − b + c → [{s: 1, n: a}, {s: −1, n: b}, {s: 1, n: c}] @param {any} n @param {number} [s] @returns {{s: number, n: any}[]} */
+    const termsOf = (n, s = 1) => n.k === 'add' ? termsOf(n.a, s).concat(termsOf(n.b, s)) : n.k === 'sub' ? termsOf(n.a, s).concat(termsOf(n.b, -s))
+        : n.k === 'neg' ? termsOf(n.a, -s) : [{ s, n }];
+
+    /** rozpoznanie granicy wymiernej @param {{zadanie: string, tytuł: string}} task */
+    function analyzeRat(task) {
+        if (task.tytuł !== 'Granica' || !LIM()) return null;
+        const d = LIM().detect(task.zadanie);
+        if (!d || d.target.side) return null;
+        const t = T(), c = C(), v = d.v, atInf = d.target.at === 'inf' || d.target.at === '-inf';
+        let tree, a = null;
+        try {
+            tree = t.parse(d.src);
+            if (!atInf) { const p = t.polyOf(t.parse(String(d.target.src != null ? d.target.src : d.target.at)), 'ζ'); a = p && t.deg(p) <= 0 ? p[0] : null; }
+        } catch { return null; }
+        if (!tree || (!atInf && !a)) return null;
+        const F = t.ratOf(tree, v);
+        if (!F || t.deg(F.Q) < 0) return null;
+        const x = /** @type {any} */ ({ v, atInf, t: atInf ? d.target.at : a, src: atInf ? undefined : String(d.target.src != null ? d.target.src : d.target.at), a, tree, P: F.P, Q: F.Q });
+        x.X = t.lim(v, x.t, tree, x.src);
+        const L = ratLimit(F.P, F.Q, x);
+        if (!L) return null;
+        x.L = L;
+        if (tree.k === 'div') {
+            const num = sideOf(tree.a, v), den = sideOf(tree.b, v);
+            if (!num || !den) return null;
+            x.num = num; x.den = den;
+            if (atInf && t.deg(num.P) >= 1 && t.deg(den.P) >= 1) x.kind = 'inf/inf';
+            else if (!atInf && t.deg(num.P) >= 1 && t.deg(den.P) >= 1 && c.isZero(t.pAt(num.P, a)) && c.isZero(t.pAt(den.P, a))) x.kind = '0/0';
+            else return null;
+            return x;
+        }
+        if (tree.k === 'add' || tree.k === 'sub') {
+            const terms = termsOf(tree).map((q) => {
+                const n = q.n.k === 'div' ? q.n : null;
+                const top = n ? t.polyOf(n.a, v) : t.polyOf(q.n, v), bot = n ? t.polyOf(n.b, v) : [c.ONE];
+                return top && bot ? { s: q.s, num: n ? n.a : q.n, den: n ? n.b : null, P: top, Q: bot } : null;
+            });
+            if (terms.some((q) => !q)) return null;
+            // ∞ − ∞: co najmniej dwa składniki uciekają do nieskończoności (w ±∞ z przeciwnymi znakami, w punkcie — bieguny)
+            const wild = terms.filter((q) => atInf ? t.deg(q.P) > t.deg(q.Q) : c.isZero(t.pAt(q.Q, a)) && !c.isZero(t.pAt(q.P, a)));
+            const sg = new Set(wild.map((q) => q.s * sAt(q.P, x.t) * sAt(q.Q, x.t)));
+            if (wild.length < 2 || (atInf && sg.size < 2) || !terms.some((q) => q.den)) return null;
+            x.kind = 'inf-inf'; x.terms = terms;
+            return x;
+        }
+        return null;
+    }
+    const tgtTex = (/** @type {any} */ x) => x.atInf ? TGT(x.t) : x.src && !/\//.test(x.src) ? x.src.replace('.', '{,}') : texR(x.a);
+    const tex = (/** @type {any} */ n) => g.MATM0_TEX.treeToLatex(n);
+    /** krok-diagnoza: jaki symbol wychodzi @param {any} b @param {any} x */
+    function ratTypeStep(b, x) {
+        const v = x.v, t = T(), c = C();
+        const co = x.atInf ? 'Sprawdzamy, co wychodzi ' + (x.t === 'inf' ? 'dla bardzo ' + vWord(v) : 'dla $' + v + '\\to-\\infty$') : 'Sprawdzamy, co wychodzi po wstawieniu $' + v + '=' + tgtTex(x) + '$';
+        const sym = '[[granice|symbol nieoznaczony]]';
+        let dl;
+        if (x.kind === 'inf/inf') dl = 'Licznik dąży do $' + inf(sAt(x.num.P, x.t)) + '$, a mianownik do $' + inf(sAt(x.den.P, x.t)) + '$. To ' + sym + ' $\\left[\\frac{\\infty}{\\infty}\\right]$: wyniku nie widać od razu, więc najpierw przekształcamy ułamek.';
+        else if (x.kind === '0/0') dl = 'Licznik i mianownik dają 0. To ' + sym + ' $\\left[\\frac{0}{0}\\right]$: wynik może być dowolny, więc najpierw przekształcamy ułamek.';
+        else dl = (x.atInf ? 'Składniki rosną bez końca, a mają przeciwne znaki.' : 'Mianowniki dążą do 0, więc ułamki uciekają do nieskończoności.') + ' To ' + sym + ' $\\left[\\infty-\\infty\\right]$: wynik zależy od tego, co szybciej rośnie, więc łączymy ułamki w jeden.';
+        void t; void c;
+        b.krok({ etap: 0, co, po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone', dlaczego: dl });
+    }
+    /** krok „Wynik” @param {any} b @param {any} x @param {number} etap */
+    function ratResult(b, x, etap) {
+        const res = T().N(x.L);
+        b.krok({ etap, co: 'Wynik', przed: W(x.X), po: W(res), relacja: '=', stwierdzenie: true,
+            dlaczego: 'Granica wyszła równa $' + texR(x.L) + '$. Sprawdzenie na liczbach jest niżej.' });
+        b.wynik(W(res));
+    }
+    /** wyłączenie najwyższej potęgi ze strony: {po, K, body, jak[]} @param {any} S @param {string} v @param {string} gdzie „w liczniku” */
+    function pullSide(S, v, gdzie) {
+        const t = T(), K = t.deg(S.P);
+        if (!S.F) {
+            const body = termsOver(S.P, K, v);
+            if (body.k === 'num' || (body.k === 'neg' && body.a.k === 'num')) return { po: cl(S.tree), K, body, jak: [] }; // jednomian: nic do wyłączania
+            const po = mulImp(vPow(v, K), body);
+            return { po, K, body, jak: [{ etap: 0, co: 'Wyłączamy $' + (K === 1 ? v : v + '^{' + K + '}') + '$ ' + gdzie, przed: W(S.tree), po: W(po), relacja: '=', reguła: 'wylaczanie-przed-nawias',
+                dlaczego: 'Każdy wyraz dzielimy przez $' + (K === 1 ? v : v + '^{' + K + '}') + '$ i zapisujemy ją raz przed [[nawiasy|nawiasem]].' }] };
+        }
+        const pieces = S.F.map((/** @type {any} */ f) => {
+            const d = t.deg(f.p), body = d > 0 ? termsOver(f.p, d, v) : cl(f.tree);
+            const piece = d > 0 ? mulImp(vPow(v, d), body) : body;
+            return { mid: f.e > 1 ? t.pow(piece, t.N(f.e)) : piece, body: f.e > 1 ? t.pow(cl(body), t.N(f.e)) : cl(body) };
+        });
+        const mid = prodOf(pieces.map((q) => q.mid)), body = prodOf(pieces.map((q) => q.body));
+        const po = t.mul(vPow(v, K), body);
+        const vk = K === 1 ? v : v + '^{' + K + '}';
+        return { po, K, body, jak: [
+            { etap: 0, co: 'Wyłączamy $' + v + '$ z każdego nawiasu ' + gdzie, przed: W(S.tree), po: W(mid), relacja: '=', reguła: 'wylaczanie-przed-nawias',
+                dlaczego: 'W każdym [[nawiasy|nawiasie]] dzielimy wyrazy przez najwyższą potęgę $' + v + '$ w tym nawiasie i wypisujemy ją przed nawias.' },
+            { etap: 0, co: 'Zbieramy potęgi $' + v + '$ przed całość', przed: W(mid), po: W(po), relacja: '=', reguła: 'potega-iloczynu',
+                dlaczego: 'Iloczyn podnosimy do [[potegi|potęgi]] czynnik po czynniku, a potęgi $' + v + '$ mnożymy, dodając wykładniki. Razem wychodzi $' + vk + '$.' }] };
+    }
+    /** wariant „Wyłączamy przed nawias”: wyłączenie, skrócenie, liczba @param {any} b @param {any} x */
+    function pullOutSteps(b, x) {
+        const t = T(), v = x.v;
+        const n = pullSide(x.num, v, 'w liczniku'), d = pullSide(x.den, v, 'w mianowniku');
+        const po1 = t.lim(v, x.t, t.div(n.po, d.po));
+        const gdzie = [];
+        if (n.jak.length) gdzie.push([0, 0]);
+        if (d.jak.length) gdzie.push([0, 1]);
+        const same = n.K === d.K, vk = (/** @type {number} */ k) => k === 1 ? v : v + '^{' + k + '}';
+        if (gdzie.length) b.krok({ etap: 1, co: same ? 'Wyłączamy $' + vk(n.K) + '$ przed nawias' : 'Wyłączamy najwyższe potęgi przed nawias', przed: W(x.X), po: W(po1), relacja: '=',
+            reguła: 'granica-najwyzsza-potega', zmiana: { gdzie, jak: n.jak.concat(d.jak) },
+            dlaczego: 'Z licznika i z mianownika wyciągamy najszybciej rosnącą [[potegi|potęgę]] $' + v + '$. Wtedy w nawiasach zostają liczby i ułamki z $' + v + '$ na dole.' });
+        const cur = gdzie.length ? po1 : x.X;
+        const rest = d.K - n.K;
+        const po2 = t.lim(v, x.t, fracT(cl(n.body), rest > 0 ? (d.body.k === 'num' ? vPow(v, rest) : mulImp(vPow(v, rest), cl(d.body))) : cl(d.body)));
+        b.krok({ etap: 1, co: 'Skracamy $' + vk(n.K) + '$', przed: W(cur), po: W(po2), relacja: '=', reguła: 'skracanie-ulamka', zmiana: { gdzie: [[0]] },
+            dlaczego: 'Ten sam czynnik w liczniku i w mianowniku skracamy, bo dla dużego $' + v + '$ nie jest zerem.'
+                + (rest > 0 ? ' W mianowniku zostaje $' + vk(rest) + '$, bo potęga na dole była wyższa.' : '') });
+        toNumber(b, { cur: po2, wrap: (e) => e, pre: [], v, L: x.L, etap: 2, co: 'granica' });
+    }
+
+    /** @type {any[]} */
+    const RAT_METHODS = [
+        {
+            id: 'n-najwyzsza-potega', nazwa: 'Najwyższa potęga', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+            opis: 'Wyciągamy przed nawias najszybciej rosnącą potęgę zmiennej, skracamy ją, a reszta ma postać $\\frac{c}{n}$ i dąży do 0.',
+            plan: ['Symbol', 'Najwyższa potęga', 'Liczba'],
+            pasuje: (/** @type {any} */ task) => { const x = analyzeRat(task); return x && x.kind === 'inf/inf' ? x : null; },
+            rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+                ratTypeStep(b, x);
+                if (x.num.F || x.den.F) pullOutSteps(b, x);
+                else b.rozwidlenie('Najwyższą potęgę usuniesz na dwa sposoby',
+                    ['Wyłączamy przed nawias', (/** @type {any} */ w) => pullOutSteps(w, x)],
+                    ['Dzielimy przez najwyższą potęgę', (/** @type {any} */ w) => divideByTop(w, { cur: x.X, wrap: (e) => e, pre: [], num: x.num, den: x.den, v: x.v, t: x.t, L: x.L, etap: 1, co: 'granica' })]);
+                ratResult(b, x, 2);
+            },
+        },
+        {
+            id: 'n-lhospital-wymierna', nazwa: "de l'Hospital", rodzaj: 'studia', dział: 'granice',
+            bezLiczb: "reguła de l'Hospitala zmienia granicę (pochodne), a nie samo wyrażenie, więc kroków nie da się sprawdzić jednym podstawieniem",
+            opis: 'Liczymy osobno pochodną licznika i mianownika, aż symbol nieoznaczony zniknie.',
+            plan: ['Symbol', "de l'Hospital", 'Liczba'],
+            pasuje(/** @type {any} */ task) {
+                const x = analyzeRat(task), t = T();
+                if (!x || (x.kind !== '0/0' && x.kind !== 'inf/inf')) return null;
+                if (x.kind === 'inf/inf' && Math.max(t.deg(x.num.P), t.deg(x.den.P)) > 3) return null; // wyżej: zbyt wiele pochodnych, lepsza najwyższa potęga
+                return x;
+            },
+            rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+                const t = T(), c = C();
+                ratTypeStep(b, x);
+                let cur = x.X, P = x.num.P, Q = x.den.P;
+                const u = x.atInf && x.v === 'n' ? 'x' : x.v;
+                const pt = t.polyTree(P, x.v), qt = t.polyTree(Q, x.v);
+                const chg = [];
+                if (t.treeText(pt) !== t.treeText(x.num.tree)) chg.push([0, 0]);
+                if (t.treeText(qt) !== t.treeText(x.den.tree)) chg.push([0, 1]);
+                if (chg.length) {
+                    const po = t.lim(x.v, x.t, t.div(pt, qt), x.src);
+                    b.krok({ etap: 0, co: 'Wymnażamy nawiasy', przed: W(cur), po: W(po), relacja: '=', reguła: 'opuszczanie-nawiasow', zmiana: { gdzie: chg },
+                        dlaczego: 'Pochodną wielomianu najłatwiej policzyć wyraz po wyrazie, więc najpierw [[nawiasy|opuszczamy nawiasy]] i redukujemy wyrazy podobne.' });
+                    cur = po;
+                }
+                if (u !== x.v) {
+                    const po = t.lim(u, x.t, t.div(t.polyTree(P, u), t.polyTree(Q, u)));
+                    b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'podstawienie-w-granicy',
+                        dlaczego: 'Reguła de l\'Hospitala działa dla funkcji, a nie dla ciągów. Gdy granica funkcji przy $x\\to\\infty$ istnieje, ciąg dąży do tego samego.' });
+                    cur = po;
+                }
+                const sym = x.kind === '0/0' ? '\\left[\\frac{0}{0}\\right]' : '\\left[\\frac{\\infty}{\\infty}\\right]';
+                const still = () => x.atInf ? t.deg(P) >= 1 && t.deg(Q) >= 1 : c.isZero(t.pAt(P, x.a)) && c.isZero(t.pAt(Q, x.a));
+                for (let i = 0; still() && i < 6; i++) {
+                    const dP = t.pDer(P), dQ = t.pDer(Q);
+                    const po = t.lim(u, x.t, t.div(t.polyTree(dP, u), t.polyTree(dQ, u)), x.src);
+                    b.krok({ etap: 1, co: i ? 'Znowu $' + sym + '$, więc stosujemy regułę jeszcze raz' : "Stosujemy regułę de l'Hospitala", przed: W(cur), po: W(po), relacja: '=', reguła: 'lhospital', regułaGdzie: [0],
+                        wiązania: { f: W(t.polyTree(P, u)), g: W(t.polyTree(Q, u)) },
+                        dlaczego: 'Liczymy [[pochodne|pochodną]] licznika i mianownika osobno: $\\left(' + tex(t.polyTree(P, u)) + '\\right)^{\\prime}=' + tex(t.polyTree(dP, u)) + '$ i $\\left(' + tex(t.polyTree(Q, u)) + '\\right)^{\\prime}=' + tex(t.polyTree(dQ, u)) + '$.' });
+                    cur = po; P = dP; Q = dQ;
+                }
+                if (still()) throw new Error("de l'Hospital: symbol nie zniknął");
+                const res = t.N(x.L);
+                if (x.atInf) {
+                    b.krok({ etap: 2, co: t.deg(P) === 0 && t.deg(Q) === 0 ? 'Zostają same liczby' : 'Liczba przez coś, co rośnie, dąży do 0', przed: W(cur), po: W(res), relacja: '=',
+                        reguła: t.deg(Q) === 0 ? 'granica-ilorazu' : 'granice-podstawowe',
+                        dlaczego: t.deg(Q) === 0 ? 'W ułamku nie ma już $' + u + '$, więc granica to po prostu ten ułamek: $' + texR(x.L) + '$.' : 'Licznik jest stały, a mianownik rośnie bez końca, więc ułamek jest coraz bliższy 0.' });
+                } else {
+                    const pa = t.pAt(P, x.a), qa = t.pAt(Q, x.a);
+                    b.krok({ etap: 2, co: 'Podstawiamy $' + u + '=' + tgtTex(x) + '$', przed: W(cur), po: W(res), relacja: '=', reguła: 'granica-ciaglosc',
+                        dlaczego: 'Mianownik nie jest już zerem, więc wstawiamy liczbę: $\\frac{' + texR(pa) + '}{' + texR(qa) + '}=' + texR(x.L) + '$.' });
+                }
+                ratResult(b, x, 2);
+            },
+        },
+        {
+            id: 'n-wspolny-mianownik', nazwa: 'Wspólny mianownik', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+            opis: 'Łączymy ułamki w jeden, sprowadzając je do wspólnego mianownika. Potem symbol znika po wyłączeniu potęgi albo skróceniu nawiasu.',
+            plan: ['Symbol', 'Jeden ułamek', 'Liczba'],
+            pasuje: (/** @type {any} */ task) => { const x = analyzeRat(task); return x && x.kind === 'inf-inf' ? x : null; },
+            rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+                const t = T(), c = C(), v = x.v;
+                ratTypeStep(b, x);
+                // wspólny mianownik = iloczyn różnych mianowników (jak na kartce, bez szukania NWW)
+                /** @type {any[]} */ const dens = [];
+                for (const q of x.terms) if (q.den && !dens.some((d) => t.treeText(d.tree) === t.treeText(q.den))) dens.push({ tree: q.den, P: q.Q });
+                const denTree = prodOf(dens.map((d) => cl(d.tree))), DP = dens.reduce((acc, d) => t.pMul(acc, d.P), [c.ONE]);
+                /** @type {any} */ let sum = null, exp = null, NP = [c.ZERO];
+                const n = x.terms.length;
+                /** @type {number[][]} */ const paths = [];
+                x.terms.forEach((/** @type {any} */ q, /** @type {number} */ i) => {
+                    const others = dens.filter((d) => !q.den || t.treeText(d.tree) !== t.treeText(q.den));
+                    const one = q.num.k === 'num' && c.eq(q.num.v, c.ONE);
+                    const parts = (one && others.length ? [] : [cl(q.num)]).concat(others.map((d) => cl(d.tree)));
+                    const term = prodOf(parts), poly = others.reduce((acc, d) => t.pMul(acc, d.P), q.P);
+                    const ex = parts.length > 1 ? t.polyTree(poly, v) : cl(term);
+                    // ścieżka składnika w liczniku: łańcuch (((t0 ± t1) ± t2) …), minus przed pierwszym to węzeł neg
+                    if (parts.length > 1) paths.push([0].concat(Array(Math.max(0, n - 1 - Math.max(i, 1))).fill(0), i ? [1] : (n > 1 ? [0] : []), !i && q.s < 0 ? [0] : []));
+                    sum = !sum ? (q.s < 0 ? t.neg(term) : term) : q.s < 0 ? t.sub(sum, term) : t.add(sum, term);
+                    exp = !exp ? (q.s < 0 ? t.neg(ex) : ex) : q.s < 0 ? t.sub(exp, ex) : t.add(exp, ex);
+                    NP = t.pAdd(NP, t.pScale(poly, c.R(q.s)));
+                });
+                const mid = t.div(sum, cl(denTree)), mid2 = t.div(exp, cl(denTree)), one = fracT(t.polyTree(NP, v), denTree);
+                const po1 = t.lim(v, x.t, one, x.src);
+                const jak = [{ etap: 1, co: 'Rozszerzamy ułamki', przed: W(x.tree), po: W(mid), relacja: '=', reguła: 'wspolny-mianownik',
+                    dlaczego: 'Wspólny mianownik to iloczyn mianowników. Licznik każdego [[ulamki|ułamka]] mnożymy przez mianowniki, których mu brakuje.' }];
+                let last = mid;
+                if (t.treeText(mid2) !== t.treeText(mid)) {
+                    jak.push({ etap: 1, co: 'Wymnażamy nawiasy w liczniku', przed: W(mid), po: W(mid2), relacja: '=', reguła: 'opuszczanie-nawiasow', zmiana: { gdzie: paths },
+                        dlaczego: 'Każdy wyraz z jednego [[nawiasy|nawiasu]] mnożymy przez każdy wyraz z drugiego. Iloczyn odejmowany zostaje w nawiasie, żeby nie zgubić minusa.' });
+                    last = mid2;
+                }
+                if (t.treeText(one) !== t.treeText(last)) jak.push({ etap: 1, co: 'Redukujemy wyrazy podobne', przed: W(last), po: W(one), relacja: '=', reguła: 'wyrazy-podobne', zmiana: { gdzie: [[0]] },
+                    dlaczego: 'Opuszczamy [[nawiasy|nawias]] z minusem (zmienia znak każdego wyrazu) i dodajemy wyrazy z tą samą potęgą.' });
+                b.krok({ etap: 1, co: 'Sprowadzamy do wspólnego mianownika', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'wspolny-mianownik', zmiana: { gdzie: [[0]], jak },
+                    dlaczego: 'Różnicy dwóch nieskończoności nie da się policzyć wprost. Po połączeniu w jeden [[ulamki|ułamek]] widać, co naprawdę zostaje.' });
+                if (x.atInf) {
+                    divideByTop(b, { cur: po1, wrap: (e) => e, pre: [], num: { P: NP }, den: { P: DP, F: dens.length > 1 ? dens.map((d) => ({ p: d.P, e: 1, tree: d.tree })) : null }, v, t: x.t, L: x.L, etap: 2, co: 'granica' });
+                } else {
+                    const a = x.a, lin = t.polyTree([c.neg(a), c.ONE], v);
+                    const lp = (/** @type {number} */ m) => m === 1 ? cl(lin) : t.pow(cl(lin), t.N(m));
+                    const split = (/** @type {any[]} */ p, /** @type {any} */ tree, /** @type {string} */ gdzie) => {
+                        const [m, rest] = t.pMult(p, a);
+                        if (!m) return { tree: cl(tree), m: 0, rest: cl(tree), jak: [] };
+                        const restT = t.polyTree(rest, v), po = t.deg(rest) === 0 && c.eq(rest[0], c.ONE) ? lp(m) : t.mul(lp(m), restT);
+                        if (t.treeText(po) === t.treeText(tree)) return { tree: po, m, rest: restT, jak: [] }; // już jest (x − a)
+                        return { tree: po, m, rest: restT, jak: [{ etap: 2, co: 'Dzielimy przez $' + tex(lin) + '$ ' + gdzie, przed: W(tree), po: W(po), relacja: '=', reguła: 'schemat-hornera',
+                            dlaczego: 'Dla $' + v + '=' + tgtTex(x) + '$ wyrażenie jest zerem, więc dzieli się przez $' + tex(lin) + '$ bez reszty' + (m > 1 ? ' (tu ' + m + ' razy)' : '') + '.' }] };
+                    };
+                    const top = split(NP, t.polyTree(NP, v), 'w liczniku');
+                    const bots = dens.map((d) => split(d.P, d.tree, 'w mianowniku'));
+                    const mD = bots.reduce((s, q) => s + q.m, 0);
+                    if (top.m < mD) throw new Error('wspólny mianownik: biegun');
+                    const po2 = t.lim(v, x.t, fracT(top.tree, prodOf(bots.map((q) => q.tree))), x.src);
+                    b.krok({ etap: 2, co: 'Wyłączamy $' + tex(lin) + '$ w liczniku i mianowniku', przed: W(po1), po: W(po2), relacja: '=', reguła: 'skladanie-rozkladu',
+                        zmiana: { gdzie: [[0]], jak: top.jak.concat(...bots.map((q) => q.jak)) },
+                        dlaczego: 'Licznik i mianownik są zerami dla $' + v + '=' + tgtTex(x) + '$, więc oba mają czynnik $' + tex(lin) + '$. Wypisujemy go, żeby dało się skrócić.' });
+                    const keep = top.m - mD;
+                    const numLeft = keep ? (top.rest.k === 'num' && c.eq(top.rest.v, c.ONE) ? lp(keep) : t.mul(lp(keep), top.rest)) : top.rest;
+                    const denLeft = prodOf(bots.map((q) => q.rest).filter((r) => !(r.k === 'num' && c.eq(r.v, c.ONE)))) || t.N(1);
+                    const po3 = t.lim(v, x.t, fracT(numLeft, denLeft), x.src);
+                    b.krok({ etap: 2, co: 'Skracamy $' + tex(lp(mD)) + '$', przed: W(po2), po: W(po3), relacja: '=', reguła: 'skracanie-czynnika-w-granicy', zmiana: { gdzie: [[0]] },
+                        dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(lin) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
+                    b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po3), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
+                        dlaczego: 'Mianownik nie jest już zerem, więc granica to po prostu wartość w punkcie: $' + texR(x.L) + '$.' });
+                }
+                ratResult(b, x, 2);
+            },
+        },
+    ];
+    RAT_METHODS.forEach((m) => REG().register(m));
+
+
+    const API = { METHODS, RAT_METHODS, analyze, analyzeRat, frac, simplify, termsOver, TGT };
     g.MATM0_METHODS_LIMITS = API;
     if (node) module.exports = API;
 })();

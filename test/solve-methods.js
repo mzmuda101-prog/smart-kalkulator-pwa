@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 20;
+const MIN_NATYWNE = 73;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
@@ -89,7 +89,9 @@ for (const q of queries) {
             const asks = E.askFor(k, k.reguła ? FORMULAS[k.reguła] : null, null);
             asks.forEach((/** @type {any} */ x) => check(!/[«»]/.test(x.pytanie + x.odp), q + ': szablon z «…»'));
         }
-        check(liczby > 0, q + ' [' + sp.nazwa + ']: żaden krok nie ma „na liczbach”');
+        // wyjątek tylko z podanym powodem we wtyczce (np. de l'Hospital zmienia granicę, a nie wyrażenie)
+        const plug = REG.REG.find((/** @type {any} */ m) => m.id === sp.id);
+        check(liczby > 0 || !!(plug && plug.bezLiczb), q + ' [' + sp.nazwa + ']: żaden krok nie ma „na liczbach”');
     }
     // podmiana w rozwiązaniu z adaptera: ta sama nazwa znika, polecany dokładnie jeden
     const leg = legacyToSolution(r.explain, { zadanie: q, wynik: r.text, przybliżenie: r.value });

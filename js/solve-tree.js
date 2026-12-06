@@ -25,8 +25,8 @@
     const div = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'div', a, b });
     const pow = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'pow', a, b });
     const fn = (/** @type {string} */ f, /** @type {any} */ a) => ({ k: 'fn', f, a });
-    /** granica (tylko w modelu) @param {string} v @param {'inf'|'-inf'|number} t @param {any} a */
-    const lim = (v, t, a) => ({ k: 'lim', v, t, a });
+    /** granica (tylko w modelu); cel-liczba: t wymierne {n, d}, src = zapis jak w zadaniu („0.5”) @param {string} v @param {any} t @param {any} a @param {string} [src] */
+    const lim = (v, t, a, src) => src ? { k: 'lim', v, t, a, src } : { k: 'lim', v, t, a };
 
     // ── wielomiany: tablica współczynników R od wyrazu wolnego ──
     /** @param {any[]} p */
@@ -49,6 +49,21 @@
     /** wartość w punkcie (dokładnie) @param {any[]} a @param {any} x */
     const pAt = (a, x) => { const C = core(); return a.reduceRight((acc, c) => C.add(C.mul(acc, x), c), C.ZERO); };
     const pIsConst = (/** @type {any[]} */ a) => trim(a).length === 1;
+    /** dzielenie przez (x − r) schematem Hornera: [iloraz, reszta] @param {any[]} a @param {any} r @returns {[any[], any]} */
+    function pDivLin(a, r) {
+        const C = core(), q = trim(a), out = [];
+        let acc = C.ZERO;
+        for (let i = q.length - 1; i >= 0; i--) { acc = C.add(C.mul(acc, r), q[i]); out.unshift(acc); }
+        const rest = out.shift();
+        return [trim(out.length ? out : [C.ZERO]), rest];
+    }
+    /** krotność pierwiastka r i to, co zostaje: a = (x − r)^m · rest @param {any[]} a @param {any} r @returns {[number, any[]]} */
+    function pMult(a, r) {
+        const C = core();
+        let m = 0, cur = trim(a);
+        while (deg(cur) >= 1) { const [q, rem] = pDivLin(cur, r); if (!C.isZero(rem)) break; cur = q; m++; }
+        return [m, cur];
+    }
 
     /** drzewo → wielomian w v albo null (pierwiastki, funkcje, inne litery, dzielenie przez zmienną) @param {any} n @param {string} v @returns {any[]|null} */
     function polyOf(n, v) {
@@ -108,7 +123,7 @@
     // ── tekst (zapis jak w polu kalkulatora; czyta go _core.parse, rysuje stepToLatex) ──
     const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
-    const TGT = (/** @type {any} */ t) => t === 'inf' ? '∞' : t === '-inf' ? '−∞' : core().fmt(core().R(t));
+    const TGT = (/** @type {any} */ t) => t === 'inf' ? '∞' : t === '-inf' ? '−∞' : core().fmt(typeof t === 'object' ? t : core().R(t));
     /** @param {any} n @param {number} [need] @returns {string} */
     function treeText(n, need = 0) {
         const C = core();
@@ -140,7 +155,7 @@
         try { return core().evalNum(n, env); } catch { return NaN; }
     }
 
-    const API = { N, V, E, add, sub, neg, mul, div, pow, fn, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
+    const API = { N, V, E, add, sub, neg, mul, div, pow, fn, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
     g.MATM0_TREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

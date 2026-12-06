@@ -126,7 +126,7 @@
                 ch.style.fontSize = '';
                 ch.classList.remove('is-wide', 'can-scroll-start', 'can-scroll-end');
                 const w = ch.scrollWidth;
-                if (w > room + 1) ch.style.fontSize = Math.max(0.75, room / w).toFixed(3) + 'em';
+                if (w > room + 1) ch.style.fontSize = Math.max(0.75, Math.floor((room - 2) / w * 1000) / 1000) + 'em'; // w dół: toFixed zaokrąglał w górę i wzór wystawał o 1 px
             }
             if (ch.scrollWidth > room + 1) ch.classList.add('is-wide');
             if (ch.classList.contains('is-wide')) bindFade(ch);
@@ -550,7 +550,7 @@
             setHow(how, box.querySelectorAll('.steps-sublist > .steps-item').length, on);
             li.classList.toggle('is-how-open', on);
             box.classList.toggle('is-open', on);
-            if (on) box.querySelectorAll('.steps-ink.is-drawn').forEach(fitChunks);
+            if (on) box.querySelectorAll('.steps-ink.is-drawn, .steps-from.is-drawn').forEach(fitChunks); // „przed” podkroku też (inaczej wystaje przy przejściu)
         }
         /** szczegóły nr n w kroku (fragment ⟪…⟫ + linie ↳n) @param {Element|null} li @param {string|null} n @param {boolean} [open] */
         function toggleDetail(li, n, open) {

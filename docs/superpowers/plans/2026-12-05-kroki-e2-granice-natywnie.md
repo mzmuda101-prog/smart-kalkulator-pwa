@@ -89,3 +89,60 @@ by nie zastąpił. Model (drzewa, ścieżki, reguły jako dane) jest już gotowy
 Kiedy wrócić do C: gdy ta sama cegiełka zacznie być potrzebna w ≥ 3 działach (np. „dzielimy przez najwyższą potęgę”
 w granicach, całkach wymiernych i asymptotach) albo gdy w E3 (równania) kroki okażą się głównie przepisywaniem
 obu stron według wzorców (przenoszenie, dzielenie stronami). Ostateczna decyzja po E2b i pierwszych sposobach E3.
+
+---
+
+# E2b — granice wymierne natywnie (plan, 2026-12-06)
+
+**Podział po przeglądzie zadań z `queries.js`** (całe „E2b” z HANDOFF-u to ~120 zadań w czterech rodzinach — za dużo na
+jedną rozmowę przy naszej jakości):
+- **E2b (v1.07.81):** granice **funkcji wymiernych** (wielomiany i ich ilorazy, iloczyny nawiasów, sumy ułamków):
+  ∞/∞ w ±∞, 0/0 w punkcie (tylko de l'Hospital), ∞ − ∞ ułamków (w ±∞ i w punkcie). Wynik skończony; reszta → adapter.
+- **E2c (następna rozmowa):** (1) cegiełka **rozkładu szkolnego na drzewach** (port `schoolFactor`: wspólny czynnik, wzory,
+  Viète/delta, grupowanie, t = x², Horner) → natywny „Rozkład na czynniki” 0/0 z wariantami „Zwykły rozkład” / „Schemat
+  Hornera” (G9, G10); ta sama cegiełka posłuży E3 (równania) i E5 (rozłóż). (2) **sprzężenie** z pierwiastkami: ∞ − ∞, 0·∞,
+  0/0 (G1, G8) — wymaga węzła pierwiastka w rachunku dokładnym. 0·∞ wymierne nie występuje w zadaniach — idzie z (2).
+
+## Decyzje E2b
+1. **Klasa:** `lim v→cel f`, f wymierna w v (`ratOf`), cel ±∞ albo liczba wymierna (bez granic jednostronnych). Rodzaj z
+   korzenia drzewa: iloraz → ∞/∞ (w ±∞) albo 0/0 (w punkcie); suma/różnica → ∞ − ∞ (co najmniej dwa składniki z
+   nieskończonością przeciwnych znaków albo bieguny w punkcie). Wynik musi być skończony.
+2. **Sposoby:**
+   - **Najwyższa potęga** (polecany dla ∞/∞): rozwidlenie „Wyłączamy przed nawias” / „Dzielimy przez najwyższą potęgę”
+     (gdy strony są zwykłymi wielomianami); iloczyny nawiasów — tylko wyłączanie z każdego nawiasu (potęga iloczynu).
+   - **de l'Hospital** (∞/∞ do stopnia 3 i 0/0): reguła powtarzana, póki symbol zostaje; ciąg → funkcja zmiennej x osobnym
+     krokiem „=”. Kroki zmieniają granicę, nie wyrażenie, więc w 0/0 i przy x nie ma „na liczbach” — wtyczka ma pole
+     `bezLiczb` z powodem, bramka je czyta (inne wtyczki dalej muszą mieć ≥ 1 krok z liczbami).
+   - **Wspólny mianownik** (polecany dla ∞ − ∞): ułamki do wspólnego mianownika (podkroki: rozszerzanie, wymnożenie), potem
+     w ±∞ dzielenie przez najwyższą potęgę, w punkcie wyłączenie $(x-a)$ (podkrok: dzielenie przez $(x-a)$, reszta 0),
+     skracanie i podstawienie.
+3. **Podmiana:** natywny zastępuje stary o tej samej nazwie; nowe pole wtyczki `zastępuje: ['Granica']` usuwa ogólny
+   stary sposób „Granica” (ten sam pomysł pod starą nazwą), żeby nie było dubli.
+4. **Cegiełki wspólne z 1^∞:** `finish` przechodzi na wspólny `divideByTop` (dzielenie przez $n^k$ + „wyrazy dążą do 0”),
+   używany też przez Najwyższą potęgę i Wspólny mianownik. Węzeł `lim` dostaje cel-liczbę (`t` wymierne, `src` jak wpisano).
+5. **Dopytaj:** teksty (`prościej`, `kiedyWolno`, `pytania`) dla nowych reguł: granica-ciaglosc, skracanie-czynnika-w-granicy,
+   wylaczanie-przed-nawias, potega-iloczynu, granice-podstawowe, schemat-hornera, skladanie-rozkladu, podstawienie-w-granicy,
+   opuszczanie-nawiasow.
+
+## Tasks E2b
+- [x] 1. Węzeł `lim` z celem-liczbą (`solve-tree`, `expr-to-latex`), `zastępuje` w `mergeNative`, `bezLiczb` w bramce.
+- [x] 2. Cegiełki: `divideByTop`, `pullOut` (wyłączanie z nawiasów), `combine` (wspólny mianownik), `cancelAt` (x − a).
+- [x] 3. Wtyczki: Najwyższa potęga, de l'Hospital, Wspólny mianownik; bramki zielone, `MIN_NATYWNE` w górę.
+- [x] 4. Teksty Dopytaj nowych reguł; `MAX_BEZ_LICZB` w dół do faktycznej liczby.
+- [x] 5. Pełne testy, v1.07.81, commit, push, HANDOFF E2c.
+
+## Zrobione poza planem (E2b)
+- Kilka miejsc zmiany w jednym kroku: na zmianę fiolet i drugi kolor (`pair=a`/`pair=b` w `treeToLatex`), jak dawne ⦃⦄ ⦅⦆.
+- „Wspólny mianownik” w trzech podkrokach jak na kartce: rozszerzamy → wymnażamy nawiasy (dwa kolory) → redukujemy (reguła
+  wyrazy-podobne). Rozkład na czynniki w punkcie: podkrok „Dzielimy przez $(x-a)$” tylko, gdy coś się zmienia.
+- Widok: „przed” w podkroku dopasowywany do szerokości po rozwinięciu „Pokaż, jak” (wystawał przy „Pokaż przejście”),
+  rozmiar pisma zaokrąglany w dół (toFixed zaokrąglał w górę i wzór wystawał o 1 px).
+- Zasięg: 73 zadania natywnie (było 24); braki „na liczbach” w granicach 597 (było 701).
+
+## Decyzja o silniku przepisań (C) — OSTATECZNA (po E2b, 2026-12-06)
+**Nie budujemy ogólnego silnika przepisań.** E2b potwierdziło rekomendację: trzy nowe sposoby zbudowały się z cegiełek
+na wielomianach (`divideByTop` wspólne dla 1^∞, ∞/∞ i ∞ − ∞; `pullSide`, `pMult`/`pDivLin`, `fracT`), a nie z dopasowywania
+wzorców. Każda cegiełka = reguła + przekształcenie + ścieżki `gdzie`; rachunek dokładny robi `solve-tree.js` (jak w CAS).
+Następny krok w tę stronę: w E2c port rozkładu szkolnego (`schoolFactor`) na drzewa jako cegiełka wspólna dla granic 0/0,
+równań (E3) i „rozłóż” (E5). Wracamy do C tylko, gdy w E3 kroki okażą się głównie przepisywaniem obu stron według wzorców
+i cegiełki zaczną się mnożyć w kopie — wtedy najpierw mały rejestr przepisań stron równania, nie ogólny silnik.

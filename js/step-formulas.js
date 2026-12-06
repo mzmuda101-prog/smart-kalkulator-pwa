@@ -1551,6 +1551,56 @@
             prościej: 'Żeby dodać albo odjąć ułamki, oba muszą mieć ten sam dół. Jedynkę zapisujemy jako mianownik przez mianownik.',
             kiedyWolno: 'Zawsze. Uważaj na minus przed ułamkiem: zmienia znaki całego licznika.',
         },
+        // E2b: granice wymierne
+        'granica-ciaglosc': {
+            prościej: 'Gdy w punkcie nic się nie psuje (mianownik nie jest zerem), granica to po prostu wartość: wstawiamy liczbę za $x$.',
+            kiedyWolno: 'Gdy wyrażenie ma w tym punkcie zwykłą wartość: mianownik różny od 0, pod pierwiastkiem liczba dodatnia.',
+            pytania: [['Czemu wcześniej nie można było wstawić?', 'Bo wcześniej wychodziło $\\frac{0}{0}$, a to nie jest liczba. Dopiero po przekształceniu mianownik w tym punkcie przestaje być zerem.']],
+        },
+        'skracanie-czynnika-w-granicy': {
+            prościej: 'Ten sam nawias stoi na górze i na dole, więc go skracamy. W granicy wolno, bo $x$ tylko zbliża się do punktu i nawias nie jest zerem.',
+            kiedyWolno: 'Gdy nawias jest czynnikiem całego licznika i całego mianownika, a nie tylko jednego ze składników sumy.',
+            pytania: [['Przecież x − a to 0, a przez 0 nie wolno dzielić?', 'W samym punkcie tak, ale granica pyta o $x$ blisko punktu, a nie równe mu. Tam nawias jest małą liczbą różną od zera, więc skracanie jest w porządku.']],
+        },
+        'skladanie-rozkladu': {
+            prościej: 'Zapisujemy licznik i mianownik jako iloczyny. Wtedy widać, który nawias się powtarza i co da się skrócić.',
+            kiedyWolno: 'Zawsze: to ten sam wielomian zapisany inaczej. Sprawdzisz to, wymnażając nawiasy z powrotem.',
+        },
+        'schemat-hornera': {
+            prościej: 'Jeśli wielomian daje 0 dla liczby $a$, to dzieli się przez $(x-a)$ bez reszty. Po podzieleniu zapisujemy go jako $(x-a)$ razy wynik dzielenia.',
+            kiedyWolno: 'Bez reszty tylko wtedy, gdy wstawienie $a$ daje 0. Inaczej zostaje reszta równa tej wartości.',
+            pytania: [['Skąd wiadomo, że dzieli się bez reszty?', 'Reszta z dzielenia przez $(x-a)$ to wartość wielomianu w punkcie $a$. Tu ta wartość to 0, więc reszty nie ma.']],
+        },
+        'wylaczanie-przed-nawias': {
+            prościej: 'To, co jest w każdym wyrazie, wypisujemy raz przed nawiasem. W nawiasie zostaje to, co wychodzi z dzielenia każdego wyrazu.',
+            kiedyWolno: 'Zawsze. W granicy wyłączamy najwyższą potęgę, choć nie każdy wyraz ją ma: wtedy w nawiasie pojawiają się ułamki, np. $\\frac{3}{n}$.',
+            pytania: [['Skąd ułamki w nawiasie?', 'Każdy wyraz dzielimy przez to, co wyłączamy. Wyraz z niższą potęgą po podzieleniu ma zmienną na dole, np. $\\frac{3n}{n^{2}}=\\frac{3}{n}$.']],
+        },
+        'potega-iloczynu': {
+            prościej: 'Iloczyn w potędze to potęga każdego czynnika osobno. Potęgi tej samej litery mnożymy, dodając wykładniki.',
+            kiedyWolno: 'Zawsze przy iloczynie. Przy sumie nie: $(a+b)^{2}$ to nie $a^{2}+b^{2}$.',
+        },
+        'opuszczanie-nawiasow': {
+            prościej: 'Każdy wyraz z jednego nawiasu mnożymy przez każdy z drugiego, a potem dodajemy wyrazy z tą samą potęgą.',
+            kiedyWolno: 'Zawsze. Minus przed nawiasem zmienia znak każdego wyrazu w środku.',
+        },
+        'wyrazy-podobne': {
+            prościej: 'Wyrazy z tą samą literą w tej samej potędze to wyrazy podobne. Dodajemy same liczby przed nimi, np. $6n^{2}-8n^{2}=-2n^{2}$.',
+            kiedyWolno: 'Tylko przy tej samej potędze: $n^{2}$ i $n$ to różne wyrazy i zostają osobno.',
+        },
+        'skracanie-ulamka': {
+            prościej: 'Ten sam czynnik na górze i na dole ułamka skracamy. Wartość się nie zmienia, zapis robi się krótszy.',
+            kiedyWolno: 'Gdy skracany czynnik nie jest zerem i mnoży cały licznik i cały mianownik.',
+        },
+        'podstawienie-w-granicy': {
+            prościej: 'Zamiast ciągu liczymy granicę funkcji o tym samym wzorze. Gdy funkcja ma granicę, ciąg dąży do tego samego.',
+            kiedyWolno: 'Gdy granica funkcji przy $x\\to\\infty$ istnieje. Ciąg to ta sama funkcja oglądana tylko w liczbach naturalnych.',
+            pytania: [['Po co zamieniać n na x?', 'Pochodne liczy się dla funkcji zmiennej rzeczywistej, a ciąg ma tylko wartości w punktach $1, 2, 3$ i tak dalej. Funkcja o tym samym wzorze łączy te punkty.']],
+        },
+        'granice-podstawowe': {
+            prościej: 'Liczba podzielona przez coś, co rośnie bez końca, jest coraz bliżej zera.',
+            kiedyWolno: 'Gdy licznik zostaje stały (albo ograniczony), a mianownik rośnie bez końca.',
+        },
     };
     for (const [id, extra] of Object.entries(ASK)) if (FORMULAS[id]) Object.assign(FORMULAS[id], extra);
     for (const [id, [dzial, poziom, keywords, tryExpr, expect, related]] of Object.entries(HANDBOOK)) {

@@ -122,7 +122,7 @@
                 return fnSup ? base : base + '^{' + expTex + '}';
             }
             case 'fn': return fnTex(n, '');
-            case 'lim': return '\\lim_{' + n.v + '\\to ' + target({ at: n.t }) + '}' + tex(n.a, 2); // węzeł tylko z modelu kroków
+            case 'lim': return '\\lim_{' + n.v + '\\to ' + limTarget(n) + '}' + tex(n.a, 2); // węzeł tylko z modelu kroków
             default: throw new Error('nieznany węzeł ' + n.k);
         }
     }
@@ -134,6 +134,14 @@
     }
 
     /** @param {any} t cel granicy z math-limits */
+    /** cel węzła lim z modelu: ±∞, liczba jak w zadaniu (0,5) albo ułamek wymierny {n, d} @param {any} n */
+    function limTarget(n) {
+        const t = n.t;
+        if (!t || typeof t !== 'object') return target({ at: t });
+        if (n.src && !/\//.test(n.src)) return target({ at: 0, src: n.src });
+        const a = t.n < 0n ? -t.n : t.n;
+        return (t.n < 0n ? '-' : '') + (t.d === 1n ? String(a) : '\\frac{' + a + '}{' + t.d + '}');
+    }
     function target(t) {
         if (t.at === 'inf') return '\\infty';
         if (t.at === '-inf') return '-\\infty';
@@ -569,7 +577,8 @@
     function treeToLatex(tree, o = {}) {
         const M = g.MATM0_SOLUTION || (typeof module !== 'undefined' && module.exports ? require('./solution-model.js') : null);
         const m = new Map();
-        (o.gdzie || []).forEach((p) => { const x = M.nodeAt(tree, p); if (x) m.set(x, 'pair=a'); });
+        // kilka zmienionych miejsc: na zmianę fiolet i drugi kolor, żeby było widać, co skąd (jak dawne ⦃⦄ ⦅⦆)
+        (o.gdzie || []).forEach((p, i) => { const x = M.nodeAt(tree, p); if (x) m.set(x, i % 2 ? 'pair=b' : 'pair=a'); });
         if (o.regułaGdzie) { const x = M.nodeAt(tree, o.regułaGdzie); if (x) m.set(x, 'formula=' + (o.fid || '')); }
         const prev = MARK, prevAt = AT;
         MARK = m.size ? m : null; AT = null;

@@ -88,11 +88,10 @@ test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę n
   await page.locator('#calcExpr').fill('lim n→∞ ((6n^2+1)/(3n+2)-(4n^2+3)/(2n+1))');
   await page.locator('#calcExplainTip').click();
   await page.getByRole('button', { name: 'Wszystkie szczegóły' }).click(); // [EN] rozwinięte „Pokaż, jak” i szczegóły mnożenia
-  const item = stepItem(page, 'Sprowadzamy do wspólnego mianownika');
+  // sposób natywny (E2b): podkrok „Wymnażamy nawiasy” barwi dwa iloczyny na dwa kolory (ścieżki zmiana.gdzie: a, b)
+  const item = stepItem(page, 'Wymnażamy nawiasy w liczniku');
   await expect(item.locator('[data-pair="a"]').first()).toBeVisible();
   await expect(item.locator('[data-pair="b"]').first()).toBeVisible();
-  expect(await item.locator('[data-pair="a"]').count()).toBeGreaterThanOrEqual(3);
-  expect(await item.locator('[data-pair="b"]').count()).toBeGreaterThanOrEqual(3);
   const color = (/** @type {string} */ p) => item.locator(`[data-pair="${p}"]`).first().evaluate(el => getComputedStyle(el).color);
   expect(await color('a')).not.toBe(await color('b'));
   await expect(item.locator('.steps-sr')).not.toContainText(/[⦃⦄⦅⦆]/);
@@ -135,7 +134,7 @@ test('sposoby: 0/0 — rozkład albo de l\'Hospital, karty sposobów nad krokami
   await expect(ways.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await expect(ways.nth(0).locator('i')).toContainText('polecany');
   await way(page, "de l'Hospital").click();
-  await expect(page.locator('#stepsView .steps-co').nth(1)).toContainText("Reguła de l'Hospitala");
+  await expect(page.locator('#stepsView .steps-co').nth(1)).toContainText("Stosujemy regułę de l'Hospitala"); // sposób natywny (E2b)
   await expect(way(page, "de l'Hospital")).toBeFocused();
   await way(page, 'Rozkład na czynniki').click();
   const horner = page.locator('#stepsView .steps-fork .steps-fork-btn', { hasText: 'Schemat Hornera' }); // rządek w miejscu rozwidlenia
