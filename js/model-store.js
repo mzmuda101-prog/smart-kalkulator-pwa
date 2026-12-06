@@ -103,8 +103,13 @@
 
     async function readParts(/** @type {string} */ name) {
         const { cache, manifest } = await loadManifest(name);
-        return Promise.all(manifest.parts.map(async (/** @type {any} */ p) =>
-            /** @type {Response} */ (await cache.match(modelUrl(name, p.file))).arrayBuffer()));
+        /** @type {ArrayBuffer[]} */ const out = [];
+        for (const p of manifest.parts) {
+            const res = await cache.match(modelUrl(name, p.file));
+            if (!res) throw new Error('Brak pliku modelu w cache: ' + p.file);
+            out.push(await res.arrayBuffer());
+        }
+        return out;
     }
 
     const mb = (/** @type {number} */ n) => (n / 1e6).toFixed(1).replace('.', ',');

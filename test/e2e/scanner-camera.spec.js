@@ -152,26 +152,25 @@ test.describe('aparat na żywo', () => {
     expect(s.blur).toBeLessThanOrEqual(2);
   });
 
-  test('tryb hybrydowy (domyślny, „Łap sam” wyłączone): krzyżyk + celownik dociąga ramkę, ZERO auto-OCR; dopiero „Zrób” czyta raz', async ({ page }, testInfo) => {
-    await page.addInitScript(() => { localStorage.removeItem('matm0_settings'); }); // czysta instalacja = domyślna hybryda (scannerAuto=false)
+  test('tryb ze spustem (domyślny, styl Photomath): spokojna ramka w podglądzie, ZERO auto-OCR; dopiero „Zrób” przycina i czyta raz', async ({ page }, testInfo) => {
+    await page.addInitScript(() => { localStorage.removeItem('matm0_settings'); }); // czysta instalacja = domyślny tryb ze spustem (scannerAuto=false)
     await openCamera(page);
     await expect(page.locator('.scanner-cross')).toBeVisible();
     await page.evaluate(() => { window.__read = 0; MATM0_OCR.read = async () => { window.__read++; return { latex: '', expr: '', ms: 1 }; }; });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2000);
     expect(await page.evaluate(() => window.__read)).toBe(0); // brak auto-OCR w tle
     let previewFrame = null;
     if (testInfo.project.name === 'desktop') {
-      // w desktopie wzór mieści się w kadrze — celownik WASM dociąga ramkę z lekkim oddechem (nie co do milimetra) bez OCR
+      // przed „Zrób” ramka NIE skacze i nie ściska się do wzoru (zostaje spokojnym oknem celownika ~0.80)
       previewFrame = await page.evaluate(() => MATM0_SCANNER._frame());
-      expect(previewFrame.w).toBeLessThan(0.7);
-      expect(previewFrame.w).toBeGreaterThan(0.55); // szersza niż sam tusz (~0.50) dzięki marginesowi podglądu
+      expect(previewFrame.w).toBeGreaterThan(0.7);
     }
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__read)).toBe(1);
     if (previewFrame) {
-      // po „Zrób” ramka precyzyjnie przycięła wzór (ciaśniej niż w podglądzie z oddechem)
+      // dopiero po „Zrób” ramka precyzyjnie przycięła wzór na wybranej klatce
       const shotFrame = await page.evaluate(() => MATM0_SCANNER._frame());
-      expect(shotFrame.w).toBeLessThan(previewFrame.w - 0.04);
+      expect(shotFrame.w).toBeLessThan(0.6);
     }
   });
 
@@ -811,12 +810,12 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect.poll(() => page.evaluate(() => window.__applied.map((c) => c.advanced && c.advanced[0] && c.advanced[0].zoom))).toEqual([1.5, 2, 1]);
   });
 
-  // v1.07.89: po dociągnięciu ramki w podglądzie wzór lekko się przesuwa przed kliknięciem „Zrób” —
+  // v1.07.89: po dociągnięciu ramki w „Łap sam” wzór lekko się przesuwa przed kliknięciem „Zrób” —
   // shoot() przelicza ramkę bezpośrednio na wybranej zamrożonej klatce zamiast ufać starej snapRect.
-  test('tryb hybrydowy: „Zrób” przelicza ramkę na wybranej klatce po przesunięciu wzoru', async ({ page }, testInfo) => {
+  test('„Zrób” przelicza ramkę na wybranej klatce po przesunięciu wzoru', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
     await page.addInitScript(() => {
-      localStorage.removeItem('matm0_settings'); // domyślna hybryda
+      localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: true, scannerAutoDefaultV2: true }));
       window.__dx = 0;
       let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
       navigator.mediaDevices.getUserMedia = async () => {
@@ -834,15 +833,15 @@ test.describe('aparat Androida (atrapa)', () => {
     });
     await openScanner(page);
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
-    // czekamy, aż celownik hybrydowy dociągnie ramkę do wzoru w pozycji początkowej (x ≈ 210/640 = 0.328)
-    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 4000 }).toBeLessThan(0.5);
-    const before = await page.evaluate(() => MATM0_SCANNER._frame());
-    // przesuwamy wzór w lewo o 60 px (~0.094 szerokości) i od razu klikamy „Zrób” (zanim kolejny tick celownika zadziała)
     await page.evaluate(() => {
       window.__seen = null;
       MATM0_OCR.read = async (img) => { window.__seen = { w: img.width, h: img.height }; return { latex: '', error: 'brak', ms: 1 }; };
-      window.__dx = -60;
     });
+    // czekamy, aż „Łap sam” dociągnie ramkę do wzoru w pozycji początkowej (x ≈ 210/640 = 0.328)
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 4000 }).toBeLessThan(0.5);
+    const before = await page.evaluate(() => MATM0_SCANNER._frame());
+    // przesuwamy wzór w lewo o 60 px (~0.094 szerokości) i od razu klikamy „Zrób”
+    await page.evaluate(() => { window.__seen = null; window.__dx = -60; });
     await page.waitForTimeout(160); // 2 klatki strumienia w nowej pozycji
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();

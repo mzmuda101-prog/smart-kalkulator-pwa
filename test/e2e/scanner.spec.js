@@ -263,10 +263,9 @@ test.describe('odczyt wzoru w workerze', () => {
     expect(await result).toBe('declined');
   });
 
-  test('ubity żywy worker: MATM0_OCR.read raz restartuje workera i kończy odczyt bez błędu', async ({ page }) => {
+  test('ubity worker (także przy 1. odczycie): MATM0_OCR.read raz restartuje workera i kończy odczyt bez błędu', async ({ page }) => {
     await page.addInitScript(() => {
       window.__workerStarts = 0;
-      window.__singleThreads = [];
       let models;
       Object.defineProperty(window, 'MATM0_MODELS', {
         configurable: true,
@@ -277,12 +276,11 @@ test.describe('odczyt wzoru w workerze', () => {
         constructor() { this.id = ++window.__workerStarts; this.reads = 0; }
         postMessage(msg) {
           if (msg.type === 'init') {
-            window.__singleThreads.push(msg.singleThread);
             setTimeout(() => this.onmessage && this.onmessage({ data: { type: 'ready' } }), 5);
           } else if (msg.type === 'read') {
             this.reads++;
-            // Pierwszy worker działa przy 1. odczycie, ale umiera przy 2. (symulacja ubicia workera przez iOS)
-            if (this.id === 1 && this.reads === 2) {
+            // Worker #1 umiera od razu przy 1. odczycie, worker #2 działa przy 1. i umiera przy 2. — oba razy restart ma zadziałać
+            if ((this.id === 1 && this.reads === 1) || (this.id === 2 && this.reads === 2)) {
               setTimeout(() => this.onerror && this.onerror({ message: 'killed' }), 5);
             } else {
               setTimeout(() => this.onmessage && this.onmessage({ data: { id: msg.id, result: { latex: '2+2', expr: '2+2', ms: 1, w: msg.img.width } } }), 5);
@@ -302,7 +300,7 @@ test.describe('odczyt wzoru w workerze', () => {
     expect(res.r1.expr).toBe('2+2');
     expect(res.r2.expr).toBe('2+2');
     expect(res.r2.w).toBe(2);
-    expect(res.starts).toBe(2);
+    expect(res.starts).toBe(3);
     expect(res.workers).toBe(1);
   });
 });
@@ -766,6 +764,10 @@ test.describe('odporność skanera', () => {
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
     await expect(page.locator('.scanner-error')).toHaveText('Nie udało się uruchomić odczytu. Sprawdź połączenie i spróbuj ponownie.');
+    const detail = page.locator('.scanner-error-detail');
+    await expect(detail).toBeVisible();
+    await detail.locator('summary').click();
+    await expect(detail.locator('.scanner-error-code')).toContainText('manifest: HTTP 500');
     await expect(dlg).toBeVisible();
   });
 

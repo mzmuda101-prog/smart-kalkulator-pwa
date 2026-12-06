@@ -110,6 +110,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             else self.postMessage({ id: m.id, result });
         }
     } catch (err) {
-        self.postMessage({ id: m.id, error: String(err && /** @type {Error} */ (err).message || err) });
+        const msg = String(err && /** @type {Error} */ (err).message || err);
+        self.postMessage({ id: m && m.id, error: (m && m.type ? m.type + ': ' : '') + msg });
     }
 };
