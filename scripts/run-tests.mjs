@@ -69,6 +69,7 @@ const SUITES = [
     'test/result-roll.js',
     'test/help-examples.js',
     'test/sw-cache-keep.js',
+    'test/ort-memory-cap.mjs',
 ];
 
 const failures = [];

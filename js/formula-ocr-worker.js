@@ -6,6 +6,31 @@ import * as ort from '../vendor/onnxruntime-web/ort.wasm.min.mjs';
 /** @type {Promise<any>|null} */
 let ready = null;
 
+/** ORT zawsze tworzy współdzieloną pamięć WASM z maksimum 65536 stron (4 GB); WebKit rezerwuje to maksimum z góry,
+ * więc na iPhonie start padał z „[wasm] RangeError: Out of memory” (zgłoszenie 2026-12-06, „Szczegóły”).
+ * Model zajmuje stałe ~195 MB (pomiar: init + odczyty) → limit 512 MB. Tu, nie w vendor/: plik silnika siedzi w cache
+ * modelu, więc łatka w nim nie dotarłaby do telefonów z pobranym modelem. Mniejsze maksimum przy imporcie jest dozwolone. */
+export function capSharedWasmMemory(maxPages = 8192) {
+    const Mem = WebAssembly.Memory;
+    if (/** @type {any} */ (Mem).matm0Capped) return;
+    const fallbacks = [maxPages, 6144, 5120].filter((v, i, a) => v <= maxPages && a.indexOf(v) === i); // 512 → 384 → 320 MB
+    const Capped = /** @type {any} */ (function (/** @type {WebAssembly.MemoryDescriptor} */ d) {
+        if (d && d.shared && (d.maximum || 0) > maxPages && d.initial <= maxPages) {
+            let lastErr;
+            for (const cap of fallbacks) {
+                if (cap < d.initial) break;
+                try { return new Mem({ ...d, maximum: cap }); }
+                catch (err) { lastErr = err; }
+            }
+            throw lastErr;
+        }
+        return new Mem(d);
+    });
+    Capped.prototype = Mem.prototype;
+    Capped.matm0Capped = true;
+    /** @type {any} */ (WebAssembly).Memory = Capped;
+}
+
 async function init(/** @type {ArrayBuffer[]} */ parts, /** @type {boolean} */ singleThread) {
     // pliki IIFE z js/ przypinają się do globalThis, gdy nie ma window
     await Promise.all([import('./formula-image.js'), import('./latex-to-expr.js')]);
@@ -21,6 +46,7 @@ async function init(/** @type {ArrayBuffer[]} */ parts, /** @type {boolean} */ s
     // co mocno podnosi zużycie RAM i potrafi losowo ubić workera; 1 wątek nadal korzysta z WASM SIMD128 i jest stabilny.
     const iosUa = /iPad|iPhone|iPod/.test((self.navigator && self.navigator.userAgent) || '');
     const useSingle = !!singleThread || iosUa;
+    capSharedWasmMemory(useSingle ? 8192 : 16384); // iOS: 512→384→320 MB; inne: 1 GB zamiast 4 GB
     ort.env.wasm.numThreads = !useSingle && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     // pełny adres od położenia tego modułu (działa też, gdy apka nie leży w korzeniu domeny)
     ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime-web/', import.meta.url).href;
