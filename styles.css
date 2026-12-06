@@ -6799,6 +6799,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 }
 .scanner-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .scanner-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* „Zgłoś”: ostatnie zdjęcie jako plik zgłoszenia — skromny (bez ramki, mniejszy szary napis), pole dotyku nadal 44 px */
+.scanner-btn.scanner-report { border-color: transparent; background: transparent; color: var(--text-secondary); font-size: 0.875rem; font-weight: 500; padding: 0 10px; margin-inline-start: auto; flex: 0 0 auto; }
 .scanner-btn.primary.is-busy { pointer-events: none; } /* pełna siła, tylko bez ponownego kliknięcia */
 .scanner-spinner { display: none; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 2px solid currentColor; border-inline-end-color: transparent; }
 .is-busy .scanner-spinner { display: inline-block; animation: scannerSpin 0.8s linear infinite; }

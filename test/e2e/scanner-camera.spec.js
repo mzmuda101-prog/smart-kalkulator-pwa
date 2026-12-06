@@ -744,18 +744,19 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(out).toContainText('takePhoto=tak');
   });
 
-  test('?debug=1: „Pobierz klatkę” po „Zrób” daje JEDEN PNG: pełna klatka + pasek danych + JSON w tEXt', async ({ page }, testInfo) => {
+  test('„Zgłoś” po „Zrób” (bez ?debug=1): dwa stuknięcia dają JEDEN PNG: pełna klatka + pasek danych + JSON w tEXt', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
     await page.addInitScript(fakeCamera, { photo: 'reject' });
-    await page.goto('index.html?debug=1', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => !!window.MATM0_OCR && !!window.loadScanner);
-    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
-    const btn = page.getByRole('button', { name: 'Pobierz klatkę' });
+    await openScanner(page);
+    const btn = page.locator('.scanner-report');
     await expect(btn).toBeHidden(); // podgląd na żywo: jeszcze nie ma zdjęcia
     await shootAndRead(page);
-    await expect(btn).toBeVisible();
+    await expect(btn).toHaveText('Zgłoś');
     const names = [];
     page.on('download', (dl) => names.push(dl.suggestedFilename()));
+    await btn.click(); // pierwsze: przygotowanie pliku, bez pobierania
+    await expect(btn).toHaveText('Udostępnij');
+    expect(names).toHaveLength(0);
     const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
     await page.waitForTimeout(300);
     expect(names).toHaveLength(1); // jeden plik: iPhone przy „Zapisz obraz” gubił osobny .json
@@ -782,17 +783,16 @@ test.describe('aparat Androida (atrapa)', () => {
     expect(meta.read).toMatchObject({ error: 'brak' });
     expect(meta.source).toContain('Zdjęcie'); // polskie znaki wracają z \uXXXX
     expect(meta.png).toBeUndefined();
-    // ponowne zdjęcie: przycisk znika, dopóki nie ma nowego „Zrób”
+    // „Zrób ponownie” i zamknięcie okna: ostatnie zdjęcie dalej do zgłoszenia (pewny odczyt zamyka okno od razu)
     await page.getByRole('button', { name: 'Zrób ponownie' }).click();
+    await expect(btn).toBeVisible();
+    await page.getByRole('button', { name: 'Zamknij' }).click();
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+    await expect(btn).toHaveText('Udostępnij');
+    // zdjęcie z galerii zastępuje płótno: zgłaszać nie ma czego
+    await page.locator('dialog.scanner-dialog input[type=file]').setInputFiles({ name: 'w.png', mimeType: 'image/png', buffer: fixtureBuf('frac') });
+    await expect(page.locator('.scanner-stage canvas[role=img]')).toBeVisible();
     await expect(btn).toBeHidden();
-  });
-
-  test('bez ?debug=1: brak „Pobierz klatkę”', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
-    await page.addInitScript(fakeCamera, { photo: 'reject' });
-    await openScanner(page);
-    await shootAndRead(page);
-    await expect(page.getByRole('button', { name: 'Pobierz klatkę' })).toHaveCount(0);
   });
 
   for (const [photo, want] of [['same', 1280], ['reject', 640], ['other', 640]]) {

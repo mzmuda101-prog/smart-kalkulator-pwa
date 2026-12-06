@@ -50,7 +50,11 @@
         const title = el('h2', 'scanner-title', 'Stuknij we wzór albo ustaw ramkę'); title.id = 'scannerTitle';
         const close = /** @type {HTMLButtonElement} */ (el('button', 'scanner-close')); close.type = 'button';
         close.setAttribute('aria-label', 'Zamknij'); close.innerHTML = icon('i-x');
-        head.append(title, close);
+        // „Zgłoś”: ostatnie „Zrób” jako plik zgłoszenia (zdjęcie + dane ramki i odczytu). W nagłówku: na pasku spychał „Zrób”
+        // spod kciuka do drugiego wiersza; tu widać go w każdym trybie, także po ponownym otwarciu (pewny odczyt zamyka okno)
+        const report = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn scanner-report', 'Zgłoś')); report.type = 'button'; report.hidden = true;
+        report.setAttribute('data-hint', 'Zapisz ostatnie zdjęcie z danymi ramki, żeby wysłać je jako zgłoszenie');
+        head.append(title, report, close);
 
         const stage = el('div', 'scanner-stage');
         const pages = el('div', 'scanner-pages'); pages.hidden = true; pages.setAttribute('role', 'group'); pages.setAttribute('aria-label', 'Strony PDF');
@@ -105,13 +109,12 @@
         const errorSummary = el('summary', 'scanner-error-summary', 'Szczegóły');
         const errorCode = el('code', 'scanner-error-code');
         errorDetail.append(errorSummary, errorCode);
-        /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement, frame: HTMLButtonElement }} */ let debug = null;
+        /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
         if (DEBUG) {
             const box = el('div', 'scanner-debug'); box.hidden = true;
             const out = el('pre', 'scanner-debug-out');
             const save = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Zapisz wycinek')); save.type = 'button';
-            const frame = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Pobierz klatkę')); frame.type = 'button'; frame.hidden = true;
-            box.append(out, save, frame); debug = { box, out, save, frame };
+            box.append(out, save); debug = { box, out, save };
         }
         const bar = el('div', 'scanner-bar');
         const again = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Zmień zdjęcie')); again.type = 'button'; again.hidden = true;
@@ -126,7 +129,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, errorDetail, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, bar, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, emptyHint, retryCamera, video, preview, debug, hint, zoom, torch, shoot, gallery, canvas, frame, handles, loupe, error, errorDetail, errorCode, again, read, pick, input };
+        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, bar, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, emptyHint, retryCamera, video, preview, debug, hint, zoom, torch, shoot, gallery, canvas, frame, handles, loupe, error, errorDetail, errorCode, again, read, report, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -182,7 +185,8 @@
         touching: false, // palec trzyma ramkę/uchwyt
         fitGen: 0, // płynne dopasowanie widoku do ramki: nowy znacznik przerywa poprzednie (ręka, nowe źródło)
         camInfo: '', shotInfo: '', // ?debug=1: możliwości aparatu i źródło zdjęcia „Zrób”
-        /** ?debug=1: dane ostatniego „Zrób” do „Pobierz klatkę” (pełna klatka + JSON = przypadek testowy wykrywania ramki) @type {any} */ shotDbg: null,
+        /** Ostatnie „Zrób” do „Zgłoś” (pełna klatka z u.canvas + JSON = przypadek testowy wykrywania ramki). Bez kopii obrazu
+         * (do 4096 px = dziesiątki MB obok modelu OCR): kasowane, gdy na u.canvas trafia coś innego. @type {any} */ lastShot: null,
         // celowo bez applyConstraints(focusMode) w podglądzie: przełączanie trybu restartowało autofokus i Samsung M21 nie łapał ostrości (v1.06.64)
         frozen: false, caughtId: 0, blurAt: 0, // karta złapanego wzoru: podgląd stoi; znacznik karty (spóźniony rysunek); czas ostatniego sprawdzenia ostrości
         /** @type {boolean|null} */ stillSharp: null, detected: false, /** @type {any[]} */ stillBuf: [], // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
@@ -223,6 +227,14 @@
         u.read.hidden = st.picking || !(mode === 'file' || (cam && st.shot));
         u.otherPage.hidden = !(mode === 'file' && st.pdf && st.pdf.numPages > 1 && !st.picking);
         u.camera.hidden = mode !== 'file' || !(win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia);
+        syncReport(u);
+    }
+    /** „Zgłoś” → (przygotowanie PNG, ~0,3 s) → „Udostępnij”: iOS otwiera arkusz tylko zaraz po stuknięciu, a PNG tylko na żądanie */
+    function syncReport(/** @type {NonNullable<typeof ui>} */ u) {
+        const r = st.lastShot;
+        u.report.hidden = !r || st.picking;
+        u.report.textContent = !r || !r.png ? 'Zgłoś' : r.ready ? 'Udostępnij' : 'Przygotowuję…';
+        u.report.disabled = !!(r && r.png && !r.ready);
     }
 
     const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -473,7 +485,7 @@
                     if (steps[prefer] !== 1) applyZoom(u, prefer);
                 }
             }
-            if (u.debug && track) { st.camInfo = camInfo(track, caps); st.shotInfo = ''; u.debug.out.textContent = st.camInfo; u.debug.save.hidden = true; u.debug.frame.hidden = true; u.debug.box.hidden = false; }
+            if (u.debug && track) { st.camInfo = camInfo(track, caps); st.shotInfo = ''; u.debug.out.textContent = st.camInfo; u.debug.save.hidden = true; u.debug.box.hidden = false; }
             // Tryb hybrydowy (domyślny, gdy model jest już na urządzeniu): lekki celownik w WASM bez auto-OCR; „Łap sam” w Ustawieniach włącza pełny automat
             let have = false;
             try { have = !!(win.MATM0_MODELS && (await win.MATM0_MODELS.status('formulanet-s')).ready); } catch { /* brak statusu = uśpione */ }
@@ -714,6 +726,7 @@
         const v = u.video;
         if (st.mode !== 'camera' || st.shot || st.frozen || st.source?.el !== v || !v.videoWidth) return;
         const k = Math.min(1, MAX_DISPLAY / Math.max(v.videoWidth, v.videoHeight));
+        st.lastShot = null; // u.canvas dostaje nowe zdjęcie
         u.canvas.width = Math.max(1, Math.round(v.videoWidth * k)); u.canvas.height = Math.max(1, Math.round(v.videoHeight * k));
         /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(v, 0, 0, u.canvas.width, u.canvas.height); // klatka z chwili stuknięcia (zapas)
         const f = { ...st.f }, manual = st.manualFrame, keptSnap = !!st.snapRect && st.stillSharp === true;
@@ -770,13 +783,14 @@
         };
         const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
         // ułamki klatki (0–1); celownik = środek ramki podglądu, w nim szuka detectFormulaAt
-        if (u.debug) st.shotDbg = { at: new Date().toISOString(), version: win.APP_VERSION || '', canvas: { w: u.canvas.width, h: u.canvas.height }, source: st.shotInfo, aim: { x: cx, y: cy }, frameBefore: f, manual, keptSnap, box: null, read: null, png: null };
+        st.lastShot = { at: new Date().toISOString(), version: win.APP_VERSION || '', canvas: { w: u.canvas.width, h: u.canvas.height }, source: st.shotInfo, aim: { x: cx, y: cy }, frameBefore: f, manual, keptSnap, box: null, read: null, png: null, ready: false };
+        syncReport(u);
         if (manual) { fitToFrame(u); startRead(); return; }
         // Na wybranej klatce (z bufora, bieżącej albo takePhoto) zawsze przeliczamy ramkę w WASM (~3 ms):
         // dopasowanie co do piksela po kliknięciu „Zrób” (bez skakania ramki w podglądzie).
         const box = detectFormulaAt(u.canvas, cx, cy)
             || (Math.hypot(cx - 0.5, cy - 0.5) > 0.02 ? detectFormulaAt(u.canvas, 0.5, 0.5) : null);
-        if (st.shotDbg) st.shotDbg.box = box;
+        st.lastShot.box = box;
         if (box) {
             st.f = box; clampFrame(st.f, content(u)); snapFrame(u); fitToFrame(u);
             startRead();
@@ -1042,7 +1056,7 @@
             st.pickTask = { task, canvas: c };
             await task.promise;
             if (my !== st.token || st.pdf !== doc) return;
-            u.canvas.width = c.width; u.canvas.height = c.height;
+            st.lastShot = null; u.canvas.width = c.width; u.canvas.height = c.height; // strona PDF zastępuje ostatnie zdjęcie
             /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(c, 0, 0);
             ok = true;
             page.__vp = vp; st.page = page; st.pageNo = n;
@@ -1088,6 +1102,7 @@
         }
         if (my !== st.token) { bmp.close(); return; }
         const k = Math.min(1, MAX_DISPLAY / Math.max(bmp.width, bmp.height));
+        st.lastShot = null; // zdjęcie z galerii zastępuje ostatnie „Zrób”
         u.canvas.width = Math.max(1, Math.round(bmp.width * k)); u.canvas.height = Math.max(1, Math.round(bmp.height * k));
         const ctx = /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d'));
         ctx.imageSmoothingQuality = 'high'; // WebKit: bez tego duże zdjęcie zmniejszane bez uśredniania (schodki, szum)
@@ -1382,6 +1397,7 @@
             if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — odsuń trochę telefon i zrób ponownie', 'blur');
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG }); // białe tło i skrawki: w workerze
             if (!done()) return;
+            noteRead(res);
             if (u.debug) showDebug(u.debug, res);
             if (res && res.expr && !res.error && res.uncertain) showUnsure(u, res.expr, !!res.cut, !!res.otherLine, res.check || ''); // do pola dopiero po stuknięciu
             else if (res && res.expr && !res.error) {
@@ -1393,6 +1409,7 @@
             const errObj = /** @type {any} */ (e);
             const m = errObj && errObj.message;
             const detail = String((errObj && errObj.detail) || m || e || '').slice(0, 240);
+            noteRead({ failed: detail || 'błąd' });
             if (u.debug) showDebug(u.debug, { failed: detail || 'błąd' }); // panel nigdy nie zostaje z poprzednim odczytem
             if (m === 'declined') closeDlg(u);
             else if (m === 'timeout') showError(u, 'Odczyt trwa za długo. Spróbuj z mniejszą ramką.', detail);
@@ -1419,30 +1436,43 @@
                 document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
             }, 'image/png');
         } : null;
-        // „Pobierz klatkę”: JEDEN plik PNG = pełne zdjęcie z „Zrób” + pasek z danymi pod spodem + JSON w bloku tEXt „matm0”.
-        // Jeden plik, bo iPhone przy „Zapisz obraz” gubił osobny .json (zgłoszenie 2026-12-06); pasek zostaje, gdyby Zdjęcia przerobiły PNG.
-        const sd = st.mode === 'camera' && st.shot && ui ? st.shotDbg : null, shotCanvas = ui && ui.canvas;
-        d.frame.hidden = !sd;
-        if (!sd || !shotCanvas) { d.frame.onclick = null; return; }
-        sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms };
-        // PNG z wyprzedzeniem (przy każdym odczycie, bo zmienia się odczyt): iOS udostępnia tylko zaraz po stuknięciu
-        const { png: _p, ...meta } = sd;
-        sd.png = shotPng(shotCanvas, meta);
-        const name = 'klatka-' + sd.at.replace(/[:.]/g, '-') + '.png';
-        d.frame.onclick = async () => {
-            const png = await sd.png;
-            if (!png) return;
-            const file = new File([png], name, { type: 'image/png' });
-            const nav = /** @type {any} */ (navigator);
-            if (nav.canShare && nav.canShare({ files: [file] })) {
-                try { await nav.share({ files: [file] }); return; } catch (e) { if (e && /** @type {Error} */ (e).name === 'AbortError') return; } // anulowane = nic; inny błąd = zwykłe pobranie
-            }
-            const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
-            document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        };
     }
 
-    /** ?debug=1: klatka + pasek z danymi (px klatki) pod spodem, JSON w bloku tEXt „matm0”. @param {HTMLCanvasElement} src @param {any} meta @returns {Promise<Blob|null>} */
+    /** Odczyt ostatniego „Zrób” do zgłoszenia (tylko gdy czytane było to zdjęcie, nie PDF ani galeria) @param {any} res */
+    function noteRead(res) {
+        const sd = st.mode === 'camera' && st.shot ? st.lastShot : null;
+        if (!sd) return;
+        sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms };
+        sd.png = null; sd.ready = false; // nowy odczyt = nowe dane w pliku
+        if (ui) syncReport(ui);
+    }
+
+    /** „Zgłoś”: JEDEN plik PNG = pełne zdjęcie z „Zrób” + pasek z danymi pod spodem + JSON w bloku tEXt „matm0”. Jeden plik,
+     * bo iPhone przy „Zapisz obraz” gubił osobny .json (2026-12-06); pasek zostaje, gdyby Zdjęcia przerobiły PNG.
+     * Pierwsze stuknięcie robi PNG, drugie („Udostępnij”) otwiera arkusz — iOS udostępnia tylko zaraz po stuknięciu. */
+    async function reportShot(/** @type {NonNullable<typeof ui>} */ u) {
+        const sd = st.lastShot;
+        if (!sd) return;
+        if (!sd.png) {
+            const { png: _p, ready: _r, ...meta } = sd;
+            sd.png = shotPng(u.canvas, meta); syncReport(u);
+            await sd.png;
+            sd.ready = true; if (st.lastShot === sd) syncReport(u);
+            return;
+        }
+        const png = await sd.png;
+        if (!png) return;
+        const name = 'klatka-' + sd.at.replace(/[:.]/g, '-') + '.png';
+        const file = new File([png], name, { type: 'image/png' });
+        const nav = /** @type {any} */ (navigator);
+        if (nav.canShare && nav.canShare({ files: [file] })) {
+            try { await nav.share({ files: [file] }); return; } catch (e) { if (e && /** @type {Error} */ (e).name === 'AbortError') return; } // anulowane = nic; inny błąd = zwykłe pobranie
+        }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    /** „Zgłoś”: klatka + pasek z danymi (px klatki) pod spodem, JSON w bloku tEXt „matm0”. @param {HTMLCanvasElement} src @param {any} meta @returns {Promise<Blob|null>} */
     function shotPng(src, meta) {
         const W = src.width, H = src.height, px = (/** @type {any} */ r) => r ? [r.x * W, r.y * H, r.w * W, r.h * H].map(Math.round).join(',') : '—';
         const rd = meta.read || {};
@@ -1486,6 +1516,7 @@
         u.pick.addEventListener('click', choose); u.gallery.addEventListener('click', choose);
         u.retryCamera.addEventListener('click', () => startCamera(u, true));
         u.again.addEventListener('click', () => { if (st.mode === 'camera') startCamera(u); else choose(); });
+        u.report.addEventListener('click', () => { reportShot(u); });
         u.shoot.addEventListener('click', () => shoot(u));
         u.otherPage.addEventListener('click', () => showPicker(u));
         u.camera.addEventListener('click', () => { st.last = null; st.token++; leavePdf(u); st.source = null; u.canvas.hidden = true; u.frame.hidden = true; startCamera(u); });
