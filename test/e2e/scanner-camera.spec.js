@@ -744,6 +744,43 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(out).toContainText('takePhoto=tak');
   });
 
+  test('?debug=1: „Pobierz klatkę” po „Zrób” daje pełną klatkę PNG i JSON z celownikiem i ramką', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { photo: 'reject' });
+    await page.goto('index.html?debug=1', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.MATM0_OCR && !!window.loadScanner);
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+    const btn = page.getByRole('button', { name: 'Pobierz klatkę' });
+    await expect(btn).toBeHidden(); // podgląd na żywo: jeszcze nie ma zdjęcia
+    await shootAndRead(page);
+    await expect(btn).toBeVisible();
+    const files = {};
+    page.on('download', async (dl) => { files[dl.suggestedFilename().split('.').pop()] = await dl.path(); });
+    await btn.click();
+    await expect.poll(() => Object.keys(files).sort().join()).toBe('json,png');
+    const fs = require('fs');
+    const meta = JSON.parse(fs.readFileSync(files.json, 'utf8'));
+    expect(meta.canvas).toEqual({ w: 640, h: 360 });
+    expect(meta.aim.x).toBeGreaterThan(0.3); expect(meta.aim.x).toBeLessThan(0.7); // środek ramki podglądu
+    expect(meta.box && meta.box.w).toBeGreaterThan(0.1); // ramka po wykrywaniu
+    expect(meta.read).toMatchObject({ error: 'brak' });
+    expect(meta.png).toBeUndefined();
+    const png = fs.readFileSync(files.png);
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBe(640); expect(png.readUInt32BE(20)).toBe(360); // pełna klatka, nie wycinek
+    // ponowne zdjęcie: przycisk znika, dopóki nie ma nowego „Zrób”
+    await page.getByRole('button', { name: 'Zrób ponownie' }).click();
+    await expect(btn).toBeHidden();
+  });
+
+  test('bez ?debug=1: brak „Pobierz klatkę”', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { photo: 'reject' });
+    await openScanner(page);
+    await shootAndRead(page);
+    await expect(page.getByRole('button', { name: 'Pobierz klatkę' })).toHaveCount(0);
+  });
+
   for (const [photo, want] of [['same', 1280], ['reject', 640], ['other', 640]]) {
     test(`„Zrób” z takePhoto (${photo}): ${want === 640 ? 'zostaje klatka podglądu' : 'odczyt ze zdjęcia w pełnej rozdzielczości'}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');

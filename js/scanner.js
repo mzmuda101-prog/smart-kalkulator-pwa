@@ -105,12 +105,13 @@
         const errorSummary = el('summary', 'scanner-error-summary', 'Szczegóły');
         const errorCode = el('code', 'scanner-error-code');
         errorDetail.append(errorSummary, errorCode);
-        /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement }} */ let debug = null;
+        /** @type {null | { box: HTMLElement, out: HTMLElement, save: HTMLButtonElement, frame: HTMLButtonElement }} */ let debug = null;
         if (DEBUG) {
             const box = el('div', 'scanner-debug'); box.hidden = true;
             const out = el('pre', 'scanner-debug-out');
             const save = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Zapisz wycinek')); save.type = 'button';
-            box.append(out, save); debug = { box, out, save };
+            const frame = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Pobierz klatkę')); frame.type = 'button'; frame.hidden = true;
+            box.append(out, save, frame); debug = { box, out, save, frame };
         }
         const bar = el('div', 'scanner-bar');
         const again = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', 'Zmień zdjęcie')); again.type = 'button'; again.hidden = true;
@@ -181,6 +182,7 @@
         touching: false, // palec trzyma ramkę/uchwyt
         fitGen: 0, // płynne dopasowanie widoku do ramki: nowy znacznik przerywa poprzednie (ręka, nowe źródło)
         camInfo: '', shotInfo: '', // ?debug=1: możliwości aparatu i źródło zdjęcia „Zrób”
+        /** ?debug=1: dane ostatniego „Zrób” do „Pobierz klatkę” (pełna klatka + JSON = przypadek testowy wykrywania ramki) @type {any} */ shotDbg: null,
         // celowo bez applyConstraints(focusMode) w podglądzie: przełączanie trybu restartowało autofokus i Samsung M21 nie łapał ostrości (v1.06.64)
         frozen: false, caughtId: 0, blurAt: 0, // karta złapanego wzoru: podgląd stoi; znacznik karty (spóźniony rysunek); czas ostatniego sprawdzenia ostrości
         /** @type {boolean|null} */ stillSharp: null, detected: false, /** @type {any[]} */ stillBuf: [], // wynik ostrości i wykrycia wzoru liczone raz na jedną serię nieruchomych klatek
@@ -471,7 +473,7 @@
                     if (steps[prefer] !== 1) applyZoom(u, prefer);
                 }
             }
-            if (u.debug && track) { st.camInfo = camInfo(track, caps); st.shotInfo = ''; u.debug.out.textContent = st.camInfo; u.debug.save.hidden = true; u.debug.box.hidden = false; }
+            if (u.debug && track) { st.camInfo = camInfo(track, caps); st.shotInfo = ''; u.debug.out.textContent = st.camInfo; u.debug.save.hidden = true; u.debug.frame.hidden = true; u.debug.box.hidden = false; }
             // Tryb hybrydowy (domyślny, gdy model jest już na urządzeniu): lekki celownik w WASM bez auto-OCR; „Łap sam” w Ustawieniach włącza pełny automat
             let have = false;
             try { have = !!(win.MATM0_MODELS && (await win.MATM0_MODELS.status('formulanet-s')).ready); } catch { /* brak statusu = uśpione */ }
@@ -766,12 +768,15 @@
             }
             doRead(u, true);
         };
+        const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+        // ułamki klatki (0–1); celownik = środek ramki podglądu, w nim szuka detectFormulaAt
+        if (u.debug) st.shotDbg = { at: new Date().toISOString(), version: win.APP_VERSION || '', canvas: { w: u.canvas.width, h: u.canvas.height }, source: st.shotInfo, aim: { x: cx, y: cy }, frameBefore: f, manual, keptSnap, box: null, read: null, png: null };
         if (manual) { fitToFrame(u); startRead(); return; }
         // Na wybranej klatce (z bufora, bieżącej albo takePhoto) zawsze przeliczamy ramkę w WASM (~3 ms):
         // dopasowanie co do piksela po kliknięciu „Zrób” (bez skakania ramki w podglądzie).
-        const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
         const box = detectFormulaAt(u.canvas, cx, cy)
             || (Math.hypot(cx - 0.5, cy - 0.5) > 0.02 ? detectFormulaAt(u.canvas, 0.5, 0.5) : null);
+        if (st.shotDbg) st.shotDbg.box = box;
         if (box) {
             st.f = box; clampFrame(st.f, content(u)); snapFrame(u); fitToFrame(u);
             startRead();
@@ -1414,6 +1419,28 @@
                 document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
             }, 'image/png');
         } : null;
+        // „Pobierz klatkę”: pełne zdjęcie z „Zrób” + JSON (celownik, ramka przed/po wykrywaniu, odczyt) — przypadek do testów wykrywania
+        const sd = st.mode === 'camera' && st.shot && ui ? st.shotDbg : null, shotCanvas = ui && ui.canvas;
+        d.frame.hidden = !sd;
+        if (!sd) { d.frame.onclick = null; return; }
+        sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms };
+        // PNG z wyprzedzeniem: iOS pozwala na udostępnianie tylko zaraz po stuknięciu (bez czekania na kodowanie)
+        if (!sd.png) sd.png = new Promise((ok) => /** @type {HTMLCanvasElement} */ (shotCanvas).toBlob(ok, 'image/png'));
+        const name = 'klatka-' + sd.at.replace(/[:.]/g, '-');
+        d.frame.onclick = async () => {
+            const png = await sd.png;
+            if (!png) return;
+            const { png: _p, ...meta } = sd;
+            const files = [new File([png], name + '.png', { type: 'image/png' }), new File([JSON.stringify(meta, null, 2)], name + '.json', { type: 'application/json' })];
+            const nav = /** @type {any} */ (navigator);
+            if (nav.canShare && nav.canShare({ files })) {
+                try { await nav.share({ files }); return; } catch (e) { if (e && /** @type {Error} */ (e).name === 'AbortError') return; } // anulowane = nic; inny błąd = zwykłe pobranie
+            }
+            for (const fl of files) {
+                const a = document.createElement('a'); a.href = URL.createObjectURL(fl); a.download = fl.name;
+                document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            }
+        };
     }
 
     function wire(/** @type {NonNullable<typeof ui>} */ u) {
