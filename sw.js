@@ -3,7 +3,7 @@
    Caching strategy: Stale-While-Revalidate (instant z cache + odświeżenie w tle)
    Wersja: JEDNO źródło prawdy w version.js (APP_VERSION).
    ============================================================ */
-var SW_FINGERPRINT = 'v1.07.82'; // [EN] auto-synced — triggers SW reinstall on bump
+var SW_FINGERPRINT = 'v1.07.83'; // [EN] auto-synced — triggers SW reinstall on bump
 importScripts('version.js'); // ustawia self.APP_VERSION (np. 'v36')
 const CACHE_NAME = 'matm0-calc-' + (self.APP_VERSION || 'v0');
 /* [EN] Cache modeli (model-store.js) żyje poza wersją apki — activate i purge go nie ruszają.
@@ -122,19 +122,39 @@ self.addEventListener('activate', function(event) {
 });
 
 /* [EN] Stale-While-Revalidate: oddaj z cache OD RAZU (jeśli jest), a w tle
-   dociągnij świeżą wersję do cache na następne wejście. Offline → cache. */
+   dociągnij świeżą wersję do cache na następne wejście. Offline → cache.
+   Klucze w precache są bez ?v=... (np. ./app.js), a index.html ładuje je z ?v=APP_VERSION —
+   dlatego w wersjonowanym CACHE_NAME dopuszczamy fallback { ignoreSearch: true }.
+   Przy wymuszonym ?_bust= najpierw sieć, a cache dopiero w razie błędu (offline). */
 function staleWhileRevalidate(request, navigateFallback) {
+    var forceNetwork = request.url.indexOf('_bust=') !== -1;
     return caches.open(CACHE_NAME).then(function(cache) {
-        return cache.match(request).then(function(cached) {
-            var network = fetch(request).then(function(response) {
+        function matchCached() {
+            return cache.match(request).then(function(exact) {
+                if (exact) return exact;
+                return cache.match(request, { ignoreSearch: true }).then(function(loose) {
+                    if (loose) return loose;
+                    return navigateFallback ? cache.match('./index.html') : undefined;
+                });
+            });
+        }
+        function fetchAndUpdate() {
+            return fetch(request).then(function(response) {
                 if (response && response.status === 200 &&
                     (response.type === 'basic' || response.type === 'cors')) {
                     cache.put(request, response.clone());
                 }
                 return response;
-            }).catch(function() {
-                // Offline: użyj cache; dla nawigacji spróbuj powłoki index.html.
-                return cached || (navigateFallback ? cache.match('./index.html') : undefined);
+            });
+        }
+        if (forceNetwork) {
+            return fetchAndUpdate().catch(function() {
+                return matchCached().then(function(hit) { return hit || Response.error(); });
+            });
+        }
+        return matchCached().then(function(cached) {
+            var network = fetchAndUpdate().catch(function() {
+                return cached || Response.error();
             });
             return cached || network;
         });

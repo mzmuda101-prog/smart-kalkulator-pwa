@@ -11946,19 +11946,20 @@
             hideUpdateBanner();
             showToast('Aktualizuję…', '');
             swRefreshing = true;
-            markAssetBustForReload();
             if (swApplyReloadTimer) { clearTimeout(swApplyReloadTimer); swApplyReloadTimer = null; }
             if (swWaitingWorker) {
-                postMessageToAllSwWorkers('purge-caches');
-                function postSkip() { swWaitingWorker.postMessage({ action: 'skip-waiting' }); }
-                purgeAppCaches().then(postSkip).catch(postSkip);
+                // Nowy SW już zcache'ował świeże pliki w install — NIE kasujemy mu ich przed przeładowaniem
+                // (stare wersje usunie jego własny activate przez isStaleCache).
+                try { swWaitingWorker.postMessage({ action: 'skip-waiting' }); } catch (e) {}
                 swApplyReloadTimer = setTimeout(function() {
                     if (!swRefreshing) return;
+                    markAssetBustForReload();
                     purgeAppCaches().then(unregisterAllServiceWorkers).finally(function() { hardReloadApp('refresh'); });
                 }, 3500);
                 return;
             }
             // [EN] soft update — serwer ma nowszą wersję, ale SW jeszcze nie przeszedł w waiting
+            markAssetBustForReload();
             purgeAppCaches().then(function() {
                 if (swRegistration) return swRegistration.unregister();
             }).catch(function() {}).finally(function() { hardReloadApp('refresh'); });
@@ -12015,12 +12016,12 @@
             navigator.serviceWorker.addEventListener('controllerchange', function() {
                 if (!swHadController || !swRefreshing) return;
                 if (swApplyReloadTimer) { clearTimeout(swApplyReloadTimer); swApplyReloadTimer = null; }
-                purgeAppCaches().finally(hardReloadApp);
+                hardReloadApp();
             });
             navigator.serviceWorker.addEventListener('message', function(event) {
                 if (!event.data || event.data.action !== 'sw-updated' || !swHadController || !swRefreshing) return;
                 if (swApplyReloadTimer) { clearTimeout(swApplyReloadTimer); swApplyReloadTimer = null; }
-                purgeAppCaches().finally(hardReloadApp);
+                hardReloadApp();
             });
 
             window.addEventListener('load', function() {
@@ -16917,81 +16918,86 @@
         }
 
         function init() {
-            /* [EN] Wrap graph canvas for CSS zoom/pan */
-            var graphFsExitEl = $('#graphFsExitBtn');
-            if (graphFsExitEl && graphContainer) graphContainer.appendChild(graphFsExitEl);
+            try {
+                /* [EN] Wrap graph canvas for CSS zoom/pan */
+                var graphFsExitEl = $('#graphFsExitBtn');
+                if (graphFsExitEl && graphContainer) graphContainer.appendChild(graphFsExitEl);
 
-            loadFromStorage();
-            applyUnitNameMode();
-            if (STATE.settings.unitProfile !== 'custom') STATE.settings.unitProfile = _detectUnitProfile(); // T2-10 — sync etykiety z defaultUnits
-            initTheme(); // tryb ciemny: synchronizuj ikonę przełącznika + podłącz reakcje
-            registerCustomUnits(); // własne jednostki użytkownika rozpoznawalne od razu w kalkulatorze
+                loadFromStorage();
+                applyUnitNameMode();
+                if (STATE.settings.unitProfile !== 'custom') STATE.settings.unitProfile = _detectUnitProfile(); // T2-10 — sync etykiety z defaultUnits
+                initTheme(); // tryb ciemny: synchronizuj ikonę przełącznika + podłącz reakcje
+                registerCustomUnits(); // własne jednostki użytkownika rozpoznawalne od razu w kalkulatorze
 
-            // [EN] FAZA 1 — tylko kalkulator standardowy. Stawiamy go natychmiast, żeby był
-            // interaktywny od razu po otwarciu PWA (osoba „wpadam policzyć i wypadam" nie czeka
-            // na inicjalizację wykresu/Warsztatu/parsera, które są częścią innych zakładek).
-            buildCalcButtons();
-            if (STATE.settings.calcKeys === 'wzory') renderCalcKeys('wzory');
-            _syncCalcKeysToggles();
-            bindCalcExampleChips(); // [EN] chips on calc panel — sync in phase 1 (not deferred with help DOM)
-            applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
-            calcExpr.addEventListener('pointerdown', function() {
-                // Tap w tekst oznacza świadomą edycję wyniku po '=', nie nowy kalkulatorowy wpis.
-                STATE.calc.justEvaluated = false;
-                STATE.calc._evalUnit = null;
-            });
-            // Treść pola zmieniona po „=” (klawiatura telefonu, chip, przykład) → to już nowe działanie,
-            // więc kolejne „=” ma zapisać się do historii (wcześniej flaga zostawała i „=” nic nie robiło).
-            calcExpr.addEventListener('input', function() {
-                if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
+                // [EN] FAZA 1 — tylko kalkulator standardowy. Stawiamy go natychmiast, żeby był
+                // interaktywny od razu po otwarciu PWA (osoba „wpadam policzyć i wypadam" nie czeka
+                // na inicjalizację wykresu/Warsztatu/parsera, które są częścią innych zakładek).
+                buildCalcButtons();
+                if (STATE.settings.calcKeys === 'wzory') renderCalcKeys('wzory');
+                _syncCalcKeysToggles();
+                bindCalcExampleChips(); // [EN] chips on calc panel — sync in phase 1 (not deferred with help DOM)
+                applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
+                calcExpr.addEventListener('pointerdown', function() {
+                    // Tap w tekst oznacza świadomą edycję wyniku po '=', nie nowy kalkulatorowy wpis.
                     STATE.calc.justEvaluated = false;
                     STATE.calc._evalUnit = null;
-                }
-                liveEval();
-            });
-            calcExpr.addEventListener('keydown', function(e) {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    copyCurrentCalcResult();
-                    return;
-                }
-                if (STATE.calc.justEvaluated && !e.metaKey && !e.ctrlKey && !e.altKey) {
-                    // Fizyczna klawiatura ma te same zasady co pad: cyfra/tekst zaczyna nową
-                    // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole powyżej
-                    // wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
-                    if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(e.key) !== -1) {
+                });
+                // Treść pola zmieniona po „=” (klawiatura telefonu, chip, przykład) → to już nowe działanie,
+                // więc kolejne „=” ma zapisać się do historii (wcześniej flaga zostawała i „=” nic nie robiło).
+                calcExpr.addEventListener('input', function() {
+                    if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
                         STATE.calc.justEvaluated = false;
-                    } else if (e.key !== '=' && e.key.length === 1) {
-                        _beginFreshCalcAfterEquals();
-                    } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                        STATE.calc.justEvaluated = false;
+                        STATE.calc._evalUnit = null;
                     }
+                    liveEval();
+                });
+                calcExpr.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        copyCurrentCalcResult();
+                        return;
+                    }
+                    if (STATE.calc.justEvaluated && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                        // Fizyczna klawiatura ma te same zasady co pad: cyfra/tekst zaczyna nową
+                        // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole powyżej
+                        // wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
+                        if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(e.key) !== -1) {
+                            STATE.calc.justEvaluated = false;
+                        } else if (e.key !== '=' && e.key.length === 1) {
+                            _beginFreshCalcAfterEquals();
+                        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                            STATE.calc.justEvaluated = false;
+                        }
+                    }
+                    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
+                        !(calcExprAC && calcExprAC.classList.contains('open'))) {
+                        if (_calcHistoryStep(e.key === 'ArrowUp' ? 1 : -1)) { e.preventDefault(); return; }
+                    }
+                    if (e.key === 'Enter' && e.shiftKey) return; // [EN] Shift+Enter — nowa linia w wyrażeniu
+                    if (calcExprAC && calcExprAC.classList.contains('open') && (e.key === 'Enter' || e.key === 'Tab')) return; // [EN] AC wybiera sugestię
+                    if (e.key === 'Enter') { e.preventDefault(); handleCalcAction('='); return; } // [EN] Enter = oblicz
+                    if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
+                    if (e.key === 'Escape') { handleCalcAction('AC'); }
+                });
+                setupPlaceholderMarquee();
+                initCalcAutocomplete(calcExpr, calcExprAC);
+                restoreSession();
+                localizeModKeys(document);
+                function _onCalcAssistViewport() { // [EN] przełącz mobile bubble ↔ desktop chips przy resize
+                    if (_calcAssistWide()) _hideCalcAssistBubble();
+                    else if (calcExprAC) calcExprAC.classList.remove('open');
+                    liveEval();
                 }
-                if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
-                    !(calcExprAC && calcExprAC.classList.contains('open'))) {
-                    if (_calcHistoryStep(e.key === 'ArrowUp' ? 1 : -1)) { e.preventDefault(); return; }
-                }
-                if (e.key === 'Enter' && e.shiftKey) return; // [EN] Shift+Enter — nowa linia w wyrażeniu
-                if (calcExprAC && calcExprAC.classList.contains('open') && (e.key === 'Enter' || e.key === 'Tab')) return; // [EN] AC wybiera sugestię
-                if (e.key === 'Enter') { e.preventDefault(); handleCalcAction('='); return; } // [EN] Enter = oblicz
-                if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
-                if (e.key === 'Escape') { handleCalcAction('AC'); }
-            });
-            setupPlaceholderMarquee();
-            initCalcAutocomplete(calcExpr, calcExprAC);
-            restoreSession();
-            localizeModKeys(document);
-            function _onCalcAssistViewport() { // [EN] przełącz mobile bubble ↔ desktop chips przy resize
-                if (_calcAssistWide()) _hideCalcAssistBubble();
-                else if (calcExprAC) calcExprAC.classList.remove('open');
+                window.addEventListener('resize', _onCalcAssistViewport);
+                if (window.visualViewport) window.visualViewport.addEventListener('resize', _onCalcAssistViewport);
                 liveEval();
+                requestAnimationFrame(function() { fitCalcLayout(); fitCalcDisplay(); }); // [EN] budżet ekranika od razu — bez skoku przy 1→2 linii wyniku
+                renderHistory();
+            } catch (err) {
+                console.error('init() error:', err);
+            } finally {
+                hideSplash(); // kalkulator gotowy (lub awaryjnie przy błędzie) → zgaś ekran ładowania
             }
-            window.addEventListener('resize', _onCalcAssistViewport);
-            if (window.visualViewport) window.visualViewport.addEventListener('resize', _onCalcAssistViewport);
-            liveEval();
-            requestAnimationFrame(function() { fitCalcLayout(); fitCalcDisplay(); }); // [EN] budżet ekranika od razu — bez skoku przy 1→2 linii wyniku
-            renderHistory();
-            hideSplash(); // kalkulator gotowy → zgaś ekran ładowania (z minimalnym czasem pokazu)
 
             // [EN] FAZA 2 — reszta (wykres, stałe, ostatnie komendy, autouzupełnianie, Warsztat,
             // kreator, badge). Poza krytyczną ścieżką: w bezczynności, a najpóźniej przy pierwszym

@@ -47,6 +47,51 @@ function loadSw(names) {
   await p.fire('message', { data: { action: 'purge-caches' } });
   ok('purge-caches w SW: zostaje tylko model', sorted(p.deleted) === sorted(names.filter((n) => n !== 'matm0-models-v1')));
 
+  // staleWhileRevalidate: dopasowanie z ?v=... do wpisu bez query (offline po aktualizacji) oraz ?_bust= najpierw sieć
+  {
+    const store = new Map([
+      ['https://x/app.js', { status: 200, type: 'basic', body: 'cached-app', clone() { return this; } }],
+      ['https://x/index.html', { status: 200, type: 'basic', body: 'cached-index', clone() { return this; } }],
+    ]);
+    const cacheObj = {
+      match: async (req, opt) => {
+        const u = typeof req === 'string' ? new URL(req, 'https://x/').href : req.url;
+        if (store.has(u)) return store.get(u);
+        if (opt && opt.ignoreSearch) {
+          const clean = u.split('?')[0];
+          if (store.has(clean)) return store.get(clean);
+        }
+        return undefined;
+      },
+      put: async (req, res) => { store.set(typeof req === 'string' ? req : req.url, res); },
+    };
+    const ctx2 = {
+      console: { log() {} }, Promise, URL,
+      Response: { error: () => ({ status: 0, type: 'error' }) },
+      fetch: async () => { throw new Error('offline'); },
+      caches: { open: async () => cacheObj, keys: async () => [], delete: async () => true },
+      clients: { claim: async () => {}, matchAll: async () => [] },
+      location: { origin: 'https://x' },
+      addEventListener: () => {},
+      skipWaiting: async () => {},
+    };
+    ctx2.self = ctx2;
+    ctx2.importScripts = (f) => vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx2);
+    vm.createContext(ctx2);
+    vm.runInContext(src, ctx2);
+    const swr = vm.runInContext('staleWhileRevalidate', ctx2);
+    const rOffline = await swr({ url: 'https://x/app.js?v=v1.07.83' }, false);
+    ok('SWR offline: app.js?v=... trafia w ./app.js przez ignoreSearch', rOffline && rOffline.body === 'cached-app');
+    const rNav = await swr({ url: 'https://x/?_sw=12345' }, true);
+    ok('SWR offline: nawigacja /?_sw=... wraca do index.html', rNav && rNav.body === 'cached-index');
+    const rBust = await swr({ url: 'https://x/app.js?v=v1.07.83&_bust=999' }, false);
+    ok('SWR ?_bust= offline: nie zwraca undefined, ratuje się cache', rBust && rBust.body === 'cached-app');
+    // Online z ?_bust= zwraca świeżą odpowiedź sieciową
+    ctx2.fetch = async () => ({ status: 200, type: 'basic', body: 'fresh-net', clone() { return this; } });
+    const rFresh = await swr({ url: 'https://x/app.js?v=v1.07.83&_bust=999' }, false);
+    ok('SWR ?_bust= online: zwraca świeżą odpowiedź sieciową', rFresh && rFresh.body === 'fresh-net');
+  }
+
   // purgeAppCaches z app.js (aktualizacja i „Wyczyść cache i przeładuj”)
   const m = fs.readFileSync(path.join(root, 'app.js'), 'utf8').match(/function purgeAppCaches\(\) \{[\s\S]*?\n {8}\}/);
   ok('app.js ma purgeAppCaches', !!m);
