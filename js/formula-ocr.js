@@ -19,10 +19,9 @@
         pending.clear();
     }
 
-    /** @param {Promise<ArrayBuffer[]>} [preloaded] */
-    function start(preloaded) {
+    function start() {
         if (!starting) starting = (async () => {
-            const parts = await (preloaded || /** @type {any} */ (window).MATM0_MODELS.ensure('formulanet-s')); // może pokazać zgodę; odmowa = Error('declined')
+            const parts = await /** @type {any} */ (window).MATM0_MODELS.ensure('formulanet-s'); // może pokazać zgodę; odmowa = Error('declined')
             const w = new Worker('js/formula-ocr-worker.js', { type: 'module' });
             liveWorkers++;
             /** @type {ReturnType<typeof setTimeout>|undefined} */ let t;
@@ -64,16 +63,6 @@
 
     /** Skaner otwarty: worker zostaje. */
     function keep() { clearTimeout(idleTimer); }
-    /** Rozgrzewa worker OCR w tle, TYLKO gdy model jest już w Cache Storage (nigdy nie pokazuje okna zgody). */
-    function warm() {
-        if (worker || starting) return;
-        const M = /** @type {any} */ (window).MATM0_MODELS;
-        if (!M || typeof M.readCached !== 'function') return;
-        M.readCached('formulanet-s').then((/** @type {ArrayBuffer[]|null} */ parts) => {
-            if (!parts || worker || starting) return;
-            start(Promise.resolve(parts)).catch(() => {});
-        }, () => {});
-    }
     /** Skaner zamknięty: po T.idle worker (model w pamięci WASM) znika; następny odczyt uruchomi go od nowa. */
     function idle() {
         clearTimeout(idleTimer);
@@ -83,5 +72,5 @@
         }, T.idle);
     }
 
-    /** @type {any} */ (window).MATM0_OCR = { read, keep, warm, idle, _workers: () => liveWorkers, _t: T };
+    /** @type {any} */ (window).MATM0_OCR = { read, keep, idle, _workers: () => liveWorkers, _t: T };
 })();

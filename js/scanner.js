@@ -300,11 +300,18 @@
     const AUTO_HINTS = { move: ['Przytrzymaj nieruchomo', 'auto'], blur: ['Nieostro — odsuń trochę telefon', 'auto'], dark: ['Za ciemno — włącz światło', 'dark'] };
     const OWN_HINT = (/** @type {string} */ k) => k === 'auto' || k === 'dark' || k === 'edge' || k === 'small';
 
+    /** Czy urządzenie to iPhone/iPad (Safari/PWA). */
+    function isIos() {
+        const nav = win.navigator || {};
+        const ua = String(nav.userAgent || '');
+        return /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && Number(nav.maxTouchPoints) > 1);
+    }
+
     /** Krótka podpowiedź odblokowania aparatu dopasowana do platformy (gdy system nie wyświetla już pytania). */
     function blockedCameraHint() {
         const nav = win.navigator || {};
         const ua = String(nav.userAgent || '');
-        const ios = /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && Number(nav.maxTouchPoints) > 1);
+        const ios = isIos();
         const standalone = !!(win.matchMedia && win.matchMedia('(display-mode: standalone)').matches) || !!nav.standalone;
         if (ios && standalone) return 'Jeśli okno zgody nie pojawia się: zamknij aplikację z paska ostatnich i otwórz ponownie, albo sprawdź Ustawienia → Safari → Aparat. Przez przycisk poniżej możesz też od razu wybrać „Zrób zdjęcie”.';
         if (ios) return 'Jeśli okno zgody nie pojawia się: stuknij ikonę w pasku adresu → Ustawienia witryny → Aparat → Pytaj lub Zezwalaj.';
@@ -415,7 +422,6 @@
             if (my !== st.camId) return;
             const auto = have && typeof win.matm0ScannerAuto === 'function' ? !!win.matm0ScannerAuto() && !!win.MATM0_SCAUTO : false;
             st.catcher = auto ? win.MATM0_SCAUTO.createCatcher(() => performance.now()) : null; u.cross.hidden = !auto;
-            if (have && win.MATM0_OCR && win.MATM0_OCR.warm) win.MATM0_OCR.warm(); // rozgrzej worker w tle (tylko gdy model jest już w cache)
             u.shoot.disabled = false; u.shoot.focus();
             const pctx = win.MATM0_SCAUTO.thumbCtx(64, 36); // uśrednia przy zmniejszaniu (WebKit), inaczej szum = „ruch”
             const sampleTick = () => {
@@ -617,8 +623,9 @@
         const f = { ...st.f }, kept = (!!st.snapRect && st.stillSharp === true) || st.manualFrame;
         const track = st.stream && st.stream.getVideoTracks()[0], my = st.camId;
         st.shotInfo = 'Zdjęcie: klatka podglądu';
-        // przy włączonej latarce klatka jest dobra, a zdjęcie potrafi przełączyć lampę
-        if (track && 'ImageCapture' in win && !st.torchOn) {
+        // przy włączonej latarce klatka jest dobra, a zdjęcie potrafi przełączyć lampę; na iOS podgląd wideo jest ostry,
+        // a 12 MP bitmapa z ImageCapture obok modelu OCR potrafi przekroczyć limit RAM i zabić worker
+        if (track && 'ImageCapture' in win && !st.torchOn && !isIos()) {
             st.frozen = true; u.shoot.disabled = true; syncCross(u); setHint(u, 'Robię zdjęcie…', 'shot'); // podgląd stoi: widać, co zostanie odczytane
             await usePhoto(u, track);
             st.frozen = false;
