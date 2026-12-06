@@ -811,6 +811,83 @@ pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
     m
 }
 
+/// Pełne ciemne plamy (ramka ekranu, tkanina pod kartką) to nie tusz: piksel, wokół którego cały kwadrat o boku 6·t+1
+/// (t = mediana grubości pionowych odcinków tuszu) jest tuszem, usuwamy z otoczką 2× większą; gdy celownik (px, py) leży
+/// w strefie plamy, plama jest tłem (ciemny ekran bez negatywu) i nic nie ruszamy. Jak removeSolid w formula-image.js.
+fn remove_solid(m: &mut [u8], w: usize, h: usize, px: f64, py: f64) {
+    let mut hist = vec![0u32; h + 1];
+    let mut n_runs = 0u32;
+    let mut max_run = 0usize;
+    for x in 0..w {
+        let mut y = 0;
+        while y < h {
+            if m[y * w + x] == 0 {
+                y += 1;
+                continue;
+            }
+            let a = y;
+            while y < h && m[y * w + x] != 0 {
+                y += 1;
+            }
+            hist[y - a] += 1;
+            n_runs += 1;
+            max_run = max_run.max(y - a);
+        }
+    }
+    if n_runs == 0 {
+        return;
+    }
+    let (mut t, mut acc) = (0usize, 0u32);
+    while acc <= n_runs >> 1 {
+        t += 1;
+        acc += hist[t];
+    }
+    let r = 3usize.max(3 * t);
+    if max_run < 2 * r + 1 {
+        return; // bez tak długiego pionowego odcinka nie ma pełnego kwadratu
+    }
+    let w1 = w + 1;
+    let mut integ = vec![0u32; w1 * (h + 1)];
+    let mut box_sum = |src: &[u8], rad: usize, out: &mut [u8], full: bool| {
+        for y in 0..h {
+            let mut s = 0u32;
+            for x in 0..w {
+                s += src[y * w + x] as u32;
+                integ[(y + 1) * w1 + x + 1] = integ[y * w1 + x + 1] + s;
+            }
+        }
+        let area = ((2 * rad + 1) * (2 * rad + 1)) as u32;
+        for y in 0..h {
+            let (y0, y1) = (y.saturating_sub(rad), h.min(y + rad + 1));
+            for x in 0..w {
+                let (x0, x1) = (x.saturating_sub(rad), w.min(x + rad + 1));
+                let v = integ[y1 * w1 + x1] + integ[y0 * w1 + x0] - integ[y0 * w1 + x1] - integ[y1 * w1 + x0];
+                out[y * w + x] = if full {
+                    (x >= rad && y >= rad && x + rad < w && y + rad < h && v == area) as u8
+                } else {
+                    (v > 0) as u8
+                };
+            }
+        }
+    };
+    let mut core = vec![0u8; w * h];
+    box_sum(m, r, &mut core, true);
+    if !core.iter().any(|&v| v != 0) {
+        return;
+    }
+    let mut kill = vec![0u8; w * h];
+    box_sum(&core, 2 * r, &mut kill, false);
+    let (tx, ty) = (px.floor().max(0.0).min((w - 1) as f64) as usize, py.floor().max(0.0).min((h - 1) as f64) as usize);
+    if kill[ty * w + tx] != 0 {
+        return;
+    }
+    for (v, &k) in m.iter_mut().zip(kill.iter()) {
+        if k != 0 {
+            *v = 0;
+        }
+    }
+}
+
 /// Bloki wierszy z tuszem `[y0, y1)` w zakresie kolumn `[x0, x1)` i wierszy `[ya, yb)`.
 fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k: f64) -> Vec<(usize, usize)> {
     let mut raw: Vec<(usize, usize)> = Vec::new();
@@ -838,14 +915,19 @@ fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k:
             let prev = raw[i - 1];
             let prev_h = prev.1 - prev.0;
             let r_h = r.1 - r.0;
-            // kreska ułamka: ≤ 3 px albo względnie cienka (≤ ¼ sąsiada) i szeroka (≥ ½ sąsiada) — ostra klatka z aparatu: 6–8 px
-            // (2026-12-06); szerokość trzyma z dala wąskie skrawki sąsiednich linii. Jak rowBlocks w formula-image.js.
-            let (lo, hi) = if prev_h <= r_h { (prev, r) } else { (r, prev) };
+            // kreska ułamka łączy licznik z mianownikiem przy większej przerwie (do 0,6 wyższego): kreska ≤ 3 px jako osobny
+            // blok albo płaska kreska przy przerwie, która przykrywa ≥ połowę drugiej strony. Jak rowBlocks w formula-image.js.
+            let c = prev_h.max(r_h);
+            let cf = c as f64;
+            let reg = 3usize.max((0.3 * cf).ceil() as usize);
+            let (min_len, max_t) = (0.5 * cf, 3f64.max(0.25 * cf));
             let thin = prev_h.min(r_h) <= 3
-                || ((prev_h.min(r_h) as f64) <= 0.25 * (prev_h.max(r_h) as f64)
-                    && (ink_w(m, w, x0, x1, lo) as f64) >= 0.5 * (ink_w(m, w, x0, x1, hi) as f64));
+                || bar_len(m, w, x0, x1, prev.0.max(prev.1.saturating_sub(reg)), prev.1, min_len, max_t, cf) as f64
+                    >= 0.5 * ink_w(m, w, x0, x1, r) as f64
+                || bar_len(m, w, x0, x1, r.0, r.1.min(r.0 + reg), min_len, max_t, cf) as f64
+                    >= 0.5 * ink_w(m, w, x0, x1, prev) as f64;
             let lim = if thin {
-                (0.6 * (prev_h.max(r_h) as f64)).max(4.0)
+                (0.6 * cf).max(4.0)
             } else {
                 (k * ((last.1 - last.0).max(r_h) as f64)).max(4.0)
             };
@@ -859,6 +941,58 @@ fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k:
         }
     }
     out
+}
+
+/// Łączna długość kresek ułamka w wierszach `[ya, yb)`: poziome odcinki ≥ `min_len`, cienkie (≤ `max_t`), bez daszka √
+/// (od lewego końca daszka znak √ schodzi w dół przez ≥ 0,4 wysokości; kreska ułamka kończy się po 1–2 wierszach).
+#[allow(clippy::too_many_arguments)]
+fn bar_len(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, min_len: f64, max_t: f64, c: f64) -> usize {
+    let h = m.len() / w;
+    let (down, back) = ((0.4 * c).ceil() as usize, (0.3 * c).ceil() as usize);
+    let mut seen = vec![false; x1 - x0];
+    let mut total = 0usize;
+    for y in ya..yb {
+        let mut x = x0;
+        while x < x1 {
+            if m[y * w + x] == 0 {
+                x += 1;
+                continue;
+            }
+            let s = x;
+            while x < x1 && m[y * w + x] != 0 {
+                x += 1;
+            }
+            if ((x - s) as f64) < min_len {
+                continue;
+            }
+            let mx = (s + x) >> 1;
+            let (mut t0, mut t1) = (y, y);
+            while t0 > 0 && m[(t0 - 1) * w + mx] != 0 {
+                t0 -= 1;
+            }
+            while t1 + 1 < h && m[(t1 + 1) * w + mx] != 0 {
+                t1 += 1;
+            }
+            if ((t1 - t0 + 1) as f64) > max_t {
+                continue;
+            }
+            let (xa, xb) = (x0.max(s.saturating_sub(back)), (x1 - 1).min(s + 2));
+            let rows = (t1 + 1..=t1 + down)
+                .take_while(|&yy| yy < h)
+                .filter(|&yy| m[yy * w + xa..=yy * w + xb].iter().any(|&v| v != 0))
+                .count();
+            if rows as f64 >= 0.7 * down as f64 {
+                continue; // daszek √
+            }
+            for xx in s..x {
+                if !seen[xx - x0] {
+                    seen[xx - x0] = true;
+                    total += 1;
+                }
+            }
+        }
+    }
+    total
 }
 
 /// Szerokość tuszu bloku wierszy `q` w paśmie `[x0, x1)`.
@@ -957,7 +1091,8 @@ pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Opti
     if w == 0 || h == 0 {
         return None;
     }
-    let m = ink_mask(src, w, h);
+    let mut m = ink_mask(src, w, h);
+    remove_solid(&mut m, w, h, px, py);
     let mut xa = ((px - 0.25 * (w as f64)).floor().max(0.0) as usize).min(w);
     let mut xb = ((px + 0.25 * (w as f64)).ceil().max(0.0) as usize).min(w);
     let mut found: Option<Rect> = None;

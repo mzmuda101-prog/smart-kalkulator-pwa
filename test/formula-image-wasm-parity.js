@@ -218,6 +218,26 @@ async function main() {
         ok('inkBox: identyczny prostokąt', JSON.stringify(rb.jsRes) === JSON.stringify(rb.wasmRes));
     }
 
+    // 4b. Prawdziwe klatki z telefonu: gruba kreska ułamka (barLen / bar_len), ramka ekranu (removeSolid / remove_solid): JS = WASM
+    for (const [name, px, py] of [['klatka39-ulamek', 184, 110], ['klatka52-ulamek', 324, 110], ['klatka47-ramka-ekranu', 324, 80]]) {
+        const im = F.cleanPaper(F.whitenBackground(decodePng(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', name + '.png')))));
+        const rr = compareBoth(() => F.findFormulaAt(im, px, py));
+        ok(`findFormulaAt(${name}): JS = WASM, cały wzór`, JSON.stringify(rr.jsRes) === JSON.stringify(rr.wasmRes) && !!rr.jsRes && rr.jsRes.h >= 100, [rr.jsRes, rr.wasmRes]);
+    }
+
+    // 4c. removeSolid: strażnik celownika w plamie i plama obok tekstu — JS = WASM
+    {
+        const W = 400, H = 300, im0 = { data: new Uint8ClampedArray(W * H * 4).fill(255), width: W, height: H };
+        const box = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ bw, /** @type {number} */ bh) => { for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) { const i = (y * W + x) * 4; im0.data[i] = im0.data[i + 1] = im0.data[i + 2] = 0; } };
+        box(150, 170, 120, 100); // pełna ciemna plama
+        for (let y = 40; y < 140; y += 12) for (let x = 40; x < 360; x += 16) box(x, y, 12, 3); // dużo cienkich kresek (t = 3)
+        const im = F.cleanPaper(F.whitenBackground(im0));
+        for (const [px, py] of [[210, 220], [200, 88]]) {
+            const rr = compareBoth(() => F.findFormulaAt(im, px, py));
+            ok(`removeSolid (${px},${py}): JS = WASM`, JSON.stringify(rr.jsRes) === JSON.stringify(rr.wasmRes) && !!rr.jsRes, [rr.jsRes, rr.wasmRes]);
+        }
+    }
+
     // 5. Prawdziwe obrazy PNG z fixtures: blurScore, inkBlur, toTensor (zwykły, pad, sharpen)
     for (const name of ['frac', 'power', 'sqrt-lim']) {
         const im = decodePng(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', name + '.png')));

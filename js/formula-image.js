@@ -418,8 +418,9 @@
     }
     // ── Stuknij we wzór (spec 2026-11-30-skaner-stuknij-i-zoom): prostokąt wzoru wokół punktu, z samego obrazu ──
     /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
-    /** Maska tuszu (jasność < 200 po rozciągnięciu) @param {Img} img */
-    function inkMask(img) {
+    /** Maska tuszu (jasność < 200 po rozciągnięciu); z punktem celownika bez pełnych ciemnych plam (removeSolid)
+     * @param {Img} img @param {number} [px] @param {number} [py] */
+    function inkMask(img, px, py) {
         const { width: w, height: h } = img, g = stretched(img), m = new Uint8Array(g.length);
         for (let i = 0; i < g.length; i++) m[i] = g[i] < 200 ? 1 : 0;
         // długa cienka pionowa kreska (krawędź karty na zrzucie ekranu, brzeg tabeli) to nie wzór: skleja wiersze kilku
@@ -436,7 +437,54 @@
                 if (r - l <= 4) for (let yy = a; yy < y; yy++) m[yy * w + x] = 0;
             }
         }
+        if (px !== undefined && py !== undefined) removeSolid(m, w, h, px, py);
         return m;
+    }
+    /**
+     * Pełne ciemne plamy to nie tusz: czarna ramka ekranu i tkanina pod kartką sklejały się z wzorem w jeden blok
+     * (klatka 47, 2026-12-06). Plama = piksel, wokół którego cały kwadrat o boku 6·t+1 jest tuszem (t = mediana grubości
+     * pionowych odcinków tuszu, czyli kreski); usuwamy ją razem z otoczką 2× większą (rozmyty brzeg dałby fałszywą „kreskę”).
+     * Kreska wzoru (też gruba kreska ułamka, ≤ ~4·t) nigdy nie wypełnia takiego kwadratu. Gdy celownik (px, py) sam leży w strefie
+     * plamy, plama jest tłem (zdjęcie ciemnego ekranu bez negatywu, klatka 23: jasny wzór to dziura w „tuszu”) — wtedy nic nie ruszamy.
+     * @param {Uint8Array} m @param {number} w @param {number} h @param {number} px @param {number} py
+     */
+    function removeSolid(m, w, h, px, py) {
+        const hist = new Uint32Array(h + 1); let nRuns = 0, maxRun = 0;
+        for (let x = 0; x < w; x++) for (let y = 0; y < h;) {
+            if (!m[y * w + x]) { y++; continue; }
+            const a = y; while (y < h && m[y * w + x]) y++;
+            hist[y - a]++; nRuns++; if (y - a > maxRun) maxRun = y - a;
+        }
+        if (!nRuns) return;
+        let t = 0; for (let acc = 0; acc <= nRuns >> 1;) acc += hist[++t];
+        const r = Math.max(3, 3 * t);
+        if (maxRun < 2 * r + 1) return; // bez tak długiego pionowego odcinka nie ma pełnego kwadratu
+        /** Kwadrat rozkładany na dwa przejścia 1D (wiersze, potem kolumny) — ten sam wynik co remove_solid w Rust.
+         * erode: 1, gdy cały odcinek [i−rad, i+rad] jest w linii i tuszem; inaczej 1, gdy jest tam choć jeden piksel. */
+        const pass = (/** @type {Uint8Array} */ src, /** @type {number} */ rad, /** @type {boolean} */ erode, /** @type {boolean} */ rows) => {
+            const o = new Uint8Array(w * h), lines = rows ? h : w, len = rows ? w : h, step = rows ? 1 : w;
+            for (let l = 0; l < lines; l++) {
+                const base = rows ? l * w : l;
+                if (erode) {
+                    for (let j = 0, run = 0; j < len; j++) {
+                        run = src[base + j * step] ? run + 1 : 0;
+                        if (run >= 2 * rad + 1) o[base + (j - rad) * step] = 1;
+                    }
+                } else {
+                    for (let j = 0, last = -Infinity; j < len + rad; j++) { // last = ostatni tusz ≤ j; piksel j − rad widzi go, gdy j − last ≤ 2·rad
+                        if (j < len && src[base + j * step]) last = j;
+                        const i = j - rad;
+                        if (i >= 0 && i < len && last >= i - rad) o[base + i * step] = 1;
+                    }
+                }
+            }
+            return o;
+        };
+        const core = pass(pass(m, r, true, true), r, true, false);
+        if (core.indexOf(1) < 0) return;
+        const kill = pass(pass(core, 2 * r, false, true), 2 * r, false, false);
+        if (kill[Math.min(h - 1, Math.max(0, Math.floor(py))) * w + Math.min(w - 1, Math.max(0, Math.floor(px)))]) return;
+        for (let i = 0; i < m.length; i++) if (kill[i]) m[i] = 0;
     }
     /** Bloki wierszy z tuszem w kolumnach [x0, x1): łączone jak w lineCandidates (przerwa < max(4, 15% wyższego)).
      * @param {Uint8Array} m @param {number} w @param {number} h @returns {number[][]} [y0, y1) */
@@ -455,16 +503,42 @@
             for (let y = q[0]; y < q[1]; y++) for (let x = x0; x < x1; x++) if (m[y * w + x]) { if (x < lo) lo = x; if (x > hi) hi = x; }
             return hi - lo + 1;
         };
+        /** Łączna długość kresek ułamka w wierszach [ya2, yb2): poziome odcinki ≥ minLen, cienkie (≤ maxT), bez daszka √
+         * (od lewego końca daszka znak √ schodzi w dół przez ≥ 0,4 wysokości; pochylona kreska ułamka kończy się po 1–2 wierszach). */
+        const barLen = (/** @type {number} */ ya2, /** @type {number} */ yb2, /** @type {number} */ minLen, /** @type {number} */ maxT, /** @type {number} */ c) => {
+            const down = Math.ceil(0.4 * c), back = Math.ceil(0.3 * c);
+            const seen = new Uint8Array(x1 - x0); let total = 0;
+            for (let y = ya2; y < yb2; y++) for (let x = x0; x < x1;) {
+                if (!m[y * w + x]) { x++; continue; }
+                const s = x; while (x < x1 && m[y * w + x]) x++;
+                if (x - s < minLen) continue;
+                const mx = (s + x) >> 1; let t0 = y, t1 = y;
+                while (t0 > 0 && m[(t0 - 1) * w + mx]) t0--;
+                while (t1 < h - 1 && m[(t1 + 1) * w + mx]) t1++;
+                if (t1 - t0 + 1 > maxT) continue;
+                let rows = 0;
+                for (let yy = t1 + 1; yy <= t1 + down && yy < h; yy++) {
+                    let any = false; for (let xx = Math.max(x0, s - back); xx <= Math.min(x1 - 1, s + 2) && !any; xx++) any = !!m[yy * w + xx];
+                    if (any) rows++;
+                }
+                if (rows >= 0.7 * down) continue; // daszek √
+                for (let xx = s; xx < x; xx++) if (!seen[xx - x0]) { seen[xx - x0] = 1; total++; }
+            }
+            return total;
+        };
         /** @type {number[][]} */ const out = [];
         raw.forEach((r, i) => {
             const last = out[out.length - 1], prev = raw[i - 1];
             if (!last) { out.push(r.slice()); return; }
-            // kreska ułamka łączy się z licznikiem i mianownikiem przy większej przerwie (do 0,6 wysokości sąsiada): ≤ 3 px albo
-            // względnie cienka (≤ ¼ sąsiada) i szeroka (≥ ½ sąsiada) — na ostrej klatce z aparatu kreska ma 6–8 px i (f) 1/(√…−√…)
-            // dawało sam mianownik (2026-12-06); warunek szerokości trzyma z dala wąskie skrawki sąsiednich linii
-            const hp = prev[1] - prev[0], hr = r[1] - r[0], lo = hp <= hr ? prev : r, hi = lo === prev ? r : prev;
-            const thin = Math.min(hp, hr) <= 3 || (Math.min(hp, hr) <= 0.25 * Math.max(hp, hr) && inkW(lo) >= 0.5 * inkW(hi));
-            const lim = Math.max(4, thin ? 0.6 * Math.max(prev[1] - prev[0], r[1] - r[0]) : k * Math.max(last[1] - last[0], r[1] - r[0]));
+            // kreska ułamka łączy licznik z mianownikiem przy większej przerwie (do 0,6 wyższego): kreska ≤ 3 px jako osobny blok
+            // albo płaska kreska przy przerwie (dół górnego / góra dolnego bloku), która przykrywa ≥ połowę drugiej strony.
+            // Zdjęcia z telefonu (2026-12-06): kreski 4–11 px z „=” w tym samym wierszu i przerwy 4–11 px — ROW_K (5%) je rozcinał
+            const hp = prev[1] - prev[0], hr = r[1] - r[0], c = Math.max(hp, hr), reg = Math.max(3, Math.ceil(0.3 * c));
+            const minLen = 0.5 * c, maxT = Math.max(3, 0.25 * c);
+            const thin = Math.min(hp, hr) <= 3
+                || barLen(Math.max(prev[0], prev[1] - reg), prev[1], minLen, maxT, c) >= 0.5 * inkW(r)
+                || barLen(r[0], Math.min(r[1], r[0] + reg), minLen, maxT, c) >= 0.5 * inkW(prev);
+            const lim = Math.max(4, thin ? 0.6 * c : k * Math.max(last[1] - last[0], r[1] - r[0]));
             if (r[0] - last[1] < lim) last[1] = r[1]; else out.push(r.slice());
         });
         return out;
@@ -497,7 +571,7 @@
             const r = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), 4);
             return { x: r[0], y: r[1], w: r[2], h: r[3] };
         }
-        const { width: w, height: h } = img, m = inkMask(img);
+        const { width: w, height: h } = img, m = inkMask(img, px, py);
         let xa = Math.max(0, Math.floor(px - 0.25 * w)), xb = Math.min(w, Math.ceil(px + 0.25 * w)), box = null;
         for (let pass = 0; pass < 2; pass++) {
             const bl = rowBlocks(m, w, h, xa, xb);

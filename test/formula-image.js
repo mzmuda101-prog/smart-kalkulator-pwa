@@ -183,6 +183,30 @@ function blur(im,s){const r=Math.ceil(3*s),k=[];let t=0;for(let i=-r;i<=r;i++){c
 const {width:w,height:h}=im;let src=Float64Array.from(im.data),tmp=new Float64Array(src.length);
 for(const dir of [0,1]){for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let c=0;c<4;c++){let a=0;for(let i=-r;i<=r;i++){const xx=dir?x:Math.min(w-1,Math.max(0,x+i)),yy=dir?Math.min(h-1,Math.max(0,y+i)):y;a+=k[i+r]*src[(yy*w+xx)*4+c];}tmp[(y*w+x)*4+c]=a/t;}[src,tmp]=[tmp,src];}
 return{data:new Uint8ClampedArray(src),width:w,height:h};}
+    // prawdziwe klatki z telefonu (2026-12-06b, nr 39 i 52): gruba kreska ułamka 4–11 px przy „=”, przerwy 4–11 px — v1.07.94
+    // dawał sam licznik / sam mianownik (h ≈ 47–61); ramka ma objąć cały ułamek (h ≈ 112–118)
+    for (const [name, px, py] of [['klatka39-ulamek', 184, 110], ['klatka52-ulamek', 324, 110]]) {
+        const fr = png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', name + '.png')));
+        const r = findFormulaAt(cleanPaper(whitenBackground(fr)), px, py);
+        ok(`findFormulaAt(${name}): cały ułamek, nie sam licznik/mianownik`, !!r && r.y <= 65 && r.h >= 100 && r.h <= 130, r);
+    }
+    // klatka 47: pod wzorem (g) czarna ramka ekranu i tkanina — pełne ciemne plamy nie są tuszem; v1.07.96 brał wszystko do dołu
+    {
+        const fr = png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', 'klatka47-ramka-ekranu.png')));
+        const r = findFormulaAt(cleanPaper(whitenBackground(fr)), 324, 80);
+        ok('findFormulaAt(klatka47-ramka-ekranu): sam wzór, bez ramki ekranu i tkaniny', !!r && r.y >= 40 && r.y + r.h <= 170 && r.h >= 80, r);
+    }
+    // removeSolid: celownik w środku pełnej plamy (zdjęcie ciemnego ekranu bez negatywu, klatka 23) — plama to tło, zostaje;
+    // celownik na tekście obok — plama znika z maski
+    {
+        const W = 400, H = 300, im = { data: new Uint8ClampedArray(W * H * 4).fill(255), width: W, height: H };
+        const box = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ bw, /** @type {number} */ bh) => { for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) { const i = (y * W + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = 0; } };
+        box(150, 170, 120, 100); // pełna ciemna plama
+        for (let y = 40; y < 140; y += 12) for (let x = 40; x < 360; x += 16) box(x, y, 12, 3); // dużo cienkich kresek (t = 3)
+        const c = cleanPaper(whitenBackground(im)), inBlob = findFormulaAt(c, 210, 220), onText = findFormulaAt(c, 200, 88);
+        ok('removeSolid: celownik w plamie — plama zostaje', !!inBlob && inBlob.y + inBlob.h >= 265, inBlob);
+        ok('removeSolid: celownik na tekście — bez plamy', !!onText && onText.y + onText.h < 170, onText);
+    }
     const im = png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', 'frac.png')));
     const sharp = blurScore(im), soft = blurScore(blur(im, 3));
     ok('blur: ostry powyżej progu', sharp > BLUR_MIN, sharp);
