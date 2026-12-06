@@ -719,10 +719,15 @@
         st.shotInfo = 'Zdjęcie: klatka podglądu';
         // Jeśli mamy świeże klatki z tej samej sceny w buforze (np. iOS), wybierz najostrzejszą (Zero Shutter Lag — niweluje drgnięcie palca przy kliknięciu)
         if (st.shotBuf.length && win.MATM0_FIMG && win.MATM0_SCAUTO) {
-            const now = performance.now(), curT = win.MATM0_SCAUTO.lumaThumb(win.MATM0_SCAUTO.thumbCtx(64, 36).drawImage ? (() => {
-                const tc = win.MATM0_SCAUTO.thumbCtx(64, 36); tc.drawImage(u.canvas, 0, 0, 64, 36); return tc.getImageData(0, 0, 64, 36).data;
-            })() : new Uint8ClampedArray(0));
             const rPx = (/** @type {HTMLCanvasElement} */ cv) => ({ x: f.x * cv.width, y: f.y * cv.height, w: f.w * cv.width, h: f.h * cv.height });
+            // „ta sama scena” = ten sam obszar ramki, nie cały kadr: przesunięty wzór albo linijka niżej prawie nie zmienia
+            // miniatury całej strony, a starsza (ostrzejsza) klatka wygrywała z innym wzorem pod ramką (e2e „po przesunięciu wzoru”)
+            const tc = win.MATM0_SCAUTO.thumbCtx(64, 36);
+            const regionT = (/** @type {HTMLCanvasElement} */ cv) => {
+                const r = rPx(cv); tc.drawImage(cv, r.x, r.y, Math.max(1, r.w), Math.max(1, r.h), 0, 0, 64, 36);
+                return win.MATM0_SCAUTO.lumaThumb(tc.getImageData(0, 0, 64, 36).data);
+            };
+            const now = performance.now(), curT = regionT(u.canvas);
             const scoreOf = (/** @type {HTMLCanvasElement} */ cv) => {
                 const r = rPx(cv);
                 return win.MATM0_FIMG.blurScore(cropToImage(cv, r, Math.min(1, 512 / Math.max(r.w, r.h))));
@@ -730,7 +735,7 @@
             let bestCv = u.canvas, bestScore = scoreOf(u.canvas), pickedBuf = false;
             for (const s of st.shotBuf) {
                 if (now - s.at > 800 || s.canvas.width !== u.canvas.width || s.canvas.height !== u.canvas.height) continue;
-                if (curT.length && win.MATM0_SCAUTO.frameDiff(curT, s.thumb) >= win.MATM0_SCAUTO.STILL_DIFF * 1.5) continue;
+                if (win.MATM0_SCAUTO.frameDiff(curT, regionT(s.canvas)) >= win.MATM0_SCAUTO.STILL_DIFF * 1.5) continue;
                 const sc = scoreOf(s.canvas);
                 if (sc > bestScore) { bestScore = sc; bestCv = s.canvas; pickedBuf = true; }
             }

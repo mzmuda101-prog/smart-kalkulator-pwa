@@ -194,6 +194,20 @@ async function main() {
         const rf = compareBoth(() => F.findFormulaAt(page, 200, 104));
         ok('findFormulaAt: identyczny prostokąt', JSON.stringify(rf.jsRes) === JSON.stringify(rf.wasmRes), [rf.jsRes, rf.wasmRes]);
 
+        // ostra klatka z aparatu (2026-12-06, (f) 1/(√…−√…)): kreska ułamka 8 px (nie ≤ 3), przerwy 10 px, „lim” daleko z lewej —
+        // stuk w mianownik ma objąć licznik, kreskę i „lim”, nie sam mianownik; sąsiednia linia pod spodem zostaje poza ramką
+        const frac = { data: new Uint8ClampedArray(900 * 420 * 4).fill(255), width: 900, height: 420 };
+        const box = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const i = (y * 900 + x) * 4; frac.data[i] = frac.data[i + 1] = frac.data[i + 2] = 0; } };
+        box(430, 60, 20, 60); // licznik „1”
+        box(250, 130, 450, 8); // kreska ułamka
+        box(70, 110, 90, 70); // „lim n→∞” na wysokości kreski, 90 px przed pierwiastkiem (za daleko jak na sam mianownik)
+        for (let x = 260; x < 690; x += 30) box(x, 148, 22, 110); // mianownik
+        for (let x = 260; x < 690; x += 30) box(x, 330, 22, 60); // następna linia (g)
+        const rfr = compareBoth(() => F.findFormulaAt(frac, 475, 200));
+        ok('findFormulaAt: gruba kreska ułamka łączy licznik i mianownik (JS = WASM)',
+            JSON.stringify(rfr.jsRes) === JSON.stringify(rfr.wasmRes) && !!rfr.jsRes && rfr.jsRes.y <= 60 && rfr.jsRes.x <= 70 && rfr.jsRes.y + rfr.jsRes.h < 330,
+            [rfr.jsRes, rfr.wasmRes]);
+
         const rn = compareBoth(() => F.findFormulaAt(page, 390, 5));
         ok('findFormulaAt(puste): null w obu', rn.jsRes === null && rn.wasmRes === null);
 

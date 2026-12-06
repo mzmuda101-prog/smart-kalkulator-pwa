@@ -449,12 +449,21 @@
             for (; y < yb; y++) { let any = false; for (let x = x0; x < x1 && !any; x++) any = !!m[y * w + x]; if (!any) break; }
             raw.push([a, y]);
         }
+        /** szerokość tuszu bloku [a, b) w paśmie [x0, x1) */
+        const inkW = (/** @type {number[]} */ q) => {
+            let lo = x1, hi = x0 - 1;
+            for (let y = q[0]; y < q[1]; y++) for (let x = x0; x < x1; x++) if (m[y * w + x]) { if (x < lo) lo = x; if (x > hi) hi = x; }
+            return hi - lo + 1;
+        };
         /** @type {number[][]} */ const out = [];
         raw.forEach((r, i) => {
             const last = out[out.length - 1], prev = raw[i - 1];
             if (!last) { out.push(r.slice()); return; }
-            // kreska ułamka (≤ 3 px) łączy się z licznikiem i mianownikiem przy większej przerwie (do 0,6 wysokości sąsiada)
-            const thin = prev[1] - prev[0] <= 3 || r[1] - r[0] <= 3;
+            // kreska ułamka łączy się z licznikiem i mianownikiem przy większej przerwie (do 0,6 wysokości sąsiada): ≤ 3 px albo
+            // względnie cienka (≤ ¼ sąsiada) i szeroka (≥ ½ sąsiada) — na ostrej klatce z aparatu kreska ma 6–8 px i (f) 1/(√…−√…)
+            // dawało sam mianownik (2026-12-06); warunek szerokości trzyma z dala wąskie skrawki sąsiednich linii
+            const hp = prev[1] - prev[0], hr = r[1] - r[0], lo = hp <= hr ? prev : r, hi = lo === prev ? r : prev;
+            const thin = Math.min(hp, hr) <= 3 || (Math.min(hp, hr) <= 0.25 * Math.max(hp, hr) && inkW(lo) >= 0.5 * inkW(hi));
             const lim = Math.max(4, thin ? 0.6 * Math.max(prev[1] - prev[0], r[1] - r[0]) : k * Math.max(last[1] - last[0], r[1] - r[0]));
             if (r[0] - last[1] < lim) last[1] = r[1]; else out.push(r.slice());
         });

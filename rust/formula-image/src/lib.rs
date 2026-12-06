@@ -838,7 +838,12 @@ fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k:
             let prev = raw[i - 1];
             let prev_h = prev.1 - prev.0;
             let r_h = r.1 - r.0;
-            let thin = prev_h <= 3 || r_h <= 3;
+            // kreska ułamka: ≤ 3 px albo względnie cienka (≤ ¼ sąsiada) i szeroka (≥ ½ sąsiada) — ostra klatka z aparatu: 6–8 px
+            // (2026-12-06); szerokość trzyma z dala wąskie skrawki sąsiednich linii. Jak rowBlocks w formula-image.js.
+            let (lo, hi) = if prev_h <= r_h { (prev, r) } else { (r, prev) };
+            let thin = prev_h.min(r_h) <= 3
+                || ((prev_h.min(r_h) as f64) <= 0.25 * (prev_h.max(r_h) as f64)
+                    && (ink_w(m, w, x0, x1, lo) as f64) >= 0.5 * (ink_w(m, w, x0, x1, hi) as f64));
             let lim = if thin {
                 (0.6 * (prev_h.max(r_h) as f64)).max(4.0)
             } else {
@@ -854,6 +859,19 @@ fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k:
         }
     }
     out
+}
+
+/// Szerokość tuszu bloku wierszy `q` w paśmie `[x0, x1)`.
+fn ink_w(m: &[u8], w: usize, x0: usize, x1: usize, q: (usize, usize)) -> usize {
+    let (mut lo, mut hi) = (usize::MAX, 0usize);
+    for y in q.0..q.1 {
+        let row = &m[y * w + x0..y * w + x1];
+        if let Some(a) = row.iter().position(|&v| v != 0) {
+            lo = lo.min(x0 + a);
+            hi = hi.max(x0 + row.iter().rposition(|&v| v != 0).unwrap());
+        }
+    }
+    if lo == usize::MAX { 0 } else { hi - lo + 1 }
 }
 
 /// Grupy kolumn `[x0, x1)` z tuszem w wierszach `[y0, y1)`.
