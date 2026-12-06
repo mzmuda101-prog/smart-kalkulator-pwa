@@ -12,6 +12,7 @@
     const C = () => (g.MATM0_STEPS || require('./math-steps.js'))._core;
     const LIM = () => g.MATM0_LIMITS || (node ? (require('./math-calculus.js'), require('./math-limits.js')) : null);
     const REG = () => g.MATM0_METHODS || require('./solve-methods.js');
+    const FA = () => g.MATM0_FACTOR || require('./solve-factor.js');
 
     /** głęboka kopia drzewa (ten sam węzeł w dwóch miejscach zaznaczyłby się dwa razy) @param {any} x @returns {any} */
     const cl = (x) => Array.isArray(x) ? x.map(cl) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, cl(v)])) : x;
@@ -489,6 +490,45 @@
         toNumber(b, { cur: po2, wrap: (e) => e, pre: [], v, L: x.L, etap: 2, co: 'granica' });
     }
 
+
+    /**
+     * skracanie po rozkładzie: wspólny czynnik z pierwiastkiem a (ten sam nawias na górze i na dole), reszta po skróceniu
+     * @param {any} x @param {any[]} sides [licznik, mianownik] z factorSide/hornerSide @returns {any} plan albo null
+     */
+    function cancelPlan(x, sides) {
+        const t = T(), c = C(), F = FA(), [N, D] = sides;
+        const hit = (/** @type {any} */ l) => l.c.length === 2 && c.isZero(t.pAt(l.c, x.a));
+        const dl = D.leaves.find(hit), nl = N.leaves.find(hit);
+        if (!dl || !nl || F.key(dl.c) !== F.key(nl.c)) return null;
+        const mD = D.leaves.filter(hit).reduce((s, l) => s + l.n, 0), mN = N.leaves.filter(hit).reduce((s, l) => s + l.n, 0);
+        if (mN < mD) return null;
+        const drop = (/** @type {any[]} */ ls, /** @type {number} */ m) => ls.map((l) => hit(l) ? { c: l.c, n: l.n } : l).reduce((/** @type {any[]} */ out, l) => {
+            if (hit(l) && m > 0) { const cut = Math.min(m, l.n); m -= cut; if (l.n > cut) out.push({ c: l.c, n: l.n - cut }); } else out.push(l);
+            return out;
+        }, []);
+        const nRest = drop(N.leaves, mD), dRest = drop(D.leaves, mD);
+        return { N, D, lin: dl.c, m: mD, nRest, dRest,
+            numT: F.facTree(N.k, nRest, x.v), denT: F.facTree(D.k, dRest, x.v), pa: F.valueAt(N.k, nRest, x.a), qa: F.valueAt(D.k, dRest, x.a) };
+    }
+    /** tekst po rozkładzie (do porównania wariantów) @param {any} p */
+    const t3 = (p) => T().treeText(p.N.tree) + '|' + T().treeText(p.D.tree);
+    /** rozkład → skracanie → podstawienie @param {any} b @param {any} x @param {any} p plan z cancelPlan */
+    function factorSteps(b, x, p) {
+        const t = T(), F = FA(), v = x.v;
+        const po1 = t.lim(v, x.t, t.div(p.N.tree, p.D.tree), x.src);
+        const gdzie = [];
+        if (p.N.steps.length) gdzie.push([0, 0]);
+        if (p.D.steps.length) gdzie.push([0, 1]);
+        if (gdzie.length) b.krok({ etap: 1, co: 'Rozkładamy na czynniki', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'skladanie-rozkladu', zmiana: { gdzie, jak: p.N.steps.concat(p.D.steps) },
+            dlaczego: 'Licznik i mianownik są zerami dla $' + v + '=' + tgtTex(x) + '$, więc oba mają czynnik z tym pierwiastkiem. Rozkład pokazuje go wprost.' });
+        const lp = F.facTree(C().ONE, [{ c: p.lin, n: p.m }], v);
+        const po2 = t.lim(v, x.t, fracT(p.numT, p.denT), x.src);
+        b.krok({ etap: 1, co: 'Skracamy $' + tex(lp) + '$', przed: W(gdzie.length ? po1 : x.X), po: W(po2), relacja: '=', reguła: 'skracanie-czynnika-w-granicy', zmiana: { gdzie: [[0]] },
+            dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(F.leafTree(p.lin, v)) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
+        b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po2), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
+            dlaczego: 'Mianownik nie jest już zerem, więc wstawiamy liczbę: $\\frac{' + texR(p.pa) + '}{' + texR(p.qa) + '}=' + texR(x.L) + '$.' });
+    }
+
     /** @type {any[]} */
     const RAT_METHODS = [
         {
@@ -502,6 +542,24 @@
                 else b.rozwidlenie('Najwyższą potęgę usuniesz na dwa sposoby',
                     ['Wyłączamy przed nawias', (/** @type {any} */ w) => pullOutSteps(w, x)],
                     ['Dzielimy przez najwyższą potęgę', (/** @type {any} */ w) => divideByTop(w, { cur: x.X, wrap: (e) => e, pre: [], num: x.num, den: x.den, v: x.v, t: x.t, L: x.L, etap: 1, co: 'granica' })]);
+                ratResult(b, x, 2);
+            },
+        },
+        {
+            id: 'n-rozklad', nazwa: 'Rozkład na czynniki', rodzaj: 'szkoła', polecany: true, dział: 'granice',
+            opis: 'Rozkładamy licznik i mianownik na czynniki. Nawias, który zeruje oba, skracamy, a potem wstawiamy liczbę.',
+            plan: ['Symbol', 'Rozkład', 'Liczba'],
+            pasuje: (/** @type {any} */ task) => { const x = analyzeRat(task); return x && x.kind === '0/0' ? x : null; },
+            rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+                const F = FA(), v = x.v;
+                ratTypeStep(b, x);
+                const sides = (/** @type {(P: any[], o: any) => any} */ how) => [how(x.num.P, { gdzie: ' w liczniku', etap: 1, name: 'licznik' }), how(x.den.P, { gdzie: ' w mianowniku', etap: 1, name: 'mianownik' })];
+                const school = sides((P, o) => F.factorSide(P, v, o)), horner = sides((P, o) => F.hornerSide(P, x.a, v, o));
+                const sch = cancelPlan(x, school), hor = cancelPlan(x, horner);
+                if (!hor) throw new Error('rozkład: brak wspólnego nawiasu');
+                const same = !sch || t3(sch) === t3(hor);
+                if (same) factorSteps(b, x, sch || hor);
+                else b.rozwidlenie('Rozkład policzysz na dwa sposoby', ['Zwykły rozkład', (/** @type {any} */ w) => factorSteps(w, x, sch)], ['Schemat Hornera', (/** @type {any} */ w) => factorSteps(w, x, hor)]);
                 ratResult(b, x, 2);
             },
         },

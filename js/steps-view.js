@@ -459,7 +459,7 @@
             }
             li.appendChild(math);
             toDraw.push({ ink, parts: () => tree ? treeParts(k, fid) : g.MATM0_TEX.stepToLatex(zapis, fid), li });
-            [].concat(d.horner || []).forEach((/** @type {any} */ h) => { // równania: jeden obiekt; granice: licznik i mianownik
+            [].concat(k.horner || d.horner || []).forEach((/** @type {any} */ h) => { // równania: jeden obiekt; granice: licznik i mianownik
                 if (h.name) {
                     const hn = el('p', 'steps-horner-name', h.name.charAt(0).toUpperCase() + h.name.slice(1));
                     hn.setAttribute('aria-hidden', 'true');

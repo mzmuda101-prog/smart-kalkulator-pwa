@@ -1584,6 +1584,49 @@
             prościej: 'Każdy wyraz z jednego nawiasu mnożymy przez każdy z drugiego, a potem dodajemy wyrazy z tą samą potęgą.',
             kiedyWolno: 'Zawsze. Minus przed nawiasem zmienia znak każdego wyrazu w środku.',
         },
+        // E2c: rozkład na czynniki
+        'roznica-kwadratow': {
+            prościej: 'Gdy odejmujemy dwa kwadraty, rozkładamy na dwa nawiasy: jeden z minusem, drugi z plusem.',
+            kiedyWolno: 'Tylko przy minusie między kwadratami. Suma kwadratów $a^{2}+b^{2}$ się tak nie rozkłada.',
+            pytania: [['Skąd wiadomo, co jest a, a co b?', 'Szukamy, z czego kwadratem jest każdy wyraz: np. $x^{2}$ to kwadrat $x$, a $9$ to kwadrat $3$.']],
+        },
+        'roznica-szescianow': {
+            prościej: 'Różnica sześcianów to nawias z minusem razy „dłuższy” nawias z plusami.',
+            kiedyWolno: 'Gdy oba wyrazy są sześcianami, np. $x^{3}$ i $8=2^{3}$.',
+        },
+        'suma-szescianow': {
+            prościej: 'Suma sześcianów to nawias z plusem razy „dłuższy” nawias, w którym środkowy wyraz ma minus.',
+            kiedyWolno: 'Gdy oba wyrazy są sześcianami, np. $x^{3}$ i $27=3^{3}$.',
+        },
+        'kwadrat-sumy': {
+            prościej: 'Trzy wyrazy, z których dwa skrajne to kwadraty, a środkowy to podwojony iloczyn, zwijamy do jednego nawiasu do kwadratu.',
+            kiedyWolno: 'Tylko gdy środkowy wyraz to dokładnie $2ab$.',
+        },
+        'kwadrat-roznicy': {
+            prościej: 'Trzy wyrazy, z których dwa skrajne to kwadraty, a środkowy to minus podwojony iloczyn, zwijamy do jednego nawiasu do kwadratu.',
+            kiedyWolno: 'Tylko gdy środkowy wyraz to dokładnie $-2ab$.',
+        },
+        'wzory-viete': {
+            prościej: 'Gdy przy $x^{2}$ stoi 1, szukamy dwóch liczb, które dodane dają przeciwność liczby przy $x$, a pomnożone dają wyraz wolny. To są pierwiastki.',
+            kiedyWolno: 'Najwygodniej przy całkowitych pierwiastkach. Gdy nic nie pasuje, liczymy deltę.',
+            pytania: [['Skąd wiadomo, jakie liczby sprawdzać?', 'Iloczyn musi dać wyraz wolny, więc sprawdzamy jego dzielniki parami i patrzymy, która para ma dobrą sumę.']],
+        },
+        delta: {
+            prościej: 'Z delty liczymy pierwiastki trójmianu, a z pierwiastków jego postać iloczynową.',
+            kiedyWolno: 'Zawsze dla trójmianu kwadratowego. Rozkład na nawiasy z liczbami wymiernymi wychodzi, gdy delta jest kwadratem liczby.',
+        },
+        'grupowanie-wyrazow': {
+            prościej: 'Łączymy wyrazy w pary tak, żeby po wyłączeniu z każdej pary został ten sam nawias. Potem ten nawias wyłączamy przed całość.',
+            kiedyWolno: 'Gdy obie pary dają ten sam nawias. Jeśli nie, próbujemy innego podziału albo innej metody.',
+        },
+        'podstawienie-t': {
+            prościej: 'Gdy są tylko potęgi $x^{4}$, $x^{2}$ i liczba, piszemy $t$ zamiast $x^{2}$. Wychodzi zwykły trójmian, który umiemy rozłożyć.',
+            kiedyWolno: 'Gdy jeden wykładnik jest dokładnie dwa razy większy od drugiego, a trzeci wyraz to liczba.',
+        },
+        'wciaganie-do-nawiasu': {
+            prościej: 'Liczbę sprzed nawiasu mnożymy przez każdy wyraz w środku. Wartość się nie zmienia, a znikają ułamki.',
+            kiedyWolno: 'Zawsze, gdy mnożymy cały nawias.',
+        },
         'wyrazy-podobne': {
             prościej: 'Wyrazy z tą samą literą w tej samej potędze to wyrazy podobne. Dodajemy same liczby przed nimi, np. $6n^{2}-8n^{2}=-2n^{2}$.',
             kiedyWolno: 'Tylko przy tej samej potędze: $n^{2}$ i $n$ to różne wyrazy i zostają osobno.',

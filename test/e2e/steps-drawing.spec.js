@@ -141,7 +141,7 @@ test('sposoby: 0/0 — rozkład albo de l\'Hospital, karty sposobów nad krokami
   await horner.click();
   // [EN] Horner to rachunek na liczniku i mianowniku: schowany pod „Pokaż, jak” kroku z całą granicą (spec 2026-12-01-kroki-kontekst)
   await expect(page.locator('#stepsView .steps-co').nth(1)).toContainText('Rozkładamy na czynniki');
-  await expect(stepItem(page, 'Dzielimy schematem Hornera')).toHaveClass(/is-sub/);
+  await expect(stepItem(page, 'Dzielimy schematem Hornera w liczniku')).toHaveClass(/is-sub/); // natywnie (E2c): osobno licznik i mianownik
   await expect(page.locator('#stepsView .steps-horner')).toHaveCount(2);
   await expect(horner).toHaveAttribute('aria-pressed', 'true');
   await expect(horner).toBeFocused();

@@ -146,3 +146,29 @@ wzorców. Każda cegiełka = reguła + przekształcenie + ścieżki `gdzie`; rac
 Następny krok w tę stronę: w E2c port rozkładu szkolnego (`schoolFactor`) na drzewa jako cegiełka wspólna dla granic 0/0,
 równań (E3) i „rozłóż” (E5). Wracamy do C tylko, gdy w E3 kroki okażą się głównie przepisywaniem obu stron według wzorców
 i cegiełki zaczną się mnożyć w kopie — wtedy najpierw mały rejestr przepisań stron równania, nie ogólny silnik.
+
+---
+
+# E2c — rozkład szkolny na drzewach + „Rozkład na czynniki” 0/0 natywnie (2026-12-06, v1.07.84)
+
+**Podział:** E2c = rozkład (cegiełka + sposób 0/0, G9, G10). Sprzężenie z pierwiastkami (∞ − ∞, 0·∞, 0/0; G1, G8, G13)
+przechodzi do **E2d** — wymaga pierwiastka w rachunku dokładnym na drzewach.
+
+## Decyzje E2c
+1. **Cegiełka `js/solve-factor.js`** (`factorSide`, `hornerSide`, `facTree`): próby rozkładu bierze z istniejącego
+   `_core.sfStage` (wspólny czynnik, wzory, Viète/delta, grupowanie, t = x², Horner) — bez kopiowania logiki — i każdą
+   zamienia na krok „kawałek = jego rozkład” na drzewach; przy kilku próbach „Składamy całość”, przy ułamkach w nawiasie
+   „Wciągamy liczbę do nawiasu”. Liniowy z liczbą (2x − 6) rozkładamy tylko na górze. Posłuży też E3 (równania), E5 (rozłóż).
+2. **Sposób „Rozkład na czynniki”** (szkoła, polecany) dla 0/0 w punkcie: rozkład licznika i mianownika (podkroki, dwa
+   kolory), skracanie nawiasu z pierwiastkiem a, podstawienie. Rozwidlenie „Zwykły rozkład” / „Schemat Hornera” tylko,
+   gdy dają różny zapis (jak dotąd). Gdy licznik i mianownik nie mają tego samego nawiasu — wtyczka rzuca, zostaje adapter.
+3. **Tabelka Hornera w kroku natywnym:** pole kroku `horner: [{name?, r, top, mid, bot}]` (ten sam kształt co dawne),
+   widok czyta `k.horner` przed `dawne.horner`.
+4. Teksty Dopytaj dla 10 reguł rozkładu (różnica kwadratów/sześcianów, suma sześcianów, kwadrat sumy/różnicy, Viète,
+   delta, grupowanie, podstawienie t, wciąganie do nawiasu). `MAX_BEZ_LICZB` 597 → 420.
+
+## Tasks E2c
+- [x] 1. `sfStage` w `_core`, `js/solve-factor.js` (+ index.html, sw.js).
+- [x] 2. Wtyczka `n-rozklad` z `cancelPlan`/`factorSteps`; tabelka Hornera w widoku.
+- [x] 3. Teksty Dopytaj; e2e „0/0 — rozkład albo de l'Hospital” na nowe nazwy podkroków.
+- [x] 4. Pełne testy, v1.07.84, commit, push, HANDOFF E2d.

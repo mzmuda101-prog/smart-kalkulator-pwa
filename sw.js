@@ -65,6 +65,7 @@ const ASSETS_TO_CACHE = [
     './js/solution-enrich.js',
     './js/solve-tree.js',
     './js/solve-methods.js',
+    './js/solve-factor.js',
     './js/methods-limits.js',
     './js/steps-view.js',
     './js/scroll-fade.js',
