@@ -1231,7 +1231,7 @@
     function wire(/** @type {NonNullable<typeof ui>} */ u) {
         u.close.addEventListener('click', () => closeDlg(u));
         u.dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDlg(u); }); // Escape
-        u.dlg.addEventListener('close', () => { remember(); st.token++; stopCamera(u); leavePdf(u); if (win.MATM0_OCR) win.MATM0_OCR.idle(); });
+        u.dlg.addEventListener('close', () => { remember(); st.token++; stopCamera(u); leavePdf(u); if (win.MATM0_FIMG && win.MATM0_FIMG.releaseWasm) win.MATM0_FIMG.releaseWasm(); if (win.MATM0_OCR) win.MATM0_OCR.idle(); });
         const choose = () => u.input.click();
         u.pick.addEventListener('click', choose); u.gallery.addEventListener('click', choose);
         u.retryCamera.addEventListener('click', () => startCamera(u, true));

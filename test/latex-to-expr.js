@@ -192,5 +192,12 @@ for (const [l, e] of [
     ['\\sum_{k=1}^{5} k^{2}', 'Σ(k=1..5) k^2'],
     ['\\sum_{i=0}^{n} \\frac{1}{i+1}', 'Σ(i=0..n) 1/(i+1)'],
 ]) { const r = latexToExpr(l); ok('kombinatoryka/sigma: ' + l, r.expr === e && !r.uncertain, r); }
+// Zgłoszenie 2026-12-06 (zdjęcie ekranu, granica z logarytmem): model otacza nazwę klamrami przed indeksem dolnym
+for (const [l, e] of [
+    ['\\operatorname* { l i m } _ { n \\to \\infty } \\; \\left  \\\\( { \\log } _ { 3 } ( 3 n + 1 ) - { \\log } _ { 3 } ( 9 n + 7 ) \\right) \\', 'lim n→∞ (log_3(3n+1)-log_3(9n+7))'],
+    ['\\lim_{n\\to\\infty}({\\operatorname{log}}_{3}(3n+1)-{\\log}_{3}(9n+7))', 'lim n→∞ (log_3(3n+1)-log_3(9n+7))'],
+    ['{a}_{n}=2n+1', 'a_n=2n+1'],
+    ['1 + {\\lim}_{n\\to\\infty}\\frac{1}{n}', '1+lim n→∞ 1/n'],
+]) { const r = latexToExpr(l); ok('klamry przed indeksem: ' + l, r.expr === e && !r.uncertain, r); }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

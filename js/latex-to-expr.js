@@ -125,6 +125,7 @@
 
         function limit() {
             while (SKIP.has(peek())) i++;
+            if (peek() === '}') { let j = i + 1; while (SKIP.has(t[j])) j++; if (t[j] === '_') return 'lim'; }
             if (peek() !== '_') fail('lim bez dolnego indeksu');
             i++;
             const was = unsure, sub = arg().replace(/\s+/g, '');
@@ -142,7 +143,14 @@
             const x = t[i++];
             if (SKIP.has(x)) return '';
             if (x in WORD) { if (WORD[x] === null) fail('nieobsługiwane ' + x); return WORD[x]; }
-            if (x === '{') { const s = seq('}'); i++; return s; }
+            if (x === '{') {
+                const s = seq('}'); i++;
+                // Model potrafi owinąć nazwę przed indeksem dolnym w klamry: { \log } _ { 3 }, { a } _ { n }, { \lim } _ { … }
+                if (s === 'log') return func('log');
+                if (/^[a-zA-Z]$/.test(s)) return subscript(s);
+                if (s === 'lim') { let j = i; while (SKIP.has(t[j])) j++; if (t[j] === '_') return limit(); }
+                return s;
+            }
             if (x === '^') { const a = arg(); return a ? '^' + wrap(a) : ''; }  // „^” na końcu odczytu — pomijamy
             if (x === '_') fail('indeks dolny poza lim/log');
             if (x === '\\frac' || x === '\\dfrac' || x === '\\tfrac') { const a = arg(), b = arg(); return wrap(a) + '/' + wrap(b); }

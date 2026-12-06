@@ -21,6 +21,11 @@
     /** @param {boolean} flag */
     function setUseWasm(flag) { useWasm = !!flag; }
 
+    /** Zwalnia bufory robocze w pamięci WASM (np. po zamknięciu skanera na iOS). */
+    function releaseWasm() {
+        if (wasm && typeof wasm.wasm_release === 'function') wasm.wasm_release();
+    }
+
     /** Kopiuje piksele RGBA obrazu do reużywanego bufora w pamięci WASM. @param {Img} img */
     function wasmLoad(img) {
         const len = img.width * img.height * 4;
@@ -373,7 +378,7 @@
         if (wasm && useWasm && img.width > 0 && img.height > 0) {
             wasmLoad(img);
             const cnt = wasm.wasm_line_candidates(img.width, img.height);
-            if (cnt < 2) return [img];
+            if (!cnt) return [img];
             const ranges = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), cnt * 2);
             const w = img.width, h = img.height, res = [];
             for (let i = 0; i < cnt; i++) {
@@ -736,7 +741,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, releaseWasm: releaseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     // W przeglądarce zacznij ładować lekki moduł WASM w tle (formula-image.js ładuje się dopiero po otwarciu Skanera)

@@ -176,6 +176,21 @@ async function main() {
         const rl = compareBoth(() => F.lineCandidates(page));
         ok('lineCandidates: identyczna liczba i piksele', rl.jsRes.length === rl.wasmRes.length && rl.jsRes.every((c, idx) => maxDiffU8(c.data, rl.wasmRes[idx].data).maxD === 0));
 
+        // Regresja v1.07.84: 1 główna linia + mały skrawek sąsiedniej linii przy krawędzi (groups >= 2, kept == 1)
+        // WASM musi wybielić skrawek tak samo jak JS, a nie zwracać niezmieniony [img].
+        const sliver = blank(200, 100);
+        rect(sliver, 50, 1, 70, 7);
+        rect(sliver, 20, 35, 160, 45);
+        const rsl = compareBoth(() => F.lineCandidates(sliver));
+        ok('lineCandidates(skrawek przy krawędzi): wybiela skrawek identycznie z JS',
+            rsl.jsRes.length === 1 && rsl.wasmRes.length === 1 && maxDiffU8(rsl.jsRes[0].data, rsl.wasmRes[0].data).maxD === 0 && F.inkBox(rsl.wasmRes[0]).y === 35,
+            [F.inkBox(rsl.jsRes[0]), F.inkBox(rsl.wasmRes[0])]);
+
+        // releaseWasm: zwalnia bufory bez psucia kolejnych wywołań
+        F.releaseWasm();
+        const afterRel = F.inkBox(sliver);
+        ok('releaseWasm: ponowne wywołanie WASM działa poprawnie', afterRel && afterRel.y === 1 && afterRel.h === 79, afterRel);
+
         const rf = compareBoth(() => F.findFormulaAt(page, 200, 104));
         ok('findFormulaAt: identyczny prostokąt', JSON.stringify(rf.jsRes) === JSON.stringify(rf.wasmRes), [rf.jsRes, rf.wasmRes]);
 

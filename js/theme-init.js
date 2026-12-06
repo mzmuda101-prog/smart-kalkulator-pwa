@@ -20,7 +20,7 @@
         btn.type = 'button';
         btn.className = 'app-splash-retry';
         btn.textContent = 'Odśwież aplikację';
-        btn.style.cssText = 'position:fixed;bottom:22%;left:50%;transform:translateX(-50%);padding:12px 22px;border:0;border-radius:999px;background:#2563eb;color:#fff;font:600 15px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 6px 20px rgba(37,99,235,0.3);cursor:pointer;';
+        btn.style.cssText = 'position:fixed;bottom:22%;left:50%;transform:translateX(-50%);min-height:44px;padding:12px 24px;border:0;border-radius:999px;background:#2563eb;color:#fff;font:600 15px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 6px 20px rgba(37,99,235,0.3);cursor:pointer;';
         btn.addEventListener('click', function () { window.location.reload(); });
         el.appendChild(btn);
     }, 7000);

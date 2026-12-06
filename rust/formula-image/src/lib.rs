@@ -1565,6 +1565,15 @@ mod wasm_abi {
         s.out_f32 = to_tensor(&s.input[..w * h * 4], w, h, size, mean, std, pad, sharpen, sigma);
         s.out_f32.len()
     }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_release() {
+        let s = scratch_mut();
+        s.input = Vec::new();
+        s.out_u8 = Vec::new();
+        s.out_f32 = Vec::new();
+        s.out_i32 = Vec::new();
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1634,5 +1643,13 @@ mod tests {
         draw_rect(&mut im, 200, 40, 20, 120, 8, 0);
         let t = to_tensor(&im, 200, 60, 384, 0.7931, 0.1738, 0.0, 0.0, 1.5);
         assert_eq!(t.len(), 384 * 384);
+    }
+
+    #[test]
+    fn test_line_candidates_edge_sliver_returns_single_range() {
+        let mut im = blank(200, 100, 255);
+        draw_rect(&mut im, 200, 50, 1, 70, 7, 10);
+        draw_rect(&mut im, 200, 20, 35, 160, 45, 10);
+        assert_eq!(line_candidate_ranges(&im, 200, 100), vec![(35, 80)]);
     }
 }
