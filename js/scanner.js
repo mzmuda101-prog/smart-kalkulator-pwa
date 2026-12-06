@@ -543,7 +543,13 @@
         if (!r) return;
         const px = { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H };
         if (A.touchesEdge(px, W, H) || A.tooSmall(px)) return;
-        const rect = { x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
+        // Podgląd hybrydowy (styl Photomath): nie ściskamy ramki co do milimetra na literach, tylko zostawiamy wygodny oddech
+        // wokół wzoru (kółka narożników nie wchodzą na nawiasy); dokładne przycięcie robi dopiero shoot() po kliknięciu „Zrób”.
+        const padX = Math.max(14, Math.min(36, 0.32 * px.h));
+        const padY = Math.max(8, Math.min(18, 0.14 * px.h));
+        const ax0 = Math.max(0, px.x - padX), ay0 = Math.max(0, px.y - padY);
+        const ax1 = Math.min(W, px.x + px.w + padX), ay1 = Math.min(H, px.y + px.h + padY);
+        const rect = { x: ax0 / W, y: ay0 / H, w: (ax1 - ax0) / W, h: (ay1 - ay0) / H };
         if (!A.keepRect(st.snapRect, cross, diff, rect)) st.snapRect = rect;
         syncCross(u);
         st.f = { ...st.snapRect }; clampFrame(st.f, c); snapFrame(u); st.detected = true;

@@ -202,8 +202,8 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('weakSuspect: słaby z sqrt (∜ czytany jako sqrt)', weakSuspect(WEAK_BLUR - 1, 'lim x→3 (x-3)/(sqrt(x+13)-2)'));
     ok('weakSuspect: słaby bez sqrt zostaje pewny', !weakSuspect(WEAK_BLUR - 1, 'lim n→∞ (2n+1)/(6n+5)'));
     ok('weakSuspect: bardzo rozmyty — każdy odczyt', weakSuspect(WEAK_HARD - 1, 'lim n→∞ (2n+1)/(6n+5)'));
-    // wzory z fixtures: rozmyte sigma=1,5 po powiększeniu 2x = bardzo słabe; ostre (frac, sqrt-lim) w natywnej skali — nie słabe.
-    // shortcut: samo powiększenie ostrego wzoru (1,5–3x) też obniża inkBlur poniżej WEAK_BLUR — progi są dla skali wycinka PDF 2x
+    ok('weakSuspect: ostre zdjęcie z aparatu z sqrt (~900) nie jest słabe', !weakSuspect(900, 'lim n→∞ (n-sqrt(n^2+6n))'));
+    // wzory z fixtures: rozmyte sigma=1,5 po powiększeniu 2x = bardzo słabe; wszystkie ostre (w tym power.png) — nie słabe.
     const up2 = (/** @type {any} */ m) => { const W = m.width * 2, H = m.height * 2, o = blank(W, H);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const fx = Math.min(m.width - 1, Math.max(0, (x + 0.5) / 2 - 0.5)), fy = Math.min(m.height - 1, Math.max(0, (y + 0.5) / 2 - 0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(m.width - 1, x0 + 1), y1 = Math.min(m.height - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
             for (let c = 0; c < 3; c++) { const p = (/** @type {number} */ xx, /** @type {number} */ yy) => m.data[(yy * m.width + xx) * 4 + c]; o.data[(y * W + x) * 4 + c] = (p(x0, y0) * (1 - ax) + p(x1, y0) * ax) * (1 - ay) + (p(x0, y1) * (1 - ax) + p(x1, y1) * ax) * ay; } }
@@ -211,7 +211,7 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     for (const n of ['frac', 'power', 'sqrt-lim']) {
         const f = png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', n + '.png'))), b2 = inkBlur(blur(up2(f), 1.5));
         ok(`inkBlur ${n}: 2x + rozmycie sigma=1,5 poniżej WEAK_HARD`, b2 < WEAK_HARD, b2);
-        if (n !== 'power') ok(`inkBlur ${n}: ostry, natywny — nie słaby`, inkBlur(f) >= WEAK_BLUR, inkBlur(f)); // power.png: 5394, tuż pod progiem
+        ok(`inkBlur ${n}: ostry, natywny — nie słaby`, inkBlur(f) >= WEAK_BLUR, inkBlur(f));
     }
 }
 

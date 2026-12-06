@@ -766,10 +766,10 @@
         return blurScore({ data: out, width: b.w, height: b.h });
     }
 
-    // Słaby wycinek (warstwa 2, pomiar 2026-11-30 na wycinkach PDF w 2x): inkBlur czystych >= 7341, blur08/down2/phone <= 4867,
-    // blur15/down3 <= 977. Wysokość wzoru nie rozdziela (czyste od 33 px). shortcut: progi dla skali wycinka z PDF 2x —
-    // wycinek z aparatu w większej rozdzielczości wychodzi bardziej „miękki”; stroić na nagraniach (test/fixtures-local/nagrania/).
-    const WEAK_BLUR = 5500, WEAK_HARD = 1000;
+    // Słaby wycinek (warstwa 2): ostre zdjęcia z aparatu (iPhone 1080p) mają przez antyaliasing optyki i większą skalę
+    // inkBlur ~800–4800 (PDF 2x: 5394–7761), podczas gdy rozmyte (blur σ≥1,5 / down2+blur1 / 2x+blur1,5) spadają do 40–440.
+    // Dawne progi 5500/1000 (kalibrowane tylko na PDF 2x) dawały fałszywe „Obraz słaby” na niemal każdym ostrym zdjęciu z √.
+    const WEAK_BLUR = 700, WEAK_HARD = 500;
     // Wyostrzenie wycinków z inkBlur < WEAK_HARD (pomiar degrade-bench 2026-12-02, dobre z 58): blur15 31→38, down3 18→22,
     // phone/blur08 bez zmian, 0 cicho złych. Szersze (< WEAK_BLUR) albo mocniejsze (amount 1) psuło phone 53→50 (szum + JPEG).
     const SHARPEN = { sharpen: 0.6, sigma: 1.5 };

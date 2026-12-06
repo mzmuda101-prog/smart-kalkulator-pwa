@@ -159,12 +159,20 @@ test.describe('aparat na żywo', () => {
     await page.evaluate(() => { window.__read = 0; MATM0_OCR.read = async () => { window.__read++; return { latex: '', expr: '', ms: 1 }; }; });
     await page.waitForTimeout(2500);
     expect(await page.evaluate(() => window.__read)).toBe(0); // brak auto-OCR w tle
+    let previewFrame = null;
     if (testInfo.project.name === 'desktop') {
-      // w desktopie wzór mieści się w kadrze — celownik WASM dociąga ramkę bez uruchamiania OCR
-      expect((await page.evaluate(() => MATM0_SCANNER._frame())).w).toBeLessThan(0.65);
+      // w desktopie wzór mieści się w kadrze — celownik WASM dociąga ramkę z lekkim oddechem (nie co do milimetra) bez OCR
+      previewFrame = await page.evaluate(() => MATM0_SCANNER._frame());
+      expect(previewFrame.w).toBeLessThan(0.7);
+      expect(previewFrame.w).toBeGreaterThan(0.55); // szersza niż sam tusz (~0.50) dzięki marginesowi podglądu
     }
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__read)).toBe(1);
+    if (previewFrame) {
+      // po „Zrób” ramka precyzyjnie przycięła wzór (ciaśniej niż w podglądzie z oddechem)
+      const shotFrame = await page.evaluate(() => MATM0_SCANNER._frame());
+      expect(shotFrame.w).toBeLessThan(previewFrame.w - 0.04);
+    }
   });
 
   test('łap sam: rozmazany nieruchomy kadr — ostrość sprawdzana ponownie co ~0,5 s, nie co tick', async ({ page }) => {
