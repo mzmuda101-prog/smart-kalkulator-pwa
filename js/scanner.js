@@ -1419,28 +1419,63 @@
                 document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
             }, 'image/png');
         } : null;
-        // „Pobierz klatkę”: pełne zdjęcie z „Zrób” + JSON (celownik, ramka przed/po wykrywaniu, odczyt) — przypadek do testów wykrywania
+        // „Pobierz klatkę”: JEDEN plik PNG = pełne zdjęcie z „Zrób” + pasek z danymi pod spodem + JSON w bloku tEXt „matm0”.
+        // Jeden plik, bo iPhone przy „Zapisz obraz” gubił osobny .json (zgłoszenie 2026-12-06); pasek zostaje, gdyby Zdjęcia przerobiły PNG.
         const sd = st.mode === 'camera' && st.shot && ui ? st.shotDbg : null, shotCanvas = ui && ui.canvas;
         d.frame.hidden = !sd;
-        if (!sd) { d.frame.onclick = null; return; }
+        if (!sd || !shotCanvas) { d.frame.onclick = null; return; }
         sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms };
-        // PNG z wyprzedzeniem: iOS pozwala na udostępnianie tylko zaraz po stuknięciu (bez czekania na kodowanie)
-        if (!sd.png) sd.png = new Promise((ok) => /** @type {HTMLCanvasElement} */ (shotCanvas).toBlob(ok, 'image/png'));
-        const name = 'klatka-' + sd.at.replace(/[:.]/g, '-');
+        // PNG z wyprzedzeniem (przy każdym odczycie, bo zmienia się odczyt): iOS udostępnia tylko zaraz po stuknięciu
+        const { png: _p, ...meta } = sd;
+        sd.png = shotPng(shotCanvas, meta);
+        const name = 'klatka-' + sd.at.replace(/[:.]/g, '-') + '.png';
         d.frame.onclick = async () => {
             const png = await sd.png;
             if (!png) return;
-            const { png: _p, ...meta } = sd;
-            const files = [new File([png], name + '.png', { type: 'image/png' }), new File([JSON.stringify(meta, null, 2)], name + '.json', { type: 'application/json' })];
+            const file = new File([png], name, { type: 'image/png' });
             const nav = /** @type {any} */ (navigator);
-            if (nav.canShare && nav.canShare({ files })) {
-                try { await nav.share({ files }); return; } catch (e) { if (e && /** @type {Error} */ (e).name === 'AbortError') return; } // anulowane = nic; inny błąd = zwykłe pobranie
+            if (nav.canShare && nav.canShare({ files: [file] })) {
+                try { await nav.share({ files: [file] }); return; } catch (e) { if (e && /** @type {Error} */ (e).name === 'AbortError') return; } // anulowane = nic; inny błąd = zwykłe pobranie
             }
-            for (const fl of files) {
-                const a = document.createElement('a'); a.href = URL.createObjectURL(fl); a.download = fl.name;
-                document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-            }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+            document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         };
+    }
+
+    /** ?debug=1: klatka + pasek z danymi (px klatki) pod spodem, JSON w bloku tEXt „matm0”. @param {HTMLCanvasElement} src @param {any} meta @returns {Promise<Blob|null>} */
+    function shotPng(src, meta) {
+        const W = src.width, H = src.height, px = (/** @type {any} */ r) => r ? [r.x * W, r.y * H, r.w * W, r.h * H].map(Math.round).join(',') : '—';
+        const rd = meta.read || {};
+        const lines = [
+            `${meta.version}  ${meta.at}  ${W}x${H}  ${meta.source || ''}`,
+            `celownik ${Math.round(meta.aim.x * W)},${Math.round(meta.aim.y * H)}  ramka przed ${px(meta.frameBefore)}  po ${px(meta.box)}${meta.manual ? '  (ręczna)' : ''}`,
+            rd.failed ? 'błąd: ' + rd.failed : `LaTeX: ${rd.latex || ''}`,
+            rd.failed ? '' : `wynik: ${rd.expr || rd.error || ''}${rd.uncertain ? '  (sprawdź ' + (rd.check || (rd.cut ? 'cut' : '')) + ')' : ''}  ${rd.ms || ''} ms`,
+        ];
+        const fs = Math.max(14, Math.round(W / 42)), lh = Math.round(fs * 1.35), sh = lh * lines.length + fs;
+        const c = document.createElement('canvas'); c.width = W; c.height = H + sh;
+        const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+        g.drawImage(src, 0, 0);
+        g.fillStyle = '#000'; g.fillRect(0, H, W, sh);
+        g.fillStyle = '#fff'; g.font = `${fs}px ui-monospace, Menlo, monospace`; g.textBaseline = 'top';
+        lines.forEach((t, i) => g.fillText(t, fs / 2, H + fs / 2 + i * lh, W - fs));
+        // tEXt jest w Latin-1: JSON z \uXXXX zamiast polskich znaków
+        const json = JSON.stringify(meta).replace(/[\u007f-￿]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+        return new Promise((ok) => c.toBlob(async (b) => ok(b && new Blob([/** @type {BlobPart} */ (pngText(new Uint8Array(await b.arrayBuffer()), 'matm0', json))], { type: 'image/png' })), 'image/png'));
+    }
+
+    /** Wstawia blok tEXt (keyword\0tekst, ASCII) przed IEND. @param {Uint8Array} png @param {string} key @param {string} text @returns {Uint8Array} */
+    function pngText(png, key, text) {
+        const body = new TextEncoder().encode('tEXt' + key + '\0' + text); // ASCII: 1 bajt na znak
+        let crc = -1;
+        for (const byte of body) { crc ^= byte; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1)); }
+        const chunk = new Uint8Array(body.length + 8), v = new DataView(chunk.buffer);
+        v.setUint32(0, body.length - 4); chunk.set(body, 4); v.setUint32(chunk.length - 4, (crc ^ -1) >>> 0);
+        const iend = png.length - 12; // IEND: ostatnie 12 bajtów pliku z toBlob
+        if (iend < 8 || String.fromCharCode(...png.subarray(iend + 4, iend + 8)) !== 'IEND') return png; // nietypowy PNG: zostaje sam pasek
+        const out = new Uint8Array(png.length + chunk.length);
+        out.set(png.subarray(0, iend)); out.set(chunk, iend); out.set(png.subarray(iend), iend + chunk.length);
+        return out;
     }
 
     function wire(/** @type {NonNullable<typeof ui>} */ u) {

@@ -744,7 +744,7 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(out).toContainText('takePhoto=tak');
   });
 
-  test('?debug=1: „Pobierz klatkę” po „Zrób” daje pełną klatkę PNG i JSON z celownikiem i ramką', async ({ page }, testInfo) => {
+  test('?debug=1: „Pobierz klatkę” po „Zrób” daje JEDEN PNG: pełna klatka + pasek danych + JSON w tEXt', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
     await page.addInitScript(fakeCamera, { photo: 'reject' });
     await page.goto('index.html?debug=1', { waitUntil: 'domcontentloaded' });
@@ -754,20 +754,34 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(btn).toBeHidden(); // podgląd na żywo: jeszcze nie ma zdjęcia
     await shootAndRead(page);
     await expect(btn).toBeVisible();
-    const files = {};
-    page.on('download', async (dl) => { files[dl.suggestedFilename().split('.').pop()] = await dl.path(); });
-    await btn.click();
-    await expect.poll(() => Object.keys(files).sort().join()).toBe('json,png');
+    const names = [];
+    page.on('download', (dl) => names.push(dl.suggestedFilename()));
+    const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+    await page.waitForTimeout(300);
+    expect(names).toHaveLength(1); // jeden plik: iPhone przy „Zapisz obraz” gubił osobny .json
+    expect(names[0]).toMatch(/^klatka-.*\.png$/);
     const fs = require('fs');
-    const meta = JSON.parse(fs.readFileSync(files.json, 'utf8'));
+    const png = fs.readFileSync(await dl.path());
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBe(640); // pełna szerokość klatki
+    expect(png.readUInt32BE(20)).toBeGreaterThan(360); // klatka 360 px + pasek z danymi
+    // bloki PNG: tEXt „matm0” z JSON-em, każdy z poprawną sumą CRC
+    const crc = (buf) => { let c = -1; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return (c ^ -1) >>> 0; };
+    let meta = null;
+    for (let o = 8; o < png.length;) {
+      const len = png.readUInt32BE(o), type = png.subarray(o + 4, o + 8).toString('latin1');
+      expect(png.readUInt32BE(o + 8 + len)).toBe(crc(png.subarray(o + 4, o + 8 + len)));
+      if (type === 'tEXt') { const t = png.subarray(o + 8, o + 8 + len).toString('latin1'); if (t.startsWith('matm0\0')) meta = JSON.parse(t.slice(6)); }
+      if (type === 'IEND') break;
+      o += 12 + len;
+    }
+    expect(meta).not.toBeNull();
     expect(meta.canvas).toEqual({ w: 640, h: 360 });
     expect(meta.aim.x).toBeGreaterThan(0.3); expect(meta.aim.x).toBeLessThan(0.7); // środek ramki podglądu
     expect(meta.box && meta.box.w).toBeGreaterThan(0.1); // ramka po wykrywaniu
     expect(meta.read).toMatchObject({ error: 'brak' });
+    expect(meta.source).toContain('Zdjęcie'); // polskie znaki wracają z \uXXXX
     expect(meta.png).toBeUndefined();
-    const png = fs.readFileSync(files.png);
-    expect(png.subarray(1, 4).toString()).toBe('PNG');
-    expect(png.readUInt32BE(16)).toBe(640); expect(png.readUInt32BE(20)).toBe(360); // pełna klatka, nie wycinek
     // ponowne zdjęcie: przycisk znika, dopóki nie ma nowego „Zrób”
     await page.getByRole('button', { name: 'Zrób ponownie' }).click();
     await expect(btn).toBeHidden();
@@ -881,9 +895,12 @@ test.describe('aparat Androida (atrapa)', () => {
     await page.evaluate(() => { window.__seen = null; window.__dx = -60; });
     await page.waitForTimeout(160); // 2 klatki strumienia w nowej pozycji
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    // nie „jakikolwiek odczyt”: „Łap sam” czyta w tle i jego spóźniony odczyt sprzed „Zrób” bywał brany za odczyt zdjęcia
+    // (test padał 4/10). Czekamy na stan po „Zrób”: zdjęcie stoi, a ramka siedzi na wzorze w nowej pozycji.
+    await expect(page.getByRole('button', { name: 'Zrób ponownie' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().x)).toBeLessThan(before.x - 0.05);
     await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();
     const after = await page.evaluate(() => MATM0_SCANNER._frame());
-    expect(after.x).toBeLessThan(before.x - 0.05);
     expect(after.w).toBeGreaterThan(0.28); expect(after.w).toBeLessThan(0.45);
   });
 });
