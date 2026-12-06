@@ -899,17 +899,21 @@
     function simplifySteps(step, X, numV, denV, sg, V, etap) {
         const t = T(), fin = t.surdTree(V);
         if (t.treeText(X) === t.treeText(fin)) return;
-        const dv = t.surdEval(denV);
+        const dv = t.surdEval(denV), nv = t.surdEval(numV), nT = nv ? t.surdTree(nv) : cl(numV);
         let cur = X;
         if (dv && !C().isZero(dv.q)) {
-            const fr = fracT(cl(numV), t.surdTree(dv)), mid = sg < 0 ? negT(fr) : fr;
+            const fr = fracT(nT, t.surdTree(dv)), mid = sg < 0 ? negT(fr) : fr;
             if (t.treeText(mid) !== t.treeText(X) && t.treeText(mid) !== t.treeText(fin)) {
-                step({ etap, co: 'Liczymy mianownik', przed: W(X), po: W(mid), reguła: 'wyrazy-podobne',
+                step({ etap, co: t.treeText(nT) === t.treeText(numV) ? 'Liczymy mianownik' : 'Liczymy licznik i mianownik', przed: W(X), po: W(mid), reguła: 'wyrazy-podobne',
                     dlaczego: 'Dodajemy liczby w mianowniku; takie same [[pierwiastki|pierwiastki]] dodajemy jak wyrazy podobne: $\\sqrt{a}+\\sqrt{a}=2\\sqrt{a}$.' });
                 cur = mid;
             }
         }
         const irr = !!dv && dv.r > 1n;
+        if (!irr && cur === X && /[+−]/.test(t.treeText(X).replace(/^−/, ''))) { // 1/(2 + 3) = 1/5: samo liczenie
+            step({ etap, co: 'Liczymy', przed: W(cur), po: W(fin), reguła: 'kolejnosc-dzialan', dlaczego: 'Dodajemy liczby w liczniku i mianowniku, potem skracamy ułamek.' });
+            return;
+        }
         step({ etap, co: irr ? 'Usuwamy niewymierność z mianownika' : 'Skracamy ułamek', przed: W(cur), po: W(fin), reguła: irr ? 'usuwanie-niewymiernosci' : 'skracanie-ulamka',
             dlaczego: irr ? 'Mnożymy licznik i mianownik przez $\\sqrt{' + (dv ? String(dv.r) : '') + '}$, bo $\\sqrt{a}\\cdot\\sqrt{a}=a$. W mianowniku zostaje liczba bez [[pierwiastki|pierwiastka]], potem skracamy.'
                 : 'Dzielimy licznik i mianownik przez ich wspólny dzielnik.' });
@@ -1104,8 +1108,155 @@
     ];
     ROOT_METHODS.forEach((m) => REG().register(m));
 
+    // ── E2e: ∞/∞ z pierwiastkami — „Najwyższa potęga” (plan E2e). Składnik: c·vᵏ·ʳ√P; rzędy liczone w dwunastych częściach ──
 
-    const API = { METHODS, RAT_METHODS, ROOT_METHODS, analyzeRoot, analyze, analyzeRat, frac, simplify, termsOver, TGT };
+    /** pierwiastek r-tego stopnia z wymiernego, gdy wychodzi wymierny (∛8 = 2) @param {any} a @param {number} r @returns {any} */
+    function rootQ(a, r) {
+        const c = C();
+        if (a.n < 0n) return null;
+        const ir = (/** @type {bigint} */ n) => { let x = BigInt(Math.round(Number(n) ** (1 / r))); for (const y of [x - 1n, x, x + 1n]) if (y >= 0n && y ** BigInt(r) === n) return y; return null; };
+        const p = ir(a.n), q = ir(a.d);
+        return p !== null && q !== null ? c.div(c.R(p), c.R(q)) : null;
+    }
+    /** składnik ilorazu: {s, c, k, r, P, ord} (ord w dwunastych) albo null @param {{s: number, n: any}} q @param {string} v */
+    function rterm(q, v) {
+        const t = T(), c = C(), fs = /** @type {any[]} */ ([]);
+        (function fl(/** @type {any} */ n) { if (n.k === 'mul') { fl(n.a); fl(n.b); } else fs.push(n); })(q.n);
+        let co = c.ONE, k = 0, /** @type {any} */ root = null;
+        for (const f of fs) {
+            const ri = f.k === 'sqrt' ? { r: 2, rad: f.a } : f.k === 'pow' && f.b.k === 'num' && f.b.v.n === 1n && f.b.v.d >= 2n && f.b.v.d <= 4n ? { r: Number(f.b.v.d), rad: f.a } : null;
+            if (ri) { const P = t.polyOf(ri.rad, v); if (root || !P) return null; root = Object.assign(ri, { P }); continue; }
+            const p = t.polyOf(f, v);
+            if (!p) return null;
+            const nz = p.map((x, i) => [x, i]).filter(([x]) => !c.isZero(x));
+            if (nz.length !== 1) return null; // tylko jednomiany: 3n, 2n√n
+            co = c.mul(co, nz[0][0]); k += nz[0][1];
+        }
+        const s = sgn(co) < 0 ? -q.s : q.s;
+        co = sgn(co) < 0 ? c.neg(co) : co;
+        if (!root) return { s, c: co, k, r: 0, P: null, ord: 12 * k };
+        const d = Math.max(0, t.deg(root.P));
+        return { s, c: co, k, r: root.r, P: root.P, ord: 12 * k + 12 * d / root.r };
+    }
+    /** v^(e/12) dla e podzielnego przez 6: n, √n, n√n, n² @param {string} v @param {number} e */
+    function powQ(v, e) {
+        const t = T(), m = Math.floor(e / 12), half = e % 12 === 6;
+        if (!half) return vPow(v, m);
+        return m ? imp(vPow(v, m), t.sqrt(t.V(v))) : t.sqrt(t.V(v));
+    }
+    /** ʳ√(drzewo) @param {any} a @param {number} r */
+    const rootT = (a, r) => r === 2 ? T().sqrt(a) : T().pow(Object.assign(a, { paren: true }), T().N(C().div(C().ONE, C().R(r))));
+    /** wartość ʳ√a (√ → q√r, ∛ → tylko wymierne) jako q√r albo null @param {any} a @param {number} r */
+    const rootVal = (a, r) => r === 2 ? T().surdOf(a) : (() => { const q = rootQ(a, r); return q && { q, r: 1n }; })();
+
+    /** rozpoznanie ∞/∞ z pierwiastkami @param {{zadanie: string, tytuł: string}} task */
+    function analyzeRootRat(task) {
+        const x = headOf(task);
+        if (!x || !x.atInf || x.tree.k !== 'div' || !hasRoot(x.tree)) return null;
+        const t = T(), c = C(), v = x.v, neg = x.t === '-inf';
+        const side = (/** @type {any} */ n) => { const ts = termsOf(n).map((q) => rterm(q, v)); return ts.some((q) => !q) ? null : ts; };
+        const num = side(x.tree.a), den = side(x.tree.b);
+        if (!num || !den) return null;
+        const K = Math.max(...den.map((q) => q.ord)), Kn = Math.max(...num.map((q) => q.ord));
+        if (K <= 0 || Kn > K || Kn <= 0 || K % 6 || (neg && K % 12)) return null; // stała przez ∞ i wynik ∞ — adapter
+        for (const q of num.concat(den)) {
+            if (!q.r || t.deg(q.P) < 1) continue;
+            const tr = q.r * (K - 12 * q.k);
+            if (tr % 12 || tr < 0) return null;
+            q.t = tr / 12;
+            if (neg) { // x → −∞: pierwiastek parzystego stopnia tylko z dodatniego, tylko bez xᵏ przed nim
+                if (q.k || (q.r % 2 === 0 && sAt(q.P, x.t) < 0)) return null;
+                if (q.r % 2 === 0 && (K / 12) % 2) q.flip = true;
+            }
+        }
+        // wartości po przejściu do granicy (składniki niższego rzędu → 0)
+        const val = (/** @type {any} */ q) => {
+            if (q.ord !== K) return { q: c.ZERO, r: 1n };
+            if (!q.r) return { q: c.mul(c.R(q.s), q.c), r: 1n };
+            const lead = t.deg(q.P) < 1 ? q.P[0] : t.lead(q.P), rv = rootVal(lead, q.r);
+            return rv && { q: c.mul(c.mul(c.R(q.s * (q.flip ? -1 : 1)), q.c), rv.q), r: rv.r };
+        };
+        const sum = (/** @type {any[]} */ qs) => { let a = /** @type {any} */ ({ q: c.ZERO, r: 1n }); for (const q of qs) { const b = val(q); if (!a || !b) return null; a = t.surdEval(t.add(t.surdTree(a), t.surdTree(b))); } return a; };
+        const Nv = sum(num), Dv = sum(den);
+        if (!Nv || !Dv || c.isZero(Dv.q)) return null;
+        const L = t.surdEval(t.div(t.surdTree(Nv), t.surdTree(Dv)));
+        return L && Object.assign(x, { kind: 'inf/inf', num, den, K, val, L });
+    }
+    /** @param {any} n @returns {boolean} */
+    const hasRoot = (n) => !!n && typeof n === 'object' && (n.k === 'sqrt' || n.k === 'pow' && n.b && n.b.k === 'num' && n.b.v.n === 1n && n.b.v.d > 1n || hasRoot(n.a) || hasRoot(n.b));
+
+    /** ∞/∞ z pierwiastkami: dzielimy przez v^K, wyrazy → 0, liczymy @param {any} b @param {any} x */
+    function rootRatSteps(b, x) {
+        const t = T(), c = C(), v = x.v, K = x.K, neg = x.t === '-inf';
+        const VK = powQ(v, K), vk = tex(VK);
+        const L = (/** @type {any} */ e) => t.lim(v, x.t, e);
+        /** składnik bez znaku jako drzewo (jak w zadaniu) @param {any} q */
+        const orig = (q) => {
+            const coef = c.eq(q.c, c.ONE) && (q.k || q.r) ? null : t.N(q.c);
+            const parts = [coef, q.k ? vPow(v, q.k) : null, q.r ? rootT(t.polyTree(q.P, v), q.r) : null].filter(Boolean);
+            return parts.reduce((a, p) => imp(a, p));
+        };
+        /** składnik podzielony przez v^K @param {any} q */
+        const over = (q) => {
+            if (!q.r || t.deg(q.P) < 1) { // jednomian (może ze stałym pierwiastkiem)
+                const coef = q.r ? (c.eq(q.c, c.ONE) ? rootT(t.N(q.P[0]), q.r) : imp(t.N(q.c), rootT(t.N(q.P[0]), q.r))) : t.N(q.c);
+                const e = q.ord - K;
+                if (!e) return coef;
+                if (e > 0) return q.r || !c.eq(q.c, c.ONE) ? imp(coef, powQ(v, e)) : powQ(v, e);
+                return t.div(coef, powQ(v, -e));
+            }
+            const nz = q.P.filter((/** @type {any} */ a) => !c.isZero(a)), rv = nz.length === 1 ? rootVal(t.lead(q.P), q.r) : null;
+            if (rv && (q.ord - K) % 6 === 0) { // jednomian pod pierwiastkiem: 6√n/(n√n) = 6/n
+                const coef = t.surdTree({ q: c.mul(q.c, rv.q), r: rv.r }), e = q.ord - K;
+                return !e ? coef : e > 0 ? imp(coef, powQ(v, e)) : t.div(coef, powQ(v, -e));
+            }
+            const inside = q.t ? termsOver(q.P, q.t, v) : t.polyTree(q.P, v);
+            const sv = inside.k === 'num' ? rootVal(inside.v, q.r) : null;
+            if (sv) return t.surdTree({ q: c.mul(q.c, sv.q), r: sv.r }); // 3√n/√n = 3
+            const rt = rootT(inside, q.r);
+            return c.eq(q.c, c.ONE) ? rt : imp(t.N(q.c), rt);
+        };
+        const sideT = (/** @type {any[]} */ qs, /** @type {(q: any) => any} */ f) => sumOf(qs.map((q) => ({ s: q.s * (q.flip ? -1 : 1), t: f(q) })));
+        // krok 0: symbol
+        b.krok({ etap: 0, co: x.t === 'inf' ? 'Sprawdzamy, co wychodzi dla bardzo ' + vWord(v) : 'Sprawdzamy, co wychodzi dla $' + v + '\\to-\\infty$', po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone',
+            dlaczego: 'Licznik i mianownik rosną bez końca. To [[granice|symbol nieoznaczony]] $\\left[\\frac{\\infty}{\\infty}\\right]$: wynik zależy od tego, co rośnie najszybciej, więc dzielimy przez najszybciej rosnący składnik mianownika.' });
+        // krok 1: dzielimy przez v^K (podkroki: pierwiastki)
+        const jak = [];
+        for (const q of x.num.concat(x.den)) {
+            if (!q.r || t.deg(q.P) < 1) continue;
+            const o = orig(q);
+            if (neg) {
+                if (!q.flip) continue;
+                const po = imp(c.eq(q.c, c.ONE) ? t.abs(VK) : imp(t.N(q.c), t.abs(VK)), rootT(termsOver(q.P, q.t, v), q.r));
+                jak.push({ etap: 1, co: 'Wyłączamy $' + v + '^{' + q.t + '}$ spod pierwiastka', przed: W(o), po: W(po), relacja: '=', reguła: 'pierwiastek-z-kwadratu',
+                    dlaczego: '$\\sqrt{' + v + '^{' + q.t + '}}=\\left|' + vk + '\\right|$, bo [[pierwiastki|pierwiastek]] nie daje liczby ujemnej. Dla $' + v + '<0$ to $-' + vk + '$, więc po podzieleniu przez $' + vk + '$ zostaje minus.' });
+            } else {
+                jak.push({ etap: 1, co: 'Dzielimy pierwiastek przez $' + vk + '$', przed: W(t.div(o, cl(VK))), po: W(over(q)), relacja: '=', reguła: 'pierwiastek-iloczynu',
+                    dlaczego: 'Dzielnik wchodzi pod [[pierwiastki|pierwiastek]] jako $' + (q.t ? v + (q.t > 1 ? '^{' + q.t + '}' : '') : '1') + '$, bo $' + vk + '=\\sqrt' + (q.r > 2 ? '[' + q.r + ']' : '') + '{' + (q.t ? v + (q.t > 1 ? '^{' + q.t + '}' : '') : '1') + '}$' + (q.k ? ' (po skróceniu $' + v + (q.k > 1 ? '^{' + q.k + '}' : '') + '$ przed pierwiastkiem)' : '') + '. Potem dzielimy wyraz po wyrazie.' });
+            }
+        }
+        const X1 = L(t.div(sideT(x.num, over), sideT(x.den, over)));
+        b.krok({ etap: 1, co: 'Dzielimy licznik i mianownik przez $' + vk + '$', przed: W(x.X), po: W(X1), relacja: '=', reguła: 'granica-najwyzsza-potega', zmiana: { gdzie: [[0]], jak },
+            dlaczego: '$' + vk + '$ rośnie najszybciej w mianowniku. Po podzieleniu każdy wolniej rosnący składnik ma $' + v + '$ na dole i dąży do 0' + (neg ? '. Dla $' + v + '<0$ pierwiastek z $' + v + '^{2}$ to $-' + v + '$, stąd minusy.' : '.') });
+        // krok 2: wyrazy z v na dole → 0
+        const vt = (/** @type {any[]} */ qs) => { const xs = qs.map((q) => ({ s: 1, t: t.surdTree(/** @type {any} */ (x.val(q))) })).filter((p) => !(p.t.k === 'num' && c.isZero(p.t.v))); return xs.length ? sumOf(xs) : t.N(0); };
+        const numV = vt(x.num), denV = vt(x.den);
+        const X2 = numV.k === 'num' && c.isZero(numV.v) ? t.N(0) : fracT(numV, denV);
+        b.krok({ etap: 2, co: 'Wyrazy z $' + v + '$ w mianowniku dążą do 0', przed: W(X1), po: W(X2), relacja: '=', reguła: 'granica-ilorazu',
+            dlaczego: 'Ułamek z $' + v + '$ na dole jest coraz bliższy 0, a pod [[pierwiastki|pierwiastkiem]] zostaje sama liczba. Mianownik dąży do liczby różnej od 0.' });
+        simplifySteps((k) => b.krok(Object.assign({ relacja: '=' }, k)), X2, numV, denV, 1, x.L, 2);
+        rootResult(b, x, x.L, 2);
+    }
+    REG().register({
+        id: 'n-najwyzsza-potega-pierw', nazwa: 'Najwyższa potęga', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        opis: 'Dzielimy licznik i mianownik przez najszybciej rosnący składnik mianownika (np. $n$ albo $\\sqrt{n}$). Reszta ma $n$ na dole i dąży do 0.',
+        plan: ['Symbol', 'Najwyższa potęga', 'Liczba'],
+        pasuje: analyzeRootRat,
+        rozwiąż: (/** @type {any} */ x, /** @type {any} */ b) => rootRatSteps(b, x),
+    });
+
+
+    const API = { METHODS, RAT_METHODS, ROOT_METHODS, analyzeRoot, analyzeRootRat, analyze, analyzeRat, frac, simplify, termsOver, TGT };
     g.MATM0_METHODS_LIMITS = API;
     if (node) module.exports = API;
 })();

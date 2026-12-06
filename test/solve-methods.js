@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 100;
+const MIN_NATYWNE = 113;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };

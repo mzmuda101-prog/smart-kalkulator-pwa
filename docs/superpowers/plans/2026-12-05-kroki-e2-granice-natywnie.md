@@ -216,3 +216,25 @@ z pierwiastkiem ($\sqrt{7-2x}(\dots)$), wynik nieskończony.
 - Wariant G8 (podstawienie $t=\sqrt{x+c}$) nie zrobiony — do E2e.
 - SymPy (`check.py`): $x(\dots)$ to iloczyn zmiennej i nawiasu, a nie funkcja $x$ (lark czytał to jako funkcję).
 - Zasięg: 100 zadań natywnie (było 73); braki „na liczbach” w granicach 354 (było 420).
+
+---
+
+# E2e — ∞/∞ z pierwiastkami natywnie (2026-12-06, v1.07.89)
+
+**Podział:** E2e = „Najwyższa potęga” dla ilorazów z pierwiastkami (~14 zadań). Do **E2f**: ∛/∜ (G13, $a^3-b^3$, ∞ − ∞ i
+0/0), zagnieżdżone $\sqrt{n+\sqrt n}$, ilorazy różnic pierwiastków, $\frac{1}{\sqrt P-\sqrt Q}$, „Sprzężenie całości”
+(G1 z wielomianem), wariant G8 $t=\sqrt{x+c}$, stała przez ∞ ($\frac{-2}{n+\sqrt{n+1}}$ — brak kroku „na liczbach”).
+
+## Decyzje E2e
+1. **Klasa:** iloraz sum, składnik to $c\cdot v^k\cdot\sqrt[r]{P}$ ($r=2,3,4$; pierwiastek opcjonalny, P wielomian).
+   Rząd składnika $k+\frac{\deg P}{r}$; dzielimy przez najwyższy rząd mianownika $K$ (całkowity albo połówkowy: $n$,
+   $\sqrt n$, $n\sqrt n$). Licznik nie może rosnąć szybciej (wynik ∞ → adapter). W $x\to-\infty$ tylko $K$ całkowite.
+2. **Kroki:** symbol $\frac{\infty}{\infty}$ → „Dzielimy licznik i mianownik przez $v^K$” (podkroki: każdy pierwiastek
+   podzielony, $\frac{\sqrt{P}}{\sqrt{n}}=\sqrt{\frac{P}{n}}$; przy $-\infty$: $\sqrt{P}=|x|\sqrt{\dots}$) → wyrazy z $v$ na
+   dole dążą do 0 → liczymy (wspólne `simplifySteps`). Sposób „Najwyższa potęga” (ta sama nazwa co dla wymiernych).
+
+## Tasks E2e
+- [x] 1. Wtyczka `n-najwyzsza-potega-pierw` („Najwyższa potęga”, `zastępuje: ['Granica']`): `rterm`, `powQ`, `rootT`,
+      `rootVal`, `analyzeRootRat`, `rootRatSteps`; jednomian pod pierwiastkiem upraszczany od razu ($\frac{6\sqrt n}{n\sqrt n}=\frac6n$).
+- [x] 2. `simplifySteps`: licznik też liczony; $\frac{1}{2+3}=\frac15$ to krok „Liczymy”, nie „Skracamy”.
+- [x] 3. Bramki: `MIN_NATYWNE` 100 → 113, `MAX_BEZ_LICZB` 354 → 328. Pełne testy, v1.07.90, commit, push, HANDOFF E2f.

@@ -82,7 +82,7 @@ ok('szablon bez wiązania → null', E.fillTemplate('Tu «g».', { f: { zapis: '
 
 // ── na wszystkich przykładach: enrich nie wywraca się, liczby się zgadzają, raport braków ──
 // Kroki granic z łańcuchem „=” (≥ 2 kawałki), które nie dostały „na liczbach”. Liczba może tylko maleć — po poprawie obniż próg.
-const MAX_BEZ_LICZB = 354;
+const MAX_BEZ_LICZB = 328;
 let bez = 0, z = 0, checks = 0;
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
