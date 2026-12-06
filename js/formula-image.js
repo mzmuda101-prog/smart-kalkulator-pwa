@@ -7,6 +7,75 @@
 
     /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
 
+    // ── Opcjonalny silnik Rust/WASM (js/wasm/formula-image.wasm) z pełnym fallbackiem na JS ──
+    /** @type {any} */ let wasm = null;
+    /** @type {Promise<boolean>|null} */ let wasmPromise = null;
+    let useWasm = true;
+    const defaultWasmUrl = (typeof document !== 'undefined' && document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src)
+        ? new URL('wasm/formula-image.wasm', /** @type {HTMLScriptElement} */ (document.currentScript).src).href
+        : './js/wasm/formula-image.wasm';
+
+    /** @returns {boolean} */
+    function isWasmReady() { return !!(wasm && useWasm); }
+
+    /** @param {boolean} flag */
+    function setUseWasm(flag) { useWasm = !!flag; }
+
+    /** Kopiuje piksele RGBA obrazu do reużywanego bufora w pamięci WASM. @param {Img} img */
+    function wasmLoad(img) {
+        const len = img.width * img.height * 4;
+        const ptr = wasm.wasm_input_ptr(len);
+        new Uint8Array(wasm.memory.buffer, ptr, len).set(img.data);
+        return len;
+    }
+
+    /**
+     * Ładuje moduł Rust/WASM (w przeglądarce przez fetch/instantiateStreaming, w Node z dysku).
+     * Przy każdym błędzie (np. brak SIMD na starszym iOS, brak pliku) cicho zostawia czysty JS.
+     * @param {string} [url] @returns {Promise<boolean>}
+     */
+    function initWasm(url) {
+        if (wasm) return Promise.resolve(true);
+        if (wasmPromise) return wasmPromise;
+        if (typeof WebAssembly === 'undefined') return Promise.resolve(false);
+        wasmPromise = (async () => {
+            try {
+                // Node.js (testy i benchmarki)
+                const proc = /** @type {any} */ (globalThis).process;
+                if (proc && proc.versions && proc.versions.node && typeof module !== 'undefined' && /** @type {any} */ (module).require) {
+                    const req = /** @type {any} */ (module).require;
+                    const fs = req('fs');
+                    const path = req('path');
+                    const file = url || path.join(path.dirname(/** @type {any} */ (module).filename), 'wasm', 'formula-image.wasm');
+                    const bytes = fs.readFileSync(file);
+                    const inst = await WebAssembly.instantiate(bytes);
+                    wasm = inst.instance.exports;
+                    return true;
+                }
+                // Przeglądarka / Web Worker
+                const target = url || defaultWasmUrl;
+                const resp = await fetch(target);
+                if (!resp.ok) return false;
+                let inst;
+                if (typeof WebAssembly.instantiateStreaming === 'function') {
+                    try {
+                        inst = await WebAssembly.instantiateStreaming(resp.clone());
+                    } catch {
+                        inst = await WebAssembly.instantiate(await resp.arrayBuffer());
+                    }
+                } else {
+                    inst = await WebAssembly.instantiate(await resp.arrayBuffer());
+                }
+                wasm = inst.instance.exports;
+                return true;
+            } catch {
+                wasm = null;
+                return false;
+            }
+        })();
+        return wasmPromise;
+    }
+
     /** Jasność 0..255 po rozciągnięciu min–max (jak w run.py), dla każdego piksela. */
     function stretched(img) {
         const n = img.width * img.height, g = new Float64Array(n), d = img.data;
@@ -26,6 +95,14 @@
      * @param {Img} img @returns {Img}
      */
     function whitenBackground(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            const len = wasm.wasm_whiten_background(img.width, img.height);
+            const ptr = wasm.wasm_out_u8_ptr();
+            const out = new Uint8ClampedArray(len);
+            out.set(new Uint8Array(wasm.memory.buffer, ptr, len));
+            return { data: out, width: img.width, height: img.height };
+        }
         const { width: w, height: h } = img, out = new Uint8ClampedArray(img.data);
         // ciemny motyw (zrzut ekranu): mediana < 110 i jasny ogon dalej od mediany niż ciemny → najpierw negatyw
         const lh = new Uint32Array(256);
@@ -89,6 +166,15 @@
      * @param {Img} img @returns {Img}
      */
     function cleanPaper(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            const len = wasm.wasm_clean_paper(img.width, img.height);
+            if (!len) return img;
+            const ptr = wasm.wasm_out_u8_ptr();
+            const out = new Uint8ClampedArray(len);
+            out.set(new Uint8Array(wasm.memory.buffer, ptr, len));
+            return { data: out, width: img.width, height: img.height };
+        }
         const { width: w, height: h, data: src } = img, n = w * h;
         const luma = new Uint8Array(n);
         let blueAny = false, paleAny = false, darkAny = false;
@@ -161,6 +247,17 @@
      * @param {Img} img @returns {{ img: Img, angle: number }}
      */
     function deskew(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            const angle = wasm.wasm_deskew(img.width, img.height);
+            if (angle === 0) return { img, angle: 0 };
+            const meta = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), 2);
+            const w2 = meta[0], h2 = meta[1];
+            const len = wasm.wasm_out_u8_len();
+            const out = new Uint8ClampedArray(len);
+            out.set(new Uint8Array(wasm.memory.buffer, wasm.wasm_out_u8_ptr(), len));
+            return { img: { data: out, width: w2, height: h2 }, angle };
+        }
         const { width: w, height: h, data: src } = img, g = stretched(img);
         let minx = w, miny = h, maxx = -1, maxy = -1, count = 0;
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 175) {
@@ -229,6 +326,16 @@
      * Pomiar (scripts/formula-onnx/prep.js): każdy skrawek w zestawie 58 wycinków ma taki pas (>= 10%), treść — nie.
      */
     function trimEdgeBlobs(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            wasm.wasm_trim_edge_blobs(img.width, img.height);
+            const bounds = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), 2);
+            const top = bounds[0], bot = bounds[1], w = img.width, h = img.height;
+            const out = { data: new Uint8ClampedArray(img.data), width: w, height: h };
+            if (top > 0) out.data.fill(255, 0, top * w * 4);
+            if (bot > 0) out.data.fill(255, (h - bot) * w * 4, h * w * 4);
+            return out;
+        }
         const { width: w, height: h } = img, g = stretched(img);
         const out = { data: new Uint8ClampedArray(img.data), width: w, height: h };
         const ink = new Uint8Array(h);
@@ -263,6 +370,21 @@
      * @param {Img} img @returns {Img[]}
      */
     function lineCandidates(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            const cnt = wasm.wasm_line_candidates(img.width, img.height);
+            if (cnt < 2) return [img];
+            const ranges = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), cnt * 2);
+            const w = img.width, h = img.height, res = [];
+            for (let i = 0; i < cnt; i++) {
+                const y0 = ranges[i * 2], y1 = ranges[i * 2 + 1];
+                const out = { data: new Uint8ClampedArray(img.data), width: w, height: h };
+                out.data.fill(255, 0, y0 * w * 4);
+                out.data.fill(255, y1 * w * 4);
+                res.push(out);
+            }
+            return res;
+        }
         const { width: w, height: h } = img;
         // te same reguły co ramka po stuknięciu (rowBlocks: przerwa < 5% wyższego, kreska ułamka osobno). Stary próg 15%
         // sklejał ciasno złożone zadania (zgłoszenie 2026-12-01: (d), (e) i licznik (f) z przerwami ~11% szły jako jedna linia)
@@ -355,6 +477,12 @@
     const ROW_K = 0.05;
     /** Prostokąt wzoru wokół (px, py) albo null (puste miejsce). @param {Img} img @returns {Rect|null} */
     function findFormulaAt(img, px, py) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            if (!wasm.wasm_find_formula_at(img.width, img.height, px, py)) return null;
+            const r = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), 4);
+            return { x: r[0], y: r[1], w: r[2], h: r[3] };
+        }
         const { width: w, height: h } = img, m = inkMask(img);
         let xa = Math.max(0, Math.floor(px - 0.25 * w)), xb = Math.min(w, Math.ceil(px + 0.25 * w)), box = null;
         for (let pass = 0; pass < 2; pass++) {
@@ -391,6 +519,17 @@
     /** Wszystkie grupy tuszu na stronie (od góry) według tych samych reguł co stuknięcie. Tekst (nagłówki zadań)
      * odsiewa skaner warstwą tekstu PDF-u; na zdjęciu zostaje wszystko. @param {Img} img @returns {Rect[]} */
     function findAllFormulas(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            const cnt = wasm.wasm_find_all_formulas(img.width, img.height);
+            const r = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), cnt * 4);
+            const out = [];
+            for (let i = 0; i < cnt; i++) {
+                const o = i * 4;
+                out.push({ x: r[o], y: r[o + 1], w: r[o + 2], h: r[o + 3] });
+            }
+            return out;
+        }
         const { width: w, height: h } = img, m = inkMask(img), out = [];
         for (const b of rowBlocks(m, w, h, 0, w)) {
             for (const g of colGroups(m, w, b[0], b[1], GAP_K * (b[1] - b[0]))) {
@@ -456,6 +595,16 @@
      */
     function toTensor(img, opt) {
         const size = (opt && opt.size) || 384, mean = (opt && opt.mean) || 0.7931, std = (opt && opt.std) || 0.1738;
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            const pad = (opt && opt.pad) || 0;
+            const sharpen = (opt && opt.sharpen) || 0;
+            const sigma = (opt && opt.sigma) || 1.5;
+            wasmLoad(img);
+            const len = wasm.wasm_to_tensor(img.width, img.height, size, mean, std, pad, sharpen, sigma);
+            const out = new Float32Array(len);
+            out.set(new Float32Array(wasm.memory.buffer, wasm.wasm_out_f32_ptr(), len));
+            return out;
+        }
         let { width: w, height: h } = img;
         const gs = stretched(img);
         let x0 = 0, y0 = 0, x1 = w, y1 = h;
@@ -519,6 +668,10 @@
 
     /** Ostrość: wariancja laplasjanu 3x3 na jasności zmniejszonej kopii (dłuższy bok <= 512). Niska = rozmazane. */
     function blurScore(/** @type {Img} */ img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            return wasm.wasm_blur_score(img.width, img.height);
+        }
         const k = Math.min(1, 512 / Math.max(img.width, img.height));
         const w = Math.max(3, Math.round(img.width * k)), h = Math.max(3, Math.round(img.height * k)), g = new Float64Array(w * h);
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // średnia z komórki źródła
@@ -541,6 +694,12 @@
 
     /** Prostokąt tuszu (jasność < 200 po rozciągnięciu) albo null. @param {Img} img */
     function inkBox(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            if (!wasm.wasm_ink_box(img.width, img.height)) return null;
+            const r = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), 4);
+            return { x: r[0], y: r[1], w: r[2], h: r[3] };
+        }
         const { width: w, height: h } = img, g = stretched(img);
         let x0 = w, y0 = h, x1 = -1, y1 = -1;
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 200) {
@@ -551,6 +710,10 @@
 
     /** Ostrość samego prostokąta tuszu (bez białego marginesu, który zaniża wynik). @param {Img} img */
     function inkBlur(img) {
+        if (wasm && useWasm && img.width > 0 && img.height > 0) {
+            wasmLoad(img);
+            return wasm.wasm_ink_blur(img.width, img.height);
+        }
         const b = inkBox(img);
         if (!b) return Infinity;
         const out = new Uint8ClampedArray(b.w * b.h * 4);
@@ -573,7 +736,9 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
+    // W przeglądarce zacznij ładować lekki moduł WASM w tle (formula-image.js ładuje się dopiero po otwarciu Skanera)
+    if (typeof window !== 'undefined' && typeof fetch === 'function') initWasm();
 })();

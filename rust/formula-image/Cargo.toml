@@ -1,0 +1,17 @@
+[package]
+name = "formula-image"
+version = "0.1.0"
+edition = "2021"
+description = "Silnik obróbki zdjęć wzorów matematycznych dla Smart Kalkulator PWA (Rust -> WebAssembly)"
+
+[lib]
+# cdylib buduje plik .wasm dla przeglądarki; rlib pozwala uruchamiać normalne `cargo test` na komputerze
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+# Maksymalna szybkość pętli pikselowych + mały rozmiar pliku .wasm
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

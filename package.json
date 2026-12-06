@@ -40,7 +40,9 @@
     "test:predeploy": "npm run sync-version && npm test && npm run test:e2e",
     "postinstall": "node scripts/vendor-decimal.mjs",
     "check": "tsc -p jsconfig.json",
-    "lint": "biome lint"
+    "lint": "biome lint",
+    "build:wasm": "node scripts/build-formula-wasm.mjs",
+    "bench:wasm": "node scripts/bench-formula-image.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

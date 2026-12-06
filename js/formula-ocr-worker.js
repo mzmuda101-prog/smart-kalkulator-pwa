@@ -9,10 +9,12 @@ let ready = null;
 async function init(/** @type {ArrayBuffer[]} */ parts) {
     // pliki IIFE z js/ przypinają się do globalThis, gdy nie ma window
     await Promise.all([import('./formula-image.js'), import('./latex-to-expr.js')]);
+    const wasmUrl = new URL('./wasm/formula-image.wasm', import.meta.url).href;
     const base = new URL('../models/formulanet-s/', import.meta.url).href;
     const [manifest, vocab] = await Promise.all([
         fetch(base + 'manifest.json').then(r => r.json()),
         fetch(base + 'vocab.json').then(r => r.json()),
+        /** @type {any} */ (globalThis).MATM0_FIMG.initWasm(wasmUrl),
     ]);
     ort.env.logLevel = 'error';
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;

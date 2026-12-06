@@ -60,6 +60,7 @@ const SUITES = [
     'test/step-focus.js',
     'test/formula-keys.js',
     'test/formula-image.js',
+    'test/formula-image-wasm-parity.js',
     'test/scanner-view.js',
     'test/scanner-auto.js',
     'test/formula-model-manifest.js',
