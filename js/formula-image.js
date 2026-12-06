@@ -521,6 +521,46 @@
         }
         return x === r.x || x >= r.x + r.w ? r : { x, y: r.y, w: r.x + r.w - x, h: r.h };
     }
+    /** Fallback dla zdjęć bez warstwy tekstu PDF: jeśli przy lewym brzegu obrazu stoi krótka, oddzielona przerwą
+     * etykieta podpunktu (np. „(a)”, „a)”, „(d)”, „1.”), wybiela ją i zwraca nowy obraz; inaczej null.
+     * Wołane w workerze wyłącznie gdy odczyt pełnej linii zwrócił błąd.
+     * @param {Img} img @returns {Img|null} */
+    function stripLeftLabel(img) {
+        const { width: w, height: h } = img;
+        if (w < 20 || h < 8) return null;
+        const g = stretched(img);
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 200) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        if (x1 < 0) return null;
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        if (bw < 2.2 * bh) return null;
+        const col = new Uint8Array(bw);
+        for (let x = 0; x < bw; x++) {
+            for (let y = y0; y <= y1; y++) if (g[y * w + x0 + x] < 200) { col[x] = 1; break; }
+        }
+        const gapMin = Math.max(4, Math.round(0.14 * bh));
+        const maxLabelW = Math.min(Math.round(0.28 * bw), Math.round(1.5 * bh));
+        let cutEnd = -1;
+        for (let x = 0; x < bw;) {
+            while (x < bw && col[x]) x++;
+            const gs = x;
+            while (x < bw && !col[x]) x++;
+            const ge = x;
+            if (gs > maxLabelW) break;
+            if (ge < bw && gs >= 3 && ge - gs >= gapMin) { cutEnd = x0 + ge; break; }
+        }
+        if (cutEnd < 0) return null;
+        const restW = x1 + 1 - cutEnd;
+        if (restW < 0.55 * bw || restW < 1.5 * bh) return null;
+        const out = { data: new Uint8ClampedArray(img.data), width: w, height: h };
+        for (let y = 0; y < h; y++) {
+            const row = y * w * 4;
+            out.data.fill(255, row, row + cutEnd * 4);
+        }
+        return out;
+    }
     /** Wszystkie grupy tuszu na stronie (od góry) według tych samych reguł co stuknięcie. Tekst (nagłówki zadań)
      * odsiewa skaner warstwą tekstu PDF-u; na zdjęciu zostaje wszystko. @param {Img} img @returns {Rect[]} */
     function findAllFormulas(img) {
@@ -741,7 +781,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, releaseWasm: releaseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel };
+    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, releaseWasm: releaseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel, stripLeftLabel: stripLeftLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     // W przeglądarce zacznij ładować lekki moduł WASM w tle (formula-image.js ładuje się dopiero po otwarciu Skanera)

@@ -262,6 +262,49 @@ test.describe('odczyt wzoru w workerze', () => {
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Nie teraz' }).click();
     expect(await result).toBe('declined');
   });
+
+  test('ubity żywy worker: MATM0_OCR.read raz restartuje workera i kończy odczyt bez błędu', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__workerStarts = 0;
+      window.__singleThreads = [];
+      let models;
+      Object.defineProperty(window, 'MATM0_MODELS', {
+        configurable: true,
+        get: () => models,
+        set: (x) => { if (x) x.ensure = async () => [new ArrayBuffer(4)]; models = x; },
+      });
+      window.Worker = class FakeWorker {
+        constructor() { this.id = ++window.__workerStarts; this.reads = 0; }
+        postMessage(msg) {
+          if (msg.type === 'init') {
+            window.__singleThreads.push(msg.singleThread);
+            setTimeout(() => this.onmessage && this.onmessage({ data: { type: 'ready' } }), 5);
+          } else if (msg.type === 'read') {
+            this.reads++;
+            // Pierwszy worker działa przy 1. odczycie, ale umiera przy 2. (symulacja ubicia workera przez iOS)
+            if (this.id === 1 && this.reads === 2) {
+              setTimeout(() => this.onerror && this.onerror({ message: 'killed' }), 5);
+            } else {
+              setTimeout(() => this.onmessage && this.onmessage({ data: { id: msg.id, result: { latex: '2+2', expr: '2+2', ms: 1, w: msg.img.width } } }), 5);
+            }
+          }
+        }
+        terminate() {}
+      };
+    });
+    await open(page);
+    const res = await page.evaluate(async () => {
+      const mk = () => ({ data: new Uint8ClampedArray(16).fill(123), width: 2, height: 2 });
+      const r1 = await MATM0_OCR.read(mk());
+      const r2 = await MATM0_OCR.read(mk());
+      return { r1, r2, starts: window.__workerStarts, workers: MATM0_OCR._workers() };
+    });
+    expect(res.r1.expr).toBe('2+2');
+    expect(res.r2.expr).toBe('2+2');
+    expect(res.r2.w).toBe(2);
+    expect(res.starts).toBe(2);
+    expect(res.workers).toBe(1);
+  });
 });
 
 // ============================================================

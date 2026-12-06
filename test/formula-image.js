@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel, stripLeftLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -422,6 +422,30 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     const edge = (t) => { let s = 0; for (let i = 1; i < t.length; i++) s += (t[i] - t[i - 1]) ** 2; return s; };
     ok('toTensor sharpen 1: ostrzejsze krawędzie', edge(ts) > edge(t0) * 1.05, [edge(t0), edge(ts)]);
     ok('toTensor sharpen 1: róg (tło) bez zmian', ts[0] === t0[0]);
+}
+
+// stripLeftLabel: fallback odcinania etykiety „(a)” / „a)” / „1.” po lewej na zdjęciu
+{
+    // „a)” (2 znaki z 2 px przerwą) + 36 px spacja + wzór 320x60
+    const im = blank(420, 80);
+    rect(im, 10, 20, 18, 36); rect(im, 30, 16, 10, 44); // „a)”
+    rect(im, 76, 10, 320, 60); // wzór
+    const st = stripLeftLabel(im);
+    ok('stripLeftLabel: wybiela etykietę „a)” po lewej', !!st && px(st, 20, 35) === 255 && px(st, 35, 35) === 255);
+    ok('stripLeftLabel: zostawia cały wzór po prawej', !!st && px(st, 76, 35) === 0 && px(st, 390, 35) === 0);
+    ok('stripLeftLabel: wejście bez zmian', px(im, 20, 35) === 0);
+    // sam wzór bez wyraźnej przerwy po lewej (tylko drobne spacje 4 px między znakami przy wysokości 60 px)
+    const plain = blank(400, 80);
+    for (let x = 20; x < 360; x += 24) rect(plain, x, 10, 20, 60);
+    ok('stripLeftLabel: zwykły wzór bez etykiety → null', stripLeftLabel(plain) === null);
+    // wąski / kwadratowy wzór → null
+    const narrow = blank(120, 80);
+    rect(narrow, 10, 10, 15, 60); rect(narrow, 45, 10, 60, 60);
+    ok('stripLeftLabel: wąski wycinek → null', stripLeftLabel(narrow) === null);
+    // dwa równe bloki (lewy > 28% szerokości) → null, nie tnie wzoru na pół
+    const half = blank(400, 80);
+    rect(half, 10, 10, 140, 60); rect(half, 190, 10, 190, 60);
+    ok('stripLeftLabel: szeroki lewy blok → null', stripLeftLabel(half) === null);
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);

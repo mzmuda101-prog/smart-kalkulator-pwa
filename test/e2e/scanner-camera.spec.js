@@ -802,4 +802,44 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(zbtn).toHaveText('1×');
     await expect.poll(() => page.evaluate(() => window.__applied.map((c) => c.advanced && c.advanced[0] && c.advanced[0].zoom))).toEqual([1.5, 2, 1]);
   });
+
+  // v1.07.89: po dociągnięciu ramki w podglądzie wzór lekko się przesuwa przed kliknięciem „Zrób” —
+  // shoot() przelicza ramkę bezpośrednio na wybranej zamrożonej klatce zamiast ufać starej snapRect.
+  test('tryb hybrydowy: „Zrób” przelicza ramkę na wybranej klatce po przesunięciu wzoru', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');
+    await page.addInitScript(() => {
+      localStorage.removeItem('matm0_settings'); // domyślna hybryda
+      window.__dx = 0;
+      let models; Object.defineProperty(window, 'MATM0_MODELS', { configurable: true, get: () => models, set: (x) => { if (x) { x.status = () => Promise.resolve({ ready: true }); } models = x; } });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d');
+        const draw = () => {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+          g.fillStyle = '#000';
+          const x0 = 210 + window.__dx;
+          for (let x = x0; x < x0 + 220; x += 6) g.fillRect(x, 152, 2, 56);
+          g.fillRect(x0, 179, 220, 2);
+        };
+        draw(); setInterval(draw, 80);
+        return c.captureStream(15);
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    // czekamy, aż celownik hybrydowy dociągnie ramkę do wzoru w pozycji początkowej (x ≈ 210/640 = 0.328)
+    await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 4000 }).toBeLessThan(0.5);
+    const before = await page.evaluate(() => MATM0_SCANNER._frame());
+    // przesuwamy wzór w lewo o 60 px (~0.094 szerokości) i od razu klikamy „Zrób” (zanim kolejny tick celownika zadziała)
+    await page.evaluate(() => {
+      window.__seen = null;
+      MATM0_OCR.read = async (img) => { window.__seen = { w: img.width, h: img.height }; return { latex: '', error: 'brak', ms: 1 }; };
+      window.__dx = -60;
+    });
+    await page.waitForTimeout(160); // 2 klatki strumienia w nowej pozycji
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__seen)).not.toBeNull();
+    const after = await page.evaluate(() => MATM0_SCANNER._frame());
+    expect(after.x).toBeLessThan(before.x - 0.05);
+    expect(after.w).toBeGreaterThan(0.28); expect(after.w).toBeLessThan(0.45);
+  });
 });

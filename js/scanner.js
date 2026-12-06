@@ -733,8 +733,7 @@
         const k = Math.min(1, MAX_DISPLAY / Math.max(v.videoWidth, v.videoHeight));
         u.canvas.width = Math.max(1, Math.round(v.videoWidth * k)); u.canvas.height = Math.max(1, Math.round(v.videoHeight * k));
         /** @type {CanvasRenderingContext2D} */ (u.canvas.getContext('2d')).drawImage(v, 0, 0, u.canvas.width, u.canvas.height); // klatka z chwili stuknięcia (zapas)
-        // ramce dociągniętej ufamy tylko z ostrego podglądu; dociągniętą na nieostrym szukamy od nowa na zdjęciu (ostrzejszym)
-        const f = { ...st.f }, kept = (!!st.snapRect && st.stillSharp === true) || st.manualFrame;
+        const f = { ...st.f }, manual = st.manualFrame, keptSnap = !!st.snapRect && st.stillSharp === true;
         const track = st.stream && st.stream.getVideoTracks()[0], my = st.camId;
         st.shotInfo = 'Zdjęcie: klatka podglądu';
         // Jeśli mamy świeże klatki z tej samej sceny w buforze (np. iOS), wybierz najostrzejszą (Zero Shutter Lag — niweluje drgnięcie palca przy kliknięciu)
@@ -771,10 +770,17 @@
         stopCamera(u); st.shot = true; setHint(u, ''); setMode(u, 'camera');
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas }, { hints: false });
         st.f = f; layout(u); // frakcje obrazu: ten sam wycinek, choć scena pokazuje teraz całe zdjęcie
-        if (kept) { fitToFrame(u); doRead(u, true); return; }
-        const box = detectFormulaAt(u.canvas, f.x + f.w / 2, f.y + f.h / 2);
+        if (manual) { fitToFrame(u); doRead(u, true); return; }
+        // Na wybranej klatce (z bufora, bieżącej albo takePhoto) zawsze przeliczamy ramkę w WASM (~3 ms):
+        // zapobiega rozjazdowi starej snapRect z podglądu względem klatki z bufora lub lekkiego dryfu ręki.
+        const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+        const box = detectFormulaAt(u.canvas, cx, cy)
+            || (Math.hypot(cx - 0.5, cy - 0.5) > 0.02 ? detectFormulaAt(u.canvas, 0.5, 0.5) : null);
         if (box) {
             st.f = box; clampFrame(st.f, content(u)); snapFrame(u); fitToFrame(u);
+            doRead(u, true);
+        } else if (keptSnap) {
+            fitToFrame(u);
             doRead(u, true);
         } else {
             showHints(u, { persist: true });

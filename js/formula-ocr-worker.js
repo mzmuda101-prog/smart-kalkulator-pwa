@@ -1,12 +1,12 @@
 // @ts-check
 // Worker odczytu wzoru (moduł ES): onnxruntime-web + model FormulaNet. Nie dotyka DOM-u.
-// Wiadomości: {type:'init', parts:ArrayBuffer[]} -> {type:'ready'}; {type:'read', id, img, debug?, weakCheck?} -> {id, result}|{id, error}.
+// Wiadomości: {type:'init', parts:ArrayBuffer[], singleThread?:boolean} -> {type:'ready'}; {type:'read', id, img, debug?, weakCheck?} -> {id, result}|{id, error}.
 import * as ort from '../vendor/onnxruntime-web/ort.wasm.min.mjs';
 
 /** @type {Promise<any>|null} */
 let ready = null;
 
-async function init(/** @type {ArrayBuffer[]} */ parts) {
+async function init(/** @type {ArrayBuffer[]} */ parts, /** @type {boolean} */ singleThread) {
     // pliki IIFE z js/ przypinają się do globalThis, gdy nie ma window
     await Promise.all([import('./formula-image.js'), import('./latex-to-expr.js')]);
     const wasmUrl = new URL('./wasm/formula-image.wasm', import.meta.url).href;
@@ -17,12 +17,17 @@ async function init(/** @type {ArrayBuffer[]} */ parts) {
         /** @type {any} */ (globalThis).MATM0_FIMG.initWasm(wasmUrl),
     ]);
     ort.env.logLevel = 'error';
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+    // Na iPhone/iPad (Safari/WebKit) numThreads > 1 włącza pthreads + SharedArrayBuffer + zagnieżdżone sub-workery,
+    // co mocno podnosi zużycie RAM i potrafi losowo ubić workera; 1 wątek nadal korzysta z WASM SIMD128 i jest stabilny.
+    const iosUa = /iPad|iPhone|iPod/.test((self.navigator && self.navigator.userAgent) || '');
+    const useSingle = !!singleThread || iosUa;
+    ort.env.wasm.numThreads = !useSingle && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     // pełny adres od położenia tego modułu (działa też, gdy apka nie leży w korzeniu domeny)
     ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime-web/', import.meta.url).href;
     const buf = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
     let off = 0;
     for (const p of parts) { buf.set(new Uint8Array(p), off); off += p.byteLength; }
+    parts.length = 0; // zwolnij ~59 MB buforów wejściowych przed alokacją sesji ONNX w WASM (pamięć iOS)
     const session = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
     return { session, manifest, vocab };
 }
@@ -31,7 +36,9 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
     const m = e.data;
     try {
         if (m.type === 'init') {
-            ready = init(m.parts);
+            const parts = m.parts;
+            m.parts = null;
+            ready = init(parts, !!m.singleThread);
             await ready;
             self.postMessage({ type: 'ready' });
         } else if (m.type === 'read') {
@@ -62,7 +69,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], bestIdx = 0, result = null;
-            /** @type {string[]} */ const seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
+            /** @type {string[]} */ let seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
                 // gdy cały wycinek był już prostowany, nie obracamy drugi raz; gdy nie (np. kwadrat z 2 liniami), prostujemy wybraną linię
                 const cand = flat.angle ? cands[c] : g.MATM0_FIMG.deskew(cands[c]).img;
@@ -72,6 +79,21 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                     if (c > 0 && !r.error) { r.uncertain = true; r.otherLine = true; }
                     if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cand; bestIdx = c; }
                     if (!result.error && !result.uncertain) break;
+                }
+                // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „(d)”): tylko gdy pełna środkowa linia dała błąd
+                if (c === 0 && result && result.error && g.MATM0_FIMG.stripLeftLabel) {
+                    const stripped = g.MATM0_FIMG.stripLeftLabel(cand);
+                    if (stripped) {
+                        /** @type {string[]} */ const seenStripped = [];
+                        for (const pad of [0, 0.15]) {
+                            const r = await readOne(stripped, pad);
+                            seenStripped.push(r.latex);
+                            if (!r.error && (!result || result.error || (result.uncertain && !r.uncertain))) {
+                                result = r; img = stripped; bestIdx = 0; seen = seenStripped;
+                            }
+                            if (!result.error && !result.uncertain) break;
+                        }
+                    }
                 }
                 if (!result.error) break;
             }
