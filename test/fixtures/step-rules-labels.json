@@ -347,7 +347,8 @@
     "Zapisuję część jako ułamek"
   ],
   "^Zapisuję obie strony jako potęgi  → rownosc-poteg": [
-    "Zapisuję obie strony jako potęgi #"
+    "Zapisuję obie strony jako potęgi #",
+    "Zapisuję obie strony jako potęgi v"
   ],
   "^Zapisuję ułamek przy x jako liczbę razy x$ → liczba-przy-x": [
     "Zapisuję ułamek przy v jako liczbę razy v"

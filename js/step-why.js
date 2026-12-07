@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
+        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);

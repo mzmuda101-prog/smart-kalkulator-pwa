@@ -189,9 +189,23 @@
 
     /** @param {string} raw zapis z pola @param {number} [activeSlotIdx] indeks 0-based aktywnego □
      * @param {{at?: boolean}} [opts] at: liście z zakresem w polu (\\htmlData{at=s-e}) @returns {string|null} */
+    // [EN] ułamek okresowy 0,1(6): okres w nawiasie to nie mnożenie (było 0,1·6); liczba podmieniona na znacznik i z powrotem
+    const PERIODIC = /(\d+)[.,](\d*)\((\d+)\)/g, PER_BASE = 876543210;
+    /** @param {string} src @param {(s: string) => (string|null)} fn @returns {string|null} */
+    function withPeriodic(src, fn) {
+        /** @type {string[]} */ const per = [];
+        const s = String(src).replace(PERIODIC, (_m, i, a, p) => { per.push(i + '{,}' + a + '(' + p + ')'); return String(PER_BASE + per.length - 1); });
+        if (!per.length) return fn(s);
+        const sign = /^\s*[−-]\s*/.exec(s), bare = s.replace(/^\s*[−-]\s*/, '').trim();
+        if (per.length === 1 && bare === String(PER_BASE)) return (sign ? '-' : '') + per[0]; // [EN] sama liczba okresowa też ma wzór
+        let out = fn(s);
+        if (out) per.forEach((t, k) => { out = /** @type {string} */ (out).split(String(PER_BASE + k)).join(t); });
+        return out;
+    }
     function exprToLatex(raw, activeSlotIdx, opts) {
         AT = null;
-        try { return toLatex(raw, activeSlotIdx, !!(opts && opts.at)); } finally { AT = null; }
+        const at = !!(opts && opts.at);
+        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; }
     }
     /** @param {string} raw @param {number|undefined} activeSlotIdx @param {boolean} withAt @returns {string|null} */
     function toLatex(raw, activeSlotIdx, withAt) {
@@ -555,7 +569,7 @@
             let glue = false; // [EN] „, aₙ” / „, r” po przecinku to nazwa — zawijanie nie oderwie jej od „= wartość”
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
-                try { t = pieceTex(part, fid || ''); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
+                try { t = withPeriodic(part, (q) => pieceTex(q, fid || '')); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
                 const body = t != null ? t : textTex(part.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟫]/g, ''));
                 // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
                 const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';

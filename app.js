@@ -17438,6 +17438,13 @@
                 { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
                 { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },
                 { expr: 'delta x^2-4x+3', value: 4 },
+                { expr: '0,1(6) na ułamek', value: 1 / 6, tol: 1e-12 }, // etap A: ułamek okresowy
+                { expr: 'XIV na arabskie', value: 14 },
+                { expr: 'odległość (1;2) i (4;6)', value: 5, tol: 1e-12 },
+                { expr: 'rozwiąż e^x=5', value: Math.log(5), tol: 1e-12 },   // etap A: e i ln w równaniach
+                { expr: 'rozwiąż log(x)+log(x-3)=1', value: 5 },
+                { expr: 'schemat Bernoulliego n=5 k=2 p=1/2', value: 5 / 16, tol: 1e-12 },
+                { expr: 'suma 10 wyrazów a_n=2n+1', value: 120 },
                 { expr: 'x^2+1 dla x=3', value: 10 },           // klawisz f(a)
                 { expr: 'pochodna x^3 w x=2', value: 12 },      // klawisz f′(a)
                 { expr: 'pochodna druga x^4 w x=1', value: 12 },

@@ -110,6 +110,10 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = t.replace("{:}", r"\div ")  # „:” w środku to dzielenie (3/5 : 9/10)
     if not t or r"\text" in t:
         raise Skip("słowa")
+    def periodic(m):  # 0{,}1(6) → (16 − 1)/90: ułamek okresowy (okres w nawiasie to nie mnożenie)
+        i, a, p = m.group(1), m.group(2), m.group(3)
+        return "(%d/%d)" % (int(i + a + p) - int(i + a), 10 ** (len(a) + len(p)) - 10 ** len(a))
+    t = re.sub(r"(\d+)\{,\}(\d*)\((\d+)\)", periodic, t)
     t = (t.replace(r"\left", "").replace(r"\right", "").replace("{,}", ".").replace(r"\,", " ").replace(r"\:", " ")
          .replace(r"\operatorname{tg}", r"\tan").replace(r"\operatorname{ctg}", r"\cot")
          .replace(r"\operatorname{arctg}", r"\arctan").replace(r"\tg", r"\tan").replace(r"\ctg", r"\cot").replace(r"\arctg", r"\arctan"))
@@ -353,12 +357,14 @@ def no_real_solution(expr: Expr, var) -> bool:
 def run(data) -> list:
     checked = skipped = 0
     bad, reasons = [], {}
-    for prob in data:
+    for pi_, prob in enumerate(data):
+        if "--trace" in sys.argv:
+            print(f"[{pi_}] {prob['q'][:60]}", flush=True)
         var, ctx = context(prob)
         PARAM_A[0] = prob["title"] == "Pochodna"
-        numbers_only = prob["title"] in ("Równanie", "Równanie trygonometryczne", "Nierówność", "Układ równań")
+        numbers_only = prob["title"] in ("Równanie", "Równanie trygonometryczne", "Nierówność", "Układ równań", "Ułamek okresowy")
         UNKNOWNS[0] = set()
-        sols = answers(prob, var) if prob["title"] in ("Równanie", "Układ równań") else None
+        sols = answers(prob, var) if prob["title"] in ("Równanie", "Układ równań", "Ułamek okresowy") else None
         if sols:
             UNKNOWNS[0] = {str(k) for sol in sols for k in sol}
         # gałąź bez rozwiązań rzeczywistych wolno pominąć tylko w zadaniu, które samo mówi „brak rozwiązań”

@@ -654,5 +654,21 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('AIE: Fibonacci z φ', S.run('ciąg 1; 1; 2; 3; 5').explain.steps.some(x => /φ = \(1 \+ √5\)\/2/.test(x.math)));
     ok('ciąg bez reguły 1; 2; 4; 9 → nie zgaduje', /Jeszcze tego nie/.test(T('ciąg 1; 2; 4; 9') || ''), T('ciąg 1; 2; 4; 9'));
 }
+// [EN] etap A (2026-12-07): każde nowe polecenie daje dokładnie ten wynik
+{
+    const want = {
+        '0,1(6) na ułamek': '1/6', '-0,(6)': '−2/3', '2024 na rzymskie': 'MMXXIV', 'MCMXCIV na arabskie': '1994', 'IIII na arabskie': 'Jeszcze tego nie rozwiążę',
+        '√12 uprość': '2√3', 'x^2-6x+9 rozłóż': '(x − 3)²',
+        'prosta przez (1;2) i (3;6)': 'y = 2x', 'prosta przez (0;1) i (2;0)': 'y = −(1/2)x + 1', 'prosta przez (1, 2) i (1, 5)': 'x = 1',
+        'odległość (0;0) i (2;2)': '2√2', 'środek odcinka (1;2) i (4;-3)': 'S = (5/2, −1/2)',
+        'rozwiąż e^x=1': 'x = 0', 'rozwiąż e^x=-1': 'Brak rozwiązań', 'rozwiąż ln(x)=2': 'x = e²', 'rozwiąż log(x)+log(x-3)=1': 'x = 5',
+        'rozwiąż (1/2)^x>4': 'x ∈ (−∞, −2)', 'rozwiąż 2^x<-1': 'Brak rozwiązań',
+        'rozwiąż x+y+z=6; x-y=0; 2x+z=5': 'Brak rozwiązań', 'rozwiąż x^2+y^2=25; x+y=7': 'x = 3, y = 4 lub x = 4, y = 3',
+        'suma 10 wyrazów a_n=2n+1': '120', 'schemat Bernoulliego n=5 k=2 p=1/2': 'P = 5/16 ≈ 0,3125',
+        'uprość 1/x+1/(x+1)': '(2x + 1)/(x(x + 1)) (dla x ≠ 0, x ≠ −1)', 'uprość 2/x-3/x^2': '(2x − 3)/x² (dla x ≠ 0)',
+        'delta x^2-4x+3': 'Δ = 4', 'dzielniki 36': '1, 2, 3, 4, 6, 9, 12, 18, 36', 'czy 91 jest pierwsza': '91 nie jest liczbą pierwszą, bo 91 = 7 · 13',
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap A: ' + q, text(q) === t, text(q));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

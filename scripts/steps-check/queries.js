@@ -12,6 +12,16 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] klawiatura v1.08.05 i etap A (2026-12-07)
+    'styczna x^2 w x=1', 'styczna 1/x w x=-1', 'pochodna druga x^3', 'pochodna x^3 w x=2', 'delta x^2-4x+3', 'postać kanoniczna x^2-4x+3', 'x^2+1 dla x=3',
+    'dzielniki 36', 'czy 91 jest pierwsza', 'czy 97 jest pierwsza', '0,1(6) na ułamek', '0,(27)', '-0,(6)', '2024 na rzymskie', 'MCMXCIV na arabskie',
+    'rozwiąż e^x=1', 'rozwiąż e^x=5', 'rozwiąż e^(2x-4)=1', 'rozwiąż e^x=-1', 'rozwiąż ln(x)=2', 'rozwiąż ln(2x-1)=0', 'rozwiąż log(x)+log(x-3)=1', 'rozwiąż log_2(x)+log_2(x+2)=3',
+    'rozwiąż x+y+z=6; x-y=0; 2x+z=5', 'rozwiąż x+y+z=6; x-y=0; 2x+z=6', 'rozwiąż x+y+z=6; x-y=0; x+z=4',
+    'rozwiąż x^2+y^2=25; x+y=7', 'rozwiąż y=x^2; y=2x+3', 'rozwiąż xy=6; x+y=5', 'rozwiąż x^2+y^2=1; x+y=5',
+    'uprość 1/x+1/(x+1)', 'uprość x/(x^2-1)+1/(x+1)', 'uprość 1/(x-1)-1/(x+1)', 'uprość 2/x-3/x^2', 'uprość x+1/x', 'uprość 1/(2x)+1/(3x)',
+    'suma 10 wyrazów a_n=2n+1', 'S_5 dla a_n=2^n', 'schemat Bernoulliego n=5 k=2 p=1/2', 'bernoulli n=4 k=1 p=0,2',
+    'rozwiąż 2^x>8', 'rozwiąż (1/2)^x>4', 'rozwiąż 3^(x+1)≤27', 'rozwiąż 2^x<-1', 'rozwiąż 2x≥3',
+    'prosta przez (1;2) i (3;6)', 'prosta przez (0;1) i (2;0)', 'odległość (1;2) i (4;6)', 'odległość (0;0) i (2;2)', 'środek odcinka (1;2) i (4;-3)', '√12 uprość',
     // [EN] wykład AIE (Matematyka, granice ciągów i funkcji) — każdy przykład z wykładu, który apka rozwiązuje
     'lim n→∞ 1/(n^2+7)', 'lim n→∞ -2/(n+sqrt(n+1))', 'lim n→∞ sqrt(3)/(n^3+n^5)', 'lim n→∞ (n+5)/(2n+3)', 'lim n→∞ (sqrt(n+7)-sqrt(n+1))',
     'lim n→∞ (sqrt(n^2+9n)-sqrt(n^2+n))', 'lim n→∞ (1+1/n)^(n+1)', 'lim n→∞ (1+1/n^2)^(n^2)', 'lim n→∞ (1+5/n)^n', 'lim n→∞ (1-π/n)^n',

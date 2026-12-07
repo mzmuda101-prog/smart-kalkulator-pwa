@@ -906,6 +906,96 @@
                 'Skąd nazwa: liczbę pod logarytmem nazywamy jego argumentem, stąd „porównuję argumenty logarytmów”.',
             ],
         },
+        'ulamek-okresowy': {
+            name: 'Ułamek okresowy na zwykły',
+            tex: '0{,}(3)=\\frac{3}{9}=\\frac{1}{3}',
+            why: 'Mnożymy liczbę przez 10, 100, … tak, żeby dwie liczby miały po przecinku ten sam okres. Po odjęciu okres znika i zostaje zwykłe równanie z $x$.',
+            level: 'Szkoła podstawowa: ułamki',
+            more: [
+                'Przykład: $x=0{,}1(6)$. Wtedy $10x=1{,}(6)$ i $100x=16{,}(6)$. Odejmujemy: $90x=15$, więc $x=\\frac{15}{90}=\\frac{1}{6}$.',
+                'Skrót: sam okres zaraz po przecinku daje ułamek z dziewiątkami, np. $0{,}(27)=\\frac{27}{99}=\\frac{3}{11}$.',
+                'Każdy ułamek okresowy to liczba wymierna, czyli da się go zapisać jako ułamek zwykły.',
+            ],
+        },
+        'liczby-rzymskie': {
+            name: 'Liczby rzymskie',
+            tex: 'I=1,\\ V=5,\\ X=10,\\ L=50,\\ C=100,\\ D=500,\\ M=1000',
+            why: 'Wartości znaków dodajemy od lewej. Gdy mniejszy znak stoi przed większym, odejmujemy go: $IV=4$, $IX=9$, $XL=40$, $XC=90$, $CD=400$, $CM=900$.',
+            level: 'Szkoła podstawowa: system rzymski',
+            more: [
+                'Ten sam znak piszemy najwyżej trzy razy z rzędu: $4$ to $IV$, a nie $IIII$.',
+                'Przykład: $2024=1000+1000+10+10+4$, czyli $MMXXIV$.',
+                'Zapisem rzymskim da się podać liczby od 1 do 3999.',
+            ],
+        },
+        'prosta-dwa-punkty': {
+            name: 'Prosta przez dwa punkty',
+            tex: 'a=\\frac{y_{2}-y_{1}}{x_{2}-x_{1}},\\qquad b=y_{1}-a\\,x_{1}',
+            why: 'Prosta $y=ax+b$ rośnie o $a$ na każdą jednostkę w prawo, więc $a$ to przyrost $y$ podzielony przez przyrost $x$. Potem $b$ odczytujemy, wstawiając jeden z punktów.',
+            level: 'Liceum, zakres podstawowy: funkcja liniowa',
+            more: [
+                'Gdy oba punkty mają ten sam $x$, prosta jest pionowa: $x=x_{1}$. Nie jest wtedy wykresem funkcji.',
+                'Sprawdzenie: drugi punkt też musi spełniać równanie prostej.',
+            ],
+        },
+        'odleglosc-punktow': {
+            name: 'Długość odcinka',
+            tex: '|AB|=\\sqrt{(x_{2}-x_{1})^{2}+(y_{2}-y_{1})^{2}}',
+            why: 'Różnice współrzędnych to przyprostokątne trójkąta prostokątnego, a odcinek $AB$ to jego przeciwprostokątna. Liczymy ją z twierdzenia Pitagorasa.',
+            level: 'Liceum, zakres podstawowy: geometria analityczna',
+            more: [
+                'Znak różnicy nie ma znaczenia, bo i tak podnosimy ją do kwadratu.',
+                'Przykład: dla $A=(1,2)$ i $B=(4,6)$ mamy $\\sqrt{3^{2}+4^{2}}=\\sqrt{25}=5$.',
+            ],
+        },
+        'srodek-odcinka': {
+            name: 'Środek odcinka',
+            tex: 'S=\\left(\\frac{x_{1}+x_{2}}{2},\\ \\frac{y_{1}+y_{2}}{2}\\right)',
+            why: 'Środek leży w połowie drogi, więc każda jego współrzędna to średnia współrzędnych końców.',
+            level: 'Liceum, zakres podstawowy: geometria analityczna',
+            more: ['Przykład: dla $A=(1,2)$ i $B=(3,4)$ środek to $S=(2,3)$.'],
+        },
+        'dzielniki-liczby': {
+            name: 'Dzielniki liczby',
+            tex: '36=1\\cdot 36=2\\cdot 18=3\\cdot 12=4\\cdot 9=6\\cdot 6',
+            why: 'Dzielniki chodzą parami: gdy $d$ dzieli $n$, to $\\frac{n}{d}$ też. Wystarczy sprawdzać liczby do $\\sqrt{n}$, a drugą liczbę z pary dostajemy z dzielenia.',
+            level: 'Szkoła podstawowa: podzielność',
+            more: ['Gdy $n$ jest kwadratem, środkowa para ma dwa razy tę samą liczbę ($6\\cdot 6=36$) i liczymy ją raz.'],
+        },
+        'liczba-pierwsza': {
+            name: 'Liczba pierwsza',
+            tex: 'p>1\\ \\text{ma tylko dzielniki}\\ 1\\ \\text{i}\\ p',
+            why: 'Jeśli $n$ ma dzielnik większy od $\\sqrt{n}$, to ma też drugi, mniejszy od $\\sqrt{n}$. Dlatego sprawdzamy dzielenie tylko do $\\sqrt{n}$.',
+            level: 'Szkoła podstawowa: podzielność',
+            more: ['Liczba 1 nie jest pierwsza, bo ma tylko jeden dzielnik.', 'Przykład: $91=7\\cdot 13$, więc 91 nie jest pierwsza, choć na pierwszy rzut oka tak wygląda.'],
+        },
+        'log-iloczynu': {
+            name: 'Logarytm iloczynu',
+            tex: '\\log_{a}x+\\log_{a}y=\\log_{a}(x\\cdot y)',
+            why: 'Logarytm mówi, do jakiej potęgi podnieść podstawę. Przy mnożeniu potęg wykładniki się dodają, więc suma logarytmów to logarytm iloczynu.',
+            level: 'Liceum, zakres podstawowy: logarytmy',
+            more: [
+                'Działa tylko przy tej samej podstawie i dodatnich liczbach pod logarytmami. Dlatego dziedzinę wyznaczamy na początku, a wyniki sprawdzamy na końcu.',
+                'Przykład: $\\log x+\\log(x-3)=\\log\\big(x(x-3)\\big)$.',
+            ],
+        },
+        'potega-dodatnia': {
+            name: 'Potęga liczby dodatniej',
+            tex: 'a^{x}>0\\quad\\text{dla}\\ a>0',
+            why: 'Liczba dodatnia podniesiona do dowolnej potęgi, także ujemnej czy ułamkowej, zostaje dodatnia. Dlatego $a^{x}$ nigdy nie jest równe zeru ani liczbie ujemnej.',
+            level: 'Liceum, zakres podstawowy: funkcja wykładnicza',
+            more: ['Wykres $y=a^{x}$ leży cały nad osią $x$.'],
+        },
+        bernoulli: {
+            name: 'Schemat Bernoulliego',
+            tex: 'P(k)=\\binom{n}{k}\\,p^{k}\\,q^{\\,n-k},\\qquad q=1-p',
+            why: 'Powtarzamy to samo doświadczenie $n$ razy, a sukces za każdym razem ma szansę $p$. Każdy układ $k$ sukcesów ma prawdopodobieństwo $p^{k}q^{n-k}$, a takich układów jest $\\binom{n}{k}$.',
+            level: 'Liceum, zakres rozszerzony: prawdopodobieństwo',
+            more: [
+                'Przykład: 5 rzutów monetą i dokładnie 2 orły: $\\binom{5}{2}\\cdot\\left(\\frac{1}{2}\\right)^{2}\\cdot\\left(\\frac{1}{2}\\right)^{3}=\\frac{10}{32}=\\frac{5}{16}$.',
+                'Próby muszą być niezależne, a szansa sukcesu taka sama w każdej.',
+            ],
+        },
         'czynniki-pierwsze': {
             name: 'Rozkład liczby na czynniki pierwsze',
             tex: '84=2^{2}\\cdot 3\\cdot 7',
@@ -1465,6 +1555,16 @@
         'wspolczynniki-trojmianu': ['funkcje', 'lp', ['współczynniki', 'trójmian kwadratowy', 'a b c', 'wyraz wolny'], 'rozwiąż x^2 - 2x - 1 = 0', 'x₁ = 1 − √2, x₂ = 1 + √2', ['delta', 'wzory-x12', 'wierzcholek']],
         dziedzina: ['rownania', 'lp', ['dziedzina', 'mianownik różny od zera', 'założenia', 'zastrzeżenie'], 'rozwiąż 1/x = 2', 'x = 1/2', ['rownanie-wymierne', 'rownosc-logarytmow', 'rownanie-z-pierwiastkiem', 'sprawdzenie']],
         'rownosc-logarytmow': ['potegi-log', 'lp', ['równanie logarytmiczne', 'równość logarytmów', 'argument logarytmu', 'ta sama podstawa'], 'rozwiąż log_2(x+3) = log_2(2x)', 'x = 3', ['definicja-logarytmu', 'rownosc-poteg', 'dziedzina']],
+        'ulamek-okresowy': ['liczby', 'lp', ['ułamek okresowy', 'okres', 'zamiana na ułamek zwykły'], '0,1(6) na ułamek', '1/6', ['skracanie-ulamka']],
+        'liczby-rzymskie': ['liczby', 'lp', ['liczby rzymskie', 'system rzymski', 'cyfry rzymskie'], '2024 na rzymskie', 'MMXXIV', []],
+        'prosta-dwa-punkty': ['funkcje', 'lp', ['prosta przez dwa punkty', 'równanie prostej', 'współczynnik kierunkowy', 'funkcja liniowa'], 'prosta przez (1;2) i (3;6)', 'y = 2x', ['odleglosc-punktow', 'srodek-odcinka']],
+        'odleglosc-punktow': ['funkcje', 'lp', ['długość odcinka', 'odległość punktów', 'geometria analityczna', 'Pitagoras'], 'odległość (1;2) i (4;6)', '5', ['srodek-odcinka', 'prosta-dwa-punkty', 'pierwiastek-iloczynu']],
+        'srodek-odcinka': ['funkcje', 'lp', ['środek odcinka', 'średnia współrzędnych', 'geometria analityczna'], 'środek odcinka (1;2) i (3;4)', 'S = (2, 3)', ['odleglosc-punktow', 'prosta-dwa-punkty']],
+        'dzielniki-liczby': ['liczby', 'lp', ['dzielniki', 'podzielność', 'pary dzielników'], 'dzielniki 36', '1, 2, 3, 4, 6, 9, 12, 18, 36', ['liczba-pierwsza', 'czynniki-pierwsze', 'nwd-nww']],
+        'liczba-pierwsza': ['liczby', 'lp', ['liczba pierwsza', 'liczba złożona', 'podzielność'], 'czy 91 jest pierwsza', '91 nie jest liczbą pierwszą, bo 91 = 7 · 13', ['dzielniki-liczby', 'czynniki-pierwsze']],
+        'log-iloczynu': ['potegi-log', 'lp', ['logarytm iloczynu', 'suma logarytmów', 'równanie logarytmiczne'], 'rozwiąż log(x)+log(x-3)=1', 'x = 5', ['definicja-logarytmu', 'log-iloraz', 'dziedzina']],
+        'potega-dodatnia': ['potegi-log', 'lp', ['funkcja wykładnicza', 'potęga dodatnia', 'brak rozwiązań'], 'rozwiąż 2^x<-1', 'Brak rozwiązań', ['rownosc-poteg', 'log-iloczynu']],
+        bernoulli: ['ciagi-kombinatoryka', 'lr', ['schemat Bernoulliego', 'prawdopodobieństwo', 'rozkład dwumianowy', 'k sukcesów'], 'schemat Bernoulliego n=5 k=2 p=1/2', 'P = 5/16 ≈ 0,3125', ['symbol-newtona']],
         'czynniki-pierwsze': ['liczby', 'lp', ['czynniki pierwsze', 'liczby pierwsze', 'rozkład liczby', 'dzielniki'], 'rozłóż 84', '2² · 3 · 7', ['nwd-nww']],
         'skladanie-rozkladu': ['wyrazenia', 'lr', ['rozkład wielomianu', 'czynniki', 'wielomian', 'postać iloczynowa'], 'rozłóż x^6 - 64', '(x − 2)(x + 2)(x² − 2x + 4)(x² + 2x + 4)', ['postac-iloczynowa', 'roznica-kwadratow', 'suma-szescianow', 'roznica-szescianow']],
         'granica-najwyzsza-potega': ['granice', 'lr', ['granica w nieskończoności', 'najwyższa potęga', 'wyłączanie najwyższej potęgi', 'iloraz wielomianów', 'skracanie n'], 'lim n→∞ (2n+1)/(6n+5)', '1/3', ['granice-podstawowe', 'wylaczanie-przed-nawias', 'nieoznaczone']],
@@ -1641,6 +1741,46 @@
             prościej: 'Gdy przy $x^{2}$ stoi 1, szukamy dwóch liczb, które dodane dają przeciwność liczby przy $x$, a pomnożone dają wyraz wolny. To są pierwiastki.',
             kiedyWolno: 'Najwygodniej przy całkowitych pierwiastkach. Gdy nic nie pasuje, liczymy deltę.',
             pytania: [['Skąd wiadomo, jakie liczby sprawdzać?', 'Iloczyn musi dać wyraz wolny, więc sprawdzamy jego dzielniki parami i patrzymy, która para ma dobrą sumę.']],
+        },
+        'ulamek-okresowy': {
+            prościej: 'Przesuwamy przecinek tak, żeby dwie liczby miały ten sam ogon po przecinku. Po odjęciu ogon znika.',
+            kiedyWolno: 'Zawsze, gdy rozwinięcie jest okresowe, czyli od pewnego miejsca powtarza się ta sama grupa cyfr.',
+        },
+        'liczby-rzymskie': {
+            prościej: 'Dodajemy wartości znaków. Mniejszy znak przed większym odejmujemy, jak w IV = 5 − 1.',
+            kiedyWolno: 'Dla liczb od 1 do 3999.',
+        },
+        'prosta-dwa-punkty': {
+            prościej: 'Najpierw liczymy, o ile rośnie $y$ na jeden krok w prawo. To jest $a$. Potem wstawiamy punkt i dostajemy $b$.',
+            kiedyWolno: 'Gdy punkty mają różne $x$. Przy tym samym $x$ prosta jest pionowa.',
+        },
+        'odleglosc-punktow': {
+            prościej: 'Rysujemy trójkąt prostokątny z bokami równymi różnicom współrzędnych. Odcinek to jego najdłuższy bok, więc liczymy go z Pitagorasa.',
+            kiedyWolno: 'Zawsze, w układzie współrzędnych z tą samą jednostką na obu osiach.',
+        },
+        'srodek-odcinka': {
+            prościej: 'Każda współrzędna środka to średnia z tych samych współrzędnych końców.',
+            kiedyWolno: 'Zawsze.',
+        },
+        'dzielniki-liczby': {
+            prościej: 'Dzielimy po kolei przez 1, 2, 3… aż do pierwiastka. Każde dzielenie bez reszty daje od razu dwa dzielniki.',
+            kiedyWolno: 'Dla liczb naturalnych.',
+        },
+        'liczba-pierwsza': {
+            prościej: 'Sprawdzamy dzielenie przez liczby do pierwiastka. Jeśli żadna nie dzieli bez reszty, liczba jest pierwsza.',
+            kiedyWolno: 'Dla liczb naturalnych większych od 1.',
+        },
+        'log-iloczynu': {
+            prościej: 'Dwa logarytmy z tą samą podstawą dodane do siebie składamy w jeden logarytm z iloczynu.',
+            kiedyWolno: 'Gdy podstawy są równe, a liczby pod logarytmami dodatnie.',
+        },
+        'potega-dodatnia': {
+            prościej: 'Potęga liczby dodatniej zawsze wychodzi dodatnia, więc nie może się równać liczbie ujemnej ani zeru.',
+            kiedyWolno: 'Gdy podstawa jest dodatnia.',
+        },
+        bernoulli: {
+            prościej: 'Liczymy, na ile sposobów można wybrać próby z sukcesem, i mnożymy przez szansę jednego takiego układu.',
+            kiedyWolno: 'Gdy próby są niezależne i w każdej szansa sukcesu jest taka sama.',
         },
         styczna: {
             prościej: 'Liczymy wysokość wykresu w punkcie, $f(a)$, i jego nachylenie, $f^{\\prime}(a)$. Prosta przez ten punkt z tym nachyleniem to styczna.',
@@ -1855,7 +1995,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
+        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok
