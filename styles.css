@@ -5924,6 +5924,15 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     pointer-events: none;
 }
 .calc-btn-alt--tr { inset-inline-end: 5px; }
+/* pierwiastek na klawiszu: stopień nad lewym ramieniem √, jak na kartce (app.js _fkSetLabel) */
+.fk-root { position: relative; display: inline-block; }
+.fk-root-idx {
+    position: absolute;
+    inset-inline-end: 58%;
+    inset-block-end: 52%;
+    font-size: 0.5em;
+    line-height: 1;
+}
 .calc-btn-alt--tl { inset-inline-start: 5px; }
 
 @media (max-width: 360px) {

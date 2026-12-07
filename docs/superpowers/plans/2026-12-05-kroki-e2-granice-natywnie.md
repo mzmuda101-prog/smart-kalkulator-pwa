@@ -238,3 +238,22 @@ z pierwiastkiem ($\sqrt{7-2x}(\dots)$), wynik nieskończony.
       `rootVal`, `analyzeRootRat`, `rootRatSteps`; jednomian pod pierwiastkiem upraszczany od razu ($\frac{6\sqrt n}{n\sqrt n}=\frac6n$).
 - [x] 2. `simplifySteps`: licznik też liczony; $\frac{1}{2+3}=\frac15$ to krok „Liczymy”, nie „Skracamy”.
 - [x] 3. Bramki: `MIN_NATYWNE` 100 → 113, `MAX_BEZ_LICZB` 354 → 328. Pełne testy, v1.07.90, commit, push, HANDOFF E2f.
+
+---
+
+# E2f — ∛ i ∜ natywnie (2026-12-07, v1.08.00)
+
+## Decyzje E2f (Mateusz, 2026-12-07)
+1. ∞ − ∞ i 0/0 z ∛/∜ w jednym wydaniu (20 zadań).
+2. Zapis jak w podręczniku: $\sqrt[3]{(n^3+8n^2)^2}$, iloczyn środkowy $\sqrt[3]{(\dots)(\dots)}$ — bez potęg ułamkowych.
+3. ∜: domyślnie dwa sprzężenia po kolei ((a + b), potem (√P + √Q)); drugi sposób „Wzór a⁴ − b⁴” (a³ + a²b + ab² + b³).
+
+## Zrobione
+- [x] Wtyczki `n-sprzezenie-34` („Sprzężenie”) i `n-wzor-czwartych` w `js/methods-limits.js` (część „E2f”): jeden silnik
+      rund (`roundsSteps`) dla ∞ − ∞ i 0/0, także zadanie mieszane ∛ / √. Składnik aⁱbʲ (`monoOf`) z ∜(P²) → √P.
+- [x] `evalNum`: ∛ z liczby ujemnej daje liczbę rzeczywistą (wcześniej NaN).
+- [x] Dopytaj: `roznica-czwartych`, pytanie o granice w `roznica-szescianow`.
+- [x] Bramki: `MIN_NATYWNE` 113 → 133, `MAX_BEZ_LICZB` 328 → 304. Klawisze pierwiastków spójne (jedno √ + stopień).
+
+Zostaje (E2g): G13 przy −∞, a + b przy ∛, zagnieżdżone √(n+√n), ilorazy różnic pierwiastków, 1/(√P − √Q),
+mnożnik √(7−2x)(…), „Sprzężenie całości”, G8 t = √(x+c), stała przez ∞, ∞/∞ z ∛ dającym +∞, 1^∞ z pierwiastkami.

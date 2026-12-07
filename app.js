@@ -1930,13 +1930,24 @@
             var raw = pages && pages[tabId] ? pages[tabId][+btn.dataset.fk] : null;
             return raw ? FK.view(raw, calcExpr ? calcExpr.value : '') : null;
         }
+        // [EN] √□, ∛□, ∜□, ⁿ√□: ten sam znak √ i mały stopień w „haczyku” — znaki ∛/∜ z czcionek wyglądały każdy inaczej
+        function _fkSetLabel(el, text) {
+            var m = /^(ⁿ√|[√∛∜])(.*)$/.exec(text);
+            if (!m) { el.textContent = text; return; }
+            var idx = { 'ⁿ√': 'n', '∛': '3', '∜': '4' }[m[1]];
+            var r = document.createElement('span');
+            r.className = 'fk-root';
+            if (idx) { var i = document.createElement('span'); i.className = 'fk-root-idx'; i.textContent = idx; r.appendChild(i); }
+            r.appendChild(document.createTextNode('√'));
+            el.replaceChildren(r, m[2]);
+        }
         function _fkFillKey(b, k) { // [EN] napis, hybrydowy cornerHint (mini-znak albo kropka) i aria
             var FK = window.MATM0_FKEYS;
             b.replaceChildren();
             b.classList.remove('has-alt-dot');
             var lab = document.createElement('span');
             lab.className = 'calc-btn-label';
-            lab.textContent = k.label;
+            _fkSetLabel(lab, k.label);
             b.appendChild(lab);
             var hint = FK.cornerHint(k);
             if (hint.dot) {
@@ -1947,7 +1958,7 @@
                     var s = document.createElement('span');
                     s.className = 'calc-btn-alt calc-btn-alt--' + c;
                     s.setAttribute('aria-hidden', 'true');
-                    s.textContent = hint[c];
+                    _fkSetLabel(s, hint[c]);
                     b.appendChild(s);
                 });
             }
@@ -2272,7 +2283,7 @@
                 pBtn.type = 'button';
                 pBtn.className = 'calc-alt-opt calc-alt-opt--primary no-haptic';
                 pBtn.dataset.alt = 'primary';
-                pBtn.textContent = h.key.label;
+                _fkSetLabel(pBtn, h.key.label);
                 if (h.key.aria) pBtn.setAttribute('aria-label', h.key.aria);
                 pop.appendChild(pBtn);
             }
@@ -2281,7 +2292,7 @@
                 o.type = 'button';
                 o.className = 'calc-alt-opt no-haptic';
                 o.dataset.alt = String(i);
-                o.textContent = a.label;
+                _fkSetLabel(o, a.label);
                 if (a.aria) o.setAttribute('aria-label', a.aria);
                 pop.appendChild(o);
             });

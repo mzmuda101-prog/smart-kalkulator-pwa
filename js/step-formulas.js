@@ -1606,6 +1606,12 @@
         'roznica-szescianow': {
             prościej: 'Różnica sześcianów to nawias z minusem razy „dłuższy” nawias z plusami.',
             kiedyWolno: 'Gdy oba wyrazy są sześcianami, np. $x^{3}$ i $8=2^{3}$.',
+            pytania: [['Po co ten długi nawias w granicy?', 'Różnica pierwiastków trzeciego stopnia razy $a^{2}+ab+b^{2}$ daje $a^{3}-b^{3}$, a sześcian usuwa pierwiastek. W mianowniku zostaje suma, która już nie daje $\\infty-\\infty$.']],
+        },
+        'roznica-czwartych': {
+            prościej: 'Mnożymy przez dobrany nawias, żeby pierwiastek czwartego stopnia trafił do czwartej potęgi i zniknął.',
+            kiedyWolno: 'Zawsze: mnożymy i dzielimy przez ten sam nawias, więc to mnożenie przez 1. Nawias ma same plusy, więc przy dodatnich wyrazach nie jest zerem.',
+            pytania: [['Czy to nie to samo co dwa sprzężenia?', 'Tak: $(a+b)\\left(a^{2}+b^{2}\\right)=a^{3}+a^{2}b+ab^{2}+b^{3}$. Dwa sprzężenia robią to w dwóch krótszych krokach, a ten wzór w jednym.']],
         },
         'suma-szescianow': {
             prościej: 'Suma sześcianów to nawias z plusem razy „dłuższy” nawias, w którym środkowy wyraz ma minus.',

@@ -545,7 +545,13 @@
             case 'neg': return -evalNum(n.a, env);
             case 'mul': return evalNum(n.a, env) * evalNum(n.b, env);
             case 'div': return evalNum(n.a, env) / evalNum(n.b, env);
-            case 'pow': return Math.pow(evalNum(n.a, env), evalNum(n.b, env));
+            case 'pow':
+                var pwb = evalNum(n.a, env), pwe = evalNum(n.b, env);
+                // [EN] ∛(−8) = −2: wykładnik p/q z nieparzystym q ma wartość dla ujemnej podstawy (Math.pow daje NaN)
+                var pwq = pwb >= 0 ? null : n.b.k === 'num' && !n.b.dec ? n.b.v
+                    : n.b.k === 'div' && n.b.a.k === 'num' && n.b.b.k === 'num' && !n.b.a.dec && !n.b.b.dec && n.b.a.v.d === 1n && n.b.b.v.d === 1n && n.b.b.v.n !== 0n ? R(n.b.a.v.n, n.b.b.v.n) : null;
+                if (pwq && pwq.d % 2n === 1n && pwq.d > 1n) return (pwq.n % 2n ? -1 : 1) * Math.pow(-pwb, pwe);
+                return Math.pow(pwb, pwe);
             case 'sqrt': return Math.sqrt(evalNum(n.a, env));
             case 'abs': return Math.abs(evalNum(n.a, env));
             case 'fact':
