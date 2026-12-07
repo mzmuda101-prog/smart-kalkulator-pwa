@@ -191,7 +191,7 @@
             },
             EQ,
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy): funkcje, odwrotne, rzadsze pod przytrzymaniem, wspólny rząd struktury
+        // 5 kolumn × 4 rzędy (20 klawiszy): funkcje, odwrotne, rzadsze pod przytrzymaniem; √ tylko na „+ − × ÷” (2026-12-07)
         trig: [
             { label: 'sin', tpl: 'sin(□)', fresh: true, cls: 'word' },
             { label: 'cos', tpl: 'cos(□)', fresh: true, cls: 'word' },
@@ -204,11 +204,8 @@
             { label: 'arctg', tpl: 'arctg(□)', fresh: true, cls: 'word' },
             { label: 'arcctg', tpl: 'arcctg(□)', fresh: true, cls: 'word' },
             {
-                label: 'rad', ins: ' rad', cls: 'word', aria: 'kąt w radianach',
-                alts: [
-                    { label: '° → rad', tpl: '□° na rad', fresh: true, aria: 'zamień stopnie na radiany' },
-                    { label: 'rad → °', tpl: '□ rad na °', fresh: true, aria: 'zamień radiany na stopnie' },
-                ],
+                label: '′', ins: '′', cls: 'fn', aria: 'minuty kątowe (30°30′)',
+                alts: [{ label: '″', ins: '″', aria: 'sekundy kątowe' }],
             },
 
             {
@@ -231,7 +228,15 @@
             },
             PI, VAR,
 
-            PAREN, FRAC, ROOT, POW, EQ,
+            PAREN, FRAC,
+            {
+                label: 'rad', ins: ' rad', cls: 'word', aria: 'kąt w radianach',
+                alts: [
+                    { label: '° → rad', tpl: '□° na rad', fresh: true, aria: 'zamień stopnie na radiany' },
+                    { label: 'rad → °', tpl: '□ rad na °', fresh: true, aria: 'zamień radiany na stopnie' },
+                ],
+            },
+            POW, EQ,
         ],
         // 5 kolumn × 4 rzędy (20 klawiszy); π, x i dolny rząd w tych samych miejscach co na „sin cos”
         calc: [
@@ -283,7 +288,12 @@
             },
             PI, VAR,
 
-            PAREN, FRAC, ROOT, POW, EQ,
+            PAREN, FRAC,
+            {
+                label: 'eˣ', tpl: 'e^(□)', fresh: true, cls: 'fn', aria: 'e do potęgi',
+                alts: [{ label: 'e', ins: 'e', fresh: true, aria: 'liczba e' }],
+            },
+            POW, EQ,
         ],
     };
 

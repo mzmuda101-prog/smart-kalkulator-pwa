@@ -17432,6 +17432,8 @@
                 { expr: 'arcctg(1)', value: 45, tol: 1e-9 },    // klawisz arcctg (2026-12-07); wartości w (0°, 180°)
                 { expr: 'arcctg(-1)', value: 135, tol: 1e-9 },
                 { expr: 'sec(60)', value: 2, tol: 1e-9 },
+                { expr: 'sin(29°60′)', value: 0.5, tol: 1e-12 },  // klawisz ′: minuty kątowe (30°30′ = 30,5°)
+                { expr: 'tg(44°59′60″)', value: 1, tol: 1e-12 },
                 { expr: 'cosec(30)', value: 2, tol: 1e-9 },     // csc/cosec też w stopniach (wcześniej csc(30) w radianach)
                 { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
                 { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },

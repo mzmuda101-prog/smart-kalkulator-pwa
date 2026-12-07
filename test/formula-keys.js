@@ -140,6 +140,8 @@ const SAMPLE = {
     'wariancja(□; □; □)': ['', ['1', '2', '3'], '', 2 / 3],
     'arcctg(□)': ['', ['1'], '', 45],
     ' rad': ['sin(π/2', [], ')', 1],
+    '′': ['sin(29°60', [], ')', 0.5],
+    '″': ['tg(44°59′60', [], ')', 1],
     '□° na rad': ['', ['180'], '', Math.PI],
     '□ rad na °': ['', ['π/6'], '', 30],
     'tg^2(□)': ['', ['pi/4'], '', 1],
@@ -230,7 +232,7 @@ ok('NWD ma wariant NWW', (byFn('NWD')?.alts || []).map(a => a.label).join(',') =
 ok('średnia ma wariant mediana', (byFn('średnia')?.alts || []).some(a => a.label === 'mediana'), byFn('średnia')?.alts);
 // Bez powtórek: główny klawisz (nie wariant) występuje na jednej karcie; wyjątek to wspólny rząd struktury i „=”
 {
-    const SHARED = new Set(['=', 'x', '(□)', '□/□', '√□', '□ⁿ', 'π']);
+    const SHARED = new Set(['=', 'x', '(□)', '□/□', '□ⁿ', 'π']);
     const seen = {};
     for (const [tab, keys] of Object.entries(K.PAGES)) for (const k of keys) {
         const l = K.view(k, '').label;

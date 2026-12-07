@@ -1994,6 +1994,11 @@
     }
     function resolveTrigDegrees(raw) {
         raw = String(raw);
+        // [EN] 30°30′ i 30°30′36″ (minuty i sekundy kątowe, klawisz ′) → stopnie dziesiętne: 30.5°
+        raw = raw.replace(/(\d+(?:[.,]\d+)?)\s*°\s*(\d+(?:[.,]\d+)?)\s*[′'](?:\s*(\d+(?:[.,]\d+)?)\s*(?:″|''|"))?/g, function (_, d, m, sec) {
+            var n = function (t) { return parseFloat(String(t).replace(',', '.')); };
+            return String(+(n(d) + n(m) / 60 + (sec ? n(sec) / 3600 : 0)).toFixed(12)) + '°';
+        });
         raw = raw.replace(
             /\b(asind|acosd|atand)\s*\(\s*([^()]+?)\s*\)/gi,
             function(_, fn, inner) {
