@@ -237,6 +237,9 @@
     "Przenoszę v na lewo, liczby na prawo",
     "Przenoszę wszystko na lewą stronę"
   ],
+  "^Przenoszę cosinus na prawo$ → przenoszenie": [
+    "Przenoszę cosinus na prawo"
+  ],
   "^Przyrównuję każdy czynnik do zera$ → iloczyn-rowny-zero": [
     "Przyrównuję każdy czynnik do zera"
   ],
@@ -352,6 +355,9 @@
   ],
   "^Zapisuję ułamek przy x jako liczbę razy x$ → liczba-przy-x": [
     "Zapisuję ułamek przy v jako liczbę razy v"
+  ],
+  "^Zastrzegam cos\\(.+\\) ≠ 0$ → tg-iloraz": [
+    "Zastrzegam cos(…) ≠ #"
   ],
   "^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$ → wyrazy-podobne": [
     "Zmienna się skróciła, a zostało zdanie fałszywe",

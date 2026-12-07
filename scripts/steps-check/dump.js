@@ -83,6 +83,11 @@ console.log('sposoby natywne: kroków „=” z modelu:', nativeSteps);
 // Pomijamy warunki i definicje: strzałki, nierówności, słowa, „Δ = 0” (różne litery po stronach znaku =).
 /** @type {Record<string, string>} fragment → dlaczego SymPy go nie sprawdza */
 const SKIP_PROSE = {
+    '\\sin x=\\cos x': 'równanie do rozwiązania (przykład w haśle tg-iloraz), nie tożsamość',
+    '\\sin x=-\\cos x': 'równanie do rozwiązania (przykład w haśle tg-iloraz), nie tożsamość',
+    '\\sin 2x=\\sin x': 'równanie do rozwiązania (przykład w haśle rownosc-sinusow), nie tożsamość',
+    '2x=x': 'przykład błędu „skreślam sinusy” w haśle rownosc-sinusow — celowo fałszywe',
+    '\\cos 3x=\\cos x': 'równanie do rozwiązania (przykład w haśle rownosc-cosinusow), nie tożsamość',
     '(a-b)(a+b)=a\\cdot a+a\\cdot b-b\\cdot a-b\\cdot b': 'tożsamość z literami a, b; parser nie czyta; sprawdzone ręcznie w SymPy',
     'x^{2}+\\frac{b}{a}x=\\left(x+\\frac{b}{2a}\\right)^{2}-\\frac{b^{2}}{4a^{2}}': 'tożsamość z literami a, b; parser nie czyta; sprawdzone ręcznie w SymPy',
     '\\left(1-\\frac{1}{n}\\right)^{n}=\\left[\\left(1+\\frac{1}{-n}\\right)^{-n}\\right]^{-1}': 'tożsamość potęg; sprawdzone ręcznie w SymPy',

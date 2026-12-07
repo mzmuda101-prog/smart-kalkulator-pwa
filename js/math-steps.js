@@ -878,6 +878,142 @@
         steps.push({ label: 'Odpowiedź', math: line(v, p) + '\nk ∈ ℤ' });
         return done(title, text, null, steps);
     }
+    // [EN] łączenie serii (wielokrotności π): x = kπ i x = kπ/2 → x = kπ/2; π/6, 5π/6, 7π/6, 11π/6 + 2kπ → ±π/6 + kπ
+    function modR(x, L) { var t = div(x, L), f = t.n / t.d; if (t.n < 0n && t.n % t.d !== 0n) f -= 1n; return sub(x, mul(R(f), L)); }
+    function mergeSeries(fams) { // [EN] [{b, k}] → krótsza lista albo null
+        if (fams.length < 2) return null;
+        var L = fams.reduce(function (acc, f) { return R(acc.n / gcd(acc.n, f.k.n) * f.k.n, gcd(acc.d, f.k.d)); }, fams[0].k);
+        var U = [], has = function (x) { return U.some(function (u) { return eq(u, x); }); };
+        for (var i = 0; i < fams.length; i++) {
+            var cnt = div(L, fams[i].k);
+            if (!isInt(cnt) || cnt.n > 24n) return null;
+            for (var j = 0n; j < cnt.n; j++) { var r = modR(add(fams[i].b, mul(R(j), fams[i].k)), L); if (!has(r)) U.push(r); }
+        }
+        for (var m = Math.min(U.length, 2); m >= 1; m--) { // [EN] najwyżej połowa okresu: 3 serie co 2π zostają jak w kluczu CKE
+            if (U.length % m) continue;
+            var P = div(L, R(BigInt(m)));
+            if (!U.every(function (u) { return has(modR(add(u, P), L)); })) continue;
+            if (U.length / m >= fams.length) return null;
+            return U.filter(function (u) { return cmp(u, P) < 0; }).map(function (u) {
+                var w = sub(u, P); // [EN] najmniejszy co do wartości bezwzględnej przedstawiciel: −π/6 zamiast 5π/6 przy okresie π
+                return { b: cmp(neg(w), u) < 0 ? w : u, k: P };
+            }).sort(function (a, b) { return cmp(a.b, b.b); });
+        }
+        return null;
+    }
+    function seriesText(v, f) { return v + ' = ' + (isZero(f.b) ? kText(f.k) : piText(f.b) + ' + ' + kText(f.k)); }
+    function parseSeries(t) { // [EN] „π/6 + 2kπ”, „−π/4 + kπ”, „2kπ/3” → {b, k} albo null
+        var m = /^(?:(−)?(\d*)π(?:\/(\d+))? \+ )?(\d*)kπ(?:\/(\d+))?$/.exec(t);
+        if (!m) return null;
+        var b = m[0].indexOf('+') < 0 ? ZERO : R(BigInt((m[1] ? '-' : '') + (m[2] || '1')), BigInt(m[3] || '1'));
+        return { b: b, k: R(BigInt(m[4] || '1'), BigInt(m[5] || '1')) };
+    }
+    // [EN] krok „Łączę serie rozwiązań”, gdy się da; zwraca teksty serii do odpowiedzi
+    function mergedLines(v, fams, steps) {
+        var mg = mergeSeries(fams);
+        if (!mg) return fams.map(function (f) { return seriesText(v, f); });
+        var lines = mg.map(function (f) { return seriesText(v, f); });
+        steps.push({ label: 'Łączę serie rozwiązań', math: fams.map(function (f) { return seriesText(v, f); }).join(' lub ') + '\n' + lines.join(' lub ') + '\nk ∈ ℤ', formula: { id: 'okresowosc' } });
+        return lines;
+    }
+    // [EN] składniki sumy ze znakiem: 2sin(x) − 1 → [{2sin(x), +}, {1, −}]; nawias zostaje jednym składnikiem
+    function signedParts(n, s, out) {
+        if (!n.paren && (n.k === 'add' || n.k === 'sub')) { signedParts(n.a, s, out); signedParts(n.b, n.k === 'sub' ? -s : s, out); }
+        else if (!n.paren && n.k === 'neg') signedParts(n.a, -s, out);
+        else if (!(n.k === 'num' && isZero(n.v))) out.push({ n: n, s: s }); // [EN] „= 0” nie jest składnikiem
+        return out;
+    }
+    function sumNode(parts) { // [EN] z powrotem w drzewo; pusta lista = 0
+        if (!parts.length) return { k: 'num', v: ZERO };
+        return parts.slice(1).reduce(function (acc, p) { return { k: p.s > 0 ? 'add' : 'sub', a: acc, b: p.n }; }, parts[0].s > 0 ? parts[0].n : { k: 'neg', a: parts[0].n });
+    }
+    function trigFactor(n) { // [EN] k · trig(u) ze stałym wymiernym k, albo null
+        var k;
+        try {
+            if (isTrig(n)) return { T: n, k: ONE };
+            if (n.k === 'mul' && isTrig(n.b) && !hasVars(n.a)) return { T: n.b, k: evalExact(n.a, {}) };
+            if (n.k === 'mul' && isTrig(n.a) && !hasVars(n.b)) return { T: n.a, k: evalExact(n.b, {}) };
+            if (n.k === 'div' && isTrig(n.a) && !hasVars(n.b)) { k = evalExact(n.b, {}); return isZero(k) ? null : { T: n.a, k: div(ONE, k) }; }
+        } catch (e) { if (e instanceof NotSupported) return null; throw e; }
+        return null;
+    }
+    function coefText(k, ctx) { return eq(k, ONE) ? '' : eq(k, neg(ONE)) ? '−' : isInt(k) ? fmt(k, ctx) : '(' + fmt(k, ctx) + ')'; }
+    // [EN] a · sin(px) + b = c (szkoła): liczby na prawo, dzielę przez a, dalej sin(px) = liczba z tablicy
+    function solveLinearTrig(lhs, rhs, ctx) {
+        var L = signedParts(lhs, 1, []), P = signedParts(rhs, 1, []);
+        var withT = L.concat(P).filter(function (p) { return hasVars(p.n); });
+        if (withT.length !== 1) return null;
+        var steps = [{ label: 'Równanie', math: show(lhs, ctx) + ' = ' + show(rhs, ctx) }];
+        if (L.indexOf(withT[0]) < 0) { var sw = L; L = P; P = sw; steps.push({ label: 'Zamieniam strony', math: show(rhs, ctx) + ' = ' + show(lhs, ctx) }); }
+        var tf = trigFactor(withT[0].n);
+        if (!tf || isZero(tf.k)) return null;
+        var T = tf.T, k = withT[0].s > 0 ? tf.k : neg(tf.k);
+        if (L.length === 1 && eq(k, ONE)) return null; // [EN] sin(px) = liczba: zwykła ścieżka solveTrig
+        var moved = P.concat(L.filter(function (p) { return p !== withT[0]; }).map(function (p) { return { n: p.n, s: -p.s }; }));
+        var C, exact = null;
+        try { exact = moved.reduce(function (acc, p) { return add(acc, p.s > 0 ? evalExact(p.n, {}) : neg(evalExact(p.n, {}))); }, ZERO); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+        C = exact ? { k: 'num', v: exact } : sumNode(moved);
+        var kT = coefText(k, ctx) + show(T, ctx);
+        if (L.length > 1) steps.push({ label: 'Przenoszę liczby na prawo', math: kT + ' = ' + show(sumNode(moved), ctx) + (exact && show(sumNode(moved), ctx) !== fmt(exact, ctx) ? ' = ' + fmt(exact, ctx) : '') });
+        var val = C, k0 = k;
+        if (!eq(k, ONE)) {
+            if (exact) val = { k: 'num', v: div(exact, k) };
+            else {
+                if (k.n < 0n) { C = C.k === 'neg' ? C.a : { k: 'neg', a: C }; k = neg(k); }
+                val = eq(k, ONE) ? C : C.k === 'neg' ? { k: 'neg', a: { k: 'div', a: C.a, b: { k: 'num', v: k } } } : { k: 'div', a: C, b: { k: 'num', v: k } };
+            }
+            var inv = div(ONE, k0); // [EN] sin(x)/2: mnożę przez 2, a nie dzielę przez 1/2
+            steps.push({ label: isInt(inv) && !isInt(k0) ? 'Mnożę obie strony przez ' + fmt(inv, ctx) : 'Dzielę obie strony przez ' + fmt(k0, ctx), math: show(T, ctx) + ' = ' + show(val, ctx) });
+        }
+        var r = solveTrig(T, val, ctx);
+        return done(r.explain.title, r.text, r.value, steps.concat(r.explain.steps.slice(1)));
+    }
+    // [EN] a·sin(u) + b·cos(u) = 0 → tg(u) = −b/a (szkoła: dzielę przez cos u, bo cos u = 0 nie daje rozwiązania)
+    function solveSinCos(lhs, rhs, ctx) {
+        var all = signedParts(lhs, 1, []).concat(signedParts(rhs, 1, []).map(function (p) { return { n: p.n, s: -p.s }; }));
+        if (all.length !== 2) return null;
+        var fs = all.map(function (p) { var t = trigFactor(p.n); return t && { T: t.T, k: p.s > 0 ? t.k : neg(t.k) }; });
+        if (!fs[0] || !fs[1]) return null;
+        var S = fs[0].T.f === 'sin' ? fs[0] : fs[1].T.f === 'sin' ? fs[1] : null, Cc = S === fs[0] ? fs[1] : fs[0];
+        if (!S || Cc.T.f !== 'cos' || show(S.T.a, {}) !== show(Cc.T.a, {})) return null;
+        var u = plain(S.T.a, ctx), a = S.k, b = neg(Cc.k), sinT = 'sin(' + u + ')', cosT = 'cos(' + u + ')';
+        var steps = [{ label: 'Równanie', math: show(lhs, ctx) + ' = ' + show(rhs, ctx) }];
+        var shaped = coefText(a, ctx) + sinT + ' = ' + coefText(b, ctx) + cosT;
+        if (shaped !== steps[0].math) steps.push({ label: 'Przenoszę cosinus na prawo', math: shaped });
+        steps.push({ label: 'Zastrzegam ' + cosT + ' ≠ 0', math: cosT + ' ≠ 0' });
+        var q = div(b, a), tg = { k: 'fn', f: 'tan', a: S.T.a };
+        steps.push({ label: 'Dzielę obie strony przez ' + (eq(a, ONE) ? '' : coefText(a, ctx)) + cosT,
+            math: '⟦' + sinT + '/' + cosT + '⟧ = ' + fmt(q, ctx) + '\ntg(' + u + ') = ' + fmt(q, ctx), formula: { id: 'tg-iloraz' } });
+        var r = solveTrig(tg, { k: 'num', v: q }, ctx);
+        return done(r.explain.title, r.text, r.value, steps.concat(r.explain.steps.slice(1)));
+    }
+    // [EN] sin(p₁x) = sin(p₂x), cos(p₁x) = cos(p₂x): równość kątów z dokładnością do okresu (i symetrii)
+    function solveSameTrig(lhs, rhs, ctx) {
+        if (!isTrig(lhs) || !isTrig(rhs) || lhs.f !== rhs.f || lhs.f === 'tan') return null;
+        var lin = function (n) { var t = collect(termsOf(n)); return t.length === 1 && Object.keys(t[0].e).length === 1 && t[0].e[Object.keys(t[0].e)[0]] === 1 && isInt(t[0].c) ? { v: Object.keys(t[0].e)[0], p: t[0].c } : null; };
+        var A, B;
+        try { A = lin(lhs.a); B = lin(rhs.a); } catch (e) { if (e instanceof NotSupported) return null; throw e; }
+        if (!A || !B || A.v !== B.v || eq(A.p, B.p)) return null;
+        var v = A.v, uA = plain(lhs.a, ctx), uB = plain(rhs.a, ctx), name = TRIG_NAME[lhs.f], TWO = R(2n);
+        var steps = [{ label: 'Równanie', math: show(lhs, ctx) + ' = ' + show(rhs, ctx) }];
+        // [EN] rodziny: p₁x = s·p₂x + b + 2kπ → x = b/(p₁ − s·p₂) + 2kπ/|p₁ − s·p₂|
+        var fams = lhs.f === 'sin' ? [{ s: 1, b: ZERO, t: uA + ' = ' + uB + ' + 2kπ' }, { s: -1, b: ONE, t: uA + ' = π − ' + uB + ' + 2kπ' }]
+            : [{ s: 1, b: ZERO, t: uA + ' = ' + uB + ' + 2kπ' }, { s: -1, b: ZERO, t: uA + ' = −' + uB + ' + 2kπ' }];
+        steps.push({ label: 'Porównuję kąty', math: fams.map(function (f) { return f.t; }).join(' lub ') + '\nk ∈ ℤ', formula: { id: lhs.f === 'sin' ? 'rownosc-sinusow' : 'rownosc-cosinusow' } });
+        var series = fams.map(function (f) {
+            var d = f.s > 0 ? sub(A.p, B.p) : add(A.p, B.p), ad = d.n < 0n ? neg(d) : d, b = div(f.b, d), k = div(TWO, ad);
+            if (isZero(d)) throw new NotSupported();
+            return { b: b, k: k, rows: (fmt(d, ctx) === '1' ? '' : fmt(d, ctx)) + v + ' = ' + (isZero(f.b) ? '' : piText(f.b) + ' + ') + '2kπ' };
+        });
+        steps.push({ label: 'Wyliczam ' + v, math: series.map(function (s) { return s.rows; }).join(' lub ') + '\n' + series.map(function (s) { return v + ' = ' + (isZero(s.b) ? kText(s.k) : piText(s.b) + ' + ' + kText(s.k)); }).join(' lub ') + '\nk ∈ ℤ' });
+        var fn = lhs.f === 'sin' ? Math.sin : Math.cos;
+        series.forEach(function (s) { // [EN] bezpiecznik: kilka k z każdej serii spełnia równanie
+            for (var k = -2; k <= 2; k++) { var x = (toNum(s.b) + toNum(s.k) * k) * Math.PI; if (Math.abs(fn(toNum(A.p) * x) - fn(toNum(B.p) * x)) > 1e-9) throw new NotSupported(); }
+        });
+        var line = mergedLines(v, series, steps);
+        steps.push({ label: 'Odpowiedź', math: line.join(' lub\n') + '\nk ∈ ℤ' });
+        return done('Równanie trygonometryczne', line.join(' lub ') + ', k ∈ ℤ', null, steps);
+    }
 
     // ── Wartość bezwzględna i równania z pierwiastkiem (plan „jak Photomath”, pkt 5) ──
     function hasKind(n, k) { return !!n && (n.k === k || hasKind(n.a, k) || hasKind(n.b, k)); }
@@ -1427,6 +1563,8 @@
             if (!isFinite(l) || !isFinite(r) || Math.abs(l - r) > 1e-9 * (1 + Math.abs(l) + Math.abs(r))) throw new NotSupported();
         });
         var series = subs.map(function (r) { return r.text.replace(/, k ∈ ℤ$/, ''); });
+        var fams = [].concat.apply([], series.map(function (t) { return t.split(' lub '); })).map(function (t) { return parseSeries(t.replace(/^[a-z] = /, '')); });
+        if (fams.every(Boolean)) series = mergedLines(v, fams, steps);
         steps.push({ label: 'Odpowiedź', math: series.join(' lub\n') + '\nk ∈ ℤ' });
         return done('Równanie trygonometryczne', series.join(' lub ') + ', k ∈ ℤ', null, steps);
     }
@@ -1438,6 +1576,8 @@
         if (hasVarDen(lhs) || hasVarDen(rhs)) return solveRational(lhs, rhs, ctx);
         if (hasExpLog(lhs) || hasExpLog(rhs)) return solveExpLog(lhs, rhs, ctx);
         if (hasKind(lhs, 'abs') || hasKind(rhs, 'abs')) return solveAbs(lhs, rhs, ctx);
+        var trigR = solveSameTrig(lhs, rhs, ctx) || solveSinCos(lhs, rhs, ctx) || solveLinearTrig(lhs, rhs, ctx);
+        if (trigR) return trigR;
         if (isTrig(lhs) || isTrig(rhs)) return solveTrig(lhs, rhs, ctx);
         if (hasVarSqrt(lhs) || hasVarSqrt(rhs)) return solveRadical(lhs, rhs, ctx);
         var steps = [{ label: 'Równanie', math: show(lhs, ctx) + ' = ' + show(rhs, ctx) }];

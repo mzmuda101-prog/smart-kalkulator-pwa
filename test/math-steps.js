@@ -670,5 +670,26 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     };
     for (const [q, t] of Object.entries(want)) ok('etap A: ' + q, text(q) === t, text(q));
 }
+// [EN] etap B v1.08.16: równania trygonometryczne poza „sin(px) = liczba”
+{
+    const want = {
+        'rozwiąż 2sin(x)-1=0': 'x = π/6 + 2kπ lub x = 5π/6 + 2kπ, k ∈ ℤ', 'rozwiąż sin(x)+1=0': 'x = −π/2 + 2kπ, k ∈ ℤ',
+        'rozwiąż 2cos(x)+√3=0': 'x = 5π/6 + 2kπ lub x = −5π/6 + 2kπ, k ∈ ℤ', 'rozwiąż 1=2cos(2x)': 'x = π/6 + kπ lub x = −π/6 + kπ, k ∈ ℤ',
+        'rozwiąż -2sin(x)=√2': 'x = −π/4 + 2kπ lub x = 5π/4 + 2kπ, k ∈ ℤ', 'rozwiąż 3tg(x)-3=0': 'x = π/4 + kπ, k ∈ ℤ',
+        'rozwiąż sin(x)=cos(x)': 'x = π/4 + kπ, k ∈ ℤ', 'rozwiąż sin(x)+cos(x)=0': 'x = −π/4 + kπ, k ∈ ℤ',
+        'rozwiąż sin(2x)=sin(x)': 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', 'rozwiąż cos(3x)=cos(x)': 'x = kπ/2, k ∈ ℤ',
+        'rozwiąż sin(x)^2=1/4': 'x = −π/6 + kπ lub x = π/6 + kπ, k ∈ ℤ', 'rozwiąż cos(x)^2=1': 'x = kπ, k ∈ ℤ',
+        'rozwiąż 2sin(x)^2-sin(x)-1=0': 'x = −π/6 + 2kπ lub x = 7π/6 + 2kπ lub x = π/2 + 2kπ, k ∈ ℤ', // [EN] 3 serie zostają (jak w kluczu)
+        'rozwiąż 2sin(x)=3': 'Brak rozwiązań', 'rozwiąż 2sin(x)-1=x': 'Jeszcze tego nie rozwiążę', 'rozwiąż 2sin(x)=0,3': 'Jeszcze tego nie rozwiążę',
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
+    // [EN] każda seria z odpowiedzi spełnia równanie dla kilku k (klasa: zgubione albo fałszywe serie)
+    const fx = { 'rozwiąż sin(2x)=sin(x)': x => Math.sin(2 * x) - Math.sin(x), 'rozwiąż cos(3x)=cos(x)': x => Math.cos(3 * x) - Math.cos(x), 'rozwiąż sin(x)^2=1/4': x => Math.sin(x) ** 2 - 0.25 };
+    for (const [q, f] of Object.entries(fx)) for (const ser of text(q).replace(/, k ∈ ℤ$/, '').split(' lub ')) {
+        const m = /^x = (?:(−)?(\d*)π(?:\/(\d+))? \+ )?(\d*)kπ(?:\/(\d+))?$/.exec(ser);
+        const b = m && m[0].includes('+') ? (m[1] ? -1 : 1) * (+m[2] || 1) / (+m[3] || 1) : 0, per = m && (+m[4] || 1) / (+m[5] || 1);
+        ok('etap B seria ' + ser + ' spełnia ' + q, !!m && [-2, -1, 0, 1, 2].every(k => Math.abs(f((b + per * k) * Math.PI)) < 1e-9), ser);
+    }
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

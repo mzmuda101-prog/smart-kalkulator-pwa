@@ -252,6 +252,7 @@
         [/^Porządkuję i redukuję wyrazy podobne$/, 'Porządkuję wyrazy: te z niewiadomą razem, liczby razem.'],
         [/^Redukuję wyrazy podobne$/, 'Dodaję wyrazy tego samego rodzaju: niewiadome z niewiadomymi, liczby z liczbami.'],
         [/^Skracam ułamek$/, 'Licznik i mianownik dzielą się przez tę samą liczbę, więc ułamek zapisuję prościej.'],
+        [/^Dzielę obie strony przez (\(.+\)|\d*)cos\(/, 'Dzielę przez cosinus, żeby zamiast dwóch funkcji została jedna: tangens.'],
         [/^Dzielę obie strony przez /, (_s, title) => title === 'Nierówność'
             ? 'Dzielę przez liczbę dodatnią, więc znak nierówności zostaje bez zmian.'
             : 'Przy niewiadomej stoi jeszcze liczba, a po tym kroku niewiadoma zostaje sama i widać wynik.'],
@@ -333,6 +334,10 @@
                 : c.prev && /^⟦sin/.test(c.prev.math) ? 'Sinus jest zerem dla $-\\pi$, $0$, $\\pi$ i tak dalej, czyli co $\\pi$.'
                     : 'Tangens powtarza się co $\\pi$, więc do kąta dodaję dowolną wielokrotność $\\pi$.')
                 : 'Największą i najmniejszą wartość funkcja przyjmuje tylko raz na okres $2\\pi$, więc seria jest jedna.'],
+        [/^Łączę serie rozwiązań$/, 'Kilka serii razem daje równe odstępy, więc zapisuję je krócej jedną albo dwiema seriami o mniejszym okresie.'],
+        [/^Przenoszę cosinus na prawo$/, 'Sinus zostaje po lewej, cosinus po prawej, żeby potem podzielić przez cosinus.'],
+        [/^Zastrzegam cos\(.+\) ≠ 0$/, 'Za chwilę dzielę przez cosinus. Gdy cosinus jest zerem, sinus to 1 albo −1, więc równość nie zachodzi i nic nie ginie.'],
+        [/^Porównuję kąty$/, 'Te same funkcje po obu stronach dają równe wartości tylko dla kątów równych albo symetrycznych, z dokładnością do pełnego obrotu.'],
         [/^Wyliczam \w$/, 'Dzielę każdą serię przez liczbę przy niewiadomej; okres też się dzieli.'],
         [/^Rozkładam na czynniki pierwsze$/, 'Dzielę każdą liczbę przez najmniejsze liczby pierwsze, aż zostanie 1. Wtedy widać, z czego się składa.'],
         [/^Mnożę wspólne czynniki$/, 'Biorę czynniki, które są w każdej liczbie, tyle razy, ile występują najmniej. Ich iloczyn dzieli wszystkie liczby.'],

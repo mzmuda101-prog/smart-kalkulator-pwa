@@ -600,6 +600,35 @@
                 'Przycisk „Spróbuj” pokaże wszystkie rozwiązania, także $\\frac{5\\pi}{6}$ i serie z $k$. Skąd się biorą, wyjaśnia hasło o okresowości.',
             ],
         },
+        'tg-iloraz': {
+            name: 'Tangens jako iloraz sinusa przez cosinus',
+            tex: '\\operatorname{tg}x=\\frac{\\sin x}{\\cos x},\\quad \\cos x\\neq 0',
+            why: 'Równanie $\\sin x=\\cos x$ ma dwie różne funkcje. Po podzieleniu obu stron przez $\\cos x$ zostaje jedna: $\\operatorname{tg}x=1$, a to już odczytujemy z tablicy.',
+            level: 'Liceum, zakres podstawowy: trygonometria; równania: rozszerzenie',
+            more: [
+                'Dzielić wolno tylko przez liczbę różną od zera, więc najpierw sprawdzamy, czy $\\cos x=0$ nie daje rozwiązania. Gdy $\\cos x=0$, to $\\sin x=1$ albo $\\sin x=-1$, więc lewa strona nie jest zerem i równość nie zachodzi. Przy dzieleniu nic nie gubimy.',
+                'Przykład: $\\sin x+\\cos x=0$. Przenosimy cosinus: $\\sin x=-\\cos x$, dzielimy: $\\operatorname{tg}x=-1$, więc $x=-\\frac{\\pi}{4}+k\\pi$.',
+            ],
+        },
+        'rownosc-sinusow': {
+            name: 'Kiedy dwa sinusy są równe',
+            tex: '\\sin\\alpha=\\sin\\beta \\iff \\alpha=\\beta+2k\\pi \\ \\lor\\ \\alpha=\\pi-\\beta+2k\\pi',
+            why: 'Sinus to wysokość punktu na okręgu jednostkowym. Tę samą wysokość mają tylko dwa kąty w jednym okresie: $\\beta$ i $\\pi-\\beta$. Reszta to te same kąty przesunięte o pełne obroty $2k\\pi$.',
+            level: 'Liceum, zakres rozszerzony: równania trygonometryczne',
+            more: [
+                'Przykład: $\\sin 2x=\\sin x$. Pierwsza możliwość: $2x=x+2k\\pi$, czyli $x=2k\\pi$. Druga: $2x=\\pi-x+2k\\pi$, czyli $3x=\\pi+2k\\pi$ i $x=\\frac{\\pi}{3}+\\frac{2k\\pi}{3}$.',
+                'Nie wolno skreślić sinusa po obu stronach i napisać $2x=x$: zgubilibyśmy prawie wszystkie rozwiązania.',
+            ],
+        },
+        'rownosc-cosinusow': {
+            name: 'Kiedy dwa cosinusy są równe',
+            tex: '\\cos\\alpha=\\cos\\beta \\iff \\alpha=\\beta+2k\\pi \\ \\lor\\ \\alpha=-\\beta+2k\\pi',
+            why: 'Cosinus to odległość punktu na okręgu jednostkowym w poziomie. Ten sam cosinus mają kąty $\\beta$ i $-\\beta$, symetryczne względem osi poziomej, oraz te same kąty przesunięte o pełne obroty $2k\\pi$.',
+            level: 'Liceum, zakres rozszerzony: równania trygonometryczne',
+            more: [
+                'Przykład: $\\cos 3x=\\cos x$. Pierwsza możliwość: $3x=x+2k\\pi$, czyli $x=k\\pi$. Druga: $3x=-x+2k\\pi$, czyli $x=\\frac{k\\pi}{2}$. Pierwsza seria mieści się w drugiej, więc odpowiedź to $x=\\frac{k\\pi}{2}$.',
+            ],
+        },
         okresowosc: {
             name: 'Okresowość: wszystkie rozwiązania równania trygonometrycznego',
             tex: '\\sin(x+2\\pi)=\\sin x,\\quad\\operatorname{tg}(x+\\pi)=\\operatorname{tg}x',
@@ -1526,6 +1555,9 @@
         'uklad-przeciwne': ['rownania', 'lp', ['układ równań', 'przeciwne współczynniki', 'metoda dodawania', 'dodawanie stronami'], 'rozwiąż 2x + y = 7, x - y = 2', 'x = 3, y = 1', ['uklad-podstawianie']],
         'wartosc-bezwzgledna': ['rownania', 'lp', ['wartość bezwzględna', 'moduł', 'odległość na osi'], 'rozwiąż |x-2| < 3', 'x ∈ (−1, 5)', ['pierwiastek-z-kwadratu', 'nierownosc-kwadratowa']],
         'wartosci-trygonometryczne': ['trygonometria', 'lp', ['sinus', 'cosinus', 'tangens', 'wartości z tablicy', 'kąty 30 45 60'], 'rozwiąż sin(x) = 1/2', 'x = π/6 + 2kπ lub x = 5π/6 + 2kπ, k ∈ ℤ', ['okresowosc', 'sin-kwadrat']],
+        'tg-iloraz': ['trygonometria', 'lp', ['tangens', 'sinus przez cosinus', 'sin x = cos x', 'dzielenie przez cosinus'], 'rozwiąż sin(x) = cos(x)', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne', 'okresowosc']],
+        'rownosc-sinusow': ['trygonometria', 'lr', ['równe sinusy', 'sin a = sin b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż sin(2x) = sin(x)', 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', ['rownosc-cosinusow', 'okresowosc']],
+        'rownosc-cosinusow': ['trygonometria', 'lr', ['równe cosinusy', 'cos a = cos b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż cos(3x) = cos(x)', 'x = kπ/2, k ∈ ℤ', ['rownosc-sinusow', 'okresowosc']],
         okresowosc: ['trygonometria', 'lp', ['okres', 'okresowość', 'k całkowite', 'seria rozwiązań', 'równanie trygonometryczne'], 'rozwiąż tg(x) = 1', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne']],
         'wezyk': ['rownania', 'lr', ['wężyk', 'siatka znaków', 'nierówność wielomianowa', 'krotność'], 'rozwiąż (x-1)(x-2)(x+3) > 0', 'x ∈ (−3, 1) ∪ (2, +∞)', ['nierownosc-kwadratowa', 'schemat-hornera', 'postac-iloczynowa']],
         gauss: ['rownania', 'lr', ['metoda Gaussa', 'układ trzech równań', 'układ schodkowy', 'eliminacja'], 'rozwiąż x + y + z = 6, x - y + z = 2, x + y - z = 0', 'x = 1, y = 2, z = 3', ['uklad-przeciwne', 'cramer']],
@@ -1741,6 +1773,18 @@
             prościej: 'Gdy przy $x^{2}$ stoi 1, szukamy dwóch liczb, które dodane dają przeciwność liczby przy $x$, a pomnożone dają wyraz wolny. To są pierwiastki.',
             kiedyWolno: 'Najwygodniej przy całkowitych pierwiastkach. Gdy nic nie pasuje, liczymy deltę.',
             pytania: [['Skąd wiadomo, jakie liczby sprawdzać?', 'Iloczyn musi dać wyraz wolny, więc sprawdzamy jego dzielniki parami i patrzymy, która para ma dobrą sumę.']],
+        },
+        'tg-iloraz': {
+            prościej: 'Dzielę obie strony przez cosinus, żeby została jedna funkcja: tangens.',
+            kiedyWolno: 'Gdy cosinus nie jest zerem. W $\\sin x=\\cos x$ zero cosinusa i tak nie daje rozwiązania, więc nic nie ginie.',
+        },
+        'rownosc-sinusow': {
+            prościej: 'Dwa kąty mają ten sam sinus, gdy są równe albo dopełniają się do $\\pi$, z dokładnością do pełnych obrotów.',
+            kiedyWolno: 'Zawsze, gdy po obu stronach stoi sinus. Nie wolno po prostu skreślić sinusów.',
+        },
+        'rownosc-cosinusow': {
+            prościej: 'Dwa kąty mają ten sam cosinus, gdy są równe albo przeciwne, z dokładnością do pełnych obrotów.',
+            kiedyWolno: 'Zawsze, gdy po obu stronach stoi cosinus.',
         },
         'ulamek-okresowy': {
             prościej: 'Przesuwamy przecinek tak, żeby dwie liczby miały ten sam ogon po przecinku. Po odjęciu ogon znika.',
@@ -1981,6 +2025,9 @@
         { re: /^Kwadrat nie może być ujemny$/, id: 'pierwiastkowanie-obu-stron' },
         { re: /^Porządkuję równania$/, id: 'przenoszenie' },
         { re: /^Wyliczam [a-z]$/, id: 'okresowosc' },
+        { re: /^Łączę serie rozwiązań$/, id: 'okresowosc' },
+        { re: /^Przenoszę cosinus na prawo$/, id: 'przenoszenie' },
+        { re: /^Zastrzegam cos\(.+\) ≠ 0$/, id: 'tg-iloraz' },
         { re: /^Zapisuję ułamek przy x jako liczbę razy x$/, id: 'liczba-przy-x' },
         { re: /^Kombinacje \(symbol Newtona\)$/, id: 'symbol-newtona' },
         { re: /^Wariacje bez powtórzeń$/, id: 'wariacje' },
