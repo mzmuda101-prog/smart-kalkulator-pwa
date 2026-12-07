@@ -99,7 +99,7 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await toggle(page).click();
 
   // 1–2 krótkie warianty → mini-napisy w rogach; 3+ lub dłuższe → czysta kropka .has-alt-dot (bez „⋯”)
-  await expect(key(page, '(□)').locator('.calc-btn-alt--tl')).toHaveText('|x|');
+  await expect(key(page, '(□)').locator('.calc-btn-alt--tl')).toHaveCount(0); // |□| tylko na „f(x) log” (bez powtórek)
   await expect(key(page, '(□)').locator('.calc-btn-alt--tr')).toHaveText('()');
   await expect(key(page, '(□)')).not.toHaveClass(/has-alt-dot/);
   await expect(key(page, '×').locator('.calc-btn-alt--tr')).toHaveText('n!');
@@ -122,7 +122,7 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
   await expect(page.locator('.calc-alt-pop .calc-alt-opt').first()).toHaveText('√□');
-  const cube = await page.locator('.calc-alt-opt', { hasText: '∛□' }).boundingBox();
+  const cube = await page.locator('.calc-alt-pop .calc-alt-opt').nth(1).boundingBox(); // ∛ rysowany jako √ z małym stopniem (bez znaku ∛)
   await page.mouse.move(cube.x + cube.width / 2, cube.y + cube.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('∛(□)');
@@ -454,7 +454,7 @@ test('nierówność >, indeks dolny □_□ i ciąg aₙ= na klawiaturze Wzory',
   await util(page, 'ac').click();
   await setField(page, 'a', 1, 1);
   await tab(page, 'fn').click();
-  await key(page, '□_□').click();
+  await key(page, '□□').click(); // [EN] drugie pole rysowane osobno (.fk-sub), napis to „□□”
   await expect(page.locator('#calcExpr')).toHaveValue('a_□');
 
   // Wzór ciągu aₙ= na karcie calc → zmienna przełącza się na n, wynik a₁..a₅

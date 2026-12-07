@@ -182,6 +182,7 @@ function checkKey(k, where) {
 if (K.PAGES) {
     for (const [name, keys] of Object.entries(K.PAGES)) {
         for (const k of keys) {
+            if (k.gap) continue;
             checkKey(k, name + '/' + k.label);
             for (const a of K.view(k, '').alts || []) checkKey(a, name + '/' + k.label + '→' + a.label);
         }
@@ -193,14 +194,14 @@ const byBasic = (l) => K.PAGES && K.PAGES.basic && K.PAGES.basic.find((k) => k.l
 const byCalc = (l) => K.PAGES && K.PAGES.calc && K.PAGES.calc.find((k) => k.label === l);
 const byFn = (l) => K.PAGES && K.PAGES.fn && K.PAGES.fn.find((k) => k.label === l);
 
-ok('cornerHint (□) → { tl: "|x|", tr: "()" } bez dot', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tl: '|x|', tr: '()' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
+ok('cornerHint (□) → { tr: "()" } (|□| tylko na „f(x) log”)', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tr: '()' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
 ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×'))) === JSON.stringify({ tr: 'n!' }), byBasic('×') && K.cornerHint(byBasic('×')));
 ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
 ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
 ok('cornerHint lim x→0 → { tl: "0⁺", tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→0'))) === JSON.stringify({ tl: '0⁺', tr: '0⁻' }), byCalc('lim x→0') && K.cornerHint(byCalc('lim x→0')));
 ok('cornerHint lim x→□ → { tl: "□⁺", tr: "□⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→□'))) === JSON.stringify({ tl: '□⁺', tr: '□⁻' }), byCalc('lim x→□') && K.cornerHint(byCalc('lim x→□')));
 ok('cornerHint > → { dot: true }', JSON.stringify(K.cornerHint(byBasic('>'))) === JSON.stringify({ dot: true }), byBasic('>') && K.cornerHint(byBasic('>')));
-ok('cornerHint a=b → { tl: ";", tr: "{" }', JSON.stringify(K.cornerHint(byFn('a=b'))) === JSON.stringify({ tl: ';', tr: '{' }), byFn('a=b') && K.cornerHint(byFn('a=b')));
+ok('cornerHint układ → { tr: ";" }', JSON.stringify(K.cornerHint(byFn('układ'))) === JSON.stringify({ tr: ';' }), byFn('układ') && K.cornerHint(byFn('układ')));
 ok('abs(x-2)=5 liczy się w silniku', val('abs(x-2)=5') === 'x₁ = −3, x₂ = 7', val('abs(x-2)=5'));
 ok('abs(x-2)≤3 liczy się w silniku', val('abs(x-2)≤3') === 'x ∈ ⟨−1, 5⟩', val('abs(x-2)≤3'));
 // Indeks dolny □_□ (smart: 'sub') na karcie fn i aₙ= na karcie calc
@@ -230,16 +231,24 @@ ok('rozwiąż ma warianty uprość/rozłóż', (byFn('rozwiąż')?.alts || []).m
 ok('Δ ma warianty wierzchołek/kanoniczna', (byFn('Δ')?.alts || []).map(a => a.label).join(',') === 'wierzchołek,kanoniczna', byFn('Δ')?.alts);
 ok('NWD ma wariant NWW', (byFn('NWD')?.alts || []).map(a => a.label).join(',') === 'NWW', byFn('NWD')?.alts);
 ok('średnia ma wariant mediana', (byFn('średnia')?.alts || []).some(a => a.label === 'mediana'), byFn('średnia')?.alts);
-// Bez powtórek: główny klawisz (nie wariant) występuje na jednej karcie; wyjątek to wspólny rząd struktury i „=”
+// Bez powtórek (2026-12-07, wzór: Photomath): każde wstawienie — klawisz i wariant spod przytrzymania — jest w jednym
+// miejscu całej klawiatury. Porównuję to, co klawisz robi (tpl/ins/act/smart/zmienna), a nie napis na nim.
 {
-    const SHARED = new Set(['=', 'x', '(□)', '□/□', '□ⁿ', 'π']);
+    const what = (k) => k.var ? 'zmienna' : k.tpl != null ? 'tpl:' + k.tpl : k.ins != null ? 'ins:' + k.ins.trim() : k.act != null ? 'act:' + k.act : k.smart ? 'smart:' + k.smart : null;
     const seen = {};
     for (const [tab, keys] of Object.entries(K.PAGES)) for (const k of keys) {
-        const l = K.view(k, '').label;
-        if (SHARED.has(l)) continue;
-        ok('klawisz „' + l + '” tylko na jednej karcie (' + tab + (seen[l] ? ', ' + seen[l] : '') + ')', !seen[l]);
-        seen[l] = tab;
+        if (k.gap) continue;
+        for (const [x, where] of [[k, tab + '/' + k.label]].concat((k.alts || []).map((a) => [a, tab + '/' + k.label + '→' + a.label]))) {
+            const w = what(x);
+            ok('„' + where + '” robi coś (' + w + ')', !!w);
+            if (w === 'act:=' && x === k) continue; // [EN] „=” liczy; wstawienie znaku = to osobna rzecz (ins:=)
+            ok('„' + where + '” jedyne miejsce dla ' + w + (seen[w] ? ' (już: ' + seen[w] + ')' : ''), !seen[w]);
+            seen[w] = seen[w] || where;
+        }
     }
+    // [EN] ta sama funkcja innym zapisem też jest powtórką
+    for (const [a, b] of [['tpl:1/(□)', 'ins:^(-1)'], ['tpl:e^(□)', 'tpl:exp(□)'], ['tpl:abs(□)', 'tpl:|□|']]) ok('nie ma naraz ' + a + ' i ' + b, !(seen[a] && seen[b]));
+    for (const id of ['trig', 'calc', 'fn']) ok('karta ' + id + ' bez x, π, nawiasów i ułamka (są na „+ − × ÷”)', !K.PAGES[id].some((k) => k.var || ['(□)', '□/□', '□ⁿ', 'π'].includes(k.label)));
 }
 ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ')));
 ok('f′ ma wariant f′ po t', (byCalc('f′')?.alts || []).some(a => a.tpl === 'pochodna □ po □'), byCalc('f′')?.alts);

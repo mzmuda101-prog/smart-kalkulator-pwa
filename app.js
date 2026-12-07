@@ -2154,6 +2154,13 @@
                 pg.dataset.kbPage = t.id;
                 var keys = FK.PAGES[t.id] || [];
                 keys.forEach(function(raw, i) {
+                    if (raw.gap) { // [EN] puste pole siatki: nie klawisz, nic nie robi
+                        var g = document.createElement('span');
+                        g.className = 'calc-kb-gap';
+                        g.setAttribute('aria-hidden', 'true');
+                        pg.appendChild(g);
+                        return;
+                    }
                     var k = FK.view(raw, exprVal);
                     var b = document.createElement('button');
                     b.type = 'button';

@@ -9,7 +9,7 @@
     const SLOT = '\u25A1'; // □
 
     /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean,
-     *   cls?: string, aria?: string, var?: boolean, hint?: string, focus?: boolean,
+     *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean,
      *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string }> }} Key */
 
     /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
@@ -44,11 +44,13 @@
     const VARS = ['x', 'n', 'y', 'z', 't', 'k', 'a', 'b'];
     /** @type {Key} */
     const VAR = { label: 'x', var: true, fresh: true, cls: 'fn', aria: 'zmienna' };
+    /** puste pole siatki (jak w Photomacie): miejsce na kolejne polecenia, bez powtórek z innych kart
+     * @type {Key} */
+    const GAP = { label: '', gap: true };
     /** @type {Key} */
     const PAREN = {
         label: '(□)', tpl: '(□)', fresh: true, cls: 'fn', aria: 'nawiasy z polem',
         alts: [
-            { label: '|□|', hint: '|x|', tpl: 'abs(□)', fresh: true, aria: 'wartość bezwzględna' },
             { label: '()', smart: 'paren', fresh: true, aria: 'inteligentny nawias (otwórz lub zamknij)' },
         ],
     };
@@ -58,7 +60,6 @@
         alts: [
             { label: '□²', ins: '^2', aria: 'do kwadratu' },
             { label: '□³', ins: '^3', aria: 'do sześcianu' },
-            { label: '□⁻¹', ins: '^(-1)', aria: 'odwrotność' },
             { label: 'e^□', tpl: 'e^(□)', fresh: true, aria: 'e do potęgi' },
         ],
     };
@@ -129,11 +130,8 @@
                 ],
             },
             {
-                label: 'a=b', ins: '=', cls: 'word', aria: 'znak równania',
-                alts: [
-                    { label: ';', ins: '; ', aria: 'średnik (kolejne równanie układu)' },
-                    { label: 'układ', hint: '{', tpl: '□=□; □=□', fresh: true, aria: 'układ dwóch równań' },
-                ],
+                label: 'układ', tpl: '□=□; □=□', fresh: true, cls: 'word', aria: 'układ dwóch równań',
+                alts: [{ label: ';', ins: '; ', aria: 'średnik (kolejne równanie układu)' }],
             },
             { label: 'f(x)=0', tpl: 'miejsca zerowe □', fresh: true, cls: 'word', aria: 'miejsca zerowe funkcji' },
             { label: 'f(a)', tpl: '□ dla x=□', fresh: true, cls: 'word', aria: 'wartość wyrażenia dla podanego x' },
@@ -189,9 +187,9 @@
                     { label: 'DEC', tpl: '□ na dec', fresh: true, aria: 'zamień na system dziesiętny' },
                 ],
             },
-            EQ,
+            GAP,
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy): funkcje, odwrotne, rzadsze pod przytrzymaniem; √ tylko na „+ − × ÷” (2026-12-07)
+        // 5 kolumn × 4 rzędy (20 pól): każda funkcja osobnym klawiszem; x, π, nawiasy i „=” tylko na „+ − × ÷” (2026-12-07)
         trig: [
             { label: 'sin', tpl: 'sin(□)', fresh: true, cls: 'word' },
             { label: 'cos', tpl: 'cos(□)', fresh: true, cls: 'word' },
@@ -208,27 +206,15 @@
                 alts: [{ label: '″', ins: '″', aria: 'sekundy kątowe' }],
             },
 
-            {
-                label: 'sin²', tpl: 'sin^2(□)', fresh: true, cls: 'word', aria: 'sinus kwadrat',
-                alts: [
-                    { label: 'cos²', tpl: 'cos^2(□)', fresh: true, aria: 'cosinus kwadrat' },
-                    { label: 'tg²', tpl: 'tg^2(□)', fresh: true, aria: 'tangens kwadrat' },
-                ],
-            },
-            {
-                label: 'sinh', tpl: 'sinh(□)', fresh: true, cls: 'word', aria: 'sinus hiperboliczny',
-                alts: [
-                    { label: 'cosh', tpl: 'cosh(□)', fresh: true, aria: 'cosinus hiperboliczny' },
-                    { label: 'tanh', tpl: 'tanh(□)', fresh: true, aria: 'tangens hiperboliczny' },
-                ],
-            },
-            {
-                label: 'sec', tpl: 'sec(□)', fresh: true, cls: 'word', aria: 'secans',
-                alts: [{ label: 'cosec', tpl: 'cosec(□)', fresh: true, aria: 'cosecans' }],
-            },
-            PI, VAR,
+            { label: 'sin²', tpl: 'sin^2(□)', fresh: true, cls: 'word', aria: 'sinus kwadrat' },
+            { label: 'cos²', tpl: 'cos^2(□)', fresh: true, cls: 'word', aria: 'cosinus kwadrat' },
+            { label: 'tg²', tpl: 'tg^2(□)', fresh: true, cls: 'word', aria: 'tangens kwadrat' },
+            { label: 'sec', tpl: 'sec(□)', fresh: true, cls: 'word', aria: 'secans' },
+            { label: 'cosec', tpl: 'cosec(□)', fresh: true, cls: 'word', aria: 'cosecans' },
 
-            PAREN, FRAC,
+            { label: 'sinh', tpl: 'sinh(□)', fresh: true, cls: 'word', aria: 'sinus hiperboliczny' },
+            { label: 'cosh', tpl: 'cosh(□)', fresh: true, cls: 'word', aria: 'cosinus hiperboliczny' },
+            { label: 'tanh', tpl: 'tanh(□)', fresh: true, cls: 'word', aria: 'tangens hiperboliczny' },
             {
                 label: 'rad', ins: ' rad', cls: 'word', aria: 'kąt w radianach',
                 alts: [
@@ -236,9 +222,9 @@
                     { label: 'rad → °', tpl: '□ rad na °', fresh: true, aria: 'zamień radiany na stopnie' },
                 ],
             },
-            POW, EQ,
+            GAP,
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy); π, x i dolny rząd w tych samych miejscach co na „sin cos”
+        // 5 kolumn × 4 rzędy (20 pól); bez x, π i nawiasów — są na „+ − × ÷” (jak w Photomacie, 2026-12-07)
         calc: [
             { label: 'lim n→∞', tpl: 'lim n→∞ □', fresh: true, cls: 'word', aria: 'granica n dążącego do nieskończoności' },
             {
@@ -263,18 +249,16 @@
 
             {
                 label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
-                alts: [
-                    { label: 'f″', tpl: 'pochodna druga □', fresh: true, aria: 'druga pochodna' },
-                    { label: 'f′(a)', tpl: 'pochodna □ w x=□', fresh: true, aria: 'pochodna w punkcie' },
-                    { label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' },
-                ],
+                alts: [{ label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' }],
             },
+            { label: 'f″', tpl: 'pochodna druga □', fresh: true, cls: 'fn', aria: 'druga pochodna' },
+            { label: 'f′(a)', tpl: 'pochodna □ w x=□', fresh: true, cls: 'fn', aria: 'pochodna w punkcie' },
+            { label: 'styczna', tpl: 'styczna □ w x=□', fresh: true, cls: 'word', aria: 'równanie stycznej do wykresu w punkcie' },
+            { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
+
             { label: '∫', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },
             { label: '∫ₐᵇ', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b' },
             { label: 'dx', ins: ' dx', cls: 'word', aria: 'd x na końcu całki' },
-            { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
-
-            { label: 'styczna', tpl: 'styczna □ w x=□', fresh: true, cls: 'word', aria: 'równanie stycznej do wykresu w punkcie' },
             {
                 label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma',
                 alts: [{ label: 'Σ 1..n', hint: '1…n', tpl: 'Σ(k=1..n) □', fresh: true, aria: 'suma symboliczna od 1 do n' }],
@@ -286,14 +270,8 @@
                     { label: 'ciąg', tpl: 'ciąg □; □; □; □', fresh: true, aria: 'rozpoznaj ciąg z podanych wyrazów' },
                 ],
             },
-            PI, VAR,
 
-            PAREN, FRAC,
-            {
-                label: 'eˣ', tpl: 'e^(□)', fresh: true, cls: 'fn', aria: 'e do potęgi',
-                alts: [{ label: 'e', ins: 'e', fresh: true, aria: 'liczba e' }],
-            },
-            POW, EQ,
+            GAP, GAP, GAP, GAP, GAP,
         ],
     };
 
