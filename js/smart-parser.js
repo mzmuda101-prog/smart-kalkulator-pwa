@@ -2007,7 +2007,7 @@
                 return core + '(' + inner.trim().replace(/,/g, '.') + '*pi/180)';
             });
         raw = raw.replace(
-            /\b(arcsin|arccos|arctan|arctg|asin|acos|atan|sin|cos|tan|tg|ctg|cot)(\s*(?:\^\s*\d+|[²³]))?\s*\(\s*([^()]+?)\s*\)/gi,
+            /\b(arcsin|arccos|arctan|arctg|arcctg|arccot|asin|acos|atan|acot|sin|cos|tan|tg|ctg|cot|sec|csc|cosec)(\s*(?:\^\s*\d+|[²³]))?\s*\(\s*([^()]+?)\s*\)/gi,
             function(match, fn, pw, inner) {
                 fn += pw || ''; // sin^2(30), cos²(60): potęga zostaje przy nazwie
                 var inv = /^a/i.test(fn);

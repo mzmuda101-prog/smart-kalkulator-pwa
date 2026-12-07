@@ -118,6 +118,9 @@
         // rozwiązania krok po kroku (js/math-steps.js)
         'rozwiąż 2x + 3 = 7', 'rozwiąż x^2 - 5x + 6 = 0', 'uprość (x + 1)^2', 'rozłóż x^2 - 4', 'kroki 1/2 + 1/3',
         'pochodna x^3 * sin(x)', 'całka x * e^x', 'całka x^2 od 0 do 1',
+        'pochodna druga x^4', 'pochodna x^3 w x=2', 'styczna x^2 w x=1', 'miejsca zerowe x^2 - 4', 'x^2 + 1 dla x=3',
+        'delta x^2 - 4x + 3', 'postać kanoniczna x^2 - 4x + 3', 'dzielniki 36', 'czy 97 jest pierwsza',
+        'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', 'wariancja(1; 2; 3)', 'arcctg(1)', 'sec(60)',
         // parytet z Raycast 2.12 (v1.04.85)
         '15% napiwku od 80 zł', '23% vat w 123 zł', '25% rabatu od 60 zł na 3 osoby', '15% mniej od 813',
         'ile dni do końca miesiąca', 'ile godzin do końca dnia', 'dni od marca', 'tydzień 44 2026',

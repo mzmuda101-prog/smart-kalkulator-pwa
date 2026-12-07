@@ -17,7 +17,8 @@ function ok(name, cond, got) {
 const val = (q) => {
     try {
         const r = api.evalCalcExpression(q);
-        return r ? (typeof r.value === 'number' && isFinite(r.value) ? r.value : r.text) : null;
+        // [EN] 255 na bin: wynik to napis 0b…, nie sama liczba
+        return r ? (typeof r.value === 'number' && isFinite(r.value) && !/^0[bx]/i.test(r.text || '') ? r.value : r.text) : null;
     } catch (e) {
         return 'ERR ' + e.message;
     }
@@ -125,6 +126,28 @@ const SAMPLE = {
     'a_n=□': ['', ['2n+1'], '', 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11'],
     'a_n': ['', [], '=2n+1', 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11'],
     'C(□; □)': ['', ['5', '2'], '', 10],
+    // 2026-12-07: nowe klawisze w miejsce powtórek
+    'miejsca zerowe □': ['', ['x^2-4'], '', 'x₁ = −2, x₂ = 2'],
+    '□ dla x=□': ['', ['2x+1', '3'], '', 7],
+    'delta □': ['', ['x^2-4x+3'], '', 4],
+    'postać kanoniczna □': ['', ['x^2-4x+3'], '', 'f(x) = (x − 2)² − 1'],
+    'dzielniki □': ['', ['12'], '', '1, 2, 3, 4, 6, 12'],
+    'czy □ jest pierwsza': ['', ['97'], '', '97 jest liczbą pierwszą'],
+    '□ na bin': ['', ['255'], '', '0b11111111'],
+    '□ na hex': ['', ['255'], '', '0xFF'],
+    '□ na dec': ['', ['0xff'], '', 255],
+    'odchylenie(□; □; □)': ['', ['1', '2', '3'], '', Math.sqrt(2 / 3)],
+    'wariancja(□; □; □)': ['', ['1', '2', '3'], '', 2 / 3],
+    'arcctg(□)': ['', ['1'], '', 45],
+    ' rad': ['sin(π/2', [], ')', 1],
+    '□° na rad': ['', ['180'], '', Math.PI],
+    '□ rad na °': ['', ['π/6'], '', 30],
+    'tg^2(□)': ['', ['pi/4'], '', 1],
+    'sec(□)': ['', ['60'], '', 2],
+    'cosec(□)': ['', ['30'], '', 2],
+    'pochodna druga □': ['', ['x^3'], '', 'f″(x) = 6x'],
+    'pochodna □ w x=□': ['', ['x^3', '2'], '', 12],
+    'styczna □ w x=□': ['', ['x^2', '1'], '', 'y = 2x − 1'],
     'V(□; □)': ['', ['5', '2'], '', 20],
     'P(□)': ['', ['5'], '', 120],
     'Σ(k=□..□) □': ['', ['1', '5', 'k^2'], '', 55],
@@ -201,9 +224,21 @@ ok('⌫ na pustym ciąg □; □; □; □ usuwa szablon', K.smartBackspace('ci�
 ok('incompleteHint Σ(k=□..□) □ → sum', /sum|granic/i.test(K.incompleteHint('Σ(k=□..□) □') || ''), K.incompleteHint('Σ(k=□..□) □'));
 ok('incompleteHint ciąg □; □; □; □ → ciąg', /ciąg|wyraz/i.test(K.incompleteHint('ciąg □; □; □; □') || ''), K.incompleteHint('ciąg □; □; □; □'));
 // Nowe warianty klawiatury: rozwiąż/uprość/rozłóż/wierzchołek, mod→NWD/NWW, min→mediana, Σ→1..n, f′→po t
-ok('rozwiąż ma warianty uprość/rozłóż/wierzchołek', (byFn('rozwiąż')?.alts || []).map(a => a.label).join(',') === 'uprość,rozłóż,wierzchołek', byFn('rozwiąż')?.alts);
-ok('mod ma warianty NWD/NWW', (byFn('mod')?.alts || []).map(a => a.label).join(',') === 'NWD,NWW', byFn('mod')?.alts);
-ok('min ma wariant mediana', (byFn('min')?.alts || []).some(a => a.label === 'mediana'), byFn('min')?.alts);
+ok('rozwiąż ma warianty uprość/rozłóż', (byFn('rozwiąż')?.alts || []).map(a => a.label).join(',') === 'uprość,rozłóż', byFn('rozwiąż')?.alts);
+ok('Δ ma warianty wierzchołek/kanoniczna', (byFn('Δ')?.alts || []).map(a => a.label).join(',') === 'wierzchołek,kanoniczna', byFn('Δ')?.alts);
+ok('NWD ma wariant NWW', (byFn('NWD')?.alts || []).map(a => a.label).join(',') === 'NWW', byFn('NWD')?.alts);
+ok('średnia ma wariant mediana', (byFn('średnia')?.alts || []).some(a => a.label === 'mediana'), byFn('średnia')?.alts);
+// Bez powtórek: główny klawisz (nie wariant) występuje na jednej karcie; wyjątek to wspólny rząd struktury i „=”
+{
+    const SHARED = new Set(['=', 'x', '(□)', '□/□', '√□', '□ⁿ', 'π']);
+    const seen = {};
+    for (const [tab, keys] of Object.entries(K.PAGES)) for (const k of keys) {
+        const l = K.view(k, '').label;
+        if (SHARED.has(l)) continue;
+        ok('klawisz „' + l + '” tylko na jednej karcie (' + tab + (seen[l] ? ', ' + seen[l] : '') + ')', !seen[l]);
+        seen[l] = tab;
+    }
+}
 ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ')));
 ok('f′ ma wariant f′ po t', (byCalc('f′')?.alts || []).some(a => a.tpl === 'pochodna □ po □'), byCalc('f′')?.alts);
 for (const t of ['uprość □', 'rozłóż □', 'wierzchołek □', 'nwd(□; □)', 'nww(□; □)', 'mediana(□; □; □)', 'Σ(k=1..n) □', 'pochodna □ po □']) {

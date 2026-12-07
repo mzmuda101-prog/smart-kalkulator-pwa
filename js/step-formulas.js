@@ -319,6 +319,17 @@
                 'Stała przy potędze zostaje: $\\left(5x^{2}\\right)^{\\prime}=5\\cdot 2x=10x$.',
             ],
         },
+        styczna: {
+            name: 'Styczna do wykresu',
+            tex: 'y=f^{\\prime}(a)\\,(x-a)+f(a)',
+            why: 'Styczna przechodzi przez punkt $(a,\\,f(a))$ i ma nachylenie równe pochodnej w tym punkcie, czyli $f^{\\prime}(a)$.',
+            level: 'Liceum, zakres rozszerzony: rachunek różniczkowy',
+            more: [
+                'Pochodna w punkcie to współczynnik kierunkowy stycznej: mówi, jak stromo wykres idzie w górę lub w dół właśnie tam.',
+                'To zwykła prosta $y=m(x-a)+b$ przez punkt $(a,b)$, gdzie $m=f^{\\prime}(a)$ i $b=f(a)$. Po wymnożeniu dostajemy postać $y=mx+c$.',
+                'Gdy $f^{\\prime}(a)=0$, styczna jest pozioma, np. w wierzchołku paraboli.',
+            ],
+        },
         'pochodna-iloczynu': {
             name: 'Pochodna iloczynu',
             tex: '(u\\cdot v)^{\\prime}=u^{\\prime}\\cdot v+u\\cdot v^{\\prime}',
@@ -1399,6 +1410,7 @@
         'postac-iloczynowa': ['funkcje', 'lp', ['postać iloczynowa', 'rozkład trójmianu', 'funkcja kwadratowa', 'miejsca zerowe'], 'rozłóż x^2 - 5x + 6', '(x − 2)(x − 3)', ['delta', 'wzory-x12', 'wierzcholek']],
         'kwadrat-sumy': ['wyrazenia', 'lp', ['kwadrat sumy', 'wzory skróconego mnożenia', 'nawias do kwadratu'], 'kroki (x+3)^2', 'x² + 6x + 9', ['roznica-kwadratow', 'wzor-x0', 'kwadrat-roznicy']],
         'kwadrat-roznicy': ['wyrazenia', 'lp', ['kwadrat różnicy', 'wzory skróconego mnożenia', 'nawias do kwadratu', 'rozkład na czynniki'], 'rozłóż x^2 - 6x + 9', '(x − 3)²', ['kwadrat-sumy', 'roznica-kwadratow', 'wzor-x0']],
+        styczna: ['pochodne', 'lr', ['styczna', 'równanie stycznej', 'pochodna w punkcie', 'nachylenie'], 'styczna x^2 w x=1', 'y = 2x − 1', ['pochodna-potegi', 'tablica-pochodnych']],
         'pochodna-potegi': ['pochodne', 'lr', ['pochodna potęgi', 'pochodna x do n', 'różniczkowanie'], 'pochodna 5x^3', 'f′(x) = 15x²', ['tablica-pochodnych', 'pochodna-iloczynu', 'calka-potegi']],
         'pochodna-iloczynu': ['pochodne', 'lr', ['pochodna iloczynu', 'iloczyn funkcji', 'różniczkowanie'], 'pochodna x^2*e^x', 'f′(x) = 2x · e^x + x² · e^x', ['pochodna-ilorazu', 'pochodna-potegi', 'przez-czesci']],
         'pochodna-ilorazu': ['pochodne', 'lr', ['pochodna ilorazu', 'pochodna ułamka', 'różniczkowanie'], 'pochodna x/(x+1)', 'f′(x) = 1/(x + 1)²', ['pochodna-iloczynu', 'pochodna-potegi']],
@@ -1630,6 +1642,10 @@
             kiedyWolno: 'Najwygodniej przy całkowitych pierwiastkach. Gdy nic nie pasuje, liczymy deltę.',
             pytania: [['Skąd wiadomo, jakie liczby sprawdzać?', 'Iloczyn musi dać wyraz wolny, więc sprawdzamy jego dzielniki parami i patrzymy, która para ma dobrą sumę.']],
         },
+        styczna: {
+            prościej: 'Liczymy wysokość wykresu w punkcie, $f(a)$, i jego nachylenie, $f^{\\prime}(a)$. Prosta przez ten punkt z tym nachyleniem to styczna.',
+            kiedyWolno: 'Gdy funkcja ma pochodną w punkcie $a$. W ostrym zgięciu, jak $|x|$ w zerze, stycznej nie ma.',
+        },
         delta: {
             prościej: 'Z delty liczymy pierwiastki trójmianu, a z pierwiastków jego postać iloczynową.',
             kiedyWolno: 'Zawsze dla trójmianu kwadratowego. Rozkład na nawiasy z liczbami wymiernymi wychodzi, gdy delta jest kwadratem liczby.',
@@ -1839,7 +1855,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
+        /^(Wynik|Odpowiedź|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

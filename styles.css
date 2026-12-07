@@ -5933,6 +5933,13 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     font-size: 0.5em;
     line-height: 1;
 }
+/* indeks dolny na klawiszu (□_□, log_□): drugie pole mniejsze i niżej, jak w zeszycie */
+.fk-sub {
+    font-size: 0.72em;
+    vertical-align: -0.35em;
+    line-height: 1;
+    margin-inline-start: 0.04em;
+}
 .calc-btn-alt--tl { inset-inline-start: 5px; }
 
 @media (max-width: 360px) {

@@ -111,46 +111,21 @@
             POW, VAR, D('1'), D('2'), D('3'), OP('−', 'minus'),
             PI, { label: '%', act: '%', cls: 'fn', aria: 'procent' }, D('0'), { label: ',', act: '.', cls: 'number', aria: 'przecinek dziesiętny' }, EQ, OP('+', 'plus'),
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy)
+        // 5 kolumn × 4 rzędy (20 klawiszy). Bez powtórek z karty „+ − × ÷” (2026-12-07): potęgi, e, ∛, n!, mod
+        // są tam pod przytrzymaniem; |□| zostaje, bo tu jest jego temat (równania i funkcje z modułem)
         fn: [
-            { label: '|□|', tpl: 'abs(□)', fresh: true, cls: 'fn', aria: 'wartość bezwzględna' },
             { label: 'log₁₀', tpl: 'log(□)', fresh: true, cls: 'word', aria: 'logarytm dziesiętny' },
             { label: 'log₂', tpl: 'log_2(□)', fresh: true, cls: 'word', aria: 'logarytm o podstawie 2' },
             { label: 'log_□', tpl: 'log_□(□)', fresh: true, cls: 'word', aria: 'logarytm o własnej podstawie' },
             { label: 'ln', tpl: 'ln(□)', fresh: true, cls: 'word', aria: 'logarytm naturalny' },
-
-            { label: 'e', ins: 'e', fresh: true, cls: 'fn', aria: 'liczba e' },
-            { label: 'e^□', tpl: 'e^(□)', fresh: true, cls: 'fn', aria: 'e do potęgi' },
-            POW,
-            { label: 'ⁿ√□', tpl: '(□)^(1/(□))', fresh: true, cls: 'fn', aria: 'pierwiastek n-tego stopnia' },
-            { label: 'n!', ins: '!', cls: 'fn', aria: 'silnia' },
-
-            { label: '∛□', tpl: '∛(□)', fresh: true, cls: 'fn', aria: 'pierwiastek trzeciego stopnia',
-                alts: [{ label: '∜□', tpl: '∜(□)', fresh: true, aria: 'pierwiastek czwartego stopnia' }] },
             { label: '□_□', smart: 'sub', fresh: true, cls: 'fn', aria: 'indeks dolny',
                 alts: [{ label: 'a₁', ins: 'a_1', fresh: true, aria: 'pierwszy wyraz ciągu a 1' }] },
-            { label: '□³', ins: '^3', cls: 'fn', aria: 'do sześcianu' },
-            {
-                label: 'C(n;k)', tpl: 'C(□; □)', fresh: true, cls: 'word', aria: 'symbol Newtona (kombinacje)',
-                alts: [
-                    { label: 'V(n;k)', tpl: 'V(□; □)', fresh: true, aria: 'wariacje bez powtórzeń' },
-                    { label: 'P(n)', tpl: 'P(□)', fresh: true, aria: 'permutacje' },
-                ],
-            },
-            {
-                label: 'mod', ins: ' mod ', cls: 'word', aria: 'reszta z dzielenia',
-                alts: [
-                    { label: 'NWD', tpl: 'nwd(□; □)', fresh: true, aria: 'największy wspólny dzielnik' },
-                    { label: 'NWW', tpl: 'nww(□; □)', fresh: true, aria: 'najmniejsza wspólna wielokrotność' },
-                ],
-            },
 
             {
                 label: 'rozwiąż', tpl: 'rozwiąż □', fresh: true, cls: 'word', aria: 'rozwiąż równanie',
                 alts: [
                     { label: 'uprość', tpl: 'uprość □', fresh: true, aria: 'uprość wyrażenie' },
                     { label: 'rozłóż', tpl: 'rozłóż □', fresh: true, aria: 'rozłóż na czynniki' },
-                    { label: 'wierzchołek', tpl: 'wierzchołek □', fresh: true, aria: 'wierzchołek paraboli' },
                 ],
             },
             {
@@ -160,13 +135,40 @@
                     { label: 'układ', hint: '{', tpl: '□=□; □=□', fresh: true, aria: 'układ dwóch równań' },
                 ],
             },
+            { label: 'f(x)=0', tpl: 'miejsca zerowe □', fresh: true, cls: 'word', aria: 'miejsca zerowe funkcji' },
+            { label: 'f(a)', tpl: '□ dla x=□', fresh: true, cls: 'word', aria: 'wartość wyrażenia dla podanego x' },
+            {
+                label: 'Δ', tpl: 'delta □', fresh: true, cls: 'fn', aria: 'delta trójmianu kwadratowego',
+                alts: [
+                    { label: 'wierzchołek', tpl: 'wierzchołek □', fresh: true, aria: 'wierzchołek paraboli' },
+                    { label: 'kanoniczna', tpl: 'postać kanoniczna □', fresh: true, aria: 'postać kanoniczna funkcji kwadratowej' },
+                ],
+            },
+
+            {
+                label: 'C(n;k)', tpl: 'C(□; □)', fresh: true, cls: 'word', aria: 'symbol Newtona (kombinacje)',
+                alts: [
+                    { label: 'V(n;k)', tpl: 'V(□; □)', fresh: true, aria: 'wariacje bez powtórzeń' },
+                    { label: 'P(n)', tpl: 'P(□)', fresh: true, aria: 'permutacje' },
+                ],
+            },
+            {
+                label: 'NWD', tpl: 'nwd(□; □)', fresh: true, cls: 'word', aria: 'największy wspólny dzielnik',
+                alts: [{ label: 'NWW', tpl: 'nww(□; □)', fresh: true, aria: 'najmniejsza wspólna wielokrotność' }],
+            },
             {
                 label: 'min', tpl: 'min(□; □)', fresh: true, cls: 'word', aria: 'minimum',
                 alts: [
                     { label: 'max', tpl: 'max(□; □)', fresh: true, aria: 'maksimum' },
-                    { label: 'średnia', tpl: 'avg(□; □)', fresh: true, aria: 'średnia arytmetyczna' },
                     { label: 'suma', tpl: 'sum(□; □)', fresh: true, aria: 'suma' },
+                ],
+            },
+            {
+                label: 'średnia', tpl: 'avg(□; □)', fresh: true, cls: 'word', aria: 'średnia arytmetyczna',
+                alts: [
                     { label: 'mediana', tpl: 'mediana(□; □; □)', fresh: true, aria: 'mediana' },
+                    { label: 'odchylenie', hint: 'σ', tpl: 'odchylenie(□; □; □)', fresh: true, aria: 'odchylenie standardowe' },
+                    { label: 'wariancja', hint: 'σ²', tpl: 'wariancja(□; □; □)', fresh: true, aria: 'wariancja' },
                 ],
             },
             {
@@ -176,9 +178,20 @@
                     { label: 'ceil', tpl: 'ceil(□)', fresh: true, aria: 'sufit (zaokrąglij w górę)' },
                 ],
             },
+
+            { label: '|□|', tpl: 'abs(□)', fresh: true, cls: 'fn', aria: 'wartość bezwzględna' },
+            { label: 'dzielniki', tpl: 'dzielniki □', fresh: true, cls: 'word', aria: 'dzielniki liczby' },
+            { label: 'pierwsza', tpl: 'czy □ jest pierwsza', fresh: true, cls: 'word', aria: 'czy liczba jest pierwsza' },
+            {
+                label: 'BIN', tpl: '□ na bin', fresh: true, cls: 'word', aria: 'zamień na system dwójkowy',
+                alts: [
+                    { label: 'HEX', tpl: '□ na hex', fresh: true, aria: 'zamień na system szesnastkowy' },
+                    { label: 'DEC', tpl: '□ na dec', fresh: true, aria: 'zamień na system dziesiętny' },
+                ],
+            },
             EQ,
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy)
+        // 5 kolumn × 4 rzędy (20 klawiszy): funkcje, odwrotne, rzadsze pod przytrzymaniem, wspólny rząd struktury
         trig: [
             { label: 'sin', tpl: 'sin(□)', fresh: true, cls: 'word' },
             { label: 'cos', tpl: 'cos(□)', fresh: true, cls: 'word' },
@@ -189,18 +202,38 @@
             { label: 'arcsin', tpl: 'arcsin(□)', fresh: true, cls: 'word' },
             { label: 'arccos', tpl: 'arccos(□)', fresh: true, cls: 'word' },
             { label: 'arctg', tpl: 'arctg(□)', fresh: true, cls: 'word' },
-            { label: 'sin²', tpl: 'sin^2(□)', fresh: true, cls: 'word', aria: 'sinus kwadrat' },
-            { label: 'cos²', tpl: 'cos^2(□)', fresh: true, cls: 'word', aria: 'cosinus kwadrat' },
+            { label: 'arcctg', tpl: 'arcctg(□)', fresh: true, cls: 'word' },
+            {
+                label: 'rad', ins: ' rad', cls: 'word', aria: 'kąt w radianach',
+                alts: [
+                    { label: '° → rad', tpl: '□° na rad', fresh: true, aria: 'zamień stopnie na radiany' },
+                    { label: 'rad → °', tpl: '□ rad na °', fresh: true, aria: 'zamień radiany na stopnie' },
+                ],
+            },
 
-            { label: 'sinh', tpl: 'sinh(□)', fresh: true, cls: 'word' },
-            { label: 'cosh', tpl: 'cosh(□)', fresh: true, cls: 'word' },
-            { label: 'tanh', tpl: 'tanh(□)', fresh: true, cls: 'word' },
-            PI,
-            { label: 'e', ins: 'e', fresh: true, cls: 'fn', aria: 'liczba e' },
+            {
+                label: 'sin²', tpl: 'sin^2(□)', fresh: true, cls: 'word', aria: 'sinus kwadrat',
+                alts: [
+                    { label: 'cos²', tpl: 'cos^2(□)', fresh: true, aria: 'cosinus kwadrat' },
+                    { label: 'tg²', tpl: 'tg^2(□)', fresh: true, aria: 'tangens kwadrat' },
+                ],
+            },
+            {
+                label: 'sinh', tpl: 'sinh(□)', fresh: true, cls: 'word', aria: 'sinus hiperboliczny',
+                alts: [
+                    { label: 'cosh', tpl: 'cosh(□)', fresh: true, aria: 'cosinus hiperboliczny' },
+                    { label: 'tanh', tpl: 'tanh(□)', fresh: true, aria: 'tangens hiperboliczny' },
+                ],
+            },
+            {
+                label: 'sec', tpl: 'sec(□)', fresh: true, cls: 'word', aria: 'secans',
+                alts: [{ label: 'cosec', tpl: 'cosec(□)', fresh: true, aria: 'cosecans' }],
+            },
+            PI, VAR,
 
-            VAR, PAREN, FRAC, ROOT, EQ,
+            PAREN, FRAC, ROOT, POW, EQ,
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy)
+        // 5 kolumn × 4 rzędy (20 klawiszy); π, x i dolny rząd w tych samych miejscach co na „sin cos”
         calc: [
             { label: 'lim n→∞', tpl: 'lim n→∞ □', fresh: true, cls: 'word', aria: 'granica n dążącego do nieskończoności' },
             {
@@ -225,23 +258,22 @@
 
             {
                 label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
-                alts: [{ label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' }],
+                alts: [
+                    { label: 'f″', tpl: 'pochodna druga □', fresh: true, aria: 'druga pochodna' },
+                    { label: 'f′(a)', tpl: 'pochodna □ w x=□', fresh: true, aria: 'pochodna w punkcie' },
+                    { label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' },
+                ],
             },
             { label: '∫', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },
             { label: '∫ₐᵇ', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b' },
             { label: 'dx', ins: ' dx', cls: 'word', aria: 'd x na końcu całki' },
             { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
 
-            VAR,
+            { label: 'styczna', tpl: 'styczna □ w x=□', fresh: true, cls: 'word', aria: 'równanie stycznej do wykresu w punkcie' },
             {
                 label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma',
                 alts: [{ label: 'Σ 1..n', hint: '1…n', tpl: 'Σ(k=1..n) □', fresh: true, aria: 'suma symboliczna od 1 do n' }],
             },
-            { label: 'ln', tpl: 'ln(□)', fresh: true, cls: 'word', aria: 'logarytm naturalny' },
-            FRAC,
-            ROOT,
-
-            PAREN,
             {
                 label: 'aₙ=', tpl: 'a_n=□', fresh: true, cls: 'fn', aria: 'wzór ogólny ciągu',
                 alts: [
@@ -249,7 +281,9 @@
                     { label: 'ciąg', tpl: 'ciąg □; □; □; □', fresh: true, aria: 'rozpoznaj ciąg z podanych wyrazów' },
                 ],
             },
-            POW, PI, EQ,
+            PI, VAR,
+
+            PAREN, FRAC, ROOT, POW, EQ,
         ],
     };
 
@@ -390,14 +424,24 @@
         /log_□\(□\)/g,
         /□_□/g,
         /_□/g,
-        /(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek) □/g,
+        /pochodna □ w x=□/g,
+        /styczna □ w x=□/g,
+        /□ dla x=□/g,
+        /czy □ jest pierwsza/g,
+        /□° na rad/g,
+        /□ rad na °/g,
+        /□ na (?:bin|hex|dec)/g,
+        /postać kanoniczna □/g,
+        /miejsca zerowe □/g,
+        /pochodna druga □/g,
+        /(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki) □/g,
         /e\^\(□\)/g,
         /1\/\(□\)/g,
         /\(□\)\//g,
         /\/\(□\)/g,
         /\^\(□\)/g,
         // [EN] tylko prawdziwe nazwy funkcji z klawiszy — „458(□)”, „2n(□)” to mnożenie, nie funkcja (nagranie 2026-12-02)
-        /(?:(?:arcsin|arccos|arctg|sinh|cosh|tanh|sin|cos|ctg|tg|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|sum|mediana|nwd|nww)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
+        /(?:(?:arcsin|arccos|arcctg|arctg|sinh|cosh|tanh|sin|cos|ctg|tg|cosec|sec|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
         /\(□\)/g,
     ];
 
@@ -411,7 +455,8 @@
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
         if (before.endsWith('_') && !after.startsWith('(')) return true;
-        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|\bod|\bdo|\bpo)\s+$/.test(before)) return true;
+        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo)\s+$/.test(before)) return true;
+        if (/\bx=$/.test(before)) return true;
         if (/\d\s+$/.test(before) && after.startsWith('/')) return true;
         return false;
     }
@@ -482,6 +527,7 @@
             if (/□_/.test(s)) return 'Wpisz literę przed indeksem';
             if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
+            if (/(?:\bw|\bdla) x=□\s*$/.test(s) && s.indexOf('□') === s.length - 1) return 'Wpisz punkt x';
             if (/pochodna\b.*\bpo\s+□/.test(s)) return 'Wpisz zmienną różniczkowania';
             if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';
             if (/^ciąg\b/i.test(s)) return 'Wpisz kolejne wyrazy ciągu';
@@ -492,10 +538,10 @@
         }
         if (/(?:^|\s)lim\s+[a-z]\s*→\S*\s*$/.test(s)) return 'Wpisz wyrażenie pod granicą';
         if (/(?:\/|\^)\(\s*$/.test(s)) return 'Dokończ wyrażenie w nawiasie';
-        if (/(?:sqrt|∛|∜|sin|cos|tg|ctg|arcsin|arccos|arctg|sinh|cosh|tanh|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|sum|mediana|nwd|nww)\(\s*$/.test(s)) {
+        if (/(?:sqrt|∛|∜|sin|cos|tg|ctg|sec|cosec|arcsin|arccos|arctg|arcctg|sinh|cosh|tanh|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|sum|mediana|odchylenie|wariancja|nwd|nww)\(\s*$/.test(s)) {
             return 'Uzupełnij argument w nawiasie';
         }
-        if (/^(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek)$/.test(s)) return 'Dokończ wyrażenie';
+        if (/^(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna)$/.test(s)) return 'Dokończ wyrażenie';
         return null;
     }
 

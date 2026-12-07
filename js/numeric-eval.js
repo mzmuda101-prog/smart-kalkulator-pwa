@@ -96,7 +96,7 @@
             .replace(/^y\s*=/i, '');
     }
 
-    var _FN_NAMES = ['srednia', 'mediana', 'median', 'logb', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sqrt', 'floor', 'round', 'suma', 'mean',
+    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'asin', 'acos', 'atan', 'acot', 'sec', 'sinh', 'cosh', 'tanh', 'sqrt', 'floor', 'round', 'suma', 'mean',
         'ceil', 'sin', 'cos', 'tan', 'cot', 'csc', 'abs', 'log', 'exp', 'sum', 'min', 'max', 'avg', 'ln'];
     function insertImplicitMultiplication(expr) {
         // [EN] nazwy funkcji chowamy przed regułą — inaczej „max(” = „ma·x·(”, „exp(” = „e·xp(”
@@ -119,7 +119,7 @@
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
         // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), |x|, mod — przed mnożeniem domyślnym
-        expr = expr.replace(/arc(sin|cos)/g, 'a$1').replace(/arc(?:tg|tan)/g, 'atan').replace(/ctg/g, 'cot').replace(/tg/g, 'tan')
+        expr = expr.replace(/arc(?:ctg|cot)/g, 'acot').replace(/cosec/g, 'csc').replace(/arc(sin|cos)/g, 'a$1').replace(/arc(?:tg|tan)/g, 'atan').replace(/ctg/g, 'cot').replace(/tg/g, 'tan')
             .replace(/log_?(\d+(?:\.\d+)?)\(/g, 'logb($1;').replace(/mod/g, '#');
         // shortcut: |x| od lewej, bez zagnieżdżania („||a|−|b||” nie zadziała) — wtedy abs(…)
         while (/\|[^|]+\|/.test(expr)) expr = expr.replace(/\|([^|]+)\|/, 'abs($1)');
@@ -140,6 +140,8 @@
             tanh: true,
             cot: true,
             csc: true,
+            sec: true,
+            acot: true,
             sqrt: true,
             abs: true,
             log: true,
@@ -149,6 +151,7 @@
             ceil: true,
             round: true,
             logb: true,
+            odchylenie: true, wariancja: true,
             sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true, mediana: true, median: true,
         };
 
@@ -317,6 +320,12 @@
                     var mid = Math.floor(sorted.length / 2);
                     return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
                 }
+                case 'wariancja': case 'odchylenie': { // [EN] całej grupy (dzielenie przez n), jak w liceum
+                    if (args.length < 2) throw new Error('Podaj co najmniej dwie liczby.');
+                    var mean = args.reduce(function (a, b) { return a + b; }, 0) / args.length;
+                    var vr = args.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / args.length;
+                    return name === 'wariancja' ? vr : Math.sqrt(vr);
+                }
                 case 'min': return Math.min.apply(Math, args);
                 case 'logb': // log_2(8) → logb(2;8)
                     if (args.length !== 2) throw new Error('Logarytm o podstawie: log_2(liczba).');
@@ -340,6 +349,8 @@
                 case 'tanh': return Math.tanh(arg);
                 case 'cot': return 1 / Math.tan(arg);
                 case 'csc': return 1 / Math.sin(arg);
+                case 'sec': return 1 / Math.cos(arg);
+                case 'acot': return Math.PI / 2 - Math.atan(arg); // [EN] arcctg ma wartości w (0, π)
                 case 'sqrt': return Math.sqrt(arg);
                 case 'abs': return Math.abs(arg);
                 case 'log': return Math.log10(arg);

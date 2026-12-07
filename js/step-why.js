@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Liczby|Liczba|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
+        [/^(Wynik|Odpowiedź|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);
@@ -339,7 +339,10 @@
         [/^Mnożę czynniki w najwyższej potędze$/, 'Biorę każdy czynnik tyle razy, ile najwięcej występuje. Ten iloczyn dzieli się przez każdą z liczb.'],
         [/^Nie ma wspólnych czynników$/, 'Liczby nie mają wspólnego czynnika pierwszego, więc jedynym wspólnym dzielnikiem jest 1.'],
         [/^Liczę p$/, 'Wstawiam $a$ i $b$ z tej funkcji; $p$ to pierwsza współrzędna wierzchołka.'],
-        [/^Liczę q$/, 'Wstawiam $p$ za $x$ do wzoru i liczę drugą współrzędną wierzchołka.'],
+        // ── styczna i pochodna w punkcie (2026-12-07) ──
+        [/^Liczę f\(/, 'Wstawiam punkt do funkcji. Tak dostaję wysokość, na której styczna dotyka wykresu.'],
+        [/^Liczę f′\(/, 'Wstawiam punkt do pochodnej. Tak dostaję nachylenie stycznej w tym miejscu.'],
+        [/^Liczę q$/,'Wstawiam $p$ za $x$ do wzoru i liczę drugą współrzędną wierzchołka.'],
         [/^Zapisuję postać kanoniczną$/, 'Postać $a(x-p)^{2}+q$ od razu pokazuje wierzchołek i to, czy parabola idzie w górę, czy w dół.'],
         [/^Zamieniam procent na ułamek$/, 'Liczę, ile to setnych: liczbę procentów dzielę przez 100.'],
         [/^Mnożę ułamek przez liczbę$/, 'Ułamek z poprzedniego kroku mówi, jaką część tej liczby bierzemy.'],

@@ -2875,6 +2875,10 @@
         { re: /^(?:nwd|gcd)(?=[\s(]|$)[:\s]*/, mode: 'gcd' },
         { re: /^(?:nww|lcm)(?=[\s(]|$)[:\s]*/, mode: 'lcm' },
         { re: /^(?:wierzcholek|vertex)\b[:\s]*/, mode: 'vertex' },
+        { re: /^postac\s+kanoniczna\b[:\s]*/, mode: 'canon' },
+        { re: /^(?:delta|δ|wyroznik)(?=[\s:])[:\s]*/, mode: 'delta' },
+        { re: /^(?:miejsca\s+zerowe|m\.\s*zerowe|zera\s+funkcji)(?=[\s:])[:\s]*/, mode: 'solve' },
+        { re: /^dzielniki(?:\s+liczby)?(?=[\s:])[:\s]*/, mode: 'divisors' },
         { re: /^(?:krok po kroku|kroki|step by step|steps)\b[:\s]*/, mode: 'auto' }
     ];
     var TAIL = /\s+(?:krok po kroku|step by step)$/;
@@ -2900,6 +2904,11 @@
             }
         }
         if (TAIL.test(s)) return { mode: 'auto', src: s.replace(TAIL, '').trim() };
+        if ((m = /^czy\s+(\d+)\s+(?:jest\s+)?(?:liczba\s+)?pierwsza\s*\??$|^czy\s+(?:liczba\s+)?pierwsza\s+(\d+)\s*\??$/.exec(s))) return { mode: 'prime', src: m[1] || m[2] };
+        // [EN] x² + 1 dla x = 3; same litery jako zmienne — słowo (pochodna, lim…) to nie nasze
+        if ((m = /^(.+?)\s+(?:dla|gdy|przy)\s+([a-z])\s*=\s*([^=;]+)$/.exec(s)) && !/[a-z]{2,}/.test(m[1].replace(/\b(?:arcsin|arccos|arctg|sqrt|abs|sin|cos|ctg|tg|ln|log)\(/g, '('))) {
+            return { mode: 'value', src: m[1].trim(), v: m[2], point: m[3].trim() };
+        }
         return null;
     }
 
@@ -2946,7 +2955,7 @@
     }
 
     // ── Wierzchołek paraboli: p = −b/(2a), q = f(p), postać kanoniczna ──
-    function vertex(src) {
+    function vertex(src, canonOnly) {
         var body = src.replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/, '');
         var ast = parseTokens(tokenize(body, {}));
         var t = collect(termsOf(ast)), vars = varsOf(t);
@@ -2969,9 +2978,84 @@
         var canon = lead + inner + '²' + (isZero(q) ? '' : q.n < 0n ? ' − ' + fmt(neg(q), ctx) : ' + ' + fmt(q, ctx));
         steps.push({ label: 'Zapisuję postać kanoniczną', math: f + ' = ' + canon });
         if (!isZero(add(mul(twoA, p), b))) throw new NotSupported(); // [EN] bezpiecznik: f′(p) = 2ap + b = 0
-        var text = 'W = (' + fmt(p, ctx) + ', ' + fmt(q, ctx) + ')';
+        var text = canonOnly ? f + ' = ' + canon : 'W = (' + fmt(p, ctx) + ', ' + fmt(q, ctx) + ')';
         steps.push({ label: 'Odpowiedź', math: text });
         return done('Funkcja kwadratowa', text, null, steps);
+    }
+
+    // ── Wyróżnik trójmianu: Δ = b² − 4ac i liczba miejsc zerowych ──
+    function delta(src) {
+        var body = src.replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/, '');
+        var ast = parseTokens(tokenize(body, {}));
+        var t = collect(termsOf(ast)), vars = varsOf(t);
+        if (vars.length !== 1) throw new NotSupported();
+        var v = vars[0], c = coefs(t, v), ctx = { dec: hasDecimal(ast) };
+        if (c.length !== 3 || isZero(c[2])) throw new NotSupported();
+        var a = c[2], b = c[1], k = c[0], b2 = mul(b, b), ac4 = mul(R(4), mul(a, k)), D = sub(b2, ac4);
+        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + polyText(c, v, ctx) }];
+        steps.push({ label: 'Odczytuję współczynniki', math: 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) + ', c = ' + fmt(k, ctx) });
+        steps.push({ label: 'Liczę deltę', math: 'Δ = ⟦' + fmtParen(b, ctx) + '² − 4 · ' + fmtParen(a, ctx) + ' · ' + fmtParen(k, ctx) + '⟧ = '
+            + fmt(b2, ctx) + (ac4.n < 0n ? ' + ' + fmt(neg(ac4), ctx) : ' − ' + fmt(ac4, ctx)) + ' = ' + fmt(D, ctx), formula: { id: 'delta', here: 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) + ', c = ' + fmt(k, ctx) } });
+        var how = D.n > 0n ? 'Δ > 0, więc są dwa miejsca zerowe' : D.n === 0n ? 'Δ = 0, więc jest jedno miejsce zerowe' : 'Δ < 0, więc nie ma miejsc zerowych';
+        steps.push({ label: 'Odczytuję znak delty', math: how });
+        return done('Delta', 'Δ = ' + fmt(D, ctx), toNum(D), steps);
+    }
+
+    // ── Dzielniki liczby i sprawdzenie, czy jest pierwsza (dzielenie do √n) ──
+    function divisorList(n) {
+        var small = [], big = [];
+        for (var i = 1n; i * i <= n; i++) if (n % i === 0n) { small.push(i); if (i * i !== n) big.unshift(n / i); }
+        return small.concat(big);
+    }
+    function divisors(src) {
+        if (!/^\d+$/.test(src)) throw new SyntaxError('dzielniki');
+        var n = BigInt(src);
+        if (n < 1n || n > 1000000000000n) throw new NotSupported();
+        var list = divisorList(n), pairs = [];
+        for (var i = 0; i < Math.ceil(list.length / 2); i++) pairs.push(list[i] + ' · ' + list[list.length - 1 - i] + ' = ' + n);
+        var text = list.join(', ');
+        var steps = [{ label: 'Liczba', math: String(n) }];
+        steps.push({ label: 'Szukam par dzielników aż do √' + n, math: pairs.join('\n') });
+        steps.push({ label: 'Wypisuję dzielniki rosnąco', math: 'D(' + n + ') = {' + text + '}' });
+        return done('Dzielniki', text, null, steps);
+    }
+    function primeCheck(src) {
+        var n = BigInt(src);
+        if (n > 1000000000000n) throw new NotSupported();
+        var steps = [{ label: 'Liczba', math: String(n) }];
+        if (n < 2n) {
+            var t0 = n + ' nie jest liczbą pierwszą';
+            steps.push({ label: 'Sprawdzam z definicji', math: 'liczba pierwsza ma dokładnie dwa dzielniki, a ' + n + (n === 1n ? ' ma jeden' : ' ma ich nieskończenie wiele') });
+            return done('Liczba pierwsza', t0, null, steps);
+        }
+        var p = 2n;
+        while (p * p <= n && n % p !== 0n) p++;
+        if (p * p <= n) {
+            steps.push({ label: 'Szukam dzielnika do √' + n, math: n + ' : ' + p + ' = ' + (n / p) });
+            var t1 = n + ' nie jest liczbą pierwszą, bo ' + n + ' = ' + p + ' · ' + (n / p);
+            steps.push({ label: 'Odpowiedź', math: t1 });
+            return done('Liczba pierwsza', t1, null, steps);
+        }
+        var lim = p - 1n;
+        steps.push({ label: 'Szukam dzielnika do √' + n, math: n === 2n || n === 3n ? 'nie ma liczb od 2 do √' + n + ', które trzeba sprawdzić'
+            : 'żadna liczba od 2 do ' + lim + ' nie dzieli ' + n + ' (√' + n + ' < ' + p + ')' });
+        var t2 = n + ' jest liczbą pierwszą';
+        steps.push({ label: 'Odpowiedź', math: t2 });
+        return done('Liczba pierwsza', t2, null, steps);
+    }
+
+    // ── Wartość wyrażenia w punkcie: x² + 1 dla x = 3 ──
+    function valueAt(src, v, pointSrc) {
+        var ast = parseTokens(tokenize(src, {}));
+        var names = {};
+        (function walk(n) { if (n.k === 'var') names[n.v] = 1; if (n.a) walk(n.a); if (n.b) walk(n.b); })(ast);
+        if (Object.keys(names).join() !== v) throw new NotSupported();
+        var p = evalExact(parseTokens(tokenize(pointSrc, {})), {}), env = {}; env[v] = p;
+        var w = evalExact(ast, env), ctx = { dec: hasDecimal(ast) || /[.,]\d/.test(pointSrc) };
+        var plugged = plugIn(ast, v, p), wt = fmt(w, ctx);
+        var steps = [{ label: 'Wyrażenie', math: show(ast, ctx) }];
+        steps.push({ label: 'Wstawiam ' + v + ' = ' + fmt(p, ctx), math: midValues(plugged, show(plugged, ctx), wt) });
+        return done('Wartość w punkcie', wt, toNum(w), steps);
     }
 
     // ── Procenty krok po kroku: P% z B, B ± P%, ile procent A z B ──
@@ -3504,7 +3588,11 @@
         if (d.mode === 'monotonic') return solveMonotonic(d.src);
         if (d.mode === 'auto' && /%|procent/.test(d.src)) { var pr = percentSteps(d.src.trim()); if (pr) return pr; }
         if (d.mode === 'gcd' || d.mode === 'lcm') return gcdLcm(d.src, d.mode);
-        if (d.mode === 'vertex') return vertex(d.src);
+        if (d.mode === 'vertex' || d.mode === 'canon') return vertex(d.src, d.mode === 'canon');
+        if (d.mode === 'delta') return delta(d.src);
+        if (d.mode === 'divisors') return divisors(d.src);
+        if (d.mode === 'prime') return primeCheck(d.src);
+        if (d.mode === 'value') return valueAt(d.src, d.v, d.point);
         // [EN] układ: „x + y = 5, x − y = 1” albo ze średnikiem; przecinek bez spacji to ułamek dziesiętny (2,5)
         var eqs = d.mode === 'simplify' || d.mode === 'factor' ? [d.src] : d.src.split(/\s*;\s*|,\s+(?=[^,]*=)/);
         if (eqs.length === 2 && eqs.every(function (e) { return e.indexOf('=') >= 0; })) {

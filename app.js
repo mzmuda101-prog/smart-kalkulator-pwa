@@ -1932,6 +1932,14 @@
         }
         // [EN] √□, ∛□, ∜□, ⁿ√□: ten sam znak √ i mały stopień w „haczyku” — znaki ∛/∜ z czcionek wyglądały każdy inaczej
         function _fkSetLabel(el, text) {
+            var sub = /^([^_]+)_(.+)$/.exec(text);
+            if (sub) { // [EN] □_□, log_□: drugie pole niżej i mniejsze — „_” nie mówił, że to indeks dolny (2026-12-07)
+                var s = document.createElement('span');
+                s.className = 'fk-sub';
+                s.textContent = sub[2];
+                el.replaceChildren(sub[1], s);
+                return;
+            }
             var m = /^(ⁿ√|[√∛∜])(.*)$/.exec(text);
             if (!m) { el.textContent = text; return; }
             var idx = { 'ⁿ√': 'n', '∛': '3', '∜': '4' }[m[1]];
@@ -3210,9 +3218,9 @@
         var _calcKnownWordsCache = null;
         var _CALC_FUNC_WORDS = ['sin','cos','tan','asin','acos','atan','sinh','cosh','tanh',
             'cot','csc','sqrt','abs','log','ln','exp','floor','ceil','round','pi','e','x',
-            'sum','suma','min','max','avg','mean','mediana','median',
+            'sum','suma','min','max','avg','mean','mediana','median','odchylenie','wariancja',
             'sind','cosd','tand','asind','acosd','atand',
-            'tg','ctg','arcsin','arccos','arctg','arctan','mod'];
+            'tg','ctg','arcsin','arccos','arctg','arctan','arcctg','acot','sec','cosec','mod'];
         var _CALC_KEYWORDS = [
             // łączniki i przyimki, na których stoi składnia PL/EN
             'na','do','w','we','z','ze','od','za','i','oraz','a','to','in','of','at','on','off','per',
@@ -17421,6 +17429,16 @@
                 { expr: 'ctg(pi/4)', value: 1, tol: 1e-9 },
                 { expr: 'arctg(1)', value: 45, tol: 1e-9 },     // domyślnie stopnie (decyzja 2026-11-24)
                 { expr: 'arcsin(1)', value: 90, tol: 1e-9 },
+                { expr: 'arcctg(1)', value: 45, tol: 1e-9 },    // klawisz arcctg (2026-12-07); wartości w (0°, 180°)
+                { expr: 'arcctg(-1)', value: 135, tol: 1e-9 },
+                { expr: 'sec(60)', value: 2, tol: 1e-9 },
+                { expr: 'cosec(30)', value: 2, tol: 1e-9 },     // csc/cosec też w stopniach (wcześniej csc(30) w radianach)
+                { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
+                { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },
+                { expr: 'delta x^2-4x+3', value: 4 },
+                { expr: 'x^2+1 dla x=3', value: 10 },           // klawisz f(a)
+                { expr: 'pochodna x^3 w x=2', value: 12 },      // klawisz f′(a)
+                { expr: 'pochodna druga x^4 w x=1', value: 12 },
                 { expr: 'sin(30)', value: 0.5, tol: 1e-12 },        // gołe liczby = stopnie, jak w szkole
                 { expr: 'sin^2(30)', value: 0.25, tol: 1e-12 },
                 { expr: 'sin(1 rad)', value: Math.sin(1), tol: 1e-12 }, // jawne radiany

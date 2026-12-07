@@ -899,9 +899,17 @@
         m = /^(?:oblicz\s+)?(?:pochodna|derivative|diff)(?:\s+funkcji)?(?:\s+of)?(?:\s+z(?=\s))?\s*(.*)$/.exec(s);
         if (m) {
             if (!m[1]) return null;
-            var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(m[1]);
-            return { kind: 'd', src: by ? m[1].slice(0, by.index) : m[1], v: by ? by[1] : null };
+            var body0 = m[1], order = 1, at = null;
+            var ord = /^(?:druga|drugiego\s+rzedu|second)\s+/.exec(body0);
+            if (ord) { order = 2; body0 = body0.slice(ord[0].length); }
+            // [EN] pochodna x³ w x = 2 / w punkcie 2 / dla x = 2 → f′(2)
+            var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
+            if (pt) { at = pt[1]; body0 = body0.slice(0, pt.index); }
+            var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
+            return body0.trim() ? { kind: 'd', src: by ? body0.slice(0, by.index) : body0, v: by ? by[1] : null, order: order, at: at } : null;
         }
+        m = /^(?:styczna|tangent)(?:\s+do)?(?:\s+wykresu)?(?:\s+funkcji)?\s+(.+?)\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\d.,/]+)$/.exec(s);
+        if (m) return { kind: 't', src: m[1].replace(/^(?:y|f\s*\(\s*[a-z]\s*\))\s*=\s*/, ''), at: m[2] };
         m = /^(?:oblicz\s+)?(?:(?:calka|calke|calkuj|integral|integrate)(?:\s+(?:nieoznaczona|oznaczona))?(?:\s+of)?(?:\s+z(?=\s))?|∫)\s*(.*)$/.exec(s);
         if (!m || !m[1]) return null;
         var body = m[1], from = null, to = null;
@@ -919,19 +927,68 @@
         var names = Object.keys(varsIn(e, {})).sort();
         return names.indexOf('x') >= 0 || !names.length ? 'x' : names[0];
     }
-    function derivative(e, v) {
+    function derivCore(e, v, name) {
         _var = v;
-        var name = 'f(' + v + ')';
         var steps = [{ label: 'Funkcja', math: name + ' = ' + show(e) }];
         var res = dExpr(e, v, steps);
         if (!sameAsDerivative(e, res, v)) throw new NotSupported();
         // [EN] wynik w kolejności z rachunku (3x² · sin(x) + x³ · cos(x)), nie posortowany na nowo
         var prev = steps[steps.length - 1], tail = prev.math.split('\n').pop().split(' = ').pop().replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
         var body = prev.label === 'Wstawiam do wzoru' && sameText(tail, show(res)) ? tail : show(res);
-        var text = "f′(" + v + ') = ' + body;
-        steps.push({ label: 'Wynik', math: text });
-        return K.done('Pochodna', text, null, steps);
+        return { steps: steps, res: res, body: body };
     }
+    function derivative(e, v, d) {
+        d = d || {};
+        var c = derivCore(e, v, 'f(' + v + ')'), steps = c.steps, res = c.res, mark = '′';
+        if (d.order === 2) {
+            steps.push({ label: 'Pierwsza pochodna', math: 'f′(' + v + ') = ' + c.body });
+            var c2 = derivCore(res, v, 'f′(' + v + ')');
+            c2.steps.shift(); // [EN] „f′(x) = …” już stoi wyżej
+            steps = steps.concat(c2.steps); res = c2.res; c = c2; mark = '″';
+        }
+        var text = 'f' + mark + '(' + v + ') = ' + c.body;
+        if (d.at == null) {
+            steps.push({ label: 'Wynik', math: text });
+            return K.done(d.order === 2 ? 'Druga pochodna' : 'Pochodna', text, null, steps);
+        }
+        steps.push({ label: d.order === 2 ? 'Druga pochodna' : 'Pochodna', math: text });
+        var p = pointValue(res, v, d.at), head = 'f' + mark + '(' + p.text + ')';
+        steps.push({ label: 'Wstawiam ' + v + ' = ' + p.text, math: head + ' = ' + putIn(res, v, p.text) + ' = ' + p.out });
+        steps.push({ label: 'Wynik', math: head + ' = ' + p.out });
+        return K.done('Pochodna w punkcie', p.out, p.value, steps);
+    }
+    // [EN] wartość wyrażenia w punkcie: dokładnie, gdy same ułamki, inaczej przybliżenie
+    function pointValue(F, v, src) {
+        var b = boundValue(String(src).replace(/,/g, '.')), env = {}; env[v] = b.value;
+        var value = evalExpr(F, env);
+        if (!isFinite(value)) throw new NotSupported();
+        var exact = exactAt(F, v, b.e);
+        if (!exact && Math.abs(value - Math.round(value)) < 1e-12) exact = R(BigInt(Math.round(value))); // [EN] cos(0) = 1, nie ≈ 1
+        return { text: b.text, value: value, exact: exact, out: exact ? fmt(exact) : '≈ ' + K.fmtApprox(value) };
+    }
+    // [EN] styczna y = f′(a)(x − a) + f(a), tylko dokładne liczby — przybliżona prosta myliłaby
+    function tangent(e, v, at) {
+        var c = derivCore(e, v, 'f(' + v + ')'), fa = pointValue(e, v, at), ma = pointValue(c.res, v, at);
+        if (!fa.exact || !ma.exact) throw new NotSupported();
+        var a = boundValue(String(at).replace(/,/g, '.')).e;
+        if (!isNumber(a)) throw new NotSupported();
+        var aN = numberOf(a);
+        var m = ma.exact, b = sub(fa.exact, mul(m, aN)), A = fmt(aN);
+        var lin = (isZero(m) ? '' : (eq(m, ONE) ? '' : eq(m, neg(ONE)) ? '−' : fmt(m)) + v)
+            + (isZero(b) ? (isZero(m) ? '0' : '') : (isZero(m) ? fmt(b) : b.n < 0n ? ' − ' + fmt(neg(b)) : ' + ' + fmt(b)));
+        var steps = c.steps;
+        steps.push({ label: 'Pochodna', math: 'f′(' + v + ') = ' + c.body });
+        steps.push({ label: 'Liczę f(' + A + ')', formula: { id: 'styczna' }, math: 'f(' + A + ') = ' + putIn(e, v, A) + ' = ' + fa.out });
+        steps.push({ label: 'Liczę f′(' + A + ')', formula: { id: 'styczna' }, math: 'f′(' + A + ') = ' + putIn(c.res, v, A) + ' = ' + ma.out });
+        var xa = aN.n === 0n ? v : '(' + v + (aN.n < 0n ? ' + ' + fmt(neg(aN)) : ' − ' + A) + ')';
+        var mid = isZero(m) ? fa.out : fmtParen0(m) + xa + (isZero(fa.exact) ? '' : fa.exact.n < 0n ? ' − ' + fmt(neg(fa.exact)) : ' + ' + fa.out);
+        steps.push({ label: 'Wstawiam do wzoru stycznej', formula: { id: 'styczna' },
+            math: 'y = ⟦f′(' + A + ')(' + v + ' − ' + (aN.n < 0n ? '(' + A + ')' : A) + ') + f(' + A + ')⟧ = ' + mid + ' = ' + lin });
+        var text = 'y = ' + lin;
+        steps.push({ label: 'Wynik', math: text });
+        return K.done('Styczna', text, null, steps);
+    }
+    function fmtParen0(r) { return eq(r, ONE) ? '' : eq(r, neg(ONE)) ? '−' : r.d !== 1n ? '(' + fmt(r) + ') · ' : fmt(r); }
     function boundValue(src) {
         var e = fromAst(K.parse(src));
         var value = evalExpr(e, {});
@@ -1068,7 +1125,8 @@
     function run(d) {
         var e = fromAst(K.parse(d.src));
         var v = pickVar(e, d.v);
-        return d.kind === 'd' ? derivative(e, v) : integral(e, v, d);
+        if (d.kind === 't') return tangent(e, v, d.at);
+        return d.kind === 'd' ? derivative(e, v, d) : integral(e, v, d);
     }
 
     var API = {
