@@ -889,7 +889,17 @@
     }
 
     // ── Polecenia ────────────────────────────────────────────
+    // [EN] słowo spoza nazw funkcji („cząstkowa”, „druga” przed v1.08.05) to nie iloczyn liter — inaczej wychodził wynik z bzdurą (2a²ckostwxyz)
+    // shortcut: sinh/cosh/tanh poza listą — silnik pochodnych ich nie zna (tanh czytał jako tan·h); dopisać razem z regułami
+    var KNOWN_WORDS = /^(?:sin|cos|tg|tan|ctg|cot|sec|csc|cosec|arcsin|arccos|arctg|arctan|arcctg|asin|acos|atan|ln|log|exp|sqrt|abs|pi|dx|dt|du|dy)$/;
+    function strayWord(src) {
+        return (String(src).match(/[a-z]{3,}/g) || []).some(function (w) { return !KNOWN_WORDS.test(w); });
+    }
     function detect(raw) {
+        var d = detectRaw(raw);
+        return d && (strayWord(d.src) || d.at != null && strayWord(d.at)) ? null : d;
+    }
+    function detectRaw(raw) {
         var s = K.fold(raw);
         if (!s || s.length > K.MAX_INPUT) return null;
         var m = /^\((.+)\)\s*['′]$/.exec(s);

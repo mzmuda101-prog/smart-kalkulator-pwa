@@ -78,6 +78,15 @@ const NOPE = 'Jeszcze tego nie rozwiążę';
 ok('funkcja: rozwiąż sin(x)=1 — sinus, nie s·i·n', text('rozwiąż sin(x)=1') === 'x = π/2 + 2kπ, k ∈ ℤ', text('rozwiąż sin(x)=1'));
 
 // kroki
+// [EN] klasa błędu: nieznane słowo czytane jak iloczyn liter (pochodna druga x³ → 3adgrux², cząstkowa → 2a²ckostwxyz)
+for (const q of ['pochodna cząstkowa x^2*y po x', 'pochodna tanh(x)', 'całka cosh(x)', 'styczna foo(x) w x=1']) {
+    const t = text(q);
+    ok('nieznane słowo nie daje wyniku: ' + q, !t || /nie rozwiążę/i.test(t), t);
+}
+ok('druga pochodna', text('pochodna druga x^3') === 'f″(x) = 6x', text('pochodna druga x^3'));
+ok('pochodna w punkcie', text('pochodna x^3 w x=2') === '12', text('pochodna x^3 w x=2'));
+ok('styczna', text('styczna x^2 w x=1') === 'y = 2x − 1', text('styczna x^2 w x=1'));
+ok('styczna 1/x w x = −1', text('styczna 1/x w x=-1') === 'y = −x − 2', text('styczna 1/x w x=-1'));
 ok('iloczyn', labels('pochodna x^3*sin(x)').includes('Rozpoznaję iloczyn'));
 ok('iloraz', labels('pochodna x/(x^2+1)').includes('Rozpoznaję iloraz'));
 ok('złożona', labels('pochodna sin(2x)').includes('Liczę pochodną złożoną'));
