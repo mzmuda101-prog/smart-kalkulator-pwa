@@ -280,6 +280,11 @@ const r2 = K.insertTemplate('5', 1, 1, fracKey);
 ok('□/□ po „5” → 5/(□), sel [3,4]', r2.value === '5/(□)' && r2.selStart === 3 && r2.selEnd === 4, r2);
 const r3 = K.insertTemplate('(2n+1', 5, 5, fracKey);
 ok('□/□ po „(2n+1” → (2n+1)/(□), sel [8,9]', r3.value === '(2n+1)/(□)' && r3.selStart === 8 && r3.selEnd === 9, r3);
+// v1.08.27: nawias za kursorem już domyka grupę — ułamek zostaje w środku, bez nadmiarowego „)” (było sqrt(123456)/(□)))
+for (const [v, at, want] of [['sqrt(123456)', 11, 'sqrt(123456/(□))'], ['2*(3+4)', 6, '2*(3+4/(□))'], ['((2n+1)', 6, '((2n+1)/(□))'], ['((2n+1)', 7, '((2n+1))/(□)']]) {
+    const r = K.insertTemplate(v, at, at, fracKey);
+    ok('□/□ w „' + v + '” na ' + at + ' → ' + want, r.value === want && r.value.split('(').length === r.value.split(')').length, r);
+}
 const r4 = K.insertTemplate('(□)/(□)', 1, 2, { label: '7', ins: '7' });
 ok('cyfra na zaznaczonym □ zastępuje □', r4.value === '(7)/(□)' && r4.selStart === 2 && r4.selEnd === 2, r4);
 const r5 = K.insertTemplate('(□)/(□)', 1, 2, sqrtKey);
@@ -304,6 +309,8 @@ if (parenSmart) {
     ok('() po "((" otwiera nowy "("', p5.value === '(((', p5);
     const p6 = K.insertTemplate('lim n→∞ (2n+1', 13, 13, parenSmart);
     ok('() domyka po zmiennej/liczbie w granicy', p6.value === 'lim n→∞ (2n+1)', p6);
+    const p8 = K.insertTemplate('sqrt(12)', 7, 7, parenSmart);
+    ok('() w „sqrt(12|)” otwiera „(”, bo nawias już jest domknięty', p8.value === 'sqrt(12()', p8);
     const p7 = K.insertTemplate('(□)/(□)', 1, 2, parenSmart);
     ok('() na zaznaczonym □ wstawia "("', p7.value === '(()/(□)' && p7.selStart === 2 && p7.selEnd === 2, p7);
 }

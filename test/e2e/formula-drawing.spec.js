@@ -1017,3 +1017,11 @@ test('Wzory: po zamknięciu klawiatury OS (blur) kursor zostaje widoczny w ostat
   await page.waitForTimeout(120);
   expect(await caretBox(page)).toBeNull();
 });
+
+test('Wzory: klawisz ułamka z kursorem w pierwiastku zostaje w środku, nawiasy zbalansowane', async ({ page }) => {
+  await openWzory(page);
+  await type(page, 'sqrt(123456)');
+  await caretAt(page, 11); // [EN] za „6”, przed „)” pierwiastka (było sqrt(123456)/(□)) — nadmiarowy nawias)
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^□\/□$/ }) }).first().click();
+  await expect(page.locator('#calcExpr')).toHaveValue('sqrt(123456/(□))');
+});

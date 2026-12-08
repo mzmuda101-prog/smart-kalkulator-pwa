@@ -313,9 +313,18 @@
         return { dot: true };
     }
 
+    /** Ile „(” przed kursorem nie ma pary ani przed, ani za kursorem: w „sqrt(12|)” nawias już domyka „)” za kursorem.
+     * @param {string} before @param {string} after @returns {number} */
+    function unclosed(before, after) {
+        let free = 0, nest = 0;
+        for (const ch of after) { if (ch === '(') nest++; else if (ch === ')') { if (nest) nest--; else free++; } }
+        return (before.match(/\(/g) || []).length - (before.match(/\)/g) || []).length - free;
+    }
+
     /** Wylicza surowy tekst do wstawienia (z ewentualnymi □).
-     * @param {Key | NonNullable<Key['alts']>[number]} key @param {string} before @returns {string} */
-    function insertText(key, before) {
+     * @param {Key | NonNullable<Key['alts']>[number]} key @param {string} before @param {string} [after] tekst za kursorem
+     * @returns {string} */
+    function insertText(key, before, after = '') {
         const smart = /** @type {Key} */ (key).smart;
         if (smart === 'frac') {
             const b = String(before || '');
@@ -323,16 +332,13 @@
             // [EN] po ×, :, /, ^ ułamek w nawiasie — inaczej parser czyta A×(□)/(□) jako (A×□)/□ (jedna kreska; przy : i / inna wartość)
             if (!hasAtom && /[*×·:÷/^]\s*$/.test(b)) return '((' + SLOT + ')/(' + SLOT + '))';
             if (!hasAtom) return '(' + SLOT + ')/(' + SLOT + ')';
-            const open = (b.match(/\(/g) || []).length - (b.match(/\)/g) || []).length;
-            return open > 0 ? ')/(' + SLOT + ')' : '/(' + SLOT + ')';
+            return unclosed(b, after) > 0 ? ')/(' + SLOT + ')' : '/(' + SLOT + ')';
         }
         if (smart === 'paren') {
             const b = String(before || '');
-            const opens = (b.match(/\(/g) || []).length;
-            const closes = (b.match(/\)/g) || []).length;
             const prev = b.slice(-1);
             // [EN] Ta sama zasada co „()” w standardowej klawiaturze 4×5: domknij po liczbie/zmiennej/„)”, inaczej otwórz „(”
-            return opens > closes && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
+            return unclosed(b, after) > 0 && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
         }
         if (smart === 'sub') {
             const b = String(before || '');
@@ -356,7 +362,7 @@
         }
         const before = v.slice(0, start);
         const after = v.slice(end);
-        const ins = insertText(key, before);
+        const ins = insertText(key, before, after);
         const next = before + ins + after;
         const slotIdx = ins.indexOf(SLOT);
         if (slotIdx >= 0) {
