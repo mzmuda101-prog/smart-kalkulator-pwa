@@ -189,7 +189,9 @@
         if (f.pytania !== undefined) {
             if (!Array.isArray(f.pytania)) err.push(id + '.pytania: nie lista');
             else f.pytania.forEach((/** @type {any} */ p, i) => {
-                if (!Array.isArray(p) || p.length !== 2) { err.push(id + '.pytania[' + i + ']: nie para [pytanie, odpowiedź]'); return; }
+                if (!Array.isArray(p) || p.length < 2 || p.length > 3) { err.push(id + '.pytania[' + i + ']: nie para [pytanie, odpowiedź]'); return; }
+                // trzeci element: napisy, z których jeden musi stać w kroku (pytanie o jeden przypadek reguły)
+                if (p.length === 3 && !(Array.isArray(p[2]) && p[2].length && p[2].every((/** @type {any} */ s) => typeof s === 'string' && s))) err.push(id + '.pytania[' + i + '][2]: warunek to niepusta lista napisów');
                 tpl('pytania[' + i + '][0]', p[0]); tpl('pytania[' + i + '][1]', p[1]);
                 if (/[$«]/.test(String(p[0]))) err.push(id + '.pytania[' + i + ']: pytanie to napis na przycisku — bez wzorów $…$ i wiązań');
             });

@@ -540,7 +540,7 @@
         switch (n.k) {
             case 'num': return toNum(n.v);
             case 'var': return env[n.v];
-            case 'const': return n.v === 'pi' ? Math.PI : Math.E;
+            case 'const': return n.v === 'pi' ? Math.PI : n.v === 'inf' ? Infinity : Math.E;
             case 'add': return evalNum(n.a, env) + evalNum(n.b, env);
             case 'sub': return evalNum(n.a, env) - evalNum(n.b, env);
             case 'neg': return -evalNum(n.a, env);

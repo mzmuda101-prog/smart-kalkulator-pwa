@@ -132,6 +132,7 @@ try {
   load('js/math-steps.js'); // rozwiązania krok po kroku (MATM0_STEPS) — parytet z index.html
   load('js/math-calculus.js'); // pochodne i całki (MATM0_CALC) — parytet z index.html
   load('js/math-limits.js'); // granice (MATM0_LIMITS) — parytet z index.html
+  ['js/solution-model.js', 'js/solve-tree.js', 'js/solve-methods.js', 'js/solve-factor.js', 'js/methods-limits.js'].forEach(load); // nowy silnik: granice, których stary nie liczy — parytet z index.html
   load('js/hint-rules.js');
   load('js/notepad-format.js');
   load('js/notepad-engine.js');

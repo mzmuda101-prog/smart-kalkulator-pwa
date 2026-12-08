@@ -78,7 +78,8 @@
     function legacyToSolution(explain, o) {
         const title = String(explain.title || '');
         /** @type {any[]} */
-        const methods = explain.methods && explain.methods.length ? explain.methods : [{ steps: explain.steps }];
+        // wynik policzył sam nowy silnik (math-limits runNative): starych sposobów nie ma, wszystkie dokłada mergeNative
+        const methods = explain.natywne ? [] : explain.methods && explain.methods.length ? explain.methods : [{ steps: explain.steps }];
         /** @type {any[][]} */ const groups = [];
         methods.forEach((m) => { const g = groups.find((x) => x[0].label === m.label); if (g) g.push(m); else groups.push([m]); });
         const ids = new Set();

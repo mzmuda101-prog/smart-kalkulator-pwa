@@ -158,6 +158,7 @@ const SAMPLE = {
     '→': ['lim x', [], '0 sin(x)/x', 1],
     'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
     'pochodna □ po □': ['', ['t^3', 't'], '', 'f′(t) = 3t²'],
+    '(□)′': ['', ['x^2'], '', 'f′(x) = 2x'], // pochodna zapisana kreską (pytanie Mateusza 2026-12-08)
     'całka □': ['', ['2x dx'], '', 'x² + C'],
     'całka □ od □ do □': ['', ['x^2', '0', '3'], '', 9],
     ' dx': ['całka 2x', [], '', 'x² + C'],

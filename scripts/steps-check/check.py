@@ -20,7 +20,7 @@ from pathlib import Path
 
 from sympy import (Abs, Derivative, E, Expr, Integral, Limit, S, Symbol, solveset, diff, limit, nsimplify, oo, pi, sympify, zoo, nan)
 from sympy.parsing.latex import parse_latex
-from sympy import Function, simplify
+from sympy import Function, simplify, sign
 from sympy.core.function import AppliedUndef
 
 warnings.filterwarnings("ignore")
@@ -169,6 +169,7 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
                 pass
     if not isinstance(e, Expr):
         raise Skip("niejednoznaczne")
+    e = real_odd_roots(e)
     e = e.subs({Symbol("e"): E, Symbol("omega"): pi})
     e = e.subs({Symbol(k): v for k, v in extra.items()})
     e = nsimplify(e, rational=True) if any(f.is_Float for f in e.atoms()) else e  # 2.5 → 5/2 (na wyrażeniu, nie na tekście)
@@ -176,6 +177,13 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     if foreign:
         raise Skip("litery: " + ",".join(sorted(foreign)))
     return e
+
+
+def real_odd_roots(e: Expr) -> Expr:
+    """pierwiastek nieparzystego stopnia jak w apce i na kartce: ∛(−8) = −2 (SymPy bierze zespolony pierwiastek główny,
+    wtedy ∛(P²) ≠ (∛P)² dla P < 0 i x → −∞ wychodzi fałszywie)"""
+    return e.replace(lambda x: x.is_Pow and x.exp.is_Rational and not x.exp.is_Integer and x.exp.q % 2 == 1,
+                     lambda x: sign(x.base) ** x.exp.p * Abs(x.base) ** x.exp)
 
 
 def value(e: Expr, var: Symbol) -> Expr:

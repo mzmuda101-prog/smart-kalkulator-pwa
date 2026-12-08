@@ -17,6 +17,8 @@
     };
     const V = (/** @type {string} */ v) => ({ k: 'var', v });
     const E = () => ({ k: 'const', v: 'e' });
+    /** +∞ albo −∞ (wynik granicy) @param {number} s znak */
+    const INF = (s) => s < 0 ? neg({ k: 'const', v: 'inf' }) : { k: 'const', v: 'inf' };
     const add = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'add', a, b });
     const sub = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'sub', a, b });
     const neg = (/** @type {any} */ a) => ({ k: 'neg', a });
@@ -134,7 +136,7 @@
         switch (n.k) {
             case 'num': { const s = C.fmt(n.v); return n.v.d !== 1n && need >= 3 ? '(' + s + ')' : s; }
             case 'var': return n.v;
-            case 'const': return n.v === 'pi' ? 'π' : 'e';
+            case 'const': return n.v === 'pi' ? 'π' : n.v === 'inf' ? '∞' : 'e';
             case 'add': return wrap(treeText(n.a, 1) + ' + ' + treeText(n.b, 2));
             case 'sub': return wrap(treeText(n.a, 1) + ' − ' + treeText(n.b, 2));
             case 'neg': return wrap('−' + treeText(n.a, 3));
@@ -144,6 +146,7 @@
             case 'fn': return n.f + '(' + treeText(n.a) + ')';
             case 'sqrt': return 'sqrt(' + treeText(n.a) + ')';
             case 'abs': return '|' + treeText(n.a) + '|';
+            case 'fact': return treeText(n.a, 9) + '!';
             case 'lim': return wrap('lim(' + n.v + '→' + TGT(n.t) + ') ' + treeText(n.a, 2));
             default: throw new Error('treeText: węzeł ' + n.k);
         }
@@ -211,7 +214,7 @@
         return s.q.d === 1n ? top : div(top, N(C.R(s.q.d)));
     }
 
-    const API = { N, V, E, add, sub, neg, mul, div, pow, fn, sqrt, abs, surdOf, surdEval, surdTree, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
+    const API = { N, V, E, INF, add, sub, neg, mul, div, pow, fn, sqrt, abs, surdOf, surdEval, surdTree, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
     g.MATM0_TREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

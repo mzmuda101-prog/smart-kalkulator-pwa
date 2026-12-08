@@ -1743,13 +1743,14 @@
         'ciag-fibonacciego': ['ciagi-kombinatoryka', 'lp', ['ciąg Fibonacciego', 'rekurencja', 'ciąg rekurencyjny', 'suma dwóch poprzednich'], 'ciąg 1; 1; 2; 3; 5', 'aₙ = a_(n − 1) + a_(n − 2), kolejny: 8', ['ciag-arytmetyczny', 'ciag-geometryczny']],
     };
     // „Dopytaj” (spec 2026-12-05-przebudowa-krokow, 6.5): pisane raz na regułę. «a», «f», «g», «u» = wiązania kroku;
-    // pytanie z wiązaniem, którego krok nie ma, jest pomijane (lepiej brak pytania niż zły tekst).
-    /** @type {Record<string, {prościej?: string, kiedyWolno?: string, skąd?: string, pytania?: [string, string][]}>} */
+    // pytanie z wiązaniem, którego krok nie ma, jest pomijane (lepiej brak pytania niż zły tekst). Trzeci element pytania
+    // (opcjonalny) = napisy, z których jeden musi stać w kroku — pytanie o jeden przypadek reguły (1^∞, nie 0/0 ani ∞ − ∞).
+    /** @type {Record<string, {prościej?: string, kiedyWolno?: string, skąd?: string, pytania?: ([string, string] | [string, string, string[]])[]}>} */
     const ASK = {
         nieoznaczone: {
             prościej: 'Po wstawieniu wychodzi coś, co nie jest liczbą, np. $1^{\\infty}$ albo $\\frac{0}{0}$. To znak, że trzeba najpierw przekształcić wyrażenie, a dopiero potem liczyć.',
             kiedyWolno: 'Symbol to tylko diagnoza, nie wynik. Nie wolno z niego nic odczytywać, np. $1^{\\infty}$ to nie zawsze 1.',
-            pytania: [['Czemu 1^∞ to nie po prostu 1?', 'Podstawa jest tylko blisko 1, a nie równa 1, a wykładnik rośnie. Np. $\\left(1+\\frac{1}{n}\\right)^{n}$ dąży do $e\\approx 2{,}718$, a $\\left(1+\\frac{1}{n^{2}}\\right)^{n}$ dąży do 1. Wynik zależy od tego, co szybciej działa.']],
+            pytania: [['Czemu 1^∞ to nie po prostu 1?', 'Podstawa jest tylko blisko 1, a nie równa 1, a wykładnik rośnie. Np. $\\left(1+\\frac{1}{n}\\right)^{n}$ dąży do $e\\approx 2{,}718$, a $\\left(1+\\frac{1}{n^{2}}\\right)^{n}$ dąży do 1. Wynik zależy od tego, co szybciej działa.', ['1^{\\infty}', '1^∞']]],
         },
         e: {
             prościej: 'Gdy podstawa to $1+\\frac{1}{\\text{coś dużego}}$, a wykładnik to dokładnie to samo coś, całość dąży do liczby $e\\approx 2{,}718$.',

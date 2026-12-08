@@ -159,7 +159,9 @@
             const o = fillTemplate(rule.prościej, krok.wiązania);
             if (o) out.push({ pytanie: 'Powiedz prościej', odp: o });
         }
-        if (rule && Array.isArray(rule.pytania)) rule.pytania.forEach((/** @type {[string, string]} */ [p, o]) => {
+        const said = (krok.dlaczego || '') + (krok.po && krok.po.zapis || '') + (krok.co || '');
+        if (rule && Array.isArray(rule.pytania)) rule.pytania.forEach((/** @type {[string, string, string[]?]} */ [p, o, gdy]) => {
+            if (gdy && !gdy.some((s) => said.includes(s))) return;
             const P = fillTemplate(p, krok.wiązania), O = fillTemplate(o, krok.wiązania);
             if (P && O) out.push({ pytanie: P, odp: O });
         });

@@ -131,7 +131,12 @@
     }
     /** krok „wyrazy z v na dole dążą do 0”: lim … = L @param {any} b @param {{cur: any, wrap: (e: any) => any, pre: number[], v: string, L: any, etap: number, co: string}} o */
     function toNumber(b, o) {
-        const t = T(), v = o.v, po = o.wrap(t.N(o.L));
+        const t = T(), v = o.v, po = o.wrap(limT(o.L));
+        if (o.L.inf) {
+            b.krok({ etap: o.etap, co: 'Licznik ucieka do nieskończoności, mianownik dąży do liczby', przed: W(o.cur), po: W(po), relacja: '=', zmiana: { gdzie: [o.pre] }, reguła: 'granica-ilorazu',
+                dlaczego: 'Wyrazy z $' + v + '$ na dole ułamka dążą do 0, ale w liczniku zostaje dodatnia potęga $' + v + '$. Coś, co ucieka do nieskończoności, podzielone przez liczbę różną od 0 też tam ucieka, więc ' + o.co + ' to $' + limTex(o.L) + '$.' });
+            return po;
+        }
         b.krok({ etap: o.etap, co: 'Wyrazy z $' + v + '$ w mianowniku dążą do 0', przed: W(o.cur), po: W(po), relacja: '=', zmiana: { gdzie: [o.pre] }, reguła: 'granica-ilorazu',
             dlaczego: 'Ułamek $\\frac{c}{' + v + '}$ dla bardzo dużego $' + v + '$ jest bliski 0. Zostają same liczby, więc ' + o.co + ' to $' + texR(o.L) + '$.' });
         return po;
@@ -164,6 +169,9 @@
         b.wynik(W(res));
     }
     /** liczba wymierna w LaTeX @param {any} r */
+    /** granica: liczba wymierna albo {inf: ±1} — drzewo i TeX @param {any} L */
+    const limT = (L) => L.inf ? T().INF(L.inf) : T().N(L);
+    const limTex = (/** @type {any} */ L) => L.inf ? (L.inf < 0 ? '-' : '+') + '\\infty' : texR(L);
     const texR = (r) => (r.n < 0n ? '-' : '') + (r.d === 1n ? String(r.n < 0n ? -r.n : r.n) : '\\frac{' + (r.n < 0n ? -r.n : r.n) + '}{' + r.d + '}');
     /** e^{lim g·ln f} — wspólny początek sposobów z logarytmem @param {any} b @param {any} x */
     function logStep(b, x) {
@@ -370,7 +378,7 @@
     /** granica P/Q (dokładnie): liczba wymierna albo null (nieskończoność, brak granicy) @param {any[]} P @param {any[]} Q @param {any} x */
     function ratLimit(P, Q, x) {
         const t = T(), c = C();
-        if (x.atInf) return t.deg(P) < t.deg(Q) ? c.ZERO : t.deg(P) === t.deg(Q) ? c.div(t.lead(P), t.lead(Q)) : null;
+        if (x.atInf) return t.deg(P) < t.deg(Q) ? c.ZERO : t.deg(P) === t.deg(Q) ? c.div(t.lead(P), t.lead(Q)) : { inf: sAt(P, x.t) * sAt(Q, x.t) };
         const [mP, P1] = t.pMult(P, x.a), [mQ, Q1] = t.pMult(Q, x.a);
         if (t.deg(P) < 0) return c.ZERO;
         if (mP < mQ) return null;
@@ -408,6 +416,7 @@
         const L = ratLimit(F.P, F.Q, x);
         if (!L) return null;
         x.L = L;
+        if (L.inf && !(tree.k === 'div' && atInf)) return null; // ∞ tylko w ∞/∞ (najwyższa potęga); ∞ − ∞ z wynikiem ∞ — później
         if (tree.k === 'div') {
             const num = sideOf(tree.a, v), den = sideOf(tree.b, v);
             if (!num || !den) return null;
@@ -466,9 +475,9 @@
     }
     /** krok „Wynik” @param {any} b @param {any} x @param {number} etap */
     function ratResult(b, x, etap) {
-        const res = T().N(x.L);
+        const res = limT(x.L);
         b.krok({ etap, co: 'Wynik', przed: W(x.X), po: W(res), relacja: '=', stwierdzenie: true,
-            dlaczego: 'Granica wyszła równa $' + texR(x.L) + '$. Sprawdzenie na liczbach jest niżej.' });
+            dlaczego: 'Granica wyszła równa $' + limTex(x.L) + '$. Sprawdzenie na liczbach jest niżej.' });
         b.wynik(W(res));
     }
     /** wyłączenie najwyższej potęgi ze strony: {po, K, body, jak[]} @param {any} S @param {string} v @param {string} gdzie „w liczniku” */
@@ -509,10 +518,11 @@
             dlaczego: 'Z licznika i z mianownika wyciągamy najszybciej rosnącą [[potegi|potęgę]] $' + v + '$. Wtedy w nawiasach zostają liczby i ułamki z $' + v + '$ na dole.' });
         const cur = gdzie.length ? po1 : x.X;
         const rest = d.K - n.K;
-        const po2 = t.lim(v, x.t, fracT(cl(n.body), rest > 0 ? (d.body.k === 'num' ? vPow(v, rest) : mulImp(vPow(v, rest), cl(d.body))) : cl(d.body)));
-        b.krok({ etap: 1, co: 'Skracamy $' + vk(n.K) + '$', przed: W(cur), po: W(po2), relacja: '=', reguła: 'skracanie-ulamka', zmiana: { gdzie: [[0]] },
+        const top = rest < 0 ? (n.body.k === 'num' ? vPow(v, -rest) : mulImp(vPow(v, -rest), cl(n.body))) : cl(n.body);
+        const po2 = t.lim(v, x.t, fracT(top, rest > 0 ? (d.body.k === 'num' ? vPow(v, rest) : mulImp(vPow(v, rest), cl(d.body))) : cl(d.body)));
+        b.krok({ etap: 1, co: 'Skracamy $' + vk(Math.min(n.K, d.K)) + '$', przed: W(cur), po: W(po2), relacja: '=', reguła: 'skracanie-ulamka', zmiana: { gdzie: [[0]] },
             dlaczego: 'Ten sam czynnik w liczniku i w mianowniku skracamy, bo dla dużego $' + v + '$ nie jest zerem.'
-                + (rest > 0 ? ' W mianowniku zostaje $' + vk(rest) + '$, bo potęga na dole była wyższa.' : '') });
+                + (rest > 0 ? ' W mianowniku zostaje $' + vk(rest) + '$, bo potęga na dole była wyższa.' : rest < 0 ? ' W liczniku zostaje $' + vk(-rest) + '$, bo potęga na górze była wyższa.' : '') });
         toNumber(b, { cur: po2, wrap: (e) => e, pre: [], v, L: x.L, etap: 2, co: 'granica' });
     }
 
@@ -596,7 +606,7 @@
             plan: ['Symbol', "de l'Hospital", 'Liczba'],
             pasuje(/** @type {any} */ task) {
                 const x = analyzeRat(task), t = T();
-                if (!x || (x.kind !== '0/0' && x.kind !== 'inf/inf')) return null;
+                if (!x || (x.kind !== '0/0' && x.kind !== 'inf/inf') || x.L.inf) return null; // shortcut: wynik ∞ tylko najwyższą potęgą
                 if (x.kind === 'inf/inf' && Math.max(t.deg(x.num.P), t.deg(x.den.P)) > 3) return null; // wyżej: zbyt wiele pochodnych, lepsza najwyższa potęga
                 return x;
             },
@@ -1624,6 +1634,9 @@
     function growSign(n, x) {
         const t = T(), c = C(), v = x.v;
         if (x.t === '-inf') { const P = t.polyOf(n, v); return P && t.deg(P) >= 1 ? sAt(P, x.t) : 0; }
+        // n! rośnie szybciej niż każda potęga n, więc jedna silnia sama decyduje o znaku (reszta: wielomiany i pierwiastki)
+        const ts = termsOf(n), fs = ts.filter((q) => q.n.k === 'fact' && q.n.a.k === 'var' && q.n.a.v === v);
+        if (fs.length === 1) return ts.every((q) => q === fs[0] || rterm(q, v)) ? fs[0].s : 0;
         const qs = termsOf(n).map((q) => rterm(q, v));
         if (qs.some((q) => !q || (q.r && t.deg(q.P) >= 1 && q.r % 2 === 0 && sgn(t.lead(q.P)) < 0))) return 0;
         const K = Math.max(...qs.map((q) => /** @type {any} */ (q).ord));

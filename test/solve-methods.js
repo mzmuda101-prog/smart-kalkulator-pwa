@@ -21,11 +21,11 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 157;
+const MIN_NATYWNE = 165;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
-const close = (/** @type {number} */ a, /** @type {number} */ b) => isFinite(a) && isFinite(b) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+const close = (/** @type {number} */ a, /** @type {number} */ b) => (a === b && Math.abs(a) === Infinity) || isFinite(a) && isFinite(b) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
 /** wszystkie kroki sposobu: każdy wariant każdego rozwidlenia i podkroki „Pokaż, jak” @param {any[]} els @returns {any[]} */
 function allSteps(els) {

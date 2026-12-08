@@ -82,7 +82,7 @@ ok('szablon bez wiązania → null', E.fillTemplate('Tu «g».', { f: { zapis: '
 
 // ── na wszystkich przykładach: enrich nie wywraca się, liczby się zgadzają, raport braków ──
 // Kroki granic z łańcuchem „=” (≥ 2 kawałki), które nie dostały „na liczbach”. Liczba może tylko maleć — po poprawie obniż próg.
-const MAX_BEZ_LICZB = 241;
+const MAX_BEZ_LICZB = 232;
 let bez = 0, z = 0, checks = 0;
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
@@ -99,6 +99,9 @@ for (const q of queries) {
     }
 }
 ok('kroki z „na liczbach” są (≥ 100)', z >= 100, z);
+// pytanie o jeden przypadek reguły (1^∞) nie trafia do innego symbolu (stary błąd: „Czemu 1^∞…” przy ∞ − ∞)
+const asks = (/** @type {string} */ d) => E.askFor({ dlaczego: d }, FORMULAS.nieoznaczone, null).map((/** @type {any} */ x) => x.pytanie).join('|');
+ok('Dopytaj 1^∞ tylko przy 1^∞', /1\^∞/.test(asks('$1^{\\infty}$')) && !/1\^∞/.test(asks('$\\left[\\infty-\\infty\\right]$')), asks('∞ − ∞'));
 ok('karty sprawdzenia są (≥ 50)', checks >= 50, checks);
 ok('braki „na liczbach” w granicach ≤ ' + MAX_BEZ_LICZB, bez <= MAX_BEZ_LICZB, bez);
 console.log('solution-enrich: na liczbach ' + z + ' kroków, braki w granicach ' + bez + ' (próg ' + MAX_BEZ_LICZB + '), sprawdzenie ' + checks + ' zadań; '

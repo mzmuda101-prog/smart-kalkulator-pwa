@@ -231,7 +231,7 @@
         else return null;
         var target = targetOf(tg, side);
         body = body.trim();
-        return target && body ? { src: body, v: v, target: target } : null;
+        return target && body ? { src: body, v: v, target: target, raw: raw } : null;
     }
 
     // ── Wynik i jego pokaz ───────────────────────────────────────────
@@ -2491,6 +2491,15 @@
     // Poprawne zawsze: granica funkcji F(t) przy t → ∞ daje tę samą granicę F(g(n)), gdy g(n) → ∞.
     var _substDepth = 0;
     function run(d) {
+        try { return runOld(d); }
+        catch (err) {
+            if (!(err instanceof NotSupported || err instanceof RangeError) || _substDepth) throw err;
+            var nat = runNative(d);
+            if (nat) return nat;
+            throw err;
+        }
+    }
+    function runOld(d) {
         try { return runDirect(d); }
         catch (err) {
             if (!(err instanceof NotSupported) || _substDepth || isFiniteTarget(d.target)) throw err;
@@ -2500,6 +2509,25 @@
             if (got) return got;
             throw err;
         }
+    }
+    // [EN] stary silnik nie umie, nowy (sposoby natywne, js/methods-limits.js) umie: wynik tylko po zgodzie z liczbami
+    //      z zapisu użytkownika (ta sama bramka co tu: numericLimitAst); kroki dokłada mergeNative, stare znikają (explain.natywne)
+    function runNative(d) {
+        var G = typeof window !== 'undefined' ? window : globalThis, R = G.MATM0_METHODS, T = G.MATM0_TREE;
+        if (!R || !T || !d.raw) return null;
+        var w = R.solveNative({ zadanie: d.raw, tytuł: 'Granica' }).wynik;
+        if (!w || !('drzewo' in w)) return null;
+        var ans, ast, head;
+        try {
+            var v = T.evalTree(w.drzewo, {});
+            ans = v === Infinity || v === -Infinity ? { kind: 'inf', sign: v > 0 ? 1 : -1 } : { kind: 'num', e: fold(C.fromAst(T.parse(T.treeText(w.drzewo)))) };
+            ast = K.parse(d.src);
+            head = limHead(d.v, d.target) + astText(ast, 2);
+        } catch (x) { return null; }
+        if (!agrees(ans, numericLimitAst(ast, d.v, d.target))) return null;
+        var out = formatAnswer(ans), res = K.done('Granica', out.text, out.value, [{ label: 'Wynik', math: head + ' = ' + out.text }]);
+        res.explain.natywne = true;
+        return res;
     }
     function replaceKey(n, key, repl) {
         if (!n || typeof n !== 'object' || !n.k) return n;

@@ -249,7 +249,8 @@
 
             {
                 label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
-                alts: [{ label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' }],
+                alts: [{ label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' },
+                    { label: '(□)′', tpl: '(□)′', fresh: true, aria: 'pochodna zapisana kreską: (x²)′' }],
             },
             { label: 'f″', tpl: 'pochodna druga □', fresh: true, cls: 'fn', aria: 'druga pochodna' },
             { label: 'f′(a)', tpl: 'pochodna □ w x=□', fresh: true, cls: 'fn', aria: 'pochodna w punkcie' },

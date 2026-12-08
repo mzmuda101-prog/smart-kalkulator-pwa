@@ -89,6 +89,8 @@ ok('niedomknięte « → błąd', M.validateRuleExtras('x', { pytania: [['Tu «f
 ok('niedomknięta klamra → błąd', M.validateRuleExtras('x', { prościej: '$\\frac{1$' }).length > 0);
 ok('prościej pusty → błąd', M.validateRuleExtras('x', { prościej: '' }).length > 0);
 ok('pytanie nie para → błąd', M.validateRuleExtras('x', { pytania: [['samo pytanie']] }).length > 0);
+ok('pytanie z warunkiem (lista napisów) → OK', M.validateRuleExtras('x', { pytania: [['Czemu?', 'Bo tak.', ['1^∞']]] }).length === 0);
+ok('pytanie z pustym warunkiem → błąd', M.validateRuleExtras('x', { pytania: [['Czemu?', 'Bo tak.', []]] }).length > 0);
 
 // ── słownik pojęć ──
 for (const id of ['ulamki', 'potegi', 'granice', 'e', 'ln', 'pochodne']) ok('pojęcie z makiety: ' + id, !!CONCEPTS[id]);

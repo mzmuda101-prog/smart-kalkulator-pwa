@@ -52,7 +52,7 @@
         if (!nat.sposoby.length) return sol;
         const T = g.MATM0_TREE || require('./solve-tree.js');
         const L = Number(sol.przybliżenie), w = nat.wynik && 'drzewo' in nat.wynik ? T.evalTree(nat.wynik.drzewo, {}) : NaN;
-        if (!(isFinite(L) && isFinite(w) && Math.abs(L - w) <= 1e-9 * Math.max(1, Math.abs(L)))) return sol;
+        if (!(L === w && Math.abs(L) === Infinity) && !(isFinite(L) && isFinite(w) && Math.abs(L - w) <= 1e-9 * Math.max(1, Math.abs(L)))) return sol; // ±∞ tylko ten sam
         const names = new Set([...nat.sposoby.map((s) => s.nazwa), ...nat.zastępuje]);
         const kept = sol.sposoby.filter((/** @type {any} */ s) => !names.has(s.nazwa));
         if (nat.sposoby.some((s) => s.polecany)) kept.forEach((/** @type {any} */ s) => { delete s.polecany; });

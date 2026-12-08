@@ -86,7 +86,7 @@
         switch (n.k) {
             case 'num': return leaf(n, num(n.v, n.dec));
             case 'var': return leaf(n, n.v);
-            case 'const': return leaf(n, n.v === 'pi' ? '\\pi' : 'e');
+            case 'const': return leaf(n, n.v === 'pi' ? '\\pi' : n.v === 'inf' ? '\\infty' : 'e');
             // a + (−b), a − (−b): minus po plusie/minusie zawsze w nawiasie, jak na kartce
             case 'add': return tex(n.a, 1) + '+' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 1));
             case 'sub': return tex(n.a, 1) + '-' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 2));
