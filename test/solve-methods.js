@@ -93,6 +93,9 @@ for (const q of queries) {
                 const a = T.evalTree(k.przed.drzewo, env), b = T.evalTree(k.po.drzewo, env);
                 if (isFinite(a) || isFinite(b)) check(close(a, b), q + ' [' + sp.nazwa + '] „' + k.co + '”: ' + a + ' ≠ ' + b);
             }
+            // „dlaczego” redukcji mówi o minusie przed nawiasem tylko wtedy, gdy ten minus stoi w zapisie (x + 15 − 16 go nie ma)
+            if (k.reguła === 'wyrazy-podobne' && k.przed && 'drzewo' in k.przed && /^Redukujemy/.test(k.co))
+                check(/z minusem/.test(k.dlaczego) === /−\s?\d*\(/.test(T.treeText(k.przed.drzewo)), q + ' „' + k.co + '”: „dlaczego” nie pasuje do ' + T.treeText(k.przed.drzewo));
             const asks = E.askFor(k, k.reguła ? FORMULAS[k.reguła] : null, null);
             asks.forEach((/** @type {any} */ x) => check(!/[«»]/.test(x.pytanie + x.odp), q + ': szablon z «…»'));
         }

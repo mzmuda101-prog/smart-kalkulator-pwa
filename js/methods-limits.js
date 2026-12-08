@@ -683,7 +683,7 @@
                     last = mid2;
                 }
                 if (t.treeText(one) !== t.treeText(last)) jak.push({ etap: 1, co: 'Redukujemy wyrazy podobne', przed: W(last), po: W(one), relacja: '=', reguła: 'wyrazy-podobne', zmiana: { gdzie: [[0]] },
-                    dlaczego: 'Opuszczamy [[nawiasy|nawias]] z minusem (zmienia znak każdego wyrazu) i dodajemy wyrazy z tą samą potęgą.' });
+                    dlaczego: likeWhy(last, 'Dodajemy wyrazy z tą samą potęgą.') });
                 b.krok({ etap: 1, co: 'Sprowadzamy do wspólnego mianownika', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'wspolny-mianownik', zmiana: { gdzie: [[0]], jak },
                     dlaczego: 'Różnicy dwóch nieskończoności nie da się policzyć wprost. Po połączeniu w jeden [[ulamki|ułamek]] widać, co naprawdę zostaje.' });
                 if (x.atInf) {
@@ -768,14 +768,21 @@
     const pairT = (pr, sg) => sumOf([{ s: 1, t: pieceT(pr.A) }].concat(pr.B.root ? [{ s: sg, t: pieceT(pr.B) }] : termsOf(cl(pr.B.tree)).map((q) => ({ s: sg * q.s, t: q.n }))));
     /** (A)² − (B)² @param {any} pr */
     const sqDiff = (pr) => T().sub(T().pow(pieceT(pr.A), T().N(2)), T().pow(pieceT(pr.B), T().N(2)));
-    /** podkroki „kwadrat pierwiastka znika, redukujemy” @param {any} pr @param {string} v @param {number} etap */
-    function sqJak(pr, v, etap) {
+    /**
+     * „dlaczego” redukcji: zdanie o minusie przed nawiasem tylko wtedy, gdy ten minus naprawdę stoi w zapisie (x + 15 − 16 go nie ma)
+     * @param {any} przed drzewo przed redukcją @param {string} bez zdanie, gdy nawiasu z minusem nie ma
+     */
+    const likeWhy = (przed, bez) => /−\s?\d*\(/.test(T().treeText(przed)) ? 'Opuszczamy [[nawiasy|nawias]] z minusem (zmienia znak każdego wyrazu) i dodajemy wyrazy z tą samą potęgą.' : bez;
+    /** po zniknięciu pierwiastków @param {string} gdzie 'w liczniku' | 'w mianowniku' */
+    const goneWhy = (gdzie) => 'Pierwiastki już zniknęły, więc ' + gdzie + ' zostaje zwykłe odejmowanie.';
+    /** podkroki „kwadrat pierwiastka znika, redukujemy” @param {any} pr @param {string} v @param {number} etap @param {string} gdzie 'w liczniku' | 'w mianowniku' */
+    function sqJak(pr, v, etap, gdzie) {
         const t = T(), out = [];
         const s0 = sqDiff(pr), s1 = t.sub(sqValT(pr.A, v), sqValT(pr.B, v)), s2 = t.polyTree(t.pSub(sqPoly(pr.A), sqPoly(pr.B)), v);
         out.push({ etap, co: 'Kwadrat pierwiastka to liczba spod pierwiastka', przed: W(s0), po: W(s1), relacja: '=', reguła: 'sprzezenie',
             dlaczego: '$\\left(\\sqrt{a}\\right)^{2}=a$: [[pierwiastki|pierwiastek]] i kwadrat znoszą się.' });
         if (t.treeText(s2) !== t.treeText(s1)) out.push({ etap, co: 'Redukujemy wyrazy podobne', przed: W(s1), po: W(s2), relacja: '=', reguła: 'wyrazy-podobne',
-            dlaczego: '[[nawiasy|Opuszczamy nawias]] z minusem (zmienia znak każdego wyrazu) i dodajemy wyrazy z tą samą potęgą.' });
+            dlaczego: likeWhy(s1, goneWhy(gdzie)) });
         return out;
     }
 
@@ -823,7 +830,7 @@
         step({ etap: e1, co: 'Korzystamy ze wzoru $(a-b)(a+b)=a^{2}-b^{2}$', przed: W(X1), po: W(X2), zmiana: { gdzie: [sqPath] }, reguła: 'sprzezenie',
             dlaczego: 'W liczniku stoi iloczyn różnicy i sumy tych samych wyrażeń, więc to [[wzory-skrocone|różnica kwadratów]]. W mianowniku zostaje sprzężenie.' });
         const R = info.R, Rt = t.polyTree(R, v), D0 = t.polyTree(t.pSub(sqPoly(pr.A), sqPoly(pr.B)), v);
-        const jak = sqJak(pr, v, e1);
+        const jak = sqJak(pr, v, e1, 'w liczniku');
         if (Mtree && t.treeText(withM(D0)) !== t.treeText(Rt)) jak.push({ etap: e1, co: 'Mnożymy przez $' + tex(Mtree) + '$', przed: W(withM(cl(D0))), po: W(Rt), relacja: '=', reguła: 'opuszczanie-nawiasow',
             dlaczego: 'Mnożymy każdy wyraz w [[nawiasy|nawiasie]] przez $' + tex(Mtree) + '$.' });
         const X3 = L(fracT(cl(Rt), cl(cj)));
@@ -1042,7 +1049,7 @@
         const NP = t.polyTree(N.P, v), DP = t.polyTree(D.P, v);
         const sideP = (/** @type {any} */ S, /** @type {any} */ p, /** @type {any} */ other) => { const a = S.root ? cl(p) : cl(S.tree); return other ? imp(a, cl(other)) : a; };
         const X3 = L(t.div(sideP(N, NP, cjD), sideP(D, DP, cjN)));
-        const jak = (N.root ? sqJak(N.pr, v, 1) : []).concat(D.root ? sqJak(D.pr, v, 1) : []);
+        const jak = (N.root ? sqJak(N.pr, v, 1, 'w liczniku') : []).concat(D.root ? sqJak(D.pr, v, 1, 'w mianowniku') : []);
         b.krok({ etap: 1, co: 'Pierwiastki znikają', przed: W(X2), po: W(X3), relacja: '=', reguła: 'wyrazy-podobne', zmiana: { gdzie: sqPaths, jak },
             dlaczego: 'Kwadrat [[pierwiastki|pierwiastka]] to liczba spod pierwiastka. Zostaje zwykły wielomian, który też zeruje się dla $' + v + '=' + tgtTex(x) + '$.' });
         const top = splitLin(x, N.P, N.root ? NP : N.tree, 'w liczniku', 2), bot = splitLin(x, D.P, D.root ? DP : D.tree, 'w mianowniku', 2);
@@ -1500,7 +1507,7 @@
                     jak.push({ etap: 1, co: rr === 2 ? 'Kwadrat pierwiastka to liczba spod pierwiastka' : rr === 3 ? 'Sześcian pierwiastka trzeciego stopnia to liczba spod pierwiastka' : 'Czwarta potęga pierwiastka czwartego stopnia to liczba spod pierwiastka',
                         przed: W(diffs[q.i]), po: W(s1), relacja: '=', reguła: IDENT[q.m].rule, dlaczego: '$' + pw + '$: [[pierwiastki|pierwiastek]] i potęga tego samego stopnia znoszą się.' });
                     if (t.treeText(s2) !== t.treeText(s1)) jak.push({ etap: 1, co: 'Redukujemy wyrazy podobne', przed: W(s1), po: W(s2), relacja: '=', reguła: 'wyrazy-podobne',
-                        dlaczego: '[[nawiasy|Opuszczamy nawias]] z minusem (zmienia znak każdego wyrazu) i dodajemy wyrazy z tą samą potęgą.' });
+                        dlaczego: likeWhy(s1, goneWhy(q.i ? 'w mianowniku' : 'w liczniku')) });
                     s.pair = null; s.poly = u.poly; s.core = s2;
                 }
                 s.st = s.st.slice();

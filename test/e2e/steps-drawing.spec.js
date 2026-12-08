@@ -72,13 +72,16 @@ test('lim n→∞ (1 − π/n)^n (stary krok przez adapter): kroki narysowane, w
 test('„dlaczego” zależy od kroku obok: po sprzężeniu mówi o pierwiastkach', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_WHY);
-  // [EN] zadanie ze starego sposobu (0/0 z pierwiastkiem idzie od E2d natywnie, z własnymi „dlaczego”)
+  // [EN] sposób natywny (od v1.08.00 ∛ natywnie): ∛ w liczniku, √ w mianowniku, redukcja po każdej stronie osobno
   await page.locator('#calcExpr').fill('lim x→2 (∛(2x-3)-1)/(sqrt(x+2)-2)');
   await page.locator('#calcExplainTip').click();
-  // [EN] po sprzężeniu licznik liczony osobno (partia 2a-2, S13): zdanie o pierwiastkach, które już zniknęły (S138)
-  // [EN] różnica w mianowniku: sprzężenie na całym ułamku, redukcja w mianowniku (zrzut Mateusza 2026-11-30)
-  const item = stepItem(page, 'Redukujemy wyrazy podobne w mianowniku');
-  await expect(item.locator(':scope > .steps-why')).toContainText('Pierwiastki ze sprzężenia już zniknęły, więc w mianowniku');
+  await page.getByRole('button', { name: 'Wszystkie szczegóły' }).click(); // [EN] redukcja jest pod „Pokaż, jak”
+  // [EN] 2x − 3 − 1 i x + 2 − 4: przed nawiasem nie ma minusa, więc zdanie mówi o pierwiastkach, które już zniknęły (S138)
+  const red = stepItem(page, 'Redukujemy wyrazy podobne');
+  await expect(red).toHaveCount(2);
+  await expect(red.nth(0).locator(':scope > .steps-why')).toContainText('Pierwiastki już zniknęły, więc w liczniku');
+  await expect(red.nth(1).locator(':scope > .steps-why')).toContainText('Pierwiastki już zniknęły, więc w mianowniku');
+  await expect(red.locator(':scope > .steps-why', { hasText: 'nawias' })).toHaveCount(0);
 });
 
 test('wspólny mianownik: pary w dwóch kolorach, nic nie wychodzi poza kartę na 360 px', async ({ page }) => {
