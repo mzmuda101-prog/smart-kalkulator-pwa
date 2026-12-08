@@ -710,15 +710,33 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
         'dziedzina sqrt(x-2)': 'D = ⟨2, +∞)', 'dziedzina 1/(x^2-4)': 'D = ℝ \\ {−2, 2}', 'dziedzina log(x+3)': 'D = (−3, +∞)',
         'dziedzina sqrt(4-x^2)/(x-1)': 'D = ⟨−2, 1) ∪ (1, 2⟩', 'dziedzina funkcji x^2+1': 'D = ℝ', 'dziedzina 1/(x^2+1)': 'D = ℝ', 'dziedzina sqrt(-x^2)': 'D = {0}',
         'wyznacz dziedzinę sqrt(x^2-1)': 'D = (−∞, −1⟩ ∪ ⟨1, +∞)', 'dziedzina ln(x)+sqrt(5-x)': 'D = (0, 5⟩', 'dziedzina sqrt(x)/(x^2-9)': 'D = ⟨0, 3) ∪ (3, +∞)',
-        'dziedzina tg(x)': 'Jeszcze tego nie rozwiążę',
+        'dziedzina tg(x)': 'D = ℝ \\ {π/2 + kπ: k ∈ ℤ}', 'dziedzina tg(2x)': 'D = ℝ \\ {π/4 + kπ/2: k ∈ ℤ}', 'dziedzina ctg(x/2)+1': 'D = ℝ \\ {2kπ: k ∈ ℤ}',
+        'dziedzina arcsin(2x-1)': 'D = ⟨0, 1⟩', 'dziedzina arccos(x^2)': 'D = ⟨−1, 1⟩', 'dziedzina arcsin(x)+sqrt(x)': 'D = ⟨0, 1⟩', 'dziedzina tg(x)+1/x': 'Jeszcze tego nie rozwiążę',
         'parzystość x^3-x': 'Funkcja nieparzysta', 'czy parzysta x^2+cos(x)': 'Funkcja parzysta', 'parzystość f(x)=x^2+x': 'Funkcja ani parzysta, ani nieparzysta',
         'parzystość x/(x^2+1)': 'Funkcja nieparzysta', 'czy funkcja x^4-2x^2 jest parzysta': 'Funkcja parzysta', 'parzystość |x|+1': 'Funkcja parzysta', 'parzystość sin(x)': 'Funkcja nieparzysta',
-        'parzystość ln(x)': 'Jeszcze tego nie rozwiążę',
+        'parzystość ln(x)': 'Funkcja ani parzysta, ani nieparzysta',
         'f(g(x)) f(x)=x^2, g(x)=2x-1': 'f(g(x)) = 4x² − 4x + 1', 'złożenie f(x)=x^2, g(x)=x+1': 'f(g(x)) = x² + 2x + 1', 'g(f(x)) f(x)=x^2, g(x)=x+1': 'g(f(x)) = x² + 1',
         'f(f(x)) f(x)=x^2': 'f(f(x)) = x⁴', 'f(g(x)) f(x)=sqrt(x), g(x)=x^2+1': 'f(g(x)) = √(x² + 1)',
         'funkcja odwrotna 2x+3': 'f⁻¹(x) = (x − 3)/2', 'odwrotna (x-1)/(x+2)': 'f⁻¹(x) = (−2x − 1)/(x − 1)', 'funkcja odwrotna do f(x)=x/2-1': 'f⁻¹(x) = 2x + 2',
         'odwrotna -x+4': 'f⁻¹(x) = −x + 4', 'odwrotna 1/x': 'f⁻¹(x) = 1/x', 'odwrotna 2/(x-3)': 'f⁻¹(x) = (3x + 2)/x', 'odwrotna x+5': 'f⁻¹(x) = x − 5',
-        'odwrotna x^2': 'Jeszcze tego nie rozwiążę', 'odwrotna (2x+4)/(x+2)': 'Jeszcze tego nie rozwiążę', // [EN] stała 2 — brak odwrotnej
+        'odwrotna x^2': 'Brak funkcji odwrotnej na ℝ', 'odwrotna x^2-4x+1': 'Brak funkcji odwrotnej na ℝ', 'odwrotna (2x+4)/(x+2)': 'Brak funkcji odwrotnej', 'odwrotna 5': 'Brak funkcji odwrotnej',
+        'parzystość sqrt(x)+1': 'Funkcja ani parzysta, ani nieparzysta', 'parzystość ln(x^2)': 'Funkcja parzysta', 'parzystość ln(|x|)': 'Funkcja parzysta',
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
+}
+// [EN] etap B v1.08.30: zbiór wartości, asymptoty, monotoniczność i ekstrema, √3 sin = cos
+{
+    const want = {
+        'zbiór wartości x^2-4x+3': 'ZW = ⟨−1, +∞)', 'zbiór wartości -2x^2+4x': 'ZW = (−∞, 2⟩', 'zbiór wartości sin(x)+2': 'ZW = ⟨1, 3⟩', 'zbiór wartości 3sin(2x)+1': 'ZW = ⟨−2, 4⟩',
+        'zbiór wartości -2cos(x)+1': 'ZW = ⟨−1, 3⟩', 'zbiór wartości sqrt(x-1)+2': 'ZW = ⟨2, +∞)', 'zbiór wartości e^x-3': 'ZW = (−3, +∞)', 'zbiór wartości 2x+1': 'ZW = ℝ', 'zbiór wartości |x|-4': 'ZW = ⟨−4, +∞)',
+        'zbiór wartości sin(x)+cos(x)': 'Jeszcze tego nie rozwiążę', // [EN] suma dwóch funkcji — bez zgadywania
+        'asymptoty (x^2+1)/(x-1)': 'pionowa x = 1; ukośna y = x + 1', 'asymptoty 1/x': 'pionowa x = 0; pozioma y = 0', 'asymptoty (2x+1)/(x-3)': 'pionowa x = 3; pozioma y = 2',
+        'asymptoty (x^2-1)/(x-1)': 'ukośna y = x + 1', 'asymptoty x/(x^2-4)': 'pionowa x = −2; pionowa x = 2; pozioma y = 0', 'asymptoty 1/(x^2+1)': 'pozioma y = 0',
+        'monotoniczność x^3-3x': 'rośnie w (−∞, −1⟩ i ⟨1, +∞); maleje w ⟨−1, 1⟩', 'ekstrema x^3-3x': 'maksimum f(−1) = 2; minimum f(1) = −2', 'ekstrema x^2-4x+3': 'minimum f(2) = −1',
+        'ekstrema x^3': 'brak ekstremów', 'ekstrema x^4-2x^2': 'minimum f(−1) = −1; maksimum f(0) = 0; minimum f(1) = −1', 'przedziały monotoniczności x^2-4x': 'rośnie w ⟨2, +∞); maleje w (−∞, 2⟩',
+        'monotoniczność 2x+1': 'rośnie w ℝ', 'monotoniczność ciągu a_n=1/n': 'ciąg malejący', // [EN] ciąg dalej idzie swoim trybem
+        'rozwiąż sqrt(3)*sin(x)=cos(x)': 'x = π/6 + kπ, k ∈ ℤ', 'rozwiąż √3sin(x)-cos(x)=0': 'x = π/6 + kπ, k ∈ ℤ', 'rozwiąż sin(x)=√3cos(x)': 'x = π/3 + kπ, k ∈ ℤ',
+        'rozwiąż sin(2x)+√3cos(2x)=0': 'x = −π/6 + kπ/2, k ∈ ℤ', 'rozwiąż sqrt(2)*sin(x)=cos(x)': 'Jeszcze tego nie rozwiążę', // [EN] tg x = √2/2 spoza tablicy
     };
     for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
 }

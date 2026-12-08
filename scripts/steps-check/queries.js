@@ -12,6 +12,13 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] etap B v1.08.30: zbiór wartości, asymptoty, monotoniczność i ekstrema, √3 sin = cos, dopiski dziedziny/parzystości/odwrotnej
+    'zbiór wartości x^2-4x+3', 'zbiór wartości -2x^2+4x', 'zbiór wartości sin(x)+2', 'zbiór wartości 3sin(2x)+1', 'zbiór wartości -2cos(x)+1', 'zbiór wartości sqrt(x-1)+2', 'zbiór wartości e^x-3', 'zbiór wartości |x|-4', 'zbiór wartości 2x+1',
+    'asymptoty (x^2+1)/(x-1)', 'asymptoty 1/x', 'asymptoty (2x+1)/(x-3)', 'asymptoty (x^2-1)/(x-1)', 'asymptoty x/(x^2-4)', 'asymptoty 1/(x^2+1)',
+    'monotoniczność x^3-3x', 'ekstrema x^3-3x', 'ekstrema x^2-4x+3', 'ekstrema x^3', 'ekstrema x^4-2x^2', 'monotoniczność 2x+1',
+    'rozwiąż sqrt(3)*sin(x)=cos(x)', 'rozwiąż sin(x)=√3cos(x)', 'rozwiąż sin(2x)+√3cos(2x)=0',
+    'dziedzina tg(x)', 'dziedzina tg(2x)', 'dziedzina ctg(x/2)+1', 'dziedzina arcsin(2x-1)', 'dziedzina arccos(x^2)', 'dziedzina arcsin(x)+sqrt(x)',
+    'parzystość ln(x)', 'parzystość ln(x^2)', 'odwrotna x^2', 'odwrotna x^2-4x+1', 'odwrotna 5', 'odwrotna (2x+4)/(x+2)',
     // [EN] etap B v1.08.29: dziedzina, parzystość, złożenie, funkcja odwrotna
     'dziedzina sqrt(x-2)', 'dziedzina 1/(x^2-4)', 'dziedzina log(x+3)', 'dziedzina sqrt(4-x^2)/(x-1)', 'dziedzina x^2+1', 'dziedzina 1/(x^2+1)', 'dziedzina ln(x)+sqrt(5-x)', 'dziedzina log(x^2-4x)',
     'parzystość x^3-x', 'parzystość x^2+cos(x)', 'parzystość x^2+x', 'parzystość x/(x^2+1)', 'parzystość |x|+1', 'czy funkcja x^4-2x^2 jest parzysta',

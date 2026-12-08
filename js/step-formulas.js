@@ -629,6 +629,39 @@
                 'Przykład: $\\cos 3x=\\cos x$. Pierwsza możliwość: $3x=x+2k\\pi$, czyli $x=k\\pi$. Druga: $3x=-x+2k\\pi$, czyli $x=\\frac{k\\pi}{2}$. Pierwsza seria mieści się w drugiej, więc odpowiedź to $x=\\frac{k\\pi}{2}$.',
             ],
         },
+        'zbior-wartosci': {
+            name: 'Zbiór wartości funkcji',
+            tex: '-1\\le\\sin x\\le 1,\\qquad \\sqrt{x}\\ge 0,\\qquad e^{x}>0',
+            why: 'Zbiór wartości to wszystkie wyniki, jakie funkcja może dać. Zaczynamy od znanego zbioru funkcji podstawowej, a mnożenie i dodawanie liczb go rozciąga i przesuwa.',
+            level: 'Liceum: własności funkcji',
+            more: [
+                'Przykład: $3\\sin 2x+1$. Z $-1\\le\\sin 2x\\le 1$ po pomnożeniu przez 3 mamy $-3\\le 3\\sin 2x\\le 3$, a po dodaniu 1: $-2\\le f(x)\\le 4$. Zbiór wartości to $\\langle -2, 4\\rangle$.',
+                'Mnożenie przez liczbę ujemną odwraca nierówności: z $-1\\le\\cos x\\le 1$ dostajemy $2\\ge -2\\cos x\\ge -2$.',
+                'Parabola $ax^{2}+bx+c$: wartości zaczynają się albo kończą w $q$, drugiej współrzędnej wierzchołka. Dla $a>0$ to $\\langle q, +\\infty)$, dla $a<0$ to $(-\\infty, q\\rangle$.',
+            ],
+        },
+        asymptoty: {
+            name: 'Asymptoty funkcji wymiernej',
+            tex: 'x=a:\\ Q(a)=0,\\ P(a)\\neq 0,\\qquad y=\\lim_{x\\to\\infty}f(x)',
+            why: 'Asymptota to prosta, do której wykres przylega coraz bliżej. Pionowa stoi tam, gdzie mianownik się zeruje, a pozioma albo ukośna opisuje wykres dla bardzo dużych $x$.',
+            level: 'Liceum rozszerzenie i studia: badanie funkcji',
+            more: [
+                'Pozioma: gdy stopień licznika jest mniejszy, $y=0$. Gdy stopnie są równe, $y$ to iloraz liczb przy najwyższych potęgach, np. $\\frac{2x+1}{x-3}$ daje $y=2$.',
+                'Ukośna: gdy licznik ma stopień o jeden większy, dzielimy wielomiany. Dla $\\frac{x^{2}+1}{x-1}$ wychodzi $x+1$ i reszta 2, więc asymptota to $y=x+1$.',
+                'Gdy licznik też jest zerem w tym samym miejscu, czynnik się skraca i zostaje dziura w wykresie, a nie asymptota, np. $\\frac{x^{2}-1}{x-1}$ w $x=1$.',
+            ],
+        },
+        'monotonicznosc-pochodna': {
+            name: 'Monotoniczność i ekstrema z pochodnej',
+            tex: "f'(x)>0\\Rightarrow f\\ \\text{rośnie},\\qquad f'(x)<0\\Rightarrow f\\ \\text{maleje}",
+            why: 'Pochodna to nachylenie wykresu. Gdzie jest dodatnia, wykres idzie w górę, a gdzie ujemna, w dół. Ekstremum jest tam, gdzie pochodna zmienia znak.',
+            level: 'Liceum, zakres rozszerzony: pochodna',
+            more: [
+                "Przykład: $f(x)=x^{3}-3x$, $f'(x)=3x^{2}-3$, zera $-1$ i $1$. Pochodna jest dodatnia poza $\\langle -1, 1\\rangle$, więc tam $f$ rośnie, a w środku maleje.",
+                "Zero pochodnej to nie zawsze ekstremum. Dla $x^{3}$ mamy $f'(0)=0$, ale pochodna z obu stron jest dodatnia i funkcja cały czas rośnie.",
+                'Z plusa na minus to maksimum (szczyt), z minusa na plus to minimum (dołek).',
+            ],
+        },
         'parzystosc-funkcji': {
             name: 'Funkcja parzysta i nieparzysta',
             tex: 'f(-x)=f(x)\\ \\text{parzysta},\\qquad f(-x)=-f(x)\\ \\text{nieparzysta}',
@@ -1621,6 +1654,9 @@
         'tg-iloraz': ['trygonometria', 'lp', ['tangens', 'sinus przez cosinus', 'sin x = cos x', 'dzielenie przez cosinus'], 'rozwiąż sin(x) = cos(x)', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne', 'okresowosc']],
         'rownosc-sinusow': ['trygonometria', 'lr', ['równe sinusy', 'sin a = sin b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż sin(2x) = sin(x)', 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', ['rownosc-cosinusow', 'okresowosc']],
         'rownosc-cosinusow': ['trygonometria', 'lr', ['równe cosinusy', 'cos a = cos b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż cos(3x) = cos(x)', 'x = kπ/2, k ∈ ℤ', ['rownosc-sinusow', 'okresowosc']],
+        'zbior-wartosci': ['funkcje', 'lp', ['zbiór wartości', 'przeciwdziedzina', 'ZW', 'najmniejsza wartość', 'największa wartość'], 'zbiór wartości 3sin(2x)+1', 'ZW = ⟨−2, 4⟩', ['wierzcholek', 'dziedzina']],
+        asymptoty: ['funkcje', 'lr', ['asymptota', 'asymptota pionowa', 'asymptota pozioma', 'asymptota ukośna', 'funkcja wymierna'], 'asymptoty (x^2+1)/(x-1)', 'pionowa x = 1; ukośna y = x + 1', ['dziedzina', 'dzielenie-z-reszta']],
+        'monotonicznosc-pochodna': ['funkcje', 'lr', ['monotoniczność', 'ekstrema', 'maksimum', 'minimum', 'funkcja rosnąca', 'funkcja malejąca'], 'ekstrema x^3-3x', 'maksimum f(−1) = 2; minimum f(1) = −2', ['pochodna-potegi', 'zbior-wartosci']],
         'parzystosc-funkcji': ['funkcje', 'lr', ['parzystość', 'funkcja parzysta', 'funkcja nieparzysta', 'f(−x)', 'symetria wykresu'], 'parzystość x^3-x', 'Funkcja nieparzysta', ['zlozenie-funkcji', 'dziedzina']],
         'zlozenie-funkcji': ['funkcje', 'lr', ['złożenie funkcji', 'f(g(x))', 'funkcja złożona', 'wstawianie funkcji'], 'f(g(x)) f(x)=x^2, g(x)=2x-1', 'f(g(x)) = 4x² − 4x + 1', ['funkcja-odwrotna', 'parzystosc-funkcji']],
         'funkcja-odwrotna': ['funkcje', 'lr', ['funkcja odwrotna', 'f⁻¹', 'odwracanie funkcji', 'wyznacz x'], 'funkcja odwrotna 2x+3', 'f⁻¹(x) = (x − 3)/2', ['zlozenie-funkcji', 'obie-strony']],
@@ -1854,6 +1890,18 @@
         'rownosc-cosinusow': {
             prościej: 'Dwa kąty mają ten sam cosinus, gdy są równe albo przeciwne, z dokładnością do pełnych obrotów.',
             kiedyWolno: 'Zawsze, gdy po obu stronach stoi cosinus.',
+        },
+        'zbior-wartosci': {
+            prościej: 'Biorę przedział wartości funkcji podstawowej i robię z nim to samo, co wzór: mnożę i dodaję.',
+            kiedyWolno: 'Gdy x występuje w jednym miejscu, np. $3\\sin 2x+1$. Przy paraboli liczę wierzchołek.',
+        },
+        asymptoty: {
+            prościej: 'Pionowe tam, gdzie mianownik jest zerem, a licznik nie. Poziomą albo ukośną odczytuję z najwyższych potęg.',
+            kiedyWolno: 'Dla funkcji wymiernej, czyli ułamka dwóch wielomianów.',
+        },
+        'monotonicznosc-pochodna': {
+            prościej: 'Liczę pochodną, jej zera dzielą oś na kawałki, a znak pochodnej w każdym kawałku mówi, czy funkcja rośnie.',
+            kiedyWolno: 'Gdy funkcja ma pochodną w całej dziedzinie, np. dla wielomianu.',
         },
         'parzystosc-funkcji': {
             prościej: 'Wstawiam minus x. Jeśli wychodzi to samo, funkcja jest parzysta. Jeśli wszystko zmienia znak, nieparzysta.',
