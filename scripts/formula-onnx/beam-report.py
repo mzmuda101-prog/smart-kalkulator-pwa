@@ -12,7 +12,6 @@ def final(v, tau):
     doubt = (not v["greedy_ok"]) or v["margin"] < tau
     ok = v.get("ok") or []
     if doubt and ok and ok[0] != v["greedy"]: return ok[0], True, True
-    if doubt and ok and ok[0] != v["greedy"]: return v["greedy"], True, doubt  # wiązka biegnie tylko przy wątpliwym
     return v["greedy"], False, doubt
 def score(m, tag):
     p, c = f"{S}/t-{tag}.json", f"{S}/c-{tag}.json"; json.dump(m, open(p, "w"))
