@@ -45,3 +45,11 @@ i wypisuje tabelę (`<folder>/summary.json`); kod 1, gdy są cicho złe na pozio
 - `conf-bench.py ident <stary.onnx> <nowy.onnx> <folder>…` — sprawdzenie tożsamości tokenów (Python ORT).
 - `conf-bench.py gate <repo> <wzorzec.json> <res.json>…` — ocena jak `score.js` (`--cats`) i bramka dla progów 0.3…0.95.
 - Wyniki i decyzja („nie idziemy”, zostaje model v1 i filtr z v1.06.32): `docs/superpowers/research/pewnosc-znakow-2026-12-01.md`.
+
+## Rozcięcie i wiązka (2026-12-08, etap 1 — spec `docs/superpowers/specs/2026-12-08-skaner-wiazka-design.md`)
+- `split.py <model.onnx> <out_dir>` — ciało pętli `Loop` jako `step.onnx` (1:1, wagi spoza ciała jako inicjalizatory),
+  reszta jako `encoder.onnx` (14 MB + 45 MB z modelu int8 59 MB), opis stanu w `split.json`. Model z części:
+  `for i in 0 1 2 3 4 5; do gunzip -c models/formulanet-s/model.onnx.part$i.gz; done > model.onnx`.
+- `greedy.py ident <stary.onnx> <out_dir> <folder>…` — pętla w hoście = stary model co do tokenu (2026-12-08: 174/174 —
+  zeszyt 16, wzory-przycięte 58, HME100K 100; czas CPU 105–111 %). `greedy.py read <out_dir> <png>` — pojedynczy odczyt.
+- Pierwsze 100 HME100K do PNG: parquet z `~/.cache/huggingface/hub/datasets--VLM-Perception--HME100k-400` (pyarrow w venv).
