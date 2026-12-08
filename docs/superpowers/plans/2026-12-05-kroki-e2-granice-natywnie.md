@@ -257,3 +257,24 @@ z pierwiastkiem ($\sqrt{7-2x}(\dots)$), wynik nieskończony.
 
 Zostaje (E2g): G13 przy −∞, a + b przy ∛, zagnieżdżone √(n+√n), ilorazy różnic pierwiastków, 1/(√P − √Q),
 mnożnik √(7−2x)(…), „Sprzężenie całości”, G8 t = √(x+c), stała przez ∞, ∞/∞ z ∛ dającym +∞, 1^∞ z pierwiastkami.
+
+---
+
+# E2g — reszta granic z pierwiastkami (2026-12-08, v1.08.35)
+
+## Zrobione (część „E2g” w `js/methods-limits.js`)
+- [x] `n-stala-przez-nieskonczonosc` („Liczba przez nieskończoność”): stała przez sumę, która ucieka do ±∞ (`growSign`).
+- [x] `n-sprzezenie-calosci` („Sprzężenie całości”): $\sqrt A+\sqrt C-T$ ($T$ wielomian albo $k\sqrt B$), gdy pary osobno
+      uciekają do ∞ albo $T$ to wielomian: $(\sqrt A+\sqrt C)^2-T^2=2(\sqrt{AC}-M)$, drugie sprzężenie, dzielenie czynnik po czynniku (`pair34Inf`).
+- [x] `n-sprzezenie-iloraz` + `n-najwyzsza-potega-minus`: iloczyny i ilorazy z różnicą pierwiastków w ±∞ — rachunek w $w$
+      ($v=w^2$ przy $+\infty$, więc $\sqrt n$, $n\sqrt n$ to potęgi $w$; $v=-w^2$ przy $-\infty$, dzielimy przez $\sqrt{-x}$).
+      Zagnieżdżone $\sqrt{n+\sqrt n}$, $\frac1{\sqrt P-\sqrt Q}$, ilorazy różnic, mnożnik $\sqrt{7-2x}(\dots)$, $\frac{\sqrt{1-x}}{\sqrt{4-x}}$.
+- [x] 1^∞ z pierwiastkami i „Wspólny mianownik” z $\sqrt n$: pierwiastek $U$ (albo $\sqrt n$, wtedy $n=u^2$) → litera $u$,
+      liczą zwykłe sposoby E2a/E2b, każdy krok wraca do zapisu z $n$ (`atomOf`, `deatom`). Bez de l'Hospitala (pochodne po $u$).
+- [x] G8 `n-podstawienie-pierw` („Podstawienie”, studia): 0/0 z jednym $\sqrt{ax+b}$ → $t$, dalej „Rozkład na czynniki” w $t$.
+- [x] Silnik ∛ (E2f): $x\to-\infty$ (G13) i $a+b$ ze wzorem $a^3+b^3$ — gotowe, ale niewidoczne: stary kalkulator tych
+      granic nie liczy, a bezpiecznik `mergeNative` wymaga jego wartości. Test `solve-methods`: przy $-\infty$ punkt $x=-10$.
+- [x] Bramki: `MIN_NATYWNE` 133 → 157, `MAX_BEZ_LICZB` 304 → 241.
+
+Zostaje: ∞/∞ z ∛ dającym $+\infty$ i każdy wynik nieskończony (bezpiecznik i testy przyjmują tylko skończony — osobny etap
+razem z wymiernymi o wyższym stopniu licznika); `5/(3+n!)` (drzewo nie zna silni); G13/$a+b$ czekają na kalkulator.

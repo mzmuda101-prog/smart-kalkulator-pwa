@@ -294,7 +294,7 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_FORMULAS);
-  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(3n+7)-sqrt(3n-2))/(sqrt(n+4)-sqrt(n+1))');
+  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(3n+7)-sqrt(3n-2))/(∛(n+4)-∛(n+1))'); // stary sposób (adapter): ze √ na dole to już natywne „Sprzężenie”
   await page.locator('#calcExplainTip').click();
   const top = stepItem(page, 'W liczniku: pozbywamy się różnicy pierwiastków');
   await expect(top).toBeVisible();
@@ -348,8 +348,8 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
   await expect(den.locator('.steps-sublist > .steps-item').first().locator(':scope > .steps-math [data-detail="2"]')).toBeVisible();
   await denPairs.nth(1).click();
   await expect(denHow).toHaveAttribute('aria-expanded', 'false');
-  // krok zmieniający całość (Wyłączamy √n przed nawias): fioletowe wyrażenie klikalne „na czuja”, samo lim czarne, klik w podkrok nie zwija
-  const pull = stepItem(page, 'Wyłączamy √n przed nawias');
+  // krok zmieniający całość (wyłączanie przed nawias): fioletowe wyrażenie klikalne „na czuja”, samo lim czarne, klik w podkrok nie zwija
+  const pull = stepItem(page, 'Wyłączamy najwyższe potęgi przed nawias');
   await expect(pull).toHaveClass(/has-how-whole/);
   const pullHow = pull.locator(':scope > .steps-links > .steps-how');
   const pullInk = pull.locator(':scope > .steps-math .steps-ink');
@@ -393,7 +393,7 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
 
   // dwa fragmenty z przerywaną linią (⟪…⟫) w jednym kroku dostają różne kolory pary (a ≠ b)
   await page.keyboard.press('Escape');
-  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))');
+  await page.locator('#calcExpr').fill('lim x→-∞ (sqrt(4x^4+5x^3)-2sqrt(4x^4+3x^3)+sqrt(4x^4+x^3))'); // adapter (przy +∞ natywne „Sprzężenie całości”)
   await page.locator('#calcExplainTip').click();
   const d1 = page.locator('#stepsView .steps-ink [data-detail="1"]').first();
   const d2 = page.locator('#stepsView .steps-ink [data-detail="2"]').first();
@@ -440,7 +440,7 @@ test('Pokaż, jak: licznik i mianownik w kolorach, rachunek zwinięty i zachowuj
 test('warianty: rządek w miejscu rozwidlenia podmienia kroki poniżej, wyżej nic się nie zmienia', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
-  await page.locator('#calcExpr').fill('lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)');
+  await page.locator('#calcExpr').fill('lim x→-∞ (sqrt(x^2-7x)+sqrt(x^2-3x)+2x)'); // adapter (przy +∞ natywne)
   await page.locator('#calcExplainTip').click();
   await expect(page.locator('#stepsView .steps-ways')).toHaveCount(0); // jeden pomysł (sprzężenie) — bez górnego przełącznika
   const fork = page.locator('#stepsView .steps-fork');

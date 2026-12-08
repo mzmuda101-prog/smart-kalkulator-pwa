@@ -96,7 +96,7 @@ test('rozwidlenie, karta reguły, pojęcie i Esc po kolei', async ({ page }) => 
   await expect(page.locator('#commandHelpDrawer')).not.toHaveAttribute('aria-hidden', 'false');
 
   // rozwidlenie: wariant podmienia kroki poniżej, liczba kroków przy wariancie
-  await openSteps(page, 'lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)');
+  await openSteps(page, 'lim x→-∞ (sqrt(x^2-7x)+sqrt(x^2-3x)+2x)'); // adapter (przy +∞ natywne)
   const opts = page.locator('#stepsView .steps-fork-btn');
   await expect(opts.nth(0).locator('.steps-fork-n')).toContainText(/krok/);
   await opts.nth(1).click();
@@ -141,7 +141,7 @@ test('fragment reguły to jedna całość: jedno tło pod podstawą i wykładnik
   await page.keyboard.press('Escape');
   // stary krok (adapter): kolor pod potęgą zostaje w nawiasie, jedno tło
   await page.keyboard.press('Escape');
-  await openSteps(page, 'lim n→∞ ((2n+sqrt(n))/(2n+7sqrt(n)))^(2+sqrt(n))');
+  await openSteps(page, 'lim n→∞ ((2n+sqrt(2n))/(2n+7sqrt(2n)))^(2+sqrt(2n))'); // √(2n) zostaje adapterowi
   const old = page.locator('#stepsView .steps-item', { has: page.locator(':scope > .steps-head > .steps-co', { hasText: 'Kolorowa potęga dąży do e' }) });
   await expect(old.locator('.steps-hl:not(.is-how)')).toHaveCount(1);
   await expect(old.locator('.steps-ink [data-formula]')).toHaveCount(1);

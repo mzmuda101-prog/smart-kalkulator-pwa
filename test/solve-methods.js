@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 133;
+const MIN_NATYWNE = 157;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
@@ -89,7 +89,8 @@ for (const q of queries) {
             if (n) liczby++;
             // krok „=”, w którym obie strony się liczą, musi się zgadzać (numbersFor zwraca null przy niezgodności) — sprawdzamy wprost
             if (k.relacja === '=' && k.przed && 'drzewo' in k.przed && !T.hasLim(k.przed.drzewo) && !T.hasLim(k.po.drzewo)) {
-                const env = { n: 10, x: 10 };
+                const at = ctx.lim && ctx.lim.target.at === '-inf' ? -10 : 10; // x → −∞: punkt z dziedziny (√(15 − 8x))
+                const env = { n: at, x: at };
                 const a = T.evalTree(k.przed.drzewo, env), b = T.evalTree(k.po.drzewo, env);
                 if (isFinite(a) || isFinite(b)) check(close(a, b), q + ' [' + sp.nazwa + '] „' + k.co + '”: ' + a + ' ≠ ' + b);
             }
