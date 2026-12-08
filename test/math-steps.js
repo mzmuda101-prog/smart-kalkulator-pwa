@@ -691,5 +691,18 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
         ok('etap B seria ' + ser + ' spełnia ' + q, !!m && [-2, -1, 0, 1, 2].every(k => Math.abs(f((b + per * k) * Math.PI)) < 1e-9), ser);
     }
 }
+// [EN] etap B v1.08.28: okres funkcji i tożsamości trygonometryczne
+{
+    const want = {
+        'okres sin(2x)': 'T = π', 'okres tg(3x)': 'T = π/3', 'okres funkcji cos(x/2)': 'T = 4π', 'okres f(x)=3sin(2x+1)-4': 'T = π', 'okres cos(-2x)': 'T = π',
+        'okres sin(2x)+cos(3x)': 'T = 2π', 'okres sin(x)+tg(x)': 'T = 2π', 'okres ctg(x/3)': 'T = 3π',
+        'okres sin(x)+sin(x+π)': 'Jeszcze tego nie rozwiążę', // [EN] suma to 0 — NWW nie jest okresem podstawowym, bez zgadywania
+        'uprość sin(x)^2+cos(x)^2': '1', 'uprość sin(x)^2+cos(x)^2+3': '4', 'uprość 2-sin(x)^2-cos(x)^2': '1', 'uprość 1-cos(x)^2': 'sin(x)²', 'uprość 1-sin(2x)^2': 'cos(2x)²',
+        'uprość tg(x)*cos(x)': 'sin(x)', 'uprość cos(x)*tg(x)': 'sin(x)', 'uprość ctg(x)*sin(x)': 'cos(x)', 'uprość sin(x)/cos(x)': 'tg(x)',
+        'uprość sin(2x)/cos(x)': '2sin(x)', 'uprość sin(2x)/sin(x)': '2cos(x)', 'uprość sin(4x)/cos(2x)': '2sin(2x)',
+        'uprość sin(x)^2+cos(2x)^2': 'Jeszcze tego nie rozwiążę', 'uprość sin(2x+1)/cos(x)': 'Jeszcze tego nie rozwiążę',
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

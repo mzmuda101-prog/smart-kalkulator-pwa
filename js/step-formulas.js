@@ -629,6 +629,37 @@
                 'Przykład: $\\cos 3x=\\cos x$. Pierwsza możliwość: $3x=x+2k\\pi$, czyli $x=k\\pi$. Druga: $3x=-x+2k\\pi$, czyli $x=\\frac{k\\pi}{2}$. Pierwsza seria mieści się w drugiej, więc odpowiedź to $x=\\frac{k\\pi}{2}$.',
             ],
         },
+        'okres-funkcji': {
+            name: 'Okres funkcji trygonometrycznej',
+            tex: 'f(x)=\\sin(ax+b)\\;\\Rightarrow\\;T=\\frac{2\\pi}{|a|},\\qquad f(x)=\\operatorname{tg}(ax+b)\\;\\Rightarrow\\;T=\\frac{\\pi}{|a|}',
+            why: 'Sinus i cosinus powtarzają się co $2\\pi$, tangens i cotangens co $\\pi$. Liczba przy $x$ przyspiesza albo spowalnia wykres, więc okres dzielimy przez nią.',
+            level: 'Liceum, zakres rozszerzony: funkcje trygonometryczne',
+            more: [
+                'Przykład: $\\sin 2x$. Gdy $x$ rośnie o $\\pi$, kąt $2x$ rośnie o $2\\pi$, czyli o pełny okres sinusa. Dlatego $T=\\frac{2\\pi}{2}=\\pi$.',
+                'Liczba dodana w nawiasie i liczba przed funkcją nie zmieniają okresu: $3\\sin(2x+1)-4$ też ma $T=\\pi$. Przesuwają i rozciągają wykres, ale nie zmieniają, co ile się powtarza.',
+                'Suma funkcji o różnych okresach powtarza się dopiero wtedy, gdy powtórzą się wszystkie składniki naraz. Dlatego bierzemy najmniejszą wspólną wielokrotność okresów, np. dla $\\sin 2x+\\cos 3x$ okresy to $\\pi$ i $\\frac{2\\pi}{3}$, a najmniejsza liczba, która jest wielokrotnością obu, to $2\\pi=2\\cdot\\pi=3\\cdot\\frac{2\\pi}{3}$.',
+            ],
+        },
+        'jedynka-trygonometryczna': {
+            name: 'Jedynka trygonometryczna',
+            tex: '\\sin^{2}x+\\cos^{2}x=1',
+            why: 'Punkt na okręgu o promieniu 1 ma współrzędne $(\\cos x,\\;\\sin x)$. Z twierdzenia Pitagorasa suma kwadratów współrzędnych to kwadrat promienia, czyli 1.',
+            level: 'Liceum, zakres podstawowy: trygonometria',
+            more: [
+                'Działa dla każdego kąta, ale tylko dla tego samego kąta w obu wyrazach: $\\sin^{2}2x+\\cos^{2}2x=1$, a $\\sin^{2}x+\\cos^{2}2x$ już nie.',
+                'Po przeniesieniu wyrazu na drugą stronę: $1-\\cos^{2}x=\\sin^{2}x$ oraz $1-\\sin^{2}x=\\cos^{2}x$.',
+            ],
+        },
+        'sin-podwojony': {
+            name: 'Sinus podwojonego kąta',
+            tex: '\\sin 2x=2\\sin x\\cos x',
+            why: 'Sinus kąta dwa razy większego zapisujemy przez sinus i cosinus kąta pojedynczego. Wtedy w liczniku i mianowniku stoją te same funkcje i można skracać.',
+            level: 'Liceum, zakres rozszerzony: trygonometria',
+            more: [
+                'Wzór wynika ze wzoru na sinus sumy: $\\sin(x+x)=\\sin x\\cos x+\\cos x\\sin x=2\\sin x\\cos x$.',
+                'Uwaga: $\\sin 2x$ to nie $2\\sin x$. Dla $x=\\frac{\\pi}{2}$ jest $\\sin\\pi=0$, a $2\\sin\\frac{\\pi}{2}=2$.',
+            ],
+        },
         okresowosc: {
             name: 'Okresowość: wszystkie rozwiązania równania trygonometrycznego',
             tex: '\\sin(x+2\\pi)=\\sin x,\\quad\\operatorname{tg}(x+\\pi)=\\operatorname{tg}x',
@@ -1558,6 +1589,9 @@
         'tg-iloraz': ['trygonometria', 'lp', ['tangens', 'sinus przez cosinus', 'sin x = cos x', 'dzielenie przez cosinus'], 'rozwiąż sin(x) = cos(x)', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne', 'okresowosc']],
         'rownosc-sinusow': ['trygonometria', 'lr', ['równe sinusy', 'sin a = sin b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż sin(2x) = sin(x)', 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', ['rownosc-cosinusow', 'okresowosc']],
         'rownosc-cosinusow': ['trygonometria', 'lr', ['równe cosinusy', 'cos a = cos b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż cos(3x) = cos(x)', 'x = kπ/2, k ∈ ℤ', ['rownosc-sinusow', 'okresowosc']],
+        'okres-funkcji': ['trygonometria', 'lr', ['okres', 'okres podstawowy', 'okres funkcji', 'NWW okresów', 'okres sumy'], 'okres sin(2x)+cos(3x)', 'T = 2π', ['okresowosc', 'wartosci-trygonometryczne']],
+        'jedynka-trygonometryczna': ['trygonometria', 'lp', ['jedynka trygonometryczna', 'sin² + cos²', 'tożsamość', 'upraszczanie'], 'uprość 1-cos(x)^2', 'sin(x)²', ['tg-iloraz', 'sin-podwojony']],
+        'sin-podwojony': ['trygonometria', 'lr', ['sinus podwojonego kąta', 'sin 2x', 'wzór na sin 2x', 'tożsamość'], 'uprość sin(2x)/cos(x)', '2sin(x)', ['jedynka-trygonometryczna', 'sin-kwadrat']],
         okresowosc: ['trygonometria', 'lp', ['okres', 'okresowość', 'k całkowite', 'seria rozwiązań', 'równanie trygonometryczne'], 'rozwiąż tg(x) = 1', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne']],
         'wezyk': ['rownania', 'lr', ['wężyk', 'siatka znaków', 'nierówność wielomianowa', 'krotność'], 'rozwiąż (x-1)(x-2)(x+3) > 0', 'x ∈ (−3, 1) ∪ (2, +∞)', ['nierownosc-kwadratowa', 'schemat-hornera', 'postac-iloczynowa']],
         gauss: ['rownania', 'lr', ['metoda Gaussa', 'układ trzech równań', 'układ schodkowy', 'eliminacja'], 'rozwiąż x + y + z = 6, x - y + z = 2, x + y - z = 0', 'x = 1, y = 2, z = 3', ['uklad-przeciwne', 'cramer']],
@@ -1785,6 +1819,18 @@
         'rownosc-cosinusow': {
             prościej: 'Dwa kąty mają ten sam cosinus, gdy są równe albo przeciwne, z dokładnością do pełnych obrotów.',
             kiedyWolno: 'Zawsze, gdy po obu stronach stoi cosinus.',
+        },
+        'okres-funkcji': {
+            prościej: 'Sinus powtarza się co $2\\pi$. Gdy przy $x$ stoi 2, wykres biegnie dwa razy szybciej, więc powtarza się co $\\pi$.',
+            kiedyWolno: 'Gdy w nawiasie stoi $ax+b$. Przy sumie bierzemy NWW okresów składników.',
+        },
+        'jedynka-trygonometryczna': {
+            prościej: 'Kwadrat sinusa plus kwadrat cosinusa tego samego kąta to zawsze 1.',
+            kiedyWolno: 'Tylko gdy oba wyrazy mają ten sam kąt i ten sam znak.',
+        },
+        'sin-podwojony': {
+            prościej: 'Sinus kąta dwa razy większego to dwa razy sinus razy cosinus kąta pojedynczego.',
+            kiedyWolno: 'Zawsze. Najbardziej się opłaca, gdy w mianowniku stoi sinus albo cosinus połowy kąta.',
         },
         'ulamek-okresowy': {
             prościej: 'Przesuwamy przecinek tak, żeby dwie liczby miały ten sam ogon po przecinku. Po odjęciu ogon znika.',
@@ -2026,6 +2072,7 @@
         { re: /^Porządkuję równania$/, id: 'przenoszenie' },
         { re: /^Wyliczam [a-z]$/, id: 'okresowosc' },
         { re: /^Łączę serie rozwiązań$/, id: 'okresowosc' },
+        { re: /^Skracam przez (sin|cos)\(/, id: 'skracanie-ulamka' },
         { re: /^Przenoszę cosinus na prawo$/, id: 'przenoszenie' },
         { re: /^Zastrzegam cos\(.+\) ≠ 0$/, id: 'tg-iloraz' },
         { re: /^Zapisuję ułamek przy x jako liczbę razy x$/, id: 'liczba-przy-x' },

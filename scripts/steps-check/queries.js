@@ -12,6 +12,9 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] etap B v1.08.28: okres funkcji i tożsamości trygonometryczne
+    'okres sin(2x)', 'okres tg(3x)', 'okres cos(x/2)', 'okres 3sin(2x+1)-4', 'okres sin(2x)+cos(3x)', 'okres ctg(x/3)', 'okres cos(-2x)',
+    'uprość sin(x)^2+cos(x)^2', 'uprość sin(x)^2+cos(x)^2+3', 'uprość 1-cos(x)^2', 'uprość x+1-sin(x)^2', 'uprość tg(x)*cos(x)', 'uprość ctg(x)*sin(x)', 'uprość sin(x)/cos(x)', 'uprość sin(2x)/cos(x)', 'uprość sin(4x)/sin(2x)',
     // [EN] etap B v1.08.16: równania trygonometryczne liniowe, sin = cos, równe sinusy/cosinusy, łączenie serii
     'rozwiąż 2sin(x)-1=0', 'rozwiąż 2sin(x)=1', 'rozwiąż sin(x)+1=0', 'rozwiąż 2cos(x)+√3=0', 'rozwiąż 1=2cos(2x)', 'rozwiąż -2sin(x)=√2', 'rozwiąż 3tg(x)-3=0', 'rozwiąż sin(x)/2=1/4',
     'rozwiąż sin(x)=cos(x)', 'rozwiąż sin(x)+cos(x)=0', 'rozwiąż sin(2x)=sin(x)', 'rozwiąż cos(3x)=cos(x)', 'rozwiąż sin(3x)=sin(x)', 'rozwiąż sin(x)^2=1/4', 'rozwiąż cos(x)^2=1',

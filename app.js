@@ -17514,6 +17514,9 @@
                 { expr: 'kroki 20% z 150', value: 30 },
                 { expr: 'kroki 150 + 20%', value: 180 },
                 { expr: 'nwd(12, 18)', value: 6 },
+                // etap B v1.08.28: okres funkcji (wartość T w radianach) i jedynka trygonometryczna z liczbą
+                { expr: 'okres sin(2x)+cos(3x)', value: 2 * Math.PI, tol: 1e-9 },
+                { expr: 'okres tg(3x)', value: Math.PI / 3, tol: 1e-9 },
                 // klawiatura „Wzory” (etap 2a): polskie nazwy funkcji, |x|, n!, log o podstawie, sin²x, mod
                 { expr: 'tg(pi/4)', value: 1, tol: 1e-9 },
                 { expr: 'φ^2 - φ', value: 1, tol: 1e-12 },        // złota liczba (wykład AIE): φ² = φ + 1

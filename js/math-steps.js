@@ -1015,6 +1015,128 @@
         return done('Równanie trygonometryczne', line.join(' lub ') + ', k ∈ ℤ', null, steps);
     }
 
+    // ── Okres funkcji (etap B): a·sin(px + q) + … → T = 2π/|p| (tg, ctg: π/|p|), suma → NWW okresów ──
+    var TRIG_ALL = { sin: 'sin', cos: 'cos', tan: 'tg', cot: 'ctg' };
+    function linArg(u) { // [EN] p·x + q z wymiernymi p ≠ 0, q → {v, p} albo null
+        var t;
+        try { t = collect(termsOf(u)); } catch (e) { if (e instanceof NotSupported) return null; throw e; }
+        var lin = t.filter(function (x) { return Object.keys(x.e).length; });
+        if (lin.length !== 1) return null;
+        var ks = Object.keys(lin[0].e);
+        return ks.length === 1 && lin[0].e[ks[0]] === 1 && !isZero(lin[0].c) ? { v: ks[0], p: lin[0].c } : null;
+    }
+    function lcmR(a, b) { return R(a.n / gcd(a.n, b.n) * b.n, gcd(a.d, b.d)); } // [EN] NWW ułamków dodatnich
+    function solvePeriod(src) {
+        var ast = parseTokens(tokenize(src.replace(/^(?:f\s*\(\s*[a-z]\s*\)|y)\s*=\s*/, ''), {})), ctx = { dec: hasDecimal(ast) };
+        var terms = [], v = null;
+        signedParts(ast, 1, []).forEach(function (part) {
+            if (!hasVars(part.n)) return; // [EN] stała nie zmienia okresu
+            var n = part.n, T = n.k === 'fn' && TRIG_ALL[n.f] ? n : n.k === 'mul' && n.b.k === 'fn' && !hasVars(n.a) ? n.b : n.k === 'mul' && n.a.k === 'fn' && !hasVars(n.b) ? n.a : n.k === 'div' && n.a.k === 'fn' && !hasVars(n.b) ? n.a : null;
+            var L = T && TRIG_ALL[T.f] && linArg(T.a);
+            if (!L || (v && L.v !== v)) throw new NotSupported(); // shortcut: tylko suma a·trig(px + q), potęgi (sin²x) i iloczyny później
+            v = L.v;
+            var ap = L.p.n < 0n ? neg(L.p) : L.p, base = T.f === 'tan' || T.f === 'cot' ? ONE : R(2n);
+            terms.push({ T: T, p: L.p, base: base, per: div(base, ap) });
+        });
+        if (!terms.length) throw new NotSupported();
+        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], seen = {};
+        terms.forEach(function (t) {
+            var key = show(t.T, ctx);
+            if (seen[key]) return;
+            seen[key] = true;
+            var pT = t.p.n < 0n ? '|' + fmt(t.p, ctx) + '|' : fmtDen(t.p, ctx), bT = eq(t.base, ONE) ? 'π' : '2π';
+            var mid = eq(t.p, ONE) ? '' : ' = ' + bT + '/' + pT; // [EN] bez „2π/1” i bez powtórki „π/3 = π/3”
+            steps.push({ label: 'Okres funkcji ' + key, math: 'T = ⟦' + bT + '/|a|⟧' + (bT + '/' + pT === piText(t.per) ? mid : mid + ' = ' + piText(t.per)),
+                formula: { id: 'okres-funkcji', here: 'a = ' + fmt(t.p, ctx) } });
+        });
+        var T = terms.reduce(function (acc, t) { return lcmR(acc, t.per); }, terms[0].per);
+        var pers = terms.map(function (t) { return piText(t.per); }).filter(function (x, i, all) { return all.indexOf(x) === i; });
+        if (pers.length > 1) { // [EN] 2π = 2 · π = 3 · 2π/3: wielokrotność każdego okresu, bez zapisu NWW(…) spoza klawiatury
+            var uniq = terms.filter(function (t, i) { return terms.findIndex(function (q) { return eq(q.per, t.per); }) === i; });
+            steps.push({ label: 'Biorę najmniejszą wspólną wielokrotność okresów', math: 'T = ' + piText(T) + '\n' + uniq.map(function (t) { var k = div(T, t.per); return piText(T) + ' = ' + fmt(k, ctx) + ' · ' + piText(t.per); }).join('\n'), formula: { id: 'okres-funkcji' } });
+        }
+        // [EN] bezpiecznik: f(x + T) = f(x), a żadna część T/m (m = 2…12) nie jest okresem (np. sin x + sin(x + π) = 0)
+        var f = function (x) { var env = {}; env[v] = x; return evalNum(ast, env); }, xs = [0.31, 1.27, 2.9, -0.83, 4.4];
+        var isPer = function (P) { return xs.every(function (x) { var a = f(x), b = f(x + P); return isFinite(a) && isFinite(b) && Math.abs(a - b) < 1e-9 * (1 + Math.abs(a)); }); };
+        if (!isPer(toNum(T) * Math.PI)) throw new NotSupported();
+        for (var m = 2; m <= 12; m++) if (isPer(toNum(T) * Math.PI / m)) throw new NotSupported();
+        steps.push({ label: 'Odpowiedź', math: 'T = ' + piText(T) });
+        return done('Okres funkcji', 'T = ' + piText(T), toNum(T) * Math.PI, steps);
+    }
+
+    // ── Tożsamości trygonometryczne (etap B): jedynka, 1 − cos² = sin², tg·cos = sin, sin/cos = tg, sin 2x/cos x ──
+    function trigOf(n, f) { return !!n && n.k === 'fn' && n.f === f && hasVars(n.a); }
+    function sq(n, f) { return !!n && n.k === 'pow' && n.b.k === 'num' && eq(n.b.v, R(2n)) && trigOf(n.a, f); }
+    function fnN(f, u) { return { k: 'fn', f: f, a: u }; }
+    function sqN(f, u) { return { k: 'pow', a: fnN(f, u), b: { k: 'num', v: R(2n) } }; }
+    function sameU(a, b) { return show(a, {}) === show(b, {}); }
+    function trigSimplify(ast) {
+        var ctx = { dec: hasDecimal(ast) }, steps = [{ label: 'Wyrażenie', math: show(ast, ctx) }], cur = ast, out = null;
+        var parts = signedParts(ast, 1, []), i, j;
+        // [EN] sin²u + cos²u = 1 (oba z tym samym znakiem)
+        for (i = 0; i < parts.length && !out; i++) for (j = 0; j < parts.length && !out; j++) {
+            if (i === j || parts[i].s !== parts[j].s || !sq(parts[i].n, 'sin') || !sq(parts[j].n, 'cos') || !sameU(parts[i].n.a.a, parts[j].n.a.a)) continue;
+            var a = Math.min(i, j), rest = parts.filter(function (_, k) { return k !== i && k !== j; });
+            var pair = { n: { k: 'add', a: parts[i].n, b: parts[j].n, paren: rest.length > 0 }, s: parts[i].s }, one = { n: { k: 'num', v: ONE }, s: parts[i].s };
+            var mid = rest.slice(0, a).concat([pair], rest.slice(a)), res = rest.slice(0, a).concat([one], rest.slice(a));
+            out = sumNode(res);
+            var nums = res.filter(function (q) { return !hasVars(q.n); }), tail = '';
+            if (nums.length > 1) { // [EN] 1 + 3 = 4: liczby od razu razem
+                var c = nums.reduce(function (acc, q) { return add(acc, q.s > 0 ? evalExact(q.n, {}) : neg(evalExact(q.n, {}))); }, ZERO), vs2 = res.filter(function (q) { return hasVars(q.n); });
+                out = sumNode(isZero(c) ? vs2 : vs2.concat([{ n: { k: 'num', v: c.n < 0n ? neg(c) : c }, s: c.n < 0n ? -1 : 1 }]));
+                tail = ' = ' + show(out, ctx);
+            }
+            steps.push({ label: 'Stosuję jedynkę trygonometryczną', math: show(sumNode(mid), ctx).replace(show(pair.n, ctx), '⟦' + show(pair.n, ctx) + '⟧') + ' = ' + show(sumNode(res), ctx) + tail, formula: { id: 'jedynka-trygonometryczna' } });
+        }
+        // [EN] 1 − cos²u = sin²u, 1 − sin²u = cos²u
+        for (i = 0; i < parts.length && !out; i++) for (j = 0; j < parts.length && !out; j++) {
+            var pi = parts[i], pj = parts[j];
+            if (pi.s < 0 || pj.s > 0 || !(pi.n.k === 'num' && eq(pi.n.v, ONE)) || !(sq(pj.n, 'sin') || sq(pj.n, 'cos'))) continue;
+            var other = pj.n.a.f === 'sin' ? 'cos' : 'sin', b = Math.min(i, j), rest2 = parts.filter(function (_, k) { return k !== i && k !== j; });
+            var grp = { k: 'sub', a: pi.n, b: pj.n, paren: rest2.length > 0 };
+            out = sumNode(rest2.slice(0, b).concat([{ n: sqN(other, pj.n.a.a), s: 1 }], rest2.slice(b)));
+            steps.push({ label: 'Stosuję jedynkę trygonometryczną', math: show(sumNode(rest2.slice(0, b).concat([{ n: grp, s: 1 }], rest2.slice(b))), ctx).replace(show(grp, ctx), '⟦' + show(grp, ctx) + '⟧') + ' = ' + show(out, ctx), formula: { id: 'jedynka-trygonometryczna' } });
+        }
+        // [EN] tg u · cos u = sin u, ctg u · sin u = cos u
+        if (!out && cur.k === 'mul') {
+            [[cur.a, cur.b], [cur.b, cur.a]].forEach(function (ab) {
+                if (out) return;
+                var t = ab[0], c = ab[1], f = trigOf(t, 'tan') && trigOf(c, 'cos') ? ['sin', 'cos'] : trigOf(t, 'cot') && trigOf(c, 'sin') ? ['cos', 'sin'] : null;
+                if (!f || !sameU(t.a, c.a)) return;
+                var u = t.a, q = { k: 'div', a: fnN(f[0], u), b: fnN(f[1], u) };
+                out = fnN(f[0], u);
+                steps.push({ label: 'Zamieniam ' + (t.f === 'tan' ? 'tangens' : 'cotangens') + ' na iloraz', math: show(cur, ctx) + ' = ⟦' + show(q, ctx) + '⟧ · ' + show(c, ctx), formula: { id: 'tg-iloraz' } });
+                steps.push({ label: 'Skracam przez ' + show(c, ctx), math: show(q, ctx) + ' · ' + show(c, ctx) + ' = ' + show(out, ctx) });
+            });
+        }
+        if (!out && cur.k === 'div') {
+            var A = cur.a, B = cur.b;
+            if ((trigOf(A, 'sin') && trigOf(B, 'cos') || trigOf(A, 'cos') && trigOf(B, 'sin')) && sameU(A.a, B.a)) { // [EN] sin/cos = tg
+                out = fnN(A.f === 'sin' ? 'tan' : 'cot', A.a);
+                steps.push({ label: 'Zapisuję iloraz jako ' + (A.f === 'sin' ? 'tangens' : 'cotangens'), math: '⟦' + show(cur, ctx) + '⟧ = ' + show(out, ctx), formula: { id: 'tg-iloraz' } });
+            } else if (trigOf(A, 'sin') && (trigOf(B, 'cos') || trigOf(B, 'sin'))) { // [EN] sin 2u / cos u = 2 sin u
+                var L1 = linArg(A.a), L2 = linArg(B.a);
+                var only = function (u) { var t = collect(termsOf(u)); return t.length === 1; }; // [EN] bez stałej: sin 2x i cos x, nie sin(2x + 1)
+                if (L1 && L2 && L1.v === L2.v && eq(L1.p, mul(R(2n), L2.p)) && only(A.a) && only(B.a)) {
+                    var u2 = B.a, dbl = { k: 'mul', a: { k: 'mul', a: { k: 'num', v: R(2n) }, b: fnN('sin', u2), implicit: true }, b: fnN('cos', u2), implicit: true };
+                    var keep = B.f === 'cos' ? 'sin' : 'cos';
+                    out = { k: 'mul', a: { k: 'num', v: R(2n) }, b: fnN(keep, u2), implicit: true };
+                    steps.push({ label: 'Rozpisuję sinus podwojonego kąta', math: show(cur, ctx) + ' = ⟦' + show(dbl, ctx) + '⟧/' + show(B, ctx), formula: { id: 'sin-podwojony' } });
+                    steps.push({ label: 'Skracam przez ' + show(B, ctx), math: show(dbl, ctx) + '/' + show(B, ctx) + ' = ' + show(out, ctx) });
+                }
+            }
+        }
+        if (!out) return null;
+        var vs = [firstVar(ast)]; // [EN] bezpiecznik: ta sama wartość w kilku punktach dziedziny
+        [0.37, 1.13, 2.41, -0.71].forEach(function (x) {
+            var env = {}; vs.forEach(function (w) { env[w] = x; });
+            var a1 = evalNum(ast, env), b1 = evalNum(out, env);
+            if (isFinite(a1) && !(Math.abs(a1 - b1) < 1e-9 * (1 + Math.abs(a1)))) throw new NotSupported();
+        });
+        steps.push({ label: 'Wynik', math: show(out, ctx) });
+        return done('Upraszczanie', show(out, ctx), null, steps);
+    }
+
     // ── Wartość bezwzględna i równania z pierwiastkiem (plan „jak Photomath”, pkt 5) ──
     function hasKind(n, k) { return !!n && (n.k === k || hasKind(n.a, k) || hasKind(n.b, k)); }
     function hasVarSqrt(n) { return !!n && ((n.k === 'sqrt' && hasVars(n.a)) || hasVarSqrt(n.a) || hasVarSqrt(n.b)); }
@@ -3226,6 +3348,7 @@
         }
         if ((m = /^(?:(?:zbadaj\s+)?(?:monotonicznosc|ograniczonosc|monotonicity)(?:\s+i\s+ograniczonosc)?(?:\s+ciagu)?|czy\s+ciag\s+(?:rosnie|maleje|jest\s+monotoniczny))\s+(?:a_?n\s*=\s*)?(.+)$/.exec(s))) return { mode: 'monotonic', src: m[1].trim() };
         if ((m = /^(?:ciag|sequence)\s+(.+)$/.exec(s))) return { mode: 'seqdetect', src: m[1].trim() };
+        if ((m = /^(?:okres(?:\s+podstawowy)?(?:\s+funkcji)?|period(?:\s+of)?)\s+(.+)$/.exec(s))) return { mode: 'period', src: m[1].trim() };
         // [EN] etap A: ułamek okresowy, liczby rzymskie, geometria analityczna
         if ((m = /^(?:zamien\s+)?(-?)(\d+)[.,](\d*)\((\d+)\)(?:\s+(?:na|jako|w)\s+ulamek(?:\s+zwykly)?)?$/.exec(s))) return { mode: 'periodic', sign: !!m[1], I: m[2], A: m[3], P: m[4] };
         if ((m = /^(\d+)\s+(?:na\s+(?:liczby\s+)?rzymskie|na\s+rzymska|rzymskimi|po\s+rzymsku)$|^(?:rzymskie|na\s+rzymskie)\s+(\d+)$/.exec(s))) return { mode: 'roman', n: +(m[1] || m[2]) };
@@ -4185,6 +4308,7 @@
         if (d.mode === 'dist') return distance(d.src);
         if (d.mode === 'mid') return midpoint(d.src);
         if (d.mode === 'divisors') return divisors(d.src);
+        if (d.mode === 'period') return solvePeriod(d.src);
         if (d.mode === 'prime') return primeCheck(d.src);
         if (d.mode === 'value') return valueAt(d.src, d.v, d.point);
         // [EN] układ: „x + y = 5, x − y = 1” albo ze średnikiem; przecinek bez spacji to ułamek dziesiętny (2,5)
@@ -4222,7 +4346,7 @@
             return solveEquation(ast, { k: 'num', v: ZERO });
         }
         if (d.mode === 'factor') return factorize(ast);
-        if (d.mode === 'simplify' && hasVars(ast)) { var fs = fracSum(ast); if (fs) return fs; }
+        if (d.mode === 'simplify' && hasVars(ast)) { var ts = trigSimplify(ast); if (ts) return ts; var fs = fracSum(ast); if (fs) return fs; }
         if (d.mode === 'simplify') return hasVars(ast) ? simplify(ast) : arithmetic(ast);
         return hasVars(ast) ? simplify(ast) : arithmetic(ast);
     }
