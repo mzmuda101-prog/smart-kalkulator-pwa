@@ -592,7 +592,9 @@
         }
         .panel.active {
             display: block;
+            animation: panelIn 140ms cubic-bezier(0.23, 1, 0.32, 1); /* [EN] zmiana zakładki: krótkie przygaśnięcie zamiast wskoczenia (częsta akcja — bez ruchu) */
         }
+        @keyframes panelIn { from { opacity: 0.4; } }
 
         /* ============================================================
            [EN] Card Component
@@ -1139,6 +1141,7 @@
         /* [EN] Przygaszony wynik: niedokończony wpis zostawia ostatni wynik wyraźnie nieaktualny (nie do kliknięcia), „—” po 700 ms */
         .calc-display .calc-result, .calc-display .calc-approx { transition: opacity 180ms var(--ease-out); }
         .calc-display.is-stale .calc-result, .calc-display.is-stale .calc-approx, .calc-display.is-stale .calc-explain-tip { opacity: 0.38; pointer-events: none; }
+        .calc-result.is-blank { opacity: 0; } /* [EN] wzór w trakcie pisania (x² − 5x…) — bez wartości, bez „—” */
         .calc-expr-wrap .calc-ac-dropdown {
             top: 100%;
             left: 0;
@@ -6523,7 +6526,18 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
 .notepad-modal.np-is-empty .np-learn-bar { display: flex; }
 
 /* Pasek „Łącznie” — suma całej notatki zawsze na widoku */
-.np-total-bar[hidden] { display: none !important; }
+.np-total-bar[hidden] { display: none !important; opacity: 0; transform: translateY(6px); transition-duration: 120ms; }
+/* [EN] Ciągłość (wydanie 2): pasek wchodzi i gaśnie zamiast wskakiwać; display allow-discrete trzyma go na czas wyjścia */
+.np-total-bar { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), display 180ms allow-discrete; }
+@starting-style { .np-total-bar:not([hidden]) { opacity: 0; transform: translateY(6px); } }
+/* [EN] wynik w marginesie: przygaszony przy pisaniu (zamiast mrugającego „?”), nowy wchodzi */
+.np-res.is-stale { opacity: 0.38; }
+.np-res--in { animation: npResIn 160ms var(--ease-out) both; }
+@keyframes npResIn { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) {
+    .np-res--in { animation-name: calcFadeIn; }
+    .np-total-bar, .np-total-bar[hidden] { transform: none; }
+}
 .np-total-bar {
     flex: 0 0 auto;
     display: flex;

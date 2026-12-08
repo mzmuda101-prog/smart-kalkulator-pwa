@@ -80,7 +80,11 @@
         var keep = function (/** @type {number} */ i) { return i < m.pre || i >= next.length - m.suf; };
         if (opts.beforeMutate) opts.beforeMutate();
         el.textContent = '';
-        (opts.build || defaultBuild)(el, next, keep);
+        /** @type {HTMLElement} */
+        var target = el;
+        // [EN] w kontenerze flex/grid litery byłyby osobnymi elementami z odstępem (gap) — jedno opakowanie
+        if (!opts.build && /flex|grid/.test(getComputedStyle(el).display)) { target = document.createElement('span'); el.appendChild(target); }
+        (opts.build || defaultBuild)(target, next, keep);
         var token = {};
         /** @type {any} */ (el)._tfToken = token;
         if (!animate) return true;

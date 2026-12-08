@@ -31,6 +31,7 @@
     // Wydanie 2 ekranika: liście (liczba, litera, stała, □) owinięte \htmlData{at=s-e}{…} — zakres w tekście pola.
     // AT = przeliczenie pozycji w src (po podstawieniu □) na pozycję w polu; null = bez owijek (kroki, testy, dotychczasowe wywołania).
     /** @type {((p: number) => number) | null} */ let AT = null;
+    let GHOST = -1; // [EN] numer okienka □ rysowanego jako duch (miejsce na następny znak po operatorze), opts.ghost
     /** @param {any} n @param {string} s */
     const leaf = (n, s) => AT && n.at ? '\\htmlData{at=' + AT(n.at[0]) + '-' + AT(n.at[1]) + '}{' + s + '}' : s;
     // zdejmuje owijki at (dopasowanie klamer) — reguły odstępów w mnożeniu patrzą na sam zapis
@@ -205,7 +206,8 @@
     function exprToLatex(raw, activeSlotIdx, opts) {
         AT = null;
         const at = !!(opts && opts.at);
-        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; }
+        GHOST = opts && opts.ghost != null ? opts.ghost : -1;
+        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = -1; }
     }
     /** @param {string} raw @param {number|undefined} activeSlotIdx @param {boolean} withAt @returns {string|null} */
     function toLatex(raw, activeSlotIdx, withAt) {
@@ -326,7 +328,7 @@
         }
         if (!out || !slotTokens.length) return out;
         for (let i = 0; i < slotTokens.length; i++) {
-            const cls = i === activeSlotIdx ? 'calc-slot calc-slot--active' : 'calc-slot';
+            const cls = i === activeSlotIdx ? 'calc-slot calc-slot--active' : i === GHOST ? 'calc-slot calc-slot--ghost' : 'calc-slot';
             out = out.split(slotTokens[i]).join('\\htmlClass{' + cls + '}{\\square}');
         }
         return out;

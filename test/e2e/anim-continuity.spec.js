@@ -32,6 +32,19 @@ test('pole: niedokończony wzór zostaje rysunkiem (okienko □ zamiast powrotu 
     await expect(page.locator('#calcFormula .calc-slot--ghost')).toHaveCount(1);
 });
 
+test('pole: operator w środku nawiasu (√(12 +)) też zostaje rysunkiem z okienkiem', async ({ page }) => {
+    await H.waitAppReady(page);
+    await page.focus('#calcExpr');
+    await page.keyboard.type('sqrt(12)', { delay: 60 });
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type('+');
+    await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
+    await expect(page.locator('#calcFormula .calc-slot--ghost')).toHaveCount(1);
+    await page.keyboard.type('3');
+    await expect(page.locator('#calcFormula .calc-slot--ghost')).toHaveCount(0);
+    await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
+});
+
 test('wynik: niedokończony wpis nie mruga „—”, tylko przygasza ostatni wynik', async ({ page }) => {
     await H.waitAppReady(page);
     await page.focus('#calcExpr');
@@ -81,4 +94,88 @@ test('wykrywacz: wynik, przykłady i podpowiedź zmieniają się z animacją', a
 
     const ev = await D.readEvents(page);
     expect(ev, JSON.stringify(ev, null, 1)).toEqual([]);
+});
+
+// ── Wydanie 2 (2026-12-08): rysunek goni cyfry, wolne x bez wartości, klawiatura, Notatnik ──
+
+test('wzór: daszek √ goni wpisywane cyfry i na końcu je dogania', async ({ page }) => {
+    await H.waitAppReady(page);
+    await page.locator('.calc-keys-toggle:visible').first().click();
+    const key = (lbl, exact) => page.locator(`#calcGrid .calc-btn${exact ? `[aria-label="${lbl}"]` : `[aria-label^="${lbl}"]`}:visible`).first().click();
+    await key('pierwiastek kwadratowy');
+    await key('1', true);
+    await page.waitForTimeout(400);
+    await key('2', true);
+    // tuż po cyfrze daszek jeszcze jedzie (animacja), po chwili sięga za ostatnią cyfrę
+    const chasing = await page.evaluate(() => document.querySelector('#calcFormula .ML__sqrt-line').getAnimations().length);
+    expect(chasing).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    const g = await page.evaluate(() => {
+        const line = document.querySelector('#calcFormula .ML__sqrt-line').getBoundingClientRect();
+        const r = document.createRange();
+        const leaf = [...document.querySelectorAll('#calcFormula .ML__cmr')].find((e) => e.textContent === '12');
+        r.selectNodeContents(leaf);
+        return { line: line.right, digits: r.getBoundingClientRect().right };
+    });
+    expect(g.line).toBeGreaterThanOrEqual(g.digits - 1);
+});
+
+test('wzór: ta sama reguła działa dla każdego zapisu — kreska ułamka też goni mianownik', async ({ page }) => {
+    // [PL] FormulaFlow rozpoznaje kawałki po tym, co rysują (tekst, malowana ramka, svg), nie po nazwach klas
+    await H.waitAppReady(page);
+    await page.focus('#calcExpr');
+    await page.keyboard.type('1/23', { delay: 120 });
+    await page.waitForTimeout(400);
+    await page.keyboard.type('4');
+    const chasing = await page.evaluate(() => document.querySelector('#calcFormula .ML__frac-line').getAnimations().length);
+    expect(chasing).toBeGreaterThan(0);
+});
+
+test('wynik: równanie w trakcie pisania nie pokazuje liczb (x nie jest zerem)', async ({ page }) => {
+    await H.waitAppReady(page);
+    await page.focus('#calcExpr');
+    const seq = await typeSampling(page, 'x^2-5x+6=', 80, () => {
+        const r = document.getElementById('calcResult');
+        return r.classList.contains('is-blank') ? '' : r.textContent.trim();
+    });
+    expect(seq.filter((s) => s.v !== ''), JSON.stringify(seq)).toEqual([]);
+    await page.keyboard.type('0');
+    await expect(page.locator('#calcResult')).toHaveText(/x₁\s*=\s*2,\s*x₂\s*=\s*3/);
+    await expect(page.locator('#calcResult')).not.toHaveClass(/is-blank/);
+});
+
+test('klawiatura: Liczby ↔ Wzory i napis przycisku zmieniają się z animacją', async ({ page }) => {
+    await H.waitAppReady(page);
+    await page.waitForTimeout(400);
+    await D.installDetector(page, ['.calc-keys-toggle--tools']);
+    const toggle = page.locator('.calc-keys-toggle--tools');
+    await toggle.click();
+    const fading = await page.evaluate(() => document.getElementById('calcGrid').getAnimations().length);
+    expect(fading).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    await expect(toggle).toHaveText('Liczby');
+    await toggle.click();
+    await page.waitForTimeout(500);
+    await expect(toggle).toHaveText('Wzory');
+    const ev = await D.readEvents(page);
+    expect(ev, JSON.stringify(ev, null, 1)).toEqual([]);
+});
+
+test('Notatnik: „?” nie mruga przy pisaniu, pojawia się dopiero po chwili', async ({ page }) => {
+    const NP = require('./notepad-caret.helpers.js');
+    await NP.waitAppReady(page);
+    await NP.openNotepad(page);
+    await page.locator('textarea.np-text').focus();
+    const chip = () => page.evaluate(() => {
+        const c = document.querySelector('.np-gutter-row .np-res:not(.np-res--out)');
+        return c ? (c.classList.contains('is-stale') ? 'stale:' : '') + c.textContent.trim() : '';
+    });
+    const seq = [];
+    for (const ch of 'kawa 12 zł') { await page.keyboard.type(ch); await page.waitForTimeout(90); seq.push(await chip()); }
+    expect(seq.filter((v) => v === '?'), JSON.stringify(seq)).toEqual([]);
+    await expect.poll(chip).toMatch(/12/);
+    await page.keyboard.type(' + kawa');
+    await page.waitForTimeout(150);
+    expect(await chip()).not.toBe('?');
+    await expect.poll(chip, { timeout: 2000 }).toBe('?');
 });

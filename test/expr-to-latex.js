@@ -42,6 +42,13 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     const t = exprToLatex(q, -1, { at: true });
     ok('duch ' + q, !!t && t.indexOf('\\htmlClass{calc-slot}{\\square}') >= 0, t);
 }
+// duch w środku zapisu (√(12 + □)) i obok aktywnego okienka: klasa ducha trafia w dobre okienko
+{
+    const t = exprToLatex('sqrt(12+□)', -1, { at: true, ghost: 0 });
+    ok('duch przed nawiasem', !!t && t.indexOf('calc-slot calc-slot--ghost') >= 0, t);
+    const t2 = exprToLatex('(□)/(3+□)', 0, { at: true, ghost: 1 });
+    ok('duch + aktywne okienko', !!t2 && t2.indexOf('calc-slot calc-slot--active') >= 0 && t2.indexOf('calc-slot calc-slot--ghost') > t2.indexOf('calc-slot--active'), t2);
+}
 // bez rysunku: prosta arytmetyka, pieniądze, tekst, puste
 for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '   '])
     ok('bez rysunku: ' + JSON.stringify(q), exprToLatex(q) === null, exprToLatex(q));

@@ -2340,10 +2340,16 @@
             if (_fkPop && !_fkPop.contains(e.target) && !(_fkHold && _fkHold.btn.contains(e.target))) _fkClosePop();
         }, true);
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && _fkPop) _fkClosePop(); });
-        function _syncCalcKeysToggles() {
-            var on = _fkPage !== 'calc';
+        function _syncCalcKeysToggles(animate) {
+            var on = _fkPage !== 'calc', label = on ? 'Liczby' : 'Wzory', TF = window.MATM0_TEXTFLOW;
             document.querySelectorAll('.calc-keys-toggle').forEach(function(b) {
-                b.textContent = on ? 'Liczby' : 'Wzory';
+                if (b.textContent !== label) {
+                    // [EN] napis zmienia się literami (TextFlow), szerokość płynnie — sąsiednie przyciski same się dosuwają
+                    var w0 = animate && !_isReducedMotion() && b.offsetParent ? b.getBoundingClientRect().width : 0;
+                    if (w0 && TF) TF.swap(b, label); else b.textContent = label;
+                    var w1 = w0 ? b.getBoundingClientRect().width : 0;
+                    if (w0 && Math.abs(w1 - w0) > 0.5) b.animate([{ width: w0 + 'px' }, { width: w1 + 'px' }], { duration: 220, easing: _NF_EASE });
+                }
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
                 b.title = on ? 'Wróć do prostego kalkulatora 4×5' : 'Klawiatura matematyczna: ułamki, pierwiastki, trygonometria, granice';
             });
@@ -2351,7 +2357,9 @@
         function setCalcKeys(mode) {
             STATE.settings.calcKeys = mode === 'wzory' ? 'wzory' : 'calc';
             renderCalcKeys(STATE.settings.calcKeys);
-            _syncCalcKeysToggles();
+            _syncCalcKeysToggles(true);
+            // [EN] częsta akcja: bez ruchu, tylko krótkie przygaśnięcie nowej klawiatury zamiast podmiany w jednej klatce
+            if (calcGrid && typeof calcGrid.animate === 'function') calcGrid.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
             if (STATE.settings.calcKeys === 'wzory' && !STATE.settings.calcKeysTip) {
                 STATE.settings.calcKeysTip = true;
                 showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.');
@@ -5145,7 +5153,12 @@
             var stale = _calcStaleStep(noParse);
             var display = hasResult ? formatCalcResult(res) : (stale ? _staleText : (noParse ? '—' : '0'));
             if (hasResult) _staleText = display; else if (!noParse) _staleText = '';
-            if (calcResult) calcResult.classList.toggle('is-noparse', noParse && !stale);
+            // [EN] wzór w trakcie pisania (rysunek albo wolne x: x² − 5x…) nie ma wartości — wynik gaśnie zamiast „—”
+            var blank = noParse && !stale && (!!_fxLatex || /(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/i.test(calcExpr.value));
+            if (calcResult) {
+                calcResult.classList.toggle('is-noparse', noParse && !stale && !blank);
+                calcResult.classList.toggle('is-blank', blank);
+            }
             if (dispEl) dispEl.classList.toggle('is-stale', stale);
             _calcResultTargetDisplay = display;
             var fxMeta = _fxMetaForResult(res, calcExpr.value);
@@ -5176,7 +5189,7 @@
         }
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
-        var _fxLib = null, _fxLatex = null, _fxObs = null, _calcTapText = false, _calcExitPos = -1;
+        var _fxLib = null, _fxLatex = null, _fxRaw = '', _fxObs = null, _calcTapText = false, _calcExitPos = -1;
         var _calcDrag = null, _calcLoupe = null, _calcLoupeHideTimer = 0, _calcSuppressClickUntil = 0;
         // [EN] v1.07.18: wyjście z potęgi/ułamka bez nawiasu (5n^3 |, 1/2 |) — cyfra wstawia mnożenie zamiast doklejać się do wykładnika/mianownika
         function _calcExitPrefix(text) {
@@ -5705,23 +5718,29 @@
             if (sr.left < fr.left + pad) calcFormula.scrollLeft += sr.left - fr.left - pad;
             else if (sr.right > fr.right - pad) calcFormula.scrollLeft += sr.right - fr.right + pad;
         }
-        function _fxGhostTail(latex) { // [EN] dopisane □ (ostatnie zwykłe okienko) → duch
-            var G = '\\htmlClass{calc-slot}{\\square}', i = latex ? latex.lastIndexOf(G) : -1;
-            return i < 0 ? null : latex.slice(0, i) + '\\htmlClass{calc-slot calc-slot--ghost}{\\square}' + latex.slice(i + G.length);
-        }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
             var slotIdx = raw ? _fkActiveSlotIdx(raw) : -1;
             var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
-            // [EN] Zapis urwany na operatorze (x² −, … =) zostaje rysunkiem z przygaszonym okienkiem □ — bez skoku tekst ↔ rysunek co znak
-            if (!latex && _fxLatex && /[+\-−*×·/÷:^=<>≤≥]\s*$/.test(raw || '')) latex = _fxGhostTail(window.MATM0_TEX.exprToLatex(raw + '□', slotIdx, { at: true }));
+            // [EN] Zapis urwany na operatorze (x² −, √(12 +), … =) zostaje rysunkiem z przygaszonym okienkiem □ zaraz za operatorem
+            //      (także przed zamykającymi nawiasami) — bez skoku tekst ↔ rysunek co znak
+            var gTail = !latex && _fxLatex ? /[+\-−*×·/÷:^=<>≤≥]\s*(?=[)\]}]*$)/.exec(raw || '') : null;
+            if (gTail) {
+                var gAt = gTail.index + gTail[0].length, gIdx = (raw.slice(0, gAt).match(/□/g) || []).length;
+                latex = window.MATM0_TEX.exprToLatex(raw.slice(0, gAt) + '□' + raw.slice(gAt), slotIdx >= gIdx ? slotIdx + 1 : slotIdx,
+                    { at: true, ghost: gIdx }); // [EN] okienka za duchem mają numer o 1 większy
+            }
             if (latex === _fxLatex) return;
             _fxLatex = latex;
             if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
             _loadFormulaLib().then(function (ml) {
                 if (_fxLatex !== latex) return; // [EN] spóźnione wczytanie — pole już ma inny wzór
+                var FF = window.MATM0_FORMULA_FLOW, disp = calcFormula.closest('.calc-display');
+                // [EN] FormulaFlow: tylko rysunek → rysunek (przejście tekst ↔ rysunek zostaje natychmiastowe)
+                var ffSnap = FF && !calcFormula.hidden && disp && disp.classList.contains('is-drawn') ? FF.snapshot(calcFormula.firstElementChild, _fxRaw) : null;
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
                 calcFormula.hidden = false;
+                _fxRaw = raw;
                 if (!_fxObs && window.ResizeObserver) {
                     _fxObs = new ResizeObserver(_fitCalcFormula);
                     _fxObs.observe(calcFormula); _fxObs.observe(calcFormula.firstElementChild);
@@ -5729,6 +5748,12 @@
                 _syncCalcDrawn();
                 _placeInlineHint(); // [EN] podpowiedź liczona przed narysowaniem stała na rysunku (wyścig przy pierwszym wczytaniu)
                 if (document.fonts) document.fonts.ready.then(function () { _fitCalcFormula(); _placeInlineHint(); }); // [EN] czcionki KaTeX zmieniają rozmiar
+                // [EN] start po pomiarach wyżej (ta sama kolejka mikrozadań, przed malowaniem): daszek √ i kreski gonią cyfry
+                if (ffSnap) (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+                    if (_fxLatex !== latex) return;
+                    var ink = calcFormula.firstElementChild;
+                    FF.play(ffSnap, ink, raw, { scale: ink._fxScale || 1, onSettle: function () { _syncCalcDrawn(); _placeInlineHint(); } });
+                });
             }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _syncCalcDrawn(); }); // [EN] offline bez cache — bez rysunku
         }
         // Rozpisanie wyniku (PIT, pensja…) — tytuł „jak to zrozumiałem" + wiersze kwot.
@@ -12923,6 +12948,7 @@
         function evalNotepadLines(text) { return _npEngine().evalLines(text); }
         function _npListVars(text) { return _npEngine().listVars(text); }
 
+        var NP_WARN_DELAY_MS = 700, _npTypingAt = 0, _npWarnTimer = 0;
         function _npLineKind(info, lineTrim) {
             if (info.isHeading) return 'header'; // nagłówek sekcji — wygląda jak tekst, ale zeruje „razem”
             if (info.isSection) return 'section';
@@ -12979,6 +13005,7 @@
                 if (e.clipboardData) e.clipboardData.setData('text/plain', plain);
             });
             npBody.addEventListener('input', function() {
+                _npTypingAt = Date.now(); // [EN] „?” przy linii dopiero po NP_WARN_DELAY_MS bez pisania
                 if (_NP_FMT && typeof _NP_FMT.sanitizeLoadedMarkers === 'function' && npBody) {
                     var raw = npBody.value;
                     var clean = _NP_FMT.sanitizeLoadedMarkers(raw);
@@ -14243,6 +14270,12 @@
             res.dataset.eq = eq;
             res.setAttribute('aria-label', eq.replace(/\/\|/g, '. ') + ' — ' + sec.text);
         }
+        function _npChipOut(chip) { // [EN] wynik znikający z linii gaśnie zamiast zniknąć w jednej klatce
+            if (_isReducedMotion() || typeof chip.animate !== 'function') { chip.remove(); return; }
+            chip.classList.add('np-res--out');
+            var a = chip.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 120, easing: _NF_EASE, fill: 'forwards' });
+            a.onfinish = a.oncancel = function () { chip.remove(); };
+        }
         function _npMakeResChip(info, kind, key) {
             var res = document.createElement('button');
             res.type = 'button';
@@ -14438,7 +14471,7 @@
             var eng = _npEngine();
             var secs = eng && eng.sectionTotals ? eng.sectionTotals(infos) : {};
             // [EN] Jeśli po rAF/settle (50/150/300 ms) wysokości linii i wyniki się nie zmieniły, nie ruszaj guttera.
-            var sigParts = [_npCurrentId || '', folded ? '1' : '0', blockHs.join(',')];
+            var sigParts = [_npCurrentId || '', folded ? '1' : '0', blockHs.join(','), Date.now() - _npTypingAt < NP_WARN_DELAY_MS ? 'hold' : '']; // [EN] koniec wstrzymania „?” = inny podpis
             for (var si = 0; si < mirrorLines.length; si++) {
                 var infS = infos[si] || {};
                 var ltS = String((infS.raw != null ? infS.raw : lines[si]) || '').trim();
@@ -14491,27 +14524,42 @@
                 gWrap.style.height = h + 'px';
                 gWrap.style.minHeight = h + 'px';
                 var gRow = canReuseGutter ? gWrap.firstElementChild : document.createElement('div');
-                gRow.className = 'np-gutter-row np-' + kind + (kind === 'calc' || kind === 'total' || kind === 'subtotal' ? ' np-has' : '') + (kind === 'warn' ? ' np-warn' : '') + (info.isSumLine ? ' np-pure-sum' : '');
+                var existingChip = canReuseGutter ? gRow.querySelector('.np-res:not(.np-res--out)') : null;
+                // [EN] „?” nie mruga przy każdej literze: przy pisaniu poprzedni wynik zostaje przygaszony (albo pusto), „?” po chwili bez pisania
+                var sinceType = Date.now() - _npTypingAt;
+                var holdWarn = kind === 'warn' && sinceType < NP_WARN_DELAY_MS && !(existingChip && existingChip.classList.contains('np-res-warn'));
+                if (holdWarn) {
+                    clearTimeout(_npWarnTimer);
+                    _npWarnTimer = setTimeout(function () {
+                        var s = _npLastChrome;
+                        if (npBody && s.lines && s.lines.length && document.body.classList.contains('notepad-open')) _npLayoutLineChrome(s.lines, s.infos);
+                    }, NP_WARN_DELAY_MS - sinceType + 20);
+                }
+                gRow.className = 'np-gutter-row np-' + kind + (kind === 'calc' || kind === 'total' || kind === 'subtotal' ? ' np-has' : '') + (kind === 'warn' && !holdWarn ? ' np-warn' : '') + (info.isSumLine ? ' np-pure-sum' : '');
                 var isNumKind = kind === 'calc' || kind === 'total' || kind === 'subtotal';
                 var hasChip = isNumKind || kind === 'warn' || kind === 'pending';
-                var existingChip = canReuseGutter ? gRow.querySelector('.np-res') : null;
-                if (hasChip) {
+                if (existingChip) existingChip.classList.toggle('is-stale', holdWarn);
+                // [EN] nowy wynik w linii wchodzi; przy przebudowie całego marginesu (nowa linia) bez animacji — te same chipy w tym samym miejscu
+                var chipIn = function (el) { if (canReuseGutter) el.classList.add('np-res--in'); return el; };
+                if (holdWarn) {
+                    // [EN] zostaje, co było (przygaszone przez is-stale)
+                } else if (hasChip) {
                     if (isNumKind && existingChip && existingChip.dataset.npKey === String(i) && !existingChip.classList.contains('np-res-warn') && !existingChip.classList.contains('np-res-section')) {
                         // [EN] Aktualizacja istniejącego chipu w miejscu — żywy <number-flow> toczy się bez przebudowy DOM
                         var shownUpd = _npApplyResChipMeta(existingChip, info, kind);
                         numberFlow(existingChip, shownUpd, _appendResultMarkup);
                     } else {
-                        gRow.replaceChildren(_npMakeResChip(info, kind, String(i)));
+                        gRow.replaceChildren(chipIn(_npMakeResChip(info, kind, String(i))));
                     }
                 } else if (sec && sec.text) {
                     if (existingChip && existingChip.dataset.npKey === 's' + i && existingChip.classList.contains('np-res-section')) {
                         _npApplySectionChipMeta(existingChip, sec);
                         numberFlow(existingChip, sec.text, _appendResultMarkup);
                     } else {
-                        gRow.replaceChildren(_npMakeSectionChip(sec, 's' + i));
+                        gRow.replaceChildren(chipIn(_npMakeSectionChip(sec, 's' + i)));
                     }
                 } else if (canReuseGutter && existingChip) {
-                    gRow.replaceChildren();
+                    _npChipOut(existingChip);
                 }
                 if (!canReuseGutter) {
                     gWrap.appendChild(gRow);

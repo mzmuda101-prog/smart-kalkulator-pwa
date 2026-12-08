@@ -2547,6 +2547,8 @@
             if (/\d\s+\.?\d/.test(expr)) return _dbgFail(opts, 'split_number', expr);
             expr = expr.replace(/\s+/g, '');
             if (!expr) return _dbgFail(opts, 'empty_expr');
+            // [EN] wolna zmienna x (x² − 5, 2x + 1) nie ma wartości — kompilator wykresów liczył ją w x = 0 (0, −5, 6 przy pisaniu równania)
+            if (/(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/i.test(expr)) return _dbgFail(opts, 'free_var', expr);
             var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
             var value = fn(0);
