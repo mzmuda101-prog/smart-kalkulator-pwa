@@ -629,6 +629,38 @@
                 'Przykład: $\\cos 3x=\\cos x$. Pierwsza możliwość: $3x=x+2k\\pi$, czyli $x=k\\pi$. Druga: $3x=-x+2k\\pi$, czyli $x=\\frac{k\\pi}{2}$. Pierwsza seria mieści się w drugiej, więc odpowiedź to $x=\\frac{k\\pi}{2}$.',
             ],
         },
+        'parzystosc-funkcji': {
+            name: 'Funkcja parzysta i nieparzysta',
+            tex: 'f(-x)=f(x)\\ \\text{parzysta},\\qquad f(-x)=-f(x)\\ \\text{nieparzysta}',
+            why: 'Wstawiamy $-x$ zamiast $x$ i porównujemy z wzorem funkcji. Wykres funkcji parzystej jest symetryczny względem osi $y$, a nieparzystej względem początku układu.',
+            level: 'Liceum, zakres rozszerzony: własności funkcji',
+            more: [
+                'Parzyste potęgi gubią minus: $(-x)^{2}=x^{2}$, a nieparzyste go zostawiają: $(-x)^{3}=-x^{3}$. Dlatego $x^{4}-2x^{2}$ jest parzysta, a $x^{3}-x$ nieparzysta.',
+                'Cosinus jest parzysty: $\\cos(-x)=\\cos x$. Sinus i tangens są nieparzyste: $\\sin(-x)=-\\sin x$.',
+                'Żeby pokazać, że funkcja nie jest ani taka, ani taka, wystarczy jedna liczba. Dla $x^{2}+x$: $f(1)=2$, $f(-1)=0$, a $0$ to ani $2$, ani $-2$.',
+            ],
+        },
+        'zlozenie-funkcji': {
+            name: 'Złożenie funkcji',
+            tex: '(f\\circ g)(x)=f\\left(g(x)\\right)',
+            why: 'Najpierw liczymy $g(x)$, a wynik wstawiamy do $f$. We wzorze $f$ każdy $x$ zastępujemy całym wyrażeniem $g(x)$ w nawiasie.',
+            level: 'Liceum, zakres rozszerzony: funkcje',
+            more: [
+                'Przykład: $f(x)=x^{2}$, $g(x)=2x-1$. Wtedy $f(g(x))=(2x-1)^{2}=4x^{2}-4x+1$.',
+                'Kolejność ma znaczenie: $g(f(x))=2x^{2}-1$, a to inna funkcja niż $f(g(x))$.',
+            ],
+        },
+        'funkcja-odwrotna': {
+            name: 'Funkcja odwrotna',
+            tex: 'y=f(x)\\ \\Rightarrow\\ x=f^{-1}(y)',
+            why: 'Funkcja odwrotna cofa działanie $f$: z wyniku odzyskuje liczbę, od której zaczęliśmy. Zapisujemy $y=f(x)$, wyznaczamy $x$ i na końcu zamieniamy nazwy liter.',
+            level: 'Liceum, zakres rozszerzony: funkcje',
+            more: [
+                'Przykład: $f(x)=2x+3$. Z $y=2x+3$ mamy $x=\\frac{y-3}{2}$, więc $f^{-1}(x)=\\frac{x-3}{2}$. Sprawdzenie: $f\\left(f^{-1}(5)\\right)=f(1)=5$.',
+                'Odwrotną ma tylko funkcja różnowartościowa, czyli taka, która każdy wynik daje raz. Funkcja $x^{2}$ daje $4$ dla $2$ i dla $-2$, więc na całej osi odwrotnej nie ma.',
+                'Wykres funkcji odwrotnej to wykres $f$ odbity względem prostej $y=x$.',
+            ],
+        },
         'okres-funkcji': {
             name: 'Okres funkcji trygonometrycznej',
             tex: 'f(x)=\\sin(ax+b)\\;\\Rightarrow\\;T=\\frac{2\\pi}{|a|},\\qquad f(x)=\\operatorname{tg}(ax+b)\\;\\Rightarrow\\;T=\\frac{\\pi}{|a|}',
@@ -1589,6 +1621,9 @@
         'tg-iloraz': ['trygonometria', 'lp', ['tangens', 'sinus przez cosinus', 'sin x = cos x', 'dzielenie przez cosinus'], 'rozwiąż sin(x) = cos(x)', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne', 'okresowosc']],
         'rownosc-sinusow': ['trygonometria', 'lr', ['równe sinusy', 'sin a = sin b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż sin(2x) = sin(x)', 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', ['rownosc-cosinusow', 'okresowosc']],
         'rownosc-cosinusow': ['trygonometria', 'lr', ['równe cosinusy', 'cos a = cos b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż cos(3x) = cos(x)', 'x = kπ/2, k ∈ ℤ', ['rownosc-sinusow', 'okresowosc']],
+        'parzystosc-funkcji': ['funkcje', 'lr', ['parzystość', 'funkcja parzysta', 'funkcja nieparzysta', 'f(−x)', 'symetria wykresu'], 'parzystość x^3-x', 'Funkcja nieparzysta', ['zlozenie-funkcji', 'dziedzina']],
+        'zlozenie-funkcji': ['funkcje', 'lr', ['złożenie funkcji', 'f(g(x))', 'funkcja złożona', 'wstawianie funkcji'], 'f(g(x)) f(x)=x^2, g(x)=2x-1', 'f(g(x)) = 4x² − 4x + 1', ['funkcja-odwrotna', 'parzystosc-funkcji']],
+        'funkcja-odwrotna': ['funkcje', 'lr', ['funkcja odwrotna', 'f⁻¹', 'odwracanie funkcji', 'wyznacz x'], 'funkcja odwrotna 2x+3', 'f⁻¹(x) = (x − 3)/2', ['zlozenie-funkcji', 'obie-strony']],
         'okres-funkcji': ['trygonometria', 'lr', ['okres', 'okres podstawowy', 'okres funkcji', 'NWW okresów', 'okres sumy'], 'okres sin(2x)+cos(3x)', 'T = 2π', ['okresowosc', 'wartosci-trygonometryczne']],
         'jedynka-trygonometryczna': ['trygonometria', 'lp', ['jedynka trygonometryczna', 'sin² + cos²', 'tożsamość', 'upraszczanie'], 'uprość 1-cos(x)^2', 'sin(x)²', ['tg-iloraz', 'sin-podwojony']],
         'sin-podwojony': ['trygonometria', 'lr', ['sinus podwojonego kąta', 'sin 2x', 'wzór na sin 2x', 'tożsamość'], 'uprość sin(2x)/cos(x)', '2sin(x)', ['jedynka-trygonometryczna', 'sin-kwadrat']],
@@ -1819,6 +1854,18 @@
         'rownosc-cosinusow': {
             prościej: 'Dwa kąty mają ten sam cosinus, gdy są równe albo przeciwne, z dokładnością do pełnych obrotów.',
             kiedyWolno: 'Zawsze, gdy po obu stronach stoi cosinus.',
+        },
+        'parzystosc-funkcji': {
+            prościej: 'Wstawiam minus x. Jeśli wychodzi to samo, funkcja jest parzysta. Jeśli wszystko zmienia znak, nieparzysta.',
+            kiedyWolno: 'Gdy dziedzina jest symetryczna względem zera, np. cała oś albo ℝ bez 0.',
+        },
+        'zlozenie-funkcji': {
+            prościej: 'W miejsce każdego x we wzorze pierwszej funkcji wpisuję całą drugą funkcję w nawiasie.',
+            kiedyWolno: 'Zawsze, gdy wynik drugiej funkcji należy do dziedziny pierwszej.',
+        },
+        'funkcja-odwrotna': {
+            prościej: 'Zapisuję y równa się wzór, wyliczam z tego x, a potem zamieniam literki x i y.',
+            kiedyWolno: 'Gdy funkcja każdy wynik daje tylko raz, np. funkcja liniowa z a różnym od zera.',
         },
         'okres-funkcji': {
             prościej: 'Sinus powtarza się co $2\\pi$. Gdy przy $x$ stoi 2, wykres biegnie dwa razy szybciej, więc powtarza się co $\\pi$.',

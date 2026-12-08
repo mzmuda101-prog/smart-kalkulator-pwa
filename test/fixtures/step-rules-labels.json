@@ -91,6 +91,9 @@
     "Wyciągam kwadrat spod pierwiastka",
     "Wyłączam liczbę spod pierwiastka"
   ],
+  "^(Wymnażam nawiasy|Wymnażamy licznik)$ → opuszczanie-nawiasow": [
+    "Wymnażam nawiasy"
+  ],
   "^(Wyrazy z [a-z] w mianowniku dążą do 0|Podstawiamy [a-z] → −?∞)$ → granice-podstawowe": [
     "Podstawiamy v → −∞",
     "Podstawiamy v → ∞",

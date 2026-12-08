@@ -124,6 +124,7 @@
         '0,(3) na ułamek', '2024 na rzymskie', 'XIV na arabskie', 'prosta przez (1;2) i (3;6)', 'odległość (1;2) i (4;6)', 'środek odcinka (1;2) i (3;4)', '√12 uprość',
         'rozwiąż e^x = 5', 'rozwiąż ln(x) = 2', 'rozwiąż log(x) + log(x-3) = 1', 'rozwiąż 2^x > 8', 'rozwiąż x^2 + y^2 = 25; x + y = 7', 'suma 10 wyrazów a_n=2n+1', 'uprość 1/x + 1/(x+1)', 'schemat Bernoulliego n=5 k=2 p=1/2',
         'rozwiąż 2sin(x) - 1 = 0', 'rozwiąż sin(x) = cos(x)', 'rozwiąż sin(2x) = sin(x)',
+        'dziedzina sqrt(x-2)', 'dziedzina 1/(x^2-4)', 'parzystość x^3-x', 'f(g(x)) f(x)=x^2, g(x)=2x-1', 'funkcja odwrotna 2x+3',
         'okres sin(2x)', 'okres sin(2x)+cos(3x)', 'uprość sin(x)^2+cos(x)^2', 'uprość 1-cos(x)^2', 'uprość tg(x)*cos(x)', 'uprość sin(2x)/cos(x)',
         // parytet z Raycast 2.12 (v1.04.85)
         '15% napiwku od 80 zł', '23% vat w 123 zł', '25% rabatu od 60 zł na 3 osoby', '15% mniej od 813',

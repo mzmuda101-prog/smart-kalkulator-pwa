@@ -12,6 +12,11 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] etap B v1.08.29: dziedzina, parzystość, złożenie, funkcja odwrotna
+    'dziedzina sqrt(x-2)', 'dziedzina 1/(x^2-4)', 'dziedzina log(x+3)', 'dziedzina sqrt(4-x^2)/(x-1)', 'dziedzina x^2+1', 'dziedzina 1/(x^2+1)', 'dziedzina ln(x)+sqrt(5-x)', 'dziedzina log(x^2-4x)',
+    'parzystość x^3-x', 'parzystość x^2+cos(x)', 'parzystość x^2+x', 'parzystość x/(x^2+1)', 'parzystość |x|+1', 'czy funkcja x^4-2x^2 jest parzysta',
+    'f(g(x)) f(x)=x^2, g(x)=2x-1', 'g(f(x)) f(x)=x^2, g(x)=2x-1', 'f(f(x)) f(x)=x^2', 'złożenie f(x)=sqrt(x), g(x)=x^2+1',
+    'funkcja odwrotna 2x+3', 'odwrotna (x-1)/(x+2)', 'odwrotna x/2-1', 'odwrotna 1/x', 'odwrotna 2/(x-3)', 'odwrotna x+5',
     // [EN] etap B v1.08.28: okres funkcji i tożsamości trygonometryczne
     'okres sin(2x)', 'okres tg(3x)', 'okres cos(x/2)', 'okres 3sin(2x+1)-4', 'okres sin(2x)+cos(3x)', 'okres ctg(x/3)', 'okres cos(-2x)',
     'uprość sin(x)^2+cos(x)^2', 'uprość sin(x)^2+cos(x)^2+3', 'uprość 1-cos(x)^2', 'uprość x+1-sin(x)^2', 'uprość tg(x)*cos(x)', 'uprość ctg(x)*sin(x)', 'uprość sin(x)/cos(x)', 'uprość sin(2x)/cos(x)', 'uprość sin(4x)/sin(2x)',

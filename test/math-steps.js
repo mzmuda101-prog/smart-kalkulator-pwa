@@ -704,5 +704,23 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     };
     for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
 }
+// [EN] etap B v1.08.29: dziedzina, parzystość, złożenie, funkcja odwrotna
+{
+    const want = {
+        'dziedzina sqrt(x-2)': 'D = ⟨2, +∞)', 'dziedzina 1/(x^2-4)': 'D = ℝ \\ {−2, 2}', 'dziedzina log(x+3)': 'D = (−3, +∞)',
+        'dziedzina sqrt(4-x^2)/(x-1)': 'D = ⟨−2, 1) ∪ (1, 2⟩', 'dziedzina funkcji x^2+1': 'D = ℝ', 'dziedzina 1/(x^2+1)': 'D = ℝ', 'dziedzina sqrt(-x^2)': 'D = {0}',
+        'wyznacz dziedzinę sqrt(x^2-1)': 'D = (−∞, −1⟩ ∪ ⟨1, +∞)', 'dziedzina ln(x)+sqrt(5-x)': 'D = (0, 5⟩', 'dziedzina sqrt(x)/(x^2-9)': 'D = ⟨0, 3) ∪ (3, +∞)',
+        'dziedzina tg(x)': 'Jeszcze tego nie rozwiążę',
+        'parzystość x^3-x': 'Funkcja nieparzysta', 'czy parzysta x^2+cos(x)': 'Funkcja parzysta', 'parzystość f(x)=x^2+x': 'Funkcja ani parzysta, ani nieparzysta',
+        'parzystość x/(x^2+1)': 'Funkcja nieparzysta', 'czy funkcja x^4-2x^2 jest parzysta': 'Funkcja parzysta', 'parzystość |x|+1': 'Funkcja parzysta', 'parzystość sin(x)': 'Funkcja nieparzysta',
+        'parzystość ln(x)': 'Jeszcze tego nie rozwiążę',
+        'f(g(x)) f(x)=x^2, g(x)=2x-1': 'f(g(x)) = 4x² − 4x + 1', 'złożenie f(x)=x^2, g(x)=x+1': 'f(g(x)) = x² + 2x + 1', 'g(f(x)) f(x)=x^2, g(x)=x+1': 'g(f(x)) = x² + 1',
+        'f(f(x)) f(x)=x^2': 'f(f(x)) = x⁴', 'f(g(x)) f(x)=sqrt(x), g(x)=x^2+1': 'f(g(x)) = √(x² + 1)',
+        'funkcja odwrotna 2x+3': 'f⁻¹(x) = (x − 3)/2', 'odwrotna (x-1)/(x+2)': 'f⁻¹(x) = (−2x − 1)/(x − 1)', 'funkcja odwrotna do f(x)=x/2-1': 'f⁻¹(x) = 2x + 2',
+        'odwrotna -x+4': 'f⁻¹(x) = −x + 4', 'odwrotna 1/x': 'f⁻¹(x) = 1/x', 'odwrotna 2/(x-3)': 'f⁻¹(x) = (3x + 2)/x', 'odwrotna x+5': 'f⁻¹(x) = x − 5',
+        'odwrotna x^2': 'Jeszcze tego nie rozwiążę', 'odwrotna (2x+4)/(x+2)': 'Jeszcze tego nie rozwiążę', // [EN] stała 2 — brak odwrotnej
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
