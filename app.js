@@ -864,7 +864,7 @@
             el.textContent = '';
             if (plain) _appendResultMarkup(el, plain);
         }
-        function _appendAnimatedDigits(parent, text) {
+        function _appendAnimatedDigits(parent, text, keep) { // keep(i): znak zostaje (TextFlow dowiezie go FLIP-em), bez animacji wejścia
             if (!parent || !text) return;
             var s = String(text);
             for (var i = 0; i < s.length; i++) {
@@ -881,7 +881,8 @@
                     continue;
                 }
                 var span = document.createElement('span');
-                span.className = 'calc-result-new'; // [EN] jeden span na cyfrę — Samsung-style
+                span.className = keep && keep(i) ? 'tf-ch' : 'calc-result-new'; // [EN] jeden span na cyfrę — Samsung-style
+                span.setAttribute('data-tf-i', String(i));
                 span.textContent = ch;
                 parent.appendChild(span);
             }
@@ -3655,7 +3656,8 @@
         var _phExIdx = 0, _phExTimer = 0;
         function _setPlaceholderText(txt) {
             if (!_calcPh || !_calcPhInner || !calcExpr) return;
-            _calcPhInner.textContent = txt;
+            if (window.MATM0_TEXTFLOW && _calcPh.classList.contains('is-visible')) window.MATM0_TEXTFLOW.swap(_calcPhInner, txt); // [EN] „np. …” zostaje, reszta się wymienia
+            else _calcPhInner.textContent = txt;
             calcExpr.setAttribute('placeholder', txt); // a11y + natywny fallback
             updatePlaceholderMarquee();
         }
@@ -4033,6 +4035,14 @@
         }
         function _resultCoreLen(flat) { // [EN] cyfry/znaki bez separatorów — decyzja wrap vs 1 linia
             return String(flat || '').replace(/[\s\u00a0\u202f\n]/g, '').length;
+        }
+        // [EN] „0”: AC / puste pole — od razu; policzone 0 (5 − 5) przy niepustym polu toczy się jak każdy wynik
+        function _renderZeroResult() {
+            var reset = function () { _resetCalcResultFont(); _calcResultWrapLines = 1; _syncResultWhiteSpace(); };
+            var prevTxt = _calcResultFullText().trim();
+            if (calcExpr && calcExpr.value.trim() && prevTxt && prevTxt !== '0') { renderCalcResult(prevTxt, '0', reset); return; }
+            reset();
+            _setResultMarkup(calcResult, '0');
         }
         function _calcResultFullText() {
             return calcResult ? (calcResult.textContent || '') : '';
@@ -4800,10 +4810,7 @@
             // [EN] „0” / pusto nie potrzebuje szerokości — a na pustym ekranie wiersz zajmują przykłady (#calcStart),
             // więc maxW = 0 i fit czekał 12 klatek (~300 ms), zanim AC pokazało „0”.
             if (_isDefaultResultFlat(_normalizeResultFlat(String(flatSrcEarly).replace(/\n/g, ' ').trim()))) {
-                _resetCalcResultFont();
-                _calcResultWrapLines = 1;
-                _syncResultWhiteSpace();
-                _setResultMarkup(calcResult, '0');
+                _renderZeroResult();
                 var dispZ = calcResult.closest('.calc-display');
                 if (dispZ) _syncResultWrapLayout(dispZ);
                 _calcFitTargetKey = '0|1';
@@ -4828,11 +4835,8 @@
             var flat = _bigSciFlat(_normalizeResultFlat(String(flatSrc).replace(/\n/g, ' ').trim()), maxW, floorPx);
             var prevRendered = _calcResultFullText(); // [EN] stan sprzed tego fit — jeden render z animacją
             if (_isDefaultResultFlat(flat)) {
-                _resetCalcResultFont();
-                _calcResultWrapLines = 1;
-                _syncResultWhiteSpace();
                 calcResult.classList.remove('small', 'xsmall', 'xxsmall');
-                _setResultMarkup(calcResult, '0'); // [EN] AC / puste pole — wynik też na 0, nie stary wynik
+                _renderZeroResult(); // [EN] AC / puste pole — wynik też na 0, nie stary wynik
                 var disp0 = calcResult.closest('.calc-display');
                 if (disp0) _syncResultWrapLayout(disp0);
                 return;
@@ -5137,22 +5141,38 @@
             // [EN] Puste pole → „0”. Pole NIEPUSTE bez wyniku → „—”, nigdy „0”:
             // zero wygląda jak policzony wynik i użytkownik nie wie, że silnik nie zrozumiał.
             var noParse = !hasResult && calcExpr.value.trim() !== '';
-            var display = hasResult ? formatCalcResult(res) : (noParse ? '—' : '0');
-            if (calcResult) calcResult.classList.toggle('is-noparse', noParse);
+            // [EN] Przy pisaniu „—” nie mruga: ostatni wynik zostaje przygaszony, „—” dopiero po CALC_STALE_MS bez zmiany pola
+            var stale = _calcStaleStep(noParse);
+            var display = hasResult ? formatCalcResult(res) : (stale ? _staleText : (noParse ? '—' : '0'));
+            if (hasResult) _staleText = display; else if (!noParse) _staleText = '';
+            if (calcResult) calcResult.classList.toggle('is-noparse', noParse && !stale);
+            if (dispEl) dispEl.classList.toggle('is-stale', stale);
             _calcResultTargetDisplay = display;
             var fxMeta = _fxMetaForResult(res, calcExpr.value);
             _lastCopyFormats = buildCopyFormats(res, calcExpr.value);
             // K26 — „Kopiuj” przy „—” nie ma czego kopiować; przycisk znika (miejsce zostaje).
             if (calcCopyBtn) calcCopyBtn.classList.toggle('is-unavailable', !hasResult);
-            _setApproxMark(hasResult && (res.exact === false || fxMeta), res, fxMeta);
+            if (!stale) _setApproxMark(hasResult && (res.exact === false || fxMeta), res, fxMeta); // [EN] przygaszony: ≈ i pigułka zostają jak były
             // [EN] po „=” jak w kalkulatorze: w polu jest już wynik (1/e⁶), a „Kroki” dalej otwierają rozwiązanie policzonego zadania
             var keptSteps = _equalsStepsKept && _equalsStepsKept.field === calcExpr.value ? _equalsStepsKept.explain : null;
             if (!keptSteps) _equalsStepsKept = null;
             if (hasResult) _tagSteps(res, calcExpr.value);
-            renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
+            if (!stale) renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
             fitCalcDisplay();
             updateCalcLiveHint();
             updateCalcEmptySuggest(res);
+        }
+        var CALC_STALE_MS = 700;
+        var _staleText = '', _staleField = null, _staleTimer = 0, _staleExpired = false;
+        function _calcStaleStep(noParse) { // [EN] true = pokaż _staleText przygaszony
+            if (!noParse) { clearTimeout(_staleTimer); _staleField = null; _staleExpired = false; return false; }
+            if (!_staleText || _staleExpired) return false; // [EN] po „—” zostaje „—” aż do następnego wyniku (bez mrugania wstecz)
+            if (_staleField !== calcExpr.value) {
+                _staleField = calcExpr.value;
+                clearTimeout(_staleTimer);
+                _staleTimer = setTimeout(function () { _staleExpired = true; liveEval(); }, CALC_STALE_MS);
+            }
+            return true;
         }
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
@@ -5685,10 +5705,16 @@
             if (sr.left < fr.left + pad) calcFormula.scrollLeft += sr.left - fr.left - pad;
             else if (sr.right > fr.right - pad) calcFormula.scrollLeft += sr.right - fr.right + pad;
         }
+        function _fxGhostTail(latex) { // [EN] dopisane □ (ostatnie zwykłe okienko) → duch
+            var G = '\\htmlClass{calc-slot}{\\square}', i = latex ? latex.lastIndexOf(G) : -1;
+            return i < 0 ? null : latex.slice(0, i) + '\\htmlClass{calc-slot calc-slot--ghost}{\\square}' + latex.slice(i + G.length);
+        }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
             var slotIdx = raw ? _fkActiveSlotIdx(raw) : -1;
             var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
+            // [EN] Zapis urwany na operatorze (x² −, … =) zostaje rysunkiem z przygaszonym okienkiem □ — bez skoku tekst ↔ rysunek co znak
+            if (!latex && _fxLatex && /[+\-−*×·/÷:^=<>≤≥]\s*$/.test(raw || '')) latex = _fxGhostTail(window.MATM0_TEX.exprToLatex(raw + '□', slotIdx, { at: true }));
             if (latex === _fxLatex) return;
             _fxLatex = latex;
             if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
@@ -5912,7 +5938,12 @@
             if (pFlow === nFlow && prevNL === nextNL) {
                 if (_flowBase !== null && _resultAnimActive()) return;
             } else {
-                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, enterFirst: isFirstBare, prevText: prev, siblings: sibs, fractions: true, beforeMutate: beforeMutate }) : 0;
+                // [EN] tekst → liczba (x₁ = 2, x₂ = 3 → 6): bęben nie ma z czego toczyć — liczba wchodzi, stary napis gaśnie jako duch
+                var fromText = !!(_NF_BRIDGE && window.MATM0_TEXTFLOW && !isFirstBare && pFlow && pFlow !== '0' &&
+                    !calcResult.querySelector('number-flow') && !_NF_BRIDGE.parseData(prev));
+                var leaveOld = fromText ? window.MATM0_TEXTFLOW.leave(calcResult) : null;
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, enterFirst: isFirstBare || fromText, prevText: prev, siblings: sibs, fractions: true, beforeMutate: beforeMutate }) : 0;
+                if (nfDur && leaveOld) leaveOld(nfDur);
                 if (nfDur) {
                     _flowBase = isFirstBare ? null : prev;
                     if (!isFirstBare) _markResultAnim(nfDur + 60);
@@ -5923,8 +5954,15 @@
                 var savedSibs = _NF_BRIDGE ? _NF_BRIDGE.captureSiblings(sibs) : null;
                 _flowBase = null;
                 if (!nextNL && !prevNL) {
-                    if (typeof beforeMutate === 'function') beforeMutate();
-                    _setResultMarkup(calcResult, next);
+                    var TF = window.MATM0_TEXTFLOW;
+                    if (TF && next.length <= 60) { // [EN] jak NumberFlow dla liter: wspólne części dojeżdżają, reszta gaśnie/wchodzi
+                        var tfMs = _nfMs(calcResult);
+                        TF.swap(calcResult, next, { build: _appendAnimatedDigits, beforeMutate: beforeMutate, ms: tfMs });
+                        _markResultAnim(tfMs + 60);
+                    } else {
+                        if (typeof beforeMutate === 'function') beforeMutate();
+                        _setResultMarkup(calcResult, next);
+                    }
                     if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
                     return;
                 }

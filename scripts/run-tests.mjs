@@ -47,6 +47,7 @@ const SUITES = [
     'test/step-details.js',
     'test/latex-to-expr.js',
     'test/expr-to-latex.js',
+    'test/text-flow.js',
     'test/handbook-data.js',
     'test/handbook.js',
     'test/step-popovers.js',

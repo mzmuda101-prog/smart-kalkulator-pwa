@@ -37,6 +37,11 @@ const PAIRS = [
     ['całka od 0 do 1 x^2 dx', '\\int_{0}^{1} x^{2}\\,dx'],
 ];
 for (const [q, want] of PAIRS) { const t = exprToLatex(q); ok(q, t === want, t); }
+// zapis urwany na operatorze + okienko □ (app.js dopisuje je jako ducha, żeby rysunek nie wracał do tekstu)
+for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 < □']) {
+    const t = exprToLatex(q, -1, { at: true });
+    ok('duch ' + q, !!t && t.indexOf('\\htmlClass{calc-slot}{\\square}') >= 0, t);
+}
 // bez rysunku: prosta arytmetyka, pieniądze, tekst, puste
 for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '   '])
     ok('bez rysunku: ' + JSON.stringify(q), exprToLatex(q) === null, exprToLatex(q));
