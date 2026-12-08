@@ -53,3 +53,6 @@ i wypisuje tabelę (`<folder>/summary.json`); kod 1, gdy są cicho złe na pozio
 - `greedy.py ident <stary.onnx> <out_dir> <folder>…` — pętla w hoście = stary model co do tokenu (2026-12-08: 174/174 —
   zeszyt 16, wzory-przycięte 58, HME100K 100; czas CPU 105–111 %). `greedy.py read <out_dir> <png>` — pojedynczy odczyt.
 - Pierwsze 100 HME100K do PNG: parquet z `~/.cache/huggingface/hub/datasets--VLM-Perception--HME100k-400` (pyarrow w venv).
+- `beam.py <split_dir> <folder> <wynik.json> [--all] [--tau T] [--beam B]` — prototyp wiązki (maska + wybór tłumaczem apki
+  przez `parse-batch.mjs`), wynik dla `score.js` (pole `onnx`) + `alts`/`finals`; `beam-report.py` — przegląd τ.
+  Wyniki i decyzja: `docs/superpowers/research/wiazka-2026-12-08.md` (próg niespełniony, czeka na etap 2).

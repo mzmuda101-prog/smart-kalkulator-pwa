@@ -140,6 +140,51 @@ sg = helper.make_graph(
 smod = helper.make_model(sg, opset_imports=m.opset_import, ir_version=m.ir_version)
 onnx.save(smod, os.path.join(out_dir, "step.onnx"))
 
+# tokeny po ArgMax: Mul(argmax, unfin) → Add → (Identity) → wyjście ciała; unfin = drugie wejście tego Mul
+bprod = {o: n for n in body.node for o in n.output}
+bcons = {}
+for n in body.node:
+    for i in n.input:
+        bcons.setdefault(i, []).append(n)
+amax = next(n for n in body.node if n.op_type == "ArgMax").output[0]
+t, mul = amax, None
+while t not in body_out:
+    n = next(c for c in bcons[t] if c.op_type in ("Identity", "Mul", "Add"))
+    if n.op_type == "Mul" and mul is None:
+        mul = n
+    t = n.output[0]
+tok_out = t
+
+
+def src_input(name):
+    """Przejście w górę przez Identity/Cast do wejścia ciała."""
+    while name not in body_in:
+        name = bprod[name].input[0]
+    return name
+
+
+unfin_in = src_input(next(i for i in mul.input if bprod.get(i) is None or bprod[i].op_type != "ArgMax" and "argmax" not in i))
+
+# warunek pętli: And(Less(licznik, MAX), Not(wszystko skończone)) — licznik to zmienna pętli, MAX stała
+less = next(n for n in body.node if n.op_type == "Less")
+
+
+def const_of(name):
+    while bprod[name].op_type != "Constant":
+        name = bprod[name].input[0]
+    return int(onnx.numpy_helper.to_array(bprod[name].attribute[0].t))
+
+
+def src_output(name):
+    """W górę przez Identity/Cast do wyjścia ciała (zmienna pętli po kroku)."""
+    while name not in body_out:
+        name = bprod[name].input[0]
+    return name
+
+
+max_len = const_of(less.input[1])
+counter_out = src_output(less.input[0])
+
 # nazwy kluczowe (zbadane 2026-12-08 na models/formulanet-s v1): logity [B, 3, V] przed ArgMax, tokeny kroku, bufor wyniku
 loop_out_names = list(loop.output)
 buf_idx = loop_out_names.index(g.output[0].name)  # zmienna pętli, która jest wyjściem modelu (bufor tokenów)
@@ -151,6 +196,11 @@ desc = {
     "memory": dyn_outer,
     "step_inputs": step_inputs + dyn_outer,
     "buffer": state[buf_idx],
+    # tokeny kroku: next = argmax·unfin + (1 − unfin)·1, unfin' = unfin ∧ (next ≠ EOS) — per pozycja w kroku (3);
+    # host liczy to sam (wymuszenie/wiązka), greedy.py ident sprawdza zgodność z grafem
+    "tokens": next(st for st in state if st["out"] == tok_out),
+    "unfinished": next(st for st in state if st["in"] == unfin_in),
+    "counter": next(st for st in state if st["out"] == counter_out), "max_len": max_len,
     # logity [B, 3, V] po `Slice [-3:]`, tuż przed jedynym ArgMax ciała (zbadane 2026-12-08)
     "logits": next(n.input[0] for n in body.node if n.op_type == "ArgMax"),
 }

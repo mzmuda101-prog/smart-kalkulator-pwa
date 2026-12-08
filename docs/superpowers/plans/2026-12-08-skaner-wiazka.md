@@ -69,7 +69,7 @@
 - [ ] Pomiar: zeszyt 16 (`score.js … test/fixtures-local/zeszyt-mateusza/zestaw.json`), HME 100 (exact po normalizacji jak w researchu 12-01), wycinki czystego listopadu (trigger ≤ 10 %, 0 zmian wyniku). Zachłanny i wiązka w tym samym przygotowaniu obrazu.
 - [ ] Raport `wiazka-2026-12-08.md` + decyzja wg progu wydania. Commit. **Punkt kontrolny: wynik do Mateusza.**
 
-### Task 4 (tylko przy zysku): pętla i wiązka w workerze
+### Task 4 (tylko przy zysku — ODŁOŻONE 2026-12-08: próg niespełniony, wraca z etapem 2): pętla i wiązka w workerze
 
 **Files:**
 - Modify: `js/formula-ocr-worker.js` (`decodeGreedy`, `decodeBeam`, trigger, `alts`), `js/model-store.js` (manifest v2: dwie sesje),

@@ -79,17 +79,33 @@ class Split:
     def next_state(self, out):
         return {s["in"]: out[s["out"]] for s in self.used}
 
-    def decode_greedy(self, x, max_steps=400):
+    def decode(self, x, choose=None, check=False, max_steps=400):
+        """Pętla w hoście. `choose(logits[1,3,V], krok) -> tokeny[1,3]` (domyślnie argmax = stary model).
+        Tokeny, flaga „niezakończone” i bufor liczone tu jak w grafie (pozycja w kroku po EOS dostaje 1);
+        `check` sprawdza zgodność z grafem przy argmax."""
         state, mem, cond = self.encode(x)
-        buf = state[self.buf["in"]]
-        for _ in range(max_steps):
+        T, U, B, C = self.d["tokens"], self.d["unfinished"], self.d["buffer"], self.d["counter"]
+        for k in range(max_steps):
             if not cond:
                 break
             out = self.run_step(state, mem)
-            cond = bool(np.all(out[self.d["cond_out"]]))
+            logits = out[self.d["logits"]]
+            unfin = state[U["in"]]
+            raw = logits.argmax(-1) if choose is None else choose(logits, k)
+            nxt = np.where(unfin.astype(bool), raw, 1).astype(state[T["in"]].dtype)
+            unfin2 = (unfin.astype(bool) & (nxt != EOS)).astype(unfin.dtype)
+            buf = np.concatenate([state[B["in"]], nxt], axis=1)
+            cond2 = bool(np.all(out[C["out"]] < self.d["max_len"])) and bool(unfin2.all())  # graf kończy, gdy EOS padnie na którejkolwiek pozycji kroku
+            if check:
+                assert np.array_equal(nxt, out[T["out"]]) and np.array_equal(unfin2, out[U["out"]])
+                assert np.array_equal(buf, out[B["out"]]) and cond2 == bool(np.all(out[self.d["cond_out"]])), f"krok {k}"
             state = self.next_state(out)
-            buf = out[self.buf["out"]]
-        return buf
+            state[T["in"]], state[U["in"]], state[B["in"]] = nxt, unfin2, buf
+            cond = cond2
+        return state[B["in"]]
+
+    def decode_greedy(self, x, check=False):
+        return self.decode(x, check=check)
 
 
 def ident(old, split_dir, folders):
@@ -102,7 +118,7 @@ def ident(old, split_dir, folders):
     for f in files:
         x = preprocess(f)
         t = time.perf_counter(); a = ref.run(None, {ref.get_inputs()[0].name: x})[0]; t_old += time.perf_counter() - t
-        t = time.perf_counter(); b = sp.decode_greedy(x); t_new += time.perf_counter() - t
+        t = time.perf_counter(); b = sp.decode_greedy(x, check=True); t_new += time.perf_counter() - t
         if a.shape != b.shape or not np.array_equal(a, b):
             diff.append(f)
             print("RÓŻNICA", f, a.shape, b.shape, to_latex(a[0]), "|", to_latex(b[0]))
@@ -116,4 +132,15 @@ if __name__ == "__main__":
         sys.exit(ident(sys.argv[2], sys.argv[3], sys.argv[4:]))
     elif cmd == "read":
         sp = Split(sys.argv[2])
-        print(to_latex(sp.decode_greedy(preprocess(sys.argv[3]))[0]))
+        x = preprocess(sys.argv[3])
+        print(to_latex(sp.decode_greedy(x)[0]))
+        if "--force" in sys.argv:  # --force KROK:POZ:TOKEN, np. 0:1:lim — G0: czy model idzie za wymuszonym tokenem
+            k0, p0, t0 = sys.argv[sys.argv.index("--force") + 1].split(":")
+            tid = tokenizer().token_to_id(t0)
+
+            def choose(logits, k):
+                t = logits.argmax(-1)
+                if k == int(k0):
+                    t[0, int(p0)] = tid
+                return t
+            print(to_latex(sp.decode(x, choose)[0]))
