@@ -56,6 +56,9 @@
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
         '.nf-swap-exit{position:absolute;left:0;top:0;display:inline-flex;align-items:baseline;pointer-events:none;z-index:-1;white-space:nowrap}',
+        '.nf-root.is-swapping{padding-block:var(--number-flow-mask-height,0.32em);margin-block:calc(-1 * var(--number-flow-mask-height,0.32em));padding-left:var(--nf-sw-l,0px);margin-left:calc(-1 * var(--nf-sw-l,0px));padding-right:var(--nf-sw-r,0px);margin-right:calc(-1 * var(--nf-sw-r,0px));overflow:clip;',
+        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,0.32) calc(var(--number-flow-mask-height,0.32em) * 0.48),#000 var(--number-flow-mask-height,0.32em),#000 calc(100% - var(--number-flow-mask-height,0.32em)),rgba(0,0,0,0.32) calc(100% - var(--number-flow-mask-height,0.32em) * 0.48),transparent 100%);',
+        'mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,0.32) calc(var(--number-flow-mask-height,0.32em) * 0.48),#000 var(--number-flow-mask-height,0.32em),#000 calc(100% - var(--number-flow-mask-height,0.32em)),rgba(0,0,0,0.32) calc(100% - var(--number-flow-mask-height,0.32em) * 0.48),transparent 100%)}',
         // [EN] Stała promocja warstw GPU dla #calcResult/#npTotalVal (.nf-strip włącznie — rozgrzana taśma STRIP_21):
         //      zero tworzenia/niszczenia warstw CALayer i maski w klatce 0 startu bębna na iOS Safari.
         ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num,:host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip{will-change:transform}'
@@ -325,6 +328,11 @@
                 if (this._swapGhost.parentNode) this._swapGhost.parentNode.removeChild(this._swapGhost);
                 this._swapGhost = null;
             }
+            if (this._root) {
+                this._root.classList.remove('is-swapping');
+                this._root.style.removeProperty('--nf-sw-l');
+                this._root.style.removeProperty('--nf-sw-r');
+            }
         }
 
         _cancelSettle() {
@@ -436,9 +444,17 @@
             }
             if (!animate || !ghost || !oldRect || !this._root) return;
 
-            var newRect = this._root.getBoundingClientRect();
-            ghost.style.left = (oldRect.left - newRect.left).toFixed(1) + 'px';
-            ghost.style.top = (oldRect.top - newRect.top).toFixed(1) + 'px';
+            var contentRect = this._root.getBoundingClientRect();
+            var extraL = Math.max(0, Math.ceil(contentRect.left - oldRect.left) + 2);
+            var extraR = Math.max(0, Math.ceil(oldRect.right - contentRect.right) + 2);
+            if (extraL > 0) this._root.style.setProperty('--nf-sw-l', extraL + 'px');
+            if (extraR > 0) this._root.style.setProperty('--nf-sw-r', extraR + 'px');
+            // [EN] Pionowa maska zanikania (jak .nf-reel) + wspólny skok 1.05× wysokości: stary zapis wyjeżdża
+            //      za krawędź maski, a nowy wjeżdża tuż za nim — dwa pełne napisy nigdy nie nakładają się na siebie.
+            this._root.classList.add('is-swapping');
+            var maskRect = this._root.getBoundingClientRect();
+            ghost.style.left = (oldRect.left - maskRect.left).toFixed(1) + 'px';
+            ghost.style.top = (oldRect.top - maskRect.top).toFixed(1) + 'px';
             this._root.appendChild(ghost);
             this._swapGhost = ghost;
 
@@ -448,12 +464,13 @@
             var ease = safeEasing(tCfg.easing);
             var opEase = safeEasing(oCfg.easing || 'ease-out');
             var dir = trend || (Number(nextData.value || 0) >= Number(prevData.value || 0) ? 1 : -1);
-            var enterY = (dir > 0 ? '0.34em' : '-0.34em');
-            var exitY = (dir > 0 ? '-0.34em' : '0.34em');
+            var stepPx = Math.max(12, Math.max(oldRect.height, contentRect.height) * 1.05);
+            var enterY = (dir > 0 ? stepPx : -stepPx).toFixed(1) + 'px';
+            var exitY = (dir > 0 ? -stepPx : stepPx).toFixed(1) + 'px';
             var moveTiming = { duration: dur, easing: ease };
             var moveOutTiming = { duration: dur, easing: ease, fill: /** @type {FillMode} */ ('forwards') };
-            var opOutTiming = { duration: Math.max(80, Math.round(dur * 0.42)), easing: opEase, fill: /** @type {FillMode} */ ('forwards') };
-            var opInTiming = { duration: Math.max(80, Math.round(dur * 0.48)), easing: opEase };
+            var opOutTiming = { duration: Math.max(90, Math.round(dur * 0.55)), easing: opEase, fill: /** @type {FillMode} */ ('forwards') };
+            var opInTiming = { duration: Math.max(90, Math.round(dur * 0.55)), easing: opEase };
 
             /** @type {Animation[]} */
             var anims = [
