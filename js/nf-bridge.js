@@ -171,6 +171,25 @@
     }
 
     /**
+     * [EN] Klucze cyfr całości względem poprzedniej liczby (ten sam klucz = ta sama cyfra: toczy się i dojeżdża).
+     *      Zwykle od prawej (rzędy: 999 → 1000 toczy się jak licznik), ale gdy nowa liczba to stara z dopisanymi albo
+     *      skasowanymi cyframi na końcu (pisanie 4646 → 46464), od lewej: stare cyfry tylko się przesuwają, wchodzi/schodzi
+     *      sama zmieniona cyfra — inaczej po każdym klawiszu kręciły się wszystkie (Mateusz 2026-12-09).
+     * @param {any} prev @param {any} next @param {any} nf
+     */
+    function alignIntegerKeys(prev, next, nf) {
+        var isDigit = function (/** @type {any} */ p) { return p.type === 'integer'; };
+        var pd = (prev.integer || []).filter(isDigit), nd = (next.integer || []).filter(isDigit);
+        if (!pd.length || !nd.length) return;
+        var ps = pd.map(function (/** @type {any} */ p) { return p.value; }).join(''), ns = nd.map(function (/** @type {any} */ p) { return p.value; }).join('');
+        var off = ps !== ns && (ns.indexOf(ps) === 0 || ps.indexOf(ns) === 0) ? 0 : nd.length - pd.length;
+        for (var i = 0; i < nd.length; i++) {
+            var o = pd[i - off];
+            nd[i].key = o ? o.key : 'integer:n' + (nf._nfKeySeq = (nf._nfKeySeq || 0) + 1);
+        }
+    }
+
+    /**
      * [EN] Parse a pure mathematical fraction (e.g. "-1/8", "1 1/2", "√2/2", "π/2", "1/e⁶").
      *      Returns null for units ("100 km/h"), dates ("12/05/2026"), equations, or multi-line strings.
      */
@@ -518,6 +537,7 @@
         }
         var dur = applyTiming(nf, el);
         if (!createdNow && typeof o.beforeMutate === 'function') data._beforeMutate = o.beforeMutate;
+        if (nf.data) alignIntegerKeys(nf.data, data, nf);
         // [EN] Unslotted light DOM: invisible visually (shadowRoot has no <slot>),
         //      while keeping el.textContent === nextText verbatim for copy/fit/tests.
         nf.textContent = data.valueAsString;
@@ -540,6 +560,7 @@
         readMs: readMs,
         parseData: parseData,
         parseFraction: parseFraction,
+        alignIntegerKeys: alignIntegerKeys,
         applyTiming: applyTiming,
         captureSiblings: captureSiblings,
         animateSiblings: animateSiblings,

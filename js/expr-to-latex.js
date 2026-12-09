@@ -221,10 +221,10 @@
         const op = /[+\-−*×·/÷:^=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
         if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, activeSlotIdx);
         // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□); 2+ litery, bo x to zmienna)
-        return closeTail(src, -1, activeSlotIdx) || (/[a-ząćęłńóśźż]{2}$/i.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx) : null);
+        return closeTail(src, -1, activeSlotIdx) || (/[a-ząćęłńóśźż]{2}$/i.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx, true) : null);
     }
-    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] */
-    function closeTail(src, gAt, activeSlotIdx) {
+    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja) */
+    function closeTail(src, gAt, activeSlotIdx, shapedOnly) {
         /** @type {number[]} */
         const open = []; // [EN] pozycje niedomkniętych nawiasów
         for (let i = 0; i < src.length; i++) {
@@ -236,7 +236,8 @@
         const close = open.map((p) => src[p] === '(' ? ')' : src[p] === '[' ? ']' : src[p] === '{' ? '}' : '|').join('');
         if (gAt < 0 && !close) return null;
         const at = gAt < 0 ? src.length : gAt, tail = src.slice(at) + close, head = src.slice(0, at);
-        if (!toLatex(head + (gAt < 0 ? '' : '1') + tail, -1, false)) return null;
+        const probe = head + (gAt < 0 ? '' : '1') + tail;
+        if (!(shapedOnly ? toLatex(probe, -1, false) : exprToLatex(probe, -1, { at: true }))) return null;
         const full = head + (gAt < 0 ? '' : '□') + tail, end = full.length - close.length;
         const ghostClose = open.map((p, i) => p + '-' + (end + i + 1));
         const ghost = gAt < 0 ? -1 : (head.match(/□/g) || []).length;
@@ -244,11 +245,16 @@
         const latex = exprToLatex(full, slot, { at: true, ghost: ghost });
         return latex ? { latex: latex, ghostClose: ghostClose } : null;
     }
+    /** Same liczby, działania i nawiasy (bez liter) — w polu rysowane także bez kształtu. @param {string} s */
+    const plainMath = (s) => /\d/.test(s) && !/[a-ząćęłńóśźż]/i.test(s);
     /** @param {string} raw @param {number|undefined} activeSlotIdx @param {boolean} withAt @returns {string|null} */
     function toLatex(raw, activeSlotIdx, withAt) {
         if (!S || !raw || !String(raw).trim()) return null;
         let src = String(raw);
-        if (/^\s*[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.test(src)) return null; // [EN] goła liczba nigdy nie ma rysunku wzoru
+        // [EN] Pole kalkulatora (withAt, 2026-12-09): cała matma jest rysunkiem — też goła liczba i działanie bez kształtu (2+2, (4646)),
+        //      żeby każde wpisanie animował FormulaFlow. Bez kształtu tylko liczby i działania (plainMath): litery to zwykle jednostka
+        //      albo słowo w trakcie pisania (5 m, 2 kg, k → kawa). Gdzie indziej (skaner) tylko przy kształcie: ułamek, potęga, √…
+        if (!withAt && /^\s*[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.test(src)) return null;
         // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
         if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
         /** @type {string[]} */
@@ -345,12 +351,12 @@
                 const lSrc = s.slice(0, rel.idx), rSrc = s.slice(rel.idx + rel.len);
                 if (!lSrc.trim() || !rSrc.trim()) return null;
                 const astL = parseAt(lSrc, at), astR = parseAt(rSrc, at == null ? null : at + rel.idx + rel.len);
-                if (shaped(astL) || shaped(astR) || slotTokens.length) return node(astL) + REL_TEX[rel.op] + node(astR);
+                if ((withAt && plainMath(s)) || shaped(astL) || shaped(astR) || slotTokens.length) return node(astL) + REL_TEX[rel.op] + node(astR);
                 return null;
             }
             const ast = parseAt(s, at); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, moduł, funkcja)
             if (shaped(ast)) return node(ast);
-            if (slotTokens.length) return ast.paren ? big(node(ast)) : node(ast);
+            if ((withAt && plainMath(s)) || slotTokens.length) return ast.paren ? big(node(ast)) : node(ast);
             return null;
         };
         let out = null;

@@ -65,12 +65,16 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     drawn('((1/2)', '((1/2))', '0-7');
     drawn('(|x', '(|x|)', '1-4,0-5');
     for (const s of ['x^2+', 'sqrt(12+)', '(1+2)/(', 'sin(30)+cos', 'sqrt(', '2^', '|', 'x^2-5x+6=']) ok('duch ' + s, ghost(s), tex(s));
-    for (const s of ['2+', '2*(', '2*(3+4', '100 zł +', 'x', '100 kg', 'ile to (', '']) ok('bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
+    for (const s of ['2+', '2*(', '(46']) ok('urwane działanie też rysunkiem ' + s, !!tailToLatex(s, -1), tailToLatex(s, -1));
+    for (const s of ['100 zł +', 'x', '100 kg', 'ile to (', 'ka', 'kaw', '']) ok('bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
     const t = tailToLatex('(□)/(', 0).latex;
     ok('urwany: aktywne okienko przed duchem', !!t && t.indexOf('calc-slot calc-slot--active') >= 0 && t.indexOf('calc-slot--ghost') > t.indexOf('calc-slot--active'), t);
     ok('urwany: domknięcie za duchem', tailToLatex('(1+2)/(', -1).ghostClose.join() === '6-9');
 }
-// bez rysunku: prosta arytmetyka, pieniądze, tekst, puste
+// pole kalkulatora (at): cała matma rysunkiem — liczby, działania, nawiasy; litery (jednostki, słowa) tylko z kształtem (2026-12-09)
+for (const q of ['4', '2+2', '(4646)', '12+3×4', '-5', '2,5', '7!']) ok('pole rysuje: ' + q, !!exprToLatex(q, -1, { at: true }), exprToLatex(q, -1, { at: true }));
+for (const q of ['2 kg', '5 m', '12 h', 'kawa 12', 'x', 'ka', '2x+1', '100 zł + 23% vat', '']) ok('pole bez rysunku: ' + JSON.stringify(q), exprToLatex(q, -1, { at: true }) === null, exprToLatex(q, -1, { at: true }));
+// gdzie indziej (skaner): bez rysunku prosta arytmetyka, pieniądze, tekst, puste
 for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '   '])
     ok('bez rysunku: ' + JSON.stringify(q), exprToLatex(q) === null, exprToLatex(q));
 

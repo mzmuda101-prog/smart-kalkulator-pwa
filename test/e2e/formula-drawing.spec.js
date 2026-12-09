@@ -13,14 +13,17 @@ async function type(page, q) {
 }
 const formula = (page) => page.locator('#calcFormula');
 
-test('wzór rysowany, proste działanie i pieniądze bez rysunku', async ({ page }) => {
+test('wzór i proste działanie rysowane, pieniądze bez rysunku', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, 'lim x→0 sin x/x');
   await expect(formula(page)).toBeVisible();
   await expect(formula(page).locator('.ML__latex, .ML__base').first()).toBeAttached();
   await expect(formula(page)).toHaveAttribute('aria-hidden', 'true'); // ten sam zapis co pole — czytnik nie czyta dwa razy
-  for (const q of ['2+2', '100 zł + 23% vat', '']) {
+  // 2026-12-09: w polu cała matma jest rysunkiem (2+2 też) — tekstem zostają pieniądze, zdania i puste pole
+  await type(page, '2+2');
+  await expect(formula(page)).toBeVisible();
+  for (const q of ['100 zł + 23% vat', '']) {
     await type(page, q);
     await expect(formula(page)).toBeHidden();
   }
@@ -332,9 +335,9 @@ test('Wzory: stuknięcie palcem w zapis zostawia klawiaturę kalkulatora (bez sy
 
 test('Wzory: stuknięcie palcem w zwykły tekst albo puste pole (bez rysunku) przełącza inputmode="text" i robi blur przed świeżym fokusem', async ({ page }) => {
   await openWzory(page);
-  // Wpis zwykłej liczby przez Wzory → #calcExpr sfokusowane z inputmode="none", bez rysunku wzoru
-  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^5$/ }) }).first().click();
-  await expect(page.locator('#calcExpr')).toHaveValue('5');
+  // Wpis zmiennej x przez Wzory → #calcExpr sfokusowane z inputmode="none", bez rysunku wzoru (od 2026-12-09 gołe liczby są już rysunkiem)
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^x$/ }) }).first().click();
+  await expect(page.locator('#calcExpr')).toHaveValue('x');
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
   expect(await isDrawn(page)).toBe(false);
 
@@ -931,18 +934,18 @@ test('Wzory: szybkie nakładające się stuknięcie (× + 5 przed puszczeniem ×
 });
 
 // ===== v1.07.21: ⌫ na zamykającym „)” granicy nie zostawia fałszywego „)” =====
-// 2026-12-09: rysunek zostaje (pisanie pod FormulaFlow), a brakujące „)” jest przygaszone jak okienko-duch — nie udaje wpisanego
-test('skasowanie „)” w granicy: rysunek zostaje, brakujący nawias przygaszony (bez fałszywego „)”)', async ({ page }) => {
+// 2026-12-09 (nagranie 17:01): ⌫ za „)” wchodzi do nawiasu jak w Photomacie — nic nie kasuje, rysunek bez zmian
+test('⌫ za „)” granicy wchodzi do nawiasu (nie kasuje niewidocznego domknięcia)', async ({ page }) => {
   await openWzory(page);
   await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
   const q = 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))';
   await type(page, q);
   await expect(formula(page)).toBeVisible();
-  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveCount(0);
   await util(page, 'bksp').click();
-  await expect(page.locator('#calcExpr')).toHaveValue(q.slice(0, -1));
+  await expect(page.locator('#calcExpr')).toHaveValue(q);
+  expect((await selOf(page)).slice(0, 2)).toEqual([q.length - 1, q.length - 1]);
   await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
-  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveText(')');
+  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveCount(0);
 });
 
 test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek z kreską po lewej (nie wraca do tekstu)', async ({ page }) => {

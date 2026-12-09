@@ -352,6 +352,21 @@ const b9 = K.smartBackspace('całka sqrt(□) od □ do □', 11, 12);
 ok('smartBackspace na całka sqrt(□) od □ do □ przywraca □', b9.value === 'całka □ od □ do □' && b9.selStart === 6 && b9.selEnd === 7, b9);
 const b10 = K.smartBackspace('(□)/(5)', 1, 2);
 ok('smartBackspace na (□)/(5) nie zostawia zepsutego /(5)', b10.value === '(5)', b10);
+// 2026-12-09 (nagranie 17:01): ⌫ za „)” wchodzi do nawiasu — niewidoczne domknięcia √ i ułamka nie znikają po cichu
+{
+    const v = 'pochodna 646sqrt(66/(46))';
+    let s = { value: v, selStart: v.length, selEnd: v.length };
+    const trail = [];
+    // [x] = zaznaczenie, | = kursor
+    const show = (o) => o.value.slice(0, o.selStart) + (o.selEnd > o.selStart ? '[' + o.value.slice(o.selStart, o.selEnd) + ']' : '|') + o.value.slice(o.selEnd);
+    for (let i = 0; i < 4; i++) { s = K.smartBackspace(s.value, s.selStart, s.selEnd); trail.push(show(s)); }
+    ok('⌫ za „))” najpierw wchodzi do mianownika, potem kasuje cyfry', JSON.stringify(trail) === JSON.stringify([
+        'pochodna 646sqrt(66/(46)|)', 'pochodna 646sqrt(66/(46|))', 'pochodna 646sqrt(66/(4|))', 'pochodna 646sqrt(66/([□]))'
+    ]), trail);
+    let r = { value: 'sqrt(5)', selStart: 7, selEnd: 7 };
+    for (let i = 0; i < 3; i++) r = K.smartBackspace(r.value, r.selStart, r.selEnd);
+    ok('⌫⌫⌫ za sqrt(5): wejście, okienko □, cały pierwiastek znika', r.value === '' && r.selStart === 0, r);
+}
 // v1.06.69 (nagranie IMG_1324): ⌫ na □, za którym stoi treść, kasuje samo □ — nie cały szablon lim
 const c1 = K.smartBackspace('lim n→∞ □(n+2)/(2n+1)', 8, 9);
 ok('⌫ na □ przed treścią usuwa samo □ (lim zostaje)', c1.value === 'lim n→∞ (n+2)/(2n+1)' && c1.selStart === 8 && c1.selEnd === 8, c1);

@@ -102,5 +102,20 @@ assert.strictEqual(springPts[springPts.length - 1], 1);
 const lastStep = springPts[springPts.length - 1] - springPts[springPts.length - 2];
 const prevStep = springPts[springPts.length - 2] - springPts[springPts.length - 3];
 assert.ok(lastStep <= prevStep + 0.00011 && lastStep <= 0.0002, `tail cliff: prev=${prevStep}, last=${lastStep}`);
+// 2026-12-09: <number-flow> — klucze cyfr względem poprzedniej liczby (js/nf-bridge.js alignIntegerKeys)
+{
+    const NF = require('../js/nf-bridge.js');
+    const keys = (prevTxt, nextTxt) => {
+        const nf = {}, p = NF.parseData(prevTxt), n = NF.parseData(nextTxt);
+        NF.alignIntegerKeys(p, n, nf);
+        const pk = new Map(p.integer.filter((x) => x.type === 'integer').map((x) => [x.key, x.value]));
+        // dla każdej nowej cyfry: 'new' (wchodzi), '=' (ta sama cyfra, tylko się przesuwa) albo 'roll' (toczy się)
+        return n.integer.filter((x) => x.type === 'integer').map((x) => !pk.has(x.key) ? 'new' : pk.get(x.key) === x.value ? '=' : 'roll');
+    };
+    eq(keys('4 646', '46 464'), ['=', '=', '=', '=', 'new']);          // dopisana cyfra: reszta się przesuwa, wchodzi tylko nowa
+    eq(keys('46 464', '4 646'), ['=', '=', '=', '=']);                 // skasowana: zostaje reszta, ostatnia schodzi
+    eq(keys('999', '1 000'), ['new', 'roll', 'roll', 'roll']);         // prawdziwa zmiana wartości: rzędy jak licznik
+    eq(keys('520', '525'), ['=', '=', 'roll']);
+}
 console.log('✓ result-roll: PASS');
 process.exit(0); // _bootstrap zostawia timery aplikacji — bez tego proces wisi

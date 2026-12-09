@@ -25,23 +25,44 @@
         e.addEventListener('scroll', () => sync(e), { passive: true });
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => sync(e)).observe(e);
     }
+    /** @param {Element} n */
+    function check(n) {
+        const e = /** @type {HTMLElement} */ (n);
+        if (bound.has(e)) { sync(e); return; }
+        if (e.scrollWidth <= e.clientWidth + 2 || e.closest(OWN)) return; // szybki odsiew przed getComputedStyle
+        const ox = getComputedStyle(e).overflowX;
+        if (ox === 'auto' || ox === 'scroll') bind(e);
+    }
+    /** @type {Set<Element>} */ const dirty = new Set();
+    let whole = true;
+    // [EN] Cała strona tylko na starcie i po zmianie okna; po zmianach DOM — samo zmienione miejsce, jego przodkowie (treść urosła
+    //      w istniejącym pojemniku) i nowe poddrzewo. Pełny przegląd tysięcy elementów co 250 ms dławił pisanie na słabych telefonach.
     function scan() {
         timer = 0;
-        document.querySelectorAll('body *').forEach((n) => {
-            const e = /** @type {HTMLElement} */ (n);
-            if (bound.has(e)) { sync(e); return; }
-            if (e.scrollWidth <= e.clientWidth + 2 || e.closest(OWN)) return; // szybki odsiew przed getComputedStyle
-            const ox = getComputedStyle(e).overflowX;
-            if (ox === 'auto' || ox === 'scroll') bind(e);
-        });
+        const roots = whole ? [document.body] : Array.from(dirty);
+        whole = false;
+        dirty.clear();
+        /** @type {Set<Element>} */ const seen = new Set();
+        const visit = (/** @type {Element} */ e) => { if (!seen.has(e)) { seen.add(e); check(e); } };
+        for (const r of roots) {
+            if (!r.isConnected) continue;
+            for (let a = r.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) visit(a);
+            if (r !== document.body) visit(r);
+            r.querySelectorAll('*').forEach(visit);
+        }
     }
     let timer = 0;
     // po zmianach DOM i rozmiaru okna — zbiorczo, w wolnej chwili (pisanie w kalkulatorze nie zwalnia)
-    const later = () => { if (!timer) timer = window.setTimeout(scan, 250); };
+    const later = (/** @type {MutationRecord[] | null} */ recs) => {
+        if (!recs) whole = true;
+        else for (const m of recs) { const t = m.target.nodeType === 1 ? /** @type {Element} */ (m.target) : m.target.parentElement; if (t) dirty.add(t); }
+        if (!timer) timer = window.setTimeout(scan, 250);
+    };
     const start = () => {
         scan();
-        new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
-        window.addEventListener('resize', later, { passive: true });
+        // [EN] class/hidden: odsłonięta sekcja (zakładka, panel) ma w środku pojemnik, który dopiero teraz się nie mieści
+        new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+        window.addEventListener('resize', () => later(null), { passive: true });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     /** @type {any} */ (window).MATM0_SCROLL_FADE = { scan, sync };

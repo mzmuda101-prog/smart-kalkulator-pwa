@@ -5220,6 +5220,12 @@
             if (!_fxLib) {
                 var css = document.createElement('link');
                 css.rel = 'stylesheet'; css.href = 'vendor/mathlive/mathlive-static.css';
+                // [EN] duże nawiasy, √ i □ rysują czcionki KaTeX_Size*/AMS; bez wczytania z góry iOS nie rysuje ich, póki się nie pobiorą
+                //      (nawiasy i √ znikały na chwilę po wstawieniu √ albo ułamka — nagranie 2026-12-09 17:01)
+                css.onload = function () {
+                    if (!document.fonts || !document.fonts.load) return;
+                    ['KaTeX_Size1', 'KaTeX_Size2', 'KaTeX_Size3', 'KaTeX_Size4', 'KaTeX_AMS'].forEach(function (f) { document.fonts.load('1em ' + f).catch(function () {}); });
+                };
                 document.head.appendChild(css);
                 _fxLib = import('./vendor/mathlive/mathlive-ssr.min.mjs').catch(function (e) { _fxLib = null; throw e; });
             }
@@ -7965,6 +7971,7 @@
 
         function openCommandHelp() {
             document.body.classList.add('help-open');
+            if (commandHelpDrawer) void commandHelpDrawer.offsetHeight; // [EN] Chromium 149: zdejmuje content-visibility: hidden przed odczytami układu
             dialogOpened(commandHelpDrawer, commandHelpClose);
             if (commandHelpDrawer) commandHelpDrawer.setAttribute('aria-hidden', 'false');
             if (commandHelpTitle) commandHelpTitle.textContent = _HELP_DRAWER_TITLES[activeCommandTarget] || 'Ściąga komend';
@@ -8234,6 +8241,10 @@
             if (commandHelpTitle) commandHelpTitle.textContent = title;
             if (commandHelpClose) commandHelpClose.setAttribute('aria-label', 'Zamknij kroki');
             document.body.classList.add('help-open');
+            // [EN] Chromium 149: gdy tuż przed otwarciem zniknął bezpośredni element <body> (.calc-alt-pop) i mikrotask kroków
+            //      czyta clientWidth wewnątrz szuflady schowanej przez content-visibility: hidden, silnik gubi przeliczenie
+            //      stylów potomków <body> i szuflada zostaje poza ekranem. Odczyt zdejmuje blokadę przed mikrotaskiem.
+            void commandHelpDrawer.offsetHeight;
             dialogOpened(commandHelpDrawer, commandHelpClose);
             commandHelpDrawer.setAttribute('aria-hidden', 'false');
         }

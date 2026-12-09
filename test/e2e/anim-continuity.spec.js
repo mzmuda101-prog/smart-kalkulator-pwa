@@ -49,7 +49,7 @@ test('pole: niedomknięty nawias i sama nazwa funkcji też zostają rysunkiem (k
     // [PL] 2026-12-09: urwany zapis rysujemy po dokończeniu (duch □ + domknięcia) — klawiatura systemowa = klawisze Wzorów
     await H.waitAppReady(page);
     await page.focus('#calcExpr');
-    for (const s of ['(1+2)/(3+4)', 'sin(30)+cos(60)', 'sqrt(2)+sqrt(3)', '|x-3|+2']) {
+    for (const s of ['(1+2)/(3+4)', 'sin(30)+cos(60)', 'sqrt(2)+sqrt(3)', '|x-3|+2', '(4646464)', '12+345*6789']) { // ostatnie dwa: zwykłe nawiasy i działania (2026-12-09)
         await page.keyboard.press('Meta+A');
         await page.keyboard.press('Backspace');
         const seq = await typeSampling(page, s, 90, () => document.querySelector('.calc-display').classList.contains('is-drawn'));

@@ -47,6 +47,8 @@
             seen[k] = (seen[k] || 0) + 1;
             out.push({ el: /** @type {HTMLElement} */ (el), a: a, kind: kind, ord: seen[k] });
         }
+        /** @type {Element[]} */
+        var texts = [], leaves = [];
         (function walk(/** @type {Element} */ parent) {
             for (var c = parent.firstElementChild; c; c = c.nextElementSibling) {
                 if (c.tagName.toLowerCase() === 'svg') { add(c, 's'); continue; }
@@ -55,19 +57,22 @@
                     var host = c.closest('[data-at]');
                     // [EN] liść zapisu (12 → 123): ten sam kawałek mimo innego tekstu; operator/nawias: tylko ten sam znak
                     add(c, host && (host.textContent || '').replace(/\u200b/g, '').trim() === txt ? 'tl' : 't:' + txt);
-                    // [EN] transform nie działa na elementach inline — tekst MathLive jest inline
-                    if (getComputedStyle(c).display === 'inline') /** @type {HTMLElement} */ (c).style.display = 'inline-block';
+                    texts.push(c);
                     continue;
                 }
-                if (!c.firstElementChild) {
-                    var r = c.getBoundingClientRect();
-                    if ((r.width > 0 || r.height > 0) && paints(c)) add(c, r.width >= r.height ? 'bh' : 'bv');
-                    continue;
-                }
+                if (!c.firstElementChild) { leaves.push(c); continue; }
                 // shortcut: malowany pojemnik z treścią (tło okienka □, \boxed) nie jedzie sam — tylko jego treść; dopisać, gdy taki zapis się pojawi
                 walk(c);
             }
         })(ink);
+        // [EN] najpierw same odczyty, potem zapisy — jeden przelicz stylu i układu zamiast jednego na każdy kawałek (słabe telefony)
+        var inline = texts.filter(function (c) { return getComputedStyle(c).display === 'inline'; });
+        leaves.forEach(function (c) {
+            var r = c.getBoundingClientRect();
+            if ((r.width > 0 || r.height > 0) && paints(c)) add(c, r.width >= r.height ? 'bh' : 'bv');
+        });
+        // [EN] transform nie działa na elementach inline — tekst MathLive jest inline
+        inline.forEach(function (c) { /** @type {HTMLElement} */ (c).style.display = 'inline-block'; });
         return out;
     }
 

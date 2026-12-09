@@ -501,6 +501,10 @@
             return { value: v.slice(0, start) + v.slice(end), selStart: start, selEnd: start };
         }
         if (start === 0) return { value: v, selStart: 0, selEnd: 0 };
+        // [EN] ⌫ zaraz za „)” wchodzi do nawiasu zamiast go kasować (jak Photomath): domknięcia √, ułamka czy potęgi nie są
+        //      rysowane, więc ich skasowanie psuło zapis bez widocznej zmiany (nagranie 2026-12-09 17:01). Pusty środek kasuje
+        //      dalej cały szablon (okienko □ niżej).
+        if (v.charAt(start - 1) === ')') return { value: v, selStart: start - 1, selEnd: start - 1 };
         // [EN] skasowany ostatni znak w nawiasie szablonu (/(i) → /()) — wraca okienko □, zaznaczone (nagranie 2026-12-02 18:21)
         if (v.charAt(start - 2) === '(' && v.charAt(start) === ')' && v.charAt(start - 1) !== '(') {
             return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };
