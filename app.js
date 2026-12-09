@@ -5189,7 +5189,7 @@
         }
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
-        var _fxLib = null, _fxLatex = null, _fxRaw = '', _fxObs = null, _calcTapText = false, _calcExitPos = -1;
+        var _fxLib = null, _fxLatex = null, _fxRaw = '', _fxGhostClose = '', _fxObs = null, _calcTapText = false, _calcExitPos = -1;
         var _calcDrag = null, _calcLoupe = null, _calcLoupeHideTimer = 0, _calcSuppressClickUntil = 0;
         // [EN] v1.07.18: wyjście z potęgi/ułamka bez nawiasu (5n^3 |, 1/2 |) — cyfra wstawia mnożenie zamiast doklejać się do wykładnika/mianownika
         function _calcExitPrefix(text) {
@@ -5700,11 +5700,16 @@
             var sH = Math.max(0.34, Math.min(1, H / h));
             var s = Math.min(sW, sH);
             if (ink._fxScale !== s) {
+                var s0 = ink._fxScale, from = ink.style.transform;
                 ink._fxScale = s;
                 // [EN] Bezpośredni transform + nie-dziedziczone @property --fx-scale: 0 RecalcStyle na 50–96 dzieciach MathLive
                 ink.style.setProperty('--fx-scale', String(s));
                 ink.style.transform = s === 1 ? 'translateY(-50%)' : ('translateY(-50%) scale(' + s + ')');
+                // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
+                if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
+                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = _syncCalcDrawn;
             }
+            ink._fxFitGen = ink._fxGen;
             var nextInkW = Math.ceil(w * s) + 8 + 'px';
             if (calcFormula._fxInkW !== nextInkW) {
                 calcFormula._fxInkW = nextInkW;
@@ -5718,20 +5723,47 @@
             if (sr.left < fr.left + pad) calcFormula.scrollLeft += sr.left - fr.left - pad;
             else if (sr.right > fr.right - pad) calcFormula.scrollLeft += sr.right - fr.right + pad;
         }
+        // [EN] Domknięcie dopisane do urwanego zapisu (tailToLatex) przygaszone jak okienko-duch — rysunek nie udaje niewpisanego „)”.
+        //      Grupa kończąca się na nim (data-at …-koniec, od nawiasu albo wcześniej, np. abs(), sin()) i jej własny nawias na końcu.
+        function _fxMarkGhostClose() {
+            var ink = calcFormula.firstElementChild;
+            ink.querySelectorAll('.calc-ghost-close').forEach(function (e) { e.classList.remove('calc-ghost-close'); });
+            if (!_fxGhostClose) return;
+            var groups = Array.prototype.map.call(ink.querySelectorAll('[data-at]'), function (g) {
+                var r = g.getAttribute('data-at').split('-'); return { g: g, a: +r[0], b: +r[1] };
+            });
+            _fxGhostClose.split(',').forEach(function (key) {
+                var k = key.split('-'), p = +k[0], end = +k[1];
+                var cands = groups.filter(function (x) { return x.b === end && x.a <= p; }).sort(function (x, y) { return y.a - x.a; });
+                for (var i = 0; i < cands.length; i++) {
+                    var g = cands[i].g, lr = g.closest('.ML__left-right');
+                    if (!lr || lr.querySelector('[data-at]') !== g) { // [EN] nawias w grupie (|x−3|, sin(…)) — ostatni, który sięga końca grupy
+                        var own = Array.prototype.filter.call(g.querySelectorAll('.ML__left-right'), function (l) { return l.parentElement.closest('[data-at]') === g; });
+                        lr = own[own.length - 1];
+                        var last = g.querySelectorAll('[data-at]');
+                        if (lr && last.length && !lr.contains(last[last.length - 1])) lr = null;
+                    }
+                    var c = lr && lr.lastElementChild;
+                    if (c && c.classList.contains('ML__close') && !c.classList.contains('ML__nulldelimiter')) { c.classList.add('calc-ghost-close'); break; }
+                }
+            });
+        }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
             var slotIdx = raw ? _fkActiveSlotIdx(raw) : -1;
-            var latex = raw && window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
-            // [EN] Zapis urwany na operatorze (x² −, √(12 +), … =) zostaje rysunkiem z przygaszonym okienkiem □ zaraz za operatorem
-            //      (także przed zamykającymi nawiasami) — bez skoku tekst ↔ rysunek co znak
-            var gTail = !latex && _fxLatex ? /[+\-−*×·/÷:^=<>≤≥]\s*(?=[)\]}]*$)/.exec(raw || '') : null;
-            if (gTail) {
-                var gAt = gTail.index + gTail[0].length, gIdx = (raw.slice(0, gAt).match(/□/g) || []).length;
-                latex = window.MATM0_TEX.exprToLatex(raw.slice(0, gAt) + '□' + raw.slice(gAt), slotIdx >= gIdx ? slotIdx + 1 : slotIdx,
-                    { at: true, ghost: gIdx }); // [EN] okienka za duchem mają numer o 1 większy
+            var TEX = window.MATM0_TEX;
+            var latex = raw && TEX ? TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
+            // [EN] Urwany zapis (x² −, √(12, (1+2)/(3, cos) zostaje rysunkiem po dokończeniu: okienko-duch □ i brakujące
+            //      domknięcia — bez skoku tekst ↔ rysunek co znak, więc FormulaFlow animuje każde wpisanie
+            var tail = !latex && raw && TEX ? TEX.tailToLatex(raw, slotIdx) : null;
+            if (tail) latex = tail.latex;
+            var gClose = tail ? tail.ghostClose.join() : '';
+            if (latex === _fxLatex) { // [EN] „)” zamienia tylko dopisane domknięcie we wpisane — ten sam rysunek, FormulaFlow liczy od nowego zapisu
+                if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } }
+                return;
             }
-            if (latex === _fxLatex) return;
             _fxLatex = latex;
+            _fxGhostClose = gClose;
             if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
             _loadFormulaLib().then(function (ml) {
                 if (_fxLatex !== latex) return; // [EN] spóźnione wczytanie — pole już ma inny wzór
@@ -5739,6 +5771,8 @@
                 // [EN] FormulaFlow: tylko rysunek → rysunek (przejście tekst ↔ rysunek zostaje natychmiastowe)
                 var ffSnap = FF && !calcFormula.hidden && disp && disp.classList.contains('is-drawn') ? FF.snapshot(calcFormula.firstElementChild, _fxRaw) : null;
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
+                calcFormula.firstElementChild._fxGen = (calcFormula.firstElementChild._fxGen || 0) + 1; // [EN] nowy rysunek: skalę od razu, ruch robi FormulaFlow
+                _fxMarkGhostClose();
                 calcFormula.hidden = false;
                 _fxRaw = raw;
                 if (!_fxObs && window.ResizeObserver) {

@@ -6034,6 +6034,9 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     padding: 0 1px;
 }
 .calc-formula .calc-slot--ghost { opacity: 0.35; } /* [EN] miejsce na następny znak po operatorze (x² − □) */
+/* [EN] niewpisane domknięcie urwanego zapisu (√(12, (1+2)/(3) — kolor, nie opacity: wejście kawałka animuje opacity (FormulaFlow) */
+.calc-formula .ML__close { transition: color 160ms ease-out; }
+.calc-formula .calc-ghost-close { color: color-mix(in srgb, currentColor 35%, transparent); }
 .calc-formula .calc-slot--active {
     color: var(--primary);
     opacity: 1;

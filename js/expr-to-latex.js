@@ -209,6 +209,41 @@
         GHOST = opts && opts.ghost != null ? opts.ghost : -1;
         try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = -1; }
     }
+    /**
+     * Urwany zapis w trakcie pisania (2026-12-09): rysunek po dokończeniu — rachunek też domyka nawiasy.
+     * Okienko-duch □ za operatorem, otwartym nawiasem albo samą nazwą funkcji (cos → cos(□)), na końcu brakujące
+     * domknięcia. Tylko gdy zapis z liczbą w miejscu ducha też ma rysunek (2*( zostaje tekstem, 1/( już nie).
+     * ghostClose: data-at „nawias–dopisane domknięcie” — pole przygasza te domknięcia (rysunek nie udaje niewpisanego „)”).
+     * @param {string} raw @param {number} [activeSlotIdx] @returns {{latex: string, ghostClose: string[]}|null}
+     */
+    function tailToLatex(raw, activeSlotIdx) {
+        const src = String(raw || '');
+        const op = /[+\-−*×·/÷:^=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
+        if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, activeSlotIdx);
+        // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□); 2+ litery, bo x to zmienna)
+        return closeTail(src, -1, activeSlotIdx) || (/[a-ząćęłńóśźż]{2}$/i.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx) : null);
+    }
+    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] */
+    function closeTail(src, gAt, activeSlotIdx) {
+        /** @type {number[]} */
+        const open = []; // [EN] pozycje niedomkniętych nawiasów
+        for (let i = 0; i < src.length; i++) {
+            const ch = src[i];
+            if ('([{'.indexOf(ch) >= 0 || (ch === '|' && src[open[open.length - 1]] !== '|')) open.push(i);
+            else if (')]}|'.indexOf(ch) >= 0) open.pop();
+        }
+        open.reverse();
+        const close = open.map((p) => src[p] === '(' ? ')' : src[p] === '[' ? ']' : src[p] === '{' ? '}' : '|').join('');
+        if (gAt < 0 && !close) return null;
+        const at = gAt < 0 ? src.length : gAt, tail = src.slice(at) + close, head = src.slice(0, at);
+        if (!toLatex(head + (gAt < 0 ? '' : '1') + tail, -1, false)) return null;
+        const full = head + (gAt < 0 ? '' : '□') + tail, end = full.length - close.length;
+        const ghostClose = open.map((p, i) => p + '-' + (end + i + 1));
+        const ghost = gAt < 0 ? -1 : (head.match(/□/g) || []).length;
+        const slot = ghost >= 0 && activeSlotIdx != null && activeSlotIdx >= ghost ? activeSlotIdx + 1 : activeSlotIdx; // [EN] okienka za duchem: numer o 1 większy
+        const latex = exprToLatex(full, slot, { at: true, ghost: ghost });
+        return latex ? { latex: latex, ghostClose: ghostClose } : null;
+    }
     /** @param {string} raw @param {number|undefined} activeSlotIdx @param {boolean} withAt @returns {string|null} */
     function toLatex(raw, activeSlotIdx, withAt) {
         if (!S || !raw || !String(raw).trim()) return null;
@@ -601,7 +636,7 @@
         try { return node(tree); } finally { MARK = prev; AT = prevAt; }
     }
 
-    const API = { exprToLatex: exprToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex };
+    const API = { exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex };
     g.MATM0_TEX = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

@@ -91,18 +91,34 @@
         while (pre < n && a0.charAt(pre) === a1.charAt(pre)) pre++;
         while (suf < n - pre && a0.charAt(a0.length - 1 - suf) === a1.charAt(a1.length - 1 - suf)) suf++;
         var cut = a0.length - suf, shift = a1.length - a0.length;
-        /** @type {Record<string, DOMRect>} */
+        /** @type {Record<string, {kind: string, r: DOMRect, used?: boolean}>} */
         var old = {};
+        /** @type {{kind: string, r: DOMRect, used?: boolean}[]} */
+        var pool = [];
         snap.items.forEach(function (it) {
-            var a = it.a;
+            var a = it.a, o = { kind: it.kind, r: it.r };
+            pool.push(o);
             if (a !== null) a = a < pre ? a : (a >= cut ? a + shift : null);
             else a = -1;
-            if (a === null) return; // [EN] kawałek z wyciętego/zmienionego miejsca — nie paruj
-            old[(a < 0 ? 'null' : a) + '|' + it.kind + '|' + it.ord] = it.r;
+            if (a === null) return; // [EN] kawałek z wyciętego/zmienionego miejsca — tylko zapas niżej
+            old[(a < 0 ? 'null' : a) + '|' + it.kind + '|' + it.ord] = o;
         });
-        var s = opts.scale || 1, moved = 0;
-        pieces(ink).forEach(function (p) {
-            var o = old[p.a + '|' + p.kind + '|' + p.ord], el = p.el, box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's';
+        var s = opts.scale || 1, moved = 0, ps = pieces(ink);
+        var hit = ps.map(function (p) { var o = old[p.a + '|' + p.kind + '|' + p.ord]; if (o) o.used = true; return o; });
+        /** Zapas: ten sam znak/kreska bez pary po pozycji (nawias wokół ułamka zmienił grupę) — najbliższy wolny. @param {{el: HTMLElement, kind: string}} p */
+        function nearest(p) {
+            if (p.kind === 'tl') return null; // [EN] liść (cyfry, litery) bez pary to naprawdę nowy wpis — wchodzi
+            var r = p.el.getBoundingClientRect(), best = null, bd = Infinity;
+            pool.forEach(function (o) {
+                if (o.used || o.kind !== p.kind) return;
+                var d = Math.abs(o.r.left - r.left) + Math.abs(o.r.top - r.top);
+                if (d < bd) { bd = d; best = o; }
+            });
+            if (best) best.used = true;
+            return best;
+        }
+        ps.forEach(function (p, i) {
+            var m = hit[i] || nearest(p), o = m && m.r, el = p.el, box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's';
             if (!o) {
                 // [EN] nowy kawałek: lekkie wejście; nowa kreska rośnie od początku (pozioma od lewej, pionowa od dołu)
                 var grow = p.kind === 'bh' ? 'scaleX(0.3)' : p.kind === 'bv' ? 'scaleY(0.3)' : 'translateY(0.12em)';

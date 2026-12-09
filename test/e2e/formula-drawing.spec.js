@@ -930,30 +930,19 @@ test('Wzory: szybkie nakładające się stuknięcie (× + 5 przed puszczeniem ×
   expect(val).toBe('7×5');
 });
 
-// ===== v1.07.21: ⌫ na zamykającym „)” granicy od razu wychodzi z rysunku (bez fałszywego „)”), a chip nie zakrywa 3. linii tekstu =====
-test('skasowanie „)” w granicy od razu pokazuje brakujący nawias (bez widma „)”) i chip nie wchodzi na 3. linię', async ({ page }) => {
+// ===== v1.07.21: ⌫ na zamykającym „)” granicy nie zostawia fałszywego „)” =====
+// 2026-12-09: rysunek zostaje (pisanie pod FormulaFlow), a brakujące „)” jest przygaszone jak okienko-duch — nie udaje wpisanego
+test('skasowanie „)” w granicy: rysunek zostaje, brakujący nawias przygaszony (bez fałszywego „)”)', async ({ page }) => {
   await openWzory(page);
   await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
   const q = 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))';
   await type(page, q);
   await expect(formula(page)).toBeVisible();
+  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveCount(0);
   await util(page, 'bksp').click();
-  await page.waitForTimeout(1000);
-  const st = await page.evaluate(() => {
-    const disp = document.querySelector('.calc-display');
-    const inp = document.getElementById('calcExpr');
-    const hint = document.getElementById('calcLiveHint');
-    const ir = inp.getBoundingClientRect();
-    const hr = hint.getBoundingClientRect();
-    const vis = !hint.hidden && getComputedStyle(hint).visibility !== 'hidden' && hr.height > 0;
-    const cs = getComputedStyle(inp);
-    const padB = parseFloat(cs.paddingBottom) || 0;
-    const textBottom = ir.top + Math.min(inp.scrollHeight - padB, ir.height);
-    return { val: inp.value, drawn: disp.classList.contains('is-drawn'), vis, hintTop: hr.top, textBottom };
-  });
-  expect(st.val).toBe(q.slice(0, -1));
-  expect(st.drawn).toBe(false);
-  if (st.vis) expect(st.hintTop).toBeGreaterThanOrEqual(st.textBottom - 2);
+  await expect(page.locator('#calcExpr')).toHaveValue(q.slice(0, -1));
+  await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveText(')');
 });
 
 test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek z kreską po lewej (nie wraca do tekstu)', async ({ page }) => {

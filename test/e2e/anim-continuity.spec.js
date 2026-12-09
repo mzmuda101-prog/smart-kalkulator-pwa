@@ -45,6 +45,32 @@ test('pole: operator w środku nawiasu (√(12 +)) też zostaje rysunkiem z okie
     await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
 });
 
+test('pole: niedomknięty nawias i sama nazwa funkcji też zostają rysunkiem (każdy znak z animacją)', async ({ page }) => {
+    // [PL] 2026-12-09: urwany zapis rysujemy po dokończeniu (duch □ + domknięcia) — klawiatura systemowa = klawisze Wzorów
+    await H.waitAppReady(page);
+    await page.focus('#calcExpr');
+    for (const s of ['(1+2)/(3+4)', 'sin(30)+cos(60)', 'sqrt(2)+sqrt(3)', '|x-3|+2']) {
+        await page.keyboard.press('Meta+A');
+        await page.keyboard.press('Backspace');
+        const seq = await typeSampling(page, s, 90, () => document.querySelector('.calc-display').classList.contains('is-drawn'));
+        const first = seq.findIndex((x) => x.v);
+        expect(first, s + ' ' + JSON.stringify(seq)).toBeGreaterThanOrEqual(0);
+        expect(seq.slice(first).every((x) => x.v), s + ' ' + JSON.stringify(seq)).toBe(true);
+    }
+    // wpis w środku po domknięciu „)”: dalsze kawałki dojeżdżają (nie wchodzą od nowa)
+    await page.keyboard.press('Meta+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('1/(2+3)', { delay: 90 });
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type('4');
+    const three = await page.evaluate(() => {
+        const leaf = [...document.querySelectorAll('#calcFormula .ML__cmr')].find((e) => e.textContent === '3');
+        return leaf ? leaf.getAnimations().map((a) => a.effect.getKeyframes()[0].opacity ?? 'move') : null;
+    });
+    expect(three).toEqual(['move']);
+});
+
 test('wynik: niedokończony wpis nie mruga „—”, tylko przygasza ostatni wynik', async ({ page }) => {
     await H.waitAppReady(page);
     await page.focus('#calcExpr');

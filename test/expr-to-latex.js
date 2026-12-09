@@ -49,6 +49,27 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     const t2 = exprToLatex('(□)/(3+□)', 0, { at: true, ghost: 1 });
     ok('duch + aktywne okienko', !!t2 && t2.indexOf('calc-slot calc-slot--active') >= 0 && t2.indexOf('calc-slot calc-slot--ghost') > t2.indexOf('calc-slot--active'), t2);
 }
+// urwany zapis w trakcie pisania: rysunek po dokończeniu (duch □ + domknięcia), ale tylko gdy dokończony zapis ma rysunek
+{
+    const { tailToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+    const tex = (s) => { const t = tailToLatex(s, -1); return t && t.latex; };
+    const ghost = (s) => { const t = tex(s); return !!t && t.indexOf('calc-slot--ghost') >= 0; };
+    const drawn = (s, want, close) => {
+        const t = tailToLatex(s, -1);
+        ok('urwany ' + s + ' → ' + want, !!t && t.latex === exprToLatex(want, -1, { at: true }) && t.ghostClose.join() === close, t);
+    };
+    drawn('sqrt(2', 'sqrt(2)', '4-7');
+    drawn('(1+2)/(3+4', '(1+2)/(3+4)', '6-11');
+    drawn('|x-3', '|x-3|', '0-5');
+    drawn('e^(2x', 'e^(2x)', '2-6');
+    drawn('((1/2)', '((1/2))', '0-7');
+    drawn('(|x', '(|x|)', '1-4,0-5');
+    for (const s of ['x^2+', 'sqrt(12+)', '(1+2)/(', 'sin(30)+cos', 'sqrt(', '2^', '|', 'x^2-5x+6=']) ok('duch ' + s, ghost(s), tex(s));
+    for (const s of ['2+', '2*(', '2*(3+4', '100 zł +', 'x', '100 kg', 'ile to (', '']) ok('bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
+    const t = tailToLatex('(□)/(', 0).latex;
+    ok('urwany: aktywne okienko przed duchem', !!t && t.indexOf('calc-slot calc-slot--active') >= 0 && t.indexOf('calc-slot--ghost') > t.indexOf('calc-slot--active'), t);
+    ok('urwany: domknięcie za duchem', tailToLatex('(1+2)/(', -1).ghostClose.join() === '6-9');
+}
 // bez rysunku: prosta arytmetyka, pieniądze, tekst, puste
 for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '   '])
     ok('bez rysunku: ' + JSON.stringify(q), exprToLatex(q) === null, exprToLatex(q));
