@@ -370,7 +370,7 @@ def run(data) -> list:
             print(f"[{pi_}] {prob['q'][:60]}", flush=True)
         var, ctx = context(prob)
         PARAM_A[0] = prob["title"] == "Pochodna"
-        numbers_only = prob["title"] in ("Równanie", "Równanie trygonometryczne", "Nierówność", "Układ równań", "Ułamek okresowy", "Asymptoty")  # asymptoty: „x − 1 = 0” to warunek, nie tożsamość
+        numbers_only = prob["title"] in ("Równanie", "Równanie trygonometryczne", "Nierówność", "Układ równań", "Ułamek okresowy", "Asymptoty", "Pole")  # asymptoty, pole: „x − 1 = 0”, „x² = x” to warunki, nie tożsamości
         UNKNOWNS[0] = set()
         sols = answers(prob, var) if prob["title"] in ("Równanie", "Układ równań", "Ułamek okresowy") else None
         if sols:
