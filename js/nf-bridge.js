@@ -210,7 +210,10 @@
         var pd = (prev.integer || []).filter(isDigit), nd = (next.integer || []).filter(isDigit);
         if (!pd.length || !nd.length) return;
         var ps = pd.map(function (/** @type {any} */ p) { return p.value; }).join(''), ns = nd.map(function (/** @type {any} */ p) { return p.value; }).join('');
-        var off = ps !== ns && (ns.indexOf(ps) === 0 || ps.indexOf(ns) === 0) ? 0 : nd.length - pd.length;
+        // [EN] Dopasowanie od lewej (dopisywanie/kasowanie 4646 ↔ 46464) tylko w tym samym formacie bez zmiany ułamka
+        //      i przy różnicy ≤2 cyfr — inaczej 280 204 032 → 2,399849 · 10⁹⁴ zostawiłoby lewe „2” w miejscu zamiast parować jedności.
+        var samePlainInt = _formatKind(prev) === _formatKind(next) && !(prev.fraction && prev.fraction.length) && !(next.fraction && next.fraction.length) && Math.abs(nd.length - pd.length) <= 2;
+        var off = samePlainInt && ps !== ns && (ns.indexOf(ps) === 0 || ps.indexOf(ns) === 0) ? 0 : nd.length - pd.length;
         for (var i = 0; i < nd.length; i++) {
             var o = pd[i - off];
             nd[i].key = o ? o.key : 'integer:n' + (nf._nfKeySeq = (nf._nfKeySeq || 0) + 1);
@@ -554,12 +557,10 @@
             }
         } else {
             if (nf.textContent === data.valueAsString) return 0;
-            // [EN] Skok między różnymi formatami (zwykła ↔ · 10ⁿ, zwykła ↔ √): pionowa wymiana w stylu NumberFlow bez przelotu cyfr
-            if (nf.data && _formatKind(nf.data) !== _formatKind(data)) data._swap = true;
         }
         var dur = applyTiming(nf, el);
         if (!createdNow && typeof o.beforeMutate === 'function') data._beforeMutate = o.beforeMutate;
-        if (nf.data && !data._swap) alignIntegerKeys(nf.data, data, nf);
+        if (nf.data) alignIntegerKeys(nf.data, data, nf);
         // [EN] Unslotted light DOM: invisible visually (shadowRoot has no <slot>),
         //      while keeping el.textContent === nextText verbatim for copy/fit/tests.
         nf.textContent = data.valueAsString;

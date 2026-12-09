@@ -213,18 +213,22 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   });
   await expect(page.locator('#calcResult')).toContainText('10⁹⁴');
   expect(toSciStarts.length).toBe(1);
-  // Powrót 52^55 → 52^5: pionowa wymiana zamiast przelotu cyfry 2 i bez wystawania starych części poza wiersz
+  // Powrót 52^55 → 52^5: wjazd z lewej i wyjazd · 10⁹⁴ w prawo bez rozpychania strony i bez śladu po zakończeniu
   const backPlainStarts = await nfAnimatedAfter(page, '#calcResult', async () => {
     await H.setExpression(page, '654*65-52^5');
     await page.waitForTimeout(30);
-    const ov = await page.evaluate(() => {
-      const r = document.getElementById('calcResult');
-      return r.scrollWidth - r.clientWidth;
+    const mid = await page.evaluate(() => {
+      const r = document.getElementById('calcResult'), row = r.closest('.calc-result-row'), nf = r.querySelector('number-flow');
+      return { docOv: document.documentElement.scrollWidth - window.innerWidth, nfW: nf ? nf.getBoundingClientRect().width : 0, rowW: row.getBoundingClientRect().width };
     });
-    expect(ov).toBeLessThanOrEqual(2);
+    expect(mid.docOv).toBeLessThanOrEqual(0);
+    expect(mid.nfW).toBeLessThanOrEqual(mid.rowW + 1);
   });
   await expect(page.locator('#calcResult')).toContainText('380');
   expect(backPlainStarts.length).toBe(1);
+  await page.waitForTimeout(450);
+  const settledOv = await page.evaluate(() => { const r = document.getElementById('calcResult'); return r.scrollWidth - r.clientWidth; });
+  expect(settledOv).toBeLessThanOrEqual(2);
   // Szybkie przerywanie 52^55 → 52^5 → 52^55 zostawia dokładnie właściwy tekst bez wiszących duchów
   await H.setExpression(page, '654*65-52^55');
   await page.waitForTimeout(70);

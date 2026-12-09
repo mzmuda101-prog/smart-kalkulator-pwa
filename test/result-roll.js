@@ -116,6 +116,10 @@ assert.ok(lastStep <= prevStep + 0.00011 && lastStep <= 0.0002, `tail cliff: pre
     eq(keys('46 464', '4 646'), ['=', '=', '=', '=']);                 // skasowana: zostaje reszta, ostatnia schodzi
     eq(keys('999', '1 000'), ['new', 'roll', 'roll', 'roll']);         // prawdziwa zmiana wartości: rzędy jak licznik
     eq(keys('520', '525'), ['=', '=', 'roll']);
+    // 280 204 032 → ≈ 2,399849 · 10⁹⁴: mimo wspólnego prefiksu „2” parujemy jedności (nie lewą cyfrę), żeby wjazd z prawej nie kolidował
+    const p280 = NF.parseData('280\u00a0204\u00a0032'), nSci = NF.parseData('≈\u00a02,399849\u00a0·\u00a010⁹⁴');
+    NF.alignIntegerKeys(p280, nSci, {});
+    eq(nSci.integer[0].key, p280.integer[p280.integer.length - 1].key);
 }
 // 2026-12-09 (nagranie 19:54): ujednolicone spacje (group/space) i formatKind (plain ↔ sci ↔ radical)
 {

@@ -43,7 +43,7 @@
         ':host{display:inline-block;direction:ltr;white-space:nowrap;line-height:inherit;vertical-align:baseline}',
         '.nf-root{display:inline-flex;align-items:baseline;position:relative;isolation:isolate}',
         '.nf-clip{display:inline-flex;align-items:baseline;position:relative;padding-block:0.4em;margin-block:-0.4em}',
-        '.nf-clip.is-curtain{overflow:clip}',
+        '.nf-clip.is-curtain{overflow:clip;padding-right:var(--nf-clip-r,0px);margin-right:calc(-1 * var(--nf-clip-r,0px))}',
         '.nf-sec{display:inline-flex;align-items:baseline;position:relative}',
         '.nf-item{display:inline-block;position:relative;line-height:inherit}',
         '.nf-digit{text-align:center}',
@@ -55,10 +55,6 @@
         '.nf-strip{position:absolute;top:calc(50% - 0.775em);left:0;right:0;text-align:center;line-height:1.55;white-space:pre;pointer-events:none}',
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
-        '.nf-swap-exit{position:absolute;left:0;top:0;display:inline-flex;align-items:baseline;pointer-events:none;z-index:-1;white-space:nowrap}',
-        '.nf-root.is-swapping{padding-block:var(--number-flow-mask-height,0.32em);margin-block:calc(-1 * var(--number-flow-mask-height,0.32em));padding-left:var(--nf-sw-l,0px);margin-left:calc(-1 * var(--nf-sw-l,0px));padding-right:var(--nf-sw-r,0px);margin-right:calc(-1 * var(--nf-sw-r,0px));overflow:clip;',
-        '-webkit-mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,0.32) calc(var(--number-flow-mask-height,0.32em) * 0.48),#000 var(--number-flow-mask-height,0.32em),#000 calc(100% - var(--number-flow-mask-height,0.32em)),rgba(0,0,0,0.32) calc(100% - var(--number-flow-mask-height,0.32em) * 0.48),transparent 100%);',
-        'mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,0.32) calc(var(--number-flow-mask-height,0.32em) * 0.48),#000 var(--number-flow-mask-height,0.32em),#000 calc(100% - var(--number-flow-mask-height,0.32em)),rgba(0,0,0,0.32) calc(100% - var(--number-flow-mask-height,0.32em) * 0.48),transparent 100%)}',
         // [EN] Stała promocja warstw GPU dla #calcResult/#npTotalVal (.nf-strip włącznie — rozgrzana taśma STRIP_21):
         //      zero tworzenia/niszczenia warstw CALayer i maski w klatce 0 startu bębna na iOS Safari.
         ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num,:host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip{will-change:transform}'
@@ -150,10 +146,6 @@
             this._entries = new Map();
             /** @type {Animation[]} */
             this._curtainAnims = [];
-            /** @type {HTMLElement | null} */
-            this._swapGhost = null;
-            /** @type {Animation[]} */
-            this._swapAnims = [];
             this._animGen = 0;
             this._animating = false;
             /** @type {ReturnType<typeof setTimeout> | null} */
@@ -318,20 +310,9 @@
         _clearCurtain(keepClass) {
             for (var i = 0; i < this._curtainAnims.length; i++) cancelAnim(this._curtainAnims[i]);
             this._curtainAnims.length = 0;
-            if (!keepClass && this._clipEl) this._clipEl.classList.remove('is-curtain');
-        }
-
-        _clearSwap() {
-            for (var i = 0; i < this._swapAnims.length; i++) cancelAnim(this._swapAnims[i]);
-            this._swapAnims.length = 0;
-            if (this._swapGhost) {
-                if (this._swapGhost.parentNode) this._swapGhost.parentNode.removeChild(this._swapGhost);
-                this._swapGhost = null;
-            }
-            if (this._root) {
-                this._root.classList.remove('is-swapping');
-                this._root.style.removeProperty('--nf-sw-l');
-                this._root.style.removeProperty('--nf-sw-r');
+            if (!keepClass && this._clipEl) {
+                this._clipEl.classList.remove('is-curtain');
+                this._clipEl.style.removeProperty('--nf-clip-r');
             }
         }
 
@@ -372,7 +353,6 @@
         _finishAllAnims() {
             this._cancelSettle();
             this._clearCurtain();
-            this._clearSwap();
             if (!this._sr) return;
             var anims = typeof this._sr.getAnimations === 'function' ? this._sr.getAnimations() : [];
             for (var i = 0; i < anims.length; i++) {
@@ -385,7 +365,6 @@
         /** @param {boolean} [keepSpins] */
         _cleanupAfterAnims(keepSpins) {
             this._clearCurtain();
-            this._clearSwap();
             var keepWarm = this._isWarm();
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
@@ -408,102 +387,9 @@
             for (var i = 0; i < toDelete.length; i++) this._entries.delete(toDelete[i]);
         }
 
-        /**
-         * [EN] Pionowa wymiana całego wyniku w stylu NumberFlow (np. zwykła liczba ↔ notacja naukowa · 10ⁿ, zwykła ↔ √):
-         *      stary zapis schodzi w górę/dół dokładnie z miejsca, w którym stał (0.0 px przesunięcia przed ruchem),
-         *      a nowy wjeżdża z przeciwnej strony na tej samej krzywej sprężyny — zero przelotu cyfr przez ekran.
-         * @param {any} prevData @param {any} nextData @param {boolean} animate @param {number} trend
-         */
-        _swapWhole(prevData, nextData, animate, trend) {
-            var self = this;
-            var ghost = null;
-            var oldRect = null;
-            if (animate && this._root) {
-                var oldCs = getComputedStyle(this);
-                oldRect = this._root.getBoundingClientRect();
-                ghost = /** @type {HTMLElement} */ (this._root.cloneNode(true));
-                var stale = ghost.querySelectorAll('.nf-exit,.nf-swap-exit');
-                for (var si = 0; si < stale.length; si++) stale[si].remove();
-                var curts = ghost.querySelectorAll('.is-curtain');
-                for (var ci = 0; ci < curts.length; ci++) curts[ci].classList.remove('is-curtain');
-                ghost.className = 'nf-swap-exit';
-                ghost.removeAttribute('role');
-                ghost.removeAttribute('aria-label');
-                ghost.setAttribute('aria-hidden', 'true');
-                ghost.style.fontSize = oldCs.fontSize;
-                ghost.style.letterSpacing = oldCs.letterSpacing;
-            }
-            if (typeof nextData._beforeMutate === 'function') nextData._beforeMutate();
-            this._finishAllAnims();
-            this._entries.clear();
-            var secNames = ['pre', 'integer', 'fraction', 'post'];
-            for (var s = 0; s < secNames.length; s++) {
-                var nm = secNames[s];
-                if (this._secs[nm]) this._secs[nm].textContent = '';
-                this._fillSection(nm, nextData[nm] || []);
-            }
-            if (!animate || !ghost || !oldRect || !this._root) return;
-
-            var contentRect = this._root.getBoundingClientRect();
-            var extraL = Math.max(0, Math.ceil(contentRect.left - oldRect.left) + 2);
-            var extraR = Math.max(0, Math.ceil(oldRect.right - contentRect.right) + 2);
-            if (extraL > 0) this._root.style.setProperty('--nf-sw-l', extraL + 'px');
-            if (extraR > 0) this._root.style.setProperty('--nf-sw-r', extraR + 'px');
-            // [EN] Pionowa maska zanikania (jak .nf-reel) + wspólny skok 1.05× wysokości: stary zapis wyjeżdża
-            //      za krawędź maski, a nowy wjeżdża tuż za nim — dwa pełne napisy nigdy nie nakładają się na siebie.
-            this._root.classList.add('is-swapping');
-            var maskRect = this._root.getBoundingClientRect();
-            ghost.style.left = (oldRect.left - maskRect.left).toFixed(1) + 'px';
-            ghost.style.top = (oldRect.top - maskRect.top).toFixed(1) + 'px';
-            this._root.appendChild(ghost);
-            this._swapGhost = ghost;
-
-            var tCfg = this.transformTiming || { duration: 650, easing: DEFAULT_SPRING };
-            var oCfg = this.opacityTiming || { duration: Math.round((tCfg.duration || 650) * 0.5), easing: 'ease-out' };
-            var dur = tCfg.duration || 650;
-            var ease = safeEasing(tCfg.easing);
-            var opEase = safeEasing(oCfg.easing || 'ease-out');
-            var dir = trend || (Number(nextData.value || 0) >= Number(prevData.value || 0) ? 1 : -1);
-            var stepPx = Math.max(12, Math.max(oldRect.height, contentRect.height) * 1.05);
-            var enterY = (dir > 0 ? stepPx : -stepPx).toFixed(1) + 'px';
-            var exitY = (dir > 0 ? -stepPx : stepPx).toFixed(1) + 'px';
-            var moveTiming = { duration: dur, easing: ease };
-            var moveOutTiming = { duration: dur, easing: ease, fill: /** @type {FillMode} */ ('forwards') };
-            var opOutTiming = { duration: Math.max(90, Math.round(dur * 0.55)), easing: opEase, fill: /** @type {FillMode} */ ('forwards') };
-            var opInTiming = { duration: Math.max(90, Math.round(dur * 0.55)), easing: opEase };
-
-            /** @type {Animation[]} */
-            var anims = [
-                ghost.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming),
-                ghost.animate([{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,' + exitY + ',0)' }], moveOutTiming)
-            ];
-            var targets = [this._secs.pre, this._clipEl, this._secs.post];
-            for (var ti = 0; ti < targets.length; ti++) {
-                var el = targets[ti];
-                if (!el || !el.childNodes.length) continue;
-                anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], opInTiming));
-                anims.push(el.animate([{ transform: 'translate3d(0,' + enterY + ',0)' }, { transform: 'translate3d(0,0,0)' }], moveTiming));
-            }
-            this._swapAnims = anims;
-
-            var gen = ++this._animGen;
-            if (!this._animating) {
-                this._animating = true;
-                this.dispatchEvent(new Event('animationsstart'));
-            }
-            Promise.all(anims.map(function (a) { return a.finished.catch(function () {}); })).then(function () {
-                if (gen !== self._animGen) return;
-                self._clearSwap();
-                self._animating = false;
-                self._scheduleSettle();
-                self.dispatchEvent(new Event('animationsfinish'));
-            });
-        }
-
         /** @param {any} nextData */
         _update(nextData) {
             this._cancelSettle();
-            this._clearSwap();
             var prevData = this._data;
             this._data = nextData;
             if (this._root) this._root.setAttribute('aria-label', String(nextData.valueAsString || ''));
@@ -512,10 +398,6 @@
             var trend = typeof this.trend === 'function'
                 ? this.trend(Number(prevData.value || 0), Number(nextData.value || 0))
                 : Number(this.trend || 0);
-            if (nextData._swap) {
-                this._swapWhole(prevData, nextData, animate, trend);
-                return;
-            }
 
             /** @type {Array<{ sec: string, parts: NFPart[] }>} */
             var secList = [
@@ -534,15 +416,25 @@
                 }
             }
 
-            // 1. READ BEFORE: live visual viewport left of every entry, local coords ONLY for exiting entries,
-            //    live curtain edge, and live mid-flight spin row (only for already-spinning digits).
-            /** @type {Map<string, { left: number, localLeft?: number, localRight?: number, localTop?: number }>} */
+            // 1. READ BEFORE: live visual viewport left of every entry, section edges for side-slide choreography,
+            //    local coords ONLY for exiting entries, live curtain edge, and live mid-flight spin row.
+            /** @type {Map<string, { left: number, top?: number, width?: number, localLeft?: number, localRight?: number, localTop?: number }>} */
             var beforePos = new Map();
             /** @type {Map<string, number>} */
             var beforeSpinIdx = new Map();
             var prevClipLeft = 0;
+            /** @type {DOMRect | null} */
+            var oldIntR = null;
+            /** @type {DOMRect | null} */
+            var oldNumR = null;
+            var oldFracW = 0;
+            var oldFsStr = '';
             if (animate) {
                 if (this._clipEl) prevClipLeft = this._clipEl.getBoundingClientRect().left;
+                if (this._secs.integer) oldIntR = this._secs.integer.getBoundingClientRect();
+                if (this._numEl) oldNumR = this._numEl.getBoundingClientRect();
+                if (this._secs.fraction) oldFracW = this._secs.fraction.offsetWidth;
+                oldFsStr = getComputedStyle(this).fontSize;
                 var selfSecs = this._secs;
                 var stepPx = 0;
                 this._entries.forEach(function (entry, k) {
@@ -552,6 +444,8 @@
                         var parentW = selfSecs[entry.sec] ? selfSecs[entry.sec].offsetWidth : 0;
                         beforePos.set(k, {
                             left: r.left,
+                            top: r.top,
+                            width: r.width,
                             localLeft: entry.el.offsetLeft,
                             localRight: Math.max(0, parentW - entry.el.offsetLeft - entry.el.offsetWidth),
                             localTop: entry.el.offsetTop
@@ -613,6 +507,7 @@
                                 entry.el.style.left = bp.localLeft + 'px';
                             }
                             entry.el.style.top = bp.localTop + 'px';
+                            if (oldFsStr) entry.el.style.fontSize = oldFsStr;
                         }
                         exitingNow.push(entry);
                     }
@@ -722,6 +617,16 @@
             }
 
             // 3. READ AFTER: single batch of getBoundingClientRect() on clean target layout before any .animate()
+            var newIntR = this._secs.integer ? this._secs.integer.getBoundingClientRect() : null;
+            var newNumR = this._numEl ? this._numEl.getBoundingClientRect() : null;
+            var newFracW = this._secs.fraction ? this._secs.fraction.offsetWidth : 0;
+            var newFs = parseFloat(getComputedStyle(this).fontSize) || 16;
+            // [EN] Wspólna geometria boków (styl NumberFlow): szwy części całkowitej i ułamkowej kierują ruchem
+            //      wchodzących/wychodzących znaków, żeby cała liczba płynnie się rozsuwała, wsuwała i zsuwała bez kolizji.
+            var leftDx = (oldIntR && newIntR) ? (oldIntR.left - newIntR.left) : 0;
+            var midDx = (oldIntR && newIntR) ? (oldIntR.right - newIntR.right) : 0;
+            var rightDx = (oldNumR && newNumR) ? (oldNumR.right - newNumR.right) : 0;
+
             /** @type {Array<{ entry: NFEntry, dx: number }>} */
             var flips = [];
             for (var li = 0; li < liveEntries.length; li++) {
@@ -732,14 +637,62 @@
                 var dx = prev.left - nr.left;
                 if (Math.abs(dx) >= 0.5) flips.push({ entry: le, dx: dx });
             }
+            var rigidLeadDx = Math.min(Math.abs(leftDx) * 0.35, newFs * 0.65);
+            /** @type {Array<{ entry: NFEntry, dx: number }>} */
+            var enterPlans = [];
+            for (var epi = 0; epi < enteringNow.length; epi++) {
+                var eItem = enteringNow[epi];
+                var eR = eItem.el.getBoundingClientRect();
+                var eDx = 0;
+                if (eItem.sec === 'pre') {
+                    eDx = Math.abs(leftDx) >= 1 ? leftDx : Math.min(eR.width || newFs * 0.5, newFs * 0.55);
+                } else if (eItem.sec === 'integer') {
+                    if (Math.abs(midDx) >= 1) eDx = midDx;
+                    else if (oldIntR && leftDx > 2 && eR.right <= oldIntR.left + 2) eDx = rigidLeadDx;
+                } else if (eItem.sec === 'fraction') {
+                    eDx = Math.abs(midDx) >= 1 ? midDx : -Math.min(eR.width || newFs * 0.4, newFs * 0.45);
+                } else if (eItem.sec === 'post') {
+                    var pDx = oldFracW > 0 ? rightDx : midDx;
+                    eDx = Math.abs(pDx) >= 1 ? pDx : -Math.min(eR.width || newFs * 0.5, newFs * 0.55);
+                }
+                enterPlans.push({ entry: eItem, dx: eDx });
+            }
+            /** @type {Array<{ entry: NFEntry, fromDx: number, fromDy: number, travelDx: number }>} */
+            var exitPlans = [];
+            for (var xpi = 0; xpi < exitingNow.length; xpi++) {
+                var xItem = exitingNow[xpi];
+                var xBp = beforePos.get(xItem.key);
+                var xCur = xItem.el.getBoundingClientRect();
+                var fDx = xBp ? (xBp.left - xCur.left) : 0;
+                var fDy = (xBp && xBp.top != null) ? (xBp.top - xCur.top) : 0;
+                var tDx = 0;
+                if (xItem.sec === 'pre') {
+                    tDx = Math.abs(leftDx) >= 1 ? -leftDx : Math.min((xBp && xBp.width) || newFs * 0.5, newFs * 0.55);
+                } else if (xItem.sec === 'integer') {
+                    if (Math.abs(midDx) >= 1) tDx = -midDx;
+                    else if (newIntR && leftDx < -2 && xBp && xBp.left < newIntR.left) tDx = rigidLeadDx;
+                } else if (xItem.sec === 'fraction') {
+                    tDx = -midDx;
+                } else if (xItem.sec === 'post') {
+                    var epDx = newFracW > 0 ? -rightDx : -midDx;
+                    tDx = Math.abs(epDx) >= 1 ? epDx : -Math.min((xBp && xBp.width) || newFs * 0.5, newFs * 0.55);
+                }
+                exitPlans.push({ entry: xItem, fromDx: fDx, fromDy: fDy, travelDx: tDx });
+            }
             var growLeft = (this._clipEl && prevClipLeft) ? (prevClipLeft - this._clipEl.getBoundingClientRect().left) : 0;
 
-            // [EN] Kurtyna clip+counter-slide jest potrzebna TYLKO gdy po lewej jedzie prefiks (−, √, $):
-            //      przy gołej liczbie dodatniej (6 → 64 → 645) nic nie stoi z lewej, więc bez niej unikamy
-            //      dwóch przeciwstawnych warstw CALayer (+gx/−gx) i ścinania wchodzącej cyfry na iOS WebKit!
+            // [EN] Kurtyna na lewej krawędzi cyfr (za prefiksem −, ≈, √, $): przy rozszerzaniu w lewo robi dwuwarstwowy
+            //      counter-slide, a przy dużym wjeździe z boku (|midDx| ≥ 2) tnie tylko lewą krawędź (z zapasem --nf-clip-r
+            //      po prawej), żeby cyfry wchodzące/wychodzące nigdy nie przecinały znaków ≈ ani −.
             var hasPre = !!(nextData.pre && nextData.pre.length);
-            var wantCurtain = !!(hasPre && this._clipEl && this._numEl && growLeft > 1);
-            if (this._clipEl) this._clipEl.classList.toggle('is-curtain', wantCurtain);
+            var sideMaskLeft = !!(hasPre && this._clipEl && Math.abs(midDx) >= 2);
+            var wantCurtain = !!(hasPre && this._clipEl && this._numEl && growLeft > 1 && !sideMaskLeft);
+            if (this._clipEl) {
+                var needClip = wantCurtain || sideMaskLeft;
+                this._clipEl.classList.toggle('is-curtain', needClip);
+                if (sideMaskLeft) this._clipEl.style.setProperty('--nf-clip-r', (Math.ceil(Math.abs(midDx)) + 24) + 'px');
+                else this._clipEl.style.removeProperty('--nf-clip-r');
+            }
             if (!flips.length && !spinningNow.length && !enteringNow.length && !exitingNow.length && !symbolChanged.length && !wantCurtain) {
                 if (!this._animating) this._scheduleSettle();
                 return;
@@ -815,14 +768,23 @@
             }
             var enterDelta = (trend || 1) > 0 ? 0.38 : -0.38;
             var opInFast = {
-                duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.42)),
+                duration: Math.max(80, Math.round((tCfg.duration || 650) * 0.48)),
                 easing: safeEasing(oCfg.easing || 'ease-out')
             };
-            for (var ei = 0; ei < enteringNow.length; ei++) {
-                var ent = enteringNow[ei];
+            for (var ei = 0; ei < enterPlans.length; ei++) {
+                var ep = enterPlans[ei];
+                var ent = ep.entry;
                 anims.push(ent.el.animate([{ opacity: 0 }, { opacity: 1 }], opInFast));
-                // [EN] Wejście nowej cyfry: przesuw o ±0.38em wokół pozycji spoczynkowej (obsługuje też rozgrzany STRIP_21)
-                if (ent.isDigit && ent.strip && !ent.spinAnim) {
+                if (Math.abs(ep.dx) >= 0.5) {
+                    var eFlip = ent.el.animate(
+                        [{ transform: 'translate3d(' + ep.dx.toFixed(2) + 'px,0,0)' }, { transform: 'translate3d(0,0,0)' }],
+                        moveTiming
+                    );
+                    ent.flipAnim = eFlip;
+                    anims.push(eFlip);
+                }
+                // [EN] Pionowe wejście nowej cyfry tylko gdy wchodzi w miejscu (przy szerokim wjeździe z boku trzyma jedną linię bazową)
+                if (ent.isDigit && ent.strip && !ent.spinAnim && Math.abs(ep.dx) < 6) {
                     var baseEm = ent.spinning ? (-Number(ent.value) * STEP_EM) : 0;
                     var eSlide = ent.strip.animate(
                         [
@@ -835,14 +797,18 @@
                     anims.push(eSlide);
                 }
             }
-            var exitY = (trend || 1) > 0 ? '-0.38em' : '0.38em';
-            for (var xi = 0; xi < exitingNow.length; xi++) {
-                var ex = exitingNow[xi];
+            var exitY = (trend || 1) > 0 ? -0.38 * newFs : 0.38 * newFs;
+            for (var xi = 0; xi < exitPlans.length; xi++) {
+                var xp = exitPlans[xi];
+                var ex = xp.entry;
                 anims.push(ex.el.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming));
-                // [EN] Lustrzana symetria z enteringNow: wychodząca cyfra jedzie w pionie o ±0.38em (działa też gdy strip czeka na settle)
-                if (ex.isDigit) {
+                var eDy = (ex.isDigit && Math.abs(xp.travelDx) < 6) ? exitY : 0;
+                if (Math.abs(xp.fromDx) >= 0.5 || Math.abs(xp.fromDy) >= 0.5 || Math.abs(xp.travelDx) >= 0.5 || Math.abs(eDy) >= 0.5) {
                     anims.push(ex.el.animate(
-                        [{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,' + exitY + ',0)' }],
+                        [
+                            { transform: 'translate3d(' + xp.fromDx.toFixed(2) + 'px,' + xp.fromDy.toFixed(2) + 'px,0)' },
+                            { transform: 'translate3d(' + (xp.fromDx + xp.travelDx).toFixed(2) + 'px,' + (xp.fromDy + eDy).toFixed(2) + 'px,0)' }
+                        ],
                         moveOutTiming
                     ));
                 }
