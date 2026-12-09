@@ -29,7 +29,7 @@ const PAIRS = [
     ['1/2n', '\\frac{1}{2}n'],
     // mnożenie przez sprzężenie: dwa ułamki obok siebie, nie piętrowy (zrzut 2026-11-30); jawny nawias zostaje piętrowy
     ['1/(a-b)*(a+b)/(a+b)', '\\frac{1}{a-b}\\cdot \\frac{a+b}{a+b}'],
-    ['(1/a*(b))/c', '\\frac{\\frac{1}{a}\\cdot b}{c}'],
+    ['(1/a*(b))/c', '\\frac{\\frac{1}{a}\\cdot \\left(b\\right)}{c}'],
     ['2,5/x', '\\frac{2{,}5}{x}'],
     ['-x^2', '-x^{2}'], ['(-x)^2', '\\left(-x\\right)^{2}'],
     ['sin^2(x)+cos(x)^2', '\\sin^{2} x+\\cos^{2} x'],
@@ -275,6 +275,52 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('at: Σ(k=1..5) k^2 nagłówek obejmuje poz. 0 (0-10), ciało ma własny zakres', has('Σ(k=1..5) k^2', '0-10') && has('Σ(k=1..5) k^2', '4-5') && has('Σ(k=1..5) k^2', '7-8'));
     ok('at: Σ(k=□..□) □ nagłówek obejmuje poz. 0 (0-10)', has('Σ(k=□..□) □', '0-10'));
     ok('at: C(5; 2), V(5; 2), P(5) obejmują poz. 0..koniec', has('C(5; 2)', '0-7') && has('V(5; 2)', '0-7') && has('P(5)', '0-4'));
+    // [EN] 2026-12-09 (nagranie 21:55): jawne nawiasy wpisane przez użytkownika (klawisz (□) lub ()) nie mogą znikać
+    const slotA = '\\htmlClass{calc-slot calc-slot--active}{\\square}';
+    const slotG = '\\htmlClass{calc-slot}{\\square}';
+    const EXPLICIT_PARENS = [
+        ['2*(□)', '2\\cdot \\left(' + slotA + '\\right)'],
+        ['2*(5)', '2\\cdot \\left(5\\right)'],
+        ['2+(□)', '2+\\left(' + slotA + '\\right)'],
+        ['2-(5)', '2-\\left(5\\right)'],
+        ['2+(-5)', '2+\\left(-5\\right)'],
+        ['2-(-5)', '2-\\left(-5\\right)'],
+        ['-(□)', '-\\left(' + slotA + '\\right)'],
+        ['(2+3)+4', '\\left(2+3\\right)+4'],
+        ['2+(3+4)', '2+\\left(3+4\\right)'],
+        ['(2)*3', '\\left(2\\right)\\cdot 3'],
+        ['2(5)', '2\\left(5\\right)'],
+        ['2(□)', '2\\left(' + slotA + '\\right)'],
+        ['(□)^2', '\\left(' + slotA + '\\right)^{2}'],
+        ['(5)^2', '\\left(5\\right)^{2}'],
+        ['((□))', '\\left(\\left(' + slotA + '\\right)\\right)'],
+        ['sqrt((□))', '\\sqrt{\\left(' + slotA + '\\right)}'],
+        ['((□))/(□)', '\\frac{\\left(' + slotA + '\\right)}{' + slotG + '}'],
+        ['2^((□))', '2^{\\left(' + slotA + '\\right)}'],
+        ['abs((□))', '\\left|\\left(' + slotA + '\\right)\\right|'],
+        ['sin((□))', '\\sin\\left(\\left(' + slotA + '\\right)\\right)'],
+        ['a_((n+1))', 'a_{\\left(n+1\\right)}'],
+        ['(|x|)', '\\left(\\left|x\\right|\\right)'],
+        ['2*(1/2)', '2\\cdot \\left(\\frac{1}{2}\\right)'],
+        ['2*((□)/(□))', '2\\cdot \\frac{' + slotA + '}{' + slotG + '}'],
+        ['(5)!', '\\left(5\\right)!'],
+        ['(2+3)!', '\\left(2+3\\right)!'],
+        ['(sin(x))^2', '\\left(\\sin x\\right)^{2}'],
+        ['pochodna (x+1)', '\\left(x+1\\right)^{\\prime}'],
+    ];
+    for (const [q, want] of EXPLICIT_PARENS) {
+        const raw = exprToLatex(q, 0, { at: true });
+        const got = raw ? unwrap(raw) : null;
+        ok('jawny nawias ' + q, got === want, got);
+    }
+    ok('at: 2*(□) ma zakres nawiasu 2-5 i okienka 3-4', has('2*(□)', '2-5') && has('2*(□)', '3-4'));
+    ok('at: ((5)) ma oba zagnieżdżone zakresy 0-5 i 1-4', has('((5))', '0-5') && has('((5))', '1-4'));
+    ok('at: (|x|) ma własny zakres |x| 1-4 i zewnętrzny 0-5', has('(|x|)', '1-4') && has('(|x|)', '0-5'));
+    {
+        const { tailToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+        const t = tailToLatex('2*(', -1);
+        ok('urwane 2*( rysuje otwarty nawias z duchem □ i domknięciem', !!t && t.latex.includes('\\left(') && t.ghostClose.join() === '2-5', t);
+    }
 }
 
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');

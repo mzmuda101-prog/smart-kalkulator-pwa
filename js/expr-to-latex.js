@@ -32,6 +32,7 @@
     // AT = przeliczenie pozycji w src (po podstawieniu □) na pozycję w polu; null = bez owijek (kroki, testy, dotychczasowe wywołania).
     /** @type {((p: number) => number) | null} */ let AT = null;
     let GHOST = -1; // [EN] numer okienka □ rysowanego jako duch (miejsce na następny znak po operatorze), opts.ghost
+    let KEEP_PAREN = false; // [EN] exprToLatex: zachowuj jawne nawiasy użytkownika (kroki: tylko wymuszone siłą wiązania)
     /** @param {any} n @param {string} s */
     const leaf = (n, s) => AT && n.at ? '\\htmlData{at=' + AT(n.at[0]) + '-' + AT(n.at[1]) + '}{' + s + '}' : s;
     // zdejmuje owijki at (dopasowanie klamer) — reguły odstępów w mnożeniu patrzą na sam zapis
@@ -47,17 +48,17 @@
 
     // zakres całego kawałka (ułamek, potęga, indeks dolny, pierwiastek, funkcja, moduł, nawias) — kursor za ułamkiem ≠ kursor w mianowniku
     const GROUP = { div: 1, pow: 1, idx: 1, sqrt: 1, abs: 1, fn: 1, neg: 1 };
-    /** @param {any} n @returns {number[]|null} */
-    function span(n) {
+    /** @param {any} n @param {boolean} [skipPp] @returns {number[]|null} */
+    function span(n, skipPp) {
         if (!n || typeof n !== 'object' || !n.k) return null;
         let a = Infinity, b = -Infinity;
-        for (const r of [n.at, n.pp, n.ps, span(n.a), span(n.b)]) if (r) { a = Math.min(a, r[0]); b = Math.max(b, r[1]); }
+        for (const r of [n.at, skipPp ? null : n.pp, n.ps, span(n.a), span(n.b)]) if (r) { a = Math.min(a, r[0]); b = Math.max(b, r[1]); }
         return a <= b ? [a, b] : null;
     }
-    /** @param {any} n @param {string} s */
-    function group(n, s) {
-        if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || n.pp)) return s;
-        const r = span(n);
+    /** @param {any} n @param {string} s @param {boolean} [skipPp] */
+    function group(n, s, skipPp) {
+        if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || (!skipPp && n.pp))) return s;
+        const r = span(n, skipPp);
         if (!r) return s;
         // potęga/ułamek/indeks bez nawiasu wokół wykładnika/mianownika/indeksu (n^3, 1/2, a_n): koniec kontenera == koniec dziecka →
         // oznacz exit=1, żeby kursor miał oba przystanki: mały w środku i wysoki za całym klockiem
@@ -65,17 +66,50 @@
         const exit = er && er[1] === r[1] ? ',exit=1' : '';
         return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + exit + '}{' + s + '}';
     }
-    // dziecko bez syntetycznej owijki nawiasów (np. w sqrt(x+1), n^(3), (x+1)^(1/(3)), sin(x) — bez pułapek kursora między nazwą a „(”)
+    /**
+     * Otacza węzeł nawiasami i zakresami data-at: w krokach tylko wymuszone siłą wiązania (minParen),
+     * a w polu kalkulatora (KEEP_PAREN) też jawne nawiasy użytkownika (po zdjęciu peel warstw szablonu).
+     * @param {any} n @param {string} s @param {number} [peel] @param {number} [minParen] @param {boolean} [keepOuterGroup]
+     */
+    function wrap(n, s, peel = 0, minParen = 0, keepOuterGroup = false) {
+        const total = n.parens || (n.paren ? 1 : 0);
+        const count = KEEP_PAREN ? Math.max(minParen, total - peel) : minParen;
+        if (!count) {
+            if (peel && !keepOuterGroup) return GROUP[/** @type {'div'} */ (n.k)] ? mark(n, group(n, s, true)) : mark(n, s);
+            return mark(n, group(n, s));
+        }
+        // [EN] kolor (mark) w środku nawiasu, nie na nim; węzeł-grupa (abs, div, sqrt…) zachowuje własny data-at wewnątrz nawiasów
+        let out = mark(n, GROUP[/** @type {'div'} */ (n.k)] ? group(n, s, true) : s);
+        const pps = n.pps && n.pps.length ? n.pps.slice(0, Math.max(0, n.pps.length - peel)) : null;
+        if (pps && pps.length >= count) {
+            for (let i = 0; i < count; i++) {
+                const r = pps[i];
+                out = AT ? '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + big(out) + '}' : big(out);
+            }
+            return peel && keepOuterGroup ? group(n, out) : out;
+        }
+        for (let i = 0; i < count; i++) out = big(out);
+        return group(n, out);
+    }
+    // dziecko z 1 zdjętą warstwą nawiasów szablonu (ułamek, wykładnik, pierwiastek, indeks); dodatkowe nawiasy użytkownika zostają
+    /** @param {any} n @param {boolean} [keepOuterGroup] @returns {string} */
+    function peeled(n, keepOuterGroup = false) { return wrap(n, inner(n), 1, 0, keepOuterGroup); }
+    // dziecko po fnArg (nawias funkcji/abs już zdjęty w parserze) — bez pułapek data-at, z zachowaniem dodatkowych nawiasów
     /** @param {any} n @returns {string} */
-    function unwrapped(n) { return GROUP[/** @type {'div'} */ (n.k)] ? node(n) : mark(n, inner(n)); }
+    function unwrapped(n) {
+        const total = n.parens || (n.paren ? 1 : 0);
+        return KEEP_PAREN && total > 0 ? wrap(n, inner(n), 0, 0, false) : GROUP[/** @type {'div'} */ (n.k)] ? mark(n, group(n, inner(n), true)) : mark(n, inner(n));
+    }
+    // [EN] szablon ułamka po ×/:/÷ z klawisza □/□: ((□)/(□)) ma zewnętrzny nawias tylko dla parsera, nie do rysowania
+    const tplFrac = (/** @type {any} */ n) => n.k === 'div' && !n.colon && !!n.a.paren && !!n.b.paren;
 
-    /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu */
-    function tex(n, need = 0) {
-        return prec(n) < need ? group(n, big(mark(n, inner(n)))) : node(n); // kolor w środku nawiasu, nie na nim
+    /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu @param {number} [peel] */
+    function tex(n, need = 0, peel = 0) {
+        return wrap(n, inner(n), peel, prec(n) < need ? 1 : 0, peel > 0);
     }
 
     /** @param {any} n @returns {string} */
-    function node(n) { return mark(n, group(n, inner(n))); }
+    function node(n) { return wrap(n, inner(n), 0, 0, false); }
     // kroki natywne: węzły wskazane ścieżkami (zmiana.gdzie, regułaGdzie) owinięte tak jak znaczniki ⦃⦄ i ⟦⟧ starych kroków
     /** @type {Map<any, string>|null} */ let MARK = null;
     /** @param {any} n @param {string} s */
@@ -88,38 +122,38 @@
             case 'var': return leaf(n, n.v);
             case 'const': return leaf(n, n.v === 'pi' ? '\\pi' : n.v === 'inf' ? '\\infty' : n.v === 'dne' ? '\\text{nie istnieje}' : 'e');
             // a + (−b), a − (−b): minus po plusie/minusie zawsze w nawiasie, jak na kartce
-            case 'add': return tex(n.a, 1) + '+' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 1));
-            case 'sub': return tex(n.a, 1) + '-' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 2));
+            case 'add': return tex(n.a, 1) + '+' + (n.b.k === 'neg' ? tex(n.b, 9) : tex(n.b, 1));
+            case 'sub': return tex(n.a, 1) + '-' + (n.b.k === 'neg' ? tex(n.b, 9) : tex(n.b, 2));
             // −2(…)/(…): minus należy do liczby w liczniku — rysujemy go w liczniku, nie przed kreską (zrzut Mateusza 2026-12-02);
             // −(…)/(…) („Wyłączam minus przed ułamek”) zostaje przed ułamkiem
             case 'neg': return n.a.k === 'div' && !n.a.paren && !n.a.colon && n.a.a.k === 'mul' && !n.a.a.paren && n.a.a.a.k === 'num'
-                ? '\\frac{-' + node(n.a.a) + '}{' + node(n.a.b) + '}' : '-' + tex(n.a, 3);
+                ? '\\frac{-' + peeled(n.a.a, true) + '}{' + peeled(n.a.b, true) + '}' : '-' + tex(n.a, 3);
             case 'mul': {
-                const a = tex(n.a, 3), b = tex(n.b, 3), a0 = AT ? bare(a) : a, b0 = AT ? bare(b) : b;
+                const a = tex(n.a, 3, tplFrac(n.a) ? 1 : 0), b = tex(n.b, 3, tplFrac(n.b) ? 1 : 0), a0 = AT ? bare(a) : a, b0 = AT ? bare(b) : b;
                 // 2n, n√x — bez kropki; liczba po czymś (n·2) i dwie liczby — z kropką
                 return n.implicit && !/^\d/.test(b0) ? a + (/[a-zA-Z]$/.test(a0) && /^[a-zA-Z]/.test(b0) ? ' ' : '') + b : a + '\\cdot ' + b;
             }
             // a : b — znak dzielenia jak w zeszycie (3/5 : 9/10 to dwa ułamki, nie piętrowy ułamek)
             // a/b · (c)/d — dwa ułamki obok siebie (mnożenie przez sprzężenie), nie piętrowy ((a/b) · c)/d; wartość ta sama
             case 'div': if (!n.colon && n.a.k === 'mul' && !n.a.paren && !n.a.implicit && n.a.b.paren && n.a.a.k === 'div' && !n.a.a.colon)
-                return tex(n.a.a, 3) + '\\cdot \\frac{' + node(n.a.b) + '}{' + node(n.b) + '}';
-                return n.colon ? tex(n.a, 3) + '{:}' + tex(n.b, 3) : '\\frac{' + node(n.a) + '}{' + node(n.b) + '}';
-            case 'sqrt': return '\\sqrt{' + unwrapped(n.a) + '}';
+                return tex(n.a.a, 3) + '\\cdot \\frac{' + peeled(n.a.b, true) + '}{' + peeled(n.b, true) + '}';
+                return n.colon ? tex(n.a, 3, tplFrac(n.a) ? 1 : 0) + '{:}' + tex(n.b, 3, tplFrac(n.b) ? 1 : 0) : '\\frac{' + peeled(n.a, true) + '}{' + peeled(n.b, true) + '}';
+            case 'sqrt': return '\\sqrt{' + peeled(n.a) + '}';
             case 'abs': return '\\left|' + unwrapped(n.a) + '\\right|';
-            case 'idx': return tex(n.a, 6) + '_{' + (n.b.paren ? unwrapped(n.b) : node(n.b)) + '}';
-            case 'fact': return (n.a.k === 'num' || n.a.k === 'var' ? node(n.a) : big(node(n.a))) + '!';
+            case 'idx': return tex(n.a, 6) + '_{' + (n.b.paren ? peeled(n.b) : node(n.b)) + '}';
+            case 'fact': return (n.a.k === 'num' || n.a.k === 'var' ? node(n.a) : tex(n.a, 10)) + '!';
             case 'pow': {
                 const e = n.b;
                 // ∛u, ∜u (parser: u^(1/n)) — rysujemy jako pierwiastek, jak na kartce
                 if (e.k === 'num' && e.v.n === 1n && e.v.d > 1n && e.v.d <= 9n && !e.dec)
-                    return e.v.d === 2n ? '\\sqrt{' + unwrapped(n.a) + '}' : '\\sqrt[' + e.v.d + ']{' + unwrapped(n.a) + '}';
+                    return e.v.d === 2n ? '\\sqrt{' + peeled(n.a) + '}' : '\\sqrt[' + e.v.d + ']{' + peeled(n.a) + '}';
                 // (a)^(1/(n)) z klawisza ⁿ√□ — rysujemy jako pierwiastek n-tego stopnia
                 if (e.k === 'div' && e.a.k === 'num' && e.a.v.n === 1n && e.a.v.d === 1n && !e.a.dec && e.b.paren && (e.b.k === 'num' || e.b.k === 'var'))
-                    return '\\sqrt[' + unwrapped(e.b) + ']{' + unwrapped(n.a) + '}';
+                    return '\\sqrt[' + peeled(e.b) + ']{' + peeled(n.a) + '}';
                 // sin²(x) — potęga przy nazwie; (sin(x))′ z jawnym nawiasem — potęga za nawiasem
                 const fnSup = n.a.k === 'fn' && !n.a.paren;
-                const expTex = e.paren ? unwrapped(e) : node(e);
-                const base = fnSup ? fnTex(n.a, '^{' + expTex + '}') : n.a.k === 'fn' ? big(node(n.a)) : tex(n.a, 6);
+                const expTex = e.paren ? peeled(e) : node(e);
+                const base = fnSup ? fnTex(n.a, '^{' + expTex + '}') : n.a.k === 'fn' ? tex(n.a, 10) : tex(n.a, 6);
                 return fnSup ? base : base + '^{' + expTex + '}';
             }
             case 'fn': return fnTex(n, '');
@@ -152,6 +186,7 @@
     /** @param {any} n @param {number} base */
     const shiftAt = (n, base) => { if (!n || typeof n !== 'object') return n;
         for (const key of ['at', 'pp', 'ps']) if (n[key]) n[key] = [n[key][0] + base, n[key][1] + base];
+        if (n.pps) n.pps = n.pps.map((/** @type {number[]} */ r) => [r[0] + base, r[1] + base]);
         shiftAt(n.a, base); shiftAt(n.b, base); return n; };
     const parseAt = (/** @type {string} */ src, /** @type {number|null} */ base) =>
         AT && base != null ? shiftAt(S._core.parsePos(src), base) : S._core.parse(src);
@@ -207,7 +242,8 @@
         AT = null;
         const at = !!(opts && opts.at);
         GHOST = opts && opts.ghost != null ? opts.ghost : -1;
-        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = -1; }
+        KEEP_PAREN = true;
+        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = -1; KEEP_PAREN = false; }
     }
     /**
      * Urwany zapis w trakcie pisania (2026-12-09): rysunek po dokończeniu — rachunek też domyka nawiasy.
@@ -324,7 +360,10 @@
                 return unit + whole(l.src, bodyAt);
             }
             const c = D && D.detect(s);
-            if (c && c.kind === 'd') return '\\left(' + body(c.src, uniq(s, c.src, at)) + '\\right)^{\\prime}';
+            if (c && c.kind === 'd') {
+                const dAst = parseAt(c.src, uniq(s, c.src, at));
+                return '\\left(' + (c.order != null ? peeled(dAst) : node(dAst)) + '\\right)^{\\prime}';
+            }
             if (c && c.kind === 'i') {
                 const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from, uniq(s, c.from, at)) + '}^{' + body(c.to, uniq(s, c.to, at)) + '}' : '';
                 return '\\int' + lim + ' ' + whole(c.src, uniq(s, c.src, at)) + '\\,d' + v;
@@ -355,8 +394,7 @@
                 return null;
             }
             const ast = parseAt(s, at); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, moduł, funkcja)
-            if (shaped(ast)) return node(ast);
-            if ((withAt && plainMath(s)) || slotTokens.length) return ast.paren ? big(node(ast)) : node(ast);
+            if (shaped(ast) || (withAt && plainMath(s)) || slotTokens.length) return node(ast);
             return null;
         };
         let out = null;

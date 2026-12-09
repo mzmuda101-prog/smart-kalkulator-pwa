@@ -3319,7 +3319,8 @@
                 _hideEmptySuggest();
                 return;
             }
-            if (!res || res.value !== null || res.text != null || res.pendingFx) {
+            // [EN] Urwany zapis w trakcie pisania (_fxIsTail: 2*(5+), sqrt(12+), 2*() ma już ducha □/domknięcie — nie strasz „Nie rozumiem”
+            if (!res || res.value !== null || res.text != null || res.pendingFx || _fxIsTail) {
                 _hideEmptySuggest();
                 return;
             }
@@ -5189,7 +5190,7 @@
         }
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
-        var _fxLib = null, _fxLatex = null, _fxRaw = '', _fxGhostClose = '', _fxObs = null, _calcTapText = false, _calcExitPos = -1;
+        var _fxLib = null, _fxLatex = null, _fxRaw = '', _fxGhostClose = '', _fxIsTail = false, _fxObs = null, _calcTapText = false, _calcExitPos = -1;
         var _calcDrag = null, _calcLoupe = null, _calcLoupeHideTimer = 0, _calcSuppressClickUntil = 0;
         // [EN] v1.07.18: wyjście z potęgi/ułamka bez nawiasu (5n^3 |, 1/2 |) — cyfra wstawia mnożenie zamiast doklejać się do wykładnika/mianownika
         function _calcExitPrefix(text) {
@@ -5764,6 +5765,7 @@
             var tail = !latex && raw && TEX ? TEX.tailToLatex(raw, slotIdx) : null;
             if (tail) latex = tail.latex;
             var gClose = tail ? tail.ghostClose.join() : '';
+            _fxIsTail = !!tail;
             if (latex === _fxLatex) { // [EN] „)” zamienia tylko dopisane domknięcie we wpisane — ten sam rysunek, FormulaFlow liczy od nowego zapisu
                 if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } }
                 return;

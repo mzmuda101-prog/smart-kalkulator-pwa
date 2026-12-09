@@ -232,7 +232,13 @@
             return base;
         }
         function fnArg() { // [EN] sin 2x = sin(2x), sin(x) y = sin(x)·y
-            if (isOp('(')) { var inner = atom(); inner.paren = false; return inner; }
+            if (isOp('(')) {
+                var inner = atom();
+                inner.parens = Math.max(0, (inner.parens || 1) - 1);
+                inner.paren = inner.parens > 0;
+                if (inner.pps) { inner.pps.pop(); if (!inner.pps.length) delete inner.pps; }
+                return inner;
+            }
             var left = power();
             while (startsFactor() && tokens[i].t !== 'fn') left = { k: 'mul', a: left, b: power(), implicit: true };
             return left;
@@ -262,8 +268,13 @@
             if (t.t === 'op' && t.v === '(') {
                 var inner = sum();
                 if (!isOp(')')) throw new SyntaxError('paren');
-                if (t.p) inner.pp = [t.p[0], tokens[i].p[1]]; // [EN] parsePos: zakres razem z nawiasami
+                if (t.p) {
+                    var pr = [t.p[0], tokens[i].p[1]];
+                    inner.pp = pr; // [EN] parsePos: zakres razem z nawiasami
+                    if (inner.pps) inner.pps.push(pr); else inner.pps = [pr];
+                }
                 i++;
+                inner.parens = (inner.parens || 0) + 1;
                 inner.paren = true;
                 return inner;
             }
@@ -272,7 +283,7 @@
                 var inside = sum();
                 if (!isOp('|')) throw new SyntaxError('abs');
                 var nodeA = { k: 'abs', a: inside };
-                if (t.p) nodeA.pp = [t.p[0], tokens[i].p[1]];
+                if (t.p) nodeA.ps = [t.p[0], tokens[i].p[1]]; // [EN] własny zakres |…| (nie nadpisuje go zewnętrzny nawias pp)
                 i++;
                 return nodeA;
             }

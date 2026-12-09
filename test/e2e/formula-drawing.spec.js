@@ -1017,3 +1017,44 @@ test('Wzory: klawisz ułamka z kursorem w pierwiastku zostaje w środku, nawiasy
   await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^□\/□$/ }) }).first().click();
   await expect(page.locator('#calcExpr')).toHaveValue('sqrt(123456/(□))');
 });
+
+// [EN] Regresja (nagranie iPhone 2026-12-09 21:55): 2 × (□) 5 + 5 — nawiasy muszą być widoczne od razu, a 2*(5+) nie może pokazywać „Nie rozumiem”
+test('Wzory: 2 × (□) 5 + 5 pokazuje nawiasy na każdym kroku i nie pokazuje „Nie rozumiem” przy 2*(5+)', async ({ page }) => {
+  await openWzory(page);
+  const key = (txt) => page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + txt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
+  const parens = () => page.evaluate(() => {
+    const f = document.getElementById('calcFormula');
+    const opens = [...f.querySelectorAll('.ML__open')].filter(e => !e.classList.contains('ML__nulldelimiter')).map(e => e.textContent.trim());
+    const closes = [...f.querySelectorAll('.ML__close')].filter(e => !e.classList.contains('ML__nulldelimiter')).map(e => e.textContent.trim());
+    return { opens, closes };
+  });
+
+  await key('2').click();
+  await key('×').click();
+  await key('(□)').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('2×(□)');
+  await expect(formula(page)).toBeVisible();
+  expect(await parens()).toEqual({ opens: ['('], closes: [')'] });
+
+  await key('5').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('2×(5)');
+  expect(await parens()).toEqual({ opens: ['('], closes: [')'] });
+  await expect(page.locator('#calcResult')).toHaveText('10');
+
+  await key('+').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('2×(5+)');
+  expect(await parens()).toEqual({ opens: ['('], closes: [')'] });
+  // [EN] pauza dłuższa niż EMPTY_SUGGEST_MS_UNKNOWN (450 ms): duch □ wystarczy, „Nie rozumiem” nie może się pojawić
+  await page.waitForTimeout(650);
+  const errText = await page.evaluate(() => {
+    const h = document.getElementById('calcLiveHint');
+    const s = document.getElementById('calcEmptySuggest');
+    return ((h && !h.hidden ? h.textContent : '') + ' ' + (s && !s.hidden ? s.textContent : '')).trim();
+  });
+  expect(errText).not.toContain('Nie rozumiem');
+
+  await key('5').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('2×(5+5)');
+  expect(await parens()).toEqual({ opens: ['('], closes: [')'] });
+  await expect(page.locator('#calcResult')).toHaveText('20');
+});
