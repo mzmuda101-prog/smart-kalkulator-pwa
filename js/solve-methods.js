@@ -31,7 +31,7 @@
                 const r = b.gotowe();
                 /** @type {any} */
                 const sp = { id: m.id, nazwa: m.nazwa, opis: m.opis || '', rodzaj: m.rodzaj, plan: m.plan.slice(), elementy: r.elementy, ściąga: [], zapis: [], natywny: true };
-                if (m.polecany) sp.polecany = true;
+                if (typeof m.polecany === 'function' ? m.polecany(ctx) : m.polecany) sp.polecany = true;
                 sposoby.push(sp);
                 (m.zastępuje || []).forEach((/** @type {string} */ n) => zastępuje.add(n));
                 if (!wynik && r.wynik) wynik = r.wynik;
@@ -52,7 +52,8 @@
         if (!nat.sposoby.length) return sol;
         const T = g.MATM0_TREE || require('./solve-tree.js');
         const L = Number(sol.przybliżenie), w = nat.wynik && 'drzewo' in nat.wynik ? T.evalTree(nat.wynik.drzewo, {}) : NaN;
-        if (!(L === w && Math.abs(L) === Infinity) && !(isFinite(L) && isFinite(w) && Math.abs(L - w) <= 1e-9 * Math.max(1, Math.abs(L)))) return sol; // ±∞ tylko ten sam
+        const dne = nat.wynik && 'drzewo' in nat.wynik && T.isDNE(nat.wynik.drzewo);
+        if (dne ? !(sol.przybliżenie == null && /nie istnieje/.test(String(sol.wynik && sol.wynik.zapis))) : !(L === w && Math.abs(L) === Infinity) && !(isFinite(L) && isFinite(w) && Math.abs(L - w) <= 1e-9 * Math.max(1, Math.abs(L)))) return sol; // ±∞ tylko ten sam
         const names = new Set([...nat.sposoby.map((s) => s.nazwa), ...nat.zastępuje]);
         const kept = sol.sposoby.filter((/** @type {any} */ s) => !names.has(s.nazwa));
         if (nat.sposoby.some((s) => s.polecany)) kept.forEach((/** @type {any} */ s) => { delete s.polecany; });

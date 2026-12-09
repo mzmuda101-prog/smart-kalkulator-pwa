@@ -390,10 +390,10 @@
 
     /** rozpoznanie granicy wymiernej @param {{zadanie: string, tytuł: string}} task */
     /** wspólny początek analizy granicy: zmienna, cel (±∞ albo liczba wymierna), drzewo, węzeł lim @param {{zadanie: string, tytuł: string}} task @returns {any} */
-    function headOf(task) {
+    function headOf(task, sided = false) {
         if (task.tytuł !== 'Granica' || !LIM()) return null;
         const d = LIM().detect(task.zadanie);
-        if (!d || d.target.side) return null;
+        if (!d || (d.target.side && !sided)) return null;
         const t = T(), v = d.v, atInf = d.target.at === 'inf' || d.target.at === '-inf';
         let tree, a = null;
         try {
@@ -401,8 +401,8 @@
             if (!atInf) { const p = t.polyOf(t.parse(String(d.target.src != null ? d.target.src : d.target.at)), 'ζ'); a = p && t.deg(p) <= 0 ? p[0] : null; }
         } catch { return null; }
         if (!tree || (!atInf && !a)) return null;
-        const x = { v, atInf, t: atInf ? d.target.at : a, src: atInf ? undefined : String(d.target.src != null ? d.target.src : d.target.at), a, tree, X: null };
-        x.X = t.lim(v, x.t, tree, x.src);
+        const x = { v, atInf, t: atInf ? d.target.at : a, src: atInf ? undefined : String(d.target.src != null ? d.target.src : d.target.at), a, tree, X: null, side: d.target.side || 0 };
+        x.X = x.side ? Object.assign(t.lim(v, x.t, tree, x.src), { side: x.side }) : t.lim(v, x.t, tree, x.src);
         return x;
     }
     /** rozpoznanie granicy wymiernej @param {{zadanie: string, tytuł: string}} task */
@@ -606,7 +606,7 @@
             plan: ['Symbol', "de l'Hospital", 'Liczba'],
             pasuje(/** @type {any} */ task) {
                 const x = analyzeRat(task), t = T();
-                if (!x || (x.kind !== '0/0' && x.kind !== 'inf/inf') || x.L.inf) return null; // shortcut: wynik ∞ tylko najwyższą potęgą
+                if (!x || (x.kind !== '0/0' && x.kind !== 'inf/inf')) return null;
                 if (x.kind === 'inf/inf' && Math.max(t.deg(x.num.P), t.deg(x.den.P)) > 3) return null; // wyżej: zbyt wiele pochodnych, lepsza najwyższa potęga
                 return x;
             },
@@ -635,15 +635,18 @@
                 const still = () => x.atInf ? t.deg(P) >= 1 && t.deg(Q) >= 1 : c.isZero(t.pAt(P, x.a)) && c.isZero(t.pAt(Q, x.a));
                 for (let i = 0; still() && i < 6; i++) {
                     const dP = t.pDer(P), dQ = t.pDer(Q);
-                    const po = t.lim(u, x.t, t.div(t.polyTree(dP, u), t.polyTree(dQ, u)), x.src);
+                    const po = t.lim(u, x.t, t.deg(dQ) === 0 ? frac(dP, dQ, u) : t.div(t.polyTree(dP, u), t.polyTree(dQ, u)), x.src); // 3x²/1 → 3x²
                     b.krok({ etap: 1, co: i ? 'Znowu $' + sym + '$, więc stosujemy regułę jeszcze raz' : "Stosujemy regułę de l'Hospitala", przed: W(cur), po: W(po), relacja: '=', reguła: 'lhospital', regułaGdzie: [0],
                         wiązania: { f: W(t.polyTree(P, u)), g: W(t.polyTree(Q, u)) },
                         dlaczego: 'Liczymy [[pochodne|pochodną]] licznika i mianownika osobno: $\\left(' + tex(t.polyTree(P, u)) + '\\right)^{\\prime}=' + tex(t.polyTree(dP, u)) + '$ i $\\left(' + tex(t.polyTree(Q, u)) + '\\right)^{\\prime}=' + tex(t.polyTree(dQ, u)) + '$.' });
                     cur = po; P = dP; Q = dQ;
                 }
                 if (still()) throw new Error("de l'Hospital: symbol nie zniknął");
-                const res = t.N(x.L);
-                if (x.atInf) {
+                const res = limT(x.L);
+                if (x.L.inf) {
+                    b.krok({ etap: 2, co: 'Wielomian ucieka do nieskończoności', przed: W(cur), po: W(res), relacja: '=', reguła: 'granice-podstawowe',
+                        dlaczego: 'Mianownik stał się liczbą, a w liczniku wciąż jest $' + u + '$ w dodatniej potędze. Taki wyraz rośnie bez końca, więc granica to $' + limTex(x.L) + '$.' });
+                } else if (x.atInf) {
                     b.krok({ etap: 2, co: t.deg(P) === 0 && t.deg(Q) === 0 ? 'Zostają same liczby' : 'Liczba przez coś, co rośnie, dąży do 0', przed: W(cur), po: W(res), relacja: '=',
                         reguła: t.deg(Q) === 0 ? 'granica-ilorazu' : 'granice-podstawowe',
                         dlaczego: t.deg(Q) === 0 ? 'W ułamku nie ma już $' + u + '$, więc granica to po prostu ten ułamek: $' + texR(x.L) + '$.' : 'Licznik jest stały, a mianownik rośnie bez końca, więc ułamek jest coraz bliższy 0.' });
@@ -2122,6 +2125,431 @@
                 wynik: (/** @type {any} */ w) => { b.wynik(w); return pb; },
             };
             x.rozk.rozwiąż(x.ctx, pb);
+        },
+    });
+
+    // ── C1: granice z funkcjami (sin, ln, eˣ, arcsin …): znane granice, de l'Hospital, 0 · ∞, potęga przez e, biegun ──
+    // Pochodne liczy math-calculus (ten sam rachunek co „pochodna …”), wynik wraca do drzewa przez zapis i parser.
+    // Rodzaj granicy części wyrażenia (`kind`) to diagnoza drogi; wynik i tak przechodzi bezpiecznik liczbowy.
+
+    const CALC = () => (g.MATM0_CALC || require('./math-calculus.js'))._core;
+    /** pochodna drzewa po v @param {any} n @param {string} v */
+    function dTree(n, v) { const c = CALC(); c.setVar(v); return T().parse(c.show(c.dExpr(c.fromAst(n), v, null))); }
+    /** wartość dokładna w punkcie a (drzewo) albo null @param {any} n @param {string} v @param {any} a */
+    function exactAt(n, v, a) {
+        const c = CALC();
+        try {
+            const e = c.mapExpr(c.fromAst(n), (/** @type {any} */ at) => at.k === 'var' && at.v === v ? c.num(a) : null);
+            if (c.hasVar(e, v)) return null;
+            const out = T().parse(c.show(e));
+            return isFinite(T().evalTree(out, {})) ? out : null;
+        } catch { return null; }
+    }
+    /** to samo wyrażenie po uproszczeniu (math-calculus) @param {any} n */
+    const tidy = (n) => { const c = CALC(); try { return T().parse(c.show(c.fromAst(n))); } catch { return n; } };
+
+    // rodzaj: {f: liczba ≠ 0} | {z: 1, s: znak, z którego zera nadchodzi (0 = nie wiadomo)} | {inf: ±1} | null (symbol albo nie wiadomo)
+    /** @param {number} v */ const F = (v) => Math.abs(v) < 1e-12 ? { z: 1, s: 0 } : isFinite(v) ? { f: v } : null;
+    /** @param {any} a */ const sgK = (a) => a.inf ? a.inf : a.z ? a.s : Math.sign(a.f);
+    /** @param {any} a */ const negK = (a) => a.inf ? { inf: -a.inf } : a.z ? { z: 1, s: -a.s } : { f: -a.f };
+    const SMALL = { sin: 1, tan: 1, asin: 1, atan: 1, sinh: 1, tanh: 1 }; // f(u) ≈ u przy u → 0 (ten sam znak)
+    /** dokąd dąży wyrażenie przy v → cel @param {any} n @param {any} x @returns {any} */
+    function kind(n, x) {
+        switch (n.k) {
+            case 'num': return F(Number(n.v.n) / Number(n.v.d));
+            case 'const': return n.v === 'e' ? F(Math.E) : n.v === 'pi' ? F(Math.PI) : null;
+            case 'var': return n.v !== x.v ? null : x.atInf ? { inf: x.t === 'inf' ? 1 : -1 } : x.aN === 0 ? { z: 1, s: x.side } : F(x.aN);
+            case 'neg': { const a = kind(n.a, x); return a && negK(a); }
+            case 'add': case 'sub': {
+                const a = kind(n.a, x), b0 = kind(n.b, x), b = b0 && (n.k === 'sub' ? negK(b0) : b0);
+                if (!a || !b) return null;
+                if (a.inf && b.inf) return a.inf === b.inf ? a : null;
+                if (a.inf || b.inf) return a.inf ? a : b;
+                if (a.z && b.z) return { z: 1, s: a.s === b.s ? a.s : !a.s ? b.s : !b.s ? a.s : 0 };
+                return a.z ? b : b.z ? a : F(a.f + b.f);
+            }
+            case 'mul': {
+                const a = kind(n.a, x), b = kind(n.b, x);
+                if (!a || !b || (a.z && b.inf) || (a.inf && b.z)) return null;
+                if (a.inf || b.inf) return { inf: sgK(a) * sgK(b) };
+                if (a.z || b.z) return { z: 1, s: sgK(a) * sgK(b) };
+                return F(a.f * b.f);
+            }
+            case 'div': {
+                const a = kind(n.a, x), b = kind(n.b, x);
+                if (!a || !b || (a.z && b.z) || (a.inf && b.inf)) return null;
+                if (b.inf) return { z: 1, s: a.z ? 0 : sgK(a) * b.inf };
+                if (b.z) return b.s && !a.z ? { inf: sgK(a) * b.s } : null;
+                if (a.inf) return { inf: a.inf * Math.sign(b.f) };
+                return a.z ? { z: 1, s: a.s * Math.sign(b.f) } : F(a.f / b.f);
+            }
+            case 'sqrt': {
+                const a = kind(n.a, x);
+                if (!a || sgK(a) < 0) return null;
+                return a.inf ? a : a.z ? (a.s > 0 ? { z: 1, s: 1 } : null) : F(Math.sqrt(a.f));
+            }
+            case 'pow': return powKind(kind(n.a, x), kind(n.b, x), n);
+            case 'fn': return fnKind(n.f, kind(n.a, x));
+            default: return null;
+        }
+    }
+    /** @param {any} a @param {any} e @param {any} n */
+    function powKind(a, e, n) {
+        if (!a || !e) return null;
+        const usesE = usesVar(n.b);
+        if (!usesE) { // stały wykładnik k
+            if (e.z) return null;
+            const k = e.f, odd = Number.isInteger(k) && Math.abs(k) % 2 === 1, intK = Number.isInteger(k);
+            const sgn0 = (/** @type {number} */ s) => s > 0 ? 1 : intK ? (odd ? -1 : 1) : 0;
+            if (a.inf) { const s = sgn0(a.inf); return !s ? null : k > 0 ? { inf: s } : { z: 1, s }; }
+            if (a.z) { const s = a.s ? sgn0(a.s) : 0; return k > 0 ? { z: 1, s } : s ? { inf: s } : null; }
+            return a.f < 0 && !intK ? null : F(Math.pow(a.f, k));
+        }
+        if (a.f === undefined || a.f <= 0) return null; // 0⁰, ∞⁰ i zmienna podstawa → potęga przez e (osobny sposób)
+        if (Math.abs(a.f - 1) < 1e-12) return e.inf ? null : { f: 1 };
+        if (e.inf) return (a.f > 1) === (e.inf > 0) ? { inf: 1 } : { z: 1, s: 1 };
+        return F(Math.pow(a.f, e.z ? 0 : e.f));
+    }
+    /** @param {string} f @param {any} a */
+    function fnKind(f, a) {
+        if (!a) return null;
+        if (f === 'ln' || f === 'log' || f === 'logb') {
+            if (a.inf) return a.inf > 0 ? { inf: 1 } : null;
+            if (a.z) return a.s > 0 ? { inf: -1 } : null;
+            return a.f > 0 ? F(Math.log(a.f)) : null;
+        }
+        if (f === 'exp') return a.inf ? (a.inf > 0 ? { inf: 1 } : { z: 1, s: 1 }) : F(Math.exp(a.z ? 0 : a.f));
+        if (a.z) return SMALL[/** @type {'sin'} */ (f)] ? { z: 1, s: a.s } : f === 'cos' || f === 'cosh' ? F(1) : null;
+        if (a.inf) return f === 'atan' ? F(a.inf * Math.PI / 2) : f === 'tanh' ? F(a.inf) : f === 'sinh' ? a : f === 'cosh' ? { inf: 1 } : null;
+        const M = /** @type {any} */ (Math)[f];
+        return typeof M === 'function' ? F(M(a.f)) : f === 'cot' ? F(1 / Math.tan(a.f)) : null;
+    }
+    /** nagłówek granicy z funkcjami (bez czysto wymiernych — te mają własne sposoby) @param {{zadanie: string, tytuł: string}} task */
+    function headFn(task) {
+        const x = headOf(task, true);
+        if (!x) return null;
+        x.aN = x.atInf ? NaN : Number(x.a.n) / Number(x.a.d);
+        return x;
+    }
+    /** lim z tym samym celem (także jednostronnym) @param {any} x @param {string} v @param {any} body */
+    const limX = (x, v, body) => x.side ? Object.assign(T().lim(v, x.t, body, x.src), { side: x.side }) : T().lim(v, x.t, body, x.src);
+    const tgtSide = (/** @type {any} */ x) => tgtTex(x) + (x.side > 0 ? '^{+}' : x.side < 0 ? '^{-}' : '');
+    const goes = (/** @type {any} */ x) => x.atInf ? 'dla $' + x.v + '\\to' + TGT(x.t) + '$' : 'dla $' + x.v + '\\to ' + tgtSide(x) + '$';
+    /** czy w drzewie jest funkcja, e^… albo zmienny wykładnik (inaczej wymierna/pierwiastki — stare sposoby) @param {any} n @returns {boolean} */
+    const transc = (n) => !!n && typeof n === 'object' && (n.k === 'fn' || n.k === 'pow' && (usesVar(n.b) || n.a.k === 'const') || transc(n.a) || transc(n.b));
+    /** ułamek a/b, a gdy b = 1 — samo a @param {any} a @param {any} b */
+    const over = (a, b) => b.k === 'num' && C().eq(b.v, C().ONE) ? a : T().div(a, b);
+    /** ta sama litera pod inną nazwą (n → x przed de l'Hospitalem) @param {any} n @param {string} a @param {string} z @returns {any} */
+    const renameVar = (n, a, z) => n.k === 'var' && n.v === a ? T().V(z) : Object.fromEntries(Object.entries(n).map(([k, q]) => [k, q && typeof q === 'object' && typeof q.k === 'string' ? renameVar(q, a, z) : q]));
+    /** wynik: krok „Wynik” i wynik sposobu @param {any} b @param {any} x @param {any} res @param {number} etap */
+    function fnResult(b, x, res, etap) {
+        b.krok({ etap, co: 'Wynik', przed: W(x.X), po: W(res), relacja: '=', stwierdzenie: true,
+            dlaczego: 'Granica wyszła równa $' + tex(res) + '$. Sprawdzenie na liczbach jest niżej.' });
+        b.wynik(W(res));
+    }
+    /** krok-diagnoza dla 0/0, ∞/∞, 0 · ∞ @param {any} b @param {any} x @param {string} form */
+    function fnTypeStep(b, x, form) {
+        const sym = '[[granice|symbol nieoznaczony]]';
+        const co = x.atInf ? 'Sprawdzamy, co wychodzi ' + goes(x) : x.side ? 'Sprawdzamy, co wychodzi ' + goes(x) : 'Sprawdzamy, co wychodzi po wstawieniu $' + x.v + '=' + tgtTex(x) + '$';
+        const dl = form === '0/0' ? 'Licznik i mianownik dążą do 0. To ' + sym + ' $\\left[\\frac{0}{0}\\right]$: wynik może być dowolny, więc trzeba przekształcić wyrażenie.'
+            : form === 'inf/inf' ? 'Licznik i mianownik uciekają do nieskończoności. To ' + sym + ' $\\left[\\frac{\\infty}{\\infty}\\right]$: wynik zależy od tego, co rośnie szybciej.'
+            : form === '0*inf' ? 'Jeden czynnik dąży do 0, a drugi ucieka do nieskończoności. To ' + sym + ' $\\left[0\\cdot\\infty\\right]$: zero „ściąga” iloczyn w dół, nieskończoność w górę, więc wynik nie jest oczywisty.'
+            : 'Podstawa i wykładnik dają ' + sym + ' $' + form + '$: z samego wstawienia nic nie wynika.';
+        b.krok({ etap: 0, co, po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone', dlaczego: dl });
+    }
+
+    // ── znane granice przy u → 0: sin u/u, tg u/u, arcsin u/u, arctg u/u, ln(1+u)/u, (eᵘ − 1)/u ──
+    const KNOWN = { sin: ['sinu', '\\frac{\\sin u}{u}'], tan: ['tgu', '\\frac{\\operatorname{tg} u}{u}'], asin: ['arcsinu', '\\frac{\\arcsin u}{u}'], atan: ['arctgu', '\\frac{\\operatorname{arctg} u}{u}'] };
+    /** u = c·v (c wymierne ≠ 0) → c albo null @param {any} n @param {string} v */
+    const linC = (n, v) => { const p = T().polyOf(n, v); return p && T().deg(p) === 1 && C().isZero(p[0]) ? p[1] : null; };
+    /** czynnik znanej granicy: {rule, u, c, tree} albo null @param {any} n @param {string} v */
+    function knownOf(n, v) {
+        const t = T(), c = C();
+        if (n.k === 'fn' && KNOWN[/** @type {'sin'} */ (n.f)]) { const k = linC(n.a, v); return k && { rule: KNOWN[/** @type {'sin'} */ (n.f)][0], wz: KNOWN[/** @type {'sin'} */ (n.f)][1], u: n.a, c: k, tree: n }; }
+        if (n.k === 'fn' && n.f === 'ln') { // ln(1 + u)
+            const p = t.polyOf(n.a, v);
+            if (!p || t.deg(p) !== 1 || !c.eq(p[0], c.ONE)) return null;
+            return { rule: 'ln1u', wz: '\\frac{\\ln(1+u)}{u}', u: t.polyTree([c.ZERO, p[1]], v), c: p[1], tree: n };
+        }
+        if (n.k === 'sub' && n.b.k === 'num' && c.eq(n.b.v, c.ONE) && n.a.k === 'pow' && n.a.a.k === 'const' && n.a.a.v === 'e') { // eᵘ − 1
+            const k = linC(n.a.b, v); return k && { rule: 'eu', wz: '\\frac{e^{u}-1}{u}', u: n.a.b, c: k, tree: n };
+        }
+        return null;
+    }
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzeKnown(task) {
+        const x = headFn(task);
+        if (!x || x.atInf || x.aN !== 0 || x.tree.k !== 'div') return null;
+        const v = x.v, N0 = x.tree.a, D0 = x.tree.b;
+        const kn = knownOf(N0, v), kd = knownOf(D0, v);
+        const cn = kn ? kn.c : linC(N0, v), cd = kd ? kd.c : linC(D0, v);
+        if ((!kn && !kd) || !cn || !cd) return null;
+        return Object.assign(x, { kn, kd, k: C().div(cn, cd) });
+    }
+    REG().register({
+        id: 'n-znana-granica', nazwa: 'Znana granica', rodzaj: 'studia', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        bezLiczb: 'gdy nic nie trzeba dopisywać (np. (eˣ − 1)/x), jedynym krokiem jest sama znana granica; arcsin(2x) poza [−1, 1] nie ma wartości w punktach próbnych',
+        opis: 'Doprowadzamy ułamek do postaci znanej granicy, np. $\\frac{\\sin u}{u}\\to 1$ przy $u\\to 0$. Brakujący mnożnik dopisujemy, mnożąc i dzieląc przez tę samą liczbę.',
+        plan: ['Symbol', 'Znana granica', 'Liczba'],
+        pasuje: analyzeKnown,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), c = C(), v = x.v;
+            fnTypeStep(b, x, '0/0');
+            /** @type {any[]} */ const parts = [];
+            if (x.kn) parts.push(t.div(cl(x.kn.tree), cl(x.kn.u)));
+            if (x.kd) parts.push(t.div(cl(x.kd.u), cl(x.kd.tree)));
+            const kT = t.N(x.k), one = c.eq(x.k, c.ONE);
+            const body = one ? prodOf(parts) : t.mul(prodOf(parts), kT);
+            const po1 = limX(x, v, body), main = x.kn || x.kd;
+            const us = [x.kn, x.kd].filter(Boolean).map((/** @type {any} */ q) => '$' + tex(q.u) + '$').join(' i ');
+            if (t.treeText(body) !== t.treeText(x.tree)) {
+                b.krok({ etap: 1, co: 'Dopisujemy brakujący mnożnik', przed: W(x.X), po: W(po1), relacja: '=', reguła: main.rule, wiązania: { u: W(cl(main.u)) },
+                    dlaczego: 'Znana granica $' + main.wz + '\\to 1$ wymaga, żeby to samo $u$ stało w funkcji i w mianowniku. Tu $u=$ ' + us + '. Mnożymy i dzielimy przez ten sam [[ulamki|czynnik]], więc wartość się nie zmienia.' });
+            }
+            const ones = parts.map(() => t.N(1));
+            const po2 = one ? prodOf(ones) : t.mul(prodOf(ones), kT);
+            const res = t.N(x.k);
+            b.krok({ etap: 1, co: 'Korzystamy ze znanej granicy', przed: W(po1), po: W(po2), relacja: '=', reguła: main.rule, wiązania: { u: W(cl(main.u)) },
+                dlaczego: 'Gdy $' + v + '\\to 0$, to także ' + us + ' dąży do 0, więc każdy kolorowy ułamek dąży do 1. Zostaje ' + (one ? '1.' : 'liczba $' + texR(x.k) + '$.') });
+            if (t.treeText(po2) !== t.treeText(res)) b.krok({ etap: 2, co: 'Mnożymy', przed: W(po2), po: W(res), relacja: '=', reguła: 'kolejnosc-dzialan', dlaczego: 'Mnożenie przez 1 nie zmienia liczby.' });
+            fnResult(b, x, res, 2);
+        },
+    });
+
+    // ── de l'Hospital dla funkcji: [0/0], [∞/∞], a [0 · ∞] po zamianie iloczynu na ułamek ──
+    /** iloczyn 0 · ∞ → ułamek: e^(−u) idzie na dół jako e^u, ln/arc zostaje na górze, reszta na dół jako 1/(…) @param {any} a @param {any} bb */
+    function prodToFrac(a, bb) {
+        const t = T();
+        for (const [p, q] of [[a, bb], [bb, a]]) if (p.k === 'pow' && p.a.k === 'const' && p.b.k === 'neg') return t.div(cl(q), t.pow(cl(p.a), cl(p.b.a)));
+        const keep = (/** @type {any} */ n) => n.k === 'fn';
+        const [top, bot] = keep(a) && !keep(bb) ? [a, bb] : keep(bb) ? [bb, a] : [a, bb];
+        return t.div(cl(top), recip(cl(bot)));
+    }
+    /** 1/a; 1/(1/D) = D @param {any} a */
+    const recip = (a) => a.k === 'div' && a.a.k === 'num' && C().eq(a.a.v, C().ONE) ? a.b : T().div(T().N(1), a);
+    /** [N, D] z ułamka; rodzaj symbolu @param {any} n @param {any} x */
+    function fracForm(n, x) {
+        if (n.k !== 'div') return null;
+        const a = kind(n.a, x), bb = kind(n.b, x);
+        return a && bb && a.z && bb.z ? '0/0' : a && bb && a.inf && bb.inf ? 'inf/inf' : null;
+    }
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzeLH(task) {
+        const x = headFn(task);
+        if (!x || !transc(x.tree)) return null;
+        let fr = x.tree, form = fracForm(fr, x);
+        if (!form && x.tree.k === 'mul') {
+            const a = kind(x.tree.a, x), bb = kind(x.tree.b, x);
+            if (!(a && bb && ((a.z && bb.inf) || (a.inf && bb.z)))) return null;
+            fr = prodToFrac(x.tree.a, x.tree.b); form = '0*inf';
+            if (!fracForm(fr, x)) return null;
+        }
+        if (!form) return null;
+        if (kind(x.tree, x)) return null; // to nie symbol (np. biegun z jednej strony)
+        return Object.assign(x, { form, fr, known: !!analyzeKnown(task) });
+    }
+    /**
+     * reguła de l'Hospitala na ułamku `fr` aż symbol zniknie; kroki w `wrap` (np. e^(…)); zwraca drzewo-granicę albo rzuca
+     * @param {any} b @param {any} x @param {{cur: any, fr: any, wrap: (e: any) => any, pre: number[], etap: number, u: string}} o
+     */
+    function lhChain(b, x, o) {
+        const t = T();
+        let cur = o.cur, fr = o.fr;
+        const xu = Object.assign({}, x, { v: o.u });
+        const lim = (/** @type {any} */ body) => o.wrap(limX(x, o.u, body));
+        for (let i = 0; i < 4; i++) {
+            const form = fracForm(fr, xu);
+            if (!form) break;
+            const sym = form === '0/0' ? '\\left[\\frac{0}{0}\\right]' : '\\left[\\frac{\\infty}{\\infty}\\right]';
+            const dN = dTree(fr.a, o.u), dD = dTree(fr.b, o.u);
+            let nf = over(dN, dD);
+            const po = lim(nf);
+            b.krok({ etap: o.etap, co: i ? 'Znowu $' + sym + '$, więc stosujemy regułę jeszcze raz' : "Stosujemy regułę de l'Hospitala", przed: W(cur), po: W(po), relacja: '=', reguła: 'lhospital', regułaGdzie: o.pre,
+                wiązania: { f: W(cl(fr.a)), g: W(cl(fr.b)) },
+                dlaczego: 'Liczymy [[pochodne|pochodną]] licznika i mianownika osobno: $\\left(' + tex(fr.a) + '\\right)^{\\prime}=' + tex(dN) + '$ i $\\left(' + tex(fr.b) + '\\right)^{\\prime}=' + tex(dD) + '$.' });
+            cur = po;
+            const R = t.ratOf(nf, o.u); // ułamek piętrowy z potęg zmiennej → upraszczamy
+            if (R && t.deg(R.Q) >= 0) {
+                const [Ps, Qs] = simplify(R.P, R.Q), simp = frac(Ps, Qs, o.u);
+                if (t.treeText(simp) !== t.treeText(nf)) {
+                    const po2 = lim(simp);
+                    b.krok({ etap: o.etap, co: 'Upraszczamy ułamek', przed: W(cur), po: W(po2), relacja: '=', reguła: 'dzielenie-ulamkow', zmiana: { gdzie: [o.pre] },
+                        dlaczego: 'Dzielenie przez [[ulamki|ułamek]] to mnożenie przez ułamek odwrócony. Potem skracamy wspólne potęgi $' + o.u + '$.' });
+                    cur = po2; nf = simp;
+                }
+            }
+            fr = nf;
+        }
+        if (fr.k === 'div' && fracForm(fr, xu)) throw new Error("de l'Hospital: symbol nie zniknął");
+        const kd = kind(fr, xu);
+        if (!kd) throw new Error("de l'Hospital: nie wiadomo, dokąd dąży");
+        let res, why, rule;
+        if (kd.inf) { res = t.INF(kd.inf); rule = 'granica-ilorazu'; why = 'Licznik ucieka do nieskończoności, a mianownik nie, więc cały ułamek też: $' + inf(kd.inf) + '$.'; }
+        else if (kd.z && x.atInf) { res = t.N(0); rule = 'granice-podstawowe'; why = 'Licznik zostaje ograniczony, a mianownik rośnie bez końca, więc ułamek jest coraz bliższy 0.'; }
+        else if (!x.atInf) {
+            res = exactAt(fr, o.u, x.a); rule = 'granica-ciaglosc';
+            if (!res) throw new Error("de l'Hospital: brak wartości dokładnej");
+            why = 'Symbol zniknął, więc wstawiamy $' + o.u + '=' + tgtTex(x) + '$ i liczymy: wychodzi $' + tex(res) + '$.';
+        } else {
+            const R = t.ratOf(fr, o.u), L = R && ratLimit(R.P, R.Q, Object.assign({}, x, { atInf: true }));
+            if (!L || L.inf) throw new Error("de l'Hospital: granica w ∞ nie wymierna");
+            res = t.N(L); rule = 'granica-ilorazu'; why = 'W ułamku zostały liczby (wyrazy z $' + o.u + '$ na dole dążą do 0), więc granica to $' + texR(L) + '$.';
+        }
+        const po = o.wrap(res);
+        b.krok({ etap: o.etap + 1, co: 'Liczymy granicę', przed: W(cur), po: W(po), relacja: '=', reguła: rule, dlaczego: why });
+        return res;
+    }
+    REG().register({
+        id: 'n-lhospital-fn', nazwa: "de l'Hospital", rodzaj: 'studia', polecany: (/** @type {any} */ x) => !x.known, // przy znanej granicy polecana jest ona (krótsza) dział: 'granice', zastępuje: ['Granica'],
+        bezLiczb: "reguła de l'Hospitala zmienia granicę (pochodne), a nie samo wyrażenie, więc kroków nie da się sprawdzić jednym podstawieniem",
+        opis: 'Liczymy osobno pochodną licznika i mianownika, aż symbol nieoznaczony zniknie. Iloczyn $0\\cdot\\infty$ najpierw zamieniamy na ułamek.',
+        plan: ['Symbol', "de l'Hospital", 'Liczba'],
+        pasuje: analyzeLH,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), v = x.v;
+            fnTypeStep(b, x, x.form);
+            let cur = x.X;
+            if (x.form === '0*inf') {
+                const po = limX(x, v, x.fr);
+                const viaE = x.fr.b.k === 'pow';
+                b.krok({ etap: 0, co: 'Zamieniamy iloczyn na ułamek', przed: W(cur), po: W(po), relacja: '=', reguła: viaE ? 'iloraz-poteg' : 'dzielenie-ulamkow', zmiana: { gdzie: [[0]] },
+                    dlaczego: viaE ? 'Potęga o ujemnym wykładniku to ułamek: $e^{-u}=\\frac{1}{e^{u}}$. Teraz licznik i mianownik uciekają do nieskończoności, czyli $\\left[\\frac{\\infty}{\\infty}\\right]$.'
+                        : 'Mnożenie przez $a$ to dzielenie przez $\\frac{1}{a}$ ([[ulamki|ułamek]] odwrócony). Dostajemy ułamek, w którym działa reguła de l\'Hospitala.' });
+                cur = po;
+            }
+            const u = x.atInf && v === 'n' ? 'x' : v;
+            let fr = x.fr;
+            if (u !== v) {
+                fr = renameVar(fr, v, u);
+                const po = limX(x, u, fr);
+                b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'podstawienie-w-granicy',
+                    dlaczego: 'Reguła de l\'Hospitala działa dla funkcji, a nie dla ciągów. Gdy granica funkcji przy $x\\to\\infty$ istnieje, ciąg dąży do tego samego.' });
+                cur = po;
+            }
+            const res = lhChain(b, x, { cur, fr, wrap: (/** @type {any} */ e) => e, pre: [0], etap: 1, u });
+            fnResult(b, x, res, 2);
+        },
+    });
+
+    // ── potęga ze zmienną podstawą i wykładnikiem: 0⁰, ∞⁰, 1^∞ (x^x, x^(1/x), (1 + sin x)^(1/x)) → e^(lim g · ln f) ──
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzePowE(task) {
+        const x = headFn(task);
+        if (!x || x.tree.k !== 'pow' || !usesVar(x.tree.a) || !usesVar(x.tree.b)) return null;
+        // wykładnik 1/x przy x → 0: z każdej strony inna nieskończoność, ale symbol ten sam (1^∞) — wystarczy jedna strona
+        const f = kind(x.tree.a, x), e = kind(x.tree.b, x) || (!x.side && !x.atInf ? kind(x.tree.b, Object.assign({}, x, { side: 1 })) : null);
+        if (!f || !e) return null;
+        const form = f.z && f.s > 0 && e.z ? '0^{0}' : f.inf > 0 && e.z ? '\\infty^{0}' : f.f !== undefined && Math.abs(f.f - 1) < 1e-12 && e.inf ? '1^{\\infty}' : null;
+        if (!form) return null;
+        if (form === '1^{\\infty}' && T().ratOf(x.tree.a, x.v) && T().polyOf(x.tree.b, x.v)) return null; // wymierne 1^∞ — sposoby E2a
+        const g0 = cl(x.tree.b), lnf = T().fn('ln', cl(x.tree.a));
+        const ex = T().mul(g0, lnf);
+        // ln f zawsze na górze: 0⁰ i ∞⁰ dają [∞/∞], 1^∞ daje [0/0]
+        const fr = T().div(lnf, recip(g0));
+        if (!kind(lnf, x) || !fracForm(fr, Object.assign({}, x, { side: x.side || 1 }))) return null;
+        return Object.assign(x, { form, ex, fr });
+    }
+    REG().register({
+        id: 'n-potega-przez-e-fn', nazwa: 'Potęga przez e', rodzaj: 'studia', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        bezLiczb: "w wykładniku działa reguła de l'Hospitala (pochodne), a zamiana na e jest sprawdzana przy liczbach tylko w pierwszym kroku",
+        opis: 'Zapisujemy potęgę jako $e^{g\\ln f}$. Granicę wykładnika liczymy regułą de l\'Hospitala, a na końcu podnosimy $e$ do wyniku.',
+        plan: ['Symbol', 'Logarytm', "de l'Hospital", 'Wykładnik'],
+        pasuje: analyzePowE,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), v = x.v;
+            fnTypeStep(b, x, x.form);
+            const wrap = (/** @type {any} */ e) => t.pow(t.E(), e);
+            const po1 = wrap(limX(x, v, x.ex));
+            b.krok({ etap: 1, co: 'Zapisujemy potęgę przez $e$ i logarytm', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'potega-przez-e', zmiana: { gdzie: [[1, 0]] },
+                dlaczego: 'Każdą dodatnią liczbę można zapisać jako $e$ do potęgi jej [[ln|logarytmu naturalnego]]: $f^{g}=e^{g\\ln f}$. Funkcja $e^{t}$ jest ciągła, więc granica wchodzi do wykładnika.' });
+            const po2 = wrap(limX(x, v, x.fr));
+            b.krok({ etap: 1, co: 'Robimy z wykładnika ułamek', przed: W(po1), po: W(po2), relacja: '=', reguła: 'dzielenie-ulamkow', zmiana: { gdzie: [[1, 0]] },
+                dlaczego: 'Wykładnik to iloczyn $\\left[0\\cdot\\infty\\right]$. Mnożenie przez $a$ to dzielenie przez $\\frac{1}{a}$, więc dostajemy ułamek, w którym działa reguła de l\'Hospitala.' });
+            const L = lhChain(b, x, { cur: po2, fr: x.fr, wrap, pre: [1, 0], etap: 2, u: v });
+            const res = tidy(t.pow(t.E(), L));
+            const last = wrap(L);
+            if (t.treeText(res) !== t.treeText(last)) b.krok({ etap: 3, co: 'Liczymy potęgę', przed: W(last), po: W(res), relacja: '=', reguła: 'potega-przez-e', dlaczego: 'Wykładnik wyszedł równy $' + tex(L) + '$, więc wynik to $e^{' + tex(L) + '}=' + tex(res) + '$.' });
+            fnResult(b, x, res, 3);
+        },
+    });
+
+    // ── biegun: lim x→a P/Q, Q(a) = 0, P(a) ≠ 0 → ±∞ z każdej strony; dwie różne strony → granica nie istnieje ──
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzePole(task) {
+        const x = headOf(task, true);
+        if (!x || x.atInf) return null;
+        const t = T(), c = C(), F0 = t.ratOf(x.tree, x.v);
+        if (!F0 || t.deg(F0.Q) < 1 || c.isZero(t.pAt(F0.P, x.a))) return null;
+        const [m, Q1] = t.pMult(F0.Q, x.a);
+        if (!m) return null;
+        const sP = sgn(t.pAt(F0.P, x.a)), sQ = sgn(t.pAt(Q1, x.a));
+        const right = sP * sQ, left = right * (m % 2 ? -1 : 1);
+        return Object.assign(x, { m, P: F0.P, Q: F0.Q, sP, sQ, right, left });
+    }
+    REG().register({
+        id: 'n-granice-jednostronne', nazwa: 'Granice jednostronne', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        bezLiczb: 'granica wprost: licznik dąży do liczby, a mianownik do 0 — liczymy znak, nie przekształcamy wyrażenia',
+        opis: 'Licznik dąży do liczby różnej od 0, a mianownik do 0, więc ułamek ucieka do nieskończoności. Znak odczytujemy osobno z lewej i z prawej strony punktu.',
+        plan: ['Symbol', 'Strony', 'Wynik'],
+        pasuje: analyzePole,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), v = x.v, a = tgtTex(x);
+            const num = t.pAt(x.P, x.a);
+            b.krok({ etap: 0, co: x.side ? 'Sprawdzamy, co wychodzi ' + goes(x) : 'Sprawdzamy, co wychodzi po wstawieniu $' + v + '=' + a + '$', po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'granica-jednostronna',
+                dlaczego: 'Licznik dąży do $' + texR(num) + '$, a mianownik do 0. To nie jest [[granice|symbol nieoznaczony]] $\\left[\\frac{c}{0}\\right]$: ułamek ucieka do nieskończoności, a znak zależy od strony, z której $' + v + '$ zbliża się do $' + a + '$.' });
+            const sideWhy = (/** @type {number} */ s) => {
+                const sq = s > 0 ? x.sQ : x.sQ * (x.m % 2 ? -1 : 1);
+                return 'Dla $' + v + '$ trochę ' + (s > 0 ? 'większego' : 'mniejszego') + ' od $' + a + '$ mianownik jest bliski 0 i ' + (sq > 0 ? 'dodatni' : 'ujemny') + ', a licznik jest bliski $' + texR(num) + '$. '
+                    + 'Liczba ' + (x.sP > 0 ? 'dodatnia' : 'ujemna') + ' podzielona przez coraz mniejszą liczbę ' + (sq > 0 ? 'dodatnią' : 'ujemną') + ' daje $' + inf((s > 0 ? x.right : x.left)) + '$.';
+            };
+            const one = (/** @type {number} */ s) => { const L = Object.assign(t.lim(v, x.t, cl(x.tree), x.src), { side: s }), r = t.INF(s > 0 ? x.right : x.left);
+                b.krok({ etap: 1, co: s > 0 ? 'Granica prawostronna' : 'Granica lewostronna', przed: W(L), po: W(r), relacja: '=', reguła: 'granica-jednostronna', dlaczego: sideWhy(s) }); };
+            if (x.side) { one(x.side); fnResult(b, x, t.INF(x.side > 0 ? x.right : x.left), 2); return; }
+            one(-1); one(1);
+            if (x.left === x.right) {
+                const r = t.INF(x.right);
+                b.krok({ etap: 2, co: 'Obie strony dają to samo', przed: W(x.X), po: W(r), relacja: '=', reguła: 'granica-jednostronna',
+                    dlaczego: 'Granica lewostronna i prawostronna są równe $' + inf(x.right) + '$, więc granica też jest równa $' + inf(x.right) + '$.' });
+                fnResult(b, x, r, 2);
+            } else {
+                const r = T().DNE();
+                b.krok({ etap: 2, co: 'Strony dają co innego', po: W(r), relacja: ':', stwierdzenie: true,
+                    dlaczego: 'Z lewej wychodzi $' + inf(x.left) + '$, a z prawej $' + inf(x.right) + '$. Granica istnieje tylko wtedy, gdy obie strony dają to samo, więc tutaj granica nie istnieje.' });
+                b.wynik(W(r));
+            }
+        },
+    });
+
+    // ── ∞ − ∞ w wielomianie przy x → ±∞: wyłączamy najwyższą potęgę, nawias dąży do liczby, całość do ±∞ ──
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzePolyInf(task) {
+        const x = headOf(task);
+        if (!x || !x.atInf || (x.tree.k !== 'add' && x.tree.k !== 'sub')) return null;
+        const t = T(), P = t.polyOf(x.tree, x.v);
+        if (!P || t.deg(P) < 2) return null;
+        const big = termsOf(x.tree).map((q) => { const p = t.polyOf(q.n, x.v); return p && t.deg(p) >= 1 ? q.s * sAt(p, x.t) : 0; }).filter(Boolean);
+        if (new Set(big).size < 2) return null; // bez ∞ − ∞ nie ma czego liczyć
+        return Object.assign(x, { P, k: t.deg(P), s: sAt(P, x.t) });
+    }
+    REG().register({
+        id: 'n-wylaczenie-potegi', nazwa: 'Najwyższa potęga', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        opis: 'Wyłączamy przed nawias najwyższą potęgę zmiennej. W nawiasie zostaje liczba, a potęga ucieka do nieskończoności.',
+        plan: ['Symbol', 'Najwyższa potęga', 'Wynik'],
+        pasuje: analyzePolyInf,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), c = C(), v = x.v, k = x.k;
+            b.krok({ etap: 0, co: 'Sprawdzamy, co wychodzi ' + goes(x), po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone',
+                dlaczego: 'Składniki uciekają do nieskończoności z przeciwnymi znakami. To [[granice|symbol nieoznaczony]] $\\left[\\infty-\\infty\\right]$: wynik zależy od tego, co rośnie szybciej.' });
+            const lc = t.lead(x.P), inner = termsOver(t.pScale(x.P, c.div(c.ONE, lc)), k, v);
+            const head = c.eq(lc, c.ONE) ? vPow(v, k) : sgn(lc) < 0 && c.eq(lc, c.neg(c.ONE)) ? t.neg(vPow(v, k)) : t.mul(t.N(lc), vPow(v, k));
+            const body = head.k === 'neg' ? t.neg(mulImp(head.a, inner)) : mulImp(head, inner);
+            const po1 = t.lim(v, x.t, body);
+            b.krok({ etap: 1, co: 'Wyłączamy $' + tex(vPow(v, k)) + '$ przed nawias', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'wylaczanie-przed-nawias', zmiana: { gdzie: [[0]] },
+                dlaczego: 'Wyłączamy najwyższą [[potegi|potęgę]] $' + v + '$. W nawiasie każdy wyraz poza pierwszym ma $' + v + '$ na dole ułamka.' });
+            const res = t.INF(x.s);
+            b.krok({ etap: 2, co: 'Liczymy granicę', przed: W(po1), po: W(res), relacja: '=', reguła: 'granice-podstawowe',
+                dlaczego: 'Wyrazy z $' + v + '$ na dole dążą do 0, więc nawias dąży do 1' + (c.eq(lc, c.ONE) ? '' : ' (razy $' + texR(lc) + '$)') + ', a $' + tex(vPow(v, k)) + '$ ucieka do nieskończoności. Razem: $' + inf(x.s) + '$.' });
+            fnResult(b, x, res, 2);
         },
     });
 

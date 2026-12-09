@@ -368,6 +368,7 @@
             level: 'Potęgi: liceum rozszerzenie. Funkcje trygonometryczne, $e^{x}$, $\\ln x$: studia',
             more: [
                 'Dalsze: $(\\operatorname{tg}x)^{\\prime}=\\frac{1}{\\cos^{2}x}$, $\\left(a^{x}\\right)^{\\prime}=a^{x}\\ln a$, $(\\operatorname{arctg}x)^{\\prime}=\\frac{1}{1+x^{2}}$.',
+                'Funkcje hiperboliczne: $(\\sinh x)^{\\prime}=\\cosh x$, $(\\cosh x)^{\\prime}=\\sinh x$ (bez minusa!), $(\\operatorname{tgh}x)^{\\prime}=\\frac{1}{\\cosh^{2}x}$. Tu $\\sinh x=\\frac{e^{x}-e^{-x}}{2}$, $\\cosh x=\\frac{e^{x}+e^{-x}}{2}$.',
                 'Uwaga na znak przy cosinusie: pochodna cosinusa jest ujemna.',
             ],
         },
@@ -1791,6 +1792,36 @@
             kiedyWolno: 'Gdy to, co stoi przy jedynce, dąży do 0.',
             skąd: 'Z ciągłości logarytmu i wzoru na $e$: $\\frac{\\ln(1+t)}{t}=\\ln(1+t)^{\\frac{1}{t}}$, a $(1+t)^{\\frac{1}{t}}\\to e$, więc całość dąży do $\\ln e=1$.',
             pytania: [['Co tu jest t?', 'Tutaj $t$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        sinu: {
+            prościej: 'Dla bardzo małego kąta (w radianach) sinus jest prawie równy samemu kątowi, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy pod sinusem i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        tgu: {
+            prościej: 'Dla bardzo małego kąta tangens jest prawie równy samemu kątowi, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy pod tangensem i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        arcsinu: {
+            prościej: 'Dla bardzo małego $u$ arcus sinus jest prawie równy samemu $u$, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy pod arcus sinusem i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        arctgu: {
+            prościej: 'Dla bardzo małego $u$ arcus tangens jest prawie równy samemu $u$, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy pod arcus tangensem i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        eu: {
+            prościej: 'Dla bardzo małego $u$ potęga $e^{u}$ jest prawie równa $1+u$, więc $e^{u}-1$ to prawie $u$, a iloraz dąży do 1.',
+            kiedyWolno: 'Gdy w wykładniku i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        'granica-jednostronna': {
+            prościej: 'Patrzymy osobno na liczby trochę mniejsze i trochę większe od punktu. Gdy mianownik jest bliski 0, jego znak decyduje, czy ułamek ucieka do $+\\infty$, czy do $-\\infty$.',
+            kiedyWolno: 'Granica istnieje tylko wtedy, gdy granica lewostronna i prawostronna są równe.',
+            pytania: [['Czemu z dwóch stron wychodzi co innego?', 'Mianownik zmienia znak w tym punkcie: z jednej strony jest małą liczbą ujemną, z drugiej małą dodatnią. Dzielenie przez nie daje ogromne liczby o przeciwnych znakach.']],
         },
         lhospital: {
             prościej: 'Gdy ułamek daje $\\frac{0}{0}$ albo $\\frac{\\infty}{\\infty}$, wolno osobno policzyć pochodną licznika i pochodną mianownika. Nowy ułamek ma tę samą granicę.',

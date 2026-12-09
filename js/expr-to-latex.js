@@ -12,7 +12,7 @@
 
     // tg, ctg, arctg — zapis polskiej szkoły (nie tan, cot, arctan)
     const FN = { sin: '\\sin', cos: '\\cos', tan: '\\operatorname{tg}', cot: '\\operatorname{ctg}', ln: '\\ln', log: '\\log', exp: '\\exp',
-        asin: '\\arcsin', acos: '\\arccos', atan: '\\operatorname{arctg}' };
+        asin: '\\arcsin', acos: '\\arccos', atan: '\\operatorname{arctg}', sinh: '\\sinh', cosh: '\\cosh', tanh: '\\operatorname{tgh}' };
     // siła wiązania: wyższa = mocniej; nawias, gdy dziecko wiąże słabiej niż wymaga rodzic
     const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
@@ -86,7 +86,7 @@
         switch (n.k) {
             case 'num': return leaf(n, num(n.v, n.dec));
             case 'var': return leaf(n, n.v);
-            case 'const': return leaf(n, n.v === 'pi' ? '\\pi' : n.v === 'inf' ? '\\infty' : 'e');
+            case 'const': return leaf(n, n.v === 'pi' ? '\\pi' : n.v === 'inf' ? '\\infty' : n.v === 'dne' ? '\\text{nie istnieje}' : 'e');
             // a + (−b), a − (−b): minus po plusie/minusie zawsze w nawiasie, jak na kartce
             case 'add': return tex(n.a, 1) + '+' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 1));
             case 'sub': return tex(n.a, 1) + '-' + (n.b.k === 'neg' ? big(node(n.b)) : tex(n.b, 2));
@@ -139,9 +139,9 @@
     function limTarget(n) {
         const t = n.t;
         if (!t || typeof t !== 'object') return target({ at: t });
-        if (n.src && !/\//.test(n.src)) return target({ at: 0, src: n.src });
-        const a = t.n < 0n ? -t.n : t.n;
-        return (t.n < 0n ? '-' : '') + (t.d === 1n ? String(a) : '\\frac{' + a + '}{' + t.d + '}');
+        if (n.src && !/\//.test(n.src)) return target({ at: 0, src: n.src, side: n.side });
+        const a = t.n < 0n ? -t.n : t.n, sd = n.side > 0 ? '^{+}' : n.side < 0 ? '^{-}' : '';
+        return (t.n < 0n ? '-' : '') + (t.d === 1n ? String(a) + sd : sd ? '\\left(\\frac{' + a + '}{' + t.d + '}\\right)' + sd : '\\frac{' + a + '}{' + t.d + '}');
     }
     function target(t) {
         if (t.at === 'inf') return '\\infty';
@@ -348,7 +348,7 @@
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
-    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = /arcsin|arccos|arctan|arctg|sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|lim/g;
+    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = /arcsin|arccos|arctan|arctg|sinh|cosh|tanh|tgh|sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|lim/g;
     const textTex = (/** @type {string} */ s) => '\\text{' + s.replace(/[\\{}$&#^_%~]/g, '\\$&') + '}';
 
     /** dzieli na kawałki na poziomie 0 nawiasów @param {string} s @returns {{sep: string, part: string}[]} */

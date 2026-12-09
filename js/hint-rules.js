@@ -143,7 +143,8 @@
         'odległość z Warszawy do Berlina', '$AAPL', '1 BTC na PLN',
         // granice krok po kroku (js/math-limits.js)
         'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', 'lim n→∞ (n/(n+3))^(2n)', 'lim x→-∞ x/sqrt(3x^2+5)',
-        'lim x→0+ 1/x', 'granica sin(3x)/x przy x → 0', 'uprość √8'
+        'lim x→0+ 1/x', 'granica sin(3x)/x przy x → 0', 'uprość √8',
+        'lim x→0+ x^x', 'lim x→0+ x*ln(x)', 'lim x→∞ x*e^(-x)', 'pochodna x^x', 'pochodna sinh(x)'
     ];
 
     /* „Brutto/netto” znaczy co innego przy fakturze (VAT) i przy pensji (składki + PIT).

@@ -111,8 +111,8 @@
     }
 
     // ── Tokeny i parser ──────────────────────────────────────
-    var FN_RE = /^(?:arcsin|arccos|arctan|arctg|asin|acos|atan|sin|cos|tan|tg|ctg|cot|ln|log|exp)/;
-    var FN_NAMES = { arcsin: 'asin', arccos: 'acos', arctan: 'atan', arctg: 'atan', tg: 'tan', ctg: 'cot' };
+    var FN_RE = /^(?:arcsin|arccos|arctan|arctg|asin|acos|atan|sinh|cosh|tanh|tgh|sin|cos|tan|tg|ctg|cot|ln|log|exp)/;
+    var FN_NAMES = { arcsin: 'asin', arccos: 'acos', arctan: 'atan', arctg: 'atan', tg: 'tan', ctg: 'cot', tgh: 'tanh' };
 
     function tokenize(src, opts) {
         var out = [], i = 0, s = src, from = 0, st = 0;
@@ -331,7 +331,7 @@
                 break;
             case 'fact': s = (n.a.k === 'num' || n.a.k === 'var' ? show(n.a, ctx) : '(' + show(n.a, ctx) + ')') + '!'; break;
             case 'fn': // [EN] log₂(2x − 1), log(x), ln(x) — w równaniach logarytmicznych
-                s = (n.f === 'logb' ? 'log' + sub_(n.base) : ({ tan: 'tg', cot: 'ctg', atan: 'arctg', asin: 'arcsin', acos: 'arccos' })[n.f] || n.f) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
+                s = (n.f === 'logb' ? 'log' + sub_(n.base) : ({ tan: 'tg', cot: 'ctg', atan: 'arctg', asin: 'arcsin', acos: 'arccos', tanh: 'tgh' })[n.f] || n.f) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
                 break;
         }
         return n.paren ? '(' + s + ')' : s;
@@ -569,6 +569,7 @@
                 if (n.f === 'cot') return 1 / Math.tan(evalNum(n.a, env));
                 if (n.f === 'asin' || n.f === 'acos' || n.f === 'atan') return Math[n.f](evalNum(n.a, env));
                 if (n.f === 'sin' || n.f === 'cos' || n.f === 'tan') return Math[n.f](evalNum(n.a, env)); // [EN] bezpiecznik podstawienia t
+                if (n.f === 'sinh' || n.f === 'cosh' || n.f === 'tanh') return Math[n.f](evalNum(n.a, env));
         }
         return NaN;
     }

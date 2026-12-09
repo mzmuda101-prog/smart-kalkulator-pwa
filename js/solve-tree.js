@@ -19,6 +19,9 @@
     const E = () => ({ k: 'const', v: 'e' });
     /** +∞ albo −∞ (wynik granicy) @param {number} s znak */
     const INF = (s) => s < 0 ? neg({ k: 'const', v: 'inf' }) : { k: 'const', v: 'inf' };
+    /** wynik granicy „nie istnieje” (strony dają co innego); nie ma wartości liczbowej */
+    const DNE = () => ({ k: 'const', v: 'dne' });
+    const isDNE = (/** @type {any} */ n) => !!n && n.k === 'const' && n.v === 'dne';
     const add = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'add', a, b });
     const sub = (/** @type {any} */ a, /** @type {any} */ b) => ({ k: 'sub', a, b });
     const neg = (/** @type {any} */ a) => ({ k: 'neg', a });
@@ -136,7 +139,7 @@
         switch (n.k) {
             case 'num': { const s = C.fmt(n.v); return n.v.d !== 1n && need >= 3 ? '(' + s + ')' : s; }
             case 'var': return n.v;
-            case 'const': return n.v === 'pi' ? 'π' : n.v === 'inf' ? '∞' : 'e';
+            case 'const': return n.v === 'pi' ? 'π' : n.v === 'inf' ? '∞' : n.v === 'dne' ? 'nie istnieje' : 'e';
             case 'add': return wrap(treeText(n.a, 1) + ' + ' + treeText(n.b, 2));
             case 'sub': return wrap(treeText(n.a, 1) + ' − ' + treeText(n.b, 2));
             case 'neg': return wrap('−' + treeText(n.a, 3));
@@ -147,7 +150,7 @@
             case 'sqrt': return 'sqrt(' + treeText(n.a) + ')';
             case 'abs': return '|' + treeText(n.a) + '|';
             case 'fact': return treeText(n.a, 9) + '!';
-            case 'lim': return wrap('lim(' + n.v + '→' + TGT(n.t) + ') ' + treeText(n.a, 2));
+            case 'lim': return wrap('lim(' + n.v + '→' + TGT(n.t) + (n.side > 0 ? '⁺' : n.side < 0 ? '⁻' : '') + ') ' + treeText(n.a, 2));
             default: throw new Error('treeText: węzeł ' + n.k);
         }
     }
@@ -159,7 +162,7 @@
     /** wartość liczbowa (lim nie liczy się — NaN) @param {any} n @param {Record<string, number>} env */
     function evalTree(n, env) {
         if (!n || typeof n !== 'object') return NaN;
-        if (hasLim(n)) return NaN;
+        if (hasLim(n) || isDNE(n)) return NaN;
         try { return core().evalNum(n, env); } catch { return NaN; }
     }
 
@@ -214,7 +217,7 @@
         return s.q.d === 1n ? top : div(top, N(C.R(s.q.d)));
     }
 
-    const API = { N, V, E, INF, add, sub, neg, mul, div, pow, fn, sqrt, abs, surdOf, surdEval, surdTree, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
+    const API = { N, V, E, INF, DNE, isDNE, add, sub, neg, mul, div, pow, fn, sqrt, abs, surdOf, surdEval, surdTree, lim, hasLim, trim, deg, lead, pAdd, pSub, pMul, pNeg, pScale, pDer, pAt, pDivLin, pMult, polyOf, ratOf, polyTree, ratTree, treeText, evalTree, parse };
     g.MATM0_TREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

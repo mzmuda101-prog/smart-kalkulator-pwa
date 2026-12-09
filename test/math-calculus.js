@@ -68,7 +68,7 @@ const NOPE = 'Jeszcze tego nie rozwiążę';
     .forEach(q => ok('ma wynik: ' + q, !!text(q) && text(q) !== NOPE && !!S.run(q).explain, text(q)));
 
 // uczciwość: czego nie umiemy, tego nie zgadujemy
-['całka e^(x^2)', 'całka 1/(x^3+1)', 'całka e^x*sin(x)', 'pochodna x^x', 'całka 1/x od -1 do 1', 'całka 1/x od -1 do 2']
+['całka e^(x^2)', 'całka 1/(x^3+1)', 'całka e^x*sin(x)', 'całka 1/x od -1 do 1', 'całka 1/x od -1 do 2']
     .forEach(q => ok('nie zgaduje: ' + q, text(q) === NOPE, text(q)));
 // niedopisane i cudze
 ['pochodna', 'całka', 'pochodna (x', 'całka x +'].forEach(q => ok('niedopisane: ' + q, S.run(q) === null, S.run(q)));
@@ -79,10 +79,16 @@ ok('funkcja: rozwiąż sin(x)=1 — sinus, nie s·i·n', text('rozwiąż sin(x)=
 
 // kroki
 // [EN] klasa błędu: nieznane słowo czytane jak iloczyn liter (pochodna druga x³ → 3adgrux², cząstkowa → 2a²ckostwxyz)
-for (const q of ['pochodna cząstkowa x^2*y po x', 'pochodna tanh(x)', 'całka cosh(x)', 'styczna foo(x) w x=1']) {
+for (const q of ['pochodna cząstkowa x^2*y po x', 'pochodna sech(x)', 'całka cosh(x)', 'styczna foo(x) w x=1']) {
     const t = text(q);
     ok('nieznane słowo nie daje wyniku: ' + q, !t || /nie rozwiążę/i.test(t), t);
 }
+// [EN] C1: funkcje hiperboliczne i zmienny wykładnik (u^w = e^(w ln u))
+ok('sinh', text('pochodna sinh(3x)') === 'f′(x) = 3 · cosh(3x)', text('pochodna sinh(3x)'));
+ok('cosh bez minusa', text('pochodna cosh(x)') === 'f′(x) = sinh(x)', text('pochodna cosh(x)'));
+ok('tgh = tanh', text('pochodna tanh(x)') === 'f′(x) = 1/cosh²(x)' && text('pochodna tgh(x)') === text('pochodna tanh(x)'), text('pochodna tgh(x)'));
+ok('x^x', text('pochodna x^x') === 'f′(x) = x^x · (ln(x) + 1)', text('pochodna x^x'));
+ok('x^x: zapis przez e', labels('pochodna x^x').includes('Zapisuję potęgę przez e'));
 ok('druga pochodna', text('pochodna druga x^3') === 'f″(x) = 6x', text('pochodna druga x^3'));
 ok('pochodna w punkcie', text('pochodna x^3 w x=2') === '12', text('pochodna x^3 w x=2'));
 ok('styczna', text('styczna x^2 w x=1') === 'y = 2x − 1', text('styczna x^2 w x=1'));

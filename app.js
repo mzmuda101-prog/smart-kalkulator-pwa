@@ -17509,6 +17509,14 @@
                 { expr: 'lim n→∞ 5/(3+n!)', value: 0, tol: 1e-12 },
                 { expr: 'lim n→∞ (1+e/n!)^(n!)', value: Math.exp(Math.E), tol: 1e-9 },
                 { expr: 'lim n→∞ (1+1/∛(n+1))^(∛(n+1))', value: Math.E, tol: 1e-12 },
+                // etap C1: nowy silnik — 0 · ∞, potęga przez e (0⁰, 1^∞ z funkcjami), de l'Hospital z eˣ i ln, znane granice
+                { expr: 'lim x→∞ x*e^(-x)', value: 0, tol: 1e-12 },
+                { expr: 'lim x→0+ x*ln(x)', value: 0, tol: 1e-12 },
+                { expr: 'lim x→0+ x^x', value: 1, tol: 1e-12 },
+                { expr: 'lim x→0 cos(x)^(1/x^2)', value: Math.exp(-0.5), tol: 1e-12 },
+                { expr: 'lim x→∞ x^2/e^x', value: 0, tol: 1e-12 },
+                { expr: 'lim x→0 (x-sin(x))/x^3', value: 1 / 6, tol: 1e-9 },
+                { expr: 'lim x→0 sin(5x)/sin(2x)', value: 2.5, tol: 1e-9 },
                 { expr: 'uprość √8', value: 2 * Math.SQRT2, tol: 1e-9 },
                 // podręcznik: przykłady „Spróbuj” z liczbą w wyniku (js/step-formulas.js)
                 { expr: 'kroki 20% z 150', value: 30 },
@@ -17544,6 +17552,9 @@
                 { expr: 'x^2+1 dla x=3', value: 10 },           // klawisz f(a)
                 { expr: 'pochodna x^3 w x=2', value: 12 },      // klawisz f′(a)
                 { expr: 'pochodna druga x^4 w x=1', value: 12 },
+                { expr: 'pochodna sinh(x) w x=1', value: Math.cosh(1), tol: 1e-9 }, // etap C1: hiperboliczne
+                { expr: 'pochodna tgh(x) w x=0', value: 1, tol: 1e-9 },
+                { expr: 'pochodna x^x w x=2', value: 4 * (Math.log(2) + 1), tol: 1e-9 }, // u^w = e^(w ln u)
                 { expr: 'sin(30)', value: 0.5, tol: 1e-12 },        // gołe liczby = stopnie, jak w szkole
                 { expr: 'sin^2(30)', value: 0.25, tol: 1e-12 },
                 { expr: 'sin(1 rad)', value: Math.sin(1), tol: 1e-12 }, // jawne radiany

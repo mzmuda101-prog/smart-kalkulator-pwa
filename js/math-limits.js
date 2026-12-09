@@ -245,7 +245,7 @@
     function limOf(v, t, e) { return limHead(v, t) + (e.length > 1 ? '(' + C.show(e) + ')' : C.show(e)); }
     // ── Zadanie tak, jak je wpisano (krok 1 i „Wynik”): z drzewa parsera, bez porządkowania wyrazów ──
     var AST_PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 3, pow: 5 };
-    var FN_SHOW = { asin: 'arcsin', acos: 'arccos', atan: 'arctg', tan: 'tg', cot: 'ctg' };
+    var FN_SHOW = { asin: 'arcsin', acos: 'arccos', atan: 'arctg', tan: 'tg', cot: 'ctg', tanh: 'tgh' };
     var SUB_DIGITS = '₀₁₂₃₄₅₆₇₈₉';
     function astText(n, need) {
         var s = astInner(n);
@@ -276,7 +276,8 @@
                 if (b.k === 'num' && b.v.n === 1n && b.v.d >= 2n && b.v.d <= 4n) return '√∛∜'[Number(b.v.d) - 2] + astGroup(a);
                 var exp = b.k === 'num' && K.isInt(b.v) && b.v.n >= 0n ? K.sup(b.v.n.toString())
                     : '^' + (b.k === 'var' || (b.k === 'num' && K.isInt(b.v) && b.v.n >= 0n) ? astInner(b) : '(' + astText(b) + ')');
-                return a.k === 'fn' ? fnName(a) + exp + '(' + astText(a.a) + ')' : astText(a, 6) + exp;
+                // [EN] sin²(x) tylko przy wykładniku-cyfrze; cos(x)^(1/x²), nie cos^(1/x²)(x)
+                return a.k === 'fn' && exp.charAt(0) !== '^' ? fnName(a) + exp + '(' + astText(a.a) + ')' : astText(a, 6) + exp;
             }
         }
         throw new NotSupported();
@@ -2381,7 +2382,8 @@
     // Gdy różnią się czymś więcej niż kolejnością wyrazów — krok pośredni, żeby kolejne kroki pasowały do poprzednich.
     function sameButOrder(a, b) {
         // [EN] bez spacji, „+”, „·”; n^(3/2) = n√n — to ten sam zapis, tylko inaczej ułożony
-        var norm = function (x) { return x.replace(/([a-z])\^\(3\/2\)/g, '$1√$1').replace(/[\s+·]/g, '').split('').sort().join(''); };
+        // [EN] (cos(x))^… = cos(x)^…: nawias wokół samej funkcji niczego nie zmienia
+        var norm = function (x) { return x.replace(/([a-z])\^\(3\/2\)/g, '$1√$1').replace(/\(([a-z]+\([^()]*\))\)/g, '$1').replace(/[\s+·]/g, '').split('').sort().join(''); };
         return norm(a) === norm(b);
     }
     // [EN] nazwa z tego, co naprawdę się zmieniło (liczone w punkcie próbnym), a nie zgadywana z wyglądu zapisu

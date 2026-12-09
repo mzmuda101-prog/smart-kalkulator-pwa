@@ -15,7 +15,7 @@
         div = K.div, isZero = K.isZero, isInt = K.isInt, eq = K.eq, toNum = K.toNum, powR = K.powR,
         gcd = K.gcd, sup = K.sup, fmt = K.fmt, NotSupported = K.NotSupported;
     var MAX_DEPTH = 7, MAX_EXPAND = 8;
-    var FN_SHOW = { tan: 'tg', cot: 'ctg', atan: 'arctg', asin: 'arcsin', acos: 'arccos' };
+    var FN_SHOW = { tan: 'tg', cot: 'ctg', atan: 'arctg', asin: 'arcsin', acos: 'arccos', tanh: 'tgh' };
     var _var = 'x'; // [EN] zmienna bieżącego zadania: układa wyrazy malejąco po jej potędze
 
     // ── Budowanie wyrażeń ────────────────────────────────────
@@ -108,8 +108,8 @@
             return atomExpr({ k: 'fn', f: 'logb', base: base, a: a });
         }
         if (!a.length) {
-            if (f === 'sin' || f === 'tan' || f === 'atan' || f === 'asin') return [];
-            if (f === 'cos') return num(ONE);
+            if (f === 'sin' || f === 'tan' || f === 'atan' || f === 'asin' || f === 'sinh' || f === 'tanh') return [];
+            if (f === 'cos' || f === 'cosh') return num(ONE);
         }
         if ((f === 'ln' || f === 'lnabs') && isNumber(a) && eq(numberOf(a), ONE)) return [];
         if (f === 'ln' && a.length === 1 && a[0].fs.length === 1 && a[0].fs[0].b.k === 'const' && a[0].fs[0].b.v === 'e' && eq(a[0].fs[0].e, ONE) && eq(a[0].c, ONE)) return num(ONE);
@@ -359,6 +359,9 @@
                     case 'asin': return Math.asin(u);
                     case 'acos': return Math.acos(u);
                     case 'atan': return Math.atan(u);
+                    case 'sinh': return Math.sinh(u);
+                    case 'cosh': return Math.cosh(u);
+                    case 'tanh': return Math.tanh(u);
                 }
         }
         return NaN;
@@ -538,7 +541,11 @@
         }
         if (a.k === 'sum') return dExpr(a.s, v, log);
         if (a.k === 'exp') {
-            if (hasVar(a.b, v)) throw new NotSupported();
+            if (hasVar(a.b, v)) { // [EN] x^x: podstawa i wykładnik zmienne → u^w = e^(w · ln u), dalej pochodna złożona
+                var selfW = atomExpr(a), lnW = cMul(a.x, cFn('ln', a.b));
+                line(log, 'Zapisuję potęgę przez e', show(selfW) + ' = e^(' + show(lnW) + ')', 'potega-przez-e');
+                return chain(selfW, lnW, v, log, 'e^(' + show(lnW) + ')', null);
+            }
             var self = atomExpr(a);
             var outerE = isEuler(a.b) ? self : cMul(self, cFn('ln', a.b));
             return chain(outerE, a.x, v, log, show(self), function (L) {
@@ -567,6 +574,9 @@
             case 'asin': return cPow(cSub(num(ONE), cPow(u, R(2))), R(-1, 2));
             case 'acos': return cNeg(cPow(cSub(num(ONE), cPow(u, R(2))), R(-1, 2)));
             case 'atan': return cPow(cAdd(num(ONE), cPow(u, R(2))), minus1);
+            case 'sinh': return cFn('cosh', u);
+            case 'cosh': return cFn('sinh', u);
+            case 'tanh': return cPow(cFn('cosh', u), R(-2));
         }
         throw new NotSupported();
     }
@@ -891,7 +901,7 @@
     // ── Polecenia ────────────────────────────────────────────
     // [EN] słowo spoza nazw funkcji („cząstkowa”, „druga” przed v1.08.05) to nie iloczyn liter — inaczej wychodził wynik z bzdurą (2a²ckostwxyz)
     // shortcut: sinh/cosh/tanh poza listą — silnik pochodnych ich nie zna (tanh czytał jako tan·h); dopisać razem z regułami
-    var KNOWN_WORDS = /^(?:sin|cos|tg|tan|ctg|cot|sec|csc|cosec|arcsin|arccos|arctg|arctan|arcctg|asin|acos|atan|ln|log|exp|sqrt|abs|pi|dx|dt|du|dy)$/;
+    var KNOWN_WORDS = /^(?:sin|cos|tg|tan|ctg|cot|sec|csc|cosec|arcsin|arccos|arctg|arctan|arcctg|asin|acos|atan|sinh|cosh|tanh|tgh|ln|log|exp|sqrt|abs|pi|dx|dt|du|dy)$/;
     function strayWord(src) {
         return (String(src).match(/[a-z]{3,}/g) || []).some(function (w) { return !KNOWN_WORDS.test(w); });
     }

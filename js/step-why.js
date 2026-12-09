@@ -81,6 +81,7 @@
             ? 'Zmieniam znak na górze i na dole, bo zaraz pomnożę przez sprzężenie: $(a-b)(a+b)=a^{2}-b^{2}$. Dwa minusy się znoszą.'
             : 'Zmieniam znak na górze i na dole. Dwa minusy się znoszą, więc ułamek ma tę samą wartość.'],
         [/^Przenoszę minus do (mianownika|licznika)$/, 'Minus sprzed ułamka chowam w jednej jego części, żeby dalej liczyć bez minusa z przodu.'],
+        [/^Zapisuję potęgę przez e$/, 'Zmienna stoi i w podstawie, i w wykładniku. Po zapisie $u^{w}=e^{w\\ln u}$ zostaje $e$ do potęgi, a to liczymy jak funkcję złożoną.'],
         [/^Zapisuję to samo inaczej$/, 'Zapisuję ułamek w postaci, od której liczą kolejne kroki. Wartość się nie zmienia.'],
         [/^Każda potęga dąży do e$/, 'Każda potęga ma postać $\\left(1+\\frac{x}{n}\\right)^{n}$, a taka dąży do $e^{x}$ ([[e|liczba e]]). Liczymy więc licznik i mianownik osobno.'],
         [/^Dzielę potęgi o tej samej podstawie$/, 'Przy dzieleniu potęg o tej samej podstawie odejmujemy wykładniki: $\\frac{e^{a}}{e^{b}}=e^{a-b}$.'],

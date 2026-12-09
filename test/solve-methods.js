@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 165;
+const MIN_NATYWNE = 202;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
@@ -80,7 +80,8 @@ for (const q of queries) {
     for (const sp of nat.sposoby) {
         const kroki = allSteps(sp.elementy);
         const last = M.flattenVariant(sp.elementy).slice(-1)[0];
-        check(!!last && close(T.evalTree(last.po.drzewo, {}), r.value), q + ' [' + sp.nazwa + ']: wynik ' + (last && T.treeText(last.po.drzewo)) + ' ≠ ' + r.value);
+        const dne = !!last && T.isDNE(last.po.drzewo) && r.value == null && /nie istnieje/.test(r.text); // biegun: strony dają co innego
+        check(!!last && (dne || close(T.evalTree(last.po.drzewo, {}), r.value)), q + ' [' + sp.nazwa + ']: wynik ' + (last && T.treeText(last.po.drzewo)) + ' ≠ ' + r.value);
         let liczby = 0;
         for (const k of kroki) {
             if (k.relacja === '=' && !k.stwierdzenie) check(!!k.przed, q + ' [' + sp.nazwa + '] „' + k.co + '”: „=” bez przed');

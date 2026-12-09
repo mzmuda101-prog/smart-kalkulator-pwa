@@ -12,6 +12,11 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] etap C1: 0 · ∞, potęga przez e, de l'Hospital z funkcjami, znane granice natywnie, biegun, ∞ − ∞ wielomianu, hiperboliczne
+    'lim x→∞ x*e^(-x)', 'lim x→0+ x*ln(x)', 'lim x→0+ x^x', 'lim x→∞ x^(1/x)', 'lim x→0 (1+x)^(1/x)', 'lim x→0 (1+sin(x))^(1/x)', 'lim x→0 cos(x)^(1/x^2)',
+    'lim x→∞ x^2/e^x', 'lim x→∞ ln(x)/x', 'lim n→∞ n^2/e^n', 'lim x→0 (x-sin(x))/x^3', 'lim x→0 (1-cos(x))/x^2', 'lim x→0 sin(x)/x', 'lim x→0 sin(5x)/sin(2x)',
+    'lim x→2 1/(x-2)', 'lim x→2+ 1/(x-2)', 'lim x→2- 1/(x-2)', 'lim x→1 1/(x-1)^2', 'lim x→∞ (x^2 - x)', 'lim x→∞ (x^3+1)/(x-2)',
+    'pochodna sinh(x)', 'pochodna cosh(3x)', 'pochodna tgh(2x)', 'pochodna x*sinh(x)', 'pochodna x^x', 'pochodna x^sin(x)',
     // [EN] etap B v1.08.30: zbiór wartości, asymptoty, monotoniczność i ekstrema, √3 sin = cos, dopiski dziedziny/parzystości/odwrotnej
     'zbiór wartości x^2-4x+3', 'zbiór wartości -2x^2+4x', 'zbiór wartości sin(x)+2', 'zbiór wartości 3sin(2x)+1', 'zbiór wartości -2cos(x)+1', 'zbiór wartości sqrt(x-1)+2', 'zbiór wartości e^x-3', 'zbiór wartości |x|-4', 'zbiór wartości 2x+1',
     'asymptoty (x^2+1)/(x-1)', 'asymptoty 1/x', 'asymptoty (2x+1)/(x-3)', 'asymptoty (x^2-1)/(x-1)', 'asymptoty x/(x^2-4)', 'asymptoty 1/(x^2+1)',
