@@ -88,14 +88,22 @@
             return type + ':' + counts[type];
         }
 
+        function pushSpace(arr, str, keyPrefix) {
+            for (var si = 0; si < str.length; si++) {
+                var sc = str.charAt(si);
+                var st = sc === '\u00a0' ? 'group' : 'space';
+                arr.push({ type: st, value: sc, key: keyOf(keyPrefix) });
+            }
+        }
+
         var pre = [];
         for (var i = 0; i < preRaw.length; i++) {
             var ch = preRaw.charAt(i);
-            var pType = /\s/.test(ch) ? 'literal' : 'prefix';
-            pre.push({ type: pType, value: ch, key: keyOf(pType) });
+            if (/\s/.test(ch)) pushSpace(pre, ch, 'presep');
+            else pre.push({ type: 'prefix', value: ch, key: keyOf('prefix') });
         }
         if (sign) pre.push({ type: 'sign', value: sign, key: keyOf('sign') });
-        if (signGap) pre.push({ type: 'literal', value: signGap, key: keyOf('literal') });
+        if (signGap) pushSpace(pre, signGap, 'presep');
         if (coefRaw) {
             for (var ci = 0; ci < coefRaw.length; ci++) {
                 pre.push({ type: 'coef', value: coefRaw.charAt(ci), key: 'coef:' + (coefRaw.length - 1 - ci) });
@@ -126,7 +134,14 @@
 
         var post = [];
         if (sciBase) {
-            post.push({ type: 'literal', value: sciBase, key: keyOf('scibase') });
+            // [EN] Spacje wokół „·” jako osobne części group/space — ta sama szerokość co w zwykłym tekście i w _measureCalcResultWidth
+            var sciToks = sciBase.split(/(\s+)/);
+            for (var stI = 0; stI < sciToks.length; stI++) {
+                var tok = sciToks[stI];
+                if (!tok) continue;
+                if (/^\s+$/.test(tok)) pushSpace(post, tok, 'postsep');
+                else post.push({ type: 'literal', value: tok, key: keyOf('scibase') });
+            }
             for (var se = 0; se < sciExp.length; se++) {
                 post.push({ type: 'suffix', value: sciExp.charAt(se), key: 'sciexp:' + se });
             }
@@ -134,7 +149,7 @@
         if (postRaw) {
             var spMatch = /^([\s\u00a0\u202f]+)(.*)$/.exec(postRaw);
             if (spMatch) {
-                post.push({ type: 'literal', value: spMatch[1], key: keyOf('literal') });
+                pushSpace(post, spMatch[1], 'postsep');
                 if (spMatch[2]) post.push({ type: 'suffix', value: spMatch[2], key: keyOf('suffix') });
             } else {
                 post.push({ type: 'suffix', value: postRaw, key: keyOf('suffix') });
@@ -145,13 +160,13 @@
         var val = parseFloat(numStr);
         if (!isFinite(val)) val = 0;
         if (sciExp) {
-            // [EN] Porządek monotoniczny bez przepełnienia float (10^2080 = Infinity): trend zależy od wykładnika, potem mantysy
+            // [EN] Porządek monotoniczny bez przepełnienia float (10^2080 = Infinity): 1e16 stawia każdą notację naukową powyżej zwykłych liczb
             var expStr = '';
             for (var ei = 0; ei < sciExp.length; ei++) expStr += SUP_MAP[sciExp.charAt(ei)] || '';
             var expNum = parseInt(expStr, 10);
             if (isFinite(expNum)) {
                 var sgn = (sign === '−' || sign === '-' || val < 0) ? -1 : 1;
-                val = sgn * (expNum * 1e6 + Math.abs(val));
+                val = sgn * (expNum * 1e16 + Math.abs(val));
             }
         }
         if (radSym && val >= 0) {
@@ -168,6 +183,19 @@
             valueAsString: s,
             value: val
         };
+    }
+
+    /**
+     * [EN] Rodzaj zapisu wyniku: 'radical' (√), 'sci' (· 10ⁿ) albo 'plain'.
+     *      Między różnymi rodzajami cyfry nie mają wspólnych rzędów (jedności ↔ pierwsza cyfra mantysy),
+     *      więc zamiast przelotu cyfr przez ekran robimy pionową wymianę w stylu NumberFlow.
+     * @param {any} data
+     */
+    function _formatKind(data) {
+        if (!data) return 'plain';
+        if (data.pre && data.pre.some(function (/** @type {any} */ p) { return p.type === 'radical'; })) return 'radical';
+        if (data.post && data.post.some(function (/** @type {any} */ p) { return p.key && p.key.indexOf('scibase:') === 0; })) return 'sci';
+        return 'plain';
     }
 
     /**
@@ -511,12 +539,8 @@
         if (!nf) {
             if (typeof o.beforeMutate === 'function') o.beforeMutate();
             var prevData = animate && o.prevText ? parseData(o.prevText) : null;
-            // [EN] Nie tocz z gołej liczby na pierwiastek (978 → √3) ani odwrotnie przy pierwszym montażu
-            if (prevData) {
-                var pHasRad = prevData.pre.some(function (p) { return p.type === 'radical'; });
-                var nHasRad = data.pre.some(function (p) { return p.type === 'radical'; });
-                if (pHasRad !== nHasRad) prevData = null;
-            }
+            // [EN] Nie tocz między różnymi formatami (978 ↔ √3, zwykła ↔ · 10ⁿ) przy pierwszym montażu
+            if (prevData && _formatKind(prevData) !== _formatKind(data)) prevData = null;
             el.textContent = '';
             nf = _createFlow(el);
             el.appendChild(nf);
@@ -530,14 +554,12 @@
             }
         } else {
             if (nf.textContent === data.valueAsString) return 0;
-            // [EN] Skok między liczbą a pierwiastkiem (978 ↔ √3) na żywym <number-flow>: czysta podmiana bez przelotu cyfr
-            var curRad = /[√∛∜]/.test(nf.textContent || '');
-            var nextRad = data.pre.some(function (p) { return p.type === 'radical'; });
-            if (curRad !== nextRad) animate = false;
+            // [EN] Skok między różnymi formatami (zwykła ↔ · 10ⁿ, zwykła ↔ √): pionowa wymiana w stylu NumberFlow bez przelotu cyfr
+            if (nf.data && _formatKind(nf.data) !== _formatKind(data)) data._swap = true;
         }
         var dur = applyTiming(nf, el);
         if (!createdNow && typeof o.beforeMutate === 'function') data._beforeMutate = o.beforeMutate;
-        if (nf.data) alignIntegerKeys(nf.data, data, nf);
+        if (nf.data && !data._swap) alignIntegerKeys(nf.data, data, nf);
         // [EN] Unslotted light DOM: invisible visually (shadowRoot has no <slot>),
         //      while keeping el.textContent === nextText verbatim for copy/fit/tests.
         nf.textContent = data.valueAsString;
@@ -560,6 +582,7 @@
         readMs: readMs,
         parseData: parseData,
         parseFraction: parseFraction,
+        formatKind: _formatKind,
         alignIntegerKeys: alignIntegerKeys,
         applyTiming: applyTiming,
         captureSiblings: captureSiblings,

@@ -55,6 +55,7 @@
         '.nf-strip{position:absolute;top:calc(50% - 0.775em);left:0;right:0;text-align:center;line-height:1.55;white-space:pre;pointer-events:none}',
         '.nf-sym{white-space:pre;line-height:1}',
         '.nf-exit{position:absolute;pointer-events:none;z-index:-1}',
+        '.nf-swap-exit{position:absolute;left:0;top:0;display:inline-flex;align-items:baseline;pointer-events:none;z-index:-1;white-space:nowrap}',
         // [EN] Stała promocja warstw GPU dla #calcResult/#npTotalVal (.nf-strip włącznie — rozgrzana taśma STRIP_21):
         //      zero tworzenia/niszczenia warstw CALayer i maski w klatce 0 startu bębna na iOS Safari.
         ':host([data-will-change]) .nf-clip,:host([data-will-change]) .nf-num,:host([data-will-change]) .nf-item,:host([data-will-change]) .nf-strip{will-change:transform}'
@@ -146,6 +147,10 @@
             this._entries = new Map();
             /** @type {Animation[]} */
             this._curtainAnims = [];
+            /** @type {HTMLElement | null} */
+            this._swapGhost = null;
+            /** @type {Animation[]} */
+            this._swapAnims = [];
             this._animGen = 0;
             this._animating = false;
             /** @type {ReturnType<typeof setTimeout> | null} */
@@ -313,6 +318,15 @@
             if (!keepClass && this._clipEl) this._clipEl.classList.remove('is-curtain');
         }
 
+        _clearSwap() {
+            for (var i = 0; i < this._swapAnims.length; i++) cancelAnim(this._swapAnims[i]);
+            this._swapAnims.length = 0;
+            if (this._swapGhost) {
+                if (this._swapGhost.parentNode) this._swapGhost.parentNode.removeChild(this._swapGhost);
+                this._swapGhost = null;
+            }
+        }
+
         _cancelSettle() {
             if (this._settleTimer !== null) {
                 clearTimeout(this._settleTimer);
@@ -350,6 +364,7 @@
         _finishAllAnims() {
             this._cancelSettle();
             this._clearCurtain();
+            this._clearSwap();
             if (!this._sr) return;
             var anims = typeof this._sr.getAnimations === 'function' ? this._sr.getAnimations() : [];
             for (var i = 0; i < anims.length; i++) {
@@ -362,6 +377,7 @@
         /** @param {boolean} [keepSpins] */
         _cleanupAfterAnims(keepSpins) {
             this._clearCurtain();
+            this._clearSwap();
             var keepWarm = this._isWarm();
             var toDelete = [];
             this._entries.forEach(function (entry, k) {
@@ -384,9 +400,93 @@
             for (var i = 0; i < toDelete.length; i++) this._entries.delete(toDelete[i]);
         }
 
+        /**
+         * [EN] Pionowa wymiana całego wyniku w stylu NumberFlow (np. zwykła liczba ↔ notacja naukowa · 10ⁿ, zwykła ↔ √):
+         *      stary zapis schodzi w górę/dół dokładnie z miejsca, w którym stał (0.0 px przesunięcia przed ruchem),
+         *      a nowy wjeżdża z przeciwnej strony na tej samej krzywej sprężyny — zero przelotu cyfr przez ekran.
+         * @param {any} prevData @param {any} nextData @param {boolean} animate @param {number} trend
+         */
+        _swapWhole(prevData, nextData, animate, trend) {
+            var self = this;
+            var ghost = null;
+            var oldRect = null;
+            if (animate && this._root) {
+                var oldCs = getComputedStyle(this);
+                oldRect = this._root.getBoundingClientRect();
+                ghost = /** @type {HTMLElement} */ (this._root.cloneNode(true));
+                var stale = ghost.querySelectorAll('.nf-exit,.nf-swap-exit');
+                for (var si = 0; si < stale.length; si++) stale[si].remove();
+                var curts = ghost.querySelectorAll('.is-curtain');
+                for (var ci = 0; ci < curts.length; ci++) curts[ci].classList.remove('is-curtain');
+                ghost.className = 'nf-swap-exit';
+                ghost.removeAttribute('role');
+                ghost.removeAttribute('aria-label');
+                ghost.setAttribute('aria-hidden', 'true');
+                ghost.style.fontSize = oldCs.fontSize;
+                ghost.style.letterSpacing = oldCs.letterSpacing;
+            }
+            if (typeof nextData._beforeMutate === 'function') nextData._beforeMutate();
+            this._finishAllAnims();
+            this._entries.clear();
+            var secNames = ['pre', 'integer', 'fraction', 'post'];
+            for (var s = 0; s < secNames.length; s++) {
+                var nm = secNames[s];
+                if (this._secs[nm]) this._secs[nm].textContent = '';
+                this._fillSection(nm, nextData[nm] || []);
+            }
+            if (!animate || !ghost || !oldRect || !this._root) return;
+
+            var newRect = this._root.getBoundingClientRect();
+            ghost.style.left = (oldRect.left - newRect.left).toFixed(1) + 'px';
+            ghost.style.top = (oldRect.top - newRect.top).toFixed(1) + 'px';
+            this._root.appendChild(ghost);
+            this._swapGhost = ghost;
+
+            var tCfg = this.transformTiming || { duration: 650, easing: DEFAULT_SPRING };
+            var oCfg = this.opacityTiming || { duration: Math.round((tCfg.duration || 650) * 0.5), easing: 'ease-out' };
+            var dur = tCfg.duration || 650;
+            var ease = safeEasing(tCfg.easing);
+            var opEase = safeEasing(oCfg.easing || 'ease-out');
+            var dir = trend || (Number(nextData.value || 0) >= Number(prevData.value || 0) ? 1 : -1);
+            var enterY = (dir > 0 ? '0.34em' : '-0.34em');
+            var exitY = (dir > 0 ? '-0.34em' : '0.34em');
+            var moveTiming = { duration: dur, easing: ease };
+            var moveOutTiming = { duration: dur, easing: ease, fill: /** @type {FillMode} */ ('forwards') };
+            var opOutTiming = { duration: Math.max(80, Math.round(dur * 0.42)), easing: opEase, fill: /** @type {FillMode} */ ('forwards') };
+            var opInTiming = { duration: Math.max(80, Math.round(dur * 0.48)), easing: opEase };
+
+            /** @type {Animation[]} */
+            var anims = [
+                ghost.animate([{ opacity: 1 }, { opacity: 0 }], opOutTiming),
+                ghost.animate([{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,' + exitY + ',0)' }], moveOutTiming)
+            ];
+            var targets = [this._secs.pre, this._clipEl, this._secs.post];
+            for (var ti = 0; ti < targets.length; ti++) {
+                var el = targets[ti];
+                if (!el || !el.childNodes.length) continue;
+                anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], opInTiming));
+                anims.push(el.animate([{ transform: 'translate3d(0,' + enterY + ',0)' }, { transform: 'translate3d(0,0,0)' }], moveTiming));
+            }
+            this._swapAnims = anims;
+
+            var gen = ++this._animGen;
+            if (!this._animating) {
+                this._animating = true;
+                this.dispatchEvent(new Event('animationsstart'));
+            }
+            Promise.all(anims.map(function (a) { return a.finished.catch(function () {}); })).then(function () {
+                if (gen !== self._animGen) return;
+                self._clearSwap();
+                self._animating = false;
+                self._scheduleSettle();
+                self.dispatchEvent(new Event('animationsfinish'));
+            });
+        }
+
         /** @param {any} nextData */
         _update(nextData) {
             this._cancelSettle();
+            this._clearSwap();
             var prevData = this._data;
             this._data = nextData;
             if (this._root) this._root.setAttribute('aria-label', String(nextData.valueAsString || ''));
@@ -395,6 +495,10 @@
             var trend = typeof this.trend === 'function'
                 ? this.trend(Number(prevData.value || 0), Number(nextData.value || 0))
                 : Number(this.trend || 0);
+            if (nextData._swap) {
+                this._swapWhole(prevData, nextData, animate, trend);
+                return;
+            }
 
             /** @type {Array<{ sec: string, parts: NFPart[] }>} */
             var secList = [

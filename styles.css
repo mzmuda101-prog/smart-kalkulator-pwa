@@ -1364,6 +1364,14 @@
             width: var(--calc-num-grp-sep, 0.25em);
             overflow: hidden;
         }
+        .calc-result number-flow::part(space) {
+            width: var(--calc-txt-sep, 0.26em);
+            overflow: hidden;
+        }
+        .calc-display.calc-result-wrap .calc-result number-flow::part(space) {
+            width: auto;
+            overflow: visible;
+        }
         /* [EN] v1.07.19–20: ułamek piętrowy w wyniku (−1/8, √2/2, 1 1/2) — czytelny rozmiar uczniowski, 0 px skoku ekranika */
         .nf-frac {
             display: inline-flex;

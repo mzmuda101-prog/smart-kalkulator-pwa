@@ -194,6 +194,45 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   await H.setExpression(page, '65*54^12002');
   await expect(page.locator('#calcResult')).toHaveText('Liczba za duża');
   await expect(page.locator('#calcFormula')).toBeHidden();
+
+  // 6. Regresja nagrania 2026-12-09 19:54: 52^5 ↔ 52^55 (zwykła ↔ notacja naukowa) bez ucinania 10⁹⁴, bez skoku fontu i z płynną wymianą
+  await H.setExpression(page, '654*65-52^5');
+  await expect(page.locator('#calcResult')).toContainText('380');
+  await page.waitForTimeout(550);
+  const toSciStarts = await nfAnimatedAfter(page, '#calcResult', async () => {
+    await H.setExpression(page, '654*65-52^55');
+    await page.waitForTimeout(30);
+    const early = await page.evaluate(() => {
+      const r = document.getElementById('calcResult'), row = r.closest('.calc-result-row'), nf = r.querySelector('number-flow');
+      return { fs: parseFloat(getComputedStyle(r).fontSize), nfW: nf ? nf.getBoundingClientRect().width : 0, rowW: row.getBoundingClientRect().width };
+    });
+    expect(early.nfW).toBeLessThanOrEqual(early.rowW + 1); // ⁴ w 10⁹⁴ nigdy nie jest ucięte w trakcie animacji
+    await page.waitForTimeout(480);
+    const settledFs = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize));
+    expect(Math.abs(early.fs - settledFs)).toBeLessThanOrEqual(0.6); // brak przeskoku fontu po animacji
+  });
+  await expect(page.locator('#calcResult')).toContainText('10⁹⁴');
+  expect(toSciStarts.length).toBe(1);
+  // Powrót 52^55 → 52^5: pionowa wymiana zamiast przelotu cyfry 2 i bez wystawania starych części poza wiersz
+  const backPlainStarts = await nfAnimatedAfter(page, '#calcResult', async () => {
+    await H.setExpression(page, '654*65-52^5');
+    await page.waitForTimeout(30);
+    const ov = await page.evaluate(() => {
+      const r = document.getElementById('calcResult');
+      return r.scrollWidth - r.clientWidth;
+    });
+    expect(ov).toBeLessThanOrEqual(2);
+  });
+  await expect(page.locator('#calcResult')).toContainText('380');
+  expect(backPlainStarts.length).toBe(1);
+  // Szybkie przerywanie 52^55 → 52^5 → 52^55 zostawia dokładnie właściwy tekst bez wiszących duchów
+  await H.setExpression(page, '654*65-52^55');
+  await page.waitForTimeout(70);
+  await H.setExpression(page, '654*65-52^5');
+  await page.waitForTimeout(70);
+  await H.setExpression(page, '654*65-52^55');
+  await page.waitForTimeout(550);
+  await expect(page.locator('#calcResult')).toContainText('10⁹⁴');
 });
 
 test('Kalkulator: --nf-speed proporcjonalnie skaluje czas oficjalnego NumberFlow, a reduced-motion wyłącza animację', async ({ page }, testInfo) => {

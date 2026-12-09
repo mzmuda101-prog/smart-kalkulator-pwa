@@ -117,5 +117,25 @@ assert.ok(lastStep <= prevStep + 0.00011 && lastStep <= 0.0002, `tail cliff: pre
     eq(keys('999', '1 000'), ['new', 'roll', 'roll', 'roll']);         // prawdziwa zmiana wartości: rzędy jak licznik
     eq(keys('520', '525'), ['=', '=', 'roll']);
 }
+// 2026-12-09 (nagranie 19:54): ujednolicone spacje (group/space) i formatKind (plain ↔ sci ↔ radical)
+{
+    const NF = require('../js/nf-bridge.js');
+    const sci = NF.parseData('≈\u00a0−2,399849\u00a0·\u00a010⁹⁴');
+    const plain = NF.parseData('−380\u00a0161\u00a0522');
+    const rad = NF.parseData('2√22');
+    eq(NF.formatKind(plain), 'plain');
+    eq(NF.formatKind(sci), 'sci');
+    eq(NF.formatKind(rad), 'radical');
+    assert.ok(sci.value < plain.value, 'ujemna notacja naukowa < zwykła ujemna');
+    eq(sci.pre.map((p) => [p.type, p.value]), [['prefix', '≈'], ['group', '\u00a0'], ['sign', '−']]);
+    eq(sci.post.slice(0, 4).map((p) => [p.type, p.value]), [['group', '\u00a0'], ['literal', '·'], ['group', '\u00a0'], ['literal', '10']]);
+    // spacje w pre (≈\u00a0) nie przesuwają kluczy separatorów tysięcy w części całkowitej
+    const withPre = NF.parseData('≈\u00a01\u00a0234');
+    eq(withPre.integer.filter((p) => p.type === 'group').map((p) => p.key), ['group:0']);
+    // zwykła spacja dostaje type: 'space' (::part(space) = --calc-txt-sep), \u00a0 dostaje 'group' (--calc-num-grp-sep)
+    const currSp = NF.parseData('− 7 000,00 zł');
+    eq(currSp.pre.filter((p) => p.type === 'space').length, 1);
+    eq(currSp.post[0].type, 'space');
+}
 console.log('✓ result-roll: PASS');
 process.exit(0); // _bootstrap zostawia timery aplikacji — bez tego proces wisi
