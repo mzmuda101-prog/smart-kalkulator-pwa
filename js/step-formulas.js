@@ -414,6 +414,29 @@
                 'Wzór wynika z pochodnej iloczynu: $(uv)^{\\prime}=u^{\\prime}v+uv^{\\prime}$, po scałkowaniu obu stron.',
             ],
         },
+        'calka-cykliczna': {
+            name: 'Całka, która wraca (cykliczna)',
+            tex: 'I=\\int e^{ax}\\sin bx\\,dx=\\frac{e^{ax}\\left(a\\sin bx-b\\cos bx\\right)}{a^{2}+b^{2}}+C',
+            why: 'Po dwóch całkowaniach przez części wraca ta sama całka $I$. Zamiast liczyć dalej, traktujemy $I$ jak niewiadomą w równaniu i ją wyliczamy.',
+            level: 'Studia: analiza matematyczna',
+            more: [
+                'Pochodne $e^{ax}$, $\\sin bx$ i $\\cos bx$ nie znikają, tylko krążą: sinus przechodzi w cosinus, cosinus w minus sinus. Dlatego po dwóch krokach widać znowu $\\int e^{ax}\\sin bx\\,dx$.',
+                'Dla cosinusa: $\\int e^{ax}\\cos bx\\,dx=\\frac{e^{ax}\\left(a\\cos bx+b\\sin bx\\right)}{a^{2}+b^{2}}+C$.',
+                'Przykład: dla $a=b=1$ wychodzi $\\int e^{x}\\sin x\\,dx=\\frac{e^{x}\\left(\\sin x-\\cos x\\right)}{2}+C$.',
+                'W obu całkowaniach przez części za $dv$ bierzemy to samo, np. $e^{ax}\\,dx$. Zmiana wyboru w drugim kroku cofa pierwszy i wychodzi $I=I$.',
+            ],
+        },
+        'pole-miedzy-krzywymi': {
+            name: 'Pole między krzywymi',
+            tex: 'P=\\int_{a}^{b}\\left(f(x)-g(x)\\right)dx\\quad\\text{gdy } f(x)\\geq g(x)\\text{ na } [a,\\,b]',
+            why: 'Pole to całka z różnicy „górna funkcja minus dolna”. Granice $a$ i $b$ to punkty przecięcia wykresów, a gdy wykresy zamieniają się miejscami, liczymy każdy kawałek osobno.',
+            level: 'Liceum rozszerzone (pole pod wykresem) i studia: całka oznaczona',
+            more: [
+                'Która funkcja jest wyżej, sprawdzamy w dowolnym punkcie między dwoma punktami przecięcia, np. w środku. Między przecięciami wykresy się nie mijają, więc jeden punkt wystarczy.',
+                'Pole pod wykresem to szczególny przypadek: dolna funkcja to $g(x)=0$ (oś $x$). Tam, gdzie wykres jest pod osią, całka wychodzi ujemna, więc bierzemy minus funkcję.',
+                'Przykład: wykresy $y=x^{2}$ i $y=x$ przecinają się w $x=0$ i $x=1$. Pomiędzy nimi wyżej jest $y=x$, więc $P=\\int_{0}^{1}\\left(x-x^{2}\\right)dx=\\frac{1}{6}$.',
+            ],
+        },
         'newton-leibniz': {
             name: 'Wzór Newtona-Leibniza',
             tex: '\\int_{a}^{b}f(x)\\,dx=F(b)-F(a)',
@@ -1635,6 +1658,8 @@
         'calka-potegi': ['calki', 'st', ['całka potęgi', 'całka x do n', 'funkcja pierwotna'], 'całka x^2 od 0 do 1', '1/3', ['tablica-calek', 'pochodna-potegi', 'newton-leibniz']],
         'tablica-calek': ['calki', 'st', ['tablica całek', 'całki elementarne', 'funkcja pierwotna'], 'całka sin(x) od 0 do π', '2', ['calka-potegi', 'tablica-pochodnych', 'przez-czesci']],
         'calka-arctg': ['calki', 'st', ['arcus tangens', 'arctg', 'całka wymierna'], 'całka 1/(x^2+4)', 'arctg(x/2)/2 + C', ['tablica-calek']],
+        'calka-cykliczna': ['calki', 'st', ['całka cykliczna', 'e do x razy sinus', 'dwa razy przez części', 'całka wraca'], 'całka e^x*sin(x)', 'e^x · sin(x)/2 − e^x · cos(x)/2 + C', ['przez-czesci', 'tablica-calek']],
+        'pole-miedzy-krzywymi': ['calki', 'lr', ['pole między krzywymi', 'pole pod wykresem', 'pole obszaru', 'punkty przecięcia', 'całka oznaczona'], 'pole między x^2 i x', '1/6', ['newton-leibniz', 'calka-potegi']],
         'przez-czesci': ['calki', 'st', ['całkowanie przez części', 'całka iloczynu'], 'całka x*sin(x)', 'sin(x) − x · cos(x) + C', ['pochodna-iloczynu', 'tablica-calek']],
         'newton-leibniz': ['calki', 'st', ['całka oznaczona', 'Newton-Leibniz', 'pole pod wykresem', 'granice całkowania'], 'całka 1/x od 1 do e', '1', ['calka-potegi', 'tablica-calek']],
         'sin-kwadrat': ['trygonometria', 'lr', ['sinus do kwadratu', 'cosinus podwojonego kąta', 'tożsamości trygonometryczne'], 'całka sin(x)^2', 'x/2 − sin(2x)/4 + C', ['cos-kwadrat', 'tg-kwadrat']],
@@ -1822,6 +1847,16 @@
             prościej: 'Patrzymy osobno na liczby trochę mniejsze i trochę większe od punktu. Gdy mianownik jest bliski 0, jego znak decyduje, czy ułamek ucieka do $+\\infty$, czy do $-\\infty$.',
             kiedyWolno: 'Granica istnieje tylko wtedy, gdy granica lewostronna i prawostronna są równe.',
             pytania: [['Czemu z dwóch stron wychodzi co innego?', 'Mianownik zmienia znak w tym punkcie: z jednej strony jest małą liczbą ujemną, z drugiej małą dodatnią. Dzielenie przez nie daje ogromne liczby o przeciwnych znakach.']],
+        },
+        'pole-miedzy-krzywymi': {
+            prościej: 'Pole to całka z różnicy „wyższa funkcja minus niższa”, liczona od jednego punktu przecięcia do następnego.',
+            kiedyWolno: 'Na przedziale, na którym jedna funkcja cały czas jest nad drugą. Gdy się zamieniają, dzielimy na kawałki.',
+            pytania: [['Czemu sprawdzamy tylko jeden punkt?', 'Między dwoma kolejnymi punktami przecięcia wykresy się nie spotykają, więc ta sama funkcja jest wyżej w całym kawałku.']],
+        },
+        'calka-cykliczna': {
+            prościej: 'Liczymy dwa razy przez części i wraca ta sama całka. Wtedy mamy równanie, w którym niewiadomą jest ta całka.',
+            kiedyWolno: 'Gdy pod całką jest $e^{ax}$ razy $\\sin bx$ albo $\\cos bx$ (albo inne funkcje, których pochodne krążą).',
+            pytania: [['Czemu wolno przenieść I na drugą stronę?', 'Bo $I$ to konkretna funkcja (z dokładnością do stałej), więc z równaniem robimy to samo co z każdym innym: odejmujemy i dzielimy obie strony.']],
         },
         lhospital: {
             prościej: 'Gdy ułamek daje $\\frac{0}{0}$ albo $\\frac{\\infty}{\\infty}$, wolno osobno policzyć pochodną licznika i pochodną mianownika. Nowy ułamek ma tę samą granicę.',
@@ -2216,7 +2251,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
+        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

@@ -258,7 +258,11 @@
             { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
 
             { label: '∫', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },
-            { label: '∫ₐᵇ', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b' },
+            {
+                label: '∫ₐᵇ', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b',
+                alts: [{ label: 'pole między', hint: 'pole', tpl: 'pole między □ i □', fresh: true, aria: 'pole między wykresami dwóch funkcji' },
+                    { label: 'pole pod', tpl: 'pole pod □ od □ do □', fresh: true, aria: 'pole pod wykresem od a do b' }],
+            },
             { label: 'dx', ins: ' dx', cls: 'word', aria: 'd x na końcu całki' },
             {
                 label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma',

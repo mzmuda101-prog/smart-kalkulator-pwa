@@ -231,6 +231,8 @@
                     { syntax: 'pochodna funkcji po t', command: 'pochodna a * t^2 po t', yields: 'f′(t) = 2at', description: 'inne litery to stałe' },
                     { syntax: 'pochodna potęgi f^g', syntaxAlt: ['x^x', 'sinh, cosh, tgh'], command: 'pochodna x^x', yields: 'f′(x) = x^x · (ln(x) + 1)', description: 'zapis przez e: xˣ = e^(x · ln x); też sinh, cosh, tgh' },
                     { syntax: 'całka funkcji', syntaxAlt: ['całka z …', 'integral of'], command: 'całka x * e^x', yields: 'x · e^x − e^x + C', description: 'podstawienie, przez części, ułamki proste' },
+                    { syntax: 'całka e^x · sin x', syntaxAlt: ['e^x*cos(x)', 'całka cykliczna'], command: 'całka e^x*sin(x)', yields: 'e^x · sin(x)/2 − e^x · cos(x)/2 + C', description: 'dwa razy przez części i równanie z I; też gotowy wzór' },
+                    { syntax: 'pole między wykresami', syntaxAlt: ['pole między y=… a y=…', 'pole pod … od a do b'], command: 'pole między x^2 i x', yields: '1/6', description: 'punkty przecięcia, która wyżej, całka z różnicy' },
                     { syntax: 'całka funkcji od a do b', syntaxAlt: 'integral … from a to b', command: 'całka x^2 od 0 do 1', yields: '1/3', description: 'całka oznaczona' },
                     { syntax: 'granica … przy x → a', syntaxAlt: ['lim x→a …', 'limit … as x->a'], featured: true, command: 'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', yields: '1/7', description: 'rozkład na czynniki, sprzężenie, de l\'Hospital' },
                     { syntax: 'granica ciągu', syntaxAlt: ['lim n→∞ …', 'n→inf'], command: 'lim n→∞ (n/(n+3))^(2n)', yields: '1/e⁶', description: 'najwyższa potęga, liczba e, [1^∞]' },

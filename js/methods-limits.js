@@ -416,7 +416,7 @@
         const L = ratLimit(F.P, F.Q, x);
         if (!L) return null;
         x.L = L;
-        if (L.inf && !(tree.k === 'div' && atInf)) return null; // ∞ tylko w ∞/∞ (najwyższa potęga); ∞ − ∞ z wynikiem ∞ — później
+        if (L.inf && !atInf) return null; // ∞ w punkcie to biegun (osobny sposób); przy ±∞ kończy „Najwyższa potęga”
         if (tree.k === 'div') {
             const num = sideOf(tree.a, v), den = sideOf(tree.b, v);
             if (!num || !den) return null;
@@ -2478,13 +2478,14 @@
     function analyzePole(task) {
         const x = headOf(task, true);
         if (!x || x.atInf) return null;
+        // [0/0] ze skróceniem do [c/0] liczy stary silnik („Rozkład na czynniki” z rozkładem i stronami) — tu tylko c/0 od razu
         const t = T(), c = C(), F0 = t.ratOf(x.tree, x.v);
         if (!F0 || t.deg(F0.Q) < 1 || c.isZero(t.pAt(F0.P, x.a))) return null;
         const [m, Q1] = t.pMult(F0.Q, x.a);
         if (!m) return null;
         const sP = sgn(t.pAt(F0.P, x.a)), sQ = sgn(t.pAt(Q1, x.a));
         const right = sP * sQ, left = right * (m % 2 ? -1 : 1);
-        return Object.assign(x, { m, P: F0.P, Q: F0.Q, sP, sQ, right, left });
+        return Object.assign(x, { m, P: F0.P, sP, sQ, right, left });
     }
     REG().register({
         id: 'n-granice-jednostronne', nazwa: 'Granice jednostronne', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],

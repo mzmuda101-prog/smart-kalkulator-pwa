@@ -79,6 +79,10 @@
             case 'asin': return u.asin();
             case 'acos': return u.acos();
             case 'atan': return u.atan();
+            // [EN] ogromny argument: decimal.js wisi jak przy sin — wynik znamy (±∞, ±1)
+            case 'sinh': return u.abs().gt(1e4) ? new D(u.isNeg() ? -Infinity : Infinity) : u.sinh();
+            case 'cosh': return u.abs().gt(1e4) ? new D(Infinity) : u.cosh();
+            case 'tanh': return u.abs().gt(1e4) ? new D(u.isNeg() ? -1 : 1) : u.tanh();
         }
         return new D(NaN);
     }

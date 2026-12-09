@@ -62,6 +62,7 @@
     "Wniosek o zbieżności"
   ],
   "^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$ → podstawienie-w-calce": [
+    "Podstawienie: v = #v",
     "Podstawienie: v = #v + #",
     "Podstawienie: v = v²",
     "Wracam do zmiennej v"

@@ -17517,6 +17517,13 @@
                 { expr: 'lim x→∞ x^2/e^x', value: 0, tol: 1e-12 },
                 { expr: 'lim x→0 (x-sin(x))/x^3', value: 1 / 6, tol: 1e-9 },
                 { expr: 'lim x→0 sin(5x)/sin(2x)', value: 2.5, tol: 1e-9 },
+                // etap C2: pole między krzywymi i pod wykresem, biegun po skróceniu, sinh w granicy
+                { expr: 'pole między x^2 i x', value: 1 / 6, tol: 1e-12 },
+                { expr: 'pole między x^3 i x', value: 0.5, tol: 1e-12 },        // dwa kawałki, wykresy zamieniają się miejscami
+                { expr: 'pole pod x^2-1 od 0 do 2', value: 2, tol: 1e-12 },    // część pod osią liczona z minusem
+                { expr: 'pole pod sin(x) od 0 do pi', value: 2, tol: 1e-9 },
+                { expr: 'lim x→0 sinh(x)/x', value: 1, tol: 1e-12 },
+                { expr: 'całka e^x*sin(x) od 0 do pi', value: (Math.exp(Math.PI) + 1) / 2, tol: 1e-9 }, // całka cykliczna
                 { expr: 'uprość √8', value: 2 * Math.SQRT2, tol: 1e-9 },
                 // podręcznik: przykłady „Spróbuj” z liczbą w wyniku (js/step-formulas.js)
                 { expr: 'kroki 20% z 150', value: 30 },

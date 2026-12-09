@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
+        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);
@@ -269,7 +269,7 @@
         [/^Liczę jedno rozwiązanie$/, 'Tu $\\Delta=0$, więc zostaje tylko $-b$ podzielone przez $2a$.'],
         [/^Delta ujemna: ten czynnik/, 'Pierwiastka z liczby ujemnej nie ma, więc ten czynnik nigdy nie jest zerem. Rozwiązania z pozostałych czynników zostają.'],
         [/^Delta ujemna/, 'Delta jest ujemna, a pierwiastka z liczby ujemnej nie ma, więc równanie nie ma rozwiązań.'],
-        [/^Szukam miejsc zerowych$/, (_s, title) => title === 'Nierówność'
+        [/^Szukam miejsc zerowych$/, (_s, title) => title === 'Nierówność' || title === 'Pole'
             ? 'Miejsca zerowe dzielą oś na części, w których wyrażenie nie zmienia znaku.'
             : 'Miejsca zerowe to liczby, dla których wyrażenie jest zerem. Z nich zbudujemy nawiasy.'],
         [/^Brak miejsc zerowych$/, 'Wyrażenie nigdy nie jest zerem, więc wykres nie przecina osi.'],
@@ -504,13 +504,26 @@
         [/^Składam całość$/, 'Zbieram nawiasy z poprzednich kroków w jeden iloczyn: to rozkład całego wyrażenia.'],
         [/^Składam wynik$/, 'Wstawiam policzone części do wzoru i zapisuję całość.'],
         // ── całki ──
-        [/^Całka sumy/, 'Całkę sumy liczymy jako sumę całek każdego składnika.'],
+        [/^Całka sumy/, 'Każdy wyraz osobno ma swój gotowy wzór, a razem nie. Rozdzielam więc wyrazy i liczę je po kolei.'],
         [/^Stałą wyłączam przed całkę$/, 'Czynnik liczbowy odsuwam na bok, a całkuję samo wyrażenie z $x$.'],
         [/^Mnożę przez wyłączoną stałą$/, 'Na końcu mnożę wynik przez liczbę, którą wcześniej wyłączyłem przed całkę.'],
         [/^Całkuję stałą$/, 'Całka z liczby $k$ to $k\\cdot x$, bo $(k\\cdot x)^{\\prime}=k$.'],
-        [/^Całkuję przez części$/, (s) => /^(ln|log|arctg|arcsin)/.test(s.partsU || '')
+        [/^Całkuję przez części$/, (s, _t, c) => c.next && c.next.label === 'Całkuję przez części drugi raz'
+            ? 'Pochodne $e^{ax}$ i sinusa nie upraszczają się, tylko krążą. Liczymy przez części dwa razy, aż wróci ta sama całka.'
+            : /^(ln|log|arctg|arcsin)/.test(s.partsU || '')
             ? 'Za $u$ biorę logarytm albo funkcję odwrotną: jej całki nie znam, a pochodna jest prostym ułamkiem.'
             : 'Za $u$ biorę wielomian, bo po zróżniczkowaniu jego potęga maleje. Druga część łatwo się całkuje i nie robi się trudniejsza.'],
+        // [EN] C2: całka cykliczna i pole
+        [/^Całkuję przez części drugi raz$/, 'Za $u$ znów biorę funkcję trygonometryczną, a za $dv$ to samo $e^{ax}\\,dx$. Wtedy po prawej pojawia się wyjściowa całka.'],
+        [/^Wstawiam i dostaję równanie z całką$/, 'Drugą całkę zastępuję tym, co właśnie wyszło. Po prawej stronie znów stoi wyjściowa całka, więc traktuję ją jak niewiadomą w równaniu.'],
+        [/^Przenoszę całkę na lewą stronę$/, 'Obie kopie całki zbieram po lewej, tak jak niewiadomą w równaniu. Przeniesiony wyraz zmienia znak.'],
+        [/^Dzielę przez /, 'Dzielę obie strony przez liczbę stojącą przy całce, żeby została sama całka.'],
+        [/^Korzystam z gotowego wzoru$/, 'Wzór jest wynikiem tego samego rachunku co dwa razy przez części, tylko dla dowolnych $a$ i $b$. Wystarczy wstawić liczby.'],
+        [/^Szukam punktów przecięcia$/, 'Pole ograniczają punkty, w których wykresy się spotykają. Przyrównuję funkcje do siebie i rozwiązuję równanie.'],
+        [/^Sprawdzam, która funkcja jest wyżej/, 'Między dwoma punktami przecięcia wykresy się nie mijają, więc wystarczy jeden punkt, np. środek. Całkuję „wyższa minus niższa”, żeby pole wyszło dodatnie.'],
+        [/^Wykres jest pod osią/, 'Pod osią całka z funkcji wychodzi ujemna, a pole jest zawsze dodatnie. Dlatego całkuję minus funkcję.'],
+        [/^Liczę całkę/, 'Pole kawałka to całka oznaczona: funkcja pierwotna w górnej granicy minus w dolnej.'],
+        [/^Dodaję pola kawałków$/, 'Całe pole to suma pól wszystkich kawałków, każdy policzony jako liczba dodatnia.'],
         [/^Podstawiam do wzoru$/, 'Wstawiamy $u$, $v$ i $du$ do wzoru na całkowanie przez części.'],
         [/^Podstawienie: /, 'Zastępujemy wnętrze jedną literą, żeby całka wyglądała jak wzór z tablicy.'],
         [/^Wracam do zmiennej /, 'Na końcu zamieniamy literę pomocniczą z powrotem na wyrażenie z początku.'],

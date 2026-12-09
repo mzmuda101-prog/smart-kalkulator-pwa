@@ -12,6 +12,10 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] etap C2: całki cykliczne, hiperboliczne, pole między krzywymi i pod wykresem, zaległe granice z C1
+    'całka e^x*sin(x)', 'całka e^x*cos(x)', 'całka e^(2x)*sin(3x)', 'całka 3e^(-x)*cos(2x)', 'całka sinh(x)', 'całka cosh(3x)', 'całka tgh(x)', 'całka x*cosh(x)',
+    'pole między x^2 i x', 'pole między y=x^2 a y=x', 'pole między x^3 i x', 'pole między x^2 i 2x+3', 'pole pod x^2 od 0 do 1', 'pole pod x^2-1 od 0 do 2', 'pole pod sin(x) od 0 do pi',
+    'lim n→∞ (n^3/(n+1) - n^2/2)', 'lim x→0 sinh(x)/x', 'lim x→0 (cosh(x)-1)/x^2',
     // [EN] etap C1: 0 · ∞, potęga przez e, de l'Hospital z funkcjami, znane granice natywnie, biegun, ∞ − ∞ wielomianu, hiperboliczne
     'lim x→∞ x*e^(-x)', 'lim x→0+ x*ln(x)', 'lim x→0+ x^x', 'lim x→∞ x^(1/x)', 'lim x→0 (1+x)^(1/x)', 'lim x→0 (1+sin(x))^(1/x)', 'lim x→0 cos(x)^(1/x^2)',
     'lim x→∞ x^2/e^x', 'lim x→∞ ln(x)/x', 'lim n→∞ n^2/e^n', 'lim x→0 (x-sin(x))/x^3', 'lim x→0 (1-cos(x))/x^2', 'lim x→0 sin(x)/x', 'lim x→0 sin(5x)/sin(2x)',

@@ -646,6 +646,9 @@
             var one = eq(f.e, ONE), two2 = eq(f.e, two), minus2 = eq(f.e, R(-2));
             if (a.f === 'sin' && one) res = cNeg(cFn('cos', x));
             else if (a.f === 'cos' && one) res = cFn('sin', x);
+            else if (a.f === 'sinh' && one) res = cFn('cosh', x);
+            else if (a.f === 'cosh' && one) res = cFn('sinh', x);
+            else if (a.f === 'tanh' && one) res = cFn('ln', cFn('cosh', x)); // [EN] cosh > 0, więc bez modułu
             else if (a.f === 'tan' && one) res = cNeg(cFn('lnabs', cFn('cos', x)));
             else if (a.f === 'cot' && one) res = cFn('lnabs', cFn('sin', x));
             else if (a.f === 'cos' && minus2) res = cFn('tan', x);
@@ -762,9 +765,10 @@
             var a = f.b;
             if (a.k === 'fn' && eq(f.e, ONE) && (a.f === 'ln' || a.f === 'atan' || a.f === 'asin' || a.f === 'log')) logs.push(f);
             else if (a.k === 'exp' && eq(f.e, ONE)) waves.push(f);
-            else if (a.k === 'fn' && eq(f.e, ONE) && (a.f === 'sin' || a.f === 'cos')) waves.push(f);
+            else if (a.k === 'fn' && eq(f.e, ONE) && (a.f === 'sin' || a.f === 'cos' || a.f === 'sinh' || a.f === 'cosh')) waves.push(f);
             else polys.push(f);
         });
+        if (!polys.length && !logs.length && waves.length === 2) return cyclic(waves, v, log);
         var poly = [term(ONE, polys)];
         if (!polyCoefs(poly, v)) return null;
         var u, dv;
@@ -794,6 +798,37 @@
         return out;
     }
 
+    // [EN] ∫ e^(ax) sin(bx) dx, ∫ e^(ax) cos(bx) dx: dwa razy przez części wraca ta sama całka I → równanie z I
+    function linCoef(e, v) { var c = polyCoefs(e, v); return c && c.length === 2 && isZero(c[0]) && !isZero(c[1]) ? c[1] : null; }
+    function cyclic(waves, v, log) {
+        var ex = waves.filter(function (f) { return f.b.k === 'exp'; })[0], tr = waves.filter(function (f) { return f.b.k === 'fn' && (f.b.f === 'sin' || f.b.f === 'cos'); })[0];
+        if (!ex || !tr || !isEuler(ex.b.b)) return null;
+        var a = linCoef(ex.b.x, v), b = linCoef(tr.b.a, v);
+        if (!a || !b) return null;
+        var E = atomExpr(ex.b), arg = tr.b.a, Sn = cFn('sin', arg), Cs = cFn('cos', arg), isSin = tr.b.f === 'sin';
+        var F = isSin ? Sn : Cs, G = isSin ? Cs : Sn; // F — w zadaniu, G — ta druga
+        var sF = isSin ? ONE : neg(ONE); // F′ = sF · b · G
+        var ba = div(b, a), vE = cMul(num(div(ONE, a)), E), dx = ' d' + v;
+        // [EN] całka pisana w całości (nie „I”): rysunek wzoru i SymPy czytają tylko małe litery zmiennych
+        var IG = '∫ ' + show(cMul(E, G)) + dx, IF = '∫ ' + show(cMul(E, F)) + dx, I = IF;
+        var uv1 = cMul(vE, F), k1 = mul(sF, ba); // I = uv1 − k1 · ∫ E·G
+        var uv2 = cMul(vE, G), k2 = mul(neg(sF), ba); // ∫ E·G = uv2 − k2 · I   (G′ = −sF · b · F)
+        var dF = cMul(num(mul(sF, b)), G), dG = cMul(num(mul(neg(sF), b)), F);
+        var signed = function (k, txt) { return (k.n < 0n ? ' + ' : ' − ') + (eq(k, ONE) || eq(k, neg(ONE)) ? '' : fmt(k.n < 0n ? neg(k) : k) + ' · ') + txt; };
+        line(log, 'Całkuję przez części', 'u = ' + show(F) + ', dv = ' + show(E) + dx + '\ndu = ' + show(dF) + dx + ', v = ' + show(vE)
+            + '\n' + IF + ' = ⟦' + show(uv1) + signed(k1, IG) + '⟧', 'przez-czesci', 'u = ' + show(F) + ', dv = ' + show(E) + dx);
+        line(log, 'Całkuję przez części drugi raz', 'u = ' + show(G) + ', dv = ' + show(E) + dx + '\ndu = ' + show(dG) + dx + ', v = ' + show(vE)
+            + '\n' + IG + ' = ⟦' + show(uv2) + signed(k2, I) + '⟧', 'przez-czesci', 'u = ' + show(G) + ', dv = ' + show(E) + dx);
+        // I = uv1 − k1(uv2 − k2 I) = uv1 − k1·uv2 + k1k2·I
+        var rhs = cSub(uv1, cMul(num(k1), uv2)), kk = mul(k1, k2), left = sub(ONE, kk);
+        line(log, 'Wstawiam i dostaję równanie z całką', I + ' = ' + show(uv1) + signed(k1, '(' + show(uv2) + signed(k2, I) + ')')
+            + '\n' + I + ' = ' + show(rhs) + signed(neg(kk), I), 'calka-cykliczna');
+        line(log, 'Przenoszę całkę na lewą stronę', (eq(left, ONE) ? '' : fmt(left) + ' · ') + I + ' = ' + show(rhs), 'calka-cykliczna');
+        var res = cMul(num(div(ONE, left)), rhs);
+        line(log, 'Dzielę przez ' + fmt(left), I + ' = ' + show(res), 'calka-cykliczna');
+        _cyc = { a: a, b: b, isSin: isSin, E: E, arg: arg, res: res };
+        return res;
+    }
     function overText(c, f) { // [EN] (1/2)/(x − 1), nie 1/2/(x − 1)
         return (isInt(c) ? fmt(c) : '(' + fmt(c) + ')') + '/' + paren(f);
     }
@@ -907,7 +942,7 @@
     }
     function detect(raw) {
         var d = detectRaw(raw);
-        return d && (strayWord(d.src) || d.at != null && strayWord(d.at)) ? null : d;
+        return d && (strayWord(d.src) || d.at != null && strayWord(d.at) || d.g != null && strayWord(d.g)) ? null : d;
     }
     function detectRaw(raw) {
         var s = K.fold(raw);
@@ -928,6 +963,12 @@
             var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
             return body0.trim() ? { kind: 'd', src: by ? body0.slice(0, by.index) : body0, v: by ? by[1] : null, order: order, at: at } : null;
         }
+        // [EN] C2: pole między krzywymi / pod wykresem (y = … albo f(x) = … przed wzorem wolno)
+        var Y = '(?:(?:y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\))\\s*=\\s*)?', BND = '(?:\\s+od\\s+(\\S+)\\s+do\\s+(\\S+))';
+        m = new RegExp('^(?:oblicz\\s+)?pole(?:\\s+obszaru)?\\s+(?:miedzy|pomiedzy)(?:\\s+(?:wykresami|krzywymi))?\\s+' + Y + '(.+?)\\s+(?:i|a|oraz)\\s+' + Y + '(.+?)' + BND + '?$').exec(s);
+        if (m) return { kind: 'p', src: m[1], g: m[2], from: m[3] || null, to: m[4] || null };
+        m = new RegExp('^(?:oblicz\\s+)?pole(?:\\s+obszaru)?\\s+pod(?:\\s+wykresem)?\\s+' + Y + '(.+?)' + BND + '$').exec(s);
+        if (m) return { kind: 'p', src: m[1], g: '0', from: m[2], to: m[3], under: true };
         m = /^(?:styczna|tangent)(?:\s+do)?(?:\s+wykresu)?(?:\s+funkcji)?\s+(.+?)\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\d.,/]+)$/.exec(s);
         if (m) return { kind: 't', src: m[1].replace(/^(?:y|f\s*\(\s*[a-z]\s*\))\s*=\s*/, ''), at: m[2] };
         m = /^(?:oblicz\s+)?(?:(?:calka|calke|calkuj|integral|integrate)(?:\s+(?:nieoznaczona|oznaczona))?(?:\s+of)?(?:\s+z(?=\s))?|∫)\s*(.*)$/.exec(s);
@@ -1030,8 +1071,14 @@
         }
         return value;
     }
+    var _cyc = null; // [EN] całka cykliczna w tym zadaniu → drugi sposób „Gotowy wzór”
+    function cyclicFormula(e, v, c) { // [EN] tylko gdy całka to samo e^(ax) · sin/cos(bx), bez stałej przed
+        var fn = c.isSin ? 'sin' : 'cos', ab = 'a = ' + fmt(c.a) + ', b = ' + fmt(c.b);
+        var wz = c.isSin ? 'e^(ax) · (a · sin(bx) − b · cos(bx))/(a² + b²)' : 'e^(ax) · (a · cos(bx) + b · sin(bx))/(a² + b²)';
+        return { label: 'Korzystam z gotowego wzoru', math: ab + '\n∫ e^(ax) · ' + fn + '(bx) dx = ⟦' + wz + '⟧\n' + integralText(e, v) + ' = ' + show(c.res), formula: { id: 'calka-cykliczna', here: ab } };
+    }
     function integral(e, v, d) {
-        _var = v;
+        _var = v; _cyc = null;
         // [EN] granice widać od pierwszego kroku: ∫(0→1) x² dx (rysowane jako ∫ z granicami)
         var pi = function (b) { return String(b).replace(/\bpi\b/g, 'π'); }; // [EN] π jak w dalszych krokach
         var steps = [{ label: 'Całka', math: d && d.from != null ? '∫(' + pi(d.from) + '→' + pi(d.to) + ') ' + (e.length > 1 ? '(' + show(e) + ')' : show(e)) + ' d' + v : integralText(e, v) }];
@@ -1102,7 +1149,12 @@
         if (d.from == null) {
             var text = show(F) + ' + C';
             steps.push({ label: 'Wynik', math: text });
-            return K.done('Całka', text, null, steps);
+            var out = K.done('Całka', text, null, steps);
+            if (_cyc && e.length === 1 && eq(e[0].c, ONE) && e[0].fs.length === 2) {
+                out.explain.methods = [{ label: 'Dwa razy przez części', steps: steps },
+                    { label: 'Gotowy wzór', steps: [steps[0], cyclicFormula(e, v, _cyc), steps[steps.length - 2], steps[steps.length - 1]] }];
+            }
+            return out;
         }
         var lo = boundValue(d.from), hi = boundValue(d.to);
         var atLo = {}, atHi = {};
@@ -1123,7 +1175,7 @@
         var bT = b ? fmt(b) : K.fmtApprox(evalExpr(F, atHi)), aT = (a ? fmt(a) : K.fmtApprox(evalExpr(F, atLo)));
         // [EN] odejmowanie liczby ujemnej rozpisane: 8/3 − (−1/3) = 8/3 + 1/3 (S125)
         var minusNeg = /^−/.test(aT) && !/^≈/.test(res) ? ' = ' + bT + ' + ' + aT.slice(1) : '';
-        if (minusNeg && a && b && a.d === b.d && b.d > 1n && fmt(R(b.n - a.n, b.d)) !== fmt(R(b.n - a.n)) ) minusNeg += ' = ' + (b.n - a.n) + '/' + b.d; // [EN] 8/3 + 1/3 = 9/3 = 3
+        if (minusNeg && a && b && a.d === b.d && b.d > 1n && fmt(R(b.n - a.n, b.d)) !== (b.n - a.n) + '/' + b.d) minusNeg += ' = ' + (b.n - a.n) + '/' + b.d; // [EN] 8/3 + 1/3 = 9/3 = 3
         steps.push({
             label: 'Liczę F(b) − F(a)', formula: { id: 'newton-leibniz' },
             math: 'F(' + v + ') = ' + show(F) + (vals.length ? '\n' + vals.join(',  ') : '') + '\nF(' + hi.text + ') − F(' + lo.text + ') = ⟦' + putHi + ' − ' + putLo + '⟧ = '
@@ -1142,7 +1194,98 @@
         });
         return /^−| [+−] /.test(out) ? '(' + out + ')' : out;
     }
+    // ── Pole (C2): punkty przecięcia, która funkcja wyżej, całka z (góra − dół) na każdym kawałku ──
+    function ratRoots(c) { // [EN] pierwiastki wymierne wielomianu (współczynniki od wyrazu wolnego); reszta bez pierwiastków albo null
+        var den = c.reduce(function (l, x) { return (l * x.d) / gcd(l, x.d); }, 1n), a = c.map(function (x) { return mul(x, R(den)).n; });
+        var roots = [], cur = c.slice();
+        while (cur.length > 1 && isZero(cur[0])) { roots.push(ZERO); cur.shift(); a.shift(); }
+        var divs = function (n) { n = n < 0n ? -n : n; var o = []; if (n > 1000000n) return null; for (var i = 1n; i <= n; i++) if (n % i === 0n) o.push(i); return o; };
+        var P = divs(a[0]), Q = divs(a[a.length - 1]);
+        if (!P || !Q) return null;
+        var at = function (p, x) { return p.reduceRight(function (acc, k) { return add(mul(acc, x), k); }, ZERO); };
+        var cands = [];
+        P.forEach(function (p) { Q.forEach(function (q) { cands.push(R(p, q), R(-p, q)); }); });
+        for (var i = 0; i < cands.length && cur.length > 1; i++) {
+            var r = cands[i];
+            while (cur.length > 1 && isZero(at(cur, r))) { // [EN] dzielenie przez (x − r) schematem Hornera
+                var out = [], acc = ZERO;
+                for (var j = cur.length - 1; j >= 1; j--) { acc = add(mul(acc, r), cur[j]); out.unshift(acc); }
+                cur = out; roots.push(r);
+            }
+        }
+        // [EN] zostaje stała albo trójmian bez pierwiastków; inaczej pierwiastki niewymierne — tego nie liczymy dokładnie
+        if (cur.length === 2 || cur.length > 3) return null;
+        if (cur.length === 3 && sub(mul(cur[1], cur[1]), mul(R(4), mul(cur[0], cur[2]))).n >= 0n) return null;
+        var seen = {};
+        return roots.filter(function (r) { var k = fmt(r); if (seen[k]) return false; seen[k] = 1; return true; }).sort(function (x, y) { return toNum(x) - toNum(y); });
+    }
+    function area(d) {
+        var f = fromAst(K.parse(d.src)), g = fromAst(K.parse(d.g)), v = pickVar(cAdd(f, g), d.v);
+        _var = v;
+        var h = expandExpr(cSub(f, g)), c = polyCoefs(h, v), steps = [], name = function (e) { return show(e); };
+        steps.push({ label: d.under ? 'Pole pod wykresem' : 'Pole między wykresami', math: d.under ? 'y = ' + name(f) + ',  od ' + d.from + ' do ' + d.to : 'y = ' + name(f) + ',  y = ' + name(g) + (d.from != null ? ',  od ' + d.from + ' do ' + d.to : '') });
+        var lo = d.from != null ? boundValue(d.from) : null, hi = d.to != null ? boundValue(d.to) : null;
+        if (lo && hi && !(lo.value < hi.value)) throw new NotSupported();
+        var pts;
+        if (c) {
+            var rs = ratRoots(c);
+            if (!rs) throw new NotSupported();
+            if (!d.under) {
+                var eqT = name(f) + ' = ' + name(g) + (d.g === '0' ? '' : '\n' + show(h) + ' = 0');
+                line(steps, 'Szukam punktów przecięcia', eqT + '\n' + (rs.length ? rs.map(function (r, i) { return v + (rs.length > 1 ? K.sub_(String(i + 1)) : '') + ' = ' + fmt(r); }).join(', ') : 'brak rozwiązań'), 'pole-miedzy-krzywymi');
+            } else if (rs.some(function (r) { return toNum(r) > lo.value && toNum(r) < hi.value; })) {
+                line(steps, 'Szukam miejsc zerowych', name(f) + ' = 0\n' + rs.map(function (r) { return v + ' = ' + fmt(r); }).join(', '), 'pole-miedzy-krzywymi');
+            }
+            pts = rs.map(function (r) { return { text: fmt(r), value: toNum(r), r: r }; });
+        } else {
+            // [EN] funkcja nie wielomianowa: tylko gdy na całym przedziale nie zmienia znaku (bez dokładnych punktów przecięcia)
+            if (!lo || !hi) throw new NotSupported();
+            var sg = 0;
+            for (var k = 1; k < 200; k++) {
+                var y = evalExpr(h, (function (o) { o[v] = lo.value + (hi.value - lo.value) * k / 200; return o; })({}));
+                if (!isFinite(y)) throw new NotSupported();
+                var sy = y > 1e-12 ? 1 : y < -1e-12 ? -1 : 0;
+                if (sy && sg && sy !== sg) throw new NotSupported();
+                if (sy) sg = sy;
+            }
+            pts = [];
+        }
+        var ratOfB = function (b) { return isNumber(b.e) ? numberOf(b.e) : null; };
+        if (lo) pts = [{ text: lo.text, value: lo.value, r: ratOfB(lo) }].concat(pts.filter(function (p) { return p.value > lo.value + 1e-12 && p.value < hi.value - 1e-12; }), [{ text: hi.text, value: hi.value, r: ratOfB(hi) }]);
+        if (pts.length < 2) throw new NotSupported();
+        var total = ZERO, exact = true, approx = 0, parts = [];
+        for (var i = 0; i + 1 < pts.length; i++) {
+            var a = pts[i], b = pts[i + 1], mid = (a.value + b.value) / 2, env = {};
+            env[v] = mid;
+            var up = evalExpr(h, env) >= 0, top = up ? f : g, bot = up ? g : f;
+            var diff = expandExpr(cSub(top, bot));
+            if (!d.under) {
+                // [EN] punkt próbny: środek kawałka; wartości dokładne, gdy się da (rysunek i SymPy czytają „x = …” jako wstawienie)
+                var mR = a.r && b.r ? div(add(a.r, b.r), R(2)) : null, at = function (e) { var x = mR && exactAt(e, v, num(mR)); return x ? ' = ' + fmt(x) : ' ≈ ' + fmtNum(evalExpr(e, env)); };
+                var put = function (e) { return isNumber(e) || name(e) === v ? '' : '  ' + name(e) + at(e); }; // [EN] y = x: wartość już stoi w „x = …”
+                var dTxt = paren(top) + ' − ' + paren(bot);
+                line(steps, 'Sprawdzam, która funkcja jest wyżej' + (pts.length > 2 ? ' na [' + a.text + ', ' + b.text + ']' : ''),
+                    v + ' = ' + (mR ? fmt(mR) : fmtNum(mid)) + ':' + [put(f), put(g)].filter(Boolean).join(',') + '\n' + name(top) + ' ≥ ' + name(bot) + ', więc całkuję: ' + dTxt + (dTxt === show(diff) ? '' : ' = ' + show(diff)), 'pole-miedzy-krzywymi');
+            }
+            else if (!up) line(steps, 'Wykres jest pod osią na [' + a.text + ', ' + b.text + ']', name(f) + ' ≤ 0, więc całkuję: −(' + name(f) + ') = ' + show(cNeg(f)), 'pole-miedzy-krzywymi');
+            var r = integral(d.under ? (up ? f : cNeg(f)) : diff, v, { from: a.text, to: b.text });
+            var inner = r.explain.steps.slice(1, -1).filter(function (st) { return st.label !== 'Sprawdzenie'; });
+            line(steps, 'Liczę całkę' + (pts.length > 2 ? ' na [' + a.text + ', ' + b.text + ']' : ''), r.explain.steps[0].math + ' = ' + r.text, 'newton-leibniz');
+            inner.forEach(function (st) { steps.push(st); });
+            var ex = r.value != null ? exactNum(r.text) : null;
+            if (ex) total = add(total, ex); else exact = false;
+            approx += r.value;
+            parts.push(r.text);
+        }
+        var out = exact ? fmt(total) : '≈ ' + fmtNum(approx);
+        if (parts.length > 1) line(steps, 'Dodaję pola kawałków', parts.join(' + ') + ' = ' + out.replace(/^≈ /, ''), 'pole-miedzy-krzywymi');
+        steps.push({ label: 'Wynik', math: 'P = ' + out });
+        return K.done('Pole', out, exact ? toNum(total) : approx, steps);
+    }
+    function exactNum(t) { try { var e = fromAst(K.parse(t)); return isNumber(e) ? numberOf(e) : null; } catch (x) { return null; } }
+    function fmtNum(x) { return String(Math.round(x * 1000) / 1000).replace('.', ',').replace('-', '−'); }
     function run(d) {
+        if (d.kind === 'p') return area(d);
         var e = fromAst(K.parse(d.src));
         var v = pickVar(e, d.v);
         if (d.kind === 't') return tangent(e, v, d.at);

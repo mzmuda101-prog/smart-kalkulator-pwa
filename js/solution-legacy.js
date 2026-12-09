@@ -10,6 +10,8 @@
     /** @type {Record<string, {rodzaj: string, polecany?: boolean}>} */
     const METHOD_KINDS = {
         'Granica|Dorabianie jedynki': { rodzaj: 'studia', polecany: true },
+        'Całka|Dwa razy przez części': { rodzaj: 'studia', polecany: true }, // [EN] C2: tak uczą na ćwiczeniach; wzór to skrót
+        'Całka|Gotowy wzór': { rodzaj: 'studia' },
         'Granica|Najwyższa potęga': { rodzaj: 'studia', polecany: true },
         'Granica|Sprzężenie': { rodzaj: 'studia', polecany: true },
         'Granica|Rozkład na czynniki': { rodzaj: 'szkoła', polecany: true },

@@ -161,6 +161,8 @@ const SAMPLE = {
     '(□)′': ['', ['x^2'], '', 'f′(x) = 2x'], // pochodna zapisana kreską (pytanie Mateusza 2026-12-08)
     'całka □': ['', ['2x dx'], '', 'x² + C'],
     'całka □ od □ do □': ['', ['x^2', '0', '3'], '', 9],
+    'pole między □ i □': ['', ['x^2', 'x'], '', 1 / 6],
+    'pole pod □ od □ do □': ['', ['x^2', '0', '3'], '', 9],
     ' dx': ['całka 2x', [], '', 'x² + C'],
     '∞': ['lim n→', [], ' 1/n', 0],
     '-∞': ['lim x→', [], ' 1/x', 0],
