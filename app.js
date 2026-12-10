@@ -7531,28 +7531,38 @@
                     ctx.setLineDash([]);
                 }
 
-                // [EN] Dimension line above board
+                // [EN] Dimension line above board (hole positions) + total length below board (zero collision)
                 ctx.strokeStyle = ENGINEERING_THEME_COLORS.dim;
                 ctx.lineWidth = 1;
                 ctx.setLineDash([]);
-                var dimY = boardTop - 30;
+                var dimY = boardTop - 28;
                 ctx.beginPath();
                 ctx.moveTo(boardLeft, dimY);
                 ctx.lineTo(boardRight, dimY);
                 ctx.stroke();
-                // [EN] Arrows
-                drawArrow(ctx, boardLeft, dimY, 'left');
-                drawArrow(ctx, boardRight, dimY, 'right');
-                // [EN] Total length label above dimension line
+
+                var totalDimY = boardBottom + 24;
+                ctx.beginPath();
+                ctx.moveTo(boardLeft, boardBottom + 4);
+                ctx.lineTo(boardLeft, totalDimY + 4);
+                ctx.moveTo(boardRight, boardBottom + 4);
+                ctx.lineTo(boardRight, totalDimY + 4);
+                ctx.moveTo(boardLeft, totalDimY);
+                ctx.lineTo(boardRight, totalDimY);
+                ctx.stroke();
+                drawArrow(ctx, boardLeft, totalDimY, 'left');
+                drawArrow(ctx, boardRight, totalDimY, 'right');
                 ctx.fillStyle = ENGINEERING_THEME_COLORS.label;
                 ctx.font = lblFont('700', 12);
                 ctx.textAlign = 'center';
-                ctx.fillText(formatNum(totalLength) + ' ' + unit, (boardLeft + boardRight) / 2, dimY - 10);
+                ctx.textBaseline = 'top';
+                ctx.fillText(formatNum(totalLength) + ' ' + unit, (boardLeft + boardRight) / 2, totalDimY + 8);
+                ctx.textBaseline = 'alphabetic';
 
                 // [EN] Draw holes with smart labels
                 var labelRows = [
-                    boardTop - 50, // Row 1 (further above)
-                    boardTop - 68, // Row 2 (even further)
+                    boardTop - 44, // Row 1 (above dimension line)
+                    boardTop - 62, // Row 2 (even further)
                 ];
                 var prevLabelEnd = [boardLeft - 999, boardLeft - 999]; // [EN] Track where last label in each row ends
 
@@ -7703,14 +7713,12 @@
                 ctx.stroke();
                 drawArrow(ctx, dimX, boardTopV, 'up');
                 drawArrow(ctx, dimX, boardBottomV, 'down');
-                // [EN] Total length label
+                // [EN] Total length label above board (never collides with hole labels on the right)
                 ctx.save();
                 ctx.fillStyle = ENGINEERING_THEME_COLORS.label;
                 ctx.font = lblFont('700', 12);
-                ctx.textAlign = 'left';
-                ctx.translate(dimX + 12, (boardTopV + boardBottomV) / 2);
-                ctx.rotate(0);
-                ctx.fillText(formatNum(totalLength) + ' ' + unit, 0, 4);
+                ctx.textAlign = 'center';
+                ctx.fillText(formatNum(totalLength) + ' ' + unit, boardMidX, boardTopV - 18);
                 ctx.restore();
 
                 // [EN] Draw holes with smart labels
@@ -8046,6 +8054,7 @@
             return n + (n === 1 ? ' hasło' : (t >= 2 && t <= 4 && (h < 12 || h > 14)) ? ' hasła' : ' haseł');
         }
         function _hbTex(el, ml, tex) {
+            if (ml && window.MATM0_STEPS_VIEW && window.MATM0_STEPS_VIEW.renderTex) return window.MATM0_STEPS_VIEW.renderTex(el, ml, tex);
             if (ml) el.innerHTML = ml.convertLatexToMarkup(tex); // [EN] LaTeX z naszego słownika
             else el.textContent = tex;
             return el;
@@ -8062,13 +8071,23 @@
             if (side) b.appendChild(side);
             return b;
         }
-        function _hbEntryRow(id, entry, chapter) {
+        function _hbEntryRow(id, entry, chapter, fromSearch) {
             var side = _stepsEl('span', 'hb-row-side', chapter || _HB_LEVELS[entry.poziom] || '');
-            return _hbRow(entry.name, side, function () { hbSearch.value = ''; hbShow('entry', id, { push: true }); });
+            return _hbRow(entry.name, side, function () {
+                if (fromSearch) {
+                    var curTop = _hbStack[_hbStack.length - 1];
+                    if (!curTop || curTop.view !== 'search' || curTop.query !== fromSearch) {
+                        _hbStack.push({ view: 'search', query: fromSearch });
+                    }
+                }
+                hbSearch.value = '';
+                hbShow('entry', id, { push: true });
+            });
         }
         function _hbBackLabel() {
             var prev = _hbStack[_hbStack.length - 2];
             if (!prev || prev.view === 'home') return 'Wszystkie działy';
+            if (prev.view === 'search') return 'Wyniki: „' + prev.query + '”';
             var H = window.MATM0_HANDBOOK;
             if (prev.view === 'chapter') { var c = H.chapters().find(function (x) { return x.id === prev.id; }); return c ? c.name : 'Wróć'; }
             var g = H.get(prev.id);
@@ -8148,7 +8167,7 @@
             }
             if (!hits.length) return;
             var list = _stepsEl('div', 'hb-list');
-            hits.forEach(function (h) { list.appendChild(_hbEntryRow(h.id, h.entry, h.chapter)); });
+            hits.forEach(function (h) { list.appendChild(_hbEntryRow(h.id, h.entry, h.chapter, q)); });
             box.appendChild(list);
         }
         function _hbRender(dir) {
@@ -8188,6 +8207,11 @@
             if (_hbStack[_hbStack.length - 1].fromSteps && _hbStepsValid()) { hbReturnToSteps(); return; }
             if (_hbStack.length < 2) return;
             _hbStack.pop();
+            var top = _hbStack[_hbStack.length - 1];
+            if (top && top.view === 'search') {
+                _hbStack.pop();
+                if (hbSearch) hbSearch.value = top.query;
+            }
             _hbRender('back');
         }
         function hbOpenFromSteps(id) { // [EN] „Więcej” w dymku: to samo hasło w podręczniku, kroki czekają na powrót
@@ -14702,13 +14726,34 @@
                 if (folded) {
                     var fRow = document.createElement('button');
                     fRow.type = 'button';
-                    fRow.className = 'np-fold-row';
+                    fRow.className = 'np-fold-row np-align-' + (info.align || 'left');
                     fRow.setAttribute('data-np-line', String(i));
                     fRow.style.height = h + 'px';
                     fRow.style.minHeight = h + 'px';
-                    var labelTxt = (info.labelPart && info.labelPart.replace(/:\s*$/, '').trim()) || lineTrim;
-                    if (kind === 'section') labelTxt = '— — —';
-                    if (info.isHeading && info.sectionName) labelTxt = info.sectionName;
+                    var labelTxt = (info.labelPart && info.labelPart.replace(/:\s*$/, '').trim())
+                        || (info.smartLabel && String(info.smartLabel).trim())
+                        || '';
+                    if (!labelTxt && info.smart) {
+                        var smartLead = lineTrim.match(/^([\p{L}][\p{L}\s.'-]*?)\s+\d/u);
+                        if (smartLead) labelTxt = smartLead[1].trim();
+                    }
+                    if (kind === 'section') {
+                        labelTxt = '— — —';
+                        fRow.classList.add('np-fold-section');
+                    } else if (info.isHeading) {
+                        labelTxt = info.sectionName || lineTrim.replace(/^#{1,3}\s+/, '').replace(/:\s*$/, '').trim();
+                        fRow.classList.add('np-fold-heading');
+                    } else if (kind === 'total' || kind === 'subtotal') {
+                        labelTxt = labelTxt || lineTrim;
+                        fRow.classList.add('np-fold-total');
+                    } else if (!labelTxt && kind === 'calc') {
+                        labelTxt = '⋯';
+                        fRow.classList.add('np-fold-expr');
+                        fRow.setAttribute('aria-label', 'Edytuj działanie: ' + lineTrim);
+                        fRow.title = lineTrim;
+                    } else if (!labelTxt) {
+                        labelTxt = lineTrim;
+                    }
                     fRow.textContent = labelTxt || '\u00a0';
                     npFoldLayer.appendChild(fRow);
                 }
@@ -15470,6 +15515,7 @@
             syncFoldSetting(STATE.settings.notepadFold); // sync ⚙️
             updateFoldBtn();
             npRecompute(); // natychmiast, bez zamykania notatnika
+            showToast(STATE.settings.notepadFold ? 'Same wyniki — kliknij wiersz, aby edytować' : 'Pokazano pełne działania', '');
         }
 
         // Dymek z rozpisanym równaniem obsługuje silnik cursor-hint (js/cursor-hint.js):
@@ -16742,6 +16788,28 @@
                 var v = parseFloat(normalizeNumberText(el.value));
                 return isFinite(v) ? v : fallback;
             }
+            // [EN] Warsztat: domyślnie maks. 2 miejsca po przecinku (3–4 tylko dla bardzo małych wartości), bez ogona 6 cyfr
+            function wsNum(v, maxDec) {
+                if (!isFinite(v)) return formatNum(v);
+                var abs = Math.abs(v);
+                var d = maxDec != null ? maxDec : (abs > 0 && abs < 0.01 ? 4 : (abs > 0 && abs < 0.1 ? 3 : 2));
+                return formatLocaleNumber(v, d);
+            }
+            function wsPlural(n, one, few, many, frac) {
+                var a = Math.abs(Number(n) || 0);
+                if (Math.abs(a - Math.round(a)) > 1e-9) return frac || few;
+                var k = Math.round(a), t = k % 10, h = k % 100;
+                if (k === 1) return one;
+                if (t >= 2 && t <= 4 && (h < 12 || h > 14)) return few;
+                return many;
+            }
+            var _wsActionBars = {};
+            function setWsResult(el, text, ok) {
+                if (!el) return;
+                el.textContent = text;
+                var bar = _wsActionBars[el.id];
+                if (bar) bar.hidden = !ok;
+            }
 
             // [EN] Współczynnik zamiany wymiaru na metry
             function dimToMeters() { return wsState.dimUnit === 'cm' ? 0.01 : 1; }
@@ -16786,15 +16854,15 @@
             function renderArea() {
                 var el = $('#wsAreaResult');
                 var r = netArea();
-                if (!r.ok) { el.textContent = 'Podaj wymiary…'; return; }
+                if (!r.ok) { setWsResult(el, 'Podaj wymiary…', false); return; }
                 var lines = [];
-                lines.push('Pole: ' + formatNum(r.net) + ' m²');
+                lines.push('Pole: ' + wsNum(r.net) + ' m²');
                 if (r.count !== 1 || r.subtract) {
-                    lines.push('(1 szt.: ' + formatNum(r.single) + ' m² × ' + formatNum(r.count) +
-                        (r.subtract ? ' − ' + formatNum(r.subtract) + ' m²' : '') + ')');
+                    lines.push('(1 szt.: ' + wsNum(r.single) + ' m² × ' + wsNum(r.count) +
+                        (r.subtract ? ' − ' + wsNum(r.subtract) + ' m²' : '') + ')');
                 }
-                lines.push(formatNum(r.net * 10000) + ' cm²');
-                el.textContent = lines.join('\n');
+                lines.push(wsNum(r.net * 10000) + ' cm²');
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 1B: Ilość materiału (pokrycie) ---- */
@@ -16807,7 +16875,7 @@
                 var el = $('#wsCovResult');
                 var area = num('#wsCovArea', 0);
                 var rate = num('#wsCovRate', 0);
-                if (!(area > 0) || !(rate > 0)) { el.textContent = 'Podaj pole i wydajność…'; return; }
+                if (!(area > 0) || !(rate > 0)) { setWsResult(el, 'Podaj pole i wydajność…', false); return; }
 
                 var base = wsState.covMode === 'perArea' ? area * rate : area / rate;
                 var layers = num('#wsCovLayers', 1) || 1;
@@ -16816,17 +16884,17 @@
                 var unit = ($('#wsCovUnit').value || 'szt.').trim() || 'szt.';
 
                 var lines = [];
-                lines.push('Potrzeba: ' + formatNum(qty) + ' ' + unit);
+                lines.push('Potrzeba: ' + wsNum(qty) + ' ' + unit);
                 if (layers !== 1 || waste) {
-                    lines.push('(' + formatNum(base) + ' bazowo × ' + formatNum(layers) + ' warstw' +
-                        (waste ? ' +' + formatNum(waste) + '%' : '') + ')');
+                    lines.push('(' + wsNum(base) + ' bazowo × ' + wsNum(layers) + ' ' + wsPlural(layers, 'warstwa', 'warstwy', 'warstw', 'warstwy') +
+                        (waste ? ' +' + wsNum(waste) + '%' : '') + ')');
                 }
 
                 var perPack = num('#wsCovPerPack', 0);
                 var packs = null;
                 if (perPack > 0) {
                     packs = Math.ceil(qty / perPack);
-                    lines.push('Opakowania: ' + packs + ' szt. (po ' + formatNum(perPack) + ' ' + unit + ')');
+                    lines.push('Opakowania: ' + packs + ' szt. (po ' + wsNum(perPack) + ' ' + unit + ')');
                 }
 
                 var price = num('#wsCovPrice', 0);
@@ -16835,7 +16903,7 @@
                 } else if (price > 0) {
                     lines.push('Koszt: podaj „na opakowanie", by policzyć liczbę paczek');
                 }
-                el.textContent = lines.join('\n');
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 2A: Objętość ---- */
@@ -16865,12 +16933,13 @@
             function renderVolume() {
                 var el = $('#wsVolResult');
                 var r = totalVolume();
-                if (!r.ok) { el.textContent = 'Podaj wymiary…'; return; }
+                if (!r.ok) { setWsResult(el, 'Podaj wymiary…', false); return; }
                 var lines = [];
-                lines.push('Objętość: ' + formatNum(r.total) + ' m³');
-                if (r.count !== 1) lines.push('(1 szt.: ' + formatNum(r.single) + ' m³ × ' + formatNum(r.count) + ')');
-                lines.push(formatNum(r.total * 1000) + ' litrów');
-                el.textContent = lines.join('\n');
+                lines.push('Objętość: ' + wsNum(r.total) + ' m³');
+                if (r.count !== 1) lines.push('(1 szt.: ' + wsNum(r.single) + ' m³ × ' + wsNum(r.count) + ')');
+                var liters = r.total * 1000;
+                lines.push(wsNum(liters) + ' ' + wsPlural(liters, 'litr', 'litry', 'litrów', 'litra'));
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 3B: Siatka punktów (2D) ---- */
@@ -16878,27 +16947,27 @@
                 var el = $('#wsGridResult');
                 var unit = wsState.gridUnit;
                 var W = num('#wsGridW', 0), H = num('#wsGridH', 0);
-                if (!(W > 0) || !(H > 0)) { el.textContent = 'Podaj wymiary pola…'; return; }
+                if (!(W > 0) || !(H > 0)) { setWsResult(el, 'Podaj wymiary pola…', false); return; }
 
                 var cols, rows, dx, dy, lines = [];
                 if (wsState.gridMode === 'spacing') {
                     dx = num('#wsGridDx', 0); dy = num('#wsGridDy', 0);
-                    if (!(dx > 0) || !(dy > 0)) { el.textContent = 'Podaj odstępy dx i dy…'; return; }
+                    if (!(dx > 0) || !(dy > 0)) { setWsResult(el, 'Podaj odstępy dx i dy…', false); return; }
                     cols = Math.floor(W / dx + 1e-9) + 1;
                     rows = Math.floor(H / dy + 1e-9) + 1;
                     lines.push('Punktów: ' + (cols * rows) + ' (' + cols + ' × ' + rows + ')');
-                    lines.push('Odstęp: ' + formatNum(dx) + ' × ' + formatNum(dy) + ' ' + unit);
+                    lines.push('Odstęp: ' + wsNum(dx) + ' × ' + wsNum(dy) + ' ' + unit);
                     var lx = W - (cols - 1) * dx, ly = H - (rows - 1) * dy;
-                    if (lx > 1e-6 || ly > 1e-6) lines.push('Zapas: X=' + formatNum(lx) + ', Y=' + formatNum(ly) + ' ' + unit);
+                    if (lx > 1e-6 || ly > 1e-6) lines.push('Zapas: X=' + wsNum(lx) + ', Y=' + wsNum(ly) + ' ' + unit);
                 } else {
                     cols = Math.max(1, Math.round(num('#wsGridCols', 1) || 1));
                     rows = Math.max(1, Math.round(num('#wsGridRows', 1) || 1));
                     dx = cols > 1 ? W / (cols - 1) : 0;
                     dy = rows > 1 ? H / (rows - 1) : 0;
                     lines.push('Punktów: ' + (cols * rows) + ' (' + cols + ' × ' + rows + ')');
-                    lines.push('Odstęp: dx=' + formatNum(dx) + ' × dy=' + formatNum(dy) + ' ' + unit);
+                    lines.push('Odstęp: dx=' + wsNum(dx) + ' × dy=' + wsNum(dy) + ' ' + unit);
                 }
-                el.textContent = lines.join('\n');
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 4A: Spadek / nachylenie ---- */
@@ -16914,7 +16983,7 @@
                 var el = $('#wsSlResult');
                 var L = num('#wsSlLength', NaN);
                 var v = num('#wsSlVar', NaN);
-                if (!(L > 0) || isNaN(v)) { el.textContent = 'Podaj wartości…'; return; }
+                if (!(L > 0) || isNaN(v)) { setWsResult(el, 'Podaj wartości…', false); return; }
 
                 var pct, ang, H;
                 if (wsState.slMode === 'percent') { pct = v; ang = Math.atan(pct / 100); H = L * pct / 100; }
@@ -16924,12 +16993,12 @@
                 var angDeg = ang * 180 / Math.PI;
                 var skos = Math.sqrt(L * L + H * H);
                 var lines = [];
-                lines.push('Spadek: ' + formatNum(pct) + ' %');
-                lines.push('Kąt: ' + formatNum(angDeg) + ' °');
-                lines.push(Math.abs(H) > 1e-9 ? 'Stosunek: 1 : ' + formatNum(Math.abs(L / H)) : 'Stosunek: płasko');
-                lines.push('Różnica wysokości: ' + formatNum(H));
-                lines.push('Długość skosu: ' + formatNum(skos));
-                el.textContent = lines.join('\n');
+                lines.push('Spadek: ' + wsNum(pct) + ' %');
+                lines.push('Kąt: ' + wsNum(angDeg) + ' °');
+                lines.push(Math.abs(H) > 1e-9 ? 'Stosunek: 1 : ' + wsNum(Math.abs(L / H)) : 'Stosunek: płasko');
+                lines.push('Różnica wysokości: ' + wsNum(H));
+                lines.push('Długość skosu: ' + wsNum(skos));
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 4B: Kąt prosty (Pitagoras) ---- */
@@ -16949,12 +17018,12 @@
                 var el = $('#wsPyResult');
                 var a = num('#wsPyA', NaN), b = num('#wsPyB', NaN);
                 if (wsState.pyMode === 'leg') {
-                    if (!(a > 0) || !(b > 0)) { el.textContent = 'Podaj przeciwprostokątną i ramię…'; return; }
-                    if (a <= b) { el.textContent = 'Przeciwprostokątna musi być większa od ramienia'; return; }
-                    el.textContent = 'Brakujące ramię: ' + formatNum(Math.sqrt(a * a - b * b));
+                    if (!(a > 0) || !(b > 0)) { setWsResult(el, 'Podaj przeciwprostokątną i ramię…', false); return; }
+                    if (a <= b) { setWsResult(el, 'Przeciwprostokątna musi być większa od ramienia', false); return; }
+                    setWsResult(el, 'Brakujące ramię: ' + wsNum(Math.sqrt(a * a - b * b)), true);
                 } else {
-                    if (!(a > 0) || !(b > 0)) { el.textContent = 'Podaj boki…'; return; }
-                    el.textContent = 'Przeciwprostokątna (przekątna): ' + formatNum(Math.sqrt(a * a + b * b));
+                    if (!(a > 0) || !(b > 0)) { setWsResult(el, 'Podaj boki…', false); return; }
+                    setWsResult(el, 'Przeciwprostokątna (przekątna): ' + wsNum(Math.sqrt(a * a + b * b)), true);
                 }
             }
 
@@ -16968,22 +17037,22 @@
                     var rad = Math.min(ang, 360) * Math.PI / 180;
                     var lines = [];
                     if (ang < 180) {
-                        lines.push('Szerokość na wprost (na zasięgu ' + formatNum(r) + '): ' + formatNum(2 * r * Math.tan(rad / 2)));
+                        lines.push('Szerokość na wprost (na zasięgu ' + wsNum(r) + '): ' + wsNum(2 * r * Math.tan(rad / 2)));
                     } else {
                         lines.push('Kąt ≥ 180° — brak „szerokości na wprost" (widok dookolny).');
                     }
-                    lines.push('Pole pokrycia: ' + formatNum(0.5 * r * r * rad));
-                    lines.push('Łuk na zasięgu: ' + formatNum(r * rad));
+                    lines.push('Pole pokrycia: ' + wsNum(0.5 * r * r * rad));
+                    lines.push('Łuk na zasięgu: ' + wsNum(r * rad));
                     if (isFinite(az)) {
-                        lines.push('Kierunek: azymut ' + formatNum(az) + '°');
+                        lines.push('Kierunek: azymut ' + wsNum(az) + '°');
                         if (ang < 360) {
                             var norm360 = function (d) { d = d % 360; return d < 0 ? d + 360 : d; };
-                            lines.push('Azymut rogów: lewy ' + formatNum(norm360(az - ang / 2)) + '°, prawy ' + formatNum(norm360(az + ang / 2)) + '°');
+                            lines.push('Azymut rogów: lewy ' + wsNum(norm360(az - ang / 2)) + '°, prawy ' + wsNum(norm360(az + ang / 2)) + '°');
                         }
                     }
-                    el.textContent = lines.join('\n');
+                    setWsResult(el, lines.join('\n'), true);
                 } else {
-                    el.textContent = 'Podaj kąt i zasięg…';
+                    setWsResult(el, 'Podaj kąt i zasięg…', false);
                 }
                 // Dobór kąta (odwrotnie): szerokość + odległość → potrzebny kąt widzenia.
                 var nEl = $('#wsFovNeedResult');
@@ -16991,10 +17060,10 @@
                     var nw = num('#wsFovNeedWidth', NaN), nd = num('#wsFovNeedDist', NaN);
                     if (nw > 0 && nd > 0) {
                         var need = 2 * Math.atan2(nw / 2, nd) * 180 / Math.PI;
-                        nEl.textContent = 'Potrzebny kąt widzenia: ≈ ' + formatNum(need) + '°' +
-                            '\n(by z ' + formatNum(nd) + ' objąć szerokość ' + formatNum(nw) + ')';
+                        setWsResult(nEl, 'Potrzebny kąt widzenia: ≈ ' + wsNum(need) + '°' +
+                            '\n(by z ' + wsNum(nd) + ' objąć szerokość ' + wsNum(nw) + ')', true);
                     } else {
-                        nEl.textContent = 'Podaj szerokość i odległość…';
+                        setWsResult(nEl, 'Podaj szerokość i odległość…', false);
                     }
                 }
             }
@@ -17029,44 +17098,44 @@
             function renderEl() {
                 var el = $('#wsElResult');
                 var a = num('#wsElA', NaN), b = num('#wsElB', NaN);
-                if (!(a > 0) || !(b > 0)) { el.textContent = 'Podaj wartości…'; return; }
+                if (!(a > 0) || !(b > 0)) { setWsResult(el, 'Podaj wartości…', false); return; }
                 var U, I, P;
                 if (wsState.elMode === 'PU') { P = a; U = b; I = U !== 0 ? P / U : 0; }
                 else if (wsState.elMode === 'PI') { P = a; I = b; U = I !== 0 ? P / I : 0; }
                 else { U = a; I = b; P = U * I; }
                 var R = I > 0 ? U / I : null;
                 var lines = [
-                    'Napięcie: ' + formatNum(U) + ' V',
-                    'Prąd: ' + formatNum(I) + ' A',
-                    'Moc: ' + formatNum(P) + ' W',
+                    'Napięcie: ' + wsNum(U) + ' V',
+                    'Prąd: ' + wsNum(I) + ' A',
+                    'Moc: ' + wsNum(P) + ' W',
                 ];
-                if (R != null) lines.push('Opór: ' + formatNum(R) + ' Ω');
-                el.textContent = lines.join('\n');
+                if (R != null) lines.push('Opór: ' + wsNum(R) + ' Ω');
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 5B: Koszt energii ---- */
             function renderEnergy() {
                 var el = $('#wsEnResult');
                 var power = num('#wsEnPower', 0), hours = num('#wsEnHours', 0), days = num('#wsEnDays', 0);
-                if (!(power > 0) || !(hours > 0) || !(days > 0)) { el.textContent = 'Podaj moc i czas…'; return; }
+                if (!(power > 0) || !(hours > 0) || !(days > 0)) { setWsResult(el, 'Podaj moc i czas…', false); return; }
                 var kwh = power / 1000 * hours * days;
-                var lines = ['Zużycie: ' + formatNum(kwh) + ' kWh'];
+                var lines = ['Zużycie: ' + wsNum(kwh) + ' kWh'];
                 var price = num('#wsEnPrice', 0);
                 if (price > 0) lines.push('Koszt: ' + formatMoneyNumber(kwh * price) + ' zł');
-                el.textContent = lines.join('\n');
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 5C: Spadek napięcia na kablu ---- */
             function renderVd() {
                 var el = $('#wsVdResult');
                 var L = num('#wsVdLen', 0), I = num('#wsVdCurrent', 0), S = num('#wsVdSection', 0), U = num('#wsVdVoltage', 230);
-                if (!(L > 0) || !(I > 0) || !(S > 0)) { el.textContent = 'Podaj dane kabla…'; return; }
+                if (!(L > 0) || !(I > 0) || !(S > 0)) { setWsResult(el, 'Podaj dane kabla…', false); return; }
                 var rho = wsState.vdMat === 'al' ? 0.0282 : 0.0175; // Ω·mm²/m
                 var factor = wsState.vdPhase === '3' ? Math.sqrt(3) : 2;
                 var dU = factor * L * I * rho / S;
-                var lines = ['Spadek napięcia: ' + formatNum(dU) + ' V'];
-                if (U > 0) lines.push('Spadek: ' + formatNum(dU / U * 100) + ' %');
-                el.textContent = lines.join('\n');
+                var lines = ['Spadek napięcia: ' + wsNum(dU) + ' V'];
+                if (U > 0) lines.push('Spadek: ' + wsNum(dU / U * 100) + ' %');
+                setWsResult(el, lines.join('\n'), true);
             }
 
             /* ---- Tool 6A: Przelicznik jednostek ---- */
@@ -17094,12 +17163,12 @@
             function renderConv() {
                 var el = $('#wsConvResult');
                 var v = num('#wsConvValue', NaN);
-                if (isNaN(v)) { el.textContent = 'Podaj wartość…'; return; }
+                if (isNaN(v)) { setWsResult(el, 'Podaj wartość…', false); return; }
                 var units = WS_UNITS[wsState.convCat].units;
                 var from = $('#wsConvFrom').value, to = $('#wsConvTo').value;
-                if (!(from in units) || !(to in units)) { el.textContent = 'Podaj wartość…'; return; }
+                if (!(from in units) || !(to in units)) { setWsResult(el, 'Podaj wartość…', false); return; }
                 var result = v * units[from] / units[to];
-                el.textContent = formatNum(v) + ' ' + from + ' = ' + formatNum(result) + ' ' + to;
+                setWsResult(el, wsNum(v, 4) + ' ' + from + ' = ' + wsNum(result, 4) + ' ' + to, true);
             }
 
             /* ---- Tool 6B: Zaokrąglenie do opakowań ---- */
@@ -17161,26 +17230,56 @@
                 $('#wsCovArea').value = formatRawNum(r.net);
                 renderCoverage();
                 $('#wsCovArea').scrollIntoView({ behavior: _smoothOrAuto(), block: 'center' });
-                showToast('▽ Przeniesiono pole: ' + formatNum(r.net) + ' m²', 'success');
+                showToast('▽ Przeniesiono pole: ' + wsNum(r.net) + ' m²', 'success');
             });
 
 
-            // [EN] Tap wyniku = kopiuj; przytrzymaj = do notatnika (T1-2)
+            // [EN] Tap wyniku = kopiuj; przytrzymaj = do notatnika (T1-2) + jawne przyciski Kopiuj / Do notatki (audyt #16)
             ['#wsAreaResult', '#wsCovResult', '#wsVolResult', '#wsGridResult', '#wsSlResult', '#wsPyResult', '#wsFovResult', '#wsFovNeedResult', '#wsElResult', '#wsEnResult', '#wsVdResult', '#wsConvResult'].forEach(function(sel) {
                 var el = $(sel);
                 if (!el) return;
-                el.addEventListener('click', function(e) {
-                    if (el.dataset.longPressed === 'true') { delete el.dataset.longPressed; return; }
-                    var t = el.textContent.trim();
-                    if (!t || t.indexOf('Podaj') === 0) return;
-                    copyText(t).then(function() { _toastCopied(t); }).catch(function() {});
-                });
-                bindLongPressNotepad(el, function() {
+                function wsResultText() {
                     var t = el.textContent.trim();
                     if (!t || t.indexOf('Podaj') === 0) return '';
+                    return t;
+                }
+                function wsNoteLine() {
+                    var t = wsResultText();
+                    if (!t) return '';
                     var lbl = _NP_WS_LABELS[el.id] || 'Wynik';
                     return lbl + ': ' + t.replace(/\s+/g, ' ');
+                }
+                el.addEventListener('click', function() {
+                    if (el.dataset.longPressed === 'true') { delete el.dataset.longPressed; return; }
+                    var t = wsResultText();
+                    if (!t) return;
+                    copyText(t).then(function() { _toastCopied(t); }).catch(function() {});
                 });
+                bindLongPressNotepad(el, wsNoteLine);
+
+                var bar = document.createElement('div');
+                bar.className = 'ws-result-actions';
+                bar.hidden = true;
+                var copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'ws-res-btn';
+                copyBtn.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Kopiuj</span>';
+                copyBtn.addEventListener('click', function() {
+                    var t = wsResultText();
+                    if (t) copyText(t).then(function() { _toastCopied(t); }).catch(function() {});
+                });
+                var noteBtn = document.createElement('button');
+                noteBtn.type = 'button';
+                noteBtn.className = 'ws-res-btn';
+                noteBtn.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#i-notes"/></svg><span>Do notatki</span>';
+                noteBtn.addEventListener('click', function() {
+                    var line = wsNoteLine();
+                    if (line) appendToNotepad(line);
+                });
+                bar.appendChild(copyBtn);
+                bar.appendChild(noteBtn);
+                el.insertAdjacentElement('afterend', bar);
+                _wsActionBars[el.id] = bar;
             });
 
             applyShapeVisibility();

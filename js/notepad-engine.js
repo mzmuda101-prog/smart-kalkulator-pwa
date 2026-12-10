@@ -478,6 +478,7 @@
                             res = smartHit.res;
                             info.smart = smartHit.smart.kind;
                             if (smartHit.smart.vars && smartHit.smart.vars.length) info.bareVars = smartHit.smart.vars.slice();
+                            if (smartHit.smart.label) info.smartLabel = smartHit.smart.label;
                             if (res.pendingFx) { info.pendingFx = true; res = null; smartHit = null; }
                         }
                     }

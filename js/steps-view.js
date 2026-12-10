@@ -721,7 +721,7 @@
                 pop.appendChild(el('div', 'steps-pop-name', f.name));
                 const tex = el('div', 'steps-pop-tex');
                 tex.setAttribute('aria-hidden', 'true');
-                if (ml) tex.innerHTML = ml.convertLatexToMarkup(f.tex);
+                renderTex(tex, ml, f.tex);
                 pop.appendChild(tex);
                 if (f.kiedyWolno) { pop.appendChild(el('p', 'steps-pop-h', 'Kiedy wolno')); pop.appendChild(rich(el('p', 'steps-pop-why'), ml, f.kiedyWolno, C)); }
                 const hr = here(li, ml);
@@ -955,6 +955,52 @@
         return { show, escape: onEscape };
     }
 
-    const API = { create, rich };
+    /** Dzieli listę wzorów po przecinku z odstępem na poziomie 0 (poza {}, \left…\right, \begin…\end),
+     *  żeby długie zestawy (np. 7 symboli nieoznaczonych) zawijały się w wiersze na wąskim ekranie.
+     *  @param {string} tex @returns {string[]} */
+    function splitTexList(tex) {
+        const s = String(tex || '');
+        /** @type {string[]} */ const out = [];
+        let depth = 0, env = 0, lr = 0, start = 0;
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (ch === '\\') {
+                if (s.startsWith('\\left', i) && !/[a-zA-Z]/.test(s[i + 5] || '')) { lr++; i += 4; continue; }
+                if (s.startsWith('\\right', i) && !/[a-zA-Z]/.test(s[i + 6] || '')) { lr = Math.max(0, lr - 1); i += 5; continue; }
+                if (s.startsWith('\\begin{', i)) { env++; i += 6; continue; }
+                if (s.startsWith('\\end{', i)) { env = Math.max(0, env - 1); i += 4; continue; }
+                i++;
+                continue;
+            }
+            if (ch === '{') { depth++; continue; }
+            if (ch === '}') { depth = Math.max(0, depth - 1); continue; }
+            if (ch === ',' && depth === 0 && env === 0 && lr === 0) {
+                const m = /^(?:\\qquad|\\quad|\\[ ;]| +)/.exec(s.slice(i + 1));
+                if (m) {
+                    const part = s.slice(start, i + 1).trim();
+                    if (part) out.push(part);
+                    i += m[0].length;
+                    start = i + 1;
+                }
+            }
+        }
+        const tail = s.slice(start).trim();
+        if (tail) out.push(tail);
+        return out.length > 1 ? out : [s];
+    }
+    /** @param {HTMLElement} host @param {any} ml @param {string} tex */
+    function renderTex(host, ml, tex) {
+        if (!ml) { host.textContent = tex; return host; }
+        const parts = splitTexList(tex);
+        if (parts.length > 1) {
+            host.classList.add('is-wrapped');
+            host.innerHTML = parts.map((p) => '<span class="steps-tex-part">' + ml.convertLatexToMarkup(p) + '</span>').join('');
+        } else {
+            host.innerHTML = ml.convertLatexToMarkup(tex);
+        }
+        return host;
+    }
+
+    const API = { create, rich, renderTex };
     g.MATM0_STEPS_VIEW = API;
 })();
