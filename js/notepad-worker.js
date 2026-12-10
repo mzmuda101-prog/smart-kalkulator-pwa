@@ -52,6 +52,7 @@ function createDeps(ctx) {
     var CALC_UNIT_DISPLAY = Object.assign({}, ctx.calcUnitDisplay || {});
     var unitNamesRe = ctx.unitNamesRe || rebuildUnitNamesRe(CALC_UNITS);
     var globalsObj = ctx.globals || {};
+    var globalUnitsObj = ctx.globalUnits || {};
 
     function parserOpts(extra) {
         extra = extra || {};
@@ -114,6 +115,7 @@ function createDeps(ctx) {
 
     return {
         get globals() { return globalsObj; },
+        get globalUnits() { return globalUnitsObj; },
         get settings() { return ctx.settings || {}; },
         get constants() { return ctx.constants || []; },
         calcUnits: CALC_UNITS,

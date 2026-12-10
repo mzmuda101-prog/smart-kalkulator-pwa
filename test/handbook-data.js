@@ -22,6 +22,7 @@ const names = new Map();
 for (const [id, f] of Object.entries(FORMULAS)) {
     ok(id + ': dział z listy', dzialy.has(f.dzial), f.dzial);
     ok(id + ': poziom lp/lr/st', ['lp', 'lr', 'st'].includes(f.poziom), f.poziom);
+    ok(id + ': opis poziomu bez surowego LaTeXa ($...$)', !f.level || !String(f.level).includes('$'), f.level);
     ok(id + ': treść', !!(f.name && f.tex && f.why), f.name);
     // zgubiony ukośnik w źródle: '\;' w JS to sam średnik, na ekranie „2;⇒;x” zamiast odstępu
     ok(id + ': LaTeX bez zgubionych ukośników', ![f.tex, f.why].concat(f.more || []).some(t => /[^\\\s];\\[a-zA-Z]|[a-zA-Z0-9];\\/.test(t)), f.tex);

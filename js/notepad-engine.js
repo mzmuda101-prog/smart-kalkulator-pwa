@@ -45,6 +45,7 @@
         function _depSettings() { return deps.settings || {}; }
         function _depConstants() { return deps.constants || []; }
         function _depGlobals() { return deps.globals || {}; }
+        function _depGlobalUnits() { return deps.globalUnits || {}; }
 
         function _npParseAlign(line) { // T6-4 — strip prefix przed ewaluacją / renderem mirror
             var s = String(line || '');
@@ -375,7 +376,7 @@
             var autoMode = _depSettings().notepadAutoUnit || 'safe';
             var globals = _depGlobals();
             var vars = Object.assign({}, globals); // globalne (@nazwa) widoczne w KAŻDEJ notatce
-            var varUnits = {};   // jednostka skojarzona ze zmienną (np. „Nocleg: 500 zł" → nocleg niesie „zł")
+            var varUnits = Object.assign({}, _depGlobalUnits()); // jednostka skojarzona ze zmienną (też globalną @nazwa)
             var varNames = {};   // zbiór nazw zmiennych — wykluczamy je z auto-jednostek
             Object.keys(globals).forEach(function (k) { varNames[k] = 1; });
             lines.forEach(function (l) {
@@ -536,6 +537,7 @@
         function listVars(text) { // [EN] vars in scope after full pass — panel T3-12
             var lines = String(text == null ? '' : text).split('\n');
             var globalsCopy = Object.assign({}, _depGlobals());
+            var globalUnitsCopy = Object.assign({}, _depGlobalUnits());
             var locals = {};
             var localUnits = {};
             var varNames = {};
@@ -553,7 +555,7 @@
             if (_sumUnitKeys.length) _autoKeys = _autoKeys.concat(_sumUnitKeys);
             try {
                 var vars = Object.assign({}, globalsCopy);
-                var varUnits = {};
+                var varUnits = Object.assign({}, globalUnitsCopy);
                 var runningSum = 0;
                 var itemUnits = [];
                 for (var i = 0; i < lines.length; i++) {
@@ -594,7 +596,7 @@
                                 runningSum += neg ? -res.value : res.value; itemUnits.push(res.unit || null);
                             }
                             if (gName) {
-                                globalsCopy[gName] = res.value; vars[gName] = res.value; varUnits[gName] = assignUnit;
+                                globalsCopy[gName] = res.value; globalUnitsCopy[gName] = assignUnit; vars[gName] = res.value; varUnits[gName] = assignUnit;
                             } else {
                                 var vn2 = lm ? _npVarName(lm[1].trim())
                                     : (smartL && smartL.smart.label ? _npVarName(smartL.smart.label) : null);
@@ -606,25 +608,33 @@
                     } catch (e) {}
                 }
             } finally { _npAutoClear(_autoKeys); }
-            return { globals: globalsCopy, locals: locals, localUnits: localUnits, globalUnits: {} };
+            return { globals: globalsCopy, locals: locals, localUnits: localUnits, globalUnits: globalUnitsCopy };
         }
 
-        function rebuildGlobals(notes) { // [EN] @nazwa z wszystkich notatek — seed dla evalLines
+        function rebuildGlobalData(notes) { // [EN] @nazwa + jednostka z wszystkich notatek — seed dla evalLines/listVars
             var g = {};
+            var gu = {};
             (notes || []).forEach(function (note) {
                 String(note.text || '').split('\n').forEach(function (l) {
                     var m = String(l).match(_NP_GLOBAL_RE);
                     if (!m) return;
                     var name = m[1].toLowerCase();
                     if (_npTokenKnown(name)) return;
-                    var sub = _npSubVars(m[2].trim(), g);
+                    var sub = _npSubVars(m[2].trim(), g, null, gu);
                     try {
                         var r = _npEval(sub);
-                        if (r && typeof r.value === 'number' && isFinite(r.value)) g[name] = r.value;
+                        if (r && typeof r.value === 'number' && isFinite(r.value)) {
+                            g[name] = r.value;
+                            if (r.unit) gu[name] = r.unit; else delete gu[name];
+                        }
                     } catch (e) {}
                 });
             });
-            return g;
+            return { globals: g, globalUnits: gu };
+        }
+
+        function rebuildGlobals(notes) { // [EN] zgodność wsteczna — sama mapa wartości
+            return rebuildGlobalData(notes).globals;
         }
 
         // Pasek „Łącznie” pod notatką: suma WSZYSTKICH pozycji (jak „suma wszystkiego”), z jednostką
@@ -683,7 +693,7 @@
             return out;
         }
 
-        return { evalLines: evalLines, listVars: listVars, prepareLine: prepareLine, rebuildGlobals: rebuildGlobals, summarize: summarize, sectionTotals: sectionTotals };
+        return { evalLines: evalLines, listVars: listVars, prepareLine: prepareLine, rebuildGlobals: rebuildGlobals, rebuildGlobalData: rebuildGlobalData, summarize: summarize, sectionTotals: sectionTotals };
     }
 
     var API = { createEngine: createEngine, LINE_THRESHOLD: LINE_THRESHOLD };

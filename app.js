@@ -2803,12 +2803,18 @@
             if (res.unit) str += ' ' + inflectDisplayUnit(res.value, res.unit);
             return str;
         }
-        function _calcEqualsExprText(res) { // [EN] pole po = — sama liczba (+ j.m.), nie 100%= ani daty tekstowe z display
+        function _calcEqualsExprText(res) { // [EN] pole po = — sama liczba (+ j.m.), albo zwięzły format docelowy (0xFF, 3/4, 15 dni)
             if (!res || res.pendingFx) return null;
             if (res.big) return res.text || res.bigStr || null;
             if (res.value === null) {
                 if (res.text == null) return null;
                 return String(res.text).replace(/\n/g, ' ').trim();
+            }
+            if (res.text != null) {
+                var cleanT = String(res.text).replace(/\n/g, ' ').trim();
+                if (/^[−-]?0[xbo][0-9a-f]+$/i.test(cleanT) || /^[−-]?\d+\/\d+$/.test(cleanT) || (res.kind === 'date' && cleanT && !/[()]/.test(cleanT))) {
+                    return cleanT;
+                }
             }
             var money = res.kind === 'money' || _isCurrencyDisplayUnit(res.unit);
             var str = money ? formatMoneyNumber(res.value) : formatLocaleNumber(res.value, 6);
@@ -5091,9 +5097,12 @@
                 calcExpr.value = clamped;
                 if (atEnd) { try { calcExpr.setSelectionRange(clamped.length, clamped.length); } catch (e) {} }
             }
-            var readbackUnit = STATE.calc.justEvaluated && calcExpr.value === STATE.calc._evalText
-                ? STATE.calc._evalUnit : null;
+            var isReadback = STATE.calc.justEvaluated && calcExpr.value === STATE.calc._evalText;
+            var readbackUnit = isReadback ? STATE.calc._evalUnit : null;
             var res = evalCalcExpression(calcExpr.value, readbackUnit ? { readbackUnit: readbackUnit } : null);
+            if (isReadback && STATE.calc._evalDisplayText && res && !res.error) {
+                res.text = STATE.calc._evalDisplayText;
+            }
             // [EN] Przy komunikacie błędu („Liczba za duża”, „Nie dzielimy przez 0”) nie wciskaj mikro-wzoru po lewej
             updateCalcFormula(res && res.error ? null : calcExpr.value);
             _fkRefreshVar();
@@ -6163,7 +6172,12 @@
                 STATE.calc.lastUnit = null;
                 STATE.calc.ans = null;
                 STATE.calc.justEvaluated = false;
+                STATE.calc._evalUnit = null;
+                STATE.calc._evalDisplayText = null;
                 liveEval();
+                if (calcExpr && (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
+                    try { calcExpr.focus({ preventScroll: true }); } catch (e) {}
+                }
                 return;
             }
 
@@ -6200,6 +6214,7 @@
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = back;
                     STATE.calc._evalUnit = null;
+                    STATE.calc._evalDisplayText = null;
                     liveEval();
                     return;
                 }
@@ -6212,6 +6227,7 @@
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
+                    STATE.calc._evalDisplayText = null;
                     liveEval();
                     return;
                 }
@@ -6219,6 +6235,7 @@
                 if (res.text != null) {
                     addHistory(expr + ' = ' + res.text);
                     if (res.value !== null) STATE.calc.ans = res.value;
+                    var rawResText = String(res.text).replace(/\n/g, ' ').trim();
                     var txtAns = _calcEqualsExprText(res);
                     if (txtAns) {
                         calcExpr.value = txtAns;
@@ -6227,6 +6244,7 @@
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
+                    STATE.calc._evalDisplayText = (txtAns && txtAns === rawResText) ? rawResText : null;
                     liveEval();
                     return;
                 }
@@ -6241,6 +6259,7 @@
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = res.kind === 'physical' || res.kind === 'duration' ? res.unit : null;
+                    STATE.calc._evalDisplayText = null;
                     liveEval();
                 }
                 return;
@@ -8232,6 +8251,8 @@
             });
             _stepsViewApi.show(sol);
             _showStepsDrawer(explain.title + ' krok po kroku');
+            var sc = _stepsScroller();
+            if (sc) sc.scrollTop = 0;
         }
         // [EN] zadanie i wynik do kroków (sprawdzenie, przybliżenie e/π) — dopinane tam, gdzie powstaje wynik
         function _tagSteps(res, expr) {
@@ -11222,6 +11243,8 @@
         // [EN] Gdy true, updateGraph NIE auto-dopasowuje zakresu osi —
         // ustawiane przy ręcznej edycji pól "Zakres widoku", żeby ich nie nadpisywać.
         var skipBoundsFit = false;
+        var _graphBoundsAutoFromGeo = false;
+        var GRAPH_DEFAULT_BOUNDS = { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
 
         /* ============================================================
            [EN] SCENA RYSUNKU — rozdzielenie PARSOWANIA od RYSOWANIA.
@@ -11557,10 +11580,14 @@
 
                 // Fit-to-content: dopasuj kadr do treści OD ZERA (nie zostawiamy zakresu po
                 // poprzedniej komendzie). Tylko geometria/podziały; funkcje korzystają z pól
-                // „Zakres widoku". Pomijamy przy ręcznej edycji pól (skipBoundsFit).
+                // „Zakres widoku" (ale po wcześniejszej geometrii wracają do domyślnego -10..10).
                 if (!skipBoundsFit && fitPoints.length) {
                     var fitB = fitBoundsToPoints(fitPoints);
-                    if (fitB) { setGraphBounds(fitB); bounds = getGraphBounds(); }
+                    if (fitB) { setGraphBounds(fitB); bounds = getGraphBounds(); _graphBoundsAutoFromGeo = true; }
+                } else if (!skipBoundsFit && !fitPoints.length && hasFunction && _graphBoundsAutoFromGeo) {
+                    setGraphBounds(GRAPH_DEFAULT_BOUNDS);
+                    bounds = getGraphBounds();
+                    _graphBoundsAutoFromGeo = false;
                 }
 
                 // Okrąg/wielokąt — zrównaj skalę osi, żeby koło było okrągłe (nie elipsa)
@@ -11635,6 +11662,7 @@
         [graphXMin, graphXMax, graphYMin, graphYMax, graphXStep, graphYStep].forEach(function(input) {
             if (input) input.addEventListener('input', function() {
                 // [EN] Ręczna zmiana zakresu — nie pozwól auto-dopasowaniu nadpisać wpisanej wartości
+                _graphBoundsAutoFromGeo = false;
                 skipBoundsFit = true;
                 try { updateGraph(); } finally { skipBoundsFit = false; }
             });
@@ -12644,6 +12672,7 @@
         var _npNotes = [];                             // wiele notatek: [{id, text, updatedAt}]
         var _npCurrentId = null;                       // id aktywnej notatki
         var _npGlobals = {};                           // zmienne DZIELONE między notatkami (@nazwa) — TYLKO notatnik
+        var _npGlobalUnits = {};                       // jednostki/waluty zmiennych globalnych (@nazwa)
         var _npListQuery = '';                         // filtr wyszukiwania na liście notatek
         // T3-13 — wbudowane szablony (surowy tekst notatki)
         var _NP_TEMPLATES = [
@@ -12822,6 +12851,7 @@
             showToast('' + tpl.title, 'success');
         }
         function npInsertLearnExample() { // [EN] fill empty note or spawn new one from learn template
+            npCloseVars();
             var tpl = _NP_TEMPLATES.filter(function(t) { return t.id === 'przyklad-jednostki'; })[0];
             if (!tpl) return;
             _npStashCurrent();
@@ -12863,6 +12893,7 @@
         function _npEngineDeps() { // [EN] MATM0_NP_ENGINE — mutable refs + getters dla globals/settings
             return {
                 get globals() { return _npGlobals; },
+                get globalUnits() { return _npGlobalUnits; },
                 get settings() { return STATE.settings || {}; },
                 get constants() { return STATE.constants || []; },
                 calcUnits: CALC_UNITS,
@@ -13041,7 +13072,9 @@
             return /[\d+\-×÷*/%=()]/.test(s) || _NP_SUM_WORDS_RE.test(s);
         }
         function _npRebuildGlobals() {
-            _npGlobals = _npEngine().rebuildGlobals(_npNotes);
+            var gd = _npEngine().rebuildGlobalData(_npNotes);
+            _npGlobals = gd.globals;
+            _npGlobalUnits = gd.globalUnits;
         }
         function saveGlobals() {
             try { localStorage.setItem(STORAGE_KEYS.notepadGlobals, JSON.stringify(_npGlobals)); } catch (e) {}
@@ -14792,6 +14825,7 @@
         function _npBuildWorkerCtx() { // [EN] serializable snapshot — worker nie ma STATE/CALC_UNITS z closure
             return {
                 globals: _npGlobals,
+                globalUnits: _npGlobalUnits,
                 settings: STATE.settings || {},
                 constants: STATE.constants || [],
                 calcUnits: CALC_UNITS,
@@ -14923,11 +14957,17 @@
             }
             if (npVarsGlobal) npVarsGlobal.hidden = !gKeys.length;
             if (npVarsLocal) npVarsLocal.hidden = !lKeys.length;
-            fillChips(npVarsGlobalChips, gKeys, data.globals, {}, true);
+            fillChips(npVarsGlobalChips, gKeys, data.globals, data.globalUnits, true);
             fillChips(npVarsLocalChips, lKeys, data.locals, data.localUnits, false);
+        }
+        function npCloseExportMenu() {
+            if (!npExportMenu) return;
+            npExportMenu.hidden = true;
+            if (npExportBtn) npExportBtn.setAttribute('aria-expanded', 'false');
         }
         function npOpenVars() {
             if (!npVarsPanel || !npVarsBtn || npVarsBtn.hidden) return;
+            npCloseExportMenu();
             npVarsPanel.hidden = false;
             npVarsPanel.classList.add('open');
             npVarsBtn.setAttribute('aria-expanded', 'true');
@@ -15613,11 +15653,14 @@
         }
         function setupNpExportMenu() { // T3-14
             if (!npExportBtn || !npExportMenu) return;
-            function closeExp() { npExportMenu.hidden = true; npExportBtn.setAttribute('aria-expanded', 'false'); }
+            function closeExp() { npCloseExportMenu(); }
             npExportBtn.addEventListener('click', function(e) {
                 e.stopPropagation();
-                if (npExportMenu.hidden) { npExportMenu.hidden = false; npExportBtn.setAttribute('aria-expanded', 'true'); }
-                else closeExp();
+                if (npExportMenu.hidden) {
+                    npCloseVars();
+                    npExportMenu.hidden = false;
+                    npExportBtn.setAttribute('aria-expanded', 'true');
+                } else closeExp();
             });
             npExportMenu.querySelectorAll('[data-export]').forEach(function(btn) {
                 btn.addEventListener('click', function(e) {
@@ -16081,8 +16124,21 @@
         if (graphZoomInBtn)  graphZoomInBtn.addEventListener('click',  function() { var c = graphCanvasCenter(); GraphView.zoomAt(c.x, c.y, 1.25); });
         if (graphZoomOutBtn) graphZoomOutBtn.addEventListener('click', function() { var c = graphCanvasCenter(); GraphView.zoomAt(c.x, c.y, 1 / 1.25); });
         if (graphZoomResetBtn) graphZoomResetBtn.addEventListener('click', function() {
-            if (graphHome) { setGraphBounds(graphHome); redrawGraphView(); }
-            else { updateGraph(); }
+            if (graphHome) {
+                var cur = getGraphBounds();
+                var atHome = Math.abs(cur.xMin - graphHome.xMin) < 1e-9 && Math.abs(cur.xMax - graphHome.xMax) < 1e-9 &&
+                    Math.abs(cur.yMin - graphHome.yMin) < 1e-9 && Math.abs(cur.yMax - graphHome.yMax) < 1e-9;
+                if (atHome && graphScene && graphScene.type === 'graph' && !graphScene.geos.length && !graphScene.divisions.length && graphScene.functions.length) {
+                    setGraphBounds(GRAPH_DEFAULT_BOUNDS);
+                    setGraphHome(getGraphBounds());
+                    _graphBoundsAutoFromGeo = false;
+                } else {
+                    setGraphBounds(graphHome);
+                }
+                redrawGraphView();
+            } else {
+                updateGraph();
+            }
         });
 
         // Pasek narzędzi: siatka wł/wył + eksport PNG
@@ -16120,6 +16176,7 @@
         if (graphExportBtn) graphExportBtn.addEventListener('click', exportGraphPNG);
 
         /* Pełny ekran */
+        var _graphNativeFs = false;
         function enterGraphFs() {
             if (!graphContainer) return;
             graphContainer.classList.add('fs-mode');
@@ -16136,6 +16193,7 @@
             if (!graphContainer) return;
             graphContainer.classList.remove('fs-mode');
             isGraphFsMode = false;
+            _graphNativeFs = false;
             if (graphFsBtn) graphFsBtn.style.display = '';
             if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
             if (screen.orientation && typeof screen.orientation.unlock === 'function') {
@@ -16143,6 +16201,10 @@
             }
             setTimeout(function() { updateGraph(); }, 80);
         }
+        document.addEventListener('fullscreenchange', function() {
+            if (document.fullscreenElement === graphContainer) _graphNativeFs = true;
+            else if (_graphNativeFs && isGraphFsMode) exitGraphFs();
+        });
         if (graphFsBtn)     graphFsBtn.addEventListener('click',     enterGraphFs);
         if (graphFsExitBtn) graphFsExitBtn.addEventListener('click', exitGraphFs);
         document.addEventListener('keydown', function(e) {
@@ -17173,6 +17235,7 @@
                     // Tap w tekst oznacza świadomą edycję wyniku po '=', nie nowy kalkulatorowy wpis.
                     STATE.calc.justEvaluated = false;
                     STATE.calc._evalUnit = null;
+                    STATE.calc._evalDisplayText = null;
                 });
                 // Treść pola zmieniona po „=” (klawiatura telefonu, chip, przykład) → to już nowe działanie,
                 // więc kolejne „=” ma zapisać się do historii (wcześniej flaga zostawała i „=” nic nie robiło).
@@ -17180,6 +17243,7 @@
                     if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
                         STATE.calc.justEvaluated = false;
                         STATE.calc._evalUnit = null;
+                        STATE.calc._evalDisplayText = null;
                     }
                     liveEval();
                 });
@@ -18236,21 +18300,24 @@
             results.push({ expr: 'zmienne: nazwa w zdaniu nie liczy się jako liczba', pass: bareProse.value === 6.5, got: bareProse.text });
 
             // Zmienne GLOBALNE (@nazwa) — dzielone między notatkami, izolacja zmiennych lokalnych.
-            var savedGlobals = _npGlobals, savedNotesG = _npNotes;
+            var savedGlobals = _npGlobals, savedGlobalUnits = _npGlobalUnits, savedNotesG = _npNotes;
             // (a) w obrębie jednej notatki: @def + użycie poniżej; @def nie jest pozycją sumy
-            _npGlobals = {};
+            _npGlobals = {}; _npGlobalUnits = {};
             var gl = evalNotepadLines(['@stawka: 50', 'Koszt: @stawka * 3', 'razem'].join('\n'));
             results.push({ expr: 'globalne: @stawka → koszt=150', pass: gl[1].value === 150, got: gl[1].text });
             results.push({ expr: 'globalne: @def nie wlicza się do „razem" (=150)', pass: gl[2].value === 150, got: gl[2].text });
             // (b) cross-notatka: globalna z innej notatki widoczna po seedzie _npGlobals
-            _npGlobals = { stawka: 50 };
+            _npGlobals = { stawka: 50 }; _npGlobalUnits = {};
             var gl2 = evalNotepadLines('Wycena: @stawka * 4');
             results.push({ expr: 'globalne: cross-notatka @stawka*4=200', pass: gl2[0].value === 200, got: gl2[0].text });
-            // (c) izolacja: zmienna LOKALNA nie staje się globalna; @def-y tak
-            _npNotes = [{ id: 'a', text: '@stawka: 50\nPaliwo: 100' }, { id: 'b', text: 'Czynsz: 2000' }];
+            // (c) izolacja: zmienna LOKALNA nie staje się globalna; @def-y tak (wraz z walutą/jednostką)
+            _npNotes = [{ id: 'a', text: '@stawka: 180 zł\nPaliwo: 100' }, { id: 'b', text: 'Czynsz: 2000' }];
             _npRebuildGlobals();
-            results.push({ expr: 'globalne: rebuild zbiera tylko @ (stawka), nie lokalne (paliwo/czynsz)', pass: _npGlobals.stawka === 50 && _npGlobals.paliwo === undefined && _npGlobals.czynsz === undefined, got: JSON.stringify(_npGlobals) });
-            _npGlobals = savedGlobals; _npNotes = savedNotesG;
+            var glUnit = evalNotepadLines('Praca: @stawka * 16');
+            var glList = _npListVars('Praca: @stawka * 16');
+            results.push({ expr: 'globalne: rebuild zbiera tylko @ (stawka), nie lokalne (paliwo/czynsz)', pass: _npGlobals.stawka === 180 && _npGlobals.paliwo === undefined && _npGlobals.czynsz === undefined, got: JSON.stringify(_npGlobals) });
+            results.push({ expr: 'globalne: cross-notatka zachowuje walutę (@stawka: 180 zł → 2 880,00 zł)', pass: glUnit[0].value === 2880 && glUnit[0].unit === 'zł' && glList.globalUnits.stawka === 'zł', got: JSON.stringify({ text: glUnit[0].text, unit: glUnit[0].unit, gu: glList.globalUnits }) });
+            _npGlobals = savedGlobals; _npGlobalUnits = savedGlobalUnits; _npNotes = savedNotesG;
 
             var secLines = evalNotepadLines('A: 10\nB: 20\n---\nC: 5\nrazem');
             results.push({ expr: 'sekcja --- reset sumy (razem=5)', pass: secLines[4].value === 5, got: secLines[4].value });

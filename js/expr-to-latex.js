@@ -256,8 +256,10 @@
         const src = String(raw || '');
         const op = /[+\-−*×·/÷:^=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
         if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, activeSlotIdx);
-        // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□); 2+ litery, bo x to zmienna)
-        return closeTail(src, -1, activeSlotIdx) || (/[a-ząćęłńóśźż]{2}$/i.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx, true) : null);
+        // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□))
+        //      cała nazwa funkcji na granicy słowa — „pln” w „450 eur na pln” nie kończy się funkcją „ln”.
+        const TAIL_FN = /(?:^|[^a-ząćęłńóśźż])(?:arcsin|arccos|arctan|arctg|sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|abs)$/i;
+        return closeTail(src, -1, activeSlotIdx) || (TAIL_FN.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx, true) : null);
     }
     /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja) */
     function closeTail(src, gAt, activeSlotIdx, shapedOnly) {

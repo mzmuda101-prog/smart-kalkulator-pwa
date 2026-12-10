@@ -66,7 +66,8 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     drawn('(|x', '(|x|)', '1-4,0-5');
     for (const s of ['x^2+', 'sqrt(12+)', '(1+2)/(', 'sin(30)+cos', 'sqrt(', '2^', '|', 'x^2-5x+6=']) ok('duch ' + s, ghost(s), tex(s));
     for (const s of ['2+', '2*(', '(46']) ok('urwane działanie też rysunkiem ' + s, !!tailToLatex(s, -1), tailToLatex(s, -1));
-    for (const s of ['100 zł +', 'x', '100 kg', 'ile to (', 'ka', 'kaw', '']) ok('bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
+    for (const s of ['100 zł +', 'x', '100 kg', 'ile to (', 'ka', 'kaw', '', '450 eur na pln', '100 usd na pln', '50 gbp to pln']) ok('bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
+    for (const s of ['cos', '2ln', 'x*sin', 'arcsin']) ok('urwana nazwa funkcji ' + s, !!tailToLatex(s, -1), tailToLatex(s, -1));
     const t = tailToLatex('(□)/(', 0).latex;
     ok('urwany: aktywne okienko przed duchem', !!t && t.indexOf('calc-slot calc-slot--active') >= 0 && t.indexOf('calc-slot--ghost') > t.indexOf('calc-slot--active'), t);
     ok('urwany: domknięcie za duchem', tailToLatex('(1+2)/(', -1).ghostClose.join() === '6-9');

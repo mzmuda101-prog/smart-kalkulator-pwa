@@ -365,7 +365,7 @@
             name: 'Tablica pochodnych',
             tex: '(\\sin x)^{\\prime}=\\cos x,\\ (\\cos x)^{\\prime}=-\\sin x,\\ \\left(e^{x}\\right)^{\\prime}=e^{x},\\ (\\ln x)^{\\prime}=\\frac{1}{x}',
             why: 'Pochodne podstawowych funkcji (sinus, cosinus, $e^{x}$, logarytm) bierzemy z tablicy. Warto je pamiętać.',
-            level: 'Potęgi: liceum rozszerzenie. Funkcje trygonometryczne, $e^{x}$, $\\ln x$: studia',
+            level: 'Potęgi: liceum rozszerzenie. Funkcje trygonometryczne, eˣ, ln x: studia',
             more: [
                 'Dalsze: $(\\operatorname{tg}x)^{\\prime}=\\frac{1}{\\cos^{2}x}$, $\\left(a^{x}\\right)^{\\prime}=a^{x}\\ln a$, $(\\operatorname{arctg}x)^{\\prime}=\\frac{1}{1+x^{2}}$.',
                 'Funkcje hiperboliczne: $(\\sinh x)^{\\prime}=\\cosh x$, $(\\cosh x)^{\\prime}=\\sinh x$ (bez minusa!), $(\\operatorname{tgh}x)^{\\prime}=\\frac{1}{\\cosh^{2}x}$. Tu $\\sinh x=\\frac{e^{x}-e^{-x}}{2}$, $\\cosh x=\\frac{e^{x}+e^{-x}}{2}$.',

@@ -235,6 +235,8 @@
             order = M.orderSposoby(sol.sposoby);
             cur = 0; pIdx = 0; forks = {};
             render();
+            const sc = hooks.scroller();
+            if (sc) sc.scrollTop = 0;
         }
 
         /** elementy wybranego sposobu po wyborze wariantów → [{fork, key, at}] | krok @param {any} sp */

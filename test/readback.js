@@ -40,6 +40,8 @@ const EXPRS = [
     '3 h 20 min + 45 min', '1 h - 90 min', '90 s', '55h in workdays',
     // konwersje
     '1 TB w GB', '2 hours in minutes', '100 km/h na m/s', '2 in na px przy 96 ppi',
+    // systemy liczbowe i ułamki (audyt #2)
+    '255 na hex', '255 na bin', '255 na oct', '0,75 na ułamek',
 ];
 
 EXPRS.forEach(function (expr) {
@@ -119,6 +121,20 @@ const _readbackData = (typeof window !== 'undefined' && window.MATM0_DATA) || gl
     else fail++, fails.push({ expr: expr + ' [' + mode + ']', why: 'po = gubi jednostkę jawnej konwersji', shown, first: { value: first.value, unit: first.unit }, back: back && { value: back.value, unit: back.unit } });
 }); });
 _readbackData.setUnitNameMode('typed');
+
+// Audyt #2: jawny format systemów liczbowych, ułamków i różnicy dat zachowany w polu po „=”
+[
+    ['255 na hex', '0xFF'],
+    ['255 na bin', '0b11111111'],
+    ['255 na oct', '0o377'],
+    ['0,75 na ułamek', '3/4'],
+    ['ile dni od 1.01.2026 do 16.01.2026', '15 dni'],
+].forEach(function (pair) {
+    const r = api.evalCalcExpression(pair[0]);
+    const shown = api.calcEqualsExprText(r);
+    if (shown === pair[1]) pass++;
+    else { fail++; fails.push({ expr: pair[0], why: 'po = gubi format docelowy (oczekiwano ' + pair[1] + ')', shown }); }
+});
 
 console.log('');
 if (fail) {
