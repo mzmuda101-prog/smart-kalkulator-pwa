@@ -105,6 +105,29 @@ expect('2 m * 2 m * 2 m * 2 m', 16, 'm');     // L⁴ — poza sensownym zakrese
 expect('5 m2 * 2 m', 10, 'm³');               // L³ ZOSTAJE w algebrze
 expect('1 m / 1 s / 1 s', 1, 'm/s²');         // ujemny wykładnik ZOSTAJE
 
+// ── Audyt #55: jednostki kulinarne PL i EN ──
+expect('2 cups to ml', 473.176473, 'ml');
+expect('1 tbsp to ml', 14.78676478125, 'ml');
+expect('1 tsp to ml', 4.92892159375, 'ml');
+expect('8 fl oz to ml', 236.5882365, 'ml');
+expect('2 szklanki na ml', 500, 'ml');
+expect('3 łyżki na ml', 45, 'ml');
+expect('2 łyżeczki na ml', 10, 'ml');
+
+// ── Audyt #56: fizyka i elektryka (Pa, bar, psi, N, V, A, Ω) ──
+expect('2 bar na psi', 200000 / 6894.757293168, 'psi');
+expect('100 kPa na bar', 1, 'bar');
+expect('1013,25 hPa na bar', 1.01325, 'bar');
+expect('500 N / 2 m^2', 250, 'Pa');
+expect('10 N * 5 m', 50, 'J');
+expect('12 V * 2,5 A', 30, 'W');
+expect('230 V * 10 A', 2.3, 'kW');
+expect('2300 W / 230 V', 10, 'A');
+expect('12 V / 2 A', 6, 'Ω');
+expect('12 V * 2,5 A * 4 h', 120, 'Wh');
+expect('5 kN na N', 5000, 'N');
+expect('2500 mA na A', 2.5, 'A');
+
 console.log('');
 if (fail) {
     console.error('=== QUANTITY-ALGEBRA: ' + pass + '/' + (pass + fail) + ' PASS ===');

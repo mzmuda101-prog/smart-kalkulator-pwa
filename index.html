@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.08.57"></script>
+    <script src="js/theme-init.js?v=v1.08.58"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.08.57" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.08.57" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.08.58" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.08.58" data-phase="head"></script>
 </head>
 
 <body>
@@ -747,6 +747,17 @@
                     <input type="number" id="wsVolCount" min="1" step="any" value="1" inputmode="decimal" placeholder="np. 6">
                 </div>
 
+                <div class="input-row">
+                    <div class="input-group">
+                        <label for="wsVolPerBag">Litry z worka <small>(opc.)</small></label>
+                        <input type="number" id="wsVolPerBag" min="0" step="any" inputmode="decimal" placeholder="np. 13 (worek 25 kg)">
+                    </div>
+                    <div class="input-group">
+                        <label for="wsVolBagPrice">Cena worka (zł) <small>(opc.)</small></label>
+                        <input type="number" id="wsVolBagPrice" min="0" step="any" inputmode="decimal" placeholder="np. 25">
+                    </div>
+                </div>
+
                 <div class="eng-result ws-result" id="wsVolResult" aria-live="polite">Podaj wymiary…</div>
             </details>
 
@@ -1234,11 +1245,14 @@
             <button class="settings-close" id="notepadClose" type="button" aria-label="Zamknij"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
             <div class="np-export-menu" id="npExportMenu" role="menu" hidden>
                 <button type="button" role="menuitemcheckbox" id="npFoldBtn" aria-checked="false">Same wyniki (zwiń działania)</button>
+                <button type="button" role="menuitem" data-np-action="duplicate">Duplikuj notatkę</button>
                 <button type="button" role="menuitem" data-np-action="example">Wstaw przykład: wyjazd</button>
                 <button type="button" role="menuitem" data-np-action="help">Ściąga notatnika</button>
                 <div class="np-export-sep" role="separator" aria-hidden="true"></div>
                 <button type="button" role="menuitem" data-export="copy-current">Kopiuj tę notatkę z wynikami</button>
                 <button type="button" role="menuitem" data-export="share-current">Udostępnij tę notatkę…</button>
+                <button type="button" role="menuitem" data-export="current-txt">Eksport tej notatki .txt</button>
+                <button type="button" role="menuitem" data-export="current-md">Eksport tej notatki .md</button>
                 <div class="np-export-sep" role="separator" aria-hidden="true"></div>
                 <button type="button" role="menuitem" data-export="txt">Eksport wszystkich .txt</button>
                 <button type="button" role="menuitem" data-export="txt-computed">Eksport wszystkich .txt z wynikami</button>
@@ -1292,6 +1306,16 @@
             <button class="settings-close" id="settingsClose" type="button" aria-label="Zamknij"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
         </div>
         <div class="settings-body">
+            <div class="settings-field">
+                <div class="settings-toggle-row settings-theme-row">
+                    <span class="settings-toggle-text"><strong>Motyw</strong><br><small>Systemowy podąża za ustawieniem telefonu/komputera. Przycisk księżyca w nagłówku wybiera jasny lub ciemny na stałe.</small></span>
+                    <div class="settings-seg settings-seg-3" id="settingTheme" role="group" aria-label="Motyw">
+                        <button type="button" class="settings-seg-btn" data-val="auto">Systemowy</button>
+                        <button type="button" class="settings-seg-btn" data-val="light">Jasny</button>
+                        <button type="button" class="settings-seg-btn" data-val="dark">Ciemny</button>
+                    </div>
+                </div>
+            </div>
             <div class="settings-field">
                 <label for="settingDefaultCurrency">Domyślna waluta</label>
                 <p class="settings-hint">Gołe sumy walutowe (np. „20 eur + 10 usd") pokazują wynik w tej walucie.</p>
@@ -1358,16 +1382,6 @@
                     <input type="checkbox" id="settingOnlineQueries">
                     <span><strong>Zapytania online (pogoda, dojazd, akcje/krypto)</strong><br><small>Wysyła zapytanie dopiero po wpisaniu takiej komendy i zapisuje wynik w pamięci podręcznej. Bez sieci te komendy pokazują komunikat offline, a reszta kalkulatora działa normalnie.</small></span>
                 </label>
-            </div>
-            <div class="settings-field">
-                <div class="settings-toggle-row settings-theme-row">
-                    <span class="settings-toggle-text"><strong>Motyw</strong><br><small>Systemowy podąża za ustawieniem telefonu/komputera. Przycisk księżyca w nagłówku wybiera jasny lub ciemny na stałe.</small></span>
-                    <div class="settings-seg settings-seg-3" id="settingTheme" role="group" aria-label="Motyw">
-                        <button type="button" class="settings-seg-btn" data-val="auto">Systemowy</button>
-                        <button type="button" class="settings-seg-btn" data-val="light">Jasny</button>
-                        <button type="button" class="settings-seg-btn" data-val="dark">Ciemny</button>
-                    </div>
-                </div>
             </div>
             <div class="settings-field">
                 <label for="settingCalcLayout">Układ kalkulatora</label>
@@ -1513,52 +1527,52 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.08.57" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.08.57"></script>
-    <script defer src="js/cursor-hint.js?v=v1.08.57"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.08.57"></script>
-    <script defer src="js/nf-engine.js?v=v1.08.57"></script>
-    <script defer src="js/nf-bridge.js?v=v1.08.57"></script>
-    <script defer src="js/text-flow.js?v=v1.08.57"></script>
-    <script defer src="js/formula-flow.js?v=v1.08.57"></script>
-    <script defer src="js/money-decimal.js?v=v1.08.57"></script>
-    <script defer src="js/numeric-eval.js?v=v1.08.57"></script>
-    <script defer src="js/data-tables.js?v=v1.08.57"></script>
-    <script defer src="js/format-pl.js?v=v1.08.57"></script>
-    <script defer src="js/pl-fold.js?v=v1.08.57"></script>
-    <script defer src="js/smart-parser.js?v=v1.08.57"></script>
-    <script defer src="js/color-calc.js?v=v1.08.57"></script>
-    <script defer src="js/online-live.js?v=v1.08.57"></script>
-    <script defer src="js/smart-quantity.js?v=v1.08.57"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.08.57"></script>
-    <script defer src="js/synonyms.js?v=v1.08.57"></script>
-    <script defer src="js/math-steps.js?v=v1.08.57"></script>
-    <script defer src="js/math-calculus.js?v=v1.08.57"></script>
-    <script defer src="js/math-limits.js?v=v1.08.57"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.08.57"></script>
-    <script defer src="js/step-formulas.js?v=v1.08.57"></script>
-    <script defer src="js/step-focus.js?v=v1.08.57"></script>
-    <script defer src="js/handbook.js?v=v1.08.57"></script>
-    <script defer src="js/step-why.js?v=v1.08.57"></script>
-    <script defer src="js/concepts.js?v=v1.08.57"></script>
-    <script defer src="js/solution-model.js?v=v1.08.57"></script>
-    <script defer src="js/solution-legacy.js?v=v1.08.57"></script>
-    <script defer src="js/solution-enrich.js?v=v1.08.57"></script>
-    <script defer src="js/solve-tree.js?v=v1.08.57"></script>
-    <script defer src="js/solve-methods.js?v=v1.08.57"></script>
-    <script defer src="js/solve-factor.js?v=v1.08.57"></script>
-    <script defer src="js/methods-limits.js?v=v1.08.57"></script>
-    <script defer src="js/steps-view.js?v=v1.08.57"></script>
-    <script defer src="js/scroll-fade.js?v=v1.08.57"></script>
-    <script defer src="js/formula-keys.js?v=v1.08.57"></script>
-    <script defer src="js/hint-rules.js?v=v1.08.57"></script>
-    <script defer src="js/model-store.js?v=v1.08.57"></script>
-    <script defer src="js/formula-ocr.js?v=v1.08.57"></script>
-    <script defer src="js/notepad-format.js?v=v1.08.57"></script>
-    <script defer src="js/notepad-engine.js?v=v1.08.57"></script>
-    <script defer src="command-definitions.js?v=v1.08.57"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.08.57"></script>
-    <script defer src="app.js?v=v1.08.57"></script>
+    <script src="js/cache-bust.js?v=v1.08.58" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.08.58"></script>
+    <script defer src="js/cursor-hint.js?v=v1.08.58"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.08.58"></script>
+    <script defer src="js/nf-engine.js?v=v1.08.58"></script>
+    <script defer src="js/nf-bridge.js?v=v1.08.58"></script>
+    <script defer src="js/text-flow.js?v=v1.08.58"></script>
+    <script defer src="js/formula-flow.js?v=v1.08.58"></script>
+    <script defer src="js/money-decimal.js?v=v1.08.58"></script>
+    <script defer src="js/numeric-eval.js?v=v1.08.58"></script>
+    <script defer src="js/data-tables.js?v=v1.08.58"></script>
+    <script defer src="js/format-pl.js?v=v1.08.58"></script>
+    <script defer src="js/pl-fold.js?v=v1.08.58"></script>
+    <script defer src="js/smart-parser.js?v=v1.08.58"></script>
+    <script defer src="js/color-calc.js?v=v1.08.58"></script>
+    <script defer src="js/online-live.js?v=v1.08.58"></script>
+    <script defer src="js/smart-quantity.js?v=v1.08.58"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.08.58"></script>
+    <script defer src="js/synonyms.js?v=v1.08.58"></script>
+    <script defer src="js/math-steps.js?v=v1.08.58"></script>
+    <script defer src="js/math-calculus.js?v=v1.08.58"></script>
+    <script defer src="js/math-limits.js?v=v1.08.58"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.08.58"></script>
+    <script defer src="js/step-formulas.js?v=v1.08.58"></script>
+    <script defer src="js/step-focus.js?v=v1.08.58"></script>
+    <script defer src="js/handbook.js?v=v1.08.58"></script>
+    <script defer src="js/step-why.js?v=v1.08.58"></script>
+    <script defer src="js/concepts.js?v=v1.08.58"></script>
+    <script defer src="js/solution-model.js?v=v1.08.58"></script>
+    <script defer src="js/solution-legacy.js?v=v1.08.58"></script>
+    <script defer src="js/solution-enrich.js?v=v1.08.58"></script>
+    <script defer src="js/solve-tree.js?v=v1.08.58"></script>
+    <script defer src="js/solve-methods.js?v=v1.08.58"></script>
+    <script defer src="js/solve-factor.js?v=v1.08.58"></script>
+    <script defer src="js/methods-limits.js?v=v1.08.58"></script>
+    <script defer src="js/steps-view.js?v=v1.08.58"></script>
+    <script defer src="js/scroll-fade.js?v=v1.08.58"></script>
+    <script defer src="js/formula-keys.js?v=v1.08.58"></script>
+    <script defer src="js/hint-rules.js?v=v1.08.58"></script>
+    <script defer src="js/model-store.js?v=v1.08.58"></script>
+    <script defer src="js/formula-ocr.js?v=v1.08.58"></script>
+    <script defer src="js/notepad-format.js?v=v1.08.58"></script>
+    <script defer src="js/notepad-engine.js?v=v1.08.58"></script>
+    <script defer src="command-definitions.js?v=v1.08.58"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.08.58"></script>
+    <script defer src="app.js?v=v1.08.58"></script>
 </body>
 
 </html>

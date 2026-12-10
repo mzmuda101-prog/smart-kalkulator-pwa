@@ -60,6 +60,7 @@ export interface Matm0Parser {
   evaluate(raw: string, options?: ParserEvaluateOptions): EvaluateResult;
   buildUnitRegistry: (unitCategories?: Record<string, unknown>) => {
     units: Record<string, unknown>;
+    exact?: Record<string, unknown>;
     display: Record<string, string>;
   };
   resolveCurrencyExpression: (raw: string, options?: ParserEvaluateOptions) => CurrencyResolveResult;

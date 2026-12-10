@@ -2400,6 +2400,7 @@
 
         // Płaska mapa: nazwa jednostki (lowercase) → { cat, factor, base }
         var CALC_UNITS = _unitRegistry.units || {};
+        var CALC_UNITS_EXACT = _unitRegistry.exact || {};
         var CALC_UNIT_DISPLAY = _unitRegistry.display || {}; // lowercase → oryginalna pisownia (np. „mb" → „MB")
 
         // PL: odmiana jednostek słownych w wyniku (1 stopa · 2 stopy · 5 stóp).
@@ -2757,6 +2758,7 @@
                 lastAnswer: STATE.calc.ans,
                 evalConstNumeric: _evalConstNumeric,
                 unitDefs: CALC_UNITS,
+                unitExact: CALC_UNITS_EXACT,
                 unitDisplay: CALC_UNIT_DISPLAY,
                 unitNamesRe: _UNIT_NAMES_RE,
                 defaultUnits: (STATE.settings && STATE.settings.defaultUnits) || {},
@@ -3316,11 +3318,19 @@
                 if (c && c.name) live[fold(c.name)] = true;
                 if (c && c.unit) live[fold(c.unit)] = true;
             });
-            var words = raw.match(/[A-Za-zÀ-ſ][A-Za-zÀ-ſ]*/g) || [];
+            var words = raw.match(/[A-Za-zÀ-ſ]+/g) || [];
             for (var i = 0; i < words.length; i++) {
                 var w = fold(words[i]);
-                if (w.length < 2) continue;                       // „w”, „z”, „x” — za krótkie, by winić
                 if (known[w] || live[w]) continue;
+                var esc = words[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                var isUnitPos = new RegExp('(?:\\d\\s*' + esc + '|\\b(?:na|do|to|in|w)\\s+' + esc + ')(?![A-Za-zÀ-ſ])', 'i').test(raw);
+                if (w.length < 2) {
+                    if (isUnitPos && !/^[xyzntkieabcm]$/.test(w)) {
+                        return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz ściągę ⓘ';
+                    }
+                    continue;
+                }
+                if (isUnitPos) return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz ściągę ⓘ';
                 return 'Nie rozumiem słowa „' + words[i] + '”. Zobacz ściągę ⓘ';
             }
             return 'Nie rozumiem tego zapisu. Zobacz ściągę ⓘ';
@@ -8198,7 +8208,36 @@
         }
         var _hbMl; // [EN] undefined = jeszcze nie próbowano, null = brak biblioteki (offline bez cache)
         var _hbGen = 0;
+        var _hbLevel = 'all'; // Audyt #60: filtr poziomu w Podręczniku ('all' | 'lp' | 'lr' | 'st')
         var _HB_LEVELS = { lp: 'liceum', lr: 'rozszerzenie', st: 'studia' };
+        var _HB_LEVEL_FILTERS = [
+            { id: 'all', label: 'Wszystkie' },
+            { id: 'lp', label: 'Liceum' },
+            { id: 'lr', label: 'Rozszerzenie' },
+            { id: 'st', label: 'Studia' },
+        ];
+        function _hbEntriesFiltered(chapterId) {
+            var all = window.MATM0_HANDBOOK.entries(chapterId);
+            if (_hbLevel === 'all') return all;
+            return all.filter(function (x) { return x.entry && x.entry.poziom === _hbLevel; });
+        }
+        function _hbFilterBar() {
+            var bar = _stepsEl('div', 'hb-level-bar');
+            bar.setAttribute('role', 'group');
+            bar.setAttribute('aria-label', 'Filtruj poziom');
+            _HB_LEVEL_FILTERS.forEach(function (lf) {
+                var b = _hbButton('hb-level-chip', function () {
+                    if (_hbLevel === lf.id) return;
+                    _hbLevel = lf.id;
+                    _hbRender(null);
+                });
+                b.dataset.level = lf.id;
+                b.setAttribute('aria-pressed', _hbLevel === lf.id ? 'true' : 'false');
+                b.textContent = lf.label;
+                bar.appendChild(b);
+            });
+            return bar;
+        }
         function _hbCount(n) { // [EN] 1 hasło, 2–4 hasła, 5+ haseł (12–14 haseł)
             var t = n % 10, h = n % 100;
             return n + (n === 1 ? ' hasło' : (t >= 2 && t <= 4 && (h < 12 || h > 14)) ? ' hasła' : ' haseł');
@@ -8265,10 +8304,14 @@
         }
         function _hbHome(box) {
             var list = _stepsEl('div', 'hb-list'), ch = window.MATM0_HANDBOOK.chapters();
-            var total = ch.reduce(function (s, c) { return s + c.count; }, 0);
+            var visibleCh = ch.map(function (c) {
+                return { id: c.id, name: c.name, count: _hbEntriesFiltered(c.id).length };
+            }).filter(function (c) { return c.count > 0; });
+            var total = visibleCh.reduce(function (s, c) { return s + c.count; }, 0);
             box.appendChild(_stepsEl('h2', 'hb-title', 'Podręcznik'));
-            box.appendChild(_stepsEl('p', 'hb-lead', _hbCount(total) + ' w ' + ch.length + ' działach. Przy każdym przykład, który od razu policzysz krok po kroku.'));
-            ch.forEach(function (c) {
+            box.appendChild(_stepsEl('p', 'hb-lead', _hbCount(total) + ' w ' + visibleCh.length + ' działach. Przy każdym przykład, który od razu policzysz krok po kroku.'));
+            box.appendChild(_hbFilterBar());
+            visibleCh.forEach(function (c) {
                 list.appendChild(_hbRow(c.name, _stepsEl('span', 'hb-row-side', _hbCount(c.count)), function () { hbShow('chapter', c.id, { push: true }); }));
             });
             box.appendChild(list);
@@ -8276,8 +8319,19 @@
         function _hbChapter(box, id) {
             var c = window.MATM0_HANDBOOK.chapters().find(function (x) { return x.id === id; });
             box.appendChild(_stepsEl('h2', 'hb-title', c ? c.name : ''));
+            box.appendChild(_hbFilterBar());
+            var entries = _hbEntriesFiltered(id);
+            if (!entries.length) {
+                var emp = _stepsEl('div', 'hb-empty-level');
+                emp.appendChild(_stepsEl('p', '', 'W tym dziale nie ma haseł na wybranym poziomie.'));
+                var rst = _hbButton('hb-level-chip', function () { _hbLevel = 'all'; _hbRender(null); });
+                rst.textContent = 'Pokaż wszystkie poziomy';
+                emp.appendChild(rst);
+                box.appendChild(emp);
+                return;
+            }
             var list = _stepsEl('div', 'hb-list');
-            window.MATM0_HANDBOOK.entries(id).forEach(function (x) { list.appendChild(_hbEntryRow(x.id, x.entry)); });
+            entries.forEach(function (x) { list.appendChild(_hbEntryRow(x.id, x.entry)); });
             box.appendChild(list);
         }
         function _hbEntry(box, id, ml) {
@@ -8306,6 +8360,31 @@
                     if (r) rel.appendChild(_hbRow(r.entry.name, null, function () { hbShow('entry', rid, { push: true }); }));
                 });
                 box.appendChild(rel);
+            }
+            // Audyt #60: nawigacja Poprzednie / Następne w ramach bieżącego działu
+            var sibs = _hbEntriesFiltered(f.dzial);
+            if (!sibs.some(function (x) { return x.id === id; })) sibs = window.MATM0_HANDBOOK.entries(f.dzial);
+            var sIdx = -1;
+            for (var si = 0; si < sibs.length; si++) { if (sibs[si].id === id) { sIdx = si; break; } }
+            if (sIdx >= 0 && sibs.length > 1) {
+                var nav = document.createElement('nav');
+                nav.className = 'hb-entry-nav';
+                nav.setAttribute('aria-label', 'Sąsiednie hasła w dziale');
+                if (sIdx > 0) {
+                    var prevItem = sibs[sIdx - 1];
+                    var prevBtn = _hbButton('hb-nav-btn hb-nav-prev', function () { hbShow('entry', prevItem.id, { push: false }); });
+                    prevBtn.appendChild(_stepsEl('span', 'hb-nav-dir', '‹ Poprzednie'));
+                    prevBtn.appendChild(_stepsEl('span', 'hb-nav-name', prevItem.entry.name));
+                    nav.appendChild(prevBtn);
+                }
+                if (sIdx < sibs.length - 1) {
+                    var nextItem = sibs[sIdx + 1];
+                    var nextBtn = _hbButton('hb-nav-btn hb-nav-next', function () { hbShow('entry', nextItem.id, { push: false }); });
+                    nextBtn.appendChild(_stepsEl('span', 'hb-nav-dir', 'Następne ›'));
+                    nextBtn.appendChild(_stepsEl('span', 'hb-nav-name', nextItem.entry.name));
+                    nav.appendChild(nextBtn);
+                }
+                box.appendChild(nav);
             }
         }
         function _hbSearchResults(box, q) {
@@ -9417,6 +9496,12 @@
                 h.hidden = !any;
             });
             if (words.length && shown.length === 1) shown[0].open = true;
+            // Audyt #60: szukanie „farba” / „malowanie” ustawia domyślną jednostkę pokrycia na „litr” (jeśli użytkownik jej jeszcze nie zmieniał)
+            var covUnitEl = $('#wsCovUnit');
+            if (covUnitEl && !covUnitEl.dataset.userEdited && /(?:farb|malow|lakier|grunt|impregnat)/.test(_wsFold(query || '')) && covUnitEl.value.trim() === 'szt.') {
+                covUnitEl.value = 'litr';
+                covUnitEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
             var empty = $('#wsSearchEmpty');
             if (empty) empty.hidden = !(words.length && !shown.length);
             return shown.length;
@@ -12923,26 +13008,26 @@
             // Kursy mogą być stare/niepobrane — odśwież w tle, by status był aktualny.
             ensureFxRates();
         }
-        function closeSettings() {
+        function closeSettings(fromKeyboard) {
             if (!document.body.classList.contains('settings-open')) return;
             document.body.classList.remove('settings-open');
             settingsModal.setAttribute('aria-hidden', 'true'); settingsModal.inert = true; // zamknięte = poza Tabem
             settingsBackdrop.setAttribute('aria-hidden', 'true');
             dialogClosed(settingsModal);
-            if (STATE.activeTab === 'calculator' && calcExpr && (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
+            if (!fromKeyboard && STATE.activeTab === 'calculator' && calcExpr && (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
                 try { calcExpr.focus({ preventScroll: true }); } catch (e) {}
             }
         }
 
         if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
-        if (settingsClose) settingsClose.addEventListener('click', closeSettings);
+        if (settingsClose) settingsClose.addEventListener('click', function() { closeSettings(false); });
         if (settingsCheckUpdate) settingsCheckUpdate.addEventListener('click', function() {
             if (typeof window.__checkForUpdates === 'function') window.__checkForUpdates(true);
             else showToast('Aktualizacje niedostępne (brak SW)', '');
         });
-        if (settingsBackdrop) settingsBackdrop.addEventListener('click', closeSettings);
+        if (settingsBackdrop) settingsBackdrop.addEventListener('click', function() { closeSettings(false); });
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape' && document.body.classList.contains('settings-open')) closeSettings();
+            if (e.key === 'Escape' && document.body.classList.contains('settings-open')) closeSettings(true);
         });
 
         /* ============================================================
@@ -13074,14 +13159,30 @@
                 if (err && err.name !== 'AbortError') npCopyCurrentNote();
             });
         }
-        function npExport(format) { // T3-14 — .txt / .md / share (+ warianty z wynikami)
+        function npExport(format) { // T3-14 — .txt / .md / share (+ warianty z wynikami i pojedyncza notatka #58)
             if (format === 'copy-current') { npCopyCurrentNote(); return; }
             if (format === 'share-current') { npShareCurrentNote(); return; }
-            var withResults = String(format || '').indexOf('-computed') >= 0;
-            var fmt = format === 'md' || format === 'md-computed' ? 'md' : 'txt';
-            var body = _npExportBody(fmt, withResults);
-            if (!body.trim()) { showToast('Notatnik jest pusty', 'error'); return; }
-            var fname = _npExportFilename(fmt, withResults);
+            var isCurrent = format === 'current-txt' || format === 'current-md';
+            var withResults = isCurrent || String(format || '').indexOf('-computed') >= 0;
+            var fmt = format === 'md' || format === 'md-computed' || format === 'current-md' ? 'md' : 'txt';
+            var body = '';
+            var fname = '';
+            if (isCurrent) {
+                _npStashCurrent();
+                _npRebuildGlobals();
+                var cur = _npCurrentNote();
+                var curTitle = cur ? _npTitleFull(cur) : 'Notatka';
+                var curContent = cur ? _npExportNoteContent(cur.text || '', fmt, true) : '';
+                if (!curContent.trim()) { showToast('Notatka jest pusta', 'error'); return; }
+                body = fmt === 'md' ? ('## ' + curTitle + '\n\n' + curContent) : ('--- ' + curTitle + ' ---\n' + curContent);
+                var slug = _plFold(curTitle).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'notatka';
+                var dNow = new Date(), p2 = function(n) { return n < 10 ? '0' + n : '' + n; };
+                fname = slug + '-' + dNow.getFullYear() + '-' + p2(dNow.getMonth() + 1) + '-' + p2(dNow.getDate()) + '.' + fmt;
+            } else {
+                body = _npExportBody(fmt, withResults);
+                if (!body.trim()) { showToast('Notatnik jest pusty', 'error'); return; }
+                fname = _npExportFilename(fmt, withResults);
+            }
             var mime = fmt === 'md' ? 'text/markdown' : 'text/plain';
             function downloadFallback() {
                 try {
@@ -15266,10 +15367,16 @@
         }
         function npRenderVarsPanel() {
             if (!npVarsPanel) return;
-            var data = _npListVars(_npSerialize());
+            var rawText = _npSerialize();
+            var data = _npListVars(rawText);
             var gKeys = Object.keys(data.globals || {}).sort();
             var lKeys = Object.keys(data.locals || {}).sort();
-            var hasAny = gKeys.length || lKeys.length;
+            var evald = evalNotepadLines(rawText);
+            var eng = _npEngine();
+            var grandSum = eng && eng.summarize ? eng.summarize(evald) : null;
+            var hasSections = evald.some(function(inf) { return inf && (inf.isHeading || inf.isSection); });
+            var hasGrandChip = !!(grandSum && grandSum.text && !Object.prototype.hasOwnProperty.call(data.locals || {}, 'łącznie'));
+            var hasAny = gKeys.length || lKeys.length || hasGrandChip;
             // Zmienne = popover pod ikoną {x} w nagłówku (v1.04.50) — wcześniej stały pasek nad edytorem.
             if (npVarsBtn) npVarsBtn.hidden = !hasAny;
             if (!hasAny) { npCloseVars(); return; }
@@ -15286,14 +15393,32 @@
                     var u = uRaw ? (' ' + uRaw) : '';
                     btn.appendChild(document.createTextNode((global ? '@' : '') + k + ' '));
                     var sm = document.createElement('small');
-                    sm.textContent = (_isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
+                    var valStr = (_isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
+                    // Audyt #58: podpowiedź, że „razem”/„półsuma” sumuje bieżącą sekcję
+                    if (!global && hasSections && /^(?:razem|suma|półsuma|polsuma)$/i.test(k)) {
+                        valStr += ' · sekcja';
+                    }
+                    sm.textContent = valStr;
                     btn.appendChild(sm);
                     btn.addEventListener('click', function() { _npInsertVarName(k, global); npCloseVars(); });
                     container.appendChild(btn);
                 });
+                // Audyt #58: żeton „łącznie” w panelu {} sumujący całą notatkę
+                if (!global && hasGrandChip) {
+                    var gBtn = document.createElement('button');
+                    gBtn.type = 'button';
+                    gBtn.className = 'np-var-chip';
+                    gBtn.setAttribute('data-var', 'łącznie');
+                    gBtn.appendChild(document.createTextNode('łącznie '));
+                    var gsm = document.createElement('small');
+                    gsm.textContent = grandSum.text + (hasSections ? ' · całość' : '');
+                    gBtn.appendChild(gsm);
+                    gBtn.addEventListener('click', function() { _npInsertVarName('łącznie', false); npCloseVars(); });
+                    container.appendChild(gBtn);
+                }
             }
             if (npVarsGlobal) npVarsGlobal.hidden = !gKeys.length;
-            if (npVarsLocal) npVarsLocal.hidden = !lKeys.length;
+            if (npVarsLocal) npVarsLocal.hidden = !(lKeys.length || hasGrandChip);
             fillChips(npVarsGlobalChips, gKeys, data.globals, data.globalUnits, true);
             fillChips(npVarsLocalChips, lKeys, data.locals, data.localUnits, false);
         }
@@ -15483,6 +15608,14 @@
             var prevId = _npCurrentId;
             _npCancelPersistTimer();
             _npStashToNote(prevId);
+            var cur = _npCurrentNote();
+            // Audyt #58: tapnięcie „+” na już pustej notatce nie mnoży pustych duplikatów — pokazuje jasny komunikat.
+            if (cur && !String(cur.text || '').trim() && !String(cur.title || '').trim()) {
+                npCloseList();
+                if (npBody) npBody.focus();
+                showToast('Bieżąca notatka jest już pusta', '');
+                return;
+            }
             var n = { id: _npNewId(), text: '', updatedAt: Date.now() };
             _npNotes.unshift(n);
             _npCurrentId = n.id;
@@ -15529,12 +15662,13 @@
         function npDuplicateNote(id) {
             _npStashCurrent();
             var src = _npNoteById(id);
-            if (!src) return;
+            if (!src) return null;
             var copy = { id: _npNewId(), text: src.text || '', title: _npTitleFull(src) + ' (kopia)', updatedAt: Date.now() };
             _npNotes.splice(_npNotes.indexOf(src) + 1, 0, copy);
             flushNotepadPersist();
             npRenderList();
             showToast('Zduplikowano notatkę', 'success');
+            return copy;
         }
         function npRestoreNote(info) {
             if (!info || _npNotes.some(function(x) { return x.id === info.note.id; })) return;
@@ -16041,7 +16175,13 @@
                     e.stopPropagation();
                     closeExp();
                     var act = btn.getAttribute('data-np-action');
-                    if (act === 'example') npInsertLearnExample();
+                    if (act === 'duplicate') {
+                        var curNote = _npCurrentNote();
+                        if (curNote) {
+                            var dup = npDuplicateNote(curNote.id);
+                            if (dup) npSwitchNote(dup.id);
+                        }
+                    } else if (act === 'example') npInsertLearnExample();
                     else if (act === 'help') {
                         ensureHelpSystem();
                         activeCommandTarget = 'notepad';
@@ -17277,6 +17417,19 @@
                 }
                 var liters = r.total * 1000;
                 lines.push(wsNum(liters) + ' ' + wsPlural(liters, 'litr', 'litry', 'litrów', 'litra'));
+                // Audyt #60: przelicznik objętości betonu / zaprawy na worki + opcjonalny koszt
+                var perBag = num('#wsVolPerBag', 0);
+                var bags = null;
+                if (perBag > 0) {
+                    bags = Math.ceil(liters / perBag);
+                    lines.push('Worki: ' + bags + ' szt. (po ' + wsNum(perBag) + ' l)');
+                }
+                var bagPrice = num('#wsVolBagPrice', 0);
+                if (bagPrice > 0 && bags != null) {
+                    lines.push('Koszt: ' + formatMoneyNumber(bags * bagPrice) + ' zł');
+                } else if (bagPrice > 0) {
+                    lines.push('Koszt: podaj „litry z worka”, by policzyć liczbę worków');
+                }
                 setWsResult(el, lines.join('\n'), true);
             }
 
@@ -17558,6 +17711,7 @@
 
             panel.addEventListener('input', function(e) {
                 if (!e.target.matches('input')) return;
+                if (e.target.id === 'wsCovUnit' && e.isTrusted) e.target.dataset.userEdited = '1';
                 renderAll();
             });
             panel.addEventListener('change', function(e) {
@@ -19215,6 +19369,13 @@
                 { expr: 'netto z 1230', value: 1000 },         // audyt #46
                 { expr: '176,666667 °C', value: 176.666667 },  // audyt #34 round-trip
                 { expr: '-10 °F', value: -10 },                // audyt #34 round-trip
+                { expr: '2 cups to ml', value: 473.176473 },   // audyt #55 kuchnia EN
+                { expr: '2 szklanki na ml', value: 500 },      // audyt #55 kuchnia PL
+                { expr: '12 V * 2,5 A', value: 30 },           // audyt #56 elektryka V*A=W
+                { expr: '500 N / 2 m^2', value: 250 },         // audyt #56 ciśnienie N/m²=Pa
+                { expr: '100 kPa na bar', value: 1 },          // audyt #56 ciśnienie kPa→bar
+                { expr: '180 zł + 15% napiwku na 4 osoby', value: 51.75 }, // audyt #57 rachunek z napiwkiem
+                { expr: '15% napiwku od 180 zł na 4', value: 51.75 },      // audyt #57 bez słowa „osoby”
                 { expr: '100 zł netto', value: 81.3 },        // samo „netto” = netto z tej kwoty (bez zmian)
                 { expr: '2+2?', value: 4 },                   // pytajnik na końcu to nie działanie
                 { expr: '12:00 - 13:30', text: '-1 h 30 min' }, // odejmowanie, nie przez północ

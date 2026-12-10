@@ -45,6 +45,7 @@
     function buildUnitRegistry(unitCategories) {
         var cats = unitCategories || {};
         var units = {};
+        var exact = {};
         var display = {};
         var alias = DATA.UNIT_DISPLAY_ALIAS || {}; // odmiana/EN → symbol w wyniku
         Object.keys(cats).forEach(function(cat) {
@@ -52,11 +53,13 @@
             if (!def || !def.units) return;
             Object.keys(def.units).forEach(function(u) {
                 var key = String(u).toLowerCase();
-                units[key] = { cat: cat, factor: def.units[u], base: def.base };
+                var entry = { cat: cat, factor: def.units[u], base: def.base };
+                if (!exact[u]) exact[u] = entry;
+                if (!units[key]) units[key] = entry;
                 if (!display[key]) display[key] = alias[key] || u;
             });
         });
-        return { categories: cats, units: units, display: display };
+        return { categories: cats, units: units, exact: exact, display: display };
     }
     function _currencyTokenMap(fxRates) {
         var map = {};
@@ -216,7 +219,17 @@
     function resolveUnitsExpression(raw, options) {
         var opts = options || {};
         var unitDefs = opts.unitDefs || {};
+        var unitExact = opts.unitExact || {};
         var unitDisplay = opts.unitDisplay || {};
+        function _lookupUnit(u) {
+            return unitExact[u] || unitDefs[String(u).toLowerCase()] || null;
+        }
+        function _displayUnit(u) {
+            if (unitExact[u] && !unitDefs[String(u).toLowerCase()]) return u;
+            if (unitExact[u] && unitDefs[String(u).toLowerCase()] && unitExact[u].cat !== unitDefs[String(u).toLowerCase()].cat) return u;
+            var k = String(u).toLowerCase();
+            return unitDisplay[k] || u;
+        }
         var defaultUnits = opts.defaultUnits || {};
         var firstUnitWins = !!opts.firstUnitWins;
         var unitNamesRe = opts.unitNamesRe || Object.keys(unitDefs)
@@ -297,13 +310,12 @@
         var naMatch = String(raw || '').match(convertRe);
         if (naMatch) {
             var inner = resolveUnitsExpression(naMatch[1].trim(), opts);
-            var targetDef = unitDefs[naMatch[2].toLowerCase()];
+            var targetDef = _lookupUnit(naMatch[2]);
             if (inner.unit !== null && targetDef && inner.cat === targetDef.cat) {
                 // [EN] valueInBase = suma literałów („-2 h” → 2 h, „2 h * 3” → 2 h); liczymy całe wyrażenie
                 var innerBase = _evalUnitExprBase(inner);
                 var converted = innerBase / targetDef.factor;
-                var targetKey = naMatch[2].toLowerCase();
-                return { expr: _plainNum(converted), unit: unitDisplay[targetKey] || targetKey, cat: targetDef.cat, valueInBase: innerBase, explicitConvert: true };
+                return { expr: _plainNum(converted), unit: _displayUnit(naMatch[2]), cat: targetDef.cat, valueInBase: innerBase, explicitConvert: true };
             }
         }
 
@@ -340,15 +352,16 @@
             if (cat && cat !== 'length') { mixed = true; return _; }
             return _emitUnit(n, 25.4, 'length', 'mm', 'in');
         });
-        var unitRe = new RegExp('([\\d.,]+)\\s*(' + unitNamesRe + ')(?![A-Za-z0-9])', 'gi');
+        var unitRe = new RegExp('([\\d.,]+)\\s*(' + unitNamesRe + ')(?![A-Za-zÀ-ſ0-9])', 'gi');
         expr = expr.replace(unitRe, function(m, numStr, unit, offset, fullStr) {
-            // [PL] Samotne „w” po spacji (np. „255 w systemie 36”, „5 w 10”) to polski przyimek,
-            // chyba że po nim stoi koniec, operator albo słowo konwersji (np. „500 W * 30 min”, „500 W na kW”).
-            if (unit.toLowerCase() === 'w' && /\s$/.test(m.slice(0, -1))) {
+            // [PL] Samotne „w”/„a”/„v”/„n” po spacji (np. „255 w systemie 36”, „między 10 a 20”) to polski wyraz,
+            // chyba że po nim stoi koniec, operator albo słowo konwersji (np. „500 W * 30 min”, „12 V * 2.5 A”, „500 N / 2 m^2”).
+            var uLow = unit.toLowerCase();
+            if ((uLow === 'w' || uLow === 'a' || uLow === 'v' || uLow === 'n') && /\s$/.test(m.slice(0, -1))) {
                 var after = String(fullStr).slice(offset + m.length);
                 if (!/^\s*(?:$|[+\-*\/^)×÷−]|(?:na|do|to|in|w)\b)/i.test(after)) return m;
             }
-            var def = unitDefs[unit.toLowerCase()];
+            var def = _lookupUnit(unit);
             if (!def) return m;
             if (cat && def.cat !== cat) {
                 if (firstUnitWins) {
@@ -357,7 +370,7 @@
                 }
                 mixed = true; return m;
             }
-            return _emitUnit(numStr, def.factor, def.cat, def.base, unit);
+            return _emitUnit(numStr, def.factor, def.cat, def.base, _displayUnit(unit));
         });
         expr = _joinAdjacent(expr);
         if (mixed && !firstUnitWins) return { expr: raw, unit: null, cat: null, valueInBase: 0, workFactor: 1 };
@@ -2049,6 +2062,8 @@
     var _vatMarks = null;
     var _tipMarks = null;
     function parseNaturalShortcuts(raw) {
+        // [PL] Rozróżnienie „kN” (kiloniuton) od „kn” (węzeł) zanim _plFold zmieni wielkość liter.
+        raw = String(raw == null ? '' : raw).replace(/(^|[\d\s/(*])kN(?![A-Za-zÀ-ſ0-9])/g, '$1kiloniuton');
         raw = _plFold(raw);
         raw = raw.replace(/−/g, '-');
         raw = raw.replace(/([\d.,]+)\s+procent[a-z]*/gi, function(_, n) { return n + '%'; });
@@ -2091,10 +2106,20 @@
         raw = raw.replace(/([\d.,]+)\s+(?:to|do)\s+([\d.,]+)\s+(?:proporcja|stosunek|ratio)/gi,
             function(_, a, b) { return '(' + a.replace(',', '.') + '/' + b.replace(',', '.') + ')'; });
         // [EN] podział rachunku: „… split 3”, „… podziel na 3”, „… na 3 osoby” → (…)/3 (cała reszta zdania)
+        // Audyt #57: także „15% napiwku od 180 na 4” / „180 + 15% napiwku na 4” bez słowa „osoby”
+        // (ale NIE „napiwek 15% na 42”, gdzie „na 42” to kwota bazowa, a nie liczba osób).
+        var _tipSplit = 1;
         raw = raw.replace(/^(.+?)\s+(?:split|podziel(?:one|ic)?\s+na|na)\s+(\d+)\s*(?:os(?:ob[a-z]*|oby)|people|persons|ways)?\s*$/i,
-            function(m, body, n, _o, off, all) {
-                var tag = /\b(?:split|podziel)/i.test(m.slice(body.length)) || /os(?:ob|oby)|people|persons|ways/i.test(m.slice(body.length));
-                return tag && +n > 0 ? '((' + body + ')/' + n + ')' : m;
+            function(m, body, n) {
+                var tail = m.slice(body.length);
+                var hasCompleteTip = /\b(?:napiwk[a-z]*|napiwek|tip)\b/i.test(body)
+                    && (/(?:od|on|do|z|of|for)\s+[\d.,]+/i.test(body) || /[\d.,]+\s*\+\s*(?:[\d.,]+\s*%|(?:napiwk|napiwek|tip))/i.test(body));
+                var tag = /\b(?:split|podziel)/i.test(tail) || /os(?:ob|oby)|people|persons|ways/i.test(tail) || hasCompleteTip;
+                if (tag && +n > 0) {
+                    _tipSplit = parseInt(n, 10) || 1;
+                    return '((' + body + ')/' + n + ')';
+                }
+                return m;
             });
         // [EN] VAT zawarty w kwocie brutto: „23% vat w 123”, „20% vat in 120”, „vat w 123” → x − x/(1+r)
         raw = raw.replace(/(?:([\d.,]+)\s*%\s*)?\b(?:vat[a-z]*|tax)\b(?:\s+([\d.,]+)\s*%)?\s+(?:w|in|included\s+in|zawart[ya]\s+w)\s+([\d.,]+)/gi,
@@ -2108,12 +2133,20 @@
             if (!_tipMarks) return;
             var rate = parseFloat(String(p).replace(',', '.'));
             if (!isFinite(rate) || rate < 0) return;
-            _tipMarks.push({ rate: rate, full: String(args[0]).trim() === String(args[args.length - 1]).trim() });
+            var matchTrim = String(args[0]).trim();
+            var wholeTrim = String(args[args.length - 1]).trim();
+            var isFull = matchTrim === wholeTrim || (_tipSplit > 1 && wholeTrim === '((' + matchTrim + ')/' + _tipSplit + ')');
+            _tipMarks.push({ rate: rate, full: isFull, split: _tipSplit });
         }
         raw = raw.replace(/([\d.,]+)%\s+(?:tip|napiwk[a-z]*|napiwek)\s+(?:on|na|od|do|z|of|for)\s+([\d.,]+)/gi,
             function(_, p, b) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/\b(?:tip|napiwk[a-z]*|napiwek)\s+([\d.,]+)%\s+(?:on|na|od|do|z|of|for)\s+([\d.,]+)/gi,
             function(_, p, b) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
+        // Audyt #57: „180 + 15% napiwku” / „180 + napiwek 15%” (także w połączeniu z „na 4 osoby”)
+        raw = raw.replace(/([\d.,]+)\s*\+\s*([\d.,]+)\s*%\s*(?:tip|napiwk[a-z]*|napiwek)\b/gi,
+            function(_, b, p) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
+        raw = raw.replace(/([\d.,]+)\s*\+\s*(?:tip|napiwk[a-z]*|napiwek)\s+([\d.,]+)\s*%/gi,
+            function(_, b, p) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/([\d.,]+)%\s+(?:off|rabat[u]?|zni[zż]k[aię]?)\s+(?:na|od|z|on|from|of)?\s*([\d.,]+)/gi,
             function(_, p, b) { return '(' + b.replace(',', '.') + '*(1-' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/\b(?:off|rabat[u]?|zni[zż]k[aię]?)\s+([\d.,]+)%\s+(?:na|od|z|on)?\s*([\d.,]+)/gi,
@@ -2278,6 +2311,7 @@
         try {
             res = QALG.tryEvaluate(expr, {
                 unitDefs: unitOpts.unitDefs,
+                unitExact: unitOpts.unitExact,
                 unitDisplay: unitOpts.unitDisplay,
                 defaultUnits: unitOpts.defaultUnits,
                 qty: _qty(),
@@ -2316,6 +2350,7 @@
         try {
             var r = QALG.tryEvaluate(expr, {
                 unitDefs: unitOpts.unitDefs,
+                unitExact: unitOpts.unitExact,
                 unitDisplay: unitOpts.unitDisplay,
                 defaultUnits: unitOpts.defaultUnits,
                 currencyTokens: _currencyTokenMap(rates),
@@ -2452,6 +2487,7 @@
         var unitOpts = {
             firstUnitWins: firstUnitWins,
             unitDefs: opts.unitDefs || {},
+            unitExact: opts.unitExact || {},
             unitDisplay: opts.unitDisplay || {},
             unitNamesRe: opts.unitNamesRe || '',
             defaultUnits: opts.defaultUnits || {},
@@ -2677,17 +2713,19 @@
             rows: [['Netto', round(net)], ['VAT ' + rTxt, round(tax)], ['Brutto', round(gross)]],
         };
     }
-    // Audyt #33: krótkie rozpisanie kwoty napiwku (Rachunek / Napiwek / Razem) dla pojedynczego zapytania o napiwek.
+    // Audyt #33 + #57: krótkie rozpisanie kwoty napiwku (Rachunek / Napiwek / Razem [+ Na osobę]).
     function _tipExplain(marks, v, unit, physCat) {
         if (!marks || marks.length !== 1 || !marks[0].full || physCat || !isFinite(v)) return null;
-        var mk = marks[0], r = mk.rate / 100;
-        var total = v, base = total / (1 + r), tip = total - base;
+        var mk = marks[0], r = mk.rate / 100, split = mk.split > 1 ? mk.split : 1;
+        var total = v * split, base = total / (1 + r), tip = total - base;
         var pTxt = _formatLocaleNumber(mk.rate, 2) + '%';
         var round = function (x) { return Math.round(x * 100) / 100; };
+        var rows = [['Rachunek', round(base)], ['Napiwek (' + pTxt + ')', round(tip)], ['Razem', round(total)]];
+        if (split > 1) rows.push(['Na osobę (÷' + split + ')', round(v)]);
         return {
-            title: 'Napiwek ' + pTxt,
+            title: split > 1 ? ('Napiwek ' + pTxt + ' · na ' + split + ' os.') : ('Napiwek ' + pTxt),
             unit: unit || '',
-            rows: [['Rachunek', round(base)], ['Napiwek (' + pTxt + ')', round(tip)], ['Razem', round(total)]],
+            rows: rows,
         };
     }
     // [EN] przed walutą: k/tys + „usd 1k"; po walucie: NL + trig (app.js woła w dwóch miejscach pipeline)

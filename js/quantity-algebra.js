@@ -41,8 +41,13 @@
         area: { dim: { L: 2 }, cf: 1e6 },              // base m2  = 1e6 mm²
         volume: { dim: { L: 3 }, cf: 1000 },           // base ml  = 1000 mm³
         speed: { dim: { L: 1, T: -1 }, cf: 1000 },     // base m/s = 1000 mm/s
-        power: { dim: { M: 1, L: 2, T: -3 }, cf: 1e9 },  // base W = 1 kg·m²/s³ = 1e9 g·mm²/s³
-        energy: { dim: { M: 1, L: 2, T: -2 }, cf: 1e9 }, // base J = 1 kg·m²/s² = 1e9 g·mm²/s²
+        power: { dim: { M: 1, L: 2, T: -3 }, cf: 1e9 },          // base W = 1 kg·m²/s³ = 1e9 g·mm²/s³
+        energy: { dim: { M: 1, L: 2, T: -2 }, cf: 1e9 },         // base J = 1 kg·m²/s² = 1e9 g·mm²/s²
+        pressure: { dim: { M: 1, L: -1, T: -2 }, cf: 1 },        // base Pa = 1 kg/(m·s²) = 1 g/(mm·s²)
+        force: { dim: { M: 1, L: 1, T: -2 }, cf: 1e6 },          // base N = 1 kg·m/s² = 1e6 g·mm/s²
+        current: { dim: { I: 1 }, cf: 1 },                       // base A
+        voltage: { dim: { M: 1, L: 2, T: -3, I: -1 }, cf: 1e9 }, // base V = W/A
+        resistance: { dim: { M: 1, L: 2, T: -3, I: -2 }, cf: 1e9 }, // base Ω = V/A
     };
 
     /* Wymiar → kategoria, z której dobieramy ładną jednostkę wyniku. */
@@ -57,6 +62,7 @@
         T: { sym: 's', cf: 1 },
         D: { sym: 'B', cf: 1 },
         A: { sym: '°', cf: 1 },
+        I: { sym: 'A', cf: 1 },
     };
 
     var SUP = { '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
@@ -139,7 +145,7 @@
         var toks = [], i = 0, sawUnit = false, sawElec = false;
         var unkCounts = {};
         var NUM = /^(\d+(?:[.,]\d+)?|[.,]\d+)/;
-        var WORD = /^[A-Za-zÀ-ſ°µ€$£¥₺₹₽₴][A-Za-zÀ-ſ0-9°µ€$£¥₺₹₽₴]*(?:\/[A-Za-zÀ-ſ][A-Za-zÀ-ſ0-9]*)?/;
+        var WORD = /^[A-Za-zÀ-ſ°µΩ€$£¥₺₹₽₴][A-Za-zÀ-ſ0-9°µΩ€$£¥₺₹₽₴]*(?:\/[A-Za-zÀ-ſΩ][A-Za-zÀ-ſ0-9Ω]*)?/;
         while (i < s.length) {
             var ch = s.charAt(i);
             // [EN] Apka wypisuje liczby z waska spacja nierozdzielajaca (U+202F)
@@ -159,8 +165,8 @@
             if (mWord) {
                 sawUnit = true;
                 var word = mWord[0];
-                // [PL] Samotne „w” po spacji (np. „10 w 20”) to polski przyimek, chyba że po nim stoi koniec/operator.
-                if (!isTarget && word.toLowerCase() === 'w' && i > 0 && /\s/.test(s.charAt(i - 1))) {
+                // [PL] Samotne „w”/„a”/„v”/„n” po spacji (np. „10 w 20”, „między 10 a 20”) to polski wyraz, chyba że po nim stoi koniec/operator.
+                if (!isTarget && /^(?:w|a|v|n)$/i.test(word) && i > 0 && /\s/.test(s.charAt(i - 1))) {
                     var afterW = s.slice(i + word.length);
                     if (!/^\s*(?:$|[+\-*\/^)])/.test(afterW)) return null;
                 }
@@ -174,7 +180,7 @@
                 if (hit) {
                     var hInfo = unitLookup(hit);
                     var hLow = hit.toLowerCase();
-                    if (hInfo && (hInfo.cat === 'power' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh')) sawElec = true;
+                    if (hInfo && (hInfo.cat === 'power' || hInfo.cat === 'voltage' || hInfo.cat === 'current' || hInfo.cat === 'resistance' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh')) sawElec = true;
                     toks.push({ t: 'unit', v: hit });
                     i += word.length;
                     continue;
@@ -366,6 +372,7 @@
     function tryEvaluate(raw, options) {
         var opts = options || {};
         var unitDefs = opts.unitDefs || {};
+        var unitExact = opts.unitExact || {};
         var unitDisplay = opts.unitDisplay || {};
         var defaultUnits = opts.defaultUnits || {};
 
@@ -377,8 +384,9 @@
         var curTokens = opts.currencyTokens || null;
         var curRate = opts.currencyRate || null;
         function unitLookup(token) {
-            var key = String(token).toLowerCase();
-            var def = unitDefs[key];
+            var exactStr = String(token);
+            var key = exactStr.toLowerCase();
+            var def = unitExact[exactStr] || unitDefs[key];
             if (def) {
                 var cd = CAT_DIM[def.cat];
                 if (cd) return { dim: cd.dim, cf: def.factor * cd.cf, cat: def.cat };

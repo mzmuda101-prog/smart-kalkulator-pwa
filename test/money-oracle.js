@@ -154,6 +154,24 @@ pass += RUNS;
   }
 }
 
+// ── F) Audyt #57 — polski podział rachunku z napiwkiem w jednym zdaniu ──
+{
+  const splitCases = [
+    ['180 zł + 15% napiwku na 4 osoby', 51.75, 4],
+    ['15% napiwku od 180 zł na 4', 51.75, 4],
+    ['180 zł + 15% napiwku', 207, 1],
+    ['240 zł + 10% napiwku na 3 osoby', 88, 3],
+  ];
+  for (const [expr, want, splitN] of splitCases) {
+    const r = api.evalCalcExpression(expr);
+    const hasExplain = !!(r && r.explain && Array.isArray(r.explain.rows)
+      && (splitN > 1 ? r.explain.rows.length >= 4 : r.explain.rows.length >= 3));
+    const ok = !!(r && near(r.value, want, 1e-4) && r.unit === 'zł' && hasExplain);
+    if (ok) pass++;
+    else { fail++; fails.push({ tag: 'tip-split-pl', expr, want, got: r && { value: r.value, unit: r.unit, explain: r.explain } }); }
+  }
+}
+
 console.log(`\n=== MONEY ORACLE: ${pass} checks, ${fail} FAIL ===`);
 if (fails.length) {
   fails.slice(0, 20).forEach(f => console.log('  ✗', f.tag, f.expr || f.tag, '| want:', f.want, '| got:', f.got));

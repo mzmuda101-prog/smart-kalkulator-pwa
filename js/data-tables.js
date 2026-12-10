@@ -51,8 +51,17 @@
         } },
         volume: { base: 'ml', units: {
             ml: 1, cl: 10, dl: 100, l: 1000, litr: 1000, litry: 1000, litrow: 1000,
-            hl: 100000, m3: 1000000,
+            hl: 100000, m3: 1000000, cm3: 1, 'cm³': 1, dm3: 1000, 'dm³': 1000,
             gal: 3785.411784, galon: 3785.411784, gallon: 3785.411784,
+            // Audyt #55: kuchnia EN (US) i PL (metryczna: szklanka 250 ml, łyżka 15 ml, łyżeczka 5 ml)
+            cup: 236.5882365, cups: 236.5882365,
+            tbsp: 14.78676478125, tablespoon: 14.78676478125, tablespoons: 14.78676478125,
+            tsp: 4.92892159375, teaspoon: 4.92892159375, teaspoons: 4.92892159375,
+            'fl oz': 29.5735295625, floz: 29.5735295625, 'fl. oz': 29.5735295625,
+            pint: 473.176473, pints: 473.176473,
+            szklanka: 250, szklanki: 250, szklanek: 250, szkl: 250,
+            'łyżka': 15, 'łyżki': 15, 'łyżek': 15, lyzka: 15, lyzki: 15, lyzek: 15,
+            'łyżeczka': 5, 'łyżeczki': 5, 'łyżeczek': 5, lyzeczka: 5, lyzeczki: 5, lyzeczek: 5,
         } },
         data: { base: 'B', units: {
             // KB/MB/… = SI (1000), KiB/MiB/… = IEC (1024). Wcześniej KB znaczyło 1024,
@@ -109,6 +118,39 @@
             kcal: 4184, kilokaloria: 4184, kilokalorie: 4184, kilokalorii: 4184,
             kaloria: 4.184, kalorie: 4.184, kalorii: 4.184,
         } },
+        // Audyt #56: ciśnienie, siła oraz wielkości elektryczne (N/m² = Pa, V·A = W, V/A = Ω)
+        pressure: { base: 'Pa', units: {
+            Pa: 1, hPa: 100, kPa: 1000, MPa: 1e6,
+            bar: 100000, bary: 100000, barow: 100000, 'barów': 100000,
+            mbar: 100, milibar: 100, milibary: 100, milibarow: 100,
+            psi: 6894.757293168, atm: 101325,
+            paskal: 1, paskale: 1, paskali: 1, pascal: 1, pascals: 1,
+            hektopaskal: 100, hektopaskale: 100, hektopaskali: 100,
+            kilopaskal: 1000, kilopaskale: 1000, kilopaskali: 1000,
+            megapaskal: 1e6, megapaskale: 1e6, megapaskali: 1e6,
+        } },
+        force: { base: 'N', units: {
+            mN: 0.001, N: 1, kN: 1000,
+            niuton: 1, niutony: 1, niutonow: 1, 'niutonów': 1, newton: 1, newtons: 1,
+            kiloniuton: 1000, kiloniutony: 1000, kiloniutonow: 1000, 'kiloniutonów': 1000,
+        } },
+        voltage: { base: 'V', units: {
+            mV: 0.001, V: 1, kV: 1000,
+            wolt: 1, wolty: 1, woltow: 1, 'woltów': 1, volt: 1, volts: 1,
+            miliwolt: 0.001, miliwolty: 0.001, miliwoltow: 0.001,
+            kilowolt: 1000, kilowolty: 1000, kilowoltow: 1000,
+        } },
+        current: { base: 'A', units: {
+            mA: 0.001, A: 1, kA: 1000,
+            amper: 1, ampery: 1, amperow: 1, 'amperów': 1, amp: 1, amps: 1, ampere: 1, amperes: 1,
+            miliamper: 0.001, miliampery: 0.001, miliamperow: 0.001, 'miliamperów': 0.001,
+            kiloamper: 1000, kiloampery: 1000, kiloamperow: 1000,
+        } },
+        resistance: { base: 'Ω', units: {
+            'Ω': 1, 'kΩ': 1000, 'MΩ': 1e6,
+            ohm: 1, ohms: 1, om: 1, omy: 1, omow: 1, 'omów': 1,
+            kohm: 1000, kiloom: 1000, mohm: 1e6, megaom: 1e6,
+        } },
     };
 
     /* Rozwlekłe aliasy wejściowe (odmiana PL, nazwy EN) → symbol pokazywany w wyniku.
@@ -129,7 +171,9 @@
         kilogram: 'kg', kilogramy: 'kg', kilogramach: 'kg', tonach: 't',
         // Indeks górny także na starej ścieżce — żeby „5 km2" i „5 km * 5 km"
         // pokazywały tę samą jednostkę (wcześniej: „km2" kontra „km²").
-        mm2: 'mm\u00b2', cm2: 'cm\u00b2', dm2: 'dm\u00b2', m2: 'm\u00b2', km2: 'km\u00b2', m3: 'm\u00b3',
+        mm2: 'mm\u00b2', cm2: 'cm\u00b2', dm2: 'dm\u00b2', m2: 'm\u00b2', km2: 'km\u00b2', m3: 'm\u00b3', cm3: 'cm\u00b3', dm3: 'dm\u00b3',
+        // Kuchnia PL-EN (#55)
+        floz: 'fl oz', 'fl. oz': 'fl oz', szkl: 'szklanka',
         // Moc i energia — wielkość liter symboli SI (buildUnitRegistry trzyma klucze lowercase).
         w: 'W', kw: 'kW', mw: 'MW', gw: 'GW',
         wat: 'W', waty: 'W', watow: 'W', 'watów': 'W', watach: 'W', watt: 'W', watts: 'W',
@@ -140,6 +184,26 @@
         kilodzul: 'kJ', megadzul: 'MJ',
         wh: 'Wh', kwh: 'kWh', mwh: 'MWh', ws: 'Ws',
         kilokaloria: 'kcal', kilokalorie: 'kcal', kilokalorii: 'kcal',
+        // Ciśnienie, siła, elektryka (#56) — właściwa wielkość liter symboli SI
+        pa: 'Pa', hpa: 'hPa', kpa: 'kPa', mpa: 'MPa', mbar: 'mbar',
+        paskal: 'Pa', paskale: 'Pa', paskali: 'Pa', pascal: 'Pa', pascals: 'Pa',
+        hektopaskal: 'hPa', hektopaskale: 'hPa', hektopaskali: 'hPa',
+        kilopaskal: 'kPa', kilopaskale: 'kPa', kilopaskali: 'kPa',
+        megapaskal: 'MPa', megapaskale: 'MPa', megapaskali: 'MPa',
+        bary: 'bar', barow: 'bar', 'barów': 'bar', milibar: 'mbar', milibary: 'mbar', milibarow: 'mbar',
+        mn: 'mN', n: 'N', kn: 'kN',
+        niuton: 'N', niutony: 'N', niutonow: 'N', 'niutonów': 'N', newton: 'N', newtons: 'N',
+        kiloniuton: 'kN', kiloniutony: 'kN', kiloniutonow: 'kN', 'kiloniutonów': 'kN',
+        mv: 'mV', v: 'V', kv: 'kV',
+        wolt: 'V', wolty: 'V', woltow: 'V', 'woltów': 'V', volt: 'V', volts: 'V',
+        miliwolt: 'mV', miliwolty: 'mV', miliwoltow: 'mV', kilowolt: 'kV', kilowolty: 'kV', kilowoltow: 'kV',
+        ma: 'mA', a: 'A', ka: 'kA',
+        amper: 'A', ampery: 'A', amperow: 'A', 'amperów': 'A', amp: 'A', amps: 'A', ampere: 'A', amperes: 'A',
+        miliamper: 'mA', miliampery: 'mA', miliamperow: 'mA', 'miliamperów': 'mA',
+        kiloamper: 'kA', kiloampery: 'kA', kiloamperow: 'kA',
+        'ω': 'Ω', 'kω': 'kΩ', 'mω': 'MΩ',
+        ohm: 'Ω', ohms: 'Ω', om: 'Ω', omy: 'Ω', omow: 'Ω', 'omów': 'Ω',
+        kohm: 'kΩ', kiloom: 'kΩ', mohm: 'MΩ', megaom: 'MΩ',
     };
 
     // Polskie nazwy miesięcy (mianownik + dopełniacz, z/bez diakrytyków) → numer.
@@ -294,8 +358,11 @@
         doba:    { forms: ['doba', 'doby', 'dób'], frac: 'doby',       parse: ['dzień', 'dzien'] },
         tydzien: { forms: ['tydzień', 'tygodnie', 'tygodni'], frac: 'tygodnia', parse: ['tygodnie', 'tygodni'] },
         rok:     { forms: ['rok', 'lata', 'lat'], frac: 'roku' },
-        litr:    { forms: ['litr', 'litry', 'litrów'], frac: 'litra', short: 'l',   parse: ['litrow'] },
-        galon:   { forms: ['galon', 'galony', 'galonów'], frac: 'galonu', short: 'gal' },
+        litr:     { forms: ['litr', 'litry', 'litrów'], frac: 'litra', short: 'l',   parse: ['litrow'] },
+        galon:    { forms: ['galon', 'galony', 'galonów'], frac: 'galonu', short: 'gal' },
+        szklanka: { forms: ['szklanka', 'szklanki', 'szklanek'], frac: 'szklanki',   parse: ['szklankę', 'szklanke'] },
+        lyzka:    { forms: ['łyżka', 'łyżki', 'łyżek'], frac: 'łyżki',               parse: ['łyżkę', 'lyzke', 'lyzka', 'lyzki', 'lyzek'] },
+        lyzeczka: { forms: ['łyżeczka', 'łyżeczki', 'łyżeczek'], frac: 'łyżeczki',   parse: ['łyżeczkę', 'lyzeczke', 'lyzeczka', 'lyzeczki', 'lyzeczek'] },
         stopien: { forms: ['stopień', 'stopnie', 'stopni'], frac: 'stopnia', short: '°', parse: ['stopnia'] },
         radian:  { forms: ['radian', 'radiany', 'radianów'], frac: 'radiana', short: 'rad' },
         wezel:   { forms: ['węzeł', 'węzły', 'węzłów'], frac: 'węzła', short: 'kn' },
@@ -314,8 +381,12 @@
         yard:   { forms: ['yard', 'yards'], pl: 'jard' },
         pound:  { forms: ['pound', 'pounds'],  parse: ['lb', 'lbs'], pl: 'funt' },
         ounce:  { forms: ['ounce', 'ounces'],  parse: ['oz'], pl: 'uncja' },
-        gallon: { forms: ['gallon', 'gallons'], parse: ['gal'], pl: 'galon' },
-        ton:    { forms: ['ton', 'tons'], pl: 'tona' },
+        gallon:     { forms: ['gallon', 'gallons'], parse: ['gal'], pl: 'galon' },
+        cup:        { forms: ['cup', 'cups'] },
+        tablespoon: { forms: ['tablespoon', 'tablespoons'], parse: ['tbsp'] },
+        teaspoon:   { forms: ['teaspoon', 'teaspoons'], parse: ['tsp'] },
+        pint:       { forms: ['pint', 'pints'] },
+        ton:        { forms: ['ton', 'tons'], pl: 'tona' },
         // przyszłość: stone, fluid ounce, … — ten sam wzorzec
         // UWAGA: jednostki CZASU po angielsku są w UNIT_CATEGORIES.time, NIE tutaj.
         // Wpis gramatyczny z parse:['min'] sprawiał, że odmieniacz brał „min" za

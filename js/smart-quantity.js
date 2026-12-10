@@ -119,7 +119,12 @@
         speed: ['m/s', 'km/h'],
         angle: ['deg'],
         power: ['W', 'kW', 'MW', 'GW'],
-        energy: ['J', 'kJ', 'MJ', 'GJ']
+        energy: ['J', 'kJ', 'MJ', 'GJ'],
+        pressure: ['Pa', 'kPa', 'MPa'],
+        force: ['mN', 'N', 'kN'],
+        voltage: ['mV', 'V', 'kV'],
+        current: ['mA', 'A', 'kA'],
+        resistance: ['Ω', 'kΩ', 'MΩ']
     };
     // „Czytelna" wartość = bez nadmiaru cyfr po przecinku (≤ 2). Awans na większą jednostkę,
     // który robi z liczby coś z 3+ miejscami (1008 m → 1,008 km), uznajemy za nieczytelny.
