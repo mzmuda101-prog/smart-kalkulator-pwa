@@ -1,5 +1,6 @@
 // @ts-check
 // drive.mjs — sterownik przeglądarki dla testerów AI Smart Kalkulatora.
+// Na dotyku hold (i drag --finger) idą jako pointerType "touch" + TouchEvent (2026-12-11).
 // Każdy tester ma WŁASNĄ przeglądarkę Playwright: proces w tle (tryb „serve”) trzyma stronę,
 // a polecenia z terminala lecą przez lokalny HTTP. Wynik każdego polecenia: jeden JSON na stdout;
 // błąd = kod ≠ 0 i { "error": "…" }.
@@ -9,7 +10,7 @@
 //   tap <imię> --el=<i> | --xy=x,y | "<tekst>"
 //   hold <imię> --el=<i> | --xy=x,y | "<tekst>" [--ms=600]   przytrzymanie (warianty klawiszy, Kroki na =, dymki)
 //   type <imię> "<tekst>"   clear <imię>   key <imię> <Klawisz>
-//   drag <imię> x1,y1 x2,y2   scroll <imię> <dy> [--dx=N] [--xy=x,y]
+//   drag <imię> x1,y1 x2,y2 [--finger] [--hold=ms]   scroll <imię> <dy> [--dx=N] [--xy=x,y]
 //   paste <imię> --text=…   select <imię> --el=<i> "<opcja>"
 //   rotate <imię>   offline <imię> on|off   reopen <imię>
 //   text <imię>   feel <imię>   wait <imię> <ms≤5000>   errors <imię>   stop <imię>   stop-all
@@ -232,6 +233,37 @@ async function serve(name, device, dir, theme, engineArg) {
 
   const touch = spec.hasTouch;
   const tapAt = async (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  // Palec: Playwright ma tylko stuknięcie dotykiem; przytrzymanie i przeciąganie składamy z PointerEvent
+  // (pointerType "touch") i TouchEvent, bo apki rozróżniają dotyk od myszy (menu po przytrzymaniu itp.).
+  // Chromium: new Touch; WebKit: tylko document.createTouch + createTouchList. holdMs = postój przed ruchem.
+  const fingerPath = (from, to, steps, gapMs, holdMs = 0) => page.evaluate(async ([f, t, n, gap, hold]) => {
+    const target = document.elementFromPoint(f[0], f[1]);
+    if (!target) return;
+    const d = /** @type {any} */ (document);
+    const touchList = (x, y) => {
+      try {
+        return [new Touch({ identifier: 31, target, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY, screenX: x, screenY: y })];
+      } catch (_) {
+        return d.createTouchList(d.createTouch(window, target, 31, x + scrollX, y + scrollY, x, y));
+      }
+    };
+    const fire = (kind, x, y) => {
+      const last = kind === "end";
+      target.dispatchEvent(new PointerEvent(kind === "start" ? "pointerdown" : last ? "pointerup" : "pointermove", { bubbles: true, cancelable: true, composed: true, pointerId: 31, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, button: 0, buttons: last ? 0 : 1 }));
+      try {
+        const l = touchList(x, y);
+        const none = Array.isArray(l) ? [] : d.createTouchList();
+        target.dispatchEvent(new TouchEvent(`touch${kind}`, { bubbles: true, cancelable: true, composed: true, touches: last ? none : l, targetTouches: last ? none : l, changedTouches: l }));
+      } catch (_) { /* brak TouchEvent — zostają same pointer */ }
+    };
+    fire("start", f[0], f[1]);
+    if (hold) await new Promise((r) => setTimeout(r, hold));
+    for (let i = 1; i <= n; i++) {
+      await new Promise((r) => setTimeout(r, gap));
+      if (f[0] !== t[0] || f[1] !== t[1]) fire("move", f[0] + (t[0] - f[0]) * i / n, f[1] + (t[1] - f[1]) * i / n);
+    }
+    fire("end", t[0], t[1]);
+  }, [from, to, steps, gapMs, holdMs]);
   const xy = (s) => { const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(s || ""); return m ? [Number(m[1]), Number(m[2])] : null; };
 
   // Klucz aktualnego ekranu — odróżnia przełączenie zakładki/modala od niechcianego skoku layoutu.
@@ -410,10 +442,13 @@ async function serve(name, device, dir, theme, engineArg) {
       const ms = Math.min(2000, Math.max(250, Number(flag(args, "ms")) || 600));
       const r = at ? { at } : await commands.resolveTarget(args);
       if (r.error) return r;
-      await page.mouse.move(r.at[0], r.at[1]);
-      await page.mouse.down();
-      await page.waitForTimeout(ms);
-      await page.mouse.up();
+      if (touch) await fingerPath(r.at, r.at, 1, ms);
+      else {
+        await page.mouse.move(r.at[0], r.at[1]);
+        await page.mouse.down();
+        await page.waitForTimeout(ms);
+        await page.mouse.up();
+      }
       await page.waitForTimeout(220);
       return { ok: true, heldMs: ms };
     },
@@ -450,11 +485,18 @@ async function serve(name, device, dir, theme, engineArg) {
 
     async drag(args) {
       const a = xy(args[0]), b = xy(args[1]);
-      if (!a || !b) return { error: "drag x1,y1 x2,y2" };
-      await page.mouse.move(a[0], a[1]);
-      await page.mouse.down();
-      await page.mouse.move(b[0], b[1], { steps: 12 });
-      await page.mouse.up();
+      if (!a || !b) return { error: "drag x1,y1 x2,y2 [--finger] [--hold=ms]" };
+      const holdMs = Math.min(2000, Math.max(0, Number(flag(args, "hold")) || 0));
+      // Domyślnie mysz (zaznaczanie tekstu w Notatniku działa tylko na prawdziwym wejściu);
+      // --finger = palec (dotykowe przeciągnięcia, przesunięcie na wariant klawisza po --hold).
+      if (touch && args.includes("--finger")) await fingerPath(a, b, 8, 60, holdMs);
+      else {
+        await page.mouse.move(a[0], a[1]);
+        await page.mouse.down();
+        if (holdMs) await page.waitForTimeout(holdMs);
+        await page.mouse.move(b[0], b[1], { steps: 12 });
+        await page.mouse.up();
+      }
       await page.waitForTimeout(180);
       return { ok: true };
     },

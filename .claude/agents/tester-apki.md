@@ -24,11 +24,12 @@ Przeglądarkę sterujesz wyłącznie sterownikiem `node scripts/tester/drive.mjs
 node scripts/tester/drive.mjs start <imię> --device=<urządzenie> --run=<przebieg> [--theme=dark|light]
 node scripts/tester/drive.mjs look <imię>          # zrzut PNG + elements [{i, role, name, state, x, y, w, h}] + app (stan kalkulatora/notatki) + checks (overflowX, clipped, tinyTargets) + downloads
 node scripts/tester/drive.mjs tap <imię> --el=<i>  # albo --xy=x,y (piksele CSS jak na zrzucie) albo "tekst przycisku"
-node scripts/tester/drive.mjs hold <imię> --el=<i> [--ms=600]   # przytrzymanie (warianty klawiszy Wzory, Kroki na =, dymki)
+node scripts/tester/drive.mjs hold <imię> --el=<i> [--ms=600]   # przytrzymanie (na telefonie/iPadzie palcem): Kroki na =, menu formatów wyniku, dymki
 node scripts/tester/drive.mjs type <imię> "tekst"
 node scripts/tester/drive.mjs clear <imię>         # wyczyść aktywne pole tekstowe
 node scripts/tester/drive.mjs key <imię> Enter     # jak w Playwright: Enter, Backspace, Escape, ArrowLeft, Control+z
-node scripts/tester/drive.mjs drag <imię> x1,y1 x2,y2
+node scripts/tester/drive.mjs drag <imię> x1,y1 x2,y2   # domyślnie myszą (np. zaznaczanie tekstu w Notatniku)
+node scripts/tester/drive.mjs drag <imię> x1,y1 x2,y2 --finger --hold=500   # palcem: przytrzymaj klawisz i przesuń na wariant (Wzory, znak = nad „=”)
 node scripts/tester/drive.mjs scroll <imię> 400    # przesunięcie w dół; --dx=300 w bok; --xy=x,y nad przewijanym kontenerem
 node scripts/tester/drive.mjs paste <imię> --text="linia 1\nlinia 2"
 node scripts/tester/drive.mjs select <imię> --el=<i> "<opcja>"
