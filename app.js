@@ -699,6 +699,10 @@
             if (persist) {
                 try { localStorage.setItem(THEME_PREF_KEY, dark ? 'dark' : 'light'); } catch (e) {}
             }
+            if (typeof refreshGraphThemeColors === 'function') refreshGraphThemeColors();
+            if (typeof STATE !== 'undefined' && STATE && STATE.activeTab === 'komenda' && typeof updateGraph === 'function') {
+                try { updateGraph(); } catch (e) {}
+            }
         }
         // 'auto' | 'light' | 'dark' — 'auto' = brak klucza (śledzi system).
         function getThemePref() {
@@ -6208,7 +6212,7 @@
                 STATE.calc._evalUnit = null;
                 STATE.calc._evalDisplayText = null;
                 liveEval();
-                if (calcExpr && (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
+                if (calcExpr && ((typeof _calcSentence === 'function' && _calcSentence()) || !window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
                     try { calcExpr.focus({ preventScroll: true }); } catch (e) {}
                 }
                 return;
@@ -7243,9 +7247,11 @@
            [EN] Canvas theme tokens — engineering + graph drawing
            ============================================================ */
         var GRAPH_LABEL_PLATE = 'rgba(255, 255, 255, 0.25)';
-        var GRAPH_SERIES_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
+        var GRAPH_SERIES_LIGHT = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
+        var GRAPH_SERIES_DARK = ['#60a5fa', '#f87171', '#4ade80', '#fbbf24', '#c084fc', '#22d3ee'];
+        var GRAPH_SERIES_COLORS = GRAPH_SERIES_LIGHT.slice();
         var ENGINEERING_SERIES_COLORS = ['#2563eb', '#e11d48', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
-        var ENGINEERING_THEME_COLORS = {
+        var ENGINEERING_THEME_LIGHT = {
             warningText: '#94a3b8',
             panelBg: '#ffffff',
             helperGrid: 'rgba(226,232,240,0.7)',
@@ -7269,6 +7275,31 @@
             holeCenter: '#fff',
             labelPlate: 'rgba(255, 255, 255, 0.55)'
         };
+        var ENGINEERING_THEME_DARK = {
+            warningText: '#94a3b8',
+            panelBg: '#131922',
+            helperGrid: 'rgba(51,65,85,0.55)',
+            axisGuide: '#475569',
+            board: '#7c5f3f',
+            boardStroke: '#b8956a',
+            marginFill: 'rgba(148, 163, 184, 0.26)',
+            marginDash: '#94a3b8',
+            marginLabel: '#fbbf24',
+            marginWarn: 'rgba(251,191,36,0.16)',
+            marginWarnStroke: '#fbbf24',
+            hole: '#f87171',
+            holeStroke: '#dc2626',
+            dim: '#cbd5e1',
+            label: '#f1f5f9',
+            chipText: '#e2e8f0',
+            shadowSoft: 'rgba(0,0,0,0.38)',
+            woodGrain: 'rgba(232, 213, 183, 0.16)',
+            alignGuide: 'rgba(148, 163, 184, 0.35)',
+            alignGuideStrong: 'rgba(148, 163, 184, 0.55)',
+            holeCenter: '#131922',
+            labelPlate: 'rgba(19, 25, 34, 0.8)'
+        };
+        var ENGINEERING_THEME_COLORS = Object.assign({}, ENGINEERING_THEME_LIGHT);
         var GRAPH_THEME_DEFAULTS = {
             paper: '#f8fafc',
             grid: '#e2e8f0',
@@ -7282,6 +7313,9 @@
         };
         var GRAPH_THEME_COLORS = Object.assign({}, GRAPH_THEME_DEFAULTS);
         function refreshGraphThemeColors() { // [EN] read CSS vars with hard fallbacks (light/dark)
+            var dark = typeof isDarkTheme === 'function' && isDarkTheme();
+            Object.assign(ENGINEERING_THEME_COLORS, dark ? ENGINEERING_THEME_DARK : ENGINEERING_THEME_LIGHT);
+            GRAPH_SERIES_COLORS = (dark ? GRAPH_SERIES_DARK : GRAPH_SERIES_LIGHT).slice();
             if (typeof window === 'undefined' || !window.getComputedStyle || !document || !document.documentElement) return;
             var rootStyles = window.getComputedStyle(document.documentElement);
             function _readVar(name, fallback) {
@@ -7289,16 +7323,16 @@
                 v = v ? String(v).trim() : '';
                 return v || fallback;
             }
-            GRAPH_THEME_COLORS.paper = _readVar('--graph-canvas-paper', GRAPH_THEME_DEFAULTS.paper);
-            GRAPH_THEME_COLORS.grid = _readVar('--graph-canvas-grid', GRAPH_THEME_DEFAULTS.grid);
-            GRAPH_THEME_COLORS.axisText = _readVar('--graph-canvas-axis-text', GRAPH_THEME_DEFAULTS.axisText);
-            GRAPH_THEME_COLORS.axisStroke = _readVar('--graph-canvas-axis-stroke', GRAPH_THEME_DEFAULTS.axisStroke);
-            GRAPH_THEME_COLORS.pointFill = _readVar('--graph-canvas-point-fill', GRAPH_THEME_DEFAULTS.pointFill);
-            GRAPH_THEME_COLORS.pointStroke = _readVar('--graph-canvas-point-stroke', GRAPH_THEME_DEFAULTS.pointStroke);
-            GRAPH_THEME_COLORS.pointLabel = _readVar('--graph-canvas-point-label', GRAPH_THEME_DEFAULTS.pointLabel);
-            GRAPH_THEME_COLORS.labelPlate = _readVar('--graph-canvas-label-plate', GRAPH_THEME_DEFAULTS.labelPlate);
-            GRAPH_THEME_COLORS.alert = _readVar('--graph-canvas-alert', GRAPH_THEME_DEFAULTS.alert);
-            GRAPH_LABEL_PLATE = _readVar('--graph-canvas-smart-label-bg', GRAPH_LABEL_PLATE);
+            GRAPH_THEME_COLORS.paper = _readVar('--graph-canvas-paper', dark ? '#131922' : GRAPH_THEME_DEFAULTS.paper);
+            GRAPH_THEME_COLORS.grid = _readVar('--graph-canvas-grid', dark ? '#242c38' : GRAPH_THEME_DEFAULTS.grid);
+            GRAPH_THEME_COLORS.axisText = _readVar('--graph-canvas-axis-text', dark ? '#94a3b8' : GRAPH_THEME_DEFAULTS.axisText);
+            GRAPH_THEME_COLORS.axisStroke = _readVar('--graph-canvas-axis-stroke', dark ? '#cbd5e1' : GRAPH_THEME_DEFAULTS.axisStroke);
+            GRAPH_THEME_COLORS.pointFill = _readVar('--graph-canvas-point-fill', dark ? '#f87171' : GRAPH_THEME_DEFAULTS.pointFill);
+            GRAPH_THEME_COLORS.pointStroke = _readVar('--graph-canvas-point-stroke', dark ? '#dc2626' : GRAPH_THEME_DEFAULTS.pointStroke);
+            GRAPH_THEME_COLORS.pointLabel = _readVar('--graph-canvas-point-label', dark ? '#f1f3f7' : GRAPH_THEME_DEFAULTS.pointLabel);
+            GRAPH_THEME_COLORS.labelPlate = _readVar('--graph-canvas-label-plate', dark ? 'rgba(19,25,34,0.82)' : GRAPH_THEME_DEFAULTS.labelPlate);
+            GRAPH_THEME_COLORS.alert = _readVar('--graph-canvas-alert', dark ? '#f87171' : GRAPH_THEME_DEFAULTS.alert);
+            GRAPH_LABEL_PLATE = _readVar('--graph-canvas-smart-label-bg', dark ? 'rgba(19,25,34,0.7)' : GRAPH_LABEL_PLATE);
         }
 
         function drawEmptyCanvas(_canvas, _ctx) {
@@ -7315,6 +7349,7 @@
         }
 
         function drawEngineeringCanvasMulti(L, ms, me, allSeries, origin, _canvas, _ctx) {
+            refreshGraphThemeColors();
             var ctx = _ctx || graphCtx;
             var dims = setCanvasHiDPI(_canvas || graphCanvas, ctx);
             var W = dims.w;
@@ -7479,6 +7514,7 @@
         }
 
         function drawEngineeringCanvas(totalLength, marginStart, marginEnd, positions, count, step, origin, _canvas, _ctx) {
+            refreshGraphThemeColors();
             var ctx = _ctx || graphCtx;
             var dims = setCanvasHiDPI(_canvas || graphCanvas, ctx);
             var w = dims.w;
@@ -8352,6 +8388,7 @@
             var b = _hbFromSteps;
             _hbFromSteps = null;
             _hbStack.forEach(function (x) { delete x.fromSteps; });
+            if (hbView) hbView.textContent = '';
             if (!b || !stepsView || !commandHelpDrawer) return;
             switchTab('calculator');
             _syncBottomNav();
@@ -12892,6 +12929,9 @@
             settingsModal.setAttribute('aria-hidden', 'true'); settingsModal.inert = true; // zamknięte = poza Tabem
             settingsBackdrop.setAttribute('aria-hidden', 'true');
             dialogClosed(settingsModal);
+            if (STATE.activeTab === 'calculator' && calcExpr && (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
+                try { calcExpr.focus({ preventScroll: true }); } catch (e) {}
+            }
         }
 
         if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
@@ -14920,11 +14960,12 @@
                 // kreska nad „razem” przez całą szerokość (tekst + wynik) — jak podsumowanie na rachunku
                 var sumCls = !info.isSumLine ? '' : (info.isGrand ? ' np-k-grand' : ' np-k-sum'); // „na osobę: razem / 4” to zwykły wynik
                 var sec = secs[i];
-                if (sec) sumCls += ' np-k-head';
-                if (sumCls) wrapSlot.className += sumCls;
+                var wrapSumCls = sumCls + (sec ? ' np-k-head' : '');
+                var gutterSumCls = sumCls + (sec && sec.text ? ' np-k-head' : '');
+                if (wrapSumCls) wrapSlot.className += wrapSumCls;
                 if (inSec[i]) wrapSlot.className += ' np-in-sec';
                 var gWrap = canReuseGutter ? npGutter.children[i] : document.createElement('div');
-                gWrap.className = 'np-gutter-wrap' + (wrapped ? ' np-wrapped' : '') + sumCls;
+                gWrap.className = 'np-gutter-wrap' + (wrapped ? ' np-wrapped' : '') + gutterSumCls;
                 gWrap.style.height = h + 'px';
                 gWrap.style.minHeight = h + 'px';
                 var gRow = canReuseGutter ? gWrap.firstElementChild : document.createElement('div');
@@ -14979,9 +15020,14 @@
                     var labelTxt = (info.labelPart && info.labelPart.replace(/:\s*$/, '').trim())
                         || (info.smartLabel && String(info.smartLabel).trim())
                         || '';
-                    if (!labelTxt && info.smart) {
+                    if (!labelTxt && (info.smart || kind === 'calc')) {
                         var smartLead = lineTrim.match(/^([\p{L}][\p{L}\s.'-]*?)\s+\d/u);
-                        if (smartLead) labelTxt = smartLead[1].trim();
+                        if (smartLead) {
+                            var leadCand = smartLead[1].trim();
+                            if (!/^(?:sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|abs|pit|brutto|netto|vat|ile|od|do|czas|razem|suma|łącznie|lacznie|oblicz|policz|rozwiąż|rozwiaz|pochodna|całka|calka|uprość|uprosc|granica|lim|nwd|nww|gcd|lcm|z|za|dla)$/i.test(leadCand)) {
+                                labelTxt = leadCand;
+                            }
+                        }
                     }
                     if (kind === 'section') {
                         labelTxt = '— — —';
@@ -17221,8 +17267,14 @@
                 var r = totalVolume();
                 if (!r.ok) { setWsResult(el, 'Podaj wymiary…', false); return; }
                 var lines = [];
-                lines.push('Objętość: ' + wsNum(r.total) + ' m³');
-                if (r.count !== 1) lines.push('(1 szt.: ' + wsNum(r.single) + ' m³ × ' + wsNum(r.count) + ')');
+                var useCm3 = r.total > 0 && (r.total < 0.01 || (wsState.volDimUnit === 'cm' && r.total < 0.1));
+                if (useCm3) {
+                    lines.push('Objętość: ' + wsNum(r.total * 1e6) + ' cm³');
+                    if (r.count !== 1) lines.push('(1 szt.: ' + wsNum(r.single * 1e6) + ' cm³ × ' + wsNum(r.count) + ')');
+                } else {
+                    lines.push('Objętość: ' + wsNum(r.total) + ' m³');
+                    if (r.count !== 1) lines.push('(1 szt.: ' + wsNum(r.single) + ' m³ × ' + wsNum(r.count) + ')');
+                }
                 var liters = r.total * 1000;
                 lines.push(wsNum(liters) + ' ' + wsPlural(liters, 'litr', 'litry', 'litrów', 'litra'));
                 setWsResult(el, lines.join('\n'), true);
@@ -17537,7 +17589,32 @@
                     var t = wsResultText();
                     if (!t) return '';
                     var lbl = _NP_WS_LABELS[el.id] || 'Wynik';
-                    return lbl + ': ' + t.replace(/\s+/g, ' ');
+                    var first = t.split('\n')[0].trim();
+                    if (el.id === 'wsConvResult' && first.indexOf('=') !== -1) {
+                        first = first.split('=').pop().trim();
+                    } else {
+                        first = first.replace(/^[^:]+:\s*/, '');
+                    }
+                    first = first.replace(/^≈\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+                    var candidate = lbl + ': ' + first;
+                    var npOk = false;
+                    try {
+                        if (typeof evalNotepadLines === 'function') {
+                            var npRes = evalNotepadLines(candidate)[0];
+                            npOk = !!(npRes && !npRes.noResult && (npRes.value !== null || npRes.text));
+                        } else if (typeof evalCalcExpression === 'function') {
+                            var probe = evalCalcExpression(first);
+                            npOk = !!(probe && (probe.value !== null || probe.text != null || probe.big));
+                        }
+                    } catch (e) {}
+                    if (npOk) return candidate;
+                    var numUnit = first.match(/^(-?\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?)\s*(.*)$/);
+                    if (numUnit) {
+                        var numClean = numUnit[1].replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+                        var unitTail = (numUnit[2] || '').trim();
+                        return unitTail ? (lbl + ' (' + unitTail + '): ' + numClean) : (lbl + ': ' + numClean);
+                    }
+                    return candidate;
                 }
                 el.addEventListener('click', function() {
                     if (el.dataset.longPressed === 'true') { delete el.dataset.longPressed; return; }
@@ -19134,6 +19211,10 @@
                 { expr: '12.5', value: 12.5 },
                 { expr: '100 zł netto ile brutto', value: 123 }, // kwota JEST netto
                 { expr: '123 brutto na netto', value: 100 },
+                { expr: 'brutto 1230 na netto', value: 1000 }, // audyt #46
+                { expr: 'netto z 1230', value: 1000 },         // audyt #46
+                { expr: '176,666667 °C', value: 176.666667 },  // audyt #34 round-trip
+                { expr: '-10 °F', value: -10 },                // audyt #34 round-trip
                 { expr: '100 zł netto', value: 81.3 },        // samo „netto” = netto z tej kwoty (bez zmian)
                 { expr: '2+2?', value: 4 },                   // pytajnik na końcu to nie działanie
                 { expr: '12:00 - 13:30', text: '-1 h 30 min' }, // odejmowanie, nie przez północ

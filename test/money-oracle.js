@@ -135,6 +135,25 @@ pass += RUNS;
   if (compOk) pass++; else { fail++; fails.push({ tag: 'tip-explain-compound-none', want: '227 without explain', got: tipCompound && { value: tipCompound.value, explain: tipCompound.explain } }); }
 }
 
+// ── E) Audyt #46 — naturalne frazy VAT: „brutto 1230 na netto”, „netto z 1230” ──
+{
+  const cases = [
+    ['brutto 1230 na netto', 1000],
+    ['brutto 1230 zł na netto', 1000],
+    ['netto z 1230', 1000],
+    ['netto z 1230 zł', 1000],
+    ['netto z 108 8%', 100],
+    ['brutto 108 na netto 8%', 100],
+    ['netto 1000 na brutto', 1230],
+  ];
+  for (const [expr, want] of cases) {
+    const r = api.evalCalcExpression(expr);
+    const okV = !!(r && near(r.value, want, 1e-4) && r.explain && Array.isArray(r.explain.rows));
+    if (okV) pass++;
+    else { fail++; fails.push({ tag: 'vat-phrase', expr, want, got: r && { value: r.value, explain: r.explain } }); }
+  }
+}
+
 console.log(`\n=== MONEY ORACLE: ${pass} checks, ${fail} FAIL ===`);
 if (fails.length) {
   fails.slice(0, 20).forEach(f => console.log('  ✗', f.tag, f.expr || f.tag, '| want:', f.want, '| got:', f.got));

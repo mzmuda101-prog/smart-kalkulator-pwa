@@ -11,6 +11,8 @@ nowych błędów — szkoda powtarzać to, o czym już wiadomo.
 - Na dotyku nie ma stanów `:hover` (wszystkie `:hover` są świadomie zamknięte w `@media (hover: hover)`).
 - Dolny pasek nawigacji (`Licz`, `Notatki`, `Narzędzia`) występuje tylko na wąskich ekranach `< 640 px`; na szerszych ekranach (iPad, desktop, telefon poziomo 844 px) są górne zakładki i przycisk Notatnika w nagłówku — to celowy układ.
 - Brak osobnego przycisku `✕` (Zamknij) w Notatniku na wąskim ekranie telefonu `< 640 px` — tam Notatnik jest ekranem w dolnej nawigacji i wychodzi się przyciskiem `Licz` albo `Narzędzia` (v1.04.51).
+- Klawiatura `Wzory` — brak powtórek między kartami (`x`, `π`, `()`, `□/□` celowo są tylko na `+ − × ÷`, nie na `lim ∫`), a wariant `=` wstawia się gestem **przytrzymaj i przesuń na dymek**; samo przytrzymanie i puszczenie w miejscu na `=` celowo otwiera Kroki (decyzje z 2026-11-29 / 2026-12-02).
+- Dymki zerknięcia (`data-hint-tap`: `Rozpisz ›`, `≈`, wyniki w marginesie Notatnika) oraz potwierdzenie usunięcia po swipe (5 s) znikają automatycznie po kilku sekundach — nie mylić auto-ukrycia między `tap` a opóźnionym `look` z brakiem działania.
 
 ## Ograniczenia emulacji (do weryfikacji na prawdziwym iPhonie)
 

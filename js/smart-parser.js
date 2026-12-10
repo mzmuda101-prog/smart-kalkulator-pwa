@@ -260,16 +260,26 @@
             if (to === 'F') return c * 9 / 5 + 32;
             return c + 273.15;
         }
-        var tempRe = /^\s*(-?[\d.,]+)\s*°?\s*(c|celsjus\w*|f|fahrenheit\w*|k|kelwin\w*)\s+(?:na|do|in|to|w)\s+°?\s*(c|celsjus\w*|f|fahrenheit\w*|k|kelwin\w*)\s*$/i;
+        var tempRe = /^\s*(-?[\d\s.,]+?)\s*°?\s*(c|celsjus\w*|f|fahrenheit\w*|k|kelwin\w*)\s+(?:na|do|in|to|w)\s+°?\s*(c|celsjus\w*|f|fahrenheit\w*|k|kelwin\w*)\s*$/i;
 
         var tMatch = String(raw || '').match(tempRe);
         if (tMatch) {
             var tFrom = _tempCanon(tMatch[2]);
             var tTo = _tempCanon(tMatch[3]);
-            var tVal = parseFloat(tMatch[1].replace(',', '.'));
+            var tVal = parseFloat(tMatch[1].replace(/\s+/g, '').replace(',', '.'));
             if (tFrom && tTo && isFinite(tVal)) {
                 var tOut = _tempConvert(tVal, tFrom, tTo);
-                return { expr: String(tOut), unit: tTo === 'K' ? 'K' : '°' + tTo, cat: 'temperature', valueInBase: tOut };
+                return { expr: String(tOut), unit: tTo === 'K' ? 'K' : '°' + tTo, cat: 'temperature', valueInBase: tOut, explicitConvert: true };
+            }
+        }
+        // Audyt #34: samotny wynik temperatury z „°” (po naciśnięciu „=” np. „176,666667 °C”, „14 °F”) parsuje się z powrotem
+        var singleTempRe = /^\s*(-?[\d\s.,]+?)\s*°\s*(c|celsjus\w*|f|fahrenheit\w*)\s*$/i;
+        var stMatch = String(raw || '').match(singleTempRe);
+        if (stMatch) {
+            var stCanon = _tempCanon(stMatch[2]);
+            var stVal = parseFloat(stMatch[1].replace(/\s+/g, '').replace(',', '.'));
+            if (stCanon && isFinite(stVal)) {
+                return { expr: String(stVal), unit: '°' + stCanon, cat: 'temperature', valueInBase: stVal, explicitConvert: true };
             }
         }
 
@@ -986,7 +996,7 @@
         if (!m) return null;
         var sec = _TIME.parseSeconds(m[1]);
         if (sec == null || !isFinite(sec)) return null;
-        return { value: sec / 60, unit: null, kind: 'duration', exact: true,
+        return { value: sec / 60, unit: 'min', kind: 'duration', exact: true,
                  text: formatDurationSeconds(sec) };
     }
     function evalWorkTime(raw) {
@@ -2122,7 +2132,15 @@
         function _vatBrutto(x, r) { return '(' + x.replace(',', '.') + '*(1+' + _vatRate(r) + '/100))'; }
         function _vatNetto(x, r) { return '(' + x.replace(',', '.') + '/(1+' + _vatRate(r) + '/100))'; }
         // „100 zł netto ile brutto” = 123 (kwota JEST netto); „123 brutto na netto” = 100.
+        // Audyt #46: także naturalna kolejność „brutto 1230 na netto”, „netto 1000 na brutto” i „netto z 1230”.
         // Samo „100 zł netto” zostaje „policz netto z tej kwoty brutto” (decyzja 2026-11-24).
+        raw = raw.replace(/\b(netto|net|brutto|gross)\s+([\d.,]+)\s+(?:(?:a\s+)?(?:to\s+)?ile\s+(?:to\s+)?(?:jest\s+|bedzie\s+|wynosi\s+)?|na\s+|w\s+|to\s+|in\s+)(brutto|gross|netto|net)\b(?:\s+(?:przy\s+|vat\s+)?([\d.,]+)\s*%)?/gi,
+            function(m, from, x, to, r) {
+                var fromNet = /^net/i.test(from), toNet = /^net/i.test(to);
+                if (fromNet === toNet) return m;
+                _vm(fromNet ? 'gross' : 'net', r, arguments);
+                return fromNet ? _vatBrutto(x, r) : _vatNetto(x, r);
+            });
         raw = raw.replace(/([\d.,]+)\s+(netto|net|brutto|gross)\s+(?:(?:a\s+)?(?:to\s+)?ile\s+(?:to\s+)?(?:jest\s+|bedzie\s+|wynosi\s+)?|na\s+|w\s+|to\s+|in\s+)(brutto|gross|netto|net)\b(?:\s+(?:przy\s+|vat\s+)?([\d.,]+)\s*%)?/gi,
             function(m, x, from, to, r) {
                 var fromNet = /^net/i.test(from), toNet = /^net/i.test(to);
@@ -2130,6 +2148,8 @@
                 _vm(fromNet ? 'gross' : 'net', r, arguments);
                 return fromNet ? _vatBrutto(x, r) : _vatNetto(x, r);
             });
+        raw = raw.replace(/\b(?:netto|net)\s+(?:z|od|from|of)\s+([\d.,]+)(?![\d.,]|\s*%)(?:\s+(?:przy\s+|vat\s+)?([\d.,]+)\s*%)?/gi,
+            function(_, x, r) { _vm('net', r, arguments); return _vatNetto(x, r); });
         raw = raw.replace(/\b(?:brutto|gross)\s+([\d.,]+)(?![\d.,]|\s*%)(?:\s+([\d.,]+)\s*%)?/gi, // „100 brutto 8%”: 8 to stawka, nie kwota
             function(_, x, r) { _vm('gross', r, arguments); return _vatBrutto(x, r); });
         raw = raw.replace(/([\d.,]+)\s+(?:brutto|gross)\b(?:\s+([\d.,]+)\s*%)?/gi,
@@ -2633,7 +2653,7 @@
             return {
                 value: value, unit: unit, text: readableTime, kind: valKind,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
-                explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unitResult.cat)
+                explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat)
                     || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat),
             };
         } catch (err) {
@@ -2643,7 +2663,7 @@
     // Rozpisanie VAT pod wynikiem: netto / VAT / brutto + jawna informacja, że 23% to stawka
     // domyślna. Tylko gdy całe wyrażenie to JEDNA operacja VAT („100 zł netto”, „brutto 100”,
     // „100 + vat”, „vat od 100”) — przy „100 + vat + 50” wynik nie jest już samym brutto.
-    function _vatExplain(marks, v, physCat) {
+    function _vatExplain(marks, v, unit, physCat) {
         if (!marks || marks.length !== 1 || !marks[0].full || physCat || !isFinite(v)) return null;
         var mk = marks[0], r = mk.rate / 100, net, tax, gross;
         if (mk.mode === 'gross') { gross = v; net = v / (1 + r); tax = gross - net; }
@@ -2653,6 +2673,7 @@
         var round = function (x) { return Math.round(x * 100) / 100; };
         return {
             title: mk.def ? 'VAT ' + rTxt + ' · stawka domyślna (inną dopisz, np. „… 8%”)' : 'VAT ' + rTxt,
+            unit: unit || '',
             rows: [['Netto', round(net)], ['VAT ' + rTxt, round(tax)], ['Brutto', round(gross)]],
         };
     }

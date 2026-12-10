@@ -743,6 +743,9 @@
                 pop.style.setProperty('--pop-x', Math.max(16, Math.min(lr.width - 16, hr2.left + hr2.width / 2 - lr.left)) + 'px');
                 (trigger.closest('.steps-links') || math).after(pop);
                 li.querySelectorAll(':scope > .steps-math [data-formula], :scope > .steps-links [data-formula]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-expanded', 'true'); });
+                requestAnimationFrame(() => {
+                    try { pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+                });
             });
         }
 

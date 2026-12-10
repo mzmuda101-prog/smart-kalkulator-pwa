@@ -96,6 +96,15 @@ gold('x ze spacjami = mnożenie', 'Bilety 2 x 45 eur', 0, 90);
 gold('zdanie z przyimkiem w + suma kwot bez dwukropka', 'Zakupy na kolację i śniadanie w markecie 145 zł + 32 zł', 0, 177);
 gold('zdanie z przecinkiem + suma kwot bez dwukropka', 'Obiad, kawa 145 zł + 32 zł', 0, 177);
 gold('spotkanie bez działania nadal puste', 'spotkanie o 15 z Anią', 0, null, { empty: true });
+// Audyt #41: czytelny czas w Notatniku (6 h 50 min zamiast 6,833333 h)
+{
+  const durLines = np('3 h 25 min * 2');
+  const durRow = durLines[0];
+  check('GOLDEN', !!(durRow && durRow.text === '6 h 50 min'), {
+    tag: 'czas w Notatniku pokazuje czytelne 6 h 50 min',
+    got: durRow && { text: durRow.text, value: durRow.value, unit: durRow.unit },
+  });
+}
 {
   const eurLines = np('eur 100 + 20');
   const eurRow = eurLines[0];

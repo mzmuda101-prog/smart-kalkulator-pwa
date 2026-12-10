@@ -38,7 +38,7 @@
             }
         },
         {
-            test: function (n) { return /\bile dni\b/.test(n); },
+            test: function (n) { return /^ile dni$/.test(n); },
             chips: function () {
                 return [chip('do 1.09', ' do 1.09'), chip('od 1.01 do 1.02', ' od 1.01 do 1.02')];
             }
@@ -69,7 +69,7 @@
             }
         },
         {
-            test: function (n) { return /\b\d{1,2}:\d{2}\b/.test(n); },
+            test: function (n) { return /^\d{1,2}:\d{2}$/.test(n); },
             chips: function () {
                 return [chip('+ 3h', ' + 3h'), chip('w Londynie na Tokio', ' w Londynie na Tokio')];
             }
@@ -81,7 +81,7 @@
             }
         },
         {
-            test: function (n) { return /\b\d+\s*(km|m)\b/.test(n) && !/\bna\b/.test(n); },
+            test: function (n) { return /\b\d+\s*(km|m)\b/.test(n) && !/\bna\b/.test(n) && !/[*\/×÷^]/.test(n); },
             chips: function () {
                 return [chip('+ 300 m', ' + 300 m'), chip('na ft', ' na ft')];
             }
@@ -93,7 +93,7 @@
             }
         },
         {
-            test: function (n) { return /\b\d+\s*kw\b/.test(n) && !/\bna\b/.test(n); },
+            test: function (n) { return /\b\d+\s*kw\b/.test(n) && !/\bna\b/.test(n) && !/[*\/×÷^]/.test(n); },
             chips: function () {
                 return [chip('* 3 h 30 min', ' * 3 h 30 min'), chip('na W', ' na W')];
             }

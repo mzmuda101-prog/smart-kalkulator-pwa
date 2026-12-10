@@ -136,6 +136,27 @@ _readbackData.setUnitNameMode('typed');
     else { fail++; fails.push({ expr: pair[0], why: 'po = gubi format docelowy (oczekiwano ' + pair[1] + ')', shown }); }
 });
 
+// Audyt #34 i #49: round-trip temperatury (°C, °F) i timespan (145 min) po „=”
+[
+    ['350 F to C', 176.666667, '°C'],
+    ['-10 C to F', 14, '°F'],
+].forEach(function (t) {
+    const first = api.evalCalcExpression(t[0]);
+    const shown = api.calcEqualsExprText(first);
+    const back = shown ? api.evalCalcExpression(shown, { readbackUnit: first && first.unit }) : null;
+    const okT = back && back.unit === t[2] && Math.abs(back.value - t[1]) <= 0.00001;
+    if (okT) pass++;
+    else fail++, fails.push({ expr: t[0], why: 'po = wynik temperatury nie parsuje się z powrotem', shown, back });
+});
+{
+    const first = api.evalCalcExpression('145 mins to timespan');
+    const shown = api.calcEqualsExprText(first);
+    const back = shown ? api.evalCalcExpression(shown) : null;
+    const okSpan = !!(shown && /min/.test(shown) && back && back.text === '2 h 25 min');
+    if (okSpan) pass++;
+    else fail++, fails.push({ expr: '145 mins to timespan', why: 'po = gubi jednostkę min', shown, back });
+}
+
 console.log('');
 if (fail) {
     console.error('=== READBACK: ' + pass + '/' + (pass + fail) + ' PASS ===');

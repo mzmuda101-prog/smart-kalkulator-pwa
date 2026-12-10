@@ -322,6 +322,14 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         const t = tailToLatex('2*(', -1);
         ok('urwane 2*( rysuje otwarty nawias z duchem □ i domknięciem', !!t && t.latex.includes('\\left(') && t.ghostClose.join() === '2-5', t);
     }
+    // Audyt #38: jednostki złożone (0,003 g/cm^3, 6 kg / 2 m^3) NIE idą w MathLive jako (0,003g/c)*m^3
+    ok('#38: 0,003 g/cm^3 nie renderuje się jako błędny ułamek algebry', exprToLatex('0,003 g/cm^3', -1, { at: true }) === null, exprToLatex('0,003 g/cm^3', -1, { at: true }));
+    ok('#38: 6 kg / 2 m^3 nie renderuje się jako algebra', exprToLatex('6 kg / 2 m^3', -1, { at: true }) === null, exprToLatex('6 kg / 2 m^3', -1, { at: true }));
+    // Audyt #45: zagnieżdżenie całki oznaczonej w ułamku (całka □ od □ do □)/(□) daje piętrowy ułamek z \int
+    {
+        const nestedInt = exprToLatex('(całka □ od □ do □)/(□)', 0, { at: true });
+        ok('#45: (całka □ od □ do □)/(□) renderuje się jako ułamek z \\int', !!(nestedInt && nestedInt.includes('\\frac{') && nestedInt.includes('\\int_{')), nestedInt);
+    }
 }
 
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');

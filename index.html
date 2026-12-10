@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.08.56"></script>
+    <script src="js/theme-init.js?v=v1.08.57"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.08.56" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.08.56" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.08.57" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.08.57" data-phase="head"></script>
 </head>
 
 <body>
@@ -68,7 +68,7 @@
             <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
             <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
             <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
-            <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 13v8M8 17l4 4 4-4"/><path d="M20 16.6A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.3"/></symbol>
+            <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
             <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
             <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
             <symbol id="i-coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/></symbol>
@@ -1513,52 +1513,52 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.08.56" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.08.56"></script>
-    <script defer src="js/cursor-hint.js?v=v1.08.56"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.08.56"></script>
-    <script defer src="js/nf-engine.js?v=v1.08.56"></script>
-    <script defer src="js/nf-bridge.js?v=v1.08.56"></script>
-    <script defer src="js/text-flow.js?v=v1.08.56"></script>
-    <script defer src="js/formula-flow.js?v=v1.08.56"></script>
-    <script defer src="js/money-decimal.js?v=v1.08.56"></script>
-    <script defer src="js/numeric-eval.js?v=v1.08.56"></script>
-    <script defer src="js/data-tables.js?v=v1.08.56"></script>
-    <script defer src="js/format-pl.js?v=v1.08.56"></script>
-    <script defer src="js/pl-fold.js?v=v1.08.56"></script>
-    <script defer src="js/smart-parser.js?v=v1.08.56"></script>
-    <script defer src="js/color-calc.js?v=v1.08.56"></script>
-    <script defer src="js/online-live.js?v=v1.08.56"></script>
-    <script defer src="js/smart-quantity.js?v=v1.08.56"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.08.56"></script>
-    <script defer src="js/synonyms.js?v=v1.08.56"></script>
-    <script defer src="js/math-steps.js?v=v1.08.56"></script>
-    <script defer src="js/math-calculus.js?v=v1.08.56"></script>
-    <script defer src="js/math-limits.js?v=v1.08.56"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.08.56"></script>
-    <script defer src="js/step-formulas.js?v=v1.08.56"></script>
-    <script defer src="js/step-focus.js?v=v1.08.56"></script>
-    <script defer src="js/handbook.js?v=v1.08.56"></script>
-    <script defer src="js/step-why.js?v=v1.08.56"></script>
-    <script defer src="js/concepts.js?v=v1.08.56"></script>
-    <script defer src="js/solution-model.js?v=v1.08.56"></script>
-    <script defer src="js/solution-legacy.js?v=v1.08.56"></script>
-    <script defer src="js/solution-enrich.js?v=v1.08.56"></script>
-    <script defer src="js/solve-tree.js?v=v1.08.56"></script>
-    <script defer src="js/solve-methods.js?v=v1.08.56"></script>
-    <script defer src="js/solve-factor.js?v=v1.08.56"></script>
-    <script defer src="js/methods-limits.js?v=v1.08.56"></script>
-    <script defer src="js/steps-view.js?v=v1.08.56"></script>
-    <script defer src="js/scroll-fade.js?v=v1.08.56"></script>
-    <script defer src="js/formula-keys.js?v=v1.08.56"></script>
-    <script defer src="js/hint-rules.js?v=v1.08.56"></script>
-    <script defer src="js/model-store.js?v=v1.08.56"></script>
-    <script defer src="js/formula-ocr.js?v=v1.08.56"></script>
-    <script defer src="js/notepad-format.js?v=v1.08.56"></script>
-    <script defer src="js/notepad-engine.js?v=v1.08.56"></script>
-    <script defer src="command-definitions.js?v=v1.08.56"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.08.56"></script>
-    <script defer src="app.js?v=v1.08.56"></script>
+    <script src="js/cache-bust.js?v=v1.08.57" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.08.57"></script>
+    <script defer src="js/cursor-hint.js?v=v1.08.57"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.08.57"></script>
+    <script defer src="js/nf-engine.js?v=v1.08.57"></script>
+    <script defer src="js/nf-bridge.js?v=v1.08.57"></script>
+    <script defer src="js/text-flow.js?v=v1.08.57"></script>
+    <script defer src="js/formula-flow.js?v=v1.08.57"></script>
+    <script defer src="js/money-decimal.js?v=v1.08.57"></script>
+    <script defer src="js/numeric-eval.js?v=v1.08.57"></script>
+    <script defer src="js/data-tables.js?v=v1.08.57"></script>
+    <script defer src="js/format-pl.js?v=v1.08.57"></script>
+    <script defer src="js/pl-fold.js?v=v1.08.57"></script>
+    <script defer src="js/smart-parser.js?v=v1.08.57"></script>
+    <script defer src="js/color-calc.js?v=v1.08.57"></script>
+    <script defer src="js/online-live.js?v=v1.08.57"></script>
+    <script defer src="js/smart-quantity.js?v=v1.08.57"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.08.57"></script>
+    <script defer src="js/synonyms.js?v=v1.08.57"></script>
+    <script defer src="js/math-steps.js?v=v1.08.57"></script>
+    <script defer src="js/math-calculus.js?v=v1.08.57"></script>
+    <script defer src="js/math-limits.js?v=v1.08.57"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.08.57"></script>
+    <script defer src="js/step-formulas.js?v=v1.08.57"></script>
+    <script defer src="js/step-focus.js?v=v1.08.57"></script>
+    <script defer src="js/handbook.js?v=v1.08.57"></script>
+    <script defer src="js/step-why.js?v=v1.08.57"></script>
+    <script defer src="js/concepts.js?v=v1.08.57"></script>
+    <script defer src="js/solution-model.js?v=v1.08.57"></script>
+    <script defer src="js/solution-legacy.js?v=v1.08.57"></script>
+    <script defer src="js/solution-enrich.js?v=v1.08.57"></script>
+    <script defer src="js/solve-tree.js?v=v1.08.57"></script>
+    <script defer src="js/solve-methods.js?v=v1.08.57"></script>
+    <script defer src="js/solve-factor.js?v=v1.08.57"></script>
+    <script defer src="js/methods-limits.js?v=v1.08.57"></script>
+    <script defer src="js/steps-view.js?v=v1.08.57"></script>
+    <script defer src="js/scroll-fade.js?v=v1.08.57"></script>
+    <script defer src="js/formula-keys.js?v=v1.08.57"></script>
+    <script defer src="js/hint-rules.js?v=v1.08.57"></script>
+    <script defer src="js/model-store.js?v=v1.08.57"></script>
+    <script defer src="js/formula-ocr.js?v=v1.08.57"></script>
+    <script defer src="js/notepad-format.js?v=v1.08.57"></script>
+    <script defer src="js/notepad-engine.js?v=v1.08.57"></script>
+    <script defer src="command-definitions.js?v=v1.08.57"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.08.57"></script>
+    <script defer src="app.js?v=v1.08.57"></script>
 </body>
 
 </html>

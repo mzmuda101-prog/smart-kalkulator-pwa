@@ -487,8 +487,12 @@
                     }
                     if (res && (res.value !== null || res.text != null || res.big)) {
                         var outUnit = sumLine ? (sumUnitHint || res.unit || null) : (res.unit || null);
-                        info.text = outUnit && typeof res.value === 'number' && isFinite(res.value)
-                            ? _npFormatWithUnit(res.value, outUnit) : formatCalcResult(res);
+                        if (!sumLine && res.kind === 'duration' && res.text) {
+                            info.text = res.text;
+                        } else {
+                            info.text = outUnit && typeof res.value === 'number' && isFinite(res.value)
+                                ? _npFormatWithUnit(res.value, outUnit) : formatCalcResult(res);
+                        }
                         if (info.isGrand && isGrandLine) {
                             info.resolved = grandItems.length ? 'Cała notatka: ' + grandItems.map(_npFmt).join(' + ').replace(/\+ -/g, '− ') : exprPart;
                         } else if (sumLine || _NP_TOTAL_RE.test(exprPart) || _NP_SUBTOTAL_RE.test(exprPart)) {

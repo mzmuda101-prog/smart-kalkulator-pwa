@@ -295,6 +295,8 @@
         if (!withAt && /^\s*[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.test(src)) return null;
         // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
         if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
+        // Audyt #38: wieloliterowe jednostki fizyczne/waluty (np. 0,003 g/cm^3, 6 kg / 2 m^3) NIE idą w MathLive jako (0,003g/c)*m^3
+        if (/(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|kPa|MPa|bar|psi|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|dni|tyg|lat|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż])/i.test(src)) return null;
         /** @type {string[]} */
         const slotTokens = [];
         /** @type {number[]} */ const slotAt = []; // początki tokenów □ w src
@@ -399,13 +401,41 @@
             if (shaped(ast) || (withAt && plainMath(s)) || slotTokens.length) return node(ast);
             return null;
         };
+        // Audyt #45: zagnieżdżone całki wewnątrz nawiasu (np. „(całka □ od □ do □)/(□)”) —
+        // podmieniamy na unikalne tokeny liczbowe jak przy ułamkach okresowych, renderujemy resztę i wstawiamy LaTeX całki.
+        /** @type {Array<{tok: string, tex: string}>} */
+        const nestedIntegrals = [];
+        let renderSrc = src;
+        if (D && /\bcałka\b/i.test(renderSrc) && !/^\s*całka\b/i.test(renderSrc)) {
+            let ibase = 765432100;
+            while (renderSrc.indexOf(String(ibase).slice(0, 7)) >= 0) ibase += 1000;
+            renderSrc = renderSrc.replace(/\(\s*(całka\s+[^()]+?)\s*\)/gi, (full, innerInt) => {
+                const det = D.detect(innerInt);
+                if (!det || det.kind !== 'i') return full;
+                const savedAt = AT;
+                AT = null; // wewnętrzna całka używa własnych slotów bez przesunięć z podmienionego tokenu
+                let iTex = null;
+                try {
+                    const v = det.v || 'x';
+                    const lim = det.from != null ? '_{' + body(det.from, null) + '}^{' + body(det.to, null) + '}' : '';
+                    iTex = '\\int' + lim + ' ' + whole(det.src, null) + '\\,d' + v;
+                } catch { iTex = null; } finally { AT = savedAt; }
+                if (!iTex) return full;
+                const tok = String(ibase + nestedIntegrals.length);
+                nestedIntegrals.push({ tok, tex: iTex });
+                return '(' + tok + ')';
+            });
+        }
         let out = null;
         try {
-            out = render(src, 0);
+            out = render(renderSrc, 0);
         } catch {
             // [EN] Niedomknięty nawias (np. po ⌫ na końcu „lim n→∞ (…)”) NIE udaje istniejącego „)” na rysunku —
             //      natychmiast wraca do prawdziwego tekstu, żeby użytkownik widział, co faktycznie skasował.
             return null;
+        }
+        if (out && nestedIntegrals.length) {
+            for (const ni of nestedIntegrals) out = out.split(ni.tok).join(ni.tex);
         }
         if (!out || !slotTokens.length) return out;
         for (let i = 0; i < slotTokens.length; i++) {

@@ -74,5 +74,14 @@ ok('krótki podpis + pełny opis', (sw('netto 7000') || {}).label === 'To pensja
 ok('ze stawką albo słowem vat — bez chipa', !sw('netto 100 8%') && !sw('100 + vat') && !sw('vat od 100'));
 ok('inna waluta — bez chipa (pensja tylko w zł)', !sw('netto 7000 €'));
 
+// Audyt #39: podpowiedzi na żywo nie psują gotowego działania ani nie mylą wymiarów
+ok('14:30 + 2 h 45 min nie proponuje + 3h', !H.getLiveHints('14:30 + 2 h 45 min').some(c => /\+\s*3h/.test(c.label)));
+ok('ile dni do 25.12 nie proponuje do 1.09', !H.getLiveHints('ile dni do 25.12').some(c => /do 1\.09/.test(c.label)));
+ok('5 km * 5 km nie proponuje długości (+ 300 m / na ft)', H.getLiveHints('5 km * 5 km').length === 0);
+ok('2 kW * 3 h 30 min nie proponuje mocy (na W)', H.getLiveHints('2 kW * 3 h 30 min').length === 0);
+ok('500 N / 2 m^2 nie proponuje długości (+ 300 m / na ft)', H.getLiveHints('500 N / 2 m^2').length === 0);
+ok('gołe 14:30 dalej proponuje + 3h', H.getLiveHints('14:30').some(c => /\+\s*3h/.test(c.label)));
+ok('gołe 5 km dalej proponuje na ft', H.getLiveHints('5 km').some(c => /na ft/.test(c.label)));
+
 console.log('  ' + (fail ? '✗' : '✓') + ' hint-rules: ' + pass + '/' + (pass + fail) + ' PASS');
 process.exit(fail ? 1 : 0);
