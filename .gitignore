@@ -85,3 +85,4 @@ tmp/
 test-screenshots/
 .playwright-mcp/
 .worktrees/
+output/

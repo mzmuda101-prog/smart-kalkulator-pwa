@@ -11,4 +11,5 @@ mockups/
 .worktrees/
 .playwright-mcp/
 .superpowers/
+output/
 *.md
