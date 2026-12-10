@@ -8,6 +8,8 @@
         var dark = pref === 'dark' || (pref !== 'light' &&
             window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+        var meta = document.getElementById('metaThemeColor');
+        if (meta) meta.setAttribute('content', dark ? '#101217' : '#ffffff');
     } catch (e) {}
 
     // Bezpiecznik na ekran ładowania (#appSplash): jeśli app.js nie dotarł (np. przerwane

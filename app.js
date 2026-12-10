@@ -680,7 +680,7 @@
            Klucz 'matm0_theme': 'dark' | 'light' | brak = auto (śledzi system).
            ============================================================ */
         var THEME_PREF_KEY = 'matm0_theme';
-        var THEME_META_COLOR = { light: '#2563eb', dark: '#0e1217' };
+        var THEME_META_COLOR = { light: '#ffffff', dark: '#101217' };
         function isDarkTheme() {
             return document.documentElement.getAttribute('data-theme') === 'dark';
         }
@@ -1569,12 +1569,15 @@
             // Tu tylko podpinamy JEDEN delegowany listener zamiast 20 osobnych. Fallback: gdyby grid
             // był pusty (stary cache HTML), odtwórz przyciski z danych calcButtons (źródło zapasowe).
             if (!calcGrid.querySelector('.calc-btn')) {
+                var btnAria = { AC: 'Wyczyść wszystko', '()': 'Nawias', '%': 'Procent', '÷': 'Dzielenie', '×': 'Mnożenie', '−': 'Minus', '+': 'Plus', '.': 'Przecinek dziesiętny', '⌫': 'Usuń znak', '=': 'Wynik' };
                 calcButtons.forEach(function(row) {
                     for (var i = 0; i < row.length; i += 2) {
                         var btn = document.createElement('button');
+                        btn.type = 'button';
                         btn.className = 'calc-btn calc-btn--' + row[i + 1];
                         btn.textContent = row[i];
                         btn.setAttribute('data-action', row[i]);
+                        if (btnAria[row[i]]) btn.setAttribute('aria-label', btnAria[row[i]]);
                         calcGrid.appendChild(btn);
                     }
                 });
@@ -3129,20 +3132,21 @@
             };
             // [EN] A1: chipy trzymają się dołu ekranika — bez wyniku (is-blank / samo „—”) przy samej dolnej krawędzi
             //      po lewej od pola wyniku; przy widocznym wyniku pełny rząd tuż nad wynikiem (bez skoku i kolizji).
+            var chipH = Math.max(_INLINE_CHIP_H, calcLiveHint.offsetHeight || 0);
             var resBox = calcResult.getBoundingClientRect();
             var resTop = Math.max(r.top, resBox.top);
             var noVal = calcResult.classList.contains('is-blank') || calcResult.classList.contains('is-noparse');
-            if (noVal && r.bottom - _INLINE_CHIP_H >= textBottom + 4) {
+            if (noVal && r.bottom - chipH >= textBottom + 4) {
                 var availLeft = resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
                 var fc = calcLiveHint.firstElementChild;
                 var minNeed = fc ? Math.min(w.width, fc.offsetWidth + 4) : 120;
                 if (availLeft >= minNeed) {
-                    set(r.bottom - d.top - _INLINE_CHIP_H, w.left - d.left, availLeft);
+                    set(r.bottom - d.top - chipH, w.left - d.left, availLeft);
                     return;
                 }
             }
-            if (resTop - textBottom >= _INLINE_CHIP_H + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
-                set(resTop - d.top - _INLINE_CHIP_H - 4, w.left - d.left, w.width);
+            if (resTop - textBottom >= chipH + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
+                set(resTop - d.top - chipH - 4, w.left - d.left, w.width);
                 return;
             }
             if (!drawn && lines === 1 && calcExpr.value) { // obok wyrażenia: prawa, wolna część wiersza (A1: wyrażenie stoi z lewej)
@@ -3153,7 +3157,7 @@
                     : Math.min(96, firstChip ? firstChip.offsetWidth + 4 : 96);
                 if (free >= need) {
                     calcLiveHint.classList.add('is-beside');
-                    set(w.top - d.top + padT + (lh - _INLINE_CHIP_H) / 2, w.right - d.left - free, free);
+                    set(w.top - d.top + padT + (lh - chipH) / 2, w.right - d.left - free, free);
                     return;
                 }
             }
@@ -9159,6 +9163,7 @@
                 var label = on ? 'Klawisze' : (b.classList.contains('calc-layout-toggle--tools') ? 'Zdanie' : 'Tryb zdania');
                 b.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#i-' + icon + '"/></svg><span>' + label + '</span>';
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                b.setAttribute('aria-label', label);
                 b.title = on ? 'Wróć do klasycznych klawiszy' : 'Tryb „zdanie najpierw”: duże pole, wynik z rozpisaniem, pasek skrótów';
             });
         }
