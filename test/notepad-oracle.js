@@ -92,6 +92,18 @@ gold('@zmienna lokalna', 'Budżet: 5000\nKoszt: 100 + 194\nZostało: @budżet - 
 gold('@def nie wlicza do razem', '@stawka: 50\nKoszt: @stawka * 3\nrazem', 2, 150);
 gold('kompaktowe x = mnożenie', 'Bilety 2x 45 eur', 0, 90);
 gold('x ze spacjami = mnożenie', 'Bilety 2 x 45 eur', 0, 90);
+// Audyt #31d: suma kwot na końcu zdania bez dwukropka (także z polskim przyimkiem „w” i przecinkiem)
+gold('zdanie z przyimkiem w + suma kwot bez dwukropka', 'Zakupy na kolację i śniadanie w markecie 145 zł + 32 zł', 0, 177);
+gold('zdanie z przecinkiem + suma kwot bez dwukropka', 'Obiad, kawa 145 zł + 32 zł', 0, 177);
+gold('spotkanie bez działania nadal puste', 'spotkanie o 15 z Anią', 0, null, { empty: true });
+{
+  const eurLines = np('eur 100 + 20');
+  const eurRow = eurLines[0];
+  check('GOLDEN', !!(eurRow && near(eurRow.value, 120) && eurRow.unit === '€'), {
+    tag: 'eur 100 + 20 zachowuje sens waluty (nie zdejmuje eur jako etykiety)',
+    got: eurRow && { value: eurRow.value, unit: eurRow.unit, text: eurRow.text },
+  });
+}
 
 // waluty + razem(zł) / inherit
 const savedSum = api.state.settings.notepadSumUnit;

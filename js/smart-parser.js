@@ -2037,6 +2037,7 @@
     // Ślad reguł VAT z ostatniego parseNaturalShortcuts — _evaluateCore buduje z niego
     // rozpisanie „Netto / VAT / Brutto” i mówi, że stawka 23% była domyślna.
     var _vatMarks = null;
+    var _tipMarks = null;
     function parseNaturalShortcuts(raw) {
         raw = _plFold(raw);
         raw = raw.replace(/−/g, '-');
@@ -2093,10 +2094,16 @@
             function(_, p, b) { return '(' + b.replace(',', '.') + '*(1-' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/([\d.,]+)%\s+(?:wiecej|drozej|increase|more|wzrost[a-z]*|podwyzk[a-z]*)\s+(?:od|z|niz|from|of|on|than)\s+([\d.,]+)/gi,
             function(_, p, b) { return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
+        function _tm(p, args) {
+            if (!_tipMarks) return;
+            var rate = parseFloat(String(p).replace(',', '.'));
+            if (!isFinite(rate) || rate < 0) return;
+            _tipMarks.push({ rate: rate, full: String(args[0]).trim() === String(args[args.length - 1]).trim() });
+        }
         raw = raw.replace(/([\d.,]+)%\s+(?:tip|napiwk[a-z]*|napiwek)\s+(?:on|na|od|do|z|of|for)\s+([\d.,]+)/gi,
-            function(_, p, b) { return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
+            function(_, p, b) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/\b(?:tip|napiwk[a-z]*|napiwek)\s+([\d.,]+)%\s+(?:on|na|od|do|z|of|for)\s+([\d.,]+)/gi,
-            function(_, p, b) { return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
+            function(_, p, b) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/([\d.,]+)%\s+(?:off|rabat[u]?|zni[zż]k[aię]?)\s+(?:na|od|z|on|from|of)?\s*([\d.,]+)/gi,
             function(_, p, b) { return '(' + b.replace(',', '.') + '*(1-' + p.replace(',', '.') + '/100))'; });
         raw = raw.replace(/\b(?:off|rabat[u]?|zni[zż]k[aię]?)\s+([\d.,]+)%\s+(?:na|od|z|on)?\s*([\d.,]+)/gi,
@@ -2500,8 +2507,10 @@
                 expr = _stripPhysicalUnits(expr, unitOpts.unitNamesRe);
             }
             _vatMarks = [];
+            _tipMarks = [];
             expr = parseNaturalShortcuts(expr);
             var vatMarks = _vatMarks; _vatMarks = null;
+            var tipMarks = _tipMarks; _tipMarks = null;
             expr = resolveCalcAnswer(expr, opts.lastAnswer);
             expr = resolveTrigDegrees(expr);
             var _NUM = _numeric();
@@ -2624,7 +2633,8 @@
             return {
                 value: value, unit: unit, text: readableTime, kind: valKind,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
-                explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unitResult.cat),
+                explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unitResult.cat)
+                    || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat),
             };
         } catch (err) {
             return _dbgFail(opts, 'parse_error', err && err.message);
@@ -2644,6 +2654,19 @@
         return {
             title: mk.def ? 'VAT ' + rTxt + ' · stawka domyślna (inną dopisz, np. „… 8%”)' : 'VAT ' + rTxt,
             rows: [['Netto', round(net)], ['VAT ' + rTxt, round(tax)], ['Brutto', round(gross)]],
+        };
+    }
+    // Audyt #33: krótkie rozpisanie kwoty napiwku (Rachunek / Napiwek / Razem) dla pojedynczego zapytania o napiwek.
+    function _tipExplain(marks, v, unit, physCat) {
+        if (!marks || marks.length !== 1 || !marks[0].full || physCat || !isFinite(v)) return null;
+        var mk = marks[0], r = mk.rate / 100;
+        var total = v, base = total / (1 + r), tip = total - base;
+        var pTxt = _formatLocaleNumber(mk.rate, 2) + '%';
+        var round = function (x) { return Math.round(x * 100) / 100; };
+        return {
+            title: 'Napiwek ' + pTxt,
+            unit: unit || '',
+            rows: [['Rachunek', round(base)], ['Napiwek (' + pTxt + ')', round(tip)], ['Razem', round(total)]],
         };
     }
     // [EN] przed walutą: k/tys + „usd 1k"; po walucie: NL + trig (app.js woła w dwóch miejscach pipeline)

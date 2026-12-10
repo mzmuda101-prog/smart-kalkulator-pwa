@@ -4,7 +4,7 @@
 // a polecenia z terminala lecą przez lokalny HTTP. Wynik każdego polecenia: jeden JSON na stdout;
 // błąd = kod ≠ 0 i { "error": "…" }.
 //
-//   node scripts/tester/drive.mjs start <imię> --device=iphone|iphone-landscape|ipad|desktop [--run=<przebieg>] [--theme=dark|light]
+//   node scripts/tester/drive.mjs start <imię> --device=iphone|iphone-landscape|ipad|desktop [--run=<przebieg>] [--theme=dark|light] [--engine=webkit|chromium]
 //   look <imię>                     zrzut (piksele CSS) + elementy + stan apki + automatyczne checks
 //   tap <imię> --el=<i> | --xy=x,y | "<tekst>"
 //   hold <imię> --el=<i> | --xy=x,y | "<tekst>" [--ms=600]   przytrzymanie (warianty klawiszy, Kroki na =, dymki)
@@ -102,6 +102,9 @@ async function client(argv) {
     if (!DEVICES[device]) return fail(`nieznane urządzenie: ${device} (${Object.keys(DEVICES).join(", ")})`);
     const theme = flag(rest, "theme") || "";
     if (theme && theme !== "dark" && theme !== "light") return fail("--theme musi być dark albo light");
+    const engineOverride = flag(rest, "engine") || "";
+    if (engineOverride && engineOverride !== "webkit" && engineOverride !== "chromium") return fail("--engine musi być webkit albo chromium");
+    const engine = engineOverride || DEVICES[device].engine;
     const d = new Date();
     const run = flag(rest, "run") || `${d.toISOString().slice(0, 10)}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
     if (!/^[\w-]{1,60}$/.test(run)) return fail("--run: litery, cyfry, - i _");
@@ -117,14 +120,14 @@ async function client(argv) {
     fs.mkdirSync(SESS, { recursive: true });
     try { fs.writeFileSync(sessFile(name), JSON.stringify({ name, pid: process.pid, ready: false }), { flag: "wx" }); } catch (_) { return fail(`tester ${name} już działa — najpierw stop ${name}`); }
     const log = fs.openSync(path.join(dir, "serve.log"), "a");
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", name, device, dir, theme], { cwd: ROOT, detached: true, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", name, device, dir, theme, engine], { cwd: ROOT, detached: true, stdio: ["ignore", log, log] });
     child.unref();
     writeSession(name, { name, pid: child.pid, ready: false });
     for (let i = 0; i < 240; i++) {
       await new Promise((r) => setTimeout(r, 250));
       let s = null;
       try { s = JSON.parse(fs.readFileSync(sessFile(name), "utf8")); } catch (_) { /* w trakcie zapisu */ }
-      if (s?.ready) return out({ name, device, engine: DEVICES[device].engine, dir, port: s.port });
+      if (s?.ready) return out({ name, device, engine, dir, port: s.port });
       if (!alive(/** @type {number} */ (child.pid))) break;
     }
     try { process.kill(/** @type {number} */ (child.pid), "SIGKILL"); } catch (_) { /* nie żyje */ }
@@ -145,10 +148,11 @@ async function client(argv) {
 }
 
 // ---------------------------------------------------------------- serwer testera
-async function serve(name, device, dir, theme) {
+async function serve(name, device, dir, theme, engineArg) {
   const pw = await import("playwright");
   const spec = DEVICES[device];
-  const { engine, ...ctxOpts } = spec;
+  const { engine: defaultEngine, ...ctxOpts } = spec;
+  const engine = engineArg || defaultEngine;
   const browser = await pw[engine].launch({ headless: true });
   const bye = async () => {
     setTimeout(() => process.exit(0), 5000).unref();
@@ -686,5 +690,5 @@ async function serve(name, device, dir, theme) {
 }
 
 const argv = process.argv.slice(2);
-if (argv[0] === "serve") serve(argv[1], argv[2], argv[3], argv[4]).catch((e) => { console.error(e); fs.rmSync(sessFile(argv[1]), { force: true }); process.exit(1); });
+if (argv[0] === "serve") serve(argv[1], argv[2], argv[3], argv[4], argv[5]).catch((e) => { console.error(e); fs.rmSync(sessFile(argv[1]), { force: true }); process.exit(1); });
 else client(argv);

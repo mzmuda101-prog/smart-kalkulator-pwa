@@ -274,6 +274,7 @@
             notepads: 'matm0_notepads',   // wiele notatek: { notes:[{id,text,updatedAt}], currentId }
             notepadGlobals: 'matm0_notepad_globals', // zmienne DZIELONE między notatkami (@nazwa)
             session: 'matm0_session',     // K15: wyrażenie w polu + ostatni widok (iOS ubija PWA w tle)
+            handbookLast: 'matm0_handbook_last', // Audyt #30: ostatnio czytane hasło/dział w Podręczniku
         };
 
         // [EN] Ustawiane przez loadFromStorage, gdy jednorazowa migracja domyślnych podniosła opcję.
@@ -1352,8 +1353,10 @@
             if (tabName === 'constants') {
                 renderConstants();
             }
-            if (tabName === 'podrecznik' && hbView && (!hbView.firstChild
-                || (_hbStack[_hbStack.length - 1].fromSteps && !_hbStepsValid()))) _hbRender(null); // [EN] kroki już nieaktualne: bez „Wróć do kroków”
+            if (tabName === 'podrecznik' && hbView) {
+                if (!_hbRestored) _hbRestoreLast();
+                if (!hbView.firstChild || (_hbStack[_hbStack.length - 1].fromSteps && !_hbStepsValid())) _hbRender(null); // [EN] kroki już nieaktualne: bez „Wróć do kroków”
+            }
             if (tabName === 'calculator') {
                 setTimeout(function() {
                     _calcBtnScale = 1;
@@ -1369,7 +1372,12 @@
 
         tabBtns.forEach(function(btn) {
             btn.addEventListener('click', function() {
-                switchTab(btn.getAttribute('data-tab'));
+                var target = btn.getAttribute('data-tab');
+                if (target === 'podrecznik' && STATE.activeTab === 'podrecznik') {
+                    _hbResetHome();
+                    return;
+                }
+                switchTab(target);
             });
         });
 
@@ -5812,7 +5820,11 @@
         var _calcExplainKey = '';
         var _calcStepsExplain = null;
         var _stepsHistoryExpr = null;
-        function _explainAmount(x) { var v = Number(x); return (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + ' zł'; }
+        function _explainAmount(x, unit) {
+            var v = Number(x);
+            var u = unit === undefined ? 'zł' : String(unit || '');
+            return (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + (u ? ' ' + u : '');
+        }
         function renderCalcExplain(explain) {
             if (!calcExplain) return;
             var key = explain ? JSON.stringify(explain) : '';
@@ -5876,11 +5888,32 @@
                 if (tRows.length) {
                     var listT = document.createElement('dl');
                     listT.className = 'calc-explain-rows calc-explain-rows--text';
+                    var canCopyColor = !!(explain && explain.color);
                     tRows.forEach(function(row) {
                         var dtT = document.createElement('dt');
                         dtT.textContent = row[0];
                         var ddT = document.createElement('dd');
-                        ddT.textContent = String(row[1]);
+                        var valStr = String(row[1]);
+                        if (canCopyColor) {
+                            var cBtn = document.createElement('button');
+                            cBtn.type = 'button';
+                            cBtn.className = 'calc-explain-copy';
+                            cBtn.setAttribute('aria-label', 'Kopiuj ' + row[0] + ': ' + valStr);
+                            cBtn.title = 'Kopiuj ' + row[0];
+                            var cTxt = document.createElement('span');
+                            cTxt.textContent = valStr;
+                            cBtn.appendChild(cTxt);
+                            cBtn.appendChild(_uiIcon('i-copy'));
+                            cBtn.addEventListener('click', function(ev) {
+                                ev.stopPropagation();
+                                copyText(valStr).then(function() { _toastCopied(valStr); }).catch(function() {
+                                    showToast('Nie udało się skopiować', 'error');
+                                });
+                            });
+                            ddT.appendChild(cBtn);
+                        } else {
+                            ddT.textContent = valStr;
+                        }
                         listT.appendChild(dtT);
                         listT.appendChild(ddT);
                     });
@@ -5894,10 +5927,10 @@
             }
             // Telefon: ekranik nie ma miejsca na wiersze — przycisk „Rozpisz” obok wyniku
             // otwiera ten sam dymek co ≈ (cursor-hint, linie rozdzielone „/|”).
+            var expUnit = explain.unit;
             if (calcExplainTip) {
                 calcExplainTip.dataset.eq = [explain.title].concat(explain.rows.map(function(row) {
-                    var v = Number(row[1]);
-                    return row[0] + ': ' + (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + ' zł';
+                    return row[0] + ': ' + _explainAmount(row[1], expUnit);
                 })).join('/|');
                 calcExplainTip.dataset.hintClass = 'calc-eq';
                 calcExplainTip.hidden = false;
@@ -5909,7 +5942,7 @@
             if (oldTitle && oldDt.length === explain.rows.length && oldDd.length === oldDt.length &&
                 explain.rows.every(function(row, ri) { return oldDt[ri].textContent === row[0]; })) {
                 oldTitle.textContent = explain.title || '';
-                explain.rows.forEach(function(row, ri) { numberFlow(oldDd[ri], _explainAmount(row[1])); });
+                explain.rows.forEach(function(row, ri) { numberFlow(oldDd[ri], _explainAmount(row[1], expUnit)); });
                 _scheduleAssistLayout(true);
                 return;
             }
@@ -5924,7 +5957,7 @@
                 var dt = document.createElement('dt');
                 dt.textContent = row[0];
                 var dd = document.createElement('dd');
-                numberFlow(dd, _explainAmount(row[1]));
+                numberFlow(dd, _explainAmount(row[1], expUnit));
                 list.appendChild(dt);
                 list.appendChild(dd);
             });
@@ -8045,7 +8078,88 @@
         // Dane i wyszukiwanie: MATM0_HANDBOOK (js/handbook.js); rysunki: ten sam MathLive co w krokach.
         var hbView = $('#hbView'), hbSearch = $('#hbSearch'), hbStatus = $('#hbStatus');
         var _hbStack = [{ view: 'home' }];
+        var _hbRestored = false;
         var _hbFromSteps = null; // [EN] { list, scroll, expr, title } — kroki, do których wraca „Wróć do kroków”
+        function _hbSaveLast() {
+            try {
+                var top = _hbStack[_hbStack.length - 1];
+                if (!top || top.view === 'home') {
+                    localStorage.removeItem(STORAGE_KEYS.handbookLast);
+                    return;
+                }
+                if (top.view === 'entry' || top.view === 'chapter') {
+                    localStorage.setItem(STORAGE_KEYS.handbookLast, JSON.stringify({ view: top.view, id: top.id }));
+                }
+            } catch (e) {}
+        }
+        function _hbRestoreLast() {
+            _hbRestored = true;
+            if (!window.MATM0_HANDBOOK) return;
+            if (_hbStack.length > 1 || (hbSearch && hbSearch.value.trim())) return;
+            var saved = null;
+            try { saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.handbookLast) || 'null'); } catch (e) {}
+            if (!saved || !saved.id) return;
+            if (saved.view === 'entry') {
+                var g = window.MATM0_HANDBOOK.get(saved.id);
+                if (g && g.entry) {
+                    _hbStack = [{ view: 'home' }, { view: 'chapter', id: g.entry.dzial }, { view: 'entry', id: saved.id }];
+                }
+            } else if (saved.view === 'chapter') {
+                var ch = window.MATM0_HANDBOOK.chapters().find(function (x) { return x.id === saved.id; });
+                if (ch) _hbStack = [{ view: 'home' }, { view: 'chapter', id: saved.id }];
+            }
+        }
+        function _hbResetHome() {
+            _hbFromSteps = null;
+            _hbStack = [{ view: 'home' }];
+            if (hbSearch) hbSearch.value = '';
+            _hbSaveLast();
+            _hbRender('back');
+        }
+        function _hbBreadcrumbs(top) {
+            if (!top || top.view === 'home' || !window.MATM0_HANDBOOK) return null;
+            var nav = document.createElement('nav');
+            nav.className = 'hb-crumbs';
+            nav.setAttribute('aria-label', 'Ścieżka w podręczniku');
+            var homeBtn = _hbButton('hb-crumb-btn', _hbResetHome);
+            homeBtn.textContent = 'Wszystkie działy';
+            nav.appendChild(homeBtn);
+            function sep() {
+                var s = _stepsEl('span', 'hb-crumb-sep', '›');
+                s.setAttribute('aria-hidden', 'true');
+                return s;
+            }
+            if (top.view === 'chapter') {
+                var c = window.MATM0_HANDBOOK.chapters().find(function (x) { return x.id === top.id; });
+                nav.appendChild(sep());
+                var curC = _stepsEl('span', 'hb-crumb-cur', c ? c.name : '');
+                curC.setAttribute('aria-current', 'page');
+                nav.appendChild(curC);
+                return nav;
+            }
+            if (top.view === 'entry') {
+                var g = window.MATM0_HANDBOOK.get(top.id);
+                if (!g) return null;
+                var chObj = window.MATM0_HANDBOOK.chapters().find(function (x) { return x.id === g.entry.dzial; });
+                if (chObj) {
+                    nav.appendChild(sep());
+                    var chBtn = _hbButton('hb-crumb-btn', function () {
+                        _hbFromSteps = null;
+                        _hbStack = [{ view: 'home' }, { view: 'chapter', id: chObj.id }];
+                        _hbSaveLast();
+                        _hbRender('back');
+                    });
+                    chBtn.textContent = chObj.name;
+                    nav.appendChild(chBtn);
+                }
+                nav.appendChild(sep());
+                var curE = _stepsEl('span', 'hb-crumb-cur', g.entry.name);
+                curE.setAttribute('aria-current', 'page');
+                nav.appendChild(curE);
+                return nav;
+            }
+            return null;
+        }
         var _hbMl; // [EN] undefined = jeszcze nie próbowano, null = brak biblioteki (offline bez cache)
         var _hbGen = 0;
         var _HB_LEVELS = { lp: 'liceum', lr: 'rozszerzenie', st: 'studia' };
@@ -8180,6 +8294,8 @@
                 if (q) _hbSearchResults(box, q);
                 else {
                     if (_hbStack.length > 1) box.appendChild(_hbBackButton());
+                    var crumbs = _hbBreadcrumbs(top);
+                    if (crumbs) box.appendChild(crumbs);
                     if (top.view === 'home') _hbHome(box);
                     else if (top.view === 'chapter') _hbChapter(box, top.id);
                     else _hbEntry(box, top.id, ml);
@@ -8201,6 +8317,7 @@
         function hbShow(view, id, opts) {
             var item = { view: view, id: id };
             if (opts && opts.push) _hbStack.push(item); else _hbStack[_hbStack.length - 1] = item;
+            _hbSaveLast();
             _hbRender('fwd');
         }
         function hbBack() {
@@ -8212,11 +8329,13 @@
                 _hbStack.pop();
                 if (hbSearch) hbSearch.value = top.query;
             }
+            _hbSaveLast();
             _hbRender('back');
         }
         function hbOpenFromSteps(id) { // [EN] „Więcej” w dymku: to samo hasło w podręczniku, kroki czekają na powrót
             var g = window.MATM0_HANDBOOK && window.MATM0_HANDBOOK.get(id);
             if (!g || !stepsView || !stepsView.firstChild) return;
+            _hbRestored = true;
             var scroller = _stepsScroller();
             var d = (_dialogStack || []).filter(function (x) { return x.el === commandHelpDrawer; })[0];
             _hbFromSteps = { nodes: Array.prototype.slice.call(stepsView.childNodes), // [EN] przełącznik sposobów + lista, nie tylko pierwszy węzeł
@@ -9091,8 +9210,14 @@
                 var it = e.target.closest('.tools-sheet-item');
                 if (!it) return;
                 closeToolsSheet();
+                var target = it.getAttribute('data-tab');
+                if (target === 'podrecznik' && STATE.activeTab === 'podrecznik' && !document.body.classList.contains('notepad-open')) {
+                    _hbResetHome();
+                    _syncBottomNav();
+                    return;
+                }
                 if (document.body.classList.contains('notepad-open')) closeNotepad(); // Narzędzia z ekranu Notatek
-                switchTab(it.getAttribute('data-tab'));
+                switchTab(target);
                 _syncBottomNav();
             });
         }
@@ -9320,7 +9445,7 @@
         // statyczne (nasze, bezpieczne do wstrzyknięcia) — nie wstawiamy tu tekstu użytkownika.
         var graphCmdSyntaxEl = document.getElementById('graphCmdSyntax');
         var CMD_SIGNATURES = [
-            { test: /^f\s*\(|^y\s*=/, head: 'f(x)=', sig: 'f(x)=<b>wyrażenie</b>', desc: 'wykres funkcji. Działa: + − * / ^, sin cos tan sqrt abs log ln exp, stałe π e.' },
+            { test: /^f\s*\(|^y\s*=/, head: 'f(x)=', sig: 'f(x)=<b>wyrażenie</b>', desc: 'wykres funkcji. Wiele wykresów oddziel ;; (np. f(x)=sin(x) ;; f(x)=cos(x)). Działa: + − * / ^, sin cos tan sqrt abs log ln exp, stałe π e.' },
             { test: /^(kamera|widok|fov|pole|stozek|sto[zż]ek)/, head: 'kamera', sig: 'kamera=<b>x;y[;z]</b> ,, kąt=<b>H[;V]</b> ,, zasięg=<b>Z</b> ,, [cel=x;y;z | azymut=A[;V] | kierunek=A[;V] | krawędźL=x;y | krawędźP=x;y] ,, [pochył=P] ,, [na=D1;D2]', desc: 'pole widzenia. z = wysokość, V = pionowy FOV. Skrót pozycyjny: kamera=x;y;z;kąt;zasięg. Kąt z optyki: ogniskowa= + matryca=.' },
             { test: /^(siatka|grid)/, head: 'siatka', sig: 'siatka=<b>WxH</b> ,, co=<b>dx x dy</b> ,, [ox= ,, oy=]', desc: 'siatka punktów w polu W×H (dx, dy = odstępy).' },
             { test: /^(rect|prostokat)/, head: 'rect', sig: 'rect=<b>WxH</b> ,, [ox= ,, oy= ,, label=]', desc: 'prostokąt; lewy dolny róg w 0;0.' },
@@ -11715,7 +11840,54 @@
             return r && typeof r.value === 'number' && isFinite(r.value) ? r.value : NaN;
         }
 
+        var _editingConstIdx = -1;
+        var cancelConstEditBtn = $('#cancelConstEditBtn');
+        function _syncConstEditUI() {
+            var editing = _editingConstIdx >= 0 && _editingConstIdx < STATE.constants.length;
+            var labelSpan = addConstBtn ? addConstBtn.querySelector('span') : null;
+            if (labelSpan) labelSpan.textContent = editing ? 'Zapisz zmiany' : 'Zapisz stałą';
+            if (cancelConstEditBtn) cancelConstEditBtn.hidden = !editing;
+        }
+        function _clearConstEditMode(clearFields) {
+            _editingConstIdx = -1;
+            if (clearFields !== false) {
+                constName.value = '';
+                constValue.value = '';
+                constUnit.value = '';
+                if (constUnitDimensionless) constUnitDimensionless.checked = true;
+            }
+            _syncConstEditUI();
+            renderConstants();
+        }
+        function _beginConstEdit(idx) {
+            var c = STATE.constants[idx];
+            if (!c) return;
+            _editingConstIdx = idx;
+            constName.value = c.name || '';
+            constValue.value = c.kind === 'unit' ? '' : String(c.value != null ? c.value : '');
+            constUnit.value = c.unit || '';
+            if (constUnitDimensionless) constUnitDimensionless.checked = c.dimensionless !== false;
+            _syncConstEditUI();
+            renderConstants();
+            var form = $('#constForm');
+            if (form && form.scrollIntoView) form.scrollIntoView({ behavior: _smoothOrAuto(), block: 'nearest' });
+            var focusTarget = c.kind === 'unit' ? constUnit : constValue;
+            if (focusTarget) {
+                focusTarget.focus();
+                try { focusTarget.select(); } catch (e) {}
+            }
+        }
+        if (cancelConstEditBtn) {
+            cancelConstEditBtn.addEventListener('click', function() {
+                _clearConstEditMode(true);
+            });
+        }
+
         function renderConstants() {
+            if (_editingConstIdx >= STATE.constants.length) {
+                _editingConstIdx = -1;
+                _syncConstEditUI();
+            }
             if (STATE.constants.length === 0) {
                 // [EN] Safe DOM creation — no innerHTML, no XSS
                 var emptyLi = document.createElement('li');
@@ -11735,10 +11907,10 @@
             constList.replaceChildren();
             STATE.constants.forEach(function(c, idx) {
                 var li = document.createElement('li');
-                li.className = 'const-item';
+                li.className = 'const-item' + (idx === _editingConstIdx ? ' is-editing' : '');
 
                 // Własna jednostka (kind:'unit') — token bez wartości. Prosty wiersz: nazwa +
-                // etykieta + sam kosz (bez quick-calc i „Użyj" — nie ma czego mnożyć).
+                // etykieta + edycja i kosz (bez quick-calc i „Użyj" — nie ma czego mnożyć).
                 if (c.kind === 'unit') {
                     var uInfo = document.createElement('div');
                     uInfo.className = 'info';
@@ -11752,10 +11924,17 @@
                     uInfo.appendChild(uDet);
                     var uActions = document.createElement('div');
                     uActions.className = 'actions';
+                    var uEdit = document.createElement('button');
+                    uEdit.type = 'button';
+                    uEdit.className = 'btn btn-sm btn-secondary edit-const';
+                    uEdit.setAttribute('data-idx', idx);
+                    uEdit.appendChild(_uiIcon('i-edit')); uEdit.setAttribute('aria-label', 'Edytuj jednostkę');
                     var uDel = document.createElement('button');
+                    uDel.type = 'button';
                     uDel.className = 'btn btn-sm btn-danger del-const';
                     uDel.setAttribute('data-idx', idx);
                     uDel.appendChild(_uiIcon('i-trash')); uDel.setAttribute('aria-label', 'Usuń jednostkę');
+                    uActions.appendChild(uEdit);
                     uActions.appendChild(uDel);
                     li.appendChild(uInfo);
                     li.appendChild(uActions);
@@ -11784,14 +11963,23 @@
                 var actionsDiv = document.createElement('div');
                 actionsDiv.className = 'actions';
                 var useBtn = document.createElement('button');
+                useBtn.type = 'button';
                 useBtn.className = 'btn btn-sm btn-primary use-const';
                 useBtn.setAttribute('data-idx', idx);
                 useBtn.textContent = 'Użyj';
+                var editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'btn btn-sm btn-secondary edit-const';
+                editBtn.setAttribute('data-idx', idx);
+                editBtn.appendChild(_uiIcon('i-edit')); editBtn.setAttribute('aria-label', 'Edytuj stałą');
+                editBtn.title = 'Edytuj stałą';
                 var delBtn = document.createElement('button');
+                delBtn.type = 'button';
                 delBtn.className = 'btn btn-sm btn-danger del-const';
                 delBtn.setAttribute('data-idx', idx);
                 delBtn.appendChild(_uiIcon('i-trash')); delBtn.setAttribute('aria-label', 'Usuń stałą');
                 actionsDiv.appendChild(useBtn);
+                actionsDiv.appendChild(editBtn);
                 actionsDiv.appendChild(delBtn);
 
                 li.appendChild(infoDiv);
@@ -11846,12 +12034,27 @@
                 });
 
                 constList.addEventListener('click', function(e) {
+                    var editBtn = e.target.closest('.edit-const');
+                    if (editBtn) {
+                        var eIdx = parseInt(editBtn.getAttribute('data-idx'), 10);
+                        if (!isNaN(eIdx)) _beginConstEdit(eIdx);
+                        return;
+                    }
+
                     var delBtn = e.target.closest('.del-const');
                     if (delBtn) {
                         var idx = parseInt(delBtn.getAttribute('data-idx'), 10);
                         var removedConst = STATE.constants[idx];
                         var name = removedConst ? removedConst.name : '';
                         STATE.constants.splice(idx, 1);
+                        if (_editingConstIdx === idx) {
+                            _editingConstIdx = -1;
+                            constName.value = ''; constValue.value = ''; constUnit.value = '';
+                            if (constUnitDimensionless) constUnitDimensionless.checked = true;
+                            _syncConstEditUI();
+                        } else if (_editingConstIdx > idx) {
+                            _editingConstIdx--;
+                        }
                         saveConstants();
                         registerCustomUnits(); // gdy to była własna jednostka — wycofaj z silnika
                         renderConstants();
@@ -11925,6 +12128,9 @@
             var valueStr = constValue.value.trim();
             var unit = constUnit.value.trim();
 
+            var isEditing = _editingConstIdx >= 0 && _editingConstIdx < STATE.constants.length;
+            var editIdx = isEditing ? _editingConstIdx : -1;
+
             // Własna jednostka (wariant A): PUSTA wartość + podana j.m. → rejestrujemy token jako
             // jednostkę (np. „os."). Nazwa opcjonalna (domyślnie = token). Bez konwersji — jedzie
             // z liczbą i sumuje się z samą sobą. [[project_kalkulator_notepad_planning]]
@@ -11933,18 +12139,22 @@
                 if (CALC_UNITS[uKey] && !CALC_UNITS[uKey].custom) {
                     showToast('„' + unit + '" to już wbudowana jednostka', 'error'); return;
                 }
-                if (STATE.constants.some(function(c) { return c.kind === 'unit' && String(c.unit).toLowerCase() === uKey; })) {
+                if (STATE.constants.some(function(c, ci) { return ci !== editIdx && c.kind === 'unit' && String(c.unit).toLowerCase() === uKey; })) {
                     showToast('Taka jednostka już istnieje', 'error'); return;
                 }
                 var dimensionless = constUnitDimensionless ? constUnitDimensionless.checked : true;
-                STATE.constants.push({ name: name || unit, value: '', unit: unit, kind: 'unit', dimensionless: dimensionless });
+                var unitEntry = { name: name || unit, value: '', unit: unit, kind: 'unit', dimensionless: dimensionless };
+                if (isEditing) STATE.constants[editIdx] = unitEntry;
+                else STATE.constants.push(unitEntry);
+                _editingConstIdx = -1;
+                _syncConstEditUI();
                 saveConstants();
                 registerCustomUnits();
                 renderConstants();
                 liveEval();
                 constName.value = ''; constValue.value = ''; constUnit.value = '';
                 if (constUnitDimensionless) constUnitDimensionless.checked = true; // reset do domyślnego
-                showToast('Dodano jednostkę: ' + unit + (dimensionless ? ' (bezwymiarowa)' : ' (wymiarowa)'), 'success');
+                showToast((isEditing ? 'Zaktualizowano jednostkę: ' : 'Dodano jednostkę: ') + unit + (dimensionless ? ' (bezwymiarowa)' : ' (wymiarowa)'), 'success');
                 return;
             }
 
@@ -11973,14 +12183,19 @@
             }
             if (!valueOk) { showToast('Nieprawidłowa wartość, wyrażenie, operacja lub komenda', 'error'); return; }
 
-            STATE.constants.push({ name: name, value: valueStr, unit: unit });
+            var constEntry = { name: name, value: valueStr, unit: unit };
+            if (isEditing) STATE.constants[editIdx] = constEntry;
+            else STATE.constants.push(constEntry);
+            _editingConstIdx = -1;
+            _syncConstEditUI();
             saveConstants();
+            registerCustomUnits();
             renderConstants();
             liveEval();
             constName.value = '';
             constValue.value = '';
             constUnit.value = '';
-            showToast('Dodano: ' + name, 'success');
+            showToast((isEditing ? 'Zaktualizowano: ' : 'Dodano: ') + name, 'success');
         });
 
         /* ============================================================
@@ -12712,7 +12927,7 @@
             // przykład do nauki pokazywał błędy. Pilnuje tego smoke „learn example computes".
             { id: 'przyklad-jednostki', title: 'Przykład: wyjazd', learn: true, text: 'Nocleg: 115 usd × 4 os\nPaliwo: 5,60 usd × 40\nrazem(usd)\nNa osobę: @razem / 4\nW złotych: @razem na zł\n' },
             { id: 'remont', title: 'Remont', text: 'Farba: \nGips: \nTaśma: \nRazem\n' },
-            { id: 'wyjazd', title: 'Wyjazd', text: 'Dystans km: \nSpalanie l/100: \nPaliwo l: \nKoszt: \nRazem\n' },
+            { id: 'wyjazd', title: 'Koszty auta (paliwo)', text: 'Dystans km: \nSpalanie l/100: \nPaliwo l: \nKoszt: \nRazem\n' },
             { id: 'faktura', title: 'Faktura VAT', text: 'Netto: \nVAT 23%: \nBrutto: \n' },
             // Roczny PIT na skali — liczby przykładowe (każda linia liczy się od razu; podmień na swoje).
             { id: 'pit', title: 'PIT (skala)', text: 'Przychód: 120 000 zł\nKoszty: 20 000 zł\nSkładki: 10 000 zł\nDochód: @przychód - @koszty - @składki\nPodatek: pit @dochód\nZaliczki: 7 000 zł\nDopłata: @podatek - @zaliczki\nLiniowo byłoby: pit liniowy @dochód\n' }
@@ -12835,8 +13050,8 @@
                     var a = document.createElement('a');
                     a.href = url; a.download = fname; a.rel = 'noopener';
                     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    showToast('⬇ Zapisano ' + fname, 'success');
+                    setTimeout(function() { try { URL.revokeObjectURL(url); } catch (_) {} }, 1000);
+                    showToast('Zapisano plik ' + fmt.toUpperCase() + ': ' + fname, 'success', { duration: 3500 });
                 } catch (e) { showToast('Nie udało się zapisać', 'error'); }
             }
             if (format === 'share' && typeof navigator.share === 'function') {
@@ -15418,6 +15633,27 @@
                 }
             });
         }
+        function _npNoteListSummary(note) {
+            var txt = String(note && note.text || '');
+            if (!txt.trim()) return '';
+            try {
+                var evald = evalNotepadLines(txt);
+                var eng = _npEngine();
+                var sum = eng && eng.summarize ? eng.summarize(evald) : null;
+                if (sum && sum.text) return sum.text;
+                var lastTot = null;
+                var itemTexts = [];
+                for (var i = 0; i < evald.length; i++) {
+                    var inf = evald[i];
+                    if (!inf || !inf.text) continue;
+                    if (inf.isTotal || inf.isGrand) lastTot = inf.text;
+                    else if (inf.isItem) itemTexts.push(inf.text);
+                }
+                if (lastTot) return lastTot;
+                if (itemTexts.length === 1) return itemTexts[0];
+            } catch (e) {}
+            return '';
+        }
         function npRenderList() {
             if (!npListUl) return;
             npListUl.replaceChildren();
@@ -15452,10 +15688,17 @@
                 var t = document.createElement('span');
                 t.className = 'np-note-title';
                 t.textContent = _npTitle(note);
+                var totalText = _npNoteListSummary(note);
                 var when = document.createElement('span');
                 when.className = 'np-note-when';
                 when.textContent = _npFmtWhen(note.updatedAt);
                 content.appendChild(t);
+                if (totalText) {
+                    var tot = document.createElement('span');
+                    tot.className = 'np-note-total';
+                    tot.textContent = totalText;
+                    content.appendChild(tot);
+                }
                 content.appendChild(when);
                 // Fokus z klawiatury: Enter/spacja otwiera, Delete usuwa, klawisz menu / prawy klik = akcje.
                 content.setAttribute('role', 'button');
@@ -16865,6 +17108,14 @@
                     var w = num('#wsRectW', 0) * k, h = num('#wsRectH', 0) * k;
                     return { area: w * h, ok: w > 0 && h > 0 };
                 }
+                if (wsState.shape === 'room') {
+                    var rl = num('#wsRoomL', 0) * k, rw = num('#wsRoomW', 0) * k, rh = num('#wsRoomH', 0) * k;
+                    var walls = 2 * (rl + rw) * rh;
+                    var ceilCb = $('#wsRoomCeiling');
+                    var hasCeil = !!(ceilCb && ceilCb.checked);
+                    var ceil = hasCeil ? rl * rw : 0;
+                    return { area: walls + ceil, walls: walls, ceil: ceil, hasCeil: hasCeil, ok: rl > 0 && rw > 0 && rh > 0 };
+                }
                 if (wsState.shape === 'circle') {
                     var d = num('#wsCircleD', 0) * k, r = d / 2;
                     return { area: Math.PI * r * r, ok: d > 0 };
@@ -16879,7 +17130,8 @@
                 var count = num('#wsAreaCount', 1) || 1;
                 var subtract = num('#wsAreaSubtract', 0) || 0;
                 var net = Math.max(0, ra.area * count - subtract);
-                return { net: net, single: ra.area, ok: ra.ok, count: count, subtract: subtract };
+                return { net: net, single: ra.area, ok: ra.ok, count: count, subtract: subtract,
+                    walls: ra.walls, ceil: ra.ceil, hasCeil: ra.hasCeil };
             }
 
             function renderArea() {
@@ -16888,6 +17140,9 @@
                 if (!r.ok) { setWsResult(el, 'Podaj wymiary…', false); return; }
                 var lines = [];
                 lines.push('Pole: ' + wsNum(r.net) + ' m²');
+                if (wsState.shape === 'room') {
+                    lines.push('Ściany: ' + wsNum(r.walls) + ' m²' + (r.hasCeil ? ' · sufit: ' + wsNum(r.ceil) + ' m²' : ''));
+                }
                 if (r.count !== 1 || r.subtract) {
                     lines.push('(1 szt.: ' + wsNum(r.single) + ' m² × ' + wsNum(r.count) +
                         (r.subtract ? ' − ' + wsNum(r.subtract) + ' m²' : '') + ')');
@@ -17251,6 +17506,10 @@
 
             panel.addEventListener('input', function(e) {
                 if (!e.target.matches('input')) return;
+                renderAll();
+            });
+            panel.addEventListener('change', function(e) {
+                if (!e.target.matches('input[type="checkbox"]')) return;
                 renderAll();
             });
 

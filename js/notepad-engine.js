@@ -325,17 +325,20 @@
             }
             return null;
         }
-        // „Termy 2 * 95 zł”, „Taxi 35 zł + 20 zł” — etykieta bez dwukropka przed działaniem.
+        // „Termy 2 * 95 zł”, „Taxi 35 zł + 20 zł”, „Zakupy w markecie 145 zł + 32 zł” — etykieta bez dwukropka przed działaniem.
         // Tylko gdy po słowach stoi prawdziwe działanie (operator między liczbami), żeby
         // „spotkanie o 15 z Anią” dalej nic nie dawało.
-        var _NP_LEAD_LABEL_RE = /^([\p{L}][\p{L}.\-]*(?:\s+[\p{L}][\p{L}.\-]*)*)\s+([\d(−-].*)$/u;
+        var _NP_LEAD_LABEL_RE = /^([\p{L}][\p{L}.,\-]*(?:\s+[\p{L}][\p{L}.,\-]*)*)\s+([\d(−-].*)$/u;
         function _npLabelMathCandidate(s) {
             var m = String(s).trim().match(_NP_LEAD_LABEL_RE);
             if (!m) return null;
             var rest = m[2].trim();
             if (!/\d\s*[\p{L}.²³/]*\s*[+\-−*\/×÷x]\s*[\d(]/u.test(rest)) return null;
-            // słowo-jednostka/waluta w etykiecie („eur 100 + 20”) zmienia sens — wtedy nie zdejmujemy
-            if (m[1].split(/\s+/).some(function (w) { return _npIsRealUnit(w); })) return null;
+            // słowo-waluta tuż przed liczbą („eur 100 + 20”) albo jedno słowo będące jednostką zmienia sens —
+            // wtedy nie zdejmujemy. Polskie przyimki w środku zdania („w” = W, „a” = A) nie blokują etykiety.
+            var words = m[1].split(/\s+/);
+            var lastWord = words[words.length - 1].replace(/[.,]+$/, '');
+            if (_npIsCurrencyTok(lastWord) || (words.length === 1 && _npIsRealUnit(lastWord))) return null;
             return { expr: rest, kind: 'etykieta', label: m[1] };
         }
         function _npSmartEval(evalStr, vars, varUnits) {

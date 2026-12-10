@@ -886,6 +886,40 @@
         }
         .calc-explain-rows dt { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .calc-explain-rows--text dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; user-select: text; }
+        /* Audyt #28: klikalne kopiowanie formatów palety koloru */
+        .calc-explain-copy {
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            min-height: 28px;
+            padding: 2px 6px;
+            margin: -2px -6px;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text);
+            font: inherit;
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+            transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+        }
+        .calc-explain-copy .ui-icon {
+            width: 13px;
+            height: 13px;
+            opacity: 0.55;
+            flex-shrink: 0;
+            transition: opacity 140ms ease;
+        }
+        .calc-explain-copy:active { transform: scale(0.97); background: var(--primary-light); }
+        .calc-explain-copy:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) {
+            .calc-explain-copy:hover { background: var(--surface-2); border-color: var(--border); }
+            .calc-explain-copy:hover .ui-icon { opacity: 1; color: var(--primary); }
+        }
+        @media (pointer: coarse) {
+            .calc-explain-copy { min-height: 36px; padding: 4px 8px; }
+        }
         .calc-color-swatch {
             display: inline-block;
             width: 12px;
@@ -2334,28 +2368,41 @@
         }
         .recent-commands {
             display: none;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
             gap: 6px;
             margin-top: 8px;
+            padding: 2px 0;
         }
+        .recent-commands::-webkit-scrollbar { display: none; }
         .recent-commands.has-items {
             display: flex;
         }
         .recent-command-btn {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            min-height: 36px;
             border: 1px solid var(--border);
             border-radius: 999px;
             background: var(--surface-2);
             color: var(--text-secondary);
-            padding: 6px 10px;
+            padding: 6px 12px;
             font-family: var(--font-mono);
-            font-size: 0.72rem;
-            font-weight: 800;
+            font-size: 0.74rem;
+            font-weight: 700;
             cursor: pointer;
-            max-width: 100%;
+            max-width: 240px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
             transition: transform 110ms var(--ease-out), background-color 140ms ease;
+        }
+        @media (pointer: coarse) {
+            .recent-command-btn { min-height: 40px; }
         }
         .recent-command-btn:active {
             transform: scale(0.98);
@@ -2720,6 +2767,56 @@
         .hb-row-name { font-weight: 600; min-inline-size: 0; }
         .hb-row-side { color: var(--text-secondary); font-size: 0.875rem; flex: none; }
         .hb-back { justify-self: start; padding-inline-start: 8px; font-weight: 600; background: var(--surface-2); }
+        /* Audyt #30: okruszki nawigacyjne Podręcznika */
+        .hb-crumbs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px 6px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            min-inline-size: 0;
+        }
+        .hb-crumb-btn {
+            appearance: none;
+            border: none;
+            background: transparent;
+            color: var(--primary);
+            font: inherit;
+            font-weight: 600;
+            padding: 6px 4px;
+            margin: -6px -4px;
+            min-block-size: 36px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: start;
+        }
+        .hb-crumb-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .hb-crumb-btn:active { background: var(--primary-light); }
+        @media (hover: hover) {
+            .hb-crumb-btn:hover { text-decoration: underline; }
+        }
+        .hb-crumb-sep { color: var(--text-muted); user-select: none; }
+        .hb-crumb-cur { color: var(--text-secondary); min-inline-size: 0; overflow-wrap: anywhere; }
+        /* Audyt #29: checkbox w Warsztacie (Dolicz sufit) */
+        .ws-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 40px;
+            margin: 6px 0 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text);
+            cursor: pointer;
+            user-select: none;
+        }
+        .ws-check input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: var(--primary);
+            flex-shrink: 0;
+        }
         .hb-row:active, .hb-back:active, .hb-try:active { transform: scale(0.98); }
         .hb-row:focus-visible, .hb-back:focus-visible, .hb-try:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         @media (hover: hover) and (pointer: fine) {
@@ -3229,6 +3326,26 @@
             color: var(--text-on-accent);
         }
         .btn-primary:active { background: var(--primary-hover); transform: scale(0.97); }
+        .const-form-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .const-form-actions .btn-primary { flex: 1 1 auto; }
+        .const-form-actions .btn-secondary { flex: 0 0 auto; width: auto; }
+        .btn-secondary {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+        .btn-secondary:active { background: var(--primary-light); transform: scale(0.97); }
+        @media (hover: hover) {
+            .btn-secondary:hover { background: var(--surface); border-color: var(--primary); }
+        }
+        .const-item.is-editing {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
+        }
         .btn-danger {
             background: transparent;
             color: var(--danger);
@@ -3614,6 +3731,17 @@
         .np-note-content:active { background: var(--primary-light, rgba(37, 99, 235, 0.08)); }
         .np-note-content:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
         .np-note-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; color: var(--text); }
+        .np-note-total {
+            flex: 0 0 auto;
+            font-size: 0.8125rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--primary);
+            background: var(--primary-light, rgba(37, 99, 235, 0.1));
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
         .np-note-when { flex: 0 0 auto; font-size: 0.75rem; color: var(--text-muted); }
         .np-note-delete {
             position: absolute;
@@ -3872,6 +4000,11 @@
             touch-action: pan-y; /* [EN] natywne long-press Kopiuj/Wytnij na iOS */
             -webkit-tap-highlight-color: transparent;
             box-sizing: border-box;
+        }
+        .np-text::placeholder {
+            color: var(--text-muted);
+            -webkit-text-fill-color: var(--text-muted);
+            opacity: 0.72;
         }
         .np-text:placeholder-shown:not(:focus) {
             color: var(--text-muted);

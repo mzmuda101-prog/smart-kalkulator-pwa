@@ -39,6 +39,9 @@
     // „=” liczy; przytrzymanie i puszczenie na klawiszu = Kroki; przesunięcie na „=” = wstaw znak =
     /** @type {Key} */
     const EQ = { label: '=', act: '=', cls: 'equals', aria: 'wynik', alts: [{ label: '=', ins: '=', aria: 'wstaw znak =' }] };
+    // Audyt #26: stały przycisk „=” w prawym dolnym rogu na pozostałych 3 zakładkach (bez wariantu ins:=, który zostaje raz na basic)
+    /** @type {Key} */
+    const EQ_PLAIN = { label: '=', act: '=', cls: 'equals', aria: 'wynik' };
 
     // Wspólne klawisze strukturalne (używane na kilku zakładkach)
     const VARS = ['x', 'n', 'y', 'z', 't', 'k', 'a', 'b'];
@@ -187,9 +190,9 @@
                     { label: 'DEC', tpl: '□ na dec', fresh: true, aria: 'zamień na system dziesiętny' },
                 ],
             },
-            GAP,
+            EQ_PLAIN,
         ],
-        // 5 kolumn × 4 rzędy (20 pól): każda funkcja osobnym klawiszem; x, π, nawiasy i „=” tylko na „+ − × ÷” (2026-12-07)
+        // 5 kolumn × 4 rzędy (20 pól): każda funkcja osobnym klawiszem; x, π i nawiasy tylko na „+ − × ÷”, stałe „=” w prawym dolnym rogu
         trig: [
             { label: 'sin', tpl: 'sin(□)', fresh: true, cls: 'word' },
             { label: 'cos', tpl: 'cos(□)', fresh: true, cls: 'word' },
@@ -222,7 +225,7 @@
                     { label: 'rad → °', tpl: '□ rad na °', fresh: true, aria: 'zamień radiany na stopnie' },
                 ],
             },
-            GAP,
+            EQ_PLAIN,
         ],
         // 5 kolumn × 4 rzędy (20 pól); bez x, π i nawiasów — są na „+ − × ÷” (jak w Photomacie, 2026-12-07)
         calc: [
@@ -276,7 +279,7 @@
                 ],
             },
 
-            GAP, GAP, GAP, GAP, GAP,
+            GAP, GAP, GAP, GAP, EQ_PLAIN,
         ],
     };
 

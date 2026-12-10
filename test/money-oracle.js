@@ -114,6 +114,27 @@ fc.assert(fc.property(moneyArb, rateArb, (amount, rate) => {
 }), { numRuns: RUNS });
 pass += RUNS;
 
+// ── D) Audyt #33 — rozpisanie kwoty napiwku pod wynikiem ────────────────────
+{
+  const tipPln = api.evalCalcExpression('15% napiwku od 180 zł');
+  const tipOk = !!(tipPln && near(tipPln.value, 207, 1e-6) && tipPln.explain && Array.isArray(tipPln.explain.rows)
+    && tipPln.explain.rows.some(r => near(r[1], 180, 1e-6))
+    && tipPln.explain.rows.some(r => near(r[1], 27, 1e-6))
+    && tipPln.explain.rows.some(r => near(r[1], 207, 1e-6))
+    && tipPln.explain.unit === 'zł');
+  if (tipOk) pass++; else { fail++; fails.push({ tag: 'tip-explain-pln', want: '207 + explain(180, 27, 207, zł)', got: tipPln && { value: tipPln.value, explain: tipPln.explain } }); }
+
+  const tipBare = api.evalCalcExpression('napiwek 10% od 80');
+  const bareOk = !!(tipBare && near(tipBare.value, 88, 1e-6) && tipBare.explain
+    && tipBare.explain.rows.some(r => near(r[1], 8, 1e-6))
+    && tipBare.explain.unit === '');
+  if (bareOk) pass++; else { fail++; fails.push({ tag: 'tip-explain-bare', want: '88 + explain(80, 8, 88, "")', got: tipBare && { value: tipBare.value, explain: tipBare.explain } }); }
+
+  const tipCompound = api.evalCalcExpression('15% napiwku od 180 zł + 20 zł');
+  const compOk = !!(tipCompound && near(tipCompound.value, 227, 1e-6) && !tipCompound.explain);
+  if (compOk) pass++; else { fail++; fails.push({ tag: 'tip-explain-compound-none', want: '227 without explain', got: tipCompound && { value: tipCompound.value, explain: tipCompound.explain } }); }
+}
+
 console.log(`\n=== MONEY ORACLE: ${pass} checks, ${fail} FAIL ===`);
 if (fails.length) {
   fails.slice(0, 20).forEach(f => console.log('  ✗', f.tag, f.expr || f.tag, '| want:', f.want, '| got:', f.got));

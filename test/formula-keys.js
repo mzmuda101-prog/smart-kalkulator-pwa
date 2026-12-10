@@ -41,6 +41,9 @@ const EXPECTED_COUNTS = { basic: 24, fn: 20, trig: 20, calc: 20 };
 for (const [id, count] of Object.entries(EXPECTED_COUNTS)) {
     const keys = K.PAGES && K.PAGES[id];
     ok('PAGES.' + id + ': ' + count + ' klawiszy', Array.isArray(keys) && keys.length === count, keys && keys.length);
+    // Audyt #26: stały przycisk „=” na wszystkich 4 zakładkach Wzory (na fn/trig/calc prawy dolny róg)
+    const eqKey = id === 'basic' ? (keys && keys.find((k) => k && k.label === '=' && k.act === '=')) : (keys && keys[keys.length - 1]);
+    ok('PAGES.' + id + ': stały klawisz „=”', !!(eqKey && eqKey.label === '=' && eqKey.act === '='), eqKey);
 }
 
 // 2. Każdy klawisz i każdy jego wariant naprawdę działa w silniku
