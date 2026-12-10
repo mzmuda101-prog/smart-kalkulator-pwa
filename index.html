@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.08.60"></script>
+    <script src="js/theme-init.js?v=v1.08.61"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.08.60" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.08.60" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.08.61" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.08.61" data-phase="head"></script>
 </head>
 
 <body>
@@ -99,6 +99,8 @@
         </defs>
     </svg>
 
+    <a href="#mainContent" class="skip-link">Przejdź do treści</a>
+
     <!-- ============================================================
     [EN] Ekran ładowania (logo) — statyczny, maluje się przy pierwszym paint.
     JS (hideSplash) gasi go gdy kalkulator gotowy. Animacja tylko transform/opacity
@@ -133,7 +135,7 @@
                     aria-label="Ustawienia" title="Ustawienia"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg></button>
             </div>
         </div>
-        <button class="header-grip" id="headerGrip" type="button" aria-label="Zwiń lub rozwiń górny pasek"></button>
+        <button class="header-grip" id="headerGrip" type="button" aria-expanded="true" aria-label="Zwiń lub rozwiń górny pasek"></button>
     </header>
 
     <!-- ============================================================
@@ -160,7 +162,7 @@
     <!-- ============================================================
     [EN] Main Content
     ============================================================ -->
-    <main class="panels">
+    <main class="panels" id="mainContent">
 
         <!-- ==================== PANEL: Standard Calculator ==================== -->
         <section id="panel-calculator" class="panel active" role="tabpanel" aria-labelledby="tab-calculator">
@@ -283,6 +285,7 @@
                         <div class="cmd-syntax-hint" id="graphCmdSyntax" aria-live="polite" hidden></div>
                         <div class="autocomplete-wrap">
                             <textarea id="graphCommand" rows="2" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                                aria-label="Komenda wykresu lub podziału"
                                 placeholder="np. x=120/4 ,, @edges   albo   f(x)=sin(x) ;; f(x)=cos(x)"></textarea>
                             <div class="cmd-hl" id="graphCommandHL" aria-hidden="true"></div>
                             <div class="cmd-resize-grip" id="graphCmdResize" role="slider" tabindex="0" aria-label="Zmień wysokość pola komendy" data-hint="Przeciągnij, aby powiększyć pole"></div>
@@ -337,9 +340,9 @@
                     <label>Krok siatki</label>
                     <div class="input-group">
                         <span>X:</span>
-                        <input type="number" id="graphXStep" step="any" min="0.1" placeholder="auto" class="input no-haptic" inputmode="decimal">
+                        <input type="number" id="graphXStep" step="any" min="0.1" placeholder="auto" class="input no-haptic" inputmode="decimal" aria-label="Krok siatki osi X">
                         <span>Y:</span>
-                        <input type="number" id="graphYStep" step="any" min="0.1" placeholder="auto" class="input no-haptic" inputmode="decimal">
+                        <input type="number" id="graphYStep" step="any" min="0.1" placeholder="auto" class="input no-haptic" inputmode="decimal" aria-label="Krok siatki osi Y">
                     </div>
                 </div>
             </details>
@@ -399,18 +402,18 @@
                 </div>
 
                 <div class="input-group">
-                    <label>Długość całkowita</label>
+                    <label for="engLength">Długość całkowita</label>
                     <input type="number" id="engLength" min="0" step="any" inputmode="decimal" placeholder="np. 120">
                 </div>
 
                 <div class="input-group">
-                    <label>Początek osi</label>
+                    <label for="engOrigin">Początek osi</label>
                     <input type="number" id="engOrigin" value="0" step="any" inputmode="decimal" placeholder="np. −60">
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Liczba podziałów</label>
+                        <label for="engCount">Liczba podziałów</label>
                         <input type="number" id="engCount" min="1" max="100" step="1" inputmode="numeric" placeholder="np. 4">
                     </div>
                     <div class="input-group">
@@ -432,20 +435,20 @@
                 </div>
 
                 <div class="input-group fixed-spacing-group" id="fixedSpacingGroup">
-                    <label>Stały odstęp <span class="label-hint">(naprzemienny: 20;30)</span></label>
+                    <label for="engSpacing">Stały odstęp <span class="label-hint">(naprzemienny: 20;30)</span></label>
                     <input type="text" id="engSpacing" value="20" inputmode="decimal" autocomplete="off" placeholder="np. 20 albo 20;30">
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>odsunięcie od początku</label>
+                        <label for="engMarginStart">odsunięcie od początku</label>
                         <div class="input-with-sign">
                             <input type="text" id="engMarginStart" value="0" step="any" inputmode="decimal" placeholder="np. 5" autocomplete="off">
                             <button class="sign-toggle" data-target="engMarginStart" type="button" aria-label="Odwróć znak">±</button>
                         </div>
                     </div>
                     <div class="input-group">
-                        <label>odsunięcie od końca</label>
+                        <label for="engMarginEnd">odsunięcie od końca</label>
                         <div class="input-with-sign">
                             <input type="text" id="engMarginEnd" value="0" step="any" inputmode="decimal" placeholder="np. 5" autocomplete="off">
                             <button class="sign-toggle" data-target="engMarginEnd" type="button" aria-label="Odwróć znak">±</button>
@@ -476,11 +479,11 @@
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Szerokość pola</label>
+                        <label for="wsGridW">Szerokość pola</label>
                         <input type="number" id="wsGridW" min="0" step="any" inputmode="decimal" placeholder="np. 400">
                     </div>
                     <div class="input-group">
-                        <label>Wysokość pola</label>
+                        <label for="wsGridH">Wysokość pola</label>
                         <input type="number" id="wsGridH" min="0" step="any" inputmode="decimal" placeholder="np. 300">
                     </div>
                 </div>
@@ -495,22 +498,22 @@
 
                 <div class="input-row" id="wsGridCountGroup">
                     <div class="input-group">
-                        <label>Kolumny</label>
+                        <label for="wsGridCols">Kolumny</label>
                         <input type="number" id="wsGridCols" min="1" step="1" value="3" inputmode="numeric" placeholder="np. 3">
                     </div>
                     <div class="input-group">
-                        <label>Wiersze</label>
+                        <label for="wsGridRows">Wiersze</label>
                         <input type="number" id="wsGridRows" min="1" step="1" value="2" inputmode="numeric" placeholder="np. 2">
                     </div>
                 </div>
 
                 <div class="input-row" id="wsGridSpacingGroup" hidden>
                     <div class="input-group">
-                        <label>Odstęp poziomy (dx)</label>
+                        <label for="wsGridDx">Odstęp poziomy (dx)</label>
                         <input type="number" id="wsGridDx" min="0" step="any" value="100" inputmode="decimal" placeholder="np. 100">
                     </div>
                     <div class="input-group">
-                        <label>Odstęp pionowy (dy)</label>
+                        <label for="wsGridDy">Odstęp pionowy (dy)</label>
                         <input type="number" id="wsGridDy" min="0" step="any" value="100" inputmode="decimal" placeholder="np. 100">
                     </div>
                 </div>
@@ -547,11 +550,11 @@
                 <div class="ws-shape-fields" data-shape-fields="rect">
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Szerokość</label>
+                            <label for="wsRectW">Szerokość</label>
                             <input type="number" id="wsRectW" min="0" step="any" inputmode="decimal" placeholder="np. 4">
                         </div>
                         <div class="input-group">
-                            <label>Wysokość / długość</label>
+                            <label for="wsRectH">Wysokość / długość</label>
                             <input type="number" id="wsRectH" min="0" step="any" inputmode="decimal" placeholder="np. 2.6">
                         </div>
                     </div>
@@ -582,7 +585,7 @@
                 <!-- Koło -->
                 <div class="ws-shape-fields" data-shape-fields="circle" hidden>
                     <div class="input-group">
-                        <label>Średnica</label>
+                        <label for="wsCircleD">Średnica</label>
                         <input type="number" id="wsCircleD" min="0" step="any" inputmode="decimal" placeholder="np. 3">
                     </div>
                 </div>
@@ -591,11 +594,11 @@
                 <div class="ws-shape-fields" data-shape-fields="triangle" hidden>
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Podstawa</label>
+                            <label for="wsTriBase">Podstawa</label>
                             <input type="number" id="wsTriBase" min="0" step="any" inputmode="decimal" placeholder="np. 4">
                         </div>
                         <div class="input-group">
-                            <label>Wysokość</label>
+                            <label for="wsTriH">Wysokość</label>
                             <input type="number" id="wsTriH" min="0" step="any" inputmode="decimal" placeholder="np. 3">
                         </div>
                     </div>
@@ -603,11 +606,11 @@
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Liczba powierzchni</label>
+                        <label for="wsAreaCount">Liczba powierzchni</label>
                         <input type="number" id="wsAreaCount" min="1" step="any" value="1" inputmode="decimal" placeholder="np. 4">
                     </div>
                     <div class="input-group">
-                        <label>Odejmij (m²)</label>
+                        <label for="wsAreaSubtract">Odejmij (m²)</label>
                         <input type="number" id="wsAreaSubtract" min="0" step="any" value="0" inputmode="decimal" placeholder="np. 1.5">
                     </div>
                 </div>
@@ -624,7 +627,7 @@
                 <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-bucket"/></svg></span> Ilość materiału (pokrycie)</summary>
 
                 <div class="input-group">
-                    <label>Pole do pokrycia (m²)</label>
+                    <label for="wsCovArea">Pole do pokrycia (m²)</label>
                     <input type="number" id="wsCovArea" min="0" step="any" inputmode="decimal" placeholder="np. 38">
                 </div>
 
@@ -642,29 +645,29 @@
                         <input type="number" id="wsCovRate" min="0" step="any" inputmode="decimal" placeholder="np. 10">
                     </div>
                     <div class="input-group">
-                        <label>Nazwa jednostki</label>
+                        <label for="wsCovUnit">Nazwa jednostki</label>
                         <input type="text" id="wsCovUnit" maxlength="12" value="szt." placeholder="np. litr, worek, szt.">
                     </div>
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Liczba warstw</label>
+                        <label for="wsCovLayers">Liczba warstw</label>
                         <input type="number" id="wsCovLayers" min="1" step="any" value="1" inputmode="decimal">
                     </div>
                     <div class="input-group">
-                        <label>Zapas (%)</label>
+                        <label for="wsCovWaste">Zapas (%)</label>
                         <input type="number" id="wsCovWaste" min="0" step="any" value="10" inputmode="decimal">
                     </div>
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Na opakowanie (opcjonalnie)</label>
+                        <label for="wsCovPerPack">Na opakowanie (opcjonalnie)</label>
                         <input type="number" id="wsCovPerPack" min="0" step="any" inputmode="decimal" placeholder="np. 5">
                     </div>
                     <div class="input-group">
-                        <label>Cena za opakowanie (opcjonalnie)</label>
+                        <label for="wsCovPrice">Cena za opakowanie (opcjonalnie)</label>
                         <input type="number" id="wsCovPrice" min="0" step="any" inputmode="decimal" placeholder="np. 89">
                     </div>
                 </div>
@@ -700,16 +703,16 @@
                 <div class="ws-shape-fields" data-volshape-fields="box">
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Długość</label>
+                            <label for="wsVolL">Długość</label>
                             <input type="number" id="wsVolL" min="0" step="any" inputmode="decimal" placeholder="np. 5">
                         </div>
                         <div class="input-group">
-                            <label>Szerokość</label>
+                            <label for="wsVolW">Szerokość</label>
                             <input type="number" id="wsVolW" min="0" step="any" inputmode="decimal" placeholder="np. 0.4">
                         </div>
                     </div>
                     <div class="input-group">
-                        <label>Głębokość / grubość</label>
+                        <label for="wsVolD">Głębokość / grubość</label>
                         <input type="number" id="wsVolD" min="0" step="any" inputmode="decimal" placeholder="np. 0.4">
                     </div>
                 </div>
@@ -718,11 +721,11 @@
                 <div class="ws-shape-fields" data-volshape-fields="cylinder" hidden>
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Średnica</label>
+                            <label for="wsVolDia">Średnica</label>
                             <input type="number" id="wsVolDia" min="0" step="any" inputmode="decimal" placeholder="np. 0.3">
                         </div>
                         <div class="input-group">
-                            <label>Wysokość</label>
+                            <label for="wsVolH">Wysokość</label>
                             <input type="number" id="wsVolH" min="0" step="any" inputmode="decimal" placeholder="np. 1">
                         </div>
                     </div>
@@ -732,18 +735,18 @@
                 <div class="ws-shape-fields" data-volshape-fields="areaThick" hidden>
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Pole (m²)</label>
+                            <label for="wsVolArea">Pole (m²)</label>
                             <input type="number" id="wsVolArea" min="0" step="any" inputmode="decimal" placeholder="np. 38">
                         </div>
                         <div class="input-group">
-                            <label>Grubość (cm)</label>
+                            <label for="wsVolThick">Grubość (cm)</label>
                             <input type="number" id="wsVolThick" min="0" step="any" inputmode="decimal" placeholder="np. 6">
                         </div>
                     </div>
                 </div>
 
                 <div class="input-group">
-                    <label>Liczba elementów</label>
+                    <label for="wsVolCount">Liczba elementów</label>
                     <input type="number" id="wsVolCount" min="1" step="any" value="1" inputmode="decimal" placeholder="np. 6">
                 </div>
 
@@ -779,7 +782,7 @@
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Długość pozioma</label>
+                        <label for="wsSlLength">Długość pozioma</label>
                         <input type="number" id="wsSlLength" min="0" step="any" inputmode="decimal" placeholder="np. 500">
                     </div>
                     <div class="input-group">
@@ -825,17 +828,17 @@
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Kąt widzenia (°)</label>
+                        <label for="wsFovAngle">Kąt widzenia (°)</label>
                         <input type="number" id="wsFovAngle" min="0" max="360" step="any" value="110" inputmode="decimal" placeholder="np. 110">
                     </div>
                     <div class="input-group">
-                        <label>Zasięg</label>
+                        <label for="wsFovRange">Zasięg</label>
                         <input type="number" id="wsFovRange" min="0" step="any" inputmode="decimal" placeholder="np. 15">
                     </div>
                 </div>
 
                 <div class="input-group">
-                    <label>Azymut — kierunek patrzenia (opcjonalnie)</label>
+                    <label for="wsFovAzimuth">Azymut — kierunek patrzenia (opcjonalnie)</label>
                     <input type="number" id="wsFovAzimuth" step="any" inputmode="decimal" placeholder="kompas °: 0=płn. (góra), 90=wsch. (prawo)…">
                 </div>
 
@@ -849,16 +852,16 @@
                 </svg>
 
                 <div class="eng-result ws-result" id="wsFovResult" aria-live="polite">Podaj kąt i zasięg…</div>
-                <p class="ws-hint">„Szerokość na wprost" = jak szeroką scenę obejmiesz na końcu zasięgu (2·zasięg·tan(kąt/2)). Działa też dla czujnika ruchu, reflektora czy zraszacza. Pełne rozmieszczenie z kierunkiem na planie zrobisz w „Komenda" (kamera=…).</p>
+                <p class="ws-hint">„Szerokość na wprost” = jak szeroką scenę obejmiesz na końcu zasięgu (2·zasięg·tan(kąt/2)). Działa też dla czujnika ruchu, reflektora czy zraszacza. Pełne rozmieszczenie z kierunkiem na planie zrobisz w „Komenda” (kamera=…).</p>
 
                 <h3 class="ws-subhead">Dobór kąta — ile potrzebujesz?</h3>
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Chcę objąć (szerokość)</label>
+                        <label for="wsFovNeedWidth">Chcę objąć (szerokość)</label>
                         <input type="number" id="wsFovNeedWidth" min="0" step="any" inputmode="decimal" placeholder="np. 8">
                     </div>
                     <div class="input-group">
-                        <label>Z odległości</label>
+                        <label for="wsFovNeedDist">Z odległości</label>
                         <input type="number" id="wsFovNeedDist" min="0" step="any" inputmode="decimal" placeholder="np. 5">
                     </div>
                 </div>
@@ -902,28 +905,28 @@
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Moc urządzenia (W)</label>
+                        <label for="wsEnPower">Moc urządzenia (W)</label>
                         <input type="number" id="wsEnPower" min="0" step="any" inputmode="decimal" placeholder="np. 2000">
                     </div>
                     <div class="input-group">
-                        <label>Godzin dziennie</label>
+                        <label for="wsEnHours">Godzin dziennie</label>
                         <input type="number" id="wsEnHours" min="0" step="any" value="1" inputmode="decimal" placeholder="np. 3">
                     </div>
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Liczba dni</label>
+                        <label for="wsEnDays">Liczba dni</label>
                         <input type="number" id="wsEnDays" min="0" step="any" value="30" inputmode="decimal" placeholder="np. 30">
                     </div>
                     <div class="input-group">
-                        <label>Cena za kWh (zł)</label>
+                        <label for="wsEnPrice">Cena za kWh (zł)</label>
                         <input type="number" id="wsEnPrice" min="0" step="any" inputmode="decimal" placeholder="np. 1.2">
                     </div>
                 </div>
 
                 <div class="eng-result ws-result" id="wsEnResult" aria-live="polite">Podaj moc i czas…</div>
-                <p class="ws-hint">Działa dla dowolnego urządzenia. Cenę kWh możesz zapisać w „Moje Stałe".</p>
+                <p class="ws-hint">Działa dla dowolnego urządzenia. Cenę kWh możesz zapisać w „Moje Stałe”.</p>
             </details>
 
             <!-- Tool 5C: Spadek napięcia na kablu -->
@@ -948,22 +951,22 @@
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Długość kabla (m)</label>
+                        <label for="wsVdLen">Długość kabla (m)</label>
                         <input type="number" id="wsVdLen" min="0" step="any" inputmode="decimal" placeholder="np. 25">
                     </div>
                     <div class="input-group">
-                        <label>Prąd (A)</label>
+                        <label for="wsVdCurrent">Prąd (A)</label>
                         <input type="number" id="wsVdCurrent" min="0" step="any" inputmode="decimal" placeholder="np. 16">
                     </div>
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Przekrój (mm²)</label>
+                        <label for="wsVdSection">Przekrój (mm²)</label>
                         <input type="number" id="wsVdSection" min="0" step="any" inputmode="decimal" placeholder="np. 2.5">
                     </div>
                     <div class="input-group">
-                        <label>Napięcie (V)</label>
+                        <label for="wsVdVoltage">Napięcie (V)</label>
                         <input type="number" id="wsVdVoltage" min="0" step="any" value="230" inputmode="decimal" placeholder="np. 230">
                     </div>
                 </div>
@@ -990,17 +993,17 @@
                 </div>
 
                 <div class="input-group">
-                    <label>Wartość</label>
+                    <label for="wsConvValue">Wartość</label>
                     <input type="number" id="wsConvValue" step="any" inputmode="decimal" placeholder="np. 120">
                 </div>
 
                 <div class="input-row">
                     <div class="input-group">
-                        <label>Z</label>
+                        <label for="wsConvFrom">Z</label>
                         <select id="wsConvFrom"></select>
                     </div>
                     <div class="input-group">
-                        <label>Na</label>
+                        <label for="wsConvTo">Na</label>
                         <select id="wsConvTo"></select>
                     </div>
                 </div>
@@ -1028,8 +1031,10 @@
                         <input type="text" id="constName" placeholder="Nazwa (np. Cena stali)" maxlength="40"
                             aria-label="Nazwa stałej">
                         <input type="text" id="constValue" placeholder="Wartość (np. 23%, 5+5*2)" maxlength="80"
+                            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                             aria-label="Wartość lub wyrażenie stałej">
                         <input type="text" id="constUnit" placeholder="j.m." maxlength="10"
+                            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                             aria-label="Jednostka stałej">
                     </div>
                     <label class="const-unit-dim" id="constUnitDimRow">
@@ -1043,7 +1048,7 @@
                     <p style="margin-top:8px;font-size:.8rem;color:var(--text-muted);line-height:1.45">
                         Wpisz samą <strong>j.m.</strong> bez wartości (np. <code>os.</code>), by dodać własną jednostkę —
                         jedzie z liczbą i sumuje się z samą sobą (<code>3 os. + 2 os.</code> = 5 os.).<br>
-                        <strong>Bezwymiarowa</strong> = licznik: nie kłóci się z walutą/innymi jednostkami, „realna" jednostka wygrywa
+                        <strong>Bezwymiarowa</strong> = licznik: nie kłóci się z walutą/innymi jednostkami, „realna” jednostka wygrywa
                         (<code>3 os. × 180 zł</code> = 540 zł). <strong>Wymiarowa</strong> (odznacz) = trzyma własny wymiar i blokuje
                         takie mieszanie (jak <code>kg</code> + <code>zł</code>). Konwersji na inne i tak brak.
                     </p>
@@ -1139,8 +1144,11 @@
             <div class="help-search">
 
                 <input
-                    type="text"
+                    type="search"
                     id="helpSearch"
+                    aria-label="Szukaj w ściądze"
+                    autocomplete="off"
+                    enterkeyhint="search"
                     placeholder="Szukaj: vat, pensja, kolor, pogoda, akcje…"
                 >
 
@@ -1157,46 +1165,46 @@
                 <section>
                     <h4>Podstawy</h4>
                     <p>Każda linia = osobne działanie; wynik na końcu wiersza. <strong>Dotknij wynik</strong> — dymek z rozpisanym równaniem (np. <code>razem</code> → <code>a + b</code>).</p>
-                    <p class="help-command" data-command="Nocleg: {nocleg} * {cena}"><span class="help-pair"><code>Etykieta: a × b</code></span> etykieta przed <code>:</code> pomijana w liczeniu</p>
-                    <p class="help-command" data-command="Wyjazd w góry"><span class="help-pair"><code>Nagłówek tekstowy</code></span> linia bez działania = czysty tekst (nagłówek)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Nocleg: {nocleg} * {cena}"><span class="help-pair"><code>Etykieta: a × b</code></span> etykieta przed <code>:</code> pomijana w liczeniu</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Wyjazd w góry"><span class="help-pair"><code>Nagłówek tekstowy</code></span> linia bez działania = czysty tekst (nagłówek)</p>
                     <p><strong>Wiele notatek:</strong> <strong>+</strong> nowa · ikona listy (tytuł = pierwsza linia) · w liście <strong>przesuń notatkę w lewo</strong> (myszą: przeciągnij) → <strong>Usuń</strong> · <strong>⋯</strong> = same wyniki, przykład, ściąga, eksport, udostępnij. <strong>{ }</strong> — zmienne tej notatki (dotknij, by wstawić).</p>
                     <p><strong>Łącznie</strong> pod notatką — suma wszystkich pozycji (gdy mają tę samą jednostkę); dotknij, by zobaczyć sumy sekcji.</p>
                 </section>
                 <section>
                     <h4>Zwykłe zdania (smart)</h4>
                     <p>Gdy linia nie jest działaniem, notatnik próbuje ją zrozumieć. Taki wynik ma <strong>kropkowane podkreślenie</strong> — dotknij go, a dymek pokaże, jak został policzony.</p>
-                    <p class="help-command" data-command="Jedzenie 4 osoby po 60 zł przez 3 dni"><span class="help-pair"><code>N po kwota przez M</code></span> iloczyn: 4 × 60 zł × 3 (też <code>razy</code>, <code>x</code>, <code>za</code>)</p>
-                    <p class="help-command" data-command="Termy 2 * 95 zł"><span class="help-pair"><code>Nazwa a × b</code></span> etykieta bez dwukropka przed działaniem (też <code>Taxi 35 zł + 20 zł</code>); nazwa staje się zmienną</p>
-                    <p class="help-command" data-command="Zaliczka od Ani 200 zł"><span class="help-pair"><code>zdanie z jedną kwotą</code></span> bierze tę kwotę (musi mieć jednostkę, np. zł)</p>
-                    <p class="help-command" data-command="Paliwo: 420 km * 7 l/100 km * 6,50 zł"><span class="help-pair"><code>km · l/100 km · cena</code></span> koszt paliwa</p>
-                    <p class="help-command" data-command="Drugi nocleg: nocleg * 2"><span class="help-pair"><code>nazwa × k</code></span> nazwa wcześniejszej etykiety działa też bez <code>@</code> (podkreślona)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Jedzenie 4 osoby po 60 zł przez 3 dni"><span class="help-pair"><code>N po kwota przez M</code></span> iloczyn: 4 × 60 zł × 3 (też <code>razy</code>, <code>x</code>, <code>za</code>)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Termy 2 * 95 zł"><span class="help-pair"><code>Nazwa a × b</code></span> etykieta bez dwukropka przed działaniem (też <code>Taxi 35 zł + 20 zł</code>); nazwa staje się zmienną</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Zaliczka od Ani 200 zł"><span class="help-pair"><code>zdanie z jedną kwotą</code></span> bierze tę kwotę (musi mieć jednostkę, np. zł)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Paliwo: 420 km * 7 l/100 km * 6,50 zł"><span class="help-pair"><code>km · l/100 km · cena</code></span> koszt paliwa</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Drugi nocleg: nocleg * 2"><span class="help-pair"><code>nazwa × k</code></span> nazwa wcześniejszej etykiety działa też bez <code>@</code> (podkreślona)</p>
                     <p>Zdanie bez jednostki (<code>spotkanie o 15</code>) zostaje tekstem — notatnik nie zgaduje liczb. Linia, która wygląda na działanie, ale się nie policzyła, ma <strong>„?”</strong> — dotknij po podpowiedź.</p>
                 </section>
                 <section>
                     <h4>Sumy i sekcje</h4>
                     <p><code>razem</code> / <code>suma</code> — suma wyników od ostatniego <code>---</code>. <code>półsuma</code> / <code>subtotal</code> — podobnie, inny styl.</p>
-                    <p class="help-command" data-command="# Transport"><span class="help-pair"><code># Nazwa</code><span class="help-sep">·</span><code>Nazwa:</code><span class="help-sep">·</span>nagłówek H1–H3</span> nowa sekcja — <code>razem</code> niżej liczy tylko ją; pasek nagłówka sam pokazuje sumę sekcji</p>
-                    <p class="help-command" data-command="---"><span class="help-pair"><code>---</code></span> nowa sekcja bez nazwy (zeruje sumę)</p>
-                    <p class="help-command" data-command="suma wszystkiego"><span class="help-pair"><code>suma wszystkiego</code><span class="help-sep">·</span><code>łącznie</code><span class="help-sep">·</span><code>ogółem</code></span> suma całej notatki (wszystkie sekcje)</p>
-                    <p class="help-command" data-command="Zaliczka od Ani 200 zł"><span class="help-pair"><code>Zaliczka / rabat / zwrot / bon …</code></span> odejmuje się od sumy (pokazane jako „− 200 zł”); <code>+</code> przed kwotą = dodaj</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="# Transport"><span class="help-pair"><code># Nazwa</code><span class="help-sep">·</span><code>Nazwa:</code><span class="help-sep">·</span>nagłówek H1–H3</span> nowa sekcja — <code>razem</code> niżej liczy tylko ją; pasek nagłówka sam pokazuje sumę sekcji</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="---"><span class="help-pair"><code>---</code></span> nowa sekcja bez nazwy (zeruje sumę)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="suma wszystkiego"><span class="help-pair"><code>suma wszystkiego</code><span class="help-sep">·</span><code>łącznie</code><span class="help-sep">·</span><code>ogółem</code></span> suma całej notatki (wszystkie sekcje)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Zaliczka od Ani 200 zł"><span class="help-pair"><code>Zaliczka / rabat / zwrot / bon …</code></span> odejmuje się od sumy (pokazane jako „− 200 zł”); <code>+</code> przed kwotą = dodaj</p>
                     <p>Zwykła linia tekstu (np. <code>kupić prezent</code>) <strong>nie</strong> dzieli sum — tylko nagłówek.</p>
-                    <p class="help-command" data-command="razem(usd)"><span class="help-pair"><code>razem(jednostka)</code><span class="help-sep">·</span><code>półsuma(jednostka)</code></span> ręczna jednostka sumy → też <code>@razem</code></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="razem(usd)"><span class="help-pair"><code>razem(jednostka)</code><span class="help-sep">·</span><code>półsuma(jednostka)</code></span> ręczna jednostka sumy → też <code>@razem</code></p>
                     <p><code>razem</code> dziedziczy jednostkę, gdy wszystkie pozycje mają tę samą (zł + zł → <code>720 zł</code>, też w <code>razem / 4</code>). Wyłączysz w Ustawieniach.</p>
                     <p>Gdy jakaś linia z liczbą nie ma wyniku, <code>razem</code> dostaje <strong>„!”</strong> — dymek mówi, które linie pominęło. Wiersz z samym <code>razem</code> ma kreskę nad sobą, <code>suma wszystkiego</code> — podwójną.</p>
                 </section>
                 <section>
                     <h4>Zmienne</h4>
-                    <p class="help-command" data-command="@stawka: {stawka}"><span class="help-pair"><code>@nazwa: wartość</code></span> zmienna dzielona między notatkami</p>
-                    <p class="help-command" data-command="@stawka * 8"><span class="help-pair"><code>@nazwa × k</code></span> użycie @globalnej w innej notatce</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="@stawka: {stawka}"><span class="help-pair"><code>@nazwa: wartość</code></span> zmienna dzielona między notatkami</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="@stawka * 8"><span class="help-pair"><code>@nazwa × k</code></span> użycie @globalnej w innej notatce</p>
                     <p>Etykieta jednowyrazowa (<code>Pozycja: wartość</code>) → zmienna <code>pozycja</code> w panelu <strong>{ }</strong>. Gdy cała linia jest działaniem, wystarczy sama nazwa (<code>pozycja * 2</code>); w zdaniu nazwa zostaje słowem.</p>
-                    <p class="help-command" data-command="test: @razem × {mnoznik}"><span class="help-pair"><code>test: @razem × k</code></span> odwołanie do wyniku sumy</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="test: @razem × {mnoznik}"><span class="help-pair"><code>test: @razem × k</code></span> odwołanie do wyniku sumy</p>
                 </section>
                 <section>
                     <h4>Jednostki i waluty (notatnik)</h4>
-                    <p class="help-command" data-command="115pln×10os"><span class="help-pair"><code>cena×ilość</code></span> miks bez spacji — w Ustawieniach <strong>Pierwsza jednostka wygrywa</strong></p>
-                    <p class="help-command" data-command="10 pln × 5 km"><span class="help-pair"><code>a jedn. × b jedn.</code></span> wynik w jednostce pierwszej</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="115pln×10os"><span class="help-pair"><code>cena×ilość</code></span> miks bez spacji — w Ustawieniach <strong>Pierwsza jednostka wygrywa</strong></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="10 pln × 5 km"><span class="help-pair"><code>a jedn. × b jedn.</code></span> wynik w jednostce pierwszej</p>
                     <p><strong>Waluty</strong> nie przeliczają się same: <code>razem(usd)</code> + <code>@razem × k</code> zostaje w USD. Konwersja jawnie:</p>
-                    <p class="help-command" data-command="@razem na zł"><span class="help-pair"><code>@razem na jedn.</code><span class="help-sep">·</span><code>kwota waluta na waluta</code></span> przelicz dopiero gdy chcesz</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="@razem na zł"><span class="help-pair"><code>@razem na jedn.</code><span class="help-sep">·</span><code>kwota waluta na waluta</code></span> przelicz dopiero gdy chcesz</p>
                     <p>Nieznane słowa (<code>os</code>, <code>szt</code>) = liczniki bezwymiarowe. W Ustawieniach: <strong>zachowawczo</strong> (proza bez wyniku) lub <strong>pełne auto</strong>.</p>
                 </section>
                 <section>
@@ -1208,11 +1216,11 @@
                 </section>
                 <section>
                     <h4>Przykład wyjazdu (konkretne liczby — klik = wstaw)</h4>
-                    <p class="help-command" data-command="Nocleg: 115pln×10os"><code>Nocleg: 115pln×10os</code></p>
-                    <p class="help-command" data-command="paliwo: {paliwo}pln×{km}km"><code>paliwo: cena×dystans</code></p>
-                    <p class="help-command" data-command="razem(usd)"><code>razem(usd)</code></p>
-                    <p class="help-command" data-command="test: @razem × {mnoznik}"><code>test: @razem × k</code></p>
-                    <p class="help-command" data-command="test2: @test na pln"><code>test2: @test na pln</code></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Nocleg: 115pln×10os"><code>Nocleg: 115pln×10os</code></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="paliwo: {paliwo}pln×{km}km"><code>paliwo: cena×dystans</code></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="razem(usd)"><code>razem(usd)</code></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="test: @razem × {mnoznik}"><code>test: @razem × k</code></p>
+                    <p class="help-command" role="button" tabindex="0" data-command="test2: @test na pln"><code>test2: @test na pln</code></p>
                 </section>
             </div>
             <div class="help-section" data-help="engineering">
@@ -1318,12 +1326,12 @@
             </div>
             <div class="settings-field">
                 <label for="settingDefaultCurrency">Domyślna waluta</label>
-                <p class="settings-hint">Gołe sumy walutowe (np. „20 eur + 10 usd") pokazują wynik w tej walucie.</p>
+                <p class="settings-hint">Gołe sumy walutowe (np. „20 eur + 10 usd”) pokazują wynik w tej walucie.</p>
                 <select id="settingDefaultCurrency"></select>
             </div>
             <div class="settings-field">
                 <label>Domyślne jednostki</label>
-                <p class="settings-hint">Gołe sumy pokazują wynik w wybranej jednostce. Domyślnie: <strong>Czytelnie (auto-dobór)</strong> — czas jako „16 h 40 min" / „5 tyg 6 dni 16 h", długość jako km/m itd. Jawna konwersja „X na Y" zawsze wygrywa.</p>
+                <p class="settings-hint">Gołe sumy pokazują wynik w wybranej jednostce. Domyślnie: <strong>Czytelnie (auto-dobór)</strong> — czas jako „16 h 40 min” / „5 tyg 6 dni 16 h”, długość jako km/m itd. Jawna konwersja „X na Y” zawsze wygrywa.</p>
                 <label for="settingUnitProfile" class="settings-sub-label">Profil jednostek</label>
                 <select id="settingUnitProfile" aria-describedby="settingUnitProfileHint">
                     <option value="default">Domyślny — czytelny auto-dobór</option>
@@ -1332,7 +1340,7 @@
                     <option value="travel">Podróże — km, km/h, l…</option>
                     <option value="custom">Własny — ręcznie ustawione poniżej</option>
                 </select>
-                <p class="settings-hint" id="settingUnitProfileHint">Profil ustawia wszystkie kategorie naraz. Zmiana pojedynczej kategorii przełącza na „Własny".</p>
+                <p class="settings-hint" id="settingUnitProfileHint">Profil ustawia wszystkie kategorie naraz. Zmiana pojedynczej kategorii przełącza na „Własny”.</p>
                 <div class="settings-units" id="settingDefaultUnits">
                     <label class="settings-unit"><span>Prędkość</span><select id="settingUnitSpeed" data-unit-cat="speed"></select></label>
                     <label class="settings-unit"><span>Długość</span><select id="settingUnitLength" data-unit-cat="length"></select></label>
@@ -1414,7 +1422,7 @@
                 </label>
                 <label class="settings-check">
                     <input type="checkbox" id="settingSuggestOnEmpty">
-                    <span><strong>Sugestia po pustym wyniku</strong><br><small>Gdy wpis nie daje wyniku — „Czy chodziło o…?" (fuzzy).</small></span>
+                    <span><strong>Sugestia po pustym wyniku</strong><br><small>Gdy wpis nie daje wyniku — „Czy chodziło o…?” (fuzzy).</small></span>
                 </label>
                 <label class="settings-check">
                     <input type="checkbox" id="settingCurrencyCompactSymbols" checked>
@@ -1443,17 +1451,17 @@
                     </div>
                 </div>
                 <p class="settings-hint" style="margin-top:12px">Niezdefiniowane jednostki (np. wpisane wprost <code>3 os</code>) traktuj jako bezwymiarowe:</p>
-                <select id="settingNotepadAutoUnit">
+                <select id="settingNotepadAutoUnit" aria-label="Traktowanie niezdefiniowanych jednostek w notatniku">
                     <option value="safe">Zachowawczo — tylko gdy reszta linii to działanie (proza bez wyniku)</option>
                     <option value="full">Pełne auto — zdejmuj też zbłąkane słowa (może dać mylne wyniki)</option>
                 </select>
                 <p class="settings-hint" style="margin-top:12px">Miks różnych jednostek w jednej linii (np. <code>10 pln × 5 km</code>):</p>
-                <select id="settingNotepadUnitMix">
+                <select id="settingNotepadUnitMix" aria-label="Miks różnych jednostek w jednej linii notatnika">
                     <option value="strict">Ścisłe — jak kalkulator (bez wyniku przy konflikcie)</option>
                     <option value="first">Pierwsza jednostka wygrywa — wynik w jednostce, która jest pierwsza</option>
                 </select>
                 <p class="settings-hint" style="margin-top:12px">Jednostka przy <code>razem</code> / <code>suma</code> / <code>półsuma</code>:</p>
-                <select id="settingNotepadSumUnit">
+                <select id="settingNotepadSumUnit" aria-label="Jednostka przy sumach w notatniku">
                     <option value="off">Bez jednostki — sam numer</option>
                     <option value="inherit">Dziedzicz — gdy wszystkie pozycje mają tę samą jednostkę</option>
                 </select>
@@ -1527,52 +1535,52 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.08.60" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.08.60"></script>
-    <script defer src="js/cursor-hint.js?v=v1.08.60"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.08.60"></script>
-    <script defer src="js/nf-engine.js?v=v1.08.60"></script>
-    <script defer src="js/nf-bridge.js?v=v1.08.60"></script>
-    <script defer src="js/text-flow.js?v=v1.08.60"></script>
-    <script defer src="js/formula-flow.js?v=v1.08.60"></script>
-    <script defer src="js/money-decimal.js?v=v1.08.60"></script>
-    <script defer src="js/numeric-eval.js?v=v1.08.60"></script>
-    <script defer src="js/data-tables.js?v=v1.08.60"></script>
-    <script defer src="js/format-pl.js?v=v1.08.60"></script>
-    <script defer src="js/pl-fold.js?v=v1.08.60"></script>
-    <script defer src="js/smart-parser.js?v=v1.08.60"></script>
-    <script defer src="js/color-calc.js?v=v1.08.60"></script>
-    <script defer src="js/online-live.js?v=v1.08.60"></script>
-    <script defer src="js/smart-quantity.js?v=v1.08.60"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.08.60"></script>
-    <script defer src="js/synonyms.js?v=v1.08.60"></script>
-    <script defer src="js/math-steps.js?v=v1.08.60"></script>
-    <script defer src="js/math-calculus.js?v=v1.08.60"></script>
-    <script defer src="js/math-limits.js?v=v1.08.60"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.08.60"></script>
-    <script defer src="js/step-formulas.js?v=v1.08.60"></script>
-    <script defer src="js/step-focus.js?v=v1.08.60"></script>
-    <script defer src="js/handbook.js?v=v1.08.60"></script>
-    <script defer src="js/step-why.js?v=v1.08.60"></script>
-    <script defer src="js/concepts.js?v=v1.08.60"></script>
-    <script defer src="js/solution-model.js?v=v1.08.60"></script>
-    <script defer src="js/solution-legacy.js?v=v1.08.60"></script>
-    <script defer src="js/solution-enrich.js?v=v1.08.60"></script>
-    <script defer src="js/solve-tree.js?v=v1.08.60"></script>
-    <script defer src="js/solve-methods.js?v=v1.08.60"></script>
-    <script defer src="js/solve-factor.js?v=v1.08.60"></script>
-    <script defer src="js/methods-limits.js?v=v1.08.60"></script>
-    <script defer src="js/steps-view.js?v=v1.08.60"></script>
-    <script defer src="js/scroll-fade.js?v=v1.08.60"></script>
-    <script defer src="js/formula-keys.js?v=v1.08.60"></script>
-    <script defer src="js/hint-rules.js?v=v1.08.60"></script>
-    <script defer src="js/model-store.js?v=v1.08.60"></script>
-    <script defer src="js/formula-ocr.js?v=v1.08.60"></script>
-    <script defer src="js/notepad-format.js?v=v1.08.60"></script>
-    <script defer src="js/notepad-engine.js?v=v1.08.60"></script>
-    <script defer src="command-definitions.js?v=v1.08.60"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.08.60"></script>
-    <script defer src="app.js?v=v1.08.60"></script>
+    <script src="js/cache-bust.js?v=v1.08.61" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.08.61"></script>
+    <script defer src="js/cursor-hint.js?v=v1.08.61"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.08.61"></script>
+    <script defer src="js/nf-engine.js?v=v1.08.61"></script>
+    <script defer src="js/nf-bridge.js?v=v1.08.61"></script>
+    <script defer src="js/text-flow.js?v=v1.08.61"></script>
+    <script defer src="js/formula-flow.js?v=v1.08.61"></script>
+    <script defer src="js/money-decimal.js?v=v1.08.61"></script>
+    <script defer src="js/numeric-eval.js?v=v1.08.61"></script>
+    <script defer src="js/data-tables.js?v=v1.08.61"></script>
+    <script defer src="js/format-pl.js?v=v1.08.61"></script>
+    <script defer src="js/pl-fold.js?v=v1.08.61"></script>
+    <script defer src="js/smart-parser.js?v=v1.08.61"></script>
+    <script defer src="js/color-calc.js?v=v1.08.61"></script>
+    <script defer src="js/online-live.js?v=v1.08.61"></script>
+    <script defer src="js/smart-quantity.js?v=v1.08.61"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.08.61"></script>
+    <script defer src="js/synonyms.js?v=v1.08.61"></script>
+    <script defer src="js/math-steps.js?v=v1.08.61"></script>
+    <script defer src="js/math-calculus.js?v=v1.08.61"></script>
+    <script defer src="js/math-limits.js?v=v1.08.61"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.08.61"></script>
+    <script defer src="js/step-formulas.js?v=v1.08.61"></script>
+    <script defer src="js/step-focus.js?v=v1.08.61"></script>
+    <script defer src="js/handbook.js?v=v1.08.61"></script>
+    <script defer src="js/step-why.js?v=v1.08.61"></script>
+    <script defer src="js/concepts.js?v=v1.08.61"></script>
+    <script defer src="js/solution-model.js?v=v1.08.61"></script>
+    <script defer src="js/solution-legacy.js?v=v1.08.61"></script>
+    <script defer src="js/solution-enrich.js?v=v1.08.61"></script>
+    <script defer src="js/solve-tree.js?v=v1.08.61"></script>
+    <script defer src="js/solve-methods.js?v=v1.08.61"></script>
+    <script defer src="js/solve-factor.js?v=v1.08.61"></script>
+    <script defer src="js/methods-limits.js?v=v1.08.61"></script>
+    <script defer src="js/steps-view.js?v=v1.08.61"></script>
+    <script defer src="js/scroll-fade.js?v=v1.08.61"></script>
+    <script defer src="js/formula-keys.js?v=v1.08.61"></script>
+    <script defer src="js/hint-rules.js?v=v1.08.61"></script>
+    <script defer src="js/model-store.js?v=v1.08.61"></script>
+    <script defer src="js/formula-ocr.js?v=v1.08.61"></script>
+    <script defer src="js/notepad-format.js?v=v1.08.61"></script>
+    <script defer src="js/notepad-engine.js?v=v1.08.61"></script>
+    <script defer src="command-definitions.js?v=v1.08.61"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.08.61"></script>
+    <script defer src="app.js?v=v1.08.61"></script>
 </body>
 
 </html>
