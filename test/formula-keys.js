@@ -419,6 +419,18 @@ ok('insertTemplate z kursorem tuż za □ [2,2] też podmienia □', rAdj.value 
 ok('incompleteHint (2)/(□) → mianownik', /mianownik/i.test(K.incompleteHint('(2)/(□)') || ''), K.incompleteHint('(2)/(□)'));
 ok('incompleteHint (□)/(□) → licznik', /licznik/i.test(K.incompleteHint('(□)/(□)') || ''), K.incompleteHint('(□)/(□)'));
 ok('incompleteHint 2^(□) → wykładnik', /wykładnik/i.test(K.incompleteHint('2^(□)') || ''), K.incompleteHint('2^(□)'));
+// Audyt #17 i #18: □ⁿ po operatorze daje □^(□), a całka □ od □ do □ podpowiada najpierw całkę (bo tam stoi kursor)
+{
+    const powKey = byBasic('□ⁿ');
+    const pAfterOp = K.insertTemplate('sqrt(9)+', 8, 8, powKey);
+    ok('□ⁿ po operatorze sqrt(9)+ → sqrt(9)+□^(□)', pAfterOp.value === 'sqrt(9)+□^(□)' && pAfterOp.selStart === 8 && pAfterOp.selEnd === 9, pAfterOp);
+    const pEmpty = K.insertTemplate('', 0, 0, powKey);
+    ok('□ⁿ na pustym → □^(□)', pEmpty.value === '□^(□)' && pEmpty.selStart === 0 && pEmpty.selEnd === 1, pEmpty);
+    const pAfterNum = K.insertTemplate('2', 1, 1, powKey);
+    ok('□ⁿ po liczbie 2 → 2^(□)', pAfterNum.value === '2^(□)' && pAfterNum.selStart === 3 && pAfterNum.selEnd === 4, pAfterNum);
+    ok('incompleteHint całka □ od □ do □ → całkę (zgodnie z aktywnym okienkiem)', /całk/i.test(K.incompleteHint('całka □ od □ do □') || ''), K.incompleteHint('całka □ od □ do □'));
+    ok('incompleteHint całka x^2 od □ do □ → granice', /granic/i.test(K.incompleteHint('całka x^2 od □ do □') || ''), K.incompleteHint('całka x^2 od □ do □'));
+}
 ok('incompleteHint lim x→□ □ → granic', /granic/i.test(K.incompleteHint('lim x→□ □') || ''), K.incompleteHint('lim x→□ □'));
 ok('incompleteHint sqrt(□) → niepusta podpowiedź', !!K.incompleteHint('sqrt(□)'), K.incompleteHint('sqrt(□)'));
 ok('incompleteHint sqrt( → niepusta podpowiedź', !!K.incompleteHint('sqrt('), K.incompleteHint('sqrt('));

@@ -287,8 +287,11 @@
             const row = el('div', 'steps-ways');
             row.setAttribute('role', 'group');
             row.setAttribute('aria-label', 'Sposób rozwiązania');
-            const cand = order.filter((s) => !s.polecany && !s.dodatkowy);
-            const short = cand.length ? cand.reduce((b, s) => M.visibleCount(s) < M.visibleCount(b) ? s : b) : null;
+            const nonExtra = order.filter((s) => !s.dodatkowy);
+            const minAll = nonExtra.length ? Math.min(...nonExtra.map((s) => M.visibleCount(s))) : Infinity;
+            const cand = nonExtra.filter((s) => !s.polecany);
+            const bestAlt = cand.length ? cand.reduce((b, s) => M.visibleCount(s) < M.visibleCount(b) ? s : b) : null;
+            const short = bestAlt && M.visibleCount(bestAlt) <= minAll ? bestAlt : null;
             order.forEach((s, i) => {
                 const b = btn('steps-way');
                 b.dataset.way = String(i);

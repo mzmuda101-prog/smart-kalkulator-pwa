@@ -56,7 +56,7 @@
     };
     /** @type {Key} */
     const POW = {
-        label: '□ⁿ', tpl: '^(□)', cls: 'fn', aria: 'potęga',
+        label: '□ⁿ', smart: 'pow', cls: 'fn', aria: 'potęga',
         alts: [
             { label: '□²', ins: '^2', aria: 'do kwadratu' },
             { label: '□³', ins: '^3', aria: 'do sześcianu' },
@@ -345,6 +345,11 @@
             // [EN] Ta sama zasada co „()” w standardowej klawiaturze 4×5: domknij po liczbie/zmiennej/„)”, inaczej otwórz „(”
             return unclosed(b, after) > 0 && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
         }
+        if (smart === 'pow') {
+            const b = String(before || '');
+            const hasAtom = /[0-9a-zA-Z)π!°∞²³]$/.test(b);
+            return hasAtom ? '^(' + SLOT + ')' : SLOT + '^(' + SLOT + ')';
+        }
         if (smart === 'sub') {
             const b = String(before || '');
             return /[a-zA-Z]$/.test(b) ? '_' + SLOT : SLOT + '_' + SLOT;
@@ -418,6 +423,7 @@
         /[CV]\(□; □\)/g,
         /P\(□\)/g,
         /\(□\)\^\(1\/\(□\)\)/g,
+        /□\^\(□\)/g,
         /\(□\)\/\(□\)/g,
         /□ □\/□/g,
         /log_□\(□\)/g,
@@ -522,14 +528,15 @@
             if (/lim\s+[a-z]\s*→\S*\s+□/.test(s)) return 'Uzupełnij granicę';
             if (/\(\s*□\s*\)\s*\/\s*\(/.test(s)) return 'Uzupełnij licznik';
             if (/\/\(\s*□\s*\)/.test(s)) return 'Uzupełnij mianownik';
+            if (/□\^\(\s*□\s*\)/.test(s)) return 'Wpisz podstawę';
             if (/\^\(\s*□\s*\)/.test(s)) return 'Wpisz wykładnik';
             if (/(?:sqrt|∛|∜)\(\s*□\s*\)/.test(s) || /\^\(1\/\(\s*□\s*\)\)/.test(s)) return 'Uzupełnij pierwiastek';
             if (/log_□/.test(s)) return 'Wpisz podstawę';
             if (/a_n\s*=\s*□/.test(s)) return 'Wpisz wzór ciągu';
             if (/_□/.test(s)) return 'Wpisz indeks dolny';
             if (/□_/.test(s)) return 'Wpisz literę przed indeksem';
-            if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
+            if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/(?:\bw|\bdla) x=□\s*$/.test(s) && s.indexOf('□') === s.length - 1) return 'Wpisz punkt x';
             if (/pochodna\b.*\bpo\s+□/.test(s)) return 'Wpisz zmienną różniczkowania';
             if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';

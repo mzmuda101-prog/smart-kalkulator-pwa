@@ -5775,8 +5775,8 @@
             if (tail) latex = tail.latex;
             var gClose = tail ? tail.ghostClose.join() : '';
             _fxIsTail = !!tail;
-            if (latex === _fxLatex) { // [EN] „)” zamienia tylko dopisane domknięcie we wpisane — ten sam rysunek, FormulaFlow liczy od nowego zapisu
-                if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } }
+            if (latex === _fxLatex) { // [EN] „)” zamienia tylko dopisane domknięcie we wpisane — ten sam rysunek, ale kursor i podpowiedź muszą się przeliczyć (WebKit bez selectionchange)
+                if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } _syncCalcDrawn(); _placeInlineHint(); }
                 return;
             }
             _fxLatex = latex;
@@ -9369,6 +9369,9 @@
             'r':        { sig: 'r=<b>P</b>', desc: 'promień kółka punktu / rozmiar znacznika. Alias: dia, fi, ø.' },
             'u':        { sig: 'u=<b>mm | cm | m</b>', desc: 'jednostka pokazywana w wynikach.' },
             'origin':   { sig: 'origin=<b>Z</b>', desc: 'wartość punktu zerowego osi. Alias: zero, offset, od.' },
+            '@edges':    { sig: '<b>@edges</b>', desc: 'rozmieszczenie od krańców — pierwszy i ostatni punkt na krawędziach (lub na marginesach).' },
+            '@between':  { sig: '<b>@between</b>', desc: 'punkty równomiernie między krańcami (z równym odstępem od brzegów).' },
+            '@centered': { sig: '<b>@centered</b>', desc: 'punkty wyśrodkowane względem środka długości (połowa odstępu od brzegów).' },
         };
         // Konteksty: ten sam zapis znaczy co innego zależnie od komendy.
         // (np. w kamerze 'r' = zasięg, gdzie indziej = promień punktu).
@@ -11852,6 +11855,7 @@
                         saveConstants();
                         registerCustomUnits(); // gdy to była własna jednostka — wycofaj z silnika
                         renderConstants();
+                        liveEval();
                         showToast('Usunięto: ' + (name || 'stałą'), '', !removedConst ? null : {
                             action: 'Cofnij',
                             onAction: function() {
@@ -11860,6 +11864,7 @@
                                 saveConstants();
                                 registerCustomUnits();
                                 renderConstants();
+                                liveEval();
                                 showToast('Przywrócono: ' + (name || 'stałą'), 'success');
                             }
                         });
@@ -11936,6 +11941,7 @@
                 saveConstants();
                 registerCustomUnits();
                 renderConstants();
+                liveEval();
                 constName.value = ''; constValue.value = ''; constUnit.value = '';
                 if (constUnitDimensionless) constUnitDimensionless.checked = true; // reset do domyślnego
                 showToast('Dodano jednostkę: ' + unit + (dimensionless ? ' (bezwymiarowa)' : ' (wymiarowa)'), 'success');
@@ -11970,6 +11976,7 @@
             STATE.constants.push({ name: name, value: valueStr, unit: unit });
             saveConstants();
             renderConstants();
+            liveEval();
             constName.value = '';
             constValue.value = '';
             constUnit.value = '';
@@ -14395,6 +14402,28 @@
                 chip.dataset.nfLeft = String(Math.max(0, left));
             }
         }
+        function _npFxRateNote(info) {
+            if (!info || !info.exprPart || !_fxReady() || !_PARSER || !_PARSER.currencyCodesInInput) return '';
+            var rates = (STATE.fx && STATE.fx.rates) || {};
+            var codes = _PARSER.currencyCodesInInput(info.exprPart, { fxRates: rates });
+            if (!codes || !codes.length) return '';
+            var dstCode = (STATE.settings && STATE.settings.defaultCurrency) || 'PLN';
+            if (info.unit) {
+                var uMap = _currencyTokenMap();
+                var uKey = String(info.unit).trim().toLowerCase();
+                if (uMap[uKey]) dstCode = uMap[uKey];
+                else if (rates[String(info.unit).trim().toUpperCase()]) dstCode = String(info.unit).trim().toUpperCase();
+            }
+            var srcCode = null;
+            for (var i = 0; i < codes.length; i++) {
+                if (codes[i] !== dstCode && rates[codes[i]] > 0) { srcCode = codes[i]; break; }
+            }
+            if (!srcCode || !(rates[dstCode] > 0)) return '';
+            var rate = rates[srcCode] / rates[dstCode];
+            var dstDisp = _currencyDisplay(dstCode);
+            var meta = formatFxMeta();
+            return 'Kurs: 1 ' + srcCode + ' = ' + formatLocaleNumber(rate, 4) + ' ' + dstDisp + (meta ? ' (' + meta + ')' : '');
+        }
         function _npApplyResChipMeta(res, info, kind) {
             var shown = String(info.text).replace(/\s*\((poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela)\)/, '');
             if (shown !== String(info.text)) res.dataset.eqFull = '1';
@@ -14408,6 +14437,8 @@
             else res.removeAttribute('data-nf-w');
             res.dataset.eq = info.resolved || info.exprPart || '';
             if (String(info.text).length > 14 || res.dataset.eqFull) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + '= ' + info.text;
+            var fxNote = _npFxRateNote(info);
+            if (fxNote) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + fxNote;
             if (info.negated) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + 'Odejmuje się od sumy (zaliczka / rabat / zwrot). Chcesz dodać? Napisz „+” przed kwotą.';
             if (info.isGrand) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + 'Suma całej notatki (wszystkie sekcje)';
             if (info.sumSkipped && info.sumSkipped.length) {
