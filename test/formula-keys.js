@@ -369,6 +369,21 @@ ok('smartBackspace na (□)/(5) nie zostawia zepsutego /(5)', b10.value === '(5)
     let r = { value: 'sqrt(5)', selStart: 7, selEnd: 7 };
     for (let i = 0; i < 3; i++) r = K.smartBackspace(r.value, r.selStart, r.selEnd);
     ok('⌫⌫⌫ za sqrt(5): wejście, okienko □, cały pierwiastek znika', r.value === '' && r.selStart === 0, r);
+    // 2026-12-10 (nagranie 19:05): zwykły widoczny nawias (65×6) kasuje „)” normalnie, zamiast blokować kasowanie
+    const p1 = K.smartBackspace('(65×6)', 6, 6);
+    ok('⌫ za zwykłym „)” w (65×6) kasuje „)” → (65×6', p1.value === '(65×6' && p1.selStart === 5 && p1.selEnd === 5, p1);
+    const p2 = K.smartBackspace('2*(3+4)', 7, 7);
+    ok('⌫ za zwykłym „)” w 2*(3+4) kasuje „)” → 2*(3+4', p2.value === '2*(3+4' && p2.selStart === 6, p2);
+    const p3 = K.smartBackspace('sin(x+1)', 8, 8);
+    ok('⌫ za widocznym „)” w sin(x+1) kasuje „)” → sin(x+1', p3.value === 'sin(x+1' && p3.selStart === 7, p3);
+    const p4 = K.smartBackspace('2^(3)', 5, 5);
+    ok('⌫ za niewidocznym „)” w 2^(3) wchodzi do wykładnika', p4.value === '2^(3)' && p4.selStart === 4, p4);
+    const p5 = K.smartBackspace('2×((3)/(4))', 11, 11);
+    ok('⌫ za osłoną ułamka 2×((3)/(4)) wchodzi do środka', p5.value === '2×((3)/(4))' && p5.selStart === 10, p5);
+    const p6 = K.smartBackspace('abs(-3)', 7, 7);
+    ok('⌫ za abs(-3) wchodzi do środka |…|', p6.value === 'abs(-3)' && p6.selStart === 6, p6);
+    const p7 = K.smartBackspace('65×6)', 5, 5);
+    ok('⌫ za samotnym „)” bez pary kasuje „)”', p7.value === '65×6' && p7.selStart === 4, p7);
 }
 // v1.06.69 (nagranie IMG_1324): ⌫ na □, za którym stoi treść, kasuje samo □ — nie cały szablon lim
 const c1 = K.smartBackspace('lim n→∞ □(n+2)/(2n+1)', 8, 9);

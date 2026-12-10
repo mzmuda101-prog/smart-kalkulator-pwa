@@ -1035,8 +1035,10 @@
                 display: block;
                 flex: 1 1 auto;
                 min-width: 0;
+                align-self: flex-end;
                 overflow-x: auto;
                 overflow-y: hidden;
+                overscroll-behavior-x: contain;
                 scrollbar-width: none;
                 -webkit-overflow-scrolling: touch;
                 -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
@@ -1140,6 +1142,7 @@
             gap: 6px;
             overflow-x: auto;
             overflow-y: hidden;
+            overscroll-behavior-x: contain;
             scrollbar-width: none;
             animation: calcInlineHintIn 0.15s ease-out;
         }
@@ -1254,7 +1257,7 @@
         .calc-display.is-drawn .calc-expression { color: transparent !important; caret-color: transparent; opacity: 0; } /* [EN] opacity 0: iOS nie rysuje wtedy swojego zaznaczenia/kursora na rysunku */
         .calc-display.is-drawn .calc-expression::selection { background: transparent; color: transparent; } /* [EN] zaznaczenie □ w niewidocznym polu nie może prześwitywać przez rysunek */
         @property --fx-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
-        .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 50%; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left center; transform: translateY(-50%) scale(var(--fx-scale, 1)); }
+        .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 0; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula.has-caret-end .calc-formula-ink::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.1em; margin-inline-start: 2px; vertical-align: middle; background: var(--primary); border-radius: 1px; animation: calcCaretBlink 1s steps(1) infinite; }
         @keyframes calcCaretBlink { 50% { opacity: 0; } }
@@ -7342,6 +7345,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 /* Ekranik „Kartka” (A1, v1.06.69): zapis od lewej, zwykłą czcionką (nie maszynową) — także placeholder.
    Na końcu pliku i z .active, żeby wygrać z regułami telefonu/komputera wyżej (text-align: right). */
 body:not(.calc-sentence) #panel-calculator.active .calc-expression,
+body.calc-split-active:not(.calc-sentence) #panel-calculator.active .calc-expression,
 body:not(.calc-sentence) #panel-calculator.active .calc-ph { text-align: left; font-family: var(--font); letter-spacing: normal; }
 body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: flex-start; }
 

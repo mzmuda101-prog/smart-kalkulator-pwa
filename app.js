@@ -1927,7 +1927,7 @@
                 if (!FK) { handleCalcAction('⌫'); return; }
                 var curSel = _kbReadSel();
                 var res = _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
-                calcExpr.value = res.value;
+                if (calcExpr.value !== res.value) calcExpr.value = res.value;
                 if (!keepFocus) _fkFocusNone(res.selStart, res.selEnd);
                 else {
                     _kbSetSel(res.selStart, res.selEnd);
@@ -3127,10 +3127,22 @@
                 calcLiveHint.style.setProperty('--lh-w', Math.max(0, Math.round(width)) + 'px');
                 calcLiveHint.classList.toggle('can-scroll', calcLiveHint.scrollWidth > calcLiveHint.clientWidth + 1);
             };
-            // [EN] A1: wolny pas liczony do samego wyniku (wiersz wyniku bywa wyższy niż cyfry — pusta góra wiersza to też miejsce)
-            var resTop = Math.max(r.top, calcResult.getBoundingClientRect().top);
-            if (resTop - textBottom >= _INLINE_CHIP_H + 4) { // wolny pas pod wyrażeniem → pełny rząd
-                set(textBottom - d.top + 2, w.left - d.left, w.width);
+            // [EN] A1: chipy trzymają się dołu ekranika — bez wyniku (is-blank / samo „—”) przy samej dolnej krawędzi
+            //      po lewej od pola wyniku; przy widocznym wyniku pełny rząd tuż nad wynikiem (bez skoku i kolizji).
+            var resBox = calcResult.getBoundingClientRect();
+            var resTop = Math.max(r.top, resBox.top);
+            var noVal = calcResult.classList.contains('is-blank') || calcResult.classList.contains('is-noparse');
+            if (noVal && r.bottom - _INLINE_CHIP_H >= textBottom + 4) {
+                var availLeft = resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
+                var fc = calcLiveHint.firstElementChild;
+                var minNeed = fc ? Math.min(w.width, fc.offsetWidth + 4) : 120;
+                if (availLeft >= minNeed) {
+                    set(r.bottom - d.top - _INLINE_CHIP_H, w.left - d.left, availLeft);
+                    return;
+                }
+            }
+            if (resTop - textBottom >= _INLINE_CHIP_H + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
+                set(resTop - d.top - _INLINE_CHIP_H - 4, w.left - d.left, w.width);
                 return;
             }
             if (!drawn && lines === 1 && calcExpr.value) { // obok wyrażenia: prawa, wolna część wiersza (A1: wyrażenie stoi z lewej)
@@ -5742,7 +5754,7 @@
                 ink._fxScale = s;
                 // [EN] Bezpośredni transform + nie-dziedziczone @property --fx-scale: 0 RecalcStyle na 50–96 dzieciach MathLive
                 ink.style.setProperty('--fx-scale', String(s));
-                ink.style.transform = s === 1 ? 'translateY(-50%)' : ('translateY(-50%) scale(' + s + ')');
+                ink.style.transform = s === 1 ? 'scale(1)' : ('scale(' + s + ')');
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
                 if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
                     ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = _syncCalcDrawn;

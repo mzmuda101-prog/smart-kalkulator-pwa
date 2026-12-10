@@ -469,6 +469,56 @@
         return false;
     }
 
+    /** Szuka otwierającego „(” pasującego do „)” na closeIdx; -1 gdy bez pary.
+     * @param {string} v @param {number} closeIdx @returns {number} */
+    function _matchingOpen(v, closeIdx) {
+        let depth = 0;
+        for (let i = closeIdx; i >= 0; i--) {
+            const ch = v.charAt(i);
+            if (ch === ')') depth++;
+            else if (ch === '(') {
+                depth--;
+                if (depth === 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Czy wnętrze ma postać „(…)/(…)” (zewnętrzny nawias ułamka po ×/:/÷/^).
+     * @param {string} s @returns {boolean} */
+    function _isWrappedFrac(s) {
+        if (!s.startsWith('(') || !s.endsWith(')')) return false;
+        let depth = 0, mid = -1;
+        for (let i = 0; i < s.length; i++) {
+            const ch = s.charAt(i);
+            if (ch === '(') depth++;
+            else if (ch === ')') {
+                depth--;
+                if (depth === 0) { mid = i; break; }
+            }
+        }
+        if (mid < 0 || s.charAt(mid + 1) !== '/' || s.charAt(mid + 2) !== '(') return false;
+        return _matchingOpen(s, s.length - 1) === mid + 2;
+    }
+
+    /** Czy „)” na closeIdx jest niewidocznym domknięciem szablonu (√, ułamek, potęga, |…|, indeks, funkcja z prostym argumentem),
+     *  a nie zwykłym widocznym nawiasem (65·6) — wtedy ⌫ wchodzi do środka zamiast psuć ukrytą składnię.
+     * @param {string} v @param {number} closeIdx @returns {boolean} */
+    function _isInvisibleClose(v, closeIdx) {
+        const openIdx = _matchingOpen(v, closeIdx);
+        if (openIdx < 0) return false;
+        const before = v.slice(0, openIdx);
+        const inside = v.slice(openIdx + 1, closeIdx);
+        const after = v.slice(closeIdx + 1);
+        if (/(?:\/|\^|_)\s*$/.test(before)) return true; // mianownik /(…), potęga ^(…), indeks _(…)
+        if (/^\s*\//.test(after)) return true; // licznik (…)/
+        if (/[*×·:÷/^]\s*$/.test(before) && _isWrappedFrac(inside)) return true; // osłona ((…)/(…)) po operatorze
+        if (/(?:(?:^|[^a-zA-Z])(?:sqrt|cbrt|abs)|[√∛∜])\s*$/i.test(before)) return true; // pierwiastek, wartość bezwzględna
+        if (/(?:^|[^a-zA-Z])(?:arcsin|arccos|arctan|arctg|arcctg|sinh|cosh|tanh|sin|cos|tan|tg|cot|ctg|sec|cosec|ln|log(?:_\d+)?|exp)(?:\^2)?\s*$/i.test(before) &&
+            /^(?:\d+(?:[.,]\d*)?|[a-zA-Z]|π|∞|e)$/.test(inside.trim())) return true; // sin(x) → rysowane jako sin x bez nawiasów
+        return false;
+    }
+
     /** Inteligentne kasowanie ⌫: na pustym szablonie usuwa cały szablon (a wewnątrz zewnętrznego szablonu przywraca □);
      *  dla zwykłego zaznaczenia lub tekstu działa jak normalne Backspace.
      * @param {string} value @param {number} selStart @param {number} selEnd
@@ -510,10 +560,11 @@
             return { value: v.slice(0, start) + v.slice(end), selStart: start, selEnd: start };
         }
         if (start === 0) return { value: v, selStart: 0, selEnd: 0 };
-        // [EN] ⌫ zaraz za „)” wchodzi do nawiasu zamiast go kasować (jak Photomath): domknięcia √, ułamka czy potęgi nie są
-        //      rysowane, więc ich skasowanie psuło zapis bez widocznej zmiany (nagranie 2026-12-09 17:01). Pusty środek kasuje
-        //      dalej cały szablon (okienko □ niżej).
-        if (v.charAt(start - 1) === ')') return { value: v, selStart: start - 1, selEnd: start - 1 };
+        // [EN] ⌫ za niewidocznym „)” szablonu (√, ułamek, potęga, |…|) wchodzi do środka zamiast psuć składnię;
+        //      zwykły widoczny nawias (65·6) kasuje się normalnie (nagranie Mateusza 2026-12-10 19:05).
+        if (v.charAt(start - 1) === ')' && _isInvisibleClose(v, start - 1)) {
+            return { value: v, selStart: start - 1, selEnd: start - 1 };
+        }
         // [EN] skasowany ostatni znak w nawiasie szablonu (/(i) → /()) — wraca okienko □, zaznaczone (nagranie 2026-12-02 18:21)
         if (v.charAt(start - 2) === '(' && v.charAt(start) === ')' && v.charAt(start - 1) !== '(') {
             return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };

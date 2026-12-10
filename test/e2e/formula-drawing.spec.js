@@ -933,19 +933,25 @@ test('Wzory: szybkie nakładające się stuknięcie (× + 5 przed puszczeniem ×
   expect(val).toBe('7×5');
 });
 
-// ===== v1.07.21: ⌫ na zamykającym „)” granicy nie zostawia fałszywego „)” =====
-// 2026-12-09 (nagranie 17:01): ⌫ za „)” wchodzi do nawiasu jak w Photomacie — nic nie kasuje, rysunek bez zmian
-test('⌫ za „)” granicy wchodzi do nawiasu (nie kasuje niewidocznego domknięcia)', async ({ page }) => {
+// ===== v1.07.21: ⌫ na widocznym „)” granicy kasuje „)” (z przygaszonym duchem), a za niewidocznym „)” √ wchodzi do środka =====
+test('⌫ za widocznym „)” granicy kasuje „)” z duchem, a za niewidocznym „)” √ wchodzi do środka', async ({ page }) => {
   await openWzory(page);
   await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
   const q = 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))';
   await type(page, q);
   await expect(formula(page)).toBeVisible();
-  await util(page, 'bksp').click();
-  await expect(page.locator('#calcExpr')).toHaveValue(q);
-  expect((await selOf(page)).slice(0, 2)).toEqual([q.length - 1, q.length - 1]);
-  await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
   await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveCount(0);
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue(q.slice(0, -1));
+  await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveText(')');
+  // Niewidoczne domknięcie „)” pierwiastka √(…): ⌫ wchodzi do środka, nie psuje składni
+  const r = 'sqrt(4n^4+n^3)';
+  await type(page, r);
+  await expect(formula(page)).toBeVisible();
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue(r);
+  expect((await selOf(page)).slice(0, 2)).toEqual([r.length - 1, r.length - 1]);
 });
 
 test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek z kreską po lewej (nie wraca do tekstu)', async ({ page }) => {
@@ -1057,4 +1063,44 @@ test('Wzory: 2 × (□) 5 + 5 pokazuje nawiasy na każdym kroku i nie pokazuje �
   await expect(page.locator('#calcExpr')).toHaveValue('2×(5+5)');
   expect(await parens()).toEqual({ opens: ['('], closes: [')'] });
   await expect(page.locator('#calcResult')).toHaveText('20');
+});
+
+// [EN] Regresja (nagranie iPhone 2026-12-10 19:05): kasowanie zwykłego „)”, wyrównanie tekst ↔ rysunek, chipy przy dole ekranika
+test('Wzory: ⌫ kasuje zwykły nawias „)” w (65×6), tekst i rysunek stoją na tej samej linii, chipy trzymają się dołu', async ({ page }) => {
+  await openWzory(page);
+  await type(page, '(65×6)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 6);
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('(65×6');
+  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveCount(1);
+
+  // Wyrównanie linii rysunku z linią normalnego tekstu i placeholdera
+  const inkY = await page.evaluate(() => {
+    const w = document.querySelector('.calc-expr-wrap').getBoundingClientRect();
+    const ink = document.querySelector('#calcFormula .calc-formula-ink').getBoundingClientRect();
+    return Math.round(ink.top - w.top);
+  });
+  await type(page, '100 zł');
+  await expect(formula(page)).toBeHidden();
+  const exprY = await page.evaluate(() => {
+    const w = document.querySelector('.calc-expr-wrap').getBoundingClientRect();
+    const ex = document.getElementById('calcExpr').getBoundingClientRect();
+    return Math.round(ex.top - w.top);
+  });
+  expect(Math.abs(inkY - exprY)).toBeLessThanOrEqual(4);
+
+  // Na telefonie (< 600 px) chip „Uzupełnij pole □” przy (□) trzyma się dołu ekranika
+  if (await page.evaluate(() => innerWidth < 600)) {
+    await util(page, 'ac').click();
+    await type(page, '(□)');
+    await page.waitForTimeout(350);
+    const chipGeo = await page.evaluate(() => {
+      const disp = document.querySelector('.calc-display').getBoundingClientRect();
+      const hint = document.getElementById('calcLiveHint').getBoundingClientRect();
+      return { bottomGap: Math.round(disp.bottom - hint.bottom), topGap: Math.round(hint.top - disp.top) };
+    });
+    expect(chipGeo.bottomGap).toBeLessThanOrEqual(24);
+    expect(chipGeo.topGap).toBeGreaterThan(chipGeo.bottomGap);
+  }
 });
