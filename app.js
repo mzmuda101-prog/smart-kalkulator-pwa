@@ -9057,23 +9057,77 @@
             closeToolsSheet();
         }, true);
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeToolsSheet(); });
-        // Klawiatura ekranowa otwarta → chowamy dolny pasek (zjadałby miejsce nad klawiaturą na Androidzie).
-        // iOS: visualViewport kurczy się wiarygodnie, więc liczy się TYLKO on. Sam fokus nie
-        // znaczy, że klawiatura jest (fokus poza gestem, klawiatura sprzętowa iPada) — wtedy
-        // pasek zostaje. Fallback „fokus w polu na dotyku” zostaje dla Androida (resizes-content).
+        // Klawiatura ekranowa otwarta → chowamy dolny pasek (zjadałby miejsce nad klawiaturą).
+        // iOS: visualViewport kurczy się wiarygodnie (z poprawką na skalę vv.scale), a klawiatura
+        // jest otwarta tylko przy fokusie w polu tekstowym; po „Gotowe” (focusout) lub schowaniu
+        // bez focusout (SwiftKey) ponawiamy sprawdzenie po zakończeniu animacji (180/450/750 ms).
+        // Android (resizes-content): śledzimy bazową wysokość ekranu w danej orientacji, więc gdy
+        // ekran wróci do pełnej wysokości po schowaniu klawiatury bez blur, pasek wraca.
         var _kbIsIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var _kbBaseW = window.innerWidth;
+        var _kbBaseH = window.innerHeight;
+        var _kbRecheckTimers = [];
+        function _kbUpdateBaseHeight(layoutVvH) {
+            var w = window.innerWidth;
+            var h = Math.max(window.innerHeight || 0, layoutVvH || 0);
+            if (Math.abs(w - _kbBaseW) > 40) {
+                _kbBaseW = w;
+                _kbBaseH = h;
+            } else if (h > _kbBaseH) {
+                _kbBaseH = h;
+            }
+        }
+        function _kbIsTypingEl(ae) {
+            if (!ae || ae === document.body || ae === document.documentElement) return false;
+            if (ae.getAttribute && ae.getAttribute('inputmode') === 'none') return false;
+            if (ae.tagName === 'TEXTAREA') return true;
+            if (ae.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|file|image)$/i.test(ae.type)) return true;
+            return !!ae.isContentEditable;
+        }
         function _syncKbOpen() {
             var vv = window.visualViewport;
-            var open = !!vv && (window.innerHeight - vv.height > 120);
-            var ae = document.activeElement;
-            var typing = ae && ae.getAttribute('inputmode') !== 'none' && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit)$/i.test(ae.type)));
+            var layoutVvH = vv ? (vv.height * (vv.scale || 1)) : window.innerHeight;
+            _kbUpdateBaseHeight(layoutVvH);
+            var refH = Math.min(_kbBaseH || window.innerHeight, window.innerHeight || _kbBaseH);
+            var minDrop = refH <= 500 ? 90 : 120;
+            var vvShrunk = !!vv && (window.innerHeight - layoutVvH > minDrop);
+            var baseShrunk = (_kbBaseH - layoutVvH > minDrop);
+            var typing = _kbIsTypingEl(document.activeElement);
+            var isOpen = _kbIsIOS ? (vvShrunk && typing) : ((vvShrunk || baseShrunk) && (typing || vvShrunk));
             var was = document.body.classList.contains('kb-open');
-            document.body.classList.toggle('kb-open', !!(open || (!_kbIsIOS && typing && window.matchMedia('(pointer: coarse)').matches)));
-            if (was !== document.body.classList.contains('kb-open') && typeof _npSyncViewport === 'function') _npSyncViewport(); // pasek znika/wraca → wysokość ekranu Notatek
+            document.body.classList.toggle('kb-open', !!isOpen);
+            if (was && !isOpen && ((window.scrollY || document.documentElement.scrollTop || (vv && vv.offsetTop) || 0) > 0)) {
+                window.scrollTo(0, 0);
+            }
+            if (was !== isOpen && typeof _queueToastPosition === 'function') _queueToastPosition();
+            if (document.body.classList.contains('notepad-open') && typeof _npSyncViewport === 'function') {
+                _npSyncViewport(); // przelicz zawsze: po animacji klawiatury mogło zmienić się vv.height/offsetTop
+            }
         }
-        if (window.visualViewport) window.visualViewport.addEventListener('resize', _syncKbOpen);
-        document.addEventListener('focusin', function() { setTimeout(_syncKbOpen, 0); });
-        document.addEventListener('focusout', function() { setTimeout(_syncKbOpen, 50); });
+        function _scheduleKbRecheck() {
+            for (var i = 0; i < _kbRecheckTimers.length; i++) clearTimeout(_kbRecheckTimers[i]);
+            _kbRecheckTimers = [
+                setTimeout(_syncKbOpen, 180),
+                setTimeout(_syncKbOpen, 450),
+                setTimeout(_syncKbOpen, 750)
+            ];
+        }
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', function() { _syncKbOpen(); _scheduleKbRecheck(); });
+            window.visualViewport.addEventListener('scroll', function() {
+                if (document.body.classList.contains('kb-open')) { _syncKbOpen(); _scheduleKbRecheck(); }
+            });
+        }
+        window.addEventListener('resize', function() { _syncKbOpen(); _scheduleKbRecheck(); });
+        window.addEventListener('orientationchange', function() { _scheduleKbRecheck(); });
+        document.addEventListener('focusin', function() { setTimeout(_syncKbOpen, 0); _scheduleKbRecheck(); });
+        document.addEventListener('focusout', function() { setTimeout(_syncKbOpen, 50); _scheduleKbRecheck(); });
+        document.addEventListener('touchend', function() {
+            if (document.body.classList.contains('kb-open')) { _syncKbOpen(); _scheduleKbRecheck(); }
+        }, { passive: true });
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden) { _syncKbOpen(); _scheduleKbRecheck(); }
+        });
 
         // Pusty ekran: przykłady w kategoriach — panel „Spróbuj" (≥1024) i pasek w miejscu „0".
         function renderCalcStart() {
@@ -13398,7 +13452,7 @@
             var vv = window.visualViewport;
             var wide = vv ? vv.width >= 600 : window.innerWidth >= 600;
             var focused = document.activeElement === npBody;
-            var kbOpen = vv && vv.height < window.innerHeight * 0.75;
+            var kbOpen = vv && (vv.height * (vv.scale || 1)) < window.innerHeight * 0.75;
             var show = wide && focused && kbOpen;
             npKbBar.hidden = !show;
             if (!show) return;
@@ -15415,8 +15469,21 @@
             if (!notepadModal || !document.body.classList.contains('notepad-open')) return;
             var vv = window.visualViewport;
             if (!vv) return;
-            notepadModal.style.top = vv.offsetTop + 'px';
-            notepadModal.style.height = Math.max(0, vv.height - _npNavInset()) + 'px';
+            var top = vv.offsetTop || 0;
+            var bottomEdge = top + vv.height;
+            var nav = document.getElementById('bottomNav');
+            if (nav && !document.body.classList.contains('kb-open') && getComputedStyle(nav).display !== 'none') {
+                var navRect = nav.getBoundingClientRect();
+                if (navRect.height > 0) {
+                    // Krawędź nad dolnym paskiem: nie zostawia szczeliny w trakcie animacji zjeżdżającej
+                    // klawiatury (top + vv.height < navRect.top) i nie zasłania paska przy różnicy dvh/vv.
+                    bottomEdge = navRect.top > top
+                        ? Math.min(bottomEdge, navRect.top)
+                        : Math.max(top, bottomEdge - navRect.height);
+                }
+            }
+            notepadModal.style.top = top + 'px';
+            notepadModal.style.height = Math.max(0, bottomEdge - top) + 'px';
             notepadModal.style.bottom = 'auto';     // bez tego top+bottom:0 zignorowałyby height
             _npSyncKbBar();
             _npScheduleSelectionFmtMenu();
