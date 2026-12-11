@@ -3047,9 +3047,11 @@
 
         function _calcAssistWide() { // [EN] desktop assist UI (chips + AC dropdown) ≥600px
             if (_calcSentence()) return true; // tryb zdania: chipy w ekraniku także na telefonie (miejsce jest)
-            var vv = window.visualViewport;
-            return vv ? vv.width >= 600 : window.innerWidth >= 600;
+            // [EN] media query zamiast visualViewport.width: tamten odczyt wymuszał układ w środku dopasowania wyniku (co stuknięcie)
+            if (!_calcWideMq && window.matchMedia) _calcWideMq = window.matchMedia('(min-width: 600px)');
+            return _calcWideMq ? _calcWideMq.matches : window.innerWidth >= 600;
         }
+        var _calcWideMq = null;
 
         function _calcAssistAnchor() {
             return calcExpr ? calcExpr.closest('.calc-expr-wrap') : null;
@@ -3762,9 +3764,25 @@
         function _calcIsEmpty() {
             return !calcExpr || !calcExpr.value;
         }
+        // [EN] clientHeight ekranika z pamięci, zerowanej ResizeObserverem (jak szerokość wiersza w _calcResultMaxWidth;
+        //      zmianę rozmiaru i tak dopasowuje onResize). Odczyt w środku dopasowania wyniku, po zapisach fontu i klas,
+        //      wymuszał pełny układ 25+ kolumn toczenia kilka razy na stuknięcie (ok. 30 ms przy łamaniu na 2 linie).
+        var _calcDispHObs = null, _calcDispHEl = null, _calcDispH = -1;
+        function _calcDisplayClientH(display) {
+            if (typeof ResizeObserver !== 'function') return display.clientHeight;
+            if (_calcDispHEl !== display) {
+                if (!_calcDispHObs) _calcDispHObs = new ResizeObserver(function() { _calcDispH = -1; });
+                if (_calcDispHEl) _calcDispHObs.unobserve(_calcDispHEl);
+                _calcDispHEl = display;
+                _calcDispH = -1;
+                _calcDispHObs.observe(display);
+            }
+            if (_calcDispH < 0) _calcDispH = display.clientHeight;
+            return _calcDispH;
+        }
         function _calcDisplayInnerH(display) {
             if (!display) return 0;
-            return Math.max(0, display.clientHeight - _calcDisplayPad(display));
+            return Math.max(0, _calcDisplayClientH(display) - _calcDisplayPad(display));
         }
         function _calcResultReserve(display, resultRow) {
             var t = getCalcLayoutTune();
@@ -4117,7 +4135,7 @@
         function _calcResultFullText() {
             return calcResult ? (calcResult.textContent || '') : '';
         }
-        var _calcMaxWCacheKey = '', _calcMaxWCacheVal = 0, _calcMaxWRowObs = null, _calcMaxWRowEl = null;
+        var _calcMaxWCacheKey = '', _calcMaxWCacheVal = 0, _calcMaxWRowObs = null, _calcMaxWRowEl = null, _calcMaxWRowW = -1;
         function _invalidateCalcMaxWCache() { _calcMaxWCacheKey = ''; }
         function _calcResultMaxWKey(row) {
             var disp = calcResult && calcResult.closest('.calc-display');
@@ -4144,7 +4162,10 @@
                     if (_calcMaxWRowObs) _calcMaxWRowObs.disconnect();
                     _calcMaxWRowEl = row;
                     _calcMaxWCacheKey = '';
-                    _calcMaxWRowObs = new ResizeObserver(_invalidateCalcMaxWCache);
+                    _calcMaxWRowObs = new ResizeObserver(function(entries) { // [EN] wysokość wiersza zmienia się z fontem — liczy się tylko szerokość
+                        var w = entries[entries.length - 1].contentRect.width;
+                        if (w !== _calcMaxWRowW) { _calcMaxWRowW = w; _invalidateCalcMaxWCache(); }
+                    });
                     _calcMaxWRowObs.observe(row);
                 }
                 cacheKey = _calcResultMaxWKey(row);
@@ -4162,10 +4183,8 @@
                 if (pos === 'absolute' || pos === 'fixed') continue;
                 maxW -= c.offsetWidth + gap;
             }
-            if (calcResult) { // [EN] własny padding wyniku (margines na ostatnią cyfrę) też zabiera miejsce
-                var rcs = getComputedStyle(calcResult);
-                maxW -= (parseFloat(rcs.paddingLeft) || 0) + (parseFloat(rcs.paddingRight) || 0);
-            }
+            // [EN] Własny padding wyniku (0.08em) NIE tutaj: jest w em, więc liczy go pomiar tekstu (_measureCalcResultWidth).
+            //      Odjęty tu zależał od bieżącego fontu — fit po animacji dostawał inne maxW i drugi raz zmieniał font.
             var res = Math.max(0, maxW - _RESULT_FIT_SLACK);
             if (canCache && res > 0) {
                 _calcMaxWCacheKey = cacheKey;
@@ -4187,50 +4206,72 @@
             var v = parseFloat(raw);
             return isFinite(v) && v > 0 ? v : fallback;
         }
+        function _canvasResultWidth100(s, inWrap, m) { // [EN] szerokość linii wyniku przy foncie 100 px
+            var ctx = _calcMeasureCtx;
+            if (ctx.font !== m.font) ctx.font = m.font;
+            var lsPx = m.lsEm * 100;
+            var total = 0, runStart = -1;
+            var flushRun = function(end) {
+                if (runStart < 0) return;
+                var run = s.slice(runStart, end);
+                total += ctx.measureText(run).width + lsPx * run.length;
+                runStart = -1;
+            };
+            for (var i = 0; i < s.length; i++) {
+                var ch = s.charAt(i);
+                if (ch === '\u00a0') {
+                    flushRun(i);
+                    total += m.grpEm * 100;
+                } else if (!inWrap && (ch === ' ' || ch === '\u202f')) {
+                    flushRun(i);
+                    var prev = i > 0 ? s.charAt(i - 1) : '';
+                    var next = i < s.length - 1 ? s.charAt(i + 1) : '';
+                    total += ((prev === '=' || next === '=') ? m.eqEm : m.txtEm) * 100;
+                } else if (runStart < 0) {
+                    runStart = i;
+                }
+            }
+            flushRun(s.length);
+            return total;
+        }
+        // [EN] Pamięć pomiarów na JEDEN przebieg dopasowania (czyszczona mikrozadaniem): styl wyniku czytany raz,
+        //      a szerokość tekstu raz na 1 px fontu — wszystko w em, więc szerokość ∝ fontSize. Bisekcje fontu
+        //      przy długim wyniku robiły setki measureText + getComputedStyle po zapisie fontu na każde stuknięcie.
+        var _calcMeasureMemo = null;
         function _measureCalcResultWidth(text, fontSizePx, row, wrapProbe) {
             if (!calcResult || !row || !text) return 0;
-            var cs = getComputedStyle(calcResult);
             var inWrap = _useWrapResultProbe(text, wrapProbe);
-            var curFs = parseFloat(cs.fontSize) || 16;
-            var probeFs = fontSizePx != null ? fontSizePx : curFs;
-            var ls = parseFloat(cs.letterSpacing);
-            var lsEm = isFinite(ls) ? (ls / curFs) : 0;
             // [EN] Pomiar na 2D canvas: 0 mutacji DOM, 0 innerHTML i 0 wymuszonych reflowów (wcześniej 38× offsetWidth na 1 tap przy ≥18 cyfrach!).
             if (!_calcMeasureCtx && typeof document !== 'undefined') {
                 try { _calcMeasureCtx = document.createElement('canvas').getContext('2d'); } catch (e) { _calcMeasureCtx = null; }
             }
             if (_calcMeasureCtx) {
-                var s = String(text);
-                var ctx = _calcMeasureCtx;
-                ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + probeFs + 'px ' + cs.fontFamily;
-                var lsPx = lsEm * probeFs;
-                var grpEm = _parseEmToken(cs.getPropertyValue('--calc-num-grp-sep'), 0.25);
-                var txtEm = _parseEmToken(cs.getPropertyValue('--calc-txt-sep'), 0.26);
-                var eqEm = _parseEmToken(cs.getPropertyValue('--calc-eq-sep'), 0.08);
-                var total = 0, runStart = -1;
-                var flushRun = function(end) {
-                    if (runStart < 0) return;
-                    var run = s.slice(runStart, end);
-                    total += ctx.measureText(run).width + lsPx * run.length;
-                    runStart = -1;
-                };
-                for (var i = 0; i < s.length; i++) {
-                    var ch = s.charAt(i);
-                    if (ch === '\u00a0') {
-                        flushRun(i);
-                        total += grpEm * probeFs;
-                    } else if (!inWrap && (ch === ' ' || ch === '\u202f')) {
-                        flushRun(i);
-                        var prev = i > 0 ? s.charAt(i - 1) : '';
-                        var next = i < s.length - 1 ? s.charAt(i + 1) : '';
-                        total += ((prev === '=' || next === '=') ? eqEm : txtEm) * probeFs;
-                    } else if (runStart < 0) {
-                        runStart = i;
-                    }
+                var m = _calcMeasureMemo;
+                if (!m) {
+                    var mcs = getComputedStyle(calcResult);
+                    var mFs = parseFloat(mcs.fontSize) || 16, mLs = parseFloat(mcs.letterSpacing);
+                    m = _calcMeasureMemo = {
+                        padEm: ((parseFloat(mcs.paddingLeft) || 0) + (parseFloat(mcs.paddingRight) || 0)) / mFs,
+                        font: mcs.fontStyle + ' ' + mcs.fontWeight + ' 100px ' + mcs.fontFamily,
+                        lsEm: isFinite(mLs) ? (mLs / mFs) : 0,
+                        grpEm: _parseEmToken(mcs.getPropertyValue('--calc-num-grp-sep'), 0.25),
+                        txtEm: _parseEmToken(mcs.getPropertyValue('--calc-txt-sep'), 0.26),
+                        eqEm: _parseEmToken(mcs.getPropertyValue('--calc-eq-sep'), 0.08),
+                        w: Object.create(null)
+                    };
+                    queueMicrotask(function() { _calcMeasureMemo = null; });
                 }
-                flushRun(s.length);
-                return Math.ceil(total);
+                var probeFs = fontSizePx != null ? fontSizePx : (parseFloat(getComputedStyle(calcResult).fontSize) || 16);
+                var memoKey = (inWrap ? 'w' : 'n') + text;
+                var perPx = m.w[memoKey];
+                if (perPx == null) perPx = m.w[memoKey] = _canvasResultWidth100(String(text), inWrap, m) / 100 + m.padEm;
+                return Math.ceil(perPx * probeFs);
             }
+            var cs = getComputedStyle(calcResult);
+            var curFs = parseFloat(cs.fontSize) || 16;
+            var probeFs = fontSizePx != null ? fontSizePx : curFs;
+            var ls = parseFloat(cs.letterSpacing);
+            var lsEm = isFinite(ls) ? (ls / curFs) : 0;
             var probeEl;
             if (inWrap) {
                 if (!_calcFitProbeWrap || !_calcFitProbeWrap.isConnected) {
@@ -4261,7 +4302,7 @@
             probeEl.style.letterSpacing = isFinite(ls) ? (lsEm + 'em') : cs.letterSpacing;
             if (_needsTightMarkup(text)) probeEl.innerHTML = _htmlTightResult(text);
             else probeEl.textContent = text;
-            return probeEl.offsetWidth;
+            return probeEl.offsetWidth + Math.ceil(((parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)) / curFs * probeFs);
         }
         function _calcResultLineHeightPx() {
             if (!calcResult) return 44;
@@ -4310,7 +4351,7 @@
                 _wrapExprBudgetPx(),
                 _displayRowGapsPx(),
                 _assistRowsPx(display),
-                window.innerWidth | 0,
+                _calcMaxWRowW, // [EN] szerokość wiersza z ResizeObservera — window.innerWidth wymuszało tu układ co stuknięcie
             ].join(':');
         }
         function _wrapMaxResultPx(display) {
@@ -4415,11 +4456,9 @@
             if (maxW <= 0) return calcResult.scrollWidth > calcResult.clientWidth + 1;
             var fs = parseFloat(calcResult.style.fontSize);
             if (!isFinite(fs) || fs <= 0) fs = _calcResultBaseFontPx();
-            var wrapLines = _calcResultWrapLines || 1;
-            var text = _calcResultFullText();
-            if (wrapLines > 1) return _resultCanvasOverflowsAt(text, wrapLines, maxW, row, fs);
-            if (calcResult.scrollWidth > calcResult.clientWidth + 1) return true;
-            return _resultCanvasOverflowsAt(text, 1, maxW, row, fs);
+            // [EN] Tylko canvas (jak przy 2 liniach): scrollWidth tuż po zapisie cyfr do <number-flow> wymuszał pełny układ
+            //      25+ kolumn toczenia na każde stuknięcie (5–7 ms). Prawdziwy DOM sprawdza _guardResultDomFit po animacji.
+            return _resultCanvasOverflowsAt(_calcResultFullText(), _calcResultWrapLines || 1, maxW, row, fs);
         }
         function _splitChunkTwoLines(text, maxW, row, fontSizePx) { // [EN] wrap w jednym tokenie — gdy brak separatorów tysięcy
             var s = String(text || '').trim();

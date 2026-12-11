@@ -5,6 +5,7 @@
 //   npm run perf -- --save=przed   …zmiany…   npm run perf -- --compare=przed
 //   npm run perf -- --detail             + wymuszone układy z miejscem w kodzie, zmienne CSS, animacje nie na GPU, stuknięcia
 //   npm run perf -- --engine=chromium --profile   + najdroższe funkcje (profil CPU) w każdym scenariuszu
+//   PERF_TOTAL=1 npm run perf -- --engine=chromium --profile   + czas łączny funkcji (z wywołanymi), np. ile zabiera fit wyniku
 // Wyniki: output/perf/<nazwa>-<silnik>.json. Czasy z Maca to porównanie, nie czas na telefonie.
 import { chromium, webkit, devices } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -54,6 +55,7 @@ const prep = (/** @type {'calc'|'wzory'} */ keys, /** @type {string} */ expr = '
 const SETUP = {
     'liczby-pisanie': prep('calc'), 'liczby-kasuj': prep('calc', '12345678'), 'liczby-nawiasy-procent': prep('calc'),
     'liczby-rowna-sie': prep('calc', '12+3'), 'liczby-przytrzymaj-rowna': prep('calc', '12'), 'liczby-AC': prep('calc', '12+3'),
+    'wynik-1-linia': prep('calc', '12×'), 'wynik-dlugi': prep('calc', '123456789012×'), 'wynik-2-linie': prep('calc', '123456789012345×3456'),
     'przelacz-na-wzory': prep('calc'), 'wzory-zakladki': prep('wzory'), 'wzory-pisanie': prep('wzory'),
     'wzory-kasuj': prep('wzory', '√(2)+1/3×4^2'), 'wzory-trygonometria': prep('wzory'), 'wzory-wariant-przytrzymaj': prep('wzory', '12'),
     'wzory-rowna-sie': prep('wzory', '12+3'), 'wzory-AC': prep('wzory', '12+3'), 'kroki-otworz': prep('wzory'), 'przelacz-na-liczby': prep('wzory'), 'przelaczanie-4x': prep('calc'),
@@ -68,6 +70,10 @@ const SCENARIOS = {
     'liczby-rowna-sie': async (u) => { await u.tap(key('='), 1200); await u.tap(key('+')); await u.tap(key('5')); await u.tap(key('='), 1200); },
     'liczby-przytrzymaj-rowna': async (u) => { await u.hold(key('='), 700); await u.sleep(300); await u.tap(key('⌫'), 400); },
     'liczby-AC': async (u) => { await u.tap(key('AC'), 600); },
+    // [EN] toczenie wyniku: krótki, długi (zmniejszany font) i złamany na 2 linie — ta sama liczba stuknięć
+    'wynik-1-linia': async (u) => { for (const a of '345678') await u.tap(key(a), 260); },
+    'wynik-dlugi': async (u) => { for (const a of '345678') await u.tap(key(a), 260); },
+    'wynik-2-linie': async (u) => { for (const a of '789012') await u.tap(key(a), 260); },
     'przelacz-na-wzory': async (u) => { await u.tap('.calc-keys-toggle', 700); },
     'wzory-zakladki': async (u) => { for (const t of ['fn', 'trig', 'calc', 'basic']) await u.tap(tab(t), 350); },
     'wzory-pisanie': async (u) => {
@@ -133,7 +139,12 @@ function topSelf(prof) {
         const k = (cf.functionName || '(anonim.)') + ' ' + (cf.url || '').split('/').pop().split('?')[0] + ':' + (cf.lineNumber + 1);
         self[k] = (self[k] || 0) + (prof.timeDeltas[i + 1] || 0) / 1000;
     });
-    return Object.entries(self).filter(([k]) => !k.startsWith('(idle)')).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${v.toFixed(1).padStart(6)} ms  ${k}`);
+    const top = Object.entries(self).filter(([k]) => !k.startsWith('(idle)')).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${v.toFixed(1).padStart(6)} ms  ${k}`);
+    if (!process.env.PERF_TOTAL) return top;
+    const parent = new Map(); for (const n of prof.nodes) for (const c of n.children || []) parent.set(c, n.id);
+    const tot = {};
+    prof.samples.forEach((id, i) => { const seen = new Set(); for (let x = id; x != null; x = parent.get(x)) { const cf = byId.get(x).callFrame; if (!cf.url) continue; const k = (cf.functionName || '(anonim.)') + ' ' + cf.url.split('/').pop().split('?')[0] + ':' + (cf.lineNumber + 1); if (seen.has(k)) continue; seen.add(k); tot[k] = (tot[k] || 0) + (prof.timeDeltas[i + 1] || 0) / 1000; } });
+    return top.concat(Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `RAZEM ${v.toFixed(1).padStart(6)} ms  ${k}`));
 }
 
 /** Każde stuknięcie (znacznik → następny znacznik): najdłuższa przerwa między klatkami, JS i wymuszony układ. */

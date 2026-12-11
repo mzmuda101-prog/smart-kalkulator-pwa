@@ -77,3 +77,44 @@ test('Kroki: po zamknięciu treść zostaje do końca zjazdu; potem ściąga alb
   await expect(page.locator('#commandHelpDrawer')).not.toHaveClass(/is-steps/);
   await expect(page.locator('#commandHelpDrawer .help-section:visible').first()).toBeVisible();
 });
+
+// Długi wynik (zmniejszony font, potem 2 linie): każde stuknięcie zmienia font wyniku najwyżej RAZ i w tym samym zadaniu,
+// a dopasowanie po animacji niczego już nie poprawia. Atakuje klasę „fit zależny od samego siebie”: dostępna szerokość
+// liczona przy starym foncie (padding w em) dawała drugi, inny font ~430 ms później — drugi pełny układ toczących się
+// cyfr i drgnięcie pod koniec toczenia. Do tego: zero odczytów wysokości ekranika i szerokości okna przy pisaniu.
+test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i bez odczytów geometrii', async ({ page }) => {
+  await boot(page);
+  await page.locator('#calcExpr').fill('123456789012345×3456');
+  await page.waitForTimeout(900);
+  await page.evaluate(() => {
+    window.__fs = [];
+    const r = document.getElementById('calcResult');
+    let last = r.style.fontSize;
+    new MutationObserver(() => { if (r.style.fontSize !== last) { last = r.style.fontSize; window.__fs.push({ fs: last, t: performance.now() }); } })
+      .observe(r, { attributes: true, attributeFilter: ['style'] });
+    window.__geo = 0;
+    const d = document.querySelector('.calc-display');
+    const ch = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
+    Object.defineProperty(d, 'clientHeight', { get() { window.__geo++; return ch.get.call(this); } });
+    const iw = Object.getOwnPropertyDescriptor(window, 'innerWidth') || Object.getOwnPropertyDescriptor(Window.prototype, 'innerWidth');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get() { window.__geo++; return iw.get.call(window); } });
+    if (window.visualViewport) {
+      const vw = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(window.visualViewport), 'width');
+      Object.defineProperty(window.visualViewport, 'width', { get() { window.__geo++; return vw.get.call(this); } });
+    }
+  });
+  const lines = [];
+  for (const k of '78901') {
+    const t0 = await page.evaluate(() => performance.now());
+    await page.locator(`#calcGrid .calc-btn[data-action="${k}"]`).click();
+    await page.waitForTimeout(900); // toczenie + dopasowanie po animacji (timer ~430 ms)
+    const st = await page.evaluate((t0) => ({ fs: window.__fs.filter((x) => x.t >= t0), nl: document.getElementById('calcResult').textContent.includes('\n') }), t0);
+    lines.push(st.nl);
+    expect(st.fs.length, `stuknięcie ${k}: zmiany fontu ${JSON.stringify(st.fs.map((x) => x.fs))}`).toBeLessThanOrEqual(1);
+    if (st.fs.length) expect(st.fs[0].t - t0, `stuknięcie ${k}: font zmieniony dopiero po animacji`).toBeLessThan(300);
+  }
+  expect(lines[0]).toBe(false); // zaczynamy od jednej, zmniejszonej linii…
+  expect(lines[lines.length - 1]).toBe(true); // …i kończymy na dwóch
+  // przejście 1→2 linie zmienia układ ekranika (onResize/ResizeObserver może raz zmierzyć) — reszta stuknięć bez odczytów
+  expect(await page.evaluate(() => window.__geo)).toBeLessThanOrEqual(2);
+});
