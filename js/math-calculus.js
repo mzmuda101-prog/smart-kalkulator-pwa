@@ -275,6 +275,9 @@
             var whole = (e.n - 1n) / 2n;
             return a.v + (whole > 1n ? sup(whole.toString()) : '') + '√' + a.v;
         }
+        // [EN] D2: x^(2/3) → ∛x², x^(3/4) → ∜x³ — tylko czysty pierwiastek (wykładnik < 1); x^(4/3) zostaje potęgą,
+        //      bo zapis mieszany „n∛n” w mianowniku („2/n∛n”) byłby dwuznaczny, a silnik granic czyta te zapisy
+        if (a.k === 'var' && e.n > 1n && e.n < e.d && (e.d === 3n || e.d === 4n)) return (e.d === 3n ? '∛' : '∜') + a.v + sup(e.n.toString());
         return showAtom(a) + supFrac(e);
     }
     function joinFactors(list) {
@@ -528,6 +531,12 @@
         }
         if (a.k === 'sum') return dExpr(a.s, v, log);
         if (a.k === 'exp') {
+            if (hasVar(a.b, v) && !hasVar(a.x, v)) { // [EN] x^a, x^π: wykładnik stały → wzór na potęgę a·x^(a − 1), nie przez e (D2)
+                var outerP = cMul(a.x, cExp(a.b, cSub(a.x, num(ONE))));
+                var isV = a.b.length === 1 && a.b[0].fs.length === 1 && a.b[0].fs[0].b.k === 'var' && eq(a.b[0].c, ONE) && eq(a.b[0].fs[0].e, ONE);
+                if (isV) { line(log, 'Liczę pochodną potęgi', '⟦(' + show(atomExpr(a)) + ')′⟧ = ' + show(outerP), 'pochodna-potegi'); return outerP; }
+                return chain(outerP, a.b, v, log, show(atomExpr(a)), null);
+            }
             if (hasVar(a.b, v)) { // [EN] x^x: podstawa i wykładnik zmienne → u^w = e^(w · ln u), dalej pochodna złożona
                 var selfW = atomExpr(a), lnW = cMul(a.x, cFn('ln', a.b));
                 line(log, 'Zapisuję potęgę przez e', show(selfW) + ' = e^(' + show(lnW) + ')', 'potega-przez-e');

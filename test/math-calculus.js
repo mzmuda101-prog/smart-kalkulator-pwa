@@ -242,5 +242,14 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     const m = require(R).run('pochodna sin(x^2)').explain.steps.find(x => x.label === 'Mnożę przez pochodną środka');
     ok('S39: cos(x²) · 2x = 2x · cos(x²)', m && m.math === 'cos(x²) · 2x = 2x · cos(x²)', m);
 }
+// [EN] D2b v1.08.70: x^a ze stałym wykładnikiem wzorem na potęgę; ułamkowe wykładniki jako pierwiastki (∛x², x∛x)
+{
+    const want = {
+        'pochodna x^a': 'f′(x) = a · x^(a − 1)', 'pochodna x^n': 'f′(x) = n · x^(n − 1)', 'pochodna (2x+1)^a': 'f′(x) = 2a · (2x + 1)^(a − 1)',
+        'pochodna ∛x': 'f′(x) = 1/(3∛x²)', 'pochodna ∜x': 'f′(x) = 1/(4∜x³)', 'pochodna x^(5/3)': 'f′(x) = 5∛x²/3', 'pochodna x^(3/2)': 'f′(x) = 3√x/2',
+        'pochodna x^x': 'f′(x) = x^x · (ln(x) + 1)', // [EN] zmienny wykładnik dalej przez e
+    };
+    for (const [q, t] of Object.entries(want)) ok('D2b: ' + q, text(q) === t, text(q));
+}
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

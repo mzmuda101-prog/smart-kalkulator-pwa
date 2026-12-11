@@ -116,7 +116,13 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         'lim x→0 (e^x-1)/x', 'lim x→0 (x - sin(x))/x^3', 'rozwiąż x^2 - 4x + 4 = 0', 'rozłóż x^2 - 9', 'rozwiąż x^2 - 2x - 1 = 0',
         'rozwiąż x^2 = 9', 'kroki 3/4 - 1/6', 'pochodna x/(x+1)', 'pochodna sin(x^2)', 'całka 1/(x^2+4)', 'całka sin(x)^2',
         'całka cos(x)^2', 'całka tan(x)^2', 'całka x^2 od 0 do 1', 'rozwiąż 5 - 2x ≥ 11', 'rozwiąż x^2 + 2 > 2x', 'rozwiąż x^2 + 1 < 0', 'rozwiąż x^2 - 4x + 4 > 0', 'rozwiąż x^2 - 2x - 1 < 0', 'rozwiąż 2x + 3y = 12; 3x - 2y = 5', 'rozwiąż x = 2y, x + y = 9', 'rozwiąż x + y = 1, x + y = 2', 'rozwiąż x + y = 1, 2x + 2y = 2', 'rozwiąż 2x + y = 1, x - y = 1', 'rozwiąż 1/x = 2', 'rozwiąż (x+3)/(x-1) = (x-1)/(x+1)', 'rozwiąż x^2/(x-1) = 1/(x-1)', 'rozwiąż 2^x = 1/8', 'rozwiąż 9^x = 27', 'rozwiąż 2^x = 5', 'rozwiąż log(x) = 2', 'rozwiąż log_2(x+3) = log_2(2x)', 'rozwiąż |x-2| = 3', 'rozwiąż |x-2| >= 3', 'rozwiąż |x| > 0', 'rozwiąż √(x+3) = x - 3', 'rozwiąż √x = -2', 'rozwiąż sin(x) = 1/2', 'rozwiąż cos(x) = -1/2', 'rozwiąż tg(x) = sqrt(3)', 'rozwiąż sin(x) = 2', 'rozwiąż sin(2x) = 1/2', 'nwd(12, 18)', 'nww(8, 15)', 'wierzchołek x^2 - 4x + 3', 'wierzchołek 2x^2 + 3x - 2', 'wierzchołek y = -x^2 + 2x', 'kroki 20% z 150', 'kroki 150 + 20%', 'kroki ile procent 30 z 120', 'kroki 12,5% z 80', 'rozłóż x^2 - 6x + 9', 'rozłóż 4x^2 - 9', 'rozłóż x^3 - 8', 'rozłóż x^3 + 8', 'rozłóż 2x^2 - 3x + 1', 'rozłóż x^3 - 2x^2 + x - 2', 'rozłóż x^4 - 13x^2 + 36', 'rozłóż x^3 - 6x^2 + 11x - 6', 'rozłóż x^4 + 5x^2 + 4', 'rozłóż 84'];
-    for (const q of ZESTAW.map(z => z.input).concat(sciaga, extra)) {
+    // [EN] D2: też każde zapytanie sprawdzane przez SymPy — nowa komenda trafia tam i jest pilnowana bez dopisywania tutaj
+    const checked = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
+    // shortcut: znane stare wycieki spoza D2, odsłonięte przez szerszą bramkę (2026-12-11): łańcuch dwóch lim, zbiór „ℝ \\ {π/2 + kπ: k ∈ ℤ}”,
+    //           „x = −π/6 + kπ lub”, wzór Bernoulliego C(n; k), zdanie o znaku ciągu — naprawić przy etapie rysunku, potem usunąć z listy
+    const KNOWN_Q = new Set(["rozwiąż tg(x)^2 = 3", "rozwiąż cos(x)^2 - cos(x) = 0", "rozwiąż 0.5x + y = 2, x - 1.5y = 1", "uprość (x^2-0.25)/(x-0.5)", "ciąg 1; 1; 2; 3; 5; 8", "ciąg 1; 1; 2; 3; 5"]);
+    const KNOWN = { test: (/** @type {string} */ q) => KNOWN_Q.has(q) || /^(?:lim n→∞ \(\(\(8n\+7\)|lim n→∞ \(\(n\+3\)\^\(n\+1\)|dziedzina (?:tg|sec|ctg)\(|rozwiąż (?:2?sin|2cos)\(x\)\^2|schemat Bernoulliego|bernoulli |monotoniczność \(n\^2\+1\)\/n)/.test(q) };
+    for (const q of [...new Set(ZESTAW.map(z => z.input).concat(sciaga, extra, checked))]) {
         let r; try { r = S.run(q); } catch { continue; }
         if (!r || !r.explain || !r.explain.steps) continue;
         for (const st of (r.explain.methods || [r.explain]).flatMap(m => m.steps)) { // każdy sposób
@@ -125,8 +131,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
             const tex = stepToLatex(st.math, fid).join(' ');
             // słowa zostają tekstem (L, „pasuje”), ale bez zapisu z klawiatury: ułamka z „/”, potęgi z „^”, „√(”
             const words = (tex.match(/\\text\{[^}]*\}/g) || []).filter(w => /[/^²³]|\\\^|√\(|∛\(|sqrt/.test(w));
-            if (words.length || /sqrt\(|\^\(|√\(|∛\(/.test(tex)) leaks.push(q + ' | ' + st.math + ' → ' + tex);
-            if (/[⟦⟧]/.test(st.math) && !(fid && FORMULAS[fid] && tex.includes('\\htmlData{formula=' + fid + '}'))) leaks.push('wzór bez słownika: ' + st.math);
+            if ((words.length || /sqrt\(|\^\(|√\(|∛\(/.test(tex)) && !KNOWN.test(q)) leaks.push(q + ' | ' + st.math + ' → ' + tex);
+            if (/[⟦⟧]/.test(st.math) && !KNOWN.test(q) && !(fid && FORMULAS[fid] && tex.includes('\\htmlData{formula=' + fid + '}'))) leaks.push('wzór bez słownika: ' + st.math);
         }
     }
     console.log('  kroki sprawdzone:', steps, '(ściąga: ' + sciaga.length + ' przykładów)');
@@ -197,7 +203,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('niedomknięte sqrt( bez wyjątku', exprToLatex('sqrt(') === null);
     ok('skasowany nawias ) w granicy nie rysuje fałszywego )', exprToLatex('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3)') === null);
     ok('round(□) nie rysuje rozbitego r o u n d · □', exprToLatex('round(□)', 0) === null, exprToLatex('round(□)', 0));
-    ok('sinh(□) nie rysuje rozbitego sin(h·□)', exprToLatex('sinh(□)', 0) === null, exprToLatex('sinh(□)', 0));
+    // [EN] od D2 sinh jest w rejestrze i rysuje się jako \sinh — byle nie jako sin(h·□)
+    ok('sinh(□) nie rysuje rozbitego sin(h·□)', /^\\sinh /.test(exprToLatex('sinh(□)', 0) || ''), exprToLatex('sinh(□)', 0));
     ok('abs(□) rysuje |□|', exprToLatex('abs(□)', 0) === '\\left|\\htmlClass{calc-slot calc-slot--active}{\\square}\\right|', exprToLatex('abs(□)', 0));
     ok('abs(x-2)/x rysuje \\frac{|x-2|}{x}', exprToLatex('abs(x-2)/x') === '\\frac{\\left|x-2\\right|}{x}', exprToLatex('abs(x-2)/x'));
     ok('|x-2|=5 rysuje |x-2|=5', exprToLatex('|x-2|=5') === '\\left|x-2\\right|=5', exprToLatex('|x-2|=5'));

@@ -1295,7 +1295,8 @@
         });
         var ans = 'f⁻¹(x) = ' + invT + (full ? '' : ', ' + ivIneq(I, 'x'));
         if (Ix) ans = NONE + '; na ' + ivText(Ix) + ': ' + ans;
-        steps.push({ label: 'Odpowiedź', math: ans.replace(/; /, '\n') });
+        // [EN] rysunek: słowa i wzór w osobnych wierszach (x ∈ ⟨−π/2, π/2⟩ jako wzór, nie tekst)
+        steps.push({ label: 'Odpowiedź', math: Ix ? NONE + '\npo zawężeniu do x ∈ ' + ivText(Ix) + '\nf⁻¹(x) = ' + invT + (full ? '' : ', ' + ivIneq(I, 'x')) : ans });
         return done('Funkcja odwrotna', ans, null, steps);
     }
     function solveInverse(src) {
@@ -1316,6 +1317,9 @@
             if (!eq(y1, y2)) throw new NotSupported();
             return noInv('Funkcja nie jest różnowartościowa', 'f(' + fmt(x1, ctx) + ') = ' + fmt(y1, ctx) + '\nf(' + fmt(x2, ctx) + ') = ' + fmt(y2, ctx) + '\ndwa różne x dają ten sam wynik', true);
         }
+        var inj = null;
+        try { inj = injAlgebra(ast, ctx); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+        if (inj && inj.inj === false) return noInv('Funkcja nie jest różnowartościowa', 'f(' + fmt(inj.pair[0], ctx) + ') = f(' + fmt(inj.pair[1], ctx) + ') = ' + fmt(inj.val, ctx) + '\ndwa różne x dają ten sam wynik', true);
         var lin = function (n) { var t = collect(termsOf(n)); if (varsOf(t).some(function (w) { return w !== 'x'; })) throw new NotSupported(); var c = coefs(t, 'x'); if (c.length > 2) throw new NotSupported(); return [c[0] || ZERO, c[1] || ZERO]; };
         var N = lin(ast.k === 'div' ? ast.a : ast), D = ast.k === 'div' ? lin(ast.b) : [ONE, ZERO];
         var a = N[1], b = N[0], c = D[1], d = D[0];
@@ -1345,6 +1349,160 @@
         [0.3, 1.7, -2.2].forEach(function (x) { var y = evalNum(invT, { x: x }), back = evalNum(ast, { x: y }); if (isFinite(y) && !near(back, x)) throw new NotSupported(); }); // [EN] f(f⁻¹(x)) = x
         steps.push({ label: 'Odpowiedź', math: inv });
         return done('Funkcja odwrotna', inv, null, steps);
+    }
+
+    /* ── Różnowartościowość (D2, wykład): f(x₁) = f(x₂) ⇒ x₁ = x₂? ──
+       Funkcja wymierna N/D: mnożę na krzyż, przenoszę na jedną stronę i wyłączam (x₁ − x₂) — iloraz Q liczony dzieleniem
+       wielomianów (działa dla każdego stopnia). Q stałe ≠ 0 albo dodatnio określone → różnowartościowa; Q = 0 dla x₁ ≠ x₂
+       → kontrprzykład z małych ułamków. Warstwa z rejestru: g monotoniczna ⇒ argumenty równe. Drugi sposób: znak pochodnej. */
+    var X1 = { k: 'var', v: 'x₁' }, X2 = { k: 'var', v: 'x₂' };
+    // [EN] x → x₁ z zachowaniem zapisu (2x₁, nie 2 · x₁ jak przy wstawianiu liczby)
+    function atX(n, X) { if (!n || typeof n !== 'object') return n; if (n.k === 'var' && n.v === 'x') return Object.assign({}, X, { paren: n.paren }); var o = Object.assign({}, n); if (n.a) o.a = atX(n.a, X); if (n.b) o.b = atX(n.b, X); return o; }
+    function par(n, ctx) { var t = plain(n, ctx); return /\s[+−]\s/.test(t) ? '(' + t + ')' : t; }
+    function ratParts(ast) { // [EN] N/D wielomianów w x albo null
+        var N = ast.k === 'div' ? ast.a : ast, D = ast.k === 'div' ? ast.b : { k: 'num', v: ONE };
+        try {
+            var ok = function (n) { var t = collect(termsOf(n)); return varsOf(t).every(function (w) { return w === 'x'; }) ? t : null; };
+            var tN = ok(N), tD = ok(D);
+            return tN && tD ? { N: N, D: D, tN: tN, tD: tD } : null;
+        } catch (e) { if (e instanceof NotSupported) return null; throw e; }
+    }
+    function divByDiff(E) { // [EN] E(x₁, x₂) / (x₁ − x₂); reszta musi być zerem, bo E(t, t) = 0
+        var rest = collect(E), Q = [];
+        for (var guard = 0; guard < 200; guard++) {
+            var top = rest.filter(function (t) { return t.e['x₁']; }).sort(function (a, b) { return b.e['x₁'] - a.e['x₁']; })[0];
+            if (!top) break;
+            var e = Object.assign({}, top.e); e['x₁']--; if (!e['x₁']) delete e['x₁'];
+            var e2 = Object.assign({}, e); e2['x₂'] = (e2['x₂'] || 0) + 1;
+            Q.push({ c: top.c, e: e });
+            rest = collect(rest.concat([{ c: neg(top.c), e: top.e }, { c: top.c, e: e2 }]));
+        }
+        if (rest.length) throw new NotSupported();
+        return collect(Q);
+    }
+    function evalTerms(T, env) {
+        return T.reduce(function (acc, t) {
+            return add(acc, Object.keys(t.e).reduce(function (m, v) { var r = ONE; for (var i = 0; i < t.e[v]; i++) r = mul(r, env[v]); return mul(m, r); }, t.c));
+        }, ZERO);
+    }
+    // [EN] kontrprzykład: x₁ < x₂ z dziedziny, Q(x₁, x₂) = 0, z małych ułamków (1/2 i 2 jak na wykładzie)
+    function counterPair(Q, P) {
+        var cand = [ZERO], seen = {};
+        [1, 2, 3, 4, 5, 6].forEach(function (p) {
+            [1, 2, 3, 4].forEach(function (q) {
+                [1n, -1n].forEach(function (sg) { var r = R(sg * BigInt(p), BigInt(q)), k = fmt(r, {}); if (!seen[k]) { seen[k] = 1; cand.push(r); } });
+            });
+        });
+        var inD = function (x) { return !isZero(evalTerms(P.tD, { x: x })); };
+        for (var i = 0; i < cand.length; i++) for (var j = 0; j < cand.length; j++) {
+            var a = cand[i], b = cand[j];
+            if (eq(a, b) || toNum(a) > toNum(b) || !inD(a) || !inD(b)) continue;
+            if (isZero(evalTerms(Q, { 'x₁': a, 'x₂': b }))) return [a, b];
+        }
+        return null;
+    }
+    function fAt(P, x) { return div(evalTerms(P.tN, { x: x }), evalTerms(P.tD, { x: x })); }
+    function injAlgebra(ast, ctx) {
+        var P = ratParts(ast);
+        if (!P) return null;
+        var steps = [], f1 = atX(ast, X1), f2 = atX(ast, X2);
+        steps.push({ label: 'Zakładam, że f(x₁) = f(x₂)', math: show(f1, ctx) + ' = ' + show(f2, ctx), formula: { id: 'roznowartosciowosc' } });
+        var s1 = function (n, X) { return termsOf(substV(n, 'x', X)); };
+        var L = mulTerms(s1(P.N, X1), s1(P.D, X2)), Rt = mulTerms(s1(P.N, X2), s1(P.D, X1)), E = collect(L.concat(negTerms(Rt)));
+        if (!E.length) return null; // [EN] funkcja stała — tym zajmuje się kto inny
+        if (varsOf(P.tD).length) {
+            var prod = function (a, b) { var A = par(a, ctx), B = par(b, ctx); return A === '1' ? B : A + B; }; // [EN] x₁(x₂² + 1), (2x₁ + 1)(x₂ − 3)
+            steps.push({ label: 'Mnożę na krzyż przez oba mianowniki', math: prod(atX(P.N, X1), atX(P.D, X2)) + ' = ' + prod(atX(P.N, X2), atX(P.D, X1)) + '\n'
+                + showTerms(collect(L), ctx) + ' = ' + showTerms(collect(Rt), ctx), formula: { id: 'obie-strony' } });
+        }
+        var Q = divByDiff(E);
+        steps.push({ label: 'Przenoszę wszystko na jedną stronę', math: showTerms(E, ctx) + ' = 0', formula: { id: 'przenoszenie' } });
+        var qT = showTerms(Q, ctx), qC = !varsOf(Q).length;
+        var fac = qC ? (qT === '1' ? '' : qT === '−1' ? '−' : qT) + '(x₁ − x₂)' : '(x₁ − x₂)' + (Q.length > 1 ? '(' + qT + ')' : qT); // [EN] −7(x₁ − x₂), jak w zeszycie
+        steps.push({ label: 'Wyłączam (x₁ − x₂) przed nawias', math: fac + ' = 0', formula: { id: 'wylaczanie-przed-nawias' } });
+        var res = { steps: steps };
+        if (!varsOf(Q).length) {
+            steps.push({ label: 'Drugi czynnik nie jest zerem', math: qT + ' ≠ 0, więc x₁ − x₂ = 0\nx₁ = x₂', formula: { id: 'roznowartosciowosc' } });
+            res.inj = true; return res;
+        }
+        // [EN] αx₁² + βx₁x₂ + γx₂² + c, α > 0, 4αγ − β² > 0, c ≥ 0: suma kwadratów, zero tylko przy x₁ = x₂ = 0
+        var co = function (e1, e2) { var t = Q.filter(function (q) { return (q.e['x₁'] || 0) === e1 && (q.e['x₂'] || 0) === e2; })[0]; return t ? t.c : ZERO; };
+        if (Q.every(function (t) { var d = degreeOf(t); return d === 2 || d === 0; })) {
+            var al = co(2, 0), be = co(1, 1), ga = co(0, 2), c0 = co(0, 0), dsc = sub(mul(R(4n), mul(al, ga)), mul(be, be));
+            if (dsc.n > 0n && al.n > 0n && c0.n >= 0n) {
+                var h = div(be, mul(R(2n), al)), k2 = div(dsc, mul(R(4n), al)), ha = h.n < 0n ? neg(h) : h;
+                var sq = '(x₁' + (isZero(h) ? '' : (h.n < 0n ? ' − ' : ' + ') + (eq(ha, ONE) ? '' : coefText(ha, ctx)) + 'x₂') + ')²';
+                var form = (eq(al, ONE) ? '' : coefText(al, ctx)) + sq + ' + ' + (eq(k2, ONE) ? '' : coefText(k2, ctx)) + 'x₂²' + (isZero(c0) ? '' : ' + ' + fmt(c0, ctx));
+                steps.push({ label: 'Drugi czynnik jest dodatni', math: qT + ' = ' + form + '\n' + (isZero(c0) ? 'to zero tylko przy x₁ = x₂ = 0' : 'to zawsze więcej niż 0') + ', więc x₁ − x₂ = 0\nx₁ = x₂', formula: { id: 'roznowartosciowosc' } });
+                res.inj = true; return res;
+            }
+        }
+        var pr = counterPair(Q, P);
+        if (!pr) return null;
+        var fa = fAt(P, pr[0]), fb = fAt(P, pr[1]);
+        if (!eq(fa, fb)) throw new NotSupported(); // [EN] bezpiecznik
+        steps.push({ label: 'Drugi czynnik może być zerem przy x₁ ≠ x₂', math: qT + ' = 0, np. x₁ = ' + fmt(pr[0], ctx) + ', x₂ = ' + fmt(pr[1], ctx) + '\nf(' + fmt(pr[0], ctx) + ') = ' + fmt(fa, ctx) + '\nf(' + fmt(pr[1], ctx) + ') = ' + fmt(fb, ctx), formula: { id: 'roznowartosciowosc' } });
+        res.inj = false; res.pair = pr; res.val = fa; return res;
+    }
+    // [EN] drugi sposób dla N/D: znak licznika pochodnej N′D − ND′ (mianownik D² > 0); dziedzina musi być całą osią
+    function injDerivative(ast, ctx, A) {
+        var P = ratParts(ast);
+        if (!P || zerosOf(P.D).length) return null; // shortcut: dziedzina z dziurami (1/x) — tam sam znak pochodnej nie wystarcza
+        var cN = coefs(P.tN, 'x'), cD = coefs(P.tD, 'x'), der = function (c) { return c.slice(1).map(function (a, i) { return mul(a, R(BigInt(i + 1))); }); };
+        var pm = function (a, b) { var out = []; a.forEach(function (x, i) { b.forEach(function (y, j) { out[i + j] = add(out[i + j] || ZERO, mul(x, y)); }); }); return out; };
+        var lin2 = function (a, b) { var n = Math.max(a.length, b.length), out = []; for (var i = 0; i < n; i++) out.push(sub(a[i] || ZERO, b[i] || ZERO)); while (out.length && isZero(out[out.length - 1])) out.pop(); return out; };
+        var num = lin2(pm(der(cN), cD), pm(cN, der(cD)));
+        if (!num.length) return null;
+        var constD = cD.length === 1;
+        if (constD) num = num.map(function (a) { return div(a, mul(cD[0], cD[0])); });
+        var numT = polyText(num, 'x', ctx);
+        var steps = [{ label: 'Liczę pochodną', math: 'f′(x) = ' + (constD ? numT : (/\s/.test(numT) ? '(' + numT + ')' : numT) + '/(' + polyText(cD, 'x', ctx) + ')²'), formula: { id: constD ? 'pochodna-potegi' : 'pochodna-ilorazu' } }];
+        var zs = num.length > 1 ? zerosOf(parseTokens(tokenize(numT.replace(/−/g, '-'), {}))) : [];
+        zs = zs.sort(function (a, b) { return a.value - b.value; });
+        var pv = function (x) { return num.reduce(function (acc, a, i) { return acc + toNum(a) * Math.pow(x, i); }, 0); };
+        var mids = zs.length ? [zs[0].value - 1].concat(zs.slice(1).map(function (z, i) { return (zs[i].value + z.value) / 2; }), [zs[zs.length - 1].value + 1]) : [0];
+        var sg = mids.map(function (x) { return pv(x) > 0 ? 1 : -1; });
+        if (sg.every(function (v) { return v === sg[0]; })) {
+            steps.push({ label: 'Pochodna ma stały znak', math: '(−∞, +∞): f′(x) ' + (sg[0] > 0 ? '≥ 0, f rośnie' : '≤ 0, f maleje'), formula: { id: 'monotonicznosc-pochodna' } });
+            return { steps: steps, inj: true };
+        }
+        var ivs = mids.map(function (_, i) { return (i ? '(' + zs[i - 1].text : '(−∞') + ', ' + (i < zs.length ? zs[i].text + ')' : '+∞)'); });
+        var pair = A && A.pair ? '\nf(' + fmt(A.pair[0], ctx) + ') = f(' + fmt(A.pair[1], ctx) + ') = ' + fmt(A.val, ctx) : '';
+        // [EN] ten sam zapis co „Badam znak pochodnej”: (−∞, −1): f′(x) < 0, f maleje
+        steps.push({ label: 'Pochodna zmienia znak', math: ivs.map(function (iv, i) { return iv + ': f′(x) ' + (sg[i] > 0 ? '> 0, f rośnie' : '< 0, f maleje'); }).join('\n') + pair, formula: { id: 'monotonicznosc-pochodna' } });
+        return { steps: steps, inj: false };
+    }
+    function solveInjective(src) {
+        var s0 = stripF(src), ast = parseTokens(tokenize(s0, /(?:^|[^a-z])e(?![a-z])/.test(s0) ? { econst: true } : {})), ctx = { dec: hasDecimal(ast) };
+        if (firstVar(ast) !== 'x') throw new NotSupported();
+        var head = { label: 'Funkcja', math: 'f(x) = ' + show(ast, ctx) }, YES = 'Funkcja różnowartościowa', NO = 'Funkcja nie jest różnowartościowa';
+        var A = affineParts(ast), Ly = A && layer(A.g), Lu = Ly && linArg(Ly.u), out;
+        if (Ly && Lu && !ratParts(ast)) { // [EN] warstwa z rejestru (2ˣ, ln, arctg, sin…); wielomiany i wymierne idą algebrą
+            var g1 = atX(A.g, X1), g2 = atX(A.g, X2), gOfX = Object.assign({}, A.g);
+            gOfX[Ly.slot] = { k: 'var', v: 'x' };
+            var name = plain(gOfX, ctx), stA = [{ label: 'Zakładam, że f(x₁) = f(x₂)', math: show(atX(ast, X1), ctx) + ' = ' + show(atX(ast, X2), ctx), formula: { id: 'roznowartosciowosc' } }];
+            if (!(eq(A.k, ONE) && isZero(A.c))) stA.push({ label: 'Odejmuję i dzielę obie strony przez to samo', math: show(g1, ctx) + ' = ' + show(g2, ctx), formula: { id: 'obie-strony' } });
+            if (Ly.mono) {
+                var u1 = plain(atX(Ly.u, X1), ctx), u2 = plain(atX(Ly.u, X2), ctx), mono = Ly.mono === 'inc' ? 'rosnąca' : 'malejąca';
+                stA.push({ label: 'Funkcja ' + name + ' jest ' + mono, math: u1 + ' = ' + u2 + (u1 === 'x₁' ? '' : '\nx₁ = x₂'), formula: { id: 'roznowartosciowosc' } });
+                var dir = (Ly.mono === 'inc' ? 1 : -1) * (A.k.n > 0n ? 1 : -1) * (Lu.p.n > 0n ? 1 : -1);
+                var stB = [{ label: 'Badam monotoniczność', math: 'f(x) = ' + show(ast, ctx) + '\nf ' + (dir > 0 ? 'rośnie' : 'maleje') + ' w całej dziedzinie', formula: { id: 'monotonicznosc-pochodna' } }];
+                out = done('Różnowartościowość', YES, null, [head].concat(stA, [{ label: 'Odpowiedź', math: YES }]));
+                out.explain.methods = [{ label: 'f(x₁) = f(x₂)', steps: out.explain.steps }, { label: 'Z monotoniczności', steps: [head].concat(stB, [{ label: 'Odpowiedź', math: YES, final: true }]) }];
+                return out;
+            }
+            if (!Ly.same) throw new NotSupported();
+            var xOf = function (u) { return epMul(div(ONE, Lu.p), epAdd(u, neg(evalExact(Ly.u, { x: ZERO })))); }, a1 = xOf(Ly.same[0]), a2 = xOf(Ly.same[1]);
+            if (!near(evalNum(ast, { x: epNum(a1) }), evalNum(ast, { x: epNum(a2) }))) throw new NotSupported(); // [EN] bezpiecznik
+            return done('Różnowartościowość', NO, null, [head, stA[0], { label: 'Szukam dwóch różnych x z tym samym wynikiem', math: 'f(' + epText(a1, ctx) + ') = f(' + epText(a2, ctx) + ')\n' + epText(a1, ctx) + ' ≠ ' + epText(a2, ctx), formula: { id: 'roznowartosciowosc' } }, { label: 'Odpowiedź', math: NO }]);
+        }
+        var alg = injAlgebra(ast, ctx);
+        if (!alg) throw new NotSupported();
+        var verdict = alg.inj ? YES : NO;
+        out = done('Różnowartościowość', verdict, null, [head].concat(alg.steps, [{ label: 'Odpowiedź', math: verdict }]));
+        var dv = injDerivative(ast, ctx, alg);
+        if (dv && dv.inj === alg.inj) out.explain.methods = [{ label: 'f(x₁) = f(x₂)', steps: out.explain.steps }, { label: 'Z pochodnej', steps: [head].concat(dv.steps, [{ label: 'Odpowiedź', math: verdict, final: true }]) }];
+        return out;
     }
 
     // ── Zbiór wartości (etap B): parabola z wierzchołka, k·g(u) + c dla g = sin, cos, tg, √, |…|, eˣ ──
@@ -1605,6 +1763,17 @@
     function trigSimplify(ast) {
         var ctx = { dec: hasDecimal(ast) }, steps = [{ label: 'Wyrażenie', math: show(ast, ctx) }], cur = ast, out = null;
         var parts = signedParts(ast, 1, []), i, j;
+        // [EN] arcsin u + arccos u = π/2, arctg u + arcctg u = π/2 — pary z rejestru (pair), oba z tym samym znakiem
+        for (i = 0; i < parts.length && !out; i++) for (j = 0; j < parts.length && !out; j++) {
+            var P1 = parts[i].n, P2 = parts[j].n, F1 = P1.k === 'fn' && FNS.byId[P1.f];
+            if (i === j || parts[i].s !== parts[j].s || !F1 || !F1.pair || P2.k !== 'fn' || !F1.pair[P2.f] || !sameU(P1.a, P2.a)) continue;
+            var lo = Math.min(i, j), others = parts.filter(function (_, k) { return k !== i && k !== j; });
+            var grpA = { n: { k: 'add', a: parts[lo].n, b: parts[i + j - lo].n, paren: others.length > 0 && parts[i].s < 0 }, s: parts[i].s }, cst = { n: parseTokens(tokenize(F1.pair[P2.f], { calculus: true })), s: parts[i].s };
+            var resA = others.slice(0, lo).concat([cst], others.slice(lo)), u0 = plain(P1.a, ctx);
+            out = sumNode(resA);
+            var gIn = show(Object.assign({}, grpA.n, { paren: false }), ctx); // [EN] znacznik wzoru w środku nawiasu: 3 − (⟦…⟧)
+            steps.push({ label: 'Stosuję sumę ' + FNS.show(P1.f) + ' i ' + FNS.show(P2.f), math: show(sumNode(others.slice(0, lo).concat([grpA], others.slice(lo))), ctx).replace(show(grpA.n, ctx), grpA.n.paren ? '(⟦' + gIn + '⟧)' : '⟦' + gIn + '⟧') + ' = ' + show(out, ctx) + (F1.dom === 'unit' ? '\ndla −1 ≤ ' + u0 + ' ≤ 1' : ''), formula: { id: 'suma-arcusow' } });
+        }
         // [EN] sin²u + cos²u = 1 (oba z tym samym znakiem)
         for (i = 0; i < parts.length && !out; i++) for (j = 0; j < parts.length && !out; j++) {
             if (i === j || parts[i].s !== parts[j].s || !sq(parts[i].n, 'sin') || !sq(parts[j].n, 'cos') || !sameU(parts[i].n.a.a, parts[j].n.a.a)) continue;
@@ -3885,6 +4054,8 @@
         if ((m = /^(?:(?:zbadaj\s+)?(?:monotonicznosc|ograniczonosc|monotonicity)(?:\s+i\s+ograniczonosc)?(?:\s+ciagu)?|czy\s+ciag\s+(?:rosnie|maleje|jest\s+monotoniczny))\s+(?:a_?n\s*=\s*)?(.+)$/.exec(s))) return { mode: 'monotonic', src: m[1].trim() };
         if ((m = /^(?:ciag|sequence)\s+(.+)$/.exec(s))) return { mode: 'seqdetect', src: m[1].trim() };
         if ((m = /^(?:wyznacz\s+)?(?:dziedzin[ae]|domain)(?:\s+funkcji)?\s+(.+)$/.exec(s))) return { mode: 'domain', src: m[1].trim() };
+        if ((m = /^czy\s+(?:funkcja\s+)?(.+?)\s+jest\s+roznowartosciowa\s*\??$/.exec(s))) return { mode: 'injective', src: m[1].trim() };
+        if ((m = /^(?:(?:zbadaj\s+)?roznowartosciowosc(?:\s+funkcji)?|czy\s+(?:funkcja\s+)?(?:jest\s+)?roznowartosciowa|injective)\s+(.+?)\s*\??$/.exec(s))) return { mode: 'injective', src: m[1].trim() };
         if ((m = /^czy\s+(?:funkcja\s+)?(.+?)\s+jest\s+(?:parzysta|nieparzysta)\s*\??$/.exec(s))) return { mode: 'parity', src: m[1].trim() };
         if ((m = /^(?:(?:zbadaj\s+)?parzystosc(?:\s+funkcji)?|czy\s+(?:funkcja\s+)?(?:jest\s+)?(?:parzysta|nieparzysta)|parity)\s+(.+?)(?:\s+jest\s+(?:parzysta|nieparzysta))?\s*\??$/.exec(s))) return { mode: 'parity', src: m[1].trim() };
         if ((m = /^([fgh])\s*\(\s*([fgh])\s*\(\s*x\s*\)\s*\)\s*(?:dla|gdy|gdzie|[:,])?\s*(.+=.+)$/.exec(s))) return { mode: 'compose', outer: m[1], inner: m[2], src: m[3] };
@@ -4858,6 +5029,7 @@
         if (d.mode === 'parity') return solveParity(d.src);
         if (d.mode === 'compose') return solveCompose(d.outer, d.inner, d.src);
         if (d.mode === 'inverse') return solveInverse(d.src);
+        if (d.mode === 'injective') return solveInjective(d.src);
         if (d.mode === 'prime') return primeCheck(d.src);
         if (d.mode === 'value') return valueAt(d.src, d.v, d.point);
         // [EN] układ: „x + y = 5, x − y = 1” albo ze średnikiem; przecinek bez spacji to ułamek dziesiętny (2,5)

@@ -11,8 +11,14 @@
     }
 
     // tg, ctg, arctg — zapis polskiej szkoły (nie tan, cot, arctan)
-    const FN = { sin: '\\sin', cos: '\\cos', tan: '\\operatorname{tg}', cot: '\\operatorname{ctg}', ln: '\\ln', log: '\\log', exp: '\\exp',
-        asin: '\\arcsin', acos: '\\arccos', atan: '\\operatorname{arctg}', sinh: '\\sinh', cosh: '\\cosh', tanh: '\\operatorname{tgh}' };
+    // [EN] D2: każda funkcja z rejestru (js/math-fns.js) — znane komendy LaTeX-a, reszta szkolną nazwą (arcctg, cosec);
+    //      wcześniej lista ręczna bez arcctg/sec/cosec i krok „arctg(x) + arcctg(x)” zostawał tekstem
+    const FNS = g.MATM0_FNS || (typeof require === 'function' ? require('./math-fns.js') : { list: [] });
+    /** @type {Record<string, string>} */
+    const FN = { sin: '\\sin', cos: '\\cos', ln: '\\ln', log: '\\log', exp: '\\exp', asin: '\\arcsin', acos: '\\arccos', sinh: '\\sinh', cosh: '\\cosh', sec: '\\sec' };
+    FNS.list.forEach((/** @type {any} */ F) => { if (!FN[F.id]) FN[F.id] = '\\operatorname{' + F.show + '}'; });
+    // [EN] wszystkie nazwy i aliasy z rejestru, najdłuższe najpierw (arcctg przed ctg) — do rozpoznawania słów-funkcji w krokach
+    const FN_ALT = FNS.list.flatMap((/** @type {any} */ F) => F.names).concat(['arctan', 'sqrt', 'cbrt', 'abs']).sort((/** @type {string} */ a, /** @type {string} */ b) => b.length - a.length).join('|');
     // siła wiązania: wyższa = mocniej; nawias, gdy dziecko wiąże słabiej niż wymaga rodzic
     const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
@@ -260,7 +266,7 @@
         if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, activeSlotIdx);
         // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□))
         //      cała nazwa funkcji na granicy słowa — „pln” w „450 eur na pln” nie kończy się funkcją „ln”.
-        const TAIL_FN = /(?:^|[^a-ząćęłńóśźż])(?:arcsin|arccos|arctan|arctg|sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|abs)$/i;
+        const TAIL_FN = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')$', 'i');
         return closeTail(src, -1, activeSlotIdx) || (TAIL_FN.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx, true) : null);
     }
     /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja) */
@@ -295,10 +301,10 @@
         //      żeby każde wpisanie animował FormulaFlow. Bez kształtu tylko liczby i działania (plainMath): litery to zwykle jednostka
         //      albo słowo w trakcie pisania (5 m, 2 kg, k → kawa). Gdzie indziej (skaner) tylko przy kształcie: ułamek, potęga, √…
         if (!withAt && /^\s*[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.test(src)) return null;
-        // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d, sin(h·x))
-        if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww|sinh|cosh|tanh)\s*\(/i.test(src)) return null;
+        // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d); sinh/cosh/tgh zna z rejestru (D1)
+        if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww)\s*\(/i.test(src)) return null;
         // Audyt #38: wieloliterowe jednostki fizyczne/waluty (np. 0,003 g/cm^3, 6 kg / 2 m^3) NIE idą w MathLive jako (0,003g/c)*m^3
-        if (/(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|cup|cups|tbsp|tsp|floz|pint|pints|szklanka|szklanki|szklanek|łyżka|łyżki|łyżek|łyżeczka|łyżeczki|łyżeczek|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|dni|tyg|lat|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż])/i.test(src)) return null;
+        if (/(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|cup|cups|tbsp|tsp|floz|pint|pints|szklanka|szklanki|szklanek|łyżka|łyżki|łyżek|łyżeczka|łyżeczki|łyżeczek|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|dni|tyg|lat|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i.test(src)) return null; // [EN] przed „(” to funkcja (sec(x)), nie jednostka
         /** @type {string[]} */
         const slotTokens = [];
         /** @type {number[]} */ const slotAt = []; // początki tokenów □ w src
@@ -461,7 +467,7 @@
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
-    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = /arcsin|arccos|arctan|arctg|sinh|cosh|tanh|tgh|sin|cos|tan|tg|ctg|cot|ln|log|exp|sqrt|cbrt|lim/g;
+    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = new RegExp(FN_ALT + '|lim', 'g');
     const textTex = (/** @type {string} */ s) => '\\text{' + s.replace(/[\\{}$&#^_%~]/g, '\\$&') + '}';
 
     /** dzieli na kawałki na poziomie 0 nawiasów @param {string} s @returns {{sep: string, part: string}[]} */

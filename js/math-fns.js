@@ -16,10 +16,11 @@
        mono: 'inc' | 'dec' na całej dziedzinie, null = nie jest różnowartościowa
        inv: wzór odwrotnej w u; invOn: przedział, na którym ją bierzemy (gdy mono = null)
        same: dwa różne argumenty z tą samą wartością (kontrprzykład różnowartościowości)
+       pair: { id: stała } — f(u) + g(u) = stała w dziedzinie f (arcsin u + arccos u = π/2), dla „uprość”
        test/math-fns.js sprawdza każdą z tych danych liczbowo. */
     /** @typedef {[string|null, string|null, boolean, boolean]} Iv */
     /** @typedef {{ id: string, names: string[], show: string, kind: 'trig'|'arc'|'hyp'|'log'|'exp', f: (x: number) => number,
-     *   dom: 'R'|'pos'|'unit'|'cos≠0'|'sin≠0', ran: Iv|null, mono: 'inc'|'dec'|null, inv: string|null, invOn?: Iv, same?: [string, string] }} MathFn */
+     *   dom: 'R'|'pos'|'unit'|'cos≠0'|'sin≠0', ran: Iv|null, mono: 'inc'|'dec'|null, inv: string|null, invOn?: Iv, same?: [string, string], pair?: Record<string, string> }} MathFn */
     var R_ = /** @type {Iv} */ ([null, null, false, false]);
     /** @type {MathFn[]} */
     var LIST = [
@@ -29,9 +30,9 @@
         { id: 'cot', names: ['ctg', 'cot', 'cotg'], show: 'ctg', kind: 'trig', f: function (x) { return 1 / Math.tan(x); }, dom: 'sin≠0', ran: R_, mono: null, inv: 'arcctg(u)', invOn: ['0', 'pi', false, false], same: ['pi/2', '3pi/2'] },
         { id: 'sec', names: ['sec'], show: 'sec', kind: 'trig', f: function (x) { return 1 / Math.cos(x); }, dom: 'cos≠0', ran: null, mono: null, inv: null, same: ['0', '2pi'] },
         { id: 'csc', names: ['cosec', 'csc'], show: 'cosec', kind: 'trig', f: function (x) { return 1 / Math.sin(x); }, dom: 'sin≠0', ran: null, mono: null, inv: null, same: ['pi/2', '5pi/2'] },
-        { id: 'asin', names: ['arcsin', 'asin'], show: 'arcsin', kind: 'arc', f: Math.asin, dom: 'unit', ran: ['-pi/2', 'pi/2', true, true], mono: 'inc', inv: 'sin(u)' },
+        { id: 'asin', names: ['arcsin', 'asin'], show: 'arcsin', kind: 'arc', f: Math.asin, dom: 'unit', ran: ['-pi/2', 'pi/2', true, true], mono: 'inc', inv: 'sin(u)', pair: { acos: 'pi/2' } },
         { id: 'acos', names: ['arccos', 'acos'], show: 'arccos', kind: 'arc', f: Math.acos, dom: 'unit', ran: ['0', 'pi', true, true], mono: 'dec', inv: 'cos(u)' },
-        { id: 'atan', names: ['arctg', 'arctan', 'atan'], show: 'arctg', kind: 'arc', f: Math.atan, dom: 'R', ran: ['-pi/2', 'pi/2', false, false], mono: 'inc', inv: 'tg(u)' },
+        { id: 'atan', names: ['arctg', 'arctan', 'atan'], show: 'arctg', kind: 'arc', f: Math.atan, dom: 'R', ran: ['-pi/2', 'pi/2', false, false], mono: 'inc', inv: 'tg(u)', pair: { acot: 'pi/2' } },
         // [EN] arcctg ma wartości w (0, π), jak na wykładzie — nie atan(1/x)
         { id: 'acot', names: ['arcctg', 'arccot', 'arccotg', 'acot'], show: 'arcctg', kind: 'arc', f: function (x) { return Math.PI / 2 - Math.atan(x); }, dom: 'R', ran: ['0', 'pi', false, false], mono: 'dec', inv: 'ctg(u)' },
         { id: 'sinh', names: ['sinh'], show: 'sinh', kind: 'hyp', f: Math.sinh, dom: 'R', ran: R_, mono: 'inc', inv: null },

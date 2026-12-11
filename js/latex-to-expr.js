@@ -15,7 +15,12 @@
         // równania i nierówności (zgłoszenie 2026-12-01: „2x² − 5x − 3 = 0” z ekranu — model czytał dobrze, tłumacz odrzucał „=”);
         // kalkulator rozwiązuje je wprost (x^2-4<=0, 2x^2-5x-3=0)
         '\\leq': '≤', '\\le': '≤', '\\leqslant': '≤', '\\geq': '≥', '\\ge': '≥', '\\geqslant': '≥', '\\lt': '<', '\\gt': '>' };
-    const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'lim']);
+    // [EN] D2: nazwy z rejestru funkcji (arcctg, cosec, sec, tgh…) — ta sama lista co w kalkulatorze i rysunku
+    const _g = /** @type {any} */ (typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : globalThis);
+    const FNS = _g.MATM0_FNS || (typeof require === 'function' ? require('./math-fns.js') : { list: [] });
+    const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'lim']
+        .concat(...FNS.list.map((/** @type {any} */ F) => F.names)));
+    const FUNC_STRIP = new RegExp('sqrt|pi|' + [...FUNCS].sort((a, b) => b.length - a.length).join('|'), 'g');
     const FONT_WRAP = new Set(['\\mathrm', '\\text', '\\mathbf', '\\mathsf', '\\mathtt', '\\mathit', '\\boldsymbol', '\\textbf', '\\textit', '\\textnormal']);
     // jawna spacja LaTeX-owa (model rozróżnia przerwę po punkcie listy „2 . \ 5” od ułamka „2 . 5”)
     const LSP = '(?:\\\\(?:[ ,;:!]|q?quad)|~)';
@@ -307,7 +312,7 @@
             // shortcut: granice z parametrem (sin(ax)/x) są przez to odrzucane; przy skanowaniu takich — lista dozwolonych liter
             const lm = /^lim ([a-z§])→(\S+) (.*)$/.exec(s);
             if (lm) {
-                const body = lm[3].replace(/sqrt|log|ln|sinh|cosh|tanh|arcsin|arccos|arctan|arctg|sin|cos|tan|tg|ctg|cot|exp|pi/g, '');
+                const body = lm[3].replace(FUNC_STRIP, '');
                 const vars = [...new Set(body.match(/[a-df-z]/g) || [])];
                 // zmienna spod „lim”, której nie ma we wzorze, przy jednej literze w ciele = zły odczyt indeksu: bierzemy tę literę
                 if ((lm[1] === '§' || !vars.includes(lm[1])) && vars.length === 1) s = 'lim ' + vars[0] + '→' + lm[2] + ' ' + lm[3];

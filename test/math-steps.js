@@ -756,5 +756,39 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     };
     for (const [q, t] of Object.entries(want)) ok('etap D2: ' + q, text(q) === t, text(q));
 }
+// [EN] etap D2b v1.08.70: różnowartościowość (wykład) — f(x₁) = f(x₂) i drugi sposób z pochodnej
+{
+    const want = {
+        'różnowartościowość x/(x^2+1)': 'Funkcja nie jest różnowartościowa', 'czy funkcja x^3 jest różnowartościowa': 'Funkcja różnowartościowa',
+        'różnowartościowość x^3+x': 'Funkcja różnowartościowa', 'różnowartościowość x^2': 'Funkcja nie jest różnowartościowa', 'różnowartościowość 1/x': 'Funkcja różnowartościowa',
+        'różnowartościowość (2x+1)/(x-3)': 'Funkcja różnowartościowa', 'czy różnowartościowa 2^x': 'Funkcja różnowartościowa', 'różnowartościowość 3-2e^x': 'Funkcja różnowartościowa',
+        'różnowartościowość sin(x)': 'Funkcja nie jest różnowartościowa', 'różnowartościowość 2x+1': 'Funkcja różnowartościowa', 'różnowartościowość x^3-3x': 'Funkcja nie jest różnowartościowa',
+        'różnowartościowość ln(x)': 'Funkcja różnowartościowa', 'różnowartościowość arctg(x)': 'Funkcja różnowartościowa',
+        'odwrotna x/(x^2+1)': 'Brak funkcji odwrotnej na ℝ',
+        'uprość arcsin(x)+arccos(x)': 'π/2', 'uprość arctg(x)+arcctg(x)': 'π/2', 'uprość 3-arctg(x)-arcctg(x)': '3 − π/2', 'uprość arcsin(x)+arccos(2x)': 'Jeszcze tego nie rozwiążę',
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap D2b: ' + q, text(q) === t, text(q));
+    const r = S.run('różnowartościowość x/(x^2+1)'), all = JSON.stringify(r.explain);
+    ok('D2b: kontrprzykład z wykładu f(1/2) = f(2) = 2/5', /x₁ = 1\/2, x₂ = 2/.test(all) && /f\(2\) = 2\/5/.test(all), all.slice(0, 300));
+    ok('D2b: dwa sposoby (f(x₁) = f(x₂) i z pochodnej)', (r.explain.methods || []).map(m => m.label).join() === 'f(x₁) = f(x₂),Z pochodnej');
+}
+// [EN] klasa: werdykt zgadza się z liczbami dla wielu funkcji o dziedzinie ℝ (wielomiany st. ≤ 3, (ax + b)/(x² + c));
+//      różnowartościowa na ℝ ⇔ ściśle monotoniczna (funkcja ciągła). Kontrprzykłady są sprawdzane dokładnie w silniku.
+{
+    const qs = [];
+    for (const a of [-1, 0, 1, 2]) for (const b of [-2, 0, 1]) for (const c of [-3, 0, 1, 2]) if (a || b || c) qs.push([`${a}x^3+${b}x^2+${c}x+1`, x => a * x ** 3 + b * x * x + c * x + 1]);
+    for (const a of [1, 2, -1]) for (const b of [0, 1, -3]) for (const c of [1, 2, 4]) qs.push([`(${a}x+${b})/(x^2+${c})`, x => (a * x + b) / (x * x + c)]);
+    let bad = [], seen = 0;
+    for (const [q, f] of qs) {
+        const t = text('różnowartościowość ' + q.replace(/\+-/g, '-'));
+        if (!/^Funkcja/.test(t)) continue;
+        seen++;
+        const ys = []; for (let i = -800; i <= 800; i++) ys.push(f(i / 40));
+        const inc = ys.every((y, i) => !i || y > ys[i - 1] - 1e-12), dec = ys.every((y, i) => !i || y < ys[i - 1] + 1e-12);
+        const constant = ys.every(y => Math.abs(y - ys[0]) < 1e-12);
+        if (!constant && (t === 'Funkcja różnowartościowa') !== (inc || dec)) bad.push(q + ' → ' + t);
+    }
+    ok('D2b klasa: werdykt = liczby (' + seen + ' funkcji)', bad.length === 0 && seen > 40, bad);
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

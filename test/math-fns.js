@@ -100,6 +100,24 @@ for (const F of FNS.list) {
     }
 }
 
+// [EN] D2b: rysunek wzoru i odczyt z rysunku (skaner) znają każdą funkcję z rejestru — wcześniej arcctg/sec/cosec były tekstem
+{
+    const X = require(path.join(root, 'js', 'expr-to-latex.js')), LX = require(path.join(root, 'js', 'latex-to-expr.js'));
+    for (const F of FNS.list) {
+        const q = F.show + '(x)', tex = X.exprToLatex(q), step = X.stepToLatex(q + ' + 1').join(' '), back = tex ? LX.latexToExpr(tex) : null;
+        let v = NaN; try { v = back && back.expr ? K.evalNum(K.parse(back.expr, { calculus: true }), { x: X0 }) : NaN; } catch (e) { v = NaN; }
+        ok('rysunek ' + q + ' i odczyt z powrotem', !!tex && !/\\text\{/.test(step) && close(v, F.f(X0)), [tex, step, back && back.expr]);
+    }
+}
+
+// [EN] D2b: pary dopełniające z rejestru (pair) — liczbowo w dziedzinie i przez „uprość” (też w odwrotnej kolejności i z liczbą)
+for (const F of FNS.list) for (const [gid, c] of Object.entries(F.pair || {})) {
+    const G = FNS.byId[gid], want = FNS.endNum(c), xs = F.dom === 'unit' ? [-1, -0.6, 0, 0.3, 1] : [-50, -2, 0, 0.7, 40];
+    ok(F.id + ' + ' + gid + ' = ' + c + ' liczbowo', xs.every(x => close(F.f(x) + G.f(x), want)), xs.map(x => F.f(x) + G.f(x)));
+    const pi = c.replace('pi', 'π');
+    ok('uprość ' + F.show + ' + ' + G.show, txt('uprość ' + F.show + '(x)+' + G.show + '(x)') === pi && txt('uprość ' + G.show + '(2x)+' + F.show + '(2x)+1') === pi + ' + 1', txt('uprość ' + G.show + '(2x)+' + F.show + '(2x)+1'));
+}
+
 // [EN] v1.08.69: sama funkcja z x to zadanie bez polecenia, nie „Nie rozumiem” — chipy dla KAŻDEJ funkcji z rejestru
 //      (i log z podstawą), a polecenie z chipa naprawdę coś liczy
 const H = global.window.MATM0_HINT;

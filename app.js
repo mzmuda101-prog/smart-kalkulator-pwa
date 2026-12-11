@@ -18499,6 +18499,13 @@
                 { expr: 'zbiór wartości arcsin(x)', text: 'ZW = ⟨−π/2, π/2⟩' },
                 { expr: 'zbiór wartości arcctg(x)', text: 'ZW = (0, π)' },
                 { expr: 'dziedzina arcctg(x)', text: 'D = ℝ' },            // wcześniej „nie rozwiążę” (lista nazw zamiast rejestru)
+                // etap D2b: różnowartościowość (kontrprzykład z wykładu), suma arcusów, pochodna potęgi
+                { expr: 'różnowartościowość x/(x^2+1)', text: 'Funkcja nie jest różnowartościowa' },
+                { expr: 'czy funkcja x^3 jest różnowartościowa', text: 'Funkcja różnowartościowa' },
+                { expr: 'uprość arcsin(x)+arccos(x)', text: 'π/2' },
+                { expr: 'pochodna ∛x', text: 'f′(x) = 1/(3∛x²)' },
+                { expr: 'pochodna x^a', text: 'f′(x) = a · x^(a − 1)' },
+                { expr: 'pochodna ∛x w x=8', value: 1 / 12, tol: 1e-12 },
                 { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
                 { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },
                 { expr: 'delta x^2-4x+3', value: 4 },

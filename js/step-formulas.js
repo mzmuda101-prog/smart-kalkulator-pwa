@@ -718,6 +718,27 @@
                 'Wykres funkcji odwrotnej to wykres $f$ odbity względem prostej $y=x$.',
             ],
         },
+        'suma-arcusow': {
+            name: 'Suma arcusów',
+            tex: '\\arcsin x+\\arccos x=\\frac{\\pi}{2},\\qquad \\operatorname{arctg} x+\\operatorname{arcctg} x=\\frac{\\pi}{2}',
+            why: 'Kąt, którego sinus to $x$, i kąt, którego cosinus to $x$, razem dają kąt prosty, bo $\\sin\\alpha=\\cos\\left(\\frac{\\pi}{2}-\\alpha\\right)$.',
+            level: 'Studia, analiza: funkcje cyklometryczne (wykład)',
+            more: [
+                'Przykład: $\\arcsin\\frac{1}{2}=\\frac{\\pi}{6}$ i $\\arccos\\frac{1}{2}=\\frac{\\pi}{3}$, a $\\frac{\\pi}{6}+\\frac{\\pi}{3}=\\frac{\\pi}{2}$.',
+                'Pierwsza równość działa dla $x$ od $-1$ do $1$, bo tylko tam istnieją $\\arcsin$ i $\\arccos$. Druga dla każdej liczby.',
+            ],
+        },
+        roznowartosciowosc: {
+            name: 'Funkcja różnowartościowa',
+            tex: 'f(x_{1})=f(x_{2})\\ \\Rightarrow\\ x_{1}=x_{2}',
+            why: 'Funkcja jest różnowartościowa, gdy każdy wynik daje tylko raz. Zakładam, że dwa argumenty dają ten sam wynik, i sprawdzam, czy muszą być równe.',
+            level: 'Studia, analiza: funkcje (wykład)',
+            more: [
+                'Przykład: $f(x)=\\frac{x}{x^{2}+1}$. Z $f(x_{1})=f(x_{2})$ wychodzi $(x_{1}-x_{2})(1-x_{1}x_{2})=0$. Drugi czynnik jest zerem np. dla $x_{1}=\\frac{1}{2}$, $x_{2}=2$, i rzeczywiście $f(\\tfrac{1}{2})=f(2)=\\frac{2}{5}$.',
+                'Funkcja ściśle rosnąca albo ściśle malejąca jest zawsze różnowartościowa, np. $2^{x}$, $\\ln x$, $x^{3}$.',
+                'Tylko funkcja różnowartościowa ma funkcję odwrotną.',
+            ],
+        },
         'okres-funkcji': {
             name: 'Okres funkcji trygonometrycznej',
             tex: 'f(x)=\\sin(ax+b)\\;\\Rightarrow\\;T=\\frac{2\\pi}{|a|},\\qquad f(x)=\\operatorname{tg}(ax+b)\\;\\Rightarrow\\;T=\\frac{\\pi}{|a|}',
@@ -1685,6 +1706,8 @@
         'monotonicznosc-pochodna': ['funkcje', 'lr', ['monotoniczność', 'ekstrema', 'maksimum', 'minimum', 'funkcja rosnąca', 'funkcja malejąca'], 'ekstrema x^3-3x', 'maksimum f(−1) = 2; minimum f(1) = −2', ['pochodna-potegi', 'zbior-wartosci']],
         'parzystosc-funkcji': ['funkcje', 'lr', ['parzystość', 'funkcja parzysta', 'funkcja nieparzysta', 'f(−x)', 'symetria wykresu'], 'parzystość x^3-x', 'Funkcja nieparzysta', ['zlozenie-funkcji', 'dziedzina']],
         'zlozenie-funkcji': ['funkcje', 'lr', ['złożenie funkcji', 'f(g(x))', 'funkcja złożona', 'wstawianie funkcji'], 'f(g(x)) f(x)=x^2, g(x)=2x-1', 'f(g(x)) = 4x² − 4x + 1', ['funkcja-odwrotna', 'parzystosc-funkcji']],
+        'suma-arcusow': ['trygonometria', 'lr', ['arcsin + arccos', 'arctg + arcctg', 'suma arcusów', 'funkcje cyklometryczne', 'π/2'], 'uprość arcsin(x)+arccos(x)', 'π/2', ['jedynka-trygonometryczna', 'funkcja-odwrotna']],
+        roznowartosciowosc: ['funkcje', 'lr', ['różnowartościowość', 'funkcja różnowartościowa', 'f(x₁) = f(x₂)', 'injekcja', 'kontrprzykład'], 'różnowartościowość x/(x^2+1)', 'Funkcja nie jest różnowartościowa', ['funkcja-odwrotna', 'monotonicznosc-pochodna']],
         'funkcja-odwrotna': ['funkcje', 'lr', ['funkcja odwrotna', 'f⁻¹', 'odwracanie funkcji', 'wyznacz x'], 'funkcja odwrotna 2x+3', 'f⁻¹(x) = (x − 3)/2', ['zlozenie-funkcji', 'obie-strony']],
         'okres-funkcji': ['trygonometria', 'lr', ['okres', 'okres podstawowy', 'okres funkcji', 'NWW okresów', 'okres sumy'], 'okres sin(2x)+cos(3x)', 'T = 2π', ['okresowosc', 'wartosci-trygonometryczne']],
         'jedynka-trygonometryczna': ['trygonometria', 'lp', ['jedynka trygonometryczna', 'sin² + cos²', 'tożsamość', 'upraszczanie'], 'uprość 1-cos(x)^2', 'sin(x)²', ['tg-iloraz', 'sin-podwojony']],
@@ -1981,6 +2004,14 @@
         'funkcja-odwrotna': {
             prościej: 'Zapisuję y równa się wzór, wyliczam z tego x, a potem zamieniam literki x i y.',
             kiedyWolno: 'Gdy funkcja każdy wynik daje tylko raz, np. funkcja liniowa z a różnym od zera.',
+        },
+        'suma-arcusow': {
+            prościej: 'Arcus sinus i arcus cosinus tej samej liczby zawsze dają razem kąt prosty, tak samo arcus tangens i arcus cotangens.',
+            kiedyWolno: 'arcsin i arccos dla liczb od −1 do 1, arctg i arcctg dla każdej liczby.',
+        },
+        roznowartosciowosc: {
+            prościej: 'Biorę dwa argumenty z tym samym wynikiem i sprawdzam, czy muszą być równe. Jeśli nie muszą, podaję dwa różne z tym samym wynikiem.',
+            kiedyWolno: 'Dla każdej funkcji; najłatwiej dla wielomianów i ułamków wielomianów.',
         },
         'okres-funkcji': {
             prościej: 'Sinus powtarza się co $2\\pi$. Gdy przy $x$ stoi 2, wykres biegnie dwa razy szybciej, więc powtarza się co $\\pi$.',

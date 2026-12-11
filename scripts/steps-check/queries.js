@@ -36,6 +36,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     'funkcja odwrotna 2^x', 'odwrotna e^x', 'odwrotna x^3', 'odwrotna ln(x)', 'odwrotna 2^(x-1)+3', 'odwrotna ln(2x+1)-1', 'odwrotna 3-2e^x', 'odwrotna (x+1)^3-2',
     'odwrotna sqrt(x-2)+1', 'odwrotna arcsin(x)', 'odwrotna arctg(2x)', 'odwrotna sin(x)', 'odwrotna 2sin(x)+1', 'odwrotna x^4',
     'zbiór wartości arcsin(x)', 'zbiór wartości 2arctg(x)+1', 'zbiór wartości -arcctg(x)', 'zbiór wartości 2^x', 'zbiór wartości x^3', 'dziedzina arcctg(x)', 'dziedzina sec(x)',
+    // [EN] etap D2b v1.08.70: różnowartościowość, suma arcusów, pochodna potęgi
+    'różnowartościowość x/(x^2+1)', 'czy funkcja x^3 jest różnowartościowa', 'różnowartościowość x^3+x', 'różnowartościowość x^2', 'różnowartościowość 1/x', 'różnowartościowość (2x+1)/(x-3)',
+    'różnowartościowość 2^x', 'różnowartościowość 3-2e^x', 'różnowartościowość x^3-3x', 'odwrotna x/(x^2+1)', 'uprość arcsin(x)+arccos(x)', 'uprość 3-arctg(x)-arcctg(x)',
+    'pochodna x^a', 'pochodna (2x+1)^a', 'pochodna ∛x', 'pochodna x^(5/3)',
     'funkcja odwrotna 2x+3', 'odwrotna (x-1)/(x+2)', 'odwrotna x/2-1', 'odwrotna 1/x', 'odwrotna 2/(x-3)', 'odwrotna x+5',
     // [EN] etap B v1.08.28: okres funkcji i tożsamości trygonometryczne
     'okres sin(2x)', 'okres tg(3x)', 'okres cos(x/2)', 'okres 3sin(2x+1)-4', 'okres sin(2x)+cos(3x)', 'okres ctg(x/3)', 'okres cos(-2x)',
