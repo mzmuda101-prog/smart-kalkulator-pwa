@@ -42,6 +42,9 @@ test('#10: pusty szablon ułamka □/□ rysuje widoczną kreskę ułamkową nad
   await page.locator('.calc-btn').filter({ hasText: '□/□' }).first().click();
   await expect(page.locator('#calcExpr')).toHaveValue('(□)/(□)');
   await expect(page.locator('#calcFormula .ML__frac-line')).toBeVisible();
+  // [EN] na szerokim ekranie skala rysunku dojeżdża ~260 ms (_fitCalcFormula); po rozgrzewce MathLive (v1.08.65)
+  //      pomiar trafiał w środek ruchu — sprawdzamy rysunek po dojechaniu
+  await page.waitForFunction(() => !document.querySelector('#calcFormula .calc-formula-ink').getAnimations({ subtree: true }).length, null, { timeout: 3000 });
   const info = await page.evaluate(() => {
     const line = document.querySelector('#calcFormula .ML__frac-line');
     const lineWrap = line && line.parentElement;

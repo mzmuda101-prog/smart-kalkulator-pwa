@@ -1816,6 +1816,7 @@
            4 zakładki-chipy (+ − × ÷, f(x) log, sin cos, lim ∫), hybrydowy cornerHint (mini-znak / kropka),
            poziomy dymek wariantów i szablony z polami □. Dane: js/formula-keys.js (MATM0_FKEYS). ── */
         var _calcGridHtml = null, _fkPage = 'calc', _fkTab = 'basic', _fkHold = null, _fkPop = null;
+        var _kbBuilt = { calc: null, wzory: null }; // [EN] klawiatura poza ekranem (DocumentFragment) — renderCalcKeys
         var _fkRepeatTimer = 0, _fkRepeatIv = 0;
         var _kbSel = { start: 0, end: 0 }, _kbSelVal = '';
         var _calcIncompleteHint = null;
@@ -2115,16 +2116,33 @@
             _fkStopRepeat();
             var FK = window.MATM0_FKEYS;
             var isWzory = page === 'wzory' && FK && FK.PAGES;
-            _fkPage = isWzory ? 'wzory' : 'calc';
+            var nextPage = isWzory ? 'wzory' : 'calc';
+            // [EN] zbudowana klawiatura czeka w pamięci (pomiar 2026-12-11: budowa Wzory od zera w tym samym zadaniu
+            //      co animacja przełącznika = 30–55 ms w WebKicie); listenery są delegowane na calcGrid, więc węzły wracają żywe
+            if (nextPage !== _fkPage && calcGrid.firstChild) {
+                _clearCalcBtnPress();
+                var stash = document.createDocumentFragment();
+                while (calcGrid.firstChild) stash.appendChild(calcGrid.firstChild);
+                _kbBuilt[_fkPage] = stash;
+            }
+            _fkPage = nextPage;
             calcGrid.classList.toggle('calc-grid--wzory', !!isWzory);
+            var kept = _kbBuilt[nextPage];
+            _kbBuilt[nextPage] = null;
             if (!isWzory) {
                 if (calcExpr && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
-                calcGrid.innerHTML = _calcGridHtml;
+                if (kept) calcGrid.replaceChildren(kept); else calcGrid.innerHTML = _calcGridHtml;
                 _syncCalcDrawn();
                 requestAnimationFrame(function() { fitCalcLayout(); });
                 return;
             }
-            calcGrid.replaceChildren();
+            calcGrid.replaceChildren(kept || _buildWzoryKeys());
+            _fkRefreshVar(); // [EN] klawisz zmiennej zależy od pola (lim n→… → n); zbudowana wcześniej klawiatura ma x
+            _renderFkTabKeys(_fkTab, { animate: false });
+            requestAnimationFrame(function() { fitCalcLayout(); });
+        }
+        function _buildWzoryKeys() { // [EN] klawiatura Wzory jako fragment: renderCalcKeys albo z wyprzedzeniem w wolnej chwili (pierwsze przełączenie bez budowy)
+            var FK = window.MATM0_FKEYS;
             var utilBar = document.createElement('div');
             utilBar.className = 'calc-kb-util';
             utilBar.setAttribute('role', 'toolbar');
@@ -2191,11 +2209,9 @@
                 });
                 viewport.appendChild(pg);
             });
-            calcGrid.appendChild(utilBar);
-            calcGrid.appendChild(tabBar);
-            calcGrid.appendChild(viewport);
-            _renderFkTabKeys(_fkTab, { animate: false });
-            requestAnimationFrame(function() { fitCalcLayout(); });
+            var frag = document.createDocumentFragment();
+            frag.append(utilBar, tabBar, viewport);
+            return frag;
         }
         function _fkDo(k, opts) {
             if (!k || !calcExpr) return;
@@ -2357,14 +2373,14 @@
         }, true);
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && _fkPop) _fkClosePop(); });
         function _syncCalcKeysToggles(animate) {
-            var on = _fkPage !== 'calc', label = on ? 'Liczby' : 'Wzory', TF = window.MATM0_TEXTFLOW;
+            var on = _fkPage !== 'calc', label = on ? 'Liczby' : 'Wzory';
             document.querySelectorAll('.calc-keys-toggle').forEach(function(b) {
-                if (b.textContent !== label) {
-                    // [EN] napis zmienia się literami (TextFlow), szerokość płynnie — sąsiednie przyciski same się dosuwają
-                    var w0 = animate && !_isReducedMotion() && b.offsetParent ? b.getBoundingClientRect().width : 0;
-                    if (w0 && TF) TF.swap(b, label); else b.textContent = label;
-                    var w1 = w0 ? b.getBoundingClientRect().width : 0;
-                    if (w0 && Math.abs(w1 - w0) > 0.5) b.animate([{ width: w0 + 'px' }, { width: w1 + 'px' }], { duration: 220, easing: _NF_EASE });
+                var lab = b.querySelector('.calc-keys-toggle-label') || b;
+                if (lab.textContent !== label) {
+                    lab.textContent = label;
+                    // [EN] częsta akcja (Mateusz 2026-12-11: litery + animacja width były „toporne” na iPhonie): stała szerokość
+                    //      z CSS, napis tylko przygasa jak klawiatura obok — sama opacity, więc na GPU także w Chromium
+                    if (animate && !_isReducedMotion() && typeof lab.animate === 'function') lab.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
                 }
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
                 b.title = on ? 'Wróć do prostego kalkulatora 4×5' : 'Klawiatura matematyczna: ułamki, pierwiastki, trygonometria, granice';
@@ -4962,7 +4978,7 @@
         var _calcBtnScale = 1;
         var _calcWasEmpty = true;
         function _isCalcMobileLayout() {
-            return window.innerWidth < 640;
+            return (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) < 640; // [EN] bez wymuszania układu (calc-layout-tune.js)
         }
         function _usesCalcFlexSplit() {
             return document.body.classList.contains('calc-panel-active')
@@ -5845,6 +5861,30 @@
                     FF.play(ffSnap, ink, raw, { scale: ink._fxScale || 1, onSettle: function () { _syncCalcDrawn(); _placeInlineHint(); } });
                 });
             }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _syncCalcDrawn(); }); // [EN] offline bez cache — bez rysunku
+        }
+        // [EN] Rozgrzewka ścieżki pisania (pomiar scripts/perf 2026-12-11): pierwszy klawisz po starcie płacił 130–180 ms
+        //      (WebKit) za wczytanie MathLive i czcionek KaTeX oraz pierwsze uruchomienie parsera i rysunku. Robimy to raz,
+        //      w wolnej chwili: rachunki „na podgląd” (bez STATE.calc) i wzór w niewidocznej kopii .calc-formula obok
+        //      prawdziwej — te same style i czcionki, bez wspólnego stanu z rysunkiem. Ktoś już pisze → nic (ścieżka ciepła).
+        var _CALC_WARM_EXPRS = ['12+3', '1234567+', '(12+3)×4%', '√(2)+1/3×4^2', 'sin(30)+cos(60)'];
+        function _warmCalcPath() {
+            if (!calcFormula || !calcFormula.parentElement || !calcExpr || calcExpr.value) return;
+            var TEX = window.MATM0_TEX;
+            _CALC_WARM_EXPRS.forEach(function (e) {
+                try { evalCalcExpression(e, { preview: true }); if (TEX) TEX.exprToLatex(e, -1, { at: true }); } catch (err) {}
+            });
+            var latex = TEX ? TEX.exprToLatex(_CALC_WARM_EXPRS[3], -1, { at: true }) : null;
+            if (!latex) return;
+            _loadFormulaLib().then(function (ml) {
+                var warm = document.createElement('div');
+                warm.className = 'calc-formula';
+                warm.setAttribute('aria-hidden', 'true');
+                warm.style.visibility = 'hidden';
+                warm.innerHTML = '<span class="calc-formula-ink">' + ml.convertLatexToMarkup(latex) + '</span>';
+                calcFormula.parentElement.appendChild(warm);
+                void warm.offsetWidth; // [EN] układ teraz: czcionki KaTeX zaczynają się wczytywać
+                (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () { warm.remove(); });
+            }).catch(function () {});
         }
         // Rozpisanie wyniku (PIT, pensja…) — tytuł „jak to zrozumiałem" + wiersze kwot.
         // Pokazujemy tylko, gdy silnik je dał; zwykłe działania zostają bez zmian.
@@ -8095,6 +8135,7 @@
         var _HELP_DRAWER_TITLES = { calculator: 'Ściąga — kalkulator', notepad: 'Ściąga — notatnik', komenda: 'Ściąga — komenda', graph: 'Ściąga — komenda' };
 
         function openCommandHelp() {
+            _resetStepsDrawerContent(); // [EN] ściąga, nie kroki (zamknięcie kroków przełącza treść dopiero po zjeździe)
             document.body.classList.add('help-open');
             if (commandHelpDrawer) void commandHelpDrawer.offsetHeight; // [EN] Chromium 149: zdejmuje content-visibility: hidden przed odczytami układu
             dialogOpened(commandHelpDrawer, commandHelpClose);
@@ -8534,7 +8575,14 @@
         function _tagSteps(res, expr) {
             if (res && res.explain && res.explain.steps) res.explain.__task = { zadanie: expr, wynik: res.text, przybliżenie: res.value };
         }
+        var _stepsResetTimer = 0;
+        function _resetStepsDrawerContent() { // [EN] kroki → ściąga; na zaparkowanej szufladzie (content-visibility: hidden) bez kosztu
+            clearTimeout(_stepsResetTimer); _stepsResetTimer = 0;
+            if (stepsView) stepsView.hidden = true;
+            if (commandHelpDrawer) commandHelpDrawer.classList.remove('is-steps');
+        }
         function _showStepsDrawer(title) {
+            clearTimeout(_stepsResetTimer); _stepsResetTimer = 0; // [EN] ponowne otwarcie kroków w trakcie zjazdu — kroki zostają
             stepsView.hidden = false;
             commandHelpDrawer.classList.add('is-steps');
             if (commandHelpTitle) commandHelpTitle.textContent = title;
@@ -8551,10 +8599,12 @@
         function closeCommandHelp() {
             var wasOpen = document.body.classList.contains('help-open');
             document.body.classList.remove('help-open');
-            if (stepsView) stepsView.hidden = true;
+            // [EN] kroki zostają do końca zjazdu: przełączone od razu na ściągę (~2900 elementów) układały się i malowały
+            //      w trakcie animacji zamykania (WebKit: przerwa ok. 120 ms, pomiar scripts/perf 2026-12-11)
+            if (commandHelpDrawer && commandHelpDrawer.classList.contains('is-steps')) { clearTimeout(_stepsResetTimer); _stepsResetTimer = setTimeout(_resetStepsDrawerContent, 400); }
+            else _resetStepsDrawerContent();
             if (commandHelpClose) commandHelpClose.setAttribute('aria-label', 'Zamknij ściągę');
             if (commandHelpDrawer) {
-                commandHelpDrawer.classList.remove('is-steps');
                 // Blur focused element inside drawer before hiding — prevents aria-hidden warning
                 var focused = commandHelpDrawer.querySelector(':focus');
                 if (focused) focused.blur();
@@ -17961,6 +18011,8 @@
         function runDeferredInit() {
             if (_deferredQueue !== null) return;
             _deferredQueue = [
+                function () { _warmCalcPath(); }, // [EN] pierwszy ekran = kalkulator: pierwszy klawisz bez zacięcia
+                function () { if (_fkPage === 'calc' && !_kbBuilt.wzory && window.MATM0_FKEYS && window.MATM0_FKEYS.PAGES) _kbBuilt.wzory = _buildWzoryKeys(); }, // [EN] Wzory gotowe przed pierwszym przełączeniem
                 function () { ensureHelpSystem(); }, // [EN] help DOM/search/commands — off critical path (open buttons call ensureHelpSystem lazily)
                 function () { updateGraph(); },
                 function () { renderConstants(); renderAllRecentCommands(); },

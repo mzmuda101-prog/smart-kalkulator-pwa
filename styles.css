@@ -1264,6 +1264,7 @@
         @property --fx-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
         .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 0; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
+        .calc-formula-ink * { transform-origin: 0 100%; } /* [EN] FormulaFlow skaluje/przesuwa kawałki od lewego dołu — stała tu, w klatkach animacji same transform/opacity (GPU) */
         .calc-formula.has-caret-end .calc-formula-ink::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.1em; margin-inline-start: 2px; vertical-align: middle; background: var(--primary); border-radius: 1px; animation: calcCaretBlink 1s steps(1) infinite; }
         @keyframes calcCaretBlink { 50% { opacity: 0; } }
         /* [EN] wydanie 2: kursor w rysunku — wysokość kawałka, w którym stoi (mianownik niski, za ułamkiem wysoki) */
@@ -6011,10 +6012,12 @@
    Znaczki w górnych rogach = warianty pod przytrzymaniem (dymek .calc-alt-pop).
    ============================================================ */
 .calc-keys-toggle {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
     border: 1px solid var(--border); border-radius: 999px; background: transparent;
     color: var(--text-secondary); font: 600 .74rem/1 var(--font); padding: 6px 10px; cursor: pointer; white-space: nowrap;
 }
+/* Stała szerokość = dłuższy napis („Liczby”): zmiana napisu nie animuje width i nie przesuwa sąsiadów (pomiar 2026-12-11) */
+.calc-keys-toggle::after { content: "Liczby"; block-size: 0; overflow: hidden; visibility: hidden; }
 .calc-keys-toggle[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
 @media (hover: hover) and (pointer: fine) { .calc-keys-toggle:hover { color: var(--primary); border-color: var(--primary); } }
 .calc-keys-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -7295,6 +7298,7 @@ summary > .icon { display: inline-flex; margin-right: 0.45em; color: var(--text-
 
 /* Audyt 2026-11-29, drobne: reakcja przełączników układu (D13), ciemny motyw bez jasnego różu (W16), większe pola wyboru (S11). */
 .calc-layout-toggle, .calc-keys-toggle { transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1); }
+.calc-keys-toggle { transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
 .calc-layout-toggle:active, .calc-keys-toggle:active { transform: scale(0.97); background: var(--primary-light); }
 [data-theme="dark"] .history-clear-btn:not(:disabled):active,
 [data-theme="dark"] .btn-danger:active { background: rgba(239, 68, 68, 0.18); }

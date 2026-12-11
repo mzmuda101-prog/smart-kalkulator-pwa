@@ -28,6 +28,10 @@
     /** @param {Element} n */
     function check(n) {
         const e = /** @type {HTMLElement} */ (n);
+        // [EN] treść pominięta przez przeglądarkę (zaparkowana szuflada z content-visibility: hidden, display: none): odczyt
+        //      scrollWidth kazałby ją ułożyć (ściąga ~2900 elementów = 80 ms na słabym telefonie, pomiar scripts/perf 2026-12-11),
+        //      a mgły i tak nie widać; po pokazaniu zmiana klasy/hidden przegląda to miejsce od nowa
+        if (e.checkVisibility && !e.checkVisibility()) return;
         if (bound.has(e)) { sync(e); return; }
         if (e.scrollWidth <= e.clientWidth + 2 || e.closest(OWN)) return; // szybki odsiew przed getComputedStyle
         const ox = getComputedStyle(e).overflowX;

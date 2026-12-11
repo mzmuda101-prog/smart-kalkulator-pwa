@@ -291,10 +291,16 @@ function _calcTuneLerpPoints(points, x) {
     return last[1];
 }
 
+// [EN] Szerokość okna z pamięci: w Chromium odczyt innerWidth po zmianie DOM wymusza przeliczenie układu, a te funkcje
+//      lecą kilka razy na każdy klawisz (pomiar scripts/perf 2026-12-11). Zmienia się tylko z resize (także obrót).
+var _calcVW = window.innerWidth;
+window.addEventListener('resize', function () { _calcVW = window.innerWidth; }, { passive: true });
+window.calcViewportWidth = function calcViewportWidth() { return _calcVW; };
+
 window.getCalcLayoutTuneSection = function getCalcLayoutTuneSection() {
     var r = window.CALC_LAYOUT_TUNE;
     if (!r) return {};
-    return window.innerWidth < 640 ? (r.mobile || {}) : (r.desktop || r.mobile || {});
+    return _calcVW < 640 ? (r.mobile || {}) : (r.desktop || r.mobile || {});
 };
 
 // czytam scrollOverflow z displayCurve (stare klucze na rootzie też działają — legacy)
@@ -320,7 +326,7 @@ function _calcScrollOverflowOpts(tune) {
         cardMaxPx: pick('cardMaxPx', 'availMaxPx', 2000),
     };
     var wideMin = s.wideMinWidthPx != null ? s.wideMinWidthPx : 1024;
-    if (typeof window !== 'undefined' && window.innerWidth >= wideMin) {
+    if (typeof window !== 'undefined' && _calcVW >= wideMin) {
         if (s.wideBelowPx != null) out.belowPx = s.wideBelowPx;
         if (s.wideBelowShare != null) out.belowShare = s.wideBelowShare;
         if (s.wideMaxBelowPx != null) out.maxBelowPx = s.wideMaxBelowPx;
@@ -431,7 +437,7 @@ window.resolveKeypadFontScale = function resolveKeypadFontScale(panelH, rowScale
 /** wys. referencyjna karty = widoczne + ewentualne wystawanie (desktop scroll) */
 function _resolveCalcAvailHeightDetail(panel, card, tune) {
     tune = tune || window.getCalcLayoutTuneSection();
-    var isDesktop = window.innerWidth >= 640;
+    var isDesktop = _calcVW >= 640;
     var mode = tune.availHeightMode || (isDesktop ? 'viewport' : 'panel');
     if (mode === 'panel' && panel && panel.clientHeight >= 120) {
         return {

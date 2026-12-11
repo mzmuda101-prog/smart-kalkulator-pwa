@@ -122,24 +122,31 @@
             if (best) best.used = true;
             return best;
         }
-        ps.forEach(function (p, i) {
-            var m = hit[i] || nearest(p), o = m && m.r, el = p.el, box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's';
+        // [EN] najpierw wszystkie odczyty, potem animacje: animate() unieważnia styl, więc odczyt po nim liczył styl od nowa
+        //      dla każdego kawałka (pomiar scripts/perf 2026-12-11). Kawałki się nie zawierają, więc prostokąty są te same.
+        var plan = ps.map(function (p, i) {
+            var m = hit[i] || nearest(p);
+            return { p: p, o: m && m.r, r: m ? p.el.getBoundingClientRect() : null };
+        });
+        // [EN] punkt zaczepienia (lewy dół) stoi w CSS (.calc-formula-ink *), nie w klatkach — w klatkach same transform/opacity
+        plan.forEach(function (x) {
+            var p = x.p, o = x.o, el = p.el, box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's';
             if (!o) {
                 // [EN] nowy kawałek: lekkie wejście; nowa kreska rośnie od początku (pozioma od lewej, pionowa od dołu)
                 var grow = p.kind === 'bh' ? 'scaleX(0.3)' : p.kind === 'bv' ? 'scaleY(0.3)' : 'translateY(0.12em)';
-                el.animate([{ opacity: 0, transform: grow, transformOrigin: '0 100%' }, { opacity: 1, transform: 'none', transformOrigin: '0 100%' }],
+                el.animate([{ opacity: 0, transform: grow }, { opacity: 1, transform: 'none' }],
                     { duration: box ? MS : 140, easing: EASE });
                 return;
             }
-            var r = el.getBoundingClientRect(), dx = (o.left - r.left) / s, dy = (o.top - r.top) / s;
+            var r = /** @type {DOMRect} */ (x.r), dx = (o.left - r.left) / s, dy = (o.top - r.top) / s;
             // [EN] ramki i rysunki rozciągają się od starego rozmiaru (daszek √ goni cyfry); znaki tylko jadą — bez rozmytych liter
             var sx = box && r.width > 0.5 ? o.width / r.width : 1;
             var sy = box && r.height > 0.5 ? o.height / r.height : 1;
             if (Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
             moved++;
             el.animate([
-                { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')', transformOrigin: '0 100%' },
-                { transform: 'none', transformOrigin: '0 100%' }
+                { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
+                { transform: 'none' }
             ], { duration: MS, easing: EASE });
         });
         // [EN] po dojechaniu: kursor i podpowiedź liczone jeszcze raz na spoczętym rysunku
