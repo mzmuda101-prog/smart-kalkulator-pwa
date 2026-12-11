@@ -84,13 +84,17 @@ function loadGt() {
     return { pdf: pdfLine ? pdfLine.slice(6).trim() : '', items };
 }
 
-const norm = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')
+const norm1 = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')
     .replace(/sqrt\(/g, '√(').replace(/cbrt\(/g, '∛(').replace(/\barc(sin|cos|tg|ctg)/g, 'arc$1').replace(/arctan/g, 'arctg')
     // nawias wokół jednego składnika nic nie zmienia: √(3)=√3, (n^2)=n^2, sin(x)=sinx, (-2)=-2
-    .replace(/(\((-?[a-z0-9πe]+(\^[a-z0-9]+)?!?)\))/gi, '$2');
+    .replace(/(?:)/, '');
+const norm = (/** @type {string} */ s) => { let a = norm1(s), b; do { b = a; a = a.replace(/(\((-?[a-z0-9πe]+(\^[a-z0-9]+)?!?)\))/gi, '$2'); } while (a !== b); return a; };
 /** Odczyt zgodny ze wzorcem: równoważny matematycznie, ten sam zapis albo łańcuch zaczynający się od wzorca („A = B = …”). */
 function matches(/** @type {string[]} */ alts, /** @type {string} */ got) {
     const g = norm(got);
+    // ogniwo łańcucha ze wzorca („K_1=K+K·p=K·(1+p)” → „K+K·p”) też jest dobrym odczytem; same liczby i nazwy nie
+    const links = alts.flatMap((a) => a.split(/=|≈|<|>|≤|≥/).map((x) => x.trim()).filter((x) => /[+\-*/^√∛'(]|lim/.test(x) && !/^[a-zA-Z](_\w+)?(\(\w*\))?$/.test(x)));
+    if (links.some((l) => norm(l) === g)) return true;
     return alts.some((a) => { const n = norm(a); return g === n || g.startsWith(n + '=') || g.startsWith(n + '≈') || (() => { try { return sameMath(a, got); } catch { return false; } })(); });
 }
 
