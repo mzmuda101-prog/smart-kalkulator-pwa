@@ -72,6 +72,32 @@ for (const [l, e] of [
     ['x ^ { 2 } \\geqslant 4', 'x^2≥4'],
 ]) { const r = latexToExpr(l); ok('relacja: ' + l, r.expr === e && !r.uncertain, r); }
 for (const l of ['= 0', 'x + = 3', 'x = y = 2', '2 x \\leq']) ok('relacja, śmieci: ' + l, !!latexToExpr(l).error, latexToExpr(l));
+// Łańcuchy z wykładu (pomiar bench:scanner-doc 2026-12-11: 18 wzorów „kilka znaków relacji”, 12 „obca zmienna w granicy”,
+// model czytał dobrze): jedno zadanie = pierwsze ogniwo-działanie po nazwie; same nazwy i podwójna nierówność — nadal błąd
+for (const [l, e] of [
+    ['K _ { 1 } = 1 0 0 0 0 0 0 \\cdot \\left( 1 + 0 . 0 6 \\right) = 1 0 6 0 0 0 0', '1000000*(1+0.06)'],
+    ['= 1 0 0 0 0 0 0 \\cdot \\left( 1 + \\frac { 0 . 0 6 } { 2 } \\right) ^ { 2 } = 1 0 6 0 9 0 0', '1000000*(1+0.06/2)^2'],
+    ['\\lim_{n\\to\\infty} b_{n}=\\lim_{n\\to\\infty}\\left(\\sqrt{n^{2}+9n}-\\sqrt{n^{2}+n}\\right)=\\left[\\infty-\\infty\\right]', 'lim n→∞ (sqrt(n^2+9n)-sqrt(n^2+n))'],
+    ['\\lim_{x\\to\\infty}\\frac{2x^{2}+x+3}{x^{2}+3x+5}=\\lim_{x\\to\\infty}\\frac{2+\\frac{1}{x}}{1}=2', 'lim x→∞ (2x^2+x+3)/(x^2+3x+5)'],
+    ['f ^ { \\prime } ( 4 ) = \\lim _ { t \\to 0 } \\frac { ( 4 + t ) ^ { 2 } - 1 6 } { t }', 'lim t→0 ((4+t)^2-16)/t'],
+    ['= \\frac { - 1 3 } { ( 3 n + 4 ) ( 3 n + 1 ) } < 0', '(-13)/((3n+4)(3n+1))'],
+    ['\\varphi = \\frac { 1 + \\sqrt { 5 } } { 2 } \\approx 1 , 6 1 8 0 3 3 9', '(1+sqrt(5))/2'],
+    ['\\lim_{x\\to0}\\frac{\\sin x}{x}=1', 'lim x→0 (sin x)/x'],
+    ['\\left( x ^ { 4 } \\right) ^ { \\prime } = 4 x ^ { 3 }', "(x^4)'"],
+    ['\\left( \\sin x \\right) ^ { \\prime } = \\cos x', "(sin x)'"],
+    ['a _ { n } = \\frac { n + 2 } { n + 1 }', 'a_n=(n+2)/(n+1)'],
+]) { const r = latexToExpr(l); ok('łańcuch: ' + l, r.expr === e && !r.uncertain, r); }
+// zgubione „lim” w pierwszym ogniwie, a dalsze je ma: nigdy cichy wynik bez granicy
+{ const r = latexToExpr('\\frac{n+5}{2n+3}=\\lim_{n\\to\\infty}\\frac{1+\\frac{5}{n}}{2+\\frac{3}{n}}'); ok('łańcuch bez lim → niepewny', r.uncertain === true, r); }
+// model powtarza głowę granicy (pomiar 2026-12-11, s.53 i s.57): nigdy pewny wynik
+for (const l of [
+    '\\sum _ { n \\to \\infty } \\ \\lim _ { n \\to \\infty } \\left( \\frac { n ^ { 2 } + 3 n + 2 } { n ^ { 2 } + n + 1 } \\right) ^ { n + 3 } [ 1 ^ { \\infty } ] = \\lim _ { n \\to \\infty } \\left( \\frac { n ^ { 2 } + 3 n + 3 } { n ^ { 2 } + n + 1 } \\right) ^ { n + 1 }',
+    '\\lim _ { x \\to \\infty } \\lim _ { x \\to \\infty } \\left( \\sqrt { x ^ { 2 } + 4 x } + x \\right) = \\lim _ { x \\to - \\infty } \\frac { 4 x } { \\sqrt { x ^ { 2 } + 4 x } - x }',
+]) { const r = latexToExpr(l); ok('podwójna głowa lim → niepewny: ' + l.slice(0, 40), !!r.error || r.uncertain === true, r); }
+{ const r = latexToExpr('\\lim_{n\\to\\infty}\\left(\\frac{2n+3}{2n+11}\\right)^{n}=\\left[1^{\\infty}\\right]=\\lim_{n\\to\\infty}\\left(1+\\frac{-8}{2n+11}\\right)^{n}');
+  ok('adnotacja [1^∞] znika', r.expr === 'lim n→∞ ((2n+3)/(2n+11))^n' && !r.uncertain, r); }
+{ const r = latexToExpr('\\big ( \\cos x + 5 ^ { x } - \\arcsin \\big ) ^ { \\prime } = - \\sin x'); ok('funkcja bez argumentu → niepewny', r.uncertain === true, r); }
+for (const l of ['x = y = 2', '0 \\leq \\frac{n}{2n+1} \\leq 1', 'K = L = M']) ok('łańcuch bez działania → błąd: ' + l, !!latexToExpr(l).error, latexToExpr(l));
 // Zgłoszenie 2026-12-01 (ekran laptopa, szersza ramka z nagłówkiem): zwykły tekst czytany litera po literze albo
 // zapętlenie dekodera („1000000000000000…”) to śmieć, nie wzór — odrzucenie pozwala workerowi przejść do kolejnej linii
 for (const l of [

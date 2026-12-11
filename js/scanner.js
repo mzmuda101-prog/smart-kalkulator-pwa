@@ -1485,6 +1485,7 @@
         if (!parse || !expr) return true;
         let body = String(expr).trim();
         body = body.replace(/\blim\s+[a-z]\s*→\s*-?(?:[\d.]+|∞)[+-]?\s+/g, '');
+        if (/^\(.*\)'$/.test(body)) body = body.slice(1, -2); // „(x^4)'” = pochodna całości (prim z wykładu): sprawdzamy środek
         const sm = /^Σ\(([a-z])=([^)]+)\.\.([^)]+)\)\s*(.*)$/.exec(body);
         if (sm) return isValidMathSyntax(sm[2]) && isValidMathSyntax(sm[3]) && (!sm[4].trim() || isValidMathSyntax(sm[4]));
         let out = '';
