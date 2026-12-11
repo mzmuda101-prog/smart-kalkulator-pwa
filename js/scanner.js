@@ -1306,19 +1306,7 @@
         // PDF: po wczytaniu słów (nagłówki „Obliczyć …” odsiewane), zdjęcie: po pierwszej klatce
         Promise.all([st.wordsReady, new Promise((r) => setTimeout(r, 0))]).then(() => {
             if (st.source !== src || st.readId !== token || st.hintGen !== gen) return;
-            const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
-            let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
-            if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
-            const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
-            st.hintBoxes = win.MATM0_FIMG.findAllFormulas(img)
-                .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
-                .map((/** @type {any} */ r) => ({ x: r.x / img.width, y: r.y / img.height, w: r.w / img.width, h: r.h / img.height }))
-                // w linii nagłówka (słowo ≥ 4 liter, np. „Obliczyć”, „Zestaw”) i nie wyższe niż ta linia = tekst, nie wzór
-                .filter((/** @type {any} */ r) => !(st.words || []).some(([, y0, , y1, t]) => {
-                    if (!t.split(/\s+/).some((w) => prose.test(w))) return false; // pdf.js daje całe linie albo ich kawałki
-                    const a = y0 / c.height, b = y1 / c.height, over = Math.min(b, r.y + r.h) - Math.max(a, r.y);
-                    return over >= 0.5 * r.h && r.h <= 1.6 * (b - a);
-                }));
+            st.hintBoxes = findHintBoxes(src);
             const cls = persist ? 'scanner-formula-hint is-persistent' : 'scanner-formula-hint';
             u.hints.replaceChildren(...st.hintBoxes.map(() => el('div', cls)));
             layout(u);
@@ -1329,6 +1317,22 @@
             const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             st.hintT = setTimeout(() => clearHints(u), still ? 1000 : 1300);
         });
+    }
+    /** Wzory na całym obrazie (podpowiedzi) w ułamkach obrazu: bez etykiet „(a)” i linii nagłówków z warstwy tekstu PDF-u. */
+    function findHintBoxes(/** @type {NonNullable<typeof st.source>} */ src) {
+        const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
+        let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
+        if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
+        const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
+        return win.MATM0_FIMG.findAllFormulas(img)
+            .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
+            .map((/** @type {any} */ r) => ({ x: r.x / img.width, y: r.y / img.height, w: r.w / img.width, h: r.h / img.height }))
+            // w linii nagłówka (słowo ≥ 4 liter, np. „Obliczyć”, „Zestaw”) i nie wyższe niż ta linia = tekst, nie wzór
+            .filter((/** @type {any} */ r) => !(st.words || []).some(([, y0, , y1, t]) => {
+                if (!t.split(/\s+/).some((w) => prose.test(w))) return false; // pdf.js daje całe linie albo ich kawałki
+                const a = y0 / c.height, b = y1 / c.height, over = Math.min(b, r.y + r.h) - Math.max(a, r.y);
+                return over >= 0.5 * r.h && r.h <= 1.6 * (b - a);
+            }));
     }
     function clearHints(/** @type {NonNullable<typeof ui>} */ u) { st.hintGen++; clearTimeout(st.hintT); st.hintBoxes = []; u.hints.replaceChildren(); }
 
@@ -1825,5 +1829,8 @@
         },
         _frame() { return { ...st.f }; },
         _view() { return { ...st.view }; },
+        /** Tylko do bench:scanner-doc: wzory na całej stronie (jak podpowiedzi) i ramka po stuknięciu w punkt (ułamki obrazu). */
+        async _formulas() { if (!st.source) return []; await st.wordsReady; return findHintBoxes(st.source); },
+        _detectAt(/** @type {number} */ fx, /** @type {number} */ fy) { return st.source ? detectFormulaAt(st.source.snapshot(), fx, fy) : null; },
     };
 })();
