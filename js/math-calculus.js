@@ -15,7 +15,7 @@
         div = K.div, isZero = K.isZero, isInt = K.isInt, eq = K.eq, toNum = K.toNum, powR = K.powR,
         gcd = K.gcd, sup = K.sup, fmt = K.fmt, NotSupported = K.NotSupported;
     var MAX_DEPTH = 7, MAX_EXPAND = 8;
-    var FN_SHOW = { tan: 'tg', cot: 'ctg', atan: 'arctg', asin: 'arcsin', acos: 'arccos', tanh: 'tgh' };
+    var FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js'); // [EN] nazwy i wartości funkcji — jedno źródło
     var _var = 'x'; // [EN] zmienna bieżącego zadania: układa wyrazy malejąco po jej potędze
 
     // ── Budowanie wyrażeń ────────────────────────────────────
@@ -252,7 +252,7 @@
             case 'fn':
                 if (a.f === 'lnabs') return 'ln|' + showInner(a.a) + '|';
                 if (a.f === 'logb') return 'log' + K.sub_(a.base.n.toString()) + '(' + showInner(a.a) + ')';
-                return (FN_SHOW[a.f] || a.f) + '(' + showInner(a.a) + ')';
+                return FNS.show(a.f) + '(' + showInner(a.a) + ')';
         }
         return '?';
     }
@@ -268,7 +268,7 @@
             return mark + (a.k === 'var' || a.k === 'num' || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
         }
         if (a.k === 'fn' && a.f !== 'lnabs' && isInt(e) && e.n > 0n) {
-            return (FN_SHOW[a.f] || a.f) + sup(e.n.toString()) + '(' + showInner(a.a) + ')';
+            return FNS.show(a.f) + sup(e.n.toString()) + '(' + showInner(a.a) + ')';
         }
         if (a.k === 'exp') return '(' + showAtom(a) + ')' + supFrac(e);
         if (a.k === 'var' && e.d === 2n && e.n > 2n) { // [EN] n^(3/2) → n√n, n^(5/2) → n²√n (nie zapis z klawiatury)
@@ -347,22 +347,9 @@
             case 'exp': return Math.pow(evalExpr(a.b, env), evalExpr(a.x, env));
             case 'fn':
                 var u = evalExpr(a.a, env);
-                switch (a.f) {
-                    case 'sin': return Math.sin(u);
-                    case 'cos': return Math.cos(u);
-                    case 'tan': return Math.tan(u);
-                    case 'cot': return 1 / Math.tan(u);
-                    case 'ln': return Math.log(u);
-                    case 'lnabs': return Math.log(Math.abs(u));
-                    case 'log': return Math.log10(u);
-                    case 'logb': return Math.log(u) / Math.log(toNum(a.base));
-                    case 'asin': return Math.asin(u);
-                    case 'acos': return Math.acos(u);
-                    case 'atan': return Math.atan(u);
-                    case 'sinh': return Math.sinh(u);
-                    case 'cosh': return Math.cosh(u);
-                    case 'tanh': return Math.tanh(u);
-                }
+                if (a.f === 'lnabs') return Math.log(Math.abs(u));
+                if (a.f === 'logb') return Math.log(u) / Math.log(toNum(a.base));
+                if (FNS.byId[a.f]) return FNS.byId[a.f].f(u);
         }
         return NaN;
     }
@@ -574,6 +561,9 @@
             case 'asin': return cPow(cSub(num(ONE), cPow(u, R(2))), R(-1, 2));
             case 'acos': return cNeg(cPow(cSub(num(ONE), cPow(u, R(2))), R(-1, 2)));
             case 'atan': return cPow(cAdd(num(ONE), cPow(u, R(2))), minus1);
+            case 'acot': return cNeg(cPow(cAdd(num(ONE), cPow(u, R(2))), minus1));
+            case 'sec': return cMul(cFn('sin', u), cPow(cFn('cos', u), R(-2))); // [EN] (1/cos)′ = sin/cos²
+            case 'csc': return cNeg(cMul(cFn('cos', u), cPow(cFn('sin', u), R(-2))));
             case 'sinh': return cFn('cosh', u);
             case 'cosh': return cFn('sinh', u);
             case 'tanh': return cPow(cFn('cosh', u), R(-2));
@@ -935,8 +925,7 @@
 
     // ── Polecenia ────────────────────────────────────────────
     // [EN] słowo spoza nazw funkcji („cząstkowa”, „druga” przed v1.08.05) to nie iloczyn liter — inaczej wychodził wynik z bzdurą (2a²ckostwxyz)
-    // shortcut: sinh/cosh/tanh poza listą — silnik pochodnych ich nie zna (tanh czytał jako tan·h); dopisać razem z regułami
-    var KNOWN_WORDS = /^(?:sin|cos|tg|tan|ctg|cot|sec|csc|cosec|arcsin|arccos|arctg|arctan|arcctg|asin|acos|atan|sinh|cosh|tanh|tgh|ln|log|exp|sqrt|abs|pi|dx|dt|du|dy)$/;
+    var KNOWN_WORDS = new RegExp('^(?:' + FNS.alt + '|sqrt|abs|pi|dx|dt|du|dy)$');
     function strayWord(src) {
         return (String(src).match(/[a-z]{3,}/g) || []).some(function (w) { return !KNOWN_WORDS.test(w); });
     }

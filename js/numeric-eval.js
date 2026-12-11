@@ -7,6 +7,11 @@
 (function () {
     'use strict';
 
+    // [EN] nazwy, aliasy i wartości funkcji elementarnych — jedno źródło (js/math-fns.js)
+    var FNS = (typeof window !== 'undefined' && /** @type {any} */ (window).MATM0_FNS) ||
+        (typeof self !== 'undefined' && /** @type {any} */ (self).MATM0_FNS) || require('./math-fns.js');
+    var FN_ALIAS_RE = new RegExp(FNS.alt, 'g');
+
     // Dokładne liczenie na DUŻYCH liczbach całkowitych (BigInt).
     function tryBigIntCalc(raw) {
         var s = String(raw == null ? '' : raw)
@@ -96,8 +101,9 @@
             .replace(/^y\s*=/i, '');
     }
 
-    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'asin', 'acos', 'atan', 'acot', 'sec', 'sinh', 'cosh', 'tanh', 'sqrt', 'floor', 'round', 'suma', 'mean',
-        'ceil', 'sin', 'cos', 'tan', 'cot', 'csc', 'abs', 'log', 'exp', 'sum', 'min', 'max', 'avg', 'ln'];
+    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'floor', 'round', 'suma', 'mean',
+        'ceil', 'abs', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
+        .sort(function (a, b) { return b.length - a.length; }); // [EN] najdłuższe najpierw: „sinh” przed „sin”
     function insertImplicitMultiplication(expr) {
         // [EN] nazwy funkcji chowamy przed regułą — inaczej „max(” = „ma·x·(”, „exp(” = „e·xp(”
         var saved = [];
@@ -113,14 +119,15 @@
         return expr.replace(/\uE000([\s\S])\uE001/g, function (_, c) { return saved[c.charCodeAt(0) - 65]; });
     }
 
-    function compileGraphExpression(raw) {
+    /** @param {string} raw @param {{ degrees?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
+    function compileGraphExpression(raw, opts) {
+        var degrees = !!(opts && opts.degrees);
         var expr = stripFunctionPrefix(raw).toLowerCase();
         expr = expr.replace(/π/g, 'pi').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
         // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), |x|, mod — przed mnożeniem domyślnym
-        expr = expr.replace(/arc(?:ctg|cot)/g, 'acot').replace(/cosec/g, 'csc').replace(/arc(sin|cos)/g, 'a$1').replace(/arc(?:tg|tan)/g, 'atan').replace(/ctg/g, 'cot').replace(/tg/g, 'tan')
-            .replace(/log_?(\d+(?:\.\d+)?)\(/g, 'logb($1;').replace(/mod/g, '#');
+        expr = expr.replace(/log_?(\d+(?:\.\d+)?)\(/g, 'logb($1;').replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
         // shortcut: |x| od lewej, bez zagnieżdżania („||a|−|b||” nie zadziała) — wtedy abs(…)
         while (/\|[^|]+\|/.test(expr)) expr = expr.replace(/\|([^|]+)\|/, 'abs($1)');
         expr = insertImplicitMultiplication(expr);
@@ -129,24 +136,9 @@
             x: true,
             pi: true,
             e: true,
-            sin: true,
-            cos: true,
-            tan: true,
-            asin: true,
-            acos: true,
-            atan: true,
-            sinh: true,
-            cosh: true,
-            tanh: true,
-            cot: true,
-            csc: true,
-            sec: true,
-            acot: true,
             sqrt: true,
             abs: true,
-            log: true,
-            ln: true,
-            exp: true,
+            asrad: true, // [EN] „sin(1 rad)”: smart-parser pisze sin(asrad(1)) — argument jest już w radianach
             floor: true,
             ceil: true,
             round: true,
@@ -154,6 +146,7 @@
             odchylenie: true, wariancja: true,
             sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true, mediana: true, median: true,
         };
+        FNS.list.forEach(function (F) { allowedNames[F.id] = true; });
 
         var names = expr.match(/[a-z]+/g) || [];
         for (var i = 0; i < names.length; i++) {
@@ -168,6 +161,10 @@
 
         var tokens = tokenizeExpression(expr);
         var pos = 0;
+        // [EN] Stopnie czy radiany rozstrzyga ARGUMENT funkcji, nie tekst: x, π albo e w środku → radiany
+        //      (sin(π/6), wykres sin(x)); same liczby, także przez √, nawiasy czy inne funkcje → stopnie
+        //      (sin(√900) = sin(30°)). radHint liczy użycia x/π/e w trakcie liczenia.
+        var radHint = 0;
 
         function tokenizeExpression(input) {
             var t = [];
@@ -270,12 +267,15 @@
             if (token.type === 'name') {
                 consume();
                 if (token.value === 'x') {
+                    radHint++;
                     return currentX;
                 }
                 if (token.value === 'pi') {
+                    radHint++;
                     return Math.PI;
                 }
                 if (token.value === 'e') {
+                    radHint++;
                     return Math.E;
                 }
                 // sin²x, sin^2(x): potęga przy nazwie funkcji dotyczy wyniku funkcji
@@ -287,13 +287,15 @@
                 }
                 if (peek() && peek().type === 'paren' && peek().value === '(') {
                     consume();
+                    var hintBefore = radHint;
+                    if (token.value === 'asrad') radHint++;
                     var args = [parseExpression()];
                     while (peek() && peek().type === 'sep') { consume(); args.push(parseExpression()); }
                     if (!peek() || peek().type !== 'paren' || peek().value !== ')') {
                         throw new Error('Brak nawiasu kończącego.');
                     }
                     consume();
-                    var fv = evaluateFunction(token.value, args);
+                    var fv = evaluateFunction(token.value, args, degrees && radHint === hintBefore);
                     return power === null ? fv : Math.pow(fv, power);
                 }
                 throw new Error('Funkcja ' + token.value + ' wymaga nawiasów.');
@@ -310,7 +312,7 @@
             throw new Error('Nieprawidłowe wyrażenie.');
         }
 
-        function evaluateFunction(name, args) {
+        function evaluateFunction(name, args, inDegrees) {
             var arg = args[0];
             switch (name) { // [EN] funkcje wieloargumentowe; reszta przyjmuje dokładnie jeden argument
                 case 'sum': case 'suma': return args.reduce(function (a, b) { return a + b; }, 0);
@@ -337,25 +339,15 @@
                     return Math.round(arg);
             }
             if (args.length !== 1) throw new Error('Funkcja ' + name + ' przyjmuje jeden argument.');
+            var F = FNS.byId[name];
+            if (F) {
+                if (inDegrees && F.kind === 'trig') return F.f(arg * Math.PI / 180);
+                return inDegrees && F.kind === 'arc' ? F.f(arg) * 180 / Math.PI : F.f(arg);
+            }
             switch (name) {
-                case 'sin': return Math.sin(arg);
-                case 'cos': return Math.cos(arg);
-                case 'tan': return Math.tan(arg);
-                case 'asin': return Math.asin(arg);
-                case 'acos': return Math.acos(arg);
-                case 'atan': return Math.atan(arg);
-                case 'sinh': return Math.sinh(arg);
-                case 'cosh': return Math.cosh(arg);
-                case 'tanh': return Math.tanh(arg);
-                case 'cot': return 1 / Math.tan(arg);
-                case 'csc': return 1 / Math.sin(arg);
-                case 'sec': return 1 / Math.cos(arg);
-                case 'acot': return Math.PI / 2 - Math.atan(arg); // [EN] arcctg ma wartości w (0, π)
+                case 'asrad': return arg;
                 case 'sqrt': return Math.sqrt(arg);
                 case 'abs': return Math.abs(arg);
-                case 'log': return Math.log10(arg);
-                case 'ln': return Math.log(arg);
-                case 'exp': return Math.exp(arg);
                 case 'floor': return Math.floor(arg);
                 case 'ceil': return Math.ceil(arg);
                 case 'round': return Math.round(arg);
@@ -364,16 +356,33 @@
         }
 
         var currentX = 0;
+        // [EN] całe wyrażenie to jedno arcsin/arccos/arctg/arcctg (może z minusem) — wynik jest kątem
+        //      shortcut: „2·arcsin(1/2)” czy „arcsin(1/2) + 10” zostają gołą liczbą; jednostki kąta przez QALG, gdy ktoś poprosi
+        var t0 = tokens[0] && tokens[0].type === 'operator' && tokens[0].value === '-' ? 1 : 0;
+        var topArc = !!(tokens[t0] && tokens[t0].type === 'name' && FNS.byId[tokens[t0].value] &&
+            FNS.byId[tokens[t0].value].kind === 'arc' && tokens[t0 + 1] && tokens[t0 + 1].value === '(' && closesAtEnd(t0 + 1));
+        function closesAtEnd(open) {
+            for (var i = open, depth = 0; i < tokens.length; i++) {
+                if (tokens[i].type !== 'paren') continue;
+                depth += tokens[i].value === '(' ? 1 : -1;
+                if (depth === 0) return i === tokens.length - 1;
+            }
+            return false;
+        }
 
-        return function (x) {
+        /** @type {((x: number) => number) & { angleDeg?: boolean }} */
+        var run = function (x) {
             currentX = x;
             pos = 0;
+            radHint = 0;
             var result = parseExpression();
             if (pos < tokens.length) {
                 throw new Error('Nieprawidłowe wyrażenie.');
             }
+            run.angleDeg = topArc && degrees && radHint === 0; // [EN] kąt w stopniach — parser dopisze „°” i postać z π
             return result;
         };
+        return run;
     }
 
     var API = {

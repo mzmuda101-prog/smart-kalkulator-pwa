@@ -8,6 +8,7 @@
 importScripts(
     'vendor/decimal.js',
     'money-decimal.js',
+    'math-fns.js',
     'numeric-eval.js',
     'data-tables.js',
     'format-pl.js',

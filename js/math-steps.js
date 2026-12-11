@@ -111,8 +111,9 @@
     }
 
     // ── Tokeny i parser ──────────────────────────────────────
-    var FN_RE = /^(?:arcsin|arccos|arctan|arctg|asin|acos|atan|sinh|cosh|tanh|tgh|sin|cos|tan|tg|ctg|cot|ln|log|exp)/;
-    var FN_NAMES = { arcsin: 'asin', arccos: 'acos', arctan: 'atan', arctg: 'atan', tg: 'tan', ctg: 'cot', tgh: 'tanh' };
+    // [EN] nazwy i aliasy funkcji z jednego źródła (js/math-fns.js): arcctg/arccot → acot, tg → tan…
+    var FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js');
+    var FN_RE = new RegExp('^(?:' + FNS.alt + ')');
 
     function tokenize(src, opts) {
         var out = [], i = 0, s = src, from = 0, st = 0;
@@ -137,7 +138,7 @@
             var lb = /^log_?(\d+)(?=\s*\()/.exec(s.slice(i));
             if (lb && +lb[1] >= 2) { out.push({ t: 'fn', v: 'logb', base: lb[1] }); i += lb[0].length; continue; }
             var name = FN_RE.exec(s.slice(i));
-            if (name) { out.push({ t: 'fn', v: FN_NAMES[name[0]] || name[0] }); i += name[0].length; continue; }
+            if (name) { out.push({ t: 'fn', v: FNS.id(name[0]) }); i += name[0].length; continue; }
             var pi = /^(?:pi(?![a-z])|π)/.exec(s.slice(i));
             if (pi) {
                 if (!opts.calculus) throw new NotSupported();
@@ -342,7 +343,7 @@
                 break;
             case 'fact': s = (n.a.k === 'num' || n.a.k === 'var' ? show(n.a, ctx) : '(' + show(n.a, ctx) + ')') + '!'; break;
             case 'fn': // [EN] log₂(2x − 1), log(x), ln(x) — w równaniach logarytmicznych
-                s = (n.f === 'logb' ? 'log' + sub_(n.base) : ({ tan: 'tg', cot: 'ctg', atan: 'arctg', asin: 'arcsin', acos: 'arccos', tanh: 'tgh' })[n.f] || n.f) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
+                s = (n.f === 'logb' ? 'log' + sub_(n.base) : FNS.show(n.f)) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
                 break;
         }
         return n.paren ? '(' + s + ')' : s;
@@ -573,14 +574,8 @@
                 for (var fni = 2; fni <= fnv; fni++) fnp *= fni;
                 return fnp;
             case 'fn': // [EN] sprawdzenie równań logarytmicznych (tylko liczbowo)
-                if (n.f === 'log') return Math.log10(evalNum(n.a, env));
                 if (n.f === 'logb') return Math.log(evalNum(n.a, env)) / Math.log(+n.base);
-                if (n.f === 'ln') return Math.log(evalNum(n.a, env));
-                if (n.f === 'exp') return Math.exp(evalNum(n.a, env));
-                if (n.f === 'cot') return 1 / Math.tan(evalNum(n.a, env));
-                if (n.f === 'asin' || n.f === 'acos' || n.f === 'atan') return Math[n.f](evalNum(n.a, env));
-                if (n.f === 'sin' || n.f === 'cos' || n.f === 'tan') return Math[n.f](evalNum(n.a, env)); // [EN] bezpiecznik podstawienia t
-                if (n.f === 'sinh' || n.f === 'cosh' || n.f === 'tanh') return Math[n.f](evalNum(n.a, env));
+                if (FNS.byId[n.f]) return FNS.byId[n.f].f(evalNum(n.a, env)); // [EN] każda funkcja z rejestru (radiany)
         }
         return NaN;
     }
@@ -4821,6 +4816,7 @@
     var _calculus = null; // [EN] js/math-calculus.js: pochodne i całki
     var _limits = null;   // [EN] js/math-limits.js: granice
     function run(raw) { // [EN] jawna komenda („rozwiąż …”); null = nie nasza
+        raw = FNS.joinSpaced(raw); // [EN] „arc tg x” z wykładu = arctg(x) — w granicach, pochodnych i całkach też
         var l = _limits && _limits.detect(raw);
         if (l) return memo('l:' + raw, function () { return _limits.run(l); });
         var c = _calculus && _calculus.detect(raw);

@@ -119,6 +119,7 @@ try {
   load('js/nf-engine.js');
   load('js/nf-bridge.js');
   load('js/money-decimal.js');
+  load('js/math-fns.js'); // [EN] nazwy funkcji dla wszystkich silników — parytet z index.html
   load('js/numeric-eval.js');
   load('js/data-tables.js');
   load('js/format-pl.js');

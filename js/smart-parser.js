@@ -17,6 +17,8 @@
 (function() {
     'use strict';
     var DATA = (typeof window !== 'undefined' && window.MATM0_DATA) || {};
+    // [EN] nazwy i aliasy funkcji elementarnych — jedno źródło (js/math-fns.js, ładowany przed parserem)
+    var _FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || (typeof self !== 'undefined' && self.MATM0_FNS) || require('./math-fns.js');
     function _qalg() { // [EN] lazy — quantity-algebra loads after smart-parser in index.html
         return (typeof window !== 'undefined' && window.MATM0_QALG) ||
             (typeof self !== 'undefined' && self.MATM0_QALG) || null;
@@ -212,7 +214,7 @@
         var N = _numeric();
         var e = String(res.expr || '').replace(/,(?=\d)/g, '.').replace(/×/g, '*').replace(/÷/g, '/')
             .replace(/−/g, '-').replace(/\s+/g, '');
-        var fn = e && N.compileGraphExpression ? N.compileGraphExpression(e) : null;
+        var fn = e && N.compileGraphExpression ? N.compileGraphExpression(e, { degrees: true }) : null;
         var v = fn ? fn(0) : NaN;
         return isFinite(v) ? v * (res.workFactor || 1) : res.valueInBase;
     }
@@ -2034,8 +2036,12 @@
                 var core = fn.replace(/d$/i, '');
                 return core + '(' + inner.trim().replace(/,/g, '.') + '*pi/180)';
             });
+        // [EN] Tu tylko JAWNE jednostki w argumencie (30°, 30 stopni, 1 rad). Domyślne stopnie (sin(30) = 0,5)
+        //      rozstrzyga kalkulator liczb przy samej funkcji (numeric-eval, opcja degrees) — tekstem nie da się
+        //      tego zrobić dobrze: sin(√900) czy arcsin(√2/2) wypadały wcześniej po cichu w radianach.
         raw = raw.replace(
-            /\b(arcsin|arccos|arctan|arctg|arcctg|arccot|asin|acos|atan|acot|sin|cos|tan|tg|ctg|cot|sec|csc|cosec)(\s*(?:\^\s*\d+|[²³]))?\s*\(\s*([^()]+?)\s*\)/gi,
+            new RegExp('\\b(' + _FNS.names.filter(function (n) { return _FNS.byId[_FNS.id(n)].kind === 'trig' || _FNS.byId[_FNS.id(n)].kind === 'arc'; }).join('|') +
+                ')(\\s*(?:\\^\\s*\\d+|[²³]))?\\s*\\(\\s*([^()]+?)\\s*\\)', 'gi'),
             function(match, fn, pw, inner) {
                 fn += pw || ''; // sin^2(30), cos²(60): potęga zostaje przy nazwie
                 var inv = /^a/i.test(fn);
@@ -2046,14 +2052,10 @@
                     var rad = deg + '*pi/180';
                     return inv ? '(' + fn + '(' + rad + ')*180/pi)' : fn + '(' + rad + ')';
                 }
-                // „sin(1 rad)” — jawne radiany: zdejmujemy dopisek
+                // „sin(1 rad)” — jawne radiany: asrad(…) mówi kalkulatorowi liczb „to już radiany”
                 var rm = inner.trim().match(/^(.+?)\s*(?:rad|radian[a-z]*)$/i);
-                if (rm) return fn + '(' + rm[1] + ')';
-                // Domyślnie STOPNIE, jak na szkolnym kalkulatorze: sin(30) = 0,5, asin(0,5) = 30.
-                // Radiany zostają, gdy w argumencie jest π/pi, x lub inna nazwa (sin(pi/2), wykres sin(x)).
-                if (/[a-zπ]/i.test(inner)) return match;
-                var num = inner.trim().replace(/(\d),(\d)/g, '$1.$2');
-                return inv ? '(' + fn + '(' + num + ')*180/pi)' : fn + '((' + num + ')*pi/180)';
+                if (rm) return fn + '(asrad(' + rm[1] + '))';
+                return match;
             });
         return raw;
     }
@@ -2065,7 +2067,8 @@
         // [PL] Rozróżnienie „kN” (kiloniuton) od „kn” (węzeł) zanim _plFold zmieni wielkość liter.
         raw = String(raw == null ? '' : raw).replace(/(^|[\d\s/(*])kN(?![A-Za-zÀ-ſ0-9])/g, '$1kiloniuton');
         raw = _plFold(raw);
-        raw = raw.replace(/−/g, '-');
+        raw = _FNS.joinSpaced(raw); // [EN] „arc tg(1)” z wykładu = arctg(1)
+        raw = raw.replace(/−/g, '-').replace(/[·∙⋅]/g, '×'); // [EN] kropka mnożenia z wyników kroków („2^x · ln(2)”) da się wkleić z powrotem
         raw = raw.replace(/([\d.,]+)\s+procent[a-z]*/gi, function(_, n) { return n + '%'; });
         raw = raw.replace(/\bpo[łl]owa\s+([\d.,]+)/gi,        '($1/2)');
         raw = raw.replace(/\bpó[łl]\s+([\d.,]+)/gi,           '($1/2)');
@@ -2614,7 +2617,7 @@
             if (!expr) return _dbgFail(opts, 'empty_expr');
             // [EN] wolna zmienna x (x² − 5, 2x + 1) nie ma wartości — kompilator wykresów liczył ją w x = 0 (0, −5, 6 przy pisaniu równania)
             if (/(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/i.test(expr)) return _dbgFail(opts, 'free_var', expr);
-            var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr) : null;
+            var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr, { degrees: true }) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
             var value = fn(0);
             if (!curRes.hasCurrency && unitResult.workFactor) value = value * unitResult.workFactor;
@@ -2666,8 +2669,15 @@
                 !(Number.isInteger(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER)) {
                 value = parseFloat(value.toPrecision(15));
             }
+            // [EN] arcsin(1/2) = 30° — kąt w stopniach dostaje „°” i pod spodem ten sam kąt w radianach (π/6 rad)
+            var angleExplain = null;
+            if (fn.angleDeg && !curRes.hasCurrency && !unit) {
+                unit = '°';
+                var _rad = value * Math.PI / 180, _piT = _FNS.piText(_rad);
+                angleExplain = { title: 'Kąt', textRows: [['W radianach', (_piT ? _piT : '≈ ' + _formatLocaleNumber(_rad, 4)) + ' rad']] };
+            }
             if (unit) unit = _inflectDisplayUnit(value, unit);
-            var valKind = curRes.hasCurrency ? 'money' : (unitResult.cat ? (unitResult.cat === 'time' ? 'duration' : 'physical') : 'number');
+            var valKind = curRes.hasCurrency ? 'money' : (unitResult.cat || angleExplain ? (unitResult.cat === 'time' ? 'duration' : 'physical') : 'number');
             if (curCancels) { unit = null; valKind = 'number'; }   // kwoty się skróciły → goła liczba
             var _timeDu = (opts.defaultUnits || {}).time;
             var readableTime = null;
@@ -2690,7 +2700,7 @@
                 value: value, unit: unit, text: readableTime, kind: valKind,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
                 explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat)
-                    || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat),
+                    || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat) || angleExplain,
             };
         } catch (err) {
             return _dbgFail(opts, 'parse_error', err && err.message);

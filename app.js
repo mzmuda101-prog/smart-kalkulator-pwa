@@ -3291,7 +3291,7 @@
             'cot','csc','sqrt','abs','log','ln','exp','floor','ceil','round','pi','e','x',
             'sum','suma','min','max','avg','mean','mediana','median','odchylenie','wariancja',
             'sind','cosd','tand','asind','acosd','atand',
-            'tg','ctg','arcsin','arccos','arctg','arctan','arcctg','acot','sec','cosec','mod'];
+            'mod'].concat((window.MATM0_FNS || { names: [] }).names); // [EN] nazwy funkcji z jednego źródła (js/math-fns.js)
         var _CALC_KEYWORDS = [
             // łączniki i przyimki, na których stoi składnia PL/EN
             'na','do','w','we','z','ze','od','za','i','oraz','a','to','in','of','at','on','off','per',
@@ -18465,6 +18465,13 @@
                 { expr: 'sin(29°60′)', value: 0.5, tol: 1e-12 },  // klawisz ′: minuty kątowe (30°30′ = 30,5°)
                 { expr: 'tg(44°59′60″)', value: 1, tol: 1e-12 },
                 { expr: 'cosec(30)', value: 2, tol: 1e-9 },     // csc/cosec też w stopniach (wcześniej csc(30) w radianach)
+                // etap D1 (wykład, 2026-12-11): stopnie rozstrzyga argument funkcji, nie tekst — √ i nawiasy w środku to dalej stopnie
+                { expr: 'arcsin(√2/2)', value: 45, tol: 1e-9 },  // wcześniej 0,785 (radiany) — klasa „nawias/√ w argumencie”
+                { expr: 'sin(√900)', value: 0.5, tol: 1e-12 },
+                { expr: 'sin(arcsin(0,5))', value: 0.5, tol: 1e-12 },
+                { expr: 'sin(1 rad)', value: Math.sin(1), tol: 1e-12 }, // jawne radiany zostają radianami
+                { expr: 'arc tg(1)', value: 45, tol: 1e-9 },     // zapis z wykładu (ze spacją); wcześniej 0,01745
+                { expr: 'pochodna arcctg(x) w punkcie 1', value: -0.5, tol: 1e-12 }, // wcześniej „−acr/sin²(x)”
                 { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
                 { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },
                 { expr: 'delta x^2-4x+3', value: 4 },
