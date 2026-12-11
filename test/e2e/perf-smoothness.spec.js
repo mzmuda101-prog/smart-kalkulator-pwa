@@ -81,7 +81,8 @@ test('Kroki: po zamknięciu treść zostaje do końca zjazdu; potem ściąga alb
 // Długi wynik (zmniejszony font, potem 2 linie): każde stuknięcie zmienia font wyniku najwyżej RAZ i w tym samym zadaniu,
 // a dopasowanie po animacji niczego już nie poprawia. Atakuje klasę „fit zależny od samego siebie”: dostępna szerokość
 // liczona przy starym foncie (padding w em) dawała drugi, inny font ~430 ms później — drugi pełny układ toczących się
-// cyfr i drgnięcie pod koniec toczenia. Do tego: zero odczytów wysokości ekranika i szerokości okna przy pisaniu.
+// cyfr i drgnięcie pod koniec toczenia. Do tego: zero odczytów wysokości ekranika i szerokości okna przy pisaniu,
+// a łamanie na 2 linie (klasa calc-result-wrap zmienia tylko pion) nie mierzy od nowa szerokości wiersza wyniku.
 test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i bez odczytów geometrii', async ({ page }) => {
   await boot(page);
   await page.locator('#calcExpr').fill('123456789012345×3456');
@@ -92,8 +93,12 @@ test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i
     let last = r.style.fontSize;
     new MutationObserver(() => { if (r.style.fontSize !== last) { last = r.style.fontSize; window.__fs.push({ fs: last, t: performance.now() }); } })
       .observe(r, { attributes: true, attributeFilter: ['style'] });
-    window.__geo = 0;
+    window.__geo = 0; window.__rowW = 0;
+    Error.stackTraceLimit = 60; // liveEval leży głęboko pod pomiarem
     const d = document.querySelector('.calc-display');
+    const cw = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
+    // tylko synchroniczna ścieżka stuknięcia (liveEval); mgła scroll-fade i fit po animacji mierzą w osobnych zadaniach
+    Object.defineProperty(document.querySelector('.calc-result-row'), 'clientWidth', { get() { if (/liveEval/.test(new Error().stack)) window.__rowW++; return cw.get.call(this); } });
     const ch = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
     Object.defineProperty(d, 'clientHeight', { get() { window.__geo++; return ch.get.call(this); } });
     const iw = Object.getOwnPropertyDescriptor(window, 'innerWidth') || Object.getOwnPropertyDescriptor(Window.prototype, 'innerWidth');
@@ -117,4 +122,5 @@ test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i
   expect(lines[lines.length - 1]).toBe(true); // …i kończymy na dwóch
   // przejście 1→2 linie zmienia układ ekranika (onResize/ResizeObserver może raz zmierzyć) — reszta stuknięć bez odczytów
   expect(await page.evaluate(() => window.__geo)).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => window.__rowW), 'pomiar szerokości wiersza wyniku w stuknięciu').toBe(0);
 });

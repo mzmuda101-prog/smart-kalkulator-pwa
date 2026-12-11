@@ -3756,10 +3756,21 @@
 
         function autoGrowExpr() { fitCalcDisplay(); } // alias — starsze wywołania
 
+        // [EN] Padding ekranika z pamięci: zależy od klas, zmiennych ustawianych w JS i rozmiaru (ResizeObserver ekranika zeruje).
+        //      getComputedStyle tuż po zapisie fontu/klasy przeliczał styl ~11× przy łamaniu wyniku na 2 linie.
+        var _calcDispPadKey = '', _calcDispPad = 0;
         function _calcDisplayPad(display) {
             if (!display) return 0;
-            var cs = getComputedStyle(display);
-            return (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+            var card = display.closest('.card');
+            var key = (document.body ? document.body.className : '') + '|' + display.className + '|' +
+                display.style.getPropertyValue('--calc-display-pad-bottom') + '|' +
+                (card ? card.className + '|' + card.style.getPropertyValue('--calc-display-pad-y') : '');
+            if (key !== _calcDispPadKey) {
+                var cs = getComputedStyle(display);
+                _calcDispPad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+                _calcDispPadKey = key;
+            }
+            return _calcDispPad;
         }
         function _calcIsEmpty() {
             return !calcExpr || !calcExpr.value;
@@ -3771,7 +3782,7 @@
         function _calcDisplayClientH(display) {
             if (typeof ResizeObserver !== 'function') return display.clientHeight;
             if (_calcDispHEl !== display) {
-                if (!_calcDispHObs) _calcDispHObs = new ResizeObserver(function() { _calcDispH = -1; });
+                if (!_calcDispHObs) _calcDispHObs = new ResizeObserver(function() { _calcDispH = -1; _calcDispPadKey = ''; });
                 if (_calcDispHEl) _calcDispHObs.unobserve(_calcDispHEl);
                 _calcDispHEl = display;
                 _calcDispH = -1;
@@ -3822,10 +3833,8 @@
         }
         // [EN] Stable row height when JS fitted inline font — avoids reserve yo-yo during CSS transition
         function _calcResultStableLinePx(fsPx) {
-            if (calcResult && (_calcResultWrapLines || 1) > 1) {
-                var lh = parseFloat(getComputedStyle(calcResult).lineHeight);
-                if (isFinite(lh) && lh > 2) return Math.ceil(lh);
-            }
+            // [EN] W 2 liniach line-height = var(--calc-result-wrap-lh) × font, a zmienna to _wrapResultLineMul() —
+            //      liczymy wprost zamiast getComputedStyle (przeliczenie stylu po każdym zapisie fontu).
             var fs = fsPx;
             if (!isFinite(fs) || fs <= 0) {
                 if (!calcResult) return 44;
@@ -3881,11 +3890,8 @@
             }
             var t = getCalcLayoutTune();
             var df = _displayFontTune();
-            var card = display.closest('.card');
-            if ((lines > 1) !== wasWrap) {
-                display.classList.toggle('calc-result-wrap', lines > 1);
-                if (card) card.classList.toggle('calc-result-wrap', lines > 1);
-            }
+            // [EN] Klasa tylko na ekraniku: kopia na .card nie miała żadnej reguły, a przeliczała styl całej karty z klawiaturą.
+            if ((lines > 1) !== wasWrap) display.classList.toggle('calc-result-wrap', lines > 1);
             if (lines > 1 && calcResult) {
                 var padBottom = t.resultWrapPadBottom != null ? t.resultWrapPadBottom : 6;
                 var wrapExprRem = df.resultWrapExprRem != null ? df.resultWrapExprRem : 1.05;
@@ -4141,7 +4147,8 @@
             var disp = calcResult && calcResult.closest('.calc-display');
             // [EN] Zero layout-triggering reads (no innerWidth/innerHeight); ResizeObserver on row handles any size change
             var key = (document.body ? document.body.className : '') + '|' +
-                (disp ? disp.className : '') + '|' +
+                // [EN] bez calc-result-wrap: zmienia tylko pion — inaczej łamanie na 2 linie liczyło szerokość od nowa (wymuszony układ)
+                (disp ? (' ' + disp.className + ' ').replace(' calc-result-wrap ', ' ') : '') + '|' +
                 (calcApprox ? (calcApprox.hidden ? '0' : '1:' + calcApprox.style.fontSize) : '') + '|' +
                 (calcExplainTip ? (calcExplainTip.hidden ? '0' : '1:' + calcExplainTip.textContent) : '');
             var kids = row.children, nKids = +kids.length || 0;
@@ -4987,13 +4994,16 @@
             _scheduleResultFinalize(fitRow, fitFlat, floorPx, basePx);
             if (_calcResultWrapLines !== prevLines) {
                 _clearWrapStableFont();
-                fitCalcLayout();
+                // [EN] W klatce, przed malowaniem: w środku stuknięcia odczyt wysokości panelu wymuszał drugi pełny układ
+                //      (po nim dopasowanie wyrażenia znów brudzi styl); w rAF zastępuje układ, który klatka i tak robi.
+                if (!_wrapLayoutRaf) _wrapLayoutRaf = requestAnimationFrame(function() { _wrapLayoutRaf = 0; fitCalcLayout(); });
             }
             var dispFit = calcResult.closest('.calc-display');
             if (dispFit) _syncResultRowStable(dispFit);
             _calcFitTargetKey = String(_calcResultTargetDisplay ?? flatSrc) + '|' + (_calcResultWrapLines || 1);
         }
         // [EN] Sync result + expr — jeden przebieg fit na żywo DOM.
+        var _wrapLayoutRaf = 0;
         function fitCalcDisplay() {
             fitCalcResultSize();
             var display = calcExpr && calcExpr.closest('.calc-display');
