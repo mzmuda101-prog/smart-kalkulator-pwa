@@ -330,6 +330,11 @@
                 break;
             case 'div': s = n.colon ? show(n.a, ctx) + ' : ' + show(n.b, ctx) : show(n.a, ctx) + '/' + show(n.b, ctx); break;
             case 'pow':
+                if (n.b.k === 'num' && n.b.v.n === 1n && n.b.v.d >= 2n && n.b.v.d <= 4n) { // [EN] u^(1/3) → ∛u, jak na kartce
+                    var ra = Object.assign({}, n.a, { paren: false }), rs = show(ra, ctx);
+                    s = ['', '', '√', '∛', '∜'][Number(n.b.v.d)] + (ra.k === 'var' || ra.k === 'num' && isInt(ra.v) && ra.v.n >= 0n ? rs : '(' + rs + ')');
+                    break;
+                }
                 s = n.b.k === 'num' && isInt(n.b.v) && n.b.v.n >= 0n
                     ? showFactor(n.a, ctx) + sup(n.b.v.n.toString())
                     : showFactor(n.a, ctx) + '^' + show(n.b, ctx);
@@ -1072,11 +1077,13 @@
         if (!n || typeof n !== 'object') return out;
         if (n.k === 'div' && hasVars(n.b)) out.push({ kind: 'den', w: n.b });
         if (n.k === 'sqrt' && hasVars(n.a)) out.push({ kind: 'rad', w: n.a });
-        if (n.k === 'fn' && hasVars(n.a)) {
-            if (n.f === 'ln' || n.f === 'log' || n.f === 'logb') out.push({ kind: 'log', w: n.a });
-            else if (n.f === 'tan' || n.f === 'cot') out.push({ kind: n.f, w: n.a });
-            else if (n.f === 'asin' || n.f === 'acos') out.push({ kind: 'arc', w: n.a, f: n.f });
-            else if (n.f !== 'sin' && n.f !== 'cos' && n.f !== 'atan') throw new NotSupported(); // shortcut: inne funkcje później
+        if (n.k === 'fn' && hasVars(n.a)) { // [EN] warunek bierze się z rejestru (dom), nie z listy nazw
+            var F = n.f === 'logb' ? { dom: 'pos' } : FNS.byId[n.f];
+            if (!F) throw new NotSupported();
+            if (F.dom === 'pos') out.push({ kind: 'log', w: n.a });
+            else if (F.dom === 'unit') out.push({ kind: 'arc', w: n.a, f: n.f });
+            else if (F.dom === 'cos≠0' || F.dom === 'sin≠0') out.push({ kind: 'trig', zero: F.dom.slice(0, 3), w: n.a, f: n.f });
+            else if (F.dom !== 'R') throw new NotSupported();
         }
         if (n.k === 'pow' && hasVars(n.a) && !(n.b.k === 'num' && isInt(n.b.v) && n.b.v.n > 0n)) throw new NotSupported();
         if (n.k === 'pow' && hasVars(n.b) && hasVars(n.a)) throw new NotSupported();
@@ -1112,15 +1119,15 @@
         if (!v) throw new NotSupported();
         var conds = domainConds(ast, []), steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], pts = [], seen = {};
         var zero = { k: 'num', v: ZERO };
-        var trig = conds.filter(function (c) { return c.kind === 'tan' || c.kind === 'cot'; });
+        var trig = conds.filter(function (c) { return c.kind === 'trig'; });
         if (trig.length) { // [EN] tg(px), ctg(px): nieskończenie wiele wykluczonych punktów — tylko gdy to jedyny warunek
-            var keys = trig.map(function (c) { return c.kind + show(c.w, {}); }).filter(function (x, i, all) { return all.indexOf(x) === i; });
+            var keys = trig.map(function (c) { return c.zero + show(c.w, {}); }).filter(function (x, i, all) { return all.indexOf(x) === i; });
             if (keys.length !== 1 || trig.length !== conds.length) throw new NotSupported(); // shortcut: tg razem z ułamkiem/pierwiastkiem później
             var c0 = trig[0], L = linArg(c0.w);
             if (!L || !isZero(evalExact(c0.w, envOf(L.v, ZERO)))) throw new NotSupported(); // shortcut: tylko tg(px) bez przesunięcia
-            var isT = c0.kind === 'tan', u = plain(c0.w, ctx), base = isT ? R(1n, 2n) : ZERO, ap = L.p.n < 0n ? neg(L.p) : L.p;
+            var isT = c0.zero === 'cos', u = plain(c0.w, ctx), base = isT ? R(1n, 2n) : ZERO, ap = L.p.n < 0n ? neg(L.p) : L.p;
             var f = { b: div(base, L.p), k: div(ONE, ap) }, ser = seriesText(v, f).replace(/^[a-z] = /, '');
-            steps.push({ label: isT ? 'Cosinus w mianowniku tangensa nie może być zerem' : 'Sinus w mianowniku cotangensa nie może być zerem',
+            steps.push({ label: (isT ? 'Cosinus' : 'Sinus') + ' w mianowniku ' + { tan: 'tangensa', cot: 'cotangensa', sec: 'secansa', csc: 'cosecansa' }[c0.f] + ' nie może być zerem',
                 math: (isT ? 'cos(' : 'sin(') + u + ') ≠ 0\n' + u + ' ≠ ' + (isT ? 'π/2 + kπ' : 'kπ') + (u === v ? '' : '\n' + v + ' ≠ ' + ser) + ', k ∈ ℤ', formula: { id: 'dziedzina' } });
             [0.3, 1.1, 2.6].forEach(function (x) { if (!isFinite(evalNum(ast, envOf(v, x)))) throw new NotSupported(); }); // [EN] bezpiecznik
             for (var kk = -2; kk <= 2; kk++) { var bad = (toNum(f.b) + toNum(f.k) * kk) * Math.PI; if (Math.abs(evalNum(ast, envOf(v, bad))) < 1e6) throw new NotSupported(); }
@@ -1149,7 +1156,7 @@
                 steps.push({ label: c.kind === 'rad' ? 'Pod pierwiastkiem liczba nieujemna' : 'Liczba logarytmowana musi być dodatnia', math: w + ' ' + rel + ' 0\n' + ans, formula: { id: 'dziedzina' } });
             }
         });
-        if (!conds.length) steps.push({ label: 'Nie ma ułamka, pierwiastka ani logarytmu', math: 'D = ℝ', formula: { id: 'dziedzina' } });
+        if (!conds.length) steps.push({ label: hasKind(ast, 'fn') ? 'Funkcje ze wzoru są określone dla każdej liczby' : 'Nie ma ułamka, pierwiastka ani logarytmu', math: 'D = ℝ', formula: { id: 'dziedzina' } });
         var text = domSet(function (x) { return isFinite(evalNum(ast, envOf(v, x))); }, pts);
         if (conds.length > 1) steps.push({ label: 'Biorę część wspólną warunków', math: 'D = ' + text, formula: { id: 'dziedzina' } });
         steps.push({ label: 'Odpowiedź', math: 'D = ' + text });
@@ -1242,13 +1249,64 @@
         return done('Złożenie funkcji', head + ' = ' + show(res, ctx), null, steps);
     }
     // [EN] funkcja odwrotna do (ax + b)/(cx + d): y = f(x), wyznaczam x, zamieniam x i y
+    // [EN] y − c, y/k bez zbędnych zapisów: (y − 3)/2, 2(y − 1), −y
+    function addConst(n, c) { return isZero(c) ? n : { k: c.n > 0n ? 'add' : 'sub', a: n, b: { k: 'num', v: c.n > 0n ? c : neg(c) } }; }
+    function scaleBy(n, s) {
+        if (eq(s, ONE)) return n;
+        if (s.n < 0n && n.k === 'sub') { n = { k: 'sub', a: n.b, b: n.a }; s = neg(s); } // [EN] (y − 3)/(−2) → (3 − y)/2
+        var inner = Object.assign({}, n, { paren: n.k === 'add' || n.k === 'sub' || n.k === 'neg' }), a = s.n < 0n ? neg(s) : s, out;
+        if (eq(a, ONE)) out = inner;
+        else if (a.n === 1n) out = { k: 'div', a: inner, b: { k: 'num', v: R(a.d) } };
+        else if (isInt(a)) out = { k: 'mul', a: { k: 'num', v: a }, b: inner, implicit: true };
+        else out = { k: 'div', a: { k: 'mul', a: { k: 'num', v: R(a.n) }, b: inner, implicit: true }, b: { k: 'num', v: R(a.d) } };
+        return s.n < 0n ? { k: 'neg', a: Object.assign({}, out, { paren: out.k === 'add' || out.k === 'sub' }) } : out; // [EN] −(y − 3)/2
+    }
+    /* [EN] odwrotna do k·g(px + q) + c, gdzie g to warstwa z rejestru: zdejmuję liczby, dzielę, stosuję g⁻¹, wyznaczam x.
+       Dziedzina f⁻¹ = ZW f. Funkcja nieróżnowartościowa: kontrprzykład z rejestru (same), a gdy rejestr zna
+       przedział (invOn, np. ⟨−π/2, π/2⟩ dla sin), odwrotna po zawężeniu. */
+    function inverseByLayer(ast, A, Ly, ctx, steps) {
+        var Lu = linArg(Ly.u), q = evalExact(Ly.u, { x: ZERO }), p = Lu.p, I = Ly.ran && ivMap(Ly.ran, A.k, A.c);
+        var gT = plain(A.g, ctx), uT = plain(Ly.u, ctx), xOf = function (u) { return epMul(div(ONE, p), epAdd(u, neg(q))); }; // [EN] x = (u − q)/p
+        var NONE = 'Brak funkcji odwrotnej na ℝ', Ix = null, full = !!I && !I.lo && !I.hi;
+        if (!Ly.mono) {
+            if (!Ly.same) throw new NotSupported();
+            var x1 = xOf(Ly.same[0]), x2 = xOf(Ly.same[1]), y1 = evalNum(ast, { x: epNum(x1) }), yT = Math.abs(y1 - Math.round(y1)) < 1e-9 ? ' = ' + fmt(R(BigInt(Math.round(y1))), ctx) : '';
+            if (!near(y1, evalNum(ast, { x: epNum(x2) }))) throw new NotSupported(); // [EN] bezpiecznik
+            steps.push({ label: 'Funkcja nie jest różnowartościowa', math: 'f(' + epText(x1, ctx) + ') = f(' + epText(x2, ctx) + ')' + yT + '\ndwa różne x dają ten sam wynik', formula: { id: 'funkcja-odwrotna' } });
+            if (!Ly.invOn || !Ly.inv) { steps.push({ label: 'Odpowiedź', math: NONE }); return done('Funkcja odwrotna', NONE, null, steps); }
+            Ix = ivMap(Ly.invOn, div(ONE, p), div(neg(q), p));
+            steps.push({ label: 'Zawężam dziedzinę do przedziału, w którym funkcja jest monotoniczna', math: (uT === 'x' ? '' : ivIneq(Ly.invOn, uT) + '\n') + 'x ∈ ' + ivText(Ix), formula: { id: 'funkcja-odwrotna' } });
+        }
+        if (!Ly.inv || !I) throw new NotSupported();
+        steps.push({ label: 'Zapisuję y = f(x)', math: 'y = ' + show(ast, ctx), formula: { id: 'funkcja-odwrotna' } });
+        var kg = coefText(A.k, ctx) + gT, rhs = addConst({ k: 'var', v: 'y' }, neg(A.c));
+        if (!isZero(A.c)) steps.push({ label: 'Przenoszę liczby na drugą stronę', math: kg + ' = ' + show(rhs, ctx), formula: { id: 'przenoszenie' } });
+        if (!eq(A.k, ONE)) { rhs = scaleBy(rhs, div(ONE, A.k)); steps.push({ label: 'Dzielę obie strony przez ' + fmt(A.k, ctx), math: gT + ' = ' + show(rhs, ctx), formula: { id: 'obie-strony' } }); }
+        rhs = Ly.inv(Object.assign({}, rhs, { paren: false }));
+        var gOfX = Object.assign({}, A.g); gOfX[Ly.slot] = { k: 'var', v: 'x' }; // [EN] nazwa warstwy: „do 2^x”, nie „do 2^(x − 1)”
+        steps.push({ label: 'Stosuję funkcję odwrotną do ' + plain(gOfX, ctx), math: uT + ' = ' + show(rhs, ctx), formula: { id: 'funkcja-odwrotna' } });
+        if (uT !== 'x') { rhs = scaleBy(addConst(Object.assign({}, rhs, { paren: false }), neg(q)), div(ONE, p)); steps.push({ label: 'Wyznaczam x', math: 'x = ' + show(rhs, ctx), formula: { id: 'obie-strony' } }); }
+        var invX = substV(rhs, 'y', { k: 'var', v: 'x' }), invT = show(Object.assign({}, invX, { paren: false }), ctx);
+        steps.push({ label: 'Zamieniam x i y', math: 'f⁻¹(x) = ' + invT, formula: { id: 'funkcja-odwrotna' } });
+        steps.push({ label: 'Dziedzina f⁻¹ to zbiór wartości f', math: ivIneq(Ly.ran, gT) + (full || eq(A.k, ONE) && isZero(A.c) ? '' : '\n' + ivIneq(I, show(ast, ctx))) + '\nD(f⁻¹) = ZW(f) = ' + ivText(I), formula: { id: 'funkcja-odwrotna' } });
+        ivSamples(I).forEach(function (t) { // [EN] bezpiecznik: f(f⁻¹(t)) = t, a f⁻¹(t) w zawężonej dziedzinie
+            var y = evalNum(invX, { x: t });
+            if (!isFinite(y) || !near(evalNum(ast, { x: y }), t) || Ix && !ivHas(Ix, y)) throw new NotSupported();
+        });
+        var ans = 'f⁻¹(x) = ' + invT + (full ? '' : ', ' + ivIneq(I, 'x'));
+        if (Ix) ans = NONE + '; na ' + ivText(Ix) + ': ' + ans;
+        steps.push({ label: 'Odpowiedź', math: ans.replace(/; /, '\n') });
+        return done('Funkcja odwrotna', ans, null, steps);
+    }
     function solveInverse(src) {
-        var ast = parseTokens(tokenize(stripF(src), {})), ctx = { dec: hasDecimal(ast) };
+        var ast = parseTokens(tokenize(stripF(src), /(?:^|[^a-z])e(?![a-z])/.test(stripF(src)) ? { econst: true } : {})), ctx = { dec: hasDecimal(ast) };
         var steps = [{ label: 'Funkcja', math: 'f(x) = ' + show(ast, ctx) }], NONE = 'Brak funkcji odwrotnej';
         var noInv = function (label, math, onR) { var t = NONE + (onR ? ' na ℝ' : ''); steps.push({ label: label, math: math, formula: { id: 'funkcja-odwrotna' } }); steps.push({ label: 'Odpowiedź', math: t }); return done('Funkcja odwrotna', t, null, steps); };
         var fv = firstVar(ast);
         if (!fv) return noInv('Funkcja jest stała', 'f(x) = ' + show(ast, ctx) + ' dla każdego x\nkażdy x daje ten sam wynik');
         if (fv !== 'x') throw new NotSupported();
+        var A = affineParts(ast), Ly = A && layer(A.g);
+        if (Ly && linArg(Ly.u) && (Ly.ran || !Ly.mono && Ly.same)) return inverseByLayer(ast, A, Ly, ctx, steps);
         var tq = null;
         try { tq = collect(termsOf(ast)); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
         if (tq && varsOf(tq).length === 1 && coefs(tq, 'x').length === 3 && tq.every(function (q) { return Object.keys(q.e).every(function (k) { return q.e[k] > 0; }); })) {
@@ -1290,29 +1348,91 @@
     }
 
     // ── Zbiór wartości (etap B): parabola z wierzchołka, k·g(u) + c dla g = sin, cos, tg, √, |…|, eˣ ──
+    // [EN] koniec przedziału: ułamek albo {r, p} = r + p·π (ZW arcusów: ⟨−π/2, π/2⟩, 2·arctg x + 1 < π + 1)
+    function epMk(r, p) { return isZero(p) ? r : { r: r, p: p }; }
+    function epParts(x) { return x.p ? x : { r: x, p: ZERO }; }
+    function epOf(t) { // [EN] tekst z rejestru („-pi/2”, „1”, null) → koniec
+        if (t === null) return null;
+        var m = /^(-?)(\d*)(pi)?(?:\/(\d+))?$/.exec(t), q = R((m[1] ? -1n : 1n) * BigInt(m[2] || '1'), BigInt(m[4] || '1'));
+        return m[3] ? { r: ZERO, p: q } : q;
+    }
+    function epAdd(x, c) { var e = epParts(x); return epMk(add(e.r, c), e.p); }
+    function epMul(k, x) { var e = epParts(x); return epMk(mul(k, e.r), mul(k, e.p)); }
+    function epNum(x) { var e = epParts(x); return toNum(e.r) + toNum(e.p) * Math.PI; }
+    function epEq(a, b) { var A = epParts(a), B = epParts(b); return eq(A.r, B.r) && eq(A.p, B.p); }
+    function piTerm(p) { var a = p.n < 0n ? -p.n : p.n; return (p.n < 0n ? '−' : '') + (a === 1n ? '' : a.toString()) + 'π' + (p.d === 1n ? '' : '/' + p.d); }
+    function epText(x, ctx) { // [EN] π/2 + 1, 1 − π/2, −π
+        var e = epParts(x);
+        if (isZero(e.p)) return fmt(e.r, ctx || {});
+        if (isZero(e.r)) return piTerm(e.p);
+        return e.p.n > 0n ? piTerm(e.p) + (e.r.n < 0n ? ' − ' : ' + ') + fmtAbs(e.r, ctx || {}) : fmt(e.r, ctx || {}) + ' − ' + piTerm(neg(e.p));
+    }
     function ivText(I) { // [EN] {lo, loC, hi, hiC} → ⟨−2, 4⟩, (0, +∞), ℝ
         if (!I.lo && !I.hi) return 'ℝ';
-        if (I.lo && I.hi && eq(I.lo, I.hi)) return '{' + fmt(I.lo, {}) + '}';
-        return (I.lo ? (I.loC ? '⟨' : '(') + fmt(I.lo, {}) : '(−∞') + ', ' + (I.hi ? fmt(I.hi, {}) + (I.hiC ? '⟩' : ')') : '+∞)');
+        if (I.lo && I.hi && epEq(I.lo, I.hi)) return '{' + epText(I.lo) + '}';
+        return (I.lo ? (I.loC ? '⟨' : '(') + epText(I.lo) : '(−∞') + ', ' + (I.hi ? epText(I.hi) + (I.hiC ? '⟩' : ')') : '+∞)');
     }
     function ivIneq(I, mid) { // [EN] −1 ≤ sin(x) ≤ 1, √x ≥ 0, eˣ > 0
-        if (I.lo && I.hi) return fmt(I.lo, {}) + (I.loC ? ' ≤ ' : ' < ') + mid + (I.hiC ? ' ≤ ' : ' < ') + fmt(I.hi, {});
-        if (I.lo) return mid + (I.loC ? ' ≥ ' : ' > ') + fmt(I.lo, {});
-        if (I.hi) return mid + (I.hiC ? ' ≤ ' : ' < ') + fmt(I.hi, {});
+        if (I.lo && I.hi) return epText(I.lo) + (I.loC ? ' ≤ ' : ' < ') + mid + (I.hiC ? ' ≤ ' : ' < ') + epText(I.hi);
+        if (I.lo) return mid + (I.loC ? ' ≥ ' : ' > ') + epText(I.lo);
+        if (I.hi) return mid + (I.hiC ? ' ≤ ' : ' < ') + epText(I.hi);
         return mid + ' ∈ ℝ';
     }
     function ivMap(I, k, c) { // [EN] k·I + c; k < 0 odwraca końce
-        var m = function (x) { return x && add(mul(k, x), c); };
+        var m = function (x) { return x && epAdd(epMul(k, x), c); };
         return k.n < 0n ? { lo: m(I.hi), loC: I.hiC, hi: m(I.lo), hiC: I.loC } : { lo: m(I.lo), loC: I.loC, hi: m(I.hi), hiC: I.hiC };
     }
-    function baseRange(g) { // [EN] zbiór wartości samej funkcji g(u) przy u liniowym (u przebiega całą oś)
-        var u = g.k === 'pow' ? g.b : g.a;
-        if (!u || !linArg(u)) return null;
-        if (g.k === 'fn' && (g.f === 'sin' || g.f === 'cos')) return { lo: neg(ONE), loC: true, hi: ONE, hiC: true };
-        if (g.k === 'fn' && (g.f === 'tan' || g.f === 'cot')) return { lo: null, hi: null };
-        if (g.k === 'sqrt' || g.k === 'abs') return { lo: ZERO, loC: true, hi: null };
-        if (g.k === 'pow' && g.a.k === 'const' && g.a.v === 'e') return { lo: ZERO, loC: false, hi: null };
+    function ivOf(a) { return a ? { lo: epOf(a[0]), loC: a[2], hi: epOf(a[1]), hiC: a[3] } : null; }
+    function ivHas(I, t) { return (!I.lo || t > epNum(I.lo) - 1e-9) && (!I.hi || t < epNum(I.hi) + 1e-9); }
+    function ivSamples(I) { // [EN] trzy liczby ze środka przedziału — do bezpieczników
+        var lo = I.lo ? epNum(I.lo) : null, hi = I.hi ? epNum(I.hi) : null;
+        if (lo !== null && hi !== null) return [0.2, 0.5, 0.8].map(function (t) { return lo + (hi - lo) * t; });
+        if (lo !== null) return [0.5, 1.3, 3.7].map(function (t) { return lo + t; });
+        if (hi !== null) return [0.5, 1.3, 3.7].map(function (t) { return hi - t; });
+        return [-2.3, 0.4, 1.7];
+    }
+    /* [EN] Warstwa g(u): własności funkcji z rejestru (js/math-fns.js) albo potęgi/pierwiastka, w jednym kształcie:
+       ran (ZW przy u po całej dziedzinie), mono, inv(prawa strona) → drzewo, invOn, same (kontrprzykład).
+       Z niej korzystają zbiór wartości, odwrotna i różnowartościowość — nowa funkcja to wpis w rejestrze. */
+    function tplTree(t, rhs) { return substV(parseTokens(tokenize(t, { calculus: true })), 'u', rhs); }
+    function powNode(a, e) { return { k: 'pow', a: Object.assign({}, a, { paren: !(a.k === 'var' || a.k === 'num' && isInt(a.v) && a.v.n >= 0n) }), b: { k: 'num', v: e } }; }
+    function layer(g) {
+        var POS = { lo: ZERO, loC: false, hi: null }, NONNEG = { lo: ZERO, loC: true, hi: null }, ALL = { lo: null, hi: null };
+        if (g.k === 'fn' && FNS.byId[g.f]) {
+            var F = FNS.byId[g.f];
+            return { u: g.a, slot: 'a', ran: ivOf(F.ran), mono: F.mono, inv: F.inv && function (r) { return tplTree(F.inv, r); }, invOn: ivOf(F.invOn || null), same: F.same && F.same.map(epOf) };
+        }
+        if (g.k === 'sqrt') return { u: g.a, slot: 'a', ran: NONNEG, mono: 'inc', inv: function (r) { return powNode(r, R(2n)); } };
+        if (g.k === 'abs') return { u: g.a, slot: 'a', ran: NONNEG, mono: null, same: [neg(ONE), ONE] };
+        if (g.k === 'pow' && !hasVars(g.a) && hasVars(g.b)) { // [EN] aˣ: e albo liczba całkowita ≥ 2 (log₂), inne podstawy bez odwrotnej
+            var isE = g.a.k === 'const' && g.a.v === 'e', a = isE ? null : g.a.k === 'num' ? g.a.v : null;
+            if (!isE && !(a && a.n > 0n && !eq(a, ONE))) return null;
+            var invT = isE ? 'ln(u)' : isInt(a) && a.n >= 2n ? 'log_' + a.n + '(u)' : null;
+            return { u: g.b, slot: 'b', ran: POS, mono: isE || a.n > a.d ? 'inc' : 'dec', inv: invT && function (r) { return tplTree(invT, r); } };
+        }
+        var e = g.k === 'pow' && hasVars(g.a) && !hasVars(g.b) ? evalExact(g.b, {}) : null;
+        if (e && e.n > 0n) { // [EN] uⁿ i ⁿ√u = u^(1/n)
+            if (isInt(e) && e.n >= 2n) return e.n % 2n ? { u: g.a, slot: 'a', ran: ALL, mono: 'inc', inv: function (r) { return powNode(r, R(1n, e.n)); } } : { u: g.a, slot: 'a', ran: NONNEG, mono: null, same: [neg(ONE), ONE] };
+            if (e.n === 1n && e.d >= 2n) return { u: g.a, slot: 'a', ran: e.d % 2n ? ALL : NONNEG, mono: 'inc', inv: function (r) { return powNode(r, R(e.d)); } };
+        }
         return null;
+    }
+    // [EN] f = k·g + c (jedna część z x, reszta liczby) → {g, k, c} albo null
+    function affineParts(ast) {
+        var parts = signedParts(ast, 1, []), withV = parts.filter(function (pp) { return hasVars(pp.n); });
+        if (withV.length !== 1) return null;
+        var n = withV[0].n, g = n, k = ONE;
+        if (n.k === 'mul' && !hasVars(n.a)) { k = evalExact(n.a, {}); g = n.b; }
+        else if (n.k === 'mul' && !hasVars(n.b)) { k = evalExact(n.b, {}); g = n.a; }
+        else if (n.k === 'div' && !hasVars(n.b)) { k = div(ONE, evalExact(n.b, {})); g = n.a; }
+        if (withV[0].s < 0) k = neg(k);
+        if (isZero(k)) return null;
+        var c = parts.filter(function (pp) { return !hasVars(pp.n); }).reduce(function (acc, pp) { return add(acc, pp.s > 0 ? evalExact(pp.n, {}) : neg(evalExact(pp.n, {}))); }, ZERO);
+        return { g: Object.assign({}, g, { paren: false }), k: k, c: c };
+    }
+    function baseRange(g) { // [EN] zbiór wartości samej funkcji g(u) przy u liniowym (u przebiega całą oś)
+        var L = layer(g);
+        return L && L.ran && linArg(L.u) ? L.ran : null;
     }
     function solveRange(src) {
         var ast = parseTokens(tokenize(stripF(src), /(?:^|[^a-z])e(?![a-z])/.test(src) ? { econst: true } : {})), ctx = { dec: hasDecimal(ast) }, v = firstVar(ast);
@@ -1329,16 +1449,10 @@
             I = coefs(tq, v).length === 2 ? { lo: null, hi: null } : { lo: coefs(tq, v)[0] || ZERO, loC: true, hi: coefs(tq, v)[0] || ZERO, hiC: true };
             steps.push({ label: coefs(tq, v).length === 2 ? 'Funkcja liniowa przyjmuje każdą wartość' : 'Funkcja stała', math: 'ZW = ' + ivText(I), formula: { id: 'zbior-wartosci' } });
         } else {
-            var parts = signedParts(ast, 1, []), withV = parts.filter(function (pp) { return hasVars(pp.n); });
-            if (withV.length !== 1) throw new NotSupported(); // shortcut: jedna funkcja z x plus liczby; sumy różnych funkcji później
-            var n = withV[0].n, g = n, k = ONE;
-            if (n.k === 'mul' && !hasVars(n.a)) { k = evalExact(n.a, {}); g = n.b; }
-            else if (n.k === 'mul' && !hasVars(n.b)) { k = evalExact(n.b, {}); g = n.a; }
-            else if (n.k === 'div' && !hasVars(n.b)) { k = div(ONE, evalExact(n.b, {})); g = n.a; }
-            if (withV[0].s < 0) k = neg(k);
-            var G = baseRange(g);
-            if (!G || isZero(k)) throw new NotSupported();
-            var cc = parts.filter(function (pp) { return !hasVars(pp.n); }).reduce(function (acc, pp) { return add(acc, pp.s > 0 ? evalExact(pp.n, {}) : neg(evalExact(pp.n, {}))); }, ZERO);
+            var A = affineParts(ast); // [EN] shortcut: jedna funkcja z x plus liczby; sumy różnych funkcji później
+            if (!A) throw new NotSupported();
+            var g = A.g, k = A.k, cc = A.c, G = baseRange(g);
+            if (!G) throw new NotSupported();
             var gT = plain(g, ctx), kT = coefText(k, ctx) + gT;
             steps.push({ label: 'Zbiór wartości funkcji ' + gT, math: ivIneq(G, gT), formula: { id: 'zbior-wartosci' } });
             var Ik = ivMap(G, k, ZERO);
@@ -1349,7 +1463,7 @@
         [-3.1, -1.2, 0.4, 1.7, 2.9, 6.3].forEach(function (x) { // [EN] bezpiecznik: wartości w zbiorze
             var y = evalNum(ast, envOf(v, x));
             if (!isFinite(y)) return;
-            if (I.lo && y < toNum(I.lo) - 1e-9 || I.hi && y > toNum(I.hi) + 1e-9) throw new NotSupported();
+            if (!ivHas(I, y)) throw new NotSupported();
         });
         steps.push({ label: 'Odpowiedź', math: 'ZW = ' + ivText(I) });
         return done('Zbiór wartości', 'ZW = ' + ivText(I), null, steps);

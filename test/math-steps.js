@@ -740,5 +740,21 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     };
     for (const [q, t] of Object.entries(want)) ok('etap B: ' + q, text(q) === t, text(q));
 }
+// [EN] etap D2 v1.08.68: odwrotna przez warstwy z rejestru, ZW z π, dziedzina z rejestru
+{
+    const want = {
+        'funkcja odwrotna 2^x': 'f⁻¹(x) = log₂(x), x > 0', 'odwrotna e^x': 'f⁻¹(x) = ln(x), x > 0', 'odwrotna x^3': 'f⁻¹(x) = ∛x', 'odwrotna ln(x)': 'f⁻¹(x) = e^x',
+        'odwrotna 2^(x-1)+3': 'f⁻¹(x) = log₂(x − 3) + 1, x > 3', 'odwrotna ln(2x+1)-1': 'f⁻¹(x) = (e^(x + 1) − 1)/2', 'odwrotna 3-2e^x': 'f⁻¹(x) = ln((3 − x)/2), x < 3',
+        'odwrotna (x+1)^3-2': 'f⁻¹(x) = ∛(x + 2) − 1', 'odwrotna ∛(x-1)': 'f⁻¹(x) = x³ + 1', 'odwrotna sqrt(x-2)+1': 'f⁻¹(x) = (x − 1)² + 2, x ≥ 1',
+        'odwrotna arcsin(x)': 'f⁻¹(x) = sin(x), −π/2 ≤ x ≤ π/2', 'odwrotna arctg(2x)': 'f⁻¹(x) = tg(x)/2, −π/2 < x < π/2', 'odwrotna e^(-x)': 'f⁻¹(x) = −ln(x), x > 0',
+        'odwrotna sin(x)': 'Brak funkcji odwrotnej na ℝ; na ⟨−π/2, π/2⟩: f⁻¹(x) = arcsin(x), −1 ≤ x ≤ 1', 'odwrotna cos(x)': 'Brak funkcji odwrotnej na ℝ; na ⟨0, π⟩: f⁻¹(x) = arccos(x), −1 ≤ x ≤ 1',
+        'odwrotna tg(x)': 'Brak funkcji odwrotnej na ℝ; na (−π/2, π/2): f⁻¹(x) = arctg(x)', 'odwrotna x^4': 'Brak funkcji odwrotnej na ℝ', 'odwrotna |x|': 'Brak funkcji odwrotnej na ℝ',
+        'odwrotna 2^x+1/x': 'Jeszcze tego nie rozwiążę', // [EN] dwie części z x — bez zgadywania
+        'zbiór wartości arcsin(x)': 'ZW = ⟨−π/2, π/2⟩', 'zbiór wartości arccos(2x-1)': 'ZW = ⟨0, π⟩', 'zbiór wartości 2arctg(x)+1': 'ZW = (1 − π, π + 1)', 'zbiór wartości -arcctg(x)': 'ZW = (−π, 0)',
+        'zbiór wartości 2^x': 'ZW = (0, +∞)', 'zbiór wartości ln(x)': 'ZW = ℝ', 'zbiór wartości x^3': 'ZW = ℝ', 'zbiór wartości x^4-1': 'ZW = ⟨−1, +∞)',
+        'dziedzina arcctg(x)': 'D = ℝ', 'dziedzina sec(x)': 'D = ℝ \\ {π/2 + kπ: k ∈ ℤ}', 'dziedzina arctg(x)+arcsin(x)': 'D = ⟨−1, 1⟩',
+    };
+    for (const [q, t] of Object.entries(want)) ok('etap D2: ' + q, text(q) === t, text(q));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

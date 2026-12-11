@@ -9,26 +9,37 @@
 (function () {
     'use strict';
 
-    /** @typedef {{ id: string, names: string[], show: string, kind: 'trig'|'arc'|'hyp'|'log'|'exp', f: (x: number) => number }} MathFn */
+    /* [EN] Własności z wykładu jako DANE (D2): z nich korzystają dziedzina, zbiór wartości, odwrotna
+       i różnowartościowość w math-steps. Końce przedziałów to tekst: '-pi/2', '1', null = nieskończoność.
+       dom: 'R' | 'pos' (> 0) | 'unit' (⟨−1, 1⟩) | 'cos≠0' | 'sin≠0'
+       ran: [lo, hi, loDomknięty, hiDomknięty] przy argumencie przebiegającym całą dziedzinę (null = nie przedział)
+       mono: 'inc' | 'dec' na całej dziedzinie, null = nie jest różnowartościowa
+       inv: wzór odwrotnej w u; invOn: przedział, na którym ją bierzemy (gdy mono = null)
+       same: dwa różne argumenty z tą samą wartością (kontrprzykład różnowartościowości)
+       test/math-fns.js sprawdza każdą z tych danych liczbowo. */
+    /** @typedef {[string|null, string|null, boolean, boolean]} Iv */
+    /** @typedef {{ id: string, names: string[], show: string, kind: 'trig'|'arc'|'hyp'|'log'|'exp', f: (x: number) => number,
+     *   dom: 'R'|'pos'|'unit'|'cos≠0'|'sin≠0', ran: Iv|null, mono: 'inc'|'dec'|null, inv: string|null, invOn?: Iv, same?: [string, string] }} MathFn */
+    var R_ = /** @type {Iv} */ ([null, null, false, false]);
     /** @type {MathFn[]} */
     var LIST = [
-        { id: 'sin', names: ['sin'], show: 'sin', kind: 'trig', f: Math.sin },
-        { id: 'cos', names: ['cos'], show: 'cos', kind: 'trig', f: Math.cos },
-        { id: 'tan', names: ['tg', 'tan'], show: 'tg', kind: 'trig', f: Math.tan },
-        { id: 'cot', names: ['ctg', 'cot', 'cotg'], show: 'ctg', kind: 'trig', f: function (x) { return 1 / Math.tan(x); } },
-        { id: 'sec', names: ['sec'], show: 'sec', kind: 'trig', f: function (x) { return 1 / Math.cos(x); } },
-        { id: 'csc', names: ['cosec', 'csc'], show: 'cosec', kind: 'trig', f: function (x) { return 1 / Math.sin(x); } },
-        { id: 'asin', names: ['arcsin', 'asin'], show: 'arcsin', kind: 'arc', f: Math.asin },
-        { id: 'acos', names: ['arccos', 'acos'], show: 'arccos', kind: 'arc', f: Math.acos },
-        { id: 'atan', names: ['arctg', 'arctan', 'atan'], show: 'arctg', kind: 'arc', f: Math.atan },
+        { id: 'sin', names: ['sin'], show: 'sin', kind: 'trig', f: Math.sin, dom: 'R', ran: ['-1', '1', true, true], mono: null, inv: 'arcsin(u)', invOn: ['-pi/2', 'pi/2', true, true], same: ['0', 'pi'] },
+        { id: 'cos', names: ['cos'], show: 'cos', kind: 'trig', f: Math.cos, dom: 'R', ran: ['-1', '1', true, true], mono: null, inv: 'arccos(u)', invOn: ['0', 'pi', true, true], same: ['0', '2pi'] },
+        { id: 'tan', names: ['tg', 'tan'], show: 'tg', kind: 'trig', f: Math.tan, dom: 'cos≠0', ran: R_, mono: null, inv: 'arctg(u)', invOn: ['-pi/2', 'pi/2', false, false], same: ['0', 'pi'] },
+        { id: 'cot', names: ['ctg', 'cot', 'cotg'], show: 'ctg', kind: 'trig', f: function (x) { return 1 / Math.tan(x); }, dom: 'sin≠0', ran: R_, mono: null, inv: 'arcctg(u)', invOn: ['0', 'pi', false, false], same: ['pi/2', '3pi/2'] },
+        { id: 'sec', names: ['sec'], show: 'sec', kind: 'trig', f: function (x) { return 1 / Math.cos(x); }, dom: 'cos≠0', ran: null, mono: null, inv: null, same: ['0', '2pi'] },
+        { id: 'csc', names: ['cosec', 'csc'], show: 'cosec', kind: 'trig', f: function (x) { return 1 / Math.sin(x); }, dom: 'sin≠0', ran: null, mono: null, inv: null, same: ['pi/2', '5pi/2'] },
+        { id: 'asin', names: ['arcsin', 'asin'], show: 'arcsin', kind: 'arc', f: Math.asin, dom: 'unit', ran: ['-pi/2', 'pi/2', true, true], mono: 'inc', inv: 'sin(u)' },
+        { id: 'acos', names: ['arccos', 'acos'], show: 'arccos', kind: 'arc', f: Math.acos, dom: 'unit', ran: ['0', 'pi', true, true], mono: 'dec', inv: 'cos(u)' },
+        { id: 'atan', names: ['arctg', 'arctan', 'atan'], show: 'arctg', kind: 'arc', f: Math.atan, dom: 'R', ran: ['-pi/2', 'pi/2', false, false], mono: 'inc', inv: 'tg(u)' },
         // [EN] arcctg ma wartości w (0, π), jak na wykładzie — nie atan(1/x)
-        { id: 'acot', names: ['arcctg', 'arccot', 'arccotg', 'acot'], show: 'arcctg', kind: 'arc', f: function (x) { return Math.PI / 2 - Math.atan(x); } },
-        { id: 'sinh', names: ['sinh'], show: 'sinh', kind: 'hyp', f: Math.sinh },
-        { id: 'cosh', names: ['cosh'], show: 'cosh', kind: 'hyp', f: Math.cosh },
-        { id: 'tanh', names: ['tgh', 'tanh'], show: 'tgh', kind: 'hyp', f: Math.tanh },
-        { id: 'ln', names: ['ln'], show: 'ln', kind: 'log', f: Math.log },
-        { id: 'log', names: ['log'], show: 'log', kind: 'log', f: Math.log10 },
-        { id: 'exp', names: ['exp'], show: 'exp', kind: 'exp', f: Math.exp },
+        { id: 'acot', names: ['arcctg', 'arccot', 'arccotg', 'acot'], show: 'arcctg', kind: 'arc', f: function (x) { return Math.PI / 2 - Math.atan(x); }, dom: 'R', ran: ['0', 'pi', false, false], mono: 'dec', inv: 'ctg(u)' },
+        { id: 'sinh', names: ['sinh'], show: 'sinh', kind: 'hyp', f: Math.sinh, dom: 'R', ran: R_, mono: 'inc', inv: null },
+        { id: 'cosh', names: ['cosh'], show: 'cosh', kind: 'hyp', f: Math.cosh, dom: 'R', ran: ['1', null, true, false], mono: null, inv: null, same: ['-1', '1'] },
+        { id: 'tanh', names: ['tgh', 'tanh'], show: 'tgh', kind: 'hyp', f: Math.tanh, dom: 'R', ran: ['-1', '1', false, false], mono: 'inc', inv: null },
+        { id: 'ln', names: ['ln'], show: 'ln', kind: 'log', f: Math.log, dom: 'pos', ran: R_, mono: 'inc', inv: 'e^u' },
+        { id: 'log', names: ['log'], show: 'log', kind: 'log', f: Math.log10, dom: 'pos', ran: R_, mono: 'inc', inv: '10^u' },
+        { id: 'exp', names: ['exp'], show: 'exp', kind: 'exp', f: Math.exp, dom: 'R', ran: ['0', null, false, false], mono: 'inc', inv: 'ln(u)' },
     ];
 
     /** @type {Record<string, MathFn>} */
@@ -64,11 +75,20 @@
         return null;
     }
 
+    /** koniec przedziału z rejestru → liczba („-pi/2” → −π/2, null → ±∞ wg strony) @param {string|null} t @param {number} [inf] */
+    function endNum(t, inf) {
+        if (t === null) return inf === undefined ? NaN : inf;
+        var m = /^(-?)(\d*)(pi)?(?:\/(\d+))?$/.exec(t);
+        if (!m) return NaN;
+        var k = m[2] ? +m[2] : 1, v = (m[3] ? k * Math.PI : +m[2]) / (m[4] ? +m[4] : 1);
+        return m[1] ? -v : v;
+    }
+
     var API = {
         list: LIST, byId: BY_ID, names: NAMES,
         /** alternatywa wszystkich nazw do RegExp, najdłuższe najpierw */
         alt: ALT,
-        id: id, show: show, joinSpaced: joinSpaced, piText: piText,
+        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FNS = API;
     if (typeof self !== 'undefined') /** @type {any} */ (self).MATM0_FNS = API;

@@ -32,6 +32,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     'dziedzina sqrt(x-2)', 'dziedzina 1/(x^2-4)', 'dziedzina log(x+3)', 'dziedzina sqrt(4-x^2)/(x-1)', 'dziedzina x^2+1', 'dziedzina 1/(x^2+1)', 'dziedzina ln(x)+sqrt(5-x)', 'dziedzina log(x^2-4x)',
     'parzystość x^3-x', 'parzystość x^2+cos(x)', 'parzystość x^2+x', 'parzystość x/(x^2+1)', 'parzystość |x|+1', 'czy funkcja x^4-2x^2 jest parzysta',
     'f(g(x)) f(x)=x^2, g(x)=2x-1', 'g(f(x)) f(x)=x^2, g(x)=2x-1', 'f(f(x)) f(x)=x^2', 'złożenie f(x)=sqrt(x), g(x)=x^2+1',
+    // [EN] etap D2 v1.08.68: odwrotna przez warstwy z rejestru, ZW arcusów z π
+    'funkcja odwrotna 2^x', 'odwrotna e^x', 'odwrotna x^3', 'odwrotna ln(x)', 'odwrotna 2^(x-1)+3', 'odwrotna ln(2x+1)-1', 'odwrotna 3-2e^x', 'odwrotna (x+1)^3-2',
+    'odwrotna sqrt(x-2)+1', 'odwrotna arcsin(x)', 'odwrotna arctg(2x)', 'odwrotna sin(x)', 'odwrotna 2sin(x)+1', 'odwrotna x^4',
+    'zbiór wartości arcsin(x)', 'zbiór wartości 2arctg(x)+1', 'zbiór wartości -arcctg(x)', 'zbiór wartości 2^x', 'zbiór wartości x^3', 'dziedzina arcctg(x)', 'dziedzina sec(x)',
     'funkcja odwrotna 2x+3', 'odwrotna (x-1)/(x+2)', 'odwrotna x/2-1', 'odwrotna 1/x', 'odwrotna 2/(x-3)', 'odwrotna x+5',
     // [EN] etap B v1.08.28: okres funkcji i tożsamości trygonometryczne
     'okres sin(2x)', 'okres tg(3x)', 'okres cos(x/2)', 'okres 3sin(2x+1)-4', 'okres sin(2x)+cos(3x)', 'okres ctg(x/3)', 'okres cos(-2x)',

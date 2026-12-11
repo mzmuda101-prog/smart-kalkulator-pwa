@@ -41,6 +41,65 @@ for (const F of FNS.list) {
     }
 }
 
+// [EN] D2: dziedzina, zbiór wartości, monotoniczność, odwrotna i kontrprzykład z rejestru — liczbowo, każdy wpis sam
+for (const F of FNS.list) {
+    const inDom = (/** @type {number} */ x) => F.dom === 'pos' ? x > 0 : F.dom === 'unit' ? Math.abs(x) <= 1 : F.dom === 'cos≠0' ? Math.abs(Math.cos(x)) > 1e-3 : F.dom === 'sin≠0' ? Math.abs(Math.sin(x)) > 1e-3 : true;
+    const grid = [];
+    for (let i = -400; i <= 400; i++) grid.push(i / 40);
+    [-1e6, -1e3, -50, 1e-9, 1e-4, 50, 1e3, 1e6].forEach(x => grid.push(x));
+    const xs = grid.filter(x => inDom(x) && (Math.abs(x) < 40 || Number.isFinite(F.f(x)))).sort((a, b) => a - b), ys = xs.map(F.f);
+    ok(F.id + ': dziedzina ' + F.dom + ' daje liczby', ys.every(Number.isFinite), ys.find(y => !Number.isFinite(y)));
+    if (F.ran) {
+        const [lo, hi, loC, hiC] = F.ran, L = FNS.endNum(lo, -Infinity), H = FNS.endNum(hi, Infinity);
+        ok(F.id + ': wartości w ZW', ys.every(y => y >= L - 1e-9 && y <= H + 1e-9 && (loC || y > L - 1e-12) && (hiC || y < H + 1e-12)), [Math.min(...ys), Math.max(...ys)]);
+        // [EN] ZW nie za szeroki: wartości dochodzą do skończonych końców
+        if (isFinite(L)) ok(F.id + ': ZW sięga ' + lo, Math.min(...ys) - L < 1e-2, Math.min(...ys));
+        if (isFinite(H)) ok(F.id + ': ZW sięga ' + hi, H - Math.max(...ys) < 1e-2, Math.max(...ys));
+    }
+    const onI = F.invOn ? xs.filter(x => x > FNS.endNum(F.invOn[0]) + 1e-6 && x < FNS.endNum(F.invOn[1]) - 1e-6) : xs.filter(x => Math.abs(x) < 50);
+    if (F.mono) {
+        const s = F.mono === 'inc' ? 1 : -1;
+        ok(F.id + ': ' + F.mono + ' na dziedzinie', ys.every((y, i) => !i || s * (y - ys[i - 1]) > -1e-12 && (y !== ys[i - 1] || Math.abs(xs[i] - xs[i - 1]) < 1e-3 || Math.abs(xs[i]) > 40)), F.id);
+    } else {
+        ok(F.id + ': ma kontrprzykład same', !!F.same && Math.abs(F.f(FNS.endNum(F.same[0])) - F.f(FNS.endNum(F.same[1]))) < 1e-9 && F.same[0] !== F.same[1], F.same);
+        if (F.inv) ok(F.id + ': invOn przy braku różnowartościowości', !!F.invOn);
+    }
+    if (F.inv) {
+        let back = NaN, bad = null;
+        for (const x of onI) {
+            try { back = K.evalNum(K.parse(F.inv, { calculus: true }), { u: F.f(x) }); } catch (e) { back = NaN; }
+            if (!close(back, x)) { bad = x + ' → ' + back; break; }
+        }
+        ok(F.id + ': odwrotna ' + F.inv + ' cofa ' + F.id, !bad && onI.length > 5, bad);
+    }
+}
+
+// [EN] D2: polecenia biorą dane z rejestru — każdy wpis z ZW/odwrotną przechodzi przez „zbiór wartości”, „odwrotna”,
+//      „dziedzina” sam, także z przesunięciem 2·g(x − 1) + 3 (klasa: „funkcja w rejestrze, a polecenie jej nie zna”)
+const txt = (/** @type {string} */ q) => { const r = api.evalCalcExpression(q); return r && r.text ? String(r.text) : ''; };
+for (const F of FNS.list) {
+    const g = F.show + '(x)', gs = '2' + F.show + '(x-1)+3';
+    if (F.ran) {
+        const t = txt('zbiór wartości ' + g), [lo, hi] = F.ran;
+        ok('ZW ' + g + ' z rejestru', /^ZW = /.test(t) && (lo === null || t.includes(lo.replace('-', '−').replace('pi', 'π'))) && (hi === null || t.includes(hi.replace('pi', 'π'))), t);
+        ok('ZW ' + gs + ' liczy się', /^ZW = /.test(txt('zbiór wartości ' + gs)), txt('zbiór wartości ' + gs));
+    }
+    ok('dziedzina ' + g + ' liczy się', /^D = /.test(txt('dziedzina ' + g)), txt('dziedzina ' + g));
+    for (const q of [g, gs]) {
+        const t = txt('odwrotna ' + q);
+        if (F.mono && F.inv) {
+            const m = /^f⁻¹\(x\) = ([^,]+)/.exec(t);
+            let ok2 = false;
+            try { // [EN] f(f⁻¹(t)) = t w środku dziedziny odwrotnej
+                const fi = K.parse(m ? m[1] : '?', { calculus: true }), f = K.parse(q, { calculus: true }), t0 = F.ran ? (FNS.endNum(F.ran[0], -3) + FNS.endNum(F.ran[1], 3)) / 2 : 0.4;
+                const t1 = q === gs ? 2 * t0 + 3 : t0;
+                ok2 = close(K.evalNum(f, { x: K.evalNum(fi, { x: t1 }) }), t1);
+            } catch (e) { ok2 = false; }
+            ok('odwrotna ' + q + ' cofa f', ok2, t);
+        } else if (F.same) ok('odwrotna ' + q + ': brak na ℝ z kontrprzykładem', /^Brak funkcji odwrotnej na ℝ/.test(t), t);
+    }
+}
+
 // [EN] Stopnie rozstrzyga argument, nie zapis: ta sama liczba 30 na różne sposoby → sin = 0,5
 for (const arg of ['30', '(30)', '√900', 'sqrt(900)', '2·15', '60/2', '|−30|', 'abs(-30)', 'round(30,2)', '3·√100', 'arcsin(0,5)']) {
     const r = api.evalCalcExpression('sin(' + arg + ')');

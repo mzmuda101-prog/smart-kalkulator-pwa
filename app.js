@@ -18482,6 +18482,14 @@
                 { expr: 'sin(1 rad)', value: Math.sin(1), tol: 1e-12 }, // jawne radiany zostają radianami
                 { expr: 'arc tg(1)', value: 45, tol: 1e-9 },     // zapis z wykładu (ze spacją); wcześniej 0,01745
                 { expr: 'pochodna arcctg(x) w punkcie 1', value: -0.5, tol: 1e-12 }, // wcześniej „−acr/sin²(x)”
+                // etap D2 (wykład): odwrotna, ZW i dziedzina z rejestru funkcji (js/math-fns.js)
+                { expr: 'funkcja odwrotna 2^x', text: 'f⁻¹(x) = log₂(x), x > 0' },
+                { expr: 'odwrotna e^x', text: 'f⁻¹(x) = ln(x), x > 0' },
+                { expr: 'odwrotna x^3', text: 'f⁻¹(x) = ∛x' },
+                { expr: 'odwrotna ln(x)', text: 'f⁻¹(x) = e^x' },
+                { expr: 'zbiór wartości arcsin(x)', text: 'ZW = ⟨−π/2, π/2⟩' },
+                { expr: 'zbiór wartości arcctg(x)', text: 'ZW = (0, π)' },
+                { expr: 'dziedzina arcctg(x)', text: 'D = ℝ' },            // wcześniej „nie rozwiążę” (lista nazw zamiast rejestru)
                 { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
                 { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },
                 { expr: 'delta x^2-4x+3', value: 4 },
