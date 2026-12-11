@@ -147,7 +147,11 @@
         resetUi(u);
         if (win.MATM0_OCR) win.MATM0_OCR.keep();
         if (!u.dlg.open) u.dlg.showModal();
-        if (st.last && opts.source !== 'camera') { setMode(u, 'file'); loadPdf(st.last.file, st.last); return; } // powrót do zestawu z PDF-u
+        if (st.last && opts.source !== 'camera') { // powrót do ostatniej strony PDF-u albo zdjęcia (inny wzór, szersza ramka)
+            setMode(u, 'file');
+            if (st.last.page) loadPdf(/** @type {File} */ (st.last.file), st.last); else loadFile(st.last.file, st.last);
+            return;
+        }
         if (opts.source !== 'file' && win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia) startCamera(u);
         else showFallback(u, opts.source === 'file' ? 'Wybierz zdjęcie z jednym wydrukowanym wzorem. Potem ustawisz ramkę na wzorze.' : undefined);
     }
@@ -204,7 +208,7 @@
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {Animation|null} */ snapAnim: null,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
-        /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
+        /** @type {{file: Blob, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF (page >= 1) albo zdjęcie (page 0) w tej sesji
         /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined, hintGen: 0,
         /** @type {ReturnType<typeof setTimeout>|undefined} */ hintMorphT: undefined,
         /** @type {typeof st.last} */ restore: null,
@@ -1214,9 +1218,9 @@
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
     }
 
-    /** @param {File} file */
-    async function loadFile(file) {
-        if (isPdf(file)) return loadPdf(file);
+    /** @param {Blob} file zdjęcie z galerii albo zapamiętane do powrotu (JPEG z „Zrób”) */
+    async function loadFile(file, /** @type {typeof st.last} */ restore = null) {
+        if (file instanceof File && isPdf(file)) return loadPdf(file);
         const u = /** @type {NonNullable<typeof ui>} */ (ui);
         const my = ++st.token;
         let bmp;
@@ -1236,7 +1240,8 @@
         ctx.drawImage(bmp, 0, 0, u.canvas.width, u.canvas.height);
         bmp.close();
         leavePdf(u); stopCamera(u); st.shot = false; setHint(u, ''); setMode(u, 'file'); u.video.hidden = true;
-        const restoring = !!st.restore;
+        st.file = file; st.restore = restore; // po leavePdf, które oba czyści
+        const restoring = !!restore;
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
         if (!restoring) snapFirstFrame(u);
     }
@@ -1301,19 +1306,7 @@
         // PDF: po wczytaniu słów (nagłówki „Obliczyć …” odsiewane), zdjęcie: po pierwszej klatce
         Promise.all([st.wordsReady, new Promise((r) => setTimeout(r, 0))]).then(() => {
             if (st.source !== src || st.readId !== token || st.hintGen !== gen) return;
-            const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
-            let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
-            if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
-            const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
-            st.hintBoxes = win.MATM0_FIMG.findAllFormulas(img)
-                .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
-                .map((/** @type {any} */ r) => ({ x: r.x / img.width, y: r.y / img.height, w: r.w / img.width, h: r.h / img.height }))
-                // w linii nagłówka (słowo ≥ 4 liter, np. „Obliczyć”, „Zestaw”) i nie wyższe niż ta linia = tekst, nie wzór
-                .filter((/** @type {any} */ r) => !(st.words || []).some(([, y0, , y1, t]) => {
-                    if (!t.split(/\s+/).some((w) => prose.test(w))) return false; // pdf.js daje całe linie albo ich kawałki
-                    const a = y0 / c.height, b = y1 / c.height, over = Math.min(b, r.y + r.h) - Math.max(a, r.y);
-                    return over >= 0.5 * r.h && r.h <= 1.6 * (b - a);
-                }));
+            st.hintBoxes = findHintBoxes(src);
             const cls = persist ? 'scanner-formula-hint is-persistent' : 'scanner-formula-hint';
             u.hints.replaceChildren(...st.hintBoxes.map(() => el('div', cls)));
             layout(u);
@@ -1324,6 +1317,22 @@
             const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             st.hintT = setTimeout(() => clearHints(u), still ? 1000 : 1300);
         });
+    }
+    /** Wzory na całym obrazie (podpowiedzi) w ułamkach obrazu: bez etykiet „(a)” i linii nagłówków z warstwy tekstu PDF-u. */
+    function findHintBoxes(/** @type {NonNullable<typeof st.source>} */ src) {
+        const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
+        let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
+        if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
+        const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
+        return win.MATM0_FIMG.findAllFormulas(img)
+            .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
+            .map((/** @type {any} */ r) => ({ x: r.x / img.width, y: r.y / img.height, w: r.w / img.width, h: r.h / img.height }))
+            // w linii nagłówka (słowo ≥ 4 liter, np. „Obliczyć”, „Zestaw”) i nie wyższe niż ta linia = tekst, nie wzór
+            .filter((/** @type {any} */ r) => !(st.words || []).some(([, y0, , y1, t]) => {
+                if (!t.split(/\s+/).some((w) => prose.test(w))) return false; // pdf.js daje całe linie albo ich kawałki
+                const a = y0 / c.height, b = y1 / c.height, over = Math.min(b, r.y + r.h) - Math.max(a, r.y);
+                return over >= 0.5 * r.h && r.h <= 1.6 * (b - a);
+            }));
     }
     function clearHints(/** @type {NonNullable<typeof ui>} */ u) { st.hintGen++; clearTimeout(st.hintT); st.hintBoxes = []; u.hints.replaceChildren(); }
 
@@ -1533,10 +1542,16 @@
         u.error.append(fix);
     }
 
-    /** Zamknięcie okna z otwartą stroną PDF: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji). */
+    /** Zamknięcie okna ze stroną PDF albo zdjęciem na scenie: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji).
+     * Zdjęcie z „Zrób” nie ma pliku: JPEG z u.canvas (kopia canvasa do 4096 px to dziesiątki MB obok modelu OCR). */
     function remember() {
-        if (st.pdf && st.file && st.pageNo && st.source && st.source.el === ui?.canvas)
-            st.last = { file: st.file, page: st.pageNo, view: { ...st.view }, f: { ...st.f } };
+        const u = ui;
+        if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
+        const view = { ...st.view }, f = { ...st.f };
+        if (st.pdf) { if (st.file && st.pageNo) st.last = { file: st.file, page: st.pageNo, view, f }; return; }
+        if (st.file) { st.last = { file: st.file, page: 0, view, f }; return; }
+        // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia
+        u.canvas.toBlob((b) => { if (b && !u.dlg.open) st.last = { file: b, page: 0, view, f }; }, 'image/jpeg', 0.95);
     }
     function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
         remember(); st.resetGestures();
@@ -1814,5 +1829,8 @@
         },
         _frame() { return { ...st.f }; },
         _view() { return { ...st.view }; },
+        /** Tylko do bench:scanner-doc: wzory na całej stronie (jak podpowiedzi) i ramka po stuknięciu w punkt (ułamki obrazu). */
+        async _formulas() { if (!st.source) return []; await st.wordsReady; return findHintBoxes(st.source); },
+        _detectAt(/** @type {number} */ fx, /** @type {number} */ fy) { return st.source ? detectFormulaAt(st.source.snapshot(), fx, fy) : null; },
     };
 })();

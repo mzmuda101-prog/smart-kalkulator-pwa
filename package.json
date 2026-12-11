@@ -45,6 +45,7 @@
     "build:wasm": "node scripts/build-formula-wasm.mjs",
     "bench:wasm": "node scripts/bench-formula-image.mjs",
     "bench:scanner": "node scripts/scanner-bench/run.mjs",
+    "bench:scanner-doc": "node scripts/scanner-bench/doc.mjs",
     "bench:scanner:setup": "~/.venvs/paddle-onnx/bin/python -I scripts/scanner-bench/setup.py"
   },
   "devDependencies": {
