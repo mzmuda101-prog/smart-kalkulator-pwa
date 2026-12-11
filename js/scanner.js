@@ -90,6 +90,11 @@
         torch.setAttribute('aria-pressed', 'false');
         const zoom = /** @type {HTMLButtonElement} */ (el('button', 'scanner-zoom', '1×')); zoom.type = 'button'; zoom.hidden = true;
         zoom.setAttribute('aria-label', 'Powiększenie aparatu');
+        const macro = /** @type {HTMLButtonElement} */ (el('button', 'scanner-macro', 'Makro')); macro.type = 'button'; macro.hidden = true;
+        macro.setAttribute('aria-pressed', 'false');
+        macro.setAttribute('aria-label', 'Tryb makro do zdjęć z bliska');
+        macro.setAttribute('data-hint', 'Tryb makro do zdjęć z bliska');
+        const camLeft = el('div', 'scanner-cam-left'); camLeft.append(zoom, macro);
         const loupe = document.createElement('canvas'); loupe.className = 'scanner-loupe'; loupe.hidden = true; loupe.setAttribute('aria-hidden', 'true');
         // ostra warstwa PDF-u po powiększeniu (renderSharp): nad stroną, pod ramką; nie łapie dotyku
         const hints = el('div', 'scanner-hints'); hints.setAttribute('aria-hidden', 'true'); // podpowiedź: gdzie są wzory (~1 s)
@@ -102,7 +107,7 @@
         const caughtInsert = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn primary', 'Wstaw')); caughtInsert.type = 'button';
         const caughtBar = el('div', 'scanner-caught-bar'); caughtBar.append(caughtAgain, caughtInsert);
         caught.append(caughtInk, caughtNote, caughtBar);
-        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, cross, hint, zoom, torch, pages, caught); // podpowiedzi nad przyciemnieniem ramki
+        stage.append(empty, video, canvas, sharp, preview, frame, hints, loupe, cross, hint, camLeft, torch, pages, caught); // podpowiedzi nad przyciemnieniem ramki
 
         const error = el('p', 'scanner-error'); error.hidden = true; error.setAttribute('role', 'alert');
         const errorDetail = /** @type {HTMLDetailsElement} */ (el('details', 'scanner-error-detail')); errorDetail.hidden = true;
@@ -129,7 +134,7 @@
         const input = /** @type {HTMLInputElement} */ (el('input')); input.type = 'file'; input.accept = 'image/*,application/pdf'; input.hidden = true;
         dlg.append(head, stage, error, errorDetail, ...(debug ? [debug.box] : []), bar, input);
         document.body.append(dlg);
-        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, bar, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, emptyHint, retryCamera, video, preview, debug, hint, zoom, torch, shoot, gallery, canvas, frame, handles, loupe, error, errorDetail, errorCode, again, read, report, pick, input };
+        return { caught: { box: caught, ink: caughtInk, note: caughtNote, again: caughtAgain, insert: caughtInsert }, dlg, bar, title, pages, otherPage, camera, close, stage, sharp, hints, cross, empty, emptyText, emptyHint, retryCamera, video, preview, debug, hint, zoom, macro, torch, shoot, gallery, canvas, frame, handles, loupe, error, errorDetail, errorCode, again, read, report, pick, input };
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
@@ -181,6 +186,9 @@
         /** @type {{x:number,y:number,w:number,h:number}|null} */ snapRect: null, // ramka dociągnięta do wzoru (ułamki klatki)
         /** @type {{x:number,y:number}|null} */ aim: null, // punkt celownika/stuknięcia (ułamki obrazu) przekazany jako aimY do wyboru linii
         /** @type {string|null} */ singleCamId: null, // iOS: pojedynczy główny tylny obiektyw w tej sesji (bez Auto-Macro)
+        /** @type {string|null} */ macroCamId: null, // iOS: fizyczny obiektyw ultraszerokokątny do ręcznego trybu Makro
+        macroOn: false,
+        camsScanned: false,
         manualFrame: false, // użytkownik ręcznie przesunął/zmienił rozmiar ramki — „Zrób” nie nadpisuje jej auto-dociągnięciem
         /** @type {Float32Array|null} */ thumb: null, // poprzednia miniatura do liczenia ruchu
         autoGen: 0, autoBusy: false, // znacznik pokolenia odczytu (reset/ręka/zamknięcie/restart kamery) i odczyt w toku
@@ -208,7 +216,7 @@
     };
 
     function resetUi(/** @type {NonNullable<typeof ui>} */ u) {
-        st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false; st.manualFrame = false; st.aim = null;
+        st.token++; st.readId++; st.busy = false; st.source = null; st.shot = false; st.manualFrame = false; st.aim = null; st.macroOn = false;
         leavePdf(u); stopCamera(u); setHint(u, ''); hideLoupe(u); st.resetGestures();
         u.canvas.hidden = true; u.video.hidden = true; u.frame.hidden = true; u.empty.hidden = true;
         u.emptyHint.hidden = true; u.emptyHint.textContent = ''; u.retryCamera.hidden = true;
@@ -413,6 +421,7 @@
         if (st.stream) { st.stream.getTracks().forEach((t) => t.stop()); st.stream = null; }
         u.video.srcObject = null; u.torch.hidden = true; st.torchOn = false; u.torch.setAttribute('aria-pressed', 'false');
         u.zoom.hidden = true; st.zoomSteps = []; st.zoomIdx = 0;
+        u.macro.hidden = true;
     }
 
     const fmtZoom = (/** @type {number} */ z) => String(z).replace('.', ',') + '×';
@@ -455,6 +464,25 @@
         return cands[0].id;
     }
 
+    /** Szuka fizycznego tylnego obiektywu ultraszerokokątnego (Makro) na iOS, bez wirtualnych multi-kamer i aparatu przedniego.
+     * @param {MediaDeviceInfo[]} devices @param {string} [curId] @returns {string|null} */
+    function pickUltraWideCamera(devices, curId) {
+        const EXCL = /triple|dual|double|doppel|dreifach|doble|tele|front|przedn|truedepth|desk|biurk|blat|potr[oó]jn|podw[oó]jn/i;
+        const REAR = /back|rear|tyln|r[uü]ck|arri[eè]re|traser|posterior/i;
+        const ULTRA = /ultra|macro|makro/i;
+        for (const d of devices) {
+            if (!d || d.kind !== 'videoinput' || !d.deviceId || d.deviceId === curId) continue;
+            const label = (d.label || '').trim();
+            if (!label || EXCL.test(label) || !ULTRA.test(label)) continue;
+            const caps = typeof (/** @type {any} */ (d)).getCapabilities === 'function' ? /** @type {any} */ (d).getCapabilities() : null;
+            const fm = caps && Array.isArray(caps.facingMode) ? caps.facingMode : null;
+            if (fm && fm.length && !fm.includes('environment')) continue;
+            if (!(fm && fm.includes('environment')) && !REAR.test(label)) continue;
+            return d.deviceId;
+        }
+        return null;
+    }
+
     async function startCamera(/** @type {NonNullable<typeof ui>} */ u, retried = false) {
         stopCamera(u); // nigdy dwóch strumieni naraz
         leavePdf(u);
@@ -469,36 +497,50 @@
             const openStream = async (/** @type {string|null} */ id) => {
                 try { return await md.getUserMedia({ video: videoReq(id), audio: false }); }
                 catch (e) {
-                    if (id) { st.singleCamId = null; return await openStream(null); }
+                    if (id) {
+                        if (id === st.macroCamId) { st.macroCamId = null; st.macroOn = false; }
+                        if (id === st.singleCamId) st.singleCamId = null;
+                        st.camsScanned = false;
+                        return await openStream(null);
+                    }
                     if (e && /** @type {Error} */ (e).name === 'OverconstrainedError') return await md.getUserMedia({ video: true, audio: false });
                     throw e;
                 }
             };
-            let s = await openStream(isIos() ? st.singleCamId : null);
+            const wantId = isIos() ? (st.macroOn ? st.macroCamId : st.singleCamId) : null;
+            let s = await openStream(wantId);
             if (my !== st.camId) { s.getTracks().forEach((t) => t.stop()); return; }
             let track = s.getVideoTracks()[0];
             let caps = track && track.getCapabilities && track.getCapabilities();
             const isVirtualMulti = (/** @type {MediaStreamTrack|undefined} */ tr, /** @type {any} */ cp) =>
                 !!((cp && cp.zoom && cp.zoom.min < 0.9) || (tr && /triple|dual|potr[oó]jn|podw[oó]jn/i.test(tr.label || '')));
-            if (isIos() && isVirtualMulti(track, caps) && typeof md.enumerateDevices === 'function') {
+            if (isIos() && (!st.camsScanned || (!st.macroOn && isVirtualMulti(track, caps))) && typeof md.enumerateDevices === 'function') {
                 const curId = track && track.getSettings ? track.getSettings().deviceId : '';
                 try {
-                    const singleId = pickSingleBackCamera(await md.enumerateDevices(), curId);
+                    const devs = await md.enumerateDevices();
                     if (my !== st.camId) { s.getTracks().forEach((t) => t.stop()); return; }
-                    if (singleId) {
-                        s.getTracks().forEach((t) => t.stop());
-                        try {
-                            const s2 = await md.getUserMedia({ video: videoReq(singleId), audio: false });
-                            if (my !== st.camId) { s2.getTracks().forEach((t) => t.stop()); return; }
-                            const t2 = s2.getVideoTracks()[0], c2 = t2 && t2.getCapabilities && t2.getCapabilities();
-                            s = s2; track = t2; caps = c2;
-                            if (!isVirtualMulti(t2, c2)) st.singleCamId = singleId;
-                        } catch {
-                            s = await openStream(null);
-                            if (my !== st.camId) { s.getTracks().forEach((t) => t.stop()); return; }
-                            track = s.getVideoTracks()[0];
-                            caps = track && track.getCapabilities && track.getCapabilities();
+                    st.camsScanned = true;
+                    const macroId = pickUltraWideCamera(devs, curId);
+                    if (macroId) st.macroCamId = macroId;
+                    if (!st.macroOn && isVirtualMulti(track, caps)) {
+                        const singleId = pickSingleBackCamera(devs, curId);
+                        if (singleId) {
+                            s.getTracks().forEach((t) => t.stop());
+                            try {
+                                const s2 = await md.getUserMedia({ video: videoReq(singleId), audio: false });
+                                if (my !== st.camId) { s2.getTracks().forEach((t) => t.stop()); return; }
+                                const t2 = s2.getVideoTracks()[0], c2 = t2 && t2.getCapabilities && t2.getCapabilities();
+                                s = s2; track = t2; caps = c2;
+                                if (!isVirtualMulti(t2, c2)) st.singleCamId = singleId;
+                            } catch {
+                                s = await openStream(null);
+                                if (my !== st.camId) { s.getTracks().forEach((t) => t.stop()); return; }
+                                track = s.getVideoTracks()[0];
+                                caps = track && track.getCapabilities && track.getCapabilities();
+                            }
                         }
+                    } else if (!st.macroOn && !isVirtualMulti(track, caps) && curId && macroId) {
+                        st.singleCamId = curId;
                     }
                 } catch { /* zostaje bieżący strumień */ }
             }
@@ -512,13 +554,17 @@
             // system zabrał kamerę (np. inna aplikacja): w trybie podglądu wznów, inaczej ignoruj
             if (track) track.addEventListener('ended', () => { if (my === st.camId && u.dlg.open && st.mode === 'camera' && !st.shot) startCamera(u); });
             u.torch.hidden = !(caps && /** @type {any} */ (caps).torch);
+            u.macro.hidden = !st.macroCamId;
+            u.macro.setAttribute('aria-pressed', String(st.macroOn));
             const zc = caps && /** @type {any} */ (caps).zoom;
             if (zc && typeof zc.min === 'number' && typeof zc.max === 'number' && zc.max > zc.min) {
                 const steps = [1, 1.5, 2].filter((z) => z >= zc.min - 1e-6 && z <= zc.max + 1e-6);
                 if (steps.length >= 2) {
                     st.zoomSteps = steps;
-                    // Wieloobiektywowy aparat z makro (np. iPhone 0.5–10 bez pojedynczego obiektywu): start na 1,5× PRZED pokazaniem podglądu
-                    const prefer = zc.min < 0.9 && steps.includes(1.5) ? steps.indexOf(1.5) : 0;
+                    // iPhone Pro: główny obiektyw ostrzy od ~20 cm, więc start na 1,5× (przed pokazaniem podglądu) trzyma dłoń w ostrej strefie;
+                    // w trybie Makro (ultraszerokokątny) zostajemy na 1×.
+                    const want15 = !st.macroOn && steps.includes(1.5) && (zc.min < 0.9 || (isIos() && !!st.singleCamId));
+                    const prefer = want15 ? steps.indexOf(1.5) : 0;
                     st.zoomIdx = 0;
                     u.zoom.textContent = fmtZoom(steps[0]);
                     u.zoom.setAttribute('aria-label', 'Powiększenie aparatu: ' + fmtZoom(steps[0]));
@@ -1652,6 +1698,12 @@
         u.zoom.addEventListener('click', () => {
             if (st.zoomSteps.length < 2) return;
             applyZoom(u, (st.zoomIdx + 1) % st.zoomSteps.length);
+        });
+        u.macro.addEventListener('click', () => {
+            if (!st.macroCamId || st.mode !== 'camera' || st.shot || st.frozen) return;
+            st.macroOn = !st.macroOn;
+            u.macro.setAttribute('aria-pressed', String(st.macroOn));
+            startCamera(u);
         });
         // Ukryta karta: kamera stoi (bateria, pamięć); po powrocie wraca podgląd, o ile okno nadal czeka na kadr.
         document.addEventListener('visibilitychange', () => {

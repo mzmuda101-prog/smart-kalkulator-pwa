@@ -928,7 +928,7 @@ test.describe('aparat Androida (atrapa)', () => {
     expect(opt.aimY).toBeGreaterThanOrEqual(0);
   });
 
-  test('iOS (zoom 0.5–10): przełącza się na pojedynczy tylny obiektyw przed podglądem i zapamiętuje go w sesji', async ({ page }, testInfo) => {
+  test('iOS (zoom 0.5–10): pojedynczy tylny obiektyw na 1,5×, przycisk Makro przełącza na ultraszeroki 1× i wraca', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15' });
@@ -940,7 +940,7 @@ test.describe('aparat Androida (atrapa)', () => {
         const s = c.captureStream(10), t = s.getVideoTracks()[0];
         Object.defineProperty(t, 'label', { get: () => label });
         t.getSettings = () => ({ deviceId: id, width: 640, height: 360 });
-        t.getCapabilities = () => ({ zoom: { min: zmin, max: 10 }, facingMode: ['environment'] });
+        t.getCapabilities = () => ({ zoom: { min: zmin, max: 10 }, torch: true, facingMode: ['environment'] });
         t.applyConstraints = async () => {};
         window.__tracks.push({ id, track: t });
         return s;
@@ -949,6 +949,7 @@ test.describe('aparat Androida (atrapa)', () => {
         const id = c && c.video && c.video.deviceId && c.video.deviceId.exact;
         window.__gumCalls.push(id || 'env');
         if (id === 'back-wide') return mkStream('back-wide', 'Tylny aparat', 1);
+        if (id === 'back-ultra') return mkStream('back-ultra', 'Tylny aparat ultraszerokokątny', 1);
         return mkStream('back-triple', 'Potrójny tylny aparat', 0.5);
       };
       navigator.mediaDevices.enumerateDevices = async () => [
@@ -961,7 +962,17 @@ test.describe('aparat Androida (atrapa)', () => {
     });
     await openScanner(page);
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
-    await expect(page.locator('.scanner-zoom')).toHaveText('1×');
+    await expect(page.locator('.scanner-zoom')).toHaveText('1,5×');
+    const macro = page.locator('.scanner-macro');
+    await expect(macro).toBeVisible();
+    await expect(macro).toHaveAttribute('aria-pressed', 'false');
+    const mb = await macro.boundingBox();
+    const zb = await page.locator('.scanner-zoom').boundingBox();
+    const tb = await page.locator('.scanner-torch').boundingBox();
+    expect(mb && mb.height).toBeGreaterThanOrEqual(44);
+    expect(mb && mb.width).toBeGreaterThanOrEqual(44);
+    expect(zb && mb && zb.x + zb.width).toBeLessThan(mb.x);
+    expect(mb && tb && mb.x + mb.width).toBeLessThan(tb.x);
     const st1 = await page.evaluate(() => ({
       calls: window.__gumCalls,
       stoppedTriple: window.__tracks.find((x) => x.id === 'back-triple')?.track.readyState,
@@ -970,11 +981,28 @@ test.describe('aparat Androida (atrapa)', () => {
     expect(st1.calls).toEqual(['env', 'back-wide']);
     expect(st1.stoppedTriple).toBe('ended');
     expect(st1.liveWide).toBe('live');
-    // Ponowne otwarcie w tej samej sesji otwiera bezpośrednio „back-wide” bez przeskoku przez wirtualny aparat
+
+    // Włączenie Makro: przełącza na fizyczny ultraszerokokątny 1×
+    await macro.click();
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await expect(macro).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.scanner-zoom')).toHaveText('1×');
+    expect(await page.evaluate(() => window.__gumCalls)).toEqual(['env', 'back-wide', 'back-ultra']);
+
+    // Wyłączenie Makro: wraca na główny 1,5×
+    await macro.click();
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await expect(macro).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.scanner-zoom')).toHaveText('1,5×');
+    expect(await page.evaluate(() => window.__gumCalls)).toEqual(['env', 'back-wide', 'back-ultra', 'back-wide']);
+
+    // Zamknięcie i ponowne otwarcie: pamięta back-wide i zaczyna z wyłączonym Makro
     await page.getByRole('button', { name: 'Zamknij' }).click();
     await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
-    expect(await page.evaluate(() => window.__gumCalls)).toEqual(['env', 'back-wide', 'back-wide']);
+    await expect(macro).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.scanner-zoom')).toHaveText('1,5×');
+    expect(await page.evaluate(() => window.__gumCalls)).toEqual(['env', 'back-wide', 'back-ultra', 'back-wide', 'back-wide']);
   });
 
   test('zoom startowy 1,5× (bez pojedynczego obiektywu): kończy się przed pokazaniem podglądu', async ({ page }, testInfo) => {
