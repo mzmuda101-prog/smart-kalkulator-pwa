@@ -74,20 +74,21 @@
         return starting;
     }
 
-    /** @param {Worker} w @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean}} [opt] */
+    /** @param {Worker} w @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number}} [opt] */
     function send(w, img, opt) {
         return new Promise((resolve, reject) => {
             const id = ++seq;
             const timer = setTimeout(() => reset(withDetail(new Error('timeout'), 'read-timeout')), T.read);
             pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
-            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug), weakCheck: !(opt && opt.weakCheck === false) }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
+            const aimY = opt && typeof opt.aimY === 'number' && Number.isFinite(opt.aimY) ? opt.aimY : 0.5;
+            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug), weakCheck: !(opt && opt.weakCheck === false), aimY }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
             catch (e) { pending.delete(id); clearTimeout(timer); reject(e); }
         });
     }
 
     /** Worker sam wybiela tło i przycina skrawki; debug: wynik niesie też ten obraz (img).
      * Gdy worker padnie w trakcie odczytu (np. ubicie przez iOS), raz uruchamia go od nowa na zachowanej kopii wycinka.
-     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
+     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
     async function read(img, opt) {
         const backup = img && img.data && img.data.byteLength > 0 ? img.data.slice() : null;
         const w = await start();

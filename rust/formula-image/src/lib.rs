@@ -1037,11 +1037,12 @@ fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, gap: f64) -> Vec<(usize,
     out
 }
 
-/// Zwraca posortowane zakresy `[y0, y1)` kandydatów linii dla `lineCandidates`.
-pub fn line_candidate_ranges(src: &[u8], w: usize, h: usize) -> Vec<(usize, usize)> {
+/// Zwraca posortowane zakresy `[y0, y1)` kandydatów linii dla `lineCandidates` (najbliżej `aim_y` w `0..1`).
+pub fn line_candidate_ranges(src: &[u8], w: usize, h: usize, aim_y: f64) -> Vec<(usize, usize)> {
     if w == 0 || h == 0 {
         return Vec::new();
     }
+    let ay = if aim_y.is_finite() { aim_y.clamp(0.0, 1.0) } else { 0.5 };
     let m = ink_mask(src, w, h);
     let mut groups = row_blocks(&m, w, 0, w, 0, h, ROW_K);
 
@@ -1071,7 +1072,12 @@ pub fn line_candidate_ranges(src: &[u8], w: usize, h: usize) -> Vec<(usize, usiz
     }
     let tall = groups.iter().map(|p| p.1 - p.0).max().unwrap_or(0);
     let half_tall = (tall as f64) * 0.5;
-    let half_h = (h as f64) * 0.5;
+    let target = ay * (h as f64);
+    let idist = |p: &(usize, usize)| -> f64 {
+        let a = p.0 as f64;
+        let b = p.1 as f64;
+        if target < a { a - target } else if target > b { target - b } else { 0.0 }
+    };
 
     let mut kept: Vec<(usize, usize)> = groups
         .into_iter()
@@ -1079,9 +1085,13 @@ pub fn line_candidate_ranges(src: &[u8], w: usize, h: usize) -> Vec<(usize, usiz
         .collect();
 
     kept.sort_by(|p, q| {
-        let dp = (((p.0 + p.1) as f64) * 0.5 - half_h).abs();
-        let dq = (((q.0 + q.1) as f64) * 0.5 - half_h).abs();
-        dp.total_cmp(&dq).then_with(|| (q.1 - q.0).cmp(&(p.1 - p.0)))
+        let ip = idist(p);
+        let iq = idist(q);
+        let dp = (((p.0 + p.1) as f64) * 0.5 - target).abs();
+        let dq = (((q.0 + q.1) as f64) * 0.5 - target).abs();
+        ip.total_cmp(&iq)
+            .then_with(|| dp.total_cmp(&dq))
+            .then_with(|| (q.1 - q.0).cmp(&(p.1 - p.0)))
     });
     kept
 }
@@ -1643,9 +1653,9 @@ mod wasm_abi {
     }
 
     #[no_mangle]
-    pub extern "C" fn wasm_line_candidates(w: usize, h: usize) -> usize {
+    pub extern "C" fn wasm_line_candidates(w: usize, h: usize, aim_y: f64) -> usize {
         let s = scratch_mut();
-        let ranges = line_candidate_ranges(&s.input[..w * h * 4], w, h);
+        let ranges = line_candidate_ranges(&s.input[..w * h * 4], w, h, aim_y);
         s.out_i32.clear();
         for (a, b) in &ranges {
             s.out_i32.push(*a as i32);
@@ -1803,6 +1813,15 @@ mod tests {
         let mut im = blank(200, 100, 255);
         draw_rect(&mut im, 200, 50, 1, 70, 7, 10);
         draw_rect(&mut im, 200, 20, 35, 160, 45, 10);
-        assert_eq!(line_candidate_ranges(&im, 200, 100), vec![(35, 80)]);
+        assert_eq!(line_candidate_ranges(&im, 200, 100, 0.5), vec![(35, 80)]);
+    }
+
+    #[test]
+    fn test_line_candidates_aim_y_picks_targeted_line() {
+        let mut im = blank(200, 120, 255);
+        draw_rect(&mut im, 200, 20, 10, 160, 24, 10);
+        draw_rect(&mut im, 200, 20, 56, 160, 38, 10);
+        assert_eq!(line_candidate_ranges(&im, 200, 120, 0.18)[0], (10, 34));
+        assert_eq!(line_candidate_ranges(&im, 200, 120, 0.7)[0], (56, 94));
     }
 }

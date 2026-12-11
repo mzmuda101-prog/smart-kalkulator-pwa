@@ -77,7 +77,12 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // prostowania lineCandidates skleja nagłówek ze wzorem (zgłoszenie 2026-12-01, ?debug=1).
             const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img));
             const flat = g.MATM0_FIMG.deskew(cleaned);
-            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(flat.img)).slice(0, 3);
+            const baseAim = typeof m.aimY === 'number' && Number.isFinite(m.aimY) ? m.aimY : 0.5;
+            // deskew zmienia wysokość płótna przy obrocie — rzutujemy aimY względem środka na nową wysokość
+            const aimY = flat.angle && flat.img.height > 0
+                ? Math.min(1, Math.max(0, 0.5 + (baseAim - 0.5) * (cleaned.height / flat.img.height) * Math.cos(flat.angle * Math.PI / 180)))
+                : baseAim;
+            const cands = g.MATM0_FIMG.lineCandidates(g.MATM0_FIMG.trimEdgeBlobs(flat.img), aimY).slice(0, 3);
             // bardzo miękki wycinek (rozmyty / mały) dostaje wyostrzenie; słabiej miękkich nie ruszamy — szum telefonu rośnie razem z krawędziami
             const blur = g.MATM0_FIMG.inkBlur(flat.angle ? cleaned : cands[0]), sharp = blur < g.MATM0_FIMG.WEAK_HARD ? g.MATM0_FIMG.SHARPEN : {};
             const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {
@@ -106,18 +111,39 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                     if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cand; bestIdx = c; }
                     if (!result.error && !result.uncertain) break;
                 }
-                // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „(d)”): tylko gdy pełna środkowa linia dała błąd
-                if (c === 0 && result && result.error && g.MATM0_FIMG.stripLeftLabel) {
+                // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „8.”): po błędzie pełnej linii albo gdy
+                // odczyt ma niepewny śmieć na samym początku (np. „8.” odczytane jako „? ,log_3(x-1)=2”)
+                const badStart = result && (result.error || (result.uncertain && /^\s*[?(]/.test(result.expr || '')));
+                if (c === 0 && badStart && g.MATM0_FIMG.stripLeftLabel) {
                     const stripped = g.MATM0_FIMG.stripLeftLabel(cand);
                     if (stripped) {
                         /** @type {string[]} */ const seenStripped = [];
                         for (const pad of [0, 0.15]) {
                             const r = await readOne(stripped, pad);
                             seenStripped.push(r.latex);
-                            if (!r.error && (!result || result.error || (result.uncertain && !r.uncertain))) {
+                            const accept = result.error
+                                ? (!r.error && (!result || result.error || (result.uncertain && !r.uncertain)))
+                                : (!r.error && !r.uncertain && !/^\s*[+*/=^]/.test(r.expr || ''));
+                            if (accept) {
                                 result = r; img = stripped; bestIdx = 0; seen = seenStripped;
                             }
                             if (!result.error && !result.uncertain) break;
+                        }
+                    }
+                }
+                // ciche sklejenie numeru listy z cyfrą wzoru („1. 3x” → „1.3x”, „5. 2x²” → „5.2x²”, gdy model zgubił \ ):
+                // sprawdzamy geometrię przerw wokół kropki (nigdy dla 0. ani symetrycznych ułamków dziesiętnych)
+                const leadNum = c === 0 && result && !result.error && /^([1-9]\d?)[.,]\d/.exec(result.expr || '');
+                if (leadNum && g.MATM0_FIMG.stripLeadingNumLabel) {
+                    const stripped = g.MATM0_FIMG.stripLeadingNumLabel(cand, leadNum[1].length);
+                    if (stripped) {
+                        const r = await readOne(stripped, 0);
+                        if (!r.error && !/^\s*[+*/=^]/.test(r.expr || '')) {
+                            result = r; img = stripped; bestIdx = 0; seen = [r.latex];
+                        } else {
+                            // geometria potwierdziła przerwę listy po numerze, ale ponowny odczyt się potknął:
+                            // nigdy nie przepuszczaj po cichu sklejonego „1.3x” — zdejmij „1.” i pokaż do sprawdzenia
+                            result = { ...result, expr: result.expr.slice(leadNum[1].length + 1), uncertain: true, check: 'suspect' };
                         }
                     }
                 }

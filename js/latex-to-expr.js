@@ -6,21 +6,45 @@
     // daje „?” w zapisie i { uncertain: true }: skaner pokaże to i wstawi do pola dopiero po zgodzie.
     const SKIP = new Set(['\\,', '\\;', '\\:', '\\!', '\\ ', '\\quad', '\\qquad', '\\displaystyle', '\\textstyle',
         '\\scriptstyle', '\\left', '\\right', '\\big', '\\Big', '\\bigg', '\\Bigg', '\\bigl', '\\bigr', '\\Bigl', '\\Bigr',
-        '\\biggl', '\\biggr', '\\Biggl', '\\Biggr', '~', '\\limits', '\\nolimits']);
-    const WORD = { '\\infty': '∞', '\\to': '→', '\\rightarrow': '→', '\\longrightarrow': '→', '\\cdot': '*', '\\times': '*',
+        '\\biggl', '\\biggr', '\\Biggl', '\\Biggr', '~', '\\limits', '\\nolimits',
+        '\\bf', '\\rm', '\\sf', '\\tt', '\\it', '\\boldmath']);
+    const WORD = { '\\infty': '∞', '\\to': '→', '\\rightarrow': '→', '\\longrightarrow': '→', '\\cdot': '*', '\\times': '*', '\\ast': '*',
+        '\\div': '/', '\\%': '%', '\\vert': '|',
         '\\pi': 'pi', '\\{': '(', '\\}': ')', '\\lbrace': '(', '\\rbrace': ')', '\\lbrack': '(', '\\rbrack': ')',
         '\\cdots': null, '\\ldots': null,
         // równania i nierówności (zgłoszenie 2026-12-01: „2x² − 5x − 3 = 0” z ekranu — model czytał dobrze, tłumacz odrzucał „=”);
         // kalkulator rozwiązuje je wprost (x^2-4<=0, 2x^2-5x-3=0)
         '\\leq': '≤', '\\le': '≤', '\\leqslant': '≤', '\\geq': '≥', '\\ge': '≥', '\\geqslant': '≥', '\\lt': '<', '\\gt': '>' };
     const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'lim']);
+    const FONT_WRAP = new Set(['\\mathrm', '\\text', '\\mathbf', '\\mathsf', '\\mathtt', '\\mathit', '\\boldsymbol', '\\textbf', '\\textit', '\\textnormal']);
+    // jawna spacja LaTeX-owa (model rozróżnia przerwę po punkcie listy „2 . \ 5” od ułamka „2 . 5”)
+    const LSP = '(?:\\\\(?:[ ,;:!]|q?quad)|~)';
+    const BIN_OP = '(?:[+\\-*/=^_<>]|\\\\(?:cdot|times|ast|div|pm|mp|leq?|geq?|leqslant|geqslant|neq?)(?![a-zA-Z]))';
+    const WRAP_OPEN = '(?:\\\\(?:operatorname\\*?|math[a-z]*|text[a-z]*)\\s*\\{\\s*)?';
+    const RE_LBL_RPAREN = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}[a-zA-Z0-9](?:\\s*[a-zA-Z0-9]){0,2}\\s*\\}?\\s*\\)\\s*(?:${LSP}\\s*)*(?=\\S)`);
+    const RE_LBL_PARENS_SP = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}\\(\\s*${WRAP_OPEN}[a-zA-Z0-9](?:\\s*[a-zA-Z0-9])?\\s*\\}?\\s*\\)\\s*\\}?\\s*\\.?\\s*(?:${LSP}\\s*)+(?!${BIN_OP})(?=\\S)`);
+    const RE_LBL_PARENS_OP = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}\\(\\s*${WRAP_OPEN}[a-zA-Z0-9](?:\\s*[a-zA-Z0-9])?\\s*\\}?\\s*\\)\\s*\\}?\\s*\\.?\\s*(?=\\\\(?:lim|operatorname|mathop|mathrm|underset|frac|dfrac|tfrac|sqrt|left|int|sum|binom|log|ln|sin|cos|tan|cot|exp)(?![a-zA-Z])|lim)`);
+    const RE_LBL_NUM_SP = new RegExp(`^\\s*(?:${LSP}\\s*)*[1-9](?:\\s*\\d)?\\s*[.,]\\s*(?:${LSP}\\s*)+(?!${BIN_OP})(?=\\S)`);
+    const RE_LBL_NUM_NONDIG = new RegExp(`^\\s*(?:${LSP}\\s*)*[1-9](?:\\s*\\d)?\\s*\\.\\s*(?![\\d.,]|${BIN_OP})(?=\\S)`);
+    const RE_LBL_ALPHA_SP = new RegExp(`^\\s*(?:${LSP}\\s*)*[a-zA-Z]\\s*\\.\\s*(?:${LSP}\\s*)+(?!${BIN_OP})(?=\\S)`);
+
+    /** Zdejmuje etykietę zadania/podpunktu na początku LaTeX-a (przed wyrzuceniem spacji \\ , \\, , \\;):
+     * „4. x²…”, „2. \\ 5(x+2)…”, „a) …”, „1) …”, „(a) \\ …”, „(2) \\frac…”, „a. \\ …”. Nie rusza ułamków („2.5x”, „0.5x”) ani „(a)+b”.
+     * @param {string} s */
+    function stripLabelPrefix(s) {
+        for (const re of [RE_LBL_RPAREN, RE_LBL_PARENS_SP, RE_LBL_PARENS_OP, RE_LBL_NUM_SP, RE_LBL_NUM_NONDIG, RE_LBL_ALPHA_SP]) {
+            const next = s.replace(re, '');
+            if (next !== s) return next;
+        }
+        return s;
+    }
 
     /** @param {string} s */
     function tokenize(s) {
         const out = [];
-        const re = /\\[a-zA-Z]+\*?|\\.|\s+|./g;
+        const re = /\\[a-zA-Z]+\*?|\\.|[^\s\\]/g;
         let m;
-        while ((m = re.exec(s))) if (!/^\s+$/.test(m[0])) out.push(m[0].length > 1 ? m[0].replace(/\*$/, '') : m[0]);
+        while ((m = re.exec(s))) out.push(m[0].length > 1 ? m[0].replace(/\*$/, '') : m[0]);
         return out;
     }
 
@@ -29,10 +53,8 @@
         // znane potknięcia modelu: \\left, \\(, „sqrt” bez ukośnika; głowa granicy ze zdjęcia pod kątem
         // (\mathop\{ {lim} }, {mathop\mathrm{lim}}, \ operatorname\* {l i i}, \mathop\underset…) → \lim; reszta bez zmian
         // na początku same litery/polecenia (bez cyfr, nawiasów, \\frac, \\sqrt), potem _{x \\to …} — to zawsze granica
-        // resztka etykiety „(b)” z lewej krawędzi ramki: zapis nie zaczyna się od ) , * ! . : ani spacji LaTeX-a
-        // (model czyta ją jako „\\, ) , , *”, „! )”, „\\_ )”); samotne | tylko tuż przed głową granicy
-        // etykieta podpunktu przed wzorem: „(a)”, „b)”, „( \\operatorname{a} )” (zgłoszenie 2026-11-29, PDF z zadaniami)
-        let head = latex.replace(/^\s*(?:\(\s*)?(?:\\(?:operatorname\*?|math[a-z]*|text[a-z]*)\s*\{\s*[a-h]\s*\}|[a-h])\s*\)\s*(?:\\[ ,;:!]\s*)*(?=\\(?:lim|operatorname|mathop|mathrm|underset|frac|sqrt|left|int)(?![a-zA-Z])|lim)/, '')
+        // etykieta podpunktu przed dowolnym wzorem: „4.”, „2. \\ 5…”, „(a) \\ …”, „k) …”, „1) …” (przed usunięciem spacji LaTeX-a)
+        let head = stripLabelPrefix(latex)
             // zniekształcona etykieta „(f)” przed głową granicy: „\\ mathrm (( operatorname) ) \\ \\operatorname*{l i m}_{n \\to …”
             // (ramka z etykietą, 2026-11-30) — przedrostek bez cyfr i bez struktury (frac, sqrt, left) przed lim_{zmienna \\to} znika
             .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}()*~\\a-zA-Z]{1,60}?(?=\\?(?:operatorname|lim|mathop)(?![a-zA-Z])[^_()]{0,40}_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, '')
@@ -91,7 +113,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false;
+        let i = 0, unsure = false, atomFrac = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -108,6 +130,32 @@
             i++; let s = '';
             while (peek() !== '}' && peek() !== undefined) { const x = t[i++]; if (/^[a-zA-Z]$/.test(x)) s += x; else if (x !== '{' && x !== '}') fail('zła nazwa: ' + x); }
             i++; return s;
+        }
+        // Komenda czcionki (\mathbf, \mathsf, \mathrm, \text…): jeśli w klamrach same litery → funkcja/zmienna (a zwykłe słowo
+        // typu „dla”/„Poziom” = błąd); jeśli zapis matematyczny (\mathrm{0.5x^2-1.5x+1=0}) → parsujemy normalnie jak grupę.
+        function fontGroup() {
+            if (peek() !== '{') return '';
+            let j = i + 1, d = 1, letters = '', pureWord = true;
+            while (j < t.length && d > 0) {
+                const tok = t[j++];
+                if (tok === '{') d++;
+                else if (tok === '}') d--;
+                else if (SKIP.has(tok)) continue;
+                else if (/^[a-zA-Z]$/.test(tok)) letters += tok;
+                else pureWord = false;
+            }
+            if (d !== 0) fail('brak }');
+            if (pureWord && letters) {
+                i = j;
+                if (letters === 'lim') return limit();
+                if (FUNCS.has(letters)) return func(letters);
+                if (letters.length === 1) return subscript(letters);
+                fail('nieznana nazwa ' + letters);
+            }
+            i++;
+            const s = seq('}');
+            i++;
+            return s;
         }
         // bez nawiasu tylko jedna liczba albo jedna litera: 1/(2n), n^(2n)
         // pierwiastek z jednym nawiasem obejmującym całość też jest atomem: x/sqrt(…)
@@ -140,6 +188,7 @@
         }
 
         function atom() {
+            atomFrac = false;
             const x = t[i++];
             if (SKIP.has(x)) return '';
             if (x in WORD) { if (WORD[x] === null) fail('nieobsługiwane ' + x); return WORD[x]; }
@@ -153,7 +202,7 @@
             }
             if (x === '^') { const a = arg(); return a ? '^' + wrap(a) : ''; }  // „^” na końcu odczytu — pomijamy
             if (x === '_') fail('indeks dolny poza lim/log');
-            if (x === '\\frac' || x === '\\dfrac' || x === '\\tfrac') { const a = arg(), b = arg(); return wrap(a) + '/' + wrap(b); }
+            if (x === '\\frac' || x === '\\dfrac' || x === '\\tfrac') { const a = arg(), b = arg(); atomFrac = true; return wrap(a) + '/' + wrap(b); }
             if (x === '\\binom' || x === '\\dbinom' || x === '\\tbinom') { const a = arg(), b = arg(); return 'C(' + a + '; ' + b + ')'; }
             if (x === '\\sum') {
                 let lo = '', hi = '';
@@ -176,7 +225,7 @@
                 return a + '^(1/' + n + ')';
             }
             if (x === '\\lim') return limit();
-            if (x === '\\operatorname' || x === '\\mathrm' || x === '\\text' || x === '\\mathop') { // \\mathop{lim}: zdjęcie pod kątem
+            if (x === '\\operatorname' || x === '\\mathop') { // \\mathop{lim}: zdjęcie pod kątem
                 if (peek() === '*') i++;
                 const nm = name();
                 if (nm === 'lim') return limit();
@@ -184,6 +233,7 @@
                 if (/^[a-zA-Z]$/.test(nm)) return subscript(nm);
                 fail('nieznana nazwa ' + nm);
             }
+            if (FONT_WRAP.has(x)) return fontGroup();
             if (x === '\\underset') { const sub = arg(); const what = arg(); if (what.replace(/\s+/g, '') !== 'lim') fail('underset bez lim'); t.splice(i, 0, '_', '{', ...tokenize(sub), '}'); return limit(); }
             if (/^\\[a-zA-Z]+$/.test(x) && FUNCS.has(x.slice(1))) return func(x.slice(1));
             if (x === '\\begin' || x === '\\end') fail('nieobsługiwane ' + x); // tablice, układy — to nie jeden znak
@@ -203,21 +253,40 @@
             if (!sub || /→|to/.test(sub)) fail('zły indeks dolny: ' + sub);
             return /^[a-zA-Z0-9]+$/.test(sub) ? ch + '_' + sub : ch + '_(' + sub + ')';
         }
-        // \log_{2}( … ) → log_2( … ); \log{_{4}} też (taki zapis daje model)
+        // \log_{2}( … ) → log_2( … ); \log{_{4}} też; \log_{2} 8 → log_2(8) (kalkulator wymaga nawiasu po log_b)
         function func(/** @type {string} */ f) {
             while (SKIP.has(peek())) i++;
-            if (f === 'log' && peek() === '{' && t[i + 1] === '_') { i += 2; const b = arg(); if (peek() !== '}') fail('log{_…}'); i++; return 'log_' + b; }
-            if (f === 'log' && peek() === '_') { i++; return 'log_' + arg(); }
+            if (f === 'log' && (peek() === '_' || (peek() === '{' && t[i + 1] === '_'))) {
+                let b;
+                if (peek() === '{') { i += 2; b = arg(); if (peek() !== '}') fail('log{_…}'); i++; }
+                else { i++; b = arg(); }
+                while (SKIP.has(peek())) i++;
+                const nx = peek();
+                if (nx !== undefined && nx !== '(' && nx !== '[' && nx !== ')' && nx !== ']' && nx !== '}' && nx !== '^') {
+                    let a = arg();
+                    if (/^[0-9.]$/.test(a)) while (peek() && /^[0-9.]$/.test(peek())) a += t[i++];
+                    if (peek() === '^') { i++; const p = arg(); if (p) a += '^' + wrap(p); }
+                    return 'log_' + b + '(' + a + ')';
+                }
+                return 'log_' + b;
+            }
             return f;
         }
         function seq(/** @type {string} */ end) {
-            let s = '';
+            let s = '', prevFrac = false, parts = 0, lastFrac = false;
             while (peek() !== undefined && peek() !== end) {
-                const piece = atom();
-                if (piece && /[a-zA-Z]$/.test(s) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
+                const piece = atom(), curFrac = atomFrac;
+                if (!piece) continue;
+                parts++; lastFrac = curFrac;
+                // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
+                if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || prevFrac))
+                    || (prevFrac && /^[0-9]/.test(piece))) s += '*';
+                else if (/[a-zA-Z]$/.test(s) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
                 s += piece;
+                prevFrac = curFrac;
             }
             if (end && peek() !== end) fail('brak ' + end);
+            atomFrac = parts === 1 && lastFrac;
             return s;
         }
         try {
@@ -232,8 +301,8 @@
             if (!s || /^[\s?]*$/.test(s)) fail('pusty odczyt');
             if (/^lim \S+→\S+$/.test(s)) fail('brak wyrażenia pod granicą'); // granice 9e jpeg30: „lim x→1” i nic
             if (/\(\)|\(\s*$/.test(s)) fail('pusty nawias');
-            // śmieci z rozsypanego odczytu: (+), (.), --, +*, działanie na końcu
-            if (/\(\s*[+\-*/.^,]\s*\)|[+\-*/]\s*[+\-*/]|[+\-*/^]$|[(^]\s*\^|[+\-*/^]\s*\)/.test(s)) fail('śmieci w odczycie');
+            // śmieci z rozsypanego odczytu: (+), (.), --, +*, działanie na początku/końcu albo zaraz po „(”
+            if (/\(\s*[+\-*/.^,]\s*\)|^\s*[*/^]|\(\s*[*/^]|[+\-*/]\s*[+\-*/]|[+\-*/^]$|[(^]\s*\^|[+\-*/^]\s*\)/.test(s)) fail('śmieci w odczycie');
             // obca litera w granicy („lim x→3 … r^3”) to zły odczyt zmiennej
             // shortcut: granice z parametrem (sin(ax)/x) są przez to odrzucane; przy skanowaniu takich — lista dozwolonych liter
             const lm = /^lim ([a-z§])→(\S+) (.*)$/.exec(s);
@@ -245,18 +314,29 @@
                 else if (lm[1] === '§') fail('dziwny indeks granicy');
                 else if (vars.some((x) => x !== lm[1])) fail('obca zmienna w granicy');
             }
+            // strzałka „→” ma sens tylko w nagłówku granicy „lim x→…”
+            if (s.replace(/\blim [a-z]→\S+/g, 'lim').includes('→')) fail('śmieci w odczycie');
             // ostatnia kontrola: do pola idą tylko znaki zapisu kalkulatora; każdy inny (klamra, ukośnik, &, \\) to resztka
             // LaTeX-a, której tłumacz nie zrozumiał — nigdy nie trafia do pola jako „pewny” wzór (przyczyna „}}”, nie jeden przypadek)
-            const alien = /[^a-zA-Z0-9 +\-*/^().,;_?!|→∞√∛∜=<>≤≥Σ]/.exec(s);
+            const alien = /[^a-zA-Z0-9 +\-*/^().,;_?!|%→∞√∛∜=<>≤≥Σ]/.exec(s);
             if (alien) fail('obcy znak w zapisie: ' + alien[0]);
-            // najwyżej jeden znak relacji (pomijając „=” wewnątrz nagłówka Σ(k=…)), z treścią po obu stronach
+            // najwyżej jeden znak relacji (pomijając „=” wewnątrz nagłówka Σ(k=…)), na poziomie 0 nawiasów, z treścią po obu stronach
             const relStr = s.replace(/Σ\([a-z]=[^)]+\)/g, 'Σ');
+            // kropka poza liczbą dziesiętną („4.x”, „x.”, „2..5”, „1.2.3”) albo wielokrotny przecinek („3,13,39”) to zawsze błąd składni
+            if (/(^|[^0-9])\.|\.(?![0-9])|\d+\.\d+\./.test(relStr)) fail('błędna kropka w zapisie');
+            if (/\d+,\d+,/.test(relStr)) fail('błędny przecinek w zapisie');
             const rels = relStr.match(/<=|>=|[=<>≤≥]/g) || [];
             if (rels.length > 1) fail('kilka znaków relacji');
             if (rels.length && /^\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*$|[+\-*/^(,]\s*(<=|>=|[=<>≤≥])|(<=|>=|[=<>≤≥])\s*[*/^),]/.test(relStr)) fail('śmieci przy znaku relacji');
             let depth = 0;
-            for (const c of s) { depth += c === '(' ? 1 : c === ')' ? -1 : 0; if (depth < 0) fail('nawiasy'); }
+            for (const c of relStr) {
+                if (c === '(') depth++;
+                else if (c === ')') { depth--; if (depth < 0) fail('nawiasy'); }
+                else if (depth > 0 && '=<>≤≥'.includes(c)) fail('śmieci przy znaku relacji');
+            }
             if (depth) fail('nawiasy');
+            // wartość bezwzględna |…| zawsze parami (nieparzyste „|” w środku to np. „1” albo „/” odczytane jako |)
+            if (((relStr.match(/\|/g) || []).length % 2) !== 0) fail('nieparzysty znak |');
             // bez treści: same nawiasy, kreski |…| i „?” to nie wzór (szum dawał „| ? |” do „Wstaw i popraw”, test 2026-12-01)
             if (!/[a-zA-Z0-9∞√∛∜]/.test(s)) fail('brak treści wzoru');
             // zwykły tekst czytany litera po literze (np. nagłówek „Oto losowe równanie…” → „o s o o r o o n a n i e”) albo
@@ -265,9 +345,11 @@
             if (/(\d)\1{14,}/.test(s)) fail('zapętlony odczyt');
             // filtr podejrzanych (pomiar 2026-11-30, zepsute obrazy): zapisy, których nie ma w druku, a model je produkuje.
             // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
-            // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”) — do sprawdzenia, nie po cichu
+            // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”), zlepek litera/nawias + cyfra („2^a3”, „sqrt(n)1”)
+            const noFn = relStr.replace(/\b(?:arcsin|arccos|arctan|arctg|sinh|cosh|tanh|sqrt|sin|cos|tan|cot|tg|ctg|log|ln|exp)(?=[0-9( ])/g, ' ');
             const suspect = /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
-                || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s);
+                || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
+                || /[a-zA-Z)]\d/.test(noFn);
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
