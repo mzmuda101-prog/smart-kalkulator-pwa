@@ -176,6 +176,13 @@ async function main() {
         const rl = compareBoth(() => F.lineCandidates(page));
         ok('lineCandidates: identyczna liczba i piksele', rl.jsRes.length === rl.wasmRes.length && rl.jsRes.every((c, idx) => maxDiffU8(c.data, rl.wasmRes[idx].data).maxD === 0));
 
+        const rlTop = compareBoth(() => F.lineCandidates(page, 0.18));
+        ok('lineCandidates(aimY=0.18): górna linia pierwsza i JS = WASM',
+            rlTop.jsRes.length === rlTop.wasmRes.length
+            && rlTop.jsRes.every((c, idx) => maxDiffU8(c.data, rlTop.wasmRes[idx].data).maxD === 0)
+            && F.inkBox(rlTop.wasmRes[0]).y === 20,
+            [F.inkBox(rlTop.jsRes[0]), F.inkBox(rlTop.wasmRes[0])]);
+
         // Regresja v1.07.84: 1 główna linia + mały skrawek sąsiedniej linii przy krawędzi (groups >= 2, kept == 1)
         // WASM musi wybielić skrawek tak samo jak JS, a nie zwracać niezmieniony [img].
         const sliver = blank(200, 100);

@@ -498,6 +498,23 @@ test.describe('ramka na zdjęciu', () => {
     await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
   });
 
+  test('bramka składni: śmieć OCR nie zamyka okna po cichu, a poprawny (nawet nierozwiązywany) wzór wchodzi', async ({ page }) => {
+    const { dlg } = await openScanner(page);
+    await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
+    // zepsuta składnia udająca „pewny” odczyt → zatrzymana w oknie skanera z „Wstaw i sprawdź”
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '4.x^2-5x+6=0', expr: '4.x^2-5x+6=0', ms: 1 }); });
+    await pickFile(page, fixtureBuf('frac'));
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(page.locator('.scanner-error')).toContainText('zapis wygląda nietypowo');
+    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
+    await expect(dlg).toBeVisible();
+    // poprawna składnia (choć kalkulator jeszcze nie rozwiązuje równania wymiernego 1/x+1/2=1) → wchodzi normalnie
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{1}{x}+\\frac{1}{2}=1', expr: '1/x+1/2=1', ms: 1 }); });
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator('#calcExpr')).toHaveValue('1/x+1/2=1');
+  });
+
   test('cropToImage: przycina w pikselach źródła i zmniejsza dłuższy bok do 2000', async ({ page }) => {
     await page.goto('index.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.loadScanner);
@@ -963,7 +980,7 @@ async function threeFormulas(page) {
 async function mockRead(page, slowFirst = 0) {
   await page.evaluate((slow) => {
     window.__calls = 0;
-    window.MATM0_OCR.read = () => new Promise((r) => { const n = ++window.__calls; setTimeout(() => r({ expr: 'x' + n }), n === 1 ? slow : 30); });
+    window.MATM0_OCR.read = () => new Promise((r) => { const n = ++window.__calls; setTimeout(() => r({ expr: 'x+' + n }), n === 1 ? slow : 30); });
   }, slowFirst);
 }
 // punkt (ułamki obrazu) → px ekranu: obraz na scenie = canvas skanera
@@ -984,7 +1001,7 @@ test.describe('stuknij we wzór', () => {
     await touch(page, 'pointerdown', 1, p.x, p.y); await touch(page, 'pointerup', 1, p.x, p.y);
     const f = await scan(page, () => window.MATM0_SCANNER._frame());
     for (const k of ['x', 'y', 'w', 'h']) expect(Math.abs(f[k] - t.mid[k])).toBeLessThan(0.05);
-    await expect(page.locator('#calcExpr')).toHaveValue('x1');
+    await expect(page.locator('#calcExpr')).toHaveValue('x+1');
   });
 
   test('mały wzór na dużym zdjęciu: po stuknięciu widok płynnie przybliża ramkę do czytelnego rozmiaru; duży wzór — bez przybliżenia', async ({ page }) => {
@@ -1007,7 +1024,7 @@ test.describe('stuknij we wzór', () => {
     expect(f.width / s.width).toBeGreaterThan(0.3); expect(f.width / s.width).toBeLessThan(0.75);
     expect(f.x).toBeGreaterThanOrEqual(s.x); expect(f.x + f.width).toBeLessThanOrEqual(s.x + s.width); // ramka cała na ekranie
     expect(f.y).toBeGreaterThanOrEqual(s.y); expect(f.y + f.height).toBeLessThanOrEqual(s.y + s.height);
-    await expect(page.locator('#calcExpr')).toHaveValue('x1'); // odczyt jak zawsze
+    await expect(page.locator('#calcExpr')).toHaveValue('x+1'); // odczyt jak zawsze
     // duży wzór (połowa szerokości obrazu) — widok zostaje 1x
     await openScanner(page);
     const t = await threeFormulas(page);
@@ -1051,9 +1068,9 @@ test.describe('stuknij we wzór', () => {
     const a = await at(page, 200 / t.W, 40 / t.H), b = await at(page, 200 / t.W, 168 / t.H);
     await touch(page, 'pointerdown', 1, a.x, a.y); await touch(page, 'pointerup', 1, a.x, a.y);
     await touch(page, 'pointerdown', 2, b.x, b.y); await touch(page, 'pointerup', 2, b.x, b.y);
-    await expect(page.locator('#calcExpr')).toHaveValue('x2');
+    await expect(page.locator('#calcExpr')).toHaveValue('x+2');
     await page.waitForTimeout(900);
-    await expect(page.locator('#calcExpr')).toHaveValue('x2');
+    await expect(page.locator('#calcExpr')).toHaveValue('x+2');
   });
 
   test('stuknięcie w uchwyt ramki nie czyta (uchwyt = zmiana rozmiaru)', async ({ page }) => {

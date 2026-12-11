@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel, stripLeftLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel, stripLeftLabel, stripLeadingNumLabel } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -75,6 +75,15 @@ const px = (img, x, y) => img.data[(y * img.width + x) * 4];
     ok('kandydaci: każdy z jedną linią', cs.every((c) => [[5, 35], [60, 90], [120, 170]].filter(([a, b]) => ink(c, a, b) > 0).length === 1));
     ok('kandydaci: keepCentralLine = pierwszy', ink(keepCentralLine(three), 0, 180) === ink(cs[0], 0, 180));
     ok('kandydaci: jedna linia = sam obraz', lineCandidates(one).length === 1 && lineCandidates(one)[0] === one);
+    // zgłoszenie 2026-12-11 (zdjęcie z daleka: dwie linie w jednej ramce, krzyżyk na górnej, a dolna wyższa/bliżej środka):
+    // lineCandidates(img, aimY) musi wybrać jako pierwszą linię spod krzyżyka, a nie środek kadru
+    const stacked = blank(300, 140);
+    rect(stacked, 20, 10, 220, 32); // górna linia [10, 42)
+    rect(stacked, 20, 62, 240, 60); // dolna linia [62, 122) — wyższa i bliżej h/2=70
+    const topPick = lineCandidates(stacked, 0.2);
+    const botPick = lineCandidates(stacked, 0.7);
+    ok('kandydaci(aimY=0.2): krzyżyk na górnej linii → wygrywa górna mimo wyższej dolnej', topPick.length === 2 && ink(topPick[0], 10, 42) > 0 && ink(topPick[0], 62, 122) === 0);
+    ok('kandydaci(aimY=0.7): krzyżyk na dolnej linii → wygrywa dolna', botPick.length === 2 && ink(botPick[0], 62, 122) > 0 && ink(botPick[0], 10, 42) === 0);
 }
 
 // whitenBackground: szare tło z gradientem (zdjęcie ekranu / kartki w pokoju) → białe, kreski zostają ciemne
@@ -470,6 +479,51 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     const half = blank(400, 80);
     rect(half, 10, 10, 140, 60); rect(half, 190, 10, 190, 60);
     ok('stripLeftLabel: szeroki lewy blok → null', stripLeftLabel(half) === null);
+}
+
+// stripLeadingNumLabel: odróżnienie numeru listy „5. 2x²” od ułamka dziesiętnego „5.2x²” po geometrii przerw wokół kropki
+{
+    ok('stripLeadingNumLabel istnieje', typeof stripLeadingNumLabel === 'function');
+    if (typeof stripLeadingNumLabel === 'function') {
+        // lista „5.   2x²”: cyfra 20×32, przerwa 4 px, kropka 6×5 przy dole, przerwa 18 px (0,56×h), dalej wzór
+        const list = blank(320, 60);
+        rect(list, 10, 14, 20, 32); // „5”
+        rect(list, 34, 41, 6, 5);   // „.” przy podstawie
+        rect(list, 58, 14, 200, 32); // wzór
+        const sl = stripLeadingNumLabel(list, 1);
+        ok('stripLeadingNumLabel: wybiela „5.” przy szerokiej przerwie listy', !!sl && px(sl, 20, 25) === 255 && px(sl, 36, 43) === 255 && px(sl, 62, 25) === 0);
+        ok('stripLeadingNumLabel: wejście bez zmian', px(list, 20, 25) === 0);
+
+        // lista ze sklejoną kropką („2.” jako jeden szeroki blok 32×32, potem przerwa 24 px = 0,75×h)
+        const merged = blank(320, 60);
+        rect(merged, 10, 14, 32, 32);
+        rect(merged, 66, 14, 200, 32);
+        const sm = stripLeadingNumLabel(merged, 1);
+        ok('stripLeadingNumLabel: sklejone „2.” + duża przerwa → wybiela', !!sm && px(sm, 20, 25) === 255 && px(sm, 70, 25) === 0);
+
+        // prawdziwy ułamek „5.2x²”: symetryczne małe przerwy po 5 px wokół kropki → null (nie rusza!)
+        const dec = blank(320, 60);
+        rect(dec, 10, 14, 20, 32); // „5”
+        rect(dec, 35, 41, 6, 5);   // „.”
+        rect(dec, 46, 14, 200, 32); // „2x²”
+        ok('stripLeadingNumLabel: prawdziwy ułamek „5.2” → null', stripLeadingNumLabel(dec, 1) === null);
+
+        // ręczny ułamek z lekko nierówną przerwą (7 px przed, 11 px po przy wysokości 32 px = 0,34×h) → null (ochrona pisma ręcznego!)
+        const hwDec = blank(320, 60);
+        rect(hwDec, 10, 14, 18, 32);
+        rect(hwDec, 35, 40, 6, 6);
+        rect(hwDec, 52, 14, 200, 32);
+        ok('stripLeadingNumLabel: nierówny ręczny ułamek (11/32) → null', stripLeadingNumLabel(hwDec, 1) === null);
+
+        // dwucyfrowy numer listy „12.   x+1”: dwie cyfry + kropka + szeroka przerwa
+        const twoDig = blank(360, 60);
+        rect(twoDig, 10, 14, 14, 32); // „1”
+        rect(twoDig, 28, 14, 18, 32); // „2”
+        rect(twoDig, 50, 41, 6, 5);   // „.”
+        rect(twoDig, 74, 14, 220, 32); // „x+1”
+        const s2 = stripLeadingNumLabel(twoDig, 2);
+        ok('stripLeadingNumLabel: dwucyfrowe „12.” → wybiela', !!s2 && px(s2, 15, 25) === 255 && px(s2, 52, 43) === 255 && px(s2, 80, 25) === 0);
+    }
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);

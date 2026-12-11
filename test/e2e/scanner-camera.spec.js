@@ -903,4 +903,105 @@ test.describe('aparat Androida (atrapa)', () => {
     const after = await page.evaluate(() => MATM0_SCANNER._frame());
     expect(after.w).toBeGreaterThan(0.28); expect(after.w).toBeLessThan(0.45);
   });
+
+  test('celownik nad górnym wzorem w dwuwierszowej ramce przekazuje aimY < 0.35 do OCR', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { photo: 'reject' });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      window.__opt = null;
+      // Atrapa: wykrywanie złapało wysoki blok od y=0.45 do y=0.85, a celownik był w środku klatki (y=0.50 -> aimY ≈ 0.125)
+      const origFind = MATM0_FIMG.findFormulaAt;
+      MATM0_FIMG.findFormulaAt = (img) => ({ x: Math.round(img.width * 0.2), y: Math.round(img.height * 0.42), w: Math.round(img.width * 0.6), h: Math.round(img.height * 0.52) });
+      MATM0_OCR.read = async (_img, opt) => {
+        MATM0_FIMG.findFormulaAt = origFind;
+        window.__opt = opt;
+        return { latex: '', error: 'brak', ms: 1 };
+      };
+    });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__opt)).not.toBeNull();
+    const opt = await page.evaluate(() => window.__opt);
+    expect(typeof opt.aimY).toBe('number');
+    expect(opt.aimY).toBeLessThan(0.35);
+    expect(opt.aimY).toBeGreaterThanOrEqual(0);
+  });
+
+  test('iOS (zoom 0.5–10): przełącza się na pojedynczy tylny obiektyw przed podglądem i zapamiętuje go w sesji', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15' });
+      window.__gumCalls = [];
+      window.__tracks = [];
+      const mkStream = (id, label, zmin) => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+        const s = c.captureStream(10), t = s.getVideoTracks()[0];
+        Object.defineProperty(t, 'label', { get: () => label });
+        t.getSettings = () => ({ deviceId: id, width: 640, height: 360 });
+        t.getCapabilities = () => ({ zoom: { min: zmin, max: 10 }, facingMode: ['environment'] });
+        t.applyConstraints = async () => {};
+        window.__tracks.push({ id, track: t });
+        return s;
+      };
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        const id = c && c.video && c.video.deviceId && c.video.deviceId.exact;
+        window.__gumCalls.push(id || 'env');
+        if (id === 'back-wide') return mkStream('back-wide', 'Tylny aparat', 1);
+        return mkStream('back-triple', 'Potrójny tylny aparat', 0.5);
+      };
+      navigator.mediaDevices.enumerateDevices = async () => [
+        { kind: 'videoinput', deviceId: 'front', label: 'Przedni aparat' },
+        { kind: 'videoinput', deviceId: 'back-triple', label: 'Potrójny tylny aparat' },
+        { kind: 'videoinput', deviceId: 'back-ultra', label: 'Tylny aparat ultraszerokokątny' },
+        { kind: 'videoinput', deviceId: 'back-tele', label: 'Tylny aparat z teleobiektywem' },
+        { kind: 'videoinput', deviceId: 'back-wide', label: 'Tylny aparat' },
+      ];
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await expect(page.locator('.scanner-zoom')).toHaveText('1×');
+    const st1 = await page.evaluate(() => ({
+      calls: window.__gumCalls,
+      stoppedTriple: window.__tracks.find((x) => x.id === 'back-triple')?.track.readyState,
+      liveWide: window.__tracks.find((x) => x.id === 'back-wide')?.track.readyState,
+    }));
+    expect(st1.calls).toEqual(['env', 'back-wide']);
+    expect(st1.stoppedTriple).toBe('ended');
+    expect(st1.liveWide).toBe('live');
+    // Ponowne otwarcie w tej samej sesji otwiera bezpośrednio „back-wide” bez przeskoku przez wirtualny aparat
+    await page.getByRole('button', { name: 'Zamknij' }).click();
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    expect(await page.evaluate(() => window.__gumCalls)).toEqual(['env', 'back-wide', 'back-wide']);
+  });
+
+  test('zoom startowy 1,5× (bez pojedynczego obiektywu): kończy się przed pokazaniem podglądu', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(() => {
+      window.__events = [];
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 360);
+        const s = c.captureStream(10), t = s.getVideoTracks()[0];
+        t.getCapabilities = () => ({ zoom: { min: 0.5, max: 10 } });
+        t.applyConstraints = async () => {
+          const prev = document.querySelector('.scanner-preview');
+          window.__events.push({ at: 'applyZoom-start', previewHidden: prev ? prev.hidden : true });
+          await new Promise((r) => setTimeout(r, 120));
+          window.__events.push({ at: 'applyZoom-done', previewHidden: prev ? prev.hidden : true });
+        };
+        return s;
+      };
+    });
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await expect(page.locator('.scanner-preview')).toBeVisible();
+    const ev = await page.evaluate(() => window.__events);
+    expect(ev).toEqual([
+      { at: 'applyZoom-start', previewHidden: true },
+      { at: 'applyZoom-done', previewHidden: true },
+    ]);
+  });
 });

@@ -199,5 +199,68 @@ for (const [l, e] of [
     ['{a}_{n}=2n+1', 'a_n=2n+1'],
     ['1 + {\\lim}_{n\\to\\infty}\\frac{1}{n}', '1+lim n→∞ 1/n'],
 ]) { const r = latexToExpr(l); ok('klamry przed indeksem: ' + l, r.expr === e && !r.uncertain, r); }
+// Zgłoszenie 2026-12-11 (nagranie z ekranu: „4. x² − 5x + 6 = 0” i inne punkty listy przed dowolnym wzorem)
+for (const [l, e] of [
+    ['4 . x ^ { 2 } - 5 x + 6 = 0', 'x^2-5x+6=0'],
+    ['4 . \\ x ^ { 2 } - 5 x + 6 = 0', 'x^2-5x+6=0'],
+    ['3 . \\frac { x } { 4 } + 3 = 8 .', 'x/4+3=8'],
+    ['2 . \\ 5 ( x + 2 ) = 2 x + 2 5', '5(x+2)=2x+25'],
+    ['5 . \\ 2 x ^ { 2 } - 8 = 0', '2x^2-8=0'],
+    ['8 . \\log _ { 3 } ( x - 1 ) = 2', 'log_3(x-1)=2'],
+    ['9 . \\sin ( x ) = \\frac { 1 } { 2 }', 'sin(x)=1/2'],
+    ['1 2 . \\, 2 x + 3 = 7', '2x+3=7'],
+    ['a ) \\ x ^ { 2 } - 5 x + 6 = 0', 'x^2-5x+6=0'],
+    ['k ) \\ 2 x + 3 = 7', '2x+3=7'],
+    ['1 ) \\ 3 x - 7 = 1 4', '3x-7=14'],
+    ['( a ) \\ x ^ { 2 } - 5 x + 6 = 0', 'x^2-5x+6=0'],
+    ['( 1 ) \\ 4 + 3 \\times ( 1 0 - 1 ) = 3 1', '4+3*(10-1)=31'],
+    ['( 2 ) \\frac { 6 9 } { 4 } + \\left| - \\frac { 7 1 } { 4 } \\right| = 3 5', '69/4+|-71/4|=35'],
+    ['a . \\ 2 x + 3 = 7', '2x+3=7'],
+]) { const r = latexToExpr(l); ok('etykieta listy: ' + l, r.expr === e && !r.uncertain, r); }
+// Ochrona prawdziwych ułamków dziesiętnych i nawiasów z operatorem (nie wolno ich ścinać jak etykiet!)
+for (const [l, e] of [
+    ['2 . 5 x + 3 = 8', '2.5x+3=8'],
+    ['0 . 5 x ^ { 2 } - 1 . 5 x + 1 = 0', '0.5x^2-1.5x+1=0'],
+    ['( a ) + b = 5', '(a)+b=5'],
+    ['( 1 ) + 2', '(1)+2'],
+    ['( x ) ^ { 2 } - 4 = 0', '(x)^2-4=0'],
+    ['( a ) \\cdot ( b + c )', '(a)*(b+c)'],
+    ['( a + b ) = 5', '(a+b)=5'],
+    ['x ^ { 2 . 5 } = 0', 'x^2.5=0'],
+]) { const r = latexToExpr(l); ok('bez ścinania prawdziwego wzoru: ' + l, r.expr === e && !r.uncertain, r); }
+// Ciche sklejanie ułamków / logarytmów / dzielenia / procentów (audyt 2026-12-11)
+for (const [l, e] of [
+    ['2 \\frac { 1 } { 3 }', '2*1/3'],
+    ['\\frac { 1 } { 2 } 3', '1/2*3'],
+    ['\\frac { 1 } { 2 } \\frac { 3 } { 4 }', '1/2*3/4'],
+    ['x \\frac { 1 } { 2 } = 3', 'x*1/2=3'],
+    ['\\log _ { 2 } 8', 'log_2(8)'],
+    ['\\log _ { 2 } x = 3', 'log_2(x)=3'],
+    ['5 \\div 2', '5/2'],
+    ['2 0 \\%', '20%'],
+    ['2 0 \\% \\cdot 5 0', '20%*50'],
+]) { const r = latexToExpr(l); ok('ciche błędy zapisu: ' + l, r.expr === e && !r.uncertain, r); }
+// Czcionki LaTeX-a z ekranów/stron (\mathbf, \mathsf, \mathtt, \bf, \mathrm{cały wzór}); zwykłe słowa dalej odrzucane
+for (const [l, e] of [
+    ['\\mathbf { x } ^ { 2 } - 5 \\mathbf { x } + 6 = 0', 'x^2-5x+6=0'],
+    ['\\mathsf { x } ^ { 2 } - 4 = 0', 'x^2-4=0'],
+    ['\\mathtt { x } + 1 = 0', 'x+1=0'],
+    ['{ \\bf x ^ { 2 } } - 5 { \\bf x } + 6 = 0', 'x^2-5x+6=0'],
+    ['\\mathrm { 0 . 5 x ^ { 2 } - 1 . 5 x + 1 = 0 }', '0.5x^2-1.5x+1=0'],
+    ['\\mathrm { 2 x + 3 = 7 }', '2x+3=7'],
+]) { const r = latexToExpr(l); ok('czcionki LaTeX: ' + l, r.expr === e && !r.uncertain, r); }
+for (const l of ['\\mathsf { P o z i o m }', '\\mathrm { d l a }', '\\sin ( x ) = \\frac { 1 } { 2 } \\ \\mathrm { d l a } \\ x']) {
+    ok('zwykłe słowa w czcionkach = błąd: ' + l, !!latexToExpr(l).error, latexToExpr(l));
+}
+// Błędy składni, które nie mogą przejść jako „pewny” odczyt (kropki, operatory na starcie, strzałka poza lim, relacja w nawiasie)
+for (const l of [
+    'x . + 1 = 0', '2 . . 5 + x = 0', '1 . 2 . 3 + x', '( 1 . ) + x', '3 + 4 . x = 0',
+    '\\times 2 + 3', '/ 2 + 3', '( \\cdot 3 0 ) / 4 5', 'x = 2 \\to 3', '( a > r )', 'm = 3 , 1 3 , 3 9', 'm \\vert 3 5',
+]) ok('zepsuta składnia → błąd: ' + l, !!latexToExpr(l).error, latexToExpr(l));
+// Zlepek litera+cyfra lub nawias+cyfra z ręcznego/zepsutego OCR: nigdy cichy pewny odczyt
+for (const l of [
+    '\\lim_{a\\to\\infty} \\frac{2^a 3 + 1}{a^3 + 1}',
+    '\\lim_{n\\to\\infty} \\frac{1}{\\sqrt{n} 1}',
+]) { const r = latexToExpr(l); ok('zlepek znaków nie przechodzi po cichu: ' + l, !!r.error || r.uncertain === true, r); }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

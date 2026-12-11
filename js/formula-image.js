@@ -370,14 +370,15 @@
      * Granica między wzorami jak w rowBlocks (pusty pas ≥ 5% wyższego sąsiada, min. 4 px; kreska ułamka łączy szerzej); wewnątrz wzoru
      * przerwy mają 0–3 px (ułamek, lim nad n→∞), więc ułamek się nie rozpada. Liczą się tylko grupy
      * co najmniej w połowie tak wysokie jak najwyższa (drobny skrawek w środku nie wygrywa).
-     * Każda linia jako osobny obraz, najbliższa środka pierwsza (zgłoszenie 2026-11-29: środkiem bywa nagłówek „4. Oblicz…”,
-     * więc worker próbuje kolejnych, aż któraś da wzór).
-     * @param {Img} img @returns {Img[]}
+     * Każda linia jako osobny obraz, najbliższa punktu celownika `aimY` (domyślnie środek 0.5) pierwsza
+     * (zgłoszenie 2026-11-29: pod celownikiem bywa nagłówek „4. Oblicz…”, więc worker próbuje kolejnych, aż któraś da wzór).
+     * @param {Img} img @param {number} [aimY] ułamek wysokości obrazu (0..1), pod którym stał celownik @returns {Img[]}
      */
-    function lineCandidates(img) {
+    function lineCandidates(img, aimY = 0.5) {
+        const ay = typeof aimY === 'number' && Number.isFinite(aimY) ? Math.min(1, Math.max(0, aimY)) : 0.5;
         if (wasm && useWasm && img.width > 0 && img.height > 0) {
             wasmLoad(img);
-            const cnt = wasm.wasm_line_candidates(img.width, img.height);
+            const cnt = wasm.wasm_line_candidates(img.width, img.height, ay);
             if (!cnt) return [img];
             const ranges = new Int32Array(wasm.memory.buffer, wasm.wasm_out_i32_ptr(), cnt * 2);
             const w = img.width, h = img.height, res = [];
@@ -407,8 +408,12 @@
         }
         if (groups.length < 2) return [img];
         const tall = Math.max(...groups.map(hgt));
+        const target = ay * h;
+        const idist = (/** @type {number[]} */ p) => (target < p[0] ? p[0] - target : target > p[1] ? target - p[1] : 0);
         return groups.filter((p) => p[1] - p[0] >= tall / 2)
-            .sort((p, q) => Math.abs((p[0] + p[1]) / 2 - h / 2) - Math.abs((q[0] + q[1]) / 2 - h / 2) || (q[1] - q[0]) - (p[1] - p[0]))
+            .sort((p, q) => idist(p) - idist(q)
+                || Math.abs((p[0] + p[1]) / 2 - target) - Math.abs((q[0] + q[1]) / 2 - target)
+                || (q[1] - q[0]) - (p[1] - p[0]))
             .map((best) => {
                 const out = { data: new Uint8ClampedArray(img.data), width: w, height: h };
                 out.data.fill(255, 0, best[0] * w * 4);
@@ -644,6 +649,60 @@
         }
         return out;
     }
+    /** Odróżnia numer listy „5. 2x²” / „12. x+1” od ułamka dziesiętnego „5.2x²” po geometrii przerw wokół kropki
+     * (kiedy model OCR zgubił spację \\ i skleił numer z pierwszą cyfrą wzoru). Wybiela numer przy wyraźnej przerwie
+     * listy po kropce (≥ 0,42× wys. cyfry i ≥ 1,8× przerwa przed kropką — kalibrowane też na ręcznych ułamkach HME100K);
+     * w przeciwnym razie null. Nie mutuje wejścia.
+     * @param {Img} img @param {number} [digitsLen] liczba cyfr numeru przed kropką (1 lub 2) @returns {Img|null} */
+    function stripLeadingNumLabel(img, digitsLen = 1) {
+        const { width: w, height: h } = img;
+        if (w < 20 || h < 8 || digitsLen < 1 || digitsLen > 2) return null;
+        const g = stretched(img);
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < 200) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        if (x1 < 0) return null;
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        if (bw < 2 * bh) return null;
+        /** @type {Array<{x0:number,x1:number,w:number,ymin:number,ymax:number,h:number}>} */ const segs = [];
+        const need = digitsLen + 3;
+        for (let x = 0; x < bw && segs.length < need;) {
+            let ymin = bh, ymax = -1;
+            for (let y = 0; y < bh; y++) if (g[(y0 + y) * w + x0 + x] < 200) { if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+            if (ymax < 0) { x++; continue; }
+            const sx0 = x; x++;
+            while (x < bw) {
+                let any = false;
+                for (let y = 0; y < bh; y++) if (g[(y0 + y) * w + x0 + x] < 200) { any = true; if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+                if (!any) break;
+                x++;
+            }
+            segs.push({ x0: sx0, x1: x, w: x - sx0, ymin, ymax, h: ymax - ymin + 1 });
+        }
+        if (segs.length < 2) return null;
+        let cutEnd = -1;
+        // Wariant A: osobna kropka przy podstawie po cyfrze/cyfrach numeru + wyraźnie większa przerwa po niej niż przed nią
+        for (let d = 1; d <= Math.min(digitsLen, segs.length - 2); d++) {
+            const prev = segs[d - 1], dot = segs[d], next = segs[d + 1], dh = prev.h;
+            if (dot.h <= 0.45 * dh && dot.w <= 0.6 * dh && dot.ymin >= prev.ymin + 0.45 * dh) {
+                const gBefore = dot.x0 - prev.x1, gAfter = next.x0 - dot.x1;
+                if (gAfter >= 0.42 * dh && gAfter >= 1.8 * Math.max(gBefore, 2)) { cutEnd = x0 + next.x0; break; }
+            }
+        }
+        // Wariant B: cyfra sklejona z kropką w jeden szeroki blok (np. „2.”) + szeroka przerwa listy
+        if (cutEnd < 0 && digitsLen === 1) {
+            const s0 = segs[0], s1 = segs[1];
+            if (s0.w >= 0.7 * s0.h && (s1.x0 - s0.x1) >= 0.60 * s0.h) cutEnd = x0 + s1.x0;
+        }
+        if (cutEnd < 0 || cutEnd - x0 > 0.30 * bw || x1 + 1 - cutEnd < 0.55 * bw) return null;
+        const out = { data: new Uint8ClampedArray(img.data), width: w, height: h };
+        for (let y = 0; y < h; y++) {
+            const row = y * w * 4;
+            out.data.fill(255, row, row + cutEnd * 4);
+        }
+        return out;
+    }
     /** Wszystkie grupy tuszu na stronie (od góry) według tych samych reguł co stuknięcie. Tekst (nagłówki zadań)
      * odsiewa skaner warstwą tekstu PDF-u; na zdjęciu zostaje wszystko. @param {Img} img @returns {Rect[]} */
     function findAllFormulas(img) {
@@ -864,7 +923,7 @@
      */
     function weakSuspect(blur, expr) { return blur < WEAK_HARD || (blur < WEAK_BLUR && /sqrt/.test(expr)); }
 
-    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, releaseWasm: releaseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel, stripLeftLabel: stripLeftLabel };
+    const API = { initWasm: initWasm, isWasmReady: isWasmReady, setUseWasm: setUseWasm, releaseWasm: releaseWasm, blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur, weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN, inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine, lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens, findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas, cutLabel: cutLabel, stripLeftLabel: stripLeftLabel, stripLeadingNumLabel: stripLeadingNumLabel };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     // W przeglądarce zacznij ładować lekki moduł WASM w tle (formula-image.js ładuje się dopiero po otwarciu Skanera)
