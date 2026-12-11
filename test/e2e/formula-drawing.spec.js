@@ -1104,3 +1104,21 @@ test('Wzory: ⌫ kasuje zwykły nawias „)” w (65×6), tekst i rysunek stoją
     expect(chipGeo.topGap).toBeGreaterThan(chipGeo.bottomGap);
   }
 });
+
+// ===== v1.08.69: kreska tam, gdzie wpadnie następny znak — klasa „kursor za grupą, a cyfra trafia do środka”
+//       (nagranie Mateusza 2026-12-11: log₃|□ i kolejna cyfra dawała log₃₃). Każdy indeks, wykładnik i mianownik.
+test('kreska po ostatniej cyfrze podstawy logarytmu, wykładnika i mianownika jest w tej grupie (mała), nie za nią', async ({ page }) => {
+  await openWzory(page);
+  for (const [q, inPos, mainPos] of [['log_3(x)+1', 5, 9], ['log_35(x)+1', 6, 10], ['x^23+1', 4, 6], ['1/23+1', 4, 6], ['2^10+1', 4, 6]]) {
+    await type(page, q);
+    await expect(formula(page)).toBeVisible();
+    await caretAt(page, inPos);
+    const inside = await caretBox(page);
+    await caretAt(page, mainPos);
+    const main = await caretBox(page);
+    expect(inside, q).not.toBeNull();
+    // [EN] w grupie = mniejsza (indeks, wykładnik) albo niżej (piętro mianownika ma pełną wysokość cyfr)
+    const inGroup = inside.h < main.h * 0.85 || inside.top > main.top + main.h * 0.3;
+    expect(inGroup, q + ': kreska w grupie, nie na linii ' + JSON.stringify({ inside, main })).toBe(true);
+  }
+});

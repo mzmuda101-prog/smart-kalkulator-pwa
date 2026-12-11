@@ -163,7 +163,9 @@
     }
     /** sin x, sin²(x), log₂(8n+1) @param {any} n @param {string} sup */
     function fnTex(n, sup) {
-        const name = n.f === 'logb' ? '\\log_{' + n.base + '}' : FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
+        // [EN] podstawa logarytmu to liść z własnym zakresem w polu (koniec tokenu „log_35”), żeby kursor i stuknięcie trafiały w nią
+        const baseAt = n.ps ? { at: [n.ps[1] - String(n.base).length, n.ps[1]] } : {};
+        const name = n.f === 'logb' ? '\\log_{' + leaf(baseAt, n.base) + '}' : FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
         return name + sup + (simple && !a.paren ? ' ' + node(a) : big(unwrapped(a)));
     }

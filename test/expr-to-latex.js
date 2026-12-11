@@ -332,5 +332,27 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     }
 }
 
+// [EN] v1.08.69 klasa „część wzoru bez pozycji w polu” (podstawa log_3 rysowana jako sam tekst: kursor stał za nią,
+//      a cyfra dopisywała się do podstawy — log₃₃). Każda cyfra i litera z pola musi leżeć w jakimś zakresie at.
+{
+    const corpus = ZESTAW.map(z => z.input).concat(['log_3(x-1)', 'log_35(x)+1', 'log_10(100)', '2^(x-1)+3', 'x_12+1', '∛(x-1)', 'sin(2x)^2', 'arcsin(x/2)', '|x-3|', '1/23+4', 'e^(2x)', '5n^3+1', '7!']);
+    for (const q of corpus) {
+        const t = exprToLatex(q, -1, { at: true });
+        if (!t) continue; // [EN] zapis bez rysunku (tekst w polu) — tu nie ma czego trafiać
+        const cov = new Array(q.length).fill(false);
+        for (const m of t.matchAll(/\\htmlData\{at=(\d+)-(\d+)[^}]*\}\{/g)) { // [EN] tylko liście: treść bez zagnieżdżonego at
+            let d = 1, j = m.index + m[0].length;
+            for (; j < t.length && d; j++) d += t[j] === '{' ? 1 : t[j] === '}' ? -1 : 0;
+            if (t.slice(m.index + m[0].length, j).includes('at=')) continue;
+            for (let i = +m[1]; i < +m[2]; i++) cov[i] = true;
+        }
+        const lost = [...q].map((c, i) => /[0-9a-zπ]/i.test(c) && !cov[i] ? i + ':' + c : null).filter(Boolean);
+        // [EN] nazwy funkcji (sin, log, lim…) to klocki, nie miejsca na wpis — liczą się cyfry i pojedyncze litery
+        const words = [...q.matchAll(/[a-zπ]{2,}/gi)].flatMap(m => [...m[0]].map((_, k) => m.index + k));
+        const real = lost.filter(s => !words.includes(+s.split(':')[0]));
+        ok('każda cyfra i litera ma pozycję: ' + q, real.length === 0, real);
+    }
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

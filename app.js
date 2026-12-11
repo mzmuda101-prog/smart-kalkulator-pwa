@@ -3213,6 +3213,13 @@
             btn.addEventListener('mousedown', function (e) { e.preventDefault(); }); // fokus zostaje w polu
             btn.addEventListener('click', function () {
                 if (!calcExpr) return;
+                if (c.graph && graphCommand) { // [EN] chip „Wykres” przy samej funkcji: ta sama droga co kreator (Komenda + updateGraph)
+                    graphCommand.value = c.graph;
+                    if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(c.graph);
+                    switchTab('komenda');
+                    updateGraph();
+                    return;
+                }
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
                     calcExpr.value = c.replace;
                     try { calcExpr.setSelectionRange(c.replace.length, c.replace.length); } catch (_e) { /* pole bez zaznaczenia */ }
@@ -3433,6 +3440,8 @@
                 var sug = HINT.fuzzySuggest(exprSnap);
                 if (sug) return { label: 'Czy chodziło o: ' + sug + '?', applyValue: sug, kind: 'fuzzy' };
             }
+            // [EN] sama funkcja z x: rozumiemy ją — zamiast „Nie rozumiem” są chipy poleceń (getLiveHints)
+            if (HINT && typeof HINT.isFunctionOfX === 'function' && HINT.isFunctionOfX(exprSnap)) return null;
             // [EN] Ostatnia deska: powiedz WPROST, że nie rozumiemy (i czego).
             var expl = _explainNoResult(exprSnap);
             return expl ? { label: expl, applyValue: null, kind: 'unknown' } : null;

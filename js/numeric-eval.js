@@ -101,7 +101,7 @@
             .replace(/^y\s*=/i, '');
     }
 
-    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'floor', 'round', 'suma', 'mean',
+    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
         'ceil', 'abs', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
         .sort(function (a, b) { return b.length - a.length; }); // [EN] najdłuższe najpierw: „sinh” przed „sin”
     function insertImplicitMultiplication(expr) {
@@ -119,10 +119,32 @@
         return expr.replace(/\uE000([\s\S])\uE001/g, function (_, c) { return saved[c.charCodeAt(0) - 65]; });
     }
 
+    /* [EN] v1.08.69: zapis szkolny (pole Wzory, skaner, wklejony tekst) → zapis kompilatora: x² → x^2, 2·x, 3×x, x − 1, x ÷ 2,
+       √x / √(…) → sqrt, ∛ → cbrt (∛(−8) = −2), ∜ → sqrt(sqrt). Wcześniej wykres i rozpoznanie „to funkcja” padały na każdym z nich. */
+    var SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    function schoolSymbols(s) {
+        s = s.replace(/[×·∙]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-');
+        s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (m) { return '^' + m.split('').map(function (c) { return SUPS.indexOf(c); }).join(''); });
+        var out = '', i = 0;
+        while (i < s.length) {
+            var c = s.charAt(i), fn = c === '√' ? 'sqrt' : c === '∛' ? 'cbrt' : c === '∜' ? 'r4' : null;
+            if (!fn) { out += c; i++; continue; }
+            var j = i + 1, arg;
+            while (s.charAt(j) === ' ') j++;
+            if (s.charAt(j) === '(') { // [EN] argument w nawiasie — z zagnieżdżeniem, ∛(sin(x))
+                var d = 0, k = j;
+                for (; k < s.length; k++) { if (s.charAt(k) === '(') d++; else if (s.charAt(k) === ')' && !--d) break; }
+                arg = s.slice(j + 1, k); j = k + 1;
+            } else { var m = /^(?:[\d.,]+|pi|π|[a-z])/.exec(s.slice(j)); if (!m) { out += c; i++; continue; } arg = m[0]; j += m[0].length; }
+            out += fn === 'r4' ? 'sqrt(sqrt(' + arg + '))' : fn + '(' + arg + ')';
+            i = j;
+        }
+        return out;
+    }
     /** @param {string} raw @param {{ degrees?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
     function compileGraphExpression(raw, opts) {
         var degrees = !!(opts && opts.degrees);
-        var expr = stripFunctionPrefix(raw).toLowerCase();
+        var expr = schoolSymbols(stripFunctionPrefix(raw).toLowerCase());
         expr = expr.replace(/π/g, 'pi').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
@@ -137,6 +159,7 @@
             pi: true,
             e: true,
             sqrt: true,
+            cbrt: true,
             abs: true,
             asrad: true, // [EN] „sin(1 rad)”: smart-parser pisze sin(asrad(1)) — argument jest już w radianach
             floor: true,
@@ -347,6 +370,7 @@
             switch (name) {
                 case 'asrad': return arg;
                 case 'sqrt': return Math.sqrt(arg);
+                case 'cbrt': return Math.cbrt(arg);
                 case 'abs': return Math.abs(arg);
                 case 'floor': return Math.floor(arg);
                 case 'ceil': return Math.ceil(arg);

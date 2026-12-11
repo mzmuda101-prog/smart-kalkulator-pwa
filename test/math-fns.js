@@ -100,6 +100,23 @@ for (const F of FNS.list) {
     }
 }
 
+// [EN] v1.08.69: sama funkcja z x to zadanie bez polecenia, nie „Nie rozumiem” — chipy dla KAŻDEJ funkcji z rejestru
+//      (i log z podstawą), a polecenie z chipa naprawdę coś liczy
+const H = global.window.MATM0_HINT;
+for (const q of FNS.list.map(F => F.show + '(x-1)').concat(['log_3(x-1)', 'x^2-1', '2^x', '√(x+2)', '|x|-3'])) {
+    const chips = H.getLiveHints(q);
+    ok('chipy funkcji: ' + q, H.isFunctionOfX(q) && chips.map(c => c.label).join() === 'Pochodna,Dziedzina,Miejsca zerowe,Wykres', chips.map(c => c.label));
+    const d = txt('pochodna ' + q);
+    if (q !== '|x|-3') ok('chip Pochodna liczy: ' + q, /^f′\(x\) = /.test(d), d); // [EN] |x| nie ma pochodnej w 0 — uczciwe „nie rozwiążę”
+}
+// [EN] zapis szkolny w wykresie (klasa: znak z klawiatury/skanera nieznany kompilatorowi wykresu)
+for (const [q, x, want] of /** @type {[string, number, number][]} */ ([['x²-1', 2, 3], ['2·x', 2, 4], ['3×x', 2, 6], ['x−1', 2, 1], ['x÷2', 2, 1], ['√x', 4, 2],
+    ['√(x+2)', 2, 2], ['∛(x-10)', 2, -2], ['∜(x)', 16, 2], ['2√x', 4, 4], ['x³', 2, 8], ['∛(sin(x)+8)', 0, 2]])) {
+    let v = NaN; try { v = N.compileGraphExpression(q)(x); } catch (e) { v = NaN; }
+    ok('wykres rozumie ' + q, close(v, want), v);
+}
+for (const q of ['5+3', 'sin(30)', 'pochodna x^2', '2x+3=7', 'dziś', 'x kg']) ok('to nie sama funkcja: ' + q, !H.isFunctionOfX(q));
+
 // [EN] Stopnie rozstrzyga argument, nie zapis: ta sama liczba 30 na różne sposoby → sin = 0,5
 for (const arg of ['30', '(30)', '√900', 'sqrt(900)', '2·15', '60/2', '|−30|', 'abs(-30)', 'round(30,2)', '3·√100', 'arcsin(0,5)']) {
     const r = api.evalCalcExpression('sin(' + arg + ')');

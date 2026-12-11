@@ -196,6 +196,23 @@
         ];
     }
 
+    /* [EN] v1.08.69: sam wzór funkcji zmiennej x (sin(x), x^2-1, log_3(x-1)) to nie błąd zapisu, tylko zadanie bez polecenia.
+       Rozpoznaje go ten sam kompilator, który rysuje wykresy — jedno źródło prawdy o tym, co jest funkcją. */
+    function isFunctionOfX(expr) {
+        var raw = String(expr || '').trim(), N = typeof window !== 'undefined' && window.MATM0_NUMERIC;
+        if (!raw || !N || !/(?:^|[^a-z])x(?![a-z])/i.test(raw)) return false;
+        try { return typeof N.compileGraphExpression(raw) === 'function'; } catch (_e) { return false; }
+    }
+    // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę)
+    function functionChips(raw) {
+        return [
+            { label: 'Pochodna', replace: 'pochodna ' + raw },
+            { label: 'Dziedzina', replace: 'dziedzina ' + raw },
+            { label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + raw },
+            { label: 'Wykres', graph: 'f(x)=' + raw },
+        ];
+    }
+
     function getLiveHints(expr) {
         var raw = String(expr || '').trim();
         if (!raw) return [];
@@ -206,7 +223,7 @@
         for (var i = 0; i < LIVE_RULES.length; i++) {
             if (LIVE_RULES[i].test(n, raw)) return LIVE_RULES[i].chips(raw) || [];
         }
-        return [];
+        return isFunctionOfX(raw) ? functionChips(raw) : [];
     }
 
     function levenshtein(a, b) {
@@ -338,6 +355,7 @@
     var API = {
         START_CATEGORIES: START_CATEGORIES,
         getLiveHints: getLiveHints,
+        isFunctionOfX: isFunctionOfX,
         fuzzySuggest: fuzzySuggest,
         matchIntent: matchIntent,
         normalizeIntent: normalizeIntent,
