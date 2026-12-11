@@ -1157,8 +1157,11 @@ test.describe('powrót do PDF-u', () => {
     expect(v2.z).toBeCloseTo(v.z, 3); expect(f2).toEqual(f);
     await pickFile(page, fixtureBuf('frac'));
     expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBe(1);
-    await page.keyboard.press('Escape'); await icon.click(); // zdjęcie się nie zapamiętuje: zwykły start
-    await expect(page.locator('.scanner-frame')).toBeHidden();
+    const f3 = await scan(page, () => window.MATM0_SCANNER._frame());
+    await page.keyboard.press('Escape'); await icon.click(); // zdjęcie też wraca: inny wzór albo szersza ramka bez nowego zdjęcia
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+    await expect(dlg.getByRole('button', { name: 'Zmień zdjęcie' })).toBeVisible();
+    expect(await scan(page, () => window.MATM0_SCANNER._frame())).toEqual(f3);
   });
 });
 

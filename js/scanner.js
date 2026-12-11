@@ -147,7 +147,11 @@
         resetUi(u);
         if (win.MATM0_OCR) win.MATM0_OCR.keep();
         if (!u.dlg.open) u.dlg.showModal();
-        if (st.last && opts.source !== 'camera') { setMode(u, 'file'); loadPdf(st.last.file, st.last); return; } // powrót do zestawu z PDF-u
+        if (st.last && opts.source !== 'camera') { // powrót do ostatniej strony PDF-u albo zdjęcia (inny wzór, szersza ramka)
+            setMode(u, 'file');
+            if (st.last.page) loadPdf(/** @type {File} */ (st.last.file), st.last); else loadFile(st.last.file, st.last);
+            return;
+        }
         if (opts.source !== 'file' && win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia) startCamera(u);
         else showFallback(u, opts.source === 'file' ? 'Wybierz zdjęcie z jednym wydrukowanym wzorem. Potem ustawisz ramkę na wzorze.' : undefined);
     }
@@ -204,7 +208,7 @@
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {Animation|null} */ snapAnim: null,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
-        /** @type {{file: File, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF w tej sesji
+        /** @type {{file: Blob, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF (page >= 1) albo zdjęcie (page 0) w tej sesji
         /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined, hintGen: 0,
         /** @type {ReturnType<typeof setTimeout>|undefined} */ hintMorphT: undefined,
         /** @type {typeof st.last} */ restore: null,
@@ -1214,9 +1218,9 @@
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
     }
 
-    /** @param {File} file */
-    async function loadFile(file) {
-        if (isPdf(file)) return loadPdf(file);
+    /** @param {Blob} file zdjęcie z galerii albo zapamiętane do powrotu (JPEG z „Zrób”) */
+    async function loadFile(file, /** @type {typeof st.last} */ restore = null) {
+        if (file instanceof File && isPdf(file)) return loadPdf(file);
         const u = /** @type {NonNullable<typeof ui>} */ (ui);
         const my = ++st.token;
         let bmp;
@@ -1236,7 +1240,8 @@
         ctx.drawImage(bmp, 0, 0, u.canvas.width, u.canvas.height);
         bmp.close();
         leavePdf(u); stopCamera(u); st.shot = false; setHint(u, ''); setMode(u, 'file'); u.video.hidden = true;
-        const restoring = !!st.restore;
+        st.file = file; st.restore = restore; // po leavePdf, które oba czyści
+        const restoring = !!restore;
         useSource(u, { el: u.canvas, width: u.canvas.width, height: u.canvas.height, snapshot: () => u.canvas });
         if (!restoring) snapFirstFrame(u);
     }
@@ -1533,10 +1538,16 @@
         u.error.append(fix);
     }
 
-    /** Zamknięcie okna z otwartą stroną PDF: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji). */
+    /** Zamknięcie okna ze stroną PDF albo zdjęciem na scenie: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji).
+     * Zdjęcie z „Zrób” nie ma pliku: JPEG z u.canvas (kopia canvasa do 4096 px to dziesiątki MB obok modelu OCR). */
     function remember() {
-        if (st.pdf && st.file && st.pageNo && st.source && st.source.el === ui?.canvas)
-            st.last = { file: st.file, page: st.pageNo, view: { ...st.view }, f: { ...st.f } };
+        const u = ui;
+        if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
+        const view = { ...st.view }, f = { ...st.f };
+        if (st.pdf) { if (st.file && st.pageNo) st.last = { file: st.file, page: st.pageNo, view, f }; return; }
+        if (st.file) { st.last = { file: st.file, page: 0, view, f }; return; }
+        // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia
+        u.canvas.toBlob((b) => { if (b && !u.dlg.open) st.last = { file: b, page: 0, view, f }; }, 'image/jpeg', 0.95);
     }
     function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
         remember(); st.resetGestures();

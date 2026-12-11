@@ -121,6 +121,28 @@ test.describe('aparat na żywo', () => {
     expect(await live(page)).toBe(1);
   });
 
+  test('powrót do zdjęcia z „Zrób”: po „Wstaw” ponowne otwarcie pokazuje to zdjęcie i ramkę; „Aparat” wraca do podglądu na stałe', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'logika wspólna dla wszystkich ekranów');
+    await page.addInitScript(() => { window.__modelNotReady = true; }); // „Łap sam” uśpione: czyta tylko „Zrób”
+    const { dlg } = await openCamera(page);
+    await page.evaluate((f) => { MATM0_OCR.read = async () => ({ latex: '2+3', expr: '2+3', ms: 1 }); MATM0_SCANNER._setFrame(...f); }, FRAME_ON_FORMULA);
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator('#calcExpr')).toHaveValue('2+3');
+    expect(await live(page)).toBe(0);
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+    await expect(dlg.getByRole('button', { name: 'Aparat' })).toBeVisible();
+    await expect(page.locator('.scanner-stage > canvas').first()).toBeVisible();
+    const f = await page.evaluate(() => MATM0_SCANNER._frame());
+    FRAME_ON_FORMULA.forEach((v, i) => expect(Math.abs([f.x, f.y, f.w, f.h][i] - v)).toBeLessThan(0.01));
+    expect(await live(page)).toBe(0); // powrót do zdjęcia nie włącza aparatu
+    await dlg.getByRole('button', { name: 'Aparat' }).click();
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.keyboard.press('Escape'); await expect(dlg).toBeHidden();
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click(); // po „Aparat” bez zdjęcia: zwykły start z aparatem
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+  });
+
   test('odczyt frac z kamery: wartość trafia do pola, ścieżki zatrzymane', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'model testujemy raz');
     test.setTimeout(180_000);
