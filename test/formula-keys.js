@@ -32,9 +32,9 @@ ok('TABS kolejność i kolumny',
     Array.isArray(K.TABS) && JSON.stringify(K.TABS.map((t) => [t.id, t.cols])) ===
     JSON.stringify([['basic', 6], ['fn', 5], ['trig', 5], ['calc', 5]]),
     K.TABS);
-ok('UTILITY_KEYS: 5 przycisków',
+ok('UTILITY_KEYS: 6 przycisków (↵ = nowy wiersz klamry)',
     Array.isArray(K.UTILITY_KEYS) && JSON.stringify(K.UTILITY_KEYS.map((u) => u.id)) ===
-    JSON.stringify(['abc', 'left', 'right', 'ac', 'bksp']),
+    JSON.stringify(['abc', 'left', 'right', 'row', 'ac', 'bksp']),
     K.UTILITY_KEYS);
 
 const EXPECTED_COUNTS = { basic: 24, fn: 20, trig: 20, calc: 20 };
@@ -468,7 +468,8 @@ for (const fn of ['avg', 'mediana', 'odchylenie', 'wariancja', 'min', 'max', 'su
     ok('incompleteHint ' + fn + '(2; 4; □) → nie układ', !/układ/i.test(h2 || ''), h2);
 }
 ok('incompleteHint □=□; □=□ → układ', /układ/i.test(K.incompleteHint('□=□; □=□') || ''), K.incompleteHint('□=□; □=□'));
-ok('incompleteHint x+y=5; □ → układ', /układ/i.test(K.incompleteHint('x+y=5; □') || ''), K.incompleteHint('x+y=5; □'));
+ok('incompleteHint x+y=5; □ → pusty wiersz', /wiersz/i.test(K.incompleteHint('x+y=5; □') || ''), K.incompleteHint('x+y=5; □'));
+ok('incompleteHint x+y=5; x-□=1 → układ', /układ/i.test(K.incompleteHint('x+y=5; x-□=1') || ''), K.incompleteHint('x+y=5; x-□=1'));
 // …a puste □ w funkcji z listą nie blokują wyniku (silnik: dropEmptyListSlots na wejściu evalCalcExpression)
 ok('mediana(2;4;4;4;5;5;7;9; □; □) = 4,5', Math.abs((api.evalCalcExpression('mediana(2;4;4;4;5;5;7;9; □; □)') || {}).value - 4.5) < 1e-9);
 ok('nwd(12; 18; □) = 6', (api.evalCalcExpression('nwd(12; 18; □)') || {}).value === 6);
@@ -492,6 +493,23 @@ for (const k of lead) {
     ok('pusto + „' + k.label + '” → szablon w całości', K.insertTemplate('', 0, 0, k).value === tpl);
     ok('2+ + „' + k.label + '” → nowe □', K.insertTemplate('2+', 2, 2, k).value === '2+' + tpl);
 }
+
+// [EN] Etap klamry: ↵ dopisuje wiersz „; □” (kursor na □), ⌫ na pustym wierszu cofa dokładnie to — z każdego miejsca kursora
+for (const v of ['x+y=3', 'x+y=3; x-y=1', 'C(5;2)+x=1', 'x^2 dla x<1; 2x-1 dla x≥1', '|x|=2']) {
+    for (let c = 0; c <= v.length; c++) {
+        const r = K.newRow(v, c, c);
+        ok('↵ w „' + v + '”@' + c + ': kursor na □', r.value.charAt(r.selStart) === K.SLOT && r.selEnd === r.selStart + 1 && r.value.split(';').length === v.split(';').length + 1, r);
+        const b = K.smartBackspace(r.value, r.selStart, r.selEnd);
+        ok('↵ potem ⌫ w „' + v + '”@' + c + ' = bez zmian', b.value === v, b.value);
+    }
+}
+ok('← z początku wiersza = koniec wiersza wyżej', K.moveCursor('x=1; y=2', 5, 5, -1).selStart === 3 && K.moveCursor('x=1; y=2', 3, 3, 1).selStart === 5);
+ok('⌫ z początku wiersza nie skleja', K.smartBackspace('x=1; y=2', 5, 5).value === 'x=1; y=2' && K.smartBackspace('x=1; y=2', 5, 5).selStart === 3);
+ok('C(5;2): ⌫ i ← jak zwykle', K.smartBackspace('C(5;2)', 4, 4).value === 'C(52)' && K.moveCursor('C(5;2)', 4, 4, -1).selStart === 3);
+ok('↵ w funkcji z poleceniem: wiersz przed „w punkcie”', K.newRow('ciągłość f(x) = x^2 dla x<1 w punkcie 1', 27, 27).value === 'ciągłość f(x) = x^2 dla x<1; □ w punkcie 1');
+ok('ciągłość to nie ciąg (podpowiedź)', !/ciągu/.test(K.incompleteHint('ciągłość f(x) = x^2 dla x<1; □ w punkcie 1') || ''), K.incompleteHint('ciągłość f(x) = x^2 dla x<1; □ w punkcie 1'));
+ok('↵ w pustym polu: dwa puste wiersze', K.newRow('', 0, 0).value === '□; □');
+ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; □') || ''));
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

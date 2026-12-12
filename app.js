@@ -1930,11 +1930,12 @@
                 _syncCalcDrawn();
                 return;
             }
-            if (id === 'bksp') {
+            if (id === 'bksp' || id === 'row') {
                 STATE.calc.justEvaluated = false;
-                if (!FK) { handleCalcAction('⌫'); return; }
+                if (!FK) { if (id === 'bksp') handleCalcAction('⌫'); return; }
                 var curSel = _kbReadSel();
-                var res = _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
+                var res = id === 'row' ? FK.newRow(calcExpr.value, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry
+                    : _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
                 if (calcExpr.value !== res.value) calcExpr.value = res.value;
                 if (!keepFocus) _fkFocusNone(res.selStart, res.selEnd);
                 else {
@@ -4561,6 +4562,9 @@
                 var cssRem = parseFloat(getComputedStyle(card).getPropertyValue('--calc-result-font'));
                 if (isFinite(cssRem) && cssRem > 0) rem = cssRem;
             }
+            // [EN] klamra w polu (fx-rows): wynik mniejszy o ~1/4, żeby wiersze nie spadały do 0,36× — z umiarem, wynik dalej duży
+            var dispR = calcResult && calcResult.closest('.calc-display');
+            if (dispR && dispR.classList.contains('fx-rows')) rem *= 0.75;
             return rem * rootFs;
         }
         function _isDefaultResultFlat(flat) {
@@ -5332,8 +5336,9 @@
         //      bo 6 rzędów „Wzory” zeszłoby poniżej 44 px, a przełączanie Wzory ↔ Liczby ma trzymać tę samą wysokość
         function _fxRoomMax() {
             var w = window.innerWidth || 400, h = window.innerHeight || 800;
-            if (w >= 640 || h < 700) return 0;
-            return h >= 780 ? FX_ROOM : 40;
+            // [EN] etap klamry: stałe +20 px także na telefonach 640–699 px (więcej zabrałoby klawiszom cel dotykowy 44 px — test responsywności)
+            if (w >= 640 || h < 640) return 0;
+            return h >= 780 ? FX_ROOM : h >= 700 ? 40 : 20;
         }
         function _applyFormulaRoom() {
             var px = _fxRoomMax();
@@ -5898,6 +5903,9 @@
             }
             _fxLatex = latex;
             _fxGhostClose = gClose;
+            // [EN] Etap klamry: wiersze z klamrą są wysokie — wynik oddaje im część swojego miejsca (_calcResultBaseFontPx), bez zmiany wysokości ekranika
+            var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = !!latex && latex.indexOf('calc-brace') >= 0;
+            if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
             if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
             _loadFormulaLib().then(function (ml) {
                 if (_fxLatex !== latex) return; // [EN] spóźnione wczytanie — pole już ma inny wzór

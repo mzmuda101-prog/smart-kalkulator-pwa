@@ -85,7 +85,7 @@ test('Kroki: po zamknięciu treść zostaje do końca zjazdu; potem ściąga alb
 // a łamanie na 2 linie (klasa calc-result-wrap zmienia tylko pion) nie mierzy od nowa szerokości wiersza wyniku.
 test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i bez odczytów geometrii', async ({ page }) => {
   await boot(page);
-  await page.locator('#calcExpr').fill('123456789012345×3456');
+  await page.locator('#calcExpr').fill('1234567890123×3456'); // [EN] v1.08.86: ekranik +20 px (klamra) — krótszy start, żeby nadal zaczynać od 1 linii
   await page.waitForTimeout(900);
   await page.evaluate(() => {
     window.__fs = [];

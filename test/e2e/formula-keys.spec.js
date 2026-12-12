@@ -535,3 +535,33 @@ test('kombinatoryka C(n;k) i suma sigma Σ na klawiaturze Wzory', async ({ page 
   await page.keyboard.type('^2');
   await expect(page.locator('#calcResult')).toHaveText('55');
 });
+
+// [EN] Etap klamry (v1.08.83): ↵ w pasku dodaje wiersz „; □” — rysunek stawia klamrę, nowy wiersz pod spodem, ⌫ na pustym wierszu go cofa
+test('↵ nowy wiersz: klamra układu, wpis w drugim wierszu, ⌫ cofa pusty wiersz', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  await page.locator('#calcExpr').fill('x+y=3');
+  await util(page, 'row').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('x+y=3; □');
+  const pos = await page.evaluate(() => {
+    const f = document.getElementById('calcFormula'), s = f.querySelector('.calc-slot');
+    return s ? { slot: s.getBoundingClientRect().top, top: f.getBoundingClientRect().top } : null;
+  });
+  expect(pos && pos.slot - pos.top).toBeGreaterThan(12); // pusty wiersz pod pierwszym, nie w tej samej linii
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('x+y=3');
+  await util(page, 'row').click();
+  await page.keyboard.type('x-y=1');
+  await expect(page.locator('#calcExpr')).toHaveValue('x+y=3; x-y=1');
+  await expect(page.locator('#calcResult')).toContainText('x = 2');
+  // [EN] dwa wiersze z wynikiem pod spodem: wynik ustępuje (fx-rows), klamra nie spada do 0,36× jak przed v1.08.83
+  await expect.poll(() => page.evaluate(() => document.getElementById('calcFormula').firstElementChild._fxScale)).toBeGreaterThan(0.54);
+  // [EN] Photomath (emulator 2026-12-12): ← z początku wiersza = koniec wiersza wyżej, ⌫ tam nie skleja wierszy
+  await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.setSelectionRange(7, 7); e.dispatchEvent(new Event('select')); });
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('x+y=3; x-y=1');
+  await util(page, 'bksp').click(); // kursor już na końcu wiersza wyżej: kasuje „3”
+  await expect(page.locator('#calcExpr')).toHaveValue('x+y=; x-y=1');
+  const brace = await page.evaluate(() => { const d = document.querySelector('#calcFormula .calc-brace [class*="ML__delim"]'); return d ? getComputedStyle(d).opacity : null; });
+  expect(brace).toBe('0.75'); // klamra szara i lżejsza
+});

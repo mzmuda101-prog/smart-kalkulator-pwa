@@ -3009,8 +3009,8 @@
             if (!isZero(r.b)) list.push({ c: r.b, e: (function () { var e = {}; e[Y] = 1; return e; })() });
             return showTerms(list, ctx, true) + ' = ' + fmt(r.c, ctx);
         };
-        var head = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('\n') }];
-        var tidy = lin.map(eqText).join('\n');
+        var head = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('; ') }];
+        var tidy = lin.map(eqText).join('; ');
         if (tidy !== head[0].math) head.push(head[0].math.replace(/(\d*)([a-z])\/(\d+)/g, function (_m, n, x, d) { return '(' + (n || '1') + '/' + d + ')' + x; }) === tidy // [EN] S161: samo x/2 → (1/2)x, nic się nie przenosi
             ? { label: 'Zapisuję ułamki przy niewiadomych jako liczby', math: tidy, formula: { id: 'liczba-przy-x' } } : { label: 'Porządkuję równania', math: tidy });
         var A = lin[0], B = lin[1], det = sub(mul(A.a, B.b), mul(B.a, A.b));
@@ -3081,7 +3081,7 @@
         var elSteps = head.slice();
         if (!eq(m1, ONE) || !eq(m2, ONE)) {
             var what = [eq(m1, ONE) ? '' : 'pierwsze przez ' + fmt(m1, ctx), eq(m2, ONE) ? '' : 'drugie przez ' + fmt(m2, ctx)].filter(Boolean).join(', ');
-            elSteps.push({ label: 'Mnożę ' + what, math: eqText(s1) + '\n' + eqText(s2) });
+            elSteps.push({ label: 'Mnożę ' + what, math: eqText(s1) + '; ' + eqText(s2) }); // [EN] po mnożeniu to nadal układ — klamra
         }
         var ve = {}; ve[V] = 1;
         var e1 = eqText(s1).split(' = '), e2 = eqText(s2).split(' = '); // [EN] (2x + 3y) + (x − 3y) = 7 + 2, potem 3x = 9 (S148)
@@ -3141,7 +3141,7 @@
             return out;
         };
         var NAME = ['I', 'II'], other = parts[1 - li];
-        var steps = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('\n') }];
+        var steps = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('; ') }];
         steps.push({ label: 'Wyznaczam ' + W + ' z równania ' + NAME[li], math: W + ' = ' + exprT, formula: { id: 'uklad-podstawianie' } });
         var bareSide = function (n) { return n === exprN ? Object.assign({}, exprN, { paren: false }) : n; }; // [EN] y = … po lewej: bez nawiasu
         var nl = bareSide(subst(other.lhs)), nr = bareSide(subst(other.rhs));
@@ -3189,8 +3189,8 @@
             for (var j = 0; j < 3; j++) if (!isZero(r[j])) { var e = {}; e[V[j]] = 1; list.push({ c: r[j], e: e }); }
             return (list.length ? showTerms(list, ctx, true) : '0') + ' = ' + fmt(r[3], ctx);
         };
-        var head = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('\n') }];
-        var tidy = rows.map(eqText).join('\n');
+        var head = [{ label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('; ') }];
+        var tidy = rows.map(eqText).join('; ');
         if (tidy !== head[0].math) head.push(head[0].math.replace(/(\d*)([a-z])\/(\d+)/g, function (_m, n, x, d) { return '(' + (n || '1') + '/' + d + ')' + x; }) === tidy // [EN] S161: samo x/2 → (1/2)x, nic się nie przenosi
             ? { label: 'Zapisuję ułamki przy niewiadomych jako liczby', math: tidy, formula: { id: 'liczba-przy-x' } } : { label: 'Porządkuję równania', math: tidy });
         var steps = head.slice(), F = { id: 'gauss' };

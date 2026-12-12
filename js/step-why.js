@@ -130,7 +130,7 @@
         [/^Zapisujemy \w przez \(−\w\)$/, 'Dla ujemnej zmiennej wyłączamy dodatnie $-x$, więc każdy wyraz z nieparzystą potęgą zapisujemy przez $-x$ z minusem.'],
         [/^Zamieniam kolejność równań$/, (_s, _t, c) => { // [EN] pierwsze równanie bez pierwszej niewiadomej (y + z = 3) nie może jej usuwać
             const before = c.prev ? c.prev.math : '', first = (before.match(/[a-z]/g) || []).sort()[0];
-            return first && !before.split('\n')[0].includes(first) ? 'W pierwszym równaniu nie ma tej niewiadomej, którą chcę usuwać, więc na górę daję równanie, w którym ona jest.'
+            return first && !before.split(/\n|; /)[0].includes(first) ? 'W pierwszym równaniu nie ma tej niewiadomej, którą chcę usuwać, więc na górę daję równanie, w którym ona jest.'
                 : 'Na górę daję równanie z najprostszą liczbą przy pierwszej niewiadomej, żeby odejmować bez ułamków.';
         }],
         [/^Usuwam \w z równań II i III$/, 'Do równania II i III dobieram taką wielokrotność pierwszego, żeby po odjęciu albo dodaniu stronami ta niewiadoma zniknęła.'],

@@ -274,7 +274,7 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('a_□ rysuje a_{□}', exprToLatex('a_□', 0) === 'a_{\\htmlClass{calc-slot calc-slot--active}{\\square}}', exprToLatex('a_□', 0));
     ok('□_□ rysuje □_{□}', exprToLatex('□_□', 0) === '\\htmlClass{calc-slot calc-slot--active}{\\square}_{\\htmlClass{calc-slot}{\\square}}', exprToLatex('□_□', 0));
     ok('a_n=2n+1 rysuje a_{n}=2n+1', exprToLatex('a_n=2n+1') === 'a_{n}=2n+1', exprToLatex('a_n=2n+1'));
-    ok('układ □=□; □=□ rysuje \\begin{cases}', !!exprToLatex('□=□; □=□', 0) && exprToLatex('□=□; □=□', 0).startsWith('\\begin{cases}'), exprToLatex('□=□; □=□', 0));
+    ok('układ □=□; □=□ rysuje \\begin{cases}', !!exprToLatex('□=□; □=□', 0) && exprToLatex('□=□; □=□', 0).startsWith('\\htmlClass{calc-brace}{\\begin{cases}'), exprToLatex('□=□; □=□', 0));
     ok('C(5; 2) rysuje \\binom{5}{2}', exprToLatex('C(5; 2)') === '\\binom{5}{2}', exprToLatex('C(5; 2)'));
     ok('C(□; □) rysuje \\binom{□}{□}', exprToLatex('C(□; □)', 0) === '\\binom{\\htmlClass{calc-slot calc-slot--active}{\\square}}{\\htmlClass{calc-slot}{\\square}}', exprToLatex('C(□; □)', 0));
     ok('V(5; 2) rysuje V_{5}^{2}', exprToLatex('V(5; 2)') === 'V_{5}^{2}', exprToLatex('V(5; 2)'));
@@ -416,6 +416,34 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         const words = [...q.matchAll(/[a-zπ]{2,}/gi)].flatMap(m => [...m[0]].map((_, k) => m.index + k));
         const real = lost.filter(s => !words.includes(+s.split(':')[0]));
         ok('każda cyfra i litera ma pozycję: ' + q, real.length === 0, real);
+    }
+}
+
+const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
+// [EN] Etap klamry (v1.08.83): jeden model wierszy „…; …” = klamra { — w polu (z pozycjami) i w krokach. Klasa: każdy wiersz
+//      to jeden wiersz klamry, wiersz funkcji ma kolumnę „dla”, „;” w nawiasie (C(5;2), {1; 2}, |2 3; 1 −1|) nie dzieli.
+{
+    const ROWS = ['x+y=3; x-y=1', 'x+y=3; □', '□; □', 'x+y+z=6; 2x-y+z=3; x+2y-z=2', 'x^2 dla x<1; 2x-1 dla x≥1',
+        'f(x)=x^2 dla 0<x≤2; 1 dla pozostałych x', 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1',
+        'ciągłość f(x) = (x^2-1)/(x-1) dla x≠1; a dla x=1 w punkcie 1', 'x/2+y=1; □=□'];
+    for (const q of ROWS) {
+        const n = q.split(';').length, pieces = (q.match(/ dla /g) || []).length;
+        for (const at of [false, true]) {
+            const t = exprToLatex(q, -1, { at }) || '', body = (/\\begin\{cases\}([\s\S]*)\\end\{cases\}/.exec(t) || [])[1];
+            ok('klamra ' + (at ? '(pole) ' : '') + q, body != null && body.split('\\\\').length === n && (body.match(/&\\text\{dla \}/g) || []).length === pieces, t);
+        }
+    }
+    for (const q of ['C(5;2)', 'x=1']) ok('bez klamry: ' + q, !/cases/.test(exprToLatex(q) || ''), exprToLatex(q));
+    const STEP_ROWS = [['x + y = 3; x − y = 1', 2, 0], ['f(x) = x² dla x < 1; 2x − 1 dla x ≥ 1', 2, 2], ['f(x) = x² dla 0 < x ≤ 2; 1 dla pozostałych x', 2, 2]];
+    for (const [q, n, pc] of STEP_ROWS) {
+        const t = stepToLatex(q, 'f').join(''), body = (/\\begin\{cases\}([\s\S]*)\\end\{cases\}/.exec(t) || [])[1];
+        ok('klamra w kroku: ' + q, body != null && body.split('\\\\').length === n && (body.match(/&/g) || []).length === pc && !/\\text\{[^}]*[=<]/.test(t), t);
+    }
+    // [EN] klasa źródeł: każdy krok „Układ równań” i „Funkcja” z kilku wzorów jest klamrą (silniki piszą wiersze przez „; ”)
+    const api = require(path.join(root, 'test', '_bootstrap.js')).api;
+    for (const q of ['x+y=3; x-y=1', 'rozwiąż x + y = 5, x - y = 1', 'rozwiąż x + y + z = 6, 2x - y + z = 3, x + 2y - z = 2', 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1']) {
+        const r = api.evalCalcExpression(q), st = r && r.explain && r.explain.steps[0];
+        ok('pierwszy krok z klamrą: ' + q, !!st && /cases/.test(stepToLatex(st.math, 'f').join('')), st && st.math);
     }
 }
 

@@ -5225,7 +5225,8 @@
                 gap: var(--calc-display-gap, 6px);
                 grid-template-rows: auto minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
             }
-            #panel-calculator .calc-display.calc-result-wrap {
+            #panel-calculator .calc-display.calc-result-wrap,
+            #panel-calculator .calc-display.fx-rows { /* [EN] klamra: wolne miejsce bierze wzór, nie pas wokół wyniku */
                 grid-template-rows: minmax(0, 1fr) minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
             }
             #panel-calculator .calc-display.calc-result-wrap .calc-expr-wrap {
@@ -6044,8 +6045,8 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 .calc-kb-util {
     flex: 0 0 auto;
     display: grid;
-    /* ⌫ szerzej pod prawym kciukiem (1.55fr vs 0.85fr strzałki) — łatwiej trafić w trakcie pisania */
-    grid-template-columns: 0.9fr 0.85fr 0.85fr 0.85fr 1.55fr;
+    /* ⌫ szerzej pod prawym kciukiem (1.55fr vs 0.85fr strzałki) — łatwiej trafić w trakcie pisania; ↵ = nowy wiersz (klamra) */
+    grid-template-columns: 0.9fr 0.85fr 0.85fr 0.85fr 0.85fr 1.55fr;
     gap: 5px;
 }
 .calc-kb-util-btn {
@@ -7463,3 +7464,9 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
 .h-fade.can-scroll-start { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); }
 .h-fade.can-scroll-end { -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); }
 .h-fade.can-scroll-start.can-scroll-end { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
+
+/* Etap klamry (v1.08.83): klamra wierszy (układ, funkcja z kilku wzorów) szara i lżejsza od treści — sama klamra, nie nawiasy w wierszach */
+.calc-brace > span > [class*="ML__delim-size"],
+.calc-brace > span > .ML__delim-mult { color: var(--text-secondary); opacity: 0.75; }
+/* Etap klamry: przy wierszach z klamrą wynik oddaje ~1/4 wysokości wzorowi (ten sam mnożnik w app.js _calcResultBaseFontPx) */
+#panel-calculator .calc-display.fx-rows .calc-result { font-size: calc(var(--calc-result-font, 2.5rem) * 0.75); }

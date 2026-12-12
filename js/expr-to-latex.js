@@ -407,8 +407,8 @@
                     ? '\\htmlData{at=' + AT(s0) + '-' + AT(exAt) + '}{' + headTex + '}' : headTex;
                 return head + ' ' + whole(ex, exAt);
             }
-            const l = L && L.detect(s);
-            if (l) {
+            const l = L && L.detect(s), lc = l && l.cont ? null : l; // [EN] ciągłość (D4a) to nie granica — rysują ją wiersze niżej
+            if (lc) {
                 const bodyAt = uniq(s, l.src, at), head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
                 // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka
                 const pad = s.length - s.trimStart().length, lead = at == null ? 0 : at + pad;
@@ -435,25 +435,16 @@
                 const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from, uniq(s, c.from, at)) + '}^{' + body(c.to, uniq(s, c.to, at)) + '}' : '';
                 return '\\int' + lim + ' ' + whole(c.src, uniq(s, c.src, at)) + '\\,d' + v;
             }
+            // [EN] etap klamry: wiersze „…; …” (układ równań, funkcja z kilku wzorów, pusty wiersz □) = klamra { — przed słowami poleceń,
+            //      bo „dla” w wierszu funkcji to nie polecenie „□ dla x=□”
+            const rows = splitRows(s);
+            if (rows) {
+                try {
+                    return rowsTex(rows, at, (w) => cmdMixed(w, null) || '\\text{' + w.trim() + '}');
+                } catch { return null; }
+            }
             const mixed = cmdMixed(s, at);
             if (mixed) return mixed;
-            if (s.indexOf(';') >= 0) {
-                const eqParts = s.split(';');
-                if (eqParts.length >= 2 && eqParts.length <= 3 && eqParts.every(p => splitRel(p) !== null)) {
-                    let off = at == null ? null : at;
-                    const rows = [];
-                    for (let k = 0; k < eqParts.length; k++) {
-                        const part = eqParts[k], r = splitRel(part);
-                        if (!r) return null;
-                        const lSrc = part.slice(0, r.idx), rSrc = part.slice(r.idx + r.len);
-                        if (!lSrc.trim() || !rSrc.trim()) return null;
-                        const astL = parseAt(lSrc, off), astR = parseAt(rSrc, off == null ? null : off + r.idx + r.len);
-                        rows.push(node(astL) + REL_TEX[r.op] + node(astR));
-                        if (off != null) off += part.length + 1;
-                    }
-                    return '\\begin{cases}' + rows.join('\\\\') + '\\end{cases}';
-                }
-            }
             const rel = splitRel(s);
             if (rel) {
                 const lSrc = s.slice(0, rel.idx), rSrc = s.slice(rel.idx + rel.len);
@@ -526,6 +517,68 @@
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
     const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = new RegExp(FN_ALT + '|lim', 'g');
     const textTex = (/** @type {string} */ s) => '\\text{' + s.replace(/[\\{}$&#^_%~]/g, '\\$&') + '}';
+
+    // ── Model wierszy (etap klamry): „wiersz; wiersz” na poziomie 0 nawiasów = klamra { ──
+    // [EN] Jeden zapis dla układu równań i funkcji z kilku wzorów — w polu (klawisz ↵ dopisuje „; □”) i w krokach.
+    //      Wiersz funkcji = „wzór dla warunek” (ten sam czytnik co parsePieces w math-limits). C(5;2) i {1; 2} mają „;” w nawiasie.
+    /** @param {string} s @returns {{a: number, t: string}[]|null} wiersze z początkiem w s; null = jeden wiersz */
+    function splitRows(s) {
+        /** @type {{a: number, t: string}[]} */ const out = [];
+        let d = 0, bars = 0, start = 0;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (OPEN.includes(c)) d++;
+            else if (CLOSE.includes(c)) d--;
+            else if (c === '|') bars++; // wyznacznik |2 3; 1 −1|
+            else if (c === ';' && d === 0 && bars % 2 === 0) { out.push({ a: start, t: s.slice(start, i) }); start = i + 1; }
+        }
+        out.push({ a: start, t: s.slice(start) });
+        return out.length > 1 && out.length <= 6 ? out : null;
+    }
+    const REL_RE = /<=|>=|[<>≤≥=≠]/g;
+    /** wiersz bez słów: wyrażenie albo łańcuch relacji (x + y = 3, 0 < x ≤ 2, □) @param {string} t @param {number|null} b */
+    function chainTex(t, b) {
+        let out = '', last = 0, d = 0;
+        const part = (/** @type {number} */ i, /** @type {number} */ j) => {
+            if (!t.slice(i, j).trim()) throw new Error('row'); // pusty wiersz w polu to □, nie nic
+            return node(parseAt(t.slice(i, j), b == null ? null : b + i));
+        };
+        for (let i = 0; i < t.length; i++) {
+            if (t[i] === '(') d++; else if (t[i] === ')') d--;
+            else if (!d) {
+                REL_RE.lastIndex = i;
+                const m = REL_RE.exec(t);
+                if (m && m.index === i) { out += part(last, i) + (REL_TEX[m[0]] || '\\ne '); last = i + m[0].length; i = last - 1; }
+            }
+        }
+        return out + part(last, t.length);
+    }
+    /**
+     * wiersze → klamra; funkcja z kilku wzorów może mieć z przodu „polecenie f(x) =”, a z tyłu „w punkcie a”
+     * @param {{a: number, t: string}[]} rows @param {number|null} at początek zapisu w polu @param {(w: string) => string} words słowa polecenia
+     * @param {(t: string, b: number|null) => string} [row] rysunek wiersza (kroki: pieceTex); rzuca, gdy się nie da
+     */
+    function rowsTex(rows, at, words, row = chainTex) {
+        const pos = (/** @type {number} */ k, /** @type {number} */ i) => at == null ? null : at + rows[k].a + i;
+        const PIECE = /^(\s*)(.*?\S)\s+(?:dla|gdy)\s+(.*\S)\s*$/i, pieces = rows.some((r) => PIECE.test(r.t));
+        let head = '', tail = '';
+        const R = rows.map((r) => r.t);
+        if (pieces) {
+            const pm = /^(\s*(?:([a-ząćęłńóśźż]+(?:\s+[a-ząćęłńóśźż]+)*)\s+)?)([a-z]\s*\(\s*[a-z]\s*\)|y)\s*=\s*/i.exec(R[0]);
+            if (pm) { head = (pm[2] ? words(pm[2]) + '\\ ' : '') + pm[3].replace(/\s+/g, '') + '='; R[0] = ' '.repeat(pm[0].length) + R[0].slice(pm[0].length); }
+            const n = R.length - 1, sm = /\s+(w(?:\s+punkcie)?)\s+(x\s*=\s*)?(-?\d+(?:[.,]\d+)?(?:\/\d+)?)\s*\??\s*$/i.exec(R[n]);
+            if (sm) { tail = '\\ \\text{' + sm[1] + '}\\ ' + (sm[2] ? 'x=' : '') + node(parseAt(sm[3], pos(n, sm.index + sm[0].indexOf(sm[3], sm[1].length)))); R[n] = R[n].slice(0, sm.index); }
+        }
+        const body = R.map((t, k) => {
+            const m = PIECE.exec(t);
+            if (!m) return row(t, pos(k, 0));
+            const ci = t.length - t.trimEnd().length, cs = t.length - ci - m[3].length;
+            const cond = /^(?:pozosta[lł]ych|innych)(?:\s+x)?$/i.test(m[3]) ? '\\text{' + m[3] + '}' : row(m[3], pos(k, cs));
+            return row(m[1] + m[2], pos(k, 0)) + '&\\text{dla }' + cond;
+        });
+        // [EN] calc-brace: klamra cienka i szara (styles.css), wiersze do lewej, wysokość wg treści — jak na kartce
+        return head + '\\htmlClass{calc-brace}{\\begin{cases}' + body.join('\\\\') + '\\end{cases}}' + tail;
+    }
 
     /** dzieli na kawałki na poziomie 0 nawiasów @param {string} s @returns {{sep: string, part: string}[]} */
     function splitTop(s) {
@@ -783,6 +836,11 @@
             /** @type {string[]} */ const out = [];
             const lead = li && lineText.startsWith('= '); // wiersz „= …” (jedna postać na wiersz): znak równości na początku wiersza
             let glue = false; // [EN] „, aₙ” / „, r” po przecinku to nazwa — zawijanie nie oderwie jej od „= wartość”
+            const rows = splitRows(lineText);
+            if (rows) try { // [EN] etap klamry: wiersze „…; …” w kroku (układ, funkcja z kilku wzorów) = klamra, jak w polu
+                out.push(rowsTex(rows, null, textTex, (t) => { const x = pieceTex(t, fid || ''); if (x == null) throw new Error('row'); return x; }));
+                return li ? ['\n'].concat(out) : out;
+            } catch { /* wiersz nie do narysowania — zwykły podział niżej */ }
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
                 try { t = withPeriodic(part, (q) => pieceTex(q, fid || '')); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem

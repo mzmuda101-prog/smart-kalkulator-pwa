@@ -3026,7 +3026,7 @@
         var L = pieceAt(P, x0 - h), Rp = pieceAt(P, x0 + h), F = pieceAt(P, x0), single = P.length === 1 && !P[0].cond;
         if (!L || !Rp) throw new NotSupported(); // shortcut: punkt na brzegu dziedziny (√x w 0) — ciągłość jednostronna później
         var fx = 'f(' + aT + ')', limL = limHead('x', sideTarget(t, -1)) + 'f(x)', limR = limHead('x', sideTarget(t, 1)) + 'f(x)';
-        var steps = [{ label: 'Funkcja', math: single ? 'f(x) = ' + astText(P[0].ast) : P.map(function (p) { return 'f(x) = ' + astText(p.ast) + ' dla ' + (p.cond === 'else' ? 'pozostałych x' : condText(p.cond)); }).join('\n') }];
+        var steps = [{ label: 'Funkcja', math: single ? 'f(x) = ' + astText(P[0].ast) : 'f(x) = ' + P.map(function (p) { return astText(p.ast) + ' dla ' + (p.cond === 'else' ? 'pozostałych x' : condText(p.cond)); }).join('; ') }]; // [EN] wiersze klamry (expr-to-latex rowsTex)
         steps.push({ label: 'Warunek ciągłości w x = ' + aT, math: limL + ' = ' + limR + ' = ' + fx, formula: { id: 'ciaglosc-w-punkcie' } });
         // [EN] f(a)
         var Fv = F ? plugPoint(F, t) : null, why = F ? '' : ' (żaden wzór nie obejmuje x = ' + aT + ')';

@@ -13,7 +13,7 @@
      *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string }> }} Key */
 
     /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
-    /** @typedef {{ id: 'abc'|'left'|'right'|'ac'|'bksp', label: string, icon?: string, aria: string }} UtilKey */
+    /** @typedef {{ id: 'abc'|'left'|'right'|'row'|'ac'|'bksp', label: string, icon?: string, aria: string }} UtilKey */
 
     /** @type {TabDef[]} */
     const TABS = [
@@ -28,6 +28,7 @@
         { id: 'abc', label: 'abc', aria: 'Klawiatura tekstowa (pisz po polsku)' },
         { id: 'left', label: '←', icon: 'i-arrow-left', aria: 'Kursor w lewo lub poprzednie pole' },
         { id: 'right', label: '→', icon: 'i-arrow-right', aria: 'Kursor w prawo lub następne pole' },
+        { id: 'row', label: '↵', icon: 'i-enter', aria: 'Nowy wiersz: układ równań albo funkcja z kilku wzorów' },
         { id: 'ac', label: 'AC', aria: 'Wyczyść wszystko' },
         { id: 'bksp', label: '⌫', icon: 'i-delete', aria: 'Usuń znak lub puste pole' },
     ];
@@ -414,8 +415,17 @@
             const edge = dir < 0 ? start : end;
             return { selStart: edge, selEnd: edge };
         }
+        // [EN] granica wierszy klamry „; ” to jeden krok: ← z początku wiersza = koniec wiersza wyżej (jak Photomath)
+        const sep = dir < 0 ? /;\s*$/.exec(v.slice(0, start)) : /^\s*;\s*/.exec(v.slice(start));
+        if (sep && _topSemi(v, dir < 0 ? sep.index : start + sep[0].indexOf(';'))) return dir < 0 ? { selStart: sep.index, selEnd: sep.index } : { selStart: start + sep[0].length, selEnd: start + sep[0].length };
         const pos = Math.max(0, Math.min(v.length, start + dir));
         return { selStart: pos, selEnd: pos };
+    }
+    /** „;” na poziomie 0 nawiasów = granica wierszy klamry (C(5;2) i |2 3; 1 −1| to nie wiersze) @param {string} v @param {number} i */
+    function _topSemi(v, i) {
+        let d = 0, bars = 0;
+        for (let k = 0; k < i; k++) { const c = v[k]; if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (c === '|') bars++; }
+        return v[i] === ';' && !d && bars % 2 === 0;
     }
 
     // Wzorce pustych szablonów do czystego usuwania jednym ⌫ (kolejność: dłuższe/złożone najpierw)
@@ -536,6 +546,10 @@
         const prevSlot = start === end && start > 0 && v.charAt(start - 1) === SLOT;
         if (selectedSlot || prevSlot) {
             const slotIdx = selectedSlot ? start : start - 1;
+            // [EN] pusty wiersz klamry (□ sam między „;”) znika razem ze swoim „;” — jeden wiersz = bez klamry
+            const rowL = /;\s*$/.exec(v.slice(0, slotIdx)), rowR = /^\s*;\s*/.exec(v.slice(slotIdx + 1));
+            if (rowL && /^\s*(?:;|$)/.test(v.slice(slotIdx + 1))) return { value: v.slice(0, rowL.index) + v.slice(slotIdx + 1).replace(/^\s+/, ''), selStart: rowL.index, selEnd: rowL.index };
+            if (rowR && !v.slice(0, slotIdx).trim()) return { value: v.slice(slotIdx + 1 + rowR[0].length), selStart: 0, selEnd: 0 };
             for (let r = 0; r < EMPTY_TPL_RES.length; r++) {
                 const re = EMPTY_TPL_RES[r];
                 re.lastIndex = 0;
@@ -564,6 +578,9 @@
             return { value: v.slice(0, start) + v.slice(end), selStart: start, selEnd: start };
         }
         if (start === 0) return { value: v, selStart: 0, selEnd: 0 };
+        // [EN] ⌫ z początku niepustego wiersza nie skleja wierszy (Photomath) — kursor idzie na koniec wiersza wyżej
+        const rowStart = /;\s*$/.exec(v.slice(0, start));
+        if (rowStart && _topSemi(v, rowStart.index)) return { value: v, selStart: rowStart.index, selEnd: rowStart.index };
         // [EN] ⌫ za niewidocznym „)” szablonu (√, ułamek, potęga, |…|) wchodzi do środka zamiast psuć składnię;
         //      zwykły widoczny nawias (65·6) kasuje się normalnie (nagranie Mateusza 2026-12-10 19:05).
         if (v.charAt(start - 1) === ')' && _isInvisibleClose(v, start - 1)) {
@@ -574,6 +591,27 @@
             return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };
         }
         return { value: v.slice(0, start - 1) + v.slice(start), selStart: start - 1, selEnd: start - 1 };
+    }
+
+    /** ↵ (etap klamry): nowy wiersz „; □” za wierszem z kursorem, kursor w nowym wierszu. Pierwszy ↵ robi z pola 2 wiersze —
+     *  rysunek stawia przy nich klamrę { (expr-to-latex splitRows): układ równań i funkcja z kilku wzorów mają jeden zapis.
+     * @param {string} value @param {number} selStart @param {number} selEnd @returns {{ value: string, selStart: number, selEnd: number }} */
+    function newRow(value, selStart, selEnd) {
+        const v = String(value || ''), from = Math.max(selStart, selEnd);
+        if (!v.trim()) return { value: SLOT + '; ' + SLOT, selStart: 0, selEnd: 1 }; // puste pole: dwa puste wiersze, kursor w pierwszym
+        let d = 0, bars = 0, end = v.length;
+        for (let i = 0; i < v.length; i++) { // koniec wiersza z kursorem = następny „;” poza nawiasem (C(5;2) to nie wiersz)
+            const c = v[i];
+            if ('([{'.includes(c)) d++;
+            else if (')]}'.includes(c)) d--;
+            else if (c === '|') bars++;
+            else if (c === ';' && !d && bars % 2 === 0 && i >= from) { end = i; break; }
+        }
+        // [EN] funkcja z kilku wzorów z poleceniem: nowy wiersz przed „w punkcie a”, nie za nim (ten sam ogon czyta rysunek)
+        const tail = end === v.length && / (?:dla|gdy) /.test(v) ? /\s+w(?:\s+punkcie)?\s+(?:x\s*=\s*)?-?[\d.,/]+\s*\??\s*$/.exec(v) : null;
+        if (tail && tail.index >= from) end = tail.index;
+        const head = v.slice(0, end).replace(/\s+$/, '');
+        return { value: head + '; ' + SLOT + v.slice(end), selStart: head.length + 2, selEnd: head.length + 3 };
     }
 
     /** Łagodna podpowiedź przy niepełnym zapisie (puste □ albo ewidentnie urwany szablon). Null gdy zapis jest kompletny.
@@ -598,11 +636,13 @@
             if (/(?:\bw|\bdla) x=□\s*$/.test(s) && s.indexOf('□') === s.length - 1) return 'Wpisz punkt x';
             if (/pochodna\b.*\bpo\s+□/.test(s)) return 'Wpisz zmienną różniczkowania';
             if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';
-            if (/^ciąg\b/i.test(s)) return 'Wpisz kolejne wyrazy ciągu';
+            if (/^ciąg(?![a-ząćęłńóśźż])/i.test(s)) // [EN] „ciągłość” to nie ciąg (\b w JS nie zna ł)
+                return 'Wpisz kolejne wyrazy ciągu';
             if (/(?:Σ|sigma)\s*\(/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
             if (/^[CVP]\(/i.test(s)) return 'Wpisz parametry kombinatoryki';
             // [EN] funkcje z listą liczb mają średniki jak układ — wcześniej łapała je reguła układu (audyt #66)
             if (/\b(?:avg|mediana|odchylenie|wariancja|min|max|sum|nwd|nww)\(/i.test(s)) return 'Wpisz liczby w okienka □';
+            if (/(?:^|;)\s*□\s*(?:;|$)/.test(s)) return 'Dokończ pusty wiersz albo skasuj go ⌫';
             if (/□=□;\s*□=□/.test(s) || (/=/.test(s) && /;\s*[^;]*□/.test(s))) return 'Uzupełnij układ równań';
             return 'Uzupełnij pole □';
         }
@@ -642,6 +682,7 @@
         insertTemplate: insertTemplate,
         moveCursor: moveCursor,
         smartBackspace: smartBackspace,
+        newRow: newRow,
         incompleteHint: incompleteHint,
         activeSlotIndex: activeSlotIndex,
         view: view,
