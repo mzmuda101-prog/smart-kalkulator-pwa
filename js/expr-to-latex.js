@@ -968,7 +968,46 @@
         try { return node(tree); } finally { MARK = prev; AT = prevAt; }
     }
 
-    const API = { exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex };
+    /**
+     * Rysunek bez maleńkich znaków (2026-12-12): MathLive, jak TeX, zmniejsza licznik i mianownik ułamka w ułamku do 0,7,
+     * a ułamek albo potęgę w potędze do 0,5 — na telefonie maleńkie przy wolnym miejscu. Zasada: ułamek nie zmniejsza
+     * swojego wnętrza (\dfrac poza indeksami, \scriptstyle w indeksie), a indeks w indeksie zostaje mały (0,7), nie maleńki.
+     * Gdy zabraknie miejsca, całość równo zmniejsza dopasowanie skali (_fitCalcFormula). Stopień pierwiastka zostaje jak w TeX.
+     * @param {string} tex @returns {string}
+     */
+    function keepSize(tex) {
+        if (!tex || !/\\frac|\\binom|[\^_]/.test(tex)) return tex;
+        const re = /\\(?:[a-zA-Z]+|.)|[\s\S]/g;
+        const frames = [{ script: false, args: 0 }];
+        let out = '', next = '', m;
+        while ((m = re.exec(tex))) {
+            const t = m[0], top = frames[frames.length - 1];
+            if (/^\\(?:text|textrm|textbf|textit|mbox)$/.test(t) && tex[re.lastIndex] === '{') { // [EN] tekst przepisany bez zmian
+                let d = 0, j = re.lastIndex;
+                do { if (tex[j] === '\\') j++; else if (tex[j] === '{') d++; else if (tex[j] === '}') d--; j++; } while (d && j < tex.length);
+                out += t + tex.slice(re.lastIndex, j); re.lastIndex = j; next = ''; continue;
+            }
+            if (t === '\\frac' || t === '\\binom') {
+                if (top.script) { out += t; top.args = 2; } else out += '\\d' + t.slice(1);
+                next = ''; continue;
+            }
+            if (t === '^' || t === '_') { out += t; next = 'script'; continue; }
+            if (t === '{') {
+                const arg = top.args > 0 && !next, script = next === 'script' || top.script;
+                if (arg) top.args--;
+                out += t + ((arg || (next === 'script' && top.script)) ? '\\scriptstyle ' : '');
+                frames.push({ script: script, args: 0 });
+                next = ''; continue;
+            }
+            if (t === '}') { if (frames.length > 1) frames.pop(); out += t; next = ''; continue; }
+            if (next === 'script' && top.script && !/^\s$/.test(t)) { out += '{\\scriptstyle ' + t + '}'; next = ''; continue; } // x^{2^3}
+            if (!/^\s$/.test(t)) { next = ''; top.args = 0; }
+            out += t;
+        }
+        return out;
+    }
+
+    const API = { exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex, keepSize: keepSize };
     g.MATM0_TEX = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

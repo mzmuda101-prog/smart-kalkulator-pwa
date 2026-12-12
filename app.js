@@ -5359,7 +5359,11 @@
                     ['KaTeX_Size1', 'KaTeX_Size2', 'KaTeX_Size3', 'KaTeX_Size4', 'KaTeX_AMS'].forEach(function (f) { document.fonts.load('1em ' + f).catch(function () {}); });
                 };
                 document.head.appendChild(css);
-                _fxLib = import('./vendor/mathlive/mathlive-ssr.min.mjs').catch(function (e) { _fxLib = null; throw e; });
+                _fxLib = import('./vendor/mathlive/mathlive-ssr.min.mjs').then(function (ml) {
+                    // [EN] jedno wejście dla każdego rysunku (pole, Kroki, ściąga, skaner): ułamek w ułamku i w potędze nie maleje (MATM0_TEX.keepSize)
+                    var conv = ml.convertLatexToMarkup, TEX = window.MATM0_TEX;
+                    return Object.assign({}, ml, { convertLatexToMarkup: function (tex, o) { return conv(TEX ? TEX.keepSize(tex) : tex, o); } });
+                }).catch(function (e) { _fxLib = null; throw e; });
             }
             return _fxLib;
         }
@@ -5827,6 +5831,24 @@
             calcFormula.classList.toggle('is-resting', show && !focused);
             if (on) _fitCalcFormula();
         }
+        // [EN] Wysoki wzór (fx-rows): pole wzoru sięga dna ekranika (styles.css), a wynik, przyciski i chipy leżą na nim.
+        //      Największa skala, przy której rysunek (od lewego górnego rogu) nie nachodzi na żaden z nich: może zejść obok wyniku,
+        //      ale nad wynikiem kończy się na jego górnej linii. Rząd na całą szerokość liczy się przez swoje dzieci (wynik po prawej).
+        function _fxObstacleScale(disp, w, h) {
+            var fr = calcFormula.getBoundingClientRect(), s = 1, GAP = 8;
+            var wrap = calcFormula.parentElement, kids = disp.children;
+            for (var i = 0; i < kids.length; i++) {
+                var c = kids[i];
+                if (c === wrap || c.classList.contains('is-inline')) continue; // [EN] chipy przy końcu wzoru jadą razem z nim
+                var parts = c.children.length ? c.children : [c];
+                for (var j = 0; j < parts.length; j++) {
+                    var o = parts[j].getBoundingClientRect();
+                    if (o.width < 3 || o.height < 3 || o.bottom <= fr.top || o.top >= fr.bottom || o.right <= fr.left || o.left >= fr.right) continue;
+                    s = Math.min(s, Math.max((o.left - fr.left - GAP) / w, (o.top - fr.top - GAP) / h));
+                }
+            }
+            return s;
+        }
         function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; skala do 0,5×, dalej przewijanie w poziomie do końca
             if (!calcFormula || calcFormula.hidden) return;
             var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
@@ -5839,7 +5861,7 @@
             if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
             // [EN] Szerokie wzory trzymają podłogę 0,5× i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             var sW = Math.max(minW, Math.min(1, Math.max(1, free - 8) / w));
-            var sH = Math.max(0.34, Math.min(1, H / h));
+            var sH = Math.max(0.34, Math.min(1, H / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
             var s = Math.min(sW, sH);
             if (ink._fxScale !== s) {
                 var s0 = ink._fxScale, from = ink.style.transform;
@@ -5925,6 +5947,8 @@
                 if (!_fxObs && window.ResizeObserver) {
                     _fxObs = new ResizeObserver(_fitCalcFormula);
                     _fxObs.observe(calcFormula); _fxObs.observe(calcFormula.firstElementChild);
+                    // [EN] przeszkody wysokiego wzoru (_fxObstacleScale): wynik i chipy zmieniają miejsce później niż rysunek
+                    ['calcResult', 'calcLiveHint'].forEach(function (id) { var el = document.getElementById(id); if (el) _fxObs.observe(el); });
                 }
                 _syncCalcDrawn();
                 _placeInlineHint(); // [EN] podpowiedź liczona przed narysowaniem stała na rysunku (wyścig przy pierwszym wczytaniu)

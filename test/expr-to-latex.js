@@ -472,5 +472,53 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     }
 }
 
+// [EN] 2026-12-12 keepSize: rozmiar znaku zależy tylko od tego, czy stoi w indeksie (^/_), nie od zagnieżdżenia ułamków —
+//      poza indeksem pełny, w indeksie mały (0,7), nigdy maleńki (0,5; poza stopniem pierwiastka). Symulator stylów TeX
+//      liczy poziom każdego znaku; klasa: każdy wzór z pola i każdy krok z zestawu granic i zapytań SymPy.
+{
+    const { keepSize, stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+    const levels = (tex) => { // [EN] ramka = grupa {…}; pend = argumenty ułamka/indeksu, które otworzą się zaraz w tej ramce
+        const re = /\\(?:[a-zA-Z]+|.)|[\s\S]/g, st = [{ lv: 0, sd: 0, pend: null }], got = [];
+        let root = 0, m;
+        while ((m = re.exec(tex))) {
+            const t = m[0], top = st[st.length - 1];
+            if (/^\\(?:text|operatorname|htmlData|htmlClass|begin|end)$/.test(t) && tex[re.lastIndex] === '{') { re.lastIndex = tex.indexOf('}', re.lastIndex) + 1; continue; }
+            if (t === '\\sqrt' && tex[re.lastIndex] === '[') { root++; re.lastIndex++; continue; }
+            if (root && t === ']') { root--; continue; }
+            if (root || /^\s$/.test(t)) continue;
+            if (t === '\\frac' || t === '\\binom') { top.pend = { lv: Math.min(top.lv + 1, 2), sd: top.sd, n: 2 }; continue; }
+            if (t === '\\dfrac' || t === '\\dbinom') { top.pend = { lv: 0, sd: top.sd, n: 2 }; continue; }
+            if (t === '^' || t === '_') { top.pend = { lv: Math.min(top.lv + 1, 2), sd: top.sd + 1, n: 1 }; continue; }
+            if (t === '\\scriptstyle') { top.lv = 1; continue; }
+            const p = top.pend;
+            if (t === '{') { st.push(p ? { lv: p.lv, sd: p.sd, pend: null } : { lv: top.lv, sd: top.sd, pend: null }); if (p && !--p.n) top.pend = null; continue; }
+            if (t === '}') { st.pop(); continue; }
+            if (/^[0-9a-zA-Z]$/.test(t)) got.push(p && p.sd > top.sd ? { lv: p.lv, sd: p.sd } : { lv: top.lv, sd: top.sd }); // x^2 bez klamry
+            top.pend = null;
+        }
+        return got;
+    };
+    const bad = (tex) => levels(tex).some((x) => x.lv !== Math.min(x.sd, 1));
+    ok('symulator widzi maleńki ułamek w ułamku', bad(exprToLatex('(54/56)/(64/64)')) && bad('e^{\\frac{1}{2}}') && bad('2^{3^{4}}'));
+    const field = ['(54/56)/(64/64)', '(1/2)/(3/4)', 'e^(1/2)', '2^(3^4)', '1/(1+1/(1+1/(1+1/x)))', 'sqrt(1/2)', 'C(5;2)/C(6;3)',
+        'x^2 dla x<1; 2x-1 dla x≥1', 'x/2+y=1; x-y/3=2', '∫(0,1/2) x^2 dx', 'lim x→0 (1/x)/(2/x)', 'e^(x^2/2)', '∛(1/8)'];
+    const corpus = ZESTAW.map((z) => z.input).concat(require(path.join(root, 'scripts', 'steps-check', 'queries.js')));
+    const wrong = [];
+    for (const q of field.concat(corpus)) {
+        const t = exprToLatex(q, -1, { at: true });
+        if (t && bad(keepSize(t))) wrong.push(q + ' → ' + keepSize(t));
+        if (!corpus.includes(q)) continue; // [EN] kroki tylko z zestawu (te same zapytania co bramka wyżej)
+        const warn = console.warn; console.warn = () => {}; // [EN] _bootstrap ustawił window — solve-methods głośno zgłasza pominięte wtyczki
+        let r; try { r = S.run(q); } catch { continue; } finally { console.warn = warn; }
+        for (const s of (r && r.explain ? (r.explain.methods || [r.explain]).flatMap((x) => x.steps || []) : [])) {
+            const k = keepSize(stepToLatex(s.math, s.formula && s.formula.id).join(' '));
+            if (bad(k)) wrong.push('krok ' + q + ' → ' + k);
+        }
+    }
+    ok('każdy znak pełny albo mały (keepSize)', wrong.length === 0, wrong.slice(0, 3));
+    ok('tekst bez zmian', keepSize('\\text{a^b}x') === '\\text{a^b}x', keepSize('\\text{a^b}x'));
+    ok('stopień pierwiastka jak w TeX', keepSize('\\sqrt[3]{x}') === '\\sqrt[3]{x}');
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

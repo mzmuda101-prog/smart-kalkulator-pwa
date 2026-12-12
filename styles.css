@@ -7471,3 +7471,12 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
 .calc-brace > span > .ML__delim-mult { color: var(--text-secondary); opacity: 0.75; }
 /* Etap klamry: przy wierszach z klamrą wynik oddaje ~1/4 wysokości wzorowi (ten sam mnożnik w app.js _calcResultBaseFontPx) */
 #panel-calculator .calc-display.fx-rows .calc-result { font-size: calc(var(--calc-result-font, 2.5rem) * 0.75); }
+/* Wysoki wzór na szerokim ekranie (tablet, komputer): pole wzoru sięga dna ekranika, wynik leży na nim w rogu — app.js
+   _fxObstacleScale nie da rysunkowi na niego wejść, więc wzór schodzi obok wyniku. Na telefonie (decyzja Mateusza 2026-12-12)
+   wzór kończy się na górnej linii wiersza wyniku. Pusty pas rzędu wyniku przepuszcza stuknięcie do rysunku. */
+@media (min-width: 640px) {
+    .calc-display.fx-rows.is-drawn > * { grid-column: 1; } /* [EN] jawna kolumna: bez niej wynik ucieka do dodatkowej kolumny zamiast leżeć na polu */
+    .calc-display.fx-rows.is-drawn .calc-expr-wrap { grid-row: 1 / -1; }
+    .calc-display.fx-rows.is-drawn .calc-result-row { pointer-events: none; }
+    .calc-display.fx-rows.is-drawn .calc-result-row > * { pointer-events: auto; }
+}
