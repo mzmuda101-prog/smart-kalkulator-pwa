@@ -125,6 +125,9 @@
         // „div” z samych liter (też „:div”) to \\div bez ukośnika (zgłoszenia 2026-12-12: „3 6 :div ( 4 + 2 )”); inaczej po
         // zamianie „:” na dzielenie zostawało ciche „36/d i v(4+2)”
         latex = latex.replace(/(^|[^\\a-zA-Z]):?\s*div(?![a-zA-Z])/g, '$1 \\div ');
+        // „=” na końcu (zeszyt 2026-12-12: „48:6·(7−4)+√64−2³=”) = „policz to”; z niewiadomą prawa strona mogła się urwać (niżej)
+        const trailEq = /[^\s=<>]\s*=\s*\??\s*$/.test(latex);
+        if (trailEq) latex = latex.replace(/\s*=\s*\??\s*$/, '');
         let head = stripLabelPrefix(latex)
             // zniekształcona etykieta „(f)” przed głową granicy: „\\ mathrm (( operatorname) ) \\ \\operatorname*{l i m}_{n \\to …”
             // (ramka z etykietą, 2026-11-30) — przedrostek bez cyfr i bez struktury (frac, sqrt, left) przed lim_{zmienna \\to} znika
@@ -433,7 +436,7 @@
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
-            if (chainLim || paramLim || colonDiv) return { expr: s, uncertain: true, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }

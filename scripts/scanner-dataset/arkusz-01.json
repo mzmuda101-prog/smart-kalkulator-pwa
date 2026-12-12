@@ -1,0 +1,1109 @@
+{
+ "name": "arkusz-01",
+ "seed": 1,
+ "pages": 15,
+ "perPage": 8,
+ "photosPerPage": 3,
+ "glyphs": [
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "+",
+  "−",
+  ":",
+  "=",
+  "(",
+  ")",
+  "x",
+  "√"
+ ],
+ "items": [
+  {
+   "id": "s1w1",
+   "page": 1,
+   "pos": 1,
+   "cat": "zgłoszenie",
+   "latex": "36:(4+2)\\cdot 3-5^{2}+14",
+   "expr": "36/(4+2)*3-5^2+14",
+   "unsure": true
+  },
+  {
+   "id": "s1w2",
+   "page": 1,
+   "pos": 2,
+   "cat": "zgłoszenie",
+   "latex": "48:6\\cdot(7-4)+\\sqrt{64}-2^{3}=",
+   "expr": "48/6*(7-4)+sqrt(64)-2^3",
+   "unsure": true
+  },
+  {
+   "id": "s1w3",
+   "page": 1,
+   "pos": 3,
+   "cat": "zgłoszenie",
+   "latex": "5(15-3^{2})+\\sqrt{81}:3-4",
+   "expr": "5(15-3^2)+sqrt(81)/3-4",
+   "unsure": true
+  },
+  {
+   "id": "s1w4",
+   "page": 1,
+   "pos": 4,
+   "cat": "zgłoszenie",
+   "latex": "\\frac{72}{11-3}+4\\cdot 3^{2}-\\sqrt{49}",
+   "expr": "72/(11-3)+4*3^2-sqrt(49)",
+   "unsure": true
+  },
+  {
+   "id": "s1w5",
+   "page": 1,
+   "pos": 5,
+   "cat": "H",
+   "latex": "\\sum_{k=1}^{10}k^{2}",
+   "expr": "Σ(k=1..10) k^2",
+   "unsure": false
+  },
+  {
+   "id": "s1w6",
+   "page": 1,
+   "pos": 6,
+   "cat": "E",
+   "latex": "9x-10=15-2x",
+   "expr": "9x-10=15-2x",
+   "unsure": false
+  },
+  {
+   "id": "s1w7",
+   "page": 1,
+   "pos": 7,
+   "cat": "F",
+   "latex": "4x+4\\geq 2x-11",
+   "expr": "4x+4≥2x-11",
+   "unsure": false
+  },
+  {
+   "id": "s1w8",
+   "page": 1,
+   "pos": 8,
+   "cat": "G",
+   "latex": "\\log_{5}25+\\log_{3}9",
+   "expr": "log_5(25)+log_3(9)",
+   "unsure": false
+  },
+  {
+   "id": "s2w1",
+   "page": 2,
+   "pos": 1,
+   "cat": "D",
+   "latex": "-17-(-4)+9\\cdot(-7)=",
+   "expr": "-17-(-4)+9*(-7)",
+   "unsure": false
+  },
+  {
+   "id": "s2w2",
+   "page": 2,
+   "pos": 2,
+   "cat": "C",
+   "latex": "\\sqrt{8^{2}+15^{2}}",
+   "expr": "sqrt(8^2+15^2)",
+   "unsure": true
+  },
+  {
+   "id": "s2w3",
+   "page": 2,
+   "pos": 3,
+   "cat": "A",
+   "latex": "(19+29)\\cdot 7-49:7",
+   "expr": "(19+29)*7-49/7",
+   "unsure": true
+  },
+  {
+   "id": "s2w4",
+   "page": 2,
+   "pos": 4,
+   "cat": "G",
+   "latex": "\\left|14-26\\right|\\cdot 8",
+   "expr": "|14-26|*8",
+   "unsure": false
+  },
+  {
+   "id": "s2w5",
+   "page": 2,
+   "pos": 5,
+   "cat": "H",
+   "latex": "\\sum_{n=1}^{10}(4n-9)",
+   "expr": "Σ(n=1..10) (4n-9)",
+   "unsure": false
+  },
+  {
+   "id": "s2w6",
+   "page": 2,
+   "pos": 6,
+   "cat": "B",
+   "latex": "\\frac{24}{14-12}+7\\cdot 4^{2}-\\sqrt{4}",
+   "expr": "24/(14-12)+7*4^2-sqrt(4)",
+   "unsure": true
+  },
+  {
+   "id": "s2w7",
+   "page": 2,
+   "pos": 7,
+   "cat": "E",
+   "latex": "2x+10=24",
+   "expr": "2x+10=24",
+   "unsure": false
+  },
+  {
+   "id": "s2w8",
+   "page": 2,
+   "pos": 8,
+   "cat": "F",
+   "latex": "-4x+19>29",
+   "expr": "-4x+19>29",
+   "unsure": false
+  },
+  {
+   "id": "s3w1",
+   "page": 3,
+   "pos": 1,
+   "cat": "D",
+   "latex": "13{,}2\\cdot 4-11{,}1=",
+   "expr": "13,2*4-11,1",
+   "unsure": false
+  },
+  {
+   "id": "s3w2",
+   "page": 3,
+   "pos": 2,
+   "cat": "B",
+   "latex": "\\frac{1}{2}+\\frac{1}{2}",
+   "expr": "1/2+1/2",
+   "unsure": false
+  },
+  {
+   "id": "s3w3",
+   "page": 3,
+   "pos": 3,
+   "cat": "C",
+   "latex": "2\\sqrt{5}\\cdot\\sqrt{5}",
+   "expr": "2sqrt(5)*sqrt(5)",
+   "unsure": false
+  },
+  {
+   "id": "s3w4",
+   "page": 3,
+   "pos": 4,
+   "cat": "A",
+   "latex": "94-4\\cdot 8+14:(14-12)",
+   "expr": "94-4*8+14/(14-12)",
+   "unsure": true
+  },
+  {
+   "id": "s3w5",
+   "page": 3,
+   "pos": 5,
+   "cat": "F",
+   "latex": "\\frac{x-4}{4}\\leq 1",
+   "expr": "(x-4)/4≤1",
+   "unsure": false
+  },
+  {
+   "id": "s3w6",
+   "page": 3,
+   "pos": 6,
+   "cat": "H",
+   "latex": "\\lim_{x\\to 4}\\frac{x^{2}-16}{x-4}",
+   "expr": "lim x→4 (x^2-16)/(x-4)",
+   "unsure": false
+  },
+  {
+   "id": "s3w7",
+   "page": 3,
+   "pos": 7,
+   "cat": "E",
+   "latex": "4(x-1)=9x+12",
+   "expr": "4(x-1)=9x+12",
+   "unsure": false
+  },
+  {
+   "id": "s3w8",
+   "page": 3,
+   "pos": 8,
+   "cat": "G",
+   "latex": "f(x)=3x^{2}-7x+1",
+   "expr": "f(x)=3x^2-7x+1",
+   "unsure": false
+  },
+  {
+   "id": "s4w1",
+   "page": 4,
+   "pos": 1,
+   "cat": "F",
+   "latex": "x^{2}-36<0",
+   "expr": "x^2-36<0",
+   "unsure": false
+  },
+  {
+   "id": "s4w2",
+   "page": 4,
+   "pos": 2,
+   "cat": "C",
+   "latex": "5^{3}:5^{2}",
+   "expr": "5^3/5^2",
+   "unsure": true
+  },
+  {
+   "id": "s4w3",
+   "page": 4,
+   "pos": 3,
+   "cat": "E",
+   "latex": "x^{2}-13x+42=0",
+   "expr": "x^2-13x+42=0",
+   "unsure": false
+  },
+  {
+   "id": "s4w4",
+   "page": 4,
+   "pos": 4,
+   "cat": "A",
+   "latex": "12:(2+4)\\cdot 2-4^{2}+12",
+   "expr": "12/(2+4)*2-4^2+12",
+   "unsure": true
+  },
+  {
+   "id": "s4w5",
+   "page": 4,
+   "pos": 5,
+   "cat": "D",
+   "latex": "-19{,}1+19{,}1=",
+   "expr": "-19,1+19,1",
+   "unsure": false
+  },
+  {
+   "id": "s4w6",
+   "page": 4,
+   "pos": 6,
+   "cat": "H",
+   "latex": "\\lim_{x\\to\\infty}\\frac{4x^{2}+4}{7x^{2}-2x}",
+   "expr": "lim x→∞ (4x^2+4)/(7x^2-2x)",
+   "unsure": false
+  },
+  {
+   "id": "s4w7",
+   "page": 4,
+   "pos": 7,
+   "cat": "B",
+   "latex": "\\left(\\frac{1}{3}\\right)^{2}-\\frac{1}{2}",
+   "expr": "(1/3)^2-1/2",
+   "unsure": false
+  },
+  {
+   "id": "s4w8",
+   "page": 4,
+   "pos": 8,
+   "cat": "G",
+   "latex": "|6x-14|=17",
+   "expr": "|6x-14|=17",
+   "unsure": false
+  },
+  {
+   "id": "s5w1",
+   "page": 5,
+   "pos": 1,
+   "cat": "E",
+   "latex": "\\frac{x}{5}+1=3",
+   "expr": "x/5+1=3",
+   "unsure": false
+  },
+  {
+   "id": "s5w2",
+   "page": 5,
+   "pos": 2,
+   "cat": "F",
+   "latex": "4x-12<12",
+   "expr": "4x-12<12",
+   "unsure": false
+  },
+  {
+   "id": "s5w3",
+   "page": 5,
+   "pos": 3,
+   "cat": "B",
+   "latex": "\\frac{31+19}{2}\\cdot 6",
+   "expr": "(31+19)/2*6",
+   "unsure": false
+  },
+  {
+   "id": "s5w4",
+   "page": 5,
+   "pos": 4,
+   "cat": "G",
+   "latex": "\\log_{3}9+\\log_{2}2",
+   "expr": "log_3(9)+log_2(2)",
+   "unsure": false
+  },
+  {
+   "id": "s5w5",
+   "page": 5,
+   "pos": 5,
+   "cat": "H",
+   "latex": "\\lim_{x\\to 0}\\frac{\\sin 5x}{x}",
+   "expr": "lim x→0 (sin5x)/x",
+   "unsure": false
+  },
+  {
+   "id": "s5w6",
+   "page": 5,
+   "pos": 6,
+   "cat": "A",
+   "latex": "28:4\\cdot(12-2)+\\sqrt{144}-4^{3}",
+   "expr": "28/4*(12-2)+sqrt(144)-4^3",
+   "unsure": true
+  },
+  {
+   "id": "s5w7",
+   "page": 5,
+   "pos": 7,
+   "cat": "C",
+   "latex": "\\sqrt{121}+\\sqrt[3]{8}",
+   "expr": "sqrt(121)+∛(8)",
+   "unsure": false
+  },
+  {
+   "id": "s5w8",
+   "page": 5,
+   "pos": 8,
+   "cat": "D",
+   "latex": "75\\%\\cdot 108=",
+   "expr": "75%*108",
+   "unsure": false
+  },
+  {
+   "id": "s6w1",
+   "page": 6,
+   "pos": 1,
+   "cat": "A",
+   "latex": "4(22-4^{2})+\\sqrt{16}:2-4",
+   "expr": "4(22-4^2)+sqrt(16)/2-4",
+   "unsure": true
+  },
+  {
+   "id": "s6w2",
+   "page": 6,
+   "pos": 2,
+   "cat": "C",
+   "latex": "(-4)^{2}-(-4)^{3}",
+   "expr": "(-4)^2-(-4)^3",
+   "unsure": false
+  },
+  {
+   "id": "s6w3",
+   "page": 6,
+   "pos": 3,
+   "cat": "D",
+   "latex": "(12-17{,}2)\\cdot(-7)",
+   "expr": "(12-17,2)*(-7)",
+   "unsure": false
+  },
+  {
+   "id": "s6w4",
+   "page": 6,
+   "pos": 4,
+   "cat": "F",
+   "latex": "4x+14\\geq 2x-15",
+   "expr": "4x+14≥2x-15",
+   "unsure": false
+  },
+  {
+   "id": "s6w5",
+   "page": 6,
+   "pos": 5,
+   "cat": "B",
+   "latex": "\\frac{5\\cdot 7}{12-9}",
+   "expr": "5*7/(12-9)",
+   "unsure": false
+  },
+  {
+   "id": "s6w6",
+   "page": 6,
+   "pos": 6,
+   "cat": "H",
+   "latex": "\\lim_{n\\to\\infty}\\left(1+\\frac{1}{n}\\right)^{2n}",
+   "expr": "lim n→∞ (1+1/n)^(2n)",
+   "unsure": false
+  },
+  {
+   "id": "s6w7",
+   "page": 6,
+   "pos": 7,
+   "cat": "G",
+   "latex": "\\left|11-2\\right|\\cdot 4",
+   "expr": "|11-2|*4",
+   "unsure": false
+  },
+  {
+   "id": "s6w8",
+   "page": 6,
+   "pos": 8,
+   "cat": "E",
+   "latex": "\\sqrt{x+14}=9",
+   "expr": "sqrt(x+14)=9",
+   "unsure": false
+  },
+  {
+   "id": "s7w1",
+   "page": 7,
+   "pos": 1,
+   "cat": "B",
+   "latex": "\\frac{4}{13-11}+2\\cdot 4^{2}-\\sqrt{4}",
+   "expr": "4/(13-11)+2*4^2-sqrt(4)",
+   "unsure": true
+  },
+  {
+   "id": "s7w2",
+   "page": 7,
+   "pos": 2,
+   "cat": "F",
+   "latex": "-4x+19>17",
+   "expr": "-4x+19>17",
+   "unsure": false
+  },
+  {
+   "id": "s7w3",
+   "page": 7,
+   "pos": 3,
+   "cat": "A",
+   "latex": "(19+9)\\cdot 4-45:9",
+   "expr": "(19+9)*4-45/9",
+   "unsure": true
+  },
+  {
+   "id": "s7w4",
+   "page": 7,
+   "pos": 4,
+   "cat": "C",
+   "latex": "7^{3}-2^{2}\\cdot 4",
+   "expr": "7^3-2^2*4",
+   "unsure": true
+  },
+  {
+   "id": "s7w5",
+   "page": 7,
+   "pos": 5,
+   "cat": "G",
+   "latex": "f(x)=9x^{2}-2x+8",
+   "expr": "f(x)=9x^2-2x+8",
+   "unsure": false
+  },
+  {
+   "id": "s7w6",
+   "page": 7,
+   "pos": 6,
+   "cat": "H",
+   "latex": "\\sum_{k=1}^{11}k^{2}",
+   "expr": "Σ(k=1..11) k^2",
+   "unsure": false
+  },
+  {
+   "id": "s7w7",
+   "page": 7,
+   "pos": 7,
+   "cat": "D",
+   "latex": "17{,}4:8=",
+   "expr": "17,4/8",
+   "unsure": true
+  },
+  {
+   "id": "s7w8",
+   "page": 7,
+   "pos": 8,
+   "cat": "E",
+   "latex": "4x-2=17-4x",
+   "expr": "4x-2=17-4x",
+   "unsure": false
+  },
+  {
+   "id": "s8w1",
+   "page": 8,
+   "pos": 1,
+   "cat": "F",
+   "latex": "\\frac{x-9}{8}\\leq 2",
+   "expr": "(x-9)/8≤2",
+   "unsure": false
+  },
+  {
+   "id": "s8w2",
+   "page": 8,
+   "pos": 2,
+   "cat": "B",
+   "latex": "\\frac{1}{4}+\\frac{3}{7}=",
+   "expr": "1/4+3/7",
+   "unsure": false
+  },
+  {
+   "id": "s8w3",
+   "page": 8,
+   "pos": 3,
+   "cat": "E",
+   "latex": "9x+10=37",
+   "expr": "9x+10=37",
+   "unsure": false
+  },
+  {
+   "id": "s8w4",
+   "page": 8,
+   "pos": 4,
+   "cat": "C",
+   "latex": "\\sqrt{7^{2}+24^{2}}=",
+   "expr": "sqrt(7^2+24^2)",
+   "unsure": true
+  },
+  {
+   "id": "s8w5",
+   "page": 8,
+   "pos": 5,
+   "cat": "A",
+   "latex": "53-7\\cdot 7+12:(15-9)",
+   "expr": "53-7*7+12/(15-9)",
+   "unsure": true
+  },
+  {
+   "id": "s8w6",
+   "page": 8,
+   "pos": 6,
+   "cat": "G",
+   "latex": "|9x-11|=11",
+   "expr": "|9x-11|=11",
+   "unsure": false
+  },
+  {
+   "id": "s8w7",
+   "page": 8,
+   "pos": 7,
+   "cat": "D",
+   "latex": "-11-(-12)+7\\cdot(-7)",
+   "expr": "-11-(-12)+7*(-7)",
+   "unsure": false
+  },
+  {
+   "id": "s8w8",
+   "page": 8,
+   "pos": 8,
+   "cat": "H",
+   "latex": "\\sum_{n=1}^{16}(9n-1)",
+   "expr": "Σ(n=1..16) (9n-1)",
+   "unsure": false
+  },
+  {
+   "id": "s9w1",
+   "page": 9,
+   "pos": 1,
+   "cat": "G",
+   "latex": "\\log_{3}9+\\log_{9}81",
+   "expr": "log_3(9)+log_9(81)",
+   "unsure": false
+  },
+  {
+   "id": "s9w2",
+   "page": 9,
+   "pos": 2,
+   "cat": "C",
+   "latex": "2\\sqrt{2}\\cdot\\sqrt{2}=",
+   "expr": "2sqrt(2)*sqrt(2)",
+   "unsure": true
+  },
+  {
+   "id": "s9w3",
+   "page": 9,
+   "pos": 3,
+   "cat": "F",
+   "latex": "x^{2}-81<0",
+   "expr": "x^2-81<0",
+   "unsure": false
+  },
+  {
+   "id": "s9w4",
+   "page": 9,
+   "pos": 4,
+   "cat": "B",
+   "latex": "\\left(\\frac{1}{6}\\right)^{2}-\\frac{1}{2}",
+   "expr": "(1/6)^2-1/2",
+   "unsure": false
+  },
+  {
+   "id": "s9w5",
+   "page": 9,
+   "pos": 5,
+   "cat": "D",
+   "latex": "12{,}7\\cdot 9-7{,}1",
+   "expr": "12,7*9-7,1",
+   "unsure": false
+  },
+  {
+   "id": "s9w6",
+   "page": 9,
+   "pos": 6,
+   "cat": "H",
+   "latex": "\\lim_{x\\to 9}\\frac{x^{2}-81}{x-9}",
+   "expr": "lim x→9 (x^2-81)/(x-9)",
+   "unsure": false
+  },
+  {
+   "id": "s9w7",
+   "page": 9,
+   "pos": 7,
+   "cat": "E",
+   "latex": "4(x-7)=9x+13",
+   "expr": "4(x-7)=9x+13",
+   "unsure": false
+  },
+  {
+   "id": "s9w8",
+   "page": 9,
+   "pos": 8,
+   "cat": "A",
+   "latex": "10:(4+1)\\cdot 4-4^{2}+24",
+   "expr": "10/(4+1)*4-4^2+24",
+   "unsure": true
+  },
+  {
+   "id": "s10w1",
+   "page": 10,
+   "pos": 1,
+   "cat": "G",
+   "latex": "\\left|17-27\\right|\\cdot 5",
+   "expr": "|17-27|*5",
+   "unsure": false
+  },
+  {
+   "id": "s10w2",
+   "page": 10,
+   "pos": 2,
+   "cat": "H",
+   "latex": "\\lim_{x\\to\\infty}\\frac{2x^{2}+1}{7x^{2}-9x}",
+   "expr": "lim x→∞ (2x^2+1)/(7x^2-9x)",
+   "unsure": false
+  },
+  {
+   "id": "s10w3",
+   "page": 10,
+   "pos": 3,
+   "cat": "C",
+   "latex": "4^{3}:4^{2}",
+   "expr": "4^3/4^2",
+   "unsure": true
+  },
+  {
+   "id": "s10w4",
+   "page": 10,
+   "pos": 4,
+   "cat": "B",
+   "latex": "\\frac{16+20}{2}\\cdot 7",
+   "expr": "(16+20)/2*7",
+   "unsure": false
+  },
+  {
+   "id": "s10w5",
+   "page": 10,
+   "pos": 5,
+   "cat": "D",
+   "latex": "-14{,}2+19{,}9",
+   "expr": "-14,2+19,9",
+   "unsure": false
+  },
+  {
+   "id": "s10w6",
+   "page": 10,
+   "pos": 6,
+   "cat": "E",
+   "latex": "x^{2}-9x+8=0",
+   "expr": "x^2-9x+8=0",
+   "unsure": false
+  },
+  {
+   "id": "s10w7",
+   "page": 10,
+   "pos": 7,
+   "cat": "A",
+   "latex": "28:4\\cdot(15-12)+\\sqrt{49}-4^{3}",
+   "expr": "28/4*(15-12)+sqrt(49)-4^3",
+   "unsure": true
+  },
+  {
+   "id": "s10w8",
+   "page": 10,
+   "pos": 8,
+   "cat": "F",
+   "latex": "7x-19<21",
+   "expr": "7x-19<21",
+   "unsure": false
+  },
+  {
+   "id": "s11w1",
+   "page": 11,
+   "pos": 1,
+   "cat": "A",
+   "latex": "9(17-4^{2})+\\sqrt{4}:2-1",
+   "expr": "9(17-4^2)+sqrt(4)/2-1",
+   "unsure": true
+  },
+  {
+   "id": "s11w2",
+   "page": 11,
+   "pos": 2,
+   "cat": "E",
+   "latex": "\\frac{x}{9}+9=10",
+   "expr": "x/9+9=10",
+   "unsure": false
+  },
+  {
+   "id": "s11w3",
+   "page": 11,
+   "pos": 3,
+   "cat": "D",
+   "latex": "5\\%\\cdot 116",
+   "expr": "5%*116",
+   "unsure": false
+  },
+  {
+   "id": "s11w4",
+   "page": 11,
+   "pos": 4,
+   "cat": "H",
+   "latex": "\\lim_{x\\to 0}\\frac{\\sin 6x}{x}",
+   "expr": "lim x→0 (sin6x)/x",
+   "unsure": false
+  },
+  {
+   "id": "s11w5",
+   "page": 11,
+   "pos": 5,
+   "cat": "G",
+   "latex": "f(x)=6x^{2}-2x+1",
+   "expr": "f(x)=6x^2-2x+1",
+   "unsure": false
+  },
+  {
+   "id": "s11w6",
+   "page": 11,
+   "pos": 6,
+   "cat": "C",
+   "latex": "\\sqrt{49}+\\sqrt[3]{64}",
+   "expr": "sqrt(49)+∛(64)",
+   "unsure": false
+  },
+  {
+   "id": "s11w7",
+   "page": 11,
+   "pos": 7,
+   "cat": "F",
+   "latex": "7x+1\\geq 2x-13",
+   "expr": "7x+1≥2x-13",
+   "unsure": false
+  },
+  {
+   "id": "s11w8",
+   "page": 11,
+   "pos": 8,
+   "cat": "B",
+   "latex": "\\frac{14\\cdot 4}{12-11}=",
+   "expr": "14*4/(12-11)",
+   "unsure": false
+  },
+  {
+   "id": "s12w1",
+   "page": 12,
+   "pos": 1,
+   "cat": "H",
+   "latex": "\\lim_{n\\to\\infty}\\left(1+\\frac{1}{n}\\right)^{4n}",
+   "expr": "lim n→∞ (1+1/n)^(4n)",
+   "unsure": false
+  },
+  {
+   "id": "s12w2",
+   "page": 12,
+   "pos": 2,
+   "cat": "D",
+   "latex": "(15-12{,}3)\\cdot(-2)=",
+   "expr": "(15-12,3)*(-2)",
+   "unsure": false
+  },
+  {
+   "id": "s12w3",
+   "page": 12,
+   "pos": 3,
+   "cat": "C",
+   "latex": "(-9)^{2}-(-2)^{3}",
+   "expr": "(-9)^2-(-2)^3",
+   "unsure": false
+  },
+  {
+   "id": "s12w4",
+   "page": 12,
+   "pos": 4,
+   "cat": "E",
+   "latex": "\\sqrt{x+4}=8",
+   "expr": "sqrt(x+4)=8",
+   "unsure": false
+  },
+  {
+   "id": "s12w5",
+   "page": 12,
+   "pos": 5,
+   "cat": "F",
+   "latex": "-9x+15>17",
+   "expr": "-9x+15>17",
+   "unsure": false
+  },
+  {
+   "id": "s12w6",
+   "page": 12,
+   "pos": 6,
+   "cat": "A",
+   "latex": "(12+22)\\cdot 4-4:2",
+   "expr": "(12+22)*4-4/2",
+   "unsure": true
+  },
+  {
+   "id": "s12w7",
+   "page": 12,
+   "pos": 7,
+   "cat": "G",
+   "latex": "|4x-9|=11",
+   "expr": "|4x-9|=11",
+   "unsure": false
+  },
+  {
+   "id": "s12w8",
+   "page": 12,
+   "pos": 8,
+   "cat": "B",
+   "latex": "\\frac{8}{11-9}+6\\cdot 4^{2}-\\sqrt{49}",
+   "expr": "8/(11-9)+6*4^2-sqrt(49)",
+   "unsure": true
+  },
+  {
+   "id": "s13w1",
+   "page": 13,
+   "pos": 1,
+   "cat": "E",
+   "latex": "9x-19=19-9x",
+   "expr": "9x-19=19-9x",
+   "unsure": false
+  },
+  {
+   "id": "s13w2",
+   "page": 13,
+   "pos": 2,
+   "cat": "C",
+   "latex": "2^{3}-4^{2}\\cdot 4",
+   "expr": "2^3-4^2*4",
+   "unsure": true
+  },
+  {
+   "id": "s13w3",
+   "page": 13,
+   "pos": 3,
+   "cat": "B",
+   "latex": "\\frac{1}{2}+\\frac{1}{4}=",
+   "expr": "1/2+1/4",
+   "unsure": false
+  },
+  {
+   "id": "s13w4",
+   "page": 13,
+   "pos": 4,
+   "cat": "H",
+   "latex": "\\sum_{k=1}^{14}k^{2}",
+   "expr": "Σ(k=1..14) k^2",
+   "unsure": false
+  },
+  {
+   "id": "s13w5",
+   "page": 13,
+   "pos": 5,
+   "cat": "A",
+   "latex": "99-7\\cdot 9+4:(14-12)",
+   "expr": "99-7*9+4/(14-12)",
+   "unsure": true
+  },
+  {
+   "id": "s13w6",
+   "page": 13,
+   "pos": 6,
+   "cat": "D",
+   "latex": "18{,}2:9=",
+   "expr": "18,2/9",
+   "unsure": true
+  },
+  {
+   "id": "s13w7",
+   "page": 13,
+   "pos": 7,
+   "cat": "F",
+   "latex": "\\frac{x-9}{9}\\leq 7",
+   "expr": "(x-9)/9≤7",
+   "unsure": false
+  },
+  {
+   "id": "s13w8",
+   "page": 13,
+   "pos": 8,
+   "cat": "G",
+   "latex": "\\log_{3}9+\\log_{7}7",
+   "expr": "log_3(9)+log_7(7)",
+   "unsure": false
+  },
+  {
+   "id": "s14w1",
+   "page": 14,
+   "pos": 1,
+   "cat": "G",
+   "latex": "\\left|9-11\\right|\\cdot 9",
+   "expr": "|9-11|*9",
+   "unsure": false
+  },
+  {
+   "id": "s14w2",
+   "page": 14,
+   "pos": 2,
+   "cat": "E",
+   "latex": "5x+19=54",
+   "expr": "5x+19=54",
+   "unsure": false
+  },
+  {
+   "id": "s14w3",
+   "page": 14,
+   "pos": 3,
+   "cat": "B",
+   "latex": "\\left(\\frac{2}{4}\\right)^{2}-\\frac{1}{9}",
+   "expr": "(2/4)^2-1/9",
+   "unsure": false
+  },
+  {
+   "id": "s14w4",
+   "page": 14,
+   "pos": 4,
+   "cat": "H",
+   "latex": "\\sum_{n=1}^{11}(5n-9)",
+   "expr": "Σ(n=1..11) (5n-9)",
+   "unsure": false
+  },
+  {
+   "id": "s14w5",
+   "page": 14,
+   "pos": 5,
+   "cat": "A",
+   "latex": "16:(2+2)\\cdot 4-4^{2}+11",
+   "expr": "16/(2+2)*4-4^2+11",
+   "unsure": true
+  },
+  {
+   "id": "s14w6",
+   "page": 14,
+   "pos": 6,
+   "cat": "D",
+   "latex": "-9-(-4)+9\\cdot(-9)",
+   "expr": "-9-(-4)+9*(-9)",
+   "unsure": false
+  },
+  {
+   "id": "s14w7",
+   "page": 14,
+   "pos": 7,
+   "cat": "C",
+   "latex": "\\sqrt{3^{2}+4^{2}}",
+   "expr": "sqrt(3^2+4^2)",
+   "unsure": true
+  },
+  {
+   "id": "s14w8",
+   "page": 14,
+   "pos": 8,
+   "cat": "F",
+   "latex": "x^{2}-4<0",
+   "expr": "x^2-4<0",
+   "unsure": false
+  },
+  {
+   "id": "s15w1",
+   "page": 15,
+   "pos": 1,
+   "cat": "F",
+   "latex": "2x-19<11",
+   "expr": "2x-19<11",
+   "unsure": false
+  },
+  {
+   "id": "s15w2",
+   "page": 15,
+   "pos": 2,
+   "cat": "D",
+   "latex": "4{,}4\\cdot 2-14{,}7",
+   "expr": "4,4*2-14,7",
+   "unsure": false
+  },
+  {
+   "id": "s15w3",
+   "page": 15,
+   "pos": 3,
+   "cat": "E",
+   "latex": "2(x-7)=9x+9",
+   "expr": "2(x-7)=9x+9",
+   "unsure": false
+  },
+  {
+   "id": "s15w4",
+   "page": 15,
+   "pos": 4,
+   "cat": "H",
+   "latex": "\\lim_{x\\to 2}\\frac{x^{2}-4}{x-2}",
+   "expr": "lim x→2 (x^2-4)/(x-2)",
+   "unsure": false
+  },
+  {
+   "id": "s15w5",
+   "page": 15,
+   "pos": 5,
+   "cat": "B",
+   "latex": "\\frac{44+21}{2}\\cdot 8",
+   "expr": "(44+21)/2*8",
+   "unsure": false
+  },
+  {
+   "id": "s15w6",
+   "page": 15,
+   "pos": 6,
+   "cat": "G",
+   "latex": "f(x)=6x^{2}-7x+9",
+   "expr": "f(x)=6x^2-7x+9",
+   "unsure": false
+  },
+  {
+   "id": "s15w7",
+   "page": 15,
+   "pos": 7,
+   "cat": "C",
+   "latex": "9\\sqrt{2}\\cdot\\sqrt{2}=",
+   "expr": "9sqrt(2)*sqrt(2)",
+   "unsure": true
+  },
+  {
+   "id": "s15w8",
+   "page": 15,
+   "pos": 8,
+   "cat": "A",
+   "latex": "49:7\\cdot(7-1)+\\sqrt{121}-4^{3}",
+   "expr": "49/7*(7-1)+sqrt(121)-4^3",
+   "unsure": true
+  }
+ ]
+}

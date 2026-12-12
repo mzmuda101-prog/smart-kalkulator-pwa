@@ -26,6 +26,19 @@ for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['
     const r = latexToExpr(l);
     ok('„:” jako dzielenie, do sprawdzenia: ' + l, r.expr === want && r.uncertain === true && r.check === 'suspect', r);
 }
+// „=” na końcu (zeszyt Mateusza 2026-12-12: „48:6·(7−4)+√64−2³=”) = „policz to”, nie śmieć przy relacji.
+// Same liczby — pewne; z niewiadomą prawa strona mogła się urwać → do sprawdzenia.
+for (const [l, want, unsure] of [
+    ['7 2 \\cdot 3 - 5 =', '72*3-5', false],
+    ['2 + 2 = ?', '2+2', false],
+    ['\\frac { 7 2 } { 1 1 - 3 } + \\sqrt { 4 9 } =', '72/(11-3)+sqrt(49)', false],
+    ['4 8 : 6 \\cdot ( 7 - 4 ) + \\sqrt { 6 4 } - 2 ^ { 3 } =', '48/6*(7-4)+sqrt(64)-2^3', true],
+    ['x + 2 =', 'x+2', true],
+]) {
+    const r = latexToExpr(l);
+    ok('„=” na końcu: ' + l, r.expr === want && !!r.uncertain === unsure, r);
+}
+ok('samo „=” to nadal błąd', !!latexToExpr('=').error, latexToExpr('='));
 
 const PAIRS = [
     ['\\lim_{n\\to\\infty}\\frac{2n+1}{6n+5}', 'lim n→∞ (2n+1)/(6n+5)'],
