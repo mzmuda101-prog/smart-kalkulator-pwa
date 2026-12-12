@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 232;
+const MIN_NATYWNE = 246;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
@@ -117,6 +117,13 @@ for (const q of queries) {
 }
 check(natywne >= MIN_NATYWNE, 'zasięg natywny ' + natywne + ' < ' + MIN_NATYWNE);
 for (const id of usedRules) check(!!(FORMULAS[id] && FORMULAS[id].prościej), 'reguła „' + id + '” bez „prościej” (Dopytaj)');
+
+// audyt #68: wykładnicza i moduł liczą się natywnie, z wynikiem jak na kartce
+[['lim x→∞ e^(-x)', '0'], ['lim x→∞ 2^x', '+∞'], ['lim x→0- e^(1/x)', '0'], ['lim x→0 e^(1/x)', 'granica nie istnieje'], ['lim n→∞ 3^n/2^n', '+∞'],
+    ['lim x→0 |x|/x', 'granica nie istnieje'], ['lim x→-∞ |x|/x', '−1'], ['lim x→2- |x-2|/(x^2-4)', '−1/4']].forEach(([q, want]) => {
+    const r = S.run(q);
+    check(!!r && r.text === want && !!r.explain && !!r.explain.natywne, q + ': ' + (r && r.text) + ' ≠ ' + want + ' (natywnie)');
+});
 
 // ── część 3: bezpiecznik — inny wynik kalkulatora = brak sposobów natywnych ──
 {

@@ -36,6 +36,9 @@ const EXTRA = [// [EN] paczka B: wężyk
     'funkcja odwrotna 2^x', 'odwrotna e^x', 'odwrotna x^3', 'odwrotna ln(x)', 'odwrotna 2^(x-1)+3', 'odwrotna ln(2x+1)-1', 'odwrotna 3-2e^x', 'odwrotna (x+1)^3-2',
     'odwrotna sqrt(x-2)+1', 'odwrotna arcsin(x)', 'odwrotna arctg(2x)', 'odwrotna sin(x)', 'odwrotna 2sin(x)+1', 'odwrotna x^4',
     'zbiór wartości arcsin(x)', 'zbiór wartości 2arctg(x)+1', 'zbiór wartości -arcctg(x)', 'zbiór wartości 2^x', 'zbiór wartości x^3', 'dziedzina arcctg(x)', 'dziedzina sec(x)',
+    // [EN] audyt #68 v1.08.77: granice funkcji wykładniczej i z wartością bezwzględną
+    'lim x→∞ e^(-x)', 'lim x→-∞ e^x', 'lim x→∞ 2^x', 'lim x→∞ (1/2)^x', 'lim x→0+ e^(1/x)', 'lim x→0- e^(1/x)', 'lim x→0 e^(1/x)', 'lim n→∞ 3^n/2^n',
+    'lim x→0 |x|/x', 'lim x→0+ |x|/x', 'lim x→3 |x-3|/(x-3)', 'lim x→-∞ |x|/x', 'lim x→1 |x^2-1|/(x-1)', 'lim x→2- |x-2|/(x^2-4)',
     // [EN] etap D2b v1.08.70: różnowartościowość, suma arcusów, pochodna potęgi
     'różnowartościowość x/(x^2+1)', 'czy funkcja x^3 jest różnowartościowa', 'różnowartościowość x^3+x', 'różnowartościowość x^2', 'różnowartościowość 1/x', 'różnowartościowość (2x+1)/(x-3)',
     'różnowartościowość 2^x', 'różnowartościowość 3-2e^x', 'różnowartościowość x^3-3x', 'odwrotna x/(x^2+1)', 'uprość arcsin(x)+arccos(x)', 'uprość 3-arctg(x)-arcctg(x)',

@@ -33,6 +33,9 @@ let tasks = 0, methods = 0;
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
     if (!r || !r.explain || !r.explain.steps) continue;
+    // czysto natywne (tylko „Wynik”, starych kroków brak) sprawdza solve-methods; tu nie ma czego porównać — bez tego wynik zależał od
+    // kolejności zadań (math-steps leniwie dociąga methods-limits i dalsze zadania stają się natywne)
+    if (r.explain.natywne) continue;
     tasks++;
     const sol = legacyToSolution(r.explain, { zadanie: q, wynik: r.text });
     const e = M.validateSolution(sol, { rules: FORMULAS, concepts: CONCEPTS });

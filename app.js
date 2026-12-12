@@ -2274,9 +2274,9 @@
             _fkFlushPendingTap();
             _fkClosePop();
             if (!k) return;
-            if (!k.alts || !k.alts.length) { _fkDo(k); return; } // bez wariantów: od razu, jak zwykły klawisz
+            if ((!k.alts || !k.alts.length) && !k.steps) { _fkDo(k); return; } // bez wariantów i gestu Kroki: od razu, jak zwykły klawisz
             var hold = { btn: btn, key: k, hot: null, sticky: false, timer: 0 };
-            hold.timer = setTimeout(function() { hold.timer = 0; _fkOpenPop(hold); hapticTap(10); }, FK_HOLD_MS);
+            hold.timer = setTimeout(function() { hold.timer = 0; if (k.alts && k.alts.length) _fkOpenPop(hold); hapticTap(10); }, FK_HOLD_MS);
             _fkHold = hold;
             try { btn.setPointerCapture(e.pointerId); } catch (err) {}
         }
@@ -2304,7 +2304,7 @@
             if (h.hot) { var choice = _fkResolvePopChoice(h.key, h.hot.dataset.alt); _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
             // [EN] pomysł Mateusza 2026-11-29: „=” przytrzymane i puszczone na klawiszu (bez przesunięcia na znak „=”) — kroki od razu
-            if (window.MATM0_FKEYS && h.key === window.MATM0_FKEYS.EQ && el && h.btn.contains(el)) {
+            if (h.key.steps && el && h.btn.contains(el)) { // [EN] każdy „=” (także EQ_PLAIN na kartach f(x), sin, lim — audyt #63)
                 _fkClosePop();
                 if (_equalsStepsKept && calcExpr && _equalsStepsKept.field === calcExpr.value) { openStepsView(_equalsStepsKept.explain); return; } // [EN] po „=” w polu już wynik
                 _equalsStepsOnce = true;
@@ -2326,7 +2326,7 @@
             pop.setAttribute('role', 'group');
             pop.setAttribute('aria-label', 'Warianty klawisza ' + (h.key.aria || h.key.label));
             // Główny znak na pierwszej pozycji (jak akcenty iOS) — poza „=”, gdzie samo puszczenie otwiera Kroki
-            if (!FK || h.key !== FK.EQ) {
+            if (!h.key.steps) {
                 var pBtn = document.createElement('button');
                 pBtn.type = 'button';
                 pBtn.className = 'calc-alt-opt calc-alt-opt--primary no-haptic';
@@ -2798,7 +2798,8 @@
         var _CALC_PLAIN_NUM_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
         function evalCalcExpression(raw, opts) {
             opts = opts || {};
-            var original = String(raw || '').trim();
+            // [EN] puste □ w funkcjach z listą (mediana(2; 4; □)) to „nie wpisałem więcej” — wspólne wejście kroków i parsera (audyt #66)
+            var original = _PARSER.dropEmptyListSlots(String(raw || '').trim());
             var isPlainNum = original && _CALC_PLAIN_NUM_RE.test(original);
             var stepsApi = !isPlainNum ? window.MATM0_STEPS : null;
             var stepsRes = stepsApi ? stepsApi.run(original) : null; // [EN] „rozwiąż …”, „uprość …”, „kroki …”
@@ -6433,6 +6434,8 @@
         // [EN] Wynik kroków do pola: dokładny zapis, gdy parser daje z niego tę samą wartość; inaczej liczba dziesiętna.
         function _stepsResultToField(res) {
             var t = String(res.text || '').replace(/\n/g, ' ').trim();
+            // [EN] równanie z jednym rozwiązaniem: do pola idzie sama wartość — „y = 2” czytało się jak przypisanie, „n = 2” nie (audyt #70)
+            t = t.replace(/^[a-zA-Zα-ω][a-zA-Z0-9_α-ω]*\s*=\s*(?=[^=]+$)/, '');
             try {
                 var r = t ? evalCalcExpression(t) : null;
                 if (r && r.value !== null && Math.abs(r.value - res.value) <= 1e-9 * (1 + Math.abs(res.value))) return t;
@@ -9641,6 +9644,24 @@
             if (empty) empty.hidden = !(words.length && !shown.length);
             return shown.length;
         }
+        // Pole liczbowe z wartością startową (Kolumny: 3) zaznacza całość przy wejściu — wpis zastępuje starą liczbę, nie dopisuje (33). Audyt #75.
+        (function bindWarsztatSelectOnFocus() {
+            var panel = $('#panel-warsztat');
+            if (!panel) return;
+            var justFocused = null;
+            panel.addEventListener('focusin', function(e) {
+                var t = e.target;
+                if (!(t instanceof HTMLInputElement) || t.type !== 'number' || !t.value) return;
+                justFocused = t;
+                try { t.select(); } catch (err) {}
+                requestAnimationFrame(function() { if (document.activeElement === t) try { t.select(); } catch (err) {} }); // iOS: select po kliknięciu, nie w focusin
+            });
+            // puszczenie przycisku/palca tuż po wejściu stawia kursor i kasuje zaznaczenie — ten jeden raz go blokujemy
+            panel.addEventListener('mouseup', function(e) {
+                if (justFocused && e.target === justFocused) e.preventDefault();
+                justFocused = null;
+            });
+        })();
         (function bindWarsztatSearch() {
             var inp = $('#wsSearch');
             if (!inp) return;
@@ -9669,6 +9690,11 @@
 
         function graphModeLabelFromParsed(parsed) {
             if (!parsed || !parsed.length) return 'Tryb: pusty';
+            var unk = parsed.filter(function(p) { return p.type === 'unknown'; })[0];
+            if (unk) { // [EN] w trakcie pisania („sin(”, „x^”) to nie błąd — dopiero pełny, nieznany tekst
+                var open = (unk.raw.match(/\(/g) || []).length - (unk.raw.match(/\)/g) || []).length;
+                return open > 0 || /[+\-*\/^=(]\s*$/.test(unk.raw) ? 'Tryb: komenda niekompletna…' : 'Tryb: nie rozumiem tej komendy';
+            }
             if (parsed.length > 1) return 'Tryb: wieloseria ' + parsed.length + '×';
             switch (parsed[0].type) {
                 case 'geometry': return 'Tryb: geometria 2D';
@@ -9683,7 +9709,7 @@
             if (raw.length > 0) {
                 try {
                     var parsed = parseCommandSeries(raw);
-                    active = parsed.length > 0;
+                    active = parsed.length > 0 && !parsed.some(function(p) { return p.type === 'unknown'; });
                     label = graphModeLabelFromParsed(parsed);
                 } catch(e) {
                     active = false;
@@ -10292,6 +10318,9 @@
                 var division = parseDivisionCommand(item);
                 if (division) return { type: 'division', raw: item, data: division };
 
+                // [EN] funkcja musi się skompilować — inaczej nie udajemy wykresu: „podziel 240 cm na 5” dawało
+                //      „Tryb: funkcja”, pusty wykres i wpis w historii chipów (audyt #65)
+                try { compileGraphExpression(item); } catch (e) { return { type: 'unknown', raw: item, error: (e && e.message) || 'Nieprawidłowa komenda' }; }
                 return { type: 'function', raw: item, data: item };
             });
         }
@@ -11907,6 +11936,8 @@
             try {
                 // --- Wieloseria: wspólny parser komend ---
                 var parsedSeries = parseCommandSeries(command);
+                var unknownCmd = parsedSeries.filter(function(p) { return p.type === 'unknown'; })[0];
+                if (unknownCmd) throw new Error('Nie rozumiem: „' + unknownCmd.raw + '” (' + unknownCmd.error + ').');
 
                 // Inteligentny routing: podział 1D → belka drewniana
                 if (isEngineeringCommand(parsedSeries)) {
@@ -12439,6 +12470,11 @@
                     || looksLikeCommand(valueStr); // wyrywek komendy, np. „x=120/4 ,, @edges"
             }
             if (!valueOk) { showToast('Nieprawidłowa wartość, wyrażenie, operacja lub komenda', 'error'); return; }
+            // [EN] nieznana j.m. wcześniej po cichu znikała i stała liczyła się bez niej (audyt #62)
+            if (unit && !_knownConstUnit(unit)) {
+                showToast('Nie znam jednostki „' + unit + '” — wpisz np. zł/h, m/s², kg albo dodaj ją jako własną (pusta wartość)', 'error');
+                return;
+            }
 
             var constEntry = { name: name, value: valueStr, unit: unit };
             if (isEditing) STATE.constants[editIdx] = constEntry;
@@ -12452,7 +12488,17 @@
             constName.value = '';
             constValue.value = '';
             constUnit.value = '';
-            showToast((isEditing ? 'Zaktualizowano: ' : 'Dodano: ') + name, 'success');
+            // [EN] nazwa = jednostka („g”, „h”): po liczbie zostaje jednostką, sama — stałą (smart-parser resolveCalcConstants)
+            var nameIsUnit = !!_knownConstUnit(name);
+            showToast((isEditing ? 'Zaktualizowano: ' : 'Dodano: ') + name
+                + (nameIsUnit ? ' — „' + name + '” to też jednostka: „2 ' + name + '” zostaje jednostką, samo „' + name + '” to Twoja stała' : ''),
+                'success', nameIsUnit ? { duration: 6000 } : undefined);
+        });
+        // [EN] Enter w polach formularza zapisuje stałą (audyt #74)
+        [constName, constValue, constUnit].forEach(function(inp) {
+            if (inp) inp.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addConstBtn.click(); }
+            });
         });
 
         /* ============================================================
@@ -14938,8 +14984,13 @@
                 res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') +
                     'Uwaga: pominięto ' + n + ' ' + word + ' bez wyniku (nr ' + info.sumSkipped.join(', ') + ')';
             }
+            if (info.sumExcluded && info.sumExcluded.length) res.dataset.eq = (res.dataset.eq ? res.dataset.eq + '/|' : '') + _npExcludedNote(info.sumExcluded);
             res.setAttribute('aria-label', 'Wynik ' + info.text + (res.dataset.eq ? ', z: ' + res.dataset.eq.replace(/\/\|/g, '. ') : ''));
             return shown;
+        }
+        // [EN] gołe liczby przy kwotach (osoby: 6) nie wchodzą do sumy — mówimy to wprost (audyt #64, notepad-engine _npSumParts)
+        function _npExcludedNote(nos) {
+            return 'Bez linii nr ' + nos.join(', ') + ' — liczba bez jednostki to parametr, nie kwota';
         }
         function _npApplySectionChipMeta(res, sec) {
             var eq = 'Suma sekcji „' + sec.name + '”: ' + sec.count + ' ' + _npPlural(sec.count, 'pozycja', 'pozycje', 'pozycji');
@@ -14947,6 +14998,7 @@
             if (sec.skipped && sec.skipped.length) {
                 eq += '/|Uwaga: pominięto ' + sec.skipped.length + ' ' + _npPlural(sec.skipped.length, 'linię', 'linie', 'linii') + ' bez wyniku (nr ' + sec.skipped.join(', ') + ')';
             }
+            if (sec.excluded && sec.excluded.length) eq += '/|' + _npExcludedNote(sec.excluded);
             res.dataset.eq = eq;
             res.setAttribute('aria-label', eq.replace(/\/\|/g, '. ') + ' — ' + sec.text);
         }
@@ -14971,7 +15023,9 @@
             if (kind === 'warn') {
                 res.textContent = '?';
                 res.classList.add('np-res-warn');
-                res.dataset.eq = 'Nie umiem policzyć tej linii./|Spróbuj zapisu „Nazwa: 2 * 95 zł”./|Pełna lista: ⋯ → Ściąga notatnika';
+                res.dataset.eq = info && info.noResultHint
+                    ? 'Zmienną zapisz z dwukropkiem:/|„' + info.noResultHint + '”'
+                    : 'Nie umiem policzyć tej linii./|Spróbuj zapisu „Nazwa: 2 * 95 zł”./|Pełna lista: ⋯ → Ściąga notatnika';
                 res.setAttribute('aria-label', 'Linia bez wyniku — ' + res.dataset.eq.replace(/\/\|/g, ' '));
             } else if (kind === 'pending') {
                 res.textContent = '…';
@@ -15328,6 +15382,7 @@
                 var txt = tn.nodeValue, re = /[\p{L}][\p{L}\p{N}_]*/gu, m, last = 0, frag = null;
                 var base = offset;
                 offset += txt.length;
+                if (tn.parentNode && tn.parentNode.classList && tn.parentNode.classList.contains('np-comment')) return; // komentarz nie ma odwołań
                 while ((m = re.exec(txt)) !== null) {
                     var prev = m.index > 0 ? txt.charAt(m.index - 1) : '';
                     if (base + m.index < (skipChars || 0)) continue;
@@ -15360,6 +15415,27 @@
             tn.nodeValue = tn.nodeValue.slice(m[0].length);
             tn.parentNode.insertBefore(sp, tn);
         }
+        // „// komentarz” — przygaszony do końca linii (silnik go nie liczy: notepad-engine _NP_COMMENT_RE). Tylko kolor, znaki bez zmian.
+        function _npDimComment(md) {
+            var walker = document.createTreeWalker(md, NodeFilter.SHOW_TEXT), nodes = [], tn, prev = '', on = false;
+            while ((tn = walker.nextNode())) nodes.push(tn);
+            nodes.forEach(function(t) {
+                var txt = t.nodeValue, at = 0;
+                if (!on) {
+                    var m = (prev + txt).search(/(^|\s)\/\//);
+                    prev += txt;
+                    if (m < 0) return;
+                    at = Math.max(0, m - (prev.length - txt.length));
+                    if (/\s/.test(txt.charAt(at)) && txt.charAt(at + 1) === '/') at++;
+                    on = true;
+                }
+                var sp = document.createElement('span');
+                sp.className = 'np-comment';
+                sp.textContent = txt.slice(at);
+                if (at) t.nodeValue = txt.slice(0, at); else t.nodeValue = '';
+                t.parentNode.insertBefore(sp, t.nextSibling);
+            });
+        }
         var _npChromeRenderSeq = 0;
         function _npRenderEditorChrome(lines, infos) {
             if (!npBody || !npMirror || !npGutter || !npFoldLayer || !npWrapLayer) return;
@@ -15372,6 +15448,7 @@
                 var md = document.createElement('div');
                 md.className = 'np-mirror-line np-align-' + mctx.align;
                 _npFillMirrorLine(md, line, mctx);
+                if (line.indexOf('//') >= 0) _npDimComment(md);
                 if (infos[i] && infos[i].bareVars && infos[i].bareVars.length) _npMarkBareVars(md, infos[i].bareVars, (infos[i].labelPart || '').length);
                 if (infos[i] && infos[i].isHeading) { md.classList.add('np-sec-heading'); _npDimHashMarks(md); }
                 npMirror.appendChild(md);
@@ -15461,6 +15538,7 @@
                 var n = sum.skipped.length;
                 parts.push('Uwaga: pominięto ' + n + ' ' + _npPlural(n, 'linię', 'linie', 'linii') + ' bez wyniku (nr ' + sum.skipped.join(', ') + ')');
             }
+            if (sum.excluded && sum.excluded.length) parts.push(_npExcludedNote(sum.excluded));
             // [EN] Pomiar starej szerokości PRZED przełączeniem .np-res-partial (!), a nowa szerokość już Z (!),
             //      żeby flowWidth nie ucinało pierwszej cyfry na 340 ms (nagranie 2026-12-01 18:08).
             var prevW = npTotalVal.hasAttribute('data-nf') && npTotalVal.hasAttribute('data-nf-w') ? npTotalVal.getBoundingClientRect().width : 0;
@@ -18119,6 +18197,10 @@
                 { name: 'kamera pozycyjna + kat HxV', command: 'kamera=0;0;4 | kąt=90;55 | cel=-1,5;10 | zasięg=30', expect: 'geometry' },
                 { name: 'geometria siatka', command: 'siatka=400x300 | co=100x100', expect: 'geometry' },
                 { name: 'funkcja sinus', command: 'f(x)=sin(x)', expect: 'function' },
+                // audyt #65: tekst, którego nie rozumiemy, nie udaje funkcji (był „Tryb: funkcja” i pusty wykres)
+                { name: 'nieznany tekst = unknown', command: 'podziel 240 cm na 5', expect: 'unknown' },
+                { name: 'nieznany tekst w wieloserii', command: 'f(x)=x^2 ;; pole koła r=30 cm', expectCount: 2, expectLast: 'unknown' },
+                { name: 'funkcja bez f(x)=', command: 'x^2-4', expect: 'function' },
             ];
             return cases.map(function(test) {
                 try {
@@ -18126,6 +18208,7 @@
                     var pass = !!parsed.length;
                     if (test.expect) pass = pass && parsed[0].type === test.expect;
                     if (test.expectCount) pass = pass && parsed.length === test.expectCount;
+                    if (test.expectLast) pass = pass && parsed[parsed.length - 1].type === test.expectLast;
                     if (test.command === 'f(x)=sin(x)') {
                         var y = compileGraphExpression(test.command)(Math.PI / 2);
                         pass = pass && Math.abs(y - 1) < 1e-9;
@@ -18946,7 +19029,8 @@
             var sumMan = evalNotepadLines('A: 100 zł\nB: 50 zł\nrazem(usd)');
             results.push({ expr: 'sum-unit manual razem(usd)', pass: sumMan[2].value === 150 && _smokeCurInText(sumMan[2].text, 'USD'), got: sumMan[2].text });
             var sumMix = evalNotepadLines('A: 100 zł\nB: 50\nrazem');
-            results.push({ expr: 'sum-unit inherit mixed units → brak zł', pass: sumMix[2].value === 150 && !/zł/i.test(sumMix[2].text), got: sumMix[2].text });
+            // audyt #64: goła liczba przy kwotach to parametr (osoby: 6) — poza sumą, suma zostaje w zł, dymek wskazuje pominiętą linię
+            results.push({ expr: 'sum-unit: goła liczba przy kwotach poza sumą → 100 zł', pass: sumMix[2].value === 100 && /zł/i.test(sumMix[2].text) && JSON.stringify(sumMix[2].sumExcluded) === '[2]', got: sumMix[2].text + ' ' + JSON.stringify(sumMix[2].sumExcluded) });
             var sumVar = evalNotepadLines('A: 100 zł\nB: 50 zł\nrazem\ntest: @razem × 2');
             results.push({ expr: 'sum-unit @razem×2 z dziedziczonym zł', pass: sumVar[3].value === 300 && /zł/i.test(sumVar[3].text), got: sumVar[3].text });
             var savedFxUsd = STATE.fx.rates, savedFxTsUsd = STATE.fx.ts;
@@ -19445,8 +19529,9 @@
             results.push({ expr: '20 eur na zł', pass: Math.abs(evalCalcExpression('20 eur na zł').value - 86) < 1e-9, got: evalCalcExpression('20 eur na zł').value });
             var cUnit = evalCalcExpression('100 zł na eur');
             results.push({ expr: '100 zł na eur (jednostka)', pass: cUnit.unit === _smokeCurUnit('EUR') && Math.abs(cUnit.value - Math.round(100 / 4.30 * 100) / 100) < 1e-6, got: cUnit.value + ' ' + cUnit.unit });
-            // Miks waluty z jednostką fizyczną — NIE liczymy na siłę (value i unit = null).
-            ['12 gb - 12 zł', '12 zł + 5 kg', '12 zł / 2 kg'].forEach(function(ex) {
+            // Miks waluty z jednostką fizyczną w sumie — NIE liczymy na siłę (value i unit = null).
+            // „12 zł / 2 kg” to stawka 6 zł/kg (audyt #62: waluta jako wymiar) — test w test/engine-units.js.
+            ['12 gb - 12 zł', '12 zł + 5 kg'].forEach(function(ex) {
                 var r = evalCalcExpression(ex);
                 results.push({ expr: ex + ' (miks waluta+jednostka: NIE liczy)', pass: r.value === null && r.unit === null, got: r.value + ' ' + r.unit });
             });
@@ -19820,6 +19905,8 @@
                 evalCalcExpression: evalCalcExpression,
             calcEqualsExprText: _calcEqualsExprText, // tekst wracajacy do pola po = (test readback)
                 evalNotepadLines: evalNotepadLines,
+                summarizeNotepad: function(infos) { return _npEngine().summarize(infos); }, // [EN] test: pasek Łącznie
+                notepadSectionTotals: function(infos) { return _npEngine().sectionTotals(infos); },
                 npRecompute: npRecompute,
                 npBuildRows: npBuildRows,
                 npSyncFontSize: _npSyncFontSize,

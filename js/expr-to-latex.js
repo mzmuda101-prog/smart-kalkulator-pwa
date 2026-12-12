@@ -19,6 +19,21 @@
     FNS.list.forEach((/** @type {any} */ F) => { if (!FN[F.id]) FN[F.id] = '\\operatorname{' + F.show + '}'; });
     // [EN] wszystkie nazwy i aliasy z rejestru, najdłuższe najpierw (arcctg przed ctg) — do rozpoznawania słów-funkcji w krokach
     const FN_ALT = FNS.list.flatMap((/** @type {any} */ F) => F.names).concat(['arctan', 'sqrt', 'cbrt', 'abs']).sort((/** @type {string} */ a, /** @type {string} */ b) => b.length - a.length).join('|');
+    // [EN] Słowa poleceń z szablonów klawiatury Wzory („miejsca zerowe □”, „□ dla x=□”, „□ na bin”, „czy □ jest pierwsza”) —
+    //      jedno źródło: nowy szablon na klawiaturze sam dostaje rysunek ze słowami tekstem (audyt #67). Nazwy funkcji i litery zmiennych zostają wzorem.
+    /** @type {Set<string>|null} */ let CMD_WORDS = null;
+    function cmdWords() {
+        if (CMD_WORDS) return CMD_WORDS;
+        const FK = g.MATM0_FKEYS || (typeof module !== 'undefined' && module.exports ? require('./formula-keys.js') : null);
+        /** @type {Set<string>} */ const set = new Set();
+        if (FK) Object.keys(FK.PAGES).forEach((id) => FK.PAGES[id].forEach((/** @type {any} */ k) => [k].concat(k.alts || []).forEach((/** @type {any} */ v) => {
+            (String(v.tpl || '').match(/[a-ząćęłńóśźż]+/gi) || []).forEach((w) => set.add(w.toLowerCase()));
+        })));
+        FN_ALT.split('|').concat(['lim', 'sum', 'avg', 'min', 'max', 'round', 'floor', 'ceil', 'mediana', 'odchylenie', 'wariancja', 'nwd', 'nww', 'sqrt', 'abs'])
+            .forEach((f) => set.delete(f.toLowerCase()));
+        set.forEach((w) => { if (w.length === 1 && w !== 'w' && w !== 'i') set.delete(w); }); // x, n, e, k… to zmienne; „w”, „i” to spójniki
+        return (CMD_WORDS = FK ? set : null);
+    }
     // siła wiązania: wyższa = mocniej; nawias, gdy dziecko wiąże słabiej niż wymaga rodzic
     const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
@@ -328,6 +343,30 @@
             }
             return p - shift;
         };
+        /** polecenie słowami + wzory: słowa z szablonów tekstem, reszta wzorem (z pozycjami); null, gdy brak słowa polecenia
+         * @param {string} s @param {number|null} at @returns {string|null} */
+        const cmdMixed = (s, at) => {
+            const W = cmdWords();
+            if (!W) return null;
+            /** @type {{t: string, i: number}[]} */ const toks = [];
+            const re = /\S+/g; let m;
+            while ((m = re.exec(s))) toks.push({ t: m[0], i: m.index });
+            const isCmd = (/** @type {string} */ t, /** @type {boolean} */ short) => /^[a-ząćęłńóśźż]+$/i.test(t) && W.has(t.toLowerCase()) && (short || t.length > 1);
+            if (!toks.some((k) => isCmd(k.t, false))) return null;
+            /** @type {{word: boolean, a: number, b: number}[]} */ const runs = [];
+            for (const k of toks) {
+                const w = isCmd(k.t, true), last = runs[runs.length - 1];
+                if (last && last.word === w) last.b = k.i + k.t.length; else runs.push({ word: w, a: k.i, b: k.i + k.t.length });
+            }
+            const mathTex = (/** @type {string} */ src, /** @type {number|null} */ base) => {
+                const r = splitRel(src);
+                if (!r) return node(parseAt(src, base));
+                const l = src.slice(0, r.idx), rr = src.slice(r.idx + r.len);
+                if (!l.trim() || !rr.trim()) throw new Error('rel');
+                return node(parseAt(l, base)) + REL_TEX[r.op] + node(parseAt(rr, base == null ? null : base + r.idx + r.len));
+            };
+            return runs.map((r) => r.word ? '\\text{' + s.slice(r.a, r.b) + '}' : mathTex(s.slice(r.a, r.b), at == null ? null : at + r.a)).join('\\ ');
+        };
         const render = (/** @type {string} */ s, /** @type {number|null} */ at = null) => {
             // Kombinatoryka: C(n; k) / binom(n; k), V(n; k), P(n)
             const combM = /^\s*(?:(c|binom|v)\s*\(([^;]+);([^)]+)\)|(p)\s*\(([^)]+)\))\s*$/i.exec(s);
@@ -373,13 +412,24 @@
             }
             const c = D && D.detect(s);
             if (c && c.kind === 'd') {
+                // [EN] rząd, zmienna i punkt z detektora — wcześniej „pochodna druga” miała jedną kreskę, a „w x=3” znikało (audyt #67)
                 const dAst = parseAt(c.src, uniq(s, c.src, at));
-                return '\\left(' + (c.order != null ? peeled(dAst) : node(dAst)) + '\\right)^{\\prime}';
+                const inner = c.order != null ? peeled(dAst) : node(dAst), two = c.order === 2;
+                let dTex = c.v && c.v !== 'x'
+                    ? (two ? '\\frac{d^{2}}{d' + c.v + '^{2}}' : '\\frac{d}{d' + c.v + '}') + '\\left(' + inner + '\\right)'
+                    : '\\left(' + inner + '\\right)^{' + (two ? '\\prime\\prime' : '\\prime') + '}';
+                if (c.at != null) dTex = '\\left.' + dTex + '\\right|_{' + (c.v || 'x') + '=' + body(c.at, uniq(s, c.at, at)) + '}';
+                return dTex;
+            }
+            if (c && c.kind === 't') { // styczna f w x=a
+                return '\\text{styczna do }y=' + body(c.src, uniq(s, c.src, at)) + '\\ \\text{w}\\ x=' + body(c.at, uniq(s, c.at, at));
             }
             if (c && c.kind === 'i') {
                 const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from, uniq(s, c.from, at)) + '}^{' + body(c.to, uniq(s, c.to, at)) + '}' : '';
                 return '\\int' + lim + ' ' + whole(c.src, uniq(s, c.src, at)) + '\\,d' + v;
             }
+            const mixed = cmdMixed(s, at);
+            if (mixed) return mixed;
             if (s.indexOf(';') >= 0) {
                 const eqParts = s.split(';');
                 if (eqParts.length >= 2 && eqParts.length <= 3 && eqParts.every(p => splitRel(p) !== null)) {

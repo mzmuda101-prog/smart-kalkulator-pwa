@@ -339,6 +339,43 @@ test('„=”: stuknięcie liczy, przytrzymanie i przesunięcie wstawia znak =, 
   await expect(page.locator('#calcExpr')).toHaveValue('x=');
 });
 
+test('audyt #63: przytrzymanie i puszczenie „=” otwiera Kroki na KAŻDEJ karcie Wzory, pole zostaje', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  for (const t of ['basic', 'fn', 'trig', 'calc']) {
+    await tab(page, t).click();
+    await page.locator('#calcExpr').fill('lim x→0 sin(x)/x');
+    const eq = page.locator('#calcGrid .calc-kb-keys .calc-btn--equals:visible').first();
+    const b = await eq.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    await page.mouse.up();
+    await expect(page.locator('#stepsView'), 'karta ' + t).toBeVisible();
+    await expect(page.locator('#calcExpr')).toHaveValue('lim x→0 sin(x)/x');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#stepsView')).toBeHidden();
+    // krótkie stuknięcie dalej liczy jak zwykle
+    await page.locator('#calcExpr').fill('2+3');
+    await eq.click();
+    await expect(page.locator('#calcExpr')).toHaveValue('5');
+  }
+});
+
+test('audyt #70: „=” przy równaniu z jednym rozwiązaniem daje w polu samą wartość — dla każdej litery tak samo', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  const eq = page.locator('#calcGrid .calc-kb-keys .calc-btn--equals:visible').first();
+  for (const v of ['n', 'y', 'x', 'z', 't', 'k', 'a', 'b']) {
+    await page.locator('#calcExpr').fill(v + '+1=3');
+    await eq.click();
+    await expect(page.locator('#calcExpr'), v).toHaveValue('2');
+  }
+  await page.locator('#calcExpr').fill('2y=5');
+  await eq.click();
+  await expect(page.locator('#calcExpr')).toHaveValue('5/2');
+});
+
 test('tryb „Zdanie” chowa przełącznik, a klawiatura fizyczna obsługuje chipy, szablony □ i klawisze cyfr', async ({ page }) => {
   await open(page);
   await toggle(page).click();

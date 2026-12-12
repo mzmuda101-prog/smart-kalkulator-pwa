@@ -6782,6 +6782,7 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
 /* Nagłówki sekcji: kolor tekstu + faux-bold, „#” przygaszone (szerokość bez zmian) */
 .np-mirror-line.np-sec-heading { color: var(--text); text-shadow: 0.6px 0 0 currentColor, -0.6px 0 0 currentColor; }
 .np-mirror-line .np-hash-mark { color: var(--text-muted); text-shadow: none; }
+.np-mirror-line .np-comment { color: var(--text-muted); text-shadow: none; }
 
 /* Nagłówek: {x} pokazuje się tylko, gdy są zmienne; menu ⋯ z pozycją-przełącznikiem */
 #npVarsBtn[hidden] { display: none !important; }

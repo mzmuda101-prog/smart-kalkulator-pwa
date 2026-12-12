@@ -92,7 +92,7 @@ const SAMPLE = {
     'min(□; □)': ['', ['3', '7'], '', 3],
     'max(□; □)': ['', ['3', '7'], '', 7],
     'avg(□; □)': ['', ['2', '4'], '', 3],
-    'sum(□; □)': ['', ['2', '4'], '', 6],
+    'suma(□; □)': ['', ['2', '4'], '', 6],
     'mediana(□; □; □)': ['', ['2', '8', '4'], '', 4],
     'round(□)': ['', ['2.6'], '', 3],
     'floor(□)': ['', ['2.6'], '', 2],
@@ -459,6 +459,39 @@ ok('activeSlotIndex (□)/(□) [1,2] → 0', K.activeSlotIndex('(□)/(□)', 1
 ok('activeSlotIndex (□)/(□) [5,6] → 1', K.activeSlotIndex('(□)/(□)', 5, 6) === 1, K.activeSlotIndex('(□)/(□)', 5, 6));
 ok('activeSlotIndex (□)/(□) [0,0] → -1', K.activeSlotIndex('(□)/(□)', 0, 0) === -1, K.activeSlotIndex('(□)/(□)', 0, 0));
 ok('activeSlotIndex 2+2 [1,1] → -1', K.activeSlotIndex('2+2', 1, 1) === -1);
+
+// Audyt #66: funkcje z listą nie dostają podpowiedzi „układ równań”, a układ dalej tak
+for (const fn of ['avg', 'mediana', 'odchylenie', 'wariancja', 'min', 'max', 'sum', 'nwd', 'nww']) {
+    const h = K.incompleteHint(fn + '(□; □)');
+    ok('incompleteHint ' + fn + '(□; □) → liczby, nie układ', /liczby/i.test(h || '') && !/układ/i.test(h || ''), h);
+    const h2 = K.incompleteHint(fn + '(2; 4; □)');
+    ok('incompleteHint ' + fn + '(2; 4; □) → nie układ', !/układ/i.test(h2 || ''), h2);
+}
+ok('incompleteHint □=□; □=□ → układ', /układ/i.test(K.incompleteHint('□=□; □=□') || ''), K.incompleteHint('□=□; □=□'));
+ok('incompleteHint x+y=5; □ → układ', /układ/i.test(K.incompleteHint('x+y=5; □') || ''), K.incompleteHint('x+y=5; □'));
+// …a puste □ w funkcji z listą nie blokują wyniku (silnik: dropEmptyListSlots na wejściu evalCalcExpression)
+ok('mediana(2;4;4;4;5;5;7;9; □; □) = 4,5', Math.abs((api.evalCalcExpression('mediana(2;4;4;4;5;5;7;9; □; □)') || {}).value - 4.5) < 1e-9);
+ok('nwd(12; 18; □) = 6', (api.evalCalcExpression('nwd(12; 18; □)') || {}).value === 6);
+ok('C(5; □) nadal bez wyniku (stała liczba parametrów)', (api.evalCalcExpression('C(5; □)') || {}).value == null);
+
+// Audyt #63: gest „przytrzymaj i puść = Kroki” ma KAŻDY klawisz „=” na każdej karcie (nie tylko „+ − × ÷”)
+for (const t of K.TABS) {
+    const eqs = K.PAGES[t.id].filter((k) => k.act === '=');
+    ok('karta ' + t.id + ': jest klawisz „=”', eqs.length === 1, eqs.length);
+    eqs.forEach((k) => ok('karta ' + t.id + ': „=” ma gest Kroki', k.steps === true && /kroki/.test(k.aria || ''), k));
+}
+
+// Audyt #69: KAŻDY szablon zaczynający się od □ po liczbie bierze ją jako pierwsze pole (180 + „° → rad” = 180° na rad, nie 180□°)
+const allKeys = [];
+for (const t of K.TABS) K.PAGES[t.id].forEach((k) => { allKeys.push(k); (k.alts || []).forEach((a) => allKeys.push(a)); });
+const lead = allKeys.filter((k) => !k.smart && (k.tpl || k.ins || '').charAt(0) === '□');
+ok('są szablony od □', lead.length >= 5, lead.length);
+for (const k of lead) {
+    const r = K.insertTemplate('180', 3, 3, k), tpl = k.tpl || k.ins;
+    ok('180 + „' + k.label + '” → 180' + tpl.slice(1), r.value === '180' + tpl.slice(1), r.value);
+    ok('pusto + „' + k.label + '” → szablon w całości', K.insertTemplate('', 0, 0, k).value === tpl);
+    ok('2+ + „' + k.label + '” → nowe □', K.insertTemplate('2+', 2, 2, k).value === '2+' + tpl);
+}
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

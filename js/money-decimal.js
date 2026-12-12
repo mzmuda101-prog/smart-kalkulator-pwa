@@ -26,6 +26,8 @@
     function roundMoney(n) {
         var v = _parse(n);
         if (v == null) return v;
+        // [EN] float z potoku (kurs × kwota) niesie szum binarny: 600246,675 to 600246,67499999…; 15 cyfr znaczących go zdejmuje, grosze zostają
+        if (typeof v === 'number' && isFinite(v)) v = Number(v.toPrecision(15));
         if (!D) return Math.round(v * 100) / 100;
         return _dec(v).toDecimalPlaces(2, D.ROUND_HALF_UP).toNumber();
     }

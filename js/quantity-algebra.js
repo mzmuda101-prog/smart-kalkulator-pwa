@@ -140,8 +140,19 @@
         var isTarget = !!(tokOpts && tokOpts.isTarget);
         var allowUnknown = !!(tokOpts && tokOpts.allowUnknown);
         var s = String(src == null ? '' : src)
-            .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+            .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
+            // [EN] indeks górny przy jednostce = jej potęga: „m/s²” → „m/s^2”, „km²” → „km^2” (audyt #62)
+            .replace(/([A-Za-zÀ-ſµΩ])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, function (_, c, sup) {
+                return c + '^' + sup.replace(/./g, function (d) { return String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(d)); });
+            });
         if (/['"]/.test(s)) return null;                  // 5' / 5" — stopy/cale, zostaw starej ścieżce
+        /* Jednostka albo jednostka z cyfrą potęgi („s2” z odczytu własnego „s²”) → tokeny; null gdy nieznana. */
+        function unitToks(part) {
+            if (unitLookup(part)) return [{ t: 'unit', v: part }];
+            var mp = /^(.+?)([2-4])$/.exec(part);
+            if (mp && unitLookup(mp[1])) return [{ t: 'unit', v: mp[1] }, { t: '^' }, { t: 'num', v: Number(mp[2]) }];
+            return null;
+        }
         var toks = [], i = 0, sawUnit = false, sawElec = false;
         var unkCounts = {};
         var NUM = /^(\d+(?:[.,]\d+)?|[.,]\d+)/;
@@ -170,13 +181,11 @@
                     var afterW = s.slice(i + word.length);
                     if (!/^\s*(?:$|[+\-*\/^)])/.test(afterW)) return null;
                 }
-                /* najdłuższy pasujący prefiks słowa, który jest znaną jednostką
-                   („km/h” zanim „km”) — reszta słowa musi zostać pusta */
-                var hit = null;
-                for (var len = word.length; len > 0; len--) {
-                    var cand = word.slice(0, len);
-                    if (unitLookup(cand) && len === word.length) { hit = cand; break; }
-                }
+                /* Całe słowo jako znana jednostka („km/h”) — chyba że za nim stoi „^”:
+                   potęga wiąże się z jednostką obok, więc „m/s^2” = m/(s²), nie (m/s)² (audyt #62). */
+                var slash = word.indexOf('/');
+                var powAfter = /^\s*\^/.test(s.slice(i + word.length));
+                var hit = (!(slash > 0 && powAfter) && unitLookup(word)) ? word : null;
                 if (hit) {
                     var hInfo = unitLookup(hit);
                     var hLow = hit.toLowerCase();
@@ -188,23 +197,28 @@
                 /* Jednostka złożona zapisana ze slashem, której nie ma w tabeli jako
                    jeden token („kg/m3" — w odróżnieniu od „km/h", które jest).
                    Bez tego silnik nie umiał odczytać własnego wyniku „3 kg/m³". */
-                var slash = word.indexOf('/');
                 if (slash > 0) {
                     var left = word.slice(0, slash), right = word.slice(slash + 1);
                     if (left && right) {
-                        var lKnown = !!unitLookup(left), rKnown = !!unitLookup(right);
-                        var lUnk = !lKnown && allowUnknown && /^[A-Za-zÀ-ſ]+$/.test(left) && !RESERVED_WORDS[left.toLowerCase()];
-                        var rUnk = !rKnown && allowUnknown && /^[A-Za-zÀ-ſ]+$/.test(right) && !RESERVED_WORDS[right.toLowerCase()];
-                        if ((lKnown || lUnk) && (rKnown || rUnk)) {
+                        var lT = unitToks(left), rT = unitToks(right);
+                        var lUnk = !lT && allowUnknown && /^[A-Za-zÀ-ſ]+$/.test(left) && !RESERVED_WORDS[left.toLowerCase()];
+                        var rUnk = !rT && allowUnknown && /^[A-Za-zÀ-ſ]+$/.test(right) && !RESERVED_WORDS[right.toLowerCase()];
+                        if ((lT || lUnk) && (rT || rUnk)) {
                             if (lUnk) unkCounts[left.toLowerCase()] = (unkCounts[left.toLowerCase()] || 0) + 1;
                             if (rUnk) unkCounts[right.toLowerCase()] = (unkCounts[right.toLowerCase()] || 0) + 1;
-                            toks.push({ t: 'unit', v: left, unk: lUnk });
+                            Array.prototype.push.apply(toks, lT || [{ t: 'unit', v: left, unk: true }]);
                             toks.push({ t: '/' });
-                            toks.push({ t: 'unit', v: right, unk: rUnk });
+                            Array.prototype.push.apply(toks, rT || [{ t: 'unit', v: right, unk: true }]);
                             i += word.length;
                             continue;
                         }
                     }
+                }
+                var powT = slash < 0 ? unitToks(word) : null; // „s2”, „m3” spoza tabeli → s^2
+                if (powT) {
+                    Array.prototype.push.apply(toks, powT);
+                    i += word.length;
+                    continue;
                 }
                 // Nieznana jednostka w stawce (np. „frame”, „szt”) — dopuszczamy tylko gdy nie jest
                 // funkcją ani słowem zastrzeżonym i powtarza się ≥2 razy (żeby mogła się skrócić).
@@ -369,21 +383,16 @@
 
     /* raw → { value, unit, dim, dimKey, cat } | null
        opts: { unitDefs, unitDisplay, defaultUnits, qty } */
-    function tryEvaluate(raw, options) {
-        var opts = options || {};
+    /* Odczyt nazwy jednostki → { dim, cf, cat } (tabela jednostek; waluty jako oś „C” z kursem).
+       Waluty dostają WSPÓLNĄ oś wymiaru „C”, a kurs pełni rolę przelicznika na bazę
+       (jak mm dla długości). Dzięki temu skracają się także KRZYŻOWO:
+       „100 usd / 20 eur" = 4,59, a nie 18,14 zł. Kwoty i stawki (C¹) składa currencyQuantity. */
+    function makeUnitLookup(opts) {
         var unitDefs = opts.unitDefs || {};
         var unitExact = opts.unitExact || {};
-        var unitDisplay = opts.unitDisplay || {};
-        var defaultUnits = opts.defaultUnits || {};
-
-        /* Waluty dostają WSPÓLNĄ oś wymiaru „C”, a kurs pełni rolę przelicznika na bazę
-           (jak mm dla długości). Dzięki temu skracają się także KRZYŻOWO:
-           „100 usd / 20 eur" = 4,59, a nie 18,14 zł. Kwot tym nie liczymy — wynik
-           z niepustym wymiarem C nie ma symbolu w SI_DISPLAY, więc odpada i robotę
-           przejmuje resolveCurrencyExpression (kursy, grosze, zaokrąglenia). */
         var curTokens = opts.currencyTokens || null;
         var curRate = opts.currencyRate || null;
-        function unitLookup(token) {
+        return function unitLookup(token) {
             var exactStr = String(token);
             var key = exactStr.toLowerCase();
             var def = unitExact[exactStr] || unitDefs[key];
@@ -398,7 +407,25 @@
                 return { dim: { C: 1 }, cf: rate, cat: null };
             }
             return null;
-        }
+        };
+    }
+
+    /* Czy napis to jednostka — także złożona („zł/h”, „m/s²”, „kg/m³”)? Dla stałych użytkownika (audyt #62). */
+    function isUnitExpr(str, options) {
+        var unitLookup = makeUnitLookup(options || {});
+        var toks = tokenize(String(str == null ? '' : str).trim(), unitLookup, { isTarget: true });
+        return !!(toks && makeEvaluator(toks, unitLookup).unitExprOnly());
+    }
+
+    /* raw → { value, unit, dim, dimKey, cat } | null
+       opts: { unitDefs, unitDisplay, defaultUnits, qty } */
+    function tryEvaluate(raw, options) {
+        var opts = options || {};
+        var unitDisplay = opts.unitDisplay || {};
+        var defaultUnits = opts.defaultUnits || {};
+        var curTokens = opts.currencyTokens || null;
+        var curRate = opts.currencyRate || null;
+        var unitLookup = makeUnitLookup(opts);
 
         var src = String(raw == null ? '' : raw).trim();
         if (!src) return null;
@@ -450,6 +477,11 @@
         });
         if (absurd) return null;
 
+        /* Waluta jako wymiar (audyt #62): kwota ze stawki („85 zł/h * 8 h” = 680 zł) albo stawka
+           („100 zł / 4 h” = 25 zł/h). Kwotę oddajemy w PLN (cf = kurs) — walutę wyniku, grosze
+           i wygląd dobiera smart-parser jak dla zwykłych kwot. */
+        if (res.dim.C) return currencyQuantity(res, toks, target, unitLookup, curTokens, curRate, unitDisplay);
+
         if (target) {
             if (!dimEq(target.dim, res.dim)) return null;
             var tDisp = unitDisplay[target.label.toLowerCase()] || target.label;
@@ -459,6 +491,34 @@
             };
         }
         return display(res, defaultUnits, unitDisplay, opts.qty, toks.sawElec);
+    }
+
+    /* Wynik z osią waluty C: { money, value (PLN), workCode, targetCode } albo { rate, value, workCode, perUnit }. */
+    function currencyQuantity(res, toks, target, unitLookup, curTokens, curRate, unitDisplay) {
+        if (res.dim.C !== 1 || !curTokens) return null;            // zł·zł, 1/zł — bez sensu użytkowego
+        var codeOf = function (tok) { return tok.t === 'unit' ? curTokens[String(tok.v).toLowerCase()] || null : null; };
+        var workCode = null, rest = {}, k;
+        for (var i = 0; i < toks.length && !workCode; i++) workCode = codeOf(toks[i]);
+        for (k in res.dim) if (k !== 'C') rest[k] = res.dim[k];
+        if (dimIsEmpty(rest)) {
+            var targetCode = target ? curTokens[target.label.toLowerCase()] : null;
+            if (target && (!targetCode || !dimEq(target.dim, res.dim))) return null;
+            return { value: res.n, money: true, workCode: workCode, targetCode: targetCode || null, dim: res.dim, dimKey: dimKey(res.dim), cat: null };
+        }
+        if (target) return null;
+        // stawka: mianownikiem jest jednostka z wejścia o wymiarze odwrotnym do reszty („zł/h” → h)
+        var inv = dimScale(rest, -1);
+        var wRate = workCode && curRate ? curRate(workCode) : null;
+        if (!(wRate > 0)) return null;
+        for (var j = 0; j < toks.length; j++) {
+            if (toks[j].t !== 'unit' || codeOf(toks[j])) continue;
+            var info = unitLookup(toks[j].v);
+            if (info && dimEq(info.dim, inv)) {
+                var lbl = unitDisplay[String(toks[j].v).toLowerCase()] || toks[j].v;
+                return { value: res.n * info.cf / wRate, rate: true, workCode: workCode, perUnit: pretty(lbl), dim: res.dim, dimKey: dimKey(res.dim), cat: null };
+            }
+        }
+        return null;
     }
 
     /* „Czytelna” wartość = najwyżej 2 miejsca po przecinku (jak MATM0_QTY.isCleanDisplay),
@@ -548,6 +608,7 @@
 
     var API = {
         tryEvaluate: tryEvaluate,
+        isUnitExpr: isUnitExpr,
         catDimKey: catDimKey,
         dimKey: dimKey,
         dimIsSimple: dimIsSimple,

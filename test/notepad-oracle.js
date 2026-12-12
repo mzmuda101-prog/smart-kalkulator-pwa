@@ -114,6 +114,49 @@ gold('spotkanie bez działania nadal puste', 'spotkanie o 15 z Anią', 0, null, 
   });
 }
 
+// Audyt #61: przeliczenie „… w zł” liczy całe wyrażenie (wcześniej samo 80 EUR) — także ze zmienną i w nawiasie
+gold('konwersja waluty liczy całe wyrażenie', 'Jedzenie: 80 EUR * 6 w zł', 0, 2064);
+gold('konwersja waluty ze zmienną', 'osoby: 6\nJedzenie: (80 EUR * osoby) w zł', 1, 2064);
+{
+  const row = np('Jedzenie: 80 EUR * 6 w zł')[0];
+  check('GOLDEN', !!(row && row.unit === 'zł'), { tag: 'konwersja „w zł” w Notatniku zostaje w zł', got: row && { value: row.value, unit: row.unit } });
+}
+
+// Audyt #64: goła liczba przy kwotach („osoby: 6”) to parametr — nie wchodzi do żadnej sumy, suma zostaje w zł;
+// zmienna bez @ działa też w linii z „razem”. Jedno źródło (_npSumParts) dla razem, suma wszystkiego, Łącznie i sekcji.
+{
+  const T = 'osoby: 6\nNocleg: 2070 zł\nPaliwo: 300 zł\nrazem\nNa osobę: razem / osoby\nsuma wszystkiego';
+  const L = np(T);
+  check('GOLDEN', !!(L[3] && near(L[3].value, 2370) && /zł/.test(L[3].text) && JSON.stringify(L[3].sumExcluded) === '[1]'),
+    { tag: '#64 razem bez gołej liczby, w zł, z informacją o pominiętej linii', got: L[3] && { v: L[3].value, t: L[3].text, ex: L[3].sumExcluded } });
+  check('GOLDEN', !!(L[4] && near(L[4].value, 395)), { tag: '#64 razem / osoby (zmienna bez @)', got: L[4] && { v: L[4].value, t: L[4].text } });
+  check('GOLDEN', !!(L[5] && near(L[5].value, 2370)), { tag: '#64 suma wszystkiego bez gołej liczby', got: L[5] && L[5].value });
+  const S = api.summarizeNotepad(L);
+  check('GOLDEN', near(S.value, 2370) && S.unit === 'zł' && JSON.stringify(S.excluded) === '[1]', { tag: '#64 pasek Łącznie', got: S });
+  const H = np('# Wyjazd\nosoby: 6\nNocleg: 2070 zł\nPaliwo: 300 zł');
+  const sec = api.notepadSectionTotals(H);
+  check('GOLDEN', !!(sec[0] && near(sec[0].value, 2370) && /zł/.test(sec[0].text)), { tag: '#64 suma sekcji', got: sec[0] });
+}
+// Audyt #71: „// komentarz” po dowolnej linii nie zmienia jej wyniku (pozycja, etykieta-zmienna, użycie zmiennej, razem);
+// sama linia-komentarz nic nie liczy; słowa z komentarza nie stają się jednostkami.
+{
+  const plain = np('Obiad: 45 zł\ncena: 3 zł\ncena * 2\n2 ziemniaki\nrazem');
+  const withC = np('// zakupy na weekend\nObiad: 45 zł // z Anią\ncena: 3 zł // za sztukę\ncena * 2 // dwie\n2 ziemniaki // 5 marchewek\nrazem // koniec');
+  for (let i = 0; i < plain.length; i++) {
+    check('GOLDEN', withC[i + 1].value === plain[i].value && withC[i + 1].text === plain[i].text,
+      { tag: '#71 komentarz nie zmienia linii ' + plain[i].raw, got: { c: withC[i + 1].text, p: plain[i].text } });
+  }
+  check('GOLDEN', withC[0].value == null && !withC[0].noResult, { tag: '#71 linia-komentarz bez wyniku i bez „?”', got: withC[0] });
+}
+// Audyt #73: „nazwa = wartość” podpowiada zapis z dwukropkiem; liczba na końcu linii nie robi jednostki ze słowa z NASTĘPNEJ linii
+{
+  const L = np('osoby = 6\nNocleg = 2070 zł\n2+2 = 5');
+  check('GOLDEN', L[0].noResultHint === 'osoby: 6', { tag: '#73 podpowiedź osoby: 6', got: L[0].noResultHint });
+  check('GOLDEN', L[1].noResultHint === 'Nocleg: 2070 zł', { tag: '#73 podpowiedź po linii z liczbą (słowo z kolejnej linii to nie jednostka)', got: L[1].noResultHint });
+  check('GOLDEN', !L[2].noResultHint, { tag: '#73 równanie liczb bez podpowiedzi zmiennej', got: L[2].noResultHint });
+}
+gold('#64 same gołe liczby nadal się sumują', 'A: 100\nB: 200\nrazem', 2, 300);
+
 // waluty + razem(zł) / inherit
 const savedSum = api.state.settings.notepadSumUnit;
 const savedMix = api.state.settings.notepadUnitMix;

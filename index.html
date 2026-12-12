@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.08.80"></script>
+    <script src="js/theme-init.js?v=v1.08.81"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.08.80" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.08.80" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.08.81" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.08.81" data-phase="head"></script>
 </head>
 
 <body>
@@ -1050,7 +1050,8 @@
                         jedzie z liczbą i sumuje się z samą sobą (<code>3 os. + 2 os.</code> = 5 os.).<br>
                         <strong>Bezwymiarowa</strong> = licznik: nie kłóci się z walutą/innymi jednostkami, „realna” jednostka wygrywa
                         (<code>3 os. × 180 zł</code> = 540 zł). <strong>Wymiarowa</strong> (odznacz) = trzyma własny wymiar i blokuje
-                        takie mieszanie (jak <code>kg</code> + <code>zł</code>). Konwersji na inne i tak brak.
+                        takie mieszanie (jak <code>kg</code> + <code>zł</code>). Konwersji na inne i tak brak.<br>
+                        Stałe na inne urządzenie: <strong>Ustawienia → Kopia zapasowa</strong> (plik .json ma też stałe).
                     </p>
                 </div>
             </div>
@@ -1178,6 +1179,7 @@
                     <p class="help-command" role="button" tabindex="0" data-command="Zaliczka od Ani 200 zł"><span class="help-pair"><code>zdanie z jedną kwotą</code></span> bierze tę kwotę (musi mieć jednostkę, np. zł)</p>
                     <p class="help-command" role="button" tabindex="0" data-command="Paliwo: 420 km * 7 l/100 km * 6,50 zł"><span class="help-pair"><code>km · l/100 km · cena</code></span> koszt paliwa</p>
                     <p class="help-command" role="button" tabindex="0" data-command="Drugi nocleg: nocleg * 2"><span class="help-pair"><code>nazwa × k</code></span> nazwa wcześniejszej etykiety działa też bez <code>@</code> (podkreślona)</p>
+                    <p class="help-command" role="button" tabindex="0" data-command="Obiad 45 zł // z Anią"><span class="help-pair"><code>… // komentarz</code></span> od <code>//</code> do końca linii to komentarz — przygaszony i nie liczy się (linia daje <code>45 zł</code>)</p>
                     <p>Zdanie bez jednostki (<code>spotkanie o 15</code>) zostaje tekstem — notatnik nie zgaduje liczb. Linia, która wygląda na działanie, ale się nie policzyła, ma <strong>„?”</strong> — dotknij po podpowiedź.</p>
                 </section>
                 <section>
@@ -1535,53 +1537,53 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.08.80" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.08.80"></script>
-    <script defer src="js/cursor-hint.js?v=v1.08.80"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.08.80"></script>
-    <script defer src="js/nf-engine.js?v=v1.08.80"></script>
-    <script defer src="js/nf-bridge.js?v=v1.08.80"></script>
-    <script defer src="js/text-flow.js?v=v1.08.80"></script>
-    <script defer src="js/formula-flow.js?v=v1.08.80"></script>
-    <script defer src="js/money-decimal.js?v=v1.08.80"></script>
-    <script defer src="js/math-fns.js?v=v1.08.80"></script>
-    <script defer src="js/numeric-eval.js?v=v1.08.80"></script>
-    <script defer src="js/data-tables.js?v=v1.08.80"></script>
-    <script defer src="js/format-pl.js?v=v1.08.80"></script>
-    <script defer src="js/pl-fold.js?v=v1.08.80"></script>
-    <script defer src="js/smart-parser.js?v=v1.08.80"></script>
-    <script defer src="js/color-calc.js?v=v1.08.80"></script>
-    <script defer src="js/online-live.js?v=v1.08.80"></script>
-    <script defer src="js/smart-quantity.js?v=v1.08.80"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.08.80"></script>
-    <script defer src="js/synonyms.js?v=v1.08.80"></script>
-    <script defer src="js/math-steps.js?v=v1.08.80"></script>
-    <script defer src="js/math-calculus.js?v=v1.08.80"></script>
-    <script defer src="js/math-limits.js?v=v1.08.80"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.08.80"></script>
-    <script defer src="js/step-formulas.js?v=v1.08.80"></script>
-    <script defer src="js/step-focus.js?v=v1.08.80"></script>
-    <script defer src="js/handbook.js?v=v1.08.80"></script>
-    <script defer src="js/step-why.js?v=v1.08.80"></script>
-    <script defer src="js/concepts.js?v=v1.08.80"></script>
-    <script defer src="js/solution-model.js?v=v1.08.80"></script>
-    <script defer src="js/solution-legacy.js?v=v1.08.80"></script>
-    <script defer src="js/solution-enrich.js?v=v1.08.80"></script>
-    <script defer src="js/solve-tree.js?v=v1.08.80"></script>
-    <script defer src="js/solve-methods.js?v=v1.08.80"></script>
-    <script defer src="js/solve-factor.js?v=v1.08.80"></script>
-    <script defer src="js/methods-limits.js?v=v1.08.80"></script>
-    <script defer src="js/steps-view.js?v=v1.08.80"></script>
-    <script defer src="js/scroll-fade.js?v=v1.08.80"></script>
-    <script defer src="js/formula-keys.js?v=v1.08.80"></script>
-    <script defer src="js/hint-rules.js?v=v1.08.80"></script>
-    <script defer src="js/model-store.js?v=v1.08.80"></script>
-    <script defer src="js/formula-ocr.js?v=v1.08.80"></script>
-    <script defer src="js/notepad-format.js?v=v1.08.80"></script>
-    <script defer src="js/notepad-engine.js?v=v1.08.80"></script>
-    <script defer src="command-definitions.js?v=v1.08.80"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.08.80"></script>
-    <script defer src="app.js?v=v1.08.80"></script>
+    <script src="js/cache-bust.js?v=v1.08.81" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.08.81"></script>
+    <script defer src="js/cursor-hint.js?v=v1.08.81"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.08.81"></script>
+    <script defer src="js/nf-engine.js?v=v1.08.81"></script>
+    <script defer src="js/nf-bridge.js?v=v1.08.81"></script>
+    <script defer src="js/text-flow.js?v=v1.08.81"></script>
+    <script defer src="js/formula-flow.js?v=v1.08.81"></script>
+    <script defer src="js/money-decimal.js?v=v1.08.81"></script>
+    <script defer src="js/math-fns.js?v=v1.08.81"></script>
+    <script defer src="js/numeric-eval.js?v=v1.08.81"></script>
+    <script defer src="js/data-tables.js?v=v1.08.81"></script>
+    <script defer src="js/format-pl.js?v=v1.08.81"></script>
+    <script defer src="js/pl-fold.js?v=v1.08.81"></script>
+    <script defer src="js/smart-parser.js?v=v1.08.81"></script>
+    <script defer src="js/color-calc.js?v=v1.08.81"></script>
+    <script defer src="js/online-live.js?v=v1.08.81"></script>
+    <script defer src="js/smart-quantity.js?v=v1.08.81"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.08.81"></script>
+    <script defer src="js/synonyms.js?v=v1.08.81"></script>
+    <script defer src="js/math-steps.js?v=v1.08.81"></script>
+    <script defer src="js/math-calculus.js?v=v1.08.81"></script>
+    <script defer src="js/math-limits.js?v=v1.08.81"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.08.81"></script>
+    <script defer src="js/step-formulas.js?v=v1.08.81"></script>
+    <script defer src="js/step-focus.js?v=v1.08.81"></script>
+    <script defer src="js/handbook.js?v=v1.08.81"></script>
+    <script defer src="js/step-why.js?v=v1.08.81"></script>
+    <script defer src="js/concepts.js?v=v1.08.81"></script>
+    <script defer src="js/solution-model.js?v=v1.08.81"></script>
+    <script defer src="js/solution-legacy.js?v=v1.08.81"></script>
+    <script defer src="js/solution-enrich.js?v=v1.08.81"></script>
+    <script defer src="js/solve-tree.js?v=v1.08.81"></script>
+    <script defer src="js/solve-methods.js?v=v1.08.81"></script>
+    <script defer src="js/solve-factor.js?v=v1.08.81"></script>
+    <script defer src="js/methods-limits.js?v=v1.08.81"></script>
+    <script defer src="js/steps-view.js?v=v1.08.81"></script>
+    <script defer src="js/scroll-fade.js?v=v1.08.81"></script>
+    <script defer src="js/formula-keys.js?v=v1.08.81"></script>
+    <script defer src="js/hint-rules.js?v=v1.08.81"></script>
+    <script defer src="js/model-store.js?v=v1.08.81"></script>
+    <script defer src="js/formula-ocr.js?v=v1.08.81"></script>
+    <script defer src="js/notepad-format.js?v=v1.08.81"></script>
+    <script defer src="js/notepad-engine.js?v=v1.08.81"></script>
+    <script defer src="command-definitions.js?v=v1.08.81"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.08.81"></script>
+    <script defer src="app.js?v=v1.08.81"></script>
 </body>
 
 </html>

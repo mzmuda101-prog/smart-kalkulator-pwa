@@ -166,8 +166,10 @@
                 if (inner.pending || tRate == null || (_needsFxTable(targetCode) && !fxReady)) {
                     return { expr: raw, unit: null, hasCurrency: true, pending: true };
                 }
-                var converted = inner.valueInBase / tRate;
-                return { expr: String(converted), unit: _currencyDisplay(targetCode, opts), valueInBase: inner.valueInBase, hasCurrency: true, pending: false };
+                // [EN] Całe wyrażenie (×, %, VAT, funkcje) liczy główny potok — tu tylko kurs do waluty docelowej.
+                //      Wcześniej brana była suma samych kwot (valueInBase): „80 EUR * 6 w zł” = 80 EUR (audyt #61).
+                return { expr: inner.expr, unit: _currencyDisplay(targetCode, opts), valueInBase: inner.valueInBase, hasCurrency: true, pending: false,
+                    curMul: inner.workRate / tRate, workRate: inner.workRate, convert: true };
             }
         }
 
@@ -207,6 +209,7 @@
             hasCurrency: true,
             pending: false,
             curMul: workRate / defRate,
+            workRate: workRate, // [EN] PLN za 1 jednostkę waluty, w której liczy expr (dla konwersji „… w <waluta>”)
             workCode: workCode
         };
     }
@@ -1615,6 +1618,9 @@
         if (unitDefs[low]) return u;
         var map = _currencyTokenMap((options && options.fxRates) || {});
         if (map[low]) return u;
+        // [EN] jednostka złożona („zł/h”, „m/s²”, „kg/m³”) — wcześniej po cichu znikała i stała liczyła się bez niej (audyt #62)
+        var QALG = _qalg();
+        if (QALG && QALG.isUnitExpr && QALG.isUnitExpr(u, { unitDefs: unitDefs, currencyTokens: map })) return u;
         return null;
     }
     function resolveCalcAnswer(raw, lastAnswer) {
@@ -1678,7 +1684,13 @@
                     if (u) sub = info.norm + ' ' + u;
                 }
                 var re = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?![\\p{L}\\p{N}_])', 'giu');
-                result = result.replace(re, function(_m, pre) { return pre + sub; });
+                // [EN] nazwa stałej = nazwa jednostki („g”, „h”, „zł”): po liczbie to jednostka („300 g” = gramy),
+                //      samodzielnie — stała („2 kg * g”). Wcześniej stała zjadała każdą jednostkę (audyt #62).
+                var unitLike = !!knownConstUnit(c.name, opts);
+                result = result.replace(re, function(m, pre, _n, off, str) {
+                    if (unitLike && /\d[\s\u00a0\u202f]*$/.test(str.slice(0, off) + pre)) return m;
+                    return pre + sub;
+                });
             });
             if (result === before) break;
         }
@@ -2363,6 +2375,44 @@
             return (r && r.dimensionless && isFinite(r.value)) ? r.value : null;
         } catch (e) { return null; }
     }
+    function _hasCurrencyRate(expr, fxRates) { // [EN] „zł/h”, „eur/kg” — waluta, ukośnik, słowo
+        var tokRe = _currencyTokenRe(_currencyTokenMap(fxRates || {}));
+        return !!tokRe && new RegExp('(?:^|[\\d\\s])(?:' + tokRe + ')\\s*\\/\\s*[A-Za-zÀ-ſ]', 'i').test(String(expr || ''));
+    }
+    /* [EN] Waluta ze stawką (audyt #62): „85 zł/h * 8 h” = 680 zł, „2 eur/kg * 3 kg na eur” = 6 €,
+       „100 zł / 4 h” = 25 zł/h. Algebra wymiarów liczy z walutą jako osią (kurs = przelicznik);
+       tu tylko waluta wyniku (cel → waluta robocza w Notatniku → domyślna), grosze i wygląd. */
+    function _qalgCurrencyQuantity(expr, unitOpts, fxRates, currencyOpts, opts) {
+        var QALG = _qalg();
+        if (!QALG || !QALG.tryEvaluate) return null;
+        var rates = fxRates || {};
+        var r;
+        try {
+            r = QALG.tryEvaluate(expr, {
+                unitDefs: unitOpts.unitDefs,
+                unitExact: unitOpts.unitExact,
+                unitDisplay: unitOpts.unitDisplay,
+                defaultUnits: unitOpts.defaultUnits,
+                currencyTokens: _currencyTokenMap(rates),
+                currencyRate: function (code) { return _currencyRate(code, rates); },
+                qty: _qty(),
+            });
+        } catch (e) { return null; }
+        if (!r || !isFinite(r.value)) return null;
+        var disp = { currencyCompactSymbols: currencyOpts.currencyCompactSymbols };
+        if (r.money) {
+            var code = r.targetCode || (opts.keepWorkCurrency && r.workCode) || currencyOpts.defaultCurrency || 'PLN';
+            var rate = _currencyRate(code, rates);
+            if (!(rate > 0)) return null;
+            var precise = parseFloat((r.value / rate).toPrecision(12)); // [EN] szum float z przeliczników (217,034999…) nie może zjeść grosza
+            return { value: _roundMoney(precise), unit: _currencyDisplay(code, disp), text: null, kind: 'money', exact: true, exactText: null, preciseValue: precise };
+        }
+        if (r.rate) {
+            var rv = parseFloat(r.value.toPrecision(15));
+            return { value: rv, unit: _currencyDisplay(r.workCode, disp) + '/' + r.perUnit, text: null, kind: 'physical', exact: true, exactText: null, _qalg: true };
+        }
+        return null;
+    }
     function _dbgFail(opts, code, detail) { // [EN] opts.debug → diagnostyka zamiast cichego {}
         if (!opts || !opts.debug) return {};
         return { _debugCode: code, _debugDetail: detail != null ? String(detail) : null };
@@ -2416,6 +2466,18 @@
             }
         }
         return out.trim();
+    }
+    /* [EN] Funkcje z listą liczb (średnia, mediana, min, NWD…) przyjmują dowolnie wiele argumentów, a szablon
+       z klawiatury ma stałą liczbę okienek □: puste okienka to „nie wpisałem więcej”, nie błąd (audyt #66).
+       Zdejmujemy je, gdy w nawiasie zostaje choć jedna wpisana wartość. */
+    var _LIST_FN_RE = /\b(avg|mediana|median|odchylenie|wariancja|min|max|sum|suma|nwd|nww|gcd|lcm)\(([^()]*)\)/gi;
+    function _dropEmptyListSlots(s) {
+        if (String(s).indexOf('\u25A1') < 0) return s;
+        return String(s).replace(_LIST_FN_RE, function (m, fn, args) {
+            var parts = args.split(';').map(function (a) { return a.trim(); });
+            var kept = parts.filter(function (a) { return a && a !== '\u25A1'; });
+            return kept.length && kept.length < parts.length ? fn + '(' + kept.join('; ') + ')' : m;
+        });
     }
     function _tolerateInput(s) {
         var out = String(s == null ? '' : s).trim();
@@ -2553,6 +2615,11 @@
                 expr = _stripCurrencyAmounts(expr, fxRates);
             }
             var exprBeforeCurrency = expr;
+            // [EN] stawka zapisana jedną jednostką („25 zł/h”, także odczyt własnego wyniku) — od razu algebra wymiarów (audyt #62)
+            if (_hasCurrencyRate(expr, fxRates)) {
+                var rateOnly = _qalgCurrencyQuantity(expr, unitOpts, fxRates, currencyOpts, opts);
+                if (rateOnly) return rateOnly;
+            }
             var curRes = resolveCurrencyExpression(expr, currencyOpts);
             if (curRes.pending) return { pendingFx: true };
             /* Kwoty w tej samej walucie się SKRACAJĄ → wynik jest gołą liczbą.
@@ -2601,10 +2668,13 @@
             var customKey = unitIsCustom ? String(unitResult.cat).slice('custom:'.length) : null;
             var unitIsDimensionless = customKey && unitDefs[customKey] && unitDefs[customKey].dimensionless;
             if (curRes.hasCurrency && unitResult.unit !== null && !unitIsDimensionless && !useFirstWins) {
+                // [EN] stawka „waluta na jednostkę” (85 zł/h * 8 h, 100 zł / 4 h) — algebra wymiarów z osią waluty (audyt #62)
+                var rateOut = _qalgCurrencyQuantity(exprBeforeCurrency, unitOpts, fxRates, currencyOpts, opts);
+                if (rateOut) return rateOut;
                 return _dbgFail(opts, 'unit_mix', 'currency+physical without firstUnitWins');
             }
             var unit = curRes.hasCurrency ? curRes.unit : unitResult.unit;
-            if (opts.keepWorkCurrency && curRes.hasCurrency && curRes.workCode) {
+            if (opts.keepWorkCurrency && curRes.hasCurrency && curRes.workCode && !curRes.convert) {
                 unit = _currencyDisplay(curRes.workCode, { currencyCompactSymbols: currencyOpts.currencyCompactSymbols });
             }
             // [EN] argumenty funkcji: „round(23,456; 1)”, „sum(1, 2, 3)” — przecinek ZE spacją albo średnik
@@ -2621,7 +2691,8 @@
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
             var value = fn(0);
             if (!curRes.hasCurrency && unitResult.workFactor) value = value * unitResult.workFactor;
-            if (curRes.hasCurrency && curRes.curMul && isFinite(value) && !opts.keepWorkCurrency && !curCancels) value = value * curRes.curMul;
+            // [EN] jawna konwersja „… w <waluta>” zawsze daje walutę docelową (także w Notatniku z keepWorkCurrency)
+            if (curRes.hasCurrency && curRes.curMul && isFinite(value) && (curRes.convert || !opts.keepWorkCurrency) && !curCancels) value = value * curRes.curMul;
             var preciseValue = null;
             if (curRes.hasCurrency && isFinite(value) && !curCancels) {
                 preciseValue = value;
@@ -2810,6 +2881,7 @@
     var API = {
         buildUnitRegistry: buildUnitRegistry,
         resolveCurrencyExpression: resolveCurrencyExpression,
+        dropEmptyListSlots: _dropEmptyListSlots,
         currencyTokenMap: _currencyTokenMap,
         currencyTokenRe: _currencyTokenRe,
         currencyDisplay: _currencyDisplay,

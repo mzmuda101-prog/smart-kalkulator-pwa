@@ -1327,6 +1327,19 @@
                 'Skąd nazwa: „ciągła”, bo wykres w tym punkcie da się narysować jednym ciągiem, bez odrywania ołówka.',
             ],
         },
+        'granica-wykladnicza': {
+            name: 'Granica funkcji wykładniczej',
+            tex: '\\lim_{x\\to+\\infty}a^{x}=\\begin{cases}+\\infty & a>1\\\\0 & 0<a<1\\end{cases},\\qquad\\lim a^{g(x)}=a^{\\lim g(x)}',
+            why: 'Potęga o stałej podstawie zależy tylko od tego, dokąd dąży wykładnik. Dla podstawy większej od 1 duży wykładnik daje ogromną liczbę, a bardzo ujemny daje liczbę bliską 0. Dla podstawy między 0 a 1 jest odwrotnie.',
+            level: 'Liceum (rozszerzenie) i studia: granice funkcji, funkcja wykładnicza',
+            more: [
+                'Przykład: $2^{10}=1024$, $2^{20}$ to już ponad milion, więc $\\lim_{x\\to\\infty}2^{x}=+\\infty$. Z kolei $2^{-10}=\\frac{1}{1024}$, więc $\\lim_{x\\to-\\infty}2^{x}=0$.',
+                'Podstawa między 0 a 1 działa na odwrót: $\\left(\\frac{1}{2}\\right)^{10}=\\frac{1}{1024}$, więc $\\left(\\frac{1}{2}\\right)^{x}\\to 0$ przy $x\\to+\\infty$.',
+                'Gdy wykładnik dąży do liczby $L$, wstawiamy ją, bo funkcja wykładnicza jest ciągła: $\\lim_{x\\to\\infty}e^{\\frac{1}{x}}=e^{0}=1$.',
+                'Ułamek potęg o tym samym wykładniku zamieniamy na jedną potęgę: $\\frac{3^{n}}{2^{n}}=\\left(\\frac{3}{2}\\right)^{n}\\to+\\infty$, bo $\\frac{3}{2}>1$.',
+                'Wynik nigdy nie jest ujemny: $a^{x}>0$ dla każdego $x$, dlatego granica „w dół” to 0, a nie $-\\infty$.',
+            ],
+        },
         'granica-sumy': {
             name: 'Granica sumy i różnicy',
             tex: '\\lim\\left(f\\pm g\\right)=\\lim f\\pm\\lim g',
@@ -1829,6 +1842,7 @@
         'skracanie-czynnika-w-granicy': ['granice', 'lr', ['skracanie w granicy', 'zero przez zero', 'wspólny czynnik', 'x różne od a'], 'lim x→4 (x^2-6x+8)/(3x^2-10x-8)', '1/7', ['nieoznaczone', 'granica-ciaglosc', 'skladanie-rozkladu', 'wylaczanie-przed-nawias']],
         'granica-jednostronna': ['granice', 'lr', ['granica jednostronna', 'z prawej', 'z lewej', 'zero plus', 'jeden przez zero'], 'lim x→0+ 1/x', '+∞', ['nieoznaczone', 'granice-podstawowe']],
         'ciaglosc-w-punkcie': ['granice', 'lr', ['ciągłość', 'funkcja ciągła', 'nieciągłość', 'funkcja z kilku wzorów', 'klamra', 'parametr'], 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', 'Funkcja jest ciągła w x = 1', ['granica-jednostronna', 'granica-ciaglosc', 'skracanie-czynnika-w-granicy']],
+        'granica-wykladnicza': ['granice', 'lr', ['funkcja wykładnicza', 'e do x', 'potęga w nieskończoności', '2 do n', 'e do minus x'], 'lim x→∞ e^(-x)', '0', ['granice-podstawowe', 'granica-ciaglosc', 'potega-ilorazu']],
         'granica-sumy': ['granice', 'lr', ['granica sumy', 'granica różnicy', 'suma granic', 'rozbijanie na części'], 'lim n→∞ (sqrt(n^2+9n)-2sqrt(n^2+1)+sqrt(n^2+5n))', '7', ['sprzezenie', 'nieoznaczone', 'granice-podstawowe']],
         'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'granica-ilorazu', 'e', 'granice-podstawowe']],
         'ulamek-dziesietny': ['wyrazenia', 'lp', ['ułamek dziesiętny', 'zamiana na ułamek zwykły', 'procent na ułamek'], 'lim n→∞ 1000000(1+0.06/n)^n', '1000000e^(3/50)', ['skracanie-ulamka', 'e']],
@@ -1943,6 +1957,19 @@
             prościej: 'Sprawdzamy trzy liczby: do czego zbliża się funkcja z lewej, do czego z prawej i ile wynosi w samym punkcie. Gdy wszystkie trzy są równe, wykres nie ma w tym miejscu dziury ani skoku.',
             kiedyWolno: 'Zawsze: to definicja ciągłości w punkcie. Wystarczy, że jedna z trzech liczb nie istnieje albo jest inna, i funkcja nie jest ciągła.',
             pytania: [['Czemu liczymy granice z dwóch stron?', 'Gdy funkcja ma różne wzory po obu stronach punktu, z lewej działa jeden wzór, a z prawej drugi. Każda strona może zmierzać do czegoś innego.']],
+        },
+        'potega-ilorazu': {
+            prościej: 'Gdy na górze i na dole jest ten sam wykładnik, można go wyciągnąć za nawias: dzielimy same podstawy, a wynik podnosimy do tej potęgi.',
+            kiedyWolno: 'Gdy licznik i mianownik mają dokładnie ten sam wykładnik.',
+        },
+        'wartosc-bezwzgledna': {
+            prościej: 'Moduł zostawia liczbę dodatnią bez zmian, a ujemnej zmienia znak. Wystarczy więc wiedzieć, jaki znak ma to, co stoi w środku.',
+            kiedyWolno: 'Gdy znamy znak wyrażenia pod modułem, np. tuż przy punkcie z jednej strony albo dla bardzo dużych $x$.',
+        },
+        'granica-wykladnicza': {
+            prościej: 'Liczymy, dokąd dąży wykładnik. Podstawa większa od 1: wykładnik do $+\\infty$ daje $+\\infty$, do $-\\infty$ daje 0. Podstawa między 0 a 1 — odwrotnie.',
+            kiedyWolno: 'Gdy podstawa jest stałą liczbą dodatnią różną od 1. Zmienna podstawa (np. $x^{x}$) wymaga zapisu przez $e$.',
+            pytania: [['Czemu wychodzi 0, a nie −∞?', 'Potęga o dodatniej podstawie jest zawsze dodatnia. Przy bardzo ujemnym wykładniku to odwrotność ogromnej liczby, czyli liczba bliska 0, ale wciąż większa od 0.']],
         },
         'granica-jednostronna': {
             prościej: 'Patrzymy osobno na liczby trochę mniejsze i trochę większe od punktu. Gdy mianownik jest bliski 0, jego znak decyduje, czy ułamek ucieka do $+\\infty$, czy do $-\\infty$.',

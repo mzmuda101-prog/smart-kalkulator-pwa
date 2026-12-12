@@ -56,6 +56,21 @@ setMass('__auto__');
 expect('2 kg + 300 g', 2.3, 'kg');
 expect('2500 g', 2.5, 'kg');
 
+// ── Audyt #62: potęga wiąże się z jednostką obok, nie z całym ułamkiem (m/s^2 = m/(s²), nie (m/s)²) ──
+setLen(''); setMass('');
+expect('9.81 m/s^2', 9.81, 'm/s²');
+expect('2 kg * 9.81 m/s^2', 19.62, 'N');     // było 19,62 J
+expect('2 kg * 9,81 m/s^2', 19.62, 'N');
+expect('1 kg * 1 m/s^2', 1, 'N');
+expect('3 m/s^2 * 2 s', 6, 'm/s');           // było m²/s
+expect('10 m/s^2 * 2 kg w N', 20, 'N');
+// indeks górny i cyfra przy jednostce = potęga (wpis z klawiatury i odczyt własnego wyniku „m/s²”)
+expect('2 kg * 9.81 m/s²', 19.62, 'N');
+expect('9.81 m/s²', 9.81, 'm/s²');
+expect('9.81 m/s2', 9.81, 'm/s²');
+expect('5 m² * 2 m', 10, 'm³');
+expect('1 N * 1 m', 1, 'J');                  // bez zmian
+
 // ── PPI (T2-7): długość → px przy zadanym DPI ──
 expect('2 in na px przy 96 ppi', 192, 'px');
 expect('10 cal na px @ 72 ppi', 720, 'px');
@@ -75,6 +90,16 @@ expect('20 usd - 5 usd', 59.25, 'zł');     // 15 usd — bez zmian
 expect('1000 zł + vat', 1230, 'zł');       // vat nietknięty
 expect('brutto 12 zł', 14.76, 'zł');       // vat nietknięty
 expect('20 eur na zł', 86, 'zł');          // konwersja nietknięta
+// Audyt #62: stawka „waluta na jednostkę” (zł/h, zł/kg, EUR/l) — wcześniej „—”
+expect('8 h * 85 zł/h', 680, 'zł');
+expect('85 zł/h * 8 h', 680, 'zł');
+expect('85 zł/h * 30 min', 42.5, 'zł');       // jednostki czasu się przeliczają
+expect('2 eur/kg * 3 kg', 25.8, 'zł');        // 6 € = 25,80 zł (domyślna waluta)
+expect('2 eur/kg * 3 kg na eur', 6, '€');
+expect('6.89 zł/l * 31.5 l', 217.04, 'zł');   // grosze
+expect('100 zł / 4 h', 25, 'zł/h');           // stawka z kwoty i czasu
+expect('120 zł / 3 kg', 40, 'zł/kg');
+expect('2 kg * 9.81 m/s^2 + 5 zł', undefined, undefined); // bez sensu fizycznie — byle bez wyjątku
 
 // ── Raport ───────────────────────────────────────────────────────────────────
 console.log('  ' + (fail ? '✗' : '✓') + ' engine-units: ' + pass + '/' + (pass + fail) + ' PASS');

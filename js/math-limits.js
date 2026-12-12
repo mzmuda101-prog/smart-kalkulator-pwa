@@ -100,6 +100,7 @@
             case 'mul': return evalAst(n.a, env).mul(evalAst(n.b, env));
             case 'div': return evalAst(n.a, env).div(evalAst(n.b, env));
             case 'sqrt': return powRat(evalAst(n.a, env), K.R(1, 2));
+            case 'abs': return evalAst(n.a, env).abs(); // [EN] |…| — bramka liczbowa granic z modułem (audyt #68)
             case 'pow':
                 var b = evalAst(n.a, env);
                 if (n.b.k === 'num') return powRat(b, n.b.v);
@@ -274,6 +275,7 @@
             }
             case 'div': return astText(n.a, n.a.k === 'div' ? 4 : 3) + '/' + astText(n.b, 4); // [EN] (1/4)/(5/6), nie 1/4/(5/6)
             case 'sqrt': return '√' + astGroup(n.a);
+            case 'abs': return '|' + astText(n.a) + '|'; // [EN] moduł w nagłówku granicy (audyt #68)
             case 'fact': return astGroup(n.a) + '!'; // [EN] n! (tylko w zapisie; liczymy przez podstawienie t = n!)
             case 'fn': return fnName(n) + '(' + astText(n.a) + ')';
             case 'pow': {
@@ -2530,7 +2532,8 @@
         if (pars.length) return runNativeParam(d, w, pars, T);
         try {
             var v = T.evalTree(w.drzewo, {});
-            ans = v === Infinity || v === -Infinity ? { kind: 'inf', sign: v > 0 ? 1 : -1 } : { kind: 'num', e: fold(C.fromAst(T.parse(T.treeText(w.drzewo)))) };
+            // [EN] „granica nie istnieje” (strony różne) — bramka sprawdza, że liczby też dają dwie różne strony (audyt #68)
+            ans = T.isDNE(w.drzewo) ? { kind: 'dne' } : v === Infinity || v === -Infinity ? { kind: 'inf', sign: v > 0 ? 1 : -1 } : { kind: 'num', e: fold(C.fromAst(T.parse(T.treeText(w.drzewo)))) };
             ast = K.parse(d.src);
             head = limHead(d.v, d.target) + astText(ast, 2);
         } catch (x) { return null; }

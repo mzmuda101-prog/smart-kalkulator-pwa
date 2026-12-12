@@ -2218,6 +2218,7 @@
             }
             case 'pow': return powKind(kind(n.a, x), kind(n.b, x), n);
             case 'fn': return fnKind(n.f, kind(n.a, x));
+            case 'abs': { const a = kind(n.a, x); return !a ? null : a.inf ? { inf: 1 } : a.z ? { z: 1, s: 1 } : F(Math.abs(a.f)); } // |u| ≥ 0 (audyt #68)
             default: return null;
         }
     }
@@ -2901,6 +2902,218 @@
             b.krok({ etap: 0, co: 'Zapisujemy definicję pochodnej', po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'pochodna-z-definicji',
                 dlaczego: 'Z definicji $f^{\\prime}(' + at + ')=\\lim_{h\\to 0}\\frac{f(' + at + '+h)-f(' + at + ')}{h}$, gdzie $f(' + v + ')=' + tex(x.f) + '$. To nachylenie siecznej przez punkty odległe o $h$, gdy $h$ maleje do 0.' });
             x.sub.m.rozwiąż(x.sub.ctx, subBuilder(b, x.X, x.sub));
+        },
+    });
+
+    // ── Audyt #68: granice OZNACZONE z funkcją wykładniczą i z modułem. Wszystkie wcześniejsze sposoby zaczynają od symbolu
+    //    nieoznaczonego, więc „lim x→∞ eˣ”, „lim x→0⁺ |x|/x” nie miały żadnej drogi. ──
+
+    /** lim (ta sama strona co zadanie albo `s`) @param {any} x @param {any} body @param {number} [s] */
+    const limS = (x, body, s) => s ? Object.assign(T().lim(x.v, x.t, body, x.src), { side: s }) : limX(x, x.v, body);
+    /** x z inną stroną (−1, 1) albo bez zmian (0) @param {any} x @param {number} s */
+    const atSide = (x, s) => s ? Object.assign({}, x, { side: s }) : x;
+    /** „dla x → a⁺” w zdaniu @param {any} x @param {number} s */
+    const goesS = (x, s) => goes(atSide(x, s));
+
+    // aᵍ, eᵍ, exp(g): stała podstawa > 0, ≠ 1, wykładnik ze zmienną → {base, g, c} albo null
+    const EXP_ID = 'n-funkcja-wykladnicza';
+    /** @param {any} n @param {string} v */
+    function expParts(n, v) {
+        if (n.k === 'fn' && n.f === 'exp') return { base: T().E(), g: n.a, c: Math.E };
+        if (n.k !== 'pow' || hasVarName(n.a, v) || !hasVarName(n.b, v)) return null;
+        const c = T().evalTree(n.a, {});
+        return isFinite(c) && c > 0 && Math.abs(c - 1) > 1e-12 ? { base: n.a, g: n.b, c } : null;
+    }
+    /** wynik aᵍ, gdy wykładnik ma rodzaj k (z danej strony) @param {any} e @param {any} k @param {any} x @param {number} s */
+    function expRes(e, k, x, s) {
+        const t = T();
+        if (k.inf) return (e.c > 1) === (k.inf > 0) ? t.INF(1) : t.N(0);
+        const xs = atSide(x, s), L = k.z ? t.N(0) : x.atInf || xs.side ? zeroLimit(e.g, xs) : exactAt(e.g, x.v, x.a);
+        return L ? { L, res: tidy(t.pow(cl(e.base), L)) } : null;
+    }
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzeExp(task) {
+        const x = headFn(task);
+        if (!x || x.par) return null;
+        const t = T();
+        let tree = x.tree, merged = null;
+        if (tree.k === 'div') { // aᵍ/bᵍ → (a/b)ᵍ: ten sam wykładnik (3ⁿ/2ⁿ)
+            const p = expParts(tree.a, x.v), q = expParts(tree.b, x.v);
+            if (!p || !q || t.treeText(p.g) !== t.treeText(q.g)) return null;
+            merged = t.pow(tidy(t.div(cl(p.base), cl(q.base))), cl(p.g));
+            tree = merged;
+        }
+        const e = expParts(tree, x.v);
+        if (!e) return null;
+        const two = !x.atInf && !x.side;
+        const k0 = kind(e.g, x);
+        const parts = (k0 || !two ? [x.side || 0] : [-1, 1]).map((s) => ({ s, k: s && !x.side ? kind(e.g, atSide(x, s)) : k0 }));
+        if (parts.some((p) => !p.k)) return null;
+        // w skończonym punkcie z wykładnikiem dążącym do liczby to zwykła ciągłość — liczy ją podstawianie
+        if (!merged && !x.atInf && parts.every((p) => !p.k.inf)) return null;
+        for (const p of parts) {
+            const r = expRes(e, p.k, x, p.s);
+            if (!r) return null;
+            Object.assign(p, r.res ? r : { res: r });
+        }
+        return Object.assign(x, { e, merged, parts });
+    }
+    /** zdanie „dlaczego” dla aᵍ przy wykładniku o rodzaju k @param {any} x @param {any} p */
+    function expWhy(x, p) {
+        const a = tex(x.e.base), big = x.e.c > 1, k = p.k;
+        if (!k.inf) return 'Funkcja wykładnicza jest [[granica-ciaglosc|ciągła]], więc granica wchodzi do wykładnika: $' + a + '^{g}\\to ' + a + '^{' + tex(p.L) + '}=' + tex(p.res) + '$.';
+        const up = k.inf > 0;
+        return 'Podstawa $' + a + '$ jest ' + (big ? 'większa od 1' : 'mniejsza od 1 (i dodatnia)') + ', a wykładnik ucieka do $' + inf(k.inf) + '$. '
+            + (big === up ? 'Każde kolejne mnożenie przez $' + a + '$ powiększa wynik, więc potęga rośnie bez ograniczeń: $+\\infty$.'
+                : (up ? 'Każde kolejne mnożenie przez $' + a + '$ zmniejsza wynik' : 'Ujemny wykładnik to odwrotność: $' + a + '^{-t}=\\frac{1}{' + a + '^{t}}$, a mianownik rośnie bez końca') + ', więc potęga dąży do 0 (zawsze zostaje dodatnia).');
+    }
+    REG().register({
+        id: EXP_ID, nazwa: 'Funkcja wykładnicza', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        opis: 'Granica potęgi o stałej podstawie zależy od tego, dokąd dąży wykładnik: dla podstawy większej od 1 wykładnik $+\\infty$ daje $+\\infty$, a $-\\infty$ daje 0; dla podstawy między 0 a 1 odwrotnie. Skończony wykładnik po prostu wstawiamy.',
+        plan: ['Podstawa', 'Wykładnik', 'Potęga'],
+        bezLiczb: 'granica wprost: wykładnik ucieka do nieskończoności albo dąży do liczby, a potęga idzie za nim — kroki to granice, nie przekształcenia wyrażenia',
+        pasuje: analyzeExp,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), v = x.v, body = x.merged || x.tree;
+            let cur = x.X;
+            if (x.merged) {
+                cur = limX(x, v, cl(x.merged));
+                b.krok({ etap: 0, co: 'Łączymy potęgi o tym samym wykładniku', przed: W(x.X), po: W(cur), relacja: '=', reguła: 'potega-ilorazu', zmiana: { gdzie: [[0]] },
+                    dlaczego: 'Licznik i mianownik mają ten sam wykładnik, więc ułamek potęg to potęga ułamka: $\\frac{a^{g}}{b^{g}}=\\left(\\frac{a}{b}\\right)^{g}$. Zostaje jedna potęga o stałej podstawie $' + tex(x.e.base) + '$.' });
+            }
+            const plain = x.e.g.k === 'var';
+            for (const p of x.parts) {
+                const gL = p.k.inf ? t.INF(p.k.inf) : p.L;
+                if (!plain) b.krok({ etap: 1, co: 'Sprawdzamy, dokąd dąży wykładnik' + (x.parts.length > 1 ? ' ' + goesS(x, p.s) : ''), przed: W(limS(x, cl(x.e.g), p.s)), po: W(gL), relacja: '=',
+                    reguła: p.s && !x.atInf ? 'granica-jednostronna' : p.k.inf ? 'granice-podstawowe' : 'granica-ciaglosc',
+                    dlaczego: 'Wykładnik $' + tex(x.e.g) + '$ ' + (p.k.inf ? 'ucieka do $' + inf(p.k.inf) + '$' : 'dąży do $' + tex(p.L) + '$') + ' ' + goesS(x, p.s) + '.' });
+                const sideCo = x.parts.length > 1 ? (p.s > 0 ? 'Granica prawostronna' : 'Granica lewostronna') : 'Liczymy granicę potęgi';
+                b.krok({ etap: 2, co: sideCo, przed: W(x.parts.length > 1 ? limS(x, cl(body), p.s) : cur), po: W(p.res), relacja: '=', reguła: 'granica-wykladnicza', dlaczego: expWhy(x, p) });
+            }
+            if (x.parts.length === 1) { fnResult(b, x, x.parts[0].res, 2); return; }
+            const [L, R] = x.parts;
+            if (t.treeText(L.res) === t.treeText(R.res)) {
+                b.krok({ etap: 2, co: 'Obie strony dają to samo', przed: W(x.X), po: W(R.res), relacja: '=', reguła: 'granica-jednostronna',
+                    dlaczego: 'Granica lewostronna i prawostronna są równe $' + tex(R.res) + '$, więc granica też jest równa $' + tex(R.res) + '$.' });
+                fnResult(b, x, R.res, 2);
+            } else {
+                b.krok({ etap: 2, co: 'Strony dają co innego', po: W(t.DNE()), relacja: ':', stwierdzenie: true,
+                    dlaczego: 'Z lewej wychodzi $' + tex(L.res) + '$, a z prawej $' + tex(R.res) + '$. Granica istnieje tylko wtedy, gdy obie strony dają to samo, więc tutaj granica nie istnieje.' });
+                b.wynik(W(t.DNE()));
+            }
+        },
+    });
+
+    // |u| tuż przy celu ma stały znak: |u| = u albo −u; potem granicę liczy rejestr (albo wstawienie). W punkcie z dwóch stron osobno.
+    const ABS_ID = 'n-wartosc-bezwzgledna';
+    const hasAbs = (/** @type {any} */ n) => !!n && typeof n === 'object' && (n.k === 'abs' || hasAbs(n.a) || hasAbs(n.b));
+    /** znak u tuż przy celu z danej strony (liczbowo, trzy coraz bliższe punkty); 0 = zmienny albo zero @param {any} u @param {any} x @param {number} s */
+    function signNear(u, x, s) {
+        const pts = x.atInf ? [1e3, 1e5, 1e7].map((q) => x.t === 'inf' ? q : -q) : [1e-3, 1e-5, 1e-7].map((h) => x.aN + s * h);
+        let sg = 0;
+        for (const q of pts) {
+            const y = T().evalTree(u, { [x.v]: q });
+            if (!isFinite(y) || y === 0 || (sg && Math.sign(y) !== sg)) return 0;
+            sg = Math.sign(y);
+        }
+        return sg;
+    }
+    /** drzewo bez modułów dla strony s (|u| → u albo −u), lista zdjętych {u, sg}; null, gdy znak nieznany @param {any} n @param {any} x @param {number} s @param {any[]} out */
+    function dropAbs(n, x, s, out) {
+        if (!n || typeof n !== 'object' || typeof n.k !== 'string') return n;
+        if (n.k === 'abs') {
+            const sg = signNear(n.a, x, s);
+            if (!sg) throw new Error('znak');
+            out.push({ u: n.a, sg });
+            const inner = dropAbs(n.a, x, s, out);
+            return sg > 0 ? inner : T().neg(inner);
+        }
+        return Object.assign({}, n, n.a ? { a: dropAbs(n.a, x, s, out) } : {}, n.b ? { b: dropAbs(n.b, x, s, out) } : {});
+    }
+    /** granica wyrażenia bez modułu z danej strony: wartość wprost albo sposób z rejestru @param {any} body @param {any} x @param {number} s */
+    function sideLimit(body, x, s) {
+        const t = T(), xs = atSide(x, s);
+        if (!hasVarName(body, x.v)) return { res: tidy(body) };
+        if (!x.atInf) { const at = exactAt(body, x.v, x.a); if (at) return { res: tidy(at), plug: true }; }
+        const k = kind(body, xs);
+        if (k && k.inf) return { res: t.INF(k.inf), plug: true };
+        // jednostronna granica wyrażenia bez modułu; gdy sposoby jej nie biorą (wymierne 0/0 liczą tylko obustronnie),
+        // a obustronna istnieje — jednostronna jest jej równa
+        const tgts = x.atInf ? [x.t === 'inf' ? '∞' : '-∞'] : [String(x.src) + (s > 0 ? '+' : s < 0 ? '-' : '')].concat(s ? [String(x.src)] : []);
+        for (const tgt of tgts) {
+            const q = 'lim ' + x.v + '→' + tgt + ' ' + t.treeText(body), sub = subLimit(q, [ABS_ID]);
+            if (!sub) continue;
+            const probe = SOL().createBuilder();
+            try { sub.m.rozwiąż(sub.ctx, probe); } catch { continue; }
+            const w = probe.gotowe().wynik;
+            if (w && w.drzewo && !T().isDNE(w.drzewo)) return { res: w.drzewo, sub: subLimit(q, [ABS_ID]) };
+        }
+        return null;
+    }
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzeAbs(task) {
+        const x = headFn(task);
+        if (!x || x.par || !hasAbs(x.tree)) return null;
+        const sides = x.atInf || x.side ? [x.side || 0] : [-1, 1];
+        const parts = [];
+        for (const s of sides) {
+            /** @type {any[]} */ const drops = [];
+            let raw;
+            try { raw = dropAbs(x.tree, x, s || x.side || 1, drops); } catch { return null; }
+            const t0 = tidy(raw);
+            // −(P)/Q → (−P)/Q: minus w liczniku, żeby ułamek był ułamkiem dla sposobów wymiernych (jak w „Podstawieniu”)
+            const body = t0.k === 'neg' && t0.a.k === 'div' ? T().div(t0.a.a.k === 'sub' ? T().sub(t0.a.a.b, t0.a.a.a) : T().neg(t0.a.a), t0.a.b) : t0;
+            if (hasAbs(body)) return null;
+            const r = sideLimit(body, x, s);
+            if (!r) return null;
+            parts.push(Object.assign({ s, raw, body, drops }, r));
+        }
+        // ten sam zapis z obu stron (|x| przy x → 2): jedna droga, bez rozbijania na strony
+        const one = parts.length === 2 && T().treeText(parts[0].raw) === T().treeText(parts[1].raw);
+        return Object.assign(x, { parts: one ? [Object.assign(parts[1], { s: 0 })] : parts });
+    }
+    /** „dlaczego” dla zdjęcia modułów @param {any} x @param {any} p */
+    function absWhy(x, p) {
+        const near = x.atInf ? 'Dla bardzo ' + (x.t === 'inf' ? 'dużych' : 'małych (ujemnych)') + ' $' + x.v + '$'
+            : 'Dla $' + x.v + '$ trochę ' + ((p.s || x.side) > 0 ? 'większego' : 'mniejszego') + ' od $' + tgtTex(x) + '$';
+        return near + ' ' + p.drops.map((d) => 'wyrażenie $' + tex(d.u) + '$ jest ' + (d.sg > 0 ? 'dodatnie, więc $|' + tex(d.u) + '|=' + tex(d.u) + '$' : 'ujemne, więc $|' + tex(d.u) + '|=' + tex(T().neg(cl(d.u))) + '$')).join(', a ')
+            + ' — tak działa wartość bezwzględna.';
+    }
+    REG().register({
+        id: ABS_ID, nazwa: 'Wartość bezwzględna', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        opis: 'Tuż przy punkcie (albo w nieskończoności) wyrażenie pod modułem ma stały znak, więc moduł znika: $|u|=u$ dla $u>0$ i $|u|=-u$ dla $u<0$. Gdy znak zależy od strony, liczymy granicę z lewej i z prawej osobno.',
+        plan: ['Moduł', 'Granica', 'Wynik'],
+        pasuje: analyzeAbs,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T();
+            for (const p of x.parts) {
+                const lim = (/** @type {any} */ body) => p.s ? limS(x, cl(body), p.s) : limX(x, x.v, cl(body));
+                const X0 = p.s ? limS(x, cl(x.tree), p.s) : x.X, Xr = lim(p.raw);
+                b.krok({ etap: 0, co: (p.s ? (p.s > 0 ? 'Z prawej strony: ' : 'Z lewej strony: ') : '') + 'opuszczamy moduł', przed: W(X0), po: W(Xr), relacja: '=', reguła: 'wartosc-bezwzgledna', zmiana: { gdzie: [[0]] },
+                    dlaczego: absWhy(x, p) });
+                const bare = !hasVarName(p.body, x.v), X1 = bare ? cl(p.body) : lim(p.body);
+                if (t.treeText(p.raw) !== t.treeText(p.body)) b.krok({ etap: 1, co: bare ? 'Skracamy — zostaje liczba' : 'Opuszczamy nawias z minusem', przed: W(Xr), po: W(X1), relacja: '=', reguła: bare ? 'skracanie-ulamka' : 'opuszczanie-nawiasow',
+                    dlaczego: bare ? 'Po opuszczeniu modułu zmienna się skraca (blisko celu $' + x.v + '\\ne ' + (x.atInf ? '0' : tgtTex(x)) + '$, więc wolno skracać), więc zostaje stała $' + tex(p.body) + '$, a granica stałej to ta stała.' : 'Minus przed nawiasem zmienia znaki w środku, np. $-(x-3)=3-x$. Wartość się nie zmienia, a zapis jest prostszy do liczenia granicy.' });
+                if (bare) continue;
+                if (p.sub) {
+                    const sub = p.sub;
+                    p.sub.m.rozwiąż(sub.ctx, proxyBuilder(b, (k) => k.etap === 0 && k.stwierdzenie ? null : Object.assign({}, k, { etap: 1 }, k.co === 'Wynik' ? { przed: W(X1), co: 'Granica' + (p.s ? (p.s > 0 ? ' prawostronna' : ' lewostronna') : '') } : {}), () => null));
+                } else {
+                    b.krok({ etap: 1, co: p.plug && !x.atInf ? 'Wstawiamy $' + x.v + '=' + tgtTex(x) + '$' : 'Liczymy granicę bez modułu', przed: W(X1), po: W(p.res), relacja: '=', reguła: x.atInf || !p.plug ? 'granice-podstawowe' : 'granica-ciaglosc',
+                        dlaczego: 'Bez modułu to zwykłe wyrażenie: ' + (p.plug && !x.atInf ? 'wstawiamy $' + x.v + '=' + tgtTex(x) + '$ i wychodzi $' + tex(p.res) + '$.' : 'wychodzi $' + tex(p.res) + '$.') });
+                }
+            }
+            if (x.parts.length === 1) { fnResult(b, x, x.parts[0].res, 2); return; }
+            const [L, R] = x.parts;
+            if (t.treeText(L.res) === t.treeText(R.res)) {
+                b.krok({ etap: 2, co: 'Obie strony dają to samo', przed: W(x.X), po: W(R.res), relacja: '=', reguła: 'granica-jednostronna',
+                    dlaczego: 'Granica lewostronna i prawostronna są równe $' + tex(R.res) + '$, więc granica też jest równa $' + tex(R.res) + '$.' });
+                fnResult(b, x, R.res, 2);
+            } else {
+                b.krok({ etap: 2, co: 'Strony dają co innego', po: W(t.DNE()), relacja: ':', stwierdzenie: true,
+                    dlaczego: 'Z lewej wychodzi $' + tex(L.res) + '$, a z prawej $' + tex(R.res) + '$. Granica istnieje tylko wtedy, gdy obie strony dają to samo, więc tutaj granica nie istnieje.' });
+                b.wynik(W(t.DNE()));
+            }
         },
     });
 

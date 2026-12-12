@@ -79,6 +79,29 @@ for (const q of ['2 kg', '5 m', '12 h', 'kawa 12', 'x', 'ka', '2x+1', '100 zł +
 for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '   '])
     ok('bez rysunku: ' + JSON.stringify(q), exprToLatex(q) === null, exprToLatex(q));
 
+// ── audyt #67: słowa poleceń z szablonów Wzory rysowane tekstem, nigdy jako iloczyn liter (s·t·y·c·z·n·a) ──
+{
+    const K = require(path.join(root, 'js', 'formula-keys.js'));
+    const fill = ['x^2+1', '3', '5', '7', '2', '4'];
+    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
+    for (const t of K.TABS) for (const k of K.PAGES[t.id]) for (const v of [k].concat(k.alts || [])) {
+        if (!v.tpl) continue;
+        let i = 0;
+        const src = v.tpl.replace(/□/g, () => fill[i++] || '1');
+        for (const opts of [undefined, { at: true }]) {
+            const tex = exprToLatex(src, -1, opts);
+            ok('szablon bez sałatki liter: ' + src + (opts ? ' (pole)' : ''), !tex || !salad(tex), tex);
+        }
+    }
+    const T = (q) => exprToLatex(q, -1, { at: true }) || '';
+    ok('#67 styczna: słowa tekstem, x=1', /\\text\{styczna do \}y=/.test(T('styczna x^2 w x=1')) && /x=.*1/.test(T('styczna x^2 w x=1')), T('styczna x^2 w x=1'));
+    ok('#67 pochodna w x=3: punkt na rysunku', /\\right\|_\{x=/.test(T('pochodna x^2 w x=3')) && /3/.test(T('pochodna x^2 w x=3').split('right|')[1] || ''), T('pochodna x^2 w x=3'));
+    ok('#67 pochodna druga: dwie kreski', /\\prime\\prime/.test(T('pochodna druga x^3')), T('pochodna druga x^3'));
+    ok('#67 dzielniki bez ln w środku słowa', !/\\ln/.test(T('dzielniki 36')), T('dzielniki 36'));
+    ok('#67 całka dalej jako ∫', /\\int/.test(T('całka x^2 od 0 do 1')), T('całka x^2 od 0 do 1'));
+    ok('#67 zdanie spoza poleceń dalej bez rysunku', exprToLatex('kawa 12', -1, { at: true }) === null);
+}
+
 // ── zestaw: zapis → rysunek → odczyt = to samo zadanie ──
 const split = s => { const m = /^lim\s*([a-z])\s*→\s*(\S+?)\s+(.*)$/.exec(s); return m && { v: m[1], at: m[2], body: m[3] }; };
 const val = (body, v, x) => { try { return C.evalExpr(C.fromAst(S._core.parse(body)), { [v]: x }); } catch { return NaN; } };

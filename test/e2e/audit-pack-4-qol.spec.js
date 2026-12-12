@@ -96,6 +96,19 @@ test('#28 Paleta koloru: każdy format w rozpisaniu ma przycisk kopiowania', asy
   expect(copied.some((x) => /rgb\(59,\s*130,\s*246\)/i.test(x))).toBe(true);
 });
 
+test('audyt #75 Warsztat: pole liczbowe z wartością startową zaznacza całość — wpis zastępuje (3, nie 33)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boot(page);
+  await page.locator('#bottomNav [data-nav="tools"]').click();
+  await page.locator('#toolsSheet .tools-sheet-item[data-tab="warsztat"]').click();
+  const cols = page.locator('#wsGridCols');
+  await cols.evaluate((el) => { const d = el.closest('details'); if (d) d.open = true; });
+  await expect(cols).not.toHaveValue('');
+  await cols.click();
+  await page.keyboard.type('5');
+  await expect(cols).toHaveValue('5');
+});
+
 test('#29 Warsztat: tryb Pokój (4 ściany + opcjonalnie sufit) i przeniesienie do pokrycia', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await boot(page);

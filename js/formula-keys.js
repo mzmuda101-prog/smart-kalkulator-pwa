@@ -9,7 +9,7 @@
     const SLOT = '\u25A1'; // □
 
     /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean,
-     *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean,
+     *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean, steps?: boolean,
      *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string }> }} Key */
 
     /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
@@ -36,12 +36,13 @@
     /** @param {string} l @param {string} aria @param {Key['alts']} [alts] @returns {Key} */
     const OP = (l, aria, alts) => ({ label: l, act: l, cls: 'operator', aria: aria, alts: alts });
 
-    // „=” liczy; przytrzymanie i puszczenie na klawiszu = Kroki; przesunięcie na „=” = wstaw znak =
+    // „=” liczy; przytrzymanie i puszczenie na klawiszu = Kroki (steps); przesunięcie na „=” = wstaw znak =
     /** @type {Key} */
-    const EQ = { label: '=', act: '=', cls: 'equals', aria: 'wynik', alts: [{ label: '=', ins: '=', aria: 'wstaw znak =' }] };
-    // Audyt #26: stały przycisk „=” w prawym dolnym rogu na pozostałych 3 zakładkach (bez wariantu ins:=, który zostaje raz na basic)
+    const EQ = { label: '=', act: '=', cls: 'equals', steps: true, aria: 'wynik; przytrzymaj i puść: kroki', alts: [{ label: '=', ins: '=', aria: 'wstaw znak =' }] };
+    // Audyt #26: stały przycisk „=” w prawym dolnym rogu na pozostałych 3 zakładkach (bez wariantu ins:=, który zostaje raz na basic).
+    // Gest Kroki to część „=”, nie powtórka wstawienia — działa na każdej karcie (audyt #63).
     /** @type {Key} */
-    const EQ_PLAIN = { label: '=', act: '=', cls: 'equals', aria: 'wynik' };
+    const EQ_PLAIN = { label: '=', act: '=', cls: 'equals', steps: true, aria: 'wynik; przytrzymaj i puść: kroki' };
 
     // Wspólne klawisze strukturalne (używane na kilku zakładkach)
     const VARS = ['x', 'n', 'y', 'z', 't', 'k', 'a', 'b'];
@@ -161,7 +162,7 @@
                 label: 'min', tpl: 'min(□; □)', fresh: true, cls: 'word', aria: 'minimum',
                 alts: [
                     { label: 'max', tpl: 'max(□; □)', fresh: true, aria: 'maksimum' },
-                    { label: 'suma', tpl: 'sum(□; □)', fresh: true, aria: 'suma' },
+                    { label: 'suma', tpl: 'suma(□; □)', fresh: true, aria: 'suma' },
                 ],
             },
             {
@@ -329,14 +330,17 @@
         return (before.match(/\(/g) || []).length - (before.match(/\)/g) || []).length - free;
     }
 
+    /** Tekst kończy się atomem (liczba, zmienna, „)”…): szablon może wziąć go jako pierwsze pole. */
+    const ATOM_END = /[0-9a-zA-Z)π!°∞²³]$/;
+
     /** Wylicza surowy tekst do wstawienia (z ewentualnymi □).
      * @param {Key | NonNullable<Key['alts']>[number]} key @param {string} before @param {string} [after] tekst za kursorem
      * @returns {string} */
     function insertText(key, before, after = '') {
         const smart = /** @type {Key} */ (key).smart;
+        const hasAtom = ATOM_END.test(String(before || ''));
         if (smart === 'frac') {
             const b = String(before || '');
-            const hasAtom = /[0-9a-zA-Z)π!°∞²³]$/.test(b);
             // [EN] po ×, :, /, ^ ułamek w nawiasie — inaczej parser czyta A×(□)/(□) jako (A×□)/□ (jedna kreska; przy : i / inna wartość)
             if (!hasAtom && /[*×·:÷/^]\s*$/.test(b)) return '((' + SLOT + ')/(' + SLOT + '))';
             if (!hasAtom) return '(' + SLOT + ')/(' + SLOT + ')';
@@ -349,15 +353,15 @@
             return unclosed(b, after) > 0 && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
         }
         if (smart === 'pow') {
-            const b = String(before || '');
-            const hasAtom = /[0-9a-zA-Z)π!°∞²³]$/.test(b);
             return hasAtom ? '^(' + SLOT + ')' : SLOT + '^(' + SLOT + ')';
         }
         if (smart === 'sub') {
             const b = String(before || '');
             return /[a-zA-Z]$/.test(b) ? '_' + SLOT : SLOT + '_' + SLOT;
         }
-        return key.tpl || key.ins || '';
+        const t = key.tpl || key.ins || '';
+        // [EN] szablon od □ („□° na rad”, „□ na bin”) po liczbie bierze ją jako pierwsze pole — jak potęga □ⁿ (audyt #69)
+        return hasAtom && t.charAt(0) === SLOT ? t.slice(1) : t;
     }
 
     /** Wstawia szablon lub tekst w miejscu kursora/zaznaczenia, podmieniając aktywne □ i ustawiając zaznaczenie na pierwszym nowym □.
@@ -597,7 +601,9 @@
             if (/^ciąg\b/i.test(s)) return 'Wpisz kolejne wyrazy ciągu';
             if (/(?:Σ|sigma)\s*\(/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
             if (/^[CVP]\(/i.test(s)) return 'Wpisz parametry kombinatoryki';
-            if (/□=□;\s*□=□/.test(s) || /;\s*[^;]*□/.test(s)) return 'Uzupełnij układ równań';
+            // [EN] funkcje z listą liczb mają średniki jak układ — wcześniej łapała je reguła układu (audyt #66)
+            if (/\b(?:avg|mediana|odchylenie|wariancja|min|max|sum|nwd|nww)\(/i.test(s)) return 'Wpisz liczby w okienka □';
+            if (/□=□;\s*□=□/.test(s) || (/=/.test(s) && /;\s*[^;]*□/.test(s))) return 'Uzupełnij układ równań';
             return 'Uzupełnij pole □';
         }
         if (/(?:^|\s)lim\s+[a-z]\s*→\S*\s*$/.test(s)) return 'Wpisz wyrażenie pod granicą';

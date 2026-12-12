@@ -13,6 +13,7 @@
 //  Uwaga: waluty (zł, $) pomijamy — pod atrapą DOM kursy są „pending" (brak sieci).
 // ============================================================
 const fc = require('fast-check');
+const DecimalJs = require('decimal.js');
 const { api } = require('./_bootstrap');
 
 const NUM_RUNS = Number(process.env.PROP_RUNS) || 300;
@@ -36,6 +37,10 @@ function round2(x) { // [EN] ten sam kontrakt co silnik (MATM0_MONEY.roundMoney)
   if (M && typeof M.roundMoney === 'function') return M.roundMoney(x);
   return Math.round(x * 100) / 100;
 }
+
+// oczekiwana kwota liczona dokładnie (float: 1771656,975 → 1771656,97499… i grosz w dół), połówki w górę jak silnik
+const D = (/** @type {any} */ x) => new DecimalJs(String(x));
+const dec2 = (/** @type {any} */ d) => d.toDecimalPlaces(2, DecimalJs.ROUND_HALF_UP).toNumber();
 
 // Liczba zwracana przez silnik (null gdy nie policzono / ścieżka BigInt).
 function val(expr) {
@@ -99,6 +104,16 @@ const properties = [
     // Wyniki walutowe są zaokrąglane do groszy (2 miejsca) — model oczekiwany też.
     run: () => fc.assert(fc.property(posA, (a) =>
       approx(val(`${a} EUR na USD`), round2(a * (FX.EUR / FX.USD)))), { numRuns: NUM_RUNS }) },
+
+  // [EN] audyt #61: „80 EUR * 6 w zł” liczyło samo 80 EUR — konwersja brała sumę kwot zamiast całego wyrażenia
+  { name: 'waluta: konwersja liczy CAŁE wyrażenie: "a EUR * k w zł", "(a EUR + p%) na USD", "k * a EUR + b USD na PLN"',
+    run: () => fc.assert(fc.property(posA, fc.integer({ min: 2, max: 50 }), pct, posA, (a, k, p, b) =>
+      approx(val(`${a} EUR * ${k} w zł`), dec2(D(a).times(k).times(FX.EUR))) &&
+      approx(val(`(${a} EUR * ${k}) w zł`), dec2(D(a).times(k).times(FX.EUR))) &&
+      approx(val(`${k} * ${a} EUR na PLN`), dec2(D(a).times(k).times(FX.EUR))) &&
+      approx(val(`${a} EUR + ${p}% na USD`), dec2(D(a).times(D(1).plus(D(p).div(100))).times(FX.EUR).div(FX.USD))) &&
+      approx(val(`${k} * ${a} EUR + ${b} USD na PLN`), dec2(D(k).times(a).times(FX.EUR).plus(D(b).times(FX.USD)))) &&
+      approx(val(`${a} EUR * ${k} w zł w USD`), dec2(D(a).times(k).times(FX.EUR).div(FX.USD)))), { numRuns: NUM_RUNS }) },
 
   { name: 'waluta: konwersja na tę samą walutę jest tożsamością: "a EUR na EUR" == a',
     run: () => fc.assert(fc.property(posA, (a) =>
