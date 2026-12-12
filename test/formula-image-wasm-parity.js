@@ -79,6 +79,20 @@ function maxDiffF32(a, b) {
     return { maxD };
 }
 
+/** Kartka w kratkę jak w zgłoszeniach 2026-12-12: szaro-fioletowe kreski 3 px co 40 px, lekki przechył, blade przerwy,
+ * dwie linijki „tuszu” między kreskami. */
+function gridPage() {
+    const w = 640, h = 400, im = { data: new Uint8ClampedArray(w * h * 4).fill(255), width: w, height: h };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const gy = (y + Math.floor(x / 120)) % 40, gx = (x + Math.floor(y / 150)) % 40;
+        if ((gy < 3 && x % 97 > 5) || (gx < 3 && y % 89 > 6)) { const i = (y * w + x) * 4; im.data[i] = 166 + (x % 5); im.data[i + 1] = 156; im.data[i + 2] = 182; }
+    }
+    const ink = (x0, y0, bw, bh) => { for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) { const i = (y * w + x) * 4; im.data[i] = 20; im.data[i + 1] = 25; im.data[i + 2] = 90; } };
+    for (let x = 90; x < 520; x += 34) ink(x, 92, 22, 46); // linijka 1
+    for (let x = 90; x < 470; x += 34) ink(x, 252, 22, 46); // linijka 2
+    return im;
+}
+
 function compareBoth(fn) {
     F.setUseWasm(false);
     const jsRes = fn();
@@ -197,6 +211,13 @@ async function main() {
         F.releaseWasm();
         const afterRel = F.inkBox(sliver);
         ok('releaseWasm: ponowne wywołanie WASM działa poprawnie', afterRel && afterRel.y === 1 && afterRel.h === 79, afterRel);
+
+        // kartka w kratkę (maska tuszu bez kratki tylko na kratce)
+        const gp = F.whitenBackground(gridPage());
+        const rgl = compareBoth(() => F.lineCandidates(gp, 0.28));
+        ok('lineCandidates(szara kratka): JS = WASM, 2 linijki', rgl.jsRes.length === 2 && rgl.jsRes.length === rgl.wasmRes.length && rgl.jsRes.every((c, idx) => maxDiffU8(c.data, rgl.wasmRes[idx].data).maxD === 0), [rgl.jsRes.length, rgl.wasmRes.length]);
+        const rgf = compareBoth(() => F.findFormulaAt(gp, 300, 270));
+        ok('findFormulaAt(szara kratka): JS = WASM', JSON.stringify(rgf.jsRes) === JSON.stringify(rgf.wasmRes), [rgf.jsRes, rgf.wasmRes]);
 
         const rf = compareBoth(() => F.findFormulaAt(page, 200, 104));
         ok('findFormulaAt: identyczny prostokąt', JSON.stringify(rf.jsRes) === JSON.stringify(rf.wasmRes), [rf.jsRes, rf.wasmRes]);

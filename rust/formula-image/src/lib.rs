@@ -808,7 +808,182 @@ pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
             }
         }
     }
+    clear_paper_lines(&mut m, src, w, h);
     m
+}
+
+/// Kratka w dowolnym kolorze i szare tło w cieniu znikają z maski, ale tylko na kratce (jak `clearPaperLines` w JS).
+fn clear_paper_lines(m: &mut [u8], src: &[u8], w: usize, h: usize) {
+    let n = w * h;
+    if n == 0 {
+        return;
+    }
+    let mut l = vec![0_u8; n];
+    let mut hist = [0_u32; 256];
+    for (lv, px) in l.iter_mut().zip(src.chunks_exact(4)) {
+        let v = luma_round_u8(px[0], px[1], px[2]) as u8;
+        *lv = v;
+        hist[v as usize] += 1;
+    }
+    let lim = n as f64 * 0.005;
+    let mut p = 0_usize;
+    let mut acc = 0_u32;
+    while p < 255 && ((acc + hist[p]) as f64) < lim {
+        acc += hist[p];
+        p += 1;
+    }
+    let thr = (p + ((255 - p) >> 1)) as u8;
+    if !paper_grid(&l, w, h, thr) {
+        return;
+    }
+    let lmin = 20_usize.max((0.03 * w.max(h) as f64).round() as usize);
+    let g = 4_usize.max(lmin >> 2);
+    let mm: Vec<u8> = l.iter().map(|&v| (v < 240) as u8).collect();
+    let mut lh = vec![0_u8; n];
+    let mut lv = vec![0_u8; n];
+    for y in 0..h {
+        let r0 = y.saturating_sub(1) * w;
+        let r1 = y * w;
+        let r2 = (y + 1).min(h - 1) * w;
+        line_runs(w, lmin, g, |x| (mm[r0 + x] | mm[r1 + x] | mm[r2 + x]) != 0, |a, b| {
+            for v in &mut lh[r1 + a..=r1 + b] {
+                *v = 1;
+            }
+        });
+    }
+    for x in 0..w {
+        let c0 = x.saturating_sub(1);
+        let c2 = (x + 1).min(w - 1);
+        line_runs(h, lmin, g, |y| (mm[y * w + c0] | mm[y * w + x] | mm[y * w + c2]) != 0, |a, b| {
+            for k in a..=b {
+                lv[k * w + x] = 1;
+            }
+        });
+    }
+    const R: i64 = 2;
+    let mut near_x = vec![0_u8; n];
+    for y in 0..h {
+        let row = y * w;
+        let mut last = i64::MIN / 2;
+        for x in 0..(w as i64 + R) {
+            if x < w as i64 && l[row + x as usize] < thr {
+                last = x;
+            }
+            let i = x - R;
+            if i >= 0 && last >= i - R {
+                near_x[row + i as usize] = 1;
+            }
+        }
+    }
+    for x in 0..w {
+        let mut last = i64::MIN / 2;
+        for y in 0..(h as i64 + R) {
+            if y < h as i64 && near_x[y as usize * w + x] != 0 {
+                last = y;
+            }
+            let i = y - R;
+            if i >= 0 && last < i - R {
+                let k = i as usize * w + x;
+                if mm[k] != 0 && l[k] >= thr && (lh[k] | lv[k]) != 0 {
+                    m[k] = 0;
+                }
+            }
+        }
+    }
+}
+
+/// Pasy w jednej linii obrazu: `on(k)` = piksel zajęty, przerwa do `g` nie przerywa pasu,
+/// `mark(a, b)` dostaje pasy [a, b] o długości >= `lmin` (jak `runs` w JS).
+fn line_runs(len: usize, lmin: usize, g: usize, on: impl Fn(usize) -> bool, mut mark: impl FnMut(usize, usize)) {
+    let mut a: Option<usize> = None;
+    let mut last = 0_usize;
+    for k in 0..=len {
+        if k < len && on(k) {
+            if a.is_none() {
+                a = Some(k);
+            }
+            last = k;
+            continue;
+        }
+        if let Some(st) = a {
+            if k == len || k - last > g {
+                if last - st + 1 >= lmin {
+                    mark(st, last);
+                }
+                a = None;
+            }
+        }
+    }
+}
+
+/// Czy to kratka: cienkie jasne kreski powtarzają się co stały odstęp (jak `paperGrid` w JS).
+fn paper_grid(l: &[u8], w: usize, h: usize, thr: u8) -> bool {
+    const T: usize = 5;
+    const D: u16 = 10;
+    let mut rows = vec![0_f64; h];
+    let mut cols = vec![0_f64; w];
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let v = l[i];
+            if v < thr {
+                continue;
+            }
+            let vd = v as u16 + D;
+            let up = if y >= T { l[i - T * w] } else { 255 } as u16;
+            let dn = if y + T < h { l[i + T * w] } else { 255 } as u16;
+            let lf = if x >= T { l[i - T] } else { 255 } as u16;
+            let rt = if x + T < w { l[i + T] } else { 255 } as u16;
+            if vd <= up.min(dn) {
+                rows[y] += 1.0;
+            }
+            if vd <= lf.min(rt) {
+                cols[x] += 1.0;
+            }
+        }
+    }
+    let period = |a: &[f64]| -> (f64, usize) {
+        let len = a.len();
+        let mut mean = 0.0;
+        for &v in a {
+            mean += v;
+        }
+        mean /= len as f64;
+        let mut v0 = 0.0;
+        for &v in a {
+            v0 += (v - mean) * (v - mean);
+        }
+        let smax = (len as f64 / 2.5).floor() as usize;
+        if v0 == 0.0 || smax < 8 {
+            return (0.0, 0);
+        }
+        let mut r = vec![0.0_f64; smax + 2];
+        let mut best = 0.0_f64;
+        for s in 8..=smax {
+            let mut acc = 0.0;
+            for i in 0..len - s {
+                acc += (a[i] - mean) * (a[i + s] - mean);
+            }
+            r[s] = acc / v0 * len as f64 / (len - s) as f64;
+            if r[s] > best {
+                best = r[s];
+            }
+        }
+        // okres podstawowy: najmniejszy odstęp z siłą >= 85% najlepszej, lokalne maksimum
+        for s in 8..=smax {
+            if r[s] >= 0.85 * best && r[s] >= r[s - 1] && (s == smax || r[s] >= r[s + 1]) {
+                return (r[s], s);
+            }
+        }
+        (0.0, 0)
+    };
+    let (rr, rs) = period(&rows);
+    let (cr, cs) = period(&cols);
+    let ok_r = rr >= 0.6 && rs >= 16;
+    let ok_c = cr >= 0.6 && cs >= 16;
+    (ok_r && ok_c && (rs as f64 - cs as f64).abs() <= 0.25 * rs.max(cs) as f64)
+        || (ok_c && h < 3 * cs)
+        || (ok_r && w < 3 * rs)
 }
 
 /// Pełne ciemne plamy (ramka ekranu, tkanina pod kartką) to nie tusz: piksel, wokół którego cały kwadrat o boku 6·t+1

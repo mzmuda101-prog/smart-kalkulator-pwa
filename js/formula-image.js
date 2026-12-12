@@ -442,8 +442,103 @@
                 if (r - l <= 4) for (let yy = a; yy < y; yy++) m[yy * w + x] = 0;
             }
         }
+        clearPaperLines(m, img);
         if (px !== undefined && py !== undefined) removeSolid(m, w, h, px, py);
         return m;
+    }
+    /**
+     * Kratka w dowolnym kolorze i szare tło w cieniu to nie tusz (zgłoszenia 2026-12-12: szaro-fioletowa kratka pod ciepłym
+     * światłem była ciemniejsza od progu maski, więc ramka po stuknięciu brała całą stronę, a podział na linie oddawał
+     * 4 wzory naraz). Najpierw test kratki: cienkie jasne kreski powtarzają się co stały odstęp (paperGrid). Tylko na kratce
+     * z MASKI (nie z obrazu dla modelu) znika piksel jaśniejszy od połowy drogi tusz→biel, leżący na długim (>= 3% dłuższego
+     * boku) poziomym albo pionowym pasie „nie-papieru” (jasność < 240, tolerancja ±1 px na przechył, przerwy do G px), dalej
+     * niż 2 px od tuszu. Rdzenie kresek zostają. Bez testu kratki ginęła rozmyta, jasna kreska ułamka na zdjęciu ekranu
+     * (klatka 47) — lokalnie wygląda jak kreska kratki. Jasność w liczbach całkowitych jak w Ruście (parytet bit-w-bit).
+     * @param {Uint8Array} m @param {Img} img
+     */
+    function clearPaperLines(m, img) {
+        const { width: w, height: h, data: d } = img, n = w * h;
+        if (!n) return;
+        const L = new Uint8Array(n), hist = new Uint32Array(256);
+        for (let i = 0; i < n; i++) { const o = i * 4; L[i] = ((d[o] * 299 + d[o + 1] * 587 + d[o + 2] * 114 + 500) / 1000) | 0; hist[L[i]]++; }
+        let p = 0;
+        for (let acc = 0; p < 255 && acc + hist[p] < n * 0.005; p++) acc += hist[p];
+        const thr = p + ((255 - p) >> 1);
+        if (!paperGrid(L, w, h, thr)) return;
+        const LMIN = Math.max(20, Math.round(0.03 * Math.max(w, h))), G = Math.max(4, LMIN >> 2);
+        const M = new Uint8Array(n), lh = new Uint8Array(n), lv = new Uint8Array(n);
+        for (let i = 0; i < n; i++) M[i] = L[i] < 240 ? 1 : 0;
+        /** Pasy w jednej linii obrazu: len pikseli, on(k) zajęty, mark(a, b) zaznacza pas [a, b] dłuższy niż LMIN - 1. */
+        const runs = (/** @type {number} */ len, /** @type {(k: number) => number} */ on, /** @type {(a: number, b: number) => void} */ mark) => {
+            let a = -1, last = -1;
+            for (let k = 0; k <= len; k++) {
+                if (k < len && on(k)) { if (a < 0) a = k; last = k; continue; }
+                if (a >= 0 && (k === len || k - last > G)) { if (last - a + 1 >= LMIN) mark(a, last); a = -1; }
+            }
+        };
+        for (let y = 0; y < h; y++) { // poziomo, z tolerancją wierszy y-1..y+1
+            const r0 = Math.max(0, y - 1) * w, r1 = y * w, r2 = Math.min(h - 1, y + 1) * w;
+            runs(w, (x) => M[r0 + x] | M[r1 + x] | M[r2 + x], (a, b) => { for (let k = a; k <= b; k++) lh[r1 + k] = 1; });
+        }
+        for (let x = 0; x < w; x++) { // pionowo, z tolerancją kolumn x-1..x+1
+            const c0 = Math.max(0, x - 1), c2 = Math.min(w - 1, x + 1);
+            runs(h, (y) => M[y * w + c0] | M[y * w + x] | M[y * w + c2], (a, b) => { for (let k = a; k <= b; k++) lv[k * w + x] = 1; });
+        }
+        // otoczka tuszu: promień 2 (kwadrat), rozdzielnie — wiersze, potem kolumny; poza nią i jaśniejsze od thr = do usunięcia
+        const R = 2, nearX = new Uint8Array(n), del = new Uint8Array(n);
+        for (let y = 0; y < h; y++) {
+            const row = y * w;
+            for (let x = 0, last = -Infinity; x < w + R; x++) {
+                if (x < w && L[row + x] < thr) last = x;
+                const i = x - R;
+                if (i >= 0 && last >= i - R) nearX[row + i] = 1;
+            }
+        }
+        for (let x = 0; x < w; x++) {
+            for (let y = 0, last = -Infinity; y < h + R; y++) {
+                if (y < h && nearX[y * w + x]) last = y;
+                const i = y - R;
+                if (i >= 0 && last < i - R && M[i * w + x] && L[i * w + x] >= thr) del[i * w + x] = 1;
+            }
+        }
+        for (let i = 0; i < n; i++) if (del[i] && (lh[i] || lv[i])) m[i] = 0;
+    }
+    /**
+     * Czy to kratka: cienkie jasne kreski (piksel >= thr, ciemniejszy o >= 10 od obu pikseli 5 px dalej w poprzek) liczone
+     * w każdym wierszu i kolumnie powtarzają się co stały odstęp (autokorelacja >= 0,6, odstęp >= 16 px). Kratka = oba
+     * kierunki z podobnym odstępem (±25%); wąski pasek jednej linijki, w którym drugi kierunek nie mieści 3 okresów, = jeden
+     * kierunek. Pomiar 2026-12-12: kratka 0,69–0,93 przy odstępie ~62 px, zdjęcia bez kratki <= 0,68 przy odstępie 8–10 px
+     * (faktura liter) albo z niepasującymi odstępami. @param {Uint8Array} L @param {number} w @param {number} h @param {number} thr
+     */
+    function paperGrid(L, w, h, thr) {
+        const T = 5, D = 10, rows = new Float64Array(h), cols = new Float64Array(w);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = y * w + x, v = L[i];
+            if (v < thr) continue;
+            if (v + D <= Math.min(y >= T ? L[i - T * w] : 255, y + T < h ? L[i + T * w] : 255)) rows[y]++;
+            if (v + D <= Math.min(x >= T ? L[i - T] : 255, x + T < w ? L[i + T] : 255)) cols[x]++;
+        }
+        /** [siła, odstęp] okresu profilu (znormalizowana autokorelacja): najmniejszy odstęp z siłą >= 85% najlepszej —
+         * okres podstawowy, nie jego wielokrotność (równa kratka ma równie mocne 2×, 3×…). @param {Float64Array} a */
+        const period = (a) => {
+            const len = a.length, smax = Math.floor(len / 2.5); let mean = 0, v0 = 0, best = 0;
+            for (let i = 0; i < len; i++) mean += a[i];
+            mean /= len;
+            for (let i = 0; i < len; i++) v0 += (a[i] - mean) * (a[i] - mean);
+            if (!v0 || smax < 8) return [0, 0];
+            const r = new Float64Array(smax + 2);
+            for (let s = 8; s <= smax; s++) {
+                let acc = 0;
+                for (let i = 0; i + s < len; i++) acc += (a[i] - mean) * (a[i + s] - mean);
+                r[s] = acc / v0 * len / (len - s);
+                if (r[s] > best) best = r[s];
+            }
+            for (let s = 8; s <= smax; s++) if (r[s] >= 0.85 * best && r[s] >= r[s - 1] && (s === smax || r[s] >= r[s + 1])) return [r[s], s];
+            return [0, 0];
+        };
+        const [rr, rs] = period(rows), [cr, cs] = period(cols);
+        const okR = rr >= 0.6 && rs >= 16, okC = cr >= 0.6 && cs >= 16;
+        return (okR && okC && Math.abs(rs - cs) <= 0.25 * Math.max(rs, cs)) || (okC && h < 3 * cs) || (okR && w < 3 * rs);
     }
     /**
      * Pełne ciemne plamy to nie tusz: czarna ramka ekranu i tkanina pod kartką sklejały się z wzorem w jeden blok

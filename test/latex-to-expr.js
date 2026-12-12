@@ -21,6 +21,12 @@ function ok(name, cond, got) {
     console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
 }
 
+// „:” = dzielenie (polska szkoła, zgłoszenia 2026-12-12), ale zawsze do sprawdzenia: model czyta też kropkę mnożenia jako „:”
+for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['4 8 : 6 \\cdot ( 7 - 4 ) + \\sqrt { 6 4 }', '48/6*(7-4)+sqrt(64)']]) {
+    const r = latexToExpr(l);
+    ok('„:” jako dzielenie, do sprawdzenia: ' + l, r.expr === want && r.uncertain === true && r.check === 'suspect', r);
+}
+
 const PAIRS = [
     ['\\lim_{n\\to\\infty}\\frac{2n+1}{6n+5}', 'lim n→∞ (2n+1)/(6n+5)'],
     ['\\operatorname* { l i m } _ { x \\to - \\infty } \\frac{x}{\\sqrt{3x^{2}+5}}', 'lim x→-∞ x/sqrt(3x^2+5)'],
@@ -275,6 +281,8 @@ for (const [l, e] of [
     ['\\log _ { 2 } 8', 'log_2(8)'],
     ['\\log _ { 2 } x = 3', 'log_2(x)=3'],
     ['5 \\div 2', '5/2'],
+    ['3 6 :div ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], // „div” z liter = \\div (zgłoszenia 2026-12-12)
+    ['3 6 div 4', '36/4'],
     ['2 0 \\%', '20%'],
     ['2 0 \\% \\cdot 5 0', '20%*50'],
 ]) { const r = latexToExpr(l); ok('ciche błędy zapisu: ' + l, r.expr === e && !r.uncertain, r); }

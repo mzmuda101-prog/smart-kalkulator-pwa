@@ -22,6 +22,36 @@ function rect(img, x0, y0, rw, rh, v = 0) {
 }
 const px = (img, x, y) => img.data[(y * img.width + x) * 4];
 
+
+/** Kartka w kratkę jak w zgłoszeniach 2026-12-12: szaro-fioletowe kreski 3 px co 40 px, lekki przechył, blade przerwy,
+ * dwie linijki „tuszu” między kreskami. */
+function gridPage() {
+    const w = 640, h = 400, im = { data: new Uint8ClampedArray(w * h * 4).fill(255), width: w, height: h };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const gy = (y + Math.floor(x / 120)) % 40, gx = (x + Math.floor(y / 150)) % 40;
+        if ((gy < 3 && x % 97 > 5) || (gx < 3 && y % 89 > 6)) { const i = (y * w + x) * 4; im.data[i] = 166 + (x % 5); im.data[i + 1] = 156; im.data[i + 2] = 182; }
+    }
+    const ink = (x0, y0, bw, bh) => { for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) { const i = (y * w + x) * 4; im.data[i] = 20; im.data[i + 1] = 25; im.data[i + 2] = 90; } };
+    for (let x = 90; x < 520; x += 34) ink(x, 92, 22, 46); // linijka 1
+    for (let x = 90; x < 470; x += 34) ink(x, 252, 22, 46); // linijka 2
+    return im;
+}
+
+// kratka w dowolnym kolorze (maska tuszu): szaro-fioletowa kratka sklejała linijki w jedną ramkę (zgłoszenia 2026-12-12)
+{
+    const g = whitenBackground(gridPage());
+    const c = lineCandidates(g, 0.28);
+    ok('szara kratka: lineCandidates rozdziela 2 linijki', c.length === 2, c.length);
+    const f = findFormulaAt(g, 300, 270);
+    ok('szara kratka: stuknięcie bierze jedną linijkę, nie stronę', !!f && f.y > 200 && f.h < 90, f);
+    // bez kratki jasna, cienka kreska ułamka (rozmyte zdjęcie ekranu, klatka 47) zostaje i łączy licznik z mianownikiem
+    const fr = { data: new Uint8ClampedArray(500 * 200 * 4).fill(255), width: 500, height: 200 };
+    const box = (x0, y0, bw, bh, v) => { for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) { const i = (y * 500 + x) * 4; fr.data[i] = fr.data[i + 1] = fr.data[i + 2] = v; } };
+    box(230, 40, 30, 45, 10); box(60, 98, 400, 2, 170); for (let x = 70; x < 450; x += 40) box(x, 110, 26, 45, 10);
+    const ff = findFormulaAt(fr, 245, 60);
+    ok('bez kratki: jasna kreska ułamka łączy licznik z mianownikiem', !!ff && ff.y <= 40 && ff.y + ff.h >= 150, ff);
+}
+
 // trimEdgeBlobs
 {
     const im = blank(100, 40); rect(im, 20, 0, 10, 5); rect(im, 60, 15, 10, 10);

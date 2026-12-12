@@ -122,6 +122,9 @@
         // kilka wierszy (\\\\) zostaje odrzucone niżej jako układ
         const arr = /^\s*\\begin\s*\{\s*array\s*\}\s*\{[^{}]*\}([\s\S]*)\\end\s*\{\s*array\s*\}([\s.,]*)$/.exec(latex);
         if (arr && !arr[1].includes('\\\\')) latex = arr[1] + arr[2];
+        // „div” z samych liter (też „:div”) to \\div bez ukośnika (zgłoszenia 2026-12-12: „3 6 :div ( 4 + 2 )”); inaczej po
+        // zamianie „:” na dzielenie zostawało ciche „36/d i v(4+2)”
+        latex = latex.replace(/(^|[^\\a-zA-Z]):?\s*div(?![a-zA-Z])/g, '$1 \\div ');
         let head = stripLabelPrefix(latex)
             // zniekształcona etykieta „(f)” przed głową granicy: „\\ mathrm (( operatorname) ) \\ \\operatorname*{l i m}_{n \\to …”
             // (ramka z etykietą, 2026-11-30) — przedrostek bez cyfr i bez struktury (frac, sqrt, left) przed lim_{zmienna \\to} znika
@@ -181,7 +184,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false;
+        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -307,6 +310,10 @@
             if (/^\\[a-zA-Z]+$/.test(x) && FUNCS.has(x.slice(1))) return func(x.slice(1));
             if (x === '\\begin' || x === '\\end') fail('nieobsługiwane ' + x); // tablice, układy — to nie jeden znak
             if (x.startsWith('\\')) { unsure = true; return ' ? '; }
+            // polska szkoła: „36 : 4” to dzielenie (zgłoszenia 2026-12-12: oba modele czytają „:”, tłumacz odrzucał cały odczyt);
+            // zawsze „do sprawdzenia”: model czyta też kropkę mnożenia jako „:” (pomiar hme_200: „53·1” → „53:1”).
+            // Inne użycia (f: R→R, {x : …}) i tak odpadają na strzałce albo klamrze
+            if (x === ':') { colonDiv = true; return '/'; }
             if (x === '[' ) return '(';
             if (x === ']') return ')';
             if (/^[a-zA-Z]$/.test(x)) return subscript(x);
@@ -426,7 +433,7 @@
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
-            if (chainLim || paramLim) return { expr: s, uncertain: true, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
