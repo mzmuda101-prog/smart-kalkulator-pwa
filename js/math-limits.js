@@ -227,7 +227,8 @@
         return isFinite(n) && (!fr || Number(fr[2])) ? { at: n, side: side, src: t.replace(',', '.') } : null;
     }
     function detect(raw) {
-        var s = normalize(raw);
+        var s = normalize(raw), cont = detectCont(raw);
+        if (cont) return cont;
         if (!s || s.length > K.MAX_INPUT || !/^(?:oblicz\s+)?(?:lim|granic)/.test(s)) return null;
         var m = HEAD_RE.exec(s), body, v, tg, side;
         if (m) { v = m[1]; tg = m[2]; side = m[3] || m[4]; body = m[5]; }
@@ -2497,6 +2498,7 @@
     // Poprawne zawsze: granica funkcji F(t) przy t → ∞ daje tę samą granicę F(g(n)), gdy g(n) → ∞.
     var _substDepth = 0;
     function run(d) {
+        if (d.cont) return continuity(d);
         try { return runOld(d); }
         catch (err) {
             if (!(err instanceof NotSupported || err instanceof RangeError) || _substDepth) throw err;
@@ -2886,6 +2888,186 @@
     // [EN] nazwy sposobów do przełącznika w krokach (pierwszy ruch silnika)
     var METHOD = { factorCancel: 'Rozkład na czynniki', conjugate: 'Sprzężenie', knownLimits: 'Znana granica', commonDenominator: 'Wspólny mianownik',
         eLimit: 'Dorabianie jedynki', eShortcut: 'Wzór skrócony', dominantPower: 'Najwyższa potęga', lHospital: "de l'Hospital" };
+
+    // ── D4a: ciągłość w punkcie — jeden wzór albo funkcja klamrowa (kawałki z warunkami), też z parametrem ──
+    // [EN] f ciągła w a ⇔ lim(x→a⁻) f = lim(x→a⁺) f = f(a). Granice liczy ten sam silnik granic (wszystkie sposoby),
+    //      kawałek dla każdej strony wybiera warunek; czytnik kawałków (parsePieces) jest wspólny dla przyszłej klamry
+    var PT = '(-?\\d+(?:[.,]\\d+|\\/\\d+)?)', AT_PT = '\\s+(?:w\\s+punkcie|w|at|dla)\\s+(?:x\\s*=\\s*)?' + PT + '\\s*\\??$';
+    var CONT_RES = [
+        new RegExp('^(?:zbadaj\\s+)?(?:ciaglosc|continuity)(?:\\s+(?:funkcji|of))?\\s+(.+?)' + AT_PT),
+        new RegExp('^czy\\s+(?:funkcja\\s+)?(.+?)\\s+jest\\s+ciagla' + AT_PT),
+        new RegExp('^(?:dla\\s+jakiego|dla\\s+jakich|wyznacz)\\s+[a-z]\\s*,?\\s*(?:(?:aby|by|zeby)\\s+)?(?:funkcja\\s+)?(.+?)\\s+(?:jest|byla)\\s+ciagla' + AT_PT)
+    ];
+    function detectCont(raw) {
+        var s = normalize(raw), m = null;
+        if (!s || s.length > K.MAX_INPUT || !/ciagl|continu/.test(s)) return null;
+        for (var i = 0; i < CONT_RES.length && !m; i++) m = CONT_RES[i].exec(s);
+        if (!m) return null;
+        var pieces = parsePieces(m[1].replace(/^f\s*\(\s*x\s*\)\s*=\s*/, '')), target = targetOf(m[2], null);
+        return pieces && target ? { cont: true, pieces: pieces, target: target, raw: raw } : null;
+    }
+    function ptNum(s) { var f = /^(-?\d+)\/(\d+)$/.exec(s); return f ? Number(f[1]) / Number(f[2]) : Number(s.replace(',', '.')); }
+    function ptText(s) { return s.replace(/^-/, '−').replace('.', ','); }
+    // [EN] „x < 1”, „x ≥ 1”, „0 < x ≤ 2”, „x ≠ 1”, „x = 1”, „pozostałych x” → lista {op, c} (x op c) albo 'else'
+    function parseCond(c) {
+        var N = '(-?\\d+(?:[.,]\\d+)?(?:\\/\\d+)?)', FLIP = { '<': '>', '≤': '≥', '>': '<', '≥': '≤', '=': '=', '≠': '≠' }, m;
+        if (/^(?:pozostalych|innych|reszty)(?:\s+x)?$/.test(c.trim())) return 'else';
+        c = c.replace(/<=|=</g, '≤').replace(/>=|=>/g, '≥').replace(/!=|<>|=\//g, '≠').replace(/\s+/g, '');
+        if ((m = new RegExp('^x([<≤>≥=≠])' + N + '$').exec(c))) return [{ op: m[1], c: m[2] }];
+        if ((m = new RegExp('^' + N + '([<≤>≥=≠])x$').exec(c))) return [{ op: FLIP[m[2]], c: m[1] }];
+        if ((m = new RegExp('^' + N + '([<≤])x([<≤])' + N + '$').exec(c)) || (m = new RegExp('^' + N + '([>≥])x([>≥])' + N + '$').exec(c)))
+            return [{ op: FLIP[m[2]], c: m[1] }, { op: m[3], c: m[4] }];
+        return null;
+    }
+    function condHolds(cs, x) {
+        return cs.every(function (p) {
+            var c = ptNum(p.c);
+            return p.op === '<' ? x < c : p.op === '≤' ? x <= c : p.op === '>' ? x > c : p.op === '≥' ? x >= c : p.op === '=' ? x === c : x !== c;
+        });
+    }
+    function condText(cs) {
+        if (cs.length === 2 && cs[0].op === '>' || cs.length === 2 && cs[0].op === '≥') // [EN] 0 < x ≤ 2 tak, jak na kartce
+            return ptText(cs[0].c) + ' ' + (cs[0].op === '>' ? '<' : '≤') + ' x ' + cs[1].op + ' ' + ptText(cs[1].c);
+        return cs.map(function (p) { return 'x ' + p.op + ' ' + ptText(p.c); }).join(', ');
+    }
+    /** @returns {{src: string, cond: any}[] | null} kawałki funkcji; jeden wzór bez warunku = [{src, cond: null}] */
+    function parsePieces(body) {
+        var parts = body.split(/\s*;\s*|,\s+(?=[^,;]*\s(?:dla|gdy)\s)/).filter(Boolean), out = [];
+        for (var i = 0; i < parts.length; i++) {
+            var m = /^(.+?)\s*,?\s+(?:dla|gdy|when|for|if)\s+(.+)$/.exec(parts[i].trim());
+            if (!m) { if (parts.length === 1) return [{ src: parts[0].trim(), cond: null }]; return null; }
+            var cond = parseCond(m[2]);
+            if (!cond) return null;
+            out.push({ src: m[1].trim(), cond: cond });
+        }
+        return out.length ? out : null;
+    }
+    function pieceAt(P, x) { // [EN] kawałek, którego warunek obejmuje x; dwa naraz = źle zadana funkcja
+        var hit = P.filter(function (p) { return !p.cond || (p.cond !== 'else' && condHolds(p.cond, x)); });
+        if (!hit.length) hit = P.filter(function (p) { return p.cond === 'else'; });
+        if (hit.length > 1) throw new NotSupported();
+        return hit[0] || null;
+    }
+    function varsOfAst(n, out) {
+        if (n && typeof n === 'object') { if (n.k === 'var' && out.indexOf(n.v) < 0) out.push(n.v); varsOfAst(n.a, out); varsOfAst(n.b, out); }
+        return out;
+    }
+    // [EN] wartość kawałka w punkcie: łańcuch podstawienia (jak w granicy) albo powód, czemu jej nie ma
+    function plugPoint(p, t) {
+        var v = 'x', e = C.fromAst(p.ast), num = C.numberOf(pointExpr(t)), first = '';
+        try { first = astText(plugVar(K.parse(p.src), v, num, 'root')); } catch (x) { /* [EN] bez zapisu podstawienia */ }
+        var env0 = {}, zeroDen = false, bad = false, at = null;
+        env0[v] = decAt(t);
+        if (!p.params.length) e.forEach(function (term) {
+            term.fs.forEach(function (f) {
+                var r0 = valueAt(function () { return evalDec(C.atomExpr(f.b), env0); }, null);
+                if (!r0) bad = true; else if (f.e.n < 0n && r0.abs().lt(1e-12)) zeroDen = true;
+            });
+        });
+        try { if (!bad && !zeroDen) at = fold(substitute(e, v, pointExpr(t))); } catch (x) { at = null; }
+        if (at && !p.params.length && !isFinite(numVal(at))) at = null;
+        if (!at) return { dne: true, first: first, why: zeroDen ? 'w mianowniku wychodzi 0' : 'punkt jest poza dziedziną wzoru' };
+        return { at: at, chain: plugSteps(e, v, t, at, astText(p.ast)), text: C.show(at), value: p.params.length ? NaN : numVal(at) };
+    }
+    function sideTarget(t, side) { return { at: t.at, src: t.src, side: side }; }
+    function sideName(side) { return side < 0 ? 'z lewej' : side > 0 ? 'z prawej' : ''; }
+    // [EN] granica kawałka silnikiem granic; kroki trafiają do ciągłości z nagłówkiem „lim f(x) = lim (wzór)”
+    function pieceLimit(p, t, side, steps) {
+        var tt = sideTarget(t, side), head = limHead('x', tt) + 'f(x)', res;
+        if (p.params.length) { // [EN] z parametrem: tylko kawałek ciągły w punkcie (bramka liczbowa dla kilku wartości parametru)
+            var pl = plugPoint(p, t);
+            if (pl.dne || !paramContinuous(p, tt, pl.at)) throw new NotSupported();
+            steps.push({ label: 'Granica ' + (side ? sideName(side) : 'w x = ' + targetText(sideTarget(t, 0))), math: head + ' = ' + limHead('x', tt) + astText(p.ast, 2) + ' = ' + pl.chain.join(' = '), formula: { id: 'granica-ciaglosc' } });
+            return { text: pl.text, value: NaN, at: pl.at };
+        }
+        var raw = 'lim x→' + (t.src != null ? t.src : t.at) + (side > 0 ? '+' : side < 0 ? '-' : '') + ' ' + p.src;
+        res = run({ src: p.src, v: 'x', target: tt, raw: raw });
+        var inner = res && res.explain && res.explain.steps;
+        if (!inner || !inner.length) throw new NotSupported();
+        var label = 'Granica ' + (side ? sideName(side) : 'w x = ' + targetText(sideTarget(t, 0)));
+        var sub = inner.filter(function (s) { return s.label !== 'Wynik'; });
+        if (sub.length === 1) { // [EN] granica stałej: od razu wynik
+            steps.push({ label: label, math: head + ' = ' + sub[0].math.split('\n')[0] + ' = ' + res.text, formula: { id: 'granica-ciaglosc' } });
+        } else if (sub.length === 2 && /^Podstawiamy x = /.test(sub[1].label)) { // [EN] zwykłe podstawienie: jedna linia łańcucha
+            steps.push(Object.assign({}, sub[1], { label: label, math: head + ' = ' + sub[1].math, final: false, formula: sub[1].formula || { id: 'granica-ciaglosc' } }));
+        } else {
+            sub.forEach(function (s, i) {
+                var st = Object.assign({}, s, { final: false });
+                if (i === 0) { st.label = label; st.math = head + ' = ' + s.math; if (!st.formula) st.formula = { id: side ? 'granica-jednostronna' : 'granica-ciaglosc' }; }
+                steps.push(st);
+            });
+            steps.push({ label: 'Granica ' + sideName(side) + (side ? ' wynosi ' : 'wynosi ') + res.text, math: head + ' = ' + res.text, formula: { id: side ? 'granica-jednostronna' : 'ciaglosc-w-punkcie' } });
+        }
+        return { text: res.text, value: res.value };
+    }
+    function paramContinuous(p, tt, at) { // [EN] lim kawałka (parametr = liczba) = wartość podstawienia dla 3 wartości parametru
+        return [7318n, -12913n, 21370n].every(function (base) { // [EN] parametr podstawiony w drzewie (w tekście „ax” to jedno słowo)
+            var denv = {}, nums = {};
+            p.params.forEach(function (q, i) { nums[q] = K.R(base + 1093n * BigInt(i), 10000n); denv[q] = rat(nums[q]); });
+            var put = function (n) {
+                if (!n || typeof n !== 'object' || !n.k) return n;
+                if (n.k === 'var' && nums[n.v]) return { k: 'num', v: nums[n.v], lp: true };
+                var o = Object.assign({}, n); if (n.a) o.a = put(n.a); if (n.b) o.b = put(n.b); return o;
+            };
+            var val = valueAt(function () { return evalDec(at, denv); }, null), chk;
+            try { chk = numericLimitAst(put(p.ast), 'x', tt); } catch (x) { return false; }
+            return !!val && !!chk && chk.kind === 'num' && Math.abs(val.toNumber() - chk.value) <= Math.max(1e-9, 10 * (chk.err || 0)) * (1 + Math.abs(chk.value));
+        });
+    }
+    function sameVal(a, b) { return a != null && b != null && (a === b || isFinite(a) && isFinite(b) && Math.abs(a - b) <= 1e-9 * (1 + Math.abs(a))); }
+    function continuity(d) {
+        var t = sideTarget(d.target, 0), aT = targetText(t), x0 = ptNum(String(t.src)), h = 1e-7 * (1 + Math.abs(x0));
+        var P = d.pieces.map(function (p) { var ast = K.parse(p.src); return Object.assign({}, p, { ast: ast, params: varsOfAst(ast, []).filter(function (q) { return q !== 'x'; }) }); });
+        var params = P.reduce(function (acc, p) { p.params.forEach(function (q) { if (acc.indexOf(q) < 0) acc.push(q); }); return acc; }, []);
+        if (params.length > 1) throw new NotSupported(); // shortcut: jeden parametr; dwa (a i b) to układ dwóch warunków — gdy przyjdzie w zadaniach
+        var L = pieceAt(P, x0 - h), Rp = pieceAt(P, x0 + h), F = pieceAt(P, x0), single = P.length === 1 && !P[0].cond;
+        if (!L || !Rp) throw new NotSupported(); // shortcut: punkt na brzegu dziedziny (√x w 0) — ciągłość jednostronna później
+        var fx = 'f(' + aT + ')', limL = limHead('x', sideTarget(t, -1)) + 'f(x)', limR = limHead('x', sideTarget(t, 1)) + 'f(x)';
+        var steps = [{ label: 'Funkcja', math: single ? 'f(x) = ' + astText(P[0].ast) : P.map(function (p) { return 'f(x) = ' + astText(p.ast) + ' dla ' + (p.cond === 'else' ? 'pozostałych x' : condText(p.cond)); }).join('\n') }];
+        steps.push({ label: 'Warunek ciągłości w x = ' + aT, math: limL + ' = ' + limR + ' = ' + fx, formula: { id: 'ciaglosc-w-punkcie' } });
+        // [EN] f(a)
+        var Fv = F ? plugPoint(F, t) : null, why = F ? '' : ' (żaden wzór nie obejmuje x = ' + aT + ')';
+        if (Fv && !Fv.dne) steps.push({ label: 'Liczę ' + fx + (single ? '' : ' ze wzoru dla ' + (F.cond === 'else' ? 'pozostałych x' : condText(F.cond))), math: fx + ' = ' + Fv.chain.join(' = '), formula: { id: 'ciaglosc-w-punkcie' } });
+        else steps.push({ label: fx + ' nie istnieje', math: (Fv && Fv.first ? fx + ' = ' + Fv.first + '\n' + Fv.why : fx + why).trim(), formula: { id: 'ciaglosc-w-punkcie' } });
+        // [EN] granice: jeden wzór po obu stronach → zwykła granica; różne kawałki → jednostronne
+        var GL, GR;
+        if (L === Rp) {
+            var mark = steps.length;
+            try { GL = GR = pieceLimit(L, t, 0, steps); } catch (err) { if (!(err instanceof NotSupported) || params.length) throw err; GL = null; }
+            if (!GL || GL.value == null && !params.length) { steps.length = mark; GL = pieceLimit(L, t, -1, steps); GR = pieceLimit(L, t, 1, steps); } // [EN] granica nie istnieje (albo silnik nie umie obu stron naraz) → osobno strony
+        } else { GL = pieceLimit(L, t, -1, steps); GR = pieceLimit(Rp, t, 1, steps); }
+        if (params.length) return continuityParam(params[0], GL, GR, Fv && !Fv.dne ? Fv : null, steps, { limL: limL, limR: limR, lim: limHead('x', t) + 'f(x)', fx: fx, aT: aT, same: L === Rp });
+        var two = GL === GR, Lval = GL.value, Rval = GR.value, fin = function (v) { return v != null && isFinite(v); };
+        var YES = 'Funkcja jest ciągła w x = ' + aT, NO = 'Funkcja nie jest ciągła w x = ' + aT, kind, ok = false;
+        if (fin(Lval) && sameVal(Lval, Rval)) {
+            ok = !!Fv && !Fv.dne && sameVal(Fv.value, Lval);
+            var lims = two ? limHead('x', t) + 'f(x) = ' + GL.text : limL + ' = ' + limR + ' = ' + GL.text;
+            steps.push(ok ? { label: 'Granica i wartość są równe', math: lims + ' = ' + fx, formula: { id: 'ciaglosc-w-punkcie' } }
+                : { label: Fv && !Fv.dne ? 'Granica jest różna od ' + fx : 'Granica istnieje, ale ' + fx + ' nie istnieje', math: lims + (Fv && !Fv.dne ? ' ≠ ' + Fv.text + ' = ' + fx : ''), formula: { id: 'ciaglosc-w-punkcie' } });
+            kind = 'nieciągłość usuwalna';
+        } else if (fin(Lval) && fin(Rval)) {
+            steps.push({ label: 'Granice jednostronne są różne', math: limL + ' = ' + GL.text + ' ≠ ' + GR.text + ' = ' + limR, formula: { id: 'granica-jednostronna' } });
+            kind = 'nieciągłość pierwszego rodzaju (skok)';
+        } else {
+            steps.push({ label: 'Granica nie jest liczbą', math: two ? limHead('x', t) + 'f(x) = ' + GL.text : limL + ' = ' + GL.text + ',  ' + limR + ' = ' + GR.text, formula: { id: 'granica-jednostronna' } });
+            kind = 'nieciągłość drugiego rodzaju';
+        }
+        steps.push({ label: 'Odpowiedź', math: ok ? YES : NO + '\n' + kind });
+        return K.done('Ciągłość', ok ? YES : NO, null, steps);
+    }
+    // [EN] parametr: granice i f(a) to wyrażenia z parametrem; dwie różne wartości przyrównujemy i rozwiązujemy silnikiem równań
+    function continuityParam(q, GL, GR, Fv, steps, o) {
+        var vals = [GL, GR].concat(Fv ? [Fv] : []).map(function (g) { return g.text; }).filter(function (s, i, all) { return all.indexOf(s) === i; });
+        if (!Fv || vals.length !== 2) throw new NotSupported(); // shortcut: trzy różne wartości (dwa równania) albo brak f(a) — dopisać, gdy pojawi się w zadaniach
+        var eqText = vals[0] + ' = ' + vals[1], sol = STEPS.run('rozwiąż ' + plainEq(vals[0]) + ' = ' + plainEq(vals[1]));
+        if (!sol || !sol.explain || !/=|brak|sprzeczn/i.test(String(sol.text))) throw new NotSupported();
+        steps.push({ label: 'Przyrównuję granicę i wartość', math: (o.same ? o.lim : o.limL + ' = ' + o.limR) + ' = ' + o.fx + '\n' + eqText, formula: { id: 'ciaglosc-w-punkcie' } });
+        sol.explain.steps.slice(1).forEach(function (s) { if (s.label !== 'Odpowiedź') steps.push(Object.assign({}, s, { final: false })); });
+        var none = !/=/.test(String(sol.text)) || new RegExp('^' + q + '\\s*∈\\s*∅').test(String(sol.text));
+        steps.push({ label: 'Odpowiedź', math: none ? 'Nie ma takiego ' + q + '\nfunkcja nie jest ciągła w x = ' + o.aT : sol.text + '\nwtedy funkcja jest ciągła w x = ' + o.aT });
+        return K.done('Ciągłość', none ? 'Nie ma takiego ' + q : sol.text, null, steps);
+    }
+    function plainEq(s) { return s.replace(/−/g, '-').replace(/·/g, '*').replace(/²/g, '^2').replace(/³/g, '^3'); }
 
     var API = {
         detect: detect, run: run, numericLimit: numericLimit, numericLimitAst: numericLimitAst, _evalDec: evalDec,

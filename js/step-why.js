@@ -244,6 +244,19 @@
         [/^Granice jednostronne są równe$/, 'Z obu stron wychodzi to samo, więc to jest też zwykła granica.'],
         [/^Tuż z (lewej|prawej), np\. /, 'Wstawiamy liczbę bardzo blisko punktu, żeby zobaczyć znak mianownika: od niego zależy, czy wyjdzie +∞, czy −∞.'],
         [/^Granice jednostronne są różne$/, 'Z lewej strony wychodzi co innego niż z prawej, więc jednej granicy nie ma.'],
+        // ── ciągłość w punkcie (D4a) ──
+        [/^Warunek ciągłości w x = /, 'Zapisujemy, co trzeba sprawdzić: z lewej, z prawej i w samym punkcie musi wyjść to samo.'],
+        [/^Liczę f\(.+\) ze wzoru dla /, 'Warunek tego wzoru obejmuje sam punkt, więc to on daje wartość funkcji w tym punkcie.'],
+        [/^Liczę f\(/, 'Wstawiamy punkt do wzoru funkcji, żeby mieć wartość, z którą porównamy granice.'],
+        [/^f\(.+\) nie istnieje$/, (s) => /mianowniku/.test(s.math) ? 'Po wstawieniu punktu w mianowniku wychodzi 0, a przez 0 dzielić nie wolno.' : 'Punkt nie należy do dziedziny żadnego wzoru, więc funkcja nie ma tu wartości.'],
+        [/^Granica z (lewej|prawej)$/, (s) => 'Tuż ' + (/lewej/.test(s.label) ? 'na lewo' : 'na prawo') + ' od punktu działa ten wzór, więc granicę ' + (/lewej/.test(s.label) ? 'z lewej' : 'z prawej') + ' liczymy właśnie nim.'],
+        [/^Granica w x = /, 'Po obu stronach punktu działa ten sam wzór, więc wystarczy jedna zwykła granica.'],
+        [/^Granica (z lewej |z prawej )?wynosi /, 'Zapisujemy wynik granicy, żeby za chwilę porównać go z drugą stroną i z wartością.'],
+        [/^Granica i wartość są równe$/, 'Wszystkie trzy liczby wyszły takie same, więc warunek jest spełniony.'],
+        [/^Granica jest różna od f\(/, 'Granica jest, ale funkcja ma w punkcie inną wartość, więc wykres ma tu dziurę z kropką obok.'],
+        [/^Granica istnieje, ale f\(/, 'Granica jest liczbą, ale w samym punkcie funkcji nie ma, więc wykres ma tu dziurę.'],
+        [/^Granica nie jest liczbą$/, 'Funkcja ucieka do nieskończoności albo nie zbliża się do żadnej liczby, więc nie może być ciągła.'],
+        [/^Przyrównuję granicę i wartość$/, 'Ciągłość wymaga tej samej liczby z obu stron i w punkcie, więc różne wyrażenia przyrównujemy.'],
         [/^Usuwamy niewymierność z mianownika$/, 'Wynik zapisujemy bez pierwiastka w mianowniku, tak jak w szkole.'],
         // ── równania ──
         [/^Opuszczam nawiasy$/, (s) => /\)\(/.test(s.math) || /\)²/.test(s.math) ? 'Każdy wyraz jednego nawiasu mnożę przez każdy wyraz drugiego.'

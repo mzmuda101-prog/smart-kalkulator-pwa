@@ -100,7 +100,11 @@ const EXTRA = [// [EN] paczka B: wężyk
     'lim n→∞ (1+x/n)^n', 'lim n→∞ (1-a/n)^(2n)', 'lim t→0 (sin(x+t)-sin(x))/t', 'lim h→0 (cos(x+h)-cos(x))/h',
     'lim x→0 (sin(3x)-sin(x))/x', 'lim x→0 (cos(3x)-cos(x))/x^2', 'lim x→0 sin(x)*sin(2x)/x^2', 'lim x→0 cos(x)*sin(2x)/x',
     // [EN] D3c: pochodna z definicji (zapis f′(a) z wykładu), wymnażanie z parametrem
-    "f(x)=√x, f'(4)", "f'(4) dla f(x)=√x", 'pochodna z definicji x^2', 'pochodna z definicji sin(x)', 'pochodna x^3 w punkcie 2', 'lim h→0 ((x+h)^3-x^3)/h'];
+    "f(x)=√x, f'(4)", "f'(4) dla f(x)=√x", 'pochodna z definicji x^2', 'pochodna z definicji sin(x)', 'pochodna x^3 w punkcie 2', 'lim h→0 ((x+h)^3-x^3)/h',
+    // [EN] D4a: ciągłość w punkcie — jeden wzór, funkcja z kilku wzorów, parametr
+    'ciągłość (x^2-1)/(x-1) w punkcie 1', 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', 'czy funkcja x^2 dla x<1, 3x dla x>=1 jest ciągła w x=1',
+    'ciągłość (x^2-1)/(x-1) dla x≠1; 2 dla x=1 w punkcie 1', 'zbadaj ciągłość sin(x)/x dla x≠0; 1 dla x=0 w punkcie 0', 'ciągłość 1/x w 0',
+    'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1', 'ciągłość a^2*x dla x<1; 4 dla x>=1 w 1'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

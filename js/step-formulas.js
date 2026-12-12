@@ -1294,6 +1294,19 @@
                 'Skąd nazwa: granica „jednostronna”, bo $x$ zbliża się do $a$ tylko z jednej strony.',
             ],
         },
+        'ciaglosc-w-punkcie': {
+            name: 'Ciągłość funkcji w punkcie',
+            tex: '\\lim_{x\\to a^{-}}f(x)=\\lim_{x\\to a^{+}}f(x)=f(a)',
+            why: 'Funkcja jest ciągła w punkcie $a$, gdy jej wykres przechodzi przez ten punkt bez przerwy. Obie granice jednostronne muszą istnieć, być równe i równać się wartości $f(a)$.',
+            level: 'Liceum (rozszerzenie) i studia: granice i ciągłość funkcji',
+            more: [
+                'Przykład: $f(x)=\\frac{x^{2}-1}{x-1}$ w $x=1$. Granica wynosi 2, ale $f(1)$ nie istnieje (w mianowniku 0), więc funkcja nie jest ciągła. To nieciągłość usuwalna: wystarczy dopisać $f(1)=2$.',
+                'Funkcja z kilku wzorów: granicę z lewej liczymy wzorem dla $x<a$, granicę z prawej wzorem dla $x>a$, a $f(a)$ wzorem, którego warunek obejmuje $a$.',
+                'Rodzaje nieciągłości: usuwalna (granica jest, ale różna od $f(a)$ albo $f(a)$ nie ma), pierwszego rodzaju, czyli skok (granice jednostronne są liczbami, ale różnymi), drugiego rodzaju (któraś granica jednostronna jest nieskończona albo nie istnieje).',
+                'Z parametrem: przyrównujemy granice i $f(a)$, a z równania wyliczamy parametr.',
+                'Skąd nazwa: „ciągła”, bo wykres w tym punkcie da się narysować jednym ciągiem, bez odrywania ołówka.',
+            ],
+        },
         'granica-sumy': {
             name: 'Granica sumy i różnicy',
             tex: '\\lim\\left(f\\pm g\\right)=\\lim f\\pm\\lim g',
@@ -1793,6 +1806,7 @@
         'granica-ciaglosc': ['granice', 'lr', ['podstawianie liczby', 'granica funkcji ciągłej', 'wstawiamy liczbę', 'granica w punkcie', 'ciągłość'], 'lim x→2 (x^2+1)/(x+1)', '5/3', ['nieoznaczone', 'skracanie-czynnika-w-granicy', 'ciaglosc-logarytmu']],
         'skracanie-czynnika-w-granicy': ['granice', 'lr', ['skracanie w granicy', 'zero przez zero', 'wspólny czynnik', 'x różne od a'], 'lim x→4 (x^2-6x+8)/(3x^2-10x-8)', '1/7', ['nieoznaczone', 'granica-ciaglosc', 'skladanie-rozkladu', 'wylaczanie-przed-nawias']],
         'granica-jednostronna': ['granice', 'lr', ['granica jednostronna', 'z prawej', 'z lewej', 'zero plus', 'jeden przez zero'], 'lim x→0+ 1/x', '+∞', ['nieoznaczone', 'granice-podstawowe']],
+        'ciaglosc-w-punkcie': ['granice', 'lr', ['ciągłość', 'funkcja ciągła', 'nieciągłość', 'funkcja z kilku wzorów', 'klamra', 'parametr'], 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', 'Funkcja jest ciągła w x = 1', ['granica-jednostronna', 'granica-ciaglosc', 'skracanie-czynnika-w-granicy']],
         'granica-sumy': ['granice', 'lr', ['granica sumy', 'granica różnicy', 'suma granic', 'rozbijanie na części'], 'lim n→∞ (sqrt(n^2+9n)-2sqrt(n^2+1)+sqrt(n^2+5n))', '7', ['sprzezenie', 'nieoznaczone', 'granice-podstawowe']],
         'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'granica-ilorazu', 'e', 'granice-podstawowe']],
         'ulamek-dziesietny': ['wyrazenia', 'lp', ['ułamek dziesiętny', 'zamiana na ułamek zwykły', 'procent na ułamek'], 'lim n→∞ 1000000(1+0.06/n)^n', '1000000e^(3/50)', ['skracanie-ulamka', 'e']],
@@ -1902,6 +1916,11 @@
             prościej: 'Dla bardzo małego $u$ potęga $e^{u}$ jest prawie równa $1+u$, więc $e^{u}-1$ to prawie $u$, a iloraz dąży do 1.',
             kiedyWolno: 'Gdy w wykładniku i w mianowniku stoi to samo $u$, a ono dąży do 0.',
             pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        'ciaglosc-w-punkcie': {
+            prościej: 'Sprawdzamy trzy liczby: do czego zbliża się funkcja z lewej, do czego z prawej i ile wynosi w samym punkcie. Gdy wszystkie trzy są równe, wykres nie ma w tym miejscu dziury ani skoku.',
+            kiedyWolno: 'Zawsze: to definicja ciągłości w punkcie. Wystarczy, że jedna z trzech liczb nie istnieje albo jest inna, i funkcja nie jest ciągła.',
+            pytania: [['Czemu liczymy granice z dwóch stron?', 'Gdy funkcja ma różne wzory po obu stronach punktu, z lewej działa jeden wzór, a z prawej drugi. Każda strona może zmierzać do czegoś innego.']],
         },
         'granica-jednostronna': {
             prościej: 'Patrzymy osobno na liczby trochę mniejsze i trochę większe od punktu. Gdy mianownik jest bliski 0, jego znak decyduje, czy ułamek ucieka do $+\\infty$, czy do $-\\infty$.',

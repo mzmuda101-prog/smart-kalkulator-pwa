@@ -145,6 +145,7 @@
         'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', 'lim n→∞ (n/(n+3))^(2n)', 'lim x→-∞ x/sqrt(3x^2+5)',
         'lim x→0+ 1/x', 'granica sin(3x)/x przy x → 0', 'uprość √8',
         'lim x→0+ x^x', 'lim x→0+ x*ln(x)', 'lim x→∞ x*e^(-x)', 'lim x→∞ x*sin(1/x)', 'lim n→∞ (1+x/n)^n', 'lim t→0 (sin(x+t)-sin(x))/t', "f(x)=√x, f'(4)", 'pochodna z definicji x^2', 'pochodna x^x', 'pochodna sinh(x)',
+        'ciągłość (x^2-1)/(x-1) w punkcie 1', 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', 'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1',
         'całka e^x*sin(x)', 'pole między x^2 i x', 'pole pod x^2 od 0 do 1', 'całka cosh(x)'
     ];
 

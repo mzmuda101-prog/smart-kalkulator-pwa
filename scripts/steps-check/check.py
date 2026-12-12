@@ -110,6 +110,8 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = t.replace("{:}", r"\div ")  # „:” w środku to dzielenie (3/5 : 9/10)
     if not t or r"\text" in t:
         raise Skip("słowa")
+    if re.search(r"(?<![a-zA-Z\\])f\s*(?:\\left)?\(", t) and str(var) != "f":
+        raise Skip("f(a)")  # wartość funkcji w punkcie, nie iloczyn f·(…): f(0) czytane jako f·0 = 0 dawało fałsz
     def periodic(m):  # 0{,}1(6) → (16 − 1)/90: ułamek okresowy (okres w nawiasie to nie mnożenie)
         i, a, p = m.group(1), m.group(2), m.group(3)
         return "(%d/%d)" % (int(i + a + p) - int(i + a), 10 ** (len(a) + len(p)) - 10 ** len(a))

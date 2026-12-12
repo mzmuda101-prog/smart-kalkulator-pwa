@@ -251,6 +251,7 @@
                     { syntax: 'granica jednostronna', syntaxAlt: ['x→0+', 'x do 0 z lewej'], command: 'lim x→0+ 1/x', yields: '+∞', description: 'bez znaku: „granica nie istnieje”, gdy strony różne' },
                     { syntax: 'granica [0 · ∞] i [0⁰]', syntaxAlt: ['x · ln x', 'x^x', 'x · e^(−x)'], command: 'lim x→0+ x^x', yields: '1', description: 'iloczyn na ułamek, potęga przez e, de l\'Hospital' },
                     { syntax: 'podstawienie t = 1/x', syntaxAlt: ['x · sin(1/x)', 'x² · (1 − cos(1/x))'], command: 'lim x→∞ x*sin(1/x)', yields: '1', description: 'x → ∞ zamienia się w t → 0⁺ i znaną granicę sin t/t' },
+                    { syntax: 'ciągłość w punkcie', syntaxAlt: ['czy funkcja … jest ciągła w x = 1', 'kilka wzorów: … dla x<1; … dla x≥1'], command: 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', yields: 'Funkcja jest ciągła w x = 1', description: 'granice z lewej i z prawej oraz f(a); rodzaj nieciągłości; też dla jakiego a funkcja … jest ciągła' },
                     { syntax: 'granica z parametrem', syntaxAlt: ['(1 + x/n)^n', '(sin(x + t) − sin x)/t'], command: 'lim n→∞ (1+x/n)^n', yields: 'e^x', description: 'inna litera to stała; sin α − sin β na iloczyn i znana granica' },
                     { syntax: 'uprość pierwiastek', syntaxAlt: ['∛ ∜', 'cbrt(…)'], command: 'uprość √8', yields: '2√2', description: 'też 1/(√3 − 1) → (√3 + 1)/2' },
                 ],

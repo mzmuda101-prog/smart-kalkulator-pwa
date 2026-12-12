@@ -18468,6 +18468,11 @@
                 { expr: 'lim x→∞ x*sin(1/x)', value: 1, tol: 1e-12 },
                 { expr: 'lim x→∞ x^2*(1-cos(1/x))', value: 0.5, tol: 1e-12 }, // podstawienie, potem de l'Hospital dwa razy
                 { expr: 'lim x→0 sin(3x^2)/x^2', value: 3, tol: 1e-12 },
+                // etap D4a: ciągłość w punkcie (jeden wzór, kilka wzorów, parametr)
+                { expr: 'ciągłość (x^2-1)/(x-1) w punkcie 1', text: 'Funkcja nie jest ciągła w x = 1' }, // f(1) nie istnieje, granica 2
+                { expr: 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', text: 'Funkcja jest ciągła w x = 1' },
+                { expr: 'czy funkcja x^2 dla x<1, 3x dla x>=1 jest ciągła w x=1', text: 'Funkcja nie jest ciągła w x = 1' }, // skok 1 ≠ 3
+                { expr: 'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1', text: 'a = 0' },
                 { expr: 'całka e^x*sin(x) od 0 do pi', value: (Math.exp(Math.PI) + 1) / 2, tol: 1e-9 }, // całka cykliczna
                 { expr: 'uprość √8', value: 2 * Math.SQRT2, tol: 1e-9 },
                 // podręcznik: przykłady „Spróbuj” z liczbą w wyniku (js/step-formulas.js)
