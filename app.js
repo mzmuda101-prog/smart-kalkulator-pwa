@@ -18468,6 +18468,10 @@
                 { expr: 'lim x→∞ x*sin(1/x)', value: 1, tol: 1e-12 },
                 { expr: 'lim x→∞ x^2*(1-cos(1/x))', value: 0.5, tol: 1e-12 }, // podstawienie, potem de l'Hospital dwa razy
                 { expr: 'lim x→0 sin(3x^2)/x^2', value: 3, tol: 1e-12 },
+                // etap D4b: suma sinusów (cosinusów) na iloczyn w „uprość”; wcześniej „nie rozwiążę”
+                { expr: 'uprość sin(3x) - sin(x)', text: '2cos(2x) · sin(x)' },
+                { expr: 'uprość cos(x)+cos(3x)', text: '2cos(2x) · cos(x)' },
+                { expr: 'uprość cos(x)-cos(2x)', text: '2sin(3x/2) · sin(x/2)' }, // minus z kąta: sin(−x/2) = −sin(x/2)
                 // etap D4a: ciągłość w punkcie (jeden wzór, kilka wzorów, parametr)
                 { expr: 'ciągłość (x^2-1)/(x-1) w punkcie 1', text: 'Funkcja nie jest ciągła w x = 1' }, // f(1) nie istnieje, granica 2
                 { expr: 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', text: 'Funkcja jest ciągła w x = 1' },

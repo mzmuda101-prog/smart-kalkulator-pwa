@@ -126,7 +126,7 @@
         'rozwiąż 2sin(x) - 1 = 0', 'rozwiąż sin(x) = cos(x)', 'rozwiąż sin(2x) = sin(x)',
         'zbiór wartości x^2-4x+3', 'zbiór wartości 3sin(2x)+1', 'asymptoty (x^2+1)/(x-1)', 'ekstrema x^3-3x', 'monotoniczność x^3-3x', 'rozwiąż sqrt(3)*sin(x) = cos(x)', 'dziedzina tg(x)', 'dziedzina arcsin(2x-1)',
         'dziedzina sqrt(x-2)', 'dziedzina 1/(x^2-4)', 'parzystość x^3-x', 'f(g(x)) f(x)=x^2, g(x)=2x-1', 'funkcja odwrotna 2x+3', 'funkcja odwrotna 2^x', 'odwrotna ln(x)', 'zbiór wartości arcsin(x)', 'zbiór wartości 2arctg(x)+1', 'różnowartościowość x/(x^2+1)', 'czy funkcja x^3 jest różnowartościowa', 'uprość arcsin(x)+arccos(x)',
-        'okres sin(2x)', 'okres sin(2x)+cos(3x)', 'uprość sin(x)^2+cos(x)^2', 'uprość 1-cos(x)^2', 'uprość tg(x)*cos(x)', 'uprość sin(2x)/cos(x)',
+        'okres sin(2x)', 'okres sin(2x)+cos(3x)', 'uprość sin(x)^2+cos(x)^2', 'uprość 1-cos(x)^2', 'uprość tg(x)*cos(x)', 'uprość sin(2x)/cos(x)', 'uprość sin(3x) - sin(x)', 'uprość sin(5x)+sin(x)',
         // parytet z Raycast 2.12 (v1.04.85)
         '15% napiwku od 80 zł', '23% vat w 123 zł', '25% rabatu od 60 zł na 3 osoby', '15% mniej od 813',
         'ile dni do końca miesiąca', 'ile godzin do końca dnia', 'dni od marca', 'tydzień 44 2026',

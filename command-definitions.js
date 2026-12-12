@@ -217,6 +217,7 @@
                     { syntax: 'monotoniczność i ekstrema', syntaxAlt: 'extrema', command: 'ekstrema x^3-3x', yields: 'maksimum f(−1) = 2; minimum f(1) = −2', description: 'znak pochodnej wielomianu; też monotoniczność x^3-3x' },
                     { syntax: 'okres funkcji', syntaxAlt: 'period', command: 'okres sin(2x)+cos(3x)', yields: 'T = 2π', description: 'okres sin, cos, tg, ctg z ax + b; suma: NWW okresów' },
                     { syntax: 'uprość tożsamość trygonometryczną', syntaxAlt: 'simplify trig identity', command: 'uprość sin(2x)/cos(x)', yields: '2sin(x)', description: 'jedynka trygonometryczna, tg = sin/cos, sin 2x = 2 sin x cos x' },
+                    { syntax: 'suma sinusów na iloczyn', syntaxAlt: ['sin α ± sin β', 'cos α ± cos β'], command: 'uprość sin(3x) - sin(x)', yields: '2cos(2x) · sin(x)', description: 'wzór na sumę i różnicę; przy kącie 3× drugi sposób: sin 3x = 3sin x − 4sin³x' },
                     { syntax: 'równe sinusy (cosinusy)', syntaxAlt: 'sin a = sin b', command: 'rozwiąż sin(2x) = sin(x)', yields: 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', description: 'kąty równe albo dopełniające się do π; też cos(3x) = cos(x)' },
                     { syntax: 'kroki procent', syntaxAlt: 'percent steps', command: 'kroki 20% z 150', yields: '30', description: 'też kroki 150 + 20%, kroki ile procent 30 z 120' },
                     { syntax: 'nwd(a, b)', syntaxAlt: 'gcd(a, b)', command: 'nwd(12, 18)', yields: '6', description: 'przez rozkład na czynniki pierwsze; też nww(4, 6) = 12' },

@@ -1754,6 +1754,106 @@
         return done('Okres funkcji', 'T = ' + piText(T), toNum(T) * Math.PI, steps);
     }
 
+    // ── D4b: sin α ± sin β, cos α ± cos β na iloczyn (reguła „suma-na-iloczyn” wspólna z granicami: js/methods-limits.js);
+    //    drugi sposób, gdy jeden kąt to 3× drugi: wzór na kąt potrojony, wyłączenie przed nawias i zwinięcie do iloczynu ──
+    function sumToProductFn() { // [EN] leniwie: methods-limits ładuje się po math-steps (w Node require przy pierwszym użyciu)
+        var G = typeof window !== 'undefined' ? window : globalThis;
+        var m = G.MATM0_METHODS_LIMITS || (typeof require === 'function' ? require('./methods-limits.js') : null);
+        return m && m.sumToProduct;
+    }
+    function numN(v) { return { k: 'num', v: v }; }
+    function tidyN(n) { // [EN] −(x/4 + 1/2) → −x/4 − 1/2 przez silnik pochodnych (ten sam zapis co w granicach)
+        var c = _calculus && _calculus._core;
+        try { return c ? parseTokens(tokenize(c.show(c.fromAst(n)), { calculus: true })) : n; } catch (e) { return n; }
+    }
+    function mulN(a, b) { return { k: 'mul', a: a, b: b, implicit: true }; }
+    function coefN(c, n) { // [EN] c·n z minusem przed iloczynem: −2sin(x)
+        var a = c.n < 0n ? neg(c) : c, t = eq(a, ONE) ? n : mulN(numN(a), n);
+        return c.n < 0n ? { k: 'neg', a: t } : t;
+    }
+    function polyN(terms) { // [EN] [{c, n}] → c₁n₁ ± c₂n₂ …, wyrazy zerowe pominięte
+        var out = null;
+        terms.filter(function (t) { return !isZero(t.c); }).forEach(function (t) {
+            if (!out) { out = coefN(t.c, t.n); return; }
+            out = t.c.n < 0n ? { k: 'sub', a: out, b: coefN(neg(t.c), t.n) } : { k: 'add', a: out, b: coefN(t.c, t.n) };
+        });
+        return out;
+    }
+    function trigSumProduct(ast) {
+        if ((ast.k !== 'add' && ast.k !== 'sub') || !ast.a || ast.a.k !== 'fn' || !ast.b || ast.b.k !== 'fn' || ast.a.f !== ast.b.f || (ast.a.f !== 'sin' && ast.a.f !== 'cos')) return null;
+        var A = ast.a, B = ast.b, f = A.f, L1 = linArg(A.a), L2 = linArg(B.a), stp = sumToProductFn();
+        if (!L1 || !L2 || L1.v !== L2.v || sameU(A.a, B.a) || eq(L1.p, neg(L2.p)) || !stp) return null;
+        var sw = ast.k === 'add' && toNum(L1.p) < toNum(L2.p) ? { k: 'add', a: B, b: A } : ast; // [EN] suma: większy kąt pierwszy, bez kąta ujemnego
+        var prod = stp(sw), ctx = { dec: hasDecimal(ast) }, flips = 0;
+        if (!prod) return null;
+        var even = function (n) { // [EN] sin(−u) = −sin u, cos(−u) = cos u (różnica z mniejszym kątem na początku)
+            if (!n || typeof n !== 'object') return n;
+            var La = n.k === 'fn' && n.a.k !== 'neg' && linArg(n.a);
+            if (n.k === 'fn' && (n.a.k === 'neg' || La && La.p.n < 0n)) { if (n.f === 'sin') flips++; return fnN(n.f, n.a.k === 'neg' ? n.a.a : tidyN({ k: 'neg', a: n.a })); }
+            var o = Object.assign({}, n); if (n.a) o.a = even(n.a); if (n.b) o.b = even(n.b); return o;
+        };
+        var prod0 = prod;
+        prod = even(prod);
+        if (flips % 2) prod = prod.k === 'neg' ? prod.a : { k: 'neg', a: prod };
+        var minus = ast.k === 'sub', what = (minus ? 'różnicę ' : 'sumę ') + (f === 'sin' ? 'sinusów' : 'cosinusów');
+        var half = function (op) { // [EN] (α − (x + 1))/2: drugi kąt z sumą w nawiasie
+            var bb = op === 'sub' && (sw.b.a.k === 'add' || sw.b.a.k === 'sub') ? Object.assign({}, sw.b.a, { paren: true }) : sw.b.a;
+            return { k: 'div', a: { k: op, a: sw.a.a, b: bb, paren: true }, b: numN(R(2n)) };
+        };
+        var f1 = f === 'sin' ? (minus ? 'cos' : 'sin') : (minus ? 'sin' : 'cos'), f2 = f === 'sin' ? (minus ? 'sin' : 'cos') : (minus ? 'sin' : 'cos');
+        var raw = mulN(mulN(numN(R(2n)), fnN(f1, half('add'))), fnN(f2, half('sub')));
+        if (f === 'cos' && minus) raw = { k: 'neg', a: raw };
+        var head = { label: 'Wyrażenie', math: show(ast, ctx) }, res = show(prod, ctx), all = [ast, raw, prod];
+        var m1 = [head,
+            { label: 'Zamieniam ' + what + ' na iloczyn', math: '⟦' + show(ast, ctx) + '⟧ = ' + show(raw, ctx), formula: { id: 'suma-na-iloczyn' } },
+            { label: 'Liczę połowy kątów', math: show(raw, ctx) + ' = ' + show(prod0, ctx), formula: { id: 'wyrazy-podobne' } }];
+        if (prod0 !== prod && show(prod0, ctx) !== res) { all.push(prod0); m1.push({ label: 'Pozbywam się minusa w kącie', math: show(prod0, ctx) + ' = ' + res, formula: { id: 'parzystosc-funkcji' } }); }
+        m1.push({ label: 'Wynik', math: res });
+        var methods = [{ label: 'Suma na iloczyn', steps: m1 }];
+        // [EN] drugi sposób: kąt potrojony (sin 3u = 3 sin u − 4 sin³ u, cos 3u = 4 cos³ u − 3 cos u); dla 2× wychodzi inna postać niż iloczyn
+        var only = function (u) { return collect(termsOf(u)).length === 1; }, big = null;
+        if (only(A.a) && only(B.a)) big = eq(L1.p, mul(R(3n), L2.p)) ? 'a' : eq(L2.p, mul(R(3n), L1.p)) ? 'b' : null;
+        if (big) {
+            var small = big === 'a' ? B : A, u = small.a, sB = big === 'b' && minus ? -1 : 1, sS = big === 'a' && minus ? -1 : 1;
+            var X = fnN(f, u), Y = fnN(f === 'sin' ? 'cos' : 'sin', u), X3 = { k: 'pow', a: X, b: numN(R(3n)) };
+            var t1 = f === 'sin' ? R(3n) : R(-3n), t3 = f === 'sin' ? R(-4n) : R(4n);
+            var T3 = f === 'sin' ? polyN([{ c: t1, n: X }, { c: t3, n: X3 }]) : polyN([{ c: t3, n: X3 }, { c: t1, n: X }]);
+            var exp = Object.assign({}, ast); exp[big] = Object.assign({}, T3, { paren: big === 'b' });
+            var c1 = add(sB > 0 ? t1 : neg(t1), sS > 0 ? ONE : R(-1n)), c3 = sB > 0 ? t3 : neg(t3);
+            if (isZero(c1)) return done('Upraszczanie', res, null, m1);
+            var P = polyN([{ c: c1, n: X }, { c: c3, n: X3 }]), mm = div(c3, c1);
+            var inner = mm.n < 0n ? { k: 'sub', a: numN(ONE), b: coefN(neg(mm), { k: 'pow', a: X, b: numN(R(2n)) }), paren: true } : null;
+            if (inner && (eq(mm, R(-2n)) || eq(mm, R(-1n)))) {
+                var gX = coefN(c1, X), fac = mulN(gX, inner), Tt = show(T3, ctx);
+                var m2 = [head,
+                    { label: 'Rozpisuję ' + (f === 'sin' ? 'sinus' : 'cosinus') + ' potrojonego kąta', math: show(ast, ctx) + ' = ' + show(exp, ctx).replace(Tt, '⟦' + Tt + '⟧'), formula: { id: 'kat-potrojony' } },
+                    { label: 'Redukuję wyrazy podobne', math: show(exp, ctx) + ' = ' + show(P, ctx), formula: { id: 'wyrazy-podobne' } },
+                    { label: 'Wyłączam ' + show(gX, ctx) + ' przed nawias', math: show(P, ctx) + ' = ' + show(fac, ctx), formula: { id: 'wylaczanie-przed-nawias' } }];
+                all.push(exp, P, fac);
+                if (eq(mm, R(-2n))) { // [EN] 1 − 2sin²u = cos 2u; 1 − 2cos²u = −cos 2u
+                    m2.push({ label: 'Zwijam cosinus podwojonego kąta', math: show(fac, ctx).replace(show(inner, ctx), '⟦' + show(inner, ctx) + '⟧') + ' = ' + res, formula: { id: 'cos-podwojony' } });
+                } else { // [EN] 1 − sin²u = cos²u, potem 2 sin u cos u = sin 2u
+                    var sq2 = coefN(c1, mulN(X, { k: 'pow', a: Y, b: numN(R(2n)) }));
+                    m2.push({ label: 'Zamieniam nawias jedynką trygonometryczną', math: show(fac, ctx).replace(show(inner, ctx), '⟦' + show(inner, ctx) + '⟧') + ' = ' + show(sq2, ctx), formula: { id: 'jedynka-trygonometryczna' } });
+                    m2.push({ label: 'Zwijam sinus podwojonego kąta', math: show(sq2, ctx) + ' = ' + res, formula: { id: 'sin-podwojony' } });
+                    all.push(sq2);
+                }
+                m2.push({ label: 'Wynik', math: res });
+                methods.push({ label: 'Kąt potrojony', steps: m2 });
+            }
+        }
+        var vv = firstVar(ast); // [EN] bezpiecznik: każdy zapis w krokach ma tę samą wartość
+        [0.37, 1.13, 2.41, -0.71].forEach(function (x) {
+            var env = {}; env[vv] = x;
+            var a1 = evalNum(ast, env);
+            all.forEach(function (n) { if (!(Math.abs(a1 - evalNum(n, env)) < 1e-9 * (1 + Math.abs(a1)))) throw new NotSupported(); });
+        });
+        var out = done('Upraszczanie', res, null, m1);
+        methods.forEach(function (mt) { mt.steps[mt.steps.length - 1].final = true; });
+        if (methods.length > 1) out.explain.methods = methods;
+        return out;
+    }
+
     // ── Tożsamości trygonometryczne (etap B): jedynka, 1 − cos² = sin², tg·cos = sin, sin/cos = tg, sin 2x/cos x ──
     function trigOf(n, f) { return !!n && n.k === 'fn' && n.f === f && hasVars(n.a); }
     function sq(n, f) { return !!n && n.k === 'pow' && n.b.k === 'num' && eq(n.b.v, R(2n)) && trigOf(n.a, f); }
@@ -5067,7 +5167,7 @@
             return solveEquation(ast, { k: 'num', v: ZERO });
         }
         if (d.mode === 'factor') return factorize(ast);
-        if (d.mode === 'simplify' && hasVars(ast)) { var ts = trigSimplify(ast); if (ts) return ts; var fs = fracSum(ast); if (fs) return fs; }
+        if (d.mode === 'simplify' && hasVars(ast)) { var ts = trigSumProduct(ast) || trigSimplify(ast); if (ts) return ts; var fs = fracSum(ast); if (fs) return fs; }
         if (d.mode === 'simplify') return hasVars(ast) ? simplify(ast) : arithmetic(ast);
         return hasVars(ast) ? simplify(ast) : arithmetic(ast);
     }

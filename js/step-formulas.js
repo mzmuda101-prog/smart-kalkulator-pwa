@@ -794,6 +794,26 @@
                 'Po przeniesieniu wyrazu na drugą stronę: $1-\\cos^{2}x=\\sin^{2}x$ oraz $1-\\sin^{2}x=\\cos^{2}x$.',
             ],
         },
+        'kat-potrojony': {
+            name: 'Sinus i cosinus potrojonego kąta',
+            tex: '\\sin 3x=3\\sin x-4\\sin^{3}x,\\qquad\\cos 3x=4\\cos^{3}x-3\\cos x',
+            why: 'Funkcję kąta trzy razy większego zapisujemy przez tę samą funkcję kąta pojedynczego. Wtedy w wyrażeniu zostaje jedna funkcja jednego kąta.',
+            level: 'Liceum, zakres rozszerzony: trygonometria',
+            more: [
+                'Przykład: $\\sin 3x-\\sin x=2\\sin x-4\\sin^{3}x=2\\sin x\\,(1-2\\sin^{2}x)=2\\cos 2x\\sin x$.',
+                'Skąd wzór: $\\sin 3x=\\sin(2x+x)=\\sin 2x\\cos x+\\cos 2x\\sin x$, potem wzory na kąt podwojony i jedynka trygonometryczna.',
+            ],
+        },
+        'cos-podwojony': {
+            name: 'Cosinus podwojonego kąta',
+            tex: '\\cos 2x=1-2\\sin^{2}x=2\\cos^{2}x-1',
+            why: 'Cosinus kąta dwa razy większego zapisujemy przez kwadrat sinusa albo cosinusa kąta pojedynczego. W drugą stronę wzór zwija taki nawias w jedną funkcję.',
+            level: 'Liceum, zakres rozszerzony: trygonometria',
+            more: [
+                'Trzecia postać: $\\cos 2x=\\cos^{2}x-\\sin^{2}x$.',
+                'Skąd wzór: $\\cos(x+x)=\\cos^{2}x-\\sin^{2}x$, a z jedynki trygonometrycznej $\\cos^{2}x=1-\\sin^{2}x$.',
+            ],
+        },
         'sin-podwojony': {
             name: 'Sinus podwojonego kąta',
             tex: '\\sin 2x=2\\sin x\\cos x',
@@ -1759,6 +1779,8 @@
         'funkcja-odwrotna': ['funkcje', 'lr', ['funkcja odwrotna', 'f⁻¹', 'odwracanie funkcji', 'wyznacz x'], 'funkcja odwrotna 2x+3', 'f⁻¹(x) = (x − 3)/2', ['zlozenie-funkcji', 'obie-strony']],
         'okres-funkcji': ['trygonometria', 'lr', ['okres', 'okres podstawowy', 'okres funkcji', 'NWW okresów', 'okres sumy'], 'okres sin(2x)+cos(3x)', 'T = 2π', ['okresowosc', 'wartosci-trygonometryczne']],
         'jedynka-trygonometryczna': ['trygonometria', 'lp', ['jedynka trygonometryczna', 'sin² + cos²', 'tożsamość', 'upraszczanie'], 'uprość 1-cos(x)^2', 'sin(x)²', ['tg-iloraz', 'sin-podwojony']],
+        'kat-potrojony': ['trygonometria', 'lr', ['sinus potrojonego kąta', 'sin 3x', 'cos 3x', 'kąt potrojony'], 'uprość sin(3x) - sin(x)', '2cos(2x) · sin(x)', ['suma-na-iloczyn', 'cos-podwojony', 'sin-podwojony']],
+        'cos-podwojony': ['trygonometria', 'lr', ['cosinus podwojonego kąta', 'cos 2x', '1 − 2sin²x', '2cos²x − 1'], 'uprość sin(3x) - sin(x)', '2cos(2x) · sin(x)', ['sin-podwojony', 'kat-potrojony', 'jedynka-trygonometryczna']],
         'sin-podwojony': ['trygonometria', 'lr', ['sinus podwojonego kąta', 'sin 2x', 'wzór na sin 2x', 'tożsamość'], 'uprość sin(2x)/cos(x)', '2sin(x)', ['jedynka-trygonometryczna', 'sin-kwadrat']],
         okresowosc: ['trygonometria', 'lp', ['okres', 'okresowość', 'k całkowite', 'seria rozwiązań', 'równanie trygonometryczne'], 'rozwiąż tg(x) = 1', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne']],
         'wezyk': ['rownania', 'lr', ['wężyk', 'siatka znaków', 'nierówność wielomianowa', 'krotność'], 'rozwiąż (x-1)(x-2)(x+3) > 0', 'x ∈ (−3, 1) ∪ (2, +∞)', ['nierownosc-kwadratowa', 'schemat-hornera', 'postac-iloczynowa']],
@@ -2076,6 +2098,14 @@
         'jedynka-trygonometryczna': {
             prościej: 'Kwadrat sinusa plus kwadrat cosinusa tego samego kąta to zawsze 1.',
             kiedyWolno: 'Tylko gdy oba wyrazy mają ten sam kąt i ten sam znak.',
+        },
+        'kat-potrojony': {
+            prościej: 'Funkcję kąta 3x rozpisujemy tak, żeby został tylko kąt x. Wtedy wyrazy da się dodać jak zwykłe wyrazy podobne.',
+            kiedyWolno: 'Zawsze: to tożsamość, prawdziwa dla każdego kąta.',
+        },
+        'cos-podwojony': {
+            prościej: 'Nawias „1 minus dwa sinusy do kwadratu” to po prostu cosinus kąta dwa razy większego.',
+            kiedyWolno: 'Zawsze: to tożsamość, prawdziwa dla każdego kąta.',
         },
         'sin-podwojony': {
             prościej: 'Sinus kąta dwa razy większego to dwa razy sinus razy cosinus kąta pojedynczego.',

@@ -104,7 +104,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     // [EN] D4a: ciągłość w punkcie — jeden wzór, funkcja z kilku wzorów, parametr
     'ciągłość (x^2-1)/(x-1) w punkcie 1', 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', 'czy funkcja x^2 dla x<1, 3x dla x>=1 jest ciągła w x=1',
     'ciągłość (x^2-1)/(x-1) dla x≠1; 2 dla x=1 w punkcie 1', 'zbadaj ciągłość sin(x)/x dla x≠0; 1 dla x=0 w punkcie 0', 'ciągłość 1/x w 0',
-    'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1', 'ciągłość a^2*x dla x<1; 4 dla x>=1 w 1'];
+    'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1', 'ciągłość a^2*x dla x<1; 4 dla x>=1 w 1',
+    // [EN] D4b: suma sinusów (cosinusów) na iloczyn, drugi sposób przez kąt potrojony
+    'uprość sin(3x) - sin(x)', 'uprość sin(3x)+sin(x)', 'uprość cos(3x)-cos(x)', 'uprość cos(x)+cos(3x)', 'uprość sin(x)-sin(3x)', 'uprość cos(x)-cos(3x)',
+    'uprość sin(5x)+sin(x)', 'uprość cos(x)-cos(2x)', 'uprość sin(6x)-sin(2x)', 'uprość sin(x+1)+sin(x-1)'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

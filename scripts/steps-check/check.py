@@ -122,6 +122,8 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = re.sub(r"\\pi(?![a-z])", r" \\omega ", t)
     # \sin x = sinus jednej litery (tak rysuje ekran): (\sin x)-(\cos x), bo lark czyta \sin(x)-\cos(x) dwojako
     t = re.sub(r"\\(sinh|cosh|tanh|sin|cos|tan|cot|arctan|ln)\s*([a-zA-Z])(?![a-zA-Z{(^_])", r"(\\\1 \2)", t)
+    # \cos^{3} x = (cos x)³ — bez nawiasu lark brał resztę („x-3\cos x”) za argument
+    t = re.sub(r"\\(sinh|cosh|tanh|sin|cos|tan|cot|arctan|ln)\^\{(\d+)\}\s*([a-zA-Z])(?![a-zA-Z{(^_])", r"((\\\1 \3)^{\2})", t)
     t = re.sub(r"\\log(?!_)", r"\\log_{10}", t)  # w polskiej szkole „log” bez podstawy to log₁₀ (SymPy: ln)
     if t.startswith("[") and t.endswith("]"):
         raise Skip("symbol [ ]")  # [0/0], [∞/∞]: znacznik, nie wartość
