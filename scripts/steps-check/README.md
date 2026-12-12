@@ -12,7 +12,7 @@ a nie tylko wynik końcowy. Niezależne od silnika apki: czyta LaTeX, który rys
 
     npm run check:steps        # pełny ok. 3 min, potem sekundy; kod wyjścia 1 = jest fałszywa równość
 
-`check.py` sprawdza zadania równolegle na wszystkich rdzeniach i pamięta wyniki w `.cache.json`: liczy od nowa tylko
+`check.py` sprawdza zadania równolegle (wszystkie rdzenie oprócz dwóch) i pamięta wyniki w `.cache.json`: liczy od nowa tylko
 zadania, których kroki się zmieniły. Zmiana `check.py` albo wersji SymPy/Pythona unieważnia całą pamięć.
 `check.py --no-cache` liczy wszystko od nowa (`-v` i `--trace` też).
 

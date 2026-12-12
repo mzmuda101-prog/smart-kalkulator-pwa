@@ -482,7 +482,7 @@ def run_all(data) -> list:
     todo = [i for i, k in enumerate(keys) if k not in cache]
     print(f"zadań: {len(data)}, z pamięci: {len(data) - len(todo)}, do policzenia: {len(todo)}", flush=True)
     if todo:
-        with Pool(min(os.cpu_count() or 1, len(todo))) as pool:
+        with Pool(max(1, min((os.cpu_count() or 1) - 2, len(todo)))) as pool:  # 2 rdzenie wolne: laptop nie zamula przy pełnym przebiegu
             for i, res in zip(todo, pool.imap(check_one, [data[i] for i in todo])):
                 cache[keys[i]] = res
     bad, checked, skipped, reasons = [], 0, 0, {}
