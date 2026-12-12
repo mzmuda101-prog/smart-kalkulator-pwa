@@ -118,10 +118,6 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         'całka cos(x)^2', 'całka tan(x)^2', 'całka x^2 od 0 do 1', 'rozwiąż 5 - 2x ≥ 11', 'rozwiąż x^2 + 2 > 2x', 'rozwiąż x^2 + 1 < 0', 'rozwiąż x^2 - 4x + 4 > 0', 'rozwiąż x^2 - 2x - 1 < 0', 'rozwiąż 2x + 3y = 12; 3x - 2y = 5', 'rozwiąż x = 2y, x + y = 9', 'rozwiąż x + y = 1, x + y = 2', 'rozwiąż x + y = 1, 2x + 2y = 2', 'rozwiąż 2x + y = 1, x - y = 1', 'rozwiąż 1/x = 2', 'rozwiąż (x+3)/(x-1) = (x-1)/(x+1)', 'rozwiąż x^2/(x-1) = 1/(x-1)', 'rozwiąż 2^x = 1/8', 'rozwiąż 9^x = 27', 'rozwiąż 2^x = 5', 'rozwiąż log(x) = 2', 'rozwiąż log_2(x+3) = log_2(2x)', 'rozwiąż |x-2| = 3', 'rozwiąż |x-2| >= 3', 'rozwiąż |x| > 0', 'rozwiąż √(x+3) = x - 3', 'rozwiąż √x = -2', 'rozwiąż sin(x) = 1/2', 'rozwiąż cos(x) = -1/2', 'rozwiąż tg(x) = sqrt(3)', 'rozwiąż sin(x) = 2', 'rozwiąż sin(2x) = 1/2', 'nwd(12, 18)', 'nww(8, 15)', 'wierzchołek x^2 - 4x + 3', 'wierzchołek 2x^2 + 3x - 2', 'wierzchołek y = -x^2 + 2x', 'kroki 20% z 150', 'kroki 150 + 20%', 'kroki ile procent 30 z 120', 'kroki 12,5% z 80', 'rozłóż x^2 - 6x + 9', 'rozłóż 4x^2 - 9', 'rozłóż x^3 - 8', 'rozłóż x^3 + 8', 'rozłóż 2x^2 - 3x + 1', 'rozłóż x^3 - 2x^2 + x - 2', 'rozłóż x^4 - 13x^2 + 36', 'rozłóż x^3 - 6x^2 + 11x - 6', 'rozłóż x^4 + 5x^2 + 4', 'rozłóż 84'];
     // [EN] D2: też każde zapytanie sprawdzane przez SymPy — nowa komenda trafia tam i jest pilnowana bez dopisywania tutaj
     const checked = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
-    // shortcut: znane stare wycieki spoza D2, odsłonięte przez szerszą bramkę (2026-12-11): łańcuch dwóch lim, zbiór „ℝ \\ {π/2 + kπ: k ∈ ℤ}”,
-    //           „x = −π/6 + kπ lub”, wzór Bernoulliego C(n; k), zdanie o znaku ciągu — naprawić przy etapie rysunku, potem usunąć z listy
-    const KNOWN_Q = new Set(["rozwiąż tg(x)^2 = 3", "rozwiąż cos(x)^2 - cos(x) = 0", "rozwiąż 0.5x + y = 2, x - 1.5y = 1", "uprość (x^2-0.25)/(x-0.5)", "ciąg 1; 1; 2; 3; 5; 8", "ciąg 1; 1; 2; 3; 5"]);
-    const KNOWN = { test: (/** @type {string} */ q) => KNOWN_Q.has(q) || /^(?:lim n→∞ \(\(\(8n\+7\)|lim n→∞ \(\(n\+3\)\^\(n\+1\)|dziedzina (?:tg|sec|ctg)\(|rozwiąż (?:2?sin|2cos)\(x\)\^2|schemat Bernoulliego|bernoulli |monotoniczność \(n\^2\+1\)\/n)/.test(q) };
     for (const q of [...new Set(ZESTAW.map(z => z.input).concat(sciaga, extra, checked))]) {
         let r; try { r = S.run(q); } catch { continue; }
         if (!r || !r.explain || !r.explain.steps) continue;
@@ -131,8 +127,8 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
             const tex = stepToLatex(st.math, fid).join(' ');
             // słowa zostają tekstem (L, „pasuje”), ale bez zapisu z klawiatury: ułamka z „/”, potęgi z „^”, „√(”
             const words = (tex.match(/\\text\{[^}]*\}/g) || []).filter(w => /[/^²³]|\\\^|√\(|∛\(|sqrt/.test(w));
-            if ((words.length || /sqrt\(|\^\(|√\(|∛\(/.test(tex)) && !KNOWN.test(q)) leaks.push(q + ' | ' + st.math + ' → ' + tex);
-            if (/[⟦⟧]/.test(st.math) && !KNOWN.test(q) && !(fid && FORMULAS[fid] && tex.includes('\\htmlData{formula=' + fid + '}'))) leaks.push('wzór bez słownika: ' + st.math);
+            if ((words.length || /sqrt\(|\^\(|√\(|∛\(/.test(tex))) leaks.push(q + ' | ' + st.math + ' → ' + tex);
+            if (/[⟦⟧]/.test(st.math) && !(fid && FORMULAS[fid] && tex.includes('\\htmlData{formula=' + fid + '}'))) leaks.push('wzór bez słownika: ' + st.math);
         }
     }
     console.log('  kroki sprawdzone:', steps, '(ściąga: ' + sciaga.length + ' przykładów)');
@@ -146,6 +142,23 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
         const p = stepToLatex('1 + 3n/(n + 1),  aₙ = (n + 1)/(3n) → ∞\nr = 4n/((n + 1)/(3n)) = 12n²/(n + 1)');
         ok('kroki: „aₙ = … → ∞” jednym kawałkiem', p.some(x => /^a_\{n\}=\\frac\{n\+1\}\{3n\}\\to \\infty/.test(x)), p);
         ok('kroki: „r = …” jednym kawałkiem', p.some(x => /^r=\\frac/.test(x)) && !p.includes('r'), p);
+    }
+    { // klasy dawnych wycieków (etap rysunku 2026-12-12): każdy zapis rysowany, nie tekstem
+        const T = (/** @type {string} */ m, /** @type {string} */ f = '') => stepToLatex(m, f).join(' ');
+        const cases = [
+            ['x = π/3 + kπ lub', /^x=\\frac\{\\pi\}\{3\}\+k\\pi \\quad\\text\{lub\}$/],                      // słowo na końcu linii
+            ['2 = 7/4, więc dzielę przez 7/4', /\\text\{dzielę przez\}\\ \\frac\{7\}\{4\}$/],             // słowa przed wzorem
+            ['mianownik x² + 1 jest dodatni dla każdego x', /^\\text\{mianownik\}\\ x\^\{2\}\+1\\ \\text\{jest dodatni dla każdego\}\\ x$/], // wzór w zdaniu
+            ['lim(x→0) sin(x)/x · lim(x→0) x', /^\\lim_\{x\\to 0\}.*\\cdot \\lim_\{x\\to 0\}x$/],              // iloczyn granic
+            ['D = ℝ \\ {kπ: k ∈ ℤ}', /^D=\\mathbb\{R\}\\setminus\\\{k\\pi\s?:\\ k\\in \\mathbb\{Z\}\\\}$/],      // zbiór z parametrem
+            ['bₖ₋₁ + bₖ₊₂', /^b_\{k-1\}\+b_\{k\+2\}$/],                                                        // indeksy z działaniem
+            ['C(7; 3) · 2 = 70', /^\\binom\{7\}\{3\}\\cdot 2/],                                                // symbol Newtona w iloczynie
+            ['(2 + √3)ⁿ', /^\\left\(2\+\\sqrt\{3\}\\right\)\^\{n\}$/],                                           // potęga ⁿ na nawiasie
+            ['⟦x² = 4 (dla x ≠ 0)⟧', /^\\htmlData\{formula=f\}\{x\^\{2\}=4\\ \\left\(\\text\{dla\}\\ x\\ne 0\\right\)\}$/, 'f'], // „=” w środku wzoru
+            ['n ∈ ℕ: aₙ > 0 — ciąg dodatni', /\\mathbb\{N\}.*\\text\{—\}\\ \\text\{ciąg dodatni\}$/],
+        ];
+        for (const [m, re, f] of cases) { const t = T(m, f); ok('kroki: „' + m + '” rysowane', re.test(t), t); }
+        ok('kroki: same słowa zostają tekstem', T('brak rozwiązań') === '\\text{brak rozwiązań}', T('brak rozwiązań'));
     }
     ok('kroki: 1 + (−b) z nawiasem', stepToLatex('1 + (−3/(n + 3))')[0] === '1+\\left(-\\frac{3}{n+3}\\right)', stepToLatex('1 + (−3/(n + 3))'));
     ok('kroki: f′(t), ∫ … dx, 0⁺, +∞', stepToLatex('f′(t) = 2at').join('') === 'f^{\\prime}\\left(t\\right)=2a t'

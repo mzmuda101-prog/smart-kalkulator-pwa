@@ -459,12 +459,12 @@
     // Kawałek, którego parser nie zna (słowa, „brak rozwiązań”), zostaje tekstem.
     // ⟦…⟧ = fragment, w którym działa wzór (step.formula) — rysowany w kolorze akcentu, do stuknięcia.
     const SEPS = [[', więc ', ',\\ \\text{więc}\\ '], [' lub ', '\\quad\\text{lub}\\quad '], [':  ', ':\\quad '],
-        [': ', ':\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '],
+        [': ', ':\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '], [' — ', '\\ \\text{—}\\ '],
         [' ✓', '\\ \\checkmark']];
     // ⦃…⦄, ⦅…⦆ i ⦇…⦈ = kolory a/b/c: ten sam fragment w kolejnych krokach (iloczyn → wynik, 3 pierwiastki); bez stukania
     // ⟪n|…⟫ = fragment ze szczegółami nr n (spec 2026-11-30-interaktywnosc-krokow; numer nadaje stepToLatex)
-    const OPEN = '([⟦⟨⦃⦅⦇⟪', CLOSE = ')]⟧⟩⦄⦆⦈⟫';
-    const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j' };
+    const OPEN = '([{⟦⟨⦃⦅⦇⟪', CLOSE = ')]}⟧⟩⦄⦆⦈⟫';
+    const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j', '₊': '+', '₋': '-' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
     const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = new RegExp(FN_ALT + '|lim', 'g');
@@ -488,7 +488,9 @@
                 if (hit) { out.push({ sep, part: s.slice(start, i) }); sep = hit[1]; start = i + hit[0].length; i = start - 1; }
             }
         }
-        out.push({ sep, part: s.slice(start) });
+        const lub = s.endsWith(' lub') && depth === 0 ? 4 : 0; // „x = … lub” na końcu linii: dalej kolejne rozwiązanie
+        out.push({ sep, part: s.slice(start, s.length - lub) });
+        if (lub) out.push({ sep: '\\quad\\text{lub}', part: '' });
         return out.filter(p => p.part.trim() || p.sep);
     }
 
@@ -504,7 +506,10 @@
             if (part === 'ℝ') return '\\mathbb{R}';
             if (part === '∅') return '\\varnothing ';
             if (part === 'ℤ') return '\\mathbb{Z}';
+            if (part === 'ℕ') return '\\mathbb{N}';
             let m = /^ℝ \\ \{(.+)\}$/.exec(part);
+            const gen = /^(.+): ([a-z]) ∈ ([ℤℕ])$/.exec(m ? m[1] : ''); // ℝ \ {π/2 + kπ: k ∈ ℤ}
+            if (gen) { const x = pieceTex(gen[1], fid); return x == null ? null : '\\mathbb{R}\\setminus\\{' + x + ':\\ ' + gen[2] + '\\in ' + (gen[3] === 'ℤ' ? '\\mathbb{Z}' : '\\mathbb{N}') + '\\}'; }
             const list = (/** @type {string} */ t) => { const xs = t.split(', ').map(e => pieceTex(e, fid)); return xs.some(e => e == null) ? null : xs.join(',\\,'); };
             if (m) { const x = list(m[1]); return x == null ? null : '\\mathbb{R}\\setminus\\{' + x + '\\}'; }
             m = /^\{(.+)\}$/.exec(part);
@@ -526,11 +531,26 @@
         return pieceTex(s, fid);
     }
 
+    /** pierwsze miejsce `needle` poza nawiasami; -1, gdy brak @param {string} s @param {string} needle */
+    function topIndex(s, needle) {
+        for (let i = 0, d = 0; i < s.length; i++) {
+            if (OPEN.includes(s[i])) d++; else if (CLOSE.includes(s[i])) d--;
+            else if (!d && s.startsWith(needle, i)) return i;
+        }
+        return -1;
+    }
+
     /** jeden kawałek wzoru → LaTeX; null, gdy parser go nie zna @param {string} p @param {string} fid @returns {string|null} */
     function pieceTex(p, fid) {
         p = p.trim();
         if (!p) return '';
-        if (/^(ℝ|ℤ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( ∪ |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
+        // „=”, „→” w środku nawiasu (⟦(2x + 1)/2 = x + 0,5⟧) — ten sam podział co krok
+        const parts = splitTop(p);
+        if (parts.length > 1) { const xs = parts.map(q => pieceTex(q.part, fid)); return xs.some(x => x == null) ? null : parts.map((q, j) => q.sep + xs[j]).join(''); }
+        // lim … · lim … — każda granica osobno
+        const dot = /^lim\(/.test(p) ? topIndex(p, ' · lim(') : -1;
+        if (dot > 0) { const a = pieceTex(p.slice(0, dot), fid), b = pieceTex(p.slice(dot + 3), fid); return a == null || b == null ? null : a + '\\cdot ' + b; }
+        if (/^(ℝ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( ∪ |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
         const lim = /^lim\((\w)→([^)]*)\)\s*([\s\S]*)$/.exec(p);
         if (lim) {
             const rest = pieceTex(lim[3], fid);
@@ -540,11 +560,6 @@
         if (sig) {
             const lo = pieceTex(sig[2], fid), hi = pieceTex(sig[3], fid), rest = pieceTex(sig[4], fid);
             return lo == null || hi == null || rest == null ? null : '\\sum_{' + sig[1] + '=' + lo + '}^{' + hi + '} ' + rest;
-        }
-        const cmb = /^([CV])\(([^;]+);\s*([^)]+)\)$/.exec(p);
-        if (cmb) {
-            const a = pieceTex(cmb[2], fid), b = pieceTex(cmb[3], fid);
-            if (a != null && b != null) return cmb[1] === 'C' ? '\\binom{' + a + '}{' + b + '}' : 'V_{' + a + '}^{' + b + '}';
         }
         const prm = /^P\(([^)]+)\)$/.exec(p);
         if (prm) {
@@ -595,7 +610,7 @@
             if (outT.every(x => x != null)) return outT.join('');
         }
         // n¹⁰ → n^(10) (tokenizer zna tylko jedną cyfrę ²…⁹), log₄( → log_4(
-        p = p.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]{2,}|[⁰¹]/g, m => '^(' + m.split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(ch)).join('') + ')')
+        p = p.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]{2,}|[⁰¹]/g, m => '^(' + m.split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(ch)).join('') + ')').replace(/ⁿ/g, '^(n)')
             .replace(/log([₀-₉]+)\(/g, (m, b) => 'log_' + b.split('').map((/** @type {string} */ ch) => ch.charCodeAt(0) - 0x2080).join('') + '(');
         // grupy, których parser nie zna ([…], ⟦…⟧, |…|, aₙ, ∞, Δ), zastępujemy wolną literą i wstawiamy po narysowaniu
         const free = 'qwzjkuyvhgfdsr'.split('').filter(ch => !p.includes(ch));
@@ -640,6 +655,16 @@
             }
             if (c === '∞') { s += hold('\\infty '); i++; continue; }
             if (c === '…') { s += hold('\\ldots '); i++; continue; }
+            if ((c === 'C' || c === 'V') && p[i + 1] === '(' && !/[a-zA-Z]/.test(p[i - 1] || '')) { // C(n; k) — symbol Newtona, V(n; k) — wariacje
+                let d = 0, j = i + 1;
+                for (; j < p.length; j++) { if (OPEN.includes(p[j])) d++; else if (CLOSE.includes(p[j]) && --d === 0) break; }
+                const body = p.slice(i + 2, j), semi = topIndex(body, '; ');
+                if (semi > 0) {
+                    const a = pieceTex(body.slice(0, semi), fid), b = pieceTex(body.slice(semi + 2), fid);
+                    if (a == null || b == null) return null;
+                    s += hold(c === 'C' ? '\\binom{' + a + '}{' + b + '}' : 'V_{' + a + '}^{' + b + '}'); i = j + 1; continue;
+                }
+            }
             // f(x), F(1), f′(t) — zapis funkcji, nie iloczyn f·x
             const fx = /^([fghA-Z])(′?)\(/.exec(p.slice(i)); // f(x), F(1), W(x) — zapis funkcji
             if (fx && !/[a-zA-Z]/.test(p[i - 1] || '')) {
@@ -661,6 +686,7 @@
             if (c === 'd' && /^d[a-z](?![a-z])/.test(p.slice(i)) && !/[a-zA-Z]/.test(p[i - 1] || '')) { s += hold((i ? '\\,' : '') + 'd' + p[i + 1]); i += 2; continue; } // dx, dv — różniczka, nie d·x
             if (c === '⁺' || c === '⁻') { s += '^' + hold(c === '⁺' ? '+' : '-'); i++; continue; }
             if (c === 'Δ') { s += hold('\\Delta '); i++; continue; }
+            if (c === 'φ') { s += hold('\\varphi '); i++; continue; }
             if (c === '′') { s += '^' + hold('\\prime'); i++; continue; }
             s += c; i++;
         }
@@ -671,6 +697,18 @@
         const needsParen = (/** @type {string} */ t) => /^\\htmlData\{(?:formula|pair|detail)=/.test(t) && /[\^+\-]|\\cdot|\\frac/.test(t.slice(t.indexOf('}{') + 2, -1));
         return out.replace(/(^|[^\\a-zA-Z])([a-z])(?![a-zA-Z])(?=(\^)?)/g, (m, pre, ch, up) => ph[ch] == null ? m
             : pre + (up && needsParen(ph[ch]) ? '\\left(' + ph[ch] + '\\right)' : ph[ch]));
+    }
+
+    const SHORT = /^(?:do|od|na|to|po|ze|że|i|bo|w|z|o|oraz|lub|czy|gdy)$/i;
+    /** zdanie ze wzorami („licznik n² + n − 1 jest dodatni”, „mnożę przez 4/7”): słowa tekstem, wzory rysunkiem;
+     * null, gdy nie ma w nim wzoru @param {string} p @param {string} fid @returns {string|null} */
+    function mixedTex(p, fid) {
+        const isWord = (/** @type {string} */ t) => { const w = t.replace(/^[„(]|[”),.;:]$/g, ''); return /^[a-ząćęłńóśźż]+$/i.test(w) && !new RegExp('^(?:' + FN_ALT + '|lim)$').test(w) && (w.length > 2 || SHORT.test(w)); };
+        /** @type {{word: boolean, toks: string[]}[]} */ const runs = [];
+        for (const t of p.trim().split(/\s+/)) { const w = isWord(t), last = runs[runs.length - 1]; if (last && last.word === w) last.toks.push(t); else runs.push({ word: w, toks: [t] }); }
+        let math = false;
+        const out = runs.map(r => { const t = r.toks.join(' '), x = r.word ? null : pieceTex(t, fid); if (x != null) math = true; return x != null ? x : textTex(t.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟫]/g, '')); });
+        return math ? out.join('\\ ') : null;
     }
 
     /**
@@ -691,6 +729,7 @@
             for (const { sep, part } of splitTop(lead ? lineText.slice(2) : lineText)) {
                 let t = null;
                 try { t = withPeriodic(part, (q) => pieceTex(q, fid || '')); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
+                if (t == null) try { t = mixedTex(part, fid || ''); } catch { t = null; }
                 const body = t != null ? t : textTex(part.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟫]/g, ''));
                 // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
                 const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';
