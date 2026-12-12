@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sameMath } from './same-math.mjs';
+import { routeAblation } from './ablate.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (/** @type {string} */ k, d = '') => (process.argv.find((a) => a.startsWith('--' + k + '=')) || '').split('=').slice(1).join('=') || d;
@@ -129,7 +130,9 @@ async function main() {
     const browser = await chromium.launch();
     try {
         await waitServer(base + 'index.html');
-        const page = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })).newPage();
+        const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } });
+        await routeAblation(ctx, arg('ablate')); // --ablate=krok,…: przegląd workera (scripts/scanner-bench/ablate.mjs)
+        const page = await ctx.newPage();
         await page.goto(base + 'index.html', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !!window.MATM0_OCR && !!window.MATM0_MODELS && !!window.loadScanner);
         if (process.argv.includes('--calc-only')) { // sam etap 3: szybko (bez modelu i skanera)

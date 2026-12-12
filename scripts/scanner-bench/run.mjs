@@ -46,6 +46,7 @@ const dumpDir = arg('dump'); // --dump=KATALOG: obraz, który widział model (PN
 /** @typedef {{ id: string, bucket: string, expected: string, expr: string, latex: string, error: string, uncertain: boolean, check: string, cat: Cat, ms: number }} ItemRes */
 
 import { sameMath } from './same-math.mjs';
+import { routeAblation } from './ablate.mjs';
 
 /** @param {ItemRes[]} rows */
 function summarize(rows) {
@@ -119,7 +120,9 @@ async function main() {
     try {
         if (srv) await waitServer(base + 'index.html');
         browser = await chromium.launch();
-        const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+        const ctx = await browser.newContext({ serviceWorkers: 'block' });
+        await routeAblation(ctx, arg('ablate')); // --ablate=krok,…: przegląd workera (scripts/scanner-bench/ablate.mjs)
+        const page = await ctx.newPage();
         await page.goto(base + 'index.html', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !!window.MATM0_OCR && !!window.MATM0_MODELS && !!window.MATM0_STEPS);
         // pobierz/sprawdź model (okno zgody pojawia się raz)
