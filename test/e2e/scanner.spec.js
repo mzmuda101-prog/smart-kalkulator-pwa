@@ -396,11 +396,14 @@ test.describe('ramka na zdjęciu', () => {
     const read = page.getByRole('button', { name: 'Odczytaj', exact: true });
     await read.click();
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    // drugi model (zdjęcie z galerii): „Nie” czyta jak dawniej i wyłącza „Dokładniejszy odczyt” w ⚙️
+    await page.locator('dialog.model-dialog', { hasText: 'Dokładniejszy odczyt zdjęć' }).getByRole('button', { name: 'Nie', exact: true }).click();
     await expect(read).toHaveAttribute('aria-busy', 'true');
     await expect(read).toBeEnabled();
     await expect(page.locator('.scanner-error')).toContainText('Nie odczytałem wzoru. Ustaw ramkę ciaśniej wokół jednego wzoru.', { timeout: 90_000 });
     await expect(page.locator('dialog.scanner-dialog')).toBeVisible();
     await expect(page.locator('#calcExpr')).toHaveValue('2+2');
+    expect(await page.evaluate(() => window.matm0ScannerSecond())).toBe(false);
   });
 
   test('odczyt frac.png: wartość trafia do pola i wynik się liczy', async ({ page }, testInfo) => {
@@ -411,6 +414,8 @@ test.describe('ramka na zdjęciu', () => {
     // domyślna ramka: krótki obraz z jednym wzorem dostaje go w całości
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    // drugi model głosuje: oba odczytały to samo, więc wynik idzie prosto do pola (bez „sprawdź”)
+    await page.locator('dialog.model-dialog', { hasText: 'Dokładniejszy odczyt zdjęć' }).getByRole('button', { name: 'Pobierz' }).click({ timeout: 60_000 });
     await expect(dlg).toBeHidden({ timeout: 90_000 });
     await expect(page.locator('#calcExpr')).toHaveValue(FIXTURES[0][1]);
     await expect(page.locator('#calcResult')).not.toHaveText('0');
@@ -744,6 +749,10 @@ test.describe('produkcja: service worker aktywny', () => {
     });
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
     expect(await first).toEqual({ expr: FIXTURES[0][1] });
+    // drugi model (głosuje przy zdjęciach) też ma działać offline
+    const second = page.evaluate(() => MATM0_MODELS.ensure('texo-int8').then(() => 'ok', (e) => e.message));
+    await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    expect(await second).toBe('ok');
 
     // 2. offline + przeładowanie: ikona aparatu ładuje skaner z cache, odczyt działa bez okna zgody
     const readViaIcon = async () => {
@@ -770,6 +779,7 @@ test.describe('produkcja: service worker aktywny', () => {
     await page.waitForFunction(() => !!window.MATM0_MODELS);
     expect(await page.evaluate(() => caches.keys())).toContain('matm0-models-v1');
     expect((await page.evaluate(() => MATM0_MODELS.status('formulanet-s'))).ready).toBe(true);
+    expect((await page.evaluate(() => MATM0_MODELS.status('texo-int8'))).ready).toBe(true);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30_000 });
     await context.setOffline(true);
     await readViaIcon();
@@ -850,6 +860,7 @@ test.describe('odporność skanera', () => {
     };
     const first = readOnce();
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    await page.locator('dialog.model-dialog', { hasText: 'Dokładniejszy odczyt zdjęć' }).getByRole('button', { name: 'Pobierz' }).click({ timeout: 60_000 });
     await first;
     expect(await page.evaluate(() => MATM0_OCR._workers())).toBe(1);
     await page.waitForFunction(() => MATM0_OCR._workers() === 0, null, { timeout: 10_000 });

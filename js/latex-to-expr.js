@@ -442,7 +442,32 @@
         return earlier.some((l) => degs(l).some((d) => (d === '?' ? !f.length : !f.includes(d))));
     }
 
-    var API = { latexToExpr: latexToExpr, rootLost: rootLost, isFormulaPart: isFormulaPart };
+    /**
+     * Dwa odczyty dają ten sam zapis (głosowanie dwóch modeli w workerze): bez spacji i znaków mnożenia, bez nawiasów
+     * wokół całości i podwójnych „((…))”. Celowo nie sprawdza równoważności matematycznej — „4/125=0.19” i „24/125=0.19”
+     * mają ten sam zbiór rozwiązań, a to inne odczyty (pomiar B2 2026-12-12).
+     * @param {string} a @param {string} b @returns {boolean}
+     */
+    function sameRead(a, b) {
+        const canon = (/** @type {string} */ x) => {
+            const t = String(x || '').replace(/\s+/g, '').replace(/[*·]/g, '');
+            /** @type {number[]} */ const match = [], stack = [];
+            for (let i = 0; i < t.length; i++) {
+                if (t[i] === '(') stack.push(i);
+                else if (t[i] === ')' && stack.length) { const o = /** @type {number} */ (stack.pop()); match[o] = i; match[i] = o; }
+            }
+            const drop = new Set();
+            for (let i = 0; i < t.length; i++) {
+                const j = t[i] === '(' ? match[i] : undefined;
+                if (j === undefined) continue;
+                if ((i === 0 && j === t.length - 1) || (t[i + 1] === '(' && match[i + 1] === j - 1)) { drop.add(i); drop.add(j); }
+            }
+            return [...t].filter((_, i) => !drop.has(i)).join('');
+        };
+        return !!a && !!b && canon(a) === canon(b);
+    }
+
+    var API = { latexToExpr: latexToExpr, rootLost: rootLost, isFormulaPart: isFormulaPart, sameRead: sameRead };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_LATEX = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

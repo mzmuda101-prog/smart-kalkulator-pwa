@@ -64,6 +64,7 @@
                         scannerAuto: false, // skaner: „Łap sam” (bez klikania spustu; domyślnie wyłączone od v1.07.87 — tryb hybrydowy)
                         scannerAutoDefaultV2: true, // znacznik jednorazowej migracji domyślnej (patrz loadFromStorage)
                         scannerHints: true, // skaner: obramowania wzorów przez ~1 s po pokazaniu strony
+                        scannerSecond: true, // skaner: „Dokładniejszy odczyt” — drugi model (Texo) głosuje przy zdjęciach; nowe pole, bez migracji
                         stepsMode: 'list', // kroki: 'list' | 'player' (odtwarzacz); nowe pole, bez migracji
                         stepDetails: 'collapsed', // kroki: szczegóły pod ⟪fragmentem⟫ zwinięte albo 'expanded' (przełącznik w widoku kroków)
                         notepadAutoUnit: 'safe', // notatnik: auto-jednostki niezdefiniowane — 'safe' | 'full'
@@ -194,6 +195,7 @@
         const settingNotepadFold = $('#settingNotepadFold');
         const settingScannerHints = $('#settingScannerHints');
         const settingScannerAuto = $('#settingScannerAuto');
+        const settingScannerSecond = $('#settingScannerSecond');
         const settingNotepadAutoUnit = $('#settingNotepadAutoUnit');
         const settingNotepadUnitMix = $('#settingNotepadUnitMix');
         const settingNotepadSumUnit = $('#settingNotepadSumUnit');
@@ -371,6 +373,7 @@
                         _settingsNeedMigrationSave = true;
                     }
                     if (typeof stObj.scannerHints === 'boolean') STATE.settings.scannerHints = stObj.scannerHints;
+                    if (typeof stObj.scannerSecond === 'boolean') STATE.settings.scannerSecond = stObj.scannerSecond;
                     if (stObj.stepDetails === 'collapsed' || stObj.stepDetails === 'expanded') STATE.settings.stepDetails = stObj.stepDetails;
                     if (stObj.stepsMode === 'list' || stObj.stepsMode === 'player') STATE.settings.stepsMode = stObj.stepsMode;
                     if (stObj.notepadAutoUnit === 'safe' || stObj.notepadAutoUnit === 'full') STATE.settings.notepadAutoUnit = stObj.notepadAutoUnit;
@@ -13142,16 +13145,17 @@
         function syncModelRow() {
             if (!modelRow || !window.MATM0_MODELS) return;
             modelConfirm.hidden = true;
-            window.MATM0_MODELS.status('formulanet-s').then(function(st) {
-                modelRow.hidden = !(st.haveBytes > 0);
-                if (st.haveBytes > 0) $('#settingsModelSize').textContent = (st.haveBytes / 1e6).toFixed(1).replace('.', ',') + ' MB';
+            Promise.all(['formulanet-s', 'texo-int8'].map(function(n) { return window.MATM0_MODELS.status(n); })).then(function(sts) {
+                var have = sts[0].haveBytes + sts[1].haveBytes;
+                modelRow.hidden = !(have > 0);
+                if (have > 0) $('#settingsModelSize').textContent = (have / 1e6).toFixed(1).replace('.', ',') + ' MB';
             }, function() { modelRow.hidden = true; });
         }
         if (modelRow) {
             $('#settingsModelRemove').addEventListener('click', function() { modelConfirm.hidden = false; });
             $('#settingsModelConfirmNo').addEventListener('click', function() { modelConfirm.hidden = true; });
             $('#settingsModelConfirmYes').addEventListener('click', function() {
-                window.MATM0_MODELS.remove('formulanet-s').then(function() {
+                Promise.all([window.MATM0_MODELS.remove('formulanet-s'), window.MATM0_MODELS.remove('texo-int8')]).then(function() {
                     modelRow.hidden = true; modelConfirm.hidden = true;
                     showToast('Model usunięty', 'success');
                 }, function() { showToast('Nie udało się usunąć modelu', 'error'); });
@@ -16588,6 +16592,17 @@
         if (settingScannerAuto) {
             settingScannerAuto.checked = window.matm0ScannerAuto();
             settingScannerAuto.addEventListener('change', function() { STATE.settings.scannerAuto = settingScannerAuto.checked; saveSettings(); });
+        }
+
+        // skaner pyta, czy drugi model ma głosować; „Nie” w pytaniu o pobranie wyłącza to ustawienie (matm0SetScannerSecond)
+        window.matm0ScannerSecond = function () { return !(STATE.settings && STATE.settings.scannerSecond === false); };
+        window.matm0SetScannerSecond = function (on) {
+            STATE.settings.scannerSecond = !!on; saveSettings();
+            if (settingScannerSecond) settingScannerSecond.checked = !!on;
+        };
+        if (settingScannerSecond) {
+            settingScannerSecond.checked = window.matm0ScannerSecond();
+            settingScannerSecond.addEventListener('change', function() { window.matm0SetScannerSecond(settingScannerSecond.checked); });
         }
 
         if (settingNotepadFold) {

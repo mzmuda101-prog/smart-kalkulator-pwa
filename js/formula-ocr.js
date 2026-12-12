@@ -82,7 +82,11 @@
         let p = secondIn.get(w);
         if (!p) {
             p = (async () => {
-                const parts = await /** @type {any} */ (window).MATM0_MODELS.ensure('texo-int8');
+                const parts = await /** @type {any} */ (window).MATM0_MODELS.ensure('texo-int8', { ask: {
+                    title: 'Dokładniejszy odczyt zdjęć',
+                    text: (/** @type {string} */ mb) => 'Pobrać drugi model, który sprawdza każdy odczyt zdjęcia? ' + mb + ' MB, jednorazowo. Gdy oba modele odczytają co innego, wynik będzie do sprawdzenia. Zdjęcia nie opuszczają telefonu.',
+                    no: 'Nie',
+                } }); // odmowa = Error('declined'): skaner wyłącza wtedy ustawienie
                 await new Promise((resolve, reject) => {
                     const id = ++seq;
                     const timer = setTimeout(() => { pending.delete(id); reject(withDetail(new Error('timeout'), 'second-timeout')); }, T.init);
@@ -116,6 +120,8 @@
         const w = await start();
         /** @type {string} */ let secondError = '';
         if (opt && opt.second) await loadSecond(w).catch((e) => { secondError = (e && e.message) || String(e); });
+        // odmowa pobrania: czytamy jak dawniej; inny błąd (np. pamięć) idzie do workera z second — nasz wynik „do sprawdzenia”
+        if (secondError === 'declined') opt = { ...opt, second: false };
         try {
             const r = await send(w, img, opt);
             return secondError ? { ...r, secondError } : r;

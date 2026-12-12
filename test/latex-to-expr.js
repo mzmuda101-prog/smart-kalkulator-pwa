@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const S = require(path.join(root, 'js', 'math-steps.js'));
 const C = require(path.join(root, 'js', 'math-calculus.js'))._core;
 require(path.join(root, 'js', 'math-limits.js'));
-const { latexToExpr, rootLost, isFormulaPart } = require(path.join(root, 'js', 'latex-to-expr.js'));
+const { latexToExpr, rootLost, isFormulaPart, sameRead } = require(path.join(root, 'js', 'latex-to-expr.js'));
 const ZESTAW = require('./limits-zestaw.json');
 const OCR = require('./fixtures/formula-ocr-outputs.json');
 
@@ -303,5 +303,8 @@ for (const l of [
 // odcięty lewy kawałek: część wzoru czy etykieta (worker po stripLeftLabel, pomiar 2026-12-12; małe etykiety model czyta byle jak)
 for (const l of ['\\operatorname* { l i m } _ { x \\to 2 ^ { - } }', 'K _ { 3 6 5 } =', '\\lim', '\\sum _ { k = 1 } ^ { n }', '\\frac { 1 } { 2 }', 'x ^ { 2 }']) ok('część wzoru: ' + l, isFormulaPart(l));
 for (const l of ['( a )', 'a )', '8 .', '1', '\\ \\mathbf { o } ,', '\\mathrm { ( f ) }', '\\left( d \\right)', '']) ok('nie część wzoru (etykieta / szum): ' + l, !isFormulaPart(l));
+// głosowanie dwóch modeli: ten sam zapis mimo nawiasów/spacji; inne liczby nigdy (pomiar B2: sameMath brał je za równe)
+for (const [x, y] of [['(n(n+1))/2+1', '((n(n+1))/2+1)'], ['10((10x-20)/2-(10x+10)/5)=30', '10((10x-20)/2-((10x+10))/5)=30'], ['2 * x + 1', '2x+1'], ['lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ (2n+1)/(6n+5)']]) ok('sameRead: ' + x, sameRead(x, y));
+for (const [x, y] of [['4/125=0.19', '24/125=0.19'], ['21/39<24/39', '20/39<24/39'], ['(a+b)(c)', 'a+b(c)'], ['(x+1)(x-1)', 'x+1)(x-1'], ['x', '']]) ok('nie sameRead: ' + x + ' | ' + y, !sameRead(x, y));
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

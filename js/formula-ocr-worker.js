@@ -235,10 +235,18 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(blur, result.expr))
                 result = { ...result, uncertain: true, check: 'weak' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
-            // drugi model na tym samym końcowym wycinku; jego błąd (np. pamięć) nie psuje naszego odczytu
-            if (m.second && second) {
-                try { result.second = await readSecond(img); }
-                catch (err) { result.second = { error: String(err && /** @type {Error} */ (err).message || err) }; }
+            // drugi model (Texo) na tym samym końcowym wycinku — głosowanie, wariant B (decyzja Mateusza 2026-12-12, pomiar B0/B1):
+            // zgoda zostawia nasz odczyt, jaki był (nie podnosi „sprawdź” do pewnego); różne zapisy = nasz + „sprawdź”;
+            // nasz bez wyniku, Texo z wynikiem = Texo + „sprawdź”; Texo nie zadziałał (np. brak pamięci) = nasz + „sprawdź”.
+            if (m.second) {
+                /** @type {any} */ let s2;
+                try { s2 = second ? await readSecond(img) : { error: 'brak drugiego modelu' }; }
+                catch (err) { s2 = { error: String(err && /** @type {Error} */ (err).message || err) }; }
+                const ok2 = !s2.error && !!s2.expr;
+                if (!result.error) {
+                    if (!result.uncertain && !(ok2 && g.MATM0_LATEX.sameRead(result.expr, s2.expr))) result = { ...result, uncertain: true, check: 'second' };
+                } else if (ok2) result = { latex: s2.latex, expr: s2.expr, uncertain: true, check: 'second', fromSecond: true, ms: result.ms };
+                result.second = s2;
             }
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model
             else self.postMessage({ id: m.id, result });

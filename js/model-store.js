@@ -126,16 +126,17 @@
                 n.textContent = text;
                 return n;
             };
-            const title = el('h2', 'model-dialog-title', 'Odczyt wzorów ze zdjęć');
+            const ask = (opts && opts.ask) || {}; // własne pytanie (drugi model: „Nie” wyłącza ustawienie)
+            const title = el('h2', 'model-dialog-title', ask.title || 'Odczyt wzorów ze zdjęć');
             title.id = 'modelDlgTitle';
-            const msg = el('p', 'model-dialog-text', 'Pobrać model do odczytu wzorów? ' + mb(totalBytes) + ' MB, jednorazowo. Zdjęcia nie opuszczają telefonu.');
+            const msg = el('p', 'model-dialog-text', ask.text ? ask.text(mb(totalBytes)) : 'Pobrać model do odczytu wzorów? ' + mb(totalBytes) + ' MB, jednorazowo. Zdjęcia nie opuszczają telefonu.');
             const bar = document.createElement('progress');
             bar.className = 'model-dialog-bar';
             bar.max = 1; bar.value = 0; bar.hidden = true;
             const info = el('p', 'model-dialog-info');
             info.setAttribute('aria-live', 'polite');
             const ok = el('button', 'model-dialog-btn primary', 'Pobierz');
-            const no = el('button', 'model-dialog-btn', 'Nie teraz');
+            const no = el('button', 'model-dialog-btn', ask.no || 'Nie teraz');
             ok.type = no.type = 'button';
             const row = el('div', 'model-dialog-actions');
             row.append(no, ok);
@@ -187,7 +188,7 @@
         });
     }
 
-    /** @param {string} name @param {{onProgress?:(got:number,total:number)=>void}=} opts */
+    /** @param {string} name @param {{onProgress?:(got:number,total:number)=>void, ask?:{title?:string, text?:(mb:string)=>string, no?:string}}=} opts */
     function ensure(name, opts) {
         if (running[name]) return running[name];
         const p = (async () => {

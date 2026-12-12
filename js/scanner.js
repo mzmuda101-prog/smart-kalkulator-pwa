@@ -736,7 +736,8 @@
             const aimY = r.h > 0 ? Math.min(1, Math.max(0, (crossY - r.y) / r.h)) : 0.5;
             const crop = bestCrop(cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
             if (!crop) { st.autoBusy = false; syncReading(u); return; } // nic nowego: czekamy na następny tick
-            res = await win.MATM0_OCR.read({ ...crop, data: crop.data.slice() }, { debug: DEBUG, aimY }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
+            res = await win.MATM0_OCR.read({ ...crop, data: crop.data.slice() }, { debug: DEBUG, aimY, second: secondOn() }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
+            secondDeclined(res);
         } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
         st.autoBusy = false; syncReading(u);
         if (gen !== st.autoGen || cam !== st.camId || !u.dlg.open) return; // spóźniony wynik po zamknięciu/ręce/restarcie
@@ -1519,7 +1520,7 @@
     /** Jedno miejsce na ostrzeżenia o niepewnym odczycie (okno odczytu i karta złapanego wzoru). */
     function unsureText(/** @type {boolean} */ cut, /** @type {boolean} */ other, /** @type {string} */ check) {
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
-        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
+        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
     }
     const unsureLabel = (/** @type {boolean} */ checking) => checking ? 'Wstaw i sprawdź' : 'Wstaw i popraw';
 
@@ -1566,6 +1567,11 @@
         const o = st.opener; if (o && o.isConnected) o.focus();
     }
 
+    /** „Dokładniejszy odczyt” (⚙️): drugi model głosuje przy zdjęciach z aparatu i galerii, przy PDF-ie nie (decyzja Mateusza 2026-12-12). */
+    const secondOn = () => !st.pdf && !!(win.matm0ScannerSecond && win.matm0ScannerSecond());
+    /** „Nie” w pytaniu o pobranie drugiego modelu wyłącza ustawienie (wraca się do niego w ⚙️). @param {any} res */
+    function secondDeclined(res) { if (res && res.secondError === 'declined' && win.matm0SetScannerSecond) win.matm0SetScannerSecond(false); }
+
     async function doRead(/** @type {NonNullable<typeof ui>} */ u, /** @type {boolean} */ checkBlur = false) {
         if (st.busy || !st.source) return;
         const my = ++st.readId;
@@ -1580,7 +1586,8 @@
             const crop = cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
             const aimY = st.aim && f.h > 0 ? Math.min(1, Math.max(0, (st.aim.y - f.y) / f.h)) : 0.5;
             if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — odsuń trochę telefon i zrób ponownie', 'blur');
-            const res = await win.MATM0_OCR.read(crop, { debug: DEBUG, aimY }); // białe tło i skrawki: w workerze
+            const res = await win.MATM0_OCR.read(crop, { debug: DEBUG, aimY, second: secondOn() }); // białe tło i skrawki: w workerze
+            secondDeclined(res);
             if (!done()) return;
             const badSyntax = !!(res && res.expr && !res.error && !res.uncertain && !isValidMathSyntax(res.expr));
             const eff = badSyntax ? { ...res, uncertain: true, check: 'suspect' } : res;
@@ -1636,7 +1643,7 @@
         }
         const sd = st.lastShot;
         if (!sd || !(shot || st.source && st.source.el === (u && u.canvas))) return;
-        sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms };
+        sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms, ...(res.second ? { second: res.second.latex || res.second.error || '' } : {}) };
         sd.png = null; sd.ready = false; // nowy odczyt = nowe dane w pliku
         if (ui) syncReport(ui);
     }
@@ -1675,6 +1682,7 @@
             `celownik ${Math.round(meta.aim.x * W)},${Math.round(meta.aim.y * H)}  ramka przed ${px(meta.frameBefore)}  po ${px(meta.box)}${meta.manual ? '  (ręczna)' : ''}`,
             rd.failed ? 'błąd: ' + rd.failed : `LaTeX: ${rd.latex || ''}`,
             rd.failed ? '' : `wynik: ${rd.expr || rd.error || ''}${rd.uncertain ? '  (sprawdź ' + (rd.check || (rd.cut ? 'cut' : '')) + ')' : ''}  ${rd.ms || ''} ms`,
+            ...(rd.second ? [`drugi model: ${rd.second}`] : []),
         ];
         const fs = Math.max(14, Math.round(W / 42)), lh = Math.round(fs * 1.35), sh = lh * lines.length + fs;
         const c = document.createElement('canvas'); c.width = W; c.height = H + sh;
