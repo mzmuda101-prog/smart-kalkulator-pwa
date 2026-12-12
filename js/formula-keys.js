@@ -544,8 +544,10 @@
 
         const selectedSlot = end === start + 1 && v.charAt(start) === SLOT;
         const prevSlot = start === end && start > 0 && v.charAt(start - 1) === SLOT;
-        if (selectedSlot || prevSlot) {
-            const slotIdx = selectedSlot ? start : start - 1;
+        // [EN] kursor PRZED □ pustego wiersza (rysunek stawia go tam po ←) też kasuje ten wiersz — nagranie 2026-12-12 19:09: wiersz zostawał
+        const rowSlot = start === end && v.charAt(start) === SLOT && /(?:^|;)\s*$/.test(v.slice(0, start)) && /^\s*(?:;|$)/.test(v.slice(start + 1));
+        if (selectedSlot || prevSlot || rowSlot) {
+            const slotIdx = selectedSlot || rowSlot ? start : start - 1;
             // [EN] pusty wiersz klamry (□ sam między „;”) znika razem ze swoim „;” — jeden wiersz = bez klamry
             const rowL = /;\s*$/.exec(v.slice(0, slotIdx)), rowR = /^\s*;\s*/.exec(v.slice(slotIdx + 1));
             if (rowL && /^\s*(?:;|$)/.test(v.slice(slotIdx + 1))) return { value: v.slice(0, rowL.index) + v.slice(slotIdx + 1).replace(/^\s+/, ''), selStart: rowL.index, selEnd: rowL.index };

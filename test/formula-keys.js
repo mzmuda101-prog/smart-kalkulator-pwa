@@ -508,6 +508,7 @@ ok('⌫ z początku wiersza nie skleja', K.smartBackspace('x=1; y=2', 5, 5).valu
 ok('C(5;2): ⌫ i ← jak zwykle', K.smartBackspace('C(5;2)', 4, 4).value === 'C(52)' && K.moveCursor('C(5;2)', 4, 4, -1).selStart === 3);
 ok('↵ w funkcji z poleceniem: wiersz przed „w punkcie”', K.newRow('ciągłość f(x) = x^2 dla x<1 w punkcie 1', 27, 27).value === 'ciągłość f(x) = x^2 dla x<1; □ w punkcie 1');
 ok('ciągłość to nie ciąg (podpowiedź)', !/ciągu/.test(K.incompleteHint('ciągłość f(x) = x^2 dla x<1; □ w punkcie 1') || ''), K.incompleteHint('ciągłość f(x) = x^2 dla x<1; □ w punkcie 1'));
+ok('⌫ z kursorem przed □ pustego wiersza kasuje wiersz', K.smartBackspace('25-x=5; □', 8, 8).value === '25-x=5' && K.smartBackspace('25-x=5; □', 8, 8).selStart === 6);
 ok('↵ w pustym polu: dwa puste wiersze', K.newRow('', 0, 0).value === '□; □');
 ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; □') || ''));
 

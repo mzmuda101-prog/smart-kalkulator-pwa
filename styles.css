@@ -7427,20 +7427,21 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
    wysokość ekranika bez zmian — pasek bierze dolny oddech (--calc-tip-pad-bottom). */
 @media (max-width: 599px) {
     body:not(.calc-sentence) .calc-display.has-steps-tip,
-    body:not(.calc-sentence) .calc-display.has-breakdown-tip { --calc-tip-pad-bottom: 52px; }
+    body:not(.calc-sentence) .calc-display.has-breakdown-tip { --calc-tip-pad-bottom: 48px; }
+    /* [EN] v1.08.88: pasek 36 → 32 px (Mateusz: trochę, max 30%; audyt #23: widoczny ≥ 31,5 px) — miejsce idzie do wzoru */
     body:not(.calc-sentence) #panel-calculator .calc-explain-tip {
-        left: 10px; right: 10px; bottom: 8px; min-height: 36px; height: auto; padding: 6px 12px;
-        border-radius: 9px; font-size: 0.875rem; gap: 4px; overflow: visible;
+        left: 10px; right: 10px; bottom: 8px; min-height: 32px; height: auto; padding: 4px 12px;
+        border-radius: 8px; font-size: 0.8125rem; gap: 4px; overflow: visible;
     }
 }
 @media (max-width: 599px) and (max-height: 700px) {
     body:not(.calc-sentence) .calc-display.has-steps-tip,
     body:not(.calc-sentence) .calc-display.has-breakdown-tip {
         --calc-display-pad-y: 6px;
-        --calc-tip-pad-bottom: 42px;
+        --calc-tip-pad-bottom: 38px;
     }
     body:not(.calc-sentence) #panel-calculator .calc-explain-tip {
-        bottom: 6px; min-height: 32px; padding: 4px 12px;
+        bottom: 4px; min-height: 32px; padding: 4px 12px;
     }
 }
 /* Oddech po nagłówku granicy „lim n→∞” przed sin/cos/ułamkiem (audyt #53). */
