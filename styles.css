@@ -30,7 +30,8 @@
             --primary-light: #dbeafe;
             --bg: #f1f5f9;
             --card-bg: #ffffff;
-            --eq-rel: #7d676c; /* [EN] „=” równania (wariant spod przytrzymania „=”): stonowany szaroróżowy, 5,2:1 na białym */
+            --eq-rel: #8a5f6a; /* [EN] „=” równania (wariant spod przytrzymania „=”): stonowany szaroróżowy, 5,4:1 na białym */
+            --eq-rel-on-key: #f0d3db; /* [EN] mały „=” w rogu niebieskiego klawisza „=” */
             /* [EN] Powierzchnie pochodne — ztokenizowane, by tryb dark mógł je nadpisać jednym miejscem.
                --surface = wyniesiona (panele otwarte, modale, focus, aktywne przełączniki).
                --surface-2 = wklęsła/drugorzędna (pola, chipy, listy, panele zwinięte). */
@@ -128,7 +129,8 @@
             --primary-light: rgba(79, 141, 249, 0.18);
             --bg: #0e1217;
             --card-bg: #171d26;
-            --eq-rel: #b8a2a7; /* [EN] ciemny motyw: ten sam odcień, jaśniejszy (ok. 7:1) */
+            --eq-rel: #c9a3ad; /* [EN] ciemny motyw: ten sam odcień, jaśniejszy (ok. 7:1) */
+            --eq-rel-on-key: #6b3f4b; /* [EN] na jasnoniebieskim klawiszu „=” ciemniejszy */
             --surface: #1c232e;
             --surface-2: #131922;
             --text: #e8edf3;
@@ -6258,6 +6260,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     pointer-events: none;
 }
 .calc-btn-alt--tr { inset-inline-end: 5px; }
+.calc-btn--equals .calc-btn-alt { color: var(--eq-rel-on-key); opacity: 1; } /* [EN] ten sam „=” co wariant spod przytrzymania */
 /* pierwiastek na klawiszu: stopień nad lewym ramieniem √, jak na kartce (app.js _fkSetLabel) */
 .fk-root { position: relative; display: inline-block; }
 .fk-root-idx {
