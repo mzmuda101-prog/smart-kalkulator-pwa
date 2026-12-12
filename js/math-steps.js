@@ -3112,6 +3112,73 @@
         return res;
     }
 
+    // ── Układ, w którym niewiadomych jest mniej niż równań (5 − x = 4; 5 + x = 6 albo trzy równania z x i y) ──
+    // [EN] Jak w szkole: rozwiązuję tyle równań, ile jest niewiadomych (istniejące solveEquation / solveSystem), a pozostałe sprawdzam
+    //      podstawieniem — zgadza się → to rozwiązanie układu, nie → układ sprzeczny. null = to nie ten przypadek (niewiadomych ≥ równań).
+    function solveOverdetermined(parts) {
+        if (parts.some(function (p) { return !p.lhs || p.rel !== '='; })) return null;
+        var ctx = { dec: parts.some(function (p) { return hasDecimal(p.lhs) || hasDecimal(p.rhs); }) };
+        var diffs = parts.map(function (p) { return collect(termsOf(p.lhs).concat(negTerms(termsOf(p.rhs)))); });
+        var vars = varsOf([].concat.apply([], diffs)).sort();
+        if (!vars.length || vars.length >= parts.length) return null;
+        if (vars.length > 2) throw new NotSupported();
+        var rows = diffs.map(function (d) { // [EN] a·x (+ b·y) = c, tylko liniowo
+            var r = { c: ZERO, k: {} };
+            vars.forEach(function (v) { r.k[v] = ZERO; });
+            d.forEach(function (t) {
+                var ks = Object.keys(t.e);
+                if (!ks.length) r.c = neg(t.c);
+                else if (ks.length === 1 && t.e[ks[0]] === 1) r.k[ks[0]] = t.c;
+                else throw new NotSupported();
+            });
+            return r;
+        });
+        var X = vars[0], Y = vars[1], env = {}, pick = null;
+        if (!Y) {
+            var i1 = rows.findIndex(function (r) { return !isZero(r.k[X]); });
+            if (i1 < 0) throw new NotSupported();
+            pick = [i1]; env[X] = div(rows[i1].c, rows[i1].k[X]);
+        } else {
+            for (var i = 0; i < rows.length && !pick; i++) for (var j = i + 1; j < rows.length && !pick; j++) {
+                var A = rows[i], B = rows[j], det = sub(mul(A.k[X], B.k[Y]), mul(B.k[X], A.k[Y]));
+                if (isZero(det)) continue;
+                pick = [i, j];
+                env[X] = div(sub(mul(A.c, B.k[Y]), mul(B.c, A.k[Y])), det);
+                env[Y] = div(sub(mul(A.k[X], B.c), mul(B.k[X], A.c)), det);
+            }
+            if (!pick) throw new NotSupported();
+        }
+        var ordW = ['pierwszym', 'drugim', 'trzecim'], ordA = ['pierwsze', 'drugie', 'trzecie'];
+        var eqText = function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); };
+        var plugAll = function (n) { vars.forEach(function (v) { n = plugIn(n, v, env[v]); }); return n; };
+        var sol = vars.map(function (v) { return v + ' = ' + fmt(env[v], ctx); });
+        var bad = false;
+        var checks = parts.map(function (p, k) {
+            if (pick.indexOf(k) >= 0) return null;
+            var l = evalExact(p.lhs, env), r = evalExact(p.rhs, env), pl = plugAll(p.lhs), pr = plugAll(p.rhs), okq = eq(l, r);
+            if (!okq) bad = true;
+            return { label: 'Sprawdzam ' + sol.join(', ') + ' w ' + ordW[k] + ' równaniu', formula: { id: 'sprawdzenie' },
+                math: 'L = ' + midValues(pl, show(pl, ctx), fmt(l, ctx)) + ',  P = ' + midValues(pr, show(pr, ctx), fmt(r, ctx)) + (okq ? ' ✓' : ' ✗') };
+        }).filter(Boolean);
+        // [EN] sprawdzenie z ✗ = układ sprzeczny (dymek kroku to mówi), dalej sama odpowiedź
+        var tail = checks.concat([{ label: 'Odpowiedź', math: bad ? 'Brak rozwiązań' : sol.join('\n'), final: true }]);
+        var head = { label: 'Układ równań', math: parts.map(eqText).join('; ') };
+        var text = bad ? 'Brak rozwiązań' : sol.join(', ');
+        if (!Y) { // [EN] jedna niewiadoma: kroki jednego równania (bez jego sprawdzenia i odpowiedzi), potem reszta równań podstawieniem
+            var p0 = parts[pick[0]], r0 = solveEquation(p0.lhs, p0.rhs);
+            var inner = r0.explain.steps.filter(function (st, q) { return q && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; });
+            return done('Układ równań', text, null, [head, { label: 'Niewiadoma jest jedna — rozwiązuję ' + ordA[pick[0]] + ' równanie', math: eqText(p0) }].concat(inner, tail));
+        }
+        // [EN] dwie niewiadome: sposoby układu 2 × 2 z wybranej pary (te same kroki), na końcu każdego sprawdzenie pozostałego równania
+        var res = solveSystem(pick.map(function (q) { return parts[q]; }));
+        var swap = function (steps) {
+            return [head].concat(steps.slice(1).filter(function (st) { return st.label !== 'Odpowiedź'; }), tail.map(function (st) { return Object.assign({}, st); }));
+        };
+        var out = done('Układ równań', text, null, swap(res.explain.steps));
+        if (res.explain.methods) out.explain.methods = res.explain.methods.map(function (m) { return Object.assign({}, m, { steps: swap(m.steps) }); });
+        return out;
+    }
+
     // ── Układ trzech równań liniowych: metoda Gaussa (paczka B sposobów) — usuwam x, potem y, wyliczam od dołu ──
     // ── układ: jedno równanie liniowe, drugie z kwadratem — podstawianie (x² + y² = 25, x + y = 7) ──
     function solveSystemSubst(parts) {
@@ -5134,6 +5201,14 @@
         if (d.mode === 'value') return valueAt(d.src, d.v, d.point);
         // [EN] układ: „x + y = 5, x − y = 1” albo ze średnikiem; przecinek bez spacji to ułamek dziesiętny (2,5)
         var eqs = d.mode === 'simplify' || d.mode === 'factor' ? [d.src] : d.src.split(/\s*;\s*|,\s+(?=[^,]*=)/);
+        // [EN] mniej niewiadomych niż równań (5 − x = 4; 5 + x = 6): osobna droga, zanim układy kwadratowe odrzucą zapis
+        if ((eqs.length === 2 || eqs.length === 3) && eqs.every(function (e) { return e.indexOf('=') >= 0; })) {
+            var over = solveOverdetermined(eqs.map(function (e) {
+                var p = parseEquationParts(e, opts || {});
+                return { lhs: collapseIdxVars(p.lhs), rhs: collapseIdxVars(p.rhs), rel: p.rel };
+            }));
+            if (over) return over;
+        }
         if (eqs.length === 2 && eqs.every(function (e) { return e.indexOf('=') >= 0; })) {
             var sys2 = eqs.map(function (e) {
                 var p = parseEquationParts(e, opts || {});

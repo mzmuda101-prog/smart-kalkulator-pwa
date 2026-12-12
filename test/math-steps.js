@@ -483,6 +483,34 @@ for (const q of ['rozwiąż x^4-5x^2+4=0', 'rozwiąż x^3-6x^2+11x-6=0']) {
 
 // S150: wyznaczanie niewiadomej z rachunkiem, nie od razu z ułamkiem
 ok('S150: 3y = 12 − 2x, potem dzielenie przez 3', S.run('rozwiąż 2x + 3y = 12; 3x - 2y = 5').explain.methods[0].steps.some(x => x.math === '3y = 12 − 2x\ny = (12 − 2x)/3 = ⦃4 − (2/3)x⦄'));
+// ── klasa: mniej niewiadomych niż równań (zrzut Mateusza 2026-12-12 21:14: 5 − x = 4; 5 + x = 6 → „Nie rozumiem”) ──
+// [EN] rozwiązuję tyle równań, ile niewiadomych, resztę sprawdzam podstawieniem — zgodne: rozwiązanie, sprzeczne: „Brak rozwiązań”
+{
+    const lin1 = (a, b, x0) => { const c = a * x0 + b; return (a === 1 ? '' : a === -1 ? '-' : a) + 'x' + (b ? (b > 0 ? '+' : '') + b : '') + '=' + c; };
+    const lin2 = (a, b, k, x0, y0) => { const c = a * x0 + b * y0 + k; return a + 'x' + (b >= 0 ? '+' : '') + b + 'y' + (k ? (k > 0 ? '+' : '') + k : '') + '=' + c; };
+    let n = 0;
+    for (const x0 of [-3, 0, 1, 4]) for (const [a1, b1, a2, b2] of [[1, 5, -1, 5], [2, -3, 3, 1], [-1, 0, 4, -7]]) {
+        const e1 = lin1(a1, b1, x0), e2 = lin1(a2, b2, x0), sol = 'x = ' + String(x0).replace('-', '−');
+        const ok2 = S.run('rozwiąż ' + e1 + '; ' + e2), ok3 = S.run('rozwiąż ' + e1 + '; ' + e2 + '; x=' + x0);
+        const bad = S.run('rozwiąż ' + e1 + '; ' + e2.replace(/=(-?\d+)$/, (m, c) => '=' + (+c + 1)));
+        ok('mniej niewiadomych: ' + e1 + '; ' + e2 + ' → ' + sol, ok2.text === sol && ok3.text === sol, [ok2.text, ok3.text]);
+        ok('mniej niewiadomych sprzeczny: ' + e1 + '; ' + e2 + '+1', bad.text === 'Brak rozwiązań' && !!bad.explain && bad.explain.steps.some(x => /^Sprawdzam x = /.test(x.label) && / ✗$/.test(x.math)), bad.text);
+        const st = ok2.explain ? ok2.explain.steps : [];
+        ok('mniej niewiadomych: sprawdzenie drugiego równania z dymkiem i odpowiedź na końcu', st.some(x => /^Sprawdzam x = /.test(x.label) && x.formula && x.formula.id === 'sprawdzenie' && / ✓$/.test(x.math)) && !!st.length && st[st.length - 1].final && st[st.length - 1].math === sol, st);
+        n++;
+    }
+    for (const [x0, y0] of [[2, 1], [-1, 3], [0, -2]]) {
+        const sys = [lin2(1, 1, 0, x0, y0), lin2(1, -1, 0, x0, y0), lin2(2, 1, 1, x0, y0)].join('; ');
+        const r = S.run('rozwiąż ' + sys), sol = 'x = ' + String(x0).replace('-', '−') + ', y = ' + String(y0).replace('-', '−');
+        ok('2 niewiadome w 3 równaniach: ' + sys + ' → ' + sol, r.text === sol && !!r.explain && !!r.explain.methods && r.explain.methods.length === 3 && r.explain.methods.every(m => m.steps.some(x => /w trzecim równaniu/.test(x.label))), r.text);
+        const rb = S.run('rozwiąż ' + sys.replace(/=(-?\d+)$/, (m, c) => '=' + (+c + 2)));
+        ok('2 niewiadome w 3 równaniach, sprzeczny: ' + sys, rb.text === 'Brak rozwiązań', rb.text);
+    }
+    ok('mniej niewiadomych: równanie tożsamościowe i trzy razy to samo', S.run('rozwiąż 5=5; x=2').text === 'x = 2' && S.run('rozwiąż x=1; x=1; x=1').text === 'x = 1');
+    ok('układ kwadratowy bez zmian (2 × 2, sprzeczny, nieoznaczony)', S.run('rozwiąż x+y=3; x-y=1').text === 'x = 2, y = 1' && S.run('rozwiąż x+y=3; x+y=4').text === 'Brak rozwiązań' && /^Nieskończenie wiele/.test(S.run('rozwiąż x+y=3; 2x+2y=6').text));
+    ok('mniej niewiadomych: wygenerowano przypadki', n === 12, n);
+}
+
 // ── paczka B: układ 3×3 metodą Gaussa i podstawienie t ──
 {
     const T = q => { const r = S.run(q); return r && r.text; }, L = q => S.run(q).explain.steps;

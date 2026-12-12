@@ -39,6 +39,8 @@ const EXTRA = [// [EN] paczka B: wężyk
     // [EN] audyt #68 v1.08.77: granice funkcji wykładniczej i z wartością bezwzględną
     'lim x→∞ e^(-x)', 'lim x→-∞ e^x', 'lim x→∞ 2^x', 'lim x→∞ (1/2)^x', 'lim x→0+ e^(1/x)', 'lim x→0- e^(1/x)', 'lim x→0 e^(1/x)', 'lim n→∞ 3^n/2^n',
     'lim x→0 |x|/x', 'lim x→0+ |x|/x', 'lim x→3 |x-3|/(x-3)', 'lim x→-∞ |x|/x', 'lim x→1 |x^2-1|/(x-1)', 'lim x→2- |x-2|/(x^2-4)',
+    // [EN] v1.08.91: układ z mniejszą liczbą niewiadomych niż równań (zrzut 2026-12-12 21:14)
+    'rozwiąż 5−x=4; 5+x=6', 'rozwiąż 5-x=5; 5+x=5', 'rozwiąż 5−x=4; 5+x=7', 'rozwiąż 2x-3=5; 3x+1=13; x=4', 'rozwiąż x+y=3; x-y=1; 2x+y=5', 'rozwiąż x+y=3; x-y=1; 2x+y=6',
     // [EN] etap D2b v1.08.70: różnowartościowość, suma arcusów, pochodna potęgi
     'różnowartościowość x/(x^2+1)', 'czy funkcja x^3 jest różnowartościowa', 'różnowartościowość x^3+x', 'różnowartościowość x^2', 'różnowartościowość 1/x', 'różnowartościowość (2x+1)/(x-3)',
     'różnowartościowość 2^x', 'różnowartościowość 3-2e^x', 'różnowartościowość x^3-3x', 'odwrotna x/(x^2+1)', 'uprość arcsin(x)+arccos(x)', 'uprość 3-arctg(x)-arcctg(x)',

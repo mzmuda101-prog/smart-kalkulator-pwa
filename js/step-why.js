@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞)$/, ''],
+        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);
@@ -318,6 +318,9 @@
         [/^Lewe strony są proporcjonalne$/, 'Drugie równanie po lewej to pierwsze pomnożone przez liczbę, więc oba opisują tę samą prostą albo proste równoległe.'],
         [/^Prawe strony też/, 'Oba równania mówią to samo, więc każda para liczb spełniająca jedno spełnia też drugie.'],
         [/^Prawe strony nie/, 'Te same lewe strony nie mogą dać różnych wyników, więc żadna para liczb nie spełni obu równań.'],
+        [/^Sprawdzam .* w (pierwszym|drugim|trzecim) równaniu$/, (s) => / ✗$/.test(s.math)
+            ? 'Tylko ten wynik spełnia równania, z których go policzyłem, a tu nie pasuje. Nic nie spełnia wszystkich równań naraz, więc układ jest sprzeczny.'
+            : 'Rozwiązanie układu musi spełniać wszystkie równania naraz, więc wstawiam je też do równania, którego jeszcze nie użyłem.'],
         [/^Rozbijam na dwa przypadki$/, (s) => / lub /.test(s.math) && /[<>≤≥]/.test(s.math)
             ? 'Wartość bezwzględna jest duża, gdy liczba w środku jest daleko od zera: albo bardzo ujemna, albo bardzo dodatnia.'
             : 'Wartość bezwzględna to odległość od zera, więc w środku może stać liczba dodatnia albo ujemna.'],
