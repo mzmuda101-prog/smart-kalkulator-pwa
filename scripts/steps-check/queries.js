@@ -92,7 +92,15 @@ const EXTRA = [// [EN] paczka B: wężyk
     'całka (2x+1)^3', 'całka x*e^(x^2)', 'całka √x', 'całka 1/x^2', 'całka 3/x^3', 'całka 2x*cos(x^2)',
     // [EN] zestaw listopad 2026: 5b, 6g, 6h, 6k
     'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))', 'lim n→∞ ((3n+2)^n(5n+1)^n)/((5n+6)^n(3n+8)^n)',
-    'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', 'lim n→∞ ((n+3)^(n+1)(n+4)^(n-1))/((n^2-3n+8)^n)'];
+    'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', 'lim n→∞ ((n+3)^(n+1)(n+4)^(n-1))/((n^2-3n+8)^n)',
+    // [EN] D3a: podstawienie t = 1/x (potem znana granica / de l'Hospital), znana granica z u = c·tᵏ
+    'lim x→∞ x*sin(1/x)', 'lim x→-∞ x*sin(1/x)', 'lim x→∞ x^2*(1-cos(1/x))', 'lim x→∞ x*(e^(1/x)-1)', 'lim x→∞ x*arctg(2/x)',
+    'lim x→∞ x^2*sin(1/x^2)', 'lim x→∞ (1+sin(1/x))^x', 'lim x→0 sin(x^2)/x^2', 'lim x→0 sin(3x^2)/x^2',
+    // [EN] D3b: granice z parametrem, suma na iloczyn, znana granica z czynnikiem ciągłym i kilkoma czynnikami
+    'lim n→∞ (1+x/n)^n', 'lim n→∞ (1-a/n)^(2n)', 'lim t→0 (sin(x+t)-sin(x))/t', 'lim h→0 (cos(x+h)-cos(x))/h',
+    'lim x→0 (sin(3x)-sin(x))/x', 'lim x→0 (cos(3x)-cos(x))/x^2', 'lim x→0 sin(x)*sin(2x)/x^2', 'lim x→0 cos(x)*sin(2x)/x',
+    // [EN] D3c: pochodna z definicji (zapis f′(a) z wykładu), wymnażanie z parametrem
+    "f(x)=√x, f'(4)", "f'(4) dla f(x)=√x", 'pochodna z definicji x^2', 'pochodna z definicji sin(x)', 'pochodna x^3 w punkcie 2', 'lim h→0 ((x+h)^3-x^3)/h'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

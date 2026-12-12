@@ -330,6 +330,18 @@
                 'Gdy $f^{\\prime}(a)=0$, styczna jest pozioma, np. w wierzchołku paraboli.',
             ],
         },
+        'pochodna-z-definicji': {
+            name: 'Pochodna z definicji',
+            tex: 'f^{\\prime}(a)=\\lim_{h\\to 0}\\frac{f(a+h)-f(a)}{h}',
+            why: 'Pochodna to granica ilorazu różnicowego: nachylenie siecznej przez punkty $a$ i $a+h$, gdy $h$ maleje do 0. Liczymy ją jak zwykłą granicę, bez tablicy pochodnych.',
+            level: 'Studia: analiza matematyczna, pochodne',
+            more: [
+                'Przykład z wykładu: $f(x)=\\sqrt{x}$, $f^{\\prime}(4)=\\lim_{h\\to 0}\\frac{\\sqrt{4+h}-2}{h}=\\frac{1}{4}$ (sprzężenie).',
+                'Dla dowolnego $x$: $\\frac{(x+h)^{2}-x^{2}}{h}=\\frac{2xh+h^{2}}{h}=2x+h\\to 2x$, więc $(x^{2})^{\\prime}=2x$.',
+                'Wpisz „f(x)=√x, f\'(4)”, „f\'(4) dla f(x)=√x” albo „pochodna z definicji x^2”.',
+                'Uwaga: tej granicy nie liczymy regułą de l\'Hospitala — ona sama korzysta z pochodnej, więc to byłoby błędne koło.',
+            ],
+        },
         'pochodna-iloczynu': {
             name: 'Pochodna iloczynu',
             tex: '(u\\cdot v)^{\\prime}=u^{\\prime}\\cdot v+u\\cdot v^{\\prime}',
@@ -461,6 +473,28 @@
             why: 'Kwadratu cosinusa nie umiemy scałkować wprost. Zamieniamy go na wyrażenie bez kwadratu, które jest w tablicy.',
             level: 'Liceum rozszerzenie: trygonometria; całka: studia',
             more: ['Wzór wynika z $\\cos 2x=2\\cos^{2}x-1$.'],
+        },
+        'suma-na-iloczyn': {
+            name: 'Suma i różnica sinusów i cosinusów na iloczyn',
+            tex: '\\sin\\alpha-\\sin\\beta=2\\cos\\frac{\\alpha+\\beta}{2}\\sin\\frac{\\alpha-\\beta}{2}',
+            why: 'Różnicę dwóch sinusów zamieniamy na iloczyn. W iloczynie widać połowę różnicy kątów, a ona często jest tym małym $u$ ze znanej granicy.',
+            level: 'Liceum rozszerzenie: trygonometria; granice: studia',
+            more: [
+                'Komplet wzorów: $\\sin\\alpha+\\sin\\beta=2\\sin\\frac{\\alpha+\\beta}{2}\\cos\\frac{\\alpha-\\beta}{2}$, $\\cos\\alpha+\\cos\\beta=2\\cos\\frac{\\alpha+\\beta}{2}\\cos\\frac{\\alpha-\\beta}{2}$, $\\cos\\alpha-\\cos\\beta=-2\\sin\\frac{\\alpha+\\beta}{2}\\sin\\frac{\\alpha-\\beta}{2}$.',
+                'Przykład z wykładu: $\\sin(x+t)-\\sin x=2\\cos\\left(x+\\frac{t}{2}\\right)\\sin\\frac{t}{2}$. Dzięki temu $\\frac{\\sin(x+t)-\\sin x}{t}\\to\\cos x$, czyli $(\\sin x)^{\\prime}=\\cos x$.',
+                'Skąd wzór: dodajemy wzory $\\sin(a+b)=\\sin a\\cos b+\\cos a\\sin b$ i $\\sin(a-b)=\\sin a\\cos b-\\cos a\\sin b$ (albo je odejmujemy) i podstawiamy $a=\\frac{\\alpha+\\beta}{2}$, $b=\\frac{\\alpha-\\beta}{2}$.',
+            ],
+        },
+        'podstawienie-odwrotnosc': {
+            name: 'Podstawienie t = 1/x w granicy',
+            tex: '\\lim_{x\\to\\infty}F(x)=\\lim_{t\\to 0^{+}}F\\left(\\tfrac{1}{t}\\right)',
+            why: 'Gdy $x$ ucieka do nieskończoności, jego odwrotność $t=\\frac{1}{x}$ dąży do 0. Granica przy $t\\to 0$ często ma znaną postać, np. $\\frac{\\sin t}{t}$.',
+            level: 'Studia: analiza matematyczna, granice funkcji',
+            more: [
+                'Przykład z wykładu: $\\lim_{x\\to\\infty}x\\sin\\frac{1}{x}=\\lim_{t\\to 0^{+}}\\frac{\\sin t}{t}=1$.',
+                'Przy $x\\to-\\infty$ odwrotność jest ujemna, więc $t\\to 0^{-}$.',
+                'Skąd wzór: duże $x$ to małe dodatnie $t=\\frac{1}{x}$ i odwrotnie, więc oba zapisy przechodzą przez te same wartości $F$.',
+            ],
         },
         wierzcholek: {
             name: 'Wierzchołek paraboli',
@@ -1672,6 +1706,7 @@
         'kwadrat-roznicy': ['wyrazenia', 'lp', ['kwadrat różnicy', 'wzory skróconego mnożenia', 'nawias do kwadratu', 'rozkład na czynniki'], 'rozłóż x^2 - 6x + 9', '(x − 3)²', ['kwadrat-sumy', 'roznica-kwadratow', 'wzor-x0']],
         styczna: ['pochodne', 'lr', ['styczna', 'równanie stycznej', 'pochodna w punkcie', 'nachylenie'], 'styczna x^2 w x=1', 'y = 2x − 1', ['pochodna-potegi', 'tablica-pochodnych']],
         'pochodna-potegi': ['pochodne', 'lr', ['pochodna potęgi', 'pochodna x do n', 'różniczkowanie'], 'pochodna 5x^3', 'f′(x) = 15x²', ['tablica-pochodnych', 'pochodna-iloczynu', 'calka-potegi']],
+        'pochodna-z-definicji': ['pochodne', 'st', ['definicja pochodnej', 'iloraz różnicowy', 'z definicji', 'pochodna w punkcie', 'f\'(a)'], 'pochodna z definicji x^2', 'f′(x) = 2x', ['pochodna-potegi', 'sprzezenie', 'suma-na-iloczyn']],
         'pochodna-iloczynu': ['pochodne', 'lr', ['pochodna iloczynu', 'iloczyn funkcji', 'różniczkowanie'], 'pochodna x^2*e^x', 'f′(x) = 2x · e^x + x² · e^x', ['pochodna-ilorazu', 'pochodna-potegi', 'przez-czesci']],
         'pochodna-ilorazu': ['pochodne', 'lr', ['pochodna ilorazu', 'pochodna ułamka', 'różniczkowanie'], 'pochodna x/(x+1)', 'f′(x) = 1/(x + 1)²', ['pochodna-iloczynu', 'pochodna-potegi']],
         'pochodna-zlozona': ['pochodne', 'st', ['pochodna funkcji złożonej', 'pochodna wewnętrzna', 'reguła łańcuchowa'], 'pochodna sin(x^2)', 'f′(x) = 2x · cos(x²)', ['tablica-pochodnych', 'pochodna-iloczynu']],
@@ -1761,6 +1796,8 @@
         'granica-sumy': ['granice', 'lr', ['granica sumy', 'granica różnicy', 'suma granic', 'rozbijanie na części'], 'lim n→∞ (sqrt(n^2+9n)-2sqrt(n^2+1)+sqrt(n^2+5n))', '7', ['sprzezenie', 'nieoznaczone', 'granice-podstawowe']],
         'granica-iloczynu': ['granice', 'lr', ['granica iloczynu', 'iloczyn granic', 'mnożenie granic'], 'lim n→∞ (((8n+7)/(2n-3))^(n+1)((2n+5)/(8n-1))^n)', '4e⁵', ['granica-sumy', 'granica-ilorazu', 'e', 'granice-podstawowe']],
         'ulamek-dziesietny': ['wyrazenia', 'lp', ['ułamek dziesiętny', 'zamiana na ułamek zwykły', 'procent na ułamek'], 'lim n→∞ 1000000(1+0.06/n)^n', '1000000e^(3/50)', ['skracanie-ulamka', 'e']],
+        'suma-na-iloczyn': ['trygonometria', 'lr', ['różnica sinusów', 'suma sinusów', 'suma cosinusów', 'na iloczyn', 'sin a − sin b'], 'lim t→0 (sin(x+t)-sin(x))/t', 'cos(x)', ['sinu', 'podstawienie-odwrotnosc']],
+        'podstawienie-odwrotnosc': ['granice', 'st', ['podstawienie t = 1/x', 'jeden przez x', 'x sin 1/x', 'odwrotność'], 'lim x→∞ x*sin(1/x)', '1', ['sinu', 'podstawienie-w-granicy', 'lhospital']],
         'podstawienie-w-granicy': ['granice', 'st', ['podstawienie w granicy', 'silnia w granicy', 'dowolny ciąg do nieskończoności', 'zamiana zmiennej'], 'lim n→∞ 5/(3+n!)', '0', ['e', 'granice-podstawowe', 'podstawienie-t']],
         'monotonicznosc-ciagu': ['ciagi-kombinatoryka', 'lp', ['monotoniczność', 'ciąg rosnący', 'ciąg malejący', 'różnica kolejnych wyrazów', 'niemalejący', 'nierosnący'], 'monotoniczność (2n+5)/(3n+1)', 'ciąg malejący, ograniczony', ['ograniczonosc-ciagu', 'ciag-arytmetyczny', 'wspolny-mianownik']],
         'ograniczonosc-ciagu': ['ciagi-kombinatoryka', 'st', ['ciąg ograniczony', 'ograniczoność', 'monotoniczny i ograniczony', 'zbieżny'], 'ograniczoność n/(2n+1)', 'ciąg rosnący, ograniczony', ['monotonicznosc-ciagu', 'granice-podstawowe', 'e']],
@@ -2092,6 +2129,21 @@
         'skracanie-ulamka': {
             prościej: 'Ten sam czynnik na górze i na dole ułamka skracamy. Wartość się nie zmienia, zapis robi się krótszy.',
             kiedyWolno: 'Gdy skracany czynnik nie jest zerem i mnoży cały licznik i cały mianownik.',
+        },
+        'pochodna-z-definicji': {
+            prościej: 'Pochodna mówi, jak szybko rośnie funkcja. Bierzemy dwa bliskie punkty, liczymy nachylenie między nimi i patrzymy, do czego dąży, gdy punkty się zlewają.',
+            kiedyWolno: 'Zawsze, gdy ta granica istnieje — wtedy funkcja ma pochodną w tym punkcie.',
+            pytania: [['Czemu nie de l\'Hospital?', 'Reguła de l\'Hospitala sama korzysta z pochodnej. Licząc nią pochodną z definicji, zakładalibyśmy to, co chcemy policzyć.']],
+        },
+        'suma-na-iloczyn': {
+            prościej: 'Różnicę (albo sumę) dwóch sinusów zapisujemy jako iloczyn. W iloczynie łatwiej zobaczyć, co dąży do 0.',
+            kiedyWolno: 'Zawsze: to tożsamość, prawdziwa dla wszystkich kątów $\\alpha$ i $\\beta$.',
+            pytania: [['Skąd połowy kątów?', 'Wzór powstaje z $\\sin(a\\pm b)$ dla $a=\\frac{\\alpha+\\beta}{2}$ i $b=\\frac{\\alpha-\\beta}{2}$. Wtedy $a+b=\\alpha$ i $a-b=\\beta$.']],
+        },
+        'podstawienie-odwrotnosc': {
+            prościej: 'Zamiast patrzeć na ogromne $x$, patrzymy na jego odwrotność, która jest malutka. Wtedy widać znaną granicę przy zerze.',
+            kiedyWolno: 'Gdy $x\\to\\pm\\infty$: wtedy $t=\\frac{1}{x}\\to 0$ z jednej strony i każde $x$ zastępujemy przez $\\frac{1}{t}$.',
+            pytania: [['Dlaczego 0 z plusem?', 'Dla dużych dodatnich $x$ odwrotność $\\frac{1}{x}$ jest mała i dodatnia, więc zbliża się do 0 od prawej strony.']],
         },
         'podstawienie-w-granicy': {
             prościej: 'Zamiast ciągu liczymy granicę funkcji o tym samym wzorze. Gdy funkcja ma granicę, ciąg dąży do tego samego.',

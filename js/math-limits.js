@@ -2524,6 +2524,8 @@
         var w = R.solveNative({ zadanie: d.raw, tytuł: 'Granica' }).wynik;
         if (!w || !('drzewo' in w)) return null;
         var ans, ast, head;
+        var pars = (d.src.match(/(?<![a-zα-ω])[a-z](?![a-z(])/g) || []).filter(function (p, i, all) { return p !== d.v && p !== 'e' && all.indexOf(p) === i; });
+        if (pars.length) return runNativeParam(d, w, pars, T);
         try {
             var v = T.evalTree(w.drzewo, {});
             ans = v === Infinity || v === -Infinity ? { kind: 'inf', sign: v > 0 ? 1 : -1 } : { kind: 'num', e: fold(C.fromAst(T.parse(T.treeText(w.drzewo)))) };
@@ -2532,6 +2534,29 @@
         } catch (x) { return null; }
         if (!agrees(ans, numericLimitAst(ast, d.v, d.target))) return null;
         var out = formatAnswer(ans), res = K.done('Granica', out.text, out.value, [{ label: 'Wynik', math: head + ' = ' + out.text }]);
+        res.explain.natywne = true;
+        return res;
+    }
+    // [EN] D3b: wynik z parametrem (eˣ, cos x) — bramka liczbowa dla kilku wartości parametru, także ujemnych
+    function runNativeParam(d, w, pars, T) {
+        var ast, head, text;
+        try {
+            ast = K.parse(d.src);
+            head = limHead(d.v, d.target) + astText(ast, 2);
+            text = C.show(fold(C.fromAst(K.parse(T.treeText(w.drzewo)))));
+        } catch (x) { return null; }
+        var ok = [0.7318, -1.2913, 2.137].every(function (base) {
+            var env = {}, src = d.src;
+            pars.forEach(function (p, i) {
+                env[p] = base + 0.1093 * i;
+                src = src.replace(new RegExp('(?<![a-zα-ω])' + p + '(?![a-z(])', 'g'), '(' + env[p] + ')');
+            });
+            var val = T.evalTree(w.drzewo, env), chk;
+            try { chk = numericLimitAst(K.parse(src), d.v, d.target); } catch (x) { return false; }
+            return !!chk && chk.kind === 'num' && isFinite(val) && Math.abs(val - chk.value) <= Math.max(1e-9, 10 * (chk.err || 0)) * (1 + Math.abs(chk.value));
+        });
+        if (!ok) return null;
+        var res = K.done('Granica', text, null, [{ label: 'Wynik', math: head + ' = ' + text }]);
         res.explain.natywne = true;
         return res;
     }

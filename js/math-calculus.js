@@ -949,7 +949,11 @@
         if (m) return { kind: 'd', src: m[1] };
         m = /^d\/d([a-z])\s+(.+)$/.exec(s);
         if (m) return { kind: 'd', src: m[2], v: m[1] };
-        m = /^(?:oblicz\s+)?(?:pochodna|derivative|diff)(?:\s+funkcji)?(?:\s+of)?(?:\s+z(?=\s))?\s*(.*)$/.exec(s);
+        // [EN] zapis z wykładu: f(x) = √x, f′(4) albo f′(4) dla f(x) = √x → pochodna w punkcie (sposób „Z definicji” też to czyta)
+        m = /^f\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)$/.exec(s)
+            || /^f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*([a-z])\s*\)\s*=\s*(.+)$/.exec(s);
+        if (m) return m[0].charAt(1) === '(' ? { kind: 'd', src: m[2], v: m[1], order: 1, at: m[3] } : { kind: 'd', src: m[3], v: m[2], order: 1, at: m[1] };
+        m = /^(?:oblicz\s+)?(?:pochodna|derivative|diff)(?:\s+funkcji)?(?:\s+z\s+definicji)?(?:\s+of)?(?:\s+z(?=\s))?\s*(.*)$/.exec(s);
         if (m) {
             if (!m[1]) return null;
             var body0 = m[1], order = 1, at = null;
@@ -1054,6 +1058,17 @@
         if (!isFinite(value)) throw new NotSupported();
         return { e: e, value: value, text: show(e) };
     }
+    function rootR(x, d) { // [EN] pierwiastek stopnia d z ułamka, gdy wychodzi dokładnie; inaczej null
+        var n = Number(d), neg = x.n < 0n;
+        if (neg && n % 2 === 0) return null;
+        var one = function (k) {
+            var r = BigInt(Math.round(Math.pow(Number(k), 1 / n)));
+            for (var c = r - 1n; c <= r + 1n; c++) if (c >= 0n && c ** BigInt(n) === k) return c;
+            return null;
+        };
+        var a = one(neg ? -x.n : x.n), b = one(x.d);
+        return a === null || b === null ? null : R(neg ? -a : a, b);
+    }
     function exactAt(F, v, point) { // [EN] wynik dokładny, gdy zostają same ułamki
         if (!isNumber(point)) return null;
         var value = ZERO, x = numberOf(point);
@@ -1061,9 +1076,11 @@
             var cur = F[i].c;
             for (var j = 0; j < F[i].fs.length; j++) {
                 var f = F[i].fs[j];
-                if (f.b.k !== 'var' || f.b.v !== v || !isInt(f.e)) return null;
+                if (f.b.k !== 'var' || f.b.v !== v) return null;
                 if (isZero(x) && f.e.n < 0n) return null;
-                cur = mul(cur, powR(x, Number(f.e.n)));
+                var p = isInt(f.e) ? x : rootR(x, f.e.d); // [EN] x^(m/n): 1/(2√x) w x = 4 to dokładnie 1/4, nie ≈ 0,25
+                if (!p) return null;
+                cur = mul(cur, powR(p, Number(f.e.n)));
             }
             value = add(value, cur);
         }

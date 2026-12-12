@@ -21,7 +21,7 @@ const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 
 // zasięg: zadania z queries.js rozwiązane natywnie (może tylko rosnąć — podnieś próg, gdy przybędzie)
-const MIN_NATYWNE = 205;
+const MIN_NATYWNE = 232;
 
 let fails = 0;
 const check = (/** @type {boolean} */ ok, /** @type {string} */ msg) => { if (!ok) { fails++; console.error('  ✗ ' + msg); } };
@@ -81,7 +81,8 @@ for (const q of queries) {
         const kroki = allSteps(sp.elementy);
         const last = M.flattenVariant(sp.elementy).slice(-1)[0];
         const dne = !!last && T.isDNE(last.po.drzewo) && r.value == null && /nie istnieje/.test(r.text); // biegun: strony dają co innego
-        check(!!last && (dne || close(T.evalTree(last.po.drzewo, {}), r.value)), q + ' [' + sp.nazwa + ']: wynik ' + (last && T.treeText(last.po.drzewo)) + ' ≠ ' + r.value);
+        const par = !!last && r.value == null && REG.sameWithParams(last.po.drzewo, r.text, T); // wynik z parametrem (eˣ, cos x)
+        check(!!last && (dne || par || close(T.evalTree(last.po.drzewo, {}), r.value)), q + ' [' + sp.nazwa + ']: wynik ' + (last && T.treeText(last.po.drzewo)) + ' ≠ ' + r.value);
         let liczby = 0;
         for (const k of kroki) {
             if (k.relacja === '=' && !k.stwierdzenie) check(!!k.przed, q + ' [' + sp.nazwa + '] „' + k.co + '”: „=” bez przed');
@@ -108,7 +109,7 @@ for (const q of queries) {
     // podmiana w rozwiązaniu z adaptera: ta sama nazwa znika, polecany dokładnie jeden
     const leg = legacyToSolution(r.explain, { zadanie: q, wynik: r.text, przybliżenie: r.value });
     const merged = REG.mergeNative(leg, task);
-    check(merged.sposoby[0].natywny === true, q + ': sposoby natywne nie weszły');
+    check(merged.sposoby.some((/** @type {any} */ s) => s.natywny === true), q + ': sposoby natywne nie weszły');
     const names = merged.sposoby.map((/** @type {any} */ s) => s.nazwa);
     check(new Set(names).size === names.length, q + ': powtórzona nazwa sposobu ' + names.join(', '));
     check(merged.sposoby.filter((/** @type {any} */ s) => s.polecany).length === 1, q + ': polecany nie jest jeden');
@@ -123,6 +124,70 @@ for (const id of usedRules) check(!!(FORMULAS[id] && FORMULAS[id].prościej), 'r
     const r = S.run(q);
     const leg = legacyToSolution(r.explain, { zadanie: q, wynik: r.text, przybliżenie: r.value + 1 });
     assert.strictEqual(REG.mergeNative(leg, { zadanie: q, tytuł: 'Granica' }), leg, 'niezgodny wynik → zostaje adapter');
+}
+
+// ── część 4: każda wtyczka ma komplet pól (komentarz „//” w środku linii połknął kiedyś dział i zastępuje de l'Hospitala) ──
+for (const m of REG.REG) {
+    check(typeof m.dział === 'string' && !!m.dział, m.id + ': brak działu');
+    check(typeof m.nazwa === 'string' && typeof m.pasuje === 'function' && typeof m.rozwiąż === 'function', m.id + ': brak nazwy/pasuje/rozwiąż');
+    check(Array.isArray(m.plan) || typeof m.plan === 'function', m.id + ': brak planu');
+}
+
+// ── część 5: D3a — składanie sposobów: x^k·f(c/x^k) przy x → ±∞ = c dla każdej znanej granicy (podstawienie t = 1/x) ──
+{
+    const FN = [['sin(', ')'], ['tg(', ')'], ['arctg(', ')'], ['arcsin(', ')'], ['ln(1+', ')'], ['(e^(', ')-1)']];
+    let seed = 7;
+    const rnd = (/** @type {number} */ n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    for (let i = 0; i < 40; i++) {
+        const [l, r] = FN[rnd(FN.length)], k = 1 + rnd(3), c = 1 + rnd(5), side = rnd(2) ? '∞' : '-∞';
+        const xk = k === 1 ? 'x' : 'x^' + k, q = 'lim x→' + side + ' ' + xk + '*' + l + c + '/' + xk + r;
+        const nat = REG.solveNative({ zadanie: q, tytuł: 'Granica' });
+        const sp = nat.sposoby.find((/** @type {any} */ s) => s.id === 'n-podstawienie-odwrotnosc');
+        check(!!sp && !!sp.polecany, q + ': brak polecanego podstawienia t = 1/x');
+        check(!!nat.wynik && close(T.evalTree(nat.wynik.drzewo, {}), c), q + ': wynik ≠ ' + c);
+        const sol = { zadanie: { zapis: q }, wynik: nat.wynik, tytuł: 'Granica', sposoby: nat.sposoby, przybliżenie: c };
+        check(!M.validateSolution(sol, { rules: FORMULAS, concepts: CONCEPTS }).length, q + ': walidator');
+    }
+}
+
+// ── część 6: D3b — parametr (inna litera) = stała ≠ 0; wynik zależny od znaku parametru → brak sposobu ──
+{
+    const envs = [{ a: 0.7, x: 0.7 }, { a: -1.3, x: -1.3 }];
+    const same = (/** @type {any} */ tree, /** @type {(e: any) => number} */ f) => envs.every((e) => close(T.evalTree(tree, e), f(e)));
+    for (const [p, q] of [[1, 1], [2, 3], [-1, 2], [3, -1]]) { // (1 + p·a/n)^(q·n) = e^(p·q·a)
+        const z = 'lim n→∞ (1+' + p + 'a/n)^(' + q + 'n)', nat = REG.solveNative({ zadanie: z, tytuł: 'Granica' });
+        check(!!nat.wynik && same(nat.wynik.drzewo, (e) => Math.exp(p * q * e.a)), z + ': wynik ≠ e^(' + p * q + 'a)');
+    }
+    for (const [f, d] of [['sin', Math.cos], ['cos', (/** @type {number} */ x) => -Math.sin(x)]]) { // (f(x + t) − f(x))/t = f′(x), polecana suma na iloczyn
+        const z = 'lim t→0 (' + f + '(x+t)-' + f + '(x))/t', nat = REG.solveNative({ zadanie: z, tytuł: 'Granica' });
+        check(!!nat.wynik && same(nat.wynik.drzewo, (e) => d(e.x)), z + ': wynik ≠ pochodna');
+        check(nat.sposoby.some((/** @type {any} */ s) => s.id === 'n-suma-na-iloczyn' && s.polecany), z + ': suma na iloczyn nie jest polecana');
+        check(nat.sposoby.some((/** @type {any} */ s) => s.id === 'n-lhospital-fn' && allSteps(s.elementy).some((/** @type {any} */ k) => /błędne koło/.test(k.dlaczego || ''))), z + ': de l\'Hospital bez uwagi o błędnym kole');
+    }
+    for (const z of ['lim n→∞ a*n', 'lim n→∞ e^(a*n)', 'lim x→0+ a/x']) check(!REG.solveNative({ zadanie: z, tytuł: 'Granica' }).wynik, z + ': wynik zależy od znaku a, a sposób go podał');
+}
+
+// ── część 7: D3c — „Z definicji” zgadza się z regułami i nigdy nie używa de l'Hospitala (błędne koło) ──
+{
+    let seed = 11;
+    const rnd = (/** @type {number} */ n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const zad = /** @type {string[]} */ (['f(x)=√x, f\'(4)', 'f\'(9) dla f(x)=√x', 'pochodna sin(x)', 'pochodna cos(x)', 'pochodna z definicji sin(x)', 'pochodna sin(x) w punkcie 0']);
+    for (let i = 0; i < 12; i++) {
+        const a = 1 + rnd(4), k = 2 + rnd(3), b = rnd(5) - 2, f = a + 'x^' + k + (b ? (b > 0 ? '+' : '') + b + 'x' : '');
+        zad.push(i % 2 ? 'pochodna ' + f : 'f\'(' + (rnd(7) - 3) + ') dla f(x)=' + f);
+    }
+    for (const q of zad) {
+        const r = S.run(q), task = { zadanie: q, tytuł: String(r.explain.title || '') };
+        const nat = REG.solveNative(task), sp = nat.sposoby.find((/** @type {any} */ s) => s.id === 'n-z-definicji');
+        check(!!sp, q + ': brak sposobu „Z definicji”');
+        if (!sp) continue;
+        check(!allSteps(sp.elementy).some((/** @type {any} */ k) => /lhospital/.test(k.reguła || '')), q + ': „Z definicji” przez de l\'Hospitala');
+        check(!!sp.polecany === /z definicji/.test(q), q + ': polecany tylko na „pochodna z definicji …”');
+        const leg = legacyToSolution(r.explain, { zadanie: q, wynik: r.text, przybliżenie: r.value });
+        const merged = REG.mergeNative(leg, task);
+        check(merged.sposoby.some((/** @type {any} */ s) => s.id === 'n-z-definicji'), q + ': bezpiecznik odrzucił „Z definicji” (inny wynik niż reguły)');
+        check(merged.sposoby.filter((/** @type {any} */ s) => s.polecany).length === 1, q + ': polecany nie jest jeden');
+    }
 }
 
 console.log('solve-methods: zadań natywnych ' + natywne + ', reguł ' + usedRules.size + (fails ? ', BŁĘDY: ' + fails : ', OK'));

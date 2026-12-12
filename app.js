@@ -18461,6 +18461,13 @@
                 { expr: 'pole pod x^2-1 od 0 do 2', value: 2, tol: 1e-12 },    // część pod osią liczona z minusem
                 { expr: 'pole pod sin(x) od 0 do pi', value: 2, tol: 1e-9 },
                 { expr: 'lim x→0 sinh(x)/x', value: 1, tol: 1e-12 },
+                // etap D3c: zapis f′(a) z wykładu (pochodna w punkcie, dokładny pierwiastek: 1/(2√4) = 1/4)
+                { expr: "f(x)=√x, f'(4)", value: 0.25, tol: 1e-12 },
+                { expr: "f'(2) dla f(x)=x^3", value: 12, tol: 1e-12 },
+                // etap D3a: podstawienie t = 1/x, znana granica z u = c·tᵏ
+                { expr: 'lim x→∞ x*sin(1/x)', value: 1, tol: 1e-12 },
+                { expr: 'lim x→∞ x^2*(1-cos(1/x))', value: 0.5, tol: 1e-12 }, // podstawienie, potem de l'Hospital dwa razy
+                { expr: 'lim x→0 sin(3x^2)/x^2', value: 3, tol: 1e-12 },
                 { expr: 'całka e^x*sin(x) od 0 do pi', value: (Math.exp(Math.PI) + 1) / 2, tol: 1e-9 }, // całka cykliczna
                 { expr: 'uprość √8', value: 2 * Math.SQRT2, tol: 1e-9 },
                 // podręcznik: przykłady „Spróbuj” z liczbą w wyniku (js/step-formulas.js)
@@ -18557,6 +18564,9 @@
             // granice jednostronne i bez granicy — wynik tekstem (+∞, „granica nie istnieje”); w testach Node
             // to pilnuje też, że silnik liczy na prawdziwym Decimal, nie na atrapie window (bramka „nigdy błędnego wyniku”)
             results.push({ expr: 'lim x→0+ 1/x → +∞', pass: wdText('lim x→0+ 1/x') === '+∞', got: wdText('lim x→0+ 1/x') });
+            // etap D3b: granica z parametrem — wynik jest wzorem (bramka liczbowa dla kilku wartości parametru w runNative)
+            results.push({ expr: 'lim n→∞ (1+x/n)^n → e^x', pass: wdText('lim n→∞ (1+x/n)^n') === 'e^x', got: wdText('lim n→∞ (1+x/n)^n') });
+            results.push({ expr: 'lim t→0 (sin(x+t)-sin(x))/t → cos(x)', pass: wdText('lim t→0 (sin(x+t)-sin(x))/t') === 'cos(x)', got: wdText('lim t→0 (sin(x+t)-sin(x))/t') });
             results.push({ expr: 'lim x→0 1/x → granica nie istnieje', pass: wdText('lim x→0 1/x') === 'granica nie istnieje', got: wdText('lim x→0 1/x') });
             results.push({ expr: 'najbliższy poniedziałek → poniedziałek', pass: /poniedzia[łl]ek/.test(wdText('najbliższy poniedziałek')), got: wdText('najbliższy poniedziałek') });
             results.push({ expr: 'następna środa → środa', pass: /środa/.test(wdText('następna środa')), got: wdText('następna środa') });
