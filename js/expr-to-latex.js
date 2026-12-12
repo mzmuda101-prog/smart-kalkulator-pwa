@@ -52,7 +52,7 @@
     // Wydanie 2 ekranika: liście (liczba, litera, stała, □) owinięte \htmlData{at=s-e}{…} — zakres w tekście pola.
     // AT = przeliczenie pozycji w src (po podstawieniu □) na pozycję w polu; null = bez owijek (kroki, testy, dotychczasowe wywołania).
     /** @type {((p: number) => number) | null} */ let AT = null;
-    let GHOST = -1; // [EN] numer okienka □ rysowanego jako duch (miejsce na następny znak po operatorze), opts.ghost
+    /** @type {number[]} */ let GHOST = []; // [EN] numery okienek □ rysowanych jako duch (miejsce na następny znak po operatorze), opts.ghost
     let KEEP_PAREN = false; // [EN] exprToLatex: zachowuj jawne nawiasy użytkownika (kroki: tylko wymuszone siłą wiązania)
     /** @param {any} n @param {string} s */
     const leaf = (n, s) => AT && n.at ? '\\htmlData{at=' + AT(n.at[0]) + '-' + AT(n.at[1]) + '}{' + s + '}' : s;
@@ -264,9 +264,9 @@
     function exprToLatex(raw, activeSlotIdx, opts) {
         AT = null;
         const at = !!(opts && opts.at);
-        GHOST = opts && opts.ghost != null ? opts.ghost : -1;
+        GHOST = opts && opts.ghost != null ? [].concat(opts.ghost) : [];
         KEEP_PAREN = true;
-        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = -1; KEEP_PAREN = false; }
+        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = []; KEEP_PAREN = false; }
     }
     /**
      * Urwany zapis w trakcie pisania (2026-12-09): rysunek po dokończeniu — rachunek też domyka nawiasy.
@@ -277,15 +277,20 @@
      */
     function tailToLatex(raw, activeSlotIdx) {
         const src = String(raw || '');
-        const op = /[+\-−*×·/÷:^=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
+        // [EN] nazwa funkcji z urwaną potęgą/podstawą (sin^, sin^2, sin², log_, log_3, log_□) — ta sama klasa co goła nazwa:
+        //      pusty wykładnik/podstawa = drugi duch □ (sin^ → sin^□(□)), inaczej duch tylko w argumencie
+        const fx = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')(?:([\\^_])([\\d□]*)|[²³⁴-⁹]+)$', 'i').exec(src);
+        if (fx) return fx[1] && !fx[2] ? closeTail(src + '□(', src.length + 2, activeSlotIdx, true, true) : closeTail(src + '(', src.length + 1, activeSlotIdx, true);
+        const op = /[+\-−*×·/÷:^_=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
         if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, activeSlotIdx);
         // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□))
         //      cała nazwa funkcji na granicy słowa — „pln” w „450 eur na pln” nie kończy się funkcją „ln”.
         const TAIL_FN = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')$', 'i');
         return closeTail(src, -1, activeSlotIdx) || (TAIL_FN.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx, true) : null);
     }
-    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja) */
-    function closeTail(src, gAt, activeSlotIdx, shapedOnly) {
+    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja)
+     *  @param {boolean} [ghostBefore] ostatnie □ w src przed duchem też jest duchem (pusty wykładnik/podstawa) */
+    function closeTail(src, gAt, activeSlotIdx, shapedOnly, ghostBefore) {
         /** @type {number[]} */
         const open = []; // [EN] pozycje niedomkniętych nawiasów
         for (let i = 0; i < src.length; i++) {
@@ -302,8 +307,10 @@
         const full = head + (gAt < 0 ? '' : '□') + tail, end = full.length - close.length;
         const ghostClose = open.map((p, i) => p + '-' + (end + i + 1));
         const ghost = gAt < 0 ? -1 : (head.match(/□/g) || []).length;
-        const slot = ghost >= 0 && activeSlotIdx != null && activeSlotIdx >= ghost ? activeSlotIdx + 1 : activeSlotIdx; // [EN] okienka za duchem: numer o 1 większy
-        const latex = exprToLatex(full, slot, { at: true, ghost: ghost });
+        const ghosts = ghost < 0 ? [] : ghostBefore ? [ghost - 1, ghost] : [ghost];
+        let slot = activeSlotIdx;
+        for (const g of ghosts) if (slot != null && slot >= g) slot++; // [EN] okienka za duchem: numer o 1 większy
+        const latex = exprToLatex(full, slot, { at: true, ghost: ghosts });
         return latex ? { latex: latex, ghostClose: ghostClose } : null;
     }
     /** Same liczby, działania i nawiasy (bez liter) — w polu rysowane także bez kształtu. @param {string} s */
@@ -497,7 +504,7 @@
         }
         if (!out || !slotTokens.length) return out;
         for (let i = 0; i < slotTokens.length; i++) {
-            const cls = i === activeSlotIdx ? 'calc-slot calc-slot--active' : i === GHOST ? 'calc-slot calc-slot--ghost' : 'calc-slot';
+            const cls = i === activeSlotIdx ? 'calc-slot calc-slot--active' : GHOST.indexOf(i) >= 0 ? 'calc-slot calc-slot--ghost' : 'calc-slot';
             out = out.split(slotTokens[i]).join('\\htmlClass{' + cls + '}{\\square}');
         }
         return out;
