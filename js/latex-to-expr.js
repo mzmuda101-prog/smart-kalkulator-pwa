@@ -14,6 +14,7 @@
         '\\cdots': null, '\\ldots': null,
         // równania i nierówności (zgłoszenie 2026-12-01: „2x² − 5x − 3 = 0” z ekranu — model czytał dobrze, tłumacz odrzucał „=”);
         // kalkulator rozwiązuje je wprost (x^2-4<=0, 2x^2-5x-3=0)
+        '\\approx': '≈', '\\simeq': '≈', '\\prime': "'",
         '\\leq': '≤', '\\le': '≤', '\\leqslant': '≤', '\\geq': '≥', '\\ge': '≥', '\\geqslant': '≥', '\\lt': '<', '\\gt': '>' };
     // [EN] D2: nazwy z rejestru funkcji (arcctg, cosec, sec, tgh…) — ta sama lista co w kalkulatorze i rysunku
     const _g = /** @type {any} */ (typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : globalThis);
@@ -42,6 +43,56 @@
             if (next !== s) return next;
         }
         return s;
+    }
+
+    /** Dzieli zapis na ogniwa na znakach relacji poza nawiasami (Σ(k=1..n) zostaje całe). @param {string} s */
+    function splitRelations(s) {
+        const parts = [''], rels = [];
+        let d = 0;
+        for (let k = 0; k < s.length; k++) {
+            const c = s[k];
+            if (c === '(') d++;
+            else if (c === ')') d--;
+            if (d === 0 && '=<>≤≥≈'.includes(c)) {
+                const two = (c === '<' || c === '>') && s[k + 1] === '=';
+                rels.push(two ? c + '=' : c); parts.push(''); if (two) k++;
+                continue;
+            }
+            parts[parts.length - 1] += c;
+        }
+        return { parts: parts.map((x) => x.trim()), rels };
+    }
+    // sama nazwa przed „=”: K_1, a_(n+1), f(x), f'(4), φ jako „?”, a także „lim n→∞ b_n” (granica nazwanego ciągu)
+    const LABEL = /^(?:lim [a-z]→\S+ )?(?:[a-zA-Z]|\?)(?:_[a-zA-Z0-9]+|_\([^()]*\))?(?:\^\(-1\))?'*(?:\([^()]*\))?$/;
+    const WORK = /[+\-*/^√∛∜'!]|lim |Σ|\b(?:sqrt|sin|cos|tg|tan|ctg|cot|ln|log|exp|arc[a-z]+)\b/;
+    /**
+     * Łańcuch przekształceń z wykładu/zeszytu („K_1 = 1000000·(1+0,06) = 1060000”, „lim A = lim B = 1/2”, „= lim … = 0”,
+     * „(x^4)' = 4x^3”) → jedno zadanie: pierwsze ogniwo-działanie po nazwie. Zwykłe równanie i nierówność (jedna relacja,
+     * działanie po obu stronach) zostają bez zmian; podwójna nierówność i same nazwy („x = y = 2”) — nadal błąd.
+     * @param {string} s @returns {{expr: string, lostLim: boolean}|null}
+     */
+    function pickChainLink(s) {
+        // „[1^∞]”, „[∞−∞]”, „[∞/∞]”, „[0/0]” = opis symbolu nieoznaczonego w łańcuchu, nie część zadania
+        const { parts, rels } = splitRelations(s.replace(/\((?:1\^∞|∞-∞|\(?∞\)?\/\(?∞\)?|0\/0|0\*∞)\)/g, ''));
+        if (!rels.length) return null;
+        const eqs = rels.slice(0, -1).every((r) => r === '=' || r === '≈');
+        const lastIneq = !['=', '≈'].includes(rels[rels.length - 1]);
+        const one = rels.length === 1 && rels[0] === '=';
+        // jedna relacja, a jednak łańcuch: „(x^4)' = 4x^3”, „lim … = 1”, „f'(4) = lim …”, „= …”, „A = lim B” (A bez lim)
+        const single = one && (!parts[0] || /'$/.test(parts[0]) || /^lim /.test(parts[0]) || (LABEL.test(parts[0]) && /'|^lim /.test(parts[0]))
+            || (/^lim /.test(parts[1]) && !/^lim /.test(parts[0]) && !LABEL.test(parts[0])));
+        const isChain = rels.includes('≈') || (rels.length > 1 && eqs) || single;
+        if (!isChain) return null;
+        // ostatnia nierówność („… = −13/(…) < 0”) to wniosek, nie zadanie; podwójna nierówność to nie łańcuch
+        if (lastIneq && rels.length > 1 && !eqs) return null;
+        const links = parts.filter((p, k) => p && !(k === 0 && LABEL.test(p)) && !(lastIneq && k === parts.length - 1));
+        const pick = links.find((p) => WORK.test(p) && !LABEL.test(p));
+        if (!pick) throw new Error('kilka znaków relacji');
+        // model zgubił „lim” w wybranym ogniwie, a dalsze je mają — wynik bez granicy byłby cicho zły
+        const lostLim = !/^lim /.test(pick) && parts.some((p) => /^lim /.test(p) && !LABEL.test(p));
+        // ogniwa jednej granicy mają ten sam nagłówek; inny („x→∞” obok „x→-∞”) = model pomylił jeden z nich
+        const heads = new Set(parts.map((p) => (/^lim (\S+)/.exec(p) || [])[1]).filter(Boolean));
+        return { expr: pick, lostLim: lostLim || heads.size > 1 };
     }
 
     /** @param {string} s */
@@ -118,7 +169,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false, atomFrac = false;
+        let i = 0, unsure = false, atomFrac = false, chainLim = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -205,7 +256,7 @@
                 if (s === 'lim') { let j = i; while (SKIP.has(t[j])) j++; if (t[j] === '_') return limit(); }
                 return s;
             }
-            if (x === '^') { const a = arg(); return a ? '^' + wrap(a) : ''; }  // „^” na końcu odczytu — pomijamy
+            if (x === '^') { const a = arg(); return /^'+$/.test(a) ? a : a ? '^' + wrap(a) : ''; }  // ^{\prime} = pochodna; „^” na końcu — pomijamy
             if (x === '_') fail('indeks dolny poza lim/log');
             if (x === '\\frac' || x === '\\dfrac' || x === '\\tfrac') { const a = arg(), b = arg(); atomFrac = true; return wrap(a) + '/' + wrap(b); }
             if (x === '\\binom' || x === '\\dbinom' || x === '\\tbinom') { const a = arg(), b = arg(); return 'C(' + a + '; ' + b + ')'; }
@@ -304,7 +355,11 @@
                 unsure = q > 0;
             }
             if (!s || /^[\s?]*$/.test(s)) fail('pusty odczyt');
-            if (/^lim \S+→\S+$/.test(s)) fail('brak wyrażenia pod granicą'); // granice 9e jpeg30: „lim x→1” i nic
+            const ch = pickChainLink(s);
+            if (ch) { s = ch.expr; if (ch.lostLim) chainLim = true; if (unsure && !s.includes('?')) unsure = false; } // „?” był tylko w nazwie (φ)
+            if (/^lim \S+→\S+$/.test(s)) fail('brak wyrażenia pod granicą');
+            // zdublowany nagłówek „lim n→∞ lim n→∞ …” (model powtórzył głowę granicy, raz z \sum): jeden zostaje, odczyt niepewny
+            if (/^lim \S+ lim \S+ /.test(s)) { s = s.replace(/^lim \S+ (?=lim )/, ''); chainLim = true; } // granice 9e jpeg30: „lim x→1” i nic
             if (/\(\)|\(\s*$/.test(s)) fail('pusty nawias');
             // śmieci z rozsypanego odczytu: (+), (.), --, +*, działanie na początku/końcu albo zaraz po „(”
             if (/\(\s*[+\-*/.^,]\s*\)|^\s*[*/^]|\(\s*[*/^]|[+\-*/]\s*[+\-*/]|[+\-*/^]$|[(^]\s*\^|[+\-*/^]\s*\)/.test(s)) fail('śmieci w odczycie');
@@ -323,7 +378,7 @@
             if (s.replace(/\blim [a-z]→\S+/g, 'lim').includes('→')) fail('śmieci w odczycie');
             // ostatnia kontrola: do pola idą tylko znaki zapisu kalkulatora; każdy inny (klamra, ukośnik, &, \\) to resztka
             // LaTeX-a, której tłumacz nie zrozumiał — nigdy nie trafia do pola jako „pewny” wzór (przyczyna „}}”, nie jeden przypadek)
-            const alien = /[^a-zA-Z0-9 +\-*/^().,;_?!|%→∞√∛∜=<>≤≥Σ]/.exec(s);
+            const alien = /[^a-zA-Z0-9 +\-*/^().,;_?!|%→∞√∛∜=<>≤≥Σ']/.exec(s);
             if (alien) fail('obcy znak w zapisie: ' + alien[0]);
             // najwyżej jeden znak relacji (pomijając „=” wewnątrz nagłówka Σ(k=…)), na poziomie 0 nawiasów, z treścią po obu stronach
             const relStr = s.replace(/Σ\([a-z]=[^)]+\)/g, 'Σ');
@@ -352,9 +407,12 @@
             // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
             // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”), zlepek litera/nawias + cyfra („2^a3”, „sqrt(n)1”)
             const noFn = relStr.replace(/\b(?:arcsin|arccos|arctan|arctg|sinh|cosh|tanh|sqrt|sin|cos|tan|cot|tg|ctg|log|ln|exp)(?=[0-9( ])/g, ' ');
-            const suspect = /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
+            // funkcja bez argumentu („(cos x+5^x-arcsin)'”, pomiar 2026-12-11): model zgubił „x” — nigdy pewny odczyt
+            const noArg = new RegExp('\\b(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?=\\s*(?:$|[)+\\-*/=^,<>≤≥]))').test(s.replace(/\blog_\w+|\blog_\([^)]*\)/g, 'L'));
+            const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
+            if (chainLim) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
