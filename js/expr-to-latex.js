@@ -276,16 +276,62 @@
      * @param {string} raw @param {number} [activeSlotIdx] @returns {{latex: string, ghostClose: string[]}|null}
      */
     function tailToLatex(raw, activeSlotIdx) {
-        const src = String(raw || '');
-        return tailBasic(src, activeSlotIdx) || structTail(src, activeSlotIdx);
+        const src = String(raw || ''), filled = fillHoles(src);
+        const full = tailBasic(filled) || structTail(filled) || rowsTail(filled) || (filled !== src ? filled : null);
+        return full ? drawCompleted(src, full, activeSlotIdx) : null;
+    }
+    /**
+     * Dziura w środku zapisu (⌫ skasował wyraz między działaniami): x+=3 → x+□=3, sin() → sin(□), C(5; ) → C(5; □), =3 → □=3.
+     * Duch tam, gdzie po działaniu, relacji, „(” albo „;” stoi coś, co nie zaczyna wyrazu. Minus/plus mogą być znakiem liczby
+     * (x=−3, x=+3), więc same dziury nie robią — poza plusem po plusie/minusie (x++z); <=, >= to jedna relacja. Koniec zapisu dokańcza tailBasic (tam też domknięcia).
+     * @param {string} src @returns {string}
+     */
+    function fillHoles(src) {
+        return src.replace(/(^|[+\-−*×·/÷:^=<>≤≥≠(\[;])(\s*)(?=[*×·/÷:^=<>≤≥≠)\];+])/g, (m, op, sp, off) => {
+            const next = src[off + m.length];
+            if ((op === '<' || op === '>') && next === '=') return m;
+            if (next === '+' && '+-−'.indexOf(op) < 0) return m; // [EN] x=+3 to znak liczby; x++z (skasowane y) to dziura
+            return op + sp + '□';
+        });
+    }
+    /**
+     * Jeden rysunek dla każdego dokończenia (2026-12-12): sposoby dokończenia (tailBasic, structTail, rowsTail) zwracają tylko tekst,
+     * a tu z porównania pole ↔ dokończenie wychodzą dopisane znaki: □ = duch, domknięcie = przygaszone (ghostClose), numery okienek.
+     * Pozycje (data-at) zostają pozycjami w polu: znak dopisany PRZED prawdziwym tekstem (duch w wierszu wyżej) nie przesuwa tego,
+     * co za nim — kursor i FormulaFlow trafiają w dalsze wiersze. Dopiski na końcu nic nie przesuwają (wpisanie ducha = ten sam rysunek).
+     * @param {string} src zapis w polu @param {string} full src z dopisanymi znakami (same wstawki) @param {number} [activeSlotIdx]
+     */
+    function drawCompleted(src, full, activeSlotIdx) {
+        /** @type {boolean[]} */ const added = [];
+        let i = 0;
+        for (let j = 0; j < full.length; j++) { const real = i < src.length && full[j] === src[i]; if (real) i++; added.push(!real); }
+        if (i < src.length) return null; // [EN] dokończenie musi zawierać cały zapis pola w tej samej kolejności
+        const lastReal = added.lastIndexOf(false);
+        const map = (/** @type {number} */ p) => { let c = 0; for (let q = 0; q < p && q < lastReal; q++) if (added[q]) c++; return p - c; };
+        /** @type {number[]} */ const ghosts = [];
+        let n = 0, realN = 0, slot = activeSlotIdx;
+        /** @type {number[]} */ const open = []; /** @type {string[]} */ const ghostClose = [];
+        for (let j = 0; j < full.length; j++) {
+            const ch = full[j];
+            if (ch === '□') {
+                if (added[j]) ghosts.push(n);
+                else if (realN++ === activeSlotIdx) slot = n; // [EN] okienka za duchem mają w rysunku większy numer
+                n++;
+            }
+            if ('([{'.indexOf(ch) >= 0 || (ch === '|' && full[open[open.length - 1]] !== '|')) open.push(j);
+            else if (')]}|'.indexOf(ch) >= 0) { const o = open.pop(); if (added[j] && o != null) ghostClose.push(map(o) + '-' + map(j + 1)); }
+        }
+        let latex = exprToLatex(full, slot, { at: true, ghost: ghosts });
+        if (latex && added.some((a, q) => a && q < lastReal))
+            latex = latex.replace(/at=(\d+)-(\d+)/g, (_m, a, b) => { const a2 = map(+a), b2 = map(+b); return 'at=' + a2 + '-' + Math.max(b2, a2 + 1); });
+        return latex ? { latex: latex, ghostClose: ghostClose } : null;
     }
     // [EN] urwana konstrukcja z klawiatury (⌫ w połowie granicy, sumy, całki, C/V): zapis to początek szablonu — reszta szablonu
-    //      dopisana na końcu, okienka jako duchy. Tylko dopisanie na końcu (pozycje znaków w polu się nie przesuwają);
-    //      V = zmienna, której nie da się narysować pustej — bez niej (lim , Σ() zostaje tekst, bo ktoś kasuje całość.
+    //      dopisana na końcu, okienka jako duchy. V = zmienna, której nie da się narysować pustej — bez niej (lim , Σ() zostaje tekst.
     const STRUCTS = [['lim ', 'V', '→', '□', ' ', '□'], ['Σ(', 'V', '=', '□', '..', '□', ') ', '□'], ['całka ', '□', ' od ', '□', ' do ', '□'],
         ['C(', '□', '; ', '□', ')'], ['V(', '□', '; ', '□', ')'], ['∫(', '□', ')']];
-    /** @param {string} src @param {number} [activeSlotIdx] */
-    function structTail(src, activeSlotIdx) {
+    /** @param {string} src @returns {string|null} */
+    function structTail(src) {
         for (const T of STRUCTS) {
             let pos = 0, i = 0, rest = null;
             for (; i < T.length && rest == null; i++) {
@@ -309,37 +355,43 @@
             }
             if (rest == null || T.slice(i).indexOf('V') >= 0) continue;
             // [EN] zapis urwany w okienku z treścią, która sama się nie rysuje (x→-): duch też w tym okienku (x→−□)
-            for (const suffix of [rest + T.slice(i).join(''), rest === '' ? '□' + T.slice(i).join('') : null]) {
-                if (suffix == null) continue;
-                const full = src + suffix, n0 = (src.match(/□/g) || []).length, nG = (suffix.match(/□/g) || []).length;
-                const ghosts = Array.from({ length: nG }, (_, j) => n0 + j);
-                /** @type {number[]} */ const open = []; /** @type {string[]} */ const ghostClose = [];
-                for (let j = 0; j < full.length; j++) {
-                    if (full[j] === '(') open.push(j);
-                    else if (full[j] === ')') { const o = open.pop(); if (j >= src.length && o != null) ghostClose.push(o + '-' + (j + 1)); }
-                }
-                const latex = exprToLatex(full, activeSlotIdx, { at: true, ghost: ghosts });
-                if (latex) return { latex: latex, ghostClose: ghostClose };
-            }
+            for (const suffix of [rest + T.slice(i).join(''), rest === '' ? '□' + T.slice(i).join('') : null])
+                if (suffix != null && exprToLatex(src + suffix, -1, { at: true })) return src + suffix;
         }
         return null;
     }
-    /** @param {string} src @param {number} [activeSlotIdx] */
-    function tailBasic(src, activeSlotIdx) {
+    /**
+     * Wiersze klamry (etap klamry): każdy urwany wiersz dokończony osobno (25−x= → 25−x=□, pusty wiersz → □, sin( → sin(□)),
+     * żeby jeden niedokończony wiersz nie zrzucał całej klamry do tekstu. Wiersz osobno często nie ma rysunku (x = 3 bez kształtu) —
+     * kształt daje mu klamra, więc wiersze dokończone samym tekstem, a sprawdza je jeden rysunek całości (drawCompleted).
+     * @param {string} src @returns {string|null}
+     */
+    function rowsTail(src) {
+        const rows = splitRows(src);
+        if (!rows) return null;
+        const full = rows.map((r) => !r.t.trim() ? r.t + '□' : tailBasic(r.t, ANY_DRAW) || structTail(r.t) || r.t).join(';');
+        return full !== src ? full : null;
+    }
+    const ANY_DRAW = () => true;
+    /** Dokończenie zapisu urwanego na końcu: duch po operatorze/nazwie funkcji i brakujące domknięcia.
+     *  @param {string} src @param {(probe: string, shaped: boolean) => any} [canDraw] czy zapis z liczbą w miejscu ducha ma rysunek @returns {string|null} */
+    function tailBasic(src, canDraw = canDrawAlone) {
         // [EN] nazwa funkcji z urwaną potęgą/podstawą (sin^, sin^2, sin², log_, log_3, log_□) — ta sama klasa co goła nazwa:
         //      pusty wykładnik/podstawa = drugi duch □ (sin^ → sin^□(□)), inaczej duch tylko w argumencie
         const fx = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')(?:([\\^_])([\\d□]*)|[²³⁴-⁹]+)$', 'i').exec(src);
-        if (fx) return fx[1] && !fx[2] ? closeTail(src + '□(', src.length + 2, activeSlotIdx, true, true) : closeTail(src + '(', src.length + 1, activeSlotIdx, true);
+        if (fx) return fx[1] && !fx[2] ? closeTail(src + '□(', src.length + 2, canDraw, true) : closeTail(src + '(', src.length + 1, canDraw, true);
         const op = /[+\-−*×·/÷:^_=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
-        if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, activeSlotIdx);
+        if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, canDraw);
         // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□))
         //      cała nazwa funkcji na granicy słowa — „pln” w „450 eur na pln” nie kończy się funkcją „ln”.
         const TAIL_FN = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')$', 'i');
-        return closeTail(src, -1, activeSlotIdx) || (TAIL_FN.test(src) ? closeTail(src + '(', src.length + 1, activeSlotIdx, true) : null);
+        return closeTail(src, -1, canDraw) || (TAIL_FN.test(src) ? closeTail(src + '(', src.length + 1, canDraw, true) : null);
     }
-    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {number} [activeSlotIdx] @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja)
-     *  @param {boolean} [ghostBefore] ostatnie □ w src przed duchem też jest duchem (pusty wykładnik/podstawa) */
-    function closeTail(src, gAt, activeSlotIdx, shapedOnly, ghostBefore) {
+    /** zapis sam w polu ma rysunek (shaped: tylko z kształtem, np. funkcja) @param {string} probe @param {boolean} shaped */
+    const canDrawAlone = (probe, shaped) => shaped ? toLatex(probe, -1, false) : exprToLatex(probe, -1, { at: true });
+    /** @param {string} src @param {number} gAt miejsce ducha □ albo -1 @param {(probe: string, shaped: boolean) => any} canDraw
+     *  @param {boolean} [shapedOnly] tylko zapis z kształtem (funkcja) @returns {string|null} */
+    function closeTail(src, gAt, canDraw, shapedOnly) {
         /** @type {number[]} */
         const open = []; // [EN] pozycje niedomkniętych nawiasów
         for (let i = 0; i < src.length; i++) {
@@ -352,15 +404,8 @@
         if (gAt < 0 && !close) return null;
         const at = gAt < 0 ? src.length : gAt, tail = src.slice(at) + close, head = src.slice(0, at);
         const probe = head + (gAt < 0 ? '' : '1') + tail;
-        if (!(shapedOnly ? toLatex(probe, -1, false) : exprToLatex(probe, -1, { at: true }))) return null;
-        const full = head + (gAt < 0 ? '' : '□') + tail, end = full.length - close.length;
-        const ghostClose = open.map((p, i) => p + '-' + (end + i + 1));
-        const ghost = gAt < 0 ? -1 : (head.match(/□/g) || []).length;
-        const ghosts = ghost < 0 ? [] : ghostBefore ? [ghost - 1, ghost] : [ghost];
-        let slot = activeSlotIdx;
-        for (const g of ghosts) if (slot != null && slot >= g) slot++; // [EN] okienka za duchem: numer o 1 większy
-        const latex = exprToLatex(full, slot, { at: true, ghost: ghosts });
-        return latex ? { latex: latex, ghostClose: ghostClose } : null;
+        if (!canDraw(probe, !!shapedOnly)) return null;
+        return head + (gAt < 0 ? '' : '□') + tail;
     }
     /** Same liczby, działania i nawiasy (bez liter) — w polu rysowane także bez kształtu. @param {string} s */
     const plainMath = (s) => /\d/.test(s) && !/[a-ząćęłńóśźż]/i.test(s);

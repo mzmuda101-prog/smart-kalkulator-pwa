@@ -97,6 +97,26 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     for (const s of ['lim x→2 ', 'lim x→', 'lim x', 'Σ(k=1..', 'Σ(k=1..n) ', 'całka x od 0 d', 'C(5', 'V(7; ']) ok('urwana konstrukcja ' + JSON.stringify(s), ghost(s), tex(s));
     for (const s of ['c', 'ca', 'C', 'V', 'cm', 'lim', 'lim ', 'Σ(', '∫', 'li']) ok('urwany początek bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
     ok('Σ(k=1..: dopisane „)” przygaszone', tailToLatex('Σ(k=1..', -1).ghostClose.join() === '1-9');
+    // [EN] klasa (nagranie 2026-12-12 20:25): jeden urwany albo pusty wiersz klamry nie zrzuca całości do tekstu — ⌫ w każdym miejscu
+    //      układu zostawia rysunek, a każda cyfra/litera rysunku wskazuje (data-at) ten sam znak w polu (kursor, FormulaFlow w dalszych wierszach)
+    const leavesOk = (s, t) => [...t.matchAll(/at=(\d+)-(\d+)\}\{([0-9a-z])\}/g)].every((m) => s.slice(+m[1], +m[2]) === m[3]);
+    for (const sys of ['x+y=3; x-y=1', '25-x=5; □', '2x+y=7; x-y=□', 'x+y+z=6; x-y=0; 2x+z=5']) {
+        for (let c = 1; c <= sys.length; c++) {
+            const v = FK.smartBackspace(sys, c, c).value;
+            if (!/;/.test(v) || sys[c - 1] === '=') continue; // [EN] skasowane „=” to inny zapis (x+y3), nie dziura
+            const t = exprToLatex(v, -1, { at: true }) || (tailToLatex(v, -1) || {}).latex;
+            ok('⌫ w układzie ' + JSON.stringify(sys) + ' → ' + JSON.stringify(v) + ' rysunkiem', !!t && t.indexOf('calc-brace') >= 0, t);
+            if (t) ok('pozycje w polu ' + JSON.stringify(v), leavesOk(v, t), t);
+        }
+    }
+    // [EN] dziura w środku (nie tylko w wierszach): duch w miejscu skasowanego wyrazu, znak liczby i <= bez ducha
+    for (const s0 of ['x^2+=0', '2+*3', 'sin()', '(1/2)/()', 'C(5; )', 'x+=3; x-y=1']) {
+        const t = tex(s0);
+        ok('dziura ' + s0 + ': duch i pozycje z pola', ghost(s0) && leavesOk(s0, t), t);
+    }
+    for (const s0 of ['x=-3', '2*-3', 'x<=3']) ok('bez dziury ' + s0, !tailToLatex(s0, -1) || !ghost(s0), tex(s0));
+    const rw = tailToLatex('25-x=;', -1);
+    ok('25−x=; → duch po „=” i duch pustego wiersza', !!rw && (rw.latex.match(/calc-slot--ghost/g) || []).length === 2 && rw.latex.indexOf('calc-brace') >= 0, rw && rw.latex);
     ok('lim x→: dwa duchy (punkt i wyrażenie)', (tex('lim x→').match(/calc-slot--ghost/g) || []).length === 2, tex('lim x→'));
 }
 // pole kalkulatora (at): cała matma rysunkiem — liczby, działania, nawiasy; litery (jednostki, słowa) tylko z kształtem (2026-12-09)

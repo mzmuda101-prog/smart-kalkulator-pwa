@@ -581,8 +581,12 @@
         }
         if (start === 0) return { value: v, selStart: 0, selEnd: 0 };
         // [EN] ⌫ z początku niepustego wiersza nie skleja wierszy (Photomath) — kursor idzie na koniec wiersza wyżej
+        //      Pusty wiersz (treść skasowana znak po znaku, bez □) znika jak pusty □ — inaczej zostawał „; ” i ⌫ się zacinał
         const rowStart = /;\s*$/.exec(v.slice(0, start));
-        if (rowStart && _topSemi(v, rowStart.index)) return { value: v, selStart: rowStart.index, selEnd: rowStart.index };
+        if (rowStart && _topSemi(v, rowStart.index)) {
+            if (/^\s*(?:;|$)/.test(v.slice(start))) return { value: v.slice(0, rowStart.index) + v.slice(start).replace(/^\s+/, ''), selStart: rowStart.index, selEnd: rowStart.index };
+            return { value: v, selStart: rowStart.index, selEnd: rowStart.index };
+        }
         // [EN] ⌫ za niewidocznym „)” szablonu (√, ułamek, potęga, |…|) wchodzi do środka zamiast psuć składnię;
         //      zwykły widoczny nawias (65·6) kasuje się normalnie (nagranie Mateusza 2026-12-10 19:05).
         if (v.charAt(start - 1) === ')' && _isInvisibleClose(v, start - 1)) {
@@ -654,6 +658,14 @@
             return 'Uzupełnij argument w nawiasie';
         }
         if (/^(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna)$/.test(s)) return 'Dokończ wyrażenie';
+        // [EN] wiersze klamry bez □: pusty albo urwany wiersz (25−x=; · 25−x=5;) — rysunek ma ducha, podpowiedź mówi, co dalej
+        const rows = []; let from = 0;
+        for (let i = 0; i < s.length; i++) if (s[i] === ';' && _topSemi(s, i)) { rows.push(s.slice(from, i)); from = i + 1; }
+        if (rows.length) {
+            rows.push(s.slice(from));
+            if (rows.some((r) => !r.trim())) return 'Dokończ pusty wiersz albo skasuj go ⌫';
+            if (rows.some((r) => /[+\-−*×·/÷^=<>≤≥(]\s*$/.test(r))) return 'Dokończ wiersz';
+        }
         return null;
     }
 

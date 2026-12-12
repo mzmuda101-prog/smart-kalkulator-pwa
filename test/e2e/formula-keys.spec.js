@@ -536,6 +536,27 @@ test('kombinatoryka C(n;k) i suma sigma Σ na klawiaturze Wzory', async ({ page 
   await expect(page.locator('#calcResult')).toHaveText('55');
 });
 
+// [EN] Nagranie 2026-12-12 20:25: ⌫ w wierszu klamry (25−x=5 → 25−x=) zrzucał całą klamrę do tekstu z „Nie rozumiem”.
+//      Urwany albo pusty wiersz zostaje rysunkiem z duchem, a podpowiedź mówi, co dokończyć.
+test('⌫ w wierszu klamry: urwany wiersz zostaje rysunkiem z duchem', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  await page.locator('#calcExpr').fill('25−x=5');
+  await util(page, 'row').click();
+  await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.setSelectionRange(6, 6); e.dispatchEvent(new Event('select')); });
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('25−x=; □');
+  const disp = page.locator('.card .calc-display').first();
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcFormula .calc-brace')).toHaveCount(1);
+  await expect(page.locator('#calcFormula .calc-slot--ghost')).toHaveCount(1);
+  for (const v of ['25−x=;', '25−x=5;']) {
+    await page.locator('#calcExpr').fill(v);
+    await expect(disp).toHaveClass(/is-drawn/);
+    await expect(page.locator('#calcFormula .calc-brace')).toHaveCount(1);
+  }
+});
+
 // [EN] Etap klamry (v1.08.83): ↵ w pasku dodaje wiersz „; □” — rysunek stawia klamrę, nowy wiersz pod spodem, ⌫ na pustym wierszu go cofa
 test('↵ nowy wiersz: klamra układu, wpis w drugim wierszu, ⌫ cofa pusty wiersz', async ({ page }) => {
   await open(page);

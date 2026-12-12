@@ -509,6 +509,18 @@ ok('C(5;2): ⌫ i ← jak zwykle', K.smartBackspace('C(5;2)', 4, 4).value === 'C
 ok('↵ w funkcji z poleceniem: wiersz przed „w punkcie”', K.newRow('ciągłość f(x) = x^2 dla x<1 w punkcie 1', 27, 27).value === 'ciągłość f(x) = x^2 dla x<1; □ w punkcie 1');
 ok('ciągłość to nie ciąg (podpowiedź)', !/ciągu/.test(K.incompleteHint('ciągłość f(x) = x^2 dla x<1; □ w punkcie 1') || ''), K.incompleteHint('ciągłość f(x) = x^2 dla x<1; □ w punkcie 1'));
 ok('⌫ z kursorem przed □ pustego wiersza kasuje wiersz', K.smartBackspace('25-x=5; □', 8, 8).value === '25-x=5' && K.smartBackspace('25-x=5; □', 8, 8).selStart === 6);
+// [EN] klasa: ⌫ trzymany od końca dowolnego układu dochodzi do pustego pola (pusty wiersz bez □ znikał tylko z □ — zostawało „; ”)
+for (const sys of ['x+y=3; x-y=1', 'x+y+z=6; x-y=0; 2x+z=5', '25-x=5; □', '2x+1 dla x<0; x^2 dla x≥0']) {
+    let v = sys, c = v.length, n = 0;
+    while (v && n++ < 200) { const r = K.smartBackspace(v, c, c); if (r.value === v && r.selStart === c) break; v = r.value; c = r.selStart; }
+    ok('⌫ od końca ' + JSON.stringify(sys) + ' do pustego pola', v === '', JSON.stringify(v) + ' @' + c);
+}
+ok('⌫ z początku pustego wiersza kasuje wiersz', K.smartBackspace('x+y=3; ', 7, 7).value === 'x+y=3' && K.smartBackspace('x+y=3; ; x=1', 7, 7).value === 'x+y=3; x=1', K.smartBackspace('x+y=3; ; x=1', 7, 7));
+ok('⌫ z początku niepustego wiersza nadal nie skleja', K.smartBackspace('x+y=3; x=1', 7, 7).value === 'x+y=3; x=1');
+// [EN] wiersz bez □: pusty albo urwany (nagranie 2026-12-12 20:25) — „Dokończ…”, nie „Nie rozumiem”; listy w nawiasie (avg, C) bez zmian
+ok('podpowiedź: pusty wiersz bez □', K.incompleteHint('25-x=5;') === 'Dokończ pusty wiersz albo skasuj go ⌫' && K.incompleteHint('25-x=;') === 'Dokończ pusty wiersz albo skasuj go ⌫', K.incompleteHint('25-x=5;'));
+ok('podpowiedź: urwany wiersz', K.incompleteHint('25-x=; x=3') === 'Dokończ wiersz', K.incompleteHint('25-x=; x=3'));
+ok('podpowiedź: ; w nawiasie to nie wiersz', K.incompleteHint('avg(1;2;') === null && K.incompleteHint('x+y=3; x-y=1') === null);
 ok('↵ w pustym polu: dwa puste wiersze', K.newRow('', 0, 0).value === '□; □');
 ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; □') || ''));
 
