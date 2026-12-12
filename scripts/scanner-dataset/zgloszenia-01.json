@@ -1,0 +1,45 @@
+{
+ "name": "zgloszenia-01",
+ "note": "klatki z „Zgłoś” 2026-12-12 (v1.08.75–v1.08.96): ta sama kartka, 4 linijki; bez duplikatu klatki i bez zbliżenia na 1 linijkę",
+ "pages": 1,
+ "perPage": 4,
+ "photosPerPage": 5,
+ "items": [
+  {
+   "id": "s1w1",
+   "page": 1,
+   "pos": 1,
+   "cat": "zgłoszenie",
+   "latex": "36:(4+2)\\cdot 3-5^{2}+14",
+   "expr": "36/(4+2)*3-5^2+14",
+   "unsure": true
+  },
+  {
+   "id": "s1w2",
+   "page": 1,
+   "pos": 2,
+   "cat": "zgłoszenie",
+   "latex": "48:6\\cdot(7-4)+\\sqrt{64}-2^{3}=",
+   "expr": "48/6*(7-4)+sqrt(64)-2^3",
+   "unsure": true
+  },
+  {
+   "id": "s1w3",
+   "page": 1,
+   "pos": 3,
+   "cat": "zgłoszenie",
+   "latex": "5(15-3^{2})+\\sqrt{81}:3-4",
+   "expr": "5(15-3^2)+sqrt(81)/3-4",
+   "unsure": true
+  },
+  {
+   "id": "s1w4",
+   "page": 1,
+   "pos": 4,
+   "cat": "zgłoszenie",
+   "latex": "\\frac{72}{11-3}+4\\cdot 3^{2}-\\sqrt{49}",
+   "expr": "72/(11-3)+4*3^2-sqrt(49)",
+   "unsure": true
+  }
+ ]
+}

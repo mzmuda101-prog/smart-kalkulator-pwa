@@ -1643,7 +1643,10 @@
         }
         const sd = st.lastShot;
         if (!sd || !(shot || st.source && st.source.el === (u && u.canvas))) return;
-        sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms, ...(res.second ? { second: res.second.latex || res.second.error || '' } : {}) };
+        // po „Zrób” odczyt bywa ze stuknięcia w inne miejsce albo z ręcznej ramki: zapis ramki i celownika TEGO odczytu
+        // (zgłoszenie 2026-12-12: ramka z „Zrób” na pustej kratce pod wzorem, a odczyt z ułamka, w który stuknięto)
+        if (shot) { sd.box = { ...st.f }; if (st.aim) sd.aim = { ...st.aim }; }
+        sd.read =res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms, ...(res.second ? { second: res.second.latex || res.second.error || '' } : {}) };
         sd.png = null; sd.ready = false; // nowy odczyt = nowe dane w pliku
         if (ui) syncReport(ui);
     }

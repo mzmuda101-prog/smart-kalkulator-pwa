@@ -817,6 +817,33 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(btn).toBeHidden();
   });
 
+  test('„Zgłoś” po stuknięciu w zdjęcie z „Zrób”: celownik i ramka tego odczytu, nie z „Zrób” (zgłoszenie 2026-12-12)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, { photo: 'reject' });
+    await openScanner(page);
+    await shootAndRead(page);
+    // drugi odczyt (niepewny: okno zostaje) po stuknięciu w lewą część wzoru
+    await page.evaluate(() => { MATM0_OCR.read = async () => ({ latex: 'x', expr: 'x', uncertain: true, ms: 1 }); });
+    const fr = await page.locator('.scanner-frame').boundingBox();
+    await page.mouse.click(fr.x + fr.width * 0.2, fr.y + fr.height / 2);
+    const btn = page.locator('.scanner-report');
+    await expect(btn).toHaveText('Zgłoś');
+    await btn.click();
+    await expect(btn).toHaveText('Udostępnij');
+    const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+    const png = require('fs').readFileSync(await dl.path());
+    let meta = null;
+    for (let o = 8; o < png.length;) {
+      const len = png.readUInt32BE(o), type = png.subarray(o + 4, o + 8).toString('latin1');
+      if (type === 'tEXt') { const t = png.subarray(o + 8, o + 8 + len).toString('latin1'); if (t.startsWith('matm0\0')) meta = JSON.parse(t.slice(6)); }
+      if (type === 'IEND') break;
+      o += 12 + len;
+    }
+    expect(meta.read).toMatchObject({ latex: 'x' });
+    expect(meta.aim.x).toBeLessThan(meta.frameBefore.x + meta.frameBefore.w / 2 - 0.05); // stuknięcie, nie środek ramki podglądu
+    expect(meta.box && meta.box.w).toBeGreaterThan(0.1); // ramka wzoru z tego stuknięcia
+  });
+
   for (const [photo, want] of [['same', 1280], ['reject', 640], ['other', 640]]) {
     test(`„Zrób” z takePhoto (${photo}): ${want === 640 ? 'zostaje klatka podglądu' : 'odczyt ze zdjęcia w pełnej rozdzielczości'}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'pionowa scena telefonu/tabletu pokazuje tylko wąski pas klatki');

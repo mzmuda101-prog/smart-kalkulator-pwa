@@ -1,0 +1,63 @@
+// @ts-check
+// Zbiór testowy z arkusza (etap B skanera): miara znaków (score.mjs: tokeny LaTeX-u, odległość edycyjna, tabela pomyłek, kategorie)
+// i przypisanie linijek ze zdjęcia do wzorów (import.mjs).
+const path = require('node:path');
+
+let fails = 0, passes = 0;
+const p01 = [[0, 0.1002, 1, 0.1697], [0.1188, 0.3902, 0.8812, 0.0154], [0.1772, 0.4655, 0.6079, 0.0636], [0.1583, 0.5578, 0.6758, 0.0626], [0.1442, 0.6326, 0.5363, 0.0536], [0.1791, 0.7434, 0.4232, 0.0764]];
+const p06 = [[0, 0, 1, 0.0668], [0.0961, 0.1729, 0.8143, 0.0705], [0.0754, 0.2577, 0.9095, 0.1538], [0.2328, 0.4433, 0.4175, 0.0732], [0.0085, 0.7863, 0.0311, 0.0048], [0.3176, 0.8277, 0.0189, 0.0037], [0.8435, 0.9915, 0.1565, 0.0085]];
+const ok = (/** @type {string} */ name, /** @type {boolean} */ cond, /** @type {any} */ info = '') => {
+    if (cond) passes++; else { fails++; console.log('  ✗ ' + name + ' → ' + JSON.stringify(info)); }
+};
+const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+
+Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines }]) => {
+    // klatki ze zgłoszeń 2026-12-12 (podpowiedzi apki): biurko i krawędź zeszytu odpadają, 4 linijki od góry → hN po kolei
+    const a = assignLines(p01, 4);
+    ok('p01: śmieci przy brzegu odpadają, 4 linijki od góry', !!a && same(a.map((x) => x.hint), [2, 3, 4, 5]), a);
+    ok('p06: sklejone linijki (3 zamiast 4) = ręcznie, nie zgadywanie', assignLines(p06, 4) === null);
+    ok('brak podpowiedzi = ręcznie', assignLines([], 8) === null);
+
+    // ten sam wzór w zapisie modelu (spacje, \left, \operatorname) i w etykiecie = te same tokeny
+    ok('spacje modelu', same(tokens('\\frac { 7 2 } { 1 1 - 3 }'), tokens('\\frac{72}{11-3}')), tokens('\\frac { 7 2 } { 1 1 - 3 }'));
+    ok('\\left( i ^2 bez klamry', same(tokens('\\left(\\frac{2}{3}\\right)^2'), tokens('( \\frac { 2 } { 3 } ) ^ { 2 }')), tokens('\\left(\\frac{2}{3}\\right)^2'));
+    ok('{,} = ,', same(tokens('3{,}5\\cdot 2'), tokens('3 , 5 \\cdot 2')));
+    ok('\\operatorname*{l i m} = \\lim', same(tokens('\\operatorname* { l i m } _ { x \\to 2 }'), tokens('\\lim_{x\\to 2}')), tokens('\\operatorname* { l i m } _ { x \\to 2 }'));
+    ok('\\div = :, \\times = \\cdot', same(tokens('6 \\div 2 \\times 3'), tokens('6:2\\cdot 3')));
+    ok('„:div” modelu (bez ukośnika) = :', same(tokens('3 6 :div ( 4 + 2 ) div 3'), tokens('36:(4+2):3')), tokens('3 6 :div ( 4 + 2 ) div 3'));
+    ok('odstępy LaTeX-a znikają', same(tokens('x \\, d x \\; \\!'), tokens('xdx')));
+    ok('\\\\ (nowy wiersz) to jeden token', same(tokens('a \\\\ b'), ['a', '\\\\', 'b']), tokens('a \\\\ b'));
+
+    // zgłoszenie 2026-12-12: „72” przeczytane jako „79” = jedna zamiana 2→9
+    const e = tokenEdits('\\frac{72}{11-3}', '\\frac { 7 9 } { 1 1 - 3 }');
+    ok('72 → 79: jedna zamiana', e.dist === 1 && same(e.subs, [['2', '9']]) && !e.del.length && !e.ins.length, e);
+    ok('identyczne = 0', tokenEdits('x^{2}', 'x ^ { 2 }').dist === 0);
+    ok('puste = 0', tokenEdits('', '').dist === 0);
+    const g = tokenEdits('4\\cdot 3', '4 3');
+    ok('zgubiona kropka = usunięcie \\cdot', g.dist === 1 && same(g.del, ['\\cdot']), g);
+    const h = tokenEdits('', '1 2');
+    ok('pusta etykieta: same wstawienia', h.dist === 2 && same(h.ins, ['1', '2']), h);
+
+    const c = confusion([tokenEdits('72', '79'), tokenEdits('42', '92'), tokenEdits('4\\cdot 3', '9 3')]);
+    ok('tabela pomyłek: dokładne liczby', c.subs['2→9'] === 1 && c.subs['4→9'] === 2 && c.del['\\cdot'] === 1 && Object.keys(c.subs).length === 2, c);
+
+    // kategorie jak w bench:scanner: pewny dobry, sprawdź-dobry, sprawdź-zły, błąd, cicho zły
+    const items = [{ id: 's1w1', cat: 'A', latex: '7+2' }, { id: 's1w2', cat: 'B', latex: '\\frac{1}{2}' }];
+    const rows = [
+        { note: 's1w1 k1', stage: 'ok', latex: '7 + 2', got: '7+2', unsure: false, silent: false },
+        { note: 's1w1 k2', stage: 'ok', latex: '7 + 2', got: '7+2', unsure: true, silent: false },
+        { note: 's1w1 k3', stage: 'odczyt', latex: '7 + 9', got: '7+9', unsure: true, silent: false },
+        { note: 's1w2 k1', stage: 'odczyt', latex: '\\frac { 1 } { 9 }', got: '1/9', unsure: false, silent: true },
+        { note: 's1w2 k2', stage: 'ramka: brak', latex: '', got: '', err: '', unsure: false, silent: false },
+    ];
+    const s = scoreRows(rows, items);
+    const t = s.by.RAZEM;
+    ok('kategorie', t.n === 5 && t.ok === 1 && t.okSprawdz === 1 && t.zleSprawdz === 1 && t.cicho === 1 && t.blad === 1, t);
+    ok('wzory bez błędu znaku', t.bezBledu === 2, t);
+    ok('podział na ujęcie', s.by['ujęcie k1'].n === 2 && s.by['ujęcie k3'].n === 1, s.by);
+    ok('podział na rodzaj', s.by['rodzaj A'].n === 3 && s.by['rodzaj B'].n === 2, s.by);
+    ok('nieznany wzór w notatce = wyjątek', (() => { try { scoreRows([{ note: 'zzz k1', stage: 'ok', latex: '' }], items); return false; } catch { return true; } })());
+
+    console.log(fails ? `❌ scanner-dataset: ${fails} błędów, ${passes} ok` : `✅ scanner-dataset: ${passes} ok`);
+    process.exit(fails ? 1 : 0);
+}).catch((err) => { console.error(err); process.exit(1); });

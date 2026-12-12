@@ -47,31 +47,31 @@ nie łapie. Cel docelowy (AGENTS.md): jeden własny model, Texo ma zniknąć.
 - Przy okazji: tłumacz czyta „…=” na końcu jako „policz” (było „śmieci przy znaku relacji”); z niewiadomą — „sprawdź”.
 - **Mateusz:** przepisuje 15 stron (+ stronę znaków), po 3 zdjęcia na stronę, wysyła.
 
-## B1. Zdjęcia jako strony w `bench:scanner-doc` + import ze wzorcem
+## B1. Zdjęcia jako strony — ZROBIONE na zgłoszeniach (2026-12-13; podpowiedzi zawodzą → import przypisuje tylko przy zgodnej liczbie, reszta ręcznie) w `bench:scanner-doc` + import ze wzorcem
 
 **Pliki:** zmiana `scripts/scanner-bench/doc.mjs`; nowy `scripts/scanner-dataset/import.mjs`.
 
-- [ ] `doc.mjs`: wzorzec może zamiast `# pdf:` mieć `# zdjecia: <folder>` — strona N = N-te zdjęcie (sortowane po nazwie),
+- [x] `doc.mjs`: wzorzec może zamiast `# pdf:` mieć `# zdjecia: <folder>` — strona N = N-te zdjęcie (sortowane po nazwie),
   ładowane do skanera tym samym `input[type=file]` co w `report-read.mjs --tap`; reszta (podpowiedzi, stuknięcie, idealna ramka,
   `--overlay`, `--dump`, `--save/--compare`) bez zmian.
-- [ ] `import.mjs <folder> --name=arkusz-01`: HEIC → JPG (`sips`), kolejność po EXIF (zapasowo po nazwie), grupy po 3 → strona arkusza,
+- [x] `import.mjs <folder> --name=arkusz-01`: HEIC → JPG (`sips`), kolejność po nazwie (IMG_xxxx rośnie z każdym zdjęciem), grupy po 3 → strona arkusza,
   dłuższy bok 1920 px (jak klatka apki), zapis `test/fixtures-local/arkusz-01/sNN-kK.jpg`; potem podpowiedzi apki na każdym zdjęciu,
   sortowanie po y, przypisanie 1:1 do 8 wzorów strony → `test/fixtures-local/scanner-doc/arkusz-01.tsv` (format doc.mjs:
   środek wzoru, ramka, expr). Gdy liczba się nie zgadza: wiersze z „?” + nakładka `pNN.jpg` do ręcznego „hN”.
-- [ ] Test na tym, co już jest: 8 klatek ze zgłoszeń (`test/fixtures-local/zgloszenia/2026-12-12/kratka-*.png`, każda z tymi samymi 4 linijkami)
+- [x] Test na tym, co już jest: 8 klatek ze zgłoszeń (`test/fixtures-local/zgloszenia/2026-12-12/kratka-*.png`, każda z tymi samymi 4 linijkami)
   jako „zdjęcia” jednej strony z 4 wzorami → TSV bez „?”, a odczyt stuknięcia = odczyt z telefonu w zgłoszeniu (ta sama klatka).
 - [ ] Podejrzenie do sprawdzenia przy tym teście: zgłoszenie v1.08.96 ze źródłem „klatka podglądu” ma ramkę odczytu pod wzorem
   (na pustej kratce), choć odczyt jest z ułamka — zapisana klatka ≠ czytana albo przesunięte współrzędne. Przy „najostrzejszej
   klatce z bufora” ramka się zgadza. Jeśli to błąd „Zgłoś”, naprawić przed użyciem zgłoszeń jako danych.
 
-## B2. Miara: znaki, pomyłki, wynik bazowy
+## B2. Miara: znaki, pomyłki, wynik bazowy — narzędzie ZROBIONE, wynik na zgłoszeniach w `docs/superpowers/research/etap-b-pomiar-2026-12.md`
 
 **Pliki:** nowy `scripts/scanner-dataset/score.mjs`, test `test/scanner-dataset-score.js` (wpięty w `npm test`).
 
-- [ ] `score.mjs <wynik doc.mjs .json>`: obok kategorii doc.mjs (ok / sprawdź-dobre / sprawdź-złe / błąd / cicho złe, wina ramki
+- [x] `score.mjs <wynik doc.mjs .json>`: obok kategorii doc.mjs (ok / sprawdź-dobre / sprawdź-złe / błąd / cicho złe, wina ramki
   czy odczytu) liczy na tokenach LaTeX-u (po tej samej normalizacji co etykiety): CER, % wzorów bez błędu znaku, tabela pomyłek
   znak → znak (np. `4→9: 7×`), wynik osobno na rodzaj wzoru i na rodzaj zdjęcia (z góry / kąt / cień).
-- [ ] Test: `tokenEdits('\\frac{72}{8}', '\\frac{79}{8}')` = 1 zamiana `2→9`; puste i identyczne = 0; tabela pomyłek z 3 par ma dokładne liczby.
+- [x] Test: `tokenEdits('\\frac{72}{8}', '\\frac{79}{8}')` = 1 zamiana `2→9`; puste i identyczne = 0; tabela pomyłek z 3 par ma dokładne liczby.
 - [ ] Wynik bazowy v1.08.98 (z głosowaniem i bez, `--second`) na zgłoszeniach teraz, na arkusz-01 po zdjęciach →
   `docs/superpowers/research/etap-b-pomiar-2026-12.md`. To jest liczba, którą B4 ma pobić.
 

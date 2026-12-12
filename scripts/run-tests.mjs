@@ -49,6 +49,7 @@ const SUITES = [
     'test/limits-zestaw-listopad.js',
     'test/step-details.js',
     'test/latex-to-expr.js',
+    'test/scanner-dataset.js',
     'test/expr-to-latex.js',
     'test/text-flow.js',
     'test/handbook-data.js',

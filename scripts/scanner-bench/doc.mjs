@@ -9,13 +9,15 @@
 // Wzorzec: test/fixtures-local/scanner-doc/<nazwa>.tsv (poza gitem: dokumenty ze szkoły), wiersz na wzór, kolumny:
 //   strona, x, y (środek wzoru, ułamki strony), ramka „x,y,w,h” albo „hN” (podpowiedź nr N z nakładki --overlay),
 //   expr (zapis w kalkulatorze; alternatywy przez „||”), calc („-” = nie liczyć, puste = expr), want (oczekiwany wynik), notatka.
-//   Pierwsza linia „# pdf: /ścieżka.pdf” albo --pdf=…
+//   Pierwsza linia „# pdf: /ścieżka.pdf” albo --pdf=…, albo „# zdjecia: /folder” — wtedy strona N = N-te zdjęcie (jpg/png, po nazwie),
+//   wczytane do skanera jak zdjęcie z galerii (zbiór z arkusza: scripts/scanner-dataset/import.mjs).
 //
 // Użycie:
 //   npm run bench:scanner-doc -- --name=wyklad --overlay=1-93   strony z ponumerowanymi podpowiedziami (do budowy wzorca)
 //   npm run bench:scanner-doc -- --name=wyklad                  pomiar całego wzorca → output/scanner-doc/<nazwa>/raport.html
 //   npm run bench:scanner-doc -- --name=wyklad --pages=5-20     tylko te strony
 //   npm run bench:scanner-doc -- --name=wyklad --save=X / --compare=X
+//   npm run bench:scanner-doc -- --name=arkusz-01 --second         z głosowaniem drugiego modelu (Texo), jak w apce przy zdjęciach
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,6 +31,7 @@ const NAME = arg('name', 'wyklad');
 const GT_FILE = path.join(ROOT, 'test/fixtures-local/scanner-doc', NAME + '.tsv');
 const OUT = path.join(ROOT, 'output/scanner-doc', NAME);
 const PORT = Number(arg('port', '7934'));
+const SECOND = process.argv.includes('--second'); // --second: głosowanie z drugim modelem (Texo), jak w apce przy zdjęciach
 const DUMP = arg('dump'); // --dump=KATALOG: obraz, który widział model po stuknięciu (PNG) + odczyt — do pomiaru innych modeli
 const range = (/** @type {string} */ s) => {
     if (!s) return null;
@@ -71,6 +74,7 @@ function loadGt() {
     if (!fs.existsSync(GT_FILE)) return null;
     const lines = fs.readFileSync(GT_FILE, 'utf8').split('\n');
     const pdfLine = lines.find((l) => l.startsWith('# pdf:'));
+    const photoLine = lines.find((l) => l.startsWith('# zdjecia:'));
     const items = lines.filter((l) => l.trim() && !l.startsWith('#')).map((l, i) => {
         const [page, x, y, box, expr, calcCol, want, note] = l.split('\t');
         const n = Number(page);
@@ -82,7 +86,7 @@ function loadGt() {
         return { id: `s${n}-${i + 1}`, page: n, at: [Number(x), Number(y)], box: b, expr: expr.split('||'),
             calc: calcCol === '-' ? false : calcCol || expr.split('||').pop(), want: want || '', note: note || '' };
     });
-    return { pdf: pdfLine ? pdfLine.slice(6).trim() : '', items };
+    return { pdf: pdfLine ? pdfLine.slice(6).trim() : '', photos: photoLine ? path.resolve(ROOT, photoLine.slice(10).trim()) : '', items };
 }
 
 const norm1 = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/⁻/g, '-').replace(/⁺/g, '+').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')  // „x→2⁻” we wzorcu = „x→2-” z tłumacza
@@ -113,7 +117,9 @@ function sameNumber(/** @type {string} */ want, /** @type {string} */ text) {
 async function main() {
     const gt = loadGt();
     const pdf = arg('pdf') || (gt && gt.pdf);
-    if (!pdf || !fs.existsSync(pdf)) { console.error('Brak PDF-u: podaj --pdf=… albo "pdf" we wzorcu ' + GT_FILE); process.exit(2); }
+    const photos = !arg('pdf') && gt && gt.photos && fs.existsSync(gt.photos)
+        ? fs.readdirSync(gt.photos).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort().map((f) => path.join(gt.photos, f)) : null;
+    if (!photos && (!pdf || !fs.existsSync(pdf))) { console.error('Brak PDF-u ani zdjęć: podaj --pdf=… albo "# pdf:"/"# zdjecia:" we wzorcu ' + GT_FILE); process.exit(2); }
     const overlay = range(arg('overlay'));
     const only = range(arg('pages'));
     fs.mkdirSync(OUT, { recursive: true });
@@ -138,21 +144,31 @@ async function main() {
             return;
         }
         if (!overlay) {
-            await page.evaluate(() => { window.__init = window.MATM0_MODELS.ensure('formulanet-s').then(() => 'ok', (e) => e.message); });
-            const consent = page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' });
-            if (await consent.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await consent.click();
-            const got = await page.evaluate(() => window.__init);
-            if (got !== 'ok') throw new Error('Model: ' + got);
+            for (const name of ['formulanet-s', ...(SECOND ? ['texo-int8'] : [])]) {
+                await page.evaluate((n) => { window.__init = window.MATM0_MODELS.ensure(n).then(() => 'ok', (e) => e.message); }, name);
+                const consent = page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' });
+                if (await consent.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await consent.click();
+                const got = await page.evaluate(() => window.__init);
+                if (got !== 'ok') throw new Error('Model ' + name + ': ' + got);
+            }
         }
         await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
         const dlg = page.locator('dialog.scanner-dialog');
         // aparat w Chromium bez kamery = widok zapasowy z wyborem pliku; input jest ukryty, wystarczy setInputFiles
-        await dlg.locator('input[type=file]').setInputFiles(pdf);
-        await dlg.locator('.scanner-page').first().waitFor();
-        const numPages = await dlg.locator('.scanner-page').count();
+        if (!photos) {
+            await dlg.locator('input[type=file]').setInputFiles(pdf);
+            await dlg.locator('.scanner-page').first().waitFor();
+        }
+        const numPages = photos ? photos.length : await dlg.locator('.scanner-page').count();
 
-        /** Otwiera stronę n w skanerze (lista miniatur → strona), czeka na warstwę tekstu. */
+        /** Otwiera stronę n w skanerze (lista miniatur → strona albo n-te zdjęcie), czeka na warstwę tekstu. */
         async function openPage(/** @type {number} */ n) {
+            if (photos) {
+                await page.evaluate(() => { const c = document.querySelector('.scanner-stage > canvas'); if (c) c.width = 1; }); // znacznik: czekamy na nowe zdjęcie
+                await dlg.locator('input[type=file]').setInputFiles(photos[n - 1]);
+                await page.waitForFunction(() => { const c = /** @type {HTMLCanvasElement|null} */ (document.querySelector('.scanner-stage > canvas')); return !!c && !c.hidden && c.width > 1; });
+                return page.evaluate(() => window.MATM0_SCANNER._formulas());
+            }
             if (!(await dlg.locator('.scanner-page').count())) await dlg.getByRole('button', { name: 'Inna strona' }).click();
             await dlg.getByRole('button', { name: 'Strona ' + n, exact: true }).click();
             await page.waitForFunction(() => !document.querySelector('.scanner-page') && !document.querySelector('.scanner-stage > canvas')?.hidden);
@@ -195,7 +211,7 @@ async function main() {
         for (const [n, list] of [...byPage].sort((a, b) => a[0] - b[0])) {
             const hints = await openPage(n);
             for (const it of list) {
-                const r = await page.evaluate(async ({ it, hints, dump }) => {
+                const r = await page.evaluate(async ({ it, hints, dump, second }) => {
                     const S = window.MATM0_SCANNER, src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
                     const read = async (/** @type {{x:number,y:number,w:number,h:number}} */ f) => {
                         const crop = S.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
@@ -205,7 +221,7 @@ async function main() {
                         const t = document.createElement('canvas'); t.width = crop.width; t.height = crop.height;
                         /** @type {CanvasRenderingContext2D} */ (t.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(crop.data), crop.width, crop.height), 0, 0);
                         /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).drawImage(t, 0, 0, c.width, c.height);
-                        const x = await window.MATM0_OCR.read(crop, { aimY, debug: dump }); // po miniaturze: read oddaje bufor workerowi
+                        const x = await window.MATM0_OCR.read(crop, { aimY, debug: dump, second }); // po miniaturze: read oddaje bufor workerowi
                         let seen = '';
                         if (dump && x.img) {
                             const m = document.createElement('canvas'); m.width = x.img.width; m.height = x.img.height;
@@ -218,7 +234,7 @@ async function main() {
                     const tapRead = tap ? await read(tap) : null;
                     const ideal = it.box ? { x: it.box[0], y: it.box[1], w: it.box[2], h: it.box[3] } : null;
                     return { hints, tap, tapRead, ideal };
-                }, { it, hints, dump: !!DUMP });
+                }, { it, hints, dump: !!DUMP, second: SECOND });
                 if (DUMP && r.tapRead && r.tapRead.seen) { fs.mkdirSync(DUMP, { recursive: true }); fs.writeFileSync(path.join(DUMP, it.id + '.png'), Buffer.from(r.tapRead.seen.split(',')[1], 'base64')); }
                 if (r.tapRead) delete r.tapRead.seen;
                 rows.push({ it, ...r });
@@ -283,7 +299,7 @@ function report(/** @type {any[]} */ rows) {
     console.log(`  2. stuknięcie → dobry wynik: ${sum.stuknij_ok} (${pct(sum.stuknij_ok, n)}); winna ramka ${sum.winna_ramka}, winny odczyt ${sum.winny_odczyt}, CICHO ZŁE ${sum.cicho_zle}`);
     console.log(`  3. kalkulator liczy:        ${sum.policzone}/${sum.do_policzenia} (${pct(sum.policzone, sum.do_policzenia)})`);
     const save = arg('save'), cmp = arg('compare');
-    const slim = rows.map((r) => ({ id: r.it.id, stage: r.stage, found: r.found, silent: r.silent, calcOk: r.calcOk, got: r.tapRead && r.tapRead.expr, err: r.tapRead && r.tapRead.error, latex: r.tapRead && r.tapRead.latex, unsure: r.unsure, ideal: r.idealRead && (r.idealRead.expr || r.idealRead.error), calc: r.calc && (r.calc.text || r.calc.error) }));
+    const slim = rows.map((r) => ({ id: r.it.id, note: r.it.note, want: r.it.expr, stage: r.stage, found: r.found, silent: r.silent, calcOk: r.calcOk, got: r.tapRead && r.tapRead.expr, err: r.tapRead && r.tapRead.error, latex: r.tapRead && r.tapRead.latex, unsure: r.unsure, ideal: r.idealRead && (r.idealRead.expr || r.idealRead.error), calc: r.calc && (r.calc.text || r.calc.error) }));
     if (save) fs.writeFileSync(path.join(OUT, save + '.json'), JSON.stringify({ at: new Date().toISOString(), sum, rows: slim }, null, 1));
     if (cmp) {
         const prev = JSON.parse(fs.readFileSync(path.join(OUT, cmp + '.json'), 'utf8')), pm = new Map(prev.rows.map((/** @type {any} */ r) => [r.id, r]));
