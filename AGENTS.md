@@ -34,6 +34,12 @@ Czysty JavaScript + HTML + CSS, bez frameworka i bez budowania.
 - Przed podaniem tekstu commita sprawdź `git log -3` — jeśli ten numer już poszedł, podbij wersję.
 - Commit: `typ(kalkulator): krótki tytuł po polsku (vX.YY.ZZ)`, potem punkty „- …”.
 
+## Kierunek skanera (cel docelowy, 2026-12-12)
+- Od v1.08.85 przy zdjęciach głosują dwa modele (nasz FormulaNet-S + Texo int8, `models/texo-int8`): cicho złe 176 → 37,
+  ale odczyt na telefonach jest za długi. Cel: **Texo ma zniknąć** — jeden własny model (albo nasz ulepszony przy pomocy Texo)
+  z tą samą pewnością co głosowanie i czasem jednego modelu. Każda praca nad skanerem ma do tego przybliżać.
+- Miara: `npm run bench:scanner -- --full` (cicho złe ≤ 37 bez drugiego modelu) i `npm run bench:scanner-doc -- --name=wyklad`.
+
 ## Zasady UI (skrót; pełne: `../.claude/rules/`)
 - `maximum-scale` w viewport jest celowe — nie zgłaszaj tego jako błędu dostępności.
 - Każde `:hover` w `@media (hover: hover)`; podpowiedzi przez `data-hint` (`js/cursor-hint.js`).
