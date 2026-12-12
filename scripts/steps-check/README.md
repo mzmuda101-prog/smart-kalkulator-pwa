@@ -10,7 +10,11 @@ a nie tylko wynik końcowy. Niezależne od silnika apki: czyta LaTeX, który rys
 
 ## Użycie
 
-    npm run check:steps        # ok. 1–2 min; kod wyjścia 1 = jest fałszywa równość
+    npm run check:steps        # pełny ok. 3 min, potem sekundy; kod wyjścia 1 = jest fałszywa równość
+
+`check.py` sprawdza zadania równolegle na wszystkich rdzeniach i pamięta wyniki w `.cache.json`: liczy od nowa tylko
+zadania, których kroki się zmieniły. Zmiana `check.py` albo wersji SymPy/Pythona unieważnia całą pamięć.
+`check.py --no-cache` liczy wszystko od nowa (`-v` i `--trace` też).
 
 Po każdej zmianie w krokach (`js/math-limits.js`, `js/math-calculus.js`, `js/math-steps.js`) przed wydaniem.
 `check.py -v` pokazuje kawałki, których parser nie przeczytał (do zwiększania pokrycia).

@@ -309,7 +309,7 @@ def main() -> int:
         print("auto-test:", "✅ łapie fałsz, przepuszcza prawdę" if got == want else f"❌ {got}")
         return 0 if got == want else 1
     data = json.loads((HERE / "steps.json").read_text())
-    bad = run(data)
+    bad = run_all(data)
     if bad:
         print(f"\n❌ {len(bad)} kroków z fałszywą równością:")
         for b in dict.fromkeys(bad):
@@ -362,7 +362,8 @@ def no_real_solution(expr: Expr, var) -> bool:
         return False
 
 
-def run(data) -> list:
+def run(data, report=True):
+    """report=False: (bad, checked, skipped, reasons) bez wypisywania — jedno zadanie w procesie pomocniczym"""
     checked = skipped = 0
     bad, reasons = [], {}
     for pi_, prob in enumerate(data):
@@ -447,9 +448,53 @@ def run(data) -> list:
                     if body.rstrip().endswith((",", "{:}")):
                         cur = None  # przecinek kończy łańcuch: dalej nowa równość
                     prev = cur
+    if not report:
+        return bad, checked, skipped, reasons
+    summary(checked, skipped, reasons)
+    return bad
+
+
+def summary(checked, skipped, reasons):
     print(f"sprawdzone równości: {checked}, pominięte kawałki: {skipped}")
     for k, v in sorted(reasons.items(), key=lambda x: -x[1])[:12]:
         print(f"   pominięte: {v:4d} × {k}")
+
+
+def check_one(prob):
+    return run([prob], report=False)
+
+
+def run_all(data) -> list:
+    """jak run(data), ale zadania równolegle na wszystkich rdzeniach (są niezależne: run ustawia stan od nowa dla
+    każdego zadania) i z pamięcią wyników: zadanie o tej samej treści przy tym samym check.py i tych samych wersjach
+    SymPy/Pythona dałoby ten sam wynik, więc nie liczymy go drugi raz. --no-cache liczy wszystko od nowa."""
+    import hashlib
+    import os
+    from multiprocessing import Pool
+    import lark
+    import mpmath
+    import sympy
+    salt = (Path(__file__).read_text() + sys.version + sympy.__version__ + mpmath.__version__ + lark.__version__).encode()
+    keys = [hashlib.sha256(salt + json.dumps(p, sort_keys=True, ensure_ascii=False).encode()).hexdigest() for p in data]
+    cache_file = HERE / ".cache.json"
+    fresh = {"--no-cache", "-v", "--trace"} & set(sys.argv)  # -v/--trace wypisują w trakcie liczenia: liczymy wszystko
+    cache = {} if fresh or not cache_file.exists() else json.loads(cache_file.read_text())
+    todo = [i for i, k in enumerate(keys) if k not in cache]
+    print(f"zadań: {len(data)}, z pamięci: {len(data) - len(todo)}, do policzenia: {len(todo)}", flush=True)
+    if todo:
+        with Pool(min(os.cpu_count() or 1, len(todo))) as pool:
+            for i, res in zip(todo, pool.imap(check_one, [data[i] for i in todo])):
+                cache[keys[i]] = res
+    bad, checked, skipped, reasons = [], 0, 0, {}
+    for k in keys:
+        b, c, s, r = cache[k]
+        bad += b
+        checked += c
+        skipped += s
+        for why, n in r.items():
+            reasons[why] = reasons.get(why, 0) + n
+    cache_file.write_text(json.dumps({k: cache[k] for k in keys}, ensure_ascii=False))  # tylko bieżące zadania: plik nie puchnie
+    summary(checked, skipped, reasons)
     return bad
 
 
