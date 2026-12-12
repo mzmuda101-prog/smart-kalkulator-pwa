@@ -1,10 +1,13 @@
 // @ts-check
 // Worker odczytu wzoru (moduł ES): onnxruntime-web + model FormulaNet. Nie dotyka DOM-u.
-// Wiadomości: {type:'init', parts:ArrayBuffer[], singleThread?:boolean} -> {type:'ready'}; {type:'read', id, img, debug?, weakCheck?} -> {id, result}|{id, error}.
+// Wiadomości: {type:'init', parts:ArrayBuffer[], singleThread?:boolean} -> {type:'ready'}; {type:'init-second', id, parts} -> {id, result}|{id, error};
+// {type:'read', id, img, debug?, weakCheck?, second?} -> {id, result (+ second: odczyt Texo)}|{id, error}.
 import * as ort from '../vendor/onnxruntime-web/ort.wasm.min.mjs';
 
 /** @type {Promise<any>|null} */
 let ready = null;
+/** Drugi model do głosowania (Texo, models/texo-int8), ładowany osobno na prośbę strony. @type {Promise<any>|null} */
+let second = null;
 
 /** ORT zawsze tworzy współdzieloną pamięć WASM z maksimum 65536 stron (4 GB); WebKit rezerwuje to maksimum z góry,
  * więc na iPhonie start padał z „[wasm] RangeError: Out of memory” (zgłoszenie 2026-12-06, „Szczegóły”).
@@ -58,6 +61,58 @@ async function init(/** @type {ArrayBuffer[]} */ parts, /** @type {boolean} */ s
     return { session, manifest, vocab };
 }
 
+/** Koder i dekoder Texo z jednego strumienia kawałków (podział: manifest.encoderBytes, scripts/formula-onnx/pack-texo.py). */
+async function initSecond(/** @type {ArrayBuffer[]} */ parts) {
+    if (!ready) throw new Error('najpierw model główny');
+    await ready; // silnik i jego ustawienia (wątki, limit pamięci) już są
+    const base = new URL('../models/texo-int8/', import.meta.url).href;
+    const [manifest, vocab] = await Promise.all([fetch(base + 'manifest.json').then(r => r.json()), fetch(base + 'vocab.json').then(r => r.json())]);
+    const buf = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+    let off = 0;
+    for (const p of parts) { buf.set(new Uint8Array(p), off); off += p.byteLength; }
+    parts.length = 0;
+    const opt = { executionProviders: ['wasm'] };
+    const enc = await ort.InferenceSession.create(buf.subarray(0, manifest.encoderBytes), opt);
+    const dec = await ort.InferenceSession.create(buf.subarray(manifest.encoderBytes), opt);
+    const layers = dec.inputNames.filter((/** @type {string} */ n) => /^past_key_values\.\d+\.decoder\.key$/.test(n)).length;
+    return { enc, dec, manifest, vocab, layers };
+}
+
+/** Texo na tym samym wycinku co nasz model: greedy z pamięcią KV (dekoder „merged”: use_cache_branch). */
+async function readSecond(/** @type {any} */ img) {
+    const { enc, dec, manifest: M, vocab, layers } = await /** @type {Promise<any>} */ (second);
+    const t0 = performance.now();
+    const g = /** @type {any} */ (globalThis);
+    // to samo przygotowanie co Texo-web (szarość, obcięcie marginesu, 384, tło 0) — nasz toTensor, trzy kanały
+    const one = g.MATM0_FIMG.toTensor(img, { size: 384, mean: M.mean, std: M.std }), n = one.length;
+    const x = new Float32Array(3 * n);
+    x.set(one, 0); x.set(one, n); x.set(one, 2 * n);
+    const h = (await enc.run({ [enc.inputNames[0]]: new ort.Tensor('float32', x, M.inputShape) }))[enc.outputNames[0]];
+    /** @type {Record<string, any>} */ const past = {};
+    const empty = new ort.Tensor('float32', new Float32Array(0), [1, 16, 0, 24]); // 16 głów × 24 (config dekodera Texo)
+    for (let l = 0; l < layers; l++) for (const w of ['decoder', 'encoder']) for (const kv of ['key', 'value']) past[`past_key_values.${l}.${w}.${kv}`] = empty;
+    /** @type {number[]} */ const ids = [];
+    let tok = M.bosId, ended = false;
+    for (let step = 0; step < M.maxTokens; step++) {
+        const o = await dec.run({ input_ids: new ort.Tensor('int64', BigInt64Array.from([BigInt(tok)]), [1, 1]), encoder_hidden_states: h, ...past,
+            use_cache_branch: new ort.Tensor('bool', [step > 0], [1]) });
+        const lg = o.logits.data, V = o.logits.dims[2];
+        let best = 0;
+        for (let k = 1; k < V; k++) if (lg[k] > lg[best]) best = k;
+        for (let l = 0; l < layers; l++) for (const kv of ['key', 'value']) {
+            past[`past_key_values.${l}.decoder.${kv}`] = o[`present.${l}.decoder.${kv}`];
+            if (step === 0) past[`past_key_values.${l}.encoder.${kv}`] = o[`present.${l}.encoder.${kv}`]; // pamięć kodera liczona raz
+        }
+        if (best === M.eosId) { ended = true; break; }
+        ids.push(best); tok = best;
+    }
+    // słownik Texo → zwykły LaTeX (\rarr, \infin, ~ jako odstęp)
+    const latex = ids.filter((t) => t >= M.firstTextId).map((t) => vocab[t]).join(' ')
+        .replace(/\\rarr\b/g, '\\to ').replace(/\\infin\b/g, '\\infty ').replace(/~/g, ' ');
+    const parsed = ended ? g.MATM0_LATEX.latexToExpr(latex) : { error: 'zapętlony odczyt' };
+    return { latex, ...parsed, ms: Math.round(performance.now() - t0) };
+}
+
 /** Sam odcięty lewy kawałek: wycinek bez kolumn na prawo od ostatniej, którą stripLeftLabel wybielił.
  * @param {{data: Uint8ClampedArray, width: number, height: number}} full @param {{data: Uint8ClampedArray, width: number, height: number}} stripped */
 function labelPart(full, stripped) {
@@ -78,6 +133,13 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             ready = init(parts, !!m.singleThread);
             await ready;
             self.postMessage({ type: 'ready' });
+        } else if (m.type === 'init-second') {
+            const parts = m.parts;
+            m.parts = null;
+            second = initSecond(parts);
+            second.catch(() => { second = null; }); // np. brak pamięci: strona może spróbować ponownie
+            await second;
+            self.postMessage({ id: m.id, result: { ok: true } });
         } else if (m.type === 'read') {
             if (!ready) throw new Error('model nie jest wczytany');
             const { session, manifest, vocab } = await ready;
@@ -173,6 +235,11 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(blur, result.expr))
                 result = { ...result, uncertain: true, check: 'weak' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
+            // drugi model na tym samym końcowym wycinku; jego błąd (np. pamięć) nie psuje naszego odczytu
+            if (m.second && second) {
+                try { result.second = await readSecond(img); }
+                catch (err) { result.second = { error: String(err && /** @type {Error} */ (err).message || err) }; }
+            }
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model
             else self.postMessage({ id: m.id, result });
         }

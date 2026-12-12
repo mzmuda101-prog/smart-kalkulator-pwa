@@ -1,5 +1,6 @@
 // @ts-check
-// Strona: MATM0_OCR.read(img, {debug?, weakCheck?}) -> Promise<{latex, expr?, error?, ms, img?}>. Worker powstaje leniwie, raz.
+// Strona: MATM0_OCR.read(img, {debug?, weakCheck?, second?}) -> Promise<{latex, expr?, error?, ms, img?, second?}>. Worker powstaje leniwie, raz.
+// second: drugi model (Texo, models/texo-int8) czyta ten sam wycinek; nie dał się wczytać → wynik bez second, z secondError.
 (function () {
     'use strict';
     /** @type {Worker|null} */ let worker = null;
@@ -11,6 +12,8 @@
     let liveWorkers = 0; // do testów: ile workerów żyje
     /** @type {Map<number,{resolve:(v:any)=>void,reject:(e:Error)=>void}>} */
     const pending = new Map();
+    /** Worker, w którym siedzi już drugi model (nowy worker po bezczynności = wczytanie od nowa). @type {WeakMap<Worker, Promise<void>>} */
+    const secondIn = new WeakMap();
 
     function isIos() {
         const nav = /** @type {any} */ (window.navigator) || {};
@@ -74,26 +77,48 @@
         return starting;
     }
 
-    /** @param {Worker} w @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number}} [opt] */
+    /** Drugi model w danym workerze (raz): zgoda na pobranie, potem kawałki do workera. @param {Worker} w @returns {Promise<void>} */
+    function loadSecond(w) {
+        let p = secondIn.get(w);
+        if (!p) {
+            p = (async () => {
+                const parts = await /** @type {any} */ (window).MATM0_MODELS.ensure('texo-int8');
+                await new Promise((resolve, reject) => {
+                    const id = ++seq;
+                    const timer = setTimeout(() => { pending.delete(id); reject(withDetail(new Error('timeout'), 'second-timeout')); }, T.init);
+                    pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
+                    w.postMessage({ type: 'init-second', id, parts }, parts);
+                });
+            })();
+            secondIn.set(w, p);
+            p.catch(() => secondIn.delete(w)); // odmowa albo brak pamięci: następny odczyt może spróbować ponownie
+        }
+        return p;
+    }
+
+    /** @param {Worker} w @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] */
     function send(w, img, opt) {
         return new Promise((resolve, reject) => {
             const id = ++seq;
             const timer = setTimeout(() => reset(withDetail(new Error('timeout'), 'read-timeout')), T.read);
             pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
             const aimY = opt && typeof opt.aimY === 'number' && Number.isFinite(opt.aimY) ? opt.aimY : 0.5;
-            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug), weakCheck: !(opt && opt.weakCheck === false), aimY }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
+            try { w.postMessage({ type: 'read', id, img, debug: !!(opt && opt.debug), weakCheck: !(opt && opt.weakCheck === false), aimY, second: !!(opt && opt.second) }, [img.data.buffer]); } // np. bufor już oddany (DataCloneError)
             catch (e) { pending.delete(id); clearTimeout(timer); reject(e); }
         });
     }
 
     /** Worker sam wybiela tło i przycina skrawki; debug: wynik niesie też ten obraz (img).
      * Gdy worker padnie w trakcie odczytu (np. ubicie przez iOS), raz uruchamia go od nowa na zachowanej kopii wycinka.
-     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
+     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
     async function read(img, opt) {
         const backup = img && img.data && img.data.byteLength > 0 ? img.data.slice() : null;
         const w = await start();
+        /** @type {string} */ let secondError = '';
+        if (opt && opt.second) await loadSecond(w).catch((e) => { secondError = (e && e.message) || String(e); });
         try {
-            return await send(w, img, opt);
+            const r = await send(w, img, opt);
+            return secondError ? { ...r, secondError } : r;
         } catch (err) {
             if (!backup || !(err && /** @type {any} */ (err).workerDied)) throw err;
             if (isIos()) await new Promise((r) => setTimeout(r, 150)); // chwila dla WebKit na zwolnienie pamięci po ubitym workerze

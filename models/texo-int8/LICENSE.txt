@@ -1,0 +1,5 @@
+Texo / FormulaNet (alephpi), wagi modelu: GNU Affero General Public License v3.0 (AGPL-3.0).
+Źródło wag: https://huggingface.co/alephpi/FormulaNet — kod i opis: https://github.com/alephpi/Texo
+Model bazowy: PaddlePaddle/PP-FormulaNet-S (Apache-2.0). Dane uczące: UniMER (alephpi/UniMER-Train, wanderkid/UniMER_Dataset).
+Zmiany w Smart Kalkulatorze: kwantyzacja dynamiczna int8 (onnxruntime.quantization.quantize_dynamic),
+podział na kawałki .gz — scripts/formula-onnx/pack-texo.py. Pełny tekst licencji: https://www.gnu.org/licenses/agpl-3.0.txt

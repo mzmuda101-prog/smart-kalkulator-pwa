@@ -41,6 +41,25 @@ else {
         ok('vocab[2] = </s>', V[2] === '</s>', V[2]);
     }
 }
+// drugi model do głosowania (Texo int8, AGPL-3.0): koder + dekoder jednym strumieniem, podział po encoderBytes
+{
+    const tdir = path.join(root, 'models', 'texo-int8');
+    const M = JSON.parse(fs.readFileSync(path.join(tdir, 'manifest.json'), 'utf8'));
+    let bytes = 0, gz = 0;
+    for (const p of M.parts) {
+        const raw = fs.readFileSync(path.join(tdir, p.file)), un = zlib.gunzipSync(raw);
+        ok('texo ' + p.file + ' rozmiar i sha256', raw.length === p.gzBytes && un.length === p.bytes && crypto.createHash('sha256').update(un).digest('hex') === p.sha256);
+        bytes += p.bytes; gz += p.gzBytes;
+    }
+    ok('texo suma bytes i gzBytes', bytes === M.bytes && gz === M.gzBytes, [bytes, gz]);
+    ok('texo encoderBytes w środku', M.encoderBytes > 0 && M.encoderBytes < M.bytes, M.encoderBytes);
+    ok('texo downloadBytes = gzBytes + extras', M.downloadBytes === M.gzBytes + M.extras.reduce((a, e) => a + e.bytes, 0));
+    ok('texo extras: vocab', M.extras.length === 1 && fs.statSync(path.join(root, M.extras[0].url)).size === M.extras[0].bytes);
+    const V = JSON.parse(fs.readFileSync(path.join(tdir, 'vocab.json'), 'utf8'));
+    ok('texo vocab 687, <s> i </s>', V.length === 687 && V[M.bosId] === '<s>' && V[M.eosId] === '</s>', V.length);
+    ok('texo pola stałe', M.inputShape.join() === '1,3,384,384' && M.firstTextId === 4 && M.maxTokens > 0);
+    ok('texo LICENSE.txt (AGPL)', exists(path.join(tdir, 'LICENSE.txt')) && /AGPL/.test(fs.readFileSync(path.join(tdir, 'LICENSE.txt'), 'utf8')));
+}
 for (const f of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'])
     ok('vendor/onnxruntime-web/' + f, exists(path.join(root, 'vendor', 'onnxruntime-web', f)));
 ok('vendor/onnxruntime-web/LICENSE', exists(path.join(root, 'vendor', 'onnxruntime-web', 'LICENSE')));

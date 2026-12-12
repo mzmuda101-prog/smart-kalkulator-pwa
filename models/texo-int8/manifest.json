@@ -1,0 +1,46 @@
+{
+  "name": "texo-int8",
+  "version": 1,
+  "bytes": 20594858,
+  "gzBytes": 13884731,
+  "encoderBytes": 13817378,
+  "extras": [
+    {
+      "url": "models/texo-int8/vocab.json",
+      "bytes": 7332
+    }
+  ],
+  "downloadBytes": 13892063,
+  "parts": [
+    {
+      "file": "model.onnx.part0.gz",
+      "gzBytes": 6539221,
+      "bytes": 10000000,
+      "sha256": "de2851227c2892cb14f7bb87b4c3a40a44931ce211cd5b6ee01f5f8a60a21e0b"
+    },
+    {
+      "file": "model.onnx.part1.gz",
+      "gzBytes": 6910824,
+      "bytes": 10000000,
+      "sha256": "d55a4beefd71a8ee92ffb276c2b30c263fc612bda650b5f4e577d5fa9bc1951d"
+    },
+    {
+      "file": "model.onnx.part2.gz",
+      "gzBytes": 434686,
+      "bytes": 594858,
+      "sha256": "3153796783f7290e4e5c537c369b8fa05be681bb14cacd2d45af9b5fe73de1c1"
+    }
+  ],
+  "inputShape": [
+    1,
+    3,
+    384,
+    384
+  ],
+  "mean": 0.7931,
+  "std": 0.1738,
+  "bosId": 0,
+  "eosId": 2,
+  "firstTextId": 4,
+  "maxTokens": 512
+}
