@@ -2342,7 +2342,7 @@
             h.key.alts.forEach(function(a, i) {
                 var o = document.createElement('button');
                 o.type = 'button';
-                o.className = 'calc-alt-opt no-haptic';
+                o.className = 'calc-alt-opt no-haptic' + (a.cls ? ' calc-alt-opt--' + a.cls : '');
                 o.dataset.alt = String(i);
                 _fkSetLabel(o, a.label);
                 if (a.aria) o.setAttribute('aria-label', a.aria);

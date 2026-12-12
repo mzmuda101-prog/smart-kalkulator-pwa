@@ -290,7 +290,7 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('sinh(□) nie rysuje rozbitego sin(h·□)', /^\\sinh /.test(exprToLatex('sinh(□)', 0) || ''), exprToLatex('sinh(□)', 0));
     ok('abs(□) rysuje |□|', exprToLatex('abs(□)', 0) === '\\left|\\htmlClass{calc-slot calc-slot--active}{\\square}\\right|', exprToLatex('abs(□)', 0));
     ok('abs(x-2)/x rysuje \\frac{|x-2|}{x}', exprToLatex('abs(x-2)/x') === '\\frac{\\left|x-2\\right|}{x}', exprToLatex('abs(x-2)/x'));
-    ok('|x-2|=5 rysuje |x-2|=5', exprToLatex('|x-2|=5') === '\\left|x-2\\right|=5', exprToLatex('|x-2|=5'));
+    ok('|x-2|=5 rysuje |x-2|=5', exprToLatex('|x-2|=5') === '\\left|x-2\\right|\\mathrel{\\htmlClass{calc-eqrel}{=}}5', exprToLatex('|x-2|=5'));
     ok('x^2-4<=0 rysuje x^{2}-4\\le 0', exprToLatex('x^2-4<=0') === 'x^{2}-4\\le 0', exprToLatex('x^2-4<=0'));
     ok('x^2-4≥0 rysuje x^{2}-4\\ge 0', exprToLatex('x^2-4≥0') === 'x^{2}-4\\ge 0', exprToLatex('x^2-4≥0'));
     ok('a_n rysuje a_{n}', exprToLatex('a_n') === 'a_{n}', exprToLatex('a_n'));
@@ -298,7 +298,12 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('a_(n+1) rysuje a_{n+1}', exprToLatex('a_(n+1)') === 'a_{n+1}', exprToLatex('a_(n+1)'));
     ok('a_□ rysuje a_{□}', exprToLatex('a_□', 0) === 'a_{\\htmlClass{calc-slot calc-slot--active}{\\square}}', exprToLatex('a_□', 0));
     ok('□_□ rysuje □_{□}', exprToLatex('□_□', 0) === '\\htmlClass{calc-slot calc-slot--active}{\\square}_{\\htmlClass{calc-slot}{\\square}}', exprToLatex('□_□', 0));
-    ok('a_n=2n+1 rysuje a_{n}=2n+1', exprToLatex('a_n=2n+1') === 'a_{n}=2n+1', exprToLatex('a_n=2n+1'));
+    // [EN] „=” w równaniu zawsze z klasą calc-eqrel (kolor wariantu spod przytrzymania „=”), także w klamrze i przy słowach
+    for (const q of ['x^2=4', '|x-2|=5', 'sqrt(x)=3', 'rozwiąż x^2=4', 'x+y=3; x-y=1']) {
+        const t = exprToLatex(q, undefined, true) || '';
+        ok('„=” w kolorze: ' + JSON.stringify(q), t.includes('calc-eqrel') && !/[^{]=(?![^{]*\})/.test(t.replace(/\\htmlClass\{calc-eqrel\}\{=\}/g, '').replace(/[_^]\{[^}]*\}/g, '')), t);
+    }
+    ok('a_n=2n+1 rysuje a_{n}=2n+1', exprToLatex('a_n=2n+1') === 'a_{n}\\mathrel{\\htmlClass{calc-eqrel}{=}}2n+1', exprToLatex('a_n=2n+1'));
     ok('układ □=□; □=□ rysuje \\begin{cases}', !!exprToLatex('□=□; □=□', 0) && exprToLatex('□=□; □=□', 0).startsWith('\\htmlClass{calc-brace}{\\begin{cases}'), exprToLatex('□=□; □=□', 0));
     ok('C(5; 2) rysuje \\binom{5}{2}', exprToLatex('C(5; 2)') === '\\binom{5}{2}', exprToLatex('C(5; 2)'));
     ok('C(□; □) rysuje \\binom{□}{□}', exprToLatex('C(□; □)', 0) === '\\binom{\\htmlClass{calc-slot calc-slot--active}{\\square}}{\\htmlClass{calc-slot}{\\square}}', exprToLatex('C(□; □)', 0));

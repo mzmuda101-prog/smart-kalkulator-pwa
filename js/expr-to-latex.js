@@ -224,7 +224,8 @@
     const shaped = (/** @type {any} */ n) => !!n && typeof n === 'object' &&
         (['div', 'pow', 'idx', 'sqrt', 'abs', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
     /** @type {Record<string, string>} */
-    const REL_TEX = { '=': '=', '<=': '\\le ', '>=': '\\ge ', '≤': '\\le ', '≥': '\\ge ', '<': '<', '>': '>' };
+    // [EN] „=” w równaniu ma kolor wariantu spod przytrzymania „=” (--eq-rel), żeby odróżniał się od „=” liczącego
+    const REL_TEX = { '=': '\\mathrel{\\htmlClass{calc-eqrel}{=}}', '<=': '\\le ', '>=': '\\ge ', '≤': '\\le ', '≥': '\\ge ', '<': '<', '>': '>' };
     /** Szuka pojedynczego znaku relacji na poziomie 0 nawiasów. @param {string} s */
     function splitRel(s) {
         let d = 0, hit = null;

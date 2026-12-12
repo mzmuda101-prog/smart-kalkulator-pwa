@@ -39,7 +39,7 @@
 
     // „=” liczy; przytrzymanie i puszczenie na klawiszu = Kroki (steps); przesunięcie na „=” = wstaw znak =
     /** @type {Key} */
-    const EQ = { label: '=', act: '=', cls: 'equals', steps: true, aria: 'wynik; przytrzymaj i puść: kroki', alts: [{ label: '=', ins: '=', aria: 'wstaw znak =' }] };
+    const EQ = { label: '=', act: '=', cls: 'equals', steps: true, aria: 'wynik; przytrzymaj i puść: kroki', alts: [{ label: '=', ins: '=', aria: 'wstaw znak =', cls: 'eq' }] };
     // Audyt #26: stały przycisk „=” w prawym dolnym rogu na pozostałych 3 zakładkach (bez wariantu ins:=, który zostaje raz na basic).
     // Gest Kroki to część „=”, nie powtórka wstawienia — działa na każdej karcie (audyt #63).
     /** @type {Key} */
