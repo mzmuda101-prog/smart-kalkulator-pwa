@@ -122,7 +122,7 @@
         'delta x^2 - 4x + 3', 'postać kanoniczna x^2 - 4x + 3', 'dzielniki 36', 'czy 97 jest pierwsza',
         'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', 'wariancja(1; 2; 3)', 'arcctg(1)', 'sec(60)', 'sin(30°30′)',
         '0,(3) na ułamek', '2024 na rzymskie', 'XIV na arabskie', 'prosta przez (1;2) i (3;6)', 'odległość (1;2) i (4;6)', 'środek odcinka (1;2) i (3;4)', '√12 uprość',
-        'rozwiąż e^x = 5', 'rozwiąż ln(x) = 2', 'rozwiąż log(x) + log(x-3) = 1', 'rozwiąż 2^x > 8', 'rozwiąż x^2 + y^2 = 25; x + y = 7', 'suma 10 wyrazów a_n=2n+1', 'uprość 1/x + 1/(x+1)', 'schemat Bernoulliego n=5 k=2 p=1/2',
+        'rozwiąż e^x = 5', 'rozwiąż ln(x) = 2', 'rozwiąż log(x) + log(x-3) = 1', 'rozwiąż 2^x > 8', 'rozwiąż x^2 + y^2 = 25; x + y = 7', 'rozwiąż 2x + 1 > 3; x - 4 < 0', 'rozwiąż x^2 = 4; x > 0', 'suma 10 wyrazów a_n=2n+1', 'uprość 1/x + 1/(x+1)', 'schemat Bernoulliego n=5 k=2 p=1/2',
         'rozwiąż 2sin(x) - 1 = 0', 'rozwiąż sin(x) = cos(x)', 'rozwiąż sin(2x) = sin(x)',
         'zbiór wartości x^2-4x+3', 'zbiór wartości 3sin(2x)+1', 'asymptoty (x^2+1)/(x-1)', 'ekstrema x^3-3x', 'monotoniczność x^3-3x', 'rozwiąż sqrt(3)*sin(x) = cos(x)', 'dziedzina tg(x)', 'dziedzina arcsin(2x-1)',
         'dziedzina sqrt(x-2)', 'dziedzina 1/(x^2-4)', 'parzystość x^3-x', 'f(g(x)) f(x)=x^2, g(x)=2x-1', 'funkcja odwrotna 2x+3', 'funkcja odwrotna 2^x', 'odwrotna ln(x)', 'zbiór wartości arcsin(x)', 'zbiór wartości 2arctg(x)+1', 'różnowartościowość x/(x^2+1)', 'czy funkcja x^3 jest różnowartościowa', 'uprość arcsin(x)+arccos(x)',

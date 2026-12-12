@@ -3380,6 +3380,14 @@
                 if (isUnitPos) return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz ściągę ⓘ';
                 return 'Nie rozumiem słowa „' + words[i] + '”. Zobacz ściągę ⓘ';
             }
+            // [EN] poprawny zapis równania/układu, którego solver jeszcze nie umie: nie „Nie rozumiem” (zrzut 2026-12-12 22:12 — „czy źle napisałem?”)
+            //      każdy wiersz „;” to relacja, której obie strony parser rozumie; śmieci (x=+*, (x) dalej dostają „Nie rozumiem”
+            var ST = window.MATM0_STEPS;
+            if (ST && ST._core && /[=<>≤≥≠]/.test(raw) && raw.split(/\s*;\s*/).every(function (row) {
+                var sides = row.split(/<=|>=|[=<>≤≥≠]/);
+                if (sides.length < 2) return false;
+                try { return sides.every(function (sd) { return !!sd.trim() && !!ST._core.parse(sd.trim()); }); } catch (e) { return false; }
+            })) return 'Zapis jest dobry, ale tego jeszcze nie rozwiążę';
             return 'Nie rozumiem tego zapisu. Zobacz ściągę ⓘ';
         }
         function updateCalcEmptySuggest(res) {

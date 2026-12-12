@@ -922,6 +922,17 @@
                 'Typowy błąd: dzielimy przez $-2$ i zostawiamy $\\ge$. Wtedy wychodzi $x\\ge -3$, czyli prawie same złe liczby, np. $x=0$, dla którego nierówność jest fałszywa.',
             ],
         },
+        'czesc-wspolna': {
+            name: 'Układ nierówności: część wspólna zbiorów',
+            tex: 'A\\cap B=\\{x:\\ x\\in A\\ \\text{i}\\ x\\in B\\}',
+            why: 'Liczba rozwiązuje układ tylko wtedy, gdy spełnia wszystkie nierówności naraz. Rozwiązuję każdą osobno, a odpowiedzią jest to, co leży we wszystkich zbiorach jednocześnie.',
+            level: 'Liceum, zakres podstawowy: nierówności liniowe i kwadratowe',
+            more: [
+                'Przykład: $2x+1>3$ daje $x>1$, a $x-4<0$ daje $x<4$. Na osi zaznaczamy oba zbiory: $(1,+\\infty)$ i $(-\\infty,4)$. Wspólny kawałek to $(1,4)$.',
+                'Końce przedziałów: część wspólna ma koniec domknięty tylko wtedy, gdy ten punkt należy do obu zbiorów, np. $\\langle 0,2\\rangle\\cap(0,5)=(0,2\\rangle$.',
+                'Gdy zbiory się nie spotykają, np. $x>3$ i $x<1$, część wspólna jest pusta: $\\varnothing$, czyli układ nie ma rozwiązań.',
+            ],
+        },
         'rownanie-wymierne': {
             name: 'Równanie wymierne: mnożenie przez mianownik',
             tex: '\\frac{W(x)}{Q(x)}=c\\;\\Rightarrow\\;W(x)=c\\cdot Q(x),\\quad Q(x)\\ne 0',
@@ -1807,6 +1818,7 @@
         'wzory-viete': ['rownania', 'lr', ['wzory Viète\'a', 'Viete', 'suma i iloczyn', 'odgadywanie rozwiązań'], 'rozwiąż x^2 - 5x + 6 = 0', 'x₁ = 2, x₂ = 3', ['delta', 'postac-iloczynowa']],
         'schemat-hornera': ['rownania', 'lr', ['schemat Hornera', 'dzielenie wielomianu', 'wielomian', 'reszta z dzielenia'], 'rozwiąż x^3-6x^2+11x-6=0', 'x₁ = 1, x₂ = 2, x₃ = 3', ['bezout', 'postac-iloczynowa']],
         'odwracanie-znaku': ['rownania', 'lp', ['odwracanie znaku', 'nierówność liniowa', 'dzielenie przez liczbę ujemną', 'znak nierówności'], 'rozwiąż 5 - 2x ≥ 11', 'x ∈ (−∞, −3⟩', ['nierownosc-kwadratowa']],
+        'czesc-wspolna': ['rownania', 'lp', ['układ nierówności', 'część wspólna', 'iloczyn zbiorów', 'przedziały'], 'rozwiąż 2x + 1 > 3; x - 4 < 0', 'x ∈ (1, 4)', ['odwracanie-znaku', 'nierownosc-kwadratowa']],
         'rownanie-wymierne': ['rownania', 'lr', ['równanie wymierne', 'mianownik', 'dziedzina', 'ułamek z x'], 'rozwiąż (x+1)/(x-2) = 3', 'x = 7/2', ['wspolny-mianownik', 'rownanie-z-pierwiastkiem']],
         'rownosc-poteg': ['potegi-log', 'lp', ['równanie wykładnicze', 'wspólna podstawa', 'porównanie wykładników', 'potęgi'], 'rozwiąż 4^x = 2^(x+3)', 'x = 3', ['definicja-logarytmu', 'potega-ilorazu']],
         'rownanie-z-pierwiastkiem': ['rownania', 'lr', ['równanie z pierwiastkiem', 'równanie niewymierne', 'podnoszenie do kwadratu', 'fałszywe rozwiązanie'], 'rozwiąż √(x+3) = x - 3', 'x = 6', ['pierwiastek-z-kwadratu', 'delta']],
@@ -2410,7 +2422,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie)$/,
+        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

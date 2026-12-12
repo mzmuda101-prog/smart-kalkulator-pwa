@@ -41,6 +41,9 @@ const EXTRA = [// [EN] paczka B: wężyk
     'lim x→0 |x|/x', 'lim x→0+ |x|/x', 'lim x→3 |x-3|/(x-3)', 'lim x→-∞ |x|/x', 'lim x→1 |x^2-1|/(x-1)', 'lim x→2- |x-2|/(x^2-4)',
     // [EN] v1.08.91: układ z mniejszą liczbą niewiadomych niż równań (zrzut 2026-12-12 21:14)
     'rozwiąż 5−x=4; 5+x=6', 'rozwiąż 5-x=5; 5+x=5', 'rozwiąż 5−x=4; 5+x=7', 'rozwiąż 2x-3=5; 3x+1=13; x=4', 'rozwiąż x+y=3; x-y=1; 2x+y=5', 'rozwiąż x+y=3; x-y=1; 2x+y=6',
+    'rozwiąż x^2+2=6; x+2=0', 'rozwiąż x^2=4; x^3=8', 'rozwiąż x^2=4; x^3=1', 'rozwiąż x^2+y^2=25; x+y=7; x-y=1',
+    'rozwiąż x>1; x<3', 'rozwiąż 2x+1>3; x-4<0', 'rozwiąż x>3; x<1', 'rozwiąż x^2<4; x>0', 'rozwiąż x^2=4; x>0', 'rozwiąż x^2-5x+6=0; x>2', 'rozwiąż x≤2; x≥0',
+    'rozwiąż x>0; x<5; 2x>4', 'rozwiąż x≤2; x≥0; x≠1', 'rozwiąż x^2=4; x≠2', 'rozwiąż x+y=3; x-y=1; 2x+y=5; x+2y=4',
     // [EN] etap D2b v1.08.70: różnowartościowość, suma arcusów, pochodna potęgi
     'różnowartościowość x/(x^2+1)', 'czy funkcja x^3 jest różnowartościowa', 'różnowartościowość x^3+x', 'różnowartościowość x^2', 'różnowartościowość 1/x', 'różnowartościowość (2x+1)/(x-3)',
     'różnowartościowość 2^x', 'różnowartościowość 3-2e^x', 'różnowartościowość x^3-3x', 'odwrotna x/(x^2+1)', 'uprość arcsin(x)+arccos(x)', 'uprość 3-arctg(x)-arcctg(x)',

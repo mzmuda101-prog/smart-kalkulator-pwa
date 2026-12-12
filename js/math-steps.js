@@ -2659,6 +2659,31 @@
             return (p.lo === null ? '(−∞' : (p.loIn ? '⟨' : '(') + txt(p.lo)) + ', ' + (p.hi === null ? '+∞)' : txt(p.hi) + (p.hiIn ? '⟩' : ')'));
         }).join(' ∪ ');
     }
+    /** wynik nierówności z jej zbiorem (układy przecinają zbiory, nie tekst) @param {any} res @param {string} v @param {any[]} parts */
+    function withSet(res, v, parts) { res.set = { v: v, parts: parts }; return res; }
+    /** część wspólna dwóch zbiorów w postaci parts (przedziały, punkty, ℝ \ {a}); wynik: przedziały i punkty */
+    function intersectSets(A, B) {
+        var spans = function (P) { // [EN] [lo, loIn, hi, hiIn]; null = nieskończoność
+            var out = [];
+            P.forEach(function (p) {
+                if (p.point) out.push([p.lo, true, p.lo, true]);
+                else if (p.minus) { out.push([null, false, p.minus, false]); out.push([p.minus, false, null, false]); }
+                else out.push([p.lo, !!p.loIn, p.hi, !!p.hiIn]);
+            });
+            return out;
+        };
+        var res = [];
+        spans(A).forEach(function (a) {
+            spans(B).forEach(function (b) {
+                var lo = a[0], loIn = a[1], hi = a[2], hiIn = a[3];
+                if (b[0] && (!lo || b[0].value > lo.value + 1e-12)) { lo = b[0]; loIn = b[1]; } else if (b[0] && lo && Math.abs(b[0].value - lo.value) < 1e-12) loIn = loIn && b[1];
+                if (b[2] && (!hi || b[2].value < hi.value - 1e-12)) { hi = b[2]; hiIn = b[3]; } else if (b[2] && hi && Math.abs(b[2].value - hi.value) < 1e-12) hiIn = hiIn && b[3];
+                if (lo && hi && (lo.value > hi.value + 1e-12 || (Math.abs(lo.value - hi.value) < 1e-12 && !(loIn && hiIn)))) return;
+                res.push(lo && hi && Math.abs(lo.value - hi.value) < 1e-12 ? { point: true, lo: lo } : { lo: lo, loIn: loIn, hi: hi, hiIn: hiIn });
+            });
+        });
+        return res.sort(function (p, q) { return (p.lo ? p.lo.value : -Infinity) - (q.lo ? q.lo.value : -Infinity); });
+    }
     function inSet(parts, x) {
         return parts.some(function (p) {
             if (p.point) return Math.abs(x - p.lo.value) < 1e-12;
@@ -2686,7 +2711,7 @@
             });
             var text = v + ' ∈ ' + setText(parts, function (e) { return e.text; });
             steps.push({ label: 'Odpowiedź', math: (pre ? pre + '\n' : '') + text });
-            return done('Nierówność', text, null, steps);
+            return withSet(done('Nierówność', text, null, steps), v, parts);
         };
         if (c.n < 0n || (isZero(c) && (rel === '<' || rel === '≥'))) { // [EN] |A| zawsze ≥ 0
             steps.push({ label: 'Wartość bezwzględna nie jest ujemna', math: '|' + A + '| ≥ 0' });
@@ -2891,7 +2916,7 @@
                 var y = rv(x); if (isFinite(y) && holds(y, rel) !== inSet(ri.parts, x)) throw new NotSupported();
             });
             steps.push({ label: 'Odpowiedź', math: rText });
-            return done('Nierówność', rText, null, steps);
+            return withSet(done('Nierówność', rText, null, steps), ri.v, ri.parts);
         }
         var rawL = termsOf(lhs), rawR = termsOf(rhs), L = collect(rawL), Rr = collect(rawR);
         var diff = collect(rawL.concat(negTerms(rawR))), vars = varsOf(diff);
@@ -2910,7 +2935,7 @@
                 if (holds(val, rel) !== inSet(parts, x)) throw new NotSupported();
             });
             steps.push({ label: 'Odpowiedź', math: (pre ? pre + '\n' : '') + text });
-            return done('Nierówność', text, null, steps);
+            return withSet(done('Nierówność', text, null, steps), v, parts);
         };
         if (!vars.length) { // [EN] x + 1 > x: zmienna znika, zostaje zdanie prawdziwe albo fałszywe
             var k = diff.length ? diff[0].c : ZERO, truth = holds(toNum(k), rel);
@@ -3112,60 +3137,184 @@
         return res;
     }
 
+    /** dokładne wyniki z odpowiedzi solveEquation (x = 2; x₁ = −2, x₂ = 2; brak); tylko liczby wymierne, inaczej NotSupported */
+    function answersOf(r, v) {
+        if (!r || !r.explain || r.text === UNSUPPORTED || /^Każda liczba/.test(r.text)) throw new NotSupported();
+        if (/^Brak rozwiązań/.test(r.text)) return [];
+        var last = r.explain.steps[r.explain.steps.length - 1];
+        return String(last.math).split('\n').map(function (line) {
+            var m = new RegExp('^' + v + '[₀-₉]* = (.+)$').exec(line.trim());
+            if (!m) throw new NotSupported();
+            var env = {}; env[v] = evalExact(parseTokens(tokenize(m[1].replace(/−/g, '-'), {})), {});
+            return env;
+        });
+    }
+    /** strona w sprawdzeniu: (−2)² = 4; sama liczba bez „(−2) = −2” @param {any} pl podstawione drzewo @param {any} val @param {any} ctx */
+    function checkSide(pl, val, ctx) {
+        var t = show(pl, ctx), w = fmt(val, ctx);
+        return t.replace(/[()]/g, '') === w ? w : midValues(pl, t, w);
+    }
+    function treeVars(n, acc) { // [EN] wszystkie litery-zmienne w drzewie (także pod sin, √)
+        acc = acc || [];
+        if (!n) return acc;
+        if (n.k === 'var' && acc.indexOf(n.v) < 0) acc.push(n.v);
+        treeVars(n.a, acc); treeVars(n.b, acc);
+        return acc;
+    }
+    /**
+     * Jedna rozdzielnia układów (2–6 wierszy „;” albo „, ”): równania i nierówności (2026-12-12, zamiast sztywnych 2 i 3 równań).
+     * Nierówność w układzie → solveMixed; same równania → mniej niewiadomych (solveOverdetermined), 2 × 2, 3 × 3; inne kształty →
+     * NotSupported („Jeszcze tego nie rozwiążę”), nigdy null, które w polu dawało „Nie rozumiem”.
+     */
+    function solveSystemAny(rows, opts) {
+        var parts;
+        try {
+            parts = rows.map(function (e) {
+                var neq = /≠/.test(e) && !/[=<>≤≥]/.test(e); // [EN] x ≠ 1: strony jak w równaniu, relacja ≠
+                var p = parseEquationParts(neq ? e.replace('≠', '=') : e, opts || {});
+                return p && p.lhs ? { lhs: collapseIdxVars(p.lhs), rhs: collapseIdxVars(p.rhs), rel: neq ? '≠' : p.rel } : null;
+            });
+        } catch (e) { if (e instanceof NotSupported) return null; throw e; }
+        if (parts.some(function (p) { return !p; })) return null;
+        if (parts.some(function (p) { return p.rel !== '='; })) return solveMixed(parts);
+        var over = solveOverdetermined(parts);
+        if (over) return over;
+        if (parts.length === 2) {
+            try { return solveSystem(parts); }
+            catch (e) { if (!(e instanceof NotSupported)) throw e; return solveSystemSubst(parts); } // [EN] nieliniowy: podstawianie
+        }
+        if (parts.length === 3) return solveSystem3(parts);
+        throw new NotSupported();
+    }
+    /**
+     * Układ z nierównością, jedna niewiadoma (x > 1; x < 3 · 2x + 1 > 3; x − 4 < 0 · x² = 4; x > 0).
+     * Same nierówności: każdą rozwiązuję (solveInequality oddaje zbiór), potem część wspólna zbiorów.
+     * Z równaniami: równania dają kandydatów (solveEquation / solveOverdetermined), każdy sprawdzam w nierównościach (✓/✗).
+     */
+    function solveMixed(parts) {
+        var vs = [];
+        parts.forEach(function (p) { treeVars(p.lhs, vs); treeVars(p.rhs, vs); });
+        if (vs.length !== 1) throw new NotSupported(); // [EN] nierówności z x i y to obszar na płaszczyźnie — osobny temat
+        var v = vs[0], ctx = { dec: parts.some(function (p) { return hasDecimal(p.lhs) || hasDecimal(p.rhs); }) };
+        var relText = function (p) { return show(p.lhs, ctx) + ' ' + p.rel + ' ' + show(p.rhs, ctx); };
+        var eqs = parts.filter(function (p) { return p.rel === '='; }), ineqs = parts.filter(function (p) { return p.rel !== '='; });
+        var ordA = ['pierwszą', 'drugą', 'trzecią', 'czwartą', 'piątą', 'szóstą'], ordW = ['pierwszej', 'drugiej', 'trzeciej', 'czwartej', 'piątej', 'szóstej'];
+        var head = { label: eqs.length ? 'Układ równań i nierówności' : 'Układ nierówności', math: parts.map(relText).join('; ') };
+        var body = function (/** @type {any} */ r) { return r.explain.steps.filter(function (st, q) { return q && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; }); };
+        var neqSet = function (p) { // [EN] A ≠ B: pierwiastki równania A = B wyjęte z ℝ — wynik jak z solveInequality (kroki + zbiór)
+            var r = solveEquation(p.lhs, p.rhs), pts = answersOf(r, v).map(function (e) { return { text: fmt(e[v], ctx), value: toNum(e[v]) }; })
+                .sort(function (a2, b2) { return a2.value - b2.value; }), P = [], lo = null;
+            pts.forEach(function (pt) { P.push({ lo: lo, loIn: false, hi: pt, hiIn: false }); lo = pt; });
+            P.push({ lo: lo, loIn: false, hi: null, hiIn: false });
+            return withSet(r, v, P);
+        };
+        if (!eqs.length) {
+            var steps = [head], sets = [];
+            ineqs.forEach(function (p, i) {
+                var r = p.rel === '≠' ? neqSet(p) : solveInequality(p.lhs, p.rel, p.rhs);
+                if (!r.set) throw new NotSupported();
+                sets.push(r.set.parts);
+                steps.push({ label: 'Rozwiązuję ' + ordA[i] + ' nierówność', math: relText(p) });
+                steps = steps.concat(body(r));
+            });
+            var common = sets.reduce(intersectSets), txt = function (e) { return e.text; };
+            steps.push({ label: 'Część wspólna zbiorów', math: sets.map(function (P) { return setText(P, txt); }).join(' ∩ ') + ' = ' + setText(common, txt), formula: { id: 'czesc-wspolna' } });
+            var ans = v + ' ∈ ' + setText(common, txt);
+            steps.push({ label: 'Odpowiedź', math: ans });
+            return done('Układ nierówności', ans, null, steps);
+        }
+        // [EN] równania → kandydaci; jedno równanie: jego kroki, kilka: układ z mniejszą liczbą niewiadomych
+        var rEq = eqs.length === 1 ? solveEquation(eqs[0].lhs, eqs[0].rhs) : solveOverdetermined(eqs);
+        if (!rEq) throw new NotSupported();
+        var cands = answersOf(rEq, v), IDX = ['₁', '₂', '₃', '₄', '₅', '₆'];
+        var steps2 = [head].concat(eqs.length === 1 ? [{ label: 'Najpierw rozwiązuję równanie', math: relText(eqs[0]) }].concat(body(rEq)) : body(rEq));
+        var good = [];
+        cands.forEach(function (env) {
+            var okAll = true;
+            for (var k = 0; k < ineqs.length && okAll; k++) {
+                var p = ineqs[k], l = evalExact(p.lhs, env), r = evalExact(p.rhs, env), d = sub(l, r);
+                var sign = d.n > 0n ? 1 : d.n < 0n ? -1 : 0;
+                okAll = p.rel === '<' ? sign < 0 : p.rel === '>' ? sign > 0 : p.rel === '≤' ? sign <= 0 : p.rel === '≥' ? sign >= 0 : sign !== 0;
+                var pl = plugIn(p.lhs, v, env[v]), pr = plugIn(p.rhs, v, env[v]);
+                steps2.push({ label: 'Sprawdzam ' + v + ' = ' + fmt(env[v], ctx) + ' w ' + ordW[k] + ' nierówności', formula: { id: 'sprawdzenie' },
+                    math: 'L = ' + checkSide(pl, l, ctx) + ',  P = ' + checkSide(pr, r, ctx) + ',  L ' + p.rel + ' P' + (okAll ? ' ✓' : ' ✗') });
+            }
+            if (okAll) good.push(env);
+        });
+        var lines = good.length === 1 ? [v + ' = ' + fmt(good[0][v], ctx)] : good.map(function (e, q) { return v + IDX[q] + ' = ' + fmt(e[v], ctx); });
+        steps2.push({ label: 'Odpowiedź', math: good.length ? lines.join('\n') : 'Brak rozwiązań' });
+        return done('Układ równań i nierówności', good.length ? lines.join(', ') : 'Brak rozwiązań', null, steps2);
+    }
     // ── Układ, w którym niewiadomych jest mniej niż równań (5 − x = 4; 5 + x = 6 albo trzy równania z x i y) ──
     // [EN] Jak w szkole: rozwiązuję tyle równań, ile jest niewiadomych (istniejące solveEquation / solveSystem), a pozostałe sprawdzam
     //      podstawieniem — zgadza się → to rozwiązanie układu, nie → układ sprzeczny. null = to nie ten przypadek (niewiadomych ≥ równań).
     function solveOverdetermined(parts) {
         if (parts.some(function (p) { return !p.lhs || p.rel !== '='; })) return null;
-        var ctx = { dec: parts.some(function (p) { return hasDecimal(p.lhs) || hasDecimal(p.rhs); }) };
-        var diffs = parts.map(function (p) { return collect(termsOf(p.lhs).concat(negTerms(termsOf(p.rhs)))); });
+        var ctx = { dec: parts.some(function (p) { return hasDecimal(p.lhs) || hasDecimal(p.rhs); }) }, diffs;
+        try { diffs = parts.map(function (p) { return collect(termsOf(p.lhs).concat(negTerms(termsOf(p.rhs)))); }); }
+        catch (e) { if (e instanceof NotSupported) return null; throw e; } // [EN] nie wielomian (sin, √) — decydują dotychczasowe drogi
         var vars = varsOf([].concat.apply([], diffs)).sort();
         if (!vars.length || vars.length >= parts.length) return null;
         if (vars.length > 2) throw new NotSupported();
-        var rows = diffs.map(function (d) { // [EN] a·x (+ b·y) = c, tylko liniowo
+        // [EN] wiersz liniowy a·x (+ b·y) = c albo null (x², x·y) — równanie nieliniowe tylko sprawdzam, chyba że nie ma liniowego
+        var rows = diffs.map(function (d) {
             var r = { c: ZERO, k: {} };
             vars.forEach(function (v) { r.k[v] = ZERO; });
-            d.forEach(function (t) {
-                var ks = Object.keys(t.e);
-                if (!ks.length) r.c = neg(t.c);
-                else if (ks.length === 1 && t.e[ks[0]] === 1) r.k[ks[0]] = t.c;
-                else throw new NotSupported();
-            });
+            for (var q = 0; q < d.length; q++) {
+                var ks = Object.keys(d[q].e);
+                if (!ks.length) r.c = neg(d[q].c);
+                else if (ks.length === 1 && d[q].e[ks[0]] === 1) r.k[ks[0]] = d[q].c;
+                else return null;
+            }
             return r;
         });
-        var X = vars[0], Y = vars[1], env = {}, pick = null;
+        var X = vars[0], Y = vars[1], cands = [], pick = null, r0 = null;
         if (!Y) {
-            var i1 = rows.findIndex(function (r) { return !isZero(r.k[X]); });
-            if (i1 < 0) throw new NotSupported();
-            pick = [i1]; env[X] = div(rows[i1].c, rows[i1].k[X]);
+            var i1 = rows.findIndex(function (r) { return r && !isZero(r.k[X]); });
+            if (i1 >= 0) { pick = [i1]; var e1 = {}; e1[X] = div(rows[i1].c, rows[i1].k[X]); cands = [e1]; }
+            else { // [EN] żadne liniowe (x² = 4; x³ = 8): pierwsze równanie z x zwykłym solverem, każdy jego wynik sprawdzam w reszcie
+                var i0 = diffs.findIndex(function (d) { return varsOf(d).length > 0; });
+                pick = [i0]; r0 = solveEquation(parts[i0].lhs, parts[i0].rhs);
+                cands = answersOf(r0, X);
+            }
         } else {
             for (var i = 0; i < rows.length && !pick; i++) for (var j = i + 1; j < rows.length && !pick; j++) {
-                var A = rows[i], B = rows[j], det = sub(mul(A.k[X], B.k[Y]), mul(B.k[X], A.k[Y]));
+                var A = rows[i], B = rows[j];
+                if (!A || !B) continue;
+                var det = sub(mul(A.k[X], B.k[Y]), mul(B.k[X], A.k[Y]));
                 if (isZero(det)) continue;
                 pick = [i, j];
-                env[X] = div(sub(mul(A.c, B.k[Y]), mul(B.c, A.k[Y])), det);
-                env[Y] = div(sub(mul(A.k[X], B.c), mul(B.k[X], A.c)), det);
+                var env2 = {};
+                env2[X] = div(sub(mul(A.c, B.k[Y]), mul(B.c, A.k[Y])), det);
+                env2[Y] = div(sub(mul(A.k[X], B.c), mul(B.k[X], A.c)), det);
+                cands = [env2];
             }
             if (!pick) throw new NotSupported();
         }
-        var ordW = ['pierwszym', 'drugim', 'trzecim'], ordA = ['pierwsze', 'drugie', 'trzecie'];
+        var ordW = ['pierwszym', 'drugim', 'trzecim', 'czwartym', 'piątym', 'szóstym'], ordA = ['pierwsze', 'drugie', 'trzecie', 'czwarte', 'piąte', 'szóste'], IDX = ['₁', '₂', '₃', '₄', '₅', '₆'];
         var eqText = function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); };
-        var plugAll = function (n) { vars.forEach(function (v) { n = plugIn(n, v, env[v]); }); return n; };
-        var sol = vars.map(function (v) { return v + ' = ' + fmt(env[v], ctx); });
-        var bad = false;
-        var checks = parts.map(function (p, k) {
-            if (pick.indexOf(k) >= 0) return null;
-            var l = evalExact(p.lhs, env), r = evalExact(p.rhs, env), pl = plugAll(p.lhs), pr = plugAll(p.rhs), okq = eq(l, r);
-            if (!okq) bad = true;
-            return { label: 'Sprawdzam ' + sol.join(', ') + ' w ' + ordW[k] + ' równaniu', formula: { id: 'sprawdzenie' },
-                math: 'L = ' + midValues(pl, show(pl, ctx), fmt(l, ctx)) + ',  P = ' + midValues(pr, show(pr, ctx), fmt(r, ctx)) + (okq ? ' ✓' : ' ✗') };
-        }).filter(Boolean);
-        // [EN] sprawdzenie z ✗ = układ sprzeczny (dymek kroku to mówi), dalej sama odpowiedź
-        var tail = checks.concat([{ label: 'Odpowiedź', math: bad ? 'Brak rozwiązań' : sol.join('\n'), final: true }]);
+        var solOf = function (env) { return vars.map(function (v) { return v + ' = ' + fmt(env[v], ctx); }); };
+        var checks = [], good = [];
+        cands.forEach(function (env) { // [EN] każdy kandydat po kolei w pozostałych równaniach, do pierwszego ✗
+            var okAll = true;
+            for (var k = 0; k < parts.length && okAll; k++) {
+                if (pick.indexOf(k) >= 0) continue;
+                var p = parts[k], plug = function (n) { vars.forEach(function (v) { n = plugIn(n, v, env[v]); }); return n; };
+                var l = evalExact(p.lhs, env), r = evalExact(p.rhs, env), pl = plug(p.lhs), pr = plug(p.rhs);
+                okAll = eq(l, r);
+                checks.push({ label: 'Sprawdzam ' + solOf(env).join(', ') + ' w ' + ordW[k] + ' równaniu', formula: { id: 'sprawdzenie' },
+                    math: 'L = ' + checkSide(pl, l, ctx) + ',  P = ' + checkSide(pr, r, ctx) + (okAll ? ' ✓' : ' ✗') });
+            }
+            if (okAll) good.push(env);
+        });
+        // [EN] odpowiedź: kandydaci, którzy przeszli wszystkie sprawdzenia (✗ przy każdym = układ sprzeczny — mówi to dymek)
+        var lines = good.length === 1 ? solOf(good[0]) : good.map(function (e, q) { return X + IDX[q] + ' = ' + fmt(e[X], ctx); });
+        var text = good.length ? lines.join(', ') : 'Brak rozwiązań';
+        var tail = checks.concat([{ label: 'Odpowiedź', math: good.length ? lines.join('\n') : 'Brak rozwiązań', final: true }]);
         var head = { label: 'Układ równań', math: parts.map(eqText).join('; ') };
-        var text = bad ? 'Brak rozwiązań' : sol.join(', ');
         if (!Y) { // [EN] jedna niewiadoma: kroki jednego równania (bez jego sprawdzenia i odpowiedzi), potem reszta równań podstawieniem
-            var p0 = parts[pick[0]], r0 = solveEquation(p0.lhs, p0.rhs);
+            var p0 = parts[pick[0]];
+            r0 = r0 || solveEquation(p0.lhs, p0.rhs);
             var inner = r0.explain.steps.filter(function (st, q) { return q && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; });
             return done('Układ równań', text, null, [head, { label: 'Niewiadoma jest jedna — rozwiązuję ' + ordA[pick[0]] + ' równanie', math: eqText(p0) }].concat(inner, tail));
         }
@@ -5200,28 +5349,11 @@
         if (d.mode === 'prime') return primeCheck(d.src);
         if (d.mode === 'value') return valueAt(d.src, d.v, d.point);
         // [EN] układ: „x + y = 5, x − y = 1” albo ze średnikiem; przecinek bez spacji to ułamek dziesiętny (2,5)
-        var eqs = d.mode === 'simplify' || d.mode === 'factor' ? [d.src] : d.src.split(/\s*;\s*|,\s+(?=[^,]*=)/);
-        // [EN] mniej niewiadomych niż równań (5 − x = 4; 5 + x = 6): osobna droga, zanim układy kwadratowe odrzucą zapis
-        if ((eqs.length === 2 || eqs.length === 3) && eqs.every(function (e) { return e.indexOf('=') >= 0; })) {
-            var over = solveOverdetermined(eqs.map(function (e) {
-                var p = parseEquationParts(e, opts || {});
-                return { lhs: collapseIdxVars(p.lhs), rhs: collapseIdxVars(p.rhs), rel: p.rel };
-            }));
-            if (over) return over;
-        }
-        if (eqs.length === 2 && eqs.every(function (e) { return e.indexOf('=') >= 0; })) {
-            var sys2 = eqs.map(function (e) {
-                var p = parseEquationParts(e, opts || {});
-                return { lhs: collapseIdxVars(p.lhs), rhs: collapseIdxVars(p.rhs), rel: p.rel };
-            });
-            try { return solveSystem(sys2); }
-            catch (e) { if (!(e instanceof NotSupported)) throw e; return solveSystemSubst(sys2); } // [EN] nieliniowy: podstawianie
-        }
-        if (eqs.length === 3 && eqs.every(function (e) { return e.indexOf('=') >= 0; })) {
-            return solveSystem3(eqs.map(function (e) {
-                var p = parseEquationParts(e, opts || {});
-                return { lhs: collapseIdxVars(p.lhs), rhs: collapseIdxVars(p.rhs), rel: p.rel };
-            }));
+        var eqs = d.mode === 'simplify' || d.mode === 'factor' ? [d.src] : d.src.split(/\s*;\s*|,\s+(?=[^,]*[=<>≤≥≠])/);
+        // [EN] układ (2–6 wierszy, równania i nierówności): jedna rozdzielnia — solveSystemAny
+        if (eqs.length >= 2 && eqs.length <= 6 && eqs.every(function (e) { return /[=<>≤≥≠]/.test(e); })) {
+            var sysR = solveSystemAny(eqs, opts);
+            if (sysR) return sysR;
         }
         // [EN] równanie z e (eˣ = 1): stała e tylko tam, gdzie jest znak równości lub nierówności
         var parts = parseEquationParts(d.src, /[=<>≤≥]/.test(d.src) && /(?:^|[^a-z])e(?![a-z])/.test(d.src) ? Object.assign({ econst: true }, opts || {}) : opts || {});

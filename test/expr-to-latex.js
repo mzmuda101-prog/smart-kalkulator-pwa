@@ -520,5 +520,13 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     ok('stopień pierwiastka jak w TeX', keepSize('\\sqrt[3]{x}') === '\\sqrt[3]{x}');
 }
 
+// [EN] układ nierówności: część wspólna rysowana jak suma — ∩ między przedziałami, bez spadku do tekstu
+{
+    const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+    const t = stepToLatex('(1, +∞) ∩ (−∞, 4) = (1, 4)', 'czesc').join(' ');
+    ok('część wspólna zbiorów rysunkiem (∩ i przedziały)', /\\cap/.test(t) && /\\infty/.test(t) && !/∩/.test(t), t);
+    const u = stepToLatex('⟨0, 2⟩ ∩ (−∞, 1) ∪ (1, +∞) = ⟨0, 1) ∪ (1, 2⟩', 'czesc').join(' ');
+    ok('∩ i ∪ w jednym zapisie', /\\cap/.test(u) && /\\cup/.test(u), u);
+}
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

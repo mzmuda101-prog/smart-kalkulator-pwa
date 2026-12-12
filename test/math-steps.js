@@ -508,7 +508,56 @@ ok('S150: 3y = 12 − 2x, potem dzielenie przez 3', S.run('rozwiąż 2x + 3y = 1
     }
     ok('mniej niewiadomych: równanie tożsamościowe i trzy razy to samo', S.run('rozwiąż 5=5; x=2').text === 'x = 2' && S.run('rozwiąż x=1; x=1; x=1').text === 'x = 1');
     ok('układ kwadratowy bez zmian (2 × 2, sprzeczny, nieoznaczony)', S.run('rozwiąż x+y=3; x-y=1').text === 'x = 2, y = 1' && S.run('rozwiąż x+y=3; x+y=4').text === 'Brak rozwiązań' && /^Nieskończenie wiele/.test(S.run('rozwiąż x+y=3; 2x+2y=6').text));
+    // [EN] równanie nieliniowe w układzie (zrzut 22:12: x² + 2 = 6; x + 2 = 0 → „Nie rozumiem”): liniowe rozwiązuję, nieliniowe sprawdzam;
+    //      bez liniowego — każdy wynik pierwszego równania sprawdzony w reszcie (zostają te, które pasują wszędzie)
+    for (const [q, want] of [['x^2+2=6; x+2=0', 'x = −2'], ['x+2=0; x^2+2=6', 'x = −2'], ['x^2=4; x^3=8', 'x = 2'], ['x^2=4; x^3=-8', 'x = −2'],
+        ['x^2=4; x^2=4', 'x₁ = −2, x₂ = 2'], ['x^2=4; x^3=1', 'Brak rozwiązań'], ['x^2=2; x+1=0', 'Brak rozwiązań'], ['x^2+y^2=25; x+y=7; x-y=1', 'x = 4, y = 3']]) {
+        const r = S.run('rozwiąż ' + q);
+        ok('układ z równaniem nieliniowym: ' + q + ' → ' + want, r.text === want && !!r.explain && r.explain.steps.some(x => /^Sprawdzam /.test(x.label)), r.text);
+    }
+    { const r = S.run('rozwiąż x^2=4; x^3=8'), cs = r.explain.steps.filter(x => /^Sprawdzam /.test(x.label));
+      ok('każdy kandydat ma swoje sprawdzenie (✗ i ✓)', cs.length === 2 && / ✗$/.test(cs[0].math) && / ✓$/.test(cs[1].math), cs.map(x => x.math)); }
     ok('mniej niewiadomych: wygenerowano przypadki', n === 12, n);
+}
+
+// ── klasa: rozdzielnia układów (zrzut 22:12 i mapa luk 2026-12-12): 2–6 wierszy, równania i nierówności, nigdy null ──
+{
+    const m = (n) => String(n).replace('-', '−');
+    // [EN] przyczyna u źródła: układ nie może wrócić jako null (w polu „Nie rozumiem”) — wynik albo uczciwe „Jeszcze tego nie rozwiążę”
+    const SHAPES = ['x+y=3; x-y=1', 'x>1; x<3', 'x^2=4; x>0', 'x+y=3; x-y=1; 2x+y=5; x+2y=4', 'a+b+c+d=10; a-b=-1; c-d=-1; a+c=4',
+        'x^2+y^2=25; x^2-y^2=7', 'x+y>1; x-y<2', 'x^2=2; x^3=2', 'x+y+z=6; x-y=0', 'x≤2; x≥0; x≠1', 'x>0; x<5; 2x>4; x^2<16; x≥3; x<4',
+        'x+1=3; 2x=4; x-2=0; 3x=6; x=2; 5x=10', 'x^2=4; x+2=0; 2x=-4; x<0; x≠1; x>-3'];
+    for (const q of SHAPES) {
+        const r = S.run('rozwiąż ' + q);
+        ok('układ nigdy null: ' + q, !!r && typeof r.text === 'string' && r.text.length > 0, r && r.text);
+        // [EN] do 6 wierszy: każdy krok ma pełny opis (liczebnik „w czwartym…szóstym” — kiedyś „w undefined równaniu”)
+        const bad = r && r.explain ? r.explain.steps.filter(st => /undefined|NaN/.test(st.label + ' ' + (st.math || ''))) : [];
+        ok('układ bez „undefined” w krokach: ' + q, bad.length === 0, bad.map(st => st.label));
+    }
+    // [EN] nierówności z jedną niewiadomą: każda osobno, część wspólna przedziałów (z domknięciem tylko, gdy punkt jest w obu)
+    for (const [a, b] of [[-3, 2], [0, 5], [1, 4]]) {
+        const lin = (k, c, rel) => k + 'x' + (k * c ? '' : '') + rel + (k * c); // kx ⋚ k·c ⇒ x ⋚ c
+        ok('nierówności (' + a + ', ' + b + ')', S.run('rozwiąż x>' + a + '; x<' + b).text === 'x ∈ (' + m(a) + ', ' + m(b) + ')', S.run('rozwiąż x>' + a + '; x<' + b).text);
+        ok('nierówności ⟨' + a + ', ' + b + '⟩', S.run('rozwiąż x≥' + a + '; x≤' + b).text === 'x ∈ ⟨' + m(a) + ', ' + m(b) + '⟩', S.run('rozwiąż x≥' + a + '; x≤' + b).text);
+        ok('nierówności ⟨' + a + ', ' + b + ')', S.run('rozwiąż ' + lin(2, a, '≥') + '; ' + lin(3, b, '<')).text === 'x ∈ ⟨' + m(a) + ', ' + m(b) + ')', S.run('rozwiąż ' + lin(2, a, '≥') + '; ' + lin(3, b, '<')).text);
+        ok('nierówności rozłączne → ∅', S.run('rozwiąż x>' + b + '; x<' + a).text === 'x ∈ ∅', S.run('rozwiąż x>' + b + '; x<' + a).text);
+        ok('punkt wspólny → {a}', S.run('rozwiąż x≥' + a + '; x≤' + a).text === 'x ∈ {' + m(a) + '}', S.run('rozwiąż x≥' + a + '; x≤' + a).text);
+    }
+    { const r = S.run('rozwiąż 2x+1>3; x-4<0'), cw = r.explain.steps.find(x => x.label === 'Część wspólna zbiorów');
+      ok('część wspólna z hasłem i zbiorami obu nierówności', !!cw && cw.formula && cw.formula.id === 'czesc-wspolna' && cw.math === '(1, +∞) ∩ (−∞, 4) = (1, 4)', cw); }
+    ok('nierówność kwadratowa w układzie', S.run('rozwiąż x^2<4; x>0').text === 'x ∈ (0, 2)' && S.run('rozwiąż x^2>4; x<5').text === 'x ∈ (−∞, −2) ∪ (2, 5)', [S.run('rozwiąż x^2<4; x>0').text, S.run('rozwiąż x^2>4; x<5').text]);
+    // [EN] równanie + nierówność: równanie daje kandydatów, nierówność je sprawdza (✓/✗)
+    for (const c of [1, 2, 5]) {
+        ok('x² = ' + c * c + ', x > 0 → x = ' + c, S.run('rozwiąż x^2=' + c * c + '; x>0').text === 'x = ' + c, S.run('rozwiąż x^2=' + c * c + '; x>0').text);
+        ok('x² = ' + c * c + ', x < 0 → x = −' + c, S.run('rozwiąż x^2=' + c * c + '; x<0').text === 'x = −' + c, S.run('rozwiąż x^2=' + c * c + '; x<0').text);
+        ok('x² = ' + c * c + ', x > ' + c + ' → brak', S.run('rozwiąż x^2=' + c * c + '; x>' + c).text === 'Brak rozwiązań', S.run('rozwiąż x^2=' + c * c + '; x>' + c).text);
+    }
+    { const r = S.run('rozwiąż x^2=4; x>0'), cs = r.explain.steps.filter(x => /^Sprawdzam x = .* nierówności$/.test(x.label));
+      ok('każdy kandydat sprawdzony w nierówności (✗ dla −2, ✓ dla 2), bez „(−2) = −2”', cs.length === 2 && cs[0].math === 'L = −2,  P = 0,  L > P ✗' && / ✓$/.test(cs[1].math), cs.map(x => x.math)); }
+    ok('dwa równania + nierówność', S.run('rozwiąż x^2=4; x^3=8; x>0').text === 'x = 2', S.run('rozwiąż x^2=4; x^3=8; x>0').text);
+    ok('4 równania z 2 niewiadomymi', S.run('rozwiąż x+y=3; x-y=1; 2x+y=5; x+2y=4').text === 'x = 2, y = 1' && S.run('rozwiąż x+y=3; x-y=1; 2x+y=5; x+2y=5').text === 'Brak rozwiązań');
+    ok('≠ w układzie: zbiór ℝ bez pierwiastków, kandydat sprawdzany L ≠ P', S.run('rozwiąż x≤2; x≥0; x≠1').text === 'x ∈ ⟨0, 1) ∪ (1, 2⟩' && S.run('rozwiąż x^2=4; x≠2').text === 'x = −2' && S.run('rozwiąż x^2≠4; x≥0').text === 'x ∈ ⟨0, 2) ∪ (2, +∞)', [S.run('rozwiąż x≤2; x≥0; x≠1').text, S.run('rozwiąż x^2=4; x≠2').text]);
+    ok('przecinek przed nierównością dzieli wiersze', S.run('rozwiąż x>1, x<3').text === 'x ∈ (1, 3)', S.run('rozwiąż x>1, x<3').text);
 }
 
 // ── paczka B: układ 3×3 metodą Gaussa i podstawienie t ──

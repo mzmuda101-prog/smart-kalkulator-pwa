@@ -536,6 +536,24 @@ test('kombinatoryka C(n;k) i suma sigma Σ na klawiaturze Wzory', async ({ page 
   await expect(page.locator('#calcResult')).toHaveText('55');
 });
 
+// [EN] Zrzuty 2026-12-12 21:14 i 22:12: poprawny układ dawał „Nie rozumiem tego zapisu”. Jedna rozdzielnia układów (równania i nierówności),
+//      a poprawny zapis, którego solver jeszcze nie umie, mówi to wprost — nie sugeruje błędu w zapisie.
+test('układy w polu: równania z nierównością liczą się, nieznany układ to „Zapis jest dobry…”', async ({ page }) => {
+  await open(page);
+  for (const [q, want] of [['5−x=4; 5+x=6', 'x = 1'], ['x^2+2=6; x+2=0', 'x = −2'], ['2x+1>3; x-4<0', '(1, 4)'], ['x^2=4; x>0', 'x = 2']]) {
+    await page.locator('#calcExpr').fill(q);
+    await expect(page.locator('#calcResult'), q).toContainText(want);
+  }
+  if (test.info().project.name !== 'mobile') return; // [EN] podpowiedź „brak wyniku” jest chipem w polu tylko w układzie telefonu (tam był zrzut)
+  await page.locator('#calcExpr').fill('x^2+y^2=25; x^2-y^2=7');
+  await expect(page.locator('.card .calc-hint-chip.is-unknown')).toContainText('Zapis jest dobry, ale tego jeszcze nie rozwiążę');
+  for (const bad of ['x=+*', 'abc+']) { // [EN] śmieci i nieznane słowa nie dostają „Zapis jest dobry”
+    await page.locator('#calcExpr').fill(bad);
+    await page.waitForTimeout(600);
+    await expect(page.locator('.card .calc-hint-chip', { hasText: 'Zapis jest dobry' })).toHaveCount(0);
+  }
+});
+
 // [EN] Nagranie 2026-12-12 20:25: ⌫ w wierszu klamry (25−x=5 → 25−x=) zrzucał całą klamrę do tekstu z „Nie rozumiem”.
 //      Urwany albo pusty wiersz zostaje rysunkiem z duchem, a podpowiedź mówi, co dokończyć.
 test('⌫ w wierszu klamry: urwany wiersz zostaje rysunkiem z duchem', async ({ page }) => {

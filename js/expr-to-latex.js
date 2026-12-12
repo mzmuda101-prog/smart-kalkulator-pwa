@@ -706,7 +706,9 @@
      * @param {string} p @param {string} fid @returns {string|null} */
     function setTex(p, fid) {
         const end = (/** @type {string} */ e) => e === '−∞' ? '-\\infty ' : e === '+∞' ? '+\\infty ' : pieceTex(e, fid);
-        const out = p.split(' ∪ ').map(part => {
+        // [EN] suma i część wspólna (układ nierówności: (1, +∞) ∩ (−∞, 4)) — ten sam rysunek kawałków, między nimi ∪ albo ∩
+        const ops = [...p.matchAll(/ ([∪∩]) /g)].map(m => m[1] === '∩' ? '\\cap ' : '\\cup ');
+        const out = p.split(/ [∪∩] /).map(part => {
             if (part === 'ℝ') return '\\mathbb{R}';
             if (part === '∅') return '\\varnothing ';
             if (part === 'ℤ') return '\\mathbb{Z}';
@@ -724,7 +726,7 @@
             if (a == null || b == null) return null;
             return (m[1] === '(' ? '\\left(' : '\\left\\langle ') + a + ',\\,' + b + (m[4] === ')' ? '\\right)' : '\\right\\rangle ');
         });
-        return out.some(x => x == null) ? null : out.join('\\cup ');
+        return out.some(x => x == null) ? null : out.reduce((acc, x, i) => acc + ops[i - 1] + x);
     }
 
     /** środek ⦃…⦄ / ⦅…⦆: nawias wokół całości i znak na początku zostają @param {string} s @param {string} fid @returns {string|null} */
@@ -754,7 +756,7 @@
         // lim … · lim … — każda granica osobno
         const dot = /^lim\(/.test(p) ? topIndex(p, ' · lim(') : -1;
         if (dot > 0) { const a = pieceTex(p.slice(0, dot), fid), b = pieceTex(p.slice(dot + 3), fid); return a == null || b == null ? null : a + '\\cdot ' + b; }
-        if (/^(ℝ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( ∪ |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
+        if (/^(ℝ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( [∪∩] |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
         const lim = /^lim\((\w)→([^)]*)\)\s*([\s\S]*)$/.exec(p);
         if (lim) {
             const rest = pieceTex(lim[3], fid);
