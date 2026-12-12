@@ -31,7 +31,7 @@
             --bg: #f1f5f9;
             --card-bg: #ffffff;
             --eq-rel: #8a5f6a; /* [EN] „=” równania (wariant spod przytrzymania „=”): stonowany szaroróżowy, 5,4:1 na białym */
-            --eq-rel-on-key: #f0d3db; /* [EN] mały „=” w rogu niebieskiego klawisza „=” */
+            --eq-rel-on-key: #f4c3d0; /* [EN] mały „=” w rogu niebieskiego klawisza „=” */
             /* [EN] Powierzchnie pochodne — ztokenizowane, by tryb dark mógł je nadpisać jednym miejscem.
                --surface = wyniesiona (panele otwarte, modale, focus, aktywne przełączniki).
                --surface-2 = wklęsła/drugorzędna (pola, chipy, listy, panele zwinięte). */
@@ -6337,7 +6337,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 
 /* „=” równania: jeden kolor dla wariantu spod przytrzymania „=” i dla „=” w wpisanym równaniu — „=” liczący zostaje niebieski */
 .calc-eqrel { color: var(--eq-rel); }
-.calc-alt-opt--eq { color: var(--eq-rel); border-color: color-mix(in srgb, var(--eq-rel) 45%, var(--border)); background: color-mix(in srgb, var(--eq-rel) 10%, var(--surface)); }
+.calc-alt-opt--eq { font-weight: 400; font-size: 1.15rem; color: var(--eq-rel); border-color: color-mix(in srgb, var(--eq-rel) 45%, var(--border)); background: color-mix(in srgb, var(--eq-rel) 10%, var(--surface)); }
 .calc-alt-opt--eq.is-hot, .calc-alt-opt--eq:focus-visible { background: var(--eq-rel); border-color: var(--eq-rel); color: var(--card-bg); }
 @media (hover: hover) and (pointer: fine) { .calc-alt-opt--eq:hover { border-color: var(--eq-rel); } }
 

@@ -281,6 +281,7 @@
         var qSkel = skeleton(raw);
         var q = norm(raw).replace(/\s+/g, ' ').trim();
         if (q.length < 3 || !qSkel) return null;
+        if (/[=<>≤≥≠]/.test(raw)) return null; // [EN] równanie/porównanie to celowy zapis, nie literówka komendy (było 56=56 → „56^56?”)
         var qNums = extractNumbers(raw);
         var best = null, bestD = Infinity, bestLimit = 0;
         KNOWN_COMMANDS.forEach(function (cmd) {

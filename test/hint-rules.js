@@ -30,6 +30,7 @@ ok('fuzzy brak dla 12', H.fuzzySuggest('12') === null);
 // --- Warstwa A: „przestań być głupi" (2026-09-09) ---
 // 1) Nie dopasowuj niepowiązanych szablonów po znakach: "100 + 23" ≠ "17:00 + 3h".
 ok('A: 100 + 23 nie proponuje 17:00 + 3h', H.fuzzySuggest('100 + 23') === null);
+['56=56', '5=6', '3<7', '2x≥4', '10 ≠ 3'].forEach(q => ok('fuzzy: równanie/porównanie to nie literówka: ' + q, H.fuzzySuggest(q) === null)); // było 56=56 → 56^56
 // 2) Nigdy nie podsuwaj cudzych liczb — trzymaj liczby użytkownika.
 ok('A: podstawia liczby usera (2 kg + 300 → 2 kg + 300 g)', H.fuzzySuggest('2 kg + 300') === '2 kg + 300 g');
 ok('A: 250 zl + 40 eur zachowuje 250/40', H.fuzzySuggest('250 zl + 40 eur') === '250 zl + 40 eur' ? false : (function () {
