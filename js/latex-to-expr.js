@@ -45,6 +45,14 @@
         return s;
     }
 
+    /** Odczyt odciętego lewego kawałka ma budowę wzoru (granica, suma, całka, ułamek, pierwiastek, indeks, potęga, relacja):
+     * „\\lim_{x\\to 2^-}”, „K_{365} =” to część wzoru, nie etykieta. Samej etykiety nie sprawdzamy odczytem — model czyta
+     * małe „10.” / „8,” jako „1” / „o,” (pomiar 2026-12-12), więc rozstrzyga obecność budowy wzoru, nie kształt etykiety.
+     * @param {string} latex */
+    function isFormulaPart(latex) {
+        return /\\(?:lim|sum|int|prod|frac|d?frac|sqrt|to|rightarrow|approx|leq?|geq?)(?![a-zA-Z])|l\s*i\s*m|[_^=<>]/.test(String(latex || ''));
+    }
+
     /** Dzieli zapis na ogniwa na znakach relacji poza nawiasami (Σ(k=1..n) zostaje całe). @param {string} s */
     function splitRelations(s) {
         const parts = [''], rels = [];
@@ -110,6 +118,10 @@
         // (\mathop\{ {lim} }, {mathop\mathrm{lim}}, \ operatorname\* {l i i}, \mathop\underset…) → \lim; reszta bez zmian
         // na początku same litery/polecenia (bez cyfr, nawiasów, \\frac, \\sqrt), potem _{x \\to …} — to zawsze granica
         // etykieta podpunktu przed dowolnym wzorem: „4.”, „2. \\ 5…”, „(a) \\ …”, „k) …”, „1) …” (przed usunięciem spacji LaTeX-a)
+        // tablica z jednym wierszem wokół całego wzoru („\\begin{array}{r} {K_{365} = …} \\end{array}”, pomiar 2026-12-12) to sam wzór;
+        // kilka wierszy (\\\\) zostaje odrzucone niżej jako układ
+        const arr = /^\s*\\begin\s*\{\s*array\s*\}\s*\{[^{}]*\}([\s\S]*)\\end\s*\{\s*array\s*\}([\s.,]*)$/.exec(latex);
+        if (arr && !arr[1].includes('\\\\')) latex = arr[1] + arr[2];
         let head = stripLabelPrefix(latex)
             // zniekształcona etykieta „(f)” przed głową granicy: „\\ mathrm (( operatorname) ) \\ \\operatorname*{l i m}_{n \\to …”
             // (ramka z etykietą, 2026-11-30) — przedrostek bez cyfr i bez struktury (frac, sqrt, left) przed lim_{zmienna \\to} znika
@@ -169,7 +181,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false, atomFrac = false, chainLim = false;
+        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -232,7 +244,8 @@
             if (peek() === '}') { let j = i + 1; while (SKIP.has(t[j])) j++; if (t[j] === '_') return 'lim'; }
             if (peek() !== '_') fail('lim bez dolnego indeksu');
             i++;
-            const was = unsure, sub = arg().replace(/\s+/g, '');
+            // strona granicy jako wykładnik celu („x \\to 2^{-}” → 2^(-)) to ten sam zapis co „x→2-”
+            const was = unsure, sub = arg().replace(/\s+/g, '').replace(/\^\(?([+-])\)?$/, '$1');
             const m = /^([a-z])→(-?(?:[\d.]+|∞))([+-])?$/.exec(sub);
             if (m) return `lim ${m[1]}→${m[2]}${m[3] || ''} `;
             // mała litera pod „lim” bywa czytana jako \imath, \iota, 1, \upsilon… — cel granicy jest czytelny,
@@ -372,7 +385,8 @@
                 // zmienna spod „lim”, której nie ma we wzorze, przy jednej literze w ciele = zły odczyt indeksu: bierzemy tę literę
                 if ((lm[1] === '§' || !vars.includes(lm[1])) && vars.length === 1) s = 'lim ' + vars[0] + '→' + lm[2] + ' ' + lm[3];
                 else if (lm[1] === '§') fail('dziwny indeks granicy');
-                else if (vars.some((x) => x !== lm[1])) fail('obca zmienna w granicy');
+                // inna litera = parametr (kalkulator liczy od v1.08.74) albo zły odczyt zmiennej — nigdy pewny wynik
+                else if (vars.some((x) => x !== lm[1])) paramLim = true;
             }
             // strzałka „→” ma sens tylko w nagłówku granicy „lim x→…”
             if (s.replace(/\blim [a-z]→\S+/g, 'lim').includes('→')) fail('śmieci w odczycie');
@@ -412,7 +426,7 @@
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
-            if (chainLim) return { expr: s, uncertain: true, check: 'suspect' };
+            if (chainLim || paramLim) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
@@ -428,7 +442,7 @@
         return earlier.some((l) => degs(l).some((d) => (d === '?' ? !f.length : !f.includes(d))));
     }
 
-    var API = { latexToExpr: latexToExpr, rootLost: rootLost };
+    var API = { latexToExpr: latexToExpr, rootLost: rootLost, isFormulaPart: isFormulaPart };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_LATEX = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

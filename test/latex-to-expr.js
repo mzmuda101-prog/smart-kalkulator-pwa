@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const S = require(path.join(root, 'js', 'math-steps.js'));
 const C = require(path.join(root, 'js', 'math-calculus.js'))._core;
 require(path.join(root, 'js', 'math-limits.js'));
-const { latexToExpr, rootLost } = require(path.join(root, 'js', 'latex-to-expr.js'));
+const { latexToExpr, rootLost, isFormulaPart } = require(path.join(root, 'js', 'latex-to-expr.js'));
 const ZESTAW = require('./limits-zestaw.json');
 const OCR = require('./fixtures/formula-ocr-outputs.json');
 
@@ -87,6 +87,17 @@ for (const [l, e] of [
     ['\\left( \\sin x \\right) ^ { \\prime } = \\cos x', "(sin x)'"],
     ['a _ { n } = \\frac { n + 2 } { n + 1 }', 'a_n=(n+2)/(n+1)'],
 ]) { const r = latexToExpr(l); ok('łańcuch: ' + l, r.expr === e && !r.uncertain, r); }
+// Pomiar 2026-12-12 (wykład s63, s65, s48, s16): model czytał dobrze, tłumacz odrzucał, a worker odcinał wtedy „lim”/„K₃₆₅” jako etykietę
+for (const [l, e] of [
+    ['\\operatorname* { l i m } _ { x \\to 2 ^ { - } } { \\frac { 1 } { x - 2 } } = - \\infty .', 'lim x→2- 1/(x-2)'],
+    ['\\operatorname* { l i m } _ { x \\to 2 ^ { + } } { \\frac { 1 } { x - 2 } } = \\infty \\, .', 'lim x→2+ 1/(x-2)'],
+    ['\\lim_{x\\to 0^{+}}\\frac{1}{x}', 'lim x→0+ 1/x'],
+    ['\\begin{array} { r } { K _ { 3 6 5 } = 1 0 0 0 0 0 0 \\cdot \\left( 1 + \\frac { 0 . 0 6 } { 3 6 5 } \\right) ^ { 3 6 5 } \\approx 1 0 0 0 0 0 0 \\cdot \\left( 1 . 0 0 0 1 6 4 3 8 \\right) ^ { 3 6 5 } } \\end{array}', '1000000*(1+0.06/365)^365'],
+]) { const r = latexToExpr(l); ok('granica jednostronna / tablica 1 wiersz: ' + l.slice(0, 50), r.expr === e && !r.uncertain, r); }
+ok('tablica 2 wiersze nadal błąd', !!latexToExpr('\\begin{array}{l} x+1 \\\\ x-1 \\end{array}').error, latexToExpr('\\begin{array}{l} x+1 \\\\ x-1 \\end{array}'));
+// granica z parametrem (kalkulator liczy od v1.08.74): obca litera bywa też złym odczytem zmiennej — więc „sprawdź”, nie błąd
+{ const r = latexToExpr('\\operatorname* { l i m } _ { n \\to \\infty } \\left( 1 + { \\frac { x } { n } } \\right) ^ { n } = e ^ { x } \\, ,');
+  ok('granica z parametrem → wynik do sprawdzenia', r.expr === 'lim n→∞ (1+x/n)^n' && r.uncertain === true, r); }
 // zgubione „lim” w pierwszym ogniwie, a dalsze je ma: nigdy cichy wynik bez granicy
 { const r = latexToExpr('\\frac{n+5}{2n+3}=\\lim_{n\\to\\infty}\\frac{1+\\frac{5}{n}}{2+\\frac{3}{n}}'); ok('łańcuch bez lim → niepewny', r.uncertain === true, r); }
 // model powtarza głowę granicy (pomiar 2026-12-11, s.53 i s.57): nigdy pewny wynik
@@ -163,12 +174,13 @@ for (const [l, e] of [
 ok('\\fracfrac to \\frac', latexToExpr('x+\\fracfrac{1}{2}').expr === 'x+1/2', latexToExpr('x+\\fracfrac{1}{2}'));
 ok('\\\\frac to \\frac', latexToExpr('\\\\frac{1}{2}').expr === '1/2' && !latexToExpr('\\\\frac{1}{2}').uncertain, latexToExpr('\\\\frac{1}{2}'));
 ok('„?” na końcu odpada', latexToExpr('n+1 \\foo').expr === 'n+1' && !latexToExpr('n+1 \\foo').uncertain, latexToExpr('n+1 \\foo'));
-for (const l of ['\\lim_{n\\to\\infty} \\foo f r a c n', '\\alpha+\\beta+\\gamma+1', 'n^{+}+1', 'n--1', 'x/{.}', 'n+', 'n^{^{3}}', '(n*)', 'n^{,}',
-    '\\lim_{x\\to 3}\\frac{x^2}{r^3-27}'])
+for (const l of ['\\lim_{n\\to\\infty} \\foo f r a c n', '\\alpha+\\beta+\\gamma+1', 'n^{+}+1', 'n--1', 'x/{.}', 'n+', 'n^{^{3}}', '(n*)', 'n^{,}'])
     ok('śmieci → błąd: ' + l, typeof latexToExpr(l).error === 'string', latexToExpr(l));
+// obca litera w granicy: parametr albo zły odczyt zmiennej — nie do odróżnienia, więc nigdy pewny wynik (od 2026-12-12 „sprawdź”, nie błąd)
+{ const r = latexToExpr('\\lim_{x\\to 3}\\frac{x^2}{r^3-27}'); ok('obca litera w granicy → niepewny', !!r.error || r.uncertain === true, r); }
 // indeks z \\to tylko po literach na początku: \\frac przed nim to nie głowa granicy
 ok('\\frac{1}{x}_{n\\to 1} nie staje się granicą', !/^lim/.test(latexToExpr('\\frac{1}{x}_{n\\to 1}').expr || ''), latexToExpr('\\frac{1}{x}_{n\\to 1}'));
-for (const l of ['\\begin{array}{l}x\\end{array}', '\\alpha', '\\| \\|', '\\frac{1}{', ''])
+for (const l of ['\\begin{array}{l}x\\\\y\\end{array}', '\\alpha', '\\| \\|', '\\frac{1}{', ''])
     ok('błąd: ' + l, typeof latexToExpr(l).error === 'string', latexToExpr(l));
 // urwany odczyt nigdy nie idzie do pola po cichu: błąd albo niepewny (wykładnik mógł się uciąć)
 { const r = latexToExpr('\\lim_{n\\to\\infty}\\left(\\frac{n}{n+3}\\right'); ok('urwane \\right nie po cichu', !!r.error || (r.uncertain && r.cut), r); }
@@ -288,5 +300,8 @@ for (const l of [
     '\\lim_{a\\to\\infty} \\frac{2^a 3 + 1}{a^3 + 1}',
     '\\lim_{n\\to\\infty} \\frac{1}{\\sqrt{n} 1}',
 ]) { const r = latexToExpr(l); ok('zlepek znaków nie przechodzi po cichu: ' + l, !!r.error || r.uncertain === true, r); }
+// odcięty lewy kawałek: część wzoru czy etykieta (worker po stripLeftLabel, pomiar 2026-12-12; małe etykiety model czyta byle jak)
+for (const l of ['\\operatorname* { l i m } _ { x \\to 2 ^ { - } }', 'K _ { 3 6 5 } =', '\\lim', '\\sum _ { k = 1 } ^ { n }', '\\frac { 1 } { 2 }', 'x ^ { 2 }']) ok('część wzoru: ' + l, isFormulaPart(l));
+for (const l of ['( a )', 'a )', '8 .', '1', '\\ \\mathbf { o } ,', '\\mathrm { ( f ) }', '\\left( d \\right)', '']) ok('nie część wzoru (etykieta / szum): ' + l, !isFormulaPart(l));
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

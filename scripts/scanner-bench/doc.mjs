@@ -84,7 +84,7 @@ function loadGt() {
     return { pdf: pdfLine ? pdfLine.slice(6).trim() : '', items };
 }
 
-const norm1 = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')
+const norm1 = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/⁻/g, '-').replace(/⁺/g, '+').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')  // „x→2⁻” we wzorcu = „x→2-” z tłumacza
     .replace(/sqrt\(/g, '√(').replace(/cbrt\(/g, '∛(').replace(/\barc(sin|cos|tg|ctg)/g, 'arc$1').replace(/arctan/g, 'arctg')
     // nawias wokół jednego składnika nic nie zmienia: √(3)=√3, (n^2)=n^2, sin(x)=sinx, (-2)=-2
     .replace(/(?:)/, '');

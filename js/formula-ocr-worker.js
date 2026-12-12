@@ -58,6 +58,17 @@ async function init(/** @type {ArrayBuffer[]} */ parts, /** @type {boolean} */ s
     return { session, manifest, vocab };
 }
 
+/** Sam odcięty lewy kawałek: wycinek bez kolumn na prawo od ostatniej, którą stripLeftLabel wybielił.
+ * @param {{data: Uint8ClampedArray, width: number, height: number}} full @param {{data: Uint8ClampedArray, width: number, height: number}} stripped */
+function labelPart(full, stripped) {
+    const { width: w, height: h } = full;
+    let end = 0;
+    for (let i = 0; i < full.data.length; i += 4) if (full.data[i] !== stripped.data[i] || full.data[i + 1] !== stripped.data[i + 1] || full.data[i + 2] !== stripped.data[i + 2]) end = Math.max(end, ((i >> 2) % w) + 1);
+    const out = { data: new Uint8ClampedArray(full.data), width: w, height: h };
+    for (let y = 0; y < h; y++) out.data.fill(255, (y * w + end) * 4, (y + 1) * w * 4);
+    return out;
+}
+
 self.onmessage = async (/** @type {MessageEvent} */ e) => {
     const m = e.data;
     try {
@@ -129,6 +140,10 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                             }
                             if (!result.error && !result.uncertain) break;
                         }
+                        // odcięty kawałek bywa częścią wzoru: geometria bierze też „lim x→2⁻” i „K₃₆₅ =” za etykietę (pomiar 2026-12-12:
+                        // 4 z 8 cicho złych na wykładzie) — wtedy okrojony wynik tylko „do sprawdzenia”
+                        if (img === stripped && g.MATM0_LATEX.isFormulaPart((await readOne(labelPart(cand, stripped), 0)).latex))
+                            result = { ...result, uncertain: true, check: 'suspect' };
                     }
                 }
                 // ciche sklejenie numeru listy z cyfrą wzoru („1. 3x” → „1.3x”, „5. 2x²” → „5.2x²”, gdy model zgubił \ ):
