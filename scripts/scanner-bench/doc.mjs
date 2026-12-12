@@ -29,6 +29,7 @@ const NAME = arg('name', 'wyklad');
 const GT_FILE = path.join(ROOT, 'test/fixtures-local/scanner-doc', NAME + '.tsv');
 const OUT = path.join(ROOT, 'output/scanner-doc', NAME);
 const PORT = Number(arg('port', '7934'));
+const DUMP = arg('dump'); // --dump=KATALOG: obraz, który widział model po stuknięciu (PNG) + odczyt — do pomiaru innych modeli
 const range = (/** @type {string} */ s) => {
     if (!s) return null;
     const out = new Set();
@@ -194,7 +195,7 @@ async function main() {
         for (const [n, list] of [...byPage].sort((a, b) => a[0] - b[0])) {
             const hints = await openPage(n);
             for (const it of list) {
-                const r = await page.evaluate(async ({ it, hints }) => {
+                const r = await page.evaluate(async ({ it, hints, dump }) => {
                     const S = window.MATM0_SCANNER, src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
                     const read = async (/** @type {{x:number,y:number,w:number,h:number}} */ f) => {
                         const crop = S.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
@@ -204,14 +205,22 @@ async function main() {
                         const t = document.createElement('canvas'); t.width = crop.width; t.height = crop.height;
                         /** @type {CanvasRenderingContext2D} */ (t.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(crop.data), crop.width, crop.height), 0, 0);
                         /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).drawImage(t, 0, 0, c.width, c.height);
-                        const x = await window.MATM0_OCR.read(crop, { aimY }); // po miniaturze: read oddaje bufor workerowi
-                        return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain, img: c.toDataURL('image/jpeg', 0.8) };
+                        const x = await window.MATM0_OCR.read(crop, { aimY, debug: dump }); // po miniaturze: read oddaje bufor workerowi
+                        let seen = '';
+                        if (dump && x.img) {
+                            const m = document.createElement('canvas'); m.width = x.img.width; m.height = x.img.height;
+                            /** @type {CanvasRenderingContext2D} */ (m.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(x.img.data), x.img.width, x.img.height), 0, 0);
+                            seen = m.toDataURL('image/png');
+                        }
+                        return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain, img: c.toDataURL('image/jpeg', 0.8), seen };
                     };
                     const tap = S._detectAt(it.at[0], it.at[1]);
                     const tapRead = tap ? await read(tap) : null;
                     const ideal = it.box ? { x: it.box[0], y: it.box[1], w: it.box[2], h: it.box[3] } : null;
                     return { hints, tap, tapRead, ideal };
-                }, { it, hints });
+                }, { it, hints, dump: !!DUMP });
+                if (DUMP && r.tapRead && r.tapRead.seen) { fs.mkdirSync(DUMP, { recursive: true }); fs.writeFileSync(path.join(DUMP, it.id + '.png'), Buffer.from(r.tapRead.seen.split(',')[1], 'base64')); }
+                if (r.tapRead) delete r.tapRead.seen;
                 rows.push({ it, ...r });
             }
             process.stdout.write(`  strona ${n}: ${list.length} wzorów\n`);
@@ -248,6 +257,7 @@ async function main() {
             row.stage = row.tapOk ? 'ok' : !row.tap ? 'ramka: brak' : row.idealRead ? (row.idealOk ? 'ramka' : 'odczyt') : 'odczyt?';
             row.silent = !row.tapOk && !!(row.tapRead && row.tapRead.expr && !row.tapRead.error && !row.tapRead.uncertain);
         }
+        if (DUMP) fs.writeFileSync(path.join(DUMP, 'items.json'), JSON.stringify(rows.map((r) => ({ id: r.it.id, alts: r.it.expr, tap: !!r.tap, ...(r.tapRead || {}), img: undefined, tapOk: r.tapOk })), null, 1));
         report(rows);
     } finally {
         await browser.close(); srv.kill();

@@ -38,6 +38,7 @@ const only = arg('only') ? new Set(arg('only').split(',')) : null;
 const saveName = arg('save');
 const compareName = arg('compare');
 const PORT = Number(arg('port', '7933'));
+const dumpDir = arg('dump'); // --dump=KATALOG: obraz, który widział model (PNG) + odczyt — do pomiaru innych modeli na tym samym wejściu
 
 /** @typedef {{ id: string, bucket: string, file: string, expected: string, quick?: boolean, tier?: 'default'|'full' }} BenchItem */
 /** @typedef {'ok'|'niepewneDobre'|'niepewneZle'|'blad'|'cichoZle'} Cat */
@@ -133,13 +134,13 @@ async function main() {
         for (let idx = 0; idx < items.length; idx++) {
             const it = items[idx];
             const b64 = fs.readFileSync(path.join(BENCH_DIR, it.file)).toString('base64');
-            const r = await page.evaluate(async (s) => {
+            const r = await page.evaluate(async ({ s, dump }) => {
                 const bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
                 const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
                 const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(bmp.width, bmp.height).getContext('2d'));
                 ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, bmp.width, bmp.height); ctx.drawImage(bmp, 0, 0);
                 const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
-                const x = await window.MATM0_OCR.read({ data: d.data, width: d.width, height: d.height });
+                const x = await window.MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { debug: dump });
                 // ta sama bramka składni co w js/scanner.js (MATM0_STEPS._core.parse)
                 let badSyntax = false;
                 if (x && x.expr && !x.error && !x.uncertain && window.MATM0_STEPS && window.MATM0_STEPS._core) {
@@ -163,8 +164,17 @@ async function main() {
                     uncertain: !!(x.uncertain || badSyntax),
                     check: x.check || (badSyntax ? 'suspect' : ''),
                     ms: x.ms || 0,
+                    png: dump && x.img ? await (async () => {
+                        const c = new OffscreenCanvas(x.img.width, x.img.height);
+                        /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(x.img.data), x.img.width, x.img.height), 0, 0);
+                        const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+                        let bin = ''; for (let k = 0; k < buf.length; k += 0x8000) bin += String.fromCharCode(...buf.subarray(k, k + 0x8000));
+                        return btoa(bin);
+                    })() : '',
                 };
-            }, b64);
+            }, { s: b64, dump: !!dumpDir });
+            if (dumpDir && r.png) { fs.mkdirSync(dumpDir, { recursive: true }); fs.writeFileSync(path.join(dumpDir, it.id + '.png'), Buffer.from(r.png, 'base64')); }
+            delete r.png;
 
             const same = !!r.expr && !r.error && sameMath(it.expected, r.expr);
             /** @type {Cat} */
@@ -175,6 +185,7 @@ async function main() {
             if ((idx + 1) % 25 === 0 || idx + 1 === items.length) process.stdout.write(`  ${idx + 1}/${items.length}\r`);
         }
         process.stdout.write('\n');
+        if (dumpDir) fs.writeFileSync(path.join(dumpDir, 'items.json'), JSON.stringify(results, null, 1));
 
         const summary = summarize(results);
         let prevData = null;
