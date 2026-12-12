@@ -430,6 +430,38 @@ test.describe('ramka na zdjęciu', () => {
     await expect(page.locator('#calcExpr')).toHaveValue('');
   });
 
+  test('„Zgłoś” także po odczycie zdjęcia z galerii i po powrocie do zdjęcia (bez ?debug=1)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await openScanner(page);
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{1}{2', error: 'nawias', ms: 7 }); });
+    const btn = page.locator('.scanner-report');
+    await pickFile(page, fixtureBuf('frac'));
+    await expect(btn).toBeHidden(); // nic jeszcze nie czytano
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(page.locator('.scanner-error')).toBeVisible();
+    await expect(btn).toHaveText('Zgłoś');
+    await btn.click();
+    await expect(btn).toHaveText('Udostępnij');
+    const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+    const png = require('fs').readFileSync(await dl.path());
+    let meta = null;
+    for (let o = 8; o < png.length;) {
+      const len = png.readUInt32BE(o), type = png.subarray(o + 4, o + 8).toString('latin1');
+      if (type === 'tEXt') { const t = png.subarray(o + 8, o + 8 + len).toString('latin1'); if (t.startsWith('matm0\0')) meta = JSON.parse(t.slice(6)); }
+      if (type === 'IEND') break;
+      o += 12 + len;
+    }
+    expect(meta).not.toBeNull();
+    expect(meta.source).toBe('Zdjęcie z galerii');
+    expect(meta.read).toMatchObject({ latex: '\\frac{1}{2', error: 'nawias' });
+    expect(meta.box && meta.box.w).toBeGreaterThan(0);
+    // zamknięcie i ponowne otwarcie: skaner wraca do zdjęcia razem z danymi do zgłoszenia
+    await page.getByRole('button', { name: 'Zamknij' }).click();
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+    await expect(page.locator('.scanner-stage canvas[role=img]')).toBeVisible();
+    await expect(btn).toHaveText('Zgłoś');
+  });
+
   for (const debug of [true, false]) test(`diagnostyka odczytu ${debug ? 'z ?debug=1: LaTeX, tłumacz, czas, zapis wycinka' : 'bez flagi: brak panelu'}`, async ({ page }) => {
     await openScanner(page, debug ? 'index.html?debug=1' : 'index.html');
     await page.evaluate(() => {

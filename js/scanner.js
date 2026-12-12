@@ -208,7 +208,7 @@
         /** @type {ReturnType<typeof setTimeout>|undefined} */ snapT: undefined,
         /** @type {Animation|null} */ snapAnim: null,
         /** @type {File|null} */ file: null, pageNo: 0, // otwarty PDF i numer strony (do powrotu)
-        /** @type {{file: Blob, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}}|null} */ last: null, // powrót: ostatni PDF (page >= 1) albo zdjęcie (page 0) w tej sesji
+        /** @type {{file: Blob, page: number, view: {z:number,px:number,py:number}, f: {x:number,y:number,w:number,h:number}, shot?: any}|null} */ last: null, // powrót: ostatni PDF (page >= 1) albo zdjęcie (page 0) w tej sesji
         /** @type {Array<{x:number,y:number,w:number,h:number}>} */ hintBoxes: [], /** @type {ReturnType<typeof setTimeout>|undefined} */ hintT: undefined, hintGen: 0,
         /** @type {ReturnType<typeof setTimeout>|undefined} */ hintMorphT: undefined,
         /** @type {typeof st.last} */ restore: null,
@@ -1442,7 +1442,10 @@
         st.view = { z: 1, px: 0, py: 0 }; dropSharp(u);
         st.f = defaultFrame(u);
         const back = st.restore; st.restore = null;
-        if (back && src.el === u.canvas) { st.view = win.MATM0_SCANVIEW.clampView(back.view, viewBase(u)); st.f = { ...back.f }; scheduleSharp(u); }
+        if (back && src.el === u.canvas) {
+            st.view = win.MATM0_SCANVIEW.clampView(back.view, viewBase(u)); st.f = { ...back.f }; scheduleSharp(u);
+            if (back.shot) { st.lastShot = { ...back.shot, png: null, ready: false }; syncReport(u); } // „Zgłoś” po powrocie do zdjęcia
+        }
         layout(u);
         if (opts.hints !== false) showHints(u);
         if (st.mode !== 'camera' || st.shot) u.frame.focus({ preventScroll: true });
@@ -1549,10 +1552,12 @@
         const u = ui;
         if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
         const view = { ...st.view }, f = { ...st.f };
-        if (st.pdf) { if (st.file && st.pageNo) st.last = { file: st.file, page: st.pageNo, view, f }; return; }
-        if (st.file) { st.last = { file: st.file, page: 0, view, f }; return; }
+        // dane ostatniego zgłoszenia wracają razem ze zdjęciem (bez PNG — powstaje na nowo z obrazu po powrocie)
+        const shot = st.lastShot ? (({ png: _p, ready: _r, ...m }) => m)(st.lastShot) : null;
+        if (st.pdf) { if (st.file && st.pageNo) st.last = { file: st.file, page: st.pageNo, view, f, shot }; return; }
+        if (st.file) { st.last = { file: st.file, page: 0, view, f, shot }; return; }
         // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia
-        u.canvas.toBlob((b) => { if (b && !u.dlg.open) st.last = { file: b, page: 0, view, f }; }, 'image/jpeg', 0.95);
+        u.canvas.toBlob((b) => { if (b && !u.dlg.open) st.last = { file: b, page: 0, view, f, shot }; }, 'image/jpeg', 0.95);
     }
     function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
         remember(); st.resetGestures();
@@ -1620,10 +1625,17 @@
         } : null;
     }
 
-    /** Odczyt ostatniego „Zrób” do zgłoszenia (tylko gdy czytane było to zdjęcie, nie PDF ani galeria) @param {any} res */
+    /** Odczyt do zgłoszenia: przy „Zrób” dopisany do klatki; na stronie PDF i zdjęciu z galerii każdy odczyt to nowe zgłoszenie
+     * (obraz na scenie, ramka i miejsce stuknięcia) — „Zgłoś” działa też po stuknięciu we wzór i po powrocie do zdjęcia @param {any} res */
     function noteRead(res) {
-        const sd = st.mode === 'camera' && st.shot ? st.lastShot : null;
-        if (!sd) return;
+        const u = ui, shot = st.mode === 'camera' && st.shot;
+        if (!shot && u && st.source && st.source.el === u.canvas) {
+            const f = st.f, aim = st.aim || { x: f.x + f.w / 2, y: f.y + f.h / 2 };
+            st.lastShot = { at: new Date().toISOString(), version: win.APP_VERSION || '', canvas: { w: u.canvas.width, h: u.canvas.height },
+                source: st.pdf ? 'PDF, strona ' + st.pageNo : 'Zdjęcie z galerii', aim, frameBefore: null, manual: !!st.manualFrame, keptSnap: false, box: { ...f }, read: null, png: null, ready: false };
+        }
+        const sd = st.lastShot;
+        if (!sd || !(shot || st.source && st.source.el === (u && u.canvas))) return;
         sd.read = res && res.failed ? { failed: res.failed } : res && { latex: res.latex, expr: res.expr, error: res.error, uncertain: !!res.uncertain, check: res.check || '', cut: !!res.cut, ms: res.ms };
         sd.png = null; sd.ready = false; // nowy odczyt = nowe dane w pliku
         if (ui) syncReport(ui);
