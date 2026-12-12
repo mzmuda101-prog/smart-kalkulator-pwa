@@ -1122,3 +1122,19 @@ test('kreska po ostatniej cyfrze podstawy logarytmu, wykładnika i mianownika je
     expect(inGroup, q + ': kreska w grupie, nie na linii ' + JSON.stringify({ inside, main })).toBe(true);
   }
 });
+
+// v1.08.88: wysoki wzór (piętrowy ułamek, lim/∫ z ułamkiem) dostaje miejsce jak klamra (fx-rows: wynik ×0,75);
+// zwykły ułamek i działanie zostają bez zmian — próg z naturalnej wysokości (2em), więc bez migania przy pisaniu
+test('wysoki wzór bierze miejsce wyniku, zwykły ułamek nie', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_TEX);
+  const rows = () => page.evaluate(() => document.querySelector('#calcFormula').closest('.calc-display').classList.contains('fx-rows'));
+  for (const q of ['(1/2)/(3/4)', 'lim x→0 (1/x)/(2/x)']) {
+    await type(page, q);
+    await expect.poll(rows, { message: q }).toBe(true);
+  }
+  for (const q of ['2*(1/2+3)', '1/2', '2+2', '']) {
+    await type(page, q);
+    await expect.poll(rows, { message: q }).toBe(false);
+  }
+});

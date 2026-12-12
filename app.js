@@ -5832,7 +5832,11 @@
             var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
             var free = calcFormula.clientWidth, H = calcFormula.clientHeight;
             if (!w || !h || !free || !H) return;
-            var minW = Math.max(0.5, 10 / (parseFloat(getComputedStyle(ink).fontSize) || 20));
+            var fpx = parseFloat(getComputedStyle(ink).fontSize) || 20, minW = Math.max(0.5, 10 / fpx);
+            // [EN] wysoki wzór (piętrowy ułamek, lim/∫ z ułamkiem; wyżej niż 2em przed skalą) dostaje miejsce jak klamra: wynik ×0,75 (fx-rows).
+            //      Naturalna wysokość nie zależy od fx-rows, więc bez pętli; zwykły ułamek (1,84em) zostaje jak był
+            var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = (_fxLatex || '').indexOf('calc-brace') >= 0 || h > 2 * fpx;
+            if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
             // [EN] Szerokie wzory trzymają podłogę 0,5× i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             var sW = Math.max(minW, Math.min(1, Math.max(1, free - 8) / w));
             var sH = Math.max(0.34, Math.min(1, H / h));
@@ -5904,8 +5908,9 @@
             _fxLatex = latex;
             _fxGhostClose = gClose;
             // [EN] Etap klamry: wiersze z klamrą są wysokie — wynik oddaje im część swojego miejsca (_calcResultBaseFontPx), bez zmiany wysokości ekranika
+            //      Wysoki wzór bez klamry włącza fx-rows w _fitCalcFormula (dopiero po pomiarze) — tu tylko klamra i puste pole, żeby nie migało przy każdym znaku
             var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = !!latex && latex.indexOf('calc-brace') >= 0;
-            if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
+            if (rowsDisp && (rowsOn || !latex) && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
             if (!latex) { calcFormula.hidden = true; _syncCalcDrawn(); return; }
             _loadFormulaLib().then(function (ml) {
                 if (_fxLatex !== latex) return; // [EN] spóźnione wczytanie — pole już ma inny wzór

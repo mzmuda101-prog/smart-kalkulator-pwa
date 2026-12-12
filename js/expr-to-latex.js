@@ -277,6 +277,55 @@
      */
     function tailToLatex(raw, activeSlotIdx) {
         const src = String(raw || '');
+        return tailBasic(src, activeSlotIdx) || structTail(src, activeSlotIdx);
+    }
+    // [EN] urwana konstrukcja z klawiatury (⌫ w połowie granicy, sumy, całki, C/V): zapis to początek szablonu — reszta szablonu
+    //      dopisana na końcu, okienka jako duchy. Tylko dopisanie na końcu (pozycje znaków w polu się nie przesuwają);
+    //      V = zmienna, której nie da się narysować pustej — bez niej (lim , Σ() zostaje tekst, bo ktoś kasuje całość.
+    const STRUCTS = [['lim ', 'V', '→', '□', ' ', '□'], ['Σ(', 'V', '=', '□', '..', '□', ') ', '□'], ['całka ', '□', ' od ', '□', ' do ', '□'],
+        ['C(', '□', '; ', '□', ')'], ['V(', '□', '; ', '□', ')'], ['∫(', '□', ')']];
+    /** @param {string} src @param {number} [activeSlotIdx] */
+    function structTail(src, activeSlotIdx) {
+        for (const T of STRUCTS) {
+            let pos = 0, i = 0, rest = null;
+            for (; i < T.length && rest == null; i++) {
+                const t = T[i];
+                if (t !== 'V' && t !== '□') { // [EN] stały kawałek: zgodny do końca albo zapis kończy się w jego środku
+                    const n = Math.min(t.length, src.length - pos);
+                    if (src.slice(pos, pos + n) !== t.slice(0, n) || (i === 0 && n < t.length)) break; // [EN] początek (lim , C() wpisany cały — „c” to nie całka
+                    pos += n;
+                    if (n < t.length) rest = t.slice(n);
+                    continue;
+                }
+                const L = T[i + 1];
+                let end = L ? src.indexOf(L, pos) : -1, k = 0;
+                if (L && end < 0) for (k = L.length - 1; k > 0 && !src.endsWith(L.slice(0, k)); k--);
+                if (end < 0) end = src.length - k;
+                const body = src.slice(pos, end);
+                if (t === 'V' && !/^[a-z]$/i.test(body)) break;
+                if (!L) { if (!body) { rest = '□'; i++; } break; } // [EN] ostatnie okienko: puste = duch; z treścią to zwykły urwany zapis (tailBasic)
+                pos = end;
+                if (pos === src.length) rest = body ? '' : '□'; // [EN] zapis kończy się w okienku: z treścią zostaje, puste = duch
+            }
+            if (rest == null || T.slice(i).indexOf('V') >= 0) continue;
+            // [EN] zapis urwany w okienku z treścią, która sama się nie rysuje (x→-): duch też w tym okienku (x→−□)
+            for (const suffix of [rest + T.slice(i).join(''), rest === '' ? '□' + T.slice(i).join('') : null]) {
+                if (suffix == null) continue;
+                const full = src + suffix, n0 = (src.match(/□/g) || []).length, nG = (suffix.match(/□/g) || []).length;
+                const ghosts = Array.from({ length: nG }, (_, j) => n0 + j);
+                /** @type {number[]} */ const open = []; /** @type {string[]} */ const ghostClose = [];
+                for (let j = 0; j < full.length; j++) {
+                    if (full[j] === '(') open.push(j);
+                    else if (full[j] === ')') { const o = open.pop(); if (j >= src.length && o != null) ghostClose.push(o + '-' + (j + 1)); }
+                }
+                const latex = exprToLatex(full, activeSlotIdx, { at: true, ghost: ghosts });
+                if (latex) return { latex: latex, ghostClose: ghostClose };
+            }
+        }
+        return null;
+    }
+    /** @param {string} src @param {number} [activeSlotIdx] */
+    function tailBasic(src, activeSlotIdx) {
         // [EN] nazwa funkcji z urwaną potęgą/podstawą (sin^, sin^2, sin², log_, log_3, log_□) — ta sama klasa co goła nazwa:
         //      pusty wykładnik/podstawa = drugi duch □ (sin^ → sin^□(□)), inaczej duch tylko w argumencie
         const fx = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')(?:([\\^_])([\\d□]*)|[²³⁴-⁹]+)$', 'i').exec(src);

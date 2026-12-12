@@ -72,18 +72,18 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     ok('urwany: aktywne okienko przed duchem', !!t && t.indexOf('calc-slot calc-slot--active') >= 0 && t.indexOf('calc-slot--ghost') > t.indexOf('calc-slot--active'), t);
     ok('urwany: domknięcie za duchem', tailToLatex('(1+2)/(', -1).ghostClose.join() === '6-9');
     // [EN] klasa: ⌫ znak po znaku przez każdy szablon klawiatury z funkcją/indeksem nie wypada z rysunku (sin^2 → sin^, log_3 → log_, a_1 → a_)
-    //      poza lim/Σ/całka/C(/V( — urwana konstrukcja wieloczłonowa to osobny etap
+    //      także w połowie lim/Σ/całki/C/V (v1.08.88); tekstem zostaje dopiero zapis bez zmiennej (lim , Σ() i urwany początek (c, ca)
     const FK = require(path.join(root, 'js', 'formula-keys.js'));
     for (const keys of Object.values(FK.PAGES)) for (const k of keys) {
         if (k.gap) continue;
         for (const x of [k, ...(FK.view(k, '').alts || [])]) {
             const v = FK.view(x, ''), raw = v.tpl || v.ins || '';
-            if (!/[a-z]/i.test(raw) || /lim|Σ|całka|^[CV]\(/.test(raw)) continue;
+            if (!/[a-zΣ∫]/i.test(raw)) continue;
             const full = raw.replace(/□/g, '2');
             if (!exprToLatex(full, -1, { at: true })) continue;
             for (let i = full.length - 1; i > 0; i--) {
                 const p = full.slice(0, i);
-                if (!p.trim() || (/[a-ząćęłńóśźż]$/i.test(p) && !tailToLatex(p, -1))) continue; // [EN] urwane słowo (s, si) zostaje tekstem
+                if (!p.trim() || /^(?:lim ?|Σ\(?|∫)$/.test(p) || (/[a-ząćęłńóśźż]$/i.test(p) && !tailToLatex(p, -1))) continue; // [EN] urwane słowo (s, si) zostaje tekstem
                 ok('⌫ przez ' + raw + ': ' + JSON.stringify(p) + ' rysunkiem', !!(exprToLatex(p, -1, { at: true }) || tailToLatex(p, -1)));
             }
         }
@@ -93,6 +93,11 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
     const lb = tailToLatex('log_□', 0);
     ok('log_□: aktywna podstawa, duch w argumencie', !!lb && /log_\{\\htmlData\{[^}]*\}\{\\htmlClass\{calc-slot calc-slot--active/.test(lb.latex) && lb.latex.indexOf('calc-slot--ghost') > 0, lb && lb.latex);
     ok('sin^2: ghostClose domknięcia', tailToLatex('sin^2', -1).ghostClose.join() === '5-8');
+    // [EN] urwana konstrukcja: duchy tylko dopisane na końcu, dopisane „)” przygaszone, litery bez kształtu dalej tekstem
+    for (const s of ['lim x→2 ', 'lim x→', 'lim x', 'Σ(k=1..', 'Σ(k=1..n) ', 'całka x od 0 d', 'C(5', 'V(7; ']) ok('urwana konstrukcja ' + JSON.stringify(s), ghost(s), tex(s));
+    for (const s of ['c', 'ca', 'C', 'V', 'cm', 'lim', 'lim ', 'Σ(', '∫', 'li']) ok('urwany początek bez rysunku ' + JSON.stringify(s), tailToLatex(s, -1) === null, tailToLatex(s, -1));
+    ok('Σ(k=1..: dopisane „)” przygaszone', tailToLatex('Σ(k=1..', -1).ghostClose.join() === '1-9');
+    ok('lim x→: dwa duchy (punkt i wyrażenie)', (tex('lim x→').match(/calc-slot--ghost/g) || []).length === 2, tex('lim x→'));
 }
 // pole kalkulatora (at): cała matma rysunkiem — liczby, działania, nawiasy; litery (jednostki, słowa) tylko z kształtem (2026-12-09)
 for (const q of ['4', '2+2', '(4646)', '12+3×4', '-5', '2,5', '7!']) ok('pole rysuje: ' + q, !!exprToLatex(q, -1, { at: true }), exprToLatex(q, -1, { at: true }));
