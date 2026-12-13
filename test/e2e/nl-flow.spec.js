@@ -69,9 +69,9 @@ async function mockOnlineApis(page, opts = {}) {
         if (url.hostname.includes('geocoding-api.open-meteo.com')) {
             const rawName = url.searchParams.get('name') || '';
             const key = foldName(rawName);
+            if (opts.onGeocode) opts.onGeocode(key);
             const delay = (opts.delayByCity && opts.delayByCity[key]) || opts.geoDelayMs || 0;
             if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-            if (opts.onGeocode) opts.onGeocode(key);
             const isNotFound = opts.notFoundCities && opts.notFoundCities.includes(key);
             const hit = CITIES[key] || { name: rawName.trim() || 'Wrocław', latitude: 51.1, longitude: 17.03, country_code: 'PL', timezone: 'Europe/Warsaw' };
             const body = isNotFound ? { results: [] } : { results: [hit] };
@@ -137,15 +137,23 @@ test('scenariusz NL na mobile (393x852): podpowiedzi, ładowanie bez ducha, napr
     const modChips = await hint.locator('.calc-hint-chip').allTextContents();
     expect(modChips).toEqual(expect.arrayContaining(['jutro', 'pojutrze']));
 
-    // 1c. Naprzemienność szyku: różne warianty pogody dla Wrocławia
-    for (const q of ['pogoda wrocław jutro', 'pogoda jutro wrocław', 'jutro pogoda wrocław', 'pogoda wrocław pojutrze']) {
-        await H.setExpression(page, q);
-        await expect(result).toContainText('°C', { timeout: 5000 });
+    // 1c. Naprzemienność szyku: różne warianty pogody dla Wrocławia (konkretny zakres temperatur + tytuł, bez is-stale)
+    const variants = [
+        { q: 'pogoda wrocław jutro', range: '7…17 °C', titlePrefix: 'Pogoda jutro' },
+        { q: 'pogoda jutro wrocław', range: '7…17 °C', titlePrefix: 'Pogoda jutro' },
+        { q: 'jutro pogoda wrocław', range: '7…17 °C', titlePrefix: 'Pogoda jutro' },
+        { q: 'pogoda wrocław pojutrze', range: '8…18 °C', titlePrefix: 'Pogoda pojutrze' },
+    ];
+    for (const v of variants) {
+        await H.setExpression(page, v.q);
+        await expect(result, `zapytanie "${v.q}" nie zwróciło oczekiwanego zakresu`).toContainText(v.range, { timeout: 5000 });
         await expect(result).not.toHaveClass(/is-loading/);
+        await expect(page.locator('.calc-display'), `zapytanie "${v.q}" zostało w is-stale`).not.toHaveClass(/is-stale/);
         const txt = await result.textContent();
-        expect(txt, `zapytanie "${q}" zwróciło błąd`).not.toContain('Nie znaleziono miejscowości');
+        expect(txt, `zapytanie "${v.q}" zwróciło błąd`).not.toContain('Nie znaleziono miejscowości');
         const tipEq = await page.locator('#calcExplainTip').getAttribute('data-eq');
-        expect(tipEq, `zapytanie "${q}" nie ma Wrocławia w wyjaśnieniu`).toContain('Wrocław');
+        expect(tipEq, `zapytanie "${v.q}" nie ma oczekiwanego tytułu`).toContain(v.titlePrefix);
+        expect(tipEq, `zapytanie "${v.q}" nie ma Wrocławia w wyjaśnieniu`).toContain('Wrocław');
     }
 
     // 1d. Zdania z przyimkami i zegarem zostają tekstem (bez .is-drawn)
@@ -210,6 +218,7 @@ test('anulowanie w locie (debounce 650 ms + abortPending): „pogoda wroc” →
     await expect(result).toContainText('°C');
     const tipEq = await page.locator('#calcExplainTip').getAttribute('data-eq');
     expect(tipEq).toContain('Wrocław');
+    expect(geoCalls).toContain('wroc');
     expect(geoCalls).toContain('wroclaw');
 
     const seen = await page.evaluate(() => window.__seenResultTexts || []);
