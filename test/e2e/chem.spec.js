@@ -72,8 +72,7 @@ test('CO2+ na telefonie: mały kursor u góry, podpowiedź z klawiszem →, → 
   const util = (/** @type {string} */ id) => page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="' + id + '"]');
   await page.locator('#calcExpr').click();
   await page.keyboard.type('C3H8 + O2 -> CO2+', { delay: 10 });
-  await expect(pill(page)).toContainText('CO₂⁺ to jon. Plus:');
-  await expect(pill(page).locator('.calc-hint-key svg')).toBeVisible(); // ta sama ikona co klawisz kursora z paska
+  await expect(pill(page)).toHaveText('CO₂⁺ to jon. Plus: spacja przed +'); // sam tekst: nic w pigułce nie udaje przycisku
   await expect(page.locator('#calcResult')).not.toContainText('Nie da się'); // w trakcie pisania bez fałszywego alarmu
   await expect.poll(async () => (await caret(page)).h).toBeGreaterThan(0);
   const ion = await caret(page);
@@ -112,4 +111,35 @@ test('CO2+ na komputerze: strzałka w prawo z klawiatury też robi plus; jon kom
   await expect(page.locator('#calcExpr')).toHaveValue('Na + Cl2 -> NaCl+'); // jedna zmiana = jedno Cofnij
   await page.locator('#calcExpr').fill('Cu2+ + NH3 -> [Cu(NH3)4]2+');
   await expect(page.locator('#calcResult')).toHaveText('Cu²⁺ + 4NH₃ → [Cu(NH₃)₄]²⁺');
+});
+
+// nagranie z iPhone'a 2026-12-13: wzór dopasowany do szerokości wystawał o 2–7 px, więc pole przewijało się w bok przy każdym znaku
+// i włączało mgłę z lewej — WebKit na iPhonie gubił wtedy cały rysunek na czas animacji. Dopasowany wzór ma stać w miejscu.
+test('pisanie reakcji: dopasowany wzór nie przewija się w bok i nie miga mgłą', async ({ page }) => {
+  await page.setViewportSize({ width: 430, height: 932 });
+  await boot(page);
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await page.locator('#calcExpr').click();
+  await page.evaluate(() => {
+    const f = document.getElementById('calcFormula');
+    window.__fx = { maxSl: 0, fog: 0, frames: 0, fit: true };
+    (function loop() {
+      const ink = f.firstElementChild;
+      window.__fx.frames++;
+      if (ink && ink._fxScale > 0.55) { // [EN] wzór mieści się po skali (nie na podłodze 0,5×, gdzie przewijanie jest celowe)
+        window.__fx.maxSl = Math.max(window.__fx.maxSl, f.scrollLeft);
+        if (f.classList.contains('can-scroll-start') || f.classList.contains('can-scroll-end')) window.__fx.fog++;
+      }
+      if (window.__fx.frames < 100000) requestAnimationFrame(loop);
+    })();
+  });
+  for (const part of ['H2S+HNO3 -> H2SO4 + NO + H2N', 'Backspace', 'O']) {
+    if (part === 'Backspace') await page.keyboard.press('Backspace');
+    else await page.keyboard.type(part, { delay: 40 });
+    await page.waitForTimeout(500);
+  }
+  await expect(page.locator('#calcResult')).toHaveText('3H₂S + 8HNO₃ → 3H₂SO₄ + 8NO + 4H₂O');
+  const fx = await page.evaluate(() => window.__fx);
+  expect(fx.maxSl).toBe(0);
+  expect(fx.fog).toBe(0);
 });

@@ -3304,18 +3304,7 @@
                 var makeInc = function(box) {
                     var pill = document.createElement('span');
                     pill.className = 'calc-incomplete-hint';
-                    // [EN] „[→]” w podpowiedzi = klawisz kursora z paska (ta sama ikona), nie strzałka reakcji z klawisza →
-                    String(_calcIncompleteHint).split('[→]').forEach(function (part, i) {
-                        if (i) {
-                            var key = document.createElement('span');
-                            key.className = 'calc-hint-key';
-                            key.setAttribute('role', 'img');
-                            key.setAttribute('aria-label', 'kursor w prawo');
-                            key.appendChild(_fkMakeSvg('i-arrow-right'));
-                            pill.appendChild(key);
-                        }
-                        if (part.trim()) pill.appendChild(document.createTextNode(part.trim()));
-                    });
+                    pill.textContent = _calcIncompleteHint;
                     box.appendChild(pill);
                 };
                 if (_calcAssistBubbleKind) _hideCalcAssistBubble();
@@ -6221,19 +6210,34 @@
                     ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
             }
             ink._fxFitGen = ink._fxGen;
-            var nextInkW = Math.ceil(w * s) + 18 + 'px';
+            // [EN] 6 px z lewej + 10 px na kreskę z prawej — tyle samo co w sW: dopasowany wzór nie wystaje ani o piksel, więc pole
+            //      nie przewija się przy każdym znaku i nie miga mgłą (iPhone gubił wtedy cały rysunek na czas animacji, nagranie 2026-12-13)
+            var restW = Math.floor(w * s) + 16, nextInkW = restW + 'px';
             if (calcFormula._fxInkW !== nextInkW) {
                 calcFormula._fxInkW = nextInkW;
                 calcFormula.style.setProperty('--fx-ink-w', nextInkW); // [EN] szerokość do przewijania + miejsce na kreskę za wzorem (bez 4 px skoku)
             }
+            calcFormula._fxOver = Math.max(0, restW - free);
+            // [EN] wzór mieści się w polu → zawsze od lewej. Kawałki w trakcie animacji FormulaFlow chwilowo wystają za pole i reguła
+            //      „kreska 16 px od krawędzi” przewijała wtedy o kilka px przy każdym znaku (mgła włącz/wyłącz, iPhone gubił rysunek)
+            if (!calcFormula._fxOver) { if (calcFormula.scrollLeft) calcFormula.scrollLeft = 0; _fxFog(); return; }
             // [EN] widoczne miejsce pisania: aktywne okienko □, a bez niego koniec zapisu
             var slot = calcFormula.querySelector('.calc-slot--active');
             if (!slot) { var cr = calcFormula.querySelector('.calc-caret'); if (cr && !cr.hidden) _placeCalcCaret(true); slot = cr && !cr.hidden ? cr : null; }
-            if (!slot) { calcFormula.scrollLeft = calcFormula.scrollWidth; return; }
+            if (!slot) { calcFormula.scrollLeft = calcFormula.scrollWidth; _fxFog(); return; }
             var fr = calcFormula.getBoundingClientRect(), sr = slot.getBoundingClientRect(), pad = 16;
             if (sr.left < fr.left + pad) calcFormula.scrollLeft += sr.left - fr.left - pad;
             else if (sr.right > fr.right - pad) calcFormula.scrollLeft += sr.right - fr.right + pad;
+            _fxFog();
         }
+        // [EN] mgła pola wzoru ze spoczętego układu (_fxOver z dopasowania), nie z chwilowych pomiarów: w trakcie animacji kawałki
+        //      i kreska wystają za pole, a js/scroll-fade.js zapalał wtedy mgłę i zostawiał ją do następnej zmiany (pole ma data-no-fade)
+        function _fxFog() {
+            var over = calcFormula._fxOver || 0, sl = calcFormula.scrollLeft;
+            calcFormula.classList.toggle('can-scroll-start', over > 2 && sl > 2);
+            calcFormula.classList.toggle('can-scroll-end', over > 2 && over - sl > 2);
+        }
+        if (calcFormula) calcFormula.addEventListener('scroll', _fxFog, { passive: true });
         // [EN] Domknięcie dopisane do urwanego zapisu (tailToLatex) przygaszone jak okienko-duch — rysunek nie udaje niewpisanego „)”.
         //      Grupa kończąca się na nim (data-at …-koniec, od nawiasu albo wcześniej, np. abs(), sin()) i jej własny nawias na końcu.
         function _fxMarkGhostClose() {

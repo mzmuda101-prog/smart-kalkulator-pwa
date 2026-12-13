@@ -332,10 +332,11 @@
      * albo całość z wielkimi literami jest reakcją); „lim x->0”, „5 km -> m” dają null @param {string} raw @returns {string|null}
      */
     function whyNot(raw) {
-        const s = prep(raw).s.replace(/ \+$/, ''); // „… CO2 +” to wpis w trakcie pisania, nie zły wzór „CO2 +”
-        const parts = s.split(/ (?:->|<=>) /);
+        const s = prep(raw).s;
+        const parts = s.split(/ (?:->|<=>) /).map((x) => x.replace(/ \+$/, '')); // „CO2 +” przed strzałką albo na końcu: wpis w trakcie pisania, nie zły wzór
         if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return null;
-        const toks = parts.join(' + ').split(/ ?\+ (?=\S)/).map((x) => x.trim().replace(/^\d+(?:\/\d+)? ?/, '').replace(/ ?\((?:s|l|g|aq)\)$|[↑↓]$/, '')).filter(Boolean);
+        // „+” między wzorami jak w odczycie: przed następnym wzorem, także bez spacji (H2S+HNO3); „Na+ (aq)”, „Fe^(3+)” to ładunki
+        const toks = parts.join(' + ').split(/ ?\+ ?(?=[A-Za-z0-9[(])(?!\((?:s|l|g|aq)\))/).map((x) => x.trim().replace(/^\d+(?:\/\d+)? ?/, '').replace(/ ?\((?:s|l|g|aq)\)$|[↑↓]$/, '')).filter(Boolean);
         const bad = toks.find((x) => { const r = speciesAt(x, 0); return !r || r.end !== x.length; });
         if (!bad) return null;
         const someOk = toks.some((x) => { const r = speciesAt(x, 0); return !!r && r.end === x.length && chemShape(/** @type {any} */ (Object.assign({ state: null }, r.sp))); });

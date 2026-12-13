@@ -167,7 +167,7 @@ for (const [s, at] of [['C3H8 + O2 -> CO2+', 16], ['Na + Cl2 -> NaCl+', 16], ['z
     const t = C.chargeTail(s);
     check(!!t && t.at === at, '„' + s + '”: końcowy + to ładunek do zamiany, jest ' + JSON.stringify(t));
     const got = /** @type {any} */ (B.evaluate(s));
-    check(!!got && !got.error && got.text === null && /to jon\. Plus: \[→\]/.test(got.chemHint), '„' + s + '” → ' + JSON.stringify(got));
+    check(!!got && !got.error && got.text === null && got.chemHint === C.speciesText(/** @type {any} */ (C.allTerms(/** @type {any} */ (C.parseReaction(s))).pop())) + ' to jon. Plus: spacja przed +', '„' + s + '” → ' + JSON.stringify(got));
     const fixed = s.slice(0, at) + ' +';
     check(C.parseReaction(fixed) === null && !!C.drawCe(fixed) && /^\S/.test(C.drawCe(fixed)) && / \+$/.test(String(C.drawCe(fixed))), '„' + fixed + '”: po → plus czeka na następny wzór');
 }
@@ -182,6 +182,11 @@ for (const [s, hint] of [['C3H8 + O2 ->', 'Wpisz produkty reakcji'], ['C3H8 + O2
     check(!!got && !got.error && got.chemHint === hint, '„' + s + '” w trakcie pisania → ' + JSON.stringify(got));
 }
 check(/Nie znam pierwiastka Xy/.test(String(/** @type {any} */ (B.evaluate('Xy + O2 -> CO2 +')).text)), 'zły wzór wcześniej dalej z komunikatem mimo „+” na końcu');
+// plus bez spacji (H2S+HNO3, nagranie z telefonu 2026-12-13): komunikat wskazuje naprawdę zły wzór, nie dwa dobre sklejone
+check(/** @type {any} */ (B.evaluate('H2S+HNO3 -> H2SO4 + NO +')).chemHint === 'Wpisz następny wzór', 'H2S+HNO3 … NO + to wpis w trakcie pisania');
+for (const [s, re] of [['H2S+HNO3 -> H2SO4 + NO + Xy', /pierwiastka Xy/], ['NaOH+HCL -> NaCl + H2O', /we wzorze HCL/], ['co2+h2o -> c6h12o6 + o2', /nie co2\)/], ['O2-+H+ -> H2O', /Zapis O2- jest niejednoznaczny/]]) {
+    check(re.test(String(/** @type {any} */ (B.evaluate(s)).text)), '„' + s + '” → ' + JSON.stringify(B.evaluate(s)));
+}
 
 // ── powody „nie da się”: pierwiastek tylko po jednej stronie
 const none = /** @type {any} */ (B.balance(/** @type {any} */ (C.parseReaction('Na + Cl2 -> NaBr'))));

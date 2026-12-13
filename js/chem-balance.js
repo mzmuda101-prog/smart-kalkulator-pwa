@@ -123,7 +123,7 @@
         const P = C(), r = P.parseReaction(raw);
         // „… -> CO2+” w trakcie pisania: „+” na końcu to na razie ładunek. Podpowiedź mówi, jak to czytamy i jak zrobić plus;
         // przy błędzie zamiast „nie da się zbilansować”, przy wyniku obok niego (… + H2O+ bilansuje się jako 4H₂O⁺)
-        const tail = P.chargeTail(raw), tailHint = tail ? tail.ion + ' to jon. Plus: [→] albo pisz dalej' : null;
+        const tail = P.chargeTail(raw), tailHint = tail ? tail.ion + ' to jon. Plus: spacja przed +' : null;
         const fail = (/** @type {string} */ msg) => (tailHint ? { value: null, unit: null, text: null, kind: 'chem', chemHint: tailHint }
             : { value: null, unit: null, text: msg, kind: 'chem', error: 'chem' });
         if (!r) {
