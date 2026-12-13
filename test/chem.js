@@ -7,6 +7,7 @@ const root = path.join(__dirname, '..');
 require(path.join(root, 'js', 'chem-elements.js'));
 const C = require(path.join(root, 'js', 'chem-parse.js'));
 const B = require(path.join(root, 'js', 'chem-balance.js'));
+const OXM = require(path.join(root, 'js', 'chem-ox.js'));
 const CORPUS = require(path.join(__dirname, 'fixtures', 'chem-reactions.json'));
 require(path.join(root, 'js', 'solve-methods.js'));
 const M = require(path.join(root, 'js', 'solution-model.js'));
@@ -104,8 +105,8 @@ const sec = global.window.MATM0_COMMAND_DEFINITIONS.calculator.find((/** @type {
 check(!!sec, 'ściąga: brak sekcji Chemia');
 for (const it of (sec && sec.items) || []) {
     if (!it.command || /^masa molowa/.test(it.command)) continue;
-    const got = B.evaluate(it.command);
-    check(!!got && got.text === it.yields, 'ściąga: ' + it.command + ' → ' + (got && got.text) + ' (obiecane ' + it.yields + ')');
+    const got = OXM.evaluate(it.command) || B.evaluate(it.command);
+    check(!!got && got.text.replace(/\u00a0/g, ' ') === it.yields, 'ściąga: ' + it.command + ' → ' + (got && got.text) + ' (obiecane ' + it.yields + ')');
 }
 delete global.window; // dalej bez okna: wtyczki nie piszą ostrzeżeń jak w przeglądarce
 

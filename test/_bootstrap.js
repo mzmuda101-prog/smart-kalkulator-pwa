@@ -124,7 +124,7 @@ try {
   load('js/data-tables.js');
   load('js/format-pl.js');
   load('js/pl-fold.js');
-  ['js/chem-elements.js', 'js/chem-parse.js', 'js/chem-balance.js'].forEach(load); // reakcje i masa molowa (MATM0_CHEM) — parytet z index.html
+  ['js/chem-elements.js', 'js/chem-parse.js', 'js/chem-balance.js', 'js/chem-ox.js'].forEach(load); // reakcje i masa molowa (MATM0_CHEM) — parytet z index.html
   load('js/smart-parser.js'); // podsilniki czasu+dat (MATM0_PARSER) — app.js wiąże się z nimi
   load('js/color-calc.js'); // kalkulator kolorów i kontrastu WCAG (MATM0_COLOR) — parytet z index.html
   load('js/online-live.js'); // zapytania online na żądanie z cache (MATM0_ONLINE) — parytet z index.html

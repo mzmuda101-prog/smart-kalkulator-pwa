@@ -2648,6 +2648,7 @@
         .steps-pop-here-ink { color: var(--text); font-size: 1rem; display: inline-flex; flex-wrap: wrap; gap: 6px 16px; max-inline-size: 100%; }
         .steps-pop-here-pair { max-inline-size: 100%; overflow-x: auto; }
         .steps-tex { display: inline-block; white-space: nowrap; }
+        .steps-nowrap { white-space: nowrap; } /* wzór + przecinek/kropka za nim (js/steps-view.js rich) */
         .steps-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
         .steps-pop-level { color: var(--text-secondary); font-size: 0.8125rem; }
         .steps-pop-more {

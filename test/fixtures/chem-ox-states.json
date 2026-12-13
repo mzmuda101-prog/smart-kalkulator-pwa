@@ -1,0 +1,1433 @@
+[
+ {
+  "f": "O2",
+  "states": {
+   "O": 0
+  },
+  "note": "pierwiastek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "O3",
+  "states": {
+   "O": 0
+  },
+  "note": "odmiana alotropowa",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "P4",
+  "states": {
+   "P": 0
+  },
+  "note": "pierwiastek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "S8",
+  "states": {
+   "S": 0
+  },
+  "note": "pierwiastek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Fe",
+  "states": {
+   "Fe": 0
+  },
+  "note": "metal",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cl2",
+  "states": {
+   "Cl": 0
+  },
+  "note": "pierwiastek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "N2",
+  "states": {
+   "N": 0
+  },
+  "note": "pierwiastek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Na^+",
+  "states": {
+   "Na": 1
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Fe^3+",
+  "states": {
+   "Fe": 3
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Fe^2+",
+  "states": {
+   "Fe": 2
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cl^-",
+  "states": {
+   "Cl": -1
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "S^2-",
+  "states": {
+   "S": -2
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "O^2-",
+  "states": {
+   "O": -2
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Al^3+",
+  "states": {
+   "Al": 3
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cu^2+",
+  "states": {
+   "Cu": 2
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Mg^2+",
+  "states": {
+   "Mg": 2
+  },
+  "note": "jon prosty",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NaCl",
+  "states": {
+   "Na": 1,
+   "Cl": -1
+  },
+  "note": "halogenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CaF2",
+  "states": {
+   "Ca": 2,
+   "F": -1
+  },
+  "note": "fluor zawsze -I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "MgBr2",
+  "states": {
+   "Mg": 2,
+   "Br": -1
+  },
+  "note": "halogenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Na2S",
+  "states": {
+   "Na": 1,
+   "S": -2
+  },
+  "note": "siarczek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "FeS",
+  "states": {
+   "Fe": 2,
+   "S": -2
+  },
+  "note": "siarczek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "FeS2",
+  "states": {
+   "Fe": 2,
+   "S": -1
+  },
+  "note": "piryt: dwusiarczek S -I",
+  "src": "standard textbook"
+ },
+ {
+  "f": "SnS2",
+  "states": {
+   "Sn": 4,
+   "S": -2
+  },
+  "note": "siarczek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "MoS2",
+  "states": {
+   "Mo": 4,
+   "S": -2
+  },
+  "note": "siarczek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "CS2",
+  "states": {
+   "C": 4,
+   "S": -2
+  },
+  "note": "S bardziej elektroujemna",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Mg3N2",
+  "states": {
+   "Mg": 2,
+   "N": -3
+  },
+  "note": "azotek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "AlN",
+  "states": {
+   "Al": 3,
+   "N": -3
+  },
+  "note": "azotek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CaC2",
+  "states": {
+   "Ca": 2,
+   "C": -1
+  },
+  "note": "acetylenek: C -I",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Al4C3",
+  "states": {
+   "Al": 3,
+   "C": -4
+  },
+  "note": "metanek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "CCl4",
+  "states": {
+   "C": 4,
+   "Cl": -1
+  },
+  "note": "Cl bardziej elektroujemny",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "PCl5",
+  "states": {
+   "P": 5,
+   "Cl": -1
+  },
+  "note": "halogenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "SF6",
+  "states": {
+   "S": 6,
+   "F": -1
+  },
+  "note": "fluor -I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NF3",
+  "states": {
+   "N": 3,
+   "F": -1
+  },
+  "note": "fluor -I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NH3",
+  "states": {
+   "N": -3,
+   "H": 1
+  },
+  "note": "H +I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CO",
+  "states": {
+   "C": 2,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CO2",
+  "states": {
+   "C": 4,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NO",
+  "states": {
+   "N": 2,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NO2",
+  "states": {
+   "N": 4,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "N2O",
+  "states": {
+   "N": 1,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "N2O3",
+  "states": {
+   "N": 3,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "N2O5",
+  "states": {
+   "N": 5,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "SO2",
+  "states": {
+   "S": 4,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "SO3",
+  "states": {
+   "S": 6,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "P4O10",
+  "states": {
+   "P": 5,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cl2O7",
+  "states": {
+   "Cl": 7,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "MnO2",
+  "states": {
+   "Mn": 4,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Mn2O7",
+  "states": {
+   "Mn": 7,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Cr2O3",
+  "states": {
+   "Cr": 3,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CrO3",
+  "states": {
+   "Cr": 6,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Fe2O3",
+  "states": {
+   "Fe": 3,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "FeO",
+  "states": {
+   "Fe": 2,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cu2O",
+  "states": {
+   "Cu": 1,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CuO",
+  "states": {
+   "Cu": 2,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Al2O3",
+  "states": {
+   "Al": 3,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "SiO2",
+  "states": {
+   "Si": 4,
+   "O": -2
+  },
+  "note": "tlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H2O",
+  "states": {
+   "H": 1,
+   "O": -2
+  },
+  "note": "woda",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HNO3",
+  "states": {
+   "H": 1,
+   "N": 5,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HNO2",
+  "states": {
+   "H": 1,
+   "N": 3,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H2SO4",
+  "states": {
+   "H": 1,
+   "S": 6,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H2SO3",
+  "states": {
+   "H": 1,
+   "S": 4,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H3PO4",
+  "states": {
+   "H": 1,
+   "P": 5,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H3PO3",
+  "states": {
+   "H": 1,
+   "P": 3,
+   "O": -2
+  },
+  "note": "kwas fosforawy",
+  "src": "standard textbook"
+ },
+ {
+  "f": "H3PO2",
+  "states": {
+   "H": 1,
+   "P": 1,
+   "O": -2
+  },
+  "note": "kwas podfosforawy",
+  "src": "standard textbook"
+ },
+ {
+  "f": "HClO",
+  "states": {
+   "H": 1,
+   "Cl": 1,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HClO2",
+  "states": {
+   "H": 1,
+   "Cl": 3,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HClO3",
+  "states": {
+   "H": 1,
+   "Cl": 5,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HClO4",
+  "states": {
+   "H": 1,
+   "Cl": 7,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H2CO3",
+  "states": {
+   "H": 1,
+   "C": 4,
+   "O": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H2S",
+  "states": {
+   "H": 1,
+   "S": -2
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HCl",
+  "states": {
+   "H": 1,
+   "Cl": -1
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "HF",
+  "states": {
+   "H": 1,
+   "F": -1
+  },
+  "note": "kwas",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NaOH",
+  "states": {
+   "Na": 1,
+   "O": -2,
+   "H": 1
+  },
+  "note": "wodorotlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "KOH",
+  "states": {
+   "K": 1,
+   "O": -2,
+   "H": 1
+  },
+  "note": "wodorotlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Ca(OH)2",
+  "states": {
+   "Ca": 2,
+   "O": -2,
+   "H": 1
+  },
+  "note": "wodorotlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Fe(OH)3",
+  "states": {
+   "Fe": 3,
+   "O": -2,
+   "H": 1
+  },
+  "note": "wodorotlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Al(OH)3",
+  "states": {
+   "Al": 3,
+   "O": -2,
+   "H": 1
+  },
+  "note": "wodorotlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cu(OH)2",
+  "states": {
+   "Cu": 2,
+   "O": -2,
+   "H": 1
+  },
+  "note": "wodorotlenek",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "KMnO4",
+  "states": {
+   "K": 1,
+   "Mn": 7,
+   "O": -2
+  },
+  "note": "sól",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "K2MnO4",
+  "states": {
+   "K": 1,
+   "Mn": 6,
+   "O": -2
+  },
+  "note": "manganian VI",
+  "src": "standard textbook"
+ },
+ {
+  "f": "K2Cr2O7",
+  "states": {
+   "K": 1,
+   "Cr": 6,
+   "O": -2
+  },
+  "note": "dichromian",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "K2CrO4",
+  "states": {
+   "K": 1,
+   "Cr": 6,
+   "O": -2
+  },
+  "note": "chromian",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Na2SO3",
+  "states": {
+   "Na": 1,
+   "S": 4,
+   "O": -2
+  },
+  "note": "siarczyn",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Na2S2O3",
+  "states": {
+   "Na": 1,
+   "S": 2,
+   "O": -2
+  },
+  "note": "średni stopień S (tiosiarczan)",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Na2S4O6",
+  "states": {
+   "Na": 1,
+   "S": "5/2",
+   "O": -2
+  },
+  "note": "średni stopień S (tetrationian)",
+  "src": "standard textbook"
+ },
+ {
+  "f": "KNO3",
+  "states": {
+   "K": 1,
+   "N": 5,
+   "O": -2
+  },
+  "note": "azotan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NaNO2",
+  "states": {
+   "Na": 1,
+   "N": 3,
+   "O": -2
+  },
+  "note": "azotyn",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Na3PO4",
+  "states": {
+   "Na": 1,
+   "P": 5,
+   "O": -2
+  },
+  "note": "fosforan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NaHCO3",
+  "states": {
+   "Na": 1,
+   "H": 1,
+   "C": 4,
+   "O": -2
+  },
+  "note": "wodorowęglan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NaHSO4",
+  "states": {
+   "Na": 1,
+   "H": 1,
+   "S": 6,
+   "O": -2
+  },
+  "note": "wodorosiarczan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "KClO3",
+  "states": {
+   "K": 1,
+   "Cl": 5,
+   "O": -2
+  },
+  "note": "chloran",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NaClO",
+  "states": {
+   "Na": 1,
+   "Cl": 1,
+   "O": -2
+  },
+  "note": "podchloryn",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "KIO3",
+  "states": {
+   "K": 1,
+   "I": 5,
+   "O": -2
+  },
+  "note": "jodan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CaCO3",
+  "states": {
+   "Ca": 2,
+   "C": 4,
+   "O": -2
+  },
+  "note": "węglan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Fe2(SO4)3",
+  "states": {
+   "Fe": 3,
+   "S": 6,
+   "O": -2
+  },
+  "note": "siarczan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "FeSO4",
+  "states": {
+   "Fe": 2,
+   "S": 6,
+   "O": -2
+  },
+  "note": "siarczan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cr2(SO4)3",
+  "states": {
+   "Cr": 3,
+   "S": 6,
+   "O": -2
+  },
+  "note": "siarczan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Cu(NO3)2",
+  "states": {
+   "Cu": 2,
+   "N": 5,
+   "O": -2
+  },
+  "note": "azotan",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "(NH4)2SO4",
+  "states": {
+   "N": -3,
+   "H": 1,
+   "S": 6,
+   "O": -2
+  },
+  "note": "jon amonowy N -III",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NH4Cl",
+  "states": {
+   "N": -3,
+   "H": 1,
+   "Cl": -1
+  },
+  "note": "jon amonowy",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NH4NO3",
+  "states": {
+   "N": [
+    -3,
+    5
+   ],
+   "H": 1,
+   "O": -2
+  },
+  "note": "N w dwóch jonach: -III i +V",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NH4NO2",
+  "states": {
+   "N": [
+    -3,
+    3
+   ],
+   "H": 1,
+   "O": -2
+  },
+  "note": "N w dwóch jonach: -III i +III",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "(NH4)2Cr2O7",
+  "states": {
+   "N": -3,
+   "H": 1,
+   "Cr": 6,
+   "O": -2
+  },
+  "note": "dichromian amonu",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "MnO4^-",
+  "states": {
+   "Mn": 7,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "MnO4^2-",
+  "states": {
+   "Mn": 6,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Cr2O7^2-",
+  "states": {
+   "Cr": 6,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CrO4^2-",
+  "states": {
+   "Cr": 6,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "SO4^2-",
+  "states": {
+   "S": 6,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "SO3^2-",
+  "states": {
+   "S": 4,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "S2O3^2-",
+  "states": {
+   "S": 2,
+   "O": -2
+  },
+  "note": "średni stopień S",
+  "src": "standard textbook"
+ },
+ {
+  "f": "S4O6^2-",
+  "states": {
+   "S": "5/2",
+   "O": -2
+  },
+  "note": "średni stopień S",
+  "src": "standard textbook"
+ },
+ {
+  "f": "NO3^-",
+  "states": {
+   "N": 5,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NO2^-",
+  "states": {
+   "N": 3,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "NH4^+",
+  "states": {
+   "N": -3,
+   "H": 1
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "ClO3^-",
+  "states": {
+   "Cl": 5,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "ClO4^-",
+  "states": {
+   "Cl": 7,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "IO3^-",
+  "states": {
+   "I": 5,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "C2O4^2-",
+  "states": {
+   "C": 3,
+   "O": -2
+  },
+  "note": "szczawian",
+  "src": "standard textbook"
+ },
+ {
+  "f": "PO4^3-",
+  "states": {
+   "P": 5,
+   "O": -2
+  },
+  "note": "jon",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "H2PO2^-",
+  "states": {
+   "H": 1,
+   "P": 1,
+   "O": -2
+  },
+  "note": "podfosforyn",
+  "src": "standard textbook"
+ },
+ {
+  "f": "H2O2",
+  "states": {
+   "H": 1,
+   "O": -1
+  },
+  "note": "nadtlenek: O -I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "Na2O2",
+  "states": {
+   "Na": 1,
+   "O": -1
+  },
+  "note": "nadtlenek: O -I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "BaO2",
+  "states": {
+   "Ba": 2,
+   "O": -1
+  },
+  "note": "nadtlenek: O -I",
+  "src": "standard textbook"
+ },
+ {
+  "f": "KO2",
+  "states": {
+   "K": 1,
+   "O": "-1/2"
+  },
+  "note": "ponadtlenek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "OF2",
+  "states": {
+   "O": 2,
+   "F": -1
+  },
+  "note": "F bardziej elektroujemny",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "O2F2",
+  "states": {
+   "O": 1,
+   "F": -1
+  },
+  "note": "F -I",
+  "src": "standard textbook"
+ },
+ {
+  "f": "NaH",
+  "states": {
+   "Na": 1,
+   "H": -1
+  },
+  "note": "wodorek metalu: H -I",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "CaH2",
+  "states": {
+   "Ca": 2,
+   "H": -1
+  },
+  "note": "wodorek metalu",
+  "src": "OpenStax Chemistry 2e 4.2"
+ },
+ {
+  "f": "LiAlH4",
+  "states": {
+   "Li": 1,
+   "Al": 3,
+   "H": -1
+  },
+  "note": "wodorek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "NaBH4",
+  "states": {
+   "Na": 1,
+   "B": 3,
+   "H": -1
+  },
+  "note": "wodorek",
+  "src": "standard textbook"
+ },
+ {
+  "f": "K4[Fe(CN)6]",
+  "states": {
+   "K": 1,
+   "Fe": 2,
+   "C": 2,
+   "N": -3
+  },
+  "note": "kompleks",
+  "src": "standard textbook"
+ },
+ {
+  "f": "K3[Fe(CN)6]",
+  "states": {
+   "K": 1,
+   "Fe": 3,
+   "C": 2,
+   "N": -3
+  },
+  "note": "kompleks",
+  "src": "standard textbook"
+ },
+ {
+  "f": "[Fe(CN)6]^4-",
+  "states": {
+   "Fe": 2,
+   "C": 2,
+   "N": -3
+  },
+  "note": "kompleks",
+  "src": "standard textbook"
+ },
+ {
+  "f": "[Cu(NH3)4]^2+",
+  "states": {
+   "Cu": 2,
+   "N": -3,
+   "H": 1
+  },
+  "note": "kompleks",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Na[Al(OH)4]",
+  "states": {
+   "Na": 1,
+   "Al": 3,
+   "O": -2,
+   "H": 1
+  },
+  "note": "glinian",
+  "src": "standard textbook"
+ },
+ {
+  "f": "[Ag(NH3)2]Cl",
+  "states": {
+   "Ag": 1,
+   "N": -3,
+   "H": 1,
+   "Cl": -1
+  },
+  "note": "kompleks",
+  "src": "standard textbook"
+ },
+ {
+  "f": "KSCN",
+  "states": {
+   "K": 1,
+   "S": -2,
+   "C": 4,
+   "N": -3
+  },
+  "note": "konwencja IUPAC",
+  "src": "standard textbook"
+ },
+ {
+  "f": "C3H8",
+  "states": {
+   "C": "-8/3",
+   "H": 1
+  },
+  "note": "średni stopień węgla",
+  "src": "standard textbook"
+ },
+ {
+  "f": "C2H5OH",
+  "states": {
+   "C": -2,
+   "H": 1,
+   "O": -2
+  },
+  "note": "średni stopień węgla",
+  "src": "standard textbook"
+ },
+ {
+  "f": "CH3COOH",
+  "states": {
+   "C": 0,
+   "H": 1,
+   "O": -2
+  },
+  "note": "średni stopień węgla",
+  "src": "standard textbook"
+ },
+ {
+  "f": "C6H12O6",
+  "states": {
+   "C": 0,
+   "H": 1,
+   "O": -2
+  },
+  "note": "średni stopień węgla",
+  "src": "standard textbook"
+ },
+ {
+  "f": "C2H4",
+  "states": {
+   "C": -2,
+   "H": 1
+  },
+  "note": "średni stopień węgla",
+  "src": "standard textbook"
+ },
+ {
+  "f": "C2H2",
+  "states": {
+   "C": -1,
+   "H": 1
+  },
+  "note": "średni stopień węgla",
+  "src": "standard textbook"
+ },
+ {
+  "f": "CH4",
+  "states": {
+   "C": -4,
+   "H": 1
+  },
+  "note": "metan",
+  "src": "standard textbook"
+ },
+ {
+  "f": "HCOOH",
+  "states": {
+   "C": 2,
+   "H": 1,
+   "O": -2
+  },
+  "note": "kwas mrówkowy",
+  "src": "standard textbook"
+ },
+ {
+  "f": "CH3OH",
+  "states": {
+   "C": -2,
+   "H": 1,
+   "O": -2
+  },
+  "note": "metanol",
+  "src": "standard textbook"
+ },
+ {
+  "f": "C6H6",
+  "states": {
+   "C": -1,
+   "H": 1
+  },
+  "note": "benzen",
+  "src": "standard textbook"
+ },
+ {
+  "f": "CuSO4*5H2O",
+  "states": {
+   "Cu": 2,
+   "S": 6,
+   "O": -2,
+   "H": 1
+  },
+  "note": "hydrat",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Na2CO3*10H2O",
+  "states": {
+   "Na": 1,
+   "C": 4,
+   "O": -2,
+   "H": 1
+  },
+  "note": "hydrat",
+  "src": "standard textbook"
+ },
+ {
+  "f": "FeSO4*7H2O",
+  "states": {
+   "Fe": 2,
+   "S": 6,
+   "O": -2,
+   "H": 1
+  },
+  "note": "hydrat",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Fe3O4",
+  "states": {
+   "Fe": "8/3",
+   "O": -2
+  },
+  "note": "średni stopień (Fe II i III)",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Pb3O4",
+  "states": {
+   "Pb": "8/3",
+   "O": -2
+  },
+  "note": "średni stopień (Pb II i IV)",
+  "src": "standard textbook"
+ },
+ {
+  "f": "Mn3O4",
+  "states": {
+   "Mn": "8/3",
+   "O": -2
+  },
+  "note": "średni stopień (Mn II i III)",
+  "src": "standard textbook"
+ }
+]

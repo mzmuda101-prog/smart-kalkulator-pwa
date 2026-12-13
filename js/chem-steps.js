@@ -239,8 +239,195 @@
     REG().register({ id: 'chem-algebra', nazwa: 'Algebraicznie', opis: 'Układ równań dla współczynników', rodzaj: 'studia', dział: 'chemia',
         plan: ['Litery i równania', 'Rozwiązanie', 'Sprawdzenie'], pasuje, rozwiąż: solveAlgebra });
 
+    // ── Stopnie utlenienia (K2a): „stopnie utlenienia K2Cr2O7” (sposób „Z reguł”) i „stopnie utlenienia <reakcja>” („Porównanie stopni”)
+    const OX = () => g.MATM0_CHEM_OX || require('./chem-ox.js');
+    /** rysunek z gotowego LaTeX-u (js/steps-view.js: latex) @param {string} tex @param {string} tekst */
+    const texW = (tex, tekst) => ({ ce: tex, tekst, latex: true });
+    /** @param {Q} x */ const st = (x) => OX().stateText(x);
+    /** @param {Q} x */ const num = (x) => (x[0] > 0n ? '+' : '') + qTex(x);
+    /** @param {string} el */ const pl = (el) => (EL()[el] ? EL()[el].pl : el);
+    /** opis zasięgu sumy: „cząsteczce”, „jonie NO₃⁻”, „jonie kompleksowym” @param {any} e @param {any} sp */
+    function where(e, sp) {
+        if (e.scope && e.scope.complex) return 'jonie kompleksowym [' + C().speciesText({ formula: e.scope.text, charge: 0 }) + ']';
+        if (e.scope) return (e.scope.charge[0] === 0n ? 'cząsteczce ' : 'jonie ') + C().speciesText({ formula: e.scope.text, charge: Number(e.scope.charge[0]) });
+        return sp.charge ? 'jonie' : 'cząsteczce';
+    }
+    /** równanie sumy w TeX-u: „2\cdot(+1)+2x+7\cdot(-2)=0” @param {any} e */
+    function sumTex(e) {
+        const t = e.sum.terms.map((/** @type {any} */ x) => (x.q === null ? (x.n > 1 ? x.n : '') + 'x' : (x.n > 1 ? x.n + '\\cdot' : '') + '(' + num(x.q) + ')'));
+        return t.join('+').replace(/\+\(-/g, '+(-') + '=' + qTex(e.sum.total);
+    }
+    /** zdanie reguły dla jednego ustalenia @param {any} e @param {any} sp @param {boolean} [short] */
+    function oxWhy(e, sp, short = false) {
+        const s = st(e.q), name = pl(e.el);
+        const cap = (/** @type {string} */ x) => x[0].toUpperCase() + x.slice(1);
+        switch (e.rule) {
+            case 'wolny': return short ? e.el + ' w stanie wolnym: 0' : cap(name) + ' występuje tu jako pierwiastek w stanie wolnym, niezwiązany z innym pierwiastkiem, więc ma stopień 0.';
+            case 'jednoatomowy': return short ? 'jon jednoatomowy: ' + s : 'To jon jednoatomowy: jego stopień utlenienia równa się ładunkowi jonu, czyli ' + s + '.';
+            case 'jon-pierwiastka': return short ? e.el + ' średnio ' + s : 'Jon zbudowany z ' + e.n + ' atomów jednego pierwiastka: ładunek dzielimy po równo, więc każdy atom ma średnio ' + s + '.';
+            case 'F': return short ? 'F zawsze −I' : 'Fluor jest najbardziej elektroujemnym pierwiastkiem, więc w związkach ma zawsze −I.';
+            case 'grupa1': return short ? e.el + ' (litowiec) +I' : cap(name) + ' to litowiec (1. grupa). Litowce w związkach mają zawsze +I.';
+            case 'grupa2': return short ? e.el + ' (berylowiec) +II' : cap(name) + ' to berylowiec (2. grupa). Berylowce w związkach mają zawsze +II.';
+            case 'Al': return short ? 'Al zawsze +III' : 'Glin w związkach ma zawsze +III.';
+            case 'Zn': return short ? 'Zn zawsze +II' : 'Cynk w związkach ma zawsze +II.';
+            case 'H+': return short ? 'H z niemetalem +I' : 'Wodór połączony z niemetalem ma +I.';
+            case 'H-': return short ? 'H w wodorku −I' : 'To wodorek: wodór jest tu bardziej elektroujemny od pozostałych pierwiastków, więc ma −I.';
+            case 'elektroujemny': return short ? e.el + ' najbardziej elektroujemny' + (e.higher ? ' z pozostałych' : '') + ': ' + s
+                : (e.el === 'O' ? 'Tlen jest ' + (e.higher ? 'najbardziej elektroujemny spośród pozostałych' : 'tu najbardziej elektroujemny') + ', więc ma swój typowy stopień −II (wyjątki: nadtlenki −I, związki z fluorem).'
+                    : 'Najbardziej elektroujemny pierwiastek ' + (e.higher ? 'spośród pozostałych' : 'tutaj') + ' to ' + name + ' (' + String(EL()[e.el].en).replace('.', ',') + ' w skali Paulinga), więc dostaje swój typowy ujemny stopień ' + s + '.');
+            case 'elektroujemny-alt': {
+                const a = e.alt;
+                const why = a ? 'Z typowym ' + st(a.q) + ' dla ' + e.el + ' wyszłoby ' + a.other + ' ' + st(a.otherQ) + ', a takiego stopnia ' + pl(a.other) + ' nie przyjmuje. ' : '';
+                return short ? e.el + ' ' + s + ' (nie typowe ' + (a ? st(a.q) : '') + ')' : why + 'Dlatego ' + e.el + ' ma tu ' + s + (e.el === 'S' && e.q[0] === -1n ? ' (jon S₂²⁻, jak w pirycie FeS₂).' : '.');
+            }
+            case 'typowy': return short ? e.el + ' ' + s + ' (jedyne pasujące)' : cap(name) + ' może mieć różne stopnie. Jedyne połączenie typowych stopni, które daje właściwą sumę, to ' + e.el + ' ' + s + '.';
+            case 'suma': {
+                const eqx = '$' + sumTex(e) + '$', val = '$x=' + num(e.q) + '$';
+                const notes = [];
+                if (e.el === 'O' && e.q[0] === -1n && e.q[1] === 1n) notes.push('To nadtlenek: tlen ma tu −I, nie −II.');
+                else if (e.el === 'O' && e.q[0] < 0n && e.q[1] !== 1n) notes.push('To ponadtlenek: tlen ma tu średnio ' + s + '.');
+                else if (e.el === 'O' && e.q[0] > 0n) notes.push('Z fluorem tlen ma stopień dodatni.');
+                if (e.avg && e.el !== 'O') notes.push('To średni stopień: atomy ' + e.el + ' mogą mieć różne stopnie, a ze wzoru znamy tylko średnią.');
+                if (short) return e.el + ' z sumy: ' + eqx + ', ' + val;
+                return 'Suma stopni utlenienia w ' + where(e, sp) + ' równa się ' + (e.sum.total[0] === 0n ? '0' : 'jego ładunkowi, ' + signed(e.sum.total)) + '. Za ' + e.el + ' piszemy $x$: '
+                    + eqx + ', więc ' + val + '.' + (notes.length ? ' ' + notes.join(' ') : '');
+            }
+        }
+        return '';
+    }
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function oxSpecies(task) {
+        if (task.tytuł !== 'Stopnie utlenienia') return null;
+        const cmd = OX().command(task.zadanie);
+        if (!cmd || /(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target)) return null;
+        const sp = C().parseSpecies(cmd.target), a = sp && OX().analyze(sp);
+        return a ? { sp, a, el: cmd.el } : null;
+    }
+    /** @param {{sp: any, a: {log: any[], at: Map<number, Q>}, el: string|null}} ctx @param {any} b */
+    function solveOxSpecies(ctx, b) {
+        const { sp, a } = ctx, name = C().speciesText(sp);
+        /** @type {Map<number, Q>} */ const at = new Map();
+        const draw = (/** @type {Set<number>} */ mark = new Set()) => texW(OX().speciesTex(sp, (p) => at.get(p), (p) => mark.has(p)), name);
+        b.krok({ etap: 0, co: 'Zapisujemy wzór ' + name, po: draw(), relacja: ':', stwierdzenie: true,
+            dlaczego: 'Stopień utlenienia to ładunek, jaki miałby atom, gdyby wszystkie jego wiązania były jonowe. Suma stopni wszystkich atomów równa się ładunkowi drobiny: '
+                + (sp.charge ? 'tu ' + signed(Qm().q(BigInt(sp.charge))) + ', bo to jon.' : '0 dla obojętnej cząsteczki.') + (ctx.el ? ' Szukamy stopnia ' + ctx.el + ', ale po drodze ustalamy wszystkie.' : '') });
+        let scope = '';
+        for (const e of a.log) {
+            const sk = e.scope ? e.scope.text + '|' + e.scope.charge.join('/') : '';
+            if (sk && sk !== scope) {
+                const ion = C().speciesText({ formula: e.scope.text, charge: Number(e.scope.charge[0]) });
+                b.krok({ etap: 1, co: e.scope.complex ? 'Jon kompleksowy liczymy osobno' : 'Grupę ' + C().speciesText({ formula: e.scope.text, charge: 0 }) + ' liczymy osobno', po: draw(), relacja: ':', stwierdzenie: true,
+                    dlaczego: e.scope.complex ? 'W nawiasie kwadratowym jest jon kompleksowy. Jego ładunek wynika z reszty wzoru: ' + signed(e.scope.charge) + '. Atomy w środku liczymy tak, żeby ich suma dała ten ładunek.'
+                        : e.scope.name ? 'To jon ' + e.scope.name + ' ' + ion + ' o ładunku ' + signed(e.scope.charge) + '. Jego atomy liczymy osobno: suma ich stopni ma dać ' + signed(e.scope.charge) + '.'
+                            : C().speciesText({ formula: e.scope.text, charge: 0 }) + ' to obojętna cząsteczka (ligand), więc suma stopni jej atomów to 0.' });
+            }
+            scope = sk;
+            for (const p of e.pos) at.set(p, e.q);
+            b.krok({ etap: 1, co: e.el + ': ' + st(e.q) + (e.avg ? ' (średni)' : ''), po: draw(new Set(e.pos)), relacja: ':', reguła: 'chem-stopnie', dlaczego: oxWhy(e, sp) });
+        }
+        const terms = a.log.slice().sort((x, y) => Math.min(...x.pos) - Math.min(...y.pos)).map((e) => ((e.tot || e.n) > 1 ? (e.tot || e.n) + '\\cdot' : '') + '(' + num(e.q) + ')').join('+');
+        b.krok({ etap: 2, co: 'Sprawdzamy sumę', po: draw(), relacja: ':', stwierdzenie: true,
+            dlaczego: 'Wszystkie atomy razem: $' + terms + '=' + (sp.charge || 0) + '$' + (sp.charge ? ', czyli ładunek jonu.' : '.') });
+        b.wynik(texW(OX().speciesTex(sp, (p) => at.get(p), ctx.el ? (p) => a.log.some((e) => e.el === ctx.el && e.pos.includes(p)) : undefined), name + ': ' + OX().summary(a, ctx.el)));
+    }
+
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function oxReaction(task) {
+        if (task.tytuł !== 'Stopnie utlenienia') return null;
+        const cmd = OX().command(task.zadanie);
+        const r = cmd && /(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target) ? C().parseReaction(cmd.target) : null, rx = r && OX().redox(r);
+        return rx ? { r, rx } : null;
+    }
+    /** @param {{r: any, rx: any}} ctx @param {any} b */
+    function solveOxReaction(ctx, b) {
+        const { r, rx } = ctx, ts = C().allTerms(r), coefs = ts.map((/** @type {any} */ t) => t.coef);
+        const text = C().reactionText(r, coefs.map((/** @type {any} */ c) => c || '1'));
+        /** @type {any[]} */ const shown = ts.map(() => null);
+        const draw = (/** @type {(i: number, p: number) => boolean} */ mark = () => false) => texW(OX().reactionTex(r, coefs, shown, mark), text);
+        b.krok({ etap: 0, co: 'Zapisujemy reakcję', po: draw(), relacja: ':', stwierdzenie: true,
+            dlaczego: 'Reakcja redoks to taka, w której elektrony przechodzą z jednych atomów na inne. Poznamy to po stopniach utlenienia: ustalamy je w każdej substancji i porównujemy obie strony.'
+                + (rx.many ? ' Ta reakcja ma wiele poprawnych zestawów współczynników. Przyjmujemy najprostszy przebieg: jak najmniej par stopni, które się zmieniają (' + C().reactionText(r, rx.coefs) + ').' : '') });
+        ts.forEach((/** @type {any} */ t, /** @type {number} */ i) => {
+            if (t.electron || ts.findIndex((/** @type {any} */ x) => x.formula === t.formula && x.charge === t.charge) < i) { shown[i] = rx.an[i]; return; }
+            shown[i] = rx.an[i];
+            const parts = rx.an[i].log.map((/** @type {any} */ e) => oxWhy(e, t, true));
+            const lone = rx.an[i].log.length === 1 && Object.keys(t.atoms).length === 1; // Cu: 0, Cl⁻: −I
+            b.krok({ etap: 1, co: C().speciesText(t) + ': ' + (lone ? st(rx.an[i].log[0].q) : OX().summary(rx.an[i])), po: draw((k, p) => k === i && rx.an[i].at.has(p)), relacja: ':', reguła: 'chem-stopnie',
+                dlaczego: parts.length ? parts.join('; ').replace(/^./, (c) => c.toUpperCase()) + '.' : '' });
+        });
+        if (!rx.changes.length) {
+            const mix = rx.mixed.map((/** @type {any} */ m) => 'Średni stopień ' + m.el + ' ' + m.from.map(st).join(', ') + ' to mieszanina stopni ' + m.to.map(st).join(' i ')
+                + ': po reakcji te same atomy są na tych samych stopniach, tylko w osobnych substancjach.');
+            b.krok({ etap: 2, co: 'To nie jest reakcja redoks', po: draw(), relacja: ':', stwierdzenie: true,
+                dlaczego: mix.length ? mix.join(' ') + ' Łącznie nic się nie utlenia ani nie redukuje, więc elektrony nie przechodzą między atomami.'
+                    : 'Żaden pierwiastek nie zmienia stopnia utlenienia, więc elektrony nie przechodzą między atomami.' });
+            b.wynik(draw());
+            return;
+        }
+        const changedAt = (/** @type {number} */ i, /** @type {number} */ p) => rx.changes.some((/** @type {any} */ c) => {
+            const x = rx.an[i].at.get(p);
+            if (!x) return false;
+            const inTerm = (/** @type {number[]} */ list, /** @type {Q} */ v) => list.includes(i) && x[0] === v[0] && x[1] === v[1];
+            return rx.an[i].log.some((/** @type {any} */ e) => e.el === c.el && e.pos.includes(p)) && (inTerm(c.fromTerms, c.from) || inTerm(c.toTerms, c.to));
+        });
+        const lines = rx.changes.map((/** @type {any} */ c) => {
+            const d = Qm().sub(c.to, c.from), up = d[0] > 0n, dd = up ? d : [-d[0], d[1]];
+            return c.el + ': ' + st(c.from) + ' → ' + st(c.to) + '. Stopień ' + (up ? 'rośnie' : 'maleje') + ' o ' + qTxt(/** @type {Q} */ (dd)) + ', więc ' + pl(c.el) + ' się '
+                + (up ? 'utlenia, czyli oddaje' : 'redukuje, czyli przyjmuje') + ' ' + qTxt(/** @type {Q} */ (dd)) + ' e⁻ na atom.';
+        });
+        const stays = rx.stays.map((/** @type {any} */ s) => 'Część ' + s.el + ' zostaje na ' + st(s.q) + ' (w ' + s.terms.map((/** @type {number} */ i) => C().speciesText(ts[i])).join(', ') + ') i nie bierze udziału w wymianie elektronów.');
+        b.krok({ etap: 2, co: 'Porównujemy stopnie po obu stronach', po: draw(changedAt), relacja: ':', reguła: 'chem-redoks', dlaczego: lines.concat(stays).join(' ') });
+        const names = (/** @type {number[]} */ list) => list.map((i) => C().speciesText(ts[i])).join(' i ');
+        /** symbole, które się redukują / utleniają w danych substancjach: „atomy Mn” @param {number[]} list @param {string} kind */
+        const atomsIn = (list, kind) => 'atomy ' + [...new Set(rx.changes.filter((/** @type {any} */ c) => c.kind === kind && c.fromTerms.some((/** @type {number} */ i) => list.includes(i))).map((/** @type {any} */ c) => c.el))].join(' i ');
+        const roles = () => 'Utleniaczem jest ' + names(rx.ox) + ': ' + atomsIn(rx.ox, 'redukcja') + ' się redukują, czyli zabierają elektrony. Reduktorem jest ' + names(rx.red)
+            + ': ' + atomsIn(rx.red, 'utlenianie') + ' się utleniają, czyli oddają elektrony.';
+        const self = () => { // NH₄NO₃: te same atomy N po obu stronach — bez „atomy N się redukują, a atomy N się utleniają”
+            const dn = atomsIn(rx.both, 'redukcja'), up = atomsIn(rx.both, 'utlenianie');
+            return names(rx.both) + (rx.both.length > 1 ? ' są' : ' jest') + ' jednocześnie utleniaczem i reduktorem' + (dn === up ? '.' : ': ' + dn + ' się redukują, a ' + up + ' się utleniają.');
+        };
+        const piv = rx.changes.filter((/** @type {any} */ c) => c.el === rx.pivot);
+        let who;
+        if (rx.type === 'połówka') {
+            who = 'Elektrony są zapisane wprost, więc to połówka reakcji: ' + (r.left.some((/** @type {any} */ t) => t.electron) ? 'elektrony po lewej, czyli redukcja.' : 'elektrony po prawej, czyli utlenianie.');
+        } else if (rx.type === 'niepełna') {
+            const up = rx.changes.some((/** @type {any} */ c) => c.kind === 'utlenianie');
+            who = 'Tu ' + atomsIn(up ? rx.red : rx.ox, up ? 'utlenianie' : 'redukcja') + (up ? ' tylko się utleniają (oddają elektrony)' : ' tylko się redukują (przyjmują elektrony)')
+                + ', a elektronów nie ma w zapisie. To połówka reakcji bez elektronów: pełna reakcja potrzebuje też substancji, która je ' + (up ? 'przyjmie.' : 'odda.');
+        } else if (rx.type === 'dysproporcjonowanie') {
+            const from = piv[0].fromTerms;
+            who = names(from) + (from.length > 1 ? ' są' : ' jest') + ' jednocześnie utleniaczem i reduktorem: część atomów ' + rx.pivot + ' z ' + st(piv[0].from)
+                + ' się utlenia, a część redukuje. To dysproporcjonowanie.' + (rx.changes.length > piv.length ? ' ' + roles() : '');
+        } else if (rx.type === 'synproporcjonowanie') {
+            const to = piv[0].to, froms = [...new Set(piv.filter((/** @type {any} */ c) => c.to[0] === to[0] && c.to[1] === to[1]).map((/** @type {any} */ c) => st(c.from)))];
+            who = (rx.both.length ? self() : roles()) + ' Atomy ' + rx.pivot + ' z dwóch różnych stopni (' + froms.join(' i ') + ') przechodzą na jeden wspólny ' + st(to)
+                + ': to synproporcjonowanie' + (rx.both.length ? ' w jednej substancji.' : '.');
+        } else if (rx.type === 'wewnątrzcząsteczkowy') {
+            who = self() + ' To redoks wewnątrzcząsteczkowy: utleniacz i reduktor są w jednej substancji.'
+                + (rx.ox.length > rx.both.length || rx.red.length > rx.both.length ? ' ' + roles() : '');
+        } else who = roles();
+        b.krok({ etap: 2, co: rx.type === 'połówka' ? 'Połówka reakcji' : rx.type === 'dysproporcjonowanie' ? 'Dysproporcjonowanie' : rx.type === 'niepełna' ? 'Brakuje drugiej połówki' : 'Utleniacz i reduktor',
+            po: draw(changedAt), relacja: ':', stwierdzenie: true, dlaczego: who });
+        b.wynik(draw());
+    }
+    REG().register({ id: 'chem-stopnie', nazwa: 'Z reguł', opis: 'Reguły po kolei, reszta z sumy', rodzaj: 'szkoła', polecany: true, dział: 'chemia',
+        plan: ['Wzór', 'Stopnie', 'Sprawdzenie'], pasuje: oxSpecies, rozwiąż: solveOxSpecies });
+    REG().register({ id: 'chem-redoks', nazwa: 'Porównanie stopni', opis: 'Stopnie w każdej substancji, potem co się zmienia', rodzaj: 'szkoła', polecany: true, dział: 'chemia',
+        plan: ['Reakcja', 'Stopnie', 'Rozpoznanie'], pasuje: oxReaction, rozwiąż: solveOxReaction });
+
     /** rozwiązanie do szuflady Kroki (js/solution-model.js); null = nie reakcja albo nie da się zbilansować @param {string} zadanie */
     function solution(zadanie) {
+        const cmd = OX().command(zadanie);
+        if (cmd) {
+            const nat = REG().solveNative({ zadanie, tytuł: 'Stopnie utlenienia' });
+            const sposoby = nat.sposoby.filter((/** @type {any} */ s) => s.id === 'chem-stopnie' || s.id === 'chem-redoks');
+            if (!sposoby.length || !nat.wynik) return null;
+            sposoby[0].polecany = true;
+            const r = /(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target) ? C().parseReaction(cmd.target) : null, sp = r ? null : C().parseSpecies(cmd.target);
+            const zad = r ? { ce: C().reactionCe(r, C().allTerms(r).map((/** @type {any} */ t) => t.coef)), tekst: C().reactionText(r, C().allTerms(r).map((/** @type {any} */ t) => t.coef || '1')) }
+                : { ce: C().speciesCe(sp), tekst: C().speciesText(sp) };
+            return { zadanie: zad, wynik: nat.wynik, tytuł: 'Stopnie utlenienia', sposoby };
+        }
         const r = C().parseReaction(zadanie);
         if (!r) return null;
         const nat = REG().solveNative({ zadanie, tytuł: 'Reakcja' });
@@ -251,7 +438,7 @@
             wynik: nat.wynik, tytuł: 'Reakcja', sposoby };
     }
 
-    const API = { solution, state, order };
+    const API = { solution, state, order, oxWhy };
     g.MATM0_CHEM_STEPS = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

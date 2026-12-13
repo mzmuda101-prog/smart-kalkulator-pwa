@@ -4712,6 +4712,20 @@
                 var eqSplit = _trySplitResultAtEquals(text, maxW, row, fontSizePx);
                 if (eqSplit) return eqSplit;
             }
+            // [EN] Najpierw po przecinku z odst\u0119pem \u2014 pozycja wyniku zostaje w ca\u0142o\u015bci (\u201eMn: +VII \u2192 +II (redukcja), Cl: \u2212I \u2192 0\u201d,
+            //      \u201eK +I, Cr +VI, O \u2212II\u201d), zamiast \u201e\u2026, Cl:\u201d / \u201e\u2212I \u2192 0\u201d. Przecinek dziesi\u0119tny (\u201e1 234,56\u201d) nie ma odst\u0119pu, wi\u0119c go nie rusza.
+            var items = maxLines > 1 ? String(text).trim().split(/,[ \u00a0]+/) : [];
+            if (items.length > 1) {
+                var bestC = null, bestCW = 0;
+                for (var ci = 1; ci < items.length; ci++) {
+                    var c1 = items.slice(0, ci).join(', ') + ',', c2 = items.slice(ci).join(', ');
+                    var cw = _measureCalcResultWidth(c1, fontSizePx, row, true);
+                    if (cw + _RESULT_PROBE_FUDGE > maxW) break;
+                    if (_calcResultOverflows(maxW, row, c2, fontSizePx, true, true)) continue;
+                    if (cw >= bestCW) { bestCW = cw; bestC = [c1, c2]; }
+                }
+                if (bestC && _calcResultOverflows(maxW, row, String(text).trim(), fontSizePx, true)) return bestC;
+            }
             // [EN] Split at thousand-group boundaries (space or NBSP between groups).
             var tokens = String(text).trim().split(/[ \t\r\n\u00a0\u202f]+/).filter(Boolean);
             if (!tokens.length) return [''];
@@ -20123,6 +20137,11 @@
                 { expr: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', text: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O' }, // jony: bilans ładunku
                 { expr: 'Na + Cl2 -> NaBr', text: 'Nie da się zbilansować: Cl jest tylko po lewej stronie' }, // komunikat zamiast zgadywania
                 { expr: 'masa molowa CuSO4*5H2O', value: 249.677 }, // hydrat, masy CIAAW
+                { expr: 'stopnie utlenienia K2Cr2O7', text: 'K\u00a0+I, Cr\u00a0+VI, O\u00a0−II' }, // chemia K2a: reguły IUPAC, jon Cr₂O₇²⁻ osobno
+                { expr: 'stopnie utlenienia NH4NO3', text: 'N\u00a0−III\u00a0(NH₄⁺), N\u00a0+V\u00a0(NO₃⁻), H\u00a0+I, O\u00a0−II' }, // ten sam pierwiastek w dwóch jonach
+                { expr: 'stopnie utlenienia FeS2', text: 'Fe\u00a0+II, S\u00a0−I' }, // piryt: Fe +IV nie istnieje, więc S −I
+                { expr: 'stopień utlenienia Mn w KMnO4', text: 'Mn\u00a0+VII' }, // jeden pierwiastek
+                { expr: 'stopnie utlenienia Cu + HNO3 -> Cu(NO3)2 + NO + H2O', text: 'Cu:\u00a00\u00a0→\u00a0+II\u00a0(utlenianie), N:\u00a0+V\u00a0→\u00a0+II\u00a0(redukcja)' }, // rozpoznanie redoksu
             ].forEach(function(t) {
                 var r = evalCalcExpression(t.expr) || {};
                 var pass = 'text' in t && t.text !== null ? r.text === t.text

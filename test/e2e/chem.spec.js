@@ -143,3 +143,27 @@ test('pisanie reakcji: dopasowany wzór nie przewija się w bok i nie miga mgł�
   expect(fx.maxSl).toBe(0);
   expect(fx.fog).toBe(0);
 });
+
+// ===== K2a (v1.09.15): stopnie utlenienia — wynik, Kroki z cyframi rzymskimi nad symbolami, rozpoznanie redoksu =====
+test('stopnie utlenienia: wynik, Kroki „Z reguł” ze stopniami nad symbolami, rozpoznanie redoksu z utleniaczem', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boot(page);
+  await page.locator('#calcExpr').fill('stopnie utlenienia K2Cr2O7');
+  await expect(page.locator('#calcResult')).toHaveText('K +I, Cr +VI, O −II');
+  await page.locator('#calcExplainTip').click();
+  await expect(page.locator('#stepsView .steps-desc').first()).toHaveText('Reguły po kolei, reszta z sumy'); // jeden sposób: opis bez przełącznika
+  await expect(page.locator('#stepsView .steps-co', { hasText: 'Cr: +VI' })).toBeVisible();
+  await expect(page.locator('#stepsView .steps-ink [data-formula="chem-stopnie"]').first()).toBeAttached(); // kolor reguły na pierwiastku
+  expect(await page.locator('#stepsView .steps-ink').last().textContent()).toMatch(/VI/); // cyfry rzymskie nad symbolem
+  await page.keyboard.press('Escape');
+
+  await page.locator('#calcExpr').fill('stopnie utlenienia KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O');
+  await expect(page.locator('#calcResult')).toContainText('Mn: +VII → +II (redukcja)');
+  const lines = await page.locator('#calcResult').evaluate((e) => e.textContent.split('\n'));
+  expect(lines.every((l) => !/:$/.test(l.trim()))).toBe(true); // linia łamie się po przecinku, nie po „Cl:”
+  await page.locator('#calcExplainTip').click();
+  await expect(page.locator('#stepsView .steps-co', { hasText: 'Utleniacz i reduktor' })).toBeVisible();
+  await expect(page.locator('#stepsView .steps-why', { hasText: 'Utleniaczem jest KMnO₄: atomy Mn się redukują' })).toBeVisible();
+  await expect(page.locator('#stepsView .steps-ink [data-formula="chem-redoks"]').first()).toBeAttached();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

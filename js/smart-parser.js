@@ -29,7 +29,7 @@
     }
     function _chem() { // [EN] lazy — js/chem-parse.js + chem-balance.js (etap chemii K1); brak = bez chemii, nic się nie psuje
         var G = typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : null;
-        return G && G.MATM0_CHEM && G.MATM0_CHEM_BALANCE ? { P: G.MATM0_CHEM, B: G.MATM0_CHEM_BALANCE } : null;
+        return G && G.MATM0_CHEM && G.MATM0_CHEM_BALANCE ? { P: G.MATM0_CHEM, B: G.MATM0_CHEM_BALANCE, OX: G.MATM0_CHEM_OX || null } : null;
     }
     function _qty() { // [EN] lazy — smart-quantity loads after smart-parser in index.html
         return (typeof window !== 'undefined' && window.MATM0_QTY) ||
@@ -1325,7 +1325,9 @@
     /* [PL] REAKCJE (etap chemii K1): wynik i komunikaty buduje js/chem-balance.js (evaluate), kroki js/chem-steps.js. */
     function evalChemistry(raw) {
         var ch = _chem();
-        return ch ? ch.B.evaluate(String(raw || '')) : null;
+        if (!ch) return null;
+        var ox = ch.OX ? ch.OX.evaluate(String(raw || '')) : null; // [EN] „stopnie utlenienia K2Cr2O7” (K2a, js/chem-ox.js)
+        return ox || ch.B.evaluate(String(raw || ''));
     }
     function evalScience(raw) {
         var t = String(raw || '').trim().replace(/\s+/g, ' ');

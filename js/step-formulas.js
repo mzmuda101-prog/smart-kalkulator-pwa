@@ -1757,6 +1757,40 @@
                 'Skąd wzór: to prawo zachowania masy zapisane dla każdego pierwiastka osobno. W języku algebry liniowej szukamy wektora w jądrze macierzy składu.',
             ],
         },
+        // K2a (plan 2026-12-13-chemia-k2): stopnie utlenienia (js/chem-ox.js) i rozpoznanie redoksu
+        'chem-stopnie': {
+            name: 'Stopień utlenienia: suma równa ładunkowi',
+            tex: '\\sum_{i}n_{i}\\,s_{i}=q',
+            why: 'Stopień utlenienia $s$ to ładunek, jaki miałby atom, gdyby wszystkie jego wiązania były jonowe. Suma po wszystkich atomach '
+                + '($n$ to liczba atomów danego pierwiastka) równa się ładunkowi drobiny $q$: 0 dla cząsteczki, ładunkowi dla jonu.',
+            level: 'Liceum: reakcje utleniania i redukcji; studia: chemia ogólna',
+            more: [
+                'Kolejność reguł: pierwiastek w stanie wolnym 0; jon jednoatomowy ma stopień równy ładunkowi; fluor −I; litowce +I, berylowce +II, glin +III; '
+                    + 'wodór +I (w wodorkach metali −I); tlen −II (nadtlenki −I, ponadtlenki −1/2, z fluorem dodatni); ostatni pierwiastek z sumy.',
+                'Gdy nieznanych jest kilka, najbardziej elektroujemny (skala Paulinga) dostaje swój typowy ujemny stopień. Jeśli wtedy inny pierwiastek wyszedłby '
+                    + 'na stopień, którego nie przyjmuje, bierzemy następny: w pirycie $\\mathrm{FeS_{2}}$ siarka ma −I, a żelazo +II.',
+                'Jony wieloatomowe liczymy osobno: w $\\mathrm{NH_{4}NO_{3}}$ azot ma −III w jonie amonowym i +V w jonie azotanowym(V).',
+                'Ułamek to średni stopień: w $\\mathrm{Fe_{3}O_{4}}$ żelazo ma średnio +8/3, bo są tam naraz atomy Fe(II) i Fe(III).',
+                'Zapis jak w polskich podręcznikach: cyfry rzymskie nad symbolem, np. $\\overset{\\mathrm{VII}}{\\mathrm{Mn}}$ w $\\mathrm{KMnO_{4}}$.',
+                'Skąd wzór: atomy w cząsteczce dzielą się elektronami, ale ich liczba się nie zmienia. Gdy każdą parę elektronów wiązania oddamy umownie '
+                    + 'bardziej elektroujemnemu atomowi, ładunki atomów zsumują się do ładunku całej drobiny.',
+            ],
+        },
+        'chem-redoks': {
+            name: 'Utlenianie i redukcja',
+            tex: '\\text{utlenianie: }s\\uparrow,\\quad\\text{redukcja: }s\\downarrow',
+            why: 'Gdy stopień utlenienia pierwiastka $s$ rośnie, atom oddaje elektrony: to utlenianie. Gdy maleje, atom przyjmuje elektrony: to redukcja. '
+                + 'Oba procesy idą zawsze razem, bo elektrony nie znikają, tylko przechodzą z atomu na atom.',
+            level: 'Liceum: reakcje utleniania i redukcji; studia: chemia ogólna',
+            more: [
+                'Utleniacz to substancja z pierwiastkiem, który się redukuje: zabiera elektrony. Reduktor to substancja z pierwiastkiem, który się utlenia: oddaje elektrony.',
+                'O ile zmienia się stopień, tyle elektronów oddaje albo przyjmuje jeden atom: z $\\overset{\\mathrm{VII}}{\\mathrm{Mn}}$ do $\\overset{\\mathrm{II}}{\\mathrm{Mn}}$ to 5 elektronów.',
+                'Dysproporcjonowanie: ten sam pierwiastek z jednej substancji częściowo się utlenia, a częściowo redukuje (chlor w zasadzie). '
+                    + 'Synproporcjonowanie: ten sam pierwiastek z dwóch różnych stopni przechodzi na jeden wspólny (jodki i jodany dają jod).',
+                'Skąd nazwa: „utlenianie” oznaczało kiedyś łączenie z tlenem, a „redukcja” (łac. reducere, sprowadzać z powrotem) odzyskiwanie metalu z rudy. '
+                    + 'Później oba słowa objęły każdą wymianę elektronów.',
+            ],
+        },
     });
 
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
@@ -1779,6 +1813,8 @@
         'chem-bilans': ['chemia', 'lp', ['bilansowanie', 'reakcja', 'współczynniki', 'prawo zachowania masy', 'równanie reakcji'], 'C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O', ['chem-calosc', 'chem-uklad']],
         'chem-calosc': ['chemia', 'lp', ['ułamek we współczynniku', 'mnożenie reakcji', 'bilansowanie'], 'C2H6 + O2 -> CO2 + H2O', '2C₂H₆ + 7O₂ → 4CO₂ + 6H₂O', ['chem-bilans']],
         'chem-uklad': ['chemia', 'st', ['metoda algebraiczna', 'układ równań', 'bilansowanie', 'redoks'], 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', '2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 5Cl₂ + 8H₂O', ['chem-bilans', 'chem-calosc']],
+        'chem-stopnie': ['chemia', 'lr', ['stopień utlenienia', 'stopnie utlenienia', 'elektroujemność', 'nadtlenek', 'redoks'], 'stopnie utlenienia K2Cr2O7', 'K +I, Cr +VI, O −II', ['chem-redoks', 'chem-bilans']],
+        'chem-redoks': ['chemia', 'lr', ['redoks', 'utlenianie', 'redukcja', 'utleniacz', 'reduktor', 'dysproporcjonowanie'], 'stopnie utlenienia Cu + HNO3 -> Cu(NO3)2 + NO + H2O', 'Cu: 0 → +II (utlenianie), N: +V → +II (redukcja)', ['chem-stopnie', 'chem-uklad']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],
@@ -2322,6 +2358,14 @@
         'chem-calosc': {
             prościej: 'Pomnożenie wszystkich liczb przed wzorami przez to samo niczego nie psuje, a usuwa ułamki.',
             kiedyWolno: 'Zawsze, gdy mnożymy wszystkie współczynniki naraz, po obu stronach strzałki.',
+        },
+        'chem-stopnie': {
+            prościej: 'Każdy atom dostaje umowny ładunek. Część znamy z reguł (fluor −I, tlen −II, wodór +I), a ostatni liczymy tak, żeby suma dała ładunek całości.',
+            kiedyWolno: 'Zawsze. Czasem ze wzoru wychodzi tylko średni stopień, gdy ten sam pierwiastek siedzi w cząsteczce w różnych miejscach.',
+        },
+        'chem-redoks': {
+            prościej: 'Stopień rośnie: atom oddał elektrony (utlenianie). Maleje: przyjął elektrony (redukcja).',
+            kiedyWolno: 'Zawsze, gdy stopnie po obu stronach liczymy tymi samymi regułami.',
         },
         'chem-uklad': {
             prościej: 'Liczby przed wzorami to litery, a każdy pierwiastek daje równanie „tyle samo atomów po obu stronach”.',
