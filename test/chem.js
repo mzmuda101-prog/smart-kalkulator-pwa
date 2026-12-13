@@ -58,6 +58,8 @@ const cases = [
     ['N2 + H2 ⇌ NH3', 'N2 | H2 | NH3'],
     ['SO4^{2-} + Ba^{2+} -> BaSO4↓', 'SO4^-2 | Ba^2 | BaSO4'],
     ['Fe + S -> FeS', 'Fe | S | FeS'],
+    ['Cu2+ + NH3 -> [Cu(NH3)4]2+', 'Cu^2 | NH3 | [Cu(NH3)4]^2'], // nawias kwadratowy na cały wzór, cyfry i znak: ładunek jonu kompleksowego
+    ['[Fe(CN)6]3- + e- -> [Fe(CN)6]4-', '[Fe(CN)6]^-3 | e^-1 | [Fe(CN)6]^-4'],
 ];
 for (const [s, want] of cases) check(sides(s) === want, '„' + s + '” → ' + sides(s) + ' (miało być ' + want + ')');
 check(C.parseReaction('N2 + H2 ⇌ NH3')?.arrow === '<=>', '⇌ to równowaga');
@@ -132,6 +134,54 @@ for (const e of CORPUS.filter((x) => x.out)) {
         check(!k.dlaczego.split('. ').some((z) => (z.match(/(?:^|[\s,])więc(?=\s)/g) || []).length > 1), e.in + ': podwójne „więc”: ' + k.dlaczego);
     }
 }
+
+// ── rysunek w polu (drawLatex): te same reakcje co odczyt, każdy znak wpisu ma swoje miejsce w rysunku, kawałki się nie nakładają.
+//    Zestaw i każdy prefiks pisania znak po znaku — kursor (←/→, stuknięcie) stoi tam, gdzie w tekście
+{
+    const inputs = new Set(CORPUS.map((e) => e.in).concat(cases.map((c) => c[0]), ['zbilansuj C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + O₂ → CO₂ + H₂O', 'C3H8 + O2 -> CO2 + H2O =']));
+    for (const x of [...inputs]) for (let k = 1; k < x.length; k++) inputs.add(x.slice(0, k));
+    let drawn = 0;
+    for (const x of inputs) {
+        const tex = C.drawLatex(x), ce = C.drawCe(x);
+        check(!!tex === !!ce, '„' + x + '”: rysunek w polu ' + !!tex + ', mhchem ' + !!ce);
+        if (!tex) continue;
+        drawn++;
+        const at = [...tex.matchAll(/at=(\d+)-(\d+)/g)].map((m) => [+m[1], +m[2]]).sort((p, q) => p[0] - q[0]);
+        const cut = /^(?:zbilansuj|zbilansować|bilansuj|balance) |\s*[=?]+\s*$/gi;
+        const want = x.replace(cut, (m) => ' '.repeat(m.length));
+        for (let i = 0; i < want.length; i++) {
+            if (/\s|[\^{}]/.test(want[i]) || (want[i] === '(' && /^\(\d*[+-]/.test(want.slice(i))) || (want[i] === ')' && /[+-]\)$/.test(want.slice(0, i + 1)))) continue; // ^{2+}, ^(2+) — opakowanie ładunku
+            check(at.some(([a, b]) => a <= i && i < b), '„' + x + '”: znak ' + i + ' („' + want[i] + '”) bez miejsca w rysunku');
+        }
+        if (x.startsWith('zbilansuj ')) check(at[0][0] === 0 && at[0][1] === 9, '„' + x + '”: słowo „zbilansuj” jednym klockiem');
+        for (let i = 1; i < at.length; i++) check(at[i][0] >= at[i - 1][1], '„' + x + '”: nakładają się ' + at[i - 1] + ' i ' + at[i]);
+        check(at.every(([a, b]) => 0 <= a && a < b && b <= x.length), '„' + x + '”: zakres poza wpisem');
+    }
+    check(drawn > 1100, 'rysunków w polu tylko ' + drawn);
+    // ładunek to jeden kawałek u góry, nie cyfra w indeksie: Zn²⁺ (cyfra i znak razem), [Cu(NH₃)₄]²⁺
+    check(/\^\{\\htmlData\{at=2-4\}\{2\{\+\}\}\}/.test(String(C.drawLatex('Zn2+ -> Zn'))), 'Zn2+: ładunek 2+ jednym kawałkiem: ' + C.drawLatex('Zn2+ -> Zn'));
+}
+
+// ── „CO2+” na końcu: na razie jon (jak w mhchem), → w polu robi z „+” plus między wzorami; podpowiedź zamiast „nie da się”
+for (const [s, at] of [['C3H8 + O2 -> CO2+', 16], ['Na + Cl2 -> NaCl+', 16], ['zbilansuj H2 + O2 -> H2O+', 24]]) {
+    const t = C.chargeTail(s);
+    check(!!t && t.at === at, '„' + s + '”: końcowy + to ładunek do zamiany, jest ' + JSON.stringify(t));
+    const got = /** @type {any} */ (B.evaluate(s));
+    check(!!got && !got.error && got.text === null && /to jon\. Plus: \[→\]/.test(got.chemHint), '„' + s + '” → ' + JSON.stringify(got));
+    const fixed = s.slice(0, at) + ' +';
+    check(C.parseReaction(fixed) === null && !!C.drawCe(fixed) && /^\S/.test(C.drawCe(fixed)) && / \+$/.test(String(C.drawCe(fixed))), '„' + fixed + '”: po → plus czeka na następny wzór');
+}
+for (const s of ['Zn -> Zn2+', 'H2 -> 2H^+', 'Fe -> Fe^(2+)', 'C3H8 + O2 -> CO2 +', 'C3H8 + O2 -> CO2+ ', 'H2+', 'x -> y+']) check(C.chargeTail(s) === null, '„' + s + '”: to nie niejednoznaczny „+” na końcu');
+for (const [s, text] of [['H2O -> OH- + H+', 'H₂O → OH⁻ + H⁺'], ['MnO4^- + Fe^{2+} + H^+ -> Mn^{2+} + Fe3+ + H2O+', 'MnO₄⁻ + Fe²⁺ + 8H⁺ → Mn²⁺ + Fe³⁺ + 4H₂O⁺']]) {
+    const got = /** @type {any} */ (B.evaluate(s)); // bilansuje się z jonem na końcu: wynik zostaje, a podpowiedź mówi, jak czytamy „+”
+    check(got.text === text && /to jon\. Plus/.test(got.chemHint), '„' + s + '” → ' + JSON.stringify(got));
+}
+check(!/** @type {any} */ (B.evaluate('C3H8 + O2 -> CO2 + H2O')).chemHint, 'zwykła reakcja bez podpowiedzi');
+for (const [s, hint] of [['C3H8 + O2 ->', 'Wpisz produkty reakcji'], ['C3H8 + O2 -> CO2 +', 'Wpisz następny wzór'], ['zbilansuj C3H8 + O2 -> CO2 +', 'Wpisz następny wzór'], ['C3H8 + -> CO2', 'Wpisz następny wzór']]) {
+    const got = /** @type {any} */ (B.evaluate(s));
+    check(!!got && !got.error && got.chemHint === hint, '„' + s + '” w trakcie pisania → ' + JSON.stringify(got));
+}
+check(/Nie znam pierwiastka Xy/.test(String(/** @type {any} */ (B.evaluate('Xy + O2 -> CO2 +')).text)), 'zły wzór wcześniej dalej z komunikatem mimo „+” na końcu');
 
 // ── powody „nie da się”: pierwiastek tylko po jednej stronie
 const none = /** @type {any} */ (B.balance(/** @type {any} */ (C.parseReaction('Na + Cl2 -> NaBr'))));

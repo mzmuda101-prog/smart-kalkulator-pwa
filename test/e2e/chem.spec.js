@@ -55,3 +55,61 @@ test('pisanie reakcji znak po znaku: rysunek zostaje także przy komunikacie „
   await expect(page.locator('#calcResult')).toHaveText('C₃H₈ + 5O₂ → 3CO₂ + 4H₂O');
   await expect(page.locator('#calcFormula')).toBeVisible();
 });
+
+// ===== v1.09.12: „CO2+” na końcu to na razie jon (zgłoszenie Mateusza) — widać, gdzie stoi kursor, i jak zrobić plus =====
+/** @param {any} page */
+const caret = (page) => page.evaluate(() => {
+  const c = document.querySelector('#calcFormula .calc-caret'), e = /** @type {HTMLTextAreaElement} */ (document.getElementById('calcExpr'));
+  const r = c && !c.hidden ? c.getBoundingClientRect() : null;
+  return { v: e.value, s: e.selectionStart, h: r ? Math.round(r.height) : 0, top: r ? Math.round(r.top) : 0, left: r ? Math.round(r.left) : 0 };
+});
+const pill = (/** @type {any} */ page) => page.locator('.calc-incomplete-hint:visible');
+
+test('CO2+ na telefonie: mały kursor u góry, podpowiedź z klawiszem →, → robi plus między wzorami, ← chodzi po rysunku', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boot(page);
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  const util = (/** @type {string} */ id) => page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="' + id + '"]');
+  await page.locator('#calcExpr').click();
+  await page.keyboard.type('C3H8 + O2 -> CO2+', { delay: 10 });
+  await expect(pill(page)).toContainText('CO₂⁺ to jon. Plus:');
+  await expect(pill(page).locator('.calc-hint-key svg')).toBeVisible(); // ta sama ikona co klawisz kursora z paska
+  await expect(page.locator('#calcResult')).not.toContainText('Nie da się'); // w trakcie pisania bez fałszywego alarmu
+  await expect.poll(async () => (await caret(page)).h).toBeGreaterThan(0);
+  const ion = await caret(page);
+  const C = await page.locator('#calcFormula [data-at="13-14"]').first().boundingBox(); // litera C w CO₂ tego samego rysunku
+  expect(ion.h).toBeLessThan(C.height * 0.85); // mały kursor: piszesz ładunek
+  expect(ion.top + ion.h / 2).toBeLessThan(C.y + C.height / 2 - 3); // i stoi u góry (środek kreski wyżej)
+
+  await util('right').click();
+  await expect.poll(async () => (await caret(page)).v).toBe('C3H8 + O2 -> CO2 +');
+  await expect(pill(page)).toHaveText('Wpisz następny wzór');
+  await expect.poll(async () => (await caret(page)).h).toBeGreaterThan(ion.h); // plus między wzorami: zwykły kursor
+
+  await page.locator('#calcExpr').focus();
+  await page.keyboard.type('H2O', { delay: 10 });
+  await expect(page.locator('#calcResult')).toHaveText('C₃H₈ + 5O₂ → 3CO₂ + 4H₂O');
+  const seen = new Set();
+  for (let i = 0; i < 5; i++) {
+    await util('left').click();
+    await page.waitForTimeout(60);
+    const c = await caret(page);
+    expect(c.h).toBeGreaterThan(0); // kreska w rysunku, nie tylko w ukrytym tekście
+    seen.add(c.left);
+  }
+  expect((await caret(page)).s).toBe(16);
+  expect(seen.size).toBe(5); // każde naciśnięcie widać
+});
+
+test('CO2+ na komputerze: strzałka w prawo z klawiatury też robi plus; jon kompleksowy [Cu(NH3)4]2+', async ({ page }) => {
+  await boot(page);
+  await page.locator('#calcExpr').click();
+  await page.keyboard.type('Na + Cl2 -> NaCl+', { delay: 10 });
+  await expect(pill(page)).toContainText('NaCl⁺ to jon');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#calcExpr')).toHaveValue('Na + Cl2 -> NaCl +');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#calcExpr')).toHaveValue('Na + Cl2 -> NaCl+'); // jedna zmiana = jedno Cofnij
+  await page.locator('#calcExpr').fill('Cu2+ + NH3 -> [Cu(NH3)4]2+');
+  await expect(page.locator('#calcResult')).toHaveText('Cu²⁺ + 4NH₃ → [Cu(NH₃)₄]²⁺');
+});

@@ -7559,3 +7559,17 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     .calc-display.fx-rows.is-drawn .calc-result-row { pointer-events: none; }
     .calc-display.fx-rows.is-drawn .calc-result-row > * { pointer-events: auto; }
 }
+/* [EN] klawisz z paska w podpowiedzi („Plus: [→]”): ta sama ikona co ← → nad klawiaturą Wzory */
+.calc-hint-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5em;
+    height: 1.35em;
+    padding: 0 3px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--card-bg, transparent);
+    color: var(--text);
+}
+.calc-hint-key svg { width: 0.95em; height: 0.95em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

@@ -1823,6 +1823,7 @@
                 calcExpr.addEventListener('keydown', function(e) {
                     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
                     var s0 = calcExpr.selectionStart, e0 = calcExpr.selectionEnd;
+                    if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return; }
                     if (!_calcDrawnEdit() || !_calcFormulaCover()) return;
                     var FK = window.MATM0_FKEYS, nv = calcExpr.value, dir = e.key === 'ArrowRight' ? 1 : -1;
                     var isSlotSel = s0 !== e0 && FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT;
@@ -1934,12 +1935,30 @@
                 }, 420);
             }
         }
+        // [EN] reakcja: „CO2+” na samym końcu to na razie ładunek (CO₂⁺, mały kursor u góry) — → robi z niego plus między wzorami
+        function _calcChemPlus(sel, keepFocus) {
+            var C = window.MATM0_CHEM, v = calcExpr ? calcExpr.value : '';
+            if (!C || !sel || sel.start !== sel.end || sel.start !== v.length) return false;
+            var t = C.chargeTail(v);
+            if (!t) return false;
+            var nv = v.slice(0, t.at) + ' +';
+            STATE.calc.justEvaluated = false;
+            _calcCommitValue(nv, nv.length, nv.length, { skipSel: true });
+            if (!keepFocus) _fkFocusNone(nv.length, nv.length);
+            else {
+                _kbSetSel(nv.length, nv.length);
+                try { calcExpr.setSelectionRange(nv.length, nv.length); } catch (err) {}
+            }
+            liveEval();
+            return true;
+        }
         function _fkRunUtil(id, opts) {
             var keepFocus = !!(opts && opts.keepFocus);
             var FK = window.MATM0_FKEYS;
             if (!calcExpr) return;
             if (id === 'abc') { _fkFocusText(); return; }
             if (id === 'ac') { handleCalcAction('AC'); _kbSetSel(0, 0); return; }
+            if (id === 'right' && _calcChemPlus(_kbReadSel(), keepFocus)) return;
             if (id === 'left' || id === 'right') {
                 if (!FK) return;
                 var sel = _kbReadSel(), dir = id === 'right' ? 1 : -1;
@@ -2804,6 +2823,7 @@
                 big: !!o.big,
                 bigStr: o.bigStr != null ? o.bigStr : null,
                 explain: o.explain || null, // { title, rows: [[etykieta, kwota]] } — rozpisanie pod wynikiem (PIT/pensja); { title, steps } — MATM0_STEPS
+                chemHint: o.chemHint || null, // [EN] reakcja w trakcie pisania: podpowiedź-pigułka („Wpisz następny wzór”, „CO₂⁺ to jon…”)
                 _debugCode: o._debugCode != null ? o._debugCode : null, // [EN] tylko gdy opts.debug w evaluate
                 _debugDetail: o._debugDetail != null ? o._debugDetail : null
             };
@@ -3284,7 +3304,18 @@
                 var makeInc = function(box) {
                     var pill = document.createElement('span');
                     pill.className = 'calc-incomplete-hint';
-                    pill.textContent = _calcIncompleteHint;
+                    // [EN] „[→]” w podpowiedzi = klawisz kursora z paska (ta sama ikona), nie strzałka reakcji z klawisza →
+                    String(_calcIncompleteHint).split('[→]').forEach(function (part, i) {
+                        if (i) {
+                            var key = document.createElement('span');
+                            key.className = 'calc-hint-key';
+                            key.setAttribute('role', 'img');
+                            key.setAttribute('aria-label', 'kursor w prawo');
+                            key.appendChild(_fkMakeSvg('i-arrow-right'));
+                            pill.appendChild(key);
+                        }
+                        if (part.trim()) pill.appendChild(document.createTextNode(part.trim()));
+                    });
                     box.appendChild(pill);
                 };
                 if (_calcAssistBubbleKind) _hideCalcAssistBubble();
@@ -5459,7 +5490,7 @@
             // Mamy kursy, ale warto odświeżyć w tle, gdy stare (wynik z cache pokazujemy od razu).
             if (calcExpr.value && _fxReady() && !_fxFresh() && _inputHasCurrency(calcExpr.value)) ensureFxRates();
             var hasResult = res.value !== null || res.text != null;
-            var incHint = !hasResult && window.MATM0_FKEYS ? window.MATM0_FKEYS.incompleteHint(calcExpr.value) : null;
+            var incHint = res.chemHint || (!hasResult && window.MATM0_FKEYS ? window.MATM0_FKEYS.incompleteHint(calcExpr.value) : null);
             _calcIncompleteHint = incHint || null;
             // [EN] Puste pole → „0”. Pole NIEPUSTE bez wyniku → „—”, nigdy „0”:
             // zero wygląda jak policzony wynik i użytkownik nie wie, że silnik nie zrozumiał.

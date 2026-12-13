@@ -121,8 +121,18 @@
      */
     function evaluate(raw) {
         const P = C(), r = P.parseReaction(raw);
-        const fail = (/** @type {string} */ msg) => ({ value: null, unit: null, text: msg, kind: 'chem', error: 'chem' });
-        if (!r) { const why = P.whyNot(raw); return why ? fail(why) : null; }
+        // „… -> CO2+” w trakcie pisania: „+” na końcu to na razie ładunek. Podpowiedź mówi, jak to czytamy i jak zrobić plus;
+        // przy błędzie zamiast „nie da się zbilansować”, przy wyniku obok niego (… + H2O+ bilansuje się jako 4H₂O⁺)
+        const tail = P.chargeTail(raw), tailHint = tail ? tail.ion + ' to jon. Plus: [→] albo pisz dalej' : null;
+        const fail = (/** @type {string} */ msg) => (tailHint ? { value: null, unit: null, text: null, kind: 'chem', chemHint: tailHint }
+            : { value: null, unit: null, text: msg, kind: 'chem', error: 'chem' });
+        if (!r) {
+            const why = P.whyNot(raw);
+            if (why) return fail(why);
+            // reakcja w trakcie pisania („-> ”, „-> CO2 +”): spokojna podpowiedź jak przy niedokończonym wzorze, nie „nie rozumiem”
+            const part = P.drawCe(raw);
+            return part ? { value: null, unit: null, text: null, kind: 'chem', chemHint: / (?:->|<=>)$/.test(part) ? 'Wpisz produkty reakcji' : 'Wpisz następny wzór' } : null;
+        }
         const key = (/** @type {any} */ t) => t.formula + '^' + t.charge;
         for (const side of [r.left, r.right]) {
             const dup = side.find((/** @type {any} */ t, /** @type {number} */ i) => side.findIndex((/** @type {any} */ x) => key(x) === key(t)) !== i);
@@ -140,7 +150,7 @@
             const zero = b.idx.filter((i) => b.coefs[i] === 0n);
             return fail(zero.length ? P.speciesText(all[zero[0]]) + ' nie bierze udziału w tej reakcji' : P.speciesText(all[b.idx[0]]) + ' powinno stać po drugiej stronie strzałki');
         }
-        return { value: null, unit: null, kind: 'chem', text: P.reactionText(r, b.coefs), explain: { title: 'Reakcja', steps: [], chem: true } };
+        return { value: null, unit: null, kind: 'chem', text: P.reactionText(r, b.coefs), explain: { title: 'Reakcja', steps: [], chem: true }, chemHint: tailHint };
     }
 
     const API = { evaluate, balance, counts, isBalanced, matrix, nullspace, elementsOf, Q: { q, add, sub, mul, div, gcd, toInts, qText } };
