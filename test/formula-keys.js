@@ -159,6 +159,7 @@ const SAMPLE = {
     'Σ(k=1..n) □': ['', ['k'], '', 'n(n + 1)/2'],
     'ciąg □; □; □; □': ['', ['2', '5', '8', '11'], '', 'aₙ = 3n − 1, kolejny: 14'],
     '→': ['lim x', [], '0 sin(x)/x', 1],
+    '⇌': ['N2 + H2 ', [], ' NH3', 'N₂ + 3H₂ ⇌ 2NH₃'], // reakcja odwracalna (chemia K1): ta sama strzałka pod przytrzymaniem →
     'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
     'pochodna □ po □': ['', ['t^3', 't'], '', 'f′(t) = 3t²'],
     '(□)′': ['', ['x^2'], '', 'f′(x) = 2x'], // pochodna zapisana kreską (pytanie Mateusza 2026-12-08)
@@ -624,6 +625,104 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     ok('|x| + □ⁿ → |x|^(□)', K.insertTemplate('|x|', 3, 3, powKey).value === '|x|^(□)');
     ok('|x| + □/□ → |x|/(□)', K.insertTemplate('|x|', 3, 3, fracKey).value === '|x|/(□)');
     ok('otwarte | + □/□ → |(□)/(□)', K.insertTemplate('|', 1, 1, fracKey).value === '|(□)/(□)');
+}
+
+// 9. Paczka A: auto-wyjście z czysto liczbowej potęgi/indeksu, nadpisanie ), Tab/Shift+Tab po □, skróty klawiatury fizycznej
+{
+    const insChar = (v, s, e, ch) => K.insertTemplate(v, s, e, { label: ch, ins: ch });
+
+    // Auto-wyjście tylko w czystej liczbie w ^(…) / _(…) przed operatorem lub relacją
+    for (const op of ['+', '-', '−', '=', '<', '>', '≤', '≥']) {
+        const ex1 = insChar('2^(2)', 4, 4, op);
+        ok('auto-wyjście 2^(2|) + ' + op + ' → 2^(2)' + op,
+            ex1.value === '2^(2)' + op && ex1.selStart === 6 && ex1.selEnd === 6, ex1);
+    }
+    const exFrac = insChar('(x^(2))/(3)', 5, 5, '+');
+    ok('auto-wyjście w liczniku (x^(2|))/(3) + + → (x^(2)+|)/(3)',
+        exFrac.value === '(x^(2)+)/(3)' && exFrac.selStart === 7, exFrac);
+    const exNeg = insChar('2^(-3)', 5, 5, '-');
+    ok('auto-wyjście 2^(-3|) + - → 2^(-3)-|',
+        exNeg.value === '2^(-3)-' && exNeg.selStart === 7, exNeg);
+    const exSub = insChar('a_(1)', 4, 4, '+');
+    ok('auto-wyjście w indeksie a_(1|) + + → a_(1)+|',
+        exSub.value === 'a_(1)+' && exSub.selStart === 6, exSub);
+
+    // W potędze symbolicznej, niepełnym minusie lub stopniu pierwiastka zostajemy w środku
+    const sym1 = insChar('2^(n)', 4, 4, '+');
+    ok('potęga symboliczna 2^(n|) + + zostaje w środku → 2^(n+)',
+        sym1.value === '2^(n+)' && sym1.selStart === 5, sym1);
+    const sym2 = insChar('2^(2+x)', 6, 6, '-');
+    ok('potęga mieszana 2^(2+x|) + - zostaje w środku',
+        sym2.value === '2^(2+x-)' && sym2.selStart === 7, sym2);
+    const partialNeg = insChar('2^(-)', 4, 4, '2');
+    ok('po samym minusie w 2^(-|) cyfra zostaje w środku',
+        partialNeg.value === '2^(-2)' && partialNeg.selStart === 5, partialNeg);
+    const degRoot = insChar('(x)^(1/(3))', 9, 9, '+');
+    ok('stopień pierwiastka (x)^(1/(3|)) + + nie ucieka przedwcześnie',
+        degRoot.value === '(x)^(1/(3+))' && degRoot.selStart === 10, degRoot);
+    const mulInPow = insChar('2^(2)', 4, 4, '/');
+    ok('2^(2|) + / (nie-auto-wyjście) zostaje w środku', mulInPow.value === '2^(2/)', mulInPow);
+
+    // Nadpisywanie domkniętego nawiasu ) vs dopisywanie brakującego )
+    const over1 = insChar('2^(2)', 4, 4, ')');
+    ok(') na 2^(2|) przy zbalansowanych nawiasach wychodzi za )',
+        over1.value === '2^(2)' && over1.selStart === 5 && over1.selEnd === 5, over1);
+    const over2 = insChar('sqrt(9)', 6, 6, ')');
+    ok(') na sqrt(9|) wychodzi za )',
+        over2.value === 'sqrt(9)' && over2.selStart === 7 && over2.selEnd === 7, over2);
+    const unbal = insChar('(2^(2)', 5, 5, ')');
+    ok(') na niezbalansowanym (2^(2|) dopisuje brakujące )',
+        unbal.value === '(2^(2))' && unbal.selStart === 6 && unbal.selEnd === 6, unbal);
+
+    // Tab / Shift+Tab między polami □ (bez pułapki klawiaturowej na końcu/brakujących □)
+    ok('nextSlot istnienie API', typeof K.nextSlot === 'function');
+    if (typeof K.nextSlot === 'function') {
+        const t1 = K.nextSlot('(□)/(□)', 1, 2, 1);
+        ok('Tab z 1. □ → 2. □', t1 && t1.selStart === 5 && t1.selEnd === 6, t1);
+        const t2 = K.nextSlot('(□)/(□)', 5, 6, -1);
+        ok('Shift+Tab z 2. □ → 1. □', t2 && t2.selStart === 1 && t2.selEnd === 2, t2);
+        ok('Tab na ostatnim □ zwraca null (bez pułapki fokusu)', K.nextSlot('(□)/(□)', 5, 6, 1) === null);
+        ok('Shift+Tab na pierwszym □ zwraca null', K.nextSlot('(□)/(□)', 1, 2, -1) === null);
+        ok('Tab w zwykłym zapisie bez □ zwraca null', K.nextSlot('2+2', 3, 3, 1) === null);
+        const t3 = K.nextSlot('lim x→□ □', 0, 0, 1);
+        ok('Tab od 0 skacze na pierwsze □', t3 && t3.selStart === 6 && t3.selEnd === 7, t3);
+    }
+
+    // Skróty klawiatury fizycznej + bezpieczne operatory relacji
+    ok('physicalBeforeInput istnienie API', typeof K.physicalBeforeInput === 'function');
+    if (typeof K.physicalBeforeInput === 'function') {
+        const pPow = K.physicalBeforeInput('2', 1, 1, '^');
+        ok('fizyczne ^ po 2 → 2^(□)', pPow && pPow.value === '2^(□)' && pPow.selStart === 3 && pPow.selEnd === 4, pPow);
+        const pFrac = K.physicalBeforeInput('1', 1, 1, '/');
+        ok('fizyczne / po 1 → 1/(□)', pFrac && pFrac.value === '1/(□)' && pFrac.selStart === 3 && pFrac.selEnd === 4, pFrac);
+        const pFracParen = K.physicalBeforeInput('(1+2)', 5, 5, '/');
+        ok('fizyczne / po (1+2) → (1+2)/(□)', pFracParen && pFracParen.value === '(1+2)/(□)', pFracParen);
+        const pSub = K.physicalBeforeInput('a', 1, 1, '_');
+        ok('fizyczne _ po a → a_□', pSub && pSub.value === 'a_□' && pSub.selStart === 2 && pSub.selEnd === 3, pSub);
+        const pSqrt = K.physicalBeforeInput('sqrt', 4, 4, '(');
+        ok('fizyczne ( po sqrt → sqrt(□)', pSqrt && pSqrt.value === 'sqrt(□)' && pSqrt.selStart === 5 && pSqrt.selEnd === 6, pSqrt);
+        const pAbs1 = K.physicalBeforeInput('', 0, 0, '|');
+        ok('fizyczne | na pustym → abs(□)', pAbs1 && pAbs1.value === 'abs(□)' && pAbs1.selStart === 4 && pAbs1.selEnd === 5, pAbs1);
+        const pAbs2 = K.physicalBeforeInput('abs(x-3)', 7, 7, '|');
+        ok('drugie | w abs(x-3|) wychodzi poza )', pAbs2 && pAbs2.value === 'abs(x-3)' && pAbs2.selStart === 8 && pAbs2.selEnd === 8, pAbs2);
+        const pLe = K.physicalBeforeInput('x<', 2, 2, '=');
+        ok('<= → ≤', pLe && pLe.value === 'x≤' && pLe.selStart === 2, pLe);
+        const pGe = K.physicalBeforeInput('x>', 2, 2, '=');
+        ok('>= → ≥', pGe && pGe.value === 'x≥' && pGe.selStart === 2, pGe);
+        const pNe = K.physicalBeforeInput('x!', 2, 2, '=');
+        ok('!= → ≠', pNe && pNe.value === 'x≠' && pNe.selStart === 2, pNe);
+        const pArr = K.physicalBeforeInput('lim x-', 6, 6, '>');
+        ok('-> w granicy → →', pArr && pArr.value === 'lim x→' && pArr.selStart === 6, pArr);
+        // Ochrona jednostek, chemii, zdań i polskich słów
+        ok('100 km + / nie robi ułamka', K.physicalBeforeInput('100 km', 6, 6, '/') === null);
+        ok('100 m + / nie robi ułamka', K.physicalBeforeInput('100 m', 5, 5, '/') === null);
+        ok('10 m/s + ^ nie owija m/s^(□)', K.physicalBeforeInput('10 m/s', 6, 6, '^') === null);
+        ok('chemia Na + Cl2 -> zostaje ->', K.physicalBeforeInput('Na + Cl2 -', 10, 10, '>', { isChemPrefix: true }) === null);
+        ok('chemia SO4 + ^ zostaje bez nawiasów', K.physicalBeforeInput('SO4', 3, 3, '^', { isChem: true }) === null);
+        ok('tryb Zdanie nie konwertuje /', K.physicalBeforeInput('1', 1, 1, '/', { isSentence: true }) === null);
+        ok('polskie słowo pi/ nie blokuje stałej pi', !!K.physicalBeforeInput('pi', 2, 2, '/'));
+        ok('zwykłe słowo piątek nie dostaje auto-skrótu po pi', K.physicalBeforeInput('pi', 2, 2, 'ą') === null);
+    }
 }
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');

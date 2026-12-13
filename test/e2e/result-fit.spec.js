@@ -224,3 +224,27 @@ test('wielka liczba: 100! jako ≈ · 10¹⁵⁷, 25! w pełnych cyfrach, nic ni
   await expect(page.locator('#calcResult')).toHaveText(/15\s?511\s?210\s?043\s?330\s?985\s?984\s?000\s?000/);
   expect(await over()).toBeLessThanOrEqual(1);
 });
+
+// Wynik tekstowy złamany na 2 linie, który fit chce zwinąć do 1: „\n” zostawał w DOM przy nowrap (szeroka spacja → wystaje
+// → znów łamanie), więc wynik przełączał 1↔2 co klatkę bez końca (reakcja na iPhonie 13, 2026-12-13). Po ustaleniu wynik stoi,
+// a „\n” jest w tekście tylko w trybie dwóch linii.
+test('wynik tekstowy nie przełącza 1↔2 linii w kółko, „\\n” tylko w trybie dwóch linii', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  for (const q of ['C3H8 + O2 -> CO2 + H2O', 'C2H6 + O2 -> CO2 + H2O', 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O']) {
+    await page.locator('#calcExpr').fill(q);
+    // wynik ma się uspokoić: 400 ms bez żadnej zmiany w ciągu 3 s (pętla 1↔2 nigdy nie milknie; późna korekta fontu tak)
+    const st = await page.evaluate(() => new Promise((res) => {
+      const r = document.getElementById('calcResult'), t0 = performance.now(); let last = t0;
+      const mo = new MutationObserver(() => { last = performance.now(); });
+      mo.observe(r, { childList: true, characterData: true, subtree: true, attributes: true });
+      mo.observe(r.closest('.calc-display'), { attributes: true, attributeFilter: ['class'] });
+      (function poll() {
+        const now = performance.now(), quiet = now - last >= 400;
+        if (quiet || now - t0 > 3000) { mo.disconnect(); res({ quiet, nl: r.textContent.includes('\n'), ws: getComputedStyle(r).whiteSpace }); }
+        else setTimeout(poll, 50);
+      })();
+    }));
+    expect(st.quiet, q + ': wynik się nie uspokaja (przełącza 1↔2 linii)').toBe(true);
+    expect(st.nl, q + ': „\\n” przy ' + st.ws).toBe(st.ws !== 'nowrap');
+  }
+});

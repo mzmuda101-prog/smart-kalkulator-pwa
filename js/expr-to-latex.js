@@ -305,8 +305,11 @@
         return out;
     }
     function exprToLatex(raw, activeSlotIdx, opts) {
-        AT = null;
         const at = !!(opts && opts.at);
+        // reakcja chemiczna (js/chem-parse.js): w polu rysunek z mapą pozycji (kursor w środku), gdzie indziej mhchem
+        const ce = raw && g.MATM0_CHEM ? (at ? g.MATM0_CHEM.drawLatex(raw) : g.MATM0_CHEM.drawCe(raw)) : null;
+        if (ce) return at ? ce : '\\ce{' + ce + '}';
+        AT = null;
         GHOST = opts && opts.ghost != null ? [].concat(opts.ghost) : [];
         KEEP_PAREN = true;
         try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = []; KEEP_PAREN = false; }

@@ -261,13 +261,13 @@ test('Instrukcja + #i-info + cele dotykowe na 320x568 SE i 393x852 iPhone', asyn
 
         const metrics = await page.evaluate(() => {
             const b = document.getElementById('calcHelpOpen');
-            const label = b.querySelector('.calc-help-label');
             const svg = b.querySelector('svg.ui-icon');
             const use = svg && svg.querySelector('use');
             const bRect = b.getBoundingClientRect();
             const svgRect = svg ? svg.getBoundingClientRect() : null;
             return {
-                labelDisplay: label ? getComputedStyle(label).display : null,
+                text: b.textContent.trim(),
+                ariaLabel: b.getAttribute('aria-label') || '',
                 useHref: use ? (use.getAttribute('href') || use.getAttribute('xlink:href')) : null,
                 svgW: svgRect ? svgRect.width : 0,
                 svgH: svgRect ? svgRect.height : 0,
@@ -278,7 +278,8 @@ test('Instrukcja + #i-info + cele dotykowe na 320x568 SE i 393x852 iPhone', asyn
             };
         });
 
-        expect(metrics.labelDisplay, `${vp.width}x${vp.height}: etykieta powinna być ukryta`).toBe('none');
+        expect(metrics.text, `${vp.width}x${vp.height}: #calcHelpOpen powinien być samą ikoną`).toBe('');
+        expect(metrics.ariaLabel).toMatch(/Instrukcja/i);
         expect(metrics.useHref).toBe('#i-info');
         expect(metrics.svgW).toBeGreaterThan(0);
         expect(metrics.svgH).toBeGreaterThan(0);

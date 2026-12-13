@@ -274,5 +274,72 @@ const keyOf = (s) => `${s.selStart}-${s.selEnd}${s.exit ? ':exit' : ''}`;
     ok('(□)/(□): → z 1. □ skacze na 2. □', !!sl1 && sl1.selStart === 5 && sl1.selEnd === 6, sl1);
 }
 
+// ── 7. Paczka A: nawigacja pionowa ↑ / ↓ (stepVertical) po strukturach 2D ────
+{
+    ok('stepVertical istnieje w API', typeof M.stepVertical === 'function');
+    if (typeof M.stepVertical === 'function') {
+        // Ułamek numer ↔ denom
+        const mF = M.build('(2x+1)/(3x)');
+        const fDown = mF && M.stepVertical(mF, 2, 2, false, 1);
+        ok('(2x+1)/(3x) z licznika ↓ → mianownik', !!fDown && fDown.selStart >= 8 && fDown.selStart <= 10, fDown);
+        const fUp = mF && fDown && M.stepVertical(mF, fDown.selStart, fDown.selEnd, fDown.exit, -1);
+        ok('(2x+1)/(3x) z mianownika ↑ → licznik', !!fUp && fUp.selStart >= 1 && fUp.selStart <= 5, fUp);
+        ok('na poziomie root ↑/↓ zwraca null (dla historii)', M.stepVertical(mF, mF.raw.length, mF.raw.length, false, -1) === null);
+
+        // Ułamek ze slotem □
+        const mFs = M.build('(2)/(□)');
+        const fsDown = mFs && M.stepVertical(mFs, 1, 1, false, 1);
+        ok('(2)/(□) z licznika ↓ zaznacza □ [5,6]', !!fsDown && fsDown.selStart === 5 && fsDown.selEnd === 6, fsDown);
+        const fsUp = mFs && fsDown && M.stepVertical(mFs, fsDown.selStart, fsDown.selEnd, fsDown.exit, -1);
+        ok('(2)/(□) z □ ↑ wraca do licznika', !!fsUp && fsUp.selStart >= 1 && fsUp.selStart <= 2, fsUp);
+
+        // Dwa ułamki obok siebie — drugi ułamek paruje ze swoim mianownikiem
+        const m2f = M.build('(1)/(2)+(3)/(4)');
+        const pos3 = m2f.raw.indexOf('3');
+        const pos4 = m2f.raw.indexOf('4');
+        const f2Down = M.stepVertical(m2f, pos3, pos3, false, 1);
+        ok('(1)/(2)+(3)/(4) z „3” ↓ → przy „4”', !!f2Down && f2Down.selStart >= pos4 && f2Down.selStart <= pos4 + 1, f2Down);
+
+        // Zagnieżdżenie: z √ wewnątrz licznika ↓ przechodzi do mianownika
+        const mNested = M.build('(sqrt(x))/(y)');
+        const posX = mNested.raw.indexOf('x');
+        const posY = mNested.raw.indexOf('y');
+        const nDown = M.stepVertical(mNested, posX, posX, false, 1);
+        ok('(sqrt(x))/(y) ze środka √ ↓ → „y”', !!nDown && nDown.selStart >= posY && nDown.selStart <= posY + 1, nDown);
+
+        // Potęga / indeks ↔ poziom bazowy (parent)
+        const mPow = M.build('2^(n+1)');
+        const pDown = M.stepVertical(mPow, 4, 4, false, 1);
+        ok('2^(n+1) z wykładnika ↓ wychodzi na dół po potędze', !!pDown && pDown.selStart === mPow.raw.length, pDown);
+        const mSub = M.build('a_(k+1)');
+        const sUp = M.stepVertical(mSub, 4, 4, false, -1);
+        ok('a_(k+1) z indeksu ↑ wychodzi wyżej po indeksie', !!sUp && sUp.selStart === mSub.raw.length, sUp);
+
+        // Całka od..do i Sigma ..
+        const mInt = M.build('całka x^(2) od 0 do 5');
+        const iFrom = mInt.raw.indexOf('0'), iTo = mInt.raw.indexOf('5');
+        const iUp = M.stepVertical(mInt, iFrom, iFrom, false, -1);
+        ok('całka: z dolnej granicy ↑ → górna granica', !!iUp && iUp.selStart >= iTo && iUp.selStart <= iTo + 1, iUp);
+        const iDn = M.stepVertical(mInt, iTo, iTo, false, 1);
+        ok('całka: z górnej granicy ↓ → dolna granica', !!iDn && iDn.selStart >= iFrom && iDn.selStart <= iFrom + 1, iDn);
+
+        const mSig = M.build('Σ(k=1..n) k^(2)');
+        const sLo = mSig.raw.indexOf('1'), sHi = mSig.raw.indexOf('n');
+        const sigUp = M.stepVertical(mSig, sLo, sLo, false, -1);
+        ok('Σ: z dolnego k=1 ↑ → górne n', !!sigUp && sigUp.selStart >= sHi && sigUp.selStart <= sHi + 1, sigUp);
+        const sigDn = M.stepVertical(mSig, sHi, sHi, false, 1);
+        ok('Σ: z górnego n ↓ → dolne 1', !!sigDn && sigDn.selStart >= sLo && sigDn.selStart <= sLo + 1, sigDn);
+
+        // Wiersze klamry (row ↔ row)
+        const mRows = M.build('x+y=5; 2x-y=1');
+        const rDown = M.stepVertical(mRows, 2, 2, false, 1);
+        ok('układ równań: z 1. wiersza ↓ → 2. wiersz', !!rDown && rDown.selStart >= 7, rDown);
+        const rUp = rDown && M.stepVertical(mRows, rDown.selStart, rDown.selEnd, rDown.exit, -1);
+        ok('układ równań: z 2. wiersza ↑ → 1. wiersz', !!rUp && rUp.selStart <= 5, rUp);
+        ok('układ równań: z 1. wiersza ↑ → null', M.stepVertical(mRows, 2, 2, false, -1) === null);
+        ok('układ równań: z 2. wiersza ↓ → null', M.stepVertical(mRows, 9, 9, false, 1) === null);
+    }
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-model: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

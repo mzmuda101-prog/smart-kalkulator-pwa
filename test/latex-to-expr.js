@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const S = require(path.join(root, 'js', 'math-steps.js'));
 const C = require(path.join(root, 'js', 'math-calculus.js'))._core;
 require(path.join(root, 'js', 'math-limits.js'));
-const { latexToExpr, rootLost, isFormulaPart, sameRead } = require(path.join(root, 'js', 'latex-to-expr.js'));
+const { latexToExpr, rootLost, isFormulaPart, sameRead, clipboardToExpr } = require(path.join(root, 'js', 'latex-to-expr.js'));
 const ZESTAW = require('./limits-zestaw.json');
 const OCR = require('./fixtures/formula-ocr-outputs.json');
 
@@ -327,5 +327,39 @@ for (const l of ['( a )', 'a )', '8 .', '1', '\\ \\mathbf { o } ,', '\\mathrm { 
 // głosowanie dwóch modeli: ten sam zapis mimo nawiasów/spacji; inne liczby nigdy (pomiar B2: sameMath brał je za równe)
 for (const [x, y] of [['(n(n+1))/2+1', '((n(n+1))/2+1)'], ['10((10x-20)/2-(10x+10)/5)=30', '10((10x-20)/2-((10x+10))/5)=30'], ['2 * x + 1', '2x+1'], ['lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ (2n+1)/(6n+5)']]) ok('sameRead: ' + x, sameRead(x, y));
 for (const [x, y] of [['4/125=0.19', '24/125=0.19'], ['21/39<24/39', '20/39<24/39'], ['(a+b)(c)', 'a+b(c)'], ['(x+1)(x-1)', 'x+1)(x-1'], ['x', '']]) ok('nie sameRead: ' + x + ' | ' + y, !sameRead(x, y));
+
+// Paczka A: inteligentne wklejanie ze schowka (clipboardToExpr: LaTeX, MathML, ChatGPT $…$, ** , całki, pochodne, cases)
+ok('clipboardToExpr istnieje', typeof clipboardToExpr === 'function');
+if (typeof clipboardToExpr === 'function') {
+    for (const [clip, want] of [
+        ['$$\\frac{a+b}{2}$$', '(a+b)/2'],
+        ['$x^{2}+3x-1$', 'x^2+3x-1'],
+        ['\\[\\sqrt{16}+\\binom{5}{2}\\]', 'sqrt(16)+C(5; 2)'],
+        ['\\(\\lim_{x\\to 0}\\frac{\\sin x}{x}\\)', 'lim x→0 (sin x)/x'],
+        ['\\int x^{2} \\, dx', 'całka x^2 dx'],
+        ['\\int_{0}^{3} x^{2} \\, dx', 'całka x^2 od 0 do 3'],
+        ['\\frac{d}{dx}(x^{3}+2x)', 'pochodna (x^3+2x)'],
+        ['\\frac{d}{dt} t^{3}', 'pochodna t^3 po t'],
+        ['\\frac{d^{2}}{dx^{2}} x^{4}', 'pochodna druga x^4'],
+        ['\\begin{cases} x+y=5 \\\\ x-y=1 \\end{cases}', 'x+y=5; x-y=1'],
+        ['\\begin{cases} x^{2} & \\text{dla } x < 1 \\\\ 2x-1 & x \\ge 1 \\end{cases}', 'x^2 dla x<1; 2x-1 dla x≥1'],
+        ['\\begin{aligned} x+y &= 5 \\\\ 2x-y &= 1 \\end{aligned}', 'x+y=5; 2x-y=1'],
+        ['x \\neq 5', 'x≠5'],
+        ['2\\cdot\\arctan(1)', '2*arctan(1)'],
+        ['2**10 + x**2', '2^10 + x^2'],
+        ['<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac></math>', '(a+b)/2'],
+        ['<math><msup><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></msup></math>', '(x+1)^2'],
+        ['<math><msqrt><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn></msqrt></math>', 'sqrt(x^2+1)'],
+        ['<math><semantics><mfrac><mn>1</mn><mn>2</mn></mfrac><annotation encoding="application/x-tex">\\frac{1}{2}+\\pi</annotation></semantics></math>', '1/2+pi'],
+    ]) {
+        const got = clipboardToExpr(clip);
+        ok('wklej: ' + clip.slice(0, 40) + ' → ' + want, got === want, got);
+    }
+    // Zwykły tekst, dolary, ścieżki i kod wracają jako null (wkleja się surowy tekst bez ingerencji)
+    for (const plain of ['$100', '$50 + $20', '2 + 2', '100 km/h', 'brutto 5000', 'C:\\Users\\new\\test.txt', 'const y = x ** 2;', 'Na + Cl2 -> NaCl']) {
+        ok('nie ruszaj zwykłego tekstu przy wklejaniu: ' + plain, clipboardToExpr(plain) === null, clipboardToExpr(plain));
+    }
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

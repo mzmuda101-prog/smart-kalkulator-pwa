@@ -121,9 +121,12 @@ try {
   load('js/money-decimal.js');
   load('js/math-fns.js'); // [EN] nazwy funkcji dla wszystkich silników — parytet z index.html
   load('js/numeric-eval.js');
+  load('js/graph-engine.js');
+  load('js/latex-to-expr.js');
   load('js/data-tables.js');
   load('js/format-pl.js');
   load('js/pl-fold.js');
+  ['js/chem-elements.js', 'js/chem-parse.js', 'js/chem-balance.js', 'js/chem-ox.js'].forEach(load); // reakcje i masa molowa (MATM0_CHEM) — parytet z index.html
   load('js/smart-parser.js'); // podsilniki czasu+dat (MATM0_PARSER) — app.js wiąże się z nimi
   load('js/color-calc.js'); // kalkulator kolorów i kontrastu WCAG (MATM0_COLOR) — parytet z index.html
   load('js/online-live.js'); // zapytania online na żądanie z cache (MATM0_ONLINE) — parytet z index.html
@@ -133,7 +136,7 @@ try {
   load('js/math-steps.js'); // rozwiązania krok po kroku (MATM0_STEPS) — parytet z index.html
   load('js/math-calculus.js'); // pochodne i całki (MATM0_CALC) — parytet z index.html
   load('js/math-limits.js'); // granice (MATM0_LIMITS) — parytet z index.html
-  ['js/solution-model.js', 'js/solve-tree.js', 'js/solve-methods.js', 'js/solve-factor.js', 'js/methods-limits.js'].forEach(load); // nowy silnik: granice, których stary nie liczy — parytet z index.html
+  ['js/solution-model.js', 'js/solve-tree.js', 'js/solve-methods.js', 'js/solve-factor.js', 'js/methods-limits.js', 'js/chem-steps.js'].forEach(load); // nowy silnik: granice, których stary nie liczy — parytet z index.html
   load('js/hint-rules.js');
   load('js/notepad-format.js');
   load('js/notepad-engine.js');

@@ -27,6 +27,10 @@
         return (typeof window !== 'undefined' && window.MATM0_COLOR) ||
             (typeof self !== 'undefined' && self.MATM0_COLOR) || null;
     }
+    function _chem() { // [EN] lazy — js/chem-parse.js + chem-balance.js (etap chemii K1); brak = bez chemii, nic się nie psuje
+        var G = typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : null;
+        return G && G.MATM0_CHEM && G.MATM0_CHEM_BALANCE ? { P: G.MATM0_CHEM, B: G.MATM0_CHEM_BALANCE, OX: G.MATM0_CHEM_OX || null } : null;
+    }
     function _qty() { // [EN] lazy — smart-quantity loads after smart-parser in index.html
         return (typeof window !== 'undefined' && window.MATM0_QTY) ||
             (typeof self !== 'undefined' && self.MATM0_QTY) || null;
@@ -1314,44 +1318,24 @@
         for (var i = 0; i < _PHYS_CONST.length; i++) s = s.replace(_PHYS_CONST[i][0], _PHYS_CONST[i][1]);
         return s;
     }
-    var _ATOMIC = { H: 1.008, He: 4.0026, Li: 6.94, Be: 9.0122, B: 10.81, C: 12.011, N: 14.007, O: 15.999,
-        F: 18.998, Ne: 20.180, Na: 22.990, Mg: 24.305, Al: 26.982, Si: 28.085, P: 30.974, S: 32.06, Cl: 35.45,
-        Ar: 39.95, K: 39.098, Ca: 40.078, Sc: 44.956, Ti: 47.867, V: 50.942, Cr: 51.996, Mn: 54.938,
-        Fe: 55.845, Co: 58.933, Ni: 58.693, Cu: 63.546, Zn: 65.38, Ga: 69.723, Ge: 72.630, As: 74.922,
-        Se: 78.971, Br: 79.904, Kr: 83.798, Rb: 85.468, Sr: 87.62, Y: 88.906, Zr: 91.224, Nb: 92.906,
-        Mo: 95.95, Pd: 106.42, Ag: 107.87, Cd: 112.41, Sn: 118.71, Sb: 121.76, I: 126.90, Xe: 131.29,
-        Cs: 132.91, Ba: 137.33, W: 183.84, Pt: 195.08, Au: 196.97, Hg: 200.59, Pb: 207.2, Bi: 208.98, U: 238.03 };
-    function _molarMass(f) { // [EN] wzór z nawiasami: Ca(OH)2, C6H12O6; null gdy nieznany pierwiastek
-        var i = 0;
-        function group() {
-            var sum = 0;
-            while (i < f.length && f[i] !== ')') {
-                var part;
-                if (f[i] === '(') { i++; part = group(); if (part == null || f[i] !== ')') return null; i++; }
-                else {
-                    var el = f.slice(i).match(/^[A-Z][a-z]?/);
-                    if (!el || _ATOMIC[el[0]] == null) return null;
-                    part = _ATOMIC[el[0]]; i += el[0].length;
-                }
-                var n = f.slice(i).match(/^\d+/);
-                if (n) { part *= +n[0]; i += n[0].length; }
-                sum += part;
-            }
-            return sum;
-        }
-        var r = group();
-        return r != null && i === f.length && r > 0 ? r : null;
-    }
     var _NOTE_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11, h: 11 };
     var _NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
     function _paceSec(mm, ss) { return (+mm) * 60 + (+ss); }
     function _fmtPace(sec) { sec = Math.round(sec); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60); }
+    /* [PL] REAKCJE (etap chemii K1): wynik i komunikaty buduje js/chem-balance.js (evaluate), kroki js/chem-steps.js. */
+    function evalChemistry(raw) {
+        var ch = _chem();
+        if (!ch) return null;
+        var ox = ch.OX ? ch.OX.evaluate(String(raw || '')) : null; // [EN] „stopnie utlenienia K2Cr2O7” (K2a, js/chem-ox.js)
+        return ox || ch.B.evaluate(String(raw || ''));
+    }
     function evalScience(raw) {
         var t = String(raw || '').trim().replace(/\s+/g, ' ');
         var s = _plFold(t), m, v;
         // ── masa molowa: „masa molowa C6H12O6”, „molar mass of H2O” (wzór czytany z wielkością liter)
-        if ((m = t.match(/^(?:masa\s+molowa|molar\s+mass)(?:\s+(?:of|z|dla))?\s+([A-Za-z0-9()]+)$/i))) {
-            v = _molarMass(m[1]);
+        if ((m = t.match(/^(?:masa\s+molowa|molar\s+mass)(?:\s+(?:of|z|dla))?\s+(\S+)$/i))) {
+            var ch = _chem(), sp = ch ? ch.P.parseSpecies(m[1]) : null; // [EN] hydraty (CuSO4·5H2O), jony, nawiasy [] — tabela CIAAW
+            v = sp ? ch.P.molarMass(sp) : null;
             if (v != null) {
                 v = parseFloat(v.toFixed(3));
                 return { value: v, unit: 'g/mol', kind: 'number', exact: false, text: _formatLocaleNumber(v, 3) + ' g/mol' };
@@ -2548,6 +2532,8 @@
         var firstUnitWins = !!opts.firstUnitWins;
         var tolerated = _tolerateInput(raw);
         if (!tolerated) return _dbgFail(opts, 'empty_input');
+        var chemRes = evalChemistry(raw); // [EN] przed matematyką: „H2 + O2 = H2O” to reakcja, nie równanie z literami
+        if (chemRes) return chemRes;
         // Agregaty („suma z 100 200 300”) to LISTY liczb — tam spacja rozdziela pozycje.
         var original = _expandPhysConstants(_expandBaseLiterals(_normalizeCompactMultiplier(_joinThousandGroups(tolerated))));
         // liczba mieszana: „3 1/2” = 3,5, „2 1/4 kg” = 2,25 kg (było 31/2 = 15,5 po zjedzeniu spacji)

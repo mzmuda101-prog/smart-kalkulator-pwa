@@ -39,7 +39,14 @@
     const plain = (s) => String(s).replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g, '').replace(/^↳\d+ /gm, '');
     const isTree = (/** @type {any} */ w) => !!w && typeof w === 'object' && 'drzewo' in w;
     /** tekst wyrażenia z modelu (czytnik, tekst zastępczy) @param {any} w */
-    const wyrText = (w) => isTree(w) ? g.MATM0_TREE.treeText(w.drzewo) : plain(w.zapis);
+    const isCe = (/** @type {any} */ w) => !!w && typeof w === 'object' && 'ce' in w;
+    const wyrText = (w) => isTree(w) ? g.MATM0_TREE.treeText(w.drzewo) : isCe(w) ? w.tekst : plain(w.zapis);
+    /**
+     * reakcja: mhchem (\ce{}) albo gotowy LaTeX (latex: true — stopnie utlenienia nad symbolami, js/chem-ox.js);
+     * fragment ⟦…⟧ w kolorze reguły, do stuknięcia jak ⟦…⟧ starych kroków @param {{ce: string, latex?: boolean}} w @param {string} fid
+     */
+    const ceParts = (w, fid) => w.latex ? [w.ce.replace(/⟦([^⟧]*)⟧/g, (_m, x) => (fid ? '\\htmlData{formula=' + fid + '}{' + x + '}' : x))]
+        : ['\\ce{' + w.ce.replace(/⟦([^⟧]*)⟧/g, (_m, x) => (fid ? '$\\htmlData{formula=' + fid + '}{' + x + '}$' : '$' + x + '$')) + '}'];
     /** kawałki LaTeX kroku natywnego: sam stan po kroku; podsumowanie (stwierdzenie z przed) jako „przed = po” @param {any} k @param {string} fid */
     function treeParts(k, fid) {
         const X = g.MATM0_TEX, o = { gdzie: k.zmiana && k.zmiana.gdzie, regułaGdzie: k.regułaGdzie, fid };
@@ -61,6 +68,14 @@
                 else tex.textContent = part.replace(/\\[a-z]+|[{}]/gi, ' '); // shortcut: offline bez biblioteki — surowy zapis, rzadki przypadek
                 host.appendChild(tex);
                 return;
+            }
+            // [EN] przecinek/kropka tuż po wzorze nie przeskakuje sama do nowej linii („= −2” / „, więc”)
+            const glue = i ? /^[.,;:!?)”…]+/.exec(part) : null, prev = host.lastChild;
+            if (glue && prev && /** @type {Element} */ (prev).classList && /** @type {Element} */ (prev).classList.contains('steps-tex')) {
+                const nw = el('span', 'steps-nowrap');
+                host.replaceChild(nw, prev);
+                nw.append(prev, glue[0]);
+                part = part.slice(glue[0].length);
             }
             let last = 0;
             for (const m of part.matchAll(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g)) {
@@ -274,7 +289,7 @@
             if (ch) root.appendChild(ch);
             if (sp.ściąga.length) {
                 const r = el('section', 'steps-card steps-recipe');
-                r.appendChild(el('p', 'steps-card-lbl', 'Instrukcja: ' + sp.nazwa.toLowerCase()));
+                r.appendChild(el('p', 'steps-card-lbl', 'Wskazówka: ' + sp.nazwa.toLowerCase()));
                 const ol = el('ol');
                 sp.ściąga.forEach((/** @type {string} */ t) => { const li = el('li'); texts.push({ host: li, text: t }); ol.appendChild(li); });
                 r.appendChild(ol);
@@ -422,12 +437,12 @@
             texts.push({ host: co, text: k.co });
             head.appendChild(co);
             li.appendChild(head);
-            const tree = isTree(k.po);
+            const tree = isTree(k.po), ce = isCe(k.po);
             const zapis = 'zapis' in k.po ? k.po.zapis : '';
             const fid = k.reguła && formulas[k.reguła] ? k.reguła : '';
-            const marked = tree ? !!(fid && k.regułaGdzie) : zapis.indexOf('⟦') >= 0;
-            const text = tree ? k.stwierdzenie && isTree(k.przed) && k.relacja === '=' ? wyrText(k.przed) + ' = ' + wyrText(k.po) : (k.relacja === '→' ? '→ ' : '') + wyrText(k.po) : plain(zapis);
-            const hasFrom = tree ? isTree(k.przed) && !k.stwierdzenie : !!(k.przed && 'zapis' in k.przed);
+            const marked = tree ? !!(fid && k.regułaGdzie) : ce ? k.po.ce.indexOf('⟦') >= 0 : zapis.indexOf('⟦') >= 0;
+            const text = tree ? k.stwierdzenie && isTree(k.przed) && k.relacja === '=' ? wyrText(k.przed) + ' = ' + wyrText(k.po) : (k.relacja === '→' ? '→ ' : '') + wyrText(k.po) : ce ? k.po.tekst : plain(zapis);
+            const hasFrom = tree ? isTree(k.przed) && !k.stwierdzenie : ce ? isCe(k.przed) && !k.stwierdzenie : !!(k.przed && 'zapis' in k.przed);
             if (d.here) li.dataset.formulaHere = d.here;
             const math = el('div', 'steps-math');
             if (d.linkColor) math.dataset.linkColor = d.linkColor; // ciągłość koloru z poprzedniego kroku (js/step-focus.js)
@@ -437,7 +452,7 @@
                 const from = el('span', 'steps-from', wyrText(k.przed));
                 from.setAttribute('aria-hidden', 'true');
                 math.appendChild(from);
-                toDraw.push({ ink: from, parts: () => isTree(k.przed) ? [g.MATM0_TEX.treeToLatex(k.przed.drzewo)] : g.MATM0_TEX.stepToLatex(k.przed.zapis, ''), li });
+                toDraw.push({ ink: from, parts: () => isTree(k.przed) ? [g.MATM0_TEX.treeToLatex(k.przed.drzewo)] : isCe(k.przed) ? ceParts(k.przed, '') : g.MATM0_TEX.stepToLatex(k.przed.zapis, ''), li });
             }
             const ink = el('span', 'steps-ink', text);
             ink.setAttribute('aria-hidden', 'true');
@@ -463,7 +478,7 @@
                 math.appendChild(ab);
             }
             li.appendChild(math);
-            toDraw.push({ ink, parts: () => tree ? treeParts(k, fid) : g.MATM0_TEX.stepToLatex(zapis, fid), li });
+            toDraw.push({ ink, parts: () => tree ? treeParts(k, fid) : ce ? ceParts(k.po, fid) : g.MATM0_TEX.stepToLatex(zapis, fid), li });
             [].concat(k.horner || d.horner || []).forEach((/** @type {any} */ h) => { // równania: jeden obiekt; granice: licznik i mianownik
                 if (h.name) {
                     const hn = el('p', 'steps-horner-name', h.name.charAt(0).toUpperCase() + h.name.slice(1));

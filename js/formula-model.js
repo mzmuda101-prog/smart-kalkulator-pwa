@@ -783,7 +783,90 @@
         return best;
     }
 
-    const API = { build, step, activeScope, nearestStop };
+    /** Nawigacja pionowa ↑ (-1) / ↓ (+1) wewnątrz pięter 2D (ułamki, potęgi/indeksy, granice całki/Σ, wiersze klamry).
+     * Zwraca null, gdy brak nadrzędnej struktury w tym kierunku (root → historia obliczeń).
+     * @param {FormulaModel} model @param {number} selStart @param {number} selEnd @param {boolean} isExit @param {-1 | 1} dir
+     * @returns {{ selStart: number, selEnd: number, exit: boolean, scopeId: number, stop: Stop } | null} */
+    function stepVertical(model, selStart, selEnd, isExit, dir) {
+        if (!model || !model.stops.length) return null;
+        const stops = model.stops, scopes = model.scopes, len = model.raw.length;
+        const s = Math.max(0, Math.min(selStart, len));
+        const e = Math.max(s, Math.min(selEnd, len));
+
+        /** @type {Stop | null} */ let curStop = null;
+        if (s !== e) {
+            curStop = stops.find((st) => st.slot && st.pos === s && st.end === e) || null;
+        } else {
+            curStop = stops.find((st) => !st.slot && st.pos === s && !!st.exit === !!isExit) ||
+                stops.find((st) => st.slot && (s === st.pos || s === st.end)) || null;
+        }
+        let scId = curStop ? curStop.scopeId : -1;
+        if (scId < 0) {
+            let best = null;
+            for (const sc of scopes) {
+                if (sc.kind === 'root') continue;
+                if (s >= sc.inStart && s <= sc.inEnd && (!best || (sc.inEnd - sc.inStart) < (best.inEnd - best.inStart))) best = sc;
+            }
+            scId = best ? best.id : 0;
+        }
+
+        const xPos = (s + e) / 2;
+        /** @param {Scope} src @param {Scope} dst */
+        const pickInScope = (src, dst) => {
+            if (model.raw.slice(dst.inStart, dst.inEnd).trim() === SLOT) {
+                const slotSt = stops.find((st) => st.slot && st.pos >= dst.inStart && st.end <= dst.inEnd);
+                if (slotSt) return { selStart: slotSt.pos, selEnd: slotSt.end, exit: false, scopeId: slotSt.scopeId, stop: slotSt };
+            }
+            const rel = Math.max(0, Math.min(1, (xPos - src.inStart) / Math.max(1, src.inEnd - src.inStart)));
+            const want = dst.inStart + rel * (dst.inEnd - dst.inStart);
+            let best = null, bestScore = Infinity;
+            for (const st of stops) {
+                if (st.pos < dst.inStart || st.end > dst.inEnd) continue;
+                if (!st.slot && st.exit && st.pos === dst.outEnd && dst.bare && dst.id !== st.scopeId) continue;
+                const d = Math.abs(((st.pos + st.end) / 2) - want) * 4 + (st.scopeId === dst.id ? 0 : 1) + (st.slot ? -0.5 : 0);
+                if (d < bestScore) { bestScore = d; best = st; }
+            }
+            return best ? { selStart: best.pos, selEnd: best.end, exit: !!best.exit, scopeId: best.scopeId, stop: best } : null;
+        };
+
+        while (scId >= 0) {
+            const sc = scopes[scId];
+            if (!sc || sc.kind === 'root') break;
+            const sibs = scopes.filter((x) => x.parentId === sc.parentId);
+            /** @type {Scope | null} */ let target = null;
+            if (sc.kind === 'numer' && dir > 0) {
+                target = sibs.find((x) => x.kind === 'denom' && x.id > sc.id && x.inStart >= sc.inEnd) || null;
+            } else if (sc.kind === 'denom' && dir < 0) {
+                for (let i = sibs.length - 1; i >= 0; i--) {
+                    if (sibs[i].kind === 'numer' && sibs[i].id < sc.id && sibs[i].inEnd <= sc.inStart) { target = sibs[i]; break; }
+                }
+            } else if (sc.kind === 'lo' && dir < 0) {
+                target = sibs.find((x) => x.kind === 'hi') || null;
+            } else if (sc.kind === 'hi' && dir > 0) {
+                target = sibs.find((x) => x.kind === 'lo') || null;
+            } else if (sc.kind === 'from' && dir < 0) {
+                target = sibs.find((x) => x.kind === 'to') || null;
+            } else if (sc.kind === 'to' && dir > 0) {
+                target = sibs.find((x) => x.kind === 'from') || null;
+            } else if (sc.kind === 'row') {
+                const rows = sibs.filter((x) => x.kind === 'row');
+                const ri = rows.indexOf(sc);
+                if (ri >= 0 && ri + dir >= 0 && ri + dir < rows.length) target = rows[ri + dir];
+            } else if ((sc.kind === 'sup' && dir > 0) || (sc.kind === 'sub' && dir < 0)) {
+                const st = stops.find((x) => x.pos === sc.outEnd && x.scopeId === sc.parentId) ||
+                    stops.find((x) => x.pos === sc.outEnd) || null;
+                if (st) return { selStart: st.pos, selEnd: st.end, exit: !!st.exit, scopeId: st.scopeId, stop: st };
+            }
+            if (target) {
+                const hit = pickInScope(sc, target);
+                if (hit) return hit;
+            }
+            scId = sc.parentId;
+        }
+        return null;
+    }
+
+    const API = { build, step, stepVertical, activeScope, nearestStop };
     g.MATM0_FMODEL = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

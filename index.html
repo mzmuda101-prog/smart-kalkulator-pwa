@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.09.06"></script>
+    <script src="js/theme-init.js?v=v1.09.26"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.09.06" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.09.06" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.09.26" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.09.26" data-phase="head"></script>
 </head>
 
 <body>
@@ -190,7 +190,7 @@
                              dalszą rotację przejmuje startPlaceholderExamples() w app.js. -->
                         <span class="calc-ph" id="calcPh" aria-hidden="true"><span>np. 100 zł + 23% vat</span></span>
                         <!-- Ekranik „Kartka” (A1): rysunek wzoru w miejscu pola — jeden zapis; pole pod spodem zostaje źródłem prawdy (aria-hidden). -->
-                        <div class="calc-formula" id="calcFormula" aria-hidden="true" hidden><span class="calc-formula-ink"></span></div>
+                        <div class="calc-formula h-fade" id="calcFormula" data-no-fade aria-hidden="true" hidden><span class="calc-formula-ink"></span></div>
                         <div class="autocomplete-dropdown calc-ac-dropdown" id="calcExprAC" role="listbox" aria-label="Podpowiedzi wyrażenia"></div>
                     </div>
                     <div class="calc-live-hint" id="calcLiveHint" hidden aria-live="polite"></div>
@@ -200,6 +200,7 @@
                             data-hint-touch="on" data-hint-tap data-hint-fade>≈</span>
                         <div class="calc-result" id="calcResult">0</div>
                         <div class="sr-only" id="calcResultSr" aria-live="polite" aria-atomic="true"></div>
+                        <div class="sr-only calc-formula-mathml" id="calcFormulaSr"></div>
                         <!-- Pusty ekran (< 1024 px): przykłady z kategoriami zamiast samotnego „0”. -->
                         <div class="calc-start" id="calcStart" role="group" aria-label="Przykłady na start"></div>
                         <button class="calc-copy-btn" id="calcCopyBtn" type="button" title="Kopiuj wynik (⌘ Enter)"
@@ -249,8 +250,8 @@
                         data-hint="Odczytaj wzór ze zdjęcia"><svg class="ui-icon" aria-hidden="true"><use href="#i-camera"/></svg></button>
                     <button class="calc-keys-toggle calc-keys-toggle--tools no-haptic" type="button" aria-pressed="false"><span class="calc-keys-toggle-label">Wzory</span></button>
                     <button class="calc-layout-toggle calc-layout-toggle--tools no-haptic" type="button" aria-pressed="false"></button>
-                    <button class="calc-help-btn no-haptic" id="calcHelpOpen" type="button" aria-label="Instrukcja komend kalkulatora" data-hint="Instrukcja">
-                        <svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg><span class="calc-help-label">Instrukcja</span>
+                    <button class="calc-help-btn no-haptic" id="calcHelpOpen" type="button" aria-label="Instrukcja kalkulatora" data-hint="Instrukcja">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg>
                     </button>
                 </div>
             </div>
@@ -265,10 +266,10 @@
                 <!-- Kategorie renderuje renderCalcStart() z MATM0_HINT.START_CATEGORIES (jedno źródło
                      z paskiem przykładów na telefonie). -->
                 <div class="calc-examples-chips" id="calcExamplesChips"></div>
-                <!-- [PL] Na ≥1024 rząd .calc-tools jest ukryty (Historia stoi obok), więc Instrukcja
+                <!-- [PL] Na ≥1024 rząd .calc-tools jest ukryty (Historia stoi obok), więc Ściąga
                      mieszka tutaj — sama zajmowała cały rząd i zabierała ~60 px klawiszom. -->
                 <p class="calc-examples-tip"><kbd>⌘</kbd> <kbd>↵</kbd> kopiuje wynik · kliknij wynik, aby użyć go dalej</p>
-                <button class="calc-examples-help" id="calcHelpOpenWide" type="button">Otwórz pełną instrukcję</button>
+                <button class="calc-examples-help" id="calcHelpOpenWide" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg><span>Instrukcja</span></button>
             </aside>
         </section>
 
@@ -276,7 +277,7 @@
         <section id="panel-komenda" class="panel" role="tabpanel" aria-labelledby="tab-komenda">
 
             <!-- Card 1: Command input -->
-                <details class="command-panel card" name="accordion1" id="komendaInputCard">
+                <details class="command-panel card" id="komendaInputCard" open>
                     <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span> Komenda</summary>
 
                     <div class="input-group">
@@ -288,7 +289,7 @@
                         <div class="autocomplete-wrap">
                             <textarea id="graphCommand" rows="2" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"
                                 aria-label="Komenda wykresu lub podziału"
-                                placeholder="np. x=120/4 ,, @edges   albo   f(x)=sin(x) ;; f(x)=cos(x)"></textarea>
+                                placeholder="np. f(x)=sin(x)   albo   a*sin(b*x + c)   albo   x=120/4 ,, @edges"></textarea>
                             <div class="cmd-hl" id="graphCommandHL" aria-hidden="true"></div>
                             <div class="cmd-resize-grip" id="graphCmdResize" role="slider" tabindex="0" aria-label="Zmień wysokość pola komendy" data-hint="Przeciągnij, aby powiększyć pole"></div>
                             <div class="autocomplete-dropdown" id="graphCommandAC" role="listbox"></div>
@@ -303,13 +304,15 @@
                         <button class="example-chip" data-command="x=120/4 ,, m=10/10 ,, @edges" type="button">z marginesami</button>
                         <button class="example-chip" data-command="f(x)=sin(x)" type="button">sin(x)</button>
                         <button class="example-chip" data-command="f(x)=x^2-4" type="button">x²−4</button>
+                        <button class="example-chip" data-command="a*sin(b*x + c)" type="button">suwaki a, b, c</button>
+                        <button class="example-chip" data-command="y <= x^2 - 1" type="button">nierówność</button>
                         <button class="example-chip" data-command="f(x)=sin(x) ;; f(x)=cos(x)" type="button">2 wykresy (;;)</button>
-                        <button class="example-chip" data-command="siatka=400x300 ,, co=200x150 ,, label=słup" type="button">siatka</button>
+                        <button class="example-chip" data-command="siatka=400x300 ,, co=200x150 ,, opis=słup" type="button">siatka</button>
                     </div>
 
                     <div class="komenda-actions">
                         <button class="btn btn-primary" id="graphDrawBtn" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> Uruchom</button>
-                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
+                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button" aria-label="Instrukcja komendy i wykresów"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
                     </div>
 
                     
@@ -339,11 +342,12 @@
                     </div>
                 </div>
                 <div class="input-row">
-                    <label>Krok siatki</label>
                     <div class="input-group">
-                        <span>X:</span>
+                        <label for="graphXStep">Krok siatki X</label>
                         <input type="number" id="graphXStep" step="any" min="0.0001" placeholder="auto" class="input no-haptic" inputmode="decimal" aria-label="Krok siatki osi X">
-                        <span>Y:</span>
+                    </div>
+                    <div class="input-group">
+                        <label for="graphYStep">Krok siatki Y</label>
                         <input type="number" id="graphYStep" step="any" min="0.0001" placeholder="auto" class="input no-haptic" inputmode="decimal" aria-label="Krok siatki osi Y">
                     </div>
                 </div>
@@ -354,18 +358,21 @@
                 <div class="card-header">
                     <span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-palette"/></svg></span> Wizualizacja
                     <span class="zoom-controls">
-                        <button class="zoom-btn no-haptic" id="graphZoomOutBtn" type="button" aria-label="Pomniejsz">−</button>
+                        <button class="zoom-btn no-haptic" id="graphZoomOutBtn" type="button" aria-label="Pomniejsz" data-hint="Pomniejsz">−</button>
                         <span class="zoom-label" id="graphZoomLabel">100%</span>
-                        <button class="zoom-btn no-haptic" id="graphZoomInBtn" type="button" aria-label="Powiększ">+</button>
-                        <button class="zoom-btn no-haptic zoom-reset" id="graphZoomResetBtn" type="button" aria-label="Dopasuj widok" title="Dopasuj widok do treści">↺</button>
-                        <button class="zoom-btn no-haptic" id="graphGridBtn" type="button" aria-label="Siatka wł/wył" title="Siatka wł/wył" aria-pressed="true">▦</button>
-                        <button class="zoom-btn no-haptic" id="graphExportBtn" type="button" aria-label="Zapisz jako PNG" title="Zapisz jako PNG">⬇</button>
-                        <button class="zoom-btn no-haptic canvas-fs-btn" id="graphFsBtn" type="button" aria-label="Pełny ekran">⛶</button>
+                        <button class="zoom-btn no-haptic" id="graphZoomInBtn" type="button" aria-label="Powiększ" data-hint="Powiększ">+</button>
+                        <button class="zoom-btn no-haptic zoom-reset" id="graphZoomResetBtn" type="button" aria-label="Dopasuj widok" data-hint="Dopasuj widok (2× reset do −10..10)">↺</button>
+                        <button class="zoom-btn no-haptic" id="graphGridBtn" type="button" aria-label="Siatka wł/wył" data-hint="Pokaż / ukryj siatkę" aria-pressed="true">▦</button>
+                        <button class="zoom-btn no-haptic" id="graphPiBtn" type="button" aria-label="Siatka co pi" data-hint="Siatka trygonometryczna (π/2)" aria-pressed="false">π</button>
+                        <button class="zoom-btn no-haptic" id="graphExportBtn" type="button" aria-label="Eksportuj wykres (PNG / SVG / Udostępnij)" data-hint="Eksportuj PNG / SVG / Udostępnij" aria-haspopup="true" aria-expanded="false">⬇</button>
+                        <button class="zoom-btn no-haptic canvas-fs-btn" id="graphFsBtn" type="button" aria-label="Pełny ekran" data-hint="Pełny ekran">⛶</button>
                     </span>
                 </div>
+                <div class="graph-sliders" id="graphSliders" hidden aria-label="Suwaki parametrów"></div>
                 <div class="graph-legend" id="graphLegend" hidden></div>
                 <div class="canvas-container" id="graphContainer">
-                    <button class="zoom-btn no-haptic fs-exit-btn" id="graphFsExitBtn" type="button" aria-label="Wyjdź z pełnego ekranu">✕</button>
+                    <button class="zoom-btn no-haptic fs-exit-btn" id="graphFsExitBtn" type="button" aria-label="Wyjdź z pełnego ekranu" data-hint="Wyjdź z pełnego ekranu">✕</button>
+                    <div class="graph-trace-pill" id="graphTracePill" hidden aria-live="polite"></div>
                     <div class="canvas-wrapper" id="graphCanvasWrapper">
                         <canvas id="graphCanvas" width="900" height="520" aria-label="Wizualizacja" role="img"></canvas>
                     </div>
@@ -1139,7 +1146,7 @@
     <aside class="command-help-drawer" id="commandHelpDrawer" role="dialog" aria-modal="true" aria-hidden="true" inert aria-labelledby="commandHelpTitle">
         <div class="drawer-handle" aria-hidden="true"></div>
         <div class="history-header">
-            <h3 id="commandHelpTitle">Instrukcja komend</h3>
+            <h3 id="commandHelpTitle">Instrukcja</h3>
             <button class="history-close-btn" id="commandHelpClose" type="button" aria-label="Zamknij instrukcję">×</button>
         </div>
         <div class="command-help-content">
@@ -1157,10 +1164,10 @@
 
             </div>
             <div class="help-section" data-help="calculator">
-                <p class="help-lang-note">Ładowanie instrukcji z <code>command-definitions.js</code>…</p>
+                <p class="help-lang-note">Ładowanie instrukcji…</p>
             </div>
             <div class="help-section" data-help="notepad">
-                <p class="help-lang-note">Notatnik obliczeniowy — każda linia liczy się osobno. Klik w przykład wstawia linię w aktywnej notatce. Pełna instrukcja: <strong>⋯</strong> → <strong>Instrukcja notatnika</strong>.</p>
+                <p class="help-lang-note">Notatnik obliczeniowy — każda linia liczy się osobno. Klik w przykład wstawia linię w aktywnej notatce.</p>
                 <section>
                     <h4>Legenda</h4>
                     <p><code>a × b</code> — działanie (etykieta przed <code>:</code> jest pomijana). <code>@nazwa</code> — zmienna. <code>@razem</code> — wynik ostatniej sumy.</p>
@@ -1170,8 +1177,8 @@
                     <p>Każda linia = osobne działanie; wynik na końcu wiersza. <strong>Dotknij wynik</strong> — dymek z rozpisanym równaniem (np. <code>razem</code> → <code>a + b</code>).</p>
                     <p class="help-command" role="button" tabindex="0" data-command="Nocleg: {nocleg} * {cena}"><span class="help-pair"><code>Etykieta: a × b</code></span> etykieta przed <code>:</code> pomijana w liczeniu</p>
                     <p class="help-command" role="button" tabindex="0" data-command="Wyjazd w góry"><span class="help-pair"><code>Nagłówek tekstowy</code></span> linia bez działania = czysty tekst (nagłówek)</p>
-                    <p><strong>Wiele notatek:</strong> <strong>+</strong> nowa · ikona listy (tytuł = pierwsza linia) · w liście <strong>przesuń notatkę w lewo</strong> (myszą: przeciągnij) → <strong>Usuń</strong> · <strong>⋯</strong> = same wyniki, przykład, instrukcja, eksport, udostępnij. <strong>{ }</strong> — zmienne tej notatki (dotknij, by wstawić).</p>
-                    <p><strong>Łącznie</strong> pod notatką — suma wszystkich pozycji (gdy mają tę samą jednostkę); dotknij, by zobaczyć sumy sekcji.</p>
+                    <p><strong>Wiele notatek:</strong> <strong>+</strong> nowa · ikona listy (tytuł = pierwsza linia) · w liście <strong>przesuń notatkę w lewo</strong> (myszą: przeciągnij) → <strong>Usuń</strong> · <strong>⋯</strong> = same wyniki, duplikuj notatkę, przykład, instrukcja, kopia/eksport bieżącej lub wszystkich notatek, udostępnij. <strong>{ }</strong> — zmienne tej notatki (dotknij, by wstawić).</p>
+                    <p><strong>Łącznie</strong> pod notatką — suma wszystkich pozycji (gdy mają tę samą jednostkę); dotknij, by zobaczyć sumy sekcji. Zmienna <code>łącznie</code> jest też dostępna w panelu <strong>{ }</strong>.</p>
                 </section>
                 <section>
                     <h4>Zwykłe zdania (smart)</h4>
@@ -1228,10 +1235,10 @@
                 </section>
             </div>
             <div class="help-section" data-help="engineering">
-                <p class="help-lang-note">Ładowanie instrukcji z <code>command-definitions.js</code>…</p>
+                <p class="help-lang-note">Ładowanie instrukcji…</p>
             </div>
             <div class="help-section" data-help="graph">
-                <p class="help-lang-note">Ładowanie instrukcji z <code>command-definitions.js</code>…</p>
+                <p class="help-lang-note">Ładowanie instrukcji…</p>
             </div>
         </div>
     </aside>
@@ -1253,7 +1260,7 @@
             <input type="text" id="npTitleInput" class="np-title-input" hidden maxlength="80" aria-label="Edytuj tytuł notatki" autocomplete="off">
             <button class="np-head-btn" id="npVarsBtn" type="button" aria-label="Zmienne w notatce" title="Zmienne" aria-expanded="false" aria-controls="npVarsPanel" hidden><svg class="ui-icon" aria-hidden="true"><use href="#i-braces"/></svg></button>
             <button class="np-head-btn" id="npNewBtn" type="button" aria-label="Nowa notatka" title="Nowa notatka"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-            <button class="np-head-btn" id="npExportBtn" type="button" aria-label="Więcej: widok, przykład, instrukcja, eksport" title="Więcej" aria-haspopup="true" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+            <button class="np-head-btn" id="npExportBtn" type="button" aria-label="Więcej: widok, duplikuj, przykład, instrukcja, eksport" title="Więcej" aria-haspopup="true" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-more"/></svg></button>
             <button class="settings-close" id="notepadClose" type="button" aria-label="Zamknij"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
             <div class="np-export-menu" id="npExportMenu" role="menu" hidden>
                 <button type="button" role="menuitemcheckbox" id="npFoldBtn" aria-checked="false">Same wyniki (zwiń działania)</button>
@@ -1296,7 +1303,7 @@
             </div>
             <aside class="np-list-panel" id="npListPanel" aria-hidden="true" aria-label="Twoje notatki">
                 <div class="np-list-toolbar">
-                    <button type="button" class="np-help-btn" id="npHelpOpen" aria-label="Instrukcja notatnika"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
+                    <button type="button" class="np-help-btn" id="npHelpOpen" aria-label="Instrukcja notatnika"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg><span>Instrukcja</span></button>
                 </div>
                 <div class="np-list-head">Nowa z szablonu</div>
                 <div class="np-template-list" id="npTemplateList" role="list"></div>
@@ -1543,54 +1550,61 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.09.06" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.09.06"></script>
-    <script defer src="js/cursor-hint.js?v=v1.09.06"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.09.06"></script>
-    <script defer src="js/nf-engine.js?v=v1.09.06"></script>
-    <script defer src="js/nf-bridge.js?v=v1.09.06"></script>
-    <script defer src="js/text-flow.js?v=v1.09.06"></script>
-    <script defer src="js/formula-flow.js?v=v1.09.06"></script>
-    <script defer src="js/money-decimal.js?v=v1.09.06"></script>
-    <script defer src="js/math-fns.js?v=v1.09.06"></script>
-    <script defer src="js/numeric-eval.js?v=v1.09.06"></script>
-    <script defer src="js/data-tables.js?v=v1.09.06"></script>
-    <script defer src="js/format-pl.js?v=v1.09.06"></script>
-    <script defer src="js/pl-fold.js?v=v1.09.06"></script>
-    <script defer src="js/smart-parser.js?v=v1.09.06"></script>
-    <script defer src="js/color-calc.js?v=v1.09.06"></script>
-    <script defer src="js/online-live.js?v=v1.09.06"></script>
-    <script defer src="js/smart-quantity.js?v=v1.09.06"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.09.06"></script>
-    <script defer src="js/synonyms.js?v=v1.09.06"></script>
-    <script defer src="js/math-steps.js?v=v1.09.06"></script>
-    <script defer src="js/math-calculus.js?v=v1.09.06"></script>
-    <script defer src="js/math-limits.js?v=v1.09.06"></script>
-    <script defer src="js/formula-model.js?v=v1.09.06"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.09.06"></script>
-    <script defer src="js/step-formulas.js?v=v1.09.06"></script>
-    <script defer src="js/step-focus.js?v=v1.09.06"></script>
-    <script defer src="js/handbook.js?v=v1.09.06"></script>
-    <script defer src="js/step-why.js?v=v1.09.06"></script>
-    <script defer src="js/concepts.js?v=v1.09.06"></script>
-    <script defer src="js/solution-model.js?v=v1.09.06"></script>
-    <script defer src="js/solution-legacy.js?v=v1.09.06"></script>
-    <script defer src="js/solution-enrich.js?v=v1.09.06"></script>
-    <script defer src="js/solve-tree.js?v=v1.09.06"></script>
-    <script defer src="js/solve-methods.js?v=v1.09.06"></script>
-    <script defer src="js/solve-factor.js?v=v1.09.06"></script>
-    <script defer src="js/methods-limits.js?v=v1.09.06"></script>
-    <script defer src="js/steps-view.js?v=v1.09.06"></script>
-    <script defer src="js/scroll-fade.js?v=v1.09.06"></script>
-    <script defer src="js/formula-keys.js?v=v1.09.06"></script>
-    <script defer src="js/hint-rules.js?v=v1.09.06"></script>
-    <script defer src="js/model-store.js?v=v1.09.06"></script>
-    <script defer src="js/formula-ocr.js?v=v1.09.06"></script>
-    <script defer src="js/notepad-format.js?v=v1.09.06"></script>
-    <script defer src="js/notepad-engine.js?v=v1.09.06"></script>
-    <script defer src="command-definitions.js?v=v1.09.06"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.09.06"></script>
-    <script defer src="app.js?v=v1.09.06"></script>
+    <script src="js/cache-bust.js?v=v1.09.26" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.09.26"></script>
+    <script defer src="js/cursor-hint.js?v=v1.09.26"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.09.26"></script>
+    <script defer src="js/nf-engine.js?v=v1.09.26"></script>
+    <script defer src="js/nf-bridge.js?v=v1.09.26"></script>
+    <script defer src="js/text-flow.js?v=v1.09.26"></script>
+    <script defer src="js/formula-flow.js?v=v1.09.26"></script>
+    <script defer src="js/money-decimal.js?v=v1.09.26"></script>
+    <script defer src="js/math-fns.js?v=v1.09.26"></script>
+    <script defer src="js/numeric-eval.js?v=v1.09.26"></script>
+    <script defer src="js/graph-engine.js?v=v1.09.26"></script>
+    <script defer src="js/data-tables.js?v=v1.09.26"></script>
+    <script defer src="js/format-pl.js?v=v1.09.26"></script>
+    <script defer src="js/pl-fold.js?v=v1.09.26"></script>
+    <script defer src="js/chem-elements.js?v=v1.09.26"></script>
+    <script defer src="js/chem-parse.js?v=v1.09.26"></script>
+    <script defer src="js/chem-balance.js?v=v1.09.26"></script>
+    <script defer src="js/chem-ox.js?v=v1.09.26"></script>
+    <script defer src="js/smart-parser.js?v=v1.09.26"></script>
+    <script defer src="js/color-calc.js?v=v1.09.26"></script>
+    <script defer src="js/online-live.js?v=v1.09.26"></script>
+    <script defer src="js/smart-quantity.js?v=v1.09.26"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.09.26"></script>
+    <script defer src="js/synonyms.js?v=v1.09.26"></script>
+    <script defer src="js/math-steps.js?v=v1.09.26"></script>
+    <script defer src="js/math-calculus.js?v=v1.09.26"></script>
+    <script defer src="js/math-limits.js?v=v1.09.26"></script>
+    <script defer src="js/formula-model.js?v=v1.09.26"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.09.26"></script>
+    <script defer src="js/step-formulas.js?v=v1.09.26"></script>
+    <script defer src="js/step-focus.js?v=v1.09.26"></script>
+    <script defer src="js/handbook.js?v=v1.09.26"></script>
+    <script defer src="js/step-why.js?v=v1.09.26"></script>
+    <script defer src="js/concepts.js?v=v1.09.26"></script>
+    <script defer src="js/solution-model.js?v=v1.09.26"></script>
+    <script defer src="js/solution-legacy.js?v=v1.09.26"></script>
+    <script defer src="js/solution-enrich.js?v=v1.09.26"></script>
+    <script defer src="js/solve-tree.js?v=v1.09.26"></script>
+    <script defer src="js/solve-methods.js?v=v1.09.26"></script>
+    <script defer src="js/solve-factor.js?v=v1.09.26"></script>
+    <script defer src="js/methods-limits.js?v=v1.09.26"></script>
+    <script defer src="js/chem-steps.js?v=v1.09.26"></script>
+    <script defer src="js/steps-view.js?v=v1.09.26"></script>
+    <script defer src="js/scroll-fade.js?v=v1.09.26"></script>
+    <script defer src="js/formula-keys.js?v=v1.09.26"></script>
+    <script defer src="js/latex-to-expr.js?v=v1.09.26"></script>
+    <script defer src="js/hint-rules.js?v=v1.09.26"></script>
+    <script defer src="js/model-store.js?v=v1.09.26"></script>
+    <script defer src="js/formula-ocr.js?v=v1.09.26"></script>
+    <script defer src="js/notepad-format.js?v=v1.09.26"></script>
+    <script defer src="js/notepad-engine.js?v=v1.09.26"></script>
+    <script defer src="command-definitions.js?v=v1.09.26"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.09.26"></script>
+    <script defer src="app.js?v=v1.09.26"></script>
 </body>
 
 </html>

@@ -8,12 +8,12 @@
 
     const SLOT = '\u25A1'; // □
 
-    /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean,
+    /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, util?: string, fresh?: boolean,
      *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean, steps?: boolean,
-     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string, cls?: string }> }} Key */
+     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, util?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string, cls?: string }> }} Key */
 
     /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
-    /** @typedef {{ id: 'abc'|'left'|'right'|'row'|'ac'|'bksp', label: string, icon?: string, aria: string }} UtilKey */
+    /** @typedef {{ id: 'abc'|'left'|'right'|'row'|'ac'|'bksp', label: string, icon?: string, util?: string, aria: string, alts?: Key['alts'] }} UtilKey */
 
     /** @type {TabDef[]} */
     const TABS = [
@@ -26,8 +26,8 @@
     /** @type {UtilKey[]} */
     const UTILITY_KEYS = [
         { id: 'abc', label: 'abc', aria: 'Klawiatura tekstowa (pisz po polsku)' },
-        { id: 'left', label: '←', icon: 'i-arrow-left', aria: 'Kursor w lewo lub poprzednie pole' },
-        { id: 'right', label: '→', icon: 'i-arrow-right', aria: 'Kursor w prawo lub następne pole' },
+        { id: 'left', label: '←', icon: 'i-arrow-left', util: 'left', aria: 'Kursor w lewo lub poprzednie pole; przytrzymaj: piętro niżej', alts: [{ label: '↓', util: 'down', aria: 'Kursor piętro niżej (mianownik, indeks, wiersz)' }] },
+        { id: 'right', label: '→', icon: 'i-arrow-right', util: 'right', aria: 'Kursor w prawo lub następne pole; przytrzymaj: piętro wyżej', alts: [{ label: '↑', util: 'up', aria: 'Kursor piętro wyżej (licznik, potęga, wiersz)' }] },
         { id: 'row', label: '↵', icon: 'i-enter', aria: 'Nowy wiersz: układ równań albo funkcja z kilku wzorów' },
         { id: 'ac', label: 'AC', aria: 'Wyczyść wszystko' },
         { id: 'bksp', label: '⌫', icon: 'i-delete', aria: 'Usuń znak lub puste pole' },
@@ -250,7 +250,8 @@
                     { label: 'lim x→□⁻', hint: '□⁻', tpl: 'lim x→□- □', fresh: true, aria: 'granica lewostronna w punkcie' },
                 ],
             },
-            { label: '→', ins: '→', cls: 'fn', aria: 'strzałka granicy' },
+            // jedna strzałka dla granic i reakcji; przytrzymanie: strzałka równowagi reakcji odwracalnej (chemia K1)
+            { label: '→', ins: '→', cls: 'fn', aria: 'strzałka: granica albo reakcja', alts: [{ label: '⇌', ins: '⇌', aria: 'strzałka równowagi (reakcja odwracalna)' }] },
 
             {
                 label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
@@ -509,7 +510,53 @@
      *  Pilnuje granic ułamków i potęg: nie pozwala, żeby wpis przed „(A)/(B)” wpadł do licznika, a potęga/silnia za „(A)/(B)” wpadła do mianownika.
      * @param {string} value @param {number} selStart @param {number} selEnd @param {Key | NonNullable<Key['alts']>[number]} key
      * @returns {{ value: string, selStart: number, selEnd: number }} */
+    const AUTO_EXIT_OPS = new Set(['+', '-', '−', '=', '<', '>', '≤', '≥', '≠']);
+
+    /** Znajduje pasujący „(” dla „)” na indeksie closeIdx. @param {string} v @param {number} closeIdx */
+    function _matchingOpen(v, closeIdx) {
+        let d = 0;
+        for (let i = closeIdx; i >= 0; i--) {
+            if (v[i] === ')') d++;
+            else if (v[i] === '(') { if (--d === 0) return i; }
+        }
+        return -1;
+    }
+
+    /** Gdy kursor stoi przed „)” a wszystkie „(” są już domknięte, „)” przechodzi za nawias zamiast dublować.
+     * @param {string} v @param {number} s @param {string} ch */
+    function _tryOvertypeParen(v, s, ch) {
+        if (ch !== ')' || v.charAt(s) !== ')') return null;
+        let bal = 0;
+        for (let i = 0; i < v.length; i++) {
+            if (v[i] === '(') bal++;
+            else if (v[i] === ')') bal--;
+        }
+        return bal <= 0 ? { value: v, selStart: s + 1, selEnd: s + 1 } : null;
+    }
+
+    /** Czysto liczbowa potęga/indeks ^(2|) lub _(1|) wychodzi przed dopisaniem operatora/relacji.
+     * @param {string} v @param {number} s @param {string} ch */
+    function _shouldAutoExitSupSub(v, s, ch) {
+        if (!AUTO_EXIT_OPS.has(ch) || v.charAt(s) !== ')') return false;
+        const open = _matchingOpen(v, s);
+        if (open < 1) return false;
+        const pre = v.charAt(open - 1);
+        if (pre !== '^' && (pre !== '_' || /log_$/i.test(v.slice(0, open)))) return false;
+        const inner = v.slice(open + 1, s);
+        return /^[−-]?\d+(?:[.,]\d+)?$/.test(inner);
+    }
+
     function insertTemplate(value, selStart, selEnd, key) {
+        if (key && !key.smart && key.tpl == null && typeof key.ins === 'string' && key.ins.length === 1) {
+            const v0 = String(value || '');
+            const s0 = Math.max(0, Math.min(selStart, v0.length));
+            const e0 = Math.max(s0, Math.min(selEnd, v0.length));
+            if (s0 === e0) {
+                const over = _tryOvertypeParen(v0, s0, key.ins);
+                if (over) return over;
+                if (_shouldAutoExitSupSub(v0, s0, key.ins)) { selStart = s0 + 1; selEnd = s0 + 1; }
+            }
+        }
         const v = String(value || '');
         let start = Math.max(0, Math.min(selStart, v.length));
         let end = Math.max(start, Math.min(selEnd, v.length));
@@ -899,6 +946,83 @@
         return idx;
     }
 
+    /** Następny (+1, Tab) lub poprzedni (-1, Shift+Tab) slot □ bez pułapki fokusu na końcach.
+     * @param {string} value @param {number} selStart @param {number} selEnd @param {-1 | 1} dir
+     * @returns {{ selStart: number, selEnd: number } | null} */
+    function nextSlot(value, selStart, selEnd, dir) {
+        const v = String(value || '');
+        const s = Math.max(0, Math.min(selStart, v.length));
+        const e = Math.max(s, Math.min(selEnd, v.length));
+        const onSlot = s !== e && e === s + 1 && v.charAt(s) === SLOT;
+        if (dir >= 0) {
+            const from = onSlot ? e : (v.charAt(s) === SLOT ? s : e);
+            const idx = v.indexOf(SLOT, from);
+            return idx >= 0 ? { selStart: idx, selEnd: idx + 1 } : null;
+        }
+        const limit = onSlot ? s - 1 : s - 1;
+        if (limit < 0) return null;
+        const idx = v.lastIndexOf(SLOT, limit);
+        return idx >= 0 ? { selStart: idx, selEnd: idx + 1 } : null;
+    }
+
+    const INLINE_EQ_MAP = { '<': '≤', '>': '≥', '!': '≠' };
+
+    /** Skróty klawiatury fizycznej (/ ^ _ ( | oraz <= >= != ->) z ochroną jednostek, chemii i zwykłego tekstu.
+     * @param {string} value @param {number} selStart @param {number} selEnd @param {string} data
+     * @param {{ isSentence?: boolean, isChem?: boolean, isChemPrefix?: boolean }} [opts]
+     * @returns {{ value: string, selStart: number, selEnd: number } | null} */
+    function physicalBeforeInput(value, selStart, selEnd, data, opts) {
+        const v = String(value || '');
+        const s = Math.max(0, Math.min(selStart, v.length));
+        const e = Math.max(s, Math.min(selEnd, v.length));
+        const ch = String(data || '');
+        const o = opts || {};
+        if (ch.length !== 1 || o.isSentence) return null;
+
+        if (s === e) {
+            if (ch === '=' && s > 0 && INLINE_EQ_MAP[v.charAt(s - 1)]) {
+                const op = INLINE_EQ_MAP[v.charAt(s - 1)];
+                return { value: v.slice(0, s - 1) + op + v.slice(e), selStart: s, selEnd: s };
+            }
+            if (ch === '>' && s > 0 && v.charAt(s - 1) === '-' && !o.isChemPrefix) {
+                return { value: v.slice(0, s - 1) + '→' + v.slice(e), selStart: s, selEnd: s };
+            }
+            if (ch === '|' && v.charAt(s) === ')') {
+                const open = _matchingOpen(v, s);
+                if (open >= 3 && v.slice(open - 3, open) === 'abs' && (open === 3 || !/[a-zA-Z]/.test(v.charAt(open - 4)))) {
+                    const inner = v.slice(open + 1, s);
+                    if (inner.indexOf(SLOT) < 0 && !/[+\-−×·*/^(=<>≤≥]\s*$/.test(inner)) {
+                        return { value: v, selStart: s + 1, selEnd: s + 1 };
+                    }
+                }
+            }
+        }
+
+        const before = v.slice(0, s);
+        if (ch === '/') {
+            if (/\d\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1,6}$/.test(before) ||
+                /(?:^|[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ])(?!pi$|inf$)[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{2,}$/i.test(before)) {
+                return null;
+            }
+            return insertTemplate(v, s, e, { label: '□/□', smart: 'frac' });
+        }
+        if (ch === '^') {
+            if (o.isChem || /(?:->|→|⇌)/.test(v)) return null;
+            if (/\d[\d.,]*\s*[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+\s*\/\s*[a-zA-Z]{1,4}$/.test(before)) return null;
+            if (/(?:^|\s)(?:[A-Z][a-z]?\d+|[A-Z][a-z]+)$/.test(before)) return null;
+            return insertTemplate(v, s, e, { label: '□ⁿ', smart: 'pow' });
+        }
+        if (ch === '_') return insertTemplate(v, s, e, { label: '□_□', smart: 'sub' });
+        if (ch === '(' && (s === e || (e === s + 1 && v.charAt(s) === SLOT))) {
+            return insertTemplate(v, s, e, { label: '(□)', tpl: '(□)' });
+        }
+        if (ch === '|') {
+            if ((v.split('|').length - 1) % 2 === 1) return null;
+            return insertTemplate(v, s, e, { label: '|□|', tpl: 'abs(□)' });
+        }
+        return null;
+    }
+
     const API = {
         SLOT: SLOT,
         TABS: TABS,
@@ -911,6 +1035,8 @@
         moveCursor: moveCursor,
         smartBackspace: smartBackspace,
         newRow: newRow,
+        nextSlot: nextSlot,
+        physicalBeforeInput: physicalBeforeInput,
         incompleteHint: incompleteHint,
         activeSlotIndex: activeSlotIndex,
         view: view,

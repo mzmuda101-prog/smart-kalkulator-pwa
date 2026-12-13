@@ -4,7 +4,6 @@ PWA: kalkulator z językiem naturalnym (polski/angielski), jednostkami, pienięd
 Czysty JavaScript + HTML + CSS, bez frameworka i bez budowania.
 
 ## Zanim zaczniesz
-- Zapytaj użytkownika o jego ToDo i zestaw je z planem, zanim zaczniesz kodować.
 - W tym folderze może równolegle pracować inna sesja lub agent. Najpierw `git status` i `git log -3`.
 
 ## Mapa
