@@ -6061,7 +6061,7 @@
                 ink.style.transform = s === 1 ? 'scale(1)' : ('scale(' + s + ')');
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
                 if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
-                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = _syncCalcDrawn;
+                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
             }
             ink._fxFitGen = ink._fxGen;
             var nextInkW = Math.ceil(w * s) + 18 + 'px';

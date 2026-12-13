@@ -1,21 +1,27 @@
 // @ts-check
 /* ============================================================
- * FormulaFlow (2026-12-08, wydanie 2 animacji): rysunek wzoru (MathLive) zmienia się płynnie jak w Photomacie.
- * Przed nowym rysunkiem zapamiętujemy położenie kawałków, po nim te, które zostały, dojeżdżają ze starego miejsca
- * (FLIP), a kreski i rysunki rozciągają się od starego rozmiaru — daszek √ „goni” wpisywane cyfry. Cyfry pojawiają
- * się od razu (pisanie bez opóźnienia), nowe kawałki lekko wchodzą.
- * Kawałek rozpoznajemy po tym, CO RYSUJE, nie po nazwie: znak (tekst), malowana ramka (tło/obramowanie elementu albo
- * jego ::before/::after — kreski √, ułamka, nad/pod) albo <svg>. Każdy nowy zapis MathLive dostaje animację sam.
- * Klucz kawałka: pozycja w zapisie (data-at) przeniesiona przez zmianę pola + rodzaj + kolejny numer.
+ * FormulaFlow (2026-12-08, wydanie 3 — fizyka iOS/Photomath): rysunek wzoru (MathLive) zmienia się płynnie i naturalnie.
+ * - Krzywa startowa cubic-bezier(0.25, 0.1, 0.25, 1) (łagodny start, płynny środek, miękkie wyhamowanie), a w szybkiej
+ *   serii wpisów (<= 170 ms) krzywa podtrzymująca pęd cubic-bezier(0.22, 0.61, 0.36, 1) bez zatrzymywania w locie.
+ * - Czas skaluje się łagodnie z dystansem zmiany (240–340 ms): pojedynczy znak jedzie spokojnie, duży skok (ułamek,
+ *   zagnieżdżony √, lim) przyspiesza proporcjonalnie do odległości.
+ * - Nowo dopisana cyfra/litera wewnątrz liścia (64 → 646) wchodzi delikatnym pojawieniem w miejscu (opacity 0→1 +
+ *   scale 0.92→1, 190 ms) zsynchronizowanym z doganianiem daszka/kreski.
+ * - Rozciągane znaki (√, nawiasy (), moduł |…|, klamra {) są pojedynczymi klockami d:*, więc płynnie rosną w pionie
+ *   i poziomie nawet gdy MathLive przełączy ML__delim-size1 → size3 → delim-mult / <svg>.
  * ============================================================ */
 (function (root) {
     'use strict';
-    var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'; // [EN] jak bębny (--nf-ease)
-    var MS = 360;
-    var MS_NEW_TEXT = 160;
+    var EASE_FRESH = 'cubic-bezier(0.25, 0.1, 0.25, 1)'; // [EN] krzywa iOS/Photomath: łagodny start, miękkie lądowanie
+    var EASE_BURST = 'cubic-bezier(0.22, 0.61, 0.36, 1)'; // [EN] w szybkiej serii podtrzymuje pęd zamiast zwalniać do zera
+    var MS_MIN = 240;
+    var MS_MAX = 340;
+    var MS_ENTER = 190;
+    var BURST_GAP_MS = 170;
     var MAX_ANIM = 64;
     var REDUCED = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     var SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+    var _lastPlayTs = 0;
 
     /** @typedef {{ left: number, top: number, width: number, height: number }} Box */
     /** @param {Element} ink */
@@ -32,11 +38,42 @@
             height: r.height
         };
     }
-
-    function ownText(/** @type {Element} */ el) {
-        var t = '';
-        for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) t += /** @type {Text} */ (n).data;
-        return t.replace(/\u200b/g, '').trim();
+    /** Czas dopasowany do skali przesunięcia/rozciągnięcia: mały ruch spokojny, duży automatycznie żwawszy.
+     * @param {number} dist @returns {number} */
+    function durFor(dist) {
+        return Math.round(Math.min(MS_MAX, Math.max(MS_MIN, 220 + dist * 0.75)));
+    }
+    /** Czy element ma wyłącznie tekst i ewentualne chwilowe owijki .ff-ch (z szybkiego wpisywania). @param {Element} el */
+    function isTextLeaf(el) {
+        var hasText = false;
+        for (var n = el.firstChild; n; n = n.nextSibling) {
+            if (n.nodeType === 3) {
+                if ((/** @type {Text} */ (n).data || '').replace(/\u200b/g, '').trim()) hasText = true;
+            } else if (n.nodeType === 1 && /** @type {Element} */ (n).classList.contains('ff-ch')) {
+                hasText = true;
+            } else {
+                return false;
+            }
+        }
+        return hasText;
+    }
+    /** Czyta tekst liścia (włącznie z chwilowymi owijkami .ff-ch). @param {Element} el */
+    function leafText(el) {
+        return (el.textContent || '').replace(/\u200b/g, '').trim();
+    }
+    /** Rozpoznaje rozciągany znak/ogranicznik MathLive jako jeden kawałek (niezależnie od rozmiaru size1..4 / delim-mult / svg).
+     * @param {Element} c @returns {string|null} */
+    function delimKind(c) {
+        var cl = c.classList;
+        if (!cl || !cl.length) return null;
+        if (cl.contains('ML__nulldelimiter')) return null;
+        if (cl.contains('ML__sqrt-sign')) return 'd:sqrt';
+        if (cl.contains('ML__open')) return 'd:open';
+        if (cl.contains('ML__close')) return 'd:close';
+        if (c.closest('.calc-brace') && (cl.contains('ML__delim-mult') || cl.contains('ML__delim-size4') || cl.contains('ML__delim-size3'))) {
+            return 'd:brace';
+        }
+        return null;
     }
     /** Czy element (albo jego ::before/::after) maluje coś: widoczne tło lub obramowanie. @param {Element} el */
     function paints(el) {
@@ -53,7 +90,7 @@
         }
         return false;
     }
-    /** Pomija nie-liściowe [data-scope], żeby operatory w ułamku/pierwiastku/nawiasie trzymały kotwicę rodzica. @param {Element} el */
+    /** Najbliższy węzeł [data-at] z pominięciem nie-liściowych owijek [data-scope]. @param {Element} el */
     function dataAtHost(el) {
         var at = el.closest('[data-at]');
         while (at && at.hasAttribute('data-scope') && at.querySelector('[data-at]')) {
@@ -63,15 +100,16 @@
     }
     /** Kawałki rysunku, które nie zawierają się w sobie (inaczej przesunięcia by się dodawały). @param {Element} ink */
     function pieces(ink) {
-        /** @type {{el: HTMLElement, a: number|null, kind: string, ord: number}[]} */
+        /** @type {{el: HTMLElement, a: number|null, kind: string, ord: number, txt?: string}[]} */
         var out = [];
         /** @type {Record<string, number>} */
         var seen = {};
-        function add(/** @type {Element} */ el, /** @type {string} */ kind) {
+        /** @param {Element} el @param {string} kind @param {string} [txt] */
+        function add(el, kind, txt) {
             var at = dataAtHost(el), a = at ? +(at.getAttribute('data-at') || '').split('-')[0] : null;
             var k = a + '|' + kind;
             seen[k] = (seen[k] || 0) + 1;
-            out.push({ el: /** @type {HTMLElement} */ (el), a: a, kind: kind, ord: seen[k] });
+            out.push({ el: /** @type {HTMLElement} */ (el), a: a, kind: kind, ord: seen[k], txt: txt });
         }
         /** @type {Element[]} */
         var texts = [];
@@ -80,12 +118,19 @@
         (function walk(/** @type {Element} */ parent) {
             for (var c = parent.firstElementChild; c; c = c.nextElementSibling) {
                 if (c.tagName.toLowerCase() === 'svg') { add(c, 's'); continue; }
-                var txt = ownText(c);
-                if (txt) {
+                var dk = delimKind(c);
+                if (dk) {
+                    add(c, dk);
                     texts.push(c);
+                    continue;
+                }
+                if (isTextLeaf(c)) {
+                    var txt = leafText(c);
                     var host = dataAtHost(c);
                     // [EN] liść zapisu (12 → 123): ten sam kawałek mimo innego tekstu; operator/nawias: tylko ten sam znak
-                    add(c, host && (host.textContent || '').replace(/\u200b/g, '').trim() === txt ? 'tl' : 't:' + txt);
+                    var isTl = !!(host && (host.textContent || '').replace(/\u200b/g, '').trim() === txt);
+                    add(c, isTl ? 'tl' : 't:' + txt, isTl ? txt : undefined);
+                    texts.push(c);
                     continue;
                 }
                 if (!c.firstElementChild) { leaves.push(c); continue; }
@@ -93,14 +138,50 @@
                 walk(c);
             }
         })(ink);
+        // [EN] najpierw wszystkie odczyty, potem zapisy (display: inline-block przed pomiarem — spójna geometria i zero pomijanej 1. klatki WebKit)
         var inline = texts.filter(function (c) { return getComputedStyle(c).display === 'inline'; });
         leaves.forEach(function (c) {
             var r = c.getBoundingClientRect();
             if ((r.width > 0 || r.height > 0) && paints(c)) add(c, r.width >= r.height ? 'bh' : 'bv');
         });
-        // [EN] transform nie działa na elementach inline — promujemy przed pomiarem r, żeby snapshot i play widziały spójne inline-block
         inline.forEach(function (c) { /** @type {HTMLElement} */ (c).style.display = 'inline-block'; });
         return out;
+    }
+
+    /** Delikatne pojawienie pojedynczego nowo dopisanego znaku wewnątrz liścia (np. 64 → 646).
+     * @param {HTMLElement} el @param {string} oldTxt @param {string} newTxt */
+    function animateInsertedChars(el, oldTxt, newTxt) {
+        if (!oldTxt || !newTxt || newTxt.length <= oldTxt.length) return;
+        var insLen = newTxt.length - oldTxt.length;
+        if (insLen > 4) return;
+        var raw = el.firstChild && el.firstChild.nodeType === 3 && !el.firstChild.nextSibling ? (/** @type {Text} */ (el.firstChild).data || '') : '';
+        if (!raw || raw.replace(/\u200b/g, '').trim() !== newTxt) return;
+        var lp = 0, ls = 0;
+        while (lp < oldTxt.length && oldTxt.charAt(lp) === raw.charAt(lp)) lp++;
+        while (ls < oldTxt.length - lp && oldTxt.charAt(oldTxt.length - 1 - ls) === raw.charAt(raw.length - 1 - ls)) ls++;
+        if (lp + ls !== oldTxt.length) return;
+        var insEnd = raw.length - ls;
+        if (insEnd <= lp) return;
+        var doc = el.ownerDocument;
+        var sp = doc.createElement('span');
+        sp.className = 'ff-ch';
+        sp.textContent = raw.slice(lp, insEnd);
+        el.textContent = '';
+        if (lp > 0) el.appendChild(doc.createTextNode(raw.slice(0, lp)));
+        el.appendChild(sp);
+        if (insEnd < raw.length) el.appendChild(doc.createTextNode(raw.slice(insEnd)));
+        var anim = sp.animate(
+            [{ opacity: 0, transform: 'scale(0.92)' }, { transform: 'none' }],
+            { duration: MS_ENTER, easing: EASE_FRESH }
+        );
+        var cleanup = function () {
+            if (!sp.parentNode) return;
+            var parent = sp.parentNode;
+            parent.replaceChild(doc.createTextNode(sp.textContent || ''), sp);
+            parent.normalize();
+        };
+        anim.onfinish = cleanup;
+        anim.oncancel = cleanup;
     }
 
     /** Zapamiętuje obecny rysunek przed podmianą. @param {Element|null} ink @param {string} raw */
@@ -112,29 +193,34 @@
         return {
             raw: String(raw || ''),
             items: ps.map(function (p) {
-                return { a: p.a, kind: p.kind, ord: p.ord, r: relBox(p.el.getBoundingClientRect(), inkRect) };
+                return { a: p.a, kind: p.kind, ord: p.ord, txt: p.txt, r: relBox(p.el.getBoundingClientRect(), inkRect) };
             })
         };
     }
 
     var _settleTimer = 0;
     /**
-     * Po podmianie rysunku: zostające kawałki dojeżdżają, kreski się rozciągają, nowe wchodzą.
+     * Po podmianie rysunku: zostające kawałki dojeżdżają, kreski i ograniczniki rozciągają się, nowe znaki miękko wchodzą.
      * @param {ReturnType<typeof snapshot>} snap @param {HTMLElement} ink @param {string} raw @param {{ scale?: number, onSettle?: () => void }} [opts]
      */
     function play(snap, ink, raw, opts) {
         if (!snap || !ink || (REDUCED && REDUCED.matches) || typeof ink.animate !== 'function') return;
         opts = opts || {};
+        var now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+        var burst = _lastPlayTs > 0 && (now - _lastPlayTs) <= BURST_GAP_MS;
+        _lastPlayTs = now;
+        var moveEase = burst ? EASE_BURST : EASE_FRESH;
+
         var a0 = snap.raw, a1 = String(raw || ''), n = Math.min(a0.length, a1.length), pre = 0, suf = 0;
         while (pre < n && a0.charAt(pre) === a1.charAt(pre)) pre++;
         while (suf < n - pre && a0.charAt(a0.length - 1 - suf) === a1.charAt(a1.length - 1 - suf)) suf++;
         var cut = a0.length - suf, shift = a1.length - a0.length;
-        /** @type {Record<string, {kind: string, r: Box, used?: boolean}>} */
+        /** @type {Record<string, {kind: string, txt?: string, r: Box, used?: boolean}>} */
         var old = {};
-        /** @type {{kind: string, r: Box, used?: boolean}[]} */
+        /** @type {{kind: string, txt?: string, r: Box, used?: boolean}[]} */
         var pool = [];
         snap.items.forEach(function (it) {
-            var a = it.a, o = { kind: it.kind, r: it.r };
+            var a = it.a, o = { kind: it.kind, txt: it.txt, r: it.r };
             pool.push(o);
             if (a !== null) a = a < pre ? a : (a >= cut ? a + shift : null);
             else a = -1;
@@ -159,33 +245,49 @@
         //      dla każdego kawałka (pomiar scripts/perf 2026-12-11). Kawałki się nie zawierają, więc prostokąty są te same.
         var plan = ps.map(function (p, i) {
             var m = hit[i];
-            if (m) return { p: p, o: m.r, nr: relBox(p.el.getBoundingClientRect(), inkRect) };
-            if (p.kind === 'tl') return { p: p, o: /** @type {Box|null} */ (null), nr: /** @type {Box|null} */ (null) };
+            if (m) return { p: p, m: m, o: m.r, nr: relBox(p.el.getBoundingClientRect(), inkRect) };
+            if (p.kind === 'tl') return { p: p, m: null, o: /** @type {Box|null} */ (null), nr: /** @type {Box|null} */ (null) };
             var nr = relBox(p.el.getBoundingClientRect(), inkRect);
             m = nearest(p, nr);
-            return { p: p, o: m ? m.r : null, nr: m ? nr : null };
+            return { p: p, m: m, o: m ? m.r : null, nr: m ? nr : null };
         });
-        /** @type {{el: HTMLElement, box: boolean, oldPiece: boolean, frames: Keyframe[], duration: number}[]} */
+        /** @type {{el: HTMLElement, box: boolean, oldPiece: boolean, frames: Keyframe[], duration: number, easing: string}[]} */
         var cand = [];
+        /** @type {{el: HTMLElement, oldTxt: string, newTxt: string}[]} */
+        var charEnters = [];
         var movedOld = 0;
+        var maxDur = 0;
         plan.forEach(function (x) {
-            var p = x.p, o = x.o, el = p.el, box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's';
+            var p = x.p, o = x.o, el = p.el;
+            var isDelim = p.kind.slice(0, 2) === 'd:';
+            var box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's' || isDelim;
             if (!o) {
-                // [EN] nowy kawałek: lekkie wejście; nowa kreska rośnie od początku (pozioma od lewej, pionowa od dołu)
-                var grow = p.kind === 'bh' ? 'scaleX(0.3)' : p.kind === 'bv' ? 'scaleY(0.3)' : 'translateY(0.12em)';
+                // [EN] nowy kawałek: znaki pojawiają się miękko w miejscu (Photomath), kreski i ograniczniki rosną od krawędzi
+                var grow = p.kind === 'bh' ? 'scaleX(0.25)' : (p.kind === 'bv' || isDelim) ? 'scaleY(0.45)' : 'scale(0.92)';
+                var durNew = box ? MS_MIN : MS_ENTER;
                 cand.push({
                     el: el, box: box, oldPiece: false,
-                    frames: [{ opacity: 0, transform: grow }, { opacity: 1, transform: 'none' }],
-                    duration: box ? MS : MS_NEW_TEXT
+                    frames: [{ opacity: 0, transform: grow }, { transform: 'none' }],
+                    duration: durNew,
+                    easing: EASE_FRESH
                 });
                 return;
             }
+            if (p.kind === 'tl' && x.m && x.m.txt && p.txt && p.txt.length > x.m.txt.length) {
+                charEnters.push({ el: el, oldTxt: x.m.txt, newTxt: p.txt });
+            }
             var nr = /** @type {Box} */ (x.nr);
-            var dx = (o.left - nr.left) / s, dy = (o.top - nr.top) / s;
-            // [EN] ramki i rysunki rozciągają się od starego rozmiaru (daszek √ goni cyfry); znaki tylko jadą — bez rozmytych liter
+            // [EN] punkt zaczepienia transform-origin: 0 100% (lewy dół) — dla pionowego rozciągania (sy ≠ 1) liczymy dy po dolnej krawędzi
+            var dx = (o.left - nr.left) / s;
             var sx = box && nr.width > 0.5 ? o.width / nr.width : 1;
             var sy = box && nr.height > 0.5 ? o.height / nr.height : 1;
+            var dy = Math.abs(sy - 1) >= 0.01
+                ? ((o.top + o.height) - (nr.top + nr.height)) / s
+                : (o.top - nr.top) / s;
             if (Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+            var dist = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(o.width - nr.width) / s, Math.abs(o.height - nr.height) / s);
+            var dur = durFor(dist);
+            if (dur > maxDur) maxDur = dur;
             movedOld++;
             cand.push({
                 el: el, box: box, oldPiece: true,
@@ -193,7 +295,8 @@
                     { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
                     { transform: 'none' }
                 ],
-                duration: MS
+                duration: dur,
+                easing: moveEase
             });
         });
         var skipOldText = movedOld > MAX_ANIM;
@@ -203,12 +306,16 @@
         for (var m = 0; m < anims.length; m++) {
             var a = anims[m];
             if (a.oldPiece) moved++;
-            a.el.animate(a.frames, { duration: a.duration, easing: EASE });
+            a.el.animate(a.frames, { duration: a.duration, easing: a.easing });
+        }
+        // [EN] miękkie wejście nowo dopisanej cyfry/litery wewnątrz istniejącego liścia (po animacji liścia — zero wpływu na pomiar)
+        for (var ci = 0; ci < charEnters.length; ci++) {
+            animateInsertedChars(charEnters[ci].el, charEnters[ci].oldTxt, charEnters[ci].newTxt);
         }
         // [EN] po dojechaniu: kursor i podpowiedź liczone jeszcze raz na spoczętym rysunku
         if (moved && opts.onSettle) {
             clearTimeout(_settleTimer);
-            _settleTimer = setTimeout(opts.onSettle, MS + 30);
+            _settleTimer = setTimeout(opts.onSettle, (maxDur || MS_MIN) + 30);
         }
     }
 

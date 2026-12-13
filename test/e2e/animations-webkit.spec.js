@@ -159,7 +159,7 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
   expect(darkColors.tab).not.toBe(darkColors.pill);
 });
 
-test('WebKit: podświetlenie aktywnego klocka nie miga przy szybkim wpisywaniu pod √, kursor nie gaśnie, a kreska √ dogania 360 ms', async ({ page }) => {
+test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-ch), a kreski i ograniczniki (√, (), |…|, {) płynnie się rozciągają', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_TEX && !!document.querySelector('.calc-keys-toggle'));
   await page.locator('.calc-keys-toggle:visible').first().click();
@@ -168,20 +168,22 @@ test('WebKit: podświetlenie aktywnego klocka nie miga przy szybkim wpisywaniu p
   const btn = (txt) => page.locator('#calcGrid .calc-kb-keys .calc-btn', {
     has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + txt.replace(/[()^$+*?.|\\[\]{}]/g, '\\$&') + '$') }),
   }).first();
+  const util = (id) => page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="' + id + '"]');
 
   await btn('√□').tap();
   await btn('6').tap();
   await page.waitForSelector('#calcFormula [data-scope="rad"].is-active-scope');
 
-  // Szybka seria cyfr jak na nagraniu 2026-12-13 11:46: podświetlenie NIGDY nie puszcza przejścia transparent → niebieski
+  // Szybka seria cyfr: brak migania podświetlenia, stały kursor, miękkie wejście nowej cyfry (.ff-ch) i czas 240–340 ms na kresce √
   for (const d of ['4', '4', '6', '4', '6']) {
     await btn(d).tap();
     const st = await page.evaluate(() => {
       const sc = document.querySelector('#calcFormula [data-scope="rad"].is-active-scope');
       const line = document.querySelector('#calcFormula .ML__sqrt-line');
       const caret = document.querySelector('#calcFormula .calc-caret');
+      const ffCh = document.querySelector('#calcFormula .ff-ch');
       const lineAnims = line ? line.getAnimations() : [];
-      const dur = lineAnims.length && lineAnims[0].effect ? lineAnims[0].effect.getTiming().duration : 0;
+      const dur = lineAnims.length && lineAnims[0].effect ? Number(lineAnims[0].effect.getTiming().duration) : 0;
       const bg = sc ? getComputedStyle(sc).backgroundColor : '';
       return {
         hasScope: !!sc,
@@ -189,6 +191,7 @@ test('WebKit: podświetlenie aktywnego klocka nie miga przy szybkim wpisywaniu p
         bgNonZero: !!(bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'),
         caretVisible: !!(caret && !caret.hidden && getComputedStyle(caret).opacity === '1'),
         caretTyping: !!(caret && caret.classList.contains('is-typing')),
+        ffChAnim: !!(ffCh && ffCh.getAnimations().length > 0),
         lineDuration: dur,
       };
     });
@@ -197,10 +200,43 @@ test('WebKit: podświetlenie aktywnego klocka nie miga przy szybkim wpisywaniu p
     expect(st.bgNonZero).toBe(true);
     expect(st.caretVisible).toBe(true);
     expect(st.caretTyping).toBe(true);
-    expect(st.lineDuration).toBe(360);
+    expect(st.ffChAnim).toBe(true);
+    expect(st.lineDuration).toBeGreaterThanOrEqual(240);
+    expect(st.lineDuration).toBeLessThanOrEqual(340);
   }
 
+  // Po zakończeniu wejścia tymczasowy span .ff-ch sam znika (czysty DOM MathLive)
+  await page.waitForTimeout(260);
+  expect(await page.locator('#calcFormula .ff-ch').count()).toBe(0);
+
   // Wyjście strzałką → poza pierwiastek zdejmuje podświetlenie
-  await page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="right"]').tap();
+  await util('right').tap();
   await expect(page.locator('#calcFormula [data-scope].is-active-scope')).toHaveCount(0);
+
+  // Rozciąganie pionowe znaków strukturalnych: (□) → ((□)/(□)) rozciąga oba nawiasy, √(□) → √((□)/(□)) rozciąga znak √
+  await util('ac').tap();
+  await btn('(□)').tap();
+  await btn('2').tap();
+  await page.waitForTimeout(260);
+  await btn('□/□').tap();
+  const parenAnim = await page.evaluate(() => {
+    const opens = [...document.querySelectorAll('#calcFormula .ML__open:not(.ML__nulldelimiter)')];
+    const closes = [...document.querySelectorAll('#calcFormula .ML__close:not(.ML__nulldelimiter)')];
+    return {
+      open: opens.some((e) => e.getAnimations().length > 0),
+      close: closes.some((e) => e.getAnimations().length > 0),
+    };
+  });
+  expect(parenAnim).toEqual({ open: true, close: true });
+
+  await util('ac').tap();
+  await btn('√□').tap();
+  await btn('2').tap();
+  await page.waitForTimeout(260);
+  await btn('□/□').tap();
+  const sqrtSignAnim = await page.evaluate(() => {
+    const s = document.querySelector('#calcFormula .ML__sqrt-sign');
+    return !!(s && s.getAnimations().length > 0);
+  });
+  expect(sqrtSignAnim).toBe(true);
 });
