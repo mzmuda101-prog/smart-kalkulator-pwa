@@ -54,6 +54,7 @@
             <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/></symbol>
             <symbol id="i-graduation" viewBox="0 0 24 24"><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0zM22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
             <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+            <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
             <symbol id="i-keypad" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="17" y="10" width="4" height="5" rx="1"/><rect x="3" y="17" width="18" height="4" rx="1"/></symbol>
             <symbol id="i-text-cursor" viewBox="0 0 24 24"><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1M7 22h1a4 4 0 0 0 4-4v-1M7 2h1a4 4 0 0 1 4 4v1"/></symbol>
             <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/></symbol>
@@ -248,8 +249,8 @@
                         data-hint="Odczytaj wzór ze zdjęcia"><svg class="ui-icon" aria-hidden="true"><use href="#i-camera"/></svg></button>
                     <button class="calc-keys-toggle calc-keys-toggle--tools no-haptic" type="button" aria-pressed="false"><span class="calc-keys-toggle-label">Wzory</span></button>
                     <button class="calc-layout-toggle calc-layout-toggle--tools no-haptic" type="button" aria-pressed="false"></button>
-                    <button class="calc-help-btn no-haptic" id="calcHelpOpen" type="button" aria-label="Ściąga komend kalkulatora">
-                        <svg class="ui-icon" aria-hidden="true"><use href="#i-book"/></svg>Ściąga
+                    <button class="calc-help-btn no-haptic" id="calcHelpOpen" type="button" aria-label="Instrukcja komend kalkulatora" data-hint="Instrukcja">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg><span class="calc-help-label">Instrukcja</span>
                     </button>
                 </div>
             </div>
@@ -264,10 +265,10 @@
                 <!-- Kategorie renderuje renderCalcStart() z MATM0_HINT.START_CATEGORIES (jedno źródło
                      z paskiem przykładów na telefonie). -->
                 <div class="calc-examples-chips" id="calcExamplesChips"></div>
-                <!-- [PL] Na ≥1024 rząd .calc-tools jest ukryty (Historia stoi obok), więc Ściąga
+                <!-- [PL] Na ≥1024 rząd .calc-tools jest ukryty (Historia stoi obok), więc Instrukcja
                      mieszka tutaj — sama zajmowała cały rząd i zabierała ~60 px klawiszom. -->
                 <p class="calc-examples-tip"><kbd>⌘</kbd> <kbd>↵</kbd> kopiuje wynik · kliknij wynik, aby użyć go dalej</p>
-                <button class="calc-examples-help" id="calcHelpOpenWide" type="button">Otwórz pełną ściągę</button>
+                <button class="calc-examples-help" id="calcHelpOpenWide" type="button">Otwórz pełną instrukcję</button>
             </aside>
         </section>
 
@@ -308,7 +309,7 @@
 
                     <div class="komenda-actions">
                         <button class="btn btn-primary" id="graphDrawBtn" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> Uruchom</button>
-                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-book"/></svg> Ściąga</button>
+                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
                     </div>
 
                     
@@ -1138,8 +1139,8 @@
     <aside class="command-help-drawer" id="commandHelpDrawer" role="dialog" aria-modal="true" aria-hidden="true" inert aria-labelledby="commandHelpTitle">
         <div class="drawer-handle" aria-hidden="true"></div>
         <div class="history-header">
-            <h3 id="commandHelpTitle">Ściąga komend</h3>
-            <button class="history-close-btn" id="commandHelpClose" type="button" aria-label="Zamknij ściągę">×</button>
+            <h3 id="commandHelpTitle">Instrukcja komend</h3>
+            <button class="history-close-btn" id="commandHelpClose" type="button" aria-label="Zamknij instrukcję">×</button>
         </div>
         <div class="command-help-content">
             <div class="steps-view" id="stepsView" hidden></div>
@@ -1148,7 +1149,7 @@
                 <input
                     type="search"
                     id="helpSearch"
-                    aria-label="Szukaj w ściądze"
+                    aria-label="Szukaj w instrukcji"
                     autocomplete="off"
                     enterkeyhint="search"
                     placeholder="Szukaj: vat, pensja, kolor, pogoda, akcje…"
@@ -1156,10 +1157,10 @@
 
             </div>
             <div class="help-section" data-help="calculator">
-                <p class="help-lang-note">Ładowanie ściągi z <code>command-definitions.js</code>…</p>
+                <p class="help-lang-note">Ładowanie instrukcji z <code>command-definitions.js</code>…</p>
             </div>
             <div class="help-section" data-help="notepad">
-                <p class="help-lang-note">Notatnik obliczeniowy — każda linia liczy się osobno. Klik w przykład wstawia linię w aktywnej notatce. Pełna ściąga: <strong>⋯</strong> → <strong>Ściąga notatnika</strong>.</p>
+                <p class="help-lang-note">Notatnik obliczeniowy — każda linia liczy się osobno. Klik w przykład wstawia linię w aktywnej notatce. Pełna instrukcja: <strong>⋯</strong> → <strong>Instrukcja notatnika</strong>.</p>
                 <section>
                     <h4>Legenda</h4>
                     <p><code>a × b</code> — działanie (etykieta przed <code>:</code> jest pomijana). <code>@nazwa</code> — zmienna. <code>@razem</code> — wynik ostatniej sumy.</p>
@@ -1169,7 +1170,7 @@
                     <p>Każda linia = osobne działanie; wynik na końcu wiersza. <strong>Dotknij wynik</strong> — dymek z rozpisanym równaniem (np. <code>razem</code> → <code>a + b</code>).</p>
                     <p class="help-command" role="button" tabindex="0" data-command="Nocleg: {nocleg} * {cena}"><span class="help-pair"><code>Etykieta: a × b</code></span> etykieta przed <code>:</code> pomijana w liczeniu</p>
                     <p class="help-command" role="button" tabindex="0" data-command="Wyjazd w góry"><span class="help-pair"><code>Nagłówek tekstowy</code></span> linia bez działania = czysty tekst (nagłówek)</p>
-                    <p><strong>Wiele notatek:</strong> <strong>+</strong> nowa · ikona listy (tytuł = pierwsza linia) · w liście <strong>przesuń notatkę w lewo</strong> (myszą: przeciągnij) → <strong>Usuń</strong> · <strong>⋯</strong> = same wyniki, przykład, ściąga, eksport, udostępnij. <strong>{ }</strong> — zmienne tej notatki (dotknij, by wstawić).</p>
+                    <p><strong>Wiele notatek:</strong> <strong>+</strong> nowa · ikona listy (tytuł = pierwsza linia) · w liście <strong>przesuń notatkę w lewo</strong> (myszą: przeciągnij) → <strong>Usuń</strong> · <strong>⋯</strong> = same wyniki, przykład, instrukcja, eksport, udostępnij. <strong>{ }</strong> — zmienne tej notatki (dotknij, by wstawić).</p>
                     <p><strong>Łącznie</strong> pod notatką — suma wszystkich pozycji (gdy mają tę samą jednostkę); dotknij, by zobaczyć sumy sekcji.</p>
                 </section>
                 <section>
@@ -1227,10 +1228,10 @@
                 </section>
             </div>
             <div class="help-section" data-help="engineering">
-                <p class="help-lang-note">Ładowanie ściągi z <code>command-definitions.js</code>…</p>
+                <p class="help-lang-note">Ładowanie instrukcji z <code>command-definitions.js</code>…</p>
             </div>
             <div class="help-section" data-help="graph">
-                <p class="help-lang-note">Ładowanie ściągi z <code>command-definitions.js</code>…</p>
+                <p class="help-lang-note">Ładowanie instrukcji z <code>command-definitions.js</code>…</p>
             </div>
         </div>
     </aside>
@@ -1252,13 +1253,13 @@
             <input type="text" id="npTitleInput" class="np-title-input" hidden maxlength="80" aria-label="Edytuj tytuł notatki" autocomplete="off">
             <button class="np-head-btn" id="npVarsBtn" type="button" aria-label="Zmienne w notatce" title="Zmienne" aria-expanded="false" aria-controls="npVarsPanel" hidden><svg class="ui-icon" aria-hidden="true"><use href="#i-braces"/></svg></button>
             <button class="np-head-btn" id="npNewBtn" type="button" aria-label="Nowa notatka" title="Nowa notatka"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-            <button class="np-head-btn" id="npExportBtn" type="button" aria-label="Więcej: widok, przykład, ściąga, eksport" title="Więcej" aria-haspopup="true" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+            <button class="np-head-btn" id="npExportBtn" type="button" aria-label="Więcej: widok, przykład, instrukcja, eksport" title="Więcej" aria-haspopup="true" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-more"/></svg></button>
             <button class="settings-close" id="notepadClose" type="button" aria-label="Zamknij"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
             <div class="np-export-menu" id="npExportMenu" role="menu" hidden>
                 <button type="button" role="menuitemcheckbox" id="npFoldBtn" aria-checked="false">Same wyniki (zwiń działania)</button>
                 <button type="button" role="menuitem" data-np-action="duplicate">Duplikuj notatkę</button>
                 <button type="button" role="menuitem" data-np-action="example">Wstaw przykład: wyjazd</button>
-                <button type="button" role="menuitem" data-np-action="help">Ściąga notatnika</button>
+                <button type="button" role="menuitem" data-np-action="help">Instrukcja notatnika</button>
                 <div class="np-export-sep" role="separator" aria-hidden="true"></div>
                 <button type="button" role="menuitem" data-export="copy-current">Kopiuj tę notatkę z wynikami</button>
                 <button type="button" role="menuitem" data-export="share-current">Udostępnij tę notatkę…</button>
@@ -1295,7 +1296,7 @@
             </div>
             <aside class="np-list-panel" id="npListPanel" aria-hidden="true" aria-label="Twoje notatki">
                 <div class="np-list-toolbar">
-                    <button type="button" class="np-help-btn" id="npHelpOpen" aria-label="Ściąga notatnika">ⓘ Ściąga</button>
+                    <button type="button" class="np-help-btn" id="npHelpOpen" aria-label="Instrukcja notatnika"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
                 </div>
                 <div class="np-list-head">Nowa z szablonu</div>
                 <div class="np-template-list" id="npTemplateList" role="list"></div>

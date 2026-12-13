@@ -446,10 +446,10 @@
                 title: 'Online na żądanie (pogoda, dojazd, akcje/krypto)', group: 'Online', keywords: 'pogoda, weather, dojazd, trasa, odległość, akcje, giełda, etf, krypto, btc, stock, online',
                 items: [
                     { prose: 'Wysyła zapytanie dopiero po wpisaniu komendy i zapisuje wynik w pamięci podręcznej. Bez sieci pokazuje komunikat offline, a reszta kalkulatora działa normalnie. Można wyłączyć w Ustawieniach.' },
-                    { syntax: 'pogoda w MIEŚCIE', syntaxAlt: ['weather in Paris', 'pogoda jutro w Gdańsku'], featured: true, command: 'pogoda w Paryżu', yields: 'temperatura i warunki (Open-Meteo)', description: 'też: odczuwalna w …, pogoda za 4 h w …, temperatura w … na F' },
-                    { syntax: 'czas dojazdu z A do B autem', syntaxAlt: ['odległość z A do B', 'time from A to B by car'], featured: true, command: 'czas dojazdu z Gdańska do Krakowa autem', yields: 'czas i dystans drogowy (OSRM)', description: 'tryby: autem, rowerem, pieszo; też dowolne miasteczka: czas w Chamonix' },
-                    { syntax: '$TICKER / akcje SPÓŁKA', syntaxAlt: ['stock apple', '25 * $AAPL w PLN'], featured: true, command: '$AAPL', yields: 'bieżący kurs akcji / ETF (Yahoo Finance)', description: 'też GPW (akcje CDR.WA) i mnożenie/przeliczanie na PLN' },
-                    { syntax: 'N BTC na PLN', syntaxAlt: ['kurs ETH', '0.5 ETH na USD'], command: '1 BTC na PLN', yields: 'kurs kryptowaluty (Coinbase)', description: 'BTC, ETH, SOL, ADA, XRP, DOGE, LTC, BNB…' },
+                    { syntax: 'pogoda w MIEŚCIE', syntaxAlt: ['pogoda wrocław jutro', 'weather in Paris'], featured: true, command: 'pogoda w Paryżu', yields: 'temperatura i warunki (Open-Meteo)', description: 'dowolny szyk słów: jutro, pojutrze, za 3 dni, za 4 h, odczuwalna, w F' },
+                    { syntax: 'czas dojazdu z A do B autem', syntaxAlt: ['autem dojazd z A do B', 'odległość z A do B'], featured: true, command: 'czas dojazdu z Gdańska do Krakowa autem', yields: 'czas i dystans drogowy (OSRM)', description: 'autem, rowerem lub pieszo w dowolnym miejscu zdania; też: czas w Chamonix / Chamonix czas' },
+                    { syntax: '$TICKER / akcje SPÓŁKA', syntaxAlt: ['akcje AAPL w zł', 'stock apple', '25 * $AAPL w PLN'], featured: true, command: '$AAPL', yields: 'bieżący kurs akcji / ETF (Yahoo Finance)', description: 'też GPW (akcje CDR.WA), „ile kosztuje $AAPL”, mnożenie i przeliczanie na zł' },
+                    { syntax: 'N BTC na PLN', syntaxAlt: ['przelicz 1 BTC na zł', 'kurs ETH', '0.5 ETH na USD'], command: '1 BTC na PLN', yields: 'kurs kryptowaluty (Coinbase)', description: 'BTC, ETH, SOL, ADA, XRP, DOGE, LTC, BNB… (też: cena bitcoin, ile kosztuje ETH)' },
                 ],
             },
             {
@@ -556,7 +556,7 @@
             {
                 title: 'Jak budować komendy — separatory',
                 items: [
-                    { syntax: 'Zapis w podpowiedziach: [ ] = opcjonalne, | = albo', description: 'W ściądze i w live-podpowiedzi nad polem: kwadratowe nawiasy [ ] oznaczają część OPCJONALNĄ (możesz pominąć), a kreska | oznacza ALBO (jedna z opcji). Np. azymut=A[;V] → V możesz dodać lub nie; cel=x;y | azymut=A → użyj celu ALBO azymutu.' },
+                    { syntax: 'Zapis w podpowiedziach: [ ] = opcjonalne, | = albo', description: 'W instrukcji i w live-podpowiedzi nad polem: kwadratowe nawiasy [ ] oznaczają część OPCJONALNĄ (możesz pominąć), a kreska | oznacza ALBO (jedna z opcji). Np. azymut=A[;V] → V możesz dodać lub nie; cel=x;y | azymut=A → użyj celu ALBO azymutu.' },
                     { syntax: '; (średnik)', command: 'punkt={Xp},{Yp};{Yc}', yields: 'wartość ze składowymi x;y;z', description: 'rozdziela składowe: x;y;z. Przecinek = ułamek (10,5 = 10.5).' },
                     { syntax: ',, (lub |)', description: 'łączy parametry jednej figury/komendy: komenda ,, opcja ,, opcja.' },
                     { syntax: ';;', command: 'f(x)=sin(x) {SERIES} f(x)=cos(x)', yields: 'kilka wykresów/figur, różne kolory', description: 'rysuje wiele serii jednocześnie.' },

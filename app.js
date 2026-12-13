@@ -3433,12 +3433,12 @@
                 var isUnitPos = new RegExp('(?:\\d\\s*' + esc + '|\\b(?:na|do|to|in|w)\\s+' + esc + ')(?![A-Za-zÀ-ſ])', 'i').test(raw);
                 if (w.length < 2) {
                     if (isUnitPos && !/^[xyzntkieabcm]$/.test(w)) {
-                        return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz ściągę ⓘ';
+                        return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz instrukcję';
                     }
                     continue;
                 }
-                if (isUnitPos) return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz ściągę ⓘ';
-                return 'Nie rozumiem słowa „' + words[i] + '”. Zobacz ściągę ⓘ';
+                if (isUnitPos) return 'Nie rozumiem jednostki „' + words[i] + '”. Zobacz instrukcję';
+                return 'Nie rozumiem słowa „' + words[i] + '”. Zobacz instrukcję';
             }
             // [EN] poprawny zapis równania/układu, którego solver jeszcze nie umie: nie „Nie rozumiem” (zrzut 2026-12-12 22:12 — „czy źle napisałem?”)
             //      każdy wiersz „;” to relacja, której obie strony parser rozumie; śmieci (x=+*, (x) dalej dostają „Nie rozumiem”
@@ -3448,7 +3448,7 @@
                 if (sides.length < 2) return false;
                 try { return sides.every(function (sd) { return !!sd.trim() && !!ST._core.parse(sd.trim()); }); } catch (e) { return false; }
             })) return 'Zapis jest dobry, ale tego jeszcze nie rozwiążę';
-            return 'Nie rozumiem tego zapisu. Zobacz ściągę ⓘ';
+            return 'Nie rozumiem tego zapisu. Zobacz instrukcję';
         }
         function updateCalcEmptySuggest(res) {
             if (!calcEmptySuggest) return;
@@ -3522,10 +3522,20 @@
             return expl ? { label: expl, applyValue: null, kind: 'unknown' } : null;
         }
 
+        function _makeInfoIcon() {
+            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('class', 'ui-icon calc-info-icon');
+            svg.setAttribute('aria-hidden', 'true');
+            var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+            use.setAttribute('href', '#i-info');
+            svg.appendChild(use);
+            return svg;
+        }
+
         function _renderEmptySuggest(sug, exprSnap) {
             var label = sug.label, applyValue = sug.applyValue, kind = sug.kind;
             var apply = function () {
-                if (kind === 'unknown') {   // nie ma czego podstawić — otwórz ściągę
+                if (kind === 'unknown') {   // nie ma czego podstawić — otwórz instrukcję
                     ensureHelpSystem();
                     activeCommandTarget = 'calculator';
                     openCommandHelp();
@@ -3544,7 +3554,15 @@
                     var btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'calc-hint-chip calc-hint-chip--suggest is-' + kind;
-                    btn.textContent = label;
+                    if (kind === 'unknown') {
+                        var txt = document.createElement('span');
+                        txt.className = 'calc-suggest-text';
+                        txt.textContent = label;
+                        btn.appendChild(txt);
+                        btn.appendChild(_makeInfoIcon());
+                    } else {
+                        btn.textContent = label;
+                    }
                     btn.title = label;
                     btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
                     btn.addEventListener('click', function() { _hideInlineHint(); apply(); });
@@ -3563,6 +3581,7 @@
             var code = document.createElement('code');
             code.textContent = label;
             btn.appendChild(code);
+            if (kind === 'unknown') btn.appendChild(_makeInfoIcon());
             btn.addEventListener('click', apply);
             calcEmptySuggest.appendChild(btn);
             calcEmptySuggest.hidden = false;
@@ -8615,15 +8634,15 @@
             kreatorApplyBtn.addEventListener('click', generateCommandFromForm);
         }
 
-        var _HELP_DRAWER_TITLES = { calculator: 'Ściąga — kalkulator', notepad: 'Ściąga — notatnik', komenda: 'Ściąga — komenda', graph: 'Ściąga — komenda' };
+        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — komenda', graph: 'Instrukcja — komenda' };
 
         function openCommandHelp() {
-            _resetStepsDrawerContent(); // [EN] ściąga, nie kroki (zamknięcie kroków przełącza treść dopiero po zjeździe)
+            _resetStepsDrawerContent(); // [EN] instrukcja, nie kroki (zamknięcie kroków przełącza treść dopiero po zjeździe)
             document.body.classList.add('help-open');
             if (commandHelpDrawer) void commandHelpDrawer.offsetHeight; // [EN] Chromium 149: zdejmuje content-visibility: hidden przed odczytami układu
             dialogOpened(commandHelpDrawer, commandHelpClose);
             if (commandHelpDrawer) commandHelpDrawer.setAttribute('aria-hidden', 'false');
-            if (commandHelpTitle) commandHelpTitle.textContent = _HELP_DRAWER_TITLES[activeCommandTarget] || 'Ściąga komend';
+            if (commandHelpTitle) commandHelpTitle.textContent = _HELP_DRAWER_TITLES[activeCommandTarget] || 'Instrukcja komend';
 
             document.querySelectorAll('.help-section').forEach(function(section) {
                 var type = section.getAttribute('data-help');
@@ -9085,7 +9104,7 @@
             //      w trakcie animacji zamykania (WebKit: przerwa ok. 120 ms, pomiar scripts/perf 2026-12-11)
             if (commandHelpDrawer && commandHelpDrawer.classList.contains('is-steps')) { clearTimeout(_stepsResetTimer); _stepsResetTimer = setTimeout(_resetStepsDrawerContent, 400); }
             else _resetStepsDrawerContent();
-            if (commandHelpClose) commandHelpClose.setAttribute('aria-label', 'Zamknij ściągę');
+            if (commandHelpClose) commandHelpClose.setAttribute('aria-label', 'Zamknij instrukcję');
             if (commandHelpDrawer) {
                 // Blur focused element inside drawer before hiding — prevents aria-hidden warning
                 var focused = commandHelpDrawer.querySelector(':focus');
@@ -9284,7 +9303,7 @@
                 bar.id = 'helpChips';
                 bar.className = 'help-chips';
                 bar.setAttribute('role', 'group');
-                bar.setAttribute('aria-label', 'Działy ściągi');
+                bar.setAttribute('aria-label', 'Działy instrukcji');
                 search.after(bar);
             }
             _helpSecs = [];
@@ -9402,12 +9421,12 @@
                 if (!helpSection || !Array.isArray(groups)) return;
 
                 helpSection.replaceChildren();
-                var legend = null; // [EN] kalkulator: notka + legenda zwinięte w „Jak czytać ściągę”
+                var legend = null; // [EN] kalkulator: notka + legenda zwinięte w „Jak czytać instrukcję”
                 if (helpType === 'calculator') {
                     legend = document.createElement('details');
                     legend.className = 'help-legend';
                     var sum = document.createElement('summary');
-                    sum.textContent = 'Jak czytać ściągę';
+                    sum.textContent = 'Jak czytać instrukcję';
                     legend.appendChild(sum);
                     helpSection.appendChild(legend);
                     helpSection.appendChild(buildHelpStart(groups));
@@ -9459,7 +9478,7 @@
                 missingSection.appendChild(missingTitle);
                 var intro = document.createElement('p');
                 intro.className = 'parser-gap-note';
-                intro.textContent = 'Wpisy wykryte przez parser, nieujęte jeszcze w głównej ściądze. Lista pomocnicza — nie ograniczenie silnika.';
+                intro.textContent = 'Wpisy wykryte przez parser, nieujęte jeszcze w głównej instrukcji. Lista pomocnicza — nie ograniczenie silnika.';
                 missingSection.appendChild(intro);
                 allMissing.forEach(function(item) {
                     missingSection.appendChild(createHelpCommandRow(item));
@@ -15479,7 +15498,7 @@
                 res.classList.add('np-res-warn');
                 res.dataset.eq = info && info.noResultHint
                     ? 'Zmienną zapisz z dwukropkiem:/|„' + info.noResultHint + '”'
-                    : 'Nie umiem policzyć tej linii./|Spróbuj zapisu „Nazwa: 2 * 95 zł”./|Pełna lista: ⋯ → Ściąga notatnika';
+                    : 'Nie umiem policzyć tej linii./|Spróbuj zapisu „Nazwa: 2 * 95 zł”./|Pełna lista: ⋯ → Instrukcja notatnika';
                 res.setAttribute('aria-label', 'Linia bez wyniku — ' + res.dataset.eq.replace(/\/\|/g, ' '));
             } else if (kind === 'pending') {
                 res.textContent = '…';
@@ -17640,7 +17659,7 @@
                 if (expr) add(expr, 'historia');
             });
             document.querySelectorAll('.help-command[data-command]').forEach(function (el) {
-                add(el.getAttribute('data-command'), 'ściąga');
+                add(el.getAttribute('data-command'), 'instrukcja');
             });
             return list;
         }

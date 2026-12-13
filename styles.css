@@ -1166,7 +1166,9 @@
         .calc-display .calc-live-hint.is-inline .calc-hint-chip { pointer-events: auto; }
         .calc-live-hint.is-inline .calc-hint-chip { min-height: 26px; display: inline-flex; align-items: center; white-space: nowrap; }
         .calc-live-hint.is-inline .calc-hint-chip--suggest { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-family: var(--font); }
-        .calc-live-hint.is-inline .calc-hint-chip--suggest.is-unknown { color: var(--text-muted); }
+        .calc-live-hint.is-inline .calc-hint-chip--suggest.is-unknown { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
+        .calc-suggest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+        .calc-info-icon { width: 14px; height: 14px; flex-shrink: 0; }
         @keyframes calcInlineHintIn { from { opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .calc-display .calc-live-hint.is-inline:not([hidden]) { animation: none; } }
         @media (min-width: 600px) {
@@ -1183,8 +1185,8 @@
         .calc-suggest-btn code { font-size: 0.92em; }
         /* „Nie rozumiem…” to informacja, nie akcja do kliknięcia-podstawienia —
            stonowany kolor i zwykły krój odróżniają ją od podpowiedzi fuzzy/intent. */
-        .calc-suggest-btn.is-unknown { color: var(--text-muted); }
-        .calc-suggest-btn.is-unknown code { font-family: inherit; }
+        .calc-suggest-btn.is-unknown { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+        .calc-suggest-btn.is-unknown code { font-family: inherit; min-width: 0; }
         .cursor-hint.calc-assist-hint.is-unknown .cursor-hint-scaler { color: var(--text-muted); }
         /* Pole wyniku, gdy wyrażenia nie da się policzyć — „—” ma być wyraźnie
            słabsze niż prawdziwy wynik. */
@@ -3694,6 +3696,9 @@
             padding: 8px 6px 4px;
         }
         .np-help-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
             border: 1px solid var(--border, #e2e8f0);
             background: var(--surface, #fff);
             color: var(--text-secondary);
@@ -6700,6 +6705,15 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
     .calc-tools .calc-help-btn { min-width: 0; padding: 0 8px; font-size: .82rem; }
     .calc-tools .calc-layout-toggle--tools { padding: 0 8px; font-size: .82rem; }
     .calc-tools .calc-keys-toggle--tools { padding: 0 8px; font-size: .82rem; }
+}
+@media (max-width: 479px) {
+    .calc-help-btn .calc-help-label { display: none; }
+    .calc-tools .calc-help-btn {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        justify-content: center;
+    }
 }
 /* Tryb zdania na tablecie (640–1023 px): karta wypełnia wysokość jak na telefonie
    (wcześniej kończyła się w połowie ekranu, pod spodem pusto). */

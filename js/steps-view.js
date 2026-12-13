@@ -274,7 +274,7 @@
             if (ch) root.appendChild(ch);
             if (sp.ściąga.length) {
                 const r = el('section', 'steps-card steps-recipe');
-                r.appendChild(el('p', 'steps-card-lbl', 'Ściąga: ' + sp.nazwa.toLowerCase()));
+                r.appendChild(el('p', 'steps-card-lbl', 'Instrukcja: ' + sp.nazwa.toLowerCase()));
                 const ol = el('ol');
                 sp.ściąga.forEach((/** @type {string} */ t) => { const li = el('li'); texts.push({ host: li, text: t }); ol.appendChild(li); });
                 r.appendChild(ol);
