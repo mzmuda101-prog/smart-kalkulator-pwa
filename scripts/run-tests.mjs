@@ -55,6 +55,7 @@ const SUITES = [
     'test/formula-model.js',
     'test/text-flow.js',
     'test/handbook-data.js',
+    'test/chem.js',
     'test/handbook.js',
     'test/step-popovers.js',
     'test/results-unchanged.js',

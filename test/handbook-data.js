@@ -9,6 +9,10 @@ require(path.join(root, 'js', 'math-limits.js'));
 // sposoby natywne (runNative): granice, których stary silnik nie umie (podstawienie t = 1/x, parametr)
 ['solution-model.js', 'expr-to-latex.js', 'solve-tree.js', 'solve-methods.js', 'methods-limits.js'].forEach((f) => require(path.join(root, 'js', f)));
 const { FORMULAS, DZIALY } = require(path.join(root, 'js', 'step-formulas.js'));
+['chem-elements.js', 'chem-parse.js', 'solve-methods.js'].forEach((f) => require(path.join(root, 'js', f)));
+const CHEM = require(path.join(root, 'js', 'chem-balance.js'));
+const SOL = require(path.join(root, 'js', 'solution-model.js'));
+const CHEM_STEPS = require(path.join(root, 'js', 'chem-steps.js'));
 
 let pass = 0, fail = 0;
 function ok(name, cond, got) {
@@ -33,8 +37,11 @@ for (const [id, f] of Object.entries(FORMULAS)) {
     ok(id + ': nazwa bez dubla', !names.has(f.name), names.get(f.name));
     names.set(f.name, id);
     let r = null;
-    try { r = f.try ? S.run(f.try) : null; } catch (e) { r = { text: 'wyjątek: ' + e.message }; }
-    ok(id + ': „Spróbuj” ' + f.try + ' ma kroki', !!(r && r.explain && r.explain.steps && r.explain.steps.length), r && r.text);
+    try { r = f.try ? (f.dzial === 'chemia' ? CHEM.evaluate(f.try) : S.run(f.try)) : null; } catch (e) { r = { text: 'wyjątek: ' + e.message }; }
+    if (f.dzial === 'chemia') { // kroki reakcji są natywne (js/chem-steps.js): „Spróbuj” ma pokazać tę regułę w którymś sposobie
+        const sol = r && r.explain && r.explain.chem ? CHEM_STEPS.solution(f.try) : null;
+        ok(id + ': „Spróbuj” ' + f.try + ' ma kroki z tą regułą', !!sol && sol.sposoby.some((/** @type {any} */ sp) => SOL.flattenVariant(sp.elementy).some((/** @type {any} */ k) => k.reguła === id)), r && r.text);
+    } else ok(id + ': „Spróbuj” ' + f.try + ' ma kroki', !!(r && r.explain && r.explain.steps && r.explain.steps.length), r && r.text);
     ok(id + ': „Spróbuj” daje obiecany wynik', !!r && !!f.expect && r.text === f.expect, r && r.text);
 }
 

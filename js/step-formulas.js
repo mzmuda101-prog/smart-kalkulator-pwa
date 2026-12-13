@@ -1718,6 +1718,47 @@
         });
     }
 
+    // Chemia (etap K1, spec 2026-12-13-chemia-reakcje): bilansowanie reakcji, kroki z js/chem-steps.js. Wzory reakcji przez mhchem ($\\ce{…}$).
+    Object.assign(FORMULAS, {
+        'chem-bilans': {
+            name: 'Prawo zachowania masy: bilans atomów',
+            tex: 'N_{\\text{lewa}}(\\mathrm{X})=N_{\\text{prawa}}(\\mathrm{X})',
+            why: 'W reakcji atomy nie znikają i nie powstają, tylko łączą się inaczej. Dlatego kolorowy współczynnik dobieramy tak, '
+                + 'żeby atomów pierwiastka $\\mathrm{X}$ było tyle samo po obu stronach strzałki ($N$ to ich liczba).',
+            level: 'Szkoła podstawowa: równania reakcji; studia: stechiometria',
+            more: [
+                'Zmieniać wolno tylko współczynniki, nigdy indeksy we wzorach: z $\\ce{H2O}$ nie zrobimy $\\ce{H2O2}$, bo to inna substancja (woda utleniona).',
+                'Współczynnik mnoży całą cząsteczkę: $\\ce{3H2O}$ to trzy cząsteczki wody, czyli 6 atomów H i 3 atomy O.',
+                'Kolejność: najpierw wzór z największą liczbą atomów (przed nim 1), potem metale, niemetale, wodór, a tlen na końcu, bo zwykle jest w wielu wzorach naraz.',
+                'W reakcjach z jonami bilansujemy też ładunek: suma ładunków po lewej musi być równa sumie po prawej. Elektron $\\ce{e-}$ ma ładunek $-1$.',
+                'Skąd wzór: Antoine Lavoisier w XVIII wieku ważył substancje przed reakcją i po niej w zamkniętych naczyniach i zauważył, że masa się nie zmienia. '
+                    + 'Każdy atom ma swoją masę, więc skoro masa się zgadza, to i atomów każdego pierwiastka jest tyle samo.',
+            ],
+        },
+        'chem-calosc': {
+            name: 'Mnożenie całej reakcji przez liczbę',
+            tex: 'a\\mathrm{A}+b\\mathrm{B}\\to c\\mathrm{C}\\ \\Rightarrow\\ ka\\mathrm{A}+kb\\mathrm{B}\\to kc\\mathrm{C}',
+            why: 'Gdy wszystkie współczynniki pomnożymy przez tę samą liczbę, każdy pierwiastek dalej się zgadza. Robimy to, żeby pozbyć się ułamków: części cząsteczki nie ma.',
+            level: 'Szkoła podstawowa: równania reakcji',
+            more: [
+                'Przykład: $\\ce{C2H6 + 7/2 O2 -> 2CO2 + 3H2O}$ mnożymy przez 2 i mamy $\\ce{2C2H6 + 7O2 -> 4CO2 + 6H2O}$.',
+                'Mnożymy przez najmniejszą wspólną wielokrotność mianowników, więc wychodzą najmniejsze możliwe liczby całkowite.',
+            ],
+        },
+        'chem-uklad': {
+            name: 'Bilansowanie układem równań',
+            tex: '\\sum_{\\text{lewa}}k_{i}\\,n_{i}(\\mathrm{X})=\\sum_{\\text{prawa}}k_{j}\\,n_{j}(\\mathrm{X})',
+            why: 'Każdy pierwiastek $\\mathrm{X}$ daje jedno równanie: współczynnik $k$ razy liczba atomów $n$ w cząsteczce, zsumowane po lewej, równa się temu samemu po prawej. Rozwiązanie układu to współczynniki reakcji.',
+            level: 'Studia: chemia ogólna, stechiometria',
+            more: [
+                'Niewiadomych jest o jedną za dużo: całą reakcję można pomnożyć przez dowolną liczbę, więc jedną literę ustalamy sami (zwykle 1).',
+                'Ta metoda działa zawsze, także gdy „po kolei” się zacina, na przykład w trudniejszych reakcjach redoks.',
+                'Gdy układ ma więcej niż jedno niezależne rozwiązanie, wpisane substancje opisują naraz dwie albo więcej reakcji i same współczynniki ich nie rozstrzygną.',
+                'Skąd wzór: to prawo zachowania masy zapisane dla każdego pierwiastka osobno. W języku algebry liniowej szukamy wektora w jądrze macierzy składu.',
+            ],
+        },
+    });
+
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
     const DZIALY = [
         { id: 'liczby', name: 'Liczby i procenty' },
@@ -1730,10 +1771,14 @@
         { id: 'granice', name: 'Granice' },
         { id: 'pochodne', name: 'Pochodne' },
         { id: 'calki', name: 'Całki' },
+        { id: 'chemia', name: 'Chemia' },
     ];
     // id: [dział, poziom (najniższy, na którym uczeń poznaje wzór), słowa do wyszukiwarki, „Spróbuj”, obiecany wynik, powiązane]
     /** @type {Record<string, [string, 'lp'|'lr'|'st', string[], string, string, string[]]>} */
     const HANDBOOK = {
+        'chem-bilans': ['chemia', 'lp', ['bilansowanie', 'reakcja', 'współczynniki', 'prawo zachowania masy', 'równanie reakcji'], 'C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O', ['chem-calosc', 'chem-uklad']],
+        'chem-calosc': ['chemia', 'lp', ['ułamek we współczynniku', 'mnożenie reakcji', 'bilansowanie'], 'C2H6 + O2 -> CO2 + H2O', '2C₂H₆ + 7O₂ → 4CO₂ + 6H₂O', ['chem-bilans']],
+        'chem-uklad': ['chemia', 'st', ['metoda algebraiczna', 'układ równań', 'bilansowanie', 'redoks'], 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', '2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 5Cl₂ + 8H₂O', ['chem-bilans', 'chem-calosc']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],
@@ -2269,6 +2314,18 @@
             prościej: 'Gdy każdy składnik ma skończoną granicę, granica sumy to suma tych granic.',
             kiedyWolno: 'Tylko gdy granice składników istnieją i są skończone. Przy $\\infty-\\infty$ tak rozbić nie wolno, dlatego najpierw dobieramy składniki w pary.',
             pytania: [['Czemu rozbijamy na pary?', 'Pojedynczy pierwiastek rośnie bez końca, ale para pierwiastków rosnących tak samo szybko ma skończoną granicę. Dopiero takie pary wolno dodać.']],
+        },
+        'chem-bilans': {
+            prościej: 'Ile atomów danego pierwiastka jest po lewej, tyle musi być po prawej. Zmieniamy tylko liczby przed wzorami.',
+            kiedyWolno: 'Zawsze. Tak samo bilansujemy ładunek, gdy w reakcji są jony albo elektrony.',
+        },
+        'chem-calosc': {
+            prościej: 'Pomnożenie wszystkich liczb przed wzorami przez to samo niczego nie psuje, a usuwa ułamki.',
+            kiedyWolno: 'Zawsze, gdy mnożymy wszystkie współczynniki naraz, po obu stronach strzałki.',
+        },
+        'chem-uklad': {
+            prościej: 'Liczby przed wzorami to litery, a każdy pierwiastek daje równanie „tyle samo atomów po obu stronach”.',
+            kiedyWolno: 'Zawsze. Gdy układ ma wiele niezależnych rozwiązań, reakcja nie jest jednoznaczna i trzeba wiedzieć więcej o chemii tej przemiany.',
         },
         'kolejnosc-dzialan': {
             prościej: 'Najpierw nawiasy i pierwiastki, potem potęgi, potem mnożenie i dzielenie, na końcu dodawanie i odejmowanie.',

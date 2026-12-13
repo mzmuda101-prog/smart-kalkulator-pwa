@@ -296,6 +296,8 @@
         return out;
     }
     function exprToLatex(raw, activeSlotIdx, opts) {
+        const ce = raw && g.MATM0_CHEM ? g.MATM0_CHEM.drawCe(raw) : null; // reakcja chemiczna: mhchem (js/chem-parse.js)
+        if (ce) return '\\ce{' + ce + '}';
         AT = null;
         const at = !!(opts && opts.at);
         GHOST = opts && opts.ghost != null ? [].concat(opts.ghost) : [];

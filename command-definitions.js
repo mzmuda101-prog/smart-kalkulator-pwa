@@ -260,6 +260,17 @@
                 ],
             },
             {
+                title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, hydrat, masa molowa, mol',
+                items: [
+                    { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują dwa sposoby: po kolei i algebraicznie. Gdy reakcji nie da się zbilansować albo to dwie reakcje naraz, apka mówi to wprost.' },
+                    { syntax: 'reakcja → zbilansowana', syntaxAlt: 'balance reaction', command: 'C3H8 + O2 -> CO2 + H2O', yields: 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O', description: 'strzałka -> albo znak =' },
+                    { syntax: 'jony i ładunki', syntaxAlt: 'ionic equation', command: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', yields: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O', description: 'bilans atomów i ładunku' },
+                    { syntax: 'hydraty i kompleksy', command: 'CuSO4*5H2O -> CuSO4 + H2O', yields: 'CuSO₄·5H₂O → CuSO₄ + 5H₂O', description: 'kropka * albo ·, nawiasy [ ] i ( )' },
+                    { syntax: 'równowaga', syntaxAlt: '<=>', command: 'N2 + H2 <=> NH3', yields: 'N₂ + 3H₂ ⇌ 2NH₃', description: 'strzałka <=> albo ⇌' },
+                    { syntax: 'masa molowa WZÓR', syntaxAlt: 'molar mass of C6H12O6', command: 'masa molowa C6H12O6', yields: 'g/mol', description: 'też hydraty: CuSO4*5H2O; masy atomowe IUPAC (CIAAW)' },
+                ],
+            },
+            {
                 title: 'Jednostki — konwersja', group: 'Jednostki', keywords: 'przelicz, zamień, konwersja, metry, cale',
                 items: [
                     { prose: 'Konwersja: <code>na</code> / <code>do</code> / <code>in</code> / <code>to</code> — np. <code>a jedn. na jedn.</code>' },
@@ -415,14 +426,13 @@
                 ],
             },
             {
-                title: 'Nauka i sport', group: 'Jednostki', keywords: 'bieg, tempo, fizyka, chemia, stałe fizyczne',
+                title: 'Nauka i sport', group: 'Jednostki', keywords: 'bieg, tempo, fizyka, stałe fizyczne',
                 items: [
                     { syntax: 'M:SS min/km na km/h', syntaxAlt: '5:00 min/km in km/h', command: '5:00 min/km na km/h', yields: 'tempo biegu → prędkość', description: 'w drugą stronę: 12 km/h na tempo' },
                     { syntax: 'D km w tempie M:SS', syntaxAlt: '10 km at 5:00', command: '10 km w tempie 5:00', yields: 'czas biegu', description: 'też mile: 3 mi at 8:00' },
                     { syntax: 'R przy prędkości', syntaxAlt: 'transfer 1 TB at 100 Mbps', command: '1 TB przy 100 Mbps', yields: 'czas pobierania / wysyłania', description: 'B = bajty, b = bity (MB/s ≠ Mbps)' },
                     { syntax: 'stała fizyczna', syntaxAlt: 'speed of light in km/s', command: 'prędkość światła w km/s', yields: 'stała, też z konwersją jednostki', description: 'dźwięk, Avogadro, Planck, Boltzmann…' },
                     { syntax: 'nuta na hz', syntaxAlt: 'c4 to hz', command: 'a4 na hz', yields: 'częstotliwość dźwięku (A4 = 440 Hz)', description: 'w drugą stronę: 440 hz na nutę' },
-                    { syntax: 'masa molowa WZÓR', syntaxAlt: 'molar mass of C6H12O6', command: 'masa molowa C6H12O6', yields: 'g/mol', description: 'wielkie litery jak we wzorze, nawiasy: Ca(OH)2' },
                 ],
             },
             {

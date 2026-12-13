@@ -4873,6 +4873,7 @@
             if (disp) _syncResultRowStable(disp);
             return fs;
         }
+        var _oneLineAfterWrapKey = ''; // [EN] treść|szerokość|font, która po złamaniu wróciła do 1 linii (patrz niżej)
         function _resolveResultLayout(flat, maxW, row, floorPx, basePx) {
             // [EN] 1) base font + 1 linia jeśli się mieści; 2) base + wrap 2 linie; 3) shrink dopiero gdy 2 linie @ base overflow (3. rząd)
             var line = _joinCalcResultFlat(flat);
@@ -4894,7 +4895,14 @@
             // 1 234 567,89 przy 36 px). Mały zapas przy już złamanym wyniku — bez migotania 1↔2 przy kasowaniu.
             var fsLine = _largestLineFitPx(maxW, floorPx, basePx, line, row);
             var wrapCap = _wrapFontCapPx();
-            if (fsLine >= wrapCap * (liveWrap ? 0.94 : 0.88) && !_calcResultOverflows(maxW, row, line, fsLine, true, false)) { // [EN] łam tylko za wyraźny zysk (≥12%), inaczej 1 234 / 567,891011
+            var lineKey = line + '|' + maxW + '|' + basePx + '|' + window.innerHeight; // [EN] inna wysokość (klawiatura, podział ekranu) = decyzja od nowa
+            var lineFits = !_calcResultOverflows(maxW, row, line, fsLine, true, false);
+            // [EN] Poza trybem 2 linii pułap jest szacunkiem; po złamaniu ekranik oddaje miejsce rysunkowi wzoru i prawdziwy
+            //      pułap bywa dużo niższy (reakcja na iPhonie 13: szacunek 31,8 px, po złamaniu 23 px). Gdy wynik po złamaniu
+            //      wrócił przez to do 1 linii, pamiętamy to dla tej treści — inaczej łamał i prostował się co ~300 ms bez końca.
+            if (lineFits && !liveWrap && _oneLineAfterWrapKey === lineKey) return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
+            if (fsLine >= wrapCap * (liveWrap ? 0.94 : 0.88) && lineFits) { // [EN] łam tylko za wyraźny zysk (≥12%), inaczej 1 234 / 567,891011
+                if (liveWrap) _oneLineAfterWrapKey = lineKey;
                 if (!_resultAnimActive()) { _calcResultWrapLines = 1; _syncResultWhiteSpace(); }
                 return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
             }
@@ -5400,7 +5408,8 @@
                 res.text = STATE.calc._evalDisplayText;
             }
             // [EN] Przy komunikacie błędu („Liczba za duża”, „Nie dzielimy przez 0”) nie wciskaj mikro-wzoru po lewej
-            updateCalcFormula(res && res.error ? null : calcExpr.value);
+            updateCalcFormula(res && res.error && res.kind !== 'chem' ? null : calcExpr.value); // [EN] reakcja w trakcie pisania („-> CO2”) zostaje rysunkiem mimo komunikatu
+            calcResult.classList.toggle('is-chem', !!(res && res.kind === 'chem')); // [EN] reakcja: czcionka z O ≠ 0 i znakami ⁺⁻ (styles.css)
             _fkRefreshVar();
             // Waluty: kursów brak/przeterminowane — pobierz i pokaż status zamiast wyniku.
             if (res.pendingFx) {
@@ -6578,8 +6587,14 @@
             var c = 0, lim = Math.min(pCore.length, nCore.length);
             while (c < lim && pCore.charAt(c) === nCore.charAt(c)) c++;
             if (c >= nCore.length) {
-                // [EN] liveEval single-line format — nie zwijaj 2 wierszy przed fit
-                if (!nextNL && prevNL && pCore === nCore) return;
+                // [EN] liveEval single-line format — nie zwijaj 2 wierszy przed fit; ale gdy fit już wybrał 1 linię (nowrap),
+                //      „\n” musi zniknąć: przy nowrap staje się szeroką spacją, wynik wystaje i fit łamał go znów, co klatkę
+                //      w nieskończoność (wynik tekstowy, np. reakcja „C₃H₈ + 5O₂ → 3CO₂ + 4H₂O” na 390 px)
+                if (!nextNL && prevNL && pCore === nCore) {
+                    if ((_calcResultWrapLines || 1) > 1) return;
+                    _setResultMarkup(calcResult, next);
+                    return;
+                }
                 // [EN] samo złamanie 1→2 wiersz — animuj każdą cyfrę drugiej linii
                 if (!prevNL && nextNL && pCore === nCore) {
                     var nlIdx = next.indexOf('\n');
@@ -6714,7 +6729,7 @@
                 // Nie twórz śmieciowego duplikatu historii przy kolejnym '=' na już zatwierdzonym wyniku.
                 if (STATE.calc.justEvaluated) return;
                 // [EN] Kroki: „=” daje wynik do pola (jak kalkulator) albo — z ustawieniem — od razu rozwiązanie.
-                if (res.kind === 'steps') {
+                if (res.kind === 'steps' || (res.explain && res.explain.chem)) { // [EN] reakcja jak zadanie z krokami: „=” jej nie podmienia, historia bez „ = ” w środku
                     if (!res.explain) return;
                     if (_stepsHistoryExpr !== expr) { // historia dzieli wpis po „ = ”, więc znaki w środku bez spacji
                         var compactEq = function(t) { return String(t).replace(/\s*=\s*/g, '='); };
@@ -8975,8 +8990,12 @@
             if (!stepsView || !commandHelpDrawer || !_stepsViewApi) return;
             _hbFromSteps = null; // [EN] nowe kroki: stara lista do „Wróć do kroków” już nieaktualna
             var T = window.MATM0_SOLUTION, task = explain.__task || {};
-            var sol = window.MATM0_LEGACY.legacyToSolution(explain, { zadanie: task.zadanie || '', wynik: task.wynik, przybliżenie: task.przybliżenie });
-            if (window.MATM0_METHODS) sol = window.MATM0_METHODS.mergeNative(sol, { zadanie: task.zadanie || '', tytuł: String(explain.title || '') }); // [EN] sposoby natywne (E2)
+            // [EN] reakcja chemiczna: tylko sposoby natywne (js/chem-steps.js); zadanie i wynik to reakcje, nie liczby
+            var sol = explain.chem && window.MATM0_CHEM_STEPS ? window.MATM0_CHEM_STEPS.solution(task.zadanie || '') : null;
+            if (!sol) {
+                sol = window.MATM0_LEGACY.legacyToSolution(explain, { zadanie: task.zadanie || '', wynik: task.wynik, przybliżenie: task.przybliżenie });
+                if (window.MATM0_METHODS) sol = window.MATM0_METHODS.mergeNative(sol, { zadanie: task.zadanie || '', tytuł: String(explain.title || '') }); // [EN] sposoby natywne (E2)
+            }
             var opts = { rules: (window.MATM0_FORMULAS && window.MATM0_FORMULAS.FORMULAS) || {}, concepts: (window.MATM0_CONCEPTS || {}).CONCEPTS };
             // [EN] sposób z błędem walidatora pomijamy (spec 6.3) — nie wywraca widoku
             sol.sposoby = sol.sposoby.filter(function (sp) {
@@ -20064,6 +20083,11 @@
                 { expr: '-1 h 30 min', value: -1.5 },         // nasz wynik po „=” wraca w całości ujemny
                 { expr: '1 lb', value: 453.59237 },           // w g, nie 453 592,37 mg
                 { expr: '10 km / 3', value: 3333.333333333333 }, // w m, nie mm
+                { expr: 'C3H8 + O2 -> CO2 + H2O', text: 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O' }, // chemia K1: bilansowanie
+                { expr: 'H2+O2=H2O', text: '2H₂ + O₂ → 2H₂O' }, // „=” i plus bez spacji to reakcja, nie równanie z literami
+                { expr: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', text: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O' }, // jony: bilans ładunku
+                { expr: 'Na + Cl2 -> NaBr', text: 'Nie da się zbilansować: Cl jest tylko po lewej stronie' }, // komunikat zamiast zgadywania
+                { expr: 'masa molowa CuSO4*5H2O', value: 249.677 }, // hydrat, masy CIAAW
             ].forEach(function(t) {
                 var r = evalCalcExpression(t.expr) || {};
                 var pass = 'text' in t && t.text !== null ? r.text === t.text

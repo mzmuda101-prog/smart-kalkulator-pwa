@@ -5755,6 +5755,8 @@
         .calc-expression { color: var(--text-secondary); font-weight: 500; letter-spacing: -.035em; }
         .calc-expression::placeholder { color: var(--text-muted); }
         .calc-result { font-variant-numeric: tabular-nums; letter-spacing: -.06em; font-weight: 720; }
+        /* chemia K1: reakcja w wyniku zwykłą czcionką — w monospace litera O wygląda jak zero i brak znaków ⁺⁻ */
+        .calc-result.is-chem, #panel-calculator.active .calc-result.is-chem { font-family: var(--font); letter-spacing: -0.01em; font-variant-numeric: normal; }
         .calc-btn { border-radius: 12px; font-weight: 650; box-shadow: none; }
         .calc-btn--number { box-shadow: inset 0 1px rgba(255,255,255,.7); }
         [data-theme="dark"] .calc-btn--number { box-shadow: inset 0 1px rgba(255,255,255,.035); }

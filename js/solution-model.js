@@ -6,7 +6,8 @@
     // Walidator zwraca listę błędów: w testach błąd = czerwono, w apce sposób z błędem zostaje pominięty.
 
     /**
-     * @typedef {{drzewo: any} | {zapis: string}} Wyr drzewo z _core.parse (sposoby natywne) albo stary napis (tylko adapter)
+     * @typedef {{drzewo: any} | {zapis: string} | {ce: string, tekst: string}} Wyr drzewo z _core.parse (sposoby natywne), stary napis
+     *   (tylko adapter) albo reakcja chemiczna: zapis mhchem (⟦…⟧ = fragment reguły) i ten sam stan tekstem dla czytnika
      * @typedef {{gdzie?: number[][], jak?: Krok[], cała?: boolean}} Zmiana
      * @typedef {{etap: number, co: string, przed?: Wyr, po: Wyr, relacja: string, zmiana?: Zmiana, reguła?: string,
      *   regułaGdzie?: number[], wiązania?: Record<string, Wyr>, dlaczego: string, błąd?: string, dopytaj?: {pytanie: string, odp: string}[],
@@ -84,7 +85,8 @@
     }
 
     /** @param {any} w */
-    const isWyr = (w) => !!w && typeof w === 'object' && (('drzewo' in w) !== ('zapis' in w)) && ('zapis' in w ? typeof w.zapis === 'string' : !!w.drzewo && typeof w.drzewo === 'object');
+    const isWyr = (w) => !!w && typeof w === 'object' && ['drzewo', 'zapis', 'ce'].filter((f) => f in w).length === 1
+        && ('zapis' in w ? typeof w.zapis === 'string' : 'ce' in w ? typeof w.ce === 'string' && typeof w.tekst === 'string' : !!w.drzewo && typeof w.drzewo === 'object');
     const nonEmpty = (/** @type {any} */ s) => typeof s === 'string' && s.trim() !== '';
 
     /**
