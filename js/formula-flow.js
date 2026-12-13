@@ -11,7 +11,8 @@
 (function (root) {
     'use strict';
     var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'; // [EN] jak bębny (--nf-ease)
-    var MS = 260;
+    var MS = 360;
+    var MS_NEW_TEXT = 160;
     var MAX_ANIM = 64;
     var REDUCED = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     var SIDES = ['Top', 'Right', 'Bottom', 'Left'];
@@ -175,7 +176,7 @@
                 cand.push({
                     el: el, box: box, oldPiece: false,
                     frames: [{ opacity: 0, transform: grow }, { opacity: 1, transform: 'none' }],
-                    duration: box ? MS : 140
+                    duration: box ? MS : MS_NEW_TEXT
                 });
                 return;
             }

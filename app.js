@@ -5380,6 +5380,7 @@
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
         var _fxLib = null, _fxLatex = null, _fxRaw = '', _fxGhostClose = '', _fxIsTail = false, _fxObs = null, _calcTapText = false, _calcExitPos = -1;
         var _calcDrag = null, _calcLoupe = null, _calcLoupeHideTimer = 0, _calcSuppressClickUntil = 0;
+        var _calcCaretTypingTimer = 0, _calcCaretLastSig = '';
         // [EN] v1.07.18: wyjście z potęgi/ułamka bez nawiasu (5n^3 |, 1/2 |) — cyfra wstawia mnożenie zamiast doklejać się do wykładnika/mianownika
         function _calcExitPrefix(text) {
             var hit = _calcExitPos >= 0 && calcExpr && calcExpr.selectionStart === _calcExitPos && calcExpr.selectionEnd === _calcExitPos;
@@ -5767,6 +5768,12 @@
             return { x: sp.x - ds, top: sp.top, bottom: sp.bottom };
         }
         // [EN] Delikatne podświetlenie aktywnego kontenera (wnętrze √, mianownik, wykładnik…) — styl MathField (.ML__contains-caret)
+        function _calcDesiredScope(v, sel, model) {
+            if (!v || !window.MATM0_FMODEL || !_calcShowCaret() || !sel || sel.start == null || sel.start !== sel.end) return null;
+            var FK = window.MATM0_FKEYS;
+            if (FK && FK.activeSlotIndex(v, sel.start, sel.start) >= 0) return null;
+            return window.MATM0_FMODEL.activeScope(model || _calcModelFor(v), sel.start, sel.end, _calcExitPos === sel.start);
+        }
         function _calcMarkScope(root, scope) {
             if (!root) return;
             var activeKey = scope ? (scope.kind + '|' + scope.inStart + '-' + scope.inEnd) : '';
@@ -5807,18 +5814,34 @@
             if (!cover || s < cover[0] || s > cover[1]) want = false;
             var spot = want ? _calcCaretSpot(s, snap) : null;
             var activeSc = want && window.MATM0_FMODEL ? window.MATM0_FMODEL.activeScope((snap && snap.model) || _calcModelFor(v), s, sel.end, _calcExitPos === s) : null;
-            _calcMarkScope(calcFormula, spot ? activeSc : null);
+            // [EN] Nie zdejmuj .is-active-scope ze starego DOM-u w oknie 1 mikrozadania między wpisem a podmianą innerHTML (brak mignięcia podświetlenia)
+            if (_fxRaw === v || !v || !on || !show) _calcMarkScope(calcFormula, spot ? activeSc : null);
             if (_calcLoupe && !_calcLoupe.root.hidden) _calcMarkScope(_calcLoupe.ink, spot ? activeSc : null);
-            if (!spot) { if (c) { c.hidden = true; c.classList.remove('is-resting'); } return false; }
+            if (!spot) { if (c) { c.hidden = true; c.classList.remove('is-resting', 'is-typing'); } return false; }
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
             var fr = snap ? snap.fr : calcFormula.getBoundingClientRect();
             var h = Math.max(8, spot.bottom - spot.top);
             // [EN] Margines 1 px chroni kreskę przed ścięciem przez overflow:hidden/auto na lewej lub górnej krawędzi pola
-            c.style.left = Math.max(1, Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1)) + 'px';
-            c.style.top = Math.max(1, Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2)) + 'px';
+            var leftPx = Math.max(1, Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1));
+            var topPx = Math.max(1, Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2));
+            c.style.left = leftPx + 'px';
+            c.style.top = topPx + 'px';
             c.style.height = Math.round(h) + 'px';
             c.classList.toggle('is-resting', !focused);
             c.hidden = false;
+            var sig = v + '|' + s + '|' + leftPx + '|' + topPx;
+            if (focused && sig !== _calcCaretLastSig) {
+                _calcCaretLastSig = sig;
+                c.classList.add('is-typing');
+                if (_calcCaretTypingTimer) clearTimeout(_calcCaretTypingTimer);
+                _calcCaretTypingTimer = setTimeout(function () {
+                    _calcCaretTypingTimer = 0;
+                    var cur = calcFormula && calcFormula.querySelector('.calc-caret');
+                    if (cur) cur.classList.remove('is-typing');
+                }, 550);
+            } else if (!focused) {
+                c.classList.remove('is-typing');
+            }
             return spot;
         }
         // [EN] v1.07.16: lupka nad palcem + przesuwanie kursora 1:1 po rysunku (styl Photomath)
@@ -6038,7 +6061,7 @@
                 ink.style.transform = s === 1 ? 'scale(1)' : ('scale(' + s + ')');
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
                 if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
-                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = _syncCalcDrawn;
+                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = _syncCalcDrawn;
             }
             ink._fxFitGen = ink._fxGen;
             var nextInkW = Math.ceil(w * s) + 18 + 'px';
@@ -6110,9 +6133,16 @@
                 var ffSnap = FF && !calcFormula.hidden && disp && disp.classList.contains('is-drawn') ? FF.snapshot(calcFormula.firstElementChild, _fxRaw) : null;
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
                 calcFormula.firstElementChild._fxGen = (calcFormula.firstElementChild._fxGen || 0) + 1; // [EN] nowy rysunek: skalę od razu, ruch robi FormulaFlow
-                _fxMarkGhostClose();
-                calcFormula.hidden = false;
                 _fxRaw = raw;
+                calcFormula.hidden = false;
+                // [EN] Zaznacz aktywną gałąź PRZED pierwszym odczytem geometrii (_syncCalcDrawn/_fitCalcFormula),
+                //      żeby przeglądarka policzyła styl od razu jako podświetlony i nie puszczała 140 ms migania transparent → niebieski co cyfrę
+                if (_calcDrawnMode()) {
+                    var preFocused = document.activeElement === calcExpr;
+                    var preSel = preFocused ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd } : _kbReadSel();
+                    _calcMarkScope(calcFormula, _calcDesiredScope(raw, preSel));
+                }
+                _fxMarkGhostClose();
                 if (!_fxObs && window.ResizeObserver) {
                     _fxObs = new ResizeObserver(_fitCalcFormula);
                     _fxObs.observe(calcFormula); _fxObs.observe(calcFormula.firstElementChild);

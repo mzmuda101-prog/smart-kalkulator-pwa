@@ -1298,6 +1298,7 @@
         }
         @media (prefers-reduced-motion: reduce) { .calc-formula [data-scope] { transition: none; } }
         .calc-caret[hidden] { display: none; }
+        .calc-caret.is-typing { animation: none; opacity: 1; } /* [EN] podczas wpisywania/ruchu kursor świeci stale zamiast gasnąć w połowie serii */
         .calc-caret.is-resting { animation: none; opacity: 0.78; } /* [EN] Wzory: spoczynkowy kursor po zamknięciu klawiatury OS (nie znika) */
         .calc-formula.has-caret-end.is-resting .calc-formula-ink::after { animation: none; opacity: 0.78; }
         .calc-display.drawn-tap .calc-expression { pointer-events: none; } /* [EN] stuknięcie trafia w rysunek → kursor w tym miejscu */

@@ -158,3 +158,49 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
   }));
   expect(darkColors.tab).not.toBe(darkColors.pill);
 });
+
+test('WebKit: podświetlenie aktywnego klocka nie miga przy szybkim wpisywaniu pod √, kursor nie gaśnie, a kreska √ dogania 360 ms', async ({ page }) => {
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_TEX && !!document.querySelector('.calc-keys-toggle'));
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await page.waitForSelector('#calcGrid .calc-kb-keys');
+
+  const btn = (txt) => page.locator('#calcGrid .calc-kb-keys .calc-btn', {
+    has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + txt.replace(/[()^$+*?.|\\[\]{}]/g, '\\$&') + '$') }),
+  }).first();
+
+  await btn('√□').tap();
+  await btn('6').tap();
+  await page.waitForSelector('#calcFormula [data-scope="rad"].is-active-scope');
+
+  // Szybka seria cyfr jak na nagraniu 2026-12-13 11:46: podświetlenie NIGDY nie puszcza przejścia transparent → niebieski
+  for (const d of ['4', '4', '6', '4', '6']) {
+    await btn(d).tap();
+    const st = await page.evaluate(() => {
+      const sc = document.querySelector('#calcFormula [data-scope="rad"].is-active-scope');
+      const line = document.querySelector('#calcFormula .ML__sqrt-line');
+      const caret = document.querySelector('#calcFormula .calc-caret');
+      const lineAnims = line ? line.getAnimations() : [];
+      const dur = lineAnims.length && lineAnims[0].effect ? lineAnims[0].effect.getTiming().duration : 0;
+      const bg = sc ? getComputedStyle(sc).backgroundColor : '';
+      return {
+        hasScope: !!sc,
+        scopeAnims: sc ? sc.getAnimations().length : -1,
+        bgNonZero: !!(bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'),
+        caretVisible: !!(caret && !caret.hidden && getComputedStyle(caret).opacity === '1'),
+        caretTyping: !!(caret && caret.classList.contains('is-typing')),
+        lineDuration: dur,
+      };
+    });
+    expect(st.hasScope).toBe(true);
+    expect(st.scopeAnims).toBe(0);
+    expect(st.bgNonZero).toBe(true);
+    expect(st.caretVisible).toBe(true);
+    expect(st.caretTyping).toBe(true);
+    expect(st.lineDuration).toBe(360);
+  }
+
+  // Wyjście strzałką → poza pierwiastek zdejmuje podświetlenie
+  await page.locator('#calcGrid .calc-kb-util-btn[data-kb-util="right"]').tap();
+  await expect(page.locator('#calcFormula [data-scope].is-active-scope')).toHaveCount(0);
+});
