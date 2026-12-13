@@ -990,7 +990,7 @@
         var body = m[1], from = null, to = null;
         var head = /^(?:od|from)\s+(\S+)\s+(?:do|to)\s+(\S+)\s+(.+)$/.exec(body);
         var tail = /^(.+?)\s+(?:od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/.exec(body);
-        if (head) { from = head[1]; to = head[2]; body = head[3].replace(/^(?:z|of)\s+(?!d[a-z]$)/, ''); }
+        if (head) { from = head[1]; to = head[2]; body = head[3].replace(/^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/, ''); }
         else if (tail) { body = tail[1]; from = tail[2]; to = tail[3]; }
         var dx = /\s*d([a-z])$/.exec(body);
         var v = null;

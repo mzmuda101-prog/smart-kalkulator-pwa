@@ -260,6 +260,14 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     ['pochodna t^3 w t=2 po t', '12'],
     ['całka od 0 do 1 z x^2', '1/3'],
     ['całka od 0 do 1 z x^2 dx', '1/3'],
+    ['całka od 0 do 1 z -x^2 dx', '−1/3'],
+    ['integral from 0 to 1 of x^2', '1/3'],
+    ['całka od 0 do 1 z dz', '1/2'],
+    ['całka od 0 do 1 z + 1 dz', '3/2'],
+    ['całka od 0 do 1 z - 1 dz', '−1/2'],
+    ['całka od 0 do 1 z − 1 dz', '−1/2'],
+    ['całka od 0 do 1 z * 2 dz', '1'],
+    ['całka od 0 do 1 z / 2 dz', '1/4'],
 ].forEach(([q, want]) => ok('szyk: ' + q, text(q) === want, text(q)));
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
