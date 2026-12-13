@@ -42,7 +42,7 @@
     /** @type {Record<string, string>} */
     const PL_FOLD = { 'ą': 'a', 'ć': 'c', 'ę': 'e', 'ł': 'l', 'ń': 'n', 'ó': 'o', 'ś': 's', 'ź': 'z', 'ż': 'z' };
     const fold = (/** @type {string} */ s) => String(s || '').toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => PL_FOLD[c] || c);
-    const NL_NON_MATH_RE = /\d{1,2}:\d{2}|\b(?:pogoda|prognoza|weather|forecast|temperatura|odczuwalna|dojazd|trasa|jutro|pojutrze|wczoraj|dzis|dzisiaj|czas|godzina|akcje|gielda|kurs|dni|godzin|minut|tygodni|miesiecy|lat|brutto|netto|vat|pit|pensja|rabat|rabatu|napiwek|przelicz|zamien|podziel|srednia|mediana)\b/;
+    const NL_NON_MATH_RE = /\d{1,2}:\d{2}|(?:^|[^a-z])(?:pogoda|prognoza|weather|forecast|temperatura|odczuwalna|dojazd|trasa|jutro|pojutrze|wczoraj|dzis|dzisiaj|czas|godzina|akcje|gielda|kurs|dni|godzin|minut|tygodni|miesiecy|lat|brutto|netto|vat|pit|pensja|rabat|rabatu|napiwek|przelicz|zamien|podziel|srednia|mediana)(?![a-z])/;
     // siła wiązania: wyższa = mocniej; nawias, gdy dziecko wiąże słabiej niż wymaga rodzic
     const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
@@ -464,6 +464,9 @@
         if (/(?:^|[^a-zA-Z]|(?<![a-zA-Z])[xyzntkab])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww)\s*\(/i.test(src)) return null;
         // Audyt #38: wieloliterowe jednostki fizyczne/waluty (np. 0,003 g/cm^3, 6 kg / 2 m^3) NIE idą w MathLive jako (0,003g/c)*m^3
         if (/(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|cup|cups|tbsp|tsp|floz|pint|pints|szklanka|szklanki|szklanek|łyżka|łyżki|łyżek|łyżeczka|łyżeczki|łyżeczek|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|dni|tyg|lat|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i.test(src)) return null; // [EN] przed „(” to funkcja (sec(x)), nie jednostka
+        const foldedSrc = fold(src);
+        if (NL_NON_MATH_RE.test(foldedSrc)) return null;
+        if (/(?:^|[^a-z])odleglosc(?![a-z])/.test(foldedSrc) && !/\(.*\).*\(.*\)/.test(src)) return null;
         /** @type {string[]} */
         const slotTokens = [];
         /** @type {number[]} */ const slotAt = []; // początki tokenów □ w src
@@ -492,9 +495,6 @@
         const cmdMixed = (s, at) => {
             const W = cmdWords();
             if (!W) return null;
-            const folded = fold(s);
-            if (NL_NON_MATH_RE.test(folded)) return null;
-            if (/\bodleglosc\b/.test(folded) && !/\(.*\).*\(.*\)/.test(s)) return null;
             /** @type {{t: string, i: number}[]} */ const toks = [];
             const re = /\S+/g; let m;
             while ((m = re.exec(s))) toks.push({ t: m[0], i: m.index });

@@ -569,6 +569,8 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
         'przelicz 2 kg na lb',
         'czas w Tokio',
         '150 - 20% rabatu',
+        '1/2 rabatu',
+        'x^2 = 4 i pogoda',
     ];
     for (const q of nlSentences) {
         ok('NL bez rysunku (expr): ' + q, exprToLatex(q, -1, { at: true }) === null, exprToLatex(q, -1, { at: true }));
