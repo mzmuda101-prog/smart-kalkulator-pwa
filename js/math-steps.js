@@ -4334,7 +4334,7 @@
     var HEADS = [
         { re: /^(?:rozwiaz|solve)\b[:\s]*/, mode: 'solve' },
         { re: /^(?:uprosc|rozwin|simplify|expand)\b[:\s]*/, mode: 'simplify' },
-        { re: /^(?:rozloz|factor)\b[:\s]*/, mode: 'factor' },
+        { re: /^(?:rozloz(?:\s+na\s+czynniki)?|factor)\b[:\s]*/, mode: 'factor' },
         { re: /^(?:nwd|gcd)(?=[\s(]|$)[:\s]*/, mode: 'gcd' },
         { re: /^(?:nww|lcm)(?=[\s(]|$)[:\s]*/, mode: 'lcm' },
         { re: /^(?:wierzcholek|vertex)\b[:\s]*/, mode: 'vertex' },
@@ -4383,7 +4383,7 @@
         if ((m = /^(\d+)\s+(?:na\s+(?:liczby\s+)?rzymskie|na\s+rzymska|rzymskimi|po\s+rzymsku)$|^(?:rzymskie|na\s+rzymskie)\s+(\d+)$/.exec(s))) return { mode: 'roman', n: +(m[1] || m[2]) };
         if ((m = /^([ivxlcdm]+)\s+(?:na\s+(?:liczby\s+)?arabskie|na\s+arabska|arabskimi|rzymskie)$|^(?:rzymskie|arabskie)\s+([ivxlcdm]+)$/.exec(s))) return { mode: 'unroman', src: m[1] || m[2] };
         if (/\(.*\).*\(.*\)/.test(s)) {
-            if (/^(?:prosta|rownanie\s+prostej)(?:\s+przechodzaca)?\s+przez\b/.test(s)) return { mode: 'line', src: s };
+            if (/^(?:wyznacz\s+)?(?:prosta|rownanie\s+prostej)(?:\s+przechodzaca)?\s+przez\b/.test(s)) return { mode: 'line', src: s };
             if (/^(?:odleglosc|dlugosc\s+odcinka)\b/.test(s)) return { mode: 'dist', src: s };
             if (/^srodek(?:\s+odcinka)?\b/.test(s)) return { mode: 'mid', src: s };
         }

@@ -19052,6 +19052,12 @@
                 { expr: 'sin^2(pi/2)+cos^2(pi/2)', value: 1, tol: 1e-12 },
                 { expr: '10 mod 3', value: 1 },
                 { expr: '-7 mod 3', value: 2 },                          // reszta matematyczna (≥ 0), jak na lekcji
+                // naprzemienność szyku offline, miejscowniki jednostek i warianty matmy (Task 2)
+                { expr: 'przelicz 2 kg na lb', value: 4.409245243697551, unit: 'lb', tol: 1e-5 },
+                { expr: '2000 ml w litrach', value: 2, unit: 'litry' },
+                { expr: 'brutto z 1000', value: 1230 },
+                { expr: '150 - 20% rabatu', value: 120 },
+                { expr: 'granica przy x→0 sin(x)/x', value: 1, tol: 1e-9 },
                 // parser dalej wygrywa ze zwykłymi działaniami
                 { expr: '2+2', value: 4 },
             ];
@@ -19084,6 +19090,10 @@
             // sprawdzamy konkretnej godziny; sprawdzamy format HH:MM + etykietę strefy docelowej.
             results.push({ expr: '17:00 w Londynie na Tokio → HH:MM (Tokio)', pass: /^\d{2}:\d{2} \(Tokio(, jutro|, wczoraj)?\)$/.test(wdText('17:00 w Londynie na Tokio')), got: wdText('17:00 w Londynie na Tokio') });
             results.push({ expr: 'która godzina w Tokio → HH:MM (Tokio)', pass: /^\d{2}:\d{2} \(Tokio(, jutro|, wczoraj)?\)$/.test(wdText('która godzina w Tokio')), got: wdText('która godzina w Tokio') });
+            // Naprzemienność szyku z wynikiem tekstowym (Task 2)
+            results.push({ expr: 'druga pochodna x^4 → f″(x) = 12x²', pass: wdText('druga pochodna x^4') === 'f″(x) = 12x²', got: wdText('druga pochodna x^4') });
+            results.push({ expr: 'rozłóż na czynniki x^2-4 → (x − 2)(x + 2)', pass: wdText('rozłóż na czynniki x^2-4') === '(x − 2)(x + 2)', got: wdText('rozłóż na czynniki x^2-4') });
+            results.push({ expr: 'przyciemnij o 20% #12F999 → #04A160', pass: wdText('przyciemnij o 20% #12F999') === '#04A160', got: wdText('przyciemnij o 20% #12F999') });
             // Domyślne jednostki wyświetlania (ustawienia) — gołe sumy zwijają się do preferowanej;
             // jawne „X na Y" wygrywa. Zapis/odtworzenie stanu, by nie wpłynąć na inne testy.
             var savedDU = STATE.settings.defaultUnits;

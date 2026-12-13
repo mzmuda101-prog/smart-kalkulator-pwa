@@ -954,17 +954,28 @@
         m = /^f\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)$/.exec(s)
             || /^f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*([a-z])\s*\)\s*=\s*(.+)$/.exec(s);
         if (m) return m[0].charAt(1) === '(' ? { kind: 'd', src: m[2], v: m[1], order: 1, at: m[3] } : { kind: 'd', src: m[3], v: m[2], order: 1, at: m[1] };
-        m = /^(?:oblicz\s+)?(?:pochodna|derivative|diff)(?:\s+funkcji)?(?:\s+z\s+definicji)?(?:\s+of)?(?:\s+z(?=\s))?\s*(.*)$/.exec(s);
+        m = /^(?:oblicz\s+)?((?:druga|drugiego\s+rzedu|second)\s+)?(?:pochodna|derivative|diff)(?:\s+funkcji)?(?:\s+z\s+definicji)?(?:\s+of)?(?:\s+z(?=\s))?\s*(.*)$/.exec(s);
         if (m) {
-            if (!m[1]) return null;
-            var body0 = m[1], order = 1, at = null;
-            var ord = /^(?:druga|drugiego\s+rzedu|second)\s+/.exec(body0);
-            if (ord) { order = 2; body0 = body0.slice(ord[0].length); }
-            // [EN] pochodna x³ w x = 2 / w punkcie 2 / dla x = 2 → f′(2)
-            var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
-            if (pt) { at = pt[1]; body0 = body0.slice(0, pt.index); }
-            var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
-            return body0.trim() ? { kind: 'd', src: by ? body0.slice(0, by.index) : body0, v: by ? by[1] : null, order: order, at: at } : null;
+            if (!m[2]) return null;
+            var body0 = m[2], order = m[1] ? 2 : 1, at = null, vD = null;
+            if (order === 1) {
+                var ord = /^(?:druga|drugiego\s+rzedu|second)\s+/.exec(body0);
+                if (ord) { order = 2; body0 = body0.slice(ord[0].length); }
+            }
+            // [EN] pochodna x³ w x = 2 / po x w dowolnej kolejności (np. „pochodna x^3 w x=2 po x”)
+            for (var _di = 0; _di < 2; _di++) {
+                var _dChanged = false;
+                if (at == null) {
+                    var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
+                    if (pt) { at = pt[1]; body0 = body0.slice(0, pt.index); _dChanged = true; }
+                }
+                if (vD == null) {
+                    var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
+                    if (by) { vD = by[1]; body0 = body0.slice(0, by.index); _dChanged = true; }
+                }
+                if (!_dChanged) break;
+            }
+            return body0.trim() ? { kind: 'd', src: body0.trim(), v: vD, order: order, at: at } : null;
         }
         // [EN] C2: pole między krzywymi / pod wykresem (y = … albo f(x) = … przed wzorem wolno)
         var Y = '(?:(?:y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\))\\s*=\\s*)?', BND = '(?:\\s+od\\s+(\\S+)\\s+do\\s+(\\S+))';
@@ -979,7 +990,7 @@
         var body = m[1], from = null, to = null;
         var head = /^(?:od|from)\s+(\S+)\s+(?:do|to)\s+(\S+)\s+(.+)$/.exec(body);
         var tail = /^(.+?)\s+(?:od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/.exec(body);
-        if (head) { from = head[1]; to = head[2]; body = head[3]; }
+        if (head) { from = head[1]; to = head[2]; body = head[3].replace(/^(?:z|of)\s+(?!d[a-z]$)/, ''); }
         else if (tail) { body = tail[1]; from = tail[2]; to = tail[3]; }
         var dx = /\s*d([a-z])$/.exec(body);
         var v = null;

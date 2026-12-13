@@ -58,20 +58,25 @@
 
     // Liczby: „2", „2,5", „2.5", „-3". Bez wykładników — te i tak idą starą ścieżką.
     var NUM = '-?\\d+(?:[.,]\\d+)?';
+    var POS_NUM = '\\d+(?:[.,]\\d+)?';
+    var PL_CUR = '(?:\\s*(?:z[lł]|pln))?';
+    var AMT = POS_NUM + '(?:\\s*(?:z[lł]|pln|eur|usd|gbp|chf|€|\\$|£))?';
+    var BASE_ARG = '(?:-?\\d+|0x[0-9a-f]+|0b[01]+|0o[0-7]+)';
 
     /* Jednostki czasu, o które można zapytać „ile X…". Wartość = nazwa, którą
        rozumie konwerter silnika („87 dni w tygodniach"). */
     var TIME_UNIT_ASK = {
-        'sekund': 'sekundach', 'sekundy': 'sekundach', 'sekundę': 'sekundach', 's': 'sekundach',
+        'sekund': 'sekundach', 'sekundy': 'sekundach', 'sekundę': 'sekundach', 'sekunde': 'sekundach', 's': 'sekundach',
         'seconds': 'sekundach', 'second': 'sekundach',
-        'minut': 'minutach', 'minuty': 'minutach', 'min': 'minutach',
+        'minut': 'minutach', 'minuty': 'minutach', 'minutę': 'minutach', 'min': 'minutach',
         'minutes': 'minutach', 'minute': 'minutach',
-        'godzin': 'godzinach', 'godziny': 'godzinach', 'godzinę': 'godzinach', 'h': 'godzinach',
+        'godzin': 'godzinach', 'godziny': 'godzinach', 'godzinę': 'godzinach', 'godzine': 'godzinach', 'h': 'godzinach',
         'hours': 'godzinach', 'hour': 'godzinach',
-        'dni': 'dniach', 'dzień': 'dniach', 'days': 'dniach', 'day': 'dniach',
-        'tygodni': 'tygodniach', 'tygodnie': 'tygodniach', 'tydzień': 'tygodniach',
+        'dni': 'dniach', 'dzień': 'dniach', 'dzien': 'dniach', 'days': 'dniach', 'day': 'dniach',
+        'tygodni': 'tygodniach', 'tygodnie': 'tygodniach', 'tydzień': 'tygodniach', 'tydzien': 'tygodniach',
         'weeks': 'tygodniach', 'week': 'tygodniach',
-        'miesięcy': 'miesiącach', 'miesiące': 'miesiącach', 'miesiąc': 'miesiącach',
+        'miesięcy': 'miesiącach', 'miesiecy': 'miesiącach', 'miesiące': 'miesiącach', 'miesiace': 'miesiącach',
+        'miesiąc': 'miesiącach', 'miesiac': 'miesiącach',
         'months': 'miesiącach', 'month': 'miesiącach',
         'lat': 'latach', 'lata': 'latach', 'rok': 'latach', 'roku': 'latach',
         'years': 'latach', 'year': 'latach'
@@ -187,8 +192,186 @@
            rozumiał ją bez kłopotu. Gołe „ile …” zostaje dla reguł 1–2 (ile godzin…). */
         {
             id: 'question-filler',
-            re: /^(?:ile\s+(?:to|jest|wynosi|będzie|bedzie)|oblicz|policz|wylicz|what\s+is|what's|whats|calculate|compute)\s+(.+?)\s*[?=]?$/i,
+            re: /^(?:ile\s+(?:to|jest|wynosi|będzie|bedzie|kosztuje|kosztują|kosztuja)|oblicz|policz|wylicz|przelicz|zamie[nń]|konwertuj|convert|what\s+is|what's|whats|calculate|compute)\s+(.+?)\s*[?=]?$/i,
             build: function (m) { return { expr: m[1] }; },
+        },
+
+        /* ── 7. Zakres zegarowy i datowy z „między/pomiędzy A a B" ──────────
+           „ile godzin między 8:00 a 16:30" → „między 8:00 a 16:30" → w godzinach.
+           „ile dni między 1.01 a 11.01" → „ile dni od 1.01 do 11.01". */
+        {
+            id: 'clock-range-between',
+            re: new RegExp(
+                '^(?:ile|how\\s+many|how\\s+much)\\s+(' + TIME_UNIT_RE + '|czasu|to|long)\\s+' +
+                '(?:jest\\s+|min[eę][lł]o\\s+|up[lł]yn[eę][lł]o\\s+)?' +
+                '((?:pomi[eę]dzy|mi[eę]dzy|between)\\s+.+?\\s+(?:a|and)\\s+.+?)\\s*\\??$', 'i'
+            ),
+            build: function (m) {
+                var unit = askedUnit(m[1]);
+                return {
+                    expr: m[2],
+                    convertTo: unit,
+                    fromUnit: 'min',
+                };
+            },
+        },
+        {
+            id: 'date-range-between',
+            re: new RegExp(
+                '^(?:ile|how\\s+many)\\s+(' + TIME_UNIT_RE + ')\\s+' +
+                '(?:jest\\s+|min[eę][lł]o\\s+|up[lł]yn[eę][lł]o\\s+)?' +
+                '(?:pomi[eę]dzy|mi[eę]dzy|between)\\s+(.+?)\\s+(?:a|and)\\s+(.+?)\\s*\\??$', 'i'
+            ),
+            build: function (m) {
+                var unit = askedUnit(m[1]);
+                if (!unit) return null;
+                return {
+                    expr: 'ile dni od ' + m[2] + ' do ' + m[3],
+                    convertTo: unit === 'dniach' ? null : unit,
+                    fromUnit: 'dni',
+                };
+            },
+        },
+
+        /* ── 8. Odliczanie do daty w odwróconym szyku ─────────────────────────
+           „do 25.12 ile dni", „do 25.12 ile tygodni". */
+        {
+            id: 'date-countdown-reversed',
+            re: new RegExp(
+                '^(?:do|until|till)\\s+(.+?)\\s+(?:ile|how\\s+many)\\s+' +
+                '(?:(?:zosta[lł]o|pozosta[lł]o|zostaje|jeszcze)\\s+)?(' + TIME_UNIT_RE + ')' +
+                '(?:\\s+(?:zosta[lł]o|pozosta[lł]o|zostaje|jeszcze|left|remaining))?\\s*\\??$', 'i'
+            ),
+            build: function (m) {
+                var unit = askedUnit(m[2]);
+                if (!unit) return null;
+                if (unit === 'dniach') return { expr: 'ile dni do ' + m[1] };
+                if (unit === 'godzinach' || unit === 'minutach' || unit === 'sekundach') {
+                    return { expr: 'ile ' + m[2] + ' do ' + m[1] };
+                }
+                return { expr: 'ile dni do ' + m[1], convertTo: unit, fromUnit: 'dni' };
+            },
+        },
+
+        /* ── 9. Dzień tygodnia w odwróconym szyku / z przyimkiem „w" ─────────
+           „25.12.2026 jaki dzień tygodnia", „w jaki dzień tygodnia wypada 25.12.2026". */
+        {
+            id: 'date-weekday-reversed',
+            re: /^(.+?)\s+(?:to\s+)?(?:jaki|kt[oó]ry)(?:\s+to)?\s+dzie[nń](?:\s+tygodnia)?\s*\??$/i,
+            build: function (m) { return { expr: 'jaki dzień tygodnia ' + m[1] }; },
+        },
+        {
+            id: 'date-weekday-prep',
+            re: /^w\s+(?:jaki|kt[oó]ry)\s+dzie[nń](?:\s+tygodnia)?\s+(?:wypada|jest|b[eę]dzie)\s+(.+?)\s*\??$/i,
+            build: function (m) { return { expr: 'jaki dzień tygodnia ' + m[1] }; },
+        },
+
+        /* ── 10. Strefy czasowe offline w odwróconym szyku / „jaka godzina" ──
+           „Tokio czas", „w Tokio która godzina", „jaka godzina w Tokio" → „czas w Tokio".
+           Dla miast spoza TZ_CITY rdzeń zwraca pustkę, więc sterowanie przejmuje online. */
+        {
+            id: 'tz-reversed',
+            re: /^(?:(?:w|we|in)\s+)?(.+?)\s+(?:kt[oó]ra(?:\s+jest)?\s+godzina|jaka(?:\s+jest)?\s+godzina|what(?:'s|\s+is)?\s+(?:the\s+)?time|czas|teraz|godzina|time|now)\s*\??$/i,
+            build: function (m) { return { expr: 'czas w ' + m[1] }; },
+        },
+        {
+            id: 'tz-jaka-godzina',
+            re: /^(?:jaka|kt[oó]ra)(?:\s+jest)?\s+godzina\s+(?:w|we|in)\s+(.+?)\s*\??$/i,
+            build: function (m) { return { expr: 'czas w ' + m[1] }; },
+        },
+
+        /* ── 11. Pensja i PIT w naturalnych wariantach szyku ──────────────────
+           „5000 na rękę" → „pensja netto 5000" („5000 brutto na rękę" idzie przez rdzeń).
+           „7000 netto pensja", „pit od 90000 wspólnie", „90000 pit liniowy". */
+        {
+            id: 'payroll-short-net',
+            re: new RegExp('^(' + POS_NUM + ')' + PL_CUR + '\\s+na\\s+r[eę]k[eę]$', 'i'),
+            build: function (m) { return { expr: 'pensja netto ' + m[1] }; },
+        },
+        {
+            id: 'payroll-net-reversed',
+            re: new RegExp('^(' + POS_NUM + ')' + PL_CUR + '\\s+(?:netto|na\\s+r[eę]k[eę])\\s+(?:pensja|pensji|uop|umowa\\s+o\\s+prac[eę]|wynagrodzenie|wyp[lł]ata|salary)$', 'i'),
+            build: function (m) { return { expr: 'pensja netto ' + m[1] }; },
+        },
+        {
+            id: 'pit-modifier-tail',
+            re: new RegExp('^(?:pit|podatek)(?:\\s+(?:od|z))?\\s+(' + POS_NUM + ')' + PL_CUR + '\\s+(liniowy|wsp[oó]lnie|wsp[oó]lny)$', 'i'),
+            build: function (m) { return { expr: 'pit ' + m[2] + ' ' + m[1] }; },
+        },
+        {
+            id: 'pit-amount-first',
+            re: new RegExp('^(' + POS_NUM + ')' + PL_CUR + '\\s+(?:pit|podatek)\\s+(liniowy|wsp[oó]lnie|wsp[oó]lny)$', 'i'),
+            build: function (m) { return { expr: 'pit ' + m[2] + ' ' + m[1] }; },
+        },
+
+        /* ── 12. VAT brutto z przyimkiem i rabaty w szyku środkowym ───────────
+           „brutto z 1000" → „brutto 1000"; „150 - 20% rabatu" / „150 z rabatem 20%". */
+        {
+            id: 'vat-brutto-of',
+            re: new RegExp('^(?:brutto|gross)\\s+(?:z|ze|od|of)\\s+(' + AMT + ')(?:\\s+(?:przy\\s+|vat\\s+)?(' + POS_NUM + ')\\s*%)?$', 'i'),
+            build: function (m) { return { expr: 'brutto ' + m[1] + (m[2] ? ' ' + m[2] + '%' : '') }; },
+        },
+        {
+            id: 'discount-infix',
+            re: new RegExp('^(' + AMT + ')\\s*[−-]\\s*(' + POS_NUM + ')\\s*%\\s*(?:rabatu|rabat|zni[zż]ki|zni[zż]ka|zni[zż]k[eę]|off)$', 'i'),
+            build: function (m) { return { expr: m[2] + '% rabatu na ' + m[1] }; },
+        },
+        {
+            id: 'discount-with',
+            re: new RegExp('^(' + AMT + ')\\s+(?:z\\s+rabatem|po\\s+rabacie|ze\\s+zni[zż]k[aą]|po\\s+zni[zż]ce)\\s+(' + POS_NUM + ')\\s*%$', 'i'),
+            build: function (m) { return { expr: m[2] + '% rabatu na ' + m[1] }; },
+        },
+
+        /* ── 13. Ułamki słowne z „z/ze", pierwiastki bez „z", potęgi słowne ──
+           „połowa z 300", „pierwiastek 144", „3 do kwadratu", „2 do sześcianu". */
+        {
+            id: 'fraction-half-pl',
+            re: new RegExp('^(?:po[lł]owa|p[oó][lł])\\s+(?:z|ze)\\s+(' + AMT + ')$', 'i'),
+            build: function (m) { return { expr: 'połowa ' + m[1] }; },
+        },
+        {
+            id: 'fraction-part-pl',
+            re: new RegExp('^(?:jedna\\s+)?(trzecia|czwarta)\\s+(?:cz[eę][sś][cć]\\s+)?(?:z|ze)\\s+(' + AMT + ')$', 'i'),
+            build: function (m) { return { expr: m[1].toLowerCase() + ' ' + m[2] }; },
+        },
+        {
+            id: 'root-square-no-z',
+            re: new RegExp('^pierwiastek(?:\\s+kwadratowy)?\\s+(' + POS_NUM + ')$', 'i'),
+            build: function (m) { return { expr: 'pierwiastek z ' + m[1] }; },
+        },
+        {
+            id: 'root-cube-no-z',
+            re: new RegExp('^pierwiastek\\s+sze[sś]cienny\\s+(' + POS_NUM + ')$', 'i'),
+            build: function (m) { return { expr: 'pierwiastek sześcienny z ' + m[1] }; },
+        },
+        {
+            id: 'power-square-words',
+            re: new RegExp('^(' + NUM + '|\\([^()]+\\))\\s+do\\s+kwadratu$', 'i'),
+            build: function (m) {
+                var base = /^-/.test(m[1]) ? '(' + m[1] + ')' : m[1];
+                return { expr: base + '^2' };
+            },
+        },
+        {
+            id: 'power-cube-words',
+            re: new RegExp('^(' + NUM + '|\\([^()]+\\))\\s+do\\s+sze[sś]cianu$', 'i'),
+            build: function (m) {
+                var base = /^-/.test(m[1]) ? '(' + m[1] + ')' : m[1];
+                return { expr: base + '^3' };
+            },
+        },
+
+        /* ── 14. Systemy liczbowe w szyku prefiksowym ─────────────────────────
+           „binarnie 255" → „255 na bin", „hex 255" → „255 na hex", „ósemkowo 64". */
+        {
+            id: 'base-prefix',
+            re: new RegExp('^(binarnie|bin|szesnastkowo|hex|[oó]semkowo|oct)\\s+(' + BASE_ARG + ')$', 'i'),
+            build: function (m) {
+                var k = m[1].toLowerCase();
+                var target = (k === 'bin' || k === 'binarnie') ? 'bin'
+                    : (k === 'hex' || k === 'szesnastkowo') ? 'hex' : 'oct';
+                return { expr: m[2] + ' na ' + target };
+            },
         },
     ];
 

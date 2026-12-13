@@ -44,6 +44,8 @@ ok(api.evalCalcExpression('mix 30% red and blue').text === '#4D00B3', 'mix proce
 ok(api.evalCalcExpression('zmieszaj #fff #000').text === '#808080', 'zmieszaj PL');
 ok(api.evalCalcExpression('lighten #12F999 by 10%').text === '#44FAAE', 'lighten');
 ok(api.evalCalcExpression('przyciemnij #12F999 o 20%').text === '#04A160', 'przyciemnij PL');
+ok(api.evalCalcExpression('przyciemnij o 20% #12F999').text === '#04A160', 'przyciemnij o % przed kolorem');
+ok(api.evalCalcExpression('lighten by 10% #12F999').text === '#44FAAE', 'lighten by % przed kolorem');
 ok(api.evalCalcExpression('invert #12F999').text === '#ED0666', 'invert');
 ok(api.evalCalcExpression('odwróć #000').text === '#FFFFFF', 'odwróć PL');
 ok(api.evalCalcExpression('complementary rebeccapurple').text === '#669933', 'complementary');

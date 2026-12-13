@@ -1928,7 +1928,10 @@
        ============================================================ */
     var _TZ_PREP = '(?:w\\/in|w|we|in)'; // [EN] PL „w" + EN „in" (+ opcjonalnie „w/in")
     var _TZ_CITY = DATA.TZ_CITY || {}; // [EN] alias → IANA tz; tablica w js/data-tables.js
-    function _tzLookup(name) { return _TZ_CITY[String(name).trim().toLowerCase()] || null; }
+    function _tzLookup(name) {
+        var low = String(name).trim().toLowerCase();
+        return _TZ_CITY[low] || _TZ_CITY[_plFold(low)] || null;
+    }
     function _tzLabel(name) {
         // [EN] Kody miast/lotnisk piszemy wersalikami — „sf" ma wyjść jako „SF", nie „Sf".
         var words = String(name).trim().split(/\s+/);

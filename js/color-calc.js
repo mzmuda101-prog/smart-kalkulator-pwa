@@ -689,6 +689,9 @@
             if (mAmt) {
                 amount = _parseNum(mAmt[2]);
                 restOp = mAmt[1].trim();
+            } else if ((mAmt = restOp.match(/^(?:by|o)\s+([\d.,]+)\s*%?\s+(.+)$/i))) {
+                amount = _parseNum(mAmt[1]);
+                restOp = mAmt[2].trim();
             }
             var baseOp = parseColor(restOp);
             if (baseOp && isFinite(amount)) {

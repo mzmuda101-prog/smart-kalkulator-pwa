@@ -1060,5 +1060,9 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
     }
     ok('WL3: żaden krok „Wyłączam liczbę … przed nawias” bez rozwinięcia', !bez.length, [...new Set(bez)]);
 }
+// Naprzemienność szyku: „granica przy x→0 sin(x)/x” (HEAD_RE z opcjonalnym przy/dla/gdy/as/when/for)
+ok('szyk: granica przy x→0 sin(x)/x = 1', text('granica przy x→0 sin(x)/x') === '1', text('granica przy x→0 sin(x)/x'));
+ok('szyk: granica dla x→∞ (2x+1)/(x+3) = 2', text('granica dla x→∞ (2x+1)/(x+3)') === '2', text('granica dla x→∞ (2x+1)/(x+3)'));
+ok('szyk: limit as x->0 sin(x)/x = 1', text('limit as x->0 sin(x)/x') === '1', text('limit as x->0 sin(x)/x'));
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

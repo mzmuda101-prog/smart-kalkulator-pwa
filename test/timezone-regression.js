@@ -42,6 +42,11 @@ ok(kind('teraz - 2 dni') === 'date', 'teraz - 2 dni nadal datą, nie strefą');
 ['time in CDG', 'czas w Gdańsku', 'time in FRA', 'time in AMS', 'czas w Poznaniu'].forEach(function (ex) {
   ok(/^\d{2}:\d{2} \(.+\)$/.test(text(ex)), ex + ' → HH:MM (Miasto) | got: ' + text(ex));
 });
+// Miejscowniki miast PL/EU z i bez polskich znaków (offline _tzLookup + folding)
+['czas we Wrocławiu', 'czas we wroclawiu', 'czas w Łodzi', 'czas w lodzi', 'czas w Sztokholmie', 'czas w Pradze', 'czas w Helsinkach'].forEach(function (ex) {
+  var r = api.evalCalcExpression(ex) || {};
+  ok(!r.pendingOnline && /^\d{2}:\d{2} \(.+\)$/.test(r.text || ''), ex + ' → offline HH:MM (Miasto) | got: ' + r.text + ' (pendingOnline=' + !!r.pendingOnline + ')');
+});
 
 // Konwersja zegara między strefami (offset zależy od DST — tylko format + sens)
 var conv = text('17:00 w Londynie na Tokio');

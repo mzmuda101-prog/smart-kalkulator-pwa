@@ -251,5 +251,15 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     };
     for (const [q, t] of Object.entries(want)) ok('D2b: ' + q, text(q) === t, text(q));
 }
+// Naprzemienność szyku w pochodnych i całkach (Task 2)
+[
+    ['druga pochodna x^4', 'f″(x) = 12x²'],
+    ['drugiego rzędu pochodna x^4', 'f″(x) = 12x²'],
+    ['second derivative of x^4', 'f″(x) = 12x²'],
+    ['pochodna x^3 w x=2 po x', '12'],
+    ['pochodna t^3 w t=2 po t', '12'],
+    ['całka od 0 do 1 z x^2', '1/3'],
+    ['całka od 0 do 1 z x^2 dx', '1/3'],
+].forEach(([q, want]) => ok('szyk: ' + q, text(q) === want, text(q)));
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

@@ -90,6 +90,40 @@ const WORKS = [
     ['sqrt 16', 4],
     ['√16', 4],
     ['√(9+7)', 4],
+    // naprzemienność szyku offline (Task 2)
+    ['przelicz 2 kg na lb', 4.409245, 'lb'],
+    ['zamień 100 eur na pln', 430],
+    ['konwertuj 5 km na m', 5000, 'm'],
+    ['ile kosztuje 100 eur w zł', 430],
+    ['ile godzin między 8:00 a 16:30', 8.5],
+    ['ile dni między 1.01 a 11.01', 10],
+    ['do 25.12 ile dni', DAYS_TO_XMAS],
+    ['do 25.12 ile tygodni', DAYS_TO_XMAS / 7, 'tyg'],
+    ['5000 na rękę', val('pensja netto 5000').value],
+    ['7000 netto pensja', val('pensja netto 7000').value],
+    ['pit od 90000 wspólnie', val('pit wspólnie 90000').value],
+    ['90000 pit liniowy', val('pit liniowy 90000').value],
+    ['brutto z 1000', 1230],
+    ['brutto z 1000 8%', 1080],
+    ['150 - 20% rabatu', 120],
+    ['150 z rabatem 20%', 120],
+    ['połowa z 300', 150],
+    ['pierwiastek 144', 12],
+    ['pierwiastek sześcienny 27', 3],
+    ['3 do kwadratu', 9],
+    ['2 do sześcianu', 8],
+];
+
+// ── 1b. DZIAŁA (wynik tekstowy, offline) — [wyrażenie, wzorzec RegExp lub dokładny tekst] ──
+const WORKS_TEXT = [
+    ['25.12.2026 jaki dzień tygodnia', /piątek/i],
+    ['w jaki dzień tygodnia wypada 25.12.2026', /piątek/i],
+    ['Tokio czas', /^\d{2}:\d{2} \(Tokio/],
+    ['w Tokio która godzina', /^\d{2}:\d{2} \(Tokio/],
+    ['jaka godzina w Tokio', /^\d{2}:\d{2} \(Tokio/],
+    ['binarnie 255', val('255 na bin').text],
+    ['hex 255', val('255 na hex').text],
+    ['ósemkowo 64', val('64 na oct').text],
 ];
 
 // Liczba Eulera zostaje: „2e” = 2·e, „2e - 3” ze spacjami ≠ zapis naukowy.
@@ -107,6 +141,21 @@ for (const [expr, want, unit, tol] of WORKS) {
         fail++; fails.push(`${expr} — wartość ${r.value}, oczekiwano ${want}`);
     } else if (unit && r.unit !== unit) {
         fail++; fails.push(`${expr} — jednostka "${r.unit}", oczekiwano "${unit}"`);
+    } else {
+        pass++;
+    }
+}
+
+for (const [expr, want] of WORKS_TEXT) {
+    const r = val(expr);
+    if (isEmpty(r) || r.pendingOnline) {
+        fail++; fails.push(`${expr} — brak wyniku offline (pendingOnline=${!!(r && r.pendingOnline)})`);
+    } else if (want instanceof RegExp) {
+        if (!want.test(String(r.text || ''))) {
+            fail++; fails.push(`${expr} — tekst "${r.text}", oczekiwano dopasowania ${want}`);
+        } else pass++;
+    } else if (String(r.text || '').trim() !== String(want).trim()) {
+        fail++; fails.push(`${expr} — tekst "${r.text}", oczekiwano "${want}"`);
     } else {
         pass++;
     }
@@ -131,6 +180,9 @@ const UNCHANGED = [
     // wynik zegarowy ma value null, a odpowiedź w text — porównujemy tekstem
     ['17:00 + 3h', '20:00'],
     ['55h in workdays', undefined],       // czas roboczy — tylko „nie znikło"
+    // „5000 na rękę" NIE może ukraść „5000 brutto na rękę" (rdzeń brutto → netto)
+    ['5000 brutto na rękę', val('pensja 5000').value],
+    ['5000 zł brutto na rękę', val('pensja 5000').value],
 ];
 
 for (const [expr, want] of UNCHANGED) {
@@ -159,6 +211,10 @@ const SILENT = [
     'ile godzin od 8:00',     // brak końca zakresu
     'suma',                   // nie ma z czego liczyć
     'mediana z 10 zł 20 zł',  // agregacje nie zgadują, jak łączyć jednostki/waluty
+    'w 5 minut',              // brak odwróconego „w <unit> <X>" — nie zgaduje zdań
+    'przelicz',               // goły czasownik bez argumentu
+    'zamień',                 // goły czasownik bez argumentu
+    'do 25.12 ile miesięcy',  // miesiąc nie jest przeliczalną jednostką czasu
 ];
 
 for (const expr of SILENT) {

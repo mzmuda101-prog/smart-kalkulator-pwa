@@ -126,6 +126,37 @@ var fiveFt = api.evalCalcExpression('5 foot');
 ok(fiveFt && fiveFt.unit === 'feet' && fiveFt.value === 5,
   '5 foot → 5 feet (got ' + (fiveFt && fiveFt.value) + ' ' + (fiveFt && fiveFt.unit) + ')');
 
+// ── Miejscowniki PL w konwersjach („w litrach”, „w funtach”, „w paskalach”…) ──
+[
+  ['2000 ml w litrach', 2, 'litry', 1e-6],
+  ['2 kg w funtach', 4.409245, 'funta', 1e-4],
+  ['1 m w stopach', 3.28084, 'stopy', 1e-4],
+  ['10 cm w calach', 3.937008, 'cala', 1e-4],
+  ['5 km w milach', 3.106856, 'mili', 1e-4],
+  ['1 bar w paskalach', 100000, 'Pa', 1e-6],
+  ['2000 J w kaloriach', 2000 / 4.184, 'kalorii', 1e-3],
+  ['1 kcal w dżulach', 4184, 'J', 1e-6],
+  ['1 kcal w dzulach', 4184, 'J', 1e-6],
+  ['1 l w mililitrach', 1000, 'ml', 1e-6],
+  ['1 g w miligramach', 1000, 'mg', 1e-6],
+  ['1 kg w dekagramach', 100, 'dag', 1e-6],
+  ['100000 Pa w barach', 1, 'bar', 1e-6],
+  ['4184 J w kilokaloriach', 1, 'kcal', 1e-6],
+  ['1 kN w niutonach', 1000, 'N', 1e-6],
+  ['1 kV w woltach', 1000, 'V', 1e-6],
+  ['1 kA w amperach', 1000, 'A', 1e-6],
+  ['1 kΩ w omach', 1000, 'Ω', 1e-6],
+  ['180 deg w radianach', Math.PI, 'radiana', 1e-6],
+  ['30 ml w łyżkach', 2, 'łyżki', 1e-6],
+  ['15 ml w łyżeczkach', 3, 'łyżeczki', 1e-6],
+  ['500 ml w szklankach', 2, 'szklanki', 1e-6],
+  ['1852 m/h w węzłach', 1, 'węzeł', 1e-6],
+].forEach(function (row) {
+  var r = api.evalCalcExpression(row[0]);
+  ok(r && r.value != null && Math.abs(r.value - row[1]) <= row[3] && r.unit === row[2],
+    row[0] + ' → ' + row[1] + ' ' + row[2] + ' (got ' + (r && r.value) + ' ' + (r && r.unit) + ')');
+});
+
 console.log('  ' + (fail ? '✗' : '✓') + ' pl-unit-grammar: ' + pass + '/' + (pass + fail) + ' PASS');
 if (fails.length) fails.forEach(function (f) { console.log('  ✗', f); });
 console.log('\n=== pl-unit-grammar: ' + (fail ? 'FAIL' : 'OK') + ' ===');

@@ -867,5 +867,9 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     }
     ok('D2b klasa: werdykt = liczby (' + seen + ' funkcji)', bad.length === 0 && seen > 40, bad);
 }
+// Naprzemienność szyku: „rozłóż na czynniki …” i „wyznacz prostą przez …”
+ok('szyk: rozłóż na czynniki x^2-4', text('rozłóż na czynniki x^2-4') === '(x − 2)(x + 2)', text('rozłóż na czynniki x^2-4'));
+ok('szyk: wyznacz prostą przez (1;2) i (3;6)', text('wyznacz prostą przez (1;2) i (3;6)') === 'y = 2x', text('wyznacz prostą przez (1;2) i (3;6)'));
+ok('szyk: wyznacz równanie prostej przez (1;2) i (3;6)', text('wyznacz równanie prostej przez (1;2) i (3;6)') === 'y = 2x', text('wyznacz równanie prostej przez (1;2) i (3;6)'));
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
