@@ -43,6 +43,7 @@ const SUITES = [
     'test/school-factor.js',
     'test/math-calculus.js',
     'test/math-fns.js',
+    'test/graph-eval.js',
     'test/math-limits.js',
     'test/continuity.js',
     'test/sum-to-product.js',

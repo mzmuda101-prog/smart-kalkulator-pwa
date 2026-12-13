@@ -97,8 +97,9 @@
     function stripFunctionPrefix(raw) {
         return String(raw || '')
             .trim()
-            .replace(/^f\s*\(\s*x\s*\)\s*=/i, '')
-            .replace(/^y\s*=/i, '');
+            .replace(/^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=/i, '')
+            .replace(/^y\s*=/i, '')
+            .trim();
     }
 
     var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
@@ -409,6 +410,46 @@
         return run;
     }
 
+    /**
+     * [EN] Wykrywa nieciągłość / asymptotę pionową między sąsiednimi próbkami wykresu
+     *      (np. 1/x, tan(x), 1/x^2, floor(x)) bez rozrywania stromych gładkich krzywych (x^3, 1000*x, sin(20*x)).
+     * @param {(x: number) => number} fn
+     * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1
+     * @param {number} p0y @param {number} p1y @param {number} plotH
+     * @returns {boolean}
+     */
+    function graphShouldBreakSegment(fn, x0, y0, x1, y1, p0y, p1y, plotH) {
+        if (!isFinite(y0) || !isFinite(y1)) return true;
+        var dpY = Math.abs(p1y - p0y);
+        if (dpY <= 6) {
+            var yMaxRef = Math.max(Math.abs(y0), Math.abs(y1));
+            if (yMaxRef > 50) {
+                var ym0;
+                try { ym0 = fn((x0 + x1) * 0.5); } catch (_e0) { return true; }
+                if (!isFinite(ym0) || Math.abs(ym0) > yMaxRef * 2.5) return true;
+            }
+            return false;
+        }
+        var dy = Math.abs(y1 - y0);
+        if (!(dy > 1e-12)) return false;
+
+        var a = x0, ya = y0, b = x1, yb = y1;
+        for (var step = 0; step < 4; step++) {
+            var m = (a + b) * 0.5;
+            var ym;
+            try { ym = fn(m); } catch (_e) { return true; }
+            if (!isFinite(ym) || Math.abs(ym) > 1e8) return true;
+            var dL = Math.abs(ym - ya);
+            var dR = Math.abs(yb - ym);
+            if (dL >= dR) { b = m; yb = ym; }
+            else { a = m; ya = ym; }
+        }
+        var subDy = Math.abs(yb - ya);
+        if (subDy >= dy * 0.65) return true;
+        if (dpY > plotH * 1.1 && subDy >= dy * 0.4) return true;
+        return false;
+    }
+
     var API = {
         tryBigIntCalc: tryBigIntCalc,
         groupBigIntStr: groupBigIntStr,
@@ -416,6 +457,7 @@
         insertImplicitMultiplication: insertImplicitMultiplication,
         compileGraphExpression: compileGraphExpression,
         compileExpression: compileGraphExpression, // [EN] alias — jeden kompilator dla calc + graph
+        graphShouldBreakSegment: graphShouldBreakSegment,
     };
 
     if (typeof window !== 'undefined') window.MATM0_NUMERIC = API;

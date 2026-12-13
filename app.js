@@ -572,7 +572,7 @@
                 if (newW && Math.abs(newW - oldW) >= 2 && rect.height <= 56) {
                     var toastDur = Math.max(80, Math.min(800, Math.round(_nfMs(toast) * 0.42)));
                     // [EN] GPU clip-path reveal (0 Layout/Paint w locie zamiast animacji width)
-                    if (newW > oldW && typeof toast.animate === 'function') {
+                    if (newW > oldW && !_isReducedMotion() && typeof toast.animate === 'function') {
                         var dw2 = ((newW - oldW) / 2).toFixed(1);
                         toastMorphAnim = toast.animate(
                             [
@@ -1634,13 +1634,13 @@
                         var tabs = Array.prototype.slice.call(calcGrid.querySelectorAll('.calc-kb-tab'));
                         var idx = tabs.indexOf(tab);
                         var next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-                        if (next) { _renderFkTabKeys(next.dataset.kbTab); next.focus(); }
+                        if (next) { _renderFkTabKeys(next.dataset.kbTab, { animate: false }); next.focus(); }
                         return;
                     }
                     if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         e.stopPropagation();
-                        _renderFkTabKeys(tab.dataset.kbTab);
+                        _renderFkTabKeys(tab.dataset.kbTab, { animate: false });
                         return;
                     }
                 }
@@ -1675,6 +1675,11 @@
                 });
                 // [EN] Wpis z klawiatury fizycznej/systemowej przy kursorze tuż obok □ podmienia □ zamiast doklejać obok
                 calcExpr.addEventListener('beforeinput', function(e) {
+                    if ((e.inputType === 'historyUndo' || e.inputType === 'historyRedo') && e.cancelable) {
+                        e.preventDefault();
+                        _calcApplyUndo(e.inputType === 'historyRedo');
+                        return;
+                    }
                     var FK = window.MATM0_FKEYS;
                     // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — ta sama logika co klawisze
                     // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
@@ -1970,7 +1975,7 @@
                 var curSel = _kbReadSel();
                 var res = id === 'row' ? FK.newRow(calcExpr.value, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry
                     : _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
-                if (calcExpr.value !== res.value) calcExpr.value = res.value;
+                if (calcExpr.value !== res.value) _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
                 if (!keepFocus) _fkFocusNone(res.selStart, res.selEnd);
                 else {
                     _kbSetSel(res.selStart, res.selEnd);
@@ -2273,7 +2278,7 @@
                 }
                 var insA = _calcExitPrefix(k.act) + k.act;
                 var resA = FK.insertTemplate(calcExpr.value, selA.start, selA.end, { label: k.label, ins: insA });
-                calcExpr.value = resA.value;
+                _calcCommitValue(resA.value, resA.selStart, resA.selEnd, { skipSel: true });
                 if (!keepFocus && _fkPage === 'wzory') _fkFocusNone(resA.selStart, resA.selEnd);
                 else {
                     _kbSetSel(resA.selStart, resA.selEnd);
@@ -2286,7 +2291,7 @@
             var sel = _kbReadSel();
             _calcExitPos = -1;
             var res = FK.insertTemplate(calcExpr.value, sel.start, sel.end, k);
-            calcExpr.value = res.value;
+            _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
             if (k.focus) {
                 _kbSetSel(res.selStart, res.selEnd);
                 _fkFocusText();
@@ -3012,6 +3017,9 @@
             var vw = window.innerWidth, vh = window.innerHeight;
             var left = Math.min(Math.max(8, clientX), vw - rect.width - 8);
             var top = Math.min(Math.max(8, clientY), vh - rect.height - 8);
+            var ox = Math.max(8, Math.min(rect.width - 8, Math.round(clientX - left)));
+            var oy = Math.max(8, Math.min(rect.height - 8, Math.round(clientY - top)));
+            _calcCopyMenu.style.setProperty('--pop-origin', ox + 'px ' + oy + 'px');
             _calcCopyMenu.style.left = left + 'px';
             _calcCopyMenu.style.top = top + 'px';
         }
@@ -3260,8 +3268,7 @@
                     return;
                 }
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
-                    calcExpr.value = c.replace;
-                    try { calcExpr.setSelectionRange(c.replace.length, c.replace.length); } catch (_e) { /* pole bez zaznaczenia */ }
+                    _calcCommitValue(c.replace, c.replace.length, c.replace.length);
                 } else {
                     insertAtCursor(calcExpr, c.insert != null ? c.insert : (' ' + c));
                 }
@@ -3505,7 +3512,7 @@
                     openCommandHelp();
                     return;
                 }
-                calcExpr.value = applyValue;
+                _calcCommitValue(applyValue, applyValue.length, applyValue.length);
                 _calcAssistBubbleKind = null;
                 liveEval();
             };
@@ -3543,12 +3550,138 @@
             _scheduleAssistLayout();
         }
 
+        // [EN] Jednolity stos Cofnij/Ponów dla #calcExpr: spina wpisy z klawiatury fizycznej/OS,
+        //      padu 4×5, klawiatury Wzory, „=” i „AC” (bez kruchego execCommand i bez utraty historii).
+        var _CALC_UNDO_MAX = 80;
+        var _calcUndo = [];
+        var _calcRedo = [];
+        var _calcUndoSnap = { v: '', s: 0, e: 0, ts: 0, native: false, dir: 0 };
+        var _calcFreshCleared = false;
+        function _calcReadCurSel() {
+            if (!calcExpr) return { s: 0, e: 0 };
+            var v = calcExpr.value;
+            if (document.activeElement === calcExpr && calcExpr.selectionStart != null) {
+                return { s: calcExpr.selectionStart, e: calcExpr.selectionEnd != null ? calcExpr.selectionEnd : calcExpr.selectionStart };
+            }
+            if (typeof _kbReadSel === 'function') {
+                var ks = _kbReadSel();
+                return { s: ks.start, e: ks.end };
+            }
+            return { s: v.length, e: v.length };
+        }
+        function _calcUndoPushSnap(snap) {
+            var top = _calcUndo.length ? _calcUndo[_calcUndo.length - 1] : null;
+            if (top && top.v === snap.v && top.s === snap.s && top.e === snap.e) return;
+            _calcUndo.push({ v: snap.v, s: snap.s, e: snap.e });
+            if (_calcUndo.length > _CALC_UNDO_MAX) _calcUndo.shift();
+        }
+        function _calcUndoSync(opts) {
+            if (!calcExpr) return;
+            var cur = calcExpr.value;
+            var sel = _calcReadCurSel();
+            var now = Date.now();
+            if (opts && opts.reset) {
+                _calcUndo = [];
+                _calcRedo = [];
+                _calcFreshCleared = false;
+                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0 };
+                return;
+            }
+            if (opts && opts.replaceTop) {
+                _calcFreshCleared = false;
+                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0 };
+                return;
+            }
+            if (cur === _calcUndoSnap.v) {
+                _calcUndoSnap.s = sel.s;
+                _calcUndoSnap.e = sel.e;
+                return;
+            }
+            var native = !!(opts && opts.native);
+            var diff = cur.length - _calcUndoSnap.v.length;
+            var dir = diff === 1 ? 1 : (diff === -1 ? -1 : 0);
+            var wordBreak = dir === 1 && /\s$/.test(cur) && !/\s$/.test(_calcUndoSnap.v);
+            var coalesce = !_calcFreshCleared && native && _calcUndoSnap.native && dir !== 0 &&
+                dir === _calcUndoSnap.dir && (now - _calcUndoSnap.ts) < 450 && !wordBreak;
+            if (!coalesce) {
+                _calcUndoPushSnap(_calcUndoSnap);
+                _calcRedo = [];
+            }
+            _calcFreshCleared = false;
+            _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: native, dir: dir };
+        }
+        function _calcCommitValue(nextVal, nextStart, nextEnd, opts) {
+            if (!calcExpr) return;
+            var cur = calcExpr.value;
+            var ns = nextStart != null ? nextStart : nextVal.length;
+            var ne = nextEnd != null ? nextEnd : ns;
+            if (nextVal !== cur || (_calcFreshCleared && nextVal !== _calcUndoSnap.v)) {
+                if (!(opts && opts.noUndo)) {
+                    var before;
+                    if (_calcFreshCleared) {
+                        before = _calcUndoSnap;
+                    } else if (cur === _calcUndoSnap.v) {
+                        var cs = _calcReadCurSel();
+                        before = { v: cur, s: cs.s, e: cs.e };
+                    } else {
+                        before = { v: cur, s: cur.length, e: cur.length };
+                    }
+                    if (before.v !== nextVal) {
+                        _calcUndoPushSnap(before);
+                        _calcRedo = [];
+                    }
+                }
+                calcExpr.value = nextVal;
+            }
+            _calcFreshCleared = false;
+            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0 };
+            if (!(opts && opts.skipSel) && document.activeElement === calcExpr) {
+                try { calcExpr.setSelectionRange(ns, ne); } catch (e) {}
+            }
+        }
+        function _calcApplyUndo(isRedo) {
+            if (!calcExpr) return false;
+            if (!_calcFreshCleared && calcExpr.value !== _calcUndoSnap.v) _calcUndoSync({ native: false });
+            _calcFreshCleared = false;
+            var from = isRedo ? _calcRedo : _calcUndo;
+            var to = isRedo ? _calcUndo : _calcRedo;
+            if (!from.length) return false;
+            var curSel = _calcReadCurSel();
+            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e });
+            if (to.length > _CALC_UNDO_MAX) to.shift();
+            var target = from.pop();
+            calcExpr.value = target.v;
+            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0 };
+            STATE.calc.justEvaluated = false;
+            STATE.calc._evalUnit = null;
+            STATE.calc._evalDisplayText = null;
+            _calcExitPos = -1;
+            _calcTapText = false;
+            if (_fkPage === 'wzory' && calcExpr.getAttribute('inputmode') === 'none') {
+                _fkFocusNone(target.s, target.e);
+            } else {
+                _kbSetSel(target.s, target.e);
+                if (document.activeElement === calcExpr) {
+                    try { calcExpr.setSelectionRange(target.s, target.e); } catch (err) {}
+                }
+            }
+            liveEval();
+            _fkRefreshFormulaSlot();
+            _syncCalcDrawn();
+            return true;
+        }
+
         function insertAtCursor(input, text) {
             var focused = document.activeElement === input;
             var start = focused && input.selectionStart != null ? input.selectionStart : input.value.length;
             var end   = focused && input.selectionEnd   != null ? input.selectionEnd   : input.value.length;
-            input.value = input.value.slice(0, start) + text + input.value.slice(end);
-            try { input.setSelectionRange(start + text.length, start + text.length); } catch(e) {}
+            var next  = input.value.slice(0, start) + text + input.value.slice(end);
+            if (input === calcExpr) {
+                _calcCommitValue(next, start + text.length, start + text.length);
+            } else {
+                input.value = next;
+                try { input.setSelectionRange(start + text.length, start + text.length); } catch(e) {}
+            }
         }
         function _insertCalcExprText(text) {
             text = _calcExitPrefix(text) + text;
@@ -3559,8 +3692,7 @@
                 var en = wasFocused && calcExpr.selectionEnd != null ? calcExpr.selectionEnd : calcExpr.value.length;
                 var res = FK.insertTemplate(calcExpr.value, s, en, { label: text, ins: text });
                 if (res.value !== calcExpr.value.slice(0, s) + text + calcExpr.value.slice(en)) {
-                    calcExpr.value = res.value;
-                    try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (e) {}
+                    _calcCommitValue(res.value, res.selStart, res.selEnd);
                     if (!wasFocused && calcExpr && document.activeElement === calcExpr) calcExpr.blur();
                     _kbSyncSel();
                     liveEval();
@@ -3573,38 +3705,21 @@
             liveEval();
         }
 
-        // Zamiana fragmentu pola. Przy fokusie przez execCommand, nie „value =”: przypisanie
-        // value kasuje natywną historię cofania, więc ⌘/Ctrl+Z nie przywróciłoby tekstu
-        // (ta sama zasada co w notatniku). Bez fokusu (pad na telefonie) — zwykłe przypisanie.
         // [EN] Jedna ścieżka ⌫ (klawisze Liczby, Backspace fizyczny i systemowy): szablony □ przez smartBackspace,
-        //      zmiana wpisana przez _calcEditRange (zostaje ⌘Z), potem kursor/zaznaczenie z wyniku.
+        //      zmiana zapisana przez _calcEditRange (zostaje ⌘Z), potem kursor/zaznaczenie z wyniku.
         function _calcSmartBackspace(s, e) {
             _calcExitPos = -1;
             var FK = window.MATM0_FKEYS, cur = calcExpr.value;
             if (!FK) { if (s !== e) _calcEditRange(s, e, ''); else if (s > 0) _calcEditRange(s - 1, s, ''); return; }
             var res = _calcUnitBksp(cur, s, e) || FK.smartBackspace(cur, s, e), nx = res.value;
-            if (nx !== cur) {
-                var a = 0, bc = cur.length, bn = nx.length;
-                while (a < bc && a < bn && cur.charAt(a) === nx.charAt(a)) a++;
-                while (bc > a && bn > a && cur.charAt(bc - 1) === nx.charAt(bn - 1)) { bc--; bn--; }
-                _calcEditRange(a, bc, nx.slice(a, bn));
-            }
-            try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
+            if (nx !== cur) _calcCommitValue(nx, res.selStart, res.selEnd);
+            else if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {} }
+            _kbSetSel(res.selStart, res.selEnd);
         }
         function _calcEditRange(start, end, text) {
             var cur = calcExpr.value;
             var next = cur.slice(0, start) + text + cur.slice(end);
-            var viaCmd = false;
-            if (document.activeElement === calcExpr && (start !== end || text)) {
-                try {
-                    calcExpr.setSelectionRange(start, end);
-                    viaCmd = text
-                        ? document.execCommand('insertText', false, text)
-                        : document.execCommand('delete', false);
-                } catch (e) { viaCmd = false; }
-            }
-            if (!viaCmd || calcExpr.value !== next) calcExpr.value = next;
-            try { calcExpr.setSelectionRange(start + text.length, start + text.length); } catch (e) {}
+            _calcCommitValue(next, start + text.length, start + text.length);
         }
         // AC z padu kasuje bez fokusu, więc ⌘Z nie pomoże — przy dłuższym wyrażeniu dymek „Cofnij”.
         // Krótkie wpisy (do 12 znaków) i sam wynik po „=” czyścimy po cichu, jak zwykły kalkulator.
@@ -3652,8 +3767,9 @@
         // zgodne ze zwykłym kalkulatorem: liczba zaczyna kolejne działanie, operator używa wyniku.
         function _beginFreshCalcAfterEquals() {
             if (!STATE.calc.justEvaluated || !calcExpr) return;
+            _calcFreshCleared = true; // [EN] trzyma poprzedni wynik w _calcUndoSnap, więc „5 → nowy wpis” jest 1 krokiem ⌘Z
             calcExpr.value = '';
-            try { calcExpr.setSelectionRange(0, 0); } catch (e) {}
+            if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(0, 0); } catch (e) {} }
             STATE.calc.justEvaluated = false;
         }
 
@@ -5274,7 +5390,8 @@
                 _calcLimitNotice(rawVal, _calcClampReason(rawVal));
                 var atEnd = calcExpr.selectionStart >= calcExpr.value.length;
                 calcExpr.value = clamped;
-                if (atEnd) { try { calcExpr.setSelectionRange(clamped.length, clamped.length); } catch (e) {} }
+                if (atEnd && document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(clamped.length, clamped.length); } catch (e) {} }
+                _calcUndoSync({ replaceTop: true });
             }
             var isReadback = STATE.calc.justEvaluated && calcExpr.value === STATE.calc._evalText;
             var readbackUnit = isReadback ? STATE.calc._evalUnit : null;
@@ -6565,7 +6682,7 @@
                         action: 'Cofnij',
                         onAction: function() {
                             if (calcExpr.value) return; // użytkownik zaczął już nowe działanie
-                            calcExpr.value = clearedExpr;
+                            _calcCommitValue(clearedExpr, clearedExpr.length, clearedExpr.length);
                             liveEval();
                         }
                     });
@@ -6611,8 +6728,7 @@
                     if (res.value === null || !isFinite(res.value)) { STATE.calc.justEvaluated = true; return; } // [EN] równanie, pochodna, ∞: zadanie zostaje
                     var back = _stepsResultToField(res);
                     _equalsStepsKept = { field: back, explain: res.explain };
-                    calcExpr.value = back;
-                    calcExpr.setSelectionRange(back.length, back.length);
+                    _calcCommitValue(back, back.length, back.length);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = back;
                     STATE.calc._evalUnit = null;
@@ -6624,8 +6740,8 @@
                 if (res.big) {
                     addHistory(expr + ' = ' + res.text);
                     STATE.calc.ans = res.bigStr;
-                    calcExpr.value = _calcEqualsExprText(res) || res.text;
-                    calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
+                    var bigField = _calcEqualsExprText(res) || res.text;
+                    _calcCommitValue(bigField, bigField.length, bigField.length);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
@@ -6640,8 +6756,7 @@
                     var rawResText = String(res.text).replace(/\n/g, ' ').trim();
                     var txtAns = _calcEqualsExprText(res);
                     if (txtAns) {
-                        calcExpr.value = txtAns;
-                        calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
+                        _calcCommitValue(txtAns, txtAns.length, txtAns.length);
                     }
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
@@ -6655,8 +6770,7 @@
                     addHistory(expr + ' = ' + formatCalcResult(res));
                     STATE.calc.ans = res.value;
                     if (ansText) {
-                        calcExpr.value = ansText;
-                        calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
+                        _calcCommitValue(ansText, ansText.length, ansText.length);
                     }
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
@@ -6746,8 +6860,13 @@
             _itemMenu.style.left = '0';
             _itemMenu.style.top = '0';
             var rect = _itemMenu.getBoundingClientRect();
-            _itemMenu.style.left = Math.min(Math.max(8, x), window.innerWidth - rect.width - 8) + 'px';
-            _itemMenu.style.top = Math.min(Math.max(8, y), window.innerHeight - rect.height - 8) + 'px';
+            var left = Math.min(Math.max(8, x), window.innerWidth - rect.width - 8);
+            var top = Math.min(Math.max(8, y), window.innerHeight - rect.height - 8);
+            var ox = Math.max(8, Math.min(rect.width - 8, Math.round(x - left)));
+            var oy = Math.max(8, Math.min(rect.height - 8, Math.round(y - top)));
+            _itemMenu.style.setProperty('--pop-origin', ox + 'px ' + oy + 'px');
+            _itemMenu.style.left = left + 'px';
+            _itemMenu.style.top = top + 'px';
             _itemMenuReturn = opts.returnFocus || null;
             if (opts.focusFirst) _itemMenu.querySelector('button').focus();
         }
@@ -7135,7 +7254,7 @@
                         : _historyReusableText(resultPart, exprPart);
                     if (reuse) {
                         var reusedNorm = reuse.text;
-                        calcExpr.value = reusedNorm;
+                        _calcCommitValue(reusedNorm, reusedNorm.length, reusedNorm.length);
                         STATE.calc.justEvaluated = !!reuse.isResult;
                         if (reuse.isResult) {
                             var reusedNum = parseFloat(reusedNorm);
@@ -8845,8 +8964,7 @@
         function hbTry(id) {
             var g = window.MATM0_HANDBOOK.get(id);
             if (!g || !calcExpr) return;
-            calcExpr.value = g.entry.try;
-            calcExpr.setSelectionRange(g.entry.try.length, g.entry.try.length);
+            _calcCommitValue(g.entry.try, g.entry.try.length, g.entry.try.length);
             liveEval();
             switchTab('calculator');
             _syncBottomNav();
@@ -9339,8 +9457,7 @@
 
                     } else if (activeCommandTarget === 'calculator') {
 
-                        calcExpr.value = command;
-                        calcExpr.setSelectionRange(command.length, command.length);
+                        _calcCommitValue(command, command.length, command.length);
                         liveEval();
                         switchTab('calculator');
 
@@ -9572,7 +9689,7 @@
         function _reuseHistoryPart(exprPart, resultPart, onExpr) {
             var reuse = (onExpr && exprPart) ? { text: exprPart, isResult: false } : _historyReusableText(resultPart, exprPart);
             if (!reuse) return false;
-            calcExpr.value = reuse.text;
+            _calcCommitValue(reuse.text, reuse.text.length, reuse.text.length);
             STATE.calc.justEvaluated = !!reuse.isResult;
             if (reuse.isResult) {
                 var n = parseFloat(reuse.text);
@@ -9916,11 +10033,11 @@
                 chip.addEventListener('click', function() {
                     var expr = chip.getAttribute('data-expr') || '';
                     if (!expr) return;
-                    calcExpr.value = expr;
+                    _calcCommitValue(expr, expr.length, expr.length);
                     STATE.calc.justEvaluated = false;
-                    calcExpr.setSelectionRange(expr.length, expr.length);
                     liveEval();
                     calcExpr.focus();
+                    try { calcExpr.setSelectionRange(expr.length, expr.length); } catch (_e) {}
                 });
             });
         }
@@ -10229,15 +10346,29 @@
         // w worldToScreen nie eksplodowały ani nie dzieliły przez ~0). To fundament,
         // na którym opiera się cała reszta zabezpieczeń.
         var GRAPH_AXIS_LIMIT = 1e9;
+        var _graphExactBounds = null;
+        var _graphBoundText = null;
+        function _formatBoundInput(val, span) {
+            var num = Number(val);
+            if (!isFinite(num) || num === 0) return '0';
+            if (isFinite(span) && span > 0 && span < 1e-2) {
+                var dec = Math.min(10, Math.max(6, Math.ceil(-Math.log10(span)) + 3));
+                return String(parseFloat(num.toFixed(dec)));
+            }
+            return formatRawNum(num);
+        }
         function getGraphBounds() {
             function clampAxis(v, fb) {
                 if (!isFinite(v)) return fb;
                 return Math.max(-GRAPH_AXIS_LIMIT, Math.min(GRAPH_AXIS_LIMIT, v));
             }
-            var xMin = clampAxis(parseGraphNumber(graphXMin.value, -10), -10);
-            var xMax = clampAxis(parseGraphNumber(graphXMax.value, 10), 10);
-            var yMin = clampAxis(parseGraphNumber(graphYMin.value, -10), -10);
-            var yMax = clampAxis(parseGraphNumber(graphYMax.value, 10), 10);
+            var useExact = _graphExactBounds && _graphBoundText &&
+                graphXMin.value === _graphBoundText.xMin && graphXMax.value === _graphBoundText.xMax &&
+                graphYMin.value === _graphBoundText.yMin && graphYMax.value === _graphBoundText.yMax;
+            var xMin = clampAxis(useExact ? _graphExactBounds.xMin : parseGraphNumber(graphXMin.value, -10), -10);
+            var xMax = clampAxis(useExact ? _graphExactBounds.xMax : parseGraphNumber(graphXMax.value, 10), 10);
+            var yMin = clampAxis(useExact ? _graphExactBounds.yMin : parseGraphNumber(graphYMin.value, -10), -10);
+            var yMax = clampAxis(useExact ? _graphExactBounds.yMax : parseGraphNumber(graphYMax.value, 10), 10);
             if (xMin > xMax) { var tx = xMin; xMin = xMax; xMax = tx; }
             if (yMin > yMax) { var ty = yMin; yMin = yMax; yMax = ty; }
             if (xMax - xMin < 1e-6) xMax = xMin + 1e-6;
@@ -10286,16 +10417,21 @@
             var target = Math.min(xScale, yScale);
             var needX = drawW / target;
             var needY = drawH / target;
+            var nb = { xMin: b.xMin, xMax: b.xMax, yMin: b.yMin, yMax: b.yMax };
+            var changed = false;
             if (needX > xRange + 1e-9) {
                 var cx = (b.xMin + b.xMax) / 2;
-                graphXMin.value = formatRawNum(cx - needX / 2);
-                graphXMax.value = formatRawNum(cx + needX / 2);
+                nb.xMin = cx - needX / 2;
+                nb.xMax = cx + needX / 2;
+                changed = true;
             }
             if (needY > yRange + 1e-9) {
                 var cy = (b.yMin + b.yMax) / 2;
-                graphYMin.value = formatRawNum(cy - needY / 2);
-                graphYMax.value = formatRawNum(cy + needY / 2);
+                nb.yMin = cy - needY / 2;
+                nb.yMax = cy + needY / 2;
+                changed = true;
             }
+            if (changed) setGraphBounds(nb);
         }
 
         function graphToScreen(x, y, bounds, w, h, pad) {
@@ -10406,29 +10542,42 @@
             ctx.textBaseline = 'top';
 
             var xStart = Math.ceil(bounds.xMin / xStep) * xStep;
-            for (var x = xStart; x <= bounds.xMax + xStep * 0.25; x += xStep) {
+            var lastXLabelRight = -Infinity;
+            for (var x = xStart; x <= bounds.xMax + xStep * 1e-6; x += xStep) {
                 var xs = graphToScreen(x, 0, bounds, w, h, pad).x;
+                if (xs < pad - 1 || xs > w - pad + 1) continue;
                 if (graphShowGrid) {
                     ctx.beginPath();
                     ctx.moveTo(xs, pad);
                     ctx.lineTo(xs, h - pad);
                     ctx.stroke();
                 }
-                ctx.fillText(formatNum(x), xs, h - pad + 8);
+                var xLbl = formatNum(Math.abs(x) < xStep * 1e-9 ? 0 : x);
+                var xw = ctx.measureText(xLbl).width;
+                if (xs - xw / 2 >= lastXLabelRight + 6) {
+                    ctx.fillText(xLbl, xs, h - pad + 8);
+                    lastXLabelRight = xs + xw / 2;
+                }
             }
 
             ctx.textAlign = 'right';
             ctx.textBaseline = 'middle';
             var yStart = Math.ceil(bounds.yMin / yStep) * yStep;
-            for (var y = yStart; y <= bounds.yMax + yStep * 0.25; y += yStep) {
+            var lastYLabelY = Infinity;
+            for (var y = yStart; y <= bounds.yMax + yStep * 1e-6; y += yStep) {
                 var ys = graphToScreen(0, y, bounds, w, h, pad).y;
+                if (ys < pad - 1 || ys > h - pad + 1) continue;
                 if (graphShowGrid) {
                     ctx.beginPath();
                     ctx.moveTo(pad, ys);
                     ctx.lineTo(w - pad, ys);
                     ctx.stroke();
                 }
-                ctx.fillText(formatNum(y), pad - 8, ys);
+                if (Math.abs(lastYLabelY - ys) >= 14) {
+                    var yLbl = formatNum(Math.abs(y) < yStep * 1e-9 ? 0 : y);
+                    ctx.fillText(yLbl, pad - 8, ys);
+                    lastYLabelY = ys;
+                }
             }
 
             ctx.strokeStyle = GRAPH_THEME_COLORS.axisStroke;
@@ -10449,67 +10598,6 @@
             }
 
             return pad;
-        }
-
-        function drawFunction(command, bounds) {
-            var fn = compileGraphExpression(command);
-            var ctx = graphCtx;
-            var w = GRAPH_LOGICAL_W;
-            var h = GRAPH_LOGICAL_H;
-            var pad = drawGraphBase(bounds);
-            var started = false;
-            var samples = Math.max(300, w - pad * 2);
-            var validCount = 0;
-
-            ctx.strokeStyle = GRAPH_SERIES_COLORS[0];
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-
-            for (var i = 0; i <= samples; i++) {
-                var x = bounds.xMin + (i / samples) * (bounds.xMax - bounds.xMin);
-                var y = fn(x);
-                if (!isFinite(y) || Math.abs(y) > 1e8) {
-                    started = false;
-                    continue;
-                }
-                var p = graphToScreen(x, y, bounds, w, h, pad);
-                if (!started) {
-                    ctx.moveTo(p.x, p.y);
-                    started = true;
-                } else {
-                    ctx.lineTo(p.x, p.y);
-                }
-                validCount++;
-            }
-            ctx.stroke();
-            return validCount;
-        }
-
-        function drawPoints(points, bounds, labelPrefix) {
-            var ctx = graphCtx;
-            var w = GRAPH_LOGICAL_W;
-            var h = GRAPH_LOGICAL_H;
-            var pad = drawGraphBase(bounds);
-
-            ctx.fillStyle = GRAPH_THEME_COLORS.pointFill;
-            ctx.strokeStyle = GRAPH_THEME_COLORS.pointStroke;
-            ctx.lineWidth = 2;
-            ctx.font = lblFont('700', 12);
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'bottom';
-
-            points.forEach(function(pt, idx) {
-                var p = graphToScreen(pt.x, pt.y, bounds, w, h, pad);
-                if (p.x < pad || p.x > w - pad || p.y < pad || p.y > h - pad) return;
-                var radius = pt.r || 7;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = GRAPH_THEME_COLORS.pointLabel;
-                ctx.fillText((pt.label || labelPrefix || 'P') + (idx + 1), p.x, p.y - radius - 5);
-                ctx.fillStyle = GRAPH_THEME_COLORS.pointFill;
-            });
         }
 
         function splitCommandSeries(raw) {
@@ -10557,6 +10645,16 @@
                 var division = parseDivisionCommand(item);
                 if (division) return { type: 'division', raw: item, data: division };
 
+                // Prosta pionowa: x = c (np. x = 3, x = -2.5, x = pi/2) — bez x po prawej stronie
+                var vertMatch = item.match(/^x\s*=\s*(.+)$/i);
+                if (vertMatch && vertMatch[1].indexOf(',,') === -1 && vertMatch[1].indexOf('|') === -1) {
+                    try {
+                        var vfn = compileGraphExpression(vertMatch[1]);
+                        var vx0 = vfn(0), vx1 = vfn(1);
+                        if (isFinite(vx0) && vx0 === vx1) return { type: 'vertical', raw: item, x: vx0 };
+                    } catch (_ve) {}
+                }
+
                 // [EN] funkcja musi się skompilować — inaczej nie udajemy wykresu: „podziel 240 cm na 5” dawało
                 //      „Tryb: funkcja”, pusty wykres i wpis w historii chipów (audyt #65)
                 try { compileGraphExpression(item); } catch (e) { return { type: 'unknown', raw: item, error: (e && e.message) || 'Nieprawidłowa komenda' }; }
@@ -10570,8 +10668,10 @@
 
             var parts = raw.split(/\s*(?:,,|\|)\s*/).map(function(part) { return part.trim(); }).filter(Boolean);
             var head = parts.shift() || '';
-            var headMatch = head.match(/^(?:([xy])\s*(?:\(\s*([^)]+)\s*\))?\s*[:=]\s*)?(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/i);
+            var headMatch = head.match(/^(?:([xy])\s*(?:\(\s*([^)]+)\s*\))?\s*[:=]\s*)?(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?$/i);
             if (!headMatch) return null;
+            // [EN] Gołe „y = 5”, „x = 3”, „5” bez /N, nazwy (d) ani parametrów ,,/| to funkcja/prosta, nie belka 1D
+            if (!parts.length && !headMatch[4] && !headMatch[2]) return null;
 
             var config = {
                 axis: (headMatch[1] || 'x').toUpperCase(),
@@ -10729,6 +10829,9 @@
         [EN] GRAPH 2D — Geometry command parser
         Rozpoznaje: punkt=, rect=, siatka=
         ============================================================ */
+        function _splitGeoParts(body) {
+            return body.split(/\s*(?:,,|\|)\s*/).map(function(s) { return s.trim(); }).filter(Boolean);
+        }
         function parseGeometryCommand(raw) {
             var str = String(raw || '').trim();
             var lower = str.toLowerCase();
@@ -10736,7 +10839,7 @@
             // --- punkt=x,y | label=... | r=... ---
             if (/^punkt\s*=\s*-?[\d.]/.test(lower) || /^p\s*=\s*-?[\d.]/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var coords = splitVals(parts[0]);
                 var x = parseGraphNumber(coords[0], 0);
                 var y = parseGraphNumber(coords[1] || '0', 0);
@@ -10753,7 +10856,7 @@
             // --- rect=szerokoscxwysokosc | label=... ---
             if (/^rect\s*=/.test(lower) || /^prostokat\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var dims = parts[0].toLowerCase().split('x');
                 var w = parseGraphNumber(dims[0], 100);
                 var h = parseGraphNumber(dims[1] || dims[0], 100);
@@ -10771,7 +10874,7 @@
             // --- siatka=szerokoscxwysokosc | co=dxdy | label=... ---
             if (/^(siatka|grid)\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var dims = parts[0].toLowerCase().split('x');
                 var w = parseGraphNumber(dims[0], 100);
                 var h = parseGraphNumber(dims[1] || dims[0], 100);
@@ -10796,7 +10899,7 @@
             // --- okrag=R / kolo=R / circle=R [,, ox=... ,, oy=...] ---
             if (/^(okrag|kolo|circle|okr[aą]g|ko[lł]o)\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var r = Math.abs(parseGraphNumber(parts[0], 50));
                 var ox = 0; var oy = 0; var label = ''; var oz = 0;
                 parts.slice(1).forEach(function(p) {
@@ -10812,7 +10915,7 @@
             // --- wielokat=N,R (foremny)  LUB  wielokat=x,y/x,y/x,y (nieforemny) ---
             if (/^(wielokat|wielok[aą]t|poly|figura)\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var ox = 0; var oy = 0; var label = ''; var oz = 0;
                 parts.slice(1).forEach(function(p) {
                     var pl = p.toLowerCase();
@@ -10843,7 +10946,7 @@
             // --- trojkat=x,y/x,y/x,y — trójkąt z 3 wierzchołków (analiza boków, kątów, pola) ---
             if (/^(trojkat|tr[oó]jk[aą]t|triangle)\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var ox = 0; var oy = 0; var label = ''; var oz = 0;
                 parts.slice(1).forEach(function(p) {
                     var pl = p.toLowerCase();
@@ -10865,7 +10968,7 @@
             // --- pitagoras=a,b — trójkąt prostokątny z dwóch przyprostokątnych ---
             if (/^(pitagoras|pythagoras)\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var ox = 0; var oy = 0; var label = ''; var oz = 0;
                 parts.slice(1).forEach(function(p) {
                     var pl = p.toLowerCase();
@@ -10896,7 +10999,7 @@
             // Separator składowych = ';' (przecinek wolny na ułamki: cel=10,5;8). Skrót: kamera=x;y;z;kąt;zasięg.
             if (/^(kamera|widok|fov|pole[_ ]?widzenia|stozek|sto[zż]ek)\s*=/.test(lower)) {
                 var body = str.replace(/^[^=]+=/, '').trim();
-                var parts = body.split(',,').map(function(s) { return s.trim(); });
+                var parts = _splitGeoParts(body);
                 var posC = splitVals(parts[0].split('/')[0]);
                 var ox = parseGraphNumber(posC[0], 0);
                 var oy = parseGraphNumber(posC[1] || '0', 0);
@@ -11446,11 +11549,11 @@
         }
 
         function drawGeometry(geos, bounds) {
-            // geos = tablica obiektów { geo, points, color }
+            // geos = tablica obiektów { geo, points, color } (bazę maluje renderGraphScene)
             var ctx = graphCtx;
             var w = GRAPH_LOGICAL_W;
             var h = GRAPH_LOGICAL_H;
-            var pad = drawGraphBase(bounds);
+            var pad = GRAPH_PAD;
             var colors = GRAPH_SERIES_COLORS;
 
             geos.forEach(function(item, si) {
@@ -12121,25 +12224,54 @@
                 });
             });
 
-            (scene.functions || []).forEach(function(item) {
-                if (graphHiddenSeries[item.si]) return;
-                var fn;
-                try { fn = compileGraphExpression(item.cmd); } catch (e) { return; }
-                // Próbki ~1/px, ale z górnym limitem — chroni przed zbędnym kosztem na
-                // bardzo szerokim kadrze (4K/fullscreen) i przy wielu funkcjach naraz.
-                var samples = Math.min(2400, Math.max(300, w - pad * 2));
-                var started = false;
-                ctx.strokeStyle = item.color; ctx.lineWidth = 3; ctx.beginPath();
-                for (var ii = 0; ii <= samples; ii++) {
-                    var xi = bounds.xMin + (ii / samples) * (bounds.xMax - bounds.xMin);
-                    var yi;
-                    try { yi = fn(xi); } catch (e2) { started = false; continue; }
-                    if (!isFinite(yi) || Math.abs(yi) > 1e8) { started = false; continue; }
-                    var p = graphToScreen(xi, yi, bounds, w, h, pad);
-                    if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
-                }
-                ctx.stroke();
-            });
+            var plotW = Math.max(1, w - pad * 2);
+            var plotH = Math.max(1, h - pad * 2);
+            var hasCurves = (scene.functions && scene.functions.length) || (scene.verticals && scene.verticals.length);
+            if (hasCurves) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(pad, pad, plotW, plotH);
+                ctx.clip();
+
+                (scene.verticals || []).forEach(function(item) {
+                    if (graphHiddenSeries[item.si]) return;
+                    var vx = graphToScreen(item.x, 0, bounds, w, h, pad).x;
+                    if (vx < pad - 2 || vx > w - pad + 2) return;
+                    ctx.strokeStyle = item.color; ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(vx, pad);
+                    ctx.lineTo(vx, h - pad);
+                    ctx.stroke();
+                });
+
+                var shouldBreak = _NUMERIC.graphShouldBreakSegment;
+                (scene.functions || []).forEach(function(item) {
+                    if (graphHiddenSeries[item.si]) return;
+                    var fn;
+                    try { fn = compileGraphExpression(item.cmd); } catch (e) { return; }
+                    // Próbki ~1/px, ale z górnym limitem — chroni przed zbędnym kosztem na
+                    // bardzo szerokim kadrze (4K/fullscreen) i przy wielu funkcjach naraz.
+                    var samples = Math.min(2400, Math.max(300, plotW));
+                    var started = false;
+                    var prevX = 0, prevY = 0, prevPy = 0;
+                    ctx.strokeStyle = item.color; ctx.lineWidth = 3; ctx.beginPath();
+                    for (var ii = 0; ii <= samples; ii++) {
+                        var xi = bounds.xMin + (ii / samples) * (bounds.xMax - bounds.xMin);
+                        var yi;
+                        try { yi = fn(xi); } catch (e2) { started = false; continue; }
+                        if (!isFinite(yi) || Math.abs(yi) > 1e8) { started = false; continue; }
+                        var p = graphToScreen(xi, yi, bounds, w, h, pad);
+                        if (started && shouldBreak && shouldBreak(fn, prevX, prevY, xi, yi, prevPy, p.y, plotH)) {
+                            started = false;
+                        }
+                        if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { ctx.lineTo(p.x, p.y); }
+                        prevX = xi; prevY = yi; prevPy = p.y;
+                    }
+                    ctx.stroke();
+                });
+
+                ctx.restore();
+            }
 
             renderGraphLegendDOM(scene.legend);
 
@@ -12201,6 +12333,7 @@
                 var hasFunction = false;
                 var hasProportional = false; // okrąg/wielokąt — wymaga równej skali osi
                 var fnCommands = [];
+                var vertLines = [];
                 var fitPoints = [];          // punkty do fit-to-content (dopasowanie po pętli)
 
                 parsedSeries.forEach(function(item, si) {
@@ -12252,7 +12385,15 @@
                         return;
                     }
 
-                    // 3. Funkcja matematyczna
+                    // 3. Prosta pionowa x = c
+                    if (item.type === 'vertical') {
+                        hasFunction = true;
+                        vertLines.push({ x: item.x, cmd: s, color: color, si: si });
+                        resultLines.push('x = ' + formatNum(item.x));
+                        return;
+                    }
+
+                    // 4. Funkcja matematyczna
                     hasFunction = true;
                     fnCommands.push({ cmd: s, color: color, si: si });
                 });
@@ -12297,6 +12438,7 @@
                         };
                     }),
                     functions: fnCommands,
+                    verticals: vertLines,
                     legend: (rawSeries.length > 1)
                         ? rawSeries.map(function(s, si) { return { text: s, color: colors[si % colors.length], si: si }; })
                         : null
@@ -12340,7 +12482,9 @@
         });
         [graphXMin, graphXMax, graphYMin, graphYMax, graphXStep, graphYStep].forEach(function(input) {
             if (input) input.addEventListener('input', function() {
-                // [EN] Ręczna zmiana zakresu — nie pozwól auto-dopasowaniu nadpisać wpisanej wartości
+                // [EN] Ręczna zmiana zakresu — porzuć cache dokładnych granic i wyłącz auto-fit
+                _graphExactBounds = null;
+                _graphBoundText = null;
                 _graphBoundsAutoFromGeo = false;
                 skipBoundsFit = true;
                 try { updateGraph(); } finally { skipBoundsFit = false; }
@@ -12613,7 +12757,7 @@
                             // Stała-FUNKCJA → wstaw „nazwa(" do kalkulatora, kursor w nawiasie (podaj x).
                             if (_isFuncConst(c)) {
                                 var insF = c.name + '(';
-                                calcExpr.value = insF;
+                                _calcCommitValue(insF, insF.length, insF.length);
                                 switchTab('calculator');
                                 calcExpr.focus();
                                 calcExpr.setSelectionRange(insF.length, insF.length);
@@ -12639,8 +12783,7 @@
                             if (isOpConst || mult === 1) { insert = c.name; toastVal = isFinite(nv) ? formatNum(nv) : c.name; }
                             else if (isFinite(nv)) { insert = String(nv * mult); toastVal = formatNum(nv * mult); }
                             else { insert = String(mult) + '*' + c.name; toastVal = insert; }
-                            calcExpr.value = insert;
-                            calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
+                            _calcCommitValue(insert, insert.length, insert.length);
                             liveEval();
                             switchTab('calculator');
                             showToast('' + c.name + ' × ' + mult + ' = ' + toastVal, 'success');
@@ -12746,14 +12889,20 @@
         document.addEventListener('keydown', function(e) {
             if (STATE.activeTab !== 'calculator') return;
             // [EN] Ignore if user is typing in an input
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-            // Skróty z modyfikatorem (⌘C, Ctrl+R…) nie są klawiszami kalkulatora — „c” z ⌘ robiło AC.
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
             // Otwarte okno (⚙️, ściąga, historia, notatnik, menu) ma własne klawisze;
             // Esc zamykał okno i jednocześnie czyścił działanie.
             var bc = document.body.classList;
             if (bc.contains('settings-open') || bc.contains('help-open') || bc.contains('history-open') || bc.contains('notepad-open') ||
                 (_itemMenu && !_itemMenu.hidden) || (_calcCopyMenu && !_calcCopyMenu.hidden)) return;
+            // ⌘/Ctrl+Z i Shift+⌘/Ctrl+Z działają też po klikaniu klawiszy ekranowych (bez fokusu na #calcExpr).
+            if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+                var kl = (e.key || '').toLowerCase();
+                if (kl === 'z' && !e.shiftKey) { if (_calcApplyUndo(false)) e.preventDefault(); return; }
+                if ((kl === 'z' && e.shiftKey) || (kl === 'y' && !e.shiftKey)) { if (_calcApplyUndo(true)) e.preventDefault(); return; }
+            }
+            // Skróty z modyfikatorem (⌘C, Ctrl+R…) nie są klawiszami kalkulatora — „c” z ⌘ robiło AC.
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
             // Enter/spacja na przycisku poza padem (⚙️, Historia, Ściąga…) mają go nacisnąć,
             // a nie liczyć „=”. Przycisk padu z fokusem dalej działa jak klawiatura kalkulatora.
             if ((e.key === 'Enter' || e.key === ' ') && e.target.closest &&
@@ -13096,6 +13245,7 @@
             if (!ses || typeof ses !== 'object' || !(Date.now() - (ses.ts || 0) < SESSION_MAX_AGE)) return;
             if (typeof ses.expr === 'string' && ses.expr && calcExpr && !calcExpr.value) {
                 calcExpr.value = ses.expr.slice(0, 2000);
+                _calcUndoSync({ reset: true });
                 liveEval();
             }
             if (ses.tab && ses.tab !== 'calculator' && panels[ses.tab]) switchTab(ses.tab);
@@ -17023,10 +17173,17 @@
             };
         }
         function setGraphBounds(b) {
-            graphXMin.value = formatRawNum(b.xMin);
-            graphXMax.value = formatRawNum(b.xMax);
-            graphYMin.value = formatRawNum(b.yMin);
-            graphYMax.value = formatRawNum(b.yMax);
+            var sx = Math.abs(b.xMax - b.xMin), sy = Math.abs(b.yMax - b.yMin);
+            var txMin = _formatBoundInput(b.xMin, sx);
+            var txMax = _formatBoundInput(b.xMax, sx);
+            var tyMin = _formatBoundInput(b.yMin, sy);
+            var tyMax = _formatBoundInput(b.yMax, sy);
+            graphXMin.value = txMin;
+            graphXMax.value = txMax;
+            graphYMin.value = tyMin;
+            graphYMax.value = tyMax;
+            _graphExactBounds = { xMin: b.xMin, xMax: b.xMax, yMin: b.yMin, yMax: b.yMax };
+            _graphBoundText = { xMin: txMin, xMax: txMax, yMin: tyMin, yMax: tyMax };
         }
         function graphSpanOk(b) {
             var sx = b.xMax - b.xMin, sy = b.yMax - b.yMin;
@@ -17067,6 +17224,7 @@
         var GraphView = {
             // factor > 1 = przybliż (mniejszy zakres) wokół punktu ekranu (sx, sy w px logicznych canvasa).
             zoomAt: function(sx, sy, factor) {
+                if (graphScene && graphScene.type === 'engineering') return;
                 if (!isFinite(factor) || factor <= 0) return;
                 var b = getGraphBounds(), wpt = graphScreenToWorld(sx, sy);
                 var nb = {
@@ -17081,6 +17239,7 @@
             },
             // Przesuń widok o (dxPx, dyPx) w pikselach ekranu — treść podąża za kursorem/palcem.
             panByScreen: function(dxPx, dyPx) {
+                if (graphScene && graphScene.type === 'engineering') return;
                 if (!isFinite(dxPx) || !isFinite(dyPx)) return;
                 var b = getGraphBounds(), s = graphCanvasSize(), pad = GRAPH_PAD;
                 var wx = (b.xMax - b.xMin) / Math.max(1, s.w - pad * 2);
@@ -17159,7 +17318,7 @@
             if (screen.orientation && typeof screen.orientation.lock === 'function') {
                 screen.orientation.lock('landscape').catch(function() {});
             }
-            setTimeout(function() { updateGraph(); }, 80);
+            setTimeout(function() { handleCanvasResize(); }, 80);
             showToast('⛶ Pełny ekran — naciśnij ✕ żeby wyjść', '');
         }
         function exitGraphFs() {
@@ -17172,7 +17331,7 @@
             if (screen.orientation && typeof screen.orientation.unlock === 'function') {
                 screen.orientation.unlock();
             }
-            setTimeout(function() { updateGraph(); }, 80);
+            setTimeout(function() { handleCanvasResize(); }, 80);
         }
         document.addEventListener('fullscreenchange', function() {
             if (document.fullscreenElement === graphContainer) _graphNativeFs = true;
@@ -17208,7 +17367,7 @@
 
         if (graphContainer) {
             graphContainer.addEventListener('mousedown', function(e) {
-                if (e.button !== 0) return;
+                if (e.button !== 0 || (graphScene && graphScene.type === 'engineering')) return;
                 isGraphDragging = true;
                 graphContainer.classList.add('dragging');
                 gDragLastX = e.clientX; gDragLastY = e.clientY;
@@ -17256,6 +17415,7 @@
 
         if (graphContainer) {
             graphContainer.addEventListener('touchstart', function(e) {
+                if (graphScene && graphScene.type === 'engineering') return;
                 if (e.touches.length === 1) {
                     if (e.target.closest('.fs-exit-btn')) return;
                     isGraphDragging = true;
@@ -17335,6 +17495,7 @@
 
             /* Scroll kółkiem na desktopie — zoom do kursora */
             graphContainer.addEventListener('wheel', function(e) {
+                if (graphScene && graphScene.type === 'engineering') return;
                 e.preventDefault();
                 var r = graphCanvas.getBoundingClientRect();
                 var factor = e.deltaY < 0 ? GRAPH_WHEEL_STEP : 1 / GRAPH_WHEEL_STEP;
@@ -17348,10 +17509,8 @@
         function handleCanvasResize() {
             if (STATE.activeTab !== 'komenda') return;
             // Sceny proporcjonalne (okrąg/FOV/wielokąt/trójkąt) muszą przeliczyć równą skalę
-            // osi pod nowy rozmiar canvasa — pełny re-render (fit+equalize z aktualnymi
-            // wymiarami). Inaczej po obrocie / wejściu w fullscreen proporcje się psują.
-            // Pozostałe sceny zachowują bieżący zoom/pan.
-            if (graphScene && graphScene.proportional) { updateGraph(); return; }
+            // osi pod nowy rozmiar canvasa bez kasowania ukrytych serii i przypiętych etykiet.
+            if (graphScene && graphScene.proportional) { equalizeGraphAspect(); redrawGraphView(); return; }
             if (graphScene && graphScene.type !== 'empty') redrawGraphView();
             else updateGraph();
         }
@@ -18332,9 +18491,15 @@
                         STATE.calc._evalUnit = null;
                         STATE.calc._evalDisplayText = null;
                     }
+                    _calcUndoSync({ native: true });
                     liveEval();
                 });
                 calcExpr.addEventListener('keydown', function(e) {
+                    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+                        var kl = (e.key || '').toLowerCase();
+                        if (kl === 'z' && !e.shiftKey) { e.preventDefault(); _calcApplyUndo(false); return; }
+                        if ((kl === 'z' && e.shiftKey) || (kl === 'y' && !e.shiftKey)) { e.preventDefault(); _calcApplyUndo(true); return; }
+                    }
                     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault();
                         copyCurrentCalcResult();

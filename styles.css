@@ -4402,9 +4402,14 @@
             border-radius: 8px;
             box-shadow: var(--shadow-lg, 0 10px 28px rgba(15, 23, 42, 0.3));
             white-space: nowrap;        /* krótkie równania w jednej linii */
-            transform-origin: left bottom;
+            transform-origin: center bottom;
+            transform: scale(0.96);
+            transition: transform 125ms var(--ease-out);
         }
         .cursor-hint.is-visible { opacity: 1; visibility: visible; }
+        .cursor-hint.is-visible .cursor-hint-scaler { transform: scale(1); }
+        .cursor-hint[data-instant],
+        .cursor-hint[data-instant] .cursor-hint-scaler { transition-duration: 0ms; }
         /* Wariant chipów notatnika (data-hint-class="np-eq"): długie rozpisane równania
            ZAWIJAJĄ się zamiast być ucinane wielokropkiem (naprawa dawnego nowrap+ellipsis). */
         .cursor-hint.np-eq .cursor-hint-scaler {
@@ -6960,6 +6965,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     body.notepad-open:not(.kb-open) .notepad-modal { bottom: calc(57px + var(--safe-bottom)); } /* zanim JS zmierzy pasek */
     .np-backdrop { display: none; }
     #notepadClose { display: none; }
+    .np-export-menu { right: 12px; transform-origin: calc(100% - 16px) top; }
     .notepad-modal { transform: none; transition: opacity 0.16s ease; }
     body.notepad-open:not(.kb-open) .np-body { padding-bottom: 8px; } /* safe-bottom niesie pasek */
     body.notepad-open .tools-sheet:not([hidden]) { z-index: 700; } /* Narzędzia nad ekranem Notatek */
@@ -7246,23 +7252,28 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (pointer: coarse) {
     .history-item-btn, .history-close-btn, .np-head-btn, .settings-close,
     .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .install-btn,
-    .orientation-btn, .header-grip, .zoom-btn, .calc-hint-chip { position: relative; }
+    .orientation-btn, .header-grip, .zoom-btn, .calc-hint-chip,
+    .cmd-resize-grip, .steps-link, .steps-q { position: relative; }
     .history-item-btn::after { content: ""; position: absolute; inset: -6px -4px; }
-    .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -2px; }
+    .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
     .settings-close::after, .update-banner-close::after, .history-close-btn::after,
     .toast-action::after, .fs-exit-btn::after { content: ""; position: absolute; inset: -6px; }
     .settings-btn::after, .install-btn::after, .orientation-btn::after { content: ""; position: absolute; inset: -2px; }
-    .zoom-btn::after { content: ""; position: absolute; inset: -4px; }
+    .zoom-btn::after { content: ""; position: absolute; inset: -6px -4px; }
+    .cmd-resize-grip::after { content: ""; position: absolute; inset: -7px; }
+    .steps-link::after, .steps-q::after { content: ""; position: absolute; inset: -4px -2px; }
     .header-grip::after { content: ""; position: absolute; inset: -15px -8px; }
     .calc-hint-chip::after { content: ""; position: absolute; inset: -10px -4px; }
     /* [EN] W ekraniku .calc-live-hint.is-inline ma overflow-y: hidden — wyższy pasek i chip dają nieucięty cel dotykowy */
     .calc-display .calc-live-hint.is-inline:not([hidden]) { height: 36px; }
     .calc-live-hint.is-inline .calc-hint-chip { min-height: 34px; padding: 5px 11px; }
     .calc-key-bar-key, .calc-copy-btn, .calc-explain-copy,
-    .np-var-chip, .np-learn-btn, .np-help-btn, .np-template-btn { min-height: 44px; }
+    .np-var-chip, .np-learn-btn, .np-help-btn, .np-template-btn,
+    .legend-chip, .example-chip, .recent-command-btn,
+    .calc-layout-toggle, .calc-keys-toggle, .steps-mode-btn, .hb-crumb-btn { min-height: 44px; }
     .calc-explain-tip::after { content: ""; position: absolute; inset: -11px -8px -13px -8px; }
     .calc-kb-util-btn::after { content: ""; position: absolute; inset: -6px -2px -3px -2px; }
-    .calc-kb-tab::after { content: ""; position: absolute; inset: -4px -2px -3px -2px; }
+    .calc-kb-tab::after { content: ""; position: absolute; inset: -8px -2px; }
     .history-clear-btn, .settings-seg-btn { min-height: 44px; }
     /* pola poniżej 16 px: iOS powiększa stronę przy wpisywaniu (D06) */
     #helpSearch, .history-search-input, .np-list-search, .const-form input, .quick-calc input { font-size: 16px; }
@@ -7282,6 +7293,20 @@ body.settings-open .settings-modal { transition: transform 240ms var(--ease-out)
 .settings-close:active, .fs-exit-btn:active { transform: scale(0.94); }
 .scanner-torch { transition: transform 110ms var(--ease-out), background-color 140ms ease; }
 .scanner-torch:active { transform: scale(0.97); }
+/* [EN] Etap 4 (emil-design-eng): spójny odzew :active scale(0.97) na klikalnych elementach UI */
+.calc-hint-chip, .history-item-delete, .history-confirm-btn, .steps-mode-btn, .steps-plan-btn,
+.hb-crumb-btn, .np-title-btn, .np-template-btn, .np-vars-toggle, .np-export-menu [role="menuitem"],
+.np-learn-btn, .np-total-val, .toast-action, .calc-tape-save, .calc-tape-expr, .calc-tape-res {
+    transition: transform 140ms var(--ease-out), background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+.np-help-btn { transition: transform 140ms var(--ease-out), background 150ms ease, border-color 150ms ease, color 150ms ease; }
+.calc-alt-pop .calc-alt-opt:active, .calc-hint-chip:active, .history-clear-btn:not(:disabled):active,
+.history-item-delete:active, .history-confirm-btn:active, .history-item-btn:active,
+.steps-mode-btn:active, .steps-plan-btn:active, .steps-details-all:active, .hb-crumb-btn:active,
+.np-title-btn:active, .np-help-btn:active, .np-template-btn:active, .np-var-chip:active,
+.np-vars-toggle:active, .np-export-menu [role="menuitem"]:active, .np-learn-btn:active,
+.np-total-val:active, .toast-action:active, .calc-tape-save:active, .calc-tape-expr:active,
+.calc-tape-res:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) {
     .app-splash, .command-panel summary::after, .section-panel summary::after,
     .history-drawer, .command-help-drawer, .settings-modal, .toast,
@@ -7291,14 +7316,29 @@ body.settings-open .settings-modal { transition: transform 240ms var(--ease-out)
     .toast { transition-delay: 0s; }
     .cache-refresh-btn.spinning img { animation: none; }
     .cursor-hint, .cursor-hint.is-fading { transition: opacity 100ms ease !important; }
+    .cursor-hint-scaler, .cursor-hint.is-visible .cursor-hint-scaler { transition: none; transform: none; }
     .np-export-menu, .np-vars-panel, .np-ctx-menu:not(.is-selection) { transition: opacity 100ms ease; transform: none; }
+    .calc-grid--wzory .calc-btn.is-pressed, .calc-grid--wzory .calc-btn:active,
+    .calc-btn.clear.is-pressed, .calc-btn.clear:active,
     .calc-btn:active, .calc-btn.is-pressed, .calc-scan-btn:active, .calc-explain-tip:active,
     .calc-help-btn:active, .history-open-btn:active, .settings-btn:active, .tab-btn:active,
     .np-head-btn:active, .settings-close:active, .fs-exit-btn:active, .scanner-torch:active, .scanner-zoom:active, .scanner-macro:active,
     .settings-version-btn:active, .update-banner-btn:active, .update-banner-close:active,
     .tools-sheet-item:active, .calc-start-chip:active, .help-open-btn:active, .recent-command-btn:active,
     .help-chip:active, .calc-key-bar-key:active, .bottom-nav-btn:active, .model-dialog-btn:active,
-    .scanner-close:active, .scanner-page:active, .scanner-btn:active { transform: none; }
+    .scanner-close:active, .scanner-page:active, .scanner-btn:active,
+    .zoom-btn:active, .hb-row:active, .hb-back:active, .hb-try:active, .hb-level-chip:active,
+    .hb-nav-btn:active, .hb-crumb-btn:active, .unit-btn:active, .mode-btn:active, .axis-btn:active,
+    .example-chip:active, .legend-chip:active, .btn-primary:active, .btn-secondary:active,
+    .settings-seg-btn:active, .calc-example-chip:active, .calc-examples-help:active,
+    .ws-res-btn:active, .calc-copy-btn:active, .steps-pop-more:active,
+    .calc-alt-pop .calc-alt-opt:active, .calc-hint-chip:active, .history-clear-btn:not(:disabled):active,
+    .history-item-delete:active, .history-confirm-btn:active, .history-item-btn:active,
+    .steps-mode-btn:active, .steps-plan-btn:active, .steps-details-all:active,
+    .np-title-btn:active, .np-help-btn:active, .np-template-btn:active, .np-var-chip:active,
+    .np-vars-toggle:active, .np-export-menu [role="menuitem"]:active, .np-learn-btn:active,
+    .np-total-val:active, .toast-action:active, .calc-tape-save:active, .calc-tape-expr:active,
+    .calc-tape-res:active { transform: none; }
 }
 
 /* Fokus pól (audyt 2026-11-29, W20): sama zmiana jasnej ramki miała 1,9:1 — pierścień w kolorze --primary (≥ 3:1). */

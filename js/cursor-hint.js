@@ -371,7 +371,7 @@ window.MateuszCursorHint = (() => {
 
       let tx = r.left + r.width / 2 - hintW / 2;
       let ty = r.top - offsetY - hintH;
-      let originX = "left";
+      let originX = "center";
       let originY = "bottom";
 
       // Brak miejsca u góry → pokaż pod elementem
@@ -395,9 +395,9 @@ window.MateuszCursorHint = (() => {
         ? computeAnchoredPosition(activeHintEl)
         : computeHintPosition(x, y);
 
-      // transformOrigin musi być ustawiony przed każdym ruchem bo może się
-      // zmienić gdy hint przeskakuje między narożnikami ekranu
-      cursorHint.style.transformOrigin = `${originX} ${originY}`;
+      // transformOrigin ustawiamy na .cursor-hint-scaler (to on skaluje wejście, nie zewnętrzny kontener pozycji)
+      const scaler = cursorHint.querySelector(".cursor-hint-scaler");
+      if (scaler instanceof HTMLElement) scaler.style.transformOrigin = `${originX} ${originY}`;
       cursorHintTargetX = tx;
       cursorHintTargetY = ty;
 
@@ -473,8 +473,10 @@ window.MateuszCursorHint = (() => {
       // Resetujemy className żeby wyczyścić poprzednią data-hint-class,
       // potem dokładamy is-visible i ewentualną klasę z atrybutu
       cursorHint.className = `cursor-hint is-visible ${el.dataset.hintClass || ""}`.trim();
+      if (opts && opts.instant) cursorHint.setAttribute("data-instant", "");
+      else cursorHint.removeAttribute("data-instant");
       hintMetricsDirty = true;
-      moveCursorHint(x, y, !wasVisible);
+      moveCursorHint(x, y, !wasVisible || !!(opts && opts.instant));
       // Auto-hide: jeśli element ma data-hint-duration (lub opts.durationMs), ukryj po czasie
       if (autoHideTimer) { window.clearTimeout(autoHideTimer); autoHideTimer = null; }
       const autoHide = !opts || opts.autoHide !== false;
@@ -496,9 +498,12 @@ window.MateuszCursorHint = (() => {
     let lastMoveY = 0;
     // Minimalny ruch myszy (w px) który resetuje timer opóźnienia
     const MOVE_THRESHOLD = 4;
+    // Okno „warm” (skip-delay): szybkie przejście z jednego dymka na sąsiedni omija opóźnienie i animację wejścia
+    const WARM_WINDOW_MS = 400;
+    let lastHintHiddenAt = 0;
 
     // Planuje pokazanie hinta po zadanym opóźnieniu.
-    // Jeśli delay = 0, pokazuje od razu bez timera.
+    // Jeśli delay = 0 (albo jesteśmy w oknie warm po poprzednim dymku), pokazuje od razu bez timera.
     // Każde wywołanie anuluje poprzedni timer — timer liczy od nowa.
     function scheduleCursorHint(el, event) {
       clearCursorHintTimer();
@@ -507,6 +512,13 @@ window.MateuszCursorHint = (() => {
       // Zapamiętaj pozycję — hint pojawi się tu gdy timer dobiegnie
       pendingHintX = event.clientX;
       pendingHintY = event.clientY;
+
+      const warm = activePointerType !== "touch"
+        && ((cursorHint && cursorHint.classList.contains("is-visible")) || (nowMs() - lastHintHiddenAt) < WARM_WINDOW_MS);
+      if (warm) {
+        showCursorHint(el, pendingHintX, pendingHintY, { instant: true });
+        return;
+      }
 
       const delayMs = getHintDelayMs(el, activePointerType);
 
@@ -533,6 +545,7 @@ window.MateuszCursorHint = (() => {
         cursorHintFrame = null;
       }
       cursorHint.classList.remove("is-fading", "is-visible");
+      cursorHint.removeAttribute("data-instant");
       cursorHint.style.removeProperty("--hint-fade-ms");
       cursorHintX = -999;
       cursorHintY = -999;
@@ -549,6 +562,9 @@ window.MateuszCursorHint = (() => {
       if (fadingOutTimer) { window.clearTimeout(fadingOutTimer); fadingOutTimer = null; }
 
       const fadingEl = activeHintEl; // zapamiętaj przed wyczyszczeniem stanu
+      const wasMouseVisible = activePointerType !== "touch"
+        && cursorHint && cursorHint.classList.contains("is-visible");
+      if (wasMouseVisible) lastHintHiddenAt = nowMs();
       const useProgFade = programmaticMode && programmaticFade;
       activeHintEl = null;
       activePointerType = "";

@@ -96,6 +96,41 @@ test('pole: Esc czyści, a ⌘/Ctrl+Z przywraca tekst', async ({ page }) => {
   await expect(field).toHaveValue(LONG_EXPR);
 });
 
+test('pad i Wzory: ⌘/Ctrl+Z cofa wpisy z przycisków i „=”, a Shift+⌘/Ctrl+Z ponawia', async ({ page }) => {
+  await NP.waitAppReady(page);
+  const field = page.locator('#calcExpr');
+
+  // 1. Klawiatura 4x5 (bez fokusu na polu) + '=' → Cofnij / Ponów
+  await page.locator('#calcGrid [data-action="2"]').click();
+  await page.locator('#calcGrid [data-action="+"]').click();
+  await page.locator('#calcGrid [data-action="3"]').click();
+  await expect(field).toHaveValue('2+3');
+  await page.locator('#calcGrid [data-action="="]').click();
+  await expect(field).toHaveValue('5');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(field).toHaveValue('2+3');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(field).toHaveValue('2+');
+  await page.keyboard.press('Shift+ControlOrMeta+z');
+  await expect(field).toHaveValue('2+3');
+  await page.keyboard.press('Shift+ControlOrMeta+z');
+  await expect(field).toHaveValue('5');
+
+  // 2. Klawiatura Wzory: ułamek + cyfra → ⌘/Ctrl+Z cofa krok po kroku
+  await page.locator('.calc-keys-toggle').first().click();
+  await page.locator('#calcGrid [data-kb-util="ac"]').click();
+  await expect(field).toHaveValue('');
+  await page.locator('#calcGrid .calc-btn', { hasText: '□/□' }).first().click();
+  await expect(field).toHaveValue('(□)/(□)');
+  await page.locator('#calcGrid .calc-btn', { hasText: /^7$/ }).first().click();
+  await expect(field).toHaveValue('(7)/(□)');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(field).toHaveValue('(□)/(□)');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(field).toHaveValue('');
+});
+
 test('pad: AC przy dłuższym działaniu → Cofnij w dymku, krótkie czyści po cichu', async ({ page }) => {
   await NP.waitAppReady(page);
   const field = page.locator('#calcExpr');
