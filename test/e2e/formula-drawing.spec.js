@@ -1319,3 +1319,36 @@ test('nagrania 2026-12-13 03:29 i 03:33: kursor na poz. 0 przed ułamkiem jest w
   await page.keyboard.type('+');
   await expect(page.locator('#calcExpr')).toHaveValue('6+(1)/(2)');
 });
+
+test('lupka ma identyczną geometrię jak pole (data-unit przy lim n→∞ i okienka □ — 0 px rozjazdu kursora)', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, 'lim n→∞ (log_3(3n+1)-log_3(9n+7))');
+  await expect(formula(page)).toBeVisible();
+
+  const b3 = await page.evaluate(() => {
+    const r = document.querySelector('#calcFormula [data-scope="base"]').getBoundingClientRect();
+    return { x: r.right, y: (r.top + r.bottom) / 2 };
+  });
+  await page.mouse.move(b3.x, b3.y);
+  await page.mouse.down();
+  await page.waitForTimeout(360);
+
+  const drift = await page.evaluate(() => {
+    const fInk = document.querySelector('#calcFormula .calc-formula-ink');
+    const lInk = document.querySelector('.calc-loupe-ink');
+    const f3 = fInk.querySelector('[data-scope="base"]').getBoundingClientRect();
+    const l3 = lInk.querySelector('[data-scope="base"]').getBoundingClientRect();
+    const fC = document.querySelector('#calcFormula .calc-caret').getBoundingClientRect();
+    const lC = document.querySelector('.calc-loupe-caret').getBoundingClientRect();
+    const fRel = fC.left - f3.right;
+    const lRel = (lC.left - l3.right) / 1.45;
+    return {
+      offsetDiff: Math.abs(fInk.offsetWidth - lInk.offsetWidth),
+      caretDriftPx: Math.abs(fRel - lRel),
+    };
+  });
+  await page.mouse.up();
+  expect(drift.offsetDiff).toBeLessThanOrEqual(1);
+  expect(drift.caretDriftPx).toBeLessThanOrEqual(1);
+});

@@ -6372,27 +6372,27 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 .calc-alt-opt--eq.is-hot, .calc-alt-opt--eq:focus-visible { background: var(--eq-rel); border-color: var(--eq-rel); color: var(--card-bg); }
 @media (hover: hover) and (pointer: fine) { .calc-alt-opt--eq:hover { border-color: var(--eq-rel); } }
 
-/* Puste pola szablonu □ w podglądzie wzoru (#calcFormula) + łagodna podpowiedź niepełnego zapisu */
-.calc-formula .calc-slot {
+/* Puste pola szablonu □ i elementy rysunku — wspólne dla #calcFormula i .calc-loupe (zero rozjazdu geometrii) */
+:is(.calc-formula, .calc-loupe) .calc-slot {
     display: inline-block;
     color: var(--text-secondary);
     opacity: 0.72;
     border-radius: 3px;
     padding: 0 1px;
 }
-.calc-formula .calc-slot--ghost { opacity: 0.35; } /* [EN] miejsce na następny znak po operatorze (x² − □) */
+:is(.calc-formula, .calc-loupe) .calc-slot--ghost { opacity: 0.35; } /* [EN] miejsce na następny znak po operatorze (x² − □) */
 /* [EN] niewpisane domknięcie urwanego zapisu (√(12, (1+2)/(3) — kolor, nie opacity: wejście kawałka animuje opacity (FormulaFlow) */
 .calc-formula .ML__close { transition: color 160ms ease-out; }
-.calc-formula .calc-ghost-close { color: color-mix(in srgb, currentColor 35%, transparent); }
-.calc-formula .calc-slot--active {
+:is(.calc-formula, .calc-loupe) .calc-ghost-close { color: color-mix(in srgb, currentColor 35%, transparent); }
+:is(.calc-formula, .calc-loupe) .calc-slot--active {
     color: var(--primary);
     opacity: 1;
     background: color-mix(in srgb, var(--primary) 14%, transparent);
     border-radius: 3px;
 }
 /* [EN] Kreska ułamkowa zawsze nad tłem aktywnego okienka □ w liczniku (ML__vlist maluje licznik po kresce) */
-.calc-formula .ML__vlist > span:has(> .ML__frac-line) { z-index: 2; }
-.calc-formula .ML__frac-line::after { min-height: var(--frac-line-thickness, max(1.5px, 0.055em)); }
+:is(.calc-formula, .calc-loupe) .ML__vlist > span:has(> .ML__frac-line) { z-index: 2; }
+:is(.calc-formula, .calc-loupe) .ML__frac-line::after { min-height: var(--frac-line-thickness, max(1.5px, 0.055em)); }
 .calc-incomplete-hint {
     display: inline-flex;
     align-items: center;
@@ -7521,8 +7521,8 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
         bottom: 4px; min-height: 32px; padding: 4px 12px;
     }
 }
-/* Oddech po nagłówku granicy „lim n→∞” przed sin/cos/ułamkiem (audyt #53). */
-#calcFormula [data-unit="1"] { margin-inline-end: 0.22em; }
+/* Oddech po nagłówku granicy „lim n→∞” przed sin/cos/ułamkiem (audyt #53) — wspólny dla pola i lupki, żeby kursor się nie rozjeżdżał. */
+:is(.calc-formula, .calc-loupe) [data-unit="1"] { margin-inline-end: 0.22em; }
 
 /* wspólne tło fragmentu reguły / zmiany (js/steps-view.js markBoxes): jedno pod wszystkimi częściami, także pod wysokim
    ułamkiem i wykładnikiem; jest też celem stuknięcia. Sam znacznik bez tła (MathLive kroi go na kawałki). */
