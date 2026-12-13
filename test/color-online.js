@@ -212,6 +212,8 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
     const rFeelsF = api.evalCalcExpression('odczuwalna wrocław na F');
     ok(rFeelsF && rFeelsF.unit === '°F' && /56,3 °F/.test(rFeelsF.text) && /odczuwalna/.test(rFeelsF.text),
         'odczuwalna wrocław na F wynik');
+    const feelsRowF = rFeelsF && rFeelsF.explain && rFeelsF.explain.textRows.find(r => r[0] === 'Odczuwalna');
+    ok(feelsRowF && /56,3 °F/.test(feelsRowF[1]), 'odczuwalna wrocław na F explain w °F');
 
     const qTomFeels = O.parseOnlineQuery('pogoda wrocław jutro odczuwalna');
     ok(qTomFeels && qTomFeels.kind === 'weather' && qTomFeels.mode === 'tomorrow' && qTomFeels.feels === true && qTomFeels.city === 'Wrocław',
@@ -242,13 +244,13 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
     ok(O.parseOnlineQuery('pogoda w Zielonej Górze').city === 'Zielona Góra', 'PL_CITY_NOM: Zielonej Górze');
     ok(O.parseOnlineQuery('pogoda w Budapeszcie').city === 'Budapest', 'PL_CITY_NOM: Budapeszcie → Budapest');
 
-    // 4e. Stary cache (bez daily i bez feelsC w tomorrow/hourly/root) — bez błędu, bezpieczny fallback
+    // 4e. Stary cache (bez daily i bez feelsC w tomorrow/hourly/root) — bez błędu, bezpieczny fallback bez etykiety (odczuwalna)
     const rOldTomFeels = api.evalCalcExpression('pogoda w Paryżu jutro odczuwalna');
-    ok(rOldTomFeels && rOldTomFeels.text && rOldTomFeels.text.includes('11…20 °C') && !/NaN/.test(rOldTomFeels.text),
-        'stary cache: pogoda w Paryżu jutro odczuwalna');
+    ok(rOldTomFeels && rOldTomFeels.text && rOldTomFeels.text.includes('11…20 °C') && !/NaN|odczuwalna/.test(rOldTomFeels.text),
+        'stary cache: pogoda w Paryżu jutro odczuwalna bez fałszywego dopisku (odczuwalna)');
     const rOldHrFeels = api.evalCalcExpression('pogoda za 4 h w Paryżu odczuwalna');
-    ok(rOldHrFeels && rOldHrFeels.text && rOldHrFeels.text.includes('16,5 °C') && !/NaN/.test(rOldHrFeels.text),
-        'stary cache: pogoda za 4 h w Paryżu odczuwalna');
+    ok(rOldHrFeels && rOldHrFeels.text && rOldHrFeels.text.includes('16,5 °C') && !/NaN|odczuwalna/.test(rOldHrFeels.text),
+        'stary cache: pogoda za 4 h w Paryżu odczuwalna bez fałszywego dopisku (odczuwalna)');
     const rOldDay = api.evalCalcExpression('pogoda w Paryżu pojutrze');
     ok(rOldDay && rOldDay.text && rOldDay.text.includes('18,4 °C') && rOldDay.explain.title === 'Pogoda · Paryż, FR',
         'stary cache bez daily: pojutrze (dayOffset >= 2) przechodzi na current zamiast danych z jutra');
@@ -295,6 +297,12 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
     ok(rHyphenCity && rHyphenCity.kind === 'route' && rHyphenCity.from === 'Bielsko-Biała' && rHyphenCity.to === 'Kraków',
         'odległość: miasto z myślnikiem Bielsko-Biała');
     ok(O.parseOnlineQuery('ile km jest to Warszawa') === null, 'ochrona: polskie „to” nie dzieli trasy');
+    O._setCacheForTests('route:cycling:gdansk>krakow', 'route', {
+        fromName: 'Gdańsk', toName: 'Kraków', straightKm: 486.2, roadKm: 612.0, durationMin: 1860,
+    });
+    const rBikeDist = api.evalCalcExpression('odległość rowerem z Gdańska do Krakowa');
+    ok(rBikeDist && rBikeDist.explain && rBikeDist.explain.textRows[0][0] === 'Drogą (rowerem)',
+        'odległość rowerem: explain pokazuje Drogą (rowerem)');
 
     // 4g. Giełda / krypto + ścisła ochrona przed fałszywym trafieniem w sieć
     const quoteCases = [
@@ -320,6 +328,7 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
     for (const bad of [
         'cena paliwa', 'kurs euro', 'wrocław', 'jutro', 'apple', 'bitcoin',
         'pogoda', 'pogoda jutro', 'sprawdź pogodę', 'pokaż pogodę', 'jaka jest pogoda',
+        'wrocław,pogoda',
     ]) {
         ok(O.parseOnlineQuery(bad) === null, 'ochrona przed fałszywym trafieniem: ' + bad);
     }
@@ -338,6 +347,7 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
         'dojazd czas', 'pracy teraz',
         'sprawdź czas', 'pokaż czas', 'what is the time',
         'sprawdź pogodę teraz', 'odczuwalna teraz', 'forecast now', 'temperature now',
+        'w piątek czas', 'monday time', 'czas w piątek', 'sunday now',
     ]) {
         ok(O.parseOnlineQuery(bad) === null, 'placeTime ochrona: ' + bad);
     }

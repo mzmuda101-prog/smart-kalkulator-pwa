@@ -1196,7 +1196,7 @@
         .calc-display.is-stale .calc-result, .calc-display.is-stale .calc-approx, .calc-display.is-stale .calc-explain-tip { opacity: 0.38; pointer-events: none; }
         .calc-result.is-blank { opacity: 0; } /* [EN] wzór w trakcie pisania (x² − 5x…) — bez wartości, bez „—” */
         .calc-result.is-loading { color: var(--text-muted); transition: opacity 160ms var(--ease-out); animation: calcFadeIn 160ms var(--ease-out); }
-        @media (prefers-reduced-motion: reduce) { .calc-result.is-loading { animation: none; transition: none; } }
+        @media (prefers-reduced-motion: reduce) { .calc-display:not(.is-empty) .calc-result.is-loading, .calc-result.is-loading { animation: none; transition: none; } }
         .calc-expr-wrap .calc-ac-dropdown {
             top: 100%;
             left: 0;

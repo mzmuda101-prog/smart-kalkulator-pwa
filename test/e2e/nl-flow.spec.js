@@ -119,6 +119,22 @@ test('scenariusz NL na mobile (393x852): podpowiedzi, ładowanie bez ducha, napr
     await expect(page.locator('#calcEmptySuggest')).toBeHidden();
 
     // 1b. „pogoda wrocław” → w trakcie ładowania brak „Nie rozumiem” i brak nadpisania wyniku, po odpowiedzi °C, brak .is-loading i ducha Pobieram, chipy modyfikatorów
+    await page.evaluate(() => {
+        window.__tfGhostCount = 0;
+        const el = document.getElementById('calcResult');
+        if (!el) return;
+        const obs = new MutationObserver((mutations) => {
+            for (const m of mutations) {
+                for (const node of m.addedNodes) {
+                    if (node.nodeType === 1 && (node.classList.contains('tf-ghost') || node.querySelector('.tf-ghost'))) {
+                        window.__tfGhostCount++;
+                    }
+                }
+            }
+        });
+        obs.observe(el, { childList: true, subtree: true });
+        window.__tfGhostObs = obs;
+    });
     await H.setExpression(page, 'pogoda wrocław');
     const result = page.locator('#calcResult');
     await expect(result).toHaveClass(/is-loading/);
@@ -131,9 +147,15 @@ test('scenariusz NL na mobile (393x852): podpowiedzi, ładowanie bez ducha, napr
 
     await expect(result).toContainText('°C', { timeout: 5000 });
     await expect(result).not.toHaveClass(/is-loading/);
+    const tfGhosts = await page.evaluate(() => new Promise((resolve) => {
+        requestAnimationFrame(() => {
+            if (window.__tfGhostObs) window.__tfGhostObs.disconnect();
+            resolve((window.__tfGhostCount || 0) + document.querySelectorAll('#calcResult .tf-ghost').length);
+        });
+    }));
     const afterLoadText = await result.textContent();
     expect(afterLoadText).not.toContain('Pobieram');
-    expect(await page.locator('#calcResult .textflow-ghost').count()).toBe(0);
+    expect(tfGhosts, 'W trakcie przejścia .is-loading → wynik pojawił się duch .tf-ghost').toBe(0);
     const modChips = await hint.locator('.calc-hint-chip').allTextContents();
     expect(modChips).toEqual(expect.arrayContaining(['jutro', 'pojutrze']));
 
@@ -307,4 +329,38 @@ test('Instrukcja + #i-info + cele dotykowe na 320x568 SE i 393x852 iPhone', asyn
         expect(iconMetrics.iconLeft).toBeGreaterThanOrEqual(iconMetrics.chipLeft - 1);
         expect(iconMetrics.iconRight).toBeLessThanOrEqual(iconMetrics.chipRight + 1);
     }
+});
+
+test('scenariusz NL na desktopie (_calcAssistWide): chipy w #calcLiveHint, pogoda z mocka, instrukcja + .calc-info-icon w #calcEmptySuggest', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'scenariusz desktopowy 1280x800');
+    await mockOnlineApis(page, { geoDelayMs: 120 });
+    await H.waitAppReady(page);
+
+    const hint = page.locator('#calcLiveHint');
+    const emptySuggest = page.locator('#calcEmptySuggest');
+    const result = page.locator('#calcResult');
+
+    // 1. „pogoda” → chipy w #calcLiveHint, zero „Nie rozumiem” w #calcEmptySuggest
+    await H.setExpression(page, 'pogoda');
+    await page.waitForTimeout(600);
+    await expect(hint).toBeVisible();
+    expect(await hint.locator('.calc-hint-chip').allTextContents()).toEqual(['Wrocław', 'Warszawa', 'jutro', 'za 4 h']);
+    await expect(emptySuggest).toBeHidden();
+
+    // 2. „pogoda wrocław” → odpowiedź z mocka Open-Meteo + chipy modyfikatorów
+    await H.setExpression(page, 'pogoda wrocław');
+    await expect(result).toContainText('°C', { timeout: 5000 });
+    await expect(result).not.toHaveClass(/is-loading/);
+    const modChips = await hint.locator('.calc-hint-chip').allTextContents();
+    expect(modChips).toEqual(expect.arrayContaining(['jutro', 'pojutrze']));
+
+    // 3. „abcdef” → „instrukcję” + widoczna .calc-info-icon w #calcEmptySuggest
+    await H.setExpression(page, 'abcdef');
+    await page.waitForTimeout(600);
+    await expect(emptySuggest).toBeVisible();
+    await expect(emptySuggest).toContainText('instrukcję');
+    const icon = emptySuggest.locator('svg.ui-icon.calc-info-icon');
+    await expect(icon).toBeVisible();
+    const box = await icon.boundingBox();
+    expect(box && box.width > 0 && box.height > 0).toBe(true);
 });

@@ -3385,12 +3385,14 @@
             // komendy matematyczne i różniczki (niekompletny wzór nie może winić „lim”)
             'lim','granica','pochodna','calka','calkuj','rozwiaz','uprosc','rozloz','rozwin','wspolny','mianownik','dx','dy','dt','dn','oo','inf',
             // komendy online i język naturalny (spec §3.1.1 — bez fałszywego „Nie rozumiem” na znanych słowach)
-            'pogoda','pogode','prognoza','prognoze','weather','forecast','temperatura','temperature','temp',
+            'pogoda','pogode','pogody','prognoza','prognoze','weather','forecast','temperatura','temperature','temperatury','temp',
             'odczuwalna','odczuwalne','feels','like',
-            'dojazd','dojazdu','podrozy','travel','odleglosc','dystans','distance',
+            'dojazd','dojazdu','podrozy','przejazdu','travel','odleglosc','dystans','distance',
             'autem','samochodem','rowerem','pieszo','piechota','driving','cycling','walking',
-            'akcje','akcji','gielda','notowania','stock','etf','kurs','czas',
+            'akcje','akcji','akcja','gielda','notowania','stock','etf','kurs','czas',
+            'kosztuje','kosztuja','sprawdz','pokaz','wyznacz',
             'przelicz','zamien','konwertuj','convert','rachunek','rozdziel',
+            'druga','drugiego','rzedu','szescienny','kwadratowy','osemkowo',
             'celsjusza','fahrenheita','czynniki','kwadratu','szescianu','miedzy','pomiedzy','between'
         ];
         function _calcKnownWords() {
@@ -4361,6 +4363,7 @@
             var reset = function () { _resetCalcResultFont(); _calcResultWrapLines = 1; _syncResultWhiteSpace(); };
             var prevTxt = _calcResultFullText().trim();
             if (calcExpr && calcExpr.value.trim() && prevTxt && prevTxt !== '0') { renderCalcResult(prevTxt, '0', reset); return; }
+            _wasCalcLoading = false;
             reset();
             _setResultMarkup(calcResult, '0');
         }
@@ -5446,6 +5449,7 @@
                 clearTimeout(_onlineFetchTimer);
                 if (window.MATM0_ONLINE && typeof window.MATM0_ONLINE.abortPending === 'function') window.MATM0_ONLINE.abortPending(null);
                 ensureFxRates();
+                _staleText = '';
                 _calcStaleStep(false);
                 if (dispEl) dispEl.classList.remove('is-stale');
                 var loadingFxMsg = STATE.fx.error && !_fxReady() ? 'Kursy: brak połączenia' : 'Pobieram kursy…';
@@ -5477,6 +5481,7 @@
                         requestAnimationFrame(function() { if (typeof liveEval === 'function') liveEval(); });
                     });
                 }, 650);
+                _staleText = '';
                 _calcStaleStep(false);
                 if (dispEl) dispEl.classList.remove('is-stale');
                 var loadingOnlineMsg = 'Pobieram: ' + (res.onlineLabel || 'dane online') + '…';
@@ -5545,7 +5550,7 @@
             if (hasResult) _tagSteps(res, calcExpr.value);
             if (!stale) renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
             fitCalcDisplay();
-            _wasCalcLoading = false;
+            if (!_calcResultFitPending) _wasCalcLoading = false;
             updateCalcEmptySuggest(res);
             updateCalcLiveHint();
         }

@@ -1928,9 +1928,22 @@
        ============================================================ */
     var _TZ_PREP = '(?:w\\/in|w|we|in)'; // [EN] PL „w" + EN „in" (+ opcjonalnie „w/in")
     var _TZ_CITY = DATA.TZ_CITY || {}; // [EN] alias → IANA tz; tablica w js/data-tables.js
+    /** @type {Record<string, string> | null} */
+    var _TZ_CITY_FOLDED = null;
     function _tzLookup(name) {
         var low = String(name).trim().toLowerCase();
-        return _TZ_CITY[low] || _TZ_CITY[_plFold(low)] || null;
+        if (_TZ_CITY[low]) return _TZ_CITY[low];
+        var folded = _plFold(low);
+        if (_TZ_CITY[folded]) return _TZ_CITY[folded];
+        if (!_TZ_CITY_FOLDED) {
+            _TZ_CITY_FOLDED = Object.create(null);
+            var keys = Object.keys(_TZ_CITY);
+            for (var i = 0; i < keys.length; i++) {
+                var fk = _plFold(keys[i]);
+                if (!_TZ_CITY_FOLDED[fk]) _TZ_CITY_FOLDED[fk] = _TZ_CITY[keys[i]];
+            }
+        }
+        return _TZ_CITY_FOLDED[folded] || null;
     }
     function _tzLabel(name) {
         // [EN] Kody miast/lotnisk piszemy wersalikami — „sf" ma wyjść jako „SF", nie „Sf".

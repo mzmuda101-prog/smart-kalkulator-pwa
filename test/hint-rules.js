@@ -166,6 +166,18 @@ function labelsOf(expr) { return H.getLiveHints(expr).map(c => c.label); }
         ok('incomplete: abcdef → null', H.getIncompleteNlHint('abcdef') === null);
     }
 
+    // Brak kolizji LIVE_RULES z odwróconym szykiem stref czasowych i komendami giełda/krypto w zł
+    ok('Tokio czas nie dostaje chipów czas/w Tokio', H.getLiveHints('Tokio czas').length === 0);
+    ok('Chamonix teraz nie dostaje chipów czas/w Tokio', H.getLiveHints('Chamonix teraz').length === 0);
+    ok('gołe czas dalej dostaje chipy', H.getLiveHints('czas').some(c => c.label === 'w Tokio'));
+    ok('gołe teraz dalej dostaje chipy', H.getLiveHints('teraz').some(c => c.label === 'w Tokio'));
+    ok('akcje AAPL w zł nie dostaje chipów walutowych', H.getLiveHints('akcje AAPL w zł').length === 0);
+    ok('25 akcji AAPL w zł nie dostaje chipów walutowych', H.getLiveHints('25 akcji AAPL w zł').length === 0);
+    ok('1 BTC w zł nie dostaje chipów walutowych', H.getLiveHints('1 BTC w zł').length === 0);
+    ok('ile kosztuje 1 BTC w zł nie dostaje chipów walutowych', H.getLiveHints('ile kosztuje 1 BTC w zł').length === 0);
+    ok('akcje AAPL w $ nie dostaje chipów', H.getLiveHints('akcje AAPL w $').length === 0);
+    ok('gołe 100 zł dalej dostaje chipy walutowe', H.getLiveHints('100 zł').some(c => c.label === 'na usd'));
+
     // Nowe wzorcowe komendy w KNOWN_COMMANDS
     for (const cmd of ['pogoda wrocław jutro', 'pogoda pojutrze w Krakowie', 'przelicz 2 kg na lb', 'akcje AAPL w zł']) {
         ok('KNOWN_COMMANDS zawiera: ' + cmd, H.KNOWN_COMMANDS.includes(cmd));

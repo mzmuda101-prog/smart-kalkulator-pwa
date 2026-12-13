@@ -20,8 +20,11 @@
     // akcji („na lb”, „+ 10%”, „w Tokio”) daje zaskakujący, często bezsensowny ciąg.
     function hasCompleteTransform(n) {
         return /\b(?:na|to|in)\s+[^\s]+/.test(n)
+            || /\bw\s+(?:(?:zl|pln|eur|usd|gbp|chf)\b|[$€£](?=\s|$))/.test(n)
             || /\bod\s+\d{1,2}:\d{2}\s+do\s+\d{1,2}:\d{2}/.test(n);
     }
+
+    var QUOTE_QUERY_RE = /\b(?:akcj[aei]|gielda|notowania|stock|etf|btc|eth)\b|\$/;
 
     // Pogoda ma własne reguły odpalane PRZED hasCompleteTransform — dzięki temu
     // „pogoda na jutro” (mimo „na”) i „weather in Paris” (mimo „in”) dostają chipy.
@@ -170,7 +173,7 @@
             }
         },
         {
-            test: function (n) { return /\b(teraz|czas|time)\b$/.test(n) || n === 'time'; },
+            test: function (n) { return /^(?:teraz|czas|time)$/.test(n); },
             chips: function () {
                 return [chip('- 2 dni', ' - 2 dni'), chip('+ 90 min', ' + 90 min'), chip('w Tokio', ' w Tokio'), chip('in Kyoto', ' in Kyoto')];
             }
@@ -188,7 +191,7 @@
             }
         },
         {
-            test: function (n) { return /\b\d+\s*(zl|pln)\b/.test(n) || /\b(zl|pln)\b$/.test(n); },
+            test: function (n) { return !QUOTE_QUERY_RE.test(n) && (/\b\d+\s*(zl|pln)\b/.test(n) || /\b(zl|pln)\b$/.test(n)); },
             chips: function () {
                 return [chip('+ 20 eur', ' + 20 eur'), chip('na usd', ' na usd'), chip('+ 23% vat', ' + 23% vat')];
             }
@@ -213,7 +216,7 @@
             }
         },
         {
-            test: function (n) { return /\b\d+\s*(eur|usd|gbp)\b/.test(n); },
+            test: function (n) { return !QUOTE_QUERY_RE.test(n) && /\b\d+\s*(eur|usd|gbp)\b/.test(n); },
             chips: function () {
                 return [chip('na zł', ' na zł'), chip('+ 10%', ' + 10%')];
             }

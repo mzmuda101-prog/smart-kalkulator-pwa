@@ -194,6 +194,8 @@
         tygodni: 1, tydzien: 1, miesiecy: 1, miesiac: 1, lat: 1, lata: 1, rok: 1, roku: 1,
         dzis: 1, dzisiaj: 1, jutro: 1, pojutrze: 1, wczoraj: 1,
         today: 1, tomorrow: 1, yesterday: 1,
+        poniedzialek: 1, wtorek: 1, sroda: 1, srode: 1, czwartek: 1, piatek: 1, sobota: 1, sobote: 1, niedziela: 1, niedziele: 1,
+        monday: 1, tuesday: 1, wednesday: 1, thursday: 1, friday: 1, saturday: 1, sunday: 1,
         ile: 1, jaka: 1, jakie: 1, ktora: 1, ktory: 1, jaki: 1, kiedy: 1, jak: 1, czy: 1, jest: 1, bedzie: 1,
         sprawdz: 1, pokaz: 1, przelicz: 1, zamien: 1, konwertuj: 1, convert: 1,
         what: 1, whats: 1, the: 1, is: 1, how: 1, much: 1,
@@ -432,7 +434,7 @@
     }
 
     var LEADING_FILLER_RE = /^(?:(ile\s+kosztuj[ea]|how\s+much\s+is)|przelicz|zamien|konwertuj|convert|sprawdz|pokaz|ile\s+wynosi|ile\s+to|jaka\s+(?:jest|bedzie)|what(?:'s|\s+is)|whats)\s+/;
-    var WEATHER_HAS_KW_RE = /(?:^|[\s,;.!?])(?:pogoda|pogode|pogody|prognoza|prognoze|weather|forecast|temperatura|temperature|temperatury|temp|odczuwaln[ae]|feels\s+like)(?=$|[\s,;.!?])/;
+    var WEATHER_HAS_KW_RE = /(?:^|\s)(?:pogoda|pogode|pogody|prognoza|prognoze|weather|forecast|temperatura|temperature|temperatury|temp|odczuwaln[ae]|feels\s+like)(?=$|\s|[?.!,])/;
     var WEATHER_UNIT_PREP_RE = /(?:^|\s)(?:na|w|do|in|to)\s+°?(c|f|celsjus[a-z]*|fahrenheit[a-z]*)(?=$|\s|[?.!,])/;
     var WEATHER_UNIT_DEG_RE = /(?:^|\s)°([cf])(?=$|\s|[?.!,])/;
     var WEATHER_FEELS_RE = /(?:^|\s)(?:odczuwaln[ae]|feels\s+like)(?=$|\s|[?.!,])/;
@@ -833,8 +835,10 @@
                 var dayIdx = q.mode === 'tomorrow' ? 1 : (typeof q.dayOffset === 'number' ? q.dayOffset : 1);
                 var dPt = (data.daily && data.daily[dayIdx]) || (dayIdx === 1 ? data.tomorrow : null);
                 if (dPt) {
-                    var rawMin = (isFeels && dPt.feelsMinC != null) ? dPt.feelsMinC : dPt.minC;
-                    var rawMax = (isFeels && dPt.feelsMaxC != null) ? dPt.feelsMaxC : dPt.maxC;
+                    var hasDayFeels = dPt.feelsMinC != null && dPt.feelsMaxC != null;
+                    var useDayFeels = isFeels && hasDayFeels;
+                    var rawMin = useDayFeels ? dPt.feelsMinC : dPt.minC;
+                    var rawMax = useDayFeels ? dPt.feelsMaxC : dPt.maxC;
                     var uMin = _toTempUnit(rawMin, q.unit);
                     var uMax = _toTempUnit(rawMax, q.unit);
                     var dDay = WMO_PL[dPt.code] || 'Prognoza';
@@ -849,13 +853,13 @@
                     var dayRows = [
                         ['Zakres temp.', _fmtPl(_toTempUnit(dPt.minC, q.unit), 1) + ' ' + outUnit + ' – ' + _fmtPl(_toTempUnit(dPt.maxC, q.unit), 1) + ' ' + outUnit],
                     ];
-                    if (dPt.feelsMinC != null && dPt.feelsMaxC != null) {
+                    if (hasDayFeels) {
                         dayRows.push(['Odczuwalna', _fmtPl(_toTempUnit(dPt.feelsMinC, q.unit), 1) + ' ' + outUnit + ' – ' + _fmtPl(_toTempUnit(dPt.feelsMaxC, q.unit), 1) + ' ' + outUnit]);
                     }
                     dayRows.push(['Warunki', dDay]);
                     dayRows.push(['Źródło', 'Open-Meteo · ' + upd]);
                     var dayText = _fmtPl(uMin, 0) + '…' + _fmtPl(uMax, 0) + ' ' + outUnit +
-                        (isFeels ? ' (odczuwalna) · ' : ' · ') + dDay;
+                        (useDayFeels ? ' (odczuwalna) · ' : ' · ') + dDay;
                     return {
                         value: Math.round(uMax * 10) / 10, unit: outUnit, kind: 'online', exact: false,
                         text: dayText,
@@ -868,7 +872,8 @@
             }
             if (q.mode === 'hours' && data.hourly && data.hourly[q.hours]) {
                 var hPt = data.hourly[q.hours];
-                var rawH = (isFeels && hPt.feelsC != null) ? hPt.feelsC : hPt.tempC;
+                var useHrFeels = isFeels && hPt.feelsC != null;
+                var rawH = useHrFeels ? hPt.feelsC : hPt.tempC;
                 var outH = _toTempUnit(rawH, q.unit);
                 var dHr = WMO_PL[hPt.code] || 'Prognoza';
                 var hrRows = [
@@ -881,7 +886,7 @@
                 hrRows.push(['Źródło', 'Open-Meteo · ' + upd]);
                 return {
                     value: Math.round(outH * 10) / 10, unit: outUnit, kind: 'online', exact: false,
-                    text: _fmtPl(outH, 1) + ' ' + outUnit + (isFeels ? ' (odczuwalna) · ' : ' · ') + dHr,
+                    text: _fmtPl(outH, 1) + ' ' + outUnit + (useHrFeels ? ' (odczuwalna) · ' : ' · ') + dHr,
                     explain: {
                         title: 'Za ' + q.hours + ' h · ' + data.place,
                         textRows: hrRows,
@@ -893,6 +898,9 @@
             var outText = isFeels
                 ? (_fmtPl(outVal, 1) + ' ' + outUnit + ' (odczuwalna)')
                 : (q.unit === 'F' ? (_fmtPl(outVal, 1) + ' °F') : (_fmtPl(outVal, 1) + ' °C · ' + desc));
+            var feelsExplain = q.unit === 'F'
+                ? (_fmtPl(_toTempUnit(feelsC, 'F'), 1) + ' °F (' + _fmtPl(feelsC, 1) + ' °C)')
+                : (_fmtPl(feelsC, 1) + ' °C');
             return {
                 value: Math.round(outVal * 10) / 10, unit: outUnit, kind: 'online', exact: false,
                 text: outText,
@@ -900,7 +908,7 @@
                     title: 'Pogoda · ' + labelPrefix,
                     textRows: [
                         ['Temperatura', _fmtPl(tempC, 1) + ' °C (' + _fmtPl(tempC * 9 / 5 + 32, 1) + ' °F)'],
-                        ['Odczuwalna', _fmtPl(feelsC, 1) + ' °C'],
+                        ['Odczuwalna', feelsExplain],
                         ['Wiatr / wilg.', _fmtPl(data.windKmh || 0, 0) + ' km/h · ' + Math.round(data.humidity || 0) + '%'],
                         ['Źródło', 'Open-Meteo · ' + upd],
                     ],
@@ -915,7 +923,7 @@
                 var rowsD = [
                     ['W linii prostej', _fmtPl(data.straightKm, 1) + ' km'],
                 ];
-                if (data.roadKm != null) rowsD.unshift(['Drogą (autem)', _fmtPl(data.roadKm, 1) + ' km (' + _fmtDurMin(data.durationMin) + ')']);
+                if (data.roadKm != null) rowsD.unshift(['Drogą (' + modePl.toLowerCase() + ')', _fmtPl(data.roadKm, 1) + ' km (' + _fmtDurMin(data.durationMin) + ')']);
                 rowsD.push(['Źródło', (data.roadKm != null ? 'OSRM + Open-Meteo' : 'Open-Meteo') + ' · ' + upd]);
                 return {
                     value: Math.round(km * 10) / 10, unit: 'km', kind: 'online', exact: false,
