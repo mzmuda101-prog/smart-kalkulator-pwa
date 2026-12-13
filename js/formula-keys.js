@@ -250,7 +250,8 @@
                     { label: 'lim x→□⁻', hint: '□⁻', tpl: 'lim x→□- □', fresh: true, aria: 'granica lewostronna w punkcie' },
                 ],
             },
-            { label: '→', ins: '→', cls: 'fn', aria: 'strzałka granicy' },
+            // jedna strzałka dla granic i reakcji; przytrzymanie: strzałka równowagi reakcji odwracalnej (chemia K1)
+            { label: '→', ins: '→', cls: 'fn', aria: 'strzałka: granica albo reakcja', alts: [{ label: '⇌', ins: '⇌', aria: 'strzałka równowagi (reakcja odwracalna)' }] },
 
             {
                 label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',

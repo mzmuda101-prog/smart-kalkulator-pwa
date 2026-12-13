@@ -20084,7 +20084,7 @@
                 { expr: '1 lb', value: 453.59237 },           // w g, nie 453 592,37 mg
                 { expr: '10 km / 3', value: 3333.333333333333 }, // w m, nie mm
                 { expr: 'C3H8 + O2 -> CO2 + H2O', text: 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O' }, // chemia K1: bilansowanie
-                { expr: 'H2+O2=H2O', text: '2H₂ + O₂ → 2H₂O' }, // „=” i plus bez spacji to reakcja, nie równanie z literami
+                { expr: 'H2+O2->H2O', text: '2H₂ + O₂ → 2H₂O' }, // plus bez spacji to plus, nie ładunek; reakcja tylko ze strzałką
                 { expr: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', text: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O' }, // jony: bilans ładunku
                 { expr: 'Na + Cl2 -> NaBr', text: 'Nie da się zbilansować: Cl jest tylko po lewej stronie' }, // komunikat zamiast zgadywania
                 { expr: 'masa molowa CuSO4*5H2O', value: 249.677 }, // hydrat, masy CIAAW

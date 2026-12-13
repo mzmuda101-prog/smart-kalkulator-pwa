@@ -45,12 +45,10 @@ Poziom: chemia ogólna i nieorganiczna na pierwszym roku studiów. Wzorzec jako�
 
 ## Etapy
 ### K1 — zapis i bilansowanie (fundament)
-- **Wpis:** `C3H8 + O2 -> CO2 + H2O`, strzałki `->`, `→`, `=`, `<=>`, `⇌`; jony `Fe^3+`, `MnO4^-`, `SO4^2-`, `e-`;
+- **Wpis:** `C3H8 + O2 -> CO2 + H2O`, tylko strzałki `->`, `→`, `<=>`, `⇌`, `⇄` (decyzja Mateusza 2026-12-13: `=` zostaje dla matematyki; `→`/`⇌` pod jednym klawiszem „→” na Wzorach); jony `Fe^3+`, `MnO4^-`, `SO4^2-`, `e-`;
   hydraty `CuSO4*5H2O` / `CuSO4·5H2O`; stany `(s) (l) (g) (aq)`; nawiasy `Ca(OH)2`, `[Fe(CN)6]^4-`;
   podane współczynniki = sprawdzenie, czy reakcja jest zbilansowana.
-- **Rozpoznanie reakcji:** strzałka → reakcja; `=` tylko gdy każda strona składa się wyłącznie z poprawnych wzorów
-  (wielka litera = pierwiastek z tabeli) i choć jeden wzór ma indeks, nawias albo dwuliterowy symbol. Zwykłe `x + y = 2`
-  zostaje matematyką — test na to.
+- **Rozpoznanie reakcji:** tylko ze strzałką, i choć jeden wzór ma indeks, nawias, ładunek, stan albo dwuliterowy symbol. Zwykłe `x + y = 2` zostaje matematyką — test na to.
 - **Bilansowanie:** macierz składu (+ wiersz ładunku), przestrzeń zerowa na ułamkach, najmniejsze dodatnie liczby całkowite.
   Przypadki: brak rozwiązania → „nie da się zbilansować” + który pierwiastek się nie zgadza; ujemny współczynnik →
   „ta substancja powinna stać po drugiej stronie”; kilka niezależnych reakcji → mówimy to wprost i pokazujemy je osobno, nie zgadujemy.

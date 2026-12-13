@@ -17,7 +17,8 @@
      */
 
     const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-    const ARROWS = /\s*(<=>|<->|⇌|⇄|↔|->|=>|→|⟶)\s*/g; // bez „-->”: „OH-->” to jon OH⁻ i strzałka
+    // tylko strzałki (Mateusz 2026-12-13): „=” zostaje dla matematyki; bez „-->” („OH-->” to jon OH⁻ i strzałka), bez „↔” (rezonans, nie równowaga)
+    const ARROWS = /\s*(<=>|⇌|⇄|->|→|⟶)\s*/g;
     // niemetale i półmetale: „O2-” może być O²⁻ albo O₂⁻ (pytamy), a w „po kolei” idą po metalach
     const NONMETALS = new Set(['H', 'He', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Si', 'P', 'S', 'Cl', 'Ar', 'As', 'Se', 'Br', 'Kr', 'Te', 'I', 'Xe', 'At', 'Rn']);
 
@@ -28,7 +29,7 @@
             .replace(/([⁰¹²³⁴⁵⁶⁷⁸⁹]*)([⁺⁻])/g, (_m, d, sg) => '^' + Array.from(String(d), (c) => SUP.indexOf(c)).join('') + (sg === '⁺' ? '+' : '-'))
             .replace(/[−–]/g, '-')
             .replace(/[·•⋅∙]/g, '*')
-            .replace(ARROWS, (_m, a) => (/^(?:<=>|<->|⇌|⇄|↔)$/.test(a) ? ' <=> ' : ' -> '))
+            .replace(ARROWS, (_m, a) => (/^(?:<=>|⇌|⇄)$/.test(a) ? ' <=> ' : ' -> '))
             .replace(/\s+/g, ' ')
             .trim();
     }
@@ -66,7 +67,7 @@
 
     /** substancja od pozycji i (bez współczynnika i stanu) @param {string} str @param {number} i @returns {{sp: Species, end: number}|null} */
     function speciesAt(str, i) {
-        const em = /^e(?:\^\{-\}|\^-|-)/.exec(str.slice(i));
+        const em = /^e(?:\^[{(]-[})]|\^-|-)/.exec(str.slice(i));
         if (em) return { sp: { formula: 'e', atoms: {}, charge: -1, electron: true }, end: i + em[0].length };
         /** @type {Record<string, number>} */ const atoms = {};
         let j = i, first = true;
@@ -84,8 +85,9 @@
         let charge = 0;
         const rest = str.slice(j);
         let m;
-        if ((m = /^\^\{?(\d*)([+-])\}?/.exec(rest))) { charge = (m[2] === '+' ? 1 : -1) * (m[1] ? +m[1] : 1); j += m[0].length; }
-        else if ((m = /^\^\{?([+-])(\d+)\}?/.exec(rest))) { charge = (m[1] === '+' ? 1 : -1) * +m[2]; j += m[0].length; }
+        // „^2+”, „^{2+}” (mhchem) i „^(2+)” (klawisz potęgi □ⁿ na „Wzorach”)
+        if ((m = /^\^[{(]?(\d*)([+-])[})]?/.exec(rest))) { charge = (m[2] === '+' ? 1 : -1) * (m[1] ? +m[1] : 1); j += m[0].length; }
+        else if ((m = /^\^[{(]?([+-])(\d+)[})]?/.exec(rest))) { charge = (m[1] === '+' ? 1 : -1) * +m[2]; j += m[0].length; }
         else if (rest[0] === '-') { charge = -1; j++; }
         // „H+ + OH-” i „Na+” to jony, a „H2+O2” to plus między substancjami: znak jest ładunkiem, gdy dalej nic albo „+”, stan, strzałka gazu/osadu
         else if (rest[0] === '+' && /^\+\s*(?:$|\+|\((?:s|l|g|aq)\)|[↑↓])/.test(rest)) { charge = 1; j++; }
@@ -133,19 +135,12 @@
     /** cała reakcja; null = to nie reakcja (albo zapis z błędem) @param {string} raw @returns {Reaction|null} */
     function parseReaction(raw) {
         const s = normalize(raw).replace(/^(?:zbilansuj|zbilansować|bilansuj|balance) /i, '').replace(/ ?[=?]+$/, ''); // „… -> H2O =” jak w kalkulatorze
-        let parts, arrow = /** @type {'->'|'<=>'} */ ('->');
-        if (/ (?:->|<=>) /.test(s)) {
-            parts = s.split(/ (->|<=>) /);
-            if (parts.length !== 3) return null;
-            arrow = /** @type {any} */ (parts[1]);
-            parts = [parts[0], parts[2]];
-        } else {
-            parts = s.split('=');
-            if (parts.length !== 2) return null;
-        }
-        const left = parseSide(parts[0].trim()), right = parseSide(parts[1].trim());
+        const parts = s.split(/ (->|<=>) /);
+        if (parts.length !== 3) return null;
+        const arrow = /** @type {'->'|'<=>'} */ (parts[1]);
+        const left = parseSide(parts[0].trim()), right = parseSide(parts[2].trim());
         if (!left || !right || !left.length || !right.length) return null;
-        if (!left.concat(right).some(chemShape)) return null; // „300 K -> C”, „B + C = BC”: jednostki i litery, nie chemia
+        if (!left.concat(right).some(chemShape)) return null; // „300 K -> C”, „B + C -> BC”: jednostki i litery, nie chemia
         return { left, right, arrow };
     }
 

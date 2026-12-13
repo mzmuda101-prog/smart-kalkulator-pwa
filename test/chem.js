@@ -35,7 +35,7 @@ for (const e of CORPUS) {
 
 // ── to nie reakcje: zwykła matematyka, jednostki, tekst, fizyka z gwiazdką
 for (const s of ['x + y = 2', 'B + C = BC', 'a = 5', 'Ala = Ola', 'P = UI', 'P = U*I', 'S = U*I', 'B*C = BC', 'C*H = O', '300 K -> C', '5 MPa -> kPa', '2 + 3 = 5', 'F = ma',
-    'E = mc2', 'CO2 = 44', 'NaCl = 58.44', 'H2O', 'C3H8 + O2 ->', '-> H2O', 'Xy2 + O2 -> XyO', 'co2 + h2o = c6h12o6', 'H2 + O2 -> H2O -> H2']) {
+    'E = mc2', 'CO2 = 44', 'H2 + O2 = H2O', 'Fe + S = FeS', 'N2 + H2 <-> NH3', 'A ↔ B', 'C6H6 ↔ C6H6', 'H2 + O2 => H2O', 'NaCl = 58.44', 'H2O', 'C3H8 + O2 ->', '-> H2O', 'Xy2 + O2 -> XyO', 'co2 + h2o = c6h12o6', 'H2 + O2 -> H2O -> H2']) {
     check(C.parseReaction(s) === null, '„' + s + '” wzięte za reakcję');
 }
 
@@ -43,8 +43,9 @@ for (const s of ['x + y = 2', 'B + C = BC', 'a = 5', 'Ala = Ola', 'P = UI', 'P =
 /** @param {string} s */
 const sides = (s) => { const r = C.parseReaction(s); return r ? C.allTerms(r).map((t) => t.formula + (t.charge ? '^' + t.charge : '') + (t.state ? '(' + t.state + ')' : '')).join(' | ') : null; };
 const cases = [
-    ['H2+O2=H2O', 'H2 | O2 | H2O'],
-    ['H++OH-=H2O', 'H^1 | OH^-1 | H2O'],
+    ['H2+O2->H2O', 'H2 | O2 | H2O'],
+    ['H++OH-->H2O', 'H^1 | OH^-1 | H2O'],
+    ['Fe^(3+) + e^(-) -> Fe^(2+)', 'Fe^3 | e^-1 | Fe^2'], // ładunek z klawisza potęgi □ⁿ
     ['H+ + OH- -> H2O', 'H^1 | OH^-1 | H2O'],
     ['Fe^3+ + 3OH^- -> Fe(OH)3', 'Fe^3 | OH^-1 | Fe(OH)3'],
     ['Fe³⁺ + e⁻ → Fe²⁺', 'Fe^3 | e^-1 | Fe^2'],
@@ -56,7 +57,7 @@ const cases = [
     ['N2 + 3H2 <=> 2NH3', 'N2 | H2 | NH3'],
     ['N2 + H2 ⇌ NH3', 'N2 | H2 | NH3'],
     ['SO4^{2-} + Ba^{2+} -> BaSO4↓', 'SO4^-2 | Ba^2 | BaSO4'],
-    ['Fe + S = FeS', 'Fe | S | FeS'],
+    ['Fe + S -> FeS', 'Fe | S | FeS'],
 ];
 for (const [s, want] of cases) check(sides(s) === want, '„' + s + '” → ' + sides(s) + ' (miało być ' + want + ')');
 check(C.parseReaction('N2 + H2 ⇌ NH3')?.arrow === '<=>', '⇌ to równowaga');

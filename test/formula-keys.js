@@ -159,6 +159,7 @@ const SAMPLE = {
     'Σ(k=1..n) □': ['', ['k'], '', 'n(n + 1)/2'],
     'ciąg □; □; □; □': ['', ['2', '5', '8', '11'], '', 'aₙ = 3n − 1, kolejny: 14'],
     '→': ['lim x', [], '0 sin(x)/x', 1],
+    '⇌': ['N2 + H2 ', [], ' NH3', 'N₂ + 3H₂ ⇌ 2NH₃'], // reakcja odwracalna (chemia K1): ta sama strzałka pod przytrzymaniem →
     'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
     'pochodna □ po □': ['', ['t^3', 't'], '', 'f′(t) = 3t²'],
     '(□)′': ['', ['x^2'], '', 'f′(x) = 2x'], // pochodna zapisana kreską (pytanie Mateusza 2026-12-08)
