@@ -548,6 +548,11 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     ok('mianownik z √ ma zarówno at=5-19 (√) jak i scope=rad (10-18) i scope=denom (5-19)',
         denSqrt.includes('at=5-19}{\\sqrt{') && denSqrt.includes('at=10-18,scope=rad') && denSqrt.includes('at=5-19,scope=denom'), denSqrt);
     ok('2xround(2.6) nie tworzy sałatki liter', exprToLatex('2xround(2.6)', -1, { at: true }) === null);
+    // [EN] 2026-12-13 (v1.09.01): 6((1)/(2)) rysuje 6·½ (nie jak liczba mieszana 6½), 2n×(1/(□)) bez zbędnych nawiasów
+    ok('6((1)/(2)) rysuje 6\\cdot \\frac{1}{2}', exprToLatex('6((1)/(2))') === '6\\cdot \\frac{1}{2}', exprToLatex('6((1)/(2))'));
+    ok('n((1)/(2)) rysuje n\\cdot \\frac{1}{2}', exprToLatex('n((1)/(2))') === 'n\\cdot \\frac{1}{2}', exprToLatex('n((1)/(2))'));
+    ok('2n×(1/(3)) rysuje 2n\\cdot \\frac{1}{3} bez nawiasów', exprToLatex('2n×(1/(3))') === '2n\\cdot \\frac{1}{3}', exprToLatex('2n×(1/(3))'));
+    ok('jawny nawias 6(1/2) zachowuje nawiasy', exprToLatex('6(1/2)') === '6\\left(\\frac{1}{2}\\right)', exprToLatex('6(1/2)'));
 }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

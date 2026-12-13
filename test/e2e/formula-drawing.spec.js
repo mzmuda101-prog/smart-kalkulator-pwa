@@ -133,7 +133,7 @@ test('A1: przy wzorze widać jeden zapis (pole przezroczyste, rysunek w jego mie
   });
   expect(r.color).toMatch(/rgba\(.*,\s*0\)|transparent/);
   expect(r.inWrap).toBe(true);
-  expect(r.inkLeft).toBeLessThanOrEqual(2);
+  expect(r.inkLeft).toBeLessThanOrEqual(8); // lewy margines 6 px na widoczną kreskę na poz. 0 i poświatę aktywnego klocka
   expect(r.resRight).toBe(true); // wynik po prawej (na szerokich ekranach obok stoi jeszcze „Kopiuj”)
   await expect(page.locator('#calcResult')).toHaveText('e³');
 });
@@ -1218,4 +1218,104 @@ test('ułamek (1+2)/(3+4) i ułamek w ułamku (1)/((2)/(3)): brak przystanków-p
   expect((await selOf(page)).slice(0, 2)).toEqual([12, 12]);
   await page.keyboard.press('ArrowRight');
   expect((await selOf(page)).slice(0, 2)).toEqual([13, 13]);
+});
+
+test('nagrania 2026-12-13 03:29 i 03:33: kursor na poz. 0 przed ułamkiem jest widoczny (nie ścięty), wpis „6” i „lim n→∞” nie wpadają do licznika, a FormulaFlow animuje kawałki', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  const k = (txt) => page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + txt.replace(/[()^$+*?.|\\[\]{}]/g, '\\$&') + '$') }) }).first();
+  const tab = (id) => page.locator('#calcGrid .calc-kb-tab[data-kb-tab="' + id + '"]');
+  const F = '(2n sqrt(n)+3n+5)/(sqrt(4n^3+5)+3n sqrt(n)+n+7)';
+
+  await type(page, F);
+  await expect(formula(page)).toBeVisible();
+
+  // 1. Strzałkami ← dochodzimy do samego początku przed ułamkiem (poz. 0)
+  await caretAt(page, 1); // (|2n …) w liczniku
+  await util(page, 'left').click();
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  const c0 = await page.evaluate(() => {
+    const f = document.getElementById('calcFormula').getBoundingClientRect();
+    const c = document.querySelector('#calcFormula .calc-caret');
+    const r = c ? c.getBoundingClientRect() : null;
+    const sc = document.querySelector('#calcFormula [data-scope].is-active-scope');
+    return {
+      hidden: !c || c.hidden,
+      inBounds: !!(r && r.left >= f.left && r.right <= f.right && r.top >= f.top && r.height >= 12),
+      leftDelta: r ? Math.round(r.left - f.left) : -99,
+      scope: sc ? sc.getAttribute('data-scope') : null,
+    };
+  });
+  expect(c0.hidden).toBe(false);
+  expect(c0.inBounds).toBe(true);
+  expect(c0.leftDelta).toBeGreaterThanOrEqual(0);
+  expect(c0.scope).toBeNull();
+
+  // 1b. Przytrzymanie + przeciągnięcie z lupką w lewo do poz. 0 i puszczenie (dokładny gest z nagrania 03:29)
+  const fBox = await page.locator('#calcFormula').boundingBox();
+  await page.mouse.move(fBox.x + fBox.width * 0.5, fBox.y + 30);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  await page.mouse.move(fBox.x + 2, fBox.y + 30, { steps: 8 });
+  await page.waitForTimeout(50);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  const cLoupe = await page.evaluate(() => {
+    const f = document.getElementById('calcFormula').getBoundingClientRect();
+    const c = document.querySelector('#calcFormula .calc-caret');
+    const r = c ? c.getBoundingClientRect() : null;
+    return { hidden: !c || c.hidden, inBounds: !!(r && r.left >= f.left && r.right <= f.right && r.top >= f.top) };
+  });
+  expect(cLoupe).toEqual({ hidden: false, inBounds: true });
+
+  // 2. Wpis „6” na poz. 0 NIE wpada do licznika: dostajemy 6(F), bez podświetlenia licznika
+  await k('6').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('6(' + F + ')');
+  const after6 = await page.evaluate(() => {
+    const sc = document.querySelector('#calcFormula [data-scope].is-active-scope');
+    return {
+      scope: sc ? sc.getAttribute('data-scope') : null,
+      text: (document.querySelector('#calcFormula .calc-formula-ink') || {}).textContent || '',
+    };
+  });
+  expect(after6.scope).toBeNull();
+  expect(after6.text.startsWith('6')).toBe(true);
+
+  // 3. Dopisanie „+” zdejmuje osłonę → 6+F, a dwa ⌫ wracają czysto do F na poz. 0
+  await k('+').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('6+' + F);
+  await util(page, 'bksp').click();
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue(F);
+  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+
+  // 4. „lim n→∞” na poz. 0 przed ułamkiem obejmuje go bez □ i od razu daje wynik 2/5
+  await tab('calc').click();
+  await k('lim n→∞').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ ' + F);
+  await expect(page.locator('#calcResult')).toHaveText('2/5');
+
+  // 5. FormulaFlow animuje przesuwające się znaki także na długim (32-kawałkowym) ułamku
+  const animCount = await page.evaluate(async () => {
+    const inp = document.getElementById('calcExpr');
+    const ink = document.querySelector('#calcFormula .calc-formula-ink');
+    // Wpisz „+1” w liczniku (przed „)/”) przez zdarzenie input
+    const idx = inp.value.indexOf(')/(');
+    inp.value = inp.value.slice(0, idx) + '+1' + inp.value.slice(idx);
+    inp.setSelectionRange(idx + 2, idx + 2);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 60));
+    return ink ? ink.getAnimations({ subtree: true }).length : 0;
+  });
+  expect(animCount).toBeGreaterThanOrEqual(10);
+
+  // 6. Klawiatura fizyczna / beforeinput: wpis „6” i „+” przed (1)/(2) też nie wpada do licznika
+  await type(page, '(1)/(2)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 0);
+  await page.keyboard.type('6');
+  await expect(page.locator('#calcExpr')).toHaveValue('6((1)/(2))');
+  await page.keyboard.type('+');
+  await expect(page.locator('#calcExpr')).toHaveValue('6+(1)/(2)');
 });

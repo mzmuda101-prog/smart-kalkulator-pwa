@@ -530,7 +530,7 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     const powKey = byBasic('□ⁿ');
     ok('2n + √□ → 2n sqrt(□) (nie nsqrt)', K.insertTemplate('2n', 2, 2, sqrtKey).value === '2n sqrt(□)', K.insertTemplate('2n', 2, 2, sqrtKey));
     ok('x + sin → x sin(□)', K.insertTemplate('x', 1, 1, byTrig('sin')).value === 'x sin(□)', K.insertTemplate('x', 1, 1, byTrig('sin')));
-    ok('2n + 1/□ → 2n×1/(□)', K.insertTemplate('2n', 2, 2, fracInv).value === '2n×1/(□)', K.insertTemplate('2n', 2, 2, fracInv));
+    ok('2n + 1/□ → 2n×(1/(□))', K.insertTemplate('2n', 2, 2, fracInv).value === '2n×(1/(□))', K.insertTemplate('2n', 2, 2, fracInv));
     ok('2 + n zostaje zwarte 2n', K.insertTemplate('2', 1, 1, { label: 'n', ins: 'n' }).value === '2n');
     ok('sqrt(2n+1 + □/□ zostaje w środku sqrt', K.insertTemplate('sqrt(2n+1', 9, 9, fracKey).value === 'sqrt(2n+1/(□)');
     ok('sqrt(□|) + □/□ podmienia □', K.insertTemplate('sqrt(□)', 6, 6, fracKey).value === 'sqrt((□)/(□))');
@@ -562,6 +562,68 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     ok('pochodna xsin(x) wykryta', !!C.detect('pochodna xsin(x)'));
     ok('całka xsqrt(x) wykryta', !!C.detect('całka xsqrt(x)'));
     ok('xsqrt(9)+5 nie podstawia po cichu x=0', val('xsqrt(9)+5') === null, val('xsqrt(9)+5'));
+
+    // [EN] 2026-12-13 (nagrania 03:29 i 03:33): osłona granic ułamków przed/za klockiem, polecenia przedrostkowe bez zbędnego □,
+    //      1/□ po atomie/operatorze, potęga na funkcji/ułamku, cyfra za „)” i zbalansowane |x|
+    const byCalc = (l) => K.PAGES.calc.find((k) => k.label === l);
+    const byFn = (l) => K.PAGES.fn.find((k) => k.label === l);
+    const sqKey = powKey.alts.find((a) => a.label === '□²');
+    const cubeKey = powKey.alts.find((a) => a.label === '□³');
+    const factKey = byBasic('×').alts.find((a) => a.label === 'n!');
+    const F = '(2n sqrt(n)+3n+5)/(sqrt(4n^3+5)+3n sqrt(n)+n+7)';
+
+    // 1. Polecenia przedrostkowe przed gotowym ułamkiem/wyrażeniem (zero zbędnego □ w liczniku!)
+    ok('lim n→∞ na poz. 0 przed ułamkiem → bez □', K.insertTemplate(F, 0, 0, byCalc('lim n→∞')).value === 'lim n→∞ ' + F);
+    {
+        const limP = K.insertTemplate('(1)/(n)', 0, 0, byCalc('lim x→□'));
+        ok('lim x→□ na poz. 0 przed ułamkiem zachowuje □ punktu granicy', limP.value === 'lim x→□ (1)/(n)' && limP.selStart === 6 && limP.selEnd === 7, limP);
+    }
+    ok('całka na poz. 0 przed ułamkiem → bez □', K.insertTemplate('(1)/(x)', 0, 0, byCalc('∫')).value === 'całka (1)/(x)');
+    ok('pochodna na poz. 0 przed x^2+1 → bez □', K.insertTemplate('x^2+1', 0, 0, byCalc('f′')).value === 'pochodna x^2+1');
+    {
+        const sig = K.insertTemplate('(1)/(k^2)', 0, 0, byCalc('Σ'));
+        ok('Σ na poz. 0 przed ułamkiem obejmuje ułamek bez trzeciego □', sig.value === 'Σ(k=□..□) (1)/(k^2)' && sig.selStart === 4 && sig.selEnd === 5, sig);
+    }
+    ok('rozwiąż na poz. 0 przed równaniem → bez □', K.insertTemplate('x^2-4=0', 0, 0, byFn('rozwiąż')).value === 'rozwiąż x^2-4=0');
+    ok('lim n→∞ w pustym polu nadal daje lim n→∞ □', K.insertTemplate('', 0, 0, byCalc('lim n→∞')).value === 'lim n→∞ □');
+
+    // 2. Czynnik/funkcja/operator przed gołym ułamkiem „|(A)/(B)” → osłona „((A)/(B))”, nie wpada do licznika
+    ok('6 przed (1)/(2) → 6((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, { label: '6', ins: '6' }).value === '6((1)/(2))');
+    ok('6 przed długim ułamkiem F → 6(F)', K.insertTemplate(F, 0, 0, { label: '6', ins: '6' }).value === '6(' + F + ')');
+    ok('n przed (1)/(2) → n((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, { label: 'n', ins: 'n' }).value === 'n((1)/(2))');
+    ok('√□ przed (1)/(2) → sqrt(□)((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, sqrtKey).value === 'sqrt(□)((1)/(2))');
+    ok('sin przed (1)/(2) → sin(□)((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, byTrig('sin')).value === 'sin(□)((1)/(2))');
+    ok('□/□ przed (1)/(2) → (□)/(□)((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, fracKey).value === '(□)/(□)((1)/(2))');
+    ok('× przed (1)/(2) → ×((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, { label: '×', ins: '×' }).value === '×((1)/(2))');
+    ok('÷ przed (1)/(2) → ÷((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, { label: '÷', ins: '÷' }).value === '÷((1)/(2))');
+    ok('1+|(2)/(3) + 6 → 1+6((2)/(3))', K.insertTemplate('1+(2)/(3)', 2, 2, { label: '6', ins: '6' }).value === '1+6((2)/(3))');
+    // + i − nie owijają i zdejmują wcześniejszą osłonę (ale nigdy sprzed potęgi ^2!)
+    ok('− przed (1)/(2) bez zbędnej osłony → −(1)/(2)', K.insertTemplate('(1)/(2)', 0, 0, { label: '−', ins: '−' }).value === '−(1)/(2)');
+    ok('6|((1)/(2)) + „+” zdejmuje osłonę → 6+(1)/(2)', K.insertTemplate('6((1)/(2))', 1, 1, { label: '+', ins: '+' }).value === '6+(1)/(2)');
+    ok('6|((1)/(2))^2 + „+” zachowuje osłonę przy potędze', K.insertTemplate('6((1)/(2))^2', 1, 1, { label: '+', ins: '+' }).value === '6+((1)/(2))^2');
+    ok('⌫ na 6|((1)/(2)) zdejmuje osłonę → (1)/(2)', K.smartBackspace('6((1)/(2))', 1, 1).value === '(1)/(2)');
+    ok('⌫ na 1+6|((2)/(3)) zdejmuje osłonę → 1+(2)/(3)', K.smartBackspace('1+6((2)/(3))', 3, 3).value === '1+(2)/(3)');
+    ok('⌫ na sqrt(□)((1)/(2)) zdejmuje osłonę → (1)/(2)', K.smartBackspace('sqrt(□)((1)/(2))', 5, 6).value === '(1)/(2)');
+
+    // 3. Potęga / silnia / cyfra za gołym ułamkiem lub domkniętym klockiem
+    ok('(1)/(2)| + □ⁿ → ((1)/(2))^(□)', K.insertTemplate('(1)/(2)', 7, 7, powKey).value === '((1)/(2))^(□)');
+    ok('(1)/(2)| + □² → ((1)/(2))^2', K.insertTemplate('(1)/(2)', 7, 7, sqKey).value === '((1)/(2))^2');
+    ok('(1)/(2)| + □³ → ((1)/(2))^3', K.insertTemplate('(1)/(2)', 7, 7, cubeKey).value === '((1)/(2))^3');
+    ok('(1)/(2)| + ! → ((1)/(2))!', K.insertTemplate('(1)/(2)', 7, 7, factKey).value === '((1)/(2))!');
+    ok('(1)/(2|) w środku mianownika + □² zostaje (1)/(2^2)', K.insertTemplate('(1)/(2)', 6, 6, sqKey).value === '(1)/(2^2)');
+    ok('(1)/(2)| + 6 → (1)/(2)×6', K.insertTemplate('(1)/(2)', 7, 7, { label: '6', ins: '6' }).value === '(1)/(2)×6');
+    ok('sqrt(4)| + 6 → sqrt(4)×6', K.insertTemplate('sqrt(4)', 7, 7, { label: '6', ins: '6' }).value === 'sqrt(4)×6');
+    ok('2× + 1/□ → 2×(1/(□))', K.insertTemplate('2×', 2, 2, fracInv).value === '2×(1/(□))');
+    ok('⌫ na 2n×(1/(□)) usuwa (1/(□)) → 2n×', K.smartBackspace('2n×(1/(□))', 7, 8).value === '2n×');
+
+    // 4. Potęga na funkcji z potęgą + zbalansowane |x|
+    ok('sin(x)^2 + □ⁿ → (sin(x)^2)^(□)', K.insertTemplate('sin(x)^2', 8, 8, powKey).value === '(sin(x)^2)^(□)');
+    ok('sqrt(x)^2 + □ⁿ → (sqrt(x)^2)^(□)', K.insertTemplate('sqrt(x)^2', 9, 9, powKey).value === '(sqrt(x)^2)^(□)');
+    ok('log_2(x)^2 + □ⁿ → (log_2(x)^2)^(□)', K.insertTemplate('log_2(x)^2', 10, 10, powKey).value === '(log_2(x)^2)^(□)');
+    ok('∛(x)^2 + □ⁿ → (∛(x)^2)^(□)', K.insertTemplate('∛(x)^2', 6, 6, powKey).value === '(∛(x)^2)^(□)');
+    ok('|x| + □ⁿ → |x|^(□)', K.insertTemplate('|x|', 3, 3, powKey).value === '|x|^(□)');
+    ok('|x| + □/□ → |x|/(□)', K.insertTemplate('|x|', 3, 3, fracKey).value === '|x|/(□)');
+    ok('otwarte | + □/□ → |(□)/(□)', K.insertTemplate('|', 1, 1, fracKey).value === '|(□)/(□)');
 }
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');

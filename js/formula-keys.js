@@ -375,14 +375,89 @@
         if (baseEnd <= 0) return -1;
         if (b.charAt(baseEnd - 1) === ')') {
             const open = _matchingOpen(b, baseEnd - 1);
-            return open >= 0 ? open : -1;
+            if (open < 0) return -1;
+            // [EN] Funkcja/pierwiastek przed „(” (sin(x)^2, sqrt(x)^2, log_2(x)^2, ∛(x)^2): obejmij całą nazwę funkcji
+            const fnM = FN_BEFORE_OPEN_RE.exec(b.slice(0, open));
+            if (fnM) return open - fnM[0].length + (/^[^a-zA-Z√∛∜]/.test(fnM[0]) ? 1 : 0);
+            return open;
         }
         const mBase = /(?:\d+(?:[.,]\d+)?|[a-zA-Z]|π|e)$/.exec(b.slice(0, baseEnd));
         return mBase ? mBase.index : -1;
     }
 
-    /** Tekst kończy się atomem (liczba, zmienna, „)”…): szablon może wziąć go jako pierwsze pole. */
+    /** Szuka domykającego „)” pasującego do „(” na openIdx; -1 gdy bez pary.
+     * @param {string} v @param {number} openIdx @returns {number} */
+    function _matchingClose(v, openIdx) {
+        let depth = 0;
+        for (let i = openIdx; i < v.length; i++) {
+            const ch = v.charAt(i);
+            if (ch === '(') depth++;
+            else if (ch === ')') {
+                depth--;
+                if (depth === 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Jeśli s zaczyna się gołym ułamkiem szablonowym „(A)/(B)”, zwraca indeks tuż za nim; inaczej -1.
+     * @param {string} s @returns {number} */
+    function _leadingBareFracEnd(s) {
+        if (!s || s.charAt(0) !== '(') return -1;
+        const mid = _matchingClose(s, 0);
+        if (mid < 0 || s.charAt(mid + 1) !== '/' || s.charAt(mid + 2) !== '(') return -1;
+        const end = _matchingClose(s, mid + 2);
+        return end >= 0 ? end + 1 : -1;
+    }
+
+    /** Jeśli s zaczyna się osłoniętym ułamkiem „((A)/(B))” bez potęgi/silni/pochodnej na końcu, zwraca indeks tuż za nim; inaczej -1.
+     * @param {string} s @returns {number} */
+    function _leadingWrappedFracEnd(s) {
+        if (!s || s.charAt(0) !== '(') return -1;
+        const end = _matchingClose(s, 0);
+        if (end < 0) return -1;
+        if (!_isWrappedFrac(s.slice(1, end))) return -1;
+        if (/^\s*[\^²³!′]/.test(s.slice(end + 1))) return -1;
+        return end + 1;
+    }
+
+    /** Jeśli b kończy się gołym ułamkiem szablonowym „(A)/(B)” (albo „1/(B)”), zwraca indeks jego początku; inaczej -1.
+     * @param {string} b @returns {number} */
+    function _trailingBareFracStart(b) {
+        const len = b.length;
+        if (len < 5 || b.charAt(len - 1) !== ')') return -1;
+        const denOpen = _matchingOpen(b, len - 1);
+        if (denOpen < 2 || b.charAt(denOpen - 1) !== '/') return -1;
+        if (b.charAt(denOpen - 2) === ')') {
+            const numOpen = _matchingOpen(b, denOpen - 2);
+            return numOpen >= 0 ? numOpen : -1;
+        }
+        const mNum = /(?:^|[^a-zA-Z0-9_.)])(\d+(?:[.,]\d+)?|[a-zA-Z]|π)$/.exec(b.slice(0, denOpen - 1));
+        return mNum ? (denOpen - 1 - mNum[1].length) : -1;
+    }
+
+    /** Jeśli przed kursorem nic już nie wymaga osłony ułamka „((A)/(B))” za kursorem, zdejmuje zewnętrzny nawias.
+     * @param {string} before @param {string} after @returns {string} */
+    function _unwrapAfterIfSafe(before, after) {
+        const wEnd = _leadingWrappedFracEnd(after);
+        if (wEnd < 0) return after;
+        if (!before || /(?:^|[+−\-=<>≤≥;(])\s*$/.test(before)) {
+            return after.slice(1, wEnd - 1) + after.slice(wEnd);
+        }
+        return after;
+    }
+
+    /** Tekst kończy się atomem (liczba, zmienna, „)”, domknięty „|”…): szablon może wziąć go jako pierwsze pole. */
     const ATOM_END = /[0-9a-zA-Z)π!°∞²³]$/;
+    /** @param {string} b @returns {boolean} */
+    function _endsWithAtom(b) {
+        if (ATOM_END.test(b)) return true;
+        if (b.endsWith('|')) {
+            const bars = (b.match(/\|/g) || []).length;
+            return bars >= 2 && bars % 2 === 0;
+        }
+        return false;
+    }
     /** Szablony zaczynające się od wieloliterowej nazwy/funkcji (nie pojedyncza zmienna x, n, e). */
     const WORD_OR_FN_TPL = /^(?:[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{2,}|[a-zA-Z][_(^])/;
     /** Polecenia słowne (rozdzielane spacją także po cyfrze/nawiasie). */
@@ -394,7 +469,7 @@
     function insertText(key, before, after = '') {
         const smart = /** @type {Key} */ (key).smart;
         const b = String(before || '');
-        const hasAtom = ATOM_END.test(b);
+        const hasAtom = _endsWithAtom(b);
         if (smart === 'frac') {
             // [EN] po ×, :, /, ^ ułamek w nawiasie — inaczej parser czyta A×(□)/(□) jako (A×□)/□ (jedna kreska; przy : i / inna wartość)
             if (!hasAtom && /[*×·:÷/^]\s*$/.test(b)) return '((' + SLOT + ')/(' + SLOT + '))';
@@ -420,12 +495,18 @@
         if (hasAtom && t.charAt(0) === SLOT) return t.slice(1);
         // [EN] nie sklejaj zmiennej z nazwą funkcji („2n” + √□ → „2n sqrt(□)”, nie „2nsqrt(□)” — błąd jednostki „nsqrt”, pochodna/całka xsin)
         if (WORD_OR_FN_TPL.test(t) && (/[a-zA-Z]$/.test(b) || (hasAtom && CMD_START_RE.test(t)))) return ' ' + t;
-        // [EN] szablon zaczynający się od cyfry (1/(□)) po atomie nie może skleić „2n1/(□)” ani „51/(□)”
+        // [EN] odwrotność 1/(□) po atomie lub operatorze mnożenia/dzielenia dostaje osłonę (1/(□)), inaczej 2×1/(□) = (2·1)/□
+        if (t === '1/(' + SLOT + ')') {
+            if (hasAtom) return '×(1/(' + SLOT + '))';
+            if (/[*×·:÷/^]\s*$/.test(b)) return '(1/(' + SLOT + '))';
+        }
+        // [EN] inne szablony zaczynające się od cyfry po atomie nie mogą skleić „2n1…” ani „51…”
         if (key.tpl && /^\d/.test(t) && hasAtom) return '×' + t;
         return t;
     }
 
     /** Wstawia szablon lub tekst w miejscu kursora/zaznaczenia, podmieniając aktywne □ i ustawiając zaznaczenie na pierwszym nowym □.
+     *  Pilnuje granic ułamków i potęg: nie pozwala, żeby wpis przed „(A)/(B)” wpadł do licznika, a potęga/silnia za „(A)/(B)” wpadła do mianownika.
      * @param {string} value @param {number} selStart @param {number} selEnd @param {Key | NonNullable<Key['alts']>[number]} key
      * @returns {{ value: string, selStart: number, selEnd: number }} */
     function insertTemplate(value, selStart, selEnd, key) {
@@ -437,16 +518,56 @@
             else if (start > 0 && v.charAt(start - 1) === SLOT) start = start - 1;
         }
         let before = v.slice(0, start);
-        const after = v.slice(end);
-        // [EN] Potęga na potędze (2^(3) + □ⁿ → (2^(3))^(□)): parser nie dopuszcza 2^(3)^(□), nawias jest jednoznaczny
-        if (/** @type {Key} */ (key).smart === 'pow') {
+        let after = v.slice(end);
+        const smart = /** @type {Key} */ (key).smart;
+        const isPowKey = smart === 'pow' || key.ins === '^2' || key.ins === '^3';
+        const isFactKey = key.ins === '!';
+        // [EN] Potęga na potędze (2^(3) + □ⁿ → (2^(3))^(□), sin(x)^2 + □ⁿ → (sin(x)^2)^(□)): nawias jest jednoznaczny
+        let wrappedBefore = false;
+        if (smart === 'pow') {
             const pStart = _trailingPowerStart(before);
             if (pStart >= 0) {
                 before = before.slice(0, pStart) + '(' + before.slice(pStart) + ')';
                 start = before.length;
+                wrappedBefore = true;
             }
         }
-        const ins = insertText(key, before, after);
+        // [EN] Potęga lub silnia zaraz za gołym ułamkiem „(A)/(B)|” obejmuje cały ułamek „((A)/(B))^…” zamiast wpadać do mianownika
+        if (!wrappedBefore && (isPowKey || isFactKey)) {
+            const fStart = _trailingBareFracStart(before);
+            if (fStart >= 0) {
+                before = before.slice(0, fStart) + '(' + before.slice(fStart) + ')';
+                start = before.length;
+            }
+        }
+        let ins = insertText(key, before, after);
+        // [EN] Polecenie przedrostkowe kończące się „ □” (lim n→∞ □, całka □, pochodna □, Σ(…) □, rozwiąż □) przed gotowym wyrażeniem
+        //      obejmuje to wyrażenie bez dokładania pustego □ do licznika (nagranie Mateusza 2026-12-13)
+        if (key.tpl && ins.endsWith(' ' + SLOT) && /(?:^|;)\s*$/.test(before) && /^\s*[0-9a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ(√∛∜|π∞−-]/.test(after)) {
+            ins = ins.slice(0, -1);
+            after = after.replace(/^\s+/, '');
+        }
+        // [EN] Cyfra wpisana bezpośrednio za domkniętym klockiem „)” ((1)/(2)| + 6, sqrt(4)| + 6, x^(2)| + 6):
+        //      wstawia „×”, żeby rysunek i parser nie traciły składni „)6”
+        if (!key.tpl && !smart && /^[0-9]$/.test(ins) && before.endsWith(')')) {
+            ins = '×' + ins;
+        }
+        // [EN] Granica przed ułamkiem „|(A)/(B)”: czynnik/operator mnożenia/dzielenia osłania ułamek jako „((A)/(B))”,
+        //      żeby wpis nie został wciągnięty do licznika; operator dodawania/relacji zdejmuje wcześniejszą osłonę.
+        const leadBare = _leadingBareFracEnd(after);
+        if (leadBare > 0) {
+            const safeBeforeFrac = !ins || ins === '(' || ins === ')' || ins === SLOT ||
+                /^[+−\-=<>≤≥;,\s]+$/.test(ins) ||
+                (/\s$/.test(ins) && (CMD_START_RE.test(ins.trim()) || /^Σ\(/.test(ins.trim())));
+            if (!safeBeforeFrac) {
+                after = '(' + after.slice(0, leadBare) + ')' + after.slice(leadBare);
+            }
+        } else {
+            const leadWrap = _leadingWrappedFracEnd(after);
+            if (leadWrap > 0 && /^[+−\-=<>≤≥;]\s*$/.test(ins)) {
+                after = after.slice(1, leadWrap - 1) + after.slice(leadWrap);
+            }
+        }
         const next = before + ins + after;
         const slotIdx = ins.indexOf(SLOT);
         if (slotIdx >= 0) {
@@ -509,6 +630,7 @@
         /\(□\)\^\(1\/\([^)]+\)\)/g,
         /□\^\(□\)/g,
         /\(\(□\)\/\(□\)\)/g,
+        /\(1\/\(□\)\)/g,
         /\(□\)\/\(□\)/g,
         /□ □\/□/g,
         /log_□\(□\)/g,
@@ -572,10 +694,12 @@
         return -1;
     }
 
-    /** Czy wnętrze ma postać „(…)/(…)” (zewnętrzny nawias ułamka po ×/:/÷/^).
+    /** Czy wnętrze ma postać „(…)/(…)” albo „1/(…)” (zewnętrzny nawias ułamka po ×/:/÷/^).
      * @param {string} s @returns {boolean} */
     function _isWrappedFrac(s) {
-        if (!s.startsWith('(') || !s.endsWith(')')) return false;
+        if (!s.endsWith(')')) return false;
+        if (s.startsWith('1/(')) return _matchingOpen(s, s.length - 1) === 2;
+        if (!s.startsWith('(')) return false;
         let depth = 0, mid = -1;
         for (let i = 0; i < s.length; i++) {
             const ch = s.charAt(i);
@@ -654,16 +778,18 @@
                             const nextVal = before.slice(0, openOuter) + before.slice(openOuter + 1) + after.slice(1);
                             return { value: nextVal, selStart: mStart - 1, selEnd: mStart - 1 };
                         }
-                        return { value: before + after, selStart: mStart, selEnd: mStart };
+                        return { value: before + _unwrapAfterIfSafe(before, after), selStart: mStart, selEnd: mStart };
                     }
                 }
             }
             // Samotne □ bez otoczki — usuń samo □
-            return { value: v.slice(0, slotIdx) + v.slice(slotIdx + 1), selStart: slotIdx, selEnd: slotIdx };
+            const bSolo = v.slice(0, slotIdx), aSolo = v.slice(slotIdx + 1);
+            return { value: bSolo + _unwrapAfterIfSafe(bSolo, aSolo), selStart: slotIdx, selEnd: slotIdx };
         }
 
         if (end > start) {
-            return { value: v.slice(0, start) + v.slice(end), selStart: start, selEnd: start };
+            const bSel = v.slice(0, start), aSel = v.slice(end);
+            return { value: bSel + _unwrapAfterIfSafe(bSel, aSel), selStart: start, selEnd: start };
         }
         if (start === 0) return { value: v, selStart: 0, selEnd: 0 };
         // [EN] ⌫ z początku niepustego wiersza nie skleja wierszy (Photomath) — kursor idzie na koniec wiersza wyżej
@@ -683,7 +809,8 @@
             (v.charAt(start - 2) === '(' || (start >= 3 && v.slice(start - 3, start - 1) === '; '))) {
             return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };
         }
-        return { value: v.slice(0, start - 1) + v.slice(start), selStart: start - 1, selEnd: start - 1 };
+        const bOne = v.slice(0, start - 1), aOne = v.slice(start);
+        return { value: bOne + _unwrapAfterIfSafe(bOne, aOne), selStart: start - 1, selEnd: start - 1 };
     }
 
     /** ↵ (etap klamry): nowy wiersz „; □” za wierszem z kursorem, kursor w nowym wierszu. Pierwszy ↵ robi z pola 2 wiersze —

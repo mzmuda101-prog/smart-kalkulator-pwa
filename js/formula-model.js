@@ -47,8 +47,8 @@
      * }} FormulaModel
      */
 
-    // [EN] Szablon ułamka po ×/:/÷ z klawisza □/□: ((a)/(b)) ma zewnętrzny nawias tylko dla parsera.
-    const tplFrac = (/** @type {any} */ n) => n && n.k === 'div' && !n.colon && !!n.a.paren && !!n.b.paren;
+    // [EN] Szablon ułamka po ×/:/÷ z klawisza □/□ albo 1/□: ((a)/(b)) i (1/(b)) mają zewnętrzny nawias tylko dla parsera.
+    const tplFrac = (/** @type {any} */ n) => !!(n && n.k === 'div' && !n.colon && n.b.paren && (n.a.paren || (n.a.k === 'num' && n.a.v.n === 1n && n.a.v.d === 1n && !n.a.dec)));
 
     /** @param {any} n @param {boolean} [skipPp] @returns {[number, number] | null} */
     function span(n, skipPp) {

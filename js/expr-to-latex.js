@@ -148,8 +148,8 @@
         const total = n.parens || (n.paren ? 1 : 0);
         return KEEP_PAREN && total > 0 ? wrap(n, inner(n), 0, 0, false) : GROUP[/** @type {'div'} */ (n.k)] ? mark(n, group(n, inner(n), true)) : mark(n, inner(n));
     }
-    // [EN] szablon ułamka po ×/:/÷ z klawisza □/□: ((□)/(□)) ma zewnętrzny nawias tylko dla parsera, nie do rysowania
-    const tplFrac = (/** @type {any} */ n) => n.k === 'div' && !n.colon && !!n.a.paren && !!n.b.paren;
+    // [EN] szablon ułamka po ×/:/÷ z klawisza □/□ albo 1/□: ((□)/(□)) i (1/(□)) mają zewnętrzny nawias tylko dla parsera, nie do rysowania
+    const tplFrac = (/** @type {any} */ n) => n.k === 'div' && !n.colon && !!n.b.paren && (!!n.a.paren || (n.a.k === 'num' && n.a.v.n === 1n && n.a.v.d === 1n && !n.a.dec));
 
     /** @param {any} n @param {number} [need] najmniejsza siła wiązania bez nawiasu @param {number} [peel] */
     function tex(n, need = 0, peel = 0) {
@@ -178,8 +178,9 @@
                 ? '\\frac{-' + peeled(n.a.a, true) + '}{' + peeled(n.a.b, true) + '}' : '-' + tex(n.a, 3);
             case 'mul': {
                 const a = tex(n.a, 3, tplFrac(n.a) ? 1 : 0), b = tex(n.b, 3, tplFrac(n.b) ? 1 : 0), a0 = AT ? bare(a) : a, b0 = AT ? bare(b) : b;
-                // 2n, n√x — bez kropki; liczba po czymś (n·2) i dwie liczby — z kropką
-                return n.implicit && !/^\d/.test(b0) ? a + (/[a-zA-Z]$/.test(a0) && /^[a-zA-Z]/.test(b0) ? ' ' : '') + b : a + '\\cdot ' + b;
+                // 2n, n√x — bez kropki; liczba po czymś (n·2), dwie liczby oraz osłonięty ułamek 6((1)/(2)) → 6·½ (nie „6½”) — z kropką
+                const needDot = !n.implicit || /^\d/.test(b0) || tplFrac(n.b);
+                return !needDot ? a + (/[a-zA-Z]$/.test(a0) && /^[a-zA-Z]/.test(b0) ? ' ' : '') + b : a + '\\cdot ' + b;
             }
             // a : b — znak dzielenia jak w zeszycie (3/5 : 9/10 to dwa ułamki, nie piętrowy ułamek)
             // a/b · (c)/d — dwa ułamki obok siebie (mnożenie przez sprzężenie), nie piętrowy ((a/b) · c)/d; wartość ta sama

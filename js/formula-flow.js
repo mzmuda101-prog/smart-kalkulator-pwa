@@ -12,7 +12,7 @@
     'use strict';
     var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'; // [EN] jak bębny (--nf-ease)
     var MS = 260;
-    var MAX_ANIM = 24;
+    var MAX_ANIM = 64;
     var REDUCED = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     var SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 
@@ -22,13 +22,13 @@
         var st = /** @type {HTMLElement} */ (ink).style;
         return /** @type {any} */ (ink)._fxScale || (st ? parseFloat(st.getPropertyValue('--fx-scale')) : 0) || 1;
     }
-    /** @param {DOMRect} r @param {DOMRect} inkRect @param {number} s @returns {Box} */
-    function toLocal(r, inkRect, s) {
+    /** @param {DOMRect} r @param {DOMRect} inkRect @returns {Box} */
+    function relBox(r, inkRect) {
         return {
-            left: (r.left - inkRect.left) / s,
-            top: (r.top - inkRect.top) / s,
-            width: r.width / s,
-            height: r.height / s
+            left: r.left - inkRect.left,
+            top: r.top - inkRect.top,
+            width: r.width,
+            height: r.height
         };
     }
 
@@ -52,6 +52,14 @@
         }
         return false;
     }
+    /** Pomija nie-liściowe [data-scope], żeby operatory w ułamku/pierwiastku/nawiasie trzymały kotwicę rodzica. @param {Element} el */
+    function dataAtHost(el) {
+        var at = el.closest('[data-at]');
+        while (at && at.hasAttribute('data-scope') && at.querySelector('[data-at]')) {
+            at = at.parentElement ? at.parentElement.closest('[data-at]') : null;
+        }
+        return at;
+    }
     /** Kawałki rysunku, które nie zawierają się w sobie (inaczej przesunięcia by się dodawały). @param {Element} ink */
     function pieces(ink) {
         /** @type {{el: HTMLElement, a: number|null, kind: string, ord: number}[]} */
@@ -59,11 +67,13 @@
         /** @type {Record<string, number>} */
         var seen = {};
         function add(/** @type {Element} */ el, /** @type {string} */ kind) {
-            var at = el.closest('[data-at]'), a = at ? +(at.getAttribute('data-at') || '').split('-')[0] : null;
+            var at = dataAtHost(el), a = at ? +(at.getAttribute('data-at') || '').split('-')[0] : null;
             var k = a + '|' + kind;
             seen[k] = (seen[k] || 0) + 1;
             out.push({ el: /** @type {HTMLElement} */ (el), a: a, kind: kind, ord: seen[k] });
         }
+        /** @type {Element[]} */
+        var texts = [];
         /** @type {Element[]} */
         var leaves = [];
         (function walk(/** @type {Element} */ parent) {
@@ -71,7 +81,8 @@
                 if (c.tagName.toLowerCase() === 'svg') { add(c, 's'); continue; }
                 var txt = ownText(c);
                 if (txt) {
-                    var host = c.closest('[data-at]');
+                    texts.push(c);
+                    var host = dataAtHost(c);
                     // [EN] liść zapisu (12 → 123): ten sam kawałek mimo innego tekstu; operator/nawias: tylko ten sam znak
                     add(c, host && (host.textContent || '').replace(/\u200b/g, '').trim() === txt ? 'tl' : 't:' + txt);
                     continue;
@@ -81,10 +92,13 @@
                 walk(c);
             }
         })(ink);
+        var inline = texts.filter(function (c) { return getComputedStyle(c).display === 'inline'; });
         leaves.forEach(function (c) {
             var r = c.getBoundingClientRect();
             if ((r.width > 0 || r.height > 0) && paints(c)) add(c, r.width >= r.height ? 'bh' : 'bv');
         });
+        // [EN] transform nie działa na elementach inline — promujemy przed pomiarem r, żeby snapshot i play widziały spójne inline-block
+        inline.forEach(function (c) { /** @type {HTMLElement} */ (c).style.display = 'inline-block'; });
         return out;
     }
 
@@ -93,11 +107,11 @@
         if (!ink || (REDUCED && REDUCED.matches) || !ink.firstElementChild) return null;
         var ps = pieces(ink);
         if (!ps.length) return null;
-        var inkRect = ink.getBoundingClientRect(), s0 = inkScale(ink);
+        var inkRect = ink.getBoundingClientRect();
         return {
             raw: String(raw || ''),
             items: ps.map(function (p) {
-                return { a: p.a, kind: p.kind, ord: p.ord, r: toLocal(p.el.getBoundingClientRect(), inkRect, s0) };
+                return { a: p.a, kind: p.kind, ord: p.ord, r: relBox(p.el.getBoundingClientRect(), inkRect) };
             })
         };
     }
@@ -126,7 +140,7 @@
             if (a === null) return; // [EN] kawałek z wyciętego/zmienionego miejsca — tylko zapas niżej
             old[(a < 0 ? 'null' : a) + '|' + it.kind + '|' + it.ord] = o;
         });
-        var inkRect = ink.getBoundingClientRect(), s = opts.scale || inkScale(ink), ps = pieces(ink);
+        var ps = pieces(ink), inkRect = ink.getBoundingClientRect(), s = opts.scale || inkScale(ink);
         var hit = ps.map(function (p) { var o = old[p.a + '|' + p.kind + '|' + p.ord]; if (o) o.used = true; return o; });
         /** Zapas: ten sam znak/kreska bez pary po pozycji (nawias wokół ułamka zmienił grupę) — najbliższy wolny. @param {{el: HTMLElement, kind: string}} p @param {Box} nr */
         function nearest(p, nr) {
@@ -144,9 +158,9 @@
         //      dla każdego kawałka (pomiar scripts/perf 2026-12-11). Kawałki się nie zawierają, więc prostokąty są te same.
         var plan = ps.map(function (p, i) {
             var m = hit[i];
-            if (m) return { p: p, o: m.r, nr: toLocal(p.el.getBoundingClientRect(), inkRect, s) };
+            if (m) return { p: p, o: m.r, nr: relBox(p.el.getBoundingClientRect(), inkRect) };
             if (p.kind === 'tl') return { p: p, o: /** @type {Box|null} */ (null), nr: /** @type {Box|null} */ (null) };
-            var nr = toLocal(p.el.getBoundingClientRect(), inkRect, s);
+            var nr = relBox(p.el.getBoundingClientRect(), inkRect);
             m = nearest(p, nr);
             return { p: p, o: m ? m.r : null, nr: m ? nr : null };
         });
@@ -166,7 +180,7 @@
                 return;
             }
             var nr = /** @type {Box} */ (x.nr);
-            var dx = o.left - nr.left, dy = o.top - nr.top;
+            var dx = (o.left - nr.left) / s, dy = (o.top - nr.top) / s;
             // [EN] ramki i rysunki rozciągają się od starego rozmiaru (daszek √ goni cyfry); znaki tylko jadą — bez rozmytych liter
             var sx = box && nr.width > 0.5 ? o.width / nr.width : 1;
             var sy = box && nr.height > 0.5 ? o.height / nr.height : 1;
@@ -183,13 +197,6 @@
         });
         var skipOldText = movedOld > MAX_ANIM;
         var anims = skipOldText ? cand.filter(function (c) { return !c.oldPiece || c.box; }) : cand;
-        // [EN] transform nie działa na elementach inline — tekst MathLive jest inline (najpierw odczyt stylu, potem zapis przed animate)
-        /** @type {HTMLElement[]} */
-        var inline = [];
-        for (var j = 0; j < anims.length; j++) {
-            if (!anims[j].box && getComputedStyle(anims[j].el).display === 'inline') inline.push(anims[j].el);
-        }
-        for (var k = 0; k < inline.length; k++) inline[k].style.display = 'inline-block';
         var moved = 0;
         // [EN] punkt zaczepienia (lewy dół) stoi w CSS (.calc-formula-ink *), nie w klatkach — w klatkach same transform/opacity
         for (var m = 0; m < anims.length; m++) {

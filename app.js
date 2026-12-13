@@ -1692,14 +1692,29 @@
                     if (!FK || e.inputType !== 'insertText' || !e.data) return;
                     var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
                     if (s == null || s !== en) return;
-                    var exitPre = _calcExitPrefix(e.data);
-                    if (exitPre && e.cancelable && !e.isComposing) {
-                        e.preventDefault();
-                        _calcEditRange(s, en, exitPre + e.data);
-                        liveEval();
-                        return;
-                    }
                     var v = calcExpr.value;
+                    var exitPre = _calcExitPrefix(e.data);
+                    if (e.cancelable && !e.isComposing && (exitPre || e.data.length === 1)) {
+                        var onSlot = v.charAt(s) === FK.SLOT || (s > 0 && v.charAt(s - 1) === FK.SLOT);
+                        var plainIns = v.slice(0, s) + e.data + v.slice(en);
+                        var fkIns = !onSlot ? FK.insertTemplate(v, s, en, { label: e.data, ins: exitPre + e.data }) : null;
+                        if (fkIns && fkIns.value !== plainIns) {
+                            e.preventDefault();
+                            var ia = 0, ibc = v.length, ibn = fkIns.value.length;
+                            while (ia < ibc && ia < ibn && v.charAt(ia) === fkIns.value.charAt(ia)) ia++;
+                            while (ibc > ia && ibn > ia && v.charAt(ibc - 1) === fkIns.value.charAt(ibn - 1)) { ibc--; ibn--; }
+                            _calcEditRange(ia, ibc, fkIns.value.slice(ia, ibn));
+                            try { calcExpr.setSelectionRange(fkIns.selStart, fkIns.selEnd); } catch (err) {}
+                            liveEval();
+                            return;
+                        }
+                        if (exitPre) {
+                            e.preventDefault();
+                            _calcEditRange(s, en, exitPre + e.data);
+                            liveEval();
+                            return;
+                        }
+                    }
                     if (v.charAt(s) === FK.SLOT) { try { calcExpr.setSelectionRange(s, s + 1); } catch (err) {} }
                     else if (s > 0 && v.charAt(s - 1) === FK.SLOT) { try { calcExpr.setSelectionRange(s - 1, s); } catch (err) {} }
                 });
@@ -3538,6 +3553,20 @@
         function _insertCalcExprText(text) {
             text = _calcExitPrefix(text) + text;
             var wasFocused = document.activeElement === calcExpr; // [EN] pad nie focusuje — inaczej mobile otwiera klawiaturę co tap
+            var FK = window.MATM0_FKEYS;
+            if (FK && calcExpr && calcExpr.value && text.length === 1) {
+                var s = wasFocused && calcExpr.selectionStart != null ? calcExpr.selectionStart : calcExpr.value.length;
+                var en = wasFocused && calcExpr.selectionEnd != null ? calcExpr.selectionEnd : calcExpr.value.length;
+                var res = FK.insertTemplate(calcExpr.value, s, en, { label: text, ins: text });
+                if (res.value !== calcExpr.value.slice(0, s) + text + calcExpr.value.slice(en)) {
+                    calcExpr.value = res.value;
+                    try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (e) {}
+                    if (!wasFocused && calcExpr && document.activeElement === calcExpr) calcExpr.blur();
+                    _kbSyncSel();
+                    liveEval();
+                    return;
+                }
+            }
             insertAtCursor(calcExpr, text);
             if (!wasFocused && calcExpr && document.activeElement === calcExpr) calcExpr.blur(); // [EN] fallback gdy platforma sama da focus
             _kbSyncSel();
@@ -5545,7 +5574,8 @@
             return _calcSpotIn(items, mst.pos, !!mst.exit);
         }
         // [EN] Strefy pionowe i rozdzielenie x przystanków (wspólne dla modelu drzewa i fallbacku DOM)
-        function _calcFinishStops(stops, whole) {
+        function _calcFinishStops(stops, whole, scale) {
+            var sc = Math.max(0.5, scale || 1);
             for (var hi = 0; hi < stops.length; hi++) stops[hi].hx = stops[hi].x;
             for (var hi2 = 1; hi2 < stops.length; hi2++) {
                 var p0 = stops[hi2 - 1], p1 = stops[hi2];
@@ -5559,7 +5589,7 @@
                     var b1 = stops[m];
                     var cy2 = (b1.top + b1.bottom) / 2, h2 = Math.max(1, b1.bottom - b1.top);
                     if (Math.abs(cy1 - cy2) <= Math.max(h1, h2) * 0.75) continue;
-                    var nearX = a1.slot || b1.slot ? Math.abs(a1.x - b1.x) <= 22 : Math.abs(a1.x - b1.x) <= 14;
+                    var nearX = a1.slot || b1.slot ? Math.abs(a1.x - b1.x) <= 22 * sc : Math.abs(a1.x - b1.x) <= 14 * sc;
                     if (!nearX) continue;
                     var mid = (cy1 + cy2) / 2;
                     if (cy2 < cy1) { if (mid > ht) ht = mid; }
@@ -5571,7 +5601,8 @@
         }
         // [EN] v1.09: jedna tabela przystanków — z drzewa MATM0_FMODEL (wszystkie legalne poziomy, zero pułapek)
         //      albo fallback DOM dla urwanego ogona w trakcie pisania (tailToLatex)
-        function _calcBuildStops(items, leaves, whole, model) {
+        function _calcBuildStops(items, leaves, whole, model, scale) {
+            var sc = Math.max(0.5, scale || 1);
             if (model && model.stops && model.stops.length) {
                 var mStops = [];
                 for (var mi = 0; mi < model.stops.length; mi++) {
@@ -5590,12 +5621,12 @@
                     if (!sp0) continue;
                     var prev0 = mStops.length ? mStops[mStops.length - 1] : null;
                     // [EN] wyjście z zagnieżdżonego klocka tuż za poprzednim przystankiem (np. 5|) dostaje +3 px odstępu, żeby oba były rozróżnialne palcem i okiem
-                    if (prev0 && !prev0.slot && mst.anchorAtom && mst.anchorSide === 1 && Math.abs(sp0.x - prev0.x) < 2.5 && Math.abs(sp0.bottom - prev0.bottom) < 8) {
+                    if (prev0 && !prev0.slot && mst.anchorAtom && mst.anchorSide === 1 && Math.abs(sp0.x - prev0.x) < 2.5 && Math.abs(sp0.bottom - prev0.bottom) < 8 * sc) {
                         sp0.x = prev0.x + 3;
                     }
                     mStops.push({ s: mst.pos, e: mst.end, exit: !!mst.exit, slot: false, scopeId: mst.scopeId, x: sp0.x, top: sp0.top, bottom: sp0.bottom });
                 }
-                if (mStops.length) return _calcFinishStops(mStops, whole);
+                if (mStops.length) return _calcFinishStops(mStops, whole, sc);
             }
             var posSet = Object.create(null), units = [], slots = [], exits = Object.create(null);
             for (var i = 0; i < items.length; i++) {
@@ -5643,7 +5674,7 @@
                 }
             }
             stops.sort(function (a, b) { return a.s !== b.s ? a.s - b.s : (a.exit ? 1 : 0) - (b.exit ? 1 : 0); });
-            return _calcFinishStops(stops, whole);
+            return _calcFinishStops(stops, whole, sc);
         }
         // [EN] jednorazowy zrzut geometrii rysunku na czas gestu przeciągania (zero powtórnych reflow podczas ruchu palca)
         function _calcSnapshotRects() {
@@ -5663,14 +5694,15 @@
                 if (a < aMin) aMin = a;
                 if (b > bMax) bMax = b;
             }
+            var fxScale = ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1;
             var model = calcExpr ? _calcModelFor(calcExpr.value) : null;
-            var stops = _calcBuildStops(items, leaves, whole, model);
+            var stops = _calcBuildStops(items, leaves, whole, model, fxScale);
             var vLen = calcExpr ? calcExpr.value.length : bMax;
             var hasEndExit = stops.some(function (st) { return st.exit && st.s === vLen; });
             return {
                 fr: fr, inkLeft: ir.left, inkTop: ir.top, whole: whole, items: items, leaves: leaves, stops: stops, model: model,
                 cover: [aMin, bMax], hasEndExit: hasEndExit, scroll0: calcFormula.scrollLeft,
-                fxScale: ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1,
+                fxScale: fxScale,
                 fontSize: getComputedStyle(ink).fontSize
             };
         }
@@ -5680,7 +5712,7 @@
             if (!snap || !snap.stops.length) return null;
             var v = calcExpr.value, ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
             if (sx > snap.whole.right + 6) return { s: v.length, e: v.length, exit: snap.hasEndExit, slot: false };
-            if (sx < snap.whole.left - 12) return { s: 0, e: 0, exit: false, slot: false };
+            if (sx < snap.whole.left - 4) return { s: 0, e: 0, exit: false, slot: false };
             // [EN] klocek (np. „lim n→∞”): stuknięcie w jego wnętrze trafia w lewą albo prawą krawędź klocka
             for (var ui = 0; ui < snap.leaves.length; ui++) {
                 var u = snap.leaves[ui];
@@ -5781,8 +5813,9 @@
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
             var fr = snap ? snap.fr : calcFormula.getBoundingClientRect();
             var h = Math.max(8, spot.bottom - spot.top);
-            c.style.left = Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1) + 'px';
-            c.style.top = Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2) + 'px';
+            // [EN] Margines 1 px chroni kreskę przed ścięciem przez overflow:hidden/auto na lewej lub górnej krawędzi pola
+            c.style.left = Math.max(1, Math.round(spot.x - fr.left + calcFormula.scrollLeft - 1)) + 'px';
+            c.style.top = Math.max(1, Math.round(spot.top - fr.top - (h - (spot.bottom - spot.top)) / 2)) + 'px';
             c.style.height = Math.round(h) + 'px';
             c.classList.toggle('is-resting', !focused);
             c.hidden = false;
@@ -5977,7 +6010,7 @@
                 for (var j = 0; j < parts.length; j++) {
                     var o = parts[j].getBoundingClientRect();
                     if (o.width < 3 || o.height < 3 || o.bottom <= fr.top || o.top >= fr.bottom || o.right <= fr.left || o.left >= fr.right) continue;
-                    s = Math.min(s, Math.max((o.left - fr.left - GAP) / w, (o.top - fr.top - GAP) / h));
+                    s = Math.min(s, Math.max((o.left - fr.left - 6 - GAP) / w, (o.top - fr.top - 3 - GAP) / h));
                 }
             }
             return s;
@@ -5993,8 +6026,9 @@
             var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = (_fxLatex || '').indexOf('calc-brace') >= 0 || h > 2 * fpx;
             if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
             // [EN] Szerokie wzory trzymają podłogę 0,5× i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
-            var sW = Math.max(minW, Math.min(1, Math.max(1, free - 8) / w));
-            var sH = Math.max(0.34, Math.min(1, H / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
+            //      Odstępy 16 px (6 px lewy na kreskę na poz. 0 + 10 px prawy) i 6 px pion (3 px góra/dół na poświatę aktywnego klocka)
+            var sW = Math.max(minW, Math.min(1, Math.max(1, free - 16) / w));
+            var sH = Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
             var s = Math.min(sW, sH);
             if (ink._fxScale !== s) {
                 var s0 = ink._fxScale, from = ink.style.transform;
@@ -6007,7 +6041,7 @@
                     ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = _syncCalcDrawn;
             }
             ink._fxFitGen = ink._fxGen;
-            var nextInkW = Math.ceil(w * s) + 8 + 'px';
+            var nextInkW = Math.ceil(w * s) + 18 + 'px';
             if (calcFormula._fxInkW !== nextInkW) {
                 calcFormula._fxInkW = nextInkW;
                 calcFormula.style.setProperty('--fx-ink-w', nextInkW); // [EN] szerokość do przewijania + miejsce na kreskę za wzorem (bez 4 px skoku)

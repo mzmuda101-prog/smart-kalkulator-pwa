@@ -1266,7 +1266,7 @@
         .calc-display.is-drawn .calc-expression { color: transparent !important; caret-color: transparent; opacity: 0; } /* [EN] opacity 0: iOS nie rysuje wtedy swojego zaznaczenia/kursora na rysunku */
         .calc-display.is-drawn .calc-expression::selection { background: transparent; color: transparent; } /* [EN] zaznaczenie □ w niewidocznym polu nie może prześwitywać przez rysunek */
         @property --fx-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
-        .calc-formula-ink { position: absolute; inset-inline-start: 0; inset-block-start: 0; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
+        .calc-formula-ink { position: absolute; inset-inline-start: 6px; inset-block-start: 3px; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula-ink * { transform-origin: 0 100%; } /* [EN] FormulaFlow skaluje/przesuwa kawałki od lewego dołu — stała tu, w klatkach animacji same transform/opacity (GPU) */
         .calc-formula.has-caret-end .calc-formula-ink::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.1em; margin-inline-start: 2px; vertical-align: middle; background: var(--primary); border-radius: 1px; animation: calcCaretBlink 1s steps(1) infinite; }
@@ -1274,7 +1274,8 @@
         /* [EN] wydanie 2: kursor w rysunku — wysokość kawałka, w którym stoi (mianownik niski, za ułamkiem wysoki) */
         .calc-caret { position: absolute; inline-size: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; animation: calcCaretBlink 1s steps(1) 0.5s infinite; }
         /* [EN] Podświetlenie aktywnego kontenera (wnętrze √, mianownik, wykładnik, nawias) — wzór MathField (.ML__contains-caret), 0 px skoku układu */
-        .calc-formula [data-scope] { border-radius: 4px; transition: background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
+        .calc-formula [data-scope], .calc-loupe [data-scope] { border-radius: 4px; }
+        .calc-formula [data-scope] { transition: background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
         .calc-formula [data-scope].is-active-scope,
         .calc-loupe [data-scope].is-active-scope {
             background-color: rgba(37, 99, 235, 0.09);
