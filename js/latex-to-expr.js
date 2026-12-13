@@ -477,7 +477,272 @@
         return !!a && !!b && canon(a) === canon(b);
     }
 
-    var API = { latexToExpr: latexToExpr, rootLost: rootLost, isFormulaPart: isFormulaPart, sameRead: sameRead };
+    // ── Inteligentne wklejanie ze schowka (Paczka A): LaTeX, MathML, ChatGPT $…$, ** ──
+    const PASTE_TEX_CMD_RE = /\\(?:[dtc]?frac|sqrt|lim|int|sum|binom|left|right|cdot|times|div|pm|leqslant?|geqslant?|leq?|geq?|neq?|ne\b|approx|to\b|rightarrow|longrightarrow|implies|sin|cos|tan|cot|tg|ctg|arcsin|arccos|arctan|arctg|sinh|cosh|tanh|ln|log|begin|mathrm|mathbf|mathsf|operatorname|pi\b|infty|displaystyle|textstyle)\b/;
+
+    function _unescapeXml(s) {
+        const named = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ', minus: '-', times: '×', divide: '÷', middot: '·', plusmn: '±', le: '≤', ge: '≥', ne: '≠', rarr: '→', infin: '∞', pi: 'π' };
+        return s.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, function (_, e) {
+            if (e[0] === '#') {
+                const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+                return isFinite(cp) ? String.fromCodePoint(cp) : _;
+            }
+            return Object.prototype.hasOwnProperty.call(named, e) ? named[e] : _;
+        });
+    }
+
+    function _readBraced(s, i) {
+        while (i < s.length && /\s/.test(s[i])) i++;
+        if (s[i] !== '{') return null;
+        let d = 0, j = i;
+        for (; j < s.length; j++) {
+            if (s[j] === '\\' && j + 1 < s.length) { j++; continue; }
+            if (s[j] === '{') d++;
+            else if (s[j] === '}' && --d === 0) return { inner: s.slice(i + 1, j), end: j + 1 };
+        }
+        return null;
+    }
+
+    function _splitTop(s, delimRe) {
+        const out = [];
+        let d = 0, p = 0, last = 0;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '\\') {
+                delimRe.lastIndex = i;
+                const m = delimRe.exec(s);
+                if (m && m.index === i && d === 0 && p === 0) {
+                    out.push(s.slice(last, i));
+                    last = i + m[0].length;
+                    i = last - 1;
+                    continue;
+                }
+                i++;
+                continue;
+            }
+            if (c === '{') d++;
+            else if (c === '}') d = Math.max(0, d - 1);
+            else if (c === '(') p++;
+            else if (c === ')') p = Math.max(0, p - 1);
+            else if (d === 0 && p === 0) {
+                delimRe.lastIndex = i;
+                const m = delimRe.exec(s);
+                if (m && m.index === i) {
+                    out.push(s.slice(last, i));
+                    last = i + m[0].length;
+                    i = last - 1;
+                }
+            }
+        }
+        out.push(s.slice(last));
+        return out;
+    }
+
+    function _mathmlToLatex(xml) {
+        const ann = /<annotation\b[^>]*encoding=["'](?:application\/x-tex|TeX|LaTeX)["'][^>]*>([\s\S]*?)<\/annotation>/i.exec(xml);
+        if (ann && ann[1].trim()) return _unescapeXml(ann[1]).trim();
+        const root = { tag: 'root', attrs: '', children: [] };
+        const stack = [root];
+        const tokRe = /<(\/?)(?:[a-z]+:)?([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
+        let m;
+        while ((m = tokRe.exec(xml))) {
+            const top = stack[stack.length - 1];
+            if (m[4] != null) {
+                const txt = _unescapeXml(m[4]).replace(/[\u2061-\u2064]/g, '');
+                if (txt.trim()) top.children.push({ text: txt });
+                continue;
+            }
+            const closing = m[1] === '/', tag = m[2].toLowerCase(), attrs = m[3] || '';
+            if (closing) {
+                while (stack.length > 1 && stack[stack.length - 1].tag !== tag) stack.pop();
+                if (stack.length > 1) stack.pop();
+            } else {
+                const node = { tag: tag, attrs: attrs, children: [] };
+                top.children.push(node);
+                if (!/\/\s*$/.test(attrs)) stack.push(node);
+            }
+        }
+        const mapSym = (t) => t.replace(/\u2212|−/g, '-').replace(/×/g, '\\times ').replace(/÷/g, '\\div ')
+            .replace(/[⋅·]/g, '\\cdot ').replace(/≤/g, '\\leq ').replace(/≥/g, '\\geq ')
+            .replace(/≠/g, '\\neq ').replace(/→/g, '\\to ').replace(/∞/g, '\\infty ').replace(/π/g, '\\pi ');
+        function emit(n) {
+            if (n.text != null) return mapSym(n.text);
+            if (n.tag === 'annotation' || n.tag === 'annotation-xml') return '';
+            const k = n.children.map(emit);
+            const rawTxt = () => n.children.map(function (c) { return c.text != null ? c.text : emit(c); }).join('').trim();
+            switch (n.tag) {
+                case 'mi': case 'mn': case 'mo': case 'mtext': case 'ms': return mapSym(rawTxt());
+                case 'mfrac': return k.length >= 2 ? '\\frac{' + k[0] + '}{' + k[1] + '}' : k.join('');
+                case 'msqrt': return '\\sqrt{' + k.join('') + '}';
+                case 'mroot': return k.length >= 2 ? '\\sqrt[' + k[1] + ']{' + k[0] + '}' : '\\sqrt{' + k.join('') + '}';
+                case 'msup': {
+                    const b = (k[0] || '').trim(), e = (k[1] || '').trim();
+                    const wrap = b && !/^[a-zA-Z0-9]+$/.test(b) && !(b[0] === '(' && b[b.length - 1] === ')');
+                    return (wrap ? '(' + b + ')' : b) + '^{' + e + '}';
+                }
+                case 'msub': {
+                    const b = (k[0] || '').trim(), sub = (k[1] || '').trim();
+                    return (/^log$/i.test(b) ? '\\log' : b) + '_{' + sub + '}';
+                }
+                case 'msubsup': case 'munderover': {
+                    const b = (k[0] || '').trim(), lo = (k[1] || '').trim(), hi = (k[2] || '').trim();
+                    if (/^(?:∑|\\sum)$/.test(b)) return '\\sum_{' + lo + '}^{' + hi + '} ';
+                    if (/^(?:∫|\\int)$/.test(b)) return '\\int_{' + lo + '}^{' + hi + '} ';
+                    if (/^lim$/i.test(b)) return '\\lim_{' + lo + '} ';
+                    return b + (lo ? '_{' + lo + '}' : '') + (hi ? '^{' + hi + '}' : '');
+                }
+                case 'munder': {
+                    const b = (k[0] || '').trim(), lo = (k[1] || '').trim();
+                    return /lim/i.test(b) ? '\\lim_{' + lo + '} ' : b + '_{' + lo + '}';
+                }
+                case 'mfenced': {
+                    const om = /\bopen=["']([^"']+)["']/.exec(n.attrs), cm = /\bclose=["']([^"']+)["']/.exec(n.attrs);
+                    const op = om ? om[1] : '(', cl = cm ? cm[1] : ')';
+                    return op + k.join(', ') + cl;
+                }
+                case 'mtable': return '\\begin{cases}' + k.join(' \\\\ ') + '\\end{cases}';
+                case 'mtr': return k.join(' & ');
+                case 'mtd': return k.join('');
+                default: return k.join(' ');
+            }
+        }
+        return emit(root).replace(/\s+/g, ' ').trim();
+    }
+
+    function _unwrapPasteTeX(s) {
+        let t = s.trim();
+        for (let pass = 0; pass < 3; pass++) {
+            if (/^\$\$[\s\S]+\$\$$/.test(t)) t = t.slice(2, -2).trim();
+            else if (/^\\\[[\s\S]+\\\]$/.test(t)) t = t.slice(2, -2).trim();
+            else if (/^\\\([\s\S]+\\\)$/.test(t)) t = t.slice(2, -2).trim();
+            else if (/^\$[^$\n]+\$$/.test(t)) t = t.slice(1, -1).trim();
+            else break;
+        }
+        return t
+            .replace(/\\(?:display|text|script)style\b/g, ' ')
+            .replace(/\\(?:allowbreak|quad|qquad|big[lr]?|Big[lr]?|bigg[lr]?|Bigg[lr]?)\b/g, ' ')
+            .replace(/\\left\s*\./g, ' ').replace(/\\right\s*\./g, ' ')
+            .replace(/\\[,;!]/g, ' ')
+            .replace(/\\(?:d|t|c)frac\b/g, '\\frac')
+            .replace(/\\leqslant\b/g, '\\leq').replace(/\\geqslant\b/g, '\\geq')
+            .replace(/\\(?:longrightarrow|Rightarrow|implies|rightarrow)\b/g, '\\to')
+            .replace(/\\ne(?![a-zA-Z])/g, '\\neq');
+    }
+
+    function _pasteTexToExpr(tex) {
+        const t = _unwrapPasteTeX(tex);
+        if (!t) return null;
+
+        // 1. Środowiska klamrowe i układy (\begin{cases}...\end{cases}, aligned, array)
+        const env = /^\\begin\{([a-zA-Z*]+)\}(?:\{[^}]*\})?([\s\S]*)\\end\{\1\}$/.exec(t);
+        if (env) {
+            const name = env[1].replace(/\*$/, ''), body = env[2].trim();
+            const rows = _splitTop(body, /\\\\/g).map(function (r) { return r.trim(); }).filter(Boolean);
+            if (!rows.length) return null;
+            const out = [];
+            for (const row of rows) {
+                const cols = _splitTop(row, /&/g);
+                if (name === 'cases' && cols.length === 2 && !/^\s*=/.test(cols[1])) {
+                    const valExpr = _pasteTexToExpr(cols[0]);
+                    let rawCond = cols[1].replace(/\\(?:text|mbox|mathrm)\s*\{([^}]*)\}/g, '$1').trim();
+                    rawCond = rawCond.replace(/^(?:dla|gdy|if|for|when)\s+/i, '');
+                    if (/^(?:pozosta[lł]ych(?:\s+x)?|otherwise|else|innych(?:\s+x)?)$/i.test(rawCond)) {
+                        if (!valExpr) return null;
+                        out.push(valExpr + ' dla pozostałych');
+                    } else {
+                        const condExpr = _pasteTexToExpr(rawCond);
+                        if (!valExpr || !condExpr) return null;
+                        out.push(valExpr + ' dla ' + condExpr);
+                    }
+                } else {
+                    const rowExpr = _pasteTexToExpr(cols.join(' '));
+                    if (!rowExpr) return null;
+                    out.push(rowExpr);
+                }
+            }
+            return out.join('; ');
+        }
+
+        // 2. Całka (\int lub \int_{a}^{b} f(x) dx)
+        if (/^\\int(?![a-zA-Z])/.test(t)) {
+            let p = t.replace(/^\\int\s*(?:\\limits\s*)?/, ''), from = null, to = null;
+            for (let k = 0; k < 2; k++) {
+                p = p.trimStart();
+                if (p[0] !== '_' && p[0] !== '^') break;
+                const kind = p[0];
+                let val = '', end = 1;
+                const br = _readBraced(p, 1);
+                if (br) { val = br.inner; end = br.end; }
+                else {
+                    const tok = /^(?:\\[a-zA-Z]+|[a-zA-Z0-9+-])/.exec(p.slice(1).trimStart());
+                    if (!tok) break;
+                    val = tok[0];
+                    end = 1 + (p.length - 1 - p.slice(1).trimStart().length) + tok[0].length;
+                }
+                if (kind === '_') from = val; else to = val;
+                p = p.slice(end);
+            }
+            let dv = '';
+            const dMatch = /(?:\s*(?:\\cdot\s*)?(?:\\(?:mathrm|operatorname)\s*\{d\}|(?<=[^a-zA-Z])d|d(?=[a-zA-Z]\s*$)))\s*([a-zA-Z])\s*$/.exec(p);
+            if (dMatch && (p.slice(0, dMatch.index).trim())) {
+                dv = dMatch[1];
+                p = p.slice(0, dMatch.index);
+            }
+            const body = _pasteTexToExpr(p.trim());
+            if (!body) return null;
+            if (from != null && to != null) {
+                const fExpr = _pasteTexToExpr(from), tExpr = _pasteTexToExpr(to);
+                if (!fExpr || !tExpr) return null;
+                return 'całka ' + body + ' od ' + fExpr + ' do ' + tExpr;
+            }
+            return 'całka ' + body + (dv ? ' d' + dv : '');
+        }
+
+        // 3. Pochodna (\frac{d}{dx} ... lub \frac{d^2}{dx^2} ...)
+        const der = /^\\frac\s*\{\s*(?:\\mathrm\{d\}|d)(\^\{?2\}?)?\s*\}\s*\{\s*(?:\\mathrm\{d\}|d)\s*([a-zA-Z])(?:\^\{?2\}?)?\s*\}\s*([\s\S]+)$/.exec(t);
+        if (der) {
+            const ord2 = !!der[1], v = der[2], rest = _pasteTexToExpr(der[3].trim());
+            if (!rest) return null;
+            if (ord2) return 'pochodna druga ' + rest;
+            return v === 'x' ? 'pochodna ' + rest : 'pochodna ' + rest + ' po ' + v;
+        }
+
+        // 4. Nierówność ≠ (\neq), której ścisły skaner nie mapuje
+        const neParts = _splitTop(t, /\\neq(?![a-zA-Z])/g);
+        if (neParts.length >= 2) {
+            const conv = neParts.map(_pasteTexToExpr);
+            if (conv.some(function (x) { return !x; })) return null;
+            return conv.join('≠');
+        }
+
+        // 5. Główny tłumacz LaTeX → wyrażenie
+        const r = latexToExpr(t);
+        if (!r || r.error || !r.expr || /\?/.test(r.expr)) return null;
+        return r.expr;
+    }
+
+    /** Konwertuje wklejony ze schowka LaTeX, MathML, zapis ChatGPT ($…$) lub Pythona (x**2) na zapis kalkulatora.
+     * Dla zwykłego tekstu, kwot w $ i ścieżek zwraca null (wkleja się surowy tekst).
+     * @param {string} raw @returns {string | null} */
+    function clipboardToExpr(raw) {
+        const s = String(raw || '').trim();
+        if (!s || s.length > 4000) return null;
+        if (/<(?:[a-z]+:)?math\b/i.test(s)) {
+            const tex = _mathmlToLatex(s);
+            return tex ? _pasteTexToExpr(tex) : null;
+        }
+        const wrapped = /^\$\$[\s\S]+\$\$$/.test(s) || /^\\\[[\s\S]+\\\]$/.test(s) || /^\\\([\s\S]+\\\)$/.test(s) ||
+            (/^\$(?!\d)[^$\n]+\$$/.test(s) && /(?:\\[a-zA-Z]+|\^\{|_\{|\{)/.test(s));
+        if (wrapped || PASTE_TEX_CMD_RE.test(s) || /\^\{|_\{/.test(s)) {
+            return _pasteTexToExpr(s);
+        }
+        if (/\*\*/.test(s) && !/[={}]{2}|=>|\b(?:const|let|var|function|return|def|import|from|class)\b|;/.test(s)) {
+            return s.replace(/\*\*/g, '^');
+        }
+        return null;
+    }
+
+    var API = { latexToExpr: latexToExpr, clipboardToExpr: clipboardToExpr, rootLost: rootLost, isFormulaPart: isFormulaPart, sameRead: sameRead };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_LATEX = API; // w Workerze nie ma window
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

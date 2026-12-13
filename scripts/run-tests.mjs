@@ -44,6 +44,7 @@ const SUITES = [
     'test/math-calculus.js',
     'test/math-fns.js',
     'test/graph-eval.js',
+    'test/graph-engine.js',
     'test/math-limits.js',
     'test/continuity.js',
     'test/sum-to-product.js',

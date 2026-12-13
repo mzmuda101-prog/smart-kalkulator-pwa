@@ -626,6 +626,8 @@
         .zoom-controls {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
+            max-width: 100%;
             gap: 4px;
             margin-left: auto;
             background: var(--bg);
@@ -661,6 +663,10 @@
         .zoom-btn.zoom-btn-off {
             opacity: 0.4;
             text-decoration: line-through;
+        }
+        .zoom-btn.is-active {
+            background: var(--primary-light);
+            color: var(--primary);
         }
         .zoom-btn.zoom-reset {
             font-size: 1rem;
@@ -3301,6 +3307,102 @@
         .legend-chip.is-hidden { opacity: 0.55; }
         .legend-chip.is-hidden .legend-dot { background: var(--legend-dot-hidden) !important; }
         .legend-chip.is-hidden .legend-text { text-decoration: line-through; }
+
+        /* ===== Pasek suwaków parametrów i pigułka trace (Paczka B) ===== */
+        .graph-sliders {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 10px 0 6px;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--surface-2);
+        }
+        .graph-sliders[hidden] { display: none; }
+        .graph-slider-row {
+            display: grid;
+            grid-template-columns: auto auto minmax(110px, 1fr);
+            align-items: center;
+            gap: 8px;
+        }
+        .graph-slider-play {
+            width: 36px;
+            height: 36px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--card-bg);
+            color: var(--text);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+        .graph-slider-play.is-playing {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: var(--primary-light);
+        }
+        .graph-slider-val {
+            min-width: 78px;
+            padding: 5px 8px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--card-bg);
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+            cursor: pointer;
+        }
+        .graph-slider-range {
+            width: 100%;
+            min-height: 32px;
+            accent-color: var(--primary);
+            cursor: pointer;
+        }
+        #graphContainer { position: relative; }
+        .graph-trace-pill {
+            position: absolute;
+            top: 10px;
+            left: 14px;
+            z-index: 6;
+            pointer-events: none;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--graph-canvas-label-plate, rgba(255, 255, 255, 0.9));
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            max-width: calc(100% - 28px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .graph-trace-pill[hidden] { display: none; }
+        .graph-export-menu {
+            position: fixed;
+            z-index: 960;
+            min-width: 176px;
+        }
+        @media (max-width: 620px) {
+            .graph-slider-play { width: 44px; height: 44px; }
+            .graph-slider-val { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .graph-slider-play:hover, .graph-slider-val:hover { border-color: var(--primary); color: var(--primary); }
+        }
 
         .point-list {
             display: grid;
@@ -6107,6 +6209,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     transition: transform 110ms cubic-bezier(0.23, 1, 0.32, 1), background-color 110ms ease, color 110ms ease;
 }
 .calc-kb-util-btn .ui-icon { width: 17px; height: 17px; }
+.calc-kb-util-btn .calc-btn-alt { font-size: 0.65rem; top: 3px; inset-inline-end: 5px; line-height: 1; }
 .calc-kb-util-btn--bksp {
     background: var(--calc-fn-bg);
     color: var(--text);

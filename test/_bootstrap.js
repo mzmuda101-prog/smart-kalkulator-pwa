@@ -121,6 +121,8 @@ try {
   load('js/money-decimal.js');
   load('js/math-fns.js'); // [EN] nazwy funkcji dla wszystkich silników — parytet z index.html
   load('js/numeric-eval.js');
+  load('js/graph-engine.js');
+  load('js/latex-to-expr.js');
   load('js/data-tables.js');
   load('js/format-pl.js');
   load('js/pl-fold.js');

@@ -582,6 +582,9 @@
                     { syntax: 'sin cos tan sqrt abs log ln exp', command: 'f(x)=sqrt(abs(x))', yields: 'wykres z tryg./log./exp', description: 'sin/cos/tan w radianach, sqrt, abs, log, ln, exp(x).' },
                     { syntax: 'asin acos atan sinh cosh tanh cot csc', command: 'f(x)=asin(x)', yields: 'wykres z odwrotną tryg./hiperbol.', description: 'asin/acos/atan, sinh/cosh/tanh, cot/csc.' },
                     { syntax: 'floor ceil round', command: 'f(x)=floor(x)', yields: 'wykres z zaokrągleniem w dół/górę', description: 'floor = w dół, ceil = w górę, round = do najbliższej całości.' },
+                    { syntax: 'y < …  /  y >= …', command: 'y <= x^2 - 1', yields: 'nierówność z cieniowaniem obszaru', description: 'zakreskuje półpłaszczyznę (linia przerywana dla < i >).' },
+                    { syntax: '{a <= x <= b}', command: 'sin(x) {0 <= x <= 2*pi}', yields: 'wykres na wybranej dziedzinie', description: 'ogranicza rysowanie funkcji do podanego przedziału x.' },
+                    { syntax: 'suwaki parametrów (a, b, c)', command: 'a*sin(b*x + c)', yields: 'suwaki pod wykresem + animacja', description: 'wolne litery poza x stają się suwakami na żywo.' },
                 ],
             },
             {
