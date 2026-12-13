@@ -3270,7 +3270,13 @@
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
                     _calcCommitValue(c.replace, c.replace.length, c.replace.length);
                 } else {
-                    insertAtCursor(calcExpr, c.insert != null ? c.insert : (' ' + c));
+                    var ins = c.insert != null ? c.insert : (' ' + c);
+                    var focused = document.activeElement === calcExpr;
+                    var pos = focused && calcExpr.selectionStart != null ? calcExpr.selectionStart : calcExpr.value.length;
+                    var before = calcExpr.value.slice(0, pos);
+                    if (/^\s/.test(ins) && /\s$/.test(before)) ins = ins.replace(/^\s+/, '');
+                    else if (ins && !/^\s/.test(ins) && before.length > 0 && !/\s$/.test(before)) ins = ' ' + ins;
+                    insertAtCursor(calcExpr, ins);
                 }
                 liveEval();
             });
@@ -3319,7 +3325,7 @@
 
             if (!_calcAssistWide()) { // telefon, klawisze — chipy w panelu (_showInlineHint), nie dymek nad kartą
                 if (_calcAssistBubbleKind === 'live') _hideCalcAssistBubble();
-                if (_inlineHintKind && _inlineHintKind !== 'live') return; // „Czy chodziło o…” ma pierwszeństwo
+                if (_inlineHintKind && _inlineHintKind !== 'live' && !(_inlineHintKind === 'unknown' && chips.length)) return; // „Czy chodziło o…” ma pierwszeństwo
                 if (!chips.length) { if (_inlineHintKind === 'live') _hideInlineHint(); return; }
                 _showInlineHint('live', function(box) { chips.forEach(function(c) { box.appendChild(_makeLiveHintChip(c)); }); });
                 return;
@@ -3328,6 +3334,9 @@
 
             if (_calcAssistBubbleKind) _hideCalcAssistBubble();
             if (!chips.length) { calcLiveHint.hidden = true; calcLiveHint.replaceChildren(); _scheduleAssistLayout(); return; }
+            if (calcEmptySuggest && !calcEmptySuggest.hidden && calcEmptySuggest.querySelector('.is-unknown')) {
+                calcEmptySuggest.hidden = true;
+            }
             calcLiveHint.replaceChildren();
             chips.forEach(function (c) { calcLiveHint.appendChild(_makeLiveHintChip(c)); });
             calcLiveHint.hidden = false;
@@ -3374,7 +3383,15 @@
             'tempo','tempie','pace','transfer','mbps','gbps','kbps','predkosc','swiatla','dzwieku','light','sound','speed',
             'stala','avogadra','plancka','boltzmanna','hz','nute','note','masa','molowa','molar','mass',
             // komendy matematyczne i różniczki (niekompletny wzór nie może winić „lim”)
-            'lim','granica','pochodna','calka','calkuj','rozwiaz','uprosc','rozloz','rozwin','wspolny','mianownik','dx','dy','dt','dn','oo','inf'
+            'lim','granica','pochodna','calka','calkuj','rozwiaz','uprosc','rozloz','rozwin','wspolny','mianownik','dx','dy','dt','dn','oo','inf',
+            // komendy online i język naturalny (spec §3.1.1 — bez fałszywego „Nie rozumiem” na znanych słowach)
+            'pogoda','pogode','prognoza','prognoze','weather','forecast','temperatura','temperature','temp',
+            'odczuwalna','odczuwalne','feels','like',
+            'dojazd','dojazdu','podrozy','travel','odleglosc','dystans','distance',
+            'autem','samochodem','rowerem','pieszo','piechota','driving','cycling','walking',
+            'akcje','akcji','gielda','notowania','stock','etf','kurs','czas',
+            'przelicz','zamien','konwertuj','convert','rachunek','rozdziel',
+            'celsjusza','fahrenheita','czynniki','kwadratu','szescianu','miedzy','pomiedzy','between'
         ];
         function _calcKnownWords() {
             if (_calcKnownWordsCache) return _calcKnownWordsCache;
@@ -3446,7 +3463,7 @@
                 return;
             }
             // [EN] Urwany zapis w trakcie pisania (_fxIsTail: 2*(5+), sqrt(12+), 2*() ma już ducha □/domknięcie — nie strasz „Nie rozumiem”
-            if (!res || res.value !== null || res.text != null || res.pendingFx || _fxIsTail) {
+            if (!res || res.value !== null || res.text != null || res.pendingFx || res.pendingOnline || _fxIsTail) {
                 _hideEmptySuggest();
                 return;
             }
@@ -3498,6 +3515,8 @@
             }
             // [EN] sama funkcja z x: rozumiemy ją — zamiast „Nie rozumiem” są chipy poleceń (getLiveHints)
             if (HINT && typeof HINT.isFunctionOfX === 'function' && HINT.isFunctionOfX(exprSnap)) return null;
+            // [EN] żywe chipy (np. pogoda, pit, pensja, ile dni) prowadzą dalej — nie nadpisuj ich przez „Nie rozumiem”
+            if (STATE.settings && STATE.settings.standardLiveHint && HINT && typeof HINT.getLiveHints === 'function' && HINT.getLiveHints(exprSnap).length > 0) return null;
             // [EN] Ostatnia deska: powiedz WPROST, że nie rozumiemy (i czego).
             var expl = _explainNoResult(exprSnap);
             return expl ? { label: expl, applyValue: null, kind: 'unknown' } : null;
@@ -5405,42 +5424,64 @@
             // Waluty: kursów brak/przeterminowane — pobierz i pokaż status zamiast wyniku.
             if (res.pendingFx) {
                 _calcIncompleteHint = null;
+                clearTimeout(_onlineFetchTimer);
+                if (window.MATM0_ONLINE && typeof window.MATM0_ONLINE.abortPending === 'function') window.MATM0_ONLINE.abortPending(null);
                 ensureFxRates();
-                calcResult.textContent = STATE.fx.error && !_fxReady() ? 'Kursy: brak połączenia' : 'Pobieram kursy…';
-                calcResult.classList.remove('small', 'xsmall', 'xxsmall');
-                calcResult.classList.add('small');
+                _calcStaleStep(false);
+                if (dispEl) dispEl.classList.remove('is-stale');
+                var loadingFxMsg = STATE.fx.error && !_fxReady() ? 'Kursy: brak połączenia' : 'Pobieram kursy…';
+                if (calcResult) {
+                    calcResult.classList.remove('is-noparse', 'is-blank');
+                    calcResult.classList.add('is-loading');
+                }
+                _calcResultTargetDisplay = loadingFxMsg;
+                _skipNextFlow = true;
+                _wasCalcLoading = false;
                 _lastCopyFormats = null;
                 if (calcCopyBtn) calcCopyBtn.classList.add('is-unavailable');
-                fitCalcDisplay();
                 _setApproxMark(false, null, null);
                 renderCalcExplain(null);
-                updateCalcLiveHint();
+                fitCalcDisplay();
+                _skipNextFlow = false;
                 updateCalcEmptySuggest(res);
+                updateCalcLiveHint();
                 return;
             }
-            // Zapytania online (pogoda, dojazd, akcje/krypto): pobierz z debounce 450 ms, pokaż status.
+            // Zapytania online (pogoda, dojazd, akcje/krypto): pobierz z debounce 650 ms, pokaż status.
             if (res.pendingOnline && res.onlineQuery && window.MATM0_ONLINE) {
                 _calcIncompleteHint = null;
                 clearTimeout(_onlineFetchTimer);
                 var qPending = res.onlineQuery;
+                if (typeof window.MATM0_ONLINE.abortPending === 'function') window.MATM0_ONLINE.abortPending(qPending.key);
                 _onlineFetchTimer = setTimeout(function() {
                     window.MATM0_ONLINE.fetchQuery(qPending, function() {
                         requestAnimationFrame(function() { if (typeof liveEval === 'function') liveEval(); });
                     });
-                }, 450);
-                calcResult.textContent = 'Pobieram: ' + (res.onlineLabel || 'dane online') + '…';
-                calcResult.classList.remove('small', 'xsmall', 'xxsmall');
-                calcResult.classList.add('small');
+                }, 650);
+                _calcStaleStep(false);
+                if (dispEl) dispEl.classList.remove('is-stale');
+                var loadingOnlineMsg = 'Pobieram: ' + (res.onlineLabel || 'dane online') + '…';
+                if (calcResult) {
+                    calcResult.classList.remove('is-noparse', 'is-blank');
+                    calcResult.classList.add('is-loading');
+                }
+                _calcResultTargetDisplay = loadingOnlineMsg;
+                _skipNextFlow = true;
+                _wasCalcLoading = false;
                 _lastCopyFormats = null;
                 if (calcCopyBtn) calcCopyBtn.classList.add('is-unavailable');
-                fitCalcDisplay();
                 _setApproxMark(false, null, null);
                 renderCalcExplain(null);
-                updateCalcLiveHint();
+                fitCalcDisplay();
+                _skipNextFlow = false;
                 updateCalcEmptySuggest(res);
+                updateCalcLiveHint();
                 return;
             }
             clearTimeout(_onlineFetchTimer);
+            if (window.MATM0_ONLINE && typeof window.MATM0_ONLINE.abortPending === 'function') {
+                window.MATM0_ONLINE.abortPending(res._staleOnline ? res._staleOnline.key : null);
+            }
             // Stary wynik online z cache: pokazujemy od razu, a w tle cicho odświeżamy.
             if (res._staleOnline && window.MATM0_ONLINE) {
                 window.MATM0_ONLINE.fetchQuery(res._staleOnline, function() {
@@ -5451,6 +5492,10 @@
             if (calcExpr.value && _fxReady() && !_fxFresh() && _inputHasCurrency(calcExpr.value)) ensureFxRates();
             var hasResult = res.value !== null || res.text != null;
             var incHint = !hasResult && window.MATM0_FKEYS ? window.MATM0_FKEYS.incompleteHint(calcExpr.value) : null;
+            if (!incHint && !hasResult && window.MATM0_HINT && typeof window.MATM0_HINT.getIncompleteNlHint === 'function') {
+                var hasLiveChips = !!(STATE.settings && STATE.settings.standardLiveHint && window.MATM0_HINT.getLiveHints(calcExpr.value).length);
+                if (!hasLiveChips) incHint = window.MATM0_HINT.getIncompleteNlHint(calcExpr.value);
+            }
             _calcIncompleteHint = incHint || null;
             // [EN] Puste pole → „0”. Pole NIEPUSTE bez wyniku → „—”, nigdy „0”:
             // zero wygląda jak policzony wynik i użytkownik nie wie, że silnik nie zrozumiał.
@@ -5461,10 +5506,13 @@
             if (hasResult) _staleText = display; else if (!noParse) _staleText = '';
             // [EN] wzór w trakcie pisania (rysunek albo wolne x: x² − 5x…) nie ma wartości — wynik gaśnie zamiast „—”
             var blank = noParse && !stale && (!!_fxLatex || /(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/i.test(calcExpr.value));
+            var wasLoading = !!(calcResult && calcResult.classList.contains('is-loading'));
             if (calcResult) {
+                calcResult.classList.remove('is-loading');
                 calcResult.classList.toggle('is-noparse', noParse && !stale && !blank);
                 calcResult.classList.toggle('is-blank', blank);
             }
+            if (wasLoading) _wasCalcLoading = true;
             if (dispEl) dispEl.classList.toggle('is-stale', stale);
             _calcResultTargetDisplay = display;
             var fxMeta = _fxMetaForResult(res, calcExpr.value);
@@ -5478,8 +5526,9 @@
             if (hasResult) _tagSteps(res, calcExpr.value);
             if (!stale) renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
             fitCalcDisplay();
-            updateCalcLiveHint();
+            _wasCalcLoading = false;
             updateCalcEmptySuggest(res);
+            updateCalcLiveHint();
         }
         var CALC_STALE_MS = 700;
         var _staleText = '', _staleField = null, _staleTimer = 0, _staleExpired = false;
@@ -6488,6 +6537,7 @@
         var _flowBase = null; // [EN] wynik sprzed ostatniego toczenia (ponowny render po zawinięciu)
         var _flowLastReal = ''; // [EN] ostatni wynik inny niż „—”/„0” (baza toczenia po „—”)
         var _skipNextFlow = false; // [EN] wczytanie niezwiązanego wpisu (np. z Historii) — czysta podmiana bez toczenia
+        var _wasCalcLoading = false; // [EN] wyjście ze stanu .is-loading — bez ducha „Pobieram: …” nad nowym wynikiem
         function _calcResultSiblings() {
             // [EN] #calcExplainTip stoi już na stałe pod wynikiem po prawej (bez poziomego FLIP);
             //      w linii wyniku pływa tylko znak ≈ tuż przed liczbą.
@@ -6496,6 +6546,9 @@
             return arr;
         }
         function renderCalcResult(prev, next, beforeMutate) {
+            var isLoading = !!(calcResult && calcResult.classList.contains('is-loading'));
+            var fromLoading = _wasCalcLoading;
+            _wasCalcLoading = false;
             if (next === '') {
                 _skipNextFlow = false;
                 if (typeof beforeMutate === 'function') beforeMutate();
@@ -6504,11 +6557,11 @@
             }
             if (next === prev) return; // [EN] drugi fit — nie kasuj świeżych spanów animacji
             var sibs = _calcResultSiblings();
-            if (_skipNextFlow) {
+            if (_skipNextFlow || isLoading) {
                 _skipNextFlow = false;
                 _flowBase = null;
-                _flowLastReal = (next === '—' || next === '0') ? '' : next;
-                if (!_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false, fractions: true, beforeMutate: beforeMutate })) {
+                _flowLastReal = (isLoading || next === '—' || next === '0') ? '' : next;
+                if (isLoading || !_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false, fractions: true, beforeMutate: beforeMutate })) {
                     if (typeof beforeMutate === 'function') beforeMutate();
                     _setResultMarkup(calcResult, next);
                 }
@@ -6516,7 +6569,7 @@
             }
             // [EN] Komendy w trakcie pisania („dziś + 3 d…” → „—”): po powrocie wyniku toczymy od
             // ostatniego prawdziwego wyniku, a nie rysujemy wszystkiego od nowa.
-            if (prev === '—' && _flowLastReal) {
+            if (!fromLoading && prev === '—' && _flowLastReal) {
                 var base = _flowLastReal;
                 _flowLastReal = next;
                 if (base.replace(/\s/g, '') === next.replace(/\s/g, '') && !(_NF_BRIDGE && _NF_BRIDGE.parseFraction && _NF_BRIDGE.parseFraction(next))) { if (typeof beforeMutate === 'function') beforeMutate(); calcResult.textContent = ''; _appendAnimatedDigits(calcResult, next); return; }
@@ -6533,14 +6586,15 @@
             if (pFlow === nFlow && prevNL === nextNL) {
                 if (_flowBase !== null && _resultAnimActive()) return;
             } else {
-                // [EN] tekst → liczba (x₁ = 2, x₂ = 3 → 6): bęben nie ma z czego toczyć — liczba wchodzi, stary napis gaśnie jako duch
-                var fromText = !!(_NF_BRIDGE && window.MATM0_TEXTFLOW && !isFirstBare && pFlow && pFlow !== '0' &&
+                // [EN] tekst → liczba (x₁ = 2, x₂ = 3 → 6): bęben nie ma z czego toczyć — liczba wchodzi, stary napis gaśnie jako duch.
+                //      Po stanie ładowania („Pobieram: …”) NIE tworzymy ducha, żeby napis ładowania nigdy nie nakładał się na wynik.
+                var fromText = !!(_NF_BRIDGE && window.MATM0_TEXTFLOW && !fromLoading && !isFirstBare && pFlow && pFlow !== '0' &&
                     !calcResult.querySelector('number-flow') && !_NF_BRIDGE.parseData(prev));
                 var leaveOld = fromText ? window.MATM0_TEXTFLOW.leave(calcResult) : null;
-                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, enterFirst: isFirstBare || fromText, prevText: prev, siblings: sibs, fractions: true, beforeMutate: beforeMutate }) : 0;
+                var nfDur = _NF_BRIDGE ? _NF_BRIDGE.sync(calcResult, next, { animate: !isFirstBare, enterFirst: isFirstBare || fromText || fromLoading, prevText: fromLoading ? '' : prev, siblings: sibs, fractions: true, beforeMutate: beforeMutate }) : 0;
                 if (nfDur && leaveOld) leaveOld(nfDur);
                 if (nfDur) {
-                    _flowBase = isFirstBare ? null : prev;
+                    _flowBase = (isFirstBare || fromLoading) ? null : prev;
                     if (!isFirstBare) _markResultAnim(nfDur + 60);
                     return;
                 }
@@ -6548,6 +6602,16 @@
                 //      (dla dat, tekstów, „—” — czysta podmiana + płynny przesuw „≈”, bez błędów zmniejszania fontu).
                 var savedSibs = _NF_BRIDGE ? _NF_BRIDGE.captureSiblings(sibs) : null;
                 _flowBase = null;
+                if (fromLoading) {
+                    if (typeof beforeMutate === 'function') beforeMutate();
+                    _setResultMarkup(calcResult, next);
+                    var reducedM = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    if (!reducedM && typeof calcResult.animate === 'function') {
+                        calcResult.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+                    }
+                    if (savedSibs) _NF_BRIDGE.animateSiblings(savedSibs, calcResult);
+                    return;
+                }
                 if (!nextNL && !prevNL) {
                     var TF = window.MATM0_TEXTFLOW;
                     if (TF && next.length <= 60) { // [EN] jak NumberFlow dla liter: wspólne części dojeżdżają, reszta gaśnie/wchodzi

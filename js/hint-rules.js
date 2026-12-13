@@ -5,8 +5,8 @@
 (function () {
     'use strict';
 
-    function norm(s) { // [EN] lowercase + strip diacritics for fuzzy match
-        return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    function norm(s) { // [EN] lowercase + strip diacritics (incl. ł) for fuzzy & rule match
+        return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
     }
 
     function lastToken(raw) {
@@ -23,8 +23,146 @@
             || /\bod\s+\d{1,2}:\d{2}\s+do\s+\d{1,2}:\d{2}/.test(n);
     }
 
+    // Pogoda ma własne reguły odpalane PRZED hasCompleteTransform — dzięki temu
+    // „pogoda na jutro” (mimo „na”) i „weather in Paris” (mimo „in”) dostają chipy.
+    var WEATHER_DOMAIN_RE = /(?:^|\s)(?:pogoda|pogode|prognoza|prognoze|temperatura|temperature|odczuwaln[ae]|weather|forecast|feels\s+like)(?=$|\s|[?.!,])|^(?:(?:jaka(?:\s+(?:jest|bedzie))?|ile\s+wynosi|sprawdz|pokaz)\s+)?temp(?=$|\s|[?.!,])/;
+    var WEATHER_HAS_UNIT_RE = /(?:^|\s)(?:(?:na|w|do|in|to)\s+°?(?:c|f|celsjus[a-z]*|fahrenheit[a-z]*)|°[cf])(?=$|\s|[?.!,])/;
+    var WEATHER_HAS_MOD_RE = /(?:^|\s)(?:jutro|pojutrze|tomorrow|day\s+after\s+tomorrow|dzis|dzisiaj|today|teraz|now|odczuwaln[ae]|feels\s+like|(?:za|in)\s+\d{1,2}\s*(?:h|godz[a-z]*|hours?|dni|dzien|dnia|days?)|poniedzialek|wtorek|srode|sroda|czwartek|piatek|sobote|sobota|niedziele|niedziela|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?=$|\s|[?.!,])/;
+    var WEATHER_CITY_STOP_RE = /^(?:na|za|w|we|in|do|od|dla|for|o|to|on|at|po|z|ze)$/;
+    var WEATHER_PL_TIME_RE = '(?:(?:na\\s+)?(?:jutro|pojutrze|dzis|dzisiaj)|za\\s+\\d{1,2}\\s*(?:h|godz[a-z]*|dni|dzien|dnia)|(?:(?:w|we|na)\\s+)?(?:poniedzialek|wtorek|srode|sroda|czwartek|piatek|sobote|sobota|niedziele|niedziela)|odczuwaln[ae])';
+    var WEATHER_EN_TIME_RE = '(?:tomorrow|day\\s+after\\s+tomorrow|today|in\\s+\\d{1,2}\\s*(?:h|hours?|days?)|(?:on\\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|feels\\s+like)';
+    var WEATHER_PL_TIME_PREFIX_RE = new RegExp('^(?:(?:jaka(?:\\s+(?:jest|bedzie))?|sprawdz|pokaz)\\s+)?(?:pogoda|pogode|prognoza|prognoze)\\s+' + WEATHER_PL_TIME_RE + '(?:\\s+(?:w|we|dla))?$');
+    var WEATHER_EN_TIME_PREFIX_RE = new RegExp("^(?:(?:what(?:'s|\\s+is)|whats)\\s+)?(?:weather|forecast)\\s+" + WEATHER_EN_TIME_RE + '(?:\\s+(?:in|for))?$');
+    var INCOMPLETE_WEATHER_TIME_RE = new RegExp("^(?:(?:jaka(?:\\s+(?:jest|bedzie))?|sprawdz|pokaz|what(?:'s|\\s+is)|whats)\\s+)?(?:pogoda|pogode|prognoza|prognoze|temperatura|temperature|temp|weather|forecast)\\s+(?:" + WEATHER_PL_TIME_RE + '|' + WEATHER_EN_TIME_RE + ')(?:\\s+(?:w|we|in|dla|for))?$');
+
+    var WEATHER_RULES = [
+        {
+            test: function (n) { return /^(?:(?:jaka(?:\s+(?:jest|bedzie))?|sprawdz|pokaz)\s+)?(?:pogoda|pogode|prognoza|prognoze)(?:\s+(?:w|we))?$/.test(n); },
+            chips: function (n) {
+                if (/\s(?:w|we)$/.test(n)) return [chip('Wrocław', ' Wrocław'), chip('Warszawa', ' Warszawa'), chip('Kraków', ' Kraków')];
+                return [chip('Wrocław', ' Wrocław'), chip('Warszawa', ' Warszawa'), chip('jutro', ' jutro'), chip('za 4 h', ' za 4 h')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:(?:jaka(?:\s+(?:jest|bedzie))?|sprawdz|pokaz)\s+)?(?:pogoda|pogode|prognoza|prognoze)\s+na$/.test(n); },
+            chips: function () {
+                return [chip('jutro', ' jutro'), chip('pojutrze', ' pojutrze')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:(?:what(?:'s|\s+is)|whats)\s+)?(?:weather|forecast)(?:\s+in)?$/.test(n); },
+            chips: function (n) {
+                if (/\sin$/.test(n)) return [chip('Paris', ' Paris'), chip('London', ' London')];
+                return [chip('Paris', ' Paris'), chip('London', ' London'), chip('tomorrow', ' tomorrow'), chip('in 4 h', ' in 4 h')];
+            }
+        },
+        {
+            test: function (n) {
+                return WEATHER_PL_TIME_PREFIX_RE.test(n)
+                    || /^(?:na\s+)?(?:jutro|pojutrze)\s+(?:pogoda|pogode|prognoza|prognoze)(?:\s+(?:w|we|dla))?$/.test(n);
+            },
+            chips: function () {
+                return [chip('Wrocław', ' Wrocław'), chip('Warszawa', ' Warszawa'), chip('Kraków', ' Kraków')];
+            }
+        },
+        {
+            test: function (n) {
+                return WEATHER_EN_TIME_PREFIX_RE.test(n)
+                    || /^(?:tomorrow|day\s+after\s+tomorrow)\s+(?:weather|forecast)(?:\s+(?:in|for))?$/.test(n);
+            },
+            chips: function () {
+                return [chip('Paris', ' Paris'), chip('London', ' London')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:(?:jaka(?:\s+(?:jest|bedzie))?|ile\s+wynosi|sprawdz|pokaz)\s+)?(?:temperatura|temp|odczuwaln[ae])(?:\s+(?:w|we))?$/.test(n); },
+            chips: function () {
+                return [chip('Wrocław', ' Wrocław'), chip('Warszawa', ' Warszawa'), chip('Paryż', ' Paryż')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:(?:what(?:'s|\s+is)|whats)\s+)?(?:temperature|feels\s+like)(?:\s+in)?$/.test(n); },
+            chips: function () {
+                return [chip('Paris', ' Paris'), chip('London', ' London')];
+            }
+        },
+        {
+            // PL: pogoda/temperatura + miasto (bez modyfikatora czasu, odczuwalnej ani jednostki)
+            test: function (n) {
+                if (WEATHER_HAS_UNIT_RE.test(n) || WEATHER_HAS_MOD_RE.test(n)) return false;
+                var m = n.match(/^(?:(?:jaka(?:\s+(?:jest|bedzie))?|ile\s+wynosi|sprawdz|pokaz)\s+)?(?:pogoda|pogode|prognoza|prognoze|temperatura|temp)\s+(?:(?:w|we|dla)\s+)?(.+)$/);
+                if (!m) return false;
+                var city = m[1].replace(/[?.!,]+$/, '').trim();
+                return city.length >= 2 && !/\d/.test(city) && !WEATHER_CITY_STOP_RE.test(city) && !/\s+(?:na|za|w|we|in|do|to)$/.test(city);
+            },
+            chips: function () {
+                return [chip('jutro', ' jutro'), chip('pojutrze', ' pojutrze'), chip('za 4 h', ' za 4 h'), chip('odczuwalna', ' odczuwalna')];
+            }
+        },
+        {
+            // EN: weather/forecast/temperature + city (no modifier or target temp unit yet)
+            test: function (n) {
+                if (WEATHER_HAS_UNIT_RE.test(n) || WEATHER_HAS_MOD_RE.test(n)) return false;
+                var m = n.match(/^(?:(?:what(?:'s|\s+is)|whats)\s+)?(?:weather|forecast|temperature)\s+(?:(?:in|for)\s+)?(.+)$/);
+                if (!m) return false;
+                var city = m[1].replace(/[?.!,]+$/, '').trim();
+                return city.length >= 2 && !/\d/.test(city) && !WEATHER_CITY_STOP_RE.test(city) && !/\s+(?:in|to|for|on|at)$/.test(city);
+            },
+            chips: function () {
+                return [chip('tomorrow', ' tomorrow'), chip('in 4 h', ' in 4 h'), chip('feels like', ' feels like')];
+            }
+        }
+    ];
+
+    function weatherLiveHints(n) {
+        if (!WEATHER_DOMAIN_RE.test(n)) return null;
+        if (WEATHER_HAS_UNIT_RE.test(n)) return [];
+        for (var i = 0; i < WEATHER_RULES.length; i++) {
+            if (WEATHER_RULES[i].test(n)) return WEATHER_RULES[i].chips(n) || [];
+        }
+        return [];
+    }
+
     // Kontekstowe podpowiedzi (T4-17) — chipy doklejają fragment do bieżącego wyrażenia.
     var LIVE_RULES = [
+        {
+            test: function (n) { return /^(?:czas\s+dojazdu|dojazd|trasa|odleglosc|dystans)(?:\s+z)?$/.test(n); },
+            chips: function (_raw, n) {
+                if (/\sz$/.test(n)) return [chip('Gdańska do Krakowa', ' Gdańska do Krakowa'), chip('Warszawy do Berlina', ' Warszawy do Berlina')];
+                return [chip('z Gdańska do Krakowa', ' z Gdańska do Krakowa'), chip('z Warszawy do Berlina', ' z Warszawy do Berlina')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:travel\s+time|distance)(?:\s+from)?$/.test(n); },
+            chips: function (_raw, n) {
+                if (/\sfrom$/.test(n)) return [chip('Paris to Lyon', ' Paris to Lyon')];
+                return [chip('from Paris to Lyon', ' from Paris to Lyon')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:akcje|kurs\s+akcji|cena\s+akcji|gielda|notowania|stock|etf)$/.test(n); },
+            chips: function () {
+                return [chip('AAPL', ' AAPL'), chip('CDR.WA', ' CDR.WA'), chip('NVDA', ' NVDA')];
+            }
+        },
+        {
+            test: function (n) { return /^kurs$/.test(n); },
+            chips: function () {
+                return [chip('BTC', ' BTC'), chip('ETH', ' ETH'), chip('akcji AAPL', ' akcji AAPL')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:czas|teraz|ktora\s+godzina|jaka\s+godzina)\s+(?:w|we)$/.test(n); },
+            chips: function () {
+                return [chip('Tokio', ' Tokio'), chip('Londyn', ' Londyn'), chip('Nowy Jork', ' Nowy Jork')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:time|now)\s+in$/.test(n); },
+            chips: function () {
+                return [chip('Tokyo', ' Tokyo'), chip('London', ' London')];
+            }
+        },
         {
             test: function (n) { return /\bdzis\b$/.test(n) || n === 'today' || /\btoday$/.test(n); },
             chips: function () {
@@ -139,8 +277,9 @@
         '2 kW * 3 h 30 min', '10 kWh na MJ', '1000 J / 2 s', '115 min po 11:00',
         '2026-12-25 - 2026-12-04', '1234 as % on 123 to 4 dp',
         'tomato as hex', '#12F999 na oklch', 'kontrast #fff #2563eb', 'mix 30% red blue',
-        'przyciemnij #12F999 o 20%', 'pogoda w Paryżu', 'czas dojazdu z Gdańska do Krakowa autem',
-        'odległość z Warszawy do Berlina', '$AAPL', '1 BTC na PLN',
+        'przyciemnij #12F999 o 20%', 'pogoda w Paryżu', 'pogoda wrocław jutro', 'pogoda pojutrze w Krakowie',
+        'czas dojazdu z Gdańska do Krakowa autem', 'odległość z Warszawy do Berlina',
+        '$AAPL', 'akcje AAPL w zł', '1 BTC na PLN', 'przelicz 2 kg na lb',
         // granice krok po kroku (js/math-limits.js)
         'granica (x^2-6x+8)/(3x^2-10x-8) przy x → 4', 'lim n→∞ (n/(n+3))^(2n)', 'lim x→-∞ x/sqrt(3x^2+5)',
         'lim x→0+ 1/x', 'granica sin(3x)/x przy x → 0', 'uprość √8',
@@ -214,17 +353,57 @@
         ];
     }
 
+    function _adaptChipSpacing(chips, hasTrailSpace) {
+        if (!hasTrailSpace || !chips || !chips.length) return chips;
+        return chips.map(function (c) {
+            if (!c || c.insert == null || !/^\s/.test(c.insert)) return c;
+            var copy = { label: c.label, insert: c.insert.replace(/^\s+/, '') };
+            if (c.title) copy.title = c.title;
+            return copy;
+        });
+    }
+
     function getLiveHints(expr) {
-        var raw = String(expr || '').trim();
+        var orig = String(expr || '');
+        var raw = orig.trim();
         if (!raw) return [];
+        var hasTrailSpace = /\s$/.test(orig);
         var n = norm(raw).replace(/\s+/g, ' ');
         var sw = meaningSwitch(n) || divByZero(n);
         if (sw) return sw;
+        var wh = weatherLiveHints(n);
+        if (wh !== null) return _adaptChipSpacing(wh, hasTrailSpace);
         if (hasCompleteTransform(n)) return [];
         for (var i = 0; i < LIVE_RULES.length; i++) {
-            if (LIVE_RULES[i].test(n, raw)) return LIVE_RULES[i].chips(raw) || [];
+            if (LIVE_RULES[i].test(n, raw)) return _adaptChipSpacing(LIVE_RULES[i].chips(raw, n) || [], hasTrailSpace);
         }
         return isFunctionOfX(raw) ? functionChips(raw) : [];
+    }
+
+    // Łagodna podpowiedź dla niedokończonych prefiksów NL (gdy żywe chipy są wyłączone
+    // lub prefiks nie ma własnych chipów, np. „przelicz”/„zamień”). Null dla reszty.
+    function getIncompleteNlHint(expr) {
+        var raw = String(expr || '').trim();
+        if (!raw) return null;
+        var n = norm(raw).replace(/\s+/g, ' ');
+        if (/^(?:(?:jaka(?:\s+(?:jest|bedzie))?|ile\s+wynosi|sprawdz|pokaz|what(?:'s|\s+is)|whats)\s+)?(?:pogoda|pogode|prognoza|prognoze|temperatura|temperature|temp|odczuwaln[ae]|weather|forecast|feels\s+like)(?:\s+(?:na|w|we|in|dla|for))?$/.test(n)
+            || INCOMPLETE_WEATHER_TIME_RE.test(n)
+            || /^(?:na\s+)?(?:jutro|pojutrze|tomorrow|day\s+after\s+tomorrow)\s+(?:pogoda|pogode|prognoza|prognoze|weather|forecast)(?:\s+(?:w|we|in|dla|for))?$/.test(n)) {
+            return 'Wpisz miasto';
+        }
+        if (/^(?:(?:czas\s+(?:dojazdu|podrozy)|dojazd|trasa|odleglosc|dystans|travel\s+time|distance)(?:\s+(?:autem|samochodem|rowerem|na\s+rowerze|pieszo|piechota|by\s+car|driving|car|by\s+bike|cycling|bike|walking|on\s+foot))?(?:\s+(?:z|od|miedzy|pomiedzy|from|between))?|(?:autem|samochodem|rowerem|pieszo)\s+(?:czas\s+dojazdu|dojazd|trasa)(?:\s+z)?)$/.test(n)) {
+            return 'Wpisz trasę: z A do B';
+        }
+        if (/^(?:akcje|akcja|kurs\s+akcji|cena\s+akcji|gielda|notowania|stock|etf|kurs)$/.test(n)) {
+            return 'Wpisz spółkę lub ticker';
+        }
+        if (/^(?:(?:czas|teraz|ktora\s+godzina|jaka\s+godzina)\s+(?:w|we)|(?:time|now)\s+in)$/.test(n)) {
+            return 'Wpisz miasto';
+        }
+        if (/^(?:przelicz|zamien|konwertuj|convert)$/.test(n)) {
+            return 'Wpisz wartość i jednostkę, np. 2 kg na lb';
+        }
+        return null;
     }
 
     function levenshtein(a, b) {
@@ -357,6 +536,7 @@
     var API = {
         START_CATEGORIES: START_CATEGORIES,
         getLiveHints: getLiveHints,
+        getIncompleteNlHint: getIncompleteNlHint,
         isFunctionOfX: isFunctionOfX,
         fuzzySuggest: fuzzySuggest,
         matchIntent: matchIntent,

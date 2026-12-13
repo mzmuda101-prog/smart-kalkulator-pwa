@@ -84,5 +84,93 @@ ok('500 N / 2 m^2 nie proponuje długości (+ 300 m / na ft)', H.getLiveHints('5
 ok('gołe 14:30 dalej proponuje + 3h', H.getLiveHints('14:30').some(c => /\+\s*3h/.test(c.label)));
 ok('gołe 5 km dalej proponuje na ft', H.getLiveHints('5 km').some(c => /na ft/.test(c.label)));
 
+// --- Naturalny język: chipy prefiksów online + modyfikatory pogody + getIncompleteNlHint ---
+function labelsOf(expr) { return H.getLiveHints(expr).map(c => c.label); }
+{
+    const p = labelsOf('pogoda');
+    ok('pogoda → chipy Wrocław, Warszawa, jutro, za 4 h',
+        ['Wrocław', 'Warszawa', 'jutro', 'za 4 h'].every(l => p.includes(l)));
+    const pwPrep = labelsOf('pogoda w');
+    ok('pogoda w → tylko miasta (bez „pogoda w jutro”)',
+        ['Wrocław', 'Warszawa', 'Kraków'].every(l => pwPrep.includes(l)) && !pwPrep.includes('jutro'));
+    const wiPrep = labelsOf('weather in');
+    ok('weather in → tylko miasta (bez „weather in in 4 h”)',
+        ['Paris', 'London'].every(l => wiPrep.includes(l)) && !wiPrep.includes('in 4 h'));
+    const pnj = labelsOf('pogoda na jutro');
+    ok('pogoda na jutro (mimo „na”) → chipy miast (Wrocław, Warszawa, Kraków)',
+        ['Wrocław', 'Warszawa', 'Kraków'].every(l => pnj.includes(l)));
+    const wen = labelsOf('weather in Paris');
+    ok('weather in Paris (mimo „in”) → angielskie modyfikatory (tomorrow, in 4 h, feels like)',
+        ['tomorrow', 'in 4 h', 'feels like'].every(l => wen.includes(l)));
+    const pw = labelsOf('pogoda wrocław');
+    ok('pogoda wrocław → polskie modyfikatory (jutro, pojutrze, za 4 h, odczuwalna)',
+        ['jutro', 'pojutrze', 'za 4 h', 'odczuwalna'].every(l => pw.includes(l)));
+
+    // Kompletne zapytania pogodowe (z modyfikatorem czasu, odczuwalną albo jednostką) → brak chipów
+    for (const done of [
+        'pogoda wrocław jutro',
+        'pogoda wrocław pojutrze',
+        'pogoda wrocław za 4 h',
+        'pogoda wrocław za 2 dni',
+        'pogoda wrocław w piątek',
+        'pogoda wrocław odczuwalna',
+        'pogoda wrocław dziś',
+        'pogoda wrocław °F',
+        'temperatura w Paryżu na F',
+        'weather in Paris tomorrow',
+        'weather in Paris in 4 h',
+        'weather in Paris feels like',
+        'weather in Paris in F',
+    ]) {
+        ok('kompletna pogoda bez chipów: ' + done, H.getLiveHints(done).length === 0);
+    }
+
+    // Odstępy chip.insert: brak podwójnej spacji po spacji końcowej i brak sklejania słów bez spacji
+    const cNoSp = H.getLiveHints('pogoda')[0];
+    const cWithSp = H.getLiveHints('pogoda ')[0];
+    ok('chip bez spacji końcowej nie skleja słów', cNoSp && ('pogoda' + cNoSp.insert) === 'pogoda Wrocław');
+    ok('chip ze spacją końcową nie dubluje spacji', cWithSp && ('pogoda ' + cWithSp.insert) === 'pogoda Wrocław');
+    const cmNoSp = H.getLiveHints('pogoda wrocław')[0];
+    const cmWithSp = H.getLiveHints('pogoda wrocław ')[0];
+    ok('chip modyfikatora bez spacji nie skleja', cmNoSp && ('pogoda wrocław' + cmNoSp.insert) === 'pogoda wrocław jutro');
+    ok('chip modyfikatora ze spacją nie dubluje spacji', cmWithSp && ('pogoda wrocław ' + cmWithSp.insert) === 'pogoda wrocław jutro');
+
+    // Prefiksy online: dojazd/odległość, akcje, kurs, czas w / time in
+    const r1 = H.getLiveHints('czas dojazdu');
+    ok('czas dojazdu → chipy trasy', r1.some(c => /Gdańska do Krakowa/.test(c.label)));
+    const r2 = H.getLiveHints('odległość');
+    ok('odległość → chipy trasy', r2.some(c => /Warszawy do Berlina/.test(c.label)));
+    const rZ = H.getLiveHints('dojazd z')[0];
+    ok('dojazd z → nie dubluje „z”', rZ && ('dojazd z' + rZ.insert) === 'dojazd z Gdańska do Krakowa');
+    const ak = labelsOf('akcje');
+    ok('akcje → AAPL / CDR.WA / NVDA', ['AAPL', 'CDR.WA', 'NVDA'].every(l => ak.includes(l)));
+    const ku = labelsOf('kurs');
+    ok('kurs → BTC / ETH', ['BTC', 'ETH'].every(l => ku.includes(l)));
+    const cw = labelsOf('czas w');
+    ok('czas w → Tokio / Londyn', ['Tokio', 'Londyn'].every(l => cw.includes(l)));
+    const ti = labelsOf('time in');
+    ok('time in → Tokyo / London', ['Tokyo', 'London'].every(l => ti.includes(l)));
+
+    // getIncompleteNlHint — łagodne wskazówki dla niedokończonych prefiksów NL
+    ok('getIncompleteNlHint jest funkcją', typeof H.getIncompleteNlHint === 'function');
+    if (typeof H.getIncompleteNlHint === 'function') {
+        ok('incomplete: pogoda → Wpisz miasto', H.getIncompleteNlHint('pogoda') === 'Wpisz miasto');
+        ok('incomplete: pogoda jutro → Wpisz miasto', H.getIncompleteNlHint('pogoda jutro') === 'Wpisz miasto');
+        ok('incomplete: pogoda w → Wpisz miasto', H.getIncompleteNlHint('pogoda w') === 'Wpisz miasto');
+        ok('incomplete: czas dojazdu → Wpisz trasę: z A do B', H.getIncompleteNlHint('czas dojazdu') === 'Wpisz trasę: z A do B');
+        ok('incomplete: odległość → Wpisz trasę: z A do B', H.getIncompleteNlHint('odległość') === 'Wpisz trasę: z A do B');
+        ok('incomplete: akcje → Wpisz spółkę lub ticker', H.getIncompleteNlHint('akcje') === 'Wpisz spółkę lub ticker');
+        ok('incomplete: czas w → Wpisz miasto', H.getIncompleteNlHint('czas w') === 'Wpisz miasto');
+        ok('incomplete: przelicz zawiera „jednostkę”', /jednostkę/.test(H.getIncompleteNlHint('przelicz') || ''));
+        ok('incomplete: pogoda wrocław → null', H.getIncompleteNlHint('pogoda wrocław') === null);
+        ok('incomplete: abcdef → null', H.getIncompleteNlHint('abcdef') === null);
+    }
+
+    // Nowe wzorcowe komendy w KNOWN_COMMANDS
+    for (const cmd of ['pogoda wrocław jutro', 'pogoda pojutrze w Krakowie', 'przelicz 2 kg na lb', 'akcje AAPL w zł']) {
+        ok('KNOWN_COMMANDS zawiera: ' + cmd, H.KNOWN_COMMANDS.includes(cmd));
+    }
+}
+
 console.log('  ' + (fail ? '✗' : '✓') + ' hint-rules: ' + pass + '/' + (pass + fail) + ' PASS');
 process.exit(fail ? 1 : 0);
