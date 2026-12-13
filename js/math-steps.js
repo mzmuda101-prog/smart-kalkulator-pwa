@@ -4400,7 +4400,7 @@
         if (TAIL.test(s)) return { mode: 'auto', src: s.replace(TAIL, '').trim() };
         if ((m = /^czy\s+(\d+)\s+(?:jest\s+)?(?:liczba\s+)?pierwsza\s*\??$|^czy\s+(?:liczba\s+)?pierwsza\s+(\d+)\s*\??$/.exec(s))) return { mode: 'prime', src: m[1] || m[2] };
         // [EN] x² + 1 dla x = 3; same litery jako zmienne — słowo (pochodna, lim…) to nie nasze
-        if ((m = /^(.+?)\s+(?:dla|gdy|przy)\s+([a-z])\s*=\s*([^=;]+)$/.exec(s)) && !/[a-z]{2,}/.test(m[1].replace(/\b(?:arcsin|arccos|arctg|sqrt|abs|sin|cos|ctg|tg|ln|log)\(/g, '('))) {
+        if ((m = /^(.+?)\s+(?:dla|gdy|przy)\s+([a-z])\s*=\s*([^=;]+)$/.exec(s)) && !/[a-z]{2,}/.test(m[1].replace(/(?:^|[^a-z])([xyzntkab]?)(?:arcsin|arccos|arctg|arcctg|sqrt|cbrt|abs|sin|cos|ctg|tg|ln|log)\(/g, '$1('))) {
             return { mode: 'value', src: m[1].trim(), v: m[2], point: m[3].trim() };
         }
         return null;

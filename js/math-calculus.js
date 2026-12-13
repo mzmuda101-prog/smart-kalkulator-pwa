@@ -934,7 +934,8 @@
 
     // ── Polecenia ────────────────────────────────────────────
     // [EN] słowo spoza nazw funkcji („cząstkowa”, „druga” przed v1.08.05) to nie iloczyn liter — inaczej wychodził wynik z bzdurą (2a²ckostwxyz)
-    var KNOWN_WORDS = new RegExp('^(?:' + FNS.alt + '|sqrt|abs|pi|dx|dt|du|dy)$');
+    //      zmienna sklejona z funkcją (xsin, nsqrt, xabs) jest legalnym iloczynem zmiennej i funkcji
+    var KNOWN_WORDS = new RegExp('^(?:[xyzntkab]?(?:' + FNS.alt + '|sqrt|cbrt|abs)|pi|dx|dt|du|dy)$');
     function strayWord(src) {
         return (String(src).match(/[a-z]{3,}/g) || []).some(function (w) { return !KNOWN_WORDS.test(w); });
     }

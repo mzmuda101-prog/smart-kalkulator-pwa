@@ -13,7 +13,7 @@
     // tg, ctg, arctg — zapis polskiej szkoły (nie tan, cot, arctan)
     // [EN] D2: każda funkcja z rejestru (js/math-fns.js) — znane komendy LaTeX-a, reszta szkolną nazwą (arcctg, cosec);
     //      wcześniej lista ręczna bez arcctg/sec/cosec i krok „arctg(x) + arcctg(x)” zostawał tekstem
-    const FNS = g.MATM0_FNS || (typeof require === 'function' ? require('./math-fns.js') : { list: [] });
+    const FNS = g.MATM0_FNS || (typeof module !== 'undefined' && module.exports ? require('./math-fns.js') : { list: [] });
     /** @type {Record<string, string>} */
     const FN = { sin: '\\sin', cos: '\\cos', ln: '\\ln', log: '\\log', exp: '\\exp', asin: '\\arcsin', acos: '\\arccos', sinh: '\\sinh', cosh: '\\cosh', sec: '\\sec' };
     FNS.list.forEach((/** @type {any} */ F) => { if (!FN[F.id]) FN[F.id] = '\\operatorname{' + F.show + '}'; });
@@ -81,11 +81,31 @@
         if (!AT || !(GROUP[/** @type {'div'} */ (n.k)] || (!skipPp && n.pp))) return s;
         const r = span(n, skipPp);
         if (!r) return s;
-        // potęga/ułamek/indeks bez nawiasu wokół wykładnika/mianownika/indeksu (n^3, 1/2, a_n): koniec kontenera == koniec dziecka →
+        // potęga/ułamek/indeks bez nawiasu wokół wykładnika/mianownika/indeksu (n^3, 1/2, a_n, (1)/(x^2)): koniec kontenera == koniec dziecka →
         // oznacz exit=1, żeby kursor miał oba przystanki: mały w środku i wysoki za całym klockiem
-        const er = (n.k === 'pow' || n.k === 'div' || n.k === 'idx') && !n.pp && !(n.b && n.b.pp) ? span(n.b) : null;
+        const er = (n.k === 'pow' || n.k === 'div' || n.k === 'idx') && (skipPp || !n.pp) && !(n.b && n.b.pp) ? span(n.b) : null;
         const exit = er && er[1] === r[1] ? ',exit=1' : '';
         return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + exit + '}{' + s + '}';
+    }
+    /** Wnętrze gałęzi (kontenera) dla podświetlenia aktywnego klocka (styl MathField).
+     * @param {any} n @param {boolean} [fromFnArg] @returns {[number, number] | null} */
+    function branchIn(n, fromFnArg) {
+        if (!AT || !n) return null;
+        if (fromFnArg) {
+            if (n.pp && n.pp[1] - n.pp[0] >= 2) return [n.pp[0] + 1, n.pp[1] - 1];
+            return /** @type {[number, number] | null} */ (span(n));
+        }
+        if (n.paren && n.pps && n.pps.length) {
+            const pr = n.pps[n.pps.length - 1];
+            if (pr && pr[1] - pr[0] >= 2) return [pr[0] + 1, pr[1] - 1];
+        }
+        return /** @type {[number, number] | null} */ (span(n));
+    }
+    /** Owijka aktywnego kontenera (data-scope) wokół gałęzi z liśćmi data-at.
+     * @param {string} kind @param {[number, number] | number[] | null} r @param {string} s */
+    function scopeWrap(kind, r, s) {
+        if (!AT || !r || r[1] < r[0] || s.indexOf('at=') < 0) return s;
+        return '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + ',scope=' + kind + '}{' + s + '}';
     }
     /**
      * Otacza węzeł nawiasami i zakresami data-at: w krokach tylko wymuszone siłą wiązania (minParen),
@@ -97,6 +117,12 @@
         const count = KEEP_PAREN ? Math.max(minParen, total - peel) : minParen;
         if (!count) {
             if (peel && !keepOuterGroup) return GROUP[/** @type {'div'} */ (n.k)] ? mark(n, group(n, s, true)) : mark(n, s);
+            // [EN] Gdy gałąź ułamka (np. mianownik (sqrt(...))) otacza własny klocek GROUP (sqrt/pow/abs/fn/div/idx),
+            //      zachowujemy OBA zakresy: wewnętrzny atom (sqrt: 5-19) i zewnętrzny nawias gałęzi (4-20) —
+            //      dzięki temu kursor ma osobny przystanek po wyjściu z √, nadal w mianowniku.
+            if (peel && keepOuterGroup && GROUP[/** @type {'div'} */ (n.k)] && n.pp) {
+                return mark(n, group(n, group(n, s, true)));
+            }
             return mark(n, group(n, s));
         }
         // [EN] kolor (mark) w środku nawiasu, nie na nim; węzeł-grupa (abs, div, sqrt…) zachowuje własny data-at wewnątrz nawiasów
@@ -105,7 +131,8 @@
         if (pps && pps.length >= count) {
             for (let i = 0; i < count; i++) {
                 const r = pps[i];
-                out = AT ? '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + big(out) + '}' : big(out);
+                const bodyIn = AT && r[1] - r[0] >= 2 ? scopeWrap('paren', [r[0] + 1, r[1] - 1], out) : out;
+                out = AT ? '\\htmlData{at=' + AT(r[0]) + '-' + AT(r[1]) + '}{' + big(bodyIn) + '}' : big(out);
             }
             return peel && keepOuterGroup ? group(n, out) : out;
         }
@@ -157,23 +184,26 @@
             // a : b — znak dzielenia jak w zeszycie (3/5 : 9/10 to dwa ułamki, nie piętrowy ułamek)
             // a/b · (c)/d — dwa ułamki obok siebie (mnożenie przez sprzężenie), nie piętrowy ((a/b) · c)/d; wartość ta sama
             case 'div': if (!n.colon && n.a.k === 'mul' && !n.a.paren && !n.a.implicit && n.a.b.paren && n.a.a.k === 'div' && !n.a.a.colon)
-                return tex(n.a.a, 3) + '\\cdot \\frac{' + peeled(n.a.b, true) + '}{' + peeled(n.b, true) + '}';
-                return n.colon ? tex(n.a, 3, tplFrac(n.a) ? 1 : 0) + '{:}' + tex(n.b, 3, tplFrac(n.b) ? 1 : 0) : '\\frac{' + peeled(n.a, true) + '}{' + peeled(n.b, true) + '}';
-            case 'sqrt': return '\\sqrt{' + peeled(n.a) + '}';
-            case 'abs': return '\\left|' + unwrapped(n.a) + '\\right|';
-            case 'idx': return tex(n.a, 6) + '_{' + (n.b.paren ? peeled(n.b) : node(n.b)) + '}';
+                return tex(n.a.a, 3) + '\\cdot \\frac{' + scopeWrap('numer', branchIn(n.a.b), peeled(n.a.b, true)) + '}{' + scopeWrap('denom', branchIn(n.b), peeled(n.b, true)) + '}';
+                return n.colon ? tex(n.a, 3, tplFrac(n.a) ? 1 : 0) + '{:}' + tex(n.b, 3, tplFrac(n.b) ? 1 : 0) : '\\frac{' + scopeWrap('numer', branchIn(n.a), peeled(n.a, true)) + '}{' + scopeWrap('denom', branchIn(n.b), peeled(n.b, true)) + '}';
+            case 'sqrt': return '\\sqrt{' + scopeWrap('rad', branchIn(n.a), peeled(n.a)) + '}';
+            case 'abs': {
+                const absIn = n.ps && n.ps[1] - n.ps[0] >= 2 && (!n.a.pp || n.ps[1] > n.a.pp[1]) ? [n.ps[0] + 1, n.ps[1] - 1] : branchIn(n.a, true);
+                return '\\left|' + scopeWrap('abs', absIn, unwrapped(n.a)) + '\\right|';
+            }
+            case 'idx': return tex(n.a, 6) + '_{' + scopeWrap('sub', branchIn(n.b), n.b.paren ? peeled(n.b) : node(n.b)) + '}';
             case 'fact': return (n.a.k === 'num' || n.a.k === 'var' ? node(n.a) : tex(n.a, 10)) + '!';
             case 'pow': {
                 const e = n.b;
                 // ∛u, ∜u (parser: u^(1/n)) — rysujemy jako pierwiastek, jak na kartce
                 if (e.k === 'num' && e.v.n === 1n && e.v.d > 1n && e.v.d <= 9n && !e.dec)
-                    return e.v.d === 2n ? '\\sqrt{' + peeled(n.a) + '}' : '\\sqrt[' + e.v.d + ']{' + peeled(n.a) + '}';
-                // (a)^(1/(n)) z klawisza ⁿ√□ — rysujemy jako pierwiastek n-tego stopnia
-                if (e.k === 'div' && e.a.k === 'num' && e.a.v.n === 1n && e.a.v.d === 1n && !e.a.dec && e.b.paren && (e.b.k === 'num' || e.b.k === 'var'))
-                    return '\\sqrt[' + peeled(e.b) + ']{' + peeled(n.a) + '}';
+                    return e.v.d === 2n ? '\\sqrt{' + scopeWrap('rad', branchIn(n.a), peeled(n.a)) + '}' : '\\sqrt[' + e.v.d + ']{' + scopeWrap('rad', branchIn(n.a), peeled(n.a)) + '}';
+                // (a)^(1/(n)) z klawisza ⁿ√□ — rysujemy jako pierwiastek n-tego stopnia; !e.a.paren odróżnia od 2^((1)/(2))
+                if (e.k === 'div' && e.a.k === 'num' && e.a.v.n === 1n && e.a.v.d === 1n && !e.a.dec && !e.a.paren && e.b.paren && (e.b.k === 'num' || e.b.k === 'var'))
+                    return '\\sqrt[' + scopeWrap('deg', branchIn(e.b), peeled(e.b)) + ']{' + scopeWrap('rad', branchIn(n.a), peeled(n.a)) + '}';
                 // sin²(x) — potęga przy nazwie; (sin(x))′ z jawnym nawiasem — potęga za nawiasem
                 const fnSup = n.a.k === 'fn' && !n.a.paren;
-                const expTex = e.paren ? peeled(e) : node(e);
+                const expTex = scopeWrap('sup', branchIn(e), e.paren ? peeled(e) : node(e));
                 const base = fnSup ? fnTex(n.a, '^{' + expTex + '}') : n.a.k === 'fn' ? tex(n.a, 10) : tex(n.a, 6);
                 return fnSup ? base : base + '^{' + expTex + '}';
             }
@@ -185,10 +215,12 @@
     /** sin x, sin²(x), log₂(8n+1) @param {any} n @param {string} sup */
     function fnTex(n, sup) {
         // [EN] podstawa logarytmu to liść z własnym zakresem w polu (koniec tokenu „log_35”), żeby kursor i stuknięcie trafiały w nią
-        const baseAt = n.ps ? { at: [n.ps[1] - String(n.base).length, n.ps[1]] } : {};
-        const name = n.f === 'logb' ? '\\log_{' + leaf(baseAt, n.base) + '}' : FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
+        const baseR = n.ps ? [n.ps[1] - String(n.base).length, n.ps[1]] : null;
+        const baseLeaf = AT && baseR ? '\\htmlData{at=' + AT(baseR[0]) + '-' + AT(baseR[1]) + ',scope=base}{' + n.base + '}' : String(n.base);
+        const name = n.f === 'logb' ? '\\log_{' + baseLeaf + '}' : FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
-        return name + sup + (simple && !a.paren ? ' ' + node(a) : big(unwrapped(a)));
+        const argIn = branchIn(a, true);
+        return name + sup + (simple && !a.paren ? ' ' + scopeWrap('arg', argIn, node(a)) : big(scopeWrap('arg', argIn, unwrapped(a))));
     }
 
     /** @param {any} t cel granicy z math-limits */
@@ -419,7 +451,7 @@
         //      albo słowo w trakcie pisania (5 m, 2 kg, k → kawa). Gdzie indziej (skaner) tylko przy kształcie: ułamek, potęga, √…
         if (!withAt && /^\s*[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.test(src)) return null;
         // Funkcje numeryczne nieznane parserowi symbolicznemu (math-steps) — nie rozbijaj na iloczyn liter (r·o·u·n·d); sinh/cosh/tgh zna z rejestru (D1)
-        if (/(?:^|[^a-zA-Z])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww)\s*\(/i.test(src)) return null;
+        if (/(?:^|[^a-zA-Z]|(?<![a-zA-Z])[xyzntkab])(?:round|floor|ceil|min|max|avg|sum|mediana|median|odchylenie|wariancja|nwd|nww)\s*\(/i.test(src)) return null;
         // Audyt #38: wieloliterowe jednostki fizyczne/waluty (np. 0,003 g/cm^3, 6 kg / 2 m^3) NIE idą w MathLive jako (0,003g/c)*m^3
         if (/(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|cup|cups|tbsp|tsp|floz|pint|pints|szklanka|szklanki|szklanek|łyżka|łyżki|łyżek|łyżeczka|łyżeczki|łyżeczek|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|dni|tyg|lat|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i.test(src)) return null; // [EN] przed „(” to funkcja (sec(x)), nie jednostka
         /** @type {string[]} */
@@ -470,6 +502,19 @@
             return runs.map((r) => r.word ? '\\text{' + s.slice(r.a, r.b) + '}' : mathTex(s.slice(r.a, r.b), at == null ? null : at + r.a)).join('\\ ');
         };
         const render = (/** @type {string} */ s, /** @type {number|null} */ at = null) => {
+            // Liczba mieszana: 1 2/3 lub □ □/□ (szablon z wariantu klawisza □/□)
+            const mixM = /^\s*(-?\s*)(\d+)\s+(\d+)\s*\/\s*(\d+)\s*$/.exec(s);
+            if (mixM) {
+                const wIdx = s.indexOf(mixM[2]), nIdx = s.indexOf(mixM[3], wIdx + mixM[2].length), dIdx = s.indexOf(mixM[4], nIdx + mixM[3].length);
+                const wT = body(mixM[2], at == null ? null : at + wIdx);
+                const nAt = at == null ? null : at + nIdx, dAt = at == null ? null : at + dIdx;
+                const nT = scopeWrap('numer', nAt == null ? null : [nAt, nAt + mixM[3].length], body(mixM[3], nAt));
+                const dT = scopeWrap('denom', dAt == null ? null : [dAt, dAt + mixM[4].length], body(mixM[4], dAt));
+                const fTex = AT && nAt != null && dAt != null
+                    ? '\\htmlData{at=' + AT(nAt) + '-' + AT(dAt + mixM[4].length) + ',exit=1}{\\frac{' + nT + '}{' + dT + '}}'
+                    : '\\frac{' + nT + '}{' + dT + '}';
+                return (mixM[1] && mixM[1].trim() ? '-' : '') + wT + fTex;
+            }
             // Kombinatoryka: C(n; k) / binom(n; k), V(n; k), P(n)
             const combM = /^\s*(?:(c|binom|v)\s*\(([^;]+);([^)]+)\)|(p)\s*\(([^)]+)\))\s*$/i.exec(s);
             if (combM) {
@@ -480,12 +525,16 @@
                         ? '\\htmlData{at=' + AT(s0) + '-' + AT(e0) + '}{' + t + '}' : t;
                 if (combM[4]) {
                     const aStr = combM[5], aAt = at == null ? null : at + s.indexOf('(') + 1;
-                    return wrap('P_{' + body(aStr, aAt) + '}');
+                    const aR = aAt == null ? null : [aAt + (aStr.length - aStr.trimStart().length), aAt + aStr.trimEnd().length];
+                    return wrap('P_{' + scopeWrap('arg', aR, body(aStr, aAt)) + '}');
                 }
                 const fn = combM[1].toLowerCase(), aStr = combM[2], bStr = combM[3];
                 const open = s.indexOf('('), semi = s.indexOf(';', open);
-                const aTex = body(aStr, at == null ? null : at + open + 1);
-                const bTex = body(bStr, at == null ? null : at + semi + 1);
+                const aAt = at == null ? null : at + open + 1, bAt = at == null ? null : at + semi + 1;
+                const aR = aAt == null ? null : [aAt + (aStr.length - aStr.trimStart().length), aAt + aStr.trimEnd().length];
+                const bR = bAt == null ? null : [bAt + (bStr.length - bStr.trimStart().length), bAt + bStr.trimEnd().length];
+                const aTex = scopeWrap('arg', aR, body(aStr, aAt));
+                const bTex = scopeWrap('arg', bR, body(bStr, bAt));
                 return wrap(fn === 'v' ? 'V_{' + aTex + '}^{' + bTex + '}' : '\\binom{' + aTex + '}{' + bTex + '}');
             }
             // Suma sigma: Σ(k=a..b) wyrażenie
@@ -496,7 +545,9 @@
                 const loAt = at == null ? null : at + eqI + 1 + (s.slice(eqI + 1, ddI).indexOf(lo));
                 const hiAt = at == null ? null : at + ddI + 2 + (s.slice(ddI + 2, cpI).indexOf(hi));
                 const exAt = at == null ? null : at + cpI + 1 + (s.slice(cpI + 1).indexOf(ex));
-                const headTex = '\\sum_{' + v + '=' + body(lo, loAt) + '}^{' + body(hi, hiAt) + '}';
+                const loTex = scopeWrap('lo', loAt == null ? null : [loAt, loAt + lo.length], body(lo, loAt));
+                const hiTex = scopeWrap('hi', hiAt == null ? null : [hiAt, hiAt + hi.length], body(hi, hiAt));
+                const headTex = '\\sum_{' + v + '=' + loTex + '}^{' + hiTex + '}';
                 const s0 = at == null ? null : at + (s.length - s.trimStart().length);
                 const head = AT && s0 != null && exAt != null && exAt > s0 && headTex.indexOf('\\htmlData{at=') >= 0
                     ? '\\htmlData{at=' + AT(s0) + '-' + AT(exAt) + '}{' + headTex + '}' : headTex;
@@ -515,20 +566,48 @@
             const c = D && D.detect(s);
             if (c && c.kind === 'd') {
                 // [EN] rząd, zmienna i punkt z detektora — wcześniej „pochodna druga” miała jedną kreskę, a „w x=3” znikało (audyt #67)
-                const dAst = parseAt(c.src, uniq(s, c.src, at));
-                const inner = c.order != null ? peeled(dAst) : node(dAst), two = c.order === 2;
+                const bIdx = s.indexOf(c.src);
+                const dBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, c.src, at);
+                const dAst = parseAt(c.src, dBase);
+                const inner = scopeWrap('body', dBase == null ? null : [dBase, dBase + c.src.length], c.order != null ? peeled(dAst) : node(dAst)), two = c.order === 2;
                 let dTex = c.v && c.v !== 'x'
                     ? (two ? '\\frac{d^{2}}{d' + c.v + '^{2}}' : '\\frac{d}{d' + c.v + '}') + '\\left(' + inner + '\\right)'
                     : '\\left(' + inner + '\\right)^{' + (two ? '\\prime\\prime' : '\\prime') + '}';
-                if (c.at != null) dTex = '\\left.' + dTex + '\\right|_{' + (c.v || 'x') + '=' + body(c.at, uniq(s, c.at, at)) + '}';
-                return dTex;
+                if (c.at != null) {
+                    const atIdx = s.lastIndexOf(c.at);
+                    const aBase = at != null && atIdx >= 0 ? at + atIdx : uniq(s, c.at, at);
+                    dTex = '\\left.' + dTex + '\\right|_{' + (c.v || 'x') + '=' + scopeWrap('arg', aBase == null ? null : [aBase, aBase + c.at.length], body(c.at, aBase)) + '}';
+                }
+                const s0 = at == null ? null : at + (s.length - s.trimStart().length);
+                const e0 = at == null ? null : at + s.trimEnd().length;
+                return AT && s0 != null && e0 != null && e0 > s0 && dTex.indexOf('at=') >= 0
+                    ? '\\htmlData{at=' + AT(s0) + '-' + AT(e0) + '}{' + dTex + '}' : dTex;
             }
             if (c && c.kind === 't') { // styczna f w x=a
                 return '\\text{styczna do }y=' + body(c.src, uniq(s, c.src, at)) + '\\ \\text{w}\\ x=' + body(c.at, uniq(s, c.at, at));
             }
             if (c && c.kind === 'i') {
-                const v = c.v || 'x', lim = c.from != null ? '_{' + body(c.from, uniq(s, c.from, at)) + '}^{' + body(c.to, uniq(s, c.to, at)) + '}' : '';
-                return '\\int' + lim + ' ' + whole(c.src, uniq(s, c.src, at)) + '\\,d' + v;
+                const v = c.v || 'x';
+                const bIdx = s.indexOf(c.src);
+                const bBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, c.src, at);
+                let lim = '';
+                if (c.from != null && c.to != null) {
+                    const odM = /\bod\s+/i.exec(s);
+                    const fIdx = odM ? s.indexOf(c.from, odM.index + odM[0].length) : s.indexOf(c.from);
+                    const doM = fIdx >= 0 ? /\bdo\s+/i.exec(s.slice(fIdx + c.from.length)) : null;
+                    const tIdx = doM ? s.indexOf(c.to, fIdx + c.from.length + doM.index + doM[0].length) : s.lastIndexOf(c.to);
+                    const fBase = at != null && fIdx >= 0 ? at + fIdx : uniq(s, c.from, at);
+                    const tBase = at != null && tIdx >= 0 ? at + tIdx : uniq(s, c.to, at);
+                    const fTex = scopeWrap('from', fBase == null ? null : [fBase, fBase + c.from.length], body(c.from, fBase));
+                    const tTex = scopeWrap('to', tBase == null ? null : [tBase, tBase + c.to.length], body(c.to, tBase));
+                    lim = '_{' + fTex + '}^{' + tTex + '}';
+                }
+                const bTex = scopeWrap('body', bBase == null ? null : [bBase, bBase + c.src.length], whole(c.src, bBase));
+                const iTex = '\\int' + lim + ' ' + bTex + '\\,d' + v;
+                const s0 = at == null ? null : at + (s.length - s.trimStart().length);
+                const e0 = at == null ? null : at + s.trimEnd().length;
+                return AT && s0 != null && e0 != null && e0 > s0 && iTex.indexOf('at=') >= 0
+                    ? '\\htmlData{at=' + AT(s0) + '-' + AT(e0) + '}{' + iTex + '}' : iTex;
             }
             // [EN] etap klamry: wiersze „…; …” (układ równań, funkcja z kilku wzorów, pusty wiersz □) = klamra { — przed słowami poleceń,
             //      bo „dla” w wierszu funkcji to nie polecenie „□ dla x=□”
@@ -666,7 +745,8 @@
         }
         const body = R.map((t, k) => {
             const m = PIECE.exec(t);
-            if (!m) return row(t, pos(k, 0));
+            const rSpan = at == null ? null : [at + rows[k].a + (t.length - t.trimStart().length), at + rows[k].a + t.trimEnd().length];
+            if (!m) return scopeWrap('row', rSpan, row(t, pos(k, 0)));
             const ci = t.length - t.trimEnd().length, cs = t.length - ci - m[3].length;
             const cond = /^(?:pozosta[lł]ych|innych)(?:\s+x)?$/i.test(m[3]) ? '\\text{' + m[3] + '}' : row(m[3], pos(k, cs));
             return row(m[1] + m[2], pos(k, 0)) + '&\\text{dla }' + cond;

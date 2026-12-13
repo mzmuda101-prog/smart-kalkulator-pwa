@@ -711,7 +711,7 @@
             min-height: 28px;
             text-align: right;
             width: 100%;
-            transition: opacity 0.15s;
+            /* [EN] bez transition: opacity — tekst i rysunek (.calc-formula) przełączają się w tej samej klatce bez 150 ms ducha */
             /* input/textarea reset */
             background: transparent;
             border: none;
@@ -1273,6 +1273,29 @@
         @keyframes calcCaretBlink { 50% { opacity: 0; } }
         /* [EN] wydanie 2: kursor w rysunku — wysokość kawałka, w którym stoi (mianownik niski, za ułamkiem wysoki) */
         .calc-caret { position: absolute; inline-size: 2px; border-radius: 1px; background: var(--primary); pointer-events: none; animation: calcCaretBlink 1s steps(1) 0.5s infinite; }
+        /* [EN] Podświetlenie aktywnego kontenera (wnętrze √, mianownik, wykładnik, nawias) — wzór MathField (.ML__contains-caret), 0 px skoku układu */
+        .calc-formula [data-scope] { border-radius: 4px; transition: background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
+        .calc-formula [data-scope].is-active-scope,
+        .calc-loupe [data-scope].is-active-scope {
+            background-color: rgba(37, 99, 235, 0.09);
+            background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.09);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 10%, transparent);
+        }
+        [data-theme="dark"] .calc-formula [data-scope].is-active-scope,
+        [data-theme="dark"] .calc-loupe [data-scope].is-active-scope {
+            background-color: rgba(96, 165, 250, 0.16);
+            background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+            box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.16);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent);
+        }
+        .calc-formula.is-resting [data-scope].is-active-scope {
+            background-color: rgba(37, 99, 235, 0.06);
+            background-color: color-mix(in srgb, var(--primary) 7%, transparent);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.06);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 7%, transparent);
+        }
+        @media (prefers-reduced-motion: reduce) { .calc-formula [data-scope] { transition: none; } }
         .calc-caret[hidden] { display: none; }
         .calc-caret.is-resting { animation: none; opacity: 0.78; } /* [EN] Wzory: spoczynkowy kursor po zamknięciu klawiatury OS (nie znika) */
         .calc-formula.has-caret-end.is-resting .calc-formula-ink::after { animation: none; opacity: 0.78; }
@@ -7235,8 +7258,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .calc-key-bar-key, .calc-copy-btn, .calc-explain-copy,
     .np-var-chip, .np-learn-btn, .np-help-btn, .np-template-btn { min-height: 44px; }
     .calc-explain-tip::after { content: ""; position: absolute; inset: -11px -8px -13px -8px; }
-    .calc-kb-util-btn::after { content: ""; position: absolute; inset: -6px -2px; }
-    .calc-kb-tab::after { content: ""; position: absolute; inset: -8px -2px; }
+    .calc-kb-util-btn::after { content: ""; position: absolute; inset: -6px -2px -3px -2px; }
+    .calc-kb-tab::after { content: ""; position: absolute; inset: -4px -2px -3px -2px; }
     .history-clear-btn, .settings-seg-btn { min-height: 44px; }
     /* pola poniżej 16 px: iOS powiększa stronę przy wpisywaniu (D06) */
     #helpSearch, .history-search-input, .np-list-search, .const-form input, .quick-calc input { font-size: 16px; }

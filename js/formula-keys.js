@@ -10,7 +10,7 @@
 
     /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean,
      *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean, steps?: boolean,
-     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string }> }} Key */
+     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string, cls?: string }> }} Key */
 
     /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
     /** @typedef {{ id: 'abc'|'left'|'right'|'row'|'ac'|'bksp', label: string, icon?: string, aria: string }} UtilKey */
@@ -331,38 +331,98 @@
         return (before.match(/\(/g) || []).length - (before.match(/\)/g) || []).length - free;
     }
 
+    /** Zwraca indeks ostatniego niedomkniętego „(” w before (uwzględniając domknięcia w after), albo -1.
+     * @param {string} before @param {string} after @returns {number} */
+    function _lastUnclosedOpen(before, after) {
+        let free = 0, nest = 0;
+        for (const ch of after) { if (ch === '(') nest++; else if (ch === ')') { if (nest) nest--; else free++; } }
+        let skip = free, depth = 0;
+        for (let i = before.length - 1; i >= 0; i--) {
+            const ch = before.charAt(i);
+            if (ch === ')') depth++;
+            else if (ch === '(') {
+                if (depth > 0) depth--;
+                else if (skip > 0) skip--;
+                else return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Nazwa funkcji/pierwiastka stojąca tuż przed „(” — klawisz □/□ nie zamyka jej nawiasu. */
+    const FN_BEFORE_OPEN_RE = /(?:(?:^|[^a-zA-Z])(?:arcsin|arccos|arcctg|arctg|arctan|sinh|cosh|tanh|sin|cos|ctg|cot|tg|tan|cosec|sec|ln|log(?:_(?:\d+|□))?|sqrt|cbrt|abs|round|floor|ceil|min|max|avg|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\s*$/i;
+
+    /** Szuka początku ogona potęgowego w before (np. „2^(3)”, „(8)^(1/(3))”, „2^2”, „2²”), żeby ponowne □ⁿ owinęło go w nawias: (2^(3))^(□).
+     * @param {string} b @returns {number} -1 gdy before nie kończy się potęgą */
+    function _trailingPowerStart(b) {
+        const len = b.length;
+        if (!len) return -1;
+        let baseEnd = -1;
+        if (/[²³]$/.test(b)) {
+            baseEnd = len - 1;
+        } else {
+            let expStart = -1;
+            if (b.charAt(len - 1) === ')') {
+                const open = _matchingOpen(b, len - 1);
+                if (open > 0 && b.charAt(open - 1) === '^') expStart = open - 1;
+            } else {
+                const m = /\^(?:\d+|[a-zA-Z]|π)$/.exec(b);
+                if (m) expStart = m.index;
+            }
+            if (expStart <= 0) return -1;
+            baseEnd = expStart;
+        }
+        if (baseEnd <= 0) return -1;
+        if (b.charAt(baseEnd - 1) === ')') {
+            const open = _matchingOpen(b, baseEnd - 1);
+            return open >= 0 ? open : -1;
+        }
+        const mBase = /(?:\d+(?:[.,]\d+)?|[a-zA-Z]|π|e)$/.exec(b.slice(0, baseEnd));
+        return mBase ? mBase.index : -1;
+    }
+
     /** Tekst kończy się atomem (liczba, zmienna, „)”…): szablon może wziąć go jako pierwsze pole. */
     const ATOM_END = /[0-9a-zA-Z)π!°∞²³]$/;
+    /** Szablony zaczynające się od wieloliterowej nazwy/funkcji (nie pojedyncza zmienna x, n, e). */
+    const WORD_OR_FN_TPL = /^(?:[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{2,}|[a-zA-Z][_(^])/;
+    /** Polecenia słowne (rozdzielane spacją także po cyfrze/nawiasie). */
+    const CMD_START_RE = /^(?:lim|pochodna|całka|rozwiąż|uprość|rozłóż|miejsca|delta|wierzchołek|postać|dzielniki|czy|styczna|pole|ciąg)\b/i;
 
     /** Wylicza surowy tekst do wstawienia (z ewentualnymi □).
      * @param {Key | NonNullable<Key['alts']>[number]} key @param {string} before @param {string} [after] tekst za kursorem
      * @returns {string} */
     function insertText(key, before, after = '') {
         const smart = /** @type {Key} */ (key).smart;
-        const hasAtom = ATOM_END.test(String(before || ''));
+        const b = String(before || '');
+        const hasAtom = ATOM_END.test(b);
         if (smart === 'frac') {
-            const b = String(before || '');
             // [EN] po ×, :, /, ^ ułamek w nawiasie — inaczej parser czyta A×(□)/(□) jako (A×□)/□ (jedna kreska; przy : i / inna wartość)
             if (!hasAtom && /[*×·:÷/^]\s*$/.test(b)) return '((' + SLOT + ')/(' + SLOT + '))';
             if (!hasAtom) return '(' + SLOT + ')/(' + SLOT + ')';
-            return unclosed(b, after) > 0 ? ')/(' + SLOT + ')' : '/(' + SLOT + ')';
+            const openIdx = _lastUnclosedOpen(b, after);
+            if (openIdx >= 0 && !FN_BEFORE_OPEN_RE.test(b.slice(0, openIdx))) return ')/(' + SLOT + ')';
+            return '/(' + SLOT + ')';
         }
         if (smart === 'paren') {
-            const b = String(before || '');
             const prev = b.slice(-1);
-            // [EN] Ta sama zasada co „()” w standardowej klawiaturze 4×5: domknij po liczbie/zmiennej/„)”, inaczej otwórz „(”
-            return unclosed(b, after) > 0 && /[\d.)a-zA-Zπ∞!²³]/.test(prev) ? ')' : '(';
+            // [EN] Ta sama zasada co „()” w standardowej klawiaturze 4×5: domknij po liczbie/zmiennej/„)”/„°”, inaczej otwórz „(”
+            return unclosed(b, after) > 0 && /[\d.)a-zA-Zπ∞!²³°]/.test(prev) ? ')' : '(';
         }
         if (smart === 'pow') {
             return hasAtom ? '^(' + SLOT + ')' : SLOT + '^(' + SLOT + ')';
         }
         if (smart === 'sub') {
-            const b = String(before || '');
-            return /[a-zA-Z]$/.test(b) ? '_' + SLOT : SLOT + '_' + SLOT;
+            if (/[a-zA-Z]$/.test(b)) return '_' + SLOT;
+            return hasAtom ? ' ' + SLOT + '_' + SLOT : SLOT + '_' + SLOT;
         }
         const t = key.tpl || key.ins || '';
         // [EN] szablon od □ („□° na rad”, „□ na bin”) po liczbie bierze ją jako pierwsze pole — jak potęga □ⁿ (audyt #69)
-        return hasAtom && t.charAt(0) === SLOT ? t.slice(1) : t;
+        if (hasAtom && t.charAt(0) === SLOT) return t.slice(1);
+        // [EN] nie sklejaj zmiennej z nazwą funkcji („2n” + √□ → „2n sqrt(□)”, nie „2nsqrt(□)” — błąd jednostki „nsqrt”, pochodna/całka xsin)
+        if (WORD_OR_FN_TPL.test(t) && (/[a-zA-Z]$/.test(b) || (hasAtom && CMD_START_RE.test(t)))) return ' ' + t;
+        // [EN] szablon zaczynający się od cyfry (1/(□)) po atomie nie może skleić „2n1/(□)” ani „51/(□)”
+        if (key.tpl && /^\d/.test(t) && hasAtom) return '×' + t;
+        return t;
     }
 
     /** Wstawia szablon lub tekst w miejscu kursora/zaznaczenia, podmieniając aktywne □ i ustawiając zaznaczenie na pierwszym nowym □.
@@ -372,14 +432,20 @@
         const v = String(value || '');
         let start = Math.max(0, Math.min(selStart, v.length));
         let end = Math.max(start, Math.min(selEnd, v.length));
-        const isSmartFrac = /** @type {Key} */ (key).smart === 'frac';
-        const isSmartSub = /** @type {Key} */ (key).smart === 'sub';
-        if (start === end && !isSmartFrac && !isSmartSub) {
+        if (start === end) {
             if (v.charAt(start) === SLOT) end = start + 1;
             else if (start > 0 && v.charAt(start - 1) === SLOT) start = start - 1;
         }
-        const before = v.slice(0, start);
+        let before = v.slice(0, start);
         const after = v.slice(end);
+        // [EN] Potęga na potędze (2^(3) + □ⁿ → (2^(3))^(□)): parser nie dopuszcza 2^(3)^(□), nawias jest jednoznaczny
+        if (/** @type {Key} */ (key).smart === 'pow') {
+            const pStart = _trailingPowerStart(before);
+            if (pStart >= 0) {
+                before = before.slice(0, pStart) + '(' + before.slice(pStart) + ')';
+                start = before.length;
+            }
+        }
         const ins = insertText(key, before, after);
         const next = before + ins + after;
         const slotIdx = ins.indexOf(SLOT);
@@ -440,10 +506,13 @@
         /[CV]\(□; □\)/g,
         /P\(□\)/g,
         /\(□\)\^\(1\/\(□\)\)/g,
+        /\(□\)\^\(1\/\([^)]+\)\)/g,
         /□\^\(□\)/g,
+        /\(\(□\)\/\(□\)\)/g,
         /\(□\)\/\(□\)/g,
         /□ □\/□/g,
         /log_□\(□\)/g,
+        /log_□(?=\()/g,
         /□_□/g,
         /_□/g,
         /pochodna □ w x=□/g,
@@ -477,8 +546,13 @@
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
         if (before.endsWith('_') && !after.startsWith('(')) return true;
-        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo)\s+$/.test(before)) return true;
-        if (/\bx=$/.test(before)) return true;
+        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
+        if (/\.\.[^)]+\)\s+$/.test(before)) return true; // Σ(k=1..n) |
+        if (/[a-z]=\s*$/i.test(before) && after.startsWith('..')) return true; // Σ(k=|..5)
+        if (/\.\.$/.test(before) && after.startsWith(')')) return true; // Σ(k=1..|)
+        if (/(?:\bx=|[a-z]_[a-z0-9]+=)$/i.test(before)) return true;
+        if (/[=<>≤≥≠]\s*$/.test(before) && !after.trim()) return true;
+        if (!before.trim() && /^\s+(?:na\s+(?:bin|hex|dec)|dla\s+x=)/i.test(after)) return true;
         if (/\d\s+$/.test(before) && after.startsWith('/')) return true;
         return false;
     }
@@ -528,7 +602,9 @@
         if (/^\s*\//.test(after)) return true; // licznik (…)/
         if (/[*×·:÷/^]\s*$/.test(before) && _isWrappedFrac(inside)) return true; // osłona ((…)/(…)) po operatorze
         if (/(?:(?:^|[^a-zA-Z])(?:sqrt|cbrt|abs)|[√∛∜])\s*$/i.test(before)) return true; // pierwiastek, wartość bezwzględna
-        if (/(?:^|[^a-zA-Z])(?:arcsin|arccos|arctan|arctg|arcctg|sinh|cosh|tanh|sin|cos|tan|tg|cot|ctg|sec|cosec|ln|log(?:_\d+)?|exp)(?:\^2)?\s*$/i.test(before) &&
+        if (/(?:^|[^a-zA-Z])(?:[CV]\s*$)/.test(before) && inside.indexOf(';') >= 0) return true; // C(n; k), V(n; k) rysowane bez nawiasów
+        if (/(?:^|[^a-zA-Z])P\s*$/.test(before) && inside.trim()) return true; // P(n) rysowane jako P_n
+        if (/(?:^|[^a-zA-Z])(?:arcsin|arccos|arctan|arctg|arcctg|sinh|cosh|tanh|sin|cos|tan|tg|cot|ctg|sec|cosec|ln|log(?:_(?:\d+|□))?|exp)(?:\^2)?\s*$/i.test(before) &&
             /^(?:\d+(?:[.,]\d*)?|[a-zA-Z]|π|∞|e)$/.test(inside.trim())) return true; // sin(x) → rysowane jako sin x bez nawiasów
         return false;
     }
@@ -563,10 +639,20 @@
                         const after = v.slice(mEnd);
                         // [EN] szablon kończący się □, za którym stoi treść (lim n→∞ □(n+2)…), nie jest pusty —
                         //      treść jest jego wnętrzem; kasujemy samo □ (nagranie IMG_1324: znikało całe lim)
-                        if (m[0].charAt(m[0].length - 1) === SLOT && CONTENT_AFTER_RE.test(after)) continue;
+                        if (m[0].charAt(m[0].length - 1) === SLOT && CONTENT_AFTER_RE.test(after) && m[0] !== 'log_' + SLOT) continue;
                         if (_needsRestoredSlot(before, after)) {
                             const restored = before + SLOT + after;
                             return { value: restored, selStart: mStart, selEnd: mStart + 1 };
+                        }
+                        // [EN] Osłona ułamka po operatorze (2*((□)/(2)) albo 2*((1)/(□))): po skasowaniu połówki zdejmij pustą zewnętrzną osłonę ((X)) → (X)
+                        if (/[*×·:÷/^]\s*\($/.test(before) && /^\([^()]+\)\)/.test(after)) {
+                            const nextVal = before.slice(0, -1) + after.slice(0, after.indexOf(')') + 1) + after.slice(after.indexOf(')') + 2);
+                            return { value: nextVal, selStart: mStart - 1, selEnd: mStart - 1 };
+                        }
+                        if (/[*×·:÷/^]\s*\(\([^()]+\)$/.test(before) && after.startsWith(')')) {
+                            const openOuter = before.lastIndexOf('((');
+                            const nextVal = before.slice(0, openOuter) + before.slice(openOuter + 1) + after.slice(1);
+                            return { value: nextVal, selStart: mStart - 1, selEnd: mStart - 1 };
                         }
                         return { value: before + after, selStart: mStart, selEnd: mStart };
                     }
@@ -592,8 +678,9 @@
         if (v.charAt(start - 1) === ')' && _isInvisibleClose(v, start - 1)) {
             return { value: v, selStart: start - 1, selEnd: start - 1 };
         }
-        // [EN] skasowany ostatni znak w nawiasie szablonu (/(i) → /()) — wraca okienko □, zaznaczone (nagranie 2026-12-02 18:21)
-        if (v.charAt(start - 2) === '(' && v.charAt(start) === ')' && v.charAt(start - 1) !== '(') {
+        // [EN] skasowany ostatni znak w nawiasie szablonu (/(i) → /()) albo po „; ” w C(5; 2) → C(5; □) — wraca okienko □, zaznaczone
+        if (v.charAt(start) === ')' && v.charAt(start - 1) !== '(' &&
+            (v.charAt(start - 2) === '(' || (start >= 3 && v.slice(start - 3, start - 1) === '; '))) {
             return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };
         }
         return { value: v.slice(0, start - 1) + v.slice(start), selStart: start - 1, selEnd: start - 1 };

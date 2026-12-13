@@ -524,5 +524,45 @@ ok('podpowiedź: ; w nawiasie to nie wiersz', K.incompleteHint('avg(1;2;') === n
 ok('↵ w pustym polu: dwa puste wiersze', K.newRow('', 0, 0).value === '□; □');
 ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; □') || ''));
 
+// [EN] 2026-12-13 (nagranie): separator zmiennej i funkcji, potęga na potędze, ułamek w funkcji, smartBackspace osłony/C/log_□
+{
+    const byTrig = (l) => K.PAGES.trig.find((k) => k.label === l);
+    const powKey = byBasic('□ⁿ');
+    ok('2n + √□ → 2n sqrt(□) (nie nsqrt)', K.insertTemplate('2n', 2, 2, sqrtKey).value === '2n sqrt(□)', K.insertTemplate('2n', 2, 2, sqrtKey));
+    ok('x + sin → x sin(□)', K.insertTemplate('x', 1, 1, byTrig('sin')).value === 'x sin(□)', K.insertTemplate('x', 1, 1, byTrig('sin')));
+    ok('2n + 1/□ → 2n×1/(□)', K.insertTemplate('2n', 2, 2, fracInv).value === '2n×1/(□)', K.insertTemplate('2n', 2, 2, fracInv));
+    ok('2 + n zostaje zwarte 2n', K.insertTemplate('2', 1, 1, { label: 'n', ins: 'n' }).value === '2n');
+    ok('sqrt(2n+1 + □/□ zostaje w środku sqrt', K.insertTemplate('sqrt(2n+1', 9, 9, fracKey).value === 'sqrt(2n+1/(□)');
+    ok('sqrt(□|) + □/□ podmienia □', K.insertTemplate('sqrt(□)', 6, 6, fracKey).value === 'sqrt((□)/(□))');
+    ok('lim n→∞ □| + □/□ podmienia □', K.insertTemplate('lim n→∞ □', 9, 9, fracKey).value === 'lim n→∞ (□)/(□)');
+    ok('2^(3) + □ⁿ → (2^(3))^(□)', K.insertTemplate('2^(3)', 5, 5, powKey).value === '(2^(3))^(□)');
+    ok('2² + □ⁿ → (2²)^(□)', K.insertTemplate('2²', 2, 2, powKey).value === '(2²)^(□)');
+    ok('(30° + () domyka nawias', K.insertTemplate('(30°', 4, 4, parenSmart).value === '(30°)');
+    ok('⌫ na 2*((□)/(□)) usuwa całą osłonę → 2*', K.smartBackspace('2*((□)/(□))', 4, 5).value === '2*', K.smartBackspace('2*((□)/(□))', 4, 5));
+    ok('⌫ na 2*((□)/(2)) zdejmuje osłonę → 2*(2)', K.smartBackspace('2*((□)/(2))', 4, 5).value === '2*(2)', K.smartBackspace('2*((□)/(2))', 4, 5));
+    ok('⌫ na 2*((1)/(□)) zdejmuje osłonę → 2*(1)', K.smartBackspace('2*((1)/(□))', 8, 9).value === '2*(1)', K.smartBackspace('2*((1)/(□))', 8, 9));
+    // Pętla ⌫ od końca 2*((1)/(2)) nigdy nie zostawia niezbalansowanego nawiasu przed dojściem do pustego
+    {
+        let s = { value: '2*((1)/(2))', selStart: 11, selEnd: 11 }, unbalanced = false;
+        for (let i = 0; i < 30 && s.value; i++) {
+            s = K.smartBackspace(s.value, s.selStart, s.selEnd);
+            if ((s.value.match(/\(/g) || []).length > (s.value.match(/\)/g) || []).length + 1) unbalanced = true;
+        }
+        ok('⌫ od końca 2*((1)/(2)) schodzi czysto do pustego pola', s.value === '' && !unbalanced, s);
+    }
+    ok('⌫ na (□)^(1/(3)) nie zostawia ^(1/(3))', K.smartBackspace('(□)^(1/(3))', 1, 2).value === '', K.smartBackspace('(□)^(1/(3))', 1, 2));
+    ok('⌫ na log_□(x) na □ nie zostawia log_(x)', K.smartBackspace('log_□(x)', 4, 5).value === '(x)', K.smartBackspace('log_□(x)', 4, 5));
+    ok('⌫ za log_□(x) wchodzi do środka', K.smartBackspace('log_□(x)', 8, 8).selStart === 7);
+    ok('⌫ za C(5; 2) wchodzi do środka', K.smartBackspace('C(5; 2)', 7, 7).selStart === 6);
+    ok('⌫ w C(5; 2) na „2” przywraca □', K.smartBackspace('C(5; 2)', 6, 6).value === 'C(5; □)');
+    ok('⌫ na Σ(k=1..n) sqrt(□) przywraca □', K.smartBackspace('Σ(k=1..n) sqrt(□)', 15, 16).value === 'Σ(k=1..n) □');
+    ok('⌫ na a_n=sqrt(□) przywraca □', K.smartBackspace('a_n=sqrt(□)', 9, 10).value === 'a_n=□');
+    // Obrona w głąb dla ręcznie wpisanego „xsin(x)” / „xsqrt(9)+5”
+    const C = require(path.join(__dirname, '..', 'js', 'math-calculus.js'));
+    ok('pochodna xsin(x) wykryta', !!C.detect('pochodna xsin(x)'));
+    ok('całka xsqrt(x) wykryta', !!C.detect('całka xsqrt(x)'));
+    ok('xsqrt(9)+5 nie podstawia po cichu x=0', val('xsqrt(9)+5') === null, val('xsqrt(9)+5'));
+}
+
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

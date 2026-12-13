@@ -51,6 +51,7 @@ const SUITES = [
     'test/latex-to-expr.js',
     'test/scanner-dataset.js',
     'test/expr-to-latex.js',
+    'test/formula-model.js',
     'test/text-flow.js',
     'test/handbook-data.js',
     'test/handbook.js',

@@ -1799,15 +1799,26 @@
                 document.addEventListener('focusin', function(e) {
                     if (_fkPage === 'wzory' && e.target !== calcExpr && calcFormula && calcFormula.classList.contains('is-resting')) _syncCalcDrawn();
                 });
-                // [EN] strzałki z klawiatury (komputer, iPad) w rysunku — ten sam krok co ← → na pasku
+                // [EN] strzałki z klawiatury (komputer, iPad) w rysunku — ten sam model drzewa co ← → na pasku
                 calcExpr.addEventListener('keydown', function(e) {
                     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
-                    var s0 = calcExpr.selectionStart;
-                    if (s0 !== calcExpr.selectionEnd || !_calcDrawnEdit() || !_calcFormulaCover()) return;
-                    var FK = window.MATM0_FKEYS, nv = calcExpr.value;
-                    if (FK && nv.indexOf(FK.SLOT) >= 0) return; // [EN] okienka □: zostaje dotychczasowa nawigacja
+                    var s0 = calcExpr.selectionStart, e0 = calcExpr.selectionEnd;
+                    if (!_calcDrawnEdit() || !_calcFormulaCover()) return;
+                    var FK = window.MATM0_FKEYS, nv = calcExpr.value, dir = e.key === 'ArrowRight' ? 1 : -1;
+                    var isSlotSel = s0 !== e0 && FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT;
+                    if (s0 !== e0 && !isSlotSel) return;
+                    var model = _calcModelFor(nv);
+                    if (model) {
+                        e.preventDefault();
+                        var ms = window.MATM0_FMODEL.step(model, s0, e0, _calcExitPos === s0 && s0 === e0, dir);
+                        _calcExitPos = ms.exit ? ms.selStart : -1;
+                        try { calcExpr.setSelectionRange(ms.selStart, ms.selEnd); } catch (err) {}
+                        _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
+                        return;
+                    }
+                    if (s0 !== e0 || (FK && nv.indexOf(FK.SLOT) >= 0)) return;
                     e.preventDefault();
-                    var st = _calcDrawnStep(nv, s0, e.key === 'ArrowRight' ? 1 : -1);
+                    var st = _calcDrawnStep(nv, s0, dir);
                     _calcExitPos = st.exit ? st.pos : -1;
                     try { calcExpr.setSelectionRange(st.pos, st.pos); } catch (err) {}
                     _kbSyncSel(); _syncCalcDrawn();
@@ -1911,14 +1922,22 @@
             if (id === 'ac') { handleCalcAction('AC'); _kbSetSel(0, 0); return; }
             if (id === 'left' || id === 'right') {
                 if (!FK) return;
-                var sel = _kbReadSel();
-                var next = FK.moveCursor(calcExpr.value, sel.start, sel.end, id === 'right' ? 1 : -1);
-                if (sel.start === sel.end && next.selStart === next.selEnd && _calcDrawnEdit()) { // [EN] rysunek: krok po przystankach (w tym wyjście z potęgi/ułamka)
-                    var st = _calcDrawnStep(calcExpr.value, sel.start, id === 'right' ? 1 : -1);
-                    _calcExitPos = st.exit ? st.pos : -1;
-                    next = { selStart: st.pos, selEnd: st.pos };
+                var sel = _kbReadSel(), dir = id === 'right' ? 1 : -1;
+                var model = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
+                var next;
+                if (model) {
+                    var ms = window.MATM0_FMODEL.step(model, sel.start, sel.end, _calcExitPos === sel.start && sel.start === sel.end, dir);
+                    _calcExitPos = ms.exit ? ms.selStart : -1;
+                    next = { selStart: ms.selStart, selEnd: ms.selEnd };
                 } else {
-                    _calcExitPos = -1;
+                    next = FK.moveCursor(calcExpr.value, sel.start, sel.end, dir);
+                    if (sel.start === sel.end && next.selStart === next.selEnd && _calcDrawnEdit()) { // [EN] rysunek (urwany ogon): krok po przystankach DOM
+                        var st = _calcDrawnStep(calcExpr.value, sel.start, dir);
+                        _calcExitPos = st.exit ? st.pos : -1;
+                        next = { selStart: st.pos, selEnd: st.pos };
+                    } else {
+                        _calcExitPos = -1;
+                    }
                 }
                 if (id === 'right' && sel.start < calcExpr.value.length && next.selStart === calcExpr.value.length) _calcTapText = false;
                 if (!keepFocus) _fkFocusNone(next.selStart, next.selEnd);
@@ -2395,7 +2414,7 @@
             renderCalcKeys(STATE.settings.calcKeys);
             _syncCalcKeysToggles(true);
             // [EN] częsta akcja: bez ruchu, tylko krótkie przygaśnięcie nowej klawiatury zamiast podmiany w jednej klatce
-            if (calcGrid && typeof calcGrid.animate === 'function') calcGrid.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
+            if (calcGrid && !_isReducedMotion() && typeof calcGrid.animate === 'function') calcGrid.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
             if (STATE.settings.calcKeys === 'wzory' && !STATE.settings.calcKeysTip) {
                 STATE.settings.calcKeysTip = true;
                 showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.');
@@ -3365,7 +3384,9 @@
                 if (c && c.name) live[fold(c.name)] = true;
                 if (c && c.unit) live[fold(c.unit)] = true;
             });
-            var words = raw.match(/[A-Za-zÀ-ſ]+/g) || [];
+            // [EN] rozdziel zmienną sklejoną z nazwą funkcji (np. ręcznie wpisane „2nsqrt(n)”, „xsin(x)” — inaczej zgłaszało „Nie rozumiem jednostki nsqrt”)
+            var scanRaw = raw.replace(/(^|[^A-Za-zÀ-ſ])([xyzntkab])(arcsin|arccos|arcctg|arctg|arctan|sinh|cosh|tanh|sin|cos|ctg|cot|tg|tan|cosec|sec|ln|log|sqrt|cbrt|abs)(?=\s*[\(_^0-9]|$)/gi, '$1$2 $3');
+            var words = scanRaw.match(/[A-Za-zÀ-ſ]+/g) || [];
             for (var i = 0; i < words.length; i++) {
                 var w = fold(words[i]);
                 if (known[w] || live[w]) continue;
@@ -5401,10 +5422,31 @@
             if (_calcUnits().some(function (u) { return u.a < s && s < u.b; })) return false;
             return (s >= cover[0] && s <= cover[1]) || _calcCaretAtEnd(v, s, e);
         }
-        // [EN] klocki rysunku (nagłówek „lim n→∞ ”): kursor tylko przed albo za, ⌫ za klockiem kasuje cały klocek
+        // [EN] Jeden model drzewa kontenerów (js/formula-model.js), cache 1-elementowy na czas klatki/gestu
+        var _calcModelCache = { raw: null, model: null };
+        function _calcModelFor(raw) {
+            var FM = window.MATM0_FMODEL;
+            if (!FM || !raw) return null;
+            if (_calcModelCache.raw === raw) return _calcModelCache.model;
+            var m = FM.build(raw);
+            _calcModelCache = { raw: raw, model: m };
+            return m;
+        }
+        // [EN] klocki rysunku (nagłówek „lim n→∞ ”, „całka ”, „pochodna ”): kursor tylko przed albo za, ⌫ za klockiem kasuje cały klocek
         function _calcUnits() {
-            var out = [], els = calcFormula ? calcFormula.querySelectorAll('[data-unit]') : [];
-            for (var i = 0; i < els.length; i++) { var r = els[i].getAttribute('data-at').split('-'); out.push({ a: +r[0], b: +r[1] }); }
+            var out = [], seen = Object.create(null);
+            var els = calcFormula ? calcFormula.querySelectorAll('[data-unit]') : [];
+            for (var i = 0; i < els.length; i++) {
+                var r = els[i].getAttribute('data-at').split('-'), k = r[0] + '-' + r[1];
+                if (!seen[k]) { seen[k] = true; out.push({ a: +r[0], b: +r[1] }); }
+            }
+            var m = calcExpr ? _calcModelFor(calcExpr.value) : null;
+            if (m && m.units) {
+                for (var j = 0; j < m.units.length; j++) {
+                    var u = m.units[j], uk = u[0] + '-' + u[1];
+                    if (!seen[uk]) { seen[uk] = true; out.push({ a: u[0], b: u[1] }); }
+                }
+            }
             return out;
         }
         // [EN] ⌫ z kursorem tuż za klockiem → bez klocka (treść pod granicą zostaje); null = zwykłe kasowanie
@@ -5445,12 +5487,13 @@
         function _calcDrawnEdit() {
             return _calcDrawnTap() && !(STATE.settings && STATE.settings.calcTextWhileEditing);
         }
-        // [EN] gdzie w rysunku stoi pozycja pos (useExit=true → wysoka kreska za potęgą/ułamkiem bez nawiasu)
+        // [EN] gdzie w rysunku stoi pozycja pos (fallback DOM bez modelu; pomija owijki data-scope)
         function _calcSpotIn(items, pos, useExit) {
             if (useExit) {
                 var eBest = null;
                 for (var ei = 0; ei < items.length; ei++) {
                     var ex = items[ei];
+                    if (ex.scope) continue;
                     if (ex.exit && ex.b === pos && (!eBest || (ex.b - ex.a) > (eBest.b - eBest.a))) eBest = ex;
                 }
                 if (eBest) return { x: eBest.q.right + 4, top: eBest.q.top, bottom: eBest.q.bottom };
@@ -5458,7 +5501,7 @@
             var best = null, bestRank = null;
             for (var i = 0; i < items.length; i++) {
                 var it = items[i];
-                if (it.exit) continue;
+                if (it.exit || it.scope) continue;
                 var size = it.b - it.a, rk, sd, off = 0;
                 if (it.leaf && it.a < pos && pos < it.b) { rk = [0, 0]; sd = it.unit ? (pos - it.a < it.b - pos ? 0 : 1) : (pos - it.a) / size; }
                 else if (it.b === pos) { rk = [1, -size]; sd = 1; if (!it.leaf && !it.unit) off = 3; }
@@ -5469,12 +5512,95 @@
             if (!best) return null;
             return { x: best.q.left + (best.q.right - best.q.left) * best.side + best.off, top: best.q.top, bottom: best.q.bottom };
         }
-        // [EN] v1.07.18: jedna tabela wszystkich widocznych przystanków kursora (liście, okienka □, wyjścia z √/ⁿ√/ułamków/potęg)
-        //      ze strefami pionowymi: płaskie potęgi/wyjścia łapią całą wysokość (palec niżej nie przeskakuje), piętra ułamka dzielą się w połowie
-        function _calcBuildStops(items, leaves, whole) {
+        // [EN] Projekcja jednego przystanku z formula-model na prostokąt w DOM MathLive
+        function _calcSpotForModelStop(mst, items) {
+            if (mst.anchorAt) {
+                var a = mst.anchorAt[0], b = mst.anchorAt[1], hit = null;
+                for (var i = 0; i < items.length; i++) {
+                    var it = items[i];
+                    if (it.a !== a || it.b !== b) continue;
+                    // [EN] Preferuj prawdziwy klocek/liść nad owijką data-scope (poza log_b, gdzie base siedzi na liściu)
+                    if (it.scope && !it.leaf) continue;
+                    if (mst.anchorAtom) {
+                        if (!hit || (!it.leaf && hit.leaf) || (it.exit === !!mst.exit && hit.exit !== !!mst.exit)) hit = it;
+                    } else {
+                        if (!hit || (it.leaf && !hit.leaf)) hit = it;
+                    }
+                }
+                if (hit) {
+                    if (hit.leaf && mst.pos > a && mst.pos < b && b > a) {
+                        var frac = (mst.pos - a) / (b - a);
+                        return { x: hit.q.left + (hit.q.right - hit.q.left) * frac, top: hit.q.top, bottom: hit.q.bottom };
+                    }
+                    if (mst.anchorSide === 0) {
+                        var offL = mst.anchorAtom ? (mst.pos === 0 ? -3 : -2) : 0;
+                        return { x: hit.q.left + offL, top: hit.q.top, bottom: hit.q.bottom };
+                    }
+                    if (mst.anchorSide === 1) {
+                        var offR = mst.exit ? 4 : (mst.anchorAtom && !hit.unit ? 3 : 0);
+                        return { x: hit.q.right + offR, top: hit.q.top, bottom: hit.q.bottom };
+                    }
+                }
+            }
+            return _calcSpotIn(items, mst.pos, !!mst.exit);
+        }
+        // [EN] Strefy pionowe i rozdzielenie x przystanków (wspólne dla modelu drzewa i fallbacku DOM)
+        function _calcFinishStops(stops, whole) {
+            for (var hi = 0; hi < stops.length; hi++) stops[hi].hx = stops[hi].x;
+            for (var hi2 = 1; hi2 < stops.length; hi2++) {
+                var p0 = stops[hi2 - 1], p1 = stops[hi2];
+                if (!p0.slot && !p1.slot && Math.abs(p1.x - p0.x) < 2) { p0.hx = p0.x - 1.5; p1.hx = p1.x + 1.5; }
+            }
+            for (var k = 0; k < stops.length; k++) {
+                var a1 = stops[k], ht = whole.top, hb = whole.bottom;
+                var cy1 = (a1.top + a1.bottom) / 2, h1 = Math.max(1, a1.bottom - a1.top);
+                for (var m = 0; m < stops.length; m++) {
+                    if (k === m) continue;
+                    var b1 = stops[m];
+                    var cy2 = (b1.top + b1.bottom) / 2, h2 = Math.max(1, b1.bottom - b1.top);
+                    if (Math.abs(cy1 - cy2) <= Math.max(h1, h2) * 0.75) continue;
+                    var nearX = a1.slot || b1.slot ? Math.abs(a1.x - b1.x) <= 22 : Math.abs(a1.x - b1.x) <= 14;
+                    if (!nearX) continue;
+                    var mid = (cy1 + cy2) / 2;
+                    if (cy2 < cy1) { if (mid > ht) ht = mid; }
+                    else { if (mid < hb) hb = mid; }
+                }
+                a1.ht = ht; a1.hb = hb;
+            }
+            return stops;
+        }
+        // [EN] v1.09: jedna tabela przystanków — z drzewa MATM0_FMODEL (wszystkie legalne poziomy, zero pułapek)
+        //      albo fallback DOM dla urwanego ogona w trakcie pisania (tailToLatex)
+        function _calcBuildStops(items, leaves, whole, model) {
+            if (model && model.stops && model.stops.length) {
+                var mStops = [];
+                for (var mi = 0; mi < model.stops.length; mi++) {
+                    var mst = model.stops[mi];
+                    if (mst.slot) {
+                        var slItem = null;
+                        for (var si0 = 0; si0 < items.length; si0++) {
+                            if (items[si0].slot && items[si0].a === mst.pos && items[si0].b === mst.end) { slItem = items[si0]; break; }
+                        }
+                        if (slItem) {
+                            mStops.push({ s: mst.pos, e: mst.end, exit: false, slot: true, scopeId: mst.scopeId, x: (slItem.q.left + slItem.q.right) / 2, top: slItem.q.top, bottom: slItem.q.bottom, q: slItem.q });
+                        }
+                        continue;
+                    }
+                    var sp0 = _calcSpotForModelStop(mst, items);
+                    if (!sp0) continue;
+                    var prev0 = mStops.length ? mStops[mStops.length - 1] : null;
+                    // [EN] wyjście z zagnieżdżonego klocka tuż za poprzednim przystankiem (np. 5|) dostaje +3 px odstępu, żeby oba były rozróżnialne palcem i okiem
+                    if (prev0 && !prev0.slot && mst.anchorAtom && mst.anchorSide === 1 && Math.abs(sp0.x - prev0.x) < 2.5 && Math.abs(sp0.bottom - prev0.bottom) < 8) {
+                        sp0.x = prev0.x + 3;
+                    }
+                    mStops.push({ s: mst.pos, e: mst.end, exit: !!mst.exit, slot: false, scopeId: mst.scopeId, x: sp0.x, top: sp0.top, bottom: sp0.bottom });
+                }
+                if (mStops.length) return _calcFinishStops(mStops, whole);
+            }
             var posSet = Object.create(null), units = [], slots = [], exits = Object.create(null);
             for (var i = 0; i < items.length; i++) {
                 var it = items[i];
+                if (it.scope && !it.leaf) continue;
                 if (it.unit) units.push(it);
                 if (it.slot) { slots.push(it); continue; }
                 if (it.exit) { exits[it.b] = true; continue; }
@@ -5482,7 +5608,6 @@
                     if (it.unit) { posSet[it.a] = true; posSet[it.b] = true; }
                     else { for (var p = it.a; p <= it.b; p++) posSet[p] = true; }
                 } else {
-                    // [EN] pomiń syntetyczne nawiasy wokół jednego liścia o tej samej geometrii (np. „(526)” w ułamku)
                     var sameLeaf = false;
                     for (var li = 0; li < leaves.length; li++) {
                         var lq = leaves[li].q;
@@ -5508,7 +5633,6 @@
                     var prev = stops.length ? stops[stops.length - 1] : null;
                     var dup = prev && !prev.slot && Math.abs(prev.x - sp.x) < 1.5 && Math.abs(prev.top - sp.top) < 1.5 && Math.abs(prev.bottom - sp.bottom) < 1.5;
                     if (!dup) {
-                        // [EN] gdy kontener (np. √) kończy się tuż za wyjściem z potęgi (5n^3 |), odsuń lekko w prawo, żeby oba były rozróżnialne palcem
                         if (prev && prev.exit && Math.abs(sp.x - prev.x) < 3 && Math.abs(sp.bottom - prev.bottom) < 8) sp.x = prev.x + 4;
                         stops.push({ s: pos, e: pos, exit: false, slot: false, x: sp.x, top: sp.top, bottom: sp.bottom });
                     }
@@ -5519,32 +5643,7 @@
                 }
             }
             stops.sort(function (a, b) { return a.s !== b.s ? a.s - b.s : (a.exit ? 1 : 0) - (b.exit ? 1 : 0); });
-            // [EN] dwa przystanki w tym samym x (np. prawy brzeg „n” i lewy brzeg wykładnika „³”) dzielą strony po x
-            for (var hi = 0; hi < stops.length; hi++) stops[hi].hx = stops[hi].x;
-            for (var hi2 = 1; hi2 < stops.length; hi2++) {
-                var p0 = stops[hi2 - 1], p1 = stops[hi2];
-                if (!p0.slot && !p1.slot && Math.abs(p1.x - p0.x) < 2) { p0.hx = p0.x - 1.5; p1.hx = p1.x + 1.5; }
-            }
-            // [EN] strefy pionowe przystanków: bez piętra nad/pod sobą → cała wysokość wzoru (porównanie środków łapie też stykające się □/□)
-            for (var k = 0; k < stops.length; k++) {
-                var a1 = stops[k], ht = whole.top, hb = whole.bottom;
-                var cy1 = (a1.top + a1.bottom) / 2, h1 = Math.max(1, a1.bottom - a1.top);
-                for (var m = 0; m < stops.length; m++) {
-                    if (k === m) continue;
-                    var b1 = stops[m];
-                    var cy2 = (b1.top + b1.bottom) / 2, h2 = Math.max(1, b1.bottom - b1.top);
-                    if (Math.abs(cy1 - cy2) <= Math.max(h1, h2) * 0.75) continue;
-                    var nearX = a1.slot || b1.slot
-                        ? Math.abs(a1.x - b1.x) <= 22
-                        : Math.abs(a1.x - b1.x) <= 14;
-                    if (!nearX) continue;
-                    var mid = (cy1 + cy2) / 2;
-                    if (cy2 < cy1) { if (mid > ht) ht = mid; }
-                    else { if (mid < hb) hb = mid; }
-                }
-                a1.ht = ht; a1.hb = hb;
-            }
-            return stops;
+            return _calcFinishStops(stops, whole);
         }
         // [EN] jednorazowy zrzut geometrii rysunku na czas gestu przeciągania (zero powtórnych reflow podczas ruchu palca)
         function _calcSnapshotRects() {
@@ -5556,18 +5655,20 @@
             var items = [], leaves = [], aMin = Infinity, bMax = -Infinity;
             for (var i = 0; i < els.length; i++) {
                 var el = els[i], r = el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
+                var scope = el.getAttribute('data-scope') || '';
                 var leaf = !el.querySelector('[data-at]'), q = _calcInkRect(el);
-                var item = { a: a, b: b, leaf: leaf, unit: el.hasAttribute('data-unit'), exit: el.hasAttribute('data-exit'), slot: leaf && !!el.querySelector('.calc-slot'), q: q };
+                var item = { a: a, b: b, leaf: leaf, scope: scope, unit: el.hasAttribute('data-unit'), exit: el.hasAttribute('data-exit'), slot: leaf && !!el.querySelector('.calc-slot'), q: q };
                 items.push(item);
                 if (leaf) leaves.push(item);
                 if (a < aMin) aMin = a;
                 if (b > bMax) bMax = b;
             }
-            var stops = _calcBuildStops(items, leaves, whole);
+            var model = calcExpr ? _calcModelFor(calcExpr.value) : null;
+            var stops = _calcBuildStops(items, leaves, whole, model);
             var vLen = calcExpr ? calcExpr.value.length : bMax;
-            var hasEndExit = items.some(function (it) { return it.exit && it.b === vLen; });
+            var hasEndExit = stops.some(function (st) { return st.exit && st.s === vLen; });
             return {
-                fr: fr, inkLeft: ir.left, inkTop: ir.top, whole: whole, items: items, leaves: leaves, stops: stops,
+                fr: fr, inkLeft: ir.left, inkTop: ir.top, whole: whole, items: items, leaves: leaves, stops: stops, model: model,
                 cover: [aMin, bMax], hasEndExit: hasEndExit, scroll0: calcFormula.scrollLeft,
                 fxScale: ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1,
                 fontSize: getComputedStyle(ink).fontSize
@@ -5620,11 +5721,31 @@
         function _calcCaretSpot(pos, snap) {
             snap = snap || _calcSnapshotRects();
             if (!snap) return null;
-            var useExit = _calcExitPos === pos;
-            var sp = _calcSpotIn(snap.items, pos, useExit);
+            var useExit = _calcExitPos === pos, sp = null;
+            // [EN] Kursor stoi dokładnie na przystanku z jednolitej tabeli (zero rozjazdu z ←/→ i lupką)
+            if (snap.model && snap.stops) {
+                for (var i = 0; i < snap.stops.length; i++) {
+                    var st = snap.stops[i];
+                    if (!st.slot && st.s === pos && !!st.exit === useExit) { sp = { x: st.x, top: st.top, bottom: st.bottom }; break; }
+                }
+            }
+            if (!sp) sp = _calcSpotIn(snap.items, pos, useExit);
             if (!sp) return null;
             var ds = calcFormula.scrollLeft - snap.scroll0;
             return { x: sp.x - ds, top: sp.top, bottom: sp.bottom };
+        }
+        // [EN] Delikatne podświetlenie aktywnego kontenera (wnętrze √, mianownik, wykładnik…) — styl MathField (.ML__contains-caret)
+        function _calcMarkScope(root, scope) {
+            if (!root) return;
+            var activeKey = scope ? (scope.kind + '|' + scope.inStart + '-' + scope.inEnd) : '';
+            var prev = root.querySelectorAll('[data-scope].is-active-scope');
+            for (var i = 0; i < prev.length; i++) {
+                var pk = prev[i].getAttribute('data-scope') + '|' + prev[i].getAttribute('data-at');
+                if (pk !== activeKey) prev[i].classList.remove('is-active-scope');
+            }
+            if (!scope) return;
+            var el = root.querySelector('[data-scope="' + scope.kind + '"][data-at="' + scope.inStart + '-' + scope.inEnd + '"]');
+            if (el) el.classList.add('is-active-scope');
         }
         // [EN] Wzory: po zamknięciu klawiatury OS (blur) klawiatura kalkulatora nadal jest gotowa — zostawiamy
         //      widoczną kreskę (.is-resting) w ostatniej pozycji _kbSel, żeby było widać, gdzie wpadnie kolejny klawisz
@@ -5653,6 +5774,9 @@
             // [EN] poza zakresami (ogon „′”, „dx” bez mapowania) — bez kreski w środku; na końcu rysuje ją has-caret-end (recenzja wydania 2)
             if (!cover || s < cover[0] || s > cover[1]) want = false;
             var spot = want ? _calcCaretSpot(s, snap) : null;
+            var activeSc = want && window.MATM0_FMODEL ? window.MATM0_FMODEL.activeScope((snap && snap.model) || _calcModelFor(v), s, sel.end, _calcExitPos === s) : null;
+            _calcMarkScope(calcFormula, spot ? activeSc : null);
+            if (_calcLoupe && !_calcLoupe.root.hidden) _calcMarkScope(_calcLoupe.ink, spot ? activeSc : null);
             if (!spot) { if (c) { c.hidden = true; c.classList.remove('is-resting'); } return false; }
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
             var fr = snap ? snap.fr : calcFormula.getBoundingClientRect();
@@ -5767,7 +5891,8 @@
                 if (pick.s !== pick.e) {
                     var atKey = pick.s + '-' + pick.e;
                     _calcMarkSlot(calcFormula, atKey);
-                    if (_calcLoupe) _calcMarkSlot(_calcLoupe.ink, atKey);
+                    _calcMarkScope(calcFormula, null);
+                    if (_calcLoupe) { _calcMarkSlot(_calcLoupe.ink, atKey); _calcMarkScope(_calcLoupe.ink, null); }
                     var cr = calcFormula.querySelector('.calc-caret');
                     if (cr) cr.hidden = true;
                     slotRect = pick.q || null;
@@ -5901,7 +6026,9 @@
             var ink = calcFormula.firstElementChild;
             ink.querySelectorAll('.calc-ghost-close').forEach(function (e) { e.classList.remove('calc-ghost-close'); });
             if (!_fxGhostClose) return;
-            var groups = Array.prototype.map.call(ink.querySelectorAll('[data-at]'), function (g) {
+            var groups = Array.prototype.filter.call(ink.querySelectorAll('[data-at]'), function (g) {
+                return !g.hasAttribute('data-scope');
+            }).map(function (g) {
                 var r = g.getAttribute('data-at').split('-'); return { g: g, a: +r[0], b: +r[1] };
             });
             _fxGhostClose.split(',').forEach(function (key) {

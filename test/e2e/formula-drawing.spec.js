@@ -538,7 +538,7 @@ test('przełącznik „Przy poprawianiu pokazuj zapis tekstowy” działa od raz
   expect(await isDrawn(page)).toBe(false); // ustawienie działa po odświeżeniu
 });
 
-test('kursor na końcu zapisu z ogonem bez mapowania („′”, „dx”) stoi za całym rysunkiem', async ({ page }) => {
+test('kursor na końcu zapisu z ogonem („′”, „dx”) stoi za całym rysunkiem', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   for (const q of ["(x^3+1)'", 'całka x^2 dx']) {
@@ -548,9 +548,15 @@ test('kursor na końcu zapisu z ogonem bez mapowania („′”, „dx”) stoi 
     expect(await isDrawn(page)).toBe(true);
     const r = await page.evaluate(() => {
       const c = document.querySelector('#calcFormula .calc-caret'), f = document.getElementById('calcFormula');
-      return { bar: !!c && !c.hidden, end: f.classList.contains('has-caret-end') };
+      const ink = f.firstElementChild.getBoundingClientRect();
+      const cb = c && !c.hidden ? c.getBoundingClientRect() : null;
+      return {
+        bar: !!cb,
+        afterWhole: !!cb && cb.left >= ink.right - 2,
+        end: f.classList.contains('has-caret-end')
+      };
     });
-    expect(r).toEqual({ bar: false, end: true });
+    expect(r.bar ? r.afterWhole : r.end).toBe(true);
   }
 });
 
@@ -1137,4 +1143,79 @@ test('wysoki wzór bierze miejsce wyniku, zwykły ułamek nie', async ({ page })
     await type(page, q);
     await expect.poll(rows, { message: q }).toBe(false);
   }
+});
+
+// ===== v1.09: model drzewa kontenerów (formula-model.js) — wyjście o 1 poziom, podświetlenie aktywnego klocka, zadanie 2(c) z nagrania =====
+test('zadanie 2(c) z nagrania: wyjście z √ w liczniku (przy □ w mianowniku) i w mianowniku, podświetlenie aktywnego klocka i wynik 2/5', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  const k = (txt) => page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + txt.replace(/[()^$+*?.|\\[\]{}]/g, '\\$&') + '$') }) }).first();
+  const tab = (id) => page.locator('#calcGrid .calc-kb-tab[data-kb-tab="' + id + '"]');
+  const activeScope = () => page.evaluate(() => {
+    const el = document.querySelector('#calcFormula [data-scope].is-active-scope');
+    return el ? el.getAttribute('data-scope') : null;
+  });
+
+  // Wpisujemy od zera całe zadanie: lim n→∞ (2n√n + 3n + 5) / (√(4n³ + 5) + 3n√n + n + 7) = 2/5
+  await tab('calc').click();
+  await k('lim n→∞').click();
+  await tab('basic').click();
+  await k('□/□').click();
+  await k('2').click();
+  await k('n').click();
+  await k('√□').click();
+  await k('n').click();
+  // Kursor wewnątrz √n w liczniku, w mianowniku jeszcze wisi □
+  expect(await activeScope()).toBe('rad');
+  // 1. → wychodzi TYLKO z √n (zostaje w liczniku — podświetlenie zmienia się z rad na numer!)
+  await util(page, 'right').click();
+  expect(await activeScope()).toBe('numer');
+  await k('+').click(); await k('3').click(); await k('n').click(); await k('+').click(); await k('5').click();
+  // 2. → z końca licznika wpada w □ mianownika
+  await util(page, 'right').click();
+  await k('√□').click();
+  await k('4').click(); await k('n').click(); await k('□ⁿ').click(); await k('3').click();
+  // Wyjście z wykładnika 3 → nadal pod pierwiastkiem!
+  expect(await activeScope()).toBe('sup');
+  await util(page, 'right').click();
+  expect(await activeScope()).toBe('rad');
+  await k('+').click(); await k('5').click();
+  // Kluczowy moment z nagrania: → wychodzi z √(4n³+5), ale ZOSTAJE w mianowniku!
+  await util(page, 'right').click();
+  expect(await activeScope()).toBe('denom');
+  await k('+').click(); await k('3').click(); await k('n').click(); await k('√□').click(); await k('n').click();
+  await util(page, 'right').click();
+  expect(await activeScope()).toBe('denom');
+  await k('+').click(); await k('n').click(); await k('+').click(); await k('7').click();
+  // → za cały ułamek — brak aktywnego kontenera
+  await util(page, 'right').click();
+  expect(await activeScope()).toBeNull();
+
+  await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ (2n sqrt(n)+3n+5)/(sqrt(4n^(3)+5)+3n sqrt(n)+n+7)');
+  await expect(page.locator('#calcResult')).toHaveText('2/5');
+  // Brak fałszywego komunikatu „Nie rozumiem jednostki nsqrt”
+  const hint = await page.locator('#calcLiveHint').textContent();
+  expect(hint || '').not.toContain('nsqrt');
+});
+
+test('ułamek (1+2)/(3+4) i ułamek w ułamku (1)/((2)/(3)): brak przystanków-pułapek i wyjście o 1 poziom także strzałkami z klawiatury fizycznej', async ({ page }) => {
+  await openWzory(page);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  await type(page, '(1+2)/(3+4)');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 4); // (1+2|)/(3+4)
+  await util(page, 'right').click();
+  // Przeskakuje od razu do wnętrza mianownika (poz. 7), nigdy na pułapki 5 ani 6
+  expect((await selOf(page)).slice(0, 2)).toEqual([7, 7]);
+  await util(page, 'left').click();
+  expect((await selOf(page)).slice(0, 2)).toEqual([4, 4]);
+
+  // Ułamek w mianowniku: z „3” → wyjście z wewnętrznego ułamka (nadal w zewnętrznym mianowniku!) → za cały ułamek
+  await type(page, '(1)/((2)/(3))');
+  await expect(formula(page)).toBeVisible();
+  await caretAt(page, 11); // (1)/((2)/(3|))
+  await page.keyboard.press('ArrowRight');
+  expect((await selOf(page)).slice(0, 2)).toEqual([12, 12]);
+  await page.keyboard.press('ArrowRight');
+  expect((await selOf(page)).slice(0, 2)).toEqual([13, 13]);
 });

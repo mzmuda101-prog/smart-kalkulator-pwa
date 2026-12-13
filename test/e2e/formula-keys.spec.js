@@ -88,6 +88,8 @@ test('szablony □, strzałki ←/→, zagnieżdżanie, smartBackspace i klawiat
   await expect(page.locator('#calcExpr')).toHaveValue('(□)/(□)');
   await key(page, '√□').click();
   await page.keyboard.type('16'); // wpis z klawiatury fizycznej podmienia zaznaczone □
+  // [EN] 1. → wychodzi o 1 poziom z √ (zostaje w liczniku, żeby dało się dopisać np. +3n+5); 2. → wchodzi w □ mianownika
+  await util(page, 'right').click();
   await util(page, 'right').click();
   await key(page, '2').click();
   await expect(page.locator('#calcExpr')).toHaveValue('(sqrt(16))/(2)');

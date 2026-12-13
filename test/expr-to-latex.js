@@ -533,5 +533,21 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     const u = stepToLatex('⟨0, 2⟩ ∩ (−∞, 1) ∪ (1, +∞) = ⟨0, 1) ∪ (1, 2⟩', 'czesc').join(' ');
     ok('∩ i ∪ w jednym zapisie', /\\cap/.test(u) && /\\cup/.test(u), u);
 }
+
+// [EN] 2026-12-13: 2^((1)/(2)) jako potęga z ułamkiem (nie ²√2), liczba mieszana 1 2/3, zakresy wewnętrznych grup w mianowniku, 2xround
+{
+    const pf = exprToLatex('2^((1)/(2))', -1, { at: true }) || '';
+    ok('2^((1)/(2)) rysuje potęgę z ułamkiem (nie \\sqrt[2]{2})', /\\frac\{/.test(pf) && !/\\sqrt/.test(pf), pf);
+    const nth = exprToLatex('(x+1)^(1/(3))', -1, { at: true }) || '';
+    ok('(x+1)^(1/(3)) nadal rysuje \\sqrt[3]', /\\sqrt\[/.test(nth), nth);
+    const mix = exprToLatex('1 2/3', -1, { at: true }) || '';
+    ok('liczba mieszana 1 2/3 ma rysunek', /\\frac\{/.test(mix) && /1/.test(mix), mix);
+    const mixSlot = exprToLatex('□ □/□', 0, { at: true }) || '';
+    ok('szablon □ □/□ ma rysunek z 3 okienkami', (mixSlot.match(/calc-slot/g) || []).length >= 3, mixSlot);
+    const denSqrt = exprToLatex('(1)/(sqrt(4n^(3)+5))', -1, { at: true }) || '';
+    ok('mianownik z √ ma zarówno at=5-19 (√) jak i scope=rad (10-18) i scope=denom (5-19)',
+        denSqrt.includes('at=5-19}{\\sqrt{') && denSqrt.includes('at=10-18,scope=rad') && denSqrt.includes('at=5-19,scope=denom'), denSqrt);
+    ok('2xround(2.6) nie tworzy sałatki liter', exprToLatex('2xround(2.6)', -1, { at: true }) === null);
+}
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

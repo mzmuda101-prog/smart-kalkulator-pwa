@@ -12,8 +12,25 @@
     'use strict';
     var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'; // [EN] jak bębny (--nf-ease)
     var MS = 260;
+    var MAX_ANIM = 24;
     var REDUCED = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     var SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+
+    /** @typedef {{ left: number, top: number, width: number, height: number }} Box */
+    /** @param {Element} ink */
+    function inkScale(ink) {
+        var st = /** @type {HTMLElement} */ (ink).style;
+        return /** @type {any} */ (ink)._fxScale || (st ? parseFloat(st.getPropertyValue('--fx-scale')) : 0) || 1;
+    }
+    /** @param {DOMRect} r @param {DOMRect} inkRect @param {number} s @returns {Box} */
+    function toLocal(r, inkRect, s) {
+        return {
+            left: (r.left - inkRect.left) / s,
+            top: (r.top - inkRect.top) / s,
+            width: r.width / s,
+            height: r.height / s
+        };
+    }
 
     function ownText(/** @type {Element} */ el) {
         var t = '';
@@ -48,7 +65,7 @@
             out.push({ el: /** @type {HTMLElement} */ (el), a: a, kind: kind, ord: seen[k] });
         }
         /** @type {Element[]} */
-        var texts = [], leaves = [];
+        var leaves = [];
         (function walk(/** @type {Element} */ parent) {
             for (var c = parent.firstElementChild; c; c = c.nextElementSibling) {
                 if (c.tagName.toLowerCase() === 'svg') { add(c, 's'); continue; }
@@ -57,7 +74,6 @@
                     var host = c.closest('[data-at]');
                     // [EN] liść zapisu (12 → 123): ten sam kawałek mimo innego tekstu; operator/nawias: tylko ten sam znak
                     add(c, host && (host.textContent || '').replace(/\u200b/g, '').trim() === txt ? 'tl' : 't:' + txt);
-                    texts.push(c);
                     continue;
                 }
                 if (!c.firstElementChild) { leaves.push(c); continue; }
@@ -65,14 +81,10 @@
                 walk(c);
             }
         })(ink);
-        // [EN] najpierw same odczyty, potem zapisy — jeden przelicz stylu i układu zamiast jednego na każdy kawałek (słabe telefony)
-        var inline = texts.filter(function (c) { return getComputedStyle(c).display === 'inline'; });
         leaves.forEach(function (c) {
             var r = c.getBoundingClientRect();
             if ((r.width > 0 || r.height > 0) && paints(c)) add(c, r.width >= r.height ? 'bh' : 'bv');
         });
-        // [EN] transform nie działa na elementach inline — tekst MathLive jest inline
-        inline.forEach(function (c) { /** @type {HTMLElement} */ (c).style.display = 'inline-block'; });
         return out;
     }
 
@@ -81,7 +93,13 @@
         if (!ink || (REDUCED && REDUCED.matches) || !ink.firstElementChild) return null;
         var ps = pieces(ink);
         if (!ps.length) return null;
-        return { raw: String(raw || ''), items: ps.map(function (p) { return { a: p.a, kind: p.kind, ord: p.ord, r: p.el.getBoundingClientRect() }; }) };
+        var inkRect = ink.getBoundingClientRect(), s0 = inkScale(ink);
+        return {
+            raw: String(raw || ''),
+            items: ps.map(function (p) {
+                return { a: p.a, kind: p.kind, ord: p.ord, r: toLocal(p.el.getBoundingClientRect(), inkRect, s0) };
+            })
+        };
     }
 
     var _settleTimer = 0;
@@ -96,9 +114,9 @@
         while (pre < n && a0.charAt(pre) === a1.charAt(pre)) pre++;
         while (suf < n - pre && a0.charAt(a0.length - 1 - suf) === a1.charAt(a1.length - 1 - suf)) suf++;
         var cut = a0.length - suf, shift = a1.length - a0.length;
-        /** @type {Record<string, {kind: string, r: DOMRect, used?: boolean}>} */
+        /** @type {Record<string, {kind: string, r: Box, used?: boolean}>} */
         var old = {};
-        /** @type {{kind: string, r: DOMRect, used?: boolean}[]} */
+        /** @type {{kind: string, r: Box, used?: boolean}[]} */
         var pool = [];
         snap.items.forEach(function (it) {
             var a = it.a, o = { kind: it.kind, r: it.r };
@@ -108,15 +126,15 @@
             if (a === null) return; // [EN] kawałek z wyciętego/zmienionego miejsca — tylko zapas niżej
             old[(a < 0 ? 'null' : a) + '|' + it.kind + '|' + it.ord] = o;
         });
-        var s = opts.scale || 1, moved = 0, ps = pieces(ink);
+        var inkRect = ink.getBoundingClientRect(), s = opts.scale || inkScale(ink), ps = pieces(ink);
         var hit = ps.map(function (p) { var o = old[p.a + '|' + p.kind + '|' + p.ord]; if (o) o.used = true; return o; });
-        /** Zapas: ten sam znak/kreska bez pary po pozycji (nawias wokół ułamka zmienił grupę) — najbliższy wolny. @param {{el: HTMLElement, kind: string}} p */
-        function nearest(p) {
+        /** Zapas: ten sam znak/kreska bez pary po pozycji (nawias wokół ułamka zmienił grupę) — najbliższy wolny. @param {{el: HTMLElement, kind: string}} p @param {Box} nr */
+        function nearest(p, nr) {
             if (p.kind === 'tl') return null; // [EN] liść (cyfry, litery) bez pary to naprawdę nowy wpis — wchodzi
-            var r = p.el.getBoundingClientRect(), best = null, bd = Infinity;
+            var best = null, bd = Infinity;
             pool.forEach(function (o) {
                 if (o.used || o.kind !== p.kind) return;
-                var d = Math.abs(o.r.left - r.left) + Math.abs(o.r.top - r.top);
+                var d = Math.abs(o.r.left - nr.left) + Math.abs(o.r.top - nr.top);
                 if (d < bd) { bd = d; best = o; }
             });
             if (best) best.used = true;
@@ -125,30 +143,60 @@
         // [EN] najpierw wszystkie odczyty, potem animacje: animate() unieważnia styl, więc odczyt po nim liczył styl od nowa
         //      dla każdego kawałka (pomiar scripts/perf 2026-12-11). Kawałki się nie zawierają, więc prostokąty są te same.
         var plan = ps.map(function (p, i) {
-            var m = hit[i] || nearest(p);
-            return { p: p, o: m && m.r, r: m ? p.el.getBoundingClientRect() : null };
+            var m = hit[i];
+            if (m) return { p: p, o: m.r, nr: toLocal(p.el.getBoundingClientRect(), inkRect, s) };
+            if (p.kind === 'tl') return { p: p, o: /** @type {Box|null} */ (null), nr: /** @type {Box|null} */ (null) };
+            var nr = toLocal(p.el.getBoundingClientRect(), inkRect, s);
+            m = nearest(p, nr);
+            return { p: p, o: m ? m.r : null, nr: m ? nr : null };
         });
-        // [EN] punkt zaczepienia (lewy dół) stoi w CSS (.calc-formula-ink *), nie w klatkach — w klatkach same transform/opacity
+        /** @type {{el: HTMLElement, box: boolean, oldPiece: boolean, frames: Keyframe[], duration: number}[]} */
+        var cand = [];
+        var movedOld = 0;
         plan.forEach(function (x) {
             var p = x.p, o = x.o, el = p.el, box = p.kind === 'bh' || p.kind === 'bv' || p.kind === 's';
             if (!o) {
                 // [EN] nowy kawałek: lekkie wejście; nowa kreska rośnie od początku (pozioma od lewej, pionowa od dołu)
                 var grow = p.kind === 'bh' ? 'scaleX(0.3)' : p.kind === 'bv' ? 'scaleY(0.3)' : 'translateY(0.12em)';
-                el.animate([{ opacity: 0, transform: grow }, { opacity: 1, transform: 'none' }],
-                    { duration: box ? MS : 140, easing: EASE });
+                cand.push({
+                    el: el, box: box, oldPiece: false,
+                    frames: [{ opacity: 0, transform: grow }, { opacity: 1, transform: 'none' }],
+                    duration: box ? MS : 140
+                });
                 return;
             }
-            var r = /** @type {DOMRect} */ (x.r), dx = (o.left - r.left) / s, dy = (o.top - r.top) / s;
+            var nr = /** @type {Box} */ (x.nr);
+            var dx = o.left - nr.left, dy = o.top - nr.top;
             // [EN] ramki i rysunki rozciągają się od starego rozmiaru (daszek √ goni cyfry); znaki tylko jadą — bez rozmytych liter
-            var sx = box && r.width > 0.5 ? o.width / r.width : 1;
-            var sy = box && r.height > 0.5 ? o.height / r.height : 1;
+            var sx = box && nr.width > 0.5 ? o.width / nr.width : 1;
+            var sy = box && nr.height > 0.5 ? o.height / nr.height : 1;
             if (Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
-            moved++;
-            el.animate([
-                { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
-                { transform: 'none' }
-            ], { duration: MS, easing: EASE });
+            movedOld++;
+            cand.push({
+                el: el, box: box, oldPiece: true,
+                frames: [
+                    { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')' },
+                    { transform: 'none' }
+                ],
+                duration: MS
+            });
         });
+        var skipOldText = movedOld > MAX_ANIM;
+        var anims = skipOldText ? cand.filter(function (c) { return !c.oldPiece || c.box; }) : cand;
+        // [EN] transform nie działa na elementach inline — tekst MathLive jest inline (najpierw odczyt stylu, potem zapis przed animate)
+        /** @type {HTMLElement[]} */
+        var inline = [];
+        for (var j = 0; j < anims.length; j++) {
+            if (!anims[j].box && getComputedStyle(anims[j].el).display === 'inline') inline.push(anims[j].el);
+        }
+        for (var k = 0; k < inline.length; k++) inline[k].style.display = 'inline-block';
+        var moved = 0;
+        // [EN] punkt zaczepienia (lewy dół) stoi w CSS (.calc-formula-ink *), nie w klatkach — w klatkach same transform/opacity
+        for (var m = 0; m < anims.length; m++) {
+            var a = anims[m];
+            if (a.oldPiece) moved++;
+            a.el.animate(a.frames, { duration: a.duration, easing: EASE });
+        }
         // [EN] po dojechaniu: kursor i podpowiedź liczone jeszcze raz na spoczętym rysunku
         if (moved && opts.onSettle) {
             clearTimeout(_settleTimer);
