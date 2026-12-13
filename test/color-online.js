@@ -248,8 +248,11 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
     ok(rOldHrFeels && rOldHrFeels.text && rOldHrFeels.text.includes('16,5 °C') && !/NaN/.test(rOldHrFeels.text),
         'stary cache: pogoda za 4 h w Paryżu odczuwalna');
     const rOldDay = api.evalCalcExpression('pogoda w Paryżu pojutrze');
-    ok(rOldDay && rOldDay.text && rOldDay.text.includes('°C') && !/NaN/.test(rOldDay.text),
-        'stary cache bez daily: pojutrze fallback bez błędu');
+    ok(rOldDay && rOldDay.text && rOldDay.text.includes('18,4 °C') && rOldDay.explain.title === 'Pogoda · Paryż, FR',
+        'stary cache bez daily: pojutrze (dayOffset >= 2) przechodzi na current zamiast danych z jutra');
+    const rOld3d = api.evalCalcExpression('pogoda w Paryżu za 3 dni');
+    ok(rOld3d && rOld3d.text && rOld3d.text.includes('18,4 °C') && rOld3d.explain.title === 'Pogoda · Paryż, FR',
+        'stary cache bez daily: za 3 dni przechodzi na current z uczciwym tytułem');
     const rOldToday = api.evalCalcExpression('pogoda w Paryżu w ' + todayNames[new Date().getDay()]);
     ok(rOldToday && rOldToday.text && rOldToday.text.includes('°C') && !/NaN/.test(rOldToday.text),
         'stary cache bez daily: dzisiejszy dzień tygodnia fallback bez błędu');
@@ -319,17 +322,29 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
         ok(O.parseOnlineQuery(bad) === null, 'ochrona przed fałszywym trafieniem: ' + bad);
     }
 
-    // 4h. placeTime + ochrona przed kolizją z „czas dojazdu”
-    for (const expr of ['czas w Chamonix', 'jaka godzina w Chamonix', 'jaka jest godzina w Chamonix', 'Chamonix czas', 'Chamonix teraz']) {
+    // 4h. placeTime + ochrona przed kolizją z „czas dojazdu”, wypełniaczami i frazami pogodowymi z „teraz”/„now”
+    for (const expr of [
+        'czas w Chamonix', 'jaka godzina w Chamonix', 'jaka jest godzina w Chamonix',
+        'what is the time in Chamonix', 'Chamonix czas', 'Chamonix teraz',
+    ]) {
         const q = O.parseOnlineQuery(expr);
         ok(q && q.kind === 'placeTime' && q.city === 'Chamonix' && q.key === 'geo:chamonix',
             'placeTime: ' + expr);
     }
-    for (const bad of ['czas dojazdu', 'czas doj', 'czas podróży', 'czas pracy', 'czas za 2 h', 'dojazd czas', 'pracy teraz']) {
+    for (const bad of [
+        'czas dojazdu', 'czas doj', 'czas podróży', 'czas pracy', 'czas za 2 h',
+        'dojazd czas', 'pracy teraz',
+        'sprawdź czas', 'pokaż czas', 'what is the time',
+        'sprawdź pogodę teraz', 'odczuwalna teraz', 'forecast now', 'temperature now',
+    ]) {
         ok(O.parseOnlineQuery(bad) === null, 'placeTime ochrona: ' + bad);
     }
 
     // 4i. abortPending — anuluje nieaktualny AbortController i nie zapisuje błędu w _errors
+    // Uwaga: używamy kolejki mikrozadań zamiast setTimeout, żeby nie odpalać opóźnionego updateGraph() z atrapy DOM.
+    const flushMicrotasks = async function () {
+        for (let i = 0; i < 12; i++) await Promise.resolve();
+    };
     ok(typeof O.abortPending === 'function', 'O.abortPending istnieje');
     const origFetch = global.fetch;
     let capturedSignal = null;
@@ -355,11 +370,40 @@ ok(api.evalCalcExpression('0.5 BTC na PLN').value === 190000, 'cache 0.5 BTC na 
         ok(capturedSignal.aborted === false, 'abortPending(keepKey): nie anuluje bieżącego klucza');
         O.abortPending('weather:wroclaw');
         ok(capturedSignal.aborted === true, 'abortPending(newKey): anuluje poprzedni AbortController');
-        await new Promise(function (r) { setTimeout(r, 10); });
+        await flushMicrotasks();
         ok(onDoneCalled === false, 'abortPending: anulowany fetch nie wywołuje onDone');
         const afterAbort = O.resolveSync('pogoda wroc');
         ok(afterAbort && afterAbort.pendingOnline === true && !afterAbort.error,
             'abortPending: anulowany fetch NIE zapisuje błędu w _errors');
+
+        // 4i-bis. abortPending w trakcie r.json() — nie zapisuje do cache i nie wywołuje onDone
+        let resolveRaceJson = null;
+        let onDoneRace = false;
+        global.fetch = function () {
+            return Promise.resolve({
+                ok: true,
+                json: function () {
+                    return new Promise(function (resolve) { resolveRaceJson = resolve; });
+                },
+            });
+        };
+        const qRace = O.parseOnlineQuery('pogoda zzzrace');
+        ok(qRace && qRace.key === 'weather:zzzrace', 'abort race: zapytanie pogoda zzzrace');
+        O.fetchQuery(qRace, function () { onDoneRace = true; });
+        await flushMicrotasks();
+        ok(typeof resolveRaceJson === 'function', 'abort race: r.json() w toku');
+        O.abortPending('weather:wroclaw');
+        resolveRaceJson({
+            results: [{ name: 'Zzzrace', country_code: 'PL', latitude: 50.0, longitude: 19.0, timezone: 'Europe/Warsaw' }],
+        });
+        await flushMicrotasks();
+        ok(onDoneRace === false, 'abort race w r.json(): onDone NIE wywołane');
+        const raceGeoAfter = O.resolveSync('czas w Zzzrace');
+        ok(raceGeoAfter && raceGeoAfter.pendingOnline === true,
+            'abort race w r.json(): geokoder NIE zapisał nieaktualnego miasta do cache');
+        const raceWAfter = O.resolveSync('pogoda zzzrace');
+        ok(raceWAfter && raceWAfter.pendingOnline === true && !raceWAfter.error,
+            'abort race w r.json(): brak błędu w _errors i brak wpisu w cache');
 
         // 4j. _fetchWeather wysyła forecast_days=7 + apparent_temperature i zapisuje daily[0..6] + hourly.feelsC
         let forecastUrl = '';

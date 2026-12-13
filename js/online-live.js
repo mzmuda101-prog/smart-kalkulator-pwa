@@ -187,15 +187,21 @@
     var PLACE_TIME_EXCLUDE = {
         dojazd: 1, dojazdu: 1, podrozy: 1, podroz: 1, przejazdu: 1, przejazd: 1,
         pracy: 1, praca: 1, roboczy: 1, robocze: 1, roboczych: 1, trasy: 1, trasa: 1,
+        odleglosc: 1, dystans: 1, distance: 1, autem: 1, samochodem: 1, rowerem: 1, pieszo: 1, piechota: 1,
         za: 1, temu: 1, od: 1, do: 1, na: 1, po: 1, z: 1, ze: 1, o: 1, a: 1, i: 1,
         dni: 1, dzien: 1, dnia: 1, godzin: 1, godziny: 1, godzina: 1, godz: 1, h: 1,
         minut: 1, minuty: 1, minuta: 1, min: 1, sekund: 1, sekundy: 1, sek: 1,
         tygodni: 1, tydzien: 1, miesiecy: 1, miesiac: 1, lat: 1, lata: 1, rok: 1, roku: 1,
         dzis: 1, dzisiaj: 1, jutro: 1, pojutrze: 1, wczoraj: 1,
         today: 1, tomorrow: 1, yesterday: 1,
-        ile: 1, jaka: 1, ktora: 1, jaki: 1, kiedy: 1, jak: 1, czy: 1,
-        pogoda: 1, prognoza: 1, weather: 1, temperatura: 1, temp: 1,
-        akcje: 1, akcji: 1, kurs: 1, cena: 1, brutto: 1, netto: 1, vat: 1, pit: 1, pensja: 1,
+        ile: 1, jaka: 1, jakie: 1, ktora: 1, ktory: 1, jaki: 1, kiedy: 1, jak: 1, czy: 1, jest: 1, bedzie: 1,
+        sprawdz: 1, pokaz: 1, przelicz: 1, zamien: 1, konwertuj: 1, convert: 1,
+        what: 1, whats: 1, the: 1, is: 1, how: 1, much: 1,
+        pogoda: 1, pogode: 1, pogody: 1, prognoza: 1, prognoze: 1,
+        weather: 1, forecast: 1, temperatura: 1, temperature: 1, temperatury: 1, temp: 1,
+        odczuwalna: 1, odczuwalne: 1, feels: 1, like: 1,
+        akcje: 1, akcji: 1, akcja: 1, gielda: 1, notowania: 1, stock: 1, etf: 1,
+        kurs: 1, cena: 1, price: 1, brutto: 1, netto: 1, vat: 1, pit: 1, pensja: 1,
         from: 1, to: 1, in: 1, at: 1, for: 1, by: 1, with: 1, between: 1,
         travel: 1, drive: 1, driving: 1, work: 1, working: 1, local: 1,
     };
@@ -328,15 +334,18 @@
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
         return true;
     }
+    function _makeAbortError() {
+        var e = new Error('Aborted');
+        e.name = 'AbortError';
+        return e;
+    }
     /**
      * @param {string} url
      * @param {AbortController | null} [extCtrl]
      */
     function _fetchJson(url, extCtrl) {
         if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
-            var preErr = new Error('Aborted');
-            preErr.name = 'AbortError';
-            return Promise.reject(preErr);
+            return Promise.reject(_makeAbortError());
         }
         var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         var timedOut = false;
@@ -352,12 +361,15 @@
         }, FETCH_TIMEOUT_MS) : null;
         return fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function (r) {
             if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
-                var aErr = new Error('Aborted');
-                aErr.name = 'AbortError';
-                throw aErr;
+                throw _makeAbortError();
             }
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
+        }).then(function (json) {
+            if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
+                throw _makeAbortError();
+            }
+            return json;
         }).catch(function (err) {
             if (timedOut) {
                 var tErr = new Error('timeout');
@@ -365,9 +377,7 @@
                 throw tErr;
             }
             if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
-                var abErr = new Error('Aborted');
-                abErr.name = 'AbortError';
-                throw abErr;
+                throw _makeAbortError();
             }
             throw err;
         }).finally(function () {
@@ -724,8 +734,9 @@
 
     /**
      * @param {{ orig: string, fold: string }} src
+     * @param {boolean} [allowReversed]
      */
-    function _parsePlaceTime(src) {
+    function _parsePlaceTime(src, allowReversed) {
         var m;
         // Wariant prefiksowy — wymaga przyimka w|we|in, żeby „czas dojazdu” / „czas pracy” nigdy nie trafiały w geokoder
         if ((m = src.fold.match(/^((?:czas|(?:ktora|jaka)(?:\s+jest)?\s+godzina|teraz|time|now|what(?:'s|\s+is)?\s+(?:the\s+)?time(?:\s+is\s+it)?|what\s+time(?:\s+is\s+it)?)\s+(?:w|we|in)\s+)(.+)$/))) {
@@ -739,7 +750,7 @@
             }
         }
         // Odwrócony szyk bez przyimka: „Chamonix czas”, „Chamonix teraz” (z listą wykluczeń)
-        if ((m = src.fold.match(/^((?:(?:w|we|in)\s+)?)(.+?)(\s+(?:czas|teraz|time|now))$/))) {
+        if (allowReversed !== false && (m = src.fold.match(/^((?:(?:w|we|in)\s+)?)(.+?)(\s+(?:czas|teraz|time|now))$/))) {
             var candOrig = src.orig.slice(m[1].length, src.orig.length - m[3].length).trim();
             var candFold = m[2].trim();
             if (candOrig && candOrig.length <= 40 && _isValidCity(candOrig) && !/\s-\s/.test(candOrig)) {
@@ -785,11 +796,11 @@
             res = _parseWeatherSlots(workPair) ||
                 _parseRouteSlots(workPair) ||
                 _parseQuoteSlots(workPair, priceAsk) ||
-                _parsePlaceTime(workPair);
+                _parsePlaceTime(workPair, true);
         }
         if (!res && hadFiller) {
-            // Tylko placeTime potrzebuje pełnej formy z wypełniaczem („jaka jest godzina w X”, „what is the time in X”)
-            res = _parsePlaceTime(origPair);
+            // Tylko prefiksowy placeTime potrzebuje pełnej formy z wypełniaczem („jaka jest godzina w X”, „what is the time in X”)
+            res = _parsePlaceTime(origPair, false);
         }
         return res;
     }
@@ -820,7 +831,7 @@
 
             if (q.mode === 'tomorrow' || q.mode === 'day') {
                 var dayIdx = q.mode === 'tomorrow' ? 1 : (typeof q.dayOffset === 'number' ? q.dayOffset : 1);
-                var dPt = (data.daily && data.daily[dayIdx]) || (dayIdx >= 1 ? data.tomorrow : null);
+                var dPt = (data.daily && data.daily[dayIdx]) || (dayIdx === 1 ? data.tomorrow : null);
                 if (dPt) {
                     var rawMin = (isFeels && dPt.feelsMinC != null) ? dPt.feelsMinC : dPt.minC;
                     var rawMax = (isFeels && dPt.feelsMaxC != null) ? dPt.feelsMaxC : dPt.maxC;
@@ -1271,7 +1282,8 @@
         }).finally(function () {
             if (_inflight[q.key] === job) delete _inflight[q.key];
             if (ctrl && _controllers[q.key] === ctrl) delete _controllers[q.key];
-            if (!aborted && onDone) onDone();
+            var wasAborted = aborted || !!(ctrl && ctrl.signal && ctrl.signal.aborted);
+            if (!wasAborted && onDone) onDone();
         });
     }
 
