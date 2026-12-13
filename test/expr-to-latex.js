@@ -83,7 +83,7 @@ for (const q of ['x^2-□', 'x^2-5x+6=□', 'x^2/□', 'x^□', '1/2+□', 'x^2 
             if (!exprToLatex(full, -1, { at: true })) continue;
             for (let i = full.length - 1; i > 0; i--) {
                 const p = full.slice(0, i);
-                if (!p.trim() || /^(?:lim ?|Σ\(?|∫)$/.test(p) || (/[a-ząćęłńóśźż]$/i.test(p) && !tailToLatex(p, -1))) continue; // [EN] urwane słowo (s, si) zostaje tekstem
+                if (!p.trim() || /^(?:lim ?|Σ\(?|∫)$/.test(p) || /^(?:czy(?:\s+\d+)?(?:\s+jest)?|\d+\s+(?:na|dla))\s*$/i.test(p) || (/[a-ząćęłńóśźż]$/i.test(p) && !tailToLatex(p, -1))) continue; // [EN] urwane słowo (s, si) i goły spójnik (2 na , czy 2) zostają tekstem
                 ok('⌫ przez ' + raw + ': ' + JSON.stringify(p) + ' rysunkiem', !!(exprToLatex(p, -1, { at: true }) || tailToLatex(p, -1)));
             }
         }
@@ -553,6 +553,44 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     ok('n((1)/(2)) rysuje n\\cdot \\frac{1}{2}', exprToLatex('n((1)/(2))') === 'n\\cdot \\frac{1}{2}', exprToLatex('n((1)/(2))'));
     ok('2n×(1/(3)) rysuje 2n\\cdot \\frac{1}{3} bez nawiasów', exprToLatex('2n×(1/(3))') === '2n\\cdot \\frac{1}{3}', exprToLatex('2n×(1/(3))'));
     ok('jawny nawias 6(1/2) zachowuje nawiasy', exprToLatex('6(1/2)') === '6\\left(\\frac{1}{2}\\right)', exprToLatex('6(1/2)'));
+}
+
+// ── ochrona zdań NL przed MathLive (2026-12-13) ──
+{
+    const { tailToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+    const nlSentences = [
+        'pogoda na jutro wroclaw',
+        'pogoda na jutro we Wrocławiu',
+        'dojazd z gdanska do krakowa',
+        'odległość z Warszawy do Berlina',
+        'od 8:00 do 16:30',
+        '17:00 w Londynie na Tokio',
+        'ile dni do 25.12',
+        'przelicz 2 kg na lb',
+        'czas w Tokio',
+        '150 - 20% rabatu',
+    ];
+    for (const q of nlSentences) {
+        ok('NL bez rysunku (expr): ' + q, exprToLatex(q, -1, { at: true }) === null, exprToLatex(q, -1, { at: true }));
+        ok('NL bez rysunku (tail): ' + q, tailToLatex(q, -1) === null, tailToLatex(q, -1));
+    }
+    const mathWithPrep = [
+        '255 na bin',
+        'x^2 + 1 dla x=3',
+        'styczna x^2 w x=1',
+        'czy 97 jest pierwsza',
+        'całka x^2 od 0 do 1',
+        'pochodna druga x^3',
+        'druga pochodna x^3',
+        'rozłóż na czynniki x^2-4',
+    ];
+    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
+    for (const q of mathWithPrep) {
+        const tex = exprToLatex(q, -1, { at: true });
+        ok('wzór z przyimkiem rysuje się: ' + q, !!tex && !salad(tex), tex);
+    }
+    ok('druga pochodna x^3 ma dwie kreski', /\\prime\\prime/.test(exprToLatex('druga pochodna x^3', -1, { at: true }) || ''));
+    ok('rozłóż na czynniki x^2-4 ma słowa tekstem', /\\text\{rozłóż na czynniki\}/.test(exprToLatex('rozłóż na czynniki x^2-4', -1, { at: true }) || ''));
 }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

@@ -29,11 +29,20 @@
         if (FK) Object.keys(FK.PAGES).forEach((id) => FK.PAGES[id].forEach((/** @type {any} */ k) => [k].concat(k.alts || []).forEach((/** @type {any} */ v) => {
             (String(v.tpl || '').match(/[a-ząćęłńóśźż]+/gi) || []).forEach((w) => set.add(w.toLowerCase()));
         })));
+        ['czynniki', 'rozwiń', 'oct', 'rzymskie', 'arabskie', 'gdy', 'przy', 'przez', 'punkcie', 'funkcji', 'wykresu', 'we', 'ze'].forEach((w) => set.add(w));
         FN_ALT.split('|').concat(['lim', 'sum', 'avg', 'min', 'max', 'round', 'floor', 'ceil', 'mediana', 'odchylenie', 'wariancja', 'nwd', 'nww', 'sqrt', 'abs'])
             .forEach((f) => set.delete(f.toLowerCase()));
         set.forEach((w) => { if (w.length === 1 && w !== 'w' && w !== 'i') set.delete(w); }); // x, n, e, k… to zmienne; „w”, „i” to spójniki
         return (CMD_WORDS = FK ? set : null);
     }
+    const FN_WORD_RE = new RegExp('^(?:' + FN_ALT + ')$', 'i');
+    // [EN] Spójniki i przyimki same w sobie nie czynią zdania wzorem (np. „pogoda na jutro”, „od 8:00 do 16:30”);
+    //      chronią przed trybem rysunku MathLive bez blokowania komend („255 na bin”, „x^2+1 dla x=3”).
+    const AUX_CMD_WORDS = new Set(['na', 'do', 'od', 'po', 'dla', 'w', 'we', 'i', 'z', 'ze', 'czy', 'jest', 'funkcji', 'punkcie', 'przez', 'przy', 'gdy', 'wykresu']);
+    /** @type {Record<string, string>} */
+    const PL_FOLD = { 'ą': 'a', 'ć': 'c', 'ę': 'e', 'ł': 'l', 'ń': 'n', 'ó': 'o', 'ś': 's', 'ź': 'z', 'ż': 'z' };
+    const fold = (/** @type {string} */ s) => String(s || '').toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => PL_FOLD[c] || c);
+    const NL_NON_MATH_RE = /\d{1,2}:\d{2}|\b(?:pogoda|prognoza|weather|forecast|temperatura|odczuwalna|dojazd|trasa|jutro|pojutrze|wczoraj|dzis|dzisiaj|czas|godzina|akcje|gielda|kurs|dni|godzin|minut|tygodni|miesiecy|lat|brutto|netto|vat|pit|pensja|rabat|rabatu|napiwek|przelicz|zamien|podziel|srednia|mediana)\b/;
     // siła wiązania: wyższa = mocniej; nawias, gdy dziecko wiąże słabiej niż wymaga rodzic
     const PREC = { add: 1, sub: 1, neg: 2, mul: 3, div: 4, pow: 5, lim: 2 };
     const prec = (/** @type {any} */ n) => PREC[/** @type {'add'} */ (n.k)] || 9;
@@ -483,17 +492,25 @@
         const cmdMixed = (s, at) => {
             const W = cmdWords();
             if (!W) return null;
+            const folded = fold(s);
+            if (NL_NON_MATH_RE.test(folded)) return null;
+            if (/\bodleglosc\b/.test(folded) && !/\(.*\).*\(.*\)/.test(s)) return null;
             /** @type {{t: string, i: number}[]} */ const toks = [];
             const re = /\S+/g; let m;
             while ((m = re.exec(s))) toks.push({ t: m[0], i: m.index });
             const isCmd = (/** @type {string} */ t, /** @type {boolean} */ short) => /^[a-ząćęłńóśźż]+$/i.test(t) && W.has(t.toLowerCase()) && (short || t.length > 1);
-            if (!toks.some((k) => isCmd(k.t, false))) return null;
+            const hasTrigger = toks.some((k) => isCmd(k.t, false) && !AUX_CMD_WORDS.has(k.t.toLowerCase()));
+            const hasAuxWithMath = toks.some((k) => isCmd(k.t, false)) && (/[=□^√∫Σ]/.test(s) || slotTokens.length > 0);
+            if (!hasTrigger && !hasAuxWithMath) return null;
             /** @type {{word: boolean, a: number, b: number}[]} */ const runs = [];
             for (const k of toks) {
                 const w = isCmd(k.t, true), last = runs[runs.length - 1];
                 if (last && last.word === w) last.b = k.i + k.t.length; else runs.push({ word: w, a: k.i, b: k.i + k.t.length });
             }
+            const hasArabskie = /\barabskie\b/i.test(s);
             const mathTex = (/** @type {string} */ src, /** @type {number|null} */ base) => {
+                const words = src.match(/[a-ząćęłńóśźż]{3,}/gi);
+                if (words && words.some((w) => !FN_WORD_RE.test(w) && !(hasArabskie && /^[ivxlcdm]+$/i.test(w)))) throw new Error('word');
                 const r = splitRel(src);
                 if (!r) return node(parseAt(src, base));
                 const l = src.slice(0, r.idx), rr = src.slice(r.idx + r.len);
