@@ -15,6 +15,7 @@
     var MAX_CACHE_ENTRIES = 60;
     var FETCH_TIMEOUT_MS = 8000;
     var RETRY_MS = 10000;
+    var RETRY_NOT_FOUND_MS = 3000;
 
     var TTL = {
         geo:     { fresh: 30 * 86400000, stale: 90 * 86400000 },
@@ -31,6 +32,15 @@
     };
 
     /** @type {Record<string, string>} */
+    var CRYPTO_BY_NAME = {};
+    (function () {
+        var syms = Object.keys(CRYPTO_NAMES);
+        for (var i = 0; i < syms.length; i++) {
+            CRYPTO_BY_NAME[CRYPTO_NAMES[syms[i]].toLowerCase()] = syms[i];
+        }
+    })();
+
+    /** @type {Record<string, string>} */
     var COMPANY_TICKERS = {
         apple: 'AAPL', microsoft: 'MSFT', google: 'GOOGL', alphabet: 'GOOGL',
         amazon: 'AMZN', nvidia: 'NVDA', tesla: 'TSLA', meta: 'META', netflix: 'NFLX',
@@ -43,11 +53,12 @@
 
     /** @type {Record<string, string>} */
     var CUR_ALIAS = {
-        pln: 'PLN', 'zł': 'PLN', zl: 'PLN', zloty: 'PLN', zlotych: 'PLN',
-        usd: 'USD', '$': 'USD', dolar: 'USD', dolary: 'USD',
+        pln: 'PLN', 'zł': 'PLN', zl: 'PLN', zloty: 'PLN', zlotych: 'PLN', zlotowkach: 'PLN',
+        usd: 'USD', '$': 'USD', dolar: 'USD', dolary: 'USD', dolarach: 'USD', dolarow: 'USD',
         eur: 'EUR', '€': 'EUR', euro: 'EUR',
-        gbp: 'GBP', '£': 'GBP',
-        chf: 'CHF',
+        gbp: 'GBP', '£': 'GBP', funt: 'GBP', funty: 'GBP', funtach: 'GBP', funtow: 'GBP',
+        chf: 'CHF', frank: 'CHF', franki: 'CHF', frankach: 'CHF',
+        jpy: 'JPY', jen: 'JPY', jeny: 'JPY',
     };
 
     /** @type {Record<string, string>} */
@@ -69,49 +80,171 @@
         95: 'Burza', 96: 'Burza z gradem', 99: 'Silna burza z gradem',
     };
 
-    // Mapowanie najczęstszych polskich odmian miast w miejscowniku/dopełniaczu na mianownik dla geokodera
+    // Mapowanie najczęstszych polskich odmian miast (mianownik/miejscownik/dopełniacz/narzędnik) na nazwę kanoniczną dla geokodera
     /** @type {Record<string, string>} */
     var PL_CITY_NOM = {
-        warszawie: 'Warszawa', warszawy: 'Warszawa',
-        krakowie: 'Kraków', krakowa: 'Kraków',
-        gdansku: 'Gdańsk', gdanska: 'Gdańsk',
-        wroclawiu: 'Wrocław', wroclawia: 'Wrocław',
-        poznaniu: 'Poznań', poznania: 'Poznań',
-        lodzi: 'Łódź',
-        szczecinie: 'Szczecin', szczecina: 'Szczecin',
-        katowicach: 'Katowice', katowic: 'Katowice',
-        lublinie: 'Lublin', lublina: 'Lublin',
-        bydgoszczy: 'Bydgoszcz', bialymstoku: 'Białystok', bialegostoku: 'Białystok',
-        gdyni: 'Gdynia', sopocie: 'Sopot', sopotu: 'Sopot', toruniu: 'Toruń', torunia: 'Toruń',
-        rzeszowie: 'Rzeszów', rzeszowa: 'Rzeszów', zakopanem: 'Zakopane', zakopanego: 'Zakopane',
-        paryzu: 'Paris', paryza: 'Paris',
-        londynie: 'London', londynu: 'London',
-        berlinie: 'Berlin', berlina: 'Berlin',
-        rzymie: 'Rome', rzymu: 'Rome',
-        madrycie: 'Madrid', madrytu: 'Madrid',
-        barcelonie: 'Barcelona', barcelony: 'Barcelona',
-        wiedniu: 'Vienna', wiednia: 'Vienna',
-        pradze: 'Prague', pragi: 'Prague',
-        amsterdamie: 'Amsterdam', amsterdamu: 'Amsterdam',
-        zurychu: 'Zurich', zurycha: 'Zurich',
-        monachium: 'Munich', mediolanie: 'Milan',
-        'nowym jorku': 'New York', 'nowego jorku': 'New York',
-        tokio: 'Tokyo', dubaju: 'Dubai', lizbonie: 'Lisbon', atenach: 'Athens',
-        sztokholmie: 'Stockholm', kopenhadze: 'Copenhagen', dublinie: 'Dublin',
+        warszawa: 'Warszawa', warszawie: 'Warszawa', warszawy: 'Warszawa',
+        krakow: 'Kraków', krakowie: 'Kraków', krakowa: 'Kraków', krakowem: 'Kraków',
+        gdansk: 'Gdańsk', gdansku: 'Gdańsk', gdanska: 'Gdańsk', gdanskiem: 'Gdańsk',
+        wroclaw: 'Wrocław', wroclawiu: 'Wrocław', wroclawia: 'Wrocław', wroclawiem: 'Wrocław',
+        poznan: 'Poznań', poznaniu: 'Poznań', poznania: 'Poznań', poznaniem: 'Poznań',
+        lodz: 'Łódź', lodzi: 'Łódź', lodzia: 'Łódź',
+        szczecin: 'Szczecin', szczecinie: 'Szczecin', szczecina: 'Szczecin', szczecinem: 'Szczecin',
+        katowice: 'Katowice', katowicach: 'Katowice', katowic: 'Katowice', katowicami: 'Katowice',
+        lublin: 'Lublin', lublinie: 'Lublin', lublina: 'Lublin', lublinem: 'Lublin',
+        bydgoszcz: 'Bydgoszcz', bydgoszczy: 'Bydgoszcz',
+        bialystok: 'Białystok', bialymstoku: 'Białystok', bialegostoku: 'Białystok',
+        gdynia: 'Gdynia', gdyni: 'Gdynia',
+        sopot: 'Sopot', sopocie: 'Sopot', sopotu: 'Sopot',
+        torun: 'Toruń', toruniu: 'Toruń', torunia: 'Toruń',
+        rzeszow: 'Rzeszów', rzeszowie: 'Rzeszów', rzeszowa: 'Rzeszów',
+        zakopane: 'Zakopane', zakopanem: 'Zakopane', zakopanego: 'Zakopane',
+        kielce: 'Kielce', kielcach: 'Kielce', kielc: 'Kielce',
+        olsztyn: 'Olsztyn', olsztynie: 'Olsztyn', olsztyna: 'Olsztyn',
+        opole: 'Opole', opolu: 'Opole', opola: 'Opole',
+        'zielona gora': 'Zielona Góra', 'zielonej gorze': 'Zielona Góra', 'zielonej gory': 'Zielona Góra',
+        czestochowa: 'Częstochowa', czestochowie: 'Częstochowa', czestochowy: 'Częstochowa',
+        kolobrzeg: 'Kołobrzeg', kolobrzegu: 'Kołobrzeg',
+        gliwice: 'Gliwice', gliwicach: 'Gliwice', gliwic: 'Gliwice',
+        radom: 'Radom', radomiu: 'Radom', radomia: 'Radom',
+        sosnowiec: 'Sosnowiec', sosnowcu: 'Sosnowiec', sosnowca: 'Sosnowiec',
+        'bielsko-biala': 'Bielsko-Biała', 'bielsku-bialej': 'Bielsko-Biała', 'bielska-bialej': 'Bielsko-Biała',
+        tarnow: 'Tarnów', tarnowie: 'Tarnów', tarnowa: 'Tarnów',
+        kalisz: 'Kalisz', kaliszu: 'Kalisz', kalisza: 'Kalisz',
+        koszalin: 'Koszalin', koszalinie: 'Koszalin', koszalina: 'Koszalin',
+        legnica: 'Legnica', legnicy: 'Legnica',
+        grudziadz: 'Grudziądz', grudziadzu: 'Grudziądz', grudziadza: 'Grudziądz',
+        slupsk: 'Słupsk', slupsku: 'Słupsk', slupska: 'Słupsk',
+        elblag: 'Elbląg', elblagu: 'Elbląg', elblaga: 'Elbląg',
+        plock: 'Płock', plocku: 'Płock', plocka: 'Płock',
+        walbrzych: 'Wałbrzych', walbrzychu: 'Wałbrzych', walbrzycha: 'Wałbrzych',
+        chorzow: 'Chorzów', chorzowie: 'Chorzów', chorzowa: 'Chorzów',
+        bytom: 'Bytom', bytomiu: 'Bytom', bytomia: 'Bytom',
+        zabrze: 'Zabrze', zabrzu: 'Zabrze', zabrza: 'Zabrze',
+        tychy: 'Tychy', tychach: 'Tychy', tych: 'Tychy',
+        paryz: 'Paris', paryzu: 'Paris', paryza: 'Paris', paryzem: 'Paris', paris: 'Paris',
+        londyn: 'London', londynie: 'London', londynu: 'London', londynem: 'London', london: 'London',
+        berlin: 'Berlin', berlinie: 'Berlin', berlina: 'Berlin', berlinem: 'Berlin',
+        rzym: 'Rome', rzymie: 'Rome', rzymu: 'Rome', rzymem: 'Rome',
+        madryt: 'Madrid', madrycie: 'Madrid', madrytu: 'Madrid',
+        barcelona: 'Barcelona', barcelonie: 'Barcelona', barcelony: 'Barcelona',
+        wieden: 'Vienna', wiedniu: 'Vienna', wiednia: 'Vienna', wiedniem: 'Vienna',
+        praga: 'Prague', pradze: 'Prague', pragi: 'Prague',
+        amsterdam: 'Amsterdam', amsterdamie: 'Amsterdam', amsterdamu: 'Amsterdam',
+        zurych: 'Zurich', zurychu: 'Zurich', zurycha: 'Zurich',
+        monachium: 'Munich', mediolan: 'Milan', mediolanie: 'Milan', mediolanu: 'Milan',
+        'nowy jork': 'New York', 'nowym jorku': 'New York', 'nowego jorku': 'New York',
+        tokio: 'Tokyo', dubaj: 'Dubai', dubaju: 'Dubai',
+        lizbona: 'Lisbon', lizbonie: 'Lisbon', lizbony: 'Lisbon',
+        ateny: 'Athens', atenach: 'Athens', aten: 'Athens',
+        sztokholm: 'Stockholm', sztokholmie: 'Stockholm', sztokholmu: 'Stockholm',
+        kopenhaga: 'Copenhagen', kopenhadze: 'Copenhagen', kopenhagi: 'Copenhagen',
+        dublin: 'Dublin', dublinie: 'Dublin', dublina: 'Dublin',
+        helsinki: 'Helsinki', helsinkach: 'Helsinki', helsinek: 'Helsinki',
+        oslo: 'Oslo',
+        bruksela: 'Brussels', brukseli: 'Brussels',
+        genewa: 'Geneva', genewie: 'Geneva', genewy: 'Geneva',
+        wenecja: 'Venice', wenecji: 'Venice',
+        florencja: 'Florence', florencji: 'Florence',
+        neapol: 'Naples', neapolu: 'Naples',
+        sewilla: 'Seville', sewilli: 'Seville',
+        walencja: 'Valencia', walencji: 'Valencia',
+        malaga: 'Malaga', maladze: 'Malaga', malagi: 'Malaga',
+        porto: 'Porto',
+        edynburg: 'Edinburgh', edynburgu: 'Edinburgh', edynburga: 'Edinburgh',
+        manchester: 'Manchester', manchesterze: 'Manchester', manchesteru: 'Manchester',
+        hamburg: 'Hamburg', hamburgu: 'Hamburg', hamburga: 'Hamburg',
+        frankfurt: 'Frankfurt', frankfurcie: 'Frankfurt', frankfurtu: 'Frankfurt',
+        kolonia: 'Cologne', kolonii: 'Cologne',
+        drezno: 'Dresden', dreznie: 'Dresden', drezna: 'Dresden',
+        lipsk: 'Leipzig', lipsku: 'Leipzig', lipska: 'Leipzig',
+        budapeszt: 'Budapest', budapeszcie: 'Budapest', budapesztu: 'Budapest',
+        bratyslawa: 'Bratislava', bratyslawie: 'Bratislava', bratyslawy: 'Bratislava',
+        wilno: 'Vilnius', wilnie: 'Vilnius', wilna: 'Vilnius',
+        ryga: 'Riga', rydze: 'Riga', rygi: 'Riga',
+        tallinn: 'Tallinn', tallinnie: 'Tallinn', tallinna: 'Tallinn',
+        kijow: 'Kyiv', kijowie: 'Kyiv', kijowa: 'Kyiv',
+        lwow: 'Lviv', lwowie: 'Lviv', lwowa: 'Lviv',
+        stambul: 'Istanbul', stambule: 'Istanbul', stambulu: 'Istanbul',
+        kair: 'Cairo', kairze: 'Cairo', kairu: 'Cairo',
+        singapur: 'Singapore', singapurze: 'Singapore', singapuru: 'Singapore',
+        seul: 'Seoul', seulu: 'Seoul',
+        sydney: 'Sydney', toronto: 'Toronto', chicago: 'Chicago', miami: 'Miami',
+    };
+
+    /** @type {Record<string, { dow: number, label: string }>} */
+    var WEEKDAY_MAP = {
+        niedziela: { dow: 0, label: 'niedziela' }, niedziele: { dow: 0, label: 'niedziela' }, sunday: { dow: 0, label: 'niedziela' },
+        poniedzialek: { dow: 1, label: 'poniedziałek' }, monday: { dow: 1, label: 'poniedziałek' },
+        wtorek: { dow: 2, label: 'wtorek' }, tuesday: { dow: 2, label: 'wtorek' },
+        sroda: { dow: 3, label: 'środa' }, srode: { dow: 3, label: 'środa' }, wednesday: { dow: 3, label: 'środa' },
+        czwartek: { dow: 4, label: 'czwartek' }, thursday: { dow: 4, label: 'czwartek' },
+        piatek: { dow: 5, label: 'piątek' }, friday: { dow: 5, label: 'piątek' },
+        sobota: { dow: 6, label: 'sobota' }, sobote: { dow: 6, label: 'sobota' }, saturday: { dow: 6, label: 'sobota' },
+    };
+
+    /** @type {Record<string, number>} */
+    var PLACE_TIME_EXCLUDE = {
+        dojazd: 1, dojazdu: 1, podrozy: 1, podroz: 1, przejazdu: 1, przejazd: 1,
+        pracy: 1, praca: 1, roboczy: 1, robocze: 1, roboczych: 1, trasy: 1, trasa: 1,
+        za: 1, temu: 1, od: 1, do: 1, na: 1, po: 1, z: 1, ze: 1, o: 1, a: 1, i: 1,
+        dni: 1, dzien: 1, dnia: 1, godzin: 1, godziny: 1, godzina: 1, godz: 1, h: 1,
+        minut: 1, minuty: 1, minuta: 1, min: 1, sekund: 1, sekundy: 1, sek: 1,
+        tygodni: 1, tydzien: 1, miesiecy: 1, miesiac: 1, lat: 1, lata: 1, rok: 1, roku: 1,
+        dzis: 1, dzisiaj: 1, jutro: 1, pojutrze: 1, wczoraj: 1,
+        today: 1, tomorrow: 1, yesterday: 1,
+        ile: 1, jaka: 1, ktora: 1, jaki: 1, kiedy: 1, jak: 1, czy: 1,
+        pogoda: 1, prognoza: 1, weather: 1, temperatura: 1, temp: 1,
+        akcje: 1, akcji: 1, kurs: 1, cena: 1, brutto: 1, netto: 1, vat: 1, pit: 1, pensja: 1,
+        from: 1, to: 1, in: 1, at: 1, for: 1, by: 1, with: 1, between: 1,
+        travel: 1, drive: 1, driving: 1, work: 1, working: 1, local: 1,
     };
 
     function _fold(s) {
         var F = (typeof window !== 'undefined' && window.MATM0_PL_FOLD) ||
             (typeof self !== 'undefined' && self.MATM0_PL_FOLD);
         if (F && typeof F.plFold === 'function') return F.plFold(s);
+        if (F && typeof F.foldLower === 'function') return F.foldLower(s);
         return String(s == null ? '' : s).toLowerCase()
             .replace(/ą/g, 'a').replace(/ć/g, 'c').replace(/ę/g, 'e').replace(/ł/g, 'l')
             .replace(/ń/g, 'n').replace(/ó/g, 'o').replace(/ś/g, 's').replace(/ź/g, 'z').replace(/ż/g, 'z');
     }
     function _normCity(name) {
-        var clean = String(name || '').trim().replace(/[?.!,]+$/, '').trim();
+        var clean = String(name || '').trim().replace(/^[?.!,]+|[?.!,]+$/g, '').trim();
         var folded = _fold(clean).replace(/\s+/g, ' ');
         return PL_CITY_NOM[folded] || clean;
+    }
+    function _isValidCity(name) {
+        if (!name || name.length < 2) return false;
+        if (/\d/.test(name)) return false;
+        if (/[()=+/*^;:$€£%@#&<>]/.test(name)) return false;
+        return /[a-z\u00C0-\u024F]/i.test(name);
+    }
+    /**
+     * @param {string} str
+     * @returns {{ orig: string, fold: string }}
+     */
+    function _makePair(str) {
+        var orig = String(str || '').replace(/\s+/g, ' ').trim();
+        var fold = _fold(orig);
+        if (orig.length !== fold.length) orig = fold;
+        return { orig: orig, fold: fold };
+    }
+    /**
+     * Zdejmuje pierwsze dopasowanie `re` z `pair.fold` i z tego samego zakresu w `pair.orig`.
+     * @param {{ orig: string, fold: string }} pair
+     * @param {RegExp} re
+     * @returns {RegExpMatchArray | null}
+     */
+    function _takeMatch(pair, re) {
+        var m = pair.fold.match(re);
+        if (!m || m.index == null) return null;
+        var start = m.index;
+        var end = start + m[0].length;
+        pair.orig = (pair.orig.slice(0, start) + ' ' + pair.orig.slice(end)).replace(/\s+/g, ' ').trim();
+        pair.fold = (pair.fold.slice(0, start) + ' ' + pair.fold.slice(end)).replace(/\s+/g, ' ').trim();
+        if (pair.orig.length !== pair.fold.length) pair.orig = pair.fold;
+        return m;
     }
     function _fmtPl(n, maxD, minD) {
         var F = typeof window !== 'undefined' && window.MATM0_FMT;
@@ -148,7 +281,9 @@
     var _cacheLoaded = false;
     /** @type {Record<string, Promise<any>>} */
     var _inflight = {};
-    /** @type {Record<string, { msg: string, ts: number }>} */
+    /** @type {Record<string, AbortController>} */
+    var _controllers = {};
+    /** @type {Record<string, { msg: string, ts: number, retryMs?: number }>} */
     var _errors = {};
 
     function _loadCache() {
@@ -193,25 +328,91 @@
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
         return true;
     }
-    function _fetchJson(url) {
+    /**
+     * @param {string} url
+     * @param {AbortController | null} [extCtrl]
+     */
+    function _fetchJson(url, extCtrl) {
+        if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
+            var preErr = new Error('Aborted');
+            preErr.name = 'AbortError';
+            return Promise.reject(preErr);
+        }
         var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, FETCH_TIMEOUT_MS) : null;
+        var timedOut = false;
+        var onExtAbort = function () {
+            if (ctrl) ctrl.abort();
+        };
+        if (extCtrl && extCtrl.signal) {
+            extCtrl.signal.addEventListener('abort', onExtAbort, { once: true });
+        }
+        var timer = ctrl ? setTimeout(function () {
+            timedOut = true;
+            ctrl.abort();
+        }, FETCH_TIMEOUT_MS) : null;
         return fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function (r) {
+            if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
+                var aErr = new Error('Aborted');
+                aErr.name = 'AbortError';
+                throw aErr;
+            }
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
+        }).catch(function (err) {
+            if (timedOut) {
+                var tErr = new Error('timeout');
+                tErr.name = 'TimeoutError';
+                throw tErr;
+            }
+            if (extCtrl && extCtrl.signal && extCtrl.signal.aborted) {
+                var abErr = new Error('Aborted');
+                abErr.name = 'AbortError';
+                throw abErr;
+            }
+            throw err;
         }).finally(function () {
             if (timer) clearTimeout(timer);
+            if (extCtrl && extCtrl.signal) {
+                extCtrl.signal.removeEventListener('abort', onExtAbort);
+            }
         });
     }
 
-    // ── Parser zapytań online (deterministyczny, zero fałszywych trafień) ──────────
+    /**
+     * Anuluje aktywne zapytania sieciowe dla wszystkich kluczy poza `keepKey`.
+     * @param {string | null} [keepKey]
+     */
+    function abortPending(keepKey) {
+        var keys = Object.keys(_controllers);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            if (keepKey && k === keepKey) continue;
+            var c = _controllers[k];
+            delete _controllers[k];
+            delete _inflight[k];
+            try { if (c) c.abort(); } catch (_e) {}
+        }
+    }
+
+    // ── Parser zapytań online (ekstraktor slotów, zero fałszywych trafień) ─────────
     function _resolveTicker(raw) {
         var s = String(raw || '').trim();
         if (!s) return null;
         var low = _fold(s).replace(/\s+/g, ' ');
         if (COMPANY_TICKERS[low]) return COMPANY_TICKERS[low];
+        if (CRYPTO_BY_NAME[low]) return CRYPTO_BY_NAME[low];
         var up = s.toUpperCase();
         if (/^[A-Z0-9.\-^=]{1,12}$/.test(up) && /[A-Z]/.test(up)) return up;
+        return null;
+    }
+    function _resolveKnownAsset(raw) {
+        var s = String(raw || '').trim();
+        if (!s) return null;
+        var low = _fold(s).replace(/\s+/g, ' ');
+        if (COMPANY_TICKERS[low]) return COMPANY_TICKERS[low];
+        if (CRYPTO_BY_NAME[low]) return CRYPTO_BY_NAME[low];
+        var up = s.toUpperCase();
+        if (CRYPTO_NAMES[up]) return up;
         return null;
     }
     function _resolveCurrency(raw) {
@@ -220,146 +421,377 @@
         return CUR_ALIAS[low] || (/^[a-z]{3}$/.test(low) ? low.toUpperCase() : null);
     }
 
+    var LEADING_FILLER_RE = /^(?:(ile\s+kosztuj[ea]|how\s+much\s+is)|przelicz|zamien|konwertuj|convert|sprawdz|pokaz|ile\s+wynosi|ile\s+to|jaka\s+(?:jest|bedzie)|what(?:'s|\s+is)|whats)\s+/;
+    var WEATHER_HAS_KW_RE = /(?:^|[\s,;.!?])(?:pogoda|pogode|pogody|prognoza|prognoze|weather|forecast|temperatura|temperature|temperatury|temp|odczuwaln[ae]|feels\s+like)(?=$|[\s,;.!?])/;
+    var WEATHER_UNIT_PREP_RE = /(?:^|\s)(?:na|w|do|in|to)\s+°?(c|f|celsjus[a-z]*|fahrenheit[a-z]*)(?=$|\s|[?.!,])/;
+    var WEATHER_UNIT_DEG_RE = /(?:^|\s)°([cf])(?=$|\s|[?.!,])/;
+    var WEATHER_FEELS_RE = /(?:^|\s)(?:odczuwaln[ae]|feels\s+like)(?=$|\s|[?.!,])/;
+    var WEATHER_HOURS_RE = /(?:^|\s)(?:za|in)\s+(\d{1,2})\s*(?:h|godz[a-z]*|hours?)(?=$|\s|[?.!,])/;
+    var WEATHER_DAYS_RE = /(?:^|\s)(?:za|in)\s+(\d{1,2})\s*(?:dni|dzien|dnia|days?)(?=$|\s|[?.!,])/;
+    var WEATHER_DAY_AFTER_RE = /(?:^|\s)(?:na\s+)?(?:pojutrze|day\s+after\s+tomorrow)(?=$|\s|[?.!,])/;
+    var WEATHER_TOMORROW_RE = /(?:^|\s)(?:na\s+)?(?:jutro|tomorrow)(?=$|\s|[?.!,])/;
+    var WEATHER_TODAY_RE = /(?:^|\s)(?:na\s+)?(?:dzis|dzisiaj|today|teraz|now)(?=$|\s|[?.!,])/;
+    var WEATHER_WEEKDAY_RE = /(?:^|\s)(?:(?:w|we|na|on)\s+)?(poniedzialek|wtorek|srode|sroda|czwartek|piatek|sobote|sobota|niedziele|niedziela|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?=$|\s|[?.!,])/;
+    var WEATHER_KW_STRIP_RE = /(?:^|\s)(?:prognoza|prognoze|pogoda|pogode|pogody|weather|forecast|temperatura|temperature|temperatury|temp)(?=$|\s|[?.!,])/;
+    var WEATHER_STOP_CITY_RE = /^(?:za|in|do|od|po|w|we|na|to|on|at|of|for|dla|by|from|z|ze|o|and|or|lub|czy|jest|jutro|tomorrow|pojutrze|dzis|dzisiaj|today|teraz|now)$/;
+
     /**
-     * @param {string} raw
-     * @returns {any | null}
+     * @param {{ orig: string, fold: string }} src
      */
-    function parseOnlineQuery(raw) {
-        var s = String(raw == null ? '' : raw).trim();
-        if (!s || s.length < 2) return null;
-        var low = _fold(s).replace(/\s+/g, ' ');
+    function _parseWeatherSlots(src) {
+        if (!WEATHER_HAS_KW_RE.test(src.fold)) return null;
+        var p = { orig: src.orig, fold: src.fold };
+        var unit = 'C';
+        var feels = false;
+        /** @type {'current' | 'tomorrow' | 'day' | 'hours'} */
+        var mode = 'current';
+        /** @type {number | undefined} */
+        var hours;
+        /** @type {number | undefined} */
+        var dayOffset;
+        /** @type {string | undefined} */
+        var dayLabel;
         var m;
 
-        // ── 1. POGODA ──────────────────────────────────────────────────────────────
-        // „temperatura w Paryżu na F”, „temperature in Paris in F”
-        if ((m = s.match(/^(?:temperatura|temperature|temp)\s+(?:w|in)\s+(.+?)\s+(?:na|w|do|in|to)\s+°?(c|f|celsjus\w*|fahrenheit\w*)\s*$/i))) {
-            var cityT = _normCity(m[1]);
-            if (cityT.length >= 2) {
-                var unitT = m[2].charAt(0).toLowerCase() === 'f' ? 'F' : 'C';
-                return { kind: 'weather', mode: 'current', city: cityT, unit: unitT, key: 'weather:' + _fold(cityT) };
-            }
+        // 1. Jednostka docelowa (°C / °F) z dowolnego miejsca
+        if ((m = _takeMatch(p, WEATHER_UNIT_PREP_RE)) || (m = _takeMatch(p, WEATHER_UNIT_DEG_RE))) {
+            unit = m[1].charAt(0).toLowerCase() === 'f' ? 'F' : 'C';
         }
-        // „odczuwalna w Warszawie”, „London feels like”
-        if ((m = s.match(/^(?:temperatura\s+)?(?:odczuwalna)\s+(?:w\s+)?(.+)$/i)) ||
-            (m = s.match(/^(.+?)\s+feels\s+like$/i))) {
-            var cityF = _normCity(m[1]);
-            if (cityF.length >= 2 && !/\d/.test(cityF)) {
-                return { kind: 'weather', mode: 'feels', city: cityF, unit: 'C', key: 'weather:' + _fold(cityF) };
-            }
+        // 2. Intencja „odczuwalna” / „feels like”
+        if (_takeMatch(p, WEATHER_FEELS_RE)) {
+            feels = true;
         }
-        // „pogoda za N godzin w Paryżu” / „weather in N hours in Paris”
-        if ((m = low.match(/^(?:pogoda|weather)\s+(?:za|in)\s+(\d{1,2})\s*(?:h|godz[a-z]*|hours?)\s+(?:w|in)\s+(.+)$/))) {
+        // 3. Horyzont czasu z dowolnego miejsca
+        if ((m = _takeMatch(p, WEATHER_HOURS_RE))) {
             var hrs = +m[1];
-            var cityH = _normCity(s.slice(s.length - m[2].length));
-            if (hrs >= 1 && hrs <= 48 && cityH.length >= 2) {
-                return { kind: 'weather', mode: 'hours', hours: hrs, city: cityH, unit: 'C', key: 'weather:' + _fold(cityH) };
+            if (!(hrs >= 1 && hrs <= 48)) return null;
+            mode = 'hours';
+            hours = hrs;
+        } else if ((m = _takeMatch(p, WEATHER_DAYS_RE))) {
+            var days = +m[1];
+            if (!(days >= 1 && days <= 6)) return null;
+            if (days === 1) {
+                mode = 'tomorrow';
+                dayOffset = 1;
+            } else {
+                mode = 'day';
+                dayOffset = days;
+                dayLabel = 'za ' + days + ' dni';
             }
-        }
-        // „pogoda jutro w Paryżu” / „pogoda w Paryżu jutro” / „weather tomorrow in Paris”
-        if ((m = low.match(/^(?:pogoda|weather)\s+(?:jutro|tomorrow)\s+(?:w|in)\s+(.+)$/)) ||
-            (m = low.match(/^(?:pogoda|weather)\s+(?:w|in)\s+(.+?)\s+(?:jutro|tomorrow)$/))) {
-            var cityTom = _normCity(m[1]);
-            if (cityTom.length >= 2) {
-                return { kind: 'weather', mode: 'tomorrow', city: cityTom, unit: 'C', key: 'weather:' + _fold(cityTom) };
-            }
-        }
-        // „pogoda w Paryżu” / „pogoda Gdańsk” / „weather in Paris” / „weather Paris”
-        if ((m = low.match(/^(?:pogoda|weather)\s+(?:(?:w|in)\s+)?(.+)$/))) {
-            var tailW = s.slice(s.search(/\s/) + 1).replace(/^(?:w|in)\s+/i, '').trim();
-            if (tailW && !/^(?:jutro|tomorrow|za|in)$/i.test(tailW)) {
-                var cityW = _normCity(tailW);
-                if (cityW.length >= 2 && !/^\d/.test(cityW)) {
-                    return { kind: 'weather', mode: 'current', city: cityW, unit: 'C', key: 'weather:' + _fold(cityW) };
-                }
-            }
-        }
-
-        // ── 2. ODLEGŁOŚĆ I CZAS DOJAZDU ────────────────────────────────────────────
-        // „czas dojazdu z Gdańska do Krakowa autem/rowerem/pieszo”, „dojazd z A do B”
-        if ((m = low.match(/^(?:czas\s+dojazdu|dojazd|trasa|czas\s+podrozy|travel\s+time|time)\s+(?:z|ze|od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/))) {
-            var fromR = m[1].trim(), toR = m[2].trim();
-            var travelMode = 'driving';
-            var modeRe = /\s+(?:autem|samochodem|by\s+car|driving|car|rowerem|na\s+rowerze|by\s+bike|cycling|bike|pieszo|piechota|walking|on\s+foot|foot)$/;
-            var mm = toR.match(modeRe);
-            if (mm) {
-                var mw = mm[0].trim();
-                if (/rower|bike|cycl/.test(mw)) travelMode = 'cycling';
-                else if (/piesz|piech|walk|foot/.test(mw)) travelMode = 'foot';
-                toR = toR.slice(0, toR.length - mm[0].length).trim();
-            }
-            // Dla ogólnego „time from A to B” wymagamy wyraźnego środka transportu, żeby nie kolidować ze strefami/zegarem
-            var isGenericTime = /^time\s+from\s/.test(low);
-            if ((!isGenericTime || mm) && fromR.length >= 2 && toR.length >= 2 && !/^\d/.test(fromR) && !/^\d/.test(toR)) {
-                var cFrom = _normCity(fromR), cTo = _normCity(toR);
-                return {
-                    kind: 'route', sub: 'time', mode: travelMode, from: cFrom, to: cTo,
-                    key: 'route:' + travelMode + ':' + _fold(cFrom) + '>' + _fold(cTo),
-                };
-            }
-        }
-        // „odległość z Warszawy do Berlina” / „distance from Chamonix to Paris”
-        if ((m = low.match(/^(?:odleglosc|dystans|distance)\s+(?:(?:z|ze|od|miedzy|pomiedzy|from|between)\s+)?(.+?)\s+(?:do|to|a|and|-)\s+(.+)$/))) {
-            var dFrom = _normCity(m[1]), dTo = _normCity(m[2]);
-            if (dFrom.length >= 2 && dTo.length >= 2 && !/^\d/.test(dFrom) && !/^\d/.test(dTo)) {
-                return {
-                    kind: 'route', sub: 'distance', mode: 'driving', from: dFrom, to: dTo,
-                    key: 'route:driving:' + _fold(dFrom) + '>' + _fold(dTo),
-                };
+        } else if (_takeMatch(p, WEATHER_DAY_AFTER_RE)) {
+            mode = 'day';
+            dayOffset = 2;
+            dayLabel = 'pojutrze';
+        } else if (_takeMatch(p, WEATHER_TOMORROW_RE)) {
+            mode = 'tomorrow';
+            dayOffset = 1;
+        } else if (_takeMatch(p, WEATHER_TODAY_RE)) {
+            mode = 'current';
+        } else if ((m = _takeMatch(p, WEATHER_WEEKDAY_RE))) {
+            var wd = WEEKDAY_MAP[m[1]];
+            if (wd) {
+                var diff = (wd.dow - new Date().getDay() + 7) % 7;
+                mode = 'day';
+                dayOffset = diff;
+                dayLabel = wd.label;
             }
         }
 
-        // ── 3. AKCJE / ETF / KRYPTO ────────────────────────────────────────────────
-        // „25 * $AAPL w PLN”, „$AAPL na PLN”, „$AAPL”, „$crowdstrike”
-        if ((m = s.match(/^(?:([\d.,]+)\s*[*×x]\s*)?\$([A-Za-z][A-Za-z0-9.\-^]{0,14})(?:\s+(?:na|w|do|in|to)\s+([A-Za-z€$£zł]+))?\s*$/i))) {
+        // 4. Zdjęcie słów-kluczy domeny pogody i luźnego „jaka/jakie”
+        while (_takeMatch(p, WEATHER_KW_STRIP_RE)) { /* strip all domain words */ }
+        _takeMatch(p, /^(?:jaka|jakie)(?:\s+(?:jest|bedzie))?(?=$|\s|[?.!,])/);
+
+        // 5. Oczyszczenie nazwy miasta z luźnych przyimków i interpunkcji na brzegach
+        var restOrig = p.orig.replace(/^[?.!,]+|[?.!,]+$/g, '').trim();
+        var restFold = _fold(restOrig);
+        if (restOrig.length !== restFold.length) restOrig = restFold;
+        var prevLen = -1;
+        while (restOrig.length !== prevLen) {
+            prevLen = restOrig.length;
+            var lm = restFold.match(/^(?:w|we|in|dla|for|na|o)\s+/);
+            if (lm) {
+                restOrig = restOrig.slice(lm[0].length).trim();
+                restFold = restFold.slice(lm[0].length).trim();
+            }
+            var rm = restFold.match(/\s+(?:w|we|in|dla|for|na|o)$/);
+            if (rm) {
+                restOrig = restOrig.slice(0, restOrig.length - rm[0].length).trim();
+                restFold = restFold.slice(0, restFold.length - rm[0].length).trim();
+            }
+            restOrig = restOrig.replace(/^[?.!,]+|[?.!,]+$/g, '').trim();
+            restFold = _fold(restOrig);
+            if (restOrig.length !== restFold.length) restOrig = restFold;
+        }
+
+        if (!restOrig || WEATHER_STOP_CITY_RE.test(restFold) || /(?:^|\s)za$/.test(restFold)) return null;
+        var cityW = _normCity(restOrig);
+        if (!_isValidCity(cityW)) return null;
+
+        /** @type {any} */
+        var out = {
+            kind: 'weather',
+            mode: mode,
+            feels: feels,
+            city: cityW,
+            unit: unit,
+            key: 'weather:' + _fold(cityW),
+        };
+        if (hours != null) out.hours = hours;
+        if (dayOffset != null) out.dayOffset = dayOffset;
+        if (dayLabel != null) out.dayLabel = dayLabel;
+        return out;
+    }
+
+    var ROUTE_MODE_RE = /(?:^|\s)(by\s+car|by\s+bike|na\s+rowerze|na\s+piechote|on\s+foot|autem|samochodem|driving|car|rowerem|cycling|bike|pieszo|piechota|walking|foot)(?=$|\s|[?.!,])/;
+    var ROUTE_TIME_RE = /^((?:czas\s+dojazdu|dojazd|trasa|czas\s+podrozy|czas\s+przejazdu|travel\s+time|route)\s+(?:z|ze|od|from)\s+)(.+?)(\s+(?:do|to)\s+)(.+)$/;
+    var ROUTE_TIME_MODE_RE = /^((?:time\s+)?(?:z|ze|od|from)\s+)(.+?)(\s+(?:do|to)\s+)(.+)$/;
+    var ROUTE_DIST_PL_FROM_RE = /^((?:odleglosc|dystans|ile\s+(?:jest\s+)?(?:km|kilometrow|mil))\s+(?:z|ze|od)\s+)(.+?)(\s+do\s+)(.+)$/;
+    var ROUTE_DIST_EN_FROM_RE = /^((?:distance|how\s+many\s+(?:km|miles))\s+from\s+)(.+?)(\s+to\s+)(.+)$/;
+    var ROUTE_DIST_BETWEEN_RE = /^((?:odleglosc|dystans|ile\s+(?:jest\s+)?(?:km|kilometrow|mil)|distance|how\s+many\s+(?:km|miles))\s+(?:miedzy|pomiedzy|between)\s+)(.+?)(\s+(?:a|i|and)\s+)(.+)$/;
+    var ROUTE_DIST_PL_BARE_RE = /^((?:odleglosc|dystans|ile\s+(?:jest\s+)?(?:km|kilometrow|mil))\s+)(.+?)(\s+(?:-|do)\s+)(.+)$/;
+    var ROUTE_DIST_EN_BARE_RE = /^((?:distance|how\s+many\s+(?:km|miles))\s+)(.+?)(\s+(?:-|to)\s+)(.+)$/;
+
+    /**
+     * @param {{ orig: string, fold: string }} pair
+     * @param {RegExpMatchArray} m
+     * @param {string} sub
+     * @param {string} travelMode
+     */
+    function _buildRouteFromGroups(pair, m, sub, travelMode) {
+        var fromStart = m[1].length;
+        var fromEnd = fromStart + m[2].length;
+        var toStart = fromEnd + m[3].length;
+        var toEnd = toStart + m[4].length;
+        var rawFrom = pair.orig.slice(fromStart, fromEnd).trim();
+        var rawTo = pair.orig.slice(toStart, toEnd).trim();
+        var cFrom = _normCity(rawFrom);
+        var cTo = _normCity(rawTo);
+        if (!_isValidCity(cFrom) || !_isValidCity(cTo)) return null;
+        return {
+            kind: 'route',
+            sub: sub,
+            mode: travelMode,
+            from: cFrom,
+            to: cTo,
+            key: 'route:' + travelMode + ':' + _fold(cFrom) + '>' + _fold(cTo),
+        };
+    }
+
+    /**
+     * @param {{ orig: string, fold: string }} src
+     */
+    function _parseRouteSlots(src) {
+        var p = { orig: src.orig, fold: src.fold };
+        var travelMode = 'driving';
+        var hasExplicitMode = false;
+        var mm = _takeMatch(p, ROUTE_MODE_RE);
+        if (mm) {
+            hasExplicitMode = true;
+            var mw = mm[1];
+            if (/rower|bike|cycl/.test(mw)) travelMode = 'cycling';
+            else if (/piesz|piech|walk|foot/.test(mw)) travelMode = 'foot';
+        }
+        var m;
+
+        // 1. Czas dojazdu / trasa (z jawnym słowem-kluczem lub z jawnym środkiem transportu)
+        if ((m = p.fold.match(ROUTE_TIME_RE))) {
+            return _buildRouteFromGroups(p, m, 'time', travelMode);
+        }
+        if (hasExplicitMode && (m = p.fold.match(ROUTE_TIME_MODE_RE))) {
+            return _buildRouteFromGroups(p, m, 'time', travelMode);
+        }
+
+        // 2. Odległość / dystans / ile km (polskie „do” i angielskie „to” rozdzielone, żeby polskie „to” nie dzieliło zdania)
+        if ((m = p.fold.match(ROUTE_DIST_PL_FROM_RE)) ||
+            (m = p.fold.match(ROUTE_DIST_EN_FROM_RE)) ||
+            (m = p.fold.match(ROUTE_DIST_BETWEEN_RE)) ||
+            (m = p.fold.match(ROUTE_DIST_PL_BARE_RE)) ||
+            (m = p.fold.match(ROUTE_DIST_EN_BARE_RE))) {
+            return _buildRouteFromGroups(p, m, 'distance', travelMode);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param {{ orig: string, fold: string }} src
+     * @param {boolean} priceAsk
+     */
+    function _parseQuoteSlots(src, priceAsk) {
+        var orig = src.orig;
+        var fold = src.fold;
+        /** @type {string | null} */
+        var targetCurrency = null;
+        var m;
+
+        // Opcjonalna waluta docelowa na początku („w zł 1 BTC”, „na EUR $AAPL”) — wyłącznie znane waluty z CUR_ALIAS
+        if ((m = fold.match(/^((?:na|w|do|in|to)\s+([a-z€$£]+)\s+)(.+)$/))) {
+            var leadCur = CUR_ALIAS[m[2]];
+            if (leadCur) {
+                targetCurrency = leadCur;
+                orig = orig.slice(m[1].length).trim();
+                fold = fold.slice(m[1].length).trim();
+            }
+        }
+        // Opcjonalna waluta docelowa na końcu („akcje AAPL w zł”, „1 BTC na PLN”, „$AAPL w €”)
+        if (!targetCurrency && (m = fold.match(/^(.+?)(\s+(?:na|w|do|in|to)\s+([a-z€$£]+))$/))) {
+            var tailCur = _resolveCurrency(m[3]);
+            if (tailCur) {
+                targetCurrency = tailCur;
+                orig = orig.slice(0, orig.length - m[2].length).trim();
+                fold = fold.slice(0, fold.length - m[2].length).trim();
+            }
+        }
+
+        // 1. Jawny ticker z $: „$AAPL”, „25 * $AAPL”, „$crowdstrike”
+        if ((m = orig.match(/^(?:([\d.,]+)\s*(?:[*×x]\s*)?)?\$([A-Za-z][A-Za-z0-9.\-^]{0,14})$/))) {
             var qtyS = m[1] ? parseFloat(m[1].replace(',', '.')) : 1;
             var symS = _resolveTicker(m[2]);
-            var curS = m[3] ? _resolveCurrency(m[3]) : null;
             if (symS && isFinite(qtyS) && qtyS > 0) {
                 var isCrS = !!CRYPTO_NAMES[symS];
                 return {
-                    kind: 'quote', asset: isCrS ? 'crypto' : 'stock', symbol: symS, qty: qtyS, targetCurrency: curS,
+                    kind: 'quote', asset: isCrS ? 'crypto' : 'stock', symbol: symS, qty: qtyS, targetCurrency: targetCurrency,
                     key: 'quote:' + (isCrS ? 'crypto:' : 'stock:') + symS,
                 };
             }
         }
-        // „akcje AAPL”, „kurs akcji CDR.WA”, „giełda NVDA”, „stock apple”, „stock AAPL in EUR”
-        if ((m = low.match(/^(?:akcje|kurs\s+akcji|gielda|notowania|stock|etf)\s+(.+?)(?:\s+(?:na|w|do|in|to)\s+([a-z]+))?\s*$/))) {
+
+        // 2. Jawna komenda giełdowa: „25 akcji AAPL”, „akcje AAPL”, „cena akcji Apple”, „kurs akcji CDR.WA”, „giełda NVDA”, „stock apple”, „etf SPY”
+        if ((m = fold.match(/^([\d.,]+)\s*(?:[*×x]\s*)?(?:akcj[aei]|shares?|stocks?)\s+(.+)$/))) {
+            var qtyN = parseFloat(m[1].replace(',', '.'));
+            var symN = _resolveTicker(m[2]);
+            if (symN && isFinite(qtyN) && qtyN > 0) {
+                var isCrN = !!CRYPTO_NAMES[symN];
+                return {
+                    kind: 'quote', asset: isCrN ? 'crypto' : 'stock', symbol: symN, qty: qtyN, targetCurrency: targetCurrency,
+                    key: 'quote:' + (isCrN ? 'crypto:' : 'stock:') + symN,
+                };
+            }
+        }
+        if ((m = fold.match(/^(?:(?:kurs|cena|notowania)\s+akcji|akcj[ae]|gielda|notowania|stock|etf)\s+(.+)$/))) {
             var symA = _resolveTicker(m[1]);
-            var curA = m[2] ? _resolveCurrency(m[2]) : null;
             if (symA) {
                 var isCrA = !!CRYPTO_NAMES[symA];
                 return {
-                    kind: 'quote', asset: isCrA ? 'crypto' : 'stock', symbol: symA, qty: 1, targetCurrency: curA,
+                    kind: 'quote', asset: isCrA ? 'crypto' : 'stock', symbol: symA, qty: 1, targetCurrency: targetCurrency,
                     key: 'quote:' + (isCrA ? 'crypto:' : 'stock:') + symA,
                 };
             }
         }
-        // „kurs BTC”, „1 BTC na PLN”, „0.5 ETH in USD”, „2 BTC”
-        if ((m = s.match(/^(?:kurs\s+)?(?:([\d.,]+)\s+)?(BTC|ETH|SOL|ADA|XRP|DOGE|LTC|BNB|USDT|USDC|DOT|AVAX|LINK|TON)(?:\s+(?:na|w|do|in|to)\s+([A-Za-z€$£zł]+))?\s*$/i))) {
-            var hasPrefixOrTarget = /^kurs\s/i.test(s) || !!m[1] || !!m[3];
-            var qtyC = m[1] ? parseFloat(m[1].replace(',', '.')) : 1;
-            var symC = m[2].toUpperCase();
-            var curC = m[3] ? _resolveCurrency(m[3]) : null;
-            if (hasPrefixOrTarget && CRYPTO_NAMES[symC] && isFinite(qtyC) && qtyC > 0) {
+
+        // 3. Krypto z ilością / walutą docelową / prefiksem „kurs” lub „cena” („1 BTC”, „0.5 ETH”, „cena BTC”, „kurs bitcoin”, „w zł 1 BTC”)
+        if ((m = fold.match(/^(?:(kurs|cena|price)\s+)?(?:([\d.,]+)\s+)?([a-z]+)$/))) {
+            var hasPrefixC = !!m[1];
+            var qtyC = m[2] ? parseFloat(m[2].replace(',', '.')) : 1;
+            var upC = m[3].toUpperCase();
+            var symC = CRYPTO_NAMES[upC] ? upC : (CRYPTO_BY_NAME[m[3]] || null);
+            var hasTriggerC = hasPrefixC || !!m[2] || !!targetCurrency || priceAsk;
+            if (symC && hasTriggerC && isFinite(qtyC) && qtyC > 0) {
                 return {
-                    kind: 'quote', asset: 'crypto', symbol: symC, qty: qtyC, targetCurrency: curC,
+                    kind: 'quote', asset: 'crypto', symbol: symC, qty: qtyC, targetCurrency: targetCurrency,
                     key: 'quote:crypto:' + symC,
                 };
             }
         }
 
-        // ── 4. CZAS W DOWOLNEJ MIEJSCOWOŚCI (fallback dla miast spoza statycznego TZ_CITY) ──
-        if ((m = low.match(/^(?:czas|ktora\s+godzina|teraz|time|now|what\s+time(?:\s+is\s+it)?)\s+(?:w|in)\s+(.+)$/))) {
-            var tailTz = s.slice(s.search(/\b(?:w|in)\s+/i)).replace(/^(?:w|in)\s+/i, '').trim();
-            if (tailTz && !/\d/.test(tailTz) && !/\b(?:na|to|in)\b/i.test(tailTz)) {
+        // 4. Gołe „cena <X>” / „kurs <X>” lub „ile kosztuje <X>” — WYŁĄCZNIE znane spółki z COMPANY_TICKERS i znane krypto
+        var knownCand = null;
+        var qtyK = 1;
+        if ((m = fold.match(/^(?:kurs|cena|price)\s+(?:([\d.,]+)\s+)?(.+)$/))) {
+            qtyK = m[1] ? parseFloat(m[1].replace(',', '.')) : 1;
+            knownCand = m[2];
+        } else if (priceAsk) {
+            if ((m = fold.match(/^([\d.,]+)\s+(.+)$/))) {
+                qtyK = parseFloat(m[1].replace(',', '.'));
+                knownCand = m[2];
+            } else {
+                knownCand = fold;
+            }
+        }
+        if (knownCand && isFinite(qtyK) && qtyK > 0) {
+            var symK = _resolveKnownAsset(knownCand);
+            if (symK) {
+                var isCrK = !!CRYPTO_NAMES[symK];
+                return {
+                    kind: 'quote', asset: isCrK ? 'crypto' : 'stock', symbol: symK, qty: qtyK, targetCurrency: targetCurrency,
+                    key: 'quote:' + (isCrK ? 'crypto:' : 'stock:') + symK,
+                };
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param {{ orig: string, fold: string }} src
+     */
+    function _parsePlaceTime(src) {
+        var m;
+        // Wariant prefiksowy — wymaga przyimka w|we|in, żeby „czas dojazdu” / „czas pracy” nigdy nie trafiały w geokoder
+        if ((m = src.fold.match(/^((?:czas|(?:ktora|jaka)(?:\s+jest)?\s+godzina|teraz|time|now|what(?:'s|\s+is)?\s+(?:the\s+)?time(?:\s+is\s+it)?|what\s+time(?:\s+is\s+it)?)\s+(?:w|we|in)\s+)(.+)$/))) {
+            var tailTz = src.orig.slice(m[1].length).trim();
+            var tailFold = m[2].trim();
+            if (tailTz && _isValidCity(tailTz) && !/\b(?:na|to|in)\b/.test(tailFold) && !PLACE_TIME_EXCLUDE[tailFold]) {
                 var cityTz = _normCity(tailTz);
                 if (cityTz.length >= 2) {
                     return { kind: 'placeTime', city: cityTz, key: 'geo:' + _fold(cityTz) };
                 }
             }
         }
-
+        // Odwrócony szyk bez przyimka: „Chamonix czas”, „Chamonix teraz” (z listą wykluczeń)
+        if ((m = src.fold.match(/^((?:(?:w|we|in)\s+)?)(.+?)(\s+(?:czas|teraz|time|now))$/))) {
+            var candOrig = src.orig.slice(m[1].length, src.orig.length - m[3].length).trim();
+            var candFold = m[2].trim();
+            if (candOrig && candOrig.length <= 40 && _isValidCity(candOrig) && !/\s-\s/.test(candOrig)) {
+                var words = candFold.split(/\s+/);
+                if (words.length <= 4) {
+                    var blocked = false;
+                    for (var i = 0; i < words.length; i++) {
+                        if (PLACE_TIME_EXCLUDE[words[i]]) { blocked = true; break; }
+                    }
+                    if (!blocked) {
+                        var cityRev = _normCity(candOrig);
+                        if (cityRev.length >= 2) {
+                            return { kind: 'placeTime', city: cityRev, key: 'geo:' + _fold(cityRev) };
+                        }
+                    }
+                }
+            }
+        }
         return null;
+    }
+
+    /**
+     * @param {string} raw
+     * @returns {any | null}
+     */
+    function parseOnlineQuery(raw) {
+        var s = String(raw == null ? '' : raw).trim().replace(/[?!]+$/, '').trim();
+        if (!s || s.length < 2) return null;
+        var origPair = _makePair(s);
+        var workPair = { orig: origPair.orig, fold: origPair.fold };
+        var hadFiller = false;
+        var priceAsk = false;
+        var fm = workPair.fold.match(LEADING_FILLER_RE);
+        if (fm) {
+            hadFiller = true;
+            priceAsk = !!fm[1];
+            workPair.orig = workPair.orig.slice(fm[0].length).trim();
+            workPair.fold = workPair.fold.slice(fm[0].length).trim();
+        }
+
+        var res = null;
+        if (workPair.orig.length >= 2) {
+            res = _parseWeatherSlots(workPair) ||
+                _parseRouteSlots(workPair) ||
+                _parseQuoteSlots(workPair, priceAsk) ||
+                _parsePlaceTime(workPair);
+        }
+        if (!res && hadFiller) {
+            // Tylko placeTime potrzebuje pełnej formy z wypełniaczem („jaka jest godzina w X”, „what is the time in X”)
+            res = _parsePlaceTime(origPair);
+        }
+        return res;
     }
 
     // ── Formatowanie wyników z cache'a ─────────────────────────────────────────────
@@ -372,49 +804,82 @@
         return { value: amount * rFrom / rTo, currency: toCur, converted: true };
     }
 
+    function _toTempUnit(tempC, unit) {
+        return unit === 'F' ? (tempC * 9 / 5 + 32) : tempC;
+    }
+
     function _formatQueryResult(q, data, ts, fresh, fxRates) {
         var upd = _fmtTimeHm(ts) + (fresh ? '' : ' · odświeżam…');
         if (q.kind === 'weather') {
             var tempC = data.tempC;
-            var feelsC = data.feelsC;
+            var feelsC = data.feelsC != null ? data.feelsC : tempC;
             var desc = WMO_PL[data.code] || 'Pogoda';
             var labelPrefix = data.place;
-            if (q.mode === 'tomorrow' && data.tomorrow) {
-                var tMax = data.tomorrow.maxC, tMin = data.tomorrow.minC;
-                var dTom = WMO_PL[data.tomorrow.code] || 'Prognoza';
-                return {
-                    value: tMax, unit: '°C', kind: 'online', exact: false,
-                    text: _fmtPl(tMin, 0) + '…' + _fmtPl(tMax, 0) + ' °C · ' + dTom,
-                    explain: {
-                        title: 'Pogoda jutro · ' + data.place,
-                        textRows: [
-                            ['Zakres temp.', _fmtPl(tMin, 1) + ' °C – ' + _fmtPl(tMax, 1) + ' °C'],
-                            ['Warunki', dTom],
-                            ['Źródło', 'Open-Meteo · ' + upd],
-                        ],
-                    },
-                };
+            var isFeels = !!(q.feels || q.mode === 'feels');
+            var outUnit = q.unit === 'F' ? '°F' : '°C';
+
+            if (q.mode === 'tomorrow' || q.mode === 'day') {
+                var dayIdx = q.mode === 'tomorrow' ? 1 : (typeof q.dayOffset === 'number' ? q.dayOffset : 1);
+                var dPt = (data.daily && data.daily[dayIdx]) || (dayIdx >= 1 ? data.tomorrow : null);
+                if (dPt) {
+                    var rawMin = (isFeels && dPt.feelsMinC != null) ? dPt.feelsMinC : dPt.minC;
+                    var rawMax = (isFeels && dPt.feelsMaxC != null) ? dPt.feelsMaxC : dPt.maxC;
+                    var uMin = _toTempUnit(rawMin, q.unit);
+                    var uMax = _toTempUnit(rawMax, q.unit);
+                    var dDay = WMO_PL[dPt.code] || 'Prognoza';
+                    var titleDay = 'Pogoda jutro · ' + data.place;
+                    if (q.mode === 'day' && q.dayLabel) {
+                        if (q.dayLabel === 'pojutrze' || /^za\s+\d+/.test(q.dayLabel)) {
+                            titleDay = 'Pogoda ' + q.dayLabel + ' · ' + data.place;
+                        } else {
+                            titleDay = 'Pogoda (' + q.dayLabel + ') · ' + data.place;
+                        }
+                    }
+                    var dayRows = [
+                        ['Zakres temp.', _fmtPl(_toTempUnit(dPt.minC, q.unit), 1) + ' ' + outUnit + ' – ' + _fmtPl(_toTempUnit(dPt.maxC, q.unit), 1) + ' ' + outUnit],
+                    ];
+                    if (dPt.feelsMinC != null && dPt.feelsMaxC != null) {
+                        dayRows.push(['Odczuwalna', _fmtPl(_toTempUnit(dPt.feelsMinC, q.unit), 1) + ' ' + outUnit + ' – ' + _fmtPl(_toTempUnit(dPt.feelsMaxC, q.unit), 1) + ' ' + outUnit]);
+                    }
+                    dayRows.push(['Warunki', dDay]);
+                    dayRows.push(['Źródło', 'Open-Meteo · ' + upd]);
+                    var dayText = _fmtPl(uMin, 0) + '…' + _fmtPl(uMax, 0) + ' ' + outUnit +
+                        (isFeels ? ' (odczuwalna) · ' : ' · ') + dDay;
+                    return {
+                        value: Math.round(uMax * 10) / 10, unit: outUnit, kind: 'online', exact: false,
+                        text: dayText,
+                        explain: {
+                            title: titleDay,
+                            textRows: dayRows,
+                        },
+                    };
+                }
             }
             if (q.mode === 'hours' && data.hourly && data.hourly[q.hours]) {
                 var hPt = data.hourly[q.hours];
+                var rawH = (isFeels && hPt.feelsC != null) ? hPt.feelsC : hPt.tempC;
+                var outH = _toTempUnit(rawH, q.unit);
                 var dHr = WMO_PL[hPt.code] || 'Prognoza';
+                var hrRows = [
+                    ['Temperatura', _fmtPl(_toTempUnit(hPt.tempC, q.unit), 1) + ' ' + outUnit],
+                ];
+                if (hPt.feelsC != null) {
+                    hrRows.push(['Odczuwalna', _fmtPl(_toTempUnit(hPt.feelsC, q.unit), 1) + ' ' + outUnit]);
+                }
+                hrRows.push(['Warunki', dHr]);
+                hrRows.push(['Źródło', 'Open-Meteo · ' + upd]);
                 return {
-                    value: hPt.tempC, unit: '°C', kind: 'online', exact: false,
-                    text: _fmtPl(hPt.tempC, 1) + ' °C · ' + dHr,
+                    value: Math.round(outH * 10) / 10, unit: outUnit, kind: 'online', exact: false,
+                    text: _fmtPl(outH, 1) + ' ' + outUnit + (isFeels ? ' (odczuwalna) · ' : ' · ') + dHr,
                     explain: {
                         title: 'Za ' + q.hours + ' h · ' + data.place,
-                        textRows: [
-                            ['Temperatura', _fmtPl(hPt.tempC, 1) + ' °C'],
-                            ['Warunki', dHr],
-                            ['Źródło', 'Open-Meteo · ' + upd],
-                        ],
+                        textRows: hrRows,
                     },
                 };
             }
-            var mainC = q.mode === 'feels' ? feelsC : tempC;
-            var outVal = q.unit === 'F' ? (mainC * 9 / 5 + 32) : mainC;
-            var outUnit = q.unit === 'F' ? '°F' : '°C';
-            var outText = q.mode === 'feels'
+            var mainC = isFeels ? feelsC : tempC;
+            var outVal = _toTempUnit(mainC, q.unit);
+            var outText = isFeels
                 ? (_fmtPl(outVal, 1) + ' ' + outUnit + ' (odczuwalna)')
                 : (q.unit === 'F' ? (_fmtPl(outVal, 1) + ' °F') : (_fmtPl(outVal, 1) + ' °C · ' + desc));
             return {
@@ -425,7 +890,7 @@
                     textRows: [
                         ['Temperatura', _fmtPl(tempC, 1) + ' °C (' + _fmtPl(tempC * 9 / 5 + 32, 1) + ' °F)'],
                         ['Odczuwalna', _fmtPl(feelsC, 1) + ' °C'],
-                        ['Wiatr / wilg.', _fmtPl(data.windKmh, 0) + ' km/h · ' + Math.round(data.humidity) + '%'],
+                        ['Wiatr / wilg.', _fmtPl(data.windKmh || 0, 0) + ' km/h · ' + Math.round(data.humidity || 0) + '%'],
                         ['Źródło', 'Open-Meteo · ' + upd],
                     ],
                 },
@@ -527,13 +992,17 @@
     }
 
     // ── Pobieranie z sieci (tylko na żądanie) ──────────────────────────────────────
-    function _geocodeCity(city) {
+    /**
+     * @param {string} city
+     * @param {AbortController | null} [extCtrl]
+     */
+    function _geocodeCity(city, extCtrl) {
         var gKey = 'geo:' + _fold(city);
         var hit = _getCache(gKey, 'geo');
         if (hit) return Promise.resolve(hit.data);
         var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' +
             encodeURIComponent(city) + '&count=1&language=pl&format=json';
-        return _fetchJson(url).then(function (json) {
+        return _fetchJson(url, extCtrl).then(function (json) {
             var r = json && json.results && json.results[0];
             if (!r) throw new Error('Nie znaleziono miejscowości: ' + city);
             var place = {
@@ -548,25 +1017,39 @@
         });
     }
 
-    function _fetchWeather(q) {
-        return _geocodeCity(q.city).then(function (place) {
+    /**
+     * @param {any} q
+     * @param {AbortController | null} [extCtrl]
+     */
+    function _fetchWeather(q, extCtrl) {
+        return _geocodeCity(q.city, extCtrl).then(function (place) {
             var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + place.lat +
                 '&longitude=' + place.lon +
                 '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code' +
-                '&hourly=temperature_2m,weather_code&forecast_days=3' +
-                '&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto';
-            return _fetchJson(url).then(function (w) {
+                '&hourly=temperature_2m,apparent_temperature,weather_code&forecast_days=7' +
+                '&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,weather_code&timezone=auto';
+            return _fetchJson(url, extCtrl).then(function (w) {
                 var cur = w && w.current;
                 if (!cur) throw new Error('Brak danych pogodowych');
-                var tomorrow = null;
-                if (w.daily && w.daily.temperature_2m_max && w.daily.temperature_2m_max.length > 1) {
-                    tomorrow = {
-                        maxC: w.daily.temperature_2m_max[1],
-                        minC: w.daily.temperature_2m_min[1],
-                        code: w.daily.weather_code[1],
-                    };
+                /** @type {Array<{ date: string, minC: number, maxC: number, feelsMinC: number | null, feelsMaxC: number | null, code: number }>} */
+                var daily = [];
+                if (w.daily && w.daily.temperature_2m_max && w.daily.temperature_2m_min) {
+                    var dLen = Math.min(7, w.daily.temperature_2m_max.length);
+                    for (var di = 0; di < dLen; di++) {
+                        daily.push({
+                            date: (w.daily.time && w.daily.time[di]) ? String(w.daily.time[di]) : '',
+                            minC: w.daily.temperature_2m_min[di],
+                            maxC: w.daily.temperature_2m_max[di],
+                            feelsMinC: (w.daily.apparent_temperature_min && w.daily.apparent_temperature_min[di] != null)
+                                ? w.daily.apparent_temperature_min[di] : null,
+                            feelsMaxC: (w.daily.apparent_temperature_max && w.daily.apparent_temperature_max[di] != null)
+                                ? w.daily.apparent_temperature_max[di] : null,
+                            code: w.daily.weather_code ? w.daily.weather_code[di] : 0,
+                        });
+                    }
                 }
-                /** @type {Record<number, { tempC: number, code: number }>} */
+                var tomorrow = daily.length > 1 ? daily[1] : null;
+                /** @type {Record<number, { tempC: number, feelsC: number | null, code: number }>} */
                 var hourly = {};
                 if (w.hourly && w.hourly.time && w.hourly.temperature_2m) {
                     var nowIso = cur.time ? String(cur.time).slice(0, 13) : '';
@@ -577,7 +1060,9 @@
                     for (var h = 1; h <= 48 && idx0 + h < w.hourly.time.length; h++) {
                         hourly[h] = {
                             tempC: w.hourly.temperature_2m[idx0 + h],
-                            code: w.hourly.weather_code[idx0 + h],
+                            feelsC: (w.hourly.apparent_temperature && w.hourly.apparent_temperature[idx0 + h] != null)
+                                ? w.hourly.apparent_temperature[idx0 + h] : null,
+                            code: w.hourly.weather_code ? w.hourly.weather_code[idx0 + h] : 0,
                         };
                     }
                 }
@@ -589,6 +1074,7 @@
                     windKmh: cur.wind_speed_10m,
                     code: cur.weather_code,
                     tomorrow: tomorrow,
+                    daily: daily,
                     hourly: hourly,
                 };
                 _setCache(q.key, 'weather', data);
@@ -597,14 +1083,18 @@
         });
     }
 
-    function _fetchRoute(q) {
-        return Promise.all([_geocodeCity(q.from), _geocodeCity(q.to)]).then(function (pair) {
+    /**
+     * @param {any} q
+     * @param {AbortController | null} [extCtrl]
+     */
+    function _fetchRoute(q, extCtrl) {
+        return Promise.all([_geocodeCity(q.from, extCtrl), _geocodeCity(q.to, extCtrl)]).then(function (pair) {
             var a = pair[0], b = pair[1];
             var straightKm = _haversineKm(a.lat, a.lon, b.lat, b.lon);
             var profile = q.mode === 'cycling' ? 'cycling' : (q.mode === 'foot' ? 'foot' : 'driving');
             var url = 'https://router.project-osrm.org/route/v1/' + profile + '/' +
                 a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat + '?overview=false';
-            return _fetchJson(url).then(function (r) {
+            return _fetchJson(url, extCtrl).then(function (r) {
                 var rt = r && r.routes && r.routes[0];
                 var data = {
                     fromName: a.shortName,
@@ -615,7 +1105,10 @@
                 };
                 _setCache(q.key, 'route', data);
                 return data;
-            }).catch(function () {
+            }).catch(function (err) {
+                if ((err && err.name === 'AbortError') || (extCtrl && extCtrl.signal && extCtrl.signal.aborted)) {
+                    throw err;
+                }
                 // OSRM niedostępny albo brak połączenia drogowego (np. przez ocean) — oddaj linię prostą
                 var data = {
                     fromName: a.shortName,
@@ -630,10 +1123,14 @@
         });
     }
 
-    function _fetchQuote(q) {
+    /**
+     * @param {any} q
+     * @param {AbortController | null} [extCtrl]
+     */
+    function _fetchQuote(q, extCtrl) {
         if (q.asset === 'crypto') {
             var urlC = 'https://api.coinbase.com/v2/prices/' + encodeURIComponent(q.symbol) + '-USD/spot';
-            return _fetchJson(urlC).then(function (json) {
+            return _fetchJson(urlC, extCtrl).then(function (json) {
                 var amt = json && json.data && parseFloat(json.data.amount);
                 if (!isFinite(amt)) throw new Error('Nie znaleziono kryptowaluty: ' + q.symbol);
                 var data = {
@@ -649,7 +1146,7 @@
             });
         }
         var urlS = '/api/quote?symbol=' + encodeURIComponent(q.symbol);
-        return _fetchJson(urlS).then(function (json) {
+        return _fetchJson(urlS, extCtrl).then(function (json) {
             if (!json || typeof json.price !== 'number') throw new Error('Nie znaleziono spółki: ' + q.symbol);
             var data = {
                 symbol: json.symbol || q.symbol,
@@ -669,6 +1166,12 @@
         if (q.kind === 'route') return q.sub === 'distance' ? 'Odległość' : 'Trasa';
         if (q.kind === 'placeTime') return 'Czas lokalny';
         return q.asset === 'crypto' ? 'Krypto' : 'Giełda';
+    }
+
+    function _isErrorActive(prevErr) {
+        if (!prevErr) return false;
+        var ttl = prevErr.retryMs != null ? prevErr.retryMs : RETRY_MS;
+        return (Date.now() - prevErr.ts) < ttl;
     }
 
     /**
@@ -703,7 +1206,7 @@
             };
         }
         var prevErr = _errors[q.key];
-        if (prevErr && (Date.now() - prevErr.ts) < RETRY_MS) {
+        if (_isErrorActive(prevErr)) {
             return {
                 value: null, unit: null, kind: 'online', error: 'fetch-error',
                 text: label + ': ' + prevErr.msg,
@@ -718,42 +1221,62 @@
     }
 
     /**
-     * Pobiera dane online dla q (z deduplikacją in-flight i anty-pętlą).
+     * Pobiera dane online dla q (z deduplikacją in-flight, AbortControllerem i anty-pętlą).
      * @param {any} q
      * @param {() => void} [onDone]
      */
     function fetchQuery(q, onDone) {
         if (!q || !q.key) return;
         if (!_isOnline()) {
-            _errors[q.key] = { msg: 'brak połączenia (offline)', ts: Date.now() };
+            _errors[q.key] = { msg: 'brak połączenia (offline)', ts: Date.now(), retryMs: RETRY_MS };
             if (onDone) onDone();
             return;
         }
         if (_inflight[q.key]) return;
-        var prevErr = _errors[q.key];
-        if (prevErr && (Date.now() - prevErr.ts) < RETRY_MS) return;
+        if (_isErrorActive(_errors[q.key])) return;
+
+        var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (ctrl) _controllers[q.key] = ctrl;
 
         var job;
-        if (q.kind === 'weather') job = _fetchWeather(q);
-        else if (q.kind === 'route') job = _fetchRoute(q);
-        else if (q.kind === 'quote') job = _fetchQuote(q);
-        else if (q.kind === 'placeTime') job = _geocodeCity(q.city);
-        else return;
+        if (q.kind === 'weather') job = _fetchWeather(q, ctrl);
+        else if (q.kind === 'route') job = _fetchRoute(q, ctrl);
+        else if (q.kind === 'quote') job = _fetchQuote(q, ctrl);
+        else if (q.kind === 'placeTime') job = _geocodeCity(q.city, ctrl);
+        else {
+            if (ctrl && _controllers[q.key] === ctrl) delete _controllers[q.key];
+            return;
+        }
 
         _inflight[q.key] = job;
+        var aborted = false;
         job.catch(function (err) {
+            if ((err && err.name === 'AbortError') || (ctrl && ctrl.signal && ctrl.signal.aborted)) {
+                aborted = true;
+                return;
+            }
             var msg = (err && err.message) ? String(err.message) : 'brak odpowiedzi';
-            if (/abort/i.test(msg)) msg = 'przekroczono czas odpowiedzi';
-            else if (/HTTP 404|not found/i.test(msg)) msg = 'nie znaleziono';
-            else if (/failed to fetch|network|load failed/i.test(msg)) msg = 'brak połączenia';
-            _errors[q.key] = { msg: msg, ts: Date.now() };
+            var retryMs = RETRY_MS;
+            if ((err && err.name === 'TimeoutError') || /abort|timeout/i.test(msg)) {
+                msg = 'przekroczono czas odpowiedzi';
+            } else if (/Nie znaleziono/i.test(msg)) {
+                retryMs = RETRY_NOT_FOUND_MS;
+            } else if (/HTTP 404|not found/i.test(msg)) {
+                msg = 'nie znaleziono';
+                retryMs = RETRY_NOT_FOUND_MS;
+            } else if (/failed to fetch|network|load failed/i.test(msg)) {
+                msg = 'brak połączenia';
+            }
+            _errors[q.key] = { msg: msg, ts: Date.now(), retryMs: retryMs };
         }).finally(function () {
-            delete _inflight[q.key];
-            if (onDone) onDone();
+            if (_inflight[q.key] === job) delete _inflight[q.key];
+            if (ctrl && _controllers[q.key] === ctrl) delete _controllers[q.key];
+            if (!aborted && onDone) onDone();
         });
     }
 
     function clearCache() {
+        abortPending(null);
         _cache = {};
         _errors = {};
         try { if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY); } catch (_e) {}
@@ -763,6 +1286,7 @@
         parseOnlineQuery: parseOnlineQuery,
         resolveSync: resolveSync,
         fetchQuery: fetchQuery,
+        abortPending: abortPending,
         clearCache: clearCache,
         _setCacheForTests: _setCache,
         _formatQueryResult: _formatQueryResult,
