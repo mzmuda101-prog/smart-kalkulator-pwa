@@ -42,10 +42,17 @@ test('suwaki parametrów: ukryte dla sin(x), pokazane dla a*sin(b*x + c), edycja
 
   const firstRow = page.locator('#graphSliders .graph-slider-row').first();
   await firstRow.locator('button.graph-slider-val').click();
-  const numInput = firstRow.locator('input[type="number"]');
+  const numInput = firstRow.locator('input.graph-slider-val');
   await numInput.fill('3.5');
   await numInput.press('Enter');
   await expect(firstRow.locator('button.graph-slider-val')).toContainText('a = 3,5');
+
+  // Edycja wartością symboliczną „pi/2”
+  await firstRow.locator('button.graph-slider-val').click();
+  const symInput = firstRow.locator('input.graph-slider-val');
+  await symInput.fill('pi/2');
+  await symInput.press('Enter');
+  await expect(firstRow.locator('button.graph-slider-val')).toContainText('a = 1,57');
 
   const playBtn = firstRow.locator('.graph-slider-play');
   await playBtn.click();
@@ -143,4 +150,36 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
   await expect(page.locator('#graphSliders')).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('poprawki Komendy: y=1/2, |x|, błędy bez zawieszeń, blokada zoom/SVG na belce i otwarte pole na mobile', async ({ page }, info) => {
+  if (info.project.name === 'mobile') {
+    await H.waitAppReady(page);
+    await page.locator('#bottomNav .bottom-nav-btn[data-nav="tools"]').click();
+    await page.locator('#toolsSheet .tools-sheet-item[data-tab="komenda"]').click();
+    await expect(page.locator('#graphCommand')).toBeVisible();
+    return;
+  }
+  test.skip(info.project.name !== 'desktop', 'logika parsera i narzędzi');
+  await openKomenda(page);
+
+  await runCmd(page, 'y = 1/2');
+  await expect(page.locator('#graphCommandError')).toHaveText('');
+  await expect(page.locator('#graphResult')).toContainText('f(x) = 1/2');
+
+  await runCmd(page, 'f(x) = |x|');
+  await expect(page.locator('#graphCommandError')).toHaveText('');
+
+  await runCmd(page, 'siatka=100x100 ,, co=0x10');
+  await expect(page.locator('#graphCommandError')).toContainText('większe od zera');
+
+  await runCmd(page, 'sin(x');
+  await expect(page.locator('#graphCommandError')).not.toHaveText('');
+
+  // Belka 1D wyłącza zoom/π oraz blokuje eksport SVG
+  await runCmd(page, 'x=120/4 ,, @edges');
+  await expect(page.locator('#graphZoomInBtn')).toBeDisabled();
+  await expect(page.locator('#graphPiBtn')).toBeDisabled();
+  await page.locator('#graphExportBtn').click();
+  await expect(page.locator('.graph-export-menu button', { hasText: /Pobierz SVG/ })).toBeDisabled();
 });

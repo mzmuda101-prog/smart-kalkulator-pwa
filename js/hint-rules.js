@@ -206,11 +206,13 @@
     }
     // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę)
     function functionChips(raw) {
+        var clean = String(raw || '').trim().replace(/^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i, '').trim() || raw;
+        var graphCmd = /^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i.test(String(raw || '').trim()) ? raw : 'f(x)=' + raw;
         return [
-            { label: 'Pochodna', replace: 'pochodna ' + raw },
-            { label: 'Dziedzina', replace: 'dziedzina ' + raw },
-            { label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + raw },
-            { label: 'Wykres', graph: 'f(x)=' + raw },
+            { label: 'Pochodna', replace: 'pochodna ' + clean },
+            { label: 'Dziedzina', replace: 'dziedzina ' + clean },
+            { label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + clean },
+            { label: 'Wykres', graph: graphCmd },
         ];
     }
 

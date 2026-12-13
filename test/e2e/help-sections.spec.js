@@ -51,3 +51,38 @@ test('klik w przykład z karty wstawia go do kalkulatora', async ({ page }) => {
   await page.locator('.help-card p.help-command', { hasText: /^pensja/ }).first().click();
   await expect(page.locator('#calcExpr')).toHaveValue(/^pensja \d/);
 });
+
+test('instrukcja Komendy i Notatnika: ikony info, brak słowa Ściąga i działające szukanie', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'pełne sprawdzenie szuflad instrukcji');
+  await H.waitAppReady(page);
+  await expect(page.locator('#calcHelpOpen use')).toHaveAttribute('href', '#i-info');
+  await expect(page.locator('#calcHelpOpenWide')).toContainText('Instrukcja');
+
+  // Komenda: przycisk Instrukcja + 5 działów + szukanie przeszukuje wszystkie działy (np. „kamera”, „trace”)
+  await page.locator('.tab-btn[data-tab="komenda"]').click();
+  const cmdHelpBtn = page.locator('#graphCommandHelpOpen');
+  await expect(cmdHelpBtn).toContainText('Instrukcja');
+  await cmdHelpBtn.click();
+  await expect(page.locator('#commandHelpTitle')).toHaveText('Instrukcja — komenda');
+  const cmdChips = page.locator('#helpChips .help-chip');
+  await expect(cmdChips).toHaveCount(5);
+
+  const search = page.locator('#helpSearch');
+  await search.fill('kamera');
+  await expect(page.locator('#helpEmpty')).toBeHidden();
+  await expect(page.locator('.help-section[data-help="graph"] section:not([hidden])').first()).toBeVisible();
+  await search.fill('trace');
+  await expect(page.locator('#helpEmpty')).toBeHidden();
+  await page.locator('#commandHelpClose').click();
+
+  // Notatnik: przycisk w panelu listy ma „Instrukcja”, a wyszukiwarka znajduje hasła z innych działów
+  await page.locator('#notepadBtn').click();
+  await expect(page.locator('#npListBtn')).toBeVisible();
+  await page.locator('#npListBtn').click();
+  await expect(page.locator('#npHelpOpen')).toContainText('Instrukcja');
+  await page.locator('#npHelpOpen').click();
+  await expect(page.locator('#commandHelpTitle')).toHaveText('Instrukcja — notatnik');
+  await search.fill('zmienna');
+  await expect(page.locator('#helpEmpty')).toBeHidden();
+  await expect(page.locator('.help-section[data-help="notepad"] section:not([hidden])').first()).toBeVisible();
+});

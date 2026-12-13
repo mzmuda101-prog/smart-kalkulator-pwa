@@ -108,8 +108,8 @@
     function insertImplicitMultiplication(expr) {
         // [EN] nazwy funkcji chowamy przed regułą — inaczej „max(” = „ma·x·(”, „exp(” = „e·xp(”
         var saved = [];
-        // sin^2(x): potęga przy nazwie zostaje z nazwą — inaczej „2(” dostałoby „*”
-        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^\\d+(?:\\.\\d+)?)?(?=\\()', 'g'), function (f) {
+        // sin^2(x), sin^(a)(x): potęga przy nazwie zostaje z nazwą — inaczej „2(” dostałoby „*”
+        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^(?:\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), function (f) {
             saved.push(f); return '\uE000' + String.fromCharCode(65 + saved.length - 1) + '\uE001';
         });
         var next = '(?=x|pi|e|\uE000|\\()';
@@ -462,4 +462,5 @@
 
     if (typeof window !== 'undefined') window.MATM0_NUMERIC = API;
     if (typeof self !== 'undefined') self.MATM0_NUMERIC = API;
+    if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

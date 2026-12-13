@@ -44,10 +44,28 @@
         };
     }
 
-    /** @param {string} raw @returns {number} */
-    function _evalConst(raw) {
+    /** @param {string} expr @param {Array<{ name?: string }>} [constants] */
+    function _expandParamImplicitMul(expr, constants) {
+        var blocked = new Set(KNOWN_IDS);
+        if (Array.isArray(constants)) {
+            constants.forEach(function (c) {
+                if (c && c.name) blocked.add(String(c.name).trim().toLowerCase());
+            });
+        }
+        return String(expr || '').replace(
+            /(^|[^a-zA-ZĄĆĘŁŃÓŚŹŻąćęłńóśźż_])([a-zA-Z])x(?![a-zA-Z0-9ĄĆĘŁŃÓŚŹŻąćęłńóśźż_])/g,
+            function (full, pre, ch) {
+                if (blocked.has(ch.toLowerCase() + 'x') || blocked.has(ch.toLowerCase())) return full;
+                return pre + ch + '*x';
+            }
+        );
+    }
+
+    /** @param {string} raw @param {Record<string, number>} [paramValues] @returns {number} */
+    function _evalConst(raw, paramValues) {
         var s = String(raw || '').trim();
         if (!s || /\bx\b/i.test(s)) return NaN;
+        if (paramValues) s = substituteParams(s, paramValues);
         try {
             var fn = _NUM.compileGraphExpression(s);
             var v = fn(0);
@@ -55,14 +73,14 @@
         } catch (_) { return NaN; }
     }
 
-    /** @param {string} condStr @returns {{ min: number, max: number, minOpen: boolean, maxOpen: boolean } | null} */
-    function _parseDomainCond(condStr) {
+    /** @param {string} condStr @param {Record<string, number>} [paramValues] @returns {{ min: number, max: number, minOpen: boolean, maxOpen: boolean } | null} */
+    function _parseDomainCond(condStr, paramValues) {
         var c = String(condStr || '').replace(/≤/g, '<=').replace(/≥/g, '>=').trim();
         if (!c) return null;
         // Podwójna nierówność: a < x <= b albo b >= x > a
         var dbl = /^(.+?)\s*(<=|>=|<|>)\s*x\s*(<=|>=|<|>)\s*(.+)$/i.exec(c);
         if (dbl) {
-            var v1 = _evalConst(dbl[1]), op1 = dbl[2], op2 = dbl[3], v2 = _evalConst(dbl[4]);
+            var v1 = _evalConst(dbl[1], paramValues), op1 = dbl[2], op2 = dbl[3], v2 = _evalConst(dbl[4], paramValues);
             if (!isFinite(v1) || !isFinite(v2)) return null;
             if ((op1 === '<' || op1 === '<=') && (op2 === '<' || op2 === '<=')) {
                 return { min: v1, max: v2, minOpen: op1 === '<', maxOpen: op2 === '<' };
@@ -75,14 +93,14 @@
         // Pojedyncza: x >= a lub a <= x
         var leftX = /^x\s*(<=|>=|<|>)\s*(.+)$/i.exec(c);
         if (leftX) {
-            var rhs = _evalConst(leftX[2]);
+            var rhs = _evalConst(leftX[2], paramValues);
             if (!isFinite(rhs)) return null;
             if (leftX[1] === '>' || leftX[1] === '>=') return { min: rhs, max: Infinity, minOpen: leftX[1] === '>', maxOpen: false };
             return { min: -Infinity, max: rhs, minOpen: false, maxOpen: leftX[1] === '<' };
         }
         var rightX = /^(.+?)\s*(<=|>=|<|>)\s*x$/i.exec(c);
         if (rightX) {
-            var lhs = _evalConst(rightX[1]);
+            var lhs = _evalConst(rightX[1], paramValues);
             if (!isFinite(lhs)) return null;
             if (rightX[2] === '<' || rightX[2] === '<=') return { min: lhs, max: Infinity, minOpen: rightX[2] === '<', maxOpen: false };
             return { min: -Infinity, max: lhs, minOpen: false, maxOpen: rightX[2] === '>' };
@@ -93,6 +111,7 @@
     /** Wyodrębnia wolne jednoliterowe parametry (np. a, b, c) z wyrażenia.
      * @param {string} expr @param {Array<{ name?: string }>} [constants] @returns {string[]} */
     function detectParams(expr, constants) {
+        var expanded = _expandParamImplicitMul(expr, constants);
         var blocked = new Set(KNOWN_IDS);
         if (Array.isArray(constants)) {
             constants.forEach(function (c) {
@@ -103,7 +122,7 @@
         var seen = new Set();
         var re = /(?:\d+(?:\.\d+)?[eE][+-]?\d+)|([a-zA-ZĄĆĘŁŃÓŚŹŻąćęłńóśźż_][a-zA-Z0-9ĄĆĘŁŃÓŚŹŻąćęłńóśźż_]*)/g;
         var m;
-        while ((m = re.exec(String(expr || '')))) {
+        while ((m = re.exec(expanded))) {
             var id = m[1];
             if (!id || id.length !== 1) continue;
             if (!/^[a-zA-Z]$/.test(id)) continue;
@@ -129,70 +148,102 @@
         );
     }
 
-    /** @param {string} raw @param {{ constants?: Array<{ name?: string }> }} [opts] */
+    function _flipIneq(op) {
+        if (op === '<') return '>';
+        if (op === '<=') return '>=';
+        if (op === '>') return '<';
+        if (op === '>=') return '<=';
+        return op;
+    }
+
+    /** @param {string} raw @param {{ constants?: Array<{ name?: string }> }} [opts] @returns {any} */
     function parseFunctionSpec(raw, opts) {
         var text = String(raw || '').trim();
         if (!text) return null;
         var body = text;
         /** @type {{ min: number, max: number, minOpen: boolean, maxOpen: boolean } | null} */ var domain = null;
+        var domainExpr = '';
+        var probeVals = /** @type {Record<string, number>} */ ({});
+        var constants = opts && opts.constants;
+        if (Array.isArray(constants)) {
+            constants.forEach(function (/** @type {any} */ c) {
+                if (c && c.name && c.value != null && isFinite(Number(c.value))) {
+                    probeVals[String(c.name)] = Number(c.value);
+                }
+            });
+        }
 
         // Ogon dziedziny: „{0 <= x <= 2*pi}” lub „dla x >= 0” / „gdy -2 < x <= 3”
         var braceDom = /^([\s\S]+?)\s*\{([^}]+)\}\s*$/.exec(body);
         if (braceDom && /\bx\b/i.test(braceDom[2]) && /[<>≤≥]/.test(braceDom[2])) {
-            var pd = _parseDomainCond(braceDom[2]);
-            if (pd) { domain = pd; body = braceDom[1].trim(); }
+            domainExpr = braceDom[2].trim();
+            body = braceDom[1].trim();
         } else {
             var wordDom = /^([\s\S]+?)\s+\b(?:dla|gdy)\s+(.+)$/i.exec(body);
             if (wordDom && /\bx\b/i.test(wordDom[2]) && /[<>≤≥]/.test(wordDom[2])) {
-                var pd2 = _parseDomainCond(wordDom[2]);
-                if (pd2) { domain = pd2; body = wordDom[1].trim(); }
+                domainExpr = wordDom[2].trim();
+                body = wordDom[1].trim();
             }
         }
+        if (domainExpr) {
+            var domProbe = Object.assign({}, probeVals);
+            detectParams(domainExpr, constants).forEach(function (p) { if (!(p in domProbe)) domProbe[p] = 1; });
+            domain = _parseDomainCond(domainExpr, domProbe);
+            if (!domain) return { kind: 'error', error: 'Nieprawidłowy zapis dziedziny (np. {0 <= x <= 2*pi} lub dla x >= 0).' };
+        }
 
-        // Pionowa półpłaszczyzna: x < c, x <= c, x > c, x >= c
-        var vertIneq = /^x\s*(<=|>=|≤|≥|<|>)\s*(.+)$/i.exec(body);
-        if (vertIneq) {
-            var xv = _evalConst(vertIneq[2]);
+        // Pionowa półpłaszczyzna: x < c, c <= x lub pionowa prosta z parametrem x = a
+        var vertLeft = /^x\s*(<=|>=|≤|≥|<|>)\s*(.+)$/i.exec(body);
+        var vertRight = !vertLeft ? /^([^=<>≤≥]+?)\s*(<=|>=|≤|≥|<|>)\s*x$/i.exec(body) : null;
+        var vertEq = (!vertLeft && !vertRight) ? /^x\s*=\s*(.+)$/i.exec(body) : null;
+        if (vertLeft || vertRight || (vertEq && !/\bx\b/i.test(vertEq[1]) && vertEq[1].indexOf(',,') === -1 && vertEq[1].indexOf('|') === -1)) {
+            var vRaw = vertLeft ? vertLeft[2] : (vertRight ? vertRight[1] : vertEq[1]);
+            var vop = vertLeft ? vertLeft[1].replace('≤', '<=').replace('≥', '>=')
+                : (vertRight ? _flipIneq(vertRight[2].replace('≤', '<=').replace('≥', '>=')) : null);
+            var vParams = detectParams(vRaw, constants);
+            var vProbe = Object.assign({}, probeVals);
+            vParams.forEach(function (p) { if (!(p in vProbe)) vProbe[p] = 1; });
+            var xv = _evalConst(vRaw, vProbe);
             if (isFinite(xv)) {
-                var vop = vertIneq[1].replace('≤', '<=').replace('≥', '>=');
+                var allVParams = detectParams(vRaw + ' ' + domainExpr, constants);
                 return {
                     kind: 'vertIneq',
                     raw: text,
                     ineq: vop,
                     dashed: vop === '<' || vop === '>',
                     x: xv,
+                    xExpr: vRaw.trim(),
                     expr: String(xv),
                     domain: domain,
-                    params: [],
+                    domainExpr: domainExpr,
+                    params: allVParams,
                 };
             }
         }
 
         /** @type {'<' | '<=' | '>' | '>=' | null} */ var ineq = null;
-        var ineqMatch = /^(?:y|f\s*\(\s*x\s*\))\s*(<=|>=|≤|≥|<|>)\s*(.+)$/i.exec(body);
+        var ineqLeft = /^(?:y|[a-z](?:_?\d+)?\s*\(\s*x\s*\))\s*(<=|>=|≤|≥|<|>)\s*(.+)$/i.exec(body);
+        var ineqRight = !ineqLeft ? /^(.+?)\s*(<=|>=|≤|≥|<|>)\s*(?:y|[a-z](?:_?\d+)?\s*\(\s*x\s*\))$/i.exec(body) : null;
         var expr;
-        if (ineqMatch) {
-            ineq = /** @type {'<' | '<=' | '>' | '>='} */ (ineqMatch[1].replace('≤', '<=').replace('≥', '>='));
-            expr = ineqMatch[2].trim();
+        if (ineqLeft) {
+            ineq = /** @type {'<' | '<=' | '>' | '>='} */ (ineqLeft[1].replace('≤', '<=').replace('≥', '>='));
+            expr = ineqLeft[2].trim();
+        } else if (ineqRight) {
+            ineq = /** @type {'<' | '<=' | '>' | '>='} */ (_flipIneq(ineqRight[2].replace('≤', '<=').replace('≥', '>=')));
+            expr = ineqRight[1].trim();
         } else {
             expr = _NUM.stripFunctionPrefix(body).trim();
         }
         if (!expr) return null;
+        expr = _expandParamImplicitMul(expr, constants);
 
-        var params = detectParams(expr, opts && opts.constants);
-        /** @type {Record<string, number>} */ var probeVals = {};
-        params.forEach(function (p) { probeVals[p] = 1; });
-        if (opts && Array.isArray(opts.constants)) {
-            opts.constants.forEach(function (/** @type {any} */ c) {
-                if (c && c.name && c.value != null && isFinite(Number(c.value))) {
-                    probeVals[String(c.name)] = Number(c.value);
-                }
-            });
-        }
+        var params = detectParams(expr + (domainExpr ? ' ' + domainExpr : ''), constants);
+        params.forEach(function (p) { if (!(p in probeVals)) probeVals[p] = 1; });
         try {
-            _NUM.compileGraphExpression(substituteParams(expr, probeVals));
-        } catch (_) {
-            return null;
+            var testFn = _NUM.compileGraphExpression(substituteParams(expr, probeVals));
+            testFn(0);
+        } catch (err) {
+            return { kind: 'error', error: err && err.message ? err.message : 'Nieprawidłowy zapis funkcji.' };
         }
         return {
             kind: 'fn',
@@ -201,16 +252,17 @@
             ineq: ineq,
             dashed: ineq === '<' || ineq === '>',
             domain: domain,
+            domainExpr: domainExpr,
             params: params,
         };
     }
 
     /** @param {ReturnType<typeof parseFunctionSpec>} spec @param {Record<string, number>} paramValues */
     function compileFunctionSpec(spec, paramValues) {
-        if (!spec || spec.kind === 'vertIneq') return null;
+        if (!spec || spec.kind === 'vertIneq' || spec.kind === 'error') return null;
         var sub = substituteParams(spec.expr, paramValues || {});
         var rawFn = _NUM.compileGraphExpression(sub);
-        var dom = spec.domain;
+        var dom = spec.domainExpr ? (_parseDomainCond(spec.domainExpr, paramValues || {}) || spec.domain) : spec.domain;
         /** @param {number} x */
         var fn = dom
             ? function (x) {
@@ -295,7 +347,7 @@
     var PT_PRIORITY = { hole: 5, intersect: 4, zero: 3, max: 2, min: 2, yint: 1 };
 
     /** Szuka miejsc zerowych, ekstremów, przecięć i dziur w dziedzinie w aktualnym kadrze.
-     * @param {Array<{ si: number, color: string, cmd?: string, spec?: any, fn: (x: number) => number, rawFn?: (x: number) => number, paramValues?: Record<string, number> }>} seriesList
+     * @param {Array<{ si: number, color: string, cmd?: string, spec?: any, domain?: any, fn: (x: number) => number, rawFn?: (x: number) => number, paramValues?: Record<string, number> }>} seriesList
      * @param {{ xMin: number, xMax: number, yMin: number, yMax: number }} b
      * @param {number} w @param {number} h @param {number} pad */
     function findSpecialPoints(seriesList, b, w, h, pad) {
@@ -337,8 +389,8 @@
             for (var i2 = 1; i2 <= N; i2++) {
                 var xA = xs[i2 - 1], yA = ys[i2 - 1], xB = xs[i2], yB = ys[i2];
                 if (!cont(fn, xA, yA, xB, yB)) continue;
-                // Zmiana znaku -> miejsce zerowe
-                if ((yA <= 0 && yB >= 0) || (yA >= 0 && yB <= 0)) {
+                // Zmiana znaku -> miejsce zerowe (bez płaskiej funkcji y = 0)
+                if (!(Math.abs(yA) < 1e-11 && Math.abs(yB) < 1e-11) && ((yA <= 0 && yB >= 0) || (yA >= 0 && yB <= 0))) {
                     var r = _refineRoot(fn, xA, xB);
                     if (r != null && inBox(r, 0)) {
                         raw.push({ kind: 'zero', x: r, y: 0, si: ser.si, color: ser.color, label: 'Miejsce zerowe' });
@@ -370,44 +422,61 @@
                 denoms.forEach(function (dStr) {
                     var dfn;
                     try { dfn = _NUM.compileGraphExpression(substituteParams(dStr, ser.paramValues || {})); } catch (_) { return; }
-                    var prevD = NaN;
+                    var prevD = NaN, prevD2 = NaN;
+                    /** @param {number} candX */
+                    function pushHoleIfValid(candX) {
+                        var dom = ser.domain || ser.spec.domain;
+                        if (dom && (candX < dom.min || candX > dom.max)) return;
+                        var dat;
+                        try { dat = dfn(candX); } catch (_) { dat = NaN; }
+                        if (!isFinite(dat) || Math.abs(dat) > 1e-7) return;
+                        var h1 = Math.max(1e-5, spanX * 1e-5);
+                        var yL = rFn(candX - h1), yR = rFn(candX + h1);
+                        if (isFinite(yL) && isFinite(yR) && Math.abs(yL - yR) < 1e-3 * (1 + Math.abs(yL) + Math.abs(yR))) {
+                            var h2 = h1 * 0.25, yL2 = rFn(candX - h2), yR2 = rFn(candX + h2);
+                            if (isFinite(yL2) && isFinite(yR2) &&
+                                Math.abs(yL2 - yR2) <= Math.abs(yL - yR) + 1e-4 &&
+                                Math.abs(yL2 - yL) < 0.05 * (1 + Math.abs(yL2)) &&
+                                Math.abs(yR2 - yR) < 0.05 * (1 + Math.abs(yR2))) {
+                                var yHole = 0.5 * (yL + yR);
+                                if (inBox(candX, yHole)) raw.push({ kind: 'hole', x: candX, y: yHole, si: ser.si, color: ser.color, label: 'Dziura (brak dziedziny)' });
+                            }
+                        }
+                    }
                     for (var k = 0; k <= 120; k++) {
                         var xk = b.xMin + (k / 120) * spanX, dk;
                         try { dk = dfn(xk); } catch (_) { dk = NaN; }
                         if (k > 0 && isFinite(prevD) && isFinite(dk) && ((prevD <= 0 && dk >= 0) || (prevD >= 0 && dk <= 0))) {
                             var x0 = _refineRoot(dfn, b.xMin + ((k - 1) / 120) * spanX, xk);
-                            if (x0 != null) {
-                                var dom = ser.spec.domain;
-                                if (!dom || (x0 >= dom.min && x0 <= dom.max)) {
-                                    var yat;
-                                    try { yat = rFn(x0); } catch (_) { yat = NaN; }
-                                    if (!isFinite(yat)) {
-                                        var h1 = Math.max(1e-6, spanX * 1e-5);
-                                        var yL = rFn(x0 - h1), yR = rFn(x0 + h1);
-                                        if (isFinite(yL) && isFinite(yR) && Math.abs(yL - yR) < 1e-3 * (1 + Math.abs(yL) + Math.abs(yR))) {
-                                            var h2 = h1 * 0.1, yL2 = rFn(x0 - h2), yR2 = rFn(x0 + h2);
-                                            if (isFinite(yL2) && isFinite(yR2) && Math.abs(yL2 - yR2) <= Math.abs(yL - yR) + 1e-7) {
-                                                var yHole = 0.5 * (yL2 + yR2);
-                                                if (inBox(x0, yHole)) raw.push({ kind: 'hole', x: x0, y: yHole, si: ser.si, color: ser.color, label: 'Dziura (brak dziedziny)' });
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            if (x0 != null) pushHoleIfValid(x0);
+                        } else if (k >= 2 && isFinite(prevD2) && isFinite(prevD) && isFinite(dk) &&
+                            Math.abs(prevD) <= Math.abs(prevD2) && Math.abs(prevD) <= Math.abs(dk) && Math.abs(prevD) < Math.max(0.05, spanX * 0.02)) {
+                            var ex = _refineExtremum(function (x) { return Math.abs(dfn(x)); }, b.xMin + ((k - 2) / 120) * spanX, xk, false);
+                            if (ex && Math.abs(ex.y) < 1e-6) pushHoleIfValid(ex.x);
                         }
+                        prevD2 = prevD;
                         prevD = dk;
                     }
                 });
             }
-            if (ser.spec && ser.spec.domain) {
-                var dom2 = ser.spec.domain;
+            var dom2 = ser.domain || (ser.spec && ser.spec.domain);
+            if (dom2) {
                 [[dom2.minOpen, dom2.min, 1], [dom2.maxOpen, dom2.max, -1]].forEach(function (pair) {
                     var isOp = /** @type {boolean} */ (pair[0]), endX = /** @type {number} */ (pair[1]), sgn = /** @type {number} */ (pair[2]);
-                    if (!isOp || !isFinite(endX) || endX < b.xMin || endX > b.xMax) return;
-                    try {
-                        var ye = rFn(endX + sgn * Math.max(1e-7, spanX * 1e-6));
-                        if (inBox(endX, ye)) raw.push({ kind: 'hole', x: endX, y: ye, si: ser.si, color: ser.color, label: 'Kraniec otwarty' });
-                    } catch (_) {}
+                    if (!isFinite(endX) || endX < b.xMin || endX > b.xMax) return;
+                    if (isOp) {
+                        try {
+                            var ye = rFn(endX + sgn * Math.max(1e-7, spanX * 1e-6));
+                            if (inBox(endX, ye)) raw.push({ kind: 'hole', x: endX, y: ye, si: ser.si, color: ser.color, label: 'Kraniec otwarty' });
+                        } catch (_) {}
+                    } else {
+                        try {
+                            var yc = rFn(endX);
+                            if (isFinite(yc) && Math.abs(yc) < spanY * 1e-6 && inBox(endX, 0)) {
+                                raw.push({ kind: 'zero', x: endX, y: 0, si: ser.si, color: ser.color, label: 'Miejsce zerowe' });
+                            }
+                        } catch (_) {}
+                    }
                 });
             }
         });
@@ -423,6 +492,7 @@
                     var cX = b.xMin + (k2 / 200) * spanX;
                     var cA = sA.fn(cX), cB = sB.fn(cX), cD = cA - cB;
                     if (cont(sA.fn, pX, pA, cX, cA) && cont(sB.fn, pX, pB, cX, cB) &&
+                        !(Math.abs(pD) < 1e-11 && Math.abs(cD) < 1e-11) &&
                         ((pD <= 0 && cD >= 0) || (pD >= 0 && cD <= 0))) {
                         var xi = _refineRoot(diff, pX, cX);
                         if (xi != null) {
@@ -483,23 +553,26 @@
         /** @type {Array<{ val: number, label: string }>} */ var ticks = [];
         var span = max - min;
         if (!isFinite(span) || span <= 0) return ticks;
-        if (piMode && !(isFinite(customStep) && customStep > 0)) {
-            var mults = [[1, 12], [1, 6], [1, 4], [1, 2], [1, 1], [2, 1], [5, 1], [10, 1], [20, 1]];
+        if (piMode && !(isFinite(customStep) && customStep > 0) && span >= Math.PI / 48) {
+            var mults = [[1, 48], [1, 24], [1, 12], [1, 6], [1, 4], [1, 2], [1, 1], [2, 1], [5, 1], [10, 1], [20, 1]];
             var chosen = mults[mults.length - 1];
             for (var m = 0; m < mults.length; m++) {
                 var st = (mults[m][0] / mults[m][1]) * Math.PI;
                 if (span / st <= 11) { chosen = mults[m]; break; }
             }
-            var step = (chosen[0] / chosen[1]) * Math.PI;
+            var mul = chosen[0], den = chosen[1];
+            while (span / ((mul / den) * Math.PI) > 16 && ticks.length === 0) { mul *= 2; }
+            var step = (mul / den) * Math.PI;
             var kStart = Math.ceil(min / step);
-            for (var k = kStart; k * step <= max + step * 1e-6; k++) {
-                ticks.push({ val: k * step, label: _formatPiLabel(k * chosen[0], chosen[1]) });
+            for (var k = kStart; k * step <= max + step * 1e-6 && ticks.length < 120; k++) {
+                ticks.push({ val: k * step, label: _formatPiLabel(k * mul, den) });
             }
             return ticks;
         }
         var decStep = (isFinite(customStep) && customStep > 0) ? customStep : _niceStep(span);
+        if (span / decStep > 120) decStep = _niceStep(span);
         var xStart = Math.ceil(min / decStep) * decStep;
-        for (var x = xStart; x <= max + decStep * 1e-6; x += decStep) {
+        for (var x = xStart; x <= max + decStep * 1e-6 && ticks.length < 120; x += decStep) {
             var clean = Math.abs(x) < decStep * 1e-9 ? 0 : x;
             ticks.push({ val: clean, label: String(parseFloat(clean.toPrecision(10))) });
         }
@@ -593,16 +666,19 @@
             out.push('<line x1="' + ax + '" y1="' + pad + '" x2="' + ax + '" y2="' + (h - pad) + '" stroke="' + _escSvg(theme.axisStroke) + '" stroke-width="2"/>');
         }
         out.push('<g font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="' + _escSvg(theme.axisText) + '">');
+        var fmtNum = typeof o.formatTick === 'function' ? o.formatTick : null;
         xTicks.forEach(function (t) {
             var sx = screenFromWorld(t.val, 0, b, w, h, pad).x;
             if (sx >= pad && sx <= w - pad) {
-                out.push('<text x="' + sx.toFixed(1) + '" y="' + (h - pad + 18) + '" text-anchor="middle">' + _escSvg(t.label) + '</text>');
+                var lbl = (!o.piGrid && fmtNum) ? fmtNum(t.val) : t.label;
+                out.push('<text x="' + sx.toFixed(1) + '" y="' + (h - pad + 18) + '" text-anchor="middle">' + _escSvg(lbl) + '</text>');
             }
         });
         yTicks.forEach(function (t) {
             var sy = screenFromWorld(0, t.val, b, w, h, pad).y;
             if (sy >= pad && sy <= h - pad) {
-                out.push('<text x="' + (pad - 8) + '" y="' + (sy + 4).toFixed(1) + '" text-anchor="end">' + _escSvg(t.label) + '</text>');
+                var lblY = fmtNum ? fmtNum(t.val) : t.label;
+                out.push('<text x="' + (pad - 8) + '" y="' + (sy + 4).toFixed(1) + '" text-anchor="end">' + _escSvg(lblY) + '</text>');
             }
         });
         out.push('</g>');
@@ -623,9 +699,17 @@
             if (typeof f.fn !== 'function') return;
             var samples = 600, d = '', areaPts = '', started = false, pX = 0, pY = 0, pPy = 0;
             var fillY = (f.ineq === '>' || f.ineq === '>=') ? pad : (h - pad);
+            /** @type {number[]} */ var xs = [];
+            for (var i = 0; i <= samples; i++) xs.push(b.xMin + (i / samples) * (b.xMax - b.xMin));
+            var dom = f.domain || (f.spec && f.spec.domain);
+            if (dom) {
+                if (isFinite(dom.min) && dom.min >= b.xMin && dom.min <= b.xMax) xs.push(dom.min);
+                if (isFinite(dom.max) && dom.max >= b.xMin && dom.max <= b.xMax) xs.push(dom.max);
+                xs.sort(function (u, v) { return u - v; });
+            }
             /** @type {string[]} */ var seg = [];
-            for (var i = 0; i <= samples; i++) {
-                var xi = b.xMin + (i / samples) * (b.xMax - b.xMin), yi;
+            for (var j = 0; j < xs.length; j++) {
+                var xi = xs[j], yi;
                 try { yi = f.fn(xi); } catch (_) { yi = NaN; }
                 if (!isFinite(yi) || Math.abs(yi) > 1e8) {
                     if (f.ineq && seg.length >= 2) {
@@ -651,6 +735,18 @@
             if (areaPts) out.push('<path d="' + areaPts.trim() + '" fill="' + _escSvg(f.color) + '" fill-opacity="0.16"/>');
             var dashAttr = f.dashed ? ' stroke-dasharray="7,5"' : '';
             if (d) out.push('<path d="' + d.trim() + '" fill="none" stroke="' + _escSvg(f.color) + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"' + dashAttr + '/>');
+            if (dom) {
+                [[dom.min, dom.minOpen], [dom.max, dom.maxOpen]].forEach(function (pair) {
+                    var bx = /** @type {number} */ (pair[0]), isOp = /** @type {boolean} */ (pair[1]);
+                    if (!isFinite(bx) || bx < b.xMin || bx > b.xMax || isOp) return;
+                    try {
+                        var by = (f.rawFn || f.fn)(bx);
+                        if (!isFinite(by)) return;
+                        var bp = screenFromWorld(bx, by, b, w, h, pad);
+                        out.push('<circle cx="' + bp.x.toFixed(1) + '" cy="' + bp.y.toFixed(1) + '" r="4.2" fill="' + _escSvg(f.color) + '" stroke="' + _escSvg(theme.paper) + '" stroke-width="1.6"/>');
+                    } catch (_) {}
+                });
+            }
         });
         (scene.specialPoints || []).forEach(function (sp) {
             var p = screenFromWorld(sp.x, sp.y, b, w, h, pad);
@@ -669,6 +765,7 @@
         worldFromScreen: worldFromScreen,
         detectParams: detectParams,
         substituteParams: substituteParams,
+        evalConst: _evalConst,
         parseFunctionSpec: parseFunctionSpec,
         compileFunctionSpec: compileFunctionSpec,
         findSpecialPoints: findSpecialPoints,

@@ -51,4 +51,31 @@ assert(!match(fold('kalkulator'), ['lat']), 'tylko od początku wyrazu');
 assert(!match(fold('brutto 100'), ['brutto', 'pensja']), 'wszystkie słowa muszą pasować');
 assert(match(fold('20% z 150'), ['20%']));
 console.log('✓ help-examples: ' + n + ' przykładów liczy się, ' + cmp + ' z obiecaną wartością; szukanie OK');
+
+// Instrukcja Komendy (engineering + graph): brak słowa „Ściąga”, wszystkie klikalne komendy
+// parsują się przez parseCommandSeries bez „unknown”, a pokrycie możliwości = 100%.
+let cmdCount = 0;
+const expandCmd = (s) => w.fillHelpDefaults(s)
+  .replace(/\{PIPE\}/g, ',,').replace(/\{SERIES\}/g, ';;').replace(/\{MODE\}/g, '@');
+for (const kind of ['engineering', 'graph']) {
+  for (const sec of w.MATM0_COMMAND_DEFINITIONS[kind] || []) {
+    assert(sec.group, kind + ': sekcja bez group: ' + sec.title);
+    for (const it of sec.items || []) {
+      const txt = JSON.stringify(it);
+      assert(!/ściąg/i.test(txt), kind + ': niedozwolone słowo „ściąga” w instrukcji: ' + sec.title);
+      if (!it.command) continue;
+      const cmd = expandCmd(it.command);
+      cmdCount++;
+      const parsed = api.parseCommandSeries(cmd, true);
+      assert(Array.isArray(parsed) && parsed.length > 0, kind + ': pusta seria dla ' + cmd);
+      for (const p of parsed) {
+        assert(p.type !== 'unknown', kind + ': nieznana komenda z instrukcji: ' + cmd + ' (' + (p.error || '') + ')');
+      }
+    }
+  }
+}
+const cov = api.getHelpCoverageReport();
+assert.strictEqual(cov.engineering.length, 0, 'luki w instrukcji engineering: ' + JSON.stringify(cov.engineering));
+assert.strictEqual(cov.graph.length, 0, 'luki w instrukcji graph: ' + JSON.stringify(cov.graph));
+console.log('✓ help-examples (komenda): ' + cmdCount + ' klikalnych przykładów parsuje się poprawnie; pokrycie 100%');
 process.exit(0);
