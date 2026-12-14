@@ -11,6 +11,63 @@
         S = require('./math-steps.js'); D = require('./math-calculus.js'); L = require('./math-limits.js');
     }
 
+    /** @type {Record<string, string>} */
+    const DERIV_FOLD_PL = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
+    const DERIV_ORD_RE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
+    const DERIV_H5_RE = new RegExp('^\\s*(?:oblicz\\s+)?(' + DERIV_ORD_RE + '\\s+)?(?:pochodna|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*');
+    const DERIV_O1_RE = new RegExp('^' + DERIV_ORD_RE + '\\s+');
+    /** Pozycja ciała pochodnej w s: po nagłówku (d^n/dx^n, pochodna …) i przed ogonem (w x=a, po x).
+     * @param {string} s @param {string} bodySrc */
+    function derivBodyIdx(s, bodySrc) {
+        const low = s.toLowerCase().replace(/[ąćęłńóśźż]/g, ch => DERIV_FOLD_PL[ch]);
+        const target = bodySrc.toLowerCase().replace(/[ąćęłńóśźż]/g, ch => DERIV_FOLD_PL[ch]);
+        let start = 0, end = low.length, allowTail = false, allowBy = false;
+        const h2 = /^\s*d\^\d+\/d[a-z]\^\d+(?:\s+|(?=\())/.exec(low);
+        const h3 = /^\s*d\/d[a-z]\s+/.exec(low);
+        const h4 = /^\s*f\s*(?:\(\s*[a-z]\s*\)\s*=\s*|['′]\s*\([^)]*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*[a-z]\s*\)\s*=\s*)/.exec(low);
+        const h5 = DERIV_H5_RE.exec(low);
+        const h1 = /^\s*\(/.exec(low);
+        if (h2) { start = h2[0].length; allowTail = true; }
+        else if (h3) { start = h3[0].length; }
+        else if (h4) {
+            start = h4[0].length;
+            const tF = /\s*[,;]\s*f\s*['′]\s*\([^)]*\)\s*$/.exec(low.slice(start));
+            if (tF) end = start + tF.index;
+        } else if (h5) {
+            start = h5[0].length;
+            allowTail = true;
+            allowBy = true;
+            if (!h5[1]) {
+                const rest = low.slice(start);
+                const o1 = DERIV_O1_RE.exec(rest);
+                if (o1) {
+                    start += o1[0].length;
+                    const z1 = /^z\s+(?![+*\/^·×÷=]|[−-]\s)/.exec(low.slice(start));
+                    if (z1) start += z1[0].length;
+                } else {
+                    const o2 = /^(?:rzedu|of\s+order)\s+\d+(?:\s+(?:z|of))?\s+/.exec(rest);
+                    if (o2) start += o2[0].length;
+                }
+            }
+        } else if (h1) {
+            start = h1[0].length;
+            const t1 = /\)\s*['′]\s*$/.exec(low);
+            if (t1) end = t1.index;
+        }
+        if (allowTail) {
+            for (let k = 0; k < 2; k++) {
+                const seg = low.slice(start, end);
+                const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(?:[-−]?[\dπ.,/]+|pi(?:\/\d+)?)\s*$/.exec(seg);
+                if (pt) { end = start + pt.index; continue; }
+                const by = allowBy ? /\s+(?:po|wzgledem|with respect to)\s+[a-z]\s*$/.exec(seg) : null;
+                if (by) { end = start + by.index; continue; }
+                break;
+            }
+        }
+        const idx = low.indexOf(target, start);
+        return idx >= start && idx + target.length <= end ? idx : -1;
+    }
+
     const SLOT = '\u25A1'; // □
     const OPEN = '([{⟦⟨⦃⦅⦇⟪', CLOSE = ')]}⟧⟩⦄⦆⦈⟫';
     const REL_RE = /<=|>=|[<>≤≥=≠]/g;
@@ -563,7 +620,7 @@
             // 5. Pochodna / styczna / całka
             const c = D && D.detect(s);
             if (c && c.kind === 'd') {
-                const bIdx = s.indexOf(c.src);
+                const bIdx = derivBodyIdx(s, c.src);
                 if (bIdx < 0) return false;
                 const s0 = AT(base + (s.length - s.trimStart().length));
                 const b0 = AT(base + bIdx);

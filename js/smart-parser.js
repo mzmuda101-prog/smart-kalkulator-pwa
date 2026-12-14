@@ -2540,7 +2540,7 @@
         original = original.replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
         // okresowe w wyrażeniach („0.(3) + 1/3”, „0,1(6) + 5/6”); sama komenda „zamień 0.(3) na ułamek” zostaje dla math-steps
         if (!/^(?:zamie[nń]\s+)?[-−]?\d+[.,]\d*\(\d+\)(?:\s+(?:na|jako|w)\s+u[łl]amek(?:\s+zwyk[łl]y)?)?$/i.test(original.trim())) {
-            original = original.replace(/(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
+            original = original.replace(/(?<![a-zA-Z0-9_])(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
                 if (A.length + P.length > 15) return m;
                 var n1 = BigInt(I + A), n2 = BigInt(I + A + P);
                 var num = n2 - n1, den = (10n ** BigInt(A.length + P.length)) - (10n ** BigInt(A.length));

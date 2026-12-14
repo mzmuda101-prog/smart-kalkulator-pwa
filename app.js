@@ -21743,6 +21743,12 @@
             [
                 { expr: 'log_(1/2)(8)', value: -3 }, // podstawa wymierna logarytmu
                 { expr: 'log_(0,5)(4)', value: -2 }, // podstawa dziesiętna logarytmu
+                { expr: 'log_0.5(4)', value: -2 }, // nieopakowana podstawa dziesiętna z kropką (nie ułamek okresowy)
+                { expr: 'log_0,5(4)', value: -2 }, // nieopakowana podstawa dziesiętna z przecinkiem
+                { expr: 'log0.5(4)', value: -2 }, // podstawa dziesiętna bez podkreślnika
+                { expr: 'log_(0.(3))(9)', value: -2, tol: 1e-9 }, // okresowy w podstawie w nawiasie
+                { expr: 'log_10.5(1)', value: 0, tol: 1e-9 }, // dwucyfrowa podstawa dziesiętna z całkowitym argumentem
+                { expr: 'log_12.5(12.5)', value: 1, tol: 1e-9 }, // dwucyfrowa podstawa dziesiętna
                 { expr: '1 2/3 + 1/3', value: 2 },
                 { expr: '1 2/3 − 1/3', value: 4 / 3, tol: 1e-9 }, // liczba mieszana z minusem typograficznym
                 { expr: '5 − 1 2/3', value: 10 / 3, tol: 1e-9 },
@@ -21763,6 +21769,19 @@
             } catch (err) {
                 results.push({ expr: 'compileGraphExpression("log_x(9)")(3)', pass: false, error: err.message });
             }
+            [
+                { expr: 'log_0.5(4)', value: -2 },
+                { expr: 'log_0,5(4)', value: -2 },
+                { expr: 'log0.5(4)', value: -2 },
+                { expr: 'log_(0.(3))(9)', value: -2 },
+            ].forEach(function(t) {
+                try {
+                    var gVal = compileGraphExpression(t.expr)(0);
+                    results.push({ expr: 'compileGraphExpression("' + t.expr + '")', pass: Math.abs(gVal - t.value) < 1e-9, got: gVal });
+                } catch (err) {
+                    results.push({ expr: 'compileGraphExpression("' + t.expr + '")', pass: false, error: err.message });
+                }
+            });
             var perStandalone = evalCalcExpression('zamień 0.(3) na ułamek');
             results.push({ expr: 'zamień 0.(3) na ułamek (kroki zachowane)', pass: perStandalone && perStandalone.text === '1/3' && perStandalone.explain && perStandalone.explain.title === 'Ułamek okresowy', got: perStandalone && perStandalone.text });
             [

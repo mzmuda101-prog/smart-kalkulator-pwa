@@ -602,6 +602,23 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     ok('pochodna rzędu □ z □ z okienkami', !!pSlot && pSlot.includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), pSlot);
     ok('log_(1/2)(8) rysuje \\log_{\\frac{1}{2}} 8', exprToLatex('log_(1/2)(8)') === '\\log_{\\frac{1}{2}} 8', exprToLatex('log_(1/2)(8)'));
     ok('log_(1/2)(x) z at rysuje \\log_{\\frac{1}{2}}', /\\log_\{\\htmlData\{[^}]*,scope=base\}\{\\frac\{1\}\{2\}\}\}/.test(exprToLatex('log_(1/2)(x)', -1, { at: true }) || ''), exprToLatex('log_(1/2)(x)', -1, { at: true }));
+    // Regresje Fix Round 1: baseParen w log2(x), logBaseFormat na baseSrc (slot/ułamek/przecinek), bIdx w pochodnych
+    const log2At = exprToLatex('log2(x)', -1, { at: true }) || '';
+    ok('log2(x) ma at=3-4,scope=base (nie 2-3)', log2At.includes('\\htmlData{at=3-4,scope=base}{2}'), log2At);
+    const logSlotFrac = exprToLatex('log_(□/2)(x)', 0) || '';
+    ok('log_(□/2)(x) zachowuje okienko w liczniku podstawy', logSlotFrac === '\\log_{\\frac{\\htmlClass{calc-slot calc-slot--active}{\\square}}{2}} x', logSlotFrac);
+    ok('log_(2/4)(x) nie skraca podstawy przy wpisywaniu', exprToLatex('log_(2/4)(x)') === '\\log_{\\frac{2}{4}} x', exprToLatex('log_(2/4)(x)'));
+    ok('log_(0,5)(x) owija polski przecinek w {,}', exprToLatex('log_(0,5)(x)') === '\\log_{0{,}5} x', exprToLatex('log_(0,5)(x)'));
+    const logCommaAt = exprToLatex('log_0,5(x)', -1, { at: true }) || '';
+    ok('log_0,5(x) z at ma 0{,}5 na pozycji 4-7', logCommaAt.includes('\\htmlData{at=4-7,scope=base}{0{,}5}'), logCommaAt);
+    const dAtW = exprToLatex('pochodna x w x=2', -1, { at: true }) || '';
+    ok('pochodna x w x=2: body at=9-10 (nie x z w x=2)', dAtW.includes('at=9-10,scope=body') && dAtW.includes('at=15-16,scope=arg'), dAtW);
+    const dAtPo = exprToLatex('pochodna x po x', -1, { at: true }) || '';
+    ok('pochodna x po x: body at=9-10 (nie x z po x)', dAtPo.includes('at=9-10,scope=body'), dAtPo);
+    const dAtLeib = exprToLatex('d^3/dx^3 x', -1, { at: true }) || '';
+    ok('d^3/dx^3 x: body at=9-10 (nie x z dx)', dAtLeib.includes('at=9-10,scope=body'), dAtLeib);
+    const dAtLeibW = exprToLatex('d^3/dx^3 x w x=2', -1, { at: true }) || '';
+    ok('d^3/dx^3 x w x=2: body at=9-10 i arg at=15-16', dAtLeibW.includes('at=9-10,scope=body') && dAtLeibW.includes('at=15-16,scope=arg'), dAtLeibW);
     ok('kroki f‴(x) = 24x', JSON.stringify(stepToLatex('f‴(x) = 24x')) === JSON.stringify(['f^{\\prime\\prime\\prime}\\left(x\\right)', '=24x']), stepToLatex('f‴(x) = 24x'));
     ok('kroki f⁽⁴⁾(x) = sin(x)', JSON.stringify(stepToLatex('f⁽⁴⁾(x) = sin(x)')) === JSON.stringify(['f^{(4)}\\left(x\\right)', '=\\sin x']), stepToLatex('f⁽⁴⁾(x) = sin(x)'));
 }

@@ -152,7 +152,7 @@
         return out;
     }
     function expandPeriodicDecimals(expr) {
-        return String(expr).replace(/(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
+        return String(expr).replace(/(?<![a-zA-Z0-9_])(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
             if (A.length + P.length > 15) return m;
             var n1 = BigInt(I + A), n2 = BigInt(I + A + P);
             var num = n2 - n1, den = (10n ** BigInt(A.length + P.length)) - (10n ** BigInt(A.length));
@@ -213,9 +213,8 @@
         expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
-        expr = expandPeriodicDecimals(expr);
-        // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), log_(1/2)(x), log_x(9), |x|, mod — przed mnożeniem domyślnym
-        expr = rewriteLogBase(expr).replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
+        // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), log_(1/2)(x), log_x(9), |x|, mod — przed okresowymi (log_0.5(4) ≠ 0.5444…) i mnożeniem domyślnym
+        expr = expandPeriodicDecimals(rewriteLogBase(expr)).replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
         // shortcut: |x| od lewej, bez zagnieżdżania („||a|−|b||” nie zadziała) — wtedy abs(…)
         while (/\|[^|]+\|/.test(expr)) expr = expr.replace(/\|([^|]+)\|/, 'abs($1)');
         expr = insertImplicitMultiplication(expr, varList);

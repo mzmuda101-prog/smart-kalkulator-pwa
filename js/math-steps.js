@@ -158,7 +158,7 @@
             if (lb) {
                 var bi = BigInt(lb[1] || lb[2]);
                 if (bi >= 2n) {
-                    out.push({ t: 'fn', v: 'logb', base: R(bi), baseSrc: lb[1] || lb[2], baseParen: !!lb[1] });
+                    out.push({ t: 'fn', v: 'logb', base: R(bi), baseSrc: lb[1] || lb[2], baseParen: lb[0].charAt(lb[0].length - 1) === ')' });
                     i += lb[0].length;
                     continue;
                 }
@@ -4477,7 +4477,7 @@
 
     function expandMixedAndPeriodic(src) {
         var out = String(src).replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
-        return out.replace(/(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
+        return out.replace(/(?<![a-zA-Z0-9_])(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
             if (A.length + P.length > 12 || !/[1-9]/.test(P)) return m;
             var n1 = BigInt(I + A), n2 = BigInt(I + A + P);
             var q = R(n2 - n1, (10n ** BigInt(A.length + P.length)) - (10n ** BigInt(A.length)));

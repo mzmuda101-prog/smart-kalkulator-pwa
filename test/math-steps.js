@@ -875,6 +875,11 @@ ok('szyk: wyznacz równanie prostej przez (1;2) i (3;6)', text('wyznacz równani
 [
     ['rozwiąż log_(1/2)(x) = 3', 'x = 1/8'],
     ['rozwiąż log_(0,5)(x) = -2', 'x = 4'],
+    ['rozwiąż log_0.5(x) = -2', 'x = 4'],
+    ['rozwiąż log_0,5(x) = -2', 'x = 4'],
+    ['rozwiąż log_0.5(8) = x', 'Jeszcze tego nie rozwiążę'],
+    ['rozwiąż log_0,5(8) = x', 'Jeszcze tego nie rozwiążę'],
+    ['kroki log_0.5(4)', 'Jeszcze tego nie rozwiążę'],
     ['rozwiąż log_(1/2)(x+3) = log_(1/2)(2x)', 'x = 3'],
     ['kroki 1 2/3 + 1/3', '2'],
     ['kroki 1 2/3 − 1/3', '4/3'],

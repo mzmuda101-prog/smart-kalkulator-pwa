@@ -224,15 +224,23 @@
     }
     /** @param {any} n */
     function logBaseFormat(n) {
+        if (n.baseSrc != null) {
+            const src = String(n.baseSrc);
+            const frac = /^(\d+)\/(\d+)$/.exec(src);
+            if (frac) return { src: src, tex: '\\frac{' + frac[1] + '}{' + frac[2] + '}' };
+            if (/^\d+[.,]\d+$/.test(src)) return { src: src, tex: src.replace(/[.,]/g, '{,}') };
+            return { src: src, tex: src };
+        }
         if (typeof n.base !== 'object') {
             const raw = String(n.base);
             return { src: raw, tex: raw };
         }
         const b = n.base;
-        const src = n.baseSrc != null ? String(n.baseSrc) : (b.d === 1n ? String(b.n) : b.n + '/' + b.d);
-        if (b.d === 1n) return { src: src, tex: String(b.n) };
-        if (n.baseSrc && /^\d+[.,]\d+$/.test(n.baseSrc)) return { src: src, tex: n.baseSrc.replace('.', '{,}') };
-        return { src: src, tex: '\\frac{' + b.n + '}{' + b.d + '}' };
+        if (b.d === 1n) {
+            const s = String(b.n);
+            return { src: s, tex: s };
+        }
+        return { src: b.n + '/' + b.d, tex: '\\frac{' + b.n + '}{' + b.d + '}' };
     }
     /** sin x, sin²(x), log₂(8n+1) @param {any} n @param {string} sup */
     function fnTex(n, sup) {
@@ -472,6 +480,61 @@
         if (!canDraw(probe, !!shapedOnly)) return null;
         return head + (gAt < 0 ? '' : '□') + tail;
     }
+    const DERIV_ORD_RE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
+    const DERIV_H5_RE = new RegExp('^\\s*(?:oblicz\\s+)?(' + DERIV_ORD_RE + '\\s+)?(?:pochodna|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*');
+    const DERIV_O1_RE = new RegExp('^' + DERIV_ORD_RE + '\\s+');
+    /** Pozycja ciała pochodnej w s: po nagłówku (d^n/dx^n, pochodna …) i przed ogonem (w x=a, po x).
+     * @param {string} s @param {string} bodySrc */
+    function derivBodyIdx(s, bodySrc) {
+        const low = fold(s);
+        const target = fold(bodySrc);
+        let start = 0, end = low.length, allowTail = false, allowBy = false;
+        const h2 = /^\s*d\^\d+\/d[a-z]\^\d+(?:\s+|(?=\())/.exec(low);
+        const h3 = /^\s*d\/d[a-z]\s+/.exec(low);
+        const h4 = /^\s*f\s*(?:\(\s*[a-z]\s*\)\s*=\s*|['′]\s*\([^)]*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*[a-z]\s*\)\s*=\s*)/.exec(low);
+        const h5 = DERIV_H5_RE.exec(low);
+        const h1 = /^\s*\(/.exec(low);
+        if (h2) { start = h2[0].length; allowTail = true; }
+        else if (h3) { start = h3[0].length; }
+        else if (h4) {
+            start = h4[0].length;
+            const tF = /\s*[,;]\s*f\s*['′]\s*\([^)]*\)\s*$/.exec(low.slice(start));
+            if (tF) end = start + tF.index;
+        } else if (h5) {
+            start = h5[0].length;
+            allowTail = true;
+            allowBy = true;
+            if (!h5[1]) {
+                const rest = low.slice(start);
+                const o1 = DERIV_O1_RE.exec(rest);
+                if (o1) {
+                    start += o1[0].length;
+                    const z1 = /^z\s+(?![+*\/^·×÷=]|[−-]\s)/.exec(low.slice(start));
+                    if (z1) start += z1[0].length;
+                } else {
+                    const o2 = /^(?:rzedu|of\s+order)\s+\d+(?:\s+(?:z|of))?\s+/.exec(rest);
+                    if (o2) start += o2[0].length;
+                }
+            }
+        } else if (h1) {
+            start = h1[0].length;
+            const t1 = /\)\s*['′]\s*$/.exec(low);
+            if (t1) end = t1.index;
+        }
+        if (allowTail) {
+            for (let k = 0; k < 2; k++) {
+                const seg = low.slice(start, end);
+                const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(?:[-−]?[\dπ.,/]+|pi(?:\/\d+)?)\s*$/.exec(seg);
+                if (pt) { end = start + pt.index; continue; }
+                const by = allowBy ? /\s+(?:po|wzgledem|with respect to)\s+[a-z]\s*$/.exec(seg) : null;
+                if (by) { end = start + by.index; continue; }
+                break;
+            }
+        }
+        const idx = low.indexOf(target, start);
+        return idx >= start && idx + target.length <= end ? idx : -1;
+    }
+
     /** Same liczby, działania i nawiasy (bez liter) — w polu rysowane także bez kształtu. @param {string} s */
     const plainMath = (s) => /\d/.test(s) && !/[a-ząćęłńóśźż]/i.test(s);
     /** @param {string} raw @param {number|undefined} activeSlotIdx @param {boolean} withAt @returns {string|null} */
@@ -632,7 +695,7 @@
             if (dSpec) {
                 // [EN] rząd, zmienna i punkt z detektora — wcześniej „pochodna druga” miała jedną kreskę, a „w x=3” znikało (audyt #67)
                 const atIdx = dSpec.at != null ? s.lastIndexOf(dSpec.at) : -1;
-                const bIdx = atIdx >= 0 ? s.lastIndexOf(dSpec.src, atIdx) : s.lastIndexOf(dSpec.src);
+                const bIdx = derivBodyIdx(s, dSpec.src);
                 const dBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, dSpec.src, at);
                 const dAst = parseAt(dSpec.src, dBase);
                 const inner = scopeWrap('body', dBase == null ? null : [dBase, dBase + dSpec.src.length], dSpec.order != null ? peeled(dAst) : node(dAst));

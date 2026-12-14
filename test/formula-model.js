@@ -265,6 +265,27 @@ const keyOf = (s) => `${s.selStart}-${s.selEnd}${s.exit ? ':exit' : ''}`;
     ok('całka: brak przystanków 1..5 w środku słowa „całka”', !!mInt && !mInt.stops.some((st) => st.pos >= 1 && st.pos <= 5), mInt && mInt.stops.map(s => s.pos));
     const mDer = M.build('pochodna x^(2) w x=3');
     ok('pochodna: brak przystanków 1..8 w środku słowa „pochodna”', !!mDer && !mDer.stops.some((st) => st.pos >= 1 && st.pos <= 8), mDer && mDer.stops.map(s => s.pos));
+    // Regresje Fix Round 1: log2(x) scope=base [3,4] oraz pochodna z krótkim ciałem „x”
+    const mLog2 = M.build('log2(x)');
+    const log2Base = mLog2 && mLog2.scopes.find((sc) => sc.kind === 'base');
+    ok('log2(x): scope base na [3,4] (cyfra 2, nie litera g)', !!log2Base && log2Base.inStart === 3 && log2Base.inEnd === 4, log2Base);
+    for (const [q, expBody, expArg] of [
+        ['pochodna x w x=2', [9, 10], [15, 16]],
+        ['pochodna x po x', [9, 10], null],
+        ['d^3/dx^3 x', [9, 10], null],
+        ['d^3/dx^3 x w x=2', [9, 10], [15, 16]],
+    ]) {
+        const md = M.build(q);
+        const bSc = md && md.scopes.find((sc) => sc.kind === 'body');
+        const aSc = md && md.scopes.find((sc) => sc.kind === 'arg');
+        ok(q + ': scope body na ' + JSON.stringify(expBody), !!bSc && bSc.inStart === expBody[0] && bSc.inEnd === expBody[1], bSc);
+        if (expArg) ok(q + ': scope arg na ' + JSON.stringify(expArg), !!aSc && aSc.inStart === expArg[0] && aSc.inEnd === expArg[1], aSc);
+        if (md) {
+            const r = walkRight(md).map(keyOf);
+            const l = walkLeft(md).reverse().map(keyOf);
+            ok(q + ': lustro → vs ←', JSON.stringify(r) === JSON.stringify(l) && r.length === md.stops.length, { r, l });
+        }
+    }
     // 2n sqrt(n): między n (poz. 2) a sqrt (poz. 3) tylko jeden przystanek (bez podwójnego klikania spacji)
     const mSp = M.build('2n sqrt(n)');
     ok('2n sqrt(n): spacja nie robi podwójnego przystanku', !!mSp && !(mSp.stops.some(s => s.pos === 2) && mSp.stops.some(s => s.pos === 3)), mSp && mSp.stops.map(s => s.pos));
