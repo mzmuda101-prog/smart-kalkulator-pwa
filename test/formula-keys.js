@@ -29,21 +29,26 @@ const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 1e-9 * (1 + M
 ok('SLOT === □', K.SLOT === '\u25A1', K.SLOT);
 ok('TABS: 4 zakładki', Array.isArray(K.TABS) && K.TABS.length === 4, K.TABS && K.TABS.map((t) => t.id));
 ok('TABS kolejność i kolumny',
-    Array.isArray(K.TABS) && JSON.stringify(K.TABS.map((t) => [t.id, t.cols])) ===
-    JSON.stringify([['basic', 6], ['fn', 5], ['trig', 5], ['calc', 5]]),
+    Array.isArray(K.TABS) && JSON.stringify(K.TABS.map((t) => [t.id, t.cols, !!t.scroll])) ===
+    JSON.stringify([['basic', 6, false], ['fn', 5, false], ['trig', 7, true], ['calc', 5, false]]),
     K.TABS);
 ok('UTILITY_KEYS: 6 przycisków (↵ = nowy wiersz klamry)',
     Array.isArray(K.UTILITY_KEYS) && JSON.stringify(K.UTILITY_KEYS.map((u) => u.id)) ===
     JSON.stringify(['abc', 'left', 'right', 'row', 'ac', 'bksp']),
     K.UTILITY_KEYS);
 
-const EXPECTED_COUNTS = { basic: 24, fn: 20, trig: 20, calc: 20 };
+const EXPECTED_COUNTS = { basic: 24, fn: 20, trig: 28, calc: 20 };
 for (const [id, count] of Object.entries(EXPECTED_COUNTS)) {
     const keys = K.PAGES && K.PAGES[id];
     ok('PAGES.' + id + ': ' + count + ' klawiszy', Array.isArray(keys) && keys.length === count, keys && keys.length);
-    // Audyt #26: stały przycisk „=” na wszystkich 4 zakładkach Wzory (na fn/trig/calc prawy dolny róg)
-    const eqKey = id === 'basic' ? (keys && keys.find((k) => k && k.label === '=' && k.act === '=')) : (keys && keys[keys.length - 1]);
-    ok('PAGES.' + id + ': stały klawisz „=”', !!(eqKey && eqKey.label === '=' && eqKey.act === '='), eqKey);
+    if (id === 'trig') {
+        // Karta trig ma scroll: true (7×4) i wszystkie funkcje auto-wracają na basic (gdzie jest „=”)
+        ok('PAGES.trig: bez stałego „=” (auto-powrót na basic)', Array.isArray(keys) && !keys.some((k) => k && k.act === '='), keys);
+    } else {
+        // Audyt #26: stały przycisk „=” na zakładkach basic/fn/calc (na fn/calc prawy dolny róg)
+        const eqKey = id === 'basic' ? (keys && keys.find((k) => k && k.label === '=' && k.act === '=')) : (keys && keys[keys.length - 1]);
+        ok('PAGES.' + id + ': stały klawisz „=”', !!(eqKey && eqKey.label === '=' && eqKey.act === '='), eqKey);
+    }
 }
 
 // 2. Każdy klawisz i każdy jego wariant naprawdę działa w silniku
@@ -170,6 +175,24 @@ const SAMPLE = {
     ' dx': ['całka 2x', [], '', 'x² + C'],
     '∞': ['lim n→', [], ' 1/n', 0],
     '-∞': ['lim x→', [], ' 1/x', 0],
+    // K1 + K2 (2026-12-14): pełna macierz tryg./hiperb., sign, DMS, pochodna n-tego rzędu, ≠
+    '≠': ['x^2-x=0; x', [], '0', 'x = 1'],
+    'sign(□)': ['', ['-5'], '', -1],
+    '□°□′': ['sin(', ['29', '60'], ')', 0.5],
+    '□°□′□″': ['tg(', ['44', '59', '60'], ')', 1],
+    'tgh(□)': ['', ['0'], '', 0],
+    'ctgh(□)': ['', ['1'], '', 1 / Math.tanh(1)],
+    'sech(□)': ['', ['0'], '', 1],
+    'csch(□)': ['', ['1'], '', 1 / Math.sinh(1)],
+    'arcsec(□)': ['', ['2'], '', 60],
+    'arccosec(□)': ['', ['2'], '', 30],
+    'arsinh(□)': ['', ['0'], '', 0],
+    'arcosh(□)': ['', ['1'], '', 0],
+    'artgh(□)': ['', ['0'], '', 0],
+    'arctgh(□)': ['', ['2'], '', 0.5 * Math.log(3)],
+    'arsech(□)': ['', ['1'], '', 0],
+    'arcsch(□)': ['', ['1'], '', Math.asinh(1)],
+    'pochodna rzędu □ z □': ['', ['3', 'x^4'], '', 'f‴(x) = 24x'],
 };
 
 function fillSlots(tpl, fills) {
@@ -200,14 +223,26 @@ if (K.PAGES) {
 const byBasic = (l) => K.PAGES && K.PAGES.basic && K.PAGES.basic.find((k) => k.label === l);
 const byCalc = (l) => K.PAGES && K.PAGES.calc && K.PAGES.calc.find((k) => k.label === l);
 const byFn = (l) => K.PAGES && K.PAGES.fn && K.PAGES.fn.find((k) => k.label === l);
+const byTrigTop = (l) => K.PAGES && K.PAGES.trig && K.PAGES.trig.find((k) => k.label === l);
 
 ok('cornerHint (□) → { tr: "()" } (|□| tylko na „f(x) log”)', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tr: '()' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
 ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×'))) === JSON.stringify({ tr: 'n!' }), byBasic('×') && K.cornerHint(byBasic('×')));
 ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
 ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
-ok('cornerHint lim x→0 → { tl: "0⁺", tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→0'))) === JSON.stringify({ tl: '0⁺', tr: '0⁻' }), byCalc('lim x→0') && K.cornerHint(byCalc('lim x→0')));
-ok('cornerHint lim x→□ → { tl: "□⁺", tr: "□⁻" }', JSON.stringify(K.cornerHint(byCalc('lim x→□'))) === JSON.stringify({ tl: '□⁺', tr: '□⁻' }), byCalc('lim x→□') && K.cornerHint(byCalc('lim x→□')));
+ok('cornerHint lim_{□→□} → { dot: true }', JSON.stringify(K.cornerHint(byCalc('lim_{□→□}'))) === JSON.stringify({ dot: true }), byCalc('lim_{□→□}') && K.cornerHint(byCalc('lim_{□→□}')));
+ok('cornerHint lim_{□→□⁺} → { tr: "0⁺" }', JSON.stringify(K.cornerHint(byCalc('lim_{□→□⁺}'))) === JSON.stringify({ tr: '0⁺' }), byCalc('lim_{□→□⁺}') && K.cornerHint(byCalc('lim_{□→□⁺}')));
+ok('cornerHint lim_{□→□⁻} → { tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim_{□→□⁻}'))) === JSON.stringify({ tr: '0⁻' }), byCalc('lim_{□→□⁻}') && K.cornerHint(byCalc('lim_{□→□⁻}')));
+for (const fn of ['sin', 'cos', 'tg']) {
+    ok('cornerHint ' + fn + ' → { tr: "²" }', JSON.stringify(K.cornerHint(byTrigTop(fn))) === JSON.stringify({ tr: '²' }), byTrigTop(fn) && K.cornerHint(byTrigTop(fn)));
+}
 ok('cornerHint > → { dot: true }', JSON.stringify(K.cornerHint(byBasic('>'))) === JSON.stringify({ dot: true }), byBasic('>') && K.cornerHint(byBasic('>')));
+ok('basic ma □^□ (nie □ⁿ) i alt ^□√□ (nie ⁿ√□) oraz alt ≠',
+    !!byBasic('□^□') && !byBasic('□ⁿ') &&
+    (byBasic('√□')?.alts || []).some((a) => a.label === '^□√□') &&
+    !(byBasic('√□')?.alts || []).some((a) => a.label === 'ⁿ√□') &&
+    (byBasic('>')?.alts || []).some((a) => a.label === '≠'),
+    { pow: byBasic('□^□')?.label, rootAlts: byBasic('√□')?.alts?.map((a) => a.label) });
+ok('e jest na karcie fn (nie pod π na basic)', !!byFn('e') && !(byBasic('π')?.alts || []).some((a) => a.label === 'e'));
 ok('cornerHint układ → { tr: ";" }', JSON.stringify(K.cornerHint(byFn('układ'))) === JSON.stringify({ tr: ';' }), byFn('układ') && K.cornerHint(byFn('układ')));
 ok('abs(x-2)=5 liczy się w silniku', val('abs(x-2)=5') === 'x₁ = −3, x₂ = 7', val('abs(x-2)=5'));
 ok('abs(x-2)≤3 liczy się w silniku', val('abs(x-2)≤3') === 'x ∈ ⟨−1, 5⟩', val('abs(x-2)≤3'));
@@ -255,17 +290,17 @@ ok('średnia ma wariant mediana', (byFn('średnia')?.alts || []).some(a => a.lab
     }
     // [EN] ta sama funkcja innym zapisem też jest powtórką
     for (const [a, b] of [['tpl:1/(□)', 'ins:^(-1)'], ['tpl:e^(□)', 'tpl:exp(□)'], ['tpl:abs(□)', 'tpl:|□|']]) ok('nie ma naraz ' + a + ' i ' + b, !(seen[a] && seen[b]));
-    for (const id of ['trig', 'calc', 'fn']) ok('karta ' + id + ' bez x, π, nawiasów i ułamka (są na „+ − × ÷”)', !K.PAGES[id].some((k) => k.var || ['(□)', '□/□', '□ⁿ', 'π'].includes(k.label)));
+    for (const id of ['trig', 'calc', 'fn']) ok('karta ' + id + ' bez x, π, nawiasów i ułamka (są na „+ − × ÷”)', !K.PAGES[id].some((k) => k.var || ['(□)', '□/□', '□^□', '□ⁿ', 'π'].includes(k.label)));
 }
 ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ')));
-ok('f′ ma wariant f′ po t', (byCalc('f′')?.alts || []).some(a => a.tpl === 'pochodna □ po □'), byCalc('f′')?.alts);
+ok('d/dx □ ma wariant d/d□ □', (byCalc('d/dx □')?.alts || []).some(a => a.tpl === 'pochodna □ po □' && a.label === 'd/d□ □'), byCalc('d/dx □')?.alts);
 for (const t of ['uprość □', 'rozłóż □', 'wierzchołek □', 'nwd(□; □)', 'nww(□; □)', 'mediana(□; □; □)', 'Σ(k=1..n) □', 'pochodna □ po □']) {
     const at = t.indexOf('□'), r = K.smartBackspace(t, at, at + 1);
     ok('⌫ na pustym ' + t + ' usuwa szablon', r.value === '' && r.selStart === 0, r);
 }
 ok('mediana(2; 8; 4) i mediana 2 8 4 obie dają 4', val('mediana(2; 8; 4)') === 4 && val('mediana 2 8 4') === 4, [val('mediana(2; 8; 4)'), val('mediana 2 8 4')]);
 ok('incompleteHint pochodna t^3 po □ → zmienn', /zmienn/i.test(K.incompleteHint('pochodna t^3 po □') || ''), K.incompleteHint('pochodna t^3 po □'));
-for (const [name, k] of [['π', byBasic('π')], ['√□', byBasic('√□')], ['□ⁿ', byBasic('□ⁿ')], ['□/□', byBasic('□/□')], ['x', K.view(byBasic('x'), '')], ['min', byFn('min')], ['zaokr.', byFn('zaokr.')]]) {
+for (const [name, k] of [['π', byBasic('π')], ['√□', byBasic('√□')], ['□^□', byBasic('□^□')], ['□/□', byBasic('□/□')], ['x', K.view(byBasic('x'), '')], ['min', byFn('min')], ['zaokr.', byFn('zaokr.')]]) {
     const h = k ? K.cornerHint(k) : null;
     ok('cornerHint ' + name + ' → { dot: true }', JSON.stringify(h) === JSON.stringify({ dot: true }), h);
 }
@@ -345,9 +380,28 @@ const b4 = K.smartBackspace('123', 3, 3);
 ok('smartBackspace w zwykłym tekście', b4.value === '12' && b4.selStart === 2 && b4.selEnd === 2, b4);
 const b5 = K.smartBackspace('1234', 1, 3);
 ok('smartBackspace z zaznaczeniem usuwa zaznaczenie', b5.value === '14' && b5.selStart === 1 && b5.selEnd === 1, b5);
-// Review Focus #2 i #4: (2)/(□), zagnieżdżenia poza nawiasami, (□)/(5), kursor obok □
+// Review Focus #2, #4 i #5: (2)/(□) / (1)/(□), zagnieżdżenia poza nawiasami, (□)/(5), kursor obok □
 const b6 = K.smartBackspace('(2)/(□)', 5, 6);
-ok('smartBackspace na (2)/(□) nie psuje nawiasu → (2)', b6.value === '(2)' && b6.selStart === 3 && b6.selEnd === 3, b6);
+ok('smartBackspace na (2)/(□) cofa kursor na koniec licznika (2|)/(□)', b6.value === '(2)/(□)' && b6.selStart === 2 && b6.selEnd === 2, b6);
+const b6b = K.smartBackspace('(1)/(□)', 5, 6);
+ok('smartBackspace na (1)/(□) cofa kursor na koniec licznika (1|)/(□)', b6b.value === '(1)/(□)' && b6b.selStart === 2 && b6b.selEnd === 2, b6b);
+const b6c = K.smartBackspace('(1)/(□)', 6, 6);
+ok('smartBackspace z kursorem za □ w (1)/(□|) cofa do licznika (1|)/(□)', b6c.value === '(1)/(□)' && b6c.selStart === 2 && b6c.selEnd === 2, b6c);
+{
+    // Pełna sekwencja ⌫ od (1)/(2)| do pustego pola bez rozbijania ułamka (jak w Photomacie)
+    let st = { value: '(1)/(2)', selStart: 7, selEnd: 7 };
+    const steps = [];
+    const fmt = (o) => o.value.slice(0, o.selStart) + (o.selEnd > o.selStart ? '[' + o.value.slice(o.selStart, o.selEnd) + ']' : '|') + o.value.slice(o.selEnd);
+    for (let i = 0; i < 5; i++) { st = K.smartBackspace(st.value, st.selStart, st.selEnd); steps.push(fmt(st)); }
+    ok('sekwencja ⌫×5 na (1)/(2)|: wejście → □ → licznik → □/□ → pusto', JSON.stringify(steps) === JSON.stringify([
+        '(1)/(2|)', '(1)/([□])', '(1|)/(□)', '([□])/(□)', '|'
+    ]), steps);
+    // Funkcja w liczniku (sin(x))/(□) cofa do licznika i schodzi do zera; gołe sin(x)/(□) usuwa /(□) bez zostawiania /(□)
+    const bFnWrap = K.smartBackspace('(sin(x))/(□)', 10, 11);
+    ok('⌫ na (sin(x))/(□) cofa do licznika (sin(x)|)/(□)', bFnWrap.value === '(sin(x))/(□)' && bFnWrap.selStart === 7 && bFnWrap.selEnd === 7, bFnWrap);
+    const bFnBare = K.smartBackspace('sin(x)/(□)', 8, 9);
+    ok('⌫ na gołym sin(x)/(□) usuwa /(□) → sin(x)', bFnBare.value === 'sin(x)' && bFnBare.selStart === 6 && bFnBare.selEnd === 6, bFnBare);
+}
 const b7 = K.smartBackspace('lim n→∞ sqrt(□)', 13, 14);
 ok('smartBackspace na lim n→∞ sqrt(□) przywraca □ → lim n→∞ □', b7.value === 'lim n→∞ □' && b7.selStart === 8 && b7.selEnd === 9, b7);
 const b8 = K.smartBackspace('min(sqrt(□); □)', 9, 10);
@@ -438,15 +492,15 @@ ok('insertTemplate z kursorem tuż za □ [2,2] też podmienia □', rAdj.value 
 ok('incompleteHint (2)/(□) → mianownik', /mianownik/i.test(K.incompleteHint('(2)/(□)') || ''), K.incompleteHint('(2)/(□)'));
 ok('incompleteHint (□)/(□) → licznik', /licznik/i.test(K.incompleteHint('(□)/(□)') || ''), K.incompleteHint('(□)/(□)'));
 ok('incompleteHint 2^(□) → wykładnik', /wykładnik/i.test(K.incompleteHint('2^(□)') || ''), K.incompleteHint('2^(□)'));
-// Audyt #17 i #18: □ⁿ po operatorze daje □^(□), a całka □ od □ do □ podpowiada najpierw całkę (bo tam stoi kursor)
+// Audyt #17 i #18: □^□ po operatorze daje □^(□), a całka □ od □ do □ podpowiada najpierw całkę (bo tam stoi kursor)
 {
-    const powKey = byBasic('□ⁿ');
+    const powKey = byBasic('□^□');
     const pAfterOp = K.insertTemplate('sqrt(9)+', 8, 8, powKey);
-    ok('□ⁿ po operatorze sqrt(9)+ → sqrt(9)+□^(□)', pAfterOp.value === 'sqrt(9)+□^(□)' && pAfterOp.selStart === 8 && pAfterOp.selEnd === 9, pAfterOp);
+    ok('□^□ po operatorze sqrt(9)+ → sqrt(9)+□^(□)', pAfterOp.value === 'sqrt(9)+□^(□)' && pAfterOp.selStart === 8 && pAfterOp.selEnd === 9, pAfterOp);
     const pEmpty = K.insertTemplate('', 0, 0, powKey);
-    ok('□ⁿ na pustym → □^(□)', pEmpty.value === '□^(□)' && pEmpty.selStart === 0 && pEmpty.selEnd === 1, pEmpty);
+    ok('□^□ na pustym → □^(□)', pEmpty.value === '□^(□)' && pEmpty.selStart === 0 && pEmpty.selEnd === 1, pEmpty);
     const pAfterNum = K.insertTemplate('2', 1, 1, powKey);
-    ok('□ⁿ po liczbie 2 → 2^(□)', pAfterNum.value === '2^(□)' && pAfterNum.selStart === 3 && pAfterNum.selEnd === 4, pAfterNum);
+    ok('□^□ po liczbie 2 → 2^(□)', pAfterNum.value === '2^(□)' && pAfterNum.selStart === 3 && pAfterNum.selEnd === 4, pAfterNum);
     ok('incompleteHint całka □ od □ do □ → całkę (zgodnie z aktywnym okienkiem)', /całk/i.test(K.incompleteHint('całka □ od □ do □') || ''), K.incompleteHint('całka □ od □ do □'));
     ok('incompleteHint całka x^2 od □ do □ → granice', /granic/i.test(K.incompleteHint('całka x^2 od □ do □') || ''), K.incompleteHint('całka x^2 od □ do □'));
 }
@@ -476,9 +530,13 @@ ok('mediana(2;4;4;4;5;5;7;9; □; □) = 4,5', Math.abs((api.evalCalcExpression(
 ok('nwd(12; 18; □) = 6', (api.evalCalcExpression('nwd(12; 18; □)') || {}).value === 6);
 ok('C(5; □) nadal bez wyniku (stała liczba parametrów)', (api.evalCalcExpression('C(5; □)') || {}).value == null);
 
-// Audyt #63: gest „przytrzymaj i puść = Kroki” ma KAŻDY klawisz „=” na każdej karcie (nie tylko „+ − × ÷”)
+// Audyt #63: gest „przytrzymaj i puść = Kroki” ma KAŻDY klawisz „=” na każdej karcie, na której jest „=” (trig scroll wraca na basic)
 for (const t of K.TABS) {
     const eqs = K.PAGES[t.id].filter((k) => k.act === '=');
+    if (t.scroll) {
+        ok('karta ' + t.id + ' (scroll): bez „=” (auto-powrót na basic)', eqs.length === 0, eqs.length);
+        continue;
+    }
     ok('karta ' + t.id + ': jest klawisz „=”', eqs.length === 1, eqs.length);
     eqs.forEach((k) => ok('karta ' + t.id + ': „=” ma gest Kroki', k.steps === true && /kroki/.test(k.aria || ''), k));
 }
@@ -528,7 +586,7 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
 // [EN] 2026-12-13 (nagranie): separator zmiennej i funkcji, potęga na potędze, ułamek w funkcji, smartBackspace osłony/C/log_□
 {
     const byTrig = (l) => K.PAGES.trig.find((k) => k.label === l);
-    const powKey = byBasic('□ⁿ');
+    const powKey = byBasic('□^□');
     ok('2n + √□ → 2n sqrt(□) (nie nsqrt)', K.insertTemplate('2n', 2, 2, sqrtKey).value === '2n sqrt(□)', K.insertTemplate('2n', 2, 2, sqrtKey));
     ok('x + sin → x sin(□)', K.insertTemplate('x', 1, 1, byTrig('sin')).value === 'x sin(□)', K.insertTemplate('x', 1, 1, byTrig('sin')));
     ok('2n + 1/□ → 2n×(1/(□))', K.insertTemplate('2n', 2, 2, fracInv).value === '2n×(1/(□))', K.insertTemplate('2n', 2, 2, fracInv));
@@ -536,12 +594,15 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     ok('sqrt(2n+1 + □/□ zostaje w środku sqrt', K.insertTemplate('sqrt(2n+1', 9, 9, fracKey).value === 'sqrt(2n+1/(□)');
     ok('sqrt(□|) + □/□ podmienia □', K.insertTemplate('sqrt(□)', 6, 6, fracKey).value === 'sqrt((□)/(□))');
     ok('lim n→∞ □| + □/□ podmienia □', K.insertTemplate('lim n→∞ □', 9, 9, fracKey).value === 'lim n→∞ (□)/(□)');
-    ok('2^(3) + □ⁿ → (2^(3))^(□)', K.insertTemplate('2^(3)', 5, 5, powKey).value === '(2^(3))^(□)');
-    ok('2² + □ⁿ → (2²)^(□)', K.insertTemplate('2²', 2, 2, powKey).value === '(2²)^(□)');
+    ok('2^(3) + □^□ → (2^(3))^(□)', K.insertTemplate('2^(3)', 5, 5, powKey).value === '(2^(3))^(□)');
+    ok('2² + □^□ → (2²)^(□)', K.insertTemplate('2²', 2, 2, powKey).value === '(2²)^(□)');
     ok('(30° + () domyka nawias', K.insertTemplate('(30°', 4, 4, parenSmart).value === '(30°)');
     ok('⌫ na 2*((□)/(□)) usuwa całą osłonę → 2*', K.smartBackspace('2*((□)/(□))', 4, 5).value === '2*', K.smartBackspace('2*((□)/(□))', 4, 5));
     ok('⌫ na 2*((□)/(2)) zdejmuje osłonę → 2*(2)', K.smartBackspace('2*((□)/(2))', 4, 5).value === '2*(2)', K.smartBackspace('2*((□)/(2))', 4, 5));
-    ok('⌫ na 2*((1)/(□)) zdejmuje osłonę → 2*(1)', K.smartBackspace('2*((1)/(□))', 8, 9).value === '2*(1)', K.smartBackspace('2*((1)/(□))', 8, 9));
+    {
+        const bp = K.smartBackspace('2*((1)/(□))', 8, 9);
+        ok('⌫ na 2*((1)/(□)) cofa kursor na koniec licznika → 2*((1|)/(□))', bp.value === '2*((1)/(□))' && bp.selStart === 5 && bp.selEnd === 5, bp);
+    }
     // Pętla ⌫ od końca 2*((1)/(2)) nigdy nie zostawia niezbalansowanego nawiasu przed dojściem do pustego
     {
         let s = { value: '2*((1)/(2))', selStart: 11, selEnd: 11 }, unbalanced = false;
@@ -574,19 +635,21 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     const F = '(2n sqrt(n)+3n+5)/(sqrt(4n^3+5)+3n sqrt(n)+n+7)';
 
     // 1. Polecenia przedrostkowe przed gotowym ułamkiem/wyrażeniem (zero zbędnego □ w liczniku!)
-    ok('lim n→∞ na poz. 0 przed ułamkiem → bez □', K.insertTemplate(F, 0, 0, byCalc('lim n→∞')).value === 'lim n→∞ ' + F);
+    const limGenKey = byCalc('lim_{□→□}');
+    const limNInfKey = limGenKey && limGenKey.alts && limGenKey.alts.find((a) => a.label === 'lim n→∞');
+    ok('lim n→∞ na poz. 0 przed ułamkiem → bez □', K.insertTemplate(F, 0, 0, limNInfKey).value === 'lim n→∞ ' + F);
     {
-        const limP = K.insertTemplate('(1)/(n)', 0, 0, byCalc('lim x→□'));
-        ok('lim x→□ na poz. 0 przed ułamkiem zachowuje □ punktu granicy', limP.value === 'lim x→□ (1)/(n)' && limP.selStart === 6 && limP.selEnd === 7, limP);
+        const limP = K.insertTemplate('(1)/(n)', 0, 0, limGenKey);
+        ok('lim_{□→□} na poz. 0 przed ułamkiem zachowuje □ punktu granicy', limP.value === 'lim x→□ (1)/(n)' && limP.selStart === 6 && limP.selEnd === 7, limP);
     }
-    ok('całka na poz. 0 przed ułamkiem → bez □', K.insertTemplate('(1)/(x)', 0, 0, byCalc('∫')).value === 'całka (1)/(x)');
-    ok('pochodna na poz. 0 przed x^2+1 → bez □', K.insertTemplate('x^2+1', 0, 0, byCalc('f′')).value === 'pochodna x^2+1');
+    ok('całka na poz. 0 przed ułamkiem → bez □', K.insertTemplate('(1)/(x)', 0, 0, byCalc('∫ □ dx')).value === 'całka (1)/(x)');
+    ok('pochodna na poz. 0 przed x^2+1 → bez □', K.insertTemplate('x^2+1', 0, 0, byCalc('d/dx □')).value === 'pochodna x^2+1');
     {
         const sig = K.insertTemplate('(1)/(k^2)', 0, 0, byCalc('Σ'));
         ok('Σ na poz. 0 przed ułamkiem obejmuje ułamek bez trzeciego □', sig.value === 'Σ(k=□..□) (1)/(k^2)' && sig.selStart === 4 && sig.selEnd === 5, sig);
     }
     ok('rozwiąż na poz. 0 przed równaniem → bez □', K.insertTemplate('x^2-4=0', 0, 0, byFn('rozwiąż')).value === 'rozwiąż x^2-4=0');
-    ok('lim n→∞ w pustym polu nadal daje lim n→∞ □', K.insertTemplate('', 0, 0, byCalc('lim n→∞')).value === 'lim n→∞ □');
+    ok('lim n→∞ w pustym polu nadal daje lim n→∞ □', K.insertTemplate('', 0, 0, limNInfKey).value === 'lim n→∞ □');
 
     // 2. Czynnik/funkcja/operator przed gołym ułamkiem „|(A)/(B)” → osłona „((A)/(B))”, nie wpada do licznika
     ok('6 przed (1)/(2) → 6((1)/(2))', K.insertTemplate('(1)/(2)', 0, 0, { label: '6', ins: '6' }).value === '6((1)/(2))');
@@ -723,6 +786,102 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         ok('polskie słowo pi/ nie blokuje stałej pi', !!K.physicalBeforeInput('pi', 2, 2, '/'));
         ok('zwykłe słowo piątek nie dostaje auto-skrótu po pi', K.physicalBeforeInput('pi', 2, 2, 'ą') === null);
     }
+}
+
+// 10. K1 + K2: shouldAutoReturn, ABC_VARS, nowe szablony smartBackspace / incompleteHint, układ kolumnowy
+{
+    ok('shouldAutoReturn istnieje w API', typeof K.shouldAutoReturn === 'function');
+    if (typeof K.shouldAutoReturn === 'function') {
+        const altOf = (k, label) => k && k.alts && k.alts.find((a) => a.label === label);
+        // Auto-powrót na basic z kart 2-4
+        ok('shouldAutoReturn trig/sin → true', K.shouldAutoReturn('trig', byTrigTop('sin')) === true);
+        ok('shouldAutoReturn trig/sin→sin² → true', K.shouldAutoReturn('trig', altOf(byTrigTop('sin'), 'sin²')) === true);
+        ok('shouldAutoReturn fn/log_□ → true', K.shouldAutoReturn('fn', byFn('log_□')) === true);
+        ok('shouldAutoReturn fn/e → true', K.shouldAutoReturn('fn', byFn('e')) === true);
+        ok('shouldAutoReturn fn/sgn → true', K.shouldAutoReturn('fn', byFn('sgn')) === true);
+        ok('shouldAutoReturn calc/d/dx □ → true', K.shouldAutoReturn('calc', byCalc('d/dx □')) === true);
+        ok('shouldAutoReturn trig/□°□′ → true', K.shouldAutoReturn('trig', byTrigTop('□°□′')) === true);
+        ok('shouldAutoReturn trig/□°□′□″ → true', K.shouldAutoReturn('trig', byTrigTop('□°□′□″')) === true);
+        ok('shouldAutoReturn trig/rad→° → rad → true', K.shouldAutoReturn('trig', altOf(byTrigTop('rad'), '° → rad')) === true);
+        ok('shouldAutoReturn trig/rad→rad → ° → true', K.shouldAutoReturn('trig', altOf(byTrigTop('rad'), 'rad → °')) === true);
+        // Dopiski stay: true oraz „=” zostają na karcie
+        ok('shouldAutoReturn trig/° → false', K.shouldAutoReturn('trig', byTrigTop('°')) === false);
+        ok('shouldAutoReturn trig/rad → false', K.shouldAutoReturn('trig', byTrigTop('rad')) === false);
+        ok('shouldAutoReturn trig/□°□′→′ → false', K.shouldAutoReturn('trig', altOf(byTrigTop('□°□′'), '′')) === false);
+        ok('shouldAutoReturn trig/□°□′□″→″ → false', K.shouldAutoReturn('trig', altOf(byTrigTop('□°□′□″'), '″')) === false);
+        ok('shouldAutoReturn calc/dx → false', K.shouldAutoReturn('calc', byCalc('dx')) === false);
+        ok('shouldAutoReturn calc/→ → false', K.shouldAutoReturn('calc', byCalc('→')) === false);
+        ok('shouldAutoReturn calc/→→⇌ → false', K.shouldAutoReturn('calc', altOf(byCalc('→'), '⇌')) === false);
+        ok('shouldAutoReturn calc/∞ → false', K.shouldAutoReturn('calc', byCalc('∞')) === false);
+        ok('shouldAutoReturn calc/∞→−∞ → false', K.shouldAutoReturn('calc', altOf(byCalc('∞'), '−∞')) === false);
+        ok('shouldAutoReturn fn/układ→; → false', K.shouldAutoReturn('fn', altOf(byFn('układ'), ';')) === false);
+        ok('shouldAutoReturn fn/□_□→a₁ → false', K.shouldAutoReturn('fn', altOf(byFn('□_□'), 'a₁')) === false);
+        ok('shouldAutoReturn calc/aₙ=→aₙ → false', K.shouldAutoReturn('calc', altOf(byCalc('aₙ='), 'aₙ')) === false);
+        ok('shouldAutoReturn fn/= → false', K.shouldAutoReturn('fn', byFn('=')) === false);
+        ok('shouldAutoReturn calc/= → false', K.shouldAutoReturn('calc', byCalc('=')) === false);
+        // Już na basic → false
+        ok('shouldAutoReturn basic/√□ → false', K.shouldAutoReturn('basic', byBasic('√□')) === false);
+        ok('shouldAutoReturn basic/7 → false', K.shouldAutoReturn('basic', byBasic('7')) === false);
+        ok('shouldAutoReturn null → false', K.shouldAutoReturn('fn', null) === false);
+    }
+
+    // ABC_VARS: 28 pojedynczych znaków (a-z, φ, θ)
+    ok('ABC_VARS: 28 pojedynczych znaków bez powtórek',
+        Array.isArray(K.ABC_VARS) && K.ABC_VARS.length === 28 &&
+        K.ABC_VARS.every((ch) => typeof ch === 'string' && ch.length === 1) &&
+        new Set(K.ABC_VARS).size === 28 &&
+        K.ABC_VARS.includes('a') && K.ABC_VARS.includes('z') && K.ABC_VARS.includes('φ') && K.ABC_VARS.includes('θ'),
+        K.ABC_VARS);
+
+    // smartBackspace dla nowych szablonów K1 + K2
+    const rDerivN = K.smartBackspace('pochodna rzędu □ z □', 15, 16);
+    ok('⌫ na pochodna rzędu □ z □ → ""', rDerivN.value === '' && rDerivN.selStart === 0 && rDerivN.selEnd === 0, rDerivN);
+    const rSign = K.smartBackspace('sign(□)', 5, 6);
+    ok('⌫ na sign(□) → ""', rSign.value === '' && rSign.selStart === 0 && rSign.selEnd === 0, rSign);
+    const rDm = K.smartBackspace('□°□′', 0, 1);
+    ok('⌫ na □°□′ → ""', rDm.value === '' && rDm.selStart === 0 && rDm.selEnd === 0, rDm);
+    const rDms = K.smartBackspace('□°□′□″', 0, 1);
+    ok('⌫ na □°□′□″ → ""', rDms.value === '' && rDms.selStart === 0 && rDms.selEnd === 0, rDms);
+    const rArsinh = K.smartBackspace('arsinh(□)', 7, 8);
+    ok('⌫ na arsinh(□) → ""', rArsinh.value === '' && rArsinh.selStart === 0 && rArsinh.selEnd === 0, rArsinh);
+    for (const t of ['tgh(□)', 'ctgh(□)', 'sech(□)', 'csch(□)', 'arcsec(□)', 'arccosec(□)', 'arcosh(□)', 'artgh(□)', 'arctgh(□)', 'arsech(□)', 'arcsch(□)']) {
+        const at = t.indexOf('□'), r = K.smartBackspace(t, at, at + 1);
+        ok('⌫ na pustym ' + t + ' → ""', r.value === '' && r.selStart === 0 && r.selEnd === 0, r);
+    }
+    // _isInvisibleClose dla nowych funkcji z prostym argumentem
+    ok('⌫ za arsinh(x) wchodzi do środka', K.smartBackspace('arsinh(x)', 9, 9).selStart === 8);
+    ok('⌫ za ctgh(x) wchodzi do środka', K.smartBackspace('ctgh(x)', 7, 7).selStart === 6);
+    ok('⌫ za sign(x) wchodzi do środka', K.smartBackspace('sign(x)', 7, 7).selStart === 6);
+
+    // incompleteHint dla pochodnej n-tego rzędu
+    ok('incompleteHint pochodna rzędu □ z □ → rząd pochodnej', K.incompleteHint('pochodna rzędu □ z □') === 'Wpisz rząd pochodnej', K.incompleteHint('pochodna rzędu □ z □'));
+    ok('incompleteHint pochodna rzędu 3 z □ → pochodną', /pochodn/i.test(K.incompleteHint('pochodna rzędu 3 z □') || ''), K.incompleteHint('pochodna rzędu 3 z □'));
+
+    // Układ kolumnowy kart fn (5×4), trig (7×4), calc (5×4) — kolejność wiersz po wierszu
+    ok('PAGES.fn kolejność kolumnowa',
+        JSON.stringify(K.PAGES.fn.map((k) => k.label)) === JSON.stringify([
+            '|□|', 'log₁₀', 'rozwiąż', 'C(n;k)', 'min',
+            '□_□', 'log₂', 'układ', 'NWD', 'średnia',
+            'e', 'log_□', 'f(x)=0', 'dzielniki', 'zaokr.',
+            'sgn', 'ln', 'Δ', 'BIN', '=',
+        ]),
+        K.PAGES.fn.map((k) => k.label));
+    ok('PAGES.trig kolejność macierzy 7×4 (polskie nazwy)',
+        JSON.stringify(K.PAGES.trig.map((k) => k.label)) === JSON.stringify([
+            'rad', 'sin', 'cos', 'tg', 'ctg', 'sec', 'cosec',
+            '°', 'arcsin', 'arccos', 'arctg', 'arcctg', 'arcsec', 'arccosec',
+            '□°□′', 'sinh', 'cosh', 'tgh', 'ctgh', 'sech', 'csch',
+            '□°□′□″', 'arsinh', 'arcosh', 'artgh', 'arctgh', 'arsech', 'arcsch',
+        ]),
+        K.PAGES.trig.map((k) => k.label));
+    ok('PAGES.calc kolejność kolumnowa',
+        JSON.stringify(K.PAGES.calc.map((k) => (k.gap ? '' : k.label))) === JSON.stringify([
+            'lim_{□→□}', 'd/dx □', '∫ □ dx', 'styczna', 'aₙ=',
+            'lim_{□→□⁺}', 'd²/dx² □', '∫_□^□', 'pole pod', 'ciąg',
+            'lim_{□→□⁻}', 'd^□/dx^□ □', 'Σ', 'pole między', '',
+            '∞', 'f′(a)', 'dx', '→', '=',
+        ]),
+        K.PAGES.calc.map((k) => (k.gap ? '' : k.label)));
 }
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');

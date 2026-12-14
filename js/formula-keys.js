@@ -9,17 +9,17 @@
     const SLOT = '\u25A1'; // □
 
     /** @typedef {{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, util?: string, fresh?: boolean,
-     *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean, steps?: boolean,
-     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, util?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string, cls?: string }> }} Key */
+     *   cls?: string, aria?: string, var?: boolean, gap?: boolean, hint?: string, focus?: boolean, steps?: boolean, stay?: boolean,
+     *   alts?: Array<{ label: string, ins?: string, tpl?: string, act?: string, smart?: string, util?: string, fresh?: boolean, focus?: boolean, aria?: string, hint?: string, cls?: string, stay?: boolean }> }} Key */
 
-    /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5 }} TabDef */
+    /** @typedef {{ id: 'basic'|'fn'|'trig'|'calc', label: string, aria: string, cols: 6|5|7, scroll?: boolean }} TabDef */
     /** @typedef {{ id: 'abc'|'left'|'right'|'row'|'ac'|'bksp', label: string, icon?: string, util?: string, aria: string, alts?: Key['alts'] }} UtilKey */
 
     /** @type {TabDef[]} */
     const TABS = [
         { id: 'basic', label: '+ − × ÷', aria: 'Podstawowa', cols: 6 },
         { id: 'fn', label: 'f(x) log', aria: 'Funkcje i logarytmy', cols: 5 },
-        { id: 'trig', label: 'sin cos', aria: 'Trygonometria', cols: 5 },
+        { id: 'trig', label: 'sin cos', aria: 'Trygonometria', cols: 7, scroll: true },
         { id: 'calc', label: 'lim ∫', aria: 'Analiza: granice, pochodne, całki', cols: 5 },
     ];
 
@@ -47,6 +47,12 @@
 
     // Wspólne klawisze strukturalne (używane na kilku zakładkach)
     const VARS = ['x', 'n', 'y', 'z', 't', 'k', 'a', 'b'];
+    const ABC_VARS = [
+        'a', 'b', 'c', 'd', 'e', 'f', 'g',
+        'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u',
+        'v', 'w', 'x', 'y', 'z', 'φ', 'θ',
+    ];
     /** @type {Key} */
     const VAR = { label: 'x', var: true, fresh: true, cls: 'fn', aria: 'zmienna' };
     /** puste pole siatki (jak w Photomacie): miejsce na kolejne polecenia, bez powtórek z innych kart
@@ -61,7 +67,7 @@
     };
     /** @type {Key} */
     const POW = {
-        label: '□ⁿ', smart: 'pow', cls: 'fn', aria: 'potęga',
+        label: '□^□', smart: 'pow', cls: 'fn', aria: 'potęga',
         alts: [
             { label: '□²', ins: '^2', aria: 'do kwadratu' },
             { label: '□³', ins: '^3', aria: 'do sześcianu' },
@@ -75,6 +81,7 @@
             { label: '<', ins: '<', aria: 'mniejsze niż' },
             { label: '≤', ins: '≤', aria: 'mniejsze lub równe' },
             { label: '≥', ins: '≥', aria: 'większe lub równe' },
+            { label: '≠', ins: '≠', aria: 'różne od' },
         ],
     };
     /** @type {Key} */
@@ -91,11 +98,9 @@
         alts: [
             { label: '∛□', tpl: '∛(□)', fresh: true, aria: 'pierwiastek trzeciego stopnia' },
             { label: '∜□', tpl: '∜(□)', fresh: true, aria: 'pierwiastek czwartego stopnia' },
-            { label: 'ⁿ√□', tpl: '(□)^(1/(□))', fresh: true, aria: 'pierwiastek n-tego stopnia' },
+            { label: '^□√□', tpl: '(□)^(1/(□))', fresh: true, aria: 'pierwiastek n-tego stopnia' },
         ],
     };
-    /** @type {Key} */
-    const SQ = { label: '□²', ins: '^2', cls: 'fn', aria: 'do kwadratu' };
     /** @type {Key} */
     const PI = {
         label: 'π', ins: 'π', fresh: true, cls: 'fn', aria: 'liczba pi',
@@ -104,7 +109,6 @@
             { label: 'π/3', ins: 'π/3', fresh: true },
             { label: 'π/4', ins: 'π/4', fresh: true },
             { label: 'π/6', ins: 'π/6', fresh: true },
-            { label: 'e', ins: 'e', fresh: true, aria: 'liczba e' },
         ],
     };
 
@@ -117,16 +121,11 @@
             POW, VAR, D('1'), D('2'), D('3'), OP('−', 'minus'),
             PI, { label: '%', act: '%', cls: 'fn', aria: 'procent' }, D('0'), { label: ',', act: '.', cls: 'number', aria: 'przecinek dziesiętny' }, EQ, OP('+', 'plus'),
         ],
-        // 5 kolumn × 4 rzędy (20 klawiszy). Bez powtórek z karty „+ − × ÷” (2026-12-07): potęgi, e, ∛, n!, mod
-        // są tam pod przytrzymaniem; |□| zostaje, bo tu jest jego temat (równania i funkcje z modułem)
+        // 5 kolumn × 4 rzędy (20 klawiszy) — układ kolumnowy (K1):
+        // K1: |□|, □_□, e, sgn | K2: log₁₀, log₂, log_□, ln | K3: rozwiąż, układ, f(x)=0, Δ | K4: C(n;k), NWD, dzielniki, BIN | K5: min, średnia, zaokr., =
         fn: [
+            { label: '|□|', tpl: 'abs(□)', fresh: true, cls: 'fn', aria: 'wartość bezwzględna' },
             { label: 'log₁₀', tpl: 'log(□)', fresh: true, cls: 'word', aria: 'logarytm dziesiętny' },
-            { label: 'log₂', tpl: 'log_2(□)', fresh: true, cls: 'word', aria: 'logarytm o podstawie 2' },
-            { label: 'log_□', tpl: 'log_□(□)', fresh: true, cls: 'word', aria: 'logarytm o własnej podstawie' },
-            { label: 'ln', tpl: 'ln(□)', fresh: true, cls: 'word', aria: 'logarytm naturalny' },
-            { label: '□_□', smart: 'sub', fresh: true, cls: 'fn', aria: 'indeks dolny',
-                alts: [{ label: 'a₁', ins: 'a_1', fresh: true, aria: 'pierwszy wyraz ciągu a 1' }] },
-
             {
                 label: 'rozwiąż', tpl: 'rozwiąż □', fresh: true, cls: 'word', aria: 'rozwiąż równanie',
                 alts: [
@@ -135,20 +134,6 @@
                 ],
             },
             {
-                label: 'układ', tpl: '□=□; □=□', fresh: true, cls: 'word', aria: 'układ dwóch równań',
-                alts: [{ label: ';', ins: '; ', aria: 'średnik (kolejne równanie układu)' }],
-            },
-            { label: 'f(x)=0', tpl: 'miejsca zerowe □', fresh: true, cls: 'word', aria: 'miejsca zerowe funkcji' },
-            { label: 'f(a)', tpl: '□ dla x=□', fresh: true, cls: 'word', aria: 'wartość wyrażenia dla podanego x' },
-            {
-                label: 'Δ', tpl: 'delta □', fresh: true, cls: 'fn', aria: 'delta trójmianu kwadratowego',
-                alts: [
-                    { label: 'wierzchołek', tpl: 'wierzchołek □', fresh: true, aria: 'wierzchołek paraboli' },
-                    { label: 'kanoniczna', tpl: 'postać kanoniczna □', fresh: true, aria: 'postać kanoniczna funkcji kwadratowej' },
-                ],
-            },
-
-            {
                 label: 'C(n;k)', tpl: 'C(□; □)', fresh: true, cls: 'word', aria: 'symbol Newtona (kombinacje)',
                 alts: [
                     { label: 'V(n;k)', tpl: 'V(□; □)', fresh: true, aria: 'wariacje bez powtórzeń' },
@@ -156,15 +141,25 @@
                 ],
             },
             {
-                label: 'NWD', tpl: 'nwd(□; □)', fresh: true, cls: 'word', aria: 'największy wspólny dzielnik',
-                alts: [{ label: 'NWW', tpl: 'nww(□; □)', fresh: true, aria: 'najmniejsza wspólna wielokrotność' }],
-            },
-            {
                 label: 'min', tpl: 'min(□; □)', fresh: true, cls: 'word', aria: 'minimum',
                 alts: [
                     { label: 'max', tpl: 'max(□; □)', fresh: true, aria: 'maksimum' },
                     { label: 'suma', tpl: 'suma(□; □)', fresh: true, aria: 'suma' },
                 ],
+            },
+
+            {
+                label: '□_□', smart: 'sub', fresh: true, cls: 'fn', aria: 'indeks dolny',
+                alts: [{ label: 'a₁', ins: 'a_1', fresh: true, stay: true, aria: 'pierwszy wyraz ciągu a 1' }],
+            },
+            { label: 'log₂', tpl: 'log_2(□)', fresh: true, cls: 'word', aria: 'logarytm o podstawie 2' },
+            {
+                label: 'układ', tpl: '□=□; □=□', fresh: true, cls: 'word', aria: 'układ dwóch równań',
+                alts: [{ label: ';', ins: '; ', stay: true, aria: 'średnik (kolejne równanie układu)' }],
+            },
+            {
+                label: 'NWD', tpl: 'nwd(□; □)', fresh: true, cls: 'word', aria: 'największy wspólny dzielnik',
+                alts: [{ label: 'NWW', tpl: 'nww(□; □)', fresh: true, aria: 'najmniejsza wspólna wielokrotność' }],
             },
             {
                 label: 'średnia', tpl: 'avg(□; □)', fresh: true, cls: 'word', aria: 'średnia arytmetyczna',
@@ -174,6 +169,17 @@
                     { label: 'wariancja', hint: 'σ²', tpl: 'wariancja(□; □; □)', fresh: true, aria: 'wariancja' },
                 ],
             },
+
+            { label: 'e', ins: 'e', fresh: true, cls: 'fn', aria: 'liczba e' },
+            { label: 'log_□', tpl: 'log_□(□)', fresh: true, cls: 'word', aria: 'logarytm o własnej podstawie' },
+            {
+                label: 'f(x)=0', tpl: 'miejsca zerowe □', fresh: true, cls: 'word', aria: 'miejsca zerowe funkcji',
+                alts: [{ label: 'f(a)', tpl: '□ dla x=□', fresh: true, aria: 'wartość wyrażenia dla podanego x' }],
+            },
+            {
+                label: 'dzielniki', tpl: 'dzielniki □', fresh: true, cls: 'word', aria: 'dzielniki liczby',
+                alts: [{ label: 'pierwsza', tpl: 'czy □ jest pierwsza', fresh: true, aria: 'czy liczba jest pierwsza' }],
+            },
             {
                 label: 'zaokr.', tpl: 'round(□)', fresh: true, cls: 'word', aria: 'zaokrąglij',
                 alts: [
@@ -182,9 +188,15 @@
                 ],
             },
 
-            { label: '|□|', tpl: 'abs(□)', fresh: true, cls: 'fn', aria: 'wartość bezwzględna' },
-            { label: 'dzielniki', tpl: 'dzielniki □', fresh: true, cls: 'word', aria: 'dzielniki liczby' },
-            { label: 'pierwsza', tpl: 'czy □ jest pierwsza', fresh: true, cls: 'word', aria: 'czy liczba jest pierwsza' },
+            { label: 'sgn', tpl: 'sign(□)', fresh: true, cls: 'word', aria: 'znak liczby (signum)' },
+            { label: 'ln', tpl: 'ln(□)', fresh: true, cls: 'word', aria: 'logarytm naturalny' },
+            {
+                label: 'Δ', tpl: 'delta □', fresh: true, cls: 'fn', aria: 'delta trójmianu kwadratowego',
+                alts: [
+                    { label: 'wierzchołek', tpl: 'wierzchołek □', fresh: true, aria: 'wierzchołek paraboli' },
+                    { label: 'kanoniczna', tpl: 'postać kanoniczna □', fresh: true, aria: 'postać kanoniczna funkcji kwadratowej' },
+                ],
+            },
             {
                 label: 'BIN', tpl: '□ na bin', fresh: true, cls: 'word', aria: 'zamień na system dwójkowy',
                 alts: [
@@ -194,97 +206,129 @@
             },
             EQ_PLAIN,
         ],
-        // 5 kolumn × 4 rzędy (20 pól): każda funkcja osobnym klawiszem; x, π i nawiasy tylko na „+ − × ÷”, stałe „=” w prawym dolnym rogu
+        // 7 kolumn × 4 rzędy (28 pól, przewijana poziomo) — polskie oznaczenia; funkcje auto-wracają na basic
         trig: [
-            { label: 'sin', tpl: 'sin(□)', fresh: true, cls: 'word' },
-            { label: 'cos', tpl: 'cos(□)', fresh: true, cls: 'word' },
-            { label: 'tg', tpl: 'tg(□)', fresh: true, cls: 'word' },
-            { label: 'ctg', tpl: 'ctg(□)', fresh: true, cls: 'word' },
-            { label: '°', ins: '°', cls: 'fn', aria: 'stopnie kątowe' },
-
-            { label: 'arcsin', tpl: 'arcsin(□)', fresh: true, cls: 'word' },
-            { label: 'arccos', tpl: 'arccos(□)', fresh: true, cls: 'word' },
-            { label: 'arctg', tpl: 'arctg(□)', fresh: true, cls: 'word' },
-            { label: 'arcctg', tpl: 'arcctg(□)', fresh: true, cls: 'word' },
             {
-                label: '′', ins: '′', cls: 'fn', aria: 'minuty kątowe (30°30′)',
-                alts: [{ label: '″', ins: '″', aria: 'sekundy kątowe' }],
-            },
-
-            { label: 'sin²', tpl: 'sin^2(□)', fresh: true, cls: 'word', aria: 'sinus kwadrat' },
-            { label: 'cos²', tpl: 'cos^2(□)', fresh: true, cls: 'word', aria: 'cosinus kwadrat' },
-            { label: 'tg²', tpl: 'tg^2(□)', fresh: true, cls: 'word', aria: 'tangens kwadrat' },
-            { label: 'sec', tpl: 'sec(□)', fresh: true, cls: 'word', aria: 'secans' },
-            { label: 'cosec', tpl: 'cosec(□)', fresh: true, cls: 'word', aria: 'cosecans' },
-
-            { label: 'sinh', tpl: 'sinh(□)', fresh: true, cls: 'word', aria: 'sinus hiperboliczny' },
-            { label: 'cosh', tpl: 'cosh(□)', fresh: true, cls: 'word', aria: 'cosinus hiperboliczny' },
-            { label: 'tanh', tpl: 'tanh(□)', fresh: true, cls: 'word', aria: 'tangens hiperboliczny' },
-            {
-                label: 'rad', ins: ' rad', cls: 'word', aria: 'kąt w radianach',
+                label: 'rad', ins: ' rad', stay: true, cls: 'word', aria: 'kąt w radianach',
                 alts: [
                     { label: '° → rad', tpl: '□° na rad', fresh: true, aria: 'zamień stopnie na radiany' },
                     { label: 'rad → °', tpl: '□ rad na °', fresh: true, aria: 'zamień radiany na stopnie' },
                 ],
             },
-            EQ_PLAIN,
+            {
+                label: 'sin', tpl: 'sin(□)', fresh: true, cls: 'word',
+                alts: [{ label: 'sin²', hint: '²', tpl: 'sin^2(□)', fresh: true, aria: 'sinus kwadrat' }],
+            },
+            {
+                label: 'cos', tpl: 'cos(□)', fresh: true, cls: 'word',
+                alts: [{ label: 'cos²', hint: '²', tpl: 'cos^2(□)', fresh: true, aria: 'cosinus kwadrat' }],
+            },
+            {
+                label: 'tg', tpl: 'tg(□)', fresh: true, cls: 'word',
+                alts: [{ label: 'tg²', hint: '²', tpl: 'tg^2(□)', fresh: true, aria: 'tangens kwadrat' }],
+            },
+            { label: 'ctg', tpl: 'ctg(□)', fresh: true, cls: 'word' },
+            { label: 'sec', tpl: 'sec(□)', fresh: true, cls: 'word', aria: 'secans' },
+            { label: 'cosec', tpl: 'cosec(□)', fresh: true, cls: 'word', aria: 'cosecans' },
+
+            { label: '°', ins: '°', stay: true, cls: 'fn', aria: 'stopnie kątowe' },
+            { label: 'arcsin', tpl: 'arcsin(□)', fresh: true, cls: 'word' },
+            { label: 'arccos', tpl: 'arccos(□)', fresh: true, cls: 'word' },
+            { label: 'arctg', tpl: 'arctg(□)', fresh: true, cls: 'word' },
+            { label: 'arcctg', tpl: 'arcctg(□)', fresh: true, cls: 'word' },
+            { label: 'arcsec', tpl: 'arcsec(□)', fresh: true, cls: 'word', aria: 'arcus secans' },
+            { label: 'arccosec', tpl: 'arccosec(□)', fresh: true, cls: 'word', aria: 'arcus cosecans' },
+
+            {
+                label: '□°□′', tpl: '□°□′', fresh: true, cls: 'fn', aria: 'stopnie i minuty kątowe (30°30′)',
+                alts: [{ label: '′', ins: '′', stay: true, aria: 'minuty kątowe (30°30′)' }],
+            },
+            { label: 'sinh', tpl: 'sinh(□)', fresh: true, cls: 'word', aria: 'sinus hiperboliczny' },
+            { label: 'cosh', tpl: 'cosh(□)', fresh: true, cls: 'word', aria: 'cosinus hiperboliczny' },
+            { label: 'tgh', tpl: 'tgh(□)', fresh: true, cls: 'word', aria: 'tangens hiperboliczny' },
+            { label: 'ctgh', tpl: 'ctgh(□)', fresh: true, cls: 'word', aria: 'cotangens hiperboliczny' },
+            { label: 'sech', tpl: 'sech(□)', fresh: true, cls: 'word', aria: 'secans hiperboliczny' },
+            { label: 'csch', tpl: 'csch(□)', fresh: true, cls: 'word', aria: 'cosecans hiperboliczny' },
+
+            {
+                label: '□°□′□″', tpl: '□°□′□″', fresh: true, cls: 'fn', aria: 'stopnie, minuty i sekundy kątowe',
+                alts: [{ label: '″', ins: '″', stay: true, aria: 'sekundy kątowe' }],
+            },
+            { label: 'arsinh', tpl: 'arsinh(□)', fresh: true, cls: 'word', aria: 'area sinus hiperboliczny' },
+            { label: 'arcosh', tpl: 'arcosh(□)', fresh: true, cls: 'word', aria: 'area cosinus hiperboliczny' },
+            { label: 'artgh', tpl: 'artgh(□)', fresh: true, cls: 'word', aria: 'area tangens hiperboliczny' },
+            { label: 'arctgh', tpl: 'arctgh(□)', fresh: true, cls: 'word', aria: 'area cotangens hiperboliczny' },
+            { label: 'arsech', tpl: 'arsech(□)', fresh: true, cls: 'word', aria: 'area secans hiperboliczny' },
+            { label: 'arcsch', tpl: 'arcsch(□)', fresh: true, cls: 'word', aria: 'area cosecans hiperboliczny' },
         ],
-        // 5 kolumn × 4 rzędy (20 pól); bez x, π i nawiasów — są na „+ − × ÷” (jak w Photomacie, 2026-12-07)
+        // 5 kolumn × 4 rzędy (20 pól) — układ kolumnowy (K1):
+        // K1: granice + ∞ | K2: pochodne | K3: całki + Σ + dx | K4: styczna, pola, → | K5: ciągi, =
         calc: [
-            { label: 'lim n→∞', tpl: 'lim n→∞ □', fresh: true, cls: 'word', aria: 'granica n dążącego do nieskończoności' },
             {
-                label: 'lim x→0', tpl: 'lim x→0 □', fresh: true, cls: 'word', aria: 'granica x dążącego do zera',
+                label: 'lim_{□→□}', tpl: 'lim x→□ □', fresh: true, cls: 'word', aria: 'granica we własnym punkcie',
                 alts: [
-                    { label: 'lim x→0⁺', hint: '0⁺', tpl: 'lim x→0+ □', fresh: true, aria: 'granica prawostronna w zerze' },
-                    { label: 'lim x→0⁻', hint: '0⁻', tpl: 'lim x→0- □', fresh: true, aria: 'granica lewostronna w zerze' },
+                    { label: 'lim n→∞', tpl: 'lim n→∞ □', fresh: true, aria: 'granica n dążącego do nieskończoności' },
+                    { label: 'lim x→0', tpl: 'lim x→0 □', fresh: true, aria: 'granica x dążącego do zera' },
+                    { label: 'lim x→∞', tpl: 'lim x→∞ □', fresh: true, aria: 'granica x do nieskończoności' },
+                    { label: 'lim x→−∞', tpl: 'lim x→-∞ □', fresh: true, aria: 'granica x do minus nieskończoności' },
                 ],
             },
             {
-                label: 'lim x→∞', tpl: 'lim x→∞ □', fresh: true, cls: 'word', aria: 'granica x do nieskończoności',
-                alts: [{ label: 'lim x→−∞', hint: '−∞', tpl: 'lim x→-∞ □', fresh: true, aria: 'granica x do minus nieskończoności' }],
-            },
-            {
-                label: 'lim x→□', tpl: 'lim x→□ □', fresh: true, cls: 'word', aria: 'granica we własnym punkcie',
+                label: 'd/dx □', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
                 alts: [
-                    { label: 'lim x→□⁺', hint: '□⁺', tpl: 'lim x→□+ □', fresh: true, aria: 'granica prawostronna w punkcie' },
-                    { label: 'lim x→□⁻', hint: '□⁻', tpl: 'lim x→□- □', fresh: true, aria: 'granica lewostronna w punkcie' },
+                    { label: 'd/d□ □', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' },
+                    { label: '(□)′', tpl: '(□)′', fresh: true, aria: 'pochodna zapisana kreską: (x²)′' },
                 ],
             },
-            // jedna strzałka dla granic i reakcji; przytrzymanie: strzałka równowagi reakcji odwracalnej (chemia K1)
-            { label: '→', ins: '→', cls: 'fn', aria: 'strzałka: granica albo reakcja', alts: [{ label: '⇌', ins: '⇌', aria: 'strzałka równowagi (reakcja odwracalna)' }] },
-
-            {
-                label: 'f′', tpl: 'pochodna □', fresh: true, cls: 'fn', aria: 'pochodna',
-                alts: [{ label: 'f′ po t', hint: 'po t', tpl: 'pochodna □ po □', fresh: true, aria: 'pochodna po wskazanej zmiennej' },
-                    { label: '(□)′', tpl: '(□)′', fresh: true, aria: 'pochodna zapisana kreską: (x²)′' }],
-            },
-            { label: 'f″', tpl: 'pochodna druga □', fresh: true, cls: 'fn', aria: 'druga pochodna' },
-            { label: 'f′(a)', tpl: 'pochodna □ w x=□', fresh: true, cls: 'fn', aria: 'pochodna w punkcie' },
+            { label: '∫ □ dx', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },
             { label: 'styczna', tpl: 'styczna □ w x=□', fresh: true, cls: 'word', aria: 'równanie stycznej do wykresu w punkcie' },
-            { label: '∞', ins: '∞', cls: 'fn', aria: 'nieskończoność', alts: [{ label: '−∞', ins: '-∞', aria: 'minus nieskończoność' }] },
-
-            { label: '∫', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },
             {
-                label: '∫ₐᵇ', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b',
-                alts: [{ label: 'pole między', hint: 'pole', tpl: 'pole między □ i □', fresh: true, aria: 'pole między wykresami dwóch funkcji' },
-                    { label: 'pole pod', tpl: 'pole pod □ od □ do □', fresh: true, aria: 'pole pod wykresem od a do b' }],
+                label: 'aₙ=', tpl: 'a_n=□', fresh: true, cls: 'fn', aria: 'wzór ogólny ciągu',
+                alts: [{ label: 'aₙ', ins: 'a_n', fresh: true, stay: true, aria: 'wyraz ciągu a n' }],
             },
-            { label: 'dx', ins: ' dx', cls: 'word', aria: 'd x na końcu całki' },
+
+            {
+                label: 'lim_{□→□⁺}', tpl: 'lim x→□+ □', fresh: true, cls: 'word', aria: 'granica prawostronna w punkcie',
+                alts: [{ label: 'lim x→0⁺', hint: '0⁺', tpl: 'lim x→0+ □', fresh: true, aria: 'granica prawostronna w zerze' }],
+            },
+            { label: 'd²/dx² □', tpl: 'pochodna druga □', fresh: true, cls: 'fn', aria: 'druga pochodna' },
+            { label: '∫_□^□', tpl: 'całka □ od □ do □', fresh: true, cls: 'fn', aria: 'całka oznaczona od a do b' },
+            { label: 'pole pod', tpl: 'pole pod □ od □ do □', fresh: true, cls: 'word', aria: 'pole pod wykresem od a do b' },
+            { label: 'ciąg', tpl: 'ciąg □; □; □; □', fresh: true, cls: 'word', aria: 'rozpoznaj ciąg z podanych wyrazów' },
+
+            {
+                label: 'lim_{□→□⁻}', tpl: 'lim x→□- □', fresh: true, cls: 'word', aria: 'granica lewostronna w punkcie',
+                alts: [{ label: 'lim x→0⁻', hint: '0⁻', tpl: 'lim x→0- □', fresh: true, aria: 'granica lewostronna w zerze' }],
+            },
+            { label: 'd^□/dx^□ □', tpl: 'pochodna rzędu □ z □', fresh: true, cls: 'fn', aria: 'pochodna n-tego rzędu' },
             {
                 label: 'Σ', tpl: 'Σ(k=□..□) □', fresh: true, cls: 'fn', aria: 'suma sigma',
                 alts: [{ label: 'Σ 1..n', hint: '1…n', tpl: 'Σ(k=1..n) □', fresh: true, aria: 'suma symboliczna od 1 do n' }],
             },
-            {
-                label: 'aₙ=', tpl: 'a_n=□', fresh: true, cls: 'fn', aria: 'wzór ogólny ciągu',
-                alts: [
-                    { label: 'aₙ', ins: 'a_n', fresh: true, aria: 'wyraz ciągu a n' },
-                    { label: 'ciąg', tpl: 'ciąg □; □; □; □', fresh: true, aria: 'rozpoznaj ciąg z podanych wyrazów' },
-                ],
-            },
+            { label: 'pole między', tpl: 'pole między □ i □', fresh: true, cls: 'word', aria: 'pole między wykresami dwóch funkcji' },
+            GAP,
 
-            GAP, GAP, GAP, GAP, EQ_PLAIN,
+            {
+                label: '∞', ins: '∞', stay: true, cls: 'fn', aria: 'nieskończoność',
+                alts: [{ label: '−∞', ins: '-∞', stay: true, aria: 'minus nieskończoność' }],
+            },
+            { label: 'f′(a)', tpl: 'pochodna □ w x=□', fresh: true, cls: 'fn', aria: 'pochodna w punkcie' },
+            { label: 'dx', ins: ' dx', stay: true, cls: 'word', aria: 'd x na końcu całki' },
+            // jedna strzałka dla granic i reakcji; przytrzymanie: strzałka równowagi reakcji odwracalnej (chemia K1)
+            {
+                label: '→', ins: '→', stay: true, cls: 'fn', aria: 'strzałka: granica albo reakcja',
+                alts: [{ label: '⇌', ins: '⇌', stay: true, aria: 'strzałka równowagi (reakcja odwracalna)' }],
+            },
+            EQ_PLAIN,
         ],
     };
+
+    /** Czy po kliknięciu klawisza z kart 2–4 klawiatura powinna automatycznie wrócić na zakładkę 1 („+ − × ÷”).
+     * @param {string} tabId @param {Key | NonNullable<Key['alts']>[number] | null | undefined} key @returns {boolean} */
+    function shouldAutoReturn(tabId, key) {
+        if (tabId === 'basic' || !key || key.act || key.util || /** @type {Key} */ (key).steps || key.stay || /** @type {Key} */ (key).gap) return false;
+        return true;
+    }
 
     /** Litera klawisza zmiennej: z ostatniej wpisanej granicy („lim n→”, „przy t → 0”) lub ciągu („a_n=”), inaczej x.
      * @param {string} text @returns {string} */
@@ -351,7 +395,7 @@
     }
 
     /** Nazwa funkcji/pierwiastka stojąca tuż przed „(” — klawisz □/□ nie zamyka jej nawiasu. */
-    const FN_BEFORE_OPEN_RE = /(?:(?:^|[^a-zA-Z])(?:arcsin|arccos|arcctg|arctg|arctan|sinh|cosh|tanh|sin|cos|ctg|cot|tg|tan|cosec|sec|ln|log(?:_(?:\d+|□))?|sqrt|cbrt|abs|round|floor|ceil|min|max|avg|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\s*$/i;
+    const FN_BEFORE_OPEN_RE = /(?:(?:^|[^a-zA-Z])(?:arccosec|arccsc|arcsec|arcsin|arccos|arcctg|arctgh|arcoth|arctg|arctan|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|cosec|csc|sin|cos|ctg|cot|tg|tan|sec|sign|sgn|ln|log(?:_(?:\d+|□))?|sqrt|cbrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\s*$/i;
 
     /** Szuka początku ogona potęgowego w before (np. „2^(3)”, „(8)^(1/(3))”, „2^2”, „2²”), żeby ponowne □ⁿ owinęło go w nawias: (2^(3))^(□).
      * @param {string} b @returns {number} -1 gdy before nie kończy się potęgą */
@@ -665,6 +709,9 @@
     // Wzorce pustych szablonów do czystego usuwania jednym ⌫ (kolejność: dłuższe/złożone najpierw)
     const EMPTY_TPL_RES = [
         /całka □ od □ do □/g,
+        /pole pod □ od □ do □/g,
+        /pole między □ i □/g,
+        /pochodna rzędu □ z □/g,
         /pochodna □ po □/g,
         /ciąg □; □; □; □/g,
         /Σ\([a-z]=(?:□\.\.□|1\.\.n)\) □/g,
@@ -688,6 +735,8 @@
         /styczna □ w x=□/g,
         /□ dla x=□/g,
         /czy □ jest pierwsza/g,
+        /□°□′□″/g,
+        /□°□′/g,
         /□° na rad/g,
         /□ rad na °/g,
         /□ na (?:bin|hex|dec)/g,
@@ -701,7 +750,7 @@
         /\/\(□\)/g,
         /\^\(□\)/g,
         // [EN] tylko prawdziwe nazwy funkcji z klawiszy — „458(□)”, „2n(□)” to mnożenie, nie funkcja (nagranie 2026-12-02)
-        /(?:(?:arcsin|arccos|arcctg|arctg|sinh|cosh|tanh|sin|cos|ctg|tg|cosec|sec|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
+        /(?:(?:arccosec|arccsc|arcsec|arcsin|arccos|arcctg|arctgh|arcoth|arctg|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|cosec|sin|cos|ctg|tg|sec|sign|sgn|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
         /\(□\)/g,
     ];
 
@@ -715,7 +764,7 @@
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
         if (before.endsWith('_') && !after.startsWith('(')) return true;
-        if (/(?:lim\s+[a-z]\s*→\S*|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
+        if (/(?:lim\s+[a-z]\s*→\S*|pochodna\s+rzędu(?:\s+\S+\s+z)?|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
         if (/\.\.[^)]+\)\s+$/.test(before)) return true; // Σ(k=1..n) |
         if (/[a-z]=\s*$/i.test(before) && after.startsWith('..')) return true; // Σ(k=|..5)
         if (/\.\.$/.test(before) && after.startsWith(')')) return true; // Σ(k=1..|)
@@ -775,7 +824,7 @@
         if (/(?:(?:^|[^a-zA-Z])(?:sqrt|cbrt|abs)|[√∛∜])\s*$/i.test(before)) return true; // pierwiastek, wartość bezwzględna
         if (/(?:^|[^a-zA-Z])(?:[CV]\s*$)/.test(before) && inside.indexOf(';') >= 0) return true; // C(n; k), V(n; k) rysowane bez nawiasów
         if (/(?:^|[^a-zA-Z])P\s*$/.test(before) && inside.trim()) return true; // P(n) rysowane jako P_n
-        if (/(?:^|[^a-zA-Z])(?:arcsin|arccos|arctan|arctg|arcctg|sinh|cosh|tanh|sin|cos|tan|tg|cot|ctg|sec|cosec|ln|log(?:_(?:\d+|□))?|exp)(?:\^2)?\s*$/i.test(before) &&
+        if (/(?:^|[^a-zA-Z])(?:arccosec|arccsc|arcsec|arcsin|arccos|arctan|arctgh|arcoth|arctg|arcctg|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|sin|cos|tan|tg|cot|ctg|sec|cosec|csc|sign|sgn|ln|log(?:_(?:\d+|□))?|exp)(?:\^2)?\s*$/i.test(before) &&
             /^(?:\d+(?:[.,]\d*)?|[a-zA-Z]|π|∞|e)$/.test(inside.trim())) return true; // sin(x) → rysowane jako sin x bez nawiasów
         return false;
     }
@@ -799,6 +848,18 @@
             const rowL = /;\s*$/.exec(v.slice(0, slotIdx)), rowR = /^\s*;\s*/.exec(v.slice(slotIdx + 1));
             if (rowL && /^\s*(?:;|$)/.test(v.slice(slotIdx + 1))) return { value: v.slice(0, rowL.index) + v.slice(slotIdx + 1).replace(/^\s+/, ''), selStart: rowL.index, selEnd: rowL.index };
             if (rowR && !v.slice(0, slotIdx).trim()) return { value: v.slice(slotIdx + 1 + rowR[0].length), selStart: 0, selEnd: 0 };
+            // [EN] Pusty mianownik (X)/(□) przy niepustym liczniku: ⌫ cofa kursor na koniec licznika (X|)/(□),
+            //      zamiast rozbijać ułamek (jak w Photomacie); dopiero (□)/(□) znika atomowo w EMPTY_TPL_RES.
+            if (slotIdx >= 4 && v.slice(slotIdx - 3, slotIdx) === ')/(' && v.charAt(slotIdx + 1) === ')') {
+                const numCloseIdx = slotIdx - 3;
+                const numOpenIdx = _matchingOpen(v, numCloseIdx);
+                if (numOpenIdx >= 0 && !FN_BEFORE_OPEN_RE.test(v.slice(0, numOpenIdx))) {
+                    const numInner = v.slice(numOpenIdx + 1, numCloseIdx).trim();
+                    if (numInner && numInner !== SLOT) {
+                        return { value: v, selStart: numCloseIdx, selEnd: numCloseIdx };
+                    }
+                }
+            }
             for (let r = 0; r < EMPTY_TPL_RES.length; r++) {
                 const re = EMPTY_TPL_RES[r];
                 re.lastIndex = 0;
@@ -901,8 +962,9 @@
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
             if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/(?:\bw|\bdla) x=□\s*$/.test(s) && s.indexOf('□') === s.length - 1) return 'Wpisz punkt x';
+            if (/pochodna\s+rzędu\s+□/.test(s)) return 'Wpisz rząd pochodnej';
             if (/pochodna\b.*\bpo\s+□/.test(s)) return 'Wpisz zmienną różniczkowania';
-            if (/pochodna\s+□/.test(s)) return 'Uzupełnij pochodną';
+            if (/pochodna\s+(?:□|druga\s+□|rzędu\s+\S+\s+z\s+□)/.test(s)) return 'Uzupełnij pochodną';
             if (/^ciąg(?![a-ząćęłńóśźż])/i.test(s)) // [EN] „ciągłość” to nie ciąg (\b w JS nie zna ł)
                 return 'Wpisz kolejne wyrazy ciągu';
             if (/(?:Σ|sigma)\s*\(/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
@@ -915,7 +977,7 @@
         }
         if (/(?:^|\s)lim\s+[a-z]\s*→\S*\s*$/.test(s)) return 'Wpisz wyrażenie pod granicą';
         if (/(?:\/|\^)\(\s*$/.test(s)) return 'Dokończ wyrażenie w nawiasie';
-        if (/(?:sqrt|∛|∜|sin|cos|tg|ctg|sec|cosec|arcsin|arccos|arctg|arcctg|sinh|cosh|tanh|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|sum|mediana|odchylenie|wariancja|nwd|nww)\(\s*$/.test(s)) {
+        if (/(?:sqrt|∛|∜|arccosec|arccsc|arcsec|arcsin|arccos|arctgh|arcoth|arctg|arcctg|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|sin|cos|tg|ctg|sec|cosec|sign|sgn|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww)\(\s*$/.test(s)) {
             return 'Uzupełnij argument w nawiasie';
         }
         if (/^(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna)$/.test(s)) return 'Dokończ wyrażenie';
@@ -1010,7 +1072,7 @@
             if (o.isChem || /(?:->|→|⇌)/.test(v)) return null;
             if (/\d[\d.,]*\s*[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+\s*\/\s*[a-zA-Z]{1,4}$/.test(before)) return null;
             if (/(?:^|\s)(?:[A-Z][a-z]?\d+|[A-Z][a-z]+)$/.test(before)) return null;
-            return insertTemplate(v, s, e, { label: '□ⁿ', smart: 'pow' });
+            return insertTemplate(v, s, e, { label: '□^□', smart: 'pow' });
         }
         if (ch === '_') return insertTemplate(v, s, e, { label: '□_□', smart: 'sub' });
         if (ch === '(' && (s === e || (e === s + 1 && v.charAt(s) === SLOT))) {
@@ -1028,7 +1090,9 @@
         TABS: TABS,
         UTILITY_KEYS: UTILITY_KEYS,
         PAGES: PAGES,
+        ABC_VARS: ABC_VARS,
         EQ: EQ,
+        shouldAutoReturn: shouldAutoReturn,
         cornerHint: cornerHint,
         insertText: insertText,
         insertTemplate: insertTemplate,
