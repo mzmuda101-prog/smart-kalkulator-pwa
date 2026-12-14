@@ -15,10 +15,10 @@
     //      wcześniej lista ręczna bez arcctg/sec/cosec i krok „arctg(x) + arcctg(x)” zostawał tekstem
     const FNS = g.MATM0_FNS || (typeof module !== 'undefined' && module.exports ? require('./math-fns.js') : { list: [] });
     /** @type {Record<string, string>} */
-    const FN = { sin: '\\sin', cos: '\\cos', ln: '\\ln', log: '\\log', exp: '\\exp', asin: '\\arcsin', acos: '\\arccos', sinh: '\\sinh', cosh: '\\cosh', sec: '\\sec' };
+    const FN = { sin: '\\sin', cos: '\\cos', ln: '\\ln', log: '\\log', exp: '\\exp', asin: '\\arcsin', acos: '\\arccos', sinh: '\\sinh', cosh: '\\cosh', sec: '\\sec', sgn: '\\operatorname{sgn}', sign: '\\operatorname{sgn}' };
     FNS.list.forEach((/** @type {any} */ F) => { if (!FN[F.id]) FN[F.id] = '\\operatorname{' + F.show + '}'; });
     // [EN] wszystkie nazwy i aliasy z rejestru, najdłuższe najpierw (arcctg przed ctg) — do rozpoznawania słów-funkcji w krokach
-    const FN_ALT = FNS.list.flatMap((/** @type {any} */ F) => F.names).concat(['arctan', 'sqrt', 'cbrt', 'abs']).sort((/** @type {string} */ a, /** @type {string} */ b) => b.length - a.length).join('|');
+    const FN_ALT = FNS.list.flatMap((/** @type {any} */ F) => F.names).concat(['arctan', 'sqrt', 'cbrt', 'abs', 'sign', 'sgn']).sort((/** @type {string} */ a, /** @type {string} */ b) => b.length - a.length).join('|');
     // [EN] Słowa poleceń z szablonów klawiatury Wzory („miejsca zerowe □”, „□ dla x=□”, „□ na bin”, „czy □ jest pierwsza”) —
     //      jedno źródło: nowy szablon na klawiaturze sam dostaje rysunek ze słowami tekstem (audyt #67). Nazwy funkcji i litery zmiennych zostają wzorem.
     /** @type {Set<string>|null} */ let CMD_WORDS = null;

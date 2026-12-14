@@ -66,12 +66,15 @@
         var D = Dec();
         if (u.isNaN()) return u;
         // [EN] sin/cos ogromnego argumentu: decimal.js podnosi precyzję o tysiące cyfr i wisi — pomijamy próbkę
-        if ((f === 'sin' || f === 'cos' || f === 'tan' || f === 'cot') && u.abs().gt(1e40)) return new D(NaN);
+        if ((f === 'sin' || f === 'cos' || f === 'tan' || f === 'cot' || f === 'sec' || f === 'csc') && u.abs().gt(1e40)) return new D(NaN);
         switch (f) {
             case 'sin': return u.sin();
             case 'cos': return u.cos();
             case 'tan': return u.tan();
             case 'cot': return new D(1).div(u.tan());
+            case 'sec': return new D(1).div(u.cos());
+            case 'csc': return new D(1).div(u.sin());
+            case 'abs': return u.abs();
             case 'ln': return u.lte(0) ? new D(NaN) : u.ln();
             case 'lnabs': return u.isZero() ? new D(NaN) : u.abs().ln();
             case 'log': return u.lte(0) ? new D(NaN) : u.log(10);
@@ -79,10 +82,22 @@
             case 'asin': return u.asin();
             case 'acos': return u.acos();
             case 'atan': return u.atan();
+            case 'acot': return D.acos(-1).div(2).sub(u.atan());
+            case 'asec': return u.abs().lt(1) ? new D(NaN) : new D(1).div(u).acos();
+            case 'acsc': return u.abs().lt(1) ? new D(NaN) : new D(1).div(u).asin();
             // [EN] ogromny argument: decimal.js wisi jak przy sin — wynik znamy (±∞, ±1)
             case 'sinh': return u.abs().gt(1e4) ? new D(u.isNeg() ? -Infinity : Infinity) : u.sinh();
             case 'cosh': return u.abs().gt(1e4) ? new D(Infinity) : u.cosh();
             case 'tanh': return u.abs().gt(1e4) ? new D(u.isNeg() ? -1 : 1) : u.tanh();
+            case 'coth': return u.isZero() ? new D(NaN) : u.abs().gt(1e4) ? new D(u.isNeg() ? -1 : 1) : new D(1).div(u.tanh());
+            case 'sech': return u.abs().gt(1e4) ? new D(0) : new D(1).div(u.cosh());
+            case 'csch': return u.isZero() ? new D(NaN) : u.abs().gt(1e4) ? new D(0) : new D(1).div(u.sinh());
+            case 'asinh': return u.asinh();
+            case 'acosh': return u.lt(1) ? new D(NaN) : u.acosh();
+            case 'atanh': return u.abs().gte(1) ? new D(NaN) : u.atanh();
+            case 'acoth': return u.abs().lte(1) ? new D(NaN) : new D(1).div(u).atanh();
+            case 'asech': return (u.lte(0) || u.gt(1)) ? new D(NaN) : new D(1).div(u).acosh();
+            case 'acsch': return u.isZero() ? new D(NaN) : new D(1).div(u).asinh();
         }
         return new D(NaN);
     }

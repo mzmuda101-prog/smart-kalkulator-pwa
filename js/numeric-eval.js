@@ -103,7 +103,7 @@
     }
 
     var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
-        'ceil', 'abs', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
+        'ceil', 'abs', 'sign', 'sgn', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
         .sort(function (a, b) { return b.length - a.length; }); // [EN] najdłuższe najpierw: „sinh” przed „sin”
     function insertImplicitMultiplication(expr, vars) {
         // [EN] nazwy funkcji (i dłuższe zmienne typu „theta”, „pi”) chowamy przed regułą — inaczej „max(” = „ma·x·(”
@@ -177,6 +177,8 @@
             floor: true,
             ceil: true,
             round: true,
+            sign: true,
+            sgn: true,
             logb: true,
             odchylenie: true, wariancja: true,
             sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true, mediana: true, median: true,
@@ -385,6 +387,7 @@
                 case 'sqrt': return Math.sqrt(arg);
                 case 'cbrt': return Math.cbrt(arg);
                 case 'abs': return Math.abs(arg);
+                case 'sign': case 'sgn': return Math.sign(arg);
                 case 'floor': return Math.floor(arg);
                 case 'ceil': return Math.ceil(arg);
                 case 'round': return Math.round(arg);

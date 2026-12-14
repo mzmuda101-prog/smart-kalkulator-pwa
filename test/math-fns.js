@@ -19,15 +19,16 @@ function ok(name, cond, got) {
     else { fail++; console.log('  ✗', name, got === undefined ? '' : '→ ' + String(got)); }
 }
 const close = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
-const X0 = 0.3; // [EN] w dziedzinie każdej funkcji z rejestru (arcsin, ln, log…)
+const x0For = (/** @type {any} */ F) => ['ge1', 'abs-ge1', 'abs-gt1'].includes(F.dom) ? 2 : 0.3; // [EN] w dziedzinie każdej funkcji z rejestru
 
 for (const F of FNS.list) {
+    const X0 = x0For(F);
     const ref = F.f(X0);
     const dRef = (F.f(X0 + 1e-6) - F.f(X0 - 1e-6)) / 2e-6;
     for (const name of F.names) {
         // [EN] liczby (wykresy, radiany): każdy alias liczy to samo
         let v = NaN; try { v = N.compileGraphExpression(name + '(x)')(X0); } catch (e) { v = NaN; }
-        ok('liczby: ' + name + '(0,3)', close(v, ref), v);
+        ok('liczby: ' + name + '(' + String(X0).replace('.', ',') + ')', close(v, ref), v);
         // [EN] parser kroków: alias to JEDNA funkcja (nie iloczyn liter), z wartością z rejestru
         let p = null; try { p = K.parse(name + '(x)', { calculus: true }); } catch (e) { p = null; }
         let pv = NaN; try { pv = p ? K.evalNum(p, { x: X0 }) : NaN; } catch (e) { pv = NaN; }
@@ -37,13 +38,23 @@ for (const F of FNS.list) {
         const m = r && r.text ? /^f′\(x\) = (.+)$/.exec(r.text) : null;
         let dv = NaN; try { dv = m ? K.evalNum(K.parse(m[1], { calculus: true }), { x: X0 }) : NaN; } catch (e) { dv = NaN; }
         ok('pochodna ' + name + '(x) zgadza się liczbowo', close(dv, dRef), r && r.text);
-        ok('pochodna ' + name + '(x) pisze szkolną nazwę', !!r && !!r.text && !/\b(?:asin|acos|atan|acot|tan|cot|csc)\(/.test(r.text), r && r.text);
+        ok('pochodna ' + name + '(x) pisze szkolną nazwę', !!r && !!r.text && !/\b(?:asin|acos|atan|acot|tan|cot|csc|coth|asec|acsc|asinh|acosh|atanh|acoth|asech|acsch)\(/.test(r.text), r && r.text);
     }
 }
 
 // [EN] D2: dziedzina, zbiór wartości, monotoniczność, odwrotna i kontrprzykład z rejestru — liczbowo, każdy wpis sam
 for (const F of FNS.list) {
-    const inDom = (/** @type {number} */ x) => F.dom === 'pos' ? x > 0 : F.dom === 'unit' ? Math.abs(x) <= 1 : F.dom === 'cos≠0' ? Math.abs(Math.cos(x)) > 1e-3 : F.dom === 'sin≠0' ? Math.abs(Math.sin(x)) > 1e-3 : true;
+    const inDom = (/** @type {number} */ x) => F.dom === 'pos' ? x > 0
+        : F.dom === 'unit' ? Math.abs(x) <= 1
+        : F.dom === 'cos≠0' ? Math.abs(Math.cos(x)) > 1e-3
+        : F.dom === 'sin≠0' ? Math.abs(Math.sin(x)) > 1e-3
+        : F.dom === 'nz' ? Math.abs(x) > 1e-3
+        : F.dom === 'open-unit' ? Math.abs(x) < 1 - 1e-3
+        : F.dom === 'ge1' ? x >= 1
+        : F.dom === 'abs-ge1' ? Math.abs(x) >= 1
+        : F.dom === 'abs-gt1' ? Math.abs(x) > 1 + 1e-3
+        : F.dom === 'unit-pos' ? x > 1e-3 && x <= 1
+        : true;
     const grid = [];
     for (let i = -400; i <= 400; i++) grid.push(i / 40);
     [-1e6, -1e3, -50, 1e-9, 1e-4, 50, 1e3, 1e6].forEach(x => grid.push(x));
@@ -56,11 +67,11 @@ for (const F of FNS.list) {
         if (isFinite(L)) ok(F.id + ': ZW sięga ' + lo, Math.min(...ys) - L < 1e-2, Math.min(...ys));
         if (isFinite(H)) ok(F.id + ': ZW sięga ' + hi, H - Math.max(...ys) < 1e-2, Math.max(...ys));
     }
-    const onI = F.invOn ? xs.filter(x => x > FNS.endNum(F.invOn[0]) + 1e-6 && x < FNS.endNum(F.invOn[1]) - 1e-6) : xs.filter(x => Math.abs(x) < 50);
+    const onI = (F.invOn ? xs.filter(x => x > FNS.endNum(F.invOn[0], -Infinity) + 1e-6 && x < FNS.endNum(F.invOn[1], Infinity) - 1e-6) : xs).filter(x => Math.abs(x) < 50);
     if (F.mono) {
         const s = F.mono === 'inc' ? 1 : -1;
         ok(F.id + ': ' + F.mono + ' na dziedzinie', ys.every((y, i) => !i || s * (y - ys[i - 1]) > -1e-12 && (y !== ys[i - 1] || Math.abs(xs[i] - xs[i - 1]) < 1e-3 || Math.abs(xs[i]) > 40)), F.id);
-    } else {
+    } else if (!F.splitInj) {
         ok(F.id + ': ma kontrprzykład same', !!F.same && Math.abs(F.f(FNS.endNum(F.same[0])) - F.f(FNS.endNum(F.same[1]))) < 1e-9 && F.same[0] !== F.same[1], F.same);
         if (F.inv) ok(F.id + ': invOn przy braku różnowartościowości', !!F.invOn);
     }
@@ -104,6 +115,7 @@ for (const F of FNS.list) {
 {
     const X = require(path.join(root, 'js', 'expr-to-latex.js')), LX = require(path.join(root, 'js', 'latex-to-expr.js'));
     for (const F of FNS.list) {
+        const X0 = x0For(F);
         const q = F.show + '(x)', tex = X.exprToLatex(q), step = X.stepToLatex(q + ' + 1').join(' '), back = tex ? LX.latexToExpr(tex) : null;
         let v = NaN; try { v = back && back.expr ? K.evalNum(K.parse(back.expr, { calculus: true }), { x: X0 }) : NaN; } catch (e) { v = NaN; }
         ok('rysunek ' + q + ' i odczyt z powrotem', !!tex && !/\\text\{/.test(step) && close(v, F.f(X0)), [tex, step, back && back.expr]);
@@ -157,6 +169,53 @@ for (const [q, deg, rad] of /** @type {[string, number, string][]} */ ([
 }
 ok('2·arcsin(1/2) to liczba bez dopisku (shortcut w numeric-eval)', (r => !!r && r.value === 60 && !r.explain)(api.evalCalcExpression('2arcsin(1/2)')));
 ok('piText: 0 i 2π', FNS.piText(0) === '0' && FNS.piText(2 * Math.PI) === '2π' && FNS.piText(1) === null);
+
+// ── 11 nowych funkcji trygonometrycznych/hiperbolicznych i sign(x) ──
+for (const id of ['coth', 'sech', 'csch', 'asec', 'acsc', 'asinh', 'acosh', 'atanh', 'acoth', 'asech', 'acsch']) {
+    ok('rejestr ma ' + id, !!FNS.byId[id]);
+}
+for (const [q, deg, rad] of /** @type {[string, number, string][]} */ ([
+    ['arcsec(2)', 60, 'π/3 rad'], ['arccosec(2)', 30, 'π/6 rad'],
+])) {
+    const r = api.evalCalcExpression(q);
+    const row = r && r.explain && r.explain.textRows && r.explain.textRows[0];
+    ok(q + ' = ' + deg + '°', !!r && close(/** @type {number} */ (r.value), deg) && r.unit === '°', r && (r.value + ' ' + r.unit));
+    ok(q + ' → ' + rad, !!row && row[1] === rad, row && row[1]);
+}
+for (const [q, want] of /** @type {[string, number][]} */ ([
+    ['arsinh(0)', 0], ['arcosh(1)', 0], ['artgh(0)', 0],
+    ['arsinh(1)', Math.asinh(1)], ['arcosh(2)', Math.acosh(2)], ['artgh(0.5)', Math.atanh(0.5)],
+    ['ctgh(1)', 1 / Math.tanh(1)], ['sech(0)', 1], ['csch(1)', 1 / Math.sinh(1)],
+])) {
+    const r = api.evalCalcExpression(q);
+    ok(q + ' = ' + want, !!r && typeof r.value === 'number' && close(r.value, want), r && r.value);
+}
+for (const [id, name] of /** @type {[string, string][]} */ ([['asec', 'arcsec'], ['acsc', 'arccosec'], ['acsch', 'arcsch']])) {
+    const F = FNS.byId[id];
+    const r = api.evalCalcExpression('pochodna ' + name + '(x)');
+    const m = r && r.text ? /^f′\(x\) = (.+)$/.exec(r.text) : null;
+    let dv = NaN; try { dv = m ? K.evalNum(K.parse(m[1], { calculus: true }), { x: -2 }) : NaN; } catch (e) { dv = NaN; }
+    const dRef = F ? (F.f(-2 + 1e-6) - F.f(-2 - 1e-6)) / 2e-6 : NaN;
+    ok('pochodna ' + name + '(x) w x=-2 zgadza się z różnicą centralną', !!F && close(dv, dRef), [dv, dRef, r && r.text]);
+}
+for (const [q, want] of /** @type {[string, number][]} */ ([['sign(-5)', -1], ['sign(0)', 0], ['sign(5)', 1], ['sgn(-0.2)', -1]])) {
+    const r = api.evalCalcExpression(q);
+    ok(q + ' === ' + want, !!r && r.value === want, r && r.value);
+}
+{
+    const X = require(path.join(root, 'js', 'expr-to-latex.js')), LX = require(path.join(root, 'js', 'latex-to-expr.js'));
+    const tex = X.exprToLatex('sign(x)');
+    const tex2 = X.exprToLatex('sgn(x)');
+    const texSum = X.exprToLatex('sign(x+1)');
+    const step = X.stepToLatex('sign(x) + 1').join(' ');
+    const back = tex ? LX.latexToExpr(tex) : null;
+    const backParen = LX.latexToExpr('\\operatorname{sgn}\\left(x\\right)');
+    let pv = NaN; try { pv = back && back.expr ? K.evalNum(K.parse(back.expr, { calculus: true }), { x: -3 }) : NaN; } catch (e) { pv = NaN; }
+    ok('exprToLatex(sign(x)) używa \\operatorname{sgn}', !!tex && tex.includes('\\operatorname{sgn}') && !!tex2 && tex2.includes('\\operatorname{sgn}') && texSum === '\\operatorname{sgn}\\left(x+1\\right)' && !/\\text\{/.test(step), [tex, tex2, texSum, step]);
+    ok('latexToExpr(\\operatorname{sgn}) wraca do sgn', !!back && !back.error && pv === -1 && !!backParen && backParen.expr === 'sgn(x)', [back, backParen]);
+    let gv = NaN; try { gv = N.compileGraphExpression('sign(x)')(-3); } catch (e) { gv = NaN; }
+    ok('wykres sign(x) dla x=-3 daje -1', gv === -1, gv);
+}
 
 console.log((fail ? '❌' : '✅') + ' math-fns: ' + pass + '/' + (pass + fail) + ' PASS');
 process.exit(fail ? 1 : 0);

@@ -113,7 +113,7 @@
     // ── Tokeny i parser ──────────────────────────────────────
     // [EN] nazwy i aliasy funkcji z jednego źródła (js/math-fns.js): arcctg/arccot → acot, tg → tan…
     var FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js');
-    var FN_RE = new RegExp('^(?:' + FNS.alt + ')');
+    var FN_RE = new RegExp('^(?:' + FNS.alt + '|sign|sgn)');
 
     function tokenize(src, opts) {
         var out = [], i = 0, s = src, from = 0, st = 0;
@@ -138,7 +138,7 @@
             var lb = /^log_?(\d+)(?=\s*\()/.exec(s.slice(i));
             if (lb && +lb[1] >= 2) { out.push({ t: 'fn', v: 'logb', base: lb[1] }); i += lb[0].length; continue; }
             var name = FN_RE.exec(s.slice(i));
-            if (name) { out.push({ t: 'fn', v: FNS.id(name[0]) }); i += name[0].length; continue; }
+            if (name) { var fid = FNS.id(name[0]) || 'sgn'; out.push({ t: 'fn', v: fid }); i += name[0].length; continue; }
             var pi = /^(?:pi(?![a-z])|π)/.exec(s.slice(i));
             if (pi) {
                 if (!opts.calculus) throw new NotSupported();
@@ -580,6 +580,7 @@
                 return fnp;
             case 'fn': // [EN] sprawdzenie równań logarytmicznych (tylko liczbowo)
                 if (n.f === 'logb') return Math.log(evalNum(n.a, env)) / Math.log(+n.base);
+                if (n.f === 'sgn') return Math.sign(evalNum(n.a, env));
                 if (FNS.byId[n.f]) return FNS.byId[n.f].f(evalNum(n.a, env)); // [EN] każda funkcja z rejestru (radiany)
         }
         return NaN;
@@ -1078,12 +1079,12 @@
         if (n.k === 'div' && hasVars(n.b)) out.push({ kind: 'den', w: n.b });
         if (n.k === 'sqrt' && hasVars(n.a)) out.push({ kind: 'rad', w: n.a });
         if (n.k === 'fn' && hasVars(n.a)) { // [EN] warunek bierze się z rejestru (dom), nie z listy nazw
-            var F = n.f === 'logb' ? { dom: 'pos' } : FNS.byId[n.f];
+            var F = n.f === 'logb' ? { dom: 'pos' } : n.f === 'sgn' ? { dom: 'R' } : FNS.byId[n.f];
             if (!F) throw new NotSupported();
             if (F.dom === 'pos') out.push({ kind: 'log', w: n.a });
             else if (F.dom === 'unit') out.push({ kind: 'arc', w: n.a, f: n.f });
             else if (F.dom === 'cos≠0' || F.dom === 'sin≠0') out.push({ kind: 'trig', zero: F.dom.slice(0, 3), w: n.a, f: n.f });
-            else if (F.dom !== 'R') throw new NotSupported();
+            else if (F.dom !== 'R') out.push({ kind: F.dom, w: n.a, f: n.f });
         }
         if (n.k === 'pow' && hasVars(n.a) && !(n.b.k === 'num' && isInt(n.b.v) && n.b.v.n > 0n)) throw new NotSupported();
         if (n.k === 'pow' && hasVars(n.b) && hasVars(n.a)) throw new NotSupported();
@@ -1147,10 +1148,39 @@
                 steps.push({ label: 'Pod arcus ' + (c.f === 'asin' ? 'sinusem' : 'cosinusem') + ' liczba od −1 do 1', math: '−1 ≤ ' + w + ' ≤ 1\n' + v + ' ∈ ' + domSet(inn, zs), formula: { id: 'dziedzina' } });
                 return;
             }
+            if (c.kind === 'open-unit' || c.kind === 'abs-ge1' || c.kind === 'abs-gt1') {
+                var zs2 = zerosOf(c.w, '1').concat(zerosOf(c.w, '-1'));
+                pts = pts.concat(zs2);
+                var inn2 = c.kind === 'open-unit'
+                    ? function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) < 1 - 1e-12; }
+                    : c.kind === 'abs-ge1'
+                        ? function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) >= 1 - 1e-12; }
+                        : function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) > 1 + 1e-12; };
+                var lbl2 = c.kind === 'open-unit'
+                    ? 'Argument funkcji ' + FNS.show(c.f) + ' musi leżeć między −1 a 1'
+                    : 'Moduł argumentu funkcji ' + FNS.show(c.f) + (c.kind === 'abs-ge1' ? ' musi być co najmniej 1' : ' musi być większy od 1');
+                var cond2 = c.kind === 'open-unit' ? '−1 < ' + w + ' < 1' : '|' + w + (c.kind === 'abs-ge1' ? '| ≥ 1' : '| > 1');
+                steps.push({ label: lbl2, math: cond2 + '\n' + v + ' ∈ ' + domSet(inn2, zs2), formula: { id: 'dziedzina' } });
+                return;
+            }
+            if (c.kind === 'ge1') {
+                var zs1 = zerosOf(c.w, '1');
+                pts = pts.concat(zs1);
+                var inn1 = function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && y >= 1 - 1e-12; };
+                steps.push({ label: 'Argument funkcji ' + FNS.show(c.f) + ' musi być co najmniej 1', math: w + ' ≥ 1\n' + v + ' ∈ ' + domSet(inn1, zs1), formula: { id: 'dziedzina' } });
+                return;
+            }
+            if (c.kind === 'unit-pos') {
+                var zsU = zerosOf(c.w).concat(zerosOf(c.w, '1'));
+                pts = pts.concat(zsU);
+                var innU = function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && y > 1e-12 && y <= 1 + 1e-12; };
+                steps.push({ label: 'Argument funkcji ' + FNS.show(c.f) + ' musi być w przedziale (0, 1⟩', math: '0 < ' + w + ' ≤ 1\n' + v + ' ∈ ' + domSet(innU, zsU), formula: { id: 'dziedzina' } });
+                return;
+            }
             var z = zerosOf(c.w);
             pts = pts.concat(z);
-            if (c.kind === 'den') {
-                steps.push({ label: 'Mianownik nie może być zerem', math: w + ' ≠ 0\n' + (z.length ? z.map(function (s) { return v + ' ≠ ' + s.text; }).join(' i ') : 'mianownik nigdy nie jest zerem'), formula: { id: 'dziedzina' } });
+            if (c.kind === 'den' || c.kind === 'nz') {
+                steps.push({ label: c.kind === 'den' ? 'Mianownik nie może być zerem' : 'Argument funkcji ' + FNS.show(c.f) + ' nie może być zerem', math: w + ' ≠ 0\n' + (z.length ? z.map(function (s) { return v + ' ≠ ' + s.text; }).join(' i ') : (c.kind === 'den' ? 'mianownik' : 'argument') + ' nigdy nie jest zerem'), formula: { id: 'dziedzina' } });
             } else {
                 var rel = c.kind === 'rad' ? '≥' : '>', ans = solveInequality(c.w, rel, zero).text;
                 steps.push({ label: c.kind === 'rad' ? 'Pod pierwiastkiem liczba nieujemna' : 'Liczba logarytmowana musi być dodatnia', math: w + ' ' + rel + ' 0\n' + ans, formula: { id: 'dziedzina' } });

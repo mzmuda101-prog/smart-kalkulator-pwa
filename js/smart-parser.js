@@ -2688,7 +2688,7 @@
             expr = expr.replace(/\s+/g, '');
             if (!expr) return _dbgFail(opts, 'empty_expr');
             // [EN] wolna zmienna x (x² − 5, 2x + 1, także ręcznie sklejone xsin(x), xsqrt(9)) nie ma wartości — kompilator wykresów liczył ją w x = 0
-            if (/(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])|(^|[^a-ząćęłńóśźż])x(?=arcsin|arccos|arcctg|arctg|arctan|sinh|cosh|tanh|sin|cos|ctg|cot|tg|tan|cosec|sec|ln|log|sqrt|cbrt|abs)/i.test(expr)) return _dbgFail(opts, 'free_var', expr);
+            if (/(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/.test(expr) || new RegExp('(^|[^a-ząćęłńóśźż])x(?=' + _FNS.alt + '|sign|sgn|sqrt|cbrt|abs)', 'i').test(expr)) return _dbgFail(opts, 'free_var', expr);
             var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr, { degrees: true }) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
             var value = fn(0);

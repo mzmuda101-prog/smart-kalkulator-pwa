@@ -18,8 +18,8 @@
         '\\leq': '≤', '\\le': '≤', '\\leqslant': '≤', '\\geq': '≥', '\\ge': '≥', '\\geqslant': '≥', '\\lt': '<', '\\gt': '>' };
     // [EN] D2: nazwy z rejestru funkcji (arcctg, cosec, sec, tgh…) — ta sama lista co w kalkulatorze i rysunku
     const _g = /** @type {any} */ (typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : globalThis);
-    const FNS = _g.MATM0_FNS || (typeof require === 'function' ? require('./math-fns.js') : { list: [] });
-    const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'lim']
+    const FNS = _g.MATM0_FNS || (typeof module !== 'undefined' && module.exports ? require('./math-fns.js') : { list: [] });
+    const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'sign', 'sgn', 'lim']
         .concat(...FNS.list.map((/** @type {any} */ F) => F.names)));
     const FUNC_STRIP = new RegExp('sqrt|pi|' + [...FUNCS].sort((a, b) => b.length - a.length).join('|'), 'g');
     const FONT_WRAP = new Set(['\\mathrm', '\\text', '\\mathbf', '\\mathsf', '\\mathtt', '\\mathit', '\\boldsymbol', '\\textbf', '\\textit', '\\textnormal']);
@@ -435,7 +435,7 @@
             // filtr podejrzanych (pomiar 2026-11-30, zepsute obrazy): zapisy, których nie ma w druku, a model je produkuje.
             // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
             // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”), zlepek litera/nawias + cyfra („2^a3”, „sqrt(n)1”)
-            const noFn = relStr.replace(/\b(?:arcsin|arccos|arctan|arctg|sinh|cosh|tanh|sqrt|sin|cos|tan|cot|tg|ctg|log|ln|exp)(?=[0-9( ])/g, ' ');
+            const noFn = relStr.replace(new RegExp('\\b(?:sqrt|' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?=[0-9( ])', 'g'), ' ');
             // funkcja bez argumentu („(cos x+5^x-arcsin)'”, pomiar 2026-12-11): model zgubił „x” — nigdy pewny odczyt
             const noArg = new RegExp('\\b(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?=\\s*(?:$|[)+\\-*/=^,<>≤≥]))').test(s.replace(/\blog_\w+|\blog_\([^)]*\)/g, 'L'));
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)

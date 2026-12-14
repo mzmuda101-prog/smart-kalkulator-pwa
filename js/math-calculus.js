@@ -111,6 +111,7 @@
             if (f === 'sin' || f === 'tan' || f === 'atan' || f === 'asin' || f === 'sinh' || f === 'tanh') return [];
             if (f === 'cos' || f === 'cosh') return num(ONE);
         }
+        if (f === 'abs' && isNumber(a)) { var av = numberOf(a); return num(av.n < 0n ? neg(av) : av); }
         if ((f === 'ln' || f === 'lnabs') && isNumber(a) && eq(numberOf(a), ONE)) return [];
         if (f === 'ln' && a.length === 1 && a[0].fs.length === 1 && a[0].fs[0].b.k === 'const' && a[0].fs[0].b.v === 'e' && eq(a[0].fs[0].e, ONE) && eq(a[0].c, ONE)) return num(ONE);
         return atomExpr({ k: 'fn', f: f, a: a });
@@ -251,6 +252,7 @@
                 return base + '^' + exponentText(a.x);
             case 'fn':
                 if (a.f === 'lnabs') return 'ln|' + showInner(a.a) + '|';
+                if (a.f === 'abs') return '|' + showInner(a.a) + '|';
                 if (a.f === 'logb') return 'log' + K.sub_(a.base.n.toString()) + '(' + showInner(a.a) + ')';
                 return FNS.show(a.f) + '(' + showInner(a.a) + ')';
         }
@@ -267,7 +269,7 @@
             var body = showAtom(a), mark = eq(e, R(1, 2)) ? '√' : (eq(e, R(1, 3)) ? '∛' : '∜');
             return mark + (a.k === 'var' || a.k === 'num' || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
         }
-        if (a.k === 'fn' && a.f !== 'lnabs' && isInt(e) && e.n > 0n) {
+        if (a.k === 'fn' && a.f !== 'lnabs' && a.f !== 'abs' && isInt(e) && e.n > 0n) {
             return FNS.show(a.f) + sup(e.n.toString()) + '(' + showInner(a.a) + ')';
         }
         if (a.k === 'exp') return '(' + showAtom(a) + ')' + supFrac(e);
@@ -351,12 +353,13 @@
             case 'fn':
                 var u = evalExpr(a.a, env);
                 if (a.f === 'lnabs') return Math.log(Math.abs(u));
+                if (a.f === 'abs') return Math.abs(u);
                 if (a.f === 'logb') return Math.log(u) / Math.log(toNum(a.base));
                 if (FNS.byId[a.f]) return FNS.byId[a.f].f(u);
         }
         return NaN;
     }
-    var SAMPLES = [0.37, 0.73, 1.31, 1.93, 2.41, -0.61, -1.27, 0.19, 0.53, -0.23];
+    var SAMPLES = [0.37, 0.73, 1.31, 1.93, 2.41, -0.61, -1.27, 0.19, 0.53, -0.23, 1.57, 2.83, 3.37, -1.83, -2.51];
     function sameAsDerivative(F, f, v) { // [EN] F′ = f w punktach próbnych, różnicą centralną
         var valid = 0, h = 1e-5;
         for (var i = 0; i < SAMPLES.length; i++) {
@@ -576,6 +579,16 @@
             case 'sinh': return cFn('cosh', u);
             case 'cosh': return cFn('sinh', u);
             case 'tanh': return cPow(cFn('cosh', u), R(-2));
+            case 'coth': return cNeg(cPow(cFn('sinh', u), R(-2)));
+            case 'sech': return cNeg(cMul(cFn('sinh', u), cPow(cFn('cosh', u), R(-2))));
+            case 'csch': return cNeg(cMul(cFn('cosh', u), cPow(cFn('sinh', u), R(-2))));
+            case 'asec': return cMul(cPow(cFn('abs', u), minus1), cPow(cSub(cPow(u, R(2)), num(ONE)), R(-1, 2)));
+            case 'acsc': return cNeg(cMul(cPow(cFn('abs', u), minus1), cPow(cSub(cPow(u, R(2)), num(ONE)), R(-1, 2))));
+            case 'asinh': return cPow(cAdd(cPow(u, R(2)), num(ONE)), R(-1, 2));
+            case 'acosh': return cPow(cSub(cPow(u, R(2)), num(ONE)), R(-1, 2));
+            case 'atanh': case 'acoth': return cPow(cSub(num(ONE), cPow(u, R(2))), minus1);
+            case 'asech': return cNeg(cMul(cPow(u, minus1), cPow(cSub(num(ONE), cPow(u, R(2))), R(-1, 2))));
+            case 'acsch': return cNeg(cMul(cPow(cFn('abs', u), minus1), cPow(cAdd(cPow(u, R(2)), num(ONE)), R(-1, 2))));
         }
         throw new NotSupported();
     }

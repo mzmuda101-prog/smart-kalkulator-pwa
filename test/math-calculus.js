@@ -79,7 +79,7 @@ ok('funkcja: rozwiąż sin(x)=1 — sinus, nie s·i·n', text('rozwiąż sin(x)=
 
 // kroki
 // [EN] klasa błędu: nieznane słowo czytane jak iloczyn liter (pochodna druga x³ → 3adgrux², cząstkowa → 2a²ckostwxyz)
-for (const q of ['pochodna cząstkowa x^2*y po x', 'pochodna sech(x)', 'całka sech(x)', 'styczna foo(x) w x=1']) {
+for (const q of ['pochodna cząstkowa x^2*y po x', 'pochodna bar(x)', 'całka bar(x)', 'styczna foo(x) w x=1']) {
     const t = text(q);
     ok('nieznane słowo nie daje wyniku: ' + q, !t || /nie rozwiążę/i.test(t), t);
 }

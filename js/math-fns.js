@@ -20,7 +20,7 @@
        test/math-fns.js sprawdza każdą z tych danych liczbowo. */
     /** @typedef {[string|null, string|null, boolean, boolean]} Iv */
     /** @typedef {{ id: string, names: string[], show: string, kind: 'trig'|'arc'|'hyp'|'log'|'exp', f: (x: number) => number,
-     *   dom: 'R'|'pos'|'unit'|'cos≠0'|'sin≠0', ran: Iv|null, mono: 'inc'|'dec'|null, inv: string|null, invOn?: Iv, same?: [string, string], pair?: Record<string, string> }} MathFn */
+     *   dom: 'R'|'pos'|'unit'|'cos≠0'|'sin≠0'|'nz'|'open-unit'|'ge1'|'abs-ge1'|'abs-gt1'|'unit-pos', ran: Iv|null, mono: 'inc'|'dec'|null, inv: string|null, invOn?: Iv, same?: [string, string], splitInj?: boolean, pair?: Record<string, string> }} MathFn */
     var R_ = /** @type {Iv} */ ([null, null, false, false]);
     /** @type {MathFn[]} */
     var LIST = [
@@ -38,6 +38,17 @@
         { id: 'sinh', names: ['sinh'], show: 'sinh', kind: 'hyp', f: Math.sinh, dom: 'R', ran: R_, mono: 'inc', inv: null },
         { id: 'cosh', names: ['cosh'], show: 'cosh', kind: 'hyp', f: Math.cosh, dom: 'R', ran: ['1', null, true, false], mono: null, inv: null, same: ['-1', '1'] },
         { id: 'tanh', names: ['tgh', 'tanh'], show: 'tgh', kind: 'hyp', f: Math.tanh, dom: 'R', ran: ['-1', '1', false, false], mono: 'inc', inv: null },
+        { id: 'coth', names: ['ctgh', 'coth'], show: 'ctgh', kind: 'hyp', f: function (x) { return 1 / Math.tanh(x); }, dom: 'nz', ran: null, mono: null, splitInj: true, inv: 'arctgh(u)' },
+        { id: 'sech', names: ['sech'], show: 'sech', kind: 'hyp', f: function (x) { return 1 / Math.cosh(x); }, dom: 'R', ran: ['0', '1', false, true], mono: null, inv: 'arsech(u)', invOn: ['0', null, true, false], same: ['-1', '1'] },
+        { id: 'csch', names: ['csch'], show: 'csch', kind: 'hyp', f: function (x) { return 1 / Math.sinh(x); }, dom: 'nz', ran: null, mono: null, splitInj: true, inv: 'arcsch(u)' },
+        { id: 'asec', names: ['arcsec', 'asec'], show: 'arcsec', kind: 'arc', f: function (x) { return Math.acos(1 / x); }, dom: 'abs-ge1', ran: null, mono: null, splitInj: true, inv: 'sec(u)' },
+        { id: 'acsc', names: ['arccosec', 'arccsc', 'acsc'], show: 'arccosec', kind: 'arc', f: function (x) { return Math.asin(1 / x); }, dom: 'abs-ge1', ran: null, mono: null, splitInj: true, inv: 'cosec(u)' },
+        { id: 'asinh', names: ['arsinh', 'asinh'], show: 'arsinh', kind: 'hyp', f: Math.asinh, dom: 'R', ran: R_, mono: 'inc', inv: 'sinh(u)' },
+        { id: 'acosh', names: ['arcosh', 'acosh'], show: 'arcosh', kind: 'hyp', f: Math.acosh, dom: 'ge1', ran: ['0', null, true, false], mono: 'inc', inv: 'cosh(u)' },
+        { id: 'atanh', names: ['artgh', 'artanh', 'atanh'], show: 'artgh', kind: 'hyp', f: Math.atanh, dom: 'open-unit', ran: R_, mono: 'inc', inv: 'tgh(u)' },
+        { id: 'acoth', names: ['arctgh', 'arcoth', 'acoth'], show: 'arctgh', kind: 'hyp', f: function (x) { return 0.5 * Math.log((x + 1) / (x - 1)); }, dom: 'abs-gt1', ran: null, mono: null, splitInj: true, inv: 'ctgh(u)' },
+        { id: 'asech', names: ['arsech', 'asech'], show: 'arsech', kind: 'hyp', f: function (x) { return Math.acosh(1 / x); }, dom: 'unit-pos', ran: ['0', null, true, false], mono: 'dec', inv: 'sech(u)' },
+        { id: 'acsch', names: ['arcsch', 'acsch'], show: 'arcsch', kind: 'hyp', f: function (x) { return Math.asinh(1 / x); }, dom: 'nz', ran: null, mono: null, splitInj: true, inv: 'csch(u)' },
         { id: 'ln', names: ['ln'], show: 'ln', kind: 'log', f: Math.log, dom: 'pos', ran: R_, mono: 'inc', inv: 'e^u' },
         { id: 'log', names: ['log'], show: 'log', kind: 'log', f: Math.log10, dom: 'pos', ran: R_, mono: 'inc', inv: '10^u' },
         { id: 'exp', names: ['exp'], show: 'exp', kind: 'exp', f: Math.exp, dom: 'R', ran: ['0', null, false, false], mono: 'inc', inv: 'ln(u)' },
@@ -54,7 +65,7 @@
     // [EN] najdłuższe najpierw: „arcctg” przed „ctg” i „tg”, „cosh” przed „cos”, „cosec” przed „cos”
     var NAMES = Object.keys(ID_OF).sort(function (a, b) { return b.length - a.length || (a < b ? -1 : 1); });
     var ALT = NAMES.join('|');
-    var SPACED_RE = /\barc(?:us)?\s+(sin|cos|tg|ctg|tan|cot|cotg)(?![a-z])/gi;
+    var SPACED_RE = /\barc(?:us)?\s+(sin|cos|tg|ctg|tan|cot|cotg|sec|cosec|csc)(?![a-z])/gi;
 
     /** id silnika dla nazwy lub aliasu („arcctg” → „acot”), albo null @param {string} name */
     function id(name) { var k = String(name || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(ID_OF, k) ? ID_OF[k] : null; }
