@@ -128,6 +128,15 @@ for (const l of [
   ok('adnotacja [1^∞] znika', r.expr === 'lim n→∞ ((2n+3)/(2n+11))^n' && !r.uncertain, r); }
 { const r = latexToExpr('\\big ( \\cos x + 5 ^ { x } - \\arcsin \\big ) ^ { \\prime } = - \\sin x'); ok('funkcja bez argumentu → niepewny', r.uncertain === true, r); }
 for (const l of ['x = y = 2', '0 \\leq \\frac{n}{2n+1} \\leq 1', 'K = L = M']) ok('łańcuch bez działania → błąd: ' + l, !!latexToExpr(l).error, latexToExpr(l));
+// kilka wzorów w jednej linii rozdzielonych przecinkiem (podręcznik 2026-12-14: „dy/dz=3z², dz/du=cos u, …” dawało pewne „(d y)/(d z)”):
+// to nie łańcuch jednego zadania — wybrane ogniwo nigdy pewne
+for (const l of [
+    '\\frac { d y } { d z } = 3 z ^ { 2 } , \\quad \\frac { d z } { d u } = \\cos u , \\quad \\frac { d u } { d t } = \\frac { 1 } { 2 \\sqrt { t } }',
+    '( x + 1 ) ^ { \\prime } = 1 , \\quad ( \\sqrt { 1 - x } ) ^ { \\prime } = \\frac { 1 } { 2 \\sqrt { 1 - x } }',
+]) { const r = latexToExpr(l); ok('kilka wzorów w linii → niepewny: ' + l.slice(0, 30), !!r.error || r.uncertain === true, r); }
+for (const l of ['K _ { 1 } = 1 0 0 0 0 0 0 \\cdot \\left( 1 + 0 , 0 6 \\right) = 1 0 6 0 0 0 0', 'f ( x , y ) = x + y = 3 x y']) {
+    const r = latexToExpr(l); ok('łańcuch z przecinkiem w liczbie/nawiasie zostaje pewny: ' + l.slice(0, 30), !!r.expr && !r.uncertain, r);
+}
 // Zgłoszenie 2026-12-01 (ekran laptopa, szersza ramka z nagłówkiem): zwykły tekst czytany litera po literze albo
 // zapętlenie dekodera („1000000000000000…”) to śmieć, nie wzór — odrzucenie pozwala workerowi przejść do kolejnej linii
 for (const l of [

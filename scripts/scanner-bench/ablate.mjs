@@ -76,8 +76,20 @@ function reloadCache() {
 
 /** Podmienia worker w kontekście przeglądarki. @param {import('playwright').BrowserContext} ctx @param {string} list „a,b” */
 export async function routeAblation(ctx, list) {
-    const names = list.split(',').map((s) => s.trim()).filter(Boolean);
+    let names = list.split(',').map((s) => s.trim()).filter(Boolean);
     if (!names.length) return;
+    // gapk=X: próg przerwy między wzorami w ramce po stuknięciu (GAP_K w formula-image.js); ramka liczona w JS (Rust ma 0,6 na sztywno)
+    const gk = names.find((n) => n.startsWith('gapk='));
+    if (gk) {
+        names = names.filter((n) => n !== gk);
+        const FIMG = path.resolve(path.dirname(WORKER), 'formula-image.js');
+        let img = replaceOnce(fs.readFileSync(FIMG, 'utf8'), 'const GAP_K = 0.6;', `const GAP_K = ${Number(gk.slice(5))};`);
+        img = replaceOnce(img, 'if (wasm && useWasm && img.width > 0 && img.height > 0) {\n            wasmLoad(img);\n            if (!wasm.wasm_find_formula_at(',
+            'if (false) {\n            wasmLoad(img);\n            if (!wasm.wasm_find_formula_at(');
+        await ctx.route('**/js/formula-image.js*', async (r) => r.fulfill({ response: await r.fetch(), body: img }));
+        console.log('Ramka w JS, GAP_K = ' + gk.slice(5));
+        if (!names.length) return;
+    }
     let body = ablatedWorker(names);
     if (names.includes('cache')) { // sama pamięć odczytów albo razem z krokami: --ablate=cache,weak
         body = CACHE_HELPER + replaceOnce(replaceOnce(body, "const out = await session.run({ [manifest.input]: new ort.Tensor('float32', x, manifest.inputShape) });\n", ''),

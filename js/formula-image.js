@@ -706,9 +706,10 @@
     }
     /** Fallback dla zdjęć bez warstwy tekstu PDF: jeśli przy lewym brzegu obrazu stoi krótka, oddzielona przerwą
      * etykieta podpunktu (np. „(a)”, „a)”, „(d)”, „1.”), wybiela ją i zwraca nowy obraz; inaczej null.
-     * Wołane w workerze wyłącznie gdy odczyt pełnej linii zwrócił błąd.
-     * @param {Img} img @returns {Img|null} */
-    function stripLeftLabel(img) {
+     * Wołane w workerze, gdy odczyt pełnej linii zwrócił błąd albo zaczyna się od etykiety.
+     * @param {Img} img @param {number} [labelH] najszersza etykieta w wysokościach linii (numer „6.106.” z podręcznika ~2,4)
+     * @returns {Img|null} */
+    function stripLeftLabel(img, labelH = 1.5) {
         const { width: w, height: h } = img;
         if (w < 20 || h < 8) return null;
         const g = stretched(img);
@@ -724,7 +725,7 @@
             for (let y = y0; y <= y1; y++) if (g[y * w + x0 + x] < 200) { col[x] = 1; break; }
         }
         const gapMin = Math.max(4, Math.round(0.14 * bh));
-        const maxLabelW = Math.min(Math.round(0.28 * bw), Math.round(1.5 * bh));
+        const maxLabelW = Math.min(Math.round(0.28 * bw), Math.round(labelH * bh));
         let cutEnd = -1;
         for (let x = 0; x < bw;) {
             while (x < bw && col[x]) x++;

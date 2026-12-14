@@ -113,6 +113,11 @@ async function readSecond(/** @type {any} */ img) {
     return { latex, ...parsed, ms: Math.round(performance.now() - t0) };
 }
 
+// etykieta podpunktu na początku odczytu: „(d)f(x)=…”, „(a)y=…” (zaraz po niej litera, nie operator ani prim)
+const LABEL_EXPR = /^\s*\(\s*[a-z]\s*\)\s*[a-z]/i;
+// wielopoziomowy numer zadania z podręcznika na początku LaTeX-a: „6 . 1 0 6 .”, „\textstyle 6 . 1 2 1 .” — szersza etykieta
+const NUM_LABEL_LATEX = /^[^0-9]{0,24}\d(?:\s*\d)*(?:\s*\.\s*\d(?:\s*\d)*)+\s*\./;
+
 /** Sam odcięty lewy kawałek: wycinek bez kolumn na prawo od ostatniej, którą stripLeftLabel wybielił.
  * @param {{data: Uint8ClampedArray, width: number, height: number}} full @param {{data: Uint8ClampedArray, width: number, height: number}} stripped */
 function labelPart(full, stripped) {
@@ -186,9 +191,10 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                 }
                 // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „8.”): po błędzie pełnej linii albo gdy
                 // odczyt ma niepewny śmieć na samym początku (np. „8.” odczytane jako „? ,log_3(x-1)=2”)
-                const badStart = result && (result.error || (result.uncertain && /^\s*[?(]/.test(result.expr || '')));
+                // także pewny odczyt z etykietą „(d)f(x)=…” (tłumacz bierze ją za mnożenie; kartki ćwiczeń 2026-12-14: 8 z 15 cicho złych)
+                const badStart = result && (result.error || (result.uncertain && /^\s*[?(]/.test(result.expr || '')) || LABEL_EXPR.test(result.expr || ''));
                 if (c === 0 && badStart && g.MATM0_FIMG.stripLeftLabel) {
-                    const stripped = g.MATM0_FIMG.stripLeftLabel(cand);
+                    const stripped = g.MATM0_FIMG.stripLeftLabel(cand, NUM_LABEL_LATEX.test(result.latex || '') ? 3 : undefined);
                     if (stripped) {
                         /** @type {string[]} */ const seenStripped = [];
                         for (const pad of [0, 0.15]) {
@@ -229,6 +235,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // ponowny odczyt bez stopnia pierwiastka, który widział wcześniejszy odczyt (∜ → sqrt) — nie jest potwierdzeniem
             if (!result.error && !result.uncertain && bestIdx === 0 && g.MATM0_LATEX.rootLost(seen.filter((l) => l !== result.latex), result.latex))
                 result = { ...result, uncertain: true, check: 'root' };
+            // etykiety nie udało się odciąć: „(d)f(x)” nigdy jako pewny
+            if (!result.error && !result.uncertain && LABEL_EXPR.test(result.expr || '')) result = { ...result, uncertain: true, check: 'suspect' };
             // wynik dopiero z ponownej próby (pomniejszony wycinek) — przegląd workera 2026-12-13: z 75 takich 54 cicho złe
             if (!result.error && !result.uncertain && result.retry) result = { ...result, uncertain: true, check: 'retry' };
             // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.

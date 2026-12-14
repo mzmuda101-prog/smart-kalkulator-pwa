@@ -379,6 +379,11 @@
             }
             if (!s || /^[\s?]*$/.test(s)) fail('pusty odczyt');
             const ch = pickChainLink(s);
+            // przecinek poza liczbą i nawiasem = kilka wzorów w linii („dy/dz=3z², dz/du=cos u, …”, podręcznik 2026-12-14), nie łańcuch
+            // jednego zadania: ogniwo nigdy pewne (odrzucona reszta zabierała przecinek, który niżej daje „sprawdź”)
+            let flat = s, prev;
+            do { prev = flat; flat = flat.replace(/\([^()]*\)/g, ''); } while (flat !== prev);
+            if (ch && /(^|[^0-9]),|,(?![0-9])/.test(flat)) chainLim = true;
             if (ch) { s = ch.expr; if (ch.lostLim) chainLim = true; if (unsure && !s.includes('?')) unsure = false; } // „?” był tylko w nazwie (φ)
             if (/^lim \S+→\S+$/.test(s)) fail('brak wyrażenia pod granicą');
             // zdublowany nagłówek „lim n→∞ lim n→∞ …” (model powtórzył głowę granicy, raz z \sum): jeden zostaje, odczyt niepewny

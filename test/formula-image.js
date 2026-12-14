@@ -509,6 +509,14 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     const half = blank(400, 80);
     rect(half, 10, 10, 140, 60); rect(half, 190, 10, 190, 60);
     ok('stripLeftLabel: szeroki lewy blok → null', stripLeftLabel(half) === null);
+    // numer zadania z podręcznika „6.106.” (zdjęcia 2026-12-14): etykieta ~1,6–2,4 wys. linii, przerwy w środku 1–2 px
+    const num = blank(500, 60);
+    rect(num, 10, 15, 12, 30); rect(num, 24, 40, 4, 5); rect(num, 30, 15, 12, 30); rect(num, 44, 15, 12, 30); rect(num, 58, 15, 12, 30); rect(num, 72, 40, 4, 5);
+    rect(num, 92, 10, 390, 40); // wzór po przerwie 16 px
+    ok('stripLeftLabel: szeroki numer „6.106.” zostaje przy zwykłej szerokości etykiety', stripLeftLabel(num) === null);
+    const numSt = stripLeftLabel(num, 3);
+    ok('stripLeftLabel(…, 3): wybiela cały numer „6.106.”', !!numSt && px(numSt, 15, 30) === 255 && px(numSt, 74, 42) === 255);
+    ok('stripLeftLabel(…, 3): wzór zostaje', !!numSt && px(numSt, 92, 30) === 0 && px(numSt, 470, 30) === 0);
 }
 
 // stripLeadingNumLabel: odróżnienie numeru listy „5. 2x²” od ułamka dziesiętnego „5.2x²” po geometrii przerw wokół kropki
