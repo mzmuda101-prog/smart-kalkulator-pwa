@@ -1336,6 +1336,7 @@
            ============================================================ */
         var _switchGraphTimer = 0;
         function switchTab(tabName) {
+            if (isGraphFsMode && tabName !== 'komenda' && typeof exitGraphFs === 'function') exitGraphFs();
             // [EN] Gdyby user wskoczył w inną zakładkę zanim tło się dogrzało — domknij resztę
             // kawałków OD RAZU (flush), żeby zakładka była kompletna; każde zadanie i tak raz.
             if (tabName !== 'calculator') flushDeferredInit();
@@ -18640,8 +18641,12 @@
 
         /* Pełny ekran */
         var _graphNativeFs = false;
+        var _graphFsSavedScroll = 0;
         function enterGraphFs() {
             if (!graphContainer) return;
+            var panelsEl = document.getElementById('mainContent');
+            _graphFsSavedScroll = panelsEl ? panelsEl.scrollTop : 0;
+            document.body.classList.add('graph-fs-open');
             graphContainer.classList.add('fs-mode');
             isGraphFsMode = true;
             if (graphFsBtn) graphFsBtn.style.display = 'none';
@@ -18654,9 +18659,12 @@
         }
         function exitGraphFs() {
             if (!graphContainer) return;
+            document.body.classList.remove('graph-fs-open');
             graphContainer.classList.remove('fs-mode');
             isGraphFsMode = false;
             _graphNativeFs = false;
+            var panelsEl = document.getElementById('mainContent');
+            if (panelsEl && _graphFsSavedScroll > 0) panelsEl.scrollTop = _graphFsSavedScroll;
             if (graphFsBtn) graphFsBtn.style.display = '';
             if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
             if (screen.orientation && typeof screen.orientation.unlock === 'function') {

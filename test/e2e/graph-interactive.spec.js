@@ -151,7 +151,7 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 
-  // Pełny ekran na telefonie: #graphContainer od y=0, a przycisk ✕ na pozycji absolute w prawym górnym rogu
+  // Pełny ekran na telefonie: #graphContainer zakrywa cały ekran nad nagłówkiem/nawigacją, ✕ w prawym górnym rogu
   await page.locator('#graphFsBtn').tap();
   const fsExitInfo = await page.evaluate(() => {
     const gc = document.getElementById('graphContainer');
@@ -160,7 +160,12 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
     const br = btn.getBoundingClientRect();
     const cs = getComputedStyle(btn);
     const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+    const topLeftHit = document.elementFromPoint(16, 16);
+    const hdr = document.querySelector('.app-header');
     return {
+      bodyFs: document.body.classList.contains('graph-fs-open'),
+      hdrHidden: hdr ? getComputedStyle(hdr).visibility === 'hidden' : true,
+      topLeftIsGraph: !!(topLeftHit && topLeftHit.closest('#graphContainer')),
       pos: cs.position,
       w: br.width,
       h: br.height,
@@ -169,6 +174,9 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
       hitOk: !!(hit && hit.closest('#graphFsExitBtn')),
     };
   });
+  expect(fsExitInfo.bodyFs).toBe(true);
+  expect(fsExitInfo.hdrHidden).toBe(true);
+  expect(fsExitInfo.topLeftIsGraph).toBe(true);
   expect(fsExitInfo.pos).toBe('absolute');
   expect(fsExitInfo.w).toBeGreaterThanOrEqual(44);
   expect(fsExitInfo.h).toBeGreaterThanOrEqual(44);
@@ -177,6 +185,7 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
   expect(fsExitInfo.hitOk).toBe(true);
   await page.locator('#graphFsExitBtn').tap();
   await expect(page.locator('#graphContainer')).not.toHaveClass(/fs-mode/);
+  await expect(page.locator('body')).not.toHaveClass(/graph-fs-open/);
 });
 
 test('poprawki Komendy: y=1/2, |x|, błędy bez zawieszeń, blokada zoom/SVG na belce i otwarte pole na mobile', async ({ page }, info) => {

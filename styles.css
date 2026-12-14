@@ -3246,7 +3246,7 @@
             inset: 0 !important;
             margin: 0 !important;
             border: none !important;
-            z-index: 999 !important;
+            z-index: 1005 !important;
             border-radius: 0 !important;
             background: var(--card-bg) !important;
             aspect-ratio: auto !important;
@@ -3254,6 +3254,24 @@
             height: 100dvh !important;
             overflow: hidden;
         }
+        /* Na iOS Safari warstwa .panels (-webkit-overflow-scrolling: touch) więziła fixed dzieci
+           pod .app-header (z-index: 100) i .bottom-nav (z-index: 90), zasłaniając przycisk wyjścia ✕. */
+        body.graph-fs-open .app-header,
+        body.graph-fs-open .tab-nav,
+        body.graph-fs-open .bottom-nav,
+        body.graph-fs-open .tools-sheet {
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
+        body.graph-fs-open .panels {
+            overflow: visible !important;
+            -webkit-overflow-scrolling: auto !important;
+            position: relative !important;
+            z-index: 1000 !important;
+        }
+        body.graph-fs-open #panel-komenda.active { animation: none !important; }
+        body.graph-fs-open #panel-komenda > .komenda-graph-card { position: static !important; }
+        body.graph-fs-open .toast { z-index: 1100; }
         /* Tryb belki (rozstaw 1D) jest poziomy — trzymaj szeroki, krótki kadr,
            żeby nie tonął w pustej przestrzeni (zwłaszcza na mobilce). */
         #graphContainer.scene-eng { aspect-ratio: 16 / 9; }
@@ -3507,7 +3525,7 @@
             position: absolute;
             top: max(12px, var(--safe-top, 0px));
             right: max(12px, var(--safe-right, 0px));
-            z-index: 1000;
+            z-index: 1006;
             pointer-events: all;
             background: rgba(15,23,42,0.85);
             color: var(--text-on-accent);
