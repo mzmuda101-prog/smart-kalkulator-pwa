@@ -486,7 +486,7 @@
     function _unwrapAfterIfSafe(before, after) {
         const wEnd = _leadingWrappedFracEnd(after);
         if (wEnd < 0) return after;
-        if (!before || /(?:^|[+−\-=<>≤≥;(])\s*$/.test(before)) {
+        if (!before || /(?:^|[+−\-=<>≤≥≠;(])\s*$/.test(before)) {
             return after.slice(1, wEnd - 1) + after.slice(wEnd);
         }
         return after;
@@ -648,14 +648,14 @@
         const leadBare = _leadingBareFracEnd(after);
         if (leadBare > 0) {
             const safeBeforeFrac = !ins || ins === '(' || ins === ')' || ins === SLOT ||
-                /^[+−\-=<>≤≥;,\s]+$/.test(ins) ||
+                /^[+−\-=<>≤≥≠;,\s]+$/.test(ins) ||
                 (/\s$/.test(ins) && (CMD_START_RE.test(ins.trim()) || /^Σ\(/.test(ins.trim())));
             if (!safeBeforeFrac) {
                 after = '(' + after.slice(0, leadBare) + ')' + after.slice(leadBare);
             }
         } else {
             const leadWrap = _leadingWrappedFracEnd(after);
-            if (leadWrap > 0 && /^[+−\-=<>≤≥;]\s*$/.test(ins)) {
+            if (leadWrap > 0 && /^[+−\-=<>≤≥≠;]\s*$/.test(ins)) {
                 after = after.slice(1, leadWrap - 1) + after.slice(leadWrap);
             }
         }
@@ -853,10 +853,16 @@
             if (slotIdx >= 4 && v.slice(slotIdx - 3, slotIdx) === ')/(' && v.charAt(slotIdx + 1) === ')') {
                 const numCloseIdx = slotIdx - 3;
                 const numOpenIdx = _matchingOpen(v, numCloseIdx);
-                if (numOpenIdx >= 0 && !FN_BEFORE_OPEN_RE.test(v.slice(0, numOpenIdx))) {
-                    const numInner = v.slice(numOpenIdx + 1, numCloseIdx).trim();
-                    if (numInner && numInner !== SLOT) {
-                        return { value: v, selStart: numCloseIdx, selEnd: numCloseIdx };
+                if (numOpenIdx >= 0) {
+                    const beforeNum = v.slice(0, numOpenIdx);
+                    const isNonNumerParen = FN_BEFORE_OPEN_RE.test(beforeNum) ||
+                        /(?:\/|\^|_)\s*$/.test(beforeNum) ||
+                        /(?:^|[^a-zA-Z])[CVP]\s*$/.test(beforeNum);
+                    if (!isNonNumerParen) {
+                        const numInner = v.slice(numOpenIdx + 1, numCloseIdx).trim();
+                        if (numInner && numInner !== SLOT) {
+                            return { value: v, selStart: numCloseIdx, selEnd: numCloseIdx };
+                        }
                     }
                 }
             }
@@ -987,7 +993,7 @@
         if (rows.length) {
             rows.push(s.slice(from));
             if (rows.some((r) => !r.trim())) return 'Dokończ pusty wiersz albo skasuj go ⌫';
-            if (rows.some((r) => /[+\-−*×·/÷^=<>≤≥(]\s*$/.test(r))) return 'Dokończ wiersz';
+            if (rows.some((r) => /[+\-−*×·/÷^=<>≤≥≠(]\s*$/.test(r))) return 'Dokończ wiersz';
         }
         return null;
     }
@@ -1053,7 +1059,7 @@
                 const open = _matchingOpen(v, s);
                 if (open >= 3 && v.slice(open - 3, open) === 'abs' && (open === 3 || !/[a-zA-Z]/.test(v.charAt(open - 4)))) {
                     const inner = v.slice(open + 1, s);
-                    if (inner.indexOf(SLOT) < 0 && !/[+\-−×·*/^(=<>≤≥]\s*$/.test(inner)) {
+                    if (inner.indexOf(SLOT) < 0 && !/[+\-−×·*/^(=<>≤≥≠]\s*$/.test(inner)) {
                         return { value: v, selStart: s + 1, selEnd: s + 1 };
                     }
                 }

@@ -396,11 +396,19 @@ ok('smartBackspace z kursorem za □ w (1)/(□|) cofa do licznika (1|)/(□)', 
     ok('sekwencja ⌫×5 na (1)/(2)|: wejście → □ → licznik → □/□ → pusto', JSON.stringify(steps) === JSON.stringify([
         '(1)/(2|)', '(1)/([□])', '(1|)/(□)', '([□])/(□)', '|'
     ]), steps);
-    // Funkcja w liczniku (sin(x))/(□) cofa do licznika i schodzi do zera; gołe sin(x)/(□) usuwa /(□) bez zostawiania /(□)
+    // Funkcja w liczniku (sin(x))/(□) cofa do licznika i schodzi do zera; gołe sin(x)/(□) i inne ogony nawiasowe (^, /, _, C/V/P) usuwają /(□) bez zostawiania osieroconego /(□)
     const bFnWrap = K.smartBackspace('(sin(x))/(□)', 10, 11);
     ok('⌫ na (sin(x))/(□) cofa do licznika (sin(x)|)/(□)', bFnWrap.value === '(sin(x))/(□)' && bFnWrap.selStart === 7 && bFnWrap.selEnd === 7, bFnWrap);
     const bFnBare = K.smartBackspace('sin(x)/(□)', 8, 9);
     ok('⌫ na gołym sin(x)/(□) usuwa /(□) → sin(x)', bFnBare.value === 'sin(x)' && bFnBare.selStart === 6 && bFnBare.selEnd === 6, bFnBare);
+    for (const base of ['e^(x)', '2^(3)', '1/(2)', 'a_(1)', 'C(5; 2)', 'V(5; 2)', 'P(5)']) {
+        const expr = base + '/(□)';
+        const at = expr.indexOf('□');
+        const res = K.smartBackspace(expr, at, at + 1);
+        ok('⌫ na ' + expr + ' usuwa /(□) → ' + base, res.value === base && res.selStart === base.length && res.selEnd === base.length, res);
+    }
+    const bDivWrap = K.smartBackspace('2/((1)/(□))', 8, 9);
+    ok('⌫ na 2/((1)/(□)) dalej cofa do licznika → 2/((1|)/(□))', bDivWrap.value === '2/((1)/(□))' && bDivWrap.selStart === 5 && bDivWrap.selEnd === 5, bDivWrap);
 }
 const b7 = K.smartBackspace('lim n→∞ sqrt(□)', 13, 14);
 ok('smartBackspace na lim n→∞ sqrt(□) przywraca □ → lim n→∞ □', b7.value === 'lim n→∞ □' && b7.selStart === 8 && b7.selEnd === 9, b7);
@@ -882,6 +890,16 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
             '∞', 'f′(a)', 'dx', '→', '=',
         ]),
         K.PAGES.calc.map((k) => (k.gap ? '' : k.label)));
+    // Fix Round 1: obsługa relacji ≠ spójna z =, <, >, ≤, ≥
+    const neqKey = byBasic('>').alts.find((a) => a.label === '≠');
+    ok('≠ przed (1)/(2) bez zbędnej osłony → ≠(1)/(2)', K.insertTemplate('(1)/(2)', 0, 0, neqKey).value === '≠(1)/(2)', K.insertTemplate('(1)/(2)', 0, 0, neqKey));
+    ok('x|((1)/(2)) + ≠ zdejmuje osłonę → x≠(1)/(2)', K.insertTemplate('x((1)/(2))', 1, 1, neqKey).value === 'x≠(1)/(2)', K.insertTemplate('x((1)/(2))', 1, 1, neqKey));
+    ok('⌫ na x≠6|((1)/(2)) zdejmuje osłonę → x≠(1)/(2)', K.smartBackspace('x≠6((1)/(2))', 3, 3).value === 'x≠(1)/(2)', K.smartBackspace('x≠6((1)/(2))', 3, 3));
+    ok('incompleteHint x^2-x=0; x≠ → Dokończ wiersz', K.incompleteHint('x^2-x=0; x≠') === 'Dokończ wiersz', K.incompleteHint('x^2-x=0; x≠'));
+    {
+        const pAbsNeq = K.physicalBeforeInput('abs(x≠)', 6, 6, '|');
+        ok('fizyczne | w abs(x≠|) nie wychodzi z abs (wstawia zagnieżdżone abs(□))', !!pAbsNeq && pAbsNeq.value === 'abs(x≠abs(□))', pAbsNeq);
+    }
 }
 
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
