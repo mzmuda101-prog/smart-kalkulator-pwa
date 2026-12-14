@@ -9,6 +9,12 @@ const S = require(path.join(__dirname, '..', 'js', 'math-steps.js'));
 const C = require(path.join(__dirname, '..', 'js', 'math-calculus.js'));
 const { latexToExpr } = require(path.join(__dirname, '..', 'js', 'latex-to-expr.js'));
 const { stepToLatex } = require(path.join(__dirname, '..', 'js', 'expr-to-latex.js'));
+if (typeof global.window === 'undefined') global.window = global;
+require(path.join(__dirname, '..', 'js', 'pl-fold.js'));
+require(path.join(__dirname, '..', 'js', 'math-fns.js'));
+const N = require(path.join(__dirname, '..', 'js', 'numeric-eval.js'));
+require(path.join(__dirname, '..', 'js', 'hint-rules.js'));
+const H = global.window.MATM0_HINT;
 
 let pass = 0, fail = 0;
 function ok(name, cond, got) {
@@ -243,6 +249,72 @@ fc.assert(fc.property(
     }
 ), { numRuns: 40 });
 pass++;
+
+// ── 7. Samo f(x) = … (bez słowa „pochodna”): chipy [Pochodna]/[Wykres] i ocena wykresu ──
+for (const [id, q, _tex, fnJs, pts] of CW6) {
+    const body = q.replace(/^pochodna\s+/, '');
+    const fx = 'f(x) = ' + body;
+    const chips = H.getLiveHints(fx);
+    const chipNames = chips.map(c => c.label).join(',');
+    ok(`chipy f(x)= (${id}): ${fx}`, H.isFunctionOfX(fx) && chipNames === 'Pochodna,Dziedzina,Miejsca zerowe,Wykres', chipNames);
+    const pChip = chips.find(c => c.label === 'Pochodna');
+    const rChip = pChip ? S.run(pChip.replace) : null;
+    ok(`chip Pochodna liczy (${id})`, !!rChip && !!rChip.text && rChip.text !== NOPE, rChip && rChip.text);
+    let evalOk = true, evalWhy = '';
+    try {
+        const gfn = N.compileGraphExpression(fx);
+        for (const x of pts) {
+            const got = gfn(x), want = fnJs(x);
+            if (!Number.isFinite(got) || Math.abs(got - want) > 1e-9 * (1 + Math.abs(want))) {
+                evalOk = false; evalWhy = `x=${x}: got=${got}, want=${want}`; break;
+            }
+        }
+    } catch (e) { evalOk = false; evalWhy = e.message; }
+    ok(`wykres liczy (${id}): ${fx}`, evalOk, evalWhy);
+}
+
+// Warianty z ręcznego wpisu i ze skanera (bez spacji, bez nawiasów, y=, root, log_b)
+const FX_VARIANTS = [
+    ['f(x)=√cos x', x => Math.sqrt(Math.cos(x)), [0.2, 0.7]],
+    ['√(cos x)', x => Math.sqrt(Math.cos(x)), [0.2, 0.7]],
+    ['f(x)=sqrt(cos x)', x => Math.sqrt(Math.cos(x)), [0.2, 0.7]],
+    ['f(x)=x^3sin x', x => x ** 3 * Math.sin(x), [-1.2, 0.8]],
+    ['f(x)=7cos x+2arcsin x', x => 7 * Math.cos(x) + 2 * Math.asin(x), [-0.5, 0.4]],
+    ['f(x)=3^x sqrt(x)sin x', x => 3 ** x * Math.sqrt(x) * Math.sin(x), [0.5, 1.5]],
+    ['f(x)=root(5, x)', x => nth(x, 5), [-32, 0.5, 32]],
+    ['f(x)=nthroot(5, x)', x => nth(x, 5), [-32, 0.5, 32]],
+    ['f(x)=⁵√(-2x)', x => nth(-2 * x, 5), [-1.5, 0.5, 2.0]],
+    ['f(x)=log_2 x', x => Math.log2(x), [0.5, 2, 8]],
+    ['f(x)=log_(1/2)(x)', x => Math.log(x) / Math.log(0.5), [0.5, 2, 8]],
+    ['f(x)=log_(1/2) x', x => Math.log(x) / Math.log(0.5), [0.5, 2, 8]],
+    ['f(x)=log_2^3(x)', x => Math.log2(x) ** 3, [0.5, 2, 8]],
+    ['f(x)=log₂³(x)', x => Math.log2(x) ** 3, [0.5, 2, 8]],
+    ['y=cos x-1/3cos^3x', x => Math.cos(x) - (1 / 3) * Math.cos(x) ** 3, [0.3, 1.1]],
+    ['y=ln sin x', x => Math.log(Math.sin(x)), [0.4, 1.2]],
+    ['y=arcsin sqrt(1-x^2)', x => Math.asin(Math.sqrt(1 - x * x)), [-0.6, 0.5]],
+    ['f(x) = x²√x', x => x * x * Math.sqrt(x), [0.5, 4]],
+    ['f(x) = log 2x', x => Math.log10(2 * x), [0.5, 5]],
+    ['f(x) = root(3, 1,5x)', x => cbrt(1.5 * x), [-2, 1]],
+    ['f(x) = log_(0,5) x', x => Math.log(x) / Math.log(0.5), [0.5, 2]],
+];
+for (const [fx, fnJs, pts] of FX_VARIANTS) {
+    const chips = H.getLiveHints(fx);
+    ok('chipy wariantu: ' + fx, H.isFunctionOfX(fx) && chips.some(c => c.label === 'Pochodna'), chips.map(c => c.label));
+    let evalOk = true, evalWhy = '';
+    try {
+        const gfn = N.compileGraphExpression(fx);
+        for (const x of pts) {
+            const got = gfn(x), want = fnJs(x);
+            if (!Number.isFinite(got) || Math.abs(got - want) > 1e-9 * (1 + Math.abs(want))) {
+                evalOk = false; evalWhy = `x=${x}: got=${got}, want=${want}`; break;
+            }
+        }
+    } catch (e) { evalOk = false; evalWhy = e.message; }
+    ok('wykres wariantu: ' + fx, evalOk, evalWhy);
+}
+for (const bad of ['5+3', 'sin(30)', 'pochodna x^2', '2x+3=7', 'dziś', 'x kg', 'f(x) = foo x', 'f(x) = √(cos foo)', 'f(x) = x + * 2', 'f(x) = sin(x +']) {
+    ok('odrzuca nie-funkcję / złą składnię: ' + bad, !H.isFunctionOfX(bad));
+}
 
 console.log(`derivatives-cw6: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
