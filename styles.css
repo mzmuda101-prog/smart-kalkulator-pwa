@@ -6509,6 +6509,8 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     opacity: 0.85;
     pointer-events: none;
 }
+.calc-kb-util-btn.has-alt-dot { position: relative; }
+.calc-kb-util-btn.has-alt-dot::after { content: ""; position: absolute; inset-block-start: 5px; inset-inline-end: 5px; inline-size: 4px; block-size: 4px; border-radius: 50%; background: var(--primary); opacity: 0.7; pointer-events: none; }
 .calc-btn--equals.has-alt-dot::after { background: currentColor; opacity: 0.75; }
 .calc-btn-alt {
     position: absolute;
@@ -6765,6 +6767,30 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 }
 .calc-alt-opt.is-hot, .calc-alt-opt:focus-visible { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); outline: none; }
 @media (hover: hover) and (pointer: fine) { .calc-alt-opt:hover { border-color: var(--primary); } }
+
+/* Paleta liter pod przytrzymaniem abc (7x4), wejście od przycisku abc */
+.calc-abc-pop {
+    position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; padding: 6px;
+    inline-size: min(22rem, calc(100vw - 16px));
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg);
+    transform-origin: var(--pop-origin, 50% 100%);
+    opacity: 0; transform: scale(0.95);
+    transition: transform 140ms ease-out, opacity 140ms ease-out;
+}
+.calc-abc-pop.is-open { opacity: 1; transform: scale(1); }
+.calc-abc-opt {
+    min-inline-size: 40px; min-block-size: 42px; padding: 0; border: 1px solid var(--border); border-radius: 11px;
+    background: var(--surface); color: var(--text); font: 700 1rem/1 var(--font); cursor: pointer;
+    touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+    transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease;
+}
+.calc-abc-opt:active { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); }
+@media (hover: hover) and (pointer: fine) { .calc-abc-opt:hover { border-color: var(--primary); } }
+@media (prefers-reduced-motion: reduce) { .calc-abc-pop { transform: none; transition: opacity 100ms ease; } }
+
+/* Puste □: reszta wzoru przygaszona kolorem (nie opacity — ta mnożyłaby się w zagnieżdżeniu i gasiła aktywne pole) */
+.calc-formula.has-empty-slot .calc-formula-ink { color: color-mix(in srgb, var(--text) 58%, transparent); }
+.calc-formula.has-empty-slot .calc-formula-ink [data-scope].is-active-scope { color: var(--text); }
 
 /* „=” równania: jeden kolor dla wariantu spod przytrzymania „=” i dla „=” w wpisanym równaniu — „=” liczący zostaje niebieski */
 .calc-eqrel { color: var(--eq-rel); }

@@ -1593,6 +1593,7 @@
                 });
             }
             calcGrid.addEventListener('click', function(e) {
+                if (_fkAbcSuppressClick) { _fkAbcSuppressClick = false; return; } // [EN] click po przytrzymaniu abc (paleta) nie otwiera klawiatury OS
                 if (_fkPage === 'calc') return;
                 var util = e.target.closest('.calc-kb-util-btn[data-kb-util="abc"]');
                 if (util && calcGrid.contains(util)) _fkFocusText({ force: true });
@@ -2053,6 +2054,72 @@
             if (_fkRepeatTimer) { clearTimeout(_fkRepeatTimer); _fkRepeatTimer = 0; }
             if (_fkRepeatIv) { clearInterval(_fkRepeatIv); _fkRepeatIv = 0; }
         }
+        var _fkAbcTimer = 0, _fkAbcSuppressClick = false, _fkAbcCancel = null;
+        function _fkAbcDisarm() {
+            if (_fkAbcTimer) { clearTimeout(_fkAbcTimer); _fkAbcTimer = 0; }
+            if (_fkAbcCancel) { _fkAbcCancel(); _fkAbcCancel = null; }
+        }
+        // [EN] przytrzymanie abc >= FK_HOLD_MS: paleta liter; krótkie stuknięcie zostaje synchronicznym click -> _fkFocusText (iOS)
+        function _fkAbcArm(e, btn) {
+            _fkAbcDisarm();
+            _fkAbcSuppressClick = false;
+            var x0 = e ? e.clientX : 0, y0 = e ? e.clientY : 0;
+            var onMove = function(ev) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) _fkAbcDisarm(); };
+            _fkAbcCancel = function() {
+                btn.removeEventListener('pointerup', _fkAbcDisarm);
+                btn.removeEventListener('pointercancel', _fkAbcDisarm);
+                btn.removeEventListener('pointerleave', _fkAbcDisarm);
+                btn.removeEventListener('pointermove', onMove);
+            };
+            btn.addEventListener('pointerup', _fkAbcDisarm);
+            btn.addEventListener('pointercancel', _fkAbcDisarm);
+            btn.addEventListener('pointerleave', _fkAbcDisarm);
+            btn.addEventListener('pointermove', onMove);
+            _fkAbcTimer = setTimeout(function() {
+                _fkAbcTimer = 0;
+                _fkAbcDisarm();
+                _fkAbcSuppressClick = true;
+                if (calcExpr) calcExpr.setAttribute('inputmode', 'none');
+                hapticTap(10);
+                _fkOpenAbcSheet(btn);
+            }, FK_HOLD_MS);
+        }
+        function _fkOpenAbcSheet(anchorBtn) {
+            var FK = window.MATM0_FKEYS;
+            if (!FK || !FK.ABC_VARS) return;
+            _fkClosePop();
+            var pop = document.createElement('div');
+            pop.className = 'calc-abc-pop';
+            pop.setAttribute('role', 'dialog');
+            pop.setAttribute('aria-label', 'Paleta zmiennych a–z');
+            FK.ABC_VARS.forEach(function(ch) {
+                var o = document.createElement('button');
+                o.type = 'button';
+                o.className = 'calc-abc-opt no-haptic';
+                o.textContent = ch;
+                o.setAttribute('aria-label', 'litera ' + ch);
+                pop.appendChild(o);
+            });
+            pop.addEventListener('mousedown', function(ev) { ev.preventDefault(); });
+            pop.addEventListener('click', function(ev) {
+                var o = ev.target.closest('.calc-abc-opt');
+                if (!o) return;
+                _fkClosePop();
+                _fkDo({ label: o.textContent, ins: o.textContent, fresh: true });
+                if (_fkPage === 'wzory' && _fkTab !== 'basic') _renderFkTabKeys('basic');
+            });
+            document.body.appendChild(pop);
+            _fkPop = pop; // [EN] wspólne zamykanie: _fkClosePop, klik poza paletą, Escape
+            var r = anchorBtn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+            var left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
+            var above = r.top - ph - 8 >= 8;
+            var top = above ? r.top - ph - 8 : r.bottom + 8;
+            var originX = Math.max(12, Math.min(pw - 12, Math.round(r.left + r.width / 2 - left)));
+            pop.style.left = Math.round(left) + 'px';
+            pop.style.top = Math.round(top) + 'px';
+            pop.style.setProperty('--pop-origin', originX + 'px ' + (above ? '100%' : '0%'));
+            requestAnimationFrame(function() { if (_fkPop === pop) pop.classList.add('is-open'); });
+        }
         function _fkUtilDown(e, utilBtn) {
             var id = utilBtn.dataset.kbUtil;
             if (id === 'abc') {
@@ -2066,6 +2133,7 @@
                     }
                     calcExpr.setAttribute('inputmode', 'text');
                 }
+                _fkAbcArm(e, utilBtn);
                 return;
             }
             var FK = window.MATM0_FKEYS;
@@ -2543,7 +2611,8 @@
                 b.type = 'button';
                 b.className = 'calc-kb-util-btn calc-kb-util-btn--' + u.id + ' no-haptic';
                 b.dataset.kbUtil = u.id;
-                b.setAttribute('aria-label', u.aria);
+                b.setAttribute('aria-label', u.id === 'abc' ? 'Klawiatura tekstowa (pisz po polsku); przytrzymaj: szybka paleta liter a–z' : u.aria);
+                if (u.id === 'abc') b.classList.add('has-alt-dot');
                 if (u.icon) b.appendChild(_fkMakeSvg(u.icon));
                 else b.textContent = u.label;
                 if (u.alts && u.alts.length) {
@@ -6904,6 +6973,7 @@
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
                 calcFormula.firstElementChild._fxGen = (calcFormula.firstElementChild._fxGen || 0) + 1; // [EN] nowy rysunek: skalę od razu, ruch robi FormulaFlow
                 _fxRaw = raw;
+                calcFormula.classList.toggle('has-empty-slot', raw.indexOf('\u25A1') >= 0);
                 calcFormula.hidden = false;
                 // [EN] Zaznacz aktywną gałąź PRZED pierwszym odczytem geometrii (_syncCalcDrawn/_fitCalcFormula),
                 //      żeby przeglądarka policzyła styl od razu jako podświetlony i nie puszczała 140 ms migania transparent → niebieski co cyfrę
