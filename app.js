@@ -10474,6 +10474,8 @@
         }
 
         var graphCmdModeLabel = graphCmdModeBadge ? graphCmdModeBadge.querySelector('.mode-label') : null;
+        var graphCmdPreviewEl = document.getElementById('graphCmdPreview');
+        var _cmdPreviewTexKey = '';
 
         function graphModeLabelFromParsed(parsed) {
             if (!parsed || !parsed.length) return 'Tryb: pusty';
@@ -10486,16 +10488,156 @@
             switch (parsed[0].type) {
                 case 'geometry': return 'Tryb: geometria 2D';
                 case 'division': return 'Tryb: podział osi';
+                case 'function': {
+                    var k = parsed[0].spec && parsed[0].spec.kind;
+                    if (k === 'implicit') return 'Tryb: krzywa uwikłana';
+                    if (k === 'parametric') return 'Tryb: krzywa parametryczna';
+                    if (k === 'polar') return 'Tryb: wykres biegunowy';
+                    return 'Tryb: funkcja';
+                }
                 default: return 'Tryb: funkcja';
             }
+        }
+
+        function _cmdOpToTex(op) {
+            switch (op) {
+                case '<=': case '≤': return ' \\le ';
+                case '>=': case '≥': return ' \\ge ';
+                case '<': return ' < ';
+                case '>': return ' > ';
+                default: return ' = ';
+            }
+        }
+        function _cmdExprToTex(expr) {
+            var TEX = window.MATM0_TEX;
+            if (!TEX || typeof TEX.exprToLatex !== 'function') return null;
+            var s = String(expr || '').trim().replace(/\btheta\b|θ/gi, 'ϑ');
+            if (!s) return null;
+            var hadTheta = s.indexOf('ϑ') >= 0;
+            var sub = s;
+            var ph = '';
+            if (hadTheta) {
+                var cands = ['q', 'j', 'w', 'k', 'm'];
+                for (var ci = 0; ci < cands.length; ci++) {
+                    if (!new RegExp('\\b' + cands[ci] + '\\b').test(s)) { ph = cands[ci]; break; }
+                }
+                if (!ph) return null;
+                sub = s.replace(/ϑ/g, ph);
+            }
+            var tex = TEX.exprToLatex(sub);
+            if (tex && hadTheta && ph) {
+                tex = tex.replace(new RegExp('(^|[^a-zA-Z\\\\])' + ph + '(?![a-zA-Z])', 'g'), '$1\\theta ');
+            }
+            if (!tex && /^[+\-−]?(?:\d+(?:[.,]\d*)?|[.,]\d+|[a-zA-Z]|π|pi|ϑ)$/i.test(s)) {
+                tex = s.replace(/,/g, '{,}').replace(/−/g, '-').replace(/\bpi\b|π/gi, '\\pi ').replace(/ϑ/g, '\\theta ');
+            }
+            return tex;
+        }
+        function _cmdDomainToTex(domExpr) {
+            if (!domExpr) return '';
+            var c = String(domExpr).replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/\btheta\b/gi, 'θ').trim();
+            var m2 = /^(.+?)\s*(<=|<|>=|>)\s*(x|t|θ)\s*(<=|<|>=|>)\s*(.+)$/i.exec(c);
+            if (m2) {
+                var a = _cmdExprToTex(m2[1]), b = _cmdExprToTex(m2[5]), v = m2[3] === 'θ' ? '\\theta' : m2[3];
+                if (a && b) return a + _cmdOpToTex(m2[2]) + v + _cmdOpToTex(m2[4]) + b;
+            }
+            var m1L = /^(x|t|θ)\s*(<=|<|>=|>)\s*(.+)$/i.exec(c);
+            if (m1L) {
+                var r1 = _cmdExprToTex(m1L[3]), v1 = m1L[1] === 'θ' ? '\\theta' : m1L[1];
+                if (r1) return v1 + _cmdOpToTex(m1L[2]) + r1;
+            }
+            var m1R = /^(.+?)\s*(<=|<|>=|>)\s*(x|t|θ)$/i.exec(c);
+            if (m1R) {
+                var l1 = _cmdExprToTex(m1R[1]), v2 = m1R[3] === 'θ' ? '\\theta' : m1R[3];
+                if (l1) return l1 + _cmdOpToTex(m1R[2]) + v2;
+            }
+            return '';
+        }
+        function _cmdItemToLatex(item) {
+            if (!item || (item.type !== 'function' && item.type !== 'vertical')) return null;
+            var sp = item.spec;
+            if (!sp) return _cmdExprToTex(stripFunctionPrefix(item.raw));
+            var tail = sp.domainExpr ? _cmdDomainToTex(sp.domainExpr) : '';
+            var suffix = tail ? (',\\; ' + tail) : '';
+            if (sp.kind === 'implicit') {
+                var lt = _cmdExprToTex(sp.lhs), rt = _cmdExprToTex(sp.rhs);
+                return (lt && rt) ? (lt + _cmdOpToTex(sp.origOp) + rt + suffix) : null;
+            }
+            if (sp.kind === 'parametric') {
+                var xt = _cmdExprToTex(sp.xExpr), yt = _cmdExprToTex(sp.yExpr);
+                return (xt && yt) ? ('\\left(' + xt + ';\\;' + yt + '\\right)' + suffix) : null;
+            }
+            if (sp.kind === 'polar') {
+                var pt = _cmdExprToTex(sp.rRaw);
+                return pt ? ('r(\\theta) = ' + pt + suffix) : null;
+            }
+            if (sp.kind === 'vertIneq') {
+                var vx = _cmdExprToTex(sp.xExpr || String(sp.x));
+                return vx ? ('x' + _cmdOpToTex(sp.ineq || '=') + vx + suffix) : null;
+            }
+            var bodyTex = _cmdExprToTex(sp.expr);
+            if (!bodyTex) return null;
+            if (sp.ineq) return 'y' + _cmdOpToTex(sp.ineq) + bodyTex + suffix;
+            var prefM = /^([a-z](?:_?\d+)?\s*\(\s*x\s*\)|y)\s*=/i.exec(sp.raw || '');
+            var pref = prefM ? (prefM[1].replace(/\s+/g, '') + ' = ') : '';
+            return pref + bodyTex + suffix;
+        }
+        function updateGraphCmdPreview(parsed) {
+            if (!graphCmdPreviewEl) return;
+            var ok = Array.isArray(parsed) && parsed.length > 0 &&
+                parsed.every(function(p) { return p.type === 'function' || p.type === 'vertical'; });
+            if (!ok) {
+                _cmdPreviewTexKey = '';
+                graphCmdPreviewEl.hidden = true;
+                graphCmdPreviewEl.replaceChildren();
+                return;
+            }
+            var texList = parsed.map(function(p, si) {
+                return { tex: _cmdItemToLatex(p), color: GRAPH_SERIES_COLORS[si % GRAPH_SERIES_COLORS.length] };
+            }).filter(function(it) { return !!it.tex; });
+            if (!texList.length) {
+                _cmdPreviewTexKey = '';
+                graphCmdPreviewEl.hidden = true;
+                graphCmdPreviewEl.replaceChildren();
+                return;
+            }
+            var key = texList.map(function(it) { return it.tex; }).join('||');
+            if (key === _cmdPreviewTexKey && !graphCmdPreviewEl.hidden) return;
+            _cmdPreviewTexKey = key;
+            _loadFormulaLib().then(function(ml) {
+                if (_cmdPreviewTexKey !== key || !graphCmdPreviewEl) return;
+                var list = document.createElement('div');
+                list.className = 'cmd-preview-list';
+                var multi = texList.length > 1;
+                texList.forEach(function(it) {
+                    var row = document.createElement('span');
+                    row.className = 'cmd-preview-item';
+                    if (multi) {
+                        var dot = document.createElement('span');
+                        dot.className = 'cmd-preview-dot';
+                        dot.style.background = it.color;
+                        row.appendChild(dot);
+                    }
+                    var math = document.createElement('span');
+                    math.className = 'cmd-preview-math';
+                    math.innerHTML = ml.convertLatexToMarkup(it.tex);
+                    row.appendChild(math);
+                    list.appendChild(row);
+                });
+                graphCmdPreviewEl.replaceChildren(list);
+                graphCmdPreviewEl.hidden = false;
+            }).catch(function() {
+                if (graphCmdPreviewEl) graphCmdPreviewEl.hidden = true;
+            });
         }
 
         function updateGraphCmdBadge(raw) {
             var active = false;
             var label = 'Tryb: pusty';
+            var parsed = null;
             if (raw.length > 0) {
                 try {
-                    var parsed = parseCommandSeries(raw);
+                    parsed = parseCommandSeries(raw);
                     active = parsed.length > 0 && !parsed.some(function(p) { return p.type === 'unknown'; });
                     label = graphModeLabelFromParsed(parsed);
                 } catch(e) {
@@ -10506,6 +10648,7 @@
             graphCommand.classList.toggle('cmd-active', active);
             if (graphCmdModeBadge) graphCmdModeBadge.classList.toggle('cmd-active', active);
             if (graphCmdModeLabel) graphCmdModeLabel.textContent = label;
+            updateGraphCmdPreview(parsed);
             refreshCmdHL();
             refreshCmdSyntaxHint();
         }
@@ -10515,7 +10658,10 @@
         // statyczne (nasze, bezpieczne do wstrzyknięcia) — nie wstawiamy tu tekstu użytkownika.
         var graphCmdSyntaxEl = document.getElementById('graphCmdSyntax');
         var CMD_SIGNATURES = [
+            { test: /^\([^;,]+\s*[;,]\s*[^)]*\)|^[xy]\s*\(\s*t\s*\)\s*=/i, head: 'parametryczna', sig: '(<b>x(t); y(t)</b>)  |  x(t)=…; y(t)=… ,, [{0<=t<=2*pi}]', desc: 'krzywa parametryczna w skali 1:1 (domyślnie t od 0 do 2π).' },
+            { test: /^r(?:\s*\(\s*(?:θ|theta)\s*\))?\s*=/i, head: 'biegunowa', sig: 'r = <b>f(θ)</b> ,, [{0<=theta<=2*pi}]', desc: 'wykres biegunowy w skali 1:1 (działa θ oraz theta, domyślnie 0..2π).' },
             { test: /^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*(<=|>=|≤|≥|<|>|=)|^y\s*(<=|>=|≤|≥|<|>|=)|^(?:tg|ctg|sin|cos|tan|sqrt|cbrt|abs|ln|log)\s*\(/i, head: 'f(x)=', sig: 'f(x)=<b>wyrażenie</b> ,, [{a<=x<=b} | dla x>=0]', desc: 'wykres funkcji, nierówności (y <= …), dziedziny i suwaków (a*sin(b*x+c)). Wiele serii oddziel ;;.' },
+            { test: /^[^=<>≤≥]+\by\b[^=<>≤≥]*(<=|>=|≤|≥|<|>|=)|^[^=<>≤≥]*(<=|>=|≤|≥|<|>|=)[^=<>≤≥]*\by\b/i, head: 'uwikłana', sig: '<b>F(x, y) = 0</b>  |  x^2 + y^2 <= 25', desc: 'krzywa lub nierówność uwikłana z x i y w skali 1:1 (okręgi, elipsy, hiperbole).' },
             { test: /^x\s*(<=|>=|≤|≥|<|>)\s*/i, head: 'x < c', sig: 'x < <b>c</b> | x >= <b>c</b>', desc: 'pionowa prosta lub półpłaszczyzna z cieniowaniem.' },
             { test: /^(kamera|widok|fov|pole|stozek|sto[zż]ek)/, head: 'kamera', sig: 'kamera=<b>x;y[;z]</b> ,, kąt=<b>H[;V]</b> ,, zasięg=<b>Z</b> ,, [cel=x;y;z | azymut=A[;V] | kierunek=A[;V] | krawędźL=x;y | krawędźP=x;y] ,, [pochył=P] ,, [na=D1;D2]', desc: 'pole widzenia. z = wysokość, V = pionowy FOV. Skrót pozycyjny: kamera=x;y;z;kąt;zasięg. Kąt z optyki: ogniskowa= + matryca=.' },
             { test: /^(siatka|grid)/, head: 'siatka', sig: 'siatka=<b>WxH</b> ,, co=<b>dx x dy</b> ,, [ox= ,, oy= ,, opis=]', desc: 'siatka punktów w polu W×H (dx, dy = odstępy).' },
@@ -13033,17 +13179,88 @@
                 var shouldBreak = _NUMERIC.graphShouldBreakSegment;
                 (scene.functions || []).forEach(function(item) {
                     if (graphHiddenSeries[item.si]) return;
-                    var fn, rawFn = null, domain = null, ineq = null, dashed = false;
+                    var comp = null;
                     try {
                         if (GE && item.spec && typeof GE.compileFunctionSpec === 'function') {
-                            var comp = GE.compileFunctionSpec(item.spec, paramValues);
-                            fn = comp.fn; rawFn = comp.rawFn; domain = comp.domain; ineq = comp.ineq; dashed = comp.dashed;
+                            comp = GE.compileFunctionSpec(item.spec, paramValues);
                         } else {
-                            fn = compileGraphExpression(item.cmd);
-                            rawFn = fn;
+                            var cf = compileGraphExpression(item.cmd);
+                            comp = { kind: 'fn', fn: cf, rawFn: cf, domain: null, ineq: null, dashed: false };
                         }
                     } catch (e) { return; }
-                    _graphLastCompiled.push({ si: item.si, cmd: item.cmd, color: item.color, spec: item.spec || null, domain: domain, fn: fn, rawFn: rawFn || fn, ineq: ineq, dashed: dashed, paramValues: paramValues });
+                    if (!comp) return;
+
+                    if (comp.kind === 'parametric' || comp.kind === 'polar') {
+                        var polylines = GE.sampleParametricCurve(comp.fnX, comp.fnY, comp.tMin, comp.tMax, bounds);
+                        _graphLastCompiled.push({ kind: comp.kind, si: item.si, cmd: item.cmd, color: item.color, spec: item.spec || null, domain: comp.domain, fnX: comp.fnX, fnY: comp.fnY, tMin: comp.tMin, tMax: comp.tMax, polylines: polylines, paramValues: paramValues });
+                        ctx.save();
+                        ctx.strokeStyle = item.color; ctx.lineWidth = 3;
+                        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                        ctx.beginPath();
+                        polylines.forEach(function(sg) {
+                            if (!sg.length) return;
+                            var p0 = graphToScreen(sg[0].x, sg[0].y, bounds, w, h, pad);
+                            ctx.moveTo(p0.x, p0.y);
+                            for (var pi1 = 1; pi1 < sg.length; pi1++) {
+                                var p1 = graphToScreen(sg[pi1].x, sg[pi1].y, bounds, w, h, pad);
+                                ctx.lineTo(p1.x, p1.y);
+                            }
+                        });
+                        ctx.stroke();
+                        ctx.restore();
+                        return;
+                    }
+
+                    if (comp.kind === 'implicit') {
+                        var imp = GE.sampleImplicitCurve(comp.fnXY, bounds, {
+                            ineq: comp.ineq,
+                            nx: _graphParamRaf ? 68 : 88,
+                            ny: _graphParamRaf ? 48 : 60,
+                        });
+                        _graphLastCompiled.push({ kind: 'implicit', si: item.si, cmd: item.cmd, color: item.color, spec: item.spec || null, domain: comp.domain, fnXY: comp.fnXY, ineq: comp.ineq, dashed: comp.dashed, implicitGeom: imp, segments: imp.segments, paramValues: paramValues });
+                        if (comp.ineq && (imp.rects.length || imp.polys.length)) {
+                            ctx.save();
+                            ctx.globalAlpha = 0.16;
+                            ctx.fillStyle = item.color;
+                            imp.rects.forEach(function(rc) {
+                                var p1 = graphToScreen(rc[0], rc[3], bounds, w, h, pad);
+                                var p2 = graphToScreen(rc[2], rc[1], bounds, w, h, pad);
+                                ctx.fillRect(p1.x, p1.y, Math.max(0, p2.x - p1.x), Math.max(0, p2.y - p1.y));
+                            });
+                            ctx.beginPath();
+                            imp.polys.forEach(function(poly) {
+                                if (poly.length < 3) return;
+                                var q0 = graphToScreen(poly[0][0], poly[0][1], bounds, w, h, pad);
+                                ctx.moveTo(q0.x, q0.y);
+                                for (var qi2 = 1; qi2 < poly.length; qi2++) {
+                                    var qk = graphToScreen(poly[qi2][0], poly[qi2][1], bounds, w, h, pad);
+                                    ctx.lineTo(qk.x, qk.y);
+                                }
+                                ctx.closePath();
+                            });
+                            ctx.fill();
+                            ctx.restore();
+                        }
+                        if (imp.segments.length) {
+                            ctx.save();
+                            ctx.strokeStyle = item.color; ctx.lineWidth = 3;
+                            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                            if (comp.dashed) ctx.setLineDash([7, 5]);
+                            ctx.beginPath();
+                            imp.segments.forEach(function(sg) {
+                                var s1 = graphToScreen(sg[0], sg[1], bounds, w, h, pad);
+                                var s2 = graphToScreen(sg[2], sg[3], bounds, w, h, pad);
+                                ctx.moveTo(s1.x, s1.y);
+                                ctx.lineTo(s2.x, s2.y);
+                            });
+                            ctx.stroke();
+                            ctx.restore();
+                        }
+                        return;
+                    }
+
+                    var fn = comp.fn, rawFn = comp.rawFn, domain = comp.domain, ineq = comp.ineq, dashed = comp.dashed;
+                    _graphLastCompiled.push({ kind: 'fn', si: item.si, cmd: item.cmd, color: item.color, spec: item.spec || null, domain: domain, fn: fn, rawFn: rawFn || fn, ineq: ineq, dashed: dashed, paramValues: paramValues });
 
                     var samples = Math.min(2400, Math.max(320, plotW));
                     var segs = [], curSeg = [];
@@ -13159,11 +13376,20 @@
                             _graphTrace = null;
                         }
                     } else if (_graphTrace.pinned && !_graphTrace.special) {
-                        try {
-                            var ny = trSer.fn(_graphTrace.x);
-                            if (isFinite(ny)) _graphTrace.y = ny;
+                        if (typeof trSer.fn === 'function') {
+                            try {
+                                var ny = trSer.fn(_graphTrace.x);
+                                if (isFinite(ny)) _graphTrace.y = ny;
+                                else _graphTrace = null;
+                            } catch (_) { _graphTrace = null; }
+                        } else if (GE && typeof GE.probeGraphAt === 'function') {
+                            var prevP = graphToScreen(_graphTrace.x, _graphTrace.y, bounds, w, h, pad);
+                            var reHit = GE.probeGraphAt(prevP.x, prevP.y, [trSer], [], bounds, w, h, pad, 64);
+                            if (reHit) { _graphTrace.x = reHit.x; _graphTrace.y = reHit.y; }
                             else _graphTrace = null;
-                        } catch (_) { _graphTrace = null; }
+                        } else {
+                            _graphTrace = null;
+                        }
                     }
                     if (_graphTrace) {
                         var trP = graphToScreen(_graphTrace.x, _graphTrace.y, bounds, w, h, pad);
@@ -13322,8 +13548,11 @@
                         return;
                     }
 
-                    // 4. Funkcja matematyczna (z ewent. nierównością, dziedziną i parametrami)
+                    // 4. Funkcja matematyczna lub krzywa 2D (uwikłana, parametryczna, biegunowa)
                     hasFunction = true;
+                    if (item.spec && (item.spec.kind === 'implicit' || item.spec.kind === 'parametric' || item.spec.kind === 'polar')) {
+                        hasProportional = true;
+                    }
                     fnCommands.push({ cmd: s, spec: item.spec || null, color: color, si: si });
                 });
 
@@ -13351,8 +13580,17 @@
                 var divisionsToRender = allGeos.filter(function(item) { return item.geo.type === 'division'; });
 
                 fnCommands.forEach(function(item) {
-                    var prefix = item.spec && item.spec.ineq ? ('y ' + item.spec.ineq + ' ') : 'f(x) = ';
-                    resultLines.push(prefix + (item.spec ? item.spec.expr : stripFunctionPrefix(item.cmd)));
+                    var sp = item.spec;
+                    if (sp && sp.kind === 'parametric') {
+                        resultLines.push('Krzywa parametryczna: ' + sp.expr + (sp.domainExpr ? ' (' + sp.domainExpr + ')' : ' (t ∈ [0; 2π])'));
+                    } else if (sp && sp.kind === 'polar') {
+                        resultLines.push('Krzywa biegunowa: r(θ) = ' + sp.rRaw + (sp.domainExpr ? ' (' + sp.domainExpr + ')' : ' (θ ∈ [0; 2π])'));
+                    } else if (sp && sp.kind === 'implicit') {
+                        resultLines.push((sp.ineq ? 'Nierówność uwikłana: ' : 'Krzywa uwikłana: ') + sp.raw);
+                    } else {
+                        var prefix = sp && sp.ineq ? ('y ' + sp.ineq + ' ') : 'f(x) = ';
+                        resultLines.push(prefix + (sp ? sp.expr : stripFunctionPrefix(item.cmd)));
+                    }
                 });
 
                 // Zaktualizuj bieżące współrzędne dla komend z parametrami np. x = a
@@ -13394,12 +13632,12 @@
                 setCommandError(err.message || 'Nieprawidłowa komenda.');
                 graphResult.textContent = 'Przykłady poprawnego zapisu:\n' +
                     '  f(x)=sin(x)\n' +
+                    '  x^2 + y^2 = 25\n' +
+                    '  (2*cos(t); sin(t))\n' +
+                    '  r = 1 + cos(θ)\n' +
                     '  a*sin(b*x + c)\n' +
                     '  y <= x^2 - 1\n' +
-                    '  sin(x) {0 <= x <= 2*pi}\n' +
                     '  prostokąt=400x300\n' +
-                    '  siatka=400x300 ,, co=100x100\n' +
-                    '  punkt=150;200 ,, opis=A\n' +
                     '  x=120/4 ,, m=10/10 ,, @edges';
             }
         }

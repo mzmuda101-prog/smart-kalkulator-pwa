@@ -117,6 +117,8 @@ gold('spotkanie bez działania nadal puste', 'spotkanie o 15 z Anią', 0, null, 
 // Audyt #61: przeliczenie „… w zł” liczy całe wyrażenie (wcześniej samo 80 EUR) — także ze zmienną i w nawiasie
 gold('konwersja waluty liczy całe wyrażenie', 'Jedzenie: 80 EUR * 6 w zł', 0, 2064);
 gold('konwersja waluty ze zmienną', 'osoby: 6\nJedzenie: (80 EUR * osoby) w zł', 1, 2064);
+gold('etykieta bez dwukropka + konwersja na zł', 'Pamiątki 40 eur na zł', 0, 172);
+gold('zdanie z przyimkiem w + nieliczona nazwa nie zgaduje konwersji', 'spotkanie o 15 w biurze', 0, null, { empty: true });
 {
   const row = np('Jedzenie: 80 EUR * 6 w zł')[0];
   check('GOLDEN', !!(row && row.unit === 'zł'), { tag: 'konwersja „w zł” w Notatniku zostaje w zł', got: row && { value: row.value, unit: row.unit } });

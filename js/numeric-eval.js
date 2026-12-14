@@ -105,18 +105,26 @@
     var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
         'ceil', 'abs', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
         .sort(function (a, b) { return b.length - a.length; }); // [EN] najdłuższe najpierw: „sinh” przed „sin”
-    function insertImplicitMultiplication(expr) {
-        // [EN] nazwy funkcji chowamy przed regułą — inaczej „max(” = „ma·x·(”, „exp(” = „e·xp(”
+    function insertImplicitMultiplication(expr, vars) {
+        // [EN] nazwy funkcji (i dłuższe zmienne typu „theta”, „pi”) chowamy przed regułą — inaczej „max(” = „ma·x·(”
+        var varList = (Array.isArray(vars) && vars.length) ? vars : ['x'];
+        var singleVars = varList.filter(function (v) { return v.length === 1; });
+        var multiVars = varList.filter(function (v) { return v.length > 1; });
         var saved = [];
+        function saveTok(tok) {
+            saved.push(tok);
+            return '\uE000' + String.fromCharCode(65 + saved.length - 1) + '\uE001';
+        }
         // sin^2(x), sin^(a)(x): potęga przy nazwie zostaje z nazwą — inaczej „2(” dostałoby „*”
-        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^(?:\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), function (f) {
-            saved.push(f); return '\uE000' + String.fromCharCode(65 + saved.length - 1) + '\uE001';
-        });
-        var next = '(?=x|pi|e|\uE000|\\()';
-        expr = expr.replace(new RegExp('(\\d|\\)|x|pi|e|\uE001)' + next, 'g'), function (m) {
+        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^(?:\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), saveTok);
+        var multiAtoms = ['pi'].concat(multiVars).sort(function (a, b) { return b.length - a.length; });
+        expr = expr.replace(new RegExp('(?:' + multiAtoms.join('|') + ')(?![a-z])', 'g'), saveTok);
+        var atomChars = ['e'].concat(singleVars).join('|');
+        var next = '(?=' + atomChars + '|\uE000|\\()';
+        expr = expr.replace(new RegExp('(\\d|\\)|' + atomChars + '|\uE001)' + next, 'g'), function (m) {
             return m === '\uE001' ? m : m + '*';
         });
-        expr = expr.replace(/(\))(?=(\d|x|pi|e|\uE000))/g, '$1*');
+        expr = expr.replace(new RegExp('(\\))(?=(\\d|' + atomChars + '|\uE000))', 'g'), '$1*');
         return expr.replace(/\uE000([\s\S])\uE001/g, function (_, c) { return saved[c.charCodeAt(0) - 65]; });
     }
 
@@ -142,21 +150,24 @@
         }
         return out;
     }
-    /** @param {string} raw @param {{ degrees?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
+    /** @param {string} raw @param {{ degrees?: boolean, vars?: string[], rawExpr?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
     function compileGraphExpression(raw, opts) {
         var degrees = !!(opts && opts.degrees);
-        var expr = schoolSymbols(stripFunctionPrefix(raw).toLowerCase());
-        expr = expr.replace(/π/g, 'pi').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
+        var varList = (opts && Array.isArray(opts.vars) && opts.vars.length) ? opts.vars : ['x'];
+        var varMap = {};
+        varList.forEach(function (v) { varMap[v] = true; });
+        var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
+        var expr = schoolSymbols(baseStr.toLowerCase());
+        expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
         // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), |x|, mod — przed mnożeniem domyślnym
         expr = expr.replace(/log_?(\d+(?:\.\d+)?)\(/g, 'logb($1;').replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
         // shortcut: |x| od lewej, bez zagnieżdżania („||a|−|b||” nie zadziała) — wtedy abs(…)
         while (/\|[^|]+\|/.test(expr)) expr = expr.replace(/\|([^|]+)\|/, 'abs($1)');
-        expr = insertImplicitMultiplication(expr);
+        expr = insertImplicitMultiplication(expr, varList);
 
         var allowedNames = {
-            x: true,
             pi: true,
             e: true,
             sqrt: true,
@@ -170,6 +181,7 @@
             odchylenie: true, wariancja: true,
             sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true, mediana: true, median: true,
         };
+        varList.forEach(function (v) { allowedNames[v] = true; });
         FNS.list.forEach(function (F) { allowedNames[F.id] = true; });
 
         var names = expr.match(/[a-z]+/g) || [];
@@ -180,7 +192,7 @@
         }
 
         if (!/^[0-9a-z+\-*/^().;!#]+$/.test(expr)) {
-            throw new Error('Użyj tylko liczb, x, nawiasów, operatorów i prostych funkcji.');
+            throw new Error('Użyj tylko liczb, zmiennych (' + varList.join(', ') + '), nawiasów, operatorów i prostych funkcji.');
         }
 
         var tokens = tokenizeExpression(expr);
@@ -290,9 +302,9 @@
             }
             if (token.type === 'name') {
                 consume();
-                if (token.value === 'x') {
+                if (Object.prototype.hasOwnProperty.call(varMap, token.value)) {
                     radHint++;
-                    return currentX;
+                    return currentVars[token.value];
                 }
                 if (token.value === 'pi') {
                     radHint++;
@@ -380,7 +392,8 @@
             }
         }
 
-        var currentX = 0;
+        var currentVars = {};
+        varList.forEach(function (v) { currentVars[v] = 0; });
         // [EN] całe wyrażenie to jedno arcsin/arccos/arctg/arcctg (może z minusem) — wynik jest kątem
         //      shortcut: „2·arcsin(1/2)” czy „arcsin(1/2) + 10” zostają gołą liczbą; jednostki kąta przez QALG, gdy ktoś poprosi
         var t0 = tokens[0] && tokens[0].type === 'operator' && tokens[0].value === '-' ? 1 : 0;
@@ -395,9 +408,17 @@
             return false;
         }
 
-        /** @type {((x: number) => number) & { angleDeg?: boolean }} */
-        var run = function (x) {
-            currentX = x;
+        /** @type {((a: any, b?: number) => number) & { angleDeg?: boolean }} */
+        var run = function (a, b) {
+            if (a && typeof a === 'object') {
+                for (var vi = 0; vi < varList.length; vi++) {
+                    var k = varList[vi];
+                    currentVars[k] = Number(a[k] || 0);
+                }
+            } else {
+                currentVars[varList[0]] = a;
+                if (varList.length > 1) currentVars[varList[1]] = b;
+            }
             pos = 0;
             radHint = 0;
             var result = parseExpression();

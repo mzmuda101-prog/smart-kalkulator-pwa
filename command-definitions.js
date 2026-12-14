@@ -559,7 +559,16 @@
                     { syntax: 'y < …  /  y <= …  /  y > …  /  y >= …', command: 'y <= x^2 - 1', yields: 'nierówność z cieniowaniem obszaru', description: 'linia przerywana dla < i >, ciągła dla <= i >= (też f(x) <= …, znaki ≤ i ≥).' },
                     { syntax: 'x = c  /  x < c  /  x >= c', command: 'x >= 2', yields: 'pionowa prosta lub półpłaszczyzna', description: 'rysuje pionową granicę i cieniuje obszar po lewej albo po prawej.' },
                     { syntax: '{a <= x <= b}  /  dla  /  gdy', command: 'sin(x) {0 <= x <= 2*pi}', yields: 'wykres na wybranym przedziale x', description: 'działa też zapis „x^2 dla -2 < x <= 3” i jednostronny „{x >= 0}”. Pełne kółko = kraniec włączony, puste = otwarty.' },
-                    { syntax: 'suwaki parametrów (a, b, c)', command: 'a*sin(b*x + c)', yields: 'suwaki pod wykresem + animacja ▶/❚❚', description: 'wolne pojedyncze litery (poza x, e oraz nazwami z Moje Stałe) dostają suwak. Kliknij wartość „a = 1”, aby wpisać dokładną liczbę (np. pi/2), a przycisk ▶ uruchamia animację.' },
+                    { syntax: 'suwaki parametrów (a, b, c)', command: 'a*sin(b*x + c)', yields: 'suwaki pod wykresem + animacja ▶/❚❚', description: 'wolne pojedyncze litery (poza x, y, t, θ, e oraz nazwami z Moje Stałe) dostają suwak. Kliknij wartość „a = 1”, aby wpisać dokładną liczbę (np. pi/2), a przycisk ▶ uruchamia animację.' },
+                ],
+            },
+            {
+                title: 'Krzywe uwikłane, parametryczne i biegunowe', group: 'Wykresy 2D', keywords: 'uwikłana, okrąg, elipsa, krzywa, parametryczna, biegunowa, polar, theta, θ, t, kardioida, nierówność',
+                items: [
+                    { syntax: 'F(x, y) = 0  /  x^2 + y^2 = R^2', command: 'x^2 + y^2 = 25', yields: 'krzywa uwikłana w równej skali 1:1', description: 'dowolne równanie z x i y (np. okrąg, elipsa x^2/9 + y^2/4 = 1, hiperbola x*y = 4, sinus x = cos y).' },
+                    { syntax: 'F(x, y) <= 0  /  x^2 + y^2 < R^2', command: 'x^2/9 + y^2/4 <= 1', yields: 'nierówność uwikłana z wypełnieniem', description: 'dla < i > rysuje linię przerywaną; działa też z suwakami (np. x^2 + y^2 = r^2).' },
+                    { syntax: '(x(t); y(t))  /  x(t)=…; y(t)=…', command: '(2*cos(t); sin(t))', yields: 'krzywa parametryczna (domyślnie t ∈ [0; 2π])', description: 'opcjonalny przedział parametru t w {0 <= t <= 4*pi} albo „dla -pi <= t <= pi”.' },
+                    { syntax: 'r = f(θ)  /  r(theta) = …', command: 'r = 1 + cos(θ)', yields: 'wykres biegunowy (domyślnie θ ∈ [0; 2π])', description: 'obsługuje θ oraz theta (np. spirala r = theta/3 {0 <= theta <= 6*pi}, róża r = 3*sin(3*θ)).' },
                 ],
             },
             {
@@ -619,7 +628,7 @@
                 items: [
                     { prose: '<strong>Widok i siatka:</strong> przeciągnij palcem lub myszą, aby przesuwać wykres (na telefonie gest zaczęty przy samej krawędzi przewija stronę); szczypnięcie lub kółko myszy przybliża. Ikona <strong>↺</strong> za 1. kliknięciem wraca do dopasowanego widoku, a za 2. resetuje wykres do <code>[−10; 10]</code>. Przycisk <strong>π</strong> włącza podziałkę osi X co <code>π/2</code> (ręczny krok z „Zakres widoku osi x/y” ma pierwszeństwo), <strong>▦</strong> chowa siatkę, a <strong>⛶</strong> otwiera pełny ekran.' },
                     { prose: '<strong>Legenda, etykiety i pole wpisu:</strong> przy kilku seriach kliknij kolorowy chip w legendzie, aby ukryć lub pokazać wybraną serię. Na figurach geometrii kliknij w etykietę punktu, aby przypiąć ją przerywaną linią. Uchwyt w prawym dolnym rogu pola komendy zmienia wysokość okna (dwuklik przywraca domyślną).' },
-                    { prose: '<strong>Eksport (⬇):</strong> zapisuje obraz <strong>PNG</strong>, kopiuje do schowka lub udostępnia. Dla wykresów funkcji i prostych dostępny jest też czysty zapis wektorowy <strong>SVG</strong> (dla figur 2D i belek 1D służy PNG).' },
+                    { prose: '<strong>Eksport (⬇):</strong> zapisuje obraz <strong>PNG</strong>, kopiuje do schowka lub udostępnia. Dla wykresów funkcji, krzywych uwikłanych/parametrycznych/biegunowych i prostych dostępny jest też czysty zapis wektorowy <strong>SVG</strong> (dla figur 2D i belek 1D służy PNG).' },
                     { syntax: 'nazwa_stałej  /  f(x)=nazwa_wzoru', description: 'Jeśli zapiszesz własną stałą lub funkcję w zakładce „Moje Stałe” (np. a=10 albo wzor=2x+1), jej nazwa działa również tutaj — wpisz samą nazwę albo f(x)=nazwa.' },
                 ],
             },

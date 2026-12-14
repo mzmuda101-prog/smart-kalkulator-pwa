@@ -340,7 +340,9 @@
                 return { expr: parts.join(' * '), kind: 'iloczyn' };
             }
             if (qs.length === 1 && _npIsRealUnit(qs[0].unit)) {
-                return { expr: qs[0].num.replace(',', '.') + ' ' + qs[0].unit, kind: 'kwota' };
+                var u0 = qs[0].unit;
+                if ((u0 === 'w' || u0 === 'a') && new RegExp('\\b' + u0 + '\\s+\\p{L}', 'u').test(t)) return null;
+                return { expr: qs[0].num.replace(',', '.') + ' ' + u0, kind: 'kwota' };
             }
             return null;
         }
@@ -348,11 +350,18 @@
         // Tylko gdy po słowach stoi prawdziwe działanie (operator między liczbami), żeby
         // „spotkanie o 15 z Anią” dalej nic nie dawało.
         var _NP_LEAD_LABEL_RE = /^([\p{L}][\p{L}.,\-]*(?:\s+[\p{L}][\p{L}.,\-]*)*)\s+([\d(−-].*)$/u;
+        function _npHasRealConversionSuffix(s) {
+            var m = /\d(?:\s*[\p{L}$€£°%][\p{L}.²³\/°%]*)?\s+(?:na|w|do|to|in)\s+([\p{L}$€£°%][\p{L}.²³\/°%]*)\s*$/iu.exec(String(s || '').trim());
+            if (!m) return false;
+            var u = m[1].replace(/[.,]+$/, '');
+            return !!(u && (_npIsRealUnit(u) || _npIsRealUnit(u.split('/')[0])));
+        }
         function _npLabelMathCandidate(s) {
             var m = String(s).trim().match(_NP_LEAD_LABEL_RE);
             if (!m) return null;
             var rest = m[2].trim();
-            if (!/\d\s*[\p{L}.²³/]*\s*[+\-−*\/×÷x]\s*[\d(]/u.test(rest)) return null;
+            var hasArith = /\d\s*[\p{L}.²³/]*\s*[+\-−*\/×÷x]\s*[\d(]/u.test(rest);
+            if (!hasArith && !_npHasRealConversionSuffix(rest)) return null;
             // słowo-waluta tuż przed liczbą („eur 100 + 20”) albo jedno słowo będące jednostką zmienia sens —
             // wtedy nie zdejmujemy. Polskie przyimki w środku zdania („w” = W, „a” = A) nie blokują etykiety.
             var words = m[1].split(/\s+/);
@@ -365,15 +374,17 @@
             var bare = _npBareVarSubst(evalStr, vars, varUnits);
             if (bare) tries.push({ expr: bare.expr, kind: 'zmienne', vars: bare.vars });
             // [EN] linia z „razem” dostaje tylko podstawienie zmiennych („razem / osoby”) — bez zgadywania zdań (audyt #64)
-            // Zdanie liczymy z ORYGINAŁU, nie z podstawionych zmiennych: „paliwo po 6,50 zł za litr”
-            // przy zmiennej paliwo=100 dałoby 100 × 6,50 zł — nazwa w zdaniu to słowo, nie liczba.
-            var ph = bareOnly ? null : _npPhraseCandidate(evalStr);
-            if (ph) tries.push({ expr: ph.expr, kind: ph.kind, vars: [] });
+            // Pełna etykieta przed działaniem/konwersją („Termy 2 * 95 zł”, „Pamiątki 40 eur na zł”) ma pierwszeństwo
+            // przed gołą kwotą z _npPhraseCandidate, żeby „40 eur na zł” nie traciło ogona „na zł”.
             var lab = bareOnly ? null : _npLabelMathCandidate(evalStr);
             if (lab) {
                 var labBare = _npBareVarSubst(lab.expr, vars, varUnits);
                 tries.push({ expr: labBare ? labBare.expr : lab.expr, kind: lab.kind, vars: labBare ? labBare.vars : [], label: lab.label });
             }
+            // Zdanie liczymy z ORYGINAŁU, nie z podstawionych zmiennych: „paliwo po 6,50 zł za litr”
+            // przy zmiennej paliwo=100 dałoby 100 × 6,50 zł — nazwa w zdaniu to słowo, nie liczba.
+            var ph = bareOnly ? null : _npPhraseCandidate(evalStr);
+            if (ph) tries.push({ expr: ph.expr, kind: ph.kind, vars: [] });
             for (var i = 0; i < tries.length; i++) {
                 var r = null;
                 try { r = _npEval(tries[i].expr); } catch (e) { r = null; }

@@ -182,6 +182,62 @@ const near = (/** @type {number} */ a, /** @type {number} */ b, eps = 1e-4) =>
         { w: 900, h: 520, pad: 46, showGrid: true, piGrid: false, formatTick: (v) => String(v).replace('.', ',') }
     );
     ok('eksport SVG rysuje domknięte końce dziedziny (<circle)', svgDom.indexOf('<circle') >= 0, svgDom);
+
+    // 6. Paczka C: krzywe uwikłane, parametryczne i biegunowe
+    const impCircle = GE.parseFunctionSpec('x^2 + y^2 = 25');
+    ok('uwikłana: parsowanie x^2 + y^2 = 25', impCircle && impCircle.kind === 'implicit' && impCircle.params.length === 0, impCircle);
+    const cImp = GE.compileFunctionSpec(impCircle, {});
+    const gImp = GE.sampleImplicitCurve(cImp.fnXY, { xMin: -10, xMax: 10, yMin: -10, yMax: 10 });
+    const impRadiiOk = gImp.segments.length > 40 && gImp.segments.every((s) => Math.abs(Math.hypot(s[0], s[1]) - 5) < 0.2);
+    ok('uwikłana: Marching Squares rysuje okrąg r=5 (odcinki leżą na x^2+y^2=25)', impRadiiOk, gImp.segments.slice(0, 4));
+    const hitImp = GE.probeGraphAt(
+        GE.screenFromWorld(5.1, 0, { xMin: -10, xMax: 10, yMin: -10, yMax: 10 }, 900, 520, 46).x,
+        GE.screenFromWorld(5.1, 0, { xMin: -10, xMax: 10, yMin: -10, yMax: 10 }, 900, 520, 46).y,
+        [{ si: 0, kind: 'implicit', cmd: 'x^2 + y^2 = 25', color: '#2563eb', segments: gImp.segments }],
+        [],
+        { xMin: -10, xMax: 10, yMin: -10, yMax: 10 }, 900, 520, 46, 25
+    );
+    ok('uwikłana: trace przyciąga kursor do okręgu w (5; 0)', !!(hitImp && near(hitImp.x, 5, 0.25) && near(hitImp.y, 0, 0.25)), hitImp);
+    ok('uwikłana: findSpecialPoints nie rzuca wyjątkiem przy braku funkcji y=f(x)',
+        GE.findSpecialPoints([{ si: 0, kind: 'implicit', color: '#2563eb' }], b, 900, 520, 46).length === 0);
+
+    const impEllIneq = GE.parseFunctionSpec('x^2/9 + y^2/4 <= 1');
+    const cEll = GE.compileFunctionSpec(impEllIneq, {});
+    const gEll = GE.sampleImplicitCurve(cEll.fnXY, b, { ineq: cEll.ineq });
+    ok('nierówność uwikłana x^2/9+y^2/4<=1 generuje wypełnienie (rects/polys)', gEll.segments.length > 20 && (gEll.rects.length + gEll.polys.length) > 10, { s: gEll.segments.length, r: gEll.rects.length, p: gEll.polys.length });
+
+    const impParam = GE.parseFunctionSpec('x^2 + y^2 = r^2');
+    ok('uwikłana wykrywa wolny parametr r (bez x/y)', impParam && impParam.kind === 'implicit' && impParam.params.join(',') === 'r', impParam);
+
+    const parSpec = GE.parseFunctionSpec('(2*cos(t); sin(t))');
+    ok('parametryczna: parsowanie (2*cos(t); sin(t))', parSpec && parSpec.kind === 'parametric' && parSpec.params.length === 0, parSpec);
+    const parNamed = GE.parseFunctionSpec('x(t) = a*cos(t); y(t) = b*sin(t) {0 <= t <= pi}');
+    ok('parametryczna: zapis x(t)=..; y(t)=.. z parametrami a,b i przedziałem t', parNamed && parNamed.kind === 'parametric' && parNamed.params.join(',') === 'a,b' && near(parNamed.domain.max, Math.PI), parNamed);
+    const cPar = GE.compileFunctionSpec(parSpec, {});
+    const pPar = GE.sampleParametricCurve(cPar.fnX, cPar.fnY, cPar.tMin, cPar.tMax, b);
+    ok('parametryczna: elipsa ma (2; 0) i (-2; 0)', pPar.length === 1 && near(pPar[0][0].x, 2) && Math.min(...pPar[0].map((q) => q.x)) < -1.99, pPar[0] && pPar[0][0]);
+
+    const polSpec = GE.parseFunctionSpec('r = 1 + cos(θ)');
+    ok('biegunowa: parsowanie r = 1 + cos(θ)', polSpec && polSpec.kind === 'polar' && polSpec.params.length === 0, polSpec);
+    const polParam = GE.parseFunctionSpec('r = a + b*cos(theta) {0 <= theta <= 4*pi}');
+    ok('biegunowa: suwaki a,b i zakres {0<=theta<=4*pi}', polParam && polParam.kind === 'polar' && polParam.params.join(',') === 'a,b' && near(polParam.domain.max, 4 * Math.PI), polParam);
+    const cPol = GE.compileFunctionSpec(polSpec, {});
+    const pPol = GE.sampleParametricCurve(cPol.fnX, cPol.fnY, cPol.tMin, cPol.tMax, b);
+    ok('biegunowa: kardioida zaczyna w (2; 0)', pPol.length === 1 && near(pPol[0][0].x, 2) && near(pPol[0][0].y, 0), pPol[0] && pPol[0][0]);
+
+    const svgC = GE.renderSceneToSVG(
+        {
+            type: 'graph',
+            functions: [
+                { kind: 'implicit', si: 0, color: '#2563eb', fnXY: cEll.fnXY, ineq: cEll.ineq, implicitGeom: gEll },
+                { kind: 'polar', si: 1, color: '#16a34a', fnX: cPol.fnX, fnY: cPol.fnY, tMin: cPol.tMin, tMax: cPol.tMax, polylines: pPol },
+            ],
+            specialPoints: [],
+        },
+        b,
+        { paper: '#fff', grid: '#eee', axisText: '#666', axisStroke: '#333' }
+    );
+    ok('eksport SVG rysuje krzywe uwikłane (z wypełnieniem) i biegunowe', (svgC.match(/<path /g) || []).length >= 3, svgC.slice(0, 300));
 }
 
 console.log((fail ? '❌' : '✅') + ' graph-engine: ' + pass + ' ok' + (fail ? ', ' + fail + ' fail' : ''));

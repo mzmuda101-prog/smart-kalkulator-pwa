@@ -995,6 +995,7 @@
             if (c === '⁺' || c === '⁻') { s += '^' + hold(c === '⁺' ? '+' : '-'); i++; continue; }
             if (c === 'Δ') { s += hold('\\Delta '); i++; continue; }
             if (c === 'φ') { s += hold('\\varphi '); i++; continue; }
+            if (c === 'θ') { s += hold('\\theta '); i++; continue; }
             if (c === '′') { s += '^' + hold('\\prime'); i++; continue; }
             s += c; i++;
         }

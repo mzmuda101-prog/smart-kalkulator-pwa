@@ -183,3 +183,32 @@ test('poprawki Komendy: y=1/2, |x|, błędy bez zawieszeń, blokada zoom/SVG na 
   await page.locator('#graphExportBtn').click();
   await expect(page.locator('.graph-export-menu button', { hasText: /Pobierz SVG/ })).toBeDisabled();
 });
+
+test('Paczka C: uwikłane, parametryczne, biegunowe, eksport SVG oraz podgląd 2D w Komendzie', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'pełne sprawdzenie krzywych 2D Paczki C');
+  await openKomenda(page);
+
+  await runCmd(page, 'x^2 + y^2 = 25');
+  await expect(page.locator('#graphCommandError')).toHaveText('');
+  await expect(page.locator('#graphCmdModeBadge')).toContainText('krzywa uwikłana');
+  await expect(page.locator('#graphCmdPreview')).toBeVisible();
+  await expect(page.locator('#graphCmdPreview .ML__mathit').first()).toBeVisible();
+
+  await page.locator('#graphExportBtn').click();
+  await expect(page.locator('.graph-export-menu button', { hasText: /Pobierz SVG/ })).toBeEnabled();
+  await page.keyboard.press('Escape');
+
+  await runCmd(page, '(2*cos(t); sin(t))');
+  await expect(page.locator('#graphCmdModeBadge')).toContainText('krzywa parametryczna');
+  await expect(page.locator('#graphResult')).toContainText('parametryczna');
+  await expect(page.locator('#graphCmdPreview')).toBeVisible();
+
+  await runCmd(page, 'r = 1 + cos(θ)');
+  await expect(page.locator('#graphCmdModeBadge')).toContainText('wykres biegunowy');
+  await expect(page.locator('#graphResult')).toContainText('biegunowa');
+  await expect(page.locator('#graphCmdPreview')).toBeVisible();
+
+  // Belka 1D chowa podgląd 2D
+  await runCmd(page, 'x=120/4 ,, @edges');
+  await expect(page.locator('#graphCmdPreview')).toBeHidden();
+});
