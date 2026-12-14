@@ -18883,6 +18883,7 @@
             }, { passive: false });
 
             graphContainer.addEventListener('touchend', function(e) {
+                if (e.target && e.target.closest && e.target.closest('.fs-exit-btn')) return;
                 _cancelGraphTraceTimer();
                 if (e.touches.length === 0) {
                     if (gTraceMode) {

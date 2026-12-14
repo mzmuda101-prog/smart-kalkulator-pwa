@@ -3244,6 +3244,8 @@
         #graphContainer:fullscreen {
             position: fixed !important;
             inset: 0 !important;
+            margin: 0 !important;
+            border: none !important;
             z-index: 999 !important;
             border-radius: 0 !important;
             background: var(--card-bg) !important;
@@ -3519,7 +3521,8 @@
             justify-content: center;
         }
         #canvasContainer.fs-mode .fs-exit-btn { display: flex !important; }
-        #graphContainer.fs-mode .fs-exit-btn { display: flex !important; }
+        #graphContainer.fs-mode .fs-exit-btn,
+        #graphContainer:fullscreen .fs-exit-btn { display: flex !important; }
 
         /* ============================================================
            [EN] Constants Module
@@ -5207,6 +5210,8 @@
         #canvasContainer.fs-mode {
             position: fixed !important;
             inset: 0 !important;          /* top:0; right:0; bottom:0; left:0 */
+            margin: 0 !important;
+            border: none !important;
             z-index: 999 !important;
             border-radius: 0 !important;
             background: var(--bg-primary, #0f172a) !important;
@@ -5559,7 +5564,7 @@
             .input-triple { gap: 10px; }
             .tab-btn { font-size: 0.875rem; padding: 12px 10px; }
             .mode-btn { font-size: 0.8125rem; }
-            .zoom-btn {
+            .zoom-btn:not(.fs-exit-btn) {
                 width: 36px;
                 height: 36px;
                 font-size: 1.2rem;
@@ -7429,14 +7434,14 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 @media (pointer: coarse) {
     .history-item-btn, .history-close-btn, .np-head-btn, .settings-close,
     .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .install-btn,
-    .orientation-btn, .header-grip, .zoom-btn, .calc-hint-chip,
+    .orientation-btn, .header-grip, .zoom-btn:not(.fs-exit-btn), .calc-hint-chip,
     .cmd-resize-grip, .steps-link, .steps-q { position: relative; }
     .history-item-btn::after { content: ""; position: absolute; inset: -6px -4px; }
     .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
     .settings-close::after, .update-banner-close::after, .history-close-btn::after,
     .toast-action::after, .fs-exit-btn::after { content: ""; position: absolute; inset: -6px; }
     .settings-btn::after, .install-btn::after, .orientation-btn::after { content: ""; position: absolute; inset: -2px; }
-    .zoom-btn::after { content: ""; position: absolute; inset: -3px -2px; }
+    .zoom-btn:not(.fs-exit-btn)::after { content: ""; position: absolute; inset: -3px -2px; }
     .cmd-resize-grip::before { content: ""; position: absolute; inset: -7px; }
     .steps-link::after, .steps-q::after { content: ""; position: absolute; inset: -4px -2px; }
     .header-grip::after { content: ""; position: absolute; inset: -15px -8px; }

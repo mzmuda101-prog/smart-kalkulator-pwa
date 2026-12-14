@@ -150,6 +150,33 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
   await expect(page.locator('#graphSliders')).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+
+  // Pełny ekran na telefonie: #graphContainer od y=0, a przycisk ✕ na pozycji absolute w prawym górnym rogu
+  await page.locator('#graphFsBtn').tap();
+  const fsExitInfo = await page.evaluate(() => {
+    const gc = document.getElementById('graphContainer');
+    const btn = document.getElementById('graphFsExitBtn');
+    const gr = gc.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    const cs = getComputedStyle(btn);
+    const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+    return {
+      pos: cs.position,
+      w: br.width,
+      h: br.height,
+      gcTop: gr.top,
+      inView: br.right <= gr.right && br.bottom <= gr.bottom && br.top >= gr.top,
+      hitOk: !!(hit && hit.closest('#graphFsExitBtn')),
+    };
+  });
+  expect(fsExitInfo.pos).toBe('absolute');
+  expect(fsExitInfo.w).toBeGreaterThanOrEqual(44);
+  expect(fsExitInfo.h).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(fsExitInfo.gcTop)).toBeLessThanOrEqual(2);
+  expect(fsExitInfo.inView).toBe(true);
+  expect(fsExitInfo.hitOk).toBe(true);
+  await page.locator('#graphFsExitBtn').tap();
+  await expect(page.locator('#graphContainer')).not.toHaveClass(/fs-mode/);
 });
 
 test('poprawki Komendy: y=1/2, |x|, błędy bez zawieszeń, blokada zoom/SVG na belce i otwarte pole na mobile', async ({ page }, info) => {
