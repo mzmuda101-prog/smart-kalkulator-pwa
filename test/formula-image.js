@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel, stripLeftLabel, stripLeadingNumLabel } = require(path.join(root, 'js', 'formula-image.js'));
+const { isWasmReady, releaseWasm, blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel, stripLeftLabel, stripLeadingNumLabel, inkBox } = require(path.join(root, 'js', 'formula-image.js'));
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -585,6 +585,20 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const s2 = stripLeadingNumLabel(twoDig, 2);
         ok('stripLeadingNumLabel: dwucyfrowe „12.” → wybiela', !!s2 && px(s2, 15, 25) === 255 && px(s2, 52, 43) === 255 && px(s2, 80, 25) === 0);
     }
+}
+
+// silnik Rust/WASM: synchroniczny start w Node, zwalnianie buforów i regresja skrawka przy krawędzi (v1.07.84)
+{
+    ok('WASM załadowany synchronicznie przy require()', isWasmReady());
+    const sliver = blank(200, 100);
+    rect(sliver, 50, 1, 70, 7);
+    rect(sliver, 20, 35, 160, 45);
+    const rsl = lineCandidates(sliver);
+    ok('lineCandidates(skrawek przy krawędzi): wybiela skrawek i zostawia 1 obraz',
+        rsl.length === 1 && inkBox(rsl[0]).y === 35, inkBox(rsl[0]));
+    releaseWasm();
+    const afterRel = inkBox(sliver);
+    ok('releaseWasm: ponowne wywołanie WASM działa poprawnie', !!afterRel && afterRel.y === 1 && afterRel.h === 79, afterRel);
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);

@@ -19,8 +19,7 @@ const baseEnv = {
 };
 const wasmEnv = {
     ...baseEnv,
-    // WASM SIMD128 (Safari 16.4+, Chrome 91+, Firefox 89+); na starszych przeglądarkach
-    // js/formula-image.js automatycznie robi cichy fallback na czysty JS.
+    // WASM SIMD128 (Safari 16.4+, Chrome 91+, Firefox 89+) — wymagane również przez onnxruntime-web skanera.
     RUSTFLAGS: '-C target-feature=+simd128',
 };
 

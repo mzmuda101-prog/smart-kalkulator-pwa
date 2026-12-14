@@ -864,6 +864,21 @@ test.describe('odporność skanera', () => {
     for (const u of loaded) expect(new URL(u).search).toBe('');
   });
 
+  test('błąd wczytania formula-image.wasm: toast; ponowne kliknięcie wczytuje WASM i otwiera skaner', async ({ page }) => {
+    await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.loadScanner);
+    await page.route('**/js/wasm/formula-image.wasm*', (r) => r.abort());
+    const icon = page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' });
+    await icon.click();
+    await expect(page.locator('#toast')).toContainText('Nie udało się wczytać skanera. Sprawdź połączenie.');
+    await expect(page.locator('dialog.scanner-dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => !!window.MATM0_FIMG && !window.MATM0_FIMG.isWasmReady())).toBe(true);
+    await page.unroute('**/js/wasm/formula-image.wasm*');
+    await icon.click();
+    await expect(page.locator('dialog.scanner-dialog')).toBeVisible();
+    expect(await page.evaluate(() => window.MATM0_FIMG.isWasmReady())).toBe(true);
+  });
+
   test('worker znika po zamknięciu skanera; ponowne otwarcie w czasie go trzyma; odczyt po zamknięciu startuje od nowa', async ({ page }) => {
     test.setTimeout(180_000);
     const { icon, dlg } = await openScanner(page);

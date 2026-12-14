@@ -39,11 +39,12 @@ async function init(/** @type {ArrayBuffer[]} */ parts, /** @type {boolean} */ s
     await Promise.all([import('./formula-image.js'), import('./latex-to-expr.js')]);
     const wasmUrl = new URL('./wasm/formula-image.wasm', import.meta.url).href;
     const base = new URL('../models/formulanet-s/', import.meta.url).href;
-    const [manifest, vocab] = await Promise.all([
+    const [manifest, vocab, wasmOk] = await Promise.all([
         fetch(base + 'manifest.json').then(r => r.json()),
         fetch(base + 'vocab.json').then(r => r.json()),
         /** @type {any} */ (globalThis).MATM0_FIMG.initWasm(wasmUrl),
     ]);
+    if (!wasmOk) throw new Error('Silnik obrazu (formula-image.wasm) nie uruchomił się.');
     ort.env.logLevel = 'error';
     // Na iPhone/iPad (Safari/WebKit) numThreads > 1 włącza pthreads + SharedArrayBuffer + zagnieżdżone sub-workery,
     // co mocno podnosi zużycie RAM i potrafi losowo ubić workera; 1 wątek nadal korzysta z WASM SIMD128 i jest stabilny.

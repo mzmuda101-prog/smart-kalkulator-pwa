@@ -150,6 +150,7 @@ test.describe('aparat na żywo', () => {
     await page.evaluate((f) => MATM0_SCANNER._setFrame(...f), FRAME_ON_FORMULA);
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    await page.locator('dialog.model-dialog', { hasText: 'Dokładniejszy odczyt zdjęć' }).getByRole('button', { name: 'Pobierz' }).click({ timeout: 60_000 });
     await expect(dlg).toBeHidden({ timeout: 90_000 });
     await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
     expect(await live(page)).toBe(0);
@@ -248,6 +249,7 @@ test.describe('aparat na żywo', () => {
       window.__real = 0; const o = MATM0_OCR.read; MATM0_OCR.read = (...a) => { window.__real++; return o.apply(MATM0_OCR, a); };
     });
     await page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' }).click();
+    await page.locator('dialog.model-dialog', { hasText: 'Dokładniejszy odczyt zdjęć' }).getByRole('button', { name: 'Pobierz' }).click({ timeout: 60_000 });
     const card = page.locator('.scanner-caught');
     await expect(card).toBeVisible({ timeout: 120_000 });
     await expect(card).toHaveAttribute('aria-label', 'Złapany wzór: ' + FRAC_EXPR);

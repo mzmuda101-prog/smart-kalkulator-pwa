@@ -78,16 +78,14 @@ function reloadCache() {
 export async function routeAblation(ctx, list) {
     let names = list.split(',').map((s) => s.trim()).filter(Boolean);
     if (!names.length) return;
-    // gapk=X: próg przerwy między wzorami w ramce po stuknięciu (GAP_K w formula-image.js); ramka liczona w JS (Rust ma 0,6 na sztywno)
+    // gapk=X: próg przerwy między wzorami w ramce po stuknięciu (GAP_K w formula-image.js przekazywany do Rusta)
     const gk = names.find((n) => n.startsWith('gapk='));
     if (gk) {
         names = names.filter((n) => n !== gk);
         const FIMG = path.resolve(path.dirname(WORKER), 'formula-image.js');
-        let img = replaceOnce(fs.readFileSync(FIMG, 'utf8'), 'const GAP_K = 0.6;', `const GAP_K = ${Number(gk.slice(5))};`);
-        img = replaceOnce(img, 'if (wasm && useWasm && img.width > 0 && img.height > 0) {\n            wasmLoad(img);\n            if (!wasm.wasm_find_formula_at(',
-            'if (false) {\n            wasmLoad(img);\n            if (!wasm.wasm_find_formula_at(');
+        const img = replaceOnce(fs.readFileSync(FIMG, 'utf8'), 'const GAP_K = 0.6;', `const GAP_K = ${Number(gk.slice(5))};`);
         await ctx.route('**/js/formula-image.js*', async (r) => r.fulfill({ response: await r.fetch(), body: img }));
-        console.log('Ramka w JS, GAP_K = ' + gk.slice(5));
+        console.log('Ramka w Rust/WASM, GAP_K = ' + gk.slice(5));
         if (!names.length) return;
     }
     let body = ablatedWorker(names);

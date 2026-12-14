@@ -1,5 +1,5 @@
 // @ts-check
-// Benchmark wydajności js/formula-image.js (JS vs Rust/WASM).
+// Benchmark wydajności silnika obrazu Rust/WASM (js/formula-image.js).
 // Uruchom: node scripts/bench-formula-image.mjs
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -83,11 +83,8 @@ function bench(name, fn, runs = 15, warmup = 3) {
 }
 
 async function main() {
-    if (typeof F.initWasm === 'function' && process.env.NO_WASM !== '1') {
-        await F.initWasm();
-    }
-    const mode = F.isWasmReady && F.isWasmReady() ? 'RUST/WASM' : 'PURE JS';
-    console.log(`\n=== Benchmark formula-image (${mode}) ===\n`);
+    await F.initWasm();
+    console.log('\n=== Benchmark formula-image (RUST/WASM) ===\n');
 
     const photo = makeNotebookPhoto(1200, 900);
     const crop = makeTiltedCrop(800, 260);

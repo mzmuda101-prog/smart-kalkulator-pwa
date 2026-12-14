@@ -1,7 +1,8 @@
-// Silnik obróbki zdjęć wzorów matematycznych (odpowiednik js/formula-image.js w Rust).
+// Silnik obróbki zdjęć wzorów matematycznych w Rust (jedyne źródło prawdy dla operacji na pikselach;
+// js/formula-image.js jest cienkim łącznikiem WASM + drobnymi funkcjami nieobrazowymi).
 //
 // Struktura pliku (przyjazna do nauki Rusta):
-//   1. Funkcje pomocnicze zaokrągleń i arytmetyki stałoprzecinkowej (zgodne 1:1 z JS).
+//   1. Funkcje pomocnicze zaokrągleń i arytmetyki stałoprzecinkowej.
 //   2. Czysta, w 100% bezpieczna logika Rust (działa na zwykłych wycinkach `&[u8]`,
 //      można ją testować lokalnie przez `cargo test` bez przeglądarki).
 //   3. Cienka warstwa ABI dla WebAssembly (`mod wasm_abi`) na samym dole — jedyne miejsce,
@@ -1219,9 +1220,9 @@ fn comma_end(m: &[u8], w: usize, y0: usize, y1: usize, x0: usize, xl: usize, d: 
     cw >= 3.0 && ch >= 1.2 * cw
 }
 
-/// Grupy kolumn `[x0, x1)` z tuszem w wierszach `[y0, y1)` linii wysokości `lh`: rozdziela przerwa > GAP_K·lh,
-/// a po przecinku już > COMMA_K·lh (jak `colGroups` w JS).
-fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, lh: f64) -> Vec<(usize, usize)> {
+/// Grupy kolumn `[x0, x1)` z tuszem w wierszach `[y0, y1)` linii wysokości `lh`: rozdziela przerwa > gap_k·lh,
+/// a po przecinku już > COMMA_K·lh.
+fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, lh: f64, gap_k: f64) -> Vec<(usize, usize)> {
     let mut has_col = vec![0_u8; w];
     for y in y0..y1 {
         let row = &m[y * w..(y + 1) * w];
@@ -1237,7 +1238,7 @@ fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, lh: f64) -> Vec<(usize, 
         if has == 0 { continue; }
         let xi = x as i32;
         let d = (xi - end) as f64;
-        if a >= 0 && (d > GAP_K * lh || (d > COMMA_K * lh && comma_end(m, w, y0, y1, a as usize, end as usize, d))) {
+        if a >= 0 && (d > gap_k * lh || (d > COMMA_K * lh && comma_end(m, w, y0, y1, a as usize, end as usize, d))) {
             out.push((a as usize, (end + 1) as usize));
             a = -1;
         }
@@ -1309,11 +1310,12 @@ pub fn line_candidate_ranges(src: &[u8], w: usize, h: usize, aim_y: f64) -> Vec<
     kept
 }
 
-/// Prostokąt wzoru wokół punktu `(px, py)` albo `None`.
-pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Option<Rect> {
+/// Prostokąt wzoru wokół punktu `(px, py)` z jawnym progiem przerwy `gap_k` (domyślnie `GAP_K`).
+pub fn find_formula_at_with_gap(src: &[u8], w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> Option<Rect> {
     if w == 0 || h == 0 {
         return None;
     }
+    let gk = if gap_k.is_finite() && gap_k > 0.0 { gap_k } else { GAP_K };
     let mut m = ink_mask(src, w, h);
     remove_solid(&mut m, w, h, px, py);
     let mut xa = ((px - 0.25 * (w as f64)).floor().max(0.0) as usize).min(w);
@@ -1338,13 +1340,13 @@ pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Opti
             None => return if pass > 0 { found } else { None },
         };
         let lh = (b.1 - b.0) as f64;
-        let gr = col_groups(&m, w, b.0, b.1, lh);
+        let gr = col_groups(&m, w, b.0, b.1, lh, gk);
         let mut g = gr.iter().copied().find(|q| px >= q.0 as f64 && px < q.1 as f64);
         if g.is_none() {
             let mut best = f64::INFINITY;
             for &q in &gr {
                 let d = if px < q.0 as f64 { q.0 as f64 - px } else { px - q.1 as f64 + 1.0 };
-                if d < best && d <= 2.0 * GAP_K * lh {
+                if d < best && d <= 2.0 * gk * lh {
                     best = d;
                     g = Some(q);
                 }
@@ -1373,15 +1375,21 @@ pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Opti
     Some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
 }
 
-/// Wszystkie prostokąty wzorów na stronie, posortowane z góry na dół.
-pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
+/// Prostokąt wzoru wokół punktu `(px, py)` albo `None`.
+pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Option<Rect> {
+    find_formula_at_with_gap(src, w, h, px, py, GAP_K)
+}
+
+/// Wszystkie prostokąty wzorów na stronie z jawnym progiem przerwy `gap_k`, posortowane z góry na dół.
+pub fn find_all_formulas_with_gap(src: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<Rect> {
     if w == 0 || h == 0 {
         return Vec::new();
     }
+    let gk = if gap_k.is_finite() && gap_k > 0.0 { gap_k } else { GAP_K };
     let m = ink_mask(src, w, h);
     let mut out = Vec::new();
     for b in row_blocks(&m, w, 0, w, 0, h, ROW_K) {
-        for g in col_groups(&m, w, b.0, b.1, (b.1 - b.0) as f64) {
+        for g in col_groups(&m, w, b.0, b.1, (b.1 - b.0) as f64, gk) {
             let rb = row_blocks(&m, w, g.0, g.1, b.0, b.1, ROW_K);
             if rb.is_empty() { continue; }
             let y0 = rb[0].0 as i32;
@@ -1396,6 +1404,204 @@ pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
     }
     out.sort_by(|p, q| p.y.cmp(&q.y).then_with(|| p.x.cmp(&q.x)));
     out
+}
+
+/// Wszystkie prostokąty wzorów na stronie, posortowane z góry na dół.
+pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
+    find_all_formulas_with_gap(src, w, h, GAP_K)
+}
+
+/// Wyznacza kolumnę `cut_end`, do której należy wybielić etykietę podpunktu przy lewym brzegu obrazu
+/// (np. „(a)”, „a)”, „(d)”, „1.” albo szeroki numer „6.106.” przy `label_h = 3.0`), albo `None`.
+pub fn strip_left_label_cut(src: &[u8], w: usize, h: usize, label_h: f64) -> Option<usize> {
+    if w < 20 || h < 8 || !label_h.is_finite() || label_h <= 0.0 {
+        return None;
+    }
+    let thr = stretched_threshold_x1000(src, 200.0);
+    let mut x0 = w;
+    let mut y0 = h;
+    let mut x1: i32 = -1;
+    let mut y1: i32 = -1;
+    for y in 0..h {
+        let row = &src[y * w * 4..(y + 1) * w * 4];
+        for (x, px) in row.chunks_exact(4).enumerate() {
+            if luma_x1000(px[0], px[1], px[2]) < thr {
+                if x < x0 { x0 = x; }
+                if (x as i32) > x1 { x1 = x as i32; }
+                if y < y0 { y0 = y; }
+                if (y as i32) > y1 { y1 = y as i32; }
+            }
+        }
+    }
+    if x1 < 0 {
+        return None;
+    }
+    let x1u = x1 as usize;
+    let y1u = y1 as usize;
+    let bw = x1u - x0 + 1;
+    let bh = y1u - y0 + 1;
+    let bwf = bw as f64;
+    let bhf = bh as f64;
+    if bwf < 2.2 * bhf {
+        return None;
+    }
+
+    let mut col = vec![0_u8; bw];
+    for y in y0..=y1u {
+        let row = &src[(y * w + x0) * 4..(y * w + x0 + bw) * 4];
+        for (c, px) in col.iter_mut().zip(row.chunks_exact(4)) {
+            if *c == 0 && luma_x1000(px[0], px[1], px[2]) < thr {
+                *c = 1;
+            }
+        }
+    }
+
+    let gap_min = (js_round(0.14 * bhf) as usize).max(4);
+    let max_label_w = (js_round(0.28 * bwf) as usize).min(js_round(label_h * bhf) as usize);
+    let mut cut_end: Option<usize> = None;
+    let mut x = 0;
+    while x < bw {
+        while x < bw && col[x] != 0 { x += 1; }
+        let gs = x;
+        while x < bw && col[x] == 0 { x += 1; }
+        let ge = x;
+        if gs > max_label_w {
+            break;
+        }
+        if ge < bw && gs >= 3 && ge - gs >= gap_min {
+            cut_end = Some(x0 + ge);
+            break;
+        }
+    }
+    let ce = cut_end?;
+    let rest_w = (x1u + 1 - ce) as f64;
+    if rest_w < 0.55 * bwf || rest_w < 1.5 * bhf {
+        return None;
+    }
+    Some(ce)
+}
+
+/// Odróżnia numer listy „5. 2x²” / „12. x+1” od ułamka dziesiętnego „5.2x²” po geometrii przerw wokół kropki.
+/// Zwraca kolumnę `cut_end` do wybielenia albo `None`.
+pub fn strip_leading_num_label_cut(src: &[u8], w: usize, h: usize, digits_len: usize) -> Option<usize> {
+    if w < 20 || h < 8 || digits_len < 1 || digits_len > 2 {
+        return None;
+    }
+    let thr = stretched_threshold_x1000(src, 200.0);
+    let mut x0 = w;
+    let mut y0 = h;
+    let mut x1: i32 = -1;
+    let mut y1: i32 = -1;
+    for y in 0..h {
+        let row = &src[y * w * 4..(y + 1) * w * 4];
+        for (x, px) in row.chunks_exact(4).enumerate() {
+            if luma_x1000(px[0], px[1], px[2]) < thr {
+                if x < x0 { x0 = x; }
+                if (x as i32) > x1 { x1 = x as i32; }
+                if y < y0 { y0 = y; }
+                if (y as i32) > y1 { y1 = y as i32; }
+            }
+        }
+    }
+    if x1 < 0 {
+        return None;
+    }
+    let x1u = x1 as usize;
+    let y1u = y1 as usize;
+    let bw = x1u - x0 + 1;
+    let bh = y1u - y0 + 1;
+    let bwf = bw as f64;
+    if bw < 2 * bh {
+        return None;
+    }
+
+    struct Seg {
+        x0: usize,
+        x1: usize,
+        w: usize,
+        ymin: usize,
+        h: usize,
+    }
+    let need = digits_len + 3;
+    let mut segs: Vec<Seg> = Vec::with_capacity(need);
+    let mut x = 0;
+    while x < bw && segs.len() < need {
+        let mut ymin = bh;
+        let mut ymax: i32 = -1;
+        for y in 0..bh {
+            let o = ((y0 + y) * w + x0 + x) * 4;
+            if luma_x1000(src[o], src[o + 1], src[o + 2]) < thr {
+                if y < ymin { ymin = y; }
+                if (y as i32) > ymax { ymax = y as i32; }
+            }
+        }
+        if ymax < 0 {
+            x += 1;
+            continue;
+        }
+        let sx0 = x;
+        x += 1;
+        while x < bw {
+            let mut any = false;
+            for y in 0..bh {
+                let o = ((y0 + y) * w + x0 + x) * 4;
+                if luma_x1000(src[o], src[o + 1], src[o + 2]) < thr {
+                    any = true;
+                    if y < ymin { ymin = y; }
+                    if (y as i32) > ymax { ymax = y as i32; }
+                }
+            }
+            if !any {
+                break;
+            }
+            x += 1;
+        }
+        segs.push(Seg {
+            x0: sx0,
+            x1: x,
+            w: x - sx0,
+            ymin,
+            h: (ymax as usize) - ymin + 1,
+        });
+    }
+    if segs.len() < 2 {
+        return None;
+    }
+
+    let mut cut_end: Option<usize> = None;
+    // Wariant A: osobna kropka przy podstawie po cyfrze/cyfrach numeru + wyraźnie większa przerwa po niej niż przed nią
+    let max_d = digits_len.min(segs.len() - 2);
+    for d in 1..=max_d {
+        let prev = &segs[d - 1];
+        let dot = &segs[d];
+        let next = &segs[d + 1];
+        let dh = prev.h as f64;
+        if (dot.h as f64) <= 0.45 * dh
+            && (dot.w as f64) <= 0.6 * dh
+            && (dot.ymin as f64) >= (prev.ymin as f64) + 0.45 * dh
+        {
+            let g_before = (dot.x0 as i32 - prev.x1 as i32) as f64;
+            let g_after = (next.x0 as i32 - dot.x1 as i32) as f64;
+            if g_after >= 0.42 * dh && g_after >= 1.8 * g_before.max(2.0) {
+                cut_end = Some(x0 + next.x0);
+                break;
+            }
+        }
+    }
+    // Wariant B: cyfra sklejona z kropką w jeden szeroki blok (np. „2.”) + szeroka przerwa listy
+    if cut_end.is_none() && digits_len == 1 {
+        let s0 = &segs[0];
+        let s1 = &segs[1];
+        let s0h = s0.h as f64;
+        if (s0.w as f64) >= 0.7 * s0h && ((s1.x0 as i32 - s0.x1 as i32) as f64) >= 0.60 * s0h {
+            cut_end = Some(x0 + s1.x0);
+        }
+    }
+    let ce = cut_end?;
+    if ((ce - x0) as f64) > 0.30 * bwf || ((x1u + 1 - ce) as f64) < 0.55 * bwf {
+        return None;
+    }
+    Some(ce)
 }
 
 /// Prostokąt tuszu (jasność < 200 po rozciągnięciu) albo `None` — zero alokacji pośrednich!
@@ -1877,9 +2083,9 @@ mod wasm_abi {
     }
 
     #[no_mangle]
-    pub extern "C" fn wasm_find_formula_at(w: usize, h: usize, px: f64, py: f64) -> i32 {
+    pub extern "C" fn wasm_find_formula_at(w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> i32 {
         let s = scratch_mut();
-        match find_formula_at(&s.input[..w * h * 4], w, h, px, py) {
+        match find_formula_at_with_gap(&s.input[..w * h * 4], w, h, px, py, gap_k) {
             None => 0,
             Some(r) => {
                 s.out_i32.clear();
@@ -1890,14 +2096,32 @@ mod wasm_abi {
     }
 
     #[no_mangle]
-    pub extern "C" fn wasm_find_all_formulas(w: usize, h: usize) -> usize {
+    pub extern "C" fn wasm_find_all_formulas(w: usize, h: usize, gap_k: f64) -> usize {
         let s = scratch_mut();
-        let rects = find_all_formulas(&s.input[..w * h * 4], w, h);
+        let rects = find_all_formulas_with_gap(&s.input[..w * h * 4], w, h, gap_k);
         s.out_i32.clear();
         for r in &rects {
             s.out_i32.extend_from_slice(&[r.x, r.y, r.w, r.h]);
         }
         rects.len()
+    }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_strip_left_label(w: usize, h: usize, label_h: f64) -> i32 {
+        let s = scratch_mut();
+        match strip_left_label_cut(&s.input[..w * h * 4], w, h, label_h) {
+            None => -1,
+            Some(cut) => cut as i32,
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_strip_leading_num_label(w: usize, h: usize, digits_len: usize) -> i32 {
+        let s = scratch_mut();
+        match strip_leading_num_label_cut(&s.input[..w * h * 4], w, h, digits_len) {
+            None => -1,
+            Some(cut) => cut as i32,
+        }
     }
 
     #[no_mangle]
@@ -2035,5 +2259,59 @@ mod tests {
         draw_rect(&mut im, 200, 20, 56, 160, 38, 10);
         assert_eq!(line_candidate_ranges(&im, 200, 120, 0.18)[0], (10, 34));
         assert_eq!(line_candidate_ranges(&im, 200, 120, 0.7)[0], (56, 94));
+    }
+
+    #[test]
+    fn test_strip_left_label_cut() {
+        let mut im = blank(420, 80, 255);
+        draw_rect(&mut im, 420, 10, 20, 18, 36, 0);
+        draw_rect(&mut im, 420, 30, 16, 10, 44, 0);
+        draw_rect(&mut im, 420, 76, 10, 320, 60, 0);
+        assert_eq!(strip_left_label_cut(&im, 420, 80, 1.5), Some(76));
+
+        let mut num = blank(500, 60, 255);
+        draw_rect(&mut num, 500, 10, 15, 12, 30, 0);
+        draw_rect(&mut num, 500, 24, 40, 4, 5, 0);
+        draw_rect(&mut num, 500, 30, 15, 12, 30, 0);
+        draw_rect(&mut num, 500, 44, 15, 12, 30, 0);
+        draw_rect(&mut num, 500, 58, 15, 12, 30, 0);
+        draw_rect(&mut num, 500, 72, 40, 4, 5, 0);
+        draw_rect(&mut num, 500, 92, 10, 390, 40, 0);
+        assert_eq!(strip_left_label_cut(&num, 500, 60, 1.5), None);
+        assert_eq!(strip_left_label_cut(&num, 500, 60, 3.0), Some(92));
+    }
+
+    #[test]
+    fn test_strip_leading_num_label_cut() {
+        let mut list = blank(320, 60, 255);
+        draw_rect(&mut list, 320, 10, 14, 20, 32, 0);
+        draw_rect(&mut list, 320, 34, 41, 6, 5, 0);
+        draw_rect(&mut list, 320, 58, 14, 200, 32, 0);
+        assert_eq!(strip_leading_num_label_cut(&list, 320, 60, 1), Some(58));
+
+        let mut dec = blank(320, 60, 255);
+        draw_rect(&mut dec, 320, 10, 14, 20, 32, 0);
+        draw_rect(&mut dec, 320, 35, 41, 6, 5, 0);
+        draw_rect(&mut dec, 320, 46, 14, 200, 32, 0);
+        assert_eq!(strip_leading_num_label_cut(&dec, 320, 60, 1), None);
+
+        let mut two = blank(360, 60, 255);
+        draw_rect(&mut two, 360, 10, 14, 14, 32, 0);
+        draw_rect(&mut two, 360, 28, 14, 18, 32, 0);
+        draw_rect(&mut two, 360, 50, 41, 6, 5, 0);
+        draw_rect(&mut two, 360, 74, 14, 220, 32, 0);
+        assert_eq!(strip_leading_num_label_cut(&two, 360, 60, 2), Some(74));
+    }
+
+    #[test]
+    fn test_find_formula_at_with_gap() {
+        // Dwa bloki w linii z przerwą 24 px przy wysokości 40 px (0.6*lh = 24, więc przy 0.5 rozdzielone, przy 0.8 sklejone)
+        let mut im = blank(300, 80, 255);
+        draw_rect(&mut im, 300, 20, 20, 80, 40, 0);
+        draw_rect(&mut im, 300, 124, 20, 80, 40, 0);
+        let split = find_formula_at_with_gap(&im, 300, 80, 60.0, 40.0, 0.5).unwrap();
+        let merged = find_formula_at_with_gap(&im, 300, 80, 60.0, 40.0, 0.8).unwrap();
+        assert!(split.x + split.w < 120);
+        assert!(merged.x + merged.w >= 200);
     }
 }

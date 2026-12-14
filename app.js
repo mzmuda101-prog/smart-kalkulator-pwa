@@ -4080,15 +4080,24 @@
             // Skrypty skanera ładują się dopiero przy pierwszym dotknięciu (zero kosztu na starcie).
             var loading = null;
             window.loadScanner = function () {
-                if (window.MATM0_SCANNER) return Promise.resolve();
-                if (!loading) loading = Promise.all(['js/formula-image.js', 'js/scanner-view.js', 'js/scanner-auto.js', 'js/scanner.js'].map(function (src) {
-                    return new Promise(function (ok, fail) {
-                        var el = document.createElement('script');
-                        el.src = src; // bez ?v: tak je ma precache SW (offline po aktualizacji); świeżość daje wersjonowany cache
-                        el.onload = ok; el.onerror = function () { fail(new Error(src)); };
-                        document.head.appendChild(el);
-                    });
-                })).catch(function (e) { loading = null; throw e; });
+                if (window.MATM0_SCANNER && window.MATM0_FIMG && window.MATM0_FIMG.isWasmReady()) return Promise.resolve();
+                if (!loading) {
+                    var scriptsReady = (window.MATM0_SCANNER && window.MATM0_FIMG)
+                        ? Promise.resolve()
+                        : Promise.all(['js/formula-image.js', 'js/scanner-view.js', 'js/scanner-auto.js', 'js/scanner.js'].map(function (src) {
+                            return new Promise(function (ok, fail) {
+                                var el = document.createElement('script');
+                                el.src = src; // bez ?v: tak je ma precache SW (offline po aktualizacji); świeżość daje wersjonowany cache
+                                el.onload = ok; el.onerror = function () { fail(new Error(src)); };
+                                document.head.appendChild(el);
+                            });
+                        }));
+                    loading = scriptsReady.then(function () {
+                        return window.MATM0_FIMG.initWasm().then(function (ok) {
+                            if (!ok) throw new Error('js/wasm/formula-image.wasm');
+                        });
+                    }).catch(function (e) { loading = null; throw e; });
+                }
                 return loading;
             };
             scanBtns.forEach(function (btn) {
