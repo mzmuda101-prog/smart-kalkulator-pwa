@@ -2472,7 +2472,7 @@
         { re: /^Szukam pierwiastka wśród dzielników( w (liczniku|mianowniku))?$/, id: 'bezout' },
         { re: /^Pilnujemy znaku dla [a-z] → −∞$/, id: 'pierwiastek-z-kwadratu', when: s => /√\(.²\)/.test(s.math) },
         { re: /^Pilnujemy znaku dla [a-z] → −∞$/, id: 'liczba-przeciwna', when: s => /< 0, więc −. > 0/.test(s.math) },
-        { re: /^(Stała zostaje przed pochodną|Mnożę przez stałą)$/, id: 'liniowosc-pochodnej' },
+        { re: /^(Stała zostaje przed pochodną|Mnożę przez stałą|Rozbijam na sumę pochodnych)$/, id: 'liniowosc-pochodnej' },
         { re: /^(Stałą wyłączam przed całkę|Mnożę przez wyłączoną stałą|Całka sumy to suma całek|Całkuję każdą część)$/, id: 'liniowosc-calki' },
         { re: /^Całkuję stałą$/, id: 'calka-potegi' },
         { re: /^(Zapisuję ułamki proste|Wyznaczam A i B|Wstawiam A i B|Rozkład na ułamki proste|Każdy ułamek daje logarytm)$/, id: 'ulamki-proste' },
@@ -2523,7 +2523,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/,
+        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Trzecia pochodna|Pochodna rzędu \d+|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

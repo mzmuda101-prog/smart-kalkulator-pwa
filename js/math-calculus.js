@@ -85,6 +85,18 @@
             return [];
         }
         var t = asTerm(a, !isInt(r)), c = ONE, extra = []; // [EN] √(1 − x²): minusa nie wolno wyciągać
+        if (!isInt(r)) {
+            var evenRoot = r.d % 2n === 0n;
+            var parityLoss = evenRoot && t.fs.some(function (f) {
+                var ne = mul(f.e, r);
+                return f.b.k !== 'num' && f.b.k !== 'const' && f.e.n % 2n === 0n && ne.n % 2n !== 0n;
+            });
+            // [EN] (x²)^(1/2) = |x|, √(x·⁵√x) = |x|^(3/5), √(−x), ∛(−x): nie rozdzielamy minusa ani parzystej potęgi pod parzystym
+            //      pierwiastkiem — zostaje w całości, żeby pochodna złożona policzyła dokładny wynik na całej dziedzinie
+            if (parityLoss || (t.c.n < 0n && t.fs.length > 0)) {
+                return [term(ONE, [{ b: { k: 'sum', s: a }, e: r }])];
+            }
+        }
         if (isInt(r)) c = powR(t.c, Number(r.n));
         else if (!eq(t.c, ONE)) {
             if (t.c.n < 0n) throw new NotSupported();
@@ -93,10 +105,7 @@
             else extra.push({ b: { k: 'num', v: t.c }, e: r });
         }
         return [absorbNums(term(c, normFactors(extra.concat(t.fs.map(function (f) {
-            var ne = mul(f.e, r);
-            // [EN] (x²)^(1/2) = |x|, nie x: parzysta potęga pod parzystym pierwiastkiem traci znak — nie upraszczamy
-            if (f.b.k !== 'num' && f.b.k !== 'const' && f.e.n % 2n === 0n && ne.n % 2n !== 0n) throw new NotSupported();
-            return { b: f.b, e: ne };
+            return { b: f.b, e: mul(f.e, r) };
         })))))];
     }
     function isNumber(e) { return !e.length || (e.length === 1 && !e[0].fs.length); }
@@ -136,7 +145,9 @@
             case 'sqrt': return cPow(fromAst(n.a), R(1, 2));
             case 'fn':
                 if (n.f === 'exp') return cExp(E_CONST, fromAst(n.a));
-                return cFn(n.f, fromAst(n.a), n.base != null ? (typeof n.base === 'object' ? n.base : R(BigInt(n.base))) : undefined);
+                var bRat = n.base != null ? K.parseLogBase(n.base) : undefined;
+                if (n.base != null && !bRat) throw new NotSupported();
+                return cFn(n.f, fromAst(n.a), bRat);
         }
         throw new NotSupported();
     }
@@ -271,7 +282,8 @@
             return mark + (a.k === 'var' || a.k === 'num' || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
         }
         if (a.k === 'fn' && a.f !== 'lnabs' && a.f !== 'abs' && isInt(e) && e.n > 0n) {
-            return FNS.show(a.f) + sup(e.n.toString()) + '(' + showInner(a.a) + ')';
+            var fnShow = a.f === 'logb' ? 'log' + (isInt(a.base) ? K.sub_(a.base.n.toString()) : '_(' + fmt(a.base) + ')') : FNS.show(a.f);
+            return fnShow + sup(e.n.toString()) + '(' + showInner(a.a) + ')';
         }
         if (a.k === 'exp') return '(' + showAtom(a) + ')' + supFrac(e);
         if (a.k === 'var' && e.d === 2n && e.n > 2n) { // [EN] n^(3/2) → n√n, n^(5/2) → n²√n (nie zapis z klawiatury)
@@ -332,13 +344,20 @@
     function paren(e) { return e.length > 1 ? '(' + show(e) + ')' : show(e); }
 
     // ── Wartości liczbowe (tylko do sprawdzania) ─────────────
+    function powRat(base, e) {
+        // [EN] ujemna podstawa z nieparzystym mianownikiem wykładnika (∛(−8), (−2)^(4/5)): Math.pow daje NaN
+        if (base < 0 && !isInt(e) && e.d % 2n === 1n) {
+            return (e.n % 2n !== 0n ? -1 : 1) * Math.pow(-base, toNum(e));
+        }
+        return Math.pow(base, toNum(e));
+    }
     function evalExpr(e, env) {
         var sum = 0;
         for (var i = 0; i < e.length; i++) {
             var cur = toNum(e[i].c);
             for (var j = 0; j < e[i].fs.length; j++) {
                 var f = e[i].fs[j];
-                cur *= Math.pow(evalAtom(f.b, env), toNum(f.e));
+                cur *= powRat(evalAtom(f.b, env), f.e);
             }
             sum += cur;
         }
@@ -361,17 +380,66 @@
         return NaN;
     }
     var SAMPLES = [0.37, 0.73, 1.31, 1.93, 2.41, -0.61, -1.27, 0.19, 0.53, -0.23, 1.57, 2.83, 3.37, -1.83, -2.51];
-    function sameAsDerivative(F, f, v) { // [EN] F′ = f w punktach próbnych, różnicą centralną
-        var valid = 0, h = 1e-5;
-        for (var i = 0; i < SAMPLES.length; i++) {
-            var env = { '*': 1.37 }, up = { '*': 1.37 }, down = { '*': 1.37 };
-            env[v] = SAMPLES[i]; up[v] = SAMPLES[i] + h; down[v] = SAMPLES[i] - h;
-            var want = evalExpr(f, env), got = (evalExpr(F, up) - evalExpr(F, down)) / (2 * h);
-            if (!isFinite(want) || !isFinite(got) || Math.abs(want) > 1e6) continue;
-            valid++;
-            if (Math.abs(want - got) > 1e-4 * (1 + Math.abs(want))) return false;
+    // [EN] punkty orientacyjne (x0, skala) z liniowych wnętrz w wyrażeniu: dla ln(x − 500) → (500, 1), dla arcsin(100x) → (0, 0.01)
+    function domainHints(e, v, out) {
+        var c = polyCoefs(e, v);
+        if (c && c.length === 2 && !isZero(c[1])) {
+            var a = toNum(c[1]), b = toNum(c[0]);
+            if (isFinite(a) && isFinite(b) && Math.abs(a) > 1e-12) out.push({ x0: -b / a, s: 1 / Math.abs(a) });
         }
-        return valid >= 3;
+        for (var i = 0; i < e.length; i++) {
+            for (var j = 0; j < e[i].fs.length; j++) {
+                var ab = e[i].fs[j].b;
+                if (ab.k === 'fn') domainHints(ab.a, v, out);
+                else if (ab.k === 'sum') domainHints(ab.s, v, out);
+                else if (ab.k === 'exp') { domainHints(ab.b, v, out); domainHints(ab.x, v, out); }
+            }
+        }
+        return out;
+    }
+    function sameAsDerivative(F, f, v) { // [EN] F′ = f w punktach próbnych, różnicą centralną (z adaptacją do dziedziny)
+        var validPts = [];
+        function probe(x, scaleHint) {
+            for (var k = 0; k < validPts.length; k++) if (Math.abs(validPts[k] - x) <= 1e-6 * (1 + Math.abs(x))) return 0;
+            var h = Math.max(1e-8, Math.min(1e-5, (Math.abs(x) || 1) * 1e-5));
+            if (scaleHint && scaleHint < 0.05) h = Math.min(h, Math.max(1e-9, scaleHint * 1e-4));
+            var env = { '*': 1.37 }, up = { '*': 1.37 }, down = { '*': 1.37 };
+            env[v] = x; up[v] = x + h; down[v] = x - h;
+            var want = evalExpr(f, env), got = (evalExpr(F, up) - evalExpr(F, down)) / (2 * h);
+            if (!isFinite(want) || !isFinite(got) || Math.abs(want) > 1e7) return 0;
+            if (Math.abs(want - got) > 1e-4 * (1 + Math.abs(want))) {
+                // [EN] blisko pionowej stycznej (np. √(cos(10^x)) przy cos ≈ 0) błąd kroku O(h²) rośnie — sprawdzamy przy h/16
+                var h2 = h / 16;
+                up[v] = x + h2; down[v] = x - h2;
+                var got2 = (evalExpr(F, up) - evalExpr(F, down)) / (2 * h2);
+                if (!isFinite(got2) || Math.abs(want - got2) > 1e-4 * (1 + Math.abs(want))) return -1;
+            }
+            validPts.push(x);
+            return 1;
+        }
+        for (var i = 0; i < SAMPLES.length; i++) {
+            if (probe(SAMPLES[i], 1) < 0) return false;
+        }
+        if (validPts.length >= 3) return true;
+        // [EN] wąska lub przesunięta dziedzina: próbujemy wokół miejsc zerowych podwyrażeń oraz w kilku skalach geometrycznych
+        var hints = domainHints(F, v, []);
+        var offs = [0.13, -0.13, 0.37, -0.37, 0.73, -0.73, 1.37, -1.37, 2.71, -2.71, 5.3, -5.3];
+        for (var hi = 0; hi < hints.length; hi++) {
+            for (var oi = 0; oi < offs.length; oi++) {
+                var rH = probe(hints[hi].x0 + offs[oi] * hints[hi].s, hints[hi].s);
+                if (rH < 0) return false;
+                if (validPts.length >= 4) return true;
+            }
+        }
+        var scales = [1e-4, 1e-3, 1e-2, 0.1, 1, 10, 100, 1000], mults = [0.37, -0.37, 0.73, -0.73, 1.31, -1.31, 2.41, -2.41];
+        for (var si = 0; si < scales.length; si++) {
+            for (var mi = 0; mi < mults.length; mi++) {
+                var rG = probe(scales[si] * mults[mi], scales[si]);
+                if (rG < 0) return false;
+                if (validPts.length >= 4) return true;
+            }
+        }
+        return validPts.length >= 3;
     }
     function simpson(f, v, a, b) {
         var n = 2000, h = (b - a) / n, env = { '*': 1.37 }, sum = 0;
@@ -416,9 +484,15 @@
         line(log, 'Rozbijam na sumę pochodnych', list.map(function (t) { return '(' + show([t]) + ')′'; }).join(' + '));
         return list.reduce(function (acc, t) { return cAdd(acc, dTerm(t, v, log)); }, []);
     }
+    function pickPair(v) {
+        var pairs = v === 'u' || v === 'v' ? [['f', 'g'], ['p', 'q'], ['r', 's'], ['w', 'z']] : [['u', 'v'], ['p', 'q'], ['r', 's'], ['w', 'z'], ['f', 'g']];
+        return pairs.find(function (pr) {
+            return pr[0] !== v && pr[1] !== v && _taken.indexOf(pr[0]) < 0 && _taken.indexOf(pr[1]) < 0;
+        }) || ['p', 'q'];
+    }
     function dTerm(t, v, log) {
         var fixed = [], moving = [];
-        var U = v === 'u' || v === 'v' ? 'f' : 'u', V = U === 'f' ? 'g' : 'v'; // [EN] części u, v (f to cała funkcja); przy zmiennej u/v — f, g
+        var pair = pickPair(v), U = pair[0], V = pair[1]; // [EN] zagnieżdżone iloczyny/ilorazy dostają świeżą parę liter (u, v → p, q → …)
         t.fs.forEach(function (f) { (atomHas(f.b, v) ? moving : fixed).push(f); });
         if (!moving.length) return [];
         var constant = [term(t.c, fixed)];
@@ -474,7 +548,15 @@
                 var sum = function (list) { return list.map(function (x, i) { return !i ? x : x[0] === '−' ? ' − ' + x.slice(1) : ' + ' + x; }).join(''); };
                 st.math = name + '′ = (' + showInner(e) + ')′ = ' + rows.map(function (x) { return x[0]; }).join(' + ') + ' = '
                     + sum(rows.map(function (x) { return x[x.length - 1]; })) + ' = ' + show(r);
-            } else st.math = name + '′ = ' + st.math;
+            } else {
+                var mLines = st.math.split('\n');
+                if (mLines.length === 1) st.math = name + '′ = ' + st.math;
+                else {
+                    // [EN] wieloliniowy krok (np. √x = x^(1/2) przed (x^(1/2))′ = …): „u′ = ” idzie tylko do linii z pochodną
+                    var dIdx = mLines.findIndex(function (l) { return /\)′\s*=|′⟧\s*=/.test(l); });
+                    if (dIdx >= 0) { mLines[dIdx] = name + '′ = ' + mLines[dIdx]; st.math = mLines.join('\n'); }
+                }
+            }
         }
         if (log) mine.forEach(function (x) { log.push(x); });
         return r;
@@ -949,9 +1031,10 @@
     // ── Polecenia ────────────────────────────────────────────
     // [EN] słowo spoza nazw funkcji („cząstkowa”, „druga” przed v1.08.05) to nie iloczyn liter — inaczej wychodził wynik z bzdurą (2a²ckostwxyz)
     //      zmienna sklejona z funkcją (xsin, nsqrt, xabs) jest legalnym iloczynem zmiennej i funkcji
-    var KNOWN_WORDS = new RegExp('^(?:[xyzntkab]?(?:' + FNS.alt + '|sqrt|cbrt|abs)|pi|dx|dt|du|dy)$');
+    var KNOWN_WORDS = new RegExp('^(?:[xyzntkab]?(?:' + FNS.alt + '|sqrt|cbrt|nthroot|root|pierwiastek|abs)|pi|dx|dt|du|dy)$');
     function strayWord(src) {
-        return (String(src).match(/[a-z]{3,}/g) || []).some(function (w) { return !KNOWN_WORDS.test(w); });
+        var clean = String(src).replace(/\bpierwiastek\s+\d+\.?\s*stopnia(?:\s+z)?\b/g, ' ');
+        return (clean.match(/[a-z]{3,}/g) || []).some(function (w) { return !KNOWN_WORDS.test(w); });
     }
     function detect(raw) {
         var d = detectRaw(raw);
@@ -980,13 +1063,17 @@
             if (dPt) { dAt = dPt[1]; dBody = dBody.slice(0, dPt.index).trim(); }
             return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt } : null;
         }
-        m = /^d\/d([a-z])\s+(.+)$/.exec(s);
-        if (m) return { kind: 'd', src: m[2], v: m[1] };
+        m = /^d\/d([a-z])(?:\s+|(?=\())(.+)$/.exec(s);
+        if (m) return { kind: 'd', src: m[2].trim(), v: m[1] };
+        // [EN] zapis z kartki: f(x) = …, f′(x) albo f′(x) dla f(x) = … → pochodna symboliczna
+        m = /^[fgh]\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*[fgh]\s*['′]\s*\(\s*\1\s*\)$/.exec(s)
+            || /^[fgh]\s*['′]\s*\(\s*([a-z])\s*\)\s+(?:dla|gdy|for)\s+[fgh]\s*\(\s*\1\s*\)\s*=\s*(.+)$/.exec(s);
+        if (m) return { kind: 'd', src: m[2].trim(), v: m[1], order: 1 };
         // [EN] zapis z wykładu: f(x) = √x, f′(4) albo f′(4) dla f(x) = √x → pochodna w punkcie (sposób „Z definicji” też to czyta)
         m = /^f\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)$/.exec(s)
             || /^f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*([a-z])\s*\)\s*=\s*(.+)$/.exec(s);
         if (m) return m[0].charAt(1) === '(' ? { kind: 'd', src: m[2], v: m[1], order: 1, at: m[3] } : { kind: 'd', src: m[3], v: m[2], order: 1, at: m[1] };
-        m = new RegExp('^(?:oblicz\\s+)?(' + ORD_PRE + '\\s+)?(?:pochodna|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*(.*)$').exec(s);
+        m = new RegExp('^(?:(?:oblicz(?:yc)?|policz|wyznacz)\\s+)?(' + ORD_PRE + '\\s+)?(?:pochodn[ae]|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*(.*)$').exec(s);
         if (m) {
             if (!m[2]) return null;
             var body0 = m[2], order = m[1] ? ORD_MAP[m[1].trim().split(/\s+/)[0]] : 1, at = null, vD = null;
@@ -1004,6 +1091,12 @@
                         body0 = body0.slice(ordN[0].length);
                     }
                 }
+            }
+            // [EN] zapis z arkusza: „obliczyć pochodną funkcji f(x) = x^3 sin x” / „pochodna y = sin^5 x”
+            var fnHead = /^(?:[fgh]\s*\(\s*([a-z])\s*\)|y)\s*=\s*/.exec(body0);
+            if (fnHead) {
+                if (fnHead[1]) vD = fnHead[1];
+                body0 = body0.slice(fnHead[0].length);
             }
             // [EN] pochodna x³ w x = 2 / po x w dowolnej kolejności (np. „pochodna x^3 w x=2 po x”)
             for (var _di = 0; _di < 2; _di++) {

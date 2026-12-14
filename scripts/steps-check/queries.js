@@ -118,7 +118,18 @@ const EXTRA = [// [EN] paczka B: wężyk
     'uprość sin(5x)+sin(x)', 'uprość cos(x)-cos(2x)', 'uprość sin(6x)-sin(2x)', 'uprość sin(x+1)+sin(x-1)',
     // [EN] K1+K2 silnik (Task 2): pochodne wyższych rzędów, log o podstawie wymiernej, ułamki mieszane/okresowe w krokach
     'pochodna rzędu 3 z x^4', 'd^3/dx^3 x^4', 'd^4/dx^4 sin(x)', 'pochodna rzędu 3 z x^4 w x=2',
-    'pochodna log_(1/2)(x)', 'rozwiąż log_(1/2)(x) = 3', 'rozwiąż log_(0,5)(x) = -2', 'kroki 0.(3) + 1/3', 'kroki 1 2/3 − 1/3'];
+    'pochodna log_(1/2)(x)', 'rozwiąż log_(1/2)(x) = 3', 'rozwiąż log_(0,5)(x) = -2', 'kroki 0.(3) + 1/3', 'kroki 1 2/3 − 1/3',
+    // [EN] Ćwiczenia nr 6 + uogólnienia pochodnych (pierwiastki n-tego stopnia, log_b, złożenia, przesunięte dziedziny)
+    'pochodna ⁵√x', 'pochodna 1/⁵√x', 'pochodna x^2√(x∛x)', 'pochodna √x/∛x', 'pochodna log₂ x', 'pochodna log_(1/2)(x)',
+    'pochodna log_2^3(x)', 'pochodna 7cos x + 2arcsin x', 'pochodna 2^x(x^2 + x + 1)',
+    'pochodna (sin x + arctan x)(e^x + cos x)', 'pochodna 3^x √x sin x',
+    'pochodna x^2 / cos x', 'pochodna ln x / (x^3 + sin x)', 'pochodna (5x^2 - 3x + 7) / (x + arcsin x)',
+    'pochodna (√x ln x) / (e^x + arctan x)', 'pochodna cos(√x)', 'pochodna √(cos x)', 'pochodna sin(x^5)',
+    'pochodna sin^5 x', 'pochodna arctan(x^3)', 'pochodna sin(x^2 arctan x)', 'pochodna e^(x^2 cos 2x)',
+    'pochodna √(x + sin x ln x)', 'pochodna sin 3x cos 7x', 'pochodna sin((3x+5)/(2x+3))',
+    'pochodna √(cos(2^x))', 'pochodna arctan(√(ln x))', 'pochodna x√(5^x + cos 2x)',
+    'pochodna arcsin(3x)', 'pochodna ln(x - 10)', 'pochodna arctan(sqrt(ln(x - 5)))',
+    'pochodna sqrt(cos(10^x))', 'pochodna sqrt(-x)', 'pochodna x^2*√(x*⁵√x)', 'pochodna √(x^2)'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

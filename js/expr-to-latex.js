@@ -1038,9 +1038,9 @@
             });
             if (outT.every(x => x != null)) return outT.join('');
         }
-        // n¹⁰ → n^(10) (tokenizer zna tylko jedną cyfrę ²…⁹), log₄( → log_4(
-        p = p.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]{2,}|[⁰¹]/g, m => '^(' + m.split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(ch)).join('') + ')').replace(/ⁿ/g, '^(n)')
-            .replace(/log([₀-₉]+)\(/g, (m, b) => 'log_' + b.split('').map((/** @type {string} */ ch) => ch.charCodeAt(0) - 0x2080).join('') + '(');
+        // n¹⁰ → n^(10) (tokenizer zna tylko jedną cyfrę ²…⁹), log₄( / log₂³( → log_4( / log_2³(
+        p = p.replace(/(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]{2,}|[⁰¹])(?![⁰¹²³⁴⁵⁶⁷⁸⁹]*√)/g, m => '^(' + m.split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(ch)).join('') + ')').replace(/ⁿ/g, '^(n)')
+            .replace(/log([₀-₉]+)(?=[²³⁴⁵⁶⁷⁸⁹^(])/g, (m, b) => 'log_' + b.split('').map((/** @type {string} */ ch) => ch.charCodeAt(0) - 0x2080).join(''));
         // grupy, których parser nie zna ([…], ⟦…⟧, |…|, aₙ, ∞, Δ), zastępujemy wolną literą i wstawiamy po narysowaniu
         const free = 'qwzjkuyvhgfdsr'.split('').filter(ch => !p.includes(ch));
         /** @type {Record<string, string>} */ const ph = {};

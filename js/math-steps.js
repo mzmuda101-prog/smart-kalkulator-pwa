@@ -58,8 +58,21 @@
 
     // ── Wyświetlanie ─────────────────────────────────────────
     var SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+    var SUP_REV = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
     var SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', n: 'ₙ', k: 'ₖ', i: 'ᵢ', j: 'ⱼ' };
     var SUB_REV = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j' };
+    function parseLogBase(b) { // [EN] podstawa jako R (z tokenizera) albo tekst „2”, „1/2”, „0,5”
+        if (b && typeof b === 'object') return b.n > 0n && !eq(b, ONE) ? b : null;
+        var s = String(b || '').replace(/,/g, '.').trim();
+        var fr = /^(\d+)\/(\d+)$/.exec(s);
+        if (fr) { var r = R(BigInt(fr[1]), BigInt(fr[2])); return r.n > 0n && !eq(r, ONE) ? r : null; }
+        var dm = /^(\d+)(?:\.(\d+))?$/.exec(s);
+        if (dm) {
+            var rd = dm[2] ? R(BigInt(dm[1] + dm[2]), 10n ** BigInt(dm[2].length)) : R(BigInt(dm[1]));
+            return rd.n > 0n && !eq(rd, ONE) ? rd : null;
+        }
+        return null;
+    }
     function sup(n) { return String(n).replace(/\d/g, function (c) { return SUP[c]; }); }
     function sub_(n) { return String(n).replace(/[\dnkij]/g, function (c) { return SUB[c]; }); }
 
@@ -123,45 +136,32 @@
             close(); st = i;
             var c = s.charAt(i);
             if (/\s/.test(c)) { i++; continue; }
-            var num = /^\d+(?:[.,]\d+)?/.exec(s.slice(i));
+            var inNthDeg = out.length >= 2 && out[out.length - 1].t === 'op' && out[out.length - 1].v === '(' && out[out.length - 2].t === 'nthroot';
+            var num = (inNthDeg ? /^\d+/ : /^\d+(?:[.,]\d+)?/).exec(s.slice(i));
             if (num) { out.push({ t: 'num', v: num[0].replace(',', '.') }); i += num[0].length; continue; }
+            var pr = /^pierwiastek\s+(\d+)\.?\s*stopnia(?:\s+z)?\b/.exec(s.slice(i));
+            if (pr && +pr[1] >= 2) { out.push({ t: 'root', n: +pr[1] }); i += pr[0].length; continue; }
             var fn = /^(sqrt|pierwiastek z|pierwiastek)\b/.exec(s.slice(i));
             if (fn) { out.push({ t: 'sqrt' }); i += fn[0].length; continue; }
             if (c === '√') { out.push({ t: 'sqrt' }); i++; continue; }
-            // [EN] pierwiastki 3. i 4. stopnia: ∛u, ∜u, cbrt(u) → u^(1/n)
+            // [EN] pierwiastki 3. i 4. stopnia oraz root(n, u)/nthroot(n, u) → u^(1/n)
             if (c === '∛' || c === '∜') { out.push({ t: 'root', n: c === '∛' ? 3 : 4 }); i++; continue; }
             var cb = /^cbrt\b/.exec(s.slice(i));
             if (cb) { out.push({ t: 'root', n: 3 }); i += cb[0].length; continue; }
+            var nr = /^(?:nthroot|root)(?=\s*\()/.exec(s.slice(i));
+            if (nr) { out.push({ t: 'nthroot' }); i += nr[0].length; continue; }
             var ab = /^abs(?=\s*\()/.exec(s.slice(i));
             if (ab) { out.push({ t: 'abs' }); i += ab[0].length; continue; }
-            // [EN] log o podstawie: log_2(u), log2(u), log_(1/2)(u), log_0.5(u), log_(0,5)(u) — przed ogólnym „log” (= log₁₀)
-            var lbf = /^log_\((\d+)\/(\d+)\)(?=\s*\()/.exec(s.slice(i));
-            if (lbf) {
-                var lp = BigInt(lbf[1]), lq = BigInt(lbf[2]);
-                if (lq > 0n && lp > 0n && lp !== lq) {
-                    out.push({ t: 'fn', v: 'logb', base: R(lp, lq), baseSrc: lbf[1] + '/' + lbf[2], baseParen: true });
-                    i += lbf[0].length;
-                    continue;
-                }
-            }
-            var lbd = /^log_(?:\((\d+[.,]\d+)\)|(\d+[.,]\d+))(?=\s*\()/.exec(s.slice(i));
-            if (lbd) {
-                var dRaw = lbd[1] || lbd[2], dp = dRaw.replace(',', '.').split('.');
-                var bd = R(BigInt(dp[0] + dp[1]), 10n ** BigInt(dp[1].length));
-                if (bd.n > 0n && !eq(bd, ONE)) {
-                    out.push({ t: 'fn', v: 'logb', base: bd, baseSrc: dRaw, baseParen: !!lbd[1] });
-                    i += lbd[0].length;
-                    continue;
-                }
-            }
-            var lb = /^log_(?:\((\d+)\)|(\d+))(?=\s*\()/.exec(s.slice(i)) || /^log(\d+)(?=\s*\()/.exec(s.slice(i));
+            // [EN] log o podstawie: log_2(u), log_2 u, log₂(u), log₂ u, log_(1/2)(u), log2(u) — przed ogólnym „log” (= log₁₀)
+            var lb = /^log_\(\s*(\d+(?:\/\d+|[.,]\d+)?)\s*\)(?=\s*(?:[\^(a-z0-9√∛∜²³⁴⁵⁶⁷⁸⁹⁰¹]|$))/.exec(s.slice(i))
+                || /^log_(\d+[.,]\d+)(?=\s*\()/.exec(s.slice(i))
+                || /^log_(\d+)(?=\s*[\^(a-z√∛∜²³⁴⁵⁶⁷⁸⁹⁰¹]|\s+\d)/.exec(s.slice(i))
+                || /^log([₀-₉]+)(?=\s*[\^(a-z0-9√∛∜²³⁴⁵⁶⁷⁸⁹⁰¹])/.exec(s.slice(i))
+                || /^log(\d+)(?=\s*\()/.exec(s.slice(i));
             if (lb) {
-                var bi = BigInt(lb[1] || lb[2]);
-                if (bi >= 2n) {
-                    out.push({ t: 'fn', v: 'logb', base: R(bi), baseSrc: lb[1] || lb[2], baseParen: lb[0].charAt(lb[0].length - 1) === ')' });
-                    i += lb[0].length;
-                    continue;
-                }
+                var lbSrc = lb[1].replace(/[₀-₉]/g, function (ch) { return SUB_REV[ch]; }), lbRaw = lbSrc.replace(',', '.');
+                var lbRat = parseLogBase(lbRaw);
+                if (lbRat) { out.push({ t: 'fn', v: 'logb', base: lbRat, baseSrc: lbSrc, baseParen: /^log_\(/.test(lb[0]) }); i += lb[0].length; continue; }
             }
             var name = FN_RE.exec(s.slice(i));
             if (name) { var fid = FNS.id(name[0]) || 'sgn'; out.push({ t: 'fn', v: fid }); i += name[0].length; continue; }
@@ -181,7 +181,17 @@
                 out.push({ t: 'var', v: c }); i++;
                 continue;
             }
-            if ('²³⁴⁵⁶⁷⁸⁹'.indexOf(c) >= 0) { out.push({ t: 'op', v: '^' }); out.push({ t: 'num', v: String('²³⁴⁵⁶⁷⁸⁹'.indexOf(c) + 2) }); i++; continue; }
+            if (SUP_REV[c]) {
+                var sp = '', sj = i;
+                while (sj < s.length && SUP_REV[s.charAt(sj)]) sp += SUP_REV[s.charAt(sj++)];
+                var prevT = out[out.length - 1];
+                var rootPos = !prevT || (prevT.t === 'op' && prevT.v !== ')' && prevT.v !== '!') || prevT.t === 'fn' || prevT.t === 'sqrt' || prevT.t === 'root' || (i > 0 && /\s/.test(s.charAt(i - 1)));
+                if (rootPos && s.charAt(sj) === '√' && +sp >= 2) {
+                    out.push({ t: 'root', n: +sp }); i = sj + 1; continue;
+                }
+                if ('²³⁴⁵⁶⁷⁸⁹'.indexOf(c) >= 0) { out.push({ t: 'op', v: '^' }); out.push({ t: 'num', v: SUP_REV[c] }); i++; continue; }
+                throw new SyntaxError('char');
+            }
             if (SUB_REV[c]) {
                 var sb = '';
                 while (i < s.length && SUB_REV[s.charAt(i)]) sb += SUB_REV[s.charAt(i++)];
@@ -192,7 +202,7 @@
             if ((c === '<' || c === '>') && s.charAt(i + 1) === '=') { out.push({ t: 'op', v: c === '<' ? '≤' : '≥' }); i += 2; continue; }
             if ('<>≤≥'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; } // [EN] nierówności
             if (c === '|') { out.push({ t: 'op', v: '|' }); i++; continue; } // [EN] wartość bezwzględna |x − 2|
-            if ('+-*/^()=_!'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; }
+            if ('+-*/^()=_!,;'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; }
             if (c === '−' || c === '–') { out.push({ t: 'op', v: '-' }); i++; continue; }
             if (c === '×' || c === '·' || c === '∙') { out.push({ t: 'op', v: '*' }); i++; continue; }
             if (c === '÷' || c === ':') { out.push({ t: 'op', v: ':' }); i++; continue; } // [EN] dzielenie „:” — prawa strona może być ułamkiem (3/5 : 9/10)
@@ -210,7 +220,7 @@
         function isOp(v) { var t = tokens[i]; return !!t && t.t === 'op' && t.v === v; }
         function startsFactor() {
             var t = tokens[i];
-            return !!t && (t.t === 'var' || t.t === 'sqrt' || t.t === 'root' || t.t === 'abs' || t.t === 'fn' || t.t === 'const' || (t.t === 'op' && t.v === '('));
+            return !!t && (t.t === 'var' || t.t === 'sqrt' || t.t === 'root' || t.t === 'nthroot' || t.t === 'abs' || t.t === 'fn' || t.t === 'const' || (t.t === 'op' && t.v === '('));
         }
         function sum() {
             var t0 = tokens[i];
@@ -282,13 +292,27 @@
             if (t.t === 'var') return t.p ? { k: 'var', v: t.v, at: t.p } : { k: 'var', v: t.v };
             if (t.t === 'sqrt') { return ps({ k: 'sqrt', a: atom() }, t); }
             if (t.t === 'root') return ps({ k: 'pow', a: atom(), b: { k: 'num', v: R(1n, BigInt(t.n)) } }, t);
+            if (t.t === 'nthroot') {
+                if (!isOp('(')) throw new SyntaxError('paren');
+                i++;
+                var degN = sum();
+                if (degN.k !== 'num' || !isInt(degN.v) || degN.v.n < 2n) throw new SyntaxError('token');
+                if (!isOp(',') && !isOp(';')) throw new SyntaxError('token');
+                i++;
+                var radN = sum();
+                if (!isOp(')')) throw new SyntaxError('paren');
+                i++;
+                return ps({ k: 'pow', a: radN, b: { k: 'num', v: R(1n, degN.v.n) } }, t);
+            }
             if (t.t === 'abs') return ps({ k: 'abs', a: fnArg() }, t);
             if (t.t === 'const') return t.p ? { k: 'const', v: t.v, at: t.p } : { k: 'const', v: t.v };
             if (t.t === 'fn') {
-                if (isOp('^')) { // [EN] sin²x, sin^2(x)
+                if (isOp('^')) { // [EN] sin²x, sin^2(x), log_2^3(x)
                     i++;
                     var outer = atom();
-                    return ps({ k: 'pow', a: ps({ k: 'fn', f: t.v, a: fnArg() }, t), b: outer }, t);
+                    var powFn = { k: 'fn', f: t.v, a: fnArg() };
+                    if (t.base != null) { powFn.base = t.base; powFn.baseSrc = t.baseSrc; if (t.baseParen) powFn.baseParen = true; }
+                    return ps({ k: 'pow', a: ps(powFn, t), b: outer }, t);
                 }
                 var fnNode = { k: 'fn', f: t.v, a: fnArg() };
                 if (t.base != null) fnNode.base = t.base;
@@ -613,7 +637,7 @@
                 for (var fni = 2; fni <= fnv; fni++) fnp *= fni;
                 return fnp;
             case 'fn': // [EN] sprawdzenie równań logarytmicznych (tylko liczbowo)
-                if (n.f === 'logb') return Math.log(evalNum(n.a, env)) / Math.log(typeof n.base === 'object' ? toNum(n.base) : +n.base);
+                if (n.f === 'logb') { var br = parseLogBase(n.base); return br ? Math.log(evalNum(n.a, env)) / Math.log(toNum(br)) : NaN; }
                 if (n.f === 'sgn') return Math.sign(evalNum(n.a, env));
                 if (FNS.byId[n.f]) return FNS.byId[n.f].f(evalNum(n.a, env)); // [EN] każda funkcja z rejestru (radiany)
         }
@@ -5526,6 +5550,7 @@
             NotSupported: NotSupported, R: R, ZERO: ZERO, ONE: ONE, gcd: gcd, add: add, neg: neg, sub: sub,
             mul: mul, div: div, isZero: isZero, isInt: isInt, eq: eq, toNum: toNum, powR: powR,
             sqrtExact: sqrtExact, sup: sup, sub_: sub_, fmt: fmt, fmtApprox: fmtApprox, fold: fold, done: done,
+            parseLogBase: parseLogBase,
             MAX_INPUT: MAX_INPUT, evalNum: evalNum, hornerHere: hornerHere, schoolFactor: schoolFactor, sfStage: sfStage, // [EN] sfStage: jedna próba rozkładu (cegiełka natywna solve-factor.js)
              polyText: polyText, factorText: sfText,
             polyCoefs: function (src) { // [EN] wielomian z tekstu → {c, v} tak jak w factorize; null przy kilku zmiennych

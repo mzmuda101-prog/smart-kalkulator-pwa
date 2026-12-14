@@ -42,6 +42,7 @@ const SUITES = [
     'test/math-steps.js',
     'test/school-factor.js',
     'test/math-calculus.js',
+    'test/derivatives-cw6.js',
     'test/math-fns.js',
     'test/graph-eval.js',
     'test/graph-engine.js',
