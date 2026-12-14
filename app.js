@@ -21739,6 +21739,42 @@
             }
             var isoRes = evalCalcExpression('2026-03-15T14:30:00Z');
             results.push({ expr: '2026-03-15T14:30:00Z (ISO Zulu)', pass: isoRes.kind === 'date' && /15\.3\.(2026|26)/.test(isoRes.text || ''), got: isoRes.text });
+            // Task 2 (klawiatura K1+K2): pochodna n-tego rzędu, log_□(□), mieszane / okresowe / C(n;k) w wyrażeniach
+            [
+                { expr: 'log_(1/2)(8)', value: -3 }, // podstawa wymierna logarytmu
+                { expr: 'log_(0,5)(4)', value: -2 }, // podstawa dziesiętna logarytmu
+                { expr: '1 2/3 + 1/3', value: 2 },
+                { expr: '1 2/3 − 1/3', value: 4 / 3, tol: 1e-9 }, // liczba mieszana z minusem typograficznym
+                { expr: '5 − 1 2/3', value: 10 / 3, tol: 1e-9 },
+                { expr: '6 ÷ 1 1/2', value: 4, tol: 1e-9 },
+                { expr: '2 · 1 1/2', value: 3, tol: 1e-9 },
+                { expr: '0.(3) + 1/3', value: 2 / 3, tol: 1e-9 }, // okresowy w wyrażeniu
+                { expr: '0,1(6) + 5/6', value: 1, tol: 1e-9 },
+                { expr: 'C(5;2) + C(5;3)', value: 20 }, // kombinatoryka jako funkcja numeryczna
+                { expr: '2 * C(5;2)', value: 20 },
+            ].forEach(function(t) {
+                var r2 = evalCalcExpression(t.expr);
+                var tol2 = t.tol || 1e-12;
+                results.push({ expr: t.expr, pass: r2 && r2.value != null && Math.abs(r2.value - t.value) <= tol2, got: r2 && r2.value });
+            });
+            try {
+                var logXFn = compileGraphExpression('log_x(9)');
+                results.push({ expr: 'compileGraphExpression("log_x(9)")(3)', pass: Math.abs(logXFn(3) - 2) < 1e-9 && Number.isNaN(logXFn(1)), got: logXFn(3) });
+            } catch (err) {
+                results.push({ expr: 'compileGraphExpression("log_x(9)")(3)', pass: false, error: err.message });
+            }
+            var perStandalone = evalCalcExpression('zamień 0.(3) na ułamek');
+            results.push({ expr: 'zamień 0.(3) na ułamek (kroki zachowane)', pass: perStandalone && perStandalone.text === '1/3' && perStandalone.explain && perStandalone.explain.title === 'Ułamek okresowy', got: perStandalone && perStandalone.text });
+            [
+                { expr: 'pochodna rzędu 3 z x^4', text: 'f‴(x) = 24x' },
+                { expr: 'd^3/dx^3 x^4', text: 'f‴(x) = 24x' },
+                { expr: 'd^4/dx^4 sin(x)', text: 'f⁽⁴⁾(x) = sin(x)' },
+                { expr: 'pochodna rzędu 3 z x^4 w x=2', value: 48 },
+            ].forEach(function(t) {
+                var r3 = evalCalcExpression(t.expr);
+                var pass3 = t.text != null ? (r3 && r3.text === t.text) : (r3 && r3.value === t.value);
+                results.push({ expr: t.expr, pass: !!pass3, got: r3 && (r3.text || r3.value) });
+            });
             STATE.fx.rates = savedFx; STATE.fx.ts = savedFxTs;
             return results;
         }

@@ -593,6 +593,17 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     }
     ok('druga pochodna x^3 ma dwie kreski', /\\prime\\prime/.test(exprToLatex('druga pochodna x^3', -1, { at: true }) || ''));
     ok('rozłóż na czynniki x^2-4 ma słowa tekstem', /\\text\{rozłóż na czynniki\}/.test(exprToLatex('rozłóż na czynniki x^2-4', -1, { at: true }) || ''));
+    ok('d^3/dx^3 x^4 jako \\frac{d^{3}}{dx^{3}}', exprToLatex('d^3/dx^3 x^4') === '\\frac{d^{3}}{dx^{3}}\\left(x^{4}\\right)', exprToLatex('d^3/dx^3 x^4'));
+    ok('d^3/dt^3 t^4 jako \\frac{d^{3}}{dt^{3}}', exprToLatex('d^3/dt^3 t^4') === '\\frac{d^{3}}{dt^{3}}\\left(t^{4}\\right)', exprToLatex('d^3/dt^3 t^4'));
+    ok('pochodna rzędu 3 z x^4 jako \\frac{d^{3}}{dx^{3}}', exprToLatex('pochodna rzędu 3 z x^4') === '\\frac{d^{3}}{dx^{3}}\\left(x^{4}\\right)', exprToLatex('pochodna rzędu 3 z x^4'));
+    const dSlot = exprToLatex('d^□/dx^□ □', 0);
+    ok('d^□/dx^□ □ z okienkami', !!dSlot && dSlot.includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), dSlot);
+    const pSlot = exprToLatex('pochodna rzędu □ z □', 0);
+    ok('pochodna rzędu □ z □ z okienkami', !!pSlot && pSlot.includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), pSlot);
+    ok('log_(1/2)(8) rysuje \\log_{\\frac{1}{2}} 8', exprToLatex('log_(1/2)(8)') === '\\log_{\\frac{1}{2}} 8', exprToLatex('log_(1/2)(8)'));
+    ok('log_(1/2)(x) z at rysuje \\log_{\\frac{1}{2}}', /\\log_\{\\htmlData\{[^}]*,scope=base\}\{\\frac\{1\}\{2\}\}\}/.test(exprToLatex('log_(1/2)(x)', -1, { at: true }) || ''), exprToLatex('log_(1/2)(x)', -1, { at: true }));
+    ok('kroki f‴(x) = 24x', JSON.stringify(stepToLatex('f‴(x) = 24x')) === JSON.stringify(['f^{\\prime\\prime\\prime}\\left(x\\right)', '=24x']), stepToLatex('f‴(x) = 24x'));
+    ok('kroki f⁽⁴⁾(x) = sin(x)', JSON.stringify(stepToLatex('f⁽⁴⁾(x) = sin(x)')) === JSON.stringify(['f^{(4)}\\left(x\\right)', '=\\sin x']), stepToLatex('f⁽⁴⁾(x) = sin(x)'));
 }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

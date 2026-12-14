@@ -103,6 +103,7 @@
     function numberOf(e) { return e.length ? e[0].c : ZERO; }
     function cFn(f, a, base) {
         if (f === 'logb') { // [EN] log_b(u); log_b(1) = 0, log_b(b) = 1
+            if (typeof base !== 'object') base = R(BigInt(base));
             if (isNumber(a) && eq(numberOf(a), ONE)) return [];
             if (isNumber(a) && eq(numberOf(a), base)) return num(ONE);
             return atomExpr({ k: 'fn', f: 'logb', base: base, a: a });
@@ -135,7 +136,7 @@
             case 'sqrt': return cPow(fromAst(n.a), R(1, 2));
             case 'fn':
                 if (n.f === 'exp') return cExp(E_CONST, fromAst(n.a));
-                return cFn(n.f, fromAst(n.a), n.base != null ? R(BigInt(n.base)) : undefined);
+                return cFn(n.f, fromAst(n.a), n.base != null ? (typeof n.base === 'object' ? n.base : R(BigInt(n.base))) : undefined);
         }
         throw new NotSupported();
     }
@@ -253,7 +254,7 @@
             case 'fn':
                 if (a.f === 'lnabs') return 'ln|' + showInner(a.a) + '|';
                 if (a.f === 'abs') return '|' + showInner(a.a) + '|';
-                if (a.f === 'logb') return 'log' + K.sub_(a.base.n.toString()) + '(' + showInner(a.a) + ')';
+                if (a.f === 'logb') return 'log' + (isInt(a.base) ? K.sub_(a.base.n.toString()) : '_(' + fmt(a.base) + ')') + '(' + showInner(a.a) + ')';
                 return FNS.show(a.f) + '(' + showInner(a.a) + ')';
         }
         return '?';
@@ -956,24 +957,53 @@
         var d = detectRaw(raw);
         return d && (strayWord(d.src) || d.at != null && strayWord(d.at) || d.g != null && strayWord(d.g)) ? null : d;
     }
+    var ORD_MAP = {
+        pierwsza: 1, pierwszego: 1, first: 1,
+        druga: 2, drugiego: 2, second: 2,
+        trzecia: 3, trzeciego: 3, third: 3,
+        czwarta: 4, czwartego: 4, fourth: 4,
+        piata: 5, piatego: 5, fifth: 5,
+        szosta: 6, szostego: 6, sixth: 6
+    };
+    var ORD_PRE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
     function detectRaw(raw) {
         var s = K.fold(raw);
         if (!s || s.length > K.MAX_INPUT) return null;
         var m = /^\((.+)\)\s*['′]$/.exec(s);
         if (m) return { kind: 'd', src: m[1] };
+        m = /^d\^(\d+)\/d([a-z])\^\1(?:\s+|(?=\())(.+)$/.exec(s);
+        if (m) {
+            var dOrd = +m[1];
+            if (dOrd < 1 || dOrd > 6) return null;
+            var dBody = m[3].trim(), dAt = null;
+            var dPt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(dBody);
+            if (dPt) { dAt = dPt[1]; dBody = dBody.slice(0, dPt.index).trim(); }
+            return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt } : null;
+        }
         m = /^d\/d([a-z])\s+(.+)$/.exec(s);
         if (m) return { kind: 'd', src: m[2], v: m[1] };
         // [EN] zapis z wykładu: f(x) = √x, f′(4) albo f′(4) dla f(x) = √x → pochodna w punkcie (sposób „Z definicji” też to czyta)
         m = /^f\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)$/.exec(s)
             || /^f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*([a-z])\s*\)\s*=\s*(.+)$/.exec(s);
         if (m) return m[0].charAt(1) === '(' ? { kind: 'd', src: m[2], v: m[1], order: 1, at: m[3] } : { kind: 'd', src: m[3], v: m[2], order: 1, at: m[1] };
-        m = /^(?:oblicz\s+)?((?:druga|drugiego\s+rzedu|second)\s+)?(?:pochodna|derivative|diff)(?:\s+funkcji)?(?:\s+z\s+definicji)?(?:\s+of)?(?:\s+z(?=\s))?\s*(.*)$/.exec(s);
+        m = new RegExp('^(?:oblicz\\s+)?(' + ORD_PRE + '\\s+)?(?:pochodna|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*(.*)$').exec(s);
         if (m) {
             if (!m[2]) return null;
-            var body0 = m[2], order = m[1] ? 2 : 1, at = null, vD = null;
-            if (order === 1) {
-                var ord = /^(?:druga|drugiego\s+rzedu|second)\s+/.exec(body0);
-                if (ord) { order = 2; body0 = body0.slice(ord[0].length); }
+            var body0 = m[2], order = m[1] ? ORD_MAP[m[1].trim().split(/\s+/)[0]] : 1, at = null, vD = null;
+            if (!m[1]) {
+                var ord = new RegExp('^(' + ORD_PRE + ')\\s+').exec(body0);
+                if (ord) {
+                    order = ORD_MAP[ord[1].split(/\s+/)[0]];
+                    body0 = body0.slice(ord[0].length).replace(/^z\s+(?![+*\/^·×÷=]|[−-]\s)/, '');
+                } else {
+                    var ordN = /^(?:rzedu|of\s+order)\s+(\d+)(?:\s+(?:z|of))?\s+/.exec(body0);
+                    if (ordN) {
+                        var nOrd = +ordN[1];
+                        if (nOrd < 1 || nOrd > 6) return null;
+                        order = nOrd;
+                        body0 = body0.slice(ordN[0].length);
+                    }
+                }
             }
             // [EN] pochodna x³ w x = 2 / po x w dowolnej kolejności (np. „pochodna x^3 w x=2 po x”)
             for (var _di = 0; _di < 2; _di++) {
@@ -1025,21 +1055,26 @@
         var body = prev.label === 'Wstawiam do wzoru' && sameText(tail, show(res)) ? tail : show(res);
         return { steps: steps, res: res, body: body };
     }
+    function derivMark(k) { return ['', '′', '″', '‴', '⁽⁴⁾', '⁽⁵⁾', '⁽⁶⁾'][k] || ('^(' + k + ')'); }
+    function derivLabel(k) { return ['', 'Pierwsza pochodna', 'Druga pochodna', 'Trzecia pochodna'][k] || ('Pochodna rzędu ' + k); }
     function derivative(e, v, d) {
         d = d || {};
-        var c = derivCore(e, v, 'f(' + v + ')'), steps = c.steps, res = c.res, mark = '′';
-        if (d.order === 2) {
-            steps.push({ label: 'Pierwsza pochodna', math: 'f′(' + v + ') = ' + c.body });
-            var c2 = derivCore(res, v, 'f′(' + v + ')');
-            c2.steps.shift(); // [EN] „f′(x) = …” już stoi wyżej
-            steps = steps.concat(c2.steps); res = c2.res; c = c2; mark = '″';
+        var order = d.order == null ? 1 : d.order;
+        if (order < 1 || order > 6) throw new NotSupported();
+        var c = derivCore(e, v, 'f(' + v + ')'), steps = c.steps, res = c.res;
+        for (var k = 2; k <= order; k++) {
+            steps.push({ label: derivLabel(k - 1), math: 'f' + derivMark(k - 1) + '(' + v + ') = ' + c.body });
+            var cNext = derivCore(res, v, 'f' + derivMark(k - 1) + '(' + v + ')');
+            cNext.steps.shift(); // [EN] „f′(x) = …” już stoi wyżej
+            steps = steps.concat(cNext.steps); res = cNext.res; c = cNext;
         }
-        var text = 'f' + mark + '(' + v + ') = ' + c.body;
+        var mark = derivMark(order), text = 'f' + mark + '(' + v + ') = ' + c.body;
+        var outLabel = order === 1 ? 'Pochodna' : derivLabel(order);
         if (d.at == null) {
             steps.push({ label: 'Wynik', math: text });
-            return K.done(d.order === 2 ? 'Druga pochodna' : 'Pochodna', text, null, steps);
+            return K.done(outLabel, text, null, steps);
         }
-        steps.push({ label: d.order === 2 ? 'Druga pochodna' : 'Pochodna', math: text });
+        steps.push({ label: outLabel, math: text });
         var p = pointValue(res, v, d.at), head = 'f' + mark + '(' + p.text + ')';
         steps.push({ label: 'Wstawiam ' + v + ' = ' + p.text, math: head + ' = ' + putIn(res, v, p.text) + ' = ' + p.out });
         steps.push({ label: 'Wynik', math: head + ' = ' + p.out });

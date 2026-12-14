@@ -134,9 +134,35 @@
             if (cb) { out.push({ t: 'root', n: 3 }); i += cb[0].length; continue; }
             var ab = /^abs(?=\s*\()/.exec(s.slice(i));
             if (ab) { out.push({ t: 'abs' }); i += ab[0].length; continue; }
-            // [EN] log o podstawie: log_2(u), log2(u) — przed ogólnym „log” (= log₁₀)
-            var lb = /^log_?(\d+)(?=\s*\()/.exec(s.slice(i));
-            if (lb && +lb[1] >= 2) { out.push({ t: 'fn', v: 'logb', base: lb[1] }); i += lb[0].length; continue; }
+            // [EN] log o podstawie: log_2(u), log2(u), log_(1/2)(u), log_0.5(u), log_(0,5)(u) — przed ogólnym „log” (= log₁₀)
+            var lbf = /^log_\((\d+)\/(\d+)\)(?=\s*\()/.exec(s.slice(i));
+            if (lbf) {
+                var lp = BigInt(lbf[1]), lq = BigInt(lbf[2]);
+                if (lq > 0n && lp > 0n && lp !== lq) {
+                    out.push({ t: 'fn', v: 'logb', base: R(lp, lq), baseSrc: lbf[1] + '/' + lbf[2], baseParen: true });
+                    i += lbf[0].length;
+                    continue;
+                }
+            }
+            var lbd = /^log_(?:\((\d+[.,]\d+)\)|(\d+[.,]\d+))(?=\s*\()/.exec(s.slice(i));
+            if (lbd) {
+                var dRaw = lbd[1] || lbd[2], dp = dRaw.replace(',', '.').split('.');
+                var bd = R(BigInt(dp[0] + dp[1]), 10n ** BigInt(dp[1].length));
+                if (bd.n > 0n && !eq(bd, ONE)) {
+                    out.push({ t: 'fn', v: 'logb', base: bd, baseSrc: dRaw, baseParen: !!lbd[1] });
+                    i += lbd[0].length;
+                    continue;
+                }
+            }
+            var lb = /^log_(?:\((\d+)\)|(\d+))(?=\s*\()/.exec(s.slice(i)) || /^log(\d+)(?=\s*\()/.exec(s.slice(i));
+            if (lb) {
+                var bi = BigInt(lb[1] || lb[2]);
+                if (bi >= 2n) {
+                    out.push({ t: 'fn', v: 'logb', base: R(bi), baseSrc: lb[1] || lb[2], baseParen: !!lb[1] });
+                    i += lb[0].length;
+                    continue;
+                }
+            }
             var name = FN_RE.exec(s.slice(i));
             if (name) { var fid = FNS.id(name[0]) || 'sgn'; out.push({ t: 'fn', v: fid }); i += name[0].length; continue; }
             var pi = /^(?:pi(?![a-z])|π)/.exec(s.slice(i));
@@ -264,7 +290,11 @@
                     var outer = atom();
                     return ps({ k: 'pow', a: ps({ k: 'fn', f: t.v, a: fnArg() }, t), b: outer }, t);
                 }
-                return ps(t.base ? { k: 'fn', f: t.v, base: t.base, a: fnArg() } : { k: 'fn', f: t.v, a: fnArg() }, t);
+                var fnNode = { k: 'fn', f: t.v, a: fnArg() };
+                if (t.base != null) fnNode.base = t.base;
+                if (t.baseSrc != null) fnNode.baseSrc = t.baseSrc;
+                if (t.baseParen) fnNode.baseParen = true;
+                return ps(fnNode, t);
             }
             if (t.t === 'op' && t.v === '(') {
                 var inner = sum();
@@ -347,11 +377,15 @@
                 else s = show(n.a, ctx) + '_(' + show(Object.assign({}, n.b, { paren: false }), ctx) + ')';
                 break;
             case 'fact': s = (n.a.k === 'num' || n.a.k === 'var' ? show(n.a, ctx) : '(' + show(n.a, ctx) + ')') + '!'; break;
-            case 'fn': // [EN] log₂(2x − 1), log(x), ln(x) — w równaniach logarytmicznych
-                s = (n.f === 'logb' ? 'log' + sub_(n.base) : FNS.show(n.f)) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
+            case 'fn': // [EN] log₂(2x − 1), log_(1/2)(x), log(x), ln(x) — w równaniach logarytmicznych
+                s = (n.f === 'logb' ? 'log' + logBaseText(n.base) : FNS.show(n.f)) + '(' + show(Object.assign({}, n.a, { paren: false }), ctx) + ')';
                 break;
         }
         return n.paren ? '(' + s + ')' : s;
+    }
+    function logBaseText(b) {
+        var q = typeof b === 'object' ? b : R(BigInt(b));
+        return isInt(q) ? sub_(q.n.toString()) : '_(' + fmt(q, {}) + ')';
     }
 
     // ── Wielomiany: lista jednomianów {c, e: {x: 2}} ─────────
@@ -579,7 +613,7 @@
                 for (var fni = 2; fni <= fnv; fni++) fnp *= fni;
                 return fnp;
             case 'fn': // [EN] sprawdzenie równań logarytmicznych (tylko liczbowo)
-                if (n.f === 'logb') return Math.log(evalNum(n.a, env)) / Math.log(+n.base);
+                if (n.f === 'logb') return Math.log(evalNum(n.a, env)) / Math.log(typeof n.base === 'object' ? toNum(n.base) : +n.base);
                 if (n.f === 'sgn') return Math.sign(evalNum(n.a, env));
                 if (FNS.byId[n.f]) return FNS.byId[n.f].f(evalNum(n.a, env)); // [EN] każda funkcja z rejestru (radiany)
         }
@@ -2135,7 +2169,12 @@
         };
         // ── logarytmy: log_b(A) = c albo log_b(A) = log_b(B) ──
         var isLog = function (n) { return n.k === 'fn' && (n.f === 'log' || n.f === 'logb' || n.f === 'ln'); };
-        var baseOf = function (n) { return n.f === 'log' ? 10n : n.f === 'ln' ? 'e' : BigInt(n.base); }; // [EN] ln = log o podstawie e
+        var baseOf = function (n) { return n.f === 'log' ? R(10) : n.f === 'ln' ? 'e' : (typeof n.base === 'object' ? n.base : R(BigInt(n.base))); }; // [EN] ln = log o podstawie e
+        var sameBase = function (a, b) { return a === 'e' || b === 'e' ? a === b : eq(a, b); };
+        var powBase = function (b, c) {
+            var bs = isInt(b) ? fmt(b, ctx) : '(' + fmt(b, ctx) + ')';
+            return c.n < 0n ? bs + '^(' + fmt(c, ctx) + ')' : bs + sup(c.n.toString());
+        };
         var domainOf = function (args) { // [EN] dziedzina: każdy argument > 0 (liniowy)
             var lo = null, hi = null, dom = [];
             args.forEach(function (a) {
@@ -2153,19 +2192,19 @@
                 step: { label: 'Wyznaczam dziedzinę', math: dom.join('\n') + '\nD = ' + dText } };
         };
         // ── suma logarytmów o tej samej podstawie = liczba: log(x) + log(x − 3) = 1 ──
-        if (lhs.k === 'add' && isLog(lhs.a) && isLog(lhs.b) && baseOf(lhs.a) === baseOf(lhs.b) && baseOf(lhs.a) !== 'e' && !hasVars(rhs)) {
+        if (lhs.k === 'add' && isLog(lhs.a) && isLog(lhs.b) && sameBase(baseOf(lhs.a), baseOf(lhs.b)) && baseOf(lhs.a) !== 'e' && !hasVars(rhs)) {
             var bS = baseOf(lhs.a), DS = domainOf([lhs.a.a, lhs.b.a]);
             steps.push(DS.step);
             if (DS.empty) { steps.push({ label: 'Odpowiedź', math: 'Brak rozwiązań' }); return done('Równanie', 'Brak rozwiązań', null, steps); }
             var cS = evalExact(rhs, {});
             if (!isInt(cS) || cS.n < 0n || cS.n > 6n) throw new NotSupported();
             var A1 = bare(lhs.a.a), A2 = bare(lhs.b.a), wrap = function (t) { return /^[a-z0-9]+$/.test(t) ? t : '(' + t + ')'; };
-            var prodT = wrap(A1) + wrap(A2), lname = lhs.a.f === 'log' ? 'log' : 'log' + sub_(bS.toString());
+            var prodT = wrap(A1) + wrap(A2), lname = lhs.a.f === 'log' ? 'log' : 'log' + logBaseText(bS);
             steps.push({ label: 'Zamieniam sumę logarytmów na logarytm iloczynu', formula: { id: 'log-iloczynu' },
                 math: show(lhs, ctx) + ' = ⟦' + lname + '(' + prodT + ')⟧' });
-            var valS = powR(R(bS), Number(cS.n));
+            var valS = powR(bS, Number(cS.n)), pwS = powBase(bS, cS);
             steps.push({ label: 'Korzystam z definicji logarytmu', formula: { id: 'definicja-logarytmu' },
-                math: prodT + ' = ⟦' + bS + sup(cS.n.toString()) + '⟧' + (fmt(valS, ctx) === bS + sup(cS.n.toString()) ? '' : ' = ' + fmt(valS, ctx)) });
+                math: prodT + ' = ⟦' + pwS + '⟧' + (fmt(valS, ctx) === pwS ? '' : ' = ' + fmt(valS, ctx)) });
             var resS = inner(wrap(A1) + '*' + wrap(A2) + ' = ' + fmt(valS, ctx));
             steps = steps.concat(resS.steps);
             var roots = (resS.last.math.match(/=\s*([^,\n]+)/g) || []).map(function (t) { return evalExact(parseTokens(tokenize(t.replace(/^=\s*/, '').replace(/−/g, '-'), {})), {}); });
@@ -2182,7 +2221,7 @@
         if (isLog(lhs) || isLog(rhs)) {
             var Lg = isLog(lhs) ? lhs : rhs, other = isLog(lhs) ? rhs : lhs, b = baseOf(Lg);
             var args = [Lg.a].concat(isLog(other) ? [other.a] : []);
-            if (isLog(other) && baseOf(other) !== b) throw new NotSupported();
+            if (isLog(other) && !sameBase(baseOf(other), b)) throw new NotSupported();
             if (!isLog(other) && hasVars(other)) throw new NotSupported();
             // dziedzina: każdy argument > 0 (liniowy)
             var lo = null, hi = null, dom = [];
@@ -2228,8 +2267,8 @@
                     steps.push({ label: 'Sprawdzam dziedzinę', math: v + ' = ' + fmt(xs1, ctx) + ' ∈ D' });
                     return finish(xs1, fmt(xs1, ctx), toNum(xs1));
                 }
-                var pw = c.n < 0n ? b.toString() + '^(' + fmt(c, ctx) + ')' : b.toString() + sup(c.n.toString());
-                var val = powR(R(b), Number(c.n));
+                var pw = powBase(b, c);
+                var val = powR(b, Number(c.n));
                 var arg = bare(Lg.a);
                 // [EN] kolor na potędze, która powstała z definicji (dymek: definicja-logarytmu)
                 var ten = Lg.f === 'log' ? 'log(' + arg + ') = log₁₀(' + arg + ')\n' : ''; // [EN] log bez podstawy to log₁₀ (S57)
@@ -4436,8 +4475,17 @@
         return null;
     }
 
+    function expandMixedAndPeriodic(src) {
+        var out = String(src).replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
+        return out.replace(/(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
+            if (A.length + P.length > 12 || !/[1-9]/.test(P)) return m;
+            var n1 = BigInt(I + A), n2 = BigInt(I + A + P);
+            var q = R(n2 - n1, (10n ** BigInt(A.length + P.length)) - (10n ** BigInt(A.length)));
+            return '(' + fmt(q, {}) + ')';
+        });
+    }
     function parseEquationParts(src, opts) {
-        var tokens = tokenize(src, opts);
+        var tokens = tokenize(expandMixedAndPeriodic(src), opts);
         var at = -1, count = 0;
         tokens.forEach(function (t, i) { if (t.t === 'op' && '=<>≤≥'.indexOf(t.v) >= 0) { at = i; count++; } });
         if (count > 1) throw new SyntaxError('eq');
@@ -4570,11 +4618,11 @@
 
     // ── Wartość wyrażenia w punkcie: x² + 1 dla x = 3 ──
     function valueAt(src, v, pointSrc) {
-        var ast = parseTokens(tokenize(src, {}));
+        var ast = parseTokens(tokenize(expandMixedAndPeriodic(src), {}));
         var names = {};
         (function walk(n) { if (n.k === 'var') names[n.v] = 1; if (n.a) walk(n.a); if (n.b) walk(n.b); })(ast);
         if (Object.keys(names).join() !== v) throw new NotSupported();
-        var p = evalExact(parseTokens(tokenize(pointSrc, {})), {}), env = {}; env[v] = p;
+        var p = evalExact(parseTokens(tokenize(expandMixedAndPeriodic(pointSrc), {})), {}), env = {}; env[v] = p;
         var w = evalExact(ast, env), ctx = { dec: hasDecimal(ast) || /[.,]\d/.test(pointSrc) };
         var plugged = plugIn(ast, v, p), wt = fmt(w, ctx);
         var steps = [{ label: 'Wyrażenie', math: show(ast, ctx) }];

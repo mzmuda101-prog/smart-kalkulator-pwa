@@ -2537,7 +2537,18 @@
         // Agregaty („suma z 100 200 300”) to LISTY liczb — tam spacja rozdziela pozycje.
         var original = _expandPhysConstants(_expandBaseLiterals(_normalizeCompactMultiplier(_joinThousandGroups(tolerated))));
         // liczba mieszana: „3 1/2” = 3,5, „2 1/4 kg” = 2,25 kg (było 31/2 = 15,5 po zjedzeniu spacji)
-        original = original.replace(/(^|[\s(+\-*×])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
+        original = original.replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
+        // okresowe w wyrażeniach („0.(3) + 1/3”, „0,1(6) + 5/6”); sama komenda „zamień 0.(3) na ułamek” zostaje dla math-steps
+        if (!/^(?:zamie[nń]\s+)?[-−]?\d+[.,]\d*\(\d+\)(?:\s+(?:na|jako|w)\s+u[łl]amek(?:\s+zwyk[łl]y)?)?$/i.test(original.trim())) {
+            original = original.replace(/(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
+                if (A.length + P.length > 15) return m;
+                var n1 = BigInt(I + A), n2 = BigInt(I + A + P);
+                var num = n2 - n1, den = (10n ** BigInt(A.length + P.length)) - (10n ** BigInt(A.length));
+                var a = num < 0n ? -num : num, b = den;
+                while (b) { var t = a % b; a = b; b = t; }
+                return '(' + (num / a).toString() + '/' + (den / a).toString() + ')';
+            });
+        }
         var fxRates = opts.fxRates || {};
         var currencyOpts = {
             fxRates: fxRates,

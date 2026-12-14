@@ -115,7 +115,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1', 'ciągłość a^2*x dla x<1; 4 dla x>=1 w 1',
     // [EN] D4b: suma sinusów (cosinusów) na iloczyn, drugi sposób przez kąt potrojony
     'uprość sin(3x) - sin(x)', 'uprość sin(3x)+sin(x)', 'uprość cos(3x)-cos(x)', 'uprość cos(x)+cos(3x)', 'uprość sin(x)-sin(3x)', 'uprość cos(x)-cos(3x)',
-    'uprość sin(5x)+sin(x)', 'uprość cos(x)-cos(2x)', 'uprość sin(6x)-sin(2x)', 'uprość sin(x+1)+sin(x-1)'];
+    'uprość sin(5x)+sin(x)', 'uprość cos(x)-cos(2x)', 'uprość sin(6x)-sin(2x)', 'uprość sin(x+1)+sin(x-1)',
+    // [EN] K1+K2 silnik (Task 2): pochodne wyższych rzędów, log o podstawie wymiernej, ułamki mieszane/okresowe w krokach
+    'pochodna rzędu 3 z x^4', 'd^3/dx^3 x^4', 'd^4/dx^4 sin(x)', 'pochodna rzędu 3 z x^4 w x=2',
+    'pochodna log_(1/2)(x)', 'rozwiąż log_(1/2)(x) = 3', 'rozwiąż log_(0,5)(x) = -2', 'kroki 0.(3) + 1/3', 'kroki 1 2/3 − 1/3'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

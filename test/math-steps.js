@@ -871,5 +871,18 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
 ok('szyk: rozłóż na czynniki x^2-4', text('rozłóż na czynniki x^2-4') === '(x − 2)(x + 2)', text('rozłóż na czynniki x^2-4'));
 ok('szyk: wyznacz prostą przez (1;2) i (3;6)', text('wyznacz prostą przez (1;2) i (3;6)') === 'y = 2x', text('wyznacz prostą przez (1;2) i (3;6)'));
 ok('szyk: wyznacz równanie prostej przez (1;2) i (3;6)', text('wyznacz równanie prostej przez (1;2) i (3;6)') === 'y = 2x', text('wyznacz równanie prostej przez (1;2) i (3;6)'));
+// Logarytmy z wymierną/dziesiętną podstawą oraz liczby mieszane i okresowe w wyrażeniach
+[
+    ['rozwiąż log_(1/2)(x) = 3', 'x = 1/8'],
+    ['rozwiąż log_(0,5)(x) = -2', 'x = 4'],
+    ['rozwiąż log_(1/2)(x+3) = log_(1/2)(2x)', 'x = 3'],
+    ['kroki 1 2/3 + 1/3', '2'],
+    ['kroki 1 2/3 − 1/3', '4/3'],
+    ['kroki 5 − 1 2/3', '10/3'],
+    ['kroki 0.(3) + 1/3', '2/3'],
+    ['kroki 0,1(6) + 5/6', '1'],
+    ['zamień 0.(3) na ułamek', '1/3'],
+    ['0.(3)', '1/3'],
+].forEach(([q, want]) => ok('Task2: ' + q, text(q) === want, text(q)));
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

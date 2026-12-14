@@ -222,12 +222,31 @@
             default: throw new Error('nieznany węzeł ' + n.k);
         }
     }
+    /** @param {any} n */
+    function logBaseFormat(n) {
+        if (typeof n.base !== 'object') {
+            const raw = String(n.base);
+            return { src: raw, tex: raw };
+        }
+        const b = n.base;
+        const src = n.baseSrc != null ? String(n.baseSrc) : (b.d === 1n ? String(b.n) : b.n + '/' + b.d);
+        if (b.d === 1n) return { src: src, tex: String(b.n) };
+        if (n.baseSrc && /^\d+[.,]\d+$/.test(n.baseSrc)) return { src: src, tex: n.baseSrc.replace('.', '{,}') };
+        return { src: src, tex: '\\frac{' + b.n + '}{' + b.d + '}' };
+    }
     /** sin x, sin²(x), log₂(8n+1) @param {any} n @param {string} sup */
     function fnTex(n, sup) {
-        // [EN] podstawa logarytmu to liść z własnym zakresem w polu (koniec tokenu „log_35”), żeby kursor i stuknięcie trafiały w nią
-        const baseR = n.ps ? [n.ps[1] - String(n.base).length, n.ps[1]] : null;
-        const baseLeaf = AT && baseR ? '\\htmlData{at=' + AT(baseR[0]) + '-' + AT(baseR[1]) + ',scope=base}{' + n.base + '}' : String(n.base);
-        const name = n.f === 'logb' ? '\\log_{' + baseLeaf + '}' : FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
+        let name;
+        if (n.f === 'logb') {
+            // [EN] podstawa logarytmu to liść z własnym zakresem w polu (koniec tokenu „log_35” / „log_(1/2)”), żeby kursor i stuknięcie trafiały w nią
+            const bf = logBaseFormat(n);
+            const baseEnd = n.ps ? n.ps[1] - (n.baseParen ? 1 : 0) : null;
+            const baseR = baseEnd != null ? [baseEnd - bf.src.length, baseEnd] : null;
+            const baseLeaf = AT && baseR ? '\\htmlData{at=' + AT(baseR[0]) + '-' + AT(baseR[1]) + ',scope=base}{' + bf.tex + '}' : bf.tex;
+            name = '\\log_{' + baseLeaf + '}';
+        } else {
+            name = FN[/** @type {'sin'} */ (n.f)] || '\\operatorname{' + n.f + '}';
+        }
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
         const argIn = branchIn(a, true);
         return name + sup + (simple && !a.paren ? ' ' + scopeWrap('arg', argIn, node(a)) : big(scopeWrap('arg', argIn, unwrapped(a))));
@@ -585,19 +604,58 @@
                 return unit + whole(l.src, bodyAt);
             }
             const c = D && D.detect(s);
-            if (c && c.kind === 'd') {
+            let dSpec = c && c.kind === 'd' ? c : null;
+            let dSlotOrd1 = null, dSlotOrd2 = null;
+            if (!dSpec && slotTokens.length) {
+                const sm = /^\s*d\^(\d+)\/d([a-z])\^(\d+)(?:\s+|(?=\())(.+)$/i.exec(s);
+                if (sm && (slotTokens.indexOf(sm[1]) >= 0 || (+sm[1] >= 1 && +sm[1] <= 6)) && (slotTokens.indexOf(sm[3]) >= 0 || sm[3] === sm[1])) {
+                    let dBody = sm[4].trim(), dAt = null;
+                    const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?|\d+)$/i.exec(dBody);
+                    if (pt) { dAt = pt[1]; dBody = dBody.slice(0, pt.index).trim(); }
+                    if (dBody) {
+                        dSpec = { kind: 'd', src: dBody, v: sm[2], order: slotTokens.indexOf(sm[1]) >= 0 ? sm[1] : +sm[1], at: dAt };
+                        if (slotTokens.indexOf(sm[1]) >= 0) dSlotOrd1 = sm[1];
+                        if (slotTokens.indexOf(sm[3]) >= 0) dSlotOrd2 = sm[3];
+                    }
+                } else {
+                    const pm = /^\s*(?:oblicz\s+)?pochodna\s+rz[eę]du\s+(\d+)(?:\s+z(?=\s))?\s+(.+)$/i.exec(s);
+                    if (pm && slotTokens.indexOf(pm[1]) >= 0) {
+                        let dBody = pm[2].trim(), dAt = null, dVar = null;
+                        const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?|\d+)$/i.exec(dBody);
+                        if (pt) { dAt = pt[1]; dBody = dBody.slice(0, pt.index).trim(); }
+                        const by = /\s+(?:po|wzgledem|względem)\s+([a-z])$/i.exec(dBody);
+                        if (by) { dVar = by[1]; dBody = dBody.slice(0, by.index).trim(); }
+                        if (dBody) { dSpec = { kind: 'd', src: dBody, v: dVar, order: pm[1], at: dAt }; dSlotOrd1 = pm[1]; dSlotOrd2 = pm[1]; }
+                    }
+                }
+            }
+            if (dSpec) {
                 // [EN] rząd, zmienna i punkt z detektora — wcześniej „pochodna druga” miała jedną kreskę, a „w x=3” znikało (audyt #67)
-                const bIdx = s.indexOf(c.src);
-                const dBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, c.src, at);
-                const dAst = parseAt(c.src, dBase);
-                const inner = scopeWrap('body', dBase == null ? null : [dBase, dBase + c.src.length], c.order != null ? peeled(dAst) : node(dAst)), two = c.order === 2;
-                let dTex = c.v && c.v !== 'x'
-                    ? (two ? '\\frac{d^{2}}{d' + c.v + '^{2}}' : '\\frac{d}{d' + c.v + '}') + '\\left(' + inner + '\\right)'
-                    : '\\left(' + inner + '\\right)^{' + (two ? '\\prime\\prime' : '\\prime') + '}';
-                if (c.at != null) {
-                    const atIdx = s.lastIndexOf(c.at);
-                    const aBase = at != null && atIdx >= 0 ? at + atIdx : uniq(s, c.at, at);
-                    dTex = '\\left.' + dTex + '\\right|_{' + (c.v || 'x') + '=' + scopeWrap('arg', aBase == null ? null : [aBase, aBase + c.at.length], body(c.at, aBase)) + '}';
+                const atIdx = dSpec.at != null ? s.lastIndexOf(dSpec.at) : -1;
+                const bIdx = atIdx >= 0 ? s.lastIndexOf(dSpec.src, atIdx) : s.lastIndexOf(dSpec.src);
+                const dBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, dSpec.src, at);
+                const dAst = parseAt(dSpec.src, dBase);
+                const inner = scopeWrap('body', dBase == null ? null : [dBase, dBase + dSpec.src.length], dSpec.order != null ? peeled(dAst) : node(dAst));
+                const ord = typeof dSpec.order === 'number' ? dSpec.order : null;
+                const isLeibniz = dSlotOrd1 != null || dSlotOrd2 != null || (ord != null && ord >= 3) || (dSpec.v && dSpec.v !== 'x') || /^\s*d\^/i.test(s);
+                let dTex;
+                if (isLeibniz) {
+                    const dv = dSpec.v || 'x';
+                    if (ord === 1 && !/^\s*d\^/i.test(s)) {
+                        dTex = '\\frac{d}{d' + dv + '}\\left(' + inner + '\\right)';
+                    } else {
+                        const o1 = dSlotOrd1 != null ? body(dSlotOrd1, at == null ? null : at + s.indexOf(dSlotOrd1)) : String(ord);
+                        const o2 = dSlotOrd2 != null
+                            ? (dSlotOrd2 === dSlotOrd1 ? dSlotOrd2 : body(dSlotOrd2, at == null ? null : at + s.lastIndexOf(dSlotOrd2)))
+                            : String(ord);
+                        dTex = '\\frac{d^{' + o1 + '}}{d' + dv + '^{' + o2 + '}}\\left(' + inner + '\\right)';
+                    }
+                } else {
+                    dTex = '\\left(' + inner + '\\right)^{' + (ord === 2 ? '\\prime\\prime' : '\\prime') + '}';
+                }
+                if (dSpec.at != null) {
+                    const aBase = at != null && atIdx >= 0 ? at + atIdx : uniq(s, dSpec.at, at);
+                    dTex = '\\left.' + dTex + '\\right|_{' + (dSpec.v || 'x') + '=' + scopeWrap('arg', aBase == null ? null : [aBase, aBase + dSpec.at.length], body(dSpec.at, aBase)) + '}';
                 }
                 const s0 = at == null ? null : at + (s.length - s.trimStart().length);
                 const e0 = at == null ? null : at + s.trimEnd().length;
@@ -973,14 +1031,16 @@
                     s += hold(c === 'C' ? '\\binom{' + a + '}{' + b + '}' : 'V_{' + a + '}^{' + b + '}'); i = j + 1; continue;
                 }
             }
-            // f(x), F(1), f′(t) — zapis funkcji, nie iloczyn f·x
-            const fx = /^([fghA-Z])(′?)\(/.exec(p.slice(i)); // f(x), F(1), W(x) — zapis funkcji
+            // f(x), F(1), f′(t), f‴(x), f⁽⁴⁾(x) — zapis funkcji, nie iloczyn f·x
+            const fx = /^([fghA-Z])(′|″|‴|⁽[⁴⁵⁶]⁾)?\(/.exec(p.slice(i)); // f(x), F(1), W(x) — zapis funkcji
             if (fx && !/[a-zA-Z]/.test(p[i - 1] || '')) {
                 let d = 0, j = i + fx[0].length - 1;
                 for (; j < p.length; j++) { if (p[j] === '(') d++; else if (p[j] === ')' && --d === 0) break; }
                 const inner = pieceTex(p.slice(i + fx[0].length, j), fid);
                 if (inner == null) return null;
-                s += hold(fx[1] + (fx[2] ? '^{\\prime}' : '') + '\\left(' + inner + '\\right)'); i = j + 1; continue;
+                const pMap = { '′': '\\prime', '″': '\\prime\\prime', '‴': '\\prime\\prime\\prime', '⁽⁴⁾': '(4)', '⁽⁵⁾': '(5)', '⁽⁶⁾': '(6)' };
+                const supP = fx[2] ? '^{' + pMap[/** @type {'′'} */ (fx[2])] + '}' : '';
+                s += hold(fx[1] + supP + '\\left(' + inner + '\\right)'); i = j + 1; continue;
             }
             if (/[A-Z]/.test(c) && !/[a-zA-Z]/.test(p[i + 1] || '')) { s += hold(c); i++; continue; } // L, P (lewa/prawa strona)
             if (c === '∫') { // ∫ … dx (do najbliższego „ dx” na tym samym poziomie); ∫(0→1) … dx — z granicami

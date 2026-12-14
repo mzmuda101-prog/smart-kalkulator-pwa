@@ -78,7 +78,7 @@
             case 'ln': return u.lte(0) ? new D(NaN) : u.ln();
             case 'lnabs': return u.isZero() ? new D(NaN) : u.abs().ln();
             case 'log': return u.lte(0) ? new D(NaN) : u.log(10);
-            case 'logb': return u.lte(0) ? new D(NaN) : u.ln().div(rat(base).ln());
+            case 'logb': return u.lte(0) ? new D(NaN) : u.ln().div(rat(typeof base === 'object' ? base : K.R(BigInt(base))).ln());
             case 'asin': return u.asin();
             case 'acos': return u.acos();
             case 'atan': return u.atan();
@@ -124,7 +124,7 @@
             case 'fn':
                 var u = evalAst(n.a, env);
                 if (n.f === 'exp') return u.exp();
-                return fnDec(n.f, u, n.base != null ? K.R(BigInt(n.base)) : null);
+                return fnDec(n.f, u, n.base != null ? (typeof n.base === 'object' ? n.base : K.R(BigInt(n.base))) : null);
         }
         return new D(NaN);
     }
@@ -274,7 +274,13 @@
     }
     function astGroup(n) { return n.k === 'num' || n.k === 'var' || n.k === 'const' ? astInner(n) : '(' + astText(n) + ')'; }
     function fnName(n) {
-        return n.f === 'logb' ? 'log' + String(n.base).replace(/\d/g, function (c) { return SUB_DIGITS[+c]; }) : FN_SHOW[n.f] || n.f;
+        if (n.f === 'logb') {
+            var bs = typeof n.base === 'object'
+                ? (K.isInt(n.base) ? String(n.base.n).replace(/\d/g, function (c) { return SUB_DIGITS[+c]; }) : '_(' + K.fmt(n.base) + ')')
+                : (/^\d+$/.test(String(n.base)) ? String(n.base).replace(/\d/g, function (c) { return SUB_DIGITS[+c]; }) : '_(' + n.base + ')');
+            return 'log' + bs;
+        }
+        return FN_SHOW[n.f] || n.f;
     }
     function astInner(n) {
         switch (n.k) {

@@ -102,21 +102,22 @@
             .trim();
     }
 
-    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
-        'ceil', 'abs', 'sign', 'sgn', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
+    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'binom', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
+        'ceil', 'abs', 'sign', 'sgn', 'sum', 'min', 'max', 'avg', 'asrad', 'c', 'v', 'p'].concat(FNS.list.map(function (F) { return F.id; }))
         .sort(function (a, b) { return b.length - a.length; }); // [EN] najdłuższe najpierw: „sinh” przed „sin”
     function insertImplicitMultiplication(expr, vars) {
         // [EN] nazwy funkcji (i dłuższe zmienne typu „theta”, „pi”) chowamy przed regułą — inaczej „max(” = „ma·x·(”
         var varList = (Array.isArray(vars) && vars.length) ? vars : ['x'];
         var singleVars = varList.filter(function (v) { return v.length === 1; });
         var multiVars = varList.filter(function (v) { return v.length > 1; });
+        var fnNames = _FN_NAMES.filter(function (n) { return varList.indexOf(n) < 0; });
         var saved = [];
         function saveTok(tok) {
             saved.push(tok);
             return '\uE000' + String.fromCharCode(65 + saved.length - 1) + '\uE001';
         }
         // sin^2(x), sin^(a)(x): potęga przy nazwie zostaje z nazwą — inaczej „2(” dostałoby „*”
-        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^(?:\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), saveTok);
+        expr = expr.replace(new RegExp('(?:' + fnNames.join('|') + ')(?:\\^(?:\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), saveTok);
         var multiAtoms = ['pi'].concat(multiVars).sort(function (a, b) { return b.length - a.length; });
         expr = expr.replace(new RegExp('(?:' + multiAtoms.join('|') + ')(?![a-z])', 'g'), saveTok);
         var atomChars = ['e'].concat(singleVars).join('|');
@@ -150,6 +151,54 @@
         }
         return out;
     }
+    function expandPeriodicDecimals(expr) {
+        return String(expr).replace(/(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
+            if (A.length + P.length > 15) return m;
+            var n1 = BigInt(I + A), n2 = BigInt(I + A + P);
+            var num = n2 - n1, den = (10n ** BigInt(A.length + P.length)) - (10n ** BigInt(A.length));
+            var a = num < 0n ? -num : num, b = den;
+            while (b) { var t = a % b; a = b; b = t; }
+            return '(' + (num / a).toString() + '/' + (den / a).toString() + ')';
+        });
+    }
+    function rewriteLogBase(s) {
+        var out = '', i = 0;
+        while (i < s.length) {
+            if (s.slice(i, i + 3) === 'log' && (i === 0 || !/[a-z]/.test(s.charAt(i - 1)) || s.charAt(i + 3) === '_')) {
+                var j = i + 3, hasUnder = s.charAt(j) === '_';
+                if (hasUnder) j++;
+                if (hasUnder && s.charAt(j) === '(') {
+                    var d = 0, k = j;
+                    for (; k < s.length; k++) {
+                        if (s.charAt(k) === '(') d++;
+                        else if (s.charAt(k) === ')' && !--d) break;
+                    }
+                    if (d === 0 && s.charAt(k + 1) === '(') {
+                        out += 'logb(' + rewriteLogBase(s.slice(j + 1, k)) + ';';
+                        i = k + 2;
+                        continue;
+                    }
+                } else if (hasUnder) {
+                    var bm = /^(?:\d+(?:\.\d+)?|pi(?![a-z])|theta(?![a-z])|[a-z])/.exec(s.slice(j));
+                    if (bm && s.charAt(j + bm[0].length) === '(') {
+                        out += 'logb(' + bm[0] + ';';
+                        i = j + bm[0].length + 1;
+                        continue;
+                    }
+                } else {
+                    var dm = /^(\d+(?:\.\d+)?)\(/.exec(s.slice(j));
+                    if (dm) {
+                        out += 'logb(' + dm[1] + ';';
+                        i = j + dm[0].length;
+                        continue;
+                    }
+                }
+            }
+            out += s.charAt(i);
+            i++;
+        }
+        return out;
+    }
     /** @param {string} raw @param {{ degrees?: boolean, vars?: string[], rawExpr?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
     function compileGraphExpression(raw, opts) {
         var degrees = !!(opts && opts.degrees);
@@ -158,11 +207,15 @@
         varList.forEach(function (v) { varMap[v] = true; });
         var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
         var expr = schoolSymbols(baseStr.toLowerCase());
+        expr = expr.replace(/log([₀-₉]+)\(/g, function (_, b) {
+            return 'log_' + b.split('').map(function (ch) { return ch.charCodeAt(0) - 0x2080; }).join('') + '(';
+        });
         expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/\s+/g, '');
-        // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), |x|, mod — przed mnożeniem domyślnym
-        expr = expr.replace(/log_?(\d+(?:\.\d+)?)\(/g, 'logb($1;').replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
+        expr = expandPeriodicDecimals(expr);
+        // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), log_(1/2)(x), log_x(9), |x|, mod — przed mnożeniem domyślnym
+        expr = rewriteLogBase(expr).replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
         // shortcut: |x| od lewej, bez zagnieżdżania („||a|−|b||” nie zadziała) — wtedy abs(…)
         while (/\|[^|]+\|/.test(expr)) expr = expr.replace(/\|([^|]+)\|/, 'abs($1)');
         expr = insertImplicitMultiplication(expr, varList);
@@ -180,6 +233,7 @@
             sign: true,
             sgn: true,
             logb: true,
+            c: true, binom: true, v: true, p: true,
             odchylenie: true, wariancja: true,
             sum: true, suma: true, min: true, max: true, avg: true, mean: true, srednia: true, mediana: true, median: true,
         };
@@ -369,7 +423,32 @@
                 case 'min': return Math.min.apply(Math, args);
                 case 'logb': // log_2(8) → logb(2;8)
                     if (args.length !== 2) throw new Error('Logarytm o podstawie: log_2(liczba).');
+                    if (!(args[0] > 0 && args[0] !== 1) || !(args[1] > 0)) return NaN;
                     return Math.log(args[1]) / Math.log(args[0]);
+                case 'c': case 'binom': {
+                    if (args.length !== 2) throw new Error('C(n; k) przyjmuje dwa argumenty.');
+                    var cn = args[0], ck = args[1];
+                    if (!Number.isInteger(cn) || !Number.isInteger(ck) || cn < 0 || ck < 0 || cn > 170) return NaN;
+                    if (ck > cn) return 0;
+                    var cm = Math.min(ck, cn - ck), cr = 1n;
+                    for (var ci = 0; ci < cm; ci++) cr = (cr * BigInt(cn - ci)) / BigInt(ci + 1);
+                    return Number(cr);
+                }
+                case 'v': {
+                    if (args.length !== 2) throw new Error('V(n; k) przyjmuje dwa argumenty.');
+                    var vn = args[0], vk = args[1];
+                    if (!Number.isInteger(vn) || !Number.isInteger(vk) || vn < 0 || vk < 0 || vn > 170) return NaN;
+                    if (vk > vn) return 0;
+                    var vr2 = 1n;
+                    for (var vi = 0; vi < vk; vi++) vr2 *= BigInt(vn - vi);
+                    return Number(vr2);
+                }
+                case 'p': {
+                    if (args.length !== 1) throw new Error('P(n) przyjmuje jeden argument.');
+                    var pn = args[0];
+                    if (!Number.isInteger(pn) || pn < 0 || pn > 170) return NaN;
+                    return factorial(pn);
+                }
                 case 'max': return Math.max.apply(Math, args);
                 case 'round':
                     if (args.length > 2) throw new Error('round przyjmuje liczbę i liczbę miejsc.');

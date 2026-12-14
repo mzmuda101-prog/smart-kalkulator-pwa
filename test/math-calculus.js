@@ -269,5 +269,26 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     ['całka od 0 do 1 z * 2 dz', '1'],
     ['całka od 0 do 1 z / 2 dz', '1/4'],
 ].forEach(([q, want]) => ok('szyk: ' + q, text(q) === want, text(q)));
+
+// Pochodne wyższych rzędów (1..6) oraz pochodna log_(1/2)(x)
+[
+    ['pochodna rzędu 3 z x^4', 'f‴(x) = 24x'],
+    ['d^3/dx^3 x^4', 'f‴(x) = 24x'],
+    ['d^3/dx^3 (x^4)', 'f‴(x) = 24x'],
+    ['d^3/dt^3 t^4', 'f‴(t) = 24t'],
+    ['trzecia pochodna x^4', 'f‴(x) = 24x'],
+    ['czwarta pochodna x^5', 'f⁽⁴⁾(x) = 120x'],
+    ['d^4/dx^4 sin(x)', 'f⁽⁴⁾(x) = sin(x)'],
+    ['pochodna rzędu 3 z x^4 w x=2', '48'],
+].forEach(([q, want]) => ok('rzędowe: ' + q, text(q) === want, text(q)));
+ok('limit bezpieczeństwa rzędu pochodnej: d^7/dx^7 x^8', S.run('d^7/dx^7 x^8') === null, S.run('d^7/dx^7 x^8'));
+ok('limit bezpieczeństwa rzędu pochodnej: pochodna rzędu 7 z x^8', S.run('pochodna rzędu 7 z x^8') === null, S.run('pochodna rzędu 7 z x^8'));
+{
+    const dl = S.run('pochodna log_(1/2)(x)');
+    ok('pochodna log_(1/2)(x) ma wynik', !!dl && !!dl.text && dl.text !== NOPE, dl && dl.text);
+    const rhs = dl && dl.text && dl.text.split(' = ').pop();
+    const gotV = rhs ? S._core.evalNum(S._core.parse(rhs.replace(/−/g, '-')), { x: 2 }) : NaN;
+    ok('pochodna log_(1/2)(x) w x=2 ≈ 1/(2*ln(0.5))', Math.abs(gotV - 1 / (2 * Math.log(0.5))) < 1e-12, { rhs, gotV });
+}
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

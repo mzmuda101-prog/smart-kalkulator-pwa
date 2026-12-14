@@ -405,11 +405,15 @@
                 case 'fn': {
                     if (ownSpan) pushStop({ pos: ownSpan[0], end: ownSpan[0], scopeId, exit: false, slot: false, anchorAt: ownSpan, anchorSide: 0, anchorAtom: true });
                     if (n.f === 'logb' && n.ps && n.base != null) {
-                        const bLen = String(n.base).length;
-                        const bR = mapR([n.ps[1] - bLen, n.ps[1]]);
+                        const bStr = typeof n.base === 'object'
+                            ? (n.baseSrc != null ? String(n.baseSrc) : (n.base.d === 1n ? String(n.base.n) : n.base.n + '/' + n.base.d))
+                            : String(n.base);
+                        const bEnd = n.ps[1] - (n.baseParen ? 1 : 0);
+                        const bLen = bStr.length;
+                        const bR = mapR([bEnd - bLen, bEnd]);
                         if (bR) {
                             const bSc = addScope('base', bR[0], bR[1], bR[0], bR[1], scopeId, true);
-                            if (slotSet.has(String(n.base))) {
+                            if (slotSet.has(bStr)) {
                                 pushStop({ pos: bR[0], end: bR[1], scopeId: bSc, exit: false, slot: true, anchorAt: bR });
                             } else {
                                 for (let p = bR[0]; p <= bR[1]; p++) {
