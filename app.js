@@ -2596,6 +2596,10 @@
                     pg.appendChild(inner);
                     container = inner;
                     pg.addEventListener('scroll', function() { _syncFkScrollFade(pg); }, { passive: true });
+                    // [EN] Gdy po przytrzymaniu na trig otworzy się dymek wariantów, ruch palca po dymku nie może uruchomić natywnego scrollu pan-x + pointercancel
+                    pg.addEventListener('touchmove', function(e) {
+                        if (_fkPop && _fkHold && _fkHold.inScroll && e.cancelable) e.preventDefault();
+                    }, { passive: false });
                     if (typeof ResizeObserver !== 'undefined') {
                         new ResizeObserver(function() { _syncFkScrollFade(pg); }).observe(pg);
                     }
@@ -2678,6 +2682,10 @@
             liveEval();
             if (_fkPage === 'wzory' && fromTab !== 'basic' && FK.shouldAutoReturn && FK.shouldAutoReturn(fromTab, k)) {
                 _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
+                if (keepFocus && !k.focus) {
+                    var basicTab = calcGrid && calcGrid.querySelector('.calc-kb-tab[data-kb-tab="basic"]');
+                    if (basicTab) basicTab.focus();
+                }
             }
         }
         var _fkDocMoveBound = false;
