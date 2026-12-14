@@ -231,13 +231,18 @@ test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres,
         el.dispatchEvent(new Event('input', { bubbles: true }));
     }, v);
     const visibleChips = () => page.evaluate(() => [...document.querySelectorAll('.calc-hint-chip')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()));
-    for (const q of ['log_3(x-1)', 'sin(x)', 'x^2-1']) {
+    for (const q of ['log_3(x-1)', 'sin(x)', 'x^2-1', 'f(x) = √(cos x)', 'f(x) = x^2√(x∛x)', 'f(x) = log₂ x', 'f(x) = sin 3x cos 7x']) {
         await setExpr(q);
         await page.waitForTimeout(800);
         const chips = await visibleChips();
         expect(chips.join(' · '), q).toContain('Pochodna · Dziedzina · Miejsca zerowe · Wykres');
-        expect(chips.join(' '), q).not.toMatch(/Nie rozumiem/);
+        expect(chips.join(' '), q).not.toMatch(/Nie rozumiem|Zapis jest dobry/);
     }
+    await setExpr('f(x) = √(cos x)');
+    await page.waitForTimeout(600);
+    await page.locator('.calc-hint-chip', { hasText: 'Pochodna' }).first().click();
+    await expect(page.locator('#calcExpr')).toHaveValue('pochodna √(cos x)');
+    await expect(page.locator('#calcResult')).toContainText('f′(x)');
     await setExpr('log_3(x-1)');
     await page.waitForTimeout(600);
     await page.locator('.calc-hint-chip', { hasText: 'Dziedzina' }).first().click();

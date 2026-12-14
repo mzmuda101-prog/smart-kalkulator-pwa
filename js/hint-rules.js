@@ -344,7 +344,14 @@
     function isFunctionOfX(expr) {
         var raw = String(expr || '').trim(), N = typeof window !== 'undefined' && window.MATM0_NUMERIC;
         if (!raw || !N || !/(?:^|[^a-z])x(?![a-z])/i.test(raw)) return false;
-        try { return typeof N.compileGraphExpression(raw) === 'function'; } catch (_e) { return false; }
+        try {
+            var fn = N.compileGraphExpression(raw);
+            if (typeof fn !== 'function') return false;
+            // [EN] szybki sprawdzian składni (compileGraphExpression parsuje leniwie przy wywołaniu):
+            //      odrzuca np. „f(x) = x + * 2” i „f(x) = sin(x +”, ale nie rzuca przy NaN/Infinity ani dziedzinie silni
+            try { fn(1.37); } catch (ev) { return !!(ev && /Silnia/.test(ev.message)); }
+            return true;
+        } catch (_e) { return false; }
     }
     // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę)
     function functionChips(raw) {

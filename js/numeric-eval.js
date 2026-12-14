@@ -102,9 +102,10 @@
             .trim();
     }
 
-    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
+    var _FN_NAMES = ['odchylenie', 'wariancja', 'srednia', 'mediana', 'median', 'nthroot', 'logb', 'sqrt', 'cbrt', 'floor', 'round', 'suma', 'mean',
         'ceil', 'abs', 'sum', 'min', 'max', 'avg', 'asrad'].concat(FNS.list.map(function (F) { return F.id; }))
         .sort(function (a, b) { return b.length - a.length; }); // [EN] najdłuższe najpierw: „sinh” przed „sin”
+    var _BARE_FN_RE = new RegExp('^(?:' + FNS.alt + '|nthroot|sqrt|cbrt|abs)(?![a-z])');
     function insertImplicitMultiplication(expr, vars) {
         // [EN] nazwy funkcji (i dłuższe zmienne typu „theta”, „pi”) chowamy przed regułą — inaczej „max(” = „ma·x·(”
         var varList = (Array.isArray(vars) && vars.length) ? vars : ['x'];
@@ -115,8 +116,8 @@
             saved.push(tok);
             return '\uE000' + String.fromCharCode(65 + saved.length - 1) + '\uE001';
         }
-        // sin^2(x), sin^(a)(x): potęga przy nazwie zostaje z nazwą — inaczej „2(” dostałoby „*”
-        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^(?:\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), saveTok);
+        // sin^2(x), sin^-1(x), sin^(a)(x): potęga przy nazwie zostaje z nazwą — inaczej „2(” dostałoby „*”
+        expr = expr.replace(new RegExp('(?:' + _FN_NAMES.join('|') + ')(?:\\^(?:-?\\d+(?:\\.\\d+)?|\\([^()]+\\)))?(?=\\()', 'g'), saveTok);
         var multiAtoms = ['pi'].concat(multiVars).sort(function (a, b) { return b.length - a.length; });
         expr = expr.replace(new RegExp('(?:' + multiAtoms.join('|') + ')(?![a-z])', 'g'), saveTok);
         var atomChars = ['e'].concat(singleVars).join('|');
@@ -128,24 +129,251 @@
         return expr.replace(/\uE000([\s\S])\uE001/g, function (_, c) { return saved[c.charCodeAt(0) - 65]; });
     }
 
-    /* [EN] v1.08.69: zapis szkolny (pole Wzory, skaner, wklejony tekst) → zapis kompilatora: x² → x^2, 2·x, 3×x, x − 1, x ÷ 2,
-       √x / √(…) → sqrt, ∛ → cbrt (∛(−8) = −2), ∜ → sqrt(sqrt). Wcześniej wykres i rozpoznanie „to funkcja” padały na każdym z nich. */
+    /* [EN] v1.08.69+: zapis szkolny (pole Wzory, skaner, wklejony tekst) → zapis kompilatora: x² → x^2, 2·x, 3×x, x − 1, x ÷ 2,
+       √x / √(…) → sqrt (rekurencyjnie: √(x∛x)), ∛ → cbrt, ∜ → sqrt(sqrt), ⁵√x / root(5, x) → nthroot(5; x),
+       log₂ x / log_(1/2)(x) / log_2^3(x) → logb, oraz zapisy bez nawiasu: cos x, sin 3x cos 7x, sin^5 x, √cos x. */
     var SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-    function schoolSymbols(s) {
-        s = s.replace(/[×·∙]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-');
-        s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (m) { return '^' + m.split('').map(function (c) { return SUPS.indexOf(c); }).join(''); });
+    /** @param {string} s @param {number} openIdx */
+    function matchParenEnd(s, openIdx) {
+        var d = 0;
+        for (var k = openIdx; k < s.length; k++) {
+            var ch = s.charAt(k);
+            if (ch === '(') d++;
+            else if (ch === ')' && !--d) return k;
+        }
+        return -1;
+    }
+    /** @param {string} s */
+    function rewriteNthRootCalls(s) {
         var out = '', i = 0;
         while (i < s.length) {
-            var c = s.charAt(i), fn = c === '√' ? 'sqrt' : c === '∛' ? 'cbrt' : c === '∜' ? 'r4' : null;
-            if (!fn) { out += c; i++; continue; }
-            var j = i + 1, arg;
+            var m = (i === 0 || !/[a-z]/.test(s.charAt(i - 1))) ? /^(?:nthroot|root)\s*\(/.exec(s.slice(i)) : null;
+            if (!m) { out += s.charAt(i++); continue; }
+            var openIdx = i + m[0].length - 1;
+            var closeIdx = matchParenEnd(s, openIdx);
+            if (closeIdx < 0) { out += s.charAt(i++); continue; }
+            var inner = s.slice(openIdx + 1, closeIdx);
+            var depth = 0, semi = -1, comma = -1;
+            for (var k = 0; k < inner.length; k++) {
+                var ch = inner.charAt(k);
+                if (ch === '(') depth++;
+                else if (ch === ')') depth--;
+                else if (depth === 0) {
+                    if (ch === ';' && semi < 0) semi = k;
+                    else if (ch === ',' && comma < 0) comma = k;
+                }
+            }
+            var sep = semi >= 0 ? semi : comma;
+            if (sep >= 0) {
+                out += 'nthroot(' + rewriteNthRootCalls(inner.slice(0, sep)) + ';' + rewriteNthRootCalls(inner.slice(sep + 1)) + ')';
+            } else {
+                out += 'nthroot(' + rewriteNthRootCalls(inner) + ')';
+            }
+            i = closeIdx + 1;
+        }
+        return out;
+    }
+    /** @param {string} s @param {number} pos @param {string[]} varList @returns {{ text: string, end: number } | null} */
+    function readBareArg(s, pos, varList) {
+        var i = pos;
+        while (s.charAt(i) === ' ') i++;
+        if (i >= s.length) return null;
+        // [EN] złożenie bez nawiasu, np. „ln sin x”, „arcsin sqrt(1-x^2)”, „√cos x”
+        var fm = _BARE_FN_RE.exec(s.slice(i));
+        if (fm && !(fm[0] === 'log' && s.charAt(i + 3) === '_')) {
+            var fj = i + fm[0].length;
+            var pm = /^\^(?:-?\d+(?:\.\d+)?|\([^()]+\))/.exec(s.slice(fj));
+            var pow = pm ? pm[0] : '';
+            fj += pow.length;
+            var fk = fj;
+            while (s.charAt(fk) === ' ') fk++;
+            if (s.charAt(fk) === '(') {
+                var closeIdx = matchParenEnd(s, fk);
+                if (closeIdx < 0) return null;
+                return { text: fm[0] + pow + '(' + wrapBareFnArgs(s.slice(fk + 1, closeIdx), varList) + ')', end: closeIdx + 1 };
+            }
+            if (fk > fj || pow.length > 0) {
+                var sub = readBareArg(s, fk, varList);
+                if (sub) return { text: fm[0] + pow + '(' + sub.text + ')', end: sub.end };
+            }
+            return null;
+        }
+        if (s.slice(i, i + 5) === 'logb(') {
+            var lc = matchParenEnd(s, i + 4);
+            if (lc >= 0) return { text: s.slice(i, lc + 1), end: lc + 1 };
+            return null;
+        }
+        // [EN] jednomian bez spacji: 3x, 2x^2, pi, x, 2^x — zatrzymuje się przed spacją lub kolejną nazwą funkcji
+        var singleVars = varList.filter(function (v) { return v.length === 1; });
+        var multiVars = varList.filter(function (v) { return v.length > 1; }).concat(['pi', 'theta'])
+            .sort(function (a, b) { return b.length - a.length; });
+        var multiRe = new RegExp('^(?:' + multiVars.join('|') + ')(?![a-z])');
+        var singleRe = new RegExp('^(?:e' + (singleVars.length ? '|' + singleVars.join('|') : '') + ')');
+        var cur = i, text = '';
+        while (cur < s.length) {
+            if (cur > i && _BARE_FN_RE.test(s.slice(cur))) break;
+            var nm = /^\d+(?:\.\d+)?/.exec(s.slice(cur));
+            var tok = null;
+            if (nm) { tok = nm[0]; }
+            else {
+                var mm = multiRe.exec(s.slice(cur));
+                if (mm) { tok = mm[0]; }
+                else {
+                    var sm = singleRe.exec(s.slice(cur));
+                    if (sm) {
+                        var nextCh = s.charAt(cur + 1);
+                        // [EN] nie rozrywaj nieznanego słowa (np. „cos foo” albo „sin kg”)
+                        if (/[a-z]/.test(nextCh) && !singleRe.test(s.slice(cur + 1)) && !multiRe.test(s.slice(cur + 1)) && !_BARE_FN_RE.test(s.slice(cur + 1))) {
+                            return null;
+                        }
+                        tok = sm[0];
+                    }
+                }
+            }
+            if (!tok) break;
+            cur += tok.length;
+            text += tok;
+            if (s.charAt(cur) === '^') {
+                var em = /^\^(?:-?\d+(?:\.\d+)?|\([^()]+\)|-?[a-z](?![a-z]))/.exec(s.slice(cur));
+                if (!em) return null;
+                text += em[0];
+                cur += em[0].length;
+            }
+        }
+        if (!text) return null;
+        // [EN] jeśli zaraz po jednomianie stoi nieznana litera (np. „2foo”), nie owijaj
+        if (/[a-z]/.test(s.charAt(cur)) && !_BARE_FN_RE.test(s.slice(cur))) return null;
+        return { text: text, end: cur };
+    }
+    /** @param {string} s @param {string[]} varList */
+    function schoolSymbols(s, varList) {
+        s = s.replace(/[×·∙]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-');
+        s = s.replace(/log([₀-₉]+)/g, function (_, b) {
+            return 'log_' + b.split('').map(function (ch) { return ch.charCodeAt(0) - 0x2080; }).join('');
+        });
+        /** @param {number} j @returns {{ arg: string, end: number } | null} */
+        function readRootArg(j) {
             while (s.charAt(j) === ' ') j++;
-            if (s.charAt(j) === '(') { // [EN] argument w nawiasie — z zagnieżdżeniem, ∛(sin(x))
-                var d = 0, k = j;
-                for (; k < s.length; k++) { if (s.charAt(k) === '(') d++; else if (s.charAt(k) === ')' && !--d) break; }
-                arg = s.slice(j + 1, k); j = k + 1;
-            } else { var m = /^(?:[\d.,]+|pi|π|[a-z])/.exec(s.slice(j)); if (!m) { out += c; i++; continue; } arg = m[0]; j += m[0].length; }
-            out += fn === 'r4' ? 'sqrt(sqrt(' + arg + '))' : fn + '(' + arg + ')';
+            if (s.charAt(j) === '(') {
+                var closeIdx = matchParenEnd(s, j);
+                if (closeIdx < 0) return null;
+                return { arg: schoolSymbols(s.slice(j + 1, closeIdx), varList), end: closeIdx + 1 };
+            }
+            if (_BARE_FN_RE.test(s.slice(j))) {
+                var subFn = readBareArg(s, j, varList);
+                if (subFn) return { arg: schoolSymbols(subFn.text, varList), end: subFn.end };
+            }
+            var m = /^(?:[\d.]+|pi(?![a-z])|π|theta(?![a-z])|θ|[a-z](?![a-z]))/.exec(s.slice(j));
+            if (!m) return null;
+            return { arg: m[0], end: j + m[0].length };
+        }
+        var out = '', i = 0;
+        while (i < s.length) {
+            var c = s.charAt(i);
+            if (SUPS.indexOf(c) >= 0) {
+                var rEnd = i, digits = '';
+                while (rEnd < s.length && SUPS.indexOf(s.charAt(rEnd)) >= 0) {
+                    digits += String(SUPS.indexOf(s.charAt(rEnd++)));
+                }
+                // [EN] prefiks ⁵√x / ¹²√(x+1), ale x²√x zostaje x^2*√x
+                if (s.charAt(rEnd) === '√' && !/[\da-z)\]!]$/.test(out.replace(/\s+$/, ''))) {
+                    var nArg = readRootArg(rEnd + 1);
+                    if (nArg) {
+                        out += 'nthroot(' + digits + ';' + nArg.arg + ')';
+                        i = nArg.end;
+                        continue;
+                    }
+                }
+                out += '^' + digits;
+                i = rEnd;
+                continue;
+            }
+            var fn = c === '√' ? 'sqrt' : c === '∛' ? 'cbrt' : c === '∜' ? 'r4' : null;
+            if (!fn) { out += c; i++; continue; }
+            var rArg = readRootArg(i + 1);
+            if (!rArg) { out += c; i++; continue; }
+            out += fn === 'r4' ? 'sqrt(sqrt(' + rArg.arg + '))' : fn + '(' + rArg.arg + ')';
+            i = rArg.end;
+        }
+        return out;
+    }
+    /** @param {string} s @param {string[]} varList */
+    function rewriteLogBase(s, varList) {
+        var out = '', i = 0;
+        while (i < s.length) {
+            if (s.slice(i, i + 3) === 'log' && (i === 0 || !/[a-z]/.test(s.charAt(i - 1)))) {
+                var j = i + 3, hasUnder = s.charAt(j) === '_', base = null;
+                if (hasUnder) {
+                    j++;
+                    if (s.charAt(j) === '(') {
+                        var bc = matchParenEnd(s, j);
+                        if (bc > j + 1) { base = rewriteLogBase(s.slice(j + 1, bc), varList); j = bc + 1; }
+                    } else {
+                        var bm = /^(?:\d+(?:\.\d+)?|pi(?![a-z])|theta(?![a-z])|[a-z](?![a-z]))/.exec(s.slice(j));
+                        if (bm) { base = bm[0]; j += bm[0].length; }
+                    }
+                } else {
+                    var dm = /^(\d+(?:\.\d+)?)(?=\^|\()/.exec(s.slice(j));
+                    if (dm) { base = dm[1]; j += dm[1].length; }
+                }
+                if (base !== null) {
+                    var pm = /^\^(?:-?\d+(?:\.\d+)?|\([^()]+\))/.exec(s.slice(j));
+                    var pow = pm ? pm[0] : '';
+                    j += pow.length;
+                    var k = j;
+                    while (s.charAt(k) === ' ') k++;
+                    var argText = null, argEnd = -1;
+                    if (s.charAt(k) === '(') {
+                        var ac = matchParenEnd(s, k);
+                        if (ac >= 0) {
+                            argText = rewriteLogBase(s.slice(k + 1, ac), varList);
+                            argEnd = ac + 1;
+                        }
+                    } else if (k > j || pow.length > 0) {
+                        var bare = readBareArg(s, k, varList);
+                        if (bare) { argText = rewriteLogBase(bare.text, varList); argEnd = bare.end; }
+                    }
+                    if (argText !== null) {
+                        var call = 'logb(' + base + ';' + argText + ')';
+                        out += pow ? '(' + call + ')' + pow : call;
+                        i = argEnd;
+                        continue;
+                    }
+                }
+            }
+            out += s.charAt(i++);
+        }
+        return out;
+    }
+    /** @param {string} s @param {string[]} varList */
+    function wrapBareFnArgs(s, varList) {
+        var out = '', i = 0;
+        while (i < s.length) {
+            var fm = (i === 0 || !/[a-z]/.test(s.charAt(i - 1))) ? _BARE_FN_RE.exec(s.slice(i)) : null;
+            if (!fm || (fm[0] === 'log' && s.charAt(i + 3) === '_')) {
+                out += s.charAt(i++);
+                continue;
+            }
+            var j = i + fm[0].length;
+            var pm = /^\^(?:-?\d+(?:\.\d+)?|\([^()]+\))/.exec(s.slice(j));
+            var pow = pm ? pm[0] : '';
+            j += pow.length;
+            var k = j;
+            while (s.charAt(k) === ' ') k++;
+            if (s.charAt(k) === '(') {
+                out += fm[0] + pow;
+                i = k;
+                continue;
+            }
+            if (k > j || pow.length > 0) {
+                var bare = readBareArg(s, k, varList);
+                if (bare) {
+                    out += fm[0] + pow + '(' + bare.text + ')';
+                    i = bare.end;
+                    continue;
+                }
+            }
+            out += fm[0] + pow;
             i = j;
         }
         return out;
@@ -157,12 +385,16 @@
         var varMap = {};
         varList.forEach(function (v) { varMap[v] = true; });
         var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
-        var expr = schoolSymbols(baseStr.toLowerCase());
-        expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
+        var expr = FNS.joinSpaced(baseStr.toLowerCase());
+        expr = rewriteNthRootCalls(expr);
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
+        expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
+        expr = schoolSymbols(expr, varList);
+        expr = rewriteLogBase(expr, varList);
+        expr = wrapBareFnArgs(expr, varList);
         expr = expr.replace(/\s+/g, '');
-        // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, log_2(x), |x|, mod — przed mnożeniem domyślnym
-        expr = expr.replace(/log_?(\d+(?:\.\d+)?)\(/g, 'logb($1;').replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
+        // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, |x|, mod — przed mnożeniem domyślnym
+        expr = expr.replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
         // shortcut: |x| od lewej, bez zagnieżdżania („||a|−|b||” nie zadziała) — wtedy abs(…)
         while (/\|[^|]+\|/.test(expr)) expr = expr.replace(/\|([^|]+)\|/, 'abs($1)');
         expr = insertImplicitMultiplication(expr, varList);
@@ -172,6 +404,7 @@
             e: true,
             sqrt: true,
             cbrt: true,
+            nthroot: true,
             abs: true,
             asrad: true, // [EN] „sin(1 rad)”: smart-parser pisze sin(asrad(1)) — argument jest już w radianach
             floor: true,
@@ -367,7 +600,15 @@
                 case 'min': return Math.min.apply(Math, args);
                 case 'logb': // log_2(8) → logb(2;8)
                     if (args.length !== 2) throw new Error('Logarytm o podstawie: log_2(liczba).');
+                    if (!(args[0] > 0 && args[0] !== 1) || !(args[1] > 0)) return NaN;
                     return Math.log(args[1]) / Math.log(args[0]);
+                case 'nthroot': { // ⁵√x / root(5, x) → nthroot(5;x), ujemne argumenty przy nieparzystym stopniu
+                    if (args.length !== 2) throw new Error('Pierwiastek n-tego stopnia: root(n, x).');
+                    var rn = args[0], rx = args[1];
+                    if (!rn || !isFinite(rn)) return NaN;
+                    if (rx < 0 && Number.isInteger(rn) && Math.abs(rn) % 2 === 1) return -Math.pow(-rx, 1 / rn);
+                    return Math.pow(rx, 1 / rn);
+                }
                 case 'max': return Math.max.apply(Math, args);
                 case 'round':
                     if (args.length > 2) throw new Error('round przyjmuje liczbę i liczbę miejsc.');
