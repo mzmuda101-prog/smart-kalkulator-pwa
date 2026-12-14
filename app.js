@@ -20466,6 +20466,17 @@
                 { expr: 'pochodna ∛x', text: 'f′(x) = 1/(3∛x²)' },
                 { expr: 'pochodna x^a', text: 'f′(x) = a · x^(a − 1)' },
                 { expr: 'pochodna ∛x w x=8', value: 1 / 12, tol: 1e-12 },
+                // pochodne kompleksowo (pierwiastki n-tego stopnia, log_b, zapis z kartki, przesunięte dziedziny)
+                { expr: 'pochodna ⁵√x', text: 'f′(x) = 1/(5x^(4/5))' },
+                { expr: 'pochodna root(5, x)', text: 'f′(x) = 1/(5x^(4/5))' },
+                { expr: 'pochodna log₂ x', text: 'f′(x) = 1/(x · ln(2))' },
+                { expr: 'pochodna log_(1/2)(x)', text: 'f′(x) = 1/(x · ln(1/2))' },
+                { expr: 'obliczyć pochodną funkcji f(x) = x^3 sin x', text: 'f′(x) = 3x² · sin(x) + x³ · cos(x)' },
+                { expr: "f(x) = sin^5 x, f'(x)", text: 'f′(x) = 5 · cos(x) · sin⁴(x)' },
+                { expr: 'pochodna arcsin(3x) w x=0', value: 3, tol: 1e-12 },
+                { expr: 'pochodna ln(x - 10) w x=12', value: 0.5, tol: 1e-12 },
+                { expr: 'pochodna √(x^2) w x=-3', value: -1, tol: 1e-12 },
+                { expr: 'pochodna arctan(sqrt(ln(x))) w x=2', value: 1 / (4 * Math.sqrt(Math.log(2)) * (Math.log(2) + 1)), tol: 1e-6 },
                 { expr: 'odchylenie(2; 4; 4; 4; 5; 5; 7; 9)', value: 2, tol: 1e-12 }, // całej grupy, jak w liceum
                 { expr: 'wariancja(1; 2; 3)', value: 2 / 3, tol: 1e-12 },
                 { expr: 'delta x^2-4x+3', value: 4 },

@@ -234,7 +234,7 @@
                     { syntax: 'rozłóż wyrażenie', syntaxAlt: 'factor', command: 'rozłóż x^2 - 5x + 6', yields: '(x − 2)(x − 3)', description: 'rozkład na czynniki' },
                     { syntax: 'kroki działanie', syntaxAlt: 'steps', command: 'kroki 1/2 + 1/3', yields: '5/6', description: 'kolejność działań i ułamki' },
                     { syntax: 'działanie krok po kroku', syntaxAlt: 'step by step', command: '2 * (3 + 4)^2 krok po kroku', yields: '98', description: 'to samo z dopiskiem na końcu' },
-                    { syntax: 'pochodna funkcji', syntaxAlt: ['derivative of', 'd/dx', '(x^2)′'], featured: true, command: 'pochodna x^3 * sin(x)', yields: 'f′(x)', description: 'iloczyn, iloraz, funkcja złożona' },
+                    { syntax: 'pochodna funkcji', syntaxAlt: ['derivative of', 'd/dx', '(x^2)′', "f(x)=…, f'(x)"], featured: true, command: 'pochodna x^3 * sin(x)', yields: 'f′(x)', description: 'iloczyn, iloraz, funkcja złożona, pierwiastki ⁵√x / root(n, x), log₂ x' },
                     { syntax: "pochodna w punkcie f'(a)", syntaxAlt: ["f'(4) dla f(x)=√x", 'pochodna z definicji …'], command: "f(x)=√x, f'(4)", yields: '1/4', description: 'sposób „Z definicji”: granica ilorazu różnicowego, bez de l\'Hospitala' },
                     { syntax: 'pochodna funkcji po t', command: 'pochodna a * t^2 po t', yields: 'f′(t) = 2at', description: 'inne litery to stałe' },
                     { syntax: 'pochodna potęgi f^g', syntaxAlt: ['x^x', 'sinh, cosh, tgh'], command: 'pochodna x^x', yields: 'f′(x) = x^x · (ln(x) + 1)', description: 'zapis przez e: xˣ = e^(x · ln x); też sinh, cosh, tgh' },

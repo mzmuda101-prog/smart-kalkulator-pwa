@@ -77,8 +77,9 @@
     "Liczymy pierwszą różnicę",
     "Rozbijamy na dwie różnice"
   ],
-  "^(Stała zostaje przed pochodną|Mnożę przez stałą)$ → liniowosc-pochodnej": [
+  "^(Stała zostaje przed pochodną|Mnożę przez stałą|Rozbijam na sumę pochodnych)$ → liniowosc-pochodnej": [
     "Mnożę przez stałą",
+    "Rozbijam na sumę pochodnych",
     "Stała zostaje przed pochodną"
   ],
   "^(Stałą wyłączam przed całkę|Mnożę przez wyłączoną stałą|Całka sumy to suma całek|Całkuję każdą część)$ → liniowosc-calki": [

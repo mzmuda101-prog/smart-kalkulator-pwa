@@ -27,6 +27,7 @@
     const LSP = '(?:\\\\(?:[ ,;:!]|q?quad)|~)';
     const BIN_OP = '(?:[+\\-*/=^_<>]|\\\\(?:cdot|times|ast|div|pm|mp|leq?|geq?|leqslant|geqslant|neq?)(?![a-zA-Z]))';
     const WRAP_OPEN = '(?:\\\\(?:operatorname\\*?|math[a-z]*|text[a-z]*)\\s*\\{\\s*)?';
+    const RE_LBL_STUTTER = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}[a-zA-Z]\\s*\\}?\\s*\\(\\s*${WRAP_OPEN}[a-zA-Z0-9]\\s*\\}?\\s*\\)\\s*(?:${LSP}\\s*)+(?=[fghy]\\s*\\(|\\\\(?:lim|frac|sqrt))`);
     const RE_LBL_RPAREN = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}[a-zA-Z0-9](?:\\s*[a-zA-Z0-9]){0,2}\\s*\\}?\\s*\\)\\s*(?:${LSP}\\s*)*(?=\\S)`);
     const RE_LBL_PARENS_SP = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}\\(\\s*${WRAP_OPEN}[a-zA-Z0-9](?:\\s*[a-zA-Z0-9])?\\s*\\}?\\s*\\)\\s*\\}?\\s*\\.?\\s*(?:${LSP}\\s*)+(?!${BIN_OP})(?=\\S)`);
     const RE_LBL_PARENS_OP = new RegExp(`^\\s*(?:${LSP}\\s*)*${WRAP_OPEN}\\(\\s*${WRAP_OPEN}[a-zA-Z0-9](?:\\s*[a-zA-Z0-9])?\\s*\\}?\\s*\\)\\s*\\}?\\s*\\.?\\s*(?=\\\\(?:lim|operatorname|mathop|mathrm|underset|frac|dfrac|tfrac|sqrt|left|int|sum|binom|log|ln|sin|cos|tan|cot|exp)(?![a-zA-Z])|lim)`);
@@ -38,7 +39,7 @@
      * „4. x²…”, „2. \\ 5(x+2)…”, „a) …”, „1) …”, „(a) \\ …”, „(2) \\frac…”, „a. \\ …”. Nie rusza ułamków („2.5x”, „0.5x”) ani „(a)+b”.
      * @param {string} s */
     function stripLabelPrefix(s) {
-        for (const re of [RE_LBL_RPAREN, RE_LBL_PARENS_SP, RE_LBL_PARENS_OP, RE_LBL_NUM_SP, RE_LBL_NUM_NONDIG, RE_LBL_ALPHA_SP]) {
+        for (const re of [RE_LBL_STUTTER, RE_LBL_RPAREN, RE_LBL_PARENS_SP, RE_LBL_PARENS_OP, RE_LBL_NUM_SP, RE_LBL_NUM_NONDIG, RE_LBL_ALPHA_SP]) {
             const next = s.replace(re, '');
             if (next !== s) return next;
         }
@@ -149,6 +150,17 @@
         // \\right. = model skończył (pewne); urwane \\right mogło uciąć np. wykładnik — odczyt niepewny (cut), do pola po zgodzie
         let cut = false;
         if (opens > closes && /\\right\s*\.?\s*$/.test(head)) { cut = !/\\right\s*\.\s*$/.test(head); head = head.replace(/\\right\s*\.?\s*$/, '\\right)'); }
+        // całe równanie/funkcja w \lceil … \rceil (artefakt krawędzi zdjęcia, np. \lceil f(x) = … \rceil)
+        head = head.replace(/^\s*(?:\\left\s*)?\\lceil\s*([\s\S]*?=[\s\S]*?)(?:\\right\s*)?\\rceil\s*[.,]?\s*$/, '$1');
+        // operator pochodnej \frac{d}{dx} … / \frac{d^2}{dx^2} … również w głównym tłumaczu (skaner + wklejanie)
+        const derHead = /^\\(?:[dt]?frac)\s*\{\s*(?:\\mathrm\s*\{\s*d\s*\}|d)(\s*\^\s*\{?\s*2\s*\}?)?\s*\}\s*\{\s*(?:\\mathrm\s*\{\s*d\s*\}|d)\s*([a-zA-Z])(?:\s*\^\s*\{?\s*2\s*\}?)?\s*\}\s*([\s\S]+)$/.exec(head.trim());
+        if (derHead) {
+            const inner = latexToExpr(derHead[3]);
+            if (inner.error) return inner;
+            const ord2 = !!derHead[1], dv = derHead[2].toLowerCase();
+            const expr = ord2 ? 'pochodna druga ' + inner.expr : (dv === 'x' ? 'pochodna ' + inner.expr : 'pochodna ' + inner.expr + ' po ' + dv);
+            return Object.assign({}, inner, { expr });
+        }
         // cały wzór w „\\left[ … \\right]” (granice 6c, 6d przy ponownym odczycie) — nawias wokół granicy znika
         head = head.replace(/^\s*\\left\s*\[\s*(?=\\(?:operatorname|lim|mathop))([\s\S]*?)\\right\s*\]\s*[.,]?\s*$/, '$1');
         // pusty ogranicznik wokół całości: „\\left. ( … ) \\right\\|” (zestaw 3a, ponowny odczyt) — oba znikają
@@ -360,7 +372,7 @@
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
                 if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || prevFrac))
                     || (prevFrac && /^[0-9]/.test(piece))) s += '*';
-                else if (/[a-zA-Z]$/.test(s) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
+                else if ((/[a-zA-Z]$/.test(s) || /(?:sin|cos|tan|tg|cot|ctg|ln|log|sec|csc|sinh|cosh|tanh)\^\d+$/.test(s)) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
                 s += piece;
                 prevFrac = curFrac;
             }
@@ -435,9 +447,9 @@
             // filtr podejrzanych (pomiar 2026-11-30, zepsute obrazy): zapisy, których nie ma w druku, a model je produkuje.
             // Ramka |…| wokół całości (4a), samotna „1” przed literą/pierwiastkiem (2f: „1sqrt(n)”), „(+” (6b),
             // przecinek poza liczbą (9e: „,(sqrt”), liczba do potęgi liczby (5b: „8^83”), zlepek litera/nawias + cyfra („2^a3”, „sqrt(n)1”)
-            const noFn = relStr.replace(/\b(?:arcsin|arccos|arctan|arctg|sinh|cosh|tanh|sqrt|sin|cos|tan|cot|tg|ctg|log|ln|exp)(?=[0-9( ])/g, ' ');
-            // funkcja bez argumentu („(cos x+5^x-arcsin)'”, pomiar 2026-12-11): model zgubił „x” — nigdy pewny odczyt
-            const noArg = new RegExp('\\b(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?=\\s*(?:$|[)+\\-*/=^,<>≤≥]))').test(s.replace(/\blog_\w+|\blog_\([^)]*\)/g, 'L'));
+            const noFn = relStr.replace(/(?<![a-zA-Z])(?:arc(?:sin|cos|tan|tg|cot|ctg|cotg)|sinh|cosh|tanh|cosec|sqrt|sin|cos|tan|cot|tg|ctg|sec|csc|log|ln|exp)(?=[0-9(^ ])/g, ' ');
+            // funkcja bez argumentu („(cos x+5^x-arcsin)'”, pomiar 2026-12-11): model zgubił „x” — nigdy pewny odczyt; potęga funkcji z argumentem (sin^5 x) jest poprawna
+            const noArg = new RegExp('(?<![a-zA-Z])(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?:\\^(?:\\d+|\\([^)]+\\)))?(?=\\s*(?:$|[)+\\-*/=,<>≤≥]))').test(s.replace(/\blog_\w+|\blog_\([^)]*\)/g, 'L'));
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
