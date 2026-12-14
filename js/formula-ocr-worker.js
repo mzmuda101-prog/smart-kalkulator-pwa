@@ -229,6 +229,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // ponowny odczyt bez stopnia pierwiastka, który widział wcześniejszy odczyt (∜ → sqrt) — nie jest potwierdzeniem
             if (!result.error && !result.uncertain && bestIdx === 0 && g.MATM0_LATEX.rootLost(seen.filter((l) => l !== result.latex), result.latex))
                 result = { ...result, uncertain: true, check: 'root' };
+            // wynik dopiero z ponownej próby (pomniejszony wycinek) — przegląd workera 2026-12-13: z 75 takich 54 cicho złe
+            if (!result.error && !result.uncertain && result.retry) result = { ...result, uncertain: true, check: 'retry' };
             // warstwa 2 (spec aparat-łap-sam): pewny odczyt słabego wycinka bywa cicho zły (pomiar 2026-11-30) — wtedy „sprawdź”.
             // Bez dodatkowego odczytu: drugi odczyt poprawionego obrazu nie dawał zysku (model myli się tak samo), reguła — tak.
             // Gdy prostowanie poszło przed podziałem linii, mierzymy ostrość przed obrotem (obrót dwuliniowy lekko zmiękcza ostry obraz).
@@ -238,7 +240,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // drugi model (Texo) na tym samym końcowym wycinku — głosowanie, wariant B (decyzja Mateusza 2026-12-12, pomiar B0/B1):
             // zgoda zostawia nasz odczyt, jaki był (nie podnosi „sprawdź” do pewnego); różne zapisy = nasz + „sprawdź”;
             // nasz bez wyniku, Texo z wynikiem = Texo + „sprawdź”; Texo nie zadziałał (np. brak pamięci) = nasz + „sprawdź”.
-            if (m.second) {
+            // niepewny nasz zostaje „sprawdź” bez względu na Texo — wtedy go nie pytamy (krócej na telefonie)
+            if (m.second && (result.error || !result.uncertain)) {
                 /** @type {any} */ let s2;
                 try { s2 = second ? await readSecond(img) : { error: 'brak drugiego modelu' }; }
                 catch (err) { s2 = { error: String(err && /** @type {Error} */ (err).message || err) }; }
