@@ -265,7 +265,7 @@
         // K1: granice + ∞ | K2: pochodne | K3: całki + Σ + dx | K4: styczna, pola, → | K5: ciągi, =
         calc: [
             {
-                label: 'lim_{□→□}', tpl: 'lim x→□ □', fresh: true, cls: 'word', aria: 'granica we własnym punkcie',
+                label: 'lim_{x→□}', tpl: 'lim x→□ □', fresh: true, cls: 'word', aria: 'granica we własnym punkcie',
                 alts: [
                     { label: 'lim n→∞', tpl: 'lim n→∞ □', fresh: true, aria: 'granica n dążącego do nieskończoności' },
                     { label: 'lim x→0', tpl: 'lim x→0 □', fresh: true, aria: 'granica x dążącego do zera' },
@@ -288,7 +288,7 @@
             },
 
             {
-                label: 'lim_{□→□⁺}', tpl: 'lim x→□+ □', fresh: true, cls: 'word', aria: 'granica prawostronna w punkcie',
+                label: 'lim_{x→□⁺}', tpl: 'lim x→□+ □', fresh: true, cls: 'word', aria: 'granica prawostronna w punkcie',
                 alts: [{ label: 'lim x→0⁺', hint: '0⁺', tpl: 'lim x→0+ □', fresh: true, aria: 'granica prawostronna w zerze' }],
             },
             { label: 'd²/dx² □', tpl: 'pochodna druga □', fresh: true, cls: 'fn', aria: 'druga pochodna' },
@@ -297,7 +297,7 @@
             { label: 'ciąg', tpl: 'ciąg □; □; □; □', fresh: true, cls: 'word', aria: 'rozpoznaj ciąg z podanych wyrazów' },
 
             {
-                label: 'lim_{□→□⁻}', tpl: 'lim x→□- □', fresh: true, cls: 'word', aria: 'granica lewostronna w punkcie',
+                label: 'lim_{x→□⁻}', tpl: 'lim x→□- □', fresh: true, cls: 'word', aria: 'granica lewostronna w punkcie',
                 alts: [{ label: 'lim x→0⁻', hint: '0⁻', tpl: 'lim x→0- □', fresh: true, aria: 'granica lewostronna w zerze' }],
             },
             { label: 'd^□/dx^□ □', tpl: 'pochodna rzędu □ z □', fresh: true, cls: 'fn', aria: 'pochodna n-tego rzędu' },

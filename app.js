@@ -2308,7 +2308,7 @@
             return frac;
         }
         function _fkSetLabel(el, text) {
-            // 1. Granice piętrowe: lim_{□→□}, lim_{□→□⁺}, lim_{□→□⁻}
+            // 1. Granice piętrowe: lim_{x→□}, lim_{x→□⁺}, lim_{x→□⁻}
             var limM = /^lim_\{(.+)\}$/.exec(text);
             if (limM) {
                 var lim = document.createElement('span');

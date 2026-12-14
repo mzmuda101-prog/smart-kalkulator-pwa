@@ -229,9 +229,9 @@ ok('cornerHint (□) → { tr: "()" } (|□| tylko na „f(x) log”)', JSON.str
 ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×'))) === JSON.stringify({ tr: 'n!' }), byBasic('×') && K.cornerHint(byBasic('×')));
 ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
 ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
-ok('cornerHint lim_{□→□} → { dot: true }', JSON.stringify(K.cornerHint(byCalc('lim_{□→□}'))) === JSON.stringify({ dot: true }), byCalc('lim_{□→□}') && K.cornerHint(byCalc('lim_{□→□}')));
-ok('cornerHint lim_{□→□⁺} → { tr: "0⁺" }', JSON.stringify(K.cornerHint(byCalc('lim_{□→□⁺}'))) === JSON.stringify({ tr: '0⁺' }), byCalc('lim_{□→□⁺}') && K.cornerHint(byCalc('lim_{□→□⁺}')));
-ok('cornerHint lim_{□→□⁻} → { tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim_{□→□⁻}'))) === JSON.stringify({ tr: '0⁻' }), byCalc('lim_{□→□⁻}') && K.cornerHint(byCalc('lim_{□→□⁻}')));
+ok('cornerHint lim_{x→□} → { dot: true }', JSON.stringify(K.cornerHint(byCalc('lim_{x→□}'))) === JSON.stringify({ dot: true }), byCalc('lim_{x→□}') && K.cornerHint(byCalc('lim_{x→□}')));
+ok('cornerHint lim_{x→□⁺} → { tr: "0⁺" }', JSON.stringify(K.cornerHint(byCalc('lim_{x→□⁺}'))) === JSON.stringify({ tr: '0⁺' }), byCalc('lim_{x→□⁺}') && K.cornerHint(byCalc('lim_{x→□⁺}')));
+ok('cornerHint lim_{x→□⁻} → { tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim_{x→□⁻}'))) === JSON.stringify({ tr: '0⁻' }), byCalc('lim_{x→□⁻}') && K.cornerHint(byCalc('lim_{x→□⁻}')));
 for (const fn of ['sin', 'cos', 'tg']) {
     ok('cornerHint ' + fn + ' → { tr: "²" }', JSON.stringify(K.cornerHint(byTrigTop(fn))) === JSON.stringify({ tr: '²' }), byTrigTop(fn) && K.cornerHint(byTrigTop(fn)));
 }
@@ -643,12 +643,12 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     const F = '(2n sqrt(n)+3n+5)/(sqrt(4n^3+5)+3n sqrt(n)+n+7)';
 
     // 1. Polecenia przedrostkowe przed gotowym ułamkiem/wyrażeniem (zero zbędnego □ w liczniku!)
-    const limGenKey = byCalc('lim_{□→□}');
+    const limGenKey = byCalc('lim_{x→□}');
     const limNInfKey = limGenKey && limGenKey.alts && limGenKey.alts.find((a) => a.label === 'lim n→∞');
     ok('lim n→∞ na poz. 0 przed ułamkiem → bez □', K.insertTemplate(F, 0, 0, limNInfKey).value === 'lim n→∞ ' + F);
     {
         const limP = K.insertTemplate('(1)/(n)', 0, 0, limGenKey);
-        ok('lim_{□→□} na poz. 0 przed ułamkiem zachowuje □ punktu granicy', limP.value === 'lim x→□ (1)/(n)' && limP.selStart === 6 && limP.selEnd === 7, limP);
+        ok('lim_{x→□} na poz. 0 przed ułamkiem zachowuje □ punktu granicy', limP.value === 'lim x→□ (1)/(n)' && limP.selStart === 6 && limP.selEnd === 7, limP);
     }
     ok('całka na poz. 0 przed ułamkiem → bez □', K.insertTemplate('(1)/(x)', 0, 0, byCalc('∫ □ dx')).value === 'całka (1)/(x)');
     ok('pochodna na poz. 0 przed x^2+1 → bez □', K.insertTemplate('x^2+1', 0, 0, byCalc('d/dx □')).value === 'pochodna x^2+1');
@@ -884,9 +884,9 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         K.PAGES.trig.map((k) => k.label));
     ok('PAGES.calc kolejność kolumnowa',
         JSON.stringify(K.PAGES.calc.map((k) => (k.gap ? '' : k.label))) === JSON.stringify([
-            'lim_{□→□}', 'd/dx □', '∫ □ dx', 'styczna', 'aₙ=',
-            'lim_{□→□⁺}', 'd²/dx² □', '∫_□^□', 'pole pod', 'ciąg',
-            'lim_{□→□⁻}', 'd^□/dx^□ □', 'Σ', 'pole między', '',
+            'lim_{x→□}', 'd/dx □', '∫ □ dx', 'styczna', 'aₙ=',
+            'lim_{x→□⁺}', 'd²/dx² □', '∫_□^□', 'pole pod', 'ciąg',
+            'lim_{x→□⁻}', 'd^□/dx^□ □', 'Σ', 'pole między', '',
             '∞', 'f′(a)', 'dx', '→', '=',
         ]),
         K.PAGES.calc.map((k) => (k.gap ? '' : k.label)));
