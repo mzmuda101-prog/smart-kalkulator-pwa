@@ -6427,6 +6427,28 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 /* Lewe 2 kolumny funkcji lekko węższe (≥ 44 px), dzięki czemu blok cyfr 7–9 i działań po prawej jest szerszy */
 .calc-kb-page--cols-6 { grid-template-columns: repeat(2, minmax(44px, 0.84fr)) repeat(4, minmax(0, 1fr)); }
 .calc-kb-page--cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* Karta trygonometrii (7 kolumn): poziome przewijanie na wąskich telefonach (~5,5 kol. widocznych), pełne 7 kolumn na ≥ 520 px */
+.calc-kb-page--scroll {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.calc-kb-page--scroll::-webkit-scrollbar { display: none; }
+.calc-kb-scroll-grid {
+    display: grid;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    gap: 5px;
+    min-width: 100%;
+    height: 100%;
+}
 
 .calc-grid--wzory .calc-btn {
     position: relative;
@@ -6442,6 +6464,13 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
+}
+.calc-grid--wzory .calc-kb-page--scroll .calc-btn {
+    touch-action: pan-x;
+}
+.calc-grid--wzory .calc-btn-label {
+    display: inline-block;
+    line-height: 1;
 }
 .calc-grid--wzory .calc-btn.is-pressed,
 .calc-grid--wzory .calc-btn:active {
@@ -6463,6 +6492,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     background: color-mix(in srgb, var(--calc-fn-bg) 78%, var(--text) 14%);
 }
 .calc-kb-page--cols-6 .calc-btn--fn .calc-btn-label { font-size: 0.84em; }
+.calc-grid--wzory .calc-btn--compact .calc-btn-label { font-size: 0.72em; letter-spacing: -0.02em; }
 .calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: 0.78em; letter-spacing: -0.015em; }
 .calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: 0.62em; letter-spacing: -0.025em; }
 
@@ -6491,29 +6521,197 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 }
 .calc-btn-alt--tr { inset-inline-end: 5px; }
 .calc-btn--equals .calc-btn-alt { color: var(--eq-rel-on-key); opacity: 1; } /* [EN] ten sam „=” co wariant spod przytrzymania */
+/* Kropkowane pole □ i piętrowe symbole matematyczne na klawiszach (app.js _fkSetLabel) */
+.fk-slot {
+    position: relative;
+    display: inline-block;
+    width: 0.68em;
+    height: 0.74em;
+    border: 1.5px dotted color-mix(in srgb, currentColor 78%, transparent);
+    border-radius: 2.5px;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    vertical-align: -0.08em;
+    box-sizing: border-box;
+}
+.fk-slot-ch {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    pointer-events: none;
+}
 /* pierwiastek na klawiszu: stopień nad lewym ramieniem √, jak na kartce (app.js _fkSetLabel) */
 .fk-root { position: relative; display: inline-block; }
+.fk-root--nth { padding-inline-start: 0.22em; }
 .fk-root-idx {
     position: absolute;
     inset-inline-end: 58%;
     inset-block-end: 52%;
     font-size: 0.5em;
     line-height: 1;
+    display: inline-flex;
+    align-items: center;
 }
-/* indeks dolny na klawiszu (□_□, log_□): drugie pole mniejsze i niżej, jak w zeszycie */
-.fk-sub {
-    font-size: 0.72em;
-    vertical-align: -0.35em;
+.fk-root--nth .fk-root-idx {
+    inset-inline-end: 54%;
+    inset-block-end: 50%;
+}
+.fk-root-idx .fk-slot {
+    width: 0.86em;
+    height: 0.86em;
+    border-width: 1.25px;
+    vertical-align: baseline;
+}
+/* indeks górny (□^□, e^□, □², □³, sin²) i dolny (□_□, log_□): czytelne i spójne w jasnym i ciemnym motywie */
+.fk-sup {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.62em;
+    vertical-align: 0.48em;
     line-height: 1;
     margin-inline-start: 0.04em;
+}
+.fk-sup[data-v]::before { content: attr(data-v); }
+.fk-sub {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.66em;
+    vertical-align: -0.32em;
+    line-height: 1;
+    margin-inline-start: 0.04em;
+}
+.fk-sup .fk-slot,
+.fk-sub .fk-slot {
+    width: 0.78em;
+    height: 0.82em;
+    border-width: 1.25px;
+    vertical-align: baseline;
+}
+/* piętrowe ułamki (□/□, 1/□, □ □/□) i pochodne (d/dx □, d²/dx² □, d^□/dx^□ □) */
+.fk-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    line-height: 1;
+    vertical-align: middle;
+}
+.fk-frac-num,
+.fk-frac-den {
+    display: inline-block;
+    font-size: 0.66em;
+    line-height: 1;
+    white-space: nowrap;
+}
+.fk-frac-bar {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 1.05em;
+    height: 1.5px;
+    background: currentColor;
+    border-radius: 1px;
+    opacity: 0.85;
+}
+.fk-frac .fk-slot {
+    width: 0.78em;
+    height: 0.8em;
+    border-width: 1.25px;
+    vertical-align: -0.06em;
+}
+.fk-frac .fk-sup {
+    font-size: 0.72em;
+    vertical-align: 0.3em;
+    margin-inline-start: 0.02em;
+}
+.fk-mixed,
+.fk-deriv {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.16em;
+    line-height: 1;
+    vertical-align: middle;
+}
+.fk-deriv .fk-frac { gap: 1.5px; }
+.fk-deriv .fk-frac-num,
+.fk-deriv .fk-frac-den { font-size: 0.6em; }
+/* granica piętrowa: lim nad dolnym wierszem □→□ / □→□⁺ / □→□⁻ */
+.fk-lim {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    line-height: 1;
+    vertical-align: middle;
+}
+.fk-lim-op {
+    font-size: 0.96em;
+    line-height: 0.95;
+}
+.fk-lim-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.04em;
+    font-size: 0.66em;
+    line-height: 1;
+    white-space: nowrap;
+}
+.fk-lim-sub .fk-slot {
+    width: 0.78em;
+    height: 0.8em;
+    border-width: 1.25px;
+    vertical-align: baseline;
+}
+/* całka oznaczona ∫_□^□: dolna i górna granica przy symbolu ∫ */
+.fk-int {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.08em;
+    line-height: 1;
+    vertical-align: middle;
+}
+.fk-int-sym {
+    font-size: 1.24em;
+    font-weight: 500;
+    line-height: 0.95;
+}
+.fk-op-stack {
+    display: inline-flex;
+    flex-direction: column-reverse;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.22em;
+    line-height: 1;
+}
+.fk-op-sup,
+.fk-op-sub {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.56em;
+    line-height: 1;
+}
+.fk-op-stack .fk-slot {
+    width: 0.8em;
+    height: 0.82em;
+    border-width: 1.25px;
+    vertical-align: baseline;
 }
 .calc-btn-alt--tl { inset-inline-start: 5px; }
 
 @media (max-width: 360px) {
-    .calc-kb-util, .calc-kb-page { gap: 4px; }
+    .calc-kb-util, .calc-kb-page, .calc-kb-scroll-grid { gap: 4px; }
     .calc-kb-page--cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .calc-kb-tab, .calc-kb-tab-copy { font-size: 0.68rem; }
     .calc-kb-page--cols-6 .calc-btn--fn .calc-btn-label { font-size: 0.74em; }
+    .calc-grid--wzory .calc-btn--compact .calc-btn-label { font-size: 0.62em; }
     .calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: 0.68em; }
     .calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: 0.54em; }
     .calc-btn-alt { font-size: 0.44em; }
@@ -6528,11 +6726,14 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     .calc-tools .calc-layout-toggle--tools,
     .calc-tools .calc-keys-toggle--tools { padding: 0 6px; font-size: .74rem; }
 }
+@media (min-width: 520px) {
+    .calc-kb-scroll-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
 @media (min-width: 640px) {
     .calc-kb-util-btn { min-height: 40px; font-size: 0.9rem; }
     .calc-kb-tab, .calc-kb-tab-copy { min-height: 32px; font-size: 0.82rem; }
     .calc-grid.calc-grid--wzory { gap: 7px; }
-    .calc-kb-page { gap: 7px; }
+    .calc-kb-page, .calc-kb-scroll-grid { gap: 7px; }
 }
 
 /* Poziomy dymek wariantów w stylu akcentów iOS — wejście od punktu klawisza (origin-aware) */

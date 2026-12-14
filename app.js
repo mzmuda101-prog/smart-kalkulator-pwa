@@ -1631,7 +1631,7 @@
             });
             calcGrid.addEventListener('pointermove', _fkPointerMove);
             calcGrid.addEventListener('pointerup', function(e) { _fkStopRepeat(); _fkPointerUp(e); });
-            calcGrid.addEventListener('pointercancel', function() { _fkStopRepeat(); _fkPointerCancel(); });
+            calcGrid.addEventListener('pointercancel', function(e) { _fkStopRepeat(); _fkPointerCancel(e); });
             calcGrid.addEventListener('keydown', function(e) { // [EN] klawiatura fizyczna / czytnik: Enter/Spacja/strzałki
                 var tab = e.target.closest('.calc-kb-tab');
                 if (tab && calcGrid.contains(tab)) {
@@ -2177,24 +2177,182 @@
             var raw = pages && pages[tabId] ? pages[tabId][+btn.dataset.fk] : null;
             return raw ? FK.view(raw, calcExpr ? calcExpr.value : '') : null;
         }
-        // [EN] √□, ∛□, ∜□, ⁿ√□: ten sam znak √ i mały stopień w „haczyku” — znaki ∛/∜ z czcionek wyglądały każdy inaczej
+        // [EN] Kropkowane pole □ (jednakowe na iOS/Android/macOS, zachowuje „□” w textContent) i piętrowe symbole na klawiszach
+        function _fkSr(ch) {
+            var s = document.createElement('span');
+            s.className = 'fk-slot-ch';
+            s.textContent = ch;
+            return s;
+        }
+        function _fkSlotNode() {
+            var box = document.createElement('span');
+            box.className = 'fk-slot';
+            box.appendChild(_fkSr('\u25A1'));
+            return box;
+        }
+        function _fkInline(str) {
+            var frag = document.createDocumentFragment();
+            var parts = str.split('\u25A1');
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i]) frag.appendChild(document.createTextNode(parts[i]));
+                if (i < parts.length - 1) frag.appendChild(_fkSlotNode());
+            }
+            return frag;
+        }
+        function _fkExprInline(str) {
+            var powM = /^(.+)\^(.+)$/.exec(str);
+            if (powM) {
+                var fragP = document.createDocumentFragment();
+                fragP.appendChild(_fkInline(powM[1]));
+                var supP = document.createElement('span');
+                supP.className = 'fk-sup';
+                supP.appendChild(_fkSr('^'));
+                supP.appendChild(_fkInline(powM[2]));
+                fragP.appendChild(supP);
+                return fragP;
+            }
+            var supU = /^(.+)([²³])$/.exec(str);
+            if (supU) {
+                var fragU = document.createDocumentFragment();
+                fragU.appendChild(_fkInline(supU[1]));
+                var supN = document.createElement('span');
+                supN.className = 'fk-sup';
+                supN.dataset.v = supU[2] === '²' ? '2' : '3';
+                supN.appendChild(_fkSr(supU[2]));
+                fragU.appendChild(supN);
+                return fragU;
+            }
+            return _fkInline(str);
+        }
+        function _fkFracNode(numStr, denStr) {
+            var frac = document.createElement('span');
+            frac.className = 'fk-frac';
+            var num = document.createElement('span');
+            num.className = 'fk-frac-num';
+            num.appendChild(_fkExprInline(numStr));
+            var bar = document.createElement('span');
+            bar.className = 'fk-frac-bar';
+            bar.appendChild(_fkSr('/'));
+            var den = document.createElement('span');
+            den.className = 'fk-frac-den';
+            den.appendChild(_fkExprInline(denStr));
+            frac.append(num, bar, den);
+            return frac;
+        }
         function _fkSetLabel(el, text) {
+            // 1. Granice piętrowe: lim_{□→□}, lim_{□→□⁺}, lim_{□→□⁻}
+            var limM = /^lim_\{(.+)\}$/.exec(text);
+            if (limM) {
+                var lim = document.createElement('span');
+                lim.className = 'fk-lim';
+                var limOp = document.createElement('span');
+                limOp.className = 'fk-lim-op';
+                limOp.textContent = 'lim';
+                var limSub = document.createElement('span');
+                limSub.className = 'fk-lim-sub';
+                limSub.appendChild(_fkInline(limM[1]));
+                lim.append(limOp, _fkSr('_{'), limSub, _fkSr('}'));
+                el.replaceChildren(lim);
+                return;
+            }
+            // 2. Pochodne piętrowe: d/dx □, d²/dx² □, d^□/dx^□ □, d/d□ □
+            var derivM = /^(d(?:\^\u25A1|[²³])?)\/(d(?:x(?:\^\u25A1|[²³])?|\u25A1)) (\u25A1)$/.exec(text);
+            if (derivM) {
+                var wrapD = document.createElement('span');
+                wrapD.className = 'fk-deriv';
+                wrapD.append(_fkFracNode(derivM[1], derivM[2]), _fkSr(' '), _fkSlotNode());
+                el.replaceChildren(wrapD);
+                return;
+            }
+            // 3. Całka oznaczona ∫_□^□
+            var intM = /^∫_(.+)\^(.+)$/.exec(text);
+            if (intM) {
+                var wrapI = document.createElement('span');
+                wrapI.className = 'fk-int';
+                var sym = document.createElement('span');
+                sym.className = 'fk-int-sym';
+                sym.textContent = '∫';
+                var stack = document.createElement('span');
+                stack.className = 'fk-op-stack';
+                var lo = document.createElement('span');
+                lo.className = 'fk-op-sub';
+                lo.append(_fkSr('_'), _fkInline(intM[1]));
+                var hi = document.createElement('span');
+                hi.className = 'fk-op-sup';
+                hi.append(_fkSr('^'), _fkInline(intM[2]));
+                stack.append(lo, hi);
+                wrapI.append(sym, stack);
+                el.replaceChildren(wrapI);
+                return;
+            }
+            // 4. Ułamki piętrowe: □ □/□, □/□, 1/□
+            var mixM = /^(\u25A1) (\u25A1)\/(\u25A1)$/.exec(text);
+            if (mixM) {
+                var mix = document.createElement('span');
+                mix.className = 'fk-mixed';
+                mix.append(_fkSlotNode(), _fkSr(' '), _fkFracNode(mixM[2], mixM[3]));
+                el.replaceChildren(mix);
+                return;
+            }
+            var fracM = /^(\u25A1|1)\/(\u25A1)$/.exec(text);
+            if (fracM) {
+                el.replaceChildren(_fkFracNode(fracM[1], fracM[2]));
+                return;
+            }
+            // 5. Pierwiastki: ^□√□ oraz √□, ∛□, ∜□, ⁿ√□ — jeden spójny znak √ ze stopniem w „haczyku”
+            var nthRootM = /^\^(\u25A1)√(.*)$/.exec(text);
+            if (nthRootM) {
+                var nr = document.createElement('span');
+                nr.className = 'fk-root fk-root--nth';
+                var ni = document.createElement('span');
+                ni.className = 'fk-root-idx';
+                ni.append(_fkSr('^'), _fkSlotNode());
+                nr.append(ni, document.createTextNode('√'));
+                var nFrag = document.createDocumentFragment();
+                nFrag.append(nr, _fkInline(nthRootM[2]));
+                el.replaceChildren(nFrag);
+                return;
+            }
+            var m = /^(ⁿ√|[√∛∜])(.*)$/.exec(text);
+            if (m) {
+                var idx = { 'ⁿ√': 'n', '∛': '3', '∜': '4' }[m[1]];
+                var r = document.createElement('span');
+                r.className = 'fk-root';
+                if (idx) { var i = document.createElement('span'); i.className = 'fk-root-idx'; i.textContent = idx; r.appendChild(i); }
+                r.appendChild(document.createTextNode('√'));
+                var rFrag = document.createDocumentFragment();
+                rFrag.append(r, _fkInline(m[2]));
+                el.replaceChildren(rFrag);
+                return;
+            }
+            // 6. Potęgi i indeksy górne: □^□, e^□, □², □³, sin², cos², tg²
+            if (/^.+\^.+$/.test(text) || /^.+[²³]$/.test(text)) {
+                el.replaceChildren(_fkExprInline(text));
+                return;
+            }
+            // 7. Indeks dolny: □_□, log_□, a_n
             var sub = /^([^_]+)_(.+)$/.exec(text);
             if (sub) { // [EN] □_□, log_□: drugie pole niżej i mniejsze — „_” nie mówił, że to indeks dolny (2026-12-07)
                 var s = document.createElement('span');
                 s.className = 'fk-sub';
-                s.textContent = sub[2];
-                el.replaceChildren(sub[1], s);
+                s.appendChild(_fkInline(sub[2]));
+                var subFrag = document.createDocumentFragment();
+                subFrag.append(_fkInline(sub[1]), s);
+                el.replaceChildren(subFrag);
                 return;
             }
-            var m = /^(ⁿ√|[√∛∜])(.*)$/.exec(text);
-            if (!m) { el.textContent = text; return; }
-            var idx = { 'ⁿ√': 'n', '∛': '3', '∜': '4' }[m[1]];
-            var r = document.createElement('span');
-            r.className = 'fk-root';
-            if (idx) { var i = document.createElement('span'); i.className = 'fk-root-idx'; i.textContent = idx; r.appendChild(i); }
-            r.appendChild(document.createTextNode('√'));
-            el.replaceChildren(r, m[2]);
+            // 8. Pozostałe etykiety z □: (□), |□|, □°□′, □°□′□″, ∫ □ dx, (□)′
+            if (text.indexOf('\u25A1') >= 0) {
+                el.replaceChildren(_fkInline(text));
+                return;
+            }
+            el.textContent = text;
+        }
+        function _syncFkScrollFade(el) {
+            if (!el) return;
+            var max = el.scrollWidth - el.clientWidth, sl = Math.abs(el.scrollLeft);
+            el.classList.toggle('can-scroll-start', max > 2 && sl > 2);
+            el.classList.toggle('can-scroll-end', max > 2 && max - sl > 2);
         }
         function _fkFillKey(b, k) { // [EN] napis, hybrydowy cornerHint (mini-znak albo kropka) i aria
             var FK = window.MATM0_FKEYS;
@@ -2337,6 +2495,10 @@
                 inAnim.oncancel = function() { nextPage.style.willChange = ''; };
             }
             _fkRefreshVar();
+            if (tabDef.scroll && nextPage) {
+                if (prevTab !== tabDef.id) nextPage.scrollLeft = 0;
+                _syncFkScrollFade(nextPage);
+            }
         }
         function renderCalcKeys(page) {
             if (!calcGrid) return;
@@ -2424,27 +2586,41 @@
             var exprVal = calcExpr ? calcExpr.value : '';
             FK.TABS.forEach(function(t) {
                 var pg = document.createElement('div');
-                pg.className = 'calc-kb-page ' + (t.cols === 6 ? 'calc-kb-page--cols-6' : 'calc-kb-page--cols-5');
+                pg.className = 'calc-kb-page calc-kb-page--cols-' + t.cols + (t.scroll ? ' calc-kb-page--scroll h-fade' : '');
                 pg.dataset.kbPage = t.id;
+                var container = pg;
+                if (t.scroll) {
+                    pg.setAttribute('data-no-fade', '');
+                    var inner = document.createElement('div');
+                    inner.className = 'calc-kb-scroll-grid';
+                    pg.appendChild(inner);
+                    container = inner;
+                    pg.addEventListener('scroll', function() { _syncFkScrollFade(pg); }, { passive: true });
+                    if (typeof ResizeObserver !== 'undefined') {
+                        new ResizeObserver(function() { _syncFkScrollFade(pg); }).observe(pg);
+                    }
+                }
                 var keys = FK.PAGES[t.id] || [];
                 keys.forEach(function(raw, i) {
                     if (raw.gap) { // [EN] puste pole siatki: nie klawisz, nic nie robi
                         var g = document.createElement('span');
                         g.className = 'calc-kb-gap';
                         g.setAttribute('aria-hidden', 'true');
-                        pg.appendChild(g);
+                        container.appendChild(g);
                         return;
                     }
                     var k = FK.view(raw, exprVal);
                     var b = document.createElement('button');
                     b.type = 'button';
+                    var isLongWord = k.cls === 'word' && k.label.length > 5 && !/^lim_\{/.test(k.label);
+                    var isCompactFn = k.cls === 'fn' && k.label.length >= 4 && !/^(?:d(?:\^\u25A1|[²³])?\/|∫_)/.test(k.label);
                     b.className = 'calc-btn ' + (k.cls === 'word'
-                        ? 'calc-btn--fn calc-btn--word' + (k.label.length > 5 ? ' calc-btn--long' : '')
-                        : 'calc-btn--' + (k.cls || 'fn'));
+                        ? 'calc-btn--fn calc-btn--word' + (isLongWord ? ' calc-btn--long' : '')
+                        : 'calc-btn--' + (k.cls || 'fn') + (isCompactFn ? ' calc-btn--compact' : ''));
                     b.dataset.fk = String(i);
                     if (raw.var) b.dataset.var = k.label;
                     _fkFillKey(b, k);
-                    pg.appendChild(b);
+                    container.appendChild(b);
                 });
                 viewport.appendChild(pg);
             });
@@ -2456,6 +2632,7 @@
             if (!k || !calcExpr) return;
             if (k.util) { _fkRunUtil(k.util, opts); return; }
             var keepFocus = !!(opts && opts.keepFocus);
+            var fromTab = _fkTab;
             var FK = window.MATM0_FKEYS;
             if (k.act) {
                 if (k.act === '=' || k.act === 'AC' || k.act === '⌫' || k.act === '()') {
@@ -2499,14 +2676,19 @@
                 try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
             }
             liveEval();
+            if (_fkPage === 'wzory' && fromTab !== 'basic' && FK.shouldAutoReturn && FK.shouldAutoReturn(fromTab, k)) {
+                _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
+            }
         }
+        var _fkDocMoveBound = false;
         function _fkFlushPendingTap() {
             // [EN] Szybkie pisanie dwoma kciukami: wciśnięcie kolejnego klawisza przed puszczeniem klawisza z wariantami (×, ÷, √□…) nie gubi pierwszego znaku
-            if (_fkHold && _fkHold.timer && !_fkPop) {
-                var pending = _fkHold.key;
-                clearTimeout(_fkHold.timer);
+            if (_fkHold && !_fkPop) {
+                var h = _fkHold;
+                var hadTimer = !!h.timer;
+                if (h.timer) clearTimeout(h.timer);
                 _fkHold = null;
-                _fkDo(pending);
+                if (!h.inScroll && hadTimer) _fkDo(h.key);
             }
         }
         function _fkPointerDown(e, btn, overrideKey) {
@@ -2514,11 +2696,42 @@
             _fkFlushPendingTap();
             _fkClosePop();
             if (!k) return;
-            if ((!k.alts || !k.alts.length) && !k.steps) { _fkDo(k); return; } // bez wariantów i gestu Kroki: od razu, jak zwykły klawisz
-            var hold = { btn: btn, key: k, hot: null, sticky: false, timer: 0 };
-            hold.timer = setTimeout(function() { hold.timer = 0; if (k.alts && k.alts.length) _fkOpenPop(hold); hapticTap(10); }, FK_HOLD_MS);
+            var scrollEl = btn.closest ? btn.closest('.calc-kb-page--scroll') : null;
+            var hasHold = !!((k.alts && k.alts.length) || k.steps);
+            if (!scrollEl && !hasHold) { _fkDo(k); return; } // nieprzewijane karty bez wariantów i gestu Kroki: 0 ms opóźnienia
+            var hold = {
+                btn: btn,
+                key: k,
+                hot: null,
+                sticky: false,
+                timer: 0,
+                inScroll: !!scrollEl,
+                scrollEl: scrollEl,
+                startScrollLeft: scrollEl ? scrollEl.scrollLeft : 0,
+                startX: e ? e.clientX : 0,
+                startY: e ? e.clientY : 0,
+                moved: false,
+                pointerId: e ? e.pointerId : null
+            };
+            if (hasHold) {
+                hold.timer = setTimeout(function() {
+                    hold.timer = 0;
+                    if (_fkHold !== hold || hold.moved) return;
+                    if (hold.scrollEl && Math.abs(hold.scrollEl.scrollLeft - hold.startScrollLeft) > 4) { hold.moved = true; return; }
+                    if (k.alts && k.alts.length) {
+                        _fkOpenPop(hold);
+                        if (hold.inScroll && hold.pointerId != null) {
+                            try { btn.setPointerCapture(hold.pointerId); } catch (err) {}
+                        }
+                    }
+                    hapticTap(10);
+                }, FK_HOLD_MS);
+            }
             _fkHold = hold;
-            try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+            // [EN] Na przewijanej karcie trig NIE przechwytujemy pointera przed otwarciem dymku — inaczej iOS/Android przerywa płynny scroll palcem
+            if (!scrollEl && e && e.pointerId != null) {
+                try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+            }
         }
         function _fkSetHot(h, opt) {
             if (h.hot === opt) return;
@@ -2528,7 +2741,18 @@
         }
         function _fkPointerMove(e) {
             var h = _fkHold;
-            if (!h || !_fkPop || h.sticky) return;
+            if (!h) return;
+            if (h.pointerId != null && e && e.pointerId != null && e.pointerId !== h.pointerId) return;
+            if (h.inScroll && !_fkPop) {
+                var dx = e.clientX - h.startX, dy = e.clientY - h.startY;
+                if (Math.hypot(dx, dy) > 8) {
+                    h.moved = true;
+                    if (h.timer) { clearTimeout(h.timer); h.timer = 0; }
+                    _clearCalcBtnPress();
+                }
+                return;
+            }
+            if (!_fkPop || h.sticky) return;
             var el = document.elementFromPoint(e.clientX, e.clientY);
             var opt = el && el.closest ? el.closest('.calc-alt-opt') : null;
             _fkSetHot(h, opt && _fkPop.contains(opt) ? opt : null);
@@ -2540,6 +2764,15 @@
         function _fkPointerUp(e) {
             var h = _fkHold;
             if (!h) return;
+            if (h.pointerId != null && e && e.pointerId != null && e.pointerId !== h.pointerId) return;
+            if (h.inScroll && !_fkPop) {
+                if (h.timer) { clearTimeout(h.timer); h.timer = 0; }
+                _fkHold = null;
+                var movedNow = h.moved || (e && (Math.abs(e.clientX - h.startX) >= 8 || Math.abs(e.clientY - h.startY) >= 8 || Math.hypot(e.clientX - h.startX, e.clientY - h.startY) > 8));
+                var scrolled = !!(h.scrollEl && Math.abs(h.scrollEl.scrollLeft - h.startScrollLeft) > 4);
+                if (!movedNow && !scrolled) _fkDo(h.key);
+                return;
+            }
             if (h.timer) { clearTimeout(h.timer); _fkHold = null; _fkDo(h.key); return; } // krótkie stuknięcie = główny znak
             if (h.hot) { var choice = _fkResolvePopChoice(h.key, h.hot.dataset.alt); _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
@@ -2555,7 +2788,8 @@
             // [EN] Decyzja Mateusza (2026-12-02, testy iPhone): puszczenie bez wyboru wariantu zamyka dymek, żeby nie zasłaniał klawiszy
             _fkClosePop();
         }
-        function _fkPointerCancel() {
+        function _fkPointerCancel(e) {
+            if (_fkHold && _fkHold.pointerId != null && e && e.pointerId != null && e.pointerId !== _fkHold.pointerId) return;
             _fkClosePop();
         }
         function _fkOpenPop(h) {
@@ -2594,6 +2828,10 @@
             });
             document.body.appendChild(pop);
             _fkPop = pop;
+            if (h.inScroll && !_fkDocMoveBound) {
+                _fkDocMoveBound = true;
+                document.addEventListener('pointermove', _fkPointerMove);
+            }
             var r = h.btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
             var left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
             var above = r.top - ph - 8 >= 8;
@@ -2605,12 +2843,25 @@
             requestAnimationFrame(function() { if (_fkPop === pop) pop.classList.add('is-open'); });
         }
         function _fkClosePop(keepHold) {
+            if (_fkDocMoveBound) {
+                _fkDocMoveBound = false;
+                document.removeEventListener('pointermove', _fkPointerMove);
+            }
             if (_fkPop) { _fkPop.remove(); _fkPop = null; }
             if (!keepHold && _fkHold) { if (_fkHold.timer) clearTimeout(_fkHold.timer); _fkHold = null; }
         }
         document.addEventListener('pointerdown', function(e) { // [EN] stuknięcie poza dymkiem i klawiszem zamyka dymek
             if (_fkPop && !_fkPop.contains(e.target) && !(_fkHold && _fkHold.btn.contains(e.target))) _fkClosePop();
         }, true);
+        document.addEventListener('pointerup', function(e) {
+            if (!_fkHold) return;
+            if (_fkHold.pointerId != null && e && e.pointerId != null && e.pointerId !== _fkHold.pointerId) return;
+            if (_fkPop) { _fkPointerUp(e); return; }
+            if (_fkHold.inScroll) _fkClosePop();
+        });
+        document.addEventListener('pointercancel', function(e) {
+            if (_fkHold) _fkPointerCancel(e);
+        });
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && _fkPop) _fkClosePop(); });
         function _syncCalcKeysToggles(animate) {
             var on = _fkPage !== 'calc', label = on ? 'Liczby' : 'Wzory';
@@ -20493,6 +20744,11 @@
                 { expr: '3!+1', value: 7 },
                 { expr: 'log_2(8)', value: 3, tol: 1e-12 },
                 { expr: 'log_3(81)', value: 4, tol: 1e-12 },
+                // K1+K2: pełna trygonometria/hiperboliczne, sign, log o podstawie ułamkowej
+                { expr: 'sign(-3)', value: -1 },
+                { expr: 'ctgh(1)', value: 1 / Math.tanh(1), tol: 1e-12 },
+                { expr: 'arsinh(0)', value: 0, tol: 1e-12 },
+                { expr: 'log_(1/2)(8)', value: -3, tol: 1e-12 },
                 { expr: 'cos²(0)', value: 1, tol: 1e-12 },
                 { expr: 'sin^2(pi/2)+cos^2(pi/2)', value: 1, tol: 1e-12 },
                 { expr: '10 mod 3', value: 1 },
@@ -20535,8 +20791,9 @@
             // sprawdzamy konkretnej godziny; sprawdzamy format HH:MM + etykietę strefy docelowej.
             results.push({ expr: '17:00 w Londynie na Tokio → HH:MM (Tokio)', pass: /^\d{2}:\d{2} \(Tokio(, jutro|, wczoraj)?\)$/.test(wdText('17:00 w Londynie na Tokio')), got: wdText('17:00 w Londynie na Tokio') });
             results.push({ expr: 'która godzina w Tokio → HH:MM (Tokio)', pass: /^\d{2}:\d{2} \(Tokio(, jutro|, wczoraj)?\)$/.test(wdText('która godzina w Tokio')), got: wdText('która godzina w Tokio') });
-            // Naprzemienność szyku z wynikiem tekstowym (Task 2)
+            // Naprzemienność szyku z wynikiem tekstowym (Task 2) i pochodna wyższego rzędu (K1+K2)
             results.push({ expr: 'druga pochodna x^4 → f″(x) = 12x²', pass: wdText('druga pochodna x^4') === 'f″(x) = 12x²', got: wdText('druga pochodna x^4') });
+            results.push({ expr: 'd^3/dx^3 x^4 → f‴(x) = 24x', pass: wdText('d^3/dx^3 x^4') === 'f‴(x) = 24x', got: wdText('d^3/dx^3 x^4') });
             results.push({ expr: 'rozłóż na czynniki x^2-4 → (x − 2)(x + 2)', pass: wdText('rozłóż na czynniki x^2-4') === '(x − 2)(x + 2)', got: wdText('rozłóż na czynniki x^2-4') });
             results.push({ expr: 'przyciemnij o 20% #12F999 → #04A160', pass: wdText('przyciemnij o 20% #12F999') === '#04A160', got: wdText('przyciemnij o 20% #12F999') });
             // Domyślne jednostki wyświetlania (ustawienia) — gołe sumy zwijają się do preferowanej;
