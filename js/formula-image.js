@@ -643,13 +643,37 @@
         });
         return out;
     }
-    /** Grupy kolumn z tuszem w wierszach [y0, y1); przerwa > próg rozdziela */
-    function colGroups(/** @type {Uint8Array} */ m, w, y0, y1, gap) {
+    /** Czy grupa [x0, xl] kończy się przecinkiem przed przerwą d px: składowa spójna od najniższego tuszu w ostatniej
+     * kolumnie jest mała wobec przerwy (≤ 0,4 d; pomiar: przerwa = 3,0–4,5 wysokości przecinka), ma ≥ 3 px szerokości
+     * (nie okruch litery na słabym zdjęciu, podręcznik s21: kawałek „x” 2×4 px) i jest wyższa niż szeroka (kropka i „·” są okrągłe).
+     * Wynik nie zależy od kolejności zalewania (Rust liczy tak samo): przerwanie = ramka już za duża. */
+    function commaEnd(/** @type {Uint8Array} */ m, w, y0, y1, x0, xl, d) {
+        let sy = -1; for (let y = y1 - 1; y >= y0 && sy < 0; y--) if (m[y * w + xl]) sy = y;
+        if (sy < 0) return false;
+        const lim = 0.4 * d, seen = new Set([sy * w + xl]), stack = [sy * w + xl];
+        let bx0 = xl, by0 = sy, by1 = sy;
+        while (stack.length) {
+            const k = /** @type {number} */ (stack.pop()), x = k % w, y = (k - x) / w;
+            if (x < bx0) bx0 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+            if (by1 - by0 + 1 > lim || xl - bx0 + 1 > lim) return false;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                const X = x + dx, Y = y + dy, q = Y * w + X;
+                if (X < x0 || X > xl || Y < y0 || Y >= y1 || !m[q] || seen.has(q)) continue;
+                seen.add(q); stack.push(q);
+            }
+        }
+        const cw = xl - bx0 + 1, ch = by1 - by0 + 1;
+        return cw >= 3 && ch >= 1.2 * cw;
+    }
+    /** Grupy kolumn z tuszem w wierszach [y0, y1) linii wysokości lh: rozdziela przerwa > GAP_K·lh, a po przecinku już
+     * > COMMA_K·lh (podręcznik 2026-12-14: „dy/dz = 3z²,  dz/dx = −sin x” w linii z ułamkami — przerwa ~0,5 lh) */
+    function colGroups(/** @type {Uint8Array} */ m, w, y0, y1, lh) {
         /** @type {number[][]} */ const out = []; let a = -1, end = -1;
         for (let x = 0; x < w; x++) {
             let has = false; for (let y = y0; y < y1 && !has; y++) has = !!m[y * w + x];
             if (!has) continue;
-            if (a >= 0 && x - end > gap) { out.push([a, end + 1]); a = -1; }
+            const d = x - end;
+            if (a >= 0 && (d > GAP_K * lh || (d > COMMA_K * lh && commaEnd(m, w, y0, y1, a, end, d)))) { out.push([a, end + 1]); a = -1; }
             if (a < 0) a = x;
             end = x;
         }
@@ -660,6 +684,8 @@
     // 25–40 pt, a etykieta „(f)” tylko ~6 pt od wzoru — etykiety nie odetniemy przerwą (PDF: warstwa tekstu w skanerze,
     // zdjęcia: latex-to-expr); próg ma tylko nie rozrywać wzoru i oddzielać dalekie kolumny
     const GAP_K = 0.6;
+    // przerwa po przecinku: osobne wzory w linii (\quad ≈ 0,45–0,58 lh przy ułamkach), a „a, b” we wzorze ma ~0,1–0,2 lh
+    const COMMA_K = 0.35;
     // zwykła przerwa w pionie łączy wiersze, gdy < ROW_K × wyższy z nich (kreska ułamka ma własną regułę). Wewnątrz wzoru
     // takich przerw prawie nie ma, a ciasno złożone zadania (granice 6g–6j: wysokie nawiasy) mają przerwy ~10% — 0,15 je sklejało
     const ROW_K = 0.05;
@@ -681,7 +707,7 @@
                 for (const q of bl) { const d = py < q[0] ? q[0] - py : py - q[1] + 1; if (d < best && d <= q[1] - q[0]) { best = d; b = q; } }
             }
             if (!b) return pass ? box : null;
-            const lh = b[1] - b[0], gr = colGroups(m, w, b[0], b[1], GAP_K * lh);
+            const lh = b[1] - b[0], gr = colGroups(m, w, b[0], b[1], lh);
             let g = gr.find((q) => px >= q[0] && px < q[1]) || null;
             if (!g) { let best = Infinity; for (const q of gr) { const d = px < q[0] ? q[0] - px : px - q[1] + 1; if (d < best && d <= 2 * GAP_K * lh) { best = d; g = q; } } }
             if (!g) return pass ? box : null;
@@ -815,7 +841,7 @@
         }
         const { width: w, height: h } = img, m = inkMask(img), out = [];
         for (const b of rowBlocks(m, w, h, 0, w)) {
-            for (const g of colGroups(m, w, b[0], b[1], GAP_K * (b[1] - b[0]))) {
+            for (const g of colGroups(m, w, b[0], b[1], b[1] - b[0])) {
                 const rb = rowBlocks(m, w, h, g[0], g[1], b[0], b[1]);
                 if (!rb.length) continue;
                 const y0 = rb[0][0], y1 = rb[rb.length - 1][1];

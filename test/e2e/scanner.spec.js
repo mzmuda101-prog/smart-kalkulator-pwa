@@ -509,6 +509,22 @@ test.describe('ramka na zdjęciu', () => {
     expect(await field.evaluate((f) => f.value.slice(f.selectionStart, f.selectionEnd))).toBe('?');
   });
 
+  test('okno „sprawdź” pokazuje odczyt rysunkiem wzoru, „?” jako okienko □, zapis dla czytnika ekranu', async ({ page }) => {
+    await openScanner(page);
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{2x+1}{x-3}', expr: '(2x+1)/(x-3)', uncertain: true, check: 'suspect', ms: 1 }); });
+    await pickFile(page, fixtureBuf('frac'));
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    const ink = page.locator('.scanner-error-expr');
+    await expect(ink.locator('.ML__latex')).toBeVisible(); // rysunek, nie tekst „(2x+1)/(x-3)”
+    await expect(ink).not.toHaveClass(/is-text/);
+    await expect(page.locator('.scanner-error .sr-only')).toHaveText('(2x+1)/(x-3)');
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: 'x^{?}+1', expr: 'x^?+1', uncertain: true, ms: 1 }); });
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(ink.locator('.calc-slot')).toBeVisible(); // niepewne miejsce jako okienko
+    await page.getByRole('button', { name: 'Wstaw i popraw' }).click();
+    await expect(page.locator('#calcExpr')).toHaveValue('x^?+1'); // do pola idzie zapis z „?”, nie □
+  });
+
   test('ucięty koniec (zgłoszenie 2026-11-29): komunikat „mógł się uciąć”, wstawia po stuknięciu z kursorem na końcu', async ({ page }) => {
     const { dlg } = await openScanner(page);
     await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });

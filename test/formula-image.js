@@ -311,6 +311,29 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('stuk: w przerwie — najbliższy wzór', !!g && g.y <= 84 && g.y + g.h >= 124 && g.y > 50, g);
 }
 
+// ── kilka wzorów w linii z ułamkami (podręcznik 2026-12-14: „dy/dz = 3z²,  dz/dx = −sin x”): przerwa ~0,5 wysokości ──
+{
+    const frac = (im, x) => { rect(im, x, 20, 40, 22); rect(im, x - 4, 46, 48, 3); rect(im, x, 53, 40, 22); }; // licznik, kreska, mianownik (linia 20–75)
+    // dwa wzory: ułamek + „= 3z²” | przerwa 30 px (0,55 lh) | ułamek + „= −sin x”; mark = znak tuż przed przerwą
+    const line = (/** @type {'comma'|'dot'|'crumb'|'none'} */ mark) => {
+        const im = blank(420, 100);
+        frac(im, 20); rect(im, 70, 40, 14, 3); rect(im, 70, 50, 14, 3); rect(im, 92, 36, mark === 'none' ? 49 : 40, 20); // „= 3z²” (bez znaku: do samej przerwy)
+        if (mark === 'comma') rect(im, 136, 50, 5, 8); // przecinek: mały, wyższy niż szeroki, przy linii bazowej
+        if (mark === 'dot') rect(im, 136, 44, 5, 5); // kropka mnożenia „·” (okrągła)
+        if (mark === 'crumb') rect(im, 136, 46, 2, 4); // okruch litery na słabym zdjęciu (podręcznik s21: kawałek „x” 2×4 px)
+        frac(im, 174); rect(im, 224, 40, 14, 3); rect(im, 224, 50, 14, 3); rect(im, 246, 36, 80, 20); // drugi wzór
+        return im;
+    };
+    const L = line('comma'), a = findFormulaAt(L, 40, 47), b = findFormulaAt(L, 280, 47);
+    ok('przecinek + przerwa 0,5 lh: lewy wzór bez prawego', !!a && a.x + a.w < 160, a);
+    ok('przecinek + przerwa 0,5 lh: prawy wzór bez lewego', !!b && b.x > 140 && b.x + b.w >= 322, b);
+    ok('przecinek: podpowiedzi = dwa wzory', findAllFormulas(L).length === 2, findAllFormulas(L));
+    for (const mark of /** @type {const} */ (['dot', 'crumb', 'none'])) {
+        const r = findFormulaAt(line(mark), 40, 47);
+        ok(`bez przecinka (${mark}): ta sama przerwa nie rozcina linii`, !!r && r.x <= 20 && r.x + r.w >= 322, r);
+    }
+}
+
 // ── trudne warunki: mocny cień (whitenBackground) i usuwanie kratki/kropek (cleanPaper) ──
 {
     // mocny cień: lewa połowa jasność 105, prawa 240 — tło po obu stronach ma być >= 235, tusz <= 60

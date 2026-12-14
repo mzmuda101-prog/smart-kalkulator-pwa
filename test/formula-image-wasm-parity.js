@@ -242,6 +242,13 @@ async function main() {
         const ra = compareBoth(() => F.findAllFormulas(page));
         ok('findAllFormulas: identyczna lista prostokątów', JSON.stringify(ra.jsRes) === JSON.stringify(ra.wasmRes), [ra.jsRes.length, ra.wasmRes.length]);
 
+        // dwa wzory w linii z ułamkami po przecinku (przerwa 30 px ≈ 0,55 lh): przecinek rozdziela tak samo w JS i w Ruście
+        const cl = blank(420, 100);
+        for (const x of [20, 174]) { rect(cl, x, 20, 40, 22); rect(cl, x - 4, 46, 48, 3); rect(cl, x, 53, 40, 22); rect(cl, x + 50, 40, 14, 3); rect(cl, x + 50, 50, 14, 3); }
+        rect(cl, 92, 36, 40, 20); rect(cl, 136, 50, 5, 8); rect(cl, 246, 36, 80, 20);
+        const rc = compareBoth(() => [F.findFormulaAt(cl, 40, 47), F.findFormulaAt(cl, 280, 47), F.findAllFormulas(cl)]);
+        ok('przecinek dzieli linię: JS = WASM, dwa wzory', JSON.stringify(rc.jsRes) === JSON.stringify(rc.wasmRes) && rc.jsRes[2].length === 2 && rc.jsRes[0].x + rc.jsRes[0].w < 160, [rc.jsRes, rc.wasmRes]);
+
         const rb = compareBoth(() => F.inkBox(page));
         ok('inkBox: identyczny prostokąt', JSON.stringify(rb.jsRes) === JSON.stringify(rb.wasmRes));
     }

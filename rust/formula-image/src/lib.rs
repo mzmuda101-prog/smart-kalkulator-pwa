@@ -29,6 +29,7 @@ pub struct DeskewResult {
 }
 
 const GAP_K: f64 = 0.6;
+const COMMA_K: f64 = 0.35;
 const ROW_K: f64 = 0.05;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1183,8 +1184,44 @@ fn ink_w(m: &[u8], w: usize, x0: usize, x1: usize, q: (usize, usize)) -> usize {
     if lo == usize::MAX { 0 } else { hi - lo + 1 }
 }
 
-/// Grupy kolumn `[x0, x1)` z tuszem w wierszach `[y0, y1)`.
-fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, gap: f64) -> Vec<(usize, usize)> {
+/// Czy grupa `[x0, xl]` kończy się przecinkiem przed przerwą `d` px (jak `commaEnd` w JS): składowa spójna od
+/// najniższego tuszu w ostatniej kolumnie ≤ 0,4·d, co najmniej 3 px szerokości i wyższa niż szeroka. Wynik nie zależy od
+/// kolejności zalewania — przerwanie oznacza, że ramka składowej już przekroczyła limit.
+fn comma_end(m: &[u8], w: usize, y0: usize, y1: usize, x0: usize, xl: usize, d: f64) -> bool {
+    let mut sy: i64 = -1;
+    for y in (y0..y1).rev() {
+        if m[y * w + xl] != 0 { sy = y as i64; break; }
+    }
+    if sy < 0 { return false; }
+    let sy = sy as usize;
+    let lim = 0.4 * d;
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(sy * w + xl);
+    let mut stack = vec![sy * w + xl];
+    let (mut bx0, mut by0, mut by1) = (xl, sy, sy);
+    while let Some(k) = stack.pop() {
+        let (x, y) = (k % w, k / w);
+        if x < bx0 { bx0 = x; }
+        if y < by0 { by0 = y; }
+        if y > by1 { by1 = y; }
+        if (by1 - by0 + 1) as f64 > lim || (xl - bx0 + 1) as f64 > lim { return false; }
+        for dy in -1_i64..=1 {
+            for dx in -1_i64..=1 {
+                let (xx, yy) = (x as i64 + dx, y as i64 + dy);
+                if xx < x0 as i64 || xx > xl as i64 || yy < y0 as i64 || yy >= y1 as i64 { continue; }
+                let q = yy as usize * w + xx as usize;
+                if m[q] == 0 || !seen.insert(q) { continue; }
+                stack.push(q);
+            }
+        }
+    }
+    let (cw, ch) = ((xl - bx0 + 1) as f64, (by1 - by0 + 1) as f64);
+    cw >= 3.0 && ch >= 1.2 * cw
+}
+
+/// Grupy kolumn `[x0, x1)` z tuszem w wierszach `[y0, y1)` linii wysokości `lh`: rozdziela przerwa > GAP_K·lh,
+/// a po przecinku już > COMMA_K·lh (jak `colGroups` w JS).
+fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, lh: f64) -> Vec<(usize, usize)> {
     let mut has_col = vec![0_u8; w];
     for y in y0..y1 {
         let row = &m[y * w..(y + 1) * w];
@@ -1199,7 +1236,8 @@ fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, gap: f64) -> Vec<(usize,
     for (x, &has) in has_col.iter().enumerate() {
         if has == 0 { continue; }
         let xi = x as i32;
-        if a >= 0 && ((xi - end) as f64) > gap {
+        let d = (xi - end) as f64;
+        if a >= 0 && (d > GAP_K * lh || (d > COMMA_K * lh && comma_end(m, w, y0, y1, a as usize, end as usize, d))) {
             out.push((a as usize, (end + 1) as usize));
             a = -1;
         }
@@ -1300,7 +1338,7 @@ pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Opti
             None => return if pass > 0 { found } else { None },
         };
         let lh = (b.1 - b.0) as f64;
-        let gr = col_groups(&m, w, b.0, b.1, GAP_K * lh);
+        let gr = col_groups(&m, w, b.0, b.1, lh);
         let mut g = gr.iter().copied().find(|q| px >= q.0 as f64 && px < q.1 as f64);
         if g.is_none() {
             let mut best = f64::INFINITY;
@@ -1343,8 +1381,7 @@ pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
     let m = ink_mask(src, w, h);
     let mut out = Vec::new();
     for b in row_blocks(&m, w, 0, w, 0, h, ROW_K) {
-        let gap = GAP_K * ((b.1 - b.0) as f64);
-        for g in col_groups(&m, w, b.0, b.1, gap) {
+        for g in col_groups(&m, w, b.0, b.1, (b.1 - b.0) as f64) {
             let rb = row_blocks(&m, w, g.0, g.1, b.0, b.1, ROW_K);
             if rb.is_empty() { continue; }
             let y0 = rb[0].0 as i32;

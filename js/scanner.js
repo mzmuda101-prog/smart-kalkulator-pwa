@@ -757,27 +757,34 @@
         }
     }
 
+    /** Odczyt rysunkiem wzoru (ten sam co przy wyniku), „?” jako okienko □ w niepewnym miejscu; bez rysunku zostaje tekst.
+     * live() = czy miejsce nadal pokazuje ten odczyt (rysunek przychodzi asynchronicznie). */
+    function drawInk(/** @type {HTMLElement} */ ink, /** @type {string} */ expr, /** @type {() => boolean} */ live) {
+        ink.replaceChildren(); ink.classList.remove('is-text', 'is-overflow'); ink.style.fontSize = '';
+        const mk = win.matm0FormulaMarkup;
+        const fx = mk ? Promise.resolve(mk(expr.replace(/\?/g, '□'))).catch(() => null) : Promise.resolve(null);
+        fx.then((html) => {
+            if (!live()) return;
+            if (html) {
+                ink.innerHTML = html;
+                // Długi wzór (np. log_2(4n^2+5) - 2 log_2(8n-1)) dopasuj do szerokości, a jeśli nadal szerszy — wyrównaj do początku do przewijania
+                const cw = ink.clientWidth, sw = ink.scrollWidth;
+                if (cw > 0 && sw > cw + 2) {
+                    const base = parseFloat(getComputedStyle(ink).fontSize) || 25.6;
+                    ink.style.fontSize = Math.max(15, Math.floor(base * (cw / sw))) + 'px';
+                    if (ink.scrollWidth > cw + 2) ink.classList.add('is-overflow');
+                }
+            } else { ink.classList.add('is-text'); ink.textContent = expr; }
+        });
+    }
+
     /** Karta złapanego wzoru: podgląd stoi, ramka błyska raz, lekka wibracja; nic nie trafia do pola bez „Wstaw”. */
     function showCaught(/** @type {NonNullable<typeof ui>} */ u, /** @type {{expr:string, uncertain:boolean, cut:boolean, otherLine:boolean, check?:string}} */ c) {
         const k = u.caught, my = ++st.caughtId, unsure = c.uncertain;
         st.frozen = true; u.shoot.disabled = true; syncCross(u); // karta decyduje: „Wstaw” albo „Jeszcze raz”
         if (OWN_HINT(st.hintKind)) setHint(u, '');
         k.box.setAttribute('aria-label', 'Złapany wzór: ' + c.expr);
-        k.ink.replaceChildren(); k.ink.classList.remove('is-text', 'is-overflow'); k.ink.style.fontSize = '';
-        const fx = win.matm0FormulaMarkup ? Promise.resolve(win.matm0FormulaMarkup(c.expr)).catch(() => null) : Promise.resolve(null);
-        fx.then((html) => {
-            if (my !== st.caughtId) return; // karta zamknięta/zastąpiona w trakcie rysowania
-            if (html) {
-                k.ink.innerHTML = html;
-                // Długi wzór (np. log_2(4n^2+5) - 2 log_2(8n-1)) dopasuj do szerokości karty, a jeśli nadal szerszy — wyrównaj do początku do przewijania
-                const cw = k.ink.clientWidth, sw = k.ink.scrollWidth;
-                if (cw > 0 && sw > cw + 2) {
-                    const base = parseFloat(getComputedStyle(k.ink).fontSize) || 25.6;
-                    k.ink.style.fontSize = Math.max(15, Math.floor(base * (cw / sw))) + 'px';
-                    if (k.ink.scrollWidth > cw + 2) k.ink.classList.add('is-overflow');
-                }
-            } else { k.ink.classList.add('is-text'); k.ink.textContent = c.expr; }
-        });
+        drawInk(k.ink, c.expr, () => my === st.caughtId); // karta zamknięta/zastąpiona w trakcie rysowania
         k.note.textContent = unsure ? unsureText(c.cut, c.otherLine, c.check || '') : ''; k.note.hidden = !unsure;
         k.insert.textContent = unsure ? unsureLabel(c.cut || c.otherLine || !!c.check) : 'Wstaw';
         k.again.onclick = () => autoHandOn(); // „Jeszcze raz”: karta znika, podgląd wraca, ta sama nieruchoma klatka nie łapie od nowa
@@ -1540,8 +1547,10 @@
         showError(u, '');
         u.error.classList.add('is-unsure');
         const text = el('span', 'scanner-error-text', unsureText(cut, other, check));
-        text.append(el('span', 'scanner-error-expr', expr));
+        const ink = el('span', 'scanner-error-expr'); ink.setAttribute('aria-hidden', 'true');
+        text.append(ink, el('span', 'sr-only', expr)); // czytnik ekranu dostaje zapis, oko — rysunek
         u.error.append(text);
+        drawInk(ink, expr, () => ink.isConnected); // nowy komunikat (showError) wymienia zawartość — spóźniony rysunek nie wraca
         const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', unsureLabel(cut || other || !!check))); fix.type = 'button';
         fix.addEventListener('click', () => commitExpr(u, expr, true));
         u.error.append(fix);
