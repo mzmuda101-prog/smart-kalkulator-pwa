@@ -113,6 +113,18 @@ test('pusty ekran z miejscem na wzór: przykłady w dwóch rzędach, nic nie uci
 
 // ===== A1 „Kartka” (spec 2026-12-02-ekranik-kartka): jeden zapis od lewej, rysunek w miejscu pola =====
 const isDrawn = (page) => page.evaluate(() => document.querySelector('#panel-calculator .calc-display').classList.contains('is-drawn'));
+// lim n→∞ to wariant pod przytrzymaniem klawisza lim_{x→□} na karcie Analiza (układ K1)
+async function limNInf(page, k) {
+  const b = await k('lim_{x→□}').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  const o = page.locator('.calc-alt-opt', { hasText: /n→∞/ });
+  await o.waitFor();
+  const ob = await o.boundingBox();
+  await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2, { steps: 4 });
+  await page.mouse.up();
+}
+
 async function focusEnd(page) {
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); el.dispatchEvent(new Event('select')); });
   await page.waitForTimeout(150);
@@ -1158,7 +1170,7 @@ test('zadanie 2(c) z nagrania: wyjście z √ w liczniku (przy □ w mianowniku)
 
   // Wpisujemy od zera całe zadanie: lim n→∞ (2n√n + 3n + 5) / (√(4n³ + 5) + 3n√n + n + 7) = 2/5
   await tab('calc').click();
-  await k('lim n→∞').click();
+  await limNInf(page, k);
   await tab('basic').click();
   await k('□/□').click();
   await k('2').click();
@@ -1174,7 +1186,7 @@ test('zadanie 2(c) z nagrania: wyjście z √ w liczniku (przy □ w mianowniku)
   // 2. → z końca licznika wpada w □ mianownika
   await util(page, 'right').click();
   await k('√□').click();
-  await k('4').click(); await k('n').click(); await k('□ⁿ').click(); await k('3').click();
+  await k('4').click(); await k('n').click(); await k('□^□').click(); await k('3').click();
   // Wyjście z wykładnika 3 → nadal pod pierwiastkiem!
   expect(await activeScope()).toBe('sup');
   await util(page, 'right').click();
@@ -1292,7 +1304,7 @@ test('nagrania 2026-12-13 03:29 i 03:33: kursor na poz. 0 przed ułamkiem jest w
 
   // 4. „lim n→∞” na poz. 0 przed ułamkiem obejmuje go bez □ i od razu daje wynik 2/5
   await tab('calc').click();
-  await k('lim n→∞').click();
+  await limNInf(page, k);
   await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ ' + F);
   await expect(page.locator('#calcResult')).toHaveText('2/5');
 

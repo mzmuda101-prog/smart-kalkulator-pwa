@@ -26,7 +26,14 @@ test('#26 Wzory: stały przycisk „=” na wszystkich 4 zakładkach liczy wyra�
   await boot(page);
   await page.locator('.calc-keys-toggle:visible').first().click();
 
-  for (const id of ['basic', 'fn', 'trig', 'calc']) {
+  // trig: funkcja (sin) wraca sama na basic, gdzie „=” jest pod kciukiem
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').click();
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^sin$/ }) }).first().click();
+  await expect(page.locator('#calcGrid .calc-kb-tab[data-kb-tab="basic"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#calcGrid .calc-kb-keys .calc-btn--equals').last()).toBeVisible();
+  await page.locator('#calcExpr').fill('');
+
+  for (const id of ['basic', 'fn', 'calc']) {
     await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="' + id + '"]').click();
     const eqBtn = page.locator('#calcGrid .calc-kb-keys .calc-btn--equals').last();
     await expect(eqBtn).toBeVisible();

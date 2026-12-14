@@ -60,7 +60,13 @@ test('szablony □, strzałki ←/→, zagnieżdżanie, smartBackspace i klawiat
 
   // Granica lim n→∞ (2n+1)/(6n+5) = 1/3 z użyciem szablonów □ i strzałki →
   await tab(page, 'calc').click();
-  await key(page, 'lim n→∞').click();
+  const lim = await key(page, 'lim_{x→□}').boundingBox(); // lim n→∞ siedzi pod przytrzymaniem klawisza lim
+  await page.mouse.move(lim.x + lim.width / 2, lim.y + lim.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.calc-alt-pop')).toBeVisible();
+  const nInf = await page.locator('.calc-alt-opt', { hasText: /n→∞/ }).boundingBox();
+  await page.mouse.move(nInf.x + nInf.width / 2, nInf.y + nInf.height / 2, { steps: 4 });
+  await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ □');
   await tab(page, 'basic').click();
   // Klawisz zmiennej zmienił się na „n” po wpisaniu lim n→∞
@@ -106,16 +112,16 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await expect(key(page, '(□)')).not.toHaveClass(/has-alt-dot/);
   await expect(key(page, '×').locator('.calc-btn-alt--tr')).toHaveText('n!');
   await expect(key(page, '÷').locator('.calc-btn-alt--tr')).toHaveText('mod');
-  for (const lbl of ['π', '√□', '□ⁿ', '□/□', 'x']) {
+  for (const lbl of ['π', '√□', '□^□', '□/□', 'x']) {
     await expect(key(page, lbl)).toHaveClass(/has-alt-dot/);
     await expect(key(page, lbl).locator('.calc-btn-alt')).toHaveCount(0);
   }
   await expect(key(page, 'x')).toHaveAttribute('aria-label', /przytrzymaj: n, y, z/);
 
-  // 2 bardzo krótkie warianty na karcie Analiza: lim x→0 ma 0⁺ i 0⁻ w rogach
+  // krótki wariant na karcie Analiza: granice jednostronne mają 0⁺ i 0⁻ w prawym rogu
   await tab(page, 'calc').click();
-  await expect(key(page, 'lim x→0').locator('.calc-btn-alt--tl')).toHaveText('0⁺');
-  await expect(key(page, 'lim x→0').locator('.calc-btn-alt--tr')).toHaveText('0⁻');
+  await expect(key(page, 'lim_{x→□⁺}').locator('.calc-btn-alt--tr')).toHaveText('0⁺');
+  await expect(key(page, 'lim_{x→□⁻}').locator('.calc-btn-alt--tr')).toHaveText('0⁻');
   await tab(page, 'basic').click();
 
   // Przytrzymanie √□ otwiera poziomy dymek z głównym √□ na 1. pozycji i wariantami obok
@@ -344,7 +350,7 @@ test('„=”: stuknięcie liczy, przytrzymanie i przesunięcie wstawia znak =, 
 test('audyt #63: przytrzymanie i puszczenie „=” otwiera Kroki na KAŻDEJ karcie Wzory, pole zostaje', async ({ page }) => {
   await open(page);
   await toggle(page).click();
-  for (const t of ['basic', 'fn', 'trig', 'calc']) {
+  for (const t of ['basic', 'fn', 'calc']) { // karta trig nie ma „=” (funkcja wraca na basic)
     await tab(page, t).click();
     await page.locator('#calcExpr').fill('lim x→0 sin(x)/x');
     const eq = page.locator('#calcGrid .calc-kb-keys .calc-btn--equals:visible').first();
@@ -605,4 +611,110 @@ test('↵ nowy wiersz: klamra układu, wpis w drugim wierszu, ⌫ cofa pusty wie
   await expect(page.locator('#calcExpr')).toHaveValue('x+y=; x-y=1');
   const brace = await page.evaluate(() => { const d = document.querySelector('#calcFormula .calc-brace [class*="ML__delim"]'); return d ? getComputedStyle(d).opacity : null; });
   expect(brace).toBe('0.75'); // klamra szara i lżejsza
+});
+
+// ===== K1 + K2: auto-powrót, przewijana karta trig, paleta abc, ⌫ w mianowniku, sgn i pochodna n-tego rzędu =====
+test('auto-powrót na basic po sin, log_□ i d/dx □, ale nie po °, rad, dx i ∞', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  const sel = (id) => expect(tab(page, id)).toHaveAttribute('aria-selected', 'true');
+
+  await tab(page, 'trig').click();
+  await key(page, 'sin').click();
+  await sel('basic');
+  await tab(page, 'fn').click();
+  await key(page, 'log□').click(); // etykieta log_□ jest rysowana z indeksem
+  await sel('basic');
+  await tab(page, 'calc').click();
+  await key(page, 'd/dx □').click();
+  await sel('basic');
+
+  await tab(page, 'trig').click();
+  await key(page, '°').click();
+  await sel('trig');
+  await key(page, 'rad').click();
+  await sel('trig');
+  await tab(page, 'calc').click();
+  await key(page, 'dx').click();
+  await sel('calc');
+  await key(page, '∞').click();
+  await sel('calc');
+});
+
+test('karta trig 390x844: przewijanie w bok odsłania sec/cosec i arsinh..arcsch, bez przewijania strony i bez wstawienia klawisza', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await toggle(page).click();
+  await tab(page, 'trig').click();
+  const scroller = page.locator('#calcGrid .calc-kb-page--scroll');
+  await expect(scroller).toBeVisible();
+  const inView = (label) => page.evaluate((l) => {
+    const sc = document.querySelector('#calcGrid .calc-kb-page--scroll');
+    const b = [...sc.querySelectorAll('.calc-btn')].find((x) => (x.querySelector('.calc-btn-label') || {}).textContent === l);
+    if (!b) return null;
+    const r = b.getBoundingClientRect(), s = sc.getBoundingClientRect();
+    return r.left >= s.left - 1 && r.right <= s.right + 1;
+  }, label);
+  expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await inView('arcsch')).toBe(false); // poza ekranem, dopóki nie przewiniemy
+  await scroller.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect.poll(() => inView('arcsch')).toBe(true);
+  await scroller.evaluate((el) => { el.scrollLeft = 0; });
+  await expect.poll(() => inView('sin')).toBe(true);
+  // sec i cosec są w kolumnach dostępnych przez przewinięcie
+  for (const l of ['sec', 'cosec', 'arsinh']) {
+    await scroller.evaluate((el) => { el.scrollLeft = 0; });
+    const btn = key(page, l);
+    await btn.scrollIntoViewIfNeeded();
+    await expect(btn).toBeVisible();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  // poziome przeciągnięcie po klawiszu nie wpisuje znaku
+  await scroller.evaluate((el) => { el.scrollLeft = 0; });
+  const b = await key(page, 'sin').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 - 60, b.y + b.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('#calcExpr')).toHaveValue('');
+  await expect(tab(page, 'trig')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('abc: przytrzymanie otwiera paletę a–z (m wstawia m i zamyka), krótkie kliknięcie daje inputmode=text i fokus', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  const u = await util(page, 'abc').boundingBox();
+  await page.mouse.move(u.x + u.width / 2, u.y + u.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.calc-abc-pop')).toBeVisible();
+  await page.mouse.up();
+  await page.locator('.calc-abc-opt', { hasText: /^m$/ }).click();
+  await expect(page.locator('#calcExpr')).toHaveValue('m');
+  await expect(page.locator('.calc-abc-pop')).toHaveCount(0);
+
+  await util(page, 'abc').click();
+  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'text');
+  await expect(page.locator('#calcExpr')).toBeFocused();
+});
+
+test('⌫ w pustym mianowniku (1)/(□) cofa kursor do licznika bez rozbicia ułamka', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  await key(page, '□/□').click();
+  await key(page, '1').click();
+  await util(page, 'right').click();
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('(1)/(□)');
+  expect(await page.locator('#calcExpr').evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([2, 2]);
+  await key(page, '2').click(); // pisze w liczniku
+  await expect(page.locator('#calcExpr')).toHaveValue('(12)/(□)');
+});
+
+test('wpis sgn(-5) daje −1, a d^3/dx^3 x^4 daje f‴(x) = 24x', async ({ page }) => {
+  await open(page);
+  await page.locator('#calcExpr').fill('sgn(-5)');
+  await expect(page.locator('#calcResult')).toHaveText(/^[−-]1$/);
+  await page.locator('#calcExpr').fill('d^3/dx^3 x^4');
+  await expect(page.locator('#calcResult')).toContainText('24x');
 });

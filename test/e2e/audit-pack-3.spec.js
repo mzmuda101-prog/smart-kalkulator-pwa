@@ -62,7 +62,7 @@ test('#17 i #18: □ⁿ po operatorze zostaje wzorem z podstawą, a ∫ₐᵇ po
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.locator('.calc-keys-toggle:visible').first().click();
   await page.locator('#calcExpr').fill('sqrt(9)+');
-  await page.locator('.calc-btn').filter({ hasText: '□ⁿ' }).first().click();
+  await page.locator('.calc-btn').filter({ hasText: '□^□' }).first().click();
   await expect(page.locator('#calcExpr')).toHaveValue('sqrt(9)+□^(□)');
   await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
 });
