@@ -28,11 +28,11 @@ test('cyfry po kolei (22×9) — max 2 linie wyniku, bez clipu ekranika', async 
     H.assertWrapUsesPre(log.filter((e) => e.hasWrapClass), '22×9');
 
     const last = log[log.length - 1];
-    // [PL] Od 2026-11-14 łamanie tylko, gdy dwie linie dają wyraźnie większe cyfry (≥12%). Na szerokiej
-    // karcie (658 px) 22 cyfry mieszczą się w jednej linii przy ~43 px — to lepiej niż 2 linie mniejszym krojem.
+    // [PL] Od 2026-12-15 (Mateusz) jedna zasada RESULT_SHRINK: wynik może zmaleć o 20%, zanim się złamie (wcześniej 12%).
+    // Na szerokiej karcie (658 px) 22 cyfry mieszczą się w jednej linii przy ~43 px; na tablecie przy ~29 px zamiast 2 linii ~34 px.
     if (!(last.hasWrapClass || last.logicalLines >= 2)) {
         const fs = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize));
-        expect(fs, '1 linia tylko przy dużym foncie').toBeGreaterThan(30);
+        expect(fs, '1 linia tylko przy czytelnym foncie').toBeGreaterThan(27);
     }
     expect(last.expr.replace(/\s/g, '').length).toBe(22);
 });

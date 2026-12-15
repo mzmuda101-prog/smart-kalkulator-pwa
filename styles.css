@@ -1231,12 +1231,16 @@
             min-width: 0;
             max-width: 100%;
             width: 100%;
-            overflow: hidden; /* [EN] clip — max 2 linie; bez widocznego owijania w 3. wiersz */
+            /* [EN] max 2 linie (pion ucięty); gdy nawet zmniejszony wynik jest za szeroki — przewijanie w bok z mgłą (js/scroll-fade.js) */
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: none;
             /* [EN] Bez transition font-size: JS dobiera rozmiar w tej samej klatce co tekst; przejście
                rozjeżdżało font po zdjęciu inline (39,5 → 40 px) i przez chwilę wynik wystawał. */
             cursor: pointer;
             box-sizing: border-box;
         }
+        .calc-result::-webkit-scrollbar { display: none; }
         /* Zapasowe klasy — JS nie stosuje ich prewencyjnie; tylko gdy brak inline font-size. */
         .calc-result.small { font-size: 2.1rem; }
         .calc-result.xsmall { font-size: 1.75rem; }
@@ -1413,7 +1417,7 @@
         /* [EN] 2 linie — ciaśniejszy leading; tune: --calc-result-wrap-lh (domyślnie 1) */
         .calc-display.calc-result-wrap .calc-result {
             line-height: var(--calc-result-wrap-lh, 1);
-            overflow: hidden; /* [EN] pre + jawne \n — nigdy 3. wiersz wizualnie */
+            overflow-y: hidden; /* [EN] pre + jawne \n — nigdy 3. wiersz wizualnie; w bok przewija się (zapas, jak 1 wiersz) */
         }
         .calc-display.calc-result-wrap .calc-result-new {
             display: inline-block; /* [EN] transform w animacji — mniejszy translateY niż 1 linia */
@@ -6795,6 +6799,8 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     padding: 0 1px;
 }
 :is(.calc-formula, .calc-loupe) .calc-slot--ghost { opacity: 0.35; } /* [EN] miejsce na następny znak po operatorze (x² − □) */
+.calc-skel { color: var(--text-secondary); } /* [EN] szkielet zapisu (d w d/dx) — wpisane przez człowieka zostaje ciemne */
+.calc-ghost-deg { color: color-mix(in srgb, currentColor 40%, transparent); } /* [EN] niewpisany „°”: sin 30 liczy się w stopniach */
 /* [EN] niewpisane domknięcie urwanego zapisu (√(12, (1+2)/(3) — kolor, nie opacity: wejście kawałka animuje opacity (FormulaFlow) */
 .calc-formula .ML__close { transition: color 160ms ease-out; }
 :is(.calc-formula, .calc-loupe) .calc-ghost-close { color: color-mix(in srgb, currentColor 35%, transparent); }
@@ -6820,7 +6826,11 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     font: 600 0.76rem/1.25 var(--font);
     white-space: nowrap;
 }
+/* [EN] „=” przy pustym □ (audyt #79): krótkie szturchnięcie — „tu jeszcze brakuje”, kolor zostaje do końca ruchu */
+.calc-incomplete-hint.is-nudge { animation: calcNudge 260ms cubic-bezier(0.23, 1, 0.32, 1); color: var(--primary); border-color: var(--primary); }
+@keyframes calcNudge { 25% { transform: translateX(-3px); } 60% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) {
+    .calc-incomplete-hint.is-nudge { animation: none; }
     .calc-alt-pop { transform: none; transition: opacity 100ms ease; }
     .calc-kb-util-btn:active, .calc-kb-tab:active { transform: none; }
 }

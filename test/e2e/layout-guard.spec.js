@@ -161,9 +161,18 @@ test('szeroki ekran: bez scrolla, klawisze sensowne, Historia do dołu karty', a
             };
         });
         expect(m.panScroll, `${w}x${h}: panel przewija się o ${m.panScroll}px`).toBeLessThanOrEqual(1);
-        expect(m.keyH, `${w}x${h}: klawisze za niskie`).toBeGreaterThanOrEqual(48);
+        // [EN] 44 = cel dotykowy jak w teście responsywności; od v1.09.45 pusty ekran ma tę samą wysokość co przy pisaniu (#82),
+        //      a przy pisaniu 1280×720 i wcześniej dawało 46 px
+        expect(m.keyH, `${w}x${h}: klawisze za niskie`).toBeGreaterThanOrEqual(44);
         expect(m.keyH / m.keyW, `${w}x${h}: klawisz wyraźnie wyższy niż szerszy`).toBeLessThanOrEqual(1.1);
         expect(Math.abs(m.exB - m.cardB), `${w}x${h}: prawa kolumna nie kończy się z kartą`).toBeLessThanOrEqual(16);
+        // [EN] audyt #82: pierwszy znak i chipy pod wzorem nie przesuwają klawiszy (jak klawiatura Photomatha)
+        const keyTop = () => page.evaluate(() => document.querySelector('.calc-btn--number').getBoundingClientRect().top);
+        const top0 = await keyTop();
+        await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.focus(); e.value = 'x^2-1'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+        await page.waitForTimeout(400);
+        expect(Math.abs((await keyTop()) - top0), `${w}x${h}: klawisze skoczyły po wpisaniu (chipy)`).toBeLessThanOrEqual(1);
+        await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
     }
 });
 

@@ -2502,6 +2502,9 @@
        kropki/przecinka z lewej („1,5 000” to nie grupowanie). */
     var _THOUSANDS_RE = /(^|[^\d.,])(\d{1,3})((?:[   ]\d{3})+)(?!\d)/g;
     function _joinThousandGroups(s) {
+        // [EN] NBSP/U+202F między cyframi wstawia tylko nasz formatter (wynik po „=” w polu) — to zawsze separator,
+        //      także po edycji zaburzającej trójki („1 111 111 11” po ⌫, audyt #78). Nie przed „/” (część całkowita 3 1/12).
+        s = String(s).replace(/(\d)[  ](?=\d+(?:[.,]\d+)?(?![\d\/]))/g, '$1');
         return String(s).replace(_THOUSANDS_RE, function(_, pre, head, groups) {
             return pre + head + groups.replace(/[   ]/g, '');
         });

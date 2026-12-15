@@ -2,6 +2,7 @@
 // Uruchom: node test/formula-image.js
 'use strict';
 const fs = require('fs');
+const cpuMs = require('./_cpu-ms');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -416,7 +417,7 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
 
         // czas O(N) na oknie 1000x600
         const big = blank(1000, 600); rect(big, 100, 250, 600, 40, 20);
-        const t0 = performance.now(); cleanPaper(big); const ms = performance.now() - t0;
+        const ms = cpuMs(() => cleanPaper(big));
         ok('cleanPaper: szybki O(N) na 1000x600 (< 80 ms)', ms < 80, Math.round(ms));
     }
 
@@ -449,9 +450,8 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const { inkBox } = require(path.join(root, 'js', 'formula-image.js'));
         for (const deg of [6, -6]) {
             const r = rotImg(flat, deg);
-            const t0 = performance.now();
-            const d = deskew(r);
-            const ms = performance.now() - t0;
+            let d = null;
+            const ms = cpuMs(() => { d = deskew(r); });
             ok(`deskew ${deg}°: wykrywa kąt w granicach ±1,2°`, Math.abs(Math.abs(d.angle) - 6) <= 1.2 && Math.sign(d.angle) === Math.sign(deg), d.angle);
             const bBefore = inkBox(r), bAfter = inkBox(d.img);
             ok(`deskew ${deg}°: po wyprostowaniu niższy i nie ucięty`, !!bAfter && bAfter.h < bBefore.h - 10 && bAfter.x > 0 && bAfter.y > 0 && bAfter.x + bAfter.w < d.img.width && bAfter.y + bAfter.h < d.img.height, [bBefore, bAfter]);

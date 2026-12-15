@@ -1218,7 +1218,8 @@
         var p = pointValue(res, v, d.at), head = 'f' + mark + '(' + p.text + ')';
         steps.push({ label: 'Wstawiam ' + v + ' = ' + p.text, math: head + ' = ' + putIn(res, v, p.text) + ' = ' + p.out });
         steps.push({ label: 'Wynik', math: head + ' = ' + p.out });
-        return K.done('Pochodna w punkcie', p.out, p.value, steps);
+        // [EN] wynik mówi, czego to wartość (audyt #86: samo „12” po klawiszu f′(a)); „=” do pola wstawia samą liczbę
+        return K.done('Pochodna w punkcie', head + ' = ' + p.out, p.value, steps);
     }
     // [EN] wartość wyrażenia w punkcie: dokładnie, gdy same ułamki, inaczej przybliżenie
     function pointValue(F, v, src) {

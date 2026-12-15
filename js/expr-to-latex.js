@@ -84,6 +84,7 @@
     // Wydanie 2 ekranika: liście (liczba, litera, stała, □) owinięte \htmlData{at=s-e}{…} — zakres w tekście pola.
     // AT = przeliczenie pozycji w src (po podstawieniu □) na pozycję w polu; null = bez owijek (kroki, testy, dotychczasowe wywołania).
     /** @type {((p: number) => number) | null} */ let AT = null;
+    /** @type {Set<string> | null} */ let SLOT_NUMS = null; // [EN] liczby zastępcze pustych □ w bieżącym rysunku (nie są „gołą liczbą”)
     /** @type {number[]} */ let GHOST = []; // [EN] numery okienek □ rysowanych jako duch (miejsce na następny znak po operatorze), opts.ghost
     let KEEP_PAREN = false; // [EN] exprToLatex: zachowuj jawne nawiasy użytkownika (kroki: tylko wymuszone siłą wiązania)
     /** @param {any} n @param {string} s */
@@ -269,6 +270,9 @@
         }
         return { src: b.n + '/' + b.d, tex: '\\frac{' + b.n + '}{' + b.d + '}' };
     }
+    const ANGLE_FN = new Set(['sin', 'cos', 'tg', 'tan', 'ctg', 'cot', 'sec', 'csc', 'cosec']);
+    /** poddrzewo z samych liczb (bez zmiennych, π, e i funkcji) @param {any} a @returns {boolean} */
+    const onlyNums = (a) => !!a && ((a.k === 'num' && !(SLOT_NUMS && a.v && SLOT_NUMS.has(String(a.v.n)))) || (a.k !== 'var' && a.k !== 'const' && a.k !== 'fn' && a.a != null && onlyNums(a.a) && (a.b == null || onlyNums(a.b))));
     /** sin x, sin²(x), log₂(8n+1) @param {any} n @param {string} sup */
     function fnTex(n, sup) {
         let name;
@@ -284,7 +288,9 @@
         }
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
         const argIn = branchIn(a, true);
-        return name + sup + (simple && !a.paren ? ' ' + scopeWrap('arg', argIn, node(a)) : big(scopeWrap('arg', argIn, unwrapped(a))));
+        // [EN] goła liczba w sin/cos/tg… to stopnie (silnik: bez π, rad i liter) — blady „°” mówi to tam, gdzie się pisze (audyt #81)
+        const deg = ANGLE_FN.has(n.f) && onlyNums(a) ? '\\htmlClass{calc-ghost-deg}{{}^{\\circ}}' : '';
+        return name + sup + (simple && !a.paren ? ' ' + scopeWrap('arg', argIn, node(a)) + deg : big(scopeWrap('arg', argIn, unwrapped(a)) + deg));
     }
 
     /** @param {any} t cel granicy z math-limits */
@@ -323,6 +329,19 @@
     // [EN] „=” w równaniu ma kolor wariantu spod przytrzymania „=” (--eq-rel), żeby odróżniał się od „=” liczącego
     const REL_TEX = { '=': '\\mathrel{\\htmlClass{calc-eqrel}{=}}', '<=': '\\le ', '>=': '\\ge ', '≤': '\\le ', '≥': '\\ge ', '<': '<', '>': '>', '≠': '\\ne ' };
     /** Szuka pojedynczego znaku relacji na poziomie 0 nawiasów — jedno źródło dla rysunku i formula-model. @param {string} s */
+    /** „ mod ” poza nawiasami, z niepustymi stronami @param {string} s @returns {{idx: number, len: number}|null} */
+    function topMod(s) {
+        let d = 0;
+        for (let i = 0; i < s.length; i++) {
+            if (s[i] === '(') d++;
+            else if (s[i] === ')') d--;
+            else if (!d && /^\s+mod\s+/.test(s.slice(i)) && s.slice(0, i).trim()) {
+                const len = /^\s+mod\s+/.exec(s.slice(i))[0].length;
+                return s.slice(i + len).trim() ? { idx: i, len } : null;
+            }
+        }
+        return null;
+    }
     function splitRel(s) {
         let d = 0, hit = null;
         for (let i = 0; i < s.length; i++) {
@@ -366,7 +385,7 @@
         AT = null;
         GHOST = opts && opts.ghost != null ? [].concat(opts.ghost) : [];
         KEEP_PAREN = true;
-        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = []; KEEP_PAREN = false; }
+        try { return raw && !at ? withPeriodic(raw, (s) => toLatex(s, activeSlotIdx, at)) : toLatex(raw, activeSlotIdx, at); } finally { AT = null; GHOST = []; KEEP_PAREN = false; SLOT_NUMS = null; }
     }
     /**
      * Urwany zapis w trakcie pisania (2026-12-09): rysunek po dokończeniu — rachunek też domyka nawiasy.
@@ -539,6 +558,7 @@
                 return tok;
             });
         }
+        SLOT_NUMS = slotTokens.length ? new Set(slotTokens) : null;
         if (withAt) AT = (p) => { // pozycja w src → pozycja w polu (token □ ma 9 znaków, □ jeden)
             let shift = 0;
             for (let k = 0; k < slotAt.length; k++) {
@@ -679,16 +699,18 @@
                 // [EN] zapis Leibniza, gdy tak go wpisano (d/dx, d^2/dx^2 — klawisze tak wstawiają) albo gdy kreski nie wystarczą
                 const isLeibniz = dSlotOrd1 != null || dSlotOrd2 != null || (ord != null && ord >= 3) || (dSpec.v && dSpec.v !== 'x') || /^\s*d\s*[\^/]/i.test(s);
                 let dTex;
+                // [EN] szkielet zapisu „d” szary, zmienna i funkcja ciemne — od razu widać, czego i po czym pochodna (audyt #86, pomysł z Photomatha)
+                const SKEL_D = '\\htmlClass{calc-skel}{d}';
                 if (isLeibniz) {
                     const dv = dSpec.varTok && at != null && AT ? '\\htmlData{at=' + AT(at + dSpec.varAt) + '-' + AT(at + dSpec.varAt + dSpec.varTok.length) + '}{' + dSpec.varTok + '}' : (dSpec.varTok || dSpec.v || 'x');
                     if ((ord === 1 || dSpec.order == null) && !/^\s*d\^/i.test(s)) {
-                        dTex = '\\frac{d}{d' + dv + '}\\left(' + inner + '\\right)';
+                        dTex = '\\frac{' + SKEL_D + '}{' + SKEL_D + dv + '}\\left(' + inner + '\\right)';
                     } else {
                         const o1 = dSlotOrd1 != null ? body(dSlotOrd1, at == null ? null : at + s.indexOf(dSlotOrd1)) : String(ord);
                         const o2 = dSlotOrd2 != null
                             ? (dSlotOrd2 === dSlotOrd1 ? dSlotOrd2 : body(dSlotOrd2, at == null ? null : at + s.lastIndexOf(dSlotOrd2)))
                             : String(ord);
-                        dTex = '\\frac{d^{' + o1 + '}}{d' + dv + '^{' + o2 + '}}\\left(' + inner + '\\right)';
+                        dTex = '\\frac{' + SKEL_D + '^{' + o1 + '}}{' + SKEL_D + dv + '^{' + o2 + '}}\\left(' + inner + '\\right)';
                     }
                 } else {
                     dTex = '\\left(' + inner + '\\right)^{' + (ord === 2 ? '\\prime\\prime' : '\\prime') + '}';
@@ -738,8 +760,14 @@
                 const lSrc = s.slice(0, rel.idx), rSrc = s.slice(rel.idx + rel.len);
                 if (!lSrc.trim() || !rSrc.trim()) return null;
                 const astL = parseAt(lSrc, at), astR = parseAt(rSrc, at == null ? null : at + rel.idx + rel.len);
-                if ((withAt && plainMath(s)) || shaped(astL) || shaped(astR) || slotTokens.length) return node(astL) + REL_TEX[rel.op] + node(astR);
+                // [EN] znak relacji mówi „równanie/nierówność”: pojedyncze litery to niewiadome, nie jednostki (2x+1≥5, x≠2 — audyt #83)
+                if ((withAt && (plainMath(s) || !/[a-ząćęłńóśźż]{2,}/i.test(s))) || shaped(astL) || shaped(astR) || slotTokens.length) return node(astL) + REL_TEX[rel.op] + node(astR);
                 return null;
+            }
+            const mod = topMod(s); // [EN] reszta z dzielenia „a mod b” — działanie, nie słowo (2^10 mod 7 rysowane tekstem, audyt #83)
+            if (mod) {
+                const astL = parseAt(s.slice(0, mod.idx), at), astR = parseAt(s.slice(mod.idx + mod.len), at == null ? null : at + mod.idx + mod.len);
+                return node(astL) + '\\bmod ' + node(astR);
             }
             const ast = parseAt(s, at); // zwykłe działanie: tylko gdy ma kształt (ułamek, potęga, pierwiastek, moduł, funkcja)
             if (shaped(ast) || (withAt && plainMath(s)) || slotTokens.length) return node(ast);

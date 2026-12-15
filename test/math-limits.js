@@ -4,6 +4,7 @@
 // pokrycie z krokami co najmniej MIN_COVERED.
 'use strict';
 const path = require('path');
+const cpuMs = require('./_cpu-ms');
 const S = require(path.join(__dirname, '..', 'js', 'math-steps.js'));
 require(path.join(__dirname, '..', 'js', 'math-calculus.js'));
 let L = null;
@@ -116,9 +117,7 @@ if (L && L._test) {
     ok('format nie istnieje', F({ kind: 'dne', why: '' }).text === 'granica nie istnieje' && F({ kind: 'dne', why: '' }).value === null);
 } else ok('_test istnieje', false);
 {
-    const t0 = Date.now();
-    S.run('lim n→∞ ((2n^2+3)^2(5n+2)^5(n+6))/((4n^3+5)^3(3n+7)^2)');
-    const dt = Date.now() - t0;
+    const dt = cpuMs(() => S.run('lim n→∞ ((2n^2+3)^2(5n+2)^5(n+6))/((4n^3+5)^3(3n+7)^2)'));
     ok('czas 1g < 300 ms', dt < 300, dt + ' ms');
 }
 
@@ -274,15 +273,13 @@ ok('C1: pochodna √(x²) ≠ 1', text('pochodna sqrt(x^2)') !== 'f′(x) = 1', 
 if (L && L.numericLimit) {
     const r = L.numericLimit(expr('x/sqrt(x^2+1)'), 'x', { at: '-inf', side: 0 });
     ok('C1: numeric x/√(x²+1) przy −∞ → −1', r && r.kind === 'num' && near(r.value, -1, 1e-6), r);
-    let t0 = Date.now();
-    L.numericLimit(expr('sin(x^100)'), 'x', { at: 'inf', side: 0 });
-    ok('C2: sin(x¹⁰⁰) liczy się szybko', Date.now() - t0 < 2000, (Date.now() - t0) + ' ms');
-    t0 = Date.now();
-    const after = text('lim x→∞ (2x+1)/(x+3)');
-    ok('C2: po sin(x¹⁰⁰) zwykła granica dalej szybka', after === '2' && Date.now() - t0 < 300, after + ' ' + (Date.now() - t0) + ' ms');
-    t0 = Date.now();
-    L.numericLimit(expr('sin(e^x)'), 'x', { at: 'inf', side: 0 });
-    ok('C2: sin(eˣ) nie wisi', Date.now() - t0 < 2000, (Date.now() - t0) + ' ms');
+    let ms = cpuMs(() => L.numericLimit(expr('sin(x^100)'), 'x', { at: 'inf', side: 0 }));
+    ok('C2: sin(x¹⁰⁰) liczy się szybko', ms < 2000, ms + ' ms');
+    let after = null;
+    ms = cpuMs(() => { after = text('lim x→∞ (2x+1)/(x+3)'); });
+    ok('C2: po sin(x¹⁰⁰) zwykła granica dalej szybka', after === '2' && ms < 300, after + ' ' + ms + ' ms');
+    ms = cpuMs(() => L.numericLimit(expr('sin(e^x)'), 'x', { at: 'inf', side: 0 }));
+    ok('C2: sin(eˣ) nie wisi', ms < 2000, ms + ' ms');
     ok('I1: sin(πx) przy ∞ nie rozstrzyga', L.numericLimit(expr('sin(pi x)'), 'x', { at: 'inf', side: 0 }) === null);
     ok('I1: cos(2πx) przy ∞ nie rozstrzyga', L.numericLimit(expr('cos(2 pi x)'), 'x', { at: 'inf', side: 0 }) === null);
     ok('I1: sin(π/x) przy 0 nie rozstrzyga', !(L.numericLimit(expr('sin(pi/x)'), 'x', { at: 0, side: 0 }) || {}).kind);
@@ -325,7 +322,7 @@ ok('minor: lim x→−8 ∛x nie daje złego wyniku', ['−2', NOPE].includes(te
     ok('I2: sin(sin(πx/√2))/sin(πx/√2) przy ∞ ≠ 1', text('lim x→∞ sin(sin(pi x/sqrt(2)))/sin(pi x/sqrt(2))') !== '1', text('lim x→∞ sin(sin(pi x/sqrt(2)))/sin(pi x/sqrt(2))'));
     // I3: liczone przy każdym znaku — żadne wejście nie może trwać sekundami
     ['lim x→-∞ (∛(x^3+x)-∛(x^3-x))', 'lim x→-∞ ∛(x^3+x^2)-x', 'lim x→0 (tan(tan(x))-sin(sin(x)))/(tan(x)-sin(x))', 'lim x→0 (1/x^2-1/sin(x)^2)'].forEach(q => {
-        const t0 = Date.now(); S.run(q); const ms = Date.now() - t0;
+        const ms = cpuMs(() => S.run(q));
         ok('I3: < 600 ms: ' + q, ms < 600, ms + ' ms');
     });
 }
@@ -423,9 +420,8 @@ let covered = 0, wrong = 0;
 const missing = [];
 let slowest = { id: '', ms: 0 };
 for (const z of ZESTAW) {
-    const t0 = Date.now();
-    const r = S.run(z.input);
-    const ms = Date.now() - t0;
+    let r = null;
+    const ms = cpuMs(() => { r = S.run(z.input); });
     if (ms > slowest.ms) slowest = { id: z.id, ms };
     if (!r || r.text === NOPE) { missing.push(z.id); continue; }
     if (!agrees(r.value, z.value)) { wrong++; console.log('  ✗ BŁĘDNY WYNIK', z.id, r.text, 'chcę', z.sympy); continue; }
@@ -434,10 +430,10 @@ for (const z of ZESTAW) {
 console.log(`zestaw: ${covered}/${ZESTAW.length} z krokami, ${wrong} błędnych` + (missing.length ? ` · bez: ${missing.join(' ')}` : ''));
 ok('zestaw: 0 błędnych', wrong === 0, wrong);
 ok('zestaw: pokrycie ≥ ' + MIN_COVERED, covered >= MIN_COVERED, covered);
-// [EN] chwilowe obciążenie komputera (np. testy w tle) dawało fałszywe czerwone; silnik nie pamięta wyników, więc powtórka mierzy uczciwie
+// [EN] pomiar = najlepszy z 3 (czas procesora też rośnie, gdy rdzenie zwalniają przy pełnym obciążeniu — npm test równolegle)
 for (let i = 0; i < 2 && slowest.ms >= 300; i++) {
-    const t0 = Date.now(); S.run(ZESTAW.find(z => z.id === slowest.id).input);
-    slowest = { id: slowest.id, ms: Math.min(slowest.ms, Date.now() - t0) };
+    const q = ZESTAW.find(z => z.id === slowest.id).input;
+    slowest = { id: slowest.id, ms: Math.min(slowest.ms, cpuMs(() => S.run(q))) };
 }
 console.log(`zestaw: najwolniejsze ${slowest.id} — ${slowest.ms} ms`);
 // [EN] liczone przy każdym znaku — budżet 300 ms (pomiar zimny: wynik nie z pamięci podręcznej)

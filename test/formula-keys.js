@@ -909,5 +909,53 @@ for (const [src, want] of [['d/d□ (□)/(□)', 'd/d□ □'], ['lim □→□
     ok('⌫ w ciele ' + src + ' → ' + want, r.value === want, r);
 }
 
+// [EN] Audyt testerów #77 (2026-12-15): pisanie LINIOWE z klawiatury fizycznej nie może po cichu zostawać w polu
+//      wykładnika/mianownika. Ta sama ścieżka co beforeinput w app.js: physicalBeforeInput → insertTemplate → zwykły wpis.
+function typePhysical(str) {
+    let v = '', s = 0, e = 0;
+    for (const ch of str) {
+        const onSlot = v.charAt(s) === K.SLOT || (s > 0 && v.charAt(s - 1) === K.SLOT);
+        let r = K.physicalBeforeInput(v, s, e, ch, {});
+        if (!r) {
+            const plain = v.slice(0, s) + ch + v.slice(e);
+            const fk = !onSlot ? K.insertTemplate(v, s, e, { label: ch, ins: ch }) : null;
+            if (fk && (fk.value !== plain || fk.selStart !== s + 1)) r = fk;
+            else {
+                if (v.charAt(s) === K.SLOT) e = s + 1; else if (s > 0 && v.charAt(s - 1) === K.SLOT) s = s - 1;
+                r = { value: v.slice(0, s) + ch + v.slice(e), selStart: s + 1, selEnd: s + 1 };
+            }
+        }
+        v = r.value; s = r.selStart; e = r.selEnd;
+    }
+    return v;
+}
+for (const [typed, want] of [
+    ['(1+1/2)^2', 2.25],                 // „)” zamyka nawias człowieka, nie tylko mianownik (było 1,25)
+    ['lim n→∞ (1+1/n)^n', Math.E],       // było 1
+    ['2^10 mod 7', 2],                   // spacja kończy wykładnik (było 2^(10 mod 7) = 8)
+    ['2^3*4', 32],                       // × za liczbowym wykładnikiem wychodzi jak + (było 2^(12))
+    ['e^(2)+1', Math.E ** 2 + 1],        // nawias człowieka wypełnia cały wykładnik — „)” wychodzi z obu
+    ['2^3+1', 9],                        // stare zachowanie zostaje
+    ['1/2/3', 1 / 6],                    // kreska za polem: (1/2)/3, nie 1/(2/3)
+    ['3/4+2/5', 1.15],                   // było 15/22
+    ['2 3/4+1/3', 37 / 12],              // liczba mieszana z klawiatury jak z klawisza □ □/□
+    ['(2+3)/5', 1],
+    ['sqrt(16)+1', 5],
+]) {
+    const got = typePhysical(typed);
+    ok('fizycznie „' + typed + '” → ' + want, near(val(got), want), got + ' = ' + val(got));
+}
+for (const [typed, want] of [
+    ['x*e^x dx', 'x*e^(x) dx'],                     // całka: dx nie wpada do wykładnika
+    ['sin^2(x)+cos^2(x)', 'sin^(2)(x)+cos^(2)(x)'], // „(” po liczbowym wykładniku zaczyna argument funkcji
+    ['1/2+3', '1/(2)+3'],                           // zapis liniowy: + kończy mianownik (było 1/(2+3))
+    ['3/4+2/5', '3/(4)+2/(5)'],                     // było 3/(4+2/(5)) = 15/22 zamiast 23/20
+    ['x^n+1', 'x^(n+1)'],                           // symbol zostaje w wykładniku (paczka A)
+    ['1/x+1', '1/(x+1)'],                           // tak samo w mianowniku
+]) {
+    const got = typePhysical(typed);
+    ok('fizycznie „' + typed + '” → ' + want, got === want, got);
+}
+
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

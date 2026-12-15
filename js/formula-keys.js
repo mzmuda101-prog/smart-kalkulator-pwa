@@ -559,7 +559,7 @@
      *  Pilnuje granic ułamków i potęg: nie pozwala, żeby wpis przed „(A)/(B)” wpadł do licznika, a potęga/silnia za „(A)/(B)” wpadła do mianownika.
      * @param {string} value @param {number} selStart @param {number} selEnd @param {Key | NonNullable<Key['alts']>[number]} key
      * @returns {{ value: string, selStart: number, selEnd: number }} */
-    const AUTO_EXIT_OPS = new Set(['+', '-', '−', '=', '<', '>', '≤', '≥', '≠']);
+    const AUTO_EXIT_OPS = new Set(['+', '-', '−', '=', '<', '>', '≤', '≥', '≠', '*', '×', '·', '÷']);
 
     /** Znajduje pasujący „(” dla „)” na indeksie closeIdx. @param {string} v @param {number} closeIdx */
     function _matchingOpen(v, closeIdx) {
@@ -586,13 +586,69 @@
     /** Czysto liczbowa potęga/indeks ^(2|) lub _(1|) wychodzi przed dopisaniem operatora/relacji.
      * @param {string} v @param {number} s @param {string} ch */
     function _shouldAutoExitSupSub(v, s, ch) {
-        if (!AUTO_EXIT_OPS.has(ch) || v.charAt(s) !== ')') return false;
+        return AUTO_EXIT_OPS.has(ch) && _atNumericSupSubEnd(v, s);
+    }
+
+    /** Kursor na końcu czysto liczbowej potęgi/indeksu ^(2|) lub _(1|) (bez log_).
+     * @param {string} v @param {number} s */
+    function _atNumericSupSubEnd(v, s) {
+        if (v.charAt(s) !== ')') return false;
         const open = _matchingOpen(v, s);
         if (open < 1) return false;
         const pre = v.charAt(open - 1);
         if (pre !== '^' && (pre !== '_' || /log_$/i.test(v.slice(0, open)))) return false;
         const inner = v.slice(open + 1, s);
         return /^[−-]?\d+(?:[.,]\d+)?$/.test(inner);
+    }
+
+    /** Pole wykładnika, mianownika lub indeksu: jego „(” dokłada samo ^ / _, człowiek go nie pisał.
+     * @param {string} v @param {number} open */
+    function _isFieldOpen(v, open) {
+        const p = v.charAt(open - 1);
+        return open > 0 && (p === '^' || p === '/' || p === '_');
+    }
+
+    /** Najbliższy „)” domykający grupę, w której stoi kursor (−1 = poza nawiasami).
+     * @param {string} v @param {number} s */
+    function _enclosingClose(v, s) {
+        let d = 0;
+        for (let i = s; i < v.length; i++) {
+            if (v[i] === '(') d++;
+            else if (v[i] === ')') { if (d === 0) return i; d--; }
+        }
+        return -1;
+    }
+
+    /** Fizyczne „)” zamyka nawias otwarty przez człowieka: przechodzi przez pola ^ / _, w których stoi kursor,
+     *  a gdy ten nawias wypełnia całe pole (e^((x))), wychodzi też z pola. null = zwykłe zachowanie.
+     * @param {string} v @param {number} s */
+    function _physicalCloseParen(v, s) {
+        let pos = s, crossed = false;
+        for (;;) {
+            const c = _enclosingClose(v, pos);
+            if (c < 0) return null;
+            let open = _matchingOpen(v, c);
+            if (_isFieldOpen(v, open)) { pos = c + 1; crossed = true; continue; }
+            let to = c + 1;
+            while (v.charAt(to) === ')' && _matchingOpen(v, to) === open - 1 && _isFieldOpen(v, open - 1)) { open--; to++; }
+            return crossed || to > c + 1 ? to : null;
+        }
+    }
+
+    /** Pisanie liniowe: spacja kończy każde niepuste pole ^ / _ (2^(10|) mod 7, e^(x|) dx); działanie — tylko pole
+     *  z samą liczbą, jak „liczba wychodzi, symbol zostaje” z paczki A (3/(4|)+2/5 → 3/4 + 2/5, ale x^(n|)+1 → x^(n+1)).
+     *  Zwraca miejsce za ostatnim opuszczonym polem (= s, gdy nie ma czego opuścić).
+     * @param {string} v @param {number} s @param {boolean} [numericOnly] */
+    function _physicalFieldExit(v, s, numericOnly) {
+        let to = s;
+        while (v.charAt(to) === ')') {
+            const open = _matchingOpen(v, to);
+            const inner = v.slice(open + 1, to);
+            if (!_isFieldOpen(v, open) || !inner.trim() || inner.indexOf(SLOT) >= 0 || /[+\-−×·*/^(=<>≤≥≠,;]\s*$/.test(inner)) break;
+            if (numericOnly && !/^[−-]?\d+(?:[.,]\d+)?$/.test(inner.trim())) break;
+            to++;
+        }
+        return to;
     }
 
     function insertTemplate(value, selStart, selEnd, key) {
@@ -1043,6 +1099,9 @@
     }
 
     const INLINE_EQ_MAP = { '<': '≤', '>': '≥', '!': '≠' };
+    // [EN] klawiatura fizyczna = zapis liniowy (jak każdy kalkulator): te znaki kończą mianownik/wykładnik, przy którym stoi kursor.
+    //      Klawisze na ekranie zostają przy okienkach (□/□ + „+” pisze w mianowniku) — tam człowiek widzi, gdzie pisze.
+    const LINEAR_EXIT_OPS = new Set(['+', '-', '−', '*', '×', '·', '=', '<', '>', '≤', '≥', '≠']);
 
     /** Skróty klawiatury fizycznej (/ ^ _ ( | oraz <= >= != ->) z ochroną jednostek, chemii i zwykłego tekstu.
      * @param {string} value @param {number} selStart @param {number} selEnd @param {string} data
@@ -1064,6 +1123,23 @@
             if (ch === '>' && s > 0 && v.charAt(s - 1) === '-' && !o.isChemPrefix) {
                 return { value: v.slice(0, s - 1) + '→' + v.slice(e), selStart: s, selEnd: s };
             }
+            // [EN] Pisanie liniowe (audyt #77): „)” zamyka nawias człowieka, spacja kończy pole, „(” i „/” za liczbowym
+            //      wykładnikiem zaczynają się poza nim — inaczej (1+1/2)^2 = 1,25 i 2^10 mod 7 = 8 bez ostrzeżenia
+            const onSlot = v.charAt(s) === SLOT || (s > 0 && v.charAt(s - 1) === SLOT);
+            if (ch === ')' && !onSlot) {
+                const to = _physicalCloseParen(v, s);
+                if (to != null) return { value: v, selStart: to, selEnd: to };
+            }
+            if (ch === ' ' || LINEAR_EXIT_OPS.has(ch)) {
+                const to = _physicalFieldExit(v, s, ch !== ' ');
+                if (to > s) return ch === ' ' ? { value: v.slice(0, to) + ' ' + v.slice(to), selStart: to + 1, selEnd: to + 1 }
+                    : insertTemplate(v, to, to, { label: ch, ins: ch });
+            }
+            if (ch === '(' && _atNumericSupSubEnd(v, s)) return insertTemplate(v, s + 1, s + 1, { label: '(□)', tpl: '(□)' });
+            if (ch === '/') { // [EN] 1/2/3 = (1/2)/3, x^2/2 = (x²)/2 — kreska ułamkowa za polem, nie w nim
+                const to = _physicalFieldExit(v, s, true);
+                if (to > s) return insertTemplate(v, to, to, { label: '□/□', smart: 'frac' });
+            }
             if (ch === '|' && v.charAt(s) === ')') {
                 const open = _matchingOpen(v, s);
                 if (open >= 3 && v.slice(open - 3, open) === 'abs' && (open === 3 || !/[a-zA-Z]/.test(v.charAt(open - 4)))) {
@@ -1077,7 +1153,10 @@
 
         const before = v.slice(0, s);
         if (ch === '/') {
-            if (/\d\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1,6}$/.test(before) ||
+            // [EN] liczba mieszana „2 3/4” zostaje zwykłym ukośnikiem, jak z klawisza □ □/□ (pole „2 3/(4)” parser odrzuca)
+            if (/(?:^|[^\d.,\s])\s*\d+\s+\d+$/.test(before) ||
+                /(?:^|[\s(;])d(?:\^\(?\d+\)?)?$/.test(before) || // [EN] Leibniz d/dx, d^2/dx^2 jak z klawisza (było d/(dx) → „Nie rozumiem”)
+                /\d\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1,6}$/.test(before) ||
                 /(?:^|[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ])(?!pi$|inf$)[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{2,}$/i.test(before)) {
                 return null;
             }
@@ -1085,6 +1164,8 @@
         }
         if (ch === '^') {
             if (o.isChem || /(?:->|→|⇌)/.test(v)) return null;
+            // [EN] Leibniz d^2/dx^2 — ten sam tekst co klawisz d²/dx² (pole d^(2) psuło „/” i rozpoznanie pochodnej)
+            if (/(?:^|[\s(;])d$/.test(before) || /(?:^|[\s(;])d\^\d+\/d[a-z]$/.test(before)) return null;
             if (/\d[\d.,]*\s*[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+\s*\/\s*[a-zA-Z]{1,4}$/.test(before)) return null;
             if (/(?:^|\s)(?:[A-Z][a-z]?\d+|[A-Z][a-z]+)$/.test(before)) return null;
             return insertTemplate(v, s, e, { label: '□^□', smart: 'pow' });

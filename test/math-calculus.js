@@ -97,7 +97,7 @@ ok('∫ x cosh x', text('całka x*cosh(x)') === 'x · sinh(x) − cosh(x) + C', 
 ok('x^x', text('pochodna x^x') === 'f′(x) = x^x · (ln(x) + 1)', text('pochodna x^x'));
 ok('x^x: zapis przez e', labels('pochodna x^x').includes('Zapisuję potęgę przez e'));
 ok('druga pochodna', text('pochodna druga x^3') === 'f″(x) = 6x', text('pochodna druga x^3'));
-ok('pochodna w punkcie', text('pochodna x^3 w x=2') === '12', text('pochodna x^3 w x=2'));
+ok('pochodna w punkcie', text('pochodna x^3 w x=2') === 'f′(2) = 12', text('pochodna x^3 w x=2'));
 ok('styczna', text('styczna x^2 w x=1') === 'y = 2x − 1', text('styczna x^2 w x=1'));
 ok('styczna 1/x w x = −1', text('styczna 1/x w x=-1') === 'y = −x − 2', text('styczna 1/x w x=-1'));
 ok('iloczyn', labels('pochodna x^3*sin(x)').includes('Rozpoznaję iloczyn'));
@@ -256,8 +256,8 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     ['druga pochodna x^4', 'f″(x) = 12x²'],
     ['drugiego rzędu pochodna x^4', 'f″(x) = 12x²'],
     ['second derivative of x^4', 'f″(x) = 12x²'],
-    ['pochodna x^3 w x=2 po x', '12'],
-    ['pochodna t^3 w t=2 po t', '12'],
+    ['pochodna x^3 w x=2 po x', 'f′(2) = 12'],
+    ['pochodna t^3 w t=2 po t', 'f′(2) = 12'],
     ['całka od 0 do 1 z x^2', '1/3'],
     ['całka od 0 do 1 z x^2 dx', '1/3'],
     ['całka od 0 do 1 z -x^2 dx', '−1/3'],
@@ -279,7 +279,7 @@ ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/
     ['trzecia pochodna x^4', 'f‴(x) = 24x'],
     ['czwarta pochodna x^5', 'f⁽⁴⁾(x) = 120x'],
     ['d^4/dx^4 sin(x)', 'f⁽⁴⁾(x) = sin(x)'],
-    ['pochodna rzędu 3 z x^4 w x=2', '48'],
+    ['pochodna rzędu 3 z x^4 w x=2', 'f‴(2) = 48'],
 ].forEach(([q, want]) => ok('rzędowe: ' + q, text(q) === want, text(q)));
 ok('limit bezpieczeństwa rzędu pochodnej: d^7/dx^7 x^8', S.run('d^7/dx^7 x^8') === null, S.run('d^7/dx^7 x^8'));
 ok('limit bezpieczeństwa rzędu pochodnej: pochodna rzędu 7 z x^8', S.run('pochodna rzędu 7 z x^8') === null, S.run('pochodna rzędu 7 z x^8'));

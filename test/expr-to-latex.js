@@ -130,7 +130,7 @@ for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '  
 {
     const K = require(path.join(root, 'js', 'formula-keys.js'));
     const fill = ['x^2+1', '3', '5', '7', '2', '4'];
-    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\frac\{d(?:\^\{[^}]*\})?\}\{d/g, '\\frac{}{').replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
+    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\htmlClass\{calc-skel\}\{d\}/g, 'd').replace(/\\frac\{d(?:\^\{[^}]*\})?\}\{d/g, '\\frac{}{').replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
     for (const t of K.TABS) for (const k of K.PAGES[t.id]) for (const v of [k].concat(k.alts || [])) {
         if (!v.tpl) continue;
         let i = 0;
@@ -593,13 +593,15 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     }
     ok('druga pochodna x^3 ma dwie kreski', /\\prime\\prime/.test(exprToLatex('druga pochodna x^3', -1, { at: true }) || ''));
     ok('rozłóż na czynniki x^2-4 ma słowa tekstem', /\\text\{rozłóż na czynniki\}/.test(exprToLatex('rozłóż na czynniki x^2-4', -1, { at: true }) || ''));
-    ok('d^3/dx^3 x^4 jako \\frac{d^{3}}{dx^{3}}', exprToLatex('d^3/dx^3 x^4') === '\\frac{d^{3}}{dx^{3}}\\left(x^{4}\\right)', exprToLatex('d^3/dx^3 x^4'));
-    ok('d^3/dt^3 t^4 jako \\frac{d^{3}}{dt^{3}}', exprToLatex('d^3/dt^3 t^4') === '\\frac{d^{3}}{dt^{3}}\\left(t^{4}\\right)', exprToLatex('d^3/dt^3 t^4'));
-    ok('pochodna rzędu 3 z x^4 jako \\frac{d^{3}}{dx^{3}}', exprToLatex('pochodna rzędu 3 z x^4') === '\\frac{d^{3}}{dx^{3}}\\left(x^{4}\\right)', exprToLatex('pochodna rzędu 3 z x^4'));
+    const unskel = (t) => String(t || '').replace(/\\htmlClass\{calc-skel\}\{d\}/g, 'd');
+    ok('#86 d w d/dx szare (szkielet zapisu)', (exprToLatex('d/dx x^2') || '').includes('\\htmlClass{calc-skel}{d}'), exprToLatex('d/dx x^2'));
+    ok('d^3/dx^3 x^4 jako \\frac{d^{3}}{dx^{3}}', unskel(exprToLatex('d^3/dx^3 x^4')) === '\\frac{d^{3}}{dx^{3}}\\left(x^{4}\\right)', exprToLatex('d^3/dx^3 x^4'));
+    ok('d^3/dt^3 t^4 jako \\frac{d^{3}}{dt^{3}}', unskel(exprToLatex('d^3/dt^3 t^4')) === '\\frac{d^{3}}{dt^{3}}\\left(t^{4}\\right)', exprToLatex('d^3/dt^3 t^4'));
+    ok('pochodna rzędu 3 z x^4 jako \\frac{d^{3}}{dx^{3}}', unskel(exprToLatex('pochodna rzędu 3 z x^4')) === '\\frac{d^{3}}{dx^{3}}\\left(x^{4}\\right)', exprToLatex('pochodna rzędu 3 z x^4'));
     const dSlot = exprToLatex('d^□/dx^□ □', 0);
-    ok('d^□/dx^□ □ z okienkami', !!dSlot && dSlot.includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), dSlot);
+    ok('d^□/dx^□ □ z okienkami', !!dSlot && unskel(dSlot).includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), dSlot);
     const pSlot = exprToLatex('pochodna rzędu □ z □', 0);
-    ok('pochodna rzędu □ z □ z okienkami', !!pSlot && pSlot.includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), pSlot);
+    ok('pochodna rzędu □ z □ z okienkami', !!pSlot && unskel(pSlot).includes('\\frac{d^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}{dx^{\\htmlClass{calc-slot calc-slot--active}{\\square}}}\\left(\\htmlClass{calc-slot}{\\square}\\right)'), pSlot);
     ok('log_(1/2)(8) rysuje \\log_{\\frac{1}{2}} 8', exprToLatex('log_(1/2)(8)') === '\\log_{\\frac{1}{2}} 8', exprToLatex('log_(1/2)(8)'));
     ok('log_(1/2)(x) z at rysuje \\log_{\\frac{1}{2}}', /\\log_\{\\htmlData\{[^}]*,scope=base\}\{\\frac\{1\}\{2\}\}\}/.test(exprToLatex('log_(1/2)(x)', -1, { at: true }) || ''), exprToLatex('log_(1/2)(x)', -1, { at: true }));
     // Regresje Fix Round 1: baseParen w log2(x), logBaseFormat na baseSrc (slot/ułamek/przecinek), bIdx w pochodnych
@@ -621,6 +623,17 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
     ok('d^3/dx^3 x w x=2: body at=9-10 i arg at=15-16', dAtLeibW.includes('at=9-10,scope=body') && dAtLeibW.includes('at=15-16,scope=arg'), dAtLeibW);
     ok('kroki f‴(x) = 24x', JSON.stringify(stepToLatex('f‴(x) = 24x')) === JSON.stringify(['f^{\\prime\\prime\\prime}\\left(x\\right)', '=24x']), stepToLatex('f‴(x) = 24x'));
     ok('kroki f⁽⁴⁾(x) = sin(x)', JSON.stringify(stepToLatex('f⁽⁴⁾(x) = sin(x)')) === JSON.stringify(['f^{(4)}\\left(x\\right)', '=\\sin x']), stepToLatex('f⁽⁴⁾(x) = sin(x)'));
+}
+// [EN] audyt testerów 2026-12-15: #81 blady „°” przy gołej liczbie w sin/cos/tg (silnik liczy ją w stopniach),
+//      #83 równanie/nierówność z pojedynczą literą i „mod” rysunkiem, nie surowym tekstem
+{
+    const pole = (q) => exprToLatex(q, -1, { at: true }) || '';
+    const DEG = 'calc-ghost-deg';
+    for (const q of ['sin(30)', 'tg(45)+1', 'cos(1+1)']) ok('#81 ' + q + ' ma blady °', pole(q).includes(DEG), pole(q));
+    for (const q of ['sin(π/6)', 'sin(x)', 'sinh(1)', 'sin(□)', 'sin(□+1)']) ok('#81 ' + q + ' bez °', !pole(q).includes(DEG), pole(q));
+    for (const q of ['2x+1=5', '2x+1≥5', 'x>2', 'x≠2', '2^(10) mod 7', '7 mod 3']) ok('#83 ' + q + ' rysunkiem', !!exprToLatex(q, -1, { at: true }), exprToLatex(q, -1, { at: true }));
+    ok('#83 mod jako \\bmod', pole('7 mod 3').includes('\\bmod'), pole('7 mod 3'));
+    for (const q of ['5 m = 500 cm', 'ile dni do 25.12']) ok('#83 ' + q + ' zostaje tekstem', exprToLatex(q, -1, { at: true }) === null, exprToLatex(q, -1, { at: true }));
 }
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ expr-to-latex: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

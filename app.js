@@ -3658,6 +3658,9 @@
             return _calcWideMq ? _calcWideMq.matches : window.innerWidth >= 600;
         }
         var _calcWideMq = null;
+        // [EN] audyt #82: przy klawiaturze chipy i „Czy chodziło o…” stoją W ekraniku (wolne miejsce, jak na telefonie) na każdej
+        //      szerokości — osobny rząd pod wynikiem dokładał wysokość i spychał klawisze. Rząd zostaje w trybie zdania (bez klawiatury).
+        function _calcChipsInline() { return !_calcSentence(); }
 
         function _calcAssistAnchor() {
             return calcExpr ? calcExpr.closest('.calc-expr-wrap') : null;
@@ -3790,10 +3793,10 @@
             calcLiveHint.classList.add('is-noroom');
         }
 
-        function _calcAssistExtraPx() { // T4-17/19 — dodatkowa wysokość display przy hint/suggest (tylko desktop)
+        function _calcAssistExtraPx() { // T4-17/19 — miejsce na chipy/przykłady pod wynikiem (tylko szeroki ekran)
             if (!_calcAssistWide()) return 0;
             var px = 0;
-            if (calcLiveHint && !calcLiveHint.hidden) px += Math.max(28, calcLiveHint.offsetHeight || 0);
+            if (calcLiveHint && !calcLiveHint.hidden && !calcLiveHint.classList.contains('is-inline')) px += Math.max(28, calcLiveHint.offsetHeight || 0);
             if (calcEmptySuggest && !calcEmptySuggest.hidden) px += Math.max(20, calcEmptySuggest.offsetHeight || 0);
             if (calcExplain && !calcExplain.hidden) px += calcExplain.offsetHeight || 0;
             return px;
@@ -3853,7 +3856,7 @@
                     box.appendChild(pill);
                 };
                 if (_calcAssistBubbleKind) _hideCalcAssistBubble();
-                if (!_calcAssistWide()) {
+                if (_calcChipsInline()) {
                     _showInlineHint('incomplete', makeInc);
                     return;
                 }
@@ -3882,7 +3885,7 @@
             }
             var chips = HINT.getLiveHints(calcExpr ? calcExpr.value : '');
 
-            if (!_calcAssistWide()) { // telefon, klawisze — chipy w panelu (_showInlineHint), nie dymek nad kartą
+            if (_calcChipsInline()) { // klawisze — chipy w panelu (_showInlineHint), nie dymek nad kartą ani rząd pod wynikiem
                 if (_calcAssistBubbleKind === 'live') _hideCalcAssistBubble();
                 if (_inlineHintKind && _inlineHintKind !== 'live' && !(_inlineHintKind === 'unknown' && chips.length)) return; // „Czy chodziło o…” ma pierwszeństwo
                 if (!chips.length) { if (_inlineHintKind === 'live') _hideInlineHint(); return; }
@@ -4107,7 +4110,7 @@
                 liveEval();
             };
 
-            if (!_calcAssistWide()) { // telefon — jeden klikalny chip w panelu (to samo miejsce co chipy na żywo)
+            if (_calcChipsInline()) { // klawisze — jeden klikalny chip w panelu (to samo miejsce co chipy na żywo)
                 calcEmptySuggest.hidden = true;
                 _cancelLiveHintBubble();
                 if (_calcAssistBubbleKind) _hideCalcAssistBubble();
@@ -5149,7 +5152,7 @@
             if (!_calcAssistWide()) return 0;
             var gap = getCalcLayoutTune().exprResultGap != null ? getCalcLayoutTune().exprResultGap : 6;
             var px = 0;
-            if (calcLiveHint && !calcLiveHint.hidden) px += Math.max(28, calcLiveHint.offsetHeight || 0) + gap;
+            if (calcLiveHint && !calcLiveHint.hidden && !calcLiveHint.classList.contains('is-inline')) px += Math.max(28, calcLiveHint.offsetHeight || 0) + gap;
             if (calcEmptySuggest && !calcEmptySuggest.hidden) px += Math.max(20, calcEmptySuggest.offsetHeight || 0);
             if (calcExplain && !calcExplain.hidden) px += calcExplain.offsetHeight || 0;
             return px;
@@ -5251,6 +5254,22 @@
             if (!_calcResultOverflows(maxW, row, l1, fontSizePx, true, true)
                 && !_calcResultOverflows(maxW, row, l2, fontSizePx, true, true)) return [l1, l2];
             return null;
+        }
+        // [EN] audyt #84: wzór w wyniku (pochodna) łamany jak na kartce — przy „ + ” / „ − ” poza nawiasami, znak zaczyna 2. wiersz;
+        //      wybór najbardziej wyrównanego podziału. Wcześniej łamanie na dowolnej spacji rwało składnik („3x² ·” | „sin(x)”).
+        function _trySplitResultAtTopOp(text, maxW, row, fontSizePx) {
+            var s = String(text || ''), best = null, bestW = Infinity, d = 0;
+            for (var i = 1; i < s.length - 2; i++) {
+                var c = s.charAt(i);
+                if (c === '(') d++;
+                else if (c === ')') d--;
+                else if (!d && (c === '+' || c === '−') && /[\s\u00a0\u202f]/.test(s.charAt(i - 1)) && /[\s\u00a0\u202f]/.test(s.charAt(i + 1))) {
+                    var l1 = s.slice(0, i).replace(/[\s\u00a0\u202f]+$/g, ''), l2 = s.slice(i);
+                    var w = Math.max(_measureCalcResultWidth(l1, fontSizePx, row, true), _measureCalcResultWidth(l2, fontSizePx, row, true));
+                    if (w + _RESULT_PROBE_FUDGE <= maxW && w < bestW) { bestW = w; best = [l1, l2]; }
+                }
+            }
+            return best;
         }
         function _resultCanvasOverflowsAt(text, wrapLines, maxW, row, fs) {
             if (wrapLines > 1) {
@@ -5355,11 +5374,14 @@
             }
             return [tokens.slice(0, bestSplit).join('\u00a0'), tokens.slice(bestSplit).join('\u00a0')];
         }
+        // [EN] Jedna zasada dla każdego wyniku (Mateusz 2026-12-15): może zmaleć o 20%, zanim się złamie na 2 wiersze
+        //      albo zacznie przewijać w bok — próg „1 wiersz zamiast 2” i dolna granica fontu biorą ją stąd
+        var RESULT_SHRINK = 0.8;
         function _calcResultFloorPx() {
             var df = _displayFontTune();
             var rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
             var minRem = df.resultShrinkMinRem != null ? df.resultShrinkMinRem : 1.2;
-            return Math.max(12, rootFs * minRem); // [EN] jeden próg — bez drugiego „hard min"
+            return Math.max(12, rootFs * minRem * RESULT_SHRINK); // [EN] jeden próg — bez drugiego „hard min"
         }
         function _calcResultBaseFontPx() {
             var rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -5535,7 +5557,7 @@
             //      pułap bywa dużo niższy (reakcja na iPhonie 13: szacunek 31,8 px, po złamaniu 23 px). Gdy wynik po złamaniu
             //      wrócił przez to do 1 linii, pamiętamy to dla tej treści — inaczej łamał i prostował się co ~300 ms bez końca.
             if (lineFits && !liveWrap && _oneLineAfterWrapKey === lineKey) return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
-            if (fsLine >= wrapCap * (liveWrap ? 0.94 : 0.88) && lineFits) { // [EN] łam tylko za wyraźny zysk (≥12%), inaczej 1 234 / 567,891011
+            if (fsLine >= wrapCap * (liveWrap ? RESULT_SHRINK + 0.06 : RESULT_SHRINK) && lineFits) { // [EN] łam dopiero, gdy 1 wiersz musiałby zmaleć o > 20%
                 if (liveWrap) _oneLineAfterWrapKey = lineKey;
                 if (!_resultAnimActive()) { _calcResultWrapLines = 1; _syncResultWhiteSpace(); }
                 return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
@@ -5543,7 +5565,7 @@
             // [EN] Podział liczony przy foncie, który NAPRAWDĘ będzie widać (font dwóch linii), a nie przy
             // bazowym — przy 40 px podział nie pasował do 26 px i druga linia wystawała, aż poprawił ją fit po animacji.
             var fsWrap = Math.max(floorPx, Math.min(basePx, wrapCap || basePx));
-            var eqSplit = _trySplitResultAtEquals(flat, maxW, row, fsWrap);
+            var eqSplit = _trySplitResultAtEquals(flat, maxW, row, fsWrap) || _trySplitResultAtTopOp(flat, maxW, row, fsWrap);
             var wrapped = eqSplit || _wrapCalcResultLines(flat, maxW, row, maxLines, fsWrap);
             if (wrapped.length <= 1) wrapped = _splitChunkTwoLines(line, maxW, row, fsWrap);
             if (wrapped.length <= 1) {
@@ -5664,6 +5686,8 @@
         function _finalizeResultFit(row, flat, floorPx, basePx, prevRendered, maxWOverride) {
             _finalizeResultFitCore(row, flat, floorPx, basePx, prevRendered, maxWOverride);
             _guardResultDomFit(floorPx);
+            // [EN] za szeroki nawet przy dolnej granicy fontu: klasa budzi js/scroll-fade.js (mgła + przewijanie w bok jako zapas)
+            if (calcResult) calcResult.classList.toggle('is-overflow', calcResult.scrollWidth > calcResult.clientWidth + 2);
         }
         function _finalizeResultFitCore(row, flat, floorPx, basePx, prevRendered, maxWOverride) {
             if (!calcResult || !row) return;
@@ -5750,6 +5774,7 @@
         }
         function fitCalcResultSize() {
             if (!calcResult) return;
+            if (calcResult.scrollLeft) calcResult.scrollLeft = 0; // [EN] nowy wynik od początku (przewijanie w bok to tylko zapas)
             calcResult.classList.remove('small', 'xsmall', 'xxsmall');
             var row = calcResult.closest('.calc-result-row');
             if (!row) return;
@@ -5968,7 +5993,7 @@
             if (availH < 120) return;
             var isEmpty = !calcExpr || !calcExpr.value;
             var budget = typeof window.resolveCalcDisplayBudget === 'function'
-                ? window.resolveCalcDisplayBudget(availH, !isEmpty, t, {
+                ? window.resolveCalcDisplayBudget(availH, true, t, { // [EN] audyt #82: budżet „przy pisaniu” także dla pustego pola — pierwsza cyfra nie przesuwa klawiszy
                     resultExtraLines: Math.max(0, (_calcResultWrapLines || 1) - 1),
                     resultLinePx: _calcResultWrapLinePx(),
                 })
@@ -7485,6 +7510,9 @@
                 _calcTapText = false; _calcExitPos = -1;
                 var res = evalCalcExpression(expr);
                 if (!expr.trim()) return;
+                // [EN] audyt #79: „=” bez wartości (puste □, wyrażenie z x) już nie milczy
+                if (res.value == null && res.text == null && res.kind !== 'steps') { _calcEqualsNoValue(expr); return; }
+                res = _calcExactForm(expr, res) || res;
                 _tagSteps(res, expr);
                 // Nie twórz śmieciowego duplikatu historii przy kolejnym '=' na już zatwierdzonym wyniku.
                 if (STATE.calc.justEvaluated) return;
@@ -7554,6 +7582,43 @@
                     liveEval();
                 }
                 return;
+            }
+        }
+
+        // [EN] audyt #80: √50 → 5√2, 3/4+2/5 → 23/20 — postać dokładna z tego samego silnika co „uprość” (z krokami).
+        //      Dalej idzie ścieżką kroków: „=” wstawia ją do pola (wynik pod spodem zostaje dziesiętny), przytrzymanie „=” — Kroki.
+        //      Tylko pierwiastki i ułamki zwykłe bez liter i bez ułamków dziesiętnych (0,5 + 1/4 zostaje dziesiętne).
+        function _calcExactForm(expr, res) {
+            if (!res || res.kind !== 'number' || res.value == null || !isFinite(res.value) || Number.isInteger(res.value)) return null;
+            if (!/[√∛∜/]|sqrt|root/.test(expr) || /\d[.,]\d/.test(expr) || /[a-zA-Ząćęłńóśźż]{2,}/.test(expr.replace(/sqrt|root/g, ''))) return null;
+            var ex = null;
+            try { ex = evalCalcExpression('uprość ' + expr); } catch (e) { return null; }
+            if (!ex || ex.kind !== 'steps' || !ex.explain || ex.value == null || Math.abs(ex.value - res.value) > 1e-9 * (1 + Math.abs(res.value))) return null;
+            return ex;
+        }
+        // [EN] audyt #79: „=”, które nie ma czego wstawić — puste □: kursor na pierwsze puste pole i szturchnięcie podpowiedzi;
+        //      wyrażenie z x: najpierw „uprość” (sin²x + cos²x → 1), inaczej krótko, co można z nim zrobić
+        function _calcEqualsNoValue(expr) {
+            var FK = window.MATM0_FKEYS;
+            if (FK && expr.indexOf(FK.SLOT) >= 0) {
+                var nx = FK.nextSlot(expr, 0, 0, 1);
+                if (nx) { try { calcExpr.setSelectionRange(nx.selStart, nx.selEnd); } catch (e) { /* pole bez zaznaczenia */ } _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn(); }
+                var pill = document.querySelector('.calc-incomplete-hint');
+                if (pill) { pill.classList.remove('is-nudge'); void pill.offsetWidth; pill.classList.add('is-nudge'); }
+                return;
+            }
+            var HINT = window.MATM0_HINT;
+            if (HINT && typeof HINT.isFunctionOfX === 'function' && HINT.isFunctionOfX(expr)) {
+                var simp = null;
+                try { simp = evalCalcExpression('uprość ' + expr); } catch (e) { simp = null; }
+                var flat = function (t) { return String(t || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, function (c) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c); }).replace(/[^0-9a-ząćęłńóśźżπ]/gi, ''); };
+                if (simp && simp.kind === 'steps' && simp.explain && simp.text && flat(simp.text) !== flat(expr)) {
+                    var cmd = 'uprość ' + expr;
+                    _calcCommitValue(cmd, cmd.length, cmd.length);
+                    liveEval();
+                    return;
+                }
+                showToast('Wyrażenie z x nie ma jednej wartości. Dopisz „= 0”, żeby rozwiązać, albo wybierz polecenie pod wynikiem.', '');
             }
         }
 
@@ -21810,6 +21875,8 @@
             // Warianty z NBSP/U+202F = to, co apka sama wypisuje (wynik wraca z historii / po =).
             var thouCases = [
                 { expr: '1 000 zł', value: 1000, unit: 'zł' },
+                { expr: '1\u00a0111\u00a0111\u00a011', value: 111111111, unit: null }, // audyt #78: wynik po „=” w polu i ⌫ — nasz separator (NBSP) po edycji
+                { expr: '12\u00a034\u00a05 + 1', value: 12346, unit: null },          // cyfra dopisana w środku grupy
                 { expr: '1 000 zł', value: 1000, unit: 'zł' },
                 { expr: '1 000 zł', value: 1000, unit: 'zł' },
                 { expr: '5 000 zł * 2', value: 10000, unit: 'zł' },

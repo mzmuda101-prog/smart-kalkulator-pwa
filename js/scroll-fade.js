@@ -23,6 +23,15 @@
         if (bound.has(e)) return;
         bound.add(e);
         e.addEventListener('scroll', () => sync(e), { passive: true });
+        // [EN] zwykłe kółko myszy (pion) przewija pasek w bok; na końcu paska przewija się dalej strona (Mateusz 2026-12-15)
+        e.addEventListener('wheel', (ev) => {
+            if (ev.ctrlKey || Math.abs(ev.deltaY) <= Math.abs(ev.deltaX) || e.scrollHeight > e.clientHeight + 2) return;
+            const max = e.scrollWidth - e.clientWidth;
+            const next = Math.max(0, Math.min(max, e.scrollLeft + ev.deltaY * (ev.deltaMode === 1 ? 16 : 1)));
+            if (max <= 2 || next === e.scrollLeft) return;
+            e.scrollLeft = next;
+            ev.preventDefault();
+        }, { passive: false });
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => sync(e)).observe(e);
     }
     /** @param {Element} n */

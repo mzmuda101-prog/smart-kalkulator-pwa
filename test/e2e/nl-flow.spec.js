@@ -332,7 +332,7 @@ test('Instrukcja + #i-info + cele dotykowe na 320x568 SE i 393x852 iPhone', asyn
     }
 });
 
-test('scenariusz NL na desktopie (_calcAssistWide): chipy w #calcLiveHint, pogoda z mocka, instrukcja + .calc-info-icon w #calcEmptySuggest', async ({ page }, testInfo) => {
+test('scenariusz NL na desktopie (_calcAssistWide): chipy w #calcLiveHint, pogoda z mocka, instrukcja + .calc-info-icon w ekraniku', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'scenariusz desktopowy 1280x800');
     await mockOnlineApis(page, { geoDelayMs: 120 });
     await H.waitAppReady(page);
@@ -355,12 +355,15 @@ test('scenariusz NL na desktopie (_calcAssistWide): chipy w #calcLiveHint, pogod
     const modChips = await hint.locator('.calc-hint-chip').allTextContents();
     expect(modChips).toEqual(expect.arrayContaining(['jutro', 'pojutrze']));
 
-    // 3. „abcdef” → „instrukcję” + widoczna .calc-info-icon w #calcEmptySuggest
+    // 3. „abcdef” → „instrukcję” + widoczna .calc-info-icon — od v1.09.45 (audyt #82) w ekraniku jak na telefonie,
+    //    nie osobnym rzędem pod wynikiem (rząd dokładał wysokość i spychał klawisze)
     await H.setExpression(page, 'abcdef');
     await page.waitForTimeout(600);
-    await expect(emptySuggest).toBeVisible();
-    await expect(emptySuggest).toContainText('instrukcję');
-    const icon = emptySuggest.locator('svg.ui-icon.calc-info-icon');
+    await expect(emptySuggest).toBeHidden();
+    const unknownChip = hint.locator('.calc-hint-chip--suggest.is-unknown');
+    await expect(unknownChip).toBeVisible();
+    await expect(unknownChip).toContainText('instrukcję');
+    const icon = unknownChip.locator('svg.ui-icon.calc-info-icon');
     await expect(icon).toBeVisible();
     const box = await icon.boundingBox();
     expect(box && box.width > 0 && box.height > 0).toBe(true);
