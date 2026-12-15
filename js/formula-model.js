@@ -556,10 +556,10 @@
                 const b0 = AT(base + bIdx);
                 const bodyEnd = AT(base + bIdx + c.src.length);
                 const dEnd = AT(base + s.trimEnd().length); // [EN] rysunek obejmuje całość (z „w x=a”, „′”, „po x”) jednym data-at
-                if (b0 > s0) {
+                if (b0 > s0 && !c.varTok) { // [EN] d/d□ □: nagłówek z okienkiem to nie klocek (jak lim z □ w nagłówku)
                     units.push([s0, b0]);
                     pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, unit: true, anchorAt: [s0, dEnd], anchorSide: 0, anchorAtom: true });
-                }
+                } else if (b0 > s0) pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, anchorAt: [s0, dEnd], anchorSide: 0 });
                 if (c.varTok) { // [EN] d/d□ □ — okienko zmiennej różniczkowania (przed ciałem)
                     const vR = mapR([base + c.varAt, base + c.varAt + c.varTok.length]);
                     if (vR) pushStop({ pos: vR[0], end: vR[1], scopeId: addScope('var', vR[0], vR[1], vR[0], vR[1], scopeId, false), exit: false, slot: true, anchorAt: vR });

@@ -75,5 +75,23 @@ for (const raw of corpus) {
 }
 ok('korpus nie jest pusty (szablony klawiatury się wczytały)', tpls.size > 50 && checked > 100, { tpls: tpls.size, checked });
 
-console.log((fail ? '❌ formula-anchors: ' + fail + ' błędów, ' : '✅ formula-anchors: ') + pass + ' ok (zapisów z modelem i rysunkiem: ' + checked + ')');
+// ── regresje z przeglądu etapu kotwic (2026-12-15) ──
+const L = require(path.join(root, 'js', 'math-limits.js'));
+for (const raw of [' lim sin(x)/x przy x→0', 'lim x→0 sin(x)/x krok po kroku', '  lim x→0 sin(x)/x']) {
+    const l = L.detect(raw), i = L.bodyIndex(raw, l);
+    ok('bodyIndex znajduje ciało: ' + JSON.stringify(raw), !!l && i >= 0 && raw.slice(i, i + l.src.length).toLowerCase() === l.src, i);
+}
+{
+    const toks = ['987654300', '987654301', '987654302'];
+    ok('detectAt: „Oblicz” z wielkiej litery i zmienna jako okienko', !!L.detectAt('Oblicz lim 987654300→987654301 987654302', toks));
+    ok('detectAt: „Lim” z wielkiej litery i zmienna jako okienko', !!L.detectAt('Lim 987654300→987654301 987654302', toks));
+}
+{
+    const u = (FM.build('d/d□ □') || { units: [] }).units;
+    ok('d/d□ □: klocek nagłówka nie obejmuje okienka zmiennej (kursor przy □ nie przeskakuje na tekst)', !u.some((r) => r[0] < 3 && r[1] > 3), u);
+}
+ok('x^2 dx: „dx” to nie słowo polecenia', !/\\text\{dx\}/.test(X.exprToLatex('x^2 dx', -1, { at: true }) || ''), X.exprToLatex('x^2 dx', -1, { at: true }));
+ok('□ dla x=□ po 2 dalej się rysuje („po” to słowo polecenia)', !!X.exprToLatex('□ dla x=□ po 2', -1, { at: true }));
+
+console.log('formula-anchors: ' + pass + ' ok, ' + fail + ' błędów (zapisów z modelem i rysunkiem: ' + checked + ')');
 process.exit(fail ? 1 : 0);

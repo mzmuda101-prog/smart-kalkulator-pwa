@@ -772,7 +772,7 @@
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
         if (before.endsWith('_') && !after.startsWith('(')) return true;
-        if (/(?:lim\s+[a-z]\s*→\S*|d\/d[a-z]|d\^2\/dx\^2|pochodna\s+rzędu(?:\s+\S+\s+z)?|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
+        if (/(?:lim\s+(?:[a-z]|□)\s*→\S*|d\/d(?:[a-z]|□)|d\^\d\/d[a-z]\^\d|pochodna\s+rzędu(?:\s+\S+\s+z)?|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
         if (/\.\.[^)]+\)\s+$/.test(before)) return true; // Σ(k=1..n) |
         if (/[a-z]=\s*$/i.test(before) && after.startsWith('..')) return true; // Σ(k=|..5)
         if (/\.\.$/.test(before) && after.startsWith(')')) return true; // Σ(k=1..|)

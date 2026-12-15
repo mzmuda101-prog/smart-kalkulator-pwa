@@ -903,5 +903,11 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     }
 }
 
+// [EN] przegląd etapu kotwic: ⌫ w ciele wariantu z okienkiem zmiennej zostawia okienko ciała, jak przy wariantach z x
+for (const [src, want] of [['d/d□ (□)/(□)', 'd/d□ □'], ['lim □→□ (□)/(□)', 'lim □→□ □'], ['lim □→□ √(□)', 'lim □→□ □'], ['d/dx (□)/(□)', 'd/dx □']]) {
+    const i = src.lastIndexOf('□'), r = K.smartBackspace(src, i, i + 1);
+    ok('⌫ w ciele ' + src + ' → ' + want, r.value === want, r);
+}
+
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

@@ -1051,7 +1051,7 @@
     // [EN] detect dla pola z okienkami □ (tokeny): „d/d□ □” — zmienna różniczkowania też może być okienkiem. Token na czas
     //      rozpoznania zastępuje „x” + spacje (ta sama długość = te same pozycje); varTok mówi rysunkowi i modelowi, gdzie stoi.
     function detectAt(s, tokens) {
-        var vm = /^(\s*d\/d)(\S+?)(?=\s|\()/.exec(s), varTok = null, sd = s;
+        var vm = /^(\s*d\/d)(\S+?)(?=\s|\()/i.exec(s), varTok = null, sd = s;
         if (vm && tokens && tokens.indexOf(vm[2]) >= 0) {
             varTok = vm[2];
             sd = s.slice(0, vm[1].length) + 'x' + new Array(varTok.length).join(' ') + s.slice(vm[1].length + varTok.length);

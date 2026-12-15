@@ -29,7 +29,10 @@
         if (FK) Object.keys(FK.PAGES).forEach((id) => FK.PAGES[id].forEach((/** @type {any} */ k) => [k].concat(k.alts || []).forEach((/** @type {any} */ v) => {
             (String(v.tpl || '').match(/[a-ząćęłńóśźż]+/gi) || []).forEach((w) => set.add(w.toLowerCase()));
         })));
-        ['czynniki', 'rozwiń', 'oct', 'rzymskie', 'arabskie', 'gdy', 'przy', 'przez', 'punkcie', 'funkcji', 'wykresu', 'we', 'ze'].forEach((w) => set.add(w));
+        // [EN] „po”, „druga” były w szablonach „pochodna □ po □” / „pochodna druga □” — klawisze wstawiają dziś d/d□ □ i d^2/dx^2 □,
+        //      a ludzie dalej tak piszą; „dx” z szablonu d/dx □ to różniczka, nie słowo
+        ['czynniki', 'rozwiń', 'oct', 'rzymskie', 'arabskie', 'gdy', 'przy', 'przez', 'punkcie', 'funkcji', 'wykresu', 'we', 'ze', 'po', 'druga'].forEach((w) => set.add(w));
+        set.delete('dx');
         FN_ALT.split('|').concat(['lim', 'sum', 'avg', 'min', 'max', 'round', 'floor', 'ceil', 'mediana', 'odchylenie', 'wariancja', 'nwd', 'nww', 'sqrt', 'abs'])
             .forEach((f) => set.delete(f.toLowerCase()));
         set.forEach((w) => { if (w.length === 1 && w !== 'w' && w !== 'i') set.delete(w); }); // x, n, e, k… to zmienne; „w”, „i” to spójniki

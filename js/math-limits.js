@@ -260,17 +260,19 @@
     //      nie pierwsze „n”. -1 = nie da się ustalić pewnie (wtedy bez kotwic, zamiast złych).
     function bodyIndex(raw, l) {
         if (!l || !l.src) return -1;
-        var r = String(raw).replace(/\s+$/, ''), n = l.src.length;
+        // [EN] bez spacji na końcu i bez dopisku „krok po kroku” (normalize go zdejmuje, więc ciało kończy się przed nim)
+        var r = String(raw).replace(/\s+$/, '').replace(/\s+(?:krok po kroku|step by step)$/i, ''), n = l.src.length;
         var same = function (i) { return i >= 0 && normalize(r.slice(i, i + n)).trim() === l.src; };
         if (HEAD_RE.test(normalize(r))) return same(r.length - n) ? r.length - n : -1; // [EN] lim v→a CIAŁO
-        var pre = /^\s*(?:oblicz\s+)?(?:lim|limit|granica|granice|granicy)(?:\s+(?:ciagu|funkcji|of))?\s+/.exec(K.fold(r)); // [EN] lim CIAŁO przy v→a
-        return pre && same(pre[0].length) ? pre[0].length : -1;
+        var lead = r.length - r.trimStart().length; // [EN] fold obcina spacje z przodu — pozycję liczymy w r, więc je doliczamy
+        var pre = /^(?:oblicz\s+)?(?:lim|limit|granica|granice|granicy)(?:\s+(?:ciagu|funkcji|of))?\s+/.exec(K.fold(r)); // [EN] lim CIAŁO przy v→a
+        return pre && same(lead + pre[0].length) ? lead + pre[0].length : -1;
     }
     // [EN] detect + pozycja ciała dla pola z okienkami □ (tokeny): „lim □→□ □” — zmienna też może być okienkiem (wariant
     //      klawisza, jak w Photomacie). Token zmiennej na czas rozpoznania zastępuje „x” + spacje (ta sama długość = te same
     //      pozycje); varTok mówi rysunkowi i modelowi, że w nagłówku stoi okienko zmiennej. Jedno źródło dla obu modułów.
     function detectAt(s, tokens) {
-        var vm = /^(\s*(?:oblicz\s+)?lim\s+)(\S+?)(?=\s*→)/.exec(s), varTok = null, sd = s;
+        var vm = /^(\s*(?:oblicz\s+)?lim\s+)(\S+?)(?=\s*→)/i.exec(s), varTok = null, sd = s;
         if (vm && tokens && tokens.indexOf(vm[2]) >= 0) {
             varTok = vm[2];
             sd = s.slice(0, vm[1].length) + 'x' + new Array(varTok.length).join(' ') + s.slice(vm[1].length + varTok.length);
