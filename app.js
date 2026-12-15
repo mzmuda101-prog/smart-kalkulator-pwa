@@ -4621,6 +4621,7 @@
         }
         // [EN] Wysokość wiersza — malowana w DOM (inline shrink), nie sztywno 2× base font
         function _calcResultStableRowPx() {
+            if (_drawH) return _drawH; // [EN] wynik-rysunek ma wysokość z własnego układu (_drawCalcResult)
             if (calcResult) {
                 var painted = _calcResultPaintedHeight();
                 if (painted > 0) return painted;
@@ -4996,7 +4997,7 @@
             var kids = row.children, nKids = +kids.length || 0; // [EN] indeks, nie nextElementSibling — skończona pętla także w atrapie DOM testów
             for (var ki = 0; ki < nKids; ki++) {
                 var c = kids[ki];
-                if (!c || c === calcResult || c.hidden || !c.offsetWidth) continue;
+                if (!c || c === calcResult || c === calcResultDraw || c.hidden || !c.offsetWidth) continue;
                 var pos = getComputedStyle(c).position;
                 if (pos === 'absolute' || pos === 'fixed') continue;
                 maxW -= c.offsetWidth + gap;
@@ -5772,12 +5773,105 @@
             var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', mant = rs.charAt(0) + (rs.slice(1).replace(/0+$/, '') ? ',' + rs.slice(1).replace(/0+$/, '') : '');
             return '≈ ' + (m[1] ? '−' : '') + mant + ' · 10' + String(e).replace(/\d/g, function (c) { return SUP.charAt(+c); });
         }
+        // ===== Wynik jak wzór (v1.09.50, Mateusz 2026-12-15) =====
+        // [EN] Wynik silnika matematycznego (kind 'steps') ze strukturą (ułamek, potęga, pierwiastek, funkcja, indeks) rysuje MathLive
+        //      tym samym LaTeX-em co Kroki (MATM0_TEX.stepToLatex). Liczby, kwoty, jednostki i daty zostają tekstem z animacją cyfr.
+        //      Zasada (Mateusz, po próbie z łamaniem): jeden wiersz, może zmaleć najwyżej o 20% (RESULT_SHRINK), dalej przewija się
+        //      w bok palcem i kółkiem z mgłą. Bez łamania. Wynik bierze wysokość, której wzór nie potrzebuje; gdy obu brakuje miejsca
+        //      (wysoki wzór, wysoki wynik), wynik dostaje do połowy panelu, a wzór dopasowuje się do reszty.
+        //      Szerokość rysunku rośnie liniowo z czcionką, więc mierzymy raz w rozmiarze bazowym, a skalę liczymy, nie zgadujemy.
+        var _calcResultMathText = null; // [EN] tekst ostatniego wyniku silnika matematycznego — tylko on może zostać rysunkiem
+        var calcResultDraw = document.getElementById('calcResultDraw');
+        var _drawKey = '', _drawH = 0, _drawMl = null, _drawMlLoading = false;
+        var _DRAW_STRUCT = /\\frac|\^|_|\\sqrt|\\left|\\operatorname|\\(?:sin|cos|ln|log|exp|arcsin|arccos|sinh|cosh|sec)(?![a-z])/;
+        var _DRAW_REL = /^(?:=|<|>|\\ne|\\le|\\ge|\\to|\\approx|\\in)/;
+        function _resultDrawTex(flat) {
+            var TEX = window.MATM0_TEX;
+            if (!TEX || !flat || flat !== _calcResultMathText) return null;
+            // [EN] liczba (też 2√2, √898) i ułamek liczbowy (−1/8 ma już piętrowy rysunek <number-flow>) zostają tekstem z animacją cyfr
+            if (/^[−-]?[\d\s\u00a0\u202f,]*√?[\d\s\u00a0\u202f,]+$/.test(flat) || (_NF_BRIDGE && _NF_BRIDGE.parseFraction && _NF_BRIDGE.parseFraction(flat))) return null;
+            var parts;
+            try { parts = TEX.stepToLatex(flat); } catch (e) { return null; }
+            if (!parts || !parts.length) return null;
+            for (var i = 0; i < parts.length; i++) if (parts[i].charAt(0) === '\n' || parts[i].indexOf('\\text') >= 0) return null; // [EN] zdanie ze wzorem w środku zostaje tekstem
+            var tex = parts.map(function (p, j) { return j && !_DRAW_REL.test(p) ? '\\ ' + p : p; }).join(''); // [EN] po przecinku odstęp (x₁ = 2, x₂ = 3)
+            return _DRAW_STRUCT.test(tex) ? tex : null;
+        }
+        function _clearResultDraw() {
+            if (!_drawKey && !_drawH) return;
+            _drawKey = ''; _drawH = 0;
+            var row = calcResult && calcResult.closest('.calc-result-row'), disp = row && row.closest('.calc-display');
+            if (row) row.classList.remove('has-draw');
+            if (disp) disp.classList.remove('has-draw');
+            if (calcResultDraw) { calcResultDraw.hidden = true; calcResultDraw.textContent = ''; }
+        }
+        // [EN] Wysokość dla wyniku: wnętrze panelu minus pozostałe wiersze siatki, odstępy i to, czego potrzebuje wzór w swojej skali,
+        //      (jak _fitCalcFormula: skala z szerokości, nie mniej niż 0,5). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
+        function _resultDrawAvailH(row, disp, basePx) {
+            if (_calcSentence()) return basePx * 4; // [EN] „Zdanie”: panel rośnie razem z wynikiem
+            var wrap = calcExpr && calcExpr.parentElement, cs = getComputedStyle(disp), gap = parseFloat(cs.rowGap) || 0;
+            var free = disp.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0), n = 0;
+            for (var i = 0; i < disp.children.length; i++) {
+                var c = disp.children[i];
+                if (c.hidden || !c.getClientRects().length || /^(absolute|fixed)$/.test(getComputedStyle(c).position)) continue;
+                n++;
+                if (c !== wrap && c !== row) free -= c.getBoundingClientRect().height;
+            }
+            var need = 44;
+            if (calcFormula && !calcFormula.hidden && calcFormula.firstElementChild) {
+                var ink = calcFormula.firstElementChild, w = ink.offsetWidth, fpx = parseFloat(getComputedStyle(ink).fontSize) || 20;
+                need = ink.offsetHeight * (w ? Math.max(Math.max(0.5, 10 / fpx), Math.min(1, Math.max(1, calcFormula.clientWidth - 16) / w)) : 1) + 6;
+            }
+            free -= Math.max(0, n - 1) * gap;
+            return Math.max(free / 2, free - need); // [EN] gdy obu brakuje miejsca, wynik bierze do połowy panelu, a wzór (wysoki: lim, ∫ z ułamkiem) oddaje resztę
+        }
+        // [EN] true = wynik narysowany — tekstowe dopasowanie nie rusza
+        function _drawCalcResult(row, flat) {
+            var tex = calcResultDraw && !calcResult.classList.contains('is-noparse') ? _resultDrawTex(flat) : null;
+            if (!tex) { _clearResultDraw(); return false; }
+            if (!_drawMl) {
+                if (!_drawMlLoading) { _drawMlLoading = true; _loadFormulaLib().then(function (ml) { _drawMl = ml; fitCalcDisplay(); }).catch(function () {}); }
+                return false; // [EN] pierwszy raz, zanim wczyta się MathLive: tekst
+            }
+            var disp = row.closest('.calc-display'), wasDrawn = !!_drawKey;
+            if (calcResult.textContent !== flat) calcResult.textContent = flat; // [EN] tekst dla kopiowania, testów i historii
+            _resetCalcResultFont(); _calcResultWrapLines = 1; _syncResultWhiteSpace();
+            calcResult.classList.remove('is-overflow');
+            row.classList.add('has-draw'); disp.classList.add('has-draw');
+            calcResultDraw.hidden = false;
+            var basePx = _calcResultBaseFontPx(), W = _calcResultMaxWidth(row), H = _resultDrawAvailH(row, disp, basePx);
+            var key = tex + '|' + W + '|' + Math.round(H) + '|' + basePx;
+            if (key === _drawKey) return true;
+            _drawKey = key;
+            var ink = calcResultDraw.firstElementChild;
+            if (!ink || ink._tex !== tex) {
+                ink = document.createElement('div');
+                ink.className = 'calc-result-draw-ink';
+                ink.innerHTML = _drawMl.convertLatexToMarkup(tex);
+                ink._tex = tex;
+                calcResultDraw.textContent = '';
+                calcResultDraw.appendChild(ink);
+            }
+            ink.style.fontSize = basePx + 'px'; // [EN] jeden pomiar w rozmiarze bazowym
+            var r = ink.getBoundingClientRect();
+            // [EN] szerokość: najwyżej −20%, dalej przewijanie w bok; pionu nie da się przewinąć, więc wysoki wynik (ułamek w ułamku)
+            //      maleje do dolnej granicy, żeby zmieścić się pod wzorem w jego własnej skali
+            var s = Math.min(1, Math.max(RESULT_SHRINK, W / Math.max(1, r.width)), Math.max(_calcResultFloorPx() / basePx, (H - 8) / Math.max(1, r.height)));
+            if (s < 1) ink.style.fontSize = (basePx * s) + 'px';
+            calcResultDraw.scrollLeft = 0;
+            _drawH = Math.ceil(r.height * s) + 8; // [EN] + padding-block .calc-result-draw
+            _syncResultRowStable(disp);
+            if (!wasDrawn && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
+                ink.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }); // [EN] tylko przejście tekst → rysunek; przy pisaniu bez mrugania
+            return true;
+        }
         function fitCalcResultSize() {
             if (!calcResult) return;
             if (calcResult.scrollLeft) calcResult.scrollLeft = 0; // [EN] nowy wynik od początku (przewijanie w bok to tylko zapas)
             calcResult.classList.remove('small', 'xsmall', 'xxsmall');
             var row = calcResult.closest('.calc-result-row');
             if (!row) return;
+            if (_drawCalcResult(row, String(_calcResultTargetDisplay ?? '').trim())) return;
             var flatSrcEarly = _calcResultTargetDisplay ?? _calcResultFullText();
             var fitKeyEarly = String(flatSrcEarly) + '|' + (_calcResultWrapLines || 1);
             if (_resultAnimActive() && fitKeyEarly === _calcFitTargetKey) return; // [EN] fitCalcLayout rAF — nie resetuj wrap/nowrap
@@ -6166,6 +6260,7 @@
             if (wasLoading) _wasCalcLoading = true;
             if (dispEl) dispEl.classList.toggle('is-stale', stale);
             _calcResultTargetDisplay = display;
+            if (hasResult) _calcResultMathText = res.kind === 'steps' ? String(display).trim() : null; // [EN] przy przygaszonym starym wyniku zostaje poprzedni
             var fxMeta = _fxMetaForResult(res, calcExpr.value);
             _lastCopyFormats = buildCopyFormats(res, calcExpr.value);
             // K26 — „Kopiuj” przy „—” nie ma czego kopiować; przycisk znika (miejsce zostaje).
@@ -7043,7 +7138,7 @@
                     _fxObs = new ResizeObserver(_fitCalcFormula);
                     _fxObs.observe(calcFormula); _fxObs.observe(calcFormula.firstElementChild);
                     // [EN] przeszkody wysokiego wzoru (_fxObstacleScale): wynik i chipy zmieniają miejsce później niż rysunek
-                    ['calcResult', 'calcLiveHint'].forEach(function (id) { var el = document.getElementById(id); if (el) _fxObs.observe(el); });
+                    ['calcResult', 'calcResultDraw', 'calcLiveHint'].forEach(function (id) { var el = document.getElementById(id); if (el) _fxObs.observe(el); });
                 }
                 _syncCalcDrawn();
                 _placeInlineHint(); // [EN] podpowiedź liczona przed narysowaniem stała na rysunku (wyścig przy pierwszym wczytaniu)

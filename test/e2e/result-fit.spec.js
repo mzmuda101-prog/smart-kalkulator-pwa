@@ -250,13 +250,13 @@ test('wynik tekstowy nie przełącza 1↔2 linii w kółko, „\\n” tylko w tr
 });
 
 // Mateusz 2026-12-15: wynik może zmaleć o 20% (RESULT_SHRINK), a gdy nawet wtedy jest za szeroki — nie ucina się:
-// przewija w bok (palec, kółko myszy) z mgłą po stronie, w którą jest dalej.
+// przewija w bok (palec, kółko myszy) z mgłą po stronie, w którą jest dalej. Od v1.09.50 pochodna jest rysunkiem (#calcResultDraw).
 test('za szeroki wynik: mgła i przewijanie w bok zamiast ucięcia', async ({ page }, testInfo) => {
   test.skip(/desktop/.test(testInfo.project.name), 'na szerokim ekranie ten wynik się mieści');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await setExpr(page, 'pochodna (sqrt(x)*ln(x))/(e^(x)+arctg(x))');
-  const r = page.locator('#calcResult');
-  await expect(r).toHaveClass(/is-overflow/);
+  const r = page.locator('#calcResultDraw');
+  await expect(r).toBeVisible();
   await expect(r).toHaveClass(/h-fade/);
   await expect(r).toHaveClass(/can-scroll-end/);
   const box = await r.boundingBox();
@@ -265,6 +265,6 @@ test('za szeroki wynik: mgła i przewijanie w bok zamiast ucięcia', async ({ pa
   await expect.poll(() => r.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await expect(r).toHaveClass(/can-scroll-start/);
   await setExpr(page, '2+2');
-  await expect(r).not.toHaveClass(/is-overflow/);
-  expect(await r.evaluate((el) => el.scrollLeft)).toBe(0);
+  await expect(r).toBeHidden();
+  await expect(page.locator('#calcResult')).not.toHaveClass(/is-overflow/);
 });

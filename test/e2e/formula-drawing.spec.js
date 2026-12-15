@@ -221,10 +221,11 @@ test('pasek Kroki: pełna szerokość ekranika na telefonie, w środku ekranika,
   if (await page.evaluate(() => innerWidth >= 600)) test.skip(); // szerokie ekrany: rozpisanie/kroki w panelu
   await type(page, 'lim n→∞ ((5n+7)/(5n-8))^n');
   await expect(page.locator('#calcExplainTip')).toBeVisible();
-  const [tip, disp, res] = await Promise.all([boxOf(page, '#calcExplainTip'), boxOf(page, '.card .calc-display'), boxOf(page, '#calcResult')]);
+  const [tip, disp, res, draw] = await Promise.all([boxOf(page, '#calcExplainTip'), boxOf(page, '.card .calc-display'), boxOf(page, '#calcResult'), boxOf(page, '#calcResultDraw')]);
   expect(tip.w).toBeGreaterThanOrEqual(disp.w - 32);
   expect(tip.b).toBeLessThanOrEqual(disp.b);
   expect(cross(tip, res)).toBeFalsy();
+  expect(cross(tip, draw)).toBeFalsy(); // [PL] od v1.09.50 wynik ze strukturą jest rysunkiem
 });
 
 for (const vp of [{ width: 393, height: 852 }, { width: 375, height: 667 }]) {

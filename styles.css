@@ -5456,6 +5456,7 @@
                 grid-template-rows: auto minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
             }
             #panel-calculator .calc-display.calc-result-wrap,
+            #panel-calculator .calc-display.has-draw,
             #panel-calculator .calc-display.fx-rows { /* [EN] klamra: wolne miejsce bierze wzór, nie pas wokół wyniku */
                 grid-template-rows: minmax(0, 1fr) minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
             }
@@ -7987,3 +7988,12 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     .calc-display.fx-rows.is-drawn .calc-result-row { pointer-events: none; }
     .calc-display.fx-rows.is-drawn .calc-result-row > * { pointer-events: auto; }
 }
+
+/* Wynik jak wzór (v1.09.50): wynik silnika matematycznego rysuje MathLive (_drawCalcResult); tekst #calcResult zostaje niewidoczny
+   pod spodem dla kopiowania i historii (czytnik ekranu ma #calcResultSr). Za szeroki przy dolnej granicy: przewijanie w bok,
+   mgłę i kółko myszy dokłada js/scroll-fade.js; overscroll-behavior nie oddaje gestu stronie. */
+.calc-result-draw { position: relative; font-weight: 400; padding-block: 4px; /* [EN] kreski i indeksy MathLive wystają ~3 px poza pudełko — bez tego pasek „przewija się w pionie” i kółko go pomija */ flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; color: var(--text); line-height: 1; }
+.calc-result-draw::-webkit-scrollbar { display: none; }
+.calc-result-draw-ink { inline-size: max-content; white-space: nowrap; }
+.calc-result-draw[hidden] { display: none; }
+.calc-result-row.has-draw > .calc-result { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; pointer-events: none; } /* [EN] jak sr-only: bez pudełka, które nachodzi na sąsiadów */
