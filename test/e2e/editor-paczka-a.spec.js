@@ -155,7 +155,7 @@ test('mobile Wzory: znaczki ↓/↑ w rogu ←/→ oraz przytrzymanie przechodzi
   await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  const downOpt = await page.locator('.calc-alt-opt', { hasText: '↓' }).boundingBox();
+  const downOpt = await page.locator('.calc-alt-opt[aria-label^="Kursor piętro niżej"]') /* [EN] ↓ to ikona jak ← na klawiszu */.boundingBox();
   await page.mouse.move(downOpt.x + downOpt.width / 2, downOpt.y + downOpt.height / 2, { steps: 3 });
   await page.mouse.up();
   await expect.poll(() => expr.evaluate((e) => e.selectionStart)).toBeGreaterThanOrEqual(5);
@@ -165,7 +165,7 @@ test('mobile Wzory: znaczki ↓/↑ w rogu ←/→ oraz przytrzymanie przechodzi
   await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  const upOpt = await page.locator('.calc-alt-opt', { hasText: '↑' }).boundingBox();
+  const upOpt = await page.locator('.calc-alt-opt[aria-label^="Kursor piętro wyżej"]').boundingBox();
   await page.mouse.move(upOpt.x + upOpt.width / 2, upOpt.y + upOpt.height / 2, { steps: 3 });
   await page.mouse.up();
   await expect.poll(() => expr.evaluate((e) => e.selectionStart)).toBeLessThanOrEqual(2);
