@@ -5,7 +5,8 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { isWasmReady, releaseWasm, blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, cutLabel, stripLeftLabel, stripLeadingNumLabel, inkBox } = require(path.join(root, 'js', 'formula-image.js'));
+const F = require(path.join(root, 'js', 'formula-image.js'));
+const { isWasmReady, releaseWasm, blurScore, BLUR_MIN, inkBlur, weakSuspect, WEAK_BLUR, WEAK_HARD, whitenBackground, cleanPaper, deskew, trimEdgeBlobs, keepCentralLine, lineCandidates, toTensor, decodeTokens, findFormulaAt, edgeCut, findAllFormulas, detectFormulaAt, detectAllFormulas, cutLabel, stripLeftLabel, stripLeadingNumLabel, inkBox } = F;
 const vocab = require(path.join(root, 'models', 'formulanet-s', 'vocab.json'));
 
 let pass = 0, fail = 0;
@@ -599,6 +600,49 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     releaseWasm();
     const afterRel = inkBox(sliver);
     ok('releaseWasm: ponowne wywołanie WASM działa poprawnie', !!afterRel && afterRel.y === 1 && afterRel.h === 79, afterRel);
+
+    // Złączone eksporty detectFormulaAt / detectAllFormulas: 100% zgodność ze ścieżką 3-krokową + obsługa podmiany w testach
+    const scene = (() => {
+        const w = 360, h = 240, data = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            const sh = 148 + (x / w) * 60 + (y / h) * 20;
+            let r = sh + 6, g = sh + 2, b = sh - 8;
+            if (x % 24 === 0 || y % 24 === 0) { r = 168; g = 198; b = 235; }
+            data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+        }
+        const im = { data, width: w, height: h };
+        rect(im, 40, 40, 120, 18, 18);
+        rect(im, 210, 44, 110, 16, 20);
+        rect(im, 50, 140, 220, 26, 15);
+        for (let y = 12; y < h - 2; y += 31) for (let x = 12; x < w - 2; x += 31) rect(im, x, y, 2, 2, 195);
+        return im;
+    })();
+    const snap = new Uint8ClampedArray(scene.data);
+    const stepClean = cleanPaper(whitenBackground(scene));
+    for (const [tx, ty] of [[100, 48], [260, 50], [160, 150], [340, 220]]) {
+        const expected = findFormulaAt(stepClean, tx, ty);
+        const fused = detectFormulaAt(scene, tx, ty);
+        ok(`detectFormulaAt(${tx},${ty}) === 3-krokowy`, JSON.stringify(fused) === JSON.stringify(expected), [fused, expected]);
+    }
+    ok('detectFormulaAt nie mutuje obrazu wejściowego', scene.data.every((v, i) => v === snap[i]));
+    const expAll = findAllFormulas(stepClean);
+    const fusAll = detectAllFormulas(scene);
+    ok('detectAllFormulas === 3-krokowy', JSON.stringify(fusAll) === JSON.stringify(expAll) && fusAll.length === 3, [fusAll, expAll]);
+
+    // Ciemny motyw w złączonym potoku
+    const dkScene = blank(260, 120, 22);
+    rect(dkScene, 30, 35, 160, 24, 240);
+    const dkStep = findFormulaAt(cleanPaper(whitenBackground(dkScene)), 100, 45);
+    ok('detectFormulaAt (ciemny motyw) === 3-krokowy', JSON.stringify(detectFormulaAt(dkScene, 100, 45)) === JSON.stringify(dkStep));
+
+    // Bezpieczny fallback, gdy test podmienia findFormulaAt na API
+    const origFind = F.findFormulaAt;
+    let patchedHit = false;
+    F.findFormulaAt = () => { patchedHit = true; return { x: 1, y: 2, w: 3, h: 4 }; };
+    const patchedRes = F.detectFormulaAt(scene, 100, 48);
+    F.findFormulaAt = origFind;
+    ok('detectFormulaAt respektuje monkey-patch findFormulaAt', patchedHit && patchedRes && patchedRes.w === 3, patchedRes);
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);

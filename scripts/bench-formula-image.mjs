@@ -102,10 +102,16 @@ async function main() {
     bench('toTensor + sharpen (800x260 -> 384x384)', () => F.toTensor(cleanCrop, { size: 384, sharpen: 0.6, sigma: 1.5 }), 15);
 
     console.log('');
-    bench('FULL PIPELINE: tap on 1200x900 photo', () => {
+    bench('FULL PIPELINE: tap 3-step (1200x900)', () => {
         const c = F.cleanPaper(F.whitenBackground(photo));
         return F.findFormulaAt(c, 300, 300);
     }, 10);
+    bench('FULL PIPELINE: detectFormulaAt (fused)', () => F.detectFormulaAt(photo, 300, 300), 10);
+    bench('FULL PIPELINE: all 3-step (1200x900)', () => {
+        const c = F.cleanPaper(F.whitenBackground(photo));
+        return F.findAllFormulas(c);
+    }, 10);
+    bench('FULL PIPELINE: detectAllFormulas (fused)', () => F.detectAllFormulas(photo), 10);
     bench('FULL PIPELINE: OCR preprocess 800x260', () => {
         const cleaned = F.cleanPaper(F.whitenBackground(crop));
         const flat = F.deskew(cleaned);

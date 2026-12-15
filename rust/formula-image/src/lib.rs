@@ -8,7 +8,6 @@
 //   3. Cienka warstwa ABI dla WebAssembly (`mod wasm_abi`) na samym dole — jedyne miejsce,
 //      które wymienia wskaźniki z JavaScriptem.
 
-use std::borrow::Cow;
 use std::f64::consts::PI;
 
 /// Prostokąt w pikselach obrazu (odpowiednik `{ x, y, w, h }` w JS).
@@ -113,17 +112,19 @@ fn stretched_threshold_x1000(data: &[u8], limit: f64) -> u32 {
 // 2. Czysta logika przetwarzania obrazu (zero `unsafe`)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Wyrównuje tło do białego (kafelki 90. centyla + interpolacja dwuliniowa + łagodne rozciągnięcie).
-/// Zwraca nowy bufor RGBA o tym samym rozmiarze.
-pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+/// Rdzeń `whiten_background`: wykonuje kroki 1–4 w miejscu na `buf` i zwraca opcjonalną tablicę LUT
+/// rozciągnięcia kontrastu (krok 5), którą złączony potok może wpleść w przebieg `clean_paper`.
+fn whiten_background_core(buf: &mut [u8], w: usize, h: usize) -> Option<[u8; 256]> {
     let n = w * h;
     if n == 0 {
-        return Vec::new();
+        return None;
     }
+    let d_len = n * 4;
+    let d = &mut buf[..d_len];
 
     // 1) Histogram jasności — detekcja ciemnego motywu (zrzut ekranu z białym pismem).
     let mut lh = [0_u32; 256];
-    for px in src.chunks_exact(4) {
+    for px in d.chunks_exact(4) {
         lh[luma_round_u8(px[0], px[1], px[2])] += 1;
     }
     let nf = n as f64;
@@ -142,20 +143,14 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
     let p1 = q(0.01);
     let p99 = q(0.99);
 
-    // `Cow<[u8]>` (Copy-on-Write): dla zwykłej jasnej kartki pożyczamy `src` BEZ kopiowania 4 MB!
-    // Alokacja powstaje dopiero, gdy wykryjemy ciemny motyw i trzeba zrobić negatyw.
-    let work: Cow<[u8]> = if med < 110 && p75 < 130 && (p99 - med) > (med - p1) {
-        let mut inv = src.to_vec();
-        for px in inv.chunks_exact_mut(4) {
+    // Dla ciemnego motywu robimy negatyw w miejscu — bez kopiowania 4 MB!
+    if med < 110 && p75 < 130 && (p99 - med) > (med - p1) {
+        for px in d.chunks_exact_mut(4) {
             px[0] = 255 - px[0];
             px[1] = 255 - px[1];
             px[2] = 255 - px[2];
         }
-        Cow::Owned(inv)
-    } else {
-        Cow::Borrowed(src)
-    };
-    let d: &[u8] = &work;
+    }
 
     // 2) Kafelki 90. centyla dla każdego z 3 kanałów RGB (jedno przejście po pikselach).
     let b_size = ((w.min(h) as f64 / 3.0) + 0.5).floor().max(8.0) as usize;
@@ -291,7 +286,6 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
     }
 
     let (bg0, bg1, bg2) = (&bg[0], &bg[1], &bg[2]);
-    let mut out = vec![0_u8; n * 4];
     let mut final_hist = [0_u32; 256];
 
     for y in 0..h {
@@ -304,8 +298,7 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
         let row1 = y1 * bw;
 
         let row_off = y * w * 4;
-        let src_row = &d[row_off..row_off + w * 4];
-        let out_row = &mut out[row_off..row_off + w * 4];
+        let row_slice = &mut d[row_off..row_off + w * 4];
 
         for &(xs, xe, x0, x1, ax0, ax_step) in &x_runs {
             let r_l = bg0[row0 + x0] * one_my + bg0[row1 + x0] * ay;
@@ -326,8 +319,7 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
             let step_g = ax_step * dg;
             let step_b = ax_step * db;
 
-            let s_slice = &src_row[xs * 4..xe * 4];
-            let o_slice = &mut out_row[xs * 4..xe * 4];
+            let p_slice = &mut row_slice[xs * 4..xe * 4];
 
             if step_r == 0.0 && step_g == 0.0 && step_b == 0.0 {
                 // Stałe tło na całym odcinku (brzegi obrazu lub jednolita kartka):
@@ -340,29 +332,27 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
                     use core::arch::wasm32::*;
                     let v_255 = f32x4_splat(255.0);
                     let v_scale = f32x4(sr, sg, sb, 0.0);
-                    for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
-                        // spx >= 0 i v_scale > 0, więc iloczyn >= 0 — wystarczy górne przycięcie do 255.
-                        let v_px = f32x4(spx[0] as f32, spx[1] as f32, spx[2] as f32, 0.0);
+                    for px in p_slice.chunks_exact_mut(4) {
+                        // px >= 0 i v_scale > 0, więc iloczyn >= 0 — wystarczy górne przycięcie do 255.
+                        let v_px = f32x4(px[0] as f32, px[1] as f32, px[2] as f32, 0.0);
                         let v_i32 = i32x4_trunc_sat_f32x4(f32x4_nearest(f32x4_pmin(f32x4_mul(v_px, v_scale), v_255)));
                         let nr = i32x4_extract_lane::<0>(v_i32) as u8;
                         let ng = i32x4_extract_lane::<1>(v_i32) as u8;
                         let nb = i32x4_extract_lane::<2>(v_i32) as u8;
-                        dst[0] = nr;
-                        dst[1] = ng;
-                        dst[2] = nb;
-                        dst[3] = spx[3];
+                        px[0] = nr;
+                        px[1] = ng;
+                        px[2] = nb;
                         final_hist[luma_round_u8(nr, ng, nb)] += 1;
                     }
                 }
                 #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-                for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
-                    let nr = clamp_u8_f32((spx[0] as f32) * sr);
-                    let ng = clamp_u8_f32((spx[1] as f32) * sg);
-                    let nb = clamp_u8_f32((spx[2] as f32) * sb);
-                    dst[0] = nr;
-                    dst[1] = ng;
-                    dst[2] = nb;
-                    dst[3] = spx[3];
+                for px in p_slice.chunks_exact_mut(4) {
+                    let nr = clamp_u8_f32((px[0] as f32) * sr);
+                    let ng = clamp_u8_f32((px[1] as f32) * sg);
+                    let nb = clamp_u8_f32((px[2] as f32) * sb);
+                    px[0] = nr;
+                    px[1] = ng;
+                    px[2] = nb;
                     final_hist[luma_round_u8(nr, ng, nb)] += 1;
                 }
             } else {
@@ -372,18 +362,17 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
                     let v_255 = f32x4_splat(255.0);
                     let mut v_bg = f32x4(br_init, bg_init, bb_init, 255.0);
                     let v_step = f32x4(step_r, step_g, step_b, 0.0);
-                    for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
-                        // spx >= 0 i v_bg >= 32, więc iloraz >= 0 — wystarczy górne przycięcie do 255.
-                        let v_px = f32x4(spx[0] as f32, spx[1] as f32, spx[2] as f32, 0.0);
+                    for px in p_slice.chunks_exact_mut(4) {
+                        // px >= 0 i v_bg >= 32, więc iloraz >= 0 — wystarczy górne przycięcie do 255.
+                        let v_px = f32x4(px[0] as f32, px[1] as f32, px[2] as f32, 0.0);
                         let v_div = f32x4_div(f32x4_mul(v_px, v_255), v_bg);
                         let v_i32 = i32x4_trunc_sat_f32x4(f32x4_nearest(f32x4_pmin(v_div, v_255)));
                         let nr = i32x4_extract_lane::<0>(v_i32) as u8;
                         let ng = i32x4_extract_lane::<1>(v_i32) as u8;
                         let nb = i32x4_extract_lane::<2>(v_i32) as u8;
-                        dst[0] = nr;
-                        dst[1] = ng;
-                        dst[2] = nb;
-                        dst[3] = spx[3];
+                        px[0] = nr;
+                        px[1] = ng;
+                        px[2] = nb;
                         final_hist[luma_round_u8(nr, ng, nb)] += 1;
                         v_bg = f32x4_add(v_bg, v_step);
                     }
@@ -391,14 +380,13 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
                 #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
                 {
                     let (mut br, mut bg_v, mut bb) = (br_init, bg_init, bb_init);
-                    for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
-                        let nr = clamp_u8_f32((spx[0] as f32) * 255.0_f32 / br);
-                        let ng = clamp_u8_f32((spx[1] as f32) * 255.0_f32 / bg_v);
-                        let nb = clamp_u8_f32((spx[2] as f32) * 255.0_f32 / bb);
-                        dst[0] = nr;
-                        dst[1] = ng;
-                        dst[2] = nb;
-                        dst[3] = spx[3];
+                    for px in p_slice.chunks_exact_mut(4) {
+                        let nr = clamp_u8_f32((px[0] as f32) * 255.0_f32 / br);
+                        let ng = clamp_u8_f32((px[1] as f32) * 255.0_f32 / bg_v);
+                        let nb = clamp_u8_f32((px[2] as f32) * 255.0_f32 / bb);
+                        px[0] = nr;
+                        px[1] = ng;
+                        px[2] = nb;
                         final_hist[luma_round_u8(nr, ng, nb)] += 1;
                         br += step_r;
                         bg_v += step_g;
@@ -429,13 +417,37 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
         for v in 0..256 {
             lut[v] = clamp_u8(((v as f64) - (lo as f64)) * 255.0 / span);
         }
-        for px in out.chunks_exact_mut(4) {
+        Some(lut)
+    } else {
+        None
+    }
+}
+
+/// Wyrównuje tło do białego (kafelki 90. centyla + interpolacja dwuliniowa + łagodne rozciągnięcie)
+/// bezpośrednio w buforze `buf` (zero alokacji RGBA — używane w złączonym potoku WASM).
+pub fn whiten_background_in_place(buf: &mut [u8], w: usize, h: usize) {
+    let n = w * h;
+    if n == 0 {
+        return;
+    }
+    if let Some(lut) = whiten_background_core(buf, w, h) {
+        for px in buf[..n * 4].chunks_exact_mut(4) {
             px[0] = lut[px[0] as usize];
             px[1] = lut[px[1] as usize];
             px[2] = lut[px[2] as usize];
         }
     }
+}
 
+/// Wyrównuje tło do białego (kafelki 90. centyla + interpolacja dwuliniowa + łagodne rozciągnięcie).
+/// Zwraca nowy bufor RGBA o tym samym rozmiarze.
+pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let n = w * h;
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut out = src[..n * 4].to_vec();
+    whiten_background_in_place(&mut out, w, h);
     out
 }
 
@@ -449,14 +461,192 @@ fn is_blue_grid(r: u8, g: u8, b: u8, v: usize) -> bool {
     (bi - (r as i32)) >= 22 && (bi - (g as i32)) >= 12
 }
 
-/// Usuwa niebieską kratkę i blade izolowane kropki zeszytu.
-/// Zwraca `None`, gdy obraz jest czysty (wtedy JS oddaje oryginalny obiekt bez kopiowania).
-pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
+fn apply_pale_dots(
+    out: &mut [u8],
+    luma: &[u8],
+    row_has_dark: &[bool],
+    row_has_pale: &[bool],
+    dark_any: bool,
+    w: usize,
+    h: usize,
+    mut erased: Option<&mut Vec<usize>>,
+) {
     let n = w * h;
-    if n == 0 {
-        return None;
+    const R: usize = 2;
+    const D: usize = 4;
+    let mut near_x = vec![0_u8; n];
+    if dark_any {
+        for y in 0..h {
+            if !row_has_dark[y] {
+                continue;
+            }
+            let row = y * w;
+            let l_row = &luma[row..row + w];
+            let nx_row = &mut near_x[row..row + w];
+            let mut run: i32 = 0;
+            for x in 0..w.min(R) {
+                if l_row[x] < 175 { run += 1; }
+            }
+            let mid_start = (R + 1).min(w);
+            let mid_end = w.saturating_sub(R);
+            for x in 0..mid_start {
+                if x + R < w && l_row[x + R] < 175 { run += 1; }
+                if run > 0 { nx_row[x] = 1; }
+            }
+            if mid_start < mid_end {
+                for x in mid_start..mid_end {
+                    run += (l_row[x + R] < 175) as i32 - (l_row[x - R - 1] < 175) as i32;
+                    if run > 0 { nx_row[x] = 1; }
+                }
+            }
+            for x in mid_end.max(mid_start)..w {
+                if x + R < w && l_row[x + R] < 175 { run += 1; }
+                if x >= R + 1 && l_row[x - R - 1] < 175 { run -= 1; }
+                if run > 0 { nx_row[x] = 1; }
+            }
+        }
     }
 
+    // Przebieg wiersz-po-wierszu (sekwencyjny w pamięci — przyjazny cache L1).
+    let mut col_run = vec![0_i32; w];
+    if dark_any {
+        for y in 0..h.min(R) {
+            if !row_has_dark[y] {
+                continue;
+            }
+            let nx_row = &near_x[y * w..(y + 1) * w];
+            for (cr, &v) in col_run.iter_mut().zip(nx_row.iter()) {
+                *cr += v as i32;
+            }
+        }
+    }
+
+    for y in 0..h {
+        if dark_any {
+            if y + R < h && row_has_dark[y + R] {
+                let add_row = &near_x[(y + R) * w..(y + R + 1) * w];
+                for (cr, &v) in col_run.iter_mut().zip(add_row.iter()) {
+                    *cr += v as i32;
+                }
+            }
+            if y >= R + 1 && row_has_dark[y - R - 1] {
+                let sub_row = &near_x[(y - R - 1) * w..(y - R) * w];
+                for (cr, &v) in col_run.iter_mut().zip(sub_row.iter()) {
+                    *cr -= v as i32;
+                }
+            }
+        }
+
+        if !row_has_pale[y] {
+            continue;
+        }
+
+        let row = y * w;
+        let l_row = &luma[row..row + w];
+        let has_up = y >= D;
+        let has_dn = y + D < h;
+        let up_row = if has_up { &luma[(y - D) * w..(y - D + 1) * w] } else { l_row };
+        let dn_row = if has_dn { &luma[(y + D) * w..(y + D + 1) * w] } else { l_row };
+        let out_row = &mut out[row * 4..(row + w) * 4];
+
+        let mut x = 0;
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if has_up && has_dn && w >= 2 * D + 16 {
+            use core::arch::wasm32::*;
+            for xx in 0..D {
+                if col_run[xx] != 0 { continue; }
+                let v = l_row[xx];
+                if v >= 175 && v < 240 {
+                    let thr = (v as u16 + 16).max(240) as u8;
+                    let bright = (up_row[xx] >= thr) as u8
+                        + (dn_row[xx] >= thr) as u8
+                        + 1_u8
+                        + (l_row[xx + D] >= thr) as u8;
+                    if bright >= 3 {
+                        let o = xx * 4;
+                        out_row[o] = 255;
+                        out_row[o + 1] = 255;
+                        out_row[o + 2] = 255;
+                        if let Some(ref mut er) = erased {
+                            er.push(row + xx);
+                        }
+                    }
+                }
+            }
+            let v_175 = u8x16_splat(175);
+            let v_240 = u8x16_splat(240);
+            let v_16 = u8x16_splat(16);
+            let v_m3 = i8x16_splat(-3);
+            x = D;
+            let x_lim = w - D;
+            while x + 16 <= x_lim {
+                let cur = load_u8x16(&l_row[x..x + 16]);
+                let is_pale = v128_and(u8x16_ge(cur, v_175), u8x16_lt(cur, v_240));
+                if v128_any_true(is_pale) {
+                    let thr = u8x16_max(u8x16_add_sat(cur, v_16), v_240);
+                    let g_up = u8x16_ge(load_u8x16(&up_row[x..x + 16]), thr);
+                    let g_dn = u8x16_ge(load_u8x16(&dn_row[x..x + 16]), thr);
+                    let g_lf = u8x16_ge(load_u8x16(&l_row[x - D..x - D + 16]), thr);
+                    let g_rt = u8x16_ge(load_u8x16(&l_row[x + D..x + D + 16]), thr);
+                    // Każde `ge` daje 0xFF (-1) dla prawdy, więc suma <= -3 <=> bright >= 3.
+                    let b_neg = i8x16_add(i8x16_add(g_up, g_dn), i8x16_add(g_lf, g_rt));
+                    let hits = v128_and(is_pale, i8x16_le(b_neg, v_m3));
+                    let mut mask = u8x16_bitmask(hits) as u32;
+                    while mask != 0 {
+                        let b = mask.trailing_zeros() as usize;
+                        let xx = x + b;
+                        if col_run[xx] == 0 {
+                            let o = xx * 4;
+                            out_row[o] = 255;
+                            out_row[o + 1] = 255;
+                            out_row[o + 2] = 255;
+                            if let Some(ref mut er) = erased {
+                                er.push(row + xx);
+                            }
+                        }
+                        mask &= mask - 1;
+                    }
+                }
+                x += 16;
+            }
+        }
+        while x < w {
+            if col_run[x] == 0 {
+                let v = l_row[x];
+                if v >= 175 && v < 240 {
+                    let thr = (v as u16 + 16).max(240) as u8;
+                    let up = if has_up { up_row[x] } else { 255 };
+                    let dn = if has_dn { dn_row[x] } else { 255 };
+                    let lf = if x >= D { l_row[x - D] } else { 255 };
+                    let rt = if x + D < w { l_row[x + D] } else { 255 };
+                    let bright = (up >= thr) as u8
+                        + (dn >= thr) as u8
+                        + (lf >= thr) as u8
+                        + (rt >= thr) as u8;
+                    if bright >= 3 {
+                        let o = x * 4;
+                        out_row[o] = 255;
+                        out_row[o + 1] = 255;
+                        out_row[o + 2] = 255;
+                        if let Some(ref mut er) = erased {
+                            er.push(row + x);
+                        }
+                    }
+                }
+            }
+            x += 1;
+        }
+    }
+}
+
+/// Usuwa niebieską kratkę i blade izolowane kropki zeszytu w miejscu; zwraca `true`, jeśli zmodyfikowano bufor.
+/// Niebieską kratkę wybiela od razu w pierwszym przebiegu (bez drugiego przejścia po buforze RGBA).
+pub fn clean_paper_in_place(buf: &mut [u8], w: usize, h: usize) -> bool {
+    let n = w * h;
+    if n == 0 {
+        return false;
+    }
+    let slice = &mut buf[..n * 4];
     let mut luma = vec![0_u8; n];
     let mut row_has_dark = vec![false; h];
     let mut row_has_pale = vec![false; h];
@@ -465,7 +655,66 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
     let mut dark_any = false;
 
     for y in 0..h {
-        let src_row = &src[y * w * 4..(y + 1) * w * 4];
+        let buf_row = &mut slice[y * w * 4..(y + 1) * w * 4];
+        let l_row = &mut luma[y * w..(y + 1) * w];
+        let mut r_dark = false;
+        let mut r_pale = false;
+        for (l_out, px) in l_row.iter_mut().zip(buf_row.chunks_exact_mut(4)) {
+            let r = px[0];
+            let g = px[1];
+            let b = px[2];
+            let v = luma_round_u8(r, g, b);
+            if is_blue_grid(r, g, b, v) {
+                blue_any = true;
+                px[0] = 255;
+                px[1] = 255;
+                px[2] = 255;
+                *l_out = 255;
+                continue;
+            }
+            *l_out = v as u8;
+            if v < 175 {
+                r_dark = true;
+            } else if v < 240 {
+                r_pale = true;
+            }
+        }
+        if r_dark {
+            row_has_dark[y] = true;
+            dark_any = true;
+        }
+        if r_pale {
+            row_has_pale[y] = true;
+            pale_any = true;
+        }
+    }
+
+    if !blue_any && !pale_any {
+        return false;
+    }
+    if pale_any {
+        apply_pale_dots(slice, &luma, &row_has_dark, &row_has_pale, dark_any, w, h, None);
+    }
+    true
+}
+
+/// Usuwa niebieską kratkę i blade izolowane kropki zeszytu.
+/// Zwraca `None`, gdy obraz jest czysty (wtedy JS oddaje oryginalny obiekt bez kopiowania).
+pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
+    let n = w * h;
+    if n == 0 {
+        return None;
+    }
+    let slice = &src[..n * 4];
+    let mut luma = vec![0_u8; n];
+    let mut row_has_dark = vec![false; h];
+    let mut row_has_pale = vec![false; h];
+    let mut blue_any = false;
+    let mut pale_any = false;
+    let mut dark_any = false;
+
+    for y in 0..h {
+        let src_row = &slice[y * w * 4..(y + 1) * w * 4];
         let l_row = &mut luma[y * w..(y + 1) * w];
         let mut r_dark = false;
         let mut r_pale = false;
@@ -500,184 +749,147 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
         return None;
     }
 
-    let mut out = if blue_any {
-        let mut buf = vec![0_u8; src.len()];
-        for ((dst, spx), &lv) in buf.chunks_exact_mut(4).zip(src.chunks_exact(4)).zip(luma.iter()) {
-            // Niebieska kratka dostała `luma == 255` i ma `r <= 233` (b - r >= 22) — pomijamy białe piksele!
-            if lv == 255 && spx[2] >= 185 && spx[0] <= 233 && is_blue_grid(spx[0], spx[1], spx[2], luma_round_u8(spx[0], spx[1], spx[2])) {
-                dst[0] = 255;
-                dst[1] = 255;
-                dst[2] = 255;
-                dst[3] = spx[3];
-            } else {
-                dst.copy_from_slice(spx);
-            }
-        }
-        buf
-    } else {
-        src.to_vec()
-    };
-
-    if pale_any {
-        const R: usize = 2;
-        const D: usize = 4;
-        let mut near_x = vec![0_u8; n];
-        if dark_any {
-            for y in 0..h {
-                if !row_has_dark[y] {
-                    continue;
-                }
-                let row = y * w;
-                let l_row = &luma[row..row + w];
-                let nx_row = &mut near_x[row..row + w];
-                let mut run: i32 = 0;
-                for x in 0..w.min(R) {
-                    if l_row[x] < 175 { run += 1; }
-                }
-                let mid_start = (R + 1).min(w);
-                let mid_end = w.saturating_sub(R);
-                for x in 0..mid_start {
-                    if x + R < w && l_row[x + R] < 175 { run += 1; }
-                    if run > 0 { nx_row[x] = 1; }
-                }
-                if mid_start < mid_end {
-                    for x in mid_start..mid_end {
-                        run += (l_row[x + R] < 175) as i32 - (l_row[x - R - 1] < 175) as i32;
-                        if run > 0 { nx_row[x] = 1; }
-                    }
-                }
-                for x in mid_end.max(mid_start)..w {
-                    if x + R < w && l_row[x + R] < 175 { run += 1; }
-                    if x >= R + 1 && l_row[x - R - 1] < 175 { run -= 1; }
-                    if run > 0 { nx_row[x] = 1; }
-                }
-            }
-        }
-
-        // Przebieg wiersz-po-wierszu (sekwencyjny w pamięci — przyjazny cache L1).
-        let mut col_run = vec![0_i32; w];
-        if dark_any {
-            for y in 0..h.min(R) {
-                if !row_has_dark[y] {
-                    continue;
-                }
-                let nx_row = &near_x[y * w..(y + 1) * w];
-                for (cr, &v) in col_run.iter_mut().zip(nx_row.iter()) {
-                    *cr += v as i32;
-                }
-            }
-        }
-
-        for y in 0..h {
-            if dark_any {
-                if y + R < h && row_has_dark[y + R] {
-                    let add_row = &near_x[(y + R) * w..(y + R + 1) * w];
-                    for (cr, &v) in col_run.iter_mut().zip(add_row.iter()) {
-                        *cr += v as i32;
-                    }
-                }
-                if y >= R + 1 && row_has_dark[y - R - 1] {
-                    let sub_row = &near_x[(y - R - 1) * w..(y - R) * w];
-                    for (cr, &v) in col_run.iter_mut().zip(sub_row.iter()) {
-                        *cr -= v as i32;
-                    }
-                }
-            }
-
-            if !row_has_pale[y] {
-                continue;
-            }
-
-            let row = y * w;
-            let l_row = &luma[row..row + w];
-            let has_up = y >= D;
-            let has_dn = y + D < h;
-            let up_row = if has_up { &luma[(y - D) * w..(y - D + 1) * w] } else { l_row };
-            let dn_row = if has_dn { &luma[(y + D) * w..(y + D + 1) * w] } else { l_row };
-            let out_row = &mut out[row * 4..(row + w) * 4];
-
-            let mut x = 0;
-            #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-            if has_up && has_dn && w >= 2 * D + 16 {
-                use core::arch::wasm32::*;
-                for xx in 0..D {
-                    if col_run[xx] != 0 { continue; }
-                    let v = l_row[xx];
-                    if v >= 175 && v < 240 {
-                        let thr = (v as u16 + 16).max(240) as u8;
-                        let bright = (up_row[xx] >= thr) as u8
-                            + (dn_row[xx] >= thr) as u8
-                            + 1_u8
-                            + (l_row[xx + D] >= thr) as u8;
-                        if bright >= 3 {
-                            let o = xx * 4;
-                            out_row[o] = 255;
-                            out_row[o + 1] = 255;
-                            out_row[o + 2] = 255;
-                        }
-                    }
-                }
-                let v_175 = u8x16_splat(175);
-                let v_240 = u8x16_splat(240);
-                let v_16 = u8x16_splat(16);
-                let v_m3 = i8x16_splat(-3);
-                x = D;
-                let x_lim = w - D;
-                while x + 16 <= x_lim {
-                    let cur = load_u8x16(&l_row[x..x + 16]);
-                    let is_pale = v128_and(u8x16_ge(cur, v_175), u8x16_lt(cur, v_240));
-                    if v128_any_true(is_pale) {
-                        let thr = u8x16_max(u8x16_add_sat(cur, v_16), v_240);
-                        let g_up = u8x16_ge(load_u8x16(&up_row[x..x + 16]), thr);
-                        let g_dn = u8x16_ge(load_u8x16(&dn_row[x..x + 16]), thr);
-                        let g_lf = u8x16_ge(load_u8x16(&l_row[x - D..x - D + 16]), thr);
-                        let g_rt = u8x16_ge(load_u8x16(&l_row[x + D..x + D + 16]), thr);
-                        // Każde `ge` daje 0xFF (-1) dla prawdy, więc suma <= -3 <=> bright >= 3.
-                        let b_neg = i8x16_add(i8x16_add(g_up, g_dn), i8x16_add(g_lf, g_rt));
-                        let hits = v128_and(is_pale, i8x16_le(b_neg, v_m3));
-                        let mut mask = u8x16_bitmask(hits) as u32;
-                        while mask != 0 {
-                            let b = mask.trailing_zeros() as usize;
-                            let xx = x + b;
-                            if col_run[xx] == 0 {
-                                let o = xx * 4;
-                                out_row[o] = 255;
-                                out_row[o + 1] = 255;
-                                out_row[o + 2] = 255;
-                            }
-                            mask &= mask - 1;
-                        }
-                    }
-                    x += 16;
-                }
-            }
-            while x < w {
-                if col_run[x] == 0 {
-                    let v = l_row[x];
-                    if v >= 175 && v < 240 {
-                        let thr = (v as u16 + 16).max(240) as u8;
-                        let up = if has_up { up_row[x] } else { 255 };
-                        let dn = if has_dn { dn_row[x] } else { 255 };
-                        let lf = if x >= D { l_row[x - D] } else { 255 };
-                        let rt = if x + D < w { l_row[x + D] } else { 255 };
-                        let bright = (up >= thr) as u8
-                            + (dn >= thr) as u8
-                            + (lf >= thr) as u8
-                            + (rt >= thr) as u8;
-                        if bright >= 3 {
-                            let o = x * 4;
-                            out_row[o] = 255;
-                            out_row[o + 1] = 255;
-                            out_row[o + 2] = 255;
-                        }
-                    }
-                }
-                x += 1;
+    let mut out = slice.to_vec();
+    if blue_any {
+        for (px, &lv) in out.chunks_exact_mut(4).zip(luma.iter()) {
+            if lv == 255 && px[2] >= 185 && px[0] <= 233 && is_blue_grid(px[0], px[1], px[2], luma_round_u8(px[0], px[1], px[2])) {
+                px[0] = 255;
+                px[1] = 255;
+                px[2] = 255;
             }
         }
     }
-
+    if pale_any {
+        apply_pale_dots(&mut out, &luma, &row_has_dark, &row_has_pale, dark_any, w, h, None);
+    }
     Some(out)
+}
+
+/// Złączony krok (opcjonalny LUT z `whiten_background`) + `clean_paper_in_place` + `ink_mask`:
+/// wybiela niebieską kratkę i blade kropki w miejscu, jednocześnie budując dokładną tablicę `luma`,
+/// histogram i `lo/hi` dla `ink_mask_from_luma` (eliminuje 3 pełne przebiegi po 4 MB RGBA i drugą alokację `luma`).
+fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Option<&[u8; 256]>) -> Vec<u8> {
+    let n = w * h;
+    if n == 0 {
+        return Vec::new();
+    }
+    let slice = &mut buf[..n * 4];
+    let mut luma = vec![0_u8; n];
+    let mut hist = [0_u32; 256];
+    let mut row_has_dark = vec![false; h];
+    let mut row_has_pale = vec![false; h];
+    let mut blue_any = false;
+    let mut pale_any = false;
+    let mut dark_any = false;
+    let mut lo_all = u32::MAX;
+    let mut hi_all = 0_u32;
+    let mut lo_dark = u32::MAX;
+
+    for y in 0..h {
+        let buf_row = &mut slice[y * w * 4..(y + 1) * w * 4];
+        let l_row = &mut luma[y * w..(y + 1) * w];
+        let mut r_dark = false;
+        let mut r_pale = false;
+        if let Some(t) = lut {
+            for (l_out, px) in l_row.iter_mut().zip(buf_row.chunks_exact_mut(4)) {
+                let r = t[px[0] as usize];
+                let g = t[px[1] as usize];
+                let b = t[px[2] as usize];
+                let v1000 = luma_x1000(r, g, b);
+                let v = ((v1000 + 500) / 1000) as usize;
+                if is_blue_grid(r, g, b, v) {
+                    blue_any = true;
+                    px[0] = 255;
+                    px[1] = 255;
+                    px[2] = 255;
+                    *l_out = 255;
+                    hist[255] += 1;
+                    hi_all = 255_000;
+                    continue;
+                }
+                px[0] = r;
+                px[1] = g;
+                px[2] = b;
+                *l_out = v as u8;
+                hist[v] += 1;
+                if v1000 < lo_all { lo_all = v1000; }
+                if v1000 > hi_all { hi_all = v1000; }
+                if v < 175 {
+                    r_dark = true;
+                    if v1000 < lo_dark { lo_dark = v1000; }
+                } else if v < 240 {
+                    r_pale = true;
+                }
+            }
+        } else {
+            for (l_out, px) in l_row.iter_mut().zip(buf_row.chunks_exact_mut(4)) {
+                let r = px[0];
+                let g = px[1];
+                let b = px[2];
+                let v1000 = luma_x1000(r, g, b);
+                let v = ((v1000 + 500) / 1000) as usize;
+                if is_blue_grid(r, g, b, v) {
+                    blue_any = true;
+                    px[0] = 255;
+                    px[1] = 255;
+                    px[2] = 255;
+                    *l_out = 255;
+                    hist[255] += 1;
+                    hi_all = 255_000;
+                    continue;
+                }
+                *l_out = v as u8;
+                hist[v] += 1;
+                if v1000 < lo_all { lo_all = v1000; }
+                if v1000 > hi_all { hi_all = v1000; }
+                if v < 175 {
+                    r_dark = true;
+                    if v1000 < lo_dark { lo_dark = v1000; }
+                } else if v < 240 {
+                    r_pale = true;
+                }
+            }
+        }
+        if r_dark {
+            row_has_dark[y] = true;
+            dark_any = true;
+        }
+        if r_pale {
+            row_has_pale[y] = true;
+            pale_any = true;
+        }
+    }
+
+    let mut erased: Vec<usize> = Vec::new();
+    if pale_any {
+        apply_pale_dots(slice, &luma, &row_has_dark, &row_has_pale, dark_any, w, h, Some(&mut erased));
+        for &idx in &erased {
+            let old = luma[idx] as usize;
+            hist[old] -= 1;
+            hist[255] += 1;
+            luma[idx] = 255;
+        }
+    }
+
+    let erased_any = blue_any || !erased.is_empty();
+    let (lo, hi) = if !erased_any {
+        (lo_all, hi_all)
+    } else if dark_any {
+        // Każdy piksel z v < 175 (nie-kratka) jest nietykalny i ma v1000 < 174_500, a wybielone piksele mają 255_000.
+        (lo_dark, 255_000)
+    } else {
+        // Rzadki przypadek: pusta kartka bez ciemnego tuszu — wyznaczamy dokładne min/max po czyszczeniu.
+        let mut lo_clean = u32::MAX;
+        let mut hi_clean = 0_u32;
+        for px in slice.chunks_exact(4) {
+            let v1000 = luma_x1000(px[0], px[1], px[2]);
+            if v1000 < lo_clean { lo_clean = v1000; }
+            if v1000 > hi_clean { hi_clean = v1000; }
+        }
+        (lo_clean, hi_clean)
+    };
+
+    ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h)
 }
 
 /// Prostuje lekko przechylony wycinek wzoru (zakres `[-12°, +12°]`).
@@ -914,25 +1126,11 @@ pub fn trim_edge_blobs_bounds(src: &[u8], w: usize, h: usize) -> (usize, usize) 
     (top, bot)
 }
 
-/// Maska tuszu (jasność < 200 po rozciągnięciu) bez długich cienkich pionowych krawędzi kart.
-pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+/// Maska tuszu na podstawie gotowej tablicy jasności `l`, histogramu `hist` oraz zakresu `lo..=hi`.
+fn ink_mask_from_luma(src: &[u8], l: &[u8], hist: &[u32; 256], lo: u32, hi: u32, w: usize, h: usize) -> Vec<u8> {
     let n = w * h;
     if n == 0 {
         return Vec::new();
-    }
-    // Jedno przejście po RGBA: wyznacza min/max jasności (dla progu rozciągnięcia) oraz tablicę luma + histogram
-    // dla `clear_paper_lines` — eliminuje 2 zbędne przebiegi po pełnym 4-kanałowym buforze.
-    let mut l = vec![0_u8; n];
-    let mut hist = [0_u32; 256];
-    let mut lo = u32::MAX;
-    let mut hi = 0_u32;
-    for (lv, px) in l.iter_mut().zip(src.chunks_exact(4)) {
-        let v = luma_x1000(px[0], px[1], px[2]);
-        if v < lo { lo = v; }
-        if v > hi { hi = v; }
-        let u = ((v + 500) / 1000) as u8;
-        *lv = u;
-        hist[u as usize] += 1;
     }
     let thr_f = if hi > lo {
         (lo as f64) + (200.0 / 255.0) * ((hi - lo) as f64)
@@ -1030,8 +1228,31 @@ pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
             }
         }
     }
-    clear_paper_lines(&mut m, &l, &hist, w, h);
+    clear_paper_lines(&mut m, l, hist, w, h);
     m
+}
+
+/// Maska tuszu (jasność < 200 po rozciągnięciu) bez długich cienkich pionowych krawędzi kart.
+pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let n = w * h;
+    if n == 0 {
+        return Vec::new();
+    }
+    // Jedno przejście po RGBA: wyznacza min/max jasności (dla progu rozciągnięcia) oraz tablicę luma + histogram
+    // dla `clear_paper_lines` — eliminuje 2 zbędne przebiegi po pełnym 4-kanałowym buforze.
+    let mut l = vec![0_u8; n];
+    let mut hist = [0_u32; 256];
+    let mut lo = u32::MAX;
+    let mut hi = 0_u32;
+    for (lv, px) in l.iter_mut().zip(src.chunks_exact(4)) {
+        let v = luma_x1000(px[0], px[1], px[2]);
+        if v < lo { lo = v; }
+        if v > hi { hi = v; }
+        let u = ((v + 500) / 1000) as u8;
+        *lv = u;
+        hist[u as usize] += 1;
+    }
+    ink_mask_from_luma(src, &l, &hist, lo, hi, w, h)
 }
 
 /// Kratka w dowolnym kolorze i szare tło w cieniu znikają z maski, ale tylko na kratce (jak `clearPaperLines` w JS).
@@ -1749,20 +1970,19 @@ pub fn line_candidate_ranges(src: &[u8], w: usize, h: usize, aim_y: f64) -> Vec<
     kept
 }
 
-/// Prostokąt wzoru wokół punktu `(px, py)` z jawnym progiem przerwy `gap_k` (domyślnie `GAP_K`).
-pub fn find_formula_at_with_gap(src: &[u8], w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> Option<Rect> {
+/// Prostokąt wzoru wokół punktu `(px, py)` z gotowej maski tuszu `m`.
+fn find_formula_at_from_mask(m: &mut [u8], w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> Option<Rect> {
     if w == 0 || h == 0 {
         return None;
     }
     let gk = if gap_k.is_finite() && gap_k > 0.0 { gap_k } else { GAP_K };
-    let mut m = ink_mask(src, w, h);
-    remove_solid(&mut m, w, h, px, py);
+    remove_solid(m, w, h, px, py);
     let mut xa = ((px - 0.25 * (w as f64)).floor().max(0.0) as usize).min(w);
     let mut xb = ((px + 0.25 * (w as f64)).ceil().max(0.0) as usize).min(w);
     let mut found: Option<Rect> = None;
 
     for pass in 0..2 {
-        let bl = row_blocks(&m, w, xa, xb, 0, h, ROW_K);
+        let bl = row_blocks(m, w, xa, xb, 0, h, ROW_K);
         let mut b = bl.iter().copied().find(|q| py >= q.0 as f64 && py < q.1 as f64);
         if b.is_none() {
             let mut best = f64::INFINITY;
@@ -1779,7 +1999,7 @@ pub fn find_formula_at_with_gap(src: &[u8], w: usize, h: usize, px: f64, py: f64
             None => return if pass > 0 { found } else { None },
         };
         let lh = (b.1 - b.0) as f64;
-        let gr = col_groups(&m, w, b.0, b.1, lh, gk);
+        let gr = col_groups(m, w, b.0, b.1, lh, gk);
         let mut g = gr.iter().copied().find(|q| px >= q.0 as f64 && px < q.1 as f64);
         if g.is_none() {
             let mut best = f64::INFINITY;
@@ -1814,22 +2034,30 @@ pub fn find_formula_at_with_gap(src: &[u8], w: usize, h: usize, px: f64, py: f64
     Some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
 }
 
+/// Prostokąt wzoru wokół punktu `(px, py)` z jawnym progiem przerwy `gap_k` (domyślnie `GAP_K`).
+pub fn find_formula_at_with_gap(src: &[u8], w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> Option<Rect> {
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let mut m = ink_mask(src, w, h);
+    find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)
+}
+
 /// Prostokąt wzoru wokół punktu `(px, py)` albo `None`.
 pub fn find_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Option<Rect> {
     find_formula_at_with_gap(src, w, h, px, py, GAP_K)
 }
 
-/// Wszystkie prostokąty wzorów na stronie z jawnym progiem przerwy `gap_k`, posortowane z góry na dół.
-pub fn find_all_formulas_with_gap(src: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<Rect> {
+/// Wszystkie prostokąty wzorów na stronie z gotowej maski tuszu `m`, posortowane z góry na dół.
+fn find_all_formulas_from_mask(m: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<Rect> {
     if w == 0 || h == 0 {
         return Vec::new();
     }
     let gk = if gap_k.is_finite() && gap_k > 0.0 { gap_k } else { GAP_K };
-    let m = ink_mask(src, w, h);
     let mut out = Vec::new();
-    for b in row_blocks(&m, w, 0, w, 0, h, ROW_K) {
-        for g in col_groups(&m, w, b.0, b.1, (b.1 - b.0) as f64, gk) {
-            let rb = row_blocks(&m, w, g.0, g.1, b.0, b.1, ROW_K);
+    for b in row_blocks(m, w, 0, w, 0, h, ROW_K) {
+        for g in col_groups(m, w, b.0, b.1, (b.1 - b.0) as f64, gk) {
+            let rb = row_blocks(m, w, g.0, g.1, b.0, b.1, ROW_K);
             if rb.is_empty() { continue; }
             let y0 = rb[0].0 as i32;
             let y1 = rb[rb.len() - 1].1 as i32;
@@ -1845,9 +2073,71 @@ pub fn find_all_formulas_with_gap(src: &[u8], w: usize, h: usize, gap_k: f64) ->
     out
 }
 
+/// Wszystkie prostokąty wzorów na stronie z jawnym progiem przerwy `gap_k`, posortowane z góry na dół.
+pub fn find_all_formulas_with_gap(src: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<Rect> {
+    if w == 0 || h == 0 {
+        return Vec::new();
+    }
+    let m = ink_mask(src, w, h);
+    find_all_formulas_from_mask(&m, w, h, gap_k)
+}
+
 /// Wszystkie prostokąty wzorów na stronie, posortowane z góry na dół.
 pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
     find_all_formulas_with_gap(src, w, h, GAP_K)
+}
+
+/// Złączony potok wykrywania wzoru w miejscu: `whiten_background` → `clean_paper` → `find_formula_at_with_gap`.
+/// Modyfikuje bufor `buf` w miejscu (zero pośrednich alokacji RGBA i bez powtórnego przeliczania `luma`).
+pub fn detect_formula_at_in_place(
+    buf: &mut [u8],
+    w: usize,
+    h: usize,
+    px: f64,
+    py: f64,
+    gap_k: f64,
+) -> Option<Rect> {
+    let n = w * h;
+    if n == 0 {
+        return None;
+    }
+    let slice = &mut buf[..n * 4];
+    let lut = whiten_background_core(slice, w, h);
+    let mut m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
+    find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)
+}
+
+/// Złączony potok wykrywania wzoru wokół `(px, py)` bez modyfikowania wejścia `src`.
+pub fn detect_formula_at(src: &[u8], w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> Option<Rect> {
+    let n = w * h;
+    if n == 0 {
+        return None;
+    }
+    let mut buf = src[..n * 4].to_vec();
+    detect_formula_at_in_place(&mut buf, w, h, px, py, gap_k)
+}
+
+/// Złączony potok wykrywania wszystkich wzorów w miejscu: `whiten_background` → `clean_paper` → `find_all_formulas_with_gap`.
+/// Modyfikuje bufor `buf` w miejscu (zero pośrednich alokacji RGBA i bez powtórnego przeliczania `luma`).
+pub fn detect_all_formulas_in_place(buf: &mut [u8], w: usize, h: usize, gap_k: f64) -> Vec<Rect> {
+    let n = w * h;
+    if n == 0 {
+        return Vec::new();
+    }
+    let slice = &mut buf[..n * 4];
+    let lut = whiten_background_core(slice, w, h);
+    let m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
+    find_all_formulas_from_mask(&m, w, h, gap_k)
+}
+
+/// Złączony potok wykrywania wszystkich wzorów na stronie bez modyfikowania wejścia `src`.
+pub fn detect_all_formulas(src: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<Rect> {
+    let n = w * h;
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut buf = src[..n * 4].to_vec();
+    detect_all_formulas_in_place(&mut buf, w, h, gap_k)
 }
 
 /// Wyznacza kolumnę `cut_end`, do której należy wybielić etykietę podpunktu przy lewym brzegu obrazu
@@ -2484,20 +2774,27 @@ mod wasm_abi {
     #[no_mangle]
     pub extern "C" fn wasm_whiten_background(w: usize, h: usize) -> usize {
         let s = scratch_mut();
-        s.out_u8 = whiten_background(&s.input[..w * h * 4], w, h);
-        s.out_u8.len()
+        let len = w * h * 4;
+        if len == 0 {
+            s.out_u8.clear();
+            return 0;
+        }
+        whiten_background_in_place(&mut s.input[..len], w, h);
+        std::mem::swap(&mut s.input, &mut s.out_u8);
+        s.out_u8.truncate(len);
+        len
     }
 
     #[no_mangle]
     pub extern "C" fn wasm_clean_paper(w: usize, h: usize) -> usize {
         let s = scratch_mut();
-        match clean_paper(&s.input[..w * h * 4], w, h) {
-            None => 0,
-            Some(buf) => {
-                s.out_u8 = buf;
-                s.out_u8.len()
-            }
+        let len = w * h * 4;
+        if len == 0 || !clean_paper_in_place(&mut s.input[..len], w, h) {
+            return 0;
         }
+        std::mem::swap(&mut s.input, &mut s.out_u8);
+        s.out_u8.truncate(len);
+        len
     }
 
     #[no_mangle]
@@ -2552,6 +2849,32 @@ mod wasm_abi {
     pub extern "C" fn wasm_find_all_formulas(w: usize, h: usize, gap_k: f64) -> usize {
         let s = scratch_mut();
         let rects = find_all_formulas_with_gap(&s.input[..w * h * 4], w, h, gap_k);
+        s.out_i32.clear();
+        for r in &rects {
+            s.out_i32.extend_from_slice(&[r.x, r.y, r.w, r.h]);
+        }
+        rects.len()
+    }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_detect_formula_at(w: usize, h: usize, px: f64, py: f64, gap_k: f64) -> i32 {
+        let s = scratch_mut();
+        let len = w * h * 4;
+        match detect_formula_at_in_place(&mut s.input[..len], w, h, px, py, gap_k) {
+            None => 0,
+            Some(r) => {
+                s.out_i32.clear();
+                s.out_i32.extend_from_slice(&[r.x, r.y, r.w, r.h]);
+                1
+            }
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_detect_all_formulas(w: usize, h: usize, gap_k: f64) -> usize {
+        let s = scratch_mut();
+        let len = w * h * 4;
+        let rects = detect_all_formulas_in_place(&mut s.input[..len], w, h, gap_k);
         s.out_i32.clear();
         for r in &rects {
             s.out_i32.extend_from_slice(&[r.x, r.y, r.w, r.h]);
@@ -2766,5 +3089,129 @@ mod tests {
         let merged = find_formula_at_with_gap(&im, 300, 80, 60.0, 40.0, 0.8).unwrap();
         assert!(split.x + split.w < 120);
         assert!(merged.x + merged.w >= 200);
+    }
+
+    fn notebook_scene(w: usize, h: usize) -> Vec<u8> {
+        let mut d = vec![0_u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let o = (y * w + x) * 4;
+                let shade = 145.0 + (x as f64 / w as f64) * 65.0 + (y as f64 / h as f64) * 20.0;
+                let (mut r, mut g, mut b) = (shade + 6.0, shade + 2.0, shade - 8.0);
+                if x % 28 == 0 || y % 28 == 0 {
+                    r = 168.0;
+                    g = 198.0;
+                    b = 235.0;
+                }
+                d[o] = clamp_u8(r);
+                d[o + 1] = clamp_u8(g);
+                d[o + 2] = clamp_u8(b);
+                d[o + 3] = 255;
+            }
+        }
+        let row_h = h / 4;
+        for k in 0..3 {
+            let y0 = ((k as f64 + 0.5) * row_h as f64) as usize;
+            draw_rect(&mut d, w, w / 10, y0, w / 3, 10, 18);
+            draw_rect(&mut d, w, w / 12, y0 + 16, (w * 38) / 100, 3, 15);
+            draw_rect(&mut d, w, w / 8, y0 + 24, w / 3, 10, 22);
+            draw_rect(&mut d, w, (w * 6) / 10, y0 + 6, w / 4, 18, 20);
+        }
+        for y in (14..h - 2).step_by(37) {
+            for x in (14..w - 2).step_by(37) {
+                draw_rect(&mut d, w, x, y, 2, 2, 195);
+            }
+        }
+        d
+    }
+
+    #[test]
+    fn test_fused_detect_matches_stepped_pipeline() {
+        // 1) Jasny zeszyt z cieniem, niebieską kratką, ułamkami i bladymi kropkami
+        let (w, h) = (480, 320);
+        let photo = notebook_scene(w, h);
+        let step_clean = {
+            let wh = whiten_background(&photo, w, h);
+            clean_paper(&wh, w, h).unwrap_or(wh)
+        };
+
+        let mut in_place_buf = photo.clone();
+        whiten_background_in_place(&mut in_place_buf, w, h);
+        clean_paper_in_place(&mut in_place_buf, w, h);
+        assert_eq!(in_place_buf, step_clean, "in-place whiten+clean musi być bitowo identyczne ze ścieżką krokową");
+
+        // Złączona maska tuszu (clean_paper + ink_mask) musi być bitowo identyczna dla wszystkich gałęzi (lo/hi)
+        let mut mask_buf = photo.clone();
+        let lut = whiten_background_core(&mut mask_buf, w, h);
+        let fused_mask = clean_paper_and_ink_mask_in_place(&mut mask_buf, w, h, lut.as_ref());
+        assert_eq!(fused_mask, ink_mask(&step_clean, w, h), "maska tuszu złączonego potoku musi być bitowo identyczna");
+
+        for &(px, py, gk) in &[
+            (120.0, 50.0, GAP_K),
+            (330.0, 130.0, GAP_K),
+            (120.0, 210.0, 0.45),
+            (460.0, 300.0, GAP_K),
+        ] {
+            let expected = find_formula_at_with_gap(&step_clean, w, h, px, py, gk);
+            let fused = detect_formula_at(&photo, w, h, px, py, gk);
+            assert_eq!(fused, expected, "detect_formula_at mismatch at ({px}, {py}, {gk})");
+        }
+        assert!(detect_formula_at(&photo, w, h, 120.0, 50.0, GAP_K).is_some());
+
+        let expected_all = find_all_formulas_with_gap(&step_clean, w, h, GAP_K);
+        let fused_all = detect_all_formulas(&photo, w, h, GAP_K);
+        assert_eq!(fused_all, expected_all);
+        assert!(!fused_all.is_empty());
+
+        // 2) Ciemny motyw (białe wzory na ciemnym tle — testuje negatyw w miejscu)
+        let mut dark = blank(320, 160, 22);
+        draw_rect(&mut dark, 320, 40, 30, 110, 26, 240);
+        draw_rect(&mut dark, 320, 40, 100, 140, 28, 235);
+        let dark_step = {
+            let wh = whiten_background(&dark, 320, 160);
+            clean_paper(&wh, 320, 160).unwrap_or(wh)
+        };
+        assert_eq!(
+            detect_formula_at(&dark, 320, 160, 90.0, 42.0, GAP_K),
+            find_formula_at_with_gap(&dark_step, 320, 160, 90.0, 42.0, GAP_K)
+        );
+        assert_eq!(
+            detect_all_formulas(&dark, 320, 160, GAP_K),
+            find_all_formulas_with_gap(&dark_step, 320, 160, GAP_K)
+        );
+
+        // 3) Pusta kartka z bladymi kropkami → brak wzorów w obu ścieżkach
+        let mut dots = blank(200, 120, 255);
+        for y in (10..115).step_by(24) {
+            for x in (10..195).step_by(24) {
+                draw_rect(&mut dots, 200, x, y, 2, 2, 195);
+            }
+        }
+        let dots_step = {
+            let wh = whiten_background(&dots, 200, 120);
+            clean_paper(&wh, 200, 120).unwrap_or(wh)
+        };
+        assert_eq!(detect_formula_at(&dots, 200, 120, 50.0, 50.0, GAP_K), None);
+        assert_eq!(
+            detect_formula_at(&dots, 200, 120, 50.0, 50.0, GAP_K),
+            find_formula_at_with_gap(&dots_step, 200, 120, 50.0, 50.0, GAP_K)
+        );
+        assert_eq!(detect_all_formulas(&dots, 200, 120, GAP_K), Vec::new());
+
+        // 4) Czysty biało-czarny obraz (clean_paper zwraca None)
+        let mut bw = blank(240, 100, 255);
+        draw_rect(&mut bw, 240, 30, 30, 160, 24, 0);
+        let bw_step = {
+            let wh = whiten_background(&bw, 240, 100);
+            clean_paper(&wh, 240, 100).unwrap_or(wh)
+        };
+        assert_eq!(
+            detect_formula_at(&bw, 240, 100, 100.0, 42.0, GAP_K),
+            find_formula_at_with_gap(&bw_step, 240, 100, 100.0, 42.0, GAP_K)
+        );
+        assert_eq!(
+            detect_all_formulas(&bw, 240, 100, GAP_K),
+            find_all_formulas_with_gap(&bw_step, 240, 100, GAP_K)
+        );
     }
 }

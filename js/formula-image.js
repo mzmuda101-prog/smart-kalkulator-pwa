@@ -197,6 +197,52 @@
         return out;
     }
 
+    /**
+     * Złączony potok wykrywania wzoru w jednym wywołaniu WASM (whitenBackground → cleanPaper → findFormulaAt):
+     * kopiuje bufor RGBA do WASM tylko raz (bez pośrednich buforów w JS). Gdy któryś krok został podmieniony
+     * (np. w testach) lub starszy .wasm nie ma eksportu, bezpiecznie schodzi na ścieżkę krokową.
+     * @param {Img} img @param {number} px @param {number} py @returns {Rect|null}
+     */
+    function detectFormulaAt(img, px, py) {
+        if (img.width <= 0 || img.height <= 0) return null;
+        const w = requireWasm();
+        const patched = API.findFormulaAt !== findFormulaAt
+            || API.whitenBackground !== whitenBackground
+            || API.cleanPaper !== cleanPaper;
+        if (patched || typeof w.wasm_detect_formula_at !== 'function') {
+            return API.findFormulaAt(API.cleanPaper(API.whitenBackground(img)), px, py);
+        }
+        wasmLoad(img);
+        if (!w.wasm_detect_formula_at(img.width, img.height, px, py, GAP_K)) return null;
+        const r = new Int32Array(w.memory.buffer, w.wasm_out_i32_ptr(), 4);
+        return { x: r[0], y: r[1], w: r[2], h: r[3] };
+    }
+
+    /**
+     * Złączony potok wykrywania wszystkich wzorów na stronie w jednym wywołaniu WASM
+     * (whitenBackground → cleanPaper → findAllFormulas) — 1 kopia RGBA zamiast 5.
+     * @param {Img} img @returns {Rect[]}
+     */
+    function detectAllFormulas(img) {
+        if (img.width <= 0 || img.height <= 0) return [];
+        const w = requireWasm();
+        const patched = API.findAllFormulas !== findAllFormulas
+            || API.whitenBackground !== whitenBackground
+            || API.cleanPaper !== cleanPaper;
+        if (patched || typeof w.wasm_detect_all_formulas !== 'function') {
+            return API.findAllFormulas(API.cleanPaper(API.whitenBackground(img)));
+        }
+        wasmLoad(img);
+        const cnt = w.wasm_detect_all_formulas(img.width, img.height, GAP_K);
+        const r = new Int32Array(w.memory.buffer, w.wasm_out_i32_ptr(), cnt * 4);
+        const out = [];
+        for (let i = 0; i < cnt; i++) {
+            const o = i * 4;
+            out.push({ x: r[o], y: r[o + 1], w: r[o + 2], h: r[o + 3] });
+        }
+        return out;
+    }
+
     /** Wybiela lewe `cutEnd` kolumn na kopii obrazu (nie mutuje wejścia). @param {Img} img @param {number} cutEnd @returns {Img} */
     function whitenLeftColumns(img, cutEnd) {
         const { width: iw, height: ih } = img;
@@ -317,6 +363,7 @@
         deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine,
         lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens,
         findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas,
+        detectFormulaAt: detectFormulaAt, detectAllFormulas: detectAllFormulas,
         cutLabel: cutLabel, stripLeftLabel: stripLeftLabel, stripLeadingNumLabel: stripLeadingNumLabel,
     };
     /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_FIMG = API; // w Workerze nie ma window

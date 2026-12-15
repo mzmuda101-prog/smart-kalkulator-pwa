@@ -1329,10 +1329,13 @@
     /** Wzory na całym obrazie (podpowiedzi) w ułamkach obrazu: bez etykiet „(a)” i linii nagłówków z warstwy tekstu PDF-u. */
     function findHintBoxes(/** @type {NonNullable<typeof st.source>} */ src) {
         const c = src.snapshot(), k = Math.min(1, Math.sqrt(TAP_WIN_PX / (c.width * c.height)));
-        let img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
-        if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
+        const img = cropToImage(c, { x: 0, y: 0, w: c.width, h: c.height }, k);
+        const needClean = !st.page || !(st.words && st.words.length); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
         const prose = /^[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]{4,}[:.,]?$/; // nagłówek zadania („Obliczyć granicę”), nie wzór
-        return win.MATM0_FIMG.findAllFormulas(img)
+        const rawBoxes = needClean && win.MATM0_FIMG.detectAllFormulas
+            ? win.MATM0_FIMG.detectAllFormulas(img)
+            : win.MATM0_FIMG.findAllFormulas(needClean ? win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)) : img);
+        return rawBoxes
             .filter((/** @type {any} */ r) => r.w >= 1.6 * r.h) // etykiety „(a)” i numer strony są prawie kwadratowe
             .map((/** @type {any} */ r) => ({ x: r.x / img.width, y: r.y / img.height, w: r.w / img.width, h: r.h / img.height }))
             // w linii nagłówka (słowo ≥ 4 liter, np. „Obliczyć”, „Zestaw”) i nie wyższe niż ta linia = tekst, nie wzór
@@ -1355,11 +1358,14 @@
         let box = null, side = { x: false, y: false };
         // wzór dotyka brzegu okna (nie zdjęcia) = okno go ucięło (zgłoszenie 2026-12-01: stuknięcie z boku długiej granicy
         // gubiło końcowe √n) — okno rośnie w tę stronę i wykrywanie od nowa
+        const needClean = !st.page || !(st.words && st.words.length); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
         for (let tries = 0; tries < 4; tries++) {
             const k = Math.min(1, Math.sqrt(TAP_WIN_PX / ((wx1 - wx0) * (wy1 - wy0))));
-            let img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
-            if (!st.page || !(st.words && st.words.length)) img = win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)); // zdjęcie i skan PDF bez tekstu: cień, kratka i kropki to nie tusz
-            const r = win.MATM0_FIMG.findFormulaAt(img, (px - wx0) * k, (py - wy0) * k);
+            const img = cropToImage(src, { x: wx0, y: wy0, w: wx1 - wx0, h: wy1 - wy0 }, k);
+            const tx = (px - wx0) * k, ty = (py - wy0) * k;
+            const r = needClean && win.MATM0_FIMG.detectFormulaAt
+                ? win.MATM0_FIMG.detectFormulaAt(img, tx, ty)
+                : win.MATM0_FIMG.findFormulaAt(needClean ? win.MATM0_FIMG.cleanPaper(win.MATM0_FIMG.whitenBackground(img)) : img, tx, ty);
             if (!r) break; // większe okno nic nie dało — zostaje poprzednia ramka
             const nb = { x: wx0 + r.x / k, y: wy0 + r.y / k, w: r.w / k, h: r.h / k };
             // poszerzenie w bok nie może mocno podnieść ramki (i odwrotnie): to już sklejenie z ramką karty czy sąsiadem
