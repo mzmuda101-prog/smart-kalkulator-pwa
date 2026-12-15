@@ -36,6 +36,26 @@
         return (CMD_WORDS = FK ? set : null);
     }
     const FN_WORD_RE = new RegExp('^(?:' + FN_ALT + ')$', 'i');
+    /** Polecenie słowami + wzory („miejsca zerowe x”, „□ dla x=□”, „pole pod x od 0 do 1”): kawałki słów i matematyki.
+     *  Jedno źródło dla rysunku (cmdMixed) i przystanków kursora (formula-model) — słowo to tekst, kursor staje tylko w matematyce.
+     * @param {string} s @param {boolean} hasSlots @returns {{word: boolean, a: number, b: number}[] | null} */
+    function cmdRuns(s, hasSlots) {
+        const W = cmdWords();
+        if (!W) return null;
+        /** @type {{t: string, i: number}[]} */ const toks = [];
+        const re = /\S+/g; let m;
+        while ((m = re.exec(s))) toks.push({ t: m[0], i: m.index });
+        const isCmd = (/** @type {string} */ t, /** @type {boolean} */ short) => /^[a-ząćęłńóśźż]+$/i.test(t) && W.has(t.toLowerCase()) && (short || t.length > 1);
+        const hasTrigger = toks.some((k) => isCmd(k.t, false) && !AUX_CMD_WORDS.has(k.t.toLowerCase()));
+        const hasAuxWithMath = toks.some((k) => isCmd(k.t, false)) && (/[=□^√∫Σ]/.test(s) || hasSlots);
+        if (!hasTrigger && !hasAuxWithMath) return null;
+        /** @type {{word: boolean, a: number, b: number}[]} */ const runs = [];
+        for (const k of toks) {
+            const w = isCmd(k.t, true), last = runs[runs.length - 1];
+            if (last && last.word === w) last.b = k.i + k.t.length; else runs.push({ word: w, a: k.i, b: k.i + k.t.length });
+        }
+        return runs;
+    }
     // [EN] Spójniki i przyimki same w sobie nie czynią zdania wzorem (np. „pogoda na jutro”, „od 8:00 do 16:30”);
     //      chronią przed trybem rysunku MathLive bez blokowania komend („255 na bin”, „x^2+1 dla x=3”).
     const AUX_CMD_WORDS = new Set(['na', 'do', 'od', 'po', 'dla', 'w', 'we', 'i', 'z', 'ze', 'czy', 'jest', 'funkcji', 'punkcie', 'przez', 'przy', 'gdy', 'wykresu']);
@@ -193,8 +213,12 @@
             }
             // a : b — znak dzielenia jak w zeszycie (3/5 : 9/10 to dwa ułamki, nie piętrowy ułamek)
             // a/b · (c)/d — dwa ułamki obok siebie (mnożenie przez sprzężenie), nie piętrowy ((a/b) · c)/d; wartość ta sama
-            case 'div': if (!n.colon && n.a.k === 'mul' && !n.a.paren && !n.a.implicit && n.a.b.paren && n.a.a.k === 'div' && !n.a.a.colon)
-                return tex(n.a.a, 3) + '\\cdot \\frac{' + scopeWrap('numer', branchIn(n.a.b), peeled(n.a.b, true)) + '}{' + scopeWrap('denom', branchIn(n.b), peeled(n.b, true)) + '}';
+            case 'div': if (!n.colon && n.a.k === 'mul' && !n.a.paren && !n.a.implicit && n.a.b.paren && n.a.a.k === 'div' && !n.a.a.colon) {
+                // [EN] a/b · (c)/d — drugi ułamek nie jest węzłem drzewa; zakres [początek c, koniec d] jak przystanki w formula-model
+                const fr = '\\frac{' + scopeWrap('numer', branchIn(n.a.b), peeled(n.a.b, true)) + '}{' + scopeWrap('denom', branchIn(n.b), peeled(n.b, true)) + '}';
+                const c0 = AT ? span(n.a.b) : null, d0 = AT ? span(n.b) : null;
+                return tex(n.a.a, 3) + '\\cdot ' + (AT && c0 && d0 ? '\\htmlData{at=' + AT(c0[0]) + '-' + AT(d0[1]) + '}{' + fr + '}' : fr);
+            }
                 return n.colon ? tex(n.a, 3, tplFrac(n.a) ? 1 : 0) + '{:}' + tex(n.b, 3, tplFrac(n.b) ? 1 : 0) : '\\frac{' + scopeWrap('numer', branchIn(n.a), peeled(n.a, true)) + '}{' + scopeWrap('denom', branchIn(n.b), peeled(n.b, true)) + '}';
             case 'sqrt': return '\\sqrt{' + scopeWrap('rad', branchIn(n.a), peeled(n.a)) + '}';
             case 'abs': {
@@ -480,60 +504,6 @@
         if (!canDraw(probe, !!shapedOnly)) return null;
         return head + (gAt < 0 ? '' : '□') + tail;
     }
-    const DERIV_ORD_RE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
-    const DERIV_H5_RE = new RegExp('^\\s*(?:oblicz\\s+)?(' + DERIV_ORD_RE + '\\s+)?(?:pochodna|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*');
-    const DERIV_O1_RE = new RegExp('^' + DERIV_ORD_RE + '\\s+');
-    /** Pozycja ciała pochodnej w s: po nagłówku (d^n/dx^n, pochodna …) i przed ogonem (w x=a, po x).
-     * @param {string} s @param {string} bodySrc */
-    function derivBodyIdx(s, bodySrc) {
-        const low = fold(s);
-        const target = fold(bodySrc);
-        let start = 0, end = low.length, allowTail = false, allowBy = false;
-        const h2 = /^\s*d\^\d+\/d[a-z]\^\d+(?:\s+|(?=\())/.exec(low);
-        const h3 = /^\s*d\/d[a-z]\s+/.exec(low);
-        const h4 = /^\s*f\s*(?:\(\s*[a-z]\s*\)\s*=\s*|['′]\s*\([^)]*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*[a-z]\s*\)\s*=\s*)/.exec(low);
-        const h5 = DERIV_H5_RE.exec(low);
-        const h1 = /^\s*\(/.exec(low);
-        if (h2) { start = h2[0].length; allowTail = true; }
-        else if (h3) { start = h3[0].length; }
-        else if (h4) {
-            start = h4[0].length;
-            const tF = /\s*[,;]\s*f\s*['′]\s*\([^)]*\)\s*$/.exec(low.slice(start));
-            if (tF) end = start + tF.index;
-        } else if (h5) {
-            start = h5[0].length;
-            allowTail = true;
-            allowBy = true;
-            if (!h5[1]) {
-                const rest = low.slice(start);
-                const o1 = DERIV_O1_RE.exec(rest);
-                if (o1) {
-                    start += o1[0].length;
-                    const z1 = /^z\s+(?![+*\/^·×÷=]|[−-]\s)/.exec(low.slice(start));
-                    if (z1) start += z1[0].length;
-                } else {
-                    const o2 = /^(?:rzedu|of\s+order)\s+\d+(?:\s+(?:z|of))?\s+/.exec(rest);
-                    if (o2) start += o2[0].length;
-                }
-            }
-        } else if (h1) {
-            start = h1[0].length;
-            const t1 = /\)\s*['′]\s*$/.exec(low);
-            if (t1) end = t1.index;
-        }
-        if (allowTail) {
-            for (let k = 0; k < 2; k++) {
-                const seg = low.slice(start, end);
-                const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(?:[-−]?[\dπ.,/]+|pi(?:\/\d+)?)\s*$/.exec(seg);
-                if (pt) { end = start + pt.index; continue; }
-                const by = allowBy ? /\s+(?:po|wzgledem|with respect to)\s+[a-z]\s*$/.exec(seg) : null;
-                if (by) { end = start + by.index; continue; }
-                break;
-            }
-        }
-        const idx = low.indexOf(target, start);
-        return idx >= start && idx + target.length <= end ? idx : -1;
-    }
 
     /** Same liczby, działania i nawiasy (bez liter) — w polu rysowane także bez kształtu. @param {string} s */
     const plainMath = (s) => /\d/.test(s) && !/[a-ząćęłńóśźż]/i.test(s);
@@ -578,20 +548,8 @@
         /** polecenie słowami + wzory: słowa z szablonów tekstem, reszta wzorem (z pozycjami); null, gdy brak słowa polecenia
          * @param {string} s @param {number|null} at @returns {string|null} */
         const cmdMixed = (s, at) => {
-            const W = cmdWords();
-            if (!W) return null;
-            /** @type {{t: string, i: number}[]} */ const toks = [];
-            const re = /\S+/g; let m;
-            while ((m = re.exec(s))) toks.push({ t: m[0], i: m.index });
-            const isCmd = (/** @type {string} */ t, /** @type {boolean} */ short) => /^[a-ząćęłńóśźż]+$/i.test(t) && W.has(t.toLowerCase()) && (short || t.length > 1);
-            const hasTrigger = toks.some((k) => isCmd(k.t, false) && !AUX_CMD_WORDS.has(k.t.toLowerCase()));
-            const hasAuxWithMath = toks.some((k) => isCmd(k.t, false)) && (/[=□^√∫Σ]/.test(s) || slotTokens.length > 0);
-            if (!hasTrigger && !hasAuxWithMath) return null;
-            /** @type {{word: boolean, a: number, b: number}[]} */ const runs = [];
-            for (const k of toks) {
-                const w = isCmd(k.t, true), last = runs[runs.length - 1];
-                if (last && last.word === w) last.b = k.i + k.t.length; else runs.push({ word: w, a: k.i, b: k.i + k.t.length });
-            }
+            const runs = cmdRuns(s, slotTokens.length > 0);
+            if (!runs) return null;
             const hasArabskie = /\barabskie\b/i.test(s);
             const mathTex = (/** @type {string} */ src, /** @type {number|null} */ base) => {
                 const words = src.match(/[a-ząćęłńóśźż]{3,}/gi);
@@ -658,13 +616,25 @@
             }
             const l = L && L.detect(s), lc = l && l.cont ? null : l; // [EN] ciągłość (D4a) to nie granica — rysują ją wiersze niżej
             if (lc) {
-                const bodyAt = uniq(s, l.src, at), head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
-                // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka
+                const bIdx = L.bodyIndex(s, l), bodyAt = at != null && bIdx >= 0 ? at + bIdx : null; // [EN] to samo źródło co formula-model
+                let head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
+                // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka,
+                // za to z kotwicą nagłówka i okienka celu (te same zakresy co przystanki w formula-model)
                 const pad = s.length - s.trimStart().length, lead = at == null ? 0 : at + pad;
                 const headSrc = at == null || bodyAt == null ? '' : s.slice(pad, bodyAt - at);
-                const unit = AT && bodyAt != null && bodyAt > lead && slotTokens.every(t => headSrc.indexOf(t) < 0)
-                    ? '\\htmlData{at=' + AT(lead) + '-' + AT(bodyAt) + ',unit=1}{' + head + '}' : head;
-                return unit + whole(l.src, bodyAt);
+                const headSlots = slotTokens.filter(t => headSrc.indexOf(t) >= 0);
+                let anchored = head;
+                if (AT && bodyAt != null && bodyAt > lead) {
+                    if (!headSlots.length) anchored = '\\htmlData{at=' + AT(lead) + '-' + AT(bodyAt) + ',unit=1}{' + head + '}';
+                    else {
+                        for (const t of headSlots) {
+                            const ts = lead + headSrc.indexOf(t);
+                            head = head.split(t).join('\\htmlData{at=' + AT(ts) + '-' + AT(ts + t.length) + '}{' + t + '}');
+                        }
+                        anchored = '\\htmlData{at=' + AT(lead) + '-' + AT(bodyAt) + '}{' + head + '}';
+                    }
+                }
+                return anchored + whole(l.src, bodyAt);
             }
             const c = D && D.detect(s);
             let dSpec = c && c.kind === 'd' ? c : null;
@@ -672,31 +642,34 @@
             if (!dSpec && slotTokens.length) {
                 const sm = /^\s*d\^(\d+)\/d([a-z])\^(\d+)(?:\s+|(?=\())(.+)$/i.exec(s);
                 if (sm && (slotTokens.indexOf(sm[1]) >= 0 || (+sm[1] >= 1 && +sm[1] <= 6)) && (slotTokens.indexOf(sm[3]) >= 0 || sm[3] === sm[1])) {
-                    let dBody = sm[4].trim(), dAt = null;
+                    let dBody = sm[4].trim(), dAt = null, atAt = null;
+                    const bodyAt = s.length - sm[4].length + (sm[4].length - sm[4].trimStart().length);
                     const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?|\d+)$/i.exec(dBody);
-                    if (pt) { dAt = pt[1]; dBody = dBody.slice(0, pt.index).trim(); }
+                    if (pt) { dAt = pt[1]; atAt = bodyAt + dBody.length - pt[1].length; dBody = dBody.slice(0, pt.index).trim(); }
                     if (dBody) {
-                        dSpec = { kind: 'd', src: dBody, v: sm[2], order: slotTokens.indexOf(sm[1]) >= 0 ? sm[1] : +sm[1], at: dAt };
+                        dSpec = { kind: 'd', src: dBody, v: sm[2], order: slotTokens.indexOf(sm[1]) >= 0 ? sm[1] : +sm[1], at: dAt, bodyAt, atAt };
                         if (slotTokens.indexOf(sm[1]) >= 0) dSlotOrd1 = sm[1];
                         if (slotTokens.indexOf(sm[3]) >= 0) dSlotOrd2 = sm[3];
                     }
                 } else {
                     const pm = /^\s*(?:oblicz\s+)?pochodna\s+rz[eę]du\s+(\d+)(?:\s+z(?=\s))?\s+(.+)$/i.exec(s);
                     if (pm && slotTokens.indexOf(pm[1]) >= 0) {
-                        let dBody = pm[2].trim(), dAt = null, dVar = null;
+                        let dBody = pm[2].trim(), dAt = null, dVar = null, atAt = null;
+                        const bodyAt = s.length - pm[2].length + (pm[2].length - pm[2].trimStart().length);
                         const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?|\d+)$/i.exec(dBody);
-                        if (pt) { dAt = pt[1]; dBody = dBody.slice(0, pt.index).trim(); }
+                        if (pt) { dAt = pt[1]; atAt = bodyAt + dBody.length - pt[1].length; dBody = dBody.slice(0, pt.index).trim(); }
                         const by = /\s+(?:po|wzgledem|względem)\s+([a-z])$/i.exec(dBody);
                         if (by) { dVar = by[1]; dBody = dBody.slice(0, by.index).trim(); }
-                        if (dBody) { dSpec = { kind: 'd', src: dBody, v: dVar, order: pm[1], at: dAt }; dSlotOrd1 = pm[1]; dSlotOrd2 = pm[1]; }
+                        if (dBody) { dSpec = { kind: 'd', src: dBody, v: dVar, order: pm[1], at: dAt, bodyAt, atAt }; dSlotOrd1 = pm[1]; dSlotOrd2 = pm[1]; }
                     }
                 }
             }
             if (dSpec) {
                 // [EN] rząd, zmienna i punkt z detektora — wcześniej „pochodna druga” miała jedną kreskę, a „w x=3” znikało (audyt #67)
-                const atIdx = dSpec.at != null ? s.lastIndexOf(dSpec.at) : -1;
-                const bIdx = derivBodyIdx(s, dSpec.src);
-                const dBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, dSpec.src, at);
+                // [EN] pozycje z detektora (D.detect / gałęzie z □ wyżej) — to samo źródło co przystanki w formula-model
+                const atIdx = dSpec.atAt != null ? dSpec.atAt : -1;
+                const bIdx = dSpec.bodyAt != null ? dSpec.bodyAt : -1;
+                const dBase = at != null && bIdx >= 0 ? at + bIdx : null;
                 const dAst = parseAt(dSpec.src, dBase);
                 const inner = scopeWrap('body', dBase == null ? null : [dBase, dBase + dSpec.src.length], dSpec.order != null ? peeled(dAst) : node(dAst));
                 const ord = typeof dSpec.order === 'number' ? dSpec.order : null;
@@ -717,7 +690,7 @@
                     dTex = '\\left(' + inner + '\\right)^{' + (ord === 2 ? '\\prime\\prime' : '\\prime') + '}';
                 }
                 if (dSpec.at != null) {
-                    const aBase = at != null && atIdx >= 0 ? at + atIdx : uniq(s, dSpec.at, at);
+                    const aBase = at != null && atIdx >= 0 ? at + atIdx : null;
                     dTex = '\\left.' + dTex + '\\right|_{' + (dSpec.v || 'x') + '=' + scopeWrap('arg', aBase == null ? null : [aBase, aBase + dSpec.at.length], body(dSpec.at, aBase)) + '}';
                 }
                 const s0 = at == null ? null : at + (s.length - s.trimStart().length);
@@ -726,20 +699,15 @@
                     ? '\\htmlData{at=' + AT(s0) + '-' + AT(e0) + '}{' + dTex + '}' : dTex;
             }
             if (c && c.kind === 't') { // styczna f w x=a
-                return '\\text{styczna do }y=' + body(c.src, uniq(s, c.src, at)) + '\\ \\text{w}\\ x=' + body(c.at, uniq(s, c.at, at));
+                return '\\text{styczna do }y=' + body(c.src, at != null && c.bodyAt != null ? at + c.bodyAt : null) + '\\ \\text{w}\\ x=' + body(c.at, at != null && c.atAt != null ? at + c.atAt : null);
             }
             if (c && c.kind === 'i') {
                 const v = c.v || 'x';
-                const bIdx = s.indexOf(c.src);
-                const bBase = at != null && bIdx >= 0 ? at + bIdx : uniq(s, c.src, at);
+                const bBase = at != null && c.bodyAt != null ? at + c.bodyAt : null; // [EN] pozycje z detektora — jak w formula-model
                 let lim = '';
                 if (c.from != null && c.to != null) {
-                    const odM = /\bod\s+/i.exec(s);
-                    const fIdx = odM ? s.indexOf(c.from, odM.index + odM[0].length) : s.indexOf(c.from);
-                    const doM = fIdx >= 0 ? /\bdo\s+/i.exec(s.slice(fIdx + c.from.length)) : null;
-                    const tIdx = doM ? s.indexOf(c.to, fIdx + c.from.length + doM.index + doM[0].length) : s.lastIndexOf(c.to);
-                    const fBase = at != null && fIdx >= 0 ? at + fIdx : uniq(s, c.from, at);
-                    const tBase = at != null && tIdx >= 0 ? at + tIdx : uniq(s, c.to, at);
+                    const fBase = at != null && c.fromAt != null ? at + c.fromAt : null;
+                    const tBase = at != null && c.toAt != null ? at + c.toAt : null;
                     const fTex = scopeWrap('from', fBase == null ? null : [fBase, fBase + c.from.length], body(c.from, fBase));
                     const tTex = scopeWrap('to', tBase == null ? null : [tBase, tBase + c.to.length], body(c.to, tBase));
                     lim = '_{' + fTex + '}^{' + tTex + '}';
@@ -1235,7 +1203,7 @@
         return out;
     }
 
-    const API = { exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex, keepSize: keepSize };
+    const API = { cmdRuns: cmdRuns, exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex, keepSize: keepSize };
     g.MATM0_TEX = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

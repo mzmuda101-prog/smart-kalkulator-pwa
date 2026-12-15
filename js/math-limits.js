@@ -255,6 +255,18 @@
         return target && body ? { src: body, v: v, target: target, raw: raw } : null;
     }
 
+    // [EN] gdzie w zapisie (surowym albo z tokenami □) zaczyna się ciało granicy z detect() — jedno źródło dla rysunku
+    //      (expr-to-latex, data-at) i przystanków kursora (formula-model, anchorAt). „lim n→∞ n”: ciało to końcówka zapisu,
+    //      nie pierwsze „n”. -1 = nie da się ustalić pewnie (wtedy bez kotwic, zamiast złych).
+    function bodyIndex(raw, l) {
+        if (!l || !l.src) return -1;
+        var r = String(raw).replace(/\s+$/, ''), n = l.src.length;
+        var same = function (i) { return i >= 0 && normalize(r.slice(i, i + n)).trim() === l.src; };
+        if (HEAD_RE.test(normalize(r))) return same(r.length - n) ? r.length - n : -1; // [EN] lim v→a CIAŁO
+        var pre = /^\s*(?:oblicz\s+)?(?:lim|limit|granica|granice|granicy)(?:\s+(?:ciagu|funkcji|of))?\s+/.exec(K.fold(r)); // [EN] lim CIAŁO przy v→a
+        return pre && same(pre[0].length) ? pre[0].length : -1;
+    }
+
     // ── Wynik i jego pokaz ───────────────────────────────────────────
     function targetText(t) {
         if (t.at === 'inf') return '∞';
@@ -3094,7 +3106,7 @@
     function plainEq(s) { return s.replace(/−/g, '-').replace(/·/g, '*').replace(/²/g, '^2').replace(/³/g, '^3'); }
 
     var API = {
-        detect: detect, run: run, numericLimit: numericLimit, numericLimitAst: numericLimitAst, _evalDec: evalDec,
+        detect: detect, bodyIndex: bodyIndex, run: run, numericLimit: numericLimit, numericLimitAst: numericLimitAst, _evalDec: evalDec,
         _test: {
             formatAnswer: formatAnswer,
             lastWork: function () { return _work; },

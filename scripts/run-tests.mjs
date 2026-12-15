@@ -55,6 +55,7 @@ const SUITES = [
     'test/scanner-dataset.js',
     'test/expr-to-latex.js',
     'test/formula-model.js',
+    'test/formula-anchors.js', // [EN] model przystanków ↔ data-at rysunku (stuknięcie w rysunek nie przeskakuje na tekst)
     'test/text-flow.js',
     'test/handbook-data.js',
     'test/chem.js',

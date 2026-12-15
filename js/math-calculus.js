@@ -1038,7 +1038,15 @@
     }
     function detect(raw) {
         var d = detectRaw(raw);
-        return d && (strayWord(d.src) || d.at != null && strayWord(d.at) || d.g != null && strayWord(d.g)) ? null : d;
+        if (!d || strayWord(d.src) || d.at != null && strayWord(d.at) || d.g != null && strayWord(d.g)) return null;
+        // [EN] pozycje części (bodyAt, atAt, fromAt, toAt) — jedno źródło dla rysunku (data-at) i przystanków kursora (anchorAt).
+        //      detectRaw liczy je w napisie po fold (bez spacji z brzegów); tu przesuwamy na pozycje w raw. Gdy fold zmienił
+        //      długość (egzotyczne litery), pozycji nie ma — lepiej bez kotwic niż ze złymi.
+        var r = String(raw), lead = r.length - r.trimStart().length;
+        var keys = ['bodyAt', 'atAt', 'fromAt', 'toAt'];
+        if (K.fold(r).length !== r.trim().length) keys.forEach(function (k) { delete d[k]; });
+        else keys.forEach(function (k) { if (d[k] != null) d[k] += lead; });
+        return d;
     }
     var ORD_MAP = {
         pierwsza: 1, pierwszego: 1, first: 1,
@@ -1052,43 +1060,50 @@
     function detectRaw(raw) {
         var s = K.fold(raw);
         if (!s || s.length > K.MAX_INPUT) return null;
+        // [EN] lead(t, o): gdzie zaczyna się t.trim(), gdy t stoi w s od pozycji o
+        var lead = function (t, o) { return o + (t.length - t.trimStart().length); };
         var m = /^\((.+)\)\s*['′]$/.exec(s);
-        if (m) return { kind: 'd', src: m[1] };
+        if (m) return { kind: 'd', src: m[1], bodyAt: 1 };
         m = /^d\^(\d+)\/d([a-z])\^\1(?:\s+|(?=\())(.+)$/.exec(s);
         if (m) {
             var dOrd = +m[1];
             if (dOrd < 1 || dOrd > 6) return null;
-            var dBody = m[3].trim(), dAt = null;
+            var dBody = m[3].trim(), dAt = null, dBodyAt = lead(m[3], s.length - m[3].length), dAtAt = null;
             var dPt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(dBody);
-            if (dPt) { dAt = dPt[1]; dBody = dBody.slice(0, dPt.index).trim(); }
-            return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt } : null;
+            if (dPt) { dAt = dPt[1]; dAtAt = dBodyAt + dBody.length - dPt[1].length; dBody = dBody.slice(0, dPt.index).trim(); }
+            return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt, bodyAt: dBodyAt, atAt: dAtAt } : null;
         }
         m = /^d\/d([a-z])(?:\s+|(?=\())(.+)$/.exec(s);
-        if (m) return { kind: 'd', src: m[2].trim(), v: m[1] };
+        if (m) return { kind: 'd', src: m[2].trim(), v: m[1], bodyAt: lead(m[2], s.length - m[2].length) };
         // [EN] zapis z kartki: f(x) = …, f′(x) albo f′(x) dla f(x) = … → pochodna symboliczna
-        m = /^[fgh]\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*[fgh]\s*['′]\s*\(\s*\1\s*\)$/.exec(s)
-            || /^[fgh]\s*['′]\s*\(\s*([a-z])\s*\)\s+(?:dla|gdy|for)\s+[fgh]\s*\(\s*\1\s*\)\s*=\s*(.+)$/.exec(s);
-        if (m) return { kind: 'd', src: m[2].trim(), v: m[1], order: 1 };
+        m = /^[fgh]\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*[fgh]\s*['′]\s*\(\s*\1\s*\)$/.exec(s);
+        if (m) return { kind: 'd', src: m[2].trim(), v: m[1], order: 1, bodyAt: /^[fgh]\s*\(\s*[a-z]\s*\)\s*=\s*/.exec(s)[0].length };
+        m = /^[fgh]\s*['′]\s*\(\s*([a-z])\s*\)\s+(?:dla|gdy|for)\s+[fgh]\s*\(\s*\1\s*\)\s*=\s*(.+)$/.exec(s);
+        if (m) return { kind: 'd', src: m[2].trim(), v: m[1], order: 1, bodyAt: lead(m[2], s.length - m[2].length) };
         // [EN] zapis z wykładu: f(x) = √x, f′(4) albo f′(4) dla f(x) = √x → pochodna w punkcie (sposób „Z definicji” też to czyta)
-        m = /^f\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)$/.exec(s)
-            || /^f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*([a-z])\s*\)\s*=\s*(.+)$/.exec(s);
-        if (m) return m[0].charAt(1) === '(' ? { kind: 'd', src: m[2], v: m[1], order: 1, at: m[3] } : { kind: 'd', src: m[3], v: m[2], order: 1, at: m[1] };
+        m = /^f\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)$/.exec(s);
+        if (m) return { kind: 'd', src: m[2], v: m[1], order: 1, at: m[3], bodyAt: /^f\s*\(\s*[a-z]\s*\)\s*=\s*/.exec(s)[0].length, atAt: s.length - /\s*\)$/.exec(s)[0].length - m[3].length };
+        m = /^f\s*['′]\s*\(\s*(-?[\dπ.,/]+|pi(?:\/\d+)?)\s*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*([a-z])\s*\)\s*=\s*(.+)$/.exec(s);
+        if (m) return { kind: 'd', src: m[3], v: m[2], order: 1, at: m[1], bodyAt: s.length - m[3].length, atAt: /^f\s*['′]\s*\(\s*/.exec(s)[0].length };
         m = new RegExp('^(?:(?:oblicz(?:yc)?|policz|wyznacz)\\s+)?(' + ORD_PRE + '\\s+)?(?:pochodn[ae]|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*(.*)$').exec(s);
         if (m) {
             if (!m[2]) return null;
             var body0 = m[2], order = m[1] ? ORD_MAP[m[1].trim().split(/\s+/)[0]] : 1, at = null, vD = null;
+            var b0At = s.length - m[2].length, ptAt = null; // [EN] body0 = s.slice(b0At, b0At + body0.length) przez cały czas
             if (!m[1]) {
                 var ord = new RegExp('^(' + ORD_PRE + ')\\s+').exec(body0);
                 if (ord) {
                     order = ORD_MAP[ord[1].split(/\s+/)[0]];
-                    body0 = body0.slice(ord[0].length).replace(/^z\s+(?![+*\/^·×÷=]|[−-]\s)/, '');
+                    body0 = body0.slice(ord[0].length); b0At += ord[0].length;
+                    var zOf = /^z\s+(?![+*\/^·×÷=]|[−-]\s)/.exec(body0);
+                    if (zOf) { body0 = body0.slice(zOf[0].length); b0At += zOf[0].length; }
                 } else {
                     var ordN = /^(?:rzedu|of\s+order)\s+(\d+)(?:\s+(?:z|of))?\s+/.exec(body0);
                     if (ordN) {
                         var nOrd = +ordN[1];
                         if (nOrd < 1 || nOrd > 6) return null;
                         order = nOrd;
-                        body0 = body0.slice(ordN[0].length);
+                        body0 = body0.slice(ordN[0].length); b0At += ordN[0].length;
                     }
                 }
             }
@@ -1096,14 +1111,14 @@
             var fnHead = /^(?:[fgh]\s*\(\s*([a-z])\s*\)|y)\s*=\s*/.exec(body0);
             if (fnHead) {
                 if (fnHead[1]) vD = fnHead[1];
-                body0 = body0.slice(fnHead[0].length);
+                body0 = body0.slice(fnHead[0].length); b0At += fnHead[0].length;
             }
             // [EN] pochodna x³ w x = 2 / po x w dowolnej kolejności (np. „pochodna x^3 w x=2 po x”)
             for (var _di = 0; _di < 2; _di++) {
                 var _dChanged = false;
                 if (at == null) {
                     var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
-                    if (pt) { at = pt[1]; body0 = body0.slice(0, pt.index); _dChanged = true; }
+                    if (pt) { at = pt[1]; ptAt = b0At + body0.length - pt[1].length; body0 = body0.slice(0, pt.index); _dChanged = true; }
                 }
                 if (vD == null) {
                     var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
@@ -1111,7 +1126,7 @@
                 }
                 if (!_dChanged) break;
             }
-            return body0.trim() ? { kind: 'd', src: body0.trim(), v: vD, order: order, at: at } : null;
+            return body0.trim() ? { kind: 'd', src: body0.trim(), v: vD, order: order, at: at, bodyAt: lead(body0, b0At), atAt: ptAt } : null;
         }
         // [EN] C2: pole między krzywymi / pod wykresem (y = … albo f(x) = … przed wzorem wolno)
         var Y = '(?:(?:y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\))\\s*=\\s*)?', BND = '(?:\\s+od\\s+(\\S+)\\s+do\\s+(\\S+))';
@@ -1120,18 +1135,33 @@
         m = new RegExp('^(?:oblicz\\s+)?pole(?:\\s+obszaru)?\\s+pod(?:\\s+wykresem)?\\s+' + Y + '(.+?)' + BND + '$').exec(s);
         if (m) return { kind: 'p', src: m[1], g: '0', from: m[2], to: m[3], under: true };
         m = /^(?:styczna|tangent)(?:\s+do)?(?:\s+wykresu)?(?:\s+funkcji)?\s+(.+?)\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\d.,/]+)$/.exec(s);
-        if (m) return { kind: 't', src: m[1].replace(/^(?:y|f\s*\(\s*[a-z]\s*\))\s*=\s*/, ''), at: m[2] };
+        if (m) {
+            var tHead = /^(?:styczna|tangent)(?:\s+do)?(?:\s+wykresu)?(?:\s+funkcji)?\s+/.exec(s)[0].length;
+            var tY = /^(?:y|f\s*\(\s*[a-z]\s*\))\s*=\s*/.exec(m[1]);
+            return { kind: 't', src: tY ? m[1].slice(tY[0].length) : m[1], at: m[2], bodyAt: tHead + (tY ? tY[0].length : 0), atAt: s.length - m[2].length };
+        }
         m = /^(?:oblicz\s+)?(?:(?:calka|calke|calkuj|integral|integrate)(?:\s+(?:nieoznaczona|oznaczona))?(?:\s+of)?(?:\s+z(?=\s))?|∫)\s*(.*)$/.exec(s);
         if (!m || !m[1]) return null;
-        var body = m[1], from = null, to = null;
+        var body = m[1], from = null, to = null, iAt = s.length - m[1].length, fromAt = null, toAt = null;
         var head = /^(?:od|from)\s+(\S+)\s+(?:do|to)\s+(\S+)\s+(.+)$/.exec(body);
         var tail = /^(.+?)\s+(?:od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/.exec(body);
-        if (head) { from = head[1]; to = head[2]; body = head[3].replace(/^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/, ''); }
-        else if (tail) { body = tail[1]; from = tail[2]; to = tail[3]; }
+        if (head) {
+            from = head[1]; to = head[2];
+            fromAt = iAt + /^(?:od|from)\s+/.exec(body)[0].length;
+            toAt = iAt + /^(?:od|from)\s+\S+\s+(?:do|to)\s+/.exec(body)[0].length;
+            iAt += body.length - head[3].length;
+            var hOf = /^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/.exec(head[3]);
+            body = hOf ? head[3].slice(hOf[0].length) : head[3];
+            if (hOf) iAt += hOf[0].length;
+        } else if (tail) {
+            body = tail[1]; from = tail[2]; to = tail[3];
+            fromAt = iAt + /^(.+?)\s+(?:od|from)\s+/.exec(m[1])[0].length;
+            toAt = iAt + m[1].length - tail[3].length;
+        }
         var dx = /\s*d([a-z])$/.exec(body);
         var v = null;
         if (dx) { v = dx[1]; body = body.slice(0, dx.index); }
-        return body.trim() ? { kind: 'i', src: body.trim(), v: v, from: from, to: to } : null;
+        return body.trim() ? { kind: 'i', src: body.trim(), v: v, from: from, to: to, bodyAt: lead(body, iAt), fromAt: fromAt, toAt: toAt } : null;
     }
     function pickVar(e, wanted) {
         if (wanted) return wanted;

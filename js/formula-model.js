@@ -10,63 +10,9 @@
     if (typeof module !== 'undefined' && module.exports && !S) {
         S = require('./math-steps.js'); D = require('./math-calculus.js'); L = require('./math-limits.js');
     }
+    // [EN] rysunek (expr-to-latex) ładuje się po tym pliku — sięgamy po niego dopiero przy budowie modelu
+    const TEX = () => g.MATM0_TEX || (typeof module !== 'undefined' && module.exports ? require('./expr-to-latex.js') : null);
 
-    /** @type {Record<string, string>} */
-    const DERIV_FOLD_PL = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
-    const DERIV_ORD_RE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
-    const DERIV_H5_RE = new RegExp('^\\s*(?:oblicz\\s+)?(' + DERIV_ORD_RE + '\\s+)?(?:pochodna|derivative|diff)(?:\\s+funkcji)?(?:\\s+z\\s+definicji)?(?:\\s+of)?(?:\\s+z(?=\\s))?\\s*');
-    const DERIV_O1_RE = new RegExp('^' + DERIV_ORD_RE + '\\s+');
-    /** Pozycja ciała pochodnej w s: po nagłówku (d^n/dx^n, pochodna …) i przed ogonem (w x=a, po x).
-     * @param {string} s @param {string} bodySrc */
-    function derivBodyIdx(s, bodySrc) {
-        const low = s.toLowerCase().replace(/[ąćęłńóśźż]/g, ch => DERIV_FOLD_PL[ch]);
-        const target = bodySrc.toLowerCase().replace(/[ąćęłńóśźż]/g, ch => DERIV_FOLD_PL[ch]);
-        let start = 0, end = low.length, allowTail = false, allowBy = false;
-        const h2 = /^\s*d\^\d+\/d[a-z]\^\d+(?:\s+|(?=\())/.exec(low);
-        const h3 = /^\s*d\/d[a-z]\s+/.exec(low);
-        const h4 = /^\s*f\s*(?:\(\s*[a-z]\s*\)\s*=\s*|['′]\s*\([^)]*\)\s+(?:dla|gdy|for)\s+f\s*\(\s*[a-z]\s*\)\s*=\s*)/.exec(low);
-        const h5 = DERIV_H5_RE.exec(low);
-        const h1 = /^\s*\(/.exec(low);
-        if (h2) { start = h2[0].length; allowTail = true; }
-        else if (h3) { start = h3[0].length; }
-        else if (h4) {
-            start = h4[0].length;
-            const tF = /\s*[,;]\s*f\s*['′]\s*\([^)]*\)\s*$/.exec(low.slice(start));
-            if (tF) end = start + tF.index;
-        } else if (h5) {
-            start = h5[0].length;
-            allowTail = true;
-            allowBy = true;
-            if (!h5[1]) {
-                const rest = low.slice(start);
-                const o1 = DERIV_O1_RE.exec(rest);
-                if (o1) {
-                    start += o1[0].length;
-                    const z1 = /^z\s+(?![+*\/^·×÷=]|[−-]\s)/.exec(low.slice(start));
-                    if (z1) start += z1[0].length;
-                } else {
-                    const o2 = /^(?:rzedu|of\s+order)\s+\d+(?:\s+(?:z|of))?\s+/.exec(rest);
-                    if (o2) start += o2[0].length;
-                }
-            }
-        } else if (h1) {
-            start = h1[0].length;
-            const t1 = /\)\s*['′]\s*$/.exec(low);
-            if (t1) end = t1.index;
-        }
-        if (allowTail) {
-            for (let k = 0; k < 2; k++) {
-                const seg = low.slice(start, end);
-                const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(?:[-−]?[\dπ.,/]+|pi(?:\/\d+)?)\s*$/.exec(seg);
-                if (pt) { end = start + pt.index; continue; }
-                const by = allowBy ? /\s+(?:po|wzgledem|with respect to)\s+[a-z]\s*$/.exec(seg) : null;
-                if (by) { end = start + by.index; continue; }
-                break;
-            }
-        }
-        const idx = low.indexOf(target, start);
-        return idx >= start && idx + target.length <= end ? idx : -1;
-    }
 
     const SLOT = '\u25A1'; // □
     const OPEN = '([{⟦⟨⦃⦅⦇⟪', CLOSE = ')]}⟧⟩⦄⦆⦈⟫';
@@ -589,7 +535,7 @@
             // 4. Granica: lim v→target body
             const l = L && L.detect(s), lc = l && l.cont ? null : l;
             if (lc) {
-                const bIdx = s.indexOf(lc.src);
+                const bIdx = L.bodyIndex(s, lc); // [EN] to samo źródło co rysunek (expr-to-latex) — „lim n→∞ n” nie trafia w „n” nagłówka
                 if (bIdx < 0) return false;
                 const bodyAt = base + bIdx;
                 const pad = s.length - s.trimStart().length, lead = base + pad;
@@ -620,31 +566,37 @@
             // 5. Pochodna / styczna / całka
             const c = D && D.detect(s);
             if (c && c.kind === 'd') {
-                const bIdx = derivBodyIdx(s, c.src);
+                const bIdx = c.bodyAt != null ? c.bodyAt : -1; // [EN] pozycje z detektora (D.detect) — to samo źródło co rysunek
                 if (bIdx < 0) return false;
                 const s0 = AT(base + (s.length - s.trimStart().length));
                 const b0 = AT(base + bIdx);
                 const bodyEnd = AT(base + bIdx + c.src.length);
+                const dEnd = AT(base + s.trimEnd().length); // [EN] rysunek obejmuje całość (z „w x=a”, „′”, „po x”) jednym data-at
                 if (b0 > s0) {
                     units.push([s0, b0]);
-                    pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, unit: true, anchorAt: [s0, bodyEnd], anchorSide: 0, anchorAtom: true });
+                    pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, unit: true, anchorAt: [s0, dEnd], anchorSide: 0, anchorAtom: true });
                 }
                 const bodySc = addScope('body', b0, bodyEnd, b0, bodyEnd, scopeId, false);
                 walkExprStr(c.src, base + bIdx, bodySc);
                 if (c.at != null) {
-                    const atIdx = s.lastIndexOf(c.at);
+                    const atIdx = c.atAt != null ? c.atAt : -1;
                     if (atIdx >= 0) {
                         const aR = mapR([base + atIdx, base + atIdx + c.at.length]);
                         const aSc = aR ? addScope('arg', aR[0], aR[1], aR[0], aR[1], scopeId, false) : scopeId;
                         walkExprStr(c.at, base + atIdx, aSc);
                     }
                 }
-                const e0 = AT(base + s.trimEnd().length);
-                pushStop({ pos: e0, end: e0, scopeId, exit: false, slot: false, anchorAt: [s0, e0], anchorSide: 1, anchorAtom: true });
+                pushStop({ pos: dEnd, end: dEnd, scopeId, exit: false, slot: false, anchorAt: [s0, dEnd], anchorSide: 1, anchorAtom: true });
+                return true;
+            }
+            if (c && c.kind === 't') { // [EN] styczna f w x=a — jak rysunek: słowa to tekst, przystanki tylko w f i w a
+                if (c.bodyAt == null || c.atAt == null) return false;
+                walkExprStr(c.src, base + c.bodyAt, scopeId);
+                walkExprStr(c.at, base + c.atAt, scopeId);
                 return true;
             }
             if (c && c.kind === 'i') {
-                const bIdx = s.indexOf(c.src);
+                const bIdx = c.bodyAt != null ? c.bodyAt : -1;
                 if (bIdx < 0) return false;
                 const s0 = AT(base + (s.length - s.trimStart().length));
                 const b0 = AT(base + bIdx);
@@ -657,10 +609,7 @@
                 const bodySc = addScope('body', b0, bodyEnd, b0, bodyEnd, scopeId, false);
                 walkExprStr(c.src, base + bIdx, bodySc);
                 if (c.from != null && c.to != null) {
-                    const odM = /\bod\s+/i.exec(s);
-                    const fromIdx = odM ? s.indexOf(c.from, odM.index + odM[0].length) : s.indexOf(c.from);
-                    const doM = fromIdx >= 0 ? /\bdo\s+/i.exec(s.slice(fromIdx + c.from.length)) : null;
-                    const toIdx = doM ? s.indexOf(c.to, fromIdx + c.from.length + doM.index + doM[0].length) : s.lastIndexOf(c.to);
+                    const fromIdx = c.fromAt != null ? c.fromAt : -1, toIdx = c.toAt != null ? c.toAt : -1;
                     if (fromIdx >= 0) {
                         const fR = mapR([base + fromIdx, base + fromIdx + c.from.length]);
                         const fSc = fR ? addScope('from', fR[0], fR[1], fR[0], fR[1], scopeId, false) : scopeId;
@@ -700,6 +649,19 @@
                         const ci = t.length - t.trimEnd().length, cs = t.length - ci - m[3].length;
                         if (!/^(?:pozosta[lł]ych|innych)(?:\s+x)?$/i.test(m[3])) walkChain(m[3], rb + cs, rSc);
                     }
+                }
+                return true;
+            }
+            // 6b. Polecenie słowami + wzory („miejsca zerowe x”, „□ dla x=□”, „□ na bin”) — ten sam podział co rysunek (cmdRuns)
+            const T = TEX(), runs = T && T.cmdRuns ? T.cmdRuns(s, slotTokens.length > 0) : null;
+            if (runs) {
+                for (const r of runs) {
+                    if (r.word) continue;
+                    const piece = s.slice(r.a, r.b), pr = splitRel(piece);
+                    if (pr) {
+                        walkExprStr(piece.slice(0, pr.idx), base + r.a, scopeId);
+                        walkExprStr(piece.slice(pr.idx + pr.len), base + r.a + pr.idx + pr.len, scopeId);
+                    } else walkExprStr(piece, base + r.a, scopeId);
                 }
                 return true;
             }

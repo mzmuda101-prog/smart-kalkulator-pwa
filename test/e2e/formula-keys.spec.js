@@ -718,3 +718,37 @@ test('wpis sgn(-5) daje −1, a d^3/dx^3 x^4 daje f‴(x) = 24x', async ({ page 
   await page.locator('#calcExpr').fill('d^3/dx^3 x^4');
   await expect(page.locator('#calcResult')).toContainText('24x');
 });
+
+// [EN] etap kotwic (nagranie 2026-12-15): stuknięcie w nagłówek granicy („lim”, „x→”) przełączało pole na surowy tekst,
+//      bo rysunek nie miał zakresów, których szukały przystanki kursora. Teraz każdy kawałek rysunku jest „przyklejony”.
+test('stuknięcie w nagłówek granicy (lim, x→, punkt) zostawia rysunek i stawia kursor w sensownym miejscu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await toggle(page).click();
+  const disp = page.locator('.calc-display');
+  const expr = page.locator('#calcExpr');
+  const sel = () => expr.evaluate((el) => [el.selectionStart, el.selectionEnd]);
+  const tapInk = async (fx, fy) => {
+    const r = await page.locator('#calcFormula .calc-formula-ink').boundingBox();
+    await page.mouse.click(r.x + r.width * fx, r.y + r.height * fy);
+    await page.waitForTimeout(250);
+  };
+  await tab(page, 'calc').click();
+  await key(page, 'lim_{x→□⁺}').click();
+  await expect(expr).toHaveValue('lim x→□+ □');
+  await expect(disp).toHaveClass(/is-drawn/);
+  await tapInk(0.05, 0.3); // „lim”
+  await expect(disp).toHaveClass(/is-drawn/);
+  expect(await sel()).toEqual([0, 0]);
+  await tapInk(0.03, 0.85); // „x→”
+  await expect(disp).toHaveClass(/is-drawn/);
+  await tapInk(0.35, 0.85); // okienko punktu
+  await expect(disp).toHaveClass(/is-drawn/);
+  expect(await sel()).toEqual([6, 7]);
+  // zwykła granica, w której zmienna ciała powtarza się w nagłówku („lim n→∞ n”) — też bez przeskoku na tekst
+  await expr.fill('lim n→∞ n');
+  await expect(disp).toHaveClass(/is-drawn/);
+  await tapInk(0.05, 0.3);
+  await expect(disp).toHaveClass(/is-drawn/);
+  expect(await sel()).toEqual([0, 0]);
+});
