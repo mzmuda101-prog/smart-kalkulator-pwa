@@ -2089,13 +2089,13 @@
             if (!FK || !FK.ABC_VARS) return;
             _fkClosePop();
             var pop = document.createElement('div');
-            pop.className = 'calc-abc-pop';
+            pop.className = 'calc-alt-pop calc-abc-pop'; // [EN] wygląd i ruch jak każdy dymek wariantów
             pop.setAttribute('role', 'dialog');
             pop.setAttribute('aria-label', 'Paleta zmiennych a–z');
             FK.ABC_VARS.forEach(function(ch) {
                 var o = document.createElement('button');
                 o.type = 'button';
-                o.className = 'calc-abc-opt no-haptic';
+                o.className = 'calc-alt-opt calc-abc-opt no-haptic';
                 o.textContent = ch;
                 o.setAttribute('aria-label', 'litera ' + ch);
                 pop.appendChild(o);
@@ -2332,24 +2332,24 @@
                 el.replaceChildren(wrapD);
                 return;
             }
-            // 3. Całka oznaczona ∫_□^□
-            var intM = /^∫_(.+)\^(.+)$/.exec(text);
+            // 3. Całka oznaczona ∫_□^□ i suma Σ_k=□^□ — znak z granicami w stosiku (dolna, górna)
+            var intM = /^([∫Σ])_(.+)\^(.+)$/.exec(text);
             if (intM) {
                 var wrapI = document.createElement('span');
-                wrapI.className = 'fk-int';
+                wrapI.className = intM[1] === 'Σ' ? 'fk-int fk-int--sum' : 'fk-int';
                 var sym = document.createElement('span');
                 sym.className = 'fk-int-sym';
-                sym.textContent = '∫';
+                sym.textContent = intM[1];
                 var stack = document.createElement('span');
                 stack.className = 'fk-op-stack';
                 var lo = document.createElement('span');
                 lo.className = 'fk-op-sub';
-                lo.append(_fkSr('_'), _fkInline(intM[1]));
+                lo.append(_fkSr('_'), _fkInline(intM[2]));
                 var hi = document.createElement('span');
                 hi.className = 'fk-op-sup';
-                hi.append(_fkSr('^'), _fkInline(intM[2]));
-                stack.append(lo, hi);
-                wrapI.append(sym, stack);
+                hi.append(_fkSr('^'), _fkInline(intM[3]));
+                if (intM[1] === 'Σ') wrapI.append(hi, sym, lo); // [EN] Σ: granice nad i pod znakiem, jak na kartce
+                else { stack.append(lo, hi); wrapI.append(sym, stack); }
                 el.replaceChildren(wrapI);
                 return;
             }
@@ -2362,7 +2362,7 @@
                 el.replaceChildren(mix);
                 return;
             }
-            var fracM = /^(\u25A1|1)\/(\u25A1)$/.exec(text);
+            var fracM = /^(\u25A1|1|π)\/(\u25A1|\d)$/.exec(text); // [EN] też π/2…π/6 (warianty π) piętrowo
             if (fracM) {
                 el.replaceChildren(_fkFracNode(fracM[1], fracM[2]));
                 return;
@@ -2398,14 +2398,15 @@
                 el.replaceChildren(_fkExprInline(text));
                 return;
             }
-            // 7. Indeks dolny: □_□, log_□, a_n
-            var sub = /^([^_]+)_(.+)$/.exec(text);
+            // 7. Indeks dolny: □_□, log_□, a_n, a_1, a_n= („=” za indeksem, nie w nim)
+            var sub = /^([^_]+)_([^=]+)(=?)$/.exec(text);
             if (sub) { // [EN] □_□, log_□: drugie pole niżej i mniejsze — „_” nie mówił, że to indeks dolny (2026-12-07)
                 var s = document.createElement('span');
                 s.className = 'fk-sub';
                 s.appendChild(_fkInline(sub[2]));
                 var subFrag = document.createDocumentFragment();
                 subFrag.append(_fkInline(sub[1]), s);
+                if (sub[3]) subFrag.append(document.createTextNode('='));
                 el.replaceChildren(subFrag);
                 return;
             }
@@ -2882,7 +2883,8 @@
                 pBtn.type = 'button';
                 pBtn.className = 'calc-alt-opt calc-alt-opt--primary no-haptic';
                 pBtn.dataset.alt = 'primary';
-                _fkSetLabel(pBtn, h.key.label);
+                if (h.key.icon) pBtn.appendChild(_fkMakeSvg(h.key.icon)); // [EN] ← → w dymku tą samą ikoną co na klawiszu
+                else _fkSetLabel(pBtn, h.key.label);
                 if (h.key.aria) pBtn.setAttribute('aria-label', h.key.aria);
                 pop.appendChild(pBtn);
             }
@@ -2891,7 +2893,8 @@
                 o.type = 'button';
                 o.className = 'calc-alt-opt no-haptic' + (a.cls ? ' calc-alt-opt--' + a.cls : '');
                 o.dataset.alt = String(i);
-                _fkSetLabel(o, a.label);
+                if (a.icon) o.appendChild(_fkMakeSvg(a.icon));
+                else _fkSetLabel(o, a.label);
                 if (a.aria) o.setAttribute('aria-label', a.aria);
                 pop.appendChild(o);
             });
@@ -2904,6 +2907,7 @@
                 _fkDo(choice);
             });
             document.body.appendChild(pop);
+            _fkBalancePop(pop);
             _fkPop = pop;
             if (h.inScroll && !_fkDocMoveBound) {
                 _fkDocMoveBound = true;
@@ -2918,6 +2922,32 @@
             pop.style.top = Math.round(top) + 'px';
             pop.style.setProperty('--pop-origin', originX + 'px ' + (above ? '100%' : '0%'));
             requestAnimationFrame(function() { if (_fkPop === pop) pop.classList.add('is-open'); });
+        }
+        // [EN] dymek, który się zawija, dzieli przyciski na równe rzędy (4+4, nie 7+1 z samotnym „b”): najwęższa szerokość
+        //      mieszcząca tyle samo rzędów co pełna — liczone z prawdziwych szerokości przycisków
+        function _fkBalancePop(pop) {
+            var kids = pop.children, n = kids.length;
+            if (n < 3) return;
+            var cs = getComputedStyle(pop), gap = parseFloat(cs.columnGap) || 0;
+            var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+            // [EN] dokładne (ułamkowe) szerokości bez skali wejścia — dymek wchodzi ze scale(0.95), offsetWidth zaokrągla
+            var k0 = pop.getBoundingClientRect().width / (pop.offsetWidth || 1) || 1, w = [];
+            for (var i = 0; i < n; i++) w.push(kids[i].getBoundingClientRect().width / k0);
+            var rowsAt = function(inner) {
+                var rows = 1, line = 0;
+                for (var j = 0; j < n; j++) {
+                    var add = (line ? gap : 0) + w[j];
+                    if (line && line + add > inner + 1) { rows++; line = w[j]; } else line += add; // [EN] 1 px na zaokrąglenia
+                }
+                return rows;
+            };
+            var maxInner = pop.getBoundingClientRect().width / k0 - pad;
+            var rows = rowsAt(maxInner);
+            if (rows < 2) return;
+            var total = w.reduce(function(a, b) { return a + b; }, 0) + gap * (n - 1);
+            for (var inner = Math.ceil(total / rows); inner < maxInner; inner += 2) {
+                if (rowsAt(inner) <= rows) { pop.style.maxInlineSize = Math.ceil(inner + pad + 1) + 'px'; return; }
+            }
         }
         function _fkClosePop(keepHold) {
             if (_fkDocMoveBound) {
@@ -20795,6 +20825,11 @@
                 { expr: 'pochodna ∛x', text: 'f′(x) = 1/(3∛x²)' },
                 { expr: 'pochodna x^a', text: 'f′(x) = a · x^(a − 1)' },
                 { expr: 'pochodna ∛x w x=8', value: 1 / 12, tol: 1e-12 },
+                // etap kotwic: klawisze pochodnych wstawiają zapis Leibniza — d/dx z punktem i d^2/dx^2 liczą jak „pochodna …”
+                { expr: 'd/dx x^2 w x=3', value: 6, tol: 1e-12 },
+                { expr: 'd/dt t^3', text: 'f′(t) = 3t²' },
+                { expr: 'd^2/dx^2 x^3', text: 'f″(x) = 6x' },
+                { expr: 'lim t→2 t^2', value: 4, tol: 1e-12 }, // wariant lim □→□: zmienna wpisana w okienko
                 // pochodne kompleksowo (pierwiastki n-tego stopnia, log_b, zapis z kartki, przesunięte dziedziny)
                 { expr: 'pochodna ⁵√x', text: 'f′(x) = 1/(5x^(4/5))' },
                 { expr: 'pochodna root(5, x)', text: 'f′(x) = 1/(5x^(4/5))' },

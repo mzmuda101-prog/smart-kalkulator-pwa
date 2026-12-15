@@ -318,8 +318,8 @@
         (['div', 'pow', 'idx', 'sqrt', 'abs', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
     /** @type {Record<string, string>} */
     // [EN] „=” w równaniu ma kolor wariantu spod przytrzymania „=” (--eq-rel), żeby odróżniał się od „=” liczącego
-    const REL_TEX = { '=': '\\mathrel{\\htmlClass{calc-eqrel}{=}}', '<=': '\\le ', '>=': '\\ge ', '≤': '\\le ', '≥': '\\ge ', '<': '<', '>': '>' };
-    /** Szuka pojedynczego znaku relacji na poziomie 0 nawiasów. @param {string} s */
+    const REL_TEX = { '=': '\\mathrel{\\htmlClass{calc-eqrel}{=}}', '<=': '\\le ', '>=': '\\ge ', '≤': '\\le ', '≥': '\\ge ', '<': '<', '>': '>', '≠': '\\ne ' };
+    /** Szuka pojedynczego znaku relacji na poziomie 0 nawiasów — jedno źródło dla rysunku i formula-model. @param {string} s */
     function splitRel(s) {
         let d = 0, hit = null;
         for (let i = 0; i < s.length; i++) {
@@ -331,7 +331,7 @@
                 if (two === '<=' || two === '>=') {
                     if (hit) return null;
                     hit = { idx: i, len: 2, op: two }; i++;
-                } else if (c === '=' || c === '<' || c === '>' || c === '≤' || c === '≥') {
+                } else if (c === '=' || c === '<' || c === '>' || c === '≤' || c === '≥' || c === '≠') {
                     if (hit) return null;
                     hit = { idx: i, len: 1, op: c };
                 }
@@ -477,7 +477,7 @@
         //      pusty wykładnik/podstawa = drugi duch □ (sin^ → sin^□(□)), inaczej duch tylko w argumencie
         const fx = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')(?:([\\^_])([\\d□]*)|[²³⁴-⁹]+)$', 'i').exec(src);
         if (fx) return fx[1] && !fx[2] ? closeTail(src + '□(', src.length + 2, canDraw, true) : closeTail(src + '(', src.length + 1, canDraw, true);
-        const op = /[+\-−*×·/÷:^_=<>≤≥(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
+        const op = /[+\-−*×·/÷:^_=<>≤≥≠(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
         if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, canDraw);
         // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□))
         //      cała nazwa funkcji na granicy słowa — „pln” w „450 eur na pln” nie kończy się funkcją „ln”.
@@ -614,10 +614,10 @@
                     ? '\\htmlData{at=' + AT(s0) + '-' + AT(exAt) + '}{' + headTex + '}' : headTex;
                 return head + ' ' + whole(ex, exAt);
             }
-            const l = L && L.detect(s), lc = l && l.cont ? null : l; // [EN] ciągłość (D4a) to nie granica — rysują ją wiersze niżej
+            const l = L && L.detectAt(s, slotTokens), lc = l && l.cont ? null : l; // [EN] ciągłość (D4a) to nie granica — rysują ją wiersze niżej
             if (lc) {
-                const bIdx = L.bodyIndex(s, l), bodyAt = at != null && bIdx >= 0 ? at + bIdx : null; // [EN] to samo źródło co formula-model
-                let head = '\\lim_{' + l.v + '\\to ' + target(l.target) + '}';
+                const bIdx = l.bodyAt, bodyAt = at != null && bIdx >= 0 ? at + bIdx : null; // [EN] to samo źródło co formula-model
+                let head = '\\lim_{' + (l.varTok || l.v) + '\\to ' + target(l.target) + '}'; // [EN] varTok: zmienna jako okienko □
                 // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka,
                 // za to z kotwicą nagłówka i okienka celu (te same zakresy co przystanki w formula-model)
                 const pad = s.length - s.trimStart().length, lead = at == null ? 0 : at + pad;
@@ -636,7 +636,7 @@
                 }
                 return anchored + whole(l.src, bodyAt);
             }
-            const c = D && D.detect(s);
+            const c = D && D.detectAt(s, slotTokens);
             let dSpec = c && c.kind === 'd' ? c : null;
             let dSlotOrd1 = null, dSlotOrd2 = null;
             if (!dSpec && slotTokens.length) {
@@ -673,11 +673,12 @@
                 const dAst = parseAt(dSpec.src, dBase);
                 const inner = scopeWrap('body', dBase == null ? null : [dBase, dBase + dSpec.src.length], dSpec.order != null ? peeled(dAst) : node(dAst));
                 const ord = typeof dSpec.order === 'number' ? dSpec.order : null;
-                const isLeibniz = dSlotOrd1 != null || dSlotOrd2 != null || (ord != null && ord >= 3) || (dSpec.v && dSpec.v !== 'x') || /^\s*d\^/i.test(s);
+                // [EN] zapis Leibniza, gdy tak go wpisano (d/dx, d^2/dx^2 — klawisze tak wstawiają) albo gdy kreski nie wystarczą
+                const isLeibniz = dSlotOrd1 != null || dSlotOrd2 != null || (ord != null && ord >= 3) || (dSpec.v && dSpec.v !== 'x') || /^\s*d\s*[\^/]/i.test(s);
                 let dTex;
                 if (isLeibniz) {
-                    const dv = dSpec.v || 'x';
-                    if (ord === 1 && !/^\s*d\^/i.test(s)) {
+                    const dv = dSpec.varTok && at != null && AT ? '\\htmlData{at=' + AT(at + dSpec.varAt) + '-' + AT(at + dSpec.varAt + dSpec.varTok.length) + '}{' + dSpec.varTok + '}' : (dSpec.varTok || dSpec.v || 'x');
+                    if ((ord === 1 || dSpec.order == null) && !/^\s*d\^/i.test(s)) {
                         dTex = '\\frac{d}{d' + dv + '}\\left(' + inner + '\\right)';
                     } else {
                         const o1 = dSlotOrd1 != null ? body(dSlotOrd1, at == null ? null : at + s.indexOf(dSlotOrd1)) : String(ord);
@@ -1203,7 +1204,7 @@
         return out;
     }
 
-    const API = { cmdRuns: cmdRuns, exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex, keepSize: keepSize };
+    const API = { cmdRuns: cmdRuns, splitRel: splitRel, exprToLatex: exprToLatex, tailToLatex: tailToLatex, stepToLatex: stepToLatex, treeToLatex: treeToLatex, keepSize: keepSize };
     g.MATM0_TEX = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

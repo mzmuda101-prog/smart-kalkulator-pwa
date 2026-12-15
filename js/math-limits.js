@@ -266,6 +266,23 @@
         var pre = /^\s*(?:oblicz\s+)?(?:lim|limit|granica|granice|granicy)(?:\s+(?:ciagu|funkcji|of))?\s+/.exec(K.fold(r)); // [EN] lim CIAŁO przy v→a
         return pre && same(pre[0].length) ? pre[0].length : -1;
     }
+    // [EN] detect + pozycja ciała dla pola z okienkami □ (tokeny): „lim □→□ □” — zmienna też może być okienkiem (wariant
+    //      klawisza, jak w Photomacie). Token zmiennej na czas rozpoznania zastępuje „x” + spacje (ta sama długość = te same
+    //      pozycje); varTok mówi rysunkowi i modelowi, że w nagłówku stoi okienko zmiennej. Jedno źródło dla obu modułów.
+    function detectAt(s, tokens) {
+        var vm = /^(\s*(?:oblicz\s+)?lim\s+)(\S+?)(?=\s*→)/.exec(s), varTok = null, sd = s;
+        if (vm && tokens && tokens.indexOf(vm[2]) >= 0) {
+            varTok = vm[2];
+            sd = s.slice(0, vm[1].length) + 'x' + new Array(varTok.length).join(' ') + s.slice(vm[1].length + varTok.length);
+        }
+        var l = detect(sd);
+        if (!l || l.cont) return l;
+        var out = {};
+        for (var k in l) out[k] = l[k];
+        out.bodyAt = bodyIndex(sd, l);
+        out.varTok = varTok;
+        return out;
+    }
 
     // ── Wynik i jego pokaz ───────────────────────────────────────────
     function targetText(t) {
@@ -3106,7 +3123,7 @@
     function plainEq(s) { return s.replace(/−/g, '-').replace(/·/g, '*').replace(/²/g, '^2').replace(/³/g, '^3'); }
 
     var API = {
-        detect: detect, bodyIndex: bodyIndex, run: run, numericLimit: numericLimit, numericLimitAst: numericLimitAst, _evalDec: evalDec,
+        detect: detect, bodyIndex: bodyIndex, detectAt: detectAt, run: run, numericLimit: numericLimit, numericLimitAst: numericLimitAst, _evalDec: evalDec,
         _test: {
             formatAnswer: formatAnswer,
             lastWork: function () { return _work; },

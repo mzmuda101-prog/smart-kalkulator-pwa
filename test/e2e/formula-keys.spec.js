@@ -505,7 +505,7 @@ test('nierówność >, indeks dolny □_□ i ciąg aₙ= na klawiaturze Wzory',
   // Wzór ciągu aₙ= na karcie calc → zmienna przełącza się na n, wynik a₁..a₅
   await util(page, 'ac').click();
   await tab(page, 'calc').click();
-  await key(page, 'aₙ=').click();
+  await key(page, 'an=').click(); // [EN] indeks rysowany osobno (.fk-sub) — napis to „an=”
   await expect(page.locator('#calcExpr')).toHaveValue('a_n=□');
   await tab(page, 'basic').click();
   await expect(key(page, 'n')).toBeVisible();
@@ -531,7 +531,7 @@ test('kombinatoryka C(n;k) i suma sigma Σ na klawiaturze Wzory', async ({ page 
   // Σ(k=1..5) k^2 = 55 z karty calc (zmienna automatycznie k)
   await util(page, 'ac').click();
   await tab(page, 'calc').click();
-  await key(page, 'Σ').click();
+  await key(page, '^□Σ_k=□').click(); // [EN] Σ z granicami rysunkiem — napis to granice + znak
   await expect(page.locator('#calcExpr')).toHaveValue('Σ(k=□..□) □');
   await tab(page, 'basic').click();
   await expect(key(page, 'k')).toBeVisible();

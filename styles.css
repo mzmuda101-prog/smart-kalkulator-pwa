@@ -6684,6 +6684,9 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     font-weight: 500;
     line-height: 0.95;
 }
+.fk-int--sum { flex-direction: column; gap: 0.02em; } /* Σ: górna granica, znak, dolna — jedna kolumna */
+.fk-int--sum .fk-int-sym { font-size: 1.02em; line-height: 0.9; }
+.fk-int--sum .fk-slot { width: 0.8em; height: 0.82em; border-width: 1.25px; }
 .fk-op-stack {
     display: inline-flex;
     flex-direction: column-reverse;
@@ -6768,25 +6771,10 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 .calc-alt-opt.is-hot, .calc-alt-opt:focus-visible { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); outline: none; }
 @media (hover: hover) and (pointer: fine) { .calc-alt-opt:hover { border-color: var(--primary); } }
 
-/* Paleta liter pod przytrzymaniem abc (7x4), wejście od przycisku abc */
-.calc-abc-pop {
-    position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; padding: 6px;
-    inline-size: min(22rem, calc(100vw - 16px));
-    background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg);
-    transform-origin: var(--pop-origin, 50% 100%);
-    opacity: 0; transform: scale(0.95);
-    transition: transform 140ms ease-out, opacity 140ms ease-out;
-}
-.calc-abc-pop.is-open { opacity: 1; transform: scale(1); }
-.calc-abc-opt {
-    min-inline-size: 40px; min-block-size: 42px; padding: 0; border: 1px solid var(--border); border-radius: 11px;
-    background: var(--surface); color: var(--text); font: 700 1rem/1 var(--font); cursor: pointer;
-    touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
-    transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease;
-}
-.calc-abc-opt:active { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); }
-@media (hover: hover) and (pointer: fine) { .calc-abc-opt:hover { border-color: var(--primary); } }
-@media (prefers-reduced-motion: reduce) { .calc-abc-pop { transform: none; transition: opacity 100ms ease; } }
+/* Paleta liter pod przytrzymaniem abc: ten sam dymek i przyciski co warianty klawiszy (.calc-alt-pop/.calc-alt-opt), tylko siatka 7×4 */
+.calc-alt-pop.calc-abc-pop { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-inline-size: none; inline-size: min(24rem, calc(100vw - 16px)); }
+.calc-abc-pop .calc-alt-opt { min-inline-size: 0; padding: 0; }
+@media (max-width: 359px) { .calc-alt-pop.calc-abc-pop { grid-template-columns: repeat(6, minmax(0, 1fr)); } } /* [EN] ≥ 40 px na przycisk także na 320 px */
 
 /* Puste □: reszta wzoru przygaszona kolorem (nie opacity — ta mnożyłaby się w zagnieżdżeniu i gasiła aktywne pole) */
 .calc-formula.has-empty-slot .calc-formula-ink { color: color-mix(in srgb, var(--text) 58%, transparent); }

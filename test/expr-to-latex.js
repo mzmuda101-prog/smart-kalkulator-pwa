@@ -130,7 +130,7 @@ for (const q of ['2+2', '3*4-1', '100 zł + 23% vat', 'ile dni do 1.09', '', '  
 {
     const K = require(path.join(root, 'js', 'formula-keys.js'));
     const fill = ['x^2+1', '3', '5', '7', '2', '4'];
-    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
+    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\frac\{d(?:\^\{[^}]*\})?\}\{d/g, '\\frac{}{').replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
     for (const t of K.TABS) for (const k of K.PAGES[t.id]) for (const v of [k].concat(k.alts || [])) {
         if (!v.tpl) continue;
         let i = 0;
@@ -586,7 +586,7 @@ const { stepToLatex } = require(path.join(root, "js", "expr-to-latex.js"));
         'druga pochodna x^3',
         'rozłóż na czynniki x^2-4',
     ];
-    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
+    const salad = (t) => /(?:^|[^\\a-z{])[a-ząćęłńóśźż]{3,}/i.test(String(t).replace(/\\frac\{d(?:\^\{[^}]*\})?\}\{d/g, '\\frac{}{').replace(/\\(?:text|htmlData|htmlClass|operatorname|begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/[{}\s]/g, ''));
     for (const q of mathWithPrep) {
         const tex = exprToLatex(q, -1, { at: true });
         ok('wzór z przyimkiem rysuje się: ' + q, !!tex && !salad(tex), tex);

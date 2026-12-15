@@ -122,6 +122,7 @@ const SAMPLE = {
     'lim x→∞ □': ['', ['1/x'], '', 0],
     'lim x→-∞ □': ['', ['1/x'], '', 0],
     'lim x→□ □': ['', ['2', 'x^2'], '', 4],
+    'lim □→□ □': ['', ['t', '2', 't^2'], '', 4], // [EN] zmienna jako okienko — wypełniona inną literą niż x
     'lim x→□+ □': ['', ['2', '1/(x-2)'], '', '+∞'],
     'lim x→□- □': ['', ['2', '1/(x-2)'], '', '−∞'],
     '>': ['2x-4', [], '0', 'x ∈ (2, +∞)'],
@@ -155,7 +156,7 @@ const SAMPLE = {
     'tg^2(□)': ['', ['pi/4'], '', 1],
     'sec(□)': ['', ['60'], '', 2],
     'cosec(□)': ['', ['30'], '', 2],
-    'pochodna druga □': ['', ['x^3'], '', 'f″(x) = 6x'],
+    'd^2/dx^2 □': ['', ['x^3'], '', 'f″(x) = 6x'],
     'pochodna □ w x=□': ['', ['x^3', '2'], '', 12],
     'styczna □ w x=□': ['', ['x^2', '1'], '', 'y = 2x − 1'],
     'V(□; □)': ['', ['5', '2'], '', 20],
@@ -165,8 +166,8 @@ const SAMPLE = {
     'ciąg □; □; □; □': ['', ['2', '5', '8', '11'], '', 'aₙ = 3n − 1, kolejny: 14'],
     '→': ['lim x', [], '0 sin(x)/x', 1],
     '⇌': ['N2 + H2 ', [], ' NH3', 'N₂ + 3H₂ ⇌ 2NH₃'], // reakcja odwracalna (chemia K1): ta sama strzałka pod przytrzymaniem →
-    'pochodna □': ['', ['x^2'], '', 'f′(x) = 2x'],
-    'pochodna □ po □': ['', ['t^3', 't'], '', 'f′(t) = 3t²'],
+    'd/dx □': ['', ['x^2'], '', 'f′(x) = 2x'],
+    'd/d□ □': ['', ['t', 't^3'], '', 'f′(t) = 3t²'], // [EN] najpierw okienko zmiennej, potem funkcja (jak na rysunku)
     '(□)′': ['', ['x^2'], '', 'f′(x) = 2x'], // pochodna zapisana kreską (pytanie Mateusza 2026-12-08)
     'całka □': ['', ['2x dx'], '', 'x² + C'],
     'całka □ od □ do □': ['', ['x^2', '0', '3'], '', 9],
@@ -292,9 +293,9 @@ ok('średnia ma wariant mediana', (byFn('średnia')?.alts || []).some(a => a.lab
     for (const [a, b] of [['tpl:1/(□)', 'ins:^(-1)'], ['tpl:e^(□)', 'tpl:exp(□)'], ['tpl:abs(□)', 'tpl:|□|']]) ok('nie ma naraz ' + a + ' i ' + b, !(seen[a] && seen[b]));
     for (const id of ['trig', 'calc', 'fn']) ok('karta ' + id + ' bez x, π, nawiasów i ułamka (są na „+ − × ÷”)', !K.PAGES[id].some((k) => k.var || ['(□)', '□/□', '□^□', '□ⁿ', 'π'].includes(k.label)));
 }
-ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ')));
-ok('d/dx □ ma wariant d/d□ □', (byCalc('d/dx □')?.alts || []).some(a => a.tpl === 'pochodna □ po □' && a.label === 'd/d□ □'), byCalc('d/dx □')?.alts);
-for (const t of ['uprość □', 'rozłóż □', 'wierzchołek □', 'nwd(□; □)', 'nww(□; □)', 'mediana(□; □; □)', 'Σ(k=1..n) □', 'pochodna □ po □']) {
+ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ_k=□^□'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ_k=□^□')));
+ok('d/dx □ ma wariant d/d□ □', (byCalc('d/dx □')?.alts || []).some(a => a.tpl === 'd/d□ □' && a.label === 'd/d□ □'), byCalc('d/dx □')?.alts);
+for (const t of ['uprość □', 'rozłóż □', 'wierzchołek □', 'nwd(□; □)', 'nww(□; □)', 'mediana(□; □; □)', 'Σ(k=1..n) □', 'd/d□ □']) {
     const at = t.indexOf('□'), r = K.smartBackspace(t, at, at + 1);
     ok('⌫ na pustym ' + t + ' usuwa szablon', r.value === '' && r.selStart === 0, r);
 }
@@ -644,16 +645,16 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
 
     // 1. Polecenia przedrostkowe przed gotowym ułamkiem/wyrażeniem (zero zbędnego □ w liczniku!)
     const limGenKey = byCalc('lim_{x→□}');
-    const limNInfKey = limGenKey && limGenKey.alts && limGenKey.alts.find((a) => a.label === 'lim n→∞');
+    const limNInfKey = limGenKey && limGenKey.alts && limGenKey.alts.find((a) => a.label === 'lim_{n→∞}');
     ok('lim n→∞ na poz. 0 przed ułamkiem → bez □', K.insertTemplate(F, 0, 0, limNInfKey).value === 'lim n→∞ ' + F);
     {
         const limP = K.insertTemplate('(1)/(n)', 0, 0, limGenKey);
         ok('lim_{x→□} na poz. 0 przed ułamkiem zachowuje □ punktu granicy', limP.value === 'lim x→□ (1)/(n)' && limP.selStart === 6 && limP.selEnd === 7, limP);
     }
     ok('całka na poz. 0 przed ułamkiem → bez □', K.insertTemplate('(1)/(x)', 0, 0, byCalc('∫ □ dx')).value === 'całka (1)/(x)');
-    ok('pochodna na poz. 0 przed x^2+1 → bez □', K.insertTemplate('x^2+1', 0, 0, byCalc('d/dx □')).value === 'pochodna x^2+1');
+    ok('d/dx na poz. 0 przed x^2+1 → bez □', K.insertTemplate('x^2+1', 0, 0, byCalc('d/dx □')).value === 'd/dx x^2+1');
     {
-        const sig = K.insertTemplate('(1)/(k^2)', 0, 0, byCalc('Σ'));
+        const sig = K.insertTemplate('(1)/(k^2)', 0, 0, byCalc('Σ_k=□^□'));
         ok('Σ na poz. 0 przed ułamkiem obejmuje ułamek bez trzeciego □', sig.value === 'Σ(k=□..□) (1)/(k^2)' && sig.selStart === 4 && sig.selEnd === 5, sig);
     }
     ok('rozwiąż na poz. 0 przed równaniem → bez □', K.insertTemplate('x^2-4=0', 0, 0, byFn('rozwiąż')).value === 'rozwiąż x^2-4=0');
@@ -823,8 +824,8 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         ok('shouldAutoReturn calc/∞ → false', K.shouldAutoReturn('calc', byCalc('∞')) === false);
         ok('shouldAutoReturn calc/∞→−∞ → false', K.shouldAutoReturn('calc', altOf(byCalc('∞'), '−∞')) === false);
         ok('shouldAutoReturn fn/układ→; → false', K.shouldAutoReturn('fn', altOf(byFn('układ'), ';')) === false);
-        ok('shouldAutoReturn fn/□_□→a₁ → false', K.shouldAutoReturn('fn', altOf(byFn('□_□'), 'a₁')) === false);
-        ok('shouldAutoReturn calc/aₙ=→aₙ → false', K.shouldAutoReturn('calc', altOf(byCalc('aₙ='), 'aₙ')) === false);
+        ok('shouldAutoReturn fn/□_□→a_1 → false', K.shouldAutoReturn('fn', altOf(byFn('□_□'), 'a_1')) === false);
+        ok('shouldAutoReturn calc/a_n=→a_n → false', K.shouldAutoReturn('calc', altOf(byCalc('a_n='), 'a_n')) === false);
         ok('shouldAutoReturn fn/= → false', K.shouldAutoReturn('fn', byFn('=')) === false);
         ok('shouldAutoReturn calc/= → false', K.shouldAutoReturn('calc', byCalc('=')) === false);
         // Już na basic → false
@@ -884,9 +885,9 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         K.PAGES.trig.map((k) => k.label));
     ok('PAGES.calc kolejność kolumnowa',
         JSON.stringify(K.PAGES.calc.map((k) => (k.gap ? '' : k.label))) === JSON.stringify([
-            'lim_{x→□}', 'd/dx □', '∫ □ dx', 'styczna', 'aₙ=',
+            'lim_{x→□}', 'd/dx □', '∫ □ dx', 'styczna', 'a_n=',
             'lim_{x→□⁺}', 'd²/dx² □', '∫_□^□', 'pole pod', 'ciąg',
-            'lim_{x→□⁻}', 'd^□/dx^□ □', 'Σ', 'pole między', '',
+            'lim_{x→□⁻}', 'd^□/dx^□ □', 'Σ_k=□^□', 'pole między', '',
             '∞', 'f′(a)', 'dx', '→', '=',
         ]),
         K.PAGES.calc.map((k) => (k.gap ? '' : k.label)));

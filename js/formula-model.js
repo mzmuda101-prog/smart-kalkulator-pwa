@@ -73,25 +73,9 @@
     }
 
     /** Szuka pojedynczego znaku relacji na poziomie 0 nawiasów (jak expr-to-latex). @param {string} s */
-    function splitRel(s) {
-        let d = 0, hit = null;
-        for (let i = 0; i < s.length; i++) {
-            const c = s[i];
-            if (c === '(') d++;
-            else if (c === ')') d--;
-            else if (d === 0) {
-                const two = s.slice(i, i + 2);
-                if (two === '<=' || two === '>=') {
-                    if (hit) return null;
-                    hit = { idx: i, len: 2, op: two }; i++;
-                } else if (c === '=' || c === '<' || c === '>' || c === '≤' || c === '≥') {
-                    if (hit) return null;
-                    hit = { idx: i, len: 1, op: c };
-                }
-            }
-        }
-        return hit;
-    }
+    // [EN] podział na relację — ta sama funkcja co w rysunku (expr-to-latex), żeby =, <, ≤, ≠… dzieliły zapis identycznie
+    /** @param {string} s @returns {{ idx: number, len: number, op: string } | null} */
+    function splitRel(s) { const T = TEX(); return T && T.splitRel ? T.splitRel(s) : null; }
 
     /** @param {string} s @returns {{a: number, t: string}[]|null} */
     function splitRows(s) {
@@ -533,9 +517,9 @@
                 return true;
             }
             // 4. Granica: lim v→target body
-            const l = L && L.detect(s), lc = l && l.cont ? null : l;
+            const l = L && L.detectAt(s, slotTokens), lc = l && l.cont ? null : l;
             if (lc) {
-                const bIdx = L.bodyIndex(s, lc); // [EN] to samo źródło co rysunek (expr-to-latex) — „lim n→∞ n” nie trafia w „n” nagłówka
+                const bIdx = lc.bodyAt; // [EN] to samo źródło co rysunek (expr-to-latex) — „lim n→∞ n” nie trafia w „n” nagłówka; okienko zmiennej = varTok
                 if (bIdx < 0) return false;
                 const bodyAt = base + bIdx;
                 const pad = s.length - s.trimStart().length, lead = base + pad;
@@ -564,7 +548,7 @@
                 return true;
             }
             // 5. Pochodna / styczna / całka
-            const c = D && D.detect(s);
+            const c = D && D.detectAt(s, slotTokens);
             if (c && c.kind === 'd') {
                 const bIdx = c.bodyAt != null ? c.bodyAt : -1; // [EN] pozycje z detektora (D.detect) — to samo źródło co rysunek
                 if (bIdx < 0) return false;
@@ -575,6 +559,10 @@
                 if (b0 > s0) {
                     units.push([s0, b0]);
                     pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, unit: true, anchorAt: [s0, dEnd], anchorSide: 0, anchorAtom: true });
+                }
+                if (c.varTok) { // [EN] d/d□ □ — okienko zmiennej różniczkowania (przed ciałem)
+                    const vR = mapR([base + c.varAt, base + c.varAt + c.varTok.length]);
+                    if (vR) pushStop({ pos: vR[0], end: vR[1], scopeId: addScope('var', vR[0], vR[1], vR[0], vR[1], scopeId, false), exit: false, slot: true, anchorAt: vR });
                 }
                 const bodySc = addScope('body', b0, bodyEnd, b0, bodyEnd, scopeId, false);
                 walkExprStr(c.src, base + bIdx, bodySc);

@@ -1048,6 +1048,18 @@
         else keys.forEach(function (k) { if (d[k] != null) d[k] += lead; });
         return d;
     }
+    // [EN] detect dla pola z okienkami □ (tokeny): „d/d□ □” — zmienna różniczkowania też może być okienkiem. Token na czas
+    //      rozpoznania zastępuje „x” + spacje (ta sama długość = te same pozycje); varTok mówi rysunkowi i modelowi, gdzie stoi.
+    function detectAt(s, tokens) {
+        var vm = /^(\s*d\/d)(\S+?)(?=\s|\()/.exec(s), varTok = null, sd = s;
+        if (vm && tokens && tokens.indexOf(vm[2]) >= 0) {
+            varTok = vm[2];
+            sd = s.slice(0, vm[1].length) + 'x' + new Array(varTok.length).join(' ') + s.slice(vm[1].length + varTok.length);
+        }
+        var d = detect(sd);
+        if (d && varTok) { d.varTok = varTok; d.varAt = vm[1].length; }
+        return d;
+    }
     var ORD_MAP = {
         pierwsza: 1, pierwszego: 1, first: 1,
         druga: 2, drugiego: 2, second: 2,
@@ -1074,7 +1086,12 @@
             return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt, bodyAt: dBodyAt, atAt: dAtAt } : null;
         }
         m = /^d\/d([a-z])(?:\s+|(?=\())(.+)$/.exec(s);
-        if (m) return { kind: 'd', src: m[2].trim(), v: m[1], bodyAt: lead(m[2], s.length - m[2].length) };
+        if (m) { // [EN] d/dx f, d/dx f w x=a — punkt jak przy d^n/dx^n i „pochodna … w x=a”
+            var d1Body = m[2].trim(), d1BodyAt = lead(m[2], s.length - m[2].length), d1At = null, d1AtAt = null;
+            var d1Pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(d1Body);
+            if (d1Pt) { d1At = d1Pt[1]; d1AtAt = d1BodyAt + d1Body.length - d1Pt[1].length; d1Body = d1Body.slice(0, d1Pt.index).trim(); }
+            return d1Body ? { kind: 'd', src: d1Body, v: m[1], at: d1At, bodyAt: d1BodyAt, atAt: d1AtAt } : null;
+        }
         // [EN] zapis z kartki: f(x) = …, f′(x) albo f′(x) dla f(x) = … → pochodna symboliczna
         m = /^[fgh]\s*\(\s*([a-z])\s*\)\s*=\s*(.+?)\s*[,;]\s*[fgh]\s*['′]\s*\(\s*\1\s*\)$/.exec(s);
         if (m) return { kind: 'd', src: m[2].trim(), v: m[1], order: 1, bodyAt: /^[fgh]\s*\(\s*[a-z]\s*\)\s*=\s*/.exec(s)[0].length };
@@ -1491,7 +1508,7 @@
     }
 
     var API = {
-        detect: detect, run: run,
+        detect: detect, detectAt: detectAt, run: run,
         // [EN] dla js/math-limits.js — te same wyrażenia, pokaz i pochodne (bez zmiany zachowania)
         _core: {
             fromAst: fromAst, show: show, paren: paren, evalExpr: evalExpr, dExpr: dExpr,
