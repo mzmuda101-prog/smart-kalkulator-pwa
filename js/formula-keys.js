@@ -63,6 +63,7 @@
         label: '(□)', tpl: '(□)', fresh: true, cls: 'fn', aria: 'nawiasy z polem',
         alts: [
             { label: '()', smart: 'paren', fresh: true, aria: 'inteligentny nawias (otwórz lub zamknij)' },
+            { label: '(□)′', hint: '′', tpl: '(□)′', fresh: true, aria: 'pochodna zapisana kreską: (x²)′' }, // [EN] przeniesione spod d/dx (Mateusz 2026-12-15)
         ],
     };
     /** @type {Key} */
@@ -277,11 +278,10 @@
                 ],
             },
             {
-                // [EN] klawisz wstawia to, co pokazuje: d/dx □ rysuje się jako d/dx (nie kreską); kreska to wariant (□)′
+                // [EN] klawisz wstawia to, co pokazuje: d/dx □ rysuje się jako d/dx (nie kreską); kreska (□)′ jest pod nawiasem (□)
                 label: 'd/dx □', tpl: 'd/dx □', fresh: true, cls: 'fn', aria: 'pochodna',
                 alts: [
                     { label: 'd/d□ □', tpl: 'd/d□ □', fresh: true, aria: 'pochodna po wskazanej zmiennej' },
-                    { label: '(□)′', tpl: '(□)′', fresh: true, aria: 'pochodna zapisana kreską: (x²)′' },
                 ],
             },
             { label: '∫ □ dx', tpl: 'całka □', fresh: true, cls: 'fn', aria: 'całka nieoznaczona' },

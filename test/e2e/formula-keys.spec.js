@@ -107,8 +107,9 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await toggle(page).click();
 
   // 1–2 krótkie warianty → mini-napisy w rogach; 3+ lub dłuższe → czysta kropka .has-alt-dot (bez „⋯”)
-  await expect(key(page, '(□)').locator('.calc-btn-alt--tl')).toHaveCount(0); // |□| tylko na „f(x) log” (bez powtórek)
-  await expect(key(page, '(□)').locator('.calc-btn-alt--tr')).toHaveText('()');
+  // |□| tylko na „f(x) log” (bez powtórek); (□)′ przeniesione spod d/dx (Mateusz 2026-12-15)
+  await expect(key(page, '(□)').locator('.calc-btn-alt--tl')).toHaveText('()');
+  await expect(key(page, '(□)').locator('.calc-btn-alt--tr')).toHaveText('′');
   await expect(key(page, '(□)')).not.toHaveClass(/has-alt-dot/);
   await expect(key(page, '×').locator('.calc-btn-alt--tr')).toHaveText('n!');
   await expect(key(page, '÷').locator('.calc-btn-alt--tr')).toHaveText('mod');

@@ -226,7 +226,7 @@ const byCalc = (l) => K.PAGES && K.PAGES.calc && K.PAGES.calc.find((k) => k.labe
 const byFn = (l) => K.PAGES && K.PAGES.fn && K.PAGES.fn.find((k) => k.label === l);
 const byTrigTop = (l) => K.PAGES && K.PAGES.trig && K.PAGES.trig.find((k) => k.label === l);
 
-ok('cornerHint (□) → { tr: "()" } (|□| tylko na „f(x) log”)', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tr: '()' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
+ok('cornerHint (□) → { tl: "()", tr: "′" } (|□| tylko na „f(x) log”, (□)′ spod d/dx)', JSON.stringify(K.cornerHint(byBasic('(□)'))) === JSON.stringify({ tl: '()', tr: '′' }), byBasic('(□)') && K.cornerHint(byBasic('(□)')));
 ok('cornerHint × → { tr: "n!" }', JSON.stringify(K.cornerHint(byBasic('×'))) === JSON.stringify({ tr: 'n!' }), byBasic('×') && K.cornerHint(byBasic('×')));
 ok('cornerHint ÷ → { tr: "mod" }', JSON.stringify(K.cornerHint(byBasic('÷'))) === JSON.stringify({ tr: 'mod' }), byBasic('÷') && K.cornerHint(byBasic('÷')));
 ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('∞'))) === JSON.stringify({ tr: '−∞' }), byCalc('∞') && K.cornerHint(byCalc('∞')));
@@ -295,6 +295,8 @@ ok('średnia ma wariant mediana', (byFn('średnia')?.alts || []).some(a => a.lab
 }
 ok('Σ ma wariant Σ 1..n (cornerHint { tr: "1…n" })', JSON.stringify(K.cornerHint(byCalc('Σ_k=□^□'))) === JSON.stringify({ tr: '1…n' }), K.cornerHint(byCalc('Σ_k=□^□')));
 ok('d/dx □ ma wariant d/d□ □', (byCalc('d/dx □')?.alts || []).some(a => a.tpl === 'd/d□ □' && a.label === 'd/d□ □'), byCalc('d/dx □')?.alts);
+// (□)′ mieszka pod nawiasem (□) na + − × ÷, a nie pod d/dx — jedna funkcja w jednym miejscu (Mateusz 2026-12-15)
+ok('(□)′ tylko pod (□), nie pod d/dx □', (byBasic('(□)')?.alts || []).some(a => a.tpl === '(□)′') && !(byCalc('d/dx □')?.alts || []).some(a => a.tpl === '(□)′'), { paren: byBasic('(□)')?.alts, ddx: byCalc('d/dx □')?.alts });
 for (const t of ['uprość □', 'rozłóż □', 'wierzchołek □', 'nwd(□; □)', 'nww(□; □)', 'mediana(□; □; □)', 'Σ(k=1..n) □', 'd/d□ □']) {
     const at = t.indexOf('□'), r = K.smartBackspace(t, at, at + 1);
     ok('⌫ na pustym ' + t + ' usuwa szablon', r.value === '' && r.selStart === 0, r);
