@@ -68,6 +68,15 @@ fn clamp_u8_f32(v: f32) -> u8 {
     }
 }
 
+/// Ładuje 16 kolejnych bajtów do rejestru WASM SIMD128 (bezpieczny Rust; LLVM zwija to do jednego `v128.load`).
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[inline(always)]
+fn load_u8x16(s: &[u8]) -> core::arch::wasm32::v128 {
+    let lo = u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]);
+    let hi = u64::from_le_bytes([s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15]]);
+    core::arch::wasm32::u64x2(lo, hi)
+}
+
 /// Dokładna jasność BT.601 przeskalowana ×1000 jako liczba całkowita `0..=255_000`.
 /// Dzięki temu unikamy milionów konwersji `u8 -> f64` i nie musimy alokować `Vec<f64>`.
 #[inline(always)]
@@ -310,9 +319,9 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
             let dg = g_r - g_l;
             let db = b_r - b_l;
 
-            let mut br = r_l + ax0 * dr;
-            let mut bg_v = g_l + ax0 * dg;
-            let mut bb = b_l + ax0 * db;
+            let br_init = r_l + ax0 * dr;
+            let bg_init = g_l + ax0 * dg;
+            let bb_init = b_l + ax0 * db;
             let step_r = ax_step * dr;
             let step_g = ax_step * dg;
             let step_b = ax_step * db;
@@ -323,9 +332,29 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
             if step_r == 0.0 && step_g == 0.0 && step_b == 0.0 {
                 // Stałe tło na całym odcinku (brzegi obrazu lub jednolita kartka):
                 // dzielenie wykonujemy RAZ przed pętlą zamiast na każdym pikselu!
-                let sr = 255.0_f32 / br;
-                let sg = 255.0_f32 / bg_v;
-                let sb = 255.0_f32 / bb;
+                let sr = 255.0_f32 / br_init;
+                let sg = 255.0_f32 / bg_init;
+                let sb = 255.0_f32 / bb_init;
+                #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+                {
+                    use core::arch::wasm32::*;
+                    let v_255 = f32x4_splat(255.0);
+                    let v_scale = f32x4(sr, sg, sb, 0.0);
+                    for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
+                        // spx >= 0 i v_scale > 0, więc iloczyn >= 0 — wystarczy górne przycięcie do 255.
+                        let v_px = f32x4(spx[0] as f32, spx[1] as f32, spx[2] as f32, 0.0);
+                        let v_i32 = i32x4_trunc_sat_f32x4(f32x4_nearest(f32x4_pmin(f32x4_mul(v_px, v_scale), v_255)));
+                        let nr = i32x4_extract_lane::<0>(v_i32) as u8;
+                        let ng = i32x4_extract_lane::<1>(v_i32) as u8;
+                        let nb = i32x4_extract_lane::<2>(v_i32) as u8;
+                        dst[0] = nr;
+                        dst[1] = ng;
+                        dst[2] = nb;
+                        dst[3] = spx[3];
+                        final_hist[luma_round_u8(nr, ng, nb)] += 1;
+                    }
+                }
+                #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
                 for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
                     let nr = clamp_u8_f32((spx[0] as f32) * sr);
                     let ng = clamp_u8_f32((spx[1] as f32) * sg);
@@ -337,18 +366,44 @@ pub fn whiten_background(src: &[u8], w: usize, h: usize) -> Vec<u8> {
                     final_hist[luma_round_u8(nr, ng, nb)] += 1;
                 }
             } else {
-                for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
-                    let nr = clamp_u8_f32((spx[0] as f32) * 255.0_f32 / br);
-                    let ng = clamp_u8_f32((spx[1] as f32) * 255.0_f32 / bg_v);
-                    let nb = clamp_u8_f32((spx[2] as f32) * 255.0_f32 / bb);
-                    dst[0] = nr;
-                    dst[1] = ng;
-                    dst[2] = nb;
-                    dst[3] = spx[3];
-                    final_hist[luma_round_u8(nr, ng, nb)] += 1;
-                    br += step_r;
-                    bg_v += step_g;
-                    bb += step_b;
+                #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+                {
+                    use core::arch::wasm32::*;
+                    let v_255 = f32x4_splat(255.0);
+                    let mut v_bg = f32x4(br_init, bg_init, bb_init, 255.0);
+                    let v_step = f32x4(step_r, step_g, step_b, 0.0);
+                    for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
+                        // spx >= 0 i v_bg >= 32, więc iloraz >= 0 — wystarczy górne przycięcie do 255.
+                        let v_px = f32x4(spx[0] as f32, spx[1] as f32, spx[2] as f32, 0.0);
+                        let v_div = f32x4_div(f32x4_mul(v_px, v_255), v_bg);
+                        let v_i32 = i32x4_trunc_sat_f32x4(f32x4_nearest(f32x4_pmin(v_div, v_255)));
+                        let nr = i32x4_extract_lane::<0>(v_i32) as u8;
+                        let ng = i32x4_extract_lane::<1>(v_i32) as u8;
+                        let nb = i32x4_extract_lane::<2>(v_i32) as u8;
+                        dst[0] = nr;
+                        dst[1] = ng;
+                        dst[2] = nb;
+                        dst[3] = spx[3];
+                        final_hist[luma_round_u8(nr, ng, nb)] += 1;
+                        v_bg = f32x4_add(v_bg, v_step);
+                    }
+                }
+                #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+                {
+                    let (mut br, mut bg_v, mut bb) = (br_init, bg_init, bb_init);
+                    for (dst, spx) in o_slice.chunks_exact_mut(4).zip(s_slice.chunks_exact(4)) {
+                        let nr = clamp_u8_f32((spx[0] as f32) * 255.0_f32 / br);
+                        let ng = clamp_u8_f32((spx[1] as f32) * 255.0_f32 / bg_v);
+                        let nb = clamp_u8_f32((spx[2] as f32) * 255.0_f32 / bb);
+                        dst[0] = nr;
+                        dst[1] = ng;
+                        dst[2] = nb;
+                        dst[3] = spx[3];
+                        final_hist[luma_round_u8(nr, ng, nb)] += 1;
+                        br += step_r;
+                        bg_v += step_g;
+                        bb += step_b;
+                    }
                 }
             }
         }
@@ -403,24 +458,40 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
     }
 
     let mut luma = vec![0_u8; n];
+    let mut row_has_dark = vec![false; h];
+    let mut row_has_pale = vec![false; h];
     let mut blue_any = false;
     let mut pale_any = false;
     let mut dark_any = false;
 
-    for (l_out, px) in luma.iter_mut().zip(src.chunks_exact(4)) {
-        let r = px[0];
-        let g = px[1];
-        let b = px[2];
-        let v = luma_round_u8(r, g, b);
-        if is_blue_grid(r, g, b, v) {
-            blue_any = true;
-            *l_out = 255;
-            continue;
+    for y in 0..h {
+        let src_row = &src[y * w * 4..(y + 1) * w * 4];
+        let l_row = &mut luma[y * w..(y + 1) * w];
+        let mut r_dark = false;
+        let mut r_pale = false;
+        for (l_out, px) in l_row.iter_mut().zip(src_row.chunks_exact(4)) {
+            let r = px[0];
+            let g = px[1];
+            let b = px[2];
+            let v = luma_round_u8(r, g, b);
+            if is_blue_grid(r, g, b, v) {
+                blue_any = true;
+                *l_out = 255;
+                continue;
+            }
+            *l_out = v as u8;
+            if v < 175 {
+                r_dark = true;
+            } else if v < 240 {
+                r_pale = true;
+            }
         }
-        *l_out = v as u8;
-        if v < 175 {
+        if r_dark {
+            row_has_dark[y] = true;
             dark_any = true;
-        } else if v < 240 {
+        }
+        if r_pale {
+            row_has_pale[y] = true;
             pale_any = true;
         }
     }
@@ -429,20 +500,23 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
         return None;
     }
 
-    let mut out = src.to_vec();
-    if blue_any {
-        for (px, &lv) in out.chunks_exact_mut(4).zip(luma.iter()) {
-            // Niebieska kratka dostała `luma == 255` — sprawdzamy tylko te piksele!
-            if lv == 255 && px[2] >= 185 {
-                let v = luma_round_u8(px[0], px[1], px[2]);
-                if is_blue_grid(px[0], px[1], px[2], v) {
-                    px[0] = 255;
-                    px[1] = 255;
-                    px[2] = 255;
-                }
+    let mut out = if blue_any {
+        let mut buf = vec![0_u8; src.len()];
+        for ((dst, spx), &lv) in buf.chunks_exact_mut(4).zip(src.chunks_exact(4)).zip(luma.iter()) {
+            // Niebieska kratka dostała `luma == 255` i ma `r <= 233` (b - r >= 22) — pomijamy białe piksele!
+            if lv == 255 && spx[2] >= 185 && spx[0] <= 233 && is_blue_grid(spx[0], spx[1], spx[2], luma_round_u8(spx[0], spx[1], spx[2])) {
+                dst[0] = 255;
+                dst[1] = 255;
+                dst[2] = 255;
+                dst[3] = spx[3];
+            } else {
+                dst.copy_from_slice(spx);
             }
         }
-    }
+        buf
+    } else {
+        src.to_vec()
+    };
 
     if pale_any {
         const R: usize = 2;
@@ -450,6 +524,9 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
         let mut near_x = vec![0_u8; n];
         if dark_any {
             for y in 0..h {
+                if !row_has_dark[y] {
+                    continue;
+                }
                 let row = y * w;
                 let l_row = &luma[row..row + w];
                 let nx_row = &mut near_x[row..row + w];
@@ -457,7 +534,19 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
                 for x in 0..w.min(R) {
                     if l_row[x] < 175 { run += 1; }
                 }
-                for x in 0..w {
+                let mid_start = (R + 1).min(w);
+                let mid_end = w.saturating_sub(R);
+                for x in 0..mid_start {
+                    if x + R < w && l_row[x + R] < 175 { run += 1; }
+                    if run > 0 { nx_row[x] = 1; }
+                }
+                if mid_start < mid_end {
+                    for x in mid_start..mid_end {
+                        run += (l_row[x + R] < 175) as i32 - (l_row[x - R - 1] < 175) as i32;
+                        if run > 0 { nx_row[x] = 1; }
+                    }
+                }
+                for x in mid_end.max(mid_start)..w {
                     if x + R < w && l_row[x + R] < 175 { run += 1; }
                     if x >= R + 1 && l_row[x - R - 1] < 175 { run -= 1; }
                     if run > 0 { nx_row[x] = 1; }
@@ -469,6 +558,9 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
         let mut col_run = vec![0_i32; w];
         if dark_any {
             for y in 0..h.min(R) {
+                if !row_has_dark[y] {
+                    continue;
+                }
                 let nx_row = &near_x[y * w..(y + 1) * w];
                 for (cr, &v) in col_run.iter_mut().zip(nx_row.iter()) {
                     *cr += v as i32;
@@ -478,18 +570,22 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
 
         for y in 0..h {
             if dark_any {
-                if y + R < h {
+                if y + R < h && row_has_dark[y + R] {
                     let add_row = &near_x[(y + R) * w..(y + R + 1) * w];
                     for (cr, &v) in col_run.iter_mut().zip(add_row.iter()) {
                         *cr += v as i32;
                     }
                 }
-                if y >= R + 1 {
+                if y >= R + 1 && row_has_dark[y - R - 1] {
                     let sub_row = &near_x[(y - R - 1) * w..(y - R) * w];
                     for (cr, &v) in col_run.iter_mut().zip(sub_row.iter()) {
                         *cr -= v as i32;
                     }
                 }
+            }
+
+            if !row_has_pale[y] {
+                continue;
             }
 
             let row = y * w;
@@ -500,26 +596,83 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
             let dn_row = if has_dn { &luma[(y + D) * w..(y + D + 1) * w] } else { l_row };
             let out_row = &mut out[row * 4..(row + w) * 4];
 
-            for x in 0..w {
-                if col_run[x] != 0 { continue; }
-                let v = l_row[x];
-                if v >= 175 && v < 240 {
-                    let thr = (v as u16 + 16).max(240) as u8;
-                    let up = if has_up { up_row[x] } else { 255 };
-                    let dn = if has_dn { dn_row[x] } else { 255 };
-                    let lf = if x >= D { l_row[x - D] } else { 255 };
-                    let rt = if x + D < w { l_row[x + D] } else { 255 };
-                    let bright = (up >= thr) as u8
-                        + (dn >= thr) as u8
-                        + (lf >= thr) as u8
-                        + (rt >= thr) as u8;
-                    if bright >= 3 {
-                        let o = x * 4;
-                        out_row[o] = 255;
-                        out_row[o + 1] = 255;
-                        out_row[o + 2] = 255;
+            let mut x = 0;
+            #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+            if has_up && has_dn && w >= 2 * D + 16 {
+                use core::arch::wasm32::*;
+                for xx in 0..D {
+                    if col_run[xx] != 0 { continue; }
+                    let v = l_row[xx];
+                    if v >= 175 && v < 240 {
+                        let thr = (v as u16 + 16).max(240) as u8;
+                        let bright = (up_row[xx] >= thr) as u8
+                            + (dn_row[xx] >= thr) as u8
+                            + 1_u8
+                            + (l_row[xx + D] >= thr) as u8;
+                        if bright >= 3 {
+                            let o = xx * 4;
+                            out_row[o] = 255;
+                            out_row[o + 1] = 255;
+                            out_row[o + 2] = 255;
+                        }
                     }
                 }
+                let v_175 = u8x16_splat(175);
+                let v_240 = u8x16_splat(240);
+                let v_16 = u8x16_splat(16);
+                let v_m3 = i8x16_splat(-3);
+                x = D;
+                let x_lim = w - D;
+                while x + 16 <= x_lim {
+                    let cur = load_u8x16(&l_row[x..x + 16]);
+                    let is_pale = v128_and(u8x16_ge(cur, v_175), u8x16_lt(cur, v_240));
+                    if v128_any_true(is_pale) {
+                        let thr = u8x16_max(u8x16_add_sat(cur, v_16), v_240);
+                        let g_up = u8x16_ge(load_u8x16(&up_row[x..x + 16]), thr);
+                        let g_dn = u8x16_ge(load_u8x16(&dn_row[x..x + 16]), thr);
+                        let g_lf = u8x16_ge(load_u8x16(&l_row[x - D..x - D + 16]), thr);
+                        let g_rt = u8x16_ge(load_u8x16(&l_row[x + D..x + D + 16]), thr);
+                        // Każde `ge` daje 0xFF (-1) dla prawdy, więc suma <= -3 <=> bright >= 3.
+                        let b_neg = i8x16_add(i8x16_add(g_up, g_dn), i8x16_add(g_lf, g_rt));
+                        let hits = v128_and(is_pale, i8x16_le(b_neg, v_m3));
+                        let mut mask = u8x16_bitmask(hits) as u32;
+                        while mask != 0 {
+                            let b = mask.trailing_zeros() as usize;
+                            let xx = x + b;
+                            if col_run[xx] == 0 {
+                                let o = xx * 4;
+                                out_row[o] = 255;
+                                out_row[o + 1] = 255;
+                                out_row[o + 2] = 255;
+                            }
+                            mask &= mask - 1;
+                        }
+                    }
+                    x += 16;
+                }
+            }
+            while x < w {
+                if col_run[x] == 0 {
+                    let v = l_row[x];
+                    if v >= 175 && v < 240 {
+                        let thr = (v as u16 + 16).max(240) as u8;
+                        let up = if has_up { up_row[x] } else { 255 };
+                        let dn = if has_dn { dn_row[x] } else { 255 };
+                        let lf = if x >= D { l_row[x - D] } else { 255 };
+                        let rt = if x + D < w { l_row[x + D] } else { 255 };
+                        let bright = (up >= thr) as u8
+                            + (dn >= thr) as u8
+                            + (lf >= thr) as u8
+                            + (rt >= thr) as u8;
+                        if bright >= 3 {
+                            let o = x * 4;
+                            out_row[o] = 255;
+                            out_row[o + 1] = 255;
+                            out_row[o + 2] = 255;
+                        }
+                    }
+                }
+                x += 1;
             }
         }
     }
@@ -763,19 +916,86 @@ pub fn trim_edge_blobs_bounds(src: &[u8], w: usize, h: usize) -> (usize, usize) 
 
 /// Maska tuszu (jasność < 200 po rozciągnięciu) bez długich cienkich pionowych krawędzi kart.
 pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
-    let thr = stretched_threshold_x1000(src, 200.0);
     let n = w * h;
+    if n == 0 {
+        return Vec::new();
+    }
+    // Jedno przejście po RGBA: wyznacza min/max jasności (dla progu rozciągnięcia) oraz tablicę luma + histogram
+    // dla `clear_paper_lines` — eliminuje 2 zbędne przebiegi po pełnym 4-kanałowym buforze.
+    let mut l = vec![0_u8; n];
+    let mut hist = [0_u32; 256];
+    let mut lo = u32::MAX;
+    let mut hi = 0_u32;
+    for (lv, px) in l.iter_mut().zip(src.chunks_exact(4)) {
+        let v = luma_x1000(px[0], px[1], px[2]);
+        if v < lo { lo = v; }
+        if v > hi { hi = v; }
+        let u = ((v + 500) / 1000) as u8;
+        *lv = u;
+        hist[u as usize] += 1;
+    }
+    let thr_f = if hi > lo {
+        (lo as f64) + (200.0 / 255.0) * ((hi - lo) as f64)
+    } else {
+        200.0 * 1000.0
+    };
+    let thr = thr_f.ceil().max(0.0) as u32;
+    // Z zaokrąglenia `u = (v + 500) / 1000` wynika `1000*u - 500 <= v <= 1000*u + 499`:
+    // dla `u < sure_ink` mamy na pewno `v < thr`, a dla `u >= sure_bg` na pewno `v >= thr`;
+    // dokładne RGBA sprawdzamy tylko dla pojedynczego poziomu granicznego.
+    let sure_ink = ((thr + 500) / 1000).min(256) as u16;
+    let sure_bg = ((thr + 1499) / 1000).min(256) as u16;
+
     let mut m = vec![0_u8; n];
     // Zliczamy liczbę pikseli tuszu w każdej kolumnie — pomijamy potem całe puste kolumny!
     let mut col_cnt = vec![0_u32; w];
     for y in 0..h {
-        let src_row = &src[y * w * 4..(y + 1) * w * 4];
+        let l_row = &l[y * w..(y + 1) * w];
         let m_row = &mut m[y * w..(y + 1) * w];
-        for ((x, dst), px) in m_row.iter_mut().enumerate().zip(src_row.chunks_exact(4)) {
-            if luma_x1000(px[0], px[1], px[2]) < thr {
-                *dst = 1;
-                col_cnt[x] += 1;
+        let src_row = &src[y * w * 4..(y + 1) * w * 4];
+        let mut x = 0;
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if sure_bg <= 255 {
+            use core::arch::wasm32::*;
+            let v_bg = u8x16_splat(sure_bg as u8);
+            while x + 16 <= w {
+                let cur = load_u8x16(&l_row[x..x + 16]);
+                let cand = u8x16_lt(cur, v_bg);
+                if v128_any_true(cand) {
+                    let mut mask = u8x16_bitmask(cand) as u32;
+                    while mask != 0 {
+                        let b = mask.trailing_zeros() as usize;
+                        let xx = x + b;
+                        let uu = l_row[xx] as u16;
+                        if uu < sure_ink {
+                            m_row[xx] = 1;
+                            col_cnt[xx] += 1;
+                        } else {
+                            let o = xx * 4;
+                            if luma_x1000(src_row[o], src_row[o + 1], src_row[o + 2]) < thr {
+                                m_row[xx] = 1;
+                                col_cnt[xx] += 1;
+                            }
+                        }
+                        mask &= mask - 1;
+                    }
+                }
+                x += 16;
             }
+        }
+        while x < w {
+            let uu = l_row[x] as u16;
+            if uu < sure_ink {
+                m_row[x] = 1;
+                col_cnt[x] += 1;
+            } else if uu < sure_bg {
+                let o = x * 4;
+                if luma_x1000(src_row[o], src_row[o + 1], src_row[o + 2]) < thr {
+                    m_row[x] = 1;
+                    col_cnt[x] += 1;
+                }
+            }
+            x += 1;
         }
     }
 
@@ -810,22 +1030,15 @@ pub fn ink_mask(src: &[u8], w: usize, h: usize) -> Vec<u8> {
             }
         }
     }
-    clear_paper_lines(&mut m, src, w, h);
+    clear_paper_lines(&mut m, &l, &hist, w, h);
     m
 }
 
 /// Kratka w dowolnym kolorze i szare tło w cieniu znikają z maski, ale tylko na kratce (jak `clearPaperLines` w JS).
-fn clear_paper_lines(m: &mut [u8], src: &[u8], w: usize, h: usize) {
+fn clear_paper_lines(m: &mut [u8], l: &[u8], hist: &[u32; 256], w: usize, h: usize) {
     let n = w * h;
     if n == 0 {
         return;
-    }
-    let mut l = vec![0_u8; n];
-    let mut hist = [0_u32; 256];
-    for (lv, px) in l.iter_mut().zip(src.chunks_exact(4)) {
-        let v = luma_round_u8(px[0], px[1], px[2]) as u8;
-        *lv = v;
-        hist[v as usize] += 1;
     }
     let lim = n as f64 * 0.005;
     let mut p = 0_usize;
@@ -835,85 +1048,234 @@ fn clear_paper_lines(m: &mut [u8], src: &[u8], w: usize, h: usize) {
         p += 1;
     }
     let thr = (p + ((255 - p) >> 1)) as u8;
-    if !paper_grid(&l, w, h, thr) {
+    if !paper_grid(l, w, h, thr) {
         return;
     }
     let lmin = 20_usize.max((0.03 * w.max(h) as f64).round() as usize);
     let g = 4_usize.max(lmin >> 2);
     let mm: Vec<u8> = l.iter().map(|&v| (v < 240) as u8).collect();
-    let mut lh = vec![0_u8; n];
-    let mut lv = vec![0_u8; n];
+    // Wspólna maska linii poziomych i pionowych (`lh | lv`): o 1 MB mniej alokacji i lepsza lokalność cache.
+    let mut grid = vec![0_u8; n];
     for y in 0..h {
-        let r0 = y.saturating_sub(1) * w;
-        let r1 = y * w;
-        let r2 = (y + 1).min(h - 1) * w;
-        line_runs(w, lmin, g, |x| (mm[r0 + x] | mm[r1 + x] | mm[r2 + x]) != 0, |a, b| {
-            for v in &mut lh[r1 + a..=r1 + b] {
-                *v = 1;
-            }
-        });
-    }
-    for x in 0..w {
-        let c0 = x.saturating_sub(1);
-        let c2 = (x + 1).min(w - 1);
-        line_runs(h, lmin, g, |y| (mm[y * w + c0] | mm[y * w + x] | mm[y * w + c2]) != 0, |a, b| {
-            for k in a..=b {
-                lv[k * w + x] = 1;
-            }
-        });
-    }
-    const R: i64 = 2;
-    let mut near_x = vec![0_u8; n];
-    for y in 0..h {
-        let row = y * w;
-        let mut last = i64::MIN / 2;
-        for x in 0..(w as i64 + R) {
-            if x < w as i64 && l[row + x as usize] < thr {
-                last = x;
-            }
-            let i = x - R;
-            if i >= 0 && last >= i - R {
-                near_x[row + i as usize] = 1;
-            }
-        }
-    }
-    for x in 0..w {
-        let mut last = i64::MIN / 2;
-        for y in 0..(h as i64 + R) {
-            if y < h as i64 && near_x[y as usize * w + x] != 0 {
-                last = y;
-            }
-            let i = y - R;
-            if i >= 0 && last < i - R {
-                let k = i as usize * w + x;
-                if mm[k] != 0 && l[k] >= thr && (lh[k] | lv[k]) != 0 {
-                    m[k] = 0;
+        let r0 = &mm[y.saturating_sub(1) * w..(y.saturating_sub(1) + 1) * w];
+        let r1 = &mm[y * w..(y + 1) * w];
+        let r2 = &mm[(y + 1).min(h - 1) * w..((y + 1).min(h - 1) + 1) * w];
+        let g_row = &mut grid[y * w..(y + 1) * w];
+        let mut a: Option<usize> = None;
+        let mut last = 0_usize;
+        let mut x = 0_usize;
+        while x < w {
+            #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+            if a.is_none() && x + 16 <= w {
+                use core::arch::wasm32::*;
+                let dil = v128_or(v128_or(load_u8x16(&r0[x..x + 16]), load_u8x16(&r1[x..x + 16])), load_u8x16(&r2[x..x + 16]));
+                if !v128_any_true(dil) {
+                    x += 16;
+                    continue;
                 }
             }
-        }
-    }
-}
-
-/// Pasy w jednej linii obrazu: `on(k)` = piksel zajęty, przerwa do `g` nie przerywa pasu,
-/// `mark(a, b)` dostaje pasy [a, b] o długości >= `lmin` (jak `runs` w JS).
-fn line_runs(len: usize, lmin: usize, g: usize, on: impl Fn(usize) -> bool, mut mark: impl FnMut(usize, usize)) {
-    let mut a: Option<usize> = None;
-    let mut last = 0_usize;
-    for k in 0..=len {
-        if k < len && on(k) {
-            if a.is_none() {
-                a = Some(k);
+            if (r0[x] | r1[x] | r2[x]) != 0 {
+                if a.is_none() {
+                    a = Some(x);
+                }
+                last = x;
+            } else if let Some(st) = a {
+                if x - last > g {
+                    if last - st + 1 >= lmin {
+                        g_row[st..=last].fill(1);
+                    }
+                    a = None;
+                }
             }
-            last = k;
-            continue;
+            x += 1;
         }
         if let Some(st) = a {
-            if k == len || k - last > g {
-                if last - st + 1 >= lmin {
-                    mark(st, last);
-                }
-                a = None;
+            if last - st + 1 >= lmin {
+                g_row[st..=last].fill(1);
             }
+        }
+    }
+    // Pasy pionowe wiersz-po-wierszu z leniwym zamykaniem pasów: puste bloki 16 px są pomijane jednym testem SIMD128,
+    // a stan kolumn aktualizowany jest tylko na faktycznie zajętych pikselach (identyczny wynik co pełne `line_runs`).
+    let mut v_start = vec![-1_i32; w];
+    let mut v_last = vec![0_usize; w];
+    let mut touch_col = |x: usize, y: usize| {
+        if v_start[x] >= 0 {
+            if y - v_last[x] > g {
+                let st = v_start[x] as usize;
+                let en = v_last[x];
+                if en - st + 1 >= lmin {
+                    for k in st..=en {
+                        grid[k * w + x] = 1;
+                    }
+                }
+                v_start[x] = y as i32;
+            }
+        } else {
+            v_start[x] = y as i32;
+        }
+        v_last[x] = y;
+    };
+    for y in 0..h {
+        let mm_row = &mm[y * w..(y + 1) * w];
+        if w == 1 {
+            if mm_row[0] != 0 { touch_col(0, y); }
+            continue;
+        }
+        if (mm_row[0] | mm_row[1]) != 0 {
+            touch_col(0, y);
+        }
+        let mut x = 1_usize;
+        let x_end = w - 1;
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            use core::arch::wasm32::*;
+            while x + 16 <= x_end {
+                let dil = v128_or(
+                    v128_or(load_u8x16(&mm_row[x - 1..x + 15]), load_u8x16(&mm_row[x..x + 16])),
+                    load_u8x16(&mm_row[x + 1..x + 17]),
+                );
+                if v128_any_true(dil) {
+                    let mut mask = u8x16_bitmask(u8x16_ne(dil, u8x16_splat(0))) as u32;
+                    while mask != 0 {
+                        let b = mask.trailing_zeros() as usize;
+                        touch_col(x + b, y);
+                        mask &= mask - 1;
+                    }
+                }
+                x += 16;
+            }
+        }
+        while x < x_end {
+            if (mm_row[x - 1] | mm_row[x] | mm_row[x + 1]) != 0 {
+                touch_col(x, y);
+            }
+            x += 1;
+        }
+        if (mm_row[w - 2] | mm_row[w - 1]) != 0 {
+            touch_col(w - 1, y);
+        }
+    }
+    for x in 0..w {
+        if v_start[x] >= 0 {
+            let st = v_start[x] as usize;
+            let en = v_last[x];
+            if en - st + 1 >= lmin {
+                for k in st..=en {
+                    grid[k * w + x] = 1;
+                }
+            }
+        }
+    }
+
+    const R: usize = 2;
+    let mut near_x = vec![0_u8; n];
+    let mut row_has_dark = vec![false; h];
+    for y in 0..h {
+        let l_row = &l[y * w..(y + 1) * w];
+        let mut has_dark = false;
+        let mut x = 0_usize;
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            use core::arch::wasm32::*;
+            let v_thr = u8x16_splat(thr);
+            while x + 16 <= w {
+                if v128_any_true(u8x16_lt(load_u8x16(&l_row[x..x + 16]), v_thr)) {
+                    has_dark = true;
+                    break;
+                }
+                x += 16;
+            }
+        }
+        if !has_dark {
+            while x < w {
+                if l_row[x] < thr {
+                    has_dark = true;
+                    break;
+                }
+                x += 1;
+            }
+        }
+        if !has_dark {
+            continue;
+        }
+        row_has_dark[y] = true;
+        let nx_row = &mut near_x[y * w..(y + 1) * w];
+        let mut run: i32 = 0;
+        for xx in 0..w.min(R) {
+            if l_row[xx] < thr { run += 1; }
+        }
+        let mid_start = (R + 1).min(w);
+        let mid_end = w.saturating_sub(R);
+        for xx in 0..mid_start {
+            if xx + R < w && l_row[xx + R] < thr { run += 1; }
+            if run > 0 { nx_row[xx] = 1; }
+        }
+        if mid_start < mid_end {
+            for xx in mid_start..mid_end {
+                run += (l_row[xx + R] < thr) as i32 - (l_row[xx - R - 1] < thr) as i32;
+                if run > 0 { nx_row[xx] = 1; }
+            }
+        }
+        for xx in mid_end.max(mid_start)..w {
+            if xx + R < w && l_row[xx + R] < thr { run += 1; }
+            if xx >= R + 1 && l_row[xx - R - 1] < thr { run -= 1; }
+            if run > 0 { nx_row[xx] = 1; }
+        }
+    }
+    // Pionowe okno ±R wiersz-po-wierszu (pomija wiersze bez ciemnego tuszu + szybki test SIMD128 na `m & grid`).
+    let mut col_run = vec![0_i32; w];
+    for y in 0..h.min(R) {
+        if !row_has_dark[y] { continue; }
+        let nx_row = &near_x[y * w..(y + 1) * w];
+        for (cr, &v) in col_run.iter_mut().zip(nx_row.iter()) {
+            *cr += v as i32;
+        }
+    }
+    for y in 0..h {
+        if y + R < h && row_has_dark[y + R] {
+            let add_row = &near_x[(y + R) * w..(y + R + 1) * w];
+            for (cr, &v) in col_run.iter_mut().zip(add_row.iter()) {
+                *cr += v as i32;
+            }
+        }
+        if y >= R + 1 && row_has_dark[y - R - 1] {
+            let sub_row = &near_x[(y - R - 1) * w..(y - R) * w];
+            for (cr, &v) in col_run.iter_mut().zip(sub_row.iter()) {
+                *cr -= v as i32;
+            }
+        }
+        let off = y * w;
+        let mm_row = &mm[off..off + w];
+        let l_row = &l[off..off + w];
+        let g_row = &grid[off..off + w];
+        let m_row = &mut m[off..off + w];
+        let mut x = 0_usize;
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            use core::arch::wasm32::*;
+            let v_zero = u8x16_splat(0);
+            while x + 16 <= w {
+                let cand = v128_and(load_u8x16(&m_row[x..x + 16]), load_u8x16(&g_row[x..x + 16]));
+                if v128_any_true(cand) {
+                    let mut mask = u8x16_bitmask(u8x16_ne(cand, v_zero)) as u32;
+                    while mask != 0 {
+                        let b = mask.trailing_zeros() as usize;
+                        let xx = x + b;
+                        if col_run[xx] == 0 && mm_row[xx] != 0 && l_row[xx] >= thr {
+                            m_row[xx] = 0;
+                        }
+                        mask &= mask - 1;
+                    }
+                }
+                x += 16;
+            }
+        }
+        while x < w {
+            if col_run[x] == 0 && mm_row[x] != 0 && l_row[x] >= thr && g_row[x] != 0 {
+                m_row[x] = 0;
+            }
+            x += 1;
         }
     }
 }
@@ -921,39 +1283,103 @@ fn line_runs(len: usize, lmin: usize, g: usize, on: impl Fn(usize) -> bool, mut 
 /// Czy to kratka: cienkie jasne kreski powtarzają się co stały odstęp (jak `paperGrid` w JS).
 fn paper_grid(l: &[u8], w: usize, h: usize, thr: u8) -> bool {
     const T: usize = 5;
-    const D: u16 = 10;
-    let mut rows = vec![0_f64; h];
-    let mut cols = vec![0_f64; w];
+    const D: u8 = 10;
+    const MAX_V: u8 = 255 - D; // dla v > 245 warunek v + 10 <= min(sąsiedzi <= 255) nigdy nie zachodzi
+    let mut rows = vec![0_u32; h];
+    let mut cols = vec![0_u32; w];
     for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
-            let v = l[i];
-            if v < thr {
-                continue;
-            }
-            let vd = v as u16 + D;
-            let up = if y >= T { l[i - T * w] } else { 255 } as u16;
-            let dn = if y + T < h { l[i + T * w] } else { 255 } as u16;
-            let lf = if x >= T { l[i - T] } else { 255 } as u16;
-            let rt = if x + T < w { l[i + T] } else { 255 } as u16;
-            if vd <= up.min(dn) {
-                rows[y] += 1.0;
-            }
-            if vd <= lf.min(rt) {
-                cols[x] += 1.0;
+        let cur_row = &l[y * w..(y + 1) * w];
+        let has_up = y >= T;
+        let has_dn = y + T < h;
+        let up_row = if has_up { &l[(y - T) * w..(y - T + 1) * w] } else { cur_row };
+        let dn_row = if has_dn { &l[(y + T) * w..(y + T + 1) * w] } else { cur_row };
+        let mut r_cnt = 0_u32;
+
+        let x_mid_start = T.min(w);
+        let x_mid_end = w.saturating_sub(T);
+        for x in 0..x_mid_start {
+            let v = cur_row[x];
+            if v < thr || v > MAX_V { continue; }
+            let vd = v + D;
+            let up = if has_up { up_row[x] } else { 255 };
+            let dn = if has_dn { dn_row[x] } else { 255 };
+            let rt = if x + T < w { cur_row[x + T] } else { 255 };
+            if vd <= up.min(dn) { r_cnt += 1; }
+            if vd <= rt { cols[x] += 1; }
+        }
+        if x_mid_start < x_mid_end {
+            if has_up && has_dn {
+                let mut x = x_mid_start;
+                #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+                {
+                    use core::arch::wasm32::*;
+                    let v_thr = u8x16_splat(thr);
+                    let v_max = u8x16_splat(MAX_V);
+                    let v_d = u8x16_splat(D);
+                    while x + 16 <= x_mid_end {
+                        let cur = load_u8x16(&cur_row[x..x + 16]);
+                        let in_range = v128_and(u8x16_ge(cur, v_thr), u8x16_le(cur, v_max));
+                        if v128_any_true(in_range) {
+                            let vd = u8x16_add_sat(cur, v_d);
+                            let up = load_u8x16(&up_row[x..x + 16]);
+                            let dn = load_u8x16(&dn_row[x..x + 16]);
+                            let row_hit = v128_and(in_range, u8x16_le(vd, u8x16_min(up, dn)));
+                            r_cnt += (u8x16_bitmask(row_hit) as u32).count_ones();
+
+                            let lf = load_u8x16(&cur_row[x - T..x - T + 16]);
+                            let rt = load_u8x16(&cur_row[x + T..x + T + 16]);
+                            let col_hit = v128_and(in_range, u8x16_le(vd, u8x16_min(lf, rt)));
+                            let mut cmask = u8x16_bitmask(col_hit) as u32;
+                            while cmask != 0 {
+                                let b = cmask.trailing_zeros() as usize;
+                                cols[x + b] += 1;
+                                cmask &= cmask - 1;
+                            }
+                        }
+                        x += 16;
+                    }
+                }
+                while x < x_mid_end {
+                    let v = cur_row[x];
+                    if v >= thr && v <= MAX_V {
+                        let vd = v + D;
+                        if vd <= up_row[x].min(dn_row[x]) { r_cnt += 1; }
+                        if vd <= cur_row[x - T].min(cur_row[x + T]) { cols[x] += 1; }
+                    }
+                    x += 1;
+                }
+            } else {
+                for x in x_mid_start..x_mid_end {
+                    let v = cur_row[x];
+                    if v < thr || v > MAX_V { continue; }
+                    let vd = v + D;
+                    let up = if has_up { up_row[x] } else { 255 };
+                    let dn = if has_dn { dn_row[x] } else { 255 };
+                    if vd <= up.min(dn) { r_cnt += 1; }
+                    if vd <= cur_row[x - T].min(cur_row[x + T]) { cols[x] += 1; }
+                }
             }
         }
+        for x in x_mid_end.max(x_mid_start)..w {
+            let v = cur_row[x];
+            if v < thr || v > MAX_V { continue; }
+            let vd = v + D;
+            let up = if has_up { up_row[x] } else { 255 };
+            let dn = if has_dn { dn_row[x] } else { 255 };
+            let lf = if x >= T { cur_row[x - T] } else { 255 };
+            if vd <= up.min(dn) { r_cnt += 1; }
+            if vd <= lf { cols[x] += 1; }
+        }
+        rows[y] = r_cnt;
     }
-    let period = |a: &[f64]| -> (f64, usize) {
+    let period = |a: &[u32]| -> (f64, usize) {
         let len = a.len();
-        let mut mean = 0.0;
-        for &v in a {
-            mean += v;
-        }
-        mean /= len as f64;
+        let sum: u64 = a.iter().map(|&v| v as u64).sum();
+        let mean = (sum as f64) / (len as f64);
+        let centered: Vec<f64> = a.iter().map(|&v| (v as f64) - mean).collect();
         let mut v0 = 0.0;
-        for &v in a {
-            v0 += (v - mean) * (v - mean);
+        for &d in &centered {
+            v0 += d * d;
         }
         let smax = (len as f64 / 2.5).floor() as usize;
         if v0 == 0.0 || smax < 8 {
@@ -961,12 +1387,13 @@ fn paper_grid(l: &[u8], w: usize, h: usize, thr: u8) -> bool {
         }
         let mut r = vec![0.0_f64; smax + 2];
         let mut best = 0.0_f64;
+        let scale = (len as f64) / v0;
         for s in 8..=smax {
             let mut acc = 0.0;
-            for i in 0..len - s {
-                acc += (a[i] - mean) * (a[i + s] - mean);
+            for (&x, &y) in centered[..len - s].iter().zip(centered[s..].iter()) {
+                acc += x * y;
             }
-            r[s] = acc / v0 * len as f64 / (len - s) as f64;
+            r[s] = acc * scale / (len - s) as f64;
             if r[s] > best {
                 best = r[s];
             }
@@ -995,20 +1422,32 @@ fn remove_solid(m: &mut [u8], w: usize, h: usize, px: f64, py: f64) {
     let mut hist = vec![0u32; h + 1];
     let mut n_runs = 0u32;
     let mut max_run = 0usize;
-    for x in 0..w {
-        let mut y = 0;
-        while y < h {
-            if m[y * w + x] == 0 {
-                y += 1;
-                continue;
+    // Przebieg wiersz-po-wierszu (sekwencyjny w L1) zamiast skanowania kolumnami ze skokiem `w`.
+    let mut run = vec![0u32; w];
+    for y in 0..h {
+        let m_row = &m[y * w..(y + 1) * w];
+        for (r, &v) in run.iter_mut().zip(m_row.iter()) {
+            if v != 0 {
+                *r += 1;
+            } else if *r != 0 {
+                let len = *r as usize;
+                hist[len] += 1;
+                n_runs += 1;
+                if len > max_run {
+                    max_run = len;
+                }
+                *r = 0;
             }
-            let a = y;
-            while y < h && m[y * w + x] != 0 {
-                y += 1;
-            }
-            hist[y - a] += 1;
+        }
+    }
+    for &r in &run {
+        if r != 0 {
+            let len = r as usize;
+            hist[len] += 1;
             n_runs += 1;
-            max_run = max_run.max(y - a);
+            if len > max_run {
+                max_run = len;
+            }
         }
     }
     if n_runs == 0 {
@@ -1722,7 +2161,7 @@ fn filter_cubic(x: f64) -> f64 {
     }
 }
 
-/// Jedna oś resamplingu jak w Pillow.
+/// Jedna oś resamplingu jak w Pillow (znormalizowane wagi `f32` — zero dzieleń w pętli pikselowej + auto-SIMD128).
 fn resample_pass(src: &[u8], sw: usize, sh: usize, dst_len: usize, horizontal: bool, use_cubic: bool) -> Vec<u8> {
     let in_len = if horizontal { sw } else { sh };
     let support = if use_cubic { 2.0 } else { 1.0 };
@@ -1732,11 +2171,11 @@ fn resample_pass(src: &[u8], sw: usize, sh: usize, dst_len: usize, horizontal: b
     let out_w = if horizontal { dst_len } else { sw };
     let out_h = if horizontal { sh } else { dst_len };
     let mut out = vec![0_u8; out_w * out_h];
-    let mut wts = Vec::with_capacity(32);
+    let mut wts: Vec<f32> = Vec::with_capacity(32);
 
     if horizontal {
-        let mut ranges: Vec<(usize, usize, usize, f64)> = Vec::with_capacity(dst_len);
-        let mut all_wts: Vec<f64> = Vec::with_capacity(dst_len * 8);
+        let mut ranges: Vec<(usize, usize, usize)> = Vec::with_capacity(dst_len);
+        let mut all_wts: Vec<f32> = Vec::with_capacity(dst_len * 8);
         for o in 0..dst_len {
             let c = (o as f64 + 0.5) * scale;
             let lo = ((c - sup + 0.5).trunc() as i32).max(0) as usize;
@@ -1746,27 +2185,31 @@ fn resample_pass(src: &[u8], sw: usize, sh: usize, dst_len: usize, horizontal: b
             for k in lo..hi {
                 let u = ((k as f64) - c + 0.5) / fs;
                 let v = if use_cubic { filter_cubic(u) } else { filter_triangle(u) };
-                all_wts.push(v);
+                all_wts.push(v as f32);
                 sum += v;
             }
-            ranges.push((lo, hi, w_off, sum));
+            let inv_sum = (1.0 / sum) as f32;
+            for wt in &mut all_wts[w_off..] {
+                *wt *= inv_sum;
+            }
+            ranges.push((lo, hi, w_off));
         }
 
         for l in 0..sh {
             let src_row = &src[l * sw..(l + 1) * sw];
             let dst_row = &mut out[l * out_w..(l + 1) * out_w];
-            for (o, &(lo, hi, w_off, sum)) in ranges.iter().enumerate() {
-                let mut acc = 0.0_f64;
+            for (o, &(lo, hi, w_off)) in ranges.iter().enumerate() {
+                let mut acc = 0.0_f32;
                 let ws = &all_wts[w_off..w_off + (hi - lo)];
                 let pixels = &src_row[lo..hi];
                 for (&wt, &p) in ws.iter().zip(pixels.iter()) {
-                    acc += wt * (p as f64);
+                    acc += wt * (p as f32);
                 }
-                dst_row[o] = clamp_u8(acc / sum);
+                dst_row[o] = clamp_u8_f32(acc);
             }
         }
     } else {
-        let mut acc_row = vec![0.0_f64; sw];
+        let mut acc_row = vec![0.0_f32; sw];
         for o in 0..dst_len {
             let c = (o as f64 + 0.5) * scale;
             let lo = ((c - sup + 0.5).trunc() as i32).max(0) as usize;
@@ -1776,20 +2219,24 @@ fn resample_pass(src: &[u8], sw: usize, sh: usize, dst_len: usize, horizontal: b
             for k in lo..hi {
                 let u = ((k as f64) - c + 0.5) / fs;
                 let v = if use_cubic { filter_cubic(u) } else { filter_triangle(u) };
-                wts.push(v);
+                wts.push(v as f32);
                 sum += v;
+            }
+            let inv_sum = (1.0 / sum) as f32;
+            for wt in &mut wts {
+                *wt *= inv_sum;
             }
             acc_row.fill(0.0);
             for (idx, k) in (lo..hi).enumerate() {
                 let wt = wts[idx];
                 let src_row = &src[k * sw..(k + 1) * sw];
                 for (a, &p) in acc_row.iter_mut().zip(src_row.iter()) {
-                    *a += wt * (p as f64);
+                    *a += wt * (p as f32);
                 }
             }
             let dst_row = &mut out[o * out_w..(o + 1) * out_w];
             for (d, &a) in dst_row.iter_mut().zip(acc_row.iter()) {
-                *d = clamp_u8(a / sum);
+                *d = clamp_u8_f32(a);
             }
         }
     }
@@ -1816,44 +2263,46 @@ fn resample(d: Vec<u8>, w: usize, h: usize, nw: usize, nh: usize, use_cubic: boo
 fn unsharp(d: &[u8], w: usize, h: usize, sigma: f64, amount: f64) -> Vec<u8> {
     let r = (sigma * 3.0).ceil() as i32;
     let klen = (2 * r + 1) as usize;
-    let mut k = vec![0.0_f64; klen];
+    let mut k = vec![0.0_f32; klen];
     let mut ks = 0.0_f64;
     let two_s2 = 2.0 * sigma * sigma;
     for i in -r..=r {
         let v = (-((i * i) as f64) / two_s2).exp();
-        k[(i + r) as usize] = v;
+        k[(i + r) as usize] = v as f32;
         ks += v;
     }
+    let inv_ks = (1.0 / ks) as f32;
     for v in &mut k {
-        *v /= ks;
+        *v *= inv_ks;
     }
 
-    let mut t = vec![0.0_f64; w * h];
+    let mut t = vec![0.0_f32; w * h];
     let wi = w as i32;
     let ru = r as usize;
     for y in 0..h {
         let src_row = &d[y * w..(y + 1) * w];
         let tmp_row = &mut t[y * w..(y + 1) * w];
         for x in 0..w {
-            let mut s = 0.0_f64;
+            let mut s = 0.0_f32;
             if x >= ru && x + ru < w {
                 let win = &src_row[x - ru..x + ru + 1];
                 for (&kv, &pv) in k.iter().zip(win.iter()) {
-                    s += kv * (pv as f64);
+                    s += kv * (pv as f32);
                 }
             } else {
                 let xi = x as i32;
                 for i in -r..=r {
                     let xx = (xi + i).clamp(0, wi - 1) as usize;
-                    s += k[(i + r) as usize] * (src_row[xx] as f64);
+                    s += k[(i + r) as usize] * (src_row[xx] as f32);
                 }
             }
             tmp_row[x] = s;
         }
     }
 
+    let amt = amount as f32;
     let mut out = vec![0_u8; w * h];
-    let mut acc = vec![0.0_f64; w];
+    let mut acc = vec![0.0_f32; w];
     let hi = h as i32;
     for y in 0..h {
         let yi = y as i32;
@@ -1869,8 +2318,8 @@ fn unsharp(d: &[u8], w: usize, h: usize, sigma: f64, amount: f64) -> Vec<u8> {
         let src_row = &d[y * w..(y + 1) * w];
         let dst_row = &mut out[y * w..(y + 1) * w];
         for x in 0..w {
-            let dv = src_row[x] as f64;
-            dst_row[x] = clamp_u8(dv + amount * (dv - acc[x]));
+            let dv = src_row[x] as f32;
+            dst_row[x] = clamp_u8_f32(dv + amt * (dv - acc[x]));
         }
     }
     out
@@ -1899,9 +2348,13 @@ pub fn to_tensor(
     for y in 0..ch {
         let src_off = ((y + y0) * w + x0) * 4;
         let dst_row = &mut g[y * cw..(y + 1) * cw];
-        for (x, px) in src[src_off..src_off + cw * 4].chunks_exact(4).enumerate() {
-            // Odwrócone wagi celowo (cv2 BGR2GRAY na tablicy RGB, jak w run.py)
-            dst_row[x] = clamp_u8((px[0] as f64) * 0.114 + (px[1] as f64) * 0.587 + (px[2] as f64) * 0.299);
+        for (dst, px) in dst_row.iter_mut().zip(src[src_off..src_off + cw * 4].chunks_exact(4)) {
+            // Odwrócone wagi celowo (cv2 BGR2GRAY na tablicy RGB, jak w run.py), w czystej arytmetyce całkowitej
+            // z dokładnym zaokrągleniem round-half-to-even.
+            let sum = (px[0] as u32) * 114 + (px[1] as u32) * 587 + (px[2] as u32) * 299;
+            let q = sum / 1000;
+            let rem = sum - q * 1000;
+            *dst = (q + ((rem > 500 || (rem == 500 && (q & 1) == 1)) as u32)) as u8;
         }
     }
 
