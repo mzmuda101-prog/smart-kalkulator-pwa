@@ -24,7 +24,7 @@ Przeglądarkę sterujesz wyłącznie sterownikiem `node scripts/tester/drive.mjs
 node scripts/tester/drive.mjs start <imię> --device=<urządzenie> --run=<przebieg> [--theme=dark|light]
 node scripts/tester/drive.mjs look <imię>          # zrzut PNG + elements [{i, role, name, state, x, y, w, h}] + app (stan kalkulatora/notatki) + checks (overflowX, clipped, tinyTargets) + downloads
 node scripts/tester/drive.mjs tap <imię> --el=<i>  # albo --xy=x,y (piksele CSS jak na zrzucie) albo "tekst przycisku"
-node scripts/tester/drive.mjs hold <imię> --el=<i> [--ms=600]   # przytrzymanie (na telefonie/iPadzie palcem): Kroki na =, menu formatów wyniku, dymki
+node scripts/tester/drive.mjs hold <imię> --el=<i> [--ms=600]   # przytrzymanie (na telefonie/iPadzie palcem): Kroki na =, menu formatów wyniku, dymki; `heldShot` = zrzut W TRAKCIE przytrzymania (tam widać dymek wariantów i ich położenie do `drag --finger --hold`)
 node scripts/tester/drive.mjs type <imię> "tekst"
 node scripts/tester/drive.mjs clear <imię>         # wyczyść aktywne pole tekstowe
 node scripts/tester/drive.mjs key <imię> Enter     # jak w Playwright: Enter, Backspace, Escape, ArrowLeft, Control+z

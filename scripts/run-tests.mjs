@@ -5,8 +5,15 @@
    rozjechał się z APP_VERSION o dwa bumpy i nikt tego nie zobaczył.
 
    Kolejność: strażniki wydania NAJPIERW (tanie, łapią pomyłkę release'u),
-   potem silnik, potem regresje obszarowe. */
-import { spawnSync } from 'node:child_process';
+   potem silnik, potem regresje obszarowe.
+
+   Równolegle (zestawy są niezależne: osobne procesy, bez portów i wspólnych plików):
+   szeregowo ~5,5 min, równolegle ≈ najdłuższy zestaw. Każdy zestaw ma limit czasu, więc
+   zawieszony test kończy się od razu jako TIMEOUT zamiast blokować przebieg w nieskończoność.
+   Porażka jest drukowana z pełnym wyjściem w chwili, gdy wystąpi.
+   CALC_TEST_JOBS=1 — tryb szeregowy (np. do śledzenia flaka). */
+import { spawn } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -83,17 +90,42 @@ const SUITES = [
     'test/ort-memory-cap.mjs',
 ];
 
-const failures = [];
-for (const suite of SUITES) {
-    const res = spawnSync(process.execPath, [path.join(root, suite)], {
-        cwd: root,
-        stdio: 'inherit',
+const JOBS = Number(process.env.CALC_TEST_JOBS) || Math.max(2, Math.min(8, os.availableParallelism() - 1));
+// [EN] Najdłuższy zestaw (math-limits) ~90 s pod obciążeniem; 4 min = na pewno zawieszony.
+const SUITE_TIMEOUT_MS = 240_000;
+
+function runSuite(suite) {
+    return new Promise((resolve) => {
+        const t0 = Date.now();
+        const child = spawn(process.execPath, [path.join(root, suite)], { cwd: root });
+        let out = '';
+        child.stdout.on('data', (d) => { out += d; });
+        child.stderr.on('data', (d) => { out += d; });
+        const killer = setTimeout(() => child.kill('SIGKILL'), SUITE_TIMEOUT_MS);
+        child.on('close', (status, signal) => {
+            clearTimeout(killer);
+            const code = signal === 'SIGKILL' ? 'TIMEOUT' : status;
+            resolve({ suite, code, ms: Date.now() - t0, out });
+        });
     });
-    const code = res.status == null ? 1 : res.status;
-    if (code !== 0) failures.push({ suite, code });
 }
 
-console.log('');
+const failures = [];
+const queue = [...SUITES];
+const t0 = Date.now();
+await Promise.all(Array.from({ length: JOBS }, async () => {
+    while (queue.length) {
+        const r = await runSuite(queue.shift());
+        if (r.code === 0) {
+            console.log(`✓ ${r.suite} (${(r.ms / 1000).toFixed(1)} s)`);
+        } else {
+            failures.push(r);
+            console.error(`\n✗ ${r.suite} — exit ${r.code} (${(r.ms / 1000).toFixed(1)} s)\n${r.out}\n✗ koniec wyjścia ${r.suite}\n`);
+        }
+    }
+}));
+
+console.log(`\nczas: ${((Date.now() - t0) / 1000).toFixed(1)} s, równolegle: ${JOBS}`);
 if (failures.length) {
     console.error('❌ ' + failures.length + '/' + SUITES.length + ' zestawów NIE przeszło:');
     for (const f of failures) console.error('     ' + f.suite + ' (exit ' + f.code + ')');

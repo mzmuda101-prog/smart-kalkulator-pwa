@@ -450,15 +450,22 @@ async function serve(name, device, dir, theme, engineArg) {
       const ms = Math.min(2000, Math.max(250, Number(flag(args, "ms")) || 600));
       const r = at ? { at } : await commands.resolveTarget(args);
       if (r.error) return r;
-      if (touch) await fingerPath(r.at, r.at, 1, ms);
-      else {
+      // [EN] Zrzut W TRAKCIE przytrzymania (dymek wariantów znika po puszczeniu — look go nie widzi).
+      const heldShot = path.join(dir, `shot-${String(++shotN).padStart(3, "0")}.png`);
+      if (touch) {
+        const gesture = fingerPath(r.at, r.at, 1, ms);
+        await page.waitForTimeout(ms - 100);
+        await page.screenshot({ path: heldShot, scale: "css" });
+        await gesture;
+      } else {
         await page.mouse.move(r.at[0], r.at[1]);
         await page.mouse.down();
         await page.waitForTimeout(ms);
+        await page.screenshot({ path: heldShot, scale: "css" });
         await page.mouse.up();
       }
       await page.waitForTimeout(220);
-      return { ok: true, heldMs: ms };
+      return { ok: true, heldMs: ms, heldShot };
     },
 
     async type(args) {

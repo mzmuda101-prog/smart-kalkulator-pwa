@@ -19,6 +19,10 @@ Czysty JavaScript + HTML + CSS, bez frameworka i bez budowania.
 ## Testy
 - `node test/smoke-node.js` — szybki test prawdziwego kodu bez przeglądarki (0 = OK).
 - `npm test` — runner `scripts/run-tests.mjs` (strażnicy wydania idą pierwsi; nie zamieniaj na łańcuch `&&`).
+  Zestawy lecą równolegle (~1,5 min), zawieszony zestaw kończy się jako TIMEOUT po 4 min,
+  a porażka drukuje się od razu; `CALC_TEST_JOBS=1` = po kolei.
+- Nie czekaj do limitu czasu: długie testy puszczaj w tle i reaguj na pierwszą porażkę; przy naprawianiu
+  Playwright z `-x` (stop po 1. błędzie) i tylko potrzebny plik; we własnych skryptach krótkie `timeout`.
 - `npm run test:e2e` — Playwright.
 - `npm run check:steps` — SymPy sprawdza każde „=” w krokach (po zmianach w krokach, przed wydaniem;
   pierwsze uruchomienie: `scripts/steps-check/README.md`).
