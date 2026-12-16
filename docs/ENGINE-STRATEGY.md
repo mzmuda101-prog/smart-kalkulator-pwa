@@ -132,7 +132,7 @@ Storage             → localStorage → IndexedDB gdy urośnie
 | `docs/ENGINE-EXTRACTION-PLAN.md` | Plan migracji pozostałej logiki eval z app.js → parser (fazy 1–6) |
 | `docs/NOTEPAD-FORMAT-PLAN.md` | Plan formatowania notatnika (inline, wyrównanie lewo/środek/prawo — Faza B) |
 | `js/notepad-format.js` | Rejestr `MATM0_NP_FMT` (INLINE + LINE + FONT) |
-| `ROADMAP-QOL.md` | Tier 6 notatnik UX |
+| [`docs/ROADMAP.md`](ROADMAP.md) | Główna roadmapa (P0–P3) |
 | `test/*.js` | Smoke, property, oracle |
 
 ---

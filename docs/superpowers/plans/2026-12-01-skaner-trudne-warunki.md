@@ -1,5 +1,7 @@
 # Skaner w trudnych warunkach + baza pod zeszyt — plan wykonania
 
+> **STATUS: WDROŻONE (v1.06.33)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Poprawić odczyt skanera ze zdjęć pod kątem, w cieniu, na kratce/kropkach zeszytu i z daleka — w czystym JS (100 % offline, bez wymiany modelu), z pomiarem przed/po dla każdego mechanizmu.
@@ -131,11 +133,11 @@
 
 **Files:**
 - Modify: `docs/superpowers/research/trudne-warunki-2026-12-01.md` (końcowa tabela przed/po na wszystkich 15 poziomach + `zeszyt-mateusza`)
-- Modify: `docs/superpowers/HANDOFF-nastepna-rozmowa.md`
+- Modify: `docs/superpowers/archive/HANDOFF-nastepna-rozmowa.md`
 - Modify: `version.js` (+1), pliki po `npm run sync-version`
 
 - [ ] **Step 1:** Pełny pomiar `degrade-bench` (10 starych + 5 nowych poziomów, oba PDF-y, `WEAKCHECK=1`) + `zeszyt-mateusza`; potwierdzić wszystkie warunki z Global Constraints (69/69 clean, brak nowych cicho złych, czasy ≤ 60 ms). Uzupełnić raport.
 - [ ] **Step 2:** Świeży przegląd całości zmian na mocnym modelu (`requesting-code-review`), poprawki jedną falą.
 - [ ] **Step 3:** Podbicie `APP_VERSION` w `version.js` (+1), `npm run sync-version`, `npm run test:predeploy` (strażnicy, testy Node, e2e).
-- [ ] **Step 4:** Aktualizacja `docs/superpowers/HANDOFF-nastepna-rozmowa.md` (etap trudnych warunków zamknięty; następny krok: pomiar lekkich modeli HMER na `zeszyt-mateusza` i HME100K).
+- [ ] **Step 4:** Aktualizacja `docs/superpowers/archive/HANDOFF-nastepna-rozmowa.md` (etap trudnych warunków zamknięty; następny krok: pomiar lekkich modeli HMER na `zeszyt-mateusza` i HME100K).
 - [ ] **Step 5:** Commit `feat(kalkulator): skaner — trudne warunki (obrót, cienie, kratka/kropki, „Podejdź bliżej”) (v1.06.33)` i `git push origin HEAD:main`.

@@ -132,5 +132,5 @@
 ### Task 8: Wydanie
 
 - [ ] `tap-bench` końcowy: ≥ 66/69, 0 cicho złych (wynik do commita); `score.js` na 58 granicach bez pogorszenia (≥ 56/58).
-- [ ] Przekazanie (`docs/superpowers/HANDOFF-nastepna-rozmowa.md`): co zrobione, wynik pomiaru, co sprawdzić na iPhonie (gesty, ostrość, powrót, podpowiedź).
+- [ ] Przekazanie (`docs/superpowers/archive/HANDOFF-nastepna-rozmowa.md`): co zrobione, wynik pomiaru, co sprawdzić na iPhonie (gesty, ostrość, powrót, podpowiedź).
 - [ ] `version.js` +1, `npm run sync-version`, `npm run test:predeploy` zielone (czekać na wynik w tle z powiadomieniem), commit `feat(kalkulator): skaner — stuknij we wzór, powiększanie, ostry PDF (vX.YY.ZZ)`, push `git push origin HEAD:main`.

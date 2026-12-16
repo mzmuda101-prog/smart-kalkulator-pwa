@@ -1,5 +1,7 @@
 # Pewność znaków modelu → mądrzejsze „sprawdź” — plan wykonania
 
+> **STATUS: ZAMKNIĘTE / NIE WDROŻONE (decyzja „nie idziemy” po pomiarze w `docs/superpowers/research/pewnosc-znakow-2026-12-01.md`)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Model wzorów oddaje pewność każdego znaku (i drugi najlepszy znak); worker decyduje „sprawdź” z progu pewności; stary model aktualizowany przez propozycję w tle, która nie znika.

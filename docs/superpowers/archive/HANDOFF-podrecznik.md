@@ -1,5 +1,7 @@
 # Przekazanie: podręcznik (zakładka wiedzy) — stan na 2026-11-23, v1.05.30
 
+> **STATUS: ARCHIWUM (historyczne przekazanie z v1.05; aktualny stan i otwarte zadania: `docs/ROADMAP.md`)**
+
 Dla nowej rozmowy. Najpierw: `AGENTS.md`, `../ZASADY-AGENTOW.md`, potem ten plik.
 Projekt: `docs/superpowers/specs/2026-11-23-podrecznik-design.md`, plan: `docs/superpowers/plans/2026-11-23-podrecznik.md`.
 

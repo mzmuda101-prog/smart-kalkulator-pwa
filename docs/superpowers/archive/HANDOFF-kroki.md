@@ -1,8 +1,10 @@
 # Przekazanie: kroki rozwiązania zrozumiałe — stan na 2026-11-23, v1.05.27
 
+> **STATUS: ARCHIWUM (historyczne przekazanie z v1.05; aktualny stan i otwarte zadania: `docs/ROADMAP.md`)**
+
 Dla nowej rozmowy. Najpierw: `AGENTS.md`, `../ZASADY-AGENTOW.md`, plan `docs/superpowers/plans/2026-11-22-kroki-zrozumiale.md`
 (etapy 3b–3f, decyzje Mateusza, co zostało), raporty agentów `docs/superpowers/research/raport-{A,B,C}-*.md`.
-Starsze przekazanie: `docs/superpowers/HANDOFF-wzory.md` (rysunek wzoru, klawiatura „Wzory”).
+Starsze przekazanie: `docs/superpowers/archive/HANDOFF-wzory.md` (rysunek wzoru, klawiatura „Wzory”).
 
 ## Wydane dziś (main, Vercel)
 | wersja | co |
@@ -71,7 +73,7 @@ TDD (test czerwony → kod), potem **agent „słaby uczeń”** czyta kroki (JS
 skoki, niepasujące zdania; poprawki; zrzut z telefonu (Playwright 390×844); wydanie po „wysyłaj” Mateusza.
 Skrypt do zrzutu kroków do JSON: wzór w `HANDOFF` niżej (pliki w scratchpadzie znikają między rozmowami).
 
-## Do zrobienia — NASTĘPNE: podręcznik (zakładka wiedzy), zob. `docs/superpowers/HANDOFF-podrecznik.md`
+## Do zrobienia — NASTĘPNE: podręcznik (zakładka wiedzy), zob. `docs/superpowers/archive/HANDOFF-podrecznik.md`
 
 ### Lista (raporty `research/raport-D-granice-kolor.md`, `raport-E-reszta-kolor.md`; zrobione w v1.05.15 pominięte)
 1. Całki: zrobione w v1.05.16; zostało `∫ x²/2 · 1/x dx = ∫ x/2 dx` w przez części (C4) i `x² + 2x + 5` w arctg (wzór z `x + 1`).

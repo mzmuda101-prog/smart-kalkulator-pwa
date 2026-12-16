@@ -1,5 +1,7 @@
 # Naturalny język poleceń, flow pisania i „Instrukcja” — Plan wdrożenia
 
+> **STATUS: WDROŻONE (v1.09.06 / v1.09.26)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Zapewnić swobodną kolejność słów (naprzemienność) w komendach naturalnego języka (online i offline), usunąć błędy UX pisania z nagrania (przedwczesne „Nie rozumiem”, duch błędu nad `Pobieram:…`, nerwowy fetch, MathLive na polskich zdaniach) oraz ujednolicić nazwę „Ściąga” → „Instrukcja” z ikoną SVG `#i-info`.

@@ -1,5 +1,7 @@
 # Kroki E1 — nowy ekran kroków (makieta 3 przez adapter) Implementation Plan
 
+> **STATUS: WDROŻONE (v1.07.75)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Kroki wszystkich zadań pokazywane nowym widokiem według makiety 3 (karty sposobów, lista/odtwarzacz, „Pokaż, jak”, karta reguły, pojęcia, Dopytaj z „na liczbach”, sprawdzenie, przybliżenie e/π), stary renderer usunięty.

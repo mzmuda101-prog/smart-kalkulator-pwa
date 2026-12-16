@@ -1,5 +1,7 @@
 # Skaner: rozcięty model i wiązka — plan wdrożenia (etap 1)
 
+> **STATUS: CZĘŚCIOWO WDROŻONE — prototyp w Pythonie gotowy (Task 1–3); otwarte: integracja z workerem czeka na własny model z Etapu B (`docs/superpowers/research/wiazka-2026-12-08.md`).**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Obecny PP-FormulaNet-S rozcięty na koder + krok dekodera, pętla i wiązka adaptacyjna w workerze, bez zmiany zwykłych odczytów.

@@ -278,7 +278,7 @@ git commit -m "docs(kalkulator): tabela skoków w krokach — przegląd całego 
 ### Task 6: Sprawdzenie partii 1 uczniem, wydanie, przekazanie
 
 **Files:**
-- Modify: `version.js` (`1.05.50`), `docs/superpowers/HANDOFF-kroki.md` (wiersz v1.05.50), `docs/superpowers/HANDOFF-nastepna-rozmowa.md`
+- Modify: `version.js` (`1.05.50`), `docs/superpowers/archive/HANDOFF-kroki.md` (wiersz v1.05.50), `docs/superpowers/archive/HANDOFF-nastepna-rozmowa.md`
 
 - [ ] **Step 1:** Zrzut działu `granice` po zad. 1–3. Agent „słaby uczeń” czyta tylko zadania z krokiem „Podstawiamy x =” lub „Dzielimy schematem Hornera”. Uwagi typu `krytyczna` przy tych krokach napraw (z testem) przed wydaniem, resztę dopisz do tabeli.
 - [ ] **Step 2:** Zrzut z telefonu (Playwright 390×844) granicy ze zrzutu Mateusza. Sprawdź wzrokiem tabelki i rachunek.

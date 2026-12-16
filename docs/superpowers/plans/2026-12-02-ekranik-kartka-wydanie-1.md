@@ -1,5 +1,7 @@
 # Ekranik „Kartka” — wydanie 1 (układ A1 + ⌫ po kawałku) Implementation Plan
 
+> **STATUS: WDROŻONE (v1.07.00)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Jeden zapis od lewej (tekst albo rysunek wzoru w tym samym miejscu), wynik duży po prawej, szeroki pasek „Kroki/Rozpisz”, podpowiedź niepełnego zapisu pod zapisem (pierwsza znika), ⌫ kasujący po kawałku.
@@ -179,5 +181,5 @@ test('brak miejsca: podpowiedź znika pierwsza, zapis i wynik zostają', async (
 
 - [ ] **Step 1:** `git fetch && git log -3 origin/main` → wybierz wolny numer, podbij `version.js`, `npm run sync-version`.
 - [ ] **Step 2:** `npm test` → `WSZYSTKIE ZESTAWY: … PASS`; `npx playwright test` dla plików z Task 2–4 + `help-sections.spec.js`.
-- [ ] **Step 3:** Zaktualizuj `docs/superpowers/HANDOFF-nastepna-rozmowa.md` (wydanie 1 gotowe; wydanie 2 = kursor w dowolnym miejscu rysunku + stuknięcia, osobny plan).
+- [ ] **Step 3:** Zaktualizuj `docs/superpowers/archive/HANDOFF-nastepna-rozmowa.md` (wydanie 1 gotowe; wydanie 2 = kursor w dowolnym miejscu rysunku + stuknięcia, osobny plan).
 - [ ] **Step 4:** Commit (squash zadań nie jest wymagany) z tytułem `feat(kalkulator): ekranik Kartka — jeden zapis i ⌫ po kawałku (vX.YY.ZZ)` + punkty; `git push`.

@@ -4,13 +4,10 @@
 
 Problem: rysunek obok pola zmniejsza się, żeby się zmieścić; długa całka albo granica jest ledwo czytelna.
 Pomysł Mateusza: schować zapis tekstowy i edytować wprost na rysunku. Możliwe drogi (od najmniejszej):
-- [ ] A. Rysunek nie schodzi poniżej czytelnego rozmiaru: zamiast się zmniejszać, zajmuje cały wiersz albo przewija się w bok
-      (z widocznym znakiem, że jest więcej). Mała zmiana, od razu pomaga.
+- [x] A. Rysunek nie schodzi poniżej czytelnego rozmiaru: zamiast się zmniejszać, zajmuje cały wiersz albo przewija się w bok
+      (z widocznym znakiem, że jest więcej). Mała zmiana, od razu pomaga. *(wdrożone: ekranik Kartka `v1.07.00` + wynik-wzór z przewijaniem w bok `v1.09.50`)*
 - [ ] B. Stuknięcie w rysunek → powiększony podgląd na cały ekran (tylko do czytania).
-- [ ] C. Edycja na rysunku (edytor 2D): `vendor/mathlive` umie nie tylko rysować, ale też edytować (mathfield). Tekst zostaje
-      źródłem prawdy (rysunek → `latexToExpr` → tekst), więc parser, historia i notatnik się nie zmieniają. Do ustalenia:
-      czy tekst chowamy całkiem, czy przełącznik „tekst / wzór”; klawiatura „Wzory” na telefonie; kursor i zaznaczanie.
-Kolejność do decyzji: A teraz, C jako cel po klawiaturze „Wzory” i podręczniku.
+- [x] C. Edycja na rysunku (edytor 2D): *(zrealizowane własnym modelem klocków `js/formula-model.js` i kursorem w dowolnym miejscu rysunku: `v1.07.10`, `v1.09.00`, `v1.09.41`; bez MathLive mathfield)*
 
 ## Granice — odłożone drobiazgi (etap 1, v1.04.87)
 
@@ -34,8 +31,8 @@ Kolejność do decyzji: A teraz, C jako cel po klawiaturze „Wzory” i podręc
 
 ## Kroki rozwiązań — pomysły na później
 
-- [ ] Wzory w krokach: wyróżnione miejsce użycia znanego wzoru (a² − b², wzór na e, tablica całek…),
-      stuknięcie → dymek z wzorem, „po co tu” i poziomem szkoły (spec §5.12; po klawiaturze 5.9)
+- [x] Wzory w krokach: wyróżnione miejsce użycia znanego wzoru (a² − b², wzór na e, tablica całek…),
+      stuknięcie → dymek z wzorem, „po co tu” i poziomem szkoły (spec §5.12) *(wdrożone: Podręcznik `v1.05.30`, Dymki `v1.05.65`, klikalne wyrazy `v1.06.46`–`v1.06.48`)*
 
 ## Skaner — z pomiaru udawanych zdjęć (spec §5.10b, 2026-11-22)
 
@@ -240,7 +237,7 @@ Największa dźwignia jakościowa to warstwa synonimów, nie kolejne regexy.
       pokazywać pusty wynik + „nie rozumiem”, czy zostawić jak jest.
 - [ ] Algebra wymiarowa jest wyłączona w notatniku (tryb „pierwsza jednostka wygrywa").
 - [ ] Czas roboczy nie zna świąt — założenie jest dopisane do wyniku, ale kalendarz PL by się przydał.
-- [ ] Brak: `1e3`, `0x1f`, `5!`, `1.000,5` (kropka jako separator tysięcy).
+- [ ] Brak: `1e3`, `1.000,5` (kropka jako separator tysięcy) *(załatwione już: `0x1f` w `v1.04.85`, `5!` w `v1.08.36`)*.
 
 Przewagi nad Raycast (utrzymać): BigInt na dużych liczbach całkowitych, VAT/brutto/netto,
 koszt trasy/paliwa, dwujęzyczny PL/EN parser, notatnik Soulver-like, stałe-funkcje, offline.

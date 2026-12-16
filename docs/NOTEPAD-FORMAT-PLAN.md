@@ -1,5 +1,7 @@
 # Plan formatowania notatnika — `MATM0_NP_FMT`
 
+> **STATUS: CZĘŚCIOWO WDROŻONE — Faza A (inline) wdrożona; otwarte: Faza B (wyrównanie w menu zaznaczenia) i Faza C (później).**
+
 > **Status:** plan rozszerzeń · **2026-07-10**  
 > **Implementacja:** `js/notepad-format.js` · wiązanie UI w `app.js`  
 > **Zasada:** plain text + markery (jak Obsidian) — **nie** Lexical/rich-text DOM.
@@ -140,7 +142,7 @@ Implementacja akcji zostaje w `app.js` (`_npSetLineAlign`) — rejestr tylko **o
 
 - `docs/ENGINE-STRATEGY.md` — dlaczego nie Lexical
 - `docs/ENGINE-EXTRACTION-PLAN.md` — silnik eval (osobny tor)
-- `ROADMAP-QOL.md` — T6-4, T6-CTX, T6-6
+- [`docs/ROADMAP.md`](ROADMAP.md) — główna roadmapa (Faza B w P3)
 
 ---
 

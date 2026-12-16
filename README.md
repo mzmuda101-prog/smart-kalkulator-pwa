@@ -89,7 +89,8 @@ Do v99 bumpuj po prostu: `v94` → `v95` → … → `v99`.
 
 - [`docs/ENGINE-STRATEGY.md`](docs/ENGINE-STRATEGY.md) — strategia silnika (edytor, parser, eksport; cherry-pick z CM6/math.js/marked)
 - [`docs/COMMAND-HELP-NOTEPAD-PLAN.md`](docs/COMMAND-HELP-NOTEPAD-PLAN.md) — plan migracji ściągi notatnika (zaplanowane)
-- [`ROADMAP-QOL.md`](ROADMAP-QOL.md) — roadmap QoL (notatnik Tier 6 itd.)
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — główna roadmapa (co jest do roboty: P0–P3)
+- [`docs/AUDYT-TESTERZY.md`](docs/AUDYT-TESTERZY.md) — audyt testerów AI i lista otwartych znalezisk
 
 ## Live demo
 
