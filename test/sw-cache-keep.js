@@ -92,6 +92,18 @@ function loadSw(names) {
     ok('SWR ?_bust= online: zwraca świeżą odpowiedź sieciową', rFresh && rFresh.body === 'fresh-net');
   }
 
+  // precache MathLive + fonty KaTeX (.woff2) — tryb offline rysuje wzory od 1. uruchomienia
+  {
+    const assets = vm.runInContext('ASSETS_TO_CACHE', ctx);
+    ok('ASSETS_TO_CACHE zawiera mathlive-ssr.min.mjs', assets.includes('./vendor/mathlive/mathlive-ssr.min.mjs'));
+    ok('ASSETS_TO_CACHE zawiera mathlive-static.css', assets.includes('./vendor/mathlive/mathlive-static.css'));
+    const fontFiles = fs.readdirSync(path.join(root, 'vendor', 'mathlive', 'fonts')).filter((f) => f.endsWith('.woff2')).sort();
+    const missingFonts = fontFiles.filter((f) => !assets.includes('./vendor/mathlive/fonts/' + f));
+    ok('ASSETS_TO_CACHE zawiera wszystkie fonty KaTeX (.woff2): brakuje ' + missingFonts.join(', '), missingFonts.length === 0);
+    const missingFiles = assets.filter((a) => a !== './' && !fs.existsSync(path.join(root, a.replace(/^\.\//, ''))));
+    ok('każdy plik w ASSETS_TO_CACHE istnieje na dysku: brakuje ' + missingFiles.join(', '), missingFiles.length === 0);
+  }
+
   // purgeAppCaches z app.js (aktualizacja i „Wyczyść cache i przeładuj”)
   const m = fs.readFileSync(path.join(root, 'app.js'), 'utf8').match(/function purgeAppCaches\(\) \{[\s\S]*?\n {8}\}/);
   ok('app.js ma purgeAppCaches', !!m);
