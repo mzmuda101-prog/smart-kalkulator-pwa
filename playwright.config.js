@@ -26,7 +26,7 @@ module.exports = defineConfig({
     maxFailures: process.env.CI ? 0 : 10,
     reporter: [
         ['list'],
-        ['html', { open: 'never', outputFolder: 'test-results/playwright-report' }],
+        ['html', { open: 'never', outputFolder: 'playwright-report' }],
     ],
     use: {
         baseURL: BASE_URL,
