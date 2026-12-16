@@ -73,6 +73,49 @@ test.describe('wynik jak wzór na telefonie', () => {
     }
   });
 
+  // [PL] ResultFlow (v1.09.55): wzór żyje jak liczby w NumberFlow — cyfra toczy się na taśmie, reszta dojeżdża, po ruchu czysto
+  test('zmiana wyniku-wzoru: cyfra toczy się na taśmie, a po ruchu nie zostaje duch ani taśma', async ({ page }) => {
+    await setExpr(page, 'rozłóż x^2-1');
+    await page.locator('#calcExpr').fill('rozłóż x^2-81');
+    await page.waitForFunction(() => document.querySelectorAll('#calcResultDraw .rf-spin').length === 2, null, { timeout: 3000 }); // [EN] co klatkę (rAF)
+    await page.waitForTimeout(900);
+    const st = await page.evaluate(() => {
+      const d = document.getElementById('calcResultDraw');
+      return { ghost: !!d.querySelector('.rf-ghost'), spin: !!d.querySelector('.rf-spin, .rf-reel'), anim: d.classList.contains('rf-anim'),
+        ink: d.firstElementChild.textContent.replace(/[\s\u200b]/g, ''), scrolls: d.scrollWidth > d.clientWidth + 2 };
+    });
+    expect(st).toEqual({ ghost: false, spin: false, anim: false, ink: '(x−9)(x+9)', scrolls: false });
+    await expect(page.locator('#calcResult')).toHaveText('(x − 9)(x + 9)');
+  });
+
+  test('szybkie pisanie przerywa ruch bez kolejki i kończy czystym rysunkiem', async ({ page }) => {
+    await setExpr(page, "(x^3)'");
+    for (const e of ["(x^4)'", "(x^12)'", "(x^12+x)'", "(sin x)'", "(sin(2x))'", 'rozłóż x^2-1', 'rozłóż x^2-49']) {
+      await page.locator('#calcExpr').fill(e);
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(1200);
+    const st = await page.evaluate(() => {
+      const d = document.getElementById('calcResultDraw');
+      return { ghost: d.querySelectorAll('.rf-ghost').length, spin: d.querySelectorAll('.rf-spin, .rf-reel').length, running: d.getAnimations({ subtree: true }).length,
+        ink: d.firstElementChild.textContent.replace(/[\s\u200b]/g, '') };
+    });
+    expect(st).toEqual({ ghost: 0, spin: 0, running: 0, ink: '(x−7)(x+7)' });
+    expect((await state(page)).inPanel).toBe(true);
+  });
+
+  test('prefers-reduced-motion: wynik-wzór podmienia się bez ruchu', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setExpr(page, 'rozłóż x^2-1');
+    await page.locator('#calcExpr').fill('rozłóż x^2-4');
+    await page.waitForTimeout(60);
+    const st = await page.evaluate(() => {
+      const d = document.getElementById('calcResultDraw');
+      return { running: d.getAnimations({ subtree: true }).length, ghost: !!d.querySelector('.rf-ghost'), ink: d.firstElementChild.textContent.replace(/[\s\u200b]/g, '') };
+    });
+    expect(st).toEqual({ running: 0, ghost: false, ink: '(x−2)(x+2)' });
+  });
+
   test('powrót z rysunku do liczby zdejmuje rysunek', async ({ page }) => {
     await setExpr(page, 'rozłóż x^2-1');
     expect((await state(page)).drawn).toBe(true);

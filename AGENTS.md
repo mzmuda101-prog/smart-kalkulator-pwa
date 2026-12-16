@@ -26,6 +26,7 @@ Czysty JavaScript + HTML + CSS, bez frameworka i bez budowania.
 - `npm run test:e2e` — Playwright.
 - Układ panelu na telefonie oceniaj w 390×844 (zainstalowana apka). Profil Playwright „iPhone 13” ma 664 px wysokości
   (paski Safari) i daje za mały ekranik. Wynik jak wzór (v1.09.50): jeden wiersz, −20%, potem przewijanie w bok (`_drawCalcResult`).
+  Ruch wyniku-wzoru (v1.09.55): `js/result-flow.js`, czyli cyfry na taśmie jak NumberFlow, litery i słowa przenikają się, reszta dojeżdża.
 - `npm run check:steps` — SymPy sprawdza każde „=” w krokach (po zmianach w krokach, przed wydaniem;
   pierwsze uruchomienie: `scripts/steps-check/README.md`).
 - Każdą nową/rozbudowaną komendę: dopisz smoke-testy do runnerów w `app.js` (`{expr, value/unit/tol}`

@@ -7996,4 +7996,17 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
 .calc-result-draw::-webkit-scrollbar { display: none; }
 .calc-result-draw-ink { inline-size: max-content; white-space: nowrap; }
 .calc-result-draw[hidden] { display: none; }
+.calc-result-draw-ink :is(.rf-c, .ML__open, .ML__close, .ML__sqrt-sign) { display: inline-block; } /* [EN] transform nie działa na inline */
+.calc-result-draw-ink .rf-c { position: relative; }
+/* [EN] Taśma toczonej cyfry jak w nf-engine: absolutna (linia bazowa stoi), maska 0,32 em, wiersz 1,55 em (ten sam krój, więc środek wiersza = środek znaku); tekst pod spodem przezroczysty */
+.calc-result-draw-ink .rf-spin { -webkit-text-fill-color: transparent; }
+.calc-result-draw-ink .rf-reel { position: absolute; top: -0.32em; bottom: -0.32em; left: -0.06em; right: -0.06em; overflow: hidden; pointer-events: none; -webkit-text-fill-color: currentColor;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,0.32) 0.1536em, #000 0.32em, #000 calc(100% - 0.32em), rgba(0,0,0,0.32) calc(100% - 0.1536em), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,0.32) 0.1536em, #000 0.32em, #000 calc(100% - 0.32em), rgba(0,0,0,0.32) calc(100% - 0.1536em), transparent 100%); }
+.calc-result-draw-ink .rf-strip { position: absolute; top: calc(50% - 0.775em); left: 0; right: 0; text-align: center; line-height: 1.55; white-space: pre; will-change: transform; }
+.calc-result-draw-ink * { transform-origin: 0 0; } /* [EN] ResultFlow liczy FLIP od lewego górnego rogu; w klatkach same transform/opacity */
+.calc-result-draw.rf-anim, .rf-anim > .rf-ghost { overflow: visible; }
+.calc-result-draw { isolation: isolate; } /* [EN] duch ResultFlow (z-index: -1) pod nowym rysunkiem, ale nad tłem panelu — jak .nf-exit w NumberFlow */
+.rf-ghost { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.rf-ghost .calc-result-draw-ink { visibility: hidden; } /* [EN] duch starego rysunku: widać tylko znikające znaki (visibility: visible na nich) */
 .calc-result-row.has-draw > .calc-result { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; pointer-events: none; } /* [EN] jak sr-only: bez pudełka, które nachodzi na sąsiadów */

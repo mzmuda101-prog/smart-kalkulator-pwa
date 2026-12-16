@@ -581,6 +581,7 @@
         DEFAULT_BASE_MS: DEFAULT_BASE_MS,
         SPRING_EASING: SPRING_EASING,
         readMs: readMs,
+        safeEasing: _safeEasing,
         parseData: parseData,
         parseFraction: parseFraction,
         formatKind: _formatKind,

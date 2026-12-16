@@ -5843,7 +5843,10 @@
             var key = tex + '|' + W + '|' + Math.round(H) + '|' + basePx;
             if (key === _drawKey) return true;
             _drawKey = key;
-            var ink = calcResultDraw.firstElementChild;
+            var ink = calcResultDraw.firstElementChild, RF = window.MATM0_RESULT_FLOW;
+            // [EN] ResultFlow: zdjęcie starego rysunku przed podmianą (tylko rysunek → rysunek; tekst → rysunek to krótkie rozjaśnienie niżej)
+            var rfSnap = wasDrawn && RF && _NF_BRIDGE ? RF.snapshot(ink, disp) : null;
+            var rfSibs = rfSnap ? _NF_BRIDGE.captureSiblings(_calcResultSiblings()) : null;
             if (!ink || ink._tex !== tex) {
                 ink = document.createElement('div');
                 ink.className = 'calc-result-draw-ink';
@@ -5861,6 +5864,11 @@
             calcResultDraw.scrollLeft = 0;
             _drawH = Math.ceil(r.height * s) + 8; // [EN] + padding-block .calc-result-draw
             _syncResultRowStable(disp);
+            if (rfSnap) {
+                var rfMs = _NF_BRIDGE.readMs(calcResult);
+                RF.play(rfSnap, ink, calcResultDraw, disp, { ms: rfMs, easing: _NF_BRIDGE.safeEasing() });
+                _NF_BRIDGE.animateSiblings(rfSibs, calcResult, rfMs);
+            }
             if (!wasDrawn && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
                 ink.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }); // [EN] tylko przejście tekst → rysunek; przy pisaniu bez mrugania
             return true;
