@@ -14624,11 +14624,12 @@
             if (STATE.activeTab !== 'calculator') return;
             // [EN] Ignore if user is typing in an input
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
-            // Otwarte okno (⚙️, ściąga, historia, notatnik, menu) ma własne klawisze;
+            // Otwarte okno (⚙️, ściąga, historia, notatnik, menu, natywny <dialog> np. Skaner) ma własne klawisze;
             // Esc zamykał okno i jednocześnie czyścił działanie.
             var bc = document.body.classList;
             if (bc.contains('settings-open') || bc.contains('help-open') || bc.contains('history-open') || bc.contains('notepad-open') ||
-                (_itemMenu && !_itemMenu.hidden) || (_calcCopyMenu && !_calcCopyMenu.hidden)) return;
+                (_itemMenu && !_itemMenu.hidden) || (_calcCopyMenu && !_calcCopyMenu.hidden) ||
+                document.querySelector('dialog[open]')) return;
             // ⌘/Ctrl+Z i Shift+⌘/Ctrl+Z działają też po klikaniu klawiszy ekranowych (bez fokusu na #calcExpr).
             if ((e.metaKey || e.ctrlKey) && !e.altKey) {
                 var kl = (e.key || '').toLowerCase();

@@ -429,6 +429,32 @@ test('klawiatura: Esc w ⚙️ nie czyści działania, ⌘/Ctrl+C nie robi AC', 
   await expect(page.locator('#calcExpr')).toHaveValue('7 * 6');
 });
 
+test('klawiatura: otwarty <dialog> Skanera blokuje skróty kalkulatora (Backspace, c, cyfry, Escape)', async ({ page }) => {
+  await NP.waitAppReady(page);
+  await page.locator('#calcExpr').fill('7 * 6');
+  await page.locator('#calcExpr').blur();
+  await expect(page.locator('#calcExpr')).toHaveValue('7 * 6');
+
+  // Otwórz Skaner (bez kamery w headless przechodzi w tryb wyboru zdjęcia)
+  await page.locator('.calc-scan-btn--bar').click();
+  const dlg = page.locator('dialog.scanner-dialog');
+  await expect(dlg).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+
+  // Skróty kalkulatora nie mogą przeciekać pod otwarty dialog
+  for (const key of ['Backspace', 'c', '9', '2', '+']) {
+    await page.keyboard.press(key);
+  }
+  await expect(dlg).toBeVisible();
+  await expect(page.locator('#calcExpr')).toHaveValue('7 * 6');
+
+  // Escape zamyka natywnie <dialog> Skanera i nie kasuje #calcExpr pod spodem
+  await page.keyboard.press('Escape');
+  await expect(dlg).not.toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('#calcExpr')).toHaveValue('7 * 6');
+});
+
 test('toast: zmiana komunikatu na widocznym dymku płynnie zmienia szerokość i sprząta inline width', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await NP.waitAppReady(page);
