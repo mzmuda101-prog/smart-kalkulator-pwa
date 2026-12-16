@@ -959,5 +959,59 @@ for (const [typed, want] of [
     ok('fizycznie „' + typed + '” → ' + want, got === want, got);
 }
 
+// ── Tabela ⌫ (2026-12-16): jedna ścieżka kasowania dla klawiszy ekranowych, fizycznych i systemowych (_calcSmartBackspace).
+//    Zapis: „|” = kursor, „[…]” = zaznaczenie. Każda kategoria: potęgi, indeksy, ułamki, pierwiastki, nawiasy, funkcje, puste □, zaznaczenie.
+//    Zasada: skasowanie ostatniego znaku okienka zostawia zaznaczone □ (jak szablon z klawiszy), a ⌫ na pustym □ zdejmuje cały szablon.
+{
+    const parse = (t) => {
+        const i = t.indexOf('[');
+        if (i >= 0) { const j = t.indexOf(']'); return { v: t.slice(0, i) + t.slice(i + 1, j) + t.slice(j + 1), s: i, e: j - 1 }; }
+        const c = t.indexOf('|'); return { v: t.slice(0, c) + t.slice(c + 1), s: c, e: c };
+    };
+    const show = (v, s, e) => s === e ? v.slice(0, s) + '|' + v.slice(s) : v.slice(0, s) + '[' + v.slice(s, e) + ']' + v.slice(e);
+    for (const [cat, from, want] of [
+        ['potęga', '2^3|+1', '2^[□]+1'],       // klawiatura fizyczna: było „2^+1” = 2, wynik skakał 9 → 2 → 17
+        ['potęga', '2^3|', '2^[□]'],
+        ['potęga', '2^34|', '2^3|'],
+        ['potęga', '2^(3|)', '2^([□])'],
+        ['potęga', '2^([□])', '2|'],
+        ['potęga', '2^(3)|', '2^(3|)'],        // niewidoczne „)” szablonu: wejście do środka
+        ['potęga', 'x²|', 'x|'],
+        ['potęga', '(x+1)^(2|)', '(x+1)^([□])'],
+        ['indeks', 'log_2|(8)', 'log_[□](8)'],
+        ['indeks', 'log_[□](8)', '|(8)'],
+        ['indeks', 'a_n|', 'a_[□]'],
+        ['ułamek', '(1)/(2|)', '(1)/([□])'],
+        ['ułamek', '(1)/([□])', '(1|)/(□)'],   // pusty mianownik: do licznika (Photomath)
+        ['ułamek', '(1|)/(2)', '([□])/(2)'],
+        ['ułamek', '([□])/(5)', '|(5)'],
+        ['ułamek', '(1)/(2)|', '(1)/(2|)'],
+        ['ułamek', '1/2|', '1/|'],             // zwykłe dzielenie z klawiatury fizycznej zostaje operatorem
+        ['pierwiastek', 'sqrt(9|)', 'sqrt([□])'],
+        ['pierwiastek', 'sqrt([□])', '|'],
+        ['pierwiastek', 'sqrt(9)|', 'sqrt(9|)'],
+        ['pierwiastek', '√9|', '√[□]'],
+        ['nawias', '(2+3)|', '(2+3|'],         // widoczny nawias kasuje się zwyczajnie
+        ['nawias', '2*(3|', '2*(|'],
+        ['nawias', '2*(|', '2*|'],
+        ['funkcja', 'sin(x)|', 'sin(x|)'],
+        ['funkcja', 'sin(x|)', 'sin([□])'],
+        ['funkcja', 'sin([□])', '|'],
+        ['funkcja', '2+sin([□])', '2+|'],
+        ['puste □', '5+[□]', '5+|'],
+        ['puste □', '5+□|', '5+|'],
+        ['puste □', '[□]', '|'],
+        ['zaznaczenie', '1[23]4', '1|4'],
+        ['zaznaczenie', '[2^3]+1', '|+1'],
+        ['zaznaczenie', 'sin[(x)]', 'sin|'],
+        ['zwykłe', '123|', '12|'],
+        ['zwykłe', '|12', '|12'],
+        ['zwykłe', '12+|', '12|'],
+    ]) {
+        const p = parse(from), r = K.smartBackspace(p.v, p.s, p.e), got = show(r.value, r.selStart, r.selEnd);
+        ok('⌫ ' + cat + ': ' + from + ' → ' + want, got === want, got);
+    }
+}
+
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

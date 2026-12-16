@@ -1203,10 +1203,11 @@
         /* Pole wyniku, gdy wyrażenia nie da się policzyć — „—” ma być wyraźnie
            słabsze niż prawdziwy wynik. */
         .calc-result.is-noparse { color: var(--text-muted); }
-        /* [EN] Przygaszony wynik: niedokończony wpis zostawia ostatni wynik wyraźnie nieaktualny (nie do kliknięcia), „—” po 700 ms */
-        .calc-display .calc-result, .calc-display .calc-approx { transition: opacity 180ms var(--ease-out); }
-        .calc-display.is-stale .calc-result, .calc-display.is-stale .calc-approx, .calc-display.is-stale .calc-explain-tip { opacity: 0.38; pointer-events: none; }
-        .calc-result.is-blank { opacity: 0; } /* [EN] wzór w trakcie pisania (x² − 5x…) — bez wartości, bez „—” */
+        /* [EN] Stan ekranika (showCalcScreen): przygaszony = niedokończony wpis albo błąd w trakcie pisania (ostatni wynik wyraźnie nieaktualny,
+           nie do kliknięcia); niewidoczny = po czekaniu, ale na miejscu — następny wynik wjeżdża ruchem z niego, a nie od zera */
+        .calc-display .calc-result, .calc-display .calc-result-draw, .calc-display .calc-approx, .calc-display .calc-explain-tip { transition: opacity 180ms var(--ease-out); }
+        .calc-display.is-stale :is(.calc-result, .calc-result-draw, .calc-approx, .calc-explain-tip) { opacity: 0.38; pointer-events: none; }
+        .calc-display.is-faded :is(.calc-result, .calc-result-draw, .calc-approx) { opacity: 0; pointer-events: none; }
         .calc-result.is-loading { color: var(--text-muted); transition: opacity 160ms var(--ease-out); animation: calcFadeIn 160ms var(--ease-out); }
         @media (prefers-reduced-motion: reduce) { .calc-display:not(.is-empty) .calc-result.is-loading, .calc-result.is-loading { animation: none; transition: none; } }
         .calc-expr-wrap .calc-ac-dropdown {

@@ -162,12 +162,12 @@ test('wynik: równanie w trakcie pisania nie pokazuje liczb (x nie jest zerem)',
     await page.focus('#calcExpr');
     const seq = await typeSampling(page, 'x^2-5x+6=', 80, () => {
         const r = document.getElementById('calcResult');
-        return r.classList.contains('is-blank') ? '' : r.textContent.trim();
+        return r.closest('.calc-display').classList.contains('is-faded') ? '' : r.textContent.trim(); // [EN] stan ekranika: niewidoczny
     });
     expect(seq.filter((s) => s.v !== ''), JSON.stringify(seq)).toEqual([]);
     await page.keyboard.type('0');
     await expect(page.locator('#calcResult')).toHaveText(/x₁\s*=\s*2,\s*x₂\s*=\s*3/);
-    await expect(page.locator('#calcResult')).not.toHaveClass(/is-blank/);
+    await expect(page.locator('.calc-display')).not.toHaveClass(/is-faded/);
 });
 
 test('klawiatura: Liczby ↔ Wzory i napis przycisku zmieniają się z animacją', async ({ page }) => {

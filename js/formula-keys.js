@@ -988,6 +988,11 @@
             return { value: v.slice(0, start - 1) + SLOT + v.slice(start), selStart: start - 1, selEnd: start };
         }
         const bOne = v.slice(0, start - 1), aOne = v.slice(start);
+        // [EN] ostatni znak wykładnika / indeksu / pierwiastka bez nawiasu (2^3|, log_2|, √9| z klawiatury fizycznej) — wraca zaznaczone □
+        //      jak w szablonie z klawiszy; „2^” liczyło się jako 2 i wynik skakał 9 → 2 → 17 (2026-12-16)
+        if (/[\^_√]$/.test(bOne) && /^(?:$|[\s+\-−*×·:÷/=<>≤≥≠;,()\]|])/.test(aOne)) {
+            return { value: bOne + SLOT + aOne, selStart: start - 1, selEnd: start };
+        }
         return { value: bOne + _unwrapAfterIfSafe(bOne, aOne), selStart: start - 1, selEnd: start - 1 };
     }
 

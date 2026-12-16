@@ -3758,12 +3758,12 @@
                 calcLiveHint.style.setProperty('--lh-w', Math.max(0, Math.round(width)) + 'px');
                 calcLiveHint.classList.toggle('can-scroll', calcLiveHint.scrollWidth > calcLiveHint.clientWidth + 1);
             };
-            // [EN] A1: chipy trzymają się dołu ekranika — bez wyniku (is-blank / samo „—”) przy samej dolnej krawędzi
+            // [EN] A1: chipy trzymają się dołu ekranika — bez wyniku (niewidoczny / samo „—”) przy samej dolnej krawędzi
             //      po lewej od pola wyniku; przy widocznym wyniku pełny rząd tuż nad wynikiem (bez skoku i kolizji).
             var chipH = Math.max(_INLINE_CHIP_H, calcLiveHint.offsetHeight || 0);
             var resBox = calcResult.getBoundingClientRect();
             var resTop = Math.max(r.top, resBox.top);
-            var noVal = calcResult.classList.contains('is-blank') || calcResult.classList.contains('is-noparse');
+            var noVal = disp.classList.contains('is-faded') || calcResult.classList.contains('is-noparse');
             if (noVal && r.bottom - chipH >= textBottom + 4) {
                 var availLeft = resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
                 var fc = calcLiveHint.firstElementChild;
@@ -5797,9 +5797,25 @@
             var tex = parts.map(function (p, j) { return j && !_DRAW_REL.test(p) ? '\\ ' + p : p; }).join(''); // [EN] po przecinku odstęp (x₁ = 2, x₂ = 3)
             return _DRAW_STRUCT.test(tex) ? tex : null;
         }
+        // [EN] Przejście tekst ↔ rysunek (stan ekranika): stary wygląd gaśnie na swoim miejscu, a nowy wchodzi — przenikanie zamiast przeskoku
+        function _resultSwapGhost(src) {
+            var row = calcResult && calcResult.closest('.calc-result-row');
+            if (!row || !src || src.hidden || (_reduceMotion && _reduceMotion.matches) || typeof src.animate !== 'function') return;
+            var r = src.getBoundingClientRect(), rr = row.getBoundingClientRect(), op = getComputedStyle(src).opacity;
+            if (!r.width || !r.height || !(+op > 0)) return;
+            var g = document.createElement('div'), c = /** @type {HTMLElement} */ (src.cloneNode(true));
+            c.removeAttribute('id'); c.scrollLeft = src.scrollLeft;
+            g.className = 'calc-swap-ghost'; g.setAttribute('aria-hidden', 'true');
+            g.style.cssText = 'position:absolute;pointer-events:none;overflow:hidden;left:' + (r.left - rr.left) + 'px;top:' + (r.top - rr.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+            g.appendChild(c);
+            row.appendChild(g);
+            var a = g.animate([{ opacity: op }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+            a.onfinish = a.oncancel = function () { g.remove(); };
+        }
         function _clearResultDraw() {
             if (!_drawKey && !_drawH) return;
             _drawKey = ''; _drawH = 0;
+            _resultSwapGhost(calcResultDraw);
             var row = calcResult && calcResult.closest('.calc-result-row'), disp = row && row.closest('.calc-display');
             if (row) row.classList.remove('has-draw');
             if (disp) disp.classList.remove('has-draw');
@@ -5834,6 +5850,7 @@
                 return false; // [EN] pierwszy raz, zanim wczyta się MathLive: tekst
             }
             var disp = row.closest('.calc-display'), wasDrawn = !!_drawKey;
+            if (!wasDrawn) _resultSwapGhost(calcResult); // [EN] tekst → rysunek: stary napis gaśnie, rysunek wchodzi (niżej)
             if (calcResult.textContent !== flat) calcResult.textContent = flat; // [EN] tekst dla kopiowania, testów i historii
             _resetCalcResultFont(); _calcResultWrapLines = 1; _syncResultWhiteSpace();
             calcResult.classList.remove('is-overflow');
@@ -6172,36 +6189,15 @@
             updateCalcFormula(res && res.error && res.kind !== 'chem' ? null : calcExpr.value); // [EN] reakcja w trakcie pisania („-> CO2”) zostaje rysunkiem mimo komunikatu
             calcResult.classList.toggle('is-chem', !!(res && res.kind === 'chem')); // [EN] reakcja: czcionka z O ≠ 0 i znakami ⁺⁻ (styles.css)
             _fkRefreshVar();
-            // Waluty: kursów brak/przeterminowane — pobierz i pokaż status zamiast wyniku.
+            // Waluty: kursów brak/przeterminowane — pobierz; zapytania online (pogoda, dojazd, akcje): pobierz z debounce 650 ms.
             if (res.pendingFx) {
-                _calcIncompleteHint = null;
                 clearTimeout(_onlineFetchTimer);
                 if (window.MATM0_ONLINE && typeof window.MATM0_ONLINE.abortPending === 'function') window.MATM0_ONLINE.abortPending(null);
                 ensureFxRates();
-                _staleText = '';
-                _calcStaleStep(false);
-                if (dispEl) dispEl.classList.remove('is-stale');
-                var loadingFxMsg = STATE.fx.error && !_fxReady() ? 'Kursy: brak połączenia' : 'Pobieram kursy…';
-                if (calcResult) {
-                    calcResult.classList.remove('is-noparse', 'is-blank');
-                    calcResult.classList.add('is-loading');
-                }
-                _calcResultTargetDisplay = loadingFxMsg;
-                _skipNextFlow = true;
-                _wasCalcLoading = false;
-                _lastCopyFormats = null;
-                if (calcCopyBtn) calcCopyBtn.classList.add('is-unavailable');
-                _setApproxMark(false, null, null);
-                renderCalcExplain(null);
-                fitCalcDisplay();
-                _skipNextFlow = false;
-                updateCalcEmptySuggest(res);
-                updateCalcLiveHint();
+                showCalcScreen({ kind: 'pending', res: res, display: STATE.fx.error && !_fxReady() ? 'Kursy: brak połączenia' : 'Pobieram kursy…' });
                 return;
             }
-            // Zapytania online (pogoda, dojazd, akcje/krypto): pobierz z debounce 650 ms, pokaż status.
             if (res.pendingOnline && res.onlineQuery && window.MATM0_ONLINE) {
-                _calcIncompleteHint = null;
                 clearTimeout(_onlineFetchTimer);
                 var qPending = res.onlineQuery;
                 if (typeof window.MATM0_ONLINE.abortPending === 'function') window.MATM0_ONLINE.abortPending(qPending.key);
@@ -6210,25 +6206,7 @@
                         requestAnimationFrame(function() { if (typeof liveEval === 'function') liveEval(); });
                     });
                 }, 650);
-                _staleText = '';
-                _calcStaleStep(false);
-                if (dispEl) dispEl.classList.remove('is-stale');
-                var loadingOnlineMsg = 'Pobieram: ' + (res.onlineLabel || 'dane online') + '…';
-                if (calcResult) {
-                    calcResult.classList.remove('is-noparse', 'is-blank');
-                    calcResult.classList.add('is-loading');
-                }
-                _calcResultTargetDisplay = loadingOnlineMsg;
-                _skipNextFlow = true;
-                _wasCalcLoading = false;
-                _lastCopyFormats = null;
-                if (calcCopyBtn) calcCopyBtn.classList.add('is-unavailable');
-                _setApproxMark(false, null, null);
-                renderCalcExplain(null);
-                fitCalcDisplay();
-                _skipNextFlow = false;
-                updateCalcEmptySuggest(res);
-                updateCalcLiveHint();
+                showCalcScreen({ kind: 'pending', res: res, display: 'Pobieram: ' + (res.onlineLabel || 'dane online') + '…' });
                 return;
             }
             clearTimeout(_onlineFetchTimer);
@@ -6250,52 +6228,87 @@
                 if (!hasLiveChips) incHint = window.MATM0_HINT.getIncompleteNlHint(calcExpr.value);
             }
             _calcIncompleteHint = incHint || null;
-            // [EN] Puste pole → „0”. Pole NIEPUSTE bez wyniku → „—”, nigdy „0”:
-            // zero wygląda jak policzony wynik i użytkownik nie wie, że silnik nie zrozumiał.
-            var noParse = !hasResult && calcExpr.value.trim() !== '';
-            // [EN] Przy pisaniu „—” nie mruga: ostatni wynik zostaje przygaszony, „—” dopiero po CALC_STALE_MS bez zmiany pola
-            var stale = _calcStaleStep(noParse);
-            var display = hasResult ? formatCalcResult(res) : (stale ? _staleText : (noParse ? '—' : '0'));
-            if (hasResult) _staleText = display; else if (!noParse) _staleText = '';
-            // [EN] wzór w trakcie pisania (rysunek albo wolne x: x² − 5x…) nie ma wartości — wynik gaśnie zamiast „—”
-            var blank = noParse && !stale && (!!_fxLatex || /(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/i.test(calcExpr.value));
+            showCalcScreen(_calcScreenState(res, calcExpr.value));
+        }
+
+        /* ── STAN EKRANIKA (2026-12-16): jedna reguła — ostatni dobry wynik zostaje, dopóki nie ma nowego dobrego wyniku
+           albo pewnego błędu. _calcScreenState klasyfikuje wejście, showCalcScreen jako JEDYNE miejsce ustawia, co pokazuje
+           wynik (tekst do narysowania, przygaszenie, ≈, Kopiuj, Kroki, podpowiedź); rysuje i animuje potem fitCalcResultSize
+           (NumberFlow dla liczb, ResultFlow dla rysunku, przenikanie przy zmianie tekst ↔ rysunek). Strażnik: test/result-screen-guard.js.
+             empty      — puste pole: „0”
+             value      — wynik: pokazany, ruch od poprzedniego
+             incomplete — puste □, urwany szablon albo nawias: stary wynik przygaszony CALC_HOLD_INCOMPLETE_MS, potem niewidoczny
+                          (zostaje w DOM jako punkt startu ruchu do następnego wyniku)
+             formula    — wzór z x bez wartości (x² − 5x): jak incomplete, ale krótko
+             error      — „Nie rozumiem”, ÷0, „Jeszcze tego nie rozwiążę”: stary wynik przygaszony do przerwy w pisaniu, potem błąd;
+                          po „=” od razu (_calcHoldSkip)
+             pending    — kursy / online: napis ładowania ── */
+        var CALC_HOLD_INCOMPLETE_MS = 2500, CALC_HOLD_MS = 700;
+        var _X_FREE_RE = /(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/i;
+        var _UNSUPPORTED_TXT = 'Jeszcze tego nie rozwiążę'; // [EN] js/math-steps.js UNSUPPORTED — komunikat, nie wynik
+        function _calcScreenState(res, v) {
+            if (!v.trim()) return { kind: 'empty', res: res, display: '0' };
+            var hasResult = res.value !== null || res.text != null;
+            var isMsg = !!res.error || (res.kind === 'steps' && res.value == null && res.text === _UNSUPPORTED_TXT);
+            if (hasResult && !isMsg) return { kind: 'value', res: res, display: formatCalcResult(res) };
+            if (hasResult) return { kind: 'error', res: res, display: formatCalcResult(res) };
+            var open = (v.match(/\(/g) || []).length - (v.match(/\)/g) || []).length;
+            if (_calcIncompleteHint || v.indexOf('□') >= 0 || _fxIsTail || open > 0) return { kind: 'incomplete', res: res, display: '' };
+            if (_fxLatex || _X_FREE_RE.test(v)) return { kind: 'formula', res: res, display: '' };
+            return { kind: 'error', res: res, display: '—' };
+        }
+        // [EN] ostatni dobry wynik (tekst do pokazania) i czekanie: _holdField = pole, przy którym tyka zegar; _holdDone = czekanie minęło
+        //      (do następnego wyniku nie wracamy do przygaszonego — bez mrugania „—” ↔ stary wynik przy dalszym pisaniu)
+        var _lastGoodText = '', _holdField = null, _holdTimer = 0, _holdDone = false, _calcHoldSkip = null;
+        function _calcHoldPhase(st) { // [EN] 'hold' = pokaż stary wynik przygaszony, 'done' = pokaż stan sam w sobie
+            var v = calcExpr.value;
+            if (st.kind === 'value' || st.kind === 'empty' || st.kind === 'pending') {
+                clearTimeout(_holdTimer); _holdField = null; _holdDone = false; _calcHoldSkip = null;
+                return 'done';
+            }
+            if (!_lastGoodText || _holdDone || _calcHoldSkip === v) { clearTimeout(_holdTimer); _holdDone = true; return 'done'; }
+            if (_holdField !== v) { // [EN] każda zmiana pola od nowa liczy przerwę w pisaniu
+                _holdField = v;
+                clearTimeout(_holdTimer);
+                _holdTimer = setTimeout(function () { _holdDone = true; liveEval(); }, st.kind === 'incomplete' ? CALC_HOLD_INCOMPLETE_MS : CALC_HOLD_MS);
+            }
+            return 'hold';
+        }
+        function showCalcScreen(st) {
+            var res = st.res, dispEl = calcExpr && calcExpr.closest('.calc-display');
+            var phase = _calcHoldPhase(st);
+            var shown = st.kind === 'value' || st.kind === 'empty' || st.kind === 'pending' || (st.kind === 'error' && phase === 'done');
+            var stale = phase === 'hold';
+            var faded = !shown && !stale; // [EN] incomplete/formula po czekaniu: stary wynik niewidoczny, ale na miejscu (ruch do następnego)
+            var display = shown ? st.display : (_lastGoodText || '—');
+            if (st.kind === 'value') { _lastGoodText = display; _calcResultMathText = res.kind === 'steps' ? String(display).trim() : null; }
+            else if (st.kind === 'empty') _lastGoodText = '';
+            if (st.kind === 'pending') _calcIncompleteHint = null;
             var wasLoading = !!(calcResult && calcResult.classList.contains('is-loading'));
             if (calcResult) {
-                calcResult.classList.remove('is-loading');
-                calcResult.classList.toggle('is-noparse', noParse && !stale && !blank);
-                calcResult.classList.toggle('is-blank', blank);
+                calcResult.classList.toggle('is-loading', st.kind === 'pending');
+                calcResult.classList.toggle('is-noparse', st.kind === 'error' && shown && display === '—');
             }
-            if (wasLoading) _wasCalcLoading = true;
-            if (dispEl) dispEl.classList.toggle('is-stale', stale);
+            if (wasLoading && st.kind !== 'pending') _wasCalcLoading = true;
+            if (st.kind === 'pending') _wasCalcLoading = false;
+            if (dispEl) { dispEl.classList.toggle('is-stale', stale); dispEl.classList.toggle('is-faded', faded); }
             _calcResultTargetDisplay = display;
-            if (hasResult) _calcResultMathText = res.kind === 'steps' ? String(display).trim() : null; // [EN] przy przygaszonym starym wyniku zostaje poprzedni
-            var fxMeta = _fxMetaForResult(res, calcExpr.value);
-            _lastCopyFormats = buildCopyFormats(res, calcExpr.value);
-            // K26 — „Kopiuj” przy „—” nie ma czego kopiować; przycisk znika (miejsce zostaje).
-            if (calcCopyBtn) calcCopyBtn.classList.toggle('is-unavailable', !hasResult);
-            if (!stale) _setApproxMark(hasResult && (res.exact === false || fxMeta), res, fxMeta); // [EN] przygaszony: ≈ i pigułka zostają jak były
+            var hasValue = st.kind === 'value';
+            var fxMeta = hasValue ? _fxMetaForResult(res, calcExpr.value) : null;
+            _lastCopyFormats = st.kind === 'pending' ? null : buildCopyFormats(res, calcExpr.value);
+            if (calcCopyBtn) calcCopyBtn.classList.toggle('is-unavailable', !hasValue && !(st.kind === 'error' && shown && display !== '—'));
+            if (!stale) _setApproxMark(hasValue && (res.exact === false || !!fxMeta), res, fxMeta); // [EN] przygaszony: ≈ i pigułka zostają jak były
             // [EN] po „=” jak w kalkulatorze: w polu jest już wynik (1/e⁶), a „Kroki” dalej otwierają rozwiązanie policzonego zadania
             var keptSteps = _equalsStepsKept && _equalsStepsKept.field === calcExpr.value ? _equalsStepsKept.explain : null;
             if (!keptSteps) _equalsStepsKept = null;
-            if (hasResult) _tagSteps(res, calcExpr.value);
-            if (!stale) renderCalcExplain(keptSteps || (hasResult ? res.explain : null));
+            if (hasValue) _tagSteps(res, calcExpr.value);
+            if (!stale) renderCalcExplain(keptSteps || (hasValue || (st.kind === 'error' && shown) ? res.explain : null));
             fitCalcDisplay();
             if (!_calcResultFitPending) _wasCalcLoading = false;
             updateCalcEmptySuggest(res);
             updateCalcLiveHint();
         }
-        var CALC_STALE_MS = 700;
-        var _staleText = '', _staleField = null, _staleTimer = 0, _staleExpired = false;
-        function _calcStaleStep(noParse) { // [EN] true = pokaż _staleText przygaszony
-            if (!noParse) { clearTimeout(_staleTimer); _staleField = null; _staleExpired = false; return false; }
-            if (!_staleText || _staleExpired) return false; // [EN] po „—” zostaje „—” aż do następnego wyniku (bez mrugania wstecz)
-            if (_staleField !== calcExpr.value) {
-                _staleField = calcExpr.value;
-                clearTimeout(_staleTimer);
-                _staleTimer = setTimeout(function () { _staleExpired = true; liveEval(); }, CALC_STALE_MS);
-            }
-            return true;
-        }
+
         // Rysunek wzoru jak na kartce (spec 5.9, etap 1): zapis → LaTeX z drzewa parsera (MATM0_TEX),
         // rysuje MathLive (sam renderer, 111 KB gzip) wczytany leniwie przy pierwszym wzorze; SW trzyma go potem offline.
         var _fxLib = null, _fxMlMod = null, _fxLatex = null, _fxRaw = '', _fxGhostClose = '', _fxIsTail = false, _fxObs = null, _calcTapText = false, _calcExitPos = -1;
@@ -7369,7 +7382,6 @@
         }
         var _flowBase = null; // [EN] wynik sprzed ostatniego toczenia (ponowny render po zawinięciu)
         var _flowLastReal = ''; // [EN] ostatni wynik inny niż „—”/„0” (baza toczenia po „—”)
-        var _skipNextFlow = false; // [EN] wczytanie niezwiązanego wpisu (np. z Historii) — czysta podmiana bez toczenia
         var _wasCalcLoading = false; // [EN] wyjście ze stanu .is-loading — bez ducha „Pobieram: …” nad nowym wynikiem
         function _calcResultSiblings() {
             // [EN] #calcExplainTip stoi już na stałe pod wynikiem po prawej (bez poziomego FLIP);
@@ -7383,15 +7395,13 @@
             var fromLoading = _wasCalcLoading;
             _wasCalcLoading = false;
             if (next === '') {
-                _skipNextFlow = false;
                 if (typeof beforeMutate === 'function') beforeMutate();
                 _setResultMarkup(calcResult, next);
                 return;
             }
             if (next === prev) return; // [EN] drugi fit — nie kasuj świeżych spanów animacji
             var sibs = _calcResultSiblings();
-            if (_skipNextFlow || isLoading) {
-                _skipNextFlow = false;
+            if (isLoading) { // [EN] napis ładowania: czysta podmiana (bez toczenia liter)
                 _flowBase = null;
                 _flowLastReal = (isLoading || next === '—' || next === '0') ? '' : next;
                 if (isLoading || !_NF_BRIDGE || !_NF_BRIDGE.sync(calcResult, next, { animate: false, fractions: true, beforeMutate: beforeMutate })) {
@@ -7613,6 +7623,9 @@
                 _calcTapText = false; _calcExitPos = -1;
                 var res = evalCalcExpression(expr);
                 if (!expr.trim()) return;
+                // [EN] „=” nie czeka na przerwę w pisaniu: błąd albo brak wartości widać od razu (stan ekranika, showCalcScreen)
+                _calcHoldSkip = expr;
+                if (calcExpr.closest('.calc-display').classList.contains('is-stale')) liveEval();
                 // [EN] audyt #79: „=” bez wartości (puste □, wyrażenie z x) już nie milczy
                 if (res.value == null && res.text == null && res.kind !== 'steps') { _calcEqualsNoValue(expr); return; }
                 res = _calcExactForm(expr, res) || res;
@@ -8216,7 +8229,6 @@
                             }
                         }
                         calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
-                        _skipNextFlow = true; // [EN] inny wpis z Historii — bez toczenia starej liczby w nową
                         liveEval();
                         switchTab('calculator');
                         closeHistoryDrawer();
