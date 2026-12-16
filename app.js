@@ -4216,6 +4216,12 @@
                 try { calcExpr.setSelectionRange(ns, ne); } catch (e) {}
             }
         }
+        function _clearCalcEvalState() {
+            STATE.calc.justEvaluated = false;
+            STATE.calc._evalText = null;
+            STATE.calc._evalUnit = null;
+            STATE.calc._evalDisplayText = null;
+        }
         function _calcApplyUndo(isRedo) {
             if (!calcExpr) return false;
             if (!_calcFreshCleared && calcExpr.value !== _calcUndoSnap.v) _calcUndoSync({ native: false });
@@ -4229,9 +4235,7 @@
             var target = from.pop();
             calcExpr.value = target.v;
             _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0 };
-            STATE.calc.justEvaluated = false;
-            STATE.calc._evalUnit = null;
-            STATE.calc._evalDisplayText = null;
+            _clearCalcEvalState();
             _calcExitPos = -1;
             _calcTapText = false;
             if (_fkPage === 'wzory' && calcExpr.getAttribute('inputmode') === 'none') {
@@ -4357,7 +4361,7 @@
             _calcFreshCleared = true; // [EN] trzyma poprzedni wynik w _calcUndoSnap, więc „5 → nowy wpis” jest 1 krokiem ⌘Z
             calcExpr.value = '';
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(0, 0); } catch (e) {} }
-            STATE.calc.justEvaluated = false;
+            _clearCalcEvalState();
         }
 
         // Placeholder: na wąsko — marquee; gdy jest miejsce w pionie — zawijanie (2 linie, wyrównane do prawej).
@@ -7487,6 +7491,34 @@
             _appendAnimatedDigits(calcResult, suffix);
         }
         // *---------------------------------------------------------------------------------*
+        var _equalsStepsOnce = false; // [EN] przytrzymanie „=” bez przesunięcia: jednorazowo kroki zamiast wyniku do pola
+        var _equalsStepsKept = null; // [EN] { field, explain } — kroki zadania, którego wynik stoi w polu po „=”
+        // [EN] Jedno miejsce czyszczenia stanu przejściowego kalkulatora (AC) — bez „duchów” poprzedniego działania.
+        function resetCalcTransientState() {
+            _clearCalcEvalState();
+            STATE.calc.lastResult = null;
+            STATE.calc.lastUnit = null;
+            STATE.calc.ans = null;
+            _calcTapText = false;
+            _calcExitPos = -1;
+            _equalsStepsOnce = false;
+            _equalsStepsKept = null;
+            _stepsHistoryExpr = null;
+            _calcResultMathText = null;
+            _calcIncompleteHint = null;
+            clearTimeout(_holdTimer);
+            _holdTimer = 0;
+            _lastGoodText = '';
+            _holdField = null;
+            _holdDone = false;
+            _calcHoldSkip = null;
+            _flowBase = null;
+            _flowLastReal = '';
+            _wasCalcLoading = false;
+            _calcHistNav.idx = -1;
+            _calcHistNav.draft = '';
+            _calcHistNav.shown = null;
+        }
         function handleCalcAction(action) {
             var expr = calcExpr.value;
 
@@ -7544,7 +7576,6 @@
             }
 
             if (action === 'AC') {
-                _calcTapText = false; _calcExitPos = -1;
                 var clearedExpr = calcExpr.value;
                 var wasResult = STATE.calc.justEvaluated;
                 var hasOsKb = document.activeElement === calcExpr && calcExpr.getAttribute('inputmode') !== 'none';
@@ -7559,12 +7590,7 @@
                         }
                     });
                 }
-                STATE.calc.lastResult = null;
-                STATE.calc.lastUnit = null;
-                STATE.calc.ans = null;
-                STATE.calc.justEvaluated = false;
-                STATE.calc._evalUnit = null;
-                STATE.calc._evalDisplayText = null;
+                resetCalcTransientState();
                 liveEval();
                 if (calcExpr && ((typeof _calcSentence === 'function' && _calcSentence()) || !window.matchMedia || !window.matchMedia('(pointer: coarse)').matches)) {
                     try { calcExpr.focus({ preventScroll: true }); } catch (e) {}
@@ -7697,8 +7723,6 @@
             }
         }
 
-        var _equalsStepsOnce = false; // [EN] przytrzymanie „=” bez przesunięcia: jednorazowo kroki zamiast wyniku do pola
-        var _equalsStepsKept = null; // [EN] { field, explain } — kroki zadania, którego wynik stoi w polu po „=”
         // [EN] Wynik kroków do pola: dokładny zapis, gdy parser daje z niego tę samą wartość; inaczej liczba dziesiętna.
         function _stepsResultToField(res) {
             var t = String(res.text || '').replace(/\n/g, ' ').trim();
@@ -20407,17 +20431,13 @@
                 applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
                 calcExpr.addEventListener('pointerdown', function() {
                     // Tap w tekst oznacza świadomą edycję wyniku po '=', nie nowy kalkulatorowy wpis.
-                    STATE.calc.justEvaluated = false;
-                    STATE.calc._evalUnit = null;
-                    STATE.calc._evalDisplayText = null;
+                    _clearCalcEvalState();
                 });
                 // Treść pola zmieniona po „=” (klawiatura telefonu, chip, przykład) → to już nowe działanie,
                 // więc kolejne „=” ma zapisać się do historii (wcześniej flaga zostawała i „=” nic nie robiło).
                 calcExpr.addEventListener('input', function() {
                     if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
-                        STATE.calc.justEvaluated = false;
-                        STATE.calc._evalUnit = null;
-                        STATE.calc._evalDisplayText = null;
+                        _clearCalcEvalState();
                     }
                     _calcUndoSync({ native: true });
                     liveEval();
