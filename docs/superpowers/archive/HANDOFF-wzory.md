@@ -1,9 +1,11 @@
 # Przekazanie: wzory graficznie, klawiatura „Wzory”, skaner — stan na 2026-11-22 (wieczór)
 
+> **STATUS: ARCHIWUM (historyczne przekazanie z v1.04; aktualny stan i otwarte zadania: `docs/ROADMAP.md`)**
+
 Dla nowej rozmowy. Najpierw: `AGENTS.md`, `../ZASADY-AGENTOW.md`, plan
 `docs/superpowers/plans/2026-11-22-wzory-graficznie-i-klawiatura.md` (decyzje Mateusza, układ klawiatury,
 etap 3), spec `docs/superpowers/specs/2026-11-21-skaner-i-granice-design.md` §5.10b (pomiar zdjęć), §5.12
-(wzory w krokach). Starsze przekazanie skanera: `docs/superpowers/HANDOFF-skaner.md`.
+(wzory w krokach). Starsze przekazanie skanera: `docs/superpowers/archive/HANDOFF-skaner.md`.
 
 ## Wydane dziś (main, Vercel)
 | wersja | co |

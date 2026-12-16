@@ -1,5 +1,7 @@
 # Kroki z „Pokaż, jak”: każdy krok klikalny jak w Photomath — plan wdrożenia
 
+> **STATUS: WDROŻONE (v1.06.48)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Sprawić, by każdy z 273 kroków z „Pokaż, jak” (w granicach) miał klikalne wyrażenie w kolorze zmiany (bez dubla z `⟪…⟫` na tym samym poziomie), zgodnie ze wzorcem Photomath.

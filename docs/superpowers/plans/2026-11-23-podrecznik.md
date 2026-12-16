@@ -216,7 +216,7 @@ są w `app.js`, bo korzystają z `_loadFormulaLib`, `_stepsRich`, `switchTab` i 
 
 **Files:**
 - Modify: `version.js` (`APP_VERSION` → `1.05.30`), pliki ruszane przez `npm run sync-version`
-- Modify: `docs/superpowers/HANDOFF-podrecznik.md` (stan: zbudowane, co dalej: dymki, filtr poziomu, rozdziały)
+- Modify: `docs/superpowers/archive/HANDOFF-podrecznik.md` (stan: zbudowane, co dalej: dymki, filtr poziomu, rozdziały)
 
 - [ ] **Step 1: Sprawdź** `git log -3`; jeśli `1.05.30` już jest, weź następny numer.
 - [ ] **Step 2: Uruchom** `npm run test:predeploy && npm run check && npm run lint && npm run test:e2e` → wszystko PASS.

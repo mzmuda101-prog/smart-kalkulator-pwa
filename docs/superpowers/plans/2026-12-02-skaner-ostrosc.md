@@ -1,5 +1,7 @@
 # Skaner: ostrość na słabszych aparatach — plan wdrożenia
 
+> **STATUS: WDROŻONE (v1.06.64–v1.06.69)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** lepszy odczyt rozmytych/małych wycinków wszędzie, a na Androidzie prawdziwe zdjęcie z autofokusem i prośba o ostrzenie.

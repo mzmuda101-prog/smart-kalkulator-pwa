@@ -42,7 +42,7 @@ Przełącznik „delta / suma i iloczyn” w `rozłóż` (w `rozwiąż` już jes
 ## Czego nie wolno
 - Zmiana wyniku jakiegokolwiek zadania z zestawu, ściągi i `EXTRA` (porównanie tekstu wyniku przed i po).
 - Krok bez „dlaczego” albo „dlaczego” powtarzające dymek; równość, której nie przepuści SymPy.
-- Nowy dymek (`formula.id`) bez pełnego hasła w podręczniku (zasady z `docs/superpowers/HANDOFF-podrecznik.md`:
+- Nowy dymek (`formula.id`) bez pełnego hasła w podręczniku (zasady z `docs/superpowers/archive/HANDOFF-podrecznik.md`:
   „skąd wzór”, „skąd nazwa”, spróbuj/oczekiwany wynik, SymPy, „słaby uczeń”).
 - Sposób w przełączniku, który daje inny wynik niż pierwszy.
 

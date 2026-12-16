@@ -137,4 +137,4 @@ Wszystkie propozycje przyjęte: „dlaczego” zawsze widoczne; kolorowanie zmia
 - 4f: ułamek z licznika do mianownika (`…/(8(…))`), bez `1/8√n(…)` i `…/8/(…)`; 6e: bez pustego „Wyłączamy”.
 - **Kolor zamiast podkreślenia (Mateusz):** fragment ze wzorem w kolorze akcentu (podkreślenie mieszało się z kreskami
   ułamków); teksty „podkreślony” → „kolorowy”; zdania „dlaczego” bez powtarzania wzoru, który jest w dymku (bez dubli).
-- Dalej: `docs/superpowers/HANDOFF-kroki.md`.
+- Dalej: `docs/superpowers/archive/HANDOFF-kroki.md`.

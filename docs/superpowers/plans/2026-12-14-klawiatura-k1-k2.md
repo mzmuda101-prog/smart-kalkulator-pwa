@@ -1,5 +1,7 @@
 # Klawiatura matematyczna K1 + K2 Implementation Plan
 
+> **STATUS: WDROŻONE (v1.09.40, poprawki v1.09.45)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Przebudować klawiaturę matematyczną „Wzory” w Smart Kalkulatorze na przejrzysty układ kolumnowy inspirowany Photomathem v8.48.0 (z polskimi oznaczeniami, auto-powrotem na zakładkę 1, graficznymi etykietami z kropkowanymi polami `□` i podręczną paletą `abc`), wsparty o szybkie uzupełnienie brakujących funkcji w silniku (`sign`, pełna macierz trygonometryczno-hiperboliczna, pochodna `n`-tego rzędu, dowolna podstawa `log_□` oraz wyrażenia z liczbami mieszanymi, `0.(3)` i `C(n;k)`).

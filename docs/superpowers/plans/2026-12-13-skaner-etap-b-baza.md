@@ -1,5 +1,7 @@
 # Etap B skanera: baza danych i pomiar — plan
 
+> **STATUS: CZĘŚCIOWO WDROŻONE — B0, B1 i narzędzie B2 gotowe; otwarte: pomiar B2 na `arkusz-01`, B3 (dane do douczenia) oraz B4 (trening własnego modelu).**
+
 > Dla agentów: wykonywać zadanie po zadaniu (superpowers:executing-plans), kroki jako `- [ ]`.
 
 **Cel:** zbudować uczciwą miarę skanera na prawdziwym piśmie (Mateusz, kratka, aparat telefonu) i dane do douczenia,

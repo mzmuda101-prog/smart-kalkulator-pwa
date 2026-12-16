@@ -1,5 +1,7 @@
 # Klawiatura matematyczna (Etap 1) — plan wdrożenia
 
+> **STATUS: WDROŻONE (v1.06.60)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Przeprojektować klawiaturę „Wzory” na spójną klawiaturę matematyczną inspirowaną Photomathem (stały pasek `abc / ← / → / AC / ⌫`, 4 zakładki-chipy, szablony z polami `□`, hybrydowy wskaźnik wariantów + poziomy dymek iOS, łagodna podpowiedź niepełnego zapisu) przy zachowaniu domyślnego prostego kalkulatora 4×5 bez skoku wysokości ekranu.

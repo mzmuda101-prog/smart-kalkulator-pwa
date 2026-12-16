@@ -1,5 +1,7 @@
 # Skaner działań — stan, test porównawczy, plan (2026-11-06)
 
+> **STATUS: ZAKOŃCZONE / ARCHIWUM (historyczny plan z 2026-11-06; skaner wdrożony w v1.04.91, aktualne prace: `docs/ROADMAP.md` i `docs/superpowers/plans/2026-12-13-skaner-etap-b-baza.md`)**
+
 Etap 3 z planu „Wolfram + skaner” (etapy 1–2: `js/math-steps.js`, `js/math-calculus.js`).
 Photomath służy tylko jako inspiracja: testujemy go z zewnątrz (zdjęcie → co pokazuje i jak).
 Nie dekompilujemy jego aplikacji ani modelu, bo zabraniają tego jego warunki, tak samo jak przy Wolframie.

@@ -1,5 +1,7 @@
 # Kroki E0 — fundament (model, pojęcia, adapter) Implementation Plan
 
+> **STATUS: WDROŻONE (v1.07.70)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Model rozwiązania (dane), budowniczy, walidator, słownik pojęć, schemat nowych pól reguł i adapter starych kroków z bramką parytetu — bez zmian na ekranie.

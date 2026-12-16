@@ -1,5 +1,7 @@
 # Przekazanie: skaner i poprawki po teście — stan na 2026-11-22
 
+> **STATUS: ARCHIWUM (historyczne przekazanie z v1.04; aktualny stan i otwarte zadania: `docs/ROADMAP.md`)**
+
 Dla nowej rozmowy / agenta. Najpierw przeczytaj `AGENTS.md`, `../ZASADY-AGENTOW.md`,
 projekt `docs/superpowers/specs/2026-11-21-skaner-i-granice-design.md` (5.5, 5.9, 5.10, 5.11)
 i plan `docs/superpowers/plans/2026-11-21-skaner-druku-etap-3.md`.

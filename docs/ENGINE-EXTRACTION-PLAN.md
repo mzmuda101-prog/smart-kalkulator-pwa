@@ -3,7 +3,7 @@
 > **Status:** plan architektoniczny · **2026-07-10**  
 > **Cel:** bezpiecznie przenieść pozostałe ~35–40% logiki eval z `app.js` do modułu parsera,  
 > żeby później łatwiej rozwijać, testować i rozumieć silnik — **bez big-bang rewrite**.  
-> **Powiązane:** [`ENGINE-STRATEGY.md`](ENGINE-STRATEGY.md) · `ROADMAP-QOL.md` (T5)
+> **Powiązane:** [`ENGINE-STRATEGY.md`](ENGINE-STRATEGY.md) · [`ROADMAP.md`](ROADMAP.md) (P2)
 
 ---
 

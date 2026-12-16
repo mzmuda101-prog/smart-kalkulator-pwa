@@ -1,5 +1,7 @@
 # Ekranik — wydanie 2: kursor w rysunku + przełącznik „tekst przy poprawianiu”
 
+> **STATUS: WDROŻONE (v1.07.10)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Steps use `- [ ]`.
 
 **Goal:** kursor widoczny w dowolnym miejscu rysunku, stuknięcie w rysunek stawia kursor w tym miejscu; dotychczasowe

@@ -1,5 +1,7 @@
 # Kroki E2 — granice natywnie (sposoby-wtyczki) Implementation Plan
 
+> **STATUS: WDROŻONE (v1.07.80–v1.08.35)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (zadania są ze sobą mocno związane — jeden wykonawca).
 
 **Goal:** Pierwsze sposoby natywne: kroki granic budowane z drzew wyrażeń przez budowniczego, z rejestrem wtyczek, kolorami ze

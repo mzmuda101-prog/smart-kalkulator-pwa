@@ -1,7 +1,7 @@
 # Podręcznik (zakładka wiedzy) — projekt
 
 Stan: zaakceptowany przez Mateusza 2026-11-23 (z dopiskiem o przejściu z kroków), apka v1.05.27.
-Kontekst: `docs/superpowers/HANDOFF-podrecznik.md`.
+Kontekst: `docs/superpowers/archive/HANDOFF-podrecznik.md`.
 
 ## Po co
 Mateusz chce **dobrej zakładki wiedzy**, a nie zbioru przypadkowych rzeczy. Docelowo ma obejmować **wszystkie

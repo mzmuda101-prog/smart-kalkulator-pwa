@@ -148,7 +148,7 @@
 - [ ] **Step 3:** Końcowy przegląd całej gałęzi (najmocniejszy model) i jedna tura poprawek.
 - [ ] **Step 4:** `version.js` → `v1.05.60`, `npm run sync-version`, `npm run test:predeploy`, `npm run check:steps`. Expected: zielone.
 - [ ] **Step 5:**
-  - wiersz v1.05.60 w `docs/superpowers/HANDOFF-kroki.md`;
+  - wiersz v1.05.60 w `docs/superpowers/archive/HANDOFF-kroki.md`;
   - w `HANDOFF-nastepna-rozmowa.md` następny krok: paczka B sposobów (z katalogu `docs/superpowers/research/sposoby-katalog.md`) albo 2a-2 z tabeli skoków, do decyzji Mateusza;
   - w tabeli skoków wpis „rozkład jak w szkole” w stanie `zrobione v1.05.60`.
 - [ ] **Step 6:** Merge ff na main, commit `feat(kalkulator): rozkład jak w szkole w granicach, równaniach i rozkładzie (v1.05.60)`, push.

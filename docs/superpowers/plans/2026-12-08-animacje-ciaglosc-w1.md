@@ -1,5 +1,7 @@
 # Animacje: ciągłość, wydanie 1 (ekran „Licz”) — plan
 
+> **STATUS: WDROŻONE (v1.08.20; rozwinięte w v1.08.25–v1.09.55)**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (Mateusz: „zaczynaj”, wykonanie w tej sesji). Kroki `- [ ]`.
 
 **Goal:** ekran „Licz” bez teleportów: pole wzoru nie skacze tekst↔rysunek, wynik nie mruga „—”, napisy zmieniają się jak NumberFlow.

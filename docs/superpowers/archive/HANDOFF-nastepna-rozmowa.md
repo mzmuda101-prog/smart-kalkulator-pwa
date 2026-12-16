@@ -1,5 +1,7 @@
 # Zacznij tutaj — przekazanie do nowej rozmowy (2026-12-02, v1.07.00)
 
+> **STATUS: ARCHIWUM (historyczne przekazanie z v1.07; aktualny stan i otwarte zadania: `docs/ROADMAP.md`)**
+
 Na start przywitaj się krótko, powiedz, co przeczytałeś, i zaproponuj następny krok (niżej). Kod zaczynaj po decyzji Mateusza.
 Pracuj w głównym repozytorium `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa` (gałąź `main`).
 
@@ -336,7 +338,7 @@ bez klocka jak lim), „2□” jednym liściem, powtórne pomiary przy ruchu ku
 1. `AGENTS.md` i `../ZASADY-AGENTOW.md` (prosto, po polsku, git tłumaczyć, bez dopisków o AI w commitach).
 2. **`docs/superpowers/research/skoki-tabela.md`** — jedyna lista dalszej pracy nad krokami (skoki, fałszywe „dlaczego”, żargon, pomysły na interaktywność, propozycja partii). Naprawa wiersza = zmiana stanu w tym samym commicie, z testem.
 3. `docs/superpowers/agents/slaby-uczen.md` — stałe polecenie agenta „słaby uczeń”; zrzut: `node scripts/steps-dump-student.js <granice|rownania|analiza|reszta|all> <plik.json>`.
-4. `docs/superpowers/HANDOFF-kroki.md` — tabela wydań kroków, mapa kodu, pułapki.
+4. `docs/superpowers/archive/HANDOFF-kroki.md` — tabela wydań kroków, mapa kodu, pułapki.
 
 ## Co zrobiono (v1.05.50, main)
 - Mateusz (zrzut granicy `lim x→2 (x⁴−13x²+36)/(x³−2x²+x−2)`): rozkład bez rachunku i „Podstawiamy x = 2” od razu z wynikiem. Okazało się, że raport D zgłosił to dzień wcześniej i nikt nie naprawił — stąd tabela uwag ze stanem.
