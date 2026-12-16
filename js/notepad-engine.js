@@ -52,12 +52,10 @@
         function _depGlobals() { return deps.globals || {}; }
         function _depGlobalUnits() { return deps.globalUnits || {}; }
 
-        function _npParseAlign(line) { // T6-4 — strip prefix przed ewaluacją / renderem mirror
-            var s = String(line || '');
-            if (s.startsWith('> ')) return { align: 'right', body: s.slice(2) };
-            if (s.startsWith('< ')) return { align: 'center', body: s.slice(2) };
-            if (s.startsWith('| ')) return { align: 'justify', body: s.slice(2) };
-            return { align: 'left', body: s };
+        function _npParseAlign(line) { // T6-4 — delegacja do MATM0_NP_FMT (jedno źródło prawdy)
+            var FMT = _npFmtReg();
+            if (FMT && typeof FMT.parseAlign === 'function') return FMT.parseAlign(line);
+            return { align: 'left', body: String(line || '') };
         }
 
         function _npStripFormatMarkers(s) { // T6-5/6 — delegacja do rejestru formatów

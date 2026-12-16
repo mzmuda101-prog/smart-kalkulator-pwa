@@ -55,20 +55,21 @@
     }
     function _isMarkerChar(ch) { return !!_markerCharSet()[String(ch || '')]; }
 
-    function _parseAlignRaw(s) {
-        if (s.startsWith('> ')) return { align: 'right', rest: s.slice(2) };
-        if (s.startsWith('< ')) return { align: 'center', rest: s.slice(2) };
-        if (s.startsWith('| ')) return { align: 'justify', rest: s.slice(2) };
-        return { align: 'left', rest: s };
+    function parseAlign(line) {
+        var s = String(line || '');
+        if (s.startsWith('> ')) return { align: 'right', body: s.slice(2) };
+        if (s.startsWith('< ')) return { align: 'center', body: s.slice(2) };
+        if (s.startsWith('| ')) return { align: 'justify', body: s.slice(2) };
+        return { align: 'left', body: s };
     }
 
     function migrateLineHeadingMarkers(t) { // [EN] stary jednoznakowy H na początku linii → wrap całego body
         return String(t || '').split('\n').map(function (line) {
-            var a = _parseAlignRaw(line);
-            var lv = _LEGACY_LINE_HEADING[a.rest.charAt(0)];
+            var a = parseAlign(line);
+            var lv = _LEGACY_LINE_HEADING[a.body.charAt(0)];
             if (!lv) return line;
             var fmt = HEADING[lv - 1];
-            var body = a.rest.slice(1);
+            var body = a.body.slice(1);
             return (_ALIGN_PREFIX[a.align] || '') + fmt.open + body + fmt.close;
         }).join('\n');
     }
@@ -490,7 +491,8 @@
         partialUnwrap: partialUnwrap,
         plainDisplayText: plainDisplayText,
         markerEnvelope: markerEnvelope,
-        displayPrefix: displayPrefix
+        displayPrefix: displayPrefix,
+        parseAlign: parseAlign
     };
 
     if (typeof window !== 'undefined') window.MATM0_NP_FMT = API;

@@ -7751,12 +7751,6 @@
             } catch (e) { /* [EN] nieczytelny zapis — liczba dziesiętna */ }
             return _calcEqualsExprText({ value: res.value, unit: null, text: null, kind: 'number' }) || String(res.value);
         }
-        function formatNumber(str) {
-            var num = parseFloat(normalizeNumberText(str));
-            if (isNaN(num)) return str;
-            return formatLocaleNumber(num, 10);
-        }
-
         function updateCalcDisplay() {
             liveEval();
         }
@@ -15582,13 +15576,7 @@
                 npTemplateList.appendChild(btn);
             });
         }
-        var _NP_LABEL_RE = /^([^:]*\p{L}[^:]*):\s*(.+)$/u;
-        // „@nazwa: wartość" → zmienna dzielona między wszystkimi notatkami (ale NIE w kalkulatorze).
-        var _NP_GLOBAL_RE = /^@\s*([\p{L}][\p{L}\p{N}_]*)\s*:\s*(.+)$/u;
-        var _NP_TOTAL_RE = /^(razem|suma|total)$/i;
-        var _NP_SUBTOTAL_RE = /^(subtotal|półsuma|podsuma)$/i;
         var _NP_FMT = (typeof window !== 'undefined' && window.MATM0_NP_FMT) || null;
-        var _NP_SECTION_RE = /^-{3,}\s*$/;
         var _NP_ALIGN_MAP = { left: '', center: '< ', right: '> ', justify: '| ' }; // T6-4 — prefixy wyrównania linii
         var _npEngineInst = null;
         function _npEngineDeps() { // [EN] MATM0_NP_ENGINE — mutable refs + getters dla globals/settings
@@ -15715,13 +15703,6 @@
                 pushPlain(next);
                 if (i === prev) { i++; }
             }
-        }
-        function _npParseAlign(line) {
-            var s = String(line || '');
-            if (s.startsWith('> ')) return { align: 'right', body: s.slice(2) };
-            if (s.startsWith('< ')) return { align: 'center', body: s.slice(2) };
-            if (s.startsWith('| ')) return { align: 'justify', body: s.slice(2) };
-            return { align: 'left', body: s };
         }
         function _npMirrorCtxForLine(lineIdx, lines) {
             var lineStart = 0, li = 0;
@@ -16076,7 +16057,9 @@
             if (!npBody) return;
             var lineIdx = _npLineIndexAt(npBody.selectionStart);
             var b = _npLineBounds(lineIdx);
-            var prep = _npParseAlign(b.text);
+            var prep = _NP_FMT && typeof _NP_FMT.parseAlign === 'function'
+                ? _NP_FMT.parseAlign(b.text)
+                : { align: 'left', body: String(b.text || '') };
             var body = prep.body;
             var newLine = (prep.align === mode) ? body : ((_NP_ALIGN_MAP[mode] || '') + body);
             _npReplaceRange(b.start, b.end, newLine);

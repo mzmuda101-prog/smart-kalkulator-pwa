@@ -78,5 +78,4 @@
         window.addEventListener('resize', () => later(null), { passive: true });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-    /** @type {any} */ (window).MATM0_SCROLL_FADE = { scan, sync };
 })();
