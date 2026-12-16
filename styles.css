@@ -1598,18 +1598,11 @@
             animation: nfGhostOut calc(var(--nf-base-ms) / var(--nf-speed) * 0.42) var(--nf-ease) forwards;
         }
         @keyframes nfGhostOut { to { opacity: 0; transform: translate3d(0, var(--nf-ghost-y, -0.32em), 0) scale(0.88); } }
-        /* [EN] Fuzja przy wpisywaniu/kasowaniu: reszta wyniku dojeżdża z poprzedniego miejsca (FLIP, em). */
-        .nf-shift {
-            display: inline-block;
-            animation: nfShift calc(var(--nf-base-ms) / var(--nf-speed) * 0.65) var(--nf-ease);
-        }
-        @keyframes nfShift { from { transform: translateX(var(--nf-dx, 0)); } }
         @media (prefers-reduced-motion: reduce) {
             .calc-result-new, .calc-result-new.nf-enter { animation: none; }
             .calc-roll-col { animation: none; }
             .calc-result-new .calc-roll-col::before { content: none; }
             .nf-ghost::before { content: none; }
-            .nf-shift { animation: none; }
         }
         /* *----------------------------------------------------------- */
         .calc-grid {

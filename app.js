@@ -906,21 +906,12 @@
         // textContent = dokładnie `next` (kopiowanie, fit); kolumnę rysuje ::before z data-seq (styles.css .calc-roll).
         var _ROLL_MS = 340; // [EN] domyślna baza (= --nf-base-ms w styles.css)
         var _NF_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-        function _parseCssMs(raw, fallback) {
-            var m = /^([\d.]+)\s*(m?s)$/i.exec(String(raw || '').trim());
-            if (!m) return fallback;
-            var v = parseFloat(m[1]) * (m[2].toLowerCase() === 's' ? 1000 : 1);
-            return isFinite(v) && v > 0 ? v : fallback;
-        }
+        var _NF_BRIDGE = (typeof window !== 'undefined' && window.MATM0_NF) || null;
         // [EN] Jedno źródło czasu dla JS (WAAPI FLIP, flowWidth, _markResultAnim) z CSS --nf-base-ms / --nf-speed.
         // Bezpiecznie ścięte do [80, 1200] ms: suwak prędkości nigdy nie rozjedzie ani nie zawiesi animacji.
         function _nfMs(el) {
-            if (typeof getComputedStyle === 'function' && el && el.isConnected) {
-                var cs = getComputedStyle(el);
-                var base = _parseCssMs(cs.getPropertyValue('--nf-base-ms'), _ROLL_MS);
-                var spd = parseFloat(cs.getPropertyValue('--nf-speed'));
-                if (!isFinite(spd) || spd <= 0) spd = 1;
-                return Math.max(80, Math.min(1200, Math.round(base / spd)));
+            if (_NF_BRIDGE && typeof _NF_BRIDGE.readMs === 'function') {
+                return Math.min(1200, _NF_BRIDGE.readMs(el, _ROLL_MS));
             }
             return _ROLL_MS;
         }
@@ -1160,7 +1151,6 @@
         // [EN] number-flow dla dowolnego elementu z liczbą (licznik, suma, chipy Notatnika):
         //      używa oficjalnego <number-flow> (js/vendor/number-flow.js + js/nf-bridge.js) dla pojedynczych liczb,
         //      z fallbackiem na _renderFlow/statyczny zapis dla dat i wyrażeń nieliczbowych. textContent zawsze = `next`.
-        var _NF_BRIDGE = (typeof window !== 'undefined' && window.MATM0_NF) || null;
         function numberFlow(el, next, markup, prevW) {
             if (!el) return;
             next = String(next == null ? '' : next);
@@ -1199,22 +1189,6 @@
             );
             el._nfWAnim = anim;
             anim.finished.then(function() { if (el._nfWAnim === anim) el._nfWAnim = null; }, function() {});
-        }
-        // [EN] Fuzja przy wpisywaniu/kasowaniu: nowa cyfra pojawia się jak dotąd, a reszta wyniku
-        // (wyrównana do prawej) nie skacze o szerokość cyfry, tylko dojeżdża (FLIP w em — fit może zmienić font).
-        // [EN] FLIP po pozycji początku treści, nie po szerokości — działa przy wyrównaniu do prawej
-        // (klawisze) i do lewej („Zdanie”, tam prefiks stoi w miejscu i nic nie jedzie).
-        function _contentLeft(el) {
-            var r = document.createRange();
-            r.selectNodeContents(el);
-            return r.getBoundingClientRect().left;
-        }
-        function _flowShiftFrom(el, wrap, oldLeft) {
-            var fs = parseFloat(getComputedStyle(el).fontSize) || 16;
-            var dx = (oldLeft - wrap.getBoundingClientRect().left) / fs;
-            if (Math.abs(dx) < 0.02) return;
-            wrap.style.setProperty('--nf-dx', dx.toFixed(3) + 'em');
-            wrap.classList.add('nf-shift');
         }
 
         /* ============================================================
@@ -7502,30 +7476,15 @@
                     _appendAnimatedDigits(calcResult, next.slice(nlIdx + 1));
                     return;
                 }
-                if (pCore.length > nCore.length && !prevNL && !nextNL) { // [EN] kasowanie: ostatnie znaki gasną, reszta dojeżdża
-                    var oldWd = _contentLeft(calcResult);
-                    calcResult.textContent = '';
-                    var wrapD = document.createElement('span');
-                    _appendResultMarkup(wrapD, next);
-                    _flowGhost(wrapD, pCore.slice(nCore.length), 'trail');
-                    calcResult.appendChild(wrapD);
-                    _flowShiftFrom(calcResult, wrapD, oldWd);
-                    _markResultAnim();
-                    return;
-                }
                 _setResultMarkup(calcResult, next);
                 return;
             }
             var splitIdx = _formattedIdxForCoreCount(next, c);
             var prefix = next.slice(0, splitIdx);
             var suffix = next.slice(splitIdx);
-            var oldW = (prefix && !prevNL && !nextNL) ? _contentLeft(calcResult) : null;
             calcResult.textContent = '';
-            var wrapP = calcResult;
-            if (oldW !== null) { wrapP = document.createElement('span'); calcResult.appendChild(wrapP); }
-            _appendResultMarkup(wrapP, prefix);
+            _appendResultMarkup(calcResult, prefix);
             _appendAnimatedDigits(calcResult, suffix);
-            if (oldW !== null) _flowShiftFrom(calcResult, wrapP, oldW);
         }
         // *---------------------------------------------------------------------------------*
         function handleCalcAction(action) {
