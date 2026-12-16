@@ -1,15 +1,16 @@
 // ============================================================
 //  Smoke-testy w Node (bez przeglądarki).
 //  Atrapa DOM + ładowanie app.js żyje w test/_bootstrap.js.
-//  Tutaj odpalamy in-app runnery z window.__matm0:
+//  Tutaj odpalamy runnery z test/smoke-browser-runner.js podpięte pod window.__matm0:
 //    runCalcSmokeTests, runParserSmokeTests, runProjectionSmokeTests.
 //  Ten sam pipeline co w aplikacji (evalCalcExpression, compileGraphExpression…).
 //
 //  Uruchom:   node test/smoke-node.js   (albo: npm test)
 //  Wyjście:   kod 0 = wszystko PASS, 1 = są niepowodzenia (lista poniżej).
-//  Po dodaniu nowej funkcji dorzuć przypadki do runnerów w app.js i odpal to.
+//  Po dodaniu nowej funkcji dorzuć przypadki do runnerów w test/smoke-browser-runner.js i odpal to.
 // ============================================================
 const { api } = require('./_bootstrap');
+require('./smoke-browser-runner');
 
 if (typeof api.runCalcSmokeTests !== 'function') {
   console.error('❌ window.__matm0.runCalcSmokeTests niedostępne (api:', Object.keys(api), ')');

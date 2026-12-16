@@ -1,4 +1,5 @@
 // [EN] E2E UI — klawiatura, długie wyniki cyfra-po-cyfra, dziwne wyrażenia, layout multi-viewport
+const path = require('path');
 const { test, expect } = require('playwright/test');
 const cases = require('./smoke-cases.data.js');
 const H = require('./calc-ui.helpers.js');
@@ -168,6 +169,7 @@ test('resize viewport w trakcie długiego wyniku — nadal max 2 linie', async (
 });
 
 test('in-app runCalcSmokeTests — PASS w przeglądarce', async ({ page }) => {
+    await page.addScriptTag({ path: path.join(__dirname, '..', 'smoke-browser-runner.js') });
     const res = await page.evaluate(() => {
         if (!window.__matm0?.runCalcSmokeTests) return { error: 'brak API' };
         const rows = window.__matm0.runCalcSmokeTests();
