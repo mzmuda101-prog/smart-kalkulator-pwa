@@ -38,6 +38,7 @@ const SUITES = [
     'test/baseline.js',
     // regresje obszarowe
     'test/notepad-oracle.js',
+    'test/notepad-worker-parity.js',
     'test/notepad-caret.js',
     'test/dates-regression.js',
     'test/help-bilingual.js',

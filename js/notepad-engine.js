@@ -38,7 +38,11 @@
         var currencyDisplay = deps.currencyDisplay;
         var knownConstUnit = deps.knownConstUnit;
         var isDateUnit = deps.isDateUnit;
-        var rebuildUnitNamesRe = deps.rebuildUnitNamesRe;
+        // [EN] Aktywne lokalne rozszerzenie jednostek na czas jednego wywołania evalLines/listVars
+        //      — bez mutowania współdzielonego CALC_UNITS / CALC_UNIT_DISPLAY / _UNIT_NAMES_RE.
+        var _activeLocalUnits = null;
+        function _activeUnits() { return _activeLocalUnits ? _activeLocalUnits.units : CALC_UNITS; }
+        function _activeDisplay() { return _activeLocalUnits ? _activeLocalUnits.display : CALC_UNIT_DISPLAY; }
         function _npFmtReg() { // [EN] MATM0_NP_FMT registry — nie mylić z _npFmt(val) liczbowym
             return (typeof window !== 'undefined' && window.MATM0_NP_FMT) ||
                 (typeof self !== 'undefined' && self.MATM0_NP_FMT) || null;
@@ -86,8 +90,13 @@
         function _npFmt(v) { return formatLocaleNumber(v, 10); }
 
         function _npEvalOpts() { // [EN] notepad-only eval flags from settings
-            var opts = { keepWorkCurrency: true }; // [EN] @var z USD zostaje w USD, nie w domyślnym zł
+            var opts = { keepWorkCurrency: true, preview: true }; // [EN] @var z USD zostaje w USD, nie w domyślnym zł; preview: nie nadpisuj STATE.calc
             if (_depSettings().notepadUnitMix === 'first') opts.firstUnitWins = true;
+            if (_activeLocalUnits) {
+                opts.unitDefs = _activeLocalUnits.units;
+                opts.unitDisplay = _activeLocalUnits.display;
+                opts.unitNamesRe = _activeLocalUnits.unitNamesRe;
+            }
             return opts;
         }
 
@@ -105,7 +114,9 @@
             if (!s) return null;
             var k = s.toLowerCase();
             if (currencyTokenMap()[k]) return currencyDisplay(currencyTokenMap()[k]);
-            if (CALC_UNITS[k]) return CALC_UNIT_DISPLAY[k] || s;
+            var units = _activeUnits();
+            var disp = _activeDisplay();
+            if (units[k]) return disp[k] || s;
             return s;
         }
 
@@ -180,30 +191,15 @@
             var known = knownConstUnit(u);
             if (known) return known;
             var k = String(u).toLowerCase();
-            if (CALC_UNIT_DISPLAY[k]) return CALC_UNIT_DISPLAY[k];
+            var disp = _activeDisplay();
+            if (disp[k]) return disp[k];
             return String(u).trim() || null;
         }
 
-        function _npAutoRegisterSumUnits(text) { // [EN] razem(warzyw) → temp dimensionless unit
-            var added = [];
-            var re = _NP_SUM_MANUAL_UNIT_RE;
-            var s = String(text || ''), m;
-            re.lastIndex = 0;
-            while ((m = re.exec(s)) !== null) {
-                var w = m[2], k = w.toLowerCase();
-                if (CALC_UNITS[k] || _npTokenKnown(w) || currencyTokenMap()[k]) continue;
-                CALC_UNITS[k] = { cat: 'custom:' + k, factor: 1, base: w, custom: true, dimensionless: true, _auto: true };
-                CALC_UNIT_DISPLAY[k] = w;
-                added.push(k);
-            }
-            if (added.length) rebuildUnitNamesRe();
-            return added;
-        }
-
-        function _npTokenKnown(w) {
+        function _npTokenKnown(w, extraUnits) {
             var k = String(w).toLowerCase();
             if (_NP_STOP[k]) return true;
-            if (CALC_UNITS[k]) return true;
+            if (_activeUnits()[k] || (extraUnits && extraUnits[k])) return true;
             if (currencyTokenMap()[k]) return true;
             if (_NP_TOTAL_RE.test(w)) return true;
             if (isDateUnit(w)) return true;
@@ -211,26 +207,41 @@
             return false;
         }
 
-        function _npAutoRegister(text, exclude) {
-            var re = /(\d[\d.,]*)[^\S\n]*([\p{L}][\p{L}.]*)/gu, m, added = []; // [^\S\n]: słowo z następnej linii to nie jednostka
-            while ((m = re.exec(text)) !== null) {
+        function _npBuildLocalUnits(text, exclude) {
+            var clean = _npNoComments(text);
+            var addedUnits = {};
+            var addedDisplay = {};
+            var count = 0;
+            // 1. Auto-jednostki po liczbach („2 jabłka”)
+            var re = /(\d[\d.,]*)[^\S\n]*([\p{L}][\p{L}.]*)/gu, m; // [^\S\n]: słowo z następnej linii to nie jednostka
+            while ((m = re.exec(clean)) !== null) {
                 var w = m[2], k = w.toLowerCase();
                 // `x` po liczbie to skrócony znak mnożenia („2x 45 eur”), nie
                 // tymczasowa jednostka notatnika. Rejestracja go jako jednostki
                 // sklejała liczby do błędnego 245 €.
-                if (k === 'x' || CALC_UNITS[k] || _npTokenKnown(w) || (exclude && exclude[k])) continue; // pomiń też zmienne-etykiety
-                CALC_UNITS[k] = { cat: 'custom:' + k, factor: 1, base: w, custom: true, dimensionless: true, _auto: true };
-                CALC_UNIT_DISPLAY[k] = w;
-                added.push(k);
+                if (k === 'x' || CALC_UNITS[k] || addedUnits[k] || _npTokenKnown(w, addedUnits) || (exclude && exclude[k])) continue;
+                addedUnits[k] = { cat: 'custom:' + k, factor: 1, base: w, custom: true, dimensionless: true, _auto: true };
+                addedDisplay[k] = w;
+                count++;
             }
-            if (added.length) rebuildUnitNamesRe();
-            return added;
-        }
-
-        function _npAutoClear(keys) {
-            if (!keys || !keys.length) return;
-            keys.forEach(function (k) { if (CALC_UNITS[k] && CALC_UNITS[k]._auto) { delete CALC_UNITS[k]; delete CALC_UNIT_DISPLAY[k]; } });
-            rebuildUnitNamesRe();
+            // 2. Ręczne jednostki przy sumie: razem(warzyw) → temp dimensionless unit
+            var sumRe = _NP_SUM_MANUAL_UNIT_RE;
+            sumRe.lastIndex = 0;
+            while ((m = sumRe.exec(clean)) !== null) {
+                var sw = m[2], sk = sw.toLowerCase();
+                if (CALC_UNITS[sk] || addedUnits[sk] || _npTokenKnown(sw, addedUnits) || currencyTokenMap()[sk]) continue;
+                addedUnits[sk] = { cat: 'custom:' + sk, factor: 1, base: sw, custom: true, dimensionless: true, _auto: true };
+                addedDisplay[sk] = sw;
+                count++;
+            }
+            if (!count) return null;
+            var units = Object.assign({}, CALC_UNITS, addedUnits);
+            var display = Object.assign({}, CALC_UNIT_DISPLAY, addedDisplay);
+            var unitNamesRe = Object.keys(units)
+                .sort(function (a, b) { return b.length - a.length; })
+                .map(function (u) { return u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); })
+                .join('|');
+            return { units: units, display: display, unitNamesRe: unitNamesRe };
         }
 
         function _npStripProse(expr) {
@@ -242,7 +253,7 @@
             if (!/^[\p{L}][\p{L}\p{N}_]*$/u.test(s)) return null; // tylko pojedyncze słowo
             var k = s.toLowerCase();
             if (_NP_STOP[k]) return null; // spójniki — nie zmienne
-            if (CALC_UNITS[k] || currencyTokenMap()[k]) return null;
+            if (_activeUnits()[k] || currencyTokenMap()[k]) return null;
             if (isDateUnit(s)) return null;
             if (_depConstants().some(function (c) { return c.name && c.name.toLowerCase() === k && c.kind !== 'unit'; })) return null;
             return k; // suma/półsuma/razem jako etykieta — OK (definicja, nie przypadkowe trafienie w tekście)
@@ -420,9 +431,8 @@
                 var mm = t.match(_NP_LABEL_RE);
                 if (mm) { var vn = _npVarName(mm[1].trim()); if (vn) varNames[vn] = 1; }
             });
-            var _autoKeys = _npAutoRegister(_npNoComments(text), varNames);
-            var _sumUnitKeys = _npAutoRegisterSumUnits(_npNoComments(text));
-            if (_sumUnitKeys.length) _autoKeys = _autoKeys.concat(_sumUnitKeys);
+            var prevLocalUnits = _activeLocalUnits;
+            _activeLocalUnits = _npBuildLocalUnits(text, varNames);
             try {
                 for (var i = 0; i < lines.length; i++) {
                     var info = { raw: lines[i], labelPart: '', exprPart: '', text: '', value: null, resolved: '', isItem: false, isTotal: false, isSubtotal: false, isSection: false, align: 'left' };
@@ -576,7 +586,7 @@
                     if (sectionName) info.sectionName = sectionName;
                     out.push(info);
                 }
-            } finally { _npAutoClear(_autoKeys); } // usuń tymczasowe auto-jednostki
+            } finally { _activeLocalUnits = prevLocalUnits; }
             return out;
         }
 
@@ -596,9 +606,8 @@
                 if (mm) { var vn = _npVarName(mm[1].trim()); if (vn) varNames[vn] = 1; }
             });
             var autoMode = _depSettings().notepadAutoUnit || 'safe';
-            var _autoKeys = _npAutoRegister(_npNoComments(text), varNames);
-            var _sumUnitKeys = _npAutoRegisterSumUnits(_npNoComments(text));
-            if (_sumUnitKeys.length) _autoKeys = _autoKeys.concat(_sumUnitKeys);
+            var prevLocalUnits = _activeLocalUnits;
+            _activeLocalUnits = _npBuildLocalUnits(text, varNames);
             try {
                 var vars = Object.assign({}, globalsCopy);
                 var varUnits = Object.assign({}, globalUnitsCopy);
@@ -653,7 +662,7 @@
                         }
                     } catch (e) {}
                 }
-            } finally { _npAutoClear(_autoKeys); }
+            } finally { _activeLocalUnits = prevLocalUnits; }
             return { globals: globalsCopy, locals: locals, localUnits: localUnits, globalUnits: globalUnitsCopy };
         }
 

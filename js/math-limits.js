@@ -8,8 +8,9 @@
 (function () {
     'use strict';
 
-    var STEPS = (typeof window !== 'undefined' && window.MATM0_STEPS) || require('./math-steps.js');
-    var CALC = (typeof window !== 'undefined' && window.MATM0_CALC) || require('./math-calculus.js');
+    var _G = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis);
+    var STEPS = (_G && _G.MATM0_STEPS) || require('./math-steps.js');
+    var CALC = (_G && _G.MATM0_CALC) || require('./math-calculus.js');
     var K = STEPS._core;
     var toNum = K.toNum;
 
@@ -3136,5 +3137,6 @@
     };
     STEPS.registerLimits(API);
     if (typeof window !== 'undefined') window.MATM0_LIMITS = API;
+    if (typeof self !== 'undefined') self.MATM0_LIMITS = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

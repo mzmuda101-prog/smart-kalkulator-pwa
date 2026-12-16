@@ -3086,7 +3086,7 @@
         function _evalConstNumeric(c) { // [EN] callback for func-const args — stays in app (uses full eval)
             if (_isFuncConst(c)) return NaN;
             if (typeof c.value === 'number') return c.value;
-            var r = evalCalcExpression(String(c.value));
+            var r = evalCalcExpression(String(c.value), { preview: true });
             return r && typeof r.value === 'number' && isFinite(r.value) ? r.value : NaN;
         }
         var _isDateUnit = _PARSER.isDateUnit; // notatnik — tokeny dat vs auto-jednostki
@@ -3376,10 +3376,10 @@
                 constants: STATE.constants,
                 lastAnswer: STATE.calc.ans,
                 evalConstNumeric: _evalConstNumeric,
-                unitDefs: CALC_UNITS,
-                unitExact: CALC_UNITS_EXACT,
-                unitDisplay: CALC_UNIT_DISPLAY,
-                unitNamesRe: _UNIT_NAMES_RE,
+                unitDefs: extra.unitDefs || CALC_UNITS,
+                unitExact: extra.unitExact || CALC_UNITS_EXACT,
+                unitDisplay: extra.unitDisplay || CALC_UNIT_DISPLAY,
+                unitNamesRe: extra.unitNamesRe != null ? extra.unitNamesRe : _UNIT_NAMES_RE,
                 defaultUnits: (STATE.settings && STATE.settings.defaultUnits) || {},
                 readbackUnit: extra.readbackUnit || null,
                 debug: !!extra.debug,
@@ -15597,6 +15597,7 @@
                 get settings() { return STATE.settings || {}; },
                 get constants() { return STATE.constants || []; },
                 calcUnits: CALC_UNITS,
+                calcUnitsExact: CALC_UNITS_EXACT,
                 calcUnitDisplay: CALC_UNIT_DISPLAY,
                 evalCalc: evalCalcExpression,
                 formatCalcResult: formatCalcResult,
@@ -17611,6 +17612,7 @@
                 settings: STATE.settings || {},
                 constants: STATE.constants || [],
                 calcUnits: CALC_UNITS,
+                calcUnitsExact: CALC_UNITS_EXACT,
                 calcUnitDisplay: CALC_UNIT_DISPLAY,
                 unitNamesRe: _UNIT_NAMES_RE,
                 fxRates: (STATE.fx && STATE.fx.rates) || {},
@@ -22404,6 +22406,7 @@
                 evalCalcExpression: evalCalcExpression,
             calcEqualsExprText: _calcEqualsExprText, // tekst wracajacy do pola po = (test readback)
                 evalNotepadLines: evalNotepadLines,
+                npBuildWorkerCtx: _npBuildWorkerCtx,
                 summarizeNotepad: function(infos) { return _npEngine().summarize(infos); }, // [EN] test: pasek Łącznie
                 notepadSectionTotals: function(infos) { return _npEngine().sectionTotals(infos); },
                 npRecompute: npRecompute,

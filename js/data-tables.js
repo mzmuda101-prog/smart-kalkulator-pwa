@@ -537,5 +537,6 @@
     };
 
     if (typeof window !== 'undefined') window.MATM0_DATA = DATA;
+    if (typeof self !== 'undefined') self.MATM0_DATA = DATA;
     if (typeof module !== 'undefined' && module.exports) module.exports = DATA; // testy w Node
 })();

@@ -125,7 +125,8 @@
 
     // ── Tokeny i parser ──────────────────────────────────────
     // [EN] nazwy i aliasy funkcji z jednego źródła (js/math-fns.js): arcctg/arccot → acot, tg → tan…
-    var FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js');
+    var _G = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis);
+    var FNS = (_G && _G.MATM0_FNS) || require('./math-fns.js');
     var FN_RE = new RegExp('^(?:' + FNS.alt + '|sign|sgn)');
 
     function tokenize(src, opts) {
@@ -5491,11 +5492,11 @@
     // [EN] dymki z tabeli STEP_RULES (js/step-formulas.js) dla każdego kroku każdego sposobu; jedno miejsce dla run i runBare
     function withRules(res) {
         if (!res || !res.explain || !res.explain.steps) return;
-        var F = (typeof window !== 'undefined' && window.MATM0_FORMULAS) || (typeof require === 'function' && require('./step-formulas.js'));
+        var F = (_G && _G.MATM0_FORMULAS) || (typeof require === 'function' && require('./step-formulas.js'));
         if (!F || !F.attachRule) return; // [EN] w przeglądarce bez słownika kroki zostają bez dymków z tabeli
         (res.explain.methods || []).concat([res.explain]).forEach(function (m) { m.steps.forEach(F.attachRule); });
         // [EN] kroki-fragmenty pod krokiem z całością (js/step-focus.js); po dymkach, bo krok główny bierze wzór z kroku „Wstawiamy”
-        var Fo = (typeof window !== 'undefined' && window.MATM0_FOCUS) || (typeof require === 'function' && require('./step-focus.js'));
+        var Fo = (_G && _G.MATM0_FOCUS) || (typeof require === 'function' && require('./step-focus.js'));
         if (Fo && Fo.groupFocus) Fo.groupFocus(res);
     }
 
@@ -5562,5 +5563,6 @@
         }
     };
     if (typeof window !== 'undefined') window.MATM0_STEPS = API;
+    if (typeof self !== 'undefined') self.MATM0_STEPS = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

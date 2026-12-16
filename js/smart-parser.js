@@ -16,7 +16,8 @@
    ============================================================ */
 (function() {
     'use strict';
-    var DATA = (typeof window !== 'undefined' && window.MATM0_DATA) || {};
+    var DATA = (typeof window !== 'undefined' && window.MATM0_DATA) ||
+        (typeof self !== 'undefined' && self.MATM0_DATA) || {};
     // [EN] nazwy i aliasy funkcji elementarnych — jedno źródło (js/math-fns.js, ładowany przed parserem)
     var _FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || (typeof self !== 'undefined' && self.MATM0_FNS) || require('./math-fns.js');
     function _qalg() { // [EN] lazy — quantity-algebra loads after smart-parser in index.html

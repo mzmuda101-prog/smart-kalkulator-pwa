@@ -21,12 +21,18 @@ importScripts(
     'color-calc.js',
     'smart-quantity.js',
     'quantity-algebra.js',
+    'synonyms.js',
+    'math-steps.js',
+    'math-calculus.js',
+    'math-limits.js',
     'notepad-format.js',
     'notepad-engine.js'
 );
 
 var _PARSER = self.MATM0_PARSER;
 var _FMT = self.MATM0_FMT;
+var _STEPS = self.MATM0_STEPS || null;
+var _CALC_PLAIN_NUM_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
 
 function makeVal(o) { // [EN] same shape as app.js — worker has no STATE sync
     o = o || {};
@@ -53,8 +59,9 @@ function rebuildUnitNamesRe(units) {
 }
 
 function createDeps(ctx) {
-    var CALC_UNITS = JSON.parse(JSON.stringify(ctx.calcUnits || {}));
-    var CALC_UNIT_DISPLAY = Object.assign({}, ctx.calcUnitDisplay || {});
+    var CALC_UNITS = ctx.calcUnits || {};
+    var CALC_UNITS_EXACT = ctx.calcUnitsExact || {};
+    var CALC_UNIT_DISPLAY = ctx.calcUnitDisplay || {};
     var unitNamesRe = ctx.unitNamesRe || rebuildUnitNamesRe(CALC_UNITS);
     var globalsObj = ctx.globals || {};
     var globalUnitsObj = ctx.globalUnits || {};
@@ -76,16 +83,27 @@ function createDeps(ctx) {
                 var r = evalCalc(String(c.value));
                 return r && typeof r.value === 'number' && isFinite(r.value) ? r.value : NaN;
             },
-            unitDefs: CALC_UNITS,
-            unitDisplay: CALC_UNIT_DISPLAY,
-            unitNamesRe: unitNamesRe,
+            unitDefs: extra.unitDefs || CALC_UNITS,
+            unitExact: extra.unitExact || CALC_UNITS_EXACT,
+            unitDisplay: extra.unitDisplay || CALC_UNIT_DISPLAY,
+            unitNamesRe: extra.unitNamesRe != null ? extra.unitNamesRe : unitNamesRe,
             defaultUnits: ctx.defaultUnits || {},
         };
     }
 
     function evalCalc(raw, extra) {
-        var r = _PARSER.evaluate(String(raw || '').trim(), parserOpts(extra));
-        return makeVal(r || {});
+        var original = _PARSER.dropEmptyListSlots(String(raw || '').trim());
+        var isPlainNum = original && _CALC_PLAIN_NUM_RE.test(original);
+        var stepsApi = !isPlainNum ? _STEPS : null;
+        var stepsRes = stepsApi ? stepsApi.run(original) : null;
+        if (stepsRes) return makeVal(stepsRes);
+        var r = _PARSER.evaluate(original, parserOpts(extra));
+        if (!r) return makeVal({});
+        if (stepsApi && r.value == null && r.text == null && !r.pendingFx) {
+            var bareSteps = stepsApi.runBare(original);
+            if (bareSteps) return makeVal(bareSteps);
+        }
+        return makeVal(r);
     }
 
     function _isCurrencyUnit(unit) {
@@ -109,7 +127,6 @@ function createDeps(ctx) {
         if (!res) return '';
         if (res.text != null) return res.text;
         if (res.value === null) return '';
-        if (res.error === '∞') return '∞';
         var money = res.kind === 'money' || _isCurrencyUnit(res.unit);
         var str = money
             ? (_FMT.formatMoneyNumber ? _FMT.formatMoneyNumber(res.value) : _FMT.formatLocaleNumber(res.value, 2, 2))
@@ -139,7 +156,6 @@ function createDeps(ctx) {
             return _PARSER.knownConstUnit(u, { unitDefs: CALC_UNITS, fxRates: ctx.fxRates || {} });
         },
         isDateUnit: _PARSER.isDateUnit,
-        rebuildUnitNamesRe: function () { unitNamesRe = rebuildUnitNamesRe(CALC_UNITS); },
     };
 }
 

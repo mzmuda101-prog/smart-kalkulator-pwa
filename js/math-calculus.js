@@ -9,13 +9,14 @@
 (function () {
     'use strict';
 
-    var STEPS = (typeof window !== 'undefined' && window.MATM0_STEPS) || require('./math-steps.js');
+    var _G = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis);
+    var STEPS = (_G && _G.MATM0_STEPS) || require('./math-steps.js');
     var K = STEPS._core;
     var R = K.R, ZERO = K.ZERO, ONE = K.ONE, add = K.add, neg = K.neg, sub = K.sub, mul = K.mul,
         div = K.div, isZero = K.isZero, isInt = K.isInt, eq = K.eq, toNum = K.toNum, powR = K.powR,
         gcd = K.gcd, sup = K.sup, fmt = K.fmt, NotSupported = K.NotSupported;
     var MAX_DEPTH = 7, MAX_EXPAND = 8;
-    var FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js'); // [EN] nazwy i wartości funkcji — jedno źródło
+    var FNS = (_G && _G.MATM0_FNS) || require('./math-fns.js'); // [EN] nazwy i wartości funkcji — jedno źródło
     var _var = 'x'; // [EN] zmienna bieżącego zadania: układa wyrazy malejąco po jej potędze
 
     // ── Budowanie wyrażeń ────────────────────────────────────
@@ -1523,5 +1524,6 @@
     };
     STEPS.registerCalculus(API);
     if (typeof window !== 'undefined') window.MATM0_CALC = API;
+    if (typeof self !== 'undefined') self.MATM0_CALC = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
