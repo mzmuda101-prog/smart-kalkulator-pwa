@@ -26,10 +26,12 @@ Zweryfikowane i domknięte (Etap 2B):
 
 ### 2. Chemia — Etap K2b i K2c (redoks)
 - **Plan:** [`docs/superpowers/plans/2026-12-13-chemia-k2.md`](superpowers/plans/2026-12-13-chemia-k2.md)
-- **Gotowe:** K1 parser i bilansowanie (`v1.09.10`), K2a stopnie utlenienia i rozpoznanie redoksu (`v1.09.15`).
-- **Otwarte:**
-  - **K2b:** moduł `js/chem-redox.js`, sposób „Bilans elektronowy” w `chem-steps.js`, makieta kroków do akceptacji przed kodem UI.
-  - **K2c:** metoda „Jonowo-elektronowo” (połówki w środowisku kwaśnym, zasadowym i obojętnym), dopisywanie brakujących H₂O/H⁺/OH⁻, obsługa półreakcji jako wpisu.
+- **Gotowe:**
+  - **K1:** parser i bilansowanie (`v1.09.10`).
+  - **K2a:** stopnie utlenienia i rozpoznanie redoksu (`v1.09.15`).
+  - **K2b:** moduł `js/chem-redox.js`, sposób „Bilans elektronowy” (polecany przy redoksie) w `js/chem-steps.js`, reguły `chem-elektrony` i `chem-nww`.
+  - **K2c:** metoda „Jonowo-elektronowo” (połówki w środowisku kwaśnym, zasadowym i obojętnym), dopisywanie brakujących H₂O/H⁺/OH⁻, przyciski wyboru środowiska (decyzja 2), obsługa półreakcji jako wpisu oraz wieloznacznych reakcji z H₂O₂ (decyzja 3).
+- **Otwarte:** Chemia K3 (obliczenia stechiometryczne z reakcji).
 
 ---
 
