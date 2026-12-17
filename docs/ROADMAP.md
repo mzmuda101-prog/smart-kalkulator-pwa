@@ -1,11 +1,18 @@
 # Roadmapa — Smart Kalkulator PWA
 
-> **Źródło prawdy „co jest do roboty”** (stan na `v1.09.60`, `origin/main` `7b7268c`).  
+> **Źródło prawdy „co jest do roboty”** (stan na `v1.09.65`, gałąź `formula-tree-krok3`).  
 > Szczegóły bugów UI: [`docs/AUDYT-TESTERZY.md`](AUDYT-TESTERZY.md) · Drobiazgi i pomysły: [`TODO.md`](../TODO.md).
 
 ---
 
-## P0 — Audyt testerów (`docs/AUDYT-TESTERZY.md`, #77–#93)
+## Ukończone niedawno (P0 i duże przebudowy)
+
+### Edytor Wzorów — drzewo slotów `js/formula-tree.js` (Krok 1–3, `v1.09.65+`)
+- **Krok 1:** czysty, deklaratywny rdzeń drzewa slotów `MATM0_FTREE` (`js/formula-tree.js`, zero DOM, niemutowalny copy-on-write, stabilne ID pod FormulaFlow).
+- **Krok 2:** wpięcie `MATM0_FTREE` w ekranik `#calcFormula`, klawiaturę Wzory, lupkę, nawigację 2D i ciągłość animacji FormulaFlow na `[data-id]`.
+- **Krok 3:** domknięcie 100% szablonów Wzorów w drzewie (20 typów klocków, w tym układ równań `□=□; □=□`, wzór ciągu `a_n=□`, stopnie/minuty/sekundy `□°□′` i `□°□′□″`, oraz komendy `□ dla x=□`, `pole między □ i □`, `□° na rad`, `□ rad na °`), usunięcie starego długu regexowego i duplikatów w `js/formula-keys.js`, `js/expr-to-latex.js`, `js/formula-model.js` i `app.js`.
+
+### Audyt testerów (`docs/AUDYT-TESTERZY.md`, #77–#93)
 
 Zweryfikowane i domknięte (Etap 2B):
 - **Naprawione między `v1.09.43` a `v1.09.60`:** #77–#80, #82–#83 (`v1.09.45`), #84 rysowanie wyniku wzorem, przewijanie w bok i animacja wyniku (`v1.09.50` / `v1.09.55`), większość #81 i #86 (`v1.09.45`).
@@ -24,9 +31,9 @@ Zweryfikowane i domknięte (Etap 2B):
   - **B3:** dane do douczenia (`mathwriting.py`, normalizacja etykiet `labels.py`, bank znaków i składanie linijek `glyphs.py`/`compose.py`, symulator kartki `kartka.py`, zbiór treningowy `build.py`).
   - **B4:** trening / douczenie własnego modelu (decyzja po B2) i wycofanie głosowania z Texo (`models/texo-int8`), a potem ewentualne wznowienie wiązki ([`2026-12-08-skaner-wiazka.md`](superpowers/plans/2026-12-08-skaner-wiazka.md)).
 
-### 2. Chemia — Etap K2b i K2c (redoks)
+### 2. Chemia — Etap K2b/K2c (ukończone) i K3 (otwarte)
 - **Plan:** [`docs/superpowers/plans/2026-12-13-chemia-k2.md`](superpowers/plans/2026-12-13-chemia-k2.md)
-- **Gotowe:**
+- **Ukończone:**
   - **K1:** parser i bilansowanie (`v1.09.10`).
   - **K2a:** stopnie utlenienia i rozpoznanie redoksu (`v1.09.15`).
   - **K2b:** moduł `js/chem-redox.js`, sposób „Bilans elektronowy” (polecany przy redoksie) w `js/chem-steps.js`, reguły `chem-elektrony` i `chem-nww`.

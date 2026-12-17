@@ -3,7 +3,10 @@
     'use strict';
     // Klawiatura matematyczna „Wzory” (spec 2026-12-02-klawiatura-matematyczna-design.md):
     // 4 zakładki-chipy, stały pasek narzędzi (abc, ←, →, AC, ⌫), hybrydowy cornerHint
-    // (1–2 krótkie znaki w rogach, 3+ lub długie → kropka) oraz czysta logika szablonów □.
+    // (1–2 krótkie znaki w rogach, 3+ lub długie → kropka) oraz podpowiedzi/fallback poza drzewem.
+    // Edycję Wzorów prowadzi dziś MATM0_FTREE (js/formula-tree.js); insertTemplate, smartBackspace,
+    // moveCursor i newRow służą wyłącznie jako fallback poza drzewem (chemia, tryb tekstowy/NL,
+    // niedomknięte nawiasy) oraz skróty klawiatury fizycznej (physicalBeforeInput).
     // Bez DOM — rysuje i obsługuje app.js, testuje test/formula-keys.js.
 
     const SLOT = '\u25A1'; // □
@@ -403,8 +406,12 @@
         return -1;
     }
 
+    /** Wspólne listy nazw funkcji (jedno źródło dla FN_BEFORE_OPEN_RE, EMPTY_TPL_RES, _isInvisibleClose, incompleteHint). */
+    const TRIG_LOG_FN_ALT = 'arccosec|arccsc|arcsec|arcsin|arccos|arcctg|arctgh|arcoth|arctg|arctan|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|cosec|csc|sin|cos|ctg|cot|tg|tan|sec|sign|sgn|ln|log(?:_(?:\\d+|□))?';
+    const EXTRA_FN_ALT = 'sqrt|cbrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww';
+    const ALL_FN_ALT = TRIG_LOG_FN_ALT + '|' + EXTRA_FN_ALT;
     /** Nazwa funkcji/pierwiastka stojąca tuż przed „(” — klawisz □/□ nie zamyka jej nawiasu. */
-    const FN_BEFORE_OPEN_RE = /(?:(?:^|[^a-zA-Z])(?:arccosec|arccsc|arcsec|arcsin|arccos|arcctg|arctgh|arcoth|arctg|arctan|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|cosec|csc|sin|cos|ctg|cot|tg|tan|sec|sign|sgn|ln|log(?:_(?:\d+|□))?|sqrt|cbrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\s*$/i;
+    const FN_BEFORE_OPEN_RE = new RegExp('(?:(?:^|[^a-zA-Z])(?:' + ALL_FN_ALT + ')(?:\\^2)?|[√∛∜])\\s*$', 'i');
 
     /** Szuka początku ogona potęgowego w before (np. „2^(3)”, „(8)^(1/(3))”, „2^2”, „2²”), żeby ponowne □ⁿ owinęło go w nawias: (2^(3))^(□).
      * @param {string} b @returns {number} -1 gdy before nie kończy się potęgą */
@@ -785,16 +792,13 @@
         return v[i] === ';' && !d && bars % 2 === 0;
     }
 
-    // Wzorce pustych szablonów do czystego usuwania jednym ⌫ (kolejność: dłuższe/złożone najpierw)
+    // Wzorce pustych szablonów do czystego usuwania jednym ⌫ w trybie fallback (kolejność: dłuższe/złożone najpierw)
     const EMPTY_TPL_RES = [
         /całka □ od □ do □/g,
         /pole pod □ od □ do □/g,
         /pole między □ i □/g,
         /pochodna rzędu □ z □/g,
-        /pochodna □ po □/g,
-        /d\/d□ □/g, // [EN] klawisze pochodnych wstawiają zapis Leibniza (d/dx □, d/d□ □, d^2/dx^2 □)
-        /d\^2\/dx\^2 □/g,
-        /d\/dx □/g,
+        /d(?:\^2)?\/d(?:[a-z]|□)(?:\^2)? □/g,
         /ciąg □; □; □; □/g,
         /Σ\([a-z]=(?:□\.\.□|1\.\.n)\) □/g,
         /lim (?:[a-z]|□)→(?:□[+-]?|0[+-]?|-?∞) □/g,
@@ -802,7 +806,6 @@
         /a_n=□/g,
         /[CV]\(□; □\)/g,
         /P\(□\)/g,
-        /\(□\)\^\(1\/\(□\)\)/g,
         /\(□\)\^\(1\/\([^)]+\)\)/g,
         /□\^\(□\)/g,
         /□\^[23]/g,
@@ -814,26 +817,19 @@
         /log_□(?=\()/g,
         /□_□/g,
         /_□/g,
-        /pochodna □ w x=□/g,
-        /styczna □ w x=□/g,
+        /(?:pochodna|styczna) □ w x=□/g,
         /□ dla x=□/g,
         /czy □ jest pierwsza/g,
-        /□°□′□″/g,
-        /□°□′/g,
-        /□° na rad/g,
-        /□ rad na °/g,
-        /□ na (?:bin|hex|dec)/g,
-        /postać kanoniczna □/g,
-        /miejsca zerowe □/g,
-        /pochodna druga □/g,
-        /(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki) □/g,
+        /□°□′(?:□″)?/g,
+        /□(?:° na rad| rad na °| na (?:bin|hex|dec))/g,
+        /(?:postać kanoniczna|miejsca zerowe|pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki) □/g,
         /e\^\(□\)/g,
         /1\/\(□\)/g,
         /\(□\)\//g,
         /\/\(□\)/g,
         /\^\(□\)/g,
         // [EN] tylko prawdziwe nazwy funkcji z klawiszy — „458(□)”, „2n(□)” to mnożenie, nie funkcja (nagranie 2026-12-02)
-        /(?:(?:arccosec|arccsc|arcsec|arcsin|arccos|arcctg|arctgh|arcoth|arctg|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|cosec|sin|cos|ctg|tg|sec|sign|sgn|ln|log(?:_\d+)?|sqrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww)(?:\^2)?|[√∛∜])\(□(?:; □)*\)/g,
+        new RegExp('(?:(?:' + ALL_FN_ALT + ')(?:\\^2)?|[√∛∜])\\(□(?:; □)*\\)', 'g'),
         /\(□\)/g,
     ];
 
@@ -847,7 +843,7 @@
         if (before.endsWith('; ') && (after.startsWith(')') || after.startsWith('; '))) return true;
         if (before.endsWith('log_') && after.startsWith('(')) return true;
         if (before.endsWith('_') && !after.startsWith('(')) return true;
-        if (/(?:lim\s+(?:[a-z]|□)\s*→\S*|d\/d(?:[a-z]|□)|d\^\d\/d[a-z]\^\d|pochodna\s+rzędu(?:\s+\S+\s+z)?|pochodna|druga|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bpo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
+        if (/(?:lim\s+(?:[a-z]|□)\s*→\S*|d\/d(?:[a-z]|□)|d\^\d\/d[a-z]\^\d|pochodna\s+rzędu(?:\s+\S+\s+z)?|pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna|kanoniczna|zerowe|\bczy|\bod|\bdo|\bmiędzy|\bi)\s+$/i.test(before)) return true;
         if (/\.\.[^)]+\)\s+$/.test(before)) return true; // Σ(k=1..n) |
         if (/[a-z]=\s*$/i.test(before) && after.startsWith('..')) return true; // Σ(k=|..5)
         if (/\.\.$/.test(before) && after.startsWith(')')) return true; // Σ(k=1..|)
@@ -858,39 +854,18 @@
         return false;
     }
 
-    /** Szuka otwierającego „(” pasującego do „)” na closeIdx; -1 gdy bez pary.
-     * @param {string} v @param {number} closeIdx @returns {number} */
-    function _matchingOpen(v, closeIdx) {
-        let depth = 0;
-        for (let i = closeIdx; i >= 0; i--) {
-            const ch = v.charAt(i);
-            if (ch === ')') depth++;
-            else if (ch === '(') {
-                depth--;
-                if (depth === 0) return i;
-            }
-        }
-        return -1;
-    }
-
     /** Czy wnętrze ma postać „(…)/(…)” albo „1/(…)” (zewnętrzny nawias ułamka po ×/:/÷/^).
      * @param {string} s @returns {boolean} */
     function _isWrappedFrac(s) {
         if (!s.endsWith(')')) return false;
         if (s.startsWith('1/(')) return _matchingOpen(s, s.length - 1) === 2;
         if (!s.startsWith('(')) return false;
-        let depth = 0, mid = -1;
-        for (let i = 0; i < s.length; i++) {
-            const ch = s.charAt(i);
-            if (ch === '(') depth++;
-            else if (ch === ')') {
-                depth--;
-                if (depth === 0) { mid = i; break; }
-            }
-        }
+        const mid = _matchingClose(s, 0);
         if (mid < 0 || s.charAt(mid + 1) !== '/' || s.charAt(mid + 2) !== '(') return false;
         return _matchingOpen(s, s.length - 1) === mid + 2;
     }
+
+    const SIMPLE_FN_CLOSE_RE = new RegExp('(?:^|[^a-zA-Z])(?:' + TRIG_LOG_FN_ALT + '|exp)(?:\\^2)?\\s*$', 'i');
 
     /** Czy „)” na closeIdx jest niewidocznym domknięciem szablonu (√, ułamek, potęga, |…|, indeks, funkcja z prostym argumentem),
      *  a nie zwykłym widocznym nawiasem (65·6) — wtedy ⌫ wchodzi do środka zamiast psuć ukrytą składnię.
@@ -907,8 +882,7 @@
         if (/(?:(?:^|[^a-zA-Z])(?:sqrt|cbrt|abs)|[√∛∜])\s*$/i.test(before)) return true; // pierwiastek, wartość bezwzględna
         if (/(?:^|[^a-zA-Z])(?:[CV]\s*$)/.test(before) && inside.indexOf(';') >= 0) return true; // C(n; k), V(n; k) rysowane bez nawiasów
         if (/(?:^|[^a-zA-Z])P\s*$/.test(before) && inside.trim()) return true; // P(n) rysowane jako P_n
-        if (/(?:^|[^a-zA-Z])(?:arccosec|arccsc|arcsec|arcsin|arccos|arctan|arctgh|arcoth|arctg|arcctg|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|sin|cos|tan|tg|cot|ctg|sec|cosec|csc|sign|sgn|ln|log(?:_(?:\d+|□))?|exp)(?:\^2)?\s*$/i.test(before) &&
-            /^(?:\d+(?:[.,]\d*)?|[a-zA-Z]|π|∞|e)$/.test(inside.trim())) return true; // sin(x) → rysowane jako sin x bez nawiasów
+        if (SIMPLE_FN_CLOSE_RE.test(before) && /^(?:\d+(?:[.,]\d*)?|[a-zA-Z]|π|∞|e)$/.test(inside.trim())) return true; // sin(x) → rysowane jako sin x bez nawiasów
         return false;
     }
 
@@ -1082,6 +1056,8 @@
         return { value: head + '; ' + SLOT + v.slice(end), selStart: head.length + 2, selEnd: head.length + 3 };
     }
 
+    const INCOMPLETE_FN_OPEN_RE = new RegExp('(?:' + ALL_FN_ALT + '|∛|∜)\\(\\s*$', 'i');
+
     /** Łagodna podpowiedź przy niepełnym zapisie (puste □ albo ewidentnie urwany szablon). Null gdy zapis jest kompletny.
      * @param {string} value @returns {string | null} */
     function incompleteHint(value) {
@@ -1102,7 +1078,7 @@
             if (/całka\s+□/.test(s)) return 'Uzupełnij całkę';
             if (/całka\b.*(?:od\s+□|do\s+□)/.test(s)) return 'Wpisz granice';
             if (/(?:\bw|\bdla) x=□\s*$/.test(s) && s.indexOf('□') === s.length - 1) return 'Wpisz punkt x';
-            if (/pochodna\s+rzędu\s+□/.test(s)) return 'Wpisz rząd pochodnej';
+            if (/pochodna\s+rzędu\s+□|^\s*d\^□\/d/.test(s)) return 'Wpisz rząd pochodnej';
             if (/pochodna\b.*\bpo\s+□/.test(s) || /^\s*d\/d□/.test(s)) return 'Wpisz zmienną różniczkowania';
             if (/^\s*lim\s+□/.test(s)) return 'Wpisz zmienną granicy';
             if (/pochodna\s+(?:□|druga\s+□|rzędu\s+\S+\s+z\s+□)/.test(s) || /^\s*d(?:\^2)?\/d[a-z](?:\^2)?\s+□/.test(s)) return 'Uzupełnij pochodną';
@@ -1120,7 +1096,7 @@
         }
         if (/(?:^|\s)lim\s+[a-z]\s*→\S*\s*$/.test(s)) return 'Wpisz wyrażenie pod granicą';
         if (/(?:\/|\^)\(\s*$/.test(s)) return 'Dokończ wyrażenie w nawiasie';
-        if (/(?:sqrt|∛|∜|arccosec|arccsc|arcsec|arcsin|arccos|arctgh|arcoth|arctg|arcctg|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|sin|cos|tg|ctg|sec|cosec|sign|sgn|ln|log|log_\d+|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww)\(\s*$/.test(s)) {
+        if (INCOMPLETE_FN_OPEN_RE.test(s)) {
             return 'Uzupełnij argument w nawiasie';
         }
         if (/^(?:pochodna|całka|rozwiąż|uprość|rozłóż|wierzchołek|delta|dzielniki|styczna)$/.test(s)) return 'Dokończ wyrażenie';

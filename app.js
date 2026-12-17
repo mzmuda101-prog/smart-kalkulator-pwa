@@ -1644,6 +1644,23 @@
             var first = st.tree.root.items[0];
             return first.kind === 'lim' && first.slots[0] && first.slots[0].id === st.cursor.slotId;
         }
+        function _fkApplySel(start, end, keepFocus, focusText) {
+            if (focusText) { _kbSetSel(start, end); _fkFocusText(); return; }
+            if (!keepFocus && _fkPage === 'wzory') { _fkFocusNone(start, end); return; }
+            _kbSetSel(start, end);
+            if (keepFocus || document.activeElement === calcExpr) {
+                try { calcExpr.setSelectionRange(start, end); } catch (err) {}
+            }
+        }
+        function _fkMaybeAutoReturn(fromTab, k, keepFocus) {
+            var FK = window.MATM0_FKEYS;
+            if (_fkPage !== 'wzory' || fromTab === 'basic' || !FK || !FK.shouldAutoReturn || !FK.shouldAutoReturn(fromTab, k)) return;
+            _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
+            if (keepFocus && !k.focus) {
+                var basicTab = calcGrid && calcGrid.querySelector('.calc-kb-tab[data-kb-tab="basic"]');
+                if (basicTab) basicTab.focus();
+            }
+        }
         function _ftCommit(nextSt, opts) {
             var FT = window.MATM0_FTREE;
             if (!FT || !calcExpr || !nextSt) return;
@@ -1663,17 +1680,7 @@
                     ftPrev: prevFt, ftNext: { tree: nextSt.tree, cursor: nextSt.cursor }
                 });
             }
-            if (o.focusText) {
-                _kbSetSel(range.start, range.end);
-                _fkFocusText();
-            } else if (!o.keepFocus && _fkPage === 'wzory') {
-                _fkFocusNone(range.start, range.end);
-            } else {
-                _kbSetSel(range.start, range.end);
-                if (document.activeElement === calcExpr) {
-                    try { calcExpr.setSelectionRange(range.start, range.end); } catch (err) {}
-                }
-            }
+            _fkApplySel(range.start, range.end, !!o.keepFocus, !!o.focusText);
             if (changed) liveEval();
             else { _syncCalcDrawn(); _placeInlineHint(); }
         }
@@ -2500,11 +2507,7 @@
             var nv = v.slice(0, t.at) + ' +';
             STATE.calc.justEvaluated = false;
             _calcCommitValue(nv, nv.length, nv.length, { skipSel: true });
-            if (!keepFocus) _fkFocusNone(nv.length, nv.length);
-            else {
-                _kbSetSel(nv.length, nv.length);
-                try { calcExpr.setSelectionRange(nv.length, nv.length); } catch (err) {}
-            }
+            _fkApplySel(nv.length, nv.length, keepFocus);
             liveEval();
             return true;
         }
@@ -2530,11 +2533,7 @@
                     : null;
                 if (vmv) {
                     _calcExitPos = vmv.exit ? vmv.selStart : -1;
-                    if (!keepFocus) _fkFocusNone(vmv.selStart, vmv.selEnd);
-                    else {
-                        _kbSetSel(vmv.selStart, vmv.selEnd);
-                        try { calcExpr.setSelectionRange(vmv.selStart, vmv.selEnd); } catch (err) {}
-                    }
+                    _fkApplySel(vmv.selStart, vmv.selEnd, keepFocus);
                     _fkRefreshFormulaSlot();
                     _syncCalcDrawn();
                 }
@@ -2565,11 +2564,7 @@
                     }
                 }
                 if (id === 'right' && sel.start < calcExpr.value.length && next.selStart === calcExpr.value.length) _calcTapText = false;
-                if (!keepFocus) _fkFocusNone(next.selStart, next.selEnd);
-                else {
-                    _kbSetSel(next.selStart, next.selEnd);
-                    try { calcExpr.setSelectionRange(next.selStart, next.selEnd); } catch (err) {}
-                }
+                _fkApplySel(next.selStart, next.selEnd, keepFocus);
                 _fkRefreshFormulaSlot();
                 _syncCalcDrawn();
                 return;
@@ -2578,7 +2573,7 @@
                 STATE.calc.justEvaluated = false;
                 _calcExitPos = -1;
                 var ftBR = _ftActive(true);
-                if (ftBR && window.MATM0_FTREE && (id === 'bksp' ? !window.MATM0_FTREE.isTreeEmpty(ftBR.tree) : !window.MATM0_FTREE.isTreeEmpty(ftBR.tree))) {
+                if (ftBR && window.MATM0_FTREE && !window.MATM0_FTREE.isTreeEmpty(ftBR.tree)) {
                     var nextBR = id === 'row' ? window.MATM0_FTREE.newRow(ftBR) : window.MATM0_FTREE.backspace(ftBR);
                     _ftCommit(nextBR, { keepFocus: keepFocus });
                     return;
@@ -2589,11 +2584,7 @@
                     : _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
                 var valChanged = calcExpr.value !== res.value;
                 if (valChanged) _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
-                if (!keepFocus) _fkFocusNone(res.selStart, res.selEnd);
-                else {
-                    _kbSetSel(res.selStart, res.selEnd);
-                    try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
-                }
+                _fkApplySel(res.selStart, res.selEnd, keepFocus);
                 if (!valChanged) { _fkRefreshFormulaSlot(); _syncCalcDrawn(); }
                 liveEval();
             }
@@ -3093,11 +3084,7 @@
                 var insA = _calcExitPrefix(k.act) + k.act;
                 var resA = FK.insertTemplate(calcExpr.value, selA.start, selA.end, { label: k.label, ins: insA });
                 _calcCommitValue(resA.value, resA.selStart, resA.selEnd, { skipSel: true });
-                if (!keepFocus && _fkPage === 'wzory') _fkFocusNone(resA.selStart, resA.selEnd);
-                else {
-                    _kbSetSel(resA.selStart, resA.selEnd);
-                    try { calcExpr.setSelectionRange(resA.selStart, resA.selEnd); } catch (err) {}
-                }
+                _fkApplySel(resA.selStart, resA.selEnd, keepFocus);
                 liveEval();
                 return;
             }
@@ -3123,36 +3110,16 @@
                 }
                 if (nextK) {
                     _ftCommit(nextK, { keepFocus: keepFocus, focusText: !!k.focus });
-                    if (_fkPage === 'wzory' && fromTab !== 'basic' && FK.shouldAutoReturn && FK.shouldAutoReturn(fromTab, k)) {
-                        _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
-                        if (keepFocus && !k.focus) {
-                            var basicTabK = calcGrid && calcGrid.querySelector('.calc-kb-tab[data-kb-tab="basic"]');
-                            if (basicTabK) basicTabK.focus();
-                        }
-                    }
+                    _fkMaybeAutoReturn(fromTab, k, keepFocus);
                     return;
                 }
             }
             var res = FK.insertTemplate(calcExpr.value, sel.start, sel.end, k);
             _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
-            if (k.focus) {
-                _kbSetSel(res.selStart, res.selEnd);
-                _fkFocusText();
-            } else if (!keepFocus && _fkPage === 'wzory') {
-                _fkFocusNone(res.selStart, res.selEnd);
-            } else {
-                _kbSetSel(res.selStart, res.selEnd);
-                try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
-            }
+            _fkApplySel(res.selStart, res.selEnd, keepFocus, !!k.focus);
             _ftSyncFromField({ syncCursor: true, sel: { start: res.selStart, end: res.selEnd } });
             liveEval();
-            if (_fkPage === 'wzory' && fromTab !== 'basic' && FK.shouldAutoReturn && FK.shouldAutoReturn(fromTab, k)) {
-                _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
-                if (keepFocus && !k.focus) {
-                    var basicTab = calcGrid && calcGrid.querySelector('.calc-kb-tab[data-kb-tab="basic"]');
-                    if (basicTab) basicTab.focus();
-                }
-            }
+            _fkMaybeAutoReturn(fromTab, k, keepFocus);
         }
         var _fkDocMoveBound = false;
         function _fkFlushPendingTap() {

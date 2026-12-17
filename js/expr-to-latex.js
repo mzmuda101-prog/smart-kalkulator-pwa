@@ -1,9 +1,10 @@
 // @ts-check
 (function () {
     'use strict';
-    // Zapis pola kalkulatora → LaTeX do rysunku wzoru (spec 5.9, etap 1).
-    // Rysujemy z DRZEWA PARSERA (math-steps), więc rysunek pokazuje prawdziwą kolejność działań:
-    // „1/2n” wyjdzie jako ułamek, który parser naprawdę liczy. Zwraca string albo null (nie rysujemy).
+    // Zapis pola kalkulatora / kroków / skanera → LaTeX (spec 5.9).
+    // W edytorze Wzorów pełne wzory rysuje dziś MATM0_FTREE.toLatex (js/formula-tree.js);
+    // MATM0_TEX obsługuje kroki (stepToLatex/treeToLatex), skaner, chemię, podgląd historii/A11y
+    // oraz fallback dla urwanych wyrażeń poza drzewem (tailToLatex). Zwraca string albo null.
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     /** @type {any} */ let S = g.MATM0_STEPS, L = g.MATM0_LIMITS, D = g.MATM0_CALC;
     if (typeof module !== 'undefined' && module.exports && !S) {
@@ -318,10 +319,6 @@
     const body = (/** @type {string} */ src, /** @type {number|null} */ base = null) => node(parseAt(src, base));
     // ciało granicy/całki: suma bez nawiasu czytałaby się jak „(lim A) − B”
     const whole = (/** @type {string} */ src, /** @type {number|null} */ base = null) => tex(parseAt(src, base), 3);
-    // shortcut: fragment szukany po tekście — przy dwóch wystąpieniach (granice całki „0”, „1”) bez zakresów; wystarczy do kursora
-    const uniq = (/** @type {string} */ s, /** @type {string} */ sub, /** @type {number|null} */ base) => {
-        if (base == null || !sub) return null;
-        const i = s.indexOf(sub); return i >= 0 && s.indexOf(sub, i + 1) < 0 ? base + i : null; };
     // coś więcej niż prosta arytmetyka: dopiero wtedy rysunek coś daje
     const shaped = (/** @type {any} */ n) => !!n && typeof n === 'object' &&
         (['div', 'pow', 'idx', 'sqrt', 'abs', 'fn'].indexOf(n.k) >= 0 || shaped(n.a) || shaped(n.b));
@@ -672,26 +669,22 @@
             let dSlotOrd1 = null, dSlotOrd2 = null;
             if (!dSpec && slotTokens.length) {
                 const sm = /^\s*d\^(\d+)\/d([a-z])\^(\d+)(?:\s+|(?=\())(.+)$/i.exec(s);
-                if (sm && (slotTokens.indexOf(sm[1]) >= 0 || (+sm[1] >= 1 && +sm[1] <= 6)) && (slotTokens.indexOf(sm[3]) >= 0 || sm[3] === sm[1])) {
-                    let dBody = sm[4].trim(), dAt = null, atAt = null;
-                    const bodyAt = s.length - sm[4].length + (sm[4].length - sm[4].trimStart().length);
+                const pm = !sm ? /^\s*(?:oblicz\s+)?pochodna\s+rz[eę]du\s+(\d+)(?:\s+z(?=\s))?\s+(.+)$/i.exec(s) : null;
+                const smOk = !!(sm && (slotTokens.indexOf(sm[1]) >= 0 || (+sm[1] >= 1 && +sm[1] <= 6)) && (slotTokens.indexOf(sm[3]) >= 0 || sm[3] === sm[1]));
+                const pmOk = !!(pm && slotTokens.indexOf(pm[1]) >= 0);
+                if (smOk || pmOk) {
+                    const rawB = smOk ? /** @type {RegExpExecArray} */ (sm)[4] : /** @type {RegExpExecArray} */ (pm)[2];
+                    let dBody = rawB.trim(), dAt = null, dVar = smOk ? /** @type {RegExpExecArray} */ (sm)[2] : null, atAt = null;
+                    const bodyAt = s.length - rawB.length + (rawB.length - rawB.trimStart().length);
                     const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?|\d+)$/i.exec(dBody);
                     if (pt) { dAt = pt[1]; atAt = bodyAt + dBody.length - pt[1].length; dBody = dBody.slice(0, pt.index).trim(); }
+                    if (pmOk) { const by = /\s+(?:po|wzgledem|względem)\s+([a-z])$/i.exec(dBody); if (by) { dVar = by[1]; dBody = dBody.slice(0, by.index).trim(); } }
                     if (dBody) {
-                        dSpec = { kind: 'd', src: dBody, v: sm[2], order: slotTokens.indexOf(sm[1]) >= 0 ? sm[1] : +sm[1], at: dAt, bodyAt, atAt };
-                        if (slotTokens.indexOf(sm[1]) >= 0) dSlotOrd1 = sm[1];
-                        if (slotTokens.indexOf(sm[3]) >= 0) dSlotOrd2 = sm[3];
-                    }
-                } else {
-                    const pm = /^\s*(?:oblicz\s+)?pochodna\s+rz[eę]du\s+(\d+)(?:\s+z(?=\s))?\s+(.+)$/i.exec(s);
-                    if (pm && slotTokens.indexOf(pm[1]) >= 0) {
-                        let dBody = pm[2].trim(), dAt = null, dVar = null, atAt = null;
-                        const bodyAt = s.length - pm[2].length + (pm[2].length - pm[2].trimStart().length);
-                        const pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?|\d+)$/i.exec(dBody);
-                        if (pt) { dAt = pt[1]; atAt = bodyAt + dBody.length - pt[1].length; dBody = dBody.slice(0, pt.index).trim(); }
-                        const by = /\s+(?:po|wzgledem|względem)\s+([a-z])$/i.exec(dBody);
-                        if (by) { dVar = by[1]; dBody = dBody.slice(0, by.index).trim(); }
-                        if (dBody) { dSpec = { kind: 'd', src: dBody, v: dVar, order: pm[1], at: dAt, bodyAt, atAt }; dSlotOrd1 = pm[1]; dSlotOrd2 = pm[1]; }
+                        const o1 = smOk ? /** @type {RegExpExecArray} */ (sm)[1] : /** @type {RegExpExecArray} */ (pm)[1];
+                        const o2 = smOk ? /** @type {RegExpExecArray} */ (sm)[3] : o1;
+                        dSpec = { kind: 'd', src: dBody, v: dVar, order: slotTokens.indexOf(o1) >= 0 ? o1 : +o1, at: dAt, bodyAt, atAt };
+                        if (slotTokens.indexOf(o1) >= 0) dSlotOrd1 = o1;
+                        if (slotTokens.indexOf(o2) >= 0) dSlotOrd2 = o2;
                     }
                 }
             }

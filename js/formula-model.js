@@ -1,10 +1,11 @@
 // @ts-check
 (function () {
     'use strict';
-    // Jedno drzewo kontenerów (gałęzi) i legalnych przystanków kursora dla rysunku wzoru
-    // (wzorowane na modelu Atom/Branch z MathLive/MathField, bez narzutu <math-field>).
-    // Czysty JS, zero DOM — używa app.js (strzałki, lupka, podświetlenie aktywnego klocka)
-    // i testuje test/formula-model.js (niezmienniki na wszystkich parach A wewnątrz B).
+    // Model kontenerów (gałęzi) i przystanków kursora dla rysunku wzoru poza drzewem MATM0_FTREE.
+    // Główną edycję i nawigację Wzorów prowadzi dziś MATM0_FTREE (js/formula-tree.js);
+    // MATM0_FMODEL nadal obsługuje ścieżkę fallbackową w app.js (chemia, urwany ogon tailToLatex,
+    // zapis poza drzewem) oraz niezmienniki testowe test/formula-model.js i test/formula-anchors.js.
+    // Czysty JS, zero DOM.
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     /** @type {any} */ let S = g.MATM0_STEPS, L = g.MATM0_LIMITS, D = g.MATM0_CALC;
     if (typeof module !== 'undefined' && module.exports && !S) {
@@ -697,6 +698,27 @@
         return { raw: orig, scopes, stops: clean, units };
     }
 
+    /** @param {Stop} st */
+    const stopResult = (st) => ({ selStart: st.pos, selEnd: st.end, exit: !!st.exit, scopeId: st.scopeId, stop: st });
+
+    /** Indeks przystanku odpowiadającego bieżącej selekcji (lub -1).
+     * @param {Stop[]} stops @param {number} s @param {number} e @param {boolean} isExit */
+    function findStopIdx(stops, s, e, isExit) {
+        if (s !== e) return stops.findIndex((st) => st.slot && st.pos === s && st.end === e);
+        const exact = stops.findIndex((st) => !st.slot && st.pos === s && !!st.exit === !!isExit);
+        return exact >= 0 ? exact : stops.findIndex((st) => st.slot && (s === st.pos || s === st.end));
+    }
+
+    /** Najwęższy kontener (poza root) zawierający pozycję pos.
+     * @param {Scope[]} scopes @param {number} pos @returns {Scope | null} */
+    function narrowestScope(scopes, pos) {
+        /** @type {Scope | null} */ let best = null;
+        for (const sc of scopes) {
+            if (sc.kind !== 'root' && pos >= sc.inStart && pos <= sc.inEnd && (!best || (sc.inEnd - sc.inStart) < (best.inEnd - best.inStart))) best = sc;
+        }
+        return best;
+    }
+
     /**
      * Wylicza kolejny przystanek dla strzałki ← (-1) lub → (+1) po drzewie modelu.
      * Gdy wewnątrz zagnieżdżenia (np. (2n sqrt(n|))/(□)), → wychodzi o 1 poziom (do licznika),
@@ -705,60 +727,22 @@
      * @returns {{ selStart: number, selEnd: number, exit: boolean, scopeId: number, stop: Stop }}
      */
     function step(model, selStart, selEnd, isExit, dir) {
-        const stops = model.stops;
-        const len = model.raw.length;
-        const s = Math.max(0, Math.min(selStart, len));
-        const e = Math.max(s, Math.min(selEnd, len));
-
-        // 1. Zaznaczenie: albo aktywne □ (traktowane jak pojedynczy przystanek), albo zwijamy do krawędzi
-        let idx = -1;
-        if (s !== e) {
-            for (let i = 0; i < stops.length; i++) {
-                if (stops[i].slot && stops[i].pos === s && stops[i].end === e) { idx = i; break; }
-            }
-            if (idx < 0) {
-                const edge = dir < 0 ? s : e;
-                return nearestStop(model, edge, false);
-            }
-        } else {
-            for (let i = 0; i < stops.length; i++) {
-                const st = stops[i];
-                if (!st.slot && st.pos === s && !!st.exit === !!isExit) { idx = i; break; }
-            }
-            // Kursor stojący na krawędzi slotu □ (np. po kliknięciu/blurze)
-            if (idx < 0) {
-                for (let i = 0; i < stops.length; i++) {
-                    const st = stops[i];
-                    if (st.slot && (s === st.pos || s === st.end)) { idx = i; break; }
-                }
-            }
-        }
-
-        if (idx >= 0) {
-            const ni = Math.max(0, Math.min(stops.length - 1, idx + dir));
-            const next = stops[ni];
-            return { selStart: next.pos, selEnd: next.end, exit: !!next.exit, scopeId: next.scopeId, stop: next };
-        }
+        const stops = model.stops, len = model.raw.length;
+        const s = Math.max(0, Math.min(selStart, len)), e = Math.max(s, Math.min(selEnd, len));
+        const idx = findStopIdx(stops, s, e, isExit);
+        if (s !== e && idx < 0) return nearestStop(model, dir < 0 ? s : e, false);
+        if (idx >= 0) return stopResult(stops[Math.max(0, Math.min(stops.length - 1, idx + dir))]);
 
         // Pozycja spoza tabeli (np. programowo ustawiony kursor między przystankami)
         if (dir > 0) {
-            for (let i = 0; i < stops.length; i++) {
-                const st = stops[i];
-                if (st.pos > s || (st.pos === s && st.exit && !isExit)) {
-                    return { selStart: st.pos, selEnd: st.end, exit: !!st.exit, scopeId: st.scopeId, stop: st };
-                }
-            }
-            const last = stops[stops.length - 1];
-            return { selStart: last.pos, selEnd: last.end, exit: !!last.exit, scopeId: last.scopeId, stop: last };
+            const hit = stops.find((st) => st.pos > s || (st.pos === s && st.exit && !isExit));
+            return stopResult(hit || stops[stops.length - 1]);
         }
         for (let i = stops.length - 1; i >= 0; i--) {
             const st = stops[i];
-            if (st.pos < s || (st.pos === s && !st.exit && isExit)) {
-                return { selStart: st.pos, selEnd: st.end, exit: !!st.exit, scopeId: st.scopeId, stop: st };
-            }
+            if (st.pos < s || (st.pos === s && !st.exit && isExit)) return stopResult(st);
         }
-        const first = stops[0];
-        return { selStart: first.pos, selEnd: first.end, exit: !!first.exit, scopeId: first.scopeId, stop: first };
+        return stopResult(stops[0]);
     }
 
     /** Najbliższy przystanek dla zadanej pozycji. @param {FormulaModel} model @param {number} pos @param {boolean} isExit */
@@ -768,7 +752,7 @@
             const d = Math.abs(st.pos - pos) * 2 + (!!st.exit === !!isExit ? 0 : 1);
             if (d < bd) { bd = d; best = st; }
         }
-        return { selStart: best.pos, selEnd: best.end, exit: !!best.exit, scopeId: best.scopeId, stop: best };
+        return stopResult(best);
     }
 
     /**
@@ -778,28 +762,13 @@
      * @returns {Scope | null}
      */
     function activeScope(model, selStart, selEnd, isExit) {
-        if (!model || !model.stops.length) return null;
-        if (selStart !== selEnd) {
-            // Na zaznaczonym okienku □ (np. (□)/(□)) nie dublujemy podświetlenia — ale gdy okienko jest częścią większego klocka? Nie, samo □ świeci.
-            return null;
-        }
-        let hit = null;
-        for (const st of model.stops) {
-            if (!st.slot && st.pos === selStart && !!st.exit === !!isExit) { hit = st; break; }
-        }
+        if (!model || !model.stops.length || selStart !== selEnd) return null;
+        const hit = model.stops.find((st) => !st.slot && st.pos === selStart && !!st.exit === !!isExit);
         if (hit) {
             const sc = model.scopes[hit.scopeId];
             return sc && sc.kind !== 'root' ? sc : null;
         }
-        // Fallback: najwęższy kontener zawierający pozycję (z pominięciem root)
-        /** @type {Scope | null} */ let best = null;
-        for (const sc of model.scopes) {
-            if (sc.kind === 'root') continue;
-            if (selStart >= sc.inStart && selStart <= sc.inEnd) {
-                if (!best || (sc.inEnd - sc.inStart) < (best.inEnd - best.inStart)) best = sc;
-            }
-        }
-        return best;
+        return narrowestScope(model.scopes, selStart);
     }
 
     /** Nawigacja pionowa ↑ (-1) / ↓ (+1) wewnątrz pięter 2D (ułamki, potęgi/indeksy, granice całki/Σ, wiersze klamry).
@@ -809,32 +778,16 @@
     function stepVertical(model, selStart, selEnd, isExit, dir) {
         if (!model || !model.stops.length) return null;
         const stops = model.stops, scopes = model.scopes, len = model.raw.length;
-        const s = Math.max(0, Math.min(selStart, len));
-        const e = Math.max(s, Math.min(selEnd, len));
-
-        /** @type {Stop | null} */ let curStop = null;
-        if (s !== e) {
-            curStop = stops.find((st) => st.slot && st.pos === s && st.end === e) || null;
-        } else {
-            curStop = stops.find((st) => !st.slot && st.pos === s && !!st.exit === !!isExit) ||
-                stops.find((st) => st.slot && (s === st.pos || s === st.end)) || null;
-        }
-        let scId = curStop ? curStop.scopeId : -1;
-        if (scId < 0) {
-            let best = null;
-            for (const sc of scopes) {
-                if (sc.kind === 'root') continue;
-                if (s >= sc.inStart && s <= sc.inEnd && (!best || (sc.inEnd - sc.inStart) < (best.inEnd - best.inStart))) best = sc;
-            }
-            scId = best ? best.id : 0;
-        }
+        const s = Math.max(0, Math.min(selStart, len)), e = Math.max(s, Math.min(selEnd, len));
+        const curIdx = findStopIdx(stops, s, e, isExit);
+        let scId = curIdx >= 0 ? stops[curIdx].scopeId : (narrowestScope(scopes, s)?.id ?? 0);
 
         const xPos = (s + e) / 2;
         /** @param {Scope} src @param {Scope} dst */
         const pickInScope = (src, dst) => {
             if (model.raw.slice(dst.inStart, dst.inEnd).trim() === SLOT) {
                 const slotSt = stops.find((st) => st.slot && st.pos >= dst.inStart && st.end <= dst.inEnd);
-                if (slotSt) return { selStart: slotSt.pos, selEnd: slotSt.end, exit: false, scopeId: slotSt.scopeId, stop: slotSt };
+                if (slotSt) return stopResult(slotSt);
             }
             const rel = Math.max(0, Math.min(1, (xPos - src.inStart) / Math.max(1, src.inEnd - src.inStart)));
             const want = dst.inStart + rel * (dst.inEnd - dst.inStart);
@@ -845,7 +798,7 @@
                 const d = Math.abs(((st.pos + st.end) / 2) - want) * 4 + (st.scopeId === dst.id ? 0 : 1) + (st.slot ? -0.5 : 0);
                 if (d < bestScore) { bestScore = d; best = st; }
             }
-            return best ? { selStart: best.pos, selEnd: best.end, exit: !!best.exit, scopeId: best.scopeId, stop: best } : null;
+            return best ? stopResult(best) : null;
         };
 
         while (scId >= 0) {
@@ -874,7 +827,7 @@
             } else if ((sc.kind === 'sup' && dir > 0) || (sc.kind === 'sub' && dir < 0)) {
                 const st = stops.find((x) => x.pos === sc.outEnd && x.scopeId === sc.parentId) ||
                     stops.find((x) => x.pos === sc.outEnd) || null;
-                if (st) return { selStart: st.pos, selEnd: st.end, exit: !!st.exit, scopeId: st.scopeId, stop: st };
+                if (st) return stopResult(st);
             }
             if (target) {
                 const hit = pickInScope(sc, target);
