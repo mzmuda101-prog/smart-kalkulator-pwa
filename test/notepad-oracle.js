@@ -173,9 +173,9 @@ api.state.settings.notepadUnitMix = savedMix;
 // ── PRZYKŁAD DO NAUKI („Przykład: wyjazd") — każda linia liczy się przy DOMYŚLNYCH ustawieniach.
 // Stary tekst działał tylko z ⚙️ „Pierwsza jednostka wygrywa", więc nowy użytkownik widział „—".
 {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'notepad-ui.js'), 'utf8');
   const m = src.match(/id: 'przyklad-jednostki'[^\n]*?text: '((?:[^'\\]|\\.)*)'/);
-  check('learn example: znaleziony w app.js', !!m, {});
+  check('learn example: znaleziony w js/notepad-ui.js', !!m, {});
   if (m) {
     const text = m[1].replace(/\\n/g, '\n');
     const saved = saveEnv();
