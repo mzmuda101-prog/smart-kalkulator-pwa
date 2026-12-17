@@ -175,7 +175,10 @@
                 ],
             },
 
-            { label: 'e', ins: 'e', fresh: true, cls: 'fn', aria: 'liczba e' },
+            {
+                label: 'e', ins: 'e', fresh: true, cls: 'fn', aria: 'liczba e',
+                alts: [{ label: 'i', ins: 'i', fresh: true, cls: 'fn', aria: 'jednostka urojona i' }],
+            },
             { label: 'log_□', tpl: 'log_□(□)', fresh: true, cls: 'word', aria: 'logarytm o własnej podstawie' },
             {
                 label: 'f(x)=0', tpl: 'miejsca zerowe □', fresh: true, cls: 'word', aria: 'miejsca zerowe funkcji',

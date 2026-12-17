@@ -264,6 +264,22 @@
                 ],
             },
             {
+                title: 'Liczby zespolone — krok po kroku', group: 'Równania', keywords: 'zespolone, urojona, jednostka urojona, sprzężenie, moduł, argument, trygonometryczna, wykładnicza, de Moivre, pierwiastki zespolone, delta ujemna',
+                items: [
+                    { prose: 'Jednostkę urojoną pisz małą literą <code>i</code> (wielkie <code>I</code> zostaje dla chemii i liczb rzymskich). <code>Kroki</code> pokazują mnożenie przez sprzężenie, wzór de Moivre’a i pierwiastki w <code>ℂ</code>.' },
+                    { syntax: '(a + bi) × (c + di)', syntaxAlt: '(2+3i) + (4-5i)', command: '(2+3i)*(4-5i)', yields: '23 + 2i', description: 'dodawanie, odejmowanie i mnożenie w ℂ' },
+                    { syntax: '(a + bi) / (c + di)', syntaxAlt: '1/(1+i)', command: '(3+2i)/(1-i)', yields: '1/2 + 5/2 · i', description: 'dzielenie przez sprzężenie mianownika' },
+                    { syntax: '(a + bi)^n', syntaxAlt: ['i^2025', '(1-i)^(-3)'], command: '(1+i)^6', yields: '−8i', description: 'potęgowanie całkowite (wzór de Moivre’a i cykl potęg i)' },
+                    { syntax: 'Re(z), Im(z)', syntaxAlt: ['część rzeczywista z', 'część urojona z'], command: 'Re(2+3i)', yields: '2', description: 'część rzeczywista i urojona liczby zespolonej' },
+                    { syntax: 'sprzężenie z', syntaxAlt: 'conj(z)', command: 'sprzężenie 3+4i', yields: '3 − 4i', description: 'zmiana znaku przy części urojonej' },
+                    { syntax: '|a + bi|', syntaxAlt: ['moduł 3+4i', 'abs(3+4i)'], command: '|3+4i|', yields: '5', description: 'moduł liczby zespolonej √(a² + b²)' },
+                    { syntax: 'argument z', syntaxAlt: 'arg(1+i)', command: 'argument 1+i', yields: 'π/4 (45°)', description: 'argument główny w przedziale (−π, π]' },
+                    { syntax: 'postać trygonometryczna z', syntaxAlt: 'postać wykładnicza z', command: 'postać trygonometryczna 1+i', yields: '√2 · (cos(π/4) + i · sin(π/4))', description: 'też: postać wykładnicza 1+i → √2 · e^(i · π/4)' },
+                    { syntax: 'pierwiastki n stopnia z Z', syntaxAlt: ['pierwiastki kwadratowe z 3+4i', 'sqrt(-9)', 'sqrt(i)'], command: 'pierwiastki 3 stopnia z -8', yields: 'w₀ = 1 + √3 · i, w₁ = −2, w₂ = 1 − √3 · i', description: 'wszystkie n pierwiastków zespolonych ze wzoru de Moivre’a' },
+                    { syntax: 'równanie w ℂ (Δ < 0)', syntaxAlt: 'x^2 + 1 = 0 w C', command: 'x^2 + 2x + 5 = 0 w C', yields: 'x₁ = −1 − 2i, x₂ = −1 + 2i', description: 'dopisek „w C” lub „w ℂ” rozwiązuje równanie kwadratowe w zespolonych' },
+                ],
+            },
+            {
                 title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, bilans elektronowy, jonowo-elektronowo, półreakcja, środowisko kwaśne, środowisko zasadowe, środowisko obojętne, hydrat, masa molowa, mol, stopień utlenienia, utlenianie, redukcja, utleniacz, reduktor',
                 items: [
                     { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują sposoby szkolne i studenckie: po kolei, bilans elektronowy, jonowo-elektronowo i algebraicznie. W reakcjach jonowych możesz dopisać <code>w środowisku kwaśnym / zasadowym / obojętnym</code> — apka sama dopisze brakujące H₂O, H⁺ i OH⁻.' },

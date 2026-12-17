@@ -1848,6 +1848,114 @@
                 'Po pomnożeniu połówek przez mnożniki z NWW dodajemy je stronami: elektrony znoszą się całkowicie, a powtarzające się $\\ce{H2O}$, $\\ce{H+}$ lub $\\ce{OH-}$ skracamy.',
             ],
         },
+        // Etap C4a: liczby zespolone (js/math-complex.js)
+        'zesp-jednostka': {
+            name: 'Jednostka urojona i potęgi i',
+            tex: 'i^{2}=-1,\\quad i^{4k+r}=i^{r}',
+            why: 'Definicja $i^{2}=-1$ sprawia, że kolejne potęgi $i$ krążą w cyklu długości 4: $1, i, -1, -i$. Reszta z dzielenia wykładnika przez 4 od razu daje wynik.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Kolejne potęgi: $i^{0}=1$, $i^{1}=i$, $i^{2}=-1$, $i^{3}=i^{2}\\cdot i=-i$, $i^{4}=(i^{2})^{2}=1$. Potem cykl zaczyna się od nowa.',
+                'Skąd wzór: dla wykładnika $n=4k+r$ mamy $i^{n}=(i^{4})^{k}\\cdot i^{r}=1^{k}\\cdot i^{r}=i^{r}$. Działa to także dla ujemnych wykładników.',
+                'Skąd nazwa: symbol $i$ od łacińskiego słowa imaginarius (urojony) wprowadził Leonhard Euler w 1777 roku.',
+            ],
+        },
+        'zesp-dzialania': {
+            name: 'Działania algebraiczne na liczbach zespolonych',
+            tex: '(a+bi)\\pm(c+di)=(a\\pm c)+(b\\pm d)i,\\quad (a+bi)(c+di)=(ac-bd)+(ad+bc)i',
+            why: 'Liczby zespolone dodajemy i odejmujemy po współrzędnych, a mnożymy jak zwykłe dwumiany, zamieniając na końcu $i^{2}$ na $-1$.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'W postaci $z=a+bi$ liczbę $a=\\operatorname{Re}(z)$ nazywamy częścią rzeczywistą, a liczbę rzeczywistą $b=\\operatorname{Im}(z)$ częścią urojoną (bez litery $i$).',
+                'Przykład: $(2+3i)(4-5i)=8-10i+12i-15i^{2}=8+2i+15=23+2i$.',
+                'Skąd wzór: wymnażamy każdy składnik przez każdy i korzystamy z $i^{2}=-1$, więc $bi\\cdot di=bd\\cdot i^{2}=-bd$ trafia do części rzeczywistej.',
+            ],
+        },
+        'zesp-sprzezenie': {
+            name: 'Sprzężenie liczby zespolonej',
+            tex: '\\overline{a+bi}=a-bi,\\quad z\\cdot\\overline{z}=a^{2}+b^{2}',
+            why: 'Sprzężenie zmienia znak przy części urojonej. Iloczyn liczby zespolonej i jej sprzężenia jest zawsze liczbą rzeczywistą nieujemną równą $a^{2}+b^{2}$.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Geometrycznie sprzężenie to odbicie punktu $(a,b)$ względem osi rzeczywistej.',
+                'Skąd wzór: $(a+bi)(a-bi)=a^{2}-(bi)^{2}=a^{2}-b^{2}i^{2}=a^{2}+b^{2}$.',
+                'Skąd nazwa: łacińskie coniugare znaczy łączyć w parę; liczba i jej sprzężenie tworzą symetryczną parę względem osi rzeczywistej.',
+            ],
+        },
+        'zesp-dzielenie': {
+            name: 'Dzielenie liczb zespolonych',
+            tex: '\\frac{a+bi}{c+di}=\\frac{(a+bi)(c-di)}{c^{2}+d^{2}}',
+            why: 'Rozszerzamy ułamek przez sprzężenie mianownika $c-di$. Dzięki temu mianownik staje się liczbą rzeczywistą $c^{2}+d^{2}$ bez jednostki urojonej.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'To dokładnie ten sam pomysł co usuwanie niewymierności z mianownika, tylko zamiast $a^{2}-b^{2}$ dostajemy $c^{2}+d^{2}$, bo $-(di)^{2}=+d^{2}$.',
+                'Po wymnożeniu licznika dzielimy osobno część rzeczywistą i osobno część urojoną przez $c^{2}+d^{2}$.',
+            ],
+        },
+        'zesp-modul': {
+            name: 'Moduł liczby zespolonej',
+            tex: '\\left|a+bi\\right|=\\sqrt{a^{2}+b^{2}}',
+            why: 'Moduł to długość odcinka łączącego punkt $(a,b)$ na płaszczyźnie zespolonej z początkiem układu $(0,0)$. Jest zawsze liczbą rzeczywistą nieujemną.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Zauważ, że pod pierwiastkiem stoi suma kwadratów liczb rzeczywistych $a$ i $b$ — bez $i$. Dla $3+4i$ mamy $\\sqrt{3^{2}+4^{2}}=\\sqrt{25}=5$.',
+                'Skąd wzór: z twierdzenia Pitagorasa dla trójkąta o przyprostokątnych $|a|$ i $|b|$.',
+                'Skąd nazwa: łacińskie modulus znaczy miara albo długość.',
+            ],
+        },
+        'zesp-argument': {
+            name: 'Argument główny liczby zespolonej',
+            tex: '\\cos\\varphi=\\frac{a}{\\left|z\\right|},\\quad \\sin\\varphi=\\frac{b}{\\left|z\\right|},\\quad \\varphi\\in(-\\pi,\\pi]',
+            why: 'Argument główny to kąt skierowany od dodatniej półosi rzeczywistej do wektora $(a,b)$. Znak $a$ i $b$ wskazuje ćwiartkę i ustala kąt jednoznacznie.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Sam tangens $\\frac{b}{a}$ nie wystarcza, bo dla $1+i$ i $-1-i$ daje tę samą wartość $1$, choć to przeciwne ćwiartki ($\\frac{\\pi}{4}$ i $-\\frac{3\\pi}{4}$).',
+                'Dla $z=0$ argument nie jest określony, bo wektor zerowy nie ma kierunku.',
+            ],
+        },
+        'zesp-trygonometryczna': {
+            name: 'Postać trygonometryczna i wykładnicza',
+            tex: 'z=r(\\cos\\varphi+i\\sin\\varphi)=re^{i\\varphi}',
+            why: 'Każdą niezerową liczbę zespoloną można opisać jej modułem $r=|z|$ i kątem $\\varphi=\\operatorname{arg}(z)$. Wzór Eulera łączy postać trygonometryczną z wykładniczą.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Skąd wzór: ze związków $a=r\\cos\\varphi$ oraz $b=r\\sin\\varphi$ od razu wynika $a+bi=r(\\cos\\varphi+i\\sin\\varphi)$.',
+                'Wzór Eulera $e^{i\\varphi}=\\cos\\varphi+i\\sin\\varphi$ zamienia mnożenie i potęgowanie liczb zespolonych w proste dodawanie i mnożenie wykładników.',
+                'Dla $\\varphi=\\pi$ daje słynną tożsamość Eulera: $e^{i\\pi}=-1$.',
+            ],
+        },
+        'zesp-de-moivre': {
+            name: 'Wzór de Moivre’a (potęgowanie)',
+            tex: '\\left(r(\\cos\\varphi+i\\sin\\varphi)\\right)^{n}=r^{n}(\\cos(n\\varphi)+i\\sin(n\\varphi))',
+            why: 'Podnosząc liczbę zespoloną do całkowitej potęgi $n$, podnosimy jej moduł do potęgi $n$, a argument mnożymy przez $n$. Unikamy wielokrotnego mnożenia nawiasów.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Skąd wzór: w postaci wykładniczej $(re^{i\\varphi})^{n}=r^{n}e^{in\\varphi}$, co po powrocie do cosinusa i sinusa daje dokładnie wzór de Moivre’a.',
+                'Wzór działa dla każdego całkowitego $n$, w tym ujemnego.',
+                'Skąd nazwa: od francuskiego matematyka Abrahama de Moivre’a (XVIII wiek).',
+            ],
+        },
+        'zesp-pierwiastki': {
+            name: 'Pierwiastki n-tego stopnia liczby zespolonej',
+            tex: 'w_{k}=\\sqrt[n]{r}\\left(\\cos\\frac{\\varphi+2k\\pi}{n}+i\\sin\\frac{\\varphi+2k\\pi}{n}\\right),\\quad k=0,\\ldots,n-1',
+            why: 'Każda niezerowa liczba zespolona ma dokładnie $n$ pierwiastków $n$-tego stopnia. Wszystkie leżą równomiernie na okręgu o promieniu $\\sqrt[n]{r}$ co kąt $\\frac{2\\pi}{n}$.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Skąd wzór: z warunku $w^{n}=z$ moduł spełnia $\\rho^{n}=r$, więc $\\rho=\\sqrt[n]{r}$, a kąt $n\\alpha=\\varphi+2k\\pi$, stąd $\\alpha_{k}=\\frac{\\varphi+2k\\pi}{n}$.',
+                'Dla $n=2$ i wymiernego modułu $r$ pierwiastki $x+yi$ można też wyznaczyć algebraicznie z $x^{2}=\\frac{r+a}{2}$ i $y^{2}=\\frac{r-a}{2}$.',
+                'Sprawdzenie: każdy otrzymany pierwiastek podniesiony do potęgi $n$ musi oddać dokładnie $z$.',
+            ],
+        },
+        'zesp-kwadratowe': {
+            name: 'Równanie kwadratowe w zbiorze ℂ (Δ < 0)',
+            tex: '\\Delta<0\\ \\Rightarrow\\ \\sqrt{\\Delta}=i\\sqrt{-\\Delta},\\quad x_{1,2}=\\frac{-b\\pm i\\sqrt{-\\Delta}}{2a}',
+            why: 'W zbiorze liczb zespolonych ujemna delta nie kończy zadania: pierwiastek z $\\Delta<0$ zapisujemy jako $i\\sqrt{-\\Delta}$ i dostajemy parę pierwiastków sprzężonych.',
+            level: 'Studia: algebra liniowa, liczby zespolone',
+            more: [
+                'Skąd wzór: skoro $\\Delta<0$, to $-\\Delta>0$, więc $\\Delta=(-1)(-\\Delta)=i^{2}(-\\Delta)$ i pierwiastki z delty to $\\pm i\\sqrt{-\\Delta}$.',
+                'Dla równania o współczynnikach rzeczywistych i $\\Delta<0$ rozwiązania są zawsze liczbami sprzężonymi: $x_{2}=\\overline{x_{1}}$.',
+            ],
+        },
     });
 
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
@@ -1862,6 +1970,7 @@
         { id: 'granice', name: 'Granice' },
         { id: 'pochodne', name: 'Pochodne' },
         { id: 'calki', name: 'Całki' },
+        { id: 'zespolone', name: 'Liczby zespolone' },
         { id: 'chemia', name: 'Chemia' },
     ];
     // id: [dział, poziom (najniższy, na którym uczeń poznaje wzór), słowa do wyszukiwarki, „Spróbuj”, obiecany wynik, powiązane]
@@ -1875,6 +1984,16 @@
         'chem-elektrony': ['chemia', 'lr', ['bilans elektronowy', 'elektrony', 'redoks', 'utlenianie', 'redukcja'], 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', '2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 5Cl₂ + 8H₂O', ['chem-nww', 'chem-redoks', 'chem-stopnie']],
         'chem-nww': ['chemia', 'lr', ['NWW', 'mnożniki', 'bilans elektronowy', 'wspólna wielokrotność', 'redoks'], 'Cu + HNO3 -> Cu(NO3)2 + NO + H2O', '3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO + 4H₂O', ['chem-elektrony', 'chem-polowka', 'chem-bilans']],
         'chem-polowka': ['chemia', 'st', ['jonowo-elektronowo', 'półreakcja', 'środowisko kwaśne', 'środowisko zasadowe', 'środowisko obojętne', 'redoks'], 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O', ['chem-elektrony', 'chem-nww', 'chem-bilans']],
+        'zesp-jednostka': ['zespolone', 'st', ['jednostka urojona', 'potęgi i', 'i kwadrat', 'liczby zespolone'], 'i^2025', 'i', ['zesp-dzialania', 'zesp-de-moivre']],
+        'zesp-dzialania': ['zespolone', 'st', ['liczby zespolone', 'mnożenie zespolonych', 'dodawanie zespolonych', 'Re', 'Im', 'część rzeczywista', 'część urojona'], '(2+3i)*(4-5i)', '23 + 2i', ['zesp-jednostka', 'zesp-dzielenie', 'zesp-sprzezenie']],
+        'zesp-sprzezenie': ['zespolone', 'st', ['sprzężenie', 'liczba sprzężona', 'conj', 'zespolone'], 'sprzężenie 3+4i', '3 − 4i', ['zesp-dzielenie', 'zesp-modul']],
+        'zesp-dzielenie': ['zespolone', 'st', ['dzielenie liczb zespolonych', 'iloraz zespolonych', 'sprzężenie mianownika'], '1/(1+i)', '1/2 − 1/2 · i', ['zesp-sprzezenie', 'zesp-dzialania']],
+        'zesp-modul': ['zespolone', 'st', ['moduł', 'moduł liczby zespolonej', 'wartość bezwzględna zespolonej', '|z|'], '|3+4i|', '5', ['zesp-argument', 'zesp-trygonometryczna']],
+        'zesp-argument': ['zespolone', 'st', ['argument', 'argument główny', 'arg', 'kąt liczby zespolonej'], 'argument 1+i', 'π/4 (45°)', ['zesp-modul', 'zesp-trygonometryczna']],
+        'zesp-trygonometryczna': ['zespolone', 'st', ['postać trygonometryczna', 'postać wykładnicza', 'wzór Eulera', 'zespolone'], 'postać trygonometryczna 1+i', '√2 · (cos(π/4) + i · sin(π/4))', ['zesp-modul', 'zesp-argument', 'zesp-de-moivre']],
+        'zesp-de-moivre': ['zespolone', 'st', ['de Moivre', 'wzór de Moivre\'a', 'potęga liczby zespolonej', 'zespolone'], '(1+i)^6', '−8i', ['zesp-trygonometryczna', 'zesp-pierwiastki']],
+        'zesp-pierwiastki': ['zespolone', 'st', ['pierwiastki zespolone', 'pierwiastki n-tego stopnia', 'de Moivre', 'pierwiastek z liczby ujemnej'], 'pierwiastki 3 stopnia z -8', 'w₀ = 1 + √3 · i, w₁ = −2, w₂ = 1 − √3 · i', ['zesp-de-moivre', 'zesp-trygonometryczna']],
+        'zesp-kwadratowe': ['zespolone', 'st', ['równanie kwadratowe w C', 'ujemna delta', 'pierwiastki zespolone równania', 'zespolone'], 'x^2 + 2x + 5 = 0 w C', 'x₁ = −1 − 2i, x₂ = −1 + 2i', ['delta', 'zesp-jednostka', 'zesp-sprzezenie']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],
@@ -2470,6 +2589,46 @@
         'kolejnosc-dzialan': {
             prościej: 'Najpierw nawiasy i pierwiastki, potem potęgi, potem mnożenie i dzielenie, na końcu dodawanie i odejmowanie.',
             kiedyWolno: 'Zawsze. Po wstawieniu liczby liczymy wyrażenie zwykłą kolejnością działań.',
+        },
+        'zesp-jednostka': {
+            prościej: 'Potęgi $i$ powtarzają się co 4 ($1, i, -1, -i$), więc wystarczy reszta wykładnika z dzielenia przez 4.',
+            kiedyWolno: 'Dla każdego całkowitego wykładnika (także ujemnego i zera).',
+        },
+        'zesp-dzialania': {
+            prościej: 'Dodajemy osobno części bez $i$ i z $i$, a przy mnożeniu wymnażamy nawiasy i wstawiamy $i^{2}=-1$.',
+            kiedyWolno: 'Dla dowolnych liczb zespolonych zapisanych w postaci $a+bi$.',
+        },
+        'zesp-sprzezenie': {
+            prościej: 'Zmieniamy znak tylko przy $i$; część rzeczywista zostaje taka sama.',
+            kiedyWolno: 'Dla każdej liczby zespolonej.',
+        },
+        'zesp-dzielenie': {
+            prościej: 'Mnożymy górę i dół ułamka przez mianownik ze zmienionym znakiem przy $i$, żeby $i$ zniknęło z dołu.',
+            kiedyWolno: 'Gdy mianownik jest różny od zera.',
+        },
+        'zesp-modul': {
+            prościej: 'Podnosimy $a$ i $b$ do kwadratu, dodajemy i wyciągamy pierwiastek — jak przeciwprostokątną z Pitagorasa.',
+            kiedyWolno: 'Dla każdej liczby zespolonej $a+bi$ (bez $i$ pod pierwiastkiem).',
+        },
+        'zesp-argument': {
+            prościej: 'Sprawdzamy ćwiartkę punktu $(a,b)$ oraz wartości $\\cos\\varphi=\\frac{a}{r}$ i $\\sin\\varphi=\\frac{b}{r}$.',
+            kiedyWolno: 'Dla każdej niezerowej liczby zespolonej ($z\\ne 0$).',
+        },
+        'zesp-trygonometryczna': {
+            prościej: 'Wystarczy znać długość $r$ i kąt $\\varphi$, a potem wstawić je do $r(\\cos\\varphi+i\\sin\\varphi)$ albo $re^{i\\varphi}$.',
+            kiedyWolno: 'Dla każdej niezerowej liczby zespolonej ($z\\ne 0$).',
+        },
+        'zesp-de-moivre': {
+            prościej: 'Zamiast mnożyć nawias wiele razy, podnosimy moduł $r$ do potęgi $n$, a kąt $\\varphi$ mnożymy przez $n$.',
+            kiedyWolno: 'Dla każdej niezerowej liczby zespolonej i całkowitego wykładnika $n$.',
+        },
+        'zesp-pierwiastki': {
+            prościej: 'Wyciągamy pierwiastek z modułu, dzielimy kąt przez $n$ i obracamy się co $\\frac{2\\pi}{n}$, aż dostaniemy $n$ liczb.',
+            kiedyWolno: 'Dla każdej niezerowej liczby zespolonej i naturalnego stopnia $n\\ge 2$.',
+        },
+        'zesp-kwadratowe': {
+            prościej: 'Gdy delta wyjdzie ujemna, piszemy $i\\sqrt{-\\Delta}$ zamiast $\\sqrt{\\Delta}$ i dalej liczymy ze zwykłych wzorów na $x_{1}, x_{2}$.',
+            kiedyWolno: 'W zbiorze liczb zespolonych $\\mathbb{C}$ (w zbiorze rzeczywistym $\\mathbb{R}$ przy $\\Delta<0$ brak rozwiązań).',
         },
     };
     for (const [id, extra] of Object.entries(ASK)) if (FORMULAS[id]) Object.assign(FORMULAS[id], extra);
