@@ -115,6 +115,7 @@ const ASSETS_TO_CACHE = [
     './js/warsztat.js',
     './js/graph-ui.js',
     './js/notepad-ui.js',
+    './js/calc-display-fit.js',
     './app.js',
     './styles.css'
 ];

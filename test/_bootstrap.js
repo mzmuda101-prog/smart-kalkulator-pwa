@@ -144,6 +144,7 @@ try {
   load('js/warsztat.js');
   load('js/graph-ui.js');
   load('js/notepad-ui.js');
+  load('js/calc-display-fit.js');
   load('app.js');
 } catch (e) {
   console.error('❌ Błąd ładowania:', e && e.stack || e);
