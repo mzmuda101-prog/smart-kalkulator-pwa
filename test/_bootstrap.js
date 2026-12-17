@@ -142,6 +142,7 @@ try {
   load('js/notepad-engine.js');
   load('command-definitions.js');
   load('js/warsztat.js');
+  load('js/graph-ui.js');
   load('app.js');
 } catch (e) {
   console.error('❌ Błąd ładowania:', e && e.stack || e);
