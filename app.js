@@ -5654,9 +5654,15 @@
         function _calcFinishStops(stops, whole, scale) {
             var sc = Math.max(0.5, scale || 1);
             for (var hi = 0; hi < stops.length; hi++) stops[hi].hx = stops[hi].x;
+            var minGap = 5 * sc;
             for (var hi2 = 1; hi2 < stops.length; hi2++) {
                 var p0 = stops[hi2 - 1], p1 = stops[hi2];
-                if (!p0.slot && !p1.slot && Math.abs(p1.x - p0.x) < 2) { p0.hx = p0.x - 1.5; p1.hx = p1.x + 1.5; }
+                if (!p0.slot && !p1.slot && Math.abs(p1.hx - p0.hx) < minGap &&
+                    Math.abs((p0.top + p0.bottom) / 2 - (p1.top + p1.bottom) / 2) < 10 * sc) {
+                    var hMid = (p0.hx + p1.hx) / 2;
+                    if (p0.hx <= p1.hx) { p0.hx = hMid - minGap / 2; p1.hx = hMid + minGap / 2; }
+                    else { p0.hx = hMid + minGap / 2; p1.hx = hMid - minGap / 2; }
+                }
             }
             for (var k = 0; k < stops.length; k++) {
                 var a1 = stops[k], ht = whole.top, hb = whole.bottom;
@@ -5773,6 +5779,16 @@
             function walkSlot(sl) {
                 var sp = exprMap.slots[sl.id];
                 if (!sp) return;
+                var radMinTop = null;
+                if (sl.name === 'rad') {
+                    var radEl = ink.querySelector('[data-slot="' + sl.id + '"]');
+                    var vlist = radEl && radEl.closest('.ML__vlist');
+                    var sqLine = vlist && vlist.querySelector('.ML__sqrt-line');
+                    if (sqLine) {
+                        var lr = sqLine.getBoundingClientRect();
+                        if (lr.height > 0) radMinTop = lr.bottom + 1;
+                    }
+                }
                 if (!sl.items.length) {
                     if (sl.id === _ftState.tree.root.id) return;
                     var sq = idRects[sl.id];
@@ -5820,7 +5836,7 @@
                         x = L.right + (prevBlk ? 2 : 0);
                         top = L.top; bottom = L.bottom;
                     } else if (L && R) {
-                        x = prevBlk ? L.right + 2 : L.right;
+                        x = R.left > L.right ? (L.right + R.left) / 2 : L.right;
                         top = prevBlk ? R.top : Math.min(L.top, R.top);
                         bottom = prevBlk ? R.bottom : Math.max(L.bottom, R.bottom);
                     } else if (L) {
@@ -5829,6 +5845,7 @@
                         x = R.left; top = R.top; bottom = R.bottom;
                     }
                     if (x !== null) {
+                        if (radMinTop !== null && top < radMinTop) top = Math.min(radMinTop, bottom - 8);
                         var pos = sp.offsets[idx] != null ? sp.offsets[idx] : sp.end;
                         stops.push({ s: pos, e: pos, exit: false, slot: false, slotId: sl.id, index: idx, x: x, top: top, bottom: bottom });
                     }

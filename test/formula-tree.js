@@ -1108,6 +1108,21 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
     }
     ok('100% szablonów klawiatury Wzory parsuje się i rysuje w MATM0_FTREE (0 fallbacków)',
         failedTpls.length === 0, failedTpls);
+
+    // 17. Regresja: cienki odstęp \, przed blokiem Op (fn/logb/lim) po elemencie wartościowym (np. √x ln x), bez podwójnej spacji po operatorach
+    {
+        const t1 = FT.fromExpr('((sqrt(x)ln(x))/(e^(x)+arctg(x)))′');
+        const tex1 = t1 ? FT.toLatex(t1, null, { caret: false }) : '';
+        ok('Regresja ((sqrt(x)ln(x))/(e^(x)+arctg(x)))′: toLatex ma \\, między \\sqrt i \\ln',
+            /\}\\\,\\htmlData\{id=[^}]+\}\{\\ln/.test(tex1), tex1);
+        ok('Regresja ((sqrt(x)ln(x))/(e^(x)+arctg(x)))′: brak \\, po + przed arctg',
+            !/\+[^\\]*\\,/.test(tex1), tex1);
+
+        const t2 = FT.fromExpr('2sin(x)+x*ln(x)');
+        const tex2 = t2 ? FT.toLatex(t2, null, { caret: false }) : '';
+        ok('2sin(x)+x*ln(x): \\, przed sin po 2, brak \\, po * przed ln',
+            /2\}\\\,\\htmlData\{id=[^}]+\}\{\\sin/.test(tex2) && !/\\cdot \}\\\,\\htmlData/.test(tex2), tex2);
+    }
 }
 
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);

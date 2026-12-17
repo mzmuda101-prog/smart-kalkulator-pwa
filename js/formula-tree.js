@@ -734,6 +734,12 @@
         return inner;
     }
 
+    /** @param {Item} it @returns {boolean} */
+    const isOpLatexBlock = (it) => isBlock(it) && (
+        (it.kind === 'fn' && it.meta.name !== 'floor' && it.meta.name !== 'ceil') ||
+        it.kind === 'logb' || it.kind === 'lim' || it.kind === 'integral' || it.kind === 'sum' || it.kind === 'prod'
+    );
+
     /** @param {Tree} tree @param {Cursor | null} [cursor] @param {{ caret?: boolean }} [opts] @returns {string} */
     function toLatex(tree, cursor, opts) {
         const showCaret = !opts || opts.caret !== false;
@@ -751,6 +757,12 @@
                 if (showCaret && i === cIdx) out += '\\htmlData{caret=1}{}';
                 const it = sl.items[i];
                 if (isBlock(it)) {
+                    if (i > 0 && isOpLatexBlock(it)) {
+                        const prev = sl.items[i - 1];
+                        if (isBlock(prev) || (!OP_STOP_RE.test(prev.value) && !/^[\[(\{]$/.test(prev.value) && prev.value !== 'mod')) {
+                            out += '\\,';
+                        }
+                    }
                     out += NODE_SPECS[it.kind].toLatex(it, renderSlot);
                     continue;
                 }

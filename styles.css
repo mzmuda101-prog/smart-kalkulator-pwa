@@ -1317,6 +1317,7 @@
         /* [EN] Podświetlenie aktywnego kontenera (wnętrze √, mianownik, wykładnik, nawias) — wzór MathField (.ML__contains-caret), 0 px skoku układu */
         .calc-formula [data-scope], .calc-loupe [data-scope] { border-radius: 4px; }
         .calc-formula [data-scope] { transition: background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
+        .calc-display.is-dragging .calc-formula [data-scope] { transition: none; }
         .calc-formula [data-scope].is-active-scope,
         .calc-loupe [data-scope].is-active-scope {
             background-color: rgba(37, 99, 235, 0.09);

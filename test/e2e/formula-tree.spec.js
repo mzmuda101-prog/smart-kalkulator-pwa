@@ -410,3 +410,115 @@ test('Krok 3: stopnie i minuty □°□′ oraz □°□′□″ przez drzewo s
   await expect(disp).toHaveClass(/is-drawn/);
   await expect(page.locator('#calcResult')).toHaveText('1');
 });
+
+test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x\\,ln, wysokość w √, brak transition w drag, strefy hx', async ({ page }) => {
+  await openWzory(page);
+  const disp = page.locator('.calc-display');
+
+  await page.evaluate(() => {
+    window.__matm0.setCalcExpression('((sqrt(x)ln(x))/(e^(x)+arctg(x)))′');
+  });
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcFormula [data-id]').first()).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+
+  // 1) Między √x a ln(x) jest widoczna przerwa (thinspace) i kursor nie wchodzi na glif "l" w ln
+  const gapAndCaret = await page.evaluate(() => {
+    const formula = document.getElementById('calcFormula');
+    const expr = document.getElementById('calcExpr');
+    const sqrtSign = formula.querySelector('.ML__sqrt-sign');
+    const sqrtEl = sqrtSign && sqrtSign.closest('[data-id]');
+    const lnOp = Array.from(formula.querySelectorAll('.ML__op-group')).find((el) => el.textContent === 'ln');
+    const lnEl = lnOp && lnOp.closest('[data-id]');
+    const sqrtRect = sqrtEl.getBoundingClientRect();
+    const lnRect = lnOp.getBoundingClientRect();
+
+    // Ustaw kursor w liczniku tuż między √x a ln(x)
+    const v = expr.value;
+    const pos = v.indexOf('ln(');
+    expr.focus();
+    expr.setSelectionRange(pos, pos);
+    expr.dispatchEvent(new Event('click', { bubbles: true }));
+    const caret = formula.querySelector('.calc-caret');
+    const cRect = caret && !caret.hidden ? caret.getBoundingClientRect() : null;
+    return {
+      gap: lnRect.left - sqrtRect.right,
+      caretRight: cRect ? cRect.right : null,
+      lnLeft: lnRect.left,
+    };
+  });
+  expect(gapAndCaret.gap).toBeGreaterThan(1.2);
+  expect(gapAndCaret.caretRight).not.toBeNull();
+  expect(gapAndCaret.caretRight).toBeLessThanOrEqual(gapAndCaret.lnLeft + 0.5);
+
+  // 2) Kursor wewnątrz √x (przed x) nie przebija górnej belki .ML__sqrt-line
+  const sqrtCaret = await page.evaluate(() => {
+    const formula = document.getElementById('calcFormula');
+    const expr = document.getElementById('calcExpr');
+    const radEl = formula.querySelector('[data-scope="rad"]');
+    const vlist = radEl && radEl.closest('.ML__vlist');
+    const sqLine = vlist && vlist.querySelector('.ML__sqrt-line');
+    const lineRect = sqLine.getBoundingClientRect();
+
+    // Kursor przed x wewnątrz sqrt(x)
+    const pos = expr.value.indexOf('sqrt(') + 5;
+    expr.focus();
+    expr.setSelectionRange(pos, pos);
+    expr.dispatchEvent(new Event('click', { bubbles: true }));
+    const caret = formula.querySelector('.calc-caret');
+    const cRect = caret && !caret.hidden ? caret.getBoundingClientRect() : null;
+    return {
+      caretTop: cRect ? cRect.top : null,
+      lineBottom: lineRect.bottom,
+      caretHeight: cRect ? cRect.height : null,
+    };
+  });
+  expect(sqrtCaret.caretTop).not.toBeNull();
+  expect(sqrtCaret.caretTop).toBeGreaterThanOrEqual(sqrtCaret.lineBottom - 0.5);
+  expect(sqrtCaret.caretHeight).toBeGreaterThanOrEqual(8);
+
+  // 3) Poza dragiem [data-scope] ma transition, a podczas dragu (is-dragging) transition jest wyłączone
+  const scopeTransBefore = await page.evaluate(() => {
+    const sc = document.querySelector('#calcFormula [data-scope]');
+    return getComputedStyle(sc).transitionDuration;
+  });
+  expect(parseFloat(scopeTransBefore)).toBeGreaterThan(0);
+
+  const box = await page.locator('#calcFormula [data-scope="rad"]').boundingBox();
+  const lnBox = await page.locator('#calcFormula [data-id]', { hasText: /^ln/ }).first().boundingBox();
+  const startX = box.x - 10;
+  const startY = box.y + box.height / 2;
+
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.waitForTimeout(340);
+  await expect(disp).toHaveClass(/is-dragging/);
+
+  const scopeTransDuringDrag = await page.evaluate(() => {
+    const sc = document.querySelector('#calcFormula [data-scope]');
+    return getComputedStyle(sc).transitionDuration;
+  });
+  expect(parseFloat(scopeTransDuringDrag)).toBe(0);
+
+  // 4) Przeciąganie palcem wokół √x trafia w każdą z pozycji: √|x, √x| (w środku rad) i √x|ln (na zewnątrz w num)
+  const seenStates = new Set();
+  const endX = lnBox.x + lnBox.width * 0.65;
+  const steps = 40;
+  for (let i = 0; i <= steps; i++) {
+    const x = startX + ((endX - startX) * i) / steps;
+    await page.mouse.move(x, startY);
+    const st = await page.evaluate(() => {
+      const expr = document.getElementById('calcExpr');
+      const scope = document.querySelector('#calcFormula [data-scope].is-active-scope');
+      return (scope ? scope.getAttribute('data-scope') : 'none') + '@' + expr.selectionStart;
+    });
+    seenStates.add(st);
+  }
+  await page.mouse.up();
+  await expect(disp).not.toHaveClass(/is-dragging/);
+
+  const radStartPos = await page.evaluate(() => document.getElementById('calcExpr').value.indexOf('sqrt(') + 5);
+  expect(seenStates.has('rad@' + radStartPos)).toBe(true);       // √|x
+  expect(seenStates.has('rad@' + (radStartPos + 1))).toBe(true); // √x| (w środku)
+  expect(seenStates.has('num@' + (radStartPos + 2))).toBe(true); // √x|ln (na zewnątrz)
+});
