@@ -1192,8 +1192,11 @@
         /* [EN] Chipy leżą na polu wyrażenia — puste miejsca muszą przepuszczać stuknięcie do pola (kursor/klawiatura). */
         .calc-display .calc-live-hint.is-inline { pointer-events: none; }
         .calc-display .calc-live-hint.is-inline .calc-hint-chip { pointer-events: auto; }
-        .calc-live-hint.is-inline .calc-hint-chip { min-height: 26px; display: inline-flex; align-items: center; white-space: nowrap; }
-        .calc-live-hint.is-inline .calc-hint-chip--suggest { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-family: var(--font); }
+        .calc-live-hint.is-inline .calc-hint-chip { flex: 0 0 auto; min-height: 26px; display: inline-flex; align-items: center; white-space: nowrap; }
+        .calc-live-hint.is-inline .calc-hint-chip--suggest { font-family: var(--font); }
+        /* [EN] audyt #87: tylko pojedynczy długi komunikat („Nie rozumiem…”) skraca się wielokropkiem;
+           wiersz wielu chipów (Pochodna · Dziedzina · Miejsca zerowe · Wykres) przewija się w bok bez ucinania słów */
+        .calc-live-hint.is-inline .calc-hint-chip--suggest:only-child { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
         .calc-live-hint.is-inline .calc-hint-chip--suggest.is-unknown { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
         .calc-suggest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
         .calc-info-icon { width: 14px; height: 14px; flex-shrink: 0; }
@@ -6484,8 +6487,11 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     touch-action: pan-x;
 }
 .calc-grid--wzory .calc-btn-label {
-    display: inline-block;
-    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
+    max-width: 100%;
 }
 .calc-grid--wzory .calc-btn.is-pressed,
 .calc-grid--wzory .calc-btn:active {
@@ -6511,32 +6517,34 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 .calc-grid--wzory .calc-btn--word .calc-btn-label { font-size: 0.78em; letter-spacing: -0.015em; }
 .calc-grid--wzory .calc-btn--long .calc-btn-label { font-size: 0.62em; letter-spacing: -0.025em; }
 
-/* Hybrydowy wskaźnik wariantów w rogu: kropka dla 3+ / długich; dyskretny mini-napis dla 1–2 krótkich */
+/* Hybrydowy wskaźnik wariantów w rogu: kropka dla 3+ / długich; spójny akcentowy mini-napis dla 1–2 krótkich (audyt #92) */
 .calc-btn.has-alt-dot::after {
     content: "";
     position: absolute;
-    inset-block-start: 6px;
-    inset-inline-end: 6px;
-    inline-size: 5px;
-    block-size: 5px;
+    inset-block-start: 5px;
+    inset-inline-end: 5px;
+    inline-size: 6px;
+    block-size: 6px;
     border-radius: 50%;
     background: var(--primary);
-    opacity: 0.85;
+    opacity: 0.95;
     pointer-events: none;
 }
 .calc-kb-util-btn.has-alt-dot { position: relative; }
-.calc-kb-util-btn.has-alt-dot::after { content: ""; position: absolute; inset-block-start: 5px; inset-inline-end: 5px; inline-size: 4px; block-size: 4px; border-radius: 50%; background: var(--primary); opacity: 0.7; pointer-events: none; }
-.calc-btn--equals.has-alt-dot::after { background: currentColor; opacity: 0.75; }
+.calc-kb-util-btn.has-alt-dot::after { content: ""; position: absolute; inset-block-start: 5px; inset-inline-end: 5px; inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--primary); opacity: 0.9; pointer-events: none; }
+.calc-btn--equals.has-alt-dot::after { background: currentColor; opacity: 0.85; }
 .calc-btn-alt {
     position: absolute;
     inset-block-start: 4px;
-    font-size: 0.5em;
-    font-weight: 600;
+    font-size: 0.54em;
+    font-weight: 700;
     line-height: 1;
-    opacity: 0.52;
+    color: var(--primary);
+    opacity: 0.82;
     pointer-events: none;
 }
 .calc-btn-alt--tr { inset-inline-end: 5px; }
+.calc-btn--operator .calc-btn-alt { color: currentColor; opacity: 0.78; }
 .calc-btn--equals .calc-btn-alt { color: var(--eq-rel-on-key); opacity: 1; } /* [EN] ten sam „=” co wariant spod przytrzymania */
 /* Kropkowane pole □ i piętrowe symbole matematyczne na klawiszach (app.js _fkSetLabel) */
 .fk-slot {
@@ -6560,7 +6568,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     pointer-events: none;
 }
 /* pierwiastek na klawiszu: stopień nad lewym ramieniem √, jak na kartce (app.js _fkSetLabel) */
-.fk-root { position: relative; display: inline-block; }
+.fk-root { position: relative; display: inline-block; padding-inline-start: 0.06em; }
 .fk-root--nth { padding-inline-start: 0.22em; }
 .fk-root-idx {
     position: absolute;
@@ -6787,7 +6795,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 @media (hover: hover) and (pointer: fine) { .calc-alt-opt:hover { border-color: var(--primary); } }
 
 /* Paleta liter pod przytrzymaniem abc: ten sam dymek i przyciski co warianty klawiszy (.calc-alt-pop/.calc-alt-opt), tylko siatka 7×4 */
-.calc-alt-pop.calc-abc-pop { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-inline-size: none; inline-size: min(24rem, calc(100vw - 16px)); }
+.calc-alt-pop.calc-abc-pop { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-inline-size: none; inline-size: min(24rem, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .calc-abc-pop .calc-alt-opt { min-inline-size: 0; padding: 0; }
 @media (max-width: 359px) { .calc-alt-pop.calc-abc-pop { grid-template-columns: repeat(6, minmax(0, 1fr)); } } /* [EN] ≥ 40 px na przycisk także na 320 px */
 
@@ -8020,3 +8028,109 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
 .rf-ghost { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
 .rf-ghost .calc-result-draw-ink { visibility: hidden; } /* [EN] duch starego rysunku: widać tylko znikające znaki (visibility: visible na nich) */
 .calc-result-row.has-draw > .calc-result { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; pointer-events: none; } /* [EN] jak sr-only: bez pudełka, które nachodzi na sąsiadów */
+
+/* ============================================================
+   Telefon w poziomie (audyt #85, np. iPhone 844×390):
+   kompaktowy nagłówek + układ 2-kolumnowy karty kalkulatora
+   (ekranik i pasek narzędzi po lewej | pełna klawiatura po prawej)
+   — zero przewijania strony i klawisze ≥ 44 px z poszanowaniem safe-area.
+   ============================================================ */
+@media (min-width: 560px) and (max-height: 460px) {
+    .app-header {
+        height: auto !important;
+        padding: calc(4px + var(--safe-top)) calc(10px + var(--safe-right)) 4px calc(10px + var(--safe-left));
+    }
+    .app-header .subtitle,
+    .app-header .header-grip { display: none !important; }
+    .app-header h1 { font-size: 0.98rem; }
+    .app-header .header-icon-btn { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+    .tab-nav {
+        position: static;
+        padding: 3px calc(10px + var(--safe-right)) 3px calc(10px + var(--safe-left));
+        gap: 4px;
+    }
+    .tab-btn { padding: 6px 10px; font-size: 0.78rem; min-height: 30px; }
+
+    body.calc-landscape-split:not(.calc-sentence) {
+        height: 100dvh;
+        overflow: hidden;
+    }
+    body.calc-landscape-split:not(.calc-sentence) .panels {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-width: none;
+        width: 100%;
+        padding: 4px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(8px + var(--safe-left));
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator.active {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .card {
+        display: grid !important;
+        grid-template-columns: minmax(230px, 38%) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        column-gap: 10px;
+        row-gap: 6px;
+        flex: 1 1 auto;
+        height: 100%;
+        min-height: 0 !important;
+        margin: 0;
+        padding: 8px 10px;
+        overflow: hidden !important;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-display {
+        grid-column: 1;
+        grid-row: 1;
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0;
+        padding: 10px 12px max(10px, var(--calc-tip-pad-bottom, 0px));
+        --calc-result-font: 2rem;
+        --calc-result-row-min: 2.35rem;
+        grid-template-rows: minmax(0, 1fr) auto var(--calc-result-row-min) auto;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools {
+        grid-column: 1;
+        grid-row: 2;
+        margin: 0;
+        gap: 4px;
+        flex-wrap: nowrap;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .history-label {
+        position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .history-open-btn,
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-help-btn,
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-layout-toggle--tools,
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-keys-toggle--tools,
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-scan-btn--tools {
+        min-height: 40px;
+        padding: 0 7px;
+        font-size: 0.76rem;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-grid {
+        grid-column: 2;
+        grid-row: 1 / -1;
+        height: 100%;
+        min-height: 0 !important;
+        margin: 0;
+        gap: 5px;
+    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-grid.calc-grid--wzory {
+        gap: 4px;
+    }
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-util { gap: 4px; }
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-util-btn { min-height: 32px; font-size: 0.8rem; }
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-tabs { padding: 2px; gap: 3px; }
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-tab,
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-tab-copy { min-height: 24px; font-size: 0.74rem; }
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-page,
+    body.calc-landscape-split:not(.calc-sentence) .calc-kb-scroll-grid { gap: 4px; }
+}

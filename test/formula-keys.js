@@ -154,6 +154,7 @@ const SAMPLE = {
     '□° na rad': ['', ['180'], '', Math.PI],
     '□ rad na °': ['', ['π/6'], '', 30],
     'tg^2(□)': ['', ['pi/4'], '', 1],
+    'ctg^2(□)': ['', ['pi/4'], '', 1],
     'sec(□)': ['', ['60'], '', 2],
     'cosec(□)': ['', ['30'], '', 2],
     'd^2/dx^2 □': ['', ['x^3'], '', 'f″(x) = 6x'],
@@ -233,7 +234,7 @@ ok('cornerHint ∞ → { tr: "−∞" }', JSON.stringify(K.cornerHint(byCalc('�
 ok('cornerHint lim_{x→□} → { dot: true }', JSON.stringify(K.cornerHint(byCalc('lim_{x→□}'))) === JSON.stringify({ dot: true }), byCalc('lim_{x→□}') && K.cornerHint(byCalc('lim_{x→□}')));
 ok('cornerHint lim_{x→□⁺} → { tr: "0⁺" }', JSON.stringify(K.cornerHint(byCalc('lim_{x→□⁺}'))) === JSON.stringify({ tr: '0⁺' }), byCalc('lim_{x→□⁺}') && K.cornerHint(byCalc('lim_{x→□⁺}')));
 ok('cornerHint lim_{x→□⁻} → { tr: "0⁻" }', JSON.stringify(K.cornerHint(byCalc('lim_{x→□⁻}'))) === JSON.stringify({ tr: '0⁻' }), byCalc('lim_{x→□⁻}') && K.cornerHint(byCalc('lim_{x→□⁻}')));
-for (const fn of ['sin', 'cos', 'tg']) {
+for (const fn of ['sin', 'cos', 'tg', 'ctg']) {
     ok('cornerHint ' + fn + ' → { tr: "²" }', JSON.stringify(K.cornerHint(byTrigTop(fn))) === JSON.stringify({ tr: '²' }), byTrigTop(fn) && K.cornerHint(byTrigTop(fn)));
 }
 ok('cornerHint > → { dot: true }', JSON.stringify(K.cornerHint(byBasic('>'))) === JSON.stringify({ dot: true }), byBasic('>') && K.cornerHint(byBasic('>')));

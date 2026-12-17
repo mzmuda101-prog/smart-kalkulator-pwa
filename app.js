@@ -1354,6 +1354,7 @@
             } else {
                 document.body.classList.remove('calc-panel-active');
                 document.body.classList.remove('calc-split-active');
+                document.body.classList.remove('calc-landscape-split');
             }
         }
 
@@ -1966,7 +1967,7 @@
         /* ── Klawiatura matematyczna „Wzory” (spec 2026-12-02): stały pasek narzędzi (abc, ←, →, AC, ⌫),
            4 zakładki-chipy (+ − × ÷, f(x) log, sin cos, lim ∫), hybrydowy cornerHint (mini-znak / kropka),
            poziomy dymek wariantów i szablony z polami □. Dane: js/formula-keys.js (MATM0_FKEYS). ── */
-        var _calcGridHtml = null, _fkPage = 'calc', _fkTab = 'basic', _fkHold = null, _fkPop = null;
+        var _calcGridHtml = null, _fkPage = 'calc', _fkTab = 'basic', _fkHold = null, _fkPop = null, _fkSlideTipShown = false;
         var _kbBuilt = { calc: null, wzory: null }; // [EN] klawiatura poza ekranem (DocumentFragment) — renderCalcKeys
         var _fkRepeatTimer = 0, _fkRepeatIv = 0;
         var _kbSel = { start: 0, end: 0 }, _kbSelVal = '';
@@ -2087,12 +2088,13 @@
             _fkPop = pop; // [EN] wspólne zamykanie: _fkClosePop, klik poza paletą, Escape
             var r = anchorBtn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
             var left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
-            var above = r.top - ph - 8 >= 8;
-            var top = above ? r.top - ph - 8 : r.bottom + 8;
+            // [EN] audyt #89: paleta liter otwiera się pod paskiem narzędzi (nad klawiszami), żeby nie zasłaniać pola wzoru
+            var below = r.bottom + ph + 8 <= window.innerHeight - 8;
+            var top = below ? r.bottom + 8 : Math.max(8, Math.min(r.top - ph - 8, window.innerHeight - ph - 8));
             var originX = Math.max(12, Math.min(pw - 12, Math.round(r.left + r.width / 2 - left)));
             pop.style.left = Math.round(left) + 'px';
             pop.style.top = Math.round(top) + 'px';
-            pop.style.setProperty('--pop-origin', originX + 'px ' + (above ? '100%' : '0%'));
+            pop.style.setProperty('--pop-origin', originX + 'px ' + (below ? '0%' : '100%'));
             requestAnimationFrame(function() { if (_fkPop === pop) pop.classList.add('is-open'); });
         }
         function _fkUtilDown(e, utilBtn) {
@@ -2671,7 +2673,8 @@
                     var k = FK.view(raw, exprVal);
                     var b = document.createElement('button');
                     b.type = 'button';
-                    var isLongWord = k.cls === 'word' && k.label.length > 5 && !/^lim_\{/.test(k.label);
+                    // [EN] audyt #91: równe rozmiary dla wszystkich funkcji odwrotnych/area (arctg, artgh jak arcsin, arsinh)
+                    var isLongWord = k.cls === 'word' && (k.label.length > 5 || /^ar[a-z]{3,}$/.test(k.label)) && !/^lim_\{/.test(k.label);
                     var isCompactFn = k.cls === 'fn' && k.label.length >= 4 && !/^(?:d(?:\^\u25A1|[²³])?\/|∫_)/.test(k.label);
                     b.className = 'calc-btn ' + (k.cls === 'word'
                         ? 'calc-btn--fn calc-btn--word' + (isLongWord ? ' calc-btn--long' : '')
@@ -2849,7 +2852,12 @@
                 return;
             }
             // [EN] Decyzja Mateusza (2026-12-02, testy iPhone): puszczenie bez wyboru wariantu zamyka dymek, żeby nie zasłaniał klawiszy
+            var releasedOnKey = !!(el && h.btn && h.btn.contains(el) && h.key && h.key.alts && h.key.alts.length && !h.key.steps);
             _fkClosePop();
+            if (releasedOnKey && !_fkSlideTipShown) {
+                _fkSlideTipShown = true;
+                showToast('Przesuń palec na wariant i puść');
+            }
         }
         function _fkPointerCancel(e) {
             if (_fkHold && _fkHold.pointerId != null && e && e.pointerId != null && e.pointerId !== _fkHold.pointerId) return;
@@ -3810,7 +3818,11 @@
                 if (c.graph && graphCommand) { // [EN] chip „Wykres” przy samej funkcji: ta sama droga co kreator (Komenda + updateGraph)
                     graphCommand.value = c.graph;
                     if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(c.graph);
+                    // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
+                    var kc = document.getElementById('komendaInputCard');
+                    if (kc && !(_wideMQ && _wideMQ.matches)) kc.open = false;
                     switchTab('komenda');
+                    if (panelsEl) panelsEl.scrollTop = 0;
                     updateGraph();
                     return;
                 }
@@ -5995,6 +6007,9 @@
         function _isCalcMobileLayout() {
             return (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) < 640; // [EN] bez wymuszania układu (calc-layout-tune.js)
         }
+        function _isCalcLandscapeLayout() {
+            return window.innerWidth >= 560 && window.innerHeight <= 460;
+        }
         function _usesCalcFlexSplit() {
             return document.body.classList.contains('calc-panel-active')
                 || document.body.classList.contains('calc-split-active');
@@ -6031,6 +6046,7 @@
         function _clearCalcLayoutInline(card, display) {
             document.body.classList.remove('calc-panel-active');
             document.body.classList.remove('calc-split-active');
+            document.body.classList.remove('calc-landscape-split');
             _setCalcPanelScroll(false);
             if (!card || !display) return;
             card.style.removeProperty('--calc-btn-scale');
@@ -6083,6 +6099,30 @@
                 requestAnimationFrame(function() { fitCalcDisplay(); });
                 return;
             }
+            // [EN] audyt #85: telefon w poziomie (np. iPhone 844×390) — układ 2-kolumnowy obok siebie (ekranik | klawiatura),
+            //      bez przewijania strony i ze wszystkimi klawiszami ≥ 44 px
+            if (_isCalcLandscapeLayout()) {
+                document.body.classList.remove('calc-panel-active', 'header-collapsed');
+                document.body.classList.add('calc-split-active', 'calc-landscape-split');
+                _setCalcPanelScroll(false);
+                applyCalcLayoutTune(card);
+                card.style.height = '';
+                card.style.removeProperty('--calc-card-min-h');
+                display.style.removeProperty('height');
+                display.style.removeProperty('min-height');
+                display.style.removeProperty('max-height');
+                display.style.removeProperty('flex');
+                calcGrid.style.removeProperty('flex');
+                calcGrid.style.removeProperty('min-height');
+                requestAnimationFrame(function() {
+                    _syncKeypadFontScale(card, window.innerHeight);
+                    if (_resultAnimActive()) {
+                        setTimeout(function() { fitCalcDisplay(); }, Math.max(280, _resultAnimUntil - Date.now() + 40));
+                    } else fitCalcDisplay();
+                });
+                return;
+            }
+            document.body.classList.remove('calc-landscape-split');
             var t = getCalcLayoutTune();
             var useSplit = t.flexSplit !== false;
             if (!useSplit) {

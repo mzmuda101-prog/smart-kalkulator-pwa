@@ -355,10 +355,13 @@
     }
     // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę)
     function functionChips(raw) {
-        var clean = String(raw || '').trim().replace(/^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i, '').trim() || raw;
-        var graphCmd = /^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i.test(String(raw || '').trim()) ? raw : 'f(x)=' + raw;
+        var trimmed = String(raw || '').trim();
+        var hasFnHead = /^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i.test(trimmed);
+        var clean = trimmed.replace(/^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i, '').trim() || raw;
+        var graphCmd = hasFnHead ? trimmed : 'f(x)=' + raw;
         return [
-            { label: 'Pochodna', replace: 'pochodna ' + clean },
+            // [EN] audyt #87: dla f(x)=… zachowaj f(x)=…, żeby rysunek pokazał f′(x)=… zamiast gołego (…)′
+            { label: 'Pochodna', replace: 'pochodna ' + (hasFnHead ? trimmed : clean) },
             { label: 'Dziedzina', replace: 'dziedzina ' + clean },
             { label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + clean },
             { label: 'Wykres', graph: graphCmd },

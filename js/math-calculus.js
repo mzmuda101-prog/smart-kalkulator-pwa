@@ -1126,9 +1126,10 @@
                 }
             }
             // [EN] zapis z arkusza: „obliczyć pochodną funkcji f(x) = x^3 sin x” / „pochodna y = sin^5 x”
-            var fnHead = /^(?:[fgh]\s*\(\s*([a-z])\s*\)|y)\s*=\s*/.exec(body0);
+            var fnHead = /^(([fgh])\s*\(\s*([a-z])\s*\)|y)\s*=\s*/.exec(body0), fnName = null;
             if (fnHead) {
-                if (fnHead[1]) vD = fnHead[1];
+                if (fnHead[3]) vD = fnHead[3];
+                fnName = fnHead[2] || 'y';
                 body0 = body0.slice(fnHead[0].length); b0At += fnHead[0].length;
             }
             // [EN] pochodna x³ w x = 2 / po x w dowolnej kolejności (np. „pochodna x^3 w x=2 po x”)
@@ -1144,7 +1145,7 @@
                 }
                 if (!_dChanged) break;
             }
-            return body0.trim() ? { kind: 'd', src: body0.trim(), v: vD, order: order, at: at, bodyAt: lead(body0, b0At), atAt: ptAt } : null;
+            return body0.trim() ? { kind: 'd', src: body0.trim(), v: vD, fnName: fnName, order: order, at: at, bodyAt: lead(body0, b0At), atAt: ptAt } : null;
         }
         // [EN] C2: pole między krzywymi / pod wykresem (y = … albo f(x) = … przed wzorem wolno)
         var Y = '(?:(?:y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\))\\s*=\\s*)?', BND = '(?:\\s+od\\s+(\\S+)\\s+do\\s+(\\S+))';

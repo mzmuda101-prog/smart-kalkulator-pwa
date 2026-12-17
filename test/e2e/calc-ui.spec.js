@@ -242,7 +242,7 @@ test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres,
     await setExpr('f(x) = √(cos x)');
     await page.waitForTimeout(600);
     await page.locator('.calc-hint-chip', { hasText: 'Pochodna' }).first().click();
-    await expect(page.locator('#calcExpr')).toHaveValue('pochodna √(cos x)');
+    await expect(page.locator('#calcExpr')).toHaveValue('pochodna f(x) = √(cos x)');
     await expect(page.locator('#calcResult')).toContainText('f′(x)');
     await setExpr('log_3(x-1)');
     await page.waitForTimeout(600);

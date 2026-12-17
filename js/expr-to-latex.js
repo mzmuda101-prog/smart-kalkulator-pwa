@@ -721,7 +721,13 @@
                         dTex = '\\frac{' + SKEL_D + '^{' + o1 + '}}{' + SKEL_D + dv + '^{' + o2 + '}}\\left(' + inner + '\\right)';
                     }
                 } else {
-                    dTex = '\\left(' + inner + '\\right)^{' + (ord === 2 ? '\\prime\\prime' : '\\prime') + '}';
+                    const prm = ord === 2 ? '\\prime\\prime' : '\\prime';
+                    if (dSpec.fnName) {
+                        const lhs = dSpec.fnName === 'y' ? 'y^{' + prm + '}' : dSpec.fnName + '^{' + prm + '}(' + (dSpec.v || 'x') + ')';
+                        dTex = lhs + '=\\left(' + inner + '\\right)^{' + prm + '}';
+                    } else {
+                        dTex = '\\left(' + inner + '\\right)^{' + prm + '}';
+                    }
                 }
                 if (dSpec.at != null) {
                     const aBase = at != null && atIdx >= 0 ? at + atIdx : null;

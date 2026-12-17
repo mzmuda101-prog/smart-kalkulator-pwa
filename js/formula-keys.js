@@ -229,7 +229,10 @@
                 label: 'tg', tpl: 'tg(□)', fresh: true, cls: 'word', aria: 'tangens',
                 alts: [{ label: 'tg²', hint: '²', tpl: 'tg^2(□)', fresh: true, aria: 'tangens kwadrat' }],
             },
-            { label: 'ctg', tpl: 'ctg(□)', fresh: true, cls: 'word', aria: 'cotangens' },
+            {
+                label: 'ctg', tpl: 'ctg(□)', fresh: true, cls: 'word', aria: 'cotangens',
+                alts: [{ label: 'ctg²', hint: '²', tpl: 'ctg^2(□)', fresh: true, aria: 'cotangens kwadrat' }],
+            },
             { label: 'sec', tpl: 'sec(□)', fresh: true, cls: 'word', aria: 'secans' },
             { label: 'cosec', tpl: 'cosec(□)', fresh: true, cls: 'word', aria: 'cosecans' },
 
