@@ -45,8 +45,15 @@
      * reakcja: mhchem (\ce{}) albo gotowy LaTeX (latex: true — stopnie utlenienia nad symbolami, js/chem-ox.js);
      * fragment ⟦…⟧ w kolorze reguły, do stuknięcia jak ⟦…⟧ starych kroków @param {{ce: string, latex?: boolean}} w @param {string} fid
      */
-    const ceParts = (w, fid) => w.latex ? [w.ce.replace(/⟦([^⟧]*)⟧/g, (_m, x) => (fid ? '\\htmlData{formula=' + fid + '}{' + x + '}' : x))]
-        : ['\\ce{' + w.ce.replace(/⟦([^⟧]*)⟧/g, (_m, x) => (fid ? '$\\htmlData{formula=' + fid + '}{' + x + '}$' : '$' + x + '$')) + '}'];
+    const ceParts = (w, fid) => {
+        /** @type {string[]} */ const out = [];
+        String(w.ce).split('\n').forEach((line, i) => {
+            if (i) out.push('\n');
+            out.push(w.latex ? line.replace(/⟦([^⟧]*)⟧/g, (_m, x) => (fid ? '\\htmlData{formula=' + fid + '}{' + x + '}' : x))
+                : '\\ce{' + line.replace(/⟦([^⟧]*)⟧/g, (_m, x) => (fid ? '$\\htmlData{formula=' + fid + '}{' + x + '}$' : '$' + x + '$')) + '}');
+        });
+        return out;
+    };
     /** kawałki LaTeX kroku natywnego: sam stan po kroku; podsumowanie (stwierdzenie z przed) jako „przed = po” @param {any} k @param {string} fid */
     function treeParts(k, fid) {
         const X = g.MATM0_TEX, o = { gdzie: k.zmiana && k.zmiana.gdzie, regułaGdzie: k.regułaGdzie, fid };

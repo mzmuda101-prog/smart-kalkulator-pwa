@@ -68,6 +68,7 @@ const SUITES = [
     'test/handbook-data.js',
     'test/chem.js',
     'test/chem-ox.js',
+    'test/chem-redox.js',
     'test/handbook.js',
     'test/step-popovers.js',
     'test/results-unchanged.js',

@@ -13,8 +13,7 @@ require(path.join(root, 'js', 'solve-methods.js'));
 const M = require(path.join(root, 'js', 'solution-model.js'));
 const STEPS = require(path.join(root, 'js', 'chem-steps.js'));
 const { FORMULAS } = require(path.join(root, 'js', 'step-formulas.js'));
-// zasięg „Po kolei” (szkolny sposób) — może tylko rosnąć; reszta to redoks, gdzie zostaje „Algebraicznie” (K2 doda bilans elektronów)
-const MIN_PO_KOLEI = 69;
+// K2b/K2c: każda zbilansowana reakcja z korpusu ma szkolny sposób (Po kolei / Bilans elektronowy / Połówka)
 
 let fails = 0;
 /** @param {boolean} ok @param {string} msg */
@@ -80,7 +79,7 @@ check(Math.abs(C.molarMass(hyd) - 249.68) < 0.01, 'masa molowa hydratu ' + C.mol
 check(C.parseSpecies('SO4^2-')?.charge === -2 && C.parseSpecies('Xy') === null, 'wzór z ładunkiem / nieznany pierwiastek');
 
 // ── kroki: każde rozwiązanie poprawne w modelu, jeden polecany, każdy sposób kończy się wynikiem kalkulatora
-let poKolei = 0;
+let szkolny = 0;
 for (const e of CORPUS.filter((x) => x.out)) {
     const sol = /** @type {any} */ (STEPS.solution(e.in));
     if (!sol) { check(false, e.in + ': brak kroków'); continue; }
@@ -93,9 +92,9 @@ for (const e of CORPUS.filter((x) => x.out)) {
         check(last.po.tekst === want && sol.wynik.tekst === want, e.in + ' [' + sp.nazwa + ']: koniec ' + last.po.tekst + ' ≠ ' + want);
         check(steps.every((/** @type {any} */ k) => k.stwierdzenie || (k.reguła && /\S/.test(k.dlaczego))), e.in + ' [' + sp.nazwa + ']: krok bez reguły albo bez „dlaczego”');
     }
-    if (sol.sposoby.some((/** @type {any} */ sp) => sp.id === 'chem-po-kolei')) poKolei++;
+    if (sol.sposoby.some((/** @type {any} */ sp) => sp.rodzaj === 'szkoła')) szkolny++;
 }
-check(poKolei >= MIN_PO_KOLEI, '„Po kolei” w ' + poKolei + ' reakcjach, było ' + MIN_PO_KOLEI);
+check(szkolny === CORPUS.filter((x) => x.out).length, 'szkolny sposób w ' + szkolny + '/' + CORPUS.filter((x) => x.out).length + ' reakcjach');
 check(STEPS.solution('Na + Cl2 -> NaBr') === null && STEPS.solution('x + 2 = 5') === null, 'kroki tylko dla reakcji, które da się zbilansować');
 
 // ── ściąga: każdy przykład chemii daje dokładnie obiecaną reakcję (help-examples sprawdza tylko liczby)

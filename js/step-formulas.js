@@ -1791,6 +1791,41 @@
                     + 'Później oba słowa objęły każdą wymianę elektronów.',
             ],
         },
+        // K2b i K2c (plan 2026-12-13-chemia-k2): bilans elektronowy, NWW elektronów i połówki jonowo-elektronowe
+        'chem-elektrony': {
+            name: 'Bilans elektronów w reakcji redoks',
+            tex: 'n_{\\text{oddane}}(\\mathrm{e}^{-})=n_{\\text{przyjęte}}(\\mathrm{e}^{-})',
+            why: 'W reakcji redoks elektrony nie giną ani nie powstają znikąd. Liczba elektronów oddanych w utlenianiu musi równać się liczbie elektronów przyjętych w redukcji.',
+            level: 'Liceum: reakcje utleniania i redukcji; studia: chemia ogólna',
+            more: [
+                'Dla każdej połówki liczymy zmianę stopnia utlenienia razy liczba atomów w jednej jednostce wzoru: w $\\ce{Cr2O7^{2-}}$ dwa atomy chromu schodzą z +VI na +III, więc jedna jednostka przyjmuje $2\\cdot 3=6\\,\\mathrm{e}^{-}$.',
+                'Gdy w jednej substancji utleniają się dwa pierwiastki naraz (jak żelazo i siarka w pirycie $\\ce{FeS2}$), sumujemy elektrony oddane przez wszystkie atomy w tej cząsteczce.',
+                'Współczynniki ustalone z bilansu elektronów wpisujemy do reakcji, a pozostałe substancje (np. kwasy lub wodę, których część atomów nie zmienia stopnia) domykamy zwykłym bilansem atomów.',
+                'Skąd wzór: ładunek elektryczny jest zachowany — każdy elektron opuszczający atom reduktora musi zostać przyjęty przez atom utleniacza.',
+            ],
+        },
+        'chem-nww': {
+            name: 'Wspólna liczba elektronów (NWW)',
+            tex: 'm_{1}\\cdot e_{1}=m_{2}\\cdot e_{2}=\\operatorname{NWW}(e_{1},\\,e_{2})',
+            why: 'Mnożymy obie połówki przez najmniejsze liczby $m_{1}$ i $m_{2}$ tak, żeby liczba oddanych elektronów była równa liczbie przyjętych — czyli równa ich najmniejszej wspólnej wielokrotności.',
+            level: 'Liceum: reakcje utleniania i redukcji; studia: chemia ogólna',
+            more: [
+                'Przykład: mangan przyjmuje $5\\,\\mathrm{e}^{-}$, a chlor oddaje $2\\,\\mathrm{e}^{-}$ na cząsteczkę $\\ce{Cl2}$. $\\operatorname{NWW}(5,\\,2)=10$, więc redukcję mnożymy przez $2$, a utlenianie przez $5$.',
+                'Skąd NWW: chodzi o najmniejsze możliwe współczynniki całkowite; dzielenie przez wspólny dzielnik daje najprostsze równanie reakcji.',
+            ],
+        },
+        'chem-polowka': {
+            name: 'Półreakcja jonowo-elektronowa i środowisko',
+            tex: '\\mathrm{O}\\to\\ce{H2O},\\quad \\mathrm{H}\\to\\ce{H+},\\quad q\\to\\ce{e-}',
+            why: 'Każdą połówkę uzgadniamy po kolei: najpierw pierwiastek główny, potem tlen wodą ($\\ce{H2O}$), wodór jonami $\\ce{H+}$, a ładunek elektronami $\\ce{e-}$. W środowisku zasadowym jony $\\ce{H+}$ zobojętniamy jonami $\\ce{OH-}$.',
+            level: 'Liceum (rozszerzenie) i studia: chemia ogólna',
+            more: [
+                'W środowisku kwaśnym wolno dopisywać $\\ce{H+}$ i $\\ce{H2O}$. Na przykład $\\ce{MnO4^- + 8H+ + 5e- -> Mn^2+ + 4H2O}$.',
+                'W środowisku zasadowym po uzgodnieniu jak w kwaśnym dodajemy po obu stronach tyle jonów $\\ce{OH-}$, ile było $\\ce{H+}$. Para $\\ce{H+ + OH-}$ daje $\\ce{H2O}$, a nadmiar wody po obu stronach skracamy.',
+                'W środowisku obojętnym po lewej stronie wolno dopisać tylko wodę ($\\ce{H2O}$), a po prawej powstają jony $\\ce{H+}$ albo $\\ce{OH-}$ zależnie od reakcji.',
+                'Po pomnożeniu połówek przez mnożniki z NWW dodajemy je stronami: elektrony znoszą się całkowicie, a powtarzające się $\\ce{H2O}$, $\\ce{H+}$ lub $\\ce{OH-}$ skracamy.',
+            ],
+        },
     });
 
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
@@ -1813,8 +1848,11 @@
         'chem-bilans': ['chemia', 'lp', ['bilansowanie', 'reakcja', 'współczynniki', 'prawo zachowania masy', 'równanie reakcji'], 'C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O', ['chem-calosc', 'chem-uklad']],
         'chem-calosc': ['chemia', 'lp', ['ułamek we współczynniku', 'mnożenie reakcji', 'bilansowanie'], 'C2H6 + O2 -> CO2 + H2O', '2C₂H₆ + 7O₂ → 4CO₂ + 6H₂O', ['chem-bilans']],
         'chem-uklad': ['chemia', 'st', ['metoda algebraiczna', 'układ równań', 'bilansowanie', 'redoks'], 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', '2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 5Cl₂ + 8H₂O', ['chem-bilans', 'chem-calosc']],
-        'chem-stopnie': ['chemia', 'lr', ['stopień utlenienia', 'stopnie utlenienia', 'elektroujemność', 'nadtlenek', 'redoks'], 'stopnie utlenienia K2Cr2O7', 'K +I, Cr +VI, O −II', ['chem-redoks', 'chem-bilans']],
-        'chem-redoks': ['chemia', 'lr', ['redoks', 'utlenianie', 'redukcja', 'utleniacz', 'reduktor', 'dysproporcjonowanie'], 'stopnie utlenienia Cu + HNO3 -> Cu(NO3)2 + NO + H2O', 'Cu: 0 → +II (utlenianie), N: +V → +II (redukcja)', ['chem-stopnie', 'chem-uklad']],
+        'chem-stopnie': ['chemia', 'lr', ['stopień utlenienia', 'stopnie utlenienia', 'elektroujemność', 'nadtlenek', 'redoks'], 'stopnie utlenienia K2Cr2O7', 'K +I, Cr +VI, O −II', ['chem-redoks', 'chem-bilans', 'chem-elektrony']],
+        'chem-redoks': ['chemia', 'lr', ['redoks', 'utlenianie', 'redukcja', 'utleniacz', 'reduktor', 'dysproporcjonowanie'], 'stopnie utlenienia Cu + HNO3 -> Cu(NO3)2 + NO + H2O', 'Cu: 0 → +II (utlenianie), N: +V → +II (redukcja)', ['chem-stopnie', 'chem-elektrony', 'chem-uklad']],
+        'chem-elektrony': ['chemia', 'lr', ['bilans elektronowy', 'elektrony', 'redoks', 'utlenianie', 'redukcja'], 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', '2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 5Cl₂ + 8H₂O', ['chem-nww', 'chem-redoks', 'chem-stopnie']],
+        'chem-nww': ['chemia', 'lr', ['NWW', 'mnożniki', 'bilans elektronowy', 'wspólna wielokrotność', 'redoks'], 'Cu + HNO3 -> Cu(NO3)2 + NO + H2O', '3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO + 4H₂O', ['chem-elektrony', 'chem-polowka', 'chem-bilans']],
+        'chem-polowka': ['chemia', 'st', ['jonowo-elektronowo', 'półreakcja', 'środowisko kwaśne', 'środowisko zasadowe', 'środowisko obojętne', 'redoks'], 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O', ['chem-elektrony', 'chem-nww', 'chem-bilans']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],
@@ -2366,6 +2404,18 @@
         'chem-redoks': {
             prościej: 'Stopień rośnie: atom oddał elektrony (utlenianie). Maleje: przyjął elektrony (redukcja).',
             kiedyWolno: 'Zawsze, gdy stopnie po obu stronach liczymy tymi samymi regułami.',
+        },
+        'chem-elektrony': {
+            prościej: 'Liczymy, ile elektronów oddaje reduktor i ile przyjmuje utleniacz — te liczby muszą się zrównać.',
+            kiedyWolno: 'W każdej reakcji redoks, gdy znamy stopnie utlenienia wszystkich pierwiastków.',
+        },
+        'chem-nww': {
+            prościej: 'Mnożymy utlenianie i redukcję przez najmniejsze liczby tak, żeby obie połówki wymieniały tyle samo elektronów.',
+            kiedyWolno: 'Zawsze w bilansie elektronowym i jonowo-elektronowym, gdy oddane i przyjęte elektrony są różne.',
+        },
+        'chem-polowka': {
+            prościej: 'Dzielimy reakcję na utlenianie i redukcję; w każdej osobno tlen uzupełniamy wodą, wodór jonami H⁺ (w zasadzie zobojętniamy OH⁻), a ładunek elektronami.',
+            kiedyWolno: 'W reakcjach jonowych w roztworze wodnym (środowisko kwaśne, zasadowe albo obojętne).',
         },
         'chem-uklad': {
             prościej: 'Liczby przed wzorami to litery, a każdy pierwiastek daje równanie „tyle samo atomów po obu stronach”.',
