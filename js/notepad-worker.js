@@ -22,6 +22,7 @@ importScripts(
     'smart-quantity.js',
     'quantity-algebra.js',
     'synonyms.js',
+    'math-ast.js',
     'math-steps.js',
     'math-calculus.js',
     'math-limits.js',

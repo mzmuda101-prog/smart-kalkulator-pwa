@@ -1497,40 +1497,11 @@
         return field;
     }
 
-    /** Sprawdza parserem kalkulatora (MATM0_STEPS._core.parse), czy zapis ma sens składniowy:
-     * zatrzymuje śmieci OCR (np. „4.x^2-5x+6=0”, „sqrt(n)1”), a przepuszcza poprawne wzory, których kalkulator
-     * jeszcze nie rozwiązuje (np. „1/x+1/2=1”, „f(x)=x^2-5x+6”).
+    /** Sprawdza wspólnym walidatorem AST (js/math-ast.js), czy odczyt OCR ma sens składniowy.
      * @param {string} expr @returns {boolean} */
     function isValidMathSyntax(expr) {
-        const parse = win.MATM0_STEPS && win.MATM0_STEPS._core && win.MATM0_STEPS._core.parse;
-        if (!parse || !expr) return true;
-        let body = String(expr).trim();
-        body = body.replace(/\blim\s+[a-z]\s*→\s*-?(?:[\d.]+|∞)[+-]?\s+/g, '');
-        if (/^\(.*\)'$/.test(body)) body = body.slice(1, -2); // „(x^4)'” = pochodna całości (prim z wykładu): sprawdzamy środek
-        const sm = /^Σ\(([a-z])=([^)]+)\.\.([^)]+)\)\s*(.*)$/.exec(body);
-        if (sm) return isValidMathSyntax(sm[2]) && isValidMathSyntax(sm[3]) && (!sm[4].trim() || isValidMathSyntax(sm[4]));
-        let out = '';
-        for (let i = 0; i < body.length;) {
-            if (body[i] === 'C' && body[i + 1] === '(' && (i === 0 || !/[a-zA-Z0-9_]/.test(body[i - 1]))) {
-                let d = 1, j = i + 2, semi = -1;
-                while (j < body.length && d > 0) {
-                    if (body[j] === '(') d++;
-                    else if (body[j] === ')') d--;
-                    else if (body[j] === ';' && d === 1 && semi < 0) semi = j;
-                    j++;
-                }
-                if (d === 0 && semi > 0) { out += '((' + body.slice(i + 2, semi) + ')+(' + body.slice(semi + 1, j - 1) + '))'; i = j; continue; }
-            }
-            out += body[i++];
-        }
-        body = out.replace(/(\d+(?:[.,]\d+)?)%/g, '($1/100)');
-        const parts = body.split(/<=|>=|[=<>≤≥]/);
-        if (parts.length > 2) return false;
-        for (const p of parts) {
-            if (!p.trim()) return false;
-            try { parse(p, { calculus: true }); }
-            catch { return false; }
-        }
+        const ast = win.MATM0_AST;
+        if (ast && typeof ast.isValidMathSyntax === 'function') return ast.isValidMathSyntax(expr);
         return true;
     }
 

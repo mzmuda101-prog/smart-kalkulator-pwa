@@ -133,6 +133,7 @@ try {
   load('js/smart-quantity.js'); // fundament typowanej wielkości (MATM0_QTY) — parytet z index.html
   load('js/quantity-algebra.js'); // algebra wymiarowa (MATM0_QALG) — parytet z index.html
   load('js/synonyms.js'); // warstwa synonimów (MATM0_SYN) — fallback parsera, parytet z index.html
+  load('js/math-ast.js'); // czysta baza CAS: ułamki R + tokenizer + parser AST (MATM0_AST) — parytet z index.html
   load('js/math-steps.js'); // rozwiązania krok po kroku (MATM0_STEPS) — parytet z index.html
   load('js/math-calculus.js'); // pochodne i całki (MATM0_CALC) — parytet z index.html
   load('js/math-limits.js'); // granice (MATM0_LIMITS) — parytet z index.html

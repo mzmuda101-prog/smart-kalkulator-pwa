@@ -51,6 +51,7 @@ const ASSETS_TO_CACHE = [
     './js/smart-quantity.js',
     './js/quantity-algebra.js',
     './js/synonyms.js',
+    './js/math-ast.js',
     './js/math-steps.js',
     './js/math-calculus.js',
     './js/math-limits.js',

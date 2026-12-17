@@ -3118,6 +3118,8 @@
     });
 
     const API = { sumToProduct, METHODS, RAT_METHODS, ROOT_METHODS, analyzeRoot, analyzeRootRat, analyzeRoot34, analyze, analyzeRat, frac, simplify, termsOver, TGT };
+    const STEPS = g.MATM0_STEPS || (node ? require('./math-steps.js') : null);
+    if (STEPS && typeof STEPS.registerLimitsMethods === 'function') STEPS.registerLimitsMethods(API);
     g.MATM0_METHODS_LIMITS = API;
     if (node) module.exports = API;
 })();
