@@ -342,7 +342,7 @@
         const m = s.match(/(?:lim|przy|dla|gdy)\s*\{?\s*([a-z])\s*(?:→|->|do\s)/g);
         const last = m && /([a-z])\s*(?:→|->|do\s)$/.exec(m[m.length - 1].replace(/^(?:lim|przy|dla|gdy)\s*\{?\s*/, ''));
         if (last) return last[1];
-        const sig = /(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=/i.exec(s);
+        const sig = /(?:Σ|σ|sigma)(?:\s*\(|\s+)\s*([a-z])\s*=/i.exec(s);
         if (sig) return sig[1];
         const seq = /^\s*[a-z]_([a-z])\s*=/.exec(s);
         return seq ? seq[1] : 'x';
@@ -1043,7 +1043,7 @@
             if (/pochodna\s+(?:□|druga\s+□|rzędu\s+\S+\s+z\s+□)/.test(s) || /^\s*d(?:\^2)?\/d[a-z](?:\^2)?\s+□/.test(s)) return 'Uzupełnij pochodną';
             if (/^ciąg(?![a-ząćęłńóśźż])/i.test(s)) // [EN] „ciągłość” to nie ciąg (\b w JS nie zna ł)
                 return 'Wpisz kolejne wyrazy ciągu';
-            if (/(?:Σ|sigma)\s*\(/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
+            if (/(?:Σ|sigma)(?:\s*\(|\s+[a-z]\s*=)/i.test(s)) return 'Uzupełnij granice lub wyrażenie sumy';
             if (/^[CVP]\(/i.test(s)) return 'Wpisz parametry kombinatoryki';
             // [EN] funkcje z listą liczb mają średniki jak układ — wcześniej łapała je reguła układu (audyt #66)
             if (/\b(?:avg|mediana|odchylenie|wariancja|min|max|sum|nwd|nww)\(/i.test(s)) return 'Wpisz liczby w okienka □';

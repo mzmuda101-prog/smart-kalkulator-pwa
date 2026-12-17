@@ -7191,6 +7191,12 @@
             _calcExplainKey = key;
             _calcStepsExplain = explain && explain.steps ? explain : null;
             var disp = calcExplain.closest('.calc-display');
+            var stepsNoteEl = disp ? disp.querySelector('#calcStepsNote') : null;
+            if (stepsNoteEl) {
+                var pNote = _calcStepsExplain && _calcStepsExplain.paramNote ? _calcStepsExplain.paramNote : '';
+                stepsNoteEl.textContent = pNote;
+                stepsNoteEl.hidden = !pNote;
+            }
             if (calcExplainTip) {
                 calcExplainTip.classList.toggle('is-steps', !!_calcStepsExplain);
                 calcExplainTip.textContent = _calcStepsExplain ? 'Kroki' : 'Rozpisz';
@@ -7611,6 +7617,8 @@
                 // [EN] „=” nie czeka na przerwę w pisaniu: błąd albo brak wartości widać od razu (stan ekranika, showCalcScreen)
                 _calcHoldSkip = expr;
                 if (calcExpr.closest('.calc-display').classList.contains('is-stale')) liveEval();
+                // [EN] Aktywny błąd obliczenia (div0, overflow, NaN): nie zapisuj błędu do historii i nie nadpisuj pola wyrażenia
+                if (res.error) return;
                 // [EN] audyt #79: „=” bez wartości (puste □, wyrażenie z x) już nie milczy
                 if (res.value == null && res.text == null && res.kind !== 'steps') { _calcEqualsNoValue(expr); return; }
                 res = _calcExactForm(expr, res) || res;

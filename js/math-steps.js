@@ -4451,6 +4451,10 @@
         if ((m = /^(?:σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/.exec(s))) {
             return { mode: 'sigma', v: m[1], fromSrc: m[2].trim(), toSrc: m[3].trim(), bodySrc: m[4].trim() };
         }
+        // [EN] audyt #90: Σ k=1..10 k² bez nawiasu wokół granic
+        if ((m = /^(?:σ|sigma)\s+([a-z])\s*=\s*([^\s.]+?)\s*\.\.\s*(\S+)\s+(.+)$/.exec(s))) {
+            return { mode: 'sigma', v: m[1], fromSrc: m[2].trim(), toSrc: m[3].trim(), bodySrc: m[4].trim() };
+        }
         if ((m = /^(?:schemat\s+bernoulliego|bernoulli|rozklad\s+dwumianowy)\s+(.+)$/.exec(s))) return { mode: 'bernoulli', src: m[1] };
         // [EN] suma n wyrazów ciągu to suma Σ od 1 do n (2026-12-07)
         if ((m = /^(?:suma\s+(\d+)\s+(?:pierwszych\s+)?wyrazow(?:\s+ciagu)?|s_?(\d+)(?:\s+(?:dla|ciagu))?)\s+a_?n\s*=\s*(.+)$/.exec(s))) {

@@ -185,10 +185,18 @@ test.describe('luki po wpisaniu — kalkulator', () => {
     await expect(page.locator('.calc-display')).not.toHaveClass(/is-stale/);
     await expect(res).toHaveText('5');
 
-    // Dzielenie przez 0 (1/0): komunikat błędu i ukryty rysunek wzoru wyniku; poprawa na 1/2 wraca do 0,5
+    // Dzielenie przez 0 (1/0): komunikat błędu i ukryty rysunek wzoru wyniku; Enter i „=” nie śmiecą historii ani pola
+    const histBeforeDiv0 = await page.locator('.history-item').count();
     await setExpr(page, '1/0');
     await expect(res).toContainText('Nie dzielimy przez 0');
     await expect(draw).toBeHidden();
+    await page.locator('#calcExpr').press('Enter');
+    await expect(page.locator('#calcExpr')).toHaveValue('1/0');
+    await expect(res).toContainText('Nie dzielimy przez 0');
+    await expect(page.locator('.history-item')).toHaveCount(histBeforeDiv0);
+    await page.locator('#calcGrid button[data-action="="]').click();
+    await expect(page.locator('#calcExpr')).toHaveValue('1/0');
+    await expect(page.locator('.history-item')).toHaveCount(histBeforeDiv0);
     await setExpr(page, '1/2');
     await expect.poll(async () => norm(await res.textContent())).toBe('0,5');
 
@@ -198,12 +206,21 @@ test.describe('luki po wpisaniu — kalkulator', () => {
     await setExpr(page, '10^1000');
     await expect.poll(async () => norm(await res.textContent())).toMatch(/10/);
 
-    // Przepełnienie (99999!, 10^100000): komunikat „Liczba za duża” i powrót do normalnego wyniku
+    // Przepełnienie (99999!, 10^100000) i NaN (sqrt(-1)): Enter nie zaśmieca historii i zostawia wyrażenie do poprawy
+    const histBeforeErr = await page.locator('.history-item').count();
     await setExpr(page, '99999!');
     await expect(res).toContainText('Liczba za duża');
     await expect(draw).toBeHidden();
     await setExpr(page, '10^100000');
     await expect(res).toContainText('Liczba za duża');
+    await page.locator('#calcExpr').press('Enter');
+    await expect(page.locator('#calcExpr')).toHaveValue('10^100000');
+    await expect(page.locator('.history-item')).toHaveCount(histBeforeErr);
+    await setExpr(page, 'sqrt(-1)');
+    await expect(res).toContainText('nieokreślone');
+    await page.locator('#calcExpr').press('Enter');
+    await expect(page.locator('#calcExpr')).toHaveValue('sqrt(-1)');
+    await expect(page.locator('.history-item')).toHaveCount(histBeforeErr);
     await setExpr(page, '10^3');
     await expect.poll(async () => norm(await res.textContent())).toBe('1 000');
   });

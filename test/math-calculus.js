@@ -290,5 +290,14 @@ ok('limit bezpieczeństwa rzędu pochodnej: pochodna rzędu 7 z x^8', S.run('poc
     const gotV = rhs ? S._core.evalNum(S._core.parse(rhs.replace(/−/g, '-')), { x: 2 }) : NaN;
     ok('pochodna log_(1/2)(x) w x=2 ≈ 1/(2*ln(0.5))', Math.abs(gotV - 1 / (2 * Math.log(0.5))) < 1e-12, { rhs, gotV });
 }
+// [EN] Audyt #86 (resztka): pochodna po t z parametrem x (d/dt (t²·x)) informuje, że x jest traktowane jako stała
+{
+    const rParam = S.run('d/dt (t^2*x)');
+    ok('#86 d/dt (t²·x) daje f′(t) = 2tx', !!rParam && rParam.text === 'f′(t) = 2tx', rParam && rParam.text);
+    ok('#86 d/dt (t²·x) ma paramNote o stałej x', !!(rParam && rParam.explain && rParam.explain.paramNote && /x/.test(rParam.explain.paramNote) && /stał/i.test(rParam.explain.paramNote)), rParam && rParam.explain && rParam.explain.paramNote);
+    ok('#86 d/dt (t²·x) pierwszy krok wspomina o stałej x', !!(rParam && rParam.explain && rParam.explain.steps[0] && /x.*stał/i.test(rParam.explain.steps[0].label)), rParam && rParam.explain && rParam.explain.steps[0]);
+    const rPlain = S.run('d/dx (x^2)');
+    ok('#86 d/dx (x²) bez paramNote', !(rPlain && rPlain.explain && rPlain.explain.paramNote), rPlain && rPlain.explain && rPlain.explain.paramNote);
+}
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

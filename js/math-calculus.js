@@ -1188,13 +1188,15 @@
     }
     function derivCore(e, v, name) {
         _var = v;
-        var steps = [{ label: 'Funkcja', math: name + ' = ' + show(e) }];
+        var otherVars = Object.keys(varsIn(e, {})).filter(function (u) { return u !== v; }).sort();
+        var paramNote = otherVars.length ? ('po ' + v + ' (' + otherVars.join(', ') + ' — ' + (otherVars.length === 1 ? 'stała' : 'stałe') + ')') : null;
+        var steps = [{ label: paramNote ? ('Funkcja (' + paramNote + ')') : 'Funkcja', math: name + ' = ' + show(e) }];
         var res = dExpr(e, v, steps);
         if (!sameAsDerivative(e, res, v)) throw new NotSupported();
         // [EN] wynik w kolejności z rachunku (3x² · sin(x) + x³ · cos(x)), nie posortowany na nowo
         var prev = steps[steps.length - 1], tail = prev.math.split('\n').pop().split(' = ').pop().replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
         var body = prev.label === 'Wstawiam do wzoru' && sameText(tail, show(res)) ? tail : show(res);
-        return { steps: steps, res: res, body: body };
+        return { steps: steps, res: res, body: body, paramNote: paramNote };
     }
     function derivMark(k) { return ['', '′', '″', '‴', '⁽⁴⁾', '⁽⁵⁾', '⁽⁶⁾'][k] || ('^(' + k + ')'); }
     function derivLabel(k) { return ['', 'Pierwsza pochodna', 'Druga pochodna', 'Trzecia pochodna'][k] || ('Pochodna rzędu ' + k); }
@@ -1202,7 +1204,7 @@
         d = d || {};
         var order = d.order == null ? 1 : d.order;
         if (order < 1 || order > 6) throw new NotSupported();
-        var c = derivCore(e, v, 'f(' + v + ')'), steps = c.steps, res = c.res;
+        var c = derivCore(e, v, 'f(' + v + ')'), steps = c.steps, res = c.res, paramNote = c.paramNote;
         for (var k = 2; k <= order; k++) {
             steps.push({ label: derivLabel(k - 1), math: 'f' + derivMark(k - 1) + '(' + v + ') = ' + c.body });
             var cNext = derivCore(res, v, 'f' + derivMark(k - 1) + '(' + v + ')');
@@ -1213,14 +1215,18 @@
         var outLabel = order === 1 ? 'Pochodna' : derivLabel(order);
         if (d.at == null) {
             steps.push({ label: 'Wynik', math: text });
-            return K.done(outLabel, text, null, steps);
+            var outD = K.done(outLabel, text, null, steps);
+            if (paramNote && outD.explain) outD.explain.paramNote = paramNote;
+            return outD;
         }
         steps.push({ label: outLabel, math: text });
         var p = pointValue(res, v, d.at), head = 'f' + mark + '(' + p.text + ')';
         steps.push({ label: 'Wstawiam ' + v + ' = ' + p.text, math: head + ' = ' + putIn(res, v, p.text) + ' = ' + p.out });
         steps.push({ label: 'Wynik', math: head + ' = ' + p.out });
         // [EN] wynik mówi, czego to wartość (audyt #86: samo „12” po klawiszu f′(a)); „=” do pola wstawia samą liczbę
-        return K.done('Pochodna w punkcie', head + ' = ' + p.out, p.value, steps);
+        var outPt = K.done('Pochodna w punkcie', head + ' = ' + p.out, p.value, steps);
+        if (paramNote && outPt.explain) outPt.explain.paramNote = paramNote;
+        return outPt;
     }
     // [EN] wartość wyrażenia w punkcie: dokładnie, gdy same ułamki, inaczej przybliżenie
     function pointValue(F, v, src) {

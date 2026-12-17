@@ -715,6 +715,7 @@
                 { expr: 'V(5; 2)', text: '20' },
                 { expr: 'P(5)', text: '120' },
                 { expr: 'Σ(k=1..5) k^2', text: '55' },
+                { expr: 'Σ k=1..10 k²', text: '385' }, // audyt #90: suma sigma bez nawiasu wokół granic
                 { expr: 'Σ(k=1..n) k', text: 'n(n + 1)/2' },
                 { expr: 'ciąg 2; 5; 8; 11', text: 'aₙ = 3n − 1, kolejny: 14' },
                 { expr: 'ciąg 3; 6; 12; 24', text: 'aₙ = 3 · 2^(n − 1), kolejny: 48' },
@@ -1701,6 +1702,8 @@
             // regresja Raycast-style (07.2026): stopnie w trig, k+waluta, jednostka robocza
             var sDeg = evalCalcExpression('sin(30 deg)');
             results.push({ expr: 'sin(30 deg)', pass: Math.abs(sDeg.value - 0.5) < 1e-9 && !sDeg.unit, got: sDeg.value + ' ' + sDeg.unit });
+            var sDegRad = evalCalcExpression('sin(30° rad)'); // audyt #81: brak znaku ° w wyniku
+            results.push({ expr: 'sin(30° rad)', pass: Math.abs(sDegRad.value - Math.sin(30)) < 1e-9 && !sDegRad.unit, got: sDegRad.value + ' ' + sDegRad.unit });
             var sKzl = evalCalcExpression('2,5k zł');
             results.push({ expr: '2,5k zł', pass: sKzl.unit === 'zł' && Math.abs(sKzl.value - 2500) < 1e-6, got: sKzl.value + ' ' + sKzl.unit });
             var sPctU = evalCalcExpression('19m + 47%');

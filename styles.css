@@ -976,6 +976,22 @@
             --calc-tip-pad-bottom: 28px;
             --calc-display-pad-y: 12px;
         }
+        .calc-steps-note {
+            position: absolute;
+            grid-area: auto !important;
+            left: var(--calc-display-pad-x, 14px);
+            bottom: 8px;
+            z-index: 2;
+            max-width: calc(100% - 120px);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 0.72rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+        .calc-steps-note[hidden] { display: none; }
         .calc-explain-tip {
             position: absolute;
             grid-area: auto !important;

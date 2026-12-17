@@ -496,14 +496,17 @@
                 pushStop({ pos: e0, end: e0, scopeId, exit: false, slot: false, anchorAt: [s0, e0], anchorSide: 1, anchorAtom: true });
                 return true;
             }
-            // 3. Suma sigma: Σ(k=lo..hi) ex
-            const sigM = /^\s*(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/i.exec(s);
+            // 3. Suma sigma: Σ(k=lo..hi) ex albo Σ k=lo..hi ex (audyt #90)
+            const sigM = /^\s*(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/i.exec(s)
+                || /^\s*(?:Σ|σ|sigma)\s+([a-z])\s*=\s*([^\s.]+?)\s*\.\.\s*(\S+)\s+(.+)$/i.exec(s);
             if (sigM) {
                 const lo = sigM[2], hi = sigM[3], ex = sigM[4];
-                const eqI = s.indexOf('='), ddI = s.indexOf('..', eqI), cpI = s.indexOf(')', ddI);
+                const eqI = s.indexOf('='), ddI = s.indexOf('..', eqI);
+                const hasParen = /^\s*(?:Σ|σ|sigma)\s*\(/i.test(s);
+                const endHead = hasParen ? s.indexOf(')', ddI) + 1 : ddI + 2 + s.slice(ddI + 2).indexOf(hi) + hi.length;
                 const loAt = base + eqI + 1 + s.slice(eqI + 1, ddI).indexOf(lo);
-                const hiAt = base + ddI + 2 + s.slice(ddI + 2, cpI).indexOf(hi);
-                const exAt = base + cpI + 1 + s.slice(cpI + 1).indexOf(ex);
+                const hiAt = base + ddI + 2 + s.slice(ddI + 2, endHead).indexOf(hi);
+                const exAt = base + endHead + s.slice(endHead).indexOf(ex);
                 const s0 = AT(base + (s.length - s.trimStart().length));
                 const headEnd = AT(exAt);
                 pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, anchorAt: [s0, headEnd], anchorSide: 0, anchorAtom: true });

@@ -2058,6 +2058,7 @@
             function(match, fn, pw, inner) {
                 fn += pw || ''; // sin^2(30), cos²(60): potęga zostaje przy nazwie
                 var inv = /^a/i.test(fn);
+                var degRe = /([\d.,]+)\s*(?:deg|°|stopni(?:e|a|ach)?)(?!\w)/gi;
                 var dm = inner.trim().match(/^([\d.,]+)\s*(?:deg|°|stopni(?:e|a|ach)?)\s*$/i);
                 if (dm) {
                     var deg = parseFloat(dm[1].replace(',', '.'));
@@ -2066,8 +2067,19 @@
                     return inv ? '(' + fn + '(' + rad + ')*180/pi)' : fn + '(' + rad + ')';
                 }
                 // „sin(1 rad)” — jawne radiany: asrad(…) mówi kalkulatorowi liczb „to już radiany”
+                // [EN] audyt #81: „sin(30° rad)” — jawne rad zdejmuje zbędny znak °, żeby nie zostawał w wyniku
                 var rm = inner.trim().match(/^(.+?)\s*(?:rad|radian[a-z]*)$/i);
-                if (rm) return fn + '(asrad(' + rm[1] + '))';
+                if (rm) {
+                    var radInner = rm[1].trim().replace(/^([\d.,]+)\s*(?:deg|°|stopni(?:e|a|ach)?)$/i, '$1');
+                    radInner = radInner.replace(degRe, function (_, num) { return '(' + num.replace(',', '.') + '*pi/180)'; });
+                    return fn + '(asrad(' + radInner + '))';
+                }
+                // [EN] audyt #81: złożony argument ze stopniami np. sin(30° + 15°) — bez jednostki ° w wyniku
+                if (!inv && degRe.test(inner)) {
+                    degRe.lastIndex = 0;
+                    var convInner = inner.replace(degRe, function (_, num) { return '(' + num.replace(',', '.') + '*pi/180)'; });
+                    return fn + '(' + convInner + ')';
+                }
                 return match;
             });
         return raw;

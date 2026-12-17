@@ -310,6 +310,7 @@ ok('zestaw: 58/58 rysunków wraca do tego samego zadania', bad.length === 0, bad
     ok('V(5; 2) rysuje V_{5}^{2}', exprToLatex('V(5; 2)') === 'V_{5}^{2}', exprToLatex('V(5; 2)'));
     ok('P(5) rysuje P_{5}', exprToLatex('P(5)') === 'P_{5}', exprToLatex('P(5)'));
     ok('Σ(k=1..5) k^2 rysuje \\sum_{k=1}^{5} k^{2}', exprToLatex('Σ(k=1..5) k^2') === '\\sum_{k=1}^{5} k^{2}', exprToLatex('Σ(k=1..5) k^2'));
+    ok('#90 Σ k=1..10 k² (bez nawiasu) rysuje \\sum_{k=1}^{10} k^{2}', exprToLatex('Σ k=1..10 k²') === '\\sum_{k=1}^{10} k^{2}', exprToLatex('Σ k=1..10 k²'));
     ok('Σ(k=□..□) □ rysuje \\sum z polami', !!exprToLatex('Σ(k=□..□) □', 0) && exprToLatex('Σ(k=□..□) □', 0).includes('\\sum_{k=\\htmlClass{calc-slot calc-slot--active}{\\square}}'), exprToLatex('Σ(k=□..□) □', 0));
     ok('(□) rysuje nawiasy wokół □', exprToLatex('(□)', 0) === '\\left(\\htmlClass{calc-slot calc-slot--active}{\\square}\\right)', exprToLatex('(□)', 0));
 }

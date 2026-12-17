@@ -216,6 +216,13 @@ for (const [q, want] of /** @type {[string, number][]} */ ([['sign(-5)', -1], ['
     let gv = NaN; try { gv = N.compileGraphExpression('sign(x)')(-3); } catch (e) { gv = NaN; }
     ok('wykres sign(x) dla x=-3 daje -1', gv === -1, gv);
 }
+// [EN] Audyt #81 (resztka): sin(30° rad) oraz sin(30° + 15°) — wynik funkcji trygonometrycznej jest bezwymiarowy (bez „°”)
+{
+    const rRad = api.evalCalcExpression('sin(30° rad)');
+    ok('#81 sin(30° rad) daje liczbę bez jednostki °', !!rRad && typeof rRad.value === 'number' && close(rRad.value, Math.sin(30)) && rRad.unit === null && rRad.kind === 'number', rRad);
+    const rSum = api.evalCalcExpression('sin(30° + 15°)');
+    ok('#81 sin(30° + 15°) = √2/2 bez jednostki °', !!rSum && typeof rSum.value === 'number' && close(rSum.value, Math.SQRT1_2) && rSum.unit === null && rSum.kind === 'number', rSum);
+}
 
 console.log((fail ? '❌' : '✅') + ' math-fns: ' + pass + '/' + (pass + fail) + ' PASS');
 process.exit(fail ? 1 : 0);

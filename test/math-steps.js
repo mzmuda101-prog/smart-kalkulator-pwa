@@ -713,6 +713,9 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('Σ(k=1..n) k = n(n + 1)/2', T('Σ(k=1..n) k') === 'n(n + 1)/2', T('Σ(k=1..n) k'));
     ok('Σ(k=1..n) k^2 = n(n + 1)(2n + 1)/6', T('Σ(k=1..n) k^2') === 'n(n + 1)(2n + 1)/6', T('Σ(k=1..n) k^2'));
     ok('Σ(k=1..n) (2k + 1) = n² + 2n', T('Σ(k=1..n) (2k + 1)') === 'n² + 2n', T('Σ(k=1..n) (2k + 1)'));
+    // Audyt #90: suma sigma bez nawiasów wokół zakresu
+    ok('#90 Σ k=1..10 k² = 385', T('Σ k=1..10 k²') === '385' && S.run('Σ k=1..10 k²').value === 385, T('Σ k=1..10 k²'));
+    ok('#90 sigma k=1..n k = n(n + 1)/2', T('sigma k=1..n k') === 'n(n + 1)/2', T('sigma k=1..n k'));
     // Rozpoznawanie ciągu z wyrazów
     ok('ciąg arytmetyczny 2; 5; 8; 11', T('ciąg 2; 5; 8; 11') === 'aₙ = 3n − 1, kolejny: 14', T('ciąg 2; 5; 8; 11'));
     ok('ciąg arytmetyczny z przecinkami ze spacją: 10, 7, 4, 1', T('ciąg 10, 7, 4, 1') === 'aₙ = −3n + 13, kolejny: −2', T('ciąg 10, 7, 4, 1'));

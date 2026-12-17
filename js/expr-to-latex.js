@@ -621,14 +621,17 @@
                 const bTex = scopeWrap('arg', bR, body(bStr, bAt));
                 return wrap(fn === 'v' ? 'V_{' + aTex + '}^{' + bTex + '}' : '\\binom{' + aTex + '}{' + bTex + '}');
             }
-            // Suma sigma: Σ(k=a..b) wyrażenie
-            const sigM = /^\s*(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/i.exec(s);
+            // Suma sigma: Σ(k=a..b) wyrażenie albo Σ k=a..b wyrażenie (audyt #90)
+            const sigM = /^\s*(?:Σ|σ|sigma)\s*\(\s*([a-z])\s*=\s*([^.]+?)\s*\.\.\s*([^)]+?)\s*\)\s*(.+)$/i.exec(s)
+                || /^\s*(?:Σ|σ|sigma)\s+([a-z])\s*=\s*([^\s.]+?)\s*\.\.\s*(\S+)\s+(.+)$/i.exec(s);
             if (sigM) {
                 const v = sigM[1], lo = sigM[2], hi = sigM[3], ex = sigM[4];
-                const eqI = s.indexOf('='), ddI = s.indexOf('..', eqI), cpI = s.indexOf(')', ddI);
+                const eqI = s.indexOf('='), ddI = s.indexOf('..', eqI);
+                const hasParen = /^\s*(?:Σ|σ|sigma)\s*\(/i.test(s);
+                const endHead = hasParen ? s.indexOf(')', ddI) + 1 : ddI + 2 + s.slice(ddI + 2).indexOf(hi) + hi.length;
                 const loAt = at == null ? null : at + eqI + 1 + (s.slice(eqI + 1, ddI).indexOf(lo));
-                const hiAt = at == null ? null : at + ddI + 2 + (s.slice(ddI + 2, cpI).indexOf(hi));
-                const exAt = at == null ? null : at + cpI + 1 + (s.slice(cpI + 1).indexOf(ex));
+                const hiAt = at == null ? null : at + ddI + 2 + (s.slice(ddI + 2, endHead).indexOf(hi));
+                const exAt = at == null ? null : at + endHead + (s.slice(endHead).indexOf(ex));
                 const loTex = scopeWrap('lo', loAt == null ? null : [loAt, loAt + lo.length], body(lo, loAt));
                 const hiTex = scopeWrap('hi', hiAt == null ? null : [hiAt, hiAt + hi.length], body(hi, hiAt));
                 const headTex = '\\sum_{' + v + '=' + loTex + '}^{' + hiTex + '}';
