@@ -1571,6 +1571,177 @@
         }
 
         var _calcInputBound = false;
+        // [EN] Krok 2 przebudowy edytora Wzorów: aktywne drzewo slotów MATM0_FTREE zsynchronizowane z #calcExpr
+        var _ftState = null;   // EditorState { tree, cursor, undoStack, redoStack } | null
+        var _ftExpr = '';      // ostatni tekst #calcExpr, dla którego _ftState jest aktualne
+        var _ftExact = false;  // true gdy FT.toExpr(_ftState.tree) === _ftExpr (1:1 kursor i edycja)
+        var _ftVarSel = false; // true gdy ← w lim x→… na poz. 0 zaznaczył 1-znakową zmienną (#90)
+        var _fxIsTree = false; // true gdy bieżący rysunek #calcFormula pochodzi z MATM0_FTREE.toLatex
+
+        function _ftIsChem(v) {
+            if (!v || !window.MATM0_CHEM) return false;
+            var s = String(v);
+            if (!/(?:^|[^a-z])lim\s/i.test(s) && (s.indexOf('->') >= 0 || s.indexOf('⇌') >= 0 || s.indexOf('→') >= 0)) return true;
+            if (typeof window.MATM0_CHEM.parseSpecies === 'function' && /(?:^|[^a-zA-Z])(?:[A-Z][a-z]?\d+|[A-Z][a-z](?![a-z]))/.test(s)) {
+                var tok = s.trim().split(/\s*\+\s*/)[0].replace(/^\d+\s*/, '');
+                if (tok && window.MATM0_CHEM.parseSpecies(tok)) return true;
+            }
+            return false;
+        }
+        function _ftReset() {
+            _ftState = null;
+            _ftExpr = '';
+            _ftExact = false;
+            _ftVarSel = false;
+        }
+        function _ftSyncFromField(opts) {
+            var FT = window.MATM0_FTREE;
+            if (!FT || !calcExpr || document.body.classList.contains('calc-sentence')) { _ftReset(); return null; }
+            var v = calcExpr.value;
+            if (!v) {
+                if (!_ftState || _ftExpr !== '' || !_ftExact) { _ftState = FT.createState(); _ftExpr = ''; _ftExact = true; }
+                _ftVarSel = false;
+                return _ftState;
+            }
+            if (_ftIsChem(v)) { _ftReset(); return null; }
+            if (_ftState && _ftExpr === v) {
+                if (_ftExact && opts && opts.syncCursor) {
+                    var sel = (opts.sel) || (document.activeElement === calcExpr && calcExpr.selectionStart != null
+                        ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd }
+                        : _kbReadSel());
+                    var isSlotSel = sel.end === sel.start + 1 && v.charAt(sel.start) === FT.SLOT;
+                    if (sel.start !== sel.end && !isSlotSel && !_ftVarSel) return _ftState;
+                    var curRange = FT.cursorToRange(_ftState.tree, _ftState.cursor);
+                    if (curRange.start === sel.start && curRange.end === sel.end) return _ftState;
+                    var cur = FT.cursorFromRange(_ftState.tree, sel.start, sel.end);
+                    if (cur.slotId !== _ftState.cursor.slotId || cur.index !== _ftState.cursor.index) {
+                        _ftState = FT.setCursor(_ftState, cur);
+                        _ftVarSel = false;
+                    }
+                }
+                return _ftState;
+            }
+            var parsed = FT.fromExpr(v);
+            if (!parsed) { _ftReset(); return null; }
+            if (_ftState && _ftState.tree) parsed = FT.reconcileIds(_ftState.tree, parsed);
+            var exact = FT.toExpr(parsed) === v;
+            var sel2 = (opts && opts.sel) || (document.activeElement === calcExpr && calcExpr.selectionStart != null
+                ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd }
+                : _kbReadSel());
+            var cur2 = exact ? FT.cursorFromRange(parsed, sel2.start, sel2.end) : { slotId: parsed.root.id, index: parsed.root.items.length };
+            _ftState = FT.createState(parsed, cur2);
+            _ftExpr = v;
+            _ftExact = exact;
+            _ftVarSel = false;
+            return _ftState;
+        }
+        function _ftActive(syncCursor) {
+            var st = _ftSyncFromField(syncCursor ? { syncCursor: true } : undefined);
+            return st && _ftExact ? st : null;
+        }
+        function _ftIsLimRootFirstVar(st) {
+            if (!st || !st.tree || !st.tree.root.items.length) return false;
+            var first = st.tree.root.items[0];
+            return first.kind === 'lim' && first.slots[0] && first.slots[0].id === st.cursor.slotId;
+        }
+        function _ftCommit(nextSt, opts) {
+            var FT = window.MATM0_FTREE;
+            if (!FT || !calcExpr || !nextSt) return;
+            var o = opts || {};
+            var prevFt = (_ftState && _ftExact) ? { tree: _ftState.tree, cursor: _ftState.cursor } : null;
+            var expr = FT.toExpr(nextSt.tree);
+            var range = o.range || FT.cursorToRange(nextSt.tree, nextSt.cursor);
+            var changed = calcExpr.value !== expr;
+            _ftState = nextSt;
+            _ftExpr = expr;
+            _ftExact = true;
+            _ftVarSel = !!o.varSel;
+            _calcExitPos = -1;
+            if (changed) {
+                _calcCommitValue(expr, range.start, range.end, {
+                    skipSel: true, noUndo: !!o.noUndo,
+                    ftPrev: prevFt, ftNext: { tree: nextSt.tree, cursor: nextSt.cursor }
+                });
+            }
+            if (o.focusText) {
+                _kbSetSel(range.start, range.end);
+                _fkFocusText();
+            } else if (!o.keepFocus && _fkPage === 'wzory') {
+                _fkFocusNone(range.start, range.end);
+            } else {
+                _kbSetSel(range.start, range.end);
+                if (document.activeElement === calcExpr) {
+                    try { calcExpr.setSelectionRange(range.start, range.end); } catch (err) {}
+                }
+            }
+            if (changed) liveEval();
+            else { _syncCalcDrawn(); _placeInlineHint(); }
+        }
+        function _ftMoveHoriz(st, dir, keepFocus) {
+            var FT = window.MATM0_FTREE;
+            if (!FT || !st) return false;
+            if (dir < 0 && _ftVarSel && _ftIsLimRootFirstVar(st)) {
+                var spStay = FT.toExprMap(st.tree).slots[st.cursor.slotId];
+                if (spStay) _ftCommit(st, { keepFocus: keepFocus, range: { start: spStay.start, end: spStay.end }, varSel: true });
+                return true;
+            }
+            var next;
+            if (dir > 0 && _ftVarSel && _ftIsLimRootFirstVar(st)) {
+                var vSl = FT.findSlot(st.tree, st.cursor.slotId);
+                next = FT.moveRight(FT.setCursor(st, { slotId: st.cursor.slotId, index: vSl ? vSl.items.length : 1 }));
+            } else {
+                next = dir > 0 ? FT.moveRight(st) : FT.moveLeft(st);
+            }
+            // [EN] #90: ← w granicy lim na początku pola zaznacza 1-znakową zmienną (np. x) i nie wychodzi przed „lim”
+            if (dir < 0 && _ftIsLimRootFirstVar(next)) {
+                var vSlot = FT.findSlot(next.tree, next.cursor.slotId);
+                if (vSlot && vSlot.items.length === 1) {
+                    var spVar = FT.toExprMap(next.tree).slots[vSlot.id];
+                    if (spVar) {
+                        _ftCommit(FT.setCursor(next, { slotId: vSlot.id, index: 1 }), {
+                            keepFocus: keepFocus, range: { start: spVar.start, end: spVar.end }, varSel: true
+                        });
+                        return true;
+                    }
+                }
+            }
+            if (dir < 0 && _ftIsLimRootFirstVar(st) && next.cursor.slotId === st.tree.root.id && next.cursor.index === 0) {
+                var spKeep = FT.toExprMap(st.tree).slots[st.cursor.slotId];
+                if (spKeep) _ftCommit(st, { keepFocus: keepFocus, range: { start: spKeep.start, end: spKeep.end }, varSel: true });
+                return true;
+            }
+            if (dir > 0 && next.cursor.slotId === next.tree.root.id && next.cursor.index === next.tree.root.items.length) _calcTapText = false;
+            _ftCommit(next, { keepFocus: keepFocus });
+            return true;
+        }
+        function _ftActiveEmptySlotId() {
+            if (!_fxIsTree || !_ftState || !_ftExact || !window.MATM0_FTREE) return null;
+            var sl = window.MATM0_FTREE.findSlot(_ftState.tree, _ftState.cursor.slotId);
+            return sl && sl.id !== _ftState.tree.root.id && sl.items.length === 0 ? sl.id : null;
+        }
+        function _ftActiveScopeSlotId() {
+            if (!_fxIsTree || !_ftState || !_ftExact || !window.MATM0_FTREE || !_calcShowCaret()) return null;
+            var sl = window.MATM0_FTREE.findSlot(_ftState.tree, _ftState.cursor.slotId);
+            return sl && sl.id !== _ftState.tree.root.id && sl.items.length > 0 ? sl.id : null;
+        }
+        function _calcMarkTreeSlot(root, slotId) {
+            if (!root) return;
+            var slots = root.querySelectorAll('.calc-slot:not(.calc-slot--ghost)');
+            for (var i = 0; i < slots.length; i++) {
+                var host = slots[i].closest('[data-id]');
+                slots[i].classList.toggle('calc-slot--active', !!(slotId && host && host.getAttribute('data-id') === slotId));
+            }
+        }
+        function _calcMarkTreeScope(root, slotId) {
+            if (!root) return;
+            var prev = root.querySelectorAll('[data-scope].is-active-scope');
+            for (var i = 0; i < prev.length; i++) {
+                if (!slotId || prev[i].getAttribute('data-slot') !== slotId) prev[i].classList.remove('is-active-scope');
+            }
+            if (!slotId) return;
+            var el = root.querySelector('[data-slot="' + slotId + '"][data-scope]');
+            if (el) el.classList.add('is-active-scope');
+        }
         /** Programowe wstawienie wyrażenia do #calcExpr (skaner, autouzupełnianie, testy). */
         function setCalcExpression(expr, opts) {
             if (!calcExpr) return null;
@@ -1579,12 +1750,14 @@
             var ns = o.selStart != null ? o.selStart : val.length;
             var ne = o.selEnd != null ? o.selEnd : ns;
             if (!o.keepEvalState) _clearCalcEvalState();
+            _ftVarSel = false;
             _calcCommitValue(val, ns, ne, { noUndo: !!o.noUndo, skipSel: !o.focus });
             if (o.focus) {
                 try { calcExpr.focus({ preventScroll: !!o.preventScroll }); } catch (err) { try { calcExpr.focus(); } catch (e2) {} }
                 try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
             }
             _kbSetSel(ns, ne);
+            _ftSyncFromField({ syncCursor: true, sel: { start: ns, end: ne } });
             if (o.eval !== false) {
                 liveEval();
                 if (!_fxLatex) _syncCalcDrawn();
@@ -1613,6 +1786,7 @@
                 _calcEditRange(ia, ibc, nextVal.slice(ia, ibn));
                 try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
                 _kbSyncSel();
+                _ftSyncFromField({ syncCursor: true, sel: { start: ns, end: ne } });
                 liveEval();
                 if (!_fxLatex) _syncCalcDrawn();
             }
@@ -1638,26 +1812,53 @@
             }
 
             // [EN] strzałki + Tab w rysunku (komputer, iPad) — model 2D i skoki między okienkami □
-            var _STACKED_SCOPES = { numer: 1, denom: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1 };
+            var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, order: 1, deg: 1, n: 1, k: 1 };
             function _handleFormulaKeydown(e) {
                 if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return false;
-                var FK = window.MATM0_FKEYS, nv = calcExpr.value;
+                var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE, nv = calcExpr.value;
                 var s0 = calcExpr.selectionStart, e0 = calcExpr.selectionEnd;
-                if (e.key === 'Tab' && FK && typeof FK.nextSlot === 'function' && !(calcExprAC && calcExprAC.classList.contains('open'))) {
-                    var sl = FK.nextSlot(nv, s0, e0, e.shiftKey ? -1 : 1);
-                    if (sl) {
-                        e.preventDefault();
-                        _calcExitPos = -1;
-                        try { calcExpr.setSelectionRange(sl.selStart, sl.selEnd); } catch (err) {}
-                        _kbSyncSel();
-                        if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
-                        return true;
+                var acOpenK = !!(calcExprAC && calcExprAC.classList.contains('open'));
+                if (e.key === 'Tab' && !acOpenK) {
+                    var ftTab = _ftActive(true);
+                    if (ftTab && FT && !FT.isTreeEmpty(ftTab.tree)) {
+                        var nextTab = e.shiftKey ? FT.prevPlaceholder(ftTab, { wrap: false }) : FT.nextPlaceholder(ftTab, { wrap: false });
+                        if (nextTab !== ftTab) {
+                            e.preventDefault();
+                            _ftCommit(nextTab, { keepFocus: true });
+                            return true;
+                        }
+                        return false;
+                    }
+                    if (FK && typeof FK.nextSlot === 'function') {
+                        var sl = FK.nextSlot(nv, s0, e0, e.shiftKey ? -1 : 1);
+                        if (sl) {
+                            e.preventDefault();
+                            _calcExitPos = -1;
+                            try { calcExpr.setSelectionRange(sl.selStart, sl.selEnd); } catch (err) {}
+                            _kbSyncSel();
+                            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                            return true;
+                        }
                     }
                     return false;
                 }
                 if (e.shiftKey) return false;
-                if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(calcExprAC && calcExprAC.classList.contains('open'))) {
+                if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !acOpenK) {
                     if (!_calcDrawnEdit() || !_calcFormulaCover()) return false;
+                    var ftV = _ftActive(true);
+                    if (ftV && FT && !FT.isTreeEmpty(ftV.tree)) {
+                        var nextV = e.key === 'ArrowUp' ? FT.moveUp(ftV) : FT.moveDown(ftV);
+                        if (nextV !== ftV) {
+                            e.preventDefault();
+                            _ftCommit(nextV, { keepFocus: true });
+                            return true;
+                        }
+                        var pathV = FT.findPath(ftV.tree, ftV.cursor.slotId) || [];
+                        for (var piV = pathV.length - 1; piV >= 1; piV--) {
+                            if (_STACKED_SCOPES[pathV[piV].slot.name]) { e.preventDefault(); return true; }
+                        }
+                        return false;
+                    }
                     var modelV = _calcModelFor(nv);
                     if (!modelV || !window.MATM0_FMODEL) return false;
                     var vDir = e.key === 'ArrowDown' ? 1 : -1;
@@ -1688,6 +1889,15 @@
                 if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return true; }
                 if (!_calcDrawnEdit() || !_calcFormulaCover()) return false;
                 var dir = e.key === 'ArrowRight' ? 1 : -1;
+                var ftH = _ftActive(true);
+                if (ftH && FT && !FT.isTreeEmpty(ftH.tree)) {
+                    var isFtSel = s0 === e0 || (e0 === s0 + 1 && nv.charAt(s0) === FT.SLOT) || _ftVarSel;
+                    if (isFtSel) {
+                        e.preventDefault();
+                        _ftMoveHoriz(ftH, dir, true);
+                        return true;
+                    }
+                }
                 var model = _calcModelFor(nv);
                 var isSlotSel = s0 !== e0 && ((FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT)
                     || (model && model.stops.some(function(st) { return st.slot && st.pos === s0 && st.end === e0; })));
@@ -1758,12 +1968,19 @@
                     _calcApplyUndo(e.inputType === 'historyRedo');
                     return;
                 }
-                var FK = window.MATM0_FKEYS;
-                // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — ta sama logika co klawisze
+                var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE;
+                // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — drzewo MATM0_FTREE albo fallback smartBackspace
                 // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
-                if (FK && e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
+                if (e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
                     var bs = calcExpr.selectionStart, be = calcExpr.selectionEnd, bv = calcExpr.value;
                     if (bs == null) return;
+                    var ftBk = FT ? _ftActive(true) : null;
+                    if (ftBk && !FT.isTreeEmpty(ftBk.tree) && (bs === be || (be === bs + 1 && bv.charAt(bs) === FT.SLOT) || _ftVarSel)) {
+                        e.preventDefault();
+                        _ftCommit(FT.backspace(ftBk), { keepFocus: true });
+                        return;
+                    }
+                    if (!FK) return;
                     // [EN] przejmujemy tylko, gdy mądre kasowanie robi coś innego niż zwykłe (□, klocek lim, powrót □ w „()”)
                     var plain = bs !== be ? bv.slice(0, bs) + bv.slice(be) : bv.slice(0, Math.max(0, bs - 1)) + bv.slice(bs);
                     if (FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be)) return;
@@ -1771,6 +1988,61 @@
                     _calcSmartBackspace(bs, be);
                     liveEval();
                     return;
+                }
+                if (e.inputType === 'insertText' && e.data && e.data.length === 1 && e.cancelable && !e.isComposing && FT) {
+                    var fts = calcExpr.selectionStart, fte = calcExpr.selectionEnd, ftv = calcExpr.value;
+                    var ftIn = _ftActive(true);
+                    if (ftIn && (_ftVarSel || fts === fte || (fte === fts + 1 && ftv.charAt(fts) === FT.SLOT))) {
+                        var chIn = e.data;
+                        if (_ftVarSel && /^[a-z]$/i.test(chIn)) {
+                            e.preventDefault();
+                            _ftCommit(FT.insertChar(FT.backspace(ftIn), chIn), { keepFocus: true });
+                            return;
+                        }
+                        var curSl = FT.findSlot(ftIn.tree, ftIn.cursor.slotId);
+                        var prevIt = curSl && ftIn.cursor.index > 0 ? curSl.items[ftIn.cursor.index - 1] : null;
+                        var prevVal = prevIt && (prevIt.kind === 'ch' || prevIt.kind === 'sym') ? prevIt.value : '';
+                        var isUnitPre = /(?:^|\d\s*)[a-zA-Z]{1,3}$/.test(ftv.slice(0, fts));
+                        if (chIn === '/' && !isUnitPre && (!prevIt || prevIt.kind !== 'fn')) {
+                            e.preventDefault();
+                            _ftCommit(FT.insertNode(ftIn, 'frac'), { keepFocus: true });
+                            return;
+                        }
+                        if (chIn === '^' && !isUnitPre) {
+                            e.preventDefault();
+                            _ftCommit(FT.insertNode(ftIn, 'pow'), { keepFocus: true });
+                            return;
+                        }
+                        if (chIn === '=' && (prevVal === '<' || prevVal === '>' || prevVal === '!')) {
+                            e.preventDefault();
+                            var relCh = prevVal === '<' ? '≤' : prevVal === '>' ? '≥' : '≠';
+                            _ftCommit(FT.insertChar(FT.backspace(ftIn), relCh), { keepFocus: true });
+                            return;
+                        }
+                        if (chIn === '>' && prevVal === '-') {
+                            e.preventDefault();
+                            _ftCommit(FT.insertChar(FT.backspace(ftIn), '→'), { keepFocus: true });
+                            return;
+                        }
+                        if (chIn === '+' || chIn === '-' || chIn === '−') {
+                            var ftOp = ftIn;
+                            var pOp = FT.findPath(ftIn.tree, ftIn.cursor.slotId);
+                            var topOp = pOp && pOp[pOp.length - 1];
+                            if (topOp && topOp.parentBlock && topOp.parentBlock.kind === 'pow' && topOp.slot.name === 'exp' &&
+                                ftIn.cursor.index === topOp.slot.items.length && topOp.slot.items.length > 0 &&
+                                topOp.slot.items.every(function(it) { return (it.kind === 'ch' || it.kind === 'sym') && /^[0-9.,]$/.test(it.value); })) {
+                                ftOp = FT.moveRight(ftOp);
+                            }
+                            e.preventDefault();
+                            _ftCommit(FT.insertChar(ftOp, chIn), { keepFocus: true });
+                            return;
+                        }
+                        if (/^[0-9.,*×÷=]$/.test(chIn)) {
+                            e.preventDefault();
+                            _ftCommit(FT.insertChar(ftIn, chIn), { keepFocus: true });
+                            return;
+                        }
+                    }
                 }
                 if (!FK || e.inputType !== 'insertText' || !e.data) return;
                 var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
@@ -1828,6 +2100,7 @@
                 if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
                     _clearCalcEvalState();
                 }
+                _ftSyncFromField({ syncCursor: true });
                 _calcUndoSync({ native: true });
                 liveEval();
                 if (!_fxLatex) _syncCalcDrawn();
@@ -1838,6 +2111,7 @@
             ['keyup', 'select'].forEach(function(ev) {
                 calcExpr.addEventListener(ev, function() {
                     _kbSyncSel();
+                    _ftSyncFromField({ syncCursor: true });
                     if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
                 });
             });
@@ -1847,6 +2121,7 @@
                     _calcTapText = true;
                 }
                 _kbSyncSel();
+                _ftSyncFromField({ syncCursor: true });
                 if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
             });
 
@@ -1950,6 +2225,10 @@
                     _calcExitPos = pick && pick.exit && !_calcTapText ? pick.s : -1;
                     // [EN] w trybie Liczby po wcześniejszej lupce przywróć inputmode="text" przy zwykłym stuknięciu
                     if (_fkPage !== 'wzory' && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
+                    if (pick && pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
+                        _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
+                        _ftVarSel = false;
+                    }
                     calcExpr.focus();
                     try { if (pick) calcExpr.setSelectionRange(pick.s, pick.e); else calcExpr.setSelectionRange(n, n); } catch (err) {}
                     _kbSyncSel();
@@ -2076,6 +2355,7 @@
             return FK.activeSlotIndex(raw, sel.start, sel.end);
         }
         function _fkRefreshFormulaSlot() {
+            if (_fxIsTree && _ftState && _ftExact) { _syncCalcDrawn(); return true; }
             if (!calcExpr || !window.MATM0_FKEYS) return false;
             if (calcExpr.value.indexOf(window.MATM0_FKEYS.SLOT) < 0) return false;
             updateCalcFormula(calcExpr.value);
@@ -2216,6 +2496,12 @@
             if (id === 'ac') { handleCalcAction('AC'); _kbSetSel(0, 0); return; }
             if (id === 'right' && _calcChemPlus(_kbReadSel(), keepFocus)) return;
             if (id === 'up' || id === 'down') {
+                var ftU = _ftActive(true);
+                if (ftU && window.MATM0_FTREE && !window.MATM0_FTREE.isTreeEmpty(ftU.tree)) {
+                    var ftU2 = id === 'up' ? window.MATM0_FTREE.moveUp(ftU) : window.MATM0_FTREE.moveDown(ftU);
+                    if (ftU2 !== ftU) _ftCommit(ftU2, { keepFocus: keepFocus });
+                    return;
+                }
                 var vsel = _kbReadSel(), vdir = id === 'down' ? 1 : -1;
                 var vmodel = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
                 var vmv = vmodel && window.MATM0_FMODEL && typeof window.MATM0_FMODEL.stepVertical === 'function'
@@ -2234,6 +2520,11 @@
                 return;
             }
             if (id === 'left' || id === 'right') {
+                var ftLR = _ftActive(true);
+                if (ftLR && window.MATM0_FTREE && !window.MATM0_FTREE.isTreeEmpty(ftLR.tree)) {
+                    _ftMoveHoriz(ftLR, id === 'right' ? 1 : -1, keepFocus);
+                    return;
+                }
                 if (!FK) return;
                 var sel = _kbReadSel(), dir = id === 'right' ? 1 : -1;
                 var model = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
@@ -2265,6 +2556,12 @@
             if (id === 'bksp' || id === 'row') {
                 STATE.calc.justEvaluated = false;
                 _calcExitPos = -1;
+                var ftBR = _ftActive(true);
+                if (ftBR && window.MATM0_FTREE && (id === 'bksp' ? !window.MATM0_FTREE.isTreeEmpty(ftBR.tree) : !window.MATM0_FTREE.isTreeEmpty(ftBR.tree))) {
+                    var nextBR = id === 'row' ? window.MATM0_FTREE.newRow(ftBR) : window.MATM0_FTREE.backspace(ftBR);
+                    _ftCommit(nextBR, { keepFocus: keepFocus });
+                    return;
+                }
                 if (!FK) { if (id === 'bksp') handleCalcAction('⌫'); return; }
                 var curSel = _kbReadSel();
                 var res = id === 'row' ? FK.newRow(calcExpr.value, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry / kolejne pole listy
@@ -2750,21 +3047,26 @@
             if (k.util) { _fkRunUtil(k.util, opts); return; }
             var keepFocus = !!(opts && opts.keepFocus);
             var fromTab = _fkTab;
-            var FK = window.MATM0_FKEYS;
+            var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE;
             if (k.act) {
                 if (k.act === '=' || k.act === 'AC' || k.act === '⌫' || k.act === '()') {
                     handleCalcAction(k.act);
                     _kbSyncSel();
                     return;
                 }
-                // [EN] Cyfry, przecinek, % i działania w trybie Wzory idą przez insertTemplate:
-                // podmieniają zaznaczone/sąsiednie □ także przy Enter/Spacji z klawiatury (keepFocus: true).
+                // [EN] Cyfry, przecinek, % i działania w trybie Wzory: przez drzewo MATM0_FTREE (z fallbackiem insertTemplate)
                 if ((k.act >= '0' && k.act <= '9') || k.act === '.') _beginFreshCalcAfterEquals();
                 else STATE.calc.justEvaluated = false;
                 var selA = _kbReadSel();
                 if (k.act >= '0' && k.act <= '9' && _calcWouldExceedDigitLimit(calcExpr.value, selA.start, selA.end, k.act)) {
                     var nextLim = calcExpr.value.slice(0, selA.start) + k.act + calcExpr.value.slice(selA.end);
                     _calcLimitNotice(nextLim, nextLim.length > CALC_MAX_EXPR_CHARS ? 'chars' : 'digits');
+                    return;
+                }
+                var ftA = FT ? _ftActive(true) : null;
+                if (ftA) {
+                    var baseA = _ftVarSel ? FT.backspace(ftA) : ftA;
+                    _ftCommit(FT.insertChar(baseA, k.act), { keepFocus: keepFocus });
                     return;
                 }
                 var insA = _calcExitPrefix(k.act) + k.act;
@@ -2781,6 +3083,34 @@
             if (k.fresh) _beginFreshCalcAfterEquals(); else STATE.calc.justEvaluated = false;
             var sel = _kbReadSel();
             _calcExitPos = -1;
+            var ftK = FT ? _ftActive(true) : null;
+            if (ftK) {
+                var baseK = _ftVarSel ? FT.backspace(ftK) : ftK;
+                var nextK = null;
+                if (k.smart === 'frac') nextK = FT.insertNode(baseK, 'frac');
+                else if (k.smart === 'pow') nextK = FT.insertNode(baseK, 'pow');
+                else if (k.smart === 'pow2') nextK = FT.insertNode(baseK, 'pow', { exp: '2' });
+                else if (k.smart === 'pow3') nextK = FT.insertNode(baseK, 'pow', { exp: '3' });
+                else if (k.smart === 'sub') nextK = FT.insertNode(baseK, 'sub');
+                else if (k.tpl) nextK = FT.insertTemplate(baseK, k.tpl);
+                else if (k.ins) {
+                    if (k.ins === ' mod ') nextK = FT.insertChar(baseK, 'mod');
+                    else if (k.ins === '-∞') nextK = FT.insertText(baseK, '-∞');
+                    else if (k.ins.length === 1 && k.ins !== '→' && k.ins !== '⇌') nextK = FT.insertChar(baseK, k.ins);
+                    else if (/^(?:π\/\d|a_[1n])$/.test(k.ins)) nextK = FT.insertTemplate(baseK, k.ins);
+                }
+                if (nextK) {
+                    _ftCommit(nextK, { keepFocus: keepFocus, focusText: !!k.focus });
+                    if (_fkPage === 'wzory' && fromTab !== 'basic' && FK.shouldAutoReturn && FK.shouldAutoReturn(fromTab, k)) {
+                        _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
+                        if (keepFocus && !k.focus) {
+                            var basicTabK = calcGrid && calcGrid.querySelector('.calc-kb-tab[data-kb-tab="basic"]');
+                            if (basicTabK) basicTabK.focus();
+                        }
+                    }
+                    return;
+                }
+            }
             var res = FK.insertTemplate(calcExpr.value, sel.start, sel.end, k);
             _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
             if (k.focus) {
@@ -2792,6 +3122,7 @@
                 _kbSetSel(res.selStart, res.selEnd);
                 try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
             }
+            _ftSyncFromField({ syncCursor: true, sel: { start: res.selStart, end: res.selEnd } });
             liveEval();
             if (_fkPage === 'wzory' && fromTab !== 'basic' && FK.shouldAutoReturn && FK.shouldAutoReturn(fromTab, k)) {
                 _renderFkTabKeys('basic', keepFocus ? { animate: false } : undefined);
@@ -4297,9 +4628,9 @@
                         before = _calcUndoSnap;
                     } else if (cur === _calcUndoSnap.v) {
                         var cs = _calcReadCurSel();
-                        before = { v: cur, s: cs.s, e: cs.e };
+                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null };
                     } else {
-                        before = { v: cur, s: cur.length, e: cur.length };
+                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null };
                     }
                     if (before.v !== nextVal) {
                         _calcUndoPushSnap(before);
@@ -4309,7 +4640,7 @@
                 calcExpr.value = nextVal;
             }
             _calcFreshCleared = false;
-            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0 };
+            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0, ft: (opts && opts.ftNext) || null };
             if (!(opts && opts.skipSel) && document.activeElement === calcExpr) {
                 try { calcExpr.setSelectionRange(ns, ne); } catch (e) {}
             }
@@ -4328,14 +4659,23 @@
             var to = isRedo ? _calcUndo : _calcRedo;
             if (!from.length) return false;
             var curSel = _calcReadCurSel();
-            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e });
+            var curFt = (_ftState && _ftExact && _ftExpr === calcExpr.value) ? { tree: _ftState.tree, cursor: _ftState.cursor } : null;
+            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e, ft: curFt });
             if (to.length > _CALC_UNDO_MAX) to.shift();
             var target = from.pop();
             calcExpr.value = target.v;
-            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0 };
+            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0, ft: target.ft || null };
             _clearCalcEvalState();
             _calcExitPos = -1;
             _calcTapText = false;
+            if (target.ft && window.MATM0_FTREE) {
+                _ftState = window.MATM0_FTREE.createState(target.ft.tree, target.ft.cursor);
+                _ftExpr = target.v;
+                _ftExact = true;
+                _ftVarSel = false;
+            } else {
+                _ftReset();
+            }
             if (_fkPage === 'wzory' && calcExpr.getAttribute('inputmode') === 'none') {
                 _fkFocusNone(target.s, target.e);
             } else {
@@ -4344,6 +4684,7 @@
                     try { calcExpr.setSelectionRange(target.s, target.e); } catch (err) {}
                 }
             }
+            if (!target.ft) _ftSyncFromField({ syncCursor: true, sel: { start: target.s, end: target.e } });
             liveEval();
             _fkRefreshFormulaSlot();
             _syncCalcDrawn();
@@ -4398,7 +4739,22 @@
         //      zmiana zapisana przez _calcEditRange (zostaje ⌘Z), potem kursor/zaznaczenie z wyniku.
         function _calcSmartBackspace(s, e) {
             _calcExitPos = -1;
-            var FK = window.MATM0_FKEYS, cur = calcExpr.value;
+            var FT = window.MATM0_FTREE, FK = window.MATM0_FKEYS, cur = calcExpr.value;
+            var ftSt = FT ? _ftSyncFromField({ syncCursor: true, sel: { start: s, end: e } }) : null;
+            if (ftSt && _ftExact && !FT.isTreeEmpty(ftSt.tree) && (s === e || (e === s + 1 && cur.charAt(s) === FT.SLOT) || _ftVarSel)) {
+                var nextSt = FT.backspace(ftSt);
+                var prevFt = { tree: ftSt.tree, cursor: ftSt.cursor };
+                var nextExpr = FT.toExpr(nextSt.tree);
+                var nextRange = FT.cursorToRange(nextSt.tree, nextSt.cursor);
+                _ftState = nextSt; _ftExpr = nextExpr; _ftExact = true; _ftVarSel = false;
+                if (nextExpr !== cur) {
+                    _calcCommitValue(nextExpr, nextRange.start, nextRange.end, { ftPrev: prevFt, ftNext: { tree: nextSt.tree, cursor: nextSt.cursor } });
+                } else if (document.activeElement === calcExpr) {
+                    try { calcExpr.setSelectionRange(nextRange.start, nextRange.end); } catch (err) {}
+                }
+                _kbSetSel(nextRange.start, nextRange.end);
+                return;
+            }
             if (!FK) { if (s !== e) _calcEditRange(s, e, ''); else if (s > 0) _calcEditRange(s - 1, s, ''); return; }
             var res = _calcUnitBksp(cur, s, e) || FK.smartBackspace(cur, s, e), nx = res.value;
             if (nx !== cur) _calcCommitValue(nx, res.selStart, res.selEnd);
@@ -4458,6 +4814,7 @@
             if (!STATE.calc.justEvaluated || !calcExpr) return;
             _calcFreshCleared = true; // [EN] trzyma poprzedni wynik w _calcUndoSnap, więc „5 → nowy wpis” jest 1 krokiem ⌘Z
             calcExpr.value = '';
+            _ftReset();
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(0, 0); } catch (e) {} }
             _clearCalcEvalState();
         }
@@ -5125,8 +5482,11 @@
         }
         function _calcCleanLatex(raw) {
             var s = String(raw || '').trim();
-            if (!s || !window.MATM0_TEX) return '';
-            var tex = window.MATM0_TEX.exprToLatex(s);
+            if (!s) return '';
+            var tex = window.MATM0_TEX ? window.MATM0_TEX.exprToLatex(s) : null;
+            if (!tex && _ftState && _ftExpr === s && window.MATM0_FTREE && !window.MATM0_FTREE.isTreeEmpty(_ftState.tree)) {
+                tex = window.MATM0_FTREE.toLatex(_ftState.tree, null, { caret: false });
+            }
             return tex ? _calcStripTexWrappers(tex) : '';
         }
         function _calcMathMl(raw, mod) {
@@ -5161,10 +5521,12 @@
             if (document.activeElement !== calcExpr) return true;
             var v = calcExpr.value, s = calcExpr.selectionStart, e = calcExpr.selectionEnd;
             var FK = window.MATM0_FKEYS;
+            if (_ftActiveEmptySlotId()) return true;
             if (FK && FK.activeSlotIndex(v, s, e) >= 0) return true;
             if (_calcTapText && STATE.settings && STATE.settings.calcTextWhileEditing) return false;
             if (s === v.length && e === v.length) return true;
             if (s !== e) {
+                if (_fxIsTree && _ftVarSel) return true;
                 var mSel = _calcModelFor(v);
                 if (mSel && mSel.stops.some(function(st) { return st.slot && st.pos === s && st.end === e; })) return true;
                 return false; // [EN] zaznaczenie kilku znaków — tekst
@@ -5173,8 +5535,8 @@
             var cover = _calcFormulaCover();
             if (!cover) return _calcCaretAtEnd(v, s, e);
             if (STATE.settings && STATE.settings.calcTextWhileEditing) return _calcCaretAtEnd(v, s, e);
-            // [EN] kursor w środku klocka (np. w „lim”) — tekst: wpisany znak trafi w nagłówek, rysunek by tego nie pokazał
-            if (_calcUnits().some(function (u) { return u.a < s && s < u.b; })) return false;
+            // [EN] kursor w środku klocka (np. w „lim”) — tekst tylko poza trybem drzewa MATM0_FTREE (w drzewie każdy slot jest edytowalny w rysunku)
+            if (!_fxIsTree && _calcUnits().some(function (u) { return u.a < s && s < u.b; })) return false;
             return (s >= cover[0] && s <= cover[1]) || _calcCaretAtEnd(v, s, e);
         }
         // [EN] Jeden model drzewa kontenerów (js/formula-model.js), cache 1-elementowy na czas klatki/gestu
@@ -5402,8 +5764,106 @@
             stops.sort(function (a, b) { return a.s !== b.s ? a.s - b.s : (a.exit ? 1 : 0) - (b.exit ? 1 : 0); });
             return _calcFinishStops(stops, whole, sc);
         }
+        // [EN] Tabela przystanków (kursor, stuknięcie, lupka 1,45×) zbudowana wprost z drzewa MATM0_FTREE i [data-id] w DOM
+        function _calcTreeSnapshotRects() {
+            var FT = window.MATM0_FTREE;
+            var ink = calcFormula && calcFormula.firstElementChild;
+            if (!FT || !ink || !_ftState || !_ftExact) return null;
+            var idEls = ink.querySelectorAll('[data-id]');
+            if (!idEls.length) return null;
+            var fr = calcFormula.getBoundingClientRect(), ir = ink.getBoundingClientRect(), whole = _calcInkRect(ink);
+            var fxScale = ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1;
+            var idRects = Object.create(null);
+            for (var i = 0; i < idEls.length; i++) {
+                var idVal = idEls[i].getAttribute('data-id');
+                if (idVal && !idRects[idVal]) idRects[idVal] = _calcInkRect(idEls[i]);
+            }
+            var exprMap = FT.toExprMap(_ftState.tree);
+            var stops = [];
+            var isBlk = function(it) { return !!it && it.kind !== 'ch' && it.kind !== 'sym'; };
+            function walkSlot(sl) {
+                var sp = exprMap.slots[sl.id];
+                if (!sp) return;
+                if (!sl.items.length) {
+                    if (sl.id === _ftState.tree.root.id) return;
+                    var sq = idRects[sl.id];
+                    if (sq) {
+                        stops.push({ s: sp.start, e: sp.end, exit: false, slot: true, slotId: sl.id, index: 0, x: (sq.left + sq.right) / 2, top: sq.top, bottom: sq.bottom, q: sq });
+                    }
+                    return;
+                }
+                // [EN] Prostokąty pozycji dla każdego itemu (z podziałem zgrupowanego ciągu cyfr na równe kawałki)
+                var rects = new Array(sl.items.length);
+                for (var k = 0; k < sl.items.length; k++) {
+                    var it = sl.items[k];
+                    if (idRects[it.id]) {
+                        if (!isBlk(it) && it.kind === 'ch' && /^[0-9]$/.test(it.value)) {
+                            var runEnd = k + 1;
+                            while (runEnd < sl.items.length) {
+                                var nx = sl.items[runEnd];
+                                if (isBlk(nx) || nx.kind !== 'ch' || !/^[0-9]$/.test(nx.value) || idRects[nx.id]) break;
+                                runEnd++;
+                            }
+                            var runQ = idRects[it.id], cnt = runEnd - k, rw = runQ.right - runQ.left;
+                            for (var rk = 0; rk < cnt; rk++) {
+                                rects[k + rk] = { left: runQ.left + (rw * rk) / cnt, right: runQ.left + (rw * (rk + 1)) / cnt, top: runQ.top, bottom: runQ.bottom };
+                            }
+                            k = runEnd - 1;
+                        } else {
+                            rects[k] = idRects[it.id];
+                        }
+                    }
+                }
+                for (var idx = 0; idx <= sl.items.length; idx++) {
+                    var L = idx > 0 ? rects[idx - 1] : null;
+                    var R = idx < sl.items.length ? rects[idx] : null;
+                    var prevBlk = idx > 0 && isBlk(sl.items[idx - 1]);
+                    var nextBlk = idx < sl.items.length && isBlk(sl.items[idx]);
+                    var x = null, top = whole.top, bottom = whole.bottom;
+                    if (idx === 0 && R) {
+                        x = R.left - (sl.id === _ftState.tree.root.id && nextBlk ? 2 : 0);
+                        top = R.top; bottom = R.bottom;
+                        if (nextBlk && sl.items[idx].kind === 'lim' && sl.items[idx].slots[0] && sl.items[idx].slots[0].items[0]) {
+                            var limSubQ = idRects[sl.items[idx].slots[0].items[0].id];
+                            if (limSubQ && limSubQ.top > R.top + 4) bottom = limSubQ.top;
+                        }
+                    } else if (idx === sl.items.length && L) {
+                        x = L.right + (prevBlk ? 2 : 0);
+                        top = L.top; bottom = L.bottom;
+                    } else if (L && R) {
+                        x = prevBlk ? L.right + 2 : L.right;
+                        top = prevBlk ? R.top : Math.min(L.top, R.top);
+                        bottom = prevBlk ? R.bottom : Math.max(L.bottom, R.bottom);
+                    } else if (L) {
+                        x = L.right; top = L.top; bottom = L.bottom;
+                    } else if (R) {
+                        x = R.left; top = R.top; bottom = R.bottom;
+                    }
+                    if (x !== null) {
+                        var pos = sp.offsets[idx] != null ? sp.offsets[idx] : sp.end;
+                        stops.push({ s: pos, e: pos, exit: false, slot: false, slotId: sl.id, index: idx, x: x, top: top, bottom: bottom });
+                    }
+                    if (idx < sl.items.length && isBlk(sl.items[idx])) {
+                        var blk = sl.items[idx];
+                        for (var si = 0; si < blk.slots.length; si++) walkSlot(blk.slots[si]);
+                    }
+                }
+            }
+            walkSlot(_ftState.tree.root);
+            if (!stops.length) return null;
+            _calcFinishStops(stops, whole, fxScale);
+            return {
+                isTree: true, fr: fr, inkLeft: ir.left, inkTop: ir.top, whole: whole, items: [], leaves: [], stops: stops, model: null,
+                cover: [0, exprMap.expr.length], hasEndExit: false, scroll0: calcFormula.scrollLeft,
+                fxScale: fxScale, fontSize: getComputedStyle(ink).fontSize
+            };
+        }
         // [EN] jednorazowy zrzut geometrii rysunku na czas gestu przeciągania (zero powtórnych reflow podczas ruchu palca)
         function _calcSnapshotRects() {
+            if (_fxIsTree && _ftState && _ftExact) {
+                var ts = _calcTreeSnapshotRects();
+                if (ts) return ts;
+            }
             var ink = calcFormula && calcFormula.firstElementChild;
             if (!ink) return null;
             var els = calcFormula.querySelectorAll('[data-at]');
@@ -5437,8 +5897,16 @@
             snap = snap || _calcSnapshotRects();
             if (!snap || !snap.stops.length) return null;
             var v = calcExpr.value, ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
-            if (sx > snap.whole.right + 6) return { s: v.length, e: v.length, exit: snap.hasEndExit, slot: false };
-            if (sx < snap.whole.left - 4) return { s: 0, e: 0, exit: false, slot: false };
+            if (sx > snap.whole.right + 6) {
+                return snap.isTree && _ftState
+                    ? { s: v.length, e: v.length, exit: false, slot: false, slotId: _ftState.tree.root.id, index: _ftState.tree.root.items.length }
+                    : { s: v.length, e: v.length, exit: snap.hasEndExit, slot: false };
+            }
+            if (sx < snap.whole.left - 4) {
+                return snap.isTree && _ftState
+                    ? { s: 0, e: 0, exit: false, slot: false, slotId: _ftState.tree.root.id, index: 0 }
+                    : { s: 0, e: 0, exit: false, slot: false };
+            }
             // [EN] klocek (np. „lim n→∞”): stuknięcie w jego wnętrze trafia w lewą albo prawą krawędź klocka
             for (var ui = 0; ui < snap.leaves.length; ui++) {
                 var u = snap.leaves[ui];
@@ -5457,8 +5925,11 @@
             }
             return best;
         }
-        // [EN] [najmniejszy początek, największy koniec] zakresów data-at w rysunku; null = rysunek bez mapowania
+        // [EN] [najmniejszy początek, największy koniec] zakresów data-at (lub pełny zakres w trybie drzewa MATM0_FTREE)
         function _calcFormulaCover() {
+            if (_fxIsTree && _ftState && _ftExact && calcFormula && calcFormula.querySelector('[data-id]')) {
+                return [0, calcExpr ? calcExpr.value.length : 0];
+            }
             var els = calcFormula ? calcFormula.querySelectorAll('[data-at]') : [];
             if (!els.length) return null;
             var a = Infinity, b = -Infinity;
@@ -5479,6 +5950,16 @@
         function _calcCaretSpot(pos, snap) {
             snap = snap || _calcSnapshotRects();
             if (!snap) return null;
+            var ds = calcFormula.scrollLeft - snap.scroll0;
+            if (snap.isTree && _ftState && snap.stops) {
+                for (var ti = 0; ti < snap.stops.length; ti++) {
+                    var tst = snap.stops[ti];
+                    if (!tst.slot && tst.slotId === _ftState.cursor.slotId && tst.index === _ftState.cursor.index) {
+                        return { x: tst.x - ds, top: tst.top, bottom: tst.bottom };
+                    }
+                }
+                return null;
+            }
             var useExit = _calcExitPos === pos, sp = null;
             // [EN] Kursor stoi dokładnie na przystanku z jednolitej tabeli (zero rozjazdu z ←/→ i lupką)
             if (snap.model && snap.stops) {
@@ -5489,7 +5970,6 @@
             }
             if (!sp) sp = _calcSpotIn(snap.items, pos, useExit);
             if (!sp) return null;
-            var ds = calcFormula.scrollLeft - snap.scroll0;
             return { x: sp.x - ds, top: sp.top, bottom: sp.bottom };
         }
         // [EN] Delikatne podświetlenie aktywnego kontenera (wnętrze √, mianownik, wykładnik…) — styl MathField (.ML__contains-caret)
@@ -5532,16 +6012,27 @@
             var sel = focused ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd } : _kbReadSel();
             var s = sel.start;
             var FK = window.MATM0_FKEYS;
-            var want = on && show && s === sel.end && s != null &&
+            var activeEmptyId = _ftActiveEmptySlotId();
+            if (_fxIsTree && _ftState && _ftExact) {
+                _calcMarkTreeSlot(calcFormula, on && show ? activeEmptyId : null);
+                if (_calcLoupe && !_calcLoupe.root.hidden) _calcMarkTreeSlot(_calcLoupe.ink, on && show ? activeEmptyId : null);
+            }
+            var want = on && show && !activeEmptyId && (s === sel.end || (_fxIsTree && _ftVarSel)) && s != null &&
                 !(FK && FK.activeSlotIndex(v, s, s) >= 0);
             var cover = want ? (snap ? snap.cover : _calcFormulaCover()) : null;
             // [EN] poza zakresami (ogon „′”, „dx” bez mapowania) — bez kreski w środku; na końcu rysuje ją has-caret-end (recenzja wydania 2)
             if (!cover || s < cover[0] || s > cover[1]) want = false;
             var spot = want ? _calcCaretSpot(s, snap) : null;
-            var activeSc = want && window.MATM0_FMODEL ? window.MATM0_FMODEL.activeScope((snap && snap.model) || _calcModelFor(v), s, sel.end, _calcExitPos === s) : null;
-            // [EN] Nie zdejmuj .is-active-scope ze starego DOM-u w oknie 1 mikrozadania między wpisem a podmianą innerHTML (brak mignięcia podświetlenia)
-            if (_fxRaw === v || !v || !on || !show) _calcMarkScope(calcFormula, spot ? activeSc : null);
-            if (_calcLoupe && !_calcLoupe.root.hidden) _calcMarkScope(_calcLoupe.ink, spot ? activeSc : null);
+            if (_fxIsTree && _ftState && _ftExact) {
+                var treeScopeId = spot ? _ftActiveScopeSlotId() : null;
+                if (_fxRaw === v || !v || !on || !show) _calcMarkTreeScope(calcFormula, treeScopeId);
+                if (_calcLoupe && !_calcLoupe.root.hidden) _calcMarkTreeScope(_calcLoupe.ink, treeScopeId);
+            } else {
+                var activeSc = want && window.MATM0_FMODEL ? window.MATM0_FMODEL.activeScope((snap && snap.model) || _calcModelFor(v), s, sel.end, _calcExitPos === s) : null;
+                // [EN] Nie zdejmuj .is-active-scope ze starego DOM-u w oknie 1 mikrozadania między wpisem a podmianą innerHTML (brak mignięcia podświetlenia)
+                if (_fxRaw === v || !v || !on || !show) _calcMarkScope(calcFormula, spot ? activeSc : null);
+                if (_calcLoupe && !_calcLoupe.root.hidden) _calcMarkScope(_calcLoupe.ink, spot ? activeSc : null);
+            }
             if (!spot) { if (c) { c.hidden = true; c.classList.remove('is-resting', 'is-typing'); } return false; }
             if (!c) { c = document.createElement('span'); c.className = 'calc-caret'; c.setAttribute('aria-hidden', 'true'); calcFormula.appendChild(c); }
             var fr = snap ? snap.fr : calcFormula.getBoundingClientRect();
@@ -5665,21 +6156,36 @@
             var spot = null, slotRect = null;
             if (pick) {
                 _calcExitPos = pick.exit ? pick.s : -1;
+                if (pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
+                    _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
+                    _ftVarSel = false;
+                }
                 if (calcExpr.selectionStart !== pick.s || calcExpr.selectionEnd !== pick.e) {
                     try { calcExpr.setSelectionRange(pick.s, pick.e); } catch (err) {}
                     _kbSyncSel();
                 }
                 if (pick.s !== pick.e) {
-                    var atKey = pick.s + '-' + pick.e;
-                    _calcMarkSlot(calcFormula, atKey);
-                    _calcMarkScope(calcFormula, null);
-                    if (_calcLoupe) { _calcMarkSlot(_calcLoupe.ink, atKey); _calcMarkScope(_calcLoupe.ink, null); }
+                    if (d.snap.isTree && pick.slotId != null) {
+                        _calcMarkTreeSlot(calcFormula, pick.slotId);
+                        _calcMarkTreeScope(calcFormula, null);
+                        if (_calcLoupe) { _calcMarkTreeSlot(_calcLoupe.ink, pick.slotId); _calcMarkTreeScope(_calcLoupe.ink, null); }
+                    } else {
+                        var atKey = pick.s + '-' + pick.e;
+                        _calcMarkSlot(calcFormula, atKey);
+                        _calcMarkScope(calcFormula, null);
+                        if (_calcLoupe) { _calcMarkSlot(_calcLoupe.ink, atKey); _calcMarkScope(_calcLoupe.ink, null); }
+                    }
                     var cr = calcFormula.querySelector('.calc-caret');
                     if (cr) cr.hidden = true;
                     slotRect = pick.q || null;
                 } else {
-                    _calcMarkSlot(calcFormula, null);
-                    if (_calcLoupe) _calcMarkSlot(_calcLoupe.ink, null);
+                    if (d.snap.isTree) {
+                        _calcMarkTreeSlot(calcFormula, null);
+                        if (_calcLoupe) _calcMarkTreeSlot(_calcLoupe.ink, null);
+                    } else {
+                        _calcMarkSlot(calcFormula, null);
+                        if (_calcLoupe) _calcMarkSlot(_calcLoupe.ink, null);
+                    }
                     spot = _placeCalcCaret(true, d.snap) || null;
                 }
             }
@@ -5846,16 +6352,32 @@
         }
         function updateCalcFormula(raw) {
             if (!calcFormula) return;
+            var FT = window.MATM0_FTREE, TEX = window.MATM0_TEX;
             var slotIdx = raw ? _fkActiveSlotIdx(raw) : -1;
-            var TEX = window.MATM0_TEX;
-            var latex = raw && TEX ? TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
-            // [EN] Urwany zapis (x² −, √(12, (1+2)/(3, cos) zostaje rysunkiem po dokończeniu: okienko-duch □ i brakujące
-            //      domknięcia — bez skoku tekst ↔ rysunek co znak, więc FormulaFlow animuje każde wpisanie
-            var tail = !latex && raw && TEX ? TEX.tailToLatex(raw, slotIdx) : null;
-            if (tail) latex = tail.latex;
+            var ftSt = raw ? _ftSyncFromField() : null;
+            var latex = null, tail = null, ftUse = false;
+            var ftHasBlock = !!(ftSt && ftSt.tree.root.items.some(function(it) { return it.kind !== 'ch' && it.kind !== 'sym'; }));
+            var ftDrawOk = ftHasBlock || !/^[a-zA-Z]+$|\s[a-zA-Z]+$/.test(String(raw || '').trim());
+            if (ftSt && FT && !FT.isTreeEmpty(ftSt.tree) && _ftExact && ftDrawOk) {
+                latex = FT.toLatex(ftSt.tree, null, { caret: false });
+                ftUse = !!latex;
+            }
+            if (!latex) {
+                latex = raw && TEX ? TEX.exprToLatex(raw, slotIdx, { at: true }) : null;
+                if (!latex && ftSt && FT && !FT.isTreeEmpty(ftSt.tree) && ftDrawOk) {
+                    // [EN] Niszowe wzory (np. 1 + lim …, d^10/dx^10): rysuje drzewo zamiast zrzutu do tekstu
+                    latex = FT.toLatex(ftSt.tree, null, { caret: false });
+                    ftUse = !!latex;
+                }
+                // [EN] Urwany zapis (x² −, √(12, (1+2)/(3, cos) zostaje rysunkiem po dokończeniu: okienko-duch □ i brakujące
+                //      domknięcia — bez skoku tekst ↔ rysunek co znak, więc FormulaFlow animuje każde wpisanie
+                tail = !latex && raw && TEX ? TEX.tailToLatex(raw, slotIdx) : null;
+                if (tail) latex = tail.latex;
+            }
             var gClose = tail ? tail.ghostClose.join() : '';
             _fxIsTail = !!tail;
-            if (latex === _fxLatex) { // [EN] „)” zamienia tylko dopisane domknięcie we wpisane — ten sam rysunek, ale kursor i podpowiedź muszą się przeliczyć (WebKit bez selectionchange)
+            _fxIsTree = ftUse;
+            if (latex === _fxLatex) { // [EN] „)” albo ruch kursora w drzewie — ten sam rysunek, ale kursor i podpowiedź muszą się przeliczyć
                 if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } _syncCalcDrawn(); _placeInlineHint(); }
                 return;
             }
@@ -5880,9 +6402,14 @@
                 //      żeby przeglądarka policzyła styl od razu jako podświetlony i nie puszczała 140 ms migania transparent → niebieski co cyfrę
                 _calcSyncFormulaA11y(raw, ml);
                 if (_calcDrawnMode()) {
-                    var preFocused = document.activeElement === calcExpr;
-                    var preSel = preFocused ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd } : _kbReadSel();
-                    _calcMarkScope(calcFormula, _calcDesiredScope(raw, preSel));
+                    if (_fxIsTree && _ftState && _ftExact) {
+                        _calcMarkTreeSlot(calcFormula, _ftActiveEmptySlotId());
+                        _calcMarkTreeScope(calcFormula, _ftActiveScopeSlotId());
+                    } else {
+                        var preFocused = document.activeElement === calcExpr;
+                        var preSel = preFocused ? { start: calcExpr.selectionStart, end: calcExpr.selectionEnd } : _kbReadSel();
+                        _calcMarkScope(calcFormula, _calcDesiredScope(raw, preSel));
+                    }
                 }
                 _fxMarkGhostClose();
                 if (!_fxObs && window.ResizeObserver) {
