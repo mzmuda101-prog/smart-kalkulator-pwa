@@ -22,6 +22,10 @@ function ok(name, cond, got) {
 const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const sciaga = [...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'"));
 const extra = ['lim n→∞ (1-1/n)^2', 'lim x→-∞ sqrt(7-2x)(sqrt(15-8x)-sqrt(3-8x))', 'lim x→0 sin(3x)/x', 'lim x→0 (e^x-1)/x',
+    'lim x→1 (1/(x-1)-1/(x^2-1))', 'lim x→1 (x^2-1)/(x-1)^2', 'lim x→∞ tanh(x)', 'lim x→∞ sinh(x)/e^x',
+    'dziedzina tg(x-pi/4)', 'dziedzina sqrt(x)+tg(x)', 'dziedzina 1/(tg(x)-1)',
+    'zbiór wartości sin(x)+cos(x)', 'zbiór wartości 3sin(x)-4cos(x)+1',
+    'ekstrema x^3-6x', 'ekstrema x^3-3x^2-3x+1', 'monotoniczność (x^2+1)/x', 'ekstrema (x^2-1)/(x-2)', 'monotoniczność 1/x', 'ekstrema 1/x^2',
     'lim x→0+ 1/x', 'lim n→∞ 5(1+1/n)^n', 'rozwiąż 2x + 3 = 11', 'rozwiąż x^2 = 9', 'kroki 3/4 - 1/6', 'pochodna sin(x^2)',
     'pochodna x/(x+1)', 'całka 1/(x^2+4)', 'całka sin(x)^2', 'rozwiąż x^2 + 1 = 0', 'pochodna 3x^2',
     'całka 1/(x^2-1)', 'całka x*sin(x)', 'całka (2x+1)^3', 'całka tan(x)^2', 'całka √x', 'całka sin(x) od 0 do pi', 'pochodna (3x+1)^5',

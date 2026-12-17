@@ -129,7 +129,19 @@ const EXTRA = [// [EN] paczka B: wężyk
     'pochodna √(x + sin x ln x)', 'pochodna sin 3x cos 7x', 'pochodna sin((3x+5)/(2x+3))',
     'pochodna √(cos(2^x))', 'pochodna arctan(√(ln x))', 'pochodna x√(5^x + cos 2x)',
     'pochodna arcsin(3x)', 'pochodna ln(x - 10)', 'pochodna arctan(sqrt(ln(x - 5)))',
-    'pochodna sqrt(cos(10^x))', 'pochodna sqrt(-x)', 'pochodna x^2*√(x*⁵√x)', 'pochodna √(x^2)'];
+    'pochodna sqrt(cos(10^x))', 'pochodna sqrt(-x)', 'pochodna x^2*√(x*⁵√x)', 'pochodna √(x^2)',
+    // [EN] etap C3 + zaległości C1: bieguny 0/0→c/0, ∞−∞, hiperboliczne, dziedzina tg/ctg łączona, ZW a·sin+b·cos, ekstrema niewymierne i wymierne
+    'lim x→1 (1/(x-1)-1/(x^2-1))', 'lim x→1 (1/(x-1)^2-1/(x-1))', 'lim x→0+ (1/x-1/(x^2))',
+    'lim x→1 (x^2-1)/(x-1)^2', 'lim x→1+ (x^2-1)/(x-1)^2', 'lim x→1 (x-1)/(x-1)^3', 'lim x→2 (x^2-4)/(x-2)^2',
+    'lim x→0 tanh(x)/x', 'lim x→0 tgh(3x)/x', 'lim x→∞ tanh(x)', 'lim x→-∞ tanh(x)',
+    'lim x→∞ sinh(x)/e^x', 'lim x→∞ cosh(x)/e^x', 'lim x→-∞ sinh(x)/e^(-x)',
+    'dziedzina tg(x-pi/4)', 'dziedzina tg(x)/x', 'dziedzina 1/tg(x)', 'dziedzina 1/ctg(x)',
+    'dziedzina 1/(tg(x)-1)', 'dziedzina sqrt(x)+tg(x)', 'dziedzina sqrt(4-x^2)+tg(x)',
+    'zbiór wartości sin(x)+cos(x)', 'zbiór wartości 3sin(x)-4cos(x)+1', 'zbiór wartości 2sin(x)+4cos(x)', 'zbiór wartości sqrt(3)*sin(x)+cos(x)',
+    'ekstrema x^3-6x', 'ekstrema x^4-4x^2', 'ekstrema x^3-3x^2-3x+1', 'monotoniczność x^3-6x',
+    'monotoniczność (x^2+1)/x', 'ekstrema (x^2+1)/x', 'monotoniczność x/(x^2+1)', 'ekstrema x/(x^2+1)',
+    'monotoniczność (x^2-1)/(x-2)', 'ekstrema (x^2-1)/(x-2)', 'monotoniczność (x^2-4)/(x-1)', 'ekstrema (x^2-4)/(x-1)',
+    'monotoniczność 1/x', 'ekstrema 1/x^2'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

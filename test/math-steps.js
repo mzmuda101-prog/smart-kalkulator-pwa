@@ -946,6 +946,31 @@ ok('szyk: wyznacz równanie prostej przez (1;2) i (3;6)', text('wyznacz równani
         'monotoniczność (x^2-1)/(x-1)': 'rośnie w (−∞, 1) i (1, +∞)', // dziura x = 1 rozdziela przedziały
     };
     for (const [q, t] of Object.entries(want)) ok('C3-2: ' + q, text(q) === t, text(q));
+    // arytmetyka ℚ(√d) (QuadSurd w js/math-ast.js)
+    const A = require('../js/math-ast.js');
+    const r = (n, d = 1) => A.R(n, d);
+    const s2 = A.qsSqrt(r(2)), s8 = A.qsSqrt(r(8)), s3 = A.qsSqrt(r(3));
+    ok('QuadSurd: √8 = 2√2', !!s8 && A.qsFmt(s8) === '2√2', s8 && A.qsFmt(s8));
+    ok('QuadSurd: √2 + √8 = 3√2', A.qsFmt(A.qsAdd(s2, s8)) === '3√2');
+    ok('QuadSurd: √2 · √8 = 4', A.qsFmt(A.qsMul(s2, s8)) === '4');
+    ok('QuadSurd: (1 + √2)² = 3 + 2√2', A.qsFmt(A.qsPow(A.qsAdd(A.qsFromRat(r(1)), s2), 2)) === '3 + 2√2');
+    ok('QuadSurd: 1 / (1 + √2) = −1 + √2', A.qsFmt(A.qsDiv(A.qsFromRat(r(1)), A.qsAdd(A.qsFromRat(r(1)), s2))) === '−1 + √2');
+    ok('QuadSurd: √2 + √3 → null (różne ciała)', A.qsAdd(s2, s3) === null);
+    ok('QuadSurd: √(−1) → null', A.qsSqrt(r(-1)) === null);
+    ok('QuadSurd: dzielenie przez 0 → null', A.qsDiv(s2, A.qsFromRat(r(0))) === null);
+    // niezmiennik C3: dla każdej funkcji wymiernej żaden przedział monotoniczności nie przechodzi przez biegun
+    const poleChecks = [
+        ['monotoniczność (x^2+1)/x', 0], ['monotoniczność (x^2-1)/(x-2)', 2],
+        ['monotoniczność (x^2-4)/(x-1)', 1], ['monotoniczność 1/x', 0], ['monotoniczność 1/x^2', 0],
+    ];
+    for (const [q, pole] of poleChecks) {
+        const res = S.run(q);
+        ok('C3 niezmiennik: ma krok dziedziny (' + q + ')', res.explain.steps.some(st => st.label === 'Wyznaczam dziedzinę'));
+        ok('C3 niezmiennik: biegun otwarty (' + q + ')', !new RegExp('⟨' + pole + ',|, ' + pole + '⟩').test(res.text), res.text);
+    }
+    // krok kąta pomocniczego używa reguły kat-pomocniczy
+    const rng = S.run('zbiór wartości 3sin(x) - 4cos(x) + 1');
+    ok('C3 reguła: kat-pomocniczy podpięty', rng.explain.steps.some(st => st.formula && st.formula.id === 'kat-pomocniczy'));
 }
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

@@ -2468,6 +2468,7 @@
             var minusOut = b.minus && !a.minus, cancel = !one(rn) || !one(rd);
             if (factor) return minusOut ? 'Wyłączam liczbę ujemną przed nawias' : rn < 0 && rd < 0 ? 'Wyłączam liczbę przed nawias i zmieniam znaki' : 'Wyłączam liczbę przed nawias';
             if (minusOut) return cancel ? 'Wyłączam minus przed ułamek i skracam' : 'Wyłączam minus przed ułamek';
+            if (cancel && Math.abs(rn - rd) < 1e-9 * Math.max(1, Math.abs(rn))) return 'Skracam ułamek';
             if (!cancel && rn < 0 && rd < 0) return 'Zmieniam znak licznika i mianownika';
             if (!cancel && a.minus && !b.minus && (rn < 0) !== (rd < 0)) return rd < 0 ? 'Przenoszę minus do mianownika' : 'Przenoszę minus do licznika';
         } catch (x) { /* [EN] nie da się sprawdzić — neutralna nazwa niżej */ }

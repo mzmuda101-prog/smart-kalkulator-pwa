@@ -82,7 +82,7 @@ ok('szablon bez wiązania → null', E.fillTemplate('Tu «g».', { f: { zapis: '
 
 // ── na wszystkich przykładach: enrich nie wywraca się, liczby się zgadzają, raport braków ──
 // Kroki granic z łańcuchem „=” (≥ 2 kawałki), które nie dostały „na liczbach”. Liczba może tylko maleć — po poprawie obniż próg.
-const MAX_BEZ_LICZB = 174; // C2: +4 ze starych kroków nowych zadań sinh/cosh (dawne zadania bez zmian)
+const MAX_BEZ_LICZB = 160; // C3 + zaległości C1: bieguny 0/0→c/0, ∞−∞ i hiperboliczne natywnie obniżyły braki z 174 do 160
 let bez = 0, z = 0, checks = 0;
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }

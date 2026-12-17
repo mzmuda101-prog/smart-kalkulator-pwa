@@ -830,7 +830,7 @@
     // Kawałek, którego parser nie zna (słowa, „brak rozwiązań”), zostaje tekstem.
     // ⟦…⟧ = fragment, w którym działa wzór (step.formula) — rysowany w kolorze akcentu, do stuknięcia.
     const SEPS = [[', więc ', ',\\ \\text{więc}\\ '], [' lub ', '\\quad\\text{lub}\\quad '], [':  ', ':\\quad '],
-        [': ', ':\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '], [' — ', '\\ \\text{—}\\ '],
+        [': ', ':\\quad '], ['; ', ';\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '], [' — ', '\\ \\text{—}\\ '],
         [' ✓', '\\ \\checkmark']];
     // ⦃…⦄, ⦅…⦆ i ⦇…⦈ = kolory a/b/c: ten sam fragment w kolejnych krokach (iloczyn → wynik, 3 pierwiastki); bez stukania
     // ⟪n|…⟫ = fragment ze szczegółami nr n (spec 2026-11-30-interaktywnosc-krokow; numer nadaje stepToLatex)
@@ -906,13 +906,14 @@
 
     /** dzieli na kawałki na poziomie 0 nawiasów @param {string} s @returns {{sep: string, part: string}[]} */
     function splitTop(s) {
-        const out = []; let depth = 0, start = 0, sep = '';
+        const out = []; let depth = 0, bars = 0, start = 0, sep = '';
         if (s.startsWith('→ ')) { sep = '\\to '; start = 2; }
         for (let i = start; i < s.length; i++) {
             const c = s[i];
             if (OPEN.includes(c)) depth++;
             else if (CLOSE.includes(c)) depth--;
-            else if (depth === 0) {
+            else if (depth === 0 && c === '|') bars++;
+            else if (depth === 0 && bars % 2 === 0) {
                 // druga para kolorów zaczyna nowy kawałek przy długich wyrażeniach: długi licznik zawija się między kolorami, krótkie a³ − b³ nie pęka; {} = odstęp jak przy działaniu
                 const pair = /^ (?:([−+·]) )?⦅/.exec(s.slice(i, i + 4));
                 if (pair && !(!pair[1] && /[−+·]/.test(s[i - 1] || '')) && i - start >= 6) { out.push({ sep, part: s.slice(start, i) }); sep = pair[1] === '·' ? '{}\\cdot ' : '{}' + (pair[1] ? (pair[1] === '−' ? '-' : '+') + '\\:' : ''); start = i + pair[0].length - 1; i = start - 1; continue; } // {} = znacznik dalszego ciągu, \\: = odstęp działania
@@ -997,7 +998,7 @@
         // lim … · lim … — każda granica osobno
         const dot = /^lim\(/.test(p) ? topIndex(p, ' · lim(') : -1;
         if (dot > 0) { const a = pieceTex(p.slice(0, dot), fid), b = pieceTex(p.slice(dot + 3), fid); return a == null || b == null ? null : a + '\\cdot ' + b; }
-        if (/^(ℝ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( [∪∩] |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
+        if (/^(ℝ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( [∪∩\\] |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
         const lim = /^lim\((\w)→([^)]*)\)\s*([\s\S]*)$/.exec(p);
         if (lim) {
             const rest = pieceTex(lim[3], fid);
@@ -1186,8 +1187,8 @@
                 try { t = withPeriodic(part, (q) => pieceTex(q, fid || '')); } catch { t = null; } // za dużo grup na litery zastępcze — kawałek tekstem
                 if (t == null) try { t = mixedTex(part, fid || ''); } catch { t = null; }
                 const body = t != null ? t : textTex(part.replace(/⟪\d+\|/g, '').replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟫]/g, ''));
-                // przecinek i dwukropek zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
-                const punct = /^[,:]/.test(sep) && out.length ? sep[0] : '';
+                // przecinek, dwukropek i średnik zostają przy poprzednim kawałku (zawijanie nie zostawi ich na początku linii)
+                const punct = /^[,:;]/.test(sep) && out.length ? sep[0] : '';
                 if (punct) out[out.length - 1] += punct === ':' ? '{:}' : punct; // {:} — dwukropek bez odstępów relacji
                 // ✓ przy wyniku; po nazwie jej wartość; „→ ∞” przy tym, co dąży
                 if (out.length && (sep === SEPS[SEPS.length - 1][1] || glue || /^[−-]?[±]?∞$/.test(part.trim()))) { out[out.length - 1] += sep + body; glue = false; continue; }

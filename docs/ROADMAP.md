@@ -12,6 +12,10 @@
 - **Krok 2:** wpięcie `MATM0_FTREE` w ekranik `#calcFormula`, klawiaturę Wzory, lupkę, nawigację 2D i ciągłość animacji FormulaFlow na `[data-id]`.
 - **Krok 3:** domknięcie 100% szablonów Wzorów w drzewie (20 typów klocków, w tym układ równań `□=□; □=□`, wzór ciągu `a_n=□`, stopnie/minuty/sekundy `□°□′` i `□°□′□″`, oraz komendy `□ dla x=□`, `pole między □ i □`, `□° na rad`, `□ rad na °`), usunięcie starego długu regexowego i duplikatów w `js/formula-keys.js`, `js/expr-to-latex.js`, `js/formula-model.js` i `app.js`.
 
+### Matematyka — Etap C3 (+ zaległości C1)
+- **Plan:** [`docs/superpowers/plans/2026-12-09-etap-c.md`](superpowers/plans/2026-12-09-etap-c.md)
+- **Ukończone:** zaległości C1 w natywnym silniku granic (`∞ − ∞` ułamków wymiernych, biegun `0/0 → c/0`, granice hiperboliczne `sinh`/`cosh`/`tanh` przy `0` i `±∞`), dziedzina z `tg`/`ctg` i dodatkowymi warunkami, zbiór wartości `a·sin + b·cos` metodą kąta pomocniczego `R = √(a²+b²)`, ekstrema w punktach niewymiernych `ℚ(√d)` oraz monotoniczność i ekstrema funkcji wymiernych ze ścisłym rozdzielaniem przedziałów biegunami.
+
 ### Audyt testerów (`docs/AUDYT-TESTERZY.md`, #77–#93)
 
 Zweryfikowane i domknięte (Etap 2B):
@@ -51,10 +55,9 @@ Zweryfikowane i domknięte (Etap 2B):
 
 ---
 
-## P3 — Matematyka Etap C3/C4 i drobiazgi z `TODO.md`
+## P3 — Matematyka Etap C4 i drobiazgi z `TODO.md`
 
-- **Etap C3 (skróty z B):** `tg` z innymi warunkami dziedziny, zbiór wartości `sin x + cos x`, ekstrema w punktach niewymiernych, monotoniczność i ekstrema funkcji wymiernych ([`2026-12-09-etap-c.md`](superpowers/plans/2026-12-09-etap-c.md)).
-- **Etap C4 (duże działy, każdy osobnym etapem):** liczby zespolone → macierze → szeregi → równania różniczkowe.
+- **Etap C4 (duże działy, każdy osobnym etapem):** liczby zespolone → macierze → szeregi → równania różniczkowe ([`2026-12-09-etap-c.md`](superpowers/plans/2026-12-09-etap-c.md)).
 - **Notatnik i ściąga:**
   - Faza B formatowania notatnika — wyrównanie w menu zaznaczenia ([`NOTEPAD-FORMAT-PLAN.md`](NOTEPAD-FORMAT-PLAN.md)).
   - Migracja ściągi notatnika do `command-definitions.js` ([`COMMAND-HELP-NOTEPAD-PLAN.md`](COMMAND-HELP-NOTEPAD-PLAN.md)).
