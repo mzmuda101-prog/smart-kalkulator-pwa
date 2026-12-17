@@ -90,6 +90,10 @@
         }
         return false;
     }
+    /** Najbliższy węzeł [data-id] z drzewa MATM0_FTREE (stabilne id między klatkami). @param {Element} el */
+    function dataIdHost(el) {
+        return el.closest('[data-id]');
+    }
     /** Najbliższy węzeł [data-at] z pominięciem nie-liściowych owijek [data-scope]. @param {Element} el */
     function dataAtHost(el) {
         var at = el.closest('[data-at]');
@@ -100,16 +104,25 @@
     }
     /** Kawałki rysunku, które nie zawierają się w sobie (inaczej przesunięcia by się dodawały). @param {Element} ink */
     function pieces(ink) {
-        /** @type {{el: HTMLElement, a: number|null, kind: string, ord: number, txt?: string}[]} */
+        /** @type {{el: HTMLElement, id: string|null, idOrd: number, a: number|null, kind: string, ord: number, txt?: string}[]} */
         var out = [];
         /** @type {Record<string, number>} */
         var seen = {};
+        /** @type {Record<string, number>} */
+        var seenId = {};
         /** @param {Element} el @param {string} kind @param {string} [txt] */
         function add(el, kind, txt) {
+            var idEl = dataIdHost(el), id = idEl ? idEl.getAttribute('data-id') : null;
             var at = dataAtHost(el), a = at ? +(at.getAttribute('data-at') || '').split('-')[0] : null;
             var k = a + '|' + kind;
             seen[k] = (seen[k] || 0) + 1;
-            out.push({ el: /** @type {HTMLElement} */ (el), a: a, kind: kind, ord: seen[k], txt: txt });
+            var idOrd = 0;
+            if (id) {
+                var ik = id + '|' + kind;
+                seenId[ik] = (seenId[ik] || 0) + 1;
+                idOrd = seenId[ik];
+            }
+            out.push({ el: /** @type {HTMLElement} */ (el), id: id, idOrd: idOrd, a: a, kind: kind, ord: seen[k], txt: txt });
         }
         /** @type {Element[]} */
         var texts = [];
@@ -126,7 +139,7 @@
                 }
                 if (isTextLeaf(c)) {
                     var txt = leafText(c);
-                    var host = dataAtHost(c);
+                    var host = dataIdHost(c) || dataAtHost(c);
                     // [EN] liść zapisu (12 → 123): ten sam kawałek mimo innego tekstu; operator/nawias: tylko ten sam znak
                     var isTl = !!(host && (host.textContent || '').replace(/\u200b/g, '').trim() === txt);
                     add(c, isTl ? 'tl' : 't:' + txt, isTl ? txt : undefined);
@@ -193,7 +206,7 @@
         return {
             raw: String(raw || ''),
             items: ps.map(function (p) {
-                return { a: p.a, kind: p.kind, ord: p.ord, txt: p.txt, r: relBox(p.el.getBoundingClientRect(), inkRect) };
+                return { id: p.id, idOrd: p.idOrd, a: p.a, kind: p.kind, ord: p.ord, txt: p.txt, r: relBox(p.el.getBoundingClientRect(), inkRect) };
             })
         };
     }
@@ -216,19 +229,38 @@
         while (suf < n - pre && a0.charAt(a0.length - 1 - suf) === a1.charAt(a1.length - 1 - suf)) suf++;
         var cut = a0.length - suf, shift = a1.length - a0.length;
         /** @type {Record<string, {kind: string, txt?: string, r: Box, used?: boolean}>} */
+        var oldById = {};
+        /** @type {Record<string, {kind: string, txt?: string, r: Box, used?: boolean}>} */
         var old = {};
         /** @type {{kind: string, txt?: string, r: Box, used?: boolean}[]} */
         var pool = [];
         snap.items.forEach(function (it) {
             var a = it.a, o = { kind: it.kind, txt: it.txt, r: it.r };
             pool.push(o);
+            if (it.id) oldById[it.id + '|' + it.kind + '|' + it.idOrd] = o;
             if (a !== null) a = a < pre ? a : (a >= cut ? a + shift : null);
             else a = -1;
             if (a === null) return; // [EN] kawałek z wyciętego/zmienionego miejsca — tylko zapas niżej
             old[(a < 0 ? 'null' : a) + '|' + it.kind + '|' + it.ord] = o;
         });
         var ps = pieces(ink), inkRect = ink.getBoundingClientRect(), s = opts.scale || inkScale(ink);
-        var hit = ps.map(function (p) { var o = old[p.a + '|' + p.kind + '|' + p.ord]; if (o) o.used = true; return o; });
+        var hit = ps.map(function (p) {
+            var o = null;
+            if (p.id) {
+                var byId = oldById[p.id + '|' + p.kind + '|' + p.idOrd];
+                if (byId && !byId.used) o = byId;
+            }
+            if (!o && p.a !== null) {
+                var byAt = old[p.a + '|' + p.kind + '|' + p.ord];
+                if (byAt && !byAt.used) o = byAt;
+            }
+            if (!o && !p.id && p.a === null) {
+                var byNull = old['null|' + p.kind + '|' + p.ord];
+                if (byNull && !byNull.used) o = byNull;
+            }
+            if (o) o.used = true;
+            return o;
+        });
         /** Zapas: ten sam znak/kreska bez pary po pozycji (nawias wokół ułamka zmienił grupę) — najbliższy wolny. @param {{el: HTMLElement, kind: string}} p @param {Box} nr */
         function nearest(p, nr) {
             if (p.kind === 'tl') return null; // [EN] liść (cyfry, litery) bez pary to naprawdę nowy wpis — wchodzi
