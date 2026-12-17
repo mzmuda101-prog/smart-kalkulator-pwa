@@ -1611,6 +1611,8 @@
                         : _kbReadSel());
                     var isSlotSel = sel.end === sel.start + 1 && v.charAt(sel.start) === FT.SLOT;
                     if (sel.start !== sel.end && !isSlotSel && !_ftVarSel) return _ftState;
+                    var curRange = FT.cursorToRange(_ftState.tree, _ftState.cursor);
+                    if (curRange.start === sel.start && curRange.end === sel.end) return _ftState;
                     var cur = FT.cursorFromRange(_ftState.tree, sel.start, sel.end);
                     if (cur.slotId !== _ftState.cursor.slotId || cur.index !== _ftState.cursor.index) {
                         _ftState = FT.setCursor(_ftState, cur);
@@ -5507,8 +5509,8 @@
             var cover = _calcFormulaCover();
             if (!cover) return _calcCaretAtEnd(v, s, e);
             if (STATE.settings && STATE.settings.calcTextWhileEditing) return _calcCaretAtEnd(v, s, e);
-            // [EN] kursor w środku klocka (np. w „lim”) — tekst: wpisany znak trafi w nagłówek, rysunek by tego nie pokazał
-            if (_calcUnits().some(function (u) { return u.a < s && s < u.b; })) return false;
+            // [EN] kursor w środku klocka (np. w „lim”) — tekst tylko poza trybem drzewa MATM0_FTREE (w drzewie każdy slot jest edytowalny w rysunku)
+            if (!_fxIsTree && _calcUnits().some(function (u) { return u.a < s && s < u.b; })) return false;
             return (s >= cover[0] && s <= cover[1]) || _calcCaretAtEnd(v, s, e);
         }
         // [EN] Jeden model drzewa kontenerów (js/formula-model.js), cache 1-elementowy na czas klatki/gestu

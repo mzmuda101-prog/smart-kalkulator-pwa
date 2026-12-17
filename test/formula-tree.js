@@ -925,6 +925,19 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
     for (const raw of ['lim n→∞ □(n+2)', '□=□; □=□', 'a_n=□', '□°□′']) {
         ok(`fromExpr("${raw}") zwraca null (mieszane □ w slocie → fallback)`, FT.fromExpr(raw) === null, FT.fromExpr(raw));
     }
+
+    // 15k. toExprMap zachowuje pozycje slotu base w log_(1/2)(□) i target w lim x→1/2 □ (compactFrac)
+    let logFr = FT.insertNode(FT.createState(), 'logb');
+    logFr = FT.insertChar(logFr, '1');
+    logFr = FT.insertNode(logFr, 'frac');
+    logFr = FT.insertChar(logFr, '2');
+    logFr = FT.moveRight(logFr); // wyjście z frac do base (index 1)
+    const logBaseSp = FT.toExprMap(logFr.tree).slots[logFr.cursor.slotId];
+    ok('toExprMap ma wpis dla base w log_(1/2)(□) po wyjściu z frac',
+        !!logBaseSp && logBaseSp.offsets[1] === 'log_(1/2'.length, logBaseSp);
+    logFr = FT.moveRight(logFr); // przejście do arg
+    logFr = FT.insertChar(logFr, '8');
+    ok('log_(1/2) → → 8 daje "log_(1/2)(8)"', FT.toExpr(logFr.tree) === 'log_(1/2)(8)', FT.toExpr(logFr.tree));
 }
 
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);

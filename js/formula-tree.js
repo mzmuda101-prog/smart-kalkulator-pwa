@@ -27,7 +27,7 @@
      *   defaults?: Record<string, string>, vertical?: { up?: Record<string, string>, down?: Record<string, string> },
      *   build: (opts?: Record<string, any>) => BlockNode,
      *   toLatex: (n: BlockNode, rSlot: (sl: Slot, raw?: boolean) => string) => string,
-     *   toExpr: (n: BlockNode, rSlot: (sl: Slot) => string) => string,
+     *   toExpr: (n: BlockNode, rSlot: (sl: Slot, compactFrac?: boolean) => string) => string,
      * }} NodeSpec
      */
 
@@ -196,7 +196,7 @@
             toLatex: (n, r) => wrapId(n, '\\log_{' + r(n.slots[0]) + '}\\left(' + r(n.slots[1]) + '\\right)'),
             toExpr: (n, r) => {
                 const bSl = n.slots[0], fr = singleSimpleFrac(bSl);
-                const b = fr ? '(' + r(fr.slots[0]) + '/' + r(fr.slots[1]) + ')' : (isSimpleAtomSlot(bSl) ? r(bSl) : '(' + r(bSl) + ')');
+                const b = fr ? '(' + r(bSl, true) + ')' : (isSimpleAtomSlot(bSl) ? r(bSl) : '(' + r(bSl) + ')');
                 return 'log_' + b + '(' + r(n.slots[1]) + ')';
             },
         },
@@ -209,11 +209,10 @@
             ], { side: o.side === '+' || o.side === '-' ? o.side : '' }),
             toLatex: (n, r) => wrapId(n, '\\lim_{' + r(n.slots[0]) + '\\to ' + renderLimTargetLatex(n.slots[1], r, n.meta.side) + '} ' + r(n.slots[2])),
             toExpr: (n, r) => {
-                const fr = singleSimpleFrac(n.slots[1]);
                 const last = n.slots[1].items[n.slots[1].items.length - 1];
                 const hasTailSide = last && !isBlock(last) && (last.value === '+' || last.value === '-' || last.value === '−');
                 const side = n.meta.side && !hasTailSide ? n.meta.side : '';
-                return 'lim ' + r(n.slots[0]) + '→' + (fr ? r(fr.slots[0]) + '/' + r(fr.slots[1]) : r(n.slots[1])) + side + ' ' + r(n.slots[2]);
+                return 'lim ' + r(n.slots[0]) + '→' + r(n.slots[1], true) + side + ' ' + r(n.slots[2]);
             },
         },
         deriv: {
@@ -721,8 +720,18 @@
     /** Buduje tekst wyrażenia oraz dokładne mapowanie pozycji każdego slotu i indeksu (jedno źródło prawdy).
      * @param {Tree} tree @returns {{ expr: string, slots: Record<string, SlotExprSpan> }} */
     function toExprMap(tree) {
-        /** @param {Slot} sl @returns {string} */
-        function renderSlot(sl) {
+        /** @param {Slot} sl @param {boolean} [compactFrac] @returns {string} */
+        function renderSlot(sl, compactFrac) {
+            if (compactFrac) {
+                const fr = singleSimpleFrac(sl);
+                if (fr) {
+                    return MK_OPEN + 'S:' + sl.id + MK_CLOSE +
+                        MK_OPEN + 'A:' + sl.id + ':0' + MK_CLOSE +
+                        renderSlot(fr.slots[0]) + '/' + renderSlot(fr.slots[1]) +
+                        MK_OPEN + 'A:' + sl.id + ':1' + MK_CLOSE +
+                        MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
+                }
+            }
             if (!sl.items.length) {
                 if (sl.id === tree.root.id) return MK_OPEN + 'A:' + sl.id + ':0' + MK_CLOSE + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
                 return MK_OPEN + 'E:' + sl.id + MK_CLOSE + SLOT_CH + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
