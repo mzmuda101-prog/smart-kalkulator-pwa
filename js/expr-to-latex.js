@@ -936,6 +936,22 @@
      * @param {string} p @param {string} fid @returns {string|null} */
     function setTex(p, fid) {
         const end = (/** @type {string} */ e) => e === '−∞' ? '-\\infty ' : e === '+∞' ? '+\\infty ' : pieceTex(e, fid);
+        const list = (/** @type {string} */ t) => { const xs = t.split(', ').map(e => pieceTex(e, fid)); return xs.some(e => e == null) ? null : xs.join(',\\,'); };
+        // [EN] C3: różnica zbiorów z dowolnym zbiorem po lewej: ℝ \ {…}, ⟨0, +∞) \ {π/2 + kπ: k ∈ ℤ}, ⟨−2, 2⟩ \ {−π/2, π/2}
+        const diff = /^(.+) \\ \{(.+)\}$/.exec(p);
+        if (diff) {
+            const lhs = setTex(diff[1], fid);
+            if (lhs != null) {
+                const gen = /^(.+): ([a-z]) ∈ ([ℤℕ])$/.exec(diff[2]);
+                if (gen) {
+                    const x = list(gen[1]);
+                    if (x != null) return lhs + '\\setminus\\{' + x + ':\\ ' + gen[2] + '\\in ' + (gen[3] === 'ℤ' ? '\\mathbb{Z}' : '\\mathbb{N}') + '\\}';
+                } else {
+                    const x = list(diff[2]);
+                    if (x != null) return lhs + '\\setminus\\{' + x + '\\}';
+                }
+            }
+        }
         // [EN] suma i część wspólna (układ nierówności: (1, +∞) ∩ (−∞, 4)) — ten sam rysunek kawałków, między nimi ∪ albo ∩
         const ops = [...p.matchAll(/ ([∪∩]) /g)].map(m => m[1] === '∩' ? '\\cap ' : '\\cup ');
         const out = p.split(/ [∪∩] /).map(part => {
@@ -943,13 +959,8 @@
             if (part === '∅') return '\\varnothing ';
             if (part === 'ℤ') return '\\mathbb{Z}';
             if (part === 'ℕ') return '\\mathbb{N}';
-            let m = /^ℝ \\ \{(.+)\}$/.exec(part);
-            const gen = /^(.+): ([a-z]) ∈ ([ℤℕ])$/.exec(m ? m[1] : ''); // ℝ \ {π/2 + kπ: k ∈ ℤ}
-            if (gen) { const x = pieceTex(gen[1], fid); return x == null ? null : '\\mathbb{R}\\setminus\\{' + x + ':\\ ' + gen[2] + '\\in ' + (gen[3] === 'ℤ' ? '\\mathbb{Z}' : '\\mathbb{N}') + '\\}'; }
-            const list = (/** @type {string} */ t) => { const xs = t.split(', ').map(e => pieceTex(e, fid)); return xs.some(e => e == null) ? null : xs.join(',\\,'); };
-            if (m) { const x = list(m[1]); return x == null ? null : '\\mathbb{R}\\setminus\\{' + x + '\\}'; }
-            m = /^\{(.+)\}$/.exec(part);
-            if (m) { const x = pieceTex(m[1], fid); return x == null ? null : '\\{' + x + '\\}'; }
+            let m = /^\{(.+)\}$/.exec(part);
+            if (m) { const x = list(m[1]); return x == null ? null : '\\{' + x + '\\}'; }
             m = /^([(⟨])(.+), (.+)([)⟩])$/.exec(part);
             if (!m) return null;
             const a = end(m[2]), b = end(m[3]);

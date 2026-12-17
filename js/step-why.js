@@ -403,6 +403,8 @@
         [/^Funkcja liniowa przyjmuje każdą wartość$/, 'Wykres to ukośna prosta, która przechodzi przez każdą wysokość.'],
         [/^Funkcja stała$/, 'Dla każdej liczby wynik jest ten sam, więc zbiór wartości ma jeden element.'],
         [/^Zbiór wartości funkcji /, 'Najpierw zapisuję, jakie wyniki daje sama ta funkcja. Każde kolejne działanie ze wzoru wykonuję potem na całej nierówności.'],
+        [/^Liczę amplitudę metodą kąta pomocniczego$/, 'Z współczynników przy sinusie i cosinusie liczę $R=\\sqrt{a^{2}+b^{2}}$, czyli największe wychylenie tej fali od zera.'],
+        [/^Zapisuję sumę jako jeden sinus$/, 'Przesunięcie fazy nie zmienia zakresu wartości sinusa, więc wynik leży zawsze między $-R$ a $R$.'],
         [/^Mnożę przez −?[\d\/]+( i odwracam znaki nierówności)?$/, (s) => /odwracam/.test(s.label) ? 'Mnożenie przez liczbę ujemną zamienia największą wartość z najmniejszą, więc znaki nierówności się odwracają.' : 'Mnożenie przez liczbę dodatnią rozciąga przedział, a znaki nierówności zostają.'],
         [/^(Dodaję|Odejmuję) [\d\/]+$/, 'Dodanie liczby przesuwa wszystkie wartości o tyle samo, w górę albo w dół.'],
         [/^Szukam asymptot pionowych$/, 'Sprawdzam każde miejsce zerowe dołu ułamka i patrzę, co dzieje się tam z górą.'],

@@ -77,6 +77,128 @@
         return p * p === a.n && q * q === a.d ? R(p, q) : null;
     }
 
+    // ── Dokładna arytmetyka w ciele kwadratowym ℚ(√d): p + q√d (p, q ∈ ℚ, d ≥ 1 bezkwadratowe) ──
+    /** @typedef {{ p: Rat, q: Rat, d: bigint }} QuadSurd */
+
+    /** Rozkład n = s²·r (r bezkwadratowe) dla n ≤ 10¹², inaczej null. @param {bigint} n @returns {[bigint, bigint] | null} */
+    function sqFree(n) {
+        if (n < 0n || n > 1000000000000n) return null;
+        if (n === 0n) return [0n, 1n];
+        var s = 1n, r = 1n, m = n;
+        for (var p = 2n; p * p <= m; p++) {
+            var e = 0;
+            while (m % p === 0n) { m /= p; e++; }
+            if (e >= 2) s *= p ** BigInt(e >> 1);
+            if (e % 2) r *= p;
+        }
+        return [s, r * m];
+    }
+    /** @param {Rat} p @param {Rat} q @param {bigint} d @returns {QuadSurd} */
+    function qsNorm(p, q, d) {
+        if (d === 1n) return { p: add(p, q), q: ZERO, d: 1n };
+        if (isZero(q)) return { p: p, q: ZERO, d: 1n };
+        return { p: p, q: q, d: d };
+    }
+    /** @param {Rat} r @returns {QuadSurd} */
+    function qsFromRat(r) { return { p: r, q: ZERO, d: 1n }; }
+    /** √r dla wymiernego r ≥ 0 jako QuadSurd albo null. @param {Rat} a @returns {QuadSurd | null} */
+    function qsSqrt(a) {
+        if (a.n < 0n) return null;
+        if (a.n === 0n) return qsFromRat(ZERO);
+        var f = sqFree(a.n * a.d);
+        if (!f) return null;
+        var coeff = R(f[0], a.d);
+        return f[1] === 1n ? qsFromRat(coeff) : { p: ZERO, q: coeff, d: f[1] };
+    }
+    /** @param {QuadSurd} a @returns {QuadSurd} */
+    function qsNeg(a) { return { p: neg(a.p), q: neg(a.q), d: a.d }; }
+    /** @param {QuadSurd} a @param {QuadSurd} b @returns {QuadSurd | null} */
+    function qsAdd(a, b) {
+        if (a.d !== 1n && b.d !== 1n && a.d !== b.d) return null;
+        return qsNorm(add(a.p, b.p), add(a.q, b.q), a.d === 1n ? b.d : a.d);
+    }
+    /** @param {QuadSurd} a @param {QuadSurd} b @returns {QuadSurd | null} */
+    function qsSub(a, b) { return qsAdd(a, qsNeg(b)); }
+    /** @param {QuadSurd} a @param {QuadSurd} b @returns {QuadSurd | null} */
+    function qsMul(a, b) {
+        if (a.d !== 1n && b.d !== 1n && a.d !== b.d) {
+            if (!isZero(a.p) || !isZero(b.p)) return null;
+            var f = sqFree(a.d * b.d);
+            if (!f) return null;
+            return qsNorm(ZERO, mul(mul(a.q, b.q), R(f[0])), f[1]);
+        }
+        var d = a.d === 1n ? b.d : a.d;
+        return qsNorm(add(mul(a.p, b.p), mul(R(d), mul(a.q, b.q))), add(mul(a.p, b.q), mul(a.q, b.p)), d);
+    }
+    /** @param {QuadSurd} a @param {QuadSurd} b @returns {QuadSurd | null} */
+    function qsDiv(a, b) {
+        if (isZero(b.p) && isZero(b.q)) return null;
+        if (b.d === 1n) return qsMul(a, qsFromRat(div(ONE, b.p)));
+        var denom = sub(mul(b.p, b.p), mul(R(b.d), mul(b.q, b.q)));
+        if (isZero(denom)) return null;
+        var inv = { p: div(b.p, denom), q: div(neg(b.q), denom), d: b.d };
+        return qsMul(a, inv);
+    }
+    /** @param {QuadSurd} a @param {number} k @returns {QuadSurd | null} */
+    function qsPow(a, k) {
+        if (!Number.isInteger(k)) return null;
+        if (k < 0) { var pos = qsPow(a, -k); return pos ? qsDiv(qsFromRat(ONE), pos) : null; }
+        var res = qsFromRat(ONE), base = a;
+        while (k > 0) {
+            if (k & 1) { var m = qsMul(res, base); if (!m) return null; res = m; }
+            k >>= 1;
+            if (k > 0) { var sq = qsMul(base, base); if (!sq) return null; base = sq; }
+        }
+        return res;
+    }
+    /** @param {QuadSurd} a @returns {number} */
+    function qsNum(a) { return toNum(a.p) + (a.d === 1n ? 0 : toNum(a.q) * Math.sqrt(Number(a.d))); }
+    /** @param {QuadSurd} a @param {QuadSurd} b @returns {boolean} */
+    function qsEq(a, b) { return a.d === b.d && eq(a.p, b.p) && eq(a.q, b.q); }
+    /** Drzewo stałe (num, neg, add, sub, mul, div, sqrt, pow całkowity) → QuadSurd albo null. @param {any} n @returns {QuadSurd | null} */
+    function qsFromAst(n) {
+        if (!n) return null;
+        if (n.k === 'num') return qsFromRat(n.v);
+        if (n.k === 'neg') { var a0 = qsFromAst(n.a); return a0 ? qsNeg(a0) : null; }
+        if (n.k === 'sqrt') { var a1 = qsFromAst(n.a); return a1 && a1.d === 1n ? qsSqrt(a1.p) : null; }
+        if (n.k === 'add' || n.k === 'sub' || n.k === 'mul' || n.k === 'div') {
+            var l = qsFromAst(n.a), r = qsFromAst(n.b);
+            if (!l || !r) return null;
+            return n.k === 'add' ? qsAdd(l, r) : n.k === 'sub' ? qsSub(l, r) : n.k === 'mul' ? qsMul(l, r) : qsDiv(l, r);
+        }
+        if (n.k === 'pow') {
+            var base = qsFromAst(n.a), exp = qsFromAst(n.b);
+            if (!base || !exp || exp.d !== 1n || !isInt(exp.p)) return null;
+            var e = Number(exp.p.n);
+            return Math.abs(e) <= 12 ? qsPow(base, e) : null;
+        }
+        return null;
+    }
+    /** Zapis QuadSurd jak na kartce: √2, −2√5, 2 − √2, (1 + √5)/2. @param {QuadSurd} a @returns {string} */
+    function qsFmt(a) {
+        /** @param {Rat} r */
+        var fR = function (r) { var s = r.n < 0n ? '−' : '', an = r.n < 0n ? -r.n : r.n; return s + an.toString() + (r.d === 1n ? '' : '/' + r.d.toString()); };
+        if (a.d === 1n || isZero(a.q)) return fR(a.p);
+        /** @param {bigint} num @param {bigint} den @param {bigint} d */
+        var sPart = function (num, den, d) {
+            var top = (num === 1n ? '' : num.toString()) + '√' + d.toString();
+            return den === 1n ? top : top + '/' + den.toString();
+        };
+        if (isZero(a.p)) {
+            var aq = a.q.n < 0n ? neg(a.q) : a.q;
+            return (a.q.n < 0n ? '−' : '') + sPart(aq.n, aq.d, a.d);
+        }
+        if (a.p.d === 1n && a.q.d === 1n) {
+            var qAbs = a.q.n < 0n ? -a.q.n : a.q.n;
+            return fR(a.p) + (a.q.n < 0n ? ' − ' : ' + ') + sPart(qAbs, 1n, a.d);
+        }
+        var L = (a.p.d / gcd(a.p.d, a.q.d)) * a.q.d;
+        var pn = a.p.n * (L / a.p.d), qn = a.q.n * (L / a.q.d);
+        var pS = (pn < 0n ? '−' : '') + (pn < 0n ? -pn : pn).toString();
+        var qS = sPart(qn < 0n ? -qn : qn, 1n, a.d);
+        return '(' + pS + (qn < 0n ? ' − ' : ' + ') + qS + ')/' + L.toString();
+    }
+
     // ── Indeksy górne / dolne i podstawa logarytmu ───────────
     /** @type {Record<string, string>} */
     var SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
@@ -420,6 +542,9 @@
         add: add, neg: neg, sub: sub, mul: mul, div: div,
         isZero: isZero, isInt: isInt, eq: eq, cmp: cmp, toNum: toNum,
         powR: powR, isqrt: isqrt, sqrtExact: sqrtExact,
+        sqFree: sqFree, qsNorm: qsNorm, qsFromRat: qsFromRat, qsSqrt: qsSqrt, qsNeg: qsNeg,
+        qsAdd: qsAdd, qsSub: qsSub, qsMul: qsMul, qsDiv: qsDiv, qsPow: qsPow,
+        qsNum: qsNum, qsEq: qsEq, qsFromAst: qsFromAst, qsFmt: qsFmt,
         SUP: SUP, SUP_REV: SUP_REV, SUB: SUB, SUB_REV: SUB_REV,
         parseLogBase: parseLogBase, sup: sup, sub_: sub_,
         tokenize: tokenize, ps: ps, parseTokens: parseTokens,

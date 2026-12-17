@@ -791,7 +791,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
         'dziedzina sqrt(4-x^2)/(x-1)': 'D = ⟨−2, 1) ∪ (1, 2⟩', 'dziedzina funkcji x^2+1': 'D = ℝ', 'dziedzina 1/(x^2+1)': 'D = ℝ', 'dziedzina sqrt(-x^2)': 'D = {0}',
         'wyznacz dziedzinę sqrt(x^2-1)': 'D = (−∞, −1⟩ ∪ ⟨1, +∞)', 'dziedzina ln(x)+sqrt(5-x)': 'D = (0, 5⟩', 'dziedzina sqrt(x)/(x^2-9)': 'D = ⟨0, 3) ∪ (3, +∞)',
         'dziedzina tg(x)': 'D = ℝ \\ {π/2 + kπ: k ∈ ℤ}', 'dziedzina tg(2x)': 'D = ℝ \\ {π/4 + kπ/2: k ∈ ℤ}', 'dziedzina ctg(x/2)+1': 'D = ℝ \\ {2kπ: k ∈ ℤ}',
-        'dziedzina arcsin(2x-1)': 'D = ⟨0, 1⟩', 'dziedzina arccos(x^2)': 'D = ⟨−1, 1⟩', 'dziedzina arcsin(x)+sqrt(x)': 'D = ⟨0, 1⟩', 'dziedzina tg(x)+1/x': 'Jeszcze tego nie rozwiążę',
+        'dziedzina arcsin(2x-1)': 'D = ⟨0, 1⟩', 'dziedzina arccos(x^2)': 'D = ⟨−1, 1⟩', 'dziedzina arcsin(x)+sqrt(x)': 'D = ⟨0, 1⟩', 'dziedzina tg(x)+1/x': 'D = ℝ \\ {0, π/2 + kπ: k ∈ ℤ}',
         'parzystość x^3-x': 'Funkcja nieparzysta', 'czy parzysta x^2+cos(x)': 'Funkcja parzysta', 'parzystość f(x)=x^2+x': 'Funkcja ani parzysta, ani nieparzysta',
         'parzystość x/(x^2+1)': 'Funkcja nieparzysta', 'czy funkcja x^4-2x^2 jest parzysta': 'Funkcja parzysta', 'parzystość |x|+1': 'Funkcja parzysta', 'parzystość sin(x)': 'Funkcja nieparzysta',
         'parzystość ln(x)': 'Funkcja ani parzysta, ani nieparzysta',
@@ -809,7 +809,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     const want = {
         'zbiór wartości x^2-4x+3': 'ZW = ⟨−1, +∞)', 'zbiór wartości -2x^2+4x': 'ZW = (−∞, 2⟩', 'zbiór wartości sin(x)+2': 'ZW = ⟨1, 3⟩', 'zbiór wartości 3sin(2x)+1': 'ZW = ⟨−2, 4⟩',
         'zbiór wartości -2cos(x)+1': 'ZW = ⟨−1, 3⟩', 'zbiór wartości sqrt(x-1)+2': 'ZW = ⟨2, +∞)', 'zbiór wartości e^x-3': 'ZW = (−3, +∞)', 'zbiór wartości 2x+1': 'ZW = ℝ', 'zbiór wartości |x|-4': 'ZW = ⟨−4, +∞)',
-        'zbiór wartości sin(x)+cos(x)': 'Jeszcze tego nie rozwiążę', // [EN] suma dwóch funkcji — bez zgadywania
+        'zbiór wartości sin(x)+cos(x)': 'ZW = ⟨−√2, √2⟩', // [EN] C3: metoda kąta pomocniczego R = √(a² + b²)
         'asymptoty (x^2+1)/(x-1)': 'pionowa x = 1; ukośna y = x + 1', 'asymptoty 1/x': 'pionowa x = 0; pozioma y = 0', 'asymptoty (2x+1)/(x-3)': 'pionowa x = 3; pozioma y = 2',
         'asymptoty (x^2-1)/(x-1)': 'ukośna y = x + 1', 'asymptoty x/(x^2-4)': 'pionowa x = −2; pionowa x = 2; pozioma y = 0', 'asymptoty 1/(x^2+1)': 'pozioma y = 0',
         'monotoniczność x^3-3x': 'rośnie w (−∞, −1⟩ i ⟨1, +∞); maleje w ⟨−1, 1⟩', 'ekstrema x^3-3x': 'maksimum f(−1) = 2; minimum f(1) = −2', 'ekstrema x^2-4x+3': 'minimum f(2) = −1',
@@ -892,5 +892,35 @@ ok('szyk: wyznacz równanie prostej przez (1;2) i (3;6)', text('wyznacz równani
     ['zamień 0.(3) na ułamek', '1/3'],
     ['0.(3)', '1/3'],
 ].forEach(([q, want]) => ok('Task2: ' + q, text(q) === want, text(q)));
+// Etap C3 cz. 1: dziedzina z tg/ctg i innymi warunkami + zbiór wartości a·sin + b·cos
+{
+    const want = {
+        'dziedzina tg(2x)': 'D = ℝ \\ {π/4 + kπ/2: k ∈ ℤ}',
+        'dziedzina tg(x - pi/4)': 'D = ℝ \\ {3π/4 + kπ: k ∈ ℤ}',
+        'dziedzina tg(2x + pi/6)': 'D = ℝ \\ {π/6 + kπ/2: k ∈ ℤ}',
+        'dziedzina ctg(x - pi/3)': 'D = ℝ \\ {π/3 + kπ: k ∈ ℤ}',
+        'dziedzina tg(x)/x': 'D = ℝ \\ {0, π/2 + kπ: k ∈ ℤ}',
+        'dziedzina ctg(x)/x': 'D = ℝ \\ {kπ: k ∈ ℤ}',
+        'dziedzina 1/tg(x)': 'D = ℝ \\ {kπ/2: k ∈ ℤ}',
+        'dziedzina 1/ctg(x)': 'D = ℝ \\ {kπ/2: k ∈ ℤ}',
+        'dziedzina 1/sin(x)': 'D = ℝ \\ {kπ: k ∈ ℤ}',
+        'dziedzina 1/cos(x)': 'D = ℝ \\ {π/2 + kπ: k ∈ ℤ}',
+        'dziedzina 1/(tg(x)-1)': 'D = ℝ \\ {π/4 + kπ, π/2 + kπ: k ∈ ℤ}',
+        'dziedzina sqrt(x) + tg(x)': 'D = ⟨0, +∞) \\ {π/2 + kπ: k ∈ ℤ}',
+        'dziedzina ln(x) + tg(x)': 'D = (0, +∞) \\ {π/2 + kπ: k ∈ ℤ}',
+        'dziedzina sqrt(x-1)/tg(x)': 'D = ⟨1, +∞) \\ {kπ/2: k ∈ ℤ}',
+        'dziedzina arcsin(x) + tg(x)': 'D = ⟨−1, 1⟩',
+        'dziedzina sqrt(4-x^2) + tg(x)': 'D = ⟨−2, 2⟩ \\ {−π/2, π/2}',
+        'zbiór wartości sin(x) + cos(x)': 'ZW = ⟨−√2, √2⟩',
+        'zbiór wartości 3sin(x) - 4cos(x) + 1': 'ZW = ⟨−4, 6⟩',
+        'zbiór wartości 3sin(2x) + 4cos(2x)': 'ZW = ⟨−5, 5⟩',
+        'zbiór wartości 2sin(x) + 4cos(x)': 'ZW = ⟨−2√5, 2√5⟩',
+        'zbiór wartości sin(x) - cos(x) + 2': 'ZW = ⟨2 − √2, 2 + √2⟩',
+        'zbiór wartości sqrt(3)*sin(x) + cos(x)': 'ZW = ⟨−2, 2⟩',
+        'zbiór wartości -sin(3x) - cos(3x) - 1': 'ZW = ⟨−1 − √2, −1 + √2⟩',
+        'zbiór wartości sin(x) + cos(2x)': 'Jeszcze tego nie rozwiążę', // różne argumenty — bez zgadywania
+    };
+    for (const [q, t] of Object.entries(want)) ok('C3-1: ' + q, text(q) === t, text(q));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

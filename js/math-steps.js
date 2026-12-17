@@ -22,6 +22,7 @@
     var add = AST.add, neg = AST.neg, sub = AST.sub, mul = AST.mul, div = AST.div;
     var isZero = AST.isZero, isInt = AST.isInt, eq = AST.eq, cmp = AST.cmp, toNum = AST.toNum;
     var powR = AST.powR, isqrt = AST.isqrt, sqrtExact = AST.sqrtExact;
+    var qsFromRat = AST.qsFromRat, qsSqrt = AST.qsSqrt, qsNeg = AST.qsNeg, qsAdd = AST.qsAdd, qsSub = AST.qsSub, qsMul = AST.qsMul, qsDiv = AST.qsDiv, qsPow = AST.qsPow, qsNum = AST.qsNum, qsFromAst = AST.qsFromAst, qsFmt = AST.qsFmt;
     var SUP = AST.SUP, SUP_REV = AST.SUP_REV, SUB = AST.SUB, SUB_REV = AST.SUB_REV;
     var parseLogBase = AST.parseLogBase, sup = AST.sup, sub_ = AST.sub_;
     var tokenize = AST.tokenize, ps = AST.ps, parseTokens = AST.parseTokens;
@@ -885,36 +886,130 @@
         if (start !== null) close();
         return parts.length ? parts.join(' ∪ ') : '∅';
     }
+    // [EN] C3: liniowy argument z możliwym przesunięciem przez π: p·v + qr + qp·π (p ≠ 0 wymierne) → {v, p, qr, qp} albo null
+    function linArgPi(u) {
+        function walk(n) {
+            if (!n) return null;
+            if (n.k === 'num') return { v: null, p: ZERO, qr: n.v, qp: ZERO };
+            if (n.k === 'const') return n.v === 'pi' ? { v: null, p: ZERO, qr: ZERO, qp: ONE } : null;
+            if (n.k === 'var') return { v: n.v, p: ONE, qr: ZERO, qp: ZERO };
+            if (n.k === 'neg') { var a = walk(n.a); return a ? { v: a.v, p: neg(a.p), qr: neg(a.qr), qp: neg(a.qp) } : null; }
+            if (n.k === 'add' || n.k === 'sub') {
+                var l = walk(n.a), r = walk(n.b);
+                if (!l || !r || (l.v && r.v && l.v !== r.v)) return null;
+                var s = n.k === 'sub' ? neg : function (x) { return x; };
+                return { v: l.v || r.v, p: add(l.p, s(r.p)), qr: add(l.qr, s(r.qr)), qp: add(l.qp, s(r.qp)) };
+            }
+            if (n.k === 'mul') {
+                var ml = walk(n.a), mr = walk(n.b);
+                if (!ml || !mr) return null;
+                var c = null, o = null;
+                if (!ml.v && isZero(ml.qp)) { c = ml.qr; o = mr; }
+                else if (!mr.v && isZero(mr.qp)) { c = mr.qr; o = ml; }
+                else return null;
+                return { v: o.v, p: mul(c, o.p), qr: mul(c, o.qr), qp: mul(c, o.qp) };
+            }
+            if (n.k === 'div') {
+                var dl = walk(n.a), dr = walk(n.b);
+                if (!dl || !dr || dr.v || !isZero(dr.qp) || isZero(dr.qr)) return null;
+                return { v: dl.v, p: div(dl.p, dr.qr), qr: div(dl.qr, dr.qr), qp: div(dl.qp, dr.qr) };
+            }
+            return null;
+        }
+        var res = walk(u);
+        return res && res.v && !isZero(res.p) ? res : null;
+    }
+    // [EN] seria okresowa x = qr + qp·π + k·m·π (m ∈ ℤ, k > 0 wymierne)
+    function perSerText(s) {
+        var kt = kText(s.k);
+        if (isZero(s.qr) && isZero(s.qp)) return kt;
+        return epText(epMk(s.qr, s.qp)) + ' + ' + kt;
+    }
+    function mapArgSeries(L, baseFams) {
+        var ap = L.p.n < 0n ? neg(L.p) : L.p;
+        return baseFams.map(function (f) {
+            var k = div(f.k, ap), qr = div(neg(L.qr), L.p), qp = modR(div(sub(f.b, L.qp), L.p), k);
+            return { qr: qr, qp: qp, k: k };
+        });
+    }
+    function inPeriodic(x, perList) {
+        return perList.some(function (s) {
+            var t = (x - toNum(s.qr) - toNum(s.qp) * Math.PI) / (toNum(s.k) * Math.PI);
+            return Math.abs(t - Math.round(t)) < 1e-9;
+        });
+    }
+    // [EN] C3: mianownik trygonometryczny a·trig(p·x + q) + b = 0 → {series, neverZero?} albo null
+    function trigDenSeries(w, v) {
+        var parts = signedParts(Object.assign({}, w, { paren: false }), 1, []), varParts = parts.filter(function (p) { return hasVars(p.n); }), constParts = parts.filter(function (p) { return !hasVars(p.n); });
+        if (varParts.length !== 1) return null;
+        var vp = varParts[0], n = vp.n, fnNode = null, coefNode = { k: 'num', v: ONE };
+        if (n.k === 'fn') fnNode = n;
+        else if (n.k === 'mul' && n.b.k === 'fn' && !hasVars(n.a)) { fnNode = n.b; coefNode = n.a; }
+        else if (n.k === 'mul' && n.a.k === 'fn' && !hasVars(n.b)) { fnNode = n.a; coefNode = n.b; }
+        else if (n.k === 'div' && n.a.k === 'fn' && !hasVars(n.b)) { fnNode = n.a; coefNode = { k: 'div', a: { k: 'num', v: ONE }, b: n.b }; }
+        if (!fnNode || ['sin', 'cos', 'tan', 'cot'].indexOf(fnNode.f) < 0) return null;
+        var L = linArgPi(fnNode.a);
+        if (!L || L.v !== v) return null;
+        var aQs = qsFromAst(coefNode), bVal = 0;
+        if (!aQs) return null;
+        var aNum = (vp.s < 0 ? -1 : 1) * qsNum(aQs);
+        if (Math.abs(aNum) < 1e-12) return null;
+        for (var i = 0; i < constParts.length; i++) {
+            var cq = qsFromAst(constParts[i].n);
+            if (!cq) return null;
+            bVal += (constParts[i].s < 0 ? -1 : 1) * qsNum(cq);
+        }
+        var rhs = -bVal / aNum, TWO = R(2n), baseFams, alpha;
+        if ((fnNode.f === 'sin' || fnNode.f === 'cos') && Math.abs(rhs) > 1 + 1e-12) return { series: [], neverZero: true };
+        if (fnNode.f === 'tan') {
+            alpha = nicePi(Math.atan(rhs));
+            if (!alpha || alpha.d > 6n) return null;
+            baseFams = [{ b: alpha, k: ONE }];
+        } else if (fnNode.f === 'cot') {
+            alpha = Math.abs(rhs) < 1e-12 ? R(1n, 2n) : nicePi(Math.atan(1 / rhs));
+            if (!alpha || alpha.d > 6n) return null;
+            baseFams = [{ b: alpha, k: ONE }];
+        } else if (fnNode.f === 'sin') {
+            alpha = nicePi(Math.asin(rhs));
+            if (!alpha || alpha.d > 6n) return null;
+            baseFams = Math.abs(Math.abs(rhs) - 1) < 1e-12 ? [{ b: alpha, k: TWO }] : isZero(alpha) ? [{ b: ZERO, k: ONE }] : [{ b: alpha, k: TWO }, { b: sub(ONE, alpha), k: TWO }];
+        } else {
+            alpha = nicePi(Math.acos(rhs));
+            if (!alpha || alpha.d > 6n) return null;
+            baseFams = isZero(alpha) || eq(alpha, ONE) ? [{ b: alpha, k: TWO }] : Math.abs(rhs) < 1e-12 ? [{ b: R(1n, 2n), k: ONE }] : [{ b: alpha, k: TWO }, { b: neg(alpha), k: TWO }];
+        }
+        return { series: mapArgSeries(L, baseFams), neverZero: false };
+    }
     function solveDomain(src) {
-        var ast = parseTokens(tokenize(stripF(src), {})), ctx = { dec: hasDecimal(ast) }, v = firstVar(ast);
+        var ast = parseTokens(tokenize(stripF(src), { calculus: true })), ctx = { dec: hasDecimal(ast) }, v = firstVar(ast);
         if (!v) throw new NotSupported();
         var conds = domainConds(ast, []), steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], pts = [], seen = {};
         var zero = { k: 'num', v: ZERO };
-        var trig = conds.filter(function (c) { return c.kind === 'trig'; });
-        if (trig.length) { // [EN] tg(px), ctg(px): nieskończenie wiele wykluczonych punktów — tylko gdy to jedyny warunek
-            var keys = trig.map(function (c) { return c.zero + show(c.w, {}); }).filter(function (x, i, all) { return all.indexOf(x) === i; });
-            if (keys.length !== 1 || trig.length !== conds.length) throw new NotSupported(); // shortcut: tg razem z ułamkiem/pierwiastkiem później
-            var c0 = trig[0], L = linArg(c0.w);
-            if (!L || !isZero(evalExact(c0.w, envOf(L.v, ZERO)))) throw new NotSupported(); // shortcut: tylko tg(px) bez przesunięcia
-            var isT = c0.zero === 'cos', u = plain(c0.w, ctx), base = isT ? R(1n, 2n) : ZERO, ap = L.p.n < 0n ? neg(L.p) : L.p;
-            var f = { b: div(base, L.p), k: div(ONE, ap) }, ser = seriesText(v, f).replace(/^[a-z] = /, '');
-            steps.push({ label: (isT ? 'Cosinus' : 'Sinus') + ' w mianowniku ' + { tan: 'tangensa', cot: 'cotangensa', sec: 'secansa', csc: 'cosecansa' }[c0.f] + ' nie może być zerem',
-                math: (isT ? 'cos(' : 'sin(') + u + ') ≠ 0\n' + u + ' ≠ ' + (isT ? 'π/2 + kπ' : 'kπ') + (u === v ? '' : '\n' + v + ' ≠ ' + ser) + ', k ∈ ℤ', formula: { id: 'dziedzina' } });
-            [0.3, 1.1, 2.6].forEach(function (x) { if (!isFinite(evalNum(ast, envOf(v, x)))) throw new NotSupported(); }); // [EN] bezpiecznik
-            for (var kk = -2; kk <= 2; kk++) { var bad = (toNum(f.b) + toNum(f.k) * kk) * Math.PI; if (Math.abs(evalNum(ast, envOf(v, bad))) < 1e6) throw new NotSupported(); }
-            var tt = 'ℝ \\ {' + ser + ': k ∈ ℤ}';
-            steps.push({ label: 'Odpowiedź', math: 'D = ' + tt });
-            return done('Dziedzina funkcji', 'D = ' + tt, null, steps);
-        }
+        var perList = [], nonPerChecks = [], stepCount = 0;
+        var addPer = function (s) {
+            if (!perList.some(function (q) { return eq(q.qr, s.qr) && eq(q.qp, s.qp) && eq(q.k, s.k); })) perList.push(s);
+        };
         conds.forEach(function (c) {
-            var key = c.kind + show(c.w, ctx);
+            var key = c.kind + (c.zero || '') + show(c.w, ctx);
             if (seen[key]) return;
             seen[key] = true;
+            stepCount++;
             var w = plain(c.w, ctx);
+            if (c.kind === 'trig') {
+                var L = linArgPi(c.w);
+                if (!L || L.v !== v) throw new NotSupported();
+                var isT = c.zero === 'cos', base = isT ? R(1n, 2n) : ZERO;
+                var mapped = mapArgSeries(L, [{ b: base, k: ONE }]), ser = perSerText(mapped[0]);
+                mapped.forEach(addPer);
+                steps.push({ label: (isT ? 'Cosinus' : 'Sinus') + ' w mianowniku ' + { tan: 'tangensa', cot: 'cotangensa', sec: 'secansa', csc: 'cosecansa' }[c.f] + ' nie może być zerem',
+                    math: (isT ? 'cos(' : 'sin(') + w + ') ≠ 0\n' + w + ' ≠ ' + (isT ? 'π/2 + kπ' : 'kπ') + (w === v ? '' : '\n' + v + ' ≠ ' + ser) + ', k ∈ ℤ', formula: { id: 'dziedzina' } });
+                return;
+            }
             if (c.kind === 'arc') {
                 var zs = zerosOf(c.w, '1').concat(zerosOf(c.w, '-1'));
                 pts = pts.concat(zs);
                 var inn = function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) <= 1 + 1e-12; };
+                nonPerChecks.push(inn);
                 steps.push({ label: 'Pod arcus ' + (c.f === 'asin' ? 'sinusem' : 'cosinusem') + ' liczba od −1 do 1', math: '−1 ≤ ' + w + ' ≤ 1\n' + v + ' ∈ ' + domSet(inn, zs), formula: { id: 'dziedzina' } });
                 return;
             }
@@ -926,6 +1021,7 @@
                     : c.kind === 'abs-ge1'
                         ? function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) >= 1 - 1e-12; }
                         : function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) > 1 + 1e-12; };
+                nonPerChecks.push(inn2);
                 var lbl2 = c.kind === 'open-unit'
                     ? 'Argument funkcji ' + FNS.show(c.f) + ' musi leżeć między −1 a 1'
                     : 'Moduł argumentu funkcji ' + FNS.show(c.f) + (c.kind === 'abs-ge1' ? ' musi być co najmniej 1' : ' musi być większy od 1');
@@ -937,6 +1033,7 @@
                 var zs1 = zerosOf(c.w, '1');
                 pts = pts.concat(zs1);
                 var inn1 = function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && y >= 1 - 1e-12; };
+                nonPerChecks.push(inn1);
                 steps.push({ label: 'Argument funkcji ' + FNS.show(c.f) + ' musi być co najmniej 1', math: w + ' ≥ 1\n' + v + ' ∈ ' + domSet(inn1, zs1), formula: { id: 'dziedzina' } });
                 return;
             }
@@ -944,21 +1041,111 @@
                 var zsU = zerosOf(c.w).concat(zerosOf(c.w, '1'));
                 pts = pts.concat(zsU);
                 var innU = function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && y > 1e-12 && y <= 1 + 1e-12; };
+                nonPerChecks.push(innU);
                 steps.push({ label: 'Argument funkcji ' + FNS.show(c.f) + ' musi być w przedziale (0, 1⟩', math: '0 < ' + w + ' ≤ 1\n' + v + ' ∈ ' + domSet(innU, zsU), formula: { id: 'dziedzina' } });
                 return;
+            }
+            if (c.kind === 'den') {
+                var td = trigDenSeries(c.w, v);
+                if (td) {
+                    td.series.forEach(addPer);
+                    steps.push({ label: 'Mianownik nie może być zerem',
+                        math: w + ' ≠ 0\n' + (td.neverZero ? 'mianownik nigdy nie jest zerem' : td.series.map(function (s) { return v + ' ≠ ' + perSerText(s); }).join(' i ') + ', k ∈ ℤ'), formula: { id: 'dziedzina' } });
+                    return;
+                }
             }
             var z = zerosOf(c.w);
             pts = pts.concat(z);
             if (c.kind === 'den' || c.kind === 'nz') {
+                nonPerChecks.push(function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && Math.abs(y) > 1e-12; });
                 steps.push({ label: c.kind === 'den' ? 'Mianownik nie może być zerem' : 'Argument funkcji ' + FNS.show(c.f) + ' nie może być zerem', math: w + ' ≠ 0\n' + (z.length ? z.map(function (s) { return v + ' ≠ ' + s.text; }).join(' i ') : (c.kind === 'den' ? 'mianownik' : 'argument') + ' nigdy nie jest zerem'), formula: { id: 'dziedzina' } });
             } else {
                 var rel = c.kind === 'rad' ? '≥' : '>', ans = solveInequality(c.w, rel, zero).text;
+                nonPerChecks.push(c.kind === 'rad' ? function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && y >= -1e-12; } : function (x) { var y = evalNum(c.w, envOf(v, x)); return isFinite(y) && y > 1e-12; });
                 steps.push({ label: c.kind === 'rad' ? 'Pod pierwiastkiem liczba nieujemna' : 'Liczba logarytmowana musi być dodatnia', math: w + ' ' + rel + ' 0\n' + ans, formula: { id: 'dziedzina' } });
             }
         });
         if (!conds.length) steps.push({ label: hasKind(ast, 'fn') ? 'Funkcje ze wzoru są określone dla każdej liczby' : 'Nie ma ułamka, pierwiastka ani logarytmu', math: 'D = ℝ', formula: { id: 'dziedzina' } });
-        var text = domSet(function (x) { return isFinite(evalNum(ast, envOf(v, x))); }, pts);
-        if (conds.length > 1) steps.push({ label: 'Biorę część wspólną warunków', math: 'D = ' + text, formula: { id: 'dziedzina' } });
+        var text;
+        if (!perList.length) {
+            text = domSet(function (x) { return isFinite(evalNum(ast, envOf(v, x))); }, pts);
+        } else {
+            // [EN] łączymy serie okresowe o tym samym przesunięciu wymiernym (np. π/2 + kπ i kπ → kπ/2 dla 1/tg(x))
+            if (perList.length > 1 && perList.every(function (s) { return isZero(s.qr); })) {
+                var mg = mergeSeries(perList.map(function (s) { return { b: s.qp, k: s.k }; }));
+                if (mg) perList = mg.map(function (m) { return { qr: ZERO, qp: modR(m.b, m.k), k: m.k }; });
+            }
+            perList.sort(function (a, b) { return (toNum(a.qr) + toNum(a.qp) * Math.PI) - (toNum(b.qr) + toNum(b.qp) * Math.PI); });
+            var baseOk = function (x) { return nonPerChecks.every(function (fn) { return fn(x); }); };
+            var baseSet = nonPerChecks.length ? domSet(baseOk, pts) : 'ℝ';
+            var serTexts = perList.map(perSerText);
+            if (baseSet === '∅') {
+                text = '∅';
+            } else if (baseSet.indexOf('∞') < 0 && baseSet.indexOf('ℝ') < 0 && pts.length) {
+                // [EN] zbiór bazowy ograniczony (np. ⟨−1, 1⟩ albo ⟨−2, 2⟩): wypisujemy tylko wykluczone punkty leżące w tym zbiorze
+                var minP = Math.min.apply(null, pts.map(function (p) { return p.value; }));
+                var maxP = Math.max.apply(null, pts.map(function (p) { return p.value; }));
+                var hits = [];
+                perList.forEach(function (s) {
+                    var sh = toNum(s.qr) + toNum(s.qp) * Math.PI, st = toNum(s.k) * Math.PI;
+                    var kMin = Math.floor((minP - sh) / st) - 1, kMax = Math.ceil((maxP - sh) / st) + 1;
+                    if (kMax - kMin > 100) throw new NotSupported();
+                    for (var kk = kMin; kk <= kMax; kk++) {
+                        var xk = sh + st * kk;
+                        if (xk >= minP - 1e-9 && xk <= maxP + 1e-9 && baseOk(xk)) {
+                            if (!hits.some(function (h) { return Math.abs(h.val - xk) < 1e-9; })) {
+                                hits.push({ val: xk, text: epText(epMk(s.qr, add(s.qp, mul(s.k, R(BigInt(kk)))))) });
+                            }
+                        }
+                    }
+                });
+                hits.sort(function (a, b) { return a.val - b.val; });
+                if (!hits.length) text = baseSet;
+                else if (/^\{/.test(baseSet)) text = '∅';
+                else text = baseSet + ' \\ {' + hits.map(function (h) { return h.text; }).join(', ') + '}';
+            } else if (baseSet === 'ℝ') {
+                text = 'ℝ \\ {' + serTexts.join(', ') + ': k ∈ ℤ}';
+            } else if (/^ℝ \\ \{/.test(baseSet)) {
+                var remPts = pts.slice().sort(function (a, b) { return a.value - b.value; })
+                    .filter(function (p, i, all) { return !i || Math.abs(p.value - all[i - 1].value) > 1e-12; })
+                    .filter(function (p) { return !baseOk(p.value) && !inPeriodic(p.value, perList); })
+                    .map(function (p) { return p.text; });
+                text = 'ℝ \\ {' + remPts.concat(serTexts).join(', ') + ': k ∈ ℤ}';
+            } else {
+                text = baseSet + ' \\ {' + serTexts.join(', ') + ': k ∈ ℤ}';
+            }
+            // [EN] bezpiecznik liczbowy: punkty w dziedzinie dają skończony wynik, a wykluczone punkty okresowe w zbiorze bazowym są biegunami
+            var goodChecked = 0;
+            [-4.1, -2.3, -0.7, 0.3, 1.1, 2.6, 4.1, 6.9].forEach(function (x) {
+                if (baseOk(x) && !inPeriodic(x, perList)) {
+                    if (!isFinite(evalNum(ast, envOf(v, x)))) throw new NotSupported();
+                    goodChecked++;
+                }
+            });
+            if (text !== '∅' && goodChecked === 0) {
+                // [EN] sprawdź punkty między krańcami dla małych przedziałów
+                for (var pi = 0; pi < pts.length; pi++) {
+                    var tx = pts[pi].value + 0.13;
+                    if (baseOk(tx) && !inPeriodic(tx, perList) && !isFinite(evalNum(ast, envOf(v, tx)))) throw new NotSupported();
+                }
+            }
+            perList.forEach(function (s) {
+                for (var kk = -2; kk <= 2; kk++) {
+                    var bad = toNum(s.qr) + (toNum(s.qp) + toNum(s.k) * kk) * Math.PI;
+                    if (!baseOk(bad)) continue;
+                    // [EN] w 1/tg(π/2) float daje 1/1,6e16 ≈ 0, więc sprawdzamy też wprost warunki (cos(u)=0, sin(u)=0, mianownik=0)
+                    var y = evalNum(ast, envOf(v, bad));
+                    var violated = !isFinite(y) || Math.abs(y) >= 1e6 || conds.some(function (c) {
+                        var uVal = evalNum(c.w, envOf(v, bad));
+                        if (c.kind === 'trig') return Math.abs(c.zero === 'cos' ? Math.cos(uVal) : Math.sin(uVal)) < 1e-9;
+                        if (c.kind === 'den' || c.kind === 'nz') return !isFinite(uVal) || Math.abs(uVal) < 1e-9;
+                        return false;
+                    });
+                    if (!violated) throw new NotSupported();
+                }
+            });
+        }
+        if (stepCount > 1) steps.push({ label: 'Biorę część wspólną warunków', math: 'D = ' + text, formula: { id: 'dziedzina' } });
         steps.push({ label: 'Odpowiedź', math: 'D = ' + text });
         return done('Dziedzina funkcji', 'D = ' + text, null, steps);
     }
@@ -1392,8 +1579,77 @@
         var L = layer(g);
         return L && L.ran && linArg(L.u) ? L.ran : null;
     }
+    // [EN] C3: zbiór wartości a·sin(u) + b·cos(u) + c (ten sam liniowy argument u) metodą kąta pomocniczego R = √(a² + b²)
+    function sinCosRange(ast, v, ctx, steps) {
+        var parts = signedParts(ast, 1, []), a = qsFromRat(ZERO), b = qsFromRat(ZERO), c = ZERO;
+        var argNode = null, argKey = null, argL = null;
+        for (var i = 0; i < parts.length; i++) {
+            var p = parts[i];
+            if (!hasVars(p.n)) {
+                var cv = evalExact(p.n, {});
+                c = add(c, p.s < 0 ? neg(cv) : cv);
+                continue;
+            }
+            var n = p.n, fnN = null, coefN = { k: 'num', v: ONE };
+            if (n.k === 'fn') fnN = n;
+            else if (n.k === 'mul' && n.b.k === 'fn' && !hasVars(n.a)) { fnN = n.b; coefN = n.a; }
+            else if (n.k === 'mul' && n.a.k === 'fn' && !hasVars(n.b)) { fnN = n.a; coefN = n.b; }
+            else if (n.k === 'div' && n.a.k === 'fn' && !hasVars(n.b)) { fnN = n.a; coefN = { k: 'div', a: { k: 'num', v: ONE }, b: n.b }; }
+            if (!fnN || (fnN.f !== 'sin' && fnN.f !== 'cos')) return null;
+            var L = linArgPi(fnN.a);
+            if (!L || L.v !== v) return null;
+            var k = show(fnN.a, {});
+            if (argKey === null) { argKey = k; argNode = fnN.a; argL = L; }
+            else if (argKey !== k) return null;
+            var cq = qsFromAst(coefN);
+            if (!cq) return null;
+            if (p.s < 0) cq = qsNeg(cq);
+            if (fnN.f === 'sin') a = qsAdd(a, cq); else b = qsAdd(b, cq);
+            if (!a || !b) return null;
+        }
+        if (!argNode || (isZero(a.p) && isZero(a.q)) || (isZero(b.p) && isZero(b.q))) return null;
+        var a2 = qsMul(a, a), b2 = qsMul(b, b);
+        if (!a2 || !b2 || a2.d !== 1n || b2.d !== 1n) return null;
+        var R2 = add(a2.p, b2.p), Rq = qsSqrt(R2);
+        if (!Rq || (isZero(Rq.p) && isZero(Rq.q))) return null;
+        var lo = qsSub(qsFromRat(c), Rq), hi = qsAdd(qsFromRat(c), Rq);
+        if (!lo || !hi) return null;
+        var parS = function (q) { var t = qsFmt(q); return /^−|\/| /.test(t) ? '(' + t + ')' : t; };
+        var R2T = fmt(R2, ctx), RT = qsFmt(Rq), negRT = qsFmt(qsNeg(Rq)), uT = plain(argNode, ctx);
+        var sumTerm = function (coef, fnName, first) {
+            var negC = qsNum(coef) < 0, absC = negC ? qsNeg(coef) : coef, ct = qsFmt(absC);
+            var body = (ct === '1' ? '' : (/\//.test(ct) ? '(' + ct + ')' : ct)) + fnName + '(' + uT + ')';
+            return first ? (negC ? '−' + body : body) : (negC ? ' − ' + body : ' + ' + body);
+        };
+        var trigSum = sumTerm(a, 'sin', true) + sumTerm(b, 'cos', false);
+        var ampChain = 'R = ⟦√(a² + b²)⟧ = √(' + parS(a) + '² + ' + parS(b) + '²) = √(' + fmt(a2.p, ctx) + ' + ' + fmt(b2.p, ctx) + ') = √' + (/\//.test(R2T) ? '(' + R2T + ')' : R2T);
+        if ('√' + R2T !== RT) ampChain += ' = ' + RT;
+        steps.push({ label: 'Liczę amplitudę metodą kąta pomocniczego', math: ampChain, formula: { id: 'kat-pomocniczy', here: 'a = ' + qsFmt(a) + ', b = ' + qsFmt(b) } });
+        steps.push({ label: 'Zapisuję sumę jako jeden sinus', math: trigSum + ' = ' + (RT === '1' ? '' : (/\//.test(RT) ? '(' + RT + ')' : RT)) + 'sin(' + uT + ' + φ)\n' + negRT + ' ≤ ' + trigSum + ' ≤ ' + RT, formula: { id: 'kat-pomocniczy' } });
+        var loT = qsFmt(lo), hiT = qsFmt(hi);
+        if (!isZero(c)) {
+            var absC = c.n < 0n ? neg(c) : c, cSign = c.n < 0n ? ' − ' : ' + ';
+            steps.push({ label: (c.n > 0n ? 'Dodaję ' : 'Odejmuję ') + fmt(absC, ctx), math: loT + ' ≤ ' + trigSum + cSign + fmt(absC, ctx) + ' ≤ ' + hiT, formula: { id: 'obie-strony' } });
+        }
+        // [EN] bezpiecznik liczbowy: gęsta siatka po pełnym okresie + analityczne ekstrema z kąta φ = atan2(b, a)
+        var loN = qsNum(lo), hiN = qsNum(hi), aN = qsNum(a), bN = qsNum(b), rN = qsNum(Rq);
+        var pN = toNum(argL.p), qN = toNum(argL.qr) + toNum(argL.qp) * Math.PI, period = 2 * Math.PI / Math.abs(pN);
+        var maxY = -Infinity, minY = Infinity;
+        for (var j = 0; j < 360; j++) {
+            var xj = period * j / 360, yj = evalNum(ast, envOf(v, xj));
+            if (!isFinite(yj) || yj < loN - 1e-9 * (1 + Math.abs(loN)) || yj > hiN + 1e-9 * (1 + Math.abs(hiN))) throw new NotSupported();
+            if (yj > maxY) maxY = yj;
+            if (yj < minY) minY = yj;
+        }
+        var phi = Math.atan2(bN, aN), xMax = (Math.PI / 2 - phi - qN) / pN, xMin = (-Math.PI / 2 - phi - qN) / pN;
+        if (!near(evalNum(ast, envOf(v, xMax)), hiN) || !near(evalNum(ast, envOf(v, xMin)), loN)) throw new NotSupported();
+        if (maxY < hiN - 1e-2 * rN || minY > loN + 1e-2 * rN) throw new NotSupported();
+        var zw = '⟨' + loT + ', ' + hiT + '⟩';
+        steps.push({ label: 'Odpowiedź', math: 'ZW = ' + zw });
+        return done('Zbiór wartości', 'ZW = ' + zw, null, steps);
+    }
     function solveRange(src) {
-        var ast = parseTokens(tokenize(stripF(src), /(?:^|[^a-z])e(?![a-z])/.test(src) ? { econst: true } : {})), ctx = { dec: hasDecimal(ast) }, v = firstVar(ast);
+        var ast = parseTokens(tokenize(stripF(src), { calculus: true })), ctx = { dec: hasDecimal(ast) }, v = firstVar(ast);
         if (!v) throw new NotSupported();
         var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], I, tq = null;
         try { tq = collect(termsOf(ast)); } catch (e) { if (!(e instanceof NotSupported)) throw e; }
@@ -1407,8 +1663,12 @@
             I = coefs(tq, v).length === 2 ? { lo: null, hi: null } : { lo: coefs(tq, v)[0] || ZERO, loC: true, hi: coefs(tq, v)[0] || ZERO, hiC: true };
             steps.push({ label: coefs(tq, v).length === 2 ? 'Funkcja liniowa przyjmuje każdą wartość' : 'Funkcja stała', math: 'ZW = ' + ivText(I), formula: { id: 'zbior-wartosci' } });
         } else {
-            var A = affineParts(ast); // [EN] shortcut: jedna funkcja z x plus liczby; sumy różnych funkcji później
-            if (!A) throw new NotSupported();
+            var A = affineParts(ast);
+            if (!A) {
+                var sc = sinCosRange(ast, v, ctx, steps);
+                if (sc) return sc;
+                throw new NotSupported();
+            }
             var g = A.g, k = A.k, cc = A.c, G = baseRange(g);
             if (!G) throw new NotSupported();
             var gT = plain(g, ctx), kT = coefText(k, ctx) + gT;

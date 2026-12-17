@@ -698,6 +698,17 @@
                 'Parabola $ax^{2}+bx+c$: wartości zaczynają się albo kończą w $q$, drugiej współrzędnej wierzchołka. Dla $a>0$ to $\\langle q, +\\infty)$, dla $a<0$ to $(-\\infty, q\\rangle$.',
             ],
         },
+        'kat-pomocniczy': {
+            name: 'Metoda kąta pomocniczego',
+            tex: 'a\\sin u+b\\cos u=\\sqrt{a^{2}+b^{2}}\\,\\sin(u+\\varphi)',
+            why: 'Sumę $a\\sin u+b\\cos u$ tego samego kąta zwijamy do jednego sinusa o amplitudzie $R=\\sqrt{a^{2}+b^{2}}$. Dzięki temu od razu widać największą i najmniejszą wartość.',
+            level: 'Liceum, zakres rozszerzony: trygonometria i zbiór wartości',
+            more: [
+                'Przykład: $\\sin x+\\cos x$ ma $a=1$, $b=1$, więc $R=\\sqrt{1^{2}+1^{2}}=\\sqrt{2}$. Zbiór wartości to $\\langle -\\sqrt{2}, \\sqrt{2}\\rangle$.',
+                'Przykład: $3\\sin x-4\\cos x+1$ ma $R=\\sqrt{3^{2}+(-4)^{2}}=5$, więc $-5\\le 3\\sin x-4\\cos x\\le 5$, a po dodaniu 1 wychodzi $\\langle -4, 6\\rangle$.',
+                'Skąd wzór: dzielimy i mnożymy przez $R$; liczby $\\frac{a}{R}$ i $\\frac{b}{R}$ mają sumę kwadratów 1, więc są cosinusem i sinusem pewnego kąta $\\varphi$.',
+            ],
+        },
         asymptoty: {
             name: 'Asymptoty funkcji wymiernej',
             tex: 'x=a:\\ Q(a)=0,\\ P(a)\\neq 0,\\qquad y=\\lim_{x\\to\\infty}f(x)',
@@ -1926,7 +1937,8 @@
         'tg-iloraz': ['trygonometria', 'lp', ['tangens', 'sinus przez cosinus', 'sin x = cos x', 'dzielenie przez cosinus'], 'rozwiąż sin(x) = cos(x)', 'x = π/4 + kπ, k ∈ ℤ', ['wartosci-trygonometryczne', 'okresowosc']],
         'rownosc-sinusow': ['trygonometria', 'lr', ['równe sinusy', 'sin a = sin b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż sin(2x) = sin(x)', 'x = 2kπ lub x = π/3 + 2kπ/3, k ∈ ℤ', ['rownosc-cosinusow', 'okresowosc']],
         'rownosc-cosinusow': ['trygonometria', 'lr', ['równe cosinusy', 'cos a = cos b', 'porównanie kątów', 'równanie trygonometryczne'], 'rozwiąż cos(3x) = cos(x)', 'x = kπ/2, k ∈ ℤ', ['rownosc-sinusow', 'okresowosc']],
-        'zbior-wartosci': ['funkcje', 'lp', ['zbiór wartości', 'przeciwdziedzina', 'ZW', 'najmniejsza wartość', 'największa wartość'], 'zbiór wartości 3sin(2x)+1', 'ZW = ⟨−2, 4⟩', ['wierzcholek', 'dziedzina']],
+        'zbior-wartosci': ['funkcje', 'lp', ['zbiór wartości', 'przeciwdziedzina', 'ZW', 'najmniejsza wartość', 'największa wartość'], 'zbiór wartości 3sin(2x)+1', 'ZW = ⟨−2, 4⟩', ['wierzcholek', 'dziedzina', 'kat-pomocniczy']],
+        'kat-pomocniczy': ['trygonometria', 'lr', ['kąt pomocniczy', 'a sin x + b cos x', 'sin x + cos x', 'amplituda', 'zbiór wartości'], 'zbiór wartości sin(x)+cos(x)', 'ZW = ⟨−√2, √2⟩', ['zbior-wartosci', 'jedynka-trygonometryczna']],
         asymptoty: ['funkcje', 'lr', ['asymptota', 'asymptota pionowa', 'asymptota pozioma', 'asymptota ukośna', 'funkcja wymierna'], 'asymptoty (x^2+1)/(x-1)', 'pionowa x = 1; ukośna y = x + 1', ['dziedzina', 'dzielenie-z-reszta']],
         'monotonicznosc-pochodna': ['funkcje', 'lr', ['monotoniczność', 'ekstrema', 'maksimum', 'minimum', 'funkcja rosnąca', 'funkcja malejąca'], 'ekstrema x^3-3x', 'maksimum f(−1) = 2; minimum f(1) = −2', ['pochodna-potegi', 'zbior-wartosci']],
         'parzystosc-funkcji': ['funkcje', 'lr', ['parzystość', 'funkcja parzysta', 'funkcja nieparzysta', 'f(−x)', 'symetria wykresu'], 'parzystość x^3-x', 'Funkcja nieparzysta', ['zlozenie-funkcji', 'dziedzina']],
@@ -2249,6 +2261,11 @@
         'zbior-wartosci': {
             prościej: 'Biorę przedział wartości funkcji podstawowej i robię z nim to samo, co wzór: mnożę i dodaję.',
             kiedyWolno: 'Gdy x występuje w jednym miejscu, np. $3\\sin 2x+1$. Przy paraboli liczę wierzchołek.',
+        },
+        'kat-pomocniczy': {
+            prościej: 'Gdy dodajemy sinus i cosinus tego samego kąta, łączymy je w jeden sinus pomnożony przez $\\sqrt{a^{2}+b^{2}}$.',
+            kiedyWolno: 'Tylko wtedy, gdy pod sinusem i pod cosinusem stoi dokładnie ten sam argument.',
+            pytania: [['Dlaczego nie dodajemy samych zakresów?', 'Sinus i cosinus tego samego kąta nie osiągają jedynki naraz, bo $\\sin^{2}u+\\cos^{2}u=1$. Maksimum to $\\sqrt{a^{2}+b^{2}}$, a nie $|a|+|b|$.']],
         },
         asymptoty: {
             prościej: 'Pionowe tam, gdzie mianownik jest zerem, a licznik nie. Poziomą albo ukośną odczytuję z najwyższych potęg.',
