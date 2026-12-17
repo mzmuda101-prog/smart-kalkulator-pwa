@@ -86,13 +86,13 @@
             case 'acot': return D.acos(-1).div(2).sub(u.atan());
             case 'asec': return u.abs().lt(1) ? new D(NaN) : new D(1).div(u).acos();
             case 'acsc': return u.abs().lt(1) ? new D(NaN) : new D(1).div(u).asin();
-            // [EN] ogromny argument: decimal.js wisi jak przy sin — wynik znamy (±∞, ±1)
-            case 'sinh': return u.abs().gt(1e4) ? new D(u.isNeg() ? -Infinity : Infinity) : u.sinh();
-            case 'cosh': return u.abs().gt(1e4) ? new D(Infinity) : u.cosh();
-            case 'tanh': return u.abs().gt(1e4) ? new D(u.isNeg() ? -1 : 1) : u.tanh();
-            case 'coth': return u.isZero() ? new D(NaN) : u.abs().gt(1e4) ? new D(u.isNeg() ? -1 : 1) : new D(1).div(u.tanh());
-            case 'sech': return u.abs().gt(1e4) ? new D(0) : new D(1).div(u.cosh());
-            case 'csch': return u.isZero() ? new D(NaN) : u.abs().gt(1e4) ? new D(0) : new D(1).div(u.sinh());
+            // [EN] ogromny argument: decimal.js wisi przy dużych argumentach; dla |u| > 250 e^(-2|u|) < 10^(-217) << 10^(-80), więc sinh/cosh = ±e^|u|/2 zachowuje pełną 80-cyfrową precyzję i działa w ilorazach sinh(x)/e^x
+            case 'sinh': return u.abs().gt(250) ? (u.abs().gt(2e16) ? new D(u.isNeg() ? -Infinity : Infinity) : u.abs().exp().div(2).mul(u.isNeg() ? -1 : 1)) : u.sinh();
+            case 'cosh': return u.abs().gt(250) ? (u.abs().gt(2e16) ? new D(Infinity) : u.abs().exp().div(2)) : u.cosh();
+            case 'tanh': return u.abs().gt(250) ? new D(u.isNeg() ? -1 : 1) : u.tanh();
+            case 'coth': return u.isZero() ? new D(NaN) : u.abs().gt(250) ? new D(u.isNeg() ? -1 : 1) : new D(1).div(u.tanh());
+            case 'sech': return u.abs().gt(250) ? (u.abs().gt(2e16) ? new D(0) : new D(2).div(u.abs().exp())) : new D(1).div(u.cosh());
+            case 'csch': return u.isZero() ? new D(NaN) : u.abs().gt(250) ? (u.abs().gt(2e16) ? new D(0) : new D(2).div(u.abs().exp()).mul(u.isNeg() ? -1 : 1)) : new D(1).div(u.sinh());
             case 'asinh': return u.asinh();
             case 'acosh': return u.lt(1) ? new D(NaN) : u.acosh();
             case 'atanh': return u.abs().gte(1) ? new D(NaN) : u.atanh();

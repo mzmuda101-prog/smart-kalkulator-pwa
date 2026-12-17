@@ -185,9 +185,9 @@
         b.wynik(W(res));
     }
     /** liczba wymierna w LaTeX @param {any} r */
-    /** granica: liczba wymierna albo {inf: ±1} — drzewo i TeX @param {any} L */
-    const limT = (L) => L.inf ? T().INF(L.inf) : T().N(L);
-    const limTex = (/** @type {any} */ L) => L.inf ? (L.inf < 0 ? '-' : '+') + '\\infty' : texR(L);
+    /** granica: liczba wymierna albo {inf: ±1} albo {dne: true} — drzewo i TeX @param {any} L */
+    const limT = (L) => L.dne ? T().DNE() : L.inf ? T().INF(L.inf) : T().N(L);
+    const limTex = (/** @type {any} */ L) => L.dne ? '\\text{nie istnieje}' : L.inf ? (L.inf < 0 ? '-' : '+') + '\\infty' : texR(L);
     const texR = (r) => (r.n < 0n ? '-' : '') + (r.d === 1n ? String(r.n < 0n ? -r.n : r.n) : '\\frac{' + (r.n < 0n ? -r.n : r.n) + '}{' + r.d + '}');
     /** e^{lim g·ln f} — wspólny początek sposobów z logarytmem @param {any} b @param {any} x */
     function logStep(b, x) {
@@ -391,13 +391,19 @@
         const prod = !!F && F.filter((f) => T().deg(f.p) >= 1).length > 0 && (F.length > 1 || F[0].e > 1);
         return { tree: n, P, F: prod ? F : null };
     }
-    /** granica P/Q (dokładnie): liczba wymierna albo null (nieskończoność, brak granicy) @param {any[]} P @param {any[]} Q @param {any} x */
+    /** granica P/Q (dokładnie): liczba wymierna, {inf: ±1, pole?} albo {dne: true, pole} @param {any[]} P @param {any[]} Q @param {any} x */
     function ratLimit(P, Q, x) {
         const t = T(), c = C();
         if (x.atInf) return t.deg(P) < t.deg(Q) ? c.ZERO : t.deg(P) === t.deg(Q) ? c.div(t.lead(P), t.lead(Q)) : { inf: sAt(P, x.t) * sAt(Q, x.t) };
         const [mP, P1] = t.pMult(P, x.a), [mQ, Q1] = t.pMult(Q, x.a);
         if (t.deg(P) < 0) return c.ZERO;
-        if (mP < mQ) return null;
+        if (mP < mQ) {
+            const mRem = mQ - mP, numA = t.pAt(P1, x.a), denA = t.pAt(Q1, x.a);
+            const sP = sgn(numA), sQ = sgn(denA), right = sP * sQ, left = right * (mRem % 2 ? -1 : 1);
+            const pole = { mRem, numA, denA, sP, sQ, right, left };
+            if (x.side) return { inf: x.side > 0 ? right : left, pole };
+            return left === right ? { inf: right, pole } : { dne: true, pole };
+        }
         return mP > mQ ? c.ZERO : c.div(t.pAt(P1, x.a), t.pAt(Q1, x.a));
     }
     /** składniki sumy ze znakiem: a − b + c → [{s: 1, n: a}, {s: −1, n: b}, {s: 1, n: c}] @param {any} n @param {number} [s] @returns {{s: number, n: any}[]} */
@@ -423,16 +429,16 @@
     }
     /** rozpoznanie granicy wymiernej @param {{zadanie: string, tytuł: string}} task */
     function analyzeRat(task) {
-        const h = headOf(task);
+        const h = headOf(task, true);
         if (!h) return null;
         const t = T(), c = C(), { v, atInf, a, tree } = h;
+        if (atInf && h.side) return null;
         const F = t.ratOf(tree, v);
         if (!F || t.deg(F.Q) < 0) return null;
         const x = Object.assign(h, { P: F.P, Q: F.Q });
         const L = ratLimit(F.P, F.Q, x);
         if (!L) return null;
         x.L = L;
-        if (L.inf && !atInf) return null; // ∞ w punkcie to biegun (osobny sposób); przy ±∞ kończy „Najwyższa potęga”
         if (tree.k === 'div') {
             const num = sideOf(tree.a, v), den = sideOf(tree.b, v);
             if (!num || !den) return null;
@@ -544,7 +550,8 @@
 
 
     /**
-     * skracanie po rozkładzie: wspólny czynnik z pierwiastkiem a (ten sam nawias na górze i na dole), reszta po skróceniu
+     * skracanie po rozkładzie: wspólny czynnik z pierwiastkiem a (ten sam nawias na górze i na dole), reszta po skróceniu;
+     * gdy mN < mD, po skróceniu zostaje biegun [c/0] (`pole`).
      * @param {any} x @param {any[]} sides [licznik, mianownik] z factorSide/hornerSide @returns {any} plan albo null
      */
     function cancelPlan(x, sides) {
@@ -553,30 +560,67 @@
         const dl = D.leaves.find(hit), nl = N.leaves.find(hit);
         if (!dl || !nl || F.key(dl.c) !== F.key(nl.c)) return null;
         const mD = D.leaves.filter(hit).reduce((s, l) => s + l.n, 0), mN = N.leaves.filter(hit).reduce((s, l) => s + l.n, 0);
-        if (mN < mD) return null;
-        const drop = (/** @type {any[]} */ ls, /** @type {number} */ m) => ls.map((l) => hit(l) ? { c: l.c, n: l.n } : l).reduce((/** @type {any[]} */ out, l) => {
-            if (hit(l) && m > 0) { const cut = Math.min(m, l.n); m -= cut; if (l.n > cut) out.push({ c: l.c, n: l.n - cut }); } else out.push(l);
+        const m = Math.min(mN, mD);
+        if (m < 1) return null;
+        const drop = (/** @type {any[]} */ ls, /** @type {number} */ cutTotal) => ls.map((l) => hit(l) ? { c: l.c, n: l.n } : l).reduce((/** @type {any[]} */ out, l) => {
+            if (hit(l) && cutTotal > 0) { const cut = Math.min(cutTotal, l.n); cutTotal -= cut; if (l.n > cut) out.push({ c: l.c, n: l.n - cut }); } else out.push(l);
             return out;
         }, []);
-        const nRest = drop(N.leaves, mD), dRest = drop(D.leaves, mD);
-        return { N, D, lin: dl.c, m: mD, nRest, dRest,
+        const nRest = drop(N.leaves, m), dRest = drop(D.leaves, m);
+        return { N, D, lin: dl.c, m, nRest, dRest, pole: mN < mD ? x.L.pole : null,
             numT: F.facTree(N.k, nRest, x.v), denT: F.facTree(D.k, dRest, x.v), pa: F.valueAt(N.k, nRest, x.a), qa: F.valueAt(D.k, dRest, x.a) };
+    }
+    /**
+     * biegun [c/0] po skróceniu (0/0 → c/0, ∞ − ∞ → c/0, de l'Hospital → c/0): granice jednostronne i wniosek (±∞ albo nie istnieje)
+     * @param {any} b @param {any} x @param {any} bodyTree ułamek po skróceniu @param {any} pole @param {number} etap @param {string} [vName]
+     */
+    function poleAfterSteps(b, x, bodyTree, pole, etap, vName) {
+        const t = T(), v = vName || x.v, a = tgtTex(x);
+        const sideWhy = (/** @type {number} */ s) => {
+            const sq = s > 0 ? pole.sQ : pole.sQ * (pole.mRem % 2 ? -1 : 1);
+            const res = s > 0 ? pole.right : pole.left;
+            return 'Dla $' + v + '$ trochę ' + (s > 0 ? 'większego' : 'mniejszego') + ' od $' + a + '$ mianownik jest bliski 0 i ' + (sq > 0 ? 'dodatni' : 'ujemny')
+                + ', a licznik dąży do liczby ' + (pole.sP > 0 ? 'dodatniej' : 'ujemnej') + '. Iloraz ucieka więc do $' + inf(res) + '$.';
+        };
+        const one = (/** @type {number} */ s) => {
+            const L = Object.assign(t.lim(v, x.t, cl(bodyTree), x.src), { side: s }), r = t.INF(s > 0 ? pole.right : pole.left);
+            b.krok({ etap, co: s > 0 ? 'Granica prawostronna' : 'Granica lewostronna', przed: W(L), po: W(r), relacja: '=', reguła: 'granica-jednostronna', dlaczego: sideWhy(s) });
+        };
+        if (x.side) {
+            one(x.side);
+            fnResult(b, x, t.INF(x.side > 0 ? pole.right : pole.left), etap);
+            return;
+        }
+        one(-1); one(1);
+        if (pole.left === pole.right) {
+            const r = t.INF(pole.right);
+            b.krok({ etap, co: 'Obie strony dają to samo', przed: W(limX(x, v, cl(bodyTree))), po: W(r), relacja: '=', reguła: 'granica-jednostronna',
+                dlaczego: 'Granica lewostronna i prawostronna są równe $' + inf(pole.right) + '$, więc granica też jest równa $' + inf(pole.right) + '$.' });
+            fnResult(b, x, r, etap);
+        } else {
+            const r = t.DNE();
+            b.krok({ etap, co: 'Strony dają co innego', po: W(r), relacja: ':', stwierdzenie: true,
+                dlaczego: 'Z lewej wychodzi $' + inf(pole.left) + '$, a z prawej $' + inf(pole.right) + '$. Granica istnieje tylko wtedy, gdy obie strony dają to samo, więc tutaj granica nie istnieje.' });
+            b.wynik(W(r));
+        }
     }
     /** tekst po rozkładzie (do porównania wariantów) @param {any} p */
     const t3 = (p) => T().treeText(p.N.tree) + '|' + T().treeText(p.D.tree);
-    /** rozkład → skracanie → podstawienie @param {any} b @param {any} x @param {any} p plan z cancelPlan */
+    /** rozkład → skracanie → podstawienie albo biegun c/0 @param {any} b @param {any} x @param {any} p plan z cancelPlan */
     function factorSteps(b, x, p) {
         const t = T(), F = FA(), v = x.v;
-        const po1 = t.lim(v, x.t, t.div(p.N.tree, p.D.tree), x.src);
+        const po1 = limX(x, v, t.div(p.N.tree, p.D.tree));
         const gdzie = [];
         if (p.N.steps.length) gdzie.push([0, 0]);
         if (p.D.steps.length) gdzie.push([0, 1]);
         if (gdzie.length) b.krok({ etap: 1, co: 'Rozkładamy na czynniki', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'skladanie-rozkladu', zmiana: { gdzie, jak: p.N.steps.concat(p.D.steps) },
             dlaczego: 'Licznik i mianownik są zerami dla $' + v + '=' + tgtTex(x) + '$, więc oba mają czynnik z tym pierwiastkiem. Rozkład pokazuje go wprost.' });
         const lp = F.facTree(C().ONE, [{ c: p.lin, n: p.m }], v);
-        const po2 = t.lim(v, x.t, fracT(p.numT, p.denT), x.src);
+        const reduced = fracT(p.numT, p.denT);
+        const po2 = limX(x, v, reduced);
         b.krok({ etap: 1, co: 'Skracamy $' + tex(lp) + '$', przed: W(gdzie.length ? po1 : x.X), po: W(po2), relacja: '=', reguła: 'skracanie-czynnika-w-granicy', zmiana: { gdzie: [[0]] },
             dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(F.leafTree(p.lin, v)) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
+        if (p.pole) { poleAfterSteps(b, x, reduced, p.pole, 2); return; }
         b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po2), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
             dlaczego: 'Mianownik nie jest już zerem, więc wstawiamy liczbę: $\\frac{' + texR(p.pa) + '}{' + texR(p.qa) + '}=' + texR(x.L) + '$.' });
     }
@@ -598,9 +642,9 @@
             },
         },
         {
-            id: 'n-rozklad', nazwa: 'Rozkład na czynniki', rodzaj: 'szkoła', polecany: true, dział: 'granice',
-            opis: 'Rozkładamy licznik i mianownik na czynniki. Nawias, który zeruje oba, skracamy, a potem wstawiamy liczbę.',
-            plan: ['Symbol', 'Rozkład', 'Liczba'],
+            id: 'n-rozklad', nazwa: 'Rozkład na czynniki', rodzaj: 'szkoła', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+            opis: 'Rozkładamy licznik i mianownik na czynniki. Nawias, który zeruje oba, skracamy, a potem wstawiamy liczbę albo badamy znak przy biegunie.',
+            plan: ['Symbol', 'Rozkład', 'Wynik'],
             pasuje: (/** @type {any} */ task) => { const x = analyzeRat(task); return x && x.kind === '0/0' ? x : null; },
             rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
                 const F = FA(), v = x.v;
@@ -612,7 +656,7 @@
                 const same = !sch || t3(sch) === t3(hor);
                 if (same) factorSteps(b, x, sch || hor);
                 else b.rozwidlenie('Rozkład policzysz na dwa sposoby', ['Zwykły rozkład', (/** @type {any} */ w) => factorSteps(w, x, sch)], ['Schemat Hornera', (/** @type {any} */ w) => factorSteps(w, x, hor)]);
-                ratResult(b, x, 2);
+                if (!x.L.pole) ratResult(b, x, 2);
             },
         },
         {
@@ -636,13 +680,13 @@
                 if (t.treeText(pt) !== t.treeText(x.num.tree)) chg.push([0, 0]);
                 if (t.treeText(qt) !== t.treeText(x.den.tree)) chg.push([0, 1]);
                 if (chg.length) {
-                    const po = t.lim(x.v, x.t, t.div(pt, qt), x.src);
+                    const po = limX(x, x.v, t.div(pt, qt));
                     b.krok({ etap: 0, co: 'Wymnażamy nawiasy', przed: W(cur), po: W(po), relacja: '=', reguła: 'opuszczanie-nawiasow', zmiana: { gdzie: chg },
                         dlaczego: 'Pochodną wielomianu najłatwiej policzyć wyraz po wyrazie, więc najpierw [[nawiasy|opuszczamy nawiasy]] i redukujemy wyrazy podobne.' });
                     cur = po;
                 }
                 if (u !== x.v) {
-                    const po = t.lim(u, x.t, t.div(t.polyTree(P, u), t.polyTree(Q, u)));
+                    const po = limX(x, u, t.div(t.polyTree(P, u), t.polyTree(Q, u)));
                     b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'podstawienie-w-granicy',
                         dlaczego: 'Reguła de l\'Hospitala działa dla funkcji, a nie dla ciągów. Gdy granica funkcji przy $x\\to\\infty$ istnieje, ciąg dąży do tego samego.' });
                     cur = po;
@@ -651,13 +695,17 @@
                 const still = () => x.atInf ? t.deg(P) >= 1 && t.deg(Q) >= 1 : c.isZero(t.pAt(P, x.a)) && c.isZero(t.pAt(Q, x.a));
                 for (let i = 0; still() && i < 6; i++) {
                     const dP = t.pDer(P), dQ = t.pDer(Q);
-                    const po = t.lim(u, x.t, t.deg(dQ) === 0 ? frac(dP, dQ, u) : t.div(t.polyTree(dP, u), t.polyTree(dQ, u)), x.src); // 3x²/1 → 3x²
+                    const po = limX(x, u, t.deg(dQ) === 0 ? frac(dP, dQ, u) : t.div(t.polyTree(dP, u), t.polyTree(dQ, u))); // 3x²/1 → 3x²
                     b.krok({ etap: 1, co: i ? 'Znowu $' + sym + '$, więc stosujemy regułę jeszcze raz' : "Stosujemy regułę de l'Hospitala", przed: W(cur), po: W(po), relacja: '=', reguła: 'lhospital', regułaGdzie: [0],
                         wiązania: { f: W(t.polyTree(P, u)), g: W(t.polyTree(Q, u)) },
                         dlaczego: 'Liczymy [[pochodne|pochodną]] licznika i mianownika osobno: $\\left(' + tex(t.polyTree(P, u)) + '\\right)^{\\prime}=' + tex(t.polyTree(dP, u)) + '$ i $\\left(' + tex(t.polyTree(Q, u)) + '\\right)^{\\prime}=' + tex(t.polyTree(dQ, u)) + '$.' });
                     cur = po; P = dP; Q = dQ;
                 }
                 if (still()) throw new Error("de l'Hospital: symbol nie zniknął");
+                if (x.L.pole) {
+                    poleAfterSteps(b, x, t.deg(Q) === 0 ? frac(P, Q, u) : t.div(t.polyTree(P, u), t.polyTree(Q, u)), x.L.pole, 2, u);
+                    return;
+                }
                 const res = limT(x.L);
                 if (x.L.inf) {
                     b.krok({ etap: 2, co: 'Wielomian ucieka do nieskończoności', przed: W(cur), po: W(res), relacja: '=', reguła: 'granice-podstawowe',
@@ -702,7 +750,7 @@
                     NP = t.pAdd(NP, t.pScale(poly, c.R(q.s)));
                 });
                 const mid = t.div(sum, cl(denTree)), mid2 = t.div(exp, cl(denTree)), one = fracT(t.polyTree(NP, v), denTree);
-                const po1 = t.lim(v, x.t, one, x.src);
+                const po1 = limX(x, v, one);
                 const jak = [{ etap: 1, co: 'Rozszerzamy ułamki', przed: W(x.tree), po: W(mid), relacja: '=', reguła: 'wspolny-mianownik',
                     dlaczego: 'Wspólny mianownik to iloczyn mianowników. Licznik każdego [[ulamki|ułamka]] mnożymy przez mianowniki, których mu brakuje.' }];
                 let last = mid;
@@ -723,19 +771,31 @@
                     const top = split(NP, t.polyTree(NP, v), 'w liczniku');
                     const bots = dens.map((d) => split(d.P, d.tree, 'w mianowniku'));
                     const mD = bots.reduce((s, q) => s + q.m, 0);
-                    if (top.m < mD) throw new Error('wspólny mianownik: biegun');
-                    const po2 = t.lim(v, x.t, fracT(top.tree, prodOf(bots.map((q) => q.tree))), x.src);
-                    b.krok({ etap: 2, co: 'Wyłączamy $' + tex(lin) + '$ w liczniku i mianowniku', przed: W(po1), po: W(po2), relacja: '=', reguła: 'skladanie-rozkladu',
-                        zmiana: { gdzie: [[0]], jak: top.jak.concat(...bots.map((q) => q.jak)) },
-                        dlaczego: 'Licznik i mianownik są zerami dla $' + v + '=' + tgtTex(x) + '$, więc oba mają czynnik $' + tex(lin) + '$. Wypisujemy go, żeby dało się skrócić.' });
-                    const keep = top.m - mD;
-                    const numLeft = keep ? (top.rest.k === 'num' && c.eq(top.rest.v, c.ONE) ? lp(keep) : t.mul(lp(keep), top.rest)) : top.rest;
-                    const denLeft = prodOf(bots.map((q) => q.rest).filter((r) => !(r.k === 'num' && c.eq(r.v, c.ONE)))) || t.N(1);
-                    const po3 = t.lim(v, x.t, fracT(numLeft, denLeft), x.src);
-                    b.krok({ etap: 2, co: 'Skracamy $' + tex(lp(mD)) + '$', przed: W(po2), po: W(po3), relacja: '=', reguła: 'skracanie-czynnika-w-granicy', zmiana: { gdzie: [[0]] },
-                        dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(lin) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
-                    b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po3), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
-                        dlaczego: 'Mianownik nie jest już zerem, więc granica to po prostu wartość w punkcie: $' + texR(x.L) + '$.' });
+                    const cut = Math.min(top.m, mD);
+                    let reduced = one;
+                    if (cut > 0) {
+                        const po2 = limX(x, v, fracT(top.tree, prodOf(bots.map((q) => q.tree))));
+                        b.krok({ etap: 2, co: 'Wyłączamy $' + tex(lin) + '$ w liczniku i mianowniku', przed: W(po1), po: W(po2), relacja: '=', reguła: 'skladanie-rozkladu',
+                            zmiana: { gdzie: [[0]], jak: top.jak.concat(...bots.map((q) => q.jak)) },
+                            dlaczego: 'Licznik i mianownik są zerami dla $' + v + '=' + tgtTex(x) + '$, więc oba mają czynnik $' + tex(lin) + '$. Wypisujemy go, żeby dało się skrócić.' });
+                        const keepN = top.m - cut, keepD = mD - cut;
+                        const numLeft = keepN ? (top.rest.k === 'num' && c.eq(top.rest.v, c.ONE) ? lp(keepN) : t.mul(lp(keepN), top.rest)) : top.rest;
+                        const denFactors = (keepD ? [lp(keepD)] : []).concat(bots.map((q) => q.rest).filter((r) => !(r.k === 'num' && c.eq(r.v, c.ONE))));
+                        const denLeft = prodOf(denFactors) || t.N(1);
+                        reduced = fracT(numLeft, denLeft);
+                        const po3 = limX(x, v, reduced);
+                        b.krok({ etap: 2, co: 'Skracamy $' + tex(lp(cut)) + '$', przed: W(po2), po: W(po3), relacja: '=', reguła: 'skracanie-czynnika-w-granicy', zmiana: { gdzie: [[0]] },
+                            dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(lin) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
+                        if (x.L.pole) { poleAfterSteps(b, x, reduced, x.L.pole, 2); return; }
+                        b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po3), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
+                            dlaczego: 'Mianownik nie jest już zerem, więc granica to po prostu wartość w punkcie: $' + texR(x.L) + '$.' });
+                    } else if (x.L.pole) {
+                        poleAfterSteps(b, x, reduced, x.L.pole, 2);
+                        return;
+                    } else {
+                        b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po1), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
+                            dlaczego: 'Mianownik nie jest zerem, więc granica to po prostu wartość w punkcie: $' + texR(x.L) + '$.' });
+                    }
                 }
                 ratResult(b, x, 2);
             },
@@ -2306,8 +2366,8 @@
         b.krok({ etap: 0, co, po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'nieoznaczone', dlaczego: dl });
     }
 
-    // ── znane granice przy u → 0: sin u/u, tg u/u, arcsin u/u, arctg u/u, ln(1+u)/u, (eᵘ − 1)/u ──
-    const KNOWN = { sin: ['sinu', '\\frac{\\sin u}{u}'], tan: ['tgu', '\\frac{\\operatorname{tg} u}{u}'], asin: ['arcsinu', '\\frac{\\arcsin u}{u}'], atan: ['arctgu', '\\frac{\\operatorname{arctg} u}{u}'] };
+    // ── znane granice przy u → 0: sin u/u, tg u/u, arcsin u/u, arctg u/u, sinh u/u, tgh u/u, ln(1+u)/u, (eᵘ − 1)/u ──
+    const KNOWN = { sin: ['sinu', '\\frac{\\sin u}{u}'], tan: ['tgu', '\\frac{\\operatorname{tg} u}{u}'], asin: ['arcsinu', '\\frac{\\arcsin u}{u}'], atan: ['arctgu', '\\frac{\\operatorname{arctg} u}{u}'], sinh: ['sinhu', '\\frac{\\sinh u}{u}'], tanh: ['tghu', '\\frac{\\operatorname{tgh} u}{u}'] };
     /** u = c·vᵏ (c wymierne ≠ 0, k ≥ 1) → {c, e: k} albo null; znana granica działa dla każdego u → 0, więc także sin(t²)/t² @param {any} n @param {string} v */
     const monoC = (n, v) => {
         const p = T().polyOf(n, v), k = p ? T().deg(p) : 0;
@@ -3114,6 +3174,165 @@
                     dlaczego: 'Z lewej wychodzi $' + tex(L.res) + '$, a z prawej $' + tex(R.res) + '$. Granica istnieje tylko wtedy, gdy obie strony dają to samo, więc tutaj granica nie istnieje.' });
                 b.wynik(W(t.DNE()));
             }
+        },
+    });
+
+    // ── Zaległości C1: granice hiperboliczne przy ±∞ przez definicję wykładniczą (tgh u, sinh u/e^u, cosh u/e^u, sinh u/cosh u) ──
+    /** czy dwa wielomiany są równe @param {any[]} a @param {any[]} b */
+    const samePoly = (a, b) => a.length === b.length && a.every((q, i) => C().eq(q, b[i]));
+    /** a·core + b dla a ≠ 0, b wymiernych @param {any} inner @param {any} a @param {any} b */
+    function wrapAffineT(inner, a, b) {
+        const t = T(), c = C(), negA = sgn(a) < 0, absA = negA ? c.neg(a) : a;
+        const scaled = c.eq(absA, c.ONE) ? inner : t.mul(t.N(absA), inner);
+        const leadT = negA ? t.neg(scaled) : scaled;
+        if (c.isZero(b)) return leadT;
+        return sgn(b) < 0 ? t.sub(leadT, t.N(c.neg(b))) : t.add(leadT, t.N(b));
+    }
+    /** rozbija a·f + b na {a, b, node} albo null @param {any} n */
+    function splitAffine(n) {
+        const c = C(), parts = termsOf(n);
+        let b = c.ZERO, varPart = null;
+        for (const p of parts) {
+            if (!usesVar(p.n)) {
+                const v = T().polyOf(p.n, 'ζ');
+                if (!v || T().deg(v) > 0) return null;
+                b = c.add(b, p.s < 0 ? c.neg(v[0]) : v[0]);
+            } else {
+                if (varPart) return null;
+                varPart = p;
+            }
+        }
+        if (!varPart) return null;
+        const P = flatProd(varPart.n);
+        if (P.f.length !== 1 || P.f[0].e !== 1) return null;
+        const a = varPart.s < 0 ? c.neg(P.c) : P.c;
+        return { a, b, node: P.f[0].n };
+    }
+    /** rozpoznaje c·e^W jako {c, W} albo null @param {any} n @param {string} v */
+    function expPolyOf(n, v) {
+        const t = T(), P = flatProd(n);
+        if (P.f.length !== 1 || P.f[0].e !== 1) return null;
+        const f = P.f[0].n;
+        if (f.k === 'pow' && f.a.k === 'const' && f.a.v === 'e') {
+            const W = t.polyOf(f.b, v);
+            return W && t.deg(W) >= 1 ? { c: P.c, W } : null;
+        }
+        if (f.k === 'fn' && f.f === 'exp') {
+            const W = t.polyOf(f.a, v);
+            return W && t.deg(W) >= 1 ? { c: P.c, W } : null;
+        }
+        return null;
+    }
+    /** rozpoznaje c·(sinh|cosh)(U) jako {c, fn, U} albo null @param {any} n @param {string} v */
+    function hypTermOf(n, v) {
+        const t = T(), P = flatProd(n);
+        if (P.f.length !== 1 || P.f[0].e !== 1) return null;
+        const f = P.f[0].n;
+        if (f.k === 'fn' && (f.f === 'sinh' || f.f === 'cosh')) {
+            const U = t.polyOf(f.a, v);
+            return U && t.deg(U) >= 1 ? { c: P.c, fn: f.f, U } : null;
+        }
+        return null;
+    }
+    /** @param {{zadanie: string, tytuł: string}} task */
+    function analyzeHypDef(task) {
+        const x = headFn(task);
+        if (!x || !x.atInf || x.par) return null;
+        const t = T(), c = C(), v = x.v;
+        // wariant 1: a·tanh(U) + b
+        const af = splitAffine(x.tree);
+        if (af && af.node.k === 'fn' && af.node.f === 'tanh') {
+            const U = t.polyOf(af.node.a, v);
+            if (!U || t.deg(U) < 1) return null;
+            const su = sAt(U, x.t);
+            const L = c.add(c.mul(af.a, c.R(su)), af.b);
+            return Object.assign(x, { mode: 'tanh', a: af.a, b: af.b, U, su, L });
+        }
+        // wariant 2: ułamek z sinh/cosh w liczniku i e^W albo cosh/sinh w mianowniku
+        if (x.tree.k === 'div') {
+            const num = hypTermOf(x.tree.a, v);
+            if (!num) return null;
+            const su = sAt(num.U, x.t);
+            // 2a: c·sinh(U) / (d·cosh(U)) albo c·cosh(U) / (d·sinh(U))
+            const denH = hypTermOf(x.tree.b, v);
+            if (denH && denH.fn !== num.fn && samePoly(num.U, denH.U)) {
+                const k = c.div(num.c, denH.c);
+                const L = c.mul(k, c.R(su));
+                return Object.assign(x, { mode: num.fn === 'sinh' ? 'tanh' : 'coth', a: k, b: c.ZERO, U: num.U, su, L, fromRatio: true });
+            }
+            // 2b: c·sinh(U) / (d·e^W) albo c·cosh(U) / (d·e^W), gdzie W = su·U
+            const denE = expPolyOf(x.tree.b, v);
+            if (denE) {
+                const domU = su > 0 ? num.U : t.pNeg(num.U);
+                if (!samePoly(denE.W, domU)) return null;
+                const k = c.div(num.c, denE.c);
+                const sign = num.fn === 'sinh' && su < 0 ? -1 : 1;
+                const L = c.div(c.mul(k, c.R(sign)), c.R(2));
+                return Object.assign(x, { mode: 'overExp', fn: num.fn, k, U: num.U, W: denE.W, su, L });
+            }
+        }
+        return null;
+    }
+    REG().register({
+        id: 'n-hiperboliczne-def', nazwa: 'Definicja funkcji hiperbolicznych', rodzaj: 'studia', polecany: true, dział: 'granice', zastępuje: ['Granica'],
+        opis: 'Zamieniamy funkcje hiperboliczne z definicji na potęgi liczby $e$, a potem dzielimy przez rosnącą potęgę $e^{u}$.',
+        plan: ['Definicja', 'Potęgi e', 'Wynik'],
+        pasuje: analyzeHypDef,
+        rozwiąż(/** @type {any} */ x, /** @type {any} */ b) {
+            const t = T(), c = C(), v = x.v;
+            const uT = t.polyTree(x.U, v), negUT = t.polyTree(t.pNeg(x.U), v);
+            const eu = t.pow(t.E(), cl(uT)), emu = t.pow(t.E(), cl(negUT));
+            const e2 = t.pow(t.E(), t.polyTree(t.pScale(x.U, c.R(x.su > 0 ? -2 : 2)), v));
+            const domExp = x.su > 0 ? eu : emu;
+            if (x.mode === 'tanh' || x.mode === 'coth') {
+                b.krok({ etap: 0, co: 'Sprawdzamy, co wychodzi ' + goes(x), po: W(x.X), relacja: ':', stwierdzenie: true, reguła: 'definicja-hiperbolicznych',
+                    dlaczego: 'Gdy $' + v + '\\to ' + TGT(x.t) + '$, argument $' + tex(uT) + '\\to ' + inf(x.su) + '$. Zamieniamy funkcję hiperboliczną z definicji przez $e^{u}$ i $e^{-u}$.' });
+                const topDef = x.mode === 'tanh' ? t.sub(cl(eu), cl(emu)) : t.add(cl(eu), cl(emu));
+                const botDef = x.mode === 'tanh' ? t.add(cl(eu), cl(emu)) : t.sub(cl(eu), cl(emu));
+                const body1 = wrapAffineT(t.div(topDef, botDef), x.a, x.b);
+                const po1 = t.lim(v, x.t, body1);
+                b.krok({ etap: 0, co: 'Zapisujemy z definicji przez $e$', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'definicja-hiperbolicznych', zmiana: { gdzie: [[0]] },
+                    dlaczego: x.fromRatio ? 'Wstawiamy $\\sinh u=\\frac{e^{u}-e^{-u}}{2}$ i $\\cosh u=\\frac{e^{u}+e^{-u}}{2}$; dwójki w mianownikach się skracają.'
+                        : 'Z definicji $\\operatorname{tgh} u=\\frac{e^{u}-e^{-u}}{e^{u}+e^{-u}}$ dla $u=' + tex(uT) + '$.' });
+                const topDiv = x.su > 0
+                    ? (x.mode === 'tanh' ? t.sub(t.N(1), cl(e2)) : t.add(t.N(1), cl(e2)))
+                    : (x.mode === 'tanh' ? t.sub(cl(e2), t.N(1)) : t.add(cl(e2), t.N(1)));
+                const botDiv = x.su > 0
+                    ? (x.mode === 'tanh' ? t.add(t.N(1), cl(e2)) : t.sub(t.N(1), cl(e2)))
+                    : (x.mode === 'tanh' ? t.add(cl(e2), t.N(1)) : t.sub(cl(e2), t.N(1)));
+                const body2 = wrapAffineT(t.div(topDiv, botDiv), x.a, x.b);
+                const po2 = t.lim(v, x.t, body2);
+                b.krok({ etap: 1, co: 'Dzielimy licznik i mianownik przez $' + tex(domExp) + '$', przed: W(po1), po: W(po2), relacja: '=', reguła: 'iloraz-poteg', zmiana: { gdzie: [[0]] },
+                    dlaczego: 'Dzielimy przez szybciej rosnącą potęgę $' + tex(domExp) + '$. Przy dzieleniu potęg odejmujemy wykładniki, więc zostaje potęga $' + tex(e2) + '$, która dąży do 0.' });
+                const res = t.N(x.L);
+                b.krok({ etap: 2, co: 'Potęga $' + tex(e2) + '$ dąży do 0', przed: W(po2), po: W(res), relacja: '=', reguła: 'granice-podstawowe',
+                    dlaczego: 'Wykładnik ucieka do $-\\infty$, więc $' + tex(e2) + '\\to 0$. Zostają same liczby i granica wynosi $' + texR(x.L) + '$.' });
+                fnResult(b, x, res, 2);
+                return;
+            }
+            // overExp: k · sinh(U) / e^W lub k · cosh(U) / e^W
+            fnTypeStep(b, x, 'inf/inf');
+            const halfK = c.div(x.k, c.R(2)), negH = sgn(halfK) < 0, absH = negH ? c.neg(halfK) : halfK;
+            const pair = x.fn === 'sinh' ? t.sub(cl(eu), cl(emu)) : t.add(cl(eu), cl(emu));
+            const ew = t.pow(t.E(), t.polyTree(x.W, v));
+            const num1 = absH.n === 1n ? pair : t.mul(t.N(absH.n), pair);
+            const den1 = absH.d === 1n ? cl(ew) : t.mul(t.N(absH.d), cl(ew));
+            const frac1 = negH ? t.neg(t.div(num1, den1)) : t.div(num1, den1);
+            const po1 = t.lim(v, x.t, frac1);
+            b.krok({ etap: 0, co: 'Zapisujemy $' + (x.fn === 'sinh' ? '\\sinh' : '\\cosh') + '$ z definicji', przed: W(x.X), po: W(po1), relacja: '=', reguła: 'definicja-hiperbolicznych', zmiana: { gdzie: [[0]] },
+                dlaczego: 'Z definicji $\\' + x.fn + ' u=\\frac{e^{u}' + (x.fn === 'sinh' ? '-' : '+') + 'e^{-u}}{2}$ dla $u=' + tex(uT) + '$.' });
+            const qPair = x.su > 0
+                ? (x.fn === 'sinh' ? t.sub(t.N(1), cl(e2)) : t.add(t.N(1), cl(e2)))
+                : (x.fn === 'sinh' ? t.sub(cl(e2), t.N(1)) : t.add(cl(e2), t.N(1)));
+            const num2 = absH.n === 1n ? qPair : t.mul(t.N(absH.n), qPair);
+            const body2 = absH.d === 1n ? (negH ? t.neg(num2) : num2) : (negH ? t.neg(t.div(num2, t.N(absH.d))) : t.div(num2, t.N(absH.d)));
+            const po2 = t.lim(v, x.t, body2);
+            b.krok({ etap: 1, co: 'Dzielimy każdy wyraz przez $' + tex(ew) + '$', przed: W(po1), po: W(po2), relacja: '=', reguła: 'iloraz-poteg', zmiana: { gdzie: [[0]] },
+                dlaczego: 'Przy dzieleniu potęg o tej samej podstawie odejmujemy wykładniki. Dominująca potęga skraca się do 1, a druga daje $' + tex(e2) + '\\to 0$.' });
+            const res = t.N(x.L);
+            b.krok({ etap: 2, co: 'Potęga $' + tex(e2) + '$ dąży do 0', przed: W(po2), po: W(res), relacja: '=', reguła: 'granice-podstawowe',
+                dlaczego: 'Gdy $' + v + '\\to ' + TGT(x.t) + '$, mamy $' + tex(e2) + '\\to 0$, więc zostaje $' + texR(x.L) + '$.' });
+            fnResult(b, x, res, 2);
         },
     });
 

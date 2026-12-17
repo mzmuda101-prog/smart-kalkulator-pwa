@@ -1063,5 +1063,63 @@ ok('zestaw: każde zadanie < 300 ms', slowest.ms < 300, slowest);
 ok('szyk: granica przy x→0 sin(x)/x = 1', text('granica przy x→0 sin(x)/x') === '1', text('granica przy x→0 sin(x)/x'));
 ok('szyk: granica dla x→∞ (2x+1)/(x+3) = 2', text('granica dla x→∞ (2x+1)/(x+3)') === '2', text('granica dla x→∞ (2x+1)/(x+3)'));
 ok('szyk: limit as x->0 sin(x)/x = 1', text('limit as x->0 sin(x)/x') === '1', text('limit as x->0 sin(x)/x'));
+
+// ── Zaległości C1 (natywny silnik): ∞ − ∞ ułamków, biegun 0/0 → c/0, hiperboliczne ──
+{
+    const M = require(path.join(__dirname, '..', 'js', 'solution-model.js'));
+    require(path.join(__dirname, '..', 'js', 'expr-to-latex.js'));
+    require(path.join(__dirname, '..', 'js', 'solve-tree.js'));
+    const REG = require(path.join(__dirname, '..', 'js', 'solve-methods.js'));
+    require(path.join(__dirname, '..', 'js', 'solve-factor.js'));
+    require(path.join(__dirname, '..', 'js', 'methods-limits.js'));
+    const { FORMULAS } = require(path.join(__dirname, '..', 'js', 'step-formulas.js'));
+    const { CONCEPTS } = require(path.join(__dirname, '..', 'js', 'concepts.js'));
+
+    const c1Cases = [
+        // ∞ − ∞ ułamków wymiernych (skończone + bieguny + jednostronne)
+        ['lim x→1 (1/(x-1) - 2/(x^2-1))', '1/2', 'n-wspolny-mianownik'],
+        ['lim x→0 (1/x - 1/(x^2+x))', '1', 'n-wspolny-mianownik'],
+        ['lim x→1 (1/(x-1) - 1/(x^2-1))', 'granica nie istnieje', 'n-wspolny-mianownik'],
+        ['lim x→1+ (1/(x-1) - 1/(x^2-1))', '+∞', 'n-wspolny-mianownik'],
+        ['lim x→1- (1/(x-1) - 1/(x^2-1))', '−∞', 'n-wspolny-mianownik'],
+        ['lim x→1 (1/(x-1)^2 - 1/(x-1))', '+∞', 'n-wspolny-mianownik'],
+        // biegun 0/0 → c/0 po skróceniu czynnika wspólnego
+        ['lim x→1 (x^2-1)/(x-1)^2', 'granica nie istnieje', 'n-rozklad'],
+        ['lim x→1+ (x^2-1)/(x-1)^2', '+∞', 'n-rozklad'],
+        ['lim x→1- (x^2-1)/(x-1)^2', '−∞', 'n-rozklad'],
+        ['lim x→1 (x-1)/(x-1)^3', '+∞', 'n-rozklad'],
+        ['lim x→2 (x^2-4)/(x-2)^2', 'granica nie istnieje', 'n-rozklad'],
+        ['lim x→1 (1-x^2)/(x-1)^2', 'granica nie istnieje', 'n-rozklad'],
+        ['lim x→1+ (1-x^2)/(x-1)^2', '−∞', 'n-rozklad'],
+        // hiperboliczne: znane granice przy 0, granice w ±∞, (cosh x - 1)/x²
+        ['lim x→0 sinh(x)/x', '1', 'n-znana-granica'],
+        ['lim x→0 sinh(3x)/x', '3', 'n-znana-granica'],
+        ['lim x→0 tanh(x)/x', '1', 'n-znana-granica'],
+        ['lim x→0 tgh(2x)/x', '2', 'n-znana-granica'],
+        ['lim x→0 sinh(3x)/tgh(2x)', '3/2', 'n-znana-granica'],
+        ['lim x→∞ tanh(x)', '1', 'n-hiperboliczne-def'],
+        ['lim x→-∞ tanh(x)', '−1', 'n-hiperboliczne-def'],
+        ['lim x→∞ tgh(2x+1)', '1', 'n-hiperboliczne-def'],
+        ['lim x→-∞ (3*tanh(x)-1)', '−4', 'n-hiperboliczne-def'],
+        ['lim x→∞ sinh(x)/e^x', '1/2', 'n-hiperboliczne-def'],
+        ['lim x→∞ cosh(x)/e^x', '1/2', 'n-hiperboliczne-def'],
+        ['lim x→-∞ sinh(x)/e^(-x)', '−1/2', 'n-hiperboliczne-def'],
+        ['lim x→-∞ cosh(x)/e^(-x)', '1/2', 'n-hiperboliczne-def'],
+        ['lim x→∞ (2*sinh(3x))/e^(3x)', '1', 'n-hiperboliczne-def'],
+        ['lim x→∞ sinh(x)/cosh(x)', '1', 'n-hiperboliczne-def'],
+        ['lim x→-∞ sinh(x)/cosh(x)', '−1', 'n-hiperboliczne-def'],
+        ['lim x→0 (cosh(x)-1)/x^2', '1/2', 'n-lhospital-fn'],
+    ];
+    for (const [q, want, expectedId] of c1Cases) {
+        const r = S.run(q);
+        ok('C1 wynik: ' + q + ' = ' + want, !!r && r.text === want, r && r.text);
+        const nat = REG.solveNative({ zadanie: q, tytuł: 'Granica' });
+        ok('C1 natywny (' + expectedId + '): ' + q, nat.sposoby.some(s => s.id === expectedId), nat.sposoby.map(s => s.id));
+        if (nat.sposoby.length && nat.wynik) {
+            const errs = M.validateSolution({ zadanie: { zapis: q }, wynik: nat.wynik, tytuł: 'Granica', sposoby: nat.sposoby, przybliżenie: r && r.value }, { rules: FORMULAS, concepts: CONCEPTS });
+            ok('C1 walidator: ' + q, errs.length === 0, errs);
+        }
+    }
+}
 console.log(`math-limits: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

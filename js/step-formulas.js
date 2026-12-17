@@ -1709,14 +1709,25 @@
             ],
         },
     };
-    // tg, arcsin, arctg: ten sam pomysł co sin u/u, inny wzór w dymku
-    for (const [id, fn, name] of [['tgu', '\\operatorname{tg}', 'tg'], ['arcsinu', '\\arcsin', 'arcsin'], ['arctgu', '\\operatorname{arctg}', 'arctg']]) {
+    // tg, arcsin, arctg, sinh, tgh: ten sam pomysł co sin u/u, inny wzór w dymku
+    for (const [id, fn, name] of [['tgu', '\\operatorname{tg}', 'tg'], ['arcsinu', '\\arcsin', 'arcsin'], ['arctgu', '\\operatorname{arctg}', 'arctg'], ['sinhu', '\\sinh', 'sinh'], ['tghu', '\\operatorname{tgh}', 'tgh']]) {
         FORMULAS[id] = Object.assign({}, FORMULAS.sinu, {
             name: 'Granica ' + name + ' u przez u',
             tex: '\\frac{' + fn + ' u}{u}\\to 1\\quad\\text{gdy } u\\to 0',
             why: 'Pod funkcją i w mianowniku musi stać to samo $u$, które dąży do 0. Kolorowy ułamek zastępujemy jedynką.',
         });
     }
+    FORMULAS['definicja-hiperbolicznych'] = {
+        name: 'Definicja funkcji hiperbolicznych',
+        tex: '\\sinh u=\\frac{e^{u}-e^{-u}}{2},\\quad\\cosh u=\\frac{e^{u}+e^{-u}}{2},\\quad\\operatorname{tgh} u=\\frac{e^{u}-e^{-u}}{e^{u}+e^{-u}}',
+        why: 'Funkcje hiperboliczne są zbudowane ze zwykłej funkcji wykładniczej $e^{u}$. Po zamianie widać, która potęga rośnie, a która dąży do 0.',
+        level: 'Studia: analiza matematyczna, funkcje hiperboliczne',
+        more: [
+            'Dla dużego $u>0$ potęga $e^{-u}$ znika do zera, więc $\\sinh u\\approx\\frac{e^{u}}{2}$, $\\cosh u\\approx\\frac{e^{u}}{2}$ i $\\operatorname{tgh} u\\to 1$.',
+            'Dla $u\\to-\\infty$ znika $e^{u}$, więc $\\operatorname{tgh} u\\to -1$.',
+            'Stąd biorą się tożsamości analogiczne do trygonometrii, np. $\\cosh^{2}u-\\sinh^{2}u=1$.',
+        ],
+    };
 
     // Chemia (etap K1, spec 2026-12-13-chemia-reakcje): bilansowanie reakcji, kroki z js/chem-steps.js. Wzory reakcji przez mhchem ($\\ce{…}$).
     Object.assign(FORMULAS, {
@@ -1902,6 +1913,9 @@
         tgu: ['granice', 'st', ['tangens', 'granica specjalna', 'tg x przez x'], 'lim x→0 tan(2x)/x', '2', ['sinu', 'arctgu']],
         arcsinu: ['granice', 'st', ['arcus sinus', 'granica specjalna', 'arcsin'], 'lim x→0 arcsin(2x)/x', '2', ['sinu', 'arctgu']],
         arctgu: ['granice', 'st', ['arcus tangens', 'granica specjalna', 'arctg'], 'lim x→0 arctg(3x)/x', '3', ['tgu', 'arcsinu', 'calka-arctg']],
+        sinhu: ['granice', 'st', ['sinus hiperboliczny', 'granica specjalna', 'sinh x przez x'], 'lim x→0 sinh(x)/x', '1', ['sinu', 'tghu', 'definicja-hiperbolicznych']],
+        tghu: ['granice', 'st', ['tangens hiperboliczny', 'granica specjalna', 'tgh x przez x', 'tanh x przez x'], 'lim x→0 tgh(x)/x', '1', ['tgu', 'sinhu', 'definicja-hiperbolicznych']],
+        'definicja-hiperbolicznych': ['granice', 'st', ['funkcje hiperboliczne', 'sinh', 'cosh', 'tgh', 'tanh', 'definicja wykładnicza'], 'lim x→∞ tanh(x)', '1', ['sinhu', 'tghu', 'granica-wykladnicza']],
         'liczba-przeciwna': ['granice', 'lr', ['liczba przeciwna', 'minus x', 'x do minus nieskończoności', 'pierwiastek z −x'], 'lim x→-∞ sqrt(1-x)/sqrt(4-x)', '1', ['pierwiastek-z-kwadratu', 'granica-najwyzsza-potega', 'pierwiastek-iloczynu']],
         'znak-trojmianu': ['rownania', 'lp', ['delta ujemna', 'brak miejsc zerowych', 'znak trójmianu', 'parabola nad osią'], 'rozwiąż x^2 + 1 > 0', 'x ∈ ℝ', ['nierownosc-kwadratowa', 'delta', 'wzor-x0']],
         'nierownosc-kwadratowa': ['rownania', 'lp', ['nierówność kwadratowa', 'parabola', 'znak trójmianu', 'przedział'], 'rozwiąż x^2 - 4 < 0', 'x ∈ (−2, 2)', ['delta', 'wzory-x12', 'wierzcholek', 'odwracanie-znaku']],
@@ -2078,6 +2092,21 @@
             prościej: 'Dla bardzo małego $u$ arcus tangens jest prawie równy samemu $u$, więc ich iloraz dąży do 1.',
             kiedyWolno: 'Gdy pod arcus tangensem i w mianowniku stoi to samo $u$, a ono dąży do 0.',
             pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        sinhu: {
+            prościej: 'Dla bardzo małego $u$ sinus hiperboliczny jest prawie równy samemu $u$, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy pod $\\sinh$ i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        tghu: {
+            prościej: 'Dla bardzo małego $u$ tangens hiperboliczny jest prawie równy samemu $u$, więc ich iloraz dąży do 1.',
+            kiedyWolno: 'Gdy pod $\\operatorname{tgh}$ i w mianowniku stoi to samo $u$, a ono dąży do 0.',
+            pytania: [['Co tu jest u?', 'Tutaj $u$ to «u». Dąży do 0, więc wolno użyć tej granicy.']],
+        },
+        'definicja-hiperbolicznych': {
+            prościej: 'Zamieniamy funkcje hiperboliczne na wyrażenia z $e^{u}$ i $e^{-u}$. Wtedy od razu widać, co ucieka do nieskończoności, a co znika do zera.',
+            kiedyWolno: 'Zawsze: to definicja $\\sinh$, $\\cosh$ i $\\operatorname{tgh}$, prawdziwa dla każdego $u$.',
+            pytania: [['Dlaczego zamieniamy na potęgi e?', 'Dla $e^{u}$ znamy granice przy $\\pm\\infty$: gdy wykładnik rośnie bez końca, $e^{-u}\\to 0$. Po podzieleniu przez dominującą potęgę zostają same liczby.']],
         },
         eu: {
             prościej: 'Dla bardzo małego $u$ potęga $e^{u}$ jest prawie równa $1+u$, więc $e^{u}-1$ to prawie $u$, a iloraz dąży do 1.',
