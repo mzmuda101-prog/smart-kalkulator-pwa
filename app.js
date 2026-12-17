@@ -1941,12 +1941,13 @@
                     if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return; }
                     if (!_calcDrawnEdit() || !_calcFormulaCover()) return;
                     var dir = e.key === 'ArrowRight' ? 1 : -1;
-                    var isSlotSel = s0 !== e0 && FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT;
-                    if (s0 !== e0 && !isSlotSel) return;
                     var model = _calcModelFor(nv);
+                    var isSlotSel = s0 !== e0 && ((FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT)
+                        || (model && model.stops.some(function(st) { return st.slot && st.pos === s0 && st.end === e0; })));
+                    if (s0 !== e0 && !isSlotSel) return;
                     if (model) {
                         e.preventDefault();
-                        var ms = window.MATM0_FMODEL.step(model, s0, e0, _calcExitPos === s0 && s0 === e0, dir);
+                        var ms = _calcClampLimLeft(nv, s0, e0, dir, window.MATM0_FMODEL.step(model, s0, e0, _calcExitPos === s0 && s0 === e0, dir));
                         _calcExitPos = ms.exit ? ms.selStart : -1;
                         try { calcExpr.setSelectionRange(ms.selStart, ms.selEnd); } catch (err) {}
                         _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
@@ -2125,6 +2126,13 @@
                 }, 420);
             }
         }
+        // [EN] audyt #90: ArrowLeft/← wewnątrz początkowego „lim …” nie wychodzi przed „lim” na poz. 0 (wpisanie litery dawało „nlim”)
+        function _calcClampLimLeft(v, s0, e0, dir, ms) {
+            if (dir < 0 && s0 > 0 && ms && ms.selStart === 0 && ms.selEnd === 0 && /^\s*lim\s+/i.test(v)) {
+                return { selStart: s0, selEnd: e0, exit: false };
+            }
+            return ms;
+        }
         // [EN] reakcja: „CO2+” na samym końcu to na razie ładunek (CO₂⁺, mały kursor u góry) — → robi z niego plus między wzorami
         function _calcChemPlus(sel, keepFocus) {
             var C = window.MATM0_CHEM, v = calcExpr ? calcExpr.value : '';
@@ -2174,7 +2182,7 @@
                 var model = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
                 var next;
                 if (model) {
-                    var ms = window.MATM0_FMODEL.step(model, sel.start, sel.end, _calcExitPos === sel.start && sel.start === sel.end, dir);
+                    var ms = _calcClampLimLeft(calcExpr.value, sel.start, sel.end, dir, window.MATM0_FMODEL.step(model, sel.start, sel.end, _calcExitPos === sel.start && sel.start === sel.end, dir));
                     _calcExitPos = ms.exit ? ms.selStart : -1;
                     next = { selStart: ms.selStart, selEnd: ms.selEnd };
                 } else {
@@ -2199,16 +2207,19 @@
             }
             if (id === 'bksp' || id === 'row') {
                 STATE.calc.justEvaluated = false;
+                _calcExitPos = -1;
                 if (!FK) { if (id === 'bksp') handleCalcAction('⌫'); return; }
                 var curSel = _kbReadSel();
-                var res = id === 'row' ? FK.newRow(calcExpr.value, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry
+                var res = id === 'row' ? FK.newRow(calcExpr.value, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry / kolejne pole listy
                     : _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
-                if (calcExpr.value !== res.value) _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
+                var valChanged = calcExpr.value !== res.value;
+                if (valChanged) _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
                 if (!keepFocus) _fkFocusNone(res.selStart, res.selEnd);
                 else {
                     _kbSetSel(res.selStart, res.selEnd);
                     try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {}
                 }
+                if (!valChanged) { _fkRefreshFormulaSlot(); _syncCalcDrawn(); }
                 liveEval();
             }
         }
@@ -6416,7 +6427,11 @@
             if (FK && FK.activeSlotIndex(v, s, e) >= 0) return true;
             if (_calcTapText && STATE.settings && STATE.settings.calcTextWhileEditing) return false;
             if (s === v.length && e === v.length) return true;
-            if (s !== e) return false; // [EN] zaznaczenie kilku znaków — tekst
+            if (s !== e) {
+                var mSel = _calcModelFor(v);
+                if (mSel && mSel.stops.some(function(st) { return st.slot && st.pos === s && st.end === e; })) return true;
+                return false; // [EN] zaznaczenie kilku znaków — tekst
+            }
             // [EN] wydanie 2: kursor w rysunku, gdy wiadomo, gdzie go narysować (zakresy data-at); ustawienie → tylko przed domknięciami
             var cover = _calcFormulaCover();
             if (!cover) return _calcCaretAtEnd(v, s, e);

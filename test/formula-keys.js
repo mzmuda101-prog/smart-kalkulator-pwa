@@ -1013,5 +1013,55 @@ for (const [typed, want] of [
     }
 }
 
+// ── Audyt #88, #89a (Etap 2B): szablony i spójne ⌫ ──────────────────────────
+{
+    // #88a: ↵ na pustym polu → podpowiedź mówi o układzie równań
+    const rRowEmpty = K.newRow('', 0, 0);
+    ok('#88a ↵ na pustym polu → podpowiedź o układzie równań',
+        /układ/i.test(K.incompleteHint(rRowEmpty.value) || ''),
+        K.incompleteHint(rRowEmpty.value));
+
+    // #88b: ² / ³ bez podstawy / przy pustym wykładniku wstawiają □^2 / □^3 zamiast gołego ^2
+    const powKey = K.PAGES.basic.find((k) => k.label === '□^□');
+    const sqAlt = powKey && powKey.alts && powKey.alts.find((a) => a.label === '□²');
+    const cbAlt = powKey && powKey.alts && powKey.alts.find((a) => a.label === '□³');
+    const rSqEmpty = K.insertTemplate('', 0, 0, sqAlt);
+    ok('#88b □² na pustym polu → □^2 z zaznaczonym □', rSqEmpty.value === '□^2' && rSqEmpty.selStart === 0 && rSqEmpty.selEnd === 1, rSqEmpty);
+    const rSqOp = K.insertTemplate('2+', 2, 2, sqAlt);
+    ok('#88b □² po operatorze → 2+□^2', rSqOp.value === '2+□^2' && rSqOp.selStart === 2 && rSqOp.selEnd === 3, rSqOp);
+    const rSqExp = K.insertTemplate('2^(□)', 3, 4, sqAlt);
+    ok('#88b □² w pustym wykładniku → 2^(□^2)', rSqExp.value === '2^(□^2)' && rSqExp.selStart === 3 && rSqExp.selEnd === 4, rSqExp);
+    const rCbNum = K.insertTemplate('3', 1, 1, cbAlt);
+    ok('#88b □³ po liczbie → 3^3', rCbNum.value === '3^3' && rCbNum.selStart === 3, rCbNum);
+    const rSqFrac = K.insertTemplate('(1)/(2)', 7, 7, sqAlt);
+    ok('#88b □² po ułamku → ((1)/(2))^2', rSqFrac.value === '((1)/(2))^2', rSqFrac);
+    const rSqBksp = K.smartBackspace('□^2', 0, 1);
+    ok('#88b ⌫ na pustym □^2 → ""', rSqBksp.value === '' && rSqBksp.selStart === 0, rSqBksp);
+
+    // #88c: = wpisane w polu układu przed istniejącym „=” przeskakuje do prawej strony zamiast „==”
+    const rEqSys = K.insertTemplate('7=□; □=□', 1, 1, { label: '=', ins: '=' });
+    ok('#88c = przed „=□” w układzie → zaznacza prawe □', rEqSys.value === '7=□; □=□' && rEqSys.selStart === 2 && rEqSys.selEnd === 3, rEqSys);
+    const rEqPhys = K.physicalBeforeInput('7=□; □=□', 1, 1, '=', {});
+    ok('#88c fizyczne = przed „=□” w układzie → zaznacza prawe □', !!rEqPhys && rEqPhys.value === '7=□; □=□' && rEqPhys.selStart === 2 && rEqPhys.selEnd === 3, rEqPhys);
+
+    // #88d: mediana / NWD — ↵ wewnątrz funkcji z listą dopisuje kolejne pole „; □”, a ⌫ zdejmuje puste „; □”
+    const rMedAdd = K.newRow('mediana(2; 4; 6)', 15, 15);
+    ok('#88d ↵ w mediana(2; 4; 6|) dopisuje ; □ wewnątrz', rMedAdd.value === 'mediana(2; 4; 6; □)' && rMedAdd.selStart === 17 && rMedAdd.selEnd === 18, rMedAdd);
+    const rNwdAdd = K.newRow('nwd(12; 18)', 10, 10);
+    ok('#88d ↵ w nwd(12; 18|) dopisuje ; □ wewnątrz', rNwdAdd.value === 'nwd(12; 18; □)' && rNwdAdd.selStart === 12 && rNwdAdd.selEnd === 13, rNwdAdd);
+    const rMedDrop = K.smartBackspace('mediana(2; 8; □)', 14, 15);
+    ok('#88d ⌫ na pustym ogonie mediana(2; 8; [□]) → mediana(2; 8|)', rMedDrop.value === 'mediana(2; 8)' && rMedDrop.selStart === 12 && rMedDrop.selEnd === 12, rMedDrop);
+    const rMedEmpty = K.smartBackspace('mediana(□; □; □)', 8, 9);
+    ok('#88d ⌫ na całkowicie pustej mediana(□; □; □) → ""', rMedEmpty.value === '' && rMedEmpty.selStart === 0, rMedEmpty);
+
+    // #89a: ⌫ tuż za PUSTYM pierwiastkiem / ułamkiem kasuje szablon od razu (spójnie)
+    const rSqrtAfter = K.smartBackspace('sqrt(□)', 7, 7);
+    ok('#89a ⌫ tuż za pustym sqrt(□)| → ""', rSqrtAfter.value === '' && rSqrtAfter.selStart === 0, rSqrtAfter);
+    const rFracAfter = K.smartBackspace('(□)/(□)', 7, 7);
+    ok('#89a ⌫ tuż za pustym (□)/(□)| → ""', rFracAfter.value === '' && rFracAfter.selStart === 0, rFracAfter);
+    const rAbsAfter = K.smartBackspace('abs(□)', 6, 6);
+    ok('#89a ⌫ tuż za pustym abs(□)| → ""', rAbsAfter.value === '' && rAbsAfter.selStart === 0, rAbsAfter);
+}
+
 console.log(fail ? '❌ formula-keys: ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-keys: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

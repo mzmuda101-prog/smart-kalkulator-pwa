@@ -70,8 +70,8 @@
     const POW = {
         label: '□^□', smart: 'pow', cls: 'fn', aria: 'potęga',
         alts: [
-            { label: '□²', ins: '^2', aria: 'do kwadratu' },
-            { label: '□³', ins: '^3', aria: 'do sześcianu' },
+            { label: '□²', smart: 'pow2', aria: 'do kwadratu' },
+            { label: '□³', smart: 'pow3', aria: 'do sześcianu' },
             { label: 'e^□', tpl: 'e^(□)', fresh: true, aria: 'e do potęgi' },
         ],
     };
@@ -536,6 +536,11 @@
         if (smart === 'pow') {
             return hasAtom ? '^(' + SLOT + ')' : SLOT + '^(' + SLOT + ')';
         }
+        // [EN] audyt #88: □² / □³ bez podstawy (puste pole, operator, pusty wykładnik) wstawiają □^2 / □^3 zamiast gołego ^2
+        if (smart === 'pow2' || smart === 'pow3') {
+            const exp = smart === 'pow2' ? '^2' : '^3';
+            return hasAtom ? exp : SLOT + exp;
+        }
         if (smart === 'sub') {
             if (/[a-zA-Z]$/.test(b)) return '_' + SLOT;
             return hasAtom ? ' ' + SLOT + '_' + SLOT : SLOT + '_' + SLOT;
@@ -569,6 +574,15 @@
             else if (v[i] === '(') { if (--d === 0) return i; }
         }
         return -1;
+    }
+
+    /** Gdy kursor stoi przed „=” (np. w szablonie układu „7|=□; □=□”), „=” przechodzi za znak i zaznacza prawe □ zamiast dublować „==” (audyt #88).
+     * @param {string} v @param {number} s @param {string} ch */
+    function _tryOvertypeEq(v, s, ch) {
+        if (ch !== '=' || v.charAt(s) !== '=' || (s > 0 && v.charAt(s - 1) === '=')) return null;
+        const nextPos = s + 1;
+        if (v.charAt(nextPos) === SLOT) return { value: v, selStart: nextPos, selEnd: nextPos + 1 };
+        return { value: v, selStart: nextPos, selEnd: nextPos };
     }
 
     /** Gdy kursor stoi przed „)” a wszystkie „(” są już domknięte, „)” przechodzi za nawias zamiast dublować.
@@ -657,7 +671,7 @@
             const s0 = Math.max(0, Math.min(selStart, v0.length));
             const e0 = Math.max(s0, Math.min(selEnd, v0.length));
             if (s0 === e0) {
-                const over = _tryOvertypeParen(v0, s0, key.ins);
+                const over = _tryOvertypeParen(v0, s0, key.ins) || _tryOvertypeEq(v0, s0, key.ins);
                 if (over) return over;
                 if (_shouldAutoExitSupSub(v0, s0, key.ins)) { selStart = s0 + 1; selEnd = s0 + 1; }
             }
@@ -672,7 +686,7 @@
         let before = v.slice(0, start);
         let after = v.slice(end);
         const smart = /** @type {Key} */ (key).smart;
-        const isPowKey = smart === 'pow' || key.ins === '^2' || key.ins === '^3';
+        const isPowKey = smart === 'pow' || smart === 'pow2' || smart === 'pow3' || key.ins === '^2' || key.ins === '^3';
         const isFactKey = key.ins === '!';
         // [EN] Potęga na potędze (2^(3) + □ⁿ → (2^(3))^(□), sin(x)^2 + □ⁿ → (sin(x)^2)^(□)): nawias jest jednoznaczny
         let wrappedBefore = false;
@@ -787,6 +801,7 @@
         /\(□\)\^\(1\/\(□\)\)/g,
         /\(□\)\^\(1\/\([^)]+\)\)/g,
         /□\^\(□\)/g,
+        /□\^[23]/g,
         /\(\(□\)\/\(□\)\)/g,
         /\(1\/\(□\)\)/g,
         /\(□\)\/\(□\)/g,
@@ -893,6 +908,20 @@
         return false;
     }
 
+    /** Najbliższy otwierający „(” otaczający pozycję pos (−1 = na poziomie głównym).
+     * @param {string} v @param {number} pos */
+    function _enclosingOpen(v, pos) {
+        let d = 0;
+        for (let i = pos - 1; i >= 0; i--) {
+            if (v[i] === ')') d++;
+            else if (v[i] === '(') { if (d === 0) return i; d--; }
+        }
+        return -1;
+    }
+
+    /** Nazwa funkcji z listą argumentów oddzielanych średnikiem (mediana, NWD, avg…). */
+    const LIST_FN_OPEN_RE = /(?:^|[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ])(?:avg|mediana|median|odchylenie|wariancja|min|max|sum|suma|nwd|nww|gcd|lcm)\s*$/i;
+
     /** Inteligentne kasowanie ⌫: na pustym szablonie usuwa cały szablon (a wewnątrz zewnętrznego szablonu przywraca □);
      *  dla zwykłego zaznaczenia lub tekstu działa jak normalne Backspace.
      * @param {string} value @param {number} selStart @param {number} selEnd
@@ -927,6 +956,20 @@
                         if (numInner && numInner !== SLOT) {
                             return { value: v, selStart: numCloseIdx, selEnd: numCloseIdx };
                         }
+                    }
+                }
+            }
+            // [EN] audyt #88: pusty ogon „; □” w funkcji z listą (mediana(2; 8; [□]), nwd(12; [□])), gdy są już wpisane argumenty,
+            //      znika razem ze średnikiem zamiast zostawiać wiszące „mediana(2; 8; )”
+            const listSemi = /;\s*$/.exec(v.slice(0, slotIdx));
+            if (listSemi && /^\s*(?:;|\))/.test(v.slice(slotIdx + 1))) {
+                const listOpen = _enclosingOpen(v, slotIdx);
+                if (listOpen >= 0 && LIST_FN_OPEN_RE.test(v.slice(0, listOpen))) {
+                    const listClose = _matchingClose(v, listOpen);
+                    const listInner = listClose > listOpen ? v.slice(listOpen + 1, listClose) : v.slice(listOpen + 1);
+                    const hasFilled = listInner.split(';').some((p) => { const t = p.trim(); return t && t !== SLOT; });
+                    if (hasFilled) {
+                        return { value: v.slice(0, listSemi.index) + v.slice(slotIdx + 1).replace(/^\s+/, ''), selStart: listSemi.index, selEnd: listSemi.index };
                     }
                 }
             }
@@ -978,8 +1021,13 @@
             return { value: v, selStart: rowStart.index, selEnd: rowStart.index };
         }
         // [EN] ⌫ za niewidocznym „)” szablonu (√, ułamek, potęga, |…|) wchodzi do środka zamiast psuć składnię;
-        //      zwykły widoczny nawias (65·6) kasuje się normalnie (nagranie Mateusza 2026-12-10 19:05).
+        //      ale jeśli kończący się tu szablon jest PUSTY (sqrt(□)|, (□)/(□)|, abs(□)|), pierwsze ⌫ kasuje go od razu (audyt #89).
         if (v.charAt(start - 1) === ')' && _isInvisibleClose(v, start - 1)) {
+            const openIdx = _matchingOpen(v, start - 1);
+            if (openIdx >= 0 && v.slice(openIdx + 1, start - 1).trim() === SLOT) {
+                const slotIn = openIdx + 1 + v.slice(openIdx + 1, start - 1).indexOf(SLOT);
+                return smartBackspace(v, slotIn, slotIn + 1);
+            }
             return { value: v, selStart: start - 1, selEnd: start - 1 };
         }
         // [EN] skasowany ostatni znak w nawiasie szablonu (/(i) → /()) albo po „; ” w C(5; 2) → C(5; □) — wraca okienko □, zaznaczone
@@ -1002,6 +1050,19 @@
     function newRow(value, selStart, selEnd) {
         const v = String(value || ''), from = Math.max(selStart, selEnd);
         if (!v.trim()) return { value: SLOT + '; ' + SLOT, selStart: 0, selEnd: 1 }; // puste pole: dwa puste wiersze, kursor w pierwszym
+        // [EN] audyt #88: wewnątrz funkcji z listą liczb (mediana, NWD, avg…) ↵ dokłada kolejne pole „; □” w nawiasie zamiast łamać na układ
+        const listOpen = _enclosingOpen(v, from);
+        if (listOpen >= 0 && LIST_FN_OPEN_RE.test(v.slice(0, listOpen))) {
+            let depth = 0, argEnd = v.length;
+            for (let i = from; i < v.length; i++) {
+                const c = v[i];
+                if (c === '(') depth++;
+                else if (c === ')') { if (depth === 0) { argEnd = i; break; } depth--; }
+                else if (c === ';' && depth === 0) { argEnd = i; break; }
+            }
+            const headL = v.slice(0, argEnd).replace(/\s+$/, '');
+            return { value: headL + '; ' + SLOT + v.slice(argEnd), selStart: headL.length + 2, selEnd: headL.length + 3 };
+        }
         let d = 0, bars = 0, end = v.length;
         for (let i = 0; i < v.length; i++) { // koniec wiersza z kursorem = następny „;” poza nawiasem (C(5;2) to nie wiersz)
             const c = v[i];
@@ -1027,7 +1088,7 @@
             if (/lim\s+[a-z]\s*→\S*\s+□/.test(s)) return 'Uzupełnij granicę';
             if (/\(\s*□\s*\)\s*\/\s*\(/.test(s)) return 'Uzupełnij licznik';
             if (/\/\(\s*□\s*\)/.test(s)) return 'Uzupełnij mianownik';
-            if (/□\^\(\s*□\s*\)/.test(s)) return 'Wpisz podstawę';
+            if (/□\^\(\s*□\s*\)|□\^[23]/.test(s)) return 'Wpisz podstawę';
             if (/\^\(\s*□\s*\)/.test(s)) return 'Wpisz wykładnik';
             if (/(?:sqrt|∛|∜)\(\s*□\s*\)/.test(s) || /\^\(1\/\(\s*□\s*\)\)/.test(s)) return 'Uzupełnij pierwiastek';
             if (/log_□/.test(s)) return 'Wpisz podstawę';
@@ -1047,6 +1108,8 @@
             if (/^[CVP]\(/i.test(s)) return 'Wpisz parametry kombinatoryki';
             // [EN] funkcje z listą liczb mają średniki jak układ — wcześniej łapała je reguła układu (audyt #66)
             if (/\b(?:avg|mediana|odchylenie|wariancja|min|max|sum|nwd|nww)\(/i.test(s)) return 'Wpisz liczby w okienka □';
+            // [EN] audyt #88: ↵ na pustym polu („□; □”) od razu mówi, że to układ równań
+            if (/^□(?:\s*;\s*□)+$/.test(s)) return 'Układ równań — wpisz równania w wiersze';
             if (/(?:^|;)\s*□\s*(?:;|$)/.test(s)) return 'Dokończ pusty wiersz albo skasuj go ⌫';
             if (/□=□;\s*□=□/.test(s) || (/=/.test(s) && /;\s*[^;]*□/.test(s))) return 'Uzupełnij układ równań';
             return 'Uzupełnij pole □';
@@ -1125,6 +1188,8 @@
                 const op = INLINE_EQ_MAP[v.charAt(s - 1)];
                 return { value: v.slice(0, s - 1) + op + v.slice(e), selStart: s, selEnd: s };
             }
+            const overEq = _tryOvertypeEq(v, s, ch);
+            if (overEq) return overEq;
             if (ch === '>' && s > 0 && v.charAt(s - 1) === '-' && !o.isChemPrefix) {
                 return { value: v.slice(0, s - 1) + '→' + v.slice(e), selStart: s, selEnd: s };
             }

@@ -643,12 +643,17 @@
             const l = L && L.detectAt(s, slotTokens), lc = l && l.cont ? null : l; // [EN] ciągłość (D4a) to nie granica — rysują ją wiersze niżej
             if (lc) {
                 const bIdx = l.bodyAt, bodyAt = at != null && bIdx >= 0 ? at + bIdx : null; // [EN] to samo źródło co formula-model
-                let head = '\\lim_{' + (l.varTok || l.v) + '\\to ' + target(l.target) + '}'; // [EN] varTok: zmienna jako okienko □
-                // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka,
-                // za to z kotwicą nagłówka i okienka celu (te same zakresy co przystanki w formula-model)
                 const pad = s.length - s.trimStart().length, lead = at == null ? 0 : at + pad;
                 const headSrc = at == null || bodyAt == null ? '' : s.slice(pad, bodyAt - at);
                 const headSlots = slotTokens.filter(t => headSrc.indexOf(t) >= 0);
+                // [EN] audyt #90: w szablonie z □ w nagłówku (lim x→□ …) zakotwicz literę zmiennej — ArrowLeft z celu trafia na [x] zamiast przed „lim”;
+                //      gotowy nagłówek bez □ (lim n→∞ …) zostaje jednym klockiem unit=1 bez liścia w nagłówku
+                const varM = headSlots.length && !l.varTok && headSrc ? /(?:lim|przy|dla|gdy)\s*\{?\s*([a-z])(?=\s*(?:→|->|do\b))/i.exec(headSrc) : null;
+                const vAt = varM ? lead + varM.index + varM[0].length - 1 : -1;
+                const varTex = AT && vAt >= 0 ? '\\htmlData{at=' + AT(vAt) + '-' + AT(vAt + 1) + '}{' + l.v + '}' : (l.varTok || l.v);
+                let head = '\\lim_{' + varTex + '\\to ' + target(l.target) + '}'; // [EN] varTok: zmienna jako okienko □
+                // nagłówek „lim n→∞ ” = jeden klocek (kursor przed/za nim, ⌫ za nim kasuje całe lim); z □ w celu — bez klocka,
+                // za to z kotwicą nagłówka i okienka celu (te same zakresy co przystanki w formula-model)
                 let anchored = head;
                 if (AT && bodyAt != null && bodyAt > lead) {
                     if (!headSlots.length) anchored = '\\htmlData{at=' + AT(lead) + '-' + AT(bodyAt) + ',unit=1}{' + head + '}';

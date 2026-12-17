@@ -362,5 +362,19 @@ const keyOf = (s) => `${s.selStart}-${s.selEnd}${s.exit ? ':exit' : ''}`;
     }
 }
 
+// ── 9. Audyt #90: ArrowLeft w szablonie lim trafia na zmienną [x] (4..5) zamiast od razu przed „lim” ──
+{
+    const mLim = M.build('lim x→□ □');
+    ok('#90 lim x→□ □: model zbudowany', !!mLim);
+    if (mLim) {
+        const s1 = M.step(mLim, 6, 7, false, -1); // ← z pola celu □
+        ok('#90 lim x→[□] □ + ← trafia na zmienną [x] (4..5), nie przed „lim” (0)',
+            s1.selStart === 4 && s1.selEnd === 5, s1);
+        const sR = M.step(mLim, s1.selStart, s1.selEnd, s1.exit, 1); // → z [x] wraca na cel □
+        ok('#90 lim [x]→□ □ + → wraca na pole celu [□] (6..7)',
+            sR.selStart === 6 && sR.selEnd === 7, sR);
+    }
+}
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ formula-model: ' + pass + ' ok');
 process.exit(fail ? 1 : 0);

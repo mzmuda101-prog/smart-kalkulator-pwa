@@ -529,12 +529,17 @@
                 const headSrc = s.slice(pad, bIdx);
                 const headHasSlot = slotTokens.some((t) => headSrc.indexOf(t) >= 0);
                 const s0 = AT(lead), b0 = AT(bodyAt);
+                // [EN] audyt #90: w nagłówku lim na początku wyrażenia (s0 === 0) nie zatrzymuj kursora PRZED „lim” (wpisanie litery dawało „nlim”);
+                //      zamiast tego udostępnij zaznaczalny przystanek na literze zmiennej [x] (ArrowLeft z celu pozwala od razu zmienić x na n).
+                const varM = !lc.varTok ? /(?:lim|przy|dla|gdy)\s*\{?\s*([a-z])(?=\s*(?:→|->|do\b))/i.exec(headSrc) : null;
+                const vR = varM ? mapR([lead + varM.index + varM[0].length - 1, lead + varM.index + varM[0].length]) : null;
                 if (!headHasSlot && b0 > s0) {
                     units.push([s0, b0]);
                     pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, unit: true, anchorAt: [s0, b0], anchorSide: 0, anchorAtom: true });
                     pushStop({ pos: b0, end: b0, scopeId, exit: false, slot: false, unit: true, anchorAt: [s0, b0], anchorSide: 1, anchorAtom: true });
                 } else {
                     pushStop({ pos: s0, end: s0, scopeId, exit: false, slot: false, anchorAt: [s0, b0], anchorSide: 0 });
+                    if (vR) pushStop({ pos: vR[0], end: vR[1], scopeId: addScope('var', vR[0], vR[1], vR[0], vR[1], scopeId, false), exit: false, slot: true, anchorAt: vR });
                     // Okienko □ w celu granicy (lim x→□ …)
                     for (const t of slotTokens) {
                         const ti = headSrc.indexOf(t);

@@ -286,3 +286,26 @@ test('dwuklik na mobile: na wzorze zaznacza token do Kopiuj/Wklej, na pustym nie
   await expect(expr).toHaveAttribute('inputmode', 'text');
   await expect(expr).toBeFocused();
 });
+
+test('#90: ArrowLeft w szablonie lim trafia na zmienną i nie wychodzi przed „lim” (brak „nlim”)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'strzałki fizyczne na desktopie');
+  await boot(page);
+  const expr = page.locator('#calcExpr');
+  await page.locator('.calc-keys-toggle:visible').first().click();
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="calc"]').click();
+  await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^lim_\{x→□\}$/ }) }).first().click();
+  await expect(expr).toHaveValue('lim x→□ □');
+  await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
+  await expr.focus();
+  await expr.evaluate((e) => { e.setSelectionRange(6, 7); e.dispatchEvent(new Event('select')); });
+  await page.waitForTimeout(100);
+  // 1. ArrowLeft z □ celu → zaznacza zmienną [x]
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => expr.evaluate((e) => [e.selectionStart, e.selectionEnd])).toEqual([4, 5]);
+  // 2. Kolejne ArrowLeft nie wychodzi przed „lim” (poz. 0)
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => expr.evaluate((e) => [e.selectionStart, e.selectionEnd])).toEqual([4, 5]);
+  // Wpisanie „n” podmienia zmienną na „lim n→□ □”, nie daje „nlim”
+  await page.keyboard.type('n');
+  await expect(expr).toHaveValue('lim n→□ □');
+});
