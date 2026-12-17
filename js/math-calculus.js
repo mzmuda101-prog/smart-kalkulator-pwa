@@ -1191,7 +1191,7 @@
         _var = v;
         var otherVars = Object.keys(varsIn(e, {})).filter(function (u) { return u !== v; }).sort();
         var paramNote = otherVars.length ? ('po ' + v + ' (' + otherVars.join(', ') + ' — ' + (otherVars.length === 1 ? 'stała' : 'stałe') + ')') : null;
-        var steps = [{ label: paramNote ? ('Funkcja (' + paramNote + ')') : 'Funkcja', math: name + ' = ' + show(e) }];
+        var steps = [{ label: paramNote ? ('Funkcja, ' + paramNote) : 'Funkcja', math: name + ' = ' + show(e) }];
         var res = dExpr(e, v, steps);
         if (!sameAsDerivative(e, res, v)) throw new NotSupported();
         // [EN] wynik w kolejności z rachunku (3x² · sin(x) + x³ · cos(x)), nie posortowany na nowo
