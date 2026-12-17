@@ -112,6 +112,7 @@ const ASSETS_TO_CACHE = [
     './js/notepad-engine.js',
     './js/notepad-worker.js',
     './command-definitions.js',
+    './js/warsztat.js',
     './app.js',
     './styles.css'
 ];

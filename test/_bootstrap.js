@@ -141,6 +141,7 @@ try {
   load('js/notepad-format.js');
   load('js/notepad-engine.js');
   load('command-definitions.js');
+  load('js/warsztat.js');
   load('app.js');
 } catch (e) {
   console.error('❌ Błąd ładowania:', e && e.stack || e);
