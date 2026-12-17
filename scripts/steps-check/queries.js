@@ -141,7 +141,16 @@ const EXTRA = [// [EN] paczka B: wężyk
     'ekstrema x^3-6x', 'ekstrema x^4-4x^2', 'ekstrema x^3-3x^2-3x+1', 'monotoniczność x^3-6x',
     'monotoniczność (x^2+1)/x', 'ekstrema (x^2+1)/x', 'monotoniczność x/(x^2+1)', 'ekstrema x/(x^2+1)',
     'monotoniczność (x^2-1)/(x-2)', 'ekstrema (x^2-1)/(x-2)', 'monotoniczność (x^2-4)/(x-1)', 'ekstrema (x^2-4)/(x-1)',
-    'monotoniczność 1/x', 'ekstrema 1/x^2'];
+    'monotoniczność 1/x', 'ekstrema 1/x^2',
+    // [EN] etap C4a: liczby zespolone
+    '(2+3i)+(4-5i)', '(2+3i)-(4-5i)', '(2+3i)*(4-5i)', '1/(1+i)', '(3+2i)/(1-i)', '(1+i)/(1-i)',
+    'i^2', 'i^3', 'i^4', 'i^2025', 'i^(-5)', '(1+i)^2', '(1+i)^4', '(1+i)^6', '(1-i)^(-3)', '(√3+i)^3',
+    'e^(i*pi)', 'e^(i*pi/2)', '2*e^(i*pi/3)',
+    'Re(2+3i)', 'Im(2-3i)', 'sprzężenie 3+4i', 'conj(-1-i)', '|3+4i|', '|1+i|', 'moduł 2+2i',
+    'arg(1+i)', 'arg(-1+i)', 'arg(-1-i)', 'arg(1-i)', 'arg(-5)', 'arg(2i)', 'arg(-3i)', 'arg(√3+i)', 'arg(3+4i)',
+    'postać trygonometryczna 1+i', 'postać trygonometryczna -1+√3*i', 'postać wykładnicza 1+i', 'postać wykładnicza 1-i',
+    'pierwiastki 3 stopnia z -8', 'pierwiastki kwadratowe z 3+4i', 'pierwiastki 4 stopnia z 16', 'sqrt(-9)', 'sqrt(i)',
+    'x^2 + 1 = 0 w C', 'x^2 + 2x + 5 = 0 w C', 'x^2 - 4x + 13 = 0 w C', 'x^2 + x + 1 = 0 w C'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

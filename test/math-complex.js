@@ -200,19 +200,80 @@ for (const q of NO_COMPLEX) {
     ok('brak kolizji (null): ' + q, d === null, d);
 }
 
-// ── 8. Walidacja modelu solution-model.js dla każdego typu ───
+// ── 8. Walidacja modelu solution-model.js (z regułami i pojęciami) ──
+const { FORMULAS } = require(path.join(root, 'js', 'step-formulas.js'));
+const { CONCEPTS } = require(path.join(root, 'js', 'concepts.js'));
+const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+
 const SOL_SAMPLES = [
-    '(2+3i)*(4-5i)', '1/(1+i)', '(1+i)^6', 'i^2025',
-    'Re(2+3i)', 'Im(2-3i)', 'sprzężenie 3+4i', '|3+4i|',
-    'arg(1+i)', 'postać trygonometryczna 1+i', 'postać wykładnicza 1-i',
-    'pierwiastki 3 stopnia z -8', 'pierwiastki kwadratowe z 3+4i', 'sqrt(-9)', 'sqrt(i)',
-    'x^2 + 2x + 5 = 0 w C',
+    '(2+3i)+(4-5i)', '(2+3i)-(4-5i)', '(2+3i)*(4-5i)', '1/(1+i)', '(3+2i)/(1-i)',
+    '(1+i)^4', '(1+i)^6', '(1-i)^(-3)', 'i^2025', 'e^(i*pi)', '2*e^(i*pi/3)',
+    'Re(2+3i)', 'Im(2-3i)', 'sprzężenie 3+4i', '|3+4i|', '|1+i|',
+    'arg(1+i)', 'arg(-1-i)', 'arg(3+4i)', 'postać trygonometryczna 1+i', 'postać wykładnicza 1-i',
+    'pierwiastki 3 stopnia z -8', 'pierwiastki kwadratowe z 3+4i', 'pierwiastki 4 stopnia z 16',
+    'sqrt(-9)', 'sqrt(i)', 'pierwiastki 5 stopnia z 1', 'pierwiastki 6 stopnia z -64',
+    'x^2 + 1 = 0 w C', 'x^2 + 2x + 5 = 0 w C', 'x^2 - 4x + 4 = 0 w C', 'x^2 - 5x + 6 = 0 w C',
 ];
 for (const q of SOL_SAMPLES) {
     const r = run(q);
     const sol = r && r.explain && r.explain.solution;
-    const errs = sol ? SOL.validateSolution(sol) : ['brak solution'];
-    ok('solution-model valid: ' + q, errs.length === 0, errs);
+    const errs = sol ? SOL.validateSolution(sol, { rules: FORMULAS, concepts: CONCEPTS }) : ['brak solution'];
+    ok('solution-model valid (rules+concepts): ' + q, errs.length === 0, errs);
+}
+
+// ── 9. Dwa sposoby dla (1+i)^4 (de Moivre + Algebraicznie) i weryfikacja 5./6. pierwiastków ──
+{
+    const r4 = run('(1+i)^4');
+    ok('(1+i)^4 ma 2 sposoby (Wzór de Moivre’a i Algebraicznie)',
+        !!r4 && r4.explain.solution.sposoby.length === 2,
+        r4 && r4.explain.solution.sposoby.map((/** @type {any} */ s) => s.nazwa));
+    for (const [q, n, zRe, zIm] of [
+        ['pierwiastki 5 stopnia z 1', 5, 1, 0],
+        ['pierwiastki 6 stopnia z -64', 6, -64, 0],
+        ['pierwiastki 2 stopnia z 5+12i', 2, 5, 12],
+    ]) {
+        const rr = run(/** @type {string} */ (q));
+        ok('pierwiastki ogólne ' + q + ': n=' + n + ' i każde w_k^n = z',
+            !!rr && Array.isArray(rr._roots) && rr._roots.length === n && rr._roots.every((/** @type {any} */ w) => {
+                const p = C._core.cPowInt(w, /** @type {number} */ (n));
+                return close(p.reN, /** @type {number} */ (zRe), 1e-6) && close(p.imN, /** @type {number} */ (zIm), 1e-6);
+            }), rr && rr.text);
+    }
+    ok('dzielenie przez 0 bezpiecznie odrzucone: 1/(0+0i)', (() => {
+        try { run('1/(0+0i)'); return false; } catch { return true; }
+    })());
+}
+
+// ── 10. Renderowanie kroków zespolonych do LaTeX (stepToLatex) ──
+for (const [sample, mustContain] of [
+    ['2 + 3i', '2+3i'],
+    ['1/2 − 1/2 · i', '\\frac{1}{2}-\\frac{1}{2}\\cdot i'],
+    ['√2 · (cos(π/4) + i · sin(π/4))', '\\sqrt{2}\\cdot'],
+    ['Re(2 + 3i) = 2', '\\operatorname{Re}'],
+    ['conj(3 + 4i) = 3 − 4i', '\\overline{3+4i}'],
+    ['arg(1 + i) = π/4', '\\operatorname{arg}'],
+]) {
+    const tex = stepToLatex(sample, 'zesp-dzialania').join('');
+    ok('stepToLatex(' + sample + ') zawiera ' + mustContain, tex.includes(mustContain) && !tex.includes('\\text{' + sample), tex);
+}
+
+// ── 11. Integracja z pełnym silnikiem kalkulatora + testy braku regresji ──
+{
+    const { api } = require('./_bootstrap');
+    ok('evalCalcExpression: (2+3i)*(4-5i) = 23 + 2i', api.evalCalcExpression('(2+3i)*(4-5i)').text === '23 + 2i');
+    ok('evalCalcExpression: 1/(1+i) = 1/2 − 1/2 · i', api.evalCalcExpression('1/(1+i)').text === '1/2 − 1/2 · i');
+    ok('evalCalcExpression: |3+4i| = 5', api.evalCalcExpression('|3+4i|').text === '5');
+    ok('evalCalcExpression: pierwiastki 3 stopnia z -8', api.evalCalcExpression('pierwiastki 3 stopnia z -8').text === 'w₀ = 1 + √3 · i, w₁ = −2, w₂ = 1 − √3 · i');
+    ok('evalCalcExpression: x^2 + 2x + 5 = 0 w C', api.evalCalcExpression('x^2 + 2x + 5 = 0 w C').text === 'x₁ = −1 − 2i, x₂ = −1 + 2i');
+    // Regresje: chemia, sumy Σ z indeksem i, równania w ℝ, zwykły moduł
+    ok('regresja chemia: KI + Cl2 -> KCl + I2', /2KI \+ Cl₂ → 2KCl \+ I₂/.test(api.evalCalcExpression('KI + Cl2 -> KCl + I2').text || ''));
+    ok('regresja chemia: Li / Ni / Si / I nie są zespolone',
+        ['Li', 'Ni', 'Si', 'I'].every((el) => api.evalCalcExpression(el).text == null));
+    ok('regresja sigma z indeksem i: Σ(i=1..5) i^2 = 55', api.evalCalcExpression('Σ(i=1..5) i^2').text === '55');
+    ok('regresja równanie w ℝ: rozwiąż x^2 + 1 = 0 → Brak rozwiązań rzeczywistych',
+        api.evalCalcExpression('rozwiąż x^2 + 1 = 0').text === 'Brak rozwiązań rzeczywistych');
+    ok('regresja zwykły moduł: |2-5|*2 = 6', api.evalCalcExpression('|2-5|*2').value === 6);
+    ok('regresja sqrt(9) = 3', api.evalCalcExpression('sqrt(9)').value === 3);
 }
 
 assert(AST && typeof AST.R === 'function', 'MATM0_AST obecny');

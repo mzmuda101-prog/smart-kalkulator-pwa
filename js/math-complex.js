@@ -361,7 +361,7 @@
     /** Czy zapis z potrzebuje nawiasu w iloczynie lub pod potęgą. @param {CVal} z @returns {boolean} */
     function needsParen(z) {
         var s = fmtComplex(z);
-        return s.indexOf(' + ') >= 0 || s.indexOf(' − ') >= 0 || s.indexOf('/') >= 0 || s.indexOf(' · ') >= 0 || s.charAt(0) === '−';
+        return s.indexOf(' + ') >= 0 || s.indexOf(' − ') >= 0 || s.indexOf('/') >= 0 || s.indexOf(' · ') >= 0 || s.charAt(0) === '−' || /\di$/.test(s);
     }
 
     /** @param {CVal} z @returns {string} */
@@ -998,13 +998,14 @@
                 relacja: ':', reguła: 'zesp-modul',
                 dlaczego: 'Potrzebujemy modułu $r$, żeby podzielić przez niego $a$ i $b$.',
             });
+            var argEq = arg.exact ? ' = ' : ' ≈ ';
             b.krok({
                 etap: 1, co: 'Wyznaczam argument główny',
-                po: { zapis: '⟦cos(φ) = ' + aStr + '/' + rStr + ' = ' + cosStr + ',  sin(φ) = ' + bStr + '/' + rStr + ' = ' + sinStr + '⟧\nφ = ' + phiStr },
+                po: { zapis: '⟦cos(φ) = ' + aStr + '/' + rStr + ' = ' + cosStr + ',  sin(φ) = ' + bStr + '/' + rStr + ' = ' + sinStr + '⟧\nφ' + argEq + phiStr },
                 relacja: ':', reguła: 'zesp-argument',
                 dlaczego: 'Punkt leży na: ' + arg.quadrant + ', więc z układu wyznaczamy kąt w przedziale $(-\\pi, \\pi]$.',
             });
-            b.krok({ etap: 2, co: 'Wynik', po: { zapis: 'arg(' + zStr + ') = ' + phiStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            b.krok({ etap: 2, co: 'Wynik', po: { zapis: 'arg(' + zStr + ')' + argEq + phiStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
         return finish('Liczby zespolone', 'arg(' + cleanExprDisplay(src) + ')', outStr, [m.sposob], arg.rad);
@@ -1503,7 +1504,7 @@
                 builder.krok({ etap: 2, co: 'Odpowiedź', po: { zapis: v + '₁ = ' + fmtComplex(x1) + '\n' + v + '₂ = ' + fmtComplex(x2) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 builder.wynik({ zapis: outStr });
             });
-            return finish('Liczby zespolone', eqDisplay + ' w ℂ', outStr, [mC.sposob], null);
+            return finish('Równanie w ℂ', eqDisplay + ' w ℂ', outStr, [mC.sposob], null);
         }
 
         if (rIsZero(delta)) {
@@ -1520,7 +1521,7 @@
                 builder.krok({ etap: 1, co: 'Odpowiedź', po: { zapis: s0 }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 builder.wynik({ zapis: s0 });
             });
-            return finish('Liczby zespolone', eqDisplay + ' w ℂ', s0, [m0.sposob], x0.reN);
+            return finish('Równanie w ℂ', eqDisplay + ' w ℂ', s0, [m0.sposob], x0.reN);
         }
 
         // delta > 0
@@ -1543,7 +1544,7 @@
             builder.krok({ etap: 1, co: 'Odpowiedź', po: { zapis: v + '₁ = ' + fmtComplex(rx1) + '\n' + v + '₂ = ' + fmtComplex(rx2) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             builder.wynik({ zapis: outR });
         });
-        return finish('Liczby zespolone', eqDisplay + ' w ℂ', outR, [mR.sposob], null);
+        return finish('Równanie w ℂ', eqDisplay + ' w ℂ', outR, [mR.sposob], null);
     }
 
     // ── Detektor (ścisłe rozróżnienie kontekstu zespolonego) ──
