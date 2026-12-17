@@ -7,18 +7,10 @@
 
 ## P0 — Audyt testerów (`docs/AUDYT-TESTERZY.md`, #77–#93)
 
-Zweryfikowane na `v1.09.60` (`7b7268c`):
+Zweryfikowane i domknięte (Etap 2B):
 - **Naprawione między `v1.09.43` a `v1.09.60`:** #77–#80, #82–#83 (`v1.09.45`), #84 rysowanie wyniku wzorem, przewijanie w bok i animacja wyniku (`v1.09.50` / `v1.09.55`), większość #81 i #86 (`v1.09.45`).
-- **Otwarte do zamknięcia:**
-  - **#81 (resztka):** `sin(30° rad)` — znak `°` zostaje w wyniku.
-  - **#85 (Ważny):** w poziomie (`844×390`, iPhone landscape) w trybie Wzory nagłówek, zakładki i ekranik zajmują cały ekran; klawiatura jest dopiero po przewinięciu, a klawisze mają `31 px`.
-  - **#86 (resztka):** `d/dt (t²·x)` — brak informacji w wyniku/krokach, że `x` jest traktowane jako stała.
-  - **#87 (Drobny):** chipy pod wynikiem ucięte (`Pochodn`, `Dziedzin`); chip `Pochodna` zamienia `f(x)=…` na `(…)′` zamiast `f′(x)=…`; chip `Wykres` przenosi do Narzędzi bez narysowania wykresu.
-  - **#88 (Drobny):** `↵` na pustym polu robi klamrę bez komunikatu o układzie równań; `²`/`³` przy pustym wykładniku wstawia `^2` bez podstawy; `=` wpisane w pole układu daje `7=□`; `mediana`/`NWD` mają stałą liczbę pól.
-  - **#89 (Drobny):** niespójne `⌫` (za pierwiastkiem wchodzi do środka, pusty ułamek kasuje od razu); paleta liter (`abc`) zasłania pole wzoru.
-  - **#90 (Drobny):** `Σ k=1..10 k²` bez nawiasu nie liczy się; `ArrowLeft` w `lim` wychodzi przed `lim` (`nlim`).
-  - **#91 (Drobny):** różne rozmiary etykiet na karcie `sin cos` (`arctg`, `artgh`); etykieta `√□` ucięta o `5 px`.
-  - **#92 (QoL):** niespójny wskaźnik wariantów na klawiszach; podpowiedź o przytrzymaniu pojawia się dopiero po nieudanym przytrzymaniu.
+- **Naprawione w Etapie 2B:** #81 (resztka `sin(30° rad)` i złożone kąty w stopniach bez `°` w wyniku), #85 (układ 2-kolumnowy dla telefonu w poziomie `844×390`, klawisze ≥ 44 px), #86 (notka o stałych przy `d/dt (t²·x)`), #87 (chipy bez ucięcia, `Pochodna` zachowuje `f′(x)=…`, `Wykres` od razu pokazuje płótno), #88 (`↵` układ równań, `²`/`³` bez podstawy, przeskakiwanie nad `=`, dynamiczne pola `mediana`/`NWD`), #89 (spójne `⌫` za pustym `√□`/ułamkiem/`abs`, paleta `abc` pod paskiem), #90 (`Σ k=1..10 k²` bez nawiasu, `ArrowLeft` w `lim` na zmienną zamiast przed `lim`), #91 (równe rozmiary `arctg`/`artgh`, `√□` bez ucięcia), #92 (`ctg²`, wyraźny akcentowy wskaźnik wariantów, wskazówka o przesunięciu) oraz bonus `Enter`/`=` na błędzie (`1/0`, `10^100000`, `sqrt(-1)`).
+- **Otwarte — do decyzji CEO:**
   - **#93 (QoL, do decyzji):** auto-powrót na `+ − × ÷` po wstawieniu funkcji przeszkadza przy kilku funkcjach z rzędu (`tg(45°)+ctg(45°)`); po `°` kursor zostaje w nawiasie.
 
 ---
