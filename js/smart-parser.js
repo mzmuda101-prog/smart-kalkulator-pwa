@@ -2084,11 +2084,11 @@
             });
         return raw;
     }
-    // Ślad reguł VAT z ostatniego parseNaturalShortcuts — _evaluateCore buduje z niego
-    // rozpisanie „Netto / VAT / Brutto” i mówi, że stawka 23% była domyślna.
-    var _vatMarks = null;
-    var _tipMarks = null;
-    function parseNaturalShortcuts(raw) {
+    // Ślad reguł VAT i napiwków zwracany jawnie jako { expr, vatMarks, tipMarks }
+    // (bez mutowalnych buforów modułowych, bezpieczne przy wywołaniach rekurencyjnych).
+    function parseNaturalShortcutsWithMarks(raw) {
+        var vatMarks = [];
+        var tipMarks = [];
         // [PL] Rozróżnienie „kN” (kiloniuton) od „kn” (węzeł) zanim _plFold zmieni wielkość liter.
         raw = String(raw == null ? '' : raw).replace(/(^|[\d\s/(*])kN(?![A-Za-zÀ-ſ0-9])/g, '$1kiloniuton');
         raw = _plFold(raw);
@@ -2158,13 +2158,12 @@
         raw = raw.replace(/([\d.,]+)%\s+(?:wiecej|drozej|increase|more|wzrost[a-z]*|podwyzk[a-z]*)\s+(?:od|z|niz|from|of|on|than)\s+([\d.,]+)/gi,
             function(_, p, b) { return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
         function _tm(p, args) {
-            if (!_tipMarks) return;
             var rate = parseFloat(String(p).replace(',', '.'));
             if (!isFinite(rate) || rate < 0) return;
             var matchTrim = String(args[0]).trim();
             var wholeTrim = String(args[args.length - 1]).trim();
             var isFull = matchTrim === wholeTrim || (_tipSplit > 1 && wholeTrim === '((' + matchTrim + ')/' + _tipSplit + ')');
-            _tipMarks.push({ rate: rate, full: isFull, split: _tipSplit });
+            tipMarks.push({ rate: rate, full: isFull, split: _tipSplit });
         }
         raw = raw.replace(/([\d.,]+)%\s+(?:tip|napiwk[a-z]*|napiwek)\s+(?:on|na|od|do|z|of|for)\s+([\d.,]+)/gi,
             function(_, p, b) { _tm(p, arguments); return '(' + b.replace(',', '.') + '*(1+' + p.replace(',', '.') + '/100))'; });
@@ -2186,8 +2185,7 @@
         function _vatRate(r) { var v = r != null ? parseFloat(String(r).replace(',', '.')) : 23; return isFinite(v) && v >= 0 ? v : 23; }
         // mode: wynik to 'gross' (brutto), 'net' (netto) albo 'tax' (sama kwota VAT); args = arguments callbacku
         function _vm(mode, r, args) {
-            if (!_vatMarks) return;
-            _vatMarks.push({ mode: mode, rate: _vatRate(r), def: r == null || r === '',
+            vatMarks.push({ mode: mode, rate: _vatRate(r), def: r == null || r === '',
                 full: String(args[0]).trim() === String(args[args.length - 1]).trim() });
         }
         function _vatBrutto(x, r) { return '(' + x.replace(',', '.') + '*(1+' + _vatRate(r) + '/100))'; }
@@ -2278,7 +2276,10 @@
         }
         raw = _pctChain(raw);
         raw = raw.replace(/([\d.,]+)%/g, '($1/100)');
-        return raw;
+        return { expr: raw, vatMarks: vatMarks, tipMarks: tipMarks };
+    }
+    function parseNaturalShortcuts(raw) {
+        return parseNaturalShortcutsWithMarks(raw).expr;
     }
     // [EN] strip helpers — notepad first-unit mode (faza 5, wcześniej app.js)
     function _stripCurrencyAmounts(raw, fxRates) {
@@ -2661,11 +2662,10 @@
             if (useFirstWins && firstHit && firstHit.kind === 'currency') {
                 expr = _stripPhysicalUnits(expr, unitOpts.unitNamesRe);
             }
-            _vatMarks = [];
-            _tipMarks = [];
-            expr = parseNaturalShortcuts(expr);
-            var vatMarks = _vatMarks; _vatMarks = null;
-            var tipMarks = _tipMarks; _tipMarks = null;
+            var nat = parseNaturalShortcutsWithMarks(expr);
+            expr = nat.expr;
+            var vatMarks = nat.vatMarks;
+            var tipMarks = nat.tipMarks;
             expr = resolveCalcAnswer(expr, opts.lastAnswer);
             expr = resolveTrigDegrees(expr);
             var _NUM = _numeric();
@@ -2949,6 +2949,7 @@
         expandNumericShorthands: expandNumericShorthands,
         expandCurrencyShorthands: expandCurrencyShorthands,
         parseNaturalShortcuts: parseNaturalShortcuts,
+        parseNaturalShortcutsWithMarks: parseNaturalShortcutsWithMarks,
         resolveTrigDegrees: resolveTrigDegrees,
         preprocessShorthands: preprocessShorthands,
         preprocessNatural: preprocessNatural,
