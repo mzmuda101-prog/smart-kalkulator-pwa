@@ -208,7 +208,7 @@
             },
             EQ_PLAIN,
         ],
-        // 7 kolumn × 4 rzędy (28 pól, przewijana poziomo) — polskie oznaczenia; funkcje auto-wracają na basic
+        // 7 kolumn × 4 rzędy (28 pól, przewijana poziomo) — polskie oznaczenia; bez auto-powrotu na basic (audyt #93)
         trig: [
             {
                 label: 'rad', ins: ' rad', stay: true, cls: 'word', aria: 'kąt w radianach',
@@ -331,10 +331,11 @@
         ],
     };
 
-    /** Czy po kliknięciu klawisza z kart 2–4 klawiatura powinna automatycznie wrócić na zakładkę 1 („+ − × ÷”).
+    /** Czy po kliknięciu klawisza z kart fn/calc klawiatura powinna automatycznie wrócić na zakładkę 1 („+ − × ÷”).
+     * Karta trygonometrii („trig”) zostaje aktywna po wstawieniu funkcji (audyt #93).
      * @param {string} tabId @param {Key | NonNullable<Key['alts']>[number] | null | undefined} key @returns {boolean} */
     function shouldAutoReturn(tabId, key) {
-        if (tabId === 'basic' || !key || key.act || key.util || /** @type {Key} */ (key).steps || key.stay || /** @type {Key} */ (key).gap) return false;
+        if (tabId === 'basic' || tabId === 'trig' || !key || key.act || key.util || /** @type {Key} */ (key).steps || key.stay || /** @type {Key} */ (key).gap) return false;
         return true;
     }
 
