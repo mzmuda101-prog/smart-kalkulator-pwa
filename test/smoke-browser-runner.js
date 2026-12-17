@@ -1548,6 +1548,12 @@
                 { expr: 'stopnie utlenienia FeS2', text: 'Fe\u00a0+II, S\u00a0−I' }, // piryt: Fe +IV nie istnieje, więc S −I
                 { expr: 'stopień utlenienia Mn w KMnO4', text: 'Mn\u00a0+VII' }, // jeden pierwiastek
                 { expr: 'stopnie utlenienia Cu + HNO3 -> Cu(NO3)2 + NO + H2O', text: 'Cu:\u00a00\u00a0→\u00a0+II\u00a0(utlenianie), N:\u00a0+V\u00a0→\u00a0+II\u00a0(redukcja)' }, // rozpoznanie redoksu
+                { expr: 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', text: '2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 5Cl₂ + 8H₂O' }, // chemia K2b: bilans elektronowy
+                { expr: 'MnO4^- + Fe^2+ -> Mn^2+ + Fe^3+ w środowisku kwaśnym', text: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O' }, // chemia K2c: dopisywanie H⁺ i H₂O
+                { expr: 'Cl2 -> Cl^- + ClO3^- w środowisku zasadowym', text: '3Cl₂ + 6OH⁻ → 5Cl⁻ + ClO₃⁻ + 3H₂O' }, // chemia K2c: dysproporcjonowanie w zasadzie
+                { expr: 'MnO4^- + I^- -> MnO2 + IO3^- w środowisku obojętnym', text: '2MnO₄⁻ + I⁻ + H₂O → 2MnO₂ + IO₃⁻ + 2OH⁻' }, // chemia K2c: środowisko obojętne
+                { expr: 'KMnO4 + H2O2 + H2SO4 -> K2SO4 + MnSO4 + O2 + H2O', text: '2KMnO₄ + 5H₂O₂ + 3H₂SO₄ → K₂SO₄ + 2MnSO₄ + 5O₂ + 8H₂O' }, // decyzja 3: bilans elektronowy przy wielu rozwiązaniach
+                { expr: 'MnO4^- + Fe^2+ -> Mn^2+ + Fe^3+', text: 'Podaj środowisko' }, // decyzja 2: nie zgadujemy środowiska
             ].forEach(function(t) {
                 var r = evalCalcExpression(t.expr) || {};
                 var pass = 'text' in t && t.text !== null ? r.text === t.text

@@ -264,11 +264,14 @@
                 ],
             },
             {
-                title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, hydrat, masa molowa, mol, stopień utlenienia, utlenianie, redukcja, utleniacz, reduktor',
+                title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, bilans elektronowy, jonowo-elektronowo, półreakcja, środowisko kwaśne, środowisko zasadowe, środowisko obojętne, hydrat, masa molowa, mol, stopień utlenienia, utlenianie, redukcja, utleniacz, reduktor',
                 items: [
-                    { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują dwa sposoby: po kolei i algebraicznie. Gdy reakcji nie da się zbilansować albo to dwie reakcje naraz, apka mówi to wprost.' },
+                    { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują sposoby szkolne i studenckie: po kolei, bilans elektronowy, jonowo-elektronowo i algebraicznie. W reakcjach jonowych możesz dopisać <code>w środowisku kwaśnym / zasadowym / obojętnym</code> — apka sama dopisze brakujące H₂O, H⁺ i OH⁻.' },
                     { syntax: 'reakcja → zbilansowana', syntaxAlt: 'balance reaction', command: 'C3H8 + O2 -> CO2 + H2O', yields: 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O', description: 'strzałka -> albo → (Wzory, karta lim ∫); znak = to matematyka' },
-                    { syntax: 'jony i ładunki', syntaxAlt: 'ionic equation', command: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', yields: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O', description: 'bilans atomów i ładunku' },
+                    { syntax: 'jony i ładunki', syntaxAlt: 'ionic equation', command: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', yields: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O', description: 'bilans elektronowy i jonowo-elektronowy w Kroki' },
+                    { syntax: 'redoks i środowisko', syntaxAlt: 'acidic / basic / neutral', command: 'MnO4^- + Fe^2+ -> Mn^2+ + Fe^3+ w środowisku kwaśnym', yields: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O', description: 'dopisuje brakujące H⁺, OH⁻ i H₂O (też: zasadowym, obojętnym)' },
+                    { syntax: 'dysproporcjonowanie', command: 'Cl2 -> Cl^- + ClO3^- w środowisku zasadowym', yields: '3Cl₂ + 6OH⁻ → 5Cl⁻ + ClO₃⁻ + 3H₂O', description: 'ten sam pierwiastek utlenia się i redukuje naraz' },
+                    { syntax: 'półreakcja z e-', command: 'MnO4^- + H^+ + e- -> Mn^2+ + H2O', yields: 'MnO₄⁻ + 8H⁺ + 5e⁻ → Mn²⁺ + 4H₂O', description: 'uzgodnienie jednej połówki w Kroki' },
                     { syntax: 'hydraty i kompleksy', command: 'CuSO4*5H2O -> CuSO4 + H2O', yields: 'CuSO₄·5H₂O → CuSO₄ + 5H₂O', description: 'kropka * albo ·, nawiasy [ ] i ( )' },
                     { syntax: 'równowaga', syntaxAlt: '<=>', command: 'N2 + H2 <=> NH3', yields: 'N₂ + 3H₂ ⇌ 2NH₃', description: 'strzałka <=> albo ⇌ (przytrzymaj → na Wzorach)' },
                     { syntax: 'stopnie utlenienia WZÓR', syntaxAlt: 'oxidation states of K2Cr2O7', command: 'stopnie utlenienia K2Cr2O7', yields: 'K +I, Cr +VI, O −II', description: 'reguły po kolei w Kroki; jeden pierwiastek: stopień utlenienia Mn w KMnO4' },

@@ -20,6 +20,9 @@ test('reakcja: wynik, rysunek, kroki „Po kolei” i „Algebraicznie”, dymek
   await expect(page.locator('#calcFormula .ML__latex').first()).toBeAttached(); // mhchem w MathLive, nie tekst
   expect(await page.locator('#calcFormula').textContent()).not.toMatch(/->/);
 
+  // Reakcja bez redoksu: „Po kolei” (polecany) i „Algebraicznie” (decyzja 5 K2)
+  await page.locator('#calcExpr').fill('H3PO4 + Ca(OH)2 -> Ca3(PO4)2 + H2O');
+  await expect(page.locator('#calcResult')).toHaveText('2H₃PO₄ + 3Ca(OH)₂ → Ca₃(PO₄)₂ + 6H₂O');
   await page.locator('#calcExplainTip').click();
   await expect(page.locator('#stepsView .steps-ink.is-drawn').first()).toBeVisible();
   const ways = page.locator('#stepsView .steps-way');

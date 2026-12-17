@@ -275,7 +275,7 @@
         'round(23,456; 1)', 'max(3; 7; 2)', 'zaokrąglij 1234 do setek', '3,3 do najbliższej ćwiartki',
         '1,75 jako ułamek', '255 na hex', '255 na bin',
         '5:00 min/km na km/h', '12 km/h na tempo', '10 km w tempie 5:00', '1 TB przy 100 Mbps',
-        'prędkość światła w km/s', 'a4 na hz', 'masa molowa H2O', 'zbilansuj C3H8 + O2 -> CO2 + H2O', 'stopnie utlenienia K2Cr2O7',
+        'prędkość światła w km/s', 'a4 na hz', 'masa molowa H2O', 'zbilansuj C3H8 + O2 -> CO2 + H2O', 'stopnie utlenienia K2Cr2O7', 'KMnO4 + HCl -> KCl + MnCl2 + Cl2 + H2O', 'MnO4^- + Fe^2+ -> Mn^2+ + Fe^3+ w środowisku kwaśnym', 'Cl2 -> Cl^- + ClO3^- w środowisku zasadowym',
         // parytet z Raycast 2.13–2.15 (moc/energia, daty, kolory, online na żądanie)
         '2 kW * 3 h 30 min', '10 kWh na MJ', '1000 J / 2 s', '115 min po 11:00',
         '2026-12-25 - 2026-12-04', '1234 as % on 123 to 4 dp',

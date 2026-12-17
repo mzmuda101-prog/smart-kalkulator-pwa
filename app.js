@@ -2025,6 +2025,7 @@
         var _fkRepeatTimer = 0, _fkRepeatIv = 0;
         var _kbSel = { start: 0, end: 0 }, _kbSelVal = '';
         var _calcIncompleteHint = null;
+        var _calcChemEnvChips = null;
         var _calcLastTap = { ts: 0, x: 0, y: 0, ptr: '' };
         var FK_HOLD_MS = 360; // [EN] przytrzymanie: dłużej niż zwykłe stuknięcie, krócej niż systemowe menu
 
@@ -3407,6 +3408,7 @@
                 bigStr: o.bigStr != null ? o.bigStr : null,
                 explain: o.explain || null, // { title, rows: [[etykieta, kwota]] } — rozpisanie pod wynikiem (PIT/pensja); { title, steps } — MATM0_STEPS
                 chemHint: o.chemHint || null, // [EN] reakcja w trakcie pisania: podpowiedź-pigułka („Wpisz następny wzór”, „CO₂⁺ to jon…”)
+                chemEnvPrompt: !!o.chemEnvPrompt, // [EN] chemia K2c (decyzja 2): wpis jonowy bez środowiska — przyciski „kwaśne / zasadowe / obojętne”
                 _debugCode: o._debugCode != null ? o._debugCode : null, // [EN] tylko gdy opts.debug w evaluate
                 _debugDetail: o._debugDetail != null ? o._debugDetail : null
             };
@@ -3810,9 +3812,11 @@
             var chipH = Math.max(_INLINE_CHIP_H, calcLiveHint.offsetHeight || 0);
             var resBox = calcResult.getBoundingClientRect();
             var resTop = Math.max(r.top, resBox.top);
-            var noVal = disp.classList.contains('is-faded') || calcResult.classList.contains('is-noparse');
+            var faded = disp.classList.contains('is-faded');
+            var noVal = faded || calcResult.classList.contains('is-noparse');
             if (noVal && r.bottom - chipH >= textBottom + 4) {
-                var availLeft = resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
+                // [EN] przy is-faded stary wynik jest niewidoczny (opacity: 0), więc cały wiersz wyniku jest wolny dla podpowiedzi
+                var availLeft = !faded && resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
                 var fc = calcLiveHint.firstElementChild;
                 var minNeed = fc ? Math.min(w.width, fc.offsetWidth + 4) : 120;
                 if (availLeft >= minNeed) {
@@ -3898,6 +3902,23 @@
         function updateCalcLiveHint() {
             _cancelLiveHintBubble();
             if (!calcLiveHint) return;
+            // Chemia K2c (decyzja 2): wpis jonowy bez środowiska — klikalne przyciski dopisują środowisko do pola
+            if (_calcChemEnvChips && _calcChemEnvChips.length) {
+                var makeEnv = function(box) {
+                    _calcChemEnvChips.forEach(function(c) { box.appendChild(_makeLiveHintChip(c)); });
+                };
+                if (_calcAssistBubbleKind) _hideCalcAssistBubble();
+                if (_calcChipsInline()) {
+                    _showInlineHint('incomplete', makeEnv);
+                    return;
+                }
+                _hideInlineHint();
+                calcLiveHint.replaceChildren();
+                makeEnv(calcLiveHint);
+                calcLiveHint.hidden = false;
+                _scheduleAssistLayout(true);
+                return;
+            }
             // Łagodna podpowiedź przy niepełnym zapisie (puste □ / urwany szablon) — niezależna od standardLiveHint
             if (_calcIncompleteHint) {
                 var makeInc = function(box) {
@@ -4068,7 +4089,7 @@
         function updateCalcEmptySuggest(res) {
             if (!calcEmptySuggest) return;
             _clearEmptySuggestTimers();
-            if (_calcIncompleteHint) {
+            if (_calcIncompleteHint || (_calcChemEnvChips && _calcChemEnvChips.length)) {
                 calcEmptySuggest.hidden = true;
                 if (_isEmptySuggestBubble(_calcAssistBubbleKind)) _hideCalcAssistBubble();
                 return;
@@ -4927,6 +4948,11 @@
                 if (!hasLiveChips) incHint = window.MATM0_HINT.getIncompleteNlHint(calcExpr.value);
             }
             _calcIncompleteHint = incHint || null;
+            _calcChemEnvChips = res.chemEnvPrompt ? [
+                { label: 'kwaśne', replace: calcExpr.value.trim() + ' w środowisku kwaśnym', title: 'Dopisuje środowisko kwaśne (H⁺, H₂O)' },
+                { label: 'zasadowe', replace: calcExpr.value.trim() + ' w środowisku zasadowym', title: 'Dopisuje środowisko zasadowe (OH⁻, H₂O)' },
+                { label: 'obojętne', replace: calcExpr.value.trim() + ' w środowisku obojętnym', title: 'Dopisuje środowisko obojętne (H₂O)' },
+            ] : null;
             showCalcScreen(_calcScreenState(res, calcExpr.value));
         }
 
