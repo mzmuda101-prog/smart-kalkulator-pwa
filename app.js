@@ -1640,160 +1640,358 @@
                 _fkDo(_fkKeyAt(btn), { keepFocus: true });
             });
             calcGrid.addEventListener('contextmenu', function(e) { if (_fkPage !== 'calc' || e.target.closest('[data-action="="]')) e.preventDefault(); }); // [EN] Android: przytrzymanie ≠ menu
-            if (calcExpr) {
-                calcExpr.addEventListener('pointerdown', function(e) {
-                    // [EN] Wzory + palec na narysowanym wzorze: zostaje klawiatura kalkulatora (systemowa przez „abc”);
-                    //      na pustym polu albo zwykłym tekście (bez rysunku) stuknięcie otwiera klawiaturę OS jak w Liczbach
-                    if (_fkPage === 'wzory' && e.pointerType !== 'mouse' && _calcDrawnMode()) return;
-                    if (calcExpr.getAttribute('inputmode') === 'none') {
-                        var wasFocused = document.activeElement === calcExpr;
-                        calcExpr.setAttribute('inputmode', 'text');
-                        // [EN] iOS Safari: pole już sfokusowane z inputmode="none" po stuknięciu otwiera menu Kopiuj zamiast klawiatury OS — blur daje świeży focus z tego tapu
-                        if (wasFocused && e.pointerType !== 'mouse') {
+        }
+
+        var _calcInputBound = false;
+        /** Programowe wstawienie wyrażenia do #calcExpr (skaner, autouzupełnianie, testy). */
+        function setCalcExpression(expr, opts) {
+            if (!calcExpr) return null;
+            var val = expr == null ? '' : String(expr);
+            var o = opts || {};
+            var ns = o.selStart != null ? o.selStart : val.length;
+            var ne = o.selEnd != null ? o.selEnd : ns;
+            if (!o.keepEvalState) _clearCalcEvalState();
+            _calcCommitValue(val, ns, ne, { noUndo: !!o.noUndo, skipSel: !o.focus });
+            if (o.focus) {
+                try { calcExpr.focus({ preventScroll: !!o.preventScroll }); } catch (err) { try { calcExpr.focus(); } catch (e2) {} }
+                try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
+            }
+            _kbSetSel(ns, ne);
+            if (o.eval !== false) {
+                liveEval();
+                if (!_fxLatex) _syncCalcDrawn();
+            }
+            return calcExpr;
+        }
+
+        // [EN] Jeden kontroler wejścia #calcExpr (zamiast rozproszonych listenerów w 4 sekcjach):
+        //      jawna kolejność na `input`: _kbSyncSel() → stan po '=' / undo → liveEval() → _syncCalcDrawn() (tylko gdy brak rysunku) → AC.
+        function bindCalcInputController() {
+            if (!calcExpr || _calcInputBound) return;
+            _calcInputBound = true;
+            var ac = initCalcAutocomplete(calcExpr, calcExprAC);
+
+            // [EN] helper wspólnej ścieżki edycji diffem dla beforeinput (pamięta 1 krok ⌘Z tylko przy realnej zmianie)
+            function _calcApplyEditDiff(v, nextVal, ns, ne) {
+                if (nextVal === v) {
+                    try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
+                    _kbSyncSel();
+                    if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                    return;
+                }
+                var ia = 0, ibc = v.length, ibn = nextVal.length;
+                while (ia < ibc && ia < ibn && v.charAt(ia) === nextVal.charAt(ia)) ia++;
+                while (ibc > ia && ibn > ia && v.charAt(ibc - 1) === nextVal.charAt(ibn - 1)) { ibc--; ibn--; }
+                _calcEditRange(ia, ibc, nextVal.slice(ia, ibn));
+                try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
+                _kbSyncSel();
+                liveEval();
+                if (!_fxLatex) _syncCalcDrawn();
+            }
+
+            // [EN] Zaznaczenie tokenu przy szybkim dwukliku w narysowanym wzorze (mobile i desktop) → natywne Wytnij/Kopiuj/Wklej
+            function _calcTokenRangeAt(v, pos) {
+                if (!v) return null;
+                var n = v.length, p = Math.max(0, Math.min(pos, n));
+                if (p === n && p > 0) p--;
+                var TOK = /[0-9a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻπ.,_□]/;
+                if (!TOK.test(v.charAt(p))) {
+                    if (p > 0 && TOK.test(v.charAt(p - 1))) p--;
+                    else if (p + 1 < n && TOK.test(v.charAt(p + 1))) p++;
+                    else return { s: 0, e: n };
+                }
+                var a = p, b = p + 1;
+                while (a > 0 && TOK.test(v.charAt(a - 1))) a--;
+                while (b < n && TOK.test(v.charAt(b))) b++;
+                if (window.MATM0_FKEYS && b - a === 1 && v.charAt(a) === window.MATM0_FKEYS.SLOT && n > 1) {
+                    return { s: 0, e: n };
+                }
+                return { s: a, e: b };
+            }
+
+            // [EN] strzałki + Tab w rysunku (komputer, iPad) — model 2D i skoki między okienkami □
+            var _STACKED_SCOPES = { numer: 1, denom: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1 };
+            function _handleFormulaKeydown(e) {
+                if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return false;
+                var FK = window.MATM0_FKEYS, nv = calcExpr.value;
+                var s0 = calcExpr.selectionStart, e0 = calcExpr.selectionEnd;
+                if (e.key === 'Tab' && FK && typeof FK.nextSlot === 'function' && !(calcExprAC && calcExprAC.classList.contains('open'))) {
+                    var sl = FK.nextSlot(nv, s0, e0, e.shiftKey ? -1 : 1);
+                    if (sl) {
+                        e.preventDefault();
+                        _calcExitPos = -1;
+                        try { calcExpr.setSelectionRange(sl.selStart, sl.selEnd); } catch (err) {}
+                        _kbSyncSel();
+                        if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                        return true;
+                    }
+                    return false;
+                }
+                if (e.shiftKey) return false;
+                if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(calcExprAC && calcExprAC.classList.contains('open'))) {
+                    if (!_calcDrawnEdit() || !_calcFormulaCover()) return false;
+                    var modelV = _calcModelFor(nv);
+                    if (!modelV || !window.MATM0_FMODEL) return false;
+                    var vDir = e.key === 'ArrowDown' ? 1 : -1;
+                    if (typeof window.MATM0_FMODEL.stepVertical === 'function') {
+                        var mv = window.MATM0_FMODEL.stepVertical(modelV, s0, e0, _calcExitPos === s0 && s0 === e0, vDir);
+                        if (mv) {
+                            e.preventDefault();
+                            _calcExitPos = mv.exit ? mv.selStart : -1;
+                            try { calcExpr.setSelectionRange(mv.selStart, mv.selEnd); } catch (err) {}
                             _kbSyncSel();
-                            try { calcExpr.blur(); } catch (err) {}
+                            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                            return true;
                         }
                     }
-                });
-                // [EN] helper wspólnej ścieżki edycji diffem dla beforeinput (pamięta 1 krok ⌘Z tylko przy realnej zmianie)
-                function _calcApplyEditDiff(v, nextVal, ns, ne) {
-                    if (nextVal === v) {
-                        try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
-                        _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
-                        return;
+                    // [EN] Wewnątrz piętra ułamka / granic / wierszy klamry na krawędzi: nie nadpisuj wzoru historią
+                    var curSc = window.MATM0_FMODEL.activeScope(modelV, s0, e0, _calcExitPos === s0 && s0 === e0);
+                    if (!curSc && s0 !== e0 && modelV.stops) {
+                        var slSt = modelV.stops.find(function(st) { return st.slot && st.pos === s0 && st.end === e0; });
+                        curSc = slSt ? modelV.scopes[slSt.scopeId] : null;
                     }
-                    var ia = 0, ibc = v.length, ibn = nextVal.length;
-                    while (ia < ibc && ia < ibn && v.charAt(ia) === nextVal.charAt(ia)) ia++;
-                    while (ibc > ia && ibn > ia && v.charAt(ibc - 1) === nextVal.charAt(ibn - 1)) { ibc--; ibn--; }
-                    _calcEditRange(ia, ibc, nextVal.slice(ia, ibn));
-                    try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
-                    _kbSyncSel(); _fkRefreshFormulaSlot();
-                    liveEval();
+                    while (curSc && curSc.kind !== 'root') {
+                        if (_STACKED_SCOPES[curSc.kind]) { e.preventDefault(); return true; }
+                        curSc = curSc.parentId >= 0 ? modelV.scopes[curSc.parentId] : null;
+                    }
+                    return false;
                 }
-                // [EN] wklejanie ze schowka (ChatGPT LaTeX, MathML, x**2) konwertowane do składni kalkulatora z 1-krokowym ⌘Z
-                calcExpr.addEventListener('paste', function(e) {
-                    var L = window.MATM0_LATEX;
-                    if (!L || typeof L.clipboardToExpr !== 'function' || !e.clipboardData) return;
-                    var raw = e.clipboardData.getData('text/plain');
-                    var conv = raw ? L.clipboardToExpr(raw) : null;
-                    if (!conv) {
-                        var html = e.clipboardData.getData('text/html');
-                        if (html && /<(?:[a-z]+:)?math\b/i.test(html)) conv = L.clipboardToExpr(html);
-                    }
-                    if (!conv || (raw && conv === raw.trim())) return;
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
+                if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return true; }
+                if (!_calcDrawnEdit() || !_calcFormulaCover()) return false;
+                var dir = e.key === 'ArrowRight' ? 1 : -1;
+                var model = _calcModelFor(nv);
+                var isSlotSel = s0 !== e0 && ((FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT)
+                    || (model && model.stops.some(function(st) { return st.slot && st.pos === s0 && st.end === e0; })));
+                if (s0 !== e0 && !isSlotSel) return false;
+                if (model) {
                     e.preventDefault();
-                    var v = calcExpr.value;
-                    var s = calcExpr.selectionStart != null ? calcExpr.selectionStart : v.length;
-                    var en = calcExpr.selectionEnd != null ? calcExpr.selectionEnd : s;
-                    if (STATE.calc.justEvaluated && s === 0 && en === v.length) STATE.calc.justEvaluated = false;
-                    var next = v.slice(0, s) + conv + v.slice(en);
-                    _calcCommitValue(next, s + conv.length, s + conv.length);
+                    var ms = _calcClampLimLeft(nv, s0, e0, dir, window.MATM0_FMODEL.step(model, s0, e0, _calcExitPos === s0 && s0 === e0, dir));
+                    _calcExitPos = ms.exit ? ms.selStart : -1;
+                    try { calcExpr.setSelectionRange(ms.selStart, ms.selEnd); } catch (err) {}
                     _kbSyncSel();
+                    if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                    return true;
+                }
+                if (s0 !== e0 || (FK && nv.indexOf(FK.SLOT) >= 0)) return false;
+                e.preventDefault();
+                var st = _calcDrawnStep(nv, s0, dir);
+                _calcExitPos = st.exit ? st.pos : -1;
+                try { calcExpr.setSelectionRange(st.pos, st.pos); } catch (err) {}
+                _kbSyncSel();
+                _syncCalcDrawn();
+                return true;
+            }
+
+            // 1. pointerdown — świadoma edycja po '=' + przełączenie inputmode
+            calcExpr.addEventListener('pointerdown', function(e) {
+                // Tap w tekst oznacza świadomą edycję wyniku po '=', nie nowy kalkulatorowy wpis.
+                _clearCalcEvalState();
+                // [EN] Wzory + palec na narysowanym wzorze: zostaje klawiatura kalkulatora (systemowa przez „abc”);
+                //      na pustym polu albo zwykłym tekście (bez rysunku) stuknięcie otwiera klawiaturę OS jak w Liczbach
+                if (_fkPage === 'wzory' && e.pointerType !== 'mouse' && _calcDrawnMode()) return;
+                if (calcExpr.getAttribute('inputmode') === 'none') {
+                    var wasFocused = document.activeElement === calcExpr;
+                    calcExpr.setAttribute('inputmode', 'text');
+                    // [EN] iOS Safari: pole już sfokusowane z inputmode="none" po stuknięciu otwiera menu Kopiuj zamiast klawiatury OS — blur daje świeży focus z tego tapu
+                    if (wasFocused && e.pointerType !== 'mouse') {
+                        _kbSyncSel();
+                        try { calcExpr.blur(); } catch (err) {}
+                    }
+                }
+            });
+
+            // 2. paste — konwersja LaTeX / MathML ze schowka
+            calcExpr.addEventListener('paste', function(e) {
+                var L = window.MATM0_LATEX;
+                if (!L || typeof L.clipboardToExpr !== 'function' || !e.clipboardData) return;
+                var raw = e.clipboardData.getData('text/plain');
+                var conv = raw ? L.clipboardToExpr(raw) : null;
+                if (!conv) {
+                    var html = e.clipboardData.getData('text/html');
+                    if (html && /<(?:[a-z]+:)?math\b/i.test(html)) conv = L.clipboardToExpr(html);
+                }
+                if (!conv || (raw && conv === raw.trim())) return;
+                e.preventDefault();
+                var v = calcExpr.value;
+                var s = calcExpr.selectionStart != null ? calcExpr.selectionStart : v.length;
+                var en = calcExpr.selectionEnd != null ? calcExpr.selectionEnd : s;
+                if (STATE.calc.justEvaluated && s === 0 && en === v.length) STATE.calc.justEvaluated = false;
+                var next = v.slice(0, s) + conv + v.slice(en);
+                _calcCommitValue(next, s + conv.length, s + conv.length);
+                _kbSyncSel();
+                liveEval();
+            });
+
+            // 3. beforeinput — undo/redo, mądre ⌫ przy □, szablony i podmiana □
+            calcExpr.addEventListener('beforeinput', function(e) {
+                if ((e.inputType === 'historyUndo' || e.inputType === 'historyRedo') && e.cancelable) {
+                    e.preventDefault();
+                    _calcApplyUndo(e.inputType === 'historyRedo');
+                    return;
+                }
+                var FK = window.MATM0_FKEYS;
+                // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — ta sama logika co klawisze
+                // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
+                if (FK && e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
+                    var bs = calcExpr.selectionStart, be = calcExpr.selectionEnd, bv = calcExpr.value;
+                    if (bs == null) return;
+                    // [EN] przejmujemy tylko, gdy mądre kasowanie robi coś innego niż zwykłe (□, klocek lim, powrót □ w „()”)
+                    var plain = bs !== be ? bv.slice(0, bs) + bv.slice(be) : bv.slice(0, Math.max(0, bs - 1)) + bv.slice(bs);
+                    if (FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be)) return;
+                    e.preventDefault();
+                    _calcSmartBackspace(bs, be);
                     liveEval();
-                });
-                // [EN] Wpis z klawiatury fizycznej/systemowej przy kursorze tuż obok □ podmienia □ zamiast doklejać obok
-                calcExpr.addEventListener('beforeinput', function(e) {
-                    if ((e.inputType === 'historyUndo' || e.inputType === 'historyRedo') && e.cancelable) {
+                    return;
+                }
+                if (!FK || e.inputType !== 'insertText' || !e.data) return;
+                var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
+                if (s == null || s !== en) return;
+                var v = calcExpr.value;
+                var exitPre = _calcExitPrefix(e.data);
+                if (e.cancelable && !e.isComposing && (exitPre || e.data.length === 1)) {
+                    var onSlot = v.charAt(s) === FK.SLOT || (s > 0 && v.charAt(s - 1) === FK.SLOT);
+                    if (!exitPre && typeof FK.physicalBeforeInput === 'function') {
+                        var C = window.MATM0_CHEM;
+                        var resEl = document.getElementById('calcResult');
+                        var isChem = !!(C && resEl && resEl.classList.contains('is-chem'));
+                        var isChemPre = !!(C && s > 0 && v.charAt(s - 1) === '-' && (function() {
+                            var left = v.slice(0, s - 1).trim();
+                            if (!left) return false;
+                            return left.split(/\s*\+\s*/).some(function(tk) {
+                                tk = tk.replace(/^\d+\s*/, '');
+                                return !!(C.parseSpecies && C.parseSpecies(tk));
+                            });
+                        })());
+                        var phys = FK.physicalBeforeInput(v, s, en, e.data, {
+                            isSentence: document.body.classList.contains('calc-sentence'),
+                            isChem: isChem || isChemPre,
+                            isChemPrefix: isChemPre
+                        });
+                        if (phys) {
+                            e.preventDefault();
+                            _calcApplyEditDiff(v, phys.value, phys.selStart, phys.selEnd);
+                            return;
+                        }
+                    }
+                    var plainIns = v.slice(0, s) + e.data + v.slice(en);
+                    var fkIns = !onSlot ? FK.insertTemplate(v, s, en, { label: e.data, ins: exitPre + e.data }) : null;
+                    if (fkIns && (fkIns.value !== plainIns || fkIns.selStart !== s + e.data.length)) {
                         e.preventDefault();
-                        _calcApplyUndo(e.inputType === 'historyRedo');
+                        _calcApplyEditDiff(v, fkIns.value, fkIns.selStart, fkIns.selEnd);
                         return;
                     }
-                    var FK = window.MATM0_FKEYS;
-                    // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — ta sama logika co klawisze
-                    // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
-                    if (FK && e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
-                        var bs = calcExpr.selectionStart, be = calcExpr.selectionEnd, bv = calcExpr.value;
-                        if (bs == null) return;
-                        // [EN] przejmujemy tylko, gdy mądre kasowanie robi coś innego niż zwykłe (□, klocek lim, powrót □ w „()”)
-                        var plain = bs !== be ? bv.slice(0, bs) + bv.slice(be) : bv.slice(0, Math.max(0, bs - 1)) + bv.slice(bs);
-                        if (FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be)) return;
+                    if (exitPre) {
                         e.preventDefault();
-                        _calcSmartBackspace(bs, be);
+                        _calcEditRange(s, en, exitPre + e.data);
                         liveEval();
                         return;
                     }
-                    if (!FK || e.inputType !== 'insertText' || !e.data) return;
-                    var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
-                    if (s == null || s !== en) return;
-                    var v = calcExpr.value;
-                    var exitPre = _calcExitPrefix(e.data);
-                    if (e.cancelable && !e.isComposing && (exitPre || e.data.length === 1)) {
-                        var onSlot = v.charAt(s) === FK.SLOT || (s > 0 && v.charAt(s - 1) === FK.SLOT);
-                        if (!exitPre && typeof FK.physicalBeforeInput === 'function') {
-                            var C = window.MATM0_CHEM;
-                            var resEl = document.getElementById('calcResult');
-                            var isChem = !!(C && resEl && resEl.classList.contains('is-chem'));
-                            var isChemPre = !!(C && s > 0 && v.charAt(s - 1) === '-' && (function() {
-                                var left = v.slice(0, s - 1).trim();
-                                if (!left) return false;
-                                return left.split(/\s*\+\s*/).some(function(tk) {
-                                    tk = tk.replace(/^\d+\s*/, '');
-                                    return !!(C.parseSpecies && C.parseSpecies(tk));
-                                });
-                            })());
-                            var phys = FK.physicalBeforeInput(v, s, en, e.data, {
-                                isSentence: document.body.classList.contains('calc-sentence'),
-                                isChem: isChem || isChemPre,
-                                isChemPrefix: isChemPre
-                            });
-                            if (phys) {
-                                e.preventDefault();
-                                _calcApplyEditDiff(v, phys.value, phys.selStart, phys.selEnd);
-                                return;
-                            }
-                        }
-                        var plainIns = v.slice(0, s) + e.data + v.slice(en);
-                        var fkIns = !onSlot ? FK.insertTemplate(v, s, en, { label: e.data, ins: exitPre + e.data }) : null;
-                        if (fkIns && (fkIns.value !== plainIns || fkIns.selStart !== s + e.data.length)) {
-                            e.preventDefault();
-                            _calcApplyEditDiff(v, fkIns.value, fkIns.selStart, fkIns.selEnd);
-                            return;
-                        }
-                        if (exitPre) {
-                            e.preventDefault();
-                            _calcEditRange(s, en, exitPre + e.data);
-                            liveEval();
-                            return;
-                        }
-                    }
-                    if (v.charAt(s) === FK.SLOT) { try { calcExpr.setSelectionRange(s, s + 1); } catch (err) {} }
-                    else if (s > 0 && v.charAt(s - 1) === FK.SLOT) { try { calcExpr.setSelectionRange(s - 1, s); } catch (err) {} }
-                });
-                ['keyup', 'select', 'input'].forEach(function(ev) {
-                    calcExpr.addEventListener(ev, function() { _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn(); });
-                });
-                calcExpr.addEventListener('click', function() {
-                    if (STATE.settings && STATE.settings.calcTextWhileEditing && calcFormula && !calcFormula.hidden &&
-                        !(window.MATM0_FKEYS && window.MATM0_FKEYS.activeSlotIndex(calcExpr.value, calcExpr.selectionStart, calcExpr.selectionEnd) >= 0)) {
-                        _calcTapText = true;
-                    }
-                    _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
-                });
-                // [EN] A1: ruch kursora (strzałki systemowe, stuknięcie, ⌫) i fokus przełączają rysunek ↔ tekst
-                document.addEventListener('selectionchange', function() { if (document.activeElement === calcExpr && !(_calcDrag && _calcDrag.active)) _syncCalcDrawn(); });
-                calcExpr.addEventListener('focus', function() { if (!(_calcDrag && _calcDrag.active)) _syncCalcDrawn(); });
-                // [EN] Zaznaczenie tokenu przy szybkim dwukliku w narysowanym wzorze (mobile i desktop) → natywne Wytnij/Kopiuj/Wklej
-                function _calcTokenRangeAt(v, pos) {
-                    if (!v) return null;
-                    var n = v.length, p = Math.max(0, Math.min(pos, n));
-                    if (p === n && p > 0) p--;
-                    var TOK = /[0-9a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻπ.,_□]/;
-                    if (!TOK.test(v.charAt(p))) {
-                        if (p > 0 && TOK.test(v.charAt(p - 1))) p--;
-                        else if (p + 1 < n && TOK.test(v.charAt(p + 1))) p++;
-                        else return { s: 0, e: n };
-                    }
-                    var a = p, b = p + 1;
-                    while (a > 0 && TOK.test(v.charAt(a - 1))) a--;
-                    while (b < n && TOK.test(v.charAt(b))) b++;
-                    if (window.MATM0_FKEYS && b - a === 1 && v.charAt(a) === window.MATM0_FKEYS.SLOT && n > 1) {
-                        return { s: 0, e: n };
-                    }
-                    return { s: a, e: b };
                 }
+                if (v.charAt(s) === FK.SLOT) { try { calcExpr.setSelectionRange(s, s + 1); } catch (err) {} }
+                else if (s > 0 && v.charAt(s - 1) === FK.SLOT) { try { calcExpr.setSelectionRange(s - 1, s); } catch (err) {} }
+            });
+
+            // 4. input — pojedynczy potok bez podwójnego przerysowania wzoru
+            //    Treść pola zmieniona po „=” (klawiatura telefonu, chip, przykład) → to już nowe działanie,
+            //    więc kolejne „=” ma zapisać się do historii (wcześniej flaga zostawała i „=” nic nie robiło).
+            calcExpr.addEventListener('input', function() {
+                _kbSyncSel();
+                if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
+                    _clearCalcEvalState();
+                }
+                _calcUndoSync({ native: true });
+                liveEval();
+                if (!_fxLatex) _syncCalcDrawn();
+                if (ac) ac.onInput();
+            });
+
+            // 5. keyup / select / click — synchronizacja selekcji i okienek □
+            ['keyup', 'select'].forEach(function(ev) {
+                calcExpr.addEventListener(ev, function() {
+                    _kbSyncSel();
+                    if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                });
+            });
+            calcExpr.addEventListener('click', function() {
+                if (STATE.settings && STATE.settings.calcTextWhileEditing && calcFormula && !calcFormula.hidden &&
+                    !(window.MATM0_FKEYS && window.MATM0_FKEYS.activeSlotIndex(calcExpr.value, calcExpr.selectionStart, calcExpr.selectionEnd) >= 0)) {
+                    _calcTapText = true;
+                }
+                _kbSyncSel();
+                if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+            });
+
+            // 6. focus / blur — rysunek, układ wyświetlacza, pasek skrótów zdania, autouzupełnianie
+            calcExpr.addEventListener('focus', function() {
+                if (!(_calcDrag && _calcDrag.active)) _syncCalcDrawn();
+                fitCalcDisplay();
+                setTimeout(_syncCalcKeyBar, 0);
+            });
+            calcExpr.addEventListener('blur', function() {
+                _kbSyncSel();
+                _calcTapText = false;
+                _calcExitPos = -1;
+                _calcDragEnd(false);
+                _syncCalcDrawn();
+                setTimeout(fitCalcDisplay, 120);
+                setTimeout(_syncCalcKeyBar, 0);
+                if (ac) ac.onBlur();
+            });
+
+            // 7. keydown — nawigacja 2D w rysunku → skróty / historia / '=' → autouzupełnianie
+            calcExpr.addEventListener('keydown', function(e) {
+                if (_handleFormulaKeydown(e)) return;
+                if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+                    var kl = (e.key || '').toLowerCase();
+                    if (kl === 'z' && !e.shiftKey) { e.preventDefault(); _calcApplyUndo(false); return; }
+                    if ((kl === 'z' && e.shiftKey) || (kl === 'y' && !e.shiftKey)) { e.preventDefault(); _calcApplyUndo(true); return; }
+                }
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    copyCurrentCalcResult();
+                    return;
+                }
+                if (STATE.calc.justEvaluated && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                    // Fizyczna klawiatura ma te same zasady co pad: cyfra/tekst zaczyna nową
+                    // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole powyżej
+                    // wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
+                    if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(e.key) !== -1) {
+                        STATE.calc.justEvaluated = false;
+                    } else if (e.key !== '=' && e.key.length === 1) {
+                        _beginFreshCalcAfterEquals();
+                    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                        STATE.calc.justEvaluated = false;
+                    }
+                }
+                if (e.defaultPrevented) return;
+                var acOpen = !!(calcExprAC && calcExprAC.classList.contains('open'));
+                if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !acOpen) {
+                    if (_calcHistoryStep(e.key === 'ArrowUp' ? 1 : -1)) { e.preventDefault(); return; }
+                }
+                if (e.key === 'Enter' && e.shiftKey) return; // [EN] Shift+Enter — nowa linia w wyrażeniu
+                if (acOpen && (e.key === 'Enter' || e.key === 'Tab')) {
+                    if (ac) ac.onKeydown(e);
+                    return; // [EN] AC wybiera sugestię
+                }
+                if (e.key === 'Enter') { e.preventDefault(); handleCalcAction('='); return; } // [EN] Enter = oblicz
+                if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
+                if (e.key === 'Escape') { handleCalcAction('AC'); }
+                if (ac) ac.onKeydown(e);
+            });
+
+            // 8. Zdarzenia pomocnicze: ruch kursora, focusin, tap/lupka na kontenerze rysunku
+            // [EN] A1: ruch kursora (strzałki systemowe, stuknięcie, ⌫) i fokus przełączają rysunek ↔ tekst
+            document.addEventListener('selectionchange', function() { if (document.activeElement === calcExpr && !(_calcDrag && _calcDrag.active)) _syncCalcDrawn(); });
+            // [EN] Wzory: gdy kursor spoczynkowy (.is-resting) świeci po zamknięciu klawiatury OS, a fokus wejdzie w inny input/modal — schowaj kreskę
+            document.addEventListener('focusin', function(e) {
+                if (_fkPage === 'wzory' && e.target !== calcExpr && calcFormula && calcFormula.classList.contains('is-resting')) _syncCalcDrawn();
+            });
+            if (calcExpr.parentElement) {
+                var _exprWrap = calcExpr.parentElement;
                 // [EN] A1: stuknięcie w rysunek poza samym polem (obszar zapisu jest wyższy niż pole) — fokus synchronicznie
                 //      w geście (iOS: klawiatura nie może się schować); inputmode bez zmian (pad zostaje padem)
-                if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('click', function(e) {
+                _exprWrap.addEventListener('click', function(e) {
                     if (Date.now() < _calcSuppressClickUntil) return;
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                     if (!_calcDrawnMode()) { _fkFocusText(); return; } // [EN] zwykły tekst / puste pole poza linią textarea — otwiera klawiaturę OS / Wklej
@@ -1813,7 +2011,8 @@
                             _calcExitPos = -1;
                             calcExpr.focus();
                             try { calcExpr.setSelectionRange(tok.s, tok.e); } catch (err) {}
-                            _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
+                            _kbSyncSel();
+                            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
                             return;
                         }
                     }
@@ -1825,141 +2024,67 @@
                     if (_fkPage !== 'wzory' && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
                     calcExpr.focus();
                     try { if (pick) calcExpr.setSelectionRange(pick.s, pick.e); else calcExpr.setSelectionRange(n, n); } catch (err) {}
-                    _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
+                    _kbSyncSel();
+                    if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
                 });
                 // [EN] v1.07.16/20: przytrzymanie (~0,28 s) i przesuwanie kursora 1:1 z lupką nad palcem (styl Photomath)
-                if (calcExpr.parentElement) {
-                    var _exprWrap = calcExpr.parentElement;
-                    _exprWrap.addEventListener('contextmenu', function(e) {
-                        // [EN] Android Chrome: przytrzymanie ~500 ms odpalało contextmenu + pointercancel i zamykało lupkę w locie
-                        if (_calcDrawnEdit() || (_calcDrag && _calcDrag.active)) e.preventDefault();
-                    });
-                    _exprWrap.addEventListener('touchmove', function(e) {
-                        if (_calcDrag && _calcDrag.active && e.cancelable) e.preventDefault();
-                    }, { passive: false });
-                    _exprWrap.addEventListener('pointerdown', function(e) {
-                        _calcLastTap.ptr = e.pointerType || 'mouse';
-                        if (e.button > 0 || e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
-                        if (!_calcDrawnMode()) {
-                            if (calcExpr.getAttribute('inputmode') === 'none') {
-                                if (document.activeElement === calcExpr) { _kbSyncSel(); try { calcExpr.blur(); } catch (err) {} }
-                                calcExpr.setAttribute('inputmode', 'text');
-                            }
-                            return;
+                _exprWrap.addEventListener('contextmenu', function(e) {
+                    // [EN] Android Chrome: przytrzymanie ~500 ms odpalało contextmenu + pointercancel i zamykało lupkę w locie
+                    if (_calcDrawnEdit() || (_calcDrag && _calcDrag.active)) e.preventDefault();
+                });
+                _exprWrap.addEventListener('touchmove', function(e) {
+                    if (_calcDrag && _calcDrag.active && e.cancelable) e.preventDefault();
+                }, { passive: false });
+                _exprWrap.addEventListener('pointerdown', function(e) {
+                    _calcLastTap.ptr = e.pointerType || 'mouse';
+                    if (e.button > 0 || e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
+                    if (!_calcDrawnMode()) {
+                        if (calcExpr.getAttribute('inputmode') === 'none') {
+                            if (document.activeElement === calcExpr) { _kbSyncSel(); try { calcExpr.blur(); } catch (err) {} }
+                            calcExpr.setAttribute('inputmode', 'text');
                         }
-                        if (!_calcDrawnEdit()) return;
-                        _calcDragEnd(false);
-                        var d = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, scroll0: calcFormula ? calcFormula.scrollLeft : 0, active: false, panned: false, snap: null, edgeRaf: 0, timer: 0 };
-                        d.timer = setTimeout(function() {
-                            if (_calcDrag !== d) return;
-                            _calcDragStart(d, _exprWrap);
-                        }, 280);
-                        _calcDrag = d;
-                    });
-                    window.addEventListener('pointermove', function(e) {
+                        return;
+                    }
+                    if (!_calcDrawnEdit()) return;
+                    _calcDragEnd(false);
+                    var d = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, scroll0: calcFormula ? calcFormula.scrollLeft : 0, active: false, panned: false, snap: null, edgeRaf: 0, timer: 0 };
+                    d.timer = setTimeout(function() {
+                        if (_calcDrag !== d) return;
+                        _calcDragStart(d, _exprWrap);
+                    }, 280);
+                    _calcDrag = d;
+                });
+                window.addEventListener('pointermove', function(e) {
+                    var d = _calcDrag;
+                    if (!d || e.pointerId !== d.id) return;
+                    d.x = e.clientX; d.y = e.clientY;
+                    if (!d.active) {
+                        var dx = d.x - d.x0, dy = d.y - d.y0;
+                        // [EN] 16 px tolerancji drgnięcia kciuka na Androidzie podczas 280 ms przytrzymania
+                        if (d.panned || (dx * dx + dy * dy) > 256) {
+                            if (d.timer) { clearTimeout(d.timer); d.timer = 0; }
+                            if (calcFormula && calcFormula.scrollWidth > calcFormula.clientWidth + 2) {
+                                d.panned = true;
+                                calcFormula.scrollLeft = d.scroll0 - dx;
+                            } else {
+                                _calcDragEnd(false);
+                            }
+                        }
+                        return;
+                    }
+                    _calcDragMove(d);
+                });
+                ['pointerup', 'pointercancel'].forEach(function(ev) {
+                    window.addEventListener(ev, function(e) {
                         var d = _calcDrag;
-                        if (!d || e.pointerId !== d.id) return;
-                        d.x = e.clientX; d.y = e.clientY;
-                        if (!d.active) {
-                            var dx = d.x - d.x0, dy = d.y - d.y0;
-                            // [EN] 16 px tolerancji drgnięcia kciuka na Androidzie podczas 280 ms przytrzymania
-                            if (d.panned || (dx * dx + dy * dy) > 256) {
-                                if (d.timer) { clearTimeout(d.timer); d.timer = 0; }
-                                if (calcFormula && calcFormula.scrollWidth > calcFormula.clientWidth + 2) {
-                                    d.panned = true;
-                                    calcFormula.scrollLeft = d.scroll0 - dx;
-                                } else {
-                                    _calcDragEnd(false);
-                                }
-                            }
-                            return;
-                        }
-                        _calcDragMove(d);
+                        if (!d || (e.pointerId != null && e.pointerId !== d.id)) return;
+                        _calcDragEnd(true);
                     });
-                    ['pointerup', 'pointercancel'].forEach(function(ev) {
-                        window.addEventListener(ev, function(e) {
-                            var d = _calcDrag;
-                            if (!d || (e.pointerId != null && e.pointerId !== d.id)) return;
-                            _calcDragEnd(true);
-                        });
-                    });
-                }
+                });
                 // [EN] stuknięcie w rysunek nie zabiera fokusu polu (klawiatura nie mruga, Android nie chowa kreski)
-                if (calcExpr.parentElement) calcExpr.parentElement.addEventListener('mousedown', function(e) {
+                _exprWrap.addEventListener('mousedown', function(e) {
                     if (e.target === calcExpr || e.target.closest('.calc-ac-dropdown, button, a')) return;
                     if (_calcDrawnTap()) e.preventDefault();
-                });
-                calcExpr.addEventListener('blur', function() { _kbSyncSel(); _calcTapText = false; _calcExitPos = -1; _calcDragEnd(false); _syncCalcDrawn(); });
-                // [EN] Wzory: gdy kursor spoczynkowy (.is-resting) świeci po zamknięciu klawiatury OS, a fokus wejdzie w inny input/modal — schowaj kreskę
-                document.addEventListener('focusin', function(e) {
-                    if (_fkPage === 'wzory' && e.target !== calcExpr && calcFormula && calcFormula.classList.contains('is-resting')) _syncCalcDrawn();
-                });
-                // [EN] strzałki + Tab w rysunku (komputer, iPad) — model 2D i skoki między okienkami □
-                var _STACKED_SCOPES = { numer: 1, denom: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1 };
-                calcExpr.addEventListener('keydown', function(e) {
-                    if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
-                    var FK = window.MATM0_FKEYS, nv = calcExpr.value;
-                    var s0 = calcExpr.selectionStart, e0 = calcExpr.selectionEnd;
-                    if (e.key === 'Tab' && FK && typeof FK.nextSlot === 'function' && !(calcExprAC && calcExprAC.classList.contains('open'))) {
-                        var sl = FK.nextSlot(nv, s0, e0, e.shiftKey ? -1 : 1);
-                        if (sl) {
-                            e.preventDefault();
-                            _calcExitPos = -1;
-                            try { calcExpr.setSelectionRange(sl.selStart, sl.selEnd); } catch (err) {}
-                            _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
-                        }
-                        return;
-                    }
-                    if (e.shiftKey) return;
-                    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(calcExprAC && calcExprAC.classList.contains('open'))) {
-                        if (!_calcDrawnEdit() || !_calcFormulaCover()) return;
-                        var modelV = _calcModelFor(nv);
-                        if (!modelV || !window.MATM0_FMODEL) return;
-                        var vDir = e.key === 'ArrowDown' ? 1 : -1;
-                        if (typeof window.MATM0_FMODEL.stepVertical === 'function') {
-                            var mv = window.MATM0_FMODEL.stepVertical(modelV, s0, e0, _calcExitPos === s0 && s0 === e0, vDir);
-                            if (mv) {
-                                e.preventDefault();
-                                _calcExitPos = mv.exit ? mv.selStart : -1;
-                                try { calcExpr.setSelectionRange(mv.selStart, mv.selEnd); } catch (err) {}
-                                _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
-                                return;
-                            }
-                        }
-                        // [EN] Wewnątrz piętra ułamka / granic / wierszy klamry na krawędzi: nie nadpisuj wzoru historią
-                        var curSc = window.MATM0_FMODEL.activeScope(modelV, s0, e0, _calcExitPos === s0 && s0 === e0);
-                        if (!curSc && s0 !== e0 && modelV.stops) {
-                            var slSt = modelV.stops.find(function(st) { return st.slot && st.pos === s0 && st.end === e0; });
-                            curSc = slSt ? modelV.scopes[slSt.scopeId] : null;
-                        }
-                        while (curSc && curSc.kind !== 'root') {
-                            if (_STACKED_SCOPES[curSc.kind]) { e.preventDefault(); return; }
-                            curSc = curSc.parentId >= 0 ? modelV.scopes[curSc.parentId] : null;
-                        }
-                        return;
-                    }
-                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-                    if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return; }
-                    if (!_calcDrawnEdit() || !_calcFormulaCover()) return;
-                    var dir = e.key === 'ArrowRight' ? 1 : -1;
-                    var model = _calcModelFor(nv);
-                    var isSlotSel = s0 !== e0 && ((FK && e0 === s0 + 1 && nv.charAt(s0) === FK.SLOT)
-                        || (model && model.stops.some(function(st) { return st.slot && st.pos === s0 && st.end === e0; })));
-                    if (s0 !== e0 && !isSlotSel) return;
-                    if (model) {
-                        e.preventDefault();
-                        var ms = _calcClampLimLeft(nv, s0, e0, dir, window.MATM0_FMODEL.step(model, s0, e0, _calcExitPos === s0 && s0 === e0, dir));
-                        _calcExitPos = ms.exit ? ms.selStart : -1;
-                        try { calcExpr.setSelectionRange(ms.selStart, ms.selEnd); } catch (err) {}
-                        _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn();
-                        return;
-                    }
-                    if (s0 !== e0 || (FK && nv.indexOf(FK.SLOT) >= 0)) return;
-                    e.preventDefault();
-                    var st = _calcDrawnStep(nv, s0, dir);
-                    _calcExitPos = st.exit ? st.pos : -1;
-                    try { calcExpr.setSelectionRange(st.pos, st.pos); } catch (err) {}
-                    _kbSyncSel(); _syncCalcDrawn();
                 });
             }
         }
@@ -2022,9 +2147,10 @@
             return FK.activeSlotIndex(raw, sel.start, sel.end);
         }
         function _fkRefreshFormulaSlot() {
-            if (!calcExpr || !window.MATM0_FKEYS) return;
-            if (calcExpr.value.indexOf(window.MATM0_FKEYS.SLOT) < 0) return;
+            if (!calcExpr || !window.MATM0_FKEYS) return false;
+            if (calcExpr.value.indexOf(window.MATM0_FKEYS.SLOT) < 0) return false;
             updateCalcFormula(calcExpr.value);
+            return true;
         }
         function _fkStopRepeat() {
             if (_fkRepeatTimer) { clearTimeout(_fkRepeatTimer); _fkRepeatTimer = 0; }
@@ -4486,18 +4612,11 @@
                     fitCalcLayout();
                 });
             };
-            var onExprFocusChange = function() {
-                fitCalcDisplay();
-            };
             window.addEventListener('resize', onResize);
             window.addEventListener('orientationchange', onResize);
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize', onResize);
             }
-            calcExpr.addEventListener('focus', onExprFocusChange);
-            calcExpr.addEventListener('blur', function() {
-                setTimeout(onExprFocusChange, 120);
-            });
             if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize).catch(function(){});
             var calcDisplay = calcExpr.closest('.calc-display');
             var calcPanel = document.getElementById('panel-calculator');
@@ -10685,10 +10804,6 @@
         document.querySelectorAll('.calc-layout-toggle').forEach(function(b) {
             b.addEventListener('click', function() { setCalcLayout(_calcSentence() ? 'keypad' : 'sentence'); });
         });
-        if (calcExpr) {
-            calcExpr.addEventListener('focus', function() { setTimeout(_syncCalcKeyBar, 0); });
-            calcExpr.addEventListener('blur', function() { setTimeout(_syncCalcKeyBar, 0); });
-        }
         // klawiatura wjeżdża PO focusie — dopiero resize/scroll visualViewport mówi, że jest otwarta lub przesunięta
         if (window.visualViewport) {
             window.visualViewport.addEventListener('resize', function() { if (_calcSentence()) _syncCalcKeyBar(); });
@@ -19686,13 +19801,19 @@
                         e.preventDefault();
                         var val = inputEl.value;
                         var query = stdAcQueryFromInput(val);
+                        var nextVal;
                         if (query && val.slice(-query.length).toLowerCase() === query) {
-                            inputEl.value = val.slice(0, val.length - query.length) + item.syntax;
+                            nextVal = val.slice(0, val.length - query.length) + item.syntax;
                         } else {
-                            inputEl.value = val + (val && !/\s$/.test(val) ? ' ' : '') + item.syntax;
+                            nextVal = val + (val && !/\s$/.test(val) ? ' ' : '') + item.syntax;
                         }
-                        inputEl.focus();
-                        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+                        if (inputEl === calcExpr) {
+                            setCalcExpression(nextVal, { focus: true });
+                        } else {
+                            inputEl.value = nextVal;
+                            inputEl.focus();
+                            inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
                         closeAC();
                     });
                     dropdownEl.appendChild(row);
@@ -19713,26 +19834,28 @@
                 if (idx >= 0 && idx < rows.length) { rows[idx].classList.add('active'); rows[idx].scrollIntoView({ block: 'nearest' }); }
                 activeIdx = idx;
             }
-            inputEl.addEventListener('input', function () {
-                if (!_calcAssistWide()) { closeAC(); return; } // T4-16 — AC tylko na szerokim ekranie
-                if (!(STATE.settings && STATE.settings.standardAutocomplete)) { closeAC(); return; }
-                var query = stdAcQueryFromInput(inputEl.value);
-                if (!query || query.length < 1) { closeAC(); return; }
-                var matches = acFilterStdSuggestions(query);
-                if (!matches.length) { closeAC(); return; }
-                openAC(matches);
-            });
-            inputEl.addEventListener('keydown', function (e) {
-                if (!dropdownEl.classList.contains('open')) return;
-                var rows = dropdownEl.querySelectorAll('.autocomplete-item');
-                if (e.key === 'ArrowDown') { e.preventDefault(); setActiveItem(Math.min(activeIdx + 1, rows.length - 1)); }
-                else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveItem(Math.max(activeIdx - 1, 0)); }
-                else if (e.key === 'Enter' || e.key === 'Tab') {
-                    if (activeIdx >= 0 && rows[activeIdx]) { e.preventDefault(); rows[activeIdx].dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); }
-                    else closeAC();
-                } else if (e.key === 'Escape') closeAC();
-            });
-            inputEl.addEventListener('blur', function () { setTimeout(closeAC, 150); });
+            return {
+                onInput: function () {
+                    if (!_calcAssistWide()) { closeAC(); return; } // T4-16 — AC tylko na szerokim ekranie
+                    if (!(STATE.settings && STATE.settings.standardAutocomplete)) { closeAC(); return; }
+                    var query = stdAcQueryFromInput(inputEl.value);
+                    if (!query || query.length < 1) { closeAC(); return; }
+                    var matches = acFilterStdSuggestions(query);
+                    if (!matches.length) { closeAC(); return; }
+                    openAC(matches);
+                },
+                onKeydown: function (e) {
+                    if (!dropdownEl.classList.contains('open')) return;
+                    var rows = dropdownEl.querySelectorAll('.autocomplete-item');
+                    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveItem(Math.min(activeIdx + 1, rows.length - 1)); }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveItem(Math.max(activeIdx - 1, 0)); }
+                    else if (e.key === 'Enter' || e.key === 'Tab') {
+                        if (activeIdx >= 0 && rows[activeIdx]) { e.preventDefault(); rows[activeIdx].dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); }
+                        else closeAC();
+                    } else if (e.key === 'Escape') closeAC();
+                },
+                onBlur: function () { setTimeout(closeAC, 150); }
+            };
         }
 
         function acQueryFromInput(val) {
@@ -20492,55 +20615,8 @@
                 _syncCalcKeysToggles();
                 bindCalcExampleChips(); // [EN] chips on calc panel — sync in phase 1 (not deferred with help DOM)
                 applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
-                calcExpr.addEventListener('pointerdown', function() {
-                    // Tap w tekst oznacza świadomą edycję wyniku po '=', nie nowy kalkulatorowy wpis.
-                    _clearCalcEvalState();
-                });
-                // Treść pola zmieniona po „=” (klawiatura telefonu, chip, przykład) → to już nowe działanie,
-                // więc kolejne „=” ma zapisać się do historii (wcześniej flaga zostawała i „=” nic nie robiło).
-                calcExpr.addEventListener('input', function() {
-                    if (STATE.calc.justEvaluated && calcExpr.value !== STATE.calc._evalText) {
-                        _clearCalcEvalState();
-                    }
-                    _calcUndoSync({ native: true });
-                    liveEval();
-                });
-                calcExpr.addEventListener('keydown', function(e) {
-                    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
-                        var kl = (e.key || '').toLowerCase();
-                        if (kl === 'z' && !e.shiftKey) { e.preventDefault(); _calcApplyUndo(false); return; }
-                        if ((kl === 'z' && e.shiftKey) || (kl === 'y' && !e.shiftKey)) { e.preventDefault(); _calcApplyUndo(true); return; }
-                    }
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                        e.preventDefault();
-                        copyCurrentCalcResult();
-                        return;
-                    }
-                    if (STATE.calc.justEvaluated && !e.metaKey && !e.ctrlKey && !e.altKey) {
-                        // Fizyczna klawiatura ma te same zasady co pad: cyfra/tekst zaczyna nową
-                        // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole powyżej
-                        // wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
-                        if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(e.key) !== -1) {
-                            STATE.calc.justEvaluated = false;
-                        } else if (e.key !== '=' && e.key.length === 1) {
-                            _beginFreshCalcAfterEquals();
-                        } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                            STATE.calc.justEvaluated = false;
-                        }
-                    }
-                    if (e.defaultPrevented) return;
-                    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
-                        !(calcExprAC && calcExprAC.classList.contains('open'))) {
-                        if (_calcHistoryStep(e.key === 'ArrowUp' ? 1 : -1)) { e.preventDefault(); return; }
-                    }
-                    if (e.key === 'Enter' && e.shiftKey) return; // [EN] Shift+Enter — nowa linia w wyrażeniu
-                    if (calcExprAC && calcExprAC.classList.contains('open') && (e.key === 'Enter' || e.key === 'Tab')) return; // [EN] AC wybiera sugestię
-                    if (e.key === 'Enter') { e.preventDefault(); handleCalcAction('='); return; } // [EN] Enter = oblicz
-                    if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
-                    if (e.key === 'Escape') { handleCalcAction('AC'); }
-                });
                 setupPlaceholderMarquee();
-                initCalcAutocomplete(calcExpr, calcExprAC);
+                bindCalcInputController();
                 restoreSession();
                 localizeModKeys(document);
                 function _onCalcAssistViewport() { // [EN] przełącz mobile bubble ↔ desktop chips przy resize
@@ -20654,6 +20730,7 @@
                 getParserCapabilities: getParserCapabilities,
                 getHelpCoverageReport: getHelpCoverageReport,
                 evalCalcExpression: evalCalcExpression,
+                setCalcExpression: setCalcExpression,
             calcEqualsExprText: _calcEqualsExprText, // tekst wracajacy do pola po = (test readback)
                 evalNotepadLines: evalNotepadLines,
                 npBuildWorkerCtx: _npBuildWorkerCtx,

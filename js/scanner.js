@@ -1486,8 +1486,12 @@
         }
     }
 
-    /** @param {string} expr @returns {HTMLTextAreaElement|null} */
-    function insertExpr(expr) {
+    /** @param {string} expr @param {object} [opts] @returns {HTMLTextAreaElement|null} */
+    function insertExpr(expr, opts) {
+        const api = win.__matm0;
+        if (api && typeof api.setCalcExpression === 'function') {
+            return api.setCalcExpression(expr, opts);
+        }
         const field = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('calcExpr'));
         if (field) { field.value = expr; field.dispatchEvent(new Event('input', { bubbles: true })); }
         return field;
