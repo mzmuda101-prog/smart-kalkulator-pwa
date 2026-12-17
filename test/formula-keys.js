@@ -42,8 +42,8 @@ for (const [id, count] of Object.entries(EXPECTED_COUNTS)) {
     const keys = K.PAGES && K.PAGES[id];
     ok('PAGES.' + id + ': ' + count + ' klawiszy', Array.isArray(keys) && keys.length === count, keys && keys.length);
     if (id === 'trig') {
-        // Karta trig ma scroll: true (7×4) i wszystkie funkcje auto-wracają na basic (gdzie jest „=”)
-        ok('PAGES.trig: bez stałego „=” (auto-powrót na basic)', Array.isArray(keys) && !keys.some((k) => k && k.act === '='), keys);
+        // Karta trig ma scroll: true (7×4) i nie ma stałego „=” (audyt #93: bez auto-powrotu na basic)
+        ok('PAGES.trig: bez stałego „=”', Array.isArray(keys) && !keys.some((k) => k && k.act === '='), keys);
     } else {
         // Audyt #26: stały przycisk „=” na zakładkach basic/fn/calc (na fn/calc prawy dolny róg)
         const eqKey = id === 'basic' ? (keys && keys.find((k) => k && k.label === '=' && k.act === '=')) : (keys && keys[keys.length - 1]);
@@ -805,17 +805,19 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
     ok('shouldAutoReturn istnieje w API', typeof K.shouldAutoReturn === 'function');
     if (typeof K.shouldAutoReturn === 'function') {
         const altOf = (k, label) => k && k.alts && k.alts.find((a) => a.label === label);
-        // Auto-powrót na basic z kart 2-4
-        ok('shouldAutoReturn trig/sin → true', K.shouldAutoReturn('trig', byTrigTop('sin')) === true);
-        ok('shouldAutoReturn trig/sin→sin² → true', K.shouldAutoReturn('trig', altOf(byTrigTop('sin'), 'sin²')) === true);
+        // Auto-powrót na basic z kart fn i calc (karta trig bez auto-powrotu — audyt #93)
         ok('shouldAutoReturn fn/log_□ → true', K.shouldAutoReturn('fn', byFn('log_□')) === true);
         ok('shouldAutoReturn fn/e → true', K.shouldAutoReturn('fn', byFn('e')) === true);
         ok('shouldAutoReturn fn/sgn → true', K.shouldAutoReturn('fn', byFn('sgn')) === true);
         ok('shouldAutoReturn calc/d/dx □ → true', K.shouldAutoReturn('calc', byCalc('d/dx □')) === true);
-        ok('shouldAutoReturn trig/□°□′ → true', K.shouldAutoReturn('trig', byTrigTop('□°□′')) === true);
-        ok('shouldAutoReturn trig/□°□′□″ → true', K.shouldAutoReturn('trig', byTrigTop('□°□′□″')) === true);
-        ok('shouldAutoReturn trig/rad→° → rad → true', K.shouldAutoReturn('trig', altOf(byTrigTop('rad'), '° → rad')) === true);
-        ok('shouldAutoReturn trig/rad→rad → ° → true', K.shouldAutoReturn('trig', altOf(byTrigTop('rad'), 'rad → °')) === true);
+        ok('shouldAutoReturn trig/sin → false (audyt #93)', K.shouldAutoReturn('trig', byTrigTop('sin')) === false);
+        ok('shouldAutoReturn trig/sin→sin² → false (audyt #93)', K.shouldAutoReturn('trig', altOf(byTrigTop('sin'), 'sin²')) === false);
+        ok('shouldAutoReturn trig/tg → false (audyt #93)', K.shouldAutoReturn('trig', byTrigTop('tg')) === false);
+        ok('shouldAutoReturn trig/ctg → false (audyt #93)', K.shouldAutoReturn('trig', byTrigTop('ctg')) === false);
+        ok('shouldAutoReturn trig/□°□′ → false (audyt #93)', K.shouldAutoReturn('trig', byTrigTop('□°□′')) === false);
+        ok('shouldAutoReturn trig/□°□′□″ → false (audyt #93)', K.shouldAutoReturn('trig', byTrigTop('□°□′□″')) === false);
+        ok('shouldAutoReturn trig/rad→° → rad → false (audyt #93)', K.shouldAutoReturn('trig', altOf(byTrigTop('rad'), '° → rad')) === false);
+        ok('shouldAutoReturn trig/rad→rad → ° → false (audyt #93)', K.shouldAutoReturn('trig', altOf(byTrigTop('rad'), 'rad → °')) === false);
         // Dopiski stay: true oraz „=” zostają na karcie
         ok('shouldAutoReturn trig/° → false', K.shouldAutoReturn('trig', byTrigTop('°')) === false);
         ok('shouldAutoReturn trig/rad → false', K.shouldAutoReturn('trig', byTrigTop('rad')) === false);
@@ -835,6 +837,15 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         ok('shouldAutoReturn basic/√□ → false', K.shouldAutoReturn('basic', byBasic('√□')) === false);
         ok('shouldAutoReturn basic/7 → false', K.shouldAutoReturn('basic', byBasic('7')) === false);
         ok('shouldAutoReturn null → false', K.shouldAutoReturn('fn', null) === false);
+
+        // Audyt #93: po wstawieniu „°” w sin(30) kursor zostaje w nawiasie (dla kątów typu sin(30° + 15°))
+        const degKey = byTrigTop('°');
+        const rDeg1 = K.insertTemplate('sin(30)', 6, 6, degKey);
+        ok('° w sin(30) zostawia kursor w nawiasie: sin(30°|)',
+            rDeg1.value === 'sin(30°)' && rDeg1.selStart === 7 && rDeg1.selEnd === 7, rDeg1);
+        const rDeg2 = K.insertTemplate('sin(30° + 15)', 12, 12, degKey);
+        ok('° w sin(30° + 15) daje sin(30° + 15°|) przed )',
+            rDeg2.value === 'sin(30° + 15°)' && rDeg2.selStart === 13 && rDeg2.selEnd === 13, rDeg2);
     }
 
     // ABC_VARS: 28 pojedynczych znaków (a-z, φ, θ)

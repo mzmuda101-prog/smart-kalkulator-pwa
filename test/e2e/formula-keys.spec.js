@@ -615,14 +615,19 @@ test('↵ nowy wiersz: klamra układu, wpis w drugim wierszu, ⌫ cofa pusty wie
 });
 
 // ===== K1 + K2: auto-powrót, przewijana karta trig, paleta abc, ⌫ w mianowniku, sgn i pochodna n-tego rzędu =====
-test('auto-powrót na basic po sin, log_□ i d/dx □, ale nie po °, rad, dx i ∞', async ({ page }) => {
+test('auto-powrót na basic po log_□ i d/dx □, ale nie na trig (sin, °, rad) ani po dx i ∞', async ({ page }) => {
   await open(page);
   await toggle(page).click();
   const sel = (id) => expect(tab(page, id)).toHaveAttribute('aria-selected', 'true');
 
   await tab(page, 'trig').click();
   await key(page, 'sin').click();
-  await sel('basic');
+  await sel('trig');
+  await key(page, '°').click();
+  await sel('trig');
+  await key(page, 'rad').click();
+  await sel('trig');
+
   await tab(page, 'fn').click();
   await key(page, 'log□').click(); // etykieta log_□ jest rysowana z indeksem
   await sel('basic');
@@ -630,16 +635,42 @@ test('auto-powrót na basic po sin, log_□ i d/dx □, ale nie po °, rad, dx i
   await key(page, 'd/dx □').click();
   await sel('basic');
 
-  await tab(page, 'trig').click();
-  await key(page, '°').click();
-  await sel('trig');
-  await key(page, 'rad').click();
-  await sel('trig');
   await tab(page, 'calc').click();
   await key(page, 'dx').click();
   await sel('calc');
   await key(page, '∞').click();
   await sel('calc');
+});
+
+test('audyt #93: sin(30° + 15°) bez auto-powrotu z karty trig i kursor po ° zostaje w nawiasie', async ({ page }) => {
+  await open(page);
+  await toggle(page).click();
+  await tab(page, 'trig').click();
+  await key(page, 'sin').click();
+  await expect(tab(page, 'trig')).toHaveAttribute('aria-selected', 'true');
+
+  // Wpisz 30 i kliknij ° na karcie trig — kursor zostaje w nawiasie przed „)”
+  await page.locator('#calcExpr').press('3');
+  await page.locator('#calcExpr').press('0');
+  await key(page, '°').click();
+  await expect(tab(page, 'trig')).toHaveAttribute('aria-selected', 'true');
+  const afterDeg = await page.evaluate(() => {
+    const el = document.getElementById('calcExpr');
+    return { value: el.value, start: el.selectionStart, end: el.selectionEnd };
+  });
+  expect(afterDeg.value).toBe('sin(30°)');
+  expect(afterDeg.start).toBe('sin(30°'.length);
+  expect(afterDeg.end).toBe('sin(30°'.length);
+
+  // Kontynuuj wpis wewnątrz nawiasu: „ + 15” i ponownie „°”
+  await page.locator('#calcExpr').press('Space');
+  await page.locator('#calcExpr').press('+');
+  await page.locator('#calcExpr').press('Space');
+  await page.locator('#calcExpr').press('1');
+  await page.locator('#calcExpr').press('5');
+  await key(page, '°').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('sin(30° + 15°)');
+  await expect(page.locator('#calcResult')).toContainText(/√2\/2|0[.,]7071/);
 });
 
 test('karta trig 390x844: przewijanie w bok odsłania sec/cosec i arsinh..arcsch, bez przewijania strony i bez wstawienia klawisza', async ({ page }) => {
