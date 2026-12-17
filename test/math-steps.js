@@ -922,5 +922,30 @@ ok('szyk: wyznacz równanie prostej przez (1;2) i (3;6)', text('wyznacz równani
     };
     for (const [q, t] of Object.entries(want)) ok('C3-1: ' + q, text(q) === t, text(q));
 }
+// Etap C3 cz. 2: ekstrema w punktach niewymiernych + monotoniczność i ekstrema funkcji wymiernych
+{
+    const want = {
+        // ekstrema w punktach niewymiernych
+        'ekstrema x^3 - 6x': 'maksimum f(−√2) = 4√2 ≈ 5,65685; minimum f(√2) = −4√2 ≈ −5,65685',
+        'monotoniczność x^3 - 6x': 'rośnie w (−∞, −√2⟩ i ⟨√2, +∞); maleje w ⟨−√2, √2⟩',
+        'ekstrema x^4 - 4x^2': 'minimum f(−√2) = −4; maksimum f(0) = 0; minimum f(√2) = −4',
+        'ekstrema x^3 - 3x^2 - 3x + 1': 'maksimum f(1 − √2) = −4 + 4√2 ≈ 1,65685; minimum f(1 + √2) = −4 − 4√2 ≈ −9,65685',
+        // monotoniczność i ekstrema funkcji wymiernych (przedziały ZAWSZE rozdzielone punktami spoza dziedziny!)
+        'monotoniczność (x^2+1)/x': 'rośnie w (−∞, −1⟩ i ⟨1, +∞); maleje w ⟨−1, 0) i (0, 1⟩',
+        'ekstrema (x^2+1)/x': 'maksimum f(−1) = −2; minimum f(1) = 2',
+        'monotoniczność x/(x^2+1)': 'rośnie w ⟨−1, 1⟩; maleje w (−∞, −1⟩ i ⟨1, +∞)',
+        'ekstrema x/(x^2+1)': 'minimum f(−1) = −1/2; maksimum f(1) = 1/2',
+        'monotoniczność (x^2-1)/(x-2)': 'rośnie w (−∞, 2 − √3⟩ i ⟨2 + √3, +∞); maleje w ⟨2 − √3, 2) i (2, 2 + √3⟩',
+        'ekstrema (x^2-1)/(x-2)': 'maksimum f(2 − √3) = 4 − 2√3 ≈ 0,535898; minimum f(2 + √3) = 4 + 2√3 ≈ 7,4641',
+        'monotoniczność (x^2-4)/(x-1)': 'rośnie w (−∞, 1) i (1, +∞)',
+        'ekstrema (x^2-4)/(x-1)': 'brak ekstremów',
+        'monotoniczność 1/x': 'maleje w (−∞, 0) i (0, +∞)',
+        'ekstrema 1/x': 'brak ekstremów',
+        'monotoniczność 1/x^2': 'rośnie w (−∞, 0); maleje w (0, +∞)',
+        'ekstrema 1/x^2': 'brak ekstremów', // zmiana znaku pochodnej przez biegun x = 0 NIE jest ekstremum!
+        'monotoniczność (x^2-1)/(x-1)': 'rośnie w (−∞, 1) i (1, +∞)', // dziura x = 1 rozdziela przedziały
+    };
+    for (const [q, t] of Object.entries(want)) ok('C3-2: ' + q, text(q) === t, text(q));
+}
 console.log(`math-steps: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

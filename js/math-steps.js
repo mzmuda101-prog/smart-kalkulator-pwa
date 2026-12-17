@@ -1729,37 +1729,117 @@
         return done('Asymptoty', text, null, steps);
     }
 
-    // ── Monotoniczność i ekstrema wielomianu (etap B): znak pochodnej ──
+    // ── Monotoniczność i ekstrema wielomianu i funkcji wymiernej (etap B + C3): dziedzina, pochodna, ℚ(√d) ──
+    function qsEvalPoly(cs, xQs) {
+        var acc = qsFromRat(ZERO);
+        for (var i = cs.length - 1; i >= 0; i--) {
+            var prod = qsMul(acc, xQs);
+            if (!prod) return null;
+            acc = qsAdd(prod, qsFromRat(cs[i]));
+            if (!acc) return null;
+        }
+        return acc;
+    }
     function solveFMono(src, ext) {
         var ast = parseTokens(tokenize(stripF(src), {})), ctx = { dec: hasDecimal(ast) }, v = firstVar(ast);
-        var t = collect(termsOf(ast));
-        if (!v || varsOf(t).length !== 1 || t.some(function (q) { return Object.keys(q.e).some(function (k) { return q.e[k] < 0; }); })) throw new NotSupported(); // shortcut: tylko wielomiany
-        var c = coefs(t, v);
-        if (c.length < 2) throw new NotSupported();
-        var d = c.slice(1).map(function (x, i) { return mul(x, R(BigInt(i + 1))); });
+        if (!v) throw new NotSupported();
+        var q = ratOf(ast, v), N = pTrim(q.N.slice()), D = pTrim(q.D.slice());
+        var isRat = D.length > 1;
+        if (!isRat) {
+            N = N.map(function (c0) { return div(c0, D[0]); });
+            D = [ONE];
+            if (N.length < 2) throw new NotSupported();
+        }
+        var pDer = function (cs) { return cs.length <= 1 ? [ZERO] : pTrim(cs.slice(1).map(function (x, i) { return mul(x, R(BigInt(i + 1))); })); };
         var fp = 'f′(' + v + ')';
-        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + polyText(c, v, ctx) }];
-        steps.push({ label: 'Liczę pochodną', math: fp + ' = ' + polyText(d, v, ctx), formula: { id: 'pochodna-potegi' } });
-        var zs = d.length > 1 ? zerosOf(parseTokens(tokenize(polyText(d, v, ctx).replace(/−/g, '-'), {}))) : [];
-        zs = zs.sort(function (a, b) { return a.value - b.value; }).filter(function (p, i, all) { return !i || Math.abs(p.value - all[i - 1].value) > 1e-12; });
-        if (d.length > 1) steps.push({ label: 'Szukam miejsc zerowych pochodnej', math: fp + ' = 0\n' + (zs.length ? zs.map(function (z) { return v + ' = ' + z.text; }).join(', ') : 'brak miejsc zerowych'), formula: { id: 'monotonicznosc-pochodna' } });
-        var dv = function (x) { return d.reduce(function (s, a, i) { return s + toNum(a) * Math.pow(x, i); }, 0); };
-        var k = zs.length, mids = k ? [zs[0].value - 1].concat(zs.slice(1).map(function (p, i) { return (zs[i].value + p.value) / 2; }), [zs[k - 1].value + 1]) : [0];
-        var sg = mids.map(function (x) { return dv(x) > 0 ? 1 : -1; });
-        var lo = function (i) { return i === 0 ? '(−∞' : '⟨' + zs[i - 1].text; }, hi = function (i) { return i === k ? '+∞)' : zs[i].text + '⟩'; };
+        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + (isRat ? show(ast, ctx) : polyText(N, v, ctx)) }];
+        var poles = [];
+        if (isRat) {
+            var dText0 = polyText(D, v, ctx);
+            poles = zerosOf(parseTokens(tokenize(dText0.replace(/−/g, '-'), {})))
+                .sort(function (a, b) { return a.value - b.value; })
+                .filter(function (p, i, all) { return !i || Math.abs(p.value - all[i - 1].value) > 1e-12; });
+            var domLine = poles.length ? 'D = ℝ \\ {' + poles.map(function (p) { return p.text; }).join(', ') + '}' : 'D = ℝ';
+            steps.push({ label: 'Wyznaczam dziedzinę', math: dText0 + ' ≠ 0\n' + (poles.length ? poles.map(function (p) { return v + ' ≠ ' + p.text; }).join(' i ') : 'mianownik nigdy nie jest zerem') + '\n' + domLine, formula: { id: 'dziedzina' } });
+        }
+        var num;
+        if (!isRat) {
+            num = pDer(N);
+            steps.push({ label: 'Liczę pochodną', math: fp + ' = ' + polyText(num, v, ctx), formula: { id: 'pochodna-potegi' } });
+        } else {
+            var Np = pDer(N), Dp = pDer(D);
+            num = pTrim(pAdd(pMul(Np, D), pNeg(pMul(N, Dp))));
+            if (pZero(num)) throw new NotSupported();
+            var nT = polyText(N, v, ctx), dT = polyText(D, v, ctx), npT = polyText(Np, v, ctx), dpT = polyText(Dp, v, ctx), numT = polyText(num, v, ctx);
+            var wrapSum = function (s) { return /\s[+−]\s/.test(s) ? '(' + s + ')' : s; };
+            var wrapMul = function (s) { return /^−|\s[+−]\s/.test(s) ? '(' + s + ')' : s; };
+            var dSq = (D.length === 2 && isZero(D[0]) && eq(D[1], ONE)) ? v + '²' : '(' + dT + ')²';
+            var rawDer = '(' + wrapMul(npT) + ' · ' + wrapMul(dT) + ' − ' + wrapMul(nT) + ' · ' + wrapMul(dpT) + ')/' + dSq;
+            steps.push({ label: 'Liczę pochodną', math: fp + ' = ' + rawDer + ' = ' + wrapSum(numT) + '/' + dSq, formula: { id: 'pochodna-ilorazu' } });
+        }
+        var isPole = function (z) { return poles.some(function (p) { return Math.abs(p.value - z.value) < 1e-9; }); };
+        var rawZs = num.length > 1 ? zerosOf(parseTokens(tokenize(polyText(num, v, ctx).replace(/−/g, '-'), {}))) : [];
+        rawZs = rawZs.sort(function (a, b) { return a.value - b.value; }).filter(function (p, i, all) { return !i || Math.abs(p.value - all[i - 1].value) > 1e-12; });
+        var zs = rawZs.filter(function (z) { return !isPole(z); });
+        if (num.length > 1 || isRat) {
+            var zMath;
+            if (num.length <= 1) {
+                zMath = fp + ' ≠ 0\nbrak miejsc zerowych';
+            } else if (rawZs.length > zs.length) {
+                zMath = fp + ' = 0\n'
+                    + rawZs.map(function (z) { return v + ' = ' + z.text + (isPole(z) ? ' ∉ D' : ''); }).join(', ')
+                    + (zs.length ? '' : '\nbrak miejsc zerowych w dziedzinie');
+            } else {
+                zMath = fp + ' = 0\n' + (zs.length ? zs.map(function (z) { return v + ' = ' + z.text; }).join(', ') : 'brak miejsc zerowych');
+            }
+            steps.push({ label: 'Szukam miejsc zerowych pochodnej', math: zMath, formula: { id: 'monotonicznosc-pochodna' } });
+        }
+        // [EN] punkty podziału osi: miejsca zerowe f′ (w D) i punkty spoza dziedziny (bieguny/dziury) — przedziały nigdy nie przechodzą przez biegun
+        var pts = zs.map(function (z) { return { value: z.value, text: z.text, pole: false }; })
+            .concat(poles.map(function (p) { return { value: p.value, text: p.text, pole: true }; }))
+            .sort(function (a, b) { return a.value - b.value; });
+        var dv = function (x) { return num.reduce(function (s, a, i) { return s + toNum(a) * Math.pow(x, i); }, 0); };
+        var k = pts.length, mids = k ? [pts[0].value - 1].concat(pts.slice(1).map(function (p, i) { return (pts[i].value + p.value) / 2; }), [pts[k - 1].value + 1]) : [0];
+        var sg = mids.map(function (x) { var y = dv(x); if (Math.abs(y) < 1e-12) throw new NotSupported(); return y > 0 ? 1 : -1; });
+        var lo = function (i) { return i === 0 ? '(−∞' : (pts[i - 1].pole ? '(' : '⟨') + pts[i - 1].text; };
+        var hi = function (i) { return i === k ? '+∞)' : pts[i].text + (pts[i].pole ? ')' : '⟩'); };
         var iv = function (r) { return r.from === 0 && r.to === k ? 'ℝ' : lo(r.from) + ', ' + hi(r.to); };
-        var runs = []; // [EN] sklejam sąsiednie przedziały o tym samym znaku (miejsce zerowe parzystej krotności)
-        sg.forEach(function (s, i) { if (runs.length && runs[runs.length - 1].s === s) runs[runs.length - 1].to = i; else runs.push({ s: s, from: i, to: i }); });
+        var runs = []; // [EN] sklejam sąsiednie przedziały o tym samym znaku TYLKO przez punkt z dziedziny (nigdy przez biegun!)
+        sg.forEach(function (s, i) {
+            if (runs.length && runs[runs.length - 1].s === s && !pts[i - 1].pole) runs[runs.length - 1].to = i;
+            else runs.push({ s: s, from: i, to: i });
+        });
+        // [EN] niezależny bezpiecznik liczbowy monotoniczności na każdym przedziale (f(x₁) < f(x₂) albo f(x₁) > f(x₂))
+        runs.forEach(function (r) {
+            var leftB = r.from === 0 ? (r.to === k ? -2 : pts[r.to].value - 2) : pts[r.from - 1].value;
+            var rightB = r.to === k ? (r.from === 0 ? 2 : pts[r.from - 1].value + 2) : pts[r.to].value;
+            var x1 = leftB + 0.3 * (rightB - leftB), x2 = leftB + 0.7 * (rightB - leftB);
+            var y1 = evalNum(ast, envOf(v, x1)), y2 = evalNum(ast, envOf(v, x2));
+            if (!isFinite(y1) || !isFinite(y2) || (r.s > 0 ? !(y1 < y2) : !(y1 > y2))) throw new NotSupported();
+        });
         steps.push({ label: 'Badam znak pochodnej', math: runs.map(function (r) { return iv(r) + ': ' + fp + (r.s > 0 ? ' > 0, f rośnie' : ' < 0, f maleje'); }).join('\n'), formula: { id: 'monotonicznosc-pochodna' } });
         var up = runs.filter(function (r) { return r.s > 0; }).map(iv), down = runs.filter(function (r) { return r.s < 0; }).map(iv);
         var mono = (up.length ? 'rośnie w ' + up.join(' i ') : '') + (up.length && down.length ? '; ' : '') + (down.length ? 'maleje w ' + down.join(' i ') : '');
         var ex = [];
         for (var i = 1; i < runs.length; i++) {
-            var z = zs[runs[i].from - 1], zr = evalExact(parseTokens(tokenize(z.text.replace(/−/g, '-'), {})), {}); // shortcut: ekstremum w punkcie niewymiernym rzuca NotSupported — później
-            ex.push({ max: runs[i - 1].s > 0, z: z, val: evalExact(ast, envOf(v, zr)) });
+            var pt = pts[runs[i].from - 1];
+            if (pt.pole || runs[i - 1].s === runs[i].s) continue; // [EN] punkt spoza dziedziny nigdy nie jest ekstremum
+            var xQs = qsFromAst(parseTokens(tokenize(pt.text.replace(/−/g, '-'), {})));
+            if (!xQs) throw new NotSupported();
+            var nQs = qsEvalPoly(N, xQs), dQs = qsEvalPoly(D, xQs), valQs = nQs && dQs ? qsDiv(nQs, dQs) : null;
+            if (!valQs) throw new NotSupported();
+            // [EN] bezpiecznik liczbowy ekstremum: dokładna wartość f(x₀) i znak po obu stronach x₀
+            var x0 = qsNum(xQs), y0 = qsNum(valQs), f0 = evalNum(ast, envOf(v, x0));
+            if (!near(f0, y0)) throw new NotSupported();
+            var minDist = pts.reduce(function (m, o) { var d0 = Math.abs(o.value - x0); return d0 > 1e-9 && d0 < m ? d0 : m; }, 1);
+            var h = Math.min(1e-3, 0.1 * minDist);
+            var fl = evalNum(ast, envOf(v, x0 - h)), fr = evalNum(ast, envOf(v, x0 + h)), isMax = runs[i - 1].s > 0;
+            if (!isFinite(fl) || !isFinite(fr) || (isMax ? !(fl < f0 && fr < f0) : !(fl > f0 && fr > f0))) throw new NotSupported();
+            var valText = valQs.d === 1n ? fmt(valQs.p, ctx) : qsFmt(valQs) + ' ≈ ' + fmtApprox(y0);
+            ex.push({ max: isMax, z: pt, valText: valText });
         }
-        if (ext) steps.push({ label: 'Odczytuję ekstrema', math: ex.length ? ex.map(function (e) { return v + ' = ' + e.z.text + ': ' + fp + ' zmienia znak z ' + (e.max ? '+ na −' : '− na +') + ', ' + (e.max ? 'maksimum' : 'minimum') + ' f(' + e.z.text + ') = ' + fmt(e.val, ctx); }).join('\n') : 'pochodna nie zmienia znaku: brak ekstremów', formula: { id: 'monotonicznosc-pochodna' } });
-        var exT = ex.length ? ex.map(function (e) { return (e.max ? 'maksimum' : 'minimum') + ' f(' + e.z.text + ') = ' + fmt(e.val, ctx); }).join('; ') : 'brak ekstremów';
+        if (ext) steps.push({ label: 'Odczytuję ekstrema', math: ex.length ? ex.map(function (e) { return v + ' = ' + e.z.text + ': ' + fp + ' zmienia znak z ' + (e.max ? '+ na −' : '− na +') + ', ' + (e.max ? 'maksimum' : 'minimum') + ' f(' + e.z.text + ') = ' + e.valText; }).join('\n') : 'pochodna nie zmienia znaku: brak ekstremów', formula: { id: 'monotonicznosc-pochodna' } });
+        var exT = ex.length ? ex.map(function (e) { return (e.max ? 'maksimum' : 'minimum') + ' f(' + e.z.text + ') = ' + e.valText; }).join('; ') : 'brak ekstremów';
         var text = ext ? exT : mono;
         steps.push({ label: 'Odpowiedź', math: (ext ? [exT, mono] : [mono]).join('\n') });
         return done(ext ? 'Ekstrema funkcji' : 'Monotoniczność funkcji', text, null, steps);
