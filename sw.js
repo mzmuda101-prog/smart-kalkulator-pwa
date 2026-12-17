@@ -51,6 +51,7 @@ const ASSETS_TO_CACHE = [
     './js/smart-quantity.js',
     './js/quantity-algebra.js',
     './js/synonyms.js',
+    './js/math-ast.js',
     './js/math-steps.js',
     './js/math-calculus.js',
     './js/math-limits.js',
@@ -112,6 +113,10 @@ const ASSETS_TO_CACHE = [
     './js/notepad-engine.js',
     './js/notepad-worker.js',
     './command-definitions.js',
+    './js/warsztat.js',
+    './js/graph-ui.js',
+    './js/notepad-ui.js',
+    './js/calc-display-fit.js',
     './app.js',
     './styles.css'
 ];

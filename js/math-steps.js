@@ -12,69 +12,22 @@
     var MAX_INPUT = 160, MAX_POW = 12, MAX_TERMS = 400, MAX_DEG = 24;
     var UNSUPPORTED = 'Jeszcze tego nie rozwiążę';
 
-    function NotSupported() {}
+    var _G = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis);
+    var AST = (_G && _G.MATM0_AST) || require('./math-ast.js');
+    var FNS = (_G && _G.MATM0_FNS) || require('./math-fns.js');
 
-    // ── Ułamki dokładne ──────────────────────────────────────
-    function gcd(a, b) {
-        a = a < 0n ? -a : a; b = b < 0n ? -b : b;
-        while (b) { var t = a % b; a = b; b = t; }
-        return a;
-    }
-    function R(n, d) {
-        n = BigInt(n); d = d == null ? 1n : BigInt(d);
-        if (d === 0n) throw new NotSupported();
-        if (d < 0n) { n = -n; d = -d; }
-        var g = gcd(n, d);
-        if (g > 1n) { n /= g; d /= g; }
-        return { n: n, d: d };
-    }
-    var ZERO = R(0), ONE = R(1);
-    function add(a, b) { return R(a.n * b.d + b.n * a.d, a.d * b.d); }
-    function neg(a) { return { n: -a.n, d: a.d }; }
-    function sub(a, b) { return add(a, neg(b)); }
-    function mul(a, b) { return R(a.n * b.n, a.d * b.d); }
-    function div(a, b) { return R(a.n * b.d, a.d * b.n); }
-    function isZero(a) { return a.n === 0n; }
-    function isInt(a) { return a.d === 1n; }
-    function eq(a, b) { return a.n === b.n && a.d === b.d; }
-    function cmp(a, b) { var l = a.n * b.d, r = b.n * a.d; return l < r ? -1 : (l > r ? 1 : 0); }
-    function toNum(a) { return Number(a.n) / Number(a.d); }
-    function powR(a, k) {
-        if (k < 0) return div(ONE, powR(a, -k));
-        return R(a.n ** BigInt(k), a.d ** BigInt(k));
-    }
-    function isqrt(n) {
-        if (n < 2n) return n;
-        var x = BigInt(Math.floor(Math.sqrt(Number(n))));
-        while (x * x > n) x--;
-        while ((x + 1n) * (x + 1n) <= n) x++;
-        return x;
-    }
-    function sqrtExact(a) { // [EN] pierwiastek wymierny albo null
-        if (a.n < 0n) return null;
-        var p = isqrt(a.n), q = isqrt(a.d);
-        return p * p === a.n && q * q === a.d ? R(p, q) : null;
-    }
+    // ── Baza CAS (js/math-ast.js): ułamki dokładne, indeksy, tokenizer i parser AST ──
+    var NotSupported = AST.NotSupported;
+    var gcd = AST.gcd, R = AST.R, ZERO = AST.ZERO, ONE = AST.ONE;
+    var add = AST.add, neg = AST.neg, sub = AST.sub, mul = AST.mul, div = AST.div;
+    var isZero = AST.isZero, isInt = AST.isInt, eq = AST.eq, cmp = AST.cmp, toNum = AST.toNum;
+    var powR = AST.powR, isqrt = AST.isqrt, sqrtExact = AST.sqrtExact;
+    var SUP = AST.SUP, SUP_REV = AST.SUP_REV, SUB = AST.SUB, SUB_REV = AST.SUB_REV;
+    var parseLogBase = AST.parseLogBase, sup = AST.sup, sub_ = AST.sub_;
+    var tokenize = AST.tokenize, ps = AST.ps, parseTokens = AST.parseTokens;
+    var hasDecimal = AST.hasDecimal, hasParenGroup = AST.hasParenGroup, hasVars = AST.hasVars;
 
     // ── Wyświetlanie ─────────────────────────────────────────
-    var SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
-    var SUP_REV = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
-    var SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', n: 'ₙ', k: 'ₖ', i: 'ᵢ', j: 'ⱼ' };
-    var SUB_REV = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j' };
-    function parseLogBase(b) { // [EN] podstawa jako R (z tokenizera) albo tekst „2”, „1/2”, „0,5”
-        if (b && typeof b === 'object') return b.n > 0n && !eq(b, ONE) ? b : null;
-        var s = String(b || '').replace(/,/g, '.').trim();
-        var fr = /^(\d+)\/(\d+)$/.exec(s);
-        if (fr) { var r = R(BigInt(fr[1]), BigInt(fr[2])); return r.n > 0n && !eq(r, ONE) ? r : null; }
-        var dm = /^(\d+)(?:\.(\d+))?$/.exec(s);
-        if (dm) {
-            var rd = dm[2] ? R(BigInt(dm[1] + dm[2]), 10n ** BigInt(dm[2].length)) : R(BigInt(dm[1]));
-            return rd.n > 0n && !eq(rd, ONE) ? rd : null;
-        }
-        return null;
-    }
-    function sup(n) { return String(n).replace(/\d/g, function (c) { return SUP[c]; }); }
-    function sub_(n) { return String(n).replace(/[\dnkij]/g, function (c) { return SUB[c]; }); }
 
     function decimalOf(a) { // [EN] ułamek skończony jako tekst z przecinkiem, inaczej null
         var d = a.d;
@@ -123,249 +76,7 @@
         return s.charAt(0) === '-' ? '−' + s.slice(1) : s;
     }
 
-    // ── Tokeny i parser ──────────────────────────────────────
-    // [EN] nazwy i aliasy funkcji z jednego źródła (js/math-fns.js): arcctg/arccot → acot, tg → tan…
-    var _G = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis);
-    var FNS = (_G && _G.MATM0_FNS) || require('./math-fns.js');
-    var FN_RE = new RegExp('^(?:' + FNS.alt + '|sign|sgn)');
-
-    function tokenize(src, opts) {
-        var out = [], i = 0, s = src, from = 0, st = 0;
-        // [EN] opts.pos: token dostaje p = [początek, koniec) w src — rysunek wzoru stawia kursor w miejscu stuknięcia
-        function close() { if (opts.pos) for (; from < out.length; from++) out[from].p = [st, i]; }
-        while (i < s.length) {
-            close(); st = i;
-            var c = s.charAt(i);
-            if (/\s/.test(c)) { i++; continue; }
-            var inNthDeg = out.length >= 2 && out[out.length - 1].t === 'op' && out[out.length - 1].v === '(' && out[out.length - 2].t === 'nthroot';
-            var num = (inNthDeg ? /^\d+/ : /^\d+(?:[.,]\d+)?/).exec(s.slice(i));
-            if (num) { out.push({ t: 'num', v: num[0].replace(',', '.') }); i += num[0].length; continue; }
-            var pr = /^pierwiastek\s+(\d+)\.?\s*stopnia(?:\s+z)?\b/.exec(s.slice(i));
-            if (pr && +pr[1] >= 2) { out.push({ t: 'root', n: +pr[1] }); i += pr[0].length; continue; }
-            var fn = /^(sqrt|pierwiastek z|pierwiastek)\b/.exec(s.slice(i));
-            if (fn) { out.push({ t: 'sqrt' }); i += fn[0].length; continue; }
-            if (c === '√') { out.push({ t: 'sqrt' }); i++; continue; }
-            // [EN] pierwiastki 3. i 4. stopnia oraz root(n, u)/nthroot(n, u) → u^(1/n)
-            if (c === '∛' || c === '∜') { out.push({ t: 'root', n: c === '∛' ? 3 : 4 }); i++; continue; }
-            var cb = /^cbrt\b/.exec(s.slice(i));
-            if (cb) { out.push({ t: 'root', n: 3 }); i += cb[0].length; continue; }
-            var nr = /^(?:nthroot|root)(?=\s*\()/.exec(s.slice(i));
-            if (nr) { out.push({ t: 'nthroot' }); i += nr[0].length; continue; }
-            var ab = /^abs(?=\s*\()/.exec(s.slice(i));
-            if (ab) { out.push({ t: 'abs' }); i += ab[0].length; continue; }
-            // [EN] log o podstawie: log_2(u), log_2 u, log₂(u), log₂ u, log_(1/2)(u), log2(u) — przed ogólnym „log” (= log₁₀)
-            var lb = /^log_\(\s*(\d+(?:\/\d+|[.,]\d+)?)\s*\)(?=\s*(?:[\^(a-z0-9√∛∜²³⁴⁵⁶⁷⁸⁹⁰¹]|$))/.exec(s.slice(i))
-                || /^log_(\d+[.,]\d+)(?=\s*\()/.exec(s.slice(i))
-                || /^log_(\d+)(?=\s*[\^(a-z√∛∜²³⁴⁵⁶⁷⁸⁹⁰¹]|\s+\d)/.exec(s.slice(i))
-                || /^log([₀-₉]+)(?=\s*[\^(a-z0-9√∛∜²³⁴⁵⁶⁷⁸⁹⁰¹])/.exec(s.slice(i))
-                || /^log(\d+)(?=\s*\()/.exec(s.slice(i));
-            if (lb) {
-                var lbSrc = lb[1].replace(/[₀-₉]/g, function (ch) { return SUB_REV[ch]; }), lbRaw = lbSrc.replace(',', '.');
-                var lbRat = parseLogBase(lbRaw);
-                if (lbRat) { out.push({ t: 'fn', v: 'logb', base: lbRat, baseSrc: lbSrc, baseParen: /^log_\(/.test(lb[0]) }); i += lb[0].length; continue; }
-            }
-            var name = FN_RE.exec(s.slice(i));
-            if (name) { var fid = FNS.id(name[0]) || 'sgn'; out.push({ t: 'fn', v: fid }); i += name[0].length; continue; }
-            var pi = /^(?:pi(?![a-z])|π)/.exec(s.slice(i));
-            if (pi) {
-                if (!opts.calculus) throw new NotSupported();
-                out.push({ t: 'const', v: 'pi' }); i += pi[0].length;
-                continue;
-            }
-            if (/[a-z]/.test(c)) {
-                if (c === 'e') {
-                    if (!opts.calculus && !opts.econst) throw new NotSupported();
-                    out.push({ t: 'const', v: 'e' }); i++;
-                    continue;
-                }
-                if (opts.singleLetters && /[a-z]/.test(s.charAt(i + 1))) throw new SyntaxError('word');
-                out.push({ t: 'var', v: c }); i++;
-                continue;
-            }
-            if (SUP_REV[c]) {
-                var sp = '', sj = i;
-                while (sj < s.length && SUP_REV[s.charAt(sj)]) sp += SUP_REV[s.charAt(sj++)];
-                var prevT = out[out.length - 1];
-                var rootPos = !prevT || (prevT.t === 'op' && prevT.v !== ')' && prevT.v !== '!') || prevT.t === 'fn' || prevT.t === 'sqrt' || prevT.t === 'root' || (i > 0 && /\s/.test(s.charAt(i - 1)));
-                if (rootPos && s.charAt(sj) === '√' && +sp >= 2) {
-                    out.push({ t: 'root', n: +sp }); i = sj + 1; continue;
-                }
-                if ('²³⁴⁵⁶⁷⁸⁹'.indexOf(c) >= 0) { out.push({ t: 'op', v: '^' }); out.push({ t: 'num', v: SUP_REV[c] }); i++; continue; }
-                throw new SyntaxError('char');
-            }
-            if (SUB_REV[c]) {
-                var sb = '';
-                while (i < s.length && SUB_REV[s.charAt(i)]) sb += SUB_REV[s.charAt(i++)];
-                out.push({ t: 'op', v: '_' });
-                out.push(/^\d+$/.test(sb) ? { t: 'num', v: sb } : { t: 'var', v: sb });
-                continue;
-            }
-            if ((c === '<' || c === '>') && s.charAt(i + 1) === '=') { out.push({ t: 'op', v: c === '<' ? '≤' : '≥' }); i += 2; continue; }
-            if ('<>≤≥'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; } // [EN] nierówności
-            if (c === '|') { out.push({ t: 'op', v: '|' }); i++; continue; } // [EN] wartość bezwzględna |x − 2|
-            if ('+-*/^()=_!,;'.indexOf(c) >= 0) { out.push({ t: 'op', v: c }); i++; continue; }
-            if (c === '−' || c === '–') { out.push({ t: 'op', v: '-' }); i++; continue; }
-            if (c === '×' || c === '·' || c === '∙') { out.push({ t: 'op', v: '*' }); i++; continue; }
-            if (c === '÷' || c === ':') { out.push({ t: 'op', v: ':' }); i++; continue; } // [EN] dzielenie „:” — prawa strona może być ułamkiem (3/5 : 9/10)
-            throw new SyntaxError('char');
-        }
-        close();
-        return out;
-    }
-
-    // [EN] parsePos: węzeł zaczynający się od własnego znaku (√, sin, −) pamięta jego początek — zakres całego kawałka wzoru
-    function ps(n, t) { if (t && t.p) n.ps = t.p; return n; }
-    function parseTokens(tokens) {
-        var i = 0;
-        function peek() { return tokens[i]; }
-        function isOp(v) { var t = tokens[i]; return !!t && t.t === 'op' && t.v === v; }
-        function startsFactor() {
-            var t = tokens[i];
-            return !!t && (t.t === 'var' || t.t === 'sqrt' || t.t === 'root' || t.t === 'nthroot' || t.t === 'abs' || t.t === 'fn' || t.t === 'const' || (t.t === 'op' && t.v === '('));
-        }
-        function sum() {
-            var t0 = tokens[i];
-            var left = isOp('-') ? (i++, ps({ k: 'neg', a: product() }, t0)) : (isOp('+') ? (i++, product()) : product());
-            while (isOp('+') || isOp('-')) {
-                var op = tokens[i++].v;
-                left = { k: op === '+' ? 'add' : 'sub', a: left, b: product() };
-            }
-            return left;
-        }
-        function product() {
-            var left = power();
-            for (;;) {
-                if (isOp('*')) { i++; left = { k: 'mul', a: left, b: fracOperand() }; continue; }
-                if (isOp(':')) { i++; left = { k: 'div', a: left, b: fracOperand(), colon: true }; continue; }
-                if (isOp('/')) { i++; left = { k: 'div', a: left, b: power() }; continue; }
-                if (startsFactor()) { left = { k: 'mul', a: left, b: power(), implicit: true }; continue; }
-                return left;
-            }
-        }
-        // [EN] po „·” i „:” liczba/liczba to jeden ułamek: 3/5 : 9/10 = (3/5) : (9/10), jak w zeszycie (nie 3/5/9/10)
-        function fracOperand() {
-            var r = power();
-            if (r.k === 'num' && isOp('/') && tokens[i + 1] && tokens[i + 1].t === 'num' && !(tokens[i + 2] && tokens[i + 2].t === 'op' && tokens[i + 2].v === '^')) {
-                i++;
-                r = { k: 'div', a: r, b: power() };
-            }
-            return r;
-        }
-        function primary() {
-            var base = atom();
-            if (isOp('_')) {
-                i++;
-                base = { k: 'idx', a: base, b: atom() };
-            }
-            while (isOp('!')) { i++; base = { k: 'fact', a: base }; }
-            return base;
-        }
-        function power() {
-            var base = primary();
-            if (isOp('^')) {
-                i++;
-                var exp = isOp('-') ? (i++, { k: 'neg', a: primary() }) : primary();
-                return { k: 'pow', a: base, b: exp };
-            }
-            return base;
-        }
-        function fnArg() { // [EN] sin 2x = sin(2x), sin(x) y = sin(x)·y
-            if (isOp('(')) {
-                var inner = atom();
-                inner.parens = Math.max(0, (inner.parens || 1) - 1);
-                inner.paren = inner.parens > 0;
-                if (inner.pps) { inner.pps.pop(); if (!inner.pps.length) delete inner.pps; }
-                return inner;
-            }
-            var left = power();
-            while (startsFactor() && tokens[i].t !== 'fn') left = { k: 'mul', a: left, b: power(), implicit: true };
-            return left;
-        }
-        function atom() {
-            var t = peek();
-            if (!t) throw new SyntaxError('end');
-            i++;
-            if (t.t === 'num') {
-                var parts = t.v.split('.');
-                var r = parts[1] ? R(BigInt(parts[0] + parts[1]), 10n ** BigInt(parts[1].length)) : R(BigInt(parts[0]));
-                return t.p ? { k: 'num', v: r, dec: !!parts[1], at: t.p } : { k: 'num', v: r, dec: !!parts[1] };
-            }
-            if (t.t === 'var') return t.p ? { k: 'var', v: t.v, at: t.p } : { k: 'var', v: t.v };
-            if (t.t === 'sqrt') { return ps({ k: 'sqrt', a: atom() }, t); }
-            if (t.t === 'root') return ps({ k: 'pow', a: atom(), b: { k: 'num', v: R(1n, BigInt(t.n)) } }, t);
-            if (t.t === 'nthroot') {
-                if (!isOp('(')) throw new SyntaxError('paren');
-                i++;
-                var degN = sum();
-                if (degN.k !== 'num' || !isInt(degN.v) || degN.v.n < 2n) throw new SyntaxError('token');
-                if (!isOp(',') && !isOp(';')) throw new SyntaxError('token');
-                i++;
-                var radN = sum();
-                if (!isOp(')')) throw new SyntaxError('paren');
-                i++;
-                return ps({ k: 'pow', a: radN, b: { k: 'num', v: R(1n, degN.v.n) } }, t);
-            }
-            if (t.t === 'abs') return ps({ k: 'abs', a: fnArg() }, t);
-            if (t.t === 'const') return t.p ? { k: 'const', v: t.v, at: t.p } : { k: 'const', v: t.v };
-            if (t.t === 'fn') {
-                if (isOp('^')) { // [EN] sin²x, sin^2(x), log_2^3(x)
-                    i++;
-                    var outer = atom();
-                    var powFn = { k: 'fn', f: t.v, a: fnArg() };
-                    if (t.base != null) { powFn.base = t.base; powFn.baseSrc = t.baseSrc; if (t.baseParen) powFn.baseParen = true; }
-                    return ps({ k: 'pow', a: ps(powFn, t), b: outer }, t);
-                }
-                var fnNode = { k: 'fn', f: t.v, a: fnArg() };
-                if (t.base != null) fnNode.base = t.base;
-                if (t.baseSrc != null) fnNode.baseSrc = t.baseSrc;
-                if (t.baseParen) fnNode.baseParen = true;
-                return ps(fnNode, t);
-            }
-            if (t.t === 'op' && t.v === '(') {
-                var inner = sum();
-                if (!isOp(')')) throw new SyntaxError('paren');
-                if (t.p) {
-                    var pr = [t.p[0], tokens[i].p[1]];
-                    inner.pp = pr; // [EN] parsePos: zakres razem z nawiasami
-                    if (inner.pps) inner.pps.push(pr); else inner.pps = [pr];
-                }
-                i++;
-                inner.parens = (inner.parens || 0) + 1;
-                inner.paren = true;
-                return inner;
-            }
-            if (t.t === 'op' && t.v === '-') return ps({ k: 'neg', a: atom() }, t);
-            if (t.t === 'op' && t.v === '|') {
-                var inside = sum();
-                if (!isOp('|')) throw new SyntaxError('abs');
-                var nodeA = { k: 'abs', a: inside };
-                if (t.p) nodeA.ps = [t.p[0], tokens[i].p[1]]; // [EN] własny zakres |…| (nie nadpisuje go zewnętrzny nawias pp)
-                i++;
-                return nodeA;
-            }
-            throw new SyntaxError('token');
-        }
-        var res = sum();
-        if (i !== tokens.length) throw new SyntaxError('rest');
-        return res;
-    }
-
-    function hasDecimal(n) {
-        if (n.k === 'num') return n.dec;
-        return (n.a ? hasDecimal(n.a) : false) || (n.b ? hasDecimal(n.b) : false);
-    }
-    function hasParenGroup(n) {
-        if (n.k === 'mul' || n.k === 'pow' || n.k === 'neg' || n.k === 'sub') {
-            var coef = function (x) { return x.k === 'div' && !hasVars(x); }; // [EN] (1/3)y: ułamek przy literze to nie nawias do opuszczenia (S165)
-            if (n.b && n.b.paren && n.b.k !== 'num' && !coef(n.b)) return true;
-            if (n.a && n.a.paren && n.a.k !== 'num' && !coef(n.a)) return true;
-        }
-        return (n.a ? hasParenGroup(n.a) : false) || (n.b ? hasParenGroup(n.b) : false);
-    }
-    function hasVars(n) {
-        if (n.k === 'var') return true;
-        return (n.a ? hasVars(n.a) : false) || (n.b ? hasVars(n.b) : false);
-    }
+    // ── Tokeny i parser AST żyją w js/math-ast.js (MATM0_AST) ──
 
     function showFactor(n, ctx) { // [EN] ułamek przy mnożeniu/potędze dostaje nawias
         var s = show(n, ctx);
@@ -1843,12 +1554,12 @@
         return done('Okres funkcji', 'T = ' + piText(T), toNum(T) * Math.PI, steps);
     }
 
-    // ── D4b: sin α ± sin β, cos α ± cos β na iloczyn (reguła „suma-na-iloczyn” wspólna z granicami: js/methods-limits.js);
+    // ── D4b: sin α ± sin β, cos α ± cos β na iloczyn (reguła „suma-na-iloczyn” rejestrowana przez js/methods-limits.js);
     //    drugi sposób, gdy jeden kąt to 3× drugi: wzór na kąt potrojony, wyłączenie przed nawias i zwinięcie do iloczynu ──
-    function sumToProductFn() { // [EN] leniwie: methods-limits ładuje się po math-steps (w Node require przy pierwszym użyciu)
-        var G = typeof window !== 'undefined' ? window : globalThis;
-        var m = G.MATM0_METHODS_LIMITS || (typeof require === 'function' ? require('./methods-limits.js') : null);
-        return m && m.sumToProduct;
+    var _limitsMethods = null; // [EN] rejestrowane przez registerLimitsMethods (przerywa cykl z window.MATM0_METHODS_LIMITS)
+    function sumToProductFn() {
+        if (!_limitsMethods && typeof require === 'function') require('./methods-limits.js');
+        return _limitsMethods && _limitsMethods.sumToProduct;
     }
     function numN(v) { return { k: 'num', v: v }; }
     function tidyN(n) { // [EN] −(x/4 + 1/2) → −x/4 − 1/2 przez silnik pochodnych (ten sam zapis co w granicach)
@@ -5551,6 +5262,7 @@
         detect: detect, run: run, runBare: runBare,
         registerCalculus: function (mod) { _calculus = mod; },
         registerLimits: function (mod) { _limits = mod; },
+        registerLimitsMethods: function (mod) { _limitsMethods = mod; },
         _core: {
             NotSupported: NotSupported, R: R, ZERO: ZERO, ONE: ONE, gcd: gcd, add: add, neg: neg, sub: sub,
             mul: mul, div: div, isZero: isZero, isInt: isInt, eq: eq, toNum: toNum, powR: powR,

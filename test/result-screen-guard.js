@@ -9,14 +9,14 @@
 const fs = require('fs');
 const path = require('path');
 
-const lines = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').split('\n');
+const FILES = ['app.js', 'js/calc-display-fit.js'];
 let fail = 0, pass = 0;
 function ok(name, cond, got) {
     if (cond) { pass++; return; }
     fail++; console.log('❌ ' + name + (got !== undefined ? '\n   ' + got : ''));
 }
 const indent = (s) => s.match(/^\s*/)[0].length;
-function enclosing(i) { // [EN] najbliższa funkcja nazwana z mniejszym wcięciem
+function enclosing(lines, i) { // [EN] najbliższa funkcja nazwana z mniejszym wcięciem
     const ind = indent(lines[i]);
     for (let k = i; k >= 0; k--) {
         const m = /^\s*function\s+([\w$]+)\s*\(/.exec(lines[k]);
@@ -27,12 +27,15 @@ function enclosing(i) { // [EN] najbliższa funkcja nazwana z mniejszym wcięcie
 function check(label, re, allowed) {
     const bad = [];
     let seen = 0;
-    lines.forEach((l, i) => {
-        if (/^\s*\/\//.test(l) || !re.test(l)) return;
-        seen++;
-        const fn = enclosing(i);
-        if (!allowed.includes(fn)) bad.push('app.js:' + (i + 1) + ' w ' + fn + '(): ' + l.trim().slice(0, 110));
-    });
+    for (const file of FILES) {
+        const lines = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').split('\n');
+        lines.forEach((l, i) => {
+            if (/^\s*\/\//.test(l) || !re.test(l)) return;
+            seen++;
+            const fn = enclosing(lines, i);
+            if (!allowed.includes(fn)) bad.push(file + ':' + (i + 1) + ' w ' + fn + '(): ' + l.trim().slice(0, 110));
+        });
+    }
     ok(label + ' (znaleziono ' + seen + ')', seen > 0 && bad.length === 0, bad.join('\n   '));
 }
 
