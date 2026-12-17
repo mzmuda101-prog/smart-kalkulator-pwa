@@ -300,3 +300,113 @@ test('ciągłość animacji na stabilnych data-id oraz brak regresji dla zdań N
   await expect(expr).toHaveValue('450 eur na pln');
   await expect(page.locator('#calcResult')).toContainText(/zł|PLN|450/i);
 });
+
+test('Krok 3: układ równań □=□; □=□ przez drzewo slotów (nadpisanie =, ↑/↓, ⌫, wynik x = 3, y = 2)', async ({ page }) => {
+  await openWzory(page);
+  const disp = page.locator('.calc-display');
+  const expr = page.locator('#calcExpr');
+
+  await tab(page, 'fn').click();
+  await keyByAria(page, 'układ dwóch równań').click();
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(expr).toHaveValue('□=□; □=□');
+  await expect(page.locator('#calcFormula .calc-brace')).toHaveCount(1);
+  await expect(page.locator('#calcFormula [data-id]').first()).toBeAttached();
+
+  // Wpisz x+y=5; x-y=1 (z nadpisaniem '=' po x+y zamiast dublowania '==')
+  await expr.focus();
+  await page.keyboard.type('x+y=5');
+  await expect(expr).toHaveValue('x+y=5; □=□');
+  await util(page, 'right').click();
+  await expr.focus();
+  await page.keyboard.type('x-y=1');
+  await expect(expr).toHaveValue('x+y=5; x-y=1');
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcResult')).toHaveText('x = 3, y = 2');
+
+  // Świeży układ + jedno ⌫ usuwa cały szablon do ""
+  await util(page, 'ac').click();
+  await tab(page, 'fn').click();
+  await keyByAria(page, 'układ dwóch równań').click();
+  await expect(expr).toHaveValue('□=□; □=□');
+  await util(page, 'bksp').click();
+  await expect(expr).toHaveValue('');
+});
+
+test('Krok 3: wzór ciągu a_n=□ przez drzewo slotów (a_n=2n+1, ⌫ przywraca □ i usuwa świeży)', async ({ page }) => {
+  await openWzory(page);
+  const disp = page.locator('.calc-display');
+  const expr = page.locator('#calcExpr');
+
+  await tab(page, 'calc').click();
+  await keyByAria(page, 'wzór ogólny ciągu').click();
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(expr).toHaveValue('a_n=□');
+  await expect(page.locator('#calcFormula [data-id]').first()).toBeAttached();
+
+  // Zagnieżdżenie √□ + ⌫ wraca do a_n=□; kolejne ⌫ czyści cały szablon
+  await keyByAria(page, 'pierwiastek kwadratowy').click();
+  await expect(expr).toHaveValue('a_n=sqrt(□)');
+  await util(page, 'bksp').click();
+  await expect(expr).toHaveValue('a_n=□');
+  await util(page, 'bksp').click();
+  await expect(expr).toHaveValue('');
+
+  // Ponowne wstawienie a_n=□ i wpisanie 2n+1 (klawisz zmiennej pokazuje 'n')
+  await tab(page, 'calc').click();
+  await keyByAria(page, 'wzór ogólny ciągu').click();
+  await key(page, '2').click();
+  await key(page, 'n').click();
+  await key(page, '+').click();
+  await key(page, '1').click();
+  await expect(expr).toHaveValue('a_n=2n+1');
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcResult')).toContainText('a₁ = 3');
+});
+
+test('Krok 3: stopnie i minuty □°□′ oraz □°□′□″ przez drzewo slotów (sin(29°60′) = 0,5, tg(44°59′60″) = 1)', async ({ page }) => {
+  await openWzory(page);
+  const disp = page.locator('.calc-display');
+  const expr = page.locator('#calcExpr');
+
+  // sin(29°60′) = 0,5
+  await tab(page, 'trig').click();
+  await keyByAria(page, 'sinus').click();
+  await keyByAria(page, 'stopnie i minuty kątowe').click();
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(expr).toHaveValue('sin(□°□′)');
+  await expect(page.locator('#calcFormula [data-id]').first()).toBeAttached();
+
+  await tab(page, 'basic').click();
+  await key(page, '2').click();
+  await key(page, '9').click();
+  await util(page, 'right').click();
+  await key(page, '6').click();
+  await key(page, '0').click();
+  await expect(expr).toHaveValue('sin(29°60′)');
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcResult')).toHaveText('0,5');
+
+  // tg(44°59′60″) = 1 + ⌫ na pustym □°□′ usuwa cały klocek
+  await util(page, 'ac').click();
+  await tab(page, 'trig').click();
+  await keyByAria(page, 'stopnie i minuty kątowe').click();
+  await expect(expr).toHaveValue('□°□′');
+  await util(page, 'bksp').click();
+  await expect(expr).toHaveValue('');
+
+  await keyByAria(page, 'tangens').click();
+  await keyByAria(page, 'stopnie, minuty i sekundy kątowe').click();
+  await expect(expr).toHaveValue('tg(□°□′□″)');
+  await expr.focus();
+  await page.keyboard.type('44');
+  await util(page, 'right').click();
+  await expr.focus();
+  await page.keyboard.type('59');
+  await util(page, 'right').click();
+  await expr.focus();
+  await page.keyboard.type('60');
+  await expect(expr).toHaveValue('tg(44°59′60″)');
+  await expect(disp).toHaveClass(/is-drawn/);
+  await expect(page.locator('#calcResult')).toHaveText('1');
+});

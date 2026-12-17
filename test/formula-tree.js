@@ -118,9 +118,11 @@ const ALL_KINDS = [
     ['mixed', {}, ['whole', 'num', 'den']],
     ['rows', {}, ['row', 'row']],
     ['cmd', { cmd: 'rozwiąż' }, ['body']],
+    ['seq', {}, ['name', 'idx', 'body']],
+    ['dms', {}, ['deg', 'min']],
 ];
 
-ok('NODE_SPECS zawiera wszystkie 18 typów klocków',
+ok('NODE_SPECS zawiera wszystkie 20 typów klocków',
     ALL_KINDS.every(([k]) => !!FT.NODE_SPECS[k]),
     Object.keys(FT.NODE_SPECS || {}));
 
@@ -922,7 +924,7 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         { oldFrac: oldFrac.id, newFrac: newFrac.id, old3: old3.id, new3: new3.id });
 
     // 15j. Odrzucanie luźnych □ zmieszanych z tokenami w slocie (bezpieczny fallback)
-    for (const raw of ['lim n→∞ □(n+2)', '□=□; □=□', 'a_n=□', '□°□′']) {
+    for (const raw of ['lim n→∞ □(n+2)']) {
         ok(`fromExpr("${raw}") zwraca null (mieszane □ w slocie → fallback)`, FT.fromExpr(raw) === null, FT.fromExpr(raw));
     }
 
@@ -938,6 +940,174 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
     logFr = FT.moveRight(logFr); // przejście do arg
     logFr = FT.insertChar(logFr, '8');
     ok('log_(1/2) → → 8 daje "log_(1/2)(8)"', FT.toExpr(logFr.tree) === 'log_(1/2)(8)', FT.toExpr(logFr.tree));
+}
+
+// ── 16. Krok 3: układ □=□; □=□, ciąg a_n=□, stopnie/minuty □°□′ i □°□′□″ + 100% szablonów Wzorów ─
+{
+    const { api } = require('./_bootstrap');
+    const FK = require(path.join(__dirname, '..', 'js', 'formula-keys.js'));
+
+    // 16a. Układ równań □=□; □=□
+    let sys = FT.insertTemplate(FT.createState(), '□=□; □=□');
+    ok('układ □=□; □=□: insertTemplate zwraca stan z klockiem rows(equations:true)',
+        !!sys && sys.tree.root.items.length === 1 && sys.tree.root.items[0].kind === 'rows' &&
+        sys.tree.root.items[0].meta.equations === true && sys.tree.root.items[0].slots.length === 4,
+        sys && sys.tree.root.items[0]);
+    if (sys) {
+        ok('układ □=□; □=□: toExpr === "□=□; □=□"', FT.toExpr(sys.tree) === '□=□; □=□', FT.toExpr(sys.tree));
+        const sysTex = FT.toLatex(sys.tree, sys.cursor);
+        ok('układ □=□; □=□: toLatex ma calc-brace i calc-eqrel',
+            sysTex.includes('calc-brace') && sysTex.includes('calc-eqrel') && sysTex.includes('calc-slot--active'),
+            sysTex);
+        // ⌫ na świeżym □=□; □=□ usuwa cały układ
+        ok('układ □=□; □=□: ⌫ na świeżym usuwa do pustego', FT.isTreeEmpty(FT.backspace(sys).tree));
+
+        // Wpisz x+y=5; x-y=1
+        sys = FT.insertText(sys, 'x+y');
+        sys = FT.moveRight(sys);
+        sys = FT.insertChar(sys, '5');
+        sys = FT.moveRight(sys);
+        sys = FT.insertText(sys, 'x-y');
+        sys = FT.moveRight(sys);
+        sys = FT.insertChar(sys, '1');
+        ok('układ wypełniony: toExpr === "x+y=5; x-y=1"', FT.toExpr(sys.tree) === 'x+y=5; x-y=1', FT.toExpr(sys.tree));
+        const rSys = api.evalCalcExpression(FT.toExpr(sys.tree));
+        ok('układ wypełniony: silnik liczy "x = 3, y = 2"', rSys && rSys.text === 'x = 3, y = 2', rSys);
+
+        // Lustro →/← oraz nawigacja pionowa lhs0 ↔ lhs1, rhs0 ↔ rhs1
+        ok('układ: moveRight i moveLeft to idealne lustro',
+            JSON.stringify(walkRightAll(sys.tree).map(cursorKey)) === JSON.stringify(walkLeftAll(sys.tree).reverse().map(cursorKey)));
+        const sb = sys.tree.root.items[0];
+        ok('układ: ↓ z lhs0 trafia w lhs1',
+            FT.moveDown(FT.createState(sys.tree, { slotId: sb.slots[0].id, index: 1 })).cursor.slotId === sb.slots[2].id);
+        ok('układ: ↓ z rhs0 trafia w rhs1',
+            FT.moveDown(FT.createState(sys.tree, { slotId: sb.slots[1].id, index: 1 })).cursor.slotId === sb.slots[3].id);
+        ok('układ: ↑ z rhs1 trafia w rhs0',
+            FT.moveUp(FT.createState(sys.tree, { slotId: sb.slots[3].id, index: 1 })).cursor.slotId === sb.slots[1].id);
+
+        // newRow dokłada 3. równanie □=□, a ⌫ usuwa pusty 3. wiersz
+        let sys3 = FT.newRow(sys);
+        ok('układ: newRow dokłada 3. równanie → "x+y=5; x-y=1; □=□"',
+            FT.toExpr(sys3.tree) === 'x+y=5; x-y=1; □=□', FT.toExpr(sys3.tree));
+        sys3 = FT.backspace(sys3);
+        ok('układ: ⌫ na pustym 3. równaniu przywraca 2 równania',
+            FT.toExpr(sys3.tree) === 'x+y=5; x-y=1', FT.toExpr(sys3.tree));
+
+        // ⌫ z końca redukuje wypełniony układ do pustego bez uszkodzenia toLatex
+        let bkSys = FT.createState(FT.cloneTree(sys.tree), { slotId: sys.tree.root.id, index: sys.tree.root.items.length });
+        for (let step = 0; step < 30 && !FT.isTreeEmpty(bkSys.tree); step++) {
+            bkSys = FT.backspace(bkSys);
+            ok(`układ ⌫ krok ${step}: toLatex jest stringiem`, typeof FT.toLatex(bkSys.tree, bkSys.cursor) === 'string');
+        }
+        ok('układ: wielokrotne ⌫ z końca czyści drzewo do zera', FT.isTreeEmpty(bkSys.tree), FT.toExpr(bkSys.tree));
+    }
+    const sysPartial = FT.fromExpr('x+y=□; □=□');
+    ok('fromExpr("x+y=□; □=□") → round-trip', !!sysPartial && FT.toExpr(sysPartial) === 'x+y=□; □=□', sysPartial && FT.toExpr(sysPartial));
+
+    // 16b. Ciąg / indeks dolny a_n=□
+    let seq = FT.insertTemplate(FT.createState(), 'a_n=□');
+    ok('ciąg a_n=□: insertTemplate zwraca klocek seq z kursorem w body',
+        !!seq && seq.tree.root.items.length === 1 && seq.tree.root.items[0].kind === 'seq' &&
+        FT.findSlot(seq.tree, seq.cursor.slotId).name === 'body',
+        seq && seq.tree.root.items[0]);
+    if (seq) {
+        ok('ciąg a_n=□: toExpr === "a_n=□"', FT.toExpr(seq.tree) === 'a_n=□', FT.toExpr(seq.tree));
+        const seqTex = FT.toLatex(seq.tree, seq.cursor);
+        ok('ciąg a_n=□: toLatex zawiera _{, calc-eqrel i calc-slot--active',
+            seqTex.includes('_{') && seqTex.includes('calc-eqrel') && seqTex.includes('calc-slot--active'),
+            seqTex);
+        ok('ciąg a_n=□: ⌫ na świeżym usuwa cały szablon do ""', FT.isTreeEmpty(FT.backspace(seq).tree));
+
+        // a_n=sqrt(□) + ⌫ przywraca a_n=□
+        let seqSq = FT.insertNode(seq, 'sqrt');
+        ok('ciąg a_n=sqrt(□) + ⌫ wraca do "a_n=□"',
+            FT.toExpr(FT.backspace(seqSq).tree) === 'a_n=□', FT.toExpr(FT.backspace(seqSq).tree));
+
+        // Wpisz 2n+1 → silnik liczy kolejne wyrazy
+        seq = FT.insertText(seq, '2n+1');
+        ok('ciąg a_n=2n+1: toExpr === "a_n=2n+1"', FT.toExpr(seq.tree) === 'a_n=2n+1', FT.toExpr(seq.tree));
+        const rSeq = api.evalCalcExpression(FT.toExpr(seq.tree));
+        ok('ciąg a_n=2n+1: silnik liczy wyrazy a₁..a₅',
+            rSeq && rSeq.text === 'a₁ = 3, a₂ = 5, a₃ = 7, a₄ = 9, a₅ = 11', rSeq);
+
+        // Edycja indeksu/nazwy: b_k=k^2
+        const bkTree = FT.fromExpr('b_k=k^2');
+        ok('fromExpr("b_k=k^2") buduje klocek seq i round-tripuje do "b_k=k^(2)"',
+            !!bkTree && bkTree.root.items[0].kind === 'seq' && FT.toExpr(bkTree) === 'b_k=k^(2)',
+            bkTree && FT.toExpr(bkTree));
+    }
+
+    // 16c. Stopnie i minuty □°□′ oraz stopnie/minuty/sekundy □°□′□″
+    let dms = FT.insertTemplate(FT.createState(), '□°□′');
+    ok('stopnie □°□′: insertTemplate zwraca klocek dms z 2 slotami',
+        !!dms && dms.tree.root.items.length === 1 && dms.tree.root.items[0].kind === 'dms' &&
+        dms.tree.root.items[0].slots.length === 2,
+        dms && dms.tree.root.items[0]);
+    if (dms) {
+        ok('stopnie □°□′: toExpr === "□°□′"', FT.toExpr(dms.tree) === '□°□′', FT.toExpr(dms.tree));
+        const dmsTex = FT.toLatex(dms.tree, dms.cursor);
+        ok('stopnie □°□′: toLatex zawiera ^{\\circ} i ^{\\prime}',
+            dmsTex.includes('^{\\circ}') && dmsTex.includes('^{\\prime}'), dmsTex);
+        ok('stopnie □°□′: ⌫ na świeżym usuwa do ""', FT.isTreeEmpty(FT.backspace(dms).tree));
+
+        // 30 + □°□′ wciąga 30 w deg (wrapPrev)
+        let dmsWrap = FT.insertText(FT.createState(), '30');
+        dmsWrap = FT.insertTemplate(dmsWrap, '□°□′');
+        ok('30 + □°□′ → "30°□′" z kursorem w min',
+            !!dmsWrap && FT.toExpr(dmsWrap.tree) === '30°□′' &&
+            FT.findSlot(dmsWrap.tree, dmsWrap.cursor.slotId).name === 'min',
+            dmsWrap && FT.toExpr(dmsWrap.tree));
+        // ⌫ w pustym min cofa do deg bez niszczenia 30°□′
+        const dmsBack = FT.backspace(dmsWrap);
+        ok('30°□′: ⌫ w pustym min cofa do deg',
+            FT.toExpr(dmsBack.tree) === '30°□′' && FT.findSlot(dmsBack.tree, dmsBack.cursor.slotId).name === 'deg',
+            dmsBack && FT.toExpr(dmsBack.tree));
+
+        // sin(29°60′) = 0.5
+        let sAng = FT.insertNode(FT.createState(), 'fn', { name: 'sin' });
+        sAng = FT.insertTemplate(sAng, '□°□′');
+        sAng = FT.insertText(sAng, '29');
+        sAng = FT.moveRight(sAng);
+        sAng = FT.insertText(sAng, '60');
+        ok('sin(29°60′): toExpr === "sin(29°60′)"', FT.toExpr(sAng.tree) === 'sin(29°60′)', FT.toExpr(sAng.tree));
+        const rAng = api.evalCalcExpression(FT.toExpr(sAng.tree));
+        ok('sin(29°60′): silnik liczy 0.5', rAng && Math.abs(rAng.value - 0.5) < 1e-9, rAng);
+
+        // tg(44°59′60″) = 1
+        let tAng = FT.insertNode(FT.createState(), 'fn', { name: 'tg' });
+        tAng = FT.insertTemplate(tAng, '□°□′□″');
+        tAng = FT.insertText(tAng, '44');
+        tAng = FT.moveRight(tAng);
+        tAng = FT.insertText(tAng, '59');
+        tAng = FT.moveRight(tAng);
+        tAng = FT.insertText(tAng, '60');
+        ok('tg(44°59′60″): toExpr === "tg(44°59′60″)"', FT.toExpr(tAng.tree) === 'tg(44°59′60″)', FT.toExpr(tAng.tree));
+        const rTan = api.evalCalcExpression(FT.toExpr(tAng.tree));
+        ok('tg(44°59′60″): silnik liczy 1', rTan && Math.abs(rTan.value - 1) < 1e-9, rTan);
+
+        // Zwykłe sin(30°) NIE jest klockiem dms
+        const plainDeg = FT.fromExpr('sin(30°)');
+        ok('sin(30°) pozostaje zwykłym fn(sin) z liściem ° (nie dms)',
+            !!plainDeg && plainDeg.root.items[0].kind === 'fn' &&
+            plainDeg.root.items[0].slots[0].items.every((it) => it.kind !== 'dms'),
+            plainDeg && plainDeg.root.items[0]);
+    }
+
+    // 16d. Strażnik: 100% szablonów tpl ze wszystkich zakładek klawiatury Wzory przechodzi przez MATM0_FTREE!
+    const failedTpls = [];
+    for (const [tabId, keys] of Object.entries(FK.PAGES)) {
+        for (const k of keys) {
+            for (const v of [k, ...(k.alts || [])]) {
+                if (!v.tpl) continue;
+                const parsed = FT.fromExpr(v.tpl);
+                const ins = FT.insertTemplate(FT.createState(), v.tpl);
+                const tex = parsed ? FT.toLatex(parsed) : '';
+                if (!parsed || !ins || !tex) failedTpls.push(`${tabId}:${v.label} (${v.tpl})`);
+            }
+        }
+    }
+    ok('100% szablonów klawiatury Wzory parsuje się i rysuje w MATM0_FTREE (0 fallbacków)',
+        failedTpls.length === 0, failedTpls);
 }
 
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);

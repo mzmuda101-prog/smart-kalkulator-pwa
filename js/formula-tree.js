@@ -12,7 +12,7 @@
     const SLOT_CH = '\u25A1'; // □
 
     /**
-     * @typedef {'frac'|'pow'|'sub'|'sqrt'|'nroot'|'abs'|'paren'|'fn'|'logb'|'lim'|'deriv'|'integral'|'sum'|'prod'|'comb'|'mixed'|'rows'|'cmd'} BlockKind
+     * @typedef {'frac'|'pow'|'sub'|'sqrt'|'nroot'|'abs'|'paren'|'fn'|'logb'|'lim'|'deriv'|'integral'|'sum'|'prod'|'comb'|'mixed'|'rows'|'cmd'|'seq'|'dms'} BlockKind
      * @typedef {{ id: string, kind: 'ch'|'sym', value: string }} LeafNode
      * @typedef {{ id: string, kind: BlockKind, slots: Slot[], meta: Record<string, any> }} BlockNode
      * @typedef {LeafNode | BlockNode} Item
@@ -36,7 +36,7 @@
     const nextId = (p) => p + (++_idSeq);
     const SYM_SET = new Set(['π', '∞', '≤', '≥', '≠', '−', '×', '÷', '·', '°', '′', '″', '→', '⇌', 'Δ', 'φ', 'θ', 'mod']);
     const OP_STOP_RE = /^[+\-−*×·/÷:=<>≤≥≠,;→⇌]$/;
-    const NON_WRAP_KINDS = new Set(['lim', 'sum', 'prod', 'integral', 'deriv', 'rows', 'cmd']);
+    const NON_WRAP_KINDS = new Set(['lim', 'sum', 'prod', 'integral', 'deriv', 'rows', 'cmd', 'seq']);
 
     /** @param {string} val @returns {LeafNode} */
     const makeLeaf = (val) => ({ id: nextId('n'), kind: val.length > 1 || SYM_SET.has(val) ? 'sym' : 'ch', value: val });
@@ -286,9 +286,37 @@
         },
         rows: {
             kind: 'rows',
-            build: (o = {}) => makeBlock('rows', Array.from({ length: Math.max(2, Number(o.rows) || 2) }, () => makeSlot('row'))),
-            toLatex: (n, r) => wrapId(n, '\\htmlClass{calc-brace}{\\begin{cases}' + n.slots.map((s) => r(s)).join('\\\\') + '\\end{cases}}'),
-            toExpr: (n, r) => n.slots.map((s) => r(s)).join('; '),
+            build: (o = {}) => {
+                const count = Math.max(2, Number(o.rows) || 2);
+                if (o.equations) {
+                    /** @type {Slot[]} */ const slots = [];
+                    for (let r = 0; r < count; r++) slots.push(makeSlot('lhs'), makeSlot('rhs'));
+                    return makeBlock('rows', slots, { equations: true });
+                }
+                return makeBlock('rows', Array.from({ length: count }, () => makeSlot('row')));
+            },
+            toLatex: (n, r) => {
+                if (n.meta.equations) {
+                    /** @type {string[]} */ const lines = [];
+                    for (let i = 0; i < n.slots.length; i += 2) {
+                        const rhs = n.slots[i + 1];
+                        lines.push(r(n.slots[i]) + (rhs ? '\\mathrel{\\htmlClass{calc-eqrel}{=}}' + r(rhs) : ''));
+                    }
+                    return wrapId(n, '\\htmlClass{calc-brace}{\\begin{cases}' + lines.join('\\\\') + '\\end{cases}}');
+                }
+                return wrapId(n, '\\htmlClass{calc-brace}{\\begin{cases}' + n.slots.map((s) => r(s)).join('\\\\') + '\\end{cases}}');
+            },
+            toExpr: (n, r) => {
+                if (n.meta.equations) {
+                    /** @type {string[]} */ const lines = [];
+                    for (let i = 0; i < n.slots.length; i += 2) {
+                        const rhs = n.slots[i + 1];
+                        lines.push(r(n.slots[i]) + (rhs ? '=' + r(rhs) : ''));
+                    }
+                    return lines.join('; ');
+                }
+                return n.slots.map((s) => r(s)).join('; ');
+            },
         },
         cmd: {
             kind: 'cmd', unwrapOnFirst: true,
@@ -310,8 +338,27 @@
             },
             toExpr: (n, r) => {
                 /** @type {string[]} */ const parts = n.meta.parts || [String(n.meta.cmd || '') + ' ', ''];
-                return parts.reduce((acc, p, i) => acc + p + (i < n.slots.length ? r(n.slots[i]) : ''), '');
+                const compact = n.meta.cmd === 'na';
+                return parts.reduce((acc, p, i) => acc + p + (i < n.slots.length ? r(n.slots[i], compact) : ''), '');
             },
+        },
+        seq: {
+            kind: 'seq', defaults: { name: 'a', idx: 'n' }, vertical: { down: { name: 'idx' }, up: { idx: 'name' } },
+            build: (o = {}) => makeBlock('seq', [
+                makeSlot('name', textToItems(o.name === '' ? '' : String(o.name || 'a'))),
+                makeSlot('idx', textToItems(o.idx === '' ? '' : String(o.idx || 'n'))),
+                makeSlot('body', textToItems(o.body)),
+            ]),
+            toLatex: (n, r) => wrapId(n, r(n.slots[0]) + '_{' + r(n.slots[1]) + '}\\mathrel{\\htmlClass{calc-eqrel}{=}}' + r(n.slots[2])),
+            toExpr: (n, r) => r(n.slots[0]) + (isSimpleAtomSlot(n.slots[1]) ? '_' + r(n.slots[1]) : '_(' + r(n.slots[1]) + ')') + '=' + r(n.slots[2]),
+        },
+        dms: {
+            kind: 'dms', wrapPrev: 'atom',
+            build: (o = {}) => makeBlock('dms', o.seconds
+                ? [makeSlot('deg', textToItems(o.deg)), makeSlot('min', textToItems(o.min)), makeSlot('sec', textToItems(o.sec))]
+                : [makeSlot('deg', textToItems(o.deg)), makeSlot('min', textToItems(o.min))], { seconds: !!o.seconds }),
+            toLatex: (n, r) => wrapId(n, r(n.slots[0]) + '^{\\circ}' + r(n.slots[1]) + '^{\\prime}' + (n.slots[2] ? r(n.slots[2]) + '^{\\prime\\prime}' : '')),
+            toExpr: (n, r) => r(n.slots[0]) + '°' + r(n.slots[1]) + '′' + (n.slots[2] ? r(n.slots[2]) + '″' : ''),
         },
     };
 
@@ -437,7 +484,8 @@
         for (let i = path.length - 1; i >= 1; i--) {
             const fr = path[i], blk = /** @type {BlockNode} */ (fr.parentBlock), gSl = /** @type {Slot} */ (fr.grandSlot);
             if (blk.kind === 'rows') {
-                const ti = dir === 'down' ? fr.slotIdx + 1 : fr.slotIdx - 1;
+                const stride = blk.meta.equations ? 2 : 1;
+                const ti = dir === 'down' ? fr.slotIdx + stride : fr.slotIdx - stride;
                 if (ti >= 0 && ti < blk.slots.length) return withCursor(st, { slotId: blk.slots[ti].id, index: Math.min(st.cursor.index, blk.slots[ti].items.length) });
                 continue;
             }
@@ -574,7 +622,20 @@
             const nt = mapSlot(st.tree, gSl.id, (s) => ({ id: s.id, name: s.name, items: s.items.slice(0, bIdx).concat(s.items.slice(bIdx + 1)) }));
             return commitEdit(st, nt, { slotId: gSl.id, index: bIdx });
         }
-        if (blk.kind === 'rows' && top.slotIdx > 0 && !top.slot.items.length) {
+        if (blk.kind === 'rows' && blk.meta.equations && top.slotIdx >= 2 && top.slotIdx % 2 === 0 && !top.slot.items.length && !blk.slots[top.slotIdx + 1]?.items.length) {
+            if (blk.slots.length === 4) {
+                const l0 = blk.slots[0].items, r0 = blk.slots[1].items;
+                const kept = l0.length || r0.length ? l0.concat([makeLeaf('=')], r0) : [];
+                const nt = mapSlot(st.tree, gSl.id, (s) => ({ id: s.id, name: s.name, items: s.items.slice(0, bIdx).concat(kept, s.items.slice(bIdx + 1)) }));
+                return commitEdit(st, nt, { slotId: gSl.id, index: bIdx + kept.length });
+            }
+            const prevSl = blk.slots[top.slotIdx - 1];
+            const nt = mapBlock(st.tree, blk.id, (b) => ({
+                id: b.id, kind: b.kind, slots: b.slots.slice(0, top.slotIdx).concat(b.slots.slice(top.slotIdx + 2)), meta: b.meta,
+            }));
+            return commitEdit(st, nt, { slotId: prevSl.id, index: prevSl.items.length });
+        }
+        if (blk.kind === 'rows' && !blk.meta.equations && top.slotIdx > 0 && !top.slot.items.length) {
             const prevSl = blk.slots[top.slotIdx - 1], joinIdx = prevSl.items.length;
             if (blk.slots.length === 2) {
                 const nt = mapSlot(st.tree, gSl.id, (s) => ({ id: s.id, name: s.name, items: s.items.slice(0, bIdx).concat(prevSl.items, s.items.slice(bIdx + 1)) }));
@@ -609,6 +670,11 @@
         if (!path) return st;
         for (let i = path.length - 1; i >= 1; i--) {
             const fr = path[i], blk = /** @type {BlockNode} */ (fr.parentBlock);
+            if (blk.kind === 'rows' && blk.meta.equations) {
+                const lhs = makeSlot('lhs'), rhs = makeSlot('rhs'), at = (Math.floor(fr.slotIdx / 2) + 1) * 2;
+                const nt = mapBlock(st.tree, blk.id, (b) => ({ id: b.id, kind: b.kind, slots: b.slots.slice(0, at).concat([lhs, rhs], b.slots.slice(at)), meta: b.meta }));
+                return commitEdit(st, nt, { slotId: lhs.id, index: 0 });
+            }
             if (blk.kind === 'rows' || NODE_SPECS[blk.kind].variadic) {
                 const added = makeSlot(blk.kind === 'rows' ? 'row' : 'arg'), at = fr.slotIdx + 1;
                 const nt = mapBlock(st.tree, blk.id, (b) => ({ id: b.id, kind: b.kind, slots: b.slots.slice(0, at).concat([added], b.slots.slice(at)), meta: b.meta }));
@@ -622,7 +688,7 @@
     // ── Funkcje brzegowe 1 i 2: toLatex oraz toExpr ────────────────────────────
     /** @type {Record<string, string>} */
     const LEAF_TEX = {
-        '*': '\\cdot ', '×': '\\cdot ', '·': '\\cdot ', '÷': '\\div ', '−': '-',
+        '*': '\\cdot ', '×': '\\cdot ', '·': '\\cdot ', '÷': '\\div ', '−': '-', '=': '\\mathrel{\\htmlClass{calc-eqrel}{=}}',
         'π': '\\pi ', '∞': '\\infty ', '≤': '\\le ', '≥': '\\ge ', '≠': '\\ne ',
         '→': '\\to ', '⇌': '\\rightleftharpoons ', '°': '^{\\circ}', '′': '^{\\prime}', '″': '^{\\prime\\prime}',
         '%': '\\%', 'mod': '\\bmod ', 'Δ': '\\Delta ', 'φ': '\\varphi ', 'θ': '\\theta ', ',': '{,}',
@@ -837,6 +903,7 @@
                 return a.meta.name === b.meta.name && a.meta.variant === b.meta.variant &&
                     !!a.meta.definite === !!b.meta.definite && a.meta.style === b.meta.style &&
                     !!a.meta.hasOrder === !!b.meta.hasOrder && !!a.meta.hasAt === !!b.meta.hasAt &&
+                    !!a.meta.equations === !!b.meta.equations && !!a.meta.seconds === !!b.meta.seconds &&
                     a.slots.length === b.slots.length;
             }
             return false;
@@ -874,9 +941,19 @@
         if (!sl) return null;
         const idx = Math.max(0, Math.min(st.cursor.index, sl.items.length));
         const added = parsed.root.items;
+        let pull = 0;
+        if (added.length === 1 && isBlock(added[0]) && !added[0].slots[0].items.length) {
+            const bSpec = NODE_SPECS[added[0].kind];
+            const cmdLeadEmpty = added[0].kind === 'cmd' && Array.isArray(added[0].meta.parts) && added[0].meta.parts[0] === '';
+            const wrapMode = bSpec.wrapPrev || (cmdLeadEmpty ? 'term' : false);
+            if (wrapMode) {
+                pull = pullPrevCount(sl.items, idx, wrapMode);
+                if (pull > 0) added[0].slots[0].items = sl.items.slice(idx - pull, idx);
+            }
+        }
         const nextTree = mapSlot(st.tree, sl.id, (s) => ({
             id: s.id, name: s.name,
-            items: s.items.slice(0, idx).concat(added, s.items.slice(idx)),
+            items: s.items.slice(0, idx - pull).concat(added, s.items.slice(idx)),
         }));
         /** @param {Item[]} list @returns {string | null} */
         function firstEmptySlot(list) {
@@ -891,7 +968,7 @@
             return null;
         }
         const emptyId = firstEmptySlot(added);
-        const nextCur = emptyId ? { slotId: emptyId, index: 0 } : { slotId: sl.id, index: idx + added.length };
+        const nextCur = emptyId ? { slotId: emptyId, index: 0 } : { slotId: sl.id, index: idx - pull + added.length };
         return commitEdit(st, nextTree, nextCur);
     }
 
@@ -977,6 +1054,25 @@
         return null;
     }
 
+    /** Znajduje pojedynczy znak „=” na poziomie 0 nawiasów (bez <=, >=, !=, ==); -1 gdy brak lub > 1.
+     * @param {string} s @returns {number} */
+    function findSingleTopEq(s) {
+        let d = 0, bars = 0, hit = -1;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '(' || c === '[' || c === '{') d++;
+            else if (c === ')' || c === ']' || c === '}') d--;
+            else if (c === '|') bars++;
+            else if (c === '=' && d === 0 && bars % 2 === 0) {
+                const prev = s[i - 1], next = s[i + 1];
+                if (prev === '<' || prev === '>' || prev === '!' || prev === '=' || next === '=') continue;
+                if (hit >= 0) return -1;
+                hit = i;
+            }
+        }
+        return hit;
+    }
+
     /** @param {string} raw @returns {Tree | null} */
     function fromExpr(raw) {
         if (raw == null) return null;
@@ -991,6 +1087,23 @@
             if (!/^ciąg\s+/i.test(t)) {
                 const rowParts = splitTopLevel(t, ';');
                 if (rowParts.length >= 2 && rowParts.length <= 6) {
+                    const eqSplits = rowParts.map((p) => {
+                        const eqI = findSingleTopEq(p);
+                        return eqI >= 0 ? [p.slice(0, eqI), p.slice(eqI + 1)] : null;
+                    });
+                    const hasEqSlot = eqSplits.every(Boolean) && eqSplits.some((pair) => {
+                        const l = /** @type {string[]} */ (pair)[0].trim(), r = /** @type {string[]} */ (pair)[1].trim();
+                        return l === SLOT_CH || r === SLOT_CH;
+                    });
+                    if (hasEqSlot) {
+                        /** @type {Slot[]} */ const eqSlots = [];
+                        for (const pair of /** @type {string[][]} */ (eqSplits)) {
+                            const lI = parseSlotItems(pair[0]), rI = parseSlotItems(pair[1]);
+                            if (!lI || !rI) return null;
+                            eqSlots.push(makeSlot('lhs', lI), makeSlot('rhs', rI));
+                        }
+                        return [makeBlock('rows', eqSlots, { equations: true })];
+                    }
                     const slots = [];
                     for (const p of rowParts) { const it = parseSlotItems(p); if (!it) return null; slots.push(makeSlot('row', it)); }
                     return [makeBlock('rows', slots)];
@@ -998,10 +1111,18 @@
             }
             const czyM = /^czy\s+(.+?)\s+jest\s+pierwsza$/i.exec(t);
             if (czyM) { const b = parseSlotItems(czyM[1]); return b ? [makeBlock('cmd', [makeSlot('body', b)], { cmd: 'czy', parts: ['czy ', ' jest pierwsza'] })] : null; }
+            const degRadM = /^(.+?)°\s+na\s+rad$/i.exec(t);
+            if (degRadM) { const b = parseSlotItems(degRadM[1]); return b ? [makeBlock('cmd', [makeSlot('body', b)], { cmd: 'na', parts: ['', '° na rad'] })] : null; }
+            const radDegM = /^(.+?)\s+rad\s+na\s+°$/i.exec(t);
+            if (radDegM) { const b = parseSlotItems(radDegM[1]); return b ? [makeBlock('cmd', [makeSlot('body', b)], { cmd: 'na', parts: ['', ' rad na °'] })] : null; }
             const naM = /^(.+?)\s+na\s+(bin|hex|dec|rad|°)$/i.exec(t);
             if (naM) { const b = parseSlotItems(naM[1]); return b ? [makeBlock('cmd', [makeSlot('body', b)], { cmd: 'na', parts: ['', ' na ' + naM[2]] })] : null; }
+            const dlaM = /^(.+?)\s+dla\s+([a-z])\s*=\s*(\S+)$/i.exec(t);
+            if (dlaM) { const b = parseSlotItems(dlaM[1]), a = parseSlotItems(dlaM[3]); return b && a ? [makeBlock('cmd', [makeSlot('body', b), makeSlot('at', a)], { cmd: 'dla', parts: ['', ' dla ' + dlaM[2] + '=', ''] })] : null; }
             const stM = /^styczna\s+(.+?)\s+w\s+x\s*=\s*(\S+)$/i.exec(t);
             if (stM) { const b = parseSlotItems(stM[1]), a = parseSlotItems(stM[2]); return b && a ? [makeBlock('cmd', [makeSlot('body', b), makeSlot('at', a)], { cmd: 'styczna', parts: ['styczna ', ' w x=', ''] })] : null; }
+            const miedzyM = /^pole\s+między\s+(.+?)\s+i\s+(.+)$/i.exec(t);
+            if (miedzyM) { const a = parseSlotItems(miedzyM[1]), b = parseSlotItems(miedzyM[2]); return a && b ? [makeBlock('cmd', [makeSlot('body', a), makeSlot('arg', b)], { cmd: 'pole między', parts: ['pole między ', ' i ', ''] })] : null; }
             const podM = /^pole\s+pod\s+(.+?)\s+od\s+(\S+)\s+do\s+(\S+)$/i.exec(t);
             if (podM) {
                 const b = parseSlotItems(podM[1]), f = parseSlotItems(podM[2]), to = parseSlotItems(podM[3]);
@@ -1025,6 +1146,11 @@
             }
             const cmdM = CMD_PREFIX_RE.exec(t);
             if (cmdM) { const b = parseSlotItems(cmdM[2]); return b ? [makeBlock('cmd', [makeSlot('body', b)], { cmd: cmdM[1], parts: [cmdM[1] + ' ', ''] })] : null; }
+            const seqM = /^([a-z]|□)_(?:\(([^()]+)\)|([a-z0-9]|□))\s*=\s*([\s\S]+)$/i.exec(t);
+            if (seqM) {
+                const nm = parseSlotItems(seqM[1]), ix = parseSlotItems(seqM[2] != null ? seqM[2] : seqM[3]), bd = parseSlotItems(seqM[4]);
+                return nm && ix && bd ? [makeBlock('seq', [makeSlot('name', nm), makeSlot('idx', ix), makeSlot('body', bd)])] : null;
+            }
             const mixM = /^([−-]\s*)?(\d+|□)\s+(\d+|□)\s*\/\s*(\d+|□)$/.exec(t);
             if (mixM) {
                 const w = parseSlotItems(mixM[2]), n = parseSlotItems(mixM[3]), d = parseSlotItems(mixM[4]);
@@ -1045,6 +1171,16 @@
                 while (i < s.length && (s[i] === ' ' || s[i] === '\t')) i++;
                 if (i >= s.length) return null;
                 const c = s[i], rest = s.slice(i);
+                const dmsM = /^(\d+(?:[.,]\d+)?|[a-z]|□)°(\d+(?:[.,]\d+)?|[a-z]|□)′(?:(\d+(?:[.,]\d+)?|[a-z]|□)″)?/.exec(rest);
+                if (dmsM) {
+                    const dI = parseSlotItems(dmsM[1]), mI = parseSlotItems(dmsM[2]), sI = dmsM[3] != null ? parseSlotItems(dmsM[3]) : null;
+                    if (!dI || !mI || (dmsM[3] != null && !sI)) return null;
+                    i += dmsM[0].length;
+                    const slots = dmsM[3] != null
+                        ? [makeSlot('deg', dI), makeSlot('min', mI), makeSlot('sec', /** @type {Item[]} */ (sI))]
+                        : [makeSlot('deg', dI), makeSlot('min', mI)];
+                    return [makeBlock('dms', slots, { seconds: dmsM[3] != null })];
+                }
                 if (c === '(' || c === '[' || c === '{') {
                     const cl = findClose(s, i);
                     if (cl < 0) return null;

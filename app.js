@@ -1677,6 +1677,19 @@
             if (changed) liveEval();
             else { _syncCalcDrawn(); _placeInlineHint(); }
         }
+        function _ftOvertypeEq(st) {
+            var FT = window.MATM0_FTREE;
+            if (!FT || !st) return null;
+            var path = FT.findPath(st.tree, st.cursor.slotId);
+            var top = path && path[path.length - 1];
+            if (!top || !top.parentBlock || st.cursor.index !== top.slot.items.length) return null;
+            var blk = top.parentBlock;
+            if ((blk.kind === 'rows' && blk.meta && blk.meta.equations && top.slot.name === 'lhs') ||
+                (blk.kind === 'seq' && top.slot.name === 'idx')) {
+                return FT.moveRight(st);
+            }
+            return null;
+        }
         function _ftMoveHoriz(st, dir, keepFocus) {
             var FT = window.MATM0_FTREE;
             if (!FT || !st) return false;
@@ -1812,7 +1825,7 @@
             }
 
             // [EN] strzałki + Tab w rysunku (komputer, iPad) — model 2D i skoki między okienkami □
-            var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, order: 1, deg: 1, n: 1, k: 1 };
+            var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, lhs: 1, rhs: 1, order: 1, deg: 1, n: 1, k: 1 };
             function _handleFormulaKeydown(e) {
                 if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return false;
                 var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE, nv = calcExpr.value;
@@ -2036,6 +2049,14 @@
                             e.preventDefault();
                             _ftCommit(FT.insertChar(ftOp, chIn), { keepFocus: true });
                             return;
+                        }
+                        if (chIn === '=') {
+                            var ovEq = _ftOvertypeEq(ftIn);
+                            if (ovEq) {
+                                e.preventDefault();
+                                _ftCommit(ovEq, { keepFocus: true });
+                                return;
+                            }
                         }
                         if (/^[0-9.,*×÷=]$/.test(chIn)) {
                             e.preventDefault();
@@ -3096,6 +3117,7 @@
                 else if (k.ins) {
                     if (k.ins === ' mod ') nextK = FT.insertChar(baseK, 'mod');
                     else if (k.ins === '-∞') nextK = FT.insertText(baseK, '-∞');
+                    else if (k.ins === '=') nextK = _ftOvertypeEq(baseK) || FT.insertChar(baseK, '=');
                     else if (k.ins.length === 1 && k.ins !== '→' && k.ins !== '⇌') nextK = FT.insertChar(baseK, k.ins);
                     else if (/^(?:π\/\d|a_[1n])$/.test(k.ins)) nextK = FT.insertTemplate(baseK, k.ins);
                 }
