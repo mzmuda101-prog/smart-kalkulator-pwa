@@ -65,6 +65,7 @@ const ASSETS_TO_CACHE = [
     './js/scanner-auto.js',
     './js/latex-to-expr.js',
     './js/formula-model.js',
+    './js/formula-tree.js',
     './js/expr-to-latex.js',
     './js/step-formulas.js',
     './js/step-focus.js',

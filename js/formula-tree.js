@@ -148,9 +148,16 @@
         },
         nroot: {
             kind: 'nroot', vertical: { down: { deg: 'rad' }, up: { rad: 'deg' } },
-            build: (o = {}) => makeBlock('nroot', [makeSlot('deg', textToItems(o.deg)), makeSlot('rad', textToItems(o.rad))]),
+            build: (o = {}) => makeBlock('nroot', [makeSlot('deg', textToItems(o.deg)), makeSlot('rad', textToItems(o.rad))], {
+                shorthand: o.shorthand === '∛' || o.shorthand === '∜' ? o.shorthand : '',
+            }),
             toLatex: (n, r) => wrapId(n, '\\sqrt[' + r(n.slots[0]) + ']{' + r(n.slots[1]) + '}'),
-            toExpr: (n, r) => '(' + r(n.slots[1]) + ')^(1/(' + r(n.slots[0]) + '))',
+            toExpr: (n, r) => {
+                const sh = n.meta.shorthand;
+                if (sh === '∛' && slotPlainText(n.slots[0]) === '3') return '∛(' + r(n.slots[1]) + ')';
+                if (sh === '∜' && slotPlainText(n.slots[0]) === '4') return '∜(' + r(n.slots[1]) + ')';
+                return '(' + r(n.slots[1]) + ')^(1/(' + r(n.slots[0]) + '))';
+            },
         },
         abs: {
             kind: 'abs', unwrapOnFirst: true,
@@ -199,11 +206,14 @@
                 makeSlot('var', textToItems(o.var === '' ? '' : String(o.var || 'x'))),
                 makeSlot('target', textToItems(o.target)),
                 makeSlot('body'),
-            ]),
-            toLatex: (n, r) => wrapId(n, '\\lim_{' + r(n.slots[0]) + '\\to ' + renderLimTargetLatex(n.slots[1], r) + '} ' + r(n.slots[2])),
+            ], { side: o.side === '+' || o.side === '-' ? o.side : '' }),
+            toLatex: (n, r) => wrapId(n, '\\lim_{' + r(n.slots[0]) + '\\to ' + renderLimTargetLatex(n.slots[1], r, n.meta.side) + '} ' + r(n.slots[2])),
             toExpr: (n, r) => {
                 const fr = singleSimpleFrac(n.slots[1]);
-                return 'lim ' + r(n.slots[0]) + '→' + (fr ? r(fr.slots[0]) + '/' + r(fr.slots[1]) : r(n.slots[1])) + ' ' + r(n.slots[2]);
+                const last = n.slots[1].items[n.slots[1].items.length - 1];
+                const hasTailSide = last && !isBlock(last) && (last.value === '+' || last.value === '-' || last.value === '−');
+                const side = n.meta.side && !hasTailSide ? n.meta.side : '';
+                return 'lim ' + r(n.slots[0]) + '→' + (fr ? r(fr.slots[0]) + '/' + r(fr.slots[1]) : r(n.slots[1])) + side + ' ' + r(n.slots[2]);
             },
         },
         deriv: {
@@ -445,8 +455,9 @@
     /** @param {EditorState} st @returns {EditorState} */
     const moveDown = (st) => moveVertical(st, 'down');
 
-    /** @param {EditorState} st @param {1 | -1} dir @returns {EditorState} */
-    function jumpPlaceholder(st, dir) {
+    /** @param {EditorState} st @param {1 | -1} dir @param {{ wrap?: boolean }} [opts] @returns {EditorState} */
+    function jumpPlaceholder(st, dir, opts) {
+        const wrap = !opts || opts.wrap !== false;
         /** @type {Array<{ slotId: string, pos: number }>} */ const empties = [];
         let tick = 0, curPos = -1;
         /** @param {Slot} sl */
@@ -462,15 +473,17 @@
         }
         walk(st.tree.root);
         if (!empties.length) return st;
-        const target = dir > 0
-            ? (empties.find((e) => e.pos > curPos && e.slotId !== st.cursor.slotId) || empties[0])
-            : ([...empties].reverse().find((e) => e.pos < curPos && e.slotId !== st.cursor.slotId) || empties[empties.length - 1]);
+        const found = dir > 0
+            ? empties.find((e) => e.pos > curPos && e.slotId !== st.cursor.slotId)
+            : [...empties].reverse().find((e) => e.pos < curPos && e.slotId !== st.cursor.slotId);
+        const target = found || (wrap ? (dir > 0 ? empties[0] : empties[empties.length - 1]) : null);
+        if (!target || target.slotId === st.cursor.slotId) return st;
         return withCursor(st, { slotId: target.slotId, index: 0 });
     }
-    /** @param {EditorState} st @returns {EditorState} */
-    const nextPlaceholder = (st) => jumpPlaceholder(st, 1);
-    /** @param {EditorState} st @returns {EditorState} */
-    const prevPlaceholder = (st) => jumpPlaceholder(st, -1);
+    /** @param {EditorState} st @param {{ wrap?: boolean }} [opts] @returns {EditorState} */
+    const nextPlaceholder = (st, opts) => jumpPlaceholder(st, 1, opts);
+    /** @param {EditorState} st @param {{ wrap?: boolean }} [opts] @returns {EditorState} */
+    const prevPlaceholder = (st, opts) => jumpPlaceholder(st, -1, opts);
 
     // ── Edycja: wstawianie, atomy, nowy wiersz, uniwersalny backspace ──────────
     /** @param {EditorState} st @param {Item[]} added @returns {EditorState} */
@@ -517,14 +530,20 @@
         let pull = 0;
         if (spec.wrapPrev && o.wrapPrev !== false && !node.slots[0].items.length) {
             pull = pullPrevCount(sl.items, idx, spec.wrapPrev);
-            if (pull > 0) node.slots[0].items = sl.items.slice(idx - pull, idx);
+            if (pull > 0) {
+                const pulled = sl.items.slice(idx - pull, idx);
+                node.slots[0].items = spec.wrapPrev === 'term' ? unwrapSingleParen(pulled) : pulled;
+            }
         }
         const nextTree = mapSlot(st.tree, sl.id, (s) => ({
             id: s.id, name: s.name,
             items: s.items.slice(0, idx - pull).concat([node], s.items.slice(idx)),
         }));
-        const target = node.slots.find((s) => !s.items.length) || node.slots[0];
-        return commitEdit(st, nextTree, { slotId: target.id, index: target.items.length });
+        const emptySlot = node.slots.find((s) => !s.items.length);
+        const nextCur = emptySlot
+            ? { slotId: emptySlot.id, index: 0 }
+            : (pull > 0 ? { slotId: sl.id, index: idx - pull + 1 } : { slotId: node.slots[0].id, index: node.slots[0].items.length });
+        return commitEdit(st, nextTree, nextCur);
     }
 
     /** @param {BlockNode} blk @returns {boolean} */
@@ -556,18 +575,15 @@
             const nt = mapSlot(st.tree, gSl.id, (s) => ({ id: s.id, name: s.name, items: s.items.slice(0, bIdx).concat(s.items.slice(bIdx + 1)) }));
             return commitEdit(st, nt, { slotId: gSl.id, index: bIdx });
         }
-        if (blk.kind === 'rows' && top.slotIdx > 0) {
+        if (blk.kind === 'rows' && top.slotIdx > 0 && !top.slot.items.length) {
             const prevSl = blk.slots[top.slotIdx - 1], joinIdx = prevSl.items.length;
-            if (blk.slots.length === 2 && !top.slot.items.length) {
+            if (blk.slots.length === 2) {
                 const nt = mapSlot(st.tree, gSl.id, (s) => ({ id: s.id, name: s.name, items: s.items.slice(0, bIdx).concat(prevSl.items, s.items.slice(bIdx + 1)) }));
                 return commitEdit(st, nt, { slotId: gSl.id, index: bIdx + joinIdx });
             }
-            const nt = mapBlock(st.tree, blk.id, (b) => {
-                const ns = b.slots.slice();
-                ns[top.slotIdx - 1] = { id: prevSl.id, name: prevSl.name, items: prevSl.items.concat(top.slot.items) };
-                ns.splice(top.slotIdx, 1);
-                return { id: b.id, kind: b.kind, slots: ns, meta: b.meta };
-            });
+            const nt = mapBlock(st.tree, blk.id, (b) => ({
+                id: b.id, kind: b.kind, slots: b.slots.slice(0, top.slotIdx).concat(b.slots.slice(top.slotIdx + 1)), meta: b.meta,
+            }));
             return commitEdit(st, nt, { slotId: prevSl.id, index: joinIdx });
         }
         if (spec.variadic && top.slotIdx > 0 && !top.slot.items.length && blk.slots.length > (blk.meta.minArgs || 1)) {
@@ -615,57 +631,259 @@
     /** @param {LeafNode} leaf */
     const leafToLatex = (leaf) => '\\htmlData{id=' + leaf.id + '}{' + (LEAF_TEX[leaf.value] || (/^[\\{}$&#^_~]$/.test(leaf.value) ? '\\' + leaf.value : leaf.value)) + '}';
 
-    /** @param {Slot} sl @param {(s: Slot, raw?: boolean) => string} rSlot */
-    function renderLimTargetLatex(sl, rSlot) {
+    const TRAILING_BINOP_RE = /^[+=*×·÷<>≤≥≠]$/;
+    /** Czy ostatni element slotu to urwany operator binarny wymagający okienka-ducha □ w rysunku.
+     * @param {Slot} sl @returns {boolean} */
+    function hasTrailingBinaryOp(sl) {
+        if (!sl.items.length || sl.name === 'target') return false;
+        const last = sl.items[sl.items.length - 1];
+        if (isBlock(last)) return false;
+        if (TRAILING_BINOP_RE.test(last.value)) return true;
+        if ((last.value === '-' || last.value === '−') && sl.items.length > 1) {
+            const prev = sl.items[sl.items.length - 2];
+            return isBlock(prev) || !OP_STOP_RE.test(prev.value);
+        }
+        return false;
+    }
+
+    /** @param {Slot} sl @param {(s: Slot, raw?: boolean, noWrap?: boolean) => string} rSlot @param {string} [side] */
+    function renderLimTargetLatex(sl, rSlot, side) {
+        let inner = '';
         if (sl.items.length >= 2) {
             const last = sl.items[sl.items.length - 1], prev = sl.items[sl.items.length - 2];
             if (!isBlock(last) && (last.value === '+' || last.value === '-' || last.value === '−') && (isBlock(prev) || !OP_STOP_RE.test(prev.value))) {
-                return rSlot({ id: sl.id, name: sl.name, items: sl.items.slice(0, -1) }) + '^{' + leafToLatex(last) + '}';
+                inner = rSlot({ id: sl.id, name: sl.name, items: sl.items.slice(0, -1) }, false, true) + '^{' + leafToLatex(last) + '}';
             }
         }
-        return rSlot(sl);
+        if (!inner) inner = rSlot(sl, false, !!side);
+        if (side) {
+            const last = sl.items[sl.items.length - 1];
+            const hasTail = last && !isBlock(last) && (last.value === '+' || last.value === '-' || last.value === '−');
+            if (!hasTail) inner += '^{' + side + '}';
+            if (sl.items.length) return '\\htmlData{slot=' + sl.id + ',scope=' + sl.name + '}{' + inner + '}';
+            return inner;
+        }
+        if (sl.items.length >= 2 && inner.indexOf('scope=' + sl.name) < 0) {
+            return '\\htmlData{slot=' + sl.id + ',scope=' + sl.name + '}{' + inner + '}';
+        }
+        return inner;
     }
 
     /** @param {Tree} tree @param {Cursor | null} [cursor] @param {{ caret?: boolean }} [opts] @returns {string} */
     function toLatex(tree, cursor, opts) {
         const showCaret = !opts || opts.caret !== false;
-        /** @param {Slot} sl @param {boolean} [mirror] @returns {string} */
-        function renderSlot(sl, mirror) {
+        /** @param {Slot} sl @param {boolean} [mirror] @param {boolean} [noWrap] @returns {string} */
+        function renderSlot(sl, mirror, noWrap) {
             const isActive = !mirror && !!cursor && cursor.slotId === sl.id;
             if (!sl.items.length) {
                 if (sl.id === tree.root.id) return isActive && showCaret ? '\\htmlData{caret=1}{}' : '';
                 const sq = '\\htmlClass{' + (isActive ? 'calc-slot calc-slot--active' : 'calc-slot') + '}{\\square}';
-                return mirror ? sq : '\\htmlData{id=' + sl.id + '}{' + sq + '}';
+                return mirror ? sq : '\\htmlData{slot=' + sl.id + ',id=' + sl.id + '}{' + sq + '}';
             }
             let out = '';
             const cIdx = isActive ? Math.max(0, Math.min(/** @type {Cursor} */ (cursor).index, sl.items.length)) : -1;
             for (let i = 0; i < sl.items.length; i++) {
                 if (showCaret && i === cIdx) out += '\\htmlData{caret=1}{}';
                 const it = sl.items[i];
-                out += isBlock(it) ? NODE_SPECS[it.kind].toLatex(it, renderSlot) : (mirror ? (LEAF_TEX[it.value] || it.value) : leafToLatex(it));
+                if (isBlock(it)) {
+                    out += NODE_SPECS[it.kind].toLatex(it, renderSlot);
+                    continue;
+                }
+                if (!mirror && it.kind === 'ch' && /^[0-9]$/.test(it.value)) {
+                    let j = i + 1;
+                    let digits = it.value;
+                    while (j < sl.items.length && !(showCaret && j === cIdx)) {
+                        const nx = sl.items[j];
+                        if (isBlock(nx) || nx.kind !== 'ch' || !/^[0-9]$/.test(nx.value)) break;
+                        digits += nx.value;
+                        j++;
+                    }
+                    out += '\\htmlData{id=' + it.id + '}{' + digits + '}';
+                    i = j - 1;
+                    continue;
+                }
+                out += mirror ? (LEAF_TEX[it.value] || it.value) : leafToLatex(it);
             }
             if (showCaret && cIdx === sl.items.length) out += '\\htmlData{caret=1}{}';
+            if (!mirror && hasTrailingBinaryOp(sl)) out += '\\htmlClass{calc-slot calc-slot--ghost}{\\square}';
+            if (!mirror && !noWrap && sl.id !== tree.root.id) {
+                return '\\htmlData{slot=' + sl.id + ',scope=' + sl.name + '}{' + out + '}';
+            }
             return out;
         }
-        return renderSlot(tree.root, false);
+        return renderSlot(tree.root, false, false);
     }
 
-    /** @param {Tree} tree @returns {string} */
-    function toExpr(tree) {
+    /** @typedef {{ start: number, end: number, empty: boolean, offsets: number[] }} SlotExprSpan */
+    const MK_OPEN = '\uE000';
+    const MK_CLOSE = '\uE001';
+
+    /** Buduje tekst wyrażenia oraz dokładne mapowanie pozycji każdego slotu i indeksu (jedno źródło prawdy).
+     * @param {Tree} tree @returns {{ expr: string, slots: Record<string, SlotExprSpan> }} */
+    function toExprMap(tree) {
         /** @param {Slot} sl @returns {string} */
         function renderSlot(sl) {
-            if (!sl.items.length) return sl.id === tree.root.id ? '' : SLOT_CH;
-            let out = '';
+            if (!sl.items.length) {
+                if (sl.id === tree.root.id) return MK_OPEN + 'A:' + sl.id + ':0' + MK_CLOSE + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
+                return MK_OPEN + 'E:' + sl.id + MK_CLOSE + SLOT_CH + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
+            }
+            let out = MK_OPEN + 'S:' + sl.id + MK_CLOSE;
             for (let i = 0; i < sl.items.length; i++) {
+                out += MK_OPEN + 'A:' + sl.id + ':' + i + MK_CLOSE;
                 const it = sl.items[i];
                 if (!isBlock(it)) { out += it.value === 'mod' ? ' mod ' : it.value; continue; }
                 let s = NODE_SPECS[it.kind].toExpr(it, renderSlot);
                 if (it.kind === 'frac' && i > 0 && !isBlock(sl.items[i - 1]) && /^[/÷:^]$/.test(/** @type {LeafNode} */ (sl.items[i - 1]).value)) s = '(' + s + ')';
                 out += s;
             }
+            out += MK_OPEN + 'A:' + sl.id + ':' + sl.items.length + MK_CLOSE + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
             return out;
         }
-        return renderSlot(tree.root);
+        const raw = renderSlot(tree.root);
+        /** @type {Record<string, SlotExprSpan>} */ const slots = Object.create(null);
+        let expr = '';
+        let i = 0;
+        while (i < raw.length) {
+            if (raw[i] === MK_OPEN) {
+                const end = raw.indexOf(MK_CLOSE, i + 1);
+                if (end > i) {
+                    const parts = raw.slice(i + 1, end).split(':');
+                    const tag = parts[0], id = parts[1], pos = expr.length;
+                    if (tag === 'E') {
+                        if (!slots[id]) slots[id] = { start: pos, end: pos + 1, empty: true, offsets: [pos] };
+                    } else if (tag === 'S') {
+                        if (!slots[id]) slots[id] = { start: pos, end: pos, empty: false, offsets: [] };
+                    } else if (tag === 'A') {
+                        const idx = Number(parts[2]);
+                        if (!slots[id]) slots[id] = { start: pos, end: pos, empty: false, offsets: [] };
+                        if (slots[id].offsets[idx] === undefined) slots[id].offsets[idx] = pos;
+                    } else if (tag === 'Z') {
+                        if (slots[id] && slots[id].end <= slots[id].start) slots[id].end = pos;
+                    }
+                    i = end + 1;
+                    continue;
+                }
+            }
+            expr += raw[i++];
+        }
+        return { expr: expr, slots: slots };
+    }
+
+    /** @param {Tree} tree @returns {string} */
+    const toExpr = (tree) => toExprMap(tree).expr;
+
+    /** Zamienia kursor w drzewie na zakres [start, end] w stringu #calcExpr (dla pustego slotu zaznacza □).
+     * @param {Tree} tree @param {Cursor} cursor @returns {{ start: number, end: number }} */
+    function cursorToRange(tree, cursor) {
+        const m = toExprMap(tree);
+        const sp = cursor ? m.slots[cursor.slotId] : null;
+        if (!sp) return { start: m.expr.length, end: m.expr.length };
+        if (sp.empty) return { start: sp.start, end: sp.end };
+        const idx = Math.max(0, Math.min(cursor.index, sp.offsets.length - 1));
+        const p = sp.offsets[idx] != null ? sp.offsets[idx] : sp.end;
+        return { start: p, end: p };
+    }
+
+    /** Zamienia pozycję [start, end] ze stringa #calcExpr na najbliższy kursor w drzewie.
+     * @param {Tree} tree @param {number} start @param {number} [end] @returns {Cursor} */
+    function cursorFromRange(tree, start, end) {
+        const m = toExprMap(tree);
+        const s = Math.max(0, Math.min(Number(start) || 0, m.expr.length));
+        const e = end != null ? Math.max(s, Math.min(Number(end), m.expr.length)) : s;
+        // 1. Dokładne trafienie w pusty slot □
+        for (const id of Object.keys(m.slots)) {
+            const sp = m.slots[id];
+            if (sp.empty && ((s === sp.start && e === sp.end) || (s === e && (s === sp.start || s === sp.end)))) {
+                return { slotId: id, index: 0 };
+            }
+        }
+        // 2. Najgłębszy (najwęższy) slot zawierający punkt s z dokładnym przystankiem
+        /** @type {{ slotId: string, index: number, width: number, dist: number } | null} */
+        let best = null;
+        for (const id of Object.keys(m.slots)) {
+            const sp = m.slots[id];
+            if (sp.empty) continue;
+            const width = sp.end - sp.start;
+            const inside = s >= sp.start && s <= sp.end;
+            for (let idx = 0; idx < sp.offsets.length; idx++) {
+                const dist = Math.abs(sp.offsets[idx] - s);
+                const rank = inside ? dist : dist + 10000;
+                if (!best || rank < best.dist || (rank === best.dist && width < best.width)) {
+                    best = { slotId: id, index: idx, width: width, dist: rank };
+                }
+            }
+        }
+        return best ? { slotId: best.slotId, index: best.index } : { slotId: tree.root.id, index: tree.root.items.length };
+    }
+
+    /** Dopasowuje stabilne ID starego drzewa do odbudowanego (np. po fromExpr), aby FormulaFlow zachował ciągłość ruchu.
+     * @param {Tree | null} oldTree @param {Tree | null} newTree @returns {Tree | null} */
+    function reconcileIds(oldTree, newTree) {
+        if (!oldTree || !newTree) return newTree;
+        /** @param {Item} a @param {Item} b @returns {boolean} */
+        function sameKey(a, b) {
+            if (a.kind !== b.kind) return false;
+            if (!isBlock(a) && !isBlock(b)) return a.value === b.value;
+            if (isBlock(a) && isBlock(b)) {
+                return a.meta.name === b.meta.name && a.meta.variant === b.meta.variant &&
+                    !!a.meta.definite === !!b.meta.definite && a.meta.style === b.meta.style &&
+                    !!a.meta.hasOrder === !!b.meta.hasOrder && !!a.meta.hasAt === !!b.meta.hasAt &&
+                    a.slots.length === b.slots.length;
+            }
+            return false;
+        }
+        /** @param {Slot} oSl @param {Slot} nSl @returns {Slot} */
+        function matchSlot(oSl, nSl) {
+            const oIt = oSl.items, nIt = nSl.items;
+            let pre = 0, suf = 0;
+            const minL = Math.min(oIt.length, nIt.length);
+            while (pre < minL && sameKey(oIt[pre], nIt[pre])) pre++;
+            while (suf < minL - pre && sameKey(oIt[oIt.length - 1 - suf], nIt[nIt.length - 1 - suf])) suf++;
+            const nextItems = nIt.map((it, idx) => {
+                let matched = null;
+                if (idx < pre) matched = oIt[idx];
+                else if (idx >= nIt.length - suf) matched = oIt[oIt.length - (nIt.length - idx)];
+                if (!matched) return it;
+                if (!isBlock(it)) return { id: matched.id, kind: it.kind, value: it.value };
+                const ob = /** @type {BlockNode} */ (matched);
+                return {
+                    id: ob.id, kind: it.kind, meta: it.meta,
+                    slots: it.slots.map((s, si) => matchSlot(ob.slots[si], s)),
+                };
+            });
+            return { id: oSl.id, name: nSl.name, items: nextItems };
+        }
+        return { root: matchSlot(oldTree.root, newTree.root) };
+    }
+
+    /** Wstawia szablon tekstowy (np. z klawisza Wzorów) sparsowany przez fromExpr do bieżącego slotu.
+     * @param {EditorState} st @param {string} tpl @returns {EditorState | null} */
+    function insertTemplate(st, tpl) {
+        const parsed = fromExpr(tpl);
+        if (!parsed || !parsed.root.items.length) return null;
+        const sl = findSlot(st.tree, st.cursor.slotId);
+        if (!sl) return null;
+        const idx = Math.max(0, Math.min(st.cursor.index, sl.items.length));
+        const added = parsed.root.items;
+        const nextTree = mapSlot(st.tree, sl.id, (s) => ({
+            id: s.id, name: s.name,
+            items: s.items.slice(0, idx).concat(added, s.items.slice(idx)),
+        }));
+        /** @param {Item[]} list @returns {string | null} */
+        function firstEmptySlot(list) {
+            for (const it of list) {
+                if (!isBlock(it)) continue;
+                for (const sub of it.slots) {
+                    if (!sub.items.length) return sub.id;
+                    const inner = firstEmptySlot(sub.items);
+                    if (inner) return inner;
+                }
+            }
+            return null;
+        }
+        const emptyId = firstEmptySlot(added);
+        const nextCur = emptyId ? { slotId: emptyId, index: 0 } : { slotId: sl.id, index: idx + added.length };
+        return commitEdit(st, nextTree, nextCur);
     }
 
     // ── Funkcja brzegowa 3: fromExpr(str) ──────────────────────────────────────
@@ -761,11 +979,13 @@
         function parseSlotItems(s) {
             const t = s.trim();
             if (!t || t === SLOT_CH) return [];
-            const rowParts = splitTopLevel(t, ';');
-            if (rowParts.length >= 2 && rowParts.length <= 6) {
-                const slots = [];
-                for (const p of rowParts) { const it = parseSlotItems(p); if (!it) return null; slots.push(makeSlot('row', it)); }
-                return [makeBlock('rows', slots)];
+            if (!/^ciąg\s+/i.test(t)) {
+                const rowParts = splitTopLevel(t, ';');
+                if (rowParts.length >= 2 && rowParts.length <= 6) {
+                    const slots = [];
+                    for (const p of rowParts) { const it = parseSlotItems(p); if (!it) return null; slots.push(makeSlot('row', it)); }
+                    return [makeBlock('rows', slots)];
+                }
             }
             const czyM = /^czy\s+(.+?)\s+jest\s+pierwsza$/i.exec(t);
             if (czyM) { const b = parseSlotItems(czyM[1]); return b ? [makeBlock('cmd', [makeSlot('body', b)], { cmd: 'czy', parts: ['czy ', ' jest pierwsza'] })] : null; }
@@ -837,7 +1057,9 @@
                     i++;
                     const rad = readPrimary(true);
                     if (!rad) return null;
-                    return [c === '√' ? makeBlock('sqrt', [makeSlot('rad', rad)]) : makeBlock('nroot', [makeSlot('deg', [makeLeaf(c === '∛' ? '3' : '4')]), makeSlot('rad', rad)])];
+                    return [c === '√'
+                        ? makeBlock('sqrt', [makeSlot('rad', rad)])
+                        : makeBlock('nroot', [makeSlot('deg', [makeLeaf(c === '∛' ? '3' : '4')]), makeSlot('rad', rad)], { shorthand: c })];
                 }
                 if (/^log_/i.test(rest)) {
                     const au = i + 4;
@@ -878,7 +1100,10 @@
                     for (const a of args) { const aI = parseSlotItems(a); if (!aI) return null; slots.push(makeSlot('arg', aI)); }
                     return [makeBlock('fn', slots, { name: nm, pow: fnHit.pow, minArgs: slots.length })];
                 }
-                if (c === SLOT_CH) { i++; return []; }
+                if (c === SLOT_CH) {
+                    if (unwrapParen || s[i + 1] === '^' || s[i + 1] === '_') { i++; return []; }
+                    return null;
+                }
                 if (/^pi(?![a-z])/i.test(rest)) { i += 2; return [makeLeaf('π')]; }
                 if (/^inf(?![a-z])/i.test(rest)) { i += 3; return [makeLeaf('∞')]; }
                 const mNum = /^\d+(?:[.,]\d+)?/.exec(rest);
@@ -914,11 +1139,15 @@
                     if (s[tStart] === '(') { const cl = findClose(s, tStart); if (cl < 0) return null; tEnd = cl + 1; }
                     else while (tEnd < s.length && !/\s/.test(s[tEnd])) tEnd++;
                     const bodyStr = s.slice(tEnd).trim();
+                    const rawT = peelOneParen(s.slice(tStart, tEnd));
+                    let limSide = '';
+                    let tParseStr = rawT;
+                    if (rawT === SLOT_CH + '+' || rawT === SLOT_CH + '-') { limSide = rawT[1]; tParseStr = SLOT_CH; }
                     const vI = bodyStr ? parseSlotItems(limPre[1]) : null;
-                    const tI = vI ? parseSlotItems(peelOneParen(s.slice(tStart, tEnd))) : null;
+                    const tI = vI ? parseSlotItems(tParseStr) : null;
                     const bI = tI ? parseSlotItems(bodyStr) : null;
                     if (!vI || !tI || !bI) return null;
-                    items.push(makeBlock('lim', [makeSlot('var', vI), makeSlot('target', tI), makeSlot('body', bI)]));
+                    items.push(makeBlock('lim', [makeSlot('var', vI), makeSlot('target', tI), makeSlot('body', bI)], { side: limSide }));
                     break;
                 }
                 const sigPre = /^(Σ|∏)\s*\(\s*([a-z]|□)\s*=/i.exec(rest);
@@ -1032,12 +1261,14 @@
     const API = {
         SLOT: SLOT_CH, NODE_SPECS: NODE_SPECS,
         createTree: createTree, createState: createState, cloneTree: cloneTree, isTreeEmpty: isTreeEmpty,
-        findSlot: findSlot, findPath: findPath,
-        insertChar: insertChar, insertText: insertText, insertNode: insertNode,
+        findSlot: findSlot, findPath: findPath, setCursor: withCursor,
+        insertChar: insertChar, insertText: insertText, insertNode: insertNode, insertTemplate: insertTemplate,
         moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown,
         nextPlaceholder: nextPlaceholder, prevPlaceholder: prevPlaceholder,
         backspace: backspace, newRow: newRow, undo: undo, redo: redo,
-        toLatex: toLatex, toExpr: toExpr, fromExpr: fromExpr,
+        toLatex: toLatex, toExpr: toExpr, toExprMap: toExprMap,
+        cursorToRange: cursorToRange, cursorFromRange: cursorFromRange,
+        reconcileIds: reconcileIds, fromExpr: fromExpr,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FTREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

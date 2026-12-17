@@ -123,6 +123,7 @@ try {
   load('js/numeric-eval.js');
   load('js/graph-engine.js');
   load('js/latex-to-expr.js');
+  load('js/formula-tree.js');
   load('js/data-tables.js');
   load('js/format-pl.js');
   load('js/pl-fold.js');

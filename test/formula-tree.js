@@ -811,5 +811,121 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
     ok('backspace z KAŻDEGO przystanku wszystkich 18 klocków nigdy nie rzuca ani nie psuje toLatex()', broken === null, broken);
 }
 
+// ── 15. Mostek UI (Krok 2): mapowanie kursora, reconcileIds, grupowanie cyfr, duch operatora, warianty klawiszy ─
+{
+    // 15a. cursorToRange ↔ cursorFromRange (dwustronna synchronizacja z #calcExpr)
+    let st = FT.insertNode(FT.createState(), 'frac');
+    const fr = st.tree.root.items[0];
+    ok('cursorToRange: puste num w (□)/(□) → [1, 2]',
+        JSON.stringify(FT.cursorToRange(st.tree, st.cursor)) === JSON.stringify({ start: 1, end: 2 }),
+        FT.cursorToRange(st.tree, st.cursor));
+    st = FT.moveRight(st);
+    ok('cursorToRange: puste den w (□)/(□) → [5, 6]',
+        JSON.stringify(FT.cursorToRange(st.tree, st.cursor)) === JSON.stringify({ start: 5, end: 6 }),
+        FT.cursorToRange(st.tree, st.cursor));
+    const backNum = FT.cursorFromRange(st.tree, 1, 2);
+    ok('cursorFromRange(1, 2) na (□)/(□) wraca do slotu num',
+        !!backNum && backNum.slotId === fr.slots[0].id && backNum.index === 0, backNum);
+    const backDen = FT.cursorFromRange(st.tree, 5, 6);
+    ok('cursorFromRange(5, 6) na (□)/(□) wraca do slotu den',
+        !!backDen && backDen.slotId === fr.slots[1].id && backDen.index === 0, backDen);
+
+    const t23 = FT.fromExpr('(2)/(3)');
+    const cNum0 = FT.cursorFromRange(t23, 1, 1);
+    ok('cursorFromRange(1, 1) na (2)/(3) → slot num idx 0',
+        !!cNum0 && FT.findSlot(t23, cNum0.slotId).name === 'num' && cNum0.index === 0, cNum0);
+    const cDenEnd = FT.cursorFromRange(t23, 6, 6);
+    ok('cursorFromRange(6, 6) na (2)/(3) → slot den idx 1',
+        !!cDenEnd && FT.findSlot(t23, cDenEnd.slotId).name === 'den' && cDenEnd.index === 1, cDenEnd);
+
+    // 15b. nextPlaceholder / prevPlaceholder z { wrap: false } (WCAG brak pułapki Tab)
+    let tabSt = FT.insertNode(FT.createState(), 'frac');
+    const tab2 = FT.nextPlaceholder(tabSt, { wrap: false });
+    ok('nextPlaceholder(wrap:false) z num skacze do den', tab2 !== tabSt && FT.findSlot(tab2.tree, tab2.cursor.slotId).name === 'den');
+    const tab3 = FT.nextPlaceholder(tab2, { wrap: false });
+    ok('nextPlaceholder(wrap:false) z ostatniego □ nie zawija (zwraca ten sam stan)', tab3 === tab2);
+    const prev1 = FT.prevPlaceholder(tabSt, { wrap: false });
+    ok('prevPlaceholder(wrap:false) z pierwszego □ nie zawija', prev1 === tabSt);
+
+    // 15c. Grupowanie cyfr w toLatex (12 → jeden span .ML__cmr z id pierwszej cyfry) + slot/scope
+    let dSt = FT.insertNode(FT.createState(), 'sqrt');
+    dSt = FT.insertText(dSt, '12');
+    const d1Id = dSt.tree.root.items[0].slots[0].items[0].id;
+    const dTex = FT.toLatex(dSt.tree, null, { caret: false });
+    ok('toLatex grupuje kolejne cyfry "12" pod id pierwszej cyfry',
+        dTex.includes('\\htmlData{id=' + d1Id + '}{12}'), dTex);
+    ok('toLatex owija niepusty slot atrybutami slot=... i scope=...',
+        dTex.includes('slot=' + dSt.tree.root.items[0].slots[0].id + ',scope=rad'), dTex);
+
+    // 15d. Duch po urwanym operatorze binarnym (i brak ducha w celu granicy 2+)
+    const ghostEq = FT.fromExpr('x^2-5x+6=');
+    ok('toLatex dodaje calc-slot--ghost po urwanym "="',
+        !!ghostEq && FT.toLatex(ghostEq, null, { caret: false }).includes('calc-slot--ghost'),
+        ghostEq && FT.toLatex(ghostEq, null, { caret: false }));
+    const ghostPlus = FT.fromExpr('sqrt(12+)');
+    ok('toLatex dodaje calc-slot--ghost po "+" wewnątrz sqrt',
+        !!ghostPlus && FT.toLatex(ghostPlus, null, { caret: false }).includes('calc-slot--ghost'),
+        ghostPlus && FT.toLatex(ghostPlus, null, { caret: false }));
+    const lim2Plus = FT.fromExpr('lim x→2+ (1)/(x)');
+    ok('toLatex NIE dodaje calc-slot--ghost po "+" w celu granicy lim x→2+',
+        !!lim2Plus && !FT.toLatex(lim2Plus, null, { caret: false }).includes('calc-slot--ghost'),
+        lim2Plus && FT.toLatex(lim2Plus, null, { caret: false }));
+
+    // 15e. Granica jednostronna z pustym celem: lim x→□+ □ i lim x→□- □
+    const limR = FT.fromExpr('lim x→□+ □');
+    ok('fromExpr("lim x→□+ □") parsuje się i zachowuje toExpr === "lim x→□+ □"',
+        !!limR && FT.toExpr(limR) === 'lim x→□+ □', limR && FT.toExpr(limR));
+    let limRSt = FT.insertTemplate(FT.createState(), 'lim x→□+ □');
+    ok('insertTemplate("lim x→□+ □") stawia kursor w celu i wpisanie 2 daje "lim x→2+ □"',
+        FT.toExpr(FT.insertChar(limRSt, '2').tree) === 'lim x→2+ □',
+        FT.toExpr(FT.insertChar(limRSt, '2').tree));
+    ok('lim x→□+ □ toLatex zawiera \\square^{+}',
+        FT.toLatex(limRSt.tree, null, { caret: false }).includes('^{+}'),
+        FT.toLatex(limRSt.tree, null, { caret: false }));
+
+    // 15f. Pierwiastek ∛(□) zachowuje skrót ∛ w toExpr i przechodzi na nroot po zmianie stopnia
+    const cbrtSt = FT.insertTemplate(FT.createState(), '∛(□)');
+    ok('insertTemplate("∛(□)") daje toExpr === "∛(□)" i toLatex z \\sqrt[',
+        FT.toExpr(cbrtSt.tree) === '∛(□)' && FT.toLatex(cbrtSt.tree, null, { caret: false }).includes('\\sqrt['),
+        { expr: FT.toExpr(cbrtSt.tree), tex: FT.toLatex(cbrtSt.tree, null, { caret: false }) });
+
+    // 15g. (1+2) + frac odpakowuje zewnętrzny nawias → (1+2)/(□); 2 + pow2 → kursor za potęgą
+    let pFr = FT.fromExpr('(1+2)');
+    let pFrSt = FT.createState(pFr, { slotId: pFr.root.id, index: pFr.root.items.length });
+    pFrSt = FT.insertNode(pFrSt, 'frac');
+    ok('(1+2) + frac → "(1+2)/(□)" bez podwójnych nawiasów',
+        FT.toExpr(pFrSt.tree) === '(1+2)/(□)', FT.toExpr(pFrSt.tree));
+    let pw2 = FT.insertChar(FT.createState(), '2');
+    pw2 = FT.insertNode(pw2, 'pow', { exp: '2' });
+    pw2 = FT.insertText(pw2, '+1');
+    ok('2 + pow({exp:"2"}) stawia kursor za potęgą → "2^(2)+1"',
+        FT.toExpr(pw2.tree) === '2^(2)+1', FT.toExpr(pw2.tree));
+
+    // 15h. rows: ⌫ na początku NIEPUSTEGO 2. wiersza cofa kursor na koniec 1. wiersza bez sklejania
+    const rTree = FT.fromExpr('x+y=3; x-y=1');
+    const r1 = rTree.root.items[0].slots[1];
+    const rBk1 = FT.backspace(FT.createState(rTree, { slotId: r1.id, index: 0 }));
+    ok('rows: ⌫ na początku niepustego 2. wiersza nie skleja wierszy, cofa do 1.',
+        FT.toExpr(rBk1.tree) === 'x+y=3; x-y=1' && rBk1.cursor.slotId === rTree.root.items[0].slots[0].id && rBk1.cursor.index === 5,
+        { expr: FT.toExpr(rBk1.tree), cur: rBk1.cursor });
+    const rBk2 = FT.backspace(rBk1);
+    ok('rows: drugie ⌫ kasuje "3" z końca 1. wiersza → "x+y=; x-y=1"',
+        FT.toExpr(rBk2.tree) === 'x+y=; x-y=1', FT.toExpr(rBk2.tree));
+
+    // 15i. reconcileIds zachowuje id niezmienionych węzłów po odbudowie przez fromExpr
+    const tOld = FT.fromExpr('1/(2+3)');
+    const tNew = FT.reconcileIds(tOld, FT.fromExpr('1/(2+43)'));
+    const oldFrac = tOld.root.items[0], newFrac = tNew.root.items[0];
+    const old3 = oldFrac.slots[1].items[2], new3 = newFrac.slots[1].items[3];
+    ok('reconcileIds zachowuje id ułamka i niezmienionej cyfry "3"',
+        newFrac.id === oldFrac.id && new3.id === old3.id,
+        { oldFrac: oldFrac.id, newFrac: newFrac.id, old3: old3.id, new3: new3.id });
+
+    // 15j. Odrzucanie luźnych □ zmieszanych z tokenami w slocie (bezpieczny fallback)
+    for (const raw of ['lim n→∞ □(n+2)', '□=□; □=□', 'a_n=□', '□°□′']) {
+        ok(`fromExpr("${raw}") zwraca null (mieszane □ w slocie → fallback)`, FT.fromExpr(raw) === null, FT.fromExpr(raw));
+    }
+}
+
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);
 process.exit(fail ? 1 : 0);
