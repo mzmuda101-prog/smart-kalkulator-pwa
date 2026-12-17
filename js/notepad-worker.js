@@ -17,6 +17,7 @@ importScripts(
     'chem-parse.js',
     'chem-balance.js',
     'chem-ox.js',
+    'chem-redox.js',
     'smart-parser.js',
     'color-calc.js',
     'smart-quantity.js',

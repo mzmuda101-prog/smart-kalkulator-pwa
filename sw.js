@@ -45,6 +45,7 @@ const ASSETS_TO_CACHE = [
     './js/chem-parse.js',
     './js/chem-balance.js',
     './js/chem-ox.js',
+    './js/chem-redox.js',
     './js/smart-parser.js',
     './js/color-calc.js',
     './js/online-live.js',

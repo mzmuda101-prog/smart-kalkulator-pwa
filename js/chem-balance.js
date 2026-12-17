@@ -5,8 +5,9 @@
     // ułamkach (BigInt). Thorne, Chem. Educator 15 (2010), arXiv:1110.4321. Wymiar 1 = jedno zbilansowanie, 0 = nie da się,
     // więcej = kilka niezależnych reakcji (wtedy nie zgadujemy). Zbiór kontrolny: test/fixtures/chem-reactions.json (SymPy).
 
-    const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
+    const g = /** @type {any} */ (typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : globalThis);
     const C = () => g.MATM0_CHEM || require('./chem-parse.js');
+    const RX = () => g.MATM0_CHEM_REDOX || (typeof module !== 'undefined' && module.exports ? require('./chem-redox.js') : null);
 
     /** @typedef {[bigint, bigint]} Q ułamek [licznik, mianownik > 0], zawsze skrócony */
     /** @param {bigint} a @param {bigint} b */
@@ -141,6 +142,20 @@
         const L = r.left.map(key).sort().join(), R = r.right.map(key).sort().join();
         if (L === R) return fail('Po obu stronach są te same substancje: to nie jest reakcja');
         const b = balance(r), all = P.allTerms(r);
+        if (b.kind !== 'ok') {
+            const rxMod = RX();
+            const res = rxMod ? rxMod.resolve(r) : null;
+            if (res && res.kind === 'ok') {
+                const added = (res.addedLeft || []).concat(res.addedRight || []).map((/** @type {any} */ t) => P.speciesText(t));
+                const extraHint = tailHint || (added.length
+                    ? 'Dopisano ' + added.join(' i ') + (res.medium ? ' (środowisko ' + rxMod.mediumLabel(res.medium) + ')' : '')
+                    : res.many ? 'Z bilansu elektronowego (układ ma więcej rozwiązań)' : null);
+                return { value: null, unit: null, kind: 'chem', text: P.reactionText(res.r, res.coefs), explain: { title: 'Reakcja', steps: [], chem: true }, chemHint: extraHint };
+            }
+            if (res && res.kind === 'need-medium') {
+                return tailHint ? fail('') : { value: null, unit: null, text: 'Podaj środowisko', kind: 'chem', error: 'chem', chemEnvPrompt: true };
+            }
+        }
         if (b.kind === 'none') {
             if (b.element) return fail('Nie da się zbilansować: ' + b.element + ' jest tylko po ' + (b.side === 'left' ? 'lewej' : 'prawej') + ' stronie');
             return fail(b.charge ? 'Nie da się zbilansować: ładunek się nie zgadza' : 'Nie da się zbilansować');

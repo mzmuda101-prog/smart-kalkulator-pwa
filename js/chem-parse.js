@@ -13,7 +13,8 @@
     /**
      * @typedef {{formula: string, atoms: Record<string, number>, charge: number, electron?: boolean}} Species
      * @typedef {Species & {coef: string|null, state: string|null}} Term coef = współczynnik wpisany przez użytkownika
-     * @typedef {{left: Term[], right: Term[], arrow: '->'|'<=>'}} Reaction
+     * @typedef {'acidic'|'basic'|'neutral'} Medium
+     * @typedef {{left: Term[], right: Term[], arrow: '->'|'<=>', medium?: Medium}} Reaction
      */
 
     const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -182,16 +183,30 @@
     // sama gwiazdka nie świadczy o chemii („P = U*I” to fizyka); prawdziwy hydrat ma cyfrę (CuSO4*5H2O)
     const chemShape = (t) => !!t.electron || t.charge !== 0 || !!t.state || /[\d()[\]]/.test(t.formula) || Object.keys(t.atoms).some((s) => s.length === 2);
 
-    /** cała reakcja; null = to nie reakcja (albo zapis z błędem) @param {string} raw @returns {Reaction|null} */
-    /** napis do odczytu: normalize bez słowa „zbilansuj” i końcowego „=”/„?” („… -> H2O =” jak w kalkulatorze) @param {string} raw */
+    // środowisko na końcu wpisu (K2c): „w środowisku kwaśnym / zasadowym / obojętnym”, „acidic / basic / neutral”
+    const MEDIUM_TAIL = /(?:\s*[,;]\s*|\s+)(?:(?:w\s+)?[sś]rodowisk[uo]\s+|in\s+)?(kwa[sś]n(?:ym|e)|zasadow(?:ym|e)|oboj[eę]tn(?:ym|e)|acidic|basic|alkaline|neutral)(?:\s+(?:medium|solution))?$/i;
+    /** napis do odczytu: normalize bez słowa „zbilansuj”, środowiska na końcu i końcowego „=”/„?” („… -> H2O =”) @param {string} raw */
     function prep(raw) {
         const nm = normalizeMap(raw);
         const p = /^(?:zbilansuj|zbilansować|bilansuj|balance) /i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
-        const from = p ? p[0].length : 0, to = t ? t.index : nm.s.length;
-        return { s: nm.s.slice(from, Math.max(from, to)), map: nm.map.slice(from, Math.max(from, to)), word: p ? [nm.map[0][0], nm.map[p[0].length - 2][1]] : null };
+        const from = p ? p[0].length : 0;
+        let to = t ? t.index : nm.s.length;
+        /** @type {Medium|null} */ let medium = null;
+        /** @type {[number, number]|null} */ let mediumSpan = null;
+        const body = nm.s.slice(from, Math.max(from, to));
+        const mm = MEDIUM_TAIL.exec(body);
+        if (mm) {
+            const w = mm[1].toLowerCase();
+            medium = /^kwa|^acid/.test(w) ? 'acidic' : /^zas|^bas|^alk/.test(w) ? 'basic' : 'neutral';
+            const lead = /^\s*[,;]?\s*/.exec(mm[0]);
+            const sIdx = from + mm.index + (lead ? lead[0].length : 0);
+            if (sIdx < to && nm.map[sIdx] && nm.map[to - 1]) mediumSpan = [nm.map[sIdx][0], nm.map[to - 1][1]];
+            to = from + mm.index;
+        }
+        return { s: nm.s.slice(from, Math.max(from, to)), map: nm.map.slice(from, Math.max(from, to)), word: p ? [nm.map[0][0], nm.map[p[0].length - 2][1]] : null, medium, mediumSpan };
     }
-    /** @param {string} s @param {Tok[]|null} tk @returns {Reaction|null} */
-    function reactionIn(s, tk) {
+    /** @param {string} s @param {Tok[]|null} tk @param {Medium|null} [medium] @returns {Reaction|null} */
+    function reactionIn(s, tk, medium = null) {
         const m = / (->|<=>) /.exec(s);
         if (!m || s.indexOf(' -> ', m.index + 1) >= 0 || s.indexOf(' <=> ', m.index + 1) >= 0) return null;
         const loc = tk ? /** @type {Tok[]} */ ([]) : null;
@@ -199,10 +214,12 @@
         if (!left || !right || !left.length || !right.length) return null;
         if (!left.concat(right).some(chemShape)) return null; // „300 K -> C”, „B + C -> BC”: jednostki i litery, nie chemia
         if (tk && loc) tk.push(...loc, { k: m[1] === '<=>' ? 'eq' : 'arrow', a: m.index + 1, b: m.index + 1 + m[1].length });
-        return { left, right, arrow: /** @type {'->'|'<=>'} */ (m[1]) };
+        /** @type {Reaction} */ const out = { left, right, arrow: /** @type {'->'|'<=>'} */ (m[1]) };
+        if (medium) out.medium = medium;
+        return out;
     }
     /** @param {string} raw @returns {Reaction|null} */
-    const parseReaction = (raw) => reactionIn(prep(raw).s, null);
+    const parseReaction = (raw) => { const P = prep(raw); return reactionIn(P.s, null, P.medium); };
 
     /** sam wzór (masa molowa): „CuSO4*5H2O”, „SO4^2-” @param {string} raw @returns {Species|null} */
     function parseSpecies(raw) {
@@ -266,7 +283,7 @@
      */
     function scanDraw(raw, tk = null) {
         const P = prep(raw), s = P.s, full = tk ? /** @type {Tok[]} */ ([]) : null;
-        const r = reactionIn(s, full);
+        const r = reactionIn(s, full, P.medium);
         if (r) { if (tk && full) tk.push(...full); return { P, r, sides: [], plus: ['', ''], arrow: '' }; }
         const m = / ?(->|<=>) ?/.exec(s);
         if (!m || / ?(?:->|<=>)/.test(s.slice(m.index + m[0].length))) return null;
@@ -309,6 +326,7 @@
             else if (t.k === 'op') out += '\\mathbin{' + at(t, '+') + '}'; // odstępy jak przy działaniu
             else if (t.k === 'arrow' || t.k === 'eq') out += '\\mathrel{' + at(t, t.k === 'eq' ? '\\rightleftharpoons' : '\\longrightarrow', ',unit=1') + '}';
         }
+        if (d.P.mediumSpan) out += '\\ \\htmlData{at=' + d.P.mediumSpan[0] + '-' + d.P.mediumSpan[1] + ',unit=1}{\\text{' + String(raw).slice(d.P.mediumSpan[0], d.P.mediumSpan[1]) + '}}';
         return out;
     }
     /**
