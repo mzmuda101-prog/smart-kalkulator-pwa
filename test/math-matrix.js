@@ -180,13 +180,53 @@ for (const [q, want, numVal] of RANKS) {
     }
 }
 
-// ── 7. Walidacja solution-model.js dla wszystkich operacji ───
+// ── 7. Tożsamości algebraiczne i wyrażenia złożone ──────────
 {
+    const A = M._core.parseMatrix('[[2, 1, 3], [0, -1, 4], [5, 2, 1]]');
+    const B = M._core.parseMatrix('[[1, -2, 0], [3, 1, 2], [-1, 4, 1]]');
+    // det(A·B) === det(A)·det(B)
+    ok('det(A·B) === det(A)·det(B)',
+        AST.eq(M._core.matDet(M._core.matMul(A, B)), AST.mul(M._core.matDet(A), M._core.matDet(B))));
+    // (A·B)^T === B^T · A^T
+    ok('(A·B)^T === B^T · A^T',
+        M._core.matEq(M._core.matTranspose(M._core.matMul(A, B)), M._core.matMul(M._core.matTranspose(B), M._core.matTranspose(A))));
+    // (A⁻¹)⁻¹ === A
+    const invA = M._core.matInv(A);
+    ok('(A⁻¹)⁻¹ === A (3×3)', !!invA && M._core.matEq(/** @type {any} */ (M._core.matInv(invA)), A));
+    // det(A⁻¹) === 1 / det(A)
+    ok('det(A⁻¹) === 1/det(A)', !!invA && AST.eq(M._core.matDet(invA), AST.div(AST.ONE, M._core.matDet(A))));
+    // tr(A + B) === tr(A) + tr(B)
+    ok('tr(A + B) === tr(A) + tr(B)',
+        AST.eq(M._core.matTrace(M._core.matAdd(A, B)), AST.add(M._core.matTrace(A), M._core.matTrace(B))));
+
+    // Wyrażenie złożone z kilkoma działaniami
+    ok('złożone: det([[1,2],[3,4]] * [[2,0],[1,3]]) = -12', text('det([[1, 2], [3, 4]] * [[2, 0], [1, 3]])') === '−12', text('det([[1, 2], [3, 4]] * [[2, 0], [1, 3]])'));
+    ok('złożone: ([[1, 2], [3, 4]]^T)^T = [[1, 2], [3, 4]]', text('([[1, 2], [3, 4]]^T)^T') === '[[1, 2], [3, 4]]', text('([[1, 2], [3, 4]]^T)^T'));
+    ok('złożone: [[1, 2], [3, 4]] / 2 = [[1/2, 1], [3/2, 2]]', text('[[1, 2], [3, 4]] / 2') === '[[1/2, 1], [3/2, 2]]', text('[[1, 2], [3, 4]] / 2'));
+
+    // Układ prostokątny (nadokreślony i niedookreślony) w Gaussie
+    const overDet = run('gauss [[1, 1 | 3], [1, -1 | 1], [2, 1 | 5]]');
+    ok('gauss nadokreślony spójny 3×2 → x₁ = 2, x₂ = 1', !!overDet && overDet.text === 'x₁ = 2, x₂ = 1', overDet && overDet.text);
+    const underDet = run('gauss [[1, 1, 1 | 3], [0, 1, 2 | 4]]');
+    ok('gauss niedookreślony 2×3 → nieoznaczony z parametrem t', !!underDet && /nieoznaczony/.test(underDet.text || '') && /t/.test(underDet.text || ''), underDet && underDet.text);
+
+    // 4×4 wyznacznik z zamianą wierszy (pierwszy element 0) — zweryfikowane w SymPy: det = 8
+    ok('det 4×4 z zerem w (1,1) i zamianą wierszy', text('det([[0, 1, 2, 3], [1, 2, 3, 4], [2, 1, 0, 1], [3, 0, 1, 2]])') === '8', text('det([[0, 1, 2, 3], [1, 2, 3, 4], [2, 1, 0, 1], [3, 0, 1, 2]])'));
+
+    // Odwrotna 2×2 ma 2 sposoby (Wzór 2×2 + Gauss-Jordan)
+    const inv2 = run('odwrotna [[1, 2], [3, 4]]');
+    ok('odwrotna 2×2: ma 2 sposoby', !!inv2 && inv2.explain && inv2.explain.solution && inv2.explain.solution.sposoby.length === 2, inv2?.explain?.solution?.sposoby?.map((/** @type {any} */ s) => s.nazwa));
+}
+
+// ── 8. Walidacja solution-model.js dla wszystkich operacji ───
+{
+    const { FORMULAS } = require(path.join(root, 'js', 'step-formulas.js'));
     const SAMPLES = [
         '[[1, 2], [3, 4]] + [[5, 6], [7, 8]]',
         '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]',
         '3 * [[1, -2], [0, 4]]',
         '[[1, 2], [3, 4]]^2',
+        '[[1, 2], [3, 4]]^(-2)',
         '[[1, 2], [3, 4]]^T',
         'tr([[1, 2], [3, 4]])',
         'det([[1, 2], [3, 4]])',
@@ -205,8 +245,8 @@ for (const [q, want, numVal] of RANKS) {
     for (const q of SAMPLES) {
         const r = run(q);
         const sol = r && r.explain && r.explain.solution;
-        const errs = sol ? SOL.validateSolution(sol) : ['brak solution'];
-        ok('solution-model OK: ' + q, errs.length === 0, errs);
+        const errs = sol ? SOL.validateSolution(sol, { rules: FORMULAS }) : ['brak solution'];
+        ok('solution-model + rules OK: ' + q, errs.length === 0, errs);
     }
 }
 

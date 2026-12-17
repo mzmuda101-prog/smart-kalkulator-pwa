@@ -18,7 +18,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from sympy import (Abs, Derivative, E, Expr, I, Integral, Limit, S, Symbol, arg as sym_arg, conjugate, im as sym_im, re as sym_re, solveset, diff, limit, nsimplify, oo, pi, sympify, zoo, nan)
+from sympy import (Abs, Derivative, E, Expr, I, Integral, Limit, Matrix, S, Symbol, arg as sym_arg, conjugate, im as sym_im, re as sym_re, solveset, diff, limit, nsimplify, oo, pi, sympify, zoo, nan)
 from sympy.parsing.latex import parse_latex
 from sympy import Function, simplify, sign
 from sympy.core.function import AppliedUndef
@@ -102,11 +102,175 @@ def times_after_group(t: str) -> str:
     return out
 
 
+def parse_pmatrix(body: str, var: Symbol) -> Matrix:
+    rows = []
+    for raw_row in body.split(r"\\"):
+        raw_row = raw_row.strip()
+        if not raw_row:
+            continue
+        cells = [to_expr(c.strip(), var, {}) for c in raw_row.split("&")]
+        rows.append(cells)
+    if not rows:
+        raise Skip("pusta macierz")
+    return Matrix(rows)
+
+
+def eval_matrix_tokens(t: str, mats: dict, var: Symbol):
+    """Prosty, bezpieczny parser wyrażeń macierzowych z tokenami __MAT0__, +, -, \\cdot, ^{T}, ^{n}."""
+    s = t.replace(r"\left", "").replace(r"\right", "").strip()
+    pos = [0]
+
+    def skip_ws():
+        while pos[0] < len(s) and s[pos[0]].isspace():
+            pos[0] += 1
+
+    def peek_str(lit: str) -> bool:
+        skip_ws()
+        return s.startswith(lit, pos[0])
+
+    def parse_sum():
+        left = parse_prod()
+        while True:
+            skip_ws()
+            if pos[0] < len(s) and s[pos[0]] in "+-":
+                op = s[pos[0]]
+                pos[0] += 1
+                right = parse_prod()
+                if not (isinstance(left, Matrix) and isinstance(right, Matrix)):
+                    raise Skip("macierz+skalar")
+                left = left + right if op == "+" else left - right
+            else:
+                break
+        return left
+
+    def parse_prod():
+        left = parse_unary()
+        while True:
+            skip_ws()
+            if peek_str(r"\cdot"):
+                pos[0] += len(r"\cdot")
+                right = parse_unary()
+                left = left * right
+            else:
+                break
+        return left
+
+    def parse_unary():
+        skip_ws()
+        if pos[0] < len(s) and s[pos[0]] == "-":
+            pos[0] += 1
+            return -parse_unary()
+        if pos[0] < len(s) and s[pos[0]] == "+":
+            pos[0] += 1
+            return parse_unary()
+        return parse_postfix()
+
+    def parse_postfix():
+        val = parse_atom()
+        while True:
+            skip_ws()
+            if pos[0] < len(s) and s[pos[0]] == "^":
+                pos[0] += 1
+                skip_ws()
+                if pos[0] < len(s) and s[pos[0]] == "{":
+                    depth, k = 0, pos[0]
+                    for k in range(pos[0], len(s)):
+                        depth += s[k] == "{"
+                        depth -= s[k] == "}"
+                        if depth == 0:
+                            break
+                    exp_s = s[pos[0] + 1:k].strip()
+                    pos[0] = k + 1
+                else:
+                    m_e = re.match(r"(-?\d+|T)", s[pos[0]:])
+                    if not m_e:
+                        raise Skip("wykładnik macierzy")
+                    exp_s = m_e.group(1)
+                    pos[0] += len(exp_s)
+                if exp_s == "T":
+                    if not isinstance(val, Matrix):
+                        raise Skip("transpozycja skalara")
+                    val = val.T
+                else:
+                    try:
+                        n_exp = int(exp_s)
+                    except ValueError as err:
+                        raise Skip("wykładnik macierzy") from err
+                    if isinstance(val, Matrix):
+                        val = val.inv() if n_exp == -1 else (val.inv() ** (-n_exp) if n_exp < 0 else val ** n_exp)
+                    else:
+                        val = val ** n_exp
+            else:
+                break
+        return val
+
+    def parse_atom():
+        skip_ws()
+        m_mat = re.match(r"__MAT(\d+)__", s[pos[0]:])
+        if m_mat:
+            pos[0] += len(m_mat.group(0))
+            return mats[int(m_mat.group(1))]
+        if pos[0] < len(s) and s[pos[0]] == "(":
+            depth, k = 0, pos[0]
+            for k in range(pos[0], len(s)):
+                depth += s[k] == "("
+                depth -= s[k] == ")"
+                if depth == 0:
+                    break
+            if depth != 0:
+                raise Skip("nawias macierzy")
+            inner = s[pos[0] + 1:k]
+            pos[0] = k + 1
+            if "__MAT" in inner:
+                return eval_matrix_tokens(inner, mats, var)
+            return to_expr(inner, var, {})
+        # Skalar (liczba lub ułamek \frac{a}{b}) stojący przed \cdot __MAT...__
+        m_frac = re.match(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", s[pos[0]:])
+        if m_frac:
+            pos[0] += len(m_frac.group(0))
+            return to_expr(m_frac.group(0), var, {})
+        m_num = re.match(r"\d+(?:\.\d+)?", s[pos[0]:])
+        if m_num:
+            pos[0] += len(m_num.group(0))
+            return to_expr(m_num.group(0), var, {})
+        raise Skip("token macierzy")
+
+    out = parse_sum()
+    skip_ws()
+    if pos[0] != len(s):
+        raise Skip("ogon macierzy")
+    return out
+
+
 def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = strip_html_data(tex).strip()
     t = re.sub(r"\\checkmark|\\ \\checkmark", "", t).rstrip(",").strip()
     if t.endswith("{:}"):
         t = t[:-3]
+    if r"\begin{array}" in t:
+        raise Skip("macierz rozszerzona")
+    if r"\begin{pmatrix}" in t:
+        mats = {}
+        idx = [0]
+        def repl_mat(m):
+            k = idx[0]
+            idx[0] += 1
+            mats[k] = parse_pmatrix(m.group(1), var)
+            return f"__MAT{k}__"
+        t_mat = re.sub(r"\\begin\{pmatrix\}([\s\S]*?)\\end\{pmatrix\}", repl_mat, t)
+        # Skalarne operatory na macierzach: \det, \operatorname{tr}, \operatorname{rząd}
+        for pat, fn in (
+            (r"\\det\s*(?:\\left\()?\s*__MAT(\d+)__\s*(?:\\right\))?", lambda M: M.det()),
+            (r"\\operatorname\{tr\}\s*(?:\\left\()?\s*__MAT(\d+)__\s*(?:\\right\))?", lambda M: M.trace()),
+            (r"\\operatorname\{rząd\}\s*(?:\\left\()?\s*__MAT(\d+)__\s*(?:\\right\))?", lambda M: S(M.rank())),
+        ):
+            while m_op := re.search(pat, t_mat):
+                key = MARKS[len(extra)]
+                extra[key] = fn(mats[int(m_op.group(1))])
+                t_mat = t_mat[:m_op.start()] + " \\" + key + " " + t_mat[m_op.end():]
+        if "__MAT" in t_mat:
+            return eval_matrix_tokens(t_mat, mats, var)
+        t = t_mat
     t = re.sub(r"\\begin\{vmatrix\}(.+?)&(.+?)\\\\(.+?)&(.+?)\\end\{vmatrix\}", r"((\1)\\cdot (\4)-(\3)\\cdot (\2))", t)  # wyznacznik 2×2
     t = t.replace("{:}", r"\div ")  # „:” w środku to dzielenie (3/5 : 9/10)
     if not t or r"\text" in t:
@@ -251,6 +415,10 @@ def num(e: Expr, var: Symbol, x: float):
 
 def same(a: Expr, b: Expr, var: Symbol, ctx) -> bool | None:
     """True/False; None = nie da się sprawdzić (za mało punktów)"""
+    if isinstance(a, Matrix) or isinstance(b, Matrix):
+        if not (isinstance(a, Matrix) and isinstance(b, Matrix)) or a.shape != b.shape:
+            return False
+        return all(simplify(a[i, j] - b[i, j]) == 0 for i in range(a.rows) for j in range(a.cols))
     if a.has(Integral) and not all(i.limits and len(i.limits[0]) == 3 for i in a.atoms(Integral)) or \
        b.has(Integral) and not all(i.limits and len(i.limits[0]) == 3 for i in b.atoms(Integral)):
         a, b = diff(a.doit(), var), diff(b.doit(), var)  # ∫ … dx = F: pochodne muszą się zgadzać
@@ -342,13 +510,17 @@ SELF_TEST = [
         "lines": [["\\left(1+i\\right)^{2}", "=2i"]]}]},
     {"q": "ZŁE zespolone", "title": "Liczby zespolone", "steps": [{"label": "z", "math": "(1 + i)² = 2",
         "lines": [["\\left(1+i\\right)^{2}", "=2"]]}]},
+    {"q": "dobre macierze", "title": "Macierze", "steps": [{"label": "m", "math": "det([[1,2],[3,4]]) = -2",
+        "lines": [["\\det\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "=-2"], ["\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}\\cdot \\begin{pmatrix}-2&1\\\\\\frac{3}{2}&-\\frac{1}{2}\\end{pmatrix}", "=\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}"]]}]},
+    {"q": "ZŁE macierze", "title": "Macierze", "steps": [{"label": "m", "math": "det([[1,2],[3,4]]) = 2",
+        "lines": [["\\det\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "=2"]]}]},
 ]
 
 
 def main() -> int:
     if "--self-test" in sys.argv:
         global_bad = run(SELF_TEST)
-        want = sorted(["ZŁA kontynuacja", "ZŁE pochodna", "ZŁE granica", "ZŁE równanie", "ZŁE równanie bez „brak rozwiązań”", "ZŁE równanie obok kroku brak rozwiązań", "ZŁE równanie z lub: druga gałąź ma pierwiastki", "ZŁY krok układu", "ZŁE zespolone"])
+        want = sorted(["ZŁA kontynuacja", "ZŁE pochodna", "ZŁE granica", "ZŁE równanie", "ZŁE równanie bez „brak rozwiązań”", "ZŁE równanie obok kroku brak rozwiązań", "ZŁE równanie z lub: druga gałąź ma pierwiastki", "ZŁY krok układu", "ZŁE zespolone", "ZŁE macierze"])
         got = sorted({b.split(" | ")[0] for b in global_bad})
         print("auto-test:", "✅ łapie fałsz, przepuszcza prawdę" if got == want else f"❌ {got}")
         return 0 if got == want else 1
@@ -438,7 +610,7 @@ def run(data, report=True):
                     body = piece[len(rel):] if rel else re.sub(r"^(\\quad |,\\ |:\\quad |\\quad\\text\{lub\}\\quad )", "", piece)
                     try:
                         cur = to_expr(body, var, {})
-                        if numbers_only and cur.free_symbols and not sols:
+                        if numbers_only and not isinstance(cur, Matrix) and cur.free_symbols and not sols:
                             raise Skip("niewiadoma w równaniu")
                     except (AttributeError, TypeError) as err:  # SymPy wywraca się na zapisie typu „III − I:  …” — pomijam kawałek, nie całą bramkę
                         why = "sympy: " + type(err).__name__
@@ -455,7 +627,7 @@ def run(data, report=True):
                         prev = None
                         skipped += 1
                         continue
-                    if rel == "=" and prev is not None and sols and (prev.free_symbols or cur.free_symbols):
+                    if rel == "=" and prev is not None and sols and not isinstance(prev, Matrix) and not isinstance(cur, Matrix) and (prev.free_symbols or cur.free_symbols):
                         checked += 1  # równanie w krokach: odpowiedź musi je spełniać (przekształcenia równoważne)
                         diff_ = prev - cur
                         if satisfied(prev, cur, sols) or simplify(diff_) == 0:
@@ -472,7 +644,7 @@ def run(data, report=True):
                     if rel == "=" and prev == var and not ctx.get("at"):
                         prev = None  # „x = −1:” to wstawienie liczby, nie tożsamość
                     at = ctx.get("at")
-                    if rel == "=" and prev == var and isinstance(at, tuple) and not cur.free_symbols and abs(float(cur.evalf()) - at[0]) < 1e-12:
+                    if rel == "=" and prev == var and isinstance(at, tuple) and not isinstance(cur, Matrix) and not cur.free_symbols and abs(float(cur.evalf()) - at[0]) < 1e-12:
                         prev = None  # „x = 0” przy x → 0: mianownik po wstawieniu punktu, nie tożsamość
                     if rel and prev is not None and rel in ("=", r"\approx ", r"\to "):
                         if rel == r"\to ":

@@ -2056,6 +2056,13 @@
         return t;
     }
 
+    /** Sprawdza, czy tekst (po zdjęciu ew. zewnętrznych nawiasów okrągłych) jest pojedynczym literałem macierzy `[[...]]`.
+     * @param {string} s @returns {boolean} */
+    function isSingleMatrixLit(s) {
+        var t = stripOuterParen(s);
+        return t.startsWith('[[') && findMatching(t, 0) === t.length - 1;
+    }
+
     /** Wykrywa zadania macierzowe. Zwraca obiekt zadania albo null.
      * @param {string} raw @returns {any} */
     function detect(raw) {
@@ -2089,33 +2096,23 @@
 
         if ((m = /^(?:wyznacznik(?:\s+macierzy)?|det)\s*([\s\S]+)$/i.exec(low))) {
             var bDet = orig.slice(orig.length - m[1].length).trim();
-            if (/^(\(\s*)?\[\[/.test(bDet) && findMatching(bDet, 0) === bDet.length - 1) {
-                return { mode: 'det', src: stripOuterParen(bDet) };
-            }
+            if (isSingleMatrixLit(bDet)) return { mode: 'det', src: stripOuterParen(bDet) };
         }
         if ((m = /^(?:macierz\s+odwrotna(?:\s+do)?|odwrotna(?:\s+macierz|\s+do)?|inv)\s*([\s\S]+)$/i.exec(low))) {
             var bInv = orig.slice(orig.length - m[1].length).trim();
-            if (/^(\(\s*)?\[\[/.test(bInv) && findMatching(bInv, 0) === bInv.length - 1) {
-                return { mode: 'inv', src: stripOuterParen(bInv) };
-            }
+            if (isSingleMatrixLit(bInv)) return { mode: 'inv', src: stripOuterParen(bInv) };
         }
         if ((m = /^(?:transpozycja(?:\s+macierzy)?|macierz\s+transponowana|transpose)\s*([\s\S]+)$/i.exec(low))) {
             var bTr = orig.slice(orig.length - m[1].length).trim();
-            if (/^(\(\s*)?\[\[/.test(bTr) && findMatching(bTr, 0) === bTr.length - 1) {
-                return { mode: 'trans', src: stripOuterParen(bTr) };
-            }
+            if (isSingleMatrixLit(bTr)) return { mode: 'trans', src: stripOuterParen(bTr) };
         }
         if ((m = /^(?:slad(?:\s+macierzy)?|tr|trace)\s*([\s\S]+)$/i.exec(low))) {
             var bSl = orig.slice(orig.length - m[1].length).trim();
-            if (/^(\(\s*)?\[\[/.test(bSl) && findMatching(bSl, 0) === bSl.length - 1) {
-                return { mode: 'trace', src: stripOuterParen(bSl) };
-            }
+            if (isSingleMatrixLit(bSl)) return { mode: 'trace', src: stripOuterParen(bSl) };
         }
         if ((m = /^(?:rzad(?:\s+macierzy)?|rank)\s*([\s\S]+)$/i.exec(low))) {
             var bRk = orig.slice(orig.length - m[1].length).trim();
-            if (/^(\(\s*)?\[\[/.test(bRk) && findMatching(bRk, 0) === bRk.length - 1) {
-                return { mode: 'rank', src: stripOuterParen(bRk) };
-            }
+            if (isSingleMatrixLit(bRk)) return { mode: 'rank', src: stripOuterParen(bRk) };
         }
 
         // 4. Prefiks `oblicz` / `policz` / `kroki` / `macierz` + wyrażenie z `[[`
