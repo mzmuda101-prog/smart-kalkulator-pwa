@@ -1654,7 +1654,7 @@
                 etap: 0, co: 'Liczę wyznacznik główny macierzy współczynników',
                 po: { zapis: '⟦W = det(' + fmtMatrix(A) + ') = ' + rFmt(W) + '⟧' },
                 relacja: ':', reguła: 'cramer',
-                dlaczego: 'Gdy wyznacznik główny $W\\neq 0$, układ ma dokładnie jedno rozwiązanie.',
+                dlaczego: 'Bierzemy tablicę liczb przy niewiadomych — to nasz mianownik w dalszym dzieleniu.',
             });
             var detLines = wList.map(function (w) { return w.name + ' = det(' + fmtMatrix(w.mat) + ') = ' + rFmt(w.det); });
             builder.krok({

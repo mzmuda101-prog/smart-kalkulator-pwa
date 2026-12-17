@@ -1956,6 +1956,127 @@
                 'Dla równania o współczynnikach rzeczywistych i $\\Delta<0$ rozwiązania są zawsze liczbami sprzężonymi: $x_{2}=\\overline{x_{1}}$.',
             ],
         },
+        // Etap C4b: macierze i wyznaczniki (js/math-matrix.js)
+        'macierz-dodawanie': {
+            name: 'Dodawanie i odejmowanie macierzy',
+            tex: '(A\\pm B)_{ij}=a_{ij}\\pm b_{ij}',
+            why: 'Dodawać i odejmować można wyłącznie macierze o identycznych wymiarach. Wynik powstaje z łączenia elementów stojących w tych samych polach.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'Przykład: w pierwszym wierszu i pierwszej kolumnie dodajemy $a_{11}+b_{11}$, a pozostałe pola liczymy identycznie.',
+                'Gdy macierze mają inne wymiary, np. $2\\times 2$ i $2\\times 3$, suma ani różnica nie istnieje.',
+            ],
+        },
+        'macierz-skalar': {
+            name: 'Mnożenie macierzy przez liczbę',
+            tex: '(k\\cdot A)_{ij}=k\\cdot a_{ij}',
+            why: 'Pomnożenie macierzy przez liczbę (skalar) oznacza pomnożenie każdego jej elementu z osobna przez tę liczbę.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'Wymiary macierzy nie zmieniają się po mnożeniu przez skalar.',
+                'Dzielenie macierzy przez liczbę $k\\neq 0$ to mnożenie każdego elementu przez ułamek $\\frac{1}{k}$.',
+            ],
+        },
+        'macierz-mnozenie': {
+            name: 'Mnożenie macierzy',
+            tex: '(A\\cdot B)_{ij}=\\sum_{k=1}^{p}a_{ik}\\cdot b_{kj}',
+            why: 'Element na pozycji $(i,j)$ to suma iloczynów wyrazów z $i$-tego wiersza pierwszej macierzy i $j$-tej kolumny drugiej.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'Warunek istnienia iloczynu: liczba kolumn pierwszej macierzy musi być równa liczbie wierszy drugiej ($m\\times p$ razy $p\\times n$ daje $m\\times n$).',
+                'Mnożenie macierzy nie jest przemienne — w ogólności $A\\cdot B\\neq B\\cdot A$.',
+            ],
+        },
+        'macierz-potega': {
+            name: 'Potęgowanie macierzy kwadratowej',
+            tex: 'A^{0}=I,\\qquad A^{n}=\\underbrace{A\\cdot A\\cdots A}_{n}',
+            why: 'Potęga dodatnia to wielokrotne mnożenie macierzy przez samą siebie, potęga zerowa daje macierz jednostkową, a ujemna korzysta z macierzy odwrotnej.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'Potęgować można wyłącznie macierze kwadratowe $n\\times n$.',
+                'Dla ujemnego wykładnika $A^{-k}=(A^{-1})^{k}$, o ile macierz jest odwracalna ($\\det A\\neq 0$).',
+            ],
+        },
+        'macierz-transpozycja': {
+            name: 'Transpozycja macierzy',
+            tex: '(A^{T})_{ij}=a_{ji}',
+            why: 'Transpozycja zamienia wiersze z kolumnami: pierwszy wiersz staje się pierwszą kolumną, drugi drugą i tak dalej.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'Macierz o wymiarach $m\\times n$ po transpozycji ma wymiary $n\\times m$.',
+                'Dwukrotna transpozycja wraca do macierzy wyjściowej: $(A^{T})^{T}=A$.',
+            ],
+        },
+        'macierz-slad': {
+            name: 'Ślad macierzy',
+            tex: '\\operatorname{tr}(A)=a_{11}+a_{22}+\\ldots+a_{nn}',
+            why: 'Ślad macierzy kwadratowej to suma wszystkich liczb leżących na jej głównej przekątnej od lewego górnego do prawego dolnego rogu.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'Ślad jest liniowy: $\\operatorname{tr}(A+B)=\\operatorname{tr}(A)+\\operatorname{tr}(B)$ oraz $\\operatorname{tr}(A^{T})=\\operatorname{tr}(A)$.',
+                'Wartości spoza głównej przekątnej nie wpływają na ślad.',
+            ],
+        },
+        'macierz-wyznacznik-2x2': {
+            name: 'Wyznacznik macierzy 2×2',
+            tex: '\\det\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}=a\\cdot d-b\\cdot c',
+            why: 'Wyznacznik kwadratu $2\\times 2$ obliczamy na krzyż: mnożymy wyrazy głównej przekątnej i odejmujemy iloczyn drugiej przekątnej.',
+            level: 'Liceum rozszerzenie i studia: macierze i wyznaczniki',
+            more: [
+                'Przykład: dla $\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$ mamy $1\\cdot 4-2\\cdot 3=4-6=-2$.',
+                'Gdy wyznacznik jest równy zero, wiersze są proporcjonalne i macierz nie ma odwrotnej.',
+            ],
+        },
+        'macierz-sarrus': {
+            name: 'Reguła Sarrusa (wyznacznik 3×3)',
+            tex: '\\det A=a_{11}a_{22}a_{33}+a_{12}a_{23}a_{31}+a_{13}a_{21}a_{32}-a_{13}a_{22}a_{31}-a_{11}a_{23}a_{32}-a_{12}a_{21}a_{33}',
+            why: 'Dla macierzy $3\\times 3$ sumujemy trzy iloczyny wzdłuż przekątnych w dół i odejmujemy trzy iloczyny wzdłuż przekątnych w górę.',
+            level: 'Studia: algebra liniowa, wyznaczniki',
+            more: [
+                'Reguła Sarrusa działa WYŁĄCZNIE dla wymiaru $3\\times 3$ — dla $4\\times 4$ daje błędny wynik.',
+                'Gdy wiersz albo kolumna ma dużo zer, szybsze bywa rozwinięcie Laplace’a.',
+            ],
+        },
+        'macierz-laplace': {
+            name: 'Rozwinięcie Laplace’a',
+            tex: '\\det A=\\sum_{j=1}^{n}(-1)^{i+j}\\,a_{ij}\\,\\det M_{ij}',
+            why: 'Duży wyznacznik sprowadzamy do sumy mniejszych wyznaczników po wybraniu wiersza albo kolumny z największą liczbą zer.',
+            level: 'Studia: algebra liniowa, wyznaczniki',
+            more: [
+                'Znak $(-1)^{i+j}$ tworzy szachownicę plusów i minusów zaczynającą się od plusa w lewym górnym rogu.',
+                'Im więcej zer w wybranej linii, tym mniej podmacierzy trzeba policzyć.',
+            ],
+        },
+        'macierz-operacje-wierszowe': {
+            name: 'Operacje elementarne na wierszach',
+            tex: 'W_{i}\\leftarrow W_{i}+k\\cdot W_{j},\\qquad W_{i}\\leftrightarrow W_{j}',
+            why: 'Dodawanie wielokrotności jednego wiersza do drugiego upraszcza macierz do postaci schodkowej lub jednostkowej bez utraty rozwiązań.',
+            level: 'Studia: algebra liniowa, eliminacja Gaussa',
+            more: [
+                'Dodanie $k\\cdot W_{j}$ do $W_{i}$ nie zmienia wyznacznika ani rzędu macierzy.',
+                'Zamiana dwóch wierszy miejscami zmienia znak wyznacznika na przeciwny.',
+            ],
+        },
+        'macierz-odwrotna': {
+            name: 'Macierz odwrotna',
+            tex: 'A\\cdot A^{-1}=A^{-1}\\cdot A=I\\quad(\\det A\\neq 0)',
+            why: 'Macierz odwrotna cofa mnożenie przez $A$: ich iloczyn z obu stron daje macierz jednostkową $I$. Istnieje tylko dla macierzy nieosobliwych.',
+            level: 'Studia: algebra liniowa, macierze',
+            more: [
+                'W metodzie Gaussa-Jordana dopisujemy blok $[A\\mid I]$ i przekształcamy lewą stronę do $I$ — po prawej pojawia się $A^{-1}$.',
+                'Dla $2\\times 2$: $\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}^{-1}=\\frac{1}{ad-bc}\\begin{pmatrix}d&-b\\\\-c&a\\end{pmatrix}$.',
+            ],
+        },
+        'macierz-rzad': {
+            name: 'Rząd macierzy i twierdzenie Kroneckera-Capellego',
+            tex: '\\operatorname{rz}(A)=\\text{liczba niezerowych wierszy schodkowej}',
+            why: 'Rząd mówi, ile wierszy jest liniowo niezależnych. W układzie równań porównanie rzędów $A$ i $[A\\mid b]$ rozstrzyga, czy układ jest oznaczony, nieoznaczony czy sprzeczny.',
+            level: 'Studia: algebra liniowa, układy równań',
+            more: [
+                'Gdy $\\operatorname{rz}(A)<\\operatorname{rz}(A\\mid b)$, układ jest sprzeczny (brak rozwiązań).',
+                'Gdy $\\operatorname{rz}(A)=\\operatorname{rz}(A\\mid b)=n$, istnieje jedno rozwiązanie; gdy wynik jest mniejszy niż $n$, układ jest nieoznaczony.',
+            ],
+        },
     });
 
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
@@ -1971,6 +2092,7 @@
         { id: 'pochodne', name: 'Pochodne' },
         { id: 'calki', name: 'Całki' },
         { id: 'zespolone', name: 'Liczby zespolone' },
+        { id: 'macierze', name: 'Macierze i wyznaczniki' },
         { id: 'chemia', name: 'Chemia' },
     ];
     // id: [dział, poziom (najniższy, na którym uczeń poznaje wzór), słowa do wyszukiwarki, „Spróbuj”, obiecany wynik, powiązane]
@@ -1994,6 +2116,18 @@
         'zesp-de-moivre': ['zespolone', 'st', ['de Moivre', 'wzór de Moivre\'a', 'potęga liczby zespolonej', 'zespolone'], '(1+i)^6', '−8i', ['zesp-trygonometryczna', 'zesp-pierwiastki']],
         'zesp-pierwiastki': ['zespolone', 'st', ['pierwiastki zespolone', 'pierwiastki n-tego stopnia', 'de Moivre', 'pierwiastek z liczby ujemnej'], 'pierwiastki 3 stopnia z -8', 'w₀ = 1 + √3 · i, w₁ = −2, w₂ = 1 − √3 · i', ['zesp-de-moivre', 'zesp-trygonometryczna']],
         'zesp-kwadratowe': ['zespolone', 'st', ['równanie kwadratowe w C', 'ujemna delta', 'pierwiastki zespolone równania', 'zespolone'], 'x^2 + 2x + 5 = 0 w C', 'x₁ = −1 − 2i, x₂ = −1 + 2i', ['delta', 'zesp-jednostka', 'zesp-sprzezenie']],
+        'macierz-dodawanie': ['macierze', 'st', ['macierze', 'dodawanie macierzy', 'odejmowanie macierzy', 'algebra liniowa'], '[[1, 2], [3, 4]] + [[5, 6], [7, 8]]', '[[6, 8], [10, 12]]', ['macierz-skalar', 'macierz-mnozenie']],
+        'macierz-skalar': ['macierze', 'st', ['mnożenie przez skalar', 'mnożenie macierzy przez liczbę', 'macierze'], '3 * [[1, -2], [0, 4]]', '[[3, −6], [0, 12]]', ['macierz-dodawanie', 'macierz-mnozenie']],
+        'macierz-mnozenie': ['macierze', 'st', ['mnożenie macierzy', 'iloczyn macierzy', 'wiersz razy kolumna', 'macierze'], '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]', '[[19, 22], [43, 50]]', ['macierz-dodawanie', 'macierz-potega', 'macierz-odwrotna']],
+        'macierz-potega': ['macierze', 'st', ['potęga macierzy', 'potęgowanie macierzy', 'macierz do kwadratu'], '[[1, 2], [3, 4]]^2', '[[7, 10], [15, 22]]', ['macierz-mnozenie', 'macierz-odwrotna']],
+        'macierz-transpozycja': ['macierze', 'st', ['transpozycja', 'macierz transponowana', 'A^T', 'macierze'], '[[1, 2, 3], [4, 5, 6]]^T', '[[1, 4], [2, 5], [3, 6]]', ['macierz-slad', 'macierz-odwrotna']],
+        'macierz-slad': ['macierze', 'st', ['ślad', 'ślad macierzy', 'trace', 'tr', 'główna przekątna'], 'tr([[1, 2], [3, 4]])', '5', ['macierz-transpozycja', 'macierz-wyznacznik-2x2']],
+        'macierz-wyznacznik-2x2': ['macierze', 'lr', ['wyznacznik', 'det', 'wyznacznik 2x2', 'macierze'], 'det([[1, 2], [3, 4]])', '−2', ['macierz-sarrus', 'macierz-odwrotna', 'cramer']],
+        'macierz-sarrus': ['macierze', 'st', ['reguła Sarrusa', 'Sarrus', 'wyznacznik 3x3', 'det'], 'det([[1, 2, 3], [0, 4, 5], [1, 0, 6]])', '22', ['macierz-wyznacznik-2x2', 'macierz-laplace']],
+        'macierz-laplace': ['macierze', 'st', ['rozwinięcie Laplace\'a', 'Laplace', 'minor', 'dopełnienie algebraiczne', 'wyznacznik'], 'det([[2, 0, 0], [3, 5, 0], [1, 4, -2]])', '−20', ['macierz-sarrus', 'macierz-wyznacznik-2x2', 'macierz-operacje-wierszowe']],
+        'macierz-operacje-wierszowe': ['macierze', 'st', ['eliminacja Gaussa', 'Gauss', 'operacje elementarne', 'postać schodkowa', 'macierz rozszerzona'], 'gauss [[2, 1 | 5], [1, -1 | 1]]', 'x₁ = 2, x₂ = 1', ['macierz-rzad', 'macierz-odwrotna', 'cramer']],
+        'macierz-odwrotna': ['macierze', 'st', ['macierz odwrotna', 'odwrotna', 'Gauss-Jordan', 'macierz osobliwa', 'A^-1'], 'odwrotna [[1, 2], [3, 4]]', '[[−2, 1], [3/2, −1/2]]', ['macierz-wyznacznik-2x2', 'macierz-operacje-wierszowe', 'macierz-mnozenie']],
+        'macierz-rzad': ['macierze', 'st', ['rząd macierzy', 'rank', 'Kronecker-Capelli', 'postać schodkowa', 'układ sprzeczny', 'układ nieoznaczony'], 'rząd [[1, 2, 3], [4, 5, 6], [7, 8, 9]]', '2', ['macierz-operacje-wierszowe', 'cramer']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],
@@ -2630,6 +2764,54 @@
             prościej: 'Gdy delta wyjdzie ujemna, piszemy $i\\sqrt{-\\Delta}$ zamiast $\\sqrt{\\Delta}$ i dalej liczymy ze zwykłych wzorów na $x_{1}, x_{2}$.',
             kiedyWolno: 'W zbiorze liczb zespolonych $\\mathbb{C}$ (w zbiorze rzeczywistym $\\mathbb{R}$ przy $\\Delta<0$ brak rozwiązań).',
         },
+        'macierz-dodawanie': {
+            prościej: 'Łączymy ze sobą liczby leżące w tym samym wierszu i tej samej kolumnie obu macierzy.',
+            kiedyWolno: 'Tylko wtedy, gdy obie macierze mają dokładnie takie same wymiary.',
+        },
+        'macierz-skalar': {
+            prościej: 'Każdą liczbę w macierzy mnożymy osobno przez stojącą przed nią liczbę.',
+            kiedyWolno: 'Dla dowolnej macierzy i dowolnej liczby rzeczywistej.',
+        },
+        'macierz-mnozenie': {
+            prościej: 'Bierzemy wiersz z pierwszej macierzy i kolumnę z drugiej, mnożymy pary po kolei i dodajemy.',
+            kiedyWolno: 'Gdy pierwsza macierz ma tyle kolumn, ile druga ma wierszy.',
+        },
+        'macierz-potega': {
+            prościej: 'Mnożymy macierz przez samą siebie $n$ razy; potęga zerowa to macierz jednostkowa, a ujemna odwraca macierz.',
+            kiedyWolno: 'Tylko dla macierzy kwadratowych (dla potęg ujemnych potrzebny jest też $\\det A\\neq 0$).',
+        },
+        'macierz-transpozycja': {
+            prościej: 'Wiersze zapisujemy pionowo jako kolumny (odbicie macierzy względem głównej przekątnej).',
+            kiedyWolno: 'Dla dowolnej macierzy o jakichkolwiek wymiarach.',
+        },
+        'macierz-slad': {
+            prościej: 'Dodajemy liczby idące po przekątnej od lewego górnego do prawego dolnego rogu.',
+            kiedyWolno: 'Tylko dla macierzy kwadratowych.',
+        },
+        'macierz-wyznacznik-2x2': {
+            prościej: 'Mnożymy pierwszą przekątną i odejmujemy iloczyn drugiej: $a\\cdot d-b\\cdot c$.',
+            kiedyWolno: 'Dla każdej macierzy kwadratowej $2\\times 2$.',
+        },
+        'macierz-sarrus': {
+            prościej: 'Dodajemy trzy ukośne iloczyny w dół i odejmujemy trzy w górę.',
+            kiedyWolno: 'Wyłącznie dla macierzy kwadratowych rozmiaru $3\\times 3$.',
+        },
+        'macierz-laplace': {
+            prościej: 'Wybieramy wiersz albo kolumnę z największą liczbą zer i rozbijamy wyznacznik na mniejsze kawałki ze znakami jak na szachownicy.',
+            kiedyWolno: 'Dla każdej macierzy kwadratowej dowolnego rozmiaru.',
+        },
+        'macierz-operacje-wierszowe': {
+            prościej: 'Dodajemy do wiersza wielokrotność innego wiersza, żeby wyzerować wybrane kolumny i uprościć macierz.',
+            kiedyWolno: 'W każdym kroku eliminacji Gaussa, Gaussa-Jordana, wyznaczania rzędu i wyznacznika.',
+        },
+        'macierz-odwrotna': {
+            prościej: 'Szukamy macierzy $A^{-1}$, która po pomnożeniu przez $A$ daje macierz jednostkową z jedynkami na przekątnej.',
+            kiedyWolno: 'Tylko dla macierzy kwadratowych z niezerowym wyznacznikiem ($\\det A\\neq 0$).',
+        },
+        'macierz-rzad': {
+            prościej: 'Sprowadzamy macierz do schodków i liczymy wiersze, które nie składają się z samych zer.',
+            kiedyWolno: 'Dla dowolnej macierzy (nie musi być kwadratowa).',
+        },
     };
     for (const [id, extra] of Object.entries(ASK)) if (FORMULAS[id]) Object.assign(FORMULAS[id], extra);
     for (const [id, [dzial, poziom, keywords, tryExpr, expect, related]] of Object.entries(HANDBOOK)) {
@@ -2778,7 +2960,7 @@
     // Pierwsza pozycja = stwierdzenia bez zdania „dlaczego” w js/step-why.js (zgodność pilnuje test/step-coverage.js).
     /** @type {RegExp[]} */
     const STATEMENTS = [
-        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Trzecia pochodna|Pochodna rzędu \d+|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja(?:, po [a-z] \([^)]+\))?|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/,
+        /^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Pochodna|Pierwsza pochodna|Druga pochodna|Trzecia pochodna|Pochodna rzędu \d+|Równanie|Równanie trygonometryczne|Wyrażenie|Funkcja(?:, po [a-z] \([^)]+\))?|Całka|Pole między wykresami|Pole pod wykresem|Układ równań|Nierówność|Działanie|Liczba|Liczby|Macierz|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/,
         /^Granica(?:\s+ciągu\b.*)?$/,
     ];
     /** ustawia `step.formula = { id }` z tabeli, gdy krok go nie ma i nie jest stwierdzeniem; mutuje i zwraca krok

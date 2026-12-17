@@ -5567,12 +5567,15 @@
     var _calculus = null; // [EN] js/math-calculus.js: pochodne i całki
     var _limits = null;   // [EN] js/math-limits.js: granice
     var _complex = null;  // [EN] js/math-complex.js: liczby zespolone
+    var _matrix = null;   // [EN] js/math-matrix.js: macierze i wyznaczniki
     function run(raw) { // [EN] jawna komenda („rozwiąż …”); null = nie nasza
         raw = FNS.joinSpaced(raw); // [EN] „arc tg x” z wykładu = arctg(x) — w granicach, pochodnych i całkach też
         var l = _limits && _limits.detect(raw);
         if (l) return memo('l:' + raw, function () { return _limits.run(l); });
         var c = _calculus && _calculus.detect(raw);
         if (c) return memo('d:' + raw, function () { return _calculus.run(c); });
+        var mx = _matrix && _matrix.detect(raw);
+        if (mx) return memo('m:' + raw, function () { return _matrix.run(mx); });
         var z = _complex && _complex.detect(raw);
         if (z) return memo('z:' + raw, function () { return _complex.run(z); });
         var d = detect(raw);
@@ -5606,6 +5609,7 @@
         registerCalculus: function (mod) { _calculus = mod; },
         registerLimits: function (mod) { _limits = mod; },
         registerComplex: function (mod) { _complex = mod; },
+        registerMatrix: function (mod) { _matrix = mod; },
         registerLimitsMethods: function (mod) { _limitsMethods = mod; },
         _core: {
             NotSupported: NotSupported, R: R, ZERO: ZERO, ONE: ONE, gcd: gcd, add: add, neg: neg, sub: sub,

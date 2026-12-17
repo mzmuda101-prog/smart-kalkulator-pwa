@@ -196,6 +196,11 @@ const SAMPLE = {
     'arsech(□)': ['', ['1'], '', 0],
     'arcsch(□)': ['', ['1'], '', Math.asinh(1)],
     'pochodna rzędu □ z □': ['', ['3', 'x^4'], '', 'f‴(x) = 24x'],
+    // Etap C4b: macierze i wyznaczniki
+    '[[□, □], [□, □]]': ['', ['1', '2', '3', '4'], '', '[[1, 2], [3, 4]]'],
+    '[[□, □, □], [□, □, □], [□, □, □]]': ['', ['1', '0', '0', '0', '1', '0', '0', '0', '1'], '', '[[1, 0, 0], [0, 1, 0], [0, 0, 1]]'],
+    'det([[□, □], [□, □]])': ['', ['1', '2', '3', '4'], '', -2],
+    'odwrotna [[□, □], [□, □]]': ['', ['1', '2', '3', '4'], '', '[[−2, 1], [3/2, −1/2]]'],
 };
 
 function fillSlots(tpl, fills) {
@@ -902,7 +907,7 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         JSON.stringify(K.PAGES.calc.map((k) => (k.gap ? '' : k.label))) === JSON.stringify([
             'lim_{x→□}', 'd/dx □', '∫ □ dx', 'styczna', 'a_n=',
             'lim_{x→□⁺}', 'd²/dx² □', '∫_□^□', 'pole pod', 'ciąg',
-            'lim_{x→□⁻}', 'd^□/dx^□ □', 'Σ_k=□^□', 'pole między', '',
+            'lim_{x→□⁻}', 'd^□/dx^□ □', 'Σ_k=□^□', 'pole między', '[2×2]',
             '∞', 'f′(a)', 'dx', '→', '=',
         ]),
         K.PAGES.calc.map((k) => (k.gap ? '' : k.label)));

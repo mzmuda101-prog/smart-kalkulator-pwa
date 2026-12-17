@@ -56,6 +56,7 @@ const SUITES = [
     'test/graph-engine.js',
     'test/math-limits.js',
     'test/math-complex.js',
+    'test/math-matrix.js',
     'test/continuity.js',
     'test/sum-to-product.js',
     'test/limits-zestaw-listopad.js',

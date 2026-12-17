@@ -1290,7 +1290,7 @@
         var _calcResultMathText = null; // [EN] tekst ostatniego wyniku silnika matematycznego — tylko on może zostać rysunkiem
         var calcResultDraw = document.getElementById('calcResultDraw');
         var _drawKey = '', _drawH = 0, _drawMl = null, _drawMlLoading = false;
-        var _DRAW_STRUCT = /\\frac|\^|_|\\sqrt|\\left|\\operatorname|\\(?:sin|cos|ln|log|exp|arcsin|arccos|sinh|cosh|sec)(?![a-z])/;
+        var _DRAW_STRUCT = /\\begin\{|\\frac|\^|_|\\sqrt|\\left|\\operatorname|\\(?:sin|cos|ln|log|exp|arcsin|arccos|sinh|cosh|sec)(?![a-z])/;
         var _DRAW_REL = /^(?:=|<|>|\\ne|\\le|\\ge|\\to|\\approx|\\in)/;
         function _resultDrawTex(flat) {
             var TEX = window.MATM0_TEX;

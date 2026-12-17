@@ -280,6 +280,19 @@
                 ],
             },
             {
+                title: 'Macierze i wyznaczniki — krok po kroku', group: 'Równania', keywords: 'macierz, macierze, wyznacznik, det, odwrotna, transpozycja, ślad, tr, rząd, rank, Gauss, Cramer, Sarrus, Laplace, układ równań',
+                items: [
+                    { prose: 'Macierze wpisuj wierszami <code>[[a, b], [c, d]]</code> lub wstaw gotową siatkę z klawiatury <strong>Wzory → lim ∫</strong> (klawisz <code>[2×2]</code>, pod przytrzymaniem <code>[3×3]</code>, <code>det</code>, <code>A⁻¹</code>). Cała arytmetyka działa dokładnie na ułamkach (bez błędów zaokrągleń).' },
+                    { syntax: 'A + B, A − B, k · A', syntaxAlt: '3 * [[1, -2], [0, 4]]', command: '[[1, 2], [3, 4]] + [[5, 6], [7, 8]]', yields: '[[6, 8], [10, 12]]', description: 'dodawanie, odejmowanie i mnożenie przez liczbę (dokładne ułamki)' },
+                    { syntax: 'A · B, A^n', syntaxAlt: '[[1, 2], [3, 4]]^2', command: '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]', yields: '[[19, 22], [43, 50]]', description: 'mnożenie macierzy wiersz × kolumna oraz potęgowanie całkowite' },
+                    { syntax: 'A^T, tr(A)', syntaxAlt: ['transpozycja [[1,2],[3,4]]', 'ślad [[1,2],[3,4]]'], command: '[[1, 2, 3], [4, 5, 6]]^T', yields: '[[1, 4], [2, 5], [3, 6]]', description: 'transpozycja (zamiana wierszy z kolumnami) i ślad (suma przekątnej)' },
+                    { syntax: 'det(A)', syntaxAlt: ['wyznacznik [[1,2],[3,4]]', 'det([[1,2,3],[0,4,5],[1,0,6]])'], command: 'det([[1, 2, 3], [0, 4, 5], [1, 0, 6]])', yields: '22', description: 'wyznacznik 2×2, 3×3 (Sarrus i Laplace) oraz 4×4+ (eliminacja Gaussa)' },
+                    { syntax: 'odwrotna A', syntaxAlt: ['[[1, 2], [3, 4]]^(-1)', 'macierz odwrotna [[...]]'], command: 'odwrotna [[1, 2], [3, 4]]', yields: '[[−2, 1], [3/2, −1/2]]', description: 'Gauss-Jordan [A | I] i dopełnienia ze sprawdzeniem A · A⁻¹ = I' },
+                    { syntax: 'rząd A', syntaxAlt: 'rank([[1,2,3],[4,5,6],[7,8,9]])', command: 'rząd [[1, 2, 3], [4, 5, 6], [7, 8, 9]]', yields: '2', description: 'postać schodkowa i zliczenie niezerowych wierszy' },
+                    { syntax: 'gauss [A | b]', syntaxAlt: ['gauss 2x + y = 5; x - y = 1', 'cramer 2x + y = 5; x - y = 1'], command: 'gauss [[2, 1 | 5], [1, -1 | 1]]', yields: 'x₁ = 2, x₂ = 1', description: 'eliminacja Gaussa i wzory Cramera (oznaczony, nieoznaczony, sprzeczny)' },
+                ],
+            },
+            {
                 title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, bilans elektronowy, jonowo-elektronowo, półreakcja, środowisko kwaśne, środowisko zasadowe, środowisko obojętne, hydrat, masa molowa, mol, stopień utlenienia, utlenianie, redukcja, utleniacz, reduktor',
                 items: [
                     { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują sposoby szkolne i studenckie: po kolei, bilans elektronowy, jonowo-elektronowo i algebraicznie. W reakcjach jonowych możesz dopisać <code>w środowisku kwaśnym / zasadowym / obojętnym</code> — apka sama dopisze brakujące H₂O, H⁺ i OH⁻.' },

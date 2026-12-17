@@ -34,7 +34,7 @@
         //      a ludzie dalej tak piszą; „dx” z szablonu d/dx □ to różniczka, nie słowo
         ['czynniki', 'rozwiń', 'oct', 'rzymskie', 'arabskie', 'gdy', 'przy', 'przez', 'punkcie', 'funkcji', 'wykresu', 'we', 'ze', 'po', 'druga'].forEach((w) => set.add(w));
         set.delete('dx');
-        FN_ALT.split('|').concat(['lim', 'sum', 'avg', 'min', 'max', 'round', 'floor', 'ceil', 'mediana', 'odchylenie', 'wariancja', 'nwd', 'nww', 'sqrt', 'abs'])
+        FN_ALT.split('|').concat(['lim', 'sum', 'avg', 'min', 'max', 'round', 'floor', 'ceil', 'mediana', 'odchylenie', 'wariancja', 'nwd', 'nww', 'sqrt', 'abs', 'det', 'tr', 'rank', 'inv'])
             .forEach((f) => set.delete(f.toLowerCase()));
         set.forEach((w) => { if (w.length === 1 && w !== 'w' && w !== 'i') set.delete(w); }); // x, n, e, k… to zmienne; „w”, „i” to spójniki
         return (CMD_WORDS = FK ? set : null);
@@ -402,11 +402,54 @@
      * (x=−3, x=+3), więc same dziury nie robią — poza plusem po plusie/minusie (x++z); <=, >= to jedna relacja. Koniec zapisu dokańcza tailBasic (tam też domknięcia).
      * @param {string} src @returns {string}
      */
+    /** Parsuje literał macierzy `[[a, b], [c, d]]` lub rozszerzonej `[[a, b | c], [d, e | f]]` na LaTeX.
+     * @param {string} raw @param {(cell: string) => string | null} renderCell @returns {string | null} */
+    function matrixToLatex(raw, renderCell) {
+        if (!raw || raw.length < 4 || raw[0] !== '[' || raw[raw.length - 1] !== ']') return null;
+        const inner = raw.slice(1, -1).trim();
+        if (!inner.startsWith('[')) return null;
+        /** @param {string} s @param {string} sep @returns {string[]} */
+        const splitLv = (s, sep) => {
+            /** @type {string[]} */ const out = [];
+            let d = 0, st = 0;
+            for (let k = 0; k < s.length; k++) {
+                const ch = s[k];
+                if (ch === '(' || ch === '[' || ch === '{') d++;
+                else if (ch === ')' || ch === ']' || ch === '}') d--;
+                else if (ch === sep && d === 0) { out.push(s.slice(st, k)); st = k + 1; }
+            }
+            out.push(s.slice(st));
+            return out;
+        };
+        const rowStrs = splitLv(inner, ',').map((r) => r.trim()).filter(Boolean);
+        if (!rowStrs.length || !rowStrs.every((r) => r.startsWith('[') && r.endsWith(']'))) return null;
+        let leftCols = -1, rightCols = 0, augmented = false;
+        /** @type {string[]} */ const texRows = [];
+        for (const rs of rowStrs) {
+            const ri = rs.slice(1, -1);
+            const sides = splitLv(ri, '|');
+            if (sides.length > 2) return null;
+            if (sides.length === 2) augmented = true;
+            const lCells = splitLv(sides[0], ',').map((c) => c.trim());
+            const rCells = sides.length === 2 ? splitLv(sides[1], ',').map((c) => c.trim()) : [];
+            if (leftCols < 0) { leftCols = lCells.length; rightCols = rCells.length; }
+            const rendered = lCells.concat(rCells).map((c) => (c === '' ? '\\square' : renderCell(c)));
+            if (rendered.some((x) => x == null)) return null;
+            texRows.push(rendered.join('&'));
+        }
+        if (augmented) {
+            const spec = 'c'.repeat(Math.max(1, leftCols)) + '|' + 'c'.repeat(Math.max(1, rightCols));
+            return '\\left(\\begin{array}{' + spec + '}' + texRows.join('\\\\') + '\\end{array}\\right)';
+        }
+        return '\\begin{pmatrix}' + texRows.join('\\\\') + '\\end{pmatrix}';
+    }
+
     function fillHoles(src) {
-        return src.replace(/(^|[+\-−*×·/÷:^=<>≤≥≠(\[;])(\s*)(?=[*×·/÷:^=<>≤≥≠)\];+])/g, (m, op, sp, off) => {
+        return src.replace(/(^|[+\-−*×·/÷:^=<>≤≥≠(\[;,])(\s*)(?=[*×·/÷:^=<>≤≥≠)\];,+])/g, (m, op, sp, off) => {
             const next = src[off + m.length];
             if ((op === '<' || op === '>') && next === '=') return m;
             if (next === '+' && '+-−'.indexOf(op) < 0) return m; // [EN] x=+3 to znak liczby; x++z (skasowane y) to dziura
+            if (op === ',' && src.indexOf('[[') < 0) return m; // [EN] przecinek poza macierzą to ułamek dziesiętny
             return op + sp + '□';
         });
     }
@@ -496,8 +539,11 @@
         //      pusty wykładnik/podstawa = drugi duch □ (sin^ → sin^□(□)), inaczej duch tylko w argumencie
         const fx = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')(?:([\\^_])([\\d□]*)|[²³⁴-⁹]+)$', 'i').exec(src);
         if (fx) return fx[1] && !fx[2] ? closeTail(src + '□(', src.length + 2, canDraw, true) : closeTail(src + '(', src.length + 1, canDraw, true);
-        const op = /[+\-−*×·/÷:^_=<>≤≥≠(\[{;|]\s*(?=[)\]}]*$)/.exec(src);
-        if (op && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, canDraw);
+        // [EN] urwana macierz: po „],” brakuje otwarcia nowego wiersza „[”, a po „odwrotna [” brakuje drugiego „[”
+        if (src.indexOf('[[') >= 0 && /\],\s*$/.test(src)) return closeTail(src + '[', src.length + 1, canDraw);
+        if (/(?:^|\b(?:odwrotna|wyznacznik|det|transpozycja|rząd|ślad|tr|rank|inv)\s*\(?)\[\s*$/i.test(src)) return closeTail(src + '[', src.length + 1, canDraw);
+        const op = /[+\-−*×·/÷:^_=<>≤≥≠(\[{;|,]\s*(?=[)\]}]*$)/.exec(src);
+        if (op && (op[0][0] !== ',' || src.indexOf('[[') >= 0) && (op[0][0] !== '|' || (src.match(/\|/g) || []).length % 2)) return closeTail(src, op.index + op[0].length, canDraw);
         // [EN] najpierw same domknięcia (e^(2x → e^(2x)), dopiero potem nazwa funkcji bez nawiasu (cos → cos(□))
         //      cała nazwa funkcji na granicy słowa — „pln” w „450 eur na pln” nie kończy się funkcją „ln”.
         const TAIL_FN = new RegExp('(?:^|[^a-ząćęłńóśźż])(?:' + FN_ALT + ')$', 'i');
@@ -805,6 +851,38 @@
                 return '(' + tok + ')';
             });
         }
+        /** @type {Array<{tok: string, tex: string}>} */
+        const nestedMatrices = [];
+        if (renderSrc.indexOf('[[') >= 0) {
+            let mbase = 654321000;
+            while (renderSrc.indexOf(String(mbase).slice(0, 7)) >= 0) mbase += 1000;
+            let mi = 0, outM = '';
+            while (mi < renderSrc.length) {
+                if (renderSrc[mi] === '[' && renderSrc[mi + 1] === '[') {
+                    let d = 0, mj = mi;
+                    for (; mj < renderSrc.length; mj++) {
+                        if (renderSrc[mj] === '[') d++;
+                        else if (renderSrc[mj] === ']' && --d === 0) break;
+                    }
+                    if (d === 0) {
+                        const rawM = renderSrc.slice(mi, mj + 1);
+                        const savedAtM = AT;
+                        AT = null;
+                        let mTex = null;
+                        try { mTex = matrixToLatex(rawM, (cell) => { try { return body(cell, null); } catch { return null; } }); } catch { mTex = null; } finally { AT = savedAtM; }
+                        if (mTex) {
+                            const tok = String(mbase + nestedMatrices.length);
+                            nestedMatrices.push({ tok, tex: mTex });
+                            outM += tok;
+                            mi = mj + 1;
+                            continue;
+                        }
+                    }
+                }
+                outM += renderSrc[mi++];
+            }
+            renderSrc = outM;
+        }
         let out = null;
         try {
             out = render(renderSrc, 0);
@@ -812,6 +890,9 @@
             // [EN] Niedomknięty nawias (np. po ⌫ na końcu „lim n→∞ (…)”) NIE udaje istniejącego „)” na rysunku —
             //      natychmiast wraca do prawdziwego tekstu, żeby użytkownik widział, co faktycznie skasował.
             return null;
+        }
+        if (out && nestedMatrices.length) {
+            for (const nm of nestedMatrices) out = out.split(nm.tok).join(nm.tex);
         }
         if (out && nestedIntegrals.length) {
             for (const ni of nestedIntegrals) out = out.split(ni.tok).join(ni.tex);
@@ -830,7 +911,7 @@
     // Kawałek, którego parser nie zna (słowa, „brak rozwiązań”), zostaje tekstem.
     // ⟦…⟧ = fragment, w którym działa wzór (step.formula) — rysowany w kolorze akcentu, do stuknięcia.
     const SEPS = [[', więc ', ',\\ \\text{więc}\\ '], [' lub ', '\\quad\\text{lub}\\quad '], [':  ', ':\\quad '],
-        [': ', ':\\quad '], ['; ', ';\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '], [' — ', '\\ \\text{—}\\ '],
+        [': ', ':\\quad '], ['; ', ';\\quad '], [',  ', ',\\quad '], [', ', ',\\ '], [' = ', '='], [' ≈ ', '\\approx '], [' < ', '<'], [' > ', '>'], [' ≤ ', '\\le '], [' ≥ ', '\\ge '], [' ≠ ', '\\ne '], [' ∈ ', '\\in '], [' ∉ ', '\\notin '], [' → ', '\\to '], [' ← ', '\\leftarrow '], [' ↔ ', '\\leftrightarrow '], [' — ', '\\ \\text{—}\\ '],
         [' ✓', '\\ \\checkmark']];
     // ⦃…⦄, ⦅…⦆ i ⦇…⦈ = kolory a/b/c: ten sam fragment w kolejnych krokach (iloczyn → wynik, 3 pierwiastki); bez stukania
     // ⟪n|…⟫ = fragment ze szczegółami nr n (spec 2026-11-30-interaktywnosc-krokow; numer nadaje stepToLatex)
@@ -838,7 +919,7 @@
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j', '₊': '+', '₋': '-' };
     const SUPS = { '⁺': '+', '⁻': '-' };
     // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny; samotne „i” jest spójnikiem tylko między wyrazami ze spacjami po obu stronach (nie „2 + 3i”, „i · sin”)
-    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że)(?![a-z])|(?<=\s)i(?=\s+(?!(?:sin|cos|tg|tan|ctg|cot)\b)[a-ząćęłńóśźż0-9])/i, FNWORDS = new RegExp(FN_ALT + '|lim|Re|Im|arg|conj', 'g');
+    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że)(?![a-z])|(?<=\s)i(?=\s+(?!(?:sin|cos|tg|tan|ctg|cot)\b)[a-ząćęłńóśźż0-9])/i, FNWORDS = new RegExp(FN_ALT + '|lim|Re|Im|arg|conj|det|tr|rząd|rank|inv', 'g');
     const textTex = (/** @type {string} */ s) => '\\text{' + s.replace(/[\\{}$&#^_%~]/g, '\\$&') + '}';
 
     // ── Model wierszy (etap klamry): „wiersz; wiersz” na poziomie 0 nawiasów = klamra { ──
@@ -1086,6 +1167,10 @@
             if (c === '[' || c === '⟦') {
                 let d = 0, j = i;
                 for (; j < p.length; j++) { if (OPEN.includes(p[j])) d++; else if (CLOSE.includes(p[j]) && --d === 0) break; }
+                if (c === '[' && p[i + 1] === '[') {
+                    const mTex = matrixToLatex(p.slice(i, j + 1), (cell) => pieceTex(cell, fid));
+                    if (mTex != null) { s += hold(mTex); i = j + 1; continue; }
+                }
                 const inner = pieceTex(p.slice(i + 1, j), fid);
                 if (inner == null) return null;
                 s += hold(c === '[' ? '\\left[' + inner + '\\right]' : '\\htmlData{formula=' + fid + '}{' + inner + '}');
@@ -1097,10 +1182,16 @@
                 if (inner == null) return null;
                 s += hold('\\left|' + inner + '\\right|'); i = j + 1; continue;
             }
-            if (/[a-z]/.test(c) && SUBS[/** @type {'ₙ'} */ (p[i + 1])]) {
+            if (/[a-zA-Z]/.test(c) && SUBS[/** @type {'ₙ'} */ (p[i + 1])]) {
                 let j = i + 1, sub = '';
                 while (SUBS[/** @type {'ₙ'} */ (p[j])]) sub += SUBS[/** @type {'ₙ'} */ (p[j++])];
                 s += hold(c + '_{' + sub + '}'); i = j; continue;
+            }
+            if (/[A-Z]/.test(c) && p[i + 1] === '_' && /[a-z0-9]/.test(p[i + 2] || '') && !/[a-zA-Z]/.test(p[i - 1] || '')) {
+                s += hold(c + '_{' + p[i + 2] + '}'); i += 3; continue;
+            }
+            if (c === '^' && p[i + 1] === 'T' && !/[a-zA-Z]/.test(p[i + 2] || '')) {
+                s += '^' + hold('T'); i += 2; continue;
             }
             if (c === '∞') { s += hold('\\infty '); i++; continue; }
             if (c === '…') { s += hold('\\ldots '); i++; continue; }
@@ -1114,14 +1205,18 @@
                     s += hold(c === 'C' ? '\\binom{' + a + '}{' + b + '}' : 'V_{' + a + '}^{' + b + '}'); i = j + 1; continue;
                 }
             }
-            // Re(z), Im(z), arg(z), conj(z) — funkcje zespolone
-            const cfn = /^(Re|Im|arg|conj)\(/.exec(p.slice(i));
-            if (cfn && !/[a-zA-Z]/.test(p[i - 1] || '')) {
+            // Re(z), Im(z), arg(z), conj(z), det(A), tr(A), rząd(A) — funkcje zespolone i macierzowe
+            const cfn = /^(Re|Im|arg|conj|det|tr|rząd)\(/.exec(p.slice(i));
+            if (cfn && !/[a-zA-Ząćęłńóśźż]/.test(p[i - 1] || '')) {
                 let d = 0, j = i + cfn[0].length - 1;
                 for (; j < p.length; j++) { if (p[j] === '(') d++; else if (p[j] === ')' && --d === 0) break; }
-                const inner = pieceTex(p.slice(i + cfn[0].length, j), fid);
+                const innerSrc = p.slice(i + cfn[0].length, j).trim();
+                const inner = pieceTex(innerSrc, fid);
                 if (inner == null) return null;
-                s += hold(cfn[1] === 'conj' ? '\\overline{' + inner + '}' : '\\operatorname{' + cfn[1] + '}\\left(' + inner + '\\right)');
+                const isMatArg = innerSrc.startsWith('[[');
+                if (cfn[1] === 'conj') s += hold('\\overline{' + inner + '}');
+                else if (cfn[1] === 'det') s += hold(isMatArg ? '\\det' + inner : '\\det\\left(' + inner + '\\right)');
+                else s += hold(isMatArg ? '\\operatorname{' + cfn[1] + '}' + inner : '\\operatorname{' + cfn[1] + '}\\left(' + inner + '\\right)');
                 i = j + 1; continue;
             }
             // f(x), F(1), f′(t), f‴(x), f⁽⁴⁾(x) — zapis funkcji, nie iloczyn f·x
