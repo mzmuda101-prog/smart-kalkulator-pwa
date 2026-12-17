@@ -206,7 +206,7 @@ test.describe('luki po wpisaniu — kalkulator', () => {
     await setExpr(page, '10^1000');
     await expect.poll(async () => norm(await res.textContent())).toMatch(/10/);
 
-    // Przepełnienie (99999!, 10^100000) i NaN (sqrt(-1)): Enter nie zaśmieca historii i zostawia wyrażenie do poprawy
+    // Przepełnienie (99999!, 10^100000) i NaN (asin(2); sqrt(-1) liczy się teraz w ℂ): Enter nie zaśmieca historii i zostawia wyrażenie do poprawy
     const histBeforeErr = await page.locator('.history-item').count();
     await setExpr(page, '99999!');
     await expect(res).toContainText('Liczba za duża');
@@ -216,10 +216,10 @@ test.describe('luki po wpisaniu — kalkulator', () => {
     await page.locator('#calcExpr').press('Enter');
     await expect(page.locator('#calcExpr')).toHaveValue('10^100000');
     await expect(page.locator('.history-item')).toHaveCount(histBeforeErr);
-    await setExpr(page, 'sqrt(-1)');
+    await setExpr(page, 'asin(2)');
     await expect(res).toContainText('nieokreślone');
     await page.locator('#calcExpr').press('Enter');
-    await expect(page.locator('#calcExpr')).toHaveValue('sqrt(-1)');
+    await expect(page.locator('#calcExpr')).toHaveValue('asin(2)');
     await expect(page.locator('.history-item')).toHaveCount(histBeforeErr);
     await setExpr(page, '10^3');
     await expect.poll(async () => norm(await res.textContent())).toBe('1 000');

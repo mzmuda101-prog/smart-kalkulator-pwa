@@ -8471,8 +8471,9 @@
             if (!stepsView || !commandHelpDrawer || !_stepsViewApi) return;
             _hbFromSteps = null; // [EN] nowe kroki: stara lista do „Wróć do kroków” już nieaktualna
             var T = window.MATM0_SOLUTION, task = explain.__task || {};
-            // [EN] reakcja chemiczna: tylko sposoby natywne (js/chem-steps.js); zadanie i wynik to reakcje, nie liczby
-            var sol = explain.chem && window.MATM0_CHEM_STEPS ? window.MATM0_CHEM_STEPS.solution(task.zadanie || '') : null;
+            // [EN] natywne rozwiązanie (np. liczby zespolone) albo reakcja chemiczna (js/chem-steps.js)
+            var sol = explain.solution ? explain.solution
+                : (explain.chem && window.MATM0_CHEM_STEPS ? window.MATM0_CHEM_STEPS.solution(task.zadanie || '') : null);
             if (!sol) {
                 sol = window.MATM0_LEGACY.legacyToSolution(explain, { zadanie: task.zadanie || '', wynik: task.wynik, przybliżenie: task.przybliżenie });
                 if (window.MATM0_METHODS) sol = window.MATM0_METHODS.mergeNative(sol, { zadanie: task.zadanie || '', tytuł: String(explain.title || '') }); // [EN] sposoby natywne (E2)

@@ -238,6 +238,24 @@
             chips: function () {
                 return [chip('* 3 h 30 min', ' * 3 h 30 min'), chip('na W', ' na W')];
             }
+        },
+        {
+            test: function (n) { return /^(?:modul|argument|sprzezenie)$/.test(n); },
+            chips: function () {
+                return [chip('3+4i', ' 3+4i'), chip('1+i', ' 1+i')];
+            }
+        },
+        {
+            test: function (n) { return /^postac$/.test(n); },
+            chips: function () {
+                return [chip('trygonometryczna 1+i', ' trygonometryczna 1+i'), chip('wykładnicza 1+i', ' wykładnicza 1+i'), chip('kanoniczna x^2-4x+3', ' kanoniczna x^2-4x+3')];
+            }
+        },
+        {
+            test: function (n) { return /^pierwiastki$/.test(n); },
+            chips: function () {
+                return [chip('3 stopnia z -8', ' 3 stopnia z -8'), chip('kwadratowe z 3+4i', ' kwadratowe z 3+4i'), chip('4 stopnia z 16', ' 4 stopnia z 16')];
+            }
         }
     ];
 
@@ -288,7 +306,13 @@
         'lim x→0+ 1/x', 'granica sin(3x)/x przy x → 0', 'uprość √8',
         'lim x→0+ x^x', 'lim x→0+ x*ln(x)', 'lim x→∞ x*e^(-x)', 'lim x→∞ x*sin(1/x)', 'lim n→∞ (1+x/n)^n', 'lim t→0 (sin(x+t)-sin(x))/t', "f(x)=√x, f'(4)", 'pochodna z definicji x^2', 'pochodna x^x', 'pochodna sinh(x)',
         'ciągłość (x^2-1)/(x-1) w punkcie 1', 'ciągłość f(x) = x^2 dla x<1; 2x-1 dla x≥1 w punkcie 1', 'dla jakiego a funkcja ax+1 dla x<1; x^2 dla x≥1 jest ciągła w punkcie 1',
-        'całka e^x*sin(x)', 'pole między x^2 i x', 'pole pod x^2 od 0 do 1', 'całka cosh(x)'
+        'całka e^x*sin(x)', 'pole między x^2 i x', 'pole pod x^2 od 0 do 1', 'całka cosh(x)',
+        // liczby zespolone (js/math-complex.js)
+        '(2+3i)*(4-5i)', '1/(1+i)', '(1+i)^6', 'i^2025', '|3+4i|',
+        'sprzężenie 3+4i', 'moduł 3+4i', 'argument 1+i',
+        'postać trygonometryczna 1+i', 'postać wykładnicza 1+i',
+        'pierwiastki 3 stopnia z -8', 'pierwiastki kwadratowe z 3+4i',
+        'x^2 + 2x + 5 = 0 w C'
     ];
 
     /* „Brutto/netto” znaczy co innego przy fakturze (VAT) i przy pensji (składki + PIT).

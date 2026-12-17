@@ -18,7 +18,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from sympy import (Abs, Derivative, E, Expr, Integral, Limit, S, Symbol, solveset, diff, limit, nsimplify, oo, pi, sympify, zoo, nan)
+from sympy import (Abs, Derivative, E, Expr, I, Integral, Limit, S, Symbol, arg as sym_arg, conjugate, im as sym_im, re as sym_re, solveset, diff, limit, nsimplify, oo, pi, sympify, zoo, nan)
 from sympy.parsing.latex import parse_latex
 from sympy import Function, simplify, sign
 from sympy.core.function import AppliedUndef
@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 REL = ("=", r"\approx ", r"\to ", "<", ">")
 OK_SYMS = {"C"}
 PARAM_A = [False]
+COMPLEX_MODE = [False]
 UNKNOWNS = [set()]  # niewiadome z odpowiedzi równania/układu (x, y) — mogą stać w krokach  # „a” jako parametr tylko w pochodnej a · t² (we wzorze ∫ 1/(x² + a²) to litera ze wzoru)
 # znaczniki: lark czyta \alpha jako jeden symbol (zwykłe wieloliterowe nazwy czyta jako iloczyn liter)
 MARKS = ["alpha", "beta", "gamma", "zeta", "eta", "theta", "kappa", "lambda", "mu", "nu", "xi", "rho", "sigma", "tau", "chi", "psi"]
@@ -120,6 +121,35 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
          .replace(r"\operatorname{tg}", r"\tan").replace(r"\operatorname{ctg}", r"\cot")
          .replace(r"\operatorname{arctg}", r"\arctan").replace(r"\operatorname{tgh}", r"\tanh").replace(r"\tg", r"\tan").replace(r"\ctg", r"\cot").replace(r"\arctg", r"\arctan"))
     t = re.sub(r"\\pi(?![a-z])", r" \\omega ", t)
+    # Funkcje zespolone: \operatorname{Re}(...), \operatorname{Im}(...), \operatorname{arg}(...), \overline{...}
+    if COMPLEX_MODE[0]:
+        for cmd, fn in ((r"\operatorname{Re}(", sym_re), (r"\operatorname{Im}(", sym_im), (r"\operatorname{arg}(", sym_arg)):
+            while (ci := t.find(cmd)) >= 0:
+                depth, ck = 0, ci + len(cmd) - 1
+                for ck in range(ci + len(cmd) - 1, len(t)):
+                    depth += t[ck] == "("
+                    depth -= t[ck] == ")"
+                    if depth == 0:
+                        break
+                if depth != 0:
+                    raise Skip("nawias")
+                inner = t[ci + len(cmd):ck]
+                key = MARKS[len(extra)]
+                extra[key] = fn(to_expr(inner, var, extra))
+                t = t[:ci] + " \\" + key + " " + t[ck + 1:]
+        while (ci := t.find(r"\overline{")) >= 0:
+            depth, ck = 0, ci + len(r"\overline")
+            for ck in range(ci + len(r"\overline"), len(t)):
+                depth += t[ck] == "{"
+                depth -= t[ck] == "}"
+                if depth == 0:
+                    break
+            if depth != 0:
+                raise Skip("nawias")
+            inner = t[ci + len(r"\overline{"):ck]
+            key = MARKS[len(extra)]
+            extra[key] = conjugate(to_expr(inner, var, extra))
+            t = t[:ci] + " \\" + key + " " + t[ck + 1:]
     # \sin x = sinus jednej litery (tak rysuje ekran): (\sin x)-(\cos x), bo lark czyta \sin(x)-\cos(x) dwojako
     t = re.sub(r"\\(sinh|cosh|tanh|sin|cos|tan|cot|arctan|ln)\s*([a-zA-Z])(?![a-zA-Z{(^_])", r"(\\\1 \2)", t)
     # \cos^{3} x = (cos x)³ — bez nawiasu lark brał resztę („x-3\cos x”) za argument
@@ -173,8 +203,12 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
                 pass
     if not isinstance(e, Expr):
         raise Skip("niejednoznaczne")
-    e = real_odd_roots(e)
-    e = e.subs({Symbol("e"): E, Symbol("omega"): pi})
+    if not COMPLEX_MODE[0]:
+        e = real_odd_roots(e)
+    subs_map = {Symbol("e"): E, Symbol("omega"): pi}
+    if COMPLEX_MODE[0]:
+        subs_map[Symbol("i")] = I
+    e = e.subs(subs_map)
     e = e.subs({Symbol(k): v for k, v in extra.items()})
     e = nsimplify(e, rational=True) if any(f.is_Float for f in e.atoms()) else e  # 2.5 → 5/2 (na wyrażeniu, nie na tekście)
     foreign = {s.name for s in e.free_symbols} - {str(var)} - OK_SYMS - ({"a"} if PARAM_A[0] else set()) - UNKNOWNS[0]
@@ -229,7 +263,9 @@ def same(a: Expr, b: Expr, var: Symbol, ctx) -> bool | None:
             p, q = num(a, var, x), num(b, var, x)
         except (TypeError, ValueError, ZeroDivisionError):
             continue
-        if any(z != z or abs(z) > 1e12 for z in (p, q)) or abs(p.imag) > 1e-9 or abs(q.imag) > 1e-9:
+        if any(z != z or abs(z) > 1e12 for z in (p, q)):
+            continue
+        if not ctx.get("complex") and (abs(p.imag) > 1e-9 or abs(q.imag) > 1e-9):
             continue
         good += 1
         if abs(p - q) > 1e-7 * (1 + abs(p)):
@@ -260,7 +296,7 @@ def tends(a: Expr, b: Expr, var: Symbol, ctx) -> bool | None:
 
 def context(prob) -> tuple[Symbol, dict]:
     first = prob["steps"][0]["lines"][0][0] if prob["steps"][0]["lines"][0] else ""
-    ctx = {"title": prob["title"]}
+    ctx = {"title": prob["title"], "complex": prob["title"] in ("Liczby zespolone", "Równanie w ℂ")}
     head = lim_head(strip_html_data(first).replace(r"\left", "").replace(r"\right", ""))
     if head:
         v, to, side, _ = head
@@ -302,13 +338,17 @@ SELF_TEST = [
         {"label": "Odpowiedź", "math": "x = 2", "lines": [["x", "=2"]]}]},
     {"q": "ZŁA kontynuacja", "title": "Granica", "steps": [{"label": "h", "math": "lim sin x/x\n= 2",
         "lines": [["\\lim_{x\\to 0}\\frac{\\sin x}{x}"], ["=2"]]}]},
+    {"q": "dobre zespolone", "title": "Liczby zespolone", "steps": [{"label": "z", "math": "(1 + i)² = 2i",
+        "lines": [["\\left(1+i\\right)^{2}", "=2i"]]}]},
+    {"q": "ZŁE zespolone", "title": "Liczby zespolone", "steps": [{"label": "z", "math": "(1 + i)² = 2",
+        "lines": [["\\left(1+i\\right)^{2}", "=2"]]}]},
 ]
 
 
 def main() -> int:
     if "--self-test" in sys.argv:
         global_bad = run(SELF_TEST)
-        want = sorted(["ZŁA kontynuacja", "ZŁE pochodna", "ZŁE granica", "ZŁE równanie", "ZŁE równanie bez „brak rozwiązań”", "ZŁE równanie obok kroku brak rozwiązań", "ZŁE równanie z lub: druga gałąź ma pierwiastki", "ZŁY krok układu"])
+        want = sorted(["ZŁA kontynuacja", "ZŁE pochodna", "ZŁE granica", "ZŁE równanie", "ZŁE równanie bez „brak rozwiązań”", "ZŁE równanie obok kroku brak rozwiązań", "ZŁE równanie z lub: druga gałąź ma pierwiastki", "ZŁY krok układu", "ZŁE zespolone"])
         got = sorted({b.split(" | ")[0] for b in global_bad})
         print("auto-test:", "✅ łapie fałsz, przepuszcza prawdę" if got == want else f"❌ {got}")
         return 0 if got == want else 1
@@ -375,9 +415,10 @@ def run(data, report=True):
             print(f"[{pi_}] {prob['q'][:60]}", flush=True)
         var, ctx = context(prob)
         PARAM_A[0] = prob["title"] == "Pochodna"
-        numbers_only = prob["title"] in ("Równanie", "Równanie trygonometryczne", "Nierówność", "Układ równań", "Układ nierówności", "Układ równań i nierówności", "Ułamek okresowy", "Asymptoty", "Pole")  # asymptoty, pole: „x − 1 = 0”, „x² = x” to warunki, nie tożsamości
+        COMPLEX_MODE[0] = bool(ctx.get("complex"))
+        numbers_only = prob["title"] in ("Równanie", "Równanie w ℂ", "Równanie trygonometryczne", "Nierówność", "Układ równań", "Układ nierówności", "Układ równań i nierówności", "Ułamek okresowy", "Asymptoty", "Pole")  # asymptoty, pole: „x − 1 = 0”, „x² = x” to warunki, nie tożsamości
         UNKNOWNS[0] = set()
-        sols = answers(prob, var) if prob["title"] in ("Równanie", "Układ równań", "Ułamek okresowy") else None
+        sols = answers(prob, var) if prob["title"] in ("Równanie", "Równanie w ℂ", "Układ równań", "Ułamek okresowy") else None
         if sols:
             UNKNOWNS[0] = {str(k) for sol in sols for k in sol}
         # gałąź bez rozwiązań rzeczywistych wolno pominąć tylko w zadaniu, które samo mówi „brak rozwiązań”

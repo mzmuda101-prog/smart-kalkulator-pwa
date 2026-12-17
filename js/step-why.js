@@ -606,6 +606,28 @@
         [/^Wzór ogólny ciągu arytmetycznego$/, 'Skoro różnica między sąsiednimi wyrazami jest stała, cały ciąg daje się zapisać jednym liniowym wzorem.'],
         [/^Wzór ogólny ciągu geometrycznego$/, 'Skoro iloraz kolejnych wyrazów jest stały, każdy wyraz powstaje z pierwszego przez kolejne mnożenia przez iloraz.'],
         [/^Wzór rekurencyjny ciągu$/, 'Każdy wyraz od trzeciego jest sumą dwóch poprzednich, więc reguła pozwala dopisać dowolną liczbę kolejnych wyrazów.'],
+        // ── liczby zespolone (etap C4a) ──
+        [/^Odczytuję część rzeczywistą$/, 'W zapisie $a+bi$ bierzemy składnik $a$, który stoi bez $i$.'],
+        [/^Odczytuję część urojoną$/, 'W zapisie $a+bi$ bierzemy sam współczynnik $b$ stojący przy $i$.'],
+        [/^Zmieniam znak części urojonej$/, 'Odwracamy znak tylko przy składniku z $i$, a początek zostaje bez zmian.'],
+        [/^Liczę moduł liczby zespolonej$/, 'Liczymy odległość punktu od zera z twierdzenia Pitagorasa.'],
+        [/^Wyznaczam argument główny$/, 'Dzielimy obie współrzędne przez moduł i odczytujemy kąt właściwej ćwiartki.'],
+        [/^Zapisuję postać trygonometryczną$/, 'Wstawiamy policzony moduł i kąt do zapisu z cosinusem i sinusem.'],
+        [/^Zapisuję postać wykładniczą$/, 'Wstawiamy policzony moduł i kąt do zapisu z $e^{i\\varphi}$.'],
+        [/^Wyznaczam pierwiastki kwadratowe$/, 'Z układu dla $x^{2}$ i $y^{2}$ dostajemy obie przeciwne liczby dające kwadrat $z$.'],
+        [/^Wyznaczam pierwiastki ze wzoru de Moivre’a$/, 'Wstawiamy kolejne $k$ i wyliczamy wartości cosinusa oraz sinusa dla każdego kąta.'],
+        [/^Sprawdzam pierwiastki przez podniesienie do potęgi$/, 'Podniesienie wyznaczonego pierwiastka do potęgi musi oddać początkową liczbę.'],
+        [/^Korzystam z cykliczności potęg i$/, 'Dzielimy wykładnik przez 4 i zostawiamy samą resztę.'],
+        [/^Mnożę licznik i mianownik przez sprzężenie mianownika$/, 'Chcemy usunąć $i$ z dołu, mnożąc górę i dół przez ten sam czynnik.'],
+        [/^Wymnażam licznik i mianownik$/, 'Wymnażamy nawiasy, wstawiamy $i^{2}=-1$ i dzielimy obie części przez wynik na dole.'],
+        [/^Stosuję wzór de Moivre’a$/, 'Wstawiam wyznaczone $r$ oraz $\\varphi$, liczę cosinus z sinusem i przechodzę na zapis $a+bi$.'],
+        [/^Wymnażam liczby zespolone$/, 'Mnożymy każdy składnik przez każdy i zamieniamy $i^{2}$ na $-1$.'],
+        [/^Stosuję wzór Eulera$/, 'Zamieniamy wykładnik urojony na cosinus i sinus, a potem liczymy ich wartości.'],
+        [/^Dodaję liczby zespolone$/, 'Łączymy osobno składniki bez $i$ i osobno składniki przy $i$.'],
+        [/^Odejmuję liczby zespolone$/, 'Odejmujemy osobno składniki bez $i$ i osobno składniki przy $i$.'],
+        [/^Upraszczam wyrażenie zespolone$/, 'Wykonujemy działania po kolei i zbieramy wyrazy podobne przy $i$.'],
+        [/^Liczę pierwiastek z ujemnej delty w ℂ$/, 'Rozdzielam znak minus pod znakiem pierwiastka i wprowadzam jednostkę urojoną $i$.'],
+        [/^Wyznaczam rozwiązania zespolone$/, 'Wstawiamy współczynniki i urojony pierwiastek z delty do wzoru na oba wyniki.'],
     ];
 
     /**

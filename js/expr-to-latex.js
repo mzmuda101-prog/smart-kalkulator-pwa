@@ -837,8 +837,8 @@
     const OPEN = '([{⟦⟨⦃⦅⦇⟪', CLOSE = ')]}⟧⟩⦄⦆⦈⟫';
     const SUBS = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', 'ₙ': 'n', 'ₖ': 'k', 'ᵢ': 'i', 'ⱼ': 'j', '₊': '+', '₋': '-' };
     const SUPS = { '⁺': '+', '⁻': '-' };
-    // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny
-    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że|i)(?![a-z])/i, FNWORDS = new RegExp(FN_ALT + '|lim', 'g');
+    // słowo = 3+ litery albo krótkie polskie słowo; „at”, „2ab” to iloczyny; samotne „i” jest spójnikiem tylko między wyrazami ze spacjami po obu stronach (nie „2 + 3i”, „i · sin”)
+    const WORD = /[a-ząćęłńóśźż]{3,}|(?:^|[^a-z])(?:do|od|na|to|po|ze|że)(?![a-z])|(?<=\s)i(?=\s+(?!(?:sin|cos|tg|tan|ctg|cot)\b)[a-ząćęłńóśźż0-9])/i, FNWORDS = new RegExp(FN_ALT + '|lim|Re|Im|arg|conj', 'g');
     const textTex = (/** @type {string} */ s) => '\\text{' + s.replace(/[\\{}$&#^_%~]/g, '\\$&') + '}';
 
     // ── Model wierszy (etap klamry): „wiersz; wiersz” na poziomie 0 nawiasów = klamra { ──
@@ -957,6 +957,7 @@
         const ops = [...p.matchAll(/ ([∪∩]) /g)].map(m => m[1] === '∩' ? '\\cap ' : '\\cup ');
         const out = p.split(/ [∪∩] /).map(part => {
             if (part === 'ℝ') return '\\mathbb{R}';
+            if (part === 'ℂ') return '\\mathbb{C}';
             if (part === '∅') return '\\varnothing ';
             if (part === 'ℤ') return '\\mathbb{Z}';
             if (part === 'ℕ') return '\\mathbb{N}';
@@ -998,7 +999,7 @@
         // lim … · lim … — każda granica osobno
         const dot = /^lim\(/.test(p) ? topIndex(p, ' · lim(') : -1;
         if (dot > 0) { const a = pieceTex(p.slice(0, dot), fid), b = pieceTex(p.slice(dot + 3), fid); return a == null || b == null ? null : a + '\\cdot ' + b; }
-        if (/^(ℝ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( [∪∩\\] |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
+        if (/^(ℝ|ℂ|ℤ|ℕ|∅|\{)/.test(p) || /^[(⟨][^()⟨⟩]*, [^()⟨⟩]*[)⟩]( [∪∩\\] |$)/.test(p)) { const st = setTex(p, fid); if (st != null) return st; }
         const lim = /^lim\((\w)→([^)]*)\)\s*([\s\S]*)$/.exec(p);
         if (lim) {
             const rest = pieceTex(lim[3], fid);
@@ -1112,6 +1113,16 @@
                     if (a == null || b == null) return null;
                     s += hold(c === 'C' ? '\\binom{' + a + '}{' + b + '}' : 'V_{' + a + '}^{' + b + '}'); i = j + 1; continue;
                 }
+            }
+            // Re(z), Im(z), arg(z), conj(z) — funkcje zespolone
+            const cfn = /^(Re|Im|arg|conj)\(/.exec(p.slice(i));
+            if (cfn && !/[a-zA-Z]/.test(p[i - 1] || '')) {
+                let d = 0, j = i + cfn[0].length - 1;
+                for (; j < p.length; j++) { if (p[j] === '(') d++; else if (p[j] === ')' && --d === 0) break; }
+                const inner = pieceTex(p.slice(i + cfn[0].length, j), fid);
+                if (inner == null) return null;
+                s += hold(cfn[1] === 'conj' ? '\\overline{' + inner + '}' : '\\operatorname{' + cfn[1] + '}\\left(' + inner + '\\right)');
+                i = j + 1; continue;
             }
             // f(x), F(1), f′(t), f‴(x), f⁽⁴⁾(x) — zapis funkcji, nie iloczyn f·x
             const fx = /^([fghA-Z])(′|″|‴|⁽[⁴⁵⁶]⁾)?\(/.exec(p.slice(i)); // f(x), F(1), W(x) — zapis funkcji
