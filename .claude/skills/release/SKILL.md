@@ -19,7 +19,7 @@ a scala go Szeregowy. Nie pushuj na `main` i nie scalaj sam.
    Test `test/version-compare.js` pilnuje zgodności, ale tylko jeśli go uruchomisz.
 4. Sprawdzenie: `scripts/check.sh` musi przejść. Zmiana w kodzie widocznym dla użytkownika: dodatkowo skill `verify`
    (zrzuty 390×844 i desktop). Zmiana w krokach rozwiązań: `npm run check:steps`. Przed większym wydaniem:
-   `npm run test:e2e` i porównanie z listą znanych porażek.
+   `npm run test:e2e` i porównanie z wynikiem na czystym `main` (są tam porażki niezwiązane ze zmianą).
 5. Nowa lub rozbudowana komenda: smoke-testy w runnerach w `app.js`, podpowiedzi, przykłady i ściąga w `index.html`
    (każdy przykład ze ściągi ma dawać obiecany wynik). Zmiana domyślnego ustawienia to jednorazowa migracja
    ze znacznikiem (wzór: `test/settings-migration.js`).
