@@ -11,5 +11,17 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/scripts/check.sh)",
+      "Edit(/.github/workflows/**)",
+      "Write(/.claude/hooks/**)",
+      "Write(/.claude/settings.json)",
+      "Write(/scripts/check.sh)",
+      "Write(/.github/workflows/**)"
+    ]
   }
 }
