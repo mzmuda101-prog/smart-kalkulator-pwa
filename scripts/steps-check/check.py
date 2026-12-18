@@ -22,6 +22,8 @@ from sympy import (Abs, Derivative, E, Expr, I, Integral, Limit, Matrix, S, Symb
 from sympy.parsing.latex import parse_latex
 from sympy import Function, simplify, sign
 from sympy.core.function import AppliedUndef
+from sympy.solvers.ode import checkodesol
+from sympy import Eq
 
 warnings.filterwarnings("ignore")
 HERE = Path(__file__).resolve().parent
@@ -326,6 +328,7 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
     t = t.replace("[", "(").replace("]", ")").replace("§", "[").replace("¤", "]")
     t = re.sub(r"\)\s*\(", r")\\cdot (", t)
     t = times_after_group(t)
+    t = re.sub(r"(\\sqrt\{[^{}]*\})(?=[a-zA-Z])", r"\1\\cdot ", t)  # √2x z ekranu = √2·x (lark nie czyta \sqrt{2}x)
     # x(…) to iloczyn zmiennej i nawiasu (kroki: „wyłączamy x przed nawias”), nie funkcja x — lark czytał to jako x(…)
     t = re.sub(r"(?<![a-zA-Z\\])" + re.escape(str(var)) + r"\s*(?=\\left\(|\()", str(var) + r"\\cdot ", t)
     # pochodne z primem: (G)′ → znacznik, G liczone osobno
@@ -479,6 +482,8 @@ def context(prob) -> tuple[Symbol, dict]:
 
 # auto-test: bramka musi złapać fałsz i przepuścić prawdę (python check.py --self-test)
 SELF_TEST = [
+    {"q": "dobre ODE", "title": "Równanie różniczkowe", "steps": [{"label": "Równanie", "math": "", "lines": [[]]}], "ode": {"v": "x", "order": 1, "eq": ["\\left(p\\right)", "=2y"], "lhs": "y", "rhs": "C\\cdot e^{2x}", "conds": []}},
+    {"q": "ZŁE ODE", "title": "Równanie różniczkowe", "steps": [{"label": "Równanie", "math": "", "lines": [[]]}], "ode": {"v": "x", "order": 1, "eq": ["\\left(p\\right)", "=2y"], "lhs": "y", "rhs": "C\\cdot e^{x}", "conds": []}},
     {"q": "dobre", "title": "Pochodna", "steps": [{"label": "Funkcja", "math": "", "lines": [["f\\left(x\\right)", "=x^{3}"]]},
         {"label": "a", "math": "(x³)′ = 3x²", "lines": [["\\left(x^{3}\\right)^{\\prime}", "=3x^{2}"]]}]},
     {"q": "granica", "title": "Granica", "steps": [{"label": "b", "math": "lim sin x/x = 1",
@@ -523,7 +528,7 @@ SELF_TEST = [
 def main() -> int:
     if "--self-test" in sys.argv:
         global_bad = run(SELF_TEST)
-        want = sorted(["ZŁA kontynuacja", "ZŁE pochodna", "ZŁE granica", "ZŁE równanie", "ZŁE równanie bez „brak rozwiązań”", "ZŁE równanie obok kroku brak rozwiązań", "ZŁE równanie z lub: druga gałąź ma pierwiastki", "ZŁY krok układu", "ZŁE zespolone", "ZŁE macierze"])
+        want = sorted(["ZŁA kontynuacja", "ZŁE pochodna", "ZŁE granica", "ZŁE równanie", "ZŁE równanie bez „brak rozwiązań”", "ZŁE równanie obok kroku brak rozwiązań", "ZŁE równanie z lub: druga gałąź ma pierwiastki", "ZŁY krok układu", "ZŁE zespolone", "ZŁE macierze", "ZŁE ODE"])
         got = sorted({b.split(" | ")[0] for b in global_bad})
         print("auto-test:", "✅ łapie fałsz, przepuszcza prawdę" if got == want else f"❌ {got}")
         return 0 if got == want else 1
@@ -589,6 +594,11 @@ def run(data, report=True):
         if "--trace" in sys.argv:
             print(f"[{pi_}] {prob['q'][:60]}", flush=True)
         var, ctx = context(prob)
+        if prob.get("ode"):
+            checked += 1
+            why = ode_check(prob)
+            if why:
+                bad.append(why)
         PARAM_A[0] = prob["title"] == "Pochodna"
         COMPLEX_MODE[0] = bool(ctx.get("complex"))
         numbers_only = prob["title"] in ("Równanie", "Równanie w ℂ", "Równanie trygonometryczne", "Nierówność", "Układ równań", "Układ nierówności", "Układ równań i nierówności", "Ułamek okresowy", "Asymptoty", "Pole")  # asymptoty, pole: „x − 1 = 0”, „x² = x” to warunki, nie tożsamości
@@ -672,6 +682,48 @@ def run(data, report=True):
         return bad, checked, skipped, reasons
     summary(checked, skipped, reasons)
     return bad
+
+
+def ode_check(prob) -> str | None:
+    """równanie różniczkowe: rozwiązanie spełnia równanie (checkodesol), ma tyle niezależnych stałych, ile wynosi rząd
+    (wrońskian ≠ 0), a przy warunkach początkowych — zero stałych i warunki spełnione. None = dobrze, inaczej opis błędu"""
+    o = prob["ode"]
+    x = Symbol(o["v"])
+    UNKNOWNS[0] = {"y", "p", "q", "C", "C_{1}", "C_{2}", "C_1", "C_2"}
+    try:
+        lhs = to_expr(o["eq"][0], x, {})
+        rhs = to_expr(o["eq"][1][1:], x, {})
+        sol_l = to_expr(o["lhs"], x, {})
+        sol_r = to_expr(o["rhs"], x, {})
+        conds = [(c["k"], to_expr(c["at"], x, {}), to_expr(c["val"], x, {})) for c in o["conds"]]
+    except Skip as why:
+        return f'{prob["q"]} | ODE: zapis nie do przeczytania ({why})'
+    finally:
+        UNKNOWNS[0] = set()
+    Y = Function("y")(x)
+    eq_ = (lhs - rhs).subs({Symbol("q"): Y.diff(x, 2), Symbol("p"): Y.diff(x)}).subs(Symbol("y"), Y)
+    sol = Eq(sol_l.subs(Symbol("y"), Y), sol_r)
+    ok, rest = checkodesol(eq_, sol)
+    if not ok:
+        return f'{prob["q"]} | ODE: rozwiązanie nie spełnia równania (reszta {rest})'
+    consts = sorted((s_ for s_ in (sol_l.free_symbols | sol_r.free_symbols) if s_.name.startswith("C")), key=lambda s_: s_.name)
+    if conds:
+        if consts or sol_l != Symbol("y"):
+            return f'{prob["q"]} | ODE: przy warunkach zostały stałe {consts}'
+        for k, at, val in conds:
+            got = (sol_r.diff(x, k) if k else sol_r).subs(x, at)
+            if simplify(got - val) != 0:
+                return f'{prob["q"]} | ODE: warunek y{"′" * k}({at}) = {val} niespełniony ({got})'
+        return None
+    if len(consts) != o["order"]:
+        return f'{prob["q"]} | ODE: {len(consts)} stałych przy rzędzie {o["order"]}'
+    if sol_l == Symbol("y") and o["order"] == 2:
+        f1, f2 = sol_r.diff(consts[0]), sol_r.diff(consts[1])
+        if simplify(f1 * f2.diff(x) - f1.diff(x) * f2) == 0:
+            return f'{prob["q"]} | ODE: funkcje przy C₁ i C₂ są zależne (wrońskian 0)'
+    elif simplify((sol_r - sol_l).diff(consts[0])) == 0:
+        return f'{prob["q"]} | ODE: stała nic nie zmienia'
+    return None
 
 
 def summary(checked, skipped, reasons):

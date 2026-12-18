@@ -5569,10 +5569,13 @@
     var _complex = null;  // [EN] js/math-complex.js: liczby zespolone
     var _matrix = null;   // [EN] js/math-matrix.js: macierze i wyznaczniki
     var _series = null;   // [EN] js/math-series.js: szeregi liczbowe i Taylor
+    var _ode = null;      // [EN] js/math-ode.js: równania różniczkowe
     function run(raw) { // [EN] jawna komenda („rozwiąż …”); null = nie nasza
         raw = FNS.joinSpaced(raw); // [EN] „arc tg x” z wykładu = arctg(x) — w granicach, pochodnych i całkach też
         var sr = _series && _series.detect(raw);
         if (sr) return sr.mode === 'finite' ? _series.run(sr) : memo('s:' + raw, function () { return _series.run(sr); });
+        var od = _ode && _ode.detect(raw);
+        if (od) return memo('o:' + raw, function () { return _ode.run(od); });
         var l = _limits && _limits.detect(raw);
         if (l) return memo('l:' + raw, function () { return _limits.run(l); });
         var c = _calculus && _calculus.detect(raw);
@@ -5614,6 +5617,7 @@
         registerComplex: function (mod) { _complex = mod; },
         registerMatrix: function (mod) { _matrix = mod; },
         registerSeries: function (mod) { _series = mod; },
+        registerOde: function (mod) { _ode = mod; },
         registerLimitsMethods: function (mod) { _limitsMethods = mod; },
         _core: {
             NotSupported: NotSupported, R: R, ZERO: ZERO, ONE: ONE, gcd: gcd, add: add, neg: neg, sub: sub,

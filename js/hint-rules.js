@@ -334,7 +334,9 @@
         // szeregi i wzór Taylora (js/math-series.js)
         'zbieżność szeregu n!/n^n', 'zbieżność szeregu (-1)^n/n', 'zbieżność szeregu 1/(n ln n)',
         'sum(n=0..inf, (1/2)^n)', 'Σ(n=1..∞) 1/(n(n+1))', 'szereg Taylora sin(x) do rzędu 5',
-        'szereg Taylora ln(x) w punkcie 1 do rzędu 4'
+        'szereg Taylora ln(x) w punkcie 1 do rzędu 4',
+        // równania różniczkowe (js/math-ode.js)
+        "y' = 2y", "y' + y = x, y(0) = 1", "y'' + 3y' + 2y = 0", "y'' - 3y' + 2y = e^x", "y'' + 2y' + 5y = 0"
     ];
 
     /* „Brutto/netto” znaczy co innego przy fakturze (VAT) i przy pensji (składki + PIT).

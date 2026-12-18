@@ -9,6 +9,7 @@ require(path.join(root, 'js', 'math-limits.js'));
 require(path.join(root, 'js', 'math-complex.js'));
 require(path.join(root, 'js', 'math-matrix.js'));
 require(path.join(root, 'js', 'math-series.js'));
+require(path.join(root, 'js', 'math-ode.js'));
 // sposoby natywne (runNative): granice, których stary silnik nie umie (podstawienie t = 1/x, parametr)
 ['solution-model.js', 'expr-to-latex.js', 'solve-tree.js', 'solve-methods.js', 'methods-limits.js'].forEach((f) => require(path.join(root, 'js', f)));
 const { FORMULAS, DZIALY } = require(path.join(root, 'js', 'step-formulas.js'));

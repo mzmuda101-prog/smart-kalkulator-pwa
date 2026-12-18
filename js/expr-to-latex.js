@@ -1220,7 +1220,9 @@
                 i = j + 1; continue;
             }
             // f(x), F(1), f′(t), f‴(x), f⁽⁴⁾(x) — zapis funkcji, nie iloczyn f·x
-            const fx = /^([fghA-Z])(′|″|‴|⁽[⁴⁵⁶]⁾)?\(/.exec(p.slice(i)); // f(x), F(1), W(x) — zapis funkcji
+            const fx = /^([fghA-Z])(′|″|‴|⁽[⁴⁵⁶]⁾)?\(/.exec(p.slice(i)) // f(x), F(1), W(x) — zapis funkcji
+                || (i === 0 && /^(y)(′|″)?\((?=[−-]?[\d.,π/]+\)\s*$)/.exec(p)) // y(0), y′(0) jako cały kawałek przed „=” — warunek początkowy (C4d); 2y(3), x + y(3) to iloczyn
+                || /^(y)(′|″)\((?=[−-]?[\d.,π/]+\))/.exec(p.slice(i)); // y′(0): prim przed nawiasem nigdy nie jest iloczynem
             if (fx && !/[a-zA-Z]/.test(p[i - 1] || '')) {
                 let d = 0, j = i + fx[0].length - 1;
                 for (; j < p.length; j++) { if (p[j] === '(') d++; else if (p[j] === ')' && --d === 0) break; }
@@ -1245,6 +1247,8 @@
             if (c === 'φ') { s += hold('\\varphi '); i++; continue; }
             if (c === 'θ') { s += hold('\\theta '); i++; continue; }
             if (c === '′') { s += '^' + hold('\\prime'); i++; continue; }
+            if (c === '″') { s += '^' + hold('\\prime\\prime'); i++; continue; } // y″ (C4d)
+            if (c === 'μ') { s += hold('\\mu '); i++; continue; } // czynnik całkujący μ (C4d)
             s += c; i++;
         }
         let out;

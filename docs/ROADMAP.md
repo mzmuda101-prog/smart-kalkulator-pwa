@@ -59,7 +59,7 @@ Zweryfikowane i domknięte (Etap 2B):
 
 ## P3 — Matematyka Etap C4 i drobiazgi z `TODO.md`
 
-- **Etap C4 (duże działy, każdy osobnym etapem):** ~~liczby zespolone (C4a — zrobione)~~ → ~~macierze (C4b — zrobione)~~ → ~~szeregi i wzór Taylora (C4c — zrobione)~~ → równania różniczkowe ([`2026-12-09-etap-c.md`](superpowers/plans/2026-12-09-etap-c.md)).
+- **Etap C4 (duże działy, każdy osobnym etapem):** ~~liczby zespolone (C4a — zrobione)~~ → ~~macierze (C4b — zrobione)~~ → ~~szeregi i wzór Taylora (C4c — zrobione)~~ → ~~równania różniczkowe (C4d — zrobione)~~ ([`2026-12-09-etap-c.md`](superpowers/plans/2026-12-09-etap-c.md)).
 - **Notatnik i ściąga:**
   - Faza B formatowania notatnika — wyrównanie w menu zaznaczenia ([`NOTEPAD-FORMAT-PLAN.md`](NOTEPAD-FORMAT-PLAN.md)).
   - Migracja ściągi notatnika do `command-definitions.js` ([`COMMAND-HELP-NOTEPAD-PLAN.md`](COMMAND-HELP-NOTEPAD-PLAN.md)).

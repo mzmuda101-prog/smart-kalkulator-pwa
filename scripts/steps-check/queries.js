@@ -175,7 +175,13 @@ const EXTRA = [// [EN] paczka B: wężyk
     'sum(n=0..inf, (1/2)^n)', 'Σ(n=1..∞) 1/(n(n+1))', 'Σ(n=1..∞) 1/(n(n+2))', 'suma szeregu 1/(4n^2-1)', 'Σ(n=1..∞) 3/4^n',
     'Σ(n=0..∞) (-1/3)^n', 'Σ(n=1..∞) 2^n', 'Σ(n=1..∞) 1/n^2', 'sum(n=1..10, n^2)', 'szereg Taylora sin(x) do rzędu 5',
     'szereg Maclaurina e^x do rzędu 4', 'szereg Maclaurina cos(x) do rzędu 6', 'szereg Taylora ln(x) w punkcie 1 do rzędu 4', 'szereg Maclaurina ln(1+x) do rzędu 4', 'szereg Maclaurina 1/(1-x) do rzędu 4',
-    'szereg Maclaurina sqrt(1+x) do rzędu 3', 'szereg Taylora e^x w 1 rzędu 3', 'szereg Taylora sin(x) w punkcie 1 do rzędu 3', 'szereg Taylora sqrt(x) w 4 do rzędu 2', 'szereg Taylora cos(x) w punkcie pi do rzędu 4'];
+    'szereg Maclaurina sqrt(1+x) do rzędu 3', 'szereg Taylora e^x w 1 rzędu 3', 'szereg Taylora sin(x) w punkcie 1 do rzędu 3', 'szereg Taylora sqrt(x) w 4 do rzędu 2', 'szereg Taylora cos(x) w punkcie pi do rzędu 4',
+    // [EN] etap C4d: równania różniczkowe zwyczajne
+    "y' = 2y", "y' = x*y", "y' = y^2", "y' = 1 + y^2", "y' = x/y", "y' = 2x", "y' = -3y, y(0) = 2", "y' = x*y, y(0) = 1",
+    "y' + y = x", "y' + y = x, y(0) = 1", "y' + y/x = x^2", "y' - 2y = e^x", "y' + 2y = 4", "y' + 2x*y = x", "y' = y/x", "y' = y/x, y(-1) = 2", "y'' + 100y = 0", "y'' - 100y = 0, y(0) = 1, y'(0) = -10",
+    "y'' + 3y' + 2y = 0", "y'' - 4y' + 4y = 0", "y'' + 2y' + 5y = 0", "y'' + 4y = 0", "y'' - 2y = 0", "2y'' + y' - y = 0", "y'' + 2y' + 3y = 0",
+    "y'' - 3y' + 2y = e^x", "y'' + y = sin(x)", "y'' + y = x^2", "y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0", "y'' - y = x*e^x",
+    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)"];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))
