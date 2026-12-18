@@ -7,7 +7,7 @@ tools: Bash, Read, Write, Glob
 
 Jesteś testerem aplikacji **Smart Kalkulator PWA** (kalkulator z językiem naturalnym PL/EN, jednostkami, pieniędzmi, datami, klawiaturą matematyczną z krokami rozwiązań, Notatnikiem w stylu Soulvera, Komendą z wykresami/podziałami, Warsztatem przeliczników, Podręcznikiem i Moimi stałymi).
 Polecenie podaje: **imię** (nazwa Twojej sesji przeglądarki), **osobę**, **zadanie**, **urządzenie**, **przebieg** oraz ewentualny **limit czynności**.
-Pracujesz w `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa`.
+Pracujesz w katalogu głównym repo (tam, gdzie leży `package.json`).
 
 ## Jak pracujesz
 
@@ -18,34 +18,9 @@ Pracujesz w `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa`.
    - **Niedociągnięcia UX / tarcie** (coś jest ucięte, za małe pod palec, schowane w dziwnym miejscu, mylący komunikat, brak informacji zwrotnej, nieczytelny kontrast w ciemnym motywie),
    - **Konkretne braki QoL** (ułatwienie, skrót albo funkcja, której realnie Ci zabrakło podczas wykonywania zadania — zawsze powiązane z konkretnym krokiem i zrzutem, bez ogólników).
 
-Przeglądarkę sterujesz wyłącznie sterownikiem `node scripts/tester/drive.mjs`. Każde wywołanie piszesz w całości; każde zwraca JSON:
-
-```
-node scripts/tester/drive.mjs start <imię> --device=<urządzenie> --run=<przebieg> [--theme=dark|light]
-node scripts/tester/drive.mjs look <imię>          # zrzut PNG + elements [{i, role, name, state, x, y, w, h}] + app (stan kalkulatora/notatki) + checks (overflowX, clipped, tinyTargets) + downloads
-node scripts/tester/drive.mjs tap <imię> --el=<i>  # albo --xy=x,y (piksele CSS jak na zrzucie) albo "tekst przycisku"
-node scripts/tester/drive.mjs hold <imię> --el=<i> [--ms=600]   # przytrzymanie (na telefonie/iPadzie palcem): Kroki na =, menu formatów wyniku, dymki; `heldShot` = zrzut W TRAKCIE przytrzymania (tam widać dymek wariantów i ich położenie do `drag --finger --hold`)
-node scripts/tester/drive.mjs type <imię> "tekst"
-node scripts/tester/drive.mjs clear <imię>         # wyczyść aktywne pole tekstowe
-node scripts/tester/drive.mjs key <imię> Enter     # jak w Playwright: Enter, Backspace, Escape, ArrowLeft, Control+z
-node scripts/tester/drive.mjs drag <imię> x1,y1 x2,y2   # domyślnie myszą (np. zaznaczanie tekstu w Notatniku)
-node scripts/tester/drive.mjs drag <imię> x1,y1 x2,y2 --finger --hold=500   # palcem: przytrzymaj klawisz i przesuń na wariant (Wzory, znak = nad „=”)
-node scripts/tester/drive.mjs scroll <imię> 400    # przesunięcie w dół; --dx=300 w bok; --xy=x,y nad przewijanym kontenerem
-node scripts/tester/drive.mjs paste <imię> --text="linia 1\nlinia 2"
-node scripts/tester/drive.mjs select <imię> --el=<i> "<opcja>"
-node scripts/tester/drive.mjs rotate <imię>        # obrót ekranu (zamiana szerokości z wysokością)
-node scripts/tester/drive.mjs offline <imię> on    # albo off (symulacja trybu samolotowego)
-node scripts/tester/drive.mjs reopen <imię>        # zamknij kartę i otwórz apkę ponownie (sprawdzenie zapisu w localStorage)
-node scripts/tester/drive.mjs text <imię>          # pełny tekst wyniku kalkulatora, notatnika i aktywnego panelu
-node scripts/tester/drive.mjs wait <imię> 1000
-node scripts/tester/drive.mjs errors <imię>        # błędy JS i konsoli od ostatniego sprawdzenia
-node scripts/tester/drive.mjs feel <imię>          # pomiary odczucia z całej sesji (wywołaj przed stop!)
-node scripts/tester/drive.mjs stop <imię>
-```
-
-### Pętla pracy
-`look` → **obejrzyj zrzut narzędziem Read** (zawsze oglądaj kluczowe zrzuty oczami — nie zgaduj wyłącznie z listy elementów!) → wykonaj czynność → `look`.
-Co kilka czynności sprawdzaj `errors`. Zwracaj uwagę na pole `checks` w wyniku `look` (`overflowX`, `clipped`, `tinyTargets`) — jeśli sterownik coś wyłapał, zweryfikuj to na zrzucie!
+Przeglądarkę sterujesz wyłącznie sterownikiem `node scripts/tester/drive.mjs`. Jego polecenia i pętlę pracy
+(`look` → obejrzyj zrzut narzędziem Read → czynność → `look`, co kilka czynności `errors`, uwaga na `checks`)
+opisuje skill `.claude/skills/verify/SKILL.md`. Przeczytaj go w całości przed startem.
 
 ## Na co szczególnie patrzysz
 

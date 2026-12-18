@@ -6,12 +6,11 @@ argument-hint: "[liczba=6] [obszar, np. notatnik | klawiatura | warsztat | telef
 Uruchom przebieg testerów AI dla Smart Kalkulatora. Argumenty: `$ARGUMENTS`. Pierwsza liczba
 to liczba testerów (domyślnie 6), słowo to obszar (`--area`, np. notatnik, klawiatura, warsztat,
 komenda, podrecznik, telefon; puste = przekrój całej apki).
-Pracuj w `/Users/mateuszuser/Programistyka/smart-kalkulator-pwa`.
+Pracuj w katalogu głównym repo (tam, gdzie leży `package.json`).
 
 ## 1. Przygotowanie
 
-- Serwer aplikacji dla testerów (port `7824`): sprawdź `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7824/`;
-  gdy nie `200`, uruchom w tle `node scripts/dev-server.mjs 7824`.
+- Serwer aplikacji dla testerów (port `7824`) i sterownik przeglądarki: opis w skillu `.claude/skills/verify/SKILL.md`, punkt „Start”.
 - Obciążenie pamięci: `memory_pressure | tail -1`. Przy wolnej pamięci < 25% zmniejsz liczbę testerów (min. 2) i powiedz o tym.
 - Sprzątanie po poprzednim przebiegu: `node scripts/tester/drive.mjs stop-all`.
 - Identyfikator przebiegu: `R=$(date +%Y-%m-%d-%H%M)`, katalog `output/testerzy/$R/`.
@@ -27,7 +26,7 @@ Dla każdej osoby uruchom osobnego agenta równolegle (w tle), na lżejszym mode
 Każdy tester dostaje polecenie:
 
 ```
-Najpierw przeczytaj w całości `.claude/agents/tester-apki.md` oraz `docs/testerzy/swiadomie-inaczej.md`, i postępuj dokładnie według nich.
+Najpierw przeczytaj w całości `.claude/agents/tester-apki.md`, `.claude/skills/verify/SKILL.md` oraz `docs/testerzy/swiadomie-inaczej.md`, i postępuj dokładnie według nich.
 
 imię: <imię>
 przebieg: <R>
@@ -64,4 +63,4 @@ Dopisz potwierdzone znaleziska do tabeli w `docs/AUDYT-TESTERZY.md` (kolejne num
 
 ## 6. Naprawa (po decyzji Mateusza)
 
-Dla każdego zaakceptowanego znaleziska: `systematic-debugging` → najpierw padający test (Node lub Playwright) → poprawka → weryfikacja (`npm test`, Playwright, `npm run check`, `npm run lint`) → aktualizacja Stanu w `docs/AUDYT-TESTERZY.md` na `naprawione vX.YY.ZZ` → wydanie zgodnie z `AGENTS.md`.
+Dla każdego zaakceptowanego znaleziska: `systematic-debugging` → najpierw padający test (Node lub Playwright) → poprawka → weryfikacja (`npm test`, Playwright, `npm run check`, `npm run lint`) → aktualizacja Stanu w `docs/AUDYT-TESTERZY.md` na `naprawione vX.YY.ZZ` → wydanie skillem `release` (przez PR).
