@@ -5073,7 +5073,10 @@
             return (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) < 640; // [EN] bez wymuszania układu (calc-layout-tune.js)
         }
         function _isCalcLandscapeLayout() {
-            return window.innerWidth >= 560 && window.innerHeight <= 460;
+            // [EN] z pamięci (calc-layout-tune.js): fitCalcLayout leci przy każdym zawinięciu wyniku, a odczyt innerWidth/Height wymusza układ
+            var w = window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth;
+            var h = window.calcViewportHeight ? window.calcViewportHeight() : window.innerHeight;
+            return w >= 560 && h <= 460;
         }
         function _usesCalcFlexSplit() {
             return document.body.classList.contains('calc-panel-active')
