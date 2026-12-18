@@ -7,6 +7,7 @@
 //  - .calc-loupe-box / .history-item / .np-note-item mają isolation:isolate (clip zaokrągleń w WebKit)
 // ============================================================
 const { test, expect, devices } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ ...devices['iPhone 13'], browserName: 'webkit', serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'mobile', 'jeden przebieg WebKit wystarczy'));
@@ -98,7 +99,7 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!document.querySelector('.calc-keys-toggle'));
   await page.locator('.calc-keys-toggle:visible').first().tap();
   await page.waitForSelector('#calcGrid .calc-kb-tabs-active');
-  await page.waitForTimeout(80);
+  await settle(page);
 
   await page.evaluate(() => {
     window.__wzAdded = 0;
@@ -131,7 +132,7 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
     requestAnimationFrame(tick);
   });
   await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').tap();
-  await page.waitForTimeout(950);
+  await settle(page);
   const clipEnd = await page.evaluate(() => getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath);
   const frames = await page.evaluate(() => window.__wzFrames);
   const mid = frames.find((f) => f.clipPath !== clipStart && f.clipPath !== clipEnd);
@@ -144,11 +145,13 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
 
   // Szybkie przerywanie w locie nie zostawia przyklejonych warstw ani is-leaving
   await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="calc"]').tap();
+  // pauza celowa: przerywanie w locie: 50 ms między stuknięciami jest scenariuszem
   await page.waitForTimeout(50);
   await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="fn"]').tap();
+  // pauza celowa: przerywanie w locie: 50 ms między stuknięciami jest scenariuszem
   await page.waitForTimeout(50);
   await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="basic"]').tap();
-  await page.waitForTimeout(300);
+  await settle(page);
   const after = await page.evaluate(() => {
     const pages = Array.from(document.querySelectorAll('.calc-kb-page'));
     return {
@@ -235,7 +238,7 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
   }
 
   // Po zakończeniu wejścia tymczasowy span .ff-ch sam znika (czysty DOM MathLive)
-  await page.waitForTimeout(260);
+  await settle(page);
   expect(await page.locator('#calcFormula .ff-ch').count()).toBe(0);
 
   // Wyjście strzałką → poza pierwiastek zdejmuje podświetlenie
@@ -246,7 +249,7 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
   await util('ac').tap();
   await btn('(□)').tap();
   await btn('2').tap();
-  await page.waitForTimeout(260);
+  await settle(page);
   // rozciąganie trwa ułamek sekundy: flagi animacji łapiemy w chwili zmiany DOM (MutationObserver), nie po stuknięciu
   const watch = () => page.evaluate(() => {
     window.__stretch = { open: false, close: false, sign: false };
@@ -268,7 +271,7 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
   await util('ac').tap();
   await btn('√□').tap();
   await btn('2').tap();
-  await page.waitForTimeout(260);
+  await settle(page);
   await watch();
   await btn('□/□').tap();
   const sqrtSignAnim = await page.evaluate(() => window.__stretch.sign);

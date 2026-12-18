@@ -4,6 +4,7 @@
 //  (ResultFlow, v1.09.55) ma od czego ruszyć także przy wolnym pisaniu. Błąd pokazuje się dopiero po przerwie w pisaniu.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 
 test.use({ viewport: { width: 390, height: 844 } }); // [PL] zainstalowana apka na iPhonie
@@ -12,6 +13,7 @@ const PAUSE = 1300; // [EN] dłużej niż dawne 700 ms, po których wynik znika�
 
 async function setExpr(page, text, wait) {
   await page.locator('#calcExpr').fill(text);
+  // pauza celowa: błąd i stale pokazują się po przerwie w pisaniu — długość przerwy (parametr wait) jest przedmiotem testów
   await page.waitForTimeout(wait);
 }
 
@@ -99,12 +101,14 @@ test.describe('stan ekranika przy edycji', () => {
     await setExpr(page, '2^3+1', PAUSE);
     await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.focus(); e.setSelectionRange(3, 3); });
     await page.keyboard.press('Backspace');
+    // pauza celowa: przerwa w pisaniu (PAUSE) jest przedmiotem testu
     await page.waitForTimeout(PAUSE);
     expect(await page.locator('#calcExpr').inputValue()).toBe('2^□+1');
     const mid = await screen(page);
     expect(mid.text, 'nie „2” z „2^+1”').toBe('9');
     expect(mid.stale).toBe(true);
     await page.keyboard.type('4');
+    // pauza celowa: przerwa w pisaniu (PAUSE) jest przedmiotem testu
     await page.waitForTimeout(PAUSE);
     expect(await page.locator('#calcExpr').inputValue()).toBe('2^4+1');
     expect((await screen(page)).text).toBe('17');
@@ -119,7 +123,7 @@ test.describe('stan ekranika przy edycji', () => {
       b.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
       b.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
     });
-    await page.waitForTimeout(150);
+    await settle(page);
     const st = await screen(page);
     expect(st.stale).toBe(false);
     expect(st.text.replace(/\s/g, ' ')).toContain('Nie dzielimy przez 0');
@@ -131,8 +135,8 @@ test.describe('stan ekranika przy edycji', () => {
       b.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
       b.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
     });
-    await setExpr(page, 'rozłóż x^(2)-1', 800); await eq(); await page.waitForTimeout(400);
-    await setExpr(page, 'rozłóż x^(4)-1', 800); await eq(); await page.waitForTimeout(400);
+    await setExpr(page, 'rozłóż x^(2)-1', 800); await eq(); await settle(page);
+    await setExpr(page, 'rozłóż x^(4)-1', 800); await eq(); await settle(page);
     await page.click('#openHistory');
     const items = page.locator('#historyDrawer li .expr');
     await expect(items).toHaveCount(2);
@@ -148,6 +152,7 @@ test.describe('stan ekranika przy edycji', () => {
     const typing = await screen(page);
     expect(typing.text, 'w trakcie pisania stary wynik').toBe('15');
     expect(typing.stale).toBe(true);
+    // pauza celowa: przerwa w pisaniu (PAUSE) jest przedmiotem testu
     await page.waitForTimeout(PAUSE);
     const settled = await screen(page);
     expect(settled.stale).toBe(false);

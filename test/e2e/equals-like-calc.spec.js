@@ -3,14 +3,15 @@
 //  przy zadaniu z krokami „=” daje wynik do pola, kroki pod „Kroki”; przełącznik w Ustawieniach przywraca „od razu kroki”.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
 async function typeAndEquals(page, q) {
   await page.locator('#calcExpr').fill(q);
-  await page.waitForTimeout(400);
+  await settle(page);
   await page.locator('.calc-btn--equals').click();
-  await page.waitForTimeout(400);
+  await settle(page);
 }
 
 test('granica: „=” wstawia 1/e⁶ do pola, „Kroki” otwiera rozwiązanie', async ({ page }) => {
@@ -45,22 +46,23 @@ test('ustawienie „„=” od razu otwiera kroki”: dawne zachowanie', async (
 
 // Pomysł Mateusza 2026-11-29: przytrzymanie „=” i puszczenie na klawiszu (bez przesunięcia na znak „=”) — kroki od razu.
 async function holdEquals(page, slideUp = 0) {
-  await page.waitForTimeout(900); // okienko wzoru rośnie i klawisze zjeżdżają — mierzymy klawisz dopiero po ułożeniu
+  await settle(page); // okienko wzoru rośnie i klawisze zjeżdżają — mierzymy klawisz dopiero po ułożeniu
   const b = await page.locator('.calc-btn--equals').boundingBox();
   const x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y); await page.mouse.down();
+  // pauza celowa: przytrzymanie dłuższe niż FK_HOLD_MS (380 ms) — czas jest przedmiotem testu
   await page.waitForTimeout(550); // dłużej niż FK_HOLD_MS (380 ms)
   if (slideUp) {
     const opt = await page.locator('.calc-alt-opt').first().boundingBox();
     await page.mouse.move(opt.x + opt.width / 2, opt.y + opt.height / 2, { steps: 4 });
   }
-  await page.mouse.up(); await page.waitForTimeout(400);
+  await page.mouse.up(); await settle(page);
 }
 
 test('przytrzymane „=” puszczone na klawiszu otwiera kroki', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.locator('#calcExpr').fill('lim n→∞ (n/(n+3))^(2n)');
-  await page.waitForTimeout(400);
+  await settle(page);
   await holdEquals(page);
   await expect(page.locator('body')).toHaveClass(/help-open/);
 });
@@ -68,11 +70,11 @@ test('przytrzymane „=” puszczone na klawiszu otwiera kroki', async ({ page }
 test('przytrzymane „=” z przesunięciem w górę wstawia znak „=”, a przy 2+2 przytrzymanie liczy jak zwykle', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.locator('#calcExpr').fill('x + 1');
-  await page.waitForTimeout(300);
+  await settle(page);
   await holdEquals(page, 1);
   await expect(page.locator('#calcExpr')).toHaveValue(/x \+ 1\s*=$/);
   await page.locator('#calcExpr').fill('2+2');
-  await page.waitForTimeout(300);
+  await settle(page);
   await holdEquals(page);
   await expect(page.locator('#calcExpr')).toHaveValue('4');
   await expect(page.locator('body')).not.toHaveClass(/help-open/);

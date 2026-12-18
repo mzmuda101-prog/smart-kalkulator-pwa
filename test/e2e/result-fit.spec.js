@@ -5,6 +5,7 @@
 //  skakał fontem; tryb „Zdanie” ucinał długie wyrażenie; „≈” stał na lewym brzegu.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 
 // Nagrywa każdą klatkę przez `ms` po wpisaniu znaku: wystawanie treści poza ramkę wyniku i font.
@@ -27,7 +28,7 @@ async function typeAndRecord(page, key, ms = 650) {
 
 async function setExpr(page, text) {
   await page.locator('#calcExpr').fill(text);
-  await page.waitForTimeout(700);
+  await settle(page);
   await page.locator('#calcExpr').press('End');
 }
 
@@ -86,9 +87,9 @@ test.describe('panel wyniku na telefonie', () => {
 
   test('tryb „Zdanie”: długie wyrażenie przy 2-liniowym wyniku nie jest ucięte', async ({ page }) => {
     await page.evaluate(() => document.querySelector('.calc-layout-toggle').click());
-    await page.waitForTimeout(300);
+    await settle(page);
     await page.locator('#calcExpr').pressSequentially('1234567890123456789012345678', { delay: 10 });
-    await page.waitForTimeout(700);
+    await settle(page);
     const st = await page.evaluate(() => {
       const x = document.getElementById('calcExpr');
       return { sh: x.scrollHeight, ch: x.clientHeight, top: x.scrollTop, wrapped: document.getElementById('calcResult').textContent.includes('\n') };
@@ -101,9 +102,8 @@ test.describe('panel wyniku na telefonie', () => {
   test('komenda dokończona ponownie (dzi → dzis) pokazuje wynik z animacją', async ({ page }) => {
     const ex = page.locator('#calcExpr');
     await ex.pressSequentially('dzis', { delay: 120 });
-    await page.waitForTimeout(500);
+    await settle(page);
     await ex.press('Backspace');
-    await page.waitForTimeout(400);
     await expect(page.locator('#calcResult')).toHaveText('—');
     const anim = page.evaluate(() => new Promise((res) => {
       const r = document.getElementById('calcResult');
@@ -131,7 +131,7 @@ test('tryb „Zdanie” z klawiaturą: lista podpowiedzi kończy się nad paskie
   await page.locator('#calcExpr').focus();
   await page.locator('#calcExpr').pressSequentially('dzi', { delay: 60 });
   await page.waitForSelector('#calcExprAC.open');
-  await page.waitForTimeout(250);
+  await settle(page);
   const st = await page.evaluate(() => {
     const dd = document.getElementById('calcExprAC');
     const kb = document.getElementById('calcKeyBar');
@@ -146,7 +146,7 @@ test('telefon, klawisze: podpowiedzi to klikalne chipy w panelu, nie dymek nad k
   test.skip(testInfo.project.name !== 'mobile', 'kontrakt dotyczy ekranika nad klawiaturą');
   await NP.waitAppReady(page);
   await page.locator('#calcExpr').fill('dzis');
-  await page.waitForTimeout(700);
+  await settle(page);
   const st = await page.evaluate(() => {
     const h = document.getElementById('calcLiveHint');
     const hb = h.getBoundingClientRect();
@@ -180,17 +180,17 @@ test('tryb „Zdanie”: pole tuż nad paskiem skrótów — lista podpowiedzi o
   });
   await page.locator('#calcExpr').focus();
   await page.evaluate(() => { document.body.style.paddingTop = '200px'; }); // „historia obliczeń” nad polem
-  await page.waitForTimeout(300); // pasek skrótów ustawia się w rAF
+  await settle(page); // pasek skrótów ustawia się w rAF
   // „klawiatura” zabiera dół ekranu tak, że pasek skrótów staje tuż pod polem (jak na zrzucie z iPhone'a)
   const geo = await page.evaluate(() => ({
     wrapBottom: document.getElementById('calcExpr').parentElement.getBoundingClientRect().bottom,
     kbH: document.getElementById('calcKeyBar').offsetHeight || 52,
   }));
   await page.setViewportSize({ width: 390, height: Math.round(geo.wrapBottom + 6 + geo.kbH) });
-  await page.waitForTimeout(300);
+  await settle(page);
   await page.locator('#calcExpr').pressSequentially('dzi', { delay: 60 });
   await page.waitForSelector('#calcExprAC.open');
-  await page.waitForTimeout(250);
+  await settle(page);
   const st = await page.evaluate(() => {
     const dd = document.getElementById('calcExprAC').getBoundingClientRect();
     const wrap = document.getElementById('calcExpr').parentElement.getBoundingClientRect();

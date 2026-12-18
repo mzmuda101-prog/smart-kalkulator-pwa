@@ -1,5 +1,6 @@
 // [EN] E2E UI — klawiatura, długie wyniki cyfra-po-cyfra, dziwne wyrażenia, layout multi-viewport
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const cases = require('./smoke-cases.data.js');
 const H = require('./calc-ui.helpers.js');
 
@@ -120,7 +121,7 @@ test('klawisz po klawiszu — łańcuchy keypad (% i działania)', async ({ page
 test('pad nie otwiera focusu expr — brak mignięcia klawiatury (mobile)', async ({ page }, testInfo) => {
     test.skip(!['mobile', 'tablet'].includes(testInfo.project.name), 'regresja mobile/tablet');
     await page.locator('#calcExpr').evaluate((el) => el.blur());
-    await page.waitForTimeout(80);
+    await settle(page);
     await H.tapKey(page, '7');
     await H.waitResultStable(page);
     const activeId = await page.evaluate(() => document.activeElement && document.activeElement.id);
@@ -217,6 +218,7 @@ test('mobile: „Nie rozumiem…" znika, gdy wyrażenie zaczyna się liczyć', a
     expect(await page.evaluate(() => !!document.querySelector('.cursor-hint.is-visible'))).toBe(false); // żadnego dymka nad kartą
 
     await setExpr('100 usd');
+    // pauza celowa: asercja negatywna: po debounce stara podpowiedź nie może wisieć nad policzonym wynikiem
     await page.waitForTimeout(600);
     // [PL] Po „100 usd” mogą słusznie pojawić się chipy na żywo („na zł · + 10%”) — byle nie stara podpowiedź.
     expect(await inlineText(), 'stara podpowiedź wisi nad policzonym wynikiem').not.toMatch(/Nie rozumiem|Czy chodziło o|Rozumiem to jako/);
@@ -234,18 +236,15 @@ test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres,
     const visibleChips = () => page.evaluate(() => [...document.querySelectorAll('.calc-hint-chip')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()));
     for (const q of ['log_3(x-1)', 'sin(x)', 'x^2-1', 'f(x) = √(cos x)', 'f(x) = x^2√(x∛x)', 'f(x) = log₂ x', 'f(x) = sin 3x cos 7x']) {
         await setExpr(q);
-        await page.waitForTimeout(800);
         const chips = await visibleChips();
         expect(chips.join(' · '), q).toContain('Pochodna · Dziedzina · Miejsca zerowe · Wykres');
         expect(chips.join(' '), q).not.toMatch(/Nie rozumiem|Zapis jest dobry/);
     }
     await setExpr('f(x) = √(cos x)');
-    await page.waitForTimeout(600);
     await page.locator('.calc-hint-chip', { hasText: 'Pochodna' }).first().click();
     await expect(page.locator('#calcExpr')).toHaveValue('pochodna f(x) = √(cos x)');
     await expect(page.locator('#calcResult')).toContainText('f′(x)');
     await setExpr('log_3(x-1)');
-    await page.waitForTimeout(600);
     await page.locator('.calc-hint-chip', { hasText: 'Dziedzina' }).first().click();
     await expect(page.locator('#calcExpr')).toHaveValue('dziedzina log_3(x-1)');
     await expect(page.locator('#calcResult')).toContainText('(1, +∞)');
@@ -278,6 +277,7 @@ test('podpowiedzi: klikalna zdąża w trakcie pisania, „Nie rozumiem" czeka na
     const seen = [];
     for (const step of ['1', '10', '100', '100 ', '100 u', '100 us']) {
         await setExpr(step);
+        // pauza celowa: 220 ms/znak to tempo pisania — scenariusz testu
         await page.waitForTimeout(220);
         const h = await readHint();
         if (h) seen.push(h);
@@ -329,16 +329,16 @@ test('historia: lewa połowa wraca do działania, prawa użyje wyniku', async ({
 
     // data — najbardziej newralgiczny rodzaj wyniku (opisowy nawias z dniem tygodnia)
     await calc('30.1.2026'); // [EN] pełna data: samo „30.1” jest teraz liczbą 30,1 (sens wyników, v1.05.56)
-    await page.waitForTimeout(400);
+    await settle(page);
 
     expect(await clickHalf('.expr'), 'brak lewej połowy wiersza historii').toBeTruthy();
-    await page.waitForTimeout(400);
+    await settle(page);
     let st = await state();
     expect(st.field, 'lewa połowa ma wrócić do WPISANEGO działania').toBe('30.1.2026');
     expect(st.result, 'przywrócone działanie musi się liczyć').not.toBe('—');
 
     expect(await clickHalf('.result')).toBeTruthy();
-    await page.waitForTimeout(400);
+    await settle(page);
     st = await state();
     expect(st.field, 'prawa połowa ma wstawić WYNIK').toContain('30.1.2026');
     expect(st.result, 'wstawiony wynik musi dać się policzyć').not.toBe('—');

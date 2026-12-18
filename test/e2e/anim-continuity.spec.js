@@ -2,6 +2,7 @@
 //      ekran „Licz” bez teleportów — rysunek nie wraca do tekstu przy pisaniu, wynik nie mruga „—”,
 //      a napisy (wynik tekstowy, podpowiedź pola, przykłady) zmieniają się z animacją, nie w jednej klatce.
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const H = require('./calc-ui.helpers.js');
 const D = require('./teleport-detector.js');
 
@@ -13,6 +14,7 @@ async function typeSampling(page, text, delay, sample) {
     const out = [];
     for (const ch of text) {
         await page.keyboard.type(ch);
+        // pauza celowa: tempo pisania znak po znaku jest próbkowaniem w trakcie ruchu — nie wolno go zastąpić czekaniem na koniec
         await page.waitForTimeout(delay);
         out.push({ ch, v: await page.evaluate(sample) });
     }
@@ -61,7 +63,7 @@ test('pole: niedomknięty nawias i sama nazwa funkcji też zostają rysunkiem (k
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.press('Backspace');
     await page.keyboard.type('1/(2+3)', { delay: 90 });
-    await page.waitForTimeout(400);
+    await settle(page);
     for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
     await page.keyboard.type('4');
     const three = await page.evaluate(() => {
@@ -87,35 +89,36 @@ test('wynik: niedokończony wpis nie mruga „—”, tylko przygasza ostatni wy
 
 test('wykrywacz: wynik, przykłady i podpowiedź zmieniają się z animacją', async ({ page }) => {
     await H.waitAppReady(page);
-    await page.waitForTimeout(600);
+    await settle(page);
     await D.installDetector(page, ['#calcResult', '.calc-start', '#calcPh', '#calcExplainTip']);
     const label = (l) => D.setLabel(page, l);
 
     await label('klawisze 12+3, =, AC');
     for (const k of ['1', '2', '+', '3', '=']) await H.tapKey(page, k);
-    await page.waitForTimeout(500);
+    await settle(page);
     await H.tapKey(page, 'AC');
-    await page.waitForTimeout(600);
+    await settle(page);
 
     await label('zdanie');
     await page.focus('#calcExpr');
     await page.keyboard.type('100 zł + 23% vat', { delay: 90 });
-    await page.waitForTimeout(600);
+    await settle(page);
 
     await label('równanie → wynik tekstowy');
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(500);
+    await settle(page);
     await page.keyboard.type('x^2-5x+6=0', { delay: 90 });
-    await page.waitForTimeout(600);
+    await settle(page);
     await page.keyboard.press('Backspace');
     await page.keyboard.type('6', { delay: 90 });
-    await page.waitForTimeout(600);
+    await settle(page);
 
     await label('pusty ekran: rotacja podpowiedzi');
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.press('Backspace');
     await page.evaluate(() => document.activeElement.blur());
+    // pauza celowa: rotacja podpowiedzi na pustym ekranie trwa ~5 s — wykrywacz ma obserwować cały jej cykl
     await page.waitForTimeout(5200);
 
     const ev = await D.readEvents(page);
@@ -130,12 +133,12 @@ test('wzór: daszek √ goni wpisywane cyfry i na końcu je dogania', async ({ p
     const key = (lbl, exact) => page.locator(`#calcGrid .calc-btn${exact ? `[aria-label="${lbl}"]` : `[aria-label^="${lbl}"]`}:visible`).first().click();
     await key('pierwiastek kwadratowy');
     await key('1', true);
-    await page.waitForTimeout(400);
+    await settle(page);
     await key('2', true);
     // tuż po cyfrze daszek jeszcze jedzie (animacja), po chwili sięga za ostatnią cyfrę
     const chasing = await page.evaluate(() => document.querySelector('#calcFormula .ML__sqrt-line').getAnimations().length);
     expect(chasing).toBeGreaterThan(0);
-    await page.waitForTimeout(500);
+    await settle(page);
     const g = await page.evaluate(() => {
         const line = document.querySelector('#calcFormula .ML__sqrt-line').getBoundingClientRect();
         const r = document.createRange();
@@ -151,7 +154,7 @@ test('wzór: ta sama reguła działa dla każdego zapisu — kreska ułamka też
     await H.waitAppReady(page);
     await page.focus('#calcExpr');
     await page.keyboard.type('1/23', { delay: 120 });
-    await page.waitForTimeout(400);
+    await settle(page);
     await page.keyboard.type('4');
     const chasing = await page.evaluate(() => document.querySelector('#calcFormula .ML__frac-line').getAnimations().length);
     expect(chasing).toBeGreaterThan(0);
@@ -172,16 +175,16 @@ test('wynik: równanie w trakcie pisania nie pokazuje liczb (x nie jest zerem)',
 
 test('klawiatura: Liczby ↔ Wzory i napis przycisku zmieniają się z animacją', async ({ page }) => {
     await H.waitAppReady(page);
-    await page.waitForTimeout(400);
+    await settle(page);
     await D.installDetector(page, ['.calc-keys-toggle--tools']);
     const toggle = page.locator('.calc-keys-toggle--tools');
     await toggle.click();
     const fading = await page.evaluate(() => document.getElementById('calcGrid').getAnimations().length);
     expect(fading).toBeGreaterThan(0);
-    await page.waitForTimeout(500);
+    await settle(page);
     await expect(toggle).toHaveText('Liczby');
     await toggle.click();
-    await page.waitForTimeout(500);
+    await settle(page);
     await expect(toggle).toHaveText('Wzory');
     const ev = await D.readEvents(page);
     expect(ev, JSON.stringify(ev, null, 1)).toEqual([]);
@@ -197,11 +200,12 @@ test('Notatnik: „?” nie mruga przy pisaniu, pojawia się dopiero po chwili',
         return c ? (c.classList.contains('is-stale') ? 'stale:' : '') + c.textContent.trim() : '';
     });
     const seq = [];
+    // pauza celowa: tempo pisania 90 ms/znak jest próbkowaniem w trakcie ruchu chipa
     for (const ch of 'kawa 12 zł') { await page.keyboard.type(ch); await page.waitForTimeout(90); seq.push(await chip()); }
     expect(seq.filter((v) => v === '?'), JSON.stringify(seq)).toEqual([]);
     await expect.poll(chip).toMatch(/12/);
     await page.keyboard.type(' + kawa');
-    await page.waitForTimeout(150);
+    await settle(page);
     expect(await chip()).not.toBe('?');
     await expect.poll(chip, { timeout: 2000 }).toBe('?');
 });
