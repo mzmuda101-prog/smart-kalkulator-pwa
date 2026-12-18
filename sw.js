@@ -76,6 +76,7 @@ const ASSETS_TO_CACHE = [
     './js/solution-model.js',
     './js/math-complex.js',
     './js/math-matrix.js',
+    './js/math-series.js',
     './js/solution-legacy.js',
     './js/solution-enrich.js',
     './js/solve-tree.js',

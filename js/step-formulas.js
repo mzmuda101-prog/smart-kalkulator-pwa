@@ -2077,6 +2077,117 @@
                 'Gdy $\\operatorname{rz}(A)=\\operatorname{rz}(A\\mid b)=n$, istnieje jedno rozwiązanie; gdy wynik jest mniejszy niż $n$, układ jest nieoznaczony.',
             ],
         },
+        // Etap C4c: szeregi liczbowe i wzór Taylora (js/math-series.js)
+        'szereg-warunek-konieczny': {
+            name: 'Warunek konieczny zbieżności szeregu',
+            tex: '\\sum a_{n}\\ \\text{zbieżny}\\ \\Rightarrow\\ \\lim_{n\\to\\infty}a_{n}=0',
+            why: 'Jeśli wyrazy nie dążą do zera, szereg na pewno jest rozbieżny. Odwrotnie to nie działa: wyrazy $\\frac{1}{n}$ dążą do zera, a szereg harmoniczny jest rozbieżny.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Przykład: $\\sum\\frac{n}{n+1}$ jest rozbieżny, bo $\\frac{n}{n+1}\\to 1\\neq 0$.',
+                'Ten warunek sprawdzamy zawsze najpierw, bo bywa najszybszą odpowiedzią.',
+            ],
+        },
+        'szereg-geometryczny': {
+            name: 'Szereg geometryczny',
+            tex: '\\sum_{n=0}^{\\infty}a\\,q^{n}=\\frac{a}{1-q}\\quad\\text{dla}\\ |q|<1',
+            why: 'Każdy wyraz powstaje z poprzedniego przez mnożenie przez iloraz $q$. Dla $|q|<1$ szereg jest zbieżny i ma sumę $\\frac{a}{1-q}$, gdzie $a$ to pierwszy wyraz; dla $|q|\\ge 1$ jest rozbieżny.',
+            level: 'Liceum rozszerzenie i studia: szeregi',
+            more: [
+                'Skąd wzór: suma częściowa to $S_{N}=a\\frac{1-q^{N}}{1-q}$, a przy $|q|<1$ potęga $q^{N}$ dąży do zera.',
+                'Gdy suma zaczyna się od $n=1$, pierwszym wyrazem jest $a\\,q$, a nie $a$.',
+            ],
+        },
+        'szereg-p': {
+            name: 'Szereg harmoniczny rzędu p',
+            tex: '\\sum_{n=1}^{\\infty}\\frac{1}{n^{p}}\\ \\text{jest zbieżny}\\iff p>1',
+            why: 'To wzorcowy szereg do porównań. Dla $p=1$ to szereg harmoniczny, który jest rozbieżny, choć jego wyrazy dążą do zera.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Przykłady: $\\sum\\frac{1}{n^{2}}$ jest zbieżny, a $\\sum\\frac{1}{\\sqrt{n}}$ jest rozbieżny, bo $p=\\frac{1}{2}\\le 1$.',
+                'Uzasadnienie daje kryterium całkowe: całka $\\int_{1}^{\\infty}x^{-p}\\,dx$ jest skończona dokładnie dla $p>1$.',
+            ],
+        },
+        'szereg-teleskopowy': {
+            name: 'Szereg teleskopowy',
+            tex: '\\sum_{n=1}^{\\infty}\\left(u_{n}-u_{n+1}\\right)=u_{1}-\\lim_{n\\to\\infty}u_{n}',
+            why: 'Gdy wyraz jest różnicą dwóch kolejnych wartości tego samego ciągu, w sumie częściowej środkowe składniki się znoszą i zostają tylko brzegi.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Przykład: $\\frac{1}{n(n+1)}=\\frac{1}{n}-\\frac{1}{n+1}$, więc suma od $n=1$ wynosi $1$.',
+                'Rozkład na różnicę dają ułamki proste, gdy mianownik jest iloczynem dwóch czynników liniowych.',
+            ],
+        },
+        'kryterium-dalemberta': {
+            name: 'Kryterium d’Alemberta',
+            tex: 'g=\\lim_{n\\to\\infty}\\left|\\frac{a_{n+1}}{a_{n}}\\right|:\\quad g<1\\Rightarrow\\text{zbieżny},\\quad g>1\\Rightarrow\\text{rozbieżny}',
+            why: 'Porównuje szereg z geometrycznym: gdy kolejne wyrazy maleją co najmniej w stałym stosunku mniejszym od $1$, szereg jest zbieżny. Najlepiej działa przy silniach i potęgach z $n$ w wykładniku.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Gdy $g=1$, kryterium nic nie mówi: tak jest i dla $\\sum\\frac{1}{n}$ (rozbieżny), i dla $\\sum\\frac{1}{n^{2}}$ (zbieżny).',
+                'Przy $g<1$ z wartościami bezwzględnymi szereg jest zbieżny bezwzględnie.',
+            ],
+        },
+        'kryterium-cauchyego': {
+            name: 'Kryterium Cauchy’ego (pierwiastkowe)',
+            tex: 'g=\\lim_{n\\to\\infty}\\sqrt[n]{|a_{n}|}:\\quad g<1\\Rightarrow\\text{zbieżny},\\quad g>1\\Rightarrow\\text{rozbieżny}',
+            why: 'Pierwiastek stopnia $n$ znosi potęgę o wykładniku $n$, dlatego to kryterium pasuje do wyrazów postaci $\\left(\\ldots\\right)^{n}$.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Gdy $g=1$, kryterium nie rozstrzyga i trzeba sięgnąć po inne narzędzie, np. warunek konieczny.',
+                'Przykład: $\\sum\\left(\\frac{n}{2n+1}\\right)^{n}$ ma $g=\\frac{1}{2}$, więc jest zbieżny.',
+            ],
+        },
+        'kryterium-porownawcze': {
+            name: 'Kryterium porównawcze i ilorazowe',
+            tex: '\\lim_{n\\to\\infty}\\frac{a_{n}}{b_{n}}=c,\\ 0<c<\\infty\\ \\Rightarrow\\ \\sum a_{n}\\ \\text{i}\\ \\sum b_{n}\\ \\text{zachowują się tak samo}',
+            why: 'Szereg o dodatnich wyrazach porównujemy ze znanym szeregiem, najczęściej $\\sum\\frac{1}{n^{p}}$. Gdy iloraz wyrazów dąży do liczby dodatniej, oba są zbieżne albo oba rozbieżne.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Wersja z nierównością: jeśli $0\\le a_{n}\\le b_{n}$ i $\\sum b_{n}$ jest zbieżny, to $\\sum a_{n}$ też jest zbieżny.',
+                'Granica $0$ przy zbieżnym $\\sum b_{n}$ też daje zbieżność, a granica $\\infty$ przy rozbieżnym $\\sum b_{n}$ daje rozbieżność.',
+            ],
+        },
+        'kryterium-calkowe': {
+            name: 'Kryterium całkowe',
+            tex: '\\sum_{n=k}^{\\infty}f(n)\\ \\text{zbieżny}\\iff\\int_{k}^{\\infty}f(x)\\,dx<\\infty',
+            why: 'Gdy $f$ jest dodatnia i malejąca, suma wyrazów i pole pod wykresem różnią się o skończoną wielkość, więc oba są skończone albo oba nieskończone.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Przykład: $\\int_{2}^{t}\\frac{dx}{x\\ln x}=\\ln(\\ln t)-\\ln(\\ln 2)$ rośnie bez ograniczenia, więc $\\sum\\frac{1}{n\\ln n}$ jest rozbieżny.',
+                'To samo kryterium uzasadnia regułę dla $\\sum\\frac{1}{n^{p}}$.',
+            ],
+        },
+        'kryterium-leibniza': {
+            name: 'Kryterium Leibniza',
+            tex: 'b_{n}>0,\\ b_{n}\\searrow 0\\ \\Rightarrow\\ \\sum(-1)^{n}b_{n}\\ \\text{zbieżny}',
+            why: 'W szeregu naprzemiennym kolejne sumy częściowe skaczą raz w górę, raz w dół coraz mniejszymi krokami, więc dążą do granicy.',
+            level: 'Studia: analiza, szeregi liczbowe',
+            more: [
+                'Zbieżność bezwzględna: zbieżny jest szereg z $|a_{n}|$. Warunkowa: sam szereg jest zbieżny, a szereg z $|a_{n}|$ nie.',
+                'Przykład: $\\sum\\frac{(-1)^{n}}{n}$ jest zbieżny warunkowo, a $\\sum\\frac{(-1)^{n}}{n^{2}}$ bezwzględnie.',
+            ],
+        },
+        'szereg-taylora': {
+            name: 'Wzór Taylora',
+            tex: 'f(x)\\approx\\sum_{k=0}^{n}\\frac{f^{(k)}(x_{0})}{k!}(x-x_{0})^{k}',
+            why: 'Wielomian Taylora ma w punkcie $x_{0}$ te same wartości pochodnych co funkcja, aż do rzędu $n$, więc blisko $x_{0}$ dobrze ją przybliża. Dla $x_{0}=0$ to wzór Maclaurina.',
+            level: 'Studia: analiza, rachunek różniczkowy',
+            more: [
+                'Przykład: $\\sin x\\approx x-\\frac{x^{3}}{6}+\\frac{x^{5}}{120}$ blisko zera.',
+                'Skąd wzór: dzielenie przez $k!$ sprawia, że $k$-ta pochodna składnika $(x-x_{0})^{k}$ w punkcie $x_{0}$ wynosi dokładnie $f^{(k)}(x_{0})$.',
+            ],
+        },
+        'reszta-taylora': {
+            name: 'Reszta we wzorze Taylora',
+            tex: 'R_{n}(x)=\\frac{f^{(n+1)}(c)}{(n+1)!}(x-x_{0})^{n+1}',
+            why: 'Błąd przybliżenia wielomianem Taylora rzędu $n$ jest proporcjonalny do $(x-x_{0})^{n+1}$, więc blisko punktu $x_{0}$ jest bardzo mały.',
+            level: 'Studia: analiza, rachunek różniczkowy',
+            more: [
+                'Liczba $c$ leży gdzieś między $x_{0}$ a $x$ (reszta w postaci Lagrange’a).',
+                'Dwa razy bliżej punktu $x_{0}$ błąd spada mniej więcej $2^{n+1}$ razy.',
+            ],
+        },
     });
 
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
@@ -2093,6 +2204,7 @@
         { id: 'calki', name: 'Całki' },
         { id: 'zespolone', name: 'Liczby zespolone' },
         { id: 'macierze', name: 'Macierze i wyznaczniki' },
+        { id: 'szeregi', name: 'Szeregi i wzór Taylora' },
         { id: 'chemia', name: 'Chemia' },
     ];
     // id: [dział, poziom (najniższy, na którym uczeń poznaje wzór), słowa do wyszukiwarki, „Spróbuj”, obiecany wynik, powiązane]
@@ -2128,6 +2240,17 @@
         'macierz-operacje-wierszowe': ['macierze', 'st', ['eliminacja Gaussa', 'Gauss', 'operacje elementarne', 'postać schodkowa', 'macierz rozszerzona'], 'gauss [[2, 1 | 5], [1, -1 | 1]]', 'x₁ = 2, x₂ = 1', ['macierz-rzad', 'macierz-odwrotna', 'cramer']],
         'macierz-odwrotna': ['macierze', 'st', ['macierz odwrotna', 'odwrotna', 'Gauss-Jordan', 'macierz osobliwa', 'A^-1'], 'odwrotna [[1, 2], [3, 4]]', '[[−2, 1], [3/2, −1/2]]', ['macierz-wyznacznik-2x2', 'macierz-operacje-wierszowe', 'macierz-mnozenie']],
         'macierz-rzad': ['macierze', 'st', ['rząd macierzy', 'rank', 'Kronecker-Capelli', 'postać schodkowa', 'układ sprzeczny', 'układ nieoznaczony'], 'rząd [[1, 2, 3], [4, 5, 6], [7, 8, 9]]', '2', ['macierz-operacje-wierszowe', 'cramer']],
+        'szereg-warunek-konieczny': ['szeregi', 'st', ['warunek konieczny', 'szereg rozbieżny', 'wyrazy nie dążą do zera', 'szeregi'], 'zbieżność szeregu n/(n+1)', 'rozbieżny', ['szereg-p', 'szereg-geometryczny']],
+        'szereg-geometryczny': ['szeregi', 'lr', ['szereg geometryczny', 'suma szeregu geometrycznego', 'iloraz q', 'szeregi'], 'sum(n=0..inf, (1/2)^n)', '2', ['szereg-warunek-konieczny', 'kryterium-dalemberta']],
+        'szereg-p': ['szeregi', 'st', ['szereg harmoniczny', 'szereg Dirichleta', 'p-szereg', '1/n^p', 'szeregi'], 'zbieżność szeregu 1/n^2', 'zbieżny', ['kryterium-porownawcze', 'kryterium-calkowe']],
+        'szereg-teleskopowy': ['szeregi', 'st', ['szereg teleskopowy', 'suma szeregu', 'ułamki proste', 'szeregi'], 'Σ(n=1..∞) 1/(n(n+1))', '1', ['szereg-geometryczny', 'ulamki-proste']],
+        'kryterium-dalemberta': ['szeregi', 'st', ['kryterium d\'Alemberta', 'd\'Alembert', 'kryterium ilorazowe', 'silnia', 'zbieżność szeregu'], 'zbieżność szeregu n!/n^n', 'zbieżny', ['kryterium-cauchyego', 'szereg-geometryczny']],
+        'kryterium-cauchyego': ['szeregi', 'st', ['kryterium Cauchy\'ego', 'kryterium pierwiastkowe', 'zbieżność szeregu'], 'zbieżność szeregu (n/(2n+1))^n', 'zbieżny', ['kryterium-dalemberta', 'szereg-warunek-konieczny']],
+        'kryterium-porownawcze': ['szeregi', 'st', ['kryterium porównawcze', 'kryterium ilorazowe', 'porównanie szeregów', 'zbieżność szeregu'], 'zbieżność szeregu (n+1)/(n^3+2)', 'zbieżny', ['szereg-p', 'kryterium-calkowe']],
+        'kryterium-calkowe': ['szeregi', 'st', ['kryterium całkowe', 'całka niewłaściwa', '1/(n ln n)', 'zbieżność szeregu'], 'zbieżność szeregu 1/(n ln n)', 'rozbieżny', ['szereg-p', 'kryterium-porownawcze']],
+        'kryterium-leibniza': ['szeregi', 'st', ['kryterium Leibniza', 'szereg naprzemienny', 'zbieżność warunkowa', 'zbieżność bezwzględna'], 'zbieżność szeregu (-1)^n/n', 'zbieżny warunkowo', ['szereg-p', 'kryterium-dalemberta']],
+        'szereg-taylora': ['szeregi', 'st', ['szereg Taylora', 'wzór Taylora', 'szereg Maclaurina', 'wielomian Taylora', 'rozwinięcie'], 'szereg Taylora sin(x) do rzędu 5', 'x − x^3/6 + x^5/120', ['reszta-taylora', 'pochodna-potegi']],
+        'reszta-taylora': ['szeregi', 'st', ['reszta Lagrange\'a', 'błąd przybliżenia', 'reszta Taylora'], 'szereg Maclaurina e^x do rzędu 4', '1 + x + x^2/2 + x^3/6 + x^4/24', ['szereg-taylora']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],

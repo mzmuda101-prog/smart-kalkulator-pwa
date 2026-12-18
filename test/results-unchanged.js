@@ -9,6 +9,7 @@ require(path.join(root, 'js', 'math-calculus.js'));
 require(path.join(root, 'js', 'math-limits.js'));
 require(path.join(root, 'js', 'math-complex.js'));
 require(path.join(root, 'js', 'math-matrix.js'));
+require(path.join(root, 'js', 'math-series.js'));
 const base = require('./fixtures/results-base.json');
 const queries = require(path.join(root, 'scripts', 'steps-check', 'queries.js'));
 const NOPE = 'Jeszcze tego nie rozwiążę';

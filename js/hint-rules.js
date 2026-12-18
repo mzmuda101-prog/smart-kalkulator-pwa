@@ -330,7 +330,11 @@
         'odwrotna [[1, 2], [3, 4]]', 'rząd [[1, 2, 3], [4, 5, 6], [7, 8, 9]]',
         '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]', '[[1, 2, 3], [4, 5, 6]]^T',
         'tr([[1, 2], [3, 4]])', 'gauss [[2, 1 | 5], [1, -1 | 1]]',
-        'cramer 2x + y = 5; x - y = 1'
+        'cramer 2x + y = 5; x - y = 1',
+        // szeregi i wzór Taylora (js/math-series.js)
+        'zbieżność szeregu n!/n^n', 'zbieżność szeregu (-1)^n/n', 'zbieżność szeregu 1/(n ln n)',
+        'sum(n=0..inf, (1/2)^n)', 'Σ(n=1..∞) 1/(n(n+1))', 'szereg Taylora sin(x) do rzędu 5',
+        'szereg Taylora ln(x) w punkcie 1 do rzędu 4'
     ];
 
     /* „Brutto/netto” znaczy co innego przy fakturze (VAT) i przy pensji (składki + PIT).
