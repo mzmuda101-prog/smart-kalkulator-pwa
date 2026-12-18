@@ -12,6 +12,7 @@ test.use({ ...devices['iPhone 13'], browserName: 'webkit', serviceWorkers: 'bloc
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'mobile', 'jeden przebieg WebKit wystarczy'));
 
 test('WebKit: akordeon <details> płynnie rośnie i zwija się mimo braku interpolate-size', async ({ page }) => {
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#panel-calculator.active');
   // Przejdź do Komendy, gdzie żyje <details class="command-panel">
@@ -92,6 +93,7 @@ test('WebKit: panele, isolation:isolate, reduced-motion toast i brak odlotu curs
 });
 
 test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudowy DOM i 0 reflow w locie', async ({ page }) => {
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!document.querySelector('.calc-keys-toggle'));
   await page.locator('.calc-keys-toggle:visible').first().tap();
@@ -164,6 +166,7 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
 });
 
 test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-ch), a kreski i ograniczniki (√, (), |…|, {) płynnie się rozciągają', async ({ page }) => {
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_TEX && !!document.querySelector('.calc-keys-toggle'));
   await page.locator('.calc-keys-toggle:visible').first().click();

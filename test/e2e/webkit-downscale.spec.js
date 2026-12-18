@@ -7,6 +7,7 @@ test.use({ browserName: 'webkit', serviceWorkers: 'block' });
 
 test('thumbCtx uśrednia przy zmniejszaniu (szum aparatu nie wygląda jak ruch)', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'jeden przebieg wystarczy');
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.addScriptTag({ url: 'js/scanner-auto.js' });
   const std = await page.evaluate(() => {
