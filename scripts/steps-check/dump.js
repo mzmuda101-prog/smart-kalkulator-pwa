@@ -44,7 +44,7 @@ const queries = require('./queries.js');
 
 
 /** równanie różniczkowe (js/math-ode.js) w LaTeX-u: p = y′, q = y″; rozwiązanie lhs = rhs @param {any} o */
-const odeTex = (o) => ({ v: o.v, order: o.order, eq: stepToLatex(o.eq, 'f'), lhs: stepToLatex(o.sol.lhs, 'f')[0], rhs: stepToLatex(o.sol.rhs, 'f')[0], conds: o.conds });
+const odeTex = (o) => ({ v: o.v, order: o.order, eq: stepToLatex(o.eq, 'f'), lhs: stepToLatex(o.sol.lhs, 'f')[0], rhs: stepToLatex(o.sol.rhs, 'f')[0], conds: o.conds.map((/** @type {any} */ c) => ({ k: c.k, at: stepToLatex(c.at, 'f')[0], val: stepToLatex(c.val, 'f')[0] })) });
 const out = [];
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }

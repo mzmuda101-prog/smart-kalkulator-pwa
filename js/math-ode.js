@@ -91,7 +91,7 @@
         return p === 1n ? N(kk) : C.cMul(N(kk), C.cPow(N(R(p)), R(1, 2)));
     }
     /** kolejność jak w szkole: (C₁ + C₂x) @param {string} t */
-    function pretty(t) { return t.replace(/\(C₂(\S*) \+ C₁\)/g, '(C₁ + C₂$1)'); }
+    function pretty(t) { return t.replace(/\(C₂(\S*) \+ C₁\)/g, '(C₁ + C₂$1)').replace(/(^|[^A-Za-z])C(?=[a-z(√])/g, '$1C · '); } // [EN] Cx → C · x (rysunek czyta „Cx” jako słowo)
     /** k·x jako tekst: 2x, −x, x/2 @param {Rat} k @param {string} x */
     function kx(k, x) {
         if (eq(k, ONE)) return x;
@@ -110,17 +110,24 @@
      * @param {any} task @param {Ex} Y @param {string[]} consts
      */
     function satisfies(task, Y, consts) {
+        // [EN] pochodne symbolicznie (dokładnie także przy y″ + 100y = 0); różnice skończone tylko jako zgrubny bezpiecznik silnika pochodnych,
+        //      z tolerancją skalowaną do wielkości y, y′, y″ (błąd różnicowy rośnie jak ω⁶·h⁴)
+        var Y1 = d(Y, task.x), Y2 = d(Y1, task.x);
         var sets = [[0.7, -1.3], [-0.45, 0.9]];
         for (var si = 0; si < sets.length; si++) {
             /** @type {Record<string, number>} */
             var env0 = {};
             consts.forEach(function (c, i) { env0[c] = sets[si][i]; });
             /** @param {number} x */
-            var f = function (x) { var o = Object.assign({}, env0); o[task.x] = x; return C.evalExpr(Y, o); };
+            var at = function (/** @type {Ex} */ e, /** @type {number} */ x) { var o = Object.assign({}, env0); o[task.x] = x; return C.evalExpr(e, o); };
+            /** @param {number} x */
+            var f = function (x) { return at(Y, x); };
             var good = 0;
             for (var i = 0; i < SAMPLES.length; i++) {
-                var x = SAMPLES[i], y = f(x), y1 = d1(f, x), y2 = d2(f, x);
+                var x = SAMPLES[i], y = f(x), y1 = at(Y1, x), y2 = at(Y2, x);
                 if (![y, y1, y2].every(isFinite) || Math.abs(y) > 1e6) continue;
+                var big = Math.abs(y) + Math.abs(y1) + Math.abs(y2);
+                if (Math.abs(d1(f, x) - y1) > 1e-4 * (1 + big) || Math.abs(d2(f, x) - y2) > 1e-3 * (1 + big)) continue; // [EN] blisko bieguna różnice zawodzą: punkt odpada, a za mało punktów = odmowa
                 /** @type {Record<string, number>} */
                 var o = { y: y, v: y1, w: y2 };
                 o[task.x] = x;
@@ -139,7 +146,8 @@
         return task.conds.every(function (/** @type {any} */ c) {
             /** @param {number} x */
             var f = function (x) { var o = {}; o[task.x] = x; return C.evalExpr(Y, o); };
-            var got = c.k === 0 ? f(c.x0) : d1(f, c.x0), want = toNum(c.val);
+            var o1 = {}; o1[task.x] = c.x0;
+            var got = c.k === 0 ? f(c.x0) : C.evalExpr(d(Y, task.x), o1), want = toNum(c.val);
             return isFinite(got) && Math.abs(got - want) <= (c.k === 0 ? 1e-9 : 1e-6) * (1 + Math.abs(want));
         });
     }
@@ -154,6 +162,10 @@
         var parts = s.split(/\s*(?:[;,]|\s(?:dla|gdy|przy|oraz|i)\s)\s*(?=y\s*'*\s*\()/);
         var eqn = parts[0].trim();
         if (eqn.split('=').length !== 2 || !/y\s*'/.test(eqn) || /[<>≤≥]/.test(eqn)) return null;
+        // [EN] tylko równanie na y(x): poza nazwami funkcji wolno x, t, y, e — „my' = 2”, „city' = 3”, „d/dx y^2 = 2yy'” to nie nasze
+        var letters = eqn.replace(/\b(?:arcsin|arccos|arctg|arctan|arcctg|sinh|cosh|tanh|sin|cos|tg|tan|ctg|cot|ln|log|exp|sqrt|pi)\b/g, ' ').replace(/[^a-ząćęłńóśźż]/gi, '');
+        if (/[^xtye]/i.test(letters) || /[A-Z]/.test(letters)) return null;
+        if (!/y\s*'''/.test(eqn)) try { K.parse(eqn.replace(/y\s*''/g, '(w)').replace(/y\s*'/g, '(v)').replace('=', '-(') + ')'); } catch (_e) { return null; }
         var conds = [];
         for (var i = 1; i < parts.length; i++) {
             var m = /^y\s*('*)\s*\(\s*([^()]+?)\s*\)\s*=\s*(.+?)\s*[.;,]?$/.exec(parts[i].trim());
@@ -207,7 +219,9 @@
     /** @param {string} id @param {string} nazwa @param {string[]} plan @param {any[]} steps @param {string} out */
     function method(id, nazwa, plan, steps, out) {
         var b = SOL.createBuilder();
+        out = pretty(out);
         steps.forEach(function (st) {
+            st.zapis = pretty(st.zapis);
             b.krok(st.stmt ? { etap: st.etap, co: st.co, po: { zapis: st.zapis }, relacja: ':', stwierdzenie: true, dlaczego: '' }
                 : { etap: st.etap, co: st.co, po: { zapis: st.zapis }, relacja: ':', reguła: st.rule, dlaczego: st.why || '' });
         });
@@ -219,6 +233,7 @@
     }
     /** @param {any} task @param {any} sp @param {string} out @param {{ lhs: string, rhs: string }} sol */
     function finish(task, sp, out, sol) {
+        out = pretty(out); sol = { lhs: pretty(sol.lhs), rhs: pretty(sol.rhs) };
         var title = 'Równanie różniczkowe';
         /** @type {any} */
         var solution = { zadanie: { zapis: task.eqText }, wynik: { zapis: out }, tytuł: title, sposoby: [sp] };
@@ -320,9 +335,10 @@
             var c = form.c, Fc = tidy(C.cMul(Fx, N(div(ONE, c))));
             var Cv = V('C');
             if (form.kind === 'ln') {
-                Y = C.cMul(Cv, expE(Fc));
+                var pl = powOfLn(Fc);
+                Y = C.cMul(Cv, pl ? pl.e : expE(Fc));
                 steps.push({ etap: 1, co: 'Wyznaczam y', rule: 'rr-rozdzielone',
-                    zapis: (eq(c, ONE) ? '' : 'ln|y| = ' + show(C.cAdd(Fc, Cv)) + '\n') + '|y| = e^(' + show(C.cAdd(Fc, Cv)) + ') = e^C · ' + show(expE(Fc)) + '\ny = ' + show(Y),
+                    zapis: (eq(c, ONE) ? '' : 'ln|y| = ' + show(C.cAdd(Fc, Cv)) + '\n') + '|y| = e^(' + show(C.cAdd(Fc, Cv)) + ') = e^C · ' + (pl ? pl.t : show(expE(Fc))) + '\ny = ' + show(Y),
                     why: 'Odwracam logarytm; liczba $\\pm e^{C}$ to znów dowolna stała, a $C=0$ daje też rozwiązanie $y=0$.' });
             } else {
                 var inner = C.cAdd(Fc, Cv);
@@ -379,6 +395,13 @@
         var F = task.F, rest = C.cSub(C.cSub(C.cSub(F, C.cMul(d(F, 'w'), V('w'))), C.cMul(d(F, 'v'), V('v'))), C.cMul(d(F, 'y'), V('y')));
         return C.cNeg(rest);
     }
+    /** e^(c·ln|u|) = |u|^c przy całkowitym c: { e: u^c (znak wchodzi do stałej), t: tekst |u|^c } albo null @param {Ex} F */
+    function powOfLn(F) {
+        if (F.length !== 1 || F[0].fs.length !== 1) return null;
+        var f = F[0].fs[0], c = F[0].c;
+        if (f.b.k !== 'fn' || f.b.f !== 'lnabs' || !eq(f.e, ONE) || !isInt(c)) return null;
+        return { e: C.cPow(f.b.a, c), t: '|' + show(f.b.a) + '|' + (eq(c, ONE) ? '' : '^' + par(c)) };
+    }
     /** G(y) = c·ln|y| | c·y | c/y | c·arctg(y) @param {Ex} Gy */
     function explicitForm(Gy) {
         if (Gy.length !== 1 || Gy[0].fs.length !== 1) return null;
@@ -402,11 +425,10 @@
         var Pint = C.integrate(P, X);
         C.setVar(X);
         // [EN] μ = e^(∫P); e^(c·ln|u|) = |u|^c — przy całkowitym c wartość bezwzględna nie zmienia rozwiązania
-        var mu, absT = '';
-        if (Pint.length === 1 && Pint[0].fs.length === 1 && Pint[0].fs[0].b.k === 'fn' && Pint[0].fs[0].b.f === 'lnabs' && isInt(Pint[0].c)) {
-            var u = Pint[0].fs[0].b.a, cc = Pint[0].c;
-            mu = C.cPow(u, cc);
-            absT = ' = |' + show(u) + '|' + (eq(cc, ONE) ? '' : '^' + par(cc)) + '\nznak wchodzi do stałej C, więc biorę μ = ' + show(mu);
+        var mu, absT = '', pm = powOfLn(Pint);
+        if (pm) {
+            mu = pm.e;
+            absT = ' = ' + pm.t + '\nznak wchodzi do stałej C, więc biorę μ = ' + show(mu);
         } else mu = tidy(expE(Pint));
         steps.push({ etap: 1, co: 'Liczę czynnik całkujący', rule: 'rr-czynnik-calkujacy',
             zapis: '∫ ' + wrap(show(P)) + ' d' + X + ' = ' + show(Pint) + '\nμ = ' + show(expE(Pint)) + (absT || (show(expE(Pint)) === show(mu) ? '' : ' = ' + show(mu))),

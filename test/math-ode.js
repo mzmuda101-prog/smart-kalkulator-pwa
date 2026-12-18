@@ -76,16 +76,48 @@ ok("y″ + 4y = 0 (bis)", (run('y″ + 4y = 0') || {}).text === 'y = C₁ · cos
 ok("warunki po średniku", (run("y' + y = x; y(0) = 1") || {}).text === 'y = x + 2 · e^(−x) − 1');
 
 // ── 3. Poza zakresem: uczciwe „nie rozwiążę”, nigdy zły wynik ──
-for (const q of ["y''' = 0", "y' = sin(x*y)", "y'' + x*y = 0", "y'' + y'^2 = 0", "y' = x + z", "y'' + y = 0, y(0) = 1"]) {
+for (const q of ["y''' = 0", "y' = sin(x*y)", "y'' + x*y = 0", "y'' + y'^2 = 0", "y'' + y = 0, y(0) = 1"]) {
     const r = run(q);
     ok(q + ' → nie rozwiążę', !!r && r.text === NOPE, r && r.text);
 }
 
 // ── 4. Apostrof gdzie indziej działa jak dawniej ──
+// recenzja PR #5: tekst z y′, który nie jest równaniem na y(x), idzie dalej do parsera (detect → null, run → nie z kroków)
+for (const q of ["my' = 2", "city' = 3", "d/dx y^2 = 2yy'", "y' = x + z", "Y' = 2"]) {
+    ok('detect: ' + q + ' → null', ODE.detect(q) === null, ODE.detect(q));
+    const r = run(q);
+    ok(q + ': nie z modułu równań różniczkowych', !(r && r.explain && r.explain.title === 'Równanie różniczkowe') && !(r && r.text === NOPE), r && r.text);
+}
 ok('detect: y = 2x to nie ODE', ODE.detect('y = 2x') === null);
 ok("detect: f'(x) = 2x to nie ODE", ODE.detect("f'(x) = 2x") === null);
 ok("(x^2)′ dalej pochodna", (run("(x^2)'") || {}).text === 'f′(x) = 2x', run("(x^2)'"));
 ok('pochodna x^2 dalej pochodna', (run('pochodna x^2') || {}).text === 'f′(x) = 2x');
+
+// ── 4b. Recenzja PR #5: duża pulsacja (pochodne symbolicznie, nie różnicami z h = 1e-2) i e^(ln|x|) = x ──
+/** @type {Array<[string, string]>} SymPy dsolve */
+const BIG = [
+    ["y'' + 100y = 0", 'y = C₁ · cos(10x) + C₂ · sin(10x)'],
+    ["y'' - 100y = 0", 'y = C₁ · e^(−10x) + C₂ · e^(10x)'],
+    ["y'' - 100y = 0, y(0) = 1, y'(0) = -10", 'y = e^(−10x)'], // SymPy: exp(-10*x)
+    ["y'' + 100y = 0, y(0) = 1, y'(0) = 0", 'y = cos(10x)'],
+    ["y' = y/x", 'y = C · x'],
+    ["y' = y/x, y(-1) = 2", 'y = −2x'], // SymPy: -2*x
+];
+for (const [q, want] of BIG) {
+    const r = run(q);
+    ok(q + ' → ' + want, !!r && r.text === want, r && r.text);
+    ok(q + ': bez ln w wyniku', !!r && !/ln/.test(r.text), r && r.text);
+}
+
+// ── 4c. Recenzja PR #5: y(liczba) rysowane jako funkcja tylko jako cały warunek, 2y(3) to iloczyn ──
+{
+    const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+    const t = (/** @type {string} */ s) => stepToLatex(s, 'f').join('');
+    ok('y(0) = 1 → y\\left(0\\right)', t('y(0) = 1').startsWith('y\\left(0\\right)'), t('y(0) = 1'));
+    ok("y′(0) = 0 → y′(0)", t('y′(0) = 0').startsWith('y^{\\prime}\\left(0\\right)'), t('y′(0) = 0'));
+    ok('2y(3) = 6 to iloczyn', !/y\\left\(3\\right\)/.test(t('2y(3) = 6')), t('2y(3) = 6'));
+    ok('x + y(3) to iloczyn', !/y\\left\(3\\right\)/.test(t('x + y(3)')), t('x + y(3)'));
+}
 
 // ── 5. Dane dla bramki SymPy ──
 {
