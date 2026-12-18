@@ -1,7 +1,7 @@
 # GOTOWY PLIK DO SKOPIOWANIA do .github/workflows/check.yml (agent nie ma prawa edytować tej ścieżki).
 # Job `check` jest bez zmian. Nowe: `e2e` (Playwright, 3 shardy) i `steps` (SymPy).
 # Po wpięciu: dodaj `steps` i `e2e` do wymaganych checków main (ustawienie repo — decyzja Mateusza).
-# Uwaga: nazwa joba z matrix to `e2e (1/3)` itd.; do wymaganych dodaj każdy shard albo użyj joba zbiorczego.
+# Nazwy checków na GitHubie (stałe): `check`, `steps`, `e2e shard 1`, `e2e shard 2`, `e2e shard 3`.
 name: check
 
 on:
@@ -27,6 +27,7 @@ jobs:
 
   # Playwright: 4 profile ekranu × ~340 testów; ~17 min na 10 rdzeniach, więc 3 shardy równolegle.
   e2e:
+    name: e2e shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
