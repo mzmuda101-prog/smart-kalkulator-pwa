@@ -49,10 +49,24 @@ jobs:
             test-results
           retention-days: 7
 
+  # Zachowanie Safari: WebKit na Linuksie to nie Safari, więc te testy lecą na macOS.
+  webkit:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install webkit
+      - run: npx playwright test test/e2e/animations-webkit.spec.js test/e2e/webkit-downscale.spec.js
+
   # SymPy: każde „=” w krokach rozwiązań jest prawdziwe (scripts/steps-check/README.md). Pełny przebieg ~5 min.
   steps:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
