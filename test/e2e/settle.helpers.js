@@ -20,7 +20,8 @@ async function settle(page, opts = {}) {
       ].map((s) => rect(q(s))).join('|')
         + '#' + (ex ? ex.value + ex.selectionStart + ex.selectionEnd + (document.activeElement === ex) : '')
         + '#' + (f ? f.innerHTML.length + f.className : '') + '#' + (q('.calc-display') ? q('.calc-display').className : '')
-        + '#' + (res ? res.textContent + getComputedStyle(res).fontSize : '');
+        + '#' + (res ? res.textContent + getComputedStyle(res).fontSize : '')
+        + '#' + Math.round(window.scrollY) + ',' + Math.round(window.scrollX); // przewijanie (smooth scrollIntoView) też jest ruchem
     };
     const running = (a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().iterations !== Infinity;
     // <number-flow> (js/nf-engine.js) ma własną flagę _animating do zdarzenia animationsfinish; nowa zmiana w jego trakcie nie daje animationsstart
