@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Stop hook: gdy w repo są zmiany względem origin/main, uruchamia scripts/check.sh.
+# exit 0 = wolno skończyć; exit 2 = wróć do poprawek (stderr trafia do agenta). Nigdy exit 1.
+# Limit: 3 nieudane próby na sesję (licznik w $TMPDIR po session_id), potem komunikat i exit 0.
+set -u
+MAX=3
+
+cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" 2>/dev/null || exit 0
+
+# session_id ze stdin (JSON); bez niego licznik wspólny dla repo.
+SID="$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(String(JSON.parse(s).session_id||"").replace(/[^A-Za-z0-9_-]/g,""))}catch(e){console.log("")}})' 2>/dev/null)"
+COUNTER="${TMPDIR:-/tmp}/smart-kalkulator-stop-${SID:-nosession}"
+
+# Zmiany względem origin/main (zacommitowane lub nie). js/vendor/decimal.js zmienia sam npm install.
+BASE=origin/main
+git rev-parse --verify -q "$BASE" >/dev/null || BASE=main
+if git rev-parse --verify -q "$BASE" >/dev/null; then
+  CHANGED="$( { git diff --name-only "$BASE" -- . ':!js/vendor/decimal.js'; git ls-files -o --exclude-standard; } 2>/dev/null)"
+  if [ -z "$CHANGED" ]; then rm -f "$COUNTER"; exit 0; fi
+fi
+
+TRIES="$(cat "$COUNTER" 2>/dev/null || echo 0)"
+case "$TRIES" in ''|*[!0-9]*) TRIES=0 ;; esac
+if [ "$TRIES" -ge "$MAX" ]; then
+  printf '{"systemMessage":"scripts/check.sh nie przechodzi po %s próbach w tej sesji. Hook przestaje blokować. Uruchom scripts/check.sh ręcznie i popraw przed PR."}\n' "$MAX"
+  exit 0
+fi
+
+OUT="$(mktemp -t on-stop.XXXXXX)"
+trap 'rm -f "$OUT"' EXIT
+if scripts/check.sh >"$OUT" 2>&1; then
+  rm -f "$COUNTER"
+  exit 0
+fi
+
+echo $((TRIES + 1)) >"$COUNTER"
+{
+  echo "scripts/check.sh nie przechodzi (próba $((TRIES + 1)) z $MAX). Popraw przyczynę, nie sprawdzenie; nie edytuj check.sh ani hooków."
+  sed -n '/^== czas bramki/,$p' "$OUT"
+  echo "--- szczegóły (początek) ---"
+  grep -E -B1 -A10 '^✗|error|Error|BŁĄD' "$OUT" | head -60
+} >&2
+exit 2
