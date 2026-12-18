@@ -22,22 +22,26 @@ test('WebKit: akordeon <details> płynnie rośnie i zwija się mimo braku interp
   // Upewnij się, że startujemy ze stanu zamkniętego
   await det.evaluate((el) => { el.open = false; });
   const hClosed = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  await det.locator('summary').click();
-  await page.waitForTimeout(60);
-  const hMidOpen = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  await page.waitForTimeout(260);
-  const hOpen = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  // Wysokość próbkowana co klatkę (nie po stałych 60 ms): pod obciążeniem timery spóźniają się i stały odstęp łapał już koniec animacji.
+  const frames = (toggle) => det.evaluate((el, doToggle) => new Promise((resolve) => {
+    const hs = [];
+    const h = () => Math.round(el.getBoundingClientRect().height);
+    if (doToggle) el.querySelector('summary').click();
+    const t0 = performance.now();
+    const tick = () => {
+      hs.push(h());
+      if (performance.now() - t0 < 700) requestAnimationFrame(tick); else resolve(hs);
+    };
+    requestAnimationFrame(tick);
+  }), toggle);
+  const opening = await frames(true);
+  const hOpen = opening[opening.length - 1];
   expect(hOpen).toBeGreaterThan(hClosed + 30);
-  expect(hMidOpen).toBeGreaterThan(hClosed + 5);
-  expect(hMidOpen).toBeLessThan(hOpen - 5);
+  expect(opening.some((x) => x > hClosed + 5 && x < hOpen - 5), 'otwieranie: brak klatek pośrednich ' + opening.join(',')).toBe(true);
 
-  await det.locator('summary').click();
-  await page.waitForTimeout(60);
-  const hMidClose = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  await page.waitForTimeout(260);
-  const hClosed2 = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  expect(hMidClose).toBeLessThan(hOpen - 5);
-  expect(hMidClose).toBeGreaterThan(hClosed2 + 5);
+  const closing = await frames(true);
+  const hClosed2 = closing[closing.length - 1];
+  expect(closing.some((x) => x < hOpen - 5 && x > hClosed2 + 5), 'zamykanie: brak klatek pośrednich ' + closing.join(',')).toBe(true);
   expect(await det.evaluate((el) => el.open)).toBe(false);
 });
 
