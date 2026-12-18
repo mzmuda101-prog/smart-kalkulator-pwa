@@ -4,12 +4,13 @@
 //  — nie zmienia układu (wynik się nie zawija, klawisze się nie ruszają).
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle, waitLoupeOpen } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
 async function type(page, q) {
   await page.locator('#calcExpr').fill(q);
-  await page.waitForTimeout(300);
+  await settle(page);
 }
 const formula = (page) => page.locator('#calcFormula');
 
@@ -39,7 +40,7 @@ async function bezRysunku(page, q) {
   await type(page, q);
   await page.evaluate(() => { window.MATM0_TEX = null; });
   await type(page, q + ' ');
-  await page.waitForTimeout(400);
+  await settle(page);
   const g = await geoOf(page);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
@@ -53,7 +54,7 @@ test('płaski wzór nie zmienia układu: wynik bez zawijania, klawisze w miejscu
   const bez = await bezRysunku(page, q);
   await type(page, q + ' ');
   await expect(formula(page)).toBeVisible();
-  await page.waitForTimeout(600);
+  await settle(page);
   const z = await geoOf(page);
   expect(z.wrap).toBe(false);
   expect(z.disp).toEqual(bez.disp);
@@ -69,7 +70,7 @@ test('wysoki wzór: okienko stałe (od v1.06.64 jedna wersja), rysunek bez zmnie
   const bez = await bezRysunku(page, q);
   await type(page, q + ' ');
   await expect(formula(page)).toBeVisible();
-  await page.waitForTimeout(600);
+  await settle(page);
   const z = await geoOf(page);
   expect(z.disp).toEqual(bez.disp); // okienko nie rośnie ani nie skacze przy wzorze
   expect(z.grid).toEqual(bez.grid);
@@ -92,7 +93,7 @@ test('wysoki wzór: okienko stałe (od v1.06.64 jedna wersja), rysunek bez zmnie
   expect(Math.abs((tip.x + tip.width) - (row.x + row.width))).toBeLessThanOrEqual(4);
   // wzór usunięty → okienko to samo
   await type(page, '2+2');
-  await page.waitForTimeout(600);
+  await settle(page);
   expect((await geoOf(page)).disp[1]).toBe(bez.disp[1]);
 });
 
@@ -101,7 +102,7 @@ test('pusty ekran z miejscem na wzór: przykłady w dwóch rzędach, nic nie uci
   if (await page.evaluate(() => innerWidth >= 1024)) test.skip(); // komputer ma panel „Spróbuj”
   if (await roomMax(page) < 40) test.skip(); // niski ekran: mało miejsca, jeden przewijany rząd (jak dawniej)
   await type(page, '');
-  await page.waitForTimeout(600);
+  await settle(page);
   const r = await page.evaluate(() => {
     const st = document.querySelector('#calcStart'), b = st.getBoundingClientRect();
     const chips = [...st.querySelectorAll('.calc-start-chip')].map(c => c.getBoundingClientRect()).filter(c => c.top < b.bottom - 0.5);
@@ -127,7 +128,7 @@ async function limNInf(page, k) {
 
 async function focusEnd(page) {
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(150);
+  await settle(page);
 }
 
 test('A1: przy wzorze widać jeden zapis (pole przezroczyste, rysunek w jego miejscu)', async ({ page }) => {
@@ -153,11 +154,11 @@ test('A1: przy wzorze widać jeden zapis (pole przezroczyste, rysunek w jego mie
 test('A1: przełączanie tekst ↔ rysunek nie zmienia wysokości ekranika ani klawiszy', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
-  await type(page, '2+2'); await page.waitForTimeout(400);
+  await type(page, '2+2'); await settle(page);
   const a = await geoOf(page);
-  await type(page, 'sqrt(2)'); await expect(formula(page)).toBeVisible(); await page.waitForTimeout(400);
+  await type(page, 'sqrt(2)'); await expect(formula(page)).toBeVisible(); await settle(page);
   const b = await geoOf(page);
-  await type(page, '2+2'); await page.waitForTimeout(400);
+  await type(page, '2+2'); await settle(page);
   const c = await geoOf(page);
   expect(b.disp).toEqual(a.disp); expect(b.grid).toEqual(a.grid);
   expect(c.disp).toEqual(a.disp); expect(c.grid).toEqual(a.grid);
@@ -180,7 +181,7 @@ test('A1: kursor w środku wzoru i na końcu zostaje w rysunku', async ({ page }
   await type(page, 'lim n→∞ (2n+1)/(6n+5)');
   await expect(formula(page)).toBeVisible();
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(3, 3); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(150);
+  await settle(page);
   expect(await isDrawn(page)).toBe(true);
   await focusEnd(page);
   expect(await isDrawn(page)).toBe(true);
@@ -203,7 +204,7 @@ test('A1: szeroki wzór nie wychodzi poza ekranik, widać koniec zapisu', async 
   await type(page, '(1/2+1/3+1/4+1/5+1/6+1/7+1/8+1/9+1/10+1/11)/(1/8+1/9+1/10)');
   await expect(formula(page)).toBeVisible();
   await focusEnd(page);
-  await page.waitForTimeout(300);
+  await settle(page);
   const r = await page.evaluate(() => {
     const f = document.getElementById('calcFormula'), wrap = f.getBoundingClientRect();
     return { sw: document.documentElement.scrollWidth, iw: innerWidth, atEnd: f.scrollWidth <= f.clientWidth + 1 || Math.abs(f.scrollLeft + f.clientWidth - f.scrollWidth) <= 2, inside: wrap.right <= document.querySelector('.calc-display').getBoundingClientRect().right + 1 };
@@ -238,7 +239,7 @@ for (const vp of [{ width: 393, height: 852 }, { width: 375, height: 667 }]) {
     await type(page, 'lim n→∞ □(n+2)/(2n+1)');
     await expect(formula(page)).toBeVisible();
     await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(8, 9); el.dispatchEvent(new Event('select')); });
-    await page.waitForTimeout(400);
+    await settle(page);
     const [hint, ink, res] = await Promise.all([boxOf(page, '#calcLiveHint .calc-incomplete-hint'), boxOf(page, '.calc-formula-ink'), boxOf(page, '#calcResult')]);
     if (hint && hint.vis) {
       expect(cross(hint, ink)).toBeFalsy();
@@ -257,7 +258,7 @@ test('tryb „Zdanie”: wzór nie włącza trybu rysunku (pole widoczne, podpow
   await expect(page.locator('body')).toHaveClass(/calc-sentence/);
   await type(page, 'lim n→∞ □(n+2)');
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(8, 9); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(400);
+  await settle(page);
   expect(await isDrawn(page)).toBe(false);
   const top = await page.evaluate(() => { const h = document.querySelector('#calcLiveHint'); return h && !h.hidden ? h.getBoundingClientRect().top - document.querySelector('.card .calc-display').getBoundingClientRect().top : 0; });
   expect(top).toBeGreaterThanOrEqual(0);
@@ -279,7 +280,7 @@ test('szeroki wzór: aktywne okienko □ na początku jest widoczne (przewinięc
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(□)/(3)+1/2+1/3+1/4+1/5+1/6+1/7+1/8+1/9+1/10+1/11+1/12+1/13+1/14');
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(1, 2); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(400);
+  await settle(page);
   expect(await isDrawn(page)).toBe(true);
   const r = await page.evaluate(() => { const s = document.querySelector('#calcFormula .calc-slot--active').getBoundingClientRect(), f = document.getElementById('calcFormula').getBoundingClientRect(); return { l: s.left - f.left, r: f.right - s.right }; });
   expect(r.l).toBeGreaterThanOrEqual(-1);
@@ -299,7 +300,7 @@ test('kursor przed samymi domknięciami „)” liczy się jako koniec — rysun
   await type(page, '(546)/(6)');
   await expect(formula(page)).toBeVisible();
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); const n = el.value.length - 1; el.setSelectionRange(n, n); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(150);
+  await settle(page);
   expect(await isDrawn(page)).toBe(true);
   // wydanie 2: kreska w rysunku (nie doklejona na końcu) — widać, że pisze się w mianowniku
   expect(await page.evaluate(() => { const c = document.querySelector('#calcFormula .calc-caret'); return !!c && !c.hidden; })).toBe(true);
@@ -312,7 +313,7 @@ test('przy rysunku pole jest całkiem niewidoczne (iOS nie rysuje zaznaczenia �
   await type(page, '(□)/(□)');
   await expect(formula(page)).toBeVisible();
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(1, 2); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(150);
+  await settle(page);
   expect(await isDrawn(page)).toBe(true);
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).opacity)).toBe('0');
 });
@@ -324,7 +325,7 @@ test('pusty ułamek □/□: podpowiedź nie nachodzi na żadne okienko □ (393
   await type(page, '(□)/(□)');
   await expect(formula(page)).toBeVisible();
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(1, 2); el.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(400);
+  await settle(page);
   const r = await page.evaluate(() => {
     const h = document.querySelector('#calcLiveHint .calc-incomplete-hint');
     if (!h || !h.getClientRects().length || getComputedStyle(document.getElementById('calcLiveHint')).visibility === 'hidden') return { shown: false, hits: 0 };
@@ -387,7 +388,7 @@ async function enableTextWhileEditing(page) {
 }
 async function caretAt(page, s, e = s) {
   await page.evaluate(([a, b]) => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(a, b); el.dispatchEvent(new Event('select')); }, [s, e]);
-  await page.waitForTimeout(200);
+  await settle(page);
 }
 const caretBox = (page) => page.evaluate(() => {
   const c = document.querySelector('#calcFormula .calc-caret');
@@ -480,7 +481,7 @@ async function tapDrawing(page, fx, fy, r) { // fx, fy — ułamek szerokości/w
   await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
   const b = await atBox(page, r);
   await page.mouse.click(b.l + (b.r - b.l) * fx, b.t + (b.b - b.t) * fy);
-  await page.waitForTimeout(200);
+  await settle(page);
 }
 const selOf = (page) => page.evaluate(() => { const el = document.getElementById('calcExpr'); return [el.selectionStart, el.selectionEnd, document.activeElement === el]; });
 
@@ -498,7 +499,7 @@ test('stuknięcie w rysunek: kursor przy cyfrze, w liczbie, za wzorem i na □',
   expect(await selOf(page)).toEqual([2, 2, true]);
   const ink = await atBox(page, 'ink');
   await page.mouse.click(ink.r + 40, (ink.t + ink.b) / 2); // za wzorem
-  await page.waitForTimeout(200);
+  await settle(page);
   expect(await selOf(page)).toEqual([11, 11, true]);
   await type(page, '(□)/(□)');
   await tapDrawing(page, 0.5, 0.5, 'slot:1');
@@ -529,7 +530,7 @@ test('opcja „tekst przy poprawianiu”: stuknięcie gdziekolwiek we wzór prze
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).pointerEvents)).not.toBe('none');
   // wyjście z pola (blur) → znów rysunek
   await page.evaluate(() => document.getElementById('calcExpr').blur());
-  await page.waitForTimeout(150);
+  await settle(page);
   expect(await isDrawn(page)).toBe(true);
   // stuknięcie w środek licznika → od razu tekst między 5 a 2
   await tapDrawing(page, 0.36, 0.5, 'num');
@@ -538,7 +539,7 @@ test('opcja „tekst przy poprawianiu”: stuknięcie gdziekolwiek we wzór prze
   // stuknięcie w okienko □ zostaje przy rysunku
   await type(page, '(□)/(□)');
   await page.evaluate(() => document.getElementById('calcExpr').blur());
-  await page.waitForTimeout(150);
+  await settle(page);
   await tapDrawing(page, 0.5, 0.5, 'slot:1');
   expect(await selOf(page)).toEqual([5, 6, true]);
   expect(await isDrawn(page)).toBe(true);
@@ -603,7 +604,7 @@ test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ p
     const before = await selOf(page);
     if (before[0] === 0) break;
     await util(page, 'left').click();
-    await page.waitForTimeout(80);
+    await settle(page);
     const s = await selOf(page);
     if (s[0] === 0) break;
     const c = JSON.stringify(await caretBox(page));
@@ -623,11 +624,11 @@ test('granica jako klocek z polami: stuknięcie w „lim” trafia w pole, strza
   const activeScope = () => page.evaluate(() => document.querySelector('#calcFormula [data-scope].is-active-scope')?.getAttribute('data-scope') ?? null);
   const lim = await page.evaluate(() => { const r = [...document.querySelectorAll('#calcFormula .ML__cmr')].find((e) => e.textContent === 'lim').getBoundingClientRect(); return { l: r.left, r: r.right, y: (r.top + r.bottom) / 2 }; });
   await page.mouse.click(lim.l + (lim.r - lim.l) * 0.2, lim.y); // lewy skraj napisu „lim” → pole zmiennej
-  await page.waitForTimeout(200);
+  await settle(page);
   expect(await activeScope()).toBe('var');
   expect(await isDrawn(page)).toBe(true);
   await page.mouse.click(lim.l + (lim.r - lim.l) * 0.85, lim.y); // prawy skraj → pole celu
-  await page.waitForTimeout(200);
+  await settle(page);
   expect(await activeScope()).toBe('target');
   await caretAt(page, 0);
   await util(page, 'right').click();
@@ -648,7 +649,7 @@ test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, lim nie wypus
   let prev = JSON.stringify(await caretBox(page));
   for (let i = 0; i < 12 && (await selOf(page))[0] > 0; i++) {
     await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(60);
+    await settle(page);
     if ((await selOf(page))[0] === 0) break;
     const c = JSON.stringify(await caretBox(page));
     expect(c).not.toBe(prev);
@@ -686,13 +687,14 @@ test('przytrzymanie na rysunku otwiera lupkę i przesuwa kreskę 1:1 (licznik �
   const num = await atBox(page, 'num'), den = await atBox(page, 'den');
   // krótkie stuknięcie NIE otwiera lupki
   await page.mouse.click(num.l + (num.r - num.l) * 0.36, (num.t + num.b) / 2);
-  await page.waitForTimeout(100);
+  // Pauza celowa: sprawdzamy, że krótkie stuknięcie NIE otwiera lupki, a „nie otworzyła się” widać dopiero po czasie przytrzymania (~280 ms).
+  await page.waitForTimeout(350);
   expect(await page.evaluate(() => { const l = document.querySelector('.calc-loupe'); return !l || l.hidden; })).toBe(true);
   expect(await selOf(page)).toEqual([2, 2, true]);
   // przytrzymanie 340 ms na lewym brzegu licznika → lupka otwarta i kreska w liczniku
   await page.mouse.move(num.l + (num.r - num.l) * 0.08, (num.t + num.b) / 2);
   await page.mouse.down();
-  await page.waitForTimeout(340);
+  await waitLoupeOpen(page);
   const opened = await page.evaluate(() => {
     const l = document.querySelector('.calc-loupe'), c = document.querySelector('.calc-loupe-caret');
     const b = l ? l.getBoundingClientRect() : null;
@@ -707,12 +709,12 @@ test('przytrzymanie na rysunku otwiera lupkę i przesuwa kreskę 1:1 (licznik �
   expect((await selOf(page)).slice(0, 2)).toEqual([1, 1]);
   // przeciągnięcie w dół na prawy brzeg mianownika → kursor 1:1 przeskakuje do 10
   await page.mouse.move(den.l + (den.r - den.l) * 0.92, (den.t + den.b) / 2, { steps: 6 });
-  await page.waitForTimeout(50);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([10, 10]);
   expect(await isDrawn(page)).toBe(true);
   // puszczenie → lupka znika, kursor zostaje na 10
   await page.mouse.up();
-  await page.waitForTimeout(200);
+  await settle(page);
   expect(await page.evaluate(() => { const l = document.querySelector('.calc-loupe'); return !l || l.hidden; })).toBe(true);
   expect(await page.evaluate(() => document.querySelector('#panel-calculator .calc-display').classList.contains('is-dragging'))).toBe(false);
   expect(await selOf(page)).toEqual([10, 10, true]);
@@ -727,9 +729,9 @@ test('przeciąganie z lupką na okienko □ zaznacza je i chowa kreskę w lupce'
   const s1 = await atBox(page, 'slot:0'), s2 = await atBox(page, 'slot:1');
   await page.mouse.move((s1.l + s1.r) / 2, (s1.t + s1.b) / 2);
   await page.mouse.down();
-  await page.waitForTimeout(340);
+  await waitLoupeOpen(page);
   await page.mouse.move((s2.l + s2.r) / 2, (s2.t + s2.b) / 2, { steps: 4 });
-  await page.waitForTimeout(50);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([5, 6]);
   const st = await page.evaluate(() => ({
     loupeCaretHidden: !!document.querySelector('.calc-loupe-caret')?.hidden,
@@ -737,7 +739,7 @@ test('przeciąganie z lupką na okienko □ zaznacza je i chowa kreskę w lupce'
   }));
   expect(st).toEqual({ loupeCaretHidden: true, loupeActiveSlots: 1 });
   await page.mouse.up();
-  await page.waitForTimeout(200);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([5, 6]);
 });
 
@@ -749,6 +751,7 @@ test('wieloliniowy niepełny zapis (zrzut 20:16): chip nie wchodzi na tekst i ni
   await type(page, 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3)');
   await caretAt(page, 25); // tryb tekstowy (jak na zrzucie)
   expect(await isDrawn(page)).toBe(false);
+  // Pauza celowa: podpowiedź pojawia się z opóźnieniem — sprawdzamy, że po tym czasie nie nachodzi na tekst ani nie wini słowa „lim”.
   await page.waitForTimeout(1400);
   const st = await page.evaluate(() => {
     const h = document.getElementById('calcLiveHint');
@@ -798,13 +801,13 @@ test('potęga bez nawiasów (4n^4+5n^3): kreska za 4 i za 3 jest mała przy wyk�
   await expect(formula(page)).toBeVisible();
   await page.waitForSelector('#calcFormula [data-at="17-18"]');
   await page.evaluate(() => document.fonts && document.fonts.ready);
-  await page.waitForTimeout(100);
+  await settle(page);
   const b4 = await atBox(page, '17-18'), bn = await atBox(page, '15-16');
   await page.mouse.move((bn.l + bn.r) / 2, (bn.t + bn.b) / 2);
   await page.mouse.down();
-  await page.waitForTimeout(340);
+  await waitLoupeOpen(page);
   await page.mouse.move((b4.l + b4.r) / 2, bn.b + 22, { steps: 4 });
-  await page.waitForTimeout(50);
+  await settle(page);
   const posAtExp = (await selOf(page))[0];
   expect([17, 18]).toContain(posAtExp);
   await page.mouse.up();
@@ -821,7 +824,7 @@ test('wyjście z potęgi bez nawiasów (5n^3): pociągnięcie lekko w prawo albo
   const smallCaret = await caretBox(page);
   // jedno naciśnięcie → wychodzi z wykładnika na wysoki kursor za 5n^3
   await util(page, 'right').click();
-  await page.waitForTimeout(100);
+  await settle(page);
   const tallCaret = await caretBox(page);
   expect(tallCaret.h).toBeGreaterThan(smallCaret.h * 1.2);
   // wpis cyfry „5” po wyjściu z wykładnika wstawia ×5 (nie dokleja 5n^35!)
@@ -833,10 +836,10 @@ test('wyjście z potęgi bez nawiasów (5n^3): pociągnięcie lekko w prawo albo
   const b3 = await atBox(page, '3-4');
   await page.mouse.move(b3.l + 2, (b3.t + b3.b) / 2);
   await page.mouse.down();
-  await page.waitForTimeout(340);
+  await waitLoupeOpen(page);
   const cIn = await caretBox(page);
   await page.mouse.move(b3.r + 5, (b3.t + b3.b) / 2, { steps: 4 });
-  await page.waitForTimeout(50);
+  await settle(page);
   const cOut = await caretBox(page);
   expect(cOut.h).toBeGreaterThan(cIn.h * 1.2);
   await page.mouse.up();
@@ -851,25 +854,25 @@ test('wyjście palcem z pierwiastków √, ∛ i ⁿ√ oraz ułamka w środku w
   await expect(formula(page)).toBeVisible();
   const deg = await atBox(page, 'deg'), wholeRoot = await atBox(page, 'blk:0');
   await page.mouse.click((deg.l + deg.r) / 2, (deg.t + deg.b) / 2);
-  await page.waitForTimeout(150);
+  await settle(page);
   expect([10, 11]).toContain((await selOf(page))[0]);
   // stuknięcie tuż za prawym brzegiem całego ∛(x+1) wychodzi na indeks 13 (przed „+2”)
   await page.mouse.click(wholeRoot.r + 4, (wholeRoot.t + wholeRoot.b) / 2);
-  await page.waitForTimeout(150);
+  await settle(page);
   expect((await selOf(page))[0]).toBe(13);
   // 2) pierwiastek kwadratowy sqrt(x+1) + 2 — wyjście na indeks 9 (przed „+2”)
   await type(page, 'sqrt(x+1)+2');
   await expect(formula(page)).toBeVisible();
   const sq = await atBox(page, 'blk:0');
   await page.mouse.click(sq.r + 4, (sq.t + sq.b) / 2);
-  await page.waitForTimeout(150);
+  await settle(page);
   expect((await selOf(page))[0]).toBe(9);
   // 3) ułamek (1)/(2) + 3 — wyjście na indeks 7 (przed „+3”)
   await type(page, '(1)/(2)+3');
   await expect(formula(page)).toBeVisible();
   const fr = await atBox(page, 'blk:0');
   await page.mouse.click(fr.r + 4, (fr.t + fr.b) / 2);
-  await page.waitForTimeout(150);
+  await settle(page);
   expect((await selOf(page))[0]).toBe(7);
 });
 
@@ -878,10 +881,10 @@ test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>,
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX && !!window.MATM0_NF);
   await type(page, '125');
-  await page.waitForTimeout(250);
+  await settle(page);
   const plainGeo = await geoOf(page);
   await type(page, 'lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))');
-  await page.waitForTimeout(550); // po _guardResultDomFit — nie może zmniejszyć fontu wyniku z 40 px do 19 px
+  await settle(page); // po _guardResultDomFit — nie może zmniejszyć fontu wyniku z 40 px do 19 px
   await expect(page.locator('#calcResult')).toHaveText('−1/8');
   const fracInfo = await page.evaluate(() => {
     const r = document.getElementById('calcResult');
@@ -909,16 +912,16 @@ test('wynik ułamkowy (-1/8, 1/3 → 1/4) rysuje się piętrowo z <number-flow>,
   expect(fracGeo.grid).toEqual(plainGeo.grid);
   // zmiana ułamka (1/3 → 2/3) reużywa istniejący .nf-frac w miejscu (płynne toczenie licznika bez przebudowy)
   await type(page, 'lim n→∞ n/(3n+1)');
-  await page.waitForTimeout(300);
+  await settle(page);
   await expect(page.locator('#calcResult')).toHaveText('1/3');
   await page.evaluate(() => { document.querySelector('#calcResult .nf-frac').__kept = true; });
   await type(page, 'lim n→∞ (2n)/(3n+1)');
-  await page.waitForTimeout(300);
+  await settle(page);
   await expect(page.locator('#calcResult')).toHaveText('2/3');
   expect(await page.evaluate(() => !!document.querySelector('#calcResult .nf-frac')?.__kept)).toBe(true);
   // jednostki z „/” (km/h) NIE zamieniają się w ułamek piętrowy
   await type(page, '36 m/s na km/h');
-  await page.waitForTimeout(300);
+  await settle(page);
   expect(await page.evaluate(() => !!document.querySelector('#calcResult .nf-frac'))).toBe(false);
 });
 
@@ -930,19 +933,19 @@ test('Android/iPad: strzałka ← po zamknięciu klawiatury pokazuje kreskę (pr
   await expect(formula(page)).toBeVisible();
   // symulacja zamknięcia klawiatury Androida (blur) → klik ← musi zostawić fokus na #calcExpr i pokazać kreskę
   await page.evaluate(() => document.getElementById('calcExpr').blur());
-  await page.waitForTimeout(100);
+  await settle(page);
   await util(page, 'left').click();
-  await page.waitForTimeout(120);
+  await settle(page);
   expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('calcExpr');
   expect(await caretBox(page)).not.toBeNull();
   // przełączenie do Liczby, blur → przytrzymanie lupki NIE wysuwa klawiatury OS (inputmode="none") i blokuje contextmenu
   await page.locator('.calc-keys-toggle:visible').first().click();
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setAttribute('inputmode', 'text'); el.blur(); });
-  await page.waitForTimeout(100);
+  await settle(page);
   const b = await atBox(page, '1-2');
   await page.mouse.move((b.l + b.r) / 2, (b.t + b.b) / 2);
   await page.mouse.down();
-  await page.waitForTimeout(340);
+  await waitLoupeOpen(page);
   const st = await page.evaluate(() => {
     const w = document.getElementById('calcExpr').parentElement;
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
@@ -955,11 +958,13 @@ test('Android/iPad: strzałka ← po zamknięciu klawiatury pokazuje kreskę (pr
   });
   expect(st).toEqual({ inputmode: 'none', ctxBlocked: true, loupeOpen: true });
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  await settle(page);
   // zwykłe krótkie stuknięcie w Liczby przywraca inputmode="text"
-  await page.mouse.click((b.l + b.r) / 2, (b.t + b.b) / 2);
-  await page.waitForTimeout(100);
-  await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'text');
+  // Po puszczeniu lupki apka przez 350 ms ignoruje stuknięcia (obrona przed „duchem” kliknięcia), więc stukamy do skutku.
+  await expect(async () => {
+    await page.mouse.click((b.l + b.r) / 2, (b.t + b.b) / 2);
+    await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'text', { timeout: 500 });
+  }).toPass({ timeout: 5000 });
 });
 
 test('Wzory: szybkie nakładające się stuknięcie (× + 5 przed puszczeniem ×) nie gubi operatora', async ({ page }) => {
@@ -1009,7 +1014,7 @@ test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek
   await caretAt(page, 4); // przed „1” w dolnej granicy k=1
   expect(await isDrawn(page)).toBe(true);
   await util(page, 'left').click();
-  await page.waitForTimeout(120);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
   expect(await isDrawn(page)).toBe(true);
   const c0 = await caretBox(page);
@@ -1019,7 +1024,7 @@ test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek
   expect(c0.x).toBeLessThanOrEqual(head.l + 2);
   // krok → z poz. 0 wraca do „1” (poz. 4), nadal w rysunku
   await util(page, 'right').click();
-  await page.waitForTimeout(120);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([4, 4]);
   expect(await isDrawn(page)).toBe(true);
   // tak samo dla C(5; 2): poz. 0 zostaje w rysunku
@@ -1027,7 +1032,7 @@ test('Σ(k=1..5) k^2: strzałka ← na początek wzoru (poz. 0) zostawia rysunek
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 2);
   await util(page, 'left').click();
-  await page.waitForTimeout(120);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
   expect(await isDrawn(page)).toBe(true);
   expect(await caretBox(page)).not.toBeNull();
@@ -1044,7 +1049,7 @@ test('Wzory: po zamknięciu klawiatury OS (blur) kursor zostaje widoczny w ostat
 
   // Symulacja zamknięcia klawiatury iOS („Gotowe” → blur): kreska zostaje w tym samym miejscu z klasą is-resting
   await page.evaluate(() => document.getElementById('calcExpr').blur());
-  await page.waitForTimeout(120);
+  await settle(page);
   const afterBlur = await caretBox(page);
   expect(afterBlur).not.toBeNull();
   expect(Math.abs(afterBlur.x - before.x)).toBeLessThanOrEqual(2);
@@ -1058,7 +1063,7 @@ test('Wzory: po zamknięciu klawiatury OS (blur) kursor zostaje widoczny w ostat
   // W trybie Liczby po blur kreska znika jak dotychczas
   await page.locator('.calc-keys-toggle:visible').first().click();
   await page.evaluate(() => document.getElementById('calcExpr').blur());
-  await page.waitForTimeout(120);
+  await settle(page);
   expect(await caretBox(page)).toBeNull();
 });
 
@@ -1097,7 +1102,7 @@ test('Wzory: 2 × (□) 5 + 5 pokazuje nawiasy na każdym kroku i nie pokazuje �
   await expect(page.locator('#calcExpr')).toHaveValue('2×(5+)');
   expect(await parens()).toEqual({ opens: ['('], closes: [')'] });
   // [EN] pauza dłuższa niż EMPTY_SUGGEST_MS_UNKNOWN (450 ms): duch □ wystarczy, „Nie rozumiem” nie może się pojawić
-  await page.waitForTimeout(650);
+  await page.waitForTimeout(650); // pauza celowa: upływ czasu jest tu przedmiotem testu (próg podpowiedzi „Nie rozumiem”)
   const errText = await page.evaluate(() => {
     const h = document.getElementById('calcLiveHint');
     const s = document.getElementById('calcEmptySuggest');
@@ -1144,7 +1149,7 @@ test('Wzory: ⌫ za nawiasem „)” w (65×6) wchodzi do środka, potem kasuje 
   if (await page.evaluate(() => innerWidth < 600)) {
     await util(page, 'ac').click();
     await type(page, '(□)');
-    await page.waitForTimeout(350);
+    await settle(page);
     const chipGeo = await page.evaluate(() => {
       const disp = document.querySelector('.calc-display').getBoundingClientRect();
       const hint = document.getElementById('calcLiveHint').getBoundingClientRect();
@@ -1299,11 +1304,11 @@ test('nagrania 2026-12-13 03:29 i 03:33: kursor na poz. 0 przed ułamkiem jest w
   const fBox = await page.locator('#calcFormula').boundingBox();
   await page.mouse.move(fBox.x + fBox.width * 0.5, fBox.y + 30);
   await page.mouse.down();
-  await page.waitForTimeout(340);
+  await waitLoupeOpen(page);
   await page.mouse.move(fBox.x + 2, fBox.y + 30, { steps: 8 });
-  await page.waitForTimeout(50);
+  await settle(page);
   await page.mouse.up();
-  await page.waitForTimeout(200);
+  await settle(page);
   expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
   const cLoupe = await page.evaluate(() => {
     const f = document.getElementById('calcFormula').getBoundingClientRect();
@@ -1349,7 +1354,7 @@ test('nagrania 2026-12-13 03:29 i 03:33: kursor na poz. 0 przed ułamkiem jest w
     inp.value = inp.value.slice(0, idx) + '+1' + inp.value.slice(idx);
     inp.setSelectionRange(idx + 2, idx + 2);
     inp.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // klatki, nie 60 ms: pod obciążeniem zegar spóźnia się i animacje zdążyłyby się skończyć
     return ink ? ink.getAnimations({ subtree: true }).length : 0;
   });
   expect(animCount).toBeGreaterThanOrEqual(10);
@@ -1378,7 +1383,7 @@ test('lupka ma identyczną geometrię jak pole (data-unit przy lim n→∞ i oki
   });
   await page.mouse.move(b3.x, b3.y);
   await page.mouse.down();
-  await page.waitForTimeout(360);
+  await waitLoupeOpen(page);
 
   const drift = await page.evaluate(() => {
     const fInk = document.querySelector('#calcFormula .calc-formula-ink');
