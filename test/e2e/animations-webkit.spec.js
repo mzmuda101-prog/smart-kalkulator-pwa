@@ -247,25 +247,30 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
   await btn('(□)').tap();
   await btn('2').tap();
   await page.waitForTimeout(260);
-  await btn('□/□').tap();
-  const parenAnim = await page.evaluate(() => {
-    const opens = [...document.querySelectorAll('#calcFormula .ML__open:not(.ML__nulldelimiter)')];
-    const closes = [...document.querySelectorAll('#calcFormula .ML__close:not(.ML__nulldelimiter)')];
-    return {
-      open: opens.some((e) => e.getAnimations().length > 0),
-      close: closes.some((e) => e.getAnimations().length > 0),
-    };
+  // rozciąganie trwa ułamek sekundy: flagi animacji łapiemy w chwili zmiany DOM (MutationObserver), nie po stuknięciu
+  const watch = () => page.evaluate(() => {
+    window.__stretch = { open: false, close: false, sign: false };
+    if (window.__stretchObs) window.__stretchObs.disconnect();
+    window.__stretchObs = new MutationObserver(() => {
+      const f = document.getElementById('calcFormula');
+      const anim = (sel) => [...f.querySelectorAll(sel)].some((e) => e.getAnimations().length > 0);
+      if (anim('.ML__open:not(.ML__nulldelimiter)')) window.__stretch.open = true;
+      if (anim('.ML__close:not(.ML__nulldelimiter)')) window.__stretch.close = true;
+      if (anim('.ML__sqrt-sign')) window.__stretch.sign = true;
+    });
+    window.__stretchObs.observe(document.getElementById('calcFormula'), { childList: true, subtree: true, attributes: true });
   });
+  await watch();
+  await btn('□/□').tap();
+  const parenAnim = await page.evaluate(() => ({ open: window.__stretch.open, close: window.__stretch.close }));
   expect(parenAnim).toEqual({ open: true, close: true });
 
   await util('ac').tap();
   await btn('√□').tap();
   await btn('2').tap();
   await page.waitForTimeout(260);
+  await watch();
   await btn('□/□').tap();
-  const sqrtSignAnim = await page.evaluate(() => {
-    const s = document.querySelector('#calcFormula .ML__sqrt-sign');
-    return !!(s && s.getAnimations().length > 0);
-  });
+  const sqrtSignAnim = await page.evaluate(() => window.__stretch.sign);
   expect(sqrtSignAnim).toBe(true);
 });
