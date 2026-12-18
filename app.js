@@ -6416,7 +6416,8 @@
                 if (tail) latex = tail.latex;
             }
             var gClose = tail ? tail.ghostClose.join() : '';
-            _fxIsTail = !!tail;
+            // [EN] w trybie drzewa rysuje drzewo (tail = null), ale urwany zapis 2*(5+) nadal nie jest błędem — flaga wycisza „Nie rozumiem”
+            _fxIsTail = !!tail || !!(ftUse && raw && TEX && TEX.tailToLatex(raw, slotIdx));
             _fxIsTree = ftUse;
             if (latex === _fxLatex) { // [EN] „)” albo ruch kursora w drzewie — ten sam rysunek, ale kursor i podpowiedź muszą się przeliczyć
                 if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } _syncCalcDrawn(); _placeInlineHint(); }
