@@ -28,6 +28,11 @@ step "lint (biome)" npm run lint --silent
 step "typy (tsc, // @ts-check)" npm run check --silent
 # Runner repo: strażniki wydania pierwsi, zestawy równolegle, każdy z limitem czasu.
 step "testy Node (scripts/run-tests.mjs)" bash -c 'node scripts/run-tests.mjs 2>&1 | tee "$0"; exit "${PIPESTATUS[0]}"' "$LOG"
+# Każdy plik z scripts/ci/ to krok bramki (opis w scripts/ci/README.md). Nowy test dodaje się, wrzucając
+# plik do scripts/ci/, bez zmian tutaj.
+for f in scripts/ci/*.js scripts/ci/*.mjs; do
+  [ -e "$f" ] && step "ci: $(basename "$f")" node "$f"
+done
 
 echo
 echo "== czas bramki: $((SECONDS - T0)) s"

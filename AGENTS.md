@@ -7,6 +7,7 @@ Czysty JavaScript, HTML i CSS, bez frameworka i bez budowania, więc to, co leż
 - Zmiany idą przez pull request, bo `main` jest produkcją na Vercel i każdy push od razu wdraża aplikację. Nie pushuj na `main`; scala Szeregowy, gdy CI jest zielone.
 - Zmiana jest gotowa, gdy `scripts/check.sh` przechodzi (to samo robi CI w jobie `check`) i skill `verify` pokazuje dowód na zrzutach. Samo „testy przeszły” nie wystarcza przy zmianie, którą widać na ekranie.
 - Nie osłabiaj sprawdzeń, żeby przejść: `scripts/check.sh`, `.claude/hooks/`, `.claude/settings.json` i `.github/workflows/` są zablokowane dla edycji przez agenta. Jeśli sprawdzenie jest błędne, opisz to w PR.
+- Nowy test do bramki dodaje się jako plik w `scripts/ci/` (opis w `scripts/ci/README.md`); `scripts/check.sh` sam go uruchomi.
 - Procedura wydania (wersja, `sync-version`, format commita, PR) jest w skillu `release`. Bez `npm run sync-version` po zmianie `APP_VERSION` telefony nie dostaną przycisku „Odśwież”.
 - W tym katalogu może równolegle pracować inna sesja albo agent, więc zacznij od `git status` i `git log -3`.
 
