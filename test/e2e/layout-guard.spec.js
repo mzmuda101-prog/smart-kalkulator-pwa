@@ -22,6 +22,7 @@
 //  Uruchom:  npx playwright test layout-guard
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const H = require('./calc-ui.helpers.js');
 
 const MIN_BTN_PX = 40; // poniżej tego klawiatura przestaje być klikalna
@@ -59,7 +60,7 @@ test('aktywna zakładka zawsze w całości widoczna w pasku', async ({ page }) =
     }
     for (const tab of ['calculator', 'komenda', 'warsztat', 'constants']) {
         await page.click(`.tab-btn[data-tab="${tab}"]`);
-        await page.waitForTimeout(450); // scrollIntoView smooth
+        await settle(page); // scrollIntoView smooth
         const ok = await page.evaluate(() => {
             const nav = document.querySelector('.tab-nav');
             const act = nav.querySelector('.tab-btn.active');
@@ -125,7 +126,7 @@ test('przykłady na szerokim ekranie liczą się po kliknięciu', async ({ page 
     const chip = page.locator('.calc-example-chip').first();
     const expr = await chip.getAttribute('data-expr');
     await chip.click();
-    await page.waitForTimeout(500);
+    await settle(page);
     expect(await page.inputValue('#calcExpr')).toBe(expr);
     const res = (await page.textContent('#calcResult')).trim();
     expect(res, `przykład "${expr}" nie policzył się`).not.toBe('');
@@ -142,7 +143,7 @@ test('szeroki ekran: bez scrolla, klawisze sensowne, Historia do dołu karty', a
     for (const [w, h] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440]]) {
         await page.setViewportSize({ width: w, height: h });
         await H.waitAppReady(page);
-        await page.waitForTimeout(300);
+        await settle(page);
         const m = await page.evaluate(() => {
             const pn = document.querySelector('.panels');
             const key = document.querySelector('.calc-btn--number').getBoundingClientRect();
@@ -170,7 +171,7 @@ test('szeroki ekran: bez scrolla, klawisze sensowne, Historia do dołu karty', a
         const keyTop = () => page.evaluate(() => document.querySelector('.calc-btn--number').getBoundingClientRect().top);
         const top0 = await keyTop();
         await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.focus(); e.value = 'x^2-1'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-        await page.waitForTimeout(400);
+        await settle(page);
         expect(Math.abs((await keyTop()) - top0), `${w}x${h}: klawisze skoczyły po wpisaniu (chipy)`).toBeLessThanOrEqual(1);
         await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
     }

@@ -21,6 +21,7 @@
 //   #54: Komenda — pusty pasek #graphResult ukryty przed komendą
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -117,7 +118,7 @@ test('#36 #37 #54: Ciemny motyw — ciemny canvas Komendy, kontrast .hb-try i uk
 
   // #36 #54 Komenda w ciemnym motywie: pusty #graphResult ukryty + ciemne tło canvasu (nie białe)
   await page.locator('.tab-btn[data-tab="komenda"]').click();
-  await page.waitForTimeout(150);
+  await settle(page);
   await expect(page.locator('#graphResult')).toBeHidden();
 
   const px = await page.locator('#graphCanvas').evaluate((c) => {
@@ -198,10 +199,10 @@ test('#42 #43 #48: Tryb Zdanie Kopiuj na 390 px, brak skoku arkusza Ściągi i K
   await page.locator('#calcHelpOpen').click();
   const helpSearch = page.locator('#helpSearch');
   await expect(helpSearch).toBeVisible();
-  await page.waitForTimeout(320); // koniec animacji wysuwania
+  await settle(page); // koniec animacji wysuwania
   const topBefore = (await helpSearch.boundingBox()).y;
   await helpSearch.fill('ml');
-  await page.waitForTimeout(100);
+  await settle(page);
   const topAfter = (await helpSearch.boundingBox()).y;
   expect(Math.abs(topAfter - topBefore)).toBeLessThan(20);
   await page.locator('#commandHelpClose').click();
@@ -211,10 +212,10 @@ test('#42 #43 #48: Tryb Zdanie Kopiuj na 390 px, brak skoku arkusza Ściągi i K
   await page.locator('#calcExplainTip').click();
   const drawer = page.locator('#commandHelpDrawer');
   await expect(drawer).toBeVisible();
-  await page.waitForTimeout(320);
+  await settle(page);
   const dBefore = (await drawer.boundingBox()).y;
   await page.locator('#stepsView .steps-mode button', { hasText: 'Odtwarzacz' }).click();
-  await page.waitForTimeout(100);
+  await settle(page);
   const dAfter = (await drawer.boundingBox()).y;
   expect(Math.abs(dAfter - dBefore)).toBeLessThan(20);
 });

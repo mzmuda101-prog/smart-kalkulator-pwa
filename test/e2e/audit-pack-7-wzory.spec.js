@@ -8,6 +8,7 @@
 //  - #92: spójne, wyraźne wskaźniki wariantów (w tym ctg²)
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -23,7 +24,7 @@ test('#85: iPhone landscape 844×390 — ekranik i cała klawiatura Wzory mieszc
 
   // Przełącz na Wzory
   await page.locator('.calc-keys-toggle:visible').first().click();
-  await page.waitForTimeout(300);
+  await settle(page);
 
   const geo = await page.evaluate(() => {
     const disp = document.querySelector('.calc-display').getBoundingClientRect();
@@ -80,7 +81,7 @@ test('#87: chipy pod wynikiem bez ucięcia, Pochodna zachowuje f′(x), Wykres o
     el.value = 'f(x)=x^2-4';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.waitForTimeout(700);
+  await settle(page);
 
   // 1. Żaden chip nie jest ucięty (pełny napis mieści się w pudełku chipa, bez zgniatania flex-shrink)
   const chips = await page.evaluate(() => {
@@ -115,9 +116,9 @@ test('#87: chipy pod wynikiem bez ucięcia, Pochodna zachowuje f′(x), Wykres o
     el.value = 'f(x)=x^2-4';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.waitForTimeout(700);
+  await settle(page);
   await page.locator('#calcLiveHint .calc-hint-chip', { hasText: 'Wykres' }).click();
-  await page.waitForTimeout(300);
+  await settle(page);
 
   const graphVis = await page.evaluate(() => {
     const panel = document.getElementById('panel-komenda');
@@ -141,7 +142,7 @@ test('#89b: paleta liter abc otwiera się pod paskiem narzędzi i nie zasłania 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   await page.locator('.calc-keys-toggle:visible').first().click();
-  await page.waitForTimeout(250);
+  await settle(page);
 
   const abc = await page.locator('.calc-kb-util-btn[data-kb-util="abc"]').boundingBox();
   await page.mouse.move(abc.x + abc.width / 2, abc.y + abc.height / 2);
@@ -163,7 +164,7 @@ test('#91 i #92: równe rozmiary etykiet na sin cos, √□ nieucięte, ctg ma w
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   await page.locator('.calc-keys-toggle:visible').first().click();
-  await page.waitForTimeout(250);
+  await settle(page);
 
   // #91b: √□ bez poziomego/pionowego ucięcia w przycisku
   const rootFit = await page.evaluate(() => {
@@ -177,7 +178,7 @@ test('#91 i #92: równe rozmiary etykiet na sin cos, √□ nieucięte, ctg ma w
 
   // #91a i #92: karta sin cos — równe rozmiary arctg/artgh vs arcsin/arsinh oraz ctg ma wariant ²
   await page.locator('.calc-kb-tab[data-kb-tab="trig"]').click();
-  await page.waitForTimeout(250);
+  await settle(page);
   const trigCheck = await page.evaluate(() => {
     const find = (txt) => [...document.querySelectorAll('#calcGrid .calc-kb-page[data-kb-page="trig"] .calc-btn')]
       .find((b) => b.querySelector('.calc-btn-label').textContent.trim() === txt);

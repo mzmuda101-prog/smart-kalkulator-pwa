@@ -5,6 +5,7 @@
 //  - Kroki: treść przełącza się na ściągę dopiero po zjeździe szuflady; ściąga i ponowne kroki pokazują właściwą treść
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'mobile', 'mechanizmy niezależne od szerokości — jeden przebieg'));
@@ -32,6 +33,7 @@ test('rozgrzewka: MathLive gotowy przed pierwszym dotykiem, bez śladu na ekrani
 
 test('przełącznik Liczby/Wzory: stała szerokość, te same przyciski po powrocie i działają', async ({ page }) => {
   await boot(page);
+  // pauza celowa: rozgrzewka w wolnej chwili (requestIdleCallback) — upływ czasu jest przedmiotem
   await page.waitForTimeout(600); // rozgrzewka w wolnej chwili
   const width = () => toggle(page).evaluate((b) => Math.round(b.getBoundingClientRect().width * 10) / 10);
   const w0 = await width();
@@ -67,7 +69,7 @@ test('Kroki: po zamknięciu treść zostaje do końca zjazdu; potem ściąga alb
   await expect(page.locator('#stepsView .steps-ink.is-drawn').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await page.locator('#calcExplainTip').click();
-  await page.waitForTimeout(700);
+  await settle(page);
   await expect(page.locator('#stepsView')).toBeVisible();
   await expect(page.locator('#commandHelpDrawer')).toHaveClass(/is-steps/);
   // ściąga zaraz po zamknięciu kroków: od razu ściąga, bez kroków
@@ -86,7 +88,7 @@ test('Kroki: po zamknięciu treść zostaje do końca zjazdu; potem ściąga alb
 test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i bez odczytów geometrii', async ({ page }) => {
   await boot(page);
   await page.locator('#calcExpr').fill('1234567890123×3456'); // [EN] v1.08.86: ekranik +20 px (klamra) — krótszy start, żeby nadal zaczynać od 1 linii
-  await page.waitForTimeout(900);
+  await settle(page);
   await page.evaluate(() => {
     window.__fs = [];
     const r = document.getElementById('calcResult');
@@ -112,6 +114,7 @@ test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i
   for (const k of '78901') {
     const t0 = await page.evaluate(() => performance.now());
     await page.locator(`#calcGrid .calc-btn[data-action="${k}"]`).click();
+    // pauza celowa: asercja negatywna: po animacji (timer ~430 ms) nie ma poprawki fontu
     await page.waitForTimeout(900); // toczenie + dopasowanie po animacji (timer ~430 ms)
     const st = await page.evaluate((t0) => ({ fs: window.__fs.filter((x) => x.t >= t0), nl: document.getElementById('calcResult').textContent.includes('\n') }), t0);
     lines.push(st.nl);
