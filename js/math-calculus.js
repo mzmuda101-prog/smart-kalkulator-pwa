@@ -1526,6 +1526,15 @@
             isNumber: isNumber, numberOf: numberOf, mapExpr: mapExpr, expandExpr: expandExpr,
             polyCoefs: polyCoefs, polyExpr: polyExpr, E_CONST: E_CONST, showAtom: showAtom,
             showInner: showInner, asTerm: asTerm, setVar: function (v) { _var = v; },
+            // [EN] dla js/math-ode.js: całka nieoznaczona bez kroków (bez stałej C), sprawdzona pochodną jak w integral()
+            integrate: function (e, v) {
+                var keep = _var; _var = v; _cyc = null;
+                try {
+                    var F = integ(e, v, 0, null);
+                    if (!sameAsDerivative(F, e, v)) throw new NotSupported();
+                    return F;
+                } finally { _var = keep; }
+            },
             atomsProduct: function (fs) { return [term(ONE, normFactors(fs))]; }
         }
     };
