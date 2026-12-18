@@ -5568,8 +5568,11 @@
     var _limits = null;   // [EN] js/math-limits.js: granice
     var _complex = null;  // [EN] js/math-complex.js: liczby zespolone
     var _matrix = null;   // [EN] js/math-matrix.js: macierze i wyznaczniki
+    var _series = null;   // [EN] js/math-series.js: szeregi liczbowe i Taylor
     function run(raw) { // [EN] jawna komenda („rozwiąż …”); null = nie nasza
         raw = FNS.joinSpaced(raw); // [EN] „arc tg x” z wykładu = arctg(x) — w granicach, pochodnych i całkach też
+        var sr = _series && _series.detect(raw);
+        if (sr) return sr.mode === 'finite' ? _series.run(sr) : memo('s:' + raw, function () { return _series.run(sr); });
         var l = _limits && _limits.detect(raw);
         if (l) return memo('l:' + raw, function () { return _limits.run(l); });
         var c = _calculus && _calculus.detect(raw);
@@ -5610,6 +5613,7 @@
         registerLimits: function (mod) { _limits = mod; },
         registerComplex: function (mod) { _complex = mod; },
         registerMatrix: function (mod) { _matrix = mod; },
+        registerSeries: function (mod) { _series = mod; },
         registerLimitsMethods: function (mod) { _limitsMethods = mod; },
         _core: {
             NotSupported: NotSupported, R: R, ZERO: ZERO, ONE: ONE, gcd: gcd, add: add, neg: neg, sub: sub,

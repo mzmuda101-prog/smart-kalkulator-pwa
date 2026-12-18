@@ -11,6 +11,7 @@ require(path.join(root, 'js', 'math-calculus.js'));
 require(path.join(root, 'js', 'math-limits.js'));
 require(path.join(root, 'js', 'math-complex.js'));
 require(path.join(root, 'js', 'math-matrix.js'));
+require(path.join(root, 'js', 'math-series.js'));
 const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
 // kawałki → linie; linie szczegółów (znacznik '\n↳n', spec 2026-11-30-interaktywnosc-krokow) idą na koniec kroku:
 // łańcuch „= …” w linii głównej ciągnie się z poprzedniej linii głównej, a szczegóły sprawdzamy osobno (każde „=” też)

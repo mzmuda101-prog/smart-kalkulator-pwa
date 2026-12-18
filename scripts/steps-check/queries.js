@@ -165,7 +165,17 @@ const EXTRA = [// [EN] paczka B: wężyk
     'gauss [[2, 1 | 5], [1, -1 | 1]]', 'gauss 2x + y = 5; x - y = 1', 'gauss x + y + z = 6; x - y + z = 2; x + y - z = 0',
     'gauss [[1, 2 | 3], [2, 4 | 7]]', 'gauss [[1, 2 | 3], [2, 4 | 6]]',
     'cramer 2x + y = 5; x - y = 1', 'cramer x + y + z = 6; 2x - y + z = 3; x + 2y - z = 2',
-    'cramer x + y = 2; 2x + 2y = 5', 'cramer x + y + z = 1; x + y + z = 2; x + y + z = 3'];
+    'cramer x + y = 2; 2x + 2y = 5', 'cramer x + y + z = 1; x + y + z = 2; x + y + z = 3',
+    // [EN] etap C4c: szeregi liczbowe (zbieżność, sumy) i wzór Taylora
+    'zbieżność szeregu n!/n^n', 'zbieżność szeregu 2^n/n!', 'zbieżność szeregu n^2/2^n', 'zbieżność szeregu 3^n/(n*2^n)', 'zbieżność szeregu (-2)^n/n!',
+    'zbieżność szeregu (n/(2n+1))^n', 'zbieżność szeregu ((2n+1)/(n+3))^n', 'zbieżność szeregu (1+1/n)^n', 'zbieżność szeregu 1/n^2', 'zbieżność szeregu 1/sqrt(n)',
+    'zbieżność szeregu 1/n', 'zbieżność szeregu n/(n+1)', 'zbieżność szeregu (n+1)/(n^3+2)', 'zbieżność szeregu 1/(2n+1)', 'zbieżność szeregu sqrt(n)/(n^2+1)',
+    'zbieżność szeregu (-1)^n/n', 'zbieżność szeregu (-1)^n/n^2', 'zbieżność szeregu (-1)^(n+1)/sqrt(n)', 'zbieżność szeregu (-1)^n*n/(n+1)', 'zbieżność szeregu 1/(n ln n)',
+    'zbieżność szeregu 1/(n ln(n)^2)', 'zbieżność szeregu ln(n)/n', 'zbieżność szeregu ln(n)/n^2', 'zbieżność szeregu 1/ln(n)', 'czy szereg 1/n^3 jest zbieżny',
+    'sum(n=0..inf, (1/2)^n)', 'Σ(n=1..∞) 1/(n(n+1))', 'Σ(n=1..∞) 1/(n(n+2))', 'suma szeregu 1/(4n^2-1)', 'Σ(n=1..∞) 3/4^n',
+    'Σ(n=0..∞) (-1/3)^n', 'Σ(n=1..∞) 2^n', 'Σ(n=1..∞) 1/n^2', 'sum(n=1..10, n^2)', 'szereg Taylora sin(x) do rzędu 5',
+    'szereg Maclaurina e^x do rzędu 4', 'szereg Maclaurina cos(x) do rzędu 6', 'szereg Taylora ln(x) w punkcie 1 do rzędu 4', 'szereg Maclaurina ln(1+x) do rzędu 4', 'szereg Maclaurina 1/(1-x) do rzędu 4',
+    'szereg Maclaurina sqrt(1+x) do rzędu 3', 'szereg Taylora e^x w 1 rzędu 3', 'szereg Taylora sin(x) w punkcie 1 do rzędu 3', 'szereg Taylora sqrt(x) w 4 do rzędu 2', 'szereg Taylora cos(x) w punkcie pi do rzędu 4'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

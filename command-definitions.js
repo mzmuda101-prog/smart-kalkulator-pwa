@@ -293,6 +293,16 @@
                 ],
             },
             {
+                title: 'Szeregi i wzór Taylora — krok po kroku', group: 'Równania', keywords: 'szereg, szeregi, zbieżność, zbieżny, rozbieżny, suma szeregu, geometryczny, teleskopowy, d\'Alembert, Cauchy, Leibniz, porównawcze, całkowe, harmoniczny, Taylor, Maclaurin, rozwinięcie',
+                items: [
+                    { prose: 'Szereg nieskończony wpisz jako <code>Σ(n=1..∞) …</code> albo <code>sum(n=0..inf, …)</code>. Sumy skończone, np. <code>sum(n=1..10, n^2)</code>, liczą się jak dotąd. Każdy wynik jest sprawdzany sumą częściową albo liczbowo przy dużym n.' },
+                    { syntax: 'zbieżność szeregu …', syntaxAlt: ['czy szereg 1/n^2 jest zbieżny', 'zbieżność szeregu (n/(2n+1))^n'], command: 'zbieżność szeregu n!/n^n', yields: 'zbieżny', description: 'warunek konieczny, d\'Alembert, Cauchy, porównawcze, całkowe' },
+                    { syntax: 'szereg naprzemienny', syntaxAlt: ['zbieżność szeregu (-1)^n/n^2', '(-1)^(n+1)/sqrt(n)'], command: 'zbieżność szeregu (-1)^n/n', yields: 'zbieżny warunkowo', description: 'Leibniz oraz zbieżność bezwzględna i warunkowa' },
+                    { syntax: 'suma szeregu Σ(n=a..∞) …', syntaxAlt: ['sum(n=0..inf, (1/2)^n)', 'suma szeregu 1/(4n^2-1)'], command: 'Σ(n=1..∞) 1/(n(n+1))', yields: '1', description: 'dokładna suma szeregu geometrycznego i teleskopowego' },
+                    { syntax: 'szereg Taylora f(x) w punkcie a do rzędu n', syntaxAlt: ['szereg Maclaurina e^x do rzędu 4', 'szereg Taylora ln(x) w punkcie 1 do rzędu 4'], command: 'szereg Taylora sin(x) do rzędu 5', yields: 'x − x^3/6 + x^5/120', description: 'kolejne pochodne, wartości w punkcie i porównanie z funkcją' },
+                ],
+            },
+            {
                 title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, bilans elektronowy, jonowo-elektronowo, półreakcja, środowisko kwaśne, środowisko zasadowe, środowisko obojętne, hydrat, masa molowa, mol, stopień utlenienia, utlenianie, redukcja, utleniacz, reduktor',
                 items: [
                     { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują sposoby szkolne i studenckie: po kolei, bilans elektronowy, jonowo-elektronowo i algebraicznie. W reakcjach jonowych możesz dopisać <code>w środowisku kwaśnym / zasadowym / obojętnym</code> — apka sama dopisze brakujące H₂O, H⁺ i OH⁻.' },

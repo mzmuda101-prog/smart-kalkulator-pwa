@@ -1,0 +1,160 @@
+// @ts-check
+// Testy szeregów liczbowych i wzoru Taylora (Etap C4c — js/math-series.js).
+// Oczekiwane wyniki policzone niezależnie w SymPy 1.14 (Sum(...).is_convergent(), summation, series) — nie samą apką.
+// Uruchom: node test/math-series.js
+'use strict';
+const path = require('path');
+const root = path.join(__dirname, '..');
+const S = require(path.join(root, 'js', 'math-steps.js'));
+require(path.join(root, 'js', 'math-calculus.js'));
+require(path.join(root, 'js', 'math-limits.js'));
+require(path.join(root, 'js', 'math-complex.js'));
+require(path.join(root, 'js', 'math-matrix.js'));
+require(path.join(root, 'js', 'math-series.js'));
+
+let pass = 0, fail = 0;
+/** @param {string} name @param {boolean} cond @param {unknown} [got] */
+function ok(name, cond, got) {
+    if (cond) { pass++; return; }
+    fail++;
+    console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
+}
+/** @param {string} q @returns {any} */
+const run = (q) => S.run(q);
+/** @param {any} r @returns {string[]} */
+const rules = (r) => (r && r.explain ? r.explain.steps : []).map((/** @type {any} */ s) => s.formula && s.formula.id).filter(Boolean);
+const NOPE = 'Jeszcze tego nie rozwiążę';
+
+// ── 1. Zbieżność: [zadanie, wynik, reguła, która musi stać w krokach] ──
+/** @type {Array<[string, string, string]>} */
+const CONV = [
+    ['zbieżność szeregu n!/n^n', 'zbieżny', 'kryterium-dalemberta'],
+    ['zbieżność szeregu 2^n/n!', 'zbieżny', 'kryterium-dalemberta'],
+    ['zbieżność szeregu n^2/2^n', 'zbieżny', 'kryterium-dalemberta'],
+    ['zbieżność szeregu 3^n/(n*2^n)', 'rozbieżny', 'kryterium-dalemberta'],
+    ['zbieżność szeregu (-2)^n/n!', 'zbieżny bezwzględnie', 'kryterium-dalemberta'],
+    ['zbieżność szeregu (n/(2n+1))^n', 'zbieżny', 'kryterium-cauchyego'],
+    ['zbieżność szeregu ((2n+1)/(n+3))^n', 'rozbieżny', 'kryterium-cauchyego'],
+    ['zbieżność szeregu (1+1/n)^n', 'rozbieżny', 'szereg-warunek-konieczny'],
+    ['zbieżność szeregu 1/n^2', 'zbieżny', 'szereg-p'],
+    ['czy szereg 1/n^3 jest zbieżny', 'zbieżny', 'szereg-p'],
+    ['zbieżność szeregu 1/sqrt(n)', 'rozbieżny', 'szereg-p'],
+    ['zbieżność szeregu 1/n', 'rozbieżny', 'szereg-p'],
+    ['zbieżność szeregu n/(n+1)', 'rozbieżny', 'szereg-warunek-konieczny'],
+    ['zbieżność szeregu (n+1)/(n^3+2)', 'zbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu 1/(2n+1)', 'rozbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu sqrt(n)/(n^2+1)', 'zbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu (-1)^n/n', 'zbieżny warunkowo', 'kryterium-leibniza'],
+    ['zbieżność szeregu (-1)^n/n^2', 'zbieżny bezwzględnie', 'szereg-p'],
+    ['zbieżność szeregu (-1)^(n+1)/sqrt(n)', 'zbieżny warunkowo', 'kryterium-leibniza'],
+    ['zbieżność szeregu (-1)^n*n/(n+1)', 'rozbieżny', 'szereg-warunek-konieczny'],
+    ['zbieżność szeregu 1/(n ln n)', 'rozbieżny', 'kryterium-calkowe'],
+    ['zbieżność szeregu 1/(n ln(n)^2)', 'zbieżny', 'kryterium-calkowe'],
+    ['zbieżność szeregu ln(n)/n', 'rozbieżny', 'kryterium-calkowe'],
+    ['zbieżność szeregu ln(n)/n^2', 'zbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu 1/ln(n)', 'rozbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu Σ(n=1..∞) 1/n^2', 'zbieżny', 'szereg-p'],
+];
+for (const [q, want, rule] of CONV) {
+    const r = run(q);
+    ok(q + ' → ' + want, !!r && r.text === want, r && r.text);
+    ok(q + ': reguła ' + rule, rules(r).includes(rule), rules(r));
+    ok(q + ': tytuł', !!r && r.explain && r.explain.title === 'Zbieżność szeregu', r && r.explain && r.explain.title);
+}
+
+// ── 2. Dokładne sumy (SymPy summation) i rozbieżne sumy ──
+/** @type {Array<[string, string, number | null]>} */
+const SUMS = [
+    ['sum(n=0..inf, (1/2)^n)', '2', 2],
+    ['Σ(n=1..∞) 3/4^n', '1', 1],
+    ['Σ(n=0..∞) (-1/3)^n', '3/4', 0.75],
+    ['Σ(n=1..∞) 1/(n(n+1))', '1', 1],
+    ['Σ(n=1..∞) 1/(n(n+2))', '3/4', 0.75],
+    ['suma szeregu 1/(4n^2-1)', '1/2', 0.5],
+    ['Σ(n=1..∞) 1/(n^2+5n+6)', '1/3', 1 / 3],
+    ['Σ(n=1..∞) 2^n', 'szereg rozbieżny', null],
+    ['Σ(n=1..∞) 1/n^2', 'szereg zbieżny', null],
+];
+for (const [q, want, val] of SUMS) {
+    const r = run(q);
+    ok(q + ' → ' + want, !!r && r.text === want, r && r.text);
+    if (val != null) ok(q + ': wartość liczbowa', !!r && Math.abs(r.value - val) < 1e-12, r && r.value);
+    if (val != null) ok(q + ': krok sprawdzenia sumą częściową', !!r && r.explain.steps.some((/** @type {any} */ s) => s.label === 'Sprawdzam sumą częściową'), r && r.explain.steps.map((/** @type {any} */ s) => s.label));
+}
+// Szereg zbieżny d'Alembertem dostaje przybliżoną sumę (Σ 2^n/n! od 0 = e²)
+{
+    const r = run('Σ(n=0..∞) 2^n/n!');
+    ok('Σ 2^n/n! ≈ e²', !!r && /^szereg zbieżny, S ≈ 7,389/.test(r.text), r && r.text);
+}
+
+// ── 3. Sumy skończone działają jak dotąd ──
+ok('sum(n=1..10, n^2) = 385', (run('sum(n=1..10, n^2)') || {}).text === '385');
+ok('Σ(k=1..5) k^2 = 55', (run('Σ(k=1..5) k^2') || {}).text === '55');
+ok('sigma(k=1..n) k', (run('sigma(k=1..n) k') || {}).text === 'n(n + 1)/2');
+ok('sum(n=1..4, 2n+1) = 24', (run('sum(n=1..4, 2n+1)') || {}).text === '24');
+
+// ── 4. Granica 1 nigdy nie daje wniosku z d'Alemberta/Cauchy'ego ──
+{
+    const r = run('zbieżność szeregu (1+1/n)^n');
+    const labels = r.explain.steps.map((/** @type {any} */ s) => s.label);
+    ok('(1+1/n)^n: jawne „nie rozstrzyga”', labels.includes('Kryterium Cauchy’ego nie rozstrzyga'), labels);
+    ok('(1+1/n)^n: wniosek z warunku koniecznego', labels.includes('Sprawdzam warunek konieczny'), labels);
+    const r2 = run('zbieżność szeregu e^n*n!/n^n'); // [EN] d'Alembert: g = e · 1/e = 1
+    ok('e^n·n!/n^n: d’Alembert przy g = 1 nie daje wniosku', !!r2 && !/^(zbieżny|rozbieżny)/.test(r2.text), r2 && r2.text);
+}
+
+// Granica pierwiastka = 1 przy niecałkowitym q (recenzja PR #4): we floatach 49 · (1/49) wychodzi 0,99999…, a 3 · (1/3) równo 1;
+// liczona dokładnie, więc zawsze „nie rozstrzyga” i warunek konieczny: (an/(an + 1))ⁿ → e^(−1/a) ≠ 0 (SymPy: rozbieżny)
+for (const a of [3, 7, 49, 98, 103, 107]) {
+    const r = run('zbieżność szeregu ' + a + '^n*(n/(' + a + 'n+1))^n');
+    const labels = r && r.explain ? r.explain.steps.map((/** @type {any} */ s) => s.label) : [];
+    ok('q = ' + a + ': g = 1 → rozbieżny', !!r && r.text === 'rozbieżny', r && r.text);
+    ok('q = ' + a + ': jawne „nie rozstrzyga”', labels.includes('Kryterium Cauchy’ego nie rozstrzyga'), labels);
+}
+ok('25ⁿ·(n/(5n+1))^(2n): float 1,0000000000000002, dokładnie g = 1 → rozbieżny', (run('zbieżność szeregu 25^n*(n/(5n+1))^(2n)') || {}).text === 'rozbieżny', (run('zbieżność szeregu 25^n*(n/(5n+1))^(2n)') || {}).text);
+ok('4ⁿ·(n/(2n+1))^(2n): g = 1 → rozbieżny', (run('zbieżność szeregu 4^n*(n/(2n+1))^(2n)') || {}).text === 'rozbieżny');
+ok('2ⁿ·(n/(2n+1))^(2n): g = 1/2 → zbieżny', (run('zbieżność szeregu 2^n*(n/(2n+1))^(2n)') || {}).text === 'zbieżny');
+// sum(…) ponad 100 wyrazów: jak przed C4c (parser), a nie „Jeszcze tego nie rozwiążę”
+ok('sum(n=1..200, n) nie zmienia zachowania', run('sum(n=1..200, n)') === null, run('sum(n=1..200, n)'));
+
+// ── 5. Bez sprawdzenia nie pokazujemy: czego nie umiemy, to uczciwe „nie rozwiążę” ──
+for (const q of ['zbieżność szeregu sin(n)/n^2', 'zbieżność szeregu (sqrt(n+1)-sqrt(n))', 'zbieżność szeregu n^(n^2)/2^n', 'szereg Maclaurina arctg(x) do rzędu 5'])
+    ok(q + ': nie zgaduje', (run(q) || {}).text === NOPE, (run(q) || {}).text);
+
+// ── 6. Taylor / Maclaurin (SymPy series) ──
+/** @type {Array<[string, string, string]>} */
+const TAY = [
+    ['szereg Taylora sin(x) do rzędu 5', 'x − x^3/6 + x^5/120', 'Szereg Maclaurina'],
+    ['szereg Maclaurina e^x do rzędu 4', '1 + x + x^2/2 + x^3/6 + x^4/24', 'Szereg Maclaurina'],
+    ['szereg Maclaurina cos(x) do rzędu 6', '1 − x^2/2 + x^4/24 − x^6/720', 'Szereg Maclaurina'],
+    ['szereg Maclaurina ln(1+x) do rzędu 4', 'x − x^2/2 + x^3/3 − x^4/4', 'Szereg Maclaurina'],
+    ['szereg Maclaurina 1/(1-x) do rzędu 4', '1 + x + x^2 + x^3 + x^4', 'Szereg Maclaurina'],
+    ['szereg Maclaurina sqrt(1+x) do rzędu 3', '1 + x/2 − x^2/8 + x^3/16', 'Szereg Maclaurina'],
+    ['szereg Taylora ln(x) w punkcie 1 do rzędu 4', '(x − 1) − (x − 1)^2/2 + (x − 1)^3/3 − (x − 1)^4/4', 'Szereg Taylora'],
+    ['szereg Taylora e^x w 1 rzędu 3', 'e + e(x − 1) + e(x − 1)^2/2 + e(x − 1)^3/6', 'Szereg Taylora'],
+    ['szereg Taylora sqrt(x) w 4 do rzędu 2', '2 + (x − 4)/4 − (x − 4)^2/64', 'Szereg Taylora'],
+    ['szereg Taylora cos(x) w punkcie pi do rzędu 4', '−1 + (x − π)^2/2 − (x − π)^4/24', 'Szereg Taylora'],
+    ['szereg Taylora sin(x) w punkcie 1 do rzędu 3', '0,841471 + 0,540302(x − 1) − 0,420735(x − 1)^2 − 0,0900504(x − 1)^3', 'Szereg Taylora'],
+];
+for (const [q, want, title] of TAY) {
+    const r = run(q);
+    ok(q + ' → ' + want, !!r && r.text === want, r && r.text);
+    ok(q + ': ' + title, !!r && r.explain && r.explain.title === title, r && r.explain && r.explain.title);
+    ok(q + ': reguła szereg-taylora', rules(r).includes('szereg-taylora'), rules(r));
+}
+ok('Taylor domyślnie rzędu 5', (run('szereg Maclaurina sin(x)') || {}).text === 'x − x^3/6 + x^5/120', (run('szereg Maclaurina sin(x)') || {}).text);
+ok('Taylor: funkcja nieokreślona w x₀ → nie zgaduje', (run('szereg Maclaurina ln(x) do rzędu 3') || {}).text === NOPE);
+
+// ── 7. Każdy krok ma dymek albo jest stwierdzeniem; model rozwiązania jest poprawny ──
+const SOL = require(path.join(root, 'js', 'solution-model.js'));
+for (const q of CONV.map((c) => c[0]).concat(SUMS.map((c) => c[0]), TAY.map((c) => c[0]))) {
+    const r = run(q);
+    if (!r || !r.explain || !r.explain.solution) { ok(q + ': ma model', false); continue; }
+    const errs = SOL.validateSolution(r.explain.solution);
+    ok(q + ': model bez błędów', !errs || !errs.length, errs);
+    const bare = r.explain.steps.filter((/** @type {any} */ s) => !s.formula && !/^(Wyrażenie|Wynik|Funkcja)$/.test(s.label));
+    ok(q + ': każdy krok z regułą', bare.length === 0, bare.map((/** @type {any} */ s) => s.label));
+}
+
+console.log(fail ? `❌ math-series: ${fail} błędów, ${pass} ok` : `✅ math-series: ${pass} ok`);
+process.exit(fail ? 1 : 0);
