@@ -37,7 +37,8 @@ echo $((TRIES + 1)) >"$COUNTER"
 {
   echo "scripts/check.sh nie przechodzi (próba $((TRIES + 1)) z $MAX). Popraw przyczynę, nie sprawdzenie; nie edytuj check.sh ani hooków."
   sed -n '/^== czas bramki/,$p' "$OUT"
-  echo "--- szczegóły (początek) ---"
-  grep -E -B1 -A10 '^✗|error|Error|BŁĄD' "$OUT" | head -60
+  echo "--- szczegóły ---"
+  { awk '/^== (lint|typy)/{buf="";inb=1} inb{buf=buf $0 "\n"} /^-- (lint|typy).*BŁĄD/{printf "%s", buf} /^-- /{inb=0}' "$OUT"
+    sed -n '/^✗ test/,/^✗ koniec/p' "$OUT"; } | head -60
 } >&2
 exit 2
