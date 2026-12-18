@@ -18,7 +18,15 @@ test('start: karty działów; chip i „Wszystkie” pokazują tylko dział', as
   await page.locator('#helpChips .help-chip', { hasText: 'Równania' }).click();
   await expect(page.locator('.help-start')).toBeHidden();
   const titles = await page.locator('.help-section[data-help="calculator"] section:not([hidden]) h4').allTextContents();
-  expect(titles).toEqual(['Równania i algebra — krok po kroku', 'Chemia: reakcje krok po kroku']);
+  // kolejność jak w command-definitions.js (grupa 'Równania'); nowy dział z kroków dopisz tutaj
+  expect(titles).toEqual([
+    'Równania i algebra — krok po kroku',
+    'Liczby zespolone — krok po kroku',
+    'Macierze i wyznaczniki — krok po kroku',
+    'Szeregi i wzór Taylora — krok po kroku',
+    'Równania różniczkowe — krok po kroku',
+    'Chemia: reakcje krok po kroku',
+  ]);
   await page.locator('#helpChips .help-chip', { hasText: 'Start' }).click();
   await page.locator('.help-card-all').filter({ hasText: 'Wszystkie' }).nth(1).click(); // Procenty i pieniądze
   await expect(page.locator('#helpChips .help-chip[aria-pressed="true"]')).toHaveText('Procenty i pieniądze');

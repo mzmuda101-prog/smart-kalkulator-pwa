@@ -293,9 +293,10 @@ function _calcTuneLerpPoints(points, x) {
 
 // [EN] Szerokość okna z pamięci: w Chromium odczyt innerWidth po zmianie DOM wymusza przeliczenie układu, a te funkcje
 //      lecą kilka razy na każdy klawisz (pomiar scripts/perf 2026-12-11). Zmienia się tylko z resize (także obrót).
-var _calcVW = window.innerWidth;
-window.addEventListener('resize', function () { _calcVW = window.innerWidth; }, { passive: true });
+var _calcVW = window.innerWidth, _calcVH = window.innerHeight;
+window.addEventListener('resize', function () { _calcVW = window.innerWidth; _calcVH = window.innerHeight; }, { passive: true });
 window.calcViewportWidth = function calcViewportWidth() { return _calcVW; };
+window.calcViewportHeight = function calcViewportHeight() { return _calcVH; };
 
 window.getCalcLayoutTuneSection = function getCalcLayoutTuneSection() {
     var r = window.CALC_LAYOUT_TUNE;

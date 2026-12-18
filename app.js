@@ -5073,7 +5073,10 @@
             return (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) < 640; // [EN] bez wymuszania układu (calc-layout-tune.js)
         }
         function _isCalcLandscapeLayout() {
-            return window.innerWidth >= 560 && window.innerHeight <= 460;
+            // [EN] z pamięci (calc-layout-tune.js): fitCalcLayout leci przy każdym zawinięciu wyniku, a odczyt innerWidth/Height wymusza układ
+            var w = window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth;
+            var h = window.calcViewportHeight ? window.calcViewportHeight() : window.innerHeight;
+            return w >= 560 && h <= 460;
         }
         function _usesCalcFlexSplit() {
             return document.body.classList.contains('calc-panel-active')
@@ -6413,7 +6416,8 @@
                 if (tail) latex = tail.latex;
             }
             var gClose = tail ? tail.ghostClose.join() : '';
-            _fxIsTail = !!tail;
+            // [EN] w trybie drzewa rysuje drzewo (tail = null), ale urwany zapis 2*(5+) nadal nie jest błędem — flaga wycisza „Nie rozumiem”
+            _fxIsTail = !!tail || !!(ftUse && raw && TEX && TEX.tailToLatex(raw, slotIdx));
             _fxIsTree = ftUse;
             if (latex === _fxLatex) { // [EN] „)” albo ruch kursora w drzewie — ten sam rysunek, ale kursor i podpowiedź muszą się przeliczyć
                 if (latex) { _fxRaw = raw; if (gClose !== _fxGhostClose) { _fxGhostClose = gClose; _fxMarkGhostClose(); } _syncCalcDrawn(); _placeInlineHint(); }

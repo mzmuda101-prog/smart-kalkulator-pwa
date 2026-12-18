@@ -421,6 +421,12 @@ test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x
   await expect(disp).toHaveClass(/is-drawn/);
   await expect(page.locator('#calcFormula [data-id]').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
+  // pod obciążeniem FormulaFlow jeszcze dojeżdża po wpisaniu wzoru: pomiar w ruchu daje start dragu w złym miejscu (widać było tylko strefy za √x)
+  await expect.poll(async () => {
+    const a = JSON.stringify(await page.locator('#calcFormula [data-scope="rad"]').boundingBox());
+    await page.waitForTimeout(120);
+    return a === JSON.stringify(await page.locator('#calcFormula [data-scope="rad"]').boundingBox());
+  }).toBe(true);
 
   // 1) Między √x a ln(x) jest widoczna przerwa (thinspace) i kursor nie wchodzi na glif "l" w ln
   const gapAndCaret = await page.evaluate(() => {
@@ -449,7 +455,8 @@ test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x
   });
   expect(gapAndCaret.gap).toBeGreaterThan(1.2);
   expect(gapAndCaret.caretRight).not.toBeNull();
-  expect(gapAndCaret.caretRight).toBeLessThanOrEqual(gapAndCaret.lnLeft + 0.5);
+  // +1 px: kreska kursora ma ułamkową szerokość i na Linuksie (CI) wypada ~0,5 px dalej niż na Macu; glif „l” ma kilka px, więc wejście w niego nadal by wyłapało
+  expect(gapAndCaret.caretRight).toBeLessThanOrEqual(gapAndCaret.lnLeft + 1);
 
   // 2) Kursor wewnątrz √x (przed x) nie przebija górnej belki .ML__sqrt-line
   const sqrtCaret = await page.evaluate(() => {
@@ -507,6 +514,8 @@ test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x
   for (let i = 0; i <= steps; i++) {
     const x = startX + ((endX - startX) * i) / steps;
     await page.mouse.move(x, startY);
+    // pozycja kursora w drag jest przeliczana w kolejnej klatce; bez czekania pod obciążeniem odczyt wyprzedza przeliczenie i próbki przeskakują strefę √|x
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const st = await page.evaluate(() => {
       const expr = document.getElementById('calcExpr');
       const scope = document.querySelector('#calcFormula [data-scope].is-active-scope');

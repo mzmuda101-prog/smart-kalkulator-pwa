@@ -172,14 +172,16 @@ test('A1: zwykły tekst od lewej, czcionką proporcjonalną, wynik po prawej', a
   await expect(page.locator('#calcResult')).toHaveText(/1\s?040/);
 });
 
-test('A1: kursor w środku wzoru → tekst, na końcu → rysunek', async ({ page }) => {
+// Od v1.09.65 (drzewo Wzorów, app.js: „w drzewie każdy slot jest edytowalny w rysunku”) kursor w środku wzoru zostaje w rysunku;
+// tekst w środku wzoru jest tylko w opcji „tekst przy poprawianiu” (testy niżej).
+test('A1: kursor w środku wzoru i na końcu zostaje w rysunku', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, 'lim n→∞ (2n+1)/(6n+5)');
   await expect(formula(page)).toBeVisible();
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(3, 3); el.dispatchEvent(new Event('select')); });
   await page.waitForTimeout(150);
-  expect(await isDrawn(page)).toBe(false);
+  expect(await isDrawn(page)).toBe(true);
   await focusEnd(page);
   expect(await isDrawn(page)).toBe(true);
 });
@@ -392,8 +394,19 @@ const caretBox = (page) => page.evaluate(() => {
   if (!c || c.hidden || !c.getClientRects().length) return null;
   const b = c.getBoundingClientRect(); return { x: b.left + b.width / 2, top: b.top, h: b.height };
 });
+// r: zakres „a-b” (data-at, wzory poza drzewem Wzorów) albo nazwa miejsca w drzewie MATM0_FTREE:
+// 'num' / 'den' (data-scope licznika i mianownika), 'ink' (cały rysunek), 'blk:N' (N-ty klocek najwyższego poziomu), 'deg'/'rad' itd. (data-scope), 'slot:N' (N-te pole wizualnie, od 0, także puste □).
+// Od v1.09.65 wzory z ułamkiem i □ rysuje drzewo slotów (data-id/data-slot), bez data-at.
 const atBox = (page, r) => page.evaluate((r) => {
-  const el = document.querySelector('#calcFormula [data-at="' + r + '"]');
+  let el;
+  if (/^\d+-\d+$/.test(r)) el = document.querySelector('#calcFormula [data-at="' + r + '"]');
+  else if (r.startsWith('blk:')) el = document.querySelectorAll('#calcFormula .ML__base > [data-id]')[+r.slice(4)]; // N-ty klocek najwyższego poziomu
+  else if (r === 'ink') el = document.querySelector('#calcFormula .calc-formula-ink');
+  else if (r.startsWith('slot:')) { // kolejność wizualna: od góry, potem od lewej (w DOM mianownik bywa przed licznikiem)
+    el = [...document.querySelectorAll('#calcFormula [data-slot]')].map((e) => [e, e.getBoundingClientRect()])
+      .sort((a, b) => a[1].top - b[1].top || a[1].left - b[1].left).map((x) => x[0])[+r.slice(5)];
+  }
+  else el = document.querySelector('#calcFormula [data-scope="' + r + '"]');
   if (!el) return null;
   let a = el.getBoundingClientRect(), L = a.left, R = a.right, T = a.top, B = a.bottom;
   el.querySelectorAll('*').forEach(x => { const q = x.getBoundingClientRect(); if (q.width && q.height) { L = Math.min(L, q.left); R = Math.max(R, q.right); T = Math.min(T, q.top); B = Math.max(B, q.bottom); } });
@@ -407,7 +420,7 @@ test('kursor przed „)” stoi w mianowniku, za „)” — za całym ułamkiem
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 10);
   expect(await isDrawn(page)).toBe(true);
-  const inDen = await caretBox(page), den = await atBox(page, '7-10'), all = await atBox(page, '0-11');
+  const inDen = await caretBox(page), den = await atBox(page, 'den'), all = await atBox(page, 'ink');
   expect(inDen).not.toBeNull();
   expect(Math.abs(inDen.x - den.r)).toBeLessThanOrEqual(4);
   expect(inDen.top).toBeGreaterThanOrEqual(den.t - 3); // w dolnej części — przy mianowniku
@@ -425,7 +438,7 @@ test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async 
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 3);
   expect(await isDrawn(page)).toBe(true);
-  const c = await caretBox(page), n = await atBox(page, '1-4');
+  const c = await caretBox(page), n = await atBox(page, 'num');
   expect(c.x).toBeGreaterThan(n.l + 3);
   expect(c.x).toBeLessThan(n.r - 3);
   await type(page, '(□)/(7)');
@@ -435,13 +448,13 @@ test('kursor w środku liczby stoi między cyframi; w □ nie ma kreski', async 
   await expect(page.locator('#calcFormula .calc-slot--active')).toHaveCount(1);
 });
 
-test('kursor w nagłówku granicy (poza rysowanym ciałem) → tekst; zaznaczenie kilku znaków → tekst', async ({ page }) => {
+test('kursor w nagłówku granicy zostaje w rysunku (drzewo Wzorów); zaznaczenie kilku znaków → tekst', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, 'lim n→∞ (2n+1)/(6n+5)');
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 2);
-  expect(await isDrawn(page)).toBe(false);
+  expect(await isDrawn(page)).toBe(true);
   await caretAt(page, 12);
   expect(await isDrawn(page)).toBe(true);
   await caretAt(page, 9, 14);
@@ -458,7 +471,7 @@ test('opcja „tekst przy poprawianiu”: kursor w środku = tekst, przed domkni
   expect(await isDrawn(page)).toBe(false);
   await caretAt(page, 8); // przed samym „)” przy pisaniu — nadal rysunek, kreska w mianowniku
   expect(await isDrawn(page)).toBe(true);
-  const c = await caretBox(page), d = await atBox(page, '7-8');
+  const c = await caretBox(page), d = await atBox(page, 'den');
   expect(Math.abs(c.x - d.r)).toBeLessThanOrEqual(4);
 });
 
@@ -476,19 +489,19 @@ test('stuknięcie w rysunek: kursor przy cyfrze, w liczbie, za wzorem i na □',
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
   await expect(formula(page)).toBeVisible();
-  await tapDrawing(page, 0.92, 0.5, '7-10'); // prawy brzeg mianownika
+  await tapDrawing(page, 0.92, 0.5, 'den'); // prawy brzeg mianownika
   expect(await selOf(page)).toEqual([10, 10, true]);
   expect(await isDrawn(page)).toBe(true);
-  await tapDrawing(page, 0.08, 0.5, '1-4'); // lewy brzeg licznika
+  await tapDrawing(page, 0.08, 0.5, 'num'); // lewy brzeg licznika
   expect(await selOf(page)).toEqual([1, 1, true]);
-  await tapDrawing(page, 0.36, 0.5, '1-4'); // między 5 a 2
+  await tapDrawing(page, 0.36, 0.5, 'num'); // między 5 a 2
   expect(await selOf(page)).toEqual([2, 2, true]);
-  const ink = await atBox(page, '0-11');
+  const ink = await atBox(page, 'ink');
   await page.mouse.click(ink.r + 40, (ink.t + ink.b) / 2); // za wzorem
   await page.waitForTimeout(200);
   expect(await selOf(page)).toEqual([11, 11, true]);
   await type(page, '(□)/(□)');
-  await tapDrawing(page, 0.5, 0.5, '5-6');
+  await tapDrawing(page, 0.5, 0.5, 'slot:1');
   expect(await selOf(page)).toEqual([5, 6, true]);
 });
 
@@ -498,7 +511,7 @@ test('stuknięcie w rysunek nie zmienia klawiatury (Wzory: inputmode none)', asy
   await page.locator('.calc-keys-toggle:visible').first().click();
   await type(page, '(526)/(654)');
   await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setAttribute('inputmode', 'none'); });
-  await tapDrawing(page, 0.92, 0.5, '7-10');
+  await tapDrawing(page, 0.92, 0.5, 'den');
   expect(await selOf(page)).toEqual([10, 10, true]);
   await expect(page.locator('#calcExpr')).toHaveAttribute('inputmode', 'none');
 });
@@ -510,7 +523,7 @@ test('opcja „tekst przy poprawianiu”: stuknięcie gdziekolwiek we wzór prze
   await type(page, '(526)/(654)');
   await expect(formula(page)).toBeVisible();
   // stuknięcie w prawy brzeg mianownika (przed „)”) — od razu tekst i kursor dokładnie w miejscu stuknięcia
-  await tapDrawing(page, 0.92, 0.5, '7-10');
+  await tapDrawing(page, 0.92, 0.5, 'den');
   expect(await selOf(page)).toEqual([10, 10, true]);
   expect(await isDrawn(page)).toBe(false);
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('calcExpr')).pointerEvents)).not.toBe('none');
@@ -519,14 +532,14 @@ test('opcja „tekst przy poprawianiu”: stuknięcie gdziekolwiek we wzór prze
   await page.waitForTimeout(150);
   expect(await isDrawn(page)).toBe(true);
   // stuknięcie w środek licznika → od razu tekst między 5 a 2
-  await tapDrawing(page, 0.36, 0.5, '1-4');
+  await tapDrawing(page, 0.36, 0.5, 'num');
   expect(await selOf(page)).toEqual([2, 2, true]);
   expect(await isDrawn(page)).toBe(false);
   // stuknięcie w okienko □ zostaje przy rysunku
   await type(page, '(□)/(□)');
   await page.evaluate(() => document.getElementById('calcExpr').blur());
   await page.waitForTimeout(150);
-  await tapDrawing(page, 0.5, 0.5, '5-6');
+  await tapDrawing(page, 0.5, 0.5, 'slot:1');
   expect(await selOf(page)).toEqual([5, 6, true]);
   expect(await isDrawn(page)).toBe(true);
 });
@@ -600,25 +613,34 @@ test('strzałka ← zawsze przesuwa kreskę w widoczne nowe miejsce', async ({ p
   expect((await selOf(page))[0]).toBe(0);
 });
 
-test('granica jednym klockiem: stuknięcie przed/za, strzałka przeskakuje, ⌫ za nią kasuje samo lim', async ({ page }) => {
+// Od v1.09.65 lim to klocek z polami (zmienna, cel, ciało — drzewo MATM0_FTREE), a nie jeden niepodzielny klocek: stuknięcie w „lim”
+// stawia kursor w polu zmiennej/celu, strzałki chodzą po polach i (audyt #90) nigdy nie wychodzą przed „lim” (inaczej wpisana litera dawałaby „nlim”).
+test('granica jako klocek z polami: stuknięcie w „lim” trafia w pole, strzałki chodzą po polach i nie wychodzą przed „lim”', async ({ page }) => {
   await openWzory(page);
-  const q = 'lim n→∞ (2n+1)/(6n+5)';
-  await type(page, q);
+  await type(page, 'lim n→∞ (2n+1)/(6n+5)');
   await expect(formula(page)).toBeVisible();
-  await tapDrawing(page, 0.2, 0.5, '0-8');
-  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
+  await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
+  const activeScope = () => page.evaluate(() => document.querySelector('#calcFormula [data-scope].is-active-scope')?.getAttribute('data-scope') ?? null);
+  const lim = await page.evaluate(() => { const r = [...document.querySelectorAll('#calcFormula .ML__cmr')].find((e) => e.textContent === 'lim').getBoundingClientRect(); return { l: r.left, r: r.right, y: (r.top + r.bottom) / 2 }; });
+  await page.mouse.click(lim.l + (lim.r - lim.l) * 0.2, lim.y); // lewy skraj napisu „lim” → pole zmiennej
+  await page.waitForTimeout(200);
+  expect(await activeScope()).toBe('var');
   expect(await isDrawn(page)).toBe(true);
+  await page.mouse.click(lim.l + (lim.r - lim.l) * 0.85, lim.y); // prawy skraj → pole celu
+  await page.waitForTimeout(200);
+  expect(await activeScope()).toBe('target');
+  await caretAt(page, 0);
   await util(page, 'right').click();
-  expect((await selOf(page)).slice(0, 2)).toEqual([8, 8]);
-  await util(page, 'left').click();
-  expect((await selOf(page)).slice(0, 2)).toEqual([0, 0]);
-  await tapDrawing(page, 0.85, 0.5, '0-8');
-  expect((await selOf(page)).slice(0, 2)).toEqual([8, 8]);
-  await util(page, 'bksp').click();
-  await expect(page.locator('#calcExpr')).toHaveValue('(2n+1)/(6n+5)');
+  expect((await selOf(page)).slice(0, 2)).toEqual([4, 4]); // przed „lim ” wchodzi w zmienną, nie przeskakuje całej granicy
+  expect(await activeScope()).toBe('var');
+  for (let i = 0; i < 8; i++) { // ← w kółko: kursor nie wychodzi przed pole zmiennej
+    await util(page, 'left').click();
+    expect((await selOf(page))[0]).toBeGreaterThanOrEqual(4);
+  }
+  expect(await isDrawn(page)).toBe(true);
 });
 
-test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, klocek lim przeskakiwany', async ({ page }) => {
+test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, lim nie wypuszcza kursora przed siebie', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_TEX);
   await type(page, '(526)/(654)');
@@ -633,10 +655,15 @@ test('strzałki z klawiatury w rysunku: bez martwych naciśnięć, klocek lim pr
     prev = c;
   }
   expect((await selOf(page))[0]).toBe(0);
+  // lim ma pola (v1.09.65): ← z początku ciała wchodzi w pole celu (poz. 7), a w żadnym kroku nie wychodzi przed „lim” (audyt #90)
   await type(page, 'lim n→∞ (2n+1)/(6n+5)');
   await caretAt(page, 8);
   await page.keyboard.press('ArrowLeft');
-  expect((await selOf(page))[0]).toBe(0);
+  expect((await selOf(page))[0]).toBe(7);
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press('ArrowLeft');
+    expect((await selOf(page))[0]).toBeGreaterThanOrEqual(4);
+  }
 });
 
 test('⌫ z klawiatury systemowej na ostatnim znaku w mianowniku przywraca □ (nagranie 18:21)', async ({ page }) => {
@@ -656,7 +683,7 @@ test('przytrzymanie na rysunku otwiera lupkę i przesuwa kreskę 1:1 (licznik �
   await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
   await type(page, '(526)/(654)');
   await expect(formula(page)).toBeVisible();
-  const num = await atBox(page, '1-4'), den = await atBox(page, '7-10');
+  const num = await atBox(page, 'num'), den = await atBox(page, 'den');
   // krótkie stuknięcie NIE otwiera lupki
   await page.mouse.click(num.l + (num.r - num.l) * 0.36, (num.t + num.b) / 2);
   await page.waitForTimeout(100);
@@ -697,7 +724,7 @@ test('przeciąganie z lupką na okienko □ zaznacza je i chowa kreskę w lupce'
   await page.waitForFunction(() => { const sp = document.getElementById('appSplash'); return !sp || !sp.isConnected || getComputedStyle(sp).display === 'none' || getComputedStyle(sp).pointerEvents === 'none' && !sp.classList.contains('is-hiding'); });
   await type(page, '(□)/(□)');
   await expect(formula(page)).toBeVisible();
-  const s1 = await atBox(page, '1-2'), s2 = await atBox(page, '5-6');
+  const s1 = await atBox(page, 'slot:0'), s2 = await atBox(page, 'slot:1');
   await page.mouse.move((s1.l + s1.r) / 2, (s1.t + s1.b) / 2);
   await page.mouse.down();
   await page.waitForTimeout(340);
@@ -822,7 +849,7 @@ test('wyjście palcem z pierwiastków √, ∛ i ⁿ√ oraz ułamka w środku w
   // 1) pierwiastek n-tego stopnia ∛(x+1) + 2 — palec łapie stopień 3, środek x+1 i wyjście za cały pierwiastek (13)
   await type(page, '(x+1)^(1/(3))+2');
   await expect(formula(page)).toBeVisible();
-  const deg = await atBox(page, '10-11'), wholeRoot = await atBox(page, '0-13');
+  const deg = await atBox(page, 'deg'), wholeRoot = await atBox(page, 'blk:0');
   await page.mouse.click((deg.l + deg.r) / 2, (deg.t + deg.b) / 2);
   await page.waitForTimeout(150);
   expect([10, 11]).toContain((await selOf(page))[0]);
@@ -833,14 +860,14 @@ test('wyjście palcem z pierwiastków √, ∛ i ⁿ√ oraz ułamka w środku w
   // 2) pierwiastek kwadratowy sqrt(x+1) + 2 — wyjście na indeks 9 (przed „+2”)
   await type(page, 'sqrt(x+1)+2');
   await expect(formula(page)).toBeVisible();
-  const sq = await atBox(page, '0-9');
+  const sq = await atBox(page, 'blk:0');
   await page.mouse.click(sq.r + 4, (sq.t + sq.b) / 2);
   await page.waitForTimeout(150);
   expect((await selOf(page))[0]).toBe(9);
   // 3) ułamek (1)/(2) + 3 — wyjście na indeks 7 (przed „+3”)
   await type(page, '(1)/(2)+3');
   await expect(formula(page)).toBeVisible();
-  const fr = await atBox(page, '0-7');
+  const fr = await atBox(page, 'blk:0');
   await page.mouse.click(fr.r + 4, (fr.t + fr.b) / 2);
   await page.waitForTimeout(150);
   expect((await selOf(page))[0]).toBe(7);
@@ -1040,7 +1067,7 @@ test('Wzory: klawisz ułamka z kursorem w pierwiastku zostaje w środku, nawiasy
   await type(page, 'sqrt(123456)');
   await caretAt(page, 11); // [EN] za „6”, przed „)” pierwiastka (było sqrt(123456)/(□)) — nadmiarowy nawias)
   await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^□\/□$/ }) }).first().click();
-  await expect(page.locator('#calcExpr')).toHaveValue('sqrt(123456/(□))');
+  await expect(page.locator('#calcExpr')).toHaveValue('sqrt((123456)/(□))'); // drzewo Wzorów zapisuje ułamek zawsze z nawiasami (test/formula-tree.js: 1/sqrt(x) → (1)/(sqrt(x))); ważne, że zostaje w √ i nawiasy się domykają
 });
 
 // [EN] Regresja (nagranie iPhone 2026-12-09 21:55): 2 × (□) 5 + 5 — nawiasy muszą być widoczne od razu, a 2*(5+) nie może pokazywać „Nie rozumiem”
@@ -1085,14 +1112,18 @@ test('Wzory: 2 × (□) 5 + 5 pokazuje nawiasy na każdym kroku i nie pokazuje �
 });
 
 // [EN] Regresja (nagranie iPhone 2026-12-10 19:05): kasowanie zwykłego „)”, wyrównanie tekst ↔ rysunek, chipy przy dole ekranika
-test('Wzory: ⌫ kasuje zwykły nawias „)” w (65×6), tekst i rysunek stoją na tej samej linii, chipy trzymają się dołu', async ({ page }) => {
+test('Wzory: ⌫ za nawiasem „)” w (65×6) wchodzi do środka, potem kasuje znak; tekst i rysunek stoją na tej samej linii, chipy trzymają się dołu', async ({ page }) => {
   await openWzory(page);
   await type(page, '(65×6)');
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 6);
+  // Drzewo Wzorów (js/formula-tree.js, backspace — „reguła Photomatha”): ⌫ za domkniętym klockiem najpierw wchodzi do jego środka,
+  // dopiero kolejny kasuje znak. Zwykły nawias jest klockiem, więc „)” nie znika sam (zob. test/formula-tree.js).
   await util(page, 'bksp').click();
-  await expect(page.locator('#calcExpr')).toHaveValue('(65×6');
-  await expect(page.locator('#calcFormula .calc-ghost-close')).toHaveCount(1);
+  await expect(page.locator('#calcExpr')).toHaveValue('(65×6)');
+  expect((await selOf(page)).slice(0, 2)).toEqual([5, 5]);
+  await util(page, 'bksp').click();
+  await expect(page.locator('#calcExpr')).toHaveValue('(65×)');
 
   // Wyrównanie linii rysunku z linią normalnego tekstu i placeholdera
   const inkY = await page.evaluate(() => {
@@ -1180,31 +1211,31 @@ test('zadanie 2(c) z nagrania: wyjście z √ w liczniku (przy □ w mianowniku)
   await k('n').click();
   // Kursor wewnątrz √n w liczniku, w mianowniku jeszcze wisi □
   expect(await activeScope()).toBe('rad');
-  // 1. → wychodzi TYLKO z √n (zostaje w liczniku — podświetlenie zmienia się z rad na numer!)
+  // 1. → wychodzi TYLKO z √n (zostaje w liczniku — podświetlenie zmienia się z rad na num!)
   await util(page, 'right').click();
-  expect(await activeScope()).toBe('numer');
+  expect(await activeScope()).toBe('num');
   await k('+').click(); await k('3').click(); await k('n').click(); await k('+').click(); await k('5').click();
   // 2. → z końca licznika wpada w □ mianownika
   await util(page, 'right').click();
   await k('√□').click();
   await k('4').click(); await k('n').click(); await k('□^□').click(); await k('3').click();
   // Wyjście z wykładnika 3 → nadal pod pierwiastkiem!
-  expect(await activeScope()).toBe('sup');
+  expect(await activeScope()).toBe('exp');
   await util(page, 'right').click();
   expect(await activeScope()).toBe('rad');
   await k('+').click(); await k('5').click();
   // Kluczowy moment z nagrania: → wychodzi z √(4n³+5), ale ZOSTAJE w mianowniku!
   await util(page, 'right').click();
-  expect(await activeScope()).toBe('denom');
+  expect(await activeScope()).toBe('den');
   await k('+').click(); await k('3').click(); await k('n').click(); await k('√□').click(); await k('n').click();
   await util(page, 'right').click();
-  expect(await activeScope()).toBe('denom');
+  expect(await activeScope()).toBe('den');
   await k('+').click(); await k('n').click(); await k('+').click(); await k('7').click();
-  // → za cały ułamek — brak aktywnego kontenera
+  // → za cały ułamek; lim to od v1.09.65 klocek z polami (zmienna, cel, ciało), więc kursor za ułamkiem zostaje w ciele granicy
   await util(page, 'right').click();
-  expect(await activeScope()).toBeNull();
+  expect(await activeScope()).toBe('body');
 
-  await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ (2n sqrt(n)+3n+5)/(sqrt(4n^(3)+5)+3n sqrt(n)+n+7)');
+  await expect(page.locator('#calcExpr')).toHaveValue('lim n→∞ (2nsqrt(n)+3n+5)/(sqrt(4n^(3)+5)+3nsqrt(n)+n+7)'); // drzewo nie wstawia spacji przed sqrt; parser rozdziela „nsqrt”, o czym świadczy wynik 2/5 niżej
   await expect(page.locator('#calcResult')).toHaveText('2/5');
   // Brak fałszywego komunikatu „Nie rozumiem jednostki nsqrt”
   const hint = await page.locator('#calcLiveHint').textContent();
@@ -1328,7 +1359,9 @@ test('nagrania 2026-12-13 03:29 i 03:33: kursor na poz. 0 przed ułamkiem jest w
   await expect(formula(page)).toBeVisible();
   await caretAt(page, 0);
   await page.keyboard.type('6');
-  await expect(page.locator('#calcExpr')).toHaveValue('6((1)/(2))');
+  // drzewo Wzorów zapisuje 6 · ułamek bez dodatkowych nawiasów; liczy się, że ułamek został cały i 6 · 1/2 = 3
+  await expect(page.locator('#calcExpr')).toHaveValue('6(1)/(2)');
+  await expect(page.locator('#calcResult')).toHaveText('3');
   await page.keyboard.type('+');
   await expect(page.locator('#calcExpr')).toHaveValue('6+(1)/(2)');
 });

@@ -12,6 +12,7 @@ test.use({ ...devices['iPhone 13'], browserName: 'webkit', serviceWorkers: 'bloc
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'mobile', 'jeden przebieg WebKit wystarczy'));
 
 test('WebKit: akordeon <details> płynnie rośnie i zwija się mimo braku interpolate-size', async ({ page }) => {
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#panel-calculator.active');
   // Przejdź do Komendy, gdzie żyje <details class="command-panel">
@@ -22,22 +23,26 @@ test('WebKit: akordeon <details> płynnie rośnie i zwija się mimo braku interp
   // Upewnij się, że startujemy ze stanu zamkniętego
   await det.evaluate((el) => { el.open = false; });
   const hClosed = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  await det.locator('summary').click();
-  await page.waitForTimeout(60);
-  const hMidOpen = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  await page.waitForTimeout(260);
-  const hOpen = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  // Wysokość próbkowana co klatkę (nie po stałych 60 ms): pod obciążeniem timery spóźniają się i stały odstęp łapał już koniec animacji.
+  const frames = (toggle) => det.evaluate((el, doToggle) => new Promise((resolve) => {
+    const hs = [];
+    const h = () => Math.round(el.getBoundingClientRect().height);
+    if (doToggle) el.querySelector('summary').click();
+    const t0 = performance.now();
+    const tick = () => {
+      hs.push(h());
+      if (performance.now() - t0 < 700) requestAnimationFrame(tick); else resolve(hs);
+    };
+    requestAnimationFrame(tick);
+  }), toggle);
+  const opening = await frames(true);
+  const hOpen = opening[opening.length - 1];
   expect(hOpen).toBeGreaterThan(hClosed + 30);
-  expect(hMidOpen).toBeGreaterThan(hClosed + 5);
-  expect(hMidOpen).toBeLessThan(hOpen - 5);
+  expect(opening.some((x) => x > hClosed + 5 && x < hOpen - 5), 'otwieranie: brak klatek pośrednich ' + opening.join(',')).toBe(true);
 
-  await det.locator('summary').click();
-  await page.waitForTimeout(60);
-  const hMidClose = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  await page.waitForTimeout(260);
-  const hClosed2 = await det.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-  expect(hMidClose).toBeLessThan(hOpen - 5);
-  expect(hMidClose).toBeGreaterThan(hClosed2 + 5);
+  const closing = await frames(true);
+  const hClosed2 = closing[closing.length - 1];
+  expect(closing.some((x) => x < hOpen - 5 && x > hClosed2 + 5), 'zamykanie: brak klatek pośrednich ' + closing.join(',')).toBe(true);
   expect(await det.evaluate((el) => el.open)).toBe(false);
 });
 
@@ -88,6 +93,7 @@ test('WebKit: panele, isolation:isolate, reduced-motion toast i brak odlotu curs
 });
 
 test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudowy DOM i 0 reflow w locie', async ({ page }) => {
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!document.querySelector('.calc-keys-toggle'));
   await page.locator('.calc-keys-toggle:visible').first().tap();
@@ -107,23 +113,29 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
   });
 
   const clipStart = await page.evaluate(() => getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath);
-  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').tap();
-  await page.waitForTimeout(65);
-  const mid = await page.evaluate(() => {
-    const pages = Array.from(document.querySelectorAll('.calc-kb-page'));
-    return {
-      clipPath: getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath,
-      leaving: pages.filter((p) => p.classList.contains('is-leaving')).length,
-      active: pages.filter((p) => p.classList.contains('calc-kb-keys')).length,
-      added: window.__wzAdded,
-      removed: window.__wzRemoved,
-      cardMut: window.__wzCardMut,
+  // Migawki co klatkę od PRZED stuknięciem (nie jedna próbka po stałym czasie): na wolnym runnerze animacja 260 ms kończy się,
+  // zanim test zdąży odczytać stan, i „środek” wychodził równy końcowi.
+  await page.evaluate(() => {
+    window.__wzFrames = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const pages = Array.from(document.querySelectorAll('.calc-kb-page'));
+      window.__wzFrames.push({
+        clipPath: getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath,
+        leaving: pages.filter((p) => p.classList.contains('is-leaving')).length,
+        active: pages.filter((p) => p.classList.contains('calc-kb-keys')).length,
+        added: window.__wzAdded, removed: window.__wzRemoved, cardMut: window.__wzCardMut,
+      });
+      if (performance.now() - t0 < 900) requestAnimationFrame(tick);
     };
+    requestAnimationFrame(tick);
   });
-  await page.waitForTimeout(260);
+  await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').tap();
+  await page.waitForTimeout(950);
   const clipEnd = await page.evaluate(() => getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath);
-  expect(mid.clipPath).not.toBe(clipStart);
-  expect(mid.clipPath).not.toBe(clipEnd);
+  const frames = await page.evaluate(() => window.__wzFrames);
+  const mid = frames.find((f) => f.clipPath !== clipStart && f.clipPath !== clipEnd);
+  expect(mid, 'brak klatki pośredniej clip-path: ' + JSON.stringify([...new Set(frames.map((f) => f.clipPath))])).toBeTruthy();
   expect(mid.leaving).toBe(1);
   expect(mid.active).toBe(1);
   expect(mid.added).toBe(0);
@@ -160,6 +172,7 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
 });
 
 test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-ch), a kreski i ograniczniki (√, (), |…|, {) płynnie się rozciągają', async ({ page }) => {
+  test.skip(process.platform === 'linux', 'WebKit na Linuksie (build Playwrighta) to nie Safari: ten test sprawdza zachowanie Safari (macOS/iOS), więc leci na macOS (job `webkit` w CI), a nie na ubuntu');
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_TEX && !!document.querySelector('.calc-keys-toggle'));
   await page.locator('.calc-keys-toggle:visible').first().click();
@@ -176,7 +189,26 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
 
   // Szybka seria cyfr: brak migania podświetlenia, stały kursor, miękkie wejście nowej cyfry (.ff-ch) i czas 240–340 ms na kresce √
   for (const d of ['4', '4', '6', '4', '6']) {
+    // animacje .ff-ch i kreski √ trwają ułamek sekundy: stan łapiemy w chwili wstawienia węzła (MutationObserver), a nie po stuknięciu,
+    // bo na wolnym runnerze odczyt po tap() przychodzi, gdy animacja już się skończyła
+    await page.evaluate(() => {
+      window.__ffRec = [];
+      if (window.__ffObs) window.__ffObs.disconnect();
+      window.__ffObs = new MutationObserver(() => {
+        const ffCh = document.querySelector('#calcFormula .ff-ch');
+        const line = document.querySelector('#calcFormula .ML__sqrt-line');
+        const la = line ? line.getAnimations() : [];
+        window.__ffRec.push({
+          ffChAnim: !!(ffCh && ffCh.getAnimations().length > 0),
+          dur: la.length && la[0].effect ? Number(la[0].effect.getTiming().duration) : 0,
+        });
+      });
+      window.__ffObs.observe(document.getElementById('calcFormula'), { childList: true, subtree: true, attributes: true });
+    });
     await btn(d).tap();
+    const rec = await page.evaluate(() => window.__ffRec);
+    expect(rec.some((r) => r.ffChAnim), 'cyfra ' + d + ': brak animacji .ff-ch ' + JSON.stringify(rec)).toBe(true);
+    expect(rec.some((r) => r.dur >= 240 && r.dur <= 340), 'cyfra ' + d + ': czas kreski √ poza 240–340 ms ' + JSON.stringify(rec)).toBe(true);
     const st = await page.evaluate(() => {
       const sc = document.querySelector('#calcFormula [data-scope="rad"].is-active-scope');
       const line = document.querySelector('#calcFormula .ML__sqrt-line');
@@ -200,9 +232,6 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
     expect(st.bgNonZero).toBe(true);
     expect(st.caretVisible).toBe(true);
     expect(st.caretTyping).toBe(true);
-    expect(st.ffChAnim).toBe(true);
-    expect(st.lineDuration).toBeGreaterThanOrEqual(240);
-    expect(st.lineDuration).toBeLessThanOrEqual(340);
   }
 
   // Po zakończeniu wejścia tymczasowy span .ff-ch sam znika (czysty DOM MathLive)
@@ -218,25 +247,30 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
   await btn('(□)').tap();
   await btn('2').tap();
   await page.waitForTimeout(260);
-  await btn('□/□').tap();
-  const parenAnim = await page.evaluate(() => {
-    const opens = [...document.querySelectorAll('#calcFormula .ML__open:not(.ML__nulldelimiter)')];
-    const closes = [...document.querySelectorAll('#calcFormula .ML__close:not(.ML__nulldelimiter)')];
-    return {
-      open: opens.some((e) => e.getAnimations().length > 0),
-      close: closes.some((e) => e.getAnimations().length > 0),
-    };
+  // rozciąganie trwa ułamek sekundy: flagi animacji łapiemy w chwili zmiany DOM (MutationObserver), nie po stuknięciu
+  const watch = () => page.evaluate(() => {
+    window.__stretch = { open: false, close: false, sign: false };
+    if (window.__stretchObs) window.__stretchObs.disconnect();
+    window.__stretchObs = new MutationObserver(() => {
+      const f = document.getElementById('calcFormula');
+      const anim = (sel) => [...f.querySelectorAll(sel)].some((e) => e.getAnimations().length > 0);
+      if (anim('.ML__open:not(.ML__nulldelimiter)')) window.__stretch.open = true;
+      if (anim('.ML__close:not(.ML__nulldelimiter)')) window.__stretch.close = true;
+      if (anim('.ML__sqrt-sign')) window.__stretch.sign = true;
+    });
+    window.__stretchObs.observe(document.getElementById('calcFormula'), { childList: true, subtree: true, attributes: true });
   });
+  await watch();
+  await btn('□/□').tap();
+  const parenAnim = await page.evaluate(() => ({ open: window.__stretch.open, close: window.__stretch.close }));
   expect(parenAnim).toEqual({ open: true, close: true });
 
   await util('ac').tap();
   await btn('√□').tap();
   await btn('2').tap();
   await page.waitForTimeout(260);
+  await watch();
   await btn('□/□').tap();
-  const sqrtSignAnim = await page.evaluate(() => {
-    const s = document.querySelector('#calcFormula .ML__sqrt-sign');
-    return !!(s && s.getAnimations().length > 0);
-  });
+  const sqrtSignAnim = await page.evaluate(() => window.__stretch.sign);
   expect(sqrtSignAnim).toBe(true);
 });

@@ -20,7 +20,8 @@ module.exports = defineConfig({
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 1 : 0,
-    workers: Number(process.env.CALC_E2E_WORKERS) || 4,
+    // CI (ubuntu-latest) ma 2 rdzenie: 4 workery przeładowują je i testy z zegarem (OCR, animacje, przeciąganie) padają na czasie, nie na błędzie
+    workers: Number(process.env.CALC_E2E_WORKERS) || (process.env.CI ? 2 : 4),
     // Gdy apka w ogóle nie startuje, każdy test czekał 90 s → przebieg 25–30 min.
     // Po 10 porażkach przerywamy: diagnoza jest w pierwszych, reszta to ten sam błąd.
     maxFailures: process.env.CI ? 0 : 10,

@@ -61,8 +61,10 @@ test('lim n→∞ (1 − π/n)^n (stary krok przez adapter): kroki narysowane, w
   const eStep = stepItem(page, 'Kolorowa potęga dąży do e');
   const eHow = eStep.locator(':scope > .steps-links > .steps-how');
   await expect(eHow).toHaveAttribute('aria-expanded', 'false');
-  const lim = await eStep.locator(':scope > .steps-math .steps-ink .steps-chunk').first().boundingBox();
-  await page.mouse.click(lim.x + 6, lim.y + lim.height / 2); // „lim” na początku wzoru
+  const limLoc = eStep.locator(':scope > .steps-math .steps-ink .steps-chunk').first();
+  // click() sam przewija krok na widok i czeka, aż nic go nie zasłania (arkusz kroków przewija się, dymek bywa nad wzorem);
+  // klik we współrzędne z boundingBox mierzonego wcześniej trafiał pod obciążeniem w dymek albo pasek sposobów
+  await limLoc.click({ position: { x: 6, y: 8 } }); // „lim” na początku wzoru
   await expect(pop).toHaveCount(0);
   await expect(eHow).toHaveAttribute('aria-expanded', 'false');
   await eHow.click();
