@@ -391,7 +391,10 @@
     }
 
     function run(task) {
-        if (task.mode === 'finite') return STEPS.run('Σ(' + task.v + '=' + task.from + '..' + task.to + ') (' + task.src + ')');
+        if (task.mode === 'finite') { // [EN] sum(n=a..b, …) jak Σ; czego Σ nie liczy (np. ponad 100 wyrazów), wraca do parsera jak przed C4c
+            var fin = STEPS.run('Σ(' + task.v + '=' + task.from + '..' + task.to + ') (' + task.src + ')');
+            return fin && fin.explain ? fin : null;
+        }
         if (task.mode === 'taylor') return taylor(task);
         return series(task);
     }
@@ -591,20 +594,23 @@
         var Lb = dN > dD ? Infinity : dN < dD ? 0 : toNum(lc);
         var q = Math.abs(sig.r), al = root.alpha;
         var L = (Lb === Infinity ? (al > 0 ? Infinity : 0) : Lb === 0 ? (al > 0 ? 0 : Infinity) : Math.pow(Lb, al)) * q;
-        var LbT = Lb === Infinity ? '∞' : Lb === 0 ? '0' : fmt(lc);
+        // [EN] granica skończona dodatnia: dokładnie |q| · lc^α, gdy q jest ułamkiem (49ⁿ · (n/(49n + 1))ⁿ → dokładnie 1, a nie 0,99999…)
+        var LR = Lb > 0 && Lb < Infinity && sig.rR ? mul(sig.rR.n < 0n ? neg(sig.rR) : sig.rR, powR(lc, al)) : null;
+        if (!LR && L > 0 && L < Infinity && Math.abs(L - 1) < 1e-9) fail(); // [EN] granica ≈ 1 bez dokładnego zapisu: nie zgaduję
+        var one = !!LR && eq(LR, ONE);
         var baseT = text(root.base), steps = [];
         var simp = (q !== 1 ? rText(sig) + ' · ' : '') + (al === 1 ? baseT : '(' + baseT + ')^' + al);
         var otherT = sig.pAst.length || Math.abs(sig.K) !== 1;
         steps.push({ label: 'Liczę pierwiastek n-tego stopnia z wyrazu', rule: 'kryterium-cauchyego',
             math: (alt ? '|aₙ|' : 'aₙ') + '^(1/' + v + ') = (' + A + ')^(1/' + v + ')' + (otherT ? '' : ' = ' + simp),
             why: 'Cały wyraz jest potęgą o wykładniku $n$, więc pierwiastek $n$-tego stopnia ją znosi.' });
-        var Lv = Lb === 1 && q === 1 ? 1 : L;
-        var LT = Lv === Infinity ? '∞' : Lv === 0 ? '0' : q === 1 ? (al === 1 ? LbT : fmt(powR(lc, al))) : numText(Lv);
+        var Lv = LR ? toNum(LR) : L;
+        var LT = Lv === Infinity ? '∞' : Lv === 0 ? '0' : LR ? fmt(LR) : numText(Lv);
         steps.push({ label: 'Liczę granicę pierwiastka', rule: 'kryterium-cauchyego',
             math: 'lim(' + v + '→∞) ' + simp + ' = ' + LT,
             why: otherT ? 'Czynniki bez wykładnika $n$ pod pierwiastkiem $n$-tego stopnia dążą do $1$.' : 'Licznik i mianownik mają ten sam stopień, więc granica to iloraz współczynników przy najwyższych potęgach.' });
         checkRoot(ast, v, n0, Lv);
-        if (Lv !== 1) {
+        if (!one) {
             var conv = Lv < 1;
             steps.push({ label: 'Porównuję granicę z 1', rule: 'kryterium-cauchyego',
                 math: LT + (conv ? ' < 1' : ' > 1') + ', więc szereg jest ' + (conv ? (alt ? 'zbieżny bezwzględnie' : 'zbieżny') : 'rozbieżny'), final: true,
@@ -617,10 +623,10 @@
         var p1 = div(f.n[dN - 1] || ZERO, pLead(f.n)), q1 = div(f.d[dD - 1] || ZERO, pLead(f.d)), c = mul(sub(p1, q1), R(al));
         var ec = Math.exp(toNum(c));
         var ecT = isZero(c) ? '1' : eq(c, ONE) ? 'e' : 'e^(' + fmt(c) + ')';
-        var sb2 = /** @type {Sig} */ (Object.assign({}, sig, { root: null, K: sig.K * ec, eT: isZero(c) ? '' : ecT }));
+        var sb2 = /** @type {Sig} */ (Object.assign({}, sig, { root: null, K: sig.K * ec, eT: isZero(c) ? '' : ecT, r: sig.r < 0 ? -1 : 1, rR: sig.r < 0 ? R(-1) : ONE }));
         var ld = lead(sb2);
         steps.push({ label: 'Liczę granicę potęgi', rule: 'e',
-            math: 'lim(' + v + '→∞) ' + (al === 1 ? '(' + baseT + ')^' + v : '(' + baseT + ')^(' + al + v + ')') + ' = ' + ecT,
+            math: 'lim(' + v + '→∞) ' + (q !== 1 ? rText(sig) + '^' + v + ' · ' : '') + (al === 1 ? '(' + baseT + ')^' + v : '(' + baseT + ')^(' + al + v + ')') + ' = ' + ecT,
             why: 'To granica typu $1^{\\infty}$, która prowadzi do liczby $e$ w odpowiedniej potędze.' });
         return powerLike(ast, sb2, n0, A, alt, ld, steps);
     }
@@ -701,7 +707,7 @@
         }
         if (Math.abs(d + 1) < 1e-12) { // [EN] całkowe: (ln n)^l / n
             var qq = -l, mono = isMonomial(sig), x = 'x';
-            var fx = (mono ? '' : '') + '1/(' + x + (qq === 1 ? ' ln(x)' : ' ln(x)^' + qq) + ')';
+            var fx = '1/(' + x + (qq === 1 ? ' ln(x)' : ' ln(x)^' + qq) + ')';
             if (qq < 0) fx = 'ln(x)' + (qq === -1 ? '' : '^' + (-qq)) + '/' + x;
             if (!mono || Math.abs(Math.abs(ld.C) - 1) > 1e-12) {
                 steps.push({ label: 'Porównuję z prostszym szeregiem', rule: 'kryterium-porownawcze',
@@ -757,7 +763,7 @@
         if (toNum(r1) >= n0) return null; // [EN] mianownik zeruje się w zakresie
         var cst = mul(sig.Kr, div(f.n[0], a)); // [EN] aₙ = cst/((n − r1)(n − r2))
         var Acoef = div(cst, kk);
-        var D = R(lcm(r1.d, r2.d)), Dc = div(Acoef, ONE);
+        var D = R(lcm(r1.d, r2.d)), Dc = Acoef;
         // [EN] 1/(n − ρ) = D/(Dn − Dρ): A·D·(1/(Dn − Dρ₁) − 1/(Dn − Dρ₂))
         var lin = function (/** @type {Rat} */ rho, /** @type {string} */ x) {
             var cn = D, c0 = neg(mul(D, rho));
@@ -873,7 +879,7 @@
             }
             b.krok({ etap: 1, co: 'Dzielę przez silnie', po: { zapis: cl.join('\n') }, relacja: ':', reguła: 'szereg-taylora',
                 dlaczego: 'Współczynnik przy $(x-x_{0})^{k}$ to $k$-ta pochodna w punkcie podzielona przez $k!$; zerowe pomijam.' });
-            b.krok({ etap: 2, co: 'Składam wielomian Taylora', po: { zapis: fT + (exact ? ' ≈ ' : ' ≈ ') + poly }, relacja: ':', reguła: 'szereg-taylora',
+            b.krok({ etap: 2, co: 'Składam wielomian Taylora', po: { zapis: fT + ' ≈ ' + poly }, relacja: ':', reguła: 'szereg-taylora',
                 dlaczego: 'Blisko punktu $x_{0}$ wielomian przybliża funkcję tym lepiej, im wyższy rząd.' });
             b.krok({ etap: 2, co: 'Porównuję z funkcją blisko x₀', po: { zapis: x + ' = ' + K.fmtApprox(x0 + h1) + ':  f ≈ ' + dec(fvh, 8) + ',  T ≈ ' + dec(tvh, 8) }, relacja: ':', reguła: 'reszta-taylora',
                 dlaczego: 'Różnica jest rzędu $h^{' + (n + 1) + '}$, czyli tak mała, jak przewiduje reszta we wzorze Taylora.' });

@@ -103,6 +103,20 @@ ok('sum(n=1..4, 2n+1) = 24', (run('sum(n=1..4, 2n+1)') || {}).text === '24');
     ok('e^n·n!/n^n: d’Alembert przy g = 1 nie daje wniosku', !!r2 && !/^(zbieżny|rozbieżny)/.test(r2.text), r2 && r2.text);
 }
 
+// Granica pierwiastka = 1 przy niecałkowitym q (recenzja PR #4): we floatach 49 · (1/49) wychodzi 0,99999…, a 3 · (1/3) równo 1;
+// liczona dokładnie, więc zawsze „nie rozstrzyga” i warunek konieczny: (an/(an + 1))ⁿ → e^(−1/a) ≠ 0 (SymPy: rozbieżny)
+for (const a of [3, 7, 49, 98, 103, 107]) {
+    const r = run('zbieżność szeregu ' + a + '^n*(n/(' + a + 'n+1))^n');
+    const labels = r && r.explain ? r.explain.steps.map((/** @type {any} */ s) => s.label) : [];
+    ok('q = ' + a + ': g = 1 → rozbieżny', !!r && r.text === 'rozbieżny', r && r.text);
+    ok('q = ' + a + ': jawne „nie rozstrzyga”', labels.includes('Kryterium Cauchy’ego nie rozstrzyga'), labels);
+}
+ok('25ⁿ·(n/(5n+1))^(2n): float 1,0000000000000002, dokładnie g = 1 → rozbieżny', (run('zbieżność szeregu 25^n*(n/(5n+1))^(2n)') || {}).text === 'rozbieżny', (run('zbieżność szeregu 25^n*(n/(5n+1))^(2n)') || {}).text);
+ok('4ⁿ·(n/(2n+1))^(2n): g = 1 → rozbieżny', (run('zbieżność szeregu 4^n*(n/(2n+1))^(2n)') || {}).text === 'rozbieżny');
+ok('2ⁿ·(n/(2n+1))^(2n): g = 1/2 → zbieżny', (run('zbieżność szeregu 2^n*(n/(2n+1))^(2n)') || {}).text === 'zbieżny');
+// sum(…) ponad 100 wyrazów: jak przed C4c (parser), a nie „Jeszcze tego nie rozwiążę”
+ok('sum(n=1..200, n) nie zmienia zachowania', run('sum(n=1..200, n)') === null, run('sum(n=1..200, n)'));
+
 // ── 5. Bez sprawdzenia nie pokazujemy: czego nie umiemy, to uczciwe „nie rozwiążę” ──
 for (const q of ['zbieżność szeregu sin(n)/n^2', 'zbieżność szeregu (sqrt(n+1)-sqrt(n))', 'zbieżność szeregu n^(n^2)/2^n', 'szereg Maclaurina arctg(x) do rzędu 5'])
     ok(q + ': nie zgaduje', (run(q) || {}).text === NOPE, (run(q) || {}).text);
