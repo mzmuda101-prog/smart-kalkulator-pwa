@@ -12,7 +12,7 @@
     const SLOT_CH = '\u25A1'; // □
 
     /**
-     * @typedef {'frac'|'pow'|'sub'|'sqrt'|'nroot'|'abs'|'paren'|'fn'|'logb'|'lim'|'deriv'|'integral'|'sum'|'prod'|'comb'|'mixed'|'rows'|'cmd'|'seq'|'dms'} BlockKind
+     * @typedef {'frac'|'pow'|'sub'|'sqrt'|'nroot'|'abs'|'paren'|'fn'|'logb'|'lim'|'deriv'|'integral'|'sum'|'prod'|'comb'|'mixed'|'rows'|'cmd'|'seq'|'dms'|'matrix'} BlockKind
      * @typedef {{ id: string, kind: 'ch'|'sym', value: string }} LeafNode
      * @typedef {{ id: string, kind: BlockKind, slots: Slot[], meta: Record<string, any> }} BlockNode
      * @typedef {LeafNode | BlockNode} Item
@@ -79,14 +79,14 @@
     /** @param {Slot} sl @returns {boolean} */
     function needsPowerBaseParen(sl) {
         if (!sl.items.length) return false;
-        if (sl.items.length === 1) return isBlock(sl.items[0]) && sl.items[0].kind !== 'paren' && sl.items[0].kind !== 'abs';
+        if (sl.items.length === 1) return isBlock(sl.items[0]) && sl.items[0].kind !== 'paren' && sl.items[0].kind !== 'abs' && sl.items[0].kind !== 'matrix';
         return !sl.items.every((it) => !isBlock(it) && /^[0-9.,]$/.test(it.value));
     }
 
     // ── Rejestr 18 klocków (NODE_SPECS) ────────────────────────────────────────
     /** @type {Record<string, string>} */
     const FN_TEX = {
-        sin: '\\sin', cos: '\\cos', ln: '\\ln', log: '\\log', exp: '\\exp',
+        sin: '\\sin', cos: '\\cos', ln: '\\ln', log: '\\log', exp: '\\exp', det: '\\det',
         arcsin: '\\arcsin', arccos: '\\arccos', sinh: '\\sinh', cosh: '\\cosh', sec: '\\sec',
         sign: '\\operatorname{sgn}', sgn: '\\operatorname{sgn}',
     };
@@ -360,6 +360,46 @@
             toLatex: (n, r) => wrapId(n, r(n.slots[0]) + '^{\\circ}' + r(n.slots[1]) + '^{\\prime}' + (n.slots[2] ? r(n.slots[2]) + '^{\\prime\\prime}' : '')),
             toExpr: (n, r) => r(n.slots[0]) + '°' + r(n.slots[1]) + '′' + (n.slots[2] ? r(n.slots[2]) + '″' : ''),
         },
+        matrix: {
+            kind: 'matrix',
+            build: (o = {}) => {
+                const rows = Math.max(1, Math.min(6, Number(o.rows) || 2));
+                const cols = Math.max(1, Math.min(6, Number(o.cols) || 2));
+                /** @type {Slot[]} */ const slots = [];
+                for (let ri = 0; ri < rows; ri++) {
+                    for (let ci = 0; ci < cols; ci++) slots.push(makeSlot('c' + ri + '_' + ci));
+                }
+                return makeBlock('matrix', slots, { rows: rows, cols: cols });
+            },
+            toLatex: (n, r) => {
+                const rows = Math.max(1, Number(n.meta.rows) || 2);
+                const cols = Math.max(1, Number(n.meta.cols) || 2);
+                /** @type {string[]} */ const lines = [];
+                for (let ri = 0; ri < rows; ri++) {
+                    /** @type {string[]} */ const cells = [];
+                    for (let ci = 0; ci < cols; ci++) {
+                        const sl = n.slots[ri * cols + ci];
+                        if (sl) cells.push(r(sl));
+                    }
+                    lines.push(cells.join('&'));
+                }
+                return wrapId(n, '\\begin{pmatrix}' + lines.join('\\\\') + '\\end{pmatrix}');
+            },
+            toExpr: (n, r) => {
+                const rows = Math.max(1, Number(n.meta.rows) || 2);
+                const cols = Math.max(1, Number(n.meta.cols) || 2);
+                /** @type {string[]} */ const rowStrs = [];
+                for (let ri = 0; ri < rows; ri++) {
+                    /** @type {string[]} */ const cells = [];
+                    for (let ci = 0; ci < cols; ci++) {
+                        const sl = n.slots[ri * cols + ci];
+                        if (sl) cells.push(r(sl));
+                    }
+                    rowStrs.push('[' + cells.join(', ') + ']');
+                }
+                return '[' + rowStrs.join(', ') + ']';
+            },
+        },
     };
 
     // ── Tworzenie, klonowanie, ścieżki i copy-on-write ─────────────────────────
@@ -483,8 +523,8 @@
         if (!path) return st;
         for (let i = path.length - 1; i >= 1; i--) {
             const fr = path[i], blk = /** @type {BlockNode} */ (fr.parentBlock), gSl = /** @type {Slot} */ (fr.grandSlot);
-            if (blk.kind === 'rows') {
-                const stride = blk.meta.equations ? 2 : 1;
+            if (blk.kind === 'rows' || blk.kind === 'matrix') {
+                const stride = blk.kind === 'matrix' ? (Number(blk.meta.cols) || 2) : (blk.meta.equations ? 2 : 1);
                 const ti = dir === 'down' ? fr.slotIdx + stride : fr.slotIdx - stride;
                 if (ti >= 0 && ti < blk.slots.length) return withCursor(st, { slotId: blk.slots[ti].id, index: Math.min(st.cursor.index, blk.slots[ti].items.length) });
                 continue;
@@ -670,6 +710,14 @@
         if (!path) return st;
         for (let i = path.length - 1; i >= 1; i--) {
             const fr = path[i], blk = /** @type {BlockNode} */ (fr.parentBlock);
+            if (blk.kind === 'matrix') {
+                if (fr.slotIdx + 1 < blk.slots.length) {
+                    const nx = blk.slots[fr.slotIdx + 1];
+                    return withCursor(st, { slotId: nx.id, index: nx.items.length });
+                }
+                if (fr.grandSlot) return withCursor(st, { slotId: fr.grandSlot.id, index: fr.blockIdx + 1 });
+                return st;
+            }
             if (blk.kind === 'rows' && blk.meta.equations) {
                 const lhs = makeSlot('lhs'), rhs = makeSlot('rhs'), at = (Math.floor(fr.slotIdx / 2) + 1) * 2;
                 const nt = mapBlock(st.tree, blk.id, (b) => ({ id: b.id, kind: b.kind, slots: b.slots.slice(0, at).concat([lhs, rhs], b.slots.slice(at)), meta: b.meta }));
@@ -916,6 +964,7 @@
                     !!a.meta.definite === !!b.meta.definite && a.meta.style === b.meta.style &&
                     !!a.meta.hasOrder === !!b.meta.hasOrder && !!a.meta.hasAt === !!b.meta.hasAt &&
                     !!a.meta.equations === !!b.meta.equations && !!a.meta.seconds === !!b.meta.seconds &&
+                    a.meta.rows === b.meta.rows && a.meta.cols === b.meta.cols &&
                     a.slots.length === b.slots.length;
             }
             return false;
@@ -995,10 +1044,10 @@
         'arccosec', 'arccsc', 'arcsec', 'arcsin', 'arccos', 'arcctg', 'arccot', 'arctgh', 'arcoth', 'arctg', 'arctan',
         'arsinh', 'arcosh', 'artgh', 'artanh', 'arsech', 'arcsch', 'odchylenie', 'wariancja', 'mediana', 'nthroot',
         'median', 'sinh', 'cosh', 'tanh', 'tgh', 'ctgh', 'coth', 'sech', 'csch', 'cosec', 'csc', 'sqrt', 'cbrt',
-        'round', 'floor', 'ceil', 'binom', 'sign', 'suma', 'sin', 'cos', 'tg', 'tan', 'ctg', 'cot', 'sec', 'ln',
-        'log', 'exp', 'sgn', 'abs', 'min', 'max', 'avg', 'sum', 'nwd', 'nww',
+        'round', 'floor', 'ceil', 'binom', 'sign', 'suma', 'rank', 'sin', 'cos', 'tg', 'tan', 'ctg', 'cot', 'sec', 'ln',
+        'log', 'exp', 'sgn', 'abs', 'min', 'max', 'avg', 'sum', 'nwd', 'nww', 'det', 'inv', 'tr',
     ].sort((a, b) => b.length - a.length);
-    const CMD_PREFIX_RE = /^(rozwiąż|uprość|rozłóż|miejsca\s+zerowe|delta|wierzchołek|postać\s+kanoniczna|dzielniki|ciąg)\s+(.+)$/i;
+    const CMD_PREFIX_RE = /^(rozwiąż|uprość|rozłóż|miejsca\s+zerowe|delta|wierzchołek|postać\s+kanoniczna|dzielniki|ciąg|wyznacznik|macierz\s+odwrotna|odwrotna|transpozycja|ślad|slad|rząd|rzad|gauss|cramer)\s+(.+)$/i;
 
     /** @param {string} s */
     function hasBalancedDelims(s) {
@@ -1196,6 +1245,29 @@
                 if (c === '(' || c === '[' || c === '{') {
                     const cl = findClose(s, i);
                     if (cl < 0) return null;
+                    if (c === '[' && s[i + 1] === '[' && s.slice(i, cl + 1).indexOf('|') < 0) {
+                        const matInner = s.slice(i + 1, cl).trim();
+                        const rowStrs = splitTopLevel(matInner, ',').map((r) => r.trim());
+                        if (rowStrs.length >= 1 && rowStrs.length <= 6 && rowStrs.every((r) => r.startsWith('[') && findClose(r, 0) === r.length - 1)) {
+                            const parsedRows = rowStrs.map((r) => splitTopLevel(r.slice(1, -1), ','));
+                            const cols = parsedRows[0].length;
+                            if (cols >= 1 && cols <= 6 && parsedRows.every((pr) => pr.length === cols)) {
+                                /** @type {Slot[]} */ const mSlots = [];
+                                let okMat = true;
+                                for (let ri = 0; ri < parsedRows.length && okMat; ri++) {
+                                    for (let ci = 0; ci < cols && okMat; ci++) {
+                                        const cellItems = parseSlotItems(parsedRows[ri][ci]);
+                                        if (!cellItems) okMat = false;
+                                        else mSlots.push(makeSlot('c' + ri + '_' + ci, cellItems));
+                                    }
+                                }
+                                if (okMat) {
+                                    i = cl + 1;
+                                    return [makeBlock('matrix', mSlots, { rows: parsedRows.length, cols: cols })];
+                                }
+                            }
+                        }
+                    }
                     const inner = parseSlotItems(s.slice(i + 1, cl));
                     if (!inner) return null;
                     i = cl + 1;

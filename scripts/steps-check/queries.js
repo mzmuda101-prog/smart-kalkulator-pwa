@@ -150,7 +150,22 @@ const EXTRA = [// [EN] paczka B: wężyk
     'arg(1+i)', 'arg(-1+i)', 'arg(-1-i)', 'arg(1-i)', 'arg(-5)', 'arg(2i)', 'arg(-3i)', 'arg(√3+i)', 'arg(3+4i)',
     'postać trygonometryczna 1+i', 'postać trygonometryczna -1+√3*i', 'postać wykładnicza 1+i', 'postać wykładnicza 1-i',
     'pierwiastki 3 stopnia z -8', 'pierwiastki kwadratowe z 3+4i', 'pierwiastki 4 stopnia z 16', 'sqrt(-9)', 'sqrt(i)',
-    'x^2 + 1 = 0 w C', 'x^2 + 2x + 5 = 0 w C', 'x^2 - 4x + 13 = 0 w C', 'x^2 + x + 1 = 0 w C'];
+    'x^2 + 1 = 0 w C', 'x^2 + 2x + 5 = 0 w C', 'x^2 - 4x + 13 = 0 w C', 'x^2 + x + 1 = 0 w C',
+    // [EN] etap C4b: macierze i wyznaczniki
+    '[[1, 2], [3, 4]] + [[5, 6], [7, 8]]', '[[5, 6], [7, 8]] - [[1, 2], [3, 4]]', '3 * [[1, -2], [0, 4]]',
+    '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]', '[[1, 2, 3], [4, 5, 6]] * [[7, 8], [9, 10], [11, 12]]',
+    '[[1, 2], [3, 4]]^0', '[[1, 2], [3, 4]]^2', '[[1, 2], [3, 4]]^(-2)', '[[1, 2, 3], [4, 5, 6]]^T', 'tr([[1, 2], [3, 4]])',
+    'det([[7]])', 'det([[1, 2], [3, 4]])', 'det([[1/2, 1/3], [1/4, 1/5]])',
+    'det([[1, 2, 3], [0, 4, 5], [1, 0, 6]])', 'det([[2, 0, 0], [3, 5, 0], [1, 4, -2]])',
+    'det([[1, 0, 2, -1], [3, 0, 0, 5], [2, 1, 4, -3], [1, 0, 5, 0]])',
+    'det([[0, 1, 2, 3], [1, 2, 3, 4], [2, 1, 0, 1], [3, 0, 1, 2]])',
+    'odwrotna [[1, 2], [3, 4]]', 'odwrotna [[4, 7], [2, 6]]', 'odwrotna [[1, 2, 3], [0, 1, 4], [5, 6, 0]]',
+    'odwrotna [[1, 2], [2, 4]]', '[[1, 1/2], [1/2, 1/3]]^(-1)',
+    'rząd [[1, 2], [3, 4]]', 'rząd [[1, 2, 3], [4, 5, 6], [7, 8, 9]]', 'rank([[1, 2, 1, 0], [2, 4, 2, 1], [3, 6, 3, 2]])',
+    'gauss [[2, 1 | 5], [1, -1 | 1]]', 'gauss 2x + y = 5; x - y = 1', 'gauss x + y + z = 6; x - y + z = 2; x + y - z = 0',
+    'gauss [[1, 2 | 3], [2, 4 | 7]]', 'gauss [[1, 2 | 3], [2, 4 | 6]]',
+    'cramer 2x + y = 5; x - y = 1', 'cramer x + y + z = 6; 2x - y + z = 3; x + 2y - z = 2',
+    'cramer x + y = 2; 2x + 2y = 5', 'cramer x + y + z = 1; x + y + z = 2; x + y + z = 3'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

@@ -320,7 +320,14 @@
                 alts: [{ label: 'Σ_k=1^n', hint: '1…n', tpl: 'Σ(k=1..n) □', fresh: true, aria: 'suma symboliczna od 1 do n' }],
             },
             { label: 'pole między', tpl: 'pole między □ i □', fresh: true, cls: 'word', aria: 'pole między wykresami dwóch funkcji' },
-            GAP,
+            {
+                label: '[2×2]', tpl: '[[□, □], [□, □]]', fresh: true, cls: 'fn', aria: 'macierz 2 na 2',
+                alts: [
+                    { label: '[3×3]', hint: '3×3', tpl: '[[□, □, □], [□, □, □], [□, □, □]]', fresh: true, aria: 'macierz 3 na 3' },
+                    { label: 'det', hint: 'det', tpl: 'det([[□, □], [□, □]])', fresh: true, aria: 'wyznacznik macierzy 2 na 2' },
+                    { label: 'A⁻¹', hint: 'A⁻¹', tpl: 'odwrotna [[□, □], [□, □]]', fresh: true, aria: 'macierz odwrotna 2 na 2' },
+                ],
+            },
 
             {
                 label: '∞', ins: '∞', stay: true, cls: 'fn', aria: 'nieskończoność',
@@ -411,7 +418,7 @@
 
     /** Wspólne listy nazw funkcji (jedno źródło dla FN_BEFORE_OPEN_RE, EMPTY_TPL_RES, _isInvisibleClose, incompleteHint). */
     const TRIG_LOG_FN_ALT = 'arccosec|arccsc|arcsec|arcsin|arccos|arcctg|arctgh|arcoth|arctg|arctan|arsinh|arcosh|artgh|artanh|arsech|arcsch|sinh|cosh|tanh|tgh|ctgh|coth|sech|csch|cosec|csc|sin|cos|ctg|cot|tg|tan|sec|sign|sgn|ln|log(?:_(?:\\d+|□))?';
-    const EXTRA_FN_ALT = 'sqrt|cbrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww';
+    const EXTRA_FN_ALT = 'sqrt|cbrt|abs|round|floor|ceil|min|max|avg|suma|sum|mediana|odchylenie|wariancja|nwd|nww|det|tr|rank|inv';
     const ALL_FN_ALT = TRIG_LOG_FN_ALT + '|' + EXTRA_FN_ALT;
     /** Nazwa funkcji/pierwiastka stojąca tuż przed „(” — klawisz □/□ nie zamyka jej nawiasu. */
     const FN_BEFORE_OPEN_RE = new RegExp('(?:(?:^|[^a-zA-Z])(?:' + ALL_FN_ALT + ')(?:\\^2)?|[√∛∜])\\s*$', 'i');
@@ -512,7 +519,7 @@
     }
 
     /** Tekst kończy się atomem (liczba, zmienna, „)”, domknięty „|”…): szablon może wziąć go jako pierwsze pole. */
-    const ATOM_END = /[0-9a-zA-Z)π!°∞²³]$/;
+    const ATOM_END = /[0-9a-zA-Z)\]π!°∞²³]$/;
     /** @param {string} b @returns {boolean} */
     function _endsWithAtom(b) {
         if (ATOM_END.test(b)) return true;
@@ -525,7 +532,7 @@
     /** Szablony zaczynające się od wieloliterowej nazwy/funkcji (nie pojedyncza zmienna x, n, e). */
     const WORD_OR_FN_TPL = /^(?:[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{2,}|[a-zA-Z][_(^]|d\/d)/; // [EN] d/dx □ to też polecenie
     /** Polecenia słowne (rozdzielane spacją także po cyfrze/nawiasie). */
-    const CMD_START_RE = /^(?:(?:lim|pochodna|całka|rozwiąż|uprość|rozłóż|miejsca|delta|wierzchołek|postać|dzielniki|czy|styczna|pole|ciąg)\b|d\/d|d\^\d+\/d)/i; // [EN] d/dx, d^2/dx^2 też jako polecenie
+    const CMD_START_RE = /^(?:(?:lim|pochodna|całka|rozwiąż|uprość|rozłóż|miejsca|delta|wierzchołek|postać|dzielniki|czy|styczna|pole|ciąg|odwrotna|wyznacznik|transpozycja|rząd|ślad|gauss|cramer)\b|d\/d|d\^\d+\/d)/i; // [EN] d/dx, d^2/dx^2 też jako polecenie
 
     /** Wylicza surowy tekst do wstawienia (z ewentualnymi □).
      * @param {Key | NonNullable<Key['alts']>[number]} key @param {string} before @param {string} [after] tekst za kursorem
@@ -1067,6 +1074,7 @@
         const s = String(value || '').trim();
         if (!s) return null;
         if (s.indexOf(SLOT) >= 0) {
+            if (s.indexOf('[[') >= 0) return 'Wpisz elementy macierzy';
             if (/lim\s+[a-z]\s*→\s*□/.test(s)) return 'Wpisz punkt granicy';
             if (/lim\s+[a-z]\s*→\S*\s+□/.test(s)) return 'Uzupełnij granicę';
             if (/\(\s*□\s*\)\s*\/\s*\(/.test(s)) return 'Uzupełnij licznik';

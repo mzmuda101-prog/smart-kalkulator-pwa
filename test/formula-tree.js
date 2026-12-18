@@ -120,9 +120,10 @@ const ALL_KINDS = [
     ['cmd', { cmd: 'rozwiąż' }, ['body']],
     ['seq', {}, ['name', 'idx', 'body']],
     ['dms', {}, ['deg', 'min']],
+    ['matrix', { rows: 2, cols: 2 }, ['c0_0', 'c0_1', 'c1_0', 'c1_1']],
 ];
 
-ok('NODE_SPECS zawiera wszystkie 20 typów klocków',
+ok('NODE_SPECS zawiera wszystkie 21 typów klocków',
     ALL_KINDS.every(([k]) => !!FT.NODE_SPECS[k]),
     Object.keys(FT.NODE_SPECS || {}));
 
@@ -1122,6 +1123,48 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         const tex2 = t2 ? FT.toLatex(t2, null, { caret: false }) : '';
         ok('2sin(x)+x*ln(x): \\, przed sin po 2, brak \\, po * przed ln',
             /2\}\\\,\\htmlData\{id=[^}]+\}\{\\sin/.test(tex2) && !/\\cdot \}\\\,\\htmlData/.test(tex2), tex2);
+    }
+
+    // 18. Klocek matrix (Etap C4b): 2×2 i 3×3, nawigacja 2D (↑/↓/←/→/newRow), pmatrix + htmlData, round-trip fromExpr/toExpr
+    {
+        let sm = FT.insertNode(FT.createState(), 'matrix', { rows: 2, cols: 2 });
+        const mBlk = sm.tree.root.items[0];
+        ok('matrix 2×2: 4 sloty, start w c0_0', mBlk.kind === 'matrix' && mBlk.slots.length === 4 && sm.cursor.slotId === mBlk.slots[0].id, mBlk);
+        sm = FT.insertChar(sm, '1');
+        sm = FT.moveRight(sm); // c0_1
+        sm = FT.insertChar(sm, '2');
+        sm = FT.moveDown(sm); // c1_1
+        ok('matrix 2×2: ↓ z c0_1 trafia w c1_1', FT.findSlot(sm.tree, sm.cursor.slotId)?.name === 'c1_1', FT.findSlot(sm.tree, sm.cursor.slotId));
+        sm = FT.insertChar(sm, '4');
+        sm = FT.moveLeft(sm); // koniec c1_0 (indeks 0 w pustym c1_0)
+        sm = FT.moveLeft(sm); // c1_0
+        ok('matrix 2×2: ← z początku c1_1 trafia w c1_0', FT.findSlot(sm.tree, sm.cursor.slotId)?.name === 'c1_0', FT.findSlot(sm.tree, sm.cursor.slotId));
+        sm = FT.insertChar(sm, '3');
+        sm = FT.moveUp(sm); // c0_0
+        ok('matrix 2×2: ↑ z c1_0 trafia w c0_0', FT.findSlot(sm.tree, sm.cursor.slotId)?.name === 'c0_0', FT.findSlot(sm.tree, sm.cursor.slotId));
+        ok('matrix 2×2: toExpr === "[[1, 2], [3, 4]]"', FT.toExpr(sm.tree) === '[[1, 2], [3, 4]]', FT.toExpr(sm.tree));
+        const mTex = FT.toLatex(sm.tree, sm.cursor);
+        ok('matrix 2×2: toLatex ma \\begin{pmatrix} i \\end{pmatrix}', mTex.includes('\\begin{pmatrix}') && mTex.includes('\\end{pmatrix}'), mTex);
+
+        // Round-trip fromExpr → toExpr dla macierzy i wyrażeń macierzowych
+        for (const expr of [
+            '[[1, 2], [3, 4]]',
+            '[[1, 2, 3], [0, 4, 5], [1, 0, 6]]',
+            'det([[1, 2], [3, 4]])',
+            'odwrotna [[1, 2], [3, 4]]',
+            '[[1, 2], [3, 4]]+[[5, 6], [7, 8]]',
+            '[[1, 2], [3, 4]]^(-1)',
+            '[[1, 2], [3, 4]]^(T)',
+        ]) {
+            const parsed = FT.fromExpr(expr);
+            ok('matrix round-trip ' + expr, !!parsed && FT.toExpr(parsed) === expr, parsed && FT.toExpr(parsed));
+        }
+
+        // newRow (↵) w macierzy przechodzi do kolejnej komórki
+        let smRow = FT.insertTemplate(FT.createState(), '[[□, □], [□, □]]');
+        smRow = FT.insertChar(smRow, '5');
+        smRow = FT.newRow(smRow);
+        ok('matrix: newRow przechodzi z c0_0 do c0_1', FT.findSlot(smRow.tree, smRow.cursor.slotId)?.name === 'c0_1', FT.findSlot(smRow.tree, smRow.cursor.slotId));
     }
 }
 

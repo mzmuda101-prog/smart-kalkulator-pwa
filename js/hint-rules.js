@@ -256,6 +256,18 @@
             chips: function () {
                 return [chip('3 stopnia z -8', ' 3 stopnia z -8'), chip('kwadratowe z 3+4i', ' kwadratowe z 3+4i'), chip('4 stopnia z 16', ' 4 stopnia z 16')];
             }
+        },
+        {
+            test: function (n) { return /^(?:det|wyznacznik|odwrotna|rzad|rank|transpozycja|slad)$/.test(n); },
+            chips: function () {
+                return [chip('2×2', ' [[1, 2], [3, 4]]'), chip('3×3', ' [[1, 2, 3], [0, 4, 5], [1, 0, 6]]')];
+            }
+        },
+        {
+            test: function (n) { return /^(?:gauss|cramer)$/.test(n); },
+            chips: function () {
+                return [chip('2×2 macierz', ' [[2, 1 | 5], [1, -1 | 1]]'), chip('równania', ' 2x + y = 5; x - y = 1')];
+            }
         }
     ];
 
@@ -312,7 +324,13 @@
         'sprzężenie 3+4i', 'moduł 3+4i', 'argument 1+i',
         'postać trygonometryczna 1+i', 'postać wykładnicza 1+i',
         'pierwiastki 3 stopnia z -8', 'pierwiastki kwadratowe z 3+4i',
-        'x^2 + 2x + 5 = 0 w C'
+        'x^2 + 2x + 5 = 0 w C',
+        // macierze i wyznaczniki (js/math-matrix.js)
+        'det([[1, 2], [3, 4]])', 'det([[1, 2, 3], [0, 4, 5], [1, 0, 6]])',
+        'odwrotna [[1, 2], [3, 4]]', 'rząd [[1, 2, 3], [4, 5, 6], [7, 8, 9]]',
+        '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]', '[[1, 2, 3], [4, 5, 6]]^T',
+        'tr([[1, 2], [3, 4]])', 'gauss [[2, 1 | 5], [1, -1 | 1]]',
+        'cramer 2x + y = 5; x - y = 1'
     ];
 
     /* „Brutto/netto” znaczy co innego przy fakturze (VAT) i przy pensji (składki + PIT).

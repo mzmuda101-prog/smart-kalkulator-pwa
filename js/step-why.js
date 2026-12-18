@@ -52,7 +52,7 @@
     /** @type {[RegExp, string | ((s: Step, title: string, c: Ctx) => string | null)][]} */
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
-        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Pochodna|Pierwsza pochodna|Druga pochodna|Trzecia pochodna|Pochodna rzędu \d+|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja(?:, po [a-z] \([^)]+\))?|Całka|Pole między wykresami|Pole pod wykresem|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/, ''],
+        [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Macierz|Pochodna|Pierwsza pochodna|Druga pochodna|Trzecia pochodna|Pochodna rzędu \d+|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja(?:, po [a-z] \([^)]+\))?|Całka|Pole między wykresami|Pole pod wykresem|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/, ''],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);
@@ -628,6 +628,46 @@
         [/^Upraszczam wyrażenie zespolone$/, 'Wykonujemy działania po kolei i zbieramy wyrazy podobne przy $i$.'],
         [/^Liczę pierwiastek z ujemnej delty w ℂ$/, 'Rozdzielam znak minus pod znakiem pierwiastka i wprowadzam jednostkę urojoną $i$.'],
         [/^Wyznaczam rozwiązania zespolone$/, 'Wstawiamy współczynniki i urojony pierwiastek z delty do wzoru na oba wyniki.'],
+        // ── C4b: macierze i wyznaczniki ──
+        [/^Dodaję odpowiadające elementy macierzy$/, 'Sumujemy pary liczb na identycznych pozycjach wiersz po wierszu.'],
+        [/^Odejmuję odpowiadające elementy macierzy$/, 'Liczymy różnice na każdej pozycji z zachowaniem kolejności składników.'],
+        [/^Mnożę każdy element macierzy przez liczbę$/, 'Skalujemy całą tabelę, mnożąc wszystkie pola po kolei przez ten sam czynnik.'],
+        [/^Dzielę każdy element macierzy przez liczbę$/, 'Dzielenie przez liczbę wykonujemy niezależnie na każdej komórce tablicy.'],
+        [/^Zmieniam znaki elementów macierzy$/, 'Minus przed tablicą odwraca znak w każdym polu.'],
+        [/^Mnożę wiersze pierwszej macierzy przez kolumny drugiej$/, 'Dla każdego pola wyliczamy sumę iloczynów odpowiadających sobie par liczb.'],
+        [/^Zapisuję wynik mnożenia macierzy$/, 'Wpisujemy wyznaczone wartości na właściwe współrzędne nowej tablicy.'],
+        [/^Mnożę macierze$/, 'Składamy iloczyn wierszy lewego czynnika z kolumnami prawego czynnika.'],
+        [/^Podnoszę macierz do potęgi zerowej$/, 'Zerowy wykładnik daje zawsze jedynki na przekątnej i zera poza nią.'],
+        [/^Podnoszę macierz do potęgi pierwszej$/, 'Pierwsza potęga pozostawia tablicę bez żadnych modyfikacji.'],
+        [/^Mnożę kolejną potęgę macierzy$/, 'Przemnażamy bieżący wynik przez tablicę bazową, podnosząc wykładnik o jeden.'],
+        [/^Kończę potęgowanie macierzy$/, 'Szybkie potęgowanie domyka ostatnie kroki i daje końcową tablicę.'],
+        [/^Potęguję macierz$/, 'Wykonujemy kolejne mnożenia tablicy przez samą siebie.'],
+        [/^Podnoszę macierz odwrotną do potęgi$/, 'Dla ujemnego wykładnika podnosimy wyznaczoną odwrotność do dodatniej potęgi.'],
+        [/^Zamieniam wiersze na kolumny$/, 'Odbijamy tabelę względem przekątnej: numer wiersza staje się numerem kolumny.'],
+        [/^Sumuję elementy z głównej przekątnej$/, 'Bierzemy wyłącznie pola o równych numerach wiersza i kolumny, potem je dodajemy.'],
+        [/^Odczytuję jedyny element macierzy$/, 'Dla tablicy jednopolowej wartość wyznacznika pokrywa się z tą liczbą.'],
+        [/^Mnożę na krzyż i odejmuję przekątne$/, 'Bierzemy iloczyn $a\\cdot d$ i odejmujemy od niego $b\\cdot c$.'],
+        [/^Stosuję regułę Sarrusa$/, 'Rozpisujemy trzy pełne przekątne w dół z plusem i trzy w górę z minusem.'],
+        [/^Sumuję iloczyny przekątnych$/, 'Osobno zbieramy część dodatnią oraz ujemną, po czym bierzemy ich różnicę.'],
+        [/^Rozwijam wyznacznik względem /, 'Ta linia ma najwięcej zer, więc zostają wyłącznie niezerowe podwyznaczniki.'],
+        [/^Liczę wyznaczniki podmacierzy 2×2$/, 'Każdy mniejszy wyznacznik liczymy na krzyż, ważymy współczynnikiem i sumujemy.'],
+        [/^Wykonuję operacje elementarne na wierszach$/, 'Zerujemy kolejne pozycje w kolumnie, przekształcając wiersze do prostszej postaci.'],
+        [/^Mnożę elementy na głównej przekątnej$/, 'W tablicy trójkątnej wystarczy wymnożyć przekątną i uwzględnić parzystość zamian.'],
+        [/^Sprawdzam wyznacznik macierzy$/, 'Zerowa wartość wyznacznika od razu rozstrzyga o braku odwrotności.'],
+        [/^Sprawdzam warunek odwracalności$/, 'Skoro wyznacznik nie znika, możemy bezpiecznie wyznaczyć odwrotność.'],
+        [/^Buduję macierz blokową \[A \| I\]$/, 'Stawiamy obok siebie $A$ i blok jednostkowy, by przekształcać oba naraz.'],
+        [/^Liczę wyznacznik macierzy$/, 'Wyznaczamy dokładną wartość liczbową wyznacznika przed kolejnym etapem.'],
+        [/^Wyznaczam macierz dopełnień i transponuję$/, 'Zastępujemy pola podwyznacznikami z naprzemiennym znakiem i odbijamy po przekątnej.'],
+        [/^Mnożę macierz dołączoną przez 1\/det\(A\)$/, 'Dzielimy każde pole macierzy dołączonej przez wyliczony wyznacznik.'],
+        [/^Wyznaczam macierz odwrotną$/, 'Dobieramy tablicę spełniającą równość $A\\cdot A^{-1}=I$.'],
+        [/^Zliczam niezerowe wiersze w postaci schodkowej$/, 'Wiersze złożone z samych zer odpadają, a pozostałe dają końcowy rząd.'],
+        [/^Wyznaczam rząd macierzy$/, 'Sprawdzamy ile wierszy po schodkowaniu pozostaje niezerowych.'],
+        [/^Porównuję rzędy macierzy A i \[A \| b\]$/, 'Zestawienie obu rzędów z liczbą niewiadomych wskazuje typ układu.'],
+        [/^Odczytuję rozwiązanie z postaci zredukowanej$/, 'Po wyzerowaniu wszystkiego poza przekątną prawa kolumna daje wprost wartości niewiadomych.'],
+        [/^Liczę wyznacznik główny macierzy współczynników$/, 'Bierzemy tablicę liczb przy niewiadomych — to nasz mianownik w dalszym dzieleniu.'],
+        [/^Liczę wyznaczniki z kolumną wyrazów wolnych$/, 'Podstawiamy prawą stronę w kolejne kolumny tablicy współczynników.'],
+        [/^Dzielę wyznaczniki przez W$/, 'Każdą niewiadomą dostajemy jako iloraz jej wyznacznika przez wyznacznik główny.'],
+        [/^Oceniam układ dla W = 0$/, 'Przy zerowym wyznaczniku głównym rzędy rozstrzygają między sprzecznością a nieskończonością rozwiązań.'],
     ];
 
     /**

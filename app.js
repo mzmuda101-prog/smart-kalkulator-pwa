@@ -2205,7 +2205,21 @@
                     if (ac) ac.onKeydown(e);
                     return; // [EN] AC wybiera sugestię
                 }
-                if (e.key === 'Enter') { e.preventDefault(); handleCalcAction('='); return; } // [EN] Enter = oblicz
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (_fxIsTree && _ftState && _ftExact && window.MATM0_FTREE && calcExpr.value.indexOf('\u25A1') >= 0) {
+                        var mPath = window.MATM0_FTREE.findPath(_ftState.tree, _ftState.cursor.slotId);
+                        if (mPath && mPath.some(function(f) { return f.parentBlock && f.parentBlock.kind === 'matrix'; })) {
+                            var nxtM = window.MATM0_FTREE.nextPlaceholder(_ftState, { wrap: false });
+                            if (nxtM && nxtM.cursor.slotId !== _ftState.cursor.slotId) {
+                                _ftApply(nxtM);
+                                return;
+                            }
+                        }
+                    }
+                    handleCalcAction('=');
+                    return;
+                } // [EN] Enter = następne pole macierzy albo oblicz
                 if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
                 if (e.key === 'Escape') { handleCalcAction('AC'); }
                 if (ac) ac.onKeydown(e);
@@ -2659,6 +2673,24 @@
             return frac;
         }
         function _fkSetLabel(el, text) {
+            // 0. Macierz [2×2] / [3×3] — miniaturowa siatka slotów w nawiasach (textContent zostaje [2×2]/[3×3])
+            var matM = /^\[(\d)×(\d)\]$/.exec(text);
+            if (matM) {
+                var mr = +matM[1], mc = +matM[2];
+                var wrapM = document.createElement('span');
+                wrapM.className = 'fk-mat fk-mat--' + mr;
+                var gridM = document.createElement('span');
+                gridM.className = 'fk-mat-grid';
+                gridM.style.gridTemplateColumns = 'repeat(' + mc + ', 1fr)';
+                for (var mi = 0; mi < mr * mc; mi++) {
+                    var cellM = document.createElement('span');
+                    cellM.className = 'fk-mat-cell';
+                    gridM.appendChild(cellM);
+                }
+                wrapM.append(_fkSr(text), gridM);
+                el.replaceChildren(wrapM);
+                return;
+            }
             // 1. Granice piętrowe: lim_{x→□}, lim_{x→□⁺}, lim_{x→□⁻}
             var limM = /^lim_\{(.+)\}$/.exec(text);
             if (limM) {
