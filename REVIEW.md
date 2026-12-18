@@ -40,3 +40,7 @@ Bez emoji i bez pochwał.
 
 Najpierw poważne błędy, każdy w formie: `plik:linia`, co jest nie tak, wejście lub sytuacja, w której to widać,
 skutek dla użytkownika. Jeśli nie znalazłeś poważnych błędów, napisz to jednym zdaniem i wymień, co sprawdziłeś.
+
+## Bramka
+
+- Usunięcie pliku ze `scripts/ci/` albo wyłączenie w nim testu osłabia bramkę: zgłoś to jako poważne, chyba że PR wprost mówi, że Mateusz się zgodził.
