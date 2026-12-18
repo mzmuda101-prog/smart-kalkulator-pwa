@@ -303,6 +303,16 @@
                 ],
             },
             {
+                title: 'Równania różniczkowe — krok po kroku', group: 'Równania', keywords: 'równanie różniczkowe, różniczkowe, ODE, pochodna y, y\', y\'\', rozdzielone zmienne, liniowe, czynnik całkujący, równanie charakterystyczne, jednorodne, niejednorodne, przewidywanie, warunek początkowy, Cauchy',
+                items: [
+                    { prose: 'Pochodną funkcji y wpisz z apostrofem: <code>y\'</code>, drugą jako <code>y\'\'</code>. Warunki początkowe dopisz po przecinku: <code>y(0) = 1</code>, <code>y\'(0) = 0</code>. Każde rozwiązanie jest wstawiane z powrotem do równania.' },
+                    { syntax: "y' = f(x)·g(y)", syntaxAlt: ["y' = x*y", "y' = 1 + y^2"], command: "y' = 2y", yields: 'y = C · e^(2x)', description: 'rozdzielenie zmiennych' },
+                    { syntax: "y' + P(x)y = Q(x)", syntaxAlt: ["y' + y/x = x^2"], command: "y' + y = x, y(0) = 1", yields: 'y = x + 2 · e^(−x) − 1', description: 'równanie liniowe 1. rzędu: czynnik całkujący' },
+                    { syntax: "y'' + a·y' + b·y = 0", syntaxAlt: ["y'' - 4y' + 4y = 0", "y'' + 2y' + 5y = 0"], command: "y'' + 3y' + 2y = 0", yields: 'y = C₁ · e^(−2x) + C₂ · e^(−x)', description: 'równanie charakterystyczne: dwa pierwiastki, podwójny, zespolone' },
+                    { syntax: "y'' + a·y' + b·y = g(x)", syntaxAlt: ["y'' + y = sin(x)", "y'' + y = x^2"], command: "y'' - 3y' + 2y = e^x", yields: 'y = C₁ · e^x + C₂ · e^(2x) − x · e^x', description: 'metoda przewidywań: wielomian, e^(ax), sin, cos' },
+                ],
+            },
+            {
                 title: 'Chemia: reakcje krok po kroku', group: 'Równania', keywords: 'chemia, reakcja, bilansowanie, współczynniki, jony, redoks, bilans elektronowy, jonowo-elektronowo, półreakcja, środowisko kwaśne, środowisko zasadowe, środowisko obojętne, hydrat, masa molowa, mol, stopień utlenienia, utlenianie, redukcja, utleniacz, reduktor',
                 items: [
                     { prose: 'Wzory piszemy jak w podręczniku: wielkie litery, cyfry to indeksy (<code>Ca(OH)2</code>), ładunek po <code>^</code> (<code>Fe^3+</code>, <code>OH^-</code>), elektron <code>e-</code>. <code>Kroki</code> pokazują sposoby szkolne i studenckie: po kolei, bilans elektronowy, jonowo-elektronowo i algebraicznie. W reakcjach jonowych możesz dopisać <code>w środowisku kwaśnym / zasadowym / obojętnym</code> — apka sama dopisze brakujące H₂O, H⁺ i OH⁻.' },

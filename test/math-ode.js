@@ -1,0 +1,99 @@
+// @ts-check
+// Testy równań różniczkowych zwyczajnych (Etap C4d — js/math-ode.js).
+// Oczekiwane wyniki policzone niezależnie w SymPy 1.14 (dsolve z ics, checkodesol) — nie samą apką.
+// Uruchom: node test/math-ode.js
+'use strict';
+const path = require('path');
+const root = path.join(__dirname, '..');
+const S = require(path.join(root, 'js', 'math-steps.js'));
+require(path.join(root, 'js', 'math-calculus.js'));
+require(path.join(root, 'js', 'math-limits.js'));
+require(path.join(root, 'js', 'math-complex.js'));
+require(path.join(root, 'js', 'math-matrix.js'));
+require(path.join(root, 'js', 'math-series.js'));
+const ODE = require(path.join(root, 'js', 'math-ode.js'));
+
+let pass = 0, fail = 0;
+/** @param {string} name @param {boolean} cond @param {unknown} [got] */
+function ok(name, cond, got) {
+    if (cond) { pass++; return; }
+    fail++;
+    console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
+}
+/** @param {string} q @returns {any} */
+const run = (q) => S.run(q);
+/** @param {any} r @returns {string[]} */
+const rules = (r) => (r && r.explain ? r.explain.steps : []).map((/** @type {any} */ s) => s.formula && s.formula.id).filter(Boolean);
+const NOPE = 'Jeszcze tego nie rozwiążę';
+
+// ── 1. [zadanie, wynik (SymPy dsolve: ten sam wzór, inna kolejność składników), reguła w krokach] ──
+/** @type {Array<[string, string, string]>} */
+const CASES = [
+    // rozdzielone zmienne
+    ["y' = 2y", 'y = C · e^(2x)', 'rr-rozdzielone'],
+    ["y' = x*y", 'y = C · e^(x²/2)', 'rr-rozdzielone'],
+    ["y' = y^2", 'y = −1/(x + C)', 'rr-rozdzielone'],
+    ["y' = 1 + y^2", 'y = tg(x + C)', 'rr-rozdzielone'],
+    ["y' = 2x", 'y = x² + C', 'rr-rozdzielone'],
+    ["y' = -3y, y(0) = 2", 'y = 2 · e^(−3x)', 'rr-warunki-poczatkowe'], // SymPy: 2*exp(-3*x)
+    ["y' = x*y, y(0) = 1", 'y = e^(x²/2)', 'rr-warunki-poczatkowe'], // SymPy: exp(x**2/2)
+    // liniowe 1. rzędu
+    ["y' + y = x", 'y = x + C · e^(−x) − 1', 'rr-czynnik-calkujacy'],
+    ["y' + y = x, y(0) = 1", 'y = x + 2 · e^(−x) − 1', 'rr-warunki-poczatkowe'], // SymPy: x - 1 + 2*exp(-x)
+    ["y' + y/x = x^2", 'y = x³/4 + C/x', 'rr-czynnik-calkujacy'],
+    ["y' + 2y = 4", 'y = C · e^(−2x) + 2', 'rr-czynnik-calkujacy'],
+    ["y' + 2x*y = x", 'y = C · e^(−x²) + 1/2', 'rr-czynnik-calkujacy'],
+    // 2. rzędu, jednorodne
+    ["y'' + 3y' + 2y = 0", 'y = C₁ · e^(−2x) + C₂ · e^(−x)', 'rr-charakterystyczne'],
+    ["y'' - 4y' + 4y = 0", 'y = e^(2x) · (C₁ + C₂x)', 'rr-pierwiastek-podwojny'],
+    ["y'' + 2y' + 5y = 0", 'y = e^(−x) · (C₁ · cos(2x) + C₂ · sin(2x))', 'rr-pierwiastki-zespolone'],
+    ["y'' + 4y = 0", 'y = C₁ · cos(2x) + C₂ · sin(2x)', 'rr-pierwiastki-zespolone'],
+    ["y'' - 2y = 0", 'y = C₁ · e^(−√2x) + C₂ · e^(√2x)', 'rr-charakterystyczne'], // pierwiastki ±√2 w najprostszej postaci
+    ["2y'' + y' - y = 0", 'y = C₁ · e^(−x) + C₂ · e^(x/2)', 'rr-charakterystyczne'],
+    ["y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0", 'y = 2 · e^(−x) − e^(−2x)', 'rr-warunki-poczatkowe'], // SymPy: (2 - exp(-x))*exp(-x)
+    // 2. rzędu, niejednorodne (metoda przewidywań, także rezonans)
+    ["y'' - 3y' + 2y = e^x", 'y = C₁ · e^x + C₂ · e^(2x) − x · e^x', 'rr-przewidywanie'], // SymPy: (C1 + C2 e^x − x)e^x
+    ["y'' + y = sin(x)", 'y = C₁ · cos(x) + C₂ · sin(x) − x · cos(x)/2', 'rr-przewidywanie'],
+    ["y'' + y = x^2", 'y = C₁ · cos(x) + C₂ · sin(x) + x² − 2', 'rr-przewidywanie'],
+    ["y'' - y = x*e^x", 'y = C₁ · e^(−x) + C₂ · e^x + x² · e^x/4 − x · e^x/4', 'rr-przewidywanie'],
+    ["y'' + 4y = cos(2x)", 'y = C₁ · cos(2x) + C₂ · sin(2x) + x · sin(2x)/4', 'rr-przewidywanie'],
+    ["y'' - 2y' + y = e^x", 'y = e^x · (C₁ + C₂x) + x² · e^x/2', 'rr-przewidywanie'],
+    ["y'' + 4y = 8, y(0) = 0, y'(0) = 2", 'y = sin(2x) − 2 · cos(2x) + 2', 'rr-warunki-poczatkowe'], // SymPy: sin(2x) − 2cos(2x) + 2
+    ["y'' + 2y' + 2y = e^(-x)*sin(x)", 'y = e^(−x) · (C₁ · cos(x) + C₂ · sin(x)) − x · e^(−x) · cos(x)/2', 'rr-przewidywanie'],
+];
+for (const [q, want, rule] of CASES) {
+    const r = run(q);
+    ok(q + ' → ' + want, !!r && r.text === want, r && r.text);
+    ok(q + ': reguła ' + rule, rules(r).includes(rule), rules(r));
+    ok(q + ': krok sprawdzenia', rules(r).includes('rr-sprawdzenie') || /uwikłanej/.test(JSON.stringify(r && r.explain.steps)), rules(r));
+}
+
+// ── 2. Zapis: y′ (znak prim), y(x), „rozwiąż”, warunki po „;” ──
+ok("y′ = 2y (prim)", (run('y′ = 2y') || {}).text === 'y = C · e^(2x)', run('y′ = 2y'));
+ok("y'(x) = 2y(x)", (run("y'(x) = 2y(x)") || {}).text === 'y = C · e^(2x)', run("y'(x) = 2y(x)"));
+ok("rozwiąż y'' + 4y = 0", (run("rozwiąż y'' + 4y = 0") || {}).text === 'y = C₁ · cos(2x) + C₂ · sin(2x)');
+ok("y″ + 4y = 0 (bis)", (run('y″ + 4y = 0') || {}).text === 'y = C₁ · cos(2x) + C₂ · sin(2x)');
+ok("warunki po średniku", (run("y' + y = x; y(0) = 1") || {}).text === 'y = x + 2 · e^(−x) − 1');
+
+// ── 3. Poza zakresem: uczciwe „nie rozwiążę”, nigdy zły wynik ──
+for (const q of ["y''' = 0", "y' = sin(x*y)", "y'' + x*y = 0", "y'' + y'^2 = 0", "y' = x + z", "y'' + y = 0, y(0) = 1"]) {
+    const r = run(q);
+    ok(q + ' → nie rozwiążę', !!r && r.text === NOPE, r && r.text);
+}
+
+// ── 4. Apostrof gdzie indziej działa jak dawniej ──
+ok('detect: y = 2x to nie ODE', ODE.detect('y = 2x') === null);
+ok("detect: f'(x) = 2x to nie ODE", ODE.detect("f'(x) = 2x") === null);
+ok("(x^2)′ dalej pochodna", (run("(x^2)'") || {}).text === 'f′(x) = 2x', run("(x^2)'"));
+ok('pochodna x^2 dalej pochodna', (run('pochodna x^2') || {}).text === 'f′(x) = 2x');
+
+// ── 5. Dane dla bramki SymPy ──
+{
+    const r = run("y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0");
+    const o = r.explain.ode;
+    ok('explain.ode: równanie ze znacznikami p, q', o.eq === '(q) + 3(p) + 2y = 0', o.eq);
+    ok('explain.ode: warunki', JSON.stringify(o.conds) === '[{"k":0,"at":"0","val":"1"},{"k":1,"at":"0","val":"0"}]', o.conds);
+}
+
+console.log(fail ? `❌ math-ode: ${fail} błędów, ${pass} ok` : `✅ math-ode: ${pass} ok`);
+process.exit(fail ? 1 : 0);

@@ -2188,6 +2188,93 @@
                 'Dwa razy bliżej punktu $x_{0}$ błąd spada mniej więcej $2^{n+1}$ razy.',
             ],
         },
+        // Etap C4d: równania różniczkowe zwyczajne (js/math-ode.js)
+        'rr-rozdzielone': {
+            name: 'Równanie o rozdzielonych zmiennych',
+            tex: 'y^{\\prime}=f(x)\\,g(y)\\ \\Rightarrow\\ \\int\\frac{dy}{g(y)}=\\int f(x)\\,dx+C',
+            why: 'Gdy prawa strona to iloczyn części z samym $x$ i części z samym $y$, przenoszę $y$ do $dy$, a $x$ do $dx$ i całkuję obie strony osobno.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y^{\\prime}=2y$ daje $\\frac{dy}{y}=2\\,dx$, więc $\\ln|y|=2x+C$ i $y=Ce^{2x}$.',
+                'Dzielenie przez $g(y)$ gubi rozwiązania z $g(y)=0$; przy $y^{\\prime}=2y$ to $y=0$, które i tak daje stała $C=0$.',
+            ],
+        },
+        'rr-liniowe-1': {
+            name: 'Równanie liniowe pierwszego rzędu',
+            tex: 'y^{\\prime}+P(x)\\,y=Q(x)',
+            why: 'Równanie jest liniowe, gdy $y$ i $y^{\\prime}$ występują tylko w pierwszej potędze i nie są mnożone przez siebie. Rozwiązuje się je czynnikiem całkującym.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y^{\\prime}+y=x$ ma $P(x)=1$ i $Q(x)=x$.',
+                'Gdy przy $y^{\\prime}$ stoi liczba albo funkcja, najpierw dzielę przez nią całe równanie.',
+            ],
+        },
+        'rr-czynnik-calkujacy': {
+            name: 'Czynnik całkujący',
+            tex: '\\mu=e^{\\int P(x)\\,dx},\\qquad (\\mu y)^{\\prime}=\\mu\\,Q(x)',
+            why: 'Po pomnożeniu przez $\\mu$ lewa strona $\\mu y^{\\prime}+\\mu P y$ jest dokładnie pochodną iloczynu $\\mu y$, bo $\\mu^{\\prime}=\\mu P$. Wystarczy scałkować i podzielić przez $\\mu$.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: przy $P(x)=1$ jest $\\mu=e^{x}$, a przy $P(x)=\\frac{1}{x}$ wychodzi $\\mu=x$.',
+                'Stałą całkowania w $\\int P\\,dx$ można pominąć: każdy jej wybór daje to samo rozwiązanie.',
+            ],
+        },
+        'rr-charakterystyczne': {
+            name: 'Równanie charakterystyczne',
+            tex: 'y^{\\prime\\prime}+a\\,y^{\\prime}+b\\,y=0\\ \\Rightarrow\\ r^{2}+a\\,r+b=0',
+            why: 'Po wstawieniu $y=e^{rx}$ każda pochodna dokłada czynnik $r$, a $e^{rx}$ się skraca. Dwa różne pierwiastki rzeczywiste dają $y=C_{1}e^{r_{1}x}+C_{2}e^{r_{2}x}$.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y^{\\prime\\prime}+3y^{\\prime}+2y=0$ ma $r^{2}+3r+2=0$, czyli $r_{1}=-2$, $r_{2}=-1$.',
+                'Działa tylko przy stałych współczynnikach $a$, $b$.',
+            ],
+        },
+        'rr-pierwiastek-podwojny': {
+            name: 'Pierwiastek podwójny równania charakterystycznego',
+            tex: '\\Delta=0:\\quad y=\\left(C_{1}+C_{2}x\\right)e^{r_{0}x}',
+            why: 'Jeden pierwiastek daje tylko jedno rozwiązanie $e^{r_{0}x}$. Drugie, niezależne, to $xe^{r_{0}x}$.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y^{\\prime\\prime}-4y^{\\prime}+4y=0$ ma $r_{0}=2$, więc $y=(C_{1}+C_{2}x)e^{2x}$.',
+            ],
+        },
+        'rr-pierwiastki-zespolone': {
+            name: 'Zespolone pierwiastki równania charakterystycznego',
+            tex: 'r=\\alpha\\pm\\beta i:\\quad y=e^{\\alpha x}\\left(C_{1}\\cos\\beta x+C_{2}\\sin\\beta x\\right)',
+            why: 'Przy ujemnej delcie pierwiastki są sprzężone. Wzór Eulera zamienia parę $e^{(\\alpha\\pm\\beta i)x}$ na dwie funkcje rzeczywiste: z cosinusem i z sinusem.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y^{\\prime\\prime}+2y^{\\prime}+5y=0$ ma $r=-1\\pm 2i$, więc $y=e^{-x}(C_{1}\\cos 2x+C_{2}\\sin 2x)$.',
+            ],
+        },
+        'rr-przewidywanie': {
+            name: 'Metoda przewidywań (współczynników nieoznaczonych)',
+            tex: 'y=y_{o}+y_{s}',
+            why: 'Rozwiązanie szczególne $y_{s}$ przewiduję w tej samej postaci co prawa strona (wielomian, $e^{\\alpha x}$, sinus i cosinus) z nieznanymi współczynnikami. Gdy $\\alpha+\\beta i$ jest pierwiastkiem równania charakterystycznego, mnożę przewidywanie przez $x$ (rezonans).',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: przy prawej stronie $x$ przewiduję $y_{s}=Ax+B$, przy $e^{x}$ i pierwiastku $r=1$ już $y_{s}=Axe^{x}$.',
+                'Przy sinusie albo cosinusie zawsze biorę oba: $A\\cos\\beta x+B\\sin\\beta x$.',
+            ],
+        },
+        'rr-warunki-poczatkowe': {
+            name: 'Warunki początkowe (zagadnienie Cauchy’ego)',
+            tex: 'y(x_{0})=y_{0},\\quad y^{\\prime}(x_{0})=y_{1}',
+            why: 'Rozwiązanie ogólne ma tyle stałych, ile wynosi rząd równania. Każdy warunek daje jedno równanie na stałe, więc razem wyznaczają jedno rozwiązanie szczególne.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y=x-1+Ce^{-x}$ i $y(0)=1$ dają $C-1=1$, czyli $C=2$.',
+            ],
+        },
+        'rr-sprawdzenie': {
+            name: 'Sprawdzenie rozwiązania równania różniczkowego',
+            tex: 'y\\ \\to\\ y^{\\prime},\\ y^{\\prime\\prime}\\ \\to\\ \\text{lewa strona}=\\text{prawa strona}',
+            why: 'Liczę pochodne znalezionej funkcji i wstawiam je do równania. Gdy obie strony są równe dla każdego $x$, rozwiązanie jest dobre.',
+            level: 'Studia: równania różniczkowe',
+            more: [
+                'Przykład: $y=Ce^{2x}$ ma $y^{\\prime}=2Ce^{2x}=2y$, więc spełnia $y^{\\prime}=2y$.',
+            ],
+        },
     });
 
     // Podręcznik (spec 2026-11-23-podrecznik-design.md): działy w kolejności jak w szkole.
@@ -2205,6 +2292,7 @@
         { id: 'zespolone', name: 'Liczby zespolone' },
         { id: 'macierze', name: 'Macierze i wyznaczniki' },
         { id: 'szeregi', name: 'Szeregi i wzór Taylora' },
+        { id: 'rozniczkowe', name: 'Równania różniczkowe' },
         { id: 'chemia', name: 'Chemia' },
     ];
     // id: [dział, poziom (najniższy, na którym uczeń poznaje wzór), słowa do wyszukiwarki, „Spróbuj”, obiecany wynik, powiązane]
@@ -2251,6 +2339,15 @@
         'kryterium-leibniza': ['szeregi', 'st', ['kryterium Leibniza', 'szereg naprzemienny', 'zbieżność warunkowa', 'zbieżność bezwzględna'], 'zbieżność szeregu (-1)^n/n', 'zbieżny warunkowo', ['szereg-p', 'kryterium-dalemberta']],
         'szereg-taylora': ['szeregi', 'st', ['szereg Taylora', 'wzór Taylora', 'szereg Maclaurina', 'wielomian Taylora', 'rozwinięcie'], 'szereg Taylora sin(x) do rzędu 5', 'x − x^3/6 + x^5/120', ['reszta-taylora', 'pochodna-potegi']],
         'reszta-taylora': ['szeregi', 'st', ['reszta Lagrange\'a', 'błąd przybliżenia', 'reszta Taylora'], 'szereg Maclaurina e^x do rzędu 4', '1 + x + x^2/2 + x^3/6 + x^4/24', ['szereg-taylora']],
+        'rr-rozdzielone': ['rozniczkowe', 'st', ['równanie różniczkowe', 'rozdzielone zmienne', 'rozdzielenie zmiennych', 'y\'', 'ODE'], "y' = 2y", 'y = C · e^(2x)', ['rr-sprawdzenie', 'rr-liniowe-1', 'tablica-calek']],
+        'rr-liniowe-1': ['rozniczkowe', 'st', ['równanie liniowe pierwszego rzędu', 'równanie różniczkowe liniowe', 'P(x)', 'Q(x)'], "y' + y = x", 'y = x + C · e^(−x) − 1', ['rr-czynnik-calkujacy', 'rr-rozdzielone']],
+        'rr-czynnik-calkujacy': ['rozniczkowe', 'st', ['czynnik całkujący', 'mnożnik', 'równanie liniowe', 'równanie różniczkowe'], "y' + y = x, y(0) = 1", 'y = x + 2 · e^(−x) − 1', ['rr-liniowe-1', 'rr-warunki-poczatkowe', 'pochodna-iloczynu']],
+        'rr-charakterystyczne': ['rozniczkowe', 'st', ['równanie charakterystyczne', 'równanie drugiego rzędu', 'stałe współczynniki', 'y\'\''], "y'' + 3y' + 2y = 0", 'y = C₁ · e^(−2x) + C₂ · e^(−x)', ['rr-pierwiastek-podwojny', 'rr-pierwiastki-zespolone', 'delta']],
+        'rr-pierwiastek-podwojny': ['rozniczkowe', 'st', ['pierwiastek podwójny', 'delta równa zero', 'równanie charakterystyczne'], "y'' - 4y' + 4y = 0", 'y = e^(2x) · (C₁ + C₂x)', ['rr-charakterystyczne', 'wzor-x0']],
+        'rr-pierwiastki-zespolone': ['rozniczkowe', 'st', ['pierwiastki zespolone', 'ujemna delta', 'drgania', 'równanie charakterystyczne'], "y'' + 2y' + 5y = 0", 'y = e^(−x) · (C₁ · cos(2x) + C₂ · sin(2x))', ['rr-charakterystyczne', 'zesp-kwadratowe']],
+        'rr-przewidywanie': ['rozniczkowe', 'st', ['metoda przewidywań', 'współczynniki nieoznaczone', 'rozwiązanie szczególne', 'równanie niejednorodne', 'rezonans'], "y'' - 3y' + 2y = e^x", 'y = C₁ · e^x + C₂ · e^(2x) − x · e^x', ['rr-charakterystyczne', 'rr-warunki-poczatkowe']],
+        'rr-warunki-poczatkowe': ['rozniczkowe', 'st', ['warunki początkowe', 'zagadnienie Cauchy\'ego', 'rozwiązanie szczególne', 'stałe C'], "y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0", 'y = 2 · e^(−x) − e^(−2x)', ['rr-charakterystyczne', 'rr-czynnik-calkujacy']],
+        'rr-sprawdzenie': ['rozniczkowe', 'st', ['sprawdzenie rozwiązania', 'podstawienie do równania', 'równanie różniczkowe'], "y' = 2y", 'y = C · e^(2x)', ['rr-rozdzielone', 'rr-charakterystyczne']],
         e: ['granice', 'st', ['liczba e', 'jeden do nieskończoności', 'granica ciągu'], 'lim n→∞ (1-1/n)^n', '1/e', ['nieoznaczone', 'ln1u', 'potega-ilorazu', 'e-skrocony']],
         sprzezenie: ['granice', 'lp', ['sprzężenie', 'mnożenie przez sprzężenie', 'nieskończoność minus nieskończoność', 'pierwiastki'], 'lim n→∞ (sqrt(2n+5)-sqrt(2n+1))', '0', ['roznica-kwadratow', 'roznica-szescianow', 'nieoznaczone']],
         'roznica-szescianow': ['wyrazenia', 'lr', ['sześciany', 'pierwiastek trzeciego stopnia', 'wzory skróconego mnożenia'], 'lim n→∞ (∛(n^3+8n^2)-∛(n^3+2n^2))', '2', ['sprzezenie', 'roznica-czwartych', 'suma-szescianow']],

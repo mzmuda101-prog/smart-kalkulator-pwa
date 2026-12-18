@@ -53,6 +53,26 @@
     const RULES = [
         // ── stwierdzenia: bez zdania (ta sama lista co STATEMENTS[0] w js/step-formulas.js; test/step-coverage.js pilnuje zgodności) ──
         [/^(Wynik|Odpowiedź|Punkty|Liczba rzymska|Liczby|Liczba|Macierz|Pochodna|Pierwsza pochodna|Druga pochodna|Trzecia pochodna|Pochodna rzędu \d+|Równanie|Równanie trygonometryczne|Układ równań|Nierówność|Funkcja(?:, po [a-z] \([^)]+\))?|Całka|Pole między wykresami|Pole pod wykresem|Działanie|Wyrażenie|Wynik w przybliżeniu|Wzór ogólny ciągu|Liczę kolejne wyrazy ciągu|Suma szeregu|Rozpisuję składniki sumy|Wyrazy ciągu|Sprawdzam różnice kolejnych wyrazów|Sprawdzam ilorazy kolejnych wyrazów|Sprawdzam drugie różnice|Sprawdzam zależność rekurencyjną|Wzór ogólny ciągu kwadratowego|Kolejny wyraz ciągu|Granica ciągu przy [a-z] → ∞|Niewiadoma jest jedna — rozwiązuję \S+ równanie|Układ nierówności|Układ równań i nierówności|Rozwiązuję (?:pierwszą|drugą|trzecią|czwartą|piątą|szóstą) nierówność|Najpierw rozwiązuję równanie)$/, ''],
+        // ── C4d: równania różniczkowe (js/math-ode.js); przed ogólnymi „Wyznaczam …”, „Dzielę przez …” ──
+        [/^Rozdzielam zmienne$/, 'Wszystko z $y$ przenoszę do $dy$ po lewej, a wszystko z $x$ do $dx$ po prawej.'],
+        [/^Zapisuję y′ jako dy\/dx$/, 'Prawa strona zależy tylko od $x$, więc $y$ dostanę, całkując ją.'],
+        [/^Całkuję obie strony$/, 'Po obu stronach stoją różniczki, więc całkuję każdą po jej zmiennej i dopisuję jedną stałą $C$.'],
+        [/^Wyznaczam y$/, 'Odwracam funkcję stojącą przy $y$, żeby zostało samo $y$; stała po drodze zmienia postać, ale dalej jest dowolna.'],
+        [/^Zostawiam rozwiązanie w postaci uwikłanej$/, 'Z tej równości $y$ nie da się prosto wyliczyć, więc zostaje związek między $y$ a $x$.'],
+        [/^Zapisuję postać y′ \+ P\(x\)y = Q\(x\)$/, 'Równanie jest liniowe względem $y$ i $y′$, więc odczytuję $P(x)$ przy $y$ i prawą stronę $Q(x)$.'],
+        [/^Liczę czynnik całkujący$/, 'Mnożnik $\\mu=e^{\\int P\\,dx}$ zamieni lewą stronę w pochodną iloczynu $\\mu y$.'],
+        [/^Mnożę równanie przez μ$/, 'Po pomnożeniu lewa strona to pochodna iloczynu $\\mu\\cdot y$.'],
+        [/^Dzielę przez μ$/, 'Dzielę przez czynnik całkujący, żeby zostało samo $y$.'],
+        [/^Dzielę przez współczynnik przy y″$/, 'Przy $y″$ ma stać $1$, wtedy współczynniki przechodzą wprost do równania charakterystycznego.'],
+        [/^Zapisuję równanie charakterystyczne$/, 'Wstawiam $y=e^{rx}$: każda pochodna dokłada czynnik $r$, a $e^{rx}$ się skraca.'],
+        [/^Liczę pierwiastki równania charakterystycznego$/, 'To zwykłe równanie kwadratowe, więc liczę deltę i pierwiastki.'],
+        [/^Zapisuję rozwiązanie równania jednorodnego$/, 'Każdy pierwiastek daje jedno rozwiązanie, a ich dowolna kombinacja ze stałymi $C_1$, $C_2$ też jest rozwiązaniem.'],
+        [/^Przewiduję postać rozwiązania szczególnego$/, 'Szukam $y_s$ tej samej postaci co prawa strona, z nieznanymi współczynnikami.'],
+        [/^Wyznaczam współczynniki$/, 'Wstawiam $y_s$ do równania i porównuję współczynniki przy tych samych funkcjach po obu stronach.'],
+        [/^Składam rozwiązanie ogólne$/, 'Rozwiązanie ogólne to rozwiązanie jednorodnego plus jedno rozwiązanie szczególne.'],
+        [/^Wyznaczam stałą z warunku początkowego$/, 'Wstawiam punkt z warunku do rozwiązania ogólnego i dobieram $C$.'],
+        [/^Wyznaczam stałe z warunków początkowych$/, 'Każdy warunek daje jedno równanie na $C_1$ i $C_2$; rozwiązuję ten układ.'],
+        [/^Sprawdzam, wstawiając do równania$/, 'Liczę pochodne rozwiązania i wstawiam je do równania: lewa strona musi wyjść równa prawej.'],
         // ── granice ──
         [/^Granica$/, (s, _t, c) => {
             const m = /\s\s\[⟦?([^\]⟧]+)⟧?\](?:\n.*)*$/.exec(s.math);

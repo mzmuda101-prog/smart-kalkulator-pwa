@@ -277,11 +277,11 @@
         var Rh = tidy(C.cNeg(over(rest, a1))); // [EN] y′ = R(x, y)
         if (has(Rh, 'v')) fail();
         var sep = separate(Rh, X);
-        if (sep) return separable(task, sep);
-        var a0 = d(F, 'y');
-        if (has(a0, 'y') || has(a1, 'y')) fail();
-        var q0 = C.cSub(rest, C.cMul(a0, V('y')));
-        if (has(q0, 'y')) fail();
+        var a0 = d(F, 'y'), q0 = C.cSub(rest, C.cMul(a0, V('y')));
+        var lin = !has(a0, 'y') && !has(a1, 'y') && !has(q0, 'y');
+        // [EN] y′ = 4 − 2y da się rozdzielić, ale czynnik całkujący daje postać jawną; rozdzielam iloczyny i równania nieliniowe
+        if (sep && (!lin || Rh.length === 1 || !has(Rh, 'y'))) return separable(task, sep);
+        if (!lin) fail();
         return linear1(task, tidy(over(a0, a1)), tidy(C.cNeg(over(q0, a1))), a0, a1);
     }
     /** R(x, y) = f(x) · g(y) albo null @param {Ex} Rh @param {string} X */
@@ -402,11 +402,14 @@
         var Pint = C.integrate(P, X);
         C.setVar(X);
         // [EN] μ = e^(∫P); e^(c·ln|u|) = |u|^c — przy całkowitym c wartość bezwzględna nie zmienia rozwiązania
-        var mu;
-        if (Pint.length === 1 && Pint[0].fs.length === 1 && Pint[0].fs[0].b.k === 'fn' && Pint[0].fs[0].b.f === 'lnabs' && isInt(Pint[0].c)) mu = C.cPow(Pint[0].fs[0].b.a, Pint[0].c);
-        else mu = tidy(expE(Pint));
+        var mu, absT = '';
+        if (Pint.length === 1 && Pint[0].fs.length === 1 && Pint[0].fs[0].b.k === 'fn' && Pint[0].fs[0].b.f === 'lnabs' && isInt(Pint[0].c)) {
+            var u = Pint[0].fs[0].b.a, cc = Pint[0].c;
+            mu = C.cPow(u, cc);
+            absT = ' = |' + show(u) + '|' + (eq(cc, ONE) ? '' : '^' + par(cc)) + '\nznak wchodzi do stałej C, więc biorę μ = ' + show(mu);
+        } else mu = tidy(expE(Pint));
         steps.push({ etap: 1, co: 'Liczę czynnik całkujący', rule: 'rr-czynnik-calkujacy',
-            zapis: '∫ ' + wrap(show(P)) + ' d' + X + ' = ' + show(Pint) + '\nμ = ' + show(expE(Pint)) + (show(expE(Pint)) === show(mu) ? '' : ' = ' + show(mu)),
+            zapis: '∫ ' + wrap(show(P)) + ' d' + X + ' = ' + show(Pint) + '\nμ = ' + show(expE(Pint)) + (absT || (show(expE(Pint)) === show(mu) ? '' : ' = ' + show(mu))),
             why: 'Mnożnik $\\mu=e^{\\int P\\,d' + X + '}$ zamienia lewą stronę w pochodną iloczynu $\\mu y$.' });
         var muQ = tidy(C.cMul(mu, Q));
         steps.push({ etap: 1, co: 'Mnożę równanie przez μ', rule: 'rr-czynnik-calkujacy',

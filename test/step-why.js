@@ -12,6 +12,7 @@ require(path.join(root, 'js', 'math-limits.js'));
 require(path.join(root, 'js', 'math-complex.js'));
 require(path.join(root, 'js', 'math-matrix.js'));
 require(path.join(root, 'js', 'math-series.js'));
+require(path.join(root, 'js', 'math-ode.js'));
 const { whyFor, isStatement } = require(path.join(root, 'js', 'step-why.js'));
 const ZESTAW = require('./limits-zestaw.json');
 
