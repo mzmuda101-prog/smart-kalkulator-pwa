@@ -21,16 +21,16 @@ async function boot(page) {
   await page.waitForFunction(() => !!window.MATM0_FKEYS && !!window.MATM0_HANDBOOK);
 }
 
-test('#26 Wzory: stały przycisk „=” na wszystkich 4 zakładkach liczy wyrażenie', async ({ page }) => {
+test('#26 Wzory: stały przycisk „=” na zakładkach Podstawowa, Funkcje i Analiza; trig zostaje na swojej karcie (#93)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await boot(page);
   await page.locator('.calc-keys-toggle:visible').first().click();
 
-  // trig: funkcja (sin) wraca sama na basic, gdzie „=” jest pod kciukiem
+  // trig: od audytu #93 (decyzja CEO) funkcja (sin) NIE wraca na basic — karta zostaje, bo kursor ma zostać w nawiasie (sin(30° + 15°))
   await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').click();
   await page.locator('#calcGrid .calc-kb-keys .calc-btn', { has: page.locator('.calc-btn-label', { hasText: /^sin$/ }) }).first().click();
-  await expect(page.locator('#calcGrid .calc-kb-tab[data-kb-tab="basic"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#calcGrid .calc-kb-keys .calc-btn--equals').last()).toBeVisible();
+  await expect(page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#calcExpr')).toHaveValue(/^sin/);
   await page.locator('#calcExpr').fill('');
 
   for (const id of ['basic', 'fn', 'calc']) {

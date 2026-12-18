@@ -78,7 +78,7 @@ test('wąski ekran: hasło bez poziomego przewijania', async ({ page }) => {
   await boot(page);
   await openHandbook(page);
   await page.locator('#hbSearch').fill('sprzezenie');
-  await page.locator('#hbView').getByRole('button', { name: /Sprzężenie/ }).click();
+  await page.locator('#hbView').getByRole('button', { name: /Sprzężenie: wzór/ }).click();
   await expect(page.locator('#hbView h2')).toBeVisible();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(over).toBeLessThanOrEqual(0);
