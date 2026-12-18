@@ -455,7 +455,8 @@ test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x
   });
   expect(gapAndCaret.gap).toBeGreaterThan(1.2);
   expect(gapAndCaret.caretRight).not.toBeNull();
-  expect(gapAndCaret.caretRight).toBeLessThanOrEqual(gapAndCaret.lnLeft + 0.5);
+  // +1 px: kreska kursora ma ułamkową szerokość i na Linuksie (CI) wypada ~0,5 px dalej niż na Macu; glif „l” ma kilka px, więc wejście w niego nadal by wyłapało
+  expect(gapAndCaret.caretRight).toBeLessThanOrEqual(gapAndCaret.lnLeft + 1);
 
   // 2) Kursor wewnątrz √x (przed x) nie przebija górnej belki .ML__sqrt-line
   const sqrtCaret = await page.evaluate(() => {
