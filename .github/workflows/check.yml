@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Nowy push do PR przerywa stary przebieg; na main każdy przebieg kończy się normalnie.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -21,15 +26,15 @@ jobs:
       - run: npm ci
       - run: scripts/check.sh
 
-  # Playwright: 4 profile ekranu × ~340 testów; ~17 min na 10 rdzeniach, więc 3 shardy równolegle.
-  e2e:
+  # Playwright: 4 profile ekranu × ~340 testów; ~17 min na 10 rdzeniach, więc 8 shardów równolegle.
+  e2e-shards:
     name: e2e shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,7 +44,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
       # CI=1 włącza retries: 1 i maxFailures: 0 z playwright.config.js
-      - run: npx playwright test --shard=${{ matrix.shard }}/3
+      - run: npx playwright test --shard=${{ matrix.shard }}/8
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -48,6 +53,14 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # Jeden wymagany check dla wszystkich shardów: zmiana ich liczby nie rusza ochrony main.
+  e2e:
+    if: always()
+    needs: e2e-shards
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.e2e-shards.result }}" = success
 
   # Zachowanie Safari: WebKit na Linuksie to nie Safari, więc te testy lecą na macOS.
   webkit:
