@@ -1,6 +1,6 @@
 // @ts-check
 // Normalizacja etykiet LaTeX i zakres apki (etap B, B3a): jeden zapis dla \times/\cdot, \div/:, spacji i {,} (to samo co miara znaków
-// w score.mjs), luki słownika tokenów modelu (Texo, 687 tokenów: brak m.in. \\to, \\infty, %) i odrzucenie wzorów spoza zakresu apki (macierze, litery greckie, całki…).
+// w score.mjs), luki słownika tokenów modelu (Texo, 687 tokenów; \\to i \\infty są pod nazwami \\rarr i \\infin) i odrzucenie wzorów spoza zakresu apki (macierze, litery greckie, całki…).
 // Użycie jako moduł: normalizeLabel, inScope. Z wiersza poleceń (wybór próbki ze zbioru):
 //   node scripts/scanner-dataset/labels.mjs filter <wejście.json: [{id,label}]> <wyjście.json> [--max=1000] [--seed=1] [--maxTokens=60]
 //   node scripts/scanner-dataset/labels.mjs stats <wejście.json>
@@ -15,7 +15,10 @@ const require = createRequire(import.meta.url);
 /** @type {{ latexToExpr: (s: string) => { expr?: string, error?: string } }} */
 const { latexToExpr } = require(path.join(ROOT, 'js/latex-to-expr.js'));
 // słownik po tej samej normalizacji co etykiety (\\rightarrow → \\to, \\% → %), inaczej poprawne tokeny wyglądałyby na obce
-const VOCAB = new Set(/** @type {string[]} */ (JSON.parse(fs.readFileSync(path.join(ROOT, 'models/texo-int8/vocab.json'), 'utf8'))).flatMap((v) => tokens(v)));
+export const VOCAB_LIST = /** @type {string[]} */ (JSON.parse(fs.readFileSync(path.join(ROOT, 'models/texo-int8/vocab.json'), 'utf8')));
+// Texo zna \\to i \\infty pod nazwami \\rarr i \\infin (worker apki zamienia je z powrotem), więc to nie są luki
+export const VOCAB_ALIAS = /** @type {Record<string, string>} */ ({ '\\to': '\\rarr', '\\infty': '\\infin' });
+const VOCAB = new Set(VOCAB_LIST.flatMap((v) => tokens(v)).concat(Object.keys(VOCAB_ALIAS).filter((k) => VOCAB_LIST.includes(VOCAB_ALIAS[k]))));
 
 /** Etykieta → kanoniczny zapis tokenów oddzielonych spacją (cel dla modelu). @param {string} latex */
 export function normalizeLabel(latex) { return tokens(latex).join(' '); }
@@ -34,7 +37,7 @@ export function inScope(latex, maxTokens = 60) {
     return { ok: true, why: '' };
 }
 
-/** Tokeny etykiety, których nie ma w słowniku Texo (np. \\to, \\infty, %): model musi je dostać w słowniku przed douczaniem. @param {string} latex */
+/** Tokeny etykiety, których nie ma w słowniku Texo (np. \\vert, \\ldots): model musi je dostać w słowniku przed douczaniem. @param {string} latex */
 export function vocabGaps(latex) { return [...new Set(tokens(latex).filter((x) => !VOCAB.has(x)))]; }
 
 /** Deterministyczne tasowanie (mulberry32). @param {number} seed */

@@ -65,6 +65,7 @@ const SUITES = [
     'test/step-details.js',
     'test/latex-to-expr.js',
     'test/scanner-dataset.js',
+    'test/scanner-train.js', // [EN] kontrola wycieku do treningu + generator zdjęć (Python tylko, gdy jest venv i dane)
     'test/expr-to-latex.js',
     'test/formula-model.js',
     'test/formula-tree.js',
