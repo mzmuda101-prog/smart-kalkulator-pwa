@@ -309,7 +309,7 @@ async function framesReport(/** @type {Map<number, any[]>} */ byPage, /** @type 
         const boxes = list.filter((it) => it.box).map((it) => toR(it.box));
         const taps = await page.evaluate((ats) => ats.map((at) => window.MATM0_SCANNER._detectAt(at[0], at[1])), list.map((it) => it.at));
         list.forEach((it, i) => {
-            if (!it.box) return;
+            if (!it.box) { rows.push({ id: it.id, note: it.note, page: n, tap: taps[i], kind: '' }); return; } // bez ręcznej ramki: sama ramka do porównania przebiegów
             const ideal = toR(it.box), others = list.filter((x) => x !== it && x.box).map((x) => toR(x.box));
             rows.push({ id: it.id, note: it.note, page: n, tap: taps[i], kind: frameKind(taps[i], ideal, others),
                 hint: hints.some((/** @type {any} */ h) => frameKind(h, ideal, others) === 'trafienie') });
@@ -328,16 +328,22 @@ async function framesReport(/** @type {Map<number, any[]>} */ byPage, /** @type 
             fs.writeFileSync(path.join(OUT, `ramki-p${String(n).padStart(2, '0')}.jpg`), Buffer.from(jpg, 'base64'));
         }
     }
-    const n = rows.length, cnt = (/** @type {(r:any)=>boolean} */ f) => rows.filter(f).length;
+    const scored = rows.filter((r) => r.kind), n = scored.length, cnt = (/** @type {(r:any)=>boolean} */ f) => scored.filter(f).length;
     const sum = { wzory: n, trafienie: cnt((r) => r.kind === 'trafienie'), nic: cnt((r) => r.kind === 'nic'), kilka: cnt((r) => r.kind === 'kilka'), obok: cnt((r) => r.kind === 'obok'), podpowiedz: cnt((r) => r.hint) };
     console.log(`\nRamki (${n} wzorów): stuknięcie trafia ${sum.trafienie} (${Math.round(100 * sum.trafienie / n)}%), nic ${sum.nic}, kilka linijek ${sum.kilka}, obok ${sum.obok}; podpowiedź trafia ${sum.podpowiedz}`);
-    for (const k of ['k1', 'k2', 'k3']) { const g = rows.filter((r) => r.note.includes(k)); if (g.length) console.log(`  ${k}: trafia ${g.filter((r) => r.kind === 'trafienie').length}/${g.length}`); }
+    for (const k of ['k1', 'k2', 'k3']) { const g = scored.filter((r) => r.note.includes(k)); if (g.length) console.log(`  ${k}: trafia ${g.filter((r) => r.kind === 'trafienie').length}/${g.length}`); }
     const save = arg('save');
     fs.writeFileSync(path.join(OUT, (save || 'ramki') + '.json'), JSON.stringify({ sum, rows }, null, 1));
     const cmp = arg('compare');
     if (cmp) {
         const prev = new Map(JSON.parse(fs.readFileSync(path.join(OUT, cmp + '.json'), 'utf8')).rows.map((/** @type {any} */ r) => [r.id, r]));
-        for (const r of rows) { const p = /** @type {any} */ (prev.get(r.id)); if (p && p.kind === 'trafienie' && r.kind !== 'trafienie') console.log('  REGRESJA ' + r.id + ' ' + r.note + ': ' + r.kind); }
+        let moved = 0;
+        for (const r of rows) {
+            const p = /** @type {any} */ (prev.get(r.id));
+            if (p && p.kind === 'trafienie' && r.kind !== 'trafienie') console.log('  REGRESJA ' + r.id + ' ' + r.note + ': ' + r.kind);
+            if (p && !(p.tap && r.tap ? iou(p.tap, r.tap) >= 0.9 : p.tap === r.tap)) moved++;
+        }
+        console.log(`  ramki inne niż w ${cmp} (IoU < 0,9): ${moved}/${rows.length}`);
     }
 }
 

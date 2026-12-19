@@ -890,8 +890,8 @@ fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Op
     };
 
     let mut m = ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h);
-    contrast_cut(&mut m, &luma, &hist, w, h);
-    remove_edges_and_specks(&mut m, w, h);
+    let grid = contrast_cut(&mut m, &luma, &hist, w, h);
+    remove_edges_and_specks(&mut m, w, h, grid);
     m
 }
 
@@ -1569,8 +1569,9 @@ fn stroke_width(m: &[u8], w: usize, h: usize) -> usize {
 /// wygięta czy ukośna (wysoka na ≥ 10% szerokości, tusz na ≤ 30% swojego prostokąta), albo przez prawie całe okno. Znak pisany (∫, klamra, prosta kreska
 /// ułamka) mieści się w oknie wokół palca, więc zostaje. Do tego okruchy po kratce (składowa
 /// mniejsza niż pół kwadratu grubości kreski): między linijkami tworzą bloki, które `row_blocks` dokleja do sąsiadów.
-/// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości.
-fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
+/// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości. Okruchy tylko na kratce
+/// (`specks`): na zdjęciu druku to małe kawałki znaków (indeksy, kropki), a bez nich ramka gubi licznik czy wykładnik.
+fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize, specks: bool) {
     // grubość ≤ 5: grubsze kreski w masce to raczej krawędź ekranu czy kartki niż długopis (klatka 47: druk 2 px + ramka)
     let t = stroke_width(m, w, h).min(5);
     let mut seen = vec![false; w * h];
@@ -1608,7 +1609,7 @@ fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
             || (2 * bw >= w && (x0 <= nx || x1 + nx >= w - 1 || (10 * bh >= bw && 10 * comp.len() <= 3 * bw * bh)))
             || 10 * bh >= 8 * h
             || 10 * bw >= 9 * w;
-        if (thin && long) || 2 * comp.len() < t * t {
+        if (thin && long) || (specks && 2 * comp.len() < t * t) {
             for &k in &comp {
                 m[k] = 0;
             }
@@ -1621,10 +1622,10 @@ fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
 /// najjaśniejszy piksel) minus piksel. Kratka ma 50–110, tusz długopisu 150–255, wnętrze cienia ≈ 0 (arkusz-01,
 /// 2026-12-19). Do szukania wzoru wystarczy rdzeń kreski:
 /// odczyt dostaje wycinek z oryginału.
-fn contrast_cut(m: &mut [u8], l: &[u8], lhist: &[u32; 256], w: usize, h: usize) {
+fn contrast_cut(m: &mut [u8], l: &[u8], lhist: &[u32; 256], w: usize, h: usize) -> bool {
     const R: usize = 7;
     if w < 2 * R + 1 || h < 2 * R + 1 {
-        return;
+        return false;
     }
     let mut tmp = vec![0u8; w * h];
     let mut bg = vec![0u8; w * h];
@@ -1645,36 +1646,37 @@ fn contrast_cut(m: &mut [u8], l: &[u8], lhist: &[u32; 256], w: usize, h: usize) 
         p95 -= 1;
     }
     let tv = (p95 / 2).max(64) as u8;
-    // tylko kratka: wykryta okresowość (paper_grid) albo blade piksele (24 ≤ kontrast < próg) układają się też w długie
-    // pionowe kreski (≥ 20 px) — co najmniej 10% liczby pikseli mocnego tuszu (kratka pod kątem, w cieniu). Druk
-    // sfotografowany z ekranu ma blade tylko kreski ułamków (poziome) i zostaje (klatka 47).
-    let d = |i: usize| bg[i] - l[i].min(bg[i]);
+    // tylko kratka: wykryta okresowość (paper_grid) albo blade piksele (24 ≤ kontrast < próg) układają się w cienkie
+    // pionowe kreski (5 px w bok już nie blado, odcinek ≥ 12 px) — co najmniej 12% liczby pikseli mocnego tuszu (kratka pod
+    // kątem, w cieniu). Druk ze zdjęcia ekranu ma blade tylko kreski ułamków (klatka 47), a zdjęcie książki szerokie blade
+    // plamy tła (biurko, mysz) — oba zostają bez cięcia (podręcznik: 0–7%, arkusz-01: 16–49%).
+    let weak = |x: usize, y: usize| { let i = y * w + x; let d = bg[i] - l[i].min(bg[i]); m[i] != 0 && d >= 24 && d < tv };
     let (mut vert, mut strong) = (0usize, 0usize);
     for x in 0..w {
         let mut run = 0usize;
         for y in 0..=h {
-            let weak = y < h && { let i = y * w + x; m[i] != 0 && d(i) >= 24 && d(i) < tv };
-            if weak {
+            if y < h && weak(x, y) && !(x >= 5 && weak(x - 5, y)) && !(x + 5 < w && weak(x + 5, y)) {
                 run += 1;
             } else {
-                if run >= 20 {
+                if run >= 12 {
                     vert += run;
                 }
                 run = 0;
             }
-            if y < h && m[y * w + x] != 0 && d(y * w + x) >= tv {
+            if y < h && m[y * w + x] != 0 && bg[y * w + x] - l[y * w + x].min(bg[y * w + x]) >= tv {
                 strong += 1;
             }
         }
     }
-    if 10 * vert < strong && !paper_grid(l, w, h, grid_thr(lhist, w * h)) {
-        return;
+    if 100 * vert < 12 * strong && !paper_grid(l, w, h, grid_thr(lhist, w * h)) {
+        return false;
     }
     for i in 0..w * h {
         if m[i] != 0 && bg[i] - l[i].min(bg[i]) < tv {
             m[i] = 0;
         }
     }
+    true
 }
 
 /// Próg jasnych kresek kratki: w połowie między 0,5. centylem jasności a bielą.
@@ -3360,8 +3362,8 @@ mod tests {
         let mut m = ink_mask(clean, w, h);
         let mut hist = [0u32; 256];
         let l: Vec<u8> = clean.chunks_exact(4).map(|p| { let u = ((luma_x1000(p[0], p[1], p[2]) + 500) / 1000) as u8; hist[u as usize] += 1; u }).collect();
-        contrast_cut(&mut m, &l, &hist, w, h);
-        remove_edges_and_specks(&mut m, w, h);
+        let grid = contrast_cut(&mut m, &l, &hist, w, h);
+        remove_edges_and_specks(&mut m, w, h, grid);
         m
     }
     fn stepped_at(clean: &[u8], w: usize, h: usize, px: f64, py: f64, gk: f64) -> Option<Rect> {
