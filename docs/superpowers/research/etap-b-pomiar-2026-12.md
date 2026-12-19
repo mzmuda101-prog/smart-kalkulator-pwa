@@ -102,3 +102,20 @@ Cel Mateusza: skaner lepszy w ogóle, także na cudzym piśmie — nie model, kt
 5. **B4 — dopiero po B3a i teście a)–c) na wersji startowej.** Najpierw zmierzyć wynik wag Texo douczonych wyłącznie na MathWriting (bez pisma Mateusza); jeśli to już zbija CER na arkuszu-01,
    pismo Mateusza dodajemy tylko jako mały dodatek.
 6. **Osobno od modelu: ramka po stuknięciu.** Na zdjęciach zeszytu apka czyta pustkę lub kilka linijek naraz w 66% odczytów (56% z głosowaniem); samo lepsze czytanie tego nie naprawi.
+
+## Ramka po stuknięciu na zdjęciu zeszytu (v1.09.73, 2026-12-19)
+Przyczyna wyniku z poziomu 2: w masce tuszu potoku stuknięcia zostawała szara kratka (po wybieleniu ciemniejsza niż próg;
+test okresowości kratki zawodzi pod kątem i w cieniu), cień drugiej strony, brzegi kartki i biurka. Linijki łączyły się w jeden
+blok, okno rosło do całej strony. Zmiany: kontrast lokalny tylko na kratce, usuwanie długich krawędzi i okruchów, podpowiedzi
+dzielone do linijki. Pomiar samych ramek: `bench:scanner-doc -- --name=arkusz-01 --frames` (trafienie = ramka obejmuje rdzeń
+ręcznej ramki ≥ 95%, IoU ≥ 0,5, żadna inna ręczna ramka nie jest objęta w ≥ 30%).
+
+| arkusz-01, 360 | v1.09.72 | v1.09.73 |
+|---|---|---|
+| stuknięcie trafia | 115 (32%) | 313 (87%) |
+| k1 / k2 / k3 | 72 / 13 / 30 | 111 / 103 / 99 |
+| kilka linijek | 239 | 42 |
+| podpowiedź trafia | 23 | 217 |
+
+Zostaje: linijki lekko pochylone bez pustego wiersza między nimi (część z 42), stuknięcie w pustą kratkę bywa ramką na cień
+albo brzeg kartki zamiast „brak wzoru”. Wyprostowanie pochylenia (+3 pp) wycofane: psuło klatkę 47 (zdjęcie ekranu).
