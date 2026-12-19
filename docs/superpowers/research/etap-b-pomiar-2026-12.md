@@ -253,7 +253,7 @@ Texo wygrywa ogółem na wszystkich pięciu zbiorach; na druku prawie remis. For
 
 ## Rekomendacja B4 (aktualizacja)
 **Jeden model: Texo douczany**, FormulaNet-S tylko jako rywal w krótkim pojedynku. Uzasadnienie liczbami: Texo lepszy na 5/5 zbiorów, 20 mln parametrów (int8 ok. 32 MiB, FormulaNet-S int8 ok. 36 MiB po kompresji), dekoder o słowniku 687 tokenów (FormulaNet: 50 000), natywny PyTorch (`FormulaNet` w HF `transformers`-owym kształcie, wagi `model.safetensors` w `~/datasets/texo`), więc douczanie na MPS (GPU Maca) bez przeróbek.
-Wady Texo: licencja wag AGPL-3.0 (apka nigdy płatna, więc dopuszczalne; pilnować, gdy powstanie płatna), brak oceny pewności, brak `\to`, `\infty`, `\Rightarrow` w słowniku (w MathWriting w zakresie apki: `\infty` 1 780× w treningu, `\to` 535× — słownik trzeba rozszerzyć o te tokeny, lista luk w `labels.mjs vocabGaps`).
+Wady Texo: licencja wag AGPL-3.0 (apka nigdy płatna, więc dopuszczalne; pilnować, gdy powstanie płatna), brak oceny pewności, w słowniku brak `\Rightarrow`, `\vert`, `\ldots`, `\emptyset` (lista luk w `labels.mjs vocabGaps`). `\to` i `\infty` są, pod nazwami `\rarr` i `\infin` (worker apki zamienia je z powrotem); wcześniejsze zdanie, że ich brakuje, było błędem.
 
 ### Jak douczać każdą drogę (uczciwie)
 | | Texo | FormulaNet-S |
