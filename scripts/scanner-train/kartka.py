@@ -107,7 +107,7 @@ def photo(ink, unit, rng, clean=False, opts=None):
         page = page * (1 - g[..., None]) + gc * g[..., None]
         prm["grid_step"] = round(step, 1)
     # tusz
-    pen = choose(rng, {k: v[1] for k, v in PENS.items()})
+    pen = o.get("pen") or choose(rng, {k: v[1] for k, v in PENS.items()})  # opts["pen"]: druk jest czarny
     pc = np.array(PENS[pen][0], np.float32)
     prm["pen"] = pen
     m = np.zeros((BH, BW), np.float32)

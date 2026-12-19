@@ -15,9 +15,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build  # noqa: E402
-import compose  # noqa: E402
 import evaluate as E  # noqa: E402
-import kartka  # noqa: E402
 import texo as T  # noqa: E402
 from prepclient import Prep, unpack  # noqa: E402
 
@@ -27,25 +25,18 @@ BINS = [(0, 8), (9, 16), (17, 30), (31, 999)]
 def synth(n, seed, clean_all=False):
     class A:
         pass
-    A.n, A.valid, A.seed, A.mateusz = max(n * 2, 400), 0, seed, 0.04
+    A.n, A.valid, A.seed, A.mateusz = max(n * 2, 400), None, seed, 0.04
     with tempfile.TemporaryDirectory() as d:
-        train, _ = build.plan(A, Path(d))
-    bank = compose.Bank()
+        train = [x for x in build.plan(A, Path(d)) if not x["src"].startswith("druk")]  # porównanie dotyczy pisma
+    bank = build.banks()
     ims, labs, src = [], [], []
     for it in train:
         if len(ims) >= n:
             break
-        if it["src"] in ("mw", "syn"):
-            sp, sh, ix = it["id"].split(":")
-            _m, st = build.load_mw(sp, int(sh))[int(ix)]
-            strokes, masks = [s.astype(float) for s in st], []
-        else:
-            c = compose.compose(it["seed"], bank, mateusz=it["src"] == "school-m")
-            if c is None:
-                continue
-            strokes, masks = c["strokes"], c["masks"]
-        rr = np.random.default_rng(it["seed"] + 7)
-        im, _ = kartka.render(strokes, it["seed"], clean=clean_all or bool(rr.random() < (0.2 if it["src"] != "syn" else 0.5)), masks=masks)
+        got = build.draw_item(it, bank, {}, clean=True if clean_all else None)
+        if not got:
+            continue
+        im = got[0]
         ims.append(im)
         labs.append(it["norm"])
         src.append(it["src"])

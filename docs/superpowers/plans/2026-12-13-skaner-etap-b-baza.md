@@ -100,6 +100,7 @@ nie łapie. Cel docelowy (AGENTS.md): jeden własny model, Texo ma zniknąć.
   podział train/valid, odrzucenie wycieku (zasada 4), manifest `obraz → tokeny`. Test: zero wspólnych etykiet z testami.
 
 ## B4. Douczanie — szkic, decyzja po B2
+- **Stan 2026-12-19:** próba 1 zrobiona (regres na cudzych zdjęciach i druku); uśrednienie jej wag z bazą (udział 0,15) spełnia progi CER bez treningu; próba 2 przygotowana, start decyduje Mateusz. Szczegóły: `docs/superpowers/research/etap-b-pomiar-2026-12.md`, część 3.
 - Kandydat: architektura Texo (PyTorch, ~20M parametrów, słownik ~700 tokenów, start z wag Texo) na GPU M1 Pro (MPS);
   PP-FormulaNet-S (Paddle) odpada lokalnie — Paddle nie liczy na GPU Maca.
 - Próba: 50k obrazów, 1 epoka → czas na epokę → decyzja: dalej lokalnie czy GPU w chmurze.

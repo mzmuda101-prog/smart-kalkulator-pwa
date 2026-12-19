@@ -1,6 +1,6 @@
 """B3c „szkolne linijki”: losowy wzór (gramatyka szkolna) -> LaTeX + kreski ułożone z pojedynczych znaków MathWriting (symbols)
 albo, rzadko, ze znaków wyciętych ze strony 16 Mateusza (rastry). Układ: wiersz z linią bazową, indeksy górne/dolne, ułamek z kreską,
-pierwiastek z kreską nad treścią, „lim” z granicą pod spodem. Każdy znak ma losowe przesunięcie, skalę i pochylenie, jak ręka.
+pierwiastek z kreską nad treścią, „lim” z granicą pod spodem. Ten sam układ z czcionek zamiast pisma: druk.py. Każdy znak ma losowe przesunięcie, skalę i pochylenie, jak ręka.
 Wzór z tokenem bez znaku w zbiorze jest pomijany i liczony (`Bank.missing`)."""
 import json
 from pathlib import Path
@@ -51,6 +51,8 @@ def hcat(boxes, gaps):
 
 
 class Bank:
+    GAP, OPGAP, JIT = (0.10, 0.16), (0.20, 0.35), 0.02  # odstęp między znakami, przy operatorze, drżenie w pionie (części H)
+
     def __init__(self, with_mateusz=True):
         import sys
         sys.path.insert(0, str(ROOT / "scripts/scanner-dataset"))
@@ -134,8 +136,8 @@ class Bank:
             g = self.glyph(node[1], rng, mateusz)
             if g is None:
                 return None
-            return g.moved(0, float(rng.normal(0, 0.02 * H)) * size, size)
-        if k == "word":  # sin, log, lim: litery z odstępem
+            return g.moved(0, float(rng.normal(0, self.JIT * H)) * size, size)
+        if k in ("word", "unit"):  # sin, log, lim, cm: litery z odstępem
             return self._row([("t", ch) for ch in node[1]], rng, size, mateusz)
         if k == "c":
             return self._row(node[1], rng, size, mateusz)
@@ -199,9 +201,9 @@ class Bank:
             b = self.lay(n, rng, size, mateusz)
             if b is None:
                 return None
-            op = n[0] == "t" and n[1] in "+-=:<>" or (n[0] == "t" and n[1] in ("\\cdot", "\\leq", "\\geq", "\\neq", "\\to"))
+            op = n[0] == "t" and n[1] in "+-=:<>" or (n[0] == "t" and n[1] in ("\\cdot", "\\times", "\\div", "\\leq", "\\geq", "\\neq", "\\to"))
             boxes.append(b)
-            gaps.append(float(rng.uniform(0.10, 0.25 if op else 0.16)) * H * size + (0.1 * H * size if op else 0))
+            gaps.append(float(rng.uniform(*(self.OPGAP if op else self.GAP))) * H * size)
         return hcat(boxes, gaps)
 
 
@@ -212,6 +214,8 @@ def tex(n):
         return n[1]
     if k == "word":
         return "\\" + n[1]
+    if k == "unit":
+        return " ".join(n[1])  # baza pisze jednostki literami: 6 0 c m
     if k == "c":
         return " ".join(tex(x) for x in n[1])
     if k == "sup":
@@ -235,8 +239,12 @@ def _pick(r, items, w=None):
 def num(r, maxd=3):
     d = int(_pick(r, [1, 2, 3], [5, 3, 1.5])) if maxd >= 3 else 1
     ds = [str(int(r.integers(1, 10)))] + [str(int(r.integers(0, 10))) for _ in range(d - 1)]
-    if r.random() < 0.1 and d >= 2:
-        ds.insert(int(r.integers(1, d)), _pick(r, [",", "."]))
+    if r.random() < 0.25 and d >= 2:  # dziesiętne: próba 1 miała je w 4% linijek i myliła kropkę z „·”
+        if r.random() < 0.4:
+            ds[0] = "0"
+            ds.insert(1, _pick(r, [",", "."]))
+        else:
+            ds.insert(int(r.integers(1, d)), _pick(r, [",", "."]))
     return ("c", [("t", c) for c in ds])
 
 
@@ -244,14 +252,22 @@ def var(r):
     return ("t", _pick(r, list("xxxxyyzabcnkmt") + list("ABCEF"), [1] * 14 + [0.25] * 5))
 
 
+UNITS = ["cm", "mm", "dm", "m", "km", "kg", "ml", "h", "min"]  # bez l, s, g: po cyfrze wyglądają jak 1, 5, 9 i uczyłyby pomyłek
+
+
 def atom(r, d):
-    t = _pick(r, ["num", "var", "coef", "par", "pow", "frac", "sqrt", "func", "sub"], [30, 22, 14, 9, 14, 6, 6, 4, 3] if d > 0 else [40, 30, 15, 0, 15, 0, 0, 0, 0])
+    t = _pick(r, ["num", "var", "coef", "par", "pow", "frac", "sqrt", "func", "sub", "qty", "pct"], [30, 22, 14, 9, 14, 6, 6, 4, 3, 4, 2] if d > 0 else [40, 30, 15, 0, 15, 0, 0, 0, 0, 4, 2])
     if t == "num":
         return num(r)
     if t == "var":
         return var(r)
     if t == "coef":
         return ("c", [num(r, 1), var(r)])
+    if t == "pct":
+        return ("c", [num(r), ("t", "%")])
+    if t == "qty":  # wielkość z jednostką: 2,5 cm^{2}
+        u = ("unit", _pick(r, UNITS))
+        return ("c", [num(r), ("sup", u, ("t", _pick(r, ["2", "3"]))) if u[1][-1] == "m" and r.random() < 0.3 else u])
     if t == "par":
         return ("c", [("t", "("), expr(r, d - 1), ("t", ")")])
     if t == "pow":
@@ -272,7 +288,7 @@ def expr(r, d=1):
     n = int(_pick(r, [1, 2, 3, 4], [4, 5, 3, 1]))
     out = [atom(r, d)]
     for _ in range(n - 1):
-        out.append(("t", _pick(r, ["+", "-", "\\cdot", ":"], [8, 8, 3, 2])))
+        out.append(("t", _pick(r, ["+", "-", "\\cdot", ":", "\\times", "\\div"], [8, 8, 3, 2, 3, 2])))
         out.append(atom(r, d))
     return ("c", out)
 
