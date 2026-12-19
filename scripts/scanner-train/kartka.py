@@ -76,8 +76,9 @@ def _homography(src, dst):
     return np.linalg.solve(np.array(a, float), b)
 
 
-def photo(ink, unit, rng, clean=False):
+def photo(ink, unit, rng, clean=False, opts=None):
     """Maska tuszu 'L' (255 = tusz) -> zdjęcie RGB linijki. Zwraca (obraz PIL, słownik parametrów)."""
+    o = {"grid": 1, "tilt": 1, "blur": 1, "lowres": 1, "noise": 1, "jpeg": 1, "light": 1, **(opts or {})}  # mnożniki 0..1: do pomiaru, co psuje odczyt
     prm = {"clean": clean}
     W, H = ink.size
     if clean:  # wzór „z tabletu”: biały, ciemna kreska, prawie bez zakłóceń (to widzi MathWriting test)
@@ -90,12 +91,14 @@ def photo(ink, unit, rng, clean=False):
     page = np.ones((BH, BW, 3), np.float32) * paper
     # kratka: krok 0,7–1,5 wysokości znaku, losowe przesunięcie; kreska 1–3 px, półprzezroczysta
     gname = choose(rng, {k: v[1] for k, v in GRIDS.items()})
+    if not o["grid"]:
+        gname = "brak"
     prm["grid"] = gname
     if GRIDS[gname][0] is not None:
         gc = np.array(GRIDS[gname][0], np.float32)
-        step = float(unit * rng.uniform(0.7, 1.5))
-        lw = float(np.clip(unit * rng.uniform(0.02, 0.05), 1.0, 3.0))
-        al = float(rng.uniform(0.35, 0.8))
+        step = float(unit * rng.uniform(0.8, 2.2))  # kratka 5 mm bywa większa od pisma, rzadko mniejsza
+        lw = float(np.clip(unit * rng.uniform(0.012, 0.035), 0.8, 2.0))
+        al = float(rng.uniform(0.12, 0.55))  # blada do wyraźnej; wcześniej 0,35-0,8 zalewało odczyt (CER 26% -> 93% na tych samych kreskach)
         ys, xs = np.mgrid[0:BH, 0:BW].astype(np.float32)
         ox, oy = rng.uniform(0, step, 2)
         dx = np.abs(((xs - ox + step / 2) % step) - step / 2)
@@ -126,11 +129,12 @@ def photo(ink, unit, rng, clean=False):
         light *= 1 - float(rng.uniform(0.15, 0.5)) / (1 + np.exp(-t * float(rng.uniform(3, 12))))
         prm["cien"] = True
     light *= float(rng.uniform(0.62, 1.05))  # ekspozycja: prawdziwe zdjęcia z telefonu bywają ciemniejsze niż arkusz z tabletu
+    light = 1 + (light - 1) * o["light"]
     page = page * light[..., None] * rng.uniform(0.9, 1.05, 3).astype(np.float32)
     page = 255 * np.power(np.clip(page / 255, 0, 1), float(rng.uniform(0.8, 1.3)))
     img = Image.fromarray(np.clip(page, 0, 255).astype(np.uint8))
     # perspektywa: pochylenie do ~30° (zwężenie jednej strony) i obrót ±4°
-    tilt = float(rng.uniform(0, 0.30)) if rng.random() < 0.7 else 0.0
+    tilt = (float(rng.uniform(0, 0.30)) if rng.random() < 0.7 else 0.0) * o["tilt"]
     ang = float(rng.uniform(-0.07, 0.07))
     ax = float(rng.uniform(0, 6.28))
     prm["tilt"] = round(tilt, 3)
@@ -148,24 +152,24 @@ def photo(ink, unit, rng, clean=False):
         img = img.transform((BW, BH), Image.PERSPECTIVE, tuple(c), Image.BICUBIC)
     img = img.crop((P, P, P + W, P + H))
     # rozmycie, niska rozdzielczość, szum, JPEG
-    r = float(rng.uniform(0, 1.4)) if rng.random() < 0.65 else 0.0
+    r = (float(rng.uniform(0, 2.2)) if rng.random() < 0.75 else 0.0) * o["blur"]  # zdjęcia z ręki bywają nieostre; rozrzut szerszy, nie jedna wartość
     if r > 0.1:
         img = img.filter(ImageFilter.GaussianBlur(r))
     prm["blur"] = round(r, 2)
-    sc = float(rng.uniform(0.55, 1.0)) if rng.random() < 0.5 else 1.0
+    sc = 1 - (1 - (float(rng.uniform(0.45, 1.0)) if rng.random() < 0.6 else 1.0)) * o["lowres"]
     if sc < 0.98:
         img = img.resize((max(8, int(W * sc)), max(8, int(H * sc))), Image.BILINEAR).resize((W, H), Image.BILINEAR)
-    arr = np.asarray(img, np.float32) + rng.normal(0, float(rng.uniform(0, 5)), (H, W, 1)) + rng.normal(0, 1.2, (H, W, 3))
+    arr = np.asarray(img, np.float32) + rng.normal(0, float(rng.uniform(0, 5)) * o["noise"], (H, W, 1)) + rng.normal(0, 1.2 * o["noise"], (H, W, 3))
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
-    q = int(rng.integers(50, 93))
+    q = int(rng.integers(50, 93)) if o["jpeg"] else 95
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=q)
     prm["jpeg"] = q
     return Image.open(io.BytesIO(buf.getvalue())).convert("RGB"), prm
 
 
-def render(strokes, seed, clean=False, masks=()):
+def render(strokes, seed, clean=False, masks=(), opts=None):
     """Kreski (+ rastry znaków) -> (obraz RGB, parametry). Ziarno wyznacza wszystko."""
     rng = np.random.default_rng(seed)
     ink, unit = stroke_ink(strokes, rng, masks=masks)
-    return photo(ink, unit, rng, clean=clean)
+    return photo(ink, unit, rng, clean=clean, opts=opts)

@@ -49,7 +49,9 @@ def school_labels(n, seed0):
     import compose
     rows = []
     for i in range(n):
-        rows.append({"id": f"school:{seed0 + i}", "label": compose.school_label(seed0 + i)})
+        lab = compose.school_label(seed0 + i)
+        if len(lab.split()) >= 5:  # jak w compose(): jednoznakowe „linijki” nie wchodzą
+            rows.append({"id": f"school:{seed0 + i}", "label": lab})
     return rows
 
 

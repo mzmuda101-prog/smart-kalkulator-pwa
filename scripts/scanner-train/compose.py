@@ -116,7 +116,7 @@ class Bank:
         sc = th / gh
         if c in ("-", "\\to"):
             sc = {"-": 0.5, "\\to": 1.0}[c] * H / gw
-        sc *= float(rng.uniform(0.9, 1.1))
+        sc *= float(rng.uniform(0.94, 1.06))
         w = gw * sc
         h = gh * sc
         if mid is None:
@@ -134,7 +134,7 @@ class Bank:
             g = self.glyph(node[1], rng, mateusz)
             if g is None:
                 return None
-            return g.moved(0, float(rng.normal(0, 0.03 * H)) * size, size)
+            return g.moved(0, float(rng.normal(0, 0.02 * H)) * size, size)
         if k == "word":  # sin, log, lim: litery z odstępem
             return self._row([("t", ch) for ch in node[1]], rng, size, mateusz)
         if k == "c":
@@ -296,12 +296,12 @@ def line(r):
     return ("c", [expr(r, 1), ("t", "="), num(r)])
 
 
-def compose(seed, bank, mateusz=False, max_tokens=40):
+def compose(seed, bank, mateusz=False, max_tokens=40, min_tokens=5):
     """Ziarno -> {'latex', 'items' (kreski), 'masks'} albo None (brak znaku / za długi). Deterministyczne."""
     r = np.random.default_rng(seed)
     tree = line(r)
     t = tex(tree)
-    if len(t.split()) > max_tokens:
+    if not min_tokens <= len(t.split()) <= max_tokens:  # jeden znak ("y") nie jest linijką z zeszytu, a model go nie odczyta
         return None
     box = bank.lay(tree, r, 1.0, mateusz)
     if box is None:
