@@ -1573,8 +1573,6 @@ fn stroke_width(m: &[u8], w: usize, h: usize) -> usize {
 fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
     // grubość ≤ 5: grubsze kreski w masce to raczej krawędź ekranu czy kartki niż długopis (klatka 47: druk 2 px + ramka)
     let t = stroke_width(m, w, h).min(5);
-    #[cfg(not(target_arch = "wasm32"))]
-    if std::env::var("DBG").is_ok() { eprintln!("DBG t={}", t); }
     let mut seen = vec![false; w * h];
     let mut stack: Vec<usize> = Vec::new();
     let mut comp: Vec<usize> = Vec::new();
@@ -1669,13 +1667,9 @@ fn contrast_cut(m: &mut [u8], l: &[u8], lhist: &[u32; 256], w: usize, h: usize) 
             }
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if std::env::var("DBG").is_ok() { eprintln!("DBG gate vert={} strong={} ratio={:.3}", vert, strong, vert as f64 / strong.max(1) as f64); }
     if 10 * vert < strong && !paper_grid(l, w, h, grid_thr(lhist, w * h)) {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if std::env::var("DBG").is_ok() { eprintln!("DBG tv={}", tv); }
     for i in 0..w * h {
         if m[i] != 0 && bg[i] - l[i].min(bg[i]) < tv {
             m[i] = 0;
@@ -3471,13 +3465,4 @@ mod tests {
             stepped_all(&bw_step, 240, 100, GAP_K)
         );
     }
-}
-
-/// Tylko do diagnostyki (examples/mask.rs): maska tuszu z potoku stuknięcia.
-#[doc(hidden)]
-pub fn debug_detect_mask(src: &[u8], w: usize, h: usize) -> (Vec<u8>, Vec<u8>) {
-    let mut buf = src.to_vec();
-    let lut = whiten_background_core(&mut buf, w, h);
-    let m = clean_paper_and_ink_mask_in_place(&mut buf, w, h, lut.as_ref());
-    (m, buf)
 }
