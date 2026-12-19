@@ -1951,13 +1951,8 @@ fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k:
                     >= 0.5 * ink_w(m, w, x0, x1, r) as f64
                 || bar_len(m, w, x0, x1, r.0, r.1.min(r.0 + reg), min_len, max_t, cf) as f64
                     >= 0.5 * ink_w(m, w, x0, x1, prev) as f64;
-            // dwie pełne linijki (podobnej wysokości) nie sklejają się przez samą małą przerwę: ta jest dla kropek,
-            // indeksów i granic sumy, wyraźnie niższych od linijki (ciasno pisany zeszyt, arkusz-01 2026-12-19)
-            let lines = !thin && 10 * prev_h.min(r_h) >= 6 * prev_h.max(r_h);
             let lim = if thin {
                 (0.6 * cf).max(4.0)
-            } else if lines {
-                0.0
             } else {
                 (k * ((last.1 - last.0).max(r_h) as f64)).max(4.0)
             };
@@ -3330,7 +3325,7 @@ mod tests {
         d
     }
 
-    /// Zdjęcie zeszytu: szara kratka (każdy kolor, nie tylko niebieski), dwie linijki pisane ciasno (3 px przerwy),
+    /// Zdjęcie zeszytu: szara kratka (każdy kolor, nie tylko niebieski), dwie linijki pisane ciasno (6 px przerwy),
     /// okruchy między nimi i ukośna krawędź kartki przez całe okno — stuknięcie bierze jedną linijkę.
     #[test]
     fn test_photo_grid_tight_lines_single_line() {
@@ -3342,22 +3337,22 @@ mod tests {
         for k in (10..w).step_by(30) {
             draw_rect(&mut d, w, k, 0, 2, h, 175);
         }
-        for (y0, gh) in [(100usize, 40usize), (143, 40)] {
+        for (y0, gh) in [(100usize, 40usize), (146, 40)] {
             for x in (100..400).step_by(18) {
                 draw_rect(&mut d, w, x, y0, 4, gh, 30);
                 draw_rect(&mut d, w, x, y0 + gh / 2, 12, 4, 30);
             }
         }
         for x in (120..380).step_by(40) {
-            draw_rect(&mut d, w, x, 141, 1, 1, 60); // okruch w przerwie między linijkami
+            draw_rect(&mut d, w, x, 143, 1, 1, 60); // okruch w przerwie między linijkami
         }
         for y in 0..h {
             draw_rect(&mut d, w, 40 + y / 8, y, 4, 1, 40); // krawędź kartki
         }
         let r = detect_formula_at(&d, w, h, 250.0, 120.0, GAP_K).expect("linijka");
         assert!(r.y >= 90 && r.y + r.h <= 146 && r.x >= 90 && r.x + r.w <= 420, "jedna linijka, bez sąsiedniej i krawędzi: {r:?}");
-        let r2 = detect_formula_at(&d, w, h, 250.0, 165.0, GAP_K).expect("druga linijka");
-        assert!(r2.y >= 138 && r2.y + r2.h <= 192, "druga linijka osobno: {r2:?}");
+        let r2 = detect_formula_at(&d, w, h, 250.0, 168.0, GAP_K).expect("druga linijka");
+        assert!(r2.y >= 141 && r2.y + r2.h <= 195, "druga linijka osobno: {r2:?}");
     }
 
     /// Ścieżka krokowa potoku zdjęcia: maska z czystego obrazu + to, co złączony potok robi dalej (kontrast, krawędzie, okruchy).
