@@ -119,3 +119,15 @@ ręcznej ramki ≥ 95%, IoU ≥ 0,5, żadna inna ręczna ramka nie jest objęta 
 
 Zostaje: linijki lekko pochylone bez pustego wiersza między nimi (część z 48), stuknięcie w pustą kratkę bywa ramką na cień
 albo brzeg kartki zamiast „brak wzoru”. Wyprostowanie pochylenia (+3 pp) wycofane: psuło klatkę 47 (zdjęcie ekranu).
+
+Pełny odczyt po stuknięciu (`bench:scanner-doc -- --name=arkusz-01`, `score.mjs --stage=tap`, bez głosowania):
+
+| arkusz-01, 360 | v1.09.72 | v1.09.73 |
+|---|---|---|
+| odczyt się nie udał (brak ramki albo błąd) | 238 (66%) | 50 (14%) |
+| – w tym przy ramce na jeden wzór (błąd modelu) | — | 21 |
+| odczyt bez błędu znaku | 5 | 26 |
+| CER stuknięcia | 791% | 83% |
+| cicho złe | — | 154 |
+
+Inne zbiory bez zmian: wykład (PDF) 96/140 dobrych i cicho złe 1, przed i po; podręcznik (zdjęcia druku) 129/350 i 28, przed i po.
