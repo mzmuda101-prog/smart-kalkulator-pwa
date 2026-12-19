@@ -891,7 +891,7 @@ fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Op
 
     let mut m = ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h);
     contrast_cut(&mut m, &luma, w, h);
-    remove_long_edges(&mut m, w, h);
+    remove_edges_and_specks(&mut m, w, h);
     m
 }
 
@@ -1525,11 +1525,37 @@ fn max_filter_1d(src: &[u8], dst: &mut [u8], len: usize, lines: usize, step: usi
     }
 }
 
+/// Mediana długości pionowych odcinków maski = grubość kreski (0, gdy maska pusta).
+fn median_vrun(m: &[u8], w: usize, h: usize) -> usize {
+    let mut hist = vec![0u32; h + 2];
+    let mut run = vec![0usize; w];
+    for y in 0..=h {
+        for x in 0..w {
+            if y < h && m[y * w + x] != 0 {
+                run[x] += 1;
+            } else if run[x] != 0 {
+                hist[run[x]] += 1;
+                run[x] = 0;
+            }
+        }
+    }
+    let n: u32 = hist.iter().sum();
+    let (mut acc, mut t) = (0u32, 0usize);
+    while t + 1 < hist.len() && 2 * acc < n {
+        t += 1;
+        acc += hist[t];
+    }
+    t
+}
+
 /// Krawędzie kartki, zgięcie zeszytu i brzeg biurka to długie cienkie kreski, które w projekcji wierszy łączą wszystkie
 /// linijki w jeden blok. Składowa spójna (8-sąsiedztwo) cienka (tusz ≤ 10 px na piksel długości) i długa: wysoka na
 /// ≥ 30% okna i dotykająca jego góry lub dołu, szeroka na ≥ 50% i dotykająca boku, albo przez prawie całe okno. Znak
-/// pisany (∫, klamra, kreska ułamka) mieści się w oknie wokół palca, więc zostaje.
-fn remove_long_edges(m: &mut [u8], w: usize, h: usize) {
+/// pisany (∫, klamra, kreska ułamka) mieści się w oknie wokół palca, więc zostaje. Do tego okruchy po kratce (składowa
+/// mniejsza niż pół kwadratu grubości kreski): między linijkami tworzą bloki, które `row_blocks` dokleja do sąsiadów.
+/// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości.
+fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
+    let t = median_vrun(m, w, h);
     let mut seen = vec![false; w * h];
     let mut stack: Vec<usize> = Vec::new();
     let mut comp: Vec<usize> = Vec::new();
@@ -1564,7 +1590,7 @@ fn remove_long_edges(m: &mut [u8], w: usize, h: usize) {
             || (2 * bw >= w && (x0 == 0 || x1 == w - 1))
             || 10 * bh >= 8 * h
             || 10 * bw >= 9 * w;
-        if thin && long {
+        if (thin && long) || 2 * comp.len() < t * t {
             for &k in &comp {
                 m[k] = 0;
             }
