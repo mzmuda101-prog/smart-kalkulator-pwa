@@ -6,15 +6,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-import numpy as np
 from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build  # noqa: E402
-import compose  # noqa: E402
 import evaluate  # noqa: E402
-import kartka  # noqa: E402
 
 TILE = (300, 96)
 
@@ -34,27 +31,20 @@ def main():
     seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else 1
 
     class A:
-        n, valid, seed, mateusz = 400, 0, 0, 0.04
+        n, valid, seed, mateusz = 400, None, 0, 0.04
     A.seed = seed
     with tempfile.TemporaryDirectory() as d:
-        train, _ = build.plan(A, Path(d))
-    bank = compose.Bank()
-    quota = {"mw": 8, "syn": 4, "school": 6, "school-m": 2}
+        train = build.plan(A, Path(d))
+    bank, lo = build.banks(), build.lo_images(train)
+    quota = {"mw": 6, "syn": 3, "school": 4, "school-m": 1, "druk": 3, "druk-s": 3}
     syn = []
     for it in train:
         if quota[it["src"]] <= 0:
             continue
-        if it["src"] in ("mw", "syn"):
-            split, shard, idx = it["id"].split(":")
-            _m, st = build.load_mw(split, int(shard))[int(idx)]
-            strokes, masks = [s.astype(float) for s in st], []
-        else:
-            c = compose.compose(it["seed"], bank, mateusz=it["src"] == "school-m")
-            if c is None:
-                continue
-            strokes, masks = c["strokes"], c["masks"]
-        rr = np.random.default_rng(it["seed"] + 7)
-        im, _ = kartka.render(strokes, it["seed"], clean=bool(rr.random() < (0.2 if it["src"] != "syn" else 0.5)), masks=masks)
+        got = build.draw_item(it, bank, lo)
+        if not got:
+            continue
+        im = got[0]
         syn.append(fit(im, it["src"]))
         quota[it["src"]] -= 1
     real = []

@@ -1,24 +1,27 @@
 # Douczanie Texo (etap B3c)
 
-Przygotowane do próby 1–2 h na Macu. Jedno polecenie robi wszystko; każde przerwanie jest bezpieczne.
+Próba 1 (2026-12-19) jest zamknięta: pismo lepsze, ale regres na cudzych zdjęciach i druku (diagnoza i liczby: `docs/superpowers/research/etap-b-pomiar-2026-12.md`, część 3). Skrypty przygotowują próbę 2 (`data2`, `run2`; numer: `SCANNER_TRAIN_PROBA`), ok. 2,5 h w trybie łagodnym. Jedno polecenie robi wszystko; każde przerwanie jest bezpieczne.
 
 ```
 scripts/scanner-train/start.sh pomiar [--gentle]   # ok. 30 s: czas całej próby z krótkiego pomiaru, nic nie zostaje na dysku
-scripts/scanner-train/start.sh start  [--gentle]   # budowa zbioru (wznawialna) + 1 epoka treningu
+scripts/scanner-train/start.sh start  [--gentle]   # walidacja + budowa zbioru (wznawialna) + 1 epoka treningu
 scripts/scanner-train/start.sh pauza               # albo Ctrl+C: kończy krok, zapisuje punkt kontrolny
 scripts/scanner-train/start.sh start               # to samo polecenie wznawia
 scripts/scanner-train/start.sh status
-scripts/scanner-train/start.sh ocena               # po próbie: 5 zbiorów, baza vs po douczaniu vs progi
+scripts/scanner-train/start.sh ocena               # po próbie: uśrednienie z bazą (udział z walidacji), 5 zbiorów i progi
 ```
 
-Wymaga venv poza repo `~/.venvs/texo-distill` (torch, transformers, safetensors, numpy, pillow) i paczek MathWriting w `~/datasets/mathwriting/packs`
+Wymaga venv poza repo `~/.venvs/texo-distill` (torch, transformers, safetensors, numpy, pillow, pyarrow), `~/datasets/latex-ocr` (`full_validation.parquet`, `human/train.parquet` z linxy/LaTeX_OCR) i paczek MathWriting w `~/datasets/mathwriting/packs`
 (`scripts/scanner-dataset/mathwriting.py`), wag Texo w `~/datasets/texo`. Dane i punkty kontrolne: `~/datasets/scanner-train` (poza gitem).
 
 ## Co jest czym
 - `kartka.py` — zdjęcie linijki na kartce z kresek: długopis (niebieski, czarny, granat, ołówek), kratka, papier, światło, cień, perspektywa, rozmycie, szum, JPEG; ok. 20% czystych „z tabletu”.
-- `compose.py` — „szkolne linijki”: losowy wzór (liczby, litery, `+ - · :`, `=`, nierówności, potęgi, indeksy, ułamek, pierwiastek, `sin/cos/ln/log`, `lim`) ułożony ze znaków MathWriting (`symbols`) albo, rzadko, ze znaków Mateusza ze strony 16.
-- `build.py` — plan z ziarna i paczki po 500 obrazów po przejściu przez prawdziwy kod apki (`prep.mjs`: whiten, deskew, trim, toTensor). Miks: 50% MathWriting ręczne, 20% syntetyczne, 30% szkolne linijki (z tego 4% całości ze znakami Mateusza, maks. 5%).
-- `block.mjs` — kontrola wycieku: wzór z arkusza-01, zgłoszeń, obce-01, MathWriting-test-1000, LaTeX-OCR, `bench:scanner` i `bench:scanner-doc` odpada (po tokenach i po tłumaczu apki, więc inny zapis tej samej matematyki też), plus zakres apki, słownik Texo, duplikaty.
+- `compose.py` — „szkolne linijki”: losowy wzór (liczby, też dziesiętne, jednostki, `%`, litery, `+ - · : × ÷`, `=`, nierówności, potęgi, indeksy, ułamek, pierwiastek, `sin/cos/ln/log`, `lim`) ułożony ze znaków MathWriting (`symbols`) albo, rzadko, ze znaków Mateusza ze strony 16.
+- `druk.py` — te same linijki z czcionek (KaTeX z repo, na Macu STIX i Times) zamiast pisma.
+- `build.py` — plan z ziarna i paczki po 500 obrazów po przejściu przez prawdziwy kod apki (`prep.mjs`: whiten, deskew, trim, toTensor). Miks: 40% MathWriting ręczne, 16% syntetyczne, 24% szkolne linijki (z tego 4% całości ze znakami Mateusza, maks. 5%), 12% druk z latex-ocr (im2latex, CC0), 8% druk szkolny. `symbol_gaps()` przerywa budowę, gdy symbolu szkolnego brakuje w etykietach; `--tylko-plan` pokazuje skład bez obrazów.
+- `valid.py` — walidacja rozłączna z pięcioma zamrożonymi zbiorami i z treningiem: pismo (MathWriting valid), CROHME, druk, prawdziwe zdjęcia podręcznika. `train.py` liczy ją przed startem i co 500 kroków, z ostrzeżeniem o regresie.
+- `blend.py` — uśrednianie wag bazy i modelu po douczaniu; udział wybiera walidacja, zamrożone zbiory tylko do raportu. `diagnoza.py` — skąd wziął się przyrost błędów (zapis, rodzaj pomyłki, znaki spoza zbioru, długość).
+- `block.mjs` — kontrola wycieku: wzór z arkusza-01, zgłoszeń, obce-01, MathWriting-test-1000, LaTeX-OCR, `bench:scanner` i `bench:scanner-doc` odpada (po tokenach i po tłumaczu apki, więc inny zapis tej samej matematyki też), plus zakres apki, słownik Texo, duplikaty. `trainTokens` = cel treningu: to, co widać (`×` to `\times`, `÷` to `\div`), jeden zapis funkcji, relacji i klamer; miara CER nadal utożsamia × z ·.
 - `texo.py` — Texo w PyTorch (wagi AGPL-3.0, sprawdzone odczytem: ta sama jakość co ONNX int8). `train.py` — trening, `evaluate.py` + `score-preds.mjs` — ocena, `sheet.py` — arkusz porównawczy.
 - Testy: `test/scanner-train.js` (Node, `test_train.py` w Pythonie, pomijany bez venv). `SCANNER_TRAIN_FULL=1` dokłada krótki trening z przerwaniem i wznowieniem.
 

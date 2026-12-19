@@ -14,15 +14,17 @@ const SPACING = new Set(['\\,', '\\;', '\\:', '\\!', '\\ ', '~', '\\quad', '\\qq
 const SAME = /** @type {Record<string, string>} */ ({ '\\div': ':', '÷': ':', '\\times': '\\cdot', '×': '\\cdot', '·': '\\cdot', '\\ge': '\\geq', '≥': '\\geq', '\\le': '\\leq', '≤': '\\leq',
     '\\dfrac': '\\frac', '\\tfrac': '\\frac', '\\%': '%', '\\rightarrow': '\\to', '\\lbrace': '\\{', '\\rbrace': '\\}', '−': '-', '\\vert': '|', '\\lvert': '|', '\\rvert': '|' });
 
-/** LaTeX → tokeny po normalizacji (zapis modelu ze spacjami i zapis etykiety dają to samo). @param {string} latex @returns {string[]} */
-export function tokens(latex) {
+const KEEP = /** @type {Record<string, string>} */ ({ '\\times': '\\times', '×': '\\times', '\\div': '\\div', '÷': '\\div' });
+
+/** LaTeX → tokeny po normalizacji (zapis modelu ze spacjami i zapis etykiety dają to samo). keepOps: \\times i \\div zostają, bo to cel treningu (model pisze to, co widać); miara CER nadal je utożsamia. @param {string} latex @param {boolean} [keepOps] @returns {string[]} */
+export function tokens(latex, keepOps = false) {
     const s = String(latex || '')
         // \operatorname*{l i m}, \mathrm{sin} → \lim, \sin (model pisze nazwy funkcji na kilka sposobów)
         .replace(/\\(?:operatorname\*?|mathrm|mathop)\s*\{([^{}]*)\}/g, (_m, t) => { const w = t.replace(/\s+/g, ''); return /^(lim|sin|cos|tan|tg|ctg|cot|log|ln|exp)$/.test(w) ? '\\' + w : w; })
         .replace(/\\(?:left|right)\s*\./g, ' ')
         // „:div”/„div” bez ukośnika = dzielenie (zapis modelu, jak w js/latex-to-expr.js)
         .replace(/(^|[^\\a-zA-Z]):?\s*div(?![a-zA-Z])/g, '$1 : ');
-    let t = (s.match(/\\\\|\\[a-zA-Z]+\*?|\\.|\S/g) || []).map((x) => SAME[x] || x).filter((x) => !SPACING.has(x));
+    let t = (s.match(/\\\\|\\[a-zA-Z]+\*?|\\.|\S/g) || []).map((x) => (keepOps && KEEP[x]) || SAME[x] || x).filter((x) => !SPACING.has(x));
     t = t.flatMap((x, i) => (x === '{' && t[i + 1] === ',' && t[i + 2] === '}' ? [] : x === '}' && t[i - 1] === ',' && t[i - 2] === '{' ? [] : [x])); // {,} → ,
     /** @type {string[]} */ const out = [];
     for (let i = 0; i < t.length; i++) { // ^2 → ^{2}: wykładnik zawsze w klamrach, jak u modelu

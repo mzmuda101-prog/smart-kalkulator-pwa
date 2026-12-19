@@ -296,3 +296,96 @@ Sukces = arkusz-01 i obce-01 poprawione jednocześnie; poprawa tylko na arkuszu 
 - UniMERNet jako sufit i nauczyciel;
 - wpływu renderu MathWriting (grubość kreski, skala) na wynik; sprawdzony tylko wizualnie na kilku próbkach;
 - czy HME100K wchodził do treningu modeli bazowych.
+
+
+---
+
+# Etap B, część 3: diagnoza regresu po próbie 1 i plan próby 2 (2026-12-19)
+
+Próba 1 (49 560 obrazów, 1 epoka, lr 1e-4): arkusz-01 21,5 → 8,4, MathWriting 22,1 → 10,4, pismo syntetyczne 21,8 → 14,4, ale obce-01 6,6 → **22,8** i druk 5,1 → **12,7** (CER w %).
+
+## Przyczyny (na tych samych obrazach, `diagnoza.py`)
+| przyczyna | obce-01 (+1183 błędy) | latexocr-druk (+652) |
+|---|---|---|
+| sam zapis (ta sama matematyka: `s i n` zamiast `\sin`, czcionki, klamry) | 4% | 5% |
+| ogólne zapominanie: psuje się tak samo także wzór bez żadnego brakującego znaku | 77% | 93% |
+| dodatkowo przy wzorach z ×/÷, jednostkami, liczbami dziesiętnymi (luka w danych) | 19% | 2% |
+
+- Po pominięciu samego zapisu zostaje 96% (obce-01) i 95% (druk) przyrostu: to prawdziwe złe odczyty. Na druku błędy rosną wtedy z 1,3% do 8,8%.
+- Udział „ogólnego zapominania” to tempo psucia na wzorach bez brakujących znaków (286 z 400; 18,9% wobec 7,0%) odniesione do całego zbioru; reszta to nadwyżka na wzorach z luką.
+- **Test rozdzielający treść od obrazu:** 277 wzorów z obce-01 ułożonych ze znaków MathWriting nowy model czyta z CER 4,4% (baza 27,5%), a ich prawdziwe zdjęcia z 18,6% (baza 6,8%). Nie zapomniał wzorów, tylko pisma i zdjęć, jakich nie było w zbiorze.
+- Druku w zbiorze próby 1 nie było wcale.
+
+| rodzaj pomyłki, udział w przyroście | obce-01 | druk |
+|---|---|---|
+| układ (klamry, `^ _`, ułamek, pierwiastek) | 24% | 16% |
+| litera lub symbol → inny znak | 20% | 49% |
+| cyfra → inny znak | 16% | 8% |
+| dopisany / zgubiony znak | 13% / 8% | 6% / 4% |
+| znak mnożenia i dzielenia | 6% | 1% |
+| jednostki i tekst | 4% | 1% |
+| kropka i przecinek | 3% | 5% |
+| wielkość litery | 2% | 3% |
+| sam zapis | 4% | 5% |
+
+Długość nie jest przyczyną: na obce-01 przyrost jest podobny od 9 tokenów w górę (ok. 15 pp), większy na najkrótszych (32 wzory); „uciekające” odczyty to 4% przyrostu.
+
+### Gdzie ginęły × i ÷ i inne błędy etykiet
+- `score.mjs` (`SAME`: `\times` → `\cdot`, `\div` → `:`) jest słuszne w mierze, ale `labels.mjs normalizeLabel` → `block.mjs` robiły z tego też **cel treningu**. 521 obrazów z × i 10 z ÷ uczyło więc czytać × jako `\cdot`, a ÷ jako `:`.
+- `compose.py` losował tylko `+ - · :`, więc szkolne linijki nie miały × ani ÷; jednostek nie miały wcale, liczby dziesiętne w ok. 4%.
+- Numer tokenu `\geq`/`\leq` trafiał na `\ge`/`\le`, a MathWriting pisze `s i n` i `\ne`: model przeuczał się na drugi zapis tego samego.
+
+### Czego dane nie potwierdziły
+- „Skok straty w krokach 100–200 to za duże lr”: nie. Te same paczki na nieuczonej bazie są trudniejsze o tyle samo.
+- lr 1e-4 było za duże o tyle, że wagi z połowy drogi są lepsze niż końcowe nawet na arkuszu-01 (6,4 wobec 8,4). Osobnego wpływu lr i składu zbioru bez treningu nie da się rozdzielić.
+
+## Czy baza widziała HME100K
+**Tak, część treningową.** Texo jest uczone na UniMER-1M ([raport Texo](https://arxiv.org/abs/2602.17189)), w którym jest 74 502 zdjęć HME100K train ([karta zbioru](https://huggingface.co/datasets/wanderkid/UniMER_Dataset));
+autor pisze, że HME100K dołączył ([notatki](https://github.com/alephpi/Texo/blob/main/TechnoSelection/notes.md)), a liczba próbek zgadza się co do sztuki (986 122 + 74 502 = 1 060 624).
+obce-01 pochodzi z części testowej, więc to nie te same zdjęcia, ale ta sama domena: 6,6% to poprzeczka „u siebie”, zawyżona jako miara ogólnego czytania cudzego pisma. Jako miara „nie zapomnij” jest uczciwa.
+To samo dotyczy druku: UniMER-1M ma 158 303 wzorów Pix2tex. Ile z nich pokrywa się z `latexocr-druk`, nie sprawdziłem.
+
+## Uśrednienie wag bazy i próby 1, bez treningu (`blend.py`)
+Walidacja (rozłączna z zamrożonymi; pismo = MathWriting valid, zdjecia = prawdziwe zdjęcia podręcznika) i zamrożone zbiory, CER w %:
+
+| udział próby 1 | pismo | crohme | druk | zdjecia | | arkusz-01 | obce-01 | MathWriting | pismo synt. | druk |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 (baza) | 36,1 | 14,6 | 2,3 | 13,4 | | 21,5 | 6,6 | 22,1 | 21,8 | 5,1 |
+| 0,10 | 28,5 | 12,2 | 1,0 | 7,3 | | 14,3 | 6,5 | 18,3 | 15,5 | 3,7 |
+| **0,15** | 24,6 | 12,1 | 0,9 | 5,0 | | **11,3** | **6,8** | **16,5** | **12,8** | **3,6** |
+| 0,20 | 23,5 | 12,4 | 1,0 | 4,4 | | 10,3 | 7,8 | 15,3 | 11,9 | 4,0 |
+| 0,25 | 26,1 | 13,0 | 1,3 | 4,1 | | 9,0 | 8,6 | 14,4 | 11,2 | 4,3 |
+| 0,30 | 24,1 | 12,8 | 1,6 | 5,3 | | 8,2 | 9,1 | 13,9 | 11,5 | 4,5 |
+| 0,40 | 20,6 | 13,4 | 2,3 | 5,3 | | 7,3 | 11,4 | 12,9 | 11,3 | 5,5 |
+| 0,50 | 18,9 | 10,5 | 3,4 | 7,1 | | 6,4 | 13,3 | 12,0 | 12,1 | 6,4 |
+| 0,75 | 13,2 | 16,7 | 7,8 | 11,6 | | 7,9 | 17,8 | 10,8 | 12,9 | 8,7 |
+| 1 (próba 1) | 11,9 | 19,2 | 13,6 | 15,9 | | 8,4 | 22,8 | 10,4 | 14,4 | 12,7 |
+
+- **Udział 0,15 spełnia wszystkie progi CER** (arkusz ≤ 18, obce ≤ 7,7, MathWriting ≤ 25,2, druk ≤ 7,0) bez dodatkowego treningu. Wagi: `~/datasets/scanner-train/mix1/model-mix.pt`.
+- **Zastrzeżenie o wyborze.** Pierwsza reguła („żaden stary zbiór walidacji nie gorszy niż u bazy”) wskazała 0,4, a tam obce-01 ma 11,4. Zmieniłem ją na średnią geometryczną z czterech zbiorów i, przy remisie do 5%, udział bliższy bazie, już po obejrzeniu tabeli zamrożonych. Dlatego sprawdziłem wynik raz na **1000 nowych zdjęć** HME100K test (spoza obce-01, tylko pomiar):
+  baza 8,2%, udział 0,15 **7,4%** (różnica od −3,1 do +0,6 pp), 0,20 8,3%, próba 1 25,0%. Wzorów bez błędu: 572, 551, 529, 219.
+- Przedział 95% różnicy do bazy na obce-01: 0,15 od −0,7 do +0,9 pp (bez zmian), 0,20 od +0,3 do +2,1 (gorzej).
+- Walidacja nie ma zdjęć cudzego pisma (HME100K nie wolno, innych nie mamy). Brakuje 1–2 stron pisma innej osoby tylko do walidacji.
+
+## Próba 2: co się zmienia i dlaczego
+| ustawienie | próba 1 | próba 2 | powód |
+|---|---|---|---|
+| druk | 0% | 20% (12% latex-ocr, 8% szkolny z czcionek) | druku nie było, a regres na nim to prawdziwe złe odczyty; latex-ocr prawie nie ma × ÷ i jednostek, stąd druk szkolny |
+| pismo: MathWriting / synt. / szkolne | 50 / 20 / 30 | 40 / 16 / 24 | te same proporcje, pomniejszone o druk |
+| etykiety | × → `\cdot`, `s i n`, `\ge` | to, co widać, zapisem bazy | błąd etykiet opisany wyżej |
+| próbki z `\times` / `\div` | 0 / 0 | 8,8% / 5,6% | luka w znakach |
+| liczby dziesiętne / jednostki | 5,6% / ok. 2% (przypadkowe litery) | 9,3% / ok. 7% | luka w znakach; bez l, s, g, bo po cyfrze wyglądają jak 1, 5, 9 |
+| lr | 1e-4 | 5e-5 | połowa drogi była lepsza także na piśmie Mateusza |
+| po treningu | surowe wagi | uśrednienie z bazą, udział z walidacji | jedyne zmierzone lekarstwo na zapominanie zdjęć HME100K, których nie wolno dać do treningu |
+| walidacja | 96 wzorów MathWriting | 4 zbiory, przed startem i co 500 kroków | na wagach próby 1 sama zgłasza regres druku |
+Bez zmian: 50 000 obrazów, 1 epoka, paczka 16, rozgrzewka 100 kroków, zamrożony BatchNorm, znaki Mateusza 4%. Udział 20% druku to wybór, nie wynik pomiaru.
+
+Źródło druku: `latex-ocr full_validation` (linxy/LaTeX_OCR, Apache-2.0; wzory z im2latex-100k, CC0). 3838 wzorów po odrzuceniu zamrożonych po id, po etykiecie i po zapisie bez klamer oraz walidacji; część wchodzi drugi raz jako zdjęcie.
+
+**Start:** `scripts/scanner-train/start.sh start --gentle`, potem `scripts/scanner-train/start.sh ocena`. Czas: budowa ok. 80 min (zmierzone 10,6 obrazu/s na 600 obrazach), trening ok. 70 min (0,77 kroku/s z próby 1), walidacja w trakcie ok. 4 min, ocena kilka minut; razem ok. 2,5–3 h.
+
+## Czego nie sprawdziłem (część 3)
+- próby 2 ani samego `train.py` po zmianach (trening tylko na decyzję Mateusza); sprawdzona jest funkcja walidacji, budowa 600 obrazów i plan 50 000;
+- cicho złych w `bench:scanner --full`, czasu i rozmiaru po eksporcie do ONNX dla wag uśrednionych: to warunek przed użyciem w apce;
+- czy zapominanie siedzi w koderze, czy w dekoderze: po zamianie połówek modeli oba warianty się rozsypują, więc test nic nie mówi;
+- arkusz-01 to 120 wzorów po 3 zdjęcia, więc jego niepewność jest większa niż sugeruje 360 odczytów.

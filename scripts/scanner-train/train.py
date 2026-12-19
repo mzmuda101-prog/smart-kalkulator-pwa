@@ -2,7 +2,7 @@
 Przerwanie jest bezpieczne: Ctrl+C / SIGTERM / plik PAUSE w katalogu przebiegu kończą bieżący krok, zapisują punkt kontrolny i wychodzą kodem 0;
 ten sam start wznawia od tego kroku (kolejność próbek wynika z ziarna, harmonogram uczenia z numeru kroku).
 Tryb łagodny (--gentle): niższy priorytet procesu, przerwa po każdym kroku (praca GPU ok. 60% czasu) i dłuższa pauza, gdy macOS ogranicza procesor.
-Użycie: python -I train.py --data DIR --run DIR [--epochs 1 --bs 16 --lr 1e-4 --gentle --max-steps N --measure N]"""
+Użycie: python -I train.py --data DIR --run DIR [--valid DIR --epochs 1 --bs 16 --lr 5e-5 --gentle --max-steps N --measure N]"""
 import argparse
 import json
 import os
@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import data as D  # noqa: E402
 import texo as T  # noqa: E402
+import valid as V  # noqa: E402
 
 STOP = {"flag": False, "why": ""}
 
@@ -46,29 +47,17 @@ def throttled():
     return False
 
 
-def lev(a, b):
-    d = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        p, d[0] = d[0], i
-        for j, y in enumerate(b, 1):
-            p, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, p + (x != y))
-    return d[-1]
-
-
-@torch.no_grad()
-def val_cer(model, ds, dev, n=96, bs=32):
-    """CER na tokenach (greedy) na pierwszych n próbkach zbioru monitorującego."""
+def check(model, data, dev, step, hist, say):
+    """Walidacja na wszystkich zbiorach z valid.py (pismo, crohme, druk, zdjecia). Pierwszy wpis to baza: starą umiejętność porównujemy z nią,
+    żeby regres (jak w próbie 1: druk 5 -> 13%) było widać w trakcie, a nie po fakcie. Surowe wagi są trochę gorsze niż po uśrednieniu (blend.py)."""
+    if not data:
+        return
     model.eval()
-    n = min(n, len(ds))
-    err = tot = 0
-    for k in range(0, n, bs):
-        idx = list(range(k, min(k + bs, n)))
-        u8 = torch.from_numpy(np.stack([ds.get(i)[0] for i in idx])).to(dev)
-        for i, (hyp, _) in zip(idx, model.greedy(u8)):
-            ref = ds.get(i)[1]
-            err += lev(ref, hyp)
-            tot += len(ref)
-    return err / max(tot, 1)
+    r = V.cer(model, data, dev)
+    hist.append((step, r))
+    b = hist[0][1]
+    worse = [s for s in r if s != "pismo" and r[s] > 1.5 * b[s] + 1]
+    say(f"  walidacja, krok {step}: " + ", ".join(f"{s} {c:.1f}% (baza {b[s]:.1f})" for s, c in r.items()) + (f"  UWAGA, REGRES: {', '.join(worse)}" if worse else ""))
 
 
 def save_ckpt(path, model, opt, step, extra):
@@ -83,11 +72,12 @@ def main():
     ap.add_argument("--run", required=True)
     ap.add_argument("--epochs", type=float, default=1.0)
     ap.add_argument("--bs", type=int, default=16)
-    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--valid", help="katalog z valid.py (walidacja w trakcie)")
+    ap.add_argument("--lr", type=float, default=5e-5, help="próba 1 miała 1e-4 i przestrzeliła: uśrednione w połowie drogi wagi były lepsze także na arkuszu-01")
     ap.add_argument("--warmup", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--ckpt-every", type=int, default=200)
-    ap.add_argument("--val-every", type=int, default=1000)
+    ap.add_argument("--val-every", type=int, default=500)
     ap.add_argument("--gentle", action="store_true")
     ap.add_argument("--max-steps", type=int, default=0, help="zatrzymaj po tylu krokach (test); harmonogram dalej liczony do końca epoki")
     ap.add_argument("--project", type=int, default=50000, help="przy --measure: dla ilu obrazów podać czas całej próby")
@@ -101,7 +91,7 @@ def main():
         os.nice(10)
     torch.manual_seed(a.seed)
     dev = T.device()
-    ds, vs = D.Shards(a.data, "train"), D.Shards(a.data, "valid")
+    ds, vs = D.Shards(a.data, "train"), V.load(a.valid) if a.valid and not a.measure else {}
     n = len(ds)
     per_epoch = n // a.bs
     total = int(per_epoch * a.epochs)
@@ -130,6 +120,9 @@ def main():
     say(f"próbek {n}, krok {a.bs}, kroków {total}, urządzenie {dev}, tryb {'łagodny' if a.gentle else 'pełny'}")
     stop_at = (step + a.measure) if a.measure else (a.max_steps or total)
     stop_at = min(stop_at, total)
+    if step == 0 and not hist:
+        check(model, vs, dev, 0, hist, say)
+        t0 = time.time()
     while step < stop_at and not STOP["flag"]:
         if (run / "PAUSE").exists():
             STOP["flag"], STOP["why"] = True, "plik PAUSE"
@@ -170,18 +163,15 @@ def main():
             (run / "status.json").write_text(json.dumps({"step": step, "total": total, "loss": ema, "steps_per_s": sps, "eta_min": eta / 60, "state": "działa"}))
         if not a.measure and (step % a.ckpt_every == 0):
             save_ckpt(ck, model, opt, step, {"hist": hist})
-        if not a.measure and step % a.val_every == 0 and len(vs):
-            c = val_cer(model, vs, dev)
-            hist.append((step, c))
-            say(f"  walidacja (96 próbek MathWriting-valid, tokeny): CER {100 * c:.1f}%")
+        if not a.measure and step % a.val_every == 0 and step < total:
+            check(model, vs, dev, step, hist, say)
     if a.measure:
         el = time.time() - (warm_t or t0)
         sps = (step - (warm_s if warm_t else s0)) / el
         say(f"POMIAR: {sps:.3f} kr/s, {sps * a.bs:.1f} obr/s, pamięć GPU {torch.mps.driver_allocated_memory() / 1e9:.1f} GB; {a.project} obrazów × {a.epochs:g} epoka = {a.project * a.epochs / (sps * a.bs) / 60:.0f} min treningu (tryb {'łagodny' if a.gentle else 'pełny'})")
         return
-    if len(vs) and step >= total:
-        hist.append((step, val_cer(model, vs, dev)))
-        say(f"  walidacja końcowa: CER {100 * hist[-1][1]:.1f}%")
+    if step >= total and (not hist or hist[-1][0] < total):
+        check(model, vs, dev, step, hist, say)
     save_ckpt(ck, model, opt, step, {"hist": hist})
     state = "pauza" if STOP["flag"] else ("gotowe" if step >= total else f"zatrzymane na {step}")
     if step >= total:

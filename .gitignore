@@ -88,3 +88,6 @@ test-screenshots/
 .playwright-mcp/
 .worktrees/
 output/
+
+# Python
+__pycache__/
