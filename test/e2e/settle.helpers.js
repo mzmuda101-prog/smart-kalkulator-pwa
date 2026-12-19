@@ -20,9 +20,12 @@ async function settle(page, opts = {}) {
       ].map((s) => rect(q(s))).join('|')
         + '#' + (ex ? ex.value + ex.selectionStart + ex.selectionEnd + (document.activeElement === ex) : '')
         + '#' + (f ? f.innerHTML.length + f.className : '') + '#' + (q('.calc-display') ? q('.calc-display').className : '')
-        + '#' + (res ? res.textContent + getComputedStyle(res).fontSize : '');
+        + '#' + (res ? res.textContent + getComputedStyle(res).fontSize : '')
+        + '#' + Math.round(window.scrollY) + ',' + Math.round(window.scrollX); // przewijanie (smooth scrollIntoView) też jest ruchem
     };
-    const busy = () => document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+    const running = (a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().iterations !== Infinity;
+    // <number-flow> (js/nf-engine.js) ma własną flagę _animating do zdarzenia animationsfinish; nowa zmiana w jego trakcie nie daje animationsstart
+    const busy = () => document.getAnimations().some(running) || [...document.querySelectorAll('number-flow')].some((nf) => nf._animating);
     const t0 = performance.now();
     let last = null, still = 0;
     const tick = () => {
@@ -41,4 +44,18 @@ async function waitLoupeOpen(page) {
   await settle(page);
 }
 
-module.exports = { settle, waitLoupeOpen };
+/** [PL] Jeden element: czeka, aż jego prostokąt nie zmieni się przez kilka klatek (np. po obrocie ekranu). */
+async function settleBox(page, selector, frames = 4) {
+  await page.waitForFunction(({ selector, frames }) => {
+    const el = document.querySelector(selector);
+    if (!el) return false;
+    const b = el.getBoundingClientRect();
+    const key = [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 10)).join(',');
+    const st = window.__settleBox || (window.__settleBox = { key: null, n: 0 });
+    if (st.key === key) st.n++; else { st.key = key; st.n = 0; }
+    return st.n >= frames;
+  }, { selector, frames }, { polling: 'raf' });
+  await page.evaluate(() => { window.__settleBox = null; });
+}
+
+module.exports = { settle, waitLoupeOpen, settleBox };

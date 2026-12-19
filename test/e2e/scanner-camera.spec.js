@@ -1,5 +1,6 @@
 // Aparat na żywo w oknie skanera (js/scanner.js). Osobny plik: fałszywa kamera Chromium wymaga launchOptions na poziomie pliku.
 const { test, expect } = require('playwright/test');
+const { settleBox } = require('./settle.helpers');
 const fs = require('fs'), path = require('path');
 const FRAC_EXPR = 'lim n→∞ (2n+1)/(6n+5)';
 const fixtureBuf = (name) => fs.readFileSync(path.join(__dirname, '../fixtures/formulas', name + '.png'));
@@ -169,6 +170,7 @@ test.describe('aparat na żywo', () => {
   test('łap sam: nieruchoma klatka — wykrywanie i ostrość nie powtarzają się co tick', async ({ page }) => {
     await page.addInitScript(() => { window.__scannerAutoStats = {}; });
     await openCamera(page);
+    // pauza celowa: ~8 ticków pętli „Łap sam” na stojącej klatce — upływ czasu jest przedmiotem testu
     await page.waitForTimeout(4000); // ~8 ticków na stojącej klatce
     const s = await page.evaluate(() => window.__scannerAutoStats);
     expect(s.detect).toBeGreaterThanOrEqual(1); expect(s.detect).toBeLessThanOrEqual(2);
@@ -180,6 +182,7 @@ test.describe('aparat na żywo', () => {
     await openCamera(page);
     await expect(page.locator('.scanner-cross')).toBeVisible();
     await page.evaluate(() => { window.__read = 0; MATM0_OCR.read = async () => { window.__read++; return { latex: '', expr: '', ms: 1 }; }; });
+    // pauza celowa: asercja negatywna: przez 2 s nie może wystartować żaden odczyt w tle
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => window.__read)).toBe(0); // brak auto-OCR w tle
     let previewFrame = null;
@@ -204,6 +207,7 @@ test.describe('aparat na żywo', () => {
       Object.defineProperty(window, 'MATM0_FIMG', { configurable: true, get: () => v, set: (x) => { if (x) x.blurScore = () => 1; v = x; } });
     });
     await openCamera(page);
+    // pauza celowa: ticki pętli „Łap sam” — upływ czasu jest przedmiotem testu
     await page.waitForTimeout(4200);
     const s = await page.evaluate(() => window.__scannerAutoStats);
     expect(s.blur).toBeGreaterThanOrEqual(4); expect(s.blur).toBeLessThanOrEqual(10);
@@ -255,6 +259,7 @@ test.describe('aparat na żywo', () => {
     await expect(card).toHaveAttribute('aria-label', 'Złapany wzór: ' + FRAC_EXPR);
     expect(await page.evaluate(() => window.__real)).toBeGreaterThanOrEqual(2);
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeDisabled();
+    // pauza celowa: asercja negatywna: pętla przy otwartej karcie nic nie pokazuje
     await page.waitForTimeout(1500); // pętla przy otwartej karcie nic nie pokazuje
     await expect(page.locator('.scanner-hint')).toBeHidden();
     await card.getByRole('button', { name: 'Wstaw', exact: true }).click();
@@ -274,6 +279,7 @@ test.describe('aparat na żywo', () => {
     await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
     await expect(page.locator('.scanner-preview')).toBeVisible();
     const n = await page.evaluate(() => window.__started);
+    // pauza celowa: asercja negatywna: karta ma nie wrócić przez 4 s
     await page.waitForTimeout(4000);
     await expect(card).toBeHidden();
     expect(await page.evaluate(() => window.__started)).toBe(n);
@@ -287,6 +293,7 @@ test.describe('aparat na żywo', () => {
     await expect.poll(() => page.evaluate(() => window.__started), { timeout: 8000 }).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
+    // pauza celowa: spóźnione odczyty dochodzą po zamknięciu — sprawdzamy, że nic nie wraca
     await page.waitForTimeout(3500); // spóźnione odczyty dochodzą po zamknięciu
     await expect(page.locator('.scanner-caught')).toBeHidden();
     expect(await live(page)).toBe(0);
@@ -301,9 +308,11 @@ test.describe('aparat na żywo', () => {
     await expect.poll(() => page.evaluate(() => window.__started), { timeout: 8000 }).toBeGreaterThan(0);
     const f0 = await page.locator('.scanner-frame').boundingBox(), cx = f0.x + f0.width / 2, cy = f0.y + f0.height / 2;
     await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 40, cy + 12, { steps: 6 }); await page.mouse.up();
+    // pauza celowa: odczyt w locie kończy się, a jego wynik ma odpaść — sprawdzamy brak skutku po czasie
     await page.waitForTimeout(3500); // odczyt w locie kończy się, ale jego wynik odpada
     await expect(page.locator('.scanner-caught')).toBeHidden();
     const n = await page.evaluate(() => window.__started);
+    // pauza celowa: asercja negatywna: bez ruchu obrazu nie startują nowe odczyty
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => window.__started)).toBe(n); // wstrzymane do ruchu obrazu
     const f = await page.locator('.scanner-frame').boundingBox();
@@ -317,6 +326,7 @@ test.describe('aparat na żywo', () => {
   test('łap sam bez pobranego modelu: uśpione, bez zgody, krzyżyka i karty; „Zrób” pokazuje zgodę', async ({ page }) => {
     await page.addInitScript(() => { window.__modelNotReady = true; });
     await openCamera(page);
+    // pauza celowa: asercja negatywna: dialog modelu nie może się otworzyć w ciągu 4 s
     await page.waitForTimeout(4000);
     await expect(page.locator('dialog.model-dialog[open]')).toHaveCount(0);
     await expect(page.locator('.scanner-caught')).toBeHidden();
@@ -329,6 +339,7 @@ test.describe('aparat na żywo', () => {
     await page.addInitScript(() => localStorage.setItem('matm0_settings', JSON.stringify({ scannerAuto: false })));
     await openCamera(page);
     await mockOcr(page);
+    // pauza celowa: asercja negatywna: wynik nie może się pojawić w ciągu 4 s
     await page.waitForTimeout(4000);
     await expect(page.locator('.scanner-caught')).toBeHidden();
     expect(await page.evaluate(() => window.__started)).toBe(0);
@@ -411,7 +422,7 @@ test.describe('aparat na żywo', () => {
     });
     const vp = page.viewportSize();
     await page.setViewportSize({ width: vp.height, height: vp.width });
-    await page.waitForTimeout(500);
+    await settleBox(page, '.scanner-stage');
     const stage = await page.locator('.scanner-stage').boundingBox();
     await page.locator('.scanner-frame').focus();
     await page.keyboard.press('ArrowRight');
@@ -495,6 +506,7 @@ test.describe('podgląd kryje scenę', () => {
       MATM0_OCR.read = async () => { window.__reads++; return { latex: '', expr: '1+1', ms: 1 }; };
     });
     await expect(page.locator('.scanner-hint')).toHaveText('Podejdź bliżej', { timeout: 5000 });
+    // pauza celowa: asercja negatywna: bez migotania i bez 3-sekundowej pauzy po FAIL_PAUSE tickach
     await page.waitForTimeout(2600); // bez migotania / 3-sekundowej pauzy po FAIL_PAUSE tickach
     await expect(page.locator('.scanner-hint')).toHaveText('Podejdź bliżej');
     expect(await page.evaluate(() => window.__reads)).toBe(0);
@@ -533,6 +545,7 @@ test.describe('podgląd kryje scenę', () => {
     await expect.poll(() => page.evaluate(() => MATM0_SCANNER._frame().w), { timeout: 4000 }).toBeLessThan(0.32);
     // 2. powolny ruch (krótkie szarpnięcie ponad STILL_DIFF, ale poniżej MOVE_BIG) + nowy większy wzór (~320/640 = 0.50)
     await page.evaluate(() => { window.__shift = 40; window.__boxW = 320; window.__boxH = 96; });
+    // pauza celowa: powolny ruch obrazu trwa określony czas — czas jest częścią scenariusza
     await page.waitForTimeout(700);
     await page.evaluate(() => { window.__shift = 0; });
     // ramka ma urosnąć do nowego wzoru zamiast zostać zamrożona na 0.23
@@ -601,6 +614,7 @@ test.describe('podgląd kryje scenę', () => {
     await expect(page.locator('.scanner-hint')).toHaveText('Stuknij we wzór albo ustaw ramkę');
     expect(await page.evaluate(() => window.__reads)).toBe(0);
     // nie gasną po standardowym 1,3 s
+    // pauza celowa: asercja negatywna: podpowiedzi nie gasną po standardowym 1,3 s
     await page.waitForTimeout(1600);
     await expect(hints).toHaveCount(2);
     expect(await hints.first().evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
@@ -700,8 +714,7 @@ test.describe('podgląd kryje scenę', () => {
     // zmiana na dłuższy komunikat: pigułka przechodzi szerokością, a po 350 ms sprząta inline style.width
     await page.evaluate(() => { window.__mode = 'dark'; });
     await expect(hint).toHaveText('Za ciemno — włącz światło', { timeout: 4000 });
-    await page.waitForTimeout(350);
-    expect(await hint.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
+    await expect.poll(() => hint.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
     // reduced motion: brak animacji linii skanu i dialogu
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('.scanner-frame').evaluate((e) => e.classList.add('is-reading'));
@@ -782,6 +795,7 @@ test.describe('aparat Androida (atrapa)', () => {
     await expect(btn).toHaveText('Udostępnij');
     expect(names).toHaveLength(0);
     const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+    // pauza celowa: asercja negatywna: drugi plik nie może dojść po czasie
     await page.waitForTimeout(300);
     expect(names).toHaveLength(1); // jeden plik: iPhone przy „Zapisz obraz” gubił osobny .json
     expect(names[0]).toMatch(/^klatka-.*\.png$/);
@@ -878,6 +892,7 @@ test.describe('aparat Androida (atrapa)', () => {
     await page.addInitScript(fakeCamera, { auto: true, blur: 6, photo: 'same' });
     await openScanner(page);
     await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 6000 });
+    // pauza celowa: dwa pomiary ostrości (co ~0,8 s) — czas jest przedmiotem testu
     await page.waitForTimeout(1700); // dwa pomiary ostrości
     expect((await page.evaluate(() => MATM0_SCANNER._frame())).w).toBeGreaterThan(0.7); // domyślna ramka
     const r = await shootAndRead(page); // zdjęcie z atrapy jest ostre: ramka dociągnięta na nim
@@ -892,6 +907,7 @@ test.describe('aparat Androida (atrapa)', () => {
     await page.addInitScript(fakeCamera, { auto: true, blur: 6, caps: { focusMode: ['continuous', 'single-shot'] } });
     await openScanner(page);
     await expect(page.locator('.scanner-hint')).toHaveText('Nieostro — odsuń trochę telefon', { timeout: 6000 });
+    // pauza celowa: dawniej prośba szła co 3 s — sprawdzamy, że przez 3,5 s nie poszła
     await page.waitForTimeout(3500); // dawniej prośba szła co 3 s
     expect(await page.evaluate(() => window.__applied.length)).toBe(0);
   });
@@ -944,6 +960,7 @@ test.describe('aparat Androida (atrapa)', () => {
     const before = await page.evaluate(() => MATM0_SCANNER._frame());
     // przesuwamy wzór w lewo o 60 px (~0.094 szerokości) i od razu klikamy „Zrób”
     await page.evaluate(() => { window.__seen = null; window.__dx = -60; });
+    // pauza celowa: 2 klatki strumienia (rysowanie co 80 ms) w nowej pozycji — czas źródła obrazu jest przedmiotem testu
     await page.waitForTimeout(160); // 2 klatki strumienia w nowej pozycji
     await page.getByRole('button', { name: 'Zrób', exact: true }).click();
     // nie „jakikolwiek odczyt”: „Łap sam” czyta w tle i jego spóźniony odczyt sprzed „Zrób” bywał brany za odczyt zdjęcia

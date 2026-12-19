@@ -110,7 +110,6 @@ test('scenariusz NL na mobile (393x852): podpowiedzi, ładowanie bez ducha, napr
 
     // 1a. „pogoda” + pauza 600 ms → chipy kontekstowe, zero „Nie rozumiem”
     await H.setExpression(page, 'pogoda');
-    await page.waitForTimeout(600);
     const hint = page.locator('#calcLiveHint');
     await expect(hint).toBeVisible();
     const chipsText = await hint.locator('.calc-hint-chip').allTextContents();
@@ -139,6 +138,7 @@ test('scenariusz NL na mobile (393x852): podpowiedzi, ładowanie bez ducha, napr
     const result = page.locator('#calcResult');
     await expect(result).toHaveClass(/is-loading/);
     await expect(result).toContainText('Pobieram: Pogoda');
+    // pauza celowa: asercja negatywna: po 500 ms ładowanie nadal trwa (bez ducha)
     await page.waitForTimeout(500);
     await expect(result).toHaveClass(/is-loading/);
     await expect(result).toContainText('Pobieram: Pogoda');
@@ -181,6 +181,7 @@ test('scenariusz NL na mobile (393x852): podpowiedzi, ładowanie bez ducha, napr
     // 1d. Zdania z przyimkami i zegarem zostają tekstem (bez .is-drawn)
     for (const q of ['pogoda na jutro wrocław', 'dojazd z gdańska do krakowa', 'od 8:00 do 16:30']) {
         await H.setExpression(page, q);
+        // pauza celowa: asercja negatywna: .is-drawn nie może się włączyć po chwili
         await page.waitForTimeout(100);
         await expect(page.locator('.calc-display'), `"${q}" nie może włączać .is-drawn`).not.toHaveClass(/is-drawn/);
         await expect(page.locator('#calcFormula')).toBeHidden();
@@ -200,7 +201,6 @@ test('wyłączone standardLiveHint = false + „pogoda” → łagodna wskazówk
     await H.waitAppReady(page);
 
     await H.setExpression(page, 'pogoda');
-    await page.waitForTimeout(600);
     const hint = page.locator('#calcLiveHint');
     await expect(hint).toBeVisible();
     await expect(hint.locator('.calc-incomplete-hint')).toHaveText('Wpisz miasto');
@@ -229,12 +229,14 @@ test('anulowanie w locie (debounce 650 ms + abortPending): „pogoda wroc” →
 
     await page.focus('#calcExpr');
     await page.keyboard.type('pogoda wroc');
+    // pauza celowa: po 650 ms debounce zapytanie dla „wroc” jest już w locie — czas debounce jest przedmiotem
     await page.waitForTimeout(750); // po 650 ms debounce: zapytanie dla „wroc” jest już w locie
     await page.keyboard.type('ław');
 
     const result = page.locator('#calcResult');
     await expect(result).toContainText('°C', { timeout: 5000 });
     await expect(result).not.toHaveClass(/is-loading/);
+    // pauza celowa: asercja negatywna: spóźniony „wroc” nic nie nadpisuje
     await page.waitForTimeout(450); // upewnij się, że spóźniony „wroc” nic nie nadpisał
 
     await expect(result).toContainText('°C');
@@ -300,7 +302,6 @@ test('Instrukcja + #i-info + cele dotykowe na 320x568 SE i 393x852 iPhone', asyn
         // „abcdef” + pauza 650 ms → chip „…instrukcję” z nieuciętą ikoną .calc-info-icon
         await H.clearCalc(page);
         await H.setExpression(page, 'abcdef');
-        await page.waitForTimeout(650);
 
         const unknownChip = page.locator('#calcLiveHint .calc-hint-chip--suggest.is-unknown');
         await expect(unknownChip, `${vp.width}x${vp.height}: brak chipa is-unknown`).toBeVisible();
@@ -343,7 +344,6 @@ test('scenariusz NL na desktopie (_calcAssistWide): chipy w #calcLiveHint, pogod
 
     // 1. „pogoda” → chipy w #calcLiveHint, zero „Nie rozumiem” w #calcEmptySuggest
     await H.setExpression(page, 'pogoda');
-    await page.waitForTimeout(600);
     await expect(hint).toBeVisible();
     expect(await hint.locator('.calc-hint-chip').allTextContents()).toEqual(['Wrocław', 'Warszawa', 'jutro', 'za 4 h']);
     await expect(emptySuggest).toBeHidden();
@@ -358,6 +358,7 @@ test('scenariusz NL na desktopie (_calcAssistWide): chipy w #calcLiveHint, pogod
     // 3. „abcdef” → „instrukcję” + widoczna .calc-info-icon — od v1.09.45 (audyt #82) w ekraniku jak na telefonie,
     //    nie osobnym rzędem pod wynikiem (rząd dokładał wysokość i spychał klawisze)
     await H.setExpression(page, 'abcdef');
+    // pauza celowa: podpowiedź „Nie rozumiem” po debounce — sprawdzamy, że nie ma osobnego rzędu
     await page.waitForTimeout(600);
     await expect(emptySuggest).toBeHidden();
     const unknownChip = hint.locator('.calc-hint-chip--suggest.is-unknown');

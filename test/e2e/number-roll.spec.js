@@ -2,6 +2,7 @@
 //      kalkulator główny, sąsiedzi (Kroki, ≈), chipy Notatnika, pasek Łącznie i rozpisanie pensji.
 //      textContent zostaje dokładnie wynikiem; dopisana linia i historia nie toczą cudzej liczby.
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 const H = require('./calc-ui.helpers.js');
 
@@ -17,6 +18,7 @@ async function nfAnimatedAfter(page, sel, change) {
     document.addEventListener('animationsstart', window.__nfHandler, true);
   }, sel);
   await change();
+  // pauza celowa: okno zbierania startów animacji (animationsstart) — liczymy, ile ich było, więc czas jest przedmiotem
   await page.waitForTimeout(450);
   return page.evaluate(() => {
     document.removeEventListener('animationsstart', window.__nfHandler, true);
@@ -35,7 +37,7 @@ test('Notatnik: zmieniona cena toczy się w miejscu, dopisana linia nie', async 
   const starts = await nfAnimatedAfter(page, '.np-gutter', () => NP.setNotepadText(page, 'chleb: 19\nmleko: 4'));
   expect(starts.length).toBeGreaterThan(0);
   await expect(chip).toHaveText('19'); // textContent = dokładnie wynik
-  await page.waitForTimeout(300);
+  await settle(page);
 
   const afterInsert = await nfAnimatedAfter(page, '.np-gutter', () => NP.setNotepadText(page, 'ser: 7\nchleb: 19\nmleko: 4'));
   expect(afterInsert.length).toBe(0);
@@ -65,7 +67,7 @@ test('płynna szerokość: chip „razem” rośnie płynnie i sprząta inline w
   const wBefore = await sumChip.evaluate((el) => el.getBoundingClientRect().width);
   await NP.setNotepadText(page, 'a: 9999\nb: 4\nrazem');
   await expect(sumChip).toHaveText(/10\s*003/);
-  await page.waitForTimeout(800);
+  await settle(page);
   const after = await sumChip.evaluate((el) => ({ w: el.getBoundingClientRect().width, inlineW: el.style.width }));
   expect(after.w).toBeGreaterThan(wBefore + 10);
   expect(after.inlineW).toBe(''); // po animacji bez stylu
@@ -83,6 +85,7 @@ test('Notatnik Łącznie: brak podwójnego toczenia, „!” z lewej bez ucinani
     NP.setNotepadText(page, 'Przychód: 14 000 zł\nKoszty: 20 000 zł\nSkładki: 10 000 zł')
   );
   await expect(total).toHaveText(/44\s*000,00\s*zł/);
+  // pauza celowa: zero powtórki animacji po 340 ms — sprawdzamy brak zdarzenia po czasie
   await page.waitForTimeout(400);
   // Dokładnie jeden start animacji — ZERO powtórki po 340 ms
   expect(starts.length).toBe(1);
@@ -128,7 +131,7 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   await H.setExpression(page, '65*8');
   await expect(page.locator('#calcResult')).toHaveText('520');
   await expect(page.locator('#calcResult number-flow')).toBeAttached();
-  await page.waitForTimeout(720); // poczekaj na koniec pierwszego toczenia (animationsfinish), by złapać nowy animationsstart
+  await settle(page); // poczekaj na koniec pierwszego toczenia (animationsfinish), by złapać nowy animationsstart
   const decStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, '65*8+0.5'));
   await expect(page.locator('#calcResult')).toHaveText('520,5');
   expect(decStarts.length).toBe(1);
@@ -141,7 +144,7 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   await H.setExpression(page, 'uprość √89');
   await expect(page.locator('#calcResult')).toHaveText('√89');
   await expect(page.locator('#calcExplainTip')).toBeVisible();
-  await page.waitForTimeout(720);
+  await settle(page);
   const tipBefore = await page.locator('#calcExplainTip').boundingBox();
   const radStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, 'uprość √898'));
   await expect(page.locator('#calcResult')).toHaveText('√898');
@@ -165,7 +168,7 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   await expect(page.locator('#calcResult')).toHaveText('2√222');
   await H.setExpression(page, 'uprosc sqrt(88)');
   await expect(page.locator('#calcResult')).toHaveText('2√22');
-  await page.waitForTimeout(550);
+  await settle(page);
   const fsBack = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize));
   expect(fsBack).toBeGreaterThanOrEqual(fsStart - 1); // font NIE kurczy się po kasowaniu 2√222 → 2√22!
   const swapStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, 'uprosc sqrt(85)'));
@@ -174,7 +177,7 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
 
   // 5. Regresja nagrania 2026-12-02 10:43: 2 linie (2× <number-flow>), notacja naukowa i brak mikro-wzoru przy „Liczba za duża”
   await H.setExpression(page, '65*54^12');
-  await page.waitForTimeout(600);
+  await settle(page);
   const twoLineState = await page.evaluate(() => {
     const r = document.getElementById('calcResult');
     return { text: r.textContent, nfCount: r.querySelectorAll('number-flow').length };
@@ -186,7 +189,7 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   await H.setExpression(page, '65*54^120');
   await expect(page.locator('#calcResult')).toContainText('10²⁰⁹');
   await expect(page.locator('#calcResult number-flow')).toHaveCount(1);
-  await page.waitForTimeout(650);
+  await settle(page);
   const sciStarts = await nfAnimatedAfter(page, '#calcResult', () => H.setExpression(page, '65*54^1200'));
   await expect(page.locator('#calcResult')).toContainText('10²⁰⁸⁰');
   expect(sciStarts.length).toBe(1);
@@ -198,16 +201,17 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   // 6. Regresja nagrania 2026-12-09 19:54: 52^5 ↔ 52^55 (zwykła ↔ notacja naukowa) bez ucinania 10⁹⁴, bez skoku fontu i z płynną wymianą
   await H.setExpression(page, '654*65-52^5');
   await expect(page.locator('#calcResult')).toContainText('380');
-  await page.waitForTimeout(550);
+  await settle(page);
   const toSciStarts = await nfAnimatedAfter(page, '#calcResult', async () => {
     await H.setExpression(page, '654*65-52^55');
+    // pauza celowa: próbkujemy stan W TRAKCIE animacji (30 ms po zmianie) — settle zepsułby pomiar
     await page.waitForTimeout(30);
     const early = await page.evaluate(() => {
       const r = document.getElementById('calcResult'), row = r.closest('.calc-result-row'), nf = r.querySelector('number-flow');
       return { fs: parseFloat(getComputedStyle(r).fontSize), nfW: nf ? nf.getBoundingClientRect().width : 0, rowW: row.getBoundingClientRect().width };
     });
     expect(early.nfW).toBeLessThanOrEqual(early.rowW + 1); // ⁴ w 10⁹⁴ nigdy nie jest ucięte w trakcie animacji
-    await page.waitForTimeout(480);
+    await settle(page);
     const settledFs = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize));
     expect(Math.abs(early.fs - settledFs)).toBeLessThanOrEqual(0.6); // brak przeskoku fontu po animacji
   });
@@ -216,6 +220,7 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   // Powrót 52^55 → 52^5: wjazd z lewej i wyjazd · 10⁹⁴ w prawo bez rozpychania strony i bez śladu po zakończeniu
   const backPlainStarts = await nfAnimatedAfter(page, '#calcResult', async () => {
     await H.setExpression(page, '654*65-52^5');
+    // pauza celowa: próbkujemy stan W TRAKCIE animacji (30 ms po zmianie) — settle zepsułby pomiar
     await page.waitForTimeout(30);
     const mid = await page.evaluate(() => {
       const r = document.getElementById('calcResult'), row = r.closest('.calc-result-row'), nf = r.querySelector('number-flow');
@@ -226,16 +231,18 @@ test('Kalkulator: oficjalny NumberFlow na 520 → 520,5 → -479,5 → 520 zł o
   });
   await expect(page.locator('#calcResult')).toContainText('380');
   expect(backPlainStarts.length).toBe(1);
-  await page.waitForTimeout(450);
+  await settle(page);
   const settledOv = await page.evaluate(() => { const r = document.getElementById('calcResult'); return r.scrollWidth - r.clientWidth; });
   expect(settledOv).toBeLessThanOrEqual(2);
   // Szybkie przerywanie 52^55 → 52^5 → 52^55 zostawia dokładnie właściwy tekst bez wiszących duchów
   await H.setExpression(page, '654*65-52^55');
+  // pauza celowa: szybkie przerywanie 52^55 → 52^5 → 52^55: odstęp 70 ms jest scenariuszem
   await page.waitForTimeout(70);
   await H.setExpression(page, '654*65-52^5');
+  // pauza celowa: szybkie przerywanie: odstęp 70 ms jest scenariuszem
   await page.waitForTimeout(70);
   await H.setExpression(page, '654*65-52^55');
-  await page.waitForTimeout(550);
+  await settle(page);
   await expect(page.locator('#calcResult')).toContainText('10⁹⁴');
 });
 
