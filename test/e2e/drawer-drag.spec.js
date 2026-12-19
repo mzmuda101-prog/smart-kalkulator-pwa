@@ -3,6 +3,7 @@
 //  Długie przeciągnięcie za nagłówek zamyka, krótkie wraca, przycisk w nagłówku działa jak dawniej.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -13,7 +14,7 @@ async function drag(page, sel, dy, steps = 8) {
   await page.mouse.down();
   for (let i = 1; i <= steps; i++) await page.mouse.move(x, y + (dy * i) / steps);
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  await settle(page);
 }
 
 test('historia: krótkie przeciągnięcie wraca, długie zamyka', async ({ page }) => {
@@ -23,7 +24,7 @@ test('historia: krótkie przeciągnięcie wraca, długie zamyka', async ({ page 
   await page.keyboard.press('Enter');
   await page.locator('#openHistory').click();
   await expect(page.locator('body')).toHaveClass(/history-open/);
-  await page.waitForTimeout(400);
+  await settle(page);
   await drag(page, '#historyDrawer .history-header h3', 20); // poniżej 24 px nawet szybki ruch nie zamyka
   await expect(page.locator('body')).toHaveClass(/history-open/);
   expect(await page.locator('#historyDrawer').evaluate(el => el.style.transform)).toBe('');
@@ -35,7 +36,7 @@ test('historia: przycisk zamknięcia w nagłówku działa mimo przeciągania za 
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   if (await page.evaluate(() => innerWidth >= 1024)) test.skip();
   await page.locator('#openHistory').click();
-  await page.waitForTimeout(400);
+  await settle(page);
   await page.locator('#closeHistory').click();
   await expect(page.locator('body')).not.toHaveClass(/history-open/);
 });
@@ -47,13 +48,13 @@ test('historia: chwyt za uchwyt i tuż nad krawędzią szuflady też zamyka', as
   for (const above of [0, 8]) {
     await page.locator('#openHistory').click();
     await expect(page.locator('body')).toHaveClass(/history-open/);
-    await page.waitForTimeout(400);
+    await settle(page);
     const h = await page.locator('#historyDrawer .drawer-handle').boundingBox();
     const d = await page.locator('#historyDrawer').boundingBox();
     const x = h.x + h.width / 2 + 50, y = above ? d.y - above : h.y + h.height / 2; // 50 px obok belki, 8 px nad krawędzią
     await page.mouse.move(x, y); await page.mouse.down();
     for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + 50 * i);
-    await page.mouse.up(); await page.waitForTimeout(400);
+    await page.mouse.up(); await settle(page);
     await expect(page.locator('body')).not.toHaveClass(/history-open/);
   }
 });
@@ -68,7 +69,7 @@ for (const [name, open, openCls, drawer, closeFn] of [
   if (await page.evaluate(() => innerWidth >= 1024)) test.skip();
   await page.locator(open).click();
   await expect(page.locator('body')).toHaveClass(openCls);
-  await page.waitForTimeout(400);
+  await settle(page);
   const cv = () => page.locator(drawer).evaluate((el) => getComputedStyle(el).contentVisibility);
   expect(await cv()).not.toBe('hidden');
   await page.evaluate(closeFn);

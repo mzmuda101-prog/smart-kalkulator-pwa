@@ -2,6 +2,7 @@
 //  SKANER — pobieranie modelu odczytu wzorów za zgodą (js/model-store.js)
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settleBox } = require('./settle.helpers');
 
 const NAME = 'formulanet-s';
 const ENSURE = (n) => `window.__got = []; MATM0_MODELS.ensure('${n}', { onProgress: (g, t) => window.__got.push([g, t]) })
@@ -899,6 +900,7 @@ test.describe('odporność skanera', () => {
     await readOnce();
     expect(await page.evaluate(() => MATM0_OCR._workers())).toBe(1);
     await icon.click(); // otwarte znowu przed upływem limitu: worker zostaje
+    // pauza celowa: worker ma zostać po ponownym otwarciu przed upływem limitu — upływ czasu jest przedmiotem
     await page.waitForTimeout(2000);
     expect(await page.evaluate(() => MATM0_OCR._workers())).toBe(1);
   });
@@ -1093,7 +1095,7 @@ test.describe('stuknij we wzór', () => {
     const p = await at(page, 900 / 1200, 610 / 900);
     await touch(page, 'pointerdown', 1, p.x, p.y); await touch(page, 'pointerup', 1, p.x, p.y);
     await expect.poll(() => scan(page, () => window.MATM0_SCANNER._view().z)).toBeGreaterThan(1.5);
-    await page.waitForTimeout(600); // koniec animacji (260 ms dojazd ramki + 300 ms)
+    await settleBox(page, '.scanner-frame'); // koniec animacji (260 ms dojazd ramki + 300 ms)
     const s = await page.locator('.scanner-stage').boundingBox(), f = await page.locator('.scanner-frame').boundingBox();
     expect(f.width / s.width).toBeGreaterThan(0.3); expect(f.width / s.width).toBeLessThan(0.75);
     expect(f.x).toBeGreaterThanOrEqual(s.x); expect(f.x + f.width).toBeLessThanOrEqual(s.x + s.width); // ramka cała na ekranie
@@ -1105,6 +1107,7 @@ test.describe('stuknij we wzór', () => {
     await pickFile(page, Buffer.from(t.png)); await mockRead(page);
     const q = await at(page, 200 / t.W, 104 / t.H);
     await touch(page, 'pointerdown', 1, q.x, q.y); await touch(page, 'pointerup', 1, q.x, q.y);
+    // pauza celowa: asercja negatywna: stuknięcie poza wzorem nie zmienia zoomu
     await page.waitForTimeout(700);
     expect((await scan(page, () => window.MATM0_SCANNER._view())).z).toBe(1);
   });
@@ -1143,6 +1146,7 @@ test.describe('stuknij we wzór', () => {
     await touch(page, 'pointerdown', 1, a.x, a.y); await touch(page, 'pointerup', 1, a.x, a.y);
     await touch(page, 'pointerdown', 2, b.x, b.y); await touch(page, 'pointerup', 2, b.x, b.y);
     await expect(page.locator('#calcExpr')).toHaveValue('x+2');
+    // pauza celowa: asercja negatywna: wartość pola nie zmienia się po czasie
     await page.waitForTimeout(900);
     await expect(page.locator('#calcExpr')).toHaveValue('x+2');
   });
@@ -1153,6 +1157,7 @@ test.describe('stuknij we wzór', () => {
     await pickFile(page, Buffer.from(t.png)); await mockRead(page);
     const h = await page.locator('.scanner-handle[data-corner="se"]').boundingBox();
     await touch(page, 'pointerdown', 1, h.x + h.width / 2, h.y + h.height / 2); await touch(page, 'pointerup', 1, h.x + h.width / 2, h.y + h.height / 2);
+    // pauza celowa: asercja negatywna: stuknięcie w uchwyt nie uruchamia odczytu
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => window.__calls)).toBe(0);
   });
@@ -1263,6 +1268,7 @@ test.describe('podpowiedź wzorów', () => {
     await page.evaluate(() => { window.matm0ScannerHints = () => false; });
     const t = await threeFormulas(page);
     await pickFile(page, Buffer.from(t.png));
+    // pauza celowa: asercja negatywna: podpowiedź nie może się pojawić
     await page.waitForTimeout(300);
     await expect(page.locator('.scanner-formula-hint')).toHaveCount(0);
   });

@@ -21,6 +21,7 @@
 //   #54: Komenda — pusty pasek #graphResult ukryty przed komendą
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -79,11 +80,14 @@ test('#35 #50 #41: Notatnik — kontrast pigułki łącznie/4, etykieta walutowa
   await expect(page.locator('#npEditor .np-gutter')).toContainText('6 h 50 min');
 
   // #35 pigułka do podziału: łącznie / 4 musi mieć inny kolor tekstu niż tło!
-  const pillColors = await page.locator('#npEditor .np-gutter-row').nth(5).locator('.np-res').evaluate((el) => {
+  // Gutter bywa przebudowywany po pojawieniu się wyniku: element złapany wcześniej jest już odpięty i ma pusty getComputedStyle
+  // (tak padło na CI: color === backgroundColor === ''). Pytamy więc świeżo o element w każdej próbie i dopiero z niego czytamy kolory.
+  await expect.poll(() => page.evaluate(() => {
+    const el = document.querySelectorAll('#npEditor .np-gutter-row')[5]?.querySelector('.np-res');
+    if (!el || !el.isConnected) return 'brak elementu';
     const cs = getComputedStyle(el);
-    return { color: cs.color, bg: cs.backgroundColor };
-  });
-  expect(pillColors.color).not.toBe(pillColors.bg);
+    return cs.color && cs.backgroundColor && cs.color !== cs.backgroundColor ? 'ok' : JSON.stringify({ color: cs.color, bg: cs.backgroundColor });
+  })).toBe('ok');
 
   // #50 pusta sekcja # Podsumowanie nie ma klasy np-k-head na gutter-wrap (brak pustej niebieskiej pigułki)
   const emptySecHasBg = await page.locator('#npEditor .np-gutter-wrap').nth(4).evaluate((el) => el.classList.contains('np-k-head'));
@@ -117,7 +121,7 @@ test('#36 #37 #54: Ciemny motyw — ciemny canvas Komendy, kontrast .hb-try i uk
 
   // #36 #54 Komenda w ciemnym motywie: pusty #graphResult ukryty + ciemne tło canvasu (nie białe)
   await page.locator('.tab-btn[data-tab="komenda"]').click();
-  await page.waitForTimeout(150);
+  await settle(page);
   await expect(page.locator('#graphResult')).toBeHidden();
 
   const px = await page.locator('#graphCanvas').evaluate((c) => {
@@ -198,10 +202,10 @@ test('#42 #43 #48: Tryb Zdanie Kopiuj na 390 px, brak skoku arkusza Ściągi i K
   await page.locator('#calcHelpOpen').click();
   const helpSearch = page.locator('#helpSearch');
   await expect(helpSearch).toBeVisible();
-  await page.waitForTimeout(320); // koniec animacji wysuwania
+  await settle(page); // koniec animacji wysuwania
   const topBefore = (await helpSearch.boundingBox()).y;
   await helpSearch.fill('ml');
-  await page.waitForTimeout(100);
+  await settle(page);
   const topAfter = (await helpSearch.boundingBox()).y;
   expect(Math.abs(topAfter - topBefore)).toBeLessThan(20);
   await page.locator('#commandHelpClose').click();
@@ -211,10 +215,10 @@ test('#42 #43 #48: Tryb Zdanie Kopiuj na 390 px, brak skoku arkusza Ściągi i K
   await page.locator('#calcExplainTip').click();
   const drawer = page.locator('#commandHelpDrawer');
   await expect(drawer).toBeVisible();
-  await page.waitForTimeout(320);
+  await settle(page);
   const dBefore = (await drawer.boundingBox()).y;
   await page.locator('#stepsView .steps-mode button', { hasText: 'Odtwarzacz' }).click();
-  await page.waitForTimeout(100);
+  await settle(page);
   const dAfter = (await drawer.boundingBox()).y;
   expect(Math.abs(dAfter - dBefore)).toBeLessThan(20);
 });

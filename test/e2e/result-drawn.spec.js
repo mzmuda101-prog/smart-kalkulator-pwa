@@ -4,6 +4,7 @@
 //  Zasada: jeden wiersz, najwyżej −20%, dalej przewijanie w bok (palec, kółko) z mgłą; wynik nigdy nie wystaje poza panel w pionie.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 
 // [PL] Wysokość zainstalowanej apki na iPhonie (bez pasków Safari) — tak naprawdę wygląda panel u Mateusza
@@ -11,7 +12,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 async function setExpr(page, text) {
   await page.locator('#calcExpr').fill(text);
-  await page.waitForTimeout(900);
+  await settle(page);
 }
 
 const state = (page) => page.evaluate(() => {
@@ -53,7 +54,7 @@ test.describe('wynik jak wzór na telefonie', () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const y0 = await page.evaluate(() => window.scrollY);
     await page.mouse.wheel(0, 120);
-    await page.waitForTimeout(200);
+    await settle(page);
     expect(await page.evaluate(() => document.getElementById('calcResultDraw').scrollLeft)).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.scrollY)).toBe(y0);
   });
@@ -78,7 +79,7 @@ test.describe('wynik jak wzór na telefonie', () => {
     await setExpr(page, 'rozłóż x^2-1');
     await page.locator('#calcExpr').fill('rozłóż x^2-81');
     await page.waitForFunction(() => document.querySelectorAll('#calcResultDraw .rf-spin').length === 2, null, { timeout: 3000 }); // [EN] co klatkę (rAF)
-    await page.waitForTimeout(900);
+    await settle(page);
     const st = await page.evaluate(() => {
       const d = document.getElementById('calcResultDraw');
       return { ghost: !!d.querySelector('.rf-ghost'), spin: !!d.querySelector('.rf-spin, .rf-reel'), anim: d.classList.contains('rf-anim'),
@@ -92,9 +93,10 @@ test.describe('wynik jak wzór na telefonie', () => {
     await setExpr(page, "(x^3)'");
     for (const e of ["(x^4)'", "(x^12)'", "(x^12+x)'", "(sin x)'", "(sin(2x))'", 'rozłóż x^2-1', 'rozłóż x^2-49']) {
       await page.locator('#calcExpr').fill(e);
+      // pauza celowa: szybkie wpisywanie 7 wyrażeń co 40 ms to scenariusz testu (przerywanie w locie)
       await page.waitForTimeout(40);
     }
-    await page.waitForTimeout(1200);
+    await settle(page);
     const st = await page.evaluate(() => {
       const d = document.getElementById('calcResultDraw');
       return { ghost: d.querySelectorAll('.rf-ghost').length, spin: d.querySelectorAll('.rf-spin, .rf-reel').length, running: d.getAnimations({ subtree: true }).length,
@@ -108,6 +110,7 @@ test.describe('wynik jak wzór na telefonie', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await setExpr(page, 'rozłóż x^2-1');
     await page.locator('#calcExpr').fill('rozłóż x^2-4');
+    // pauza celowa: próbkujemy stan 60 ms po zmianie, W TRAKCIE animacji — settle zepsułby pomiar
     await page.waitForTimeout(60);
     const st = await page.evaluate(() => {
       const d = document.getElementById('calcResultDraw');

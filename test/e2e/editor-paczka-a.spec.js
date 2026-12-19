@@ -2,6 +2,7 @@
 // nawigacja 2D ↑/↓ (klawiatura i przytrzymanie ←/→), wklejanie LaTeX/MathML, eksport LaTeX/Word i A11y <math>.
 // Uruchom: npx playwright test test/e2e/editor-paczka-a.spec.js
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const H = require('./calc-ui.helpers');
 
 const isMod = process.platform === 'darwin';
@@ -111,7 +112,7 @@ test('nawigacja pionowa 2D ↑/↓ na klawiaturze fizycznej vs historia na root'
   await expr.fill('(2)/(3)');
   await expect(page.locator('#calcFormula')).toBeVisible();
   await expr.evaluate((e) => { e.focus(); e.setSelectionRange(1, 1); e.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(150);
+  await settle(page);
 
   // W liczniku ↓ -> mianownik
   await page.keyboard.press('ArrowDown');
@@ -148,7 +149,7 @@ test('mobile Wzory: znaczki ↓/↑ w rogu ←/→ oraz przytrzymanie przechodzi
     e.setSelectionRange(1, 1);
     e.dispatchEvent(new Event('select'));
   });
-  await page.waitForTimeout(150);
+  await settle(page);
 
   // Przytrzymanie ← -> wariant ↓ -> skok do mianownika (poz >= 5)
   const lb = await leftUtil.boundingBox();
@@ -265,7 +266,6 @@ test('dwuklik na mobile: na wzorze zaznacza token do Kopiuj/Wklej, na pustym nie
   const wb = await wrap.boundingBox();
   await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(330);
   await expect(page.locator('.calc-loupe')).toBeVisible();
   await page.mouse.up();
   await expect(page.locator('.calc-loupe')).toBeHidden();
@@ -298,7 +298,7 @@ test('#90: ArrowLeft w szablonie lim trafia na zmienną i nie wychodzi przed „
   await expect(page.locator('.calc-display')).toHaveClass(/is-drawn/);
   await expr.focus();
   await expr.evaluate((e) => { e.setSelectionRange(6, 7); e.dispatchEvent(new Event('select')); });
-  await page.waitForTimeout(100);
+  await settle(page);
   // 1. ArrowLeft z □ celu → zaznacza zmienną [x]
   await page.keyboard.press('ArrowLeft');
   await expect.poll(() => expr.evaluate((e) => [e.selectionStart, e.selectionEnd])).toEqual([4, 5]);

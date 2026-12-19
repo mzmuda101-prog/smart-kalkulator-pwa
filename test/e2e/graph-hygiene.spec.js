@@ -4,6 +4,7 @@
 //  g(x)= / y=5 / x=3, fullscreen zachowuje ukryte serie, belka bez pan/zoom.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 
 test.beforeEach(async ({}, testInfo) => {
@@ -22,7 +23,7 @@ async function runGraphCmd(page, text) {
   const cmd = page.locator('#graphCommand');
   await cmd.fill(text);
   await page.locator('#graphDrawBtn').click();
-  await page.waitForTimeout(80);
+  await settle(page);
 }
 
 test('parser wykresów: y=5, y=2x+1, g(x)=cos(x), x=3 oraz | w geometrii działają bez błędu', async ({ page }) => {
@@ -91,7 +92,7 @@ test('głęboki zoom zachowuje precyzję zakresu, fullscreen zachowuje ukryte se
   for (let i = 0; i < 90; i++) {
     await page.mouse.wheel(0, -120);
   }
-  await page.waitForTimeout(80);
+  await settle(page);
   const span = await page.evaluate(() => {
     const a = parseFloat(document.getElementById('graphXMin').value);
     const b = parseFloat(document.getElementById('graphXMax').value);
@@ -106,10 +107,10 @@ test('głęboki zoom zachowuje precyzję zakresu, fullscreen zachowuje ukryte se
   await firstChip.click();
   await expect(firstChip).toHaveClass(/is-hidden/);
   await page.locator('#graphFsBtn').click();
-  await page.waitForTimeout(160);
+  await settle(page);
   await expect(page.locator('#graphLegend .legend-chip').first()).toHaveClass(/is-hidden/);
   await page.locator('#graphFsExitBtn').click();
-  await page.waitForTimeout(160);
+  await settle(page);
   await expect(page.locator('#graphLegend .legend-chip').first()).toHaveClass(/is-hidden/);
 
   // 3. Belka inżynierska ignoruje drag i wheel (nie przestawia graphXMin/Max)
@@ -124,7 +125,7 @@ test('głęboki zoom zachowuje precyzję zakresu, fullscreen zachowuje ukryte se
   await page.mouse.move(b2.x + b2.width / 2 + 80, b2.y + b2.height / 2);
   await page.mouse.up();
   await page.mouse.wheel(0, -120);
-  await page.waitForTimeout(80);
+  await settle(page);
   const after = await page.evaluate(() => [
     document.getElementById('graphXMin').value,
     document.getElementById('graphXMax').value,

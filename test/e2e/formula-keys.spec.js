@@ -6,6 +6,7 @@
 //  inputmode="none" vs abc, gesty „=”, responsywność i a11y.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -29,6 +30,7 @@ test('przełącznik Liczby ↔ Wzory i 4 zakładki: ta sama wysokość (0 px sko
   await open(page);
   await expect.poll(async () => {
     const r = [];
+    // pauza celowa: próbkowanie co 250 ms jest samym sprawdzeniem stabilności (3 odczyty tej samej geometrii)
     for (let i = 0; i < 3; i++) { r.push(JSON.stringify(await gridBox(page))); await page.waitForTimeout(250); }
     return new Set(r).size === 1;
   }, { timeout: 15000 }).toBe(true);
@@ -358,6 +360,7 @@ test('audyt #63: przytrzymanie i puszczenie „=” otwiera Kroki na KAŻDEJ kar
     const b = await eq.boundingBox();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
+    // pauza celowa: przytrzymanie dłuższe niż próg przytrzymania — czas jest przedmiotem testu
     await page.waitForTimeout(650);
     await page.mouse.up();
     await expect(page.locator('#stepsView'), 'karta ' + t).toBeVisible();
@@ -429,7 +432,7 @@ test('responsywność: brak poziomego przewijania na 320, 375, 768 i 1280 px', a
   await toggle(page).click();
   for (const [w, h] of [[320, 568], [375, 667], [768, 1024], [1280, 800]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForTimeout(200);
+    await settle(page);
     for (const id of ['basic', 'fn', 'trig', 'calc']) {
       await tab(page, id).click();
       const info = await page.evaluate(() => {
@@ -558,6 +561,7 @@ test('układy w polu: równania z nierównością liczą się, nieznany układ t
   await expect(page.locator('.card .calc-hint-chip.is-unknown')).toContainText('Zapis jest dobry, ale tego jeszcze nie rozwiążę');
   for (const bad of ['x=+*', 'abc+']) { // [EN] śmieci i nieznane słowa nie dostają „Zapis jest dobry”
     await page.locator('#calcExpr').fill(bad);
+    // pauza celowa: asercja negatywna: „Zapis jest dobry” nie może się pojawić po debounce
     await page.waitForTimeout(600);
     await expect(page.locator('.card .calc-hint-chip', { hasText: 'Zapis jest dobry' })).toHaveCount(0);
   }
@@ -763,7 +767,7 @@ test('stuknięcie w nagłówek granicy (lim, x→, punkt) zostawia rysunek i sta
   const tapInk = async (fx, fy) => {
     const r = await page.locator('#calcFormula .calc-formula-ink').boundingBox();
     await page.mouse.click(r.x + r.width * fx, r.y + r.height * fy);
-    await page.waitForTimeout(250);
+    await settle(page);
   };
   await tab(page, 'calc').click();
   await key(page, 'lim_{x→□⁺}').click();
