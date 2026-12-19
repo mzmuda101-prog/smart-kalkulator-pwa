@@ -34,6 +34,7 @@ const OUT = path.join(ROOT, 'output/scanner-doc', NAME);
 const PORT = Number(arg('port', '7934'));
 const IDEAL_ALL = process.argv.includes('--ideal-all');
 const SECOND = process.argv.includes('--second'); // --second: głosowanie z drugim modelem (Texo), jak w apce przy zdjęciach
+const FRAMES = process.argv.includes('--frames'); // --frames: tylko ramki (stuknięcie i podpowiedzi) wobec ręcznych ramek, bez modelu
 const DUMP = arg('dump'); // --dump=KATALOG: obraz, który widział model po stuknięciu (PNG) + odczyt — do pomiaru innych modeli
 const range = (/** @type {string} */ s) => {
     if (!s) return null;
@@ -147,7 +148,7 @@ async function main() {
             console.log(`Kalkulator liczy: ${ok}/${n}`);
             return;
         }
-        if (!overlay) {
+        if (!overlay && !FRAMES) {
             for (const name of ['formulanet-s', ...(SECOND ? ['texo-int8'] : [])]) {
                 await page.evaluate((n) => { window.__init = window.MATM0_MODELS.ensure(n).then(() => 'ok', (e) => e.message); }, name);
                 const consent = page.locator('dialog.model-dialog').getByRole('button', { name: 'Pobierz' });
@@ -212,6 +213,7 @@ async function main() {
         const byPage = new Map();
         for (const it of items) { if (!byPage.has(it.page)) byPage.set(it.page, []); byPage.get(it.page).push(it); }
         /** @type {any[]} */ const rows = [];
+        if (FRAMES) { await framesReport(byPage, openPage, page); return; }
         for (const [n, list] of [...byPage].sort((a, b) => a[0] - b[0])) {
             const hints = await openPage(n);
             for (const it of list) {
@@ -281,6 +283,61 @@ async function main() {
         report(rows);
     } finally {
         await browser.close(); srv.kill();
+    }
+}
+
+/** Część wspólna dwóch prostokątów jako ułamek pola `b`. */
+function cover(/** @type {{x:number,y:number,w:number,h:number}} */ a, /** @type {{x:number,y:number,w:number,h:number}} */ b) {
+    const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y), x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+    return (Math.max(0, x1 - x0) * Math.max(0, y1 - y0)) / (b.w * b.h);
+}
+/** Ręczna ramka bez marginesu wokół tuszu (15% wysokości z każdej strony): rdzeń wzoru. */
+const core = (/** @type {{x:number,y:number,w:number,h:number}} */ b) => { const m = 0.15 * b.h; return { x: b.x + m, y: b.y + m, w: Math.max(1e-6, b.w - 2 * m), h: Math.max(1e-6, b.h - 2 * m) }; };
+/** Ramka wobec ręcznej ramki wzoru i ramek sąsiadów ze strony: trafienie (cały rdzeń wzoru, bez sąsiadów i nie dużo większa)
+ * / nic / kilka linijek / obok (ucięta albo za duża). */
+function frameKind(/** @type {any} */ f, /** @type {any} */ ideal, /** @type {any[]} */ others) {
+    if (!f) return 'nic';
+    if (others.some((o) => cover(f, core(o)) >= 0.3)) return 'kilka';
+    return cover(f, core(ideal)) >= 0.95 && iou(f, ideal) >= 0.5 ? 'trafienie' : 'obok';
+}
+/** --frames: szybki pomiar samego znajdowania wzoru (bez modelu) → output/scanner-doc/<nazwa>/ramki.json + nakładki. */
+async function framesReport(/** @type {Map<number, any[]>} */ byPage, /** @type {(n:number)=>Promise<any[]>} */ openPage, /** @type {import('playwright').Page} */ page) {
+    /** @type {any[]} */ const rows = [];
+    const toR = (/** @type {number[]} */ b) => ({ x: b[0], y: b[1], w: b[2], h: b[3] });
+    for (const [n, list] of [...byPage].sort((a, b) => a[0] - b[0])) {
+        const hints = await openPage(n);
+        const boxes = list.filter((it) => it.box).map((it) => toR(it.box));
+        const taps = await page.evaluate((ats) => ats.map((at) => window.MATM0_SCANNER._detectAt(at[0], at[1])), list.map((it) => it.at));
+        list.forEach((it, i) => {
+            if (!it.box) return;
+            const ideal = toR(it.box), others = list.filter((x) => x !== it && x.box).map((x) => toR(x.box));
+            rows.push({ id: it.id, note: it.note, page: n, tap: taps[i], kind: frameKind(taps[i], ideal, others),
+                hint: hints.some((/** @type {any} */ h) => frameKind(h, ideal, others) === 'trafienie') });
+        });
+        if (process.argv.includes('--draw')) {
+            const jpg = await page.evaluate(({ hints, taps, boxes }) => {
+                const src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
+                const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+                const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); g.drawImage(src, 0, 0); g.lineWidth = 2;
+                const rect = (/** @type {any} */ b, /** @type {string} */ col, /** @type {number} */ d) => { g.strokeStyle = col; g.strokeRect(b.x * c.width - d, b.y * c.height - d, b.w * c.width + 2 * d, b.h * c.height + 2 * d); };
+                boxes.forEach((b) => rect(b, 'rgba(0,160,0,0.9)', 0));
+                hints.forEach((b) => rect(b, 'rgba(0,90,255,0.8)', 3));
+                taps.forEach((b) => b && rect(b, 'rgba(230,0,0,0.9)', 6));
+                return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+            }, { hints, taps, boxes });
+            fs.writeFileSync(path.join(OUT, `ramki-p${String(n).padStart(2, '0')}.jpg`), Buffer.from(jpg, 'base64'));
+        }
+    }
+    const n = rows.length, cnt = (/** @type {(r:any)=>boolean} */ f) => rows.filter(f).length;
+    const sum = { wzory: n, trafienie: cnt((r) => r.kind === 'trafienie'), nic: cnt((r) => r.kind === 'nic'), kilka: cnt((r) => r.kind === 'kilka'), obok: cnt((r) => r.kind === 'obok'), podpowiedz: cnt((r) => r.hint) };
+    console.log(`\nRamki (${n} wzorów): stuknięcie trafia ${sum.trafienie} (${Math.round(100 * sum.trafienie / n)}%), nic ${sum.nic}, kilka linijek ${sum.kilka}, obok ${sum.obok}; podpowiedź trafia ${sum.podpowiedz}`);
+    for (const k of ['k1', 'k2', 'k3']) { const g = rows.filter((r) => r.note.includes(k)); if (g.length) console.log(`  ${k}: trafia ${g.filter((r) => r.kind === 'trafienie').length}/${g.length}`); }
+    const save = arg('save');
+    fs.writeFileSync(path.join(OUT, (save || 'ramki') + '.json'), JSON.stringify({ sum, rows }, null, 1));
+    const cmp = arg('compare');
+    if (cmp) {
+        const prev = new Map(JSON.parse(fs.readFileSync(path.join(OUT, cmp + '.json'), 'utf8')).rows.map((/** @type {any} */ r) => [r.id, r]));
+        for (const r of rows) { const p = /** @type {any} */ (prev.get(r.id)); if (p && p.kind === 'trafienie' && r.kind !== 'trafienie') console.log('  REGRESJA ' + r.id + ' ' + r.note + ': ' + r.kind); }
     }
 }
 

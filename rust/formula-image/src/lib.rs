@@ -889,7 +889,10 @@ fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Op
         (lo_clean, hi_clean)
     };
 
-    ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h)
+    let mut m = ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h);
+    contrast_cut(&mut m, &luma, w, h);
+    remove_long_edges(&mut m, w, h);
+    m
 }
 
 /// Prostuje lekko przechylony wycinek wzoru (zakres `[-12°, +12°]`).
@@ -1497,6 +1500,110 @@ fn clear_paper_lines(m: &mut [u8], l: &[u8], hist: &[u32; 256], w: usize, h: usi
                 m_row[x] = 0;
             }
             x += 1;
+        }
+    }
+}
+
+/// Maksimum w oknie `2r+1` wzdłuż wierszy (`step` = 1) albo kolumn (`step` = w) — van Herk/Gil-Werman, O(n) niezależnie od `r`.
+fn max_filter_1d(src: &[u8], dst: &mut [u8], len: usize, lines: usize, step: usize, stride: usize, r: usize) {
+    let k = 2 * r + 1;
+    let (mut g, mut hh) = (vec![0u8; len], vec![0u8; len]);
+    for li in 0..lines {
+        let at = |i: usize| li * stride + i * step;
+        for i in 0..len {
+            let v = src[at(i)];
+            g[i] = if i % k == 0 { v } else { g[i - 1].max(v) };
+        }
+        for i in (0..len).rev() {
+            let v = src[at(i)];
+            hh[i] = if i % k == k - 1 || i == len - 1 { v } else { hh[i + 1].max(v) };
+        }
+        for i in 0..len {
+            let (a, b) = (i.saturating_sub(r), (i + r).min(len - 1));
+            dst[at(i)] = hh[a].max(g[b]);
+        }
+    }
+}
+
+/// Krawędzie kartki, zgięcie zeszytu i brzeg biurka to długie cienkie kreski, które w projekcji wierszy łączą wszystkie
+/// linijki w jeden blok. Składowa spójna (8-sąsiedztwo) cienka (tusz ≤ 10 px na piksel długości) i długa: wysoka na
+/// ≥ 30% okna i dotykająca jego góry lub dołu, szeroka na ≥ 50% i dotykająca boku, albo przez prawie całe okno. Znak
+/// pisany (∫, klamra, kreska ułamka) mieści się w oknie wokół palca, więc zostaje.
+fn remove_long_edges(m: &mut [u8], w: usize, h: usize) {
+    let mut seen = vec![false; w * h];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut comp: Vec<usize> = Vec::new();
+    for start in 0..w * h {
+        if m[start] == 0 || seen[start] {
+            continue;
+        }
+        comp.clear();
+        seen[start] = true;
+        stack.push(start);
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0usize, 0usize);
+        while let Some(k) = stack.pop() {
+            comp.push(k);
+            let (x, y) = (k % w, k / w);
+            x0 = x0.min(x);
+            x1 = x1.max(x);
+            y0 = y0.min(y);
+            y1 = y1.max(y);
+            for yy in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for xx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let q = yy * w + xx;
+                    if m[q] != 0 && !seen[q] {
+                        seen[q] = true;
+                        stack.push(q);
+                    }
+                }
+            }
+        }
+        let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
+        let thin = comp.len() <= 10 * bw.max(bh);
+        let long = (10 * bh >= 3 * h && (y0 == 0 || y1 == h - 1))
+            || (2 * bw >= w && (x0 == 0 || x1 == w - 1))
+            || 10 * bh >= 8 * h
+            || 10 * bw >= 9 * w;
+        if thin && long {
+            for &k in &comp {
+                m[k] = 0;
+            }
+        }
+    }
+}
+
+/// Zdjęcie zeszytu: po wybieleniu linie kratki (każdego koloru) są szare, ciemniejsze niż próg maski, i łączą linijki
+/// w jeden blok; cień drugiej strony zostaje ciemną plamą. Tusz odróżnia kontrast lokalny: tło okna 15×15 (jego
+/// najjaśniejszy piksel) minus piksel. Kratka ma 50–110, tusz długopisu 150–255, wnętrze cienia ≈ 0 (arkusz-01,
+/// 2026-12-19). Próg w dolinie histogramu kontrastu tuszu w [96, 176). Do szukania wzoru wystarczy rdzeń kreski:
+/// odczyt dostaje wycinek z oryginału.
+fn contrast_cut(m: &mut [u8], l: &[u8], w: usize, h: usize) {
+    const R: usize = 7;
+    if w < 2 * R + 1 || h < 2 * R + 1 {
+        return;
+    }
+    let mut tmp = vec![0u8; w * h];
+    let mut bg = vec![0u8; w * h];
+    max_filter_1d(l, &mut tmp, w, h, 1, w, R);
+    max_filter_1d(&tmp, &mut bg, h, w, w, 1, R);
+    let mut hist = [0u32; 256];
+    for i in 0..w * h {
+        if m[i] != 0 {
+            hist[(bg[i] - l[i].min(bg[i])) as usize] += 1;
+        }
+    }
+    let sm = |v: usize| -> u32 { hist[v - 8..=v + 8].iter().sum() };
+    let mut best = (u32::MAX, 128usize);
+    for v in 96..176 {
+        let s = sm(v);
+        if s < best.0 {
+            best = (s, v);
+        }
+    }
+    let tv = best.1 as u8;
+    for i in 0..w * h {
+        if m[i] != 0 && bg[i] - l[i].min(bg[i]) < tv {
+            m[i] = 0;
         }
     }
 }
@@ -3214,4 +3321,13 @@ mod tests {
             find_all_formulas_with_gap(&bw_step, 240, 100, GAP_K)
         );
     }
+}
+
+/// Tylko do diagnostyki (examples/mask.rs): maska tuszu z potoku stuknięcia.
+#[doc(hidden)]
+pub fn debug_detect_mask(src: &[u8], w: usize, h: usize) -> (Vec<u8>, Vec<u8>) {
+    let mut buf = src.to_vec();
+    let lut = whiten_background_core(&mut buf, w, h);
+    let m = clean_paper_and_ink_mask_in_place(&mut buf, w, h, lut.as_ref());
+    (m, buf)
 }
