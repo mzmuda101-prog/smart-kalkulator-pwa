@@ -890,8 +890,11 @@ fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Op
     };
 
     let mut m = ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h);
-    let grid = contrast_cut(&mut m, &luma, &hist, w, h);
-    remove_edges_and_specks(&mut m, w, h, grid);
+    // bez kratki maska zostaje jak w ścieżce krokowej: druk, zrzut czy wycinek przycięty do wzoru (kreska ułamka przez
+    // całą szerokość, duża ∫) nie traci znaków
+    if contrast_cut(&mut m, &luma, &hist, w, h) {
+        remove_edges_and_specks(&mut m, w, h);
+    }
     m
 }
 
@@ -1569,9 +1572,9 @@ fn stroke_width(m: &[u8], w: usize, h: usize) -> usize {
 /// wygięta czy ukośna (wysoka na ≥ 10% szerokości, tusz na ≤ 30% swojego prostokąta), albo przez prawie całe okno. Znak pisany (∫, klamra, prosta kreska
 /// ułamka) mieści się w oknie wokół palca, więc zostaje. Do tego okruchy po kratce (składowa
 /// mniejsza niż pół kwadratu grubości kreski): między linijkami tworzą bloki, które `row_blocks` dokleja do sąsiadów.
-/// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości. Okruchy tylko na kratce
-/// (`specks`): na zdjęciu druku to małe kawałki znaków (indeksy, kropki), a bez nich ramka gubi licznik czy wykładnik.
-fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize, specks: bool) {
+/// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości. Wołane tylko na kratce: na druku
+/// okruchy to kawałki znaków (indeksy, kropki), a „długa kreska” to kreska ułamka w wycinku przyciętym do wzoru.
+fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
     // grubość ≤ 5: grubsze kreski w masce to raczej krawędź ekranu czy kartki niż długopis (klatka 47: druk 2 px + ramka)
     let t = stroke_width(m, w, h).min(5);
     let mut seen = vec![false; w * h];
@@ -1609,7 +1612,7 @@ fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize, specks: bool) {
             || (2 * bw >= w && (x0 <= nx || x1 + nx >= w - 1 || (10 * bh >= bw && 10 * comp.len() <= 3 * bw * bh)))
             || 10 * bh >= 8 * h
             || 10 * bw >= 9 * w;
-        if (thin && long) || (specks && 2 * comp.len() < t * t) {
+        if (thin && long) || 2 * comp.len() < t * t {
             for &k in &comp {
                 m[k] = 0;
             }
@@ -1623,42 +1626,61 @@ fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize, specks: bool) {
 /// 2026-12-19). Do szukania wzoru wystarczy rdzeń kreski:
 /// odczyt dostaje wycinek z oryginału.
 fn contrast_cut(m: &mut [u8], l: &[u8], lhist: &[u32; 256], w: usize, h: usize) -> bool {
-    const R: usize = 7;
-    if w < 2 * R + 1 || h < 2 * R + 1 {
+    // tło piksela = najjaśniejszy piksel okna ±r (r ≥ 7; grubsza kreska niż ~5 px, np. zbliżenie, poszerza okno, żeby
+    // wnętrze kreski nie wyglądało jak tło)
+    if w < 15 || h < 15 {
         return false;
     }
     let mut tmp = vec![0u8; w * h];
     let mut bg = vec![0u8; w * h];
-    max_filter_1d(l, &mut tmp, w, h, 1, w, R);
-    max_filter_1d(&tmp, &mut bg, h, w, w, 1, R);
-    let mut hist = [0u32; 256];
-    for i in 0..w * h {
-        if m[i] != 0 {
-            hist[(bg[i] - l[i].min(bg[i])) as usize] += 1;
+    let contrast_bg = |r: usize, tmp: &mut [u8], bg: &mut [u8]| {
+        max_filter_1d(l, tmp, w, h, 1, w, r);
+        max_filter_1d(tmp, bg, h, w, w, 1, r);
+    };
+    contrast_bg(7, &mut tmp, &mut bg);
+    // próg = połowa kontrastu mocnego tuszu tego zdjęcia (95. centyl kontrastu ≥ 32, bez wnętrz plam): kreska bledsza
+    // niż pół najmocniejszego tuszu to kratka albo cień. Słaby tusz (ołówek, półmrok) obniża próg razem z sobą, więc
+    // nie znika; gdy jest blady jak kratka, cięcie po prostu nic nie zmienia.
+    let threshold = |bg: &[u8]| -> u8 {
+        let mut hist = [0u32; 256];
+        for i in 0..w * h {
+            if m[i] != 0 {
+                hist[(bg[i] - l[i].min(bg[i])) as usize] += 1;
+            }
         }
+        let n: u32 = hist[32..].iter().sum();
+        let (mut acc, mut p95) = (0u32, 255usize);
+        while p95 > 32 && 20 * (acc + hist[p95]) <= n {
+            acc += hist[p95];
+            p95 -= 1;
+        }
+        (p95 / 2).max(16) as u8
+    };
+    let mut tv = threshold(&bg);
+    // grubość mocnego tuszu t (≈ 5 px w oknie stuknięcia na zdjęciu 1080 px) wyznacza skalę: „cienki pion” = blado do t
+    // w bok, odcinek ≥ 2,5 t — ta sama kratka w innej skali zdjęcia daje te same decyzje
+    let strong_m: Vec<u8> = (0..w * h).map(|i| (m[i] != 0 && bg[i] - l[i].min(bg[i]) >= tv) as u8).collect();
+    let t = stroke_width(&strong_m, w, h).clamp(2, 16);
+    let r = (3 * t).div_ceil(2);
+    if r > 7 && w >= 2 * r + 1 && h >= 2 * r + 1 {
+        contrast_bg(r, &mut tmp, &mut bg);
+        tv = threshold(&bg);
     }
-    // próg = połowa kontrastu mocnego tuszu (95. centyl kontrastu ≥ 32, bez wnętrz plam): kratka ma najwyżej ~110,
-    // a druk ze zdjęcia ekranu (tusz ~160–220) zostaje. Słaby kontrast (centyl < 128) = próg 64, kratka zostaje jak dawniej.
-    let n: u32 = hist[32..].iter().sum();
-    let (mut acc, mut p95) = (0u32, 255usize);
-    while p95 > 32 && 20 * (acc + hist[p95]) <= n {
-        acc += hist[p95];
-        p95 -= 1;
-    }
-    let tv = (p95 / 2).max(64) as u8;
-    // tylko kratka: wykryta okresowość (paper_grid) albo blade piksele (24 ≤ kontrast < próg) układają się w cienkie
-    // pionowe kreski (5 px w bok już nie blado, odcinek ≥ 12 px) — co najmniej 12% liczby pikseli mocnego tuszu (kratka pod
+    let (side, run_min) = (t, (5 * t).div_ceil(2));
+    // tylko kratka: wykryta okresowość (paper_grid) albo blade piksele (tv/4 ≤ kontrast < tv) układają się w cienkie
+    // pionowe kreski (t w bok już nie blado, odcinek ≥ 2,5 t) — co najmniej 12% liczby pikseli mocnego tuszu (kratka pod
     // kątem, w cieniu). Druk ze zdjęcia ekranu ma blade tylko kreski ułamków (klatka 47), a zdjęcie książki szerokie blade
-    // plamy tła (biurko, mysz) — oba zostają bez cięcia (podręcznik: 0–7%, arkusz-01: 16–49%).
-    let weak = |x: usize, y: usize| { let i = y * w + x; let d = bg[i] - l[i].min(bg[i]); m[i] != 0 && d >= 24 && d < tv };
+    // plamy tła (biurko, mysz) — oba zostają bez cięcia.
+    let lo = tv / 4;
+    let weak = |x: usize, y: usize| { let i = y * w + x; let d = bg[i] - l[i].min(bg[i]); m[i] != 0 && d >= lo && d < tv };
     let (mut vert, mut strong) = (0usize, 0usize);
     for x in 0..w {
         let mut run = 0usize;
         for y in 0..=h {
-            if y < h && weak(x, y) && !(x >= 5 && weak(x - 5, y)) && !(x + 5 < w && weak(x + 5, y)) {
+            if y < h && weak(x, y) && !(x >= side && weak(x - side, y)) && !(x + side < w && weak(x + side, y)) {
                 run += 1;
             } else {
-                if run >= 12 {
+                if run >= run_min {
                     vert += run;
                 }
                 run = 0;
@@ -3357,13 +3379,66 @@ mod tests {
         assert!(r2.y >= 141 && r2.y + r2.h <= 195, "druga linijka osobno: {r2:?}");
     }
 
+    /// Bez kratki (druk, zrzut, wycinek przycięty do wzoru) maska zostaje jak w ścieżce krokowej: kreska ułamka przez 96%
+    /// szerokości, wysoka ∫ i klamra przez całą wysokość nie znikają jako „krawędź kartki” (recenzja PR #14).
+    #[test]
+    fn test_no_grid_long_strokes_stay() {
+        let check = |d: &[u8], w: usize, h: usize, px: f64, py: f64, what: &str| {
+            let clean = { let wh = whiten_background(d, w, h); clean_paper(&wh, w, h).unwrap_or(wh) };
+            let fused = detect_formula_at(d, w, h, px, py, GAP_K);
+            assert_eq!(fused, find_formula_at_with_gap(&clean, w, h, px, py, GAP_K), "{what}: jak ścieżka krokowa");
+            assert_eq!(detect_all_formulas(d, w, h, GAP_K), find_all_formulas_with_gap(&clean, w, h, GAP_K), "{what}: podpowiedzi");
+            fused.expect(what)
+        };
+        for (w, h) in [(160usize, 110usize), (400, 240)] {
+            let mut d = blank(w, h, 250);
+            let (bar_y, gh) = (h / 2, h / 4);
+            draw_rect(&mut d, w, w / 50, bar_y, w * 96 / 100, 2, 20); // kreska ułamka 96% szerokości
+            for x in (w / 4..3 * w / 4).step_by(w / 10) {
+                draw_rect(&mut d, w, x, bar_y - gh - 4, 3, gh, 20); // licznik
+                draw_rect(&mut d, w, x, bar_y + 6, 3, gh, 20); // mianownik
+            }
+            let r = check(&d, w, h, w as f64 / 2.0, (bar_y - gh / 2) as f64, "ułamek");
+            assert!(r.y as usize <= bar_y - gh - 4 && (r.y + r.h) as usize >= bar_y + 6 + gh, "cały ułamek {w}x{h}: {r:?}");
+        }
+        let (w, h) = (300usize, 200usize);
+        let mut d = blank(w, h, 250);
+        for y in 0..h {
+            draw_rect(&mut d, w, 20 + (y as f64 * 0.15) as usize, y, 3, 1, 20); // ∫ / klamra przez całą wysokość
+        }
+        for x in (60..260).step_by(20) {
+            draw_rect(&mut d, w, x, 80, 4, 40, 20);
+        }
+        check(&d, w, h, 150.0, 100.0, "∫");
+    }
+
+    /// Ołówek albo półmrok: tusz blady (kontrast ~70) na kratce (~40) — próg idzie za tuszem tego zdjęcia, tusz zostaje.
+    #[test]
+    fn test_faint_ink_on_grid_stays() {
+        let (w, h) = (600, 400);
+        let mut d = blank(w, h, 235);
+        for k in (10..h).step_by(30) {
+            draw_rect(&mut d, w, 0, k, w, 2, 200);
+        }
+        for k in (10..w).step_by(30) {
+            draw_rect(&mut d, w, k, 0, 2, h, 200);
+        }
+        for x in (100..400).step_by(18) {
+            draw_rect(&mut d, w, x, 100, 4, 40, 165);
+            draw_rect(&mut d, w, x, 120, 12, 4, 165);
+        }
+        let r = detect_formula_at(&d, w, h, 250.0, 120.0, GAP_K).expect("blady tusz");
+        assert!(r.x <= 100 && r.x + r.w >= 400 && r.y <= 100 && r.y + r.h >= 140, "cała blada linijka: {r:?}");
+    }
+
     /// Ścieżka krokowa potoku zdjęcia: maska z czystego obrazu + to, co złączony potok robi dalej (kontrast, krawędzie, okruchy).
     fn stepped_photo_mask(clean: &[u8], w: usize, h: usize) -> Vec<u8> {
         let mut m = ink_mask(clean, w, h);
         let mut hist = [0u32; 256];
         let l: Vec<u8> = clean.chunks_exact(4).map(|p| { let u = ((luma_x1000(p[0], p[1], p[2]) + 500) / 1000) as u8; hist[u as usize] += 1; u }).collect();
-        let grid = contrast_cut(&mut m, &l, &hist, w, h);
-        remove_edges_and_specks(&mut m, w, h, grid);
+        if contrast_cut(&mut m, &l, &hist, w, h) {
+            remove_edges_and_specks(&mut m, w, h);
+        }
         m
     }
     fn stepped_at(clean: &[u8], w: usize, h: usize, px: f64, py: f64, gk: f64) -> Option<Rect> {
