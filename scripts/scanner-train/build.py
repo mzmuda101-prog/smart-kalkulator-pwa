@@ -23,13 +23,13 @@ PACKS = Path.home() / "datasets/mathwriting/packs"
 SHARD_MW = 10000
 
 
-def node_filter(rows, tmp):
+def node_filter(rows, tmp, max_dup=1):
     """[{id,label}] -> [{id,label,norm,ids}] po zakresie apki, słowniku, wycieku i duplikatach."""
     tmp = Path(tmp)
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps(rows))
     out = tmp.with_suffix(".out.json")
-    r = subprocess.run(["node", str(HERE / "block.mjs"), "filter", str(tmp), str(out)], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run(["node", str(HERE / "block.mjs"), "filter", str(tmp), str(out), f"--maxDup={max_dup}"], cwd=ROOT, capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError(r.stderr)
     print("  filtr:", r.stdout.strip(), flush=True)
@@ -68,18 +68,26 @@ def plan(args, work):
     n_sc = args.n - n_h - n_s
     items = []
 
-    def take(rows, need, src, over):
-        idx = rng.permutation(len(rows))[: int(need * over)]
-        sub = node_filter([rows[i] for i in idx], work / f"cand-{src}.json")
+    def take(rows, need, src, over, max_dup=1):
+        """over=None: kandydaci z całego podziału (tasowani), potem tyle, ile potrzeba; max_dup: ile próbek tego samego wzoru (różne osoby)."""
+        idx = rng.permutation(len(rows))
+        if over:
+            idx = idx[: int(need * over)]
+        sub = node_filter([rows[i] for i in idx], work / f"cand-{src}.json", max_dup)
         if len(sub) < need:
             print(f"  UWAGA: {src}: tylko {len(sub)} z {need}", flush=True)
         return sub[:need]
 
-    tr = take(mw_labels("train", 23), n_h, "mw", 2.2)
+    tr = take(mw_labels("train", 23), n_h, "mw", None if n_h >= 5000 else 8, max_dup=4)  # mały plan (testy): nie filtruj całego podziału
     sy = take(mw_labels("synthetic", 40), n_s, "syn", 3.2)
-    sc = take(school_labels(int(n_sc * 2.2), 10_000_000 + args.seed * 1_000_000), n_sc, "school", 1.0)
+    sc = take(school_labels(int(n_sc * 3), 10_000_000 + args.seed * 1_000_000), n_sc, "school", 3.0)
+    # gdy któreś źródło nie wystarcza, wszystkie maleją proporcjonalnie (miks 50/20/30 zostaje)
+    k = min(1.0, len(tr) / n_h, len(sy) / n_s, len(sc) / n_sc)
+    if k < 1.0:
+        print(f"  UWAGA: zbiór zmniejszony do {k:.0%} planu, żeby zachować miks 50/20/30", flush=True)
+        tr, sy, sc = tr[:int(n_h * k)], sy[:int(n_s * k)], sc[:int(n_sc * k)]
     # rozkład Mateusza: wybrane linijki szkolne z rastrami znaków (<= args.mateusz całości)
-    n_m = int(args.n * args.mateusz)
+    n_m = int((len(tr) + len(sy) + len(sc)) * args.mateusz)
     for i, r in enumerate(tr):
         items.append({**r, "src": "mw", "seed": int(rng.integers(1 << 31))})
     for r in sy:
