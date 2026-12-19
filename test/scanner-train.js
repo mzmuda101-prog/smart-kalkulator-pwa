@@ -1,0 +1,30 @@
+// @ts-check
+// B3c (douczanie skanera): kontrola wycieku do treningu (Node) i generator zdjęć + plan zbioru (Python; pomijane bez venv i danych MathWriting).
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+
+let fails = 0, passes = 0;
+const ok = (/** @type {string} */ name, /** @type {boolean} */ cond, /** @type {any} */ info = '') => { if (cond) passes++; else { fails++; console.log('  ✗ ' + name + ' → ' + JSON.stringify(info)); } };
+
+import(path.join(__dirname, '../scripts/scanner-train/block.mjs')).then(({ buildBlock, check, toIds }) => {
+    const b = buildBlock();
+    ok('lista zabronionych zawiera arkusz-01 i zgłoszenia (pliki w gicie)', (b.sources['arkusz-01.json'] || 0) > 200 && (b.sources['zgloszenia-01.json'] || 0) > 0, b.sources);
+    ok('wzór z arkusza odpada, też w innym zapisie (ta sama matematyka)', !check(b, '36:(4+2)\\cdot 3-5^{2}+14').ok && !check(b, '36 \\div ( 4 + 2 ) \\times 3 - 5 ^ 2 + 14').ok);
+    ok('nowy wzór przechodzi', check(b, '7+81:9\\cdot 2').ok);
+    ok('wzór spoza zakresu apki odpada', !check(b, '\\alpha+\\beta').ok);
+    ok('tokeny: \\to i \\infty mają numery (\\rarr, \\infin), nieznany token = null', !!toIds('\\lim _ { x \\to \\infty } x') && toIds('1 \\ldots 2') === null);
+    const bench = path.join(__dirname, 'fixtures-local/scanner-bench/manifest.json');
+    if (fs.existsSync(bench)) ok('zbiory poza gitem (jeśli są) trafiają na listę', (b.sources['bench:scanner'] || 0) > 100 && (b.sources['obce-01'] || 0) === 400, b.sources);
+
+    const py = path.join(os.homedir(), '.venvs/texo-distill/bin/python');
+    if (!fs.existsSync(py) || !fs.existsSync(path.join(os.homedir(), 'datasets/mathwriting/packs/symbols-000.npz'))) {
+        console.log('  (generator zdjęć: pominięty, brak venv ~/.venvs/texo-distill albo paczek MathWriting)');
+    } else {
+        const r = spawnSync(py, ['-I', path.join(__dirname, '../scripts/scanner-train/test_train.py')], { cwd: path.join(__dirname, '..'), encoding: 'utf8', timeout: 240000 });
+        ok('generator zdjęć, układ linijek, plan bez wycieku (test_train.py)', r.status === 0, (r.stdout + r.stderr).slice(-1500));
+    }
+    console.log(fails ? `❌ scanner-train: ${fails} błędów, ${passes} ok` : `✅ scanner-train: ${passes} ok`);
+    process.exit(fails ? 1 : 0);
+}).catch((err) => { console.error(err); process.exit(1); });

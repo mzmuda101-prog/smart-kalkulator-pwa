@@ -73,7 +73,7 @@ Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')
     ok('etykiety: \\vert = |, \\rightarrow = \\to', normalizeLabel('\\vert x \\vert') === normalizeLabel('|x|') && normalizeLabel('x\\rightarrow 0') === normalizeLabel('x\\to 0'));
     ok('zakres: zwykły wzór tak', inScope('\\frac { 5 } { 1 4 } = \\frac { 1 } { x }').ok && inScope('\\sum_{k=1}^{10}k^{2}').ok);
     ok('zakres: macierz, litery greckie, całka, pusty i za długi odpadają', !inScope('\\begin{matrix}a&b\\end{matrix}').ok && !inScope('\\alpha+\\beta').ok && !inScope('\\int_0^1 x dx').ok && !inScope('').ok && !inScope('1+'.repeat(40) + '1').ok);
-    ok('luki słownika Texo: \\to i \\infty', JSON.stringify(vocabGaps('\\lim_{x\\to\\infty}x').sort()) === JSON.stringify(['\\infty', '\\to']) && vocabGaps('\\frac{1}{2}+x^{2}').length === 0);
+    ok('luki słownika Texo: \\to i \\infty nie są lukami (słownik ma \\rarr, \\infin), \\ldots jest', vocabGaps('\\lim_{x\\to\\infty}x').length === 0 && JSON.stringify(vocabGaps('1\\ldots 2')) === JSON.stringify(['\\ldots']) && vocabGaps('\\frac{1}{2}+x^{2}').length === 0);
     const ark = require('../scripts/scanner-dataset/arkusz-01.json');
     ok('wszystkie wzory arkusza-01 w zakresie apki', ark.items.every((it) => inScope(it.latex).ok));
     // zamrożony zbiór obce-01: lista w gicie, zdjęcia poza gitem; jeśli są na dysku, ich sumy kontrolne muszą się zgadzać
