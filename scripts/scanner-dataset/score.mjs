@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(DIR, '../..');
 
-const SPACING = new Set(['\\,', '\\;', '\\:', '\\!', '\\ ', '~', '\\quad', '\\qquad', '\\left', '\\right', '\\big', '\\Big', '\\bigg', '\\Bigg', '\\displaystyle']);
+const SPACING = new Set(['\\,', '\\;', '\\:', '\\!', '\\ ', '~', '\\quad', '\\qquad', '\\left', '\\right', '\\big', '\\Big', '\\bigg', '\\Bigg', '\\displaystyle', '\\limits', '\\nolimits']);
 const SAME = /** @type {Record<string, string>} */ ({ '\\div': ':', '÷': ':', '\\times': '\\cdot', '×': '\\cdot', '·': '\\cdot', '\\ge': '\\geq', '≥': '\\geq', '\\le': '\\leq', '≤': '\\leq',
-    '\\dfrac': '\\frac', '\\tfrac': '\\frac', '\\%': '%', '\\rightarrow': '\\to', '\\lbrace': '\\{', '\\rbrace': '\\}', '−': '-' });
+    '\\dfrac': '\\frac', '\\tfrac': '\\frac', '\\%': '%', '\\rightarrow': '\\to', '\\lbrace': '\\{', '\\rbrace': '\\}', '−': '-', '\\vert': '|', '\\lvert': '|', '\\rvert': '|' });
 
 /** LaTeX → tokeny po normalizacji (zapis modelu ze spacjami i zapis etykiety dają to samo). @param {string} latex @returns {string[]} */
 export function tokens(latex) {
