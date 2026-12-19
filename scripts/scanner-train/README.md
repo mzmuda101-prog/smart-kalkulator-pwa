@@ -23,3 +23,5 @@ Wymaga venv poza repo `~/.venvs/texo-distill` (torch, transformers, safetensors,
 - Testy: `test/scanner-train.js` (Node, `test_train.py` w Pythonie, pomijany bez venv). `SCANNER_TRAIN_FULL=1` dokłada krótki trening z przerwaniem i wznowieniem.
 
 HME100K nigdy nie trafia do treningu (to `obce-01`, tylko pomiar).
+
+`realism.py` — sprawdzian realizmu generatora: Texo bazowe czyta sztuczne i prawdziwe zdjęcia tą samą ścieżką, porównanie CER (ogółem, w koszykach długości, wg rodzaju wzoru) i statystyk obrazu po obróbce apki (jasność, kontrast, tusz, ostrość). Lekki (nice, jeden proces, ok. 3 min).

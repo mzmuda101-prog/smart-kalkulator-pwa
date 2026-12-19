@@ -47,7 +47,8 @@ bank = compose.Bank()
 ok("znaki: cyfry, litery, operatory, \\ne, \\le dostępne", all(bank.has(t) for t in list("0123456789xyzabn+-=():") + ["\\cdot", "\\to", "\\infty", "\\leq", "\\neq"]))
 made = [compose.compose(s, bank) for s in range(60)]
 good = [m for m in made if m]
-ok("linijki: prawie każde ziarno daje wzór", len(good) >= 55, len(good))
+elig = [i for i in range(60) if len(compose.school_label(i).split()) >= 5]
+ok("linijki: wzory krótsze niż 5 tokenów odpadają, reszta prawie zawsze się układa", len(good) >= 0.93 * len(elig) and all(len(m["latex"].split()) >= 5 for m in good), (len(good), len(elig)))
 ok("linijki: etykieta z pełnego układu = etykieta z samego losowania (ten sam wzór)", all(m["latex"] == compose.school_label(s) for s, m in enumerate(made) if m))
 ok("linijki: deterministyczne", compose.compose(3, bank)["latex"] == compose.compose(3, bank)["latex"] and all(np.array_equal(x, y) for x, y in zip(compose.compose(3, bank)["strokes"], compose.compose(3, bank)["strokes"])))
 fr = next(m for m in good if "\\frac" in m["latex"])
