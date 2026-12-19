@@ -89,6 +89,7 @@ test('#5: 450 eur na pln nie uruchamia rysunku MathLive', async ({ page }) => {
   });
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.locator('#calcExpr').fill('450 eur na pln');
+  // pauza celowa: asercja negatywna: rysunek MathLive nie może się pojawić po chwili
   await page.waitForTimeout(200);
   const formulaVisible = await page.locator('#calcFormula').evaluate((el) => !el.hidden && el.innerHTML.trim().length > 0);
   expect(formulaVisible).toBe(false);

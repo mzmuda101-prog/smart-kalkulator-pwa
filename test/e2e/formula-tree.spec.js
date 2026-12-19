@@ -9,6 +9,7 @@
 //  - ciągłość animacji FormulaFlow na stabilnych data-id + zdania NL (450 eur na pln, brutto 1000).
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -268,7 +269,7 @@ test('ciągłość animacji na stabilnych data-id oraz brak regresji dla zdań N
   await key(page, '1').click();
   await keyByAria(page, 'ułamek').click();
   await key(page, '2').click();
-  await page.waitForTimeout(350);
+  await settle(page);
 
   const idsBefore = await page.evaluate(() => {
     const frac = document.querySelector('#calcFormula .ML__frac-line')?.closest('[data-id]')?.getAttribute('data-id');
@@ -424,6 +425,7 @@ test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x
   // pod obciążeniem FormulaFlow jeszcze dojeżdża po wpisaniu wzoru: pomiar w ruchu daje start dragu w złym miejscu (widać było tylko strefy za √x)
   await expect.poll(async () => {
     const a = JSON.stringify(await page.locator('#calcFormula [data-scope="rad"]').boundingBox());
+    // pauza celowa: odstęp między dwoma pomiarami geometrii jest samym sprawdzeniem stabilności
     await page.waitForTimeout(120);
     return a === JSON.stringify(await page.locator('#calcFormula [data-scope="rad"]').boundingBox());
   }).toBe(true);
@@ -498,7 +500,6 @@ test('Regresja kursora i lupki na (sqrt(x)ln(x)/(e^x+arctg(x)))′: odstęp √x
 
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.waitForTimeout(340);
   await expect(disp).toHaveClass(/is-dragging/);
 
   const scopeTransDuringDrag = await page.evaluate(() => {

@@ -29,6 +29,7 @@ async function longPressResult(page) {
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
+  // pauza celowa: długie przytrzymanie (>600 ms) wyniku — czas jest przedmiotem testu
   await page.waitForTimeout(620);
   await page.mouse.up();
 }

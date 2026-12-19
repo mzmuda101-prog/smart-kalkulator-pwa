@@ -1,5 +1,6 @@
 // [EN] Playwright helpers — pointerdown jak klawiatura PWA, stabilizacja layoutu wyniku
 const { expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 async function waitAppReady(page) {
     await page.goto('index.html', { waitUntil: 'networkidle' });
@@ -24,6 +25,7 @@ async function tapKey(page, action) {
         if (!btn) throw new Error('calc button not found: ' + act);
         btn.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
     }, action);
+    // pauza celowa: 10 ms: zdarzenie pointerdown ma zdążyć się przetworzyć — krótki odstęp jak przy realnym stuknięciu
     await page.waitForTimeout(10);
 }
 
@@ -104,10 +106,12 @@ async function typeDigitsSequentially(page, digits, delayMs = 70) {
     for (let i = 0; i < digits.length; i++) {
         const ch = digits[i];
         await tapKey(page, ch);
+        // pauza celowa: pomiar fazy „sync” zaraz po stuknięciu (20 ms) — to jest próbkowanie w trakcie, nie czekanie na koniec
         await page.waitForTimeout(20);
         log.push({ step: i + 1, digit: ch, phase: 'sync', ...(await readResultState(page)) });
         await waitResultStable(page);
         log.push({ step: i + 1, digit: ch, phase: 'after', ...(await readResultState(page)) });
+        // pauza celowa: tempo pisania cyfr (delayMs) jest parametrem scenariusza
         if (delayMs > 20) await page.waitForTimeout(delayMs - 20);
     }
     return log;
@@ -133,7 +137,7 @@ async function openHistoryIfDesktop(page) {
     const histBtn = page.locator('button').filter({ hasText: /Historia/i }).first();
     if (await histBtn.isVisible().catch(() => false)) {
         await histBtn.click();
-        await page.waitForTimeout(300);
+        await settle(page);
         return true;
     }
     return false;

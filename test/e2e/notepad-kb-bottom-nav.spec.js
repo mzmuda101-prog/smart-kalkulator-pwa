@@ -168,8 +168,8 @@ test('iPhone: po „Gotowe” (focusout), gdy visualViewport wraca dopiero po 22
     }, 220);
   }, baseH);
 
-  await page.waitForTimeout(550);
-  await expectBottomNavVisibleAndClickable(page);
+  // klawiatura zjeżdża timerem 220 ms — ponawiamy sprawdzenie do skutku zamiast stałej pauzy
+  await expect(async () => { await expectBottomNavVisibleAndClickable(page); }).toPass();
 });
 
 test('Android (resizes-content): schowanie klawiatury bez blur przywraca dolny pasek', async ({ page }, testInfo) => {

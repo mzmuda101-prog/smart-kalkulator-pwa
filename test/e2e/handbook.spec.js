@@ -17,6 +17,30 @@ async function boot(page) {
   await page.waitForFunction(() => !!window.MATM0_HANDBOOK && !!window.MATM0_FORMULAS);
 }
 
+// Przy porażce dokłada do komunikatu stan ekranu Podręcznika (widok, fokus, wyszukiwarka, ostatnie hasło), żeby przyczynę było widać w logu CI.
+async function expectVisibleWithState(page, locator, label) {
+  try {
+    await expect(locator).toBeVisible();
+  } catch (e) {
+    const st = await page.evaluate(() => {
+      const v = document.getElementById('hbView'), a = document.activeElement;
+      return JSON.stringify({
+        viewport: [innerWidth, innerHeight],
+        active: a ? (a.id || a.className || a.tagName) : null,
+        search: (document.getElementById('hbSearch') || {}).value,
+        status: (document.getElementById('hbStatus') || {}).textContent,
+        last: localStorage.getItem('matm0_handbook_last'),
+        buttons: v ? [...v.querySelectorAll('button')].slice(0, 12).map((b) => b.textContent.trim().slice(0, 40)) : null,
+        h2: v && v.querySelector('h2') ? v.querySelector('h2').textContent : null,
+        back: v ? v.querySelectorAll('.hb-back').length : null,
+        html: v ? v.innerHTML.slice(0, 400) : null,
+      });
+    }).catch((err) => 'brak stanu: ' + err.message);
+    e.message = label + ' — stan ekranu: ' + st + '\n' + e.message;
+    throw e;
+  }
+}
+
 test('spis działów → dział → hasło → Wróć ×2', async ({ page }) => {
   await boot(page);
   await openHandbook(page);
@@ -30,9 +54,9 @@ test('spis działów → dział → hasło → Wróć ×2', async ({ page }) => 
   await expect(view.locator('h2')).toBeFocused();
   await expect(view.locator('.hb-level')).toHaveText('liceum');
   await view.locator('.hb-back').click();
-  await expect(view.getByRole('button', { name: /Delta \(wyróżnik\)/ })).toBeVisible();
+  await expectVisibleWithState(page, view.getByRole('button', { name: /Delta \(wyróżnik\)/ }), 'po pierwszym Wróć brak hasła Delta');
   await view.locator('.hb-back').click();
-  await expect(view.getByRole('button', { name: /Równania i nierówności/ })).toBeVisible();
+  await expectVisibleWithState(page, view.getByRole('button', { name: /Równania i nierówności/ }), 'po drugim Wróć brak działu');
   await expect(view.locator('.hb-back')).toHaveCount(0);
 });
 
@@ -146,6 +170,7 @@ test('z kroków klawiaturą: Wróć do kroków oddaje fokus wzorowi, Esc wraca d
   await expect(page.locator('#hbView .hb-back')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#stepsView .steps-pop')).toBeVisible();
+  // pauza celowa: asercja negatywna: po klatce animacji szuflada nie może przejąć fokusu
   await page.waitForTimeout(100); // po klatce animacji szuflada nie może przejąć fokusu
   await expect(page.locator('#stepsView .steps-formula-sr[data-formula="delta"]').first()).toBeFocused();
   await page.keyboard.press('Escape'); // pierwsze Esc zamyka dymek

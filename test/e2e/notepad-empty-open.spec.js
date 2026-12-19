@@ -12,6 +12,7 @@
 //  Uruchom:  npx playwright test notepad-empty-open --project=mobile
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 
 test.describe.configure({ mode: 'serial' });
@@ -26,13 +27,13 @@ test('pusta notatka na telefonie: bez fokusu, pasek i „Przykład” widoczne',
   await notesTab.click();
   await page.locator('#npNewBtn').click();
   await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
-  await page.waitForTimeout(120);
+  await settle(page);
   await calcTab.click();
   await page.waitForFunction(() => !document.body.classList.contains('notepad-open'));
 
   await notesTab.click();
   await page.waitForSelector('body.notepad-open textarea.np-text', { state: 'visible' });
-  await page.waitForTimeout(300); // dawny fokus szedł po 60 ms + animacja
+  await settle(page); // dawny fokus szedł po 60 ms + animacja
 
   const st = await page.evaluate(() => {
     const ta = document.querySelector('textarea.np-text');

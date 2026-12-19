@@ -2,6 +2,7 @@
 //  DYMKI NA TELEFONIE — nie mogą zasłaniać dolnej nawigacji.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const NP = require('./notepad-caret.helpers.js');
 
 test('dymek kopiowania mieści się nad dolnym paskiem', async ({ page }, testInfo) => {
@@ -32,7 +33,7 @@ test('schowany dymek jest niewidoczny po zmianie rozmiaru okna', async ({ page }
   await NP.waitAppReady(page);
   const vp = page.viewportSize();
   await page.setViewportSize({ width: vp.width, height: vp.height - 40 });
-  await page.waitForTimeout(100);
+  await settle(page);
   const st = await page.evaluate(() => {
     const t = document.getElementById('toast');
     return { visibility: getComputedStyle(t).visibility, top: t.getBoundingClientRect().top,

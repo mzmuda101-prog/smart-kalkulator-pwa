@@ -466,8 +466,7 @@ test('toast: zmiana komunikatu na widocznym dymku płynnie zmienia szerokość i
   await page.locator('#calcExpr').fill('123456 * 1000');
   await page.locator('#calcCopyBtn').click();
   await expect(toast).toContainText('123 456 000');
-  await page.waitForTimeout(350);
-  expect(await toast.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
+  await expect.poll(() => toast.evaluate((e) => ({ w: e.style.width, morph: e.classList.contains('is-morphing') }))).toEqual({ w: '', morph: false });
 });
 
 // ── audyt 2026-12-05 — wczytanie kopii wszystko albo nic ──
