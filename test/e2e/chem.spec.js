@@ -3,6 +3,7 @@
 //  w polu („Kartka”), Kroki dwoma sposobami z kolorowym współczynnikiem i dymkiem reguły; matematyka z „=” zostaje matematyką.
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -94,7 +95,7 @@ test('CO2+ na telefonie: mały kursor u góry, podpowiedź z klawiszem →, → 
   const seen = new Set();
   for (let i = 0; i < 5; i++) {
     await util('left').click();
-    await page.waitForTimeout(60);
+    await settle(page);
     const c = await caret(page);
     expect(c.h).toBeGreaterThan(0); // kreska w rysunku, nie tylko w ukrytym tekście
     seen.add(c.left);
@@ -139,7 +140,7 @@ test('pisanie reakcji: dopasowany wzór nie przewija się w bok i nie miga mgł�
   for (const part of ['H2S+HNO3 -> H2SO4 + NO + H2N', 'Backspace', 'O']) {
     if (part === 'Backspace') await page.keyboard.press('Backspace');
     else await page.keyboard.type(part, { delay: 40 });
-    await page.waitForTimeout(500);
+    await settle(page);
   }
   await expect(page.locator('#calcResult')).toHaveText('3H₂S + 8HNO₃ → 3H₂SO₄ + 8NO + 4H₂O');
   const fx = await page.evaluate(() => window.__fx);

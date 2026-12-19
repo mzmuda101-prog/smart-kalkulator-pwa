@@ -139,7 +139,7 @@ test('#15: etykieta długości całkowitej listwy nie koliduje ze środkowym pun
   await page.evaluate(() => { window.__canvasTexts = []; });
   await cmd.fill('x=1800/5 ,, m=50/50 ,, @edges ,, u=mm');
   await page.locator('#graphDrawBtn').click();
-  await page.waitForTimeout(200);
+  await expect.poll(() => page.evaluate(() => (window.__canvasTexts || []).length)).toBeGreaterThan(0);
   const labels = await page.evaluate(() => window.__canvasTexts || []);
   const norm = (s) => s.replace(/[\s\u00a0\u202f]+/g, ' ').trim();
   const totalLbl = labels.find((l) => norm(l.text) === '1 800 mm');

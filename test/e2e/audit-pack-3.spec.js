@@ -3,6 +3,7 @@
 //  Audyt Paczka 3 (v1.08.55): kursor WebKit przy domknięciu ) + #17–#25
 // ============================================================
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 
 test.use({ serviceWorkers: 'block' });
 
@@ -16,7 +17,7 @@ async function openTab(page, tabName) {
 test('nagranie iPhone: domknięcie nawiasu przez przytrzymanie (□) → () przesuwa kursor za „)”', async ({ page }) => {
   await page.goto('index.html', { waitUntil: 'domcontentloaded' });
   await page.locator('.calc-keys-toggle:visible').first().click();
-  await page.waitForTimeout(150);
+  await settle(page);
 
   async function holdParenAlt() {
     const btn = page.locator('.calc-btn').filter({ hasText: '(□)' }).first();
@@ -24,14 +25,13 @@ test('nagranie iPhone: domknięcie nawiasu przez przytrzymanie (□) → () prze
     expect(box).not.toBeNull();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(480);
     const opt = page.locator('.calc-alt-opt').filter({ hasText: '()' }).first();
     await expect(opt).toBeVisible();
     const ob = await opt.boundingBox();
     expect(ob).not.toBeNull();
     await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2, { steps: 3 });
     await page.mouse.up();
-    await page.waitForTimeout(200);
+    await settle(page);
   }
 
   await holdParenAlt();

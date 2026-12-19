@@ -2,6 +2,7 @@
 // suwaki parametrów na żądanie, nierówności y < f(x), dziedziny {a<=x<=b}, siatka π/2 i eksport PNG/SVG.
 // Uruchom: npx playwright test test/e2e/graph-interactive.spec.js
 const { test, expect } = require('playwright/test');
+const { settle } = require('./settle.helpers');
 const H = require('./calc-ui.helpers');
 
 async function openKomenda(page) {
@@ -23,7 +24,7 @@ async function runCmd(page, text) {
   const cmd = page.locator('#graphCommand');
   await cmd.fill(text);
   await page.locator('#graphDrawBtn').click();
-  await page.waitForTimeout(350);
+  await settle(page);
   await page.locator('#graphCanvas').scrollIntoViewIfNeeded();
 }
 
@@ -58,6 +59,7 @@ test('suwaki parametrów: ukryte dla sin(x), pokazane dla a*sin(b*x + c), edycja
   await playBtn.click();
   await expect(playBtn).toHaveClass(/is-playing/);
   await page.locator('.tab-btn[data-tab="calculator"]').click();
+  // pauza celowa: szybkie przełączenie kart w trakcie odtwarzania — krótki odstęp jest scenariuszem
   await page.waitForTimeout(80);
   await page.locator('.tab-btn[data-tab="komenda"]').click();
   await expect(playBtn).not.toHaveClass(/is-playing/);
@@ -137,7 +139,7 @@ test('mobile: brak poziomego przewijania przy przycisku π i suwakach (375px), t
   await openKomenda(page);
 
   await runCmd(page, 'x^2 - 4');
-  await page.waitForTimeout(80);
+  await settle(page);
   // Tap nad (0; -4) otwiera pigułkę trace bez przewijania strony
   const box = await page.locator('#graphCanvas').boundingBox();
   const px = box.x + 46 + ((0 - (-10)) / 20) * (box.width - 92);

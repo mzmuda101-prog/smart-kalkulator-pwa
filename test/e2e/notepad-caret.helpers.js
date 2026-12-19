@@ -8,6 +8,8 @@
 //    90 s w afterEach (stąd brały się przebiegi „fail po 3.0m”),
 //  • pollujemy na setTimeout (`polling`), nie na requestAnimationFrame — gdy
 //    kompozytor stanie, timery nadal tykają i dostajemy diagnozę zamiast zawisu.
+const { settle } = require('./settle.helpers');
+
 const MARK = {
   bold: { o: '', c: '' },
   italic: { o: '', c: '' },
@@ -220,13 +222,12 @@ async function openNotepad(page) {
   }
   // Na telefonie (ekran Notatek, v1.04.51) niepusta notatka NIE dostaje fokusu sama —
   // użytkownik dotyka tekstu. Test robi to samo: fokus, gdy pole go nie ma.
-  await page.waitForTimeout(90);
   await page.evaluate(() => {
     const ta = document.querySelector('textarea.np-text');
     if (ta && document.activeElement !== ta) ta.focus();
   });
   // Gotowość = mirror wyrenderowany i pole ma fokus (openNotepad fokusuje po 60 ms),
-  // czyli dokładnie to, na co poprzednio czekał sztywny `waitForTimeout(80)`.
+  // czyli dokładnie to, na co poprzednio czekała sztywna pauza 80 ms.
   try {
     await page.waitForFunction(() => {
       const ta = document.querySelector('textarea.np-text');
@@ -246,7 +247,7 @@ async function closeNotepad(page) {
   } else {
     // telefon: ekran Notatek zamyka „Licz” — przy pisaniu (kb-open) pasek jest schowany, więc najpierw blur
     await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }).catch(() => {});
-    await page.waitForTimeout(80);
+    await settle(page);
     if (await calcTab.isVisible().catch(() => false)) await calcTab.click({ timeout: T.action }).catch(() => {});
     else await page.keyboard.press('Escape').catch(() => {});
   }
