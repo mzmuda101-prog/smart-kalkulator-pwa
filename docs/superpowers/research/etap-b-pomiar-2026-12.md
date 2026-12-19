@@ -131,3 +131,165 @@ Pełny odczyt po stuknięciu (`bench:scanner-doc -- --name=arkusz-01`, `score.mj
 | cicho złe | — | 154 |
 
 Inne zbiory bez zmian: wykład (PDF) 96/140 dobrych i cicho złe 1, przed i po; podręcznik (zdjęcia druku) 129/350 i 28, przed i po.
+
+
+---
+
+# Etap B, część 2: pomiar na trzech zbiorach i oba modele osobno (2026-12-19)
+
+Poprawka miary (`score.mjs`): `\vert`, `\lvert`, `\rvert` = `|`, `\limits` i `\nolimits` pomijane (to styl zapisu, tłumacz apki ich nie używa). Po niej liczby arkusza-01 z części 1
+(idealna ramka, `bench:scanner-doc`): bez głosowania **35/360** bez błędu znaku, CER **31,2%**; z głosowaniem **36/360**, CER **29,7%** (było 30 i 32,2%; 31 i 30,6%).
+Wszystkie poniższe liczby liczone już po poprawce.
+
+## Zbiory kontrolne (nigdy do treningu)
+| zbiór | skąd | ile | obraz |
+|---|---|---|---|
+| `arkusz-01-ramki` | 45 zdjęć arkusza Mateusza, idealne ramki ręczne | 360 wycinków (120 wzorów × 3 ujęcia) | zdjęcie kartki, wycinek ramki |
+| `obce-01` | **HME100K**, podział test (cudze pismo, zdjęcia z telefonu) | 400 z 18 292 w zakresie apki (z 24 607) | zdjęcie wzoru, jak w apce |
+| `mathwriting-test-1000` | MathWriting `test` (inne osoby, tablet) | 1000 z 4 125 w zakresie apki (z 7 644) | kreski wyrenderowane: czarna kreska 3 px, wysokość ~160 px, białe tło — to **nie jest zdjęcie kartki** |
+| `latexocr-reczne` | latex-ocr `synthetic_handwrite_validation` (pismo syntetyczne) | 300 z 659 (z 9 565) | obraz z bazy |
+| `latexocr-druk` | latex-ocr `full_validation` (druk) | 300 z 605 (z 8 475) | obraz z bazy |
+Zakres apki = tłumacz apki rozumie wzór, do 60 tokenów (40 dla HME100K i latex-ocr); w latex-ocr większość to wzory fizyczne z literami greckimi i całkami, więc w zakresie zostaje ok. 7%.
+Wybór próbki deterministyczny (`labels.mjs filter --seed`), obrazy i etykiety poza gitem (`test/fixtures-local/`), w gicie tylko lista `obce-01.json` z sumami kontrolnymi (test pilnuje, że zdjęcia się nie zmieniły).
+Narzędzia: `sets.py` (przygotowanie), `read-set.mjs --both` (odczyt kodem apki, oba modele na każdym obrazie), `compare-models.mjs` (tabele). Odczyt całego obrazu = idealna ramka.
+
+### obce-01: źródło i licencja
+- HME100K (TAL Education / Yuan i in., CVPR 2022): 99 109 zdjęć ręcznie pisanych wzorów (74 502 trening, 24 607 test) z aplikacji szkolnej, **dziesiątki tysięcy piszących** wg opisu autorów (numeru piszącego w danych nie ma). Użyty tylko podział test.
+- Licencja: **niejasna**. Strona ai.100tal.com/dataset nie podaje licencji; pobranie oficjalne wymaga formularza (imię, telefon, uczelnia/instytut, cel); regulamin platformy (dataset-privacy) mówi o danych osobowych, nie o prawach do danych. Kopia na Hugging Face (ConstantHao/HME100K, 545 MB test) nie ma licencji w metadanych.
+  Pobrałem **tylko podział test (545 MB)** ze względu na brak jasnych warunków; trzymam lokalnie, poza gitem, bez udostępniania. Jeśli Mateusz uzna to za zbyt ryzykowne: `rm -rf ~/datasets/hme100k test/fixtures-local/obce-01` i wtedy zbiór kontrolny cudzego pisma trzeba zebrać inaczej (nie znalazłem bazy zdjęć pisma ręcznego z etykietami LaTeX na jasnej, otwartej licencji; HumynLabs/English-Handwritten-Math-Notes-Dataset ma CC BY 4.0, ale to strony notatek bez etykiet).
+- Uwaga: model mógł widzieć HME100K w treningu (nie wiem, czego użyto do FormulaNet-S i Texo), więc wynik na obce-01 może być zawyżony. Zbiór mierzy „cudze pismo”, nie „nigdy niewidziane pismo”.
+
+## Wynik: oba modele osobno i głosowanie (idealna ramka)
+FormulaNet-S i Texo czytają każdy obraz niezależnie (w benchu podmienia się worker, apka bez zmian). CER = błędy znaków na liczbę znaków wzoru; „bez błędu” = liczba wzorów odczytanych bez pomyłki znaku.
+
+| zbiór | n | FormulaNet-S: CER, bez błędu | Texo: CER, bez błędu | głosowanie (jak w apce): CER, bez błędu |
+|---|---|---|---|---|
+| arkusz-01-ramki (pismo Mateusza, zdjęcia) | 360 | 33,8%, 38 | **25,0%**, 41 | 29,4%, 40 |
+| obce-01 (HME100K, cudze pismo, zdjęcia) | 400 | 12,0%, 211 | **7,7%**, 224 | 9,7%, 214 |
+| mathwriting-test-1000 (cudze, kreski) | 1000 | 44,6%, 82 | **24,2%**, 114 | 37,9%, 88 |
+| latexocr-reczne (pismo syntetyczne) | 300 | 35,4%, 18 | **24,7%**, 23 | 28,8%, 21 |
+| latexocr-druk | 300 | 9,0%, 169 | **6,5%**, 170 | 8,2%, 171 |
+
+Zapętlony odczyt (model nie skończył; apka go odrzuca) liczony jak pusty. Głosowanie zostawia odczyt FormulaNet i tylko dodaje „sprawdź” — dlatego jego CER jest bliski FormulaNet, a nie lepszy od Texo.
+
+### Cicho złe (zły odczyt bez „sprawdź”)
+| zbiór | FormulaNet sam | z głosowaniem |
+|---|---|---|
+| arkusz-01-ramki | 151/360 | 30/360 |
+| obce-01 | 110/400 | 37/400 |
+| mathwriting-test-1000 | 299/1000 | 49/1000 |
+| latexocr-reczne | 59/300 | 15/300 |
+| latexocr-druk | 23/300 | 22/300 |
+Texo sam nie ma sygnału „niepewne”: każdy jego błędny odczyt jest cicho zły (arkusz 287, obce-01 160, MathWriting 759, latexocr-reczne 195, druk 118). Jeden model po douczeniu musi mieć własną ocenę pewności, inaczej utracimy to, co dziś daje głosowanie.
+
+### Kto wygrywa (liczba wzorów, na których model ma mniej błędów znaków)
+| zbiór | wygrywa FormulaNet-S | wygrywa Texo | remis |
+|---|---|---|---|
+| arkusz-01-ramki | 93 | 151 | 116 |
+| obce-01 | 52 | 92 | 256 |
+| mathwriting-test-1000 | 186 | 563 | 251 |
+| latexocr-reczne | 88 | 139 | 73 |
+| latexocr-druk | 23 | 26 | 251 |
+
+Texo wygrywa ogółem na wszystkich pięciu zbiorach; na druku prawie remis. FormulaNet nie wygrywa nigdzie ogółem, ale na pojedynczych rodzajach arkusza (niżej) bywa lepszy lub równy.
+
+#### arkusz-01-ramki: według rodzaju wzoru (A nawiasy i dzielenie `:`, B ułamki i potęgi, C pierwiastki, D liczby ujemne i dziesiętne, E równania, F nierówności, G logarytmy i wartość bezwzględna, H sumy, granice, funkcje)
+| grupa | n | FormulaNet CER | Texo CER | głosowanie CER | bez błędu F / T / gł. | wygrywa FormulaNet | wygrywa Texo | remis |
+|---|---|---|---|---|---|---|---|---|
+| rodzaj A | 42 | 33.7% | 23.5% | 31.0% | 0 / 2 / 0 | 5 | 25 | 12 |
+| rodzaj B | 42 | 28.4% | 24.2% | 21.8% | 8 / 4 / 8 | 19 | 14 | 9 |
+| rodzaj C | 42 | 30.1% | 26.2% | 28.5% | 10 / 7 / 10 | 13 | 14 | 15 |
+| rodzaj D | 42 | 36.5% | 37.6% | 35.9% | 1 / 1 / 1 | 15 | 16 | 11 |
+| rodzaj E | 45 | 18.5% | 22.3% | 18.5% | 4 / 6 / 4 | 12 | 10 | 23 |
+| rodzaj F | 45 | 21.8% | 23.1% | 19.9% | 8 / 13 / 9 | 11 | 11 | 23 |
+| rodzaj G | 45 | 44.2% | 30.2% | 35.9% | 0 / 2 / 0 | 9 | 23 | 13 |
+| rodzaj H | 45 | 45.7% | 19.4% | 37.6% | 7 / 6 / 8 | 7 | 29 | 9 |
+| rodzaj zgłoszenie | 12 | 36.0% | 23.1% | 29.9% | 0 / 0 / 0 | 2 | 9 | 1 |
+
+#### arkusz-01-ramki: według ujęcia (k1 z góry, k2 pod kątem, k3 słabe światło)
+| grupa | n | FormulaNet CER | Texo CER | głosowanie CER | bez błędu F / T / gł. | wygrywa FormulaNet | wygrywa Texo | remis |
+|---|---|---|---|---|---|---|---|---|
+| ujęcie k1 | 120 | 36.7% | 24.4% | 31.1% | 13 / 14 / 13 | 26 | 56 | 38 |
+| ujęcie k2 | 120 | 32.5% | 27.3% | 29.5% | 12 / 13 / 13 | 35 | 54 | 31 |
+| ujęcie k3 | 120 | 32.2% | 23.3% | 27.7% | 13 / 14 / 14 | 32 | 41 | 47 |
+
+#### arkusz-01-ramki: według długości wzoru (tokeny)
+| grupa | n | FormulaNet CER | Texo CER | głosowanie CER | bez błędu F / T / gł. | wygrywa FormulaNet | wygrywa Texo | remis |
+|---|---|---|---|---|---|---|---|---|
+| 1: do 12 | 153 | 31.3% | 30.8% | 29.0% | 18 / 22 / 19 | 44 | 48 | 61 |
+| 2: 13–25 | 201 | 35.3% | 23.2% | 29.8% | 20 / 19 / 21 | 49 | 97 | 55 |
+| 3: ponad 25 | 6 | 25.3% | 10.9% | 25.3% | 0 / 0 / 0 | 0 | 6 | 0 |
+
+#### obce-01: według długości wzoru (tokeny)
+| grupa | n | FormulaNet CER | Texo CER | głosowanie CER | bez błędu F / T / gł. | wygrywa FormulaNet | wygrywa Texo | remis |
+|---|---|---|---|---|---|---|---|---|
+| 1: do 12 | 126 | 6.0% | 5.1% | 5.0% | 92 / 91 / 93 | 12 | 14 | 100 |
+| 2: 13–25 | 197 | 12.2% | 9.4% | 11.4% | 95 / 103 / 95 | 31 | 49 | 117 |
+| 3: ponad 25 | 77 | 14.8% | 6.5% | 9.5% | 24 / 30 / 26 | 9 | 29 | 39 |
+
+#### mathwriting-test-1000: według długości wzoru (tokeny)
+| grupa | n | FormulaNet CER | Texo CER | głosowanie CER | bez błędu F / T / gł. | wygrywa FormulaNet | wygrywa Texo | remis |
+|---|---|---|---|---|---|---|---|---|
+| 1: do 12 | 330 | 59.2% | 33.0% | 54.6% | 32 / 42 / 35 | 69 | 168 | 93 |
+| 2: 13–25 | 552 | 43.9% | 23.6% | 36.8% | 37 / 54 / 40 | 95 | 329 | 128 |
+| 3: ponad 25 | 118 | 34.1% | 18.6% | 26.7% | 13 / 18 / 13 | 22 | 66 | 30 |
+
+#### latexocr-reczne: według długości wzoru (tokeny)
+| grupa | n | FormulaNet CER | Texo CER | głosowanie CER | bez błędu F / T / gł. | wygrywa FormulaNet | wygrywa Texo | remis |
+|---|---|---|---|---|---|---|---|---|
+| 1: do 12 | 15 | 32.2% | 35.6% | 32.2% | 4 / 3 / 4 | 4 | 6 | 5 |
+| 2: 13–25 | 100 | 32.8% | 27.5% | 27.4% | 6 / 8 / 6 | 28 | 42 | 30 |
+| 3: ponad 25 | 185 | 36.3% | 23.6% | 29.1% | 8 / 12 / 11 | 56 | 91 | 38 |
+
+## Wnioski z liczb
+- **Cudze pismo na zdjęciach (obce-01) jest dużo łatwiejsze niż pismo Mateusza na jego arkuszu**: Texo 7,7% CER i 56% wzorów bez błędu, FormulaNet 12,0% i 53%; na arkuszu-01 25,0% i 11%. Przyczyna to nie „gorsze pismo”, tylko trudniejsze wzory (logarytmy, sumy, granice, wartość bezwzględna, ułamki dziesiętne z ujemnymi) i specyficzne znaki Mateusza (9 z pętlą, 1 jak „λ”, otwarta 4, 7 z kreską). HME100K to krótkie wzory szkolne z zadań (możliwe, że modele je widziały).
+- **Texo jest lepszym czytelnikiem** od FormulaNet-S na wszystkich pięciu zbiorach (CER mniejszy o 2,5–20 pkt, najwięcej na MathWriting i arkuszu). FormulaNet bywa równy lub minimalnie lepszy tylko na ułamkach i potęgach (B), równaniach i nierównościach (E, F) arkusza. Różnica największa: sumy, granice, funkcje (H: 19% vs 46%), logarytmy (G: 30% vs 44%), nawiasy i dzielenie (A: 24% vs 34%).
+- **FormulaNet daje „sprawdź”, Texo nie.** Głosowanie nie poprawia czytania (CER bliski FormulaNet), tylko zamienia cicho złe na „sprawdź”: z 151 do 30 (arkusz), z 110 do 37 (obce-01), z 299 do 49 (MathWriting). Jeden model po douczeniu musi tę ocenę pewności dostać (prawdopodobieństwa tokenów, odrzucanie odczytów, patrz „Pewność znaków modelu — DO ZROBIENIA”).
+- **MathWriting (kreski) wypada gorzej niż zdjęcia HME100K** dla obu modeli (CER 24–45% vs 8–12%): to pismo z tabletu, często bardzo niechlujne, z dużymi i małymi literami (najczęstsza pomyłka FormulaNet: wielka ↔ mała litera); wzór wyrenderowany przez nas nie jest zdjęciem. Służy do wykrycia regresji, nie do pochwalenia się wynikiem.
+- **Druk** mało różni oba modele (6,5% vs 9,0%); żaden zbiór nie wskazuje problemu z drukiem.
+
+## Rekomendacja B4 (aktualizacja)
+**Jeden model: Texo douczany**, FormulaNet-S tylko jako rywal w krótkim pojedynku. Uzasadnienie liczbami: Texo lepszy na 5/5 zbiorów, 20 mln parametrów (int8 ok. 32 MiB, FormulaNet-S int8 ok. 36 MiB po kompresji), dekoder o słowniku 687 tokenów (FormulaNet: 50 000), natywny PyTorch (`FormulaNet` w HF `transformers`-owym kształcie, wagi `model.safetensors` w `~/datasets/texo`), więc douczanie na MPS (GPU Maca) bez przeróbek.
+Wady Texo: licencja wag AGPL-3.0 (apka nigdy płatna, więc dopuszczalne; pilnować, gdy powstanie płatna), brak oceny pewności, brak `\to`, `\infty`, `\Rightarrow` w słowniku (w MathWriting w zakresie apki: `\infty` 1 780× w treningu, `\to` 535× — słownik trzeba rozszerzyć o te tokeny, lista luk w `labels.mjs vocabGaps`).
+
+### Jak douczać każdą drogę (uczciwie)
+| | Texo | FormulaNet-S |
+|---|---|---|
+| format wag | PyTorch/safetensors, gotowa klasa | Paddle; do GPU Maca trzeba przenieść wagi do PyTorch (architektura PP-FormulaNet-S jest w klasie `FormulaNet`, z której powstał Texo; przeniesienie = skrypt mapujący nazwy wag + test zgodności wyjść ONNX, ok. 1–2 dni pracy) |
+| lokalnie (M1 Pro) | tak, MPS | Paddle liczy tylko na CPU Maca (praktycznie nie do trenowania); po przeniesieniu do PyTorch tak, ale dekoder z 50 000 tokenów jest 2–3× wolniejszy i cięższy |
+| koszt próby 50 tys. obrazów × 1 epoka | ok. 1–2 h (szacunek, **nie zmierzone**) | ok. 3–5 h po przeniesieniu (szacunek, nie zmierzone) |
+| pełny trening (ok. 150 tys. obrazów × 3 epoki) | 6–15 h lokalnie albo 1–3 h na GPU w chmurze (ok. 2–6 USD) | 15–40 h lokalnie albo 3–8 h w chmurze (ok. 5–20 USD) |
+| licencja wag | AGPL-3.0 | Apache-2.0 |
+Pojedynek uczciwy: ten sam zestaw danych, ta sama próba 50 tys. × 1 epoka, potem miara na arkusz-01 i obce-01, wybieramy lepszy. Mój typ: Texo wygra, bo startuje z 25% CER wobec 34%, a różnica 9 pkt rzadko znika po douczeniu; FormulaNet warto sprawdzić w chmurze tylko, gdy Texo po próbie nie pokona progów niżej.
+
+### Dane i uogólnienie
+- Dane: 139 100 ludzkich wzorów MathWriting w zakresie apki (z 229 864) + 194 618 syntetycznych (z 396 014) już spakowanych (B3a gotowe) + linijki składane ze znaków (B3b) w „aparacie” (B3c) + druk. Plan miksu: 50% MathWriting ludzkie, 20% synthetic, 30% szkolne linijki; start: 150 tys. obrazów.
+- **Nie do treningu nigdy:** arkusz-01 (wszystkie 15 stron), obce-01, 1000 z MathWriting `test`, latex-ocr validation. `labels.mjs` i lista `obce-01.json` pozwalają zbudować zakaz wycieku (test w `test/scanner-dataset.js`).
+- Pismo Mateusza (strona 16, 196 znaków) tylko jako bank znaków do składania linijek, najwyżej ok. 5% przykładów treningowych.
+- Cudze pismo na zdjęciach: HME100K `train` (74 502) byłby najlepszym uzupełnieniem treningu, ale **licencja niejasna** — nie pobierałem; wymaga decyzji Mateusza (tym bardziej, że `test` zostaje jako zbiór kontrolny).
+
+### Co uznamy za sukces (jeden model, bez pogorszenia)
+| miara | dziś (najlepszy z modeli / głosowanie) | próg sukcesu |
+|---|---|---|
+| arkusz-01-ramki CER, jeden model | Texo 25,0% / głosowanie 29,4% | ≤ 18% |
+| arkusz-01-ramki cicho złe, jeden model | głosowanie 30/360 | ≤ 30/360 (z własną oceną pewności) |
+| obce-01 CER | Texo 7,7% / głosowanie 9,7% | ≤ 7,7% (nie gorzej), najlepiej ≤ 6% |
+| mathwriting-test-1000 CER | Texo 24,2% | ≤ 24,2% + 1 pkt |
+| latexocr-druk CER | Texo 6,5% | ≤ 7,0% (druk bez regresji) |
+| `bench:scanner --full` cicho złe, bez drugiego modelu | 37 | ≤ 37 |
+| czas odczytu na zwykłym telefonie | dwa modele (głosowanie) za wolno | jeden model ≈ 1 s |
+| rozmiar pobrania | Texo int8 ok. 32 MiB | do ok. 100 MB (miękko) |
+Sukces = arkusz-01 i obce-01 poprawione jednocześnie; poprawa tylko na arkuszu nie liczy się.
+
+### Gotowe modele i nauczyciele (ocena krótka)
+- **UniMERNet** (opendatalab, Apache-2.0): tiny 441 MB, small 773 MB, base 1,3 GB (fp32 `.pth`); ma pismo ręczne (6 332 próbki testowe HWE). Po int8 tiny to ok. 110 MB, ale to model z dekoderem mBART — w przeglądarce na telefonie to sekundy na wzór i pamięć, której iOS nie da, więc **nie do apki**. Jako nauczyciel: Texo już jest destylatem UniMER (nasze wagi uczone na UniMER-1M), więc powtórka daje mało; **sensowne tylko jako jednorazowy sprawdzian „sufitu”**: puścić UniMERNet-base na obce-01 i arkusz-01-ramki (kilka godzin na CPU/MPS, bez treningu) i zobaczyć, ile jest do wygrania; jeśli sufit to np. 15% CER na arkuszu wobec 25% Texo, destylacja z soft-etykiet na naszych obrazach ma sens, jeśli 22% — nie. Nie zmierzone.
+- **Inne gotowe HMER** (CoMER, SAN, TAMER na HME100K; wagi trzeba sprawdzić licencyjnie): małe (kilka mln parametrów), ale uczone na słownikach ~245 symboli chińskich zadań szkolnych i wprost na HME100K (niejasna licencja); wcześniejszy pomiar 2026-12-01 pokazał, że PP-FormulaNet_plus-S, Pix2Text MFR 1.5 (MIT, 25 MiB int8) i Texo nie biją się o więcej niż kilka punktów na HME100K — **nic gotowego nie bije Texo wystarczająco, by opłacało się wymieniać**.
+- **HME100K do treningu**: duży zysk spodziewany na cudzym piśmie ze zdjęć (to dokładnie nasza domena), ale licencja niejasna; decyzja Mateusza.
+
+## Czego nie sprawdziłem
+- czasu odczytu na telefonie (liczby czasu to desktop, kilka s/obraz na obciążonym Macu);
+- czasu treningu (szacunki wyżej bez próby);
+- czy FormulaNet-S da się przenieść do PyTorch bez strat (zgodność wyjść);
+- UniMERNet jako sufit i nauczyciel;
+- wpływu renderu MathWriting (grubość kreski, skala) na wynik; sprawdzony tylko wizualnie na kilku próbkach;
+- czy HME100K wchodził do treningu modeli bazowych.

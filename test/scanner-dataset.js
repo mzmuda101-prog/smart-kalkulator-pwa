@@ -11,7 +11,7 @@ const ok = (/** @type {string} */ name, /** @type {boolean} */ cond, /** @type {
 };
 const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
 
-Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines, manualBoxes }]) => {
+Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/labels.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines, manualBoxes }, { normalizeLabel, inScope, vocabGaps }]) => {
     // klatki ze zgłoszeń 2026-12-12 (podpowiedzi apki): biurko i krawędź zeszytu odpadają, 4 linijki od góry → hN po kolei
     const a = assignLines(p01, 4);
     ok('p01: śmieci przy brzegu odpadają, 4 linijki od góry', !!a && same(a.map((x) => x.hint), [2, 3, 4, 5]), a);
@@ -67,6 +67,23 @@ Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')
         { note: 's1w2 k1', stage: 'odczyt', latex: '', idealLatex: '\\frac { 1 } { 9 }', idealOk: false, idealUnsure: false },
     ], items, 'ideal').by.RAZEM;
     ok('etap ideal: kategorie i CER z idealnej ramki', si.ok === 1 && si.cicho === 1 && si.bezBledu === 1 && si.edits === 1, si);
+
+    // normalizacja etykiet i zakres apki (B3a): zapis ze spacjami (HME100K, latex-ocr) = zapis zwarty (MathWriting, arkusz)
+    ok('etykiety: spacje, \\times, \\div, {,}', normalizeLabel('7 5 \\div ( 7 5 + 2 5 ) \\times 3') === normalizeLabel('75:(75+25)\\cdot 3') && normalizeLabel('12{,}3') === '1 2 , 3');
+    ok('etykiety: \\vert = |, \\rightarrow = \\to', normalizeLabel('\\vert x \\vert') === normalizeLabel('|x|') && normalizeLabel('x\\rightarrow 0') === normalizeLabel('x\\to 0'));
+    ok('zakres: zwykły wzór tak', inScope('\\frac { 5 } { 1 4 } = \\frac { 1 } { x }').ok && inScope('\\sum_{k=1}^{10}k^{2}').ok);
+    ok('zakres: macierz, litery greckie, całka, pusty i za długi odpadają', !inScope('\\begin{matrix}a&b\\end{matrix}').ok && !inScope('\\alpha+\\beta').ok && !inScope('\\int_0^1 x dx').ok && !inScope('').ok && !inScope('1+'.repeat(40) + '1').ok);
+    ok('luki słownika Texo: \\to i \\infty', JSON.stringify(vocabGaps('\\lim_{x\\to\\infty}x').sort()) === JSON.stringify(['\\infty', '\\to']) && vocabGaps('\\frac{1}{2}+x^{2}').length === 0);
+    const ark = require('../scripts/scanner-dataset/arkusz-01.json');
+    ok('wszystkie wzory arkusza-01 w zakresie apki', ark.items.every((it) => inScope(it.latex).ok));
+    // zamrożony zbiór obce-01: lista w gicie, zdjęcia poza gitem; jeśli są na dysku, ich sumy kontrolne muszą się zgadzać
+    const obce = require('../scripts/scanner-dataset/obce-01.json');
+    ok('obce-01: 400 unikalnych wzorów z sumą kontrolną i opisem źródła', obce.items.length === 400 && new Set(obce.items.map((x) => x.id)).size === 400 && obce.items.every((x) => /^[0-9a-f]{64}$/.test(x.sha256)) && !!obce.source.license);
+    const man = path.join(__dirname, 'fixtures-local/obce-01/manifest.json');
+    if (require('fs').existsSync(man)) {
+        const local = new Map(require(man).map((x) => [x.id, x.sha256]));
+        ok('obce-01: zdjęcia na dysku zgodne z zamrożoną listą', obce.items.every((x) => local.get(x.id) === x.sha256) && local.size === obce.items.length);
+    }
 
     console.log(fails ? `❌ scanner-dataset: ${fails} błędów, ${passes} ok` : `✅ scanner-dataset: ${passes} ok`);
     process.exit(fails ? 1 : 0);
