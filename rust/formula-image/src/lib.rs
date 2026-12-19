@@ -1955,8 +1955,13 @@ fn row_blocks(m: &[u8], w: usize, x0: usize, x1: usize, ya: usize, yb: usize, k:
                     >= 0.5 * ink_w(m, w, x0, x1, r) as f64
                 || bar_len(m, w, x0, x1, r.0, r.1.min(r.0 + reg), min_len, max_t, cf) as f64
                     >= 0.5 * ink_w(m, w, x0, x1, prev) as f64;
+            // dwie pełne linijki (podobnej wysokości) nie sklejają się przez samą małą przerwę: ta jest dla kropek,
+            // indeksów i granic sumy, wyraźnie niższych od linijki (ciasno pisany zeszyt, arkusz-01 2026-12-19)
+            let lines = !thin && 10 * prev_h.min(r_h) >= 6 * prev_h.max(r_h);
             let lim = if thin {
                 (0.6 * cf).max(4.0)
+            } else if lines {
+                0.0
             } else {
                 (k * ((last.1 - last.0).max(r_h) as f64)).max(4.0)
             };
