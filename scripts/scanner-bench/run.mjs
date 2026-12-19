@@ -38,7 +38,8 @@ const only = arg('only') ? new Set(arg('only').split(',')) : null;
 const saveName = arg('save');
 const compareName = arg('compare');
 const PORT = Number(arg('port', '7933'));
-const second = flag('second'); // --second: też drugi model (Texo) na tym samym wycinku, wynik w items[].second
+const TEXO = texoArgs(); // --texo=KATALOG, --solo, --jeden-watek: opis w texo-route.mjs
+const second = flag('second') || TEXO.solo; // --second: też drugi model (Texo) na tym samym wycinku, wynik w items[].second
 const dumpDir = arg('dump'); // --dump=KATALOG: obraz, który widział model (PNG) + odczyt — do pomiaru innych modeli na tym samym wejściu
 
 /** @typedef {{ id: string, bucket: string, file: string, expected: string, quick?: boolean, tier?: 'default'|'full' }} BenchItem */
@@ -47,6 +48,7 @@ const dumpDir = arg('dump'); // --dump=KATALOG: obraz, który widział model (PN
 
 import { sameMath } from './same-math.mjs';
 import { routeAblation } from './ablate.mjs';
+import { routeTexo, texoArgs } from './texo-route.mjs';
 
 /** @param {ItemRes[]} rows */
 function summarize(rows) {
@@ -122,6 +124,7 @@ async function main() {
         browser = await chromium.launch();
         const ctx = await browser.newContext({ serviceWorkers: 'block' });
         await routeAblation(ctx, arg('ablate')); // --ablate=krok,…: przegląd workera (scripts/scanner-bench/ablate.mjs)
+        await routeTexo(ctx, TEXO);
         const page = await ctx.newPage();
         await page.goto(base + 'index.html', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !!window.MATM0_OCR && !!window.MATM0_MODELS && !!window.MATM0_STEPS);
@@ -170,6 +173,7 @@ async function main() {
                     uncertain: !!(x.uncertain || badSyntax),
                     check: x.check || (badSyntax ? 'suspect' : ''),
                     ms: x.ms || 0,
+                    ...(x.probs ? { probs: x.probs } : {}),
                     ...(second ? { second: x.second || { error: x.secondError || 'brak' } } : {}),
                     png: dump && x.img ? await (async () => {
                         const c = new OffscreenCanvas(x.img.width, x.img.height);

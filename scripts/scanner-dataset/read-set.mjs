@@ -11,11 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tokenEdits, confusion } from './score.mjs';
+import { routeTexo, texoArgs } from '../scanner-bench/texo-route.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (/** @type {string} */ k, d = '') => (process.argv.find((a) => a.startsWith('--' + k + '=')) || '').split('=')[1] || d;
-const SET = arg('set'), BOTH = process.argv.includes('--both'), SECOND = BOTH || process.argv.includes('--second'), PORT = Number(arg('port', '7936')), LIMIT = Number(arg('limit', '0'));
-const SAVE = arg('save', BOTH ? 'oba' : SECOND ? 'glos' : 'solo'), TOP = Number(arg('top', '15'));
+const SET = arg('set'), BOTH = process.argv.includes('--both'), TEXO = texoArgs(), SECOND = BOTH || TEXO.solo || process.argv.includes('--second'), PORT = Number(arg('port', '7936')), LIMIT = Number(arg('limit', '0'));
+const SAVE = arg('save', BOTH ? 'oba' : TEXO.solo ? 'texo-solo' : SECOND ? 'glos' : 'solo'), TOP = Number(arg('top', '15'));
 if (!SET) { console.error('Użycie: read-set.mjs --set=<zbiór> [--second] [--limit=N] [--save=nazwa]'); process.exit(2); }
 const DIR = path.join(ROOT, 'test/fixtures-local', SET), OUT = path.join(ROOT, 'output/scanner-set', SET);
 
@@ -49,6 +50,7 @@ async function main() {
             if (w.split(a).length !== 2) throw new Error('worker zmieniony: zaktualizuj podmianę --both w read-set.mjs');
             await ctx.route('**/js/formula-ocr-worker.js*', async (r) => r.fulfill({ response: await r.fetch(), body: w.replace(a, 'if (m.second) {') }));
         }
+        await routeTexo(ctx, TEXO); // --texo=KATALOG, --solo: opis w scanner-bench/texo-route.mjs
         const page = await ctx.newPage();
         await page.goto(base + 'index.html', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !!window.MATM0_OCR && !!window.MATM0_MODELS);
@@ -72,7 +74,7 @@ async function main() {
                 const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
                 const x = await window.MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { second });
                 const t = x.second || {};
-                return { got: x.latex || '', expr: x.expr || '', error: x.error || '', unsure: !!x.uncertain, ms: x.ms || 0, fromSecond: !!x.fromSecond, texo: t.latex || '', texoError: t.error || (x.secondError || '') };
+                return { got: x.latex || '', expr: x.expr || '', error: x.error || '', unsure: !!x.uncertain, probs: x.probs, ms: x.ms || 0, fromSecond: !!x.fromSecond, texo: t.latex || '', texoError: t.error || (x.secondError || '') };
             }, { s: b64, second: SECOND });
             rows.push({ id: it.id, latex: it.latex, ...r });
             if ((i + 1) % 50 === 0 || i + 1 === items.length) process.stdout.write(`  ${i + 1}/${items.length} (${Math.round((Date.now() - t0) / 1000)} s)\r`);
@@ -81,7 +83,7 @@ async function main() {
         fs.mkdirSync(OUT, { recursive: true });
         const per = BOTH
             ? [['FormulaNet-S sam', rows.map((r) => (r.fromSecond ? { ...r, got: '', error: 'brak' } : r))], ['Texo sam', rows.map((r) => ({ ...r, got: r.texo, error: r.texoError, unsure: false }))], ['głosowanie (jak w apce)', rows]]
-            : [[SECOND ? 'z głosowaniem' : 'sam model', rows]];
+            : [[TEXO.solo ? 'samo Texo' : SECOND ? 'z głosowaniem' : 'sam model', rows]];
         fs.writeFileSync(path.join(OUT, SAVE + '.json'), JSON.stringify({ at: new Date().toISOString(), set: SET, second: SECOND, both: BOTH, sec: Math.round((Date.now() - t0) / 1000), summary: Object.fromEntries(per.map(([k, v]) => [k, summarize(/** @type {any} */ (v))])), rows }, null, 1));
         const list = (/** @type {Record<string, number>} */ o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([k, v]) => `${k} ${v}×`).join(', ') || '—';
         for (const [name, v] of per) {
