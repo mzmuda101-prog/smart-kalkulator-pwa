@@ -1564,9 +1564,10 @@ fn stroke_width(m: &[u8], w: usize, h: usize) -> usize {
 }
 
 /// Krawędzie kartki, zgięcie zeszytu i brzeg biurka to długie cienkie kreski, które w projekcji wierszy łączą wszystkie
-/// linijki w jeden blok. Składowa spójna (8-sąsiedztwo) cienka (tusz ≤ 10 px na piksel długości) i długa: wysoka na
-/// ≥ 30% okna i dotykająca jego góry lub dołu, szeroka na ≥ 50% i dotykająca boku, albo przez prawie całe okno. Znak
-/// pisany (∫, klamra, kreska ułamka) mieści się w oknie wokół palca, więc zostaje. Do tego okruchy po kratce (składowa
+/// linijki w jeden blok. Składowa spójna (8-sąsiedztwo) cienka (tusz ≤ 25 px na piksel długości; brzeg kartki w cieniu
+/// bywa gruby) i długa: wysoka na ≥ 30% okna i sięgająca jego góry lub dołu, szeroka na ≥ 50% i sięgająca boku albo
+/// wygięta czy ukośna (wysoka na ≥ 10% szerokości, tusz na ≤ 30% swojego prostokąta), albo przez prawie całe okno. Znak pisany (∫, klamra, prosta kreska
+/// ułamka) mieści się w oknie wokół palca, więc zostaje. Do tego okruchy po kratce (składowa
 /// mniejsza niż pół kwadratu grubości kreski): między linijkami tworzą bloki, które `row_blocks` dokleja do sąsiadów.
 /// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości.
 fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
@@ -1603,9 +1604,10 @@ fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
             }
         }
         let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
-        let thin = comp.len() <= 10 * bw.max(bh);
-        let long = (10 * bh >= 3 * h && (y0 == 0 || y1 == h - 1))
-            || (2 * bw >= w && (x0 == 0 || x1 == w - 1))
+        let thin = comp.len() <= 25 * bw.max(bh);
+        let (nx, ny) = (w / 50, h / 50); // „przy brzegu” = do 2% okna
+        let long = (10 * bh >= 3 * h && (y0 <= ny || y1 + ny >= h - 1))
+            || (2 * bw >= w && (x0 <= nx || x1 + nx >= w - 1 || (10 * bh >= bw && 10 * comp.len() <= 3 * bw * bh)))
             || 10 * bh >= 8 * h
             || 10 * bw >= 9 * w;
         if (thin && long) || 2 * comp.len() < t * t {
@@ -2077,12 +2079,13 @@ fn comma_end(m: &[u8], w: usize, y0: usize, y1: usize, x0: usize, xl: usize, d: 
     cw >= 3.0 && ch >= 1.2 * cw
 }
 
-/// Grupy kolumn `[x0, x1)` z tuszem w wierszach `[y0, y1)` linii wysokości `lh`: rozdziela przerwa > gap_k·lh,
+/// Grupy kolumn w paśmie `[xa, xb)` z tuszem w wierszach `[y0, y1)` linii wysokości `lh`: rozdziela przerwa > gap_k·lh,
 /// a po przecinku już > COMMA_K·lh.
-fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, lh: f64, gap_k: f64) -> Vec<(usize, usize)> {
-    let mut has_col = vec![0_u8; w];
+#[allow(clippy::too_many_arguments)]
+fn col_groups(m: &[u8], w: usize, xa: usize, xb: usize, y0: usize, y1: usize, lh: f64, gap_k: f64) -> Vec<(usize, usize)> {
+    let mut has_col = vec![0_u8; xb - xa];
     for y in y0..y1 {
-        let row = &m[y * w..(y + 1) * w];
+        let row = &m[y * w + xa..y * w + xb];
         for (dst, &v) in has_col.iter_mut().zip(row.iter()) {
             *dst |= v;
         }
@@ -2091,9 +2094,9 @@ fn col_groups(m: &[u8], w: usize, y0: usize, y1: usize, lh: f64, gap_k: f64) -> 
     let mut out = Vec::new();
     let mut a: i32 = -1;
     let mut end: i32 = -1;
-    for (x, &has) in has_col.iter().enumerate() {
+    for (i, &has) in has_col.iter().enumerate() {
         if has == 0 { continue; }
-        let xi = x as i32;
+        let xi = (xa + i) as i32;
         let d = (xi - end) as f64;
         if a >= 0 && (d > gap_k * lh || (d > COMMA_K * lh && comma_end(m, w, y0, y1, a as usize, end as usize, d))) {
             out.push((a as usize, (end + 1) as usize));
@@ -2196,7 +2199,7 @@ fn find_formula_at_from_mask(m: &mut [u8], w: usize, h: usize, px: f64, py: f64,
             None => return if pass > 0 { found } else { None },
         };
         let lh = (b.1 - b.0) as f64;
-        let gr = col_groups(m, w, b.0, b.1, lh, gk);
+        let gr = col_groups(m, w, 0, w, b.0, b.1, lh, gk);
         let mut g = gr.iter().copied().find(|q| px >= q.0 as f64 && px < q.1 as f64);
         if g.is_none() {
             let mut best = f64::INFINITY;
@@ -2252,10 +2255,23 @@ fn find_all_formulas_from_mask(m: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<
     }
     let gk = if gap_k.is_finite() && gap_k > 0.0 { gap_k } else { GAP_K };
     let mut out = Vec::new();
-    for b in row_blocks(m, w, 0, w, 0, h, ROW_K) {
-        for g in col_groups(m, w, b.0, b.1, (b.1 - b.0) as f64, gk) {
+    all_in_band(m, w, h, 0, w, 0, h, gk, 0, &mut out);
+    out.sort_by(|p, q| p.y.cmp(&q.y).then_with(|| p.x.cmp(&q.x)));
+    out
+}
+
+/// Bloki wierszy w paśmie, w nich grupy kolumn; grupa z kilkoma blokami wierszy (kolumna wzorów pod sobą, którą na całej
+/// szerokości strony skleiła krawędź kartki czy inna kolumna) dzieli się dalej, aż ramka to jedna linijka — tak jak stuknięcie.
+#[allow(clippy::too_many_arguments)]
+fn all_in_band(m: &[u8], w: usize, h: usize, xa: usize, xb: usize, ya: usize, yb: usize, gk: f64, depth: u32, out: &mut Vec<Rect>) {
+    for b in row_blocks(m, w, xa, xb, ya, yb, ROW_K) {
+        for g in col_groups(m, w, xa, xb, b.0, b.1, (b.1 - b.0) as f64, gk) {
             let rb = row_blocks(m, w, g.0, g.1, b.0, b.1, ROW_K);
             if rb.is_empty() { continue; }
+            if rb.len() > 1 && depth < 4 {
+                all_in_band(m, w, h, g.0, g.1, b.0, b.1, gk, depth + 1, out);
+                continue;
+            }
             let y0 = rb[0].0 as i32;
             let y1 = rb[rb.len() - 1].1 as i32;
             let mg = (js_round(0.04 * ((y1 - y0) as f64)) as i32).max(3);
@@ -2266,8 +2282,6 @@ fn find_all_formulas_from_mask(m: &[u8], w: usize, h: usize, gap_k: f64) -> Vec<
             out.push(Rect { x: x0, y: yy, w: x1 - x0, h: yy1 - yy });
         }
     }
-    out.sort_by(|p, q| p.y.cmp(&q.y).then_with(|| p.x.cmp(&q.x)));
-    out
 }
 
 /// Wszystkie prostokąty wzorów na stronie z jawnym progiem przerwy `gap_k`, posortowane z góry na dół.
@@ -3322,6 +3336,52 @@ mod tests {
         d
     }
 
+    /// Zdjęcie zeszytu: szara kratka (każdy kolor, nie tylko niebieski), dwie linijki pisane ciasno (3 px przerwy),
+    /// okruchy między nimi i ukośna krawędź kartki przez całe okno — stuknięcie bierze jedną linijkę.
+    #[test]
+    fn test_photo_grid_tight_lines_single_line() {
+        let (w, h) = (600, 400);
+        let mut d = blank(w, h, 245);
+        for k in (10..h).step_by(30) {
+            draw_rect(&mut d, w, 0, k, w, 2, 175);
+        }
+        for k in (10..w).step_by(30) {
+            draw_rect(&mut d, w, k, 0, 2, h, 175);
+        }
+        for (y0, gh) in [(100usize, 40usize), (143, 40)] {
+            for x in (100..400).step_by(18) {
+                draw_rect(&mut d, w, x, y0, 4, gh, 30);
+                draw_rect(&mut d, w, x, y0 + gh / 2, 12, 4, 30);
+            }
+        }
+        for x in (120..380).step_by(40) {
+            draw_rect(&mut d, w, x, 141, 1, 1, 60); // okruch w przerwie między linijkami
+        }
+        for y in 0..h {
+            draw_rect(&mut d, w, 40 + y / 8, y, 4, 1, 40); // krawędź kartki
+        }
+        let r = detect_formula_at(&d, w, h, 250.0, 120.0, GAP_K).expect("linijka");
+        assert!(r.y >= 90 && r.y + r.h <= 146 && r.x >= 90 && r.x + r.w <= 420, "jedna linijka, bez sąsiedniej i krawędzi: {r:?}");
+        let r2 = detect_formula_at(&d, w, h, 250.0, 165.0, GAP_K).expect("druga linijka");
+        assert!(r2.y >= 138 && r2.y + r2.h <= 192, "druga linijka osobno: {r2:?}");
+    }
+
+    /// Ścieżka krokowa potoku zdjęcia: maska z czystego obrazu + to, co złączony potok robi dalej (kontrast, krawędzie, okruchy).
+    fn stepped_photo_mask(clean: &[u8], w: usize, h: usize) -> Vec<u8> {
+        let mut m = ink_mask(clean, w, h);
+        let mut hist = [0u32; 256];
+        let l: Vec<u8> = clean.chunks_exact(4).map(|p| { let u = ((luma_x1000(p[0], p[1], p[2]) + 500) / 1000) as u8; hist[u as usize] += 1; u }).collect();
+        contrast_cut(&mut m, &l, &hist, w, h);
+        remove_edges_and_specks(&mut m, w, h);
+        m
+    }
+    fn stepped_at(clean: &[u8], w: usize, h: usize, px: f64, py: f64, gk: f64) -> Option<Rect> {
+        find_formula_at_from_mask(&mut stepped_photo_mask(clean, w, h), w, h, px, py, gk)
+    }
+    fn stepped_all(clean: &[u8], w: usize, h: usize, gk: f64) -> Vec<Rect> {
+        find_all_formulas_from_mask(&stepped_photo_mask(clean, w, h), w, h, gk)
+    }
+
     #[test]
     fn test_fused_detect_matches_stepped_pipeline() {
         // 1) Jasny zeszyt z cieniem, niebieską kratką, ułamkami i bladymi kropkami
@@ -3337,11 +3397,11 @@ mod tests {
         clean_paper_in_place(&mut in_place_buf, w, h);
         assert_eq!(in_place_buf, step_clean, "in-place whiten+clean musi być bitowo identyczne ze ścieżką krokową");
 
-        // Złączona maska tuszu (clean_paper + ink_mask) musi być bitowo identyczna dla wszystkich gałęzi (lo/hi)
+        // Złączona maska tuszu (clean_paper + ink_mask + kontrast/krawędzie/okruchy) musi być bitowo identyczna dla wszystkich gałęzi (lo/hi)
         let mut mask_buf = photo.clone();
         let lut = whiten_background_core(&mut mask_buf, w, h);
         let fused_mask = clean_paper_and_ink_mask_in_place(&mut mask_buf, w, h, lut.as_ref());
-        assert_eq!(fused_mask, ink_mask(&step_clean, w, h), "maska tuszu złączonego potoku musi być bitowo identyczna");
+        assert_eq!(fused_mask, stepped_photo_mask(&step_clean, w, h), "maska tuszu złączonego potoku musi być bitowo identyczna");
 
         for &(px, py, gk) in &[
             (120.0, 50.0, GAP_K),
@@ -3349,13 +3409,13 @@ mod tests {
             (120.0, 210.0, 0.45),
             (460.0, 300.0, GAP_K),
         ] {
-            let expected = find_formula_at_with_gap(&step_clean, w, h, px, py, gk);
+            let expected = stepped_at(&step_clean, w, h, px, py, gk);
             let fused = detect_formula_at(&photo, w, h, px, py, gk);
             assert_eq!(fused, expected, "detect_formula_at mismatch at ({px}, {py}, {gk})");
         }
         assert!(detect_formula_at(&photo, w, h, 120.0, 50.0, GAP_K).is_some());
 
-        let expected_all = find_all_formulas_with_gap(&step_clean, w, h, GAP_K);
+        let expected_all = stepped_all(&step_clean, w, h, GAP_K);
         let fused_all = detect_all_formulas(&photo, w, h, GAP_K);
         assert_eq!(fused_all, expected_all);
         assert!(!fused_all.is_empty());
@@ -3370,11 +3430,11 @@ mod tests {
         };
         assert_eq!(
             detect_formula_at(&dark, 320, 160, 90.0, 42.0, GAP_K),
-            find_formula_at_with_gap(&dark_step, 320, 160, 90.0, 42.0, GAP_K)
+            stepped_at(&dark_step, 320, 160, 90.0, 42.0, GAP_K)
         );
         assert_eq!(
             detect_all_formulas(&dark, 320, 160, GAP_K),
-            find_all_formulas_with_gap(&dark_step, 320, 160, GAP_K)
+            stepped_all(&dark_step, 320, 160, GAP_K)
         );
 
         // 3) Pusta kartka z bladymi kropkami → brak wzorów w obu ścieżkach
@@ -3391,7 +3451,7 @@ mod tests {
         assert_eq!(detect_formula_at(&dots, 200, 120, 50.0, 50.0, GAP_K), None);
         assert_eq!(
             detect_formula_at(&dots, 200, 120, 50.0, 50.0, GAP_K),
-            find_formula_at_with_gap(&dots_step, 200, 120, 50.0, 50.0, GAP_K)
+            stepped_at(&dots_step, 200, 120, 50.0, 50.0, GAP_K)
         );
         assert_eq!(detect_all_formulas(&dots, 200, 120, GAP_K), Vec::new());
 
@@ -3404,11 +3464,11 @@ mod tests {
         };
         assert_eq!(
             detect_formula_at(&bw, 240, 100, 100.0, 42.0, GAP_K),
-            find_formula_at_with_gap(&bw_step, 240, 100, 100.0, 42.0, GAP_K)
+            stepped_at(&bw_step, 240, 100, 100.0, 42.0, GAP_K)
         );
         assert_eq!(
             detect_all_formulas(&bw, 240, 100, GAP_K),
-            find_all_formulas_with_gap(&bw_step, 240, 100, GAP_K)
+            stepped_all(&bw_step, 240, 100, GAP_K)
         );
     }
 }

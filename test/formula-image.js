@@ -236,6 +236,13 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const fr = png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', 'klatka47-ramka-ekranu.png')));
         const r = findFormulaAt(cleanPaper(whitenBackground(fr)), 324, 80);
         ok('findFormulaAt(klatka47-ramka-ekranu): sam wzór, bez ramki ekranu i tkaniny', !!r && r.y >= 40 && r.y + r.h <= 170 && r.h >= 80, r);
+        // ścieżka apki (złączony potok z cięciem kontrastu): blade kreski ułamka ze zdjęcia ekranu to nie kratka — zostają
+        const a = detectFormulaAt(fr, 324, 80);
+        ok('detectFormulaAt(klatka47): cały ułamek, kreski ułamka nie znikają jak kratka', !!a && a.y >= 40 && a.y + a.h <= 170 && a.h >= 80 && a.w >= 500, a);
+    }
+    for (const [name, px, py] of [['klatka39-ulamek', 184, 110], ['klatka52-ulamek', 324, 110]]) {
+        const r = detectFormulaAt(png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', name + '.png'))), px, py);
+        ok(`detectFormulaAt(${name}): cały ułamek`, !!r && r.y <= 65 && r.h >= 100 && r.h <= 130, r);
     }
     // removeSolid: celownik w środku pełnej plamy (zdjęcie ciemnego ekranu bez negatywu, klatka 23) — plama to tło, zostaje;
     // celownik na tekście obok — plama znika z maski
