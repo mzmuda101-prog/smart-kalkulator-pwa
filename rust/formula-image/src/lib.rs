@@ -890,7 +890,7 @@ fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Op
     };
 
     let mut m = ink_mask_from_luma(slice, &luma, &hist, lo, hi, w, h);
-    contrast_cut(&mut m, &luma, w, h);
+    contrast_cut(&mut m, &luma, &hist, w, h);
     remove_edges_and_specks(&mut m, w, h);
     m
 }
@@ -1264,14 +1264,7 @@ fn clear_paper_lines(m: &mut [u8], l: &[u8], hist: &[u32; 256], w: usize, h: usi
     if n == 0 {
         return;
     }
-    let lim = n as f64 * 0.005;
-    let mut p = 0_usize;
-    let mut acc = 0_u32;
-    while p < 255 && ((acc + hist[p]) as f64) < lim {
-        acc += hist[p];
-        p += 1;
-    }
-    let thr = (p + ((255 - p) >> 1)) as u8;
+    let thr = grid_thr(hist, n);
     if !paper_grid(l, w, h, thr) {
         return;
     }
@@ -1525,17 +1518,39 @@ fn max_filter_1d(src: &[u8], dst: &mut [u8], len: usize, lines: usize, step: usi
     }
 }
 
-/// Mediana długości pionowych odcinków maski = grubość kreski (0, gdy maska pusta).
-fn median_vrun(m: &[u8], w: usize, h: usize) -> usize {
-    let mut hist = vec![0u32; h + 2];
-    let mut run = vec![0usize; w];
-    for y in 0..=h {
-        for x in 0..w {
-            if y < h && m[y * w + x] != 0 {
-                run[x] += 1;
-            } else if run[x] != 0 {
-                hist[run[x]] += 1;
-                run[x] = 0;
+/// Grubość kreski: mediana po pikselach maski z min(odcinek poziomy, odcinek pionowy) przez ten piksel (0, gdy pusta).
+/// Sama mediana odcinków pionowych to raczej wysokość liter druku, a gruba krawędź kartki ją zawyża.
+fn stroke_width(m: &[u8], w: usize, h: usize) -> usize {
+    let mut len = vec![0u16; w * h];
+    for y in 0..h {
+        let mut x = 0;
+        while x < w {
+            if m[y * w + x] == 0 {
+                x += 1;
+                continue;
+            }
+            let a = x;
+            while x < w && m[y * w + x] != 0 {
+                x += 1;
+            }
+            len[y * w + a..y * w + x].fill((x - a).min(u16::MAX as usize) as u16);
+        }
+    }
+    let mut hist = vec![0u32; 65536];
+    for x in 0..w {
+        let mut y = 0;
+        while y < h {
+            if m[y * w + x] == 0 {
+                y += 1;
+                continue;
+            }
+            let a = y;
+            while y < h && m[y * w + x] != 0 {
+                y += 1;
+            }
+            let v = (y - a).min(u16::MAX as usize) as u16;
+            for yy in a..y {
+                hist[len[yy * w + x].min(v) as usize] += 1;
             }
         }
     }
@@ -1555,7 +1570,10 @@ fn median_vrun(m: &[u8], w: usize, h: usize) -> usize {
 /// mniejsza niż pół kwadratu grubości kreski): między linijkami tworzą bloki, które `row_blocks` dokleja do sąsiadów.
 /// Kropka „·” i przecinek pisane tym samym długopisem mają co najmniej kwadrat grubości.
 fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
-    let t = median_vrun(m, w, h);
+    // grubość ≤ 5: grubsze kreski w masce to raczej krawędź ekranu czy kartki niż długopis (klatka 47: druk 2 px + ramka)
+    let t = stroke_width(m, w, h).min(5);
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("DBG").is_ok() { eprintln!("DBG t={}", t); }
     let mut seen = vec![false; w * h];
     let mut stack: Vec<usize> = Vec::new();
     let mut comp: Vec<usize> = Vec::new();
@@ -1601,9 +1619,9 @@ fn remove_edges_and_specks(m: &mut [u8], w: usize, h: usize) {
 /// Zdjęcie zeszytu: po wybieleniu linie kratki (każdego koloru) są szare, ciemniejsze niż próg maski, i łączą linijki
 /// w jeden blok; cień drugiej strony zostaje ciemną plamą. Tusz odróżnia kontrast lokalny: tło okna 15×15 (jego
 /// najjaśniejszy piksel) minus piksel. Kratka ma 50–110, tusz długopisu 150–255, wnętrze cienia ≈ 0 (arkusz-01,
-/// 2026-12-19). Próg w dolinie histogramu kontrastu tuszu w [96, 176). Do szukania wzoru wystarczy rdzeń kreski:
+/// 2026-12-19). Do szukania wzoru wystarczy rdzeń kreski:
 /// odczyt dostaje wycinek z oryginału.
-fn contrast_cut(m: &mut [u8], l: &[u8], w: usize, h: usize) {
+fn contrast_cut(m: &mut [u8], l: &[u8], lhist: &[u32; 256], w: usize, h: usize) {
     const R: usize = 7;
     if w < 2 * R + 1 || h < 2 * R + 1 {
         return;
@@ -1618,20 +1636,61 @@ fn contrast_cut(m: &mut [u8], l: &[u8], w: usize, h: usize) {
             hist[(bg[i] - l[i].min(bg[i])) as usize] += 1;
         }
     }
-    let sm = |v: usize| -> u32 { hist[v - 8..=v + 8].iter().sum() };
-    let mut best = (u32::MAX, 128usize);
-    for v in 96..176 {
-        let s = sm(v);
-        if s < best.0 {
-            best = (s, v);
+    // próg = połowa kontrastu mocnego tuszu (95. centyl kontrastu ≥ 32, bez wnętrz plam): kratka ma najwyżej ~110,
+    // a druk ze zdjęcia ekranu (tusz ~160–220) zostaje. Słaby kontrast (centyl < 128) = próg 64, kratka zostaje jak dawniej.
+    let n: u32 = hist[32..].iter().sum();
+    let (mut acc, mut p95) = (0u32, 255usize);
+    while p95 > 32 && 20 * (acc + hist[p95]) <= n {
+        acc += hist[p95];
+        p95 -= 1;
+    }
+    let tv = (p95 / 2).max(64) as u8;
+    // tylko kratka: wykryta okresowość (paper_grid) albo blade piksele (24 ≤ kontrast < próg) układają się też w długie
+    // pionowe kreski (≥ 20 px) — co najmniej 10% liczby pikseli mocnego tuszu (kratka pod kątem, w cieniu). Druk
+    // sfotografowany z ekranu ma blade tylko kreski ułamków (poziome) i zostaje (klatka 47).
+    let d = |i: usize| bg[i] - l[i].min(bg[i]);
+    let (mut vert, mut strong) = (0usize, 0usize);
+    for x in 0..w {
+        let mut run = 0usize;
+        for y in 0..=h {
+            let weak = y < h && { let i = y * w + x; m[i] != 0 && d(i) >= 24 && d(i) < tv };
+            if weak {
+                run += 1;
+            } else {
+                if run >= 20 {
+                    vert += run;
+                }
+                run = 0;
+            }
+            if y < h && m[y * w + x] != 0 && d(y * w + x) >= tv {
+                strong += 1;
+            }
         }
     }
-    let tv = best.1 as u8;
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("DBG").is_ok() { eprintln!("DBG gate vert={} strong={} ratio={:.3}", vert, strong, vert as f64 / strong.max(1) as f64); }
+    if 10 * vert < strong && !paper_grid(l, w, h, grid_thr(lhist, w * h)) {
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("DBG").is_ok() { eprintln!("DBG tv={}", tv); }
     for i in 0..w * h {
         if m[i] != 0 && bg[i] - l[i].min(bg[i]) < tv {
             m[i] = 0;
         }
     }
+}
+
+/// Próg jasnych kresek kratki: w połowie między 0,5. centylem jasności a bielą.
+fn grid_thr(hist: &[u32; 256], n: usize) -> u8 {
+    let lim = n as f64 * 0.005;
+    let mut p = 0_usize;
+    let mut acc = 0_u32;
+    while p < 255 && ((acc + hist[p]) as f64) < lim {
+        acc += hist[p];
+        p += 1;
+    }
+    (p + ((255 - p) >> 1)) as u8
 }
 
 /// Czy to kratka: cienkie jasne kreski powtarzają się co stały odstęp (jak `paperGrid` w JS).
