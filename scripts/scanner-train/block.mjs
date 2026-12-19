@@ -3,6 +3,7 @@
 // LaTeX-OCR ręczne i druk, bench:scanner, bench:scanner-doc). Wzór z treningu odpada, gdy po normalizacji tokenów ALBO po tłumaczu apki
 // (latexToExpr, więc inny zapis tej samej matematyki też) jest na liście. Zbiory zdjęć leżą poza gitem: szukam ich w tym katalogu i w głównym repo.
 // Użycie: node scripts/scanner-train/block.mjs filter <wejście.json: [{id,label}]> <wyjście.json> [--maxTokens=60]
+//         (--maxDup=N: do N próbek tego samego wzoru, domyślnie 1; ręczne pismo od różnych osób to różnorodność, nie duplikat)
 //         node scripts/scanner-train/block.mjs stats
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,12 +95,13 @@ function main() {
     const mt = Number((process.argv.find((a) => a.startsWith('--maxTokens=')) || '').split('=')[1]) || 60;
     /** @type {{ id: string, label: string }[]} */ const rows = JSON.parse(fs.readFileSync(inp, 'utf8'));
     /** @type {Record<string, number>} */ const why = {};
-    const seen = new Set(), good = [];
+    const maxDup = Number((process.argv.find((a) => a.startsWith('--maxDup=')) || '').split('=')[1]) || 1;
+    const seen = new Map(), good = [];
     for (const r of rows) {
         const c = check(block, r.label, mt);
-        if (c.ok && seen.has(c.norm)) { c.ok = false; c.why = 'duplikat'; }
+        if (c.ok && (seen.get(c.norm) || 0) >= maxDup) { c.ok = false; c.why = 'duplikat'; }
         if (!c.ok) { why[c.why] = (why[c.why] || 0) + 1; continue; }
-        seen.add(c.norm);
+        seen.set(c.norm, (seen.get(c.norm) || 0) + 1);
         good.push({ id: r.id, label: r.label, norm: c.norm, ids: toIds(c.norm) });
     }
     fs.writeFileSync(out, JSON.stringify(good));

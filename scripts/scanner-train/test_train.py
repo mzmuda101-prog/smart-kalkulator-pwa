@@ -67,6 +67,15 @@ with tempfile.TemporaryDirectory() as d:
     ok("wyciek: wzór z arkusza i jego inny zapis odpadają, nowy zostaje raz", [o["id"] for o in out] == ["ok"], out)
     ok("tokeny dla nowego wzoru są w słowniku", out and all(0 <= i < 687 for i in out[0]["ids"]))
 
+# --maxDup: do N próbek tego samego wzoru (różne osoby), reszta to duplikat
+with tempfile.TemporaryDirectory() as d:
+    rows = [{"id": str(i), "label": "7+81:9\\cdot 2"} for i in range(5)] + [{"id": "z", "label": "3+4"}]
+    f = Path(d) / "in.json"
+    f.write_text(json.dumps(rows))
+    for md, want in ((1, 2), (3, 4)):
+        subprocess.run(["node", str(HERE / "block.mjs"), "filter", str(f), str(Path(d) / "o.json"), f"--maxDup={md}"], cwd=ROOT, check=True, capture_output=True)
+        ok(f"--maxDup={md}: tyle próbek tego samego wzoru", len(json.loads((Path(d) / "o.json").read_text())) == want)
+
 # plan: żaden wzór z planu nie jest na liście zabronionych, znaków Mateusza <= 5%
 import build  # noqa: E402
 
@@ -81,6 +90,11 @@ with tempfile.TemporaryDirectory() as d:
     r = subprocess.run(["node", "-e", "import('./scripts/scanner-train/block.mjs').then(m=>{const b=m.buildBlock();const rows=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));console.log(rows.filter(r=>!m.check(b,r.label).ok).length)})", str(Path(d) / "rows.json")], cwd=ROOT, capture_output=True, text=True)
     ok("plan: ani jednego wzoru z listy zabronionych", r.stdout.strip() == "0", (r.stdout, r.stderr[-300:]))
     ok("plan: rozmiar i miks", len(train) >= 0.9 * A.n and sum(x["src"] == "school-m" for x in train) <= 0.05 * A.n, (len(train), {s: sum(x["src"] == s for x in train) for s in ("mw", "syn", "school", "school-m")}))
+    cnt = {k: sum(x["src"].startswith(k) for x in train) for k in ("mw", "syn", "school")}
+    tot = sum(cnt.values())
+    ok("plan: miks 50/20/30 (±3 pp)", abs(cnt["mw"] / tot - 0.5) < 0.03 and abs(cnt["syn"] / tot - 0.2) < 0.03 and abs(cnt["school"] / tot - 0.3) < 0.03, cnt)
+    ok("plan: znaki Mateusza najwyżej 4% (+1 próbka)", sum(x["src"] == "school-m" for x in train) <= 0.04 * tot + 1, tot)
+    ok("plan: ręczne mw — ten sam wzór najwyżej 4 razy", max(__import__("collections").Counter(x["norm"] for x in train if x["src"] == "mw").values()) <= 4)
     ok("plan: ten sam plan przy ponownym wywołaniu", build.plan(A, Path(d))[0][:5] == train[:5])
 
 if os.environ.get("SCANNER_TRAIN_FULL"):
