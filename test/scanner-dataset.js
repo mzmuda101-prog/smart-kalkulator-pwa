@@ -61,6 +61,13 @@ Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')
     ok('podział na rodzaj', s.by['rodzaj A'].n === 3 && s.by['rodzaj B'].n === 2, s.by);
     ok('nieznany wzór w notatce = wyjątek', (() => { try { scoreRows([{ note: 'zzz k1', stage: 'ok', latex: '' }], items); return false; } catch { return true; } })());
 
+    // etap „ideal”: liczy odczyt z idealnej ramki (idealLatex), nie ze stuknięcia
+    const si = scoreRows([
+        { note: 's1w1 k1', stage: 'odczyt', latex: 'garbage \\ 1 2 3', idealLatex: '7 + 2', idealOk: true, idealUnsure: false },
+        { note: 's1w2 k1', stage: 'odczyt', latex: '', idealLatex: '\\frac { 1 } { 9 }', idealOk: false, idealUnsure: false },
+    ], items, 'ideal').by.RAZEM;
+    ok('etap ideal: kategorie i CER z idealnej ramki', si.ok === 1 && si.cicho === 1 && si.bezBledu === 1 && si.edits === 1, si);
+
     console.log(fails ? `❌ scanner-dataset: ${fails} błędów, ${passes} ok` : `✅ scanner-dataset: ${passes} ok`);
     process.exit(fails ? 1 : 0);
 }).catch((err) => { console.error(err); process.exit(1); });
