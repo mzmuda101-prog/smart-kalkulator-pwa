@@ -127,12 +127,13 @@ test('WebKit: zakładki Wzory — clip-path bez znikającego tekstu, 0 przebudow
         active: pages.filter((p) => p.classList.contains('calc-kb-keys')).length,
         added: window.__wzAdded, removed: window.__wzRemoved, cardMut: window.__wzCardMut,
       });
-      if (performance.now() - t0 < 900) requestAnimationFrame(tick);
+      if (performance.now() - t0 < 900) requestAnimationFrame(tick); else window.__wzDone = true;
     };
     requestAnimationFrame(tick);
   });
   await page.locator('#calcGrid .calc-kb-tab[data-kb-tab="trig"]').tap();
-  await settle(page);
+  // czekamy, aż zbieranie klatek się skończy (900 ms od startu): settle mógłby wrócić przed ruchem albo w jego trakcie i zgubić klatki pośrednie
+  await page.waitForFunction(() => window.__wzDone === true);
   const clipEnd = await page.evaluate(() => getComputedStyle(document.querySelector('.calc-kb-tabs-active')).clipPath);
   const frames = await page.evaluate(() => window.__wzFrames);
   const mid = frames.find((f) => f.clipPath !== clipStart && f.clipPath !== clipEnd);
@@ -238,8 +239,7 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
   }
 
   // Po zakończeniu wejścia tymczasowy span .ff-ch sam znika (czysty DOM MathLive)
-  await settle(page);
-  expect(await page.locator('#calcFormula .ff-ch').count()).toBe(0);
+  await expect(page.locator('#calcFormula .ff-ch')).toHaveCount(0);
 
   // Wyjście strzałką → poza pierwiastek zdejmuje podświetlenie
   await util('right').tap();
