@@ -5,7 +5,7 @@
 // 2. podpowiedzi apki na każdym zdjęciu (doc.mjs --overlay) → linijki od góry przypisane po kolei do wzorów strony,
 // 3. wzorzec test/fixtures-local/scanner-doc/<name>.tsv; zdjęcie z inną liczbą linijek niż wzorów → wiersze „#?” do ręcznej
 //    poprawki z nakładki output/scanner-doc/<name>/pNN.jpg (kolumna ramki: „hN” = podpowiedź nr N).
-// Użycie: node scripts/scanner-dataset/import.mjs <folder-zdjęć> [--name=arkusz-01] [--per-page=3]
+// Użycie: node scripts/scanner-dataset/import.mjs <folder-zdjęć> [--name=arkusz-01] [--per-page=3] [--boxes=ręczne-ramki.json] [--last=IMG_1620]
 //   potem: npm run bench:scanner-doc -- --name=arkusz-01 --save=v1.08.98
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,13 +35,24 @@ export function assignLines(boxes, count) {
     return keep.map(({ b, hint }) => ({ hint, at: [b[0] + b[2] / 2, b[1] + b[3] / 2] })).sort((a, b) => a.at[1] - b.at[1]);
 }
 
+/**
+ * Ręczne ramki zdjęcia (z pliku --boxes): jedna ramka [x, y, w, h] na wzór, w kolejności wzorów strony. Nagłówek „STRONA N”
+ * i linijki „— pomyłka” po prostu nie dostają ramki, więc odpadają. Zła liczba = null (zdjęcie zostaje do poprawki).
+ * @param {number[][] | undefined} boxes @param {number} count @returns {{ box: number[], at: number[] }[] | null}
+ */
+export function manualBoxes(boxes, count) {
+    if (!boxes || boxes.length !== count) return null;
+    return boxes.map((b) => ({ box: b, at: [b[0] + b[2] / 2, b[1] + b[3] / 2] }));
+}
+
 function main() {
     if (!src || !fs.existsSync(src)) { console.error('Użycie: import.mjs <folder-zdjęć> [--name=arkusz-01] [--per-page=3]'); process.exit(2); }
     const gt = JSON.parse(fs.readFileSync(path.join(DIR, NAME + '.json'), 'utf8'));
     const perPage = Number(arg('per-page', String(gt.photosPerPage || 3)));
     /** @type {Item[]} */ const items = gt.items;
     // shortcut: kolejność po nazwie pliku (IMG_xxxx rośnie z każdym zdjęciem); po przejściu 9999 → 0001 trzeba by sortować po EXIF
-    const files = fs.readdirSync(src).filter((f) => /\.(heic|jpe?g|png)$/i.test(f)).sort();
+    const last = arg('last'); // --last=IMG_1620: pomija późniejsze pliki w tym samym folderze (np. strona znaków)
+    const files = fs.readdirSync(src).filter((f) => /\.(heic|jpe?g|png)$/i.test(f) && (!last || f.toUpperCase() <= last.toUpperCase() + '.ZZZ')).sort();
     if (!files.length || files.length % perPage) {
         console.error(`Zdjęć ${files.length} — to nie wielokrotność ${perPage} (ujęć na stronę). Brakuje któregoś albo jest nadmiarowe:\n  ` + files.join('\n  '));
         process.exit(1);
@@ -66,19 +77,24 @@ function main() {
     fs.writeFileSync(tsv, head);
     execFileSync(process.execPath, [path.join(ROOT, 'scripts/scanner-bench/doc.mjs'), '--name=' + NAME, '--overlay=1-' + photos.length], { cwd: ROOT, stdio: 'inherit' });
 
+    // --boxes=<plik.json>: { "<nr zdjęcia>": [[x,y,w,h], …] } — ręczne ramki wzorów (ułamki zdjęcia), pierwszeństwo przed podpowiedziami
+    /** @type {Record<string, number[][]>} */ const manual = arg('boxes') ? JSON.parse(fs.readFileSync(arg('boxes'), 'utf8')) : {};
     const lines = [head.trimEnd()], fix = [];
     for (const ph of photos) {
         const want = items.filter((it) => it.page === ph.page).sort((a, b) => a.pos - b.pos);
         const boxes = JSON.parse(fs.readFileSync(path.join(ROOT, 'output/scanner-doc', NAME, `p${pad(ph.n)}.json`), 'utf8'));
-        const got = assignLines(boxes, want.length);
-        if (!got) fix.push(`  zdjęcie ${ph.n} (${ph.file}, strona ${ph.page}): ${boxes.length} linijek zamiast ${want.length} — output/scanner-doc/${NAME}/p${pad(ph.n)}.jpg`);
+        const man = manualBoxes(manual[ph.n], want.length);
+        const got = man ? null : assignLines(boxes, want.length);
+        if (manual[ph.n] && !man) fix.push(`  zdjęcie ${ph.n}: ręcznych ramek ${manual[ph.n].length} zamiast ${want.length}`);
+        if (!got && !man) fix.push(`  zdjęcie ${ph.n} (${ph.file}, strona ${ph.page}): ${boxes.length} linijek zamiast ${want.length} — output/scanner-doc/${NAME}/p${pad(ph.n)}.jpg`);
         want.forEach((it, k) => {
-            const g = got && got[k];
-            lines.push(`${g ? '' : '#? '}${ph.n}\t${g ? g.at.map((v) => v.toFixed(4)).join('\t') : '?\t?'}\t${g ? 'h' + g.hint : '?'}\t${it.expr}\t-\t\t${it.id} k${ph.take}`);
+            const g = man ? man[k] : got && got[k];
+            const frame = !g ? '?' : man ? man[k].box.map((v) => v.toFixed(4)).join(',') : 'h' + got[k].hint;
+            lines.push(`${g ? '' : '#? '}${ph.n}\t${g ? g.at.map((v) => v.toFixed(4)).join('\t') : '?\t?'}\t${frame}\t${it.expr}\t-\t\t${it.id} k${ph.take}`);
         });
     }
     fs.writeFileSync(tsv, lines.join('\n') + '\n');
-    console.log(`\nWzorzec: ${path.relative(ROOT, tsv)} — ${photos.length - fix.length}/${photos.length} zdjęć przypisanych samo.`);
+    console.log(`\nWzorzec: ${path.relative(ROOT, tsv)} — ${photos.length - fix.length}/${photos.length} zdjęć przypisanych (ręczne ramki: ${Object.keys(manual).length}).`);
     if (fix.length) console.log('Do ręcznej poprawki (wiersze „#?”: wpisz x, y i hN z nakładki, usuń „#? ”):\n' + fix.join('\n'));
 }
 
