@@ -11,12 +11,15 @@ const ok = (/** @type {string} */ name, /** @type {boolean} */ cond, /** @type {
 };
 const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
 
-Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines }]) => {
+Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines, manualBoxes }]) => {
     // klatki ze zgłoszeń 2026-12-12 (podpowiedzi apki): biurko i krawędź zeszytu odpadają, 4 linijki od góry → hN po kolei
     const a = assignLines(p01, 4);
     ok('p01: śmieci przy brzegu odpadają, 4 linijki od góry', !!a && same(a.map((x) => x.hint), [2, 3, 4, 5]), a);
     ok('p06: sklejone linijki (3 zamiast 4) = ręcznie, nie zgadywanie', assignLines(p06, 4) === null);
     ok('brak podpowiedzi = ręcznie', assignLines([], 8) === null);
+    const mb = manualBoxes([[0.1, 0.2, 0.4, 0.1], [0.1, 0.4, 0.2, 0.1]], 2);
+    ok('ręczne ramki: środek z ramki, kolejność zachowana', !!mb && same(mb.map((x) => x.at.map((v) => +v.toFixed(4))), [[0.3, 0.25], [0.2, 0.45]]), mb);
+    ok('ręczne ramki: zła liczba albo brak = null', manualBoxes([[0, 0, 1, 1]], 2) === null && manualBoxes(undefined, 2) === null);
 
     // ten sam wzór w zapisie modelu (spacje, \left, \operatorname) i w etykiecie = te same tokeny
     ok('spacje modelu', same(tokens('\\frac { 7 2 } { 1 1 - 3 }'), tokens('\\frac{72}{11-3}')), tokens('\\frac { 7 2 } { 1 1 - 3 }'));
