@@ -103,6 +103,38 @@ Cel Mateusza: skaner lepszy w ogóle, także na cudzym piśmie — nie model, kt
    pismo Mateusza dodajemy tylko jako mały dodatek.
 6. **Osobno od modelu: ramka po stuknięciu.** Na zdjęciach zeszytu apka czyta pustkę lub kilka linijek naraz w 66% odczytów (56% z głosowaniem); samo lepsze czytanie tego nie naprawi.
 
+## Ramka po stuknięciu na zdjęciu zeszytu (v1.09.73, 2026-12-19)
+Przyczyna wyniku z poziomu 2: w masce tuszu potoku stuknięcia zostawała szara kratka (po wybieleniu ciemniejsza niż próg;
+test okresowości kratki zawodzi pod kątem i w cieniu), cień drugiej strony, brzegi kartki i biurka. Linijki łączyły się w jeden
+blok, okno rosło do całej strony. Zmiany (tylko na kratce: okresowość albo cienkie blade piony; zdjęcie książki, ekranu
+i wycinek przycięty do wzoru zostają jak na main): kontrast lokalny z progiem z danych zdjęcia (połowa 95. centyla tuszu),
+rozmiary od grubości kreski, usuwanie długich krawędzi i okruchów; podpowiedzi dzielone do linijki. Pomiar samych ramek: `bench:scanner-doc -- --name=arkusz-01 --frames` (trafienie = ramka obejmuje rdzeń
+ręcznej ramki ≥ 95%, IoU ≥ 0,5, żadna inna ręczna ramka nie jest objęta w ≥ 30%).
+
+| arkusz-01, 360 | v1.09.72 | v1.09.73 |
+|---|---|---|
+| stuknięcie trafia | 115 (32%) | 309 (86%) |
+| k1 / k2 / k3 | 72 / 13 / 30 | 111 / 101 / 97 |
+| kilka linijek | 239 | 47 |
+| podpowiedź trafia | 23 | 190 |
+| te same zdjęcia w połowie rozdzielczości | 159 (44%) | 259 (72%) |
+
+Zostaje: linijki lekko pochylone bez pustego wiersza między nimi (część z 47), stuknięcie w pustą kratkę bywa ramką na cień
+albo brzeg kartki zamiast „brak wzoru”. Wyprostowanie pochylenia (+3 pp) wycofane: psuło klatkę 47 (zdjęcie ekranu).
+
+Pełny odczyt po stuknięciu (`bench:scanner-doc -- --name=arkusz-01`, `score.mjs --stage=tap`, bez głosowania):
+
+| arkusz-01, 360 | v1.09.72 | v1.09.73 |
+|---|---|---|
+| odczyt się nie udał (brak ramki albo błąd) | 238 (66%) | 50 (14%) |
+| – w tym przy ramce na jeden wzór (błąd modelu) | — | 20 |
+| odczyt bez błędu znaku | 5 | 31 |
+| CER stuknięcia | 791% | 79% |
+| cicho złe | — | 155 |
+
+Inne zbiory: wykład (PDF) 96/140 dobrych i cicho złe 1, przed i po; podręcznik (zdjęcia druku) 129/350 dobrych przed i po,
+cicho złe 28 → 29: jeden wzór (s4-60), ramka bez numeru zadania „6.128,” (lepsza), model źle grupuje wykładnik i już nie mówi „sprawdź”.
+
 
 ---
 
