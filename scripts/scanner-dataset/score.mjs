@@ -69,8 +69,9 @@ export function confusion(list) {
  * Wiersze z doc.mjs (--save) + wzorce arkusza → kategorie i miara znaków, razem i w podziale na ujęcie (k1/k2/k3) i rodzaj.
  * @param {any[]} rows wiersze `rows` z output/scanner-doc/<name>/<run>.json (note = „<id wzoru> k<ujęcie>”)
  * @param {{ id: string, cat: string, latex: string }[]} items
+ * @param {'tap' | 'ideal'} [stage] 'tap' = odczyt po stuknięciu (ramka z apki), 'ideal' = odczyt z idealnej ramki (sama zdolność czytania; wymaga doc.mjs --ideal-all)
  */
-export function scoreRows(rows, items) {
+export function scoreRows(rows, items, stage = 'tap') {
     const byId = new Map(items.map((it) => [it.id, it]));
     /** @type {Record<string, Bucket>} */ const by = {};
     /** @type {Edits[]} */ const all = [];
@@ -78,9 +79,10 @@ export function scoreRows(rows, items) {
         const [id, take] = String(r.note || '').split(' ');
         const it = byId.get(id);
         if (!it) throw new Error('wiersz z nieznanym wzorem: ' + JSON.stringify(r.note));
-        const good = r.stage === 'ok', read = !!r.got && !r.err;
-        const cat = good ? (r.unsure ? 'okSprawdz' : 'ok') : !read ? 'blad' : r.unsure ? 'zleSprawdz' : 'cicho';
-        const e = tokenEdits(it.latex, r.latex || '');
+        const ideal = stage === 'ideal';
+        const good = ideal ? !!r.idealOk : r.stage === 'ok', read = ideal ? !!r.idealLatex : !!r.got && !r.err, unsure = ideal ? r.idealUnsure : r.unsure;
+        const cat = good ? (unsure ? 'okSprawdz' : 'ok') : !read ? 'blad' : unsure ? 'zleSprawdz' : 'cicho';
+        const e = tokenEdits(it.latex, (ideal ? r.idealLatex : r.latex) || '');
         all.push(e);
         for (const k of ['RAZEM', 'ujęcie ' + (take || '?'), 'rodzaj ' + it.cat]) {
             const b = by[k] || (by[k] = { n: 0, ok: 0, okSprawdz: 0, zleSprawdz: 0, blad: 0, cicho: 0, bezBledu: 0, edits: 0, labelTokens: 0 });
@@ -92,13 +94,16 @@ export function scoreRows(rows, items) {
 
 function main() {
     const arg = (/** @type {string} */ k, d = '') => (process.argv.find((a) => a.startsWith('--' + k + '=')) || '').split('=')[1] || d;
-    const name = arg('name', 'arkusz-01'), run = arg('run'), top = Number(arg('top', '15'));
-    if (!run) { console.error('Użycie: score.mjs --name=arkusz-01 --run=<nazwa z --save>'); process.exit(2); }
+    const name = arg('name', 'arkusz-01'), run = arg('run'), top = Number(arg('top', '15')), stage = arg('stage', 'tap') === 'ideal' ? 'ideal' : 'tap';
+    if (!run) { console.error('Użycie: score.mjs --name=arkusz-01 --run=<nazwa z --save> [--stage=ideal]'); process.exit(2); }
     const res = JSON.parse(fs.readFileSync(path.join(ROOT, 'output/scanner-doc', name, run + '.json'), 'utf8'));
     const gt = JSON.parse(fs.readFileSync(path.join(DIR, name + '.json'), 'utf8'));
-    const s = scoreRows(res.rows, gt.items);
+    // wzory, które Mateusz napisał inaczej niż w arkuszu: wzorcem jest jego pismo (test/fixtures-local/scanner-doc/<name>.latex.json: { id: latex })
+    const ov = path.join(ROOT, 'test/fixtures-local/scanner-doc', name + '.latex.json');
+    if (fs.existsSync(ov)) { const o = JSON.parse(fs.readFileSync(ov, 'utf8')); for (const it of gt.items) if (o[it.id]) it.latex = o[it.id]; }
+    const s = scoreRows(res.rows, gt.items, stage);
     const head = 'grupa'.padEnd(26) + ['n', 'ok', 'spr.OK', 'spr.ZŁE', 'błąd', 'CICHO', 'bez bł.', 'CER'].map((x) => x.padStart(8)).join('');
-    console.log(`\n${name} / ${run}\n${head}\n${'-'.repeat(head.length)}`);
+    console.log(`\n${name} / ${run} (${stage})\n${head}\n${'-'.repeat(head.length)}`);
     const keys = Object.keys(s.by).sort((a, b) => (a === 'RAZEM' ? 1 : b === 'RAZEM' ? -1 : a.localeCompare(b)));
     for (const k of keys) {
         const b = s.by[k];
@@ -107,7 +112,7 @@ function main() {
     }
     const list = (/** @type {Record<string, number>} */ o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, v]) => `${k} ${v}×`).join(', ') || '—';
     console.log(`\nzamiany:    ${list(s.confusion.subs)}\nzgubione:   ${list(s.confusion.del)}\ndopisane:   ${list(s.confusion.ins)}`);
-    const out = path.join(ROOT, 'output/scanner-doc', name, run + '-znaki.json');
+    const out = path.join(ROOT, 'output/scanner-doc', name, run + (stage === 'ideal' ? '-ideal' : '') + '-znaki.json');
     fs.writeFileSync(out, JSON.stringify(s, null, 1));
     console.log('\n' + path.relative(ROOT, out));
 }

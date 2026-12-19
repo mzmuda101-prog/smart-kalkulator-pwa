@@ -32,6 +32,7 @@ const NAME = arg('name', 'wyklad');
 const GT_FILE = path.join(ROOT, 'test/fixtures-local/scanner-doc', NAME + '.tsv');
 const OUT = path.join(ROOT, 'output/scanner-doc', NAME);
 const PORT = Number(arg('port', '7934'));
+const IDEAL_ALL = process.argv.includes('--ideal-all');
 const SECOND = process.argv.includes('--second'); // --second: głosowanie z drugim modelem (Texo), jak w apce przy zdjęciach
 const DUMP = arg('dump'); // --dump=KATALOG: obraz, który widział model po stuknięciu (PNG) + odczyt — do pomiaru innych modeli
 const range = (/** @type {string} */ s) => {
@@ -252,16 +253,16 @@ async function main() {
             row.tapIou = row.tap && row.ideal ? iou(row.tap, row.ideal) : null;
             row.unsure = !!(row.tapRead && row.tapRead.uncertain);
         }
-        const needIdeal = rows.filter((r) => !r.tapOk && r.ideal);
+        const needIdeal = rows.filter((r) => (IDEAL_ALL || !r.tapOk) && r.ideal); // --ideal-all: idealna ramka też tam, gdzie stuknięcie się udało (miara czystego odczytu)
         for (const n of [...new Set(needIdeal.map((r) => r.it.page))]) {
             await openPage(n);
             for (const row of needIdeal.filter((r) => r.it.page === n)) {
-                row.idealRead = await page.evaluate(async ({ f, at }) => {
+                row.idealRead = await page.evaluate(async ({ f, at, second }) => {
                     const src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
                     const crop = window.MATM0_SCANNER.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
-                    const x = await window.MATM0_OCR.read(crop, { aimY: Math.min(1, Math.max(0, (at[1] - f.y) / f.h)) });
-                    return { expr: x.expr || '', latex: x.latex || '', error: x.error || '' };
-                }, { f: row.ideal, at: row.it.at });
+                    const x = await window.MATM0_OCR.read(crop, { aimY: Math.min(1, Math.max(0, (at[1] - f.y) / f.h)), second });
+                    return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain };
+                }, { f: row.ideal, at: row.it.at, second: SECOND });
                 row.idealOk = !!(row.idealRead.expr && !row.idealRead.error && matches(row.it.expr, row.idealRead.expr));
             }
         }
@@ -302,7 +303,7 @@ function report(/** @type {any[]} */ rows) {
     console.log(`  2. stuknięcie → dobry wynik: ${sum.stuknij_ok} (${pct(sum.stuknij_ok, n)}); winna ramka ${sum.winna_ramka}, winny odczyt ${sum.winny_odczyt}, CICHO ZŁE ${sum.cicho_zle}`);
     console.log(`  3. kalkulator liczy:        ${sum.policzone}/${sum.do_policzenia} (${pct(sum.policzone, sum.do_policzenia)})`);
     const save = arg('save'), cmp = arg('compare');
-    const slim = rows.map((r) => ({ id: r.it.id, note: r.it.note, want: r.it.expr, stage: r.stage, found: r.found, silent: r.silent, calcOk: r.calcOk, got: r.tapRead && r.tapRead.expr, err: r.tapRead && r.tapRead.error, latex: r.tapRead && r.tapRead.latex, unsure: r.unsure, ideal: r.idealRead && (r.idealRead.expr || r.idealRead.error), calc: r.calc && (r.calc.text || r.calc.error) }));
+    const slim = rows.map((r) => ({ id: r.it.id, note: r.it.note, want: r.it.expr, stage: r.stage, found: r.found, silent: r.silent, calcOk: r.calcOk, got: r.tapRead && r.tapRead.expr, err: r.tapRead && r.tapRead.error, latex: r.tapRead && r.tapRead.latex, unsure: r.unsure, ideal: r.idealRead && (r.idealRead.expr || r.idealRead.error), idealLatex: r.idealRead && r.idealRead.latex, idealUnsure: r.idealRead && r.idealRead.uncertain, idealOk: r.idealOk, calc: r.calc && (r.calc.text || r.calc.error) }));
     if (save) fs.writeFileSync(path.join(OUT, save + '.json'), JSON.stringify({ at: new Date().toISOString(), sum, rows: slim }, null, 1));
     if (cmp) {
         const prev = JSON.parse(fs.readFileSync(path.join(OUT, cmp + '.json'), 'utf8')), pm = new Map(prev.rows.map((/** @type {any} */ r) => [r.id, r]));
