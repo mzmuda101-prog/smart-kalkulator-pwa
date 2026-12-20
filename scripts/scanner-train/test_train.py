@@ -48,8 +48,8 @@ bank = compose.Bank()
 ok("znaki: cyfry, litery, operatory, \\ne, \\le dostępne", all(bank.has(t) for t in list("0123456789xyzabn+-=():") + ["\\cdot", "\\to", "\\infty", "\\leq", "\\neq"]))
 made = [compose.compose(s, bank) for s in range(60)]
 good = [m for m in made if m]
-elig = [i for i in range(60) if len(compose.school_label(i).split()) >= 5]
-ok("linijki: wzory krótsze niż 5 tokenów odpadają, reszta prawie zawsze się układa", len(good) >= 0.93 * len(elig) and all(len(m["latex"].split()) >= 5 for m in good), (len(good), len(elig)))
+elig = [i for i in range(60) if compose.MIN_TOKENS <= len(compose.school_label(i).split()) <= compose.MAX_TOKENS]
+ok("linijki: wzory krótsze niż 5 i dłuższe niż 40 tokenów odpadają, reszta prawie zawsze się układa", len(good) >= 0.93 * len(elig) and all(len(m["latex"].split()) >= 5 for m in good), (len(good), len(elig)))
 ok("linijki: etykieta z pełnego układu = etykieta z samego losowania (ten sam wzór)", all(m["latex"] == compose.school_label(s) for s, m in enumerate(made) if m))
 ok("linijki: deterministyczne", compose.compose(3, bank)["latex"] == compose.compose(3, bank)["latex"] and all(np.array_equal(x, y) for x, y in zip(compose.compose(3, bank)["strokes"], compose.compose(3, bank)["strokes"])))
 fr = next(m for m in good if "\\frac" in m["latex"])
@@ -112,8 +112,11 @@ with tempfile.TemporaryDirectory() as d:
     # symbole potrzebne w szkole: pada, gdy któregoś brak (tak jak w próbie 1)
     ok("symbole szkolne: żadnych braków w planie", not build.symbol_gaps(train, T_VOC), build.symbol_gaps(train, T_VOC))
     dot, tim = T_VOC.index("\\cdot"), T_VOC.index("\\times")
+    ones = [{**x, "ids": [T_VOC.index(c) for c in "12+x"]} for x in train]
+    miss = {g[0] for g in build.symbol_gaps(ones, T_VOC)}
+    ok("układy: bez długich liczb, stopni pierwiastka i potęg ujemnych w piśmie albo w druku budowa staje", all(f"{n} ({w})" in miss for n in ("liczby 7-9 cyfr", "4+ zera pod rząd", "pierwiastek 3. stopnia", "potęga ujemna") for w in ("pismo", "druk")), miss)
     old = [{**x, "ids": [dot if i == tim else i for i in x["ids"]]} for x in train]
-    ok("symbole szkolne: etykiety ze sklejonym × (jak w próbie 1) są odrzucane", [g[0] for g in build.symbol_gaps(old, T_VOC)] == ["\\times"], build.symbol_gaps(old, T_VOC))
+    ok("symbole szkolne: etykiety ze sklejonym × (jak w próbie 1) są odrzucane", {g[0] for g in build.symbol_gaps(old, T_VOC)} == {"\\times", "znak × (pismo)", "znak × (druk)"}, build.symbol_gaps(old, T_VOC))
     got = {s: build.draw_item(next(x for x in train if x["src"] == s), build.banks(), build.lo_images(train)) for s in ("druk", "druk-s")}
     ok("druk: obrazy z latex-ocr i z czcionek mają ciemny tusz", all(g and np.asarray(g[0].convert("L")).min() < 120 for g in got.values()))
     ok("plan: znaki Mateusza najwyżej 4% (+1 próbka)", sum(x["src"] == "school-m" for x in train) <= 0.04 * tot + 1, tot)
@@ -136,6 +139,16 @@ import valid  # noqa: E402
 
 t = {0.0: {"pismo": 36.0, "druk": 2.0}, 0.15: {"pismo": 25.0, "druk": 1.0}, 0.2: {"pismo": 24.0, "druk": 1.0}, 1.0: {"pismo": 12.0, "druk": 14.0}}
 ok("uśrednianie: przy remisie (5%) wygrywa udział bliższy bazie, a nie najlepszy na samym piśmie", blend.choose(t) == 0.15, blend.choose(t))
+t = {0.0: {"pismo": 36.0, "druk": 2.0, "zera": 20.0}, 0.2: {"pismo": 24.0, "druk": 1.0, "zera": 15.0}, 1.0: {"pismo": 2.0, "druk": 1.0, "zera": 25.0}}
+ok("uśrednianie: udział gubiący zera częściej niż baza odpada, choć ma najlepszy CER", blend.choose(t) == 0.2, blend.choose(t))
+ok("sprawdzian zer: zgubione zero i zły stopień pierwiastka to błąd, reszta wzoru nie",
+   valid.missed("zera", ["1 0 0 0 0 0 0 + x", "5 0 0 0 = y", "1 2 3 4"], ["1 0 0 0 0 0 + x", "5 \\, 0 0 0 - z", "1 2 3 4"]) == 33.33
+   and valid.missed("stopnie", ["\\sqrt [ 3 ] { 8 }", "\\sqrt [ 4 ] { x }"], ["\\sqrt[3] { 9 }", "\\sqrt { x }"]) == 50)
+big = [compose.tex(compose.longnum(np.random.default_rng(i))).split() for i in range(300)]
+ok("długie liczby: 4-9 cyfr, nie zaczynają się od zera (poza 0,...), bywają serie 4+ zer i powtórzenia",
+   all(4 <= sum(c.isdigit() for c in b) <= 9 and (b[0] != "0" or b[1] in ",.") for b in big) and sum("0000" in "".join(b) for b in big) > 60 and {sum(c.isdigit() for c in b) for b in big} == set(range(4, 10)))
+own = [{a.tobytes() for c in "0123456789" for st in g[c] for a in st if len(a) > 3} for g in (bank.g, compose.Bank(False, valid=True).g)]
+ok("cyfry walidacji i treningu to inne próbki pisma", own[0] and own[1] and not own[0] & own[1])
 ok("zdjęcia podręcznika: numer zadania i kropka na końcu nie liczą się, liczby dziesiętne zostają",
    [valid.trim(x) for x in ("6 . 1 2 4 . x = 2 .", "( b ) f ( x ) = 1", "3.5 + x", "y=0,5 ,")] == ["x = 2", "f ( x ) = 1", "3.5 + x", "y=0,5"])
 

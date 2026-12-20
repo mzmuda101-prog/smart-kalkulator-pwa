@@ -4,6 +4,9 @@ zbiorami (block.mjs: etykieta, ten sam wzór w innym zapisie, ta sama matematyka
   crohme       do 300 x CROHME z linxy/LaTeX_OCR human_handwrite, czysty obraz jak w treningu bazy: cudze pismo, które baza już umie (zastępcze dla zdjęć HME100K;
                przez „aparat” baza ma na nim 31% CER, więc nie mierzyłoby starej umiejętności)
   druk         300 x latex-ocr full_validation (im2latex, CC0), czysty druk
+  zera         120 x linijka z liczbą 4-9 cyfr (pół pismo, pół druk): % obrazów, w których któraś długa liczba jest odczytana źle. Próba 1 gubiła zera po cichu
+               (1000000 -> 100000), a CER tego prawie nie widzi (jeden znak)
+  stopnie      do 60 x MathWriting valid z ∛, ∜, ⁵√ + druk i pismo z generatora: % obrazów ze złym stopniem pierwiastka
   zdjecia      prawdziwe zdjęcia telefonem: wzory z podręcznika, ramki z przebiegu bench:scanner-doc (tylko tam, gdzie apka trafiła w ramkę i odczyt)
 Wynik: <out>/<zbiór>.npz (obrazy 384x384 po kodzie apki) + <zbiór>.json (id, etykieta). Zdjęcia są opcjonalne (leżą tylko u Mateusza).
 Użycie: python -I valid.py --out DIR [--zdjecia FOLDER_ZE_ZDJECIAMI --ramki ramki.json --odczyt wynik.json --wzorce podrecznik-zrodlo.tsv]"""
@@ -27,6 +30,7 @@ from prepclient import Prep, unpack  # noqa: E402
 
 CROHME = Path.home() / "datasets/latex-ocr/human/train.parquet"
 SETS = ["pismo", "crohme", "druk", "zdjecia"]
+RUNS = {"zera": r"\d(?: ?\d){3,}", "stopnie": r"\\sqrt ?\[[^\]]*\]|\\sqrt"}  # zbiór -> co w odczycie ma się zgadzać, sztuka po sztuce
 SEED, N = 20261219, 300
 # ramki, które mimo dobrego odczytu apki nie obejmują całego wzoru (albo obejmują obcy): obejrzane 2026-12-19
 BAD_CROP = set("s3-26 s5-82 s9-186 s14-235 s15-241 s17-275 s21-305 s21-306 s21-309 s21-311 s21-327 s22-329 s22-330 s22-331 s22-350".split())
@@ -57,9 +61,47 @@ def pick(rows, n, work, name, scope, max_dup=1):
     return B.node_filter([rows[i] for i in order], work / f"valid-{name}.json", max_dup, scope)[:n]
 
 
+def runs(name, s):
+    """Długie liczby albo pierwiastki ze stopniami, po kolei: to porównuje kolumna „zera” i „stopnie”."""
+    s = re.sub(r"\\(left|right|[,;:! ]|q?quad)(?![a-zA-Z])", " ", s)
+    return [re.sub(r"\s", "", x) for x in re.findall(RUNS[name], re.sub(r"\s+", " ", s))]
+
+
+def missed(name, labels, reads):
+    """% obrazów, w których choć jedna długa liczba (stopień pierwiastka) jest inna niż w etykiecie."""
+    return round(100 * sum(runs(name, a) != runs(name, b) for a, b in zip(labels, reads)) / len(labels), 2)
+
+
+def special(name, work):
+    """Sprawdzian serii zer albo stopni pierwiastka: linijki z generatora (ziarna i próbki znaków spoza treningu), dla stopni też prawdziwe pismo z MathWriting valid."""
+    import compose
+    want = 60
+    out = []
+    if name == "stopnie":
+        mw = [r for r in pick(B.mw_labels("valid", 99), 10**6, work, name, True, max_dup=2) if "\\sqrt [" in r["norm"]][:want]
+        for i, r in enumerate(mw):
+            sp, shard, idx = r["id"].split(":")
+            out.append((r["id"], r["norm"], kartka.render([s.astype(float) for s in B.load_mw(sp, int(shard))[int(idx)][1]], SEED + i)[0]))
+    hit = re.compile(B._N % "3,8" if name == "zera" else r"\\sqrt \[")
+    first = 50_000_000 if name == "zera" else 60_000_000  # build.py bierze ziarna od 10 000 000
+    cand = [{"id": f"school:{first + i}", "label": compose.school_label(first + i)} for i in range(4000)]
+    cand = B.node_filter([c for c in cand if hit.search(c["label"])], work / f"valid-{name}-s.json")
+    banks = compose.Bank(False, valid=True), B.banks()[1]
+    for k, src in enumerate(("school", "druk-s")):
+        n = 0
+        for r in cand[k::2]:
+            got = B.draw_item({**r, "src": src, "seed": int(r["id"].split(":")[1])}, banks, {})
+            if got and n < want:
+                out.append((f"{src}:{r['id']}", r["norm"], got[0]))
+                n += 1
+    return out
+
+
 def rows_of(name, work):
     """-> [(id, etykieta, obraz PIL)]"""
     import pyarrow.parquet as pq
+    if name in RUNS:
+        return special(name, work)
     if name == "pismo":
         out = []
         for i, r in enumerate(pick(B.mw_labels("valid", 2), N, work, name, True)):
@@ -94,15 +136,18 @@ def photos(a):
 def load(d):
     """Katalog -> {zbiór: (etykiety, obrazy u8)} dla zbiorów, które są na dysku."""
     d = Path(d)
-    return {s: ([r["label"] for r in json.loads((d / f"{s}.json").read_text())], np.load(d / f"{s}.npz")["u8"]) for s in SETS if (d / f"{s}.npz").exists()}
+    return {s: ([r["label"] for r in json.loads((d / f"{s}.json").read_text())], np.load(d / f"{s}.npz")["u8"]) for s in [*SETS, *RUNS] if (d / f"{s}.npz").exists()}
 
 
 def cer(model, data, dev):
-    """{zbiór: CER w %} na zbiorach z load(); ta sama miara co ocena na zbiorach zamrożonych."""
+    """{zbiór: CER w %} na zbiorach z load(), ta sama miara co ocena na zbiorach zamrożonych; „zera” i „stopnie”: % złych obrazów z missed()."""
     import evaluate as E
     out = {}
     for s, (labels, u8) in data.items():
         reads = E.read_all(model, u8, dev)
+        if s in RUNS:
+            out[s] = missed(s, labels, reads)
+            continue
         f = trim if s == "zdjecia" else str
         out[s] = round(100 * E.score([f(x) for x in labels], [f(x) for x in reads])["cer"], 2)
     return out
@@ -116,7 +161,7 @@ def main():
     a = ap.parse_args()
     out = Path(a.out)
     (out / "work").mkdir(parents=True, exist_ok=True)
-    for s in SETS:
+    for s in [*SETS, *RUNS]:
         if (out / f"{s}.npz").exists():
             continue
         if s == "zdjecia" and not a.zdjecia:

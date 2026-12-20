@@ -11,14 +11,14 @@ import compose as C
 KATEX = C.ROOT / "vendor/mathlive/fonts"
 MAC = Path("/System/Library/Fonts/Supplemental")
 STIX = MAC / "STIXTwoMath.otf"
-FONTS = [p for p in ([KATEX / "KaTeX_Main-Regular.woff2", KATEX / "KaTeX_Math-Italic.woff2"], [MAC / "STIXTwoText.ttf", MAC / "STIXTwoText-Italic.ttf", STIX],
+FONTS = [p for p in ([KATEX / "KaTeX_Main-Regular.woff2", KATEX / "KaTeX_Math-Italic.woff2", KATEX / "KaTeX_Size1-Regular.woff2"], [MAC / "STIXTwoText.ttf", MAC / "STIXTwoText-Italic.ttf", STIX],
                      [MAC / "Times New Roman.ttf", MAC / "Times New Roman Italic.ttf", STIX]) if all(f.exists() for f in p)]  # prosta, kursywa, zapas na symbole
-CHARS = {"\\cdot": "⋅", "\\times": "×", "\\div": "÷", "-": "−", "\\leq": "≤", "\\geq": "≥", "\\neq": "≠", "\\to": "→", "\\infty": "∞", "\\pi": "π"}
+CHARS = {"\\cdot": "⋅", "\\times": "×", "\\div": "÷", "-": "−", "\\leq": "≤", "\\geq": "≥", "\\neq": "≠", "\\to": "→", "\\infty": "∞", "\\pi": "π", "\\sum": "∑", "\\prime": "′"}
 PX = 2.0  # pikseli rastra na jednostkę układu (H = 100 to wysokość cyfry)
 
 
 class PrintBank(C.Bank):
-    GAP, OPGAP, JIT = (0.03, 0.06), (0.22, 0.32), 0.0
+    GAP, OPGAP, JIT, DEG = (0.03, 0.06), (0.22, 0.32), 0.0, 0.45
 
     def __init__(self, font=0):  # bez wczytywania pisma z klasy bazowej
         self.missing, self.up, self.cache = {}, False, {}

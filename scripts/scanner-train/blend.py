@@ -1,6 +1,6 @@
 """Uśrednianie wag bazy i modelu po douczaniu: (1-w)*baza + w*nowy, bez żadnego treningu. Udział wybiera WALIDACJA (valid.py), zamrożone zbiory są tylko do raportu.
-Reguła: najmniejsza średnia geometryczna CER ze zbiorów walidacji (każdy waży tyle samo, bez względu na skalę); z udziałów w granicach 5% najlepszego wygrywa
-najbliższy bazie, bo zdjęć cudzego pisma (domena obce-01) walidacja nie obejmuje. Pierwsza reguła („żaden stary zbiór nie gorszy niż u bazy”) okazała się za luźna:
+Reguła: odpadają udziały, które na „zera” albo „stopnie” mylą się częściej niż baza (w = 0); z pozostałych najmniejsza średnia geometryczna CER
+z czterech zbiorów walidacji (każdy waży tyle samo, bez względu na skalę); z udziałów w granicach 5% najlepszego wygrywa najbliższy bazie, bo zdjęć cudzego pisma (domena obce-01) walidacja nie obejmuje. Pierwsza reguła („żaden stary zbiór nie gorszy niż u bazy”) okazała się za luźna:
 CER bazy podbijają pojedyncze zapętlone odczyty, więc przepuszczała w = 0,4 mimo wyraźnego regresu (opis: docs/superpowers/research/etap-b-pomiar-2026-12.md).
 Użycie: python -I blend.py --ckpt RUN/model-final.pt --valid DIR [--w 0,0.1,...,1] [--out RUN/model-mix.pt] [--raport]   (--raport: też pięć zamrożonych zbiorów)
         --reads PLIK-  zapisuje odczyty zamrożonych zbiorów do PLIK-<w>.json (wejście dla diagnoza.py)"""
@@ -26,7 +26,8 @@ def mix(base, new, w):
 
 def choose(table):
     """{w: {zbiór: CER}} -> udział według reguły z nagłówka."""
-    gm = {w: math.exp(sum(math.log(max(c, 0.1)) for c in r.values()) / len(r)) for w, r in table.items()}
+    cers = {w: [c for s, c in r.items() if s not in V.RUNS] for w, r in table.items() if all(r[s] <= table[0.0][s] for s in V.RUNS if s in r)}
+    gm = {w: math.exp(sum(math.log(max(c, 0.1)) for c in cs) / len(cs)) for w, cs in cers.items()}
     return min(w for w, g in gm.items() if g <= 1.05 * min(gm.values()))
 
 
