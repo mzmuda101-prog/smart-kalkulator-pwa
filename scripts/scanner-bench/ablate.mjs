@@ -42,7 +42,7 @@ export function ablatedWorker(/** @type {string[]} */ names) {
     return src;
 }
 
-function replaceOnce(/** @type {string} */ src, /** @type {string} */ a, /** @type {string} */ b) {
+export function replaceOnce(/** @type {string} */ src, /** @type {string} */ a, /** @type {string} */ b) {
     const k = src.split(a).length - 1;
     if (k !== 1) throw new Error(`ablacja: „${a.slice(0, 60)}” występuje ${k}× w workerze (oczekiwano 1) — zaktualizuj scripts/scanner-bench/ablate.mjs`);
     return src.replace(a, b);

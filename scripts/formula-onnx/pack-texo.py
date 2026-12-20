@@ -1,10 +1,15 @@
 # Drugi model do głosowania: Texo (alephpi/FormulaNet, AGPL-3.0) w int8 → models/texo-int8/.
 # Koder i dekoder idą jednym strumieniem kawałków .gz; worker dzieli je po manifest.encoderBytes.
-# Użycie (Python z onnxruntime i onnx): python -I pack-texo.py <katalog onnx z HF alephpi/FormulaNet> <katalog_wyjścia>
+# Użycie (Python z onnxruntime i onnx): python -I pack-texo.py <katalog onnx z HF alephpi/FormulaNet> <katalog_wyjścia> [--wariant=int8|kanaly|wagi]
+#   int8   (domyślnie, to co w apce) sploty i mnożenia liczone w int8, jedna skala na całą wagę
+#   kanaly jak int8, ale osobna skala na kanał
+#   wagi   koder: sploty liczone w fp32, w int8 tylko zapis wag (convq.py); dekoder jak `kanaly`
 # Pomiar B0 (2026-12-12): int8 = jakość fp32, 20 MB zamiast 80 MB, ~2× szybciej.
-import sys, os, gzip, json, hashlib, tempfile
+import sys, os, gzip, json, hashlib, subprocess, tempfile
 from onnxruntime.quantization import quantize_dynamic, QuantType
 src, out = sys.argv[1:3]
+WAR = next((a.split('=')[1] for a in sys.argv[3:] if a.startswith('--wariant=')), 'int8')
+assert WAR in ('int8', 'kanaly', 'wagi'), WAR
 PART = 10_000_000
 os.makedirs(out, exist_ok=True)
 for f in os.listdir(out):
@@ -14,7 +19,10 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("encoder_model", "decoder_model_merged"):
         dst = os.path.join(tmp, name + ".onnx")
         # EnableSubgraph: wagi dekodera siedzą w gałęziach If (z pamięcią KV i bez)
-        quantize_dynamic(os.path.join(src, name + ".onnx"), dst, weight_type=QuantType.QInt8, extra_options={"EnableSubgraph": True})
+        if WAR == "wagi" and name == "encoder_model":
+            subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "convq.py"), os.path.join(src, name + ".onnx"), dst], check=True)
+        else:
+            quantize_dynamic(os.path.join(src, name + ".onnx"), dst, weight_type=QuantType.QInt8, per_channel=WAR != "int8", extra_options={"EnableSubgraph": True})
         blobs.append(open(dst, "rb").read())
 data = blobs[0] + blobs[1]
 parts = []
