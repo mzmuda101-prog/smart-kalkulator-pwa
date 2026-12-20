@@ -389,3 +389,98 @@ Bez zmian: 50 000 obrazów, 1 epoka, paczka 16, rozgrzewka 100 kroków, zamrożo
 - cicho złych w `bench:scanner --full`, czasu i rozmiaru po eksporcie do ONNX dla wag uśrednionych: to warunek przed użyciem w apce;
 - czy zapominanie siedzi w koderze, czy w dekoderze: po zamianie połówek modeli oba warianty się rozsypują, więc test nic nie mówi;
 - arkusz-01 to 120 wzorów po 3 zdjęcia, więc jego niepewność jest większa niż sugeruje 360 odczytów.
+
+---
+
+# Etap B, część 4: czy mieszanka 0,15 nadaje się do apki (2026-12-20)
+
+Pomiar w przeglądarce (Chromium, kod apki v1.09.73), bez treningu i bez zmian w produkcji. Mieszanka = wagi Texo uśrednione z próbą 1 (udział 0,15, część 3).
+
+## Wynik w skrócie
+| wariant | rekomendacja | dlaczego |
+|---|---|---|
+| (a) jeden model: mieszanka z progiem | **jeszcze nie** | cztery razy szybszy i na większości zbiorów nie gorszy od apki, ale na druku po cichu gubi zero (1000000 → 100000), a próg tego nie łapie |
+| (b) dwa modele, mieszanka zamiast dzisiejszego Texo | **tak, po próbie na iPhonie** | ta sama jakość co dziś, typowy odczyt prawie o połowę krótszy (średnio o jedną trzecią) |
+| (c) zostaje jak dziś | **tylko do czasu (b)** | na żadnym zbiorze ze zdjęciami nie jest wyraźnie lepszy od (b), a jest wolniejszy |
+
+**Próba 2 douczania: tak, ale dopiero po dodaniu długich liczb do zbioru.** Bez tego najpewniej nie usunie błędu, który blokuje wariant (a).
+
+## Jak mierzyłem
+- Wszystkie tabele niżej używają jednej miary: „dobry” = ta sama matematyka po tłumaczu apki. „Cicho zły” = zły wynik bez „sprawdź”. Porównanie: `node scripts/scanner-bench/pewnosc.mjs --porownaj=A.json,B.json@0.9732`. Część 2 liczyła zgodność znaków, więc jej liczb nie wolno zestawiać z tymi.
+- p to test znaków na tych samych wzorach wobec dzisiejszej apki (poniżej 0,05 = różnica raczej prawdziwa). Testów jest dużo, więc pojedyncze p bliskie 0,05 nic nie rozstrzyga.
+- **Próg 0,9732** (średnia geometryczna pewności znaków) wybrała walidacja przy celu „cicho złe najwyżej 2%”. Sam cel 2% wybrałem jednak **po obejrzeniu** `--full`, arkusza-01 i podręcznika: cel ustalony z góry (5%) dał próg 0,9354 i 82 cicho złe na `--full`, czyli za dużo. Wyniki z progiem na tych trzech zbiorach są więc zawyżone. Uczciwym sprawdzianem są obce-01, obce-02 i wykład, na które próg trafił już zamrożony.
+
+## Który zapis wag
+CER w %; „wagi” = sploty w pełnej precyzji, reszta wag zapisana w 8 bitach:
+
+| zbiór | mieszanka: oryginał | int8 (13,9 MB) | wagi (17,5 MB) | | dzisiejsze Texo: oryginał | int8 (w apce) | wagi |
+|---|---|---|---|---|---|---|---|
+| arkusz-01 | 11,3 | 11,7 | 11,6 | | 21,5 | 25,4 | 21,8 |
+| obce-01 | 6,8 | **12,8** | 7,0 | | 6,6 | **10,4** | 6,5 |
+| MathWriting | 16,5 | 19,1 | 16,8 | | 22,1 | 26,9 | 21,9 |
+| latexocr-ręczne | 12,8 | 15,5 | 12,8 | | 21,8 | 29,4 | 23,3 |
+| latexocr-druk | 3,6 | 3,9 | 3,6 | | 5,1 | 5,9 | 5,5 |
+
+Zapis int8, którego apka używa dziś, psuje oba modele i jest do tego **wolniejszy**. Wariant wybrany na walidacji: `wagi`.
+
+## Dwa modele z mieszanką i jeden model z progiem
+Dobre pewne / cicho złe:
+
+| zbiór | n | apka dziś | (b) dwa modele z mieszanką | (a) mieszanka z progiem | mieszanka bez progu |
+|---|---|---|---|---|---|
+| `bench:scanner --full` | 756 | 400 / 28 | 403 / 28 | 427 / 36 * | 512 / 135 |
+| arkusz-01, stuknięcie | 360 | 9 / 37 | 17 / 29 | 43 / 28 * | 73 / 173 |
+| podręcznik (zdjęcia) | 350 | 78 / 3 | 82 / 3 | 109 / 8 * | 167 / 29 |
+| obce-01 | 400 | 166 / 25 | 173 / 25 | 164 / 27 | 214 / 103 |
+| obce-02 | 1000 | 425 / 87 | 420 / 84 | 402 / 78 | 513 / 258 |
+| wykład (PDF) | 140 | 87 / 1 (bez Texo) | 79 / 1 | 81 / **8** | 94 / 12 |
+
+\* próg wybrany po obejrzeniu tego zbioru.
+
+- **(b) wobec apki:** żadna różnica w cicho złych nie wychodzi poza przypadek (p od 0,18 do 1,0). Więcej dobrych tylko na arkuszu (8 do 0, p = 0,008).
+- **Sam lepszy zapis wag nie wystarczy.** Dzisiejsze Texo w zapisie `wagi` (zmierzone tylko na `--full`) daje 405 / 39: 13 nowych cicho złych wobec 2 usuniętych (p = 0,007). Z mieszanką tego nie widać (10 nowych, 10 usuniętych).
+- **(a) wobec apki na zbiorach z progiem zamrożonym:** obce-01 bez różnicy (dobre p = 0,89, cicho złe p = 0,85); obce-02 podobnie (dobre p = 0,065 na niekorzyść, cicho złe p = 0,39); wykład gorzej (8 nowych cicho złych, 1 usunięty, p = 0,04).
+- Wykład z PDF apka czyta dziś samym FormulaNet, bez głosowania. Kolumna (b) pokazuje, co by było po włączeniu głosowania: 8 dobrych więcej trafia do „sprawdź”, zysku nie ma. Wariant (b) ma więc zostawić PDF bez zmian.
+
+## Gubione zero: co blokuje wariant (a)
+- Wszystkie 8 cicho złych na wykładzie po progu to ta sama pomyłka: `1000000` odczytane jako `100000`, z pewnością 0,975–0,999. Bez progu jest ich 8 z 12. Dzisiejsze Texo i FormulaNet tego na wykładzie nie robią.
+- To nie tylko ten dokument. W obce-02 jest 11 wzorów z czterema lub więcej zerami pod rząd: mieszanka zgubiła zera w 8 (6 razy pewnie, przed progiem), apka w 4 (2 razy pewnie).
+- **Prawdopodobna przyczyna w danych:** szkolny generator (`compose.py`, `num`) robi liczby o najwyżej trzech cyfrach, a cztery zera pod rząd miało 368 z 49 560 etykiet próby 1 (0,7%). Przyczyny nie potwierdziłem treningiem.
+- Na podręczniku 8 cicho złych po progu to głównie stopień pierwiastka (∜ i ⁵√ czytane jako √ lub ∛).
+
+## Czas odczytu
+MacBook Pro M1 Pro, zasilanie z sieci, bez ograniczania procesora, obciążenie przed startem 2,6. Zbiór `--quick` (53 wzory), trzy rundy na przemian; podana mediana z czasu obu modeli. **Telefonu nie mieliśmy, więc to nie są czasy z telefonu.** „Jeden wątek” to ustawienie, w którym apka działa na iPhonie, ale na procesorze Maca.
+
+| wariant | 4 wątki: mediana / średnia / 90% wzorów poniżej | jeden wątek: mediana / średnia / 90% wzorów poniżej | rozmiar Texo |
+|---|---|---|---|
+| apka dziś | 613 / 721 / 733 ms | 1926 / 2273 / 2294 ms | 13,9 MB |
+| (b) dwa modele z mieszanką | 316 / 466 / 561 ms | 1046 / 1528 / 1890 ms | 17,5 MB |
+| (a) sama mieszanka | 141 / 172 / 259 ms | 452 / 555 / 871 ms | 17,5 MB, bez FormulaNet |
+
+- Mediany trzech rund różnią się najwyżej o 3%.
+- Skrót bierze się najpewniej z zapisu wag, nie z uczenia: dzisiejsze Texo w zapisie `wagi` też było na `--full` szybsze (482 wobec 711 ms średnio, ale te przebiegi nie szły na przemian).
+- Najtrudniejsze wzory zyskują najmniej, bo tam czas zjadają ponowne próby FormulaNet.
+- Kolumna `śr.ms` w `bench:scanner` **nie zawiera** czasu Texo przy głosowaniu (leży osobno w `second.ms`), więc nie nadaje się do porównania wariantów.
+
+## Rekomendacje
+1. **(b) Wymienić Texo na mieszankę w zapisie `wagi`**, osobnym PR-em, tylko dla zdjęć. Warunek: próba na prawdziwym iPhonie (czas, pamięć, czy strona się nie przeładowuje), bo paczka jest o 3,6 MB większa. To najtańszy krok skracający odczyt, ale nie cel: Texo nadal zostaje.
+2. **(a) Nie wydawać teraz.** Wrócić, gdy liczby z zerami są czytane poprawnie, a próg jest wybrany regułą ustaloną z góry. To jedyny z trzech wariantów, który prowadzi do celu „jeden model”, i jest blisko: na cudzym piśmie już dorównuje głosowaniu.
+3. **(c) Zostaje tylko do czasu (b)**, albo na stałe, jeśli (b) nie zadziała na telefonie.
+
+### Czy puścić próbę 2 douczania
+**Tak, po jednej poprawce zbioru.** Przemawia za nią to, że ma dokładnie to, czego brakowało próbie 1 (druk, poprawne × i ÷, niższe lr, uśrednianie na końcu), a obecna mieszanka bez progu ma o 112 dobrych więcej niż apka na `--full`, więc jest co odzyskać. Przed startem:
+- dodać do generatora długie liczby (4–9 cyfr, w tym serie zer), w piśmie i w druku; dziś plan próby 2 ma szkolne liczby najwyżej trzycyfrowe;
+- dodać do walidacji osobny sprawdzian serii zer i stopnia pierwiastka, na wzorach spoza wykładu i podręcznika;
+- z góry zapisać regułę progu i cel, zanim ktoś obejrzy zbiory zamrożone.
+
+Warunek sukcesu: jeden model z progiem ma na `--full` najwyżej 37 cicho złych, na wykładzie najwyżej 1–2, a na obce-01 i obce-02 nie więcej niż apka.
+
+## Czego nie sprawdziłem (część 4)
+- czasu i pamięci na telefonie (iPhone, Android, stary iPad);
+- dzisiejszego Texo w zapisie `wagi` poza `--full`, i z progiem zamiast głosowania;
+- apki na MathWriting i latexocr tą samą miarą (mieszanka z progiem: 101 / 52, ręczne 26 / 15, druk 51 / 6, bez punktu odniesienia);
+- progu wybranego regułą z góry, która by wystarczyła; potrzebny do tego nowy, nieoglądany zbiór;
+- czy długie liczby w zbiorze naprawdę naprawią gubione zero;
+- wariantu mieszanego: mieszanka z progiem do zdjęć, FormulaNet do PDF.
+
+Dane poza gitem: `~/datasets/scanner-train/mix1/` (wagi, logi, `b3.sh`, `czas.sh`, `porownanie-dwa-modele.md`, `czas-wynik.txt`), wyniki w `output/`.

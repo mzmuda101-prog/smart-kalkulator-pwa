@@ -20,11 +20,12 @@ import(path.join(__dirname, '../scripts/scanner-train/block.mjs')).then(async ({
     const { soloWorker } = await import(path.join(__dirname, '../scripts/scanner-bench/texo-route.mjs'));
     const solo = soloWorker(fs.readFileSync(path.join(__dirname, '../js/formula-ocr-worker.js'), 'utf8')); // rzuca, gdy worker się zmienił
     ok('tryb „samo Texo”: każdy odczyt robi Texo, głosowania nie ma', solo.includes('readSecond(cand, pad, sharp)') && !solo.includes('if (m.second &&'));
-    const { pickThreshold, auc } = await import(path.join(__dirname, '../scripts/scanner-bench/pewnosc.mjs'));
+    const { pickThreshold, auc, signTest } = await import(path.join(__dirname, '../scripts/scanner-bench/pewnosc.mjs'));
     const low = (/** @type {number[]} */ p) => Math.min(...p), rd = (/** @type {boolean} */ good, /** @type {number} */ p, unsure = false) => ({ good, unsure, probs: [1, p] });
     const reads = [rd(true, 0.9), rd(true, 0.5), rd(false, 0.4), rd(false, 0.6), rd(false, 0.95, true)];
     ok('próg: najniższy, przy którym cicho złe mieszczą się w celu; już niepewne się nie liczą', pickThreshold([{ name: 'a', n: 5, reads }], low, 0.2) === 0.5 && pickThreshold([{ name: 'a', n: 5, reads }], low, 0.4) === 0);
     ok('AUC: 3 z 4 par dobrze ustawione', auc(reads, low) === 0.75, auc(reads, low));
+    ok('test znaków: 1 do 5 = 14/64, remis = 1', signTest(1, 5) === 0.21875 && signTest(3, 3) === 1 && signTest(0, 0) === 1);
     const bench = path.join(__dirname, 'fixtures-local/scanner-bench/manifest.json');
     if (fs.existsSync(bench)) ok('zbiory poza gitem (jeśli są) trafiają na listę', (b.sources['bench:scanner'] || 0) > 100 && (b.sources['obce-01'] || 0) === 400, b.sources);
 
