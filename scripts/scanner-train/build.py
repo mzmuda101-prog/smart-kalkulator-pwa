@@ -30,6 +30,20 @@ MIX = {"mw": 0.40, "syn": 0.16, "school": 0.24, "druk": 0.12, "druk-s": 0.08}
 CORE = [*"0123456789", "+", "-", "=", "(", ")", "x", "^", "_", "\\frac", "\\sqrt", "\\cdot", ":", "\\times", "\\div", "."]
 SCHOOL = [",", "<", ">", "\\leq", "\\geq", "\\neq", "\\%", "\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\lim", "\\rarr", "\\infin", "\\pi", "|", "\\sum", "\\int", "\\alpha", "\\beta", "\\pm", "\\prime"]
 MIN_CORE, MIN_SCHOOL, MIN_DECIMAL, MIN_UNIT = 0.02, 0.003, 0.06, 0.03
+# Układy, które tłumacz apki czyta, a których w planie próby 2 było 0 albo śladowo (2026-12-20): (nazwa, wzorzec na tokenach, najmniejszy udział w piśmie i w druku).
+# Osobno dla pisma i druku, bo próba 1 pokazała, że umiejętność nie przechodzi z jednego na drugie.
+_N = r"(?<![\d.,] )(?<!\S)\d( \d){%s}(?! [\d.,])"
+LAYOUT = [("liczby 4-6 cyfr", _N % "3,5", 0.02, 0.02), ("liczby 7-9 cyfr", _N % "6,8", 0.015, 0.015), ("4+ zera pod rząd", r"0 0 0 0(?! \d* ?[.,])", 0.015, 0.015),
+          ("cyfra 3+ razy pod rząd", r"([1-9]) \1 \1(?!\S)", 0.01, 0.005), ("3+ cyfry po przecinku", r"\d [.,] \d \d \d", 0.01, 0.003),
+          ("pierwiastek 3. stopnia", r"\\sqrt \[ 3 \]", 0.008, 0.006), ("pierwiastek 4. stopnia", r"\\sqrt \[ 4 \]", 0.005, 0.004), ("pierwiastek 5.-6. stopnia", r"\\sqrt \[ [56] \]", 0.005, 0.004),
+          ("minus na początku", r"^-", 0.015, 0.01), ("minus po nawiasie", r"\( -", 0.01, 0.01), ("potęga ujemna", r"\^ \{ -", 0.015, 0.015), ("potęga wielocyfrowa", r"\^ \{ \d \d", 0.01, 0.003),
+          ("potęga ułamkowa", r"\^ \{ \\frac", 0.005, 0.002), ("log z podstawą", r"\\log _", 0.005, 0.003), ("lim do -∞", r"\\rarr - \\infin", 0.001, 0.001), ("lim jednostronny", r"\\rarr \d \^", 0.001, 0.001),
+          ("tg, ctg, arctg", r"operatorname \{ (a r c )?(c )?t g", 0.003, 0.003), ("sin² itp.", r"\\(sin|cos|tan) \^", 0.002, 0.002), ("funkcje arcus", r"\\arc", 0.001, 0.001), ("silnia", r"(?<!\S)!", 0.005, 0.003),
+          ("wartość bezwzględna", r"(?<!\S)\|.*\|", 0.01, 0.01), ("nawias kwadratowy", r"(?<!sqrt )\[", 0.01, 0.01), ("liczba mieszana", r"\d \\frac", 0.005, 0.003), ("„=” na końcu", r"=$", 0.008, 0.008),
+          ("dwa znaki „=”", r"= .* =", 0.01, 0.01), ("pochodna", r"\\prime", 0.005, 0.005), ("km/h", r"k m / h", 0.001, 0.001),
+          ("ułamek w ułamku", r"\\frac \{ [^}]*\\frac", 0.01, 0.002), ("ułamek pod pierwiastkiem", r"\\sqrt \{ \\frac", 0.005, 0.002), ("pierwiastek w ułamku", r"\\frac \{ [^}]*\\sqrt", 0.005, 0.003),
+          ("symbol Newtona", r"\\binom", 0.0005, 0.0005), ("znak ×", r"\\times", 0.02, 0.02), ("znak ÷", r"\\div", 0.015, 0.015), ("jednostki", r"\d (c m|m m|d m|k m|k g|m l|m i n|[mh])(?!\S)", 0.02, 0.02)]
+PISMO = ("mw", "syn", "school", "school-m")
 
 
 def node_filter(rows, tmp, max_dup=1, scope=True, block=None):
@@ -59,19 +73,24 @@ def school_labels(n, seed0):
     rows = []
     for i in range(n):
         lab = compose.school_label(seed0 + i)
-        if len(lab.split()) >= 5:  # jak w compose(): jednoznakowe „linijki” nie wchodzą
+        if compose.MIN_TOKENS <= len(lab.split()) <= compose.MAX_TOKENS:  # jak w compose(), inaczej wzór byłby w planie, a obrazu by nie było
             rows.append({"id": f"school:{seed0 + i}", "label": lab})
     return rows
 
 
-def symbol_gaps(items, voc):
-    """Etykiety zbioru (po tokenach, czyli tym, czego uczy się model) -> lista braków [(symbol, udział, minimum)]; pusta = dobrze."""
+def symbol_gaps(items, voc, verbose=False):
+    """Etykiety zbioru (po tokenach, czyli tym, czego uczy się model) -> lista braków [(symbol albo układ, udział, minimum)]; pusta = dobrze."""
     n = len(items)
     has = collections.Counter(t for x in items for t in {voc[i] for i in x["ids"]})
     txt = [" ".join(voc[i] for i in x["ids"]) for x in items]
     need = [(t, has[t] / n, MIN_CORE) for t in CORE] + [(t, has[t] / n, MIN_SCHOOL) for t in SCHOOL]
     need.append(("liczby dziesiętne", sum(bool(re.search(r"\d [.,] \d", t)) for t in txt) / n, MIN_DECIMAL))
     need.append(("jednostki po liczbie", sum(bool(re.search(r"\d (c m|m m|d m|k m|k g|m l|m i n|[mgsh])( |$)", t)) for t in txt) / n, MIN_UNIT))
+    for where, k in (("pismo", 2), ("druk", 3)):
+        part = [t for t, x in zip(txt, items) if (x["src"] in PISMO) == (where == "pismo")]
+        need += [(f"{row[0]} ({where})", sum(bool(re.search(row[1], t)) for t in part) / max(len(part), 1), row[k]) for row in LAYOUT]
+    if verbose:
+        print("skład: " + ", ".join(f"{t} {100 * s:.1f}%" for t, s, _ in need), flush=True)
     return [(t, round(s, 4), m) for t, s, m in need if s < m]
 
 
@@ -220,7 +239,7 @@ def main():
     train = plan(a, out / "work")
     src = collections.Counter(x["src"] for x in train)
     print(f"plan: {len(train)}; źródła: {dict(src)}; {time.time() - t0:.0f}s", flush=True)
-    gaps = symbol_gaps(train, json.loads((ROOT / "models/texo-int8/vocab.json").read_text()))
+    gaps = symbol_gaps(train, json.loads((ROOT / "models/texo-int8/vocab.json").read_text()), verbose=True)
     if gaps and not a.bez_kontroli:
         raise SystemExit(f"BRAKI w etykietach (symbol, udział, minimum): {gaps}")
     if a.tylko_plan:

@@ -1,11 +1,12 @@
 // @ts-check
-// B3c: kontrola wycieku. Lista zabronionych wzorów = wszystko, na czym mierzymy (arkusz-01, zgłoszenia, obce-01, MathWriting-test-1000,
+// B3c: kontrola wycieku. Lista zabronionych wzorów = wszystko, na czym mierzymy (arkusz-01, zgłoszenia, obce-01, obce-02, MathWriting-test-1000,
 // LaTeX-OCR ręczne i druk, bench:scanner, bench:scanner-doc). Wzór z treningu odpada, gdy po normalizacji tokenów ALBO po tłumaczu apki
 // (latexToExpr, więc inny zapis tej samej matematyki też) jest na liście. Zbiory zdjęć leżą poza gitem: szukam ich w tym katalogu i w głównym repo.
 // Użycie: node scripts/scanner-train/block.mjs filter <wejście.json: [{id,label}]> <wyjście.json> [--maxTokens=60]
 //         (--block=etykiety.json: dodatkowo zabronione wzory, np. walidacja; --noScope: wzór nie musi być w zakresie tłumacza apki; --maxDup=N: do N próbek tego samego wzoru, domyślnie 1; ręczne pismo od różnych osób to różnorodność, nie duplikat)
 //         node scripts/scanner-train/block.mjs stats
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -61,12 +62,14 @@ function tidyBraces(t) {
     const out = []; while (i < t.length) out.push(...item(false));
     return out;
 }
+/** Polskie nazwy, których słownik Texo nie ma: baza pisze je tak samo, a tłumacz apki z samych liter robi c·t·g. */
+const PL_FUNCS = new Map(['\\tg', '\\ctg', '\\arctg', '\\arcctg'].map((f) => [f, ['\\operatorname', '{', ...f.slice(1), '}']]));
 /** Etykieta → tokeny, które model ma napisać: to, co widać na obrazie (× to \\times, ÷ to \\div, a nie \\cdot i „:” jak w mierze). @param {string} latex @returns {string[]} */
 export function trainTokens(latex) {
     const t = tidyBraces(tokens(latex, true).filter((x) => !/^\\(nonumber|[bB]igg?[lrm])$/.test(x)).map((x) => (x === '\\ne' ? '\\neq' : x))), /** @type {string[]} */ out = [];
     for (let i = 0; i < t.length;) {
         const f = FUNCS.find((n) => [...n].every((c, k) => t[i + k] === c));
-        out.push(f ? '\\' + f : t[i]);
+        out.push(...(f ? ['\\' + f] : PL_FUNCS.get(t[i]) || [t[i]]));
         i += f ? f.length : 1;
     }
     return out;
@@ -112,6 +115,8 @@ export function buildBlock(/** @type {string[]} */ roots = fixtureRoots(), /** @
             }
         }
     }
+    const obce2 = path.join(os.homedir(), 'datasets/hme100k/obce-02/img/manifest.json'); // zbiór sprawdzający ostatecznie, leży poza repo
+    if (fs.existsSync(obce2)) for (const it of JSON.parse(fs.readFileSync(obce2, 'utf8'))) addLatex('obce-02', it.latex);
     for (const l of extra) addLatex('walidacja', l);
     return { norm, loose, expr, sources };
 }

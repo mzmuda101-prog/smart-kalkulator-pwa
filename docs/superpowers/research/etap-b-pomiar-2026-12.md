@@ -484,3 +484,118 @@ Warunek sukcesu: jeden model z progiem ma na `--full` najwyżej 37 cicho złych,
 - wariantu mieszanego: mieszanka z progiem do zdjęć, FormulaNet do PDF.
 
 Dane poza gitem: `~/datasets/scanner-train/mix1/` (wagi, logi, `b3.sh`, `czas.sh`, `porownanie-dwa-modele.md`, `czas-wynik.txt`), wyniki w `output/`.
+
+---
+
+# Etap B, część 5: próba 2, reguły zapisane przed startem (2026-12-20)
+
+Ten rozdział powstał **przed** treningiem i przed obejrzeniem jakiegokolwiek wyniku próby 2. Po obejrzeniu zbiorów zamrożonych reguł nie zmieniamy; jeśli coś nie przejdzie, wynik brzmi „nie przeszło”.
+
+## Cel
+Jeden model, który czyta pismo ręczne ogólnie (nie tylko Mateusza), bez pogorszenia druku i cudzego pisma.
+
+## Reguły wyboru
+1. **Udział mieszanki** wybiera `blend.py` wyłącznie na walidacji, z siatki 0; 0,1; 0,15; 0,2; 0,25; 0,3; 0,4; 0,5; 0,75; 1.
+   - Odpada udział, który na „zera” albo „stopnie” myli się częściej niż baza (w = 0).
+   - Z pozostałych liczy się średnia geometryczna CER z czterech zbiorów (pismo, crohme, druk, zdjecia). Wśród udziałów w granicach 5% najlepszego wygrywa najbliższy bazie.
+   - Jeśli wyjdzie 0, próba jest nieudana.
+2. **Zapis wag** do przeglądarki: wariant `wagi` (część 4), bez ponownego wybierania.
+3. **Próg pewności.** Statystyka: średnia geometryczna pewności znaków („średnia znaków”), także bez ponownego wybierania. Próg to większy z dwóch (`pewnosc.mjs --cel=2`):
+   - najniższy, przy którym średnia po czterech zbiorach walidacji cicho złych to najwyżej **2%** odczytów dających wynik;
+   - najniższy, przy którym to samo zachodzi średnio na „zera” i „stopnie”. Te dwa liczą się osobno, żeby łatwy druk z generatora nie obniżył progu dla pisma.
+4. Zbiory zamrożone oglądamy **raz**, z gotowym udziałem i progiem. Liczba 2% pochodzi z próby 1, gdzie wybrałem ją po obejrzeniu `--full`; dla próby 2 jest ustalona z góry.
+
+## Warunki sukcesu (wszystkie naraz)
+| zbiór | miara | warunek |
+|---|---|---|
+| `bench:scanner --full` | cicho złe, jeden model z progiem | ≤ 37 |
+| wykład | cicho złe, jeden model z progiem | ≤ 2 |
+| obce-01 | cicho złe, jeden model z progiem | ≤ 25 (dzisiejsza apka) |
+| obce-02 | cicho złe, jeden model z progiem | ≤ 87 (dzisiejsza apka) |
+| arkusz-01 | CER | ≤ 18% |
+| obce-01 | CER | ≤ 7,7% |
+| MathWriting | CER | ≤ 25,2% |
+| latexocr-druk | CER | ≤ 7,0% |
+
+Obok cicho złych zawsze podajemy też „dobre pewne”: próg, który wszystko oznacza „sprawdź”, spełniłby warunki na cicho złe i byłby bezużyteczny.
+
+## Co zmieniło się w zbiorze
+Plan 50 000 wzorów, ten sam miks źródeł co w części 3. Udział wzorów z danym układem w %, osobno w piśmie (40 000) i w druku (10 000):
+
+| układ | pismo: było → jest | druk: było → jest |
+|---|---|---|
+| liczby 4-6 cyfr | 0,5 → 3,4 | 0,1 → 4,2 |
+| liczby 7-9 cyfr | 0,3 → 3,1 | 0,0 → 3,8 |
+| 4+ zera pod rząd | 0,7 → 2,8 | <0,1 → 3,0 |
+| cyfra 3+ razy pod rząd | 1,9 → 2,7 | 0,1 → 1,4 |
+| 3+ cyfry po przecinku | 1,4 → 2,0 | 0,2 → 1,1 |
+| pierwiastek 3. stopnia | 0,1 → 1,6 | 0,0 → 1,9 |
+| pierwiastek 4. stopnia | 0,1 → 1,2 | 0,0 → 1,5 |
+| pierwiastek 5.-6. stopnia | <0,1 → 1,0 | 0,0 → 1,5 |
+| minus na początku | 0,8 → 3,3 | 0,6 → 4,0 |
+| minus po nawiasie | 0,5 → 2,3 | 1,8 → 4,3 |
+| potęga ujemna | 2,1 → 3,4 | 7,1 → 8,8 |
+| potęga wielocyfrowa | 2,4 → 3,1 | 0,4 → 1,4 |
+| potęga ułamkowa | 1,1 → 1,5 | 0,5 → 0,9 |
+| log z podstawą | 0,2 → 1,5 | 0,0 → 1,7 |
+| lim do -∞ | 0,0 → 0,3 | <0,1 → 0,3 |
+| lim jednostronny | <0,1 → 0,4 | <0,1 → 0,4 |
+| tg, ctg, arctg | 0,0 → 1,0 | 0,0 → 1,1 |
+| sin² itp. | <0,1 → 0,7 | 0,4 → 1,0 |
+| funkcje arcus | 0,0 → 0,4 | 0,1 → 0,6 |
+| silnia | 0,5 → 1,5 | 0,5 → 1,7 |
+| wartość bezwzględna | 2,1 → 3,2 | 3,2 → 4,9 |
+| nawias kwadratowy | 1,8 → 2,5 | 6,9 → 7,5 |
+| liczba mieszana | 0,2 → 1,5 | 0,3 → 1,9 |
+| „=” na końcu | 0,1 → 1,5 | 0,1 → 1,9 |
+| dwa znaki „=” | 2,6 → 3,9 | 13,1 → 14,9 |
+| pochodna | 2,2 → 3,0 | 5,0 → 6,0 |
+| km/h | 0,0 → 0,5 | 0,0 → 0,6 |
+| ułamek w ułamku | 2,6 → 2,7 | 0,2 → 0,4 |
+| ułamek pod pierwiastkiem | 1,5 → 1,6 | 0,4 → 0,6 |
+| pierwiastek w ułamku | 1,5 → 1,7 | 0,5 → 0,9 |
+| symbol Newtona | 0,0 → 0,3 | <0,1 → 0,5 |
+| znak × | 8,4 → 7,5 | 10,5 → 9,0 |
+| znak ÷ | 5,2 → 4,4 | 7,1 → 5,7 |
+| jednostki | 6,3 → 5,5 | 8,5 → 7,1 |
+
+- **Liczby 4–9 cyfr:** serie zer (`3000`, `1250000`), zera w środku (`100005`), powtórzone cyfry (`4777712`), długie ułamki dziesiętne; część z odstępami co trzy cyfry (`1 000 000`), bo tak pisze polska szkoła. W poprzednim planie linijki szkolne nie miały żadnej.
+- **Luki znalezione przy przeglądzie** (tłumacz apki to czyta, a linijki szkolne nie miały wcale): stopnie pierwiastka, minus na początku i po nawiasie, potęgi ujemne, ułamkowe, wielocyfrowe i typu `x^{n+1}`, `log` z podstawą, `tg`/`ctg`/`arctg` i `arcsin`, `sin²`, `lim` do −∞ i jednostronny, silnia, wartość bezwzględna, nawias kwadratowy, liczba mieszana, suma z granicami, symbol Newtona, „=” na końcu, dwa znaki „=”, pochodna, km/h, ułamki piętrowe w druku.
+- **Nawias rośnie z ułamkiem**; wcześniej był zawsze niski. Za szerokie „0” z MathWriting (co trzecie było szersze niż wysokie) są ściśnięte do zwykłych proporcji.
+- **`tg` i `ctg`** mają w etykiecie zapis bazy (`\operatorname { c t g }`), bo z samych liter tłumacz apki nie składa funkcji `ctg3x` ani `arctg x`.
+- **Linijki dłuższe niż 40 znaków** odpadają już w planie. Wcześniej wchodziły do planu, a obrazu potem nie było, więc szkolnych wychodziło mniej, niż pokazywał plan.
+- **Obce-02 jest teraz na liście kontroli wycieku.** Wcześniej go tam nie było.
+- **Zepsute znaki wyłapane na obejrzanych próbkach:** kropka mnożenia narysowana jak kreseczka rozciągała się na cały obraz (wzór był wtedy samą kreską), a 10 wycinków pisma Mateusza miało resztki kratki albo „(” w folderze „=”. Oba błędy były już w próbie 1.
+- `symbol_gaps()` ma osobne minimum dla każdego z tych układów w piśmie i w druku; gdy któregoś brakuje, budowa staje.
+
+## Nowe kolumny walidacji
+- **zera:** 120 linijek z długą liczbą (pół pismo, pół druk); % obrazów, w których długa liczba jest odczytana źle.
+- **stopnie:** 168 wzorów, w tym 48 prawdziwych z MathWriting valid; % obrazów ze złym stopniem pierwiastka.
+- Próbki znaków pisma i ziarna są odłożone tylko dla walidacji, a wzory rozłączne z treningiem, zbiorami zamrożonymi, wykładem i podręcznikiem.
+- Punkt odniesienia: baza 57,5 / 49,4, mieszanka z próby 1 47,5 / 39,3 (zera / stopnie, % złych).
+- Baza gubi zero nawet w czystym druku (`1000000` → `100000`), więc ta wada nie powstała dopiero w próbie 1.
+
+## Próba techniczna i czas
+Próba 2 **nie została jeszcze uruchomiona** (decyzja Mateusza: następny dzień). Polecenie startu: `scripts/scanner-train/README.md`.
+
+Na 2000 obrazów w osobnym katalogu przeszły: walidacja, budowa, 125 kroków treningu, pauza w kroku 41, wznowienie, zapis i ocena z uśrednianiem. Czas całej próby przeliczony z tego pomiaru (tryb łagodny, Mac na ładowarce):
+
+| etap | pomiar | 50 000 obrazów |
+|---|---|---|
+| nowe zbiory walidacji i plan | ok. 1 min | ok. 1 min |
+| budowa | 11,6 obrazu/s | ok. 72 min |
+| trening, 3125 kroków | 0,78 kroku/s | ok. 67 min |
+| walidacja w trakcie, 8 razy | ok. 24 s | ok. 3 min |
+| ocena | ok. 5,5 min | ok. 5,5 min |
+| **razem** | | **ok. 2,5 h** |
+
+Miejsce na dysku: ok. 1,2 GB na zbiór i 0,4 GB na przebieg. `start.sh ocena` przeszła też raz przez pięć zbiorów zamrożonych, ale na modelu do wyrzucenia; niczego na tej podstawie nie zmieniałem.
+
+## Czego zbiór nadal nie ma
+- **Litr, sekunda i gram po liczbie:** `l`, `s`, `g` wyglądają w piśmie jak 1, 5, 9; pominięte celowo.
+- **Układy równań z klamrą i macierze:** w etykietach 0; tłumacz skanera i tak je odrzuca.
+- **Stopnie kątowe (°) i ±** są tylko z MathWriting i latex-ocr (poniżej 1% w piśmie); tłumacz oznacza je jako niepewne.
+- **Prawdziwe pismo innych osób na zdjęciach:** nadal brak także w walidacji.
+
+## Zastrzeżenie o podręczniku
+107 ze 114 wzorów walidacji „zdjecia” to wzory, na których mierzy też `bench:scanner-doc` (podręcznik). Wynik próby 2 na podręczniku nie będzie więc niezależnym sprawdzianem; dlatego nie ma go w warunkach sukcesu.
