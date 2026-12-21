@@ -87,6 +87,9 @@ test('Kroki: po zamknięciu treść zostaje do końca zjazdu; potem ściąga alb
 // a łamanie na 2 linie (klasa calc-result-wrap zmienia tylko pion) nie mierzy od nowa szerokości wiersza wyniku.
 test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i bez odczytów geometrii', async ({ page }) => {
   await boot(page);
+  // fill() daje fokus polu → wykrywanie klawiatury ekranowej (app.js _scheduleKbRecheck) czyta innerWidth w timerach do 750 ms
+  // po focusin; to nie jest odczyt stuknięcia, a ile z tych timerów wpadało do licznika, zależało od szybkości maszyny (CI)
+  await page.evaluate(() => document.addEventListener('focusin', () => { window.__focusT = performance.now(); }));
   await page.locator('#calcExpr').fill('1234567890123×3456'); // [EN] v1.08.86: ekranik +20 px (klamra) — krótszy start, żeby nadal zaczynać od 1 linii
   await settle(page);
   await page.evaluate(() => {
@@ -96,20 +99,24 @@ test('długi wynik: jeden zapis fontu na stuknięcie, bez poprawki po animacji i
     new MutationObserver(() => { if (r.style.fontSize !== last) { last = r.style.fontSize; window.__fs.push({ fs: last, t: performance.now() }); } })
       .observe(r, { attributes: true, attributeFilter: ['style'] });
     window.__geo = 0; window.__rowW = 0;
+    // tylko odczyty kodu apki (plik http w stosie): tracer Playwrighta (trace 'on-first-retry' w CI) czyta innerWidth przy każdym zrzucie DOM
+    const geo = () => { if (/https?:\/\//.test(new Error().stack)) window.__geo++; };
     Error.stackTraceLimit = 60; // liveEval leży głęboko pod pomiarem
     const d = document.querySelector('.calc-display');
     const cw = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
     // tylko synchroniczna ścieżka stuknięcia (liveEval); mgła scroll-fade i fit po animacji mierzą w osobnych zadaniach
     Object.defineProperty(document.querySelector('.calc-result-row'), 'clientWidth', { get() { if (/liveEval/.test(new Error().stack)) window.__rowW++; return cw.get.call(this); } });
     const ch = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
-    Object.defineProperty(d, 'clientHeight', { get() { window.__geo++; return ch.get.call(this); } });
+    Object.defineProperty(d, 'clientHeight', { get() { geo(); return ch.get.call(this); } });
     const iw = Object.getOwnPropertyDescriptor(window, 'innerWidth') || Object.getOwnPropertyDescriptor(Window.prototype, 'innerWidth');
-    Object.defineProperty(window, 'innerWidth', { configurable: true, get() { window.__geo++; return iw.get.call(window); } });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get() { geo(); return iw.get.call(window); } });
     if (window.visualViewport) {
       const vw = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(window.visualViewport), 'width');
-      Object.defineProperty(window.visualViewport, 'width', { get() { window.__geo++; return vw.get.call(this); } });
+      Object.defineProperty(window.visualViewport, 'width', { get() { geo(); return vw.get.call(this); } });
     }
   });
+  await page.waitForFunction(() => performance.now() - (window.__focusT || 0) > 900); // ostatni timer klawiatury (750 ms) za nami
+  await page.evaluate(() => { window.__geo = 0; });
   const lines = [];
   for (const k of '78901') {
     const t0 = await page.evaluate(() => performance.now());
