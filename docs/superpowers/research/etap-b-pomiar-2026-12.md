@@ -599,3 +599,113 @@ Miejsce na dysku: ok. 1,2 GB na zbiór i 0,4 GB na przebieg. `start.sh ocena` pr
 
 ## Zastrzeżenie o podręczniku
 107 ze 114 wzorów walidacji „zdjecia” to wzory, na których mierzy też `bench:scanner-doc` (podręcznik). Wynik próby 2 na podręczniku nie będzie więc niezależnym sprawdzianem; dlatego nie ma go w warunkach sukcesu.
+
+---
+
+# Etap B, część 6: gotowe modele, uśrednianie i kilka modeli obok siebie (2026-12-21)
+
+**Pytanie:** czy jest gotowy model albo mieszanka lepsza od dzisiejszej apki na piśmie Mateusza, bez straty na cudzych zdjęciach i druku?
+
+**Odpowiedź:** gotowego modelu ani mieszanki wag, która to spełnia, nie znalazłem. Najbliżej jest układ **próba 2 czyta pierwsza, a FormulaNet tylko wtedy, gdy próba 2 jest niepewna**. Na piśmie Mateusza daje 84 dobre pewne odczyty zamiast 21 (na 360). Na cudzych zdjęciach i druku nie wykazałem straty, ale na obce-02 wynik jest na granicy (403 zamiast 425, p = 0,059). To kandydat do pomiaru w aplikacji, nie do wydania.
+
+Kod aplikacji bez zmian, bez treningu. Pierwotny pomiar próby 2 w aplikacji został przerwany w trakcie decyzją koordynatora, więc jej warunki z części 5 są sprawdzone tylko częściowo (niżej).
+
+## Jak mierzyłem
+- Sam odczyt modelu na idealnej ramce, ta sama miara co ocena próby 2: CER i wzory bez błędu znaku. Przedziały 95% z losowania całych wzorów, bo na arkuszu każdy wzór ma trzy zdjęcia.
+- Obraz przygotowany jak w aplikacji (wybielenie tła); osobno sprawdziłem przygotowanie bez wybielania.
+- Udział wag, progi i skład układów wybrałem tylko na walidacji, z regułą zapisaną wcześniej. Zbiory zamrożone policzyłem dopiero potem.
+
+## Gotowe modele
+CER w % / wzory bez błędu w %:
+
+| zbiór (liczba) | baza Texo | mieszanka 0,15 | próba 2 (0,5) | TeXlet int8 | handwriter v5 |
+|---|---|---|---|---|---|
+| arkusz-01-ramki (360) | 21,5 / 12 | 11,3 / 31 | 6,7 / 51 | 26,6 / 9 | 58,7 / 8 |
+| obce-01 (400) | 6,6 / 59 | 6,8 / 58 | 9,6 / 50 | 6,9 / 59 | 30,3 / 26 |
+| obce-02 (1000) | 8,2 / 57 | 7,4 / 55 | 12,3 / 48 | 8,5 / 56 | 34,7 / 24 |
+| MathWriting-test (1000) | 22,1 / 15 | 16,5 / 25 | 12,9 / 34 | 18,9 / 21 | 6,7 / 62 |
+| latexocr-ręczne (300) | 21,8 / 9 | 12,8 / 16 | 12,0 / 19 | 18,1 / 9 | 10,6 / 24 |
+| latexocr-druk (300) | 5,1 / 60 | 3,6 / 66 | 3,7 / 67 | 6,0 / 59 | 25,5 / 6 |
+| zera (120): CER; zła długa liczba | 48,8; 58 | 28,9; 48 | 15,8; 39 | 48,0; 57 | 31,1; 46 |
+| stopnie (168): CER; zły stopień | 25,5; 49 | 16,0; 39 | 9,1; 19 | 44,9; 56 | 29,6; 38 |
+
+- **TeXlet:** na piśmie Mateusza gorszy od bazy (CER +5,1 pp [+3,0; +7,3]), na cudzych zdjęciach bez wykazanej różnicy.
+- **handwriter:** najlepszy na MathWriting, czyli na danych, na których się uczył. Na zdjęciach i druku dużo gorszy od bazy (arkusz +37,2 pp [+30,2; +45,1]).
+- **Próba 2:** duży zysk na piśmie Mateusza (−14,8 pp [−17,3; −12,4]), ale strata na cudzych zdjęciach potwierdza się na drugim zbiorze: obce-01 +2,9 [+1,9; +4,1], obce-02 +4,1 [+0,9; +7,8].
+- **Mieszanka 0,15:** zysk na arkuszu (−10,2 [−12,3; −8,1]), a CER na cudzych zdjęciach bez wykazanej różnicy. Na obce-02 ma jednak o ok. 2 pp mniej wzorów bez błędu po zrównaniu zapisu [−4,1; −0,1].
+- **Bez wybielania tła** baza czyta cudze zdjęcia lepiej (obce-01 6,6 → 5,6, obce-02 8,2 → 6,0), a arkusz gorzej (21,5 → 24,9). To trop do osobnego sprawdzenia, nie gotowa poprawka.
+
+### Warunki próby 2 z części 5
+| warunek | wynik |
+|---|---|
+| arkusz-01, CER ≤ 18% | 6,7: spełniony |
+| obce-01, CER ≤ 7,7% | 9,6: **niespełniony** |
+| MathWriting, CER ≤ 25,2% | 12,9: spełniony |
+| latexocr-druk, CER ≤ 7,0% | 3,7: spełniony |
+| cicho złe na obce-01 ≤ 25 i obce-02 ≤ 87, jeden model z progiem | 12 i 48, ale liczone poza aplikacją |
+| cicho złe w `--full` ≤ 37 i na wykładzie ≤ 2 | niezmierzone |
+
+Warunki miały być spełnione wszystkie naraz, więc **próba 2 jako jedyny model nie przeszła**.
+
+## TexTeller 3 jako sufit
+298 mln parametrów, plik 1,19 GB; po zapisie int8 ok. 300 MB (szacunek z liczby parametrów, nie eksportowałem). Na procesorze Maca ok. 1,6 s na wzór wobec 0,14 s dla Texo. Nie nadaje się na telefon. Zmierzony na 100 losowych zdjęciach z każdego zbioru:
+
+| zbiór (100) | baza | 0,15 | próba 2 | TexTeller 3 |
+|---|---|---|---|---|
+| arkusz-01-ramki | 22,0 / 12 | 10,2 / 25 | 6,7 / 47 | 4,4 / 55 |
+| obce-01 | 6,2 / 57 | 6,9 / 58 | 9,3 / 49 | 1,9 / 89 (bez wybielania 0,1 / 99) |
+
+- **Arkusz:** model kilkanaście razy większy od naszego nie jest tu wyraźnie lepszy od próby 2 (CER −2,4 pp [−5,2; +0,1]). Próba 2 uczyła się jednak na znakach pisma Mateusza, a TexTeller nie.
+- **Obce-01 nie jest uczciwym sufitem.** 99% i wierne powtórzenie pomyłek z etykiet, np. `m²+1=2m=1`, wskazuje, że TexTeller prawdopodobnie widział te zdjęcia w treningu. Dowodu z opisu danych nie mam.
+
+## Uśrednianie wag z handwriterem
+Handwriter ma tę samą budowę i słownik co Texo. TeXlet ma inny słownik, więc go nie uśredniałem.
+- **Baza + handwriter:** walidacja wybrała 0,15. Wobec bazy arkusz zyskuje 2,7 pp [−4,7; −0,8], ale obce-02 traci 2,5 pp [+0,2; +5,8]. Od naszej mieszanki 0,15 jest gorsza na arkuszu (+7,5 [+5,6; +9,5]), obce-02 (+3,3 [+0,3; +7,1]) i druku (+0,8 [+0,4; +1,3]).
+- **Próba 2 + handwriter:** walidacja wybrała udział 0, czyli handwriter nic nie wnosi.
+
+## Kilka modeli obok siebie
+Policzone z gotowych odczytów. Warunek na walidacji: cicho złe najwyżej 2% osobno na czterech zbiorach i osobno na „zera” + „stopnie”; spośród spełniających wygrywa najwięcej dobrych pewnych. Dobre pewne / cicho złe:
+
+| zbiór | apka dziś | próba 2 z progiem | próba 2, FormulaNet gdy niepewna | próba 2 + 0,15 zgodne, z progiem | 0,15 z progiem |
+|---|---|---|---|---|---|
+| arkusz-01-ramki (360) | 21 / 28 | 91 / 17 | **84 / 18** | 79 / 11 | 35 / 15 |
+| obce-01 (400) | 166 / 25 | 131 / 12 | **164 / 23** | 130 / 8 | 150 / 13 |
+| obce-02 (1000) | 425 / 87 | 312 / 48 | **403 / 69** | 301 / 32 | 355 / 31 |
+| MathWriting (1000) | 45 / 44 | 138 / 35 | **130 / 32** | 121 / 22 | 77 / 16 |
+| latexocr-ręczne (300) | 8 / 12 | 22 / 8 | **19 / 9** | 21 / 7 | 14 / 4 |
+| latexocr-druk (300) | 52 / 5 | 53 / 1 | **53 / 1** | 53 / 0 | 48 / 0 |
+| pobranie modeli, MB | 70 | 18 | 70 | 35 | 18 |
+| próg | – | 0,9782 | 0,9860 | 0,9782 | 0,9866 |
+
+- **Próba 2 + FormulaNet przy niepewności.** FormulaNet rusza przy 34% wzorów walidacji, 49–58% zdjęć i pisma z arkusza, obce i MathWriting, 36% latexocr-ręcznych i 4% druku.
+  - Arkusz: 63 dobre pewne przybyły, 0 ubyło (p = 2·10⁻¹⁹).
+  - obce-01: 20 przybyło, 22 ubyły (p = 0,88). obce-02: 51 przybyło, 73 ubyły (p = 0,059). Brak wykazanej straty nie dowodzi, że jej nie ma.
+  - Cicho złych jest mniej na każdym zbiorze, ale na żadnym osobno nie jest to pewne statystycznie.
+- **Próba 2 sama z progiem** wygrała na walidacji i jest najmniejsza, ale na cudzych zdjęciach traci dużo dobrych pewnych (obce-02: 312 zamiast 425, p = 3·10⁻¹⁴). Walidacja tej straty nie pokazała, bo ma za mało cudzych zdjęć.
+- **Handwriter i TeXlet w składzie:** najlepszy skład z nimi (0,15, a handwriter gdy niepewna) dał na walidacji 14,5% dobrych pewnych. Próba 2 z FormulaNet dała 17,7%, a sama próba 2 18,3%.
+- **Pokazanie dwóch odczytów do wyboru:** próba 2 i FormulaNet nie zgadzają się na arkuszu w 87% wzorów i wtedy w 50% dobry jest jeden z dwóch. Na obce-01 to 46% i 41%, na obce-02 48% i 48%.
+- **Czas na Macu** (4 wątki / 1 wątek, szacunek z czasów pojedynczych modeli): apka dziś 613 / 1926 ms. Próba 2 z FormulaNet przy niepewności 203 / 662 ms, gdy drugi rusza w 34% wzorów, i ok. 240 ms (4 wątki) przy 55%. Czasu na telefonie nie mierzyłem.
+
+## WindyVerse: cudze pismo do walidacji
+Obejrzałem 20 losowych stron (478 wycinków, 465 różnych wzorów).
+- To prawdziwe pismo wielu uczniów, ale **skany formularza, nie zdjęcia z telefonu**. Kto pisał, nie podano.
+- Etykietę trzeba brać z kodu QR na stronie, nie z nazwy pliku. Wycinanie i dopasowanie zadziałało na 20 z 20 stron.
+- Treść: ułamki 78%, pierwiastki 42%. Znaków mnożenia i dzielenia, sin, log i lim nie ma. Piszący mylą się w ok. 2% wzorów (oszacowane okiem).
+- CER: baza 8,3; 0,15 7,5; próba 2 8,9; TeXlet 8,8; handwriter 8,9. Dla mieszanki 0,15 i próby 2 różnica do bazy jest w granicach błędu.
+- Wniosek: może uzupełnić walidację o cudze pismo z ułamkami i pierwiastkami. Nie zastąpi cudzych **zdjęć**, a właśnie na nich próba 2 traci.
+
+## Licencje
+- **TeXlet:** AGPL-3.0. Repozytorium kodu na GitHubie zwraca 404, więc kodu nie przejrzałem; wczytałem tylko wagi ONNX własnym kodem.
+- **handwriter:** AGPL-3.0 i CC BY-NC-SA 4.0, tylko użytek niekomercyjny.
+- **TexTeller:** Apache-2.0.
+
+## Rekomendacja
+1. Nie wdrażać ani nie uśredniać TeXletu i handwritera.
+2. Zmierzyć w aplikacji jeden układ: **próba 2, a FormulaNet gdy niepewna, próg 0,9860**. Przed wydaniem potrzebne: `--full`, wykład, podręcznik i czas na iPhonie.
+3. Ten układ nie spełnia celu „jeden model”, ale Texo w dzisiejszej postaci z niego znika, a drugi model przestaje ruszać za każdym razem.
+4. Przed kolejnym douczaniem dodać do walidacji więcej cudzych zdjęć.
+
+## Czego nie sprawdziłem (część 6)
+- **Prawdziwego toru aplikacji** dla próby 2, TeXletu i handwritera: przeglądarki, ponowień odczytu i odcinania etykiet zadań. Liczby FormulaNet i kolumna „apka dziś” pochodzą z pełnego toru aplikacji, a pozostałe modele czytały raz w PyTorch. Układy mogą więc wypaść w aplikacji inaczej.
+- `--full`, wykładu (gubione zera), podręcznika, ramki po stuknięciu i telefonu.
+- Czy TexTeller widział zdjęcia, z których są obce-01 i obce-02 (HME100K, część testowa). Autor TeXletu podaje, że uczył go na części treningowej HME100K, a o testowej nie pisze; tego też nie sprawdziłem niezależnie.
