@@ -686,6 +686,22 @@ Policzone z gotowych odczytów. Warunek na walidacji: cicho złe najwyżej 2% os
 - **Pokazanie dwóch odczytów do wyboru:** próba 2 i FormulaNet nie zgadzają się na arkuszu w 87% wzorów i wtedy w 50% dobry jest jeden z dwóch. Na obce-01 to 46% i 41%, na obce-02 48% i 48%.
 - **Czas na Macu** (4 wątki / 1 wątek, szacunek z czasów pojedynczych modeli): apka dziś 613 / 1926 ms. Próba 2 z FormulaNet przy niepewności 203 / 662 ms, gdy drugi rusza w 34% wzorów, i ok. 240 ms (4 wątki) przy 55%. Czasu na telefonie nie mierzyłem.
 
+### Dokładna reguła: próba 2, a FormulaNet gdy niepewna (próg 0,9860)
+**Pewność** to średnia geometryczna prawdopodobieństw kolejnych znaków odczytu próby 2, razem ze znakiem końca (ta sama „średnia znaków” co w `pewnosc.mjs`). „Tłumacz” to `latexToExpr` z aplikacji, a „zgodne” znaczy, że `sameRead` uznaje oba wyrażenia za ten sam odczyt.
+
+Najpierw zawsze czyta próba 2:
+
+| odczyt próby 2 | FormulaNet | co widzi użytkownik |
+|---|---|---|
+| tłumacz daje wyrażenie bez zastrzeżeń, pewność ≥ 0,9860 | nie rusza | odczyt próby 2, pewny |
+| tłumacz daje wyrażenie bez zastrzeżeń, pewność < 0,9860 | rusza | odczyt próby 2; pewny tylko wtedy, gdy FormulaNet jest zgodny i sam nie jest niepewny, inaczej „sprawdź” |
+| tłumacz daje wyrażenie, ale oznacza je jako niepewne | nie rusza | odczyt próby 2, „sprawdź” |
+| tłumacz nie daje wyrażenia | rusza | odczyt FormulaNet, zawsze „sprawdź”; gdy i on nic nie da, brak wyniku |
+
+Przy niezgodzie pokazujemy więc odczyt próby 2, nie FormulaNet.
+
+**Próg 0,9860 jest tymczasowy.** Wybrałem go na walidacji, na obrazach z dzisiejszym usuwaniem kratki. Po poprawie kratki zmienią się obrazy, odczyty i pewności, więc próg trzeba **wybrać od nowa na walidacji** (najniższy, przy którym cicho złych jest najwyżej 2% średnio na pismo, crohme, druk i zdjecia oraz osobno średnio na „zera” i „stopnie”), a dopiero potem mierzyć zbiory zamrożone. Tej samej poprawki wymaga kolumna „apka dziś”.
+
 ## WindyVerse: cudze pismo do walidacji
 Obejrzałem 20 losowych stron (478 wycinków, 465 różnych wzorów).
 - To prawdziwe pismo wielu uczniów, ale **skany formularza, nie zdjęcia z telefonu**. Kto pisał, nie podano.
@@ -701,7 +717,7 @@ Obejrzałem 20 losowych stron (478 wycinków, 465 różnych wzorów).
 
 ## Rekomendacja
 1. Nie wdrażać ani nie uśredniać TeXletu i handwritera.
-2. Zmierzyć w aplikacji jeden układ: **próba 2, a FormulaNet gdy niepewna, próg 0,9860**. Przed wydaniem potrzebne: `--full`, wykład, podręcznik i czas na iPhonie.
+2. **Kolejność (decyzja Mateusza, 2026-12-21):** najpierw poprawa usuwania kratki, w osobnym zadaniu. Dopiero po niej nowy próg z walidacji i pomiar w aplikacji jednego układu: próba 2, a FormulaNet gdy niepewna. Przed wydaniem potrzebne: `--full`, wykład, podręcznik i czas na iPhonie.
 3. Ten układ nie spełnia celu „jeden model”, ale Texo w dzisiejszej postaci z niego znika, a drugi model przestaje ruszać za każdym razem.
 4. Przed kolejnym douczaniem dodać do walidacji więcej cudzych zdjęć.
 
