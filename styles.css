@@ -5101,6 +5101,9 @@
             font-size: 0.82rem;
             color: var(--text-muted);
         }
+        .settings-legal { flex: 1 1 100%; }
+        .settings-legal p { margin: 0; }
+        .settings-legal a { text-decoration: none; }
         .settings-fx-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
         .settings-fx-row .settings-fxstatus { flex: 1 1 12rem; }
         .settings-backup-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
