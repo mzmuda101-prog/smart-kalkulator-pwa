@@ -765,6 +765,188 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
+// ── Tusz na białym: obraz dla modelu bez kratki, linii i faktury papieru ──
+// Po `whiten_background` kratka i faktura zeszytu zostają jako jasna szarość (ciemność do ok. 115), a tusz jest wyraźnie
+// ciemniejszy (rdzeń kresek 150–225). Próg Otsu dzieli jedno od drugiego, a piksele w promieniu INK_KEEP_R od tuszu zostają,
+// żeby nie ścinać krawędzi i cienkich końcówek kresek. Czyści tylko, gdy na obrazie są linie papieru (kratka, linie zeszytu):
+// druk, zrzuty ekranu i zdjęcia gładkiej kartki zostają bez zmian, bo tam jasna szarość bywa cienkim tuszem.
+const INK_FLOOR: u8 = 20; // ciemność faktury papieru po wybieleniu; jaśniejsze nie liczy się ani do progu, ani do linii
+const INK_KEEP_R: usize = 2; // promień ochrony wokół pewnego tuszu (px)
+const LINE_COV: f64 = 0.6; // linia papieru: jasna szarość na >= 60% dostępnego przekroju
+const LINE_END: f64 = 0.1; // ... i przy obu końcach przekroju (10% długości), bo papier biegnie przez cały kadr
+const LINE_MAX_DEG: i32 = 12; // przechył kartki sprawdzany co 1°
+
+/// Ciemność `255 - jasność` każdego piksela RGBA.
+fn darkness(src: &[u8], n: usize) -> Vec<u8> {
+    src[..n * 4].chunks_exact(4).map(|p| 255 - luma_round_u8(p[0], p[1], p[2]) as u8).collect()
+}
+
+/// Próg Otsu na pikselach o ciemności > `floor`; `None`, gdy takich pikseli jest mniej niż 20.
+fn otsu_above(d: &[u8], floor: u8) -> Option<u8> {
+    let mut hist = [0_u64; 256];
+    for &v in d {
+        if v > floor {
+            hist[v as usize] += 1;
+        }
+    }
+    let total: u64 = hist.iter().sum();
+    if total < 20 {
+        return None;
+    }
+    let tf = total as f64;
+    let mt: f64 = hist.iter().enumerate().map(|(i, &c)| i as f64 * c as f64).sum::<f64>() / tf;
+    let (mut w, mut mu, mut best, mut arg) = (0.0_f64, 0.0_f64, -1.0_f64, 0_usize);
+    for (i, &c) in hist.iter().enumerate() {
+        w += c as f64 / tf;
+        mu += i as f64 * c as f64 / tf;
+        let s = (mt * w - mu).powi(2) / (w * (1.0 - w)).max(1e-9);
+        if s > best {
+            best = s;
+            arg = i;
+        }
+    }
+    Some(arg as u8)
+}
+
+/// Maska 0/1 poszerzona kwadratem (2r+1)×(2r+1): poziomo wokół każdego piksela, pionowo jako OR całych wierszy (po pamięci po kolei).
+fn dilate_square(m: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
+    let mut hz = vec![0_u8; w * h];
+    for (src, dst) in m.chunks_exact(w).zip(hz.chunks_exact_mut(w)) {
+        for x in (0..w).filter(|&x| src[x] != 0) {
+            dst[x.saturating_sub(r)..(x + r + 1).min(w)].fill(1);
+        }
+    }
+    let mut out = vec![0_u8; w * h];
+    for y in 0..h {
+        let dst = &mut out[y * w..(y + 1) * w];
+        for yy in y.saturating_sub(r)..(y + r + 1).min(h) {
+            for (o, &v) in dst.iter_mut().zip(&hz[yy * w..(yy + 1) * w]) {
+                *o |= v;
+            }
+        }
+    }
+    out
+}
+
+/// Ile linii papieru biegnie przez obraz (poziomo, pionowo). Kandydaci: jasna szarość (`floor < D < thr`) dalej niż
+/// INK_KEEP_R od tuszu. Dla każdej rodziny kąt (±LINE_MAX_DEG) z najostrzejszym profilem rzutu; linia = cienki pas binów
+/// z pokryciem >= LINE_COV dostępnego przekroju, z kandydatami przy obu końcach przekroju.
+fn paper_lines(d: &[u8], near: &[u8], w: usize, h: usize, thr: u8) -> (usize, usize) {
+    let cand: Vec<(u32, u32)> = (0..w * h)
+        .filter(|&i| d[i] > INK_FLOOR && d[i] < thr && near[i] == 0)
+        .map(|i| ((i % w) as u32, (i / w) as u32))
+        .collect();
+    if cand.is_empty() {
+        return (0, 0);
+    }
+    let maxth = 3_usize.max((0.03 * w.min(h) as f64).round() as usize);
+    let stride = cand.len().div_ceil(2048).max(1); // kąt wystarczy oszacować na próbce (czas na dużym wycinku)
+    let mut res = [0_usize; 2];
+    for (fam, out) in res.iter_mut().enumerate() {
+        // rodzina 0 (poziome): rho ~ y, wzdłuż ~ x; rodzina 1 (pionowe): na odwrót
+        let ab = |x: u32, y: u32| -> (f64, f64) { if fam == 0 { (y as f64, x as f64) } else { (x as f64, y as f64) } };
+        let corners = [(0_u32, 0_u32), (w as u32 - 1, 0), (0, h as u32 - 1), (w as u32 - 1, h as u32 - 1)];
+        let mut best: Option<(f64, f64, f64, usize)> = None; // (wynik, cos, sin, liczba binów)
+        for deg in -LINE_MAX_DEG..=LINE_MAX_DEG {
+            let t = deg as f64 * PI / 180.0;
+            let (c, s) = (t.cos(), t.sin());
+            let rho = |x: u32, y: u32| { let (a, b) = ab(x, y); (a * c - b * s).round() };
+            let lo = corners.iter().map(|&(x, y)| rho(x, y)).fold(f64::MAX, f64::min);
+            let hi = corners.iter().map(|&(x, y)| rho(x, y)).fold(f64::MIN, f64::max);
+            let nb = (hi - lo) as usize + 1;
+            let mut cnt = vec![0_u64; nb];
+            for &(x, y) in cand.iter().step_by(stride) {
+                cnt[(rho(x, y) - lo) as usize] += 1;
+            }
+            let sc: f64 = cnt.iter().map(|&v| (v * v) as f64).sum();
+            if best.map_or(true, |b| sc > b.0) {
+                best = Some((sc, c, s, nb));
+            }
+        }
+        let (_, c, s, nb) = best.unwrap();
+        let rho0 = corners.iter().map(|&(x, y)| { let (a, b) = ab(x, y); (a * c - b * s).round() }).fold(f64::MAX, f64::min);
+        // na binie: kandydaci, dostępne (nie przy tuszu), wszystkie; zakres „wzdłuż” wszystkich pikseli i kandydatów
+        let (mut cnt, mut av, mut full) = (vec![0_u32; nb], vec![0_u32; nb], vec![0_u32; nb]);
+        let (mut q0, mut q1, mut p0, mut p1) = (vec![f64::MAX; nb], vec![f64::MIN; nb], vec![f64::MAX; nb], vec![f64::MIN; nb]);
+        // co czwarty piksel wzdłuż linii: pokrycie pasa to stosunek, więc się nie zmienia, a czas spada czterokrotnie
+        let (sx, sy) = if fam == 0 { (4, 1) } else { (1, 4) };
+        for y in (0..h).step_by(sy) {
+            for x in (0..w).step_by(sx) {
+                let i = y * w + x;
+                let (a, b) = ab(x as u32, y as u32);
+                let k = ((a * c - b * s).round() - rho0) as usize;
+                let along = b * c + a * s;
+                full[k] += 1;
+                q0[k] = q0[k].min(along);
+                q1[k] = q1[k].max(along);
+                if near[i] == 0 {
+                    av[k] += 1;
+                    if d[i] > INK_FLOOR && d[i] < thr {
+                        cnt[k] += 1;
+                        p0[k] = p0[k].min(along);
+                        p1[k] = p1[k].max(along);
+                    }
+                }
+            }
+        }
+        let fmax = *full.iter().max().unwrap_or(&0) as f64;
+        let ok = |k: usize| cnt[k] as f64 >= LINE_COV * av[k].max(1) as f64 && av[k] as f64 >= 0.3 * full[k] as f64 && full[k] as f64 >= 0.6 * fmax;
+        let mut k = 0;
+        while k < nb {
+            if !ok(k) {
+                k += 1;
+                continue;
+            }
+            let g0 = k;
+            while k < nb && ok(k) {
+                k += 1;
+            }
+            if k - g0 > maxth {
+                continue;
+            }
+            let (mut a0, mut a1, mut b0, mut b1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+            for j in g0..k {
+                a0 = a0.min(p0[j]);
+                a1 = a1.max(p1[j]);
+                b0 = b0.min(q0[j]);
+                b1 = b1.max(q1[j]);
+            }
+            let e = LINE_END * (b1 - b0);
+            if a1 >= a0 && a0 <= b0 + e && a1 >= b1 - e {
+                *out += 1;
+            }
+        }
+    }
+    (res[0], res[1])
+}
+
+/// Obraz dla modelu: na papierze z liniami (kratka, linie zeszytu) zostaje tylko tusz i jego krawędzie, reszta = biel.
+/// Wejście po `whiten_background`, przed `clean_paper` (ten rwie cienkie linie na kropki). Zwraca `false` bez zmian, gdy na obrazie nie ma linii papieru.
+pub fn ink_on_white_in_place(buf: &mut [u8], w: usize, h: usize) -> bool {
+    let n = w * h;
+    if w < 8 || h < 8 {
+        return false;
+    }
+    let d = darkness(buf, n);
+    let Some(thr) = otsu_above(&d, INK_FLOOR) else { return false };
+    let strong: Vec<u8> = d.iter().map(|&v| (v >= thr) as u8).collect();
+    let near = dilate_square(&strong, w, h, INK_KEEP_R);
+    let (lh, lv) = paper_lines(&d, &near, w, h, thr);
+    if !(lh.max(lv) >= 2 || lh.min(lv) >= 1) {
+        return false;
+    }
+    let mut changed = false;
+    for (px, &k) in buf[..n * 4].chunks_exact_mut(4).zip(near.iter()) {
+        if k == 0 && (px[0] != 255 || px[1] != 255 || px[2] != 255) {
+            px[0] = 255;
+            px[1] = 255;
+            px[2] = 255;
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Złączony krok (opcjonalny LUT z `whiten_background`) + `clean_paper_in_place` + `ink_mask`:
 /// wybiela niebieską kratkę i blade kropki w miejscu, jednocześnie budując dokładną tablicę `luma`,
 /// histogram i `lo/hi` dla `ink_mask_from_luma` (eliminuje 3 pełne przebiegi po 4 MB RGBA i drugą alokację `luma`).
@@ -3014,6 +3196,18 @@ mod wasm_abi {
         let s = scratch_mut();
         let len = w * h * 4;
         if len == 0 || !clean_paper_in_place(&mut s.input[..len], w, h) {
+            return 0;
+        }
+        std::mem::swap(&mut s.input, &mut s.out_u8);
+        s.out_u8.truncate(len);
+        len
+    }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_ink_on_white(w: usize, h: usize) -> usize {
+        let s = scratch_mut();
+        let len = w * h * 4;
+        if len == 0 || !ink_on_white_in_place(&mut s.input[..len], w, h) {
             return 0;
         }
         std::mem::swap(&mut s.input, &mut s.out_u8);
