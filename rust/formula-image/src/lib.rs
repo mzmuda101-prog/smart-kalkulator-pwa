@@ -768,7 +768,7 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
 // ── Tusz na białym: obraz dla modelu bez kratki, linii i faktury papieru ──
 // Po `whiten_background` kratka i faktura zeszytu zostają jako jasna szarość (ciemność do ok. 115), a tusz jest wyraźnie
 // ciemniejszy (rdzeń kresek 150–225). Próg Otsu dzieli jedno od drugiego, a piksele w promieniu INK_KEEP_R od tuszu zostają,
-// żeby nie ścinać krawędzi i cienkich końcówek kresek. Czyści tylko, gdy na obrazie są linie papieru (kratka, linie zeszytu):
+// żeby nie ścinać krawędzi i cienkich końcówek kresek. Czyści tylko, gdy na obrazie są co najmniej 3 linie papieru (kratka, linie zeszytu):
 // druk, zrzuty ekranu i zdjęcia gładkiej kartki zostają bez zmian, bo tam jasna szarość bywa cienkim tuszem.
 const INK_FLOOR: u8 = 20; // ciemność faktury papieru po wybieleniu; jaśniejsze nie liczy się ani do progu, ani do linii
 const INK_KEEP_R: usize = 2; // promień ochrony wokół pewnego tuszu (px)
@@ -932,7 +932,8 @@ pub fn ink_on_white_in_place(buf: &mut [u8], w: usize, h: usize) -> bool {
     let strong: Vec<u8> = d.iter().map(|&v| (v >= thr) as u8).collect();
     let near = dilate_square(&strong, w, h, INK_KEEP_R);
     let (lh, lv) = paper_lines(&d, &near, w, h, thr);
-    if !(lh.max(lv) >= 2 || lh.min(lv) >= 1) {
+    // kartka w kratkę albo w linie pokazuje w kadrze kilka linii; dwie bywają brzegiem kadru albo kreską ułamka
+    if lh + lv < 3 {
         return false;
     }
     let mut changed = false;
