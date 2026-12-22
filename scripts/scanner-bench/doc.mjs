@@ -237,7 +237,7 @@ async function main() {
                             /** @type {CanvasRenderingContext2D} */ (m.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(x.img.data), x.img.width, x.img.height), 0, 0);
                             seen = m.toDataURL('image/png');
                         }
-                        return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain, probs: x.probs, img: c.toDataURL('image/jpeg', 0.8), seen };
+                        return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain, probs: x.probs, second: x.second, img: c.toDataURL('image/jpeg', 0.8), seen };
                     };
                     const tap = S._detectAt(it.at[0], it.at[1]);
                     const tapRead = tap ? await read(tap) : null;
@@ -369,7 +369,7 @@ function report(/** @type {any[]} */ rows) {
     console.log(`  2. stuknięcie → dobry wynik: ${sum.stuknij_ok} (${pct(sum.stuknij_ok, n)}); winna ramka ${sum.winna_ramka}, winny odczyt ${sum.winny_odczyt}, CICHO ZŁE ${sum.cicho_zle}`);
     console.log(`  3. kalkulator liczy:        ${sum.policzone}/${sum.do_policzenia} (${pct(sum.policzone, sum.do_policzenia)})`);
     const save = arg('save'), cmp = arg('compare');
-    const slim = rows.map((r) => ({ id: r.it.id, note: r.it.note, want: r.it.expr, stage: r.stage, found: r.found, silent: r.silent, calcOk: r.calcOk, got: r.tapRead && r.tapRead.expr, err: r.tapRead && r.tapRead.error, latex: r.tapRead && r.tapRead.latex, unsure: r.unsure, probs: r.tapRead && r.tapRead.probs, idealProbs: r.idealRead && r.idealRead.probs, ideal: r.idealRead && (r.idealRead.expr || r.idealRead.error), idealLatex: r.idealRead && r.idealRead.latex, idealUnsure: r.idealRead && r.idealRead.uncertain, idealOk: r.idealOk, calc: r.calc && (r.calc.text || r.calc.error) }));
+    const slim = rows.map((r) => ({ id: r.it.id, note: r.it.note, want: r.it.expr, stage: r.stage, found: r.found, silent: r.silent, calcOk: r.calcOk, got: r.tapRead && r.tapRead.expr, err: r.tapRead && r.tapRead.error, latex: r.tapRead && r.tapRead.latex, unsure: r.unsure, probs: r.tapRead && r.tapRead.probs, second: r.tapRead && r.tapRead.second, idealProbs: r.idealRead && r.idealRead.probs, ideal: r.idealRead && (r.idealRead.expr || r.idealRead.error), idealLatex: r.idealRead && r.idealRead.latex, idealUnsure: r.idealRead && r.idealRead.uncertain, idealOk: r.idealOk, calc: r.calc && (r.calc.text || r.calc.error) }));
     if (save) fs.writeFileSync(path.join(OUT, save + '.json'), JSON.stringify({ at: new Date().toISOString(), sum, rows: slim }, null, 1));
     if (cmp) {
         const prev = JSON.parse(fs.readFileSync(path.join(OUT, cmp + '.json'), 'utf8')), pm = new Map(prev.rows.map((/** @type {any} */ r) => [r.id, r]));

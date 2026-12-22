@@ -23,7 +23,7 @@ export const STATS = {
 };
 
 /** Wszystkie wzory przebiegu, w kolejności zbioru (ok: odczyt daje wynik). @param {string} file */
-function rowsOf(file) {
+export function rowsOf(file) {
     const d = JSON.parse(fs.readFileSync(file, 'utf8')), name = path.basename(path.dirname(file)) + '/' + path.basename(file, '.json');
     const rows = d.items
         ? d.items.map((/** @type {any} */ r) => ({ id: r.id, ok: !!r.expr && !r.error, good: r.cat === 'ok' || r.cat === 'niepewneDobre', unsure: r.uncertain, probs: r.probs }))

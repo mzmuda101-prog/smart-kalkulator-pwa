@@ -12,7 +12,7 @@
 //   npm run bench:scanner -- --save=v1.08.66            zapisuje wynik w output/scanner-bench/v1.08.66.json
 //   npm run bench:scanner -- --compare=v1.08.66         porównuje bieżący kod z zapisaną wersją (delty + regresje)
 //   npm run bench:scanner -- --verbose                  wypisuje szczegóły każdego błędu / cicho złego
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,7 +121,7 @@ async function main() {
     let browser = null;
     try {
         if (srv) await waitServer(base + 'index.html');
-        browser = await chromium.launch();
+        browser = await (flag('webkit') ? webkit : chromium).launch(); // --webkit: czas w silniku Safari
         const ctx = await browser.newContext({ serviceWorkers: 'block' });
         await routeAblation(ctx, arg('ablate')); // --ablate=krok,…: przegląd workera (scripts/scanner-bench/ablate.mjs)
         await routeTexo(ctx, TEXO);
@@ -140,8 +140,12 @@ async function main() {
         const tier = quick ? 'quick' : full ? 'full' : 'default';
         console.log(`Mierzę ${items.length} wzorów (${tier}) kodem apki…`);
         /** @type {ItemRes[]} */ const results = [];
+        // --pewne=PLIK: czyta tylko wzory pewne w tamtym przebiegu (ten sam kod apki), resztę przepisuje; do dołożenia --pewnosc
+        const old = arg('pewne') ? new Map(JSON.parse(fs.readFileSync(arg('pewne'), 'utf8')).items.map((/** @type {ItemRes} */ r) => [r.id, r])) : null;
+        let changed = 0;
         for (let idx = 0; idx < items.length; idx++) {
-            const it = items[idx];
+            const it = items[idx], was = old && old.get(it.id);
+            if (was && (was.uncertain || was.error || !was.expr)) { results.push(was); continue; }
             const b64 = fs.readFileSync(path.join(BENCH_DIR, it.file)).toString('base64');
             const r = await page.evaluate(async ({ s, dump, second }) => {
                 const bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
@@ -192,10 +196,12 @@ async function main() {
             const cat = !r.expr || r.error ? 'blad'
                 : r.uncertain ? (same ? 'niepewneDobre' : 'niepewneZle')
                     : same ? 'ok' : 'cichoZle';
+            if (was && (was.expr !== r.expr || r.uncertain)) changed++;
             results.push({ id: it.id, bucket: it.bucket, expected: it.expected, ...r, cat });
             if ((idx + 1) % 25 === 0 || idx + 1 === items.length) process.stdout.write(`  ${idx + 1}/${items.length}\r`);
         }
         process.stdout.write('\n');
+        if (old) console.log(`--pewne: odczytane od nowa inaczej: ${changed}`);
         if (dumpDir) fs.writeFileSync(path.join(dumpDir, 'items.json'), JSON.stringify(results, null, 1));
 
         const summary = summarize(results);

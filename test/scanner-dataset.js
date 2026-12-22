@@ -11,7 +11,15 @@ const ok = (/** @type {string} */ name, /** @type {boolean} */ cond, /** @type {
 };
 const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
 
-Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/labels.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines, manualBoxes }, { normalizeLabel, inScope, vocabGaps }]) => {
+Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/import.mjs')), import(path.join(__dirname, '../scripts/scanner-dataset/labels.mjs')), import(path.join(__dirname, '../scripts/scanner-bench/uklad.mjs')), import(path.join(__dirname, '../scripts/scanner-bench/texo-route.mjs'))]).then(([{ tokens, tokenEdits, confusion, scoreRows }, { assignLines, manualBoxes }, { normalizeLabel, inScope, vocabGaps }, { sureAt, lowest, boot }, { soloWorker, probsWorker }]) => {
+    // pomiar układu „próba 2 pierwsza”: każda podmiana workera trafia (replaceOnce rzuca, gdy worker się zmieni), a próg decyduje jak w workerze
+    const w = require('node:fs').readFileSync(path.join(__dirname, '../js/formula-ocr-worker.js'), 'utf8');
+    ok('worker układu: próg i pytanie FormulaNet', /< 0\.98\)\) \{/.test(soloWorker(w, 0.98)) && soloWorker(w, 0.98).includes('readOne(img, 0, true)') && soloWorker(w).includes('if (false) {') && probsWorker(w).includes('probs.push('));
+    const asked = { unsure: true, check: 'second', probs: [0.99, 0.99] };
+    ok('układ: pewny od progu, poniżej tylko za zgodą, własne „sprawdź” zostaje', sureAt(asked, 0.98, true) && !sureAt(asked, 0.995, true) && sureAt({ unsure: false, probs: [0.5] }, 1.01, true) && !sureAt({ unsure: true, check: 'retry', probs: [1] }, 0, true) && !sureAt({ ...asked, fromSecond: true }, 0, true));
+    ok('apka z progiem: zgoda i pewność Texo', sureAt({ unsure: false, texoProbs: [0.9] }, 0.8, false) && !sureAt({ unsure: false, texoProbs: [0.9] }, 0.95, false) && !sureAt({ unsure: true, texoProbs: [1] }, 0, false));
+    ok('najniższy próg', lowest([0, 0.5, 0.9], (t) => t >= 0.5) === 0.5 && lowest([0, 1], () => false) === Infinity);
+    ok('losowanie grup: stały ułamek ma zerowy przedział', same(boot([1, 0, 1, 0], [1, 1, 1, 1], ['a', 'a', 'b', 'b']), [50, 50, 50]));
     // klatki ze zgłoszeń 2026-12-12 (podpowiedzi apki): biurko i krawędź zeszytu odpadają, 4 linijki od góry → hN po kolei
     const a = assignLines(p01, 4);
     ok('p01: śmieci przy brzegu odpadają, 4 linijki od góry', !!a && same(a.map((x) => x.hint), [2, 3, 4, 5]), a);

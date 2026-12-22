@@ -4,6 +4,7 @@
 // Użycie: node scripts/scanner-dataset/read-set.mjs --set=obce-01 [--second] [--both] [--limit=N] [--port=7936] [--save=nazwa] [--top=15]
 // --both: oba modele czytają każdy obraz (w przeglądarce benchu worker pyta Texo zawsze, nie tylko przy pewnym odczycie FormulaNet) —
 //   wynik osobno: FormulaNet-S sam, Texo sam i głosowanie (jak w apce). Apka się nie zmienia (podmiana workera tylko w benchu).
+// --pewne=PLIK: czyta tylko wzory pewne w tamtym przebiegu (ten sam kod apki), resztę przepisuje; do dołożenia --pewnosc bez liczenia wszystkiego od nowa
 // Wynik: output/scanner-set/<zbiór>/<nazwa>.json (odczyty) i tabela w konsoli.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -38,6 +39,8 @@ export function summarize(rows) {
 async function main() {
     /** @type {{ id: string, file: string, latex: string }[]} */ let items = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
     if (LIMIT) items = items.slice(0, LIMIT);
+    const old = arg('pewne') ? new Map(JSON.parse(fs.readFileSync(arg('pewne'), 'utf8')).rows.map((/** @type {any} */ r) => [r.id, r])) : null;
+    let changed = 0;
     const base = `http://127.0.0.1:${PORT}/`;
     const srv = spawn(process.execPath, [path.join(ROOT, 'scripts/dev-server.mjs'), String(PORT)], { stdio: 'ignore' });
     let browser = null;
@@ -65,7 +68,9 @@ async function main() {
         const t0 = Date.now();
         /** @type {any[]} */ const rows = [];
         for (let i = 0; i < items.length; i++) {
-            const it = items[i];
+            const it = items[i], was = old && old.get(it.id);
+            if (old && !was) throw new Error('--pewne: brak ' + it.id);
+            if (was && (was.unsure || was.error || !was.expr)) { rows.push({ ...was, latex: it.latex }); continue; }
             const b64 = fs.readFileSync(path.join(DIR, it.file)).toString('base64');
             const r = await page.evaluate(async ({ s, second }) => {
                 const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]));
@@ -74,12 +79,14 @@ async function main() {
                 const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
                 const x = await window.MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { second });
                 const t = x.second || {};
-                return { got: x.latex || '', expr: x.expr || '', error: x.error || '', unsure: !!x.uncertain, probs: x.probs, ms: x.ms || 0, fromSecond: !!x.fromSecond, texo: t.latex || '', texoError: t.error || (x.secondError || '') };
+                return { got: x.latex || '', expr: x.expr || '', error: x.error || '', unsure: !!x.uncertain, probs: x.probs, ms: x.ms || 0, fromSecond: !!x.fromSecond, texo: t.latex || '', texoError: t.error || (x.secondError || ''), ...(t.probs ? { texoProbs: t.probs } : {}), check: x.check || '', secondMs: t.ms || 0, secondUnsure: !!t.uncertain, secondExpr: t.expr || '' };
             }, { s: b64, second: SECOND });
             rows.push({ id: it.id, latex: it.latex, ...r });
+            if (was && (was.expr !== r.expr || r.unsure)) changed++;
             if ((i + 1) % 50 === 0 || i + 1 === items.length) process.stdout.write(`  ${i + 1}/${items.length} (${Math.round((Date.now() - t0) / 1000)} s)\r`);
         }
         process.stdout.write('\n');
+        if (old) console.log(`--pewne: odczytane od nowa inaczej niż w ${arg('pewne')}: ${changed}`);
         fs.mkdirSync(OUT, { recursive: true });
         const per = BOTH
             ? [['FormulaNet-S sam', rows.map((r) => (r.fromSecond ? { ...r, got: '', error: 'brak' } : r))], ['Texo sam', rows.map((r) => ({ ...r, got: r.texo, error: r.texoError, unsure: false }))], ['głosowanie (jak w apce)', rows]]
