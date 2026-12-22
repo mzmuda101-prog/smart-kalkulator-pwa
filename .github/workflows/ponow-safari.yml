@@ -1,0 +1,28 @@
+# Zadanie webkit czeka na maszynę z macOS. Gdy GitHub jej nie przydzieli, po 15 minutach anuluje zadanie i cały
+# przebieg jest czerwony, choć żaden test nie padł. Tylko w tym przypadku puszczamy samo to zadanie jeszcze raz.
+# Zadanie, które ruszyło i padło, zostaje czerwone.
+name: ponow-safari
+
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  ponow:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          ZLE="$(gh api "$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.name) \(.conclusion) \(.steps | length) \(.id)"')"
+          echo "$ZLE"
+          if [[ "$ZLE" =~ ^webkit\ cancelled\ 0\ ([0-9]+)$ ]]; then
+            gh api -X POST "repos/${{ github.repository }}/actions/jobs/${BASH_REMATCH[1]}/rerun"
+          fi

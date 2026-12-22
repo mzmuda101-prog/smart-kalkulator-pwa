@@ -42,7 +42,30 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      # Pakiety systemowe przeglądarek (ok. 220 MB) potrafią się pobierać 12 minut, więc trzymamy je w cache.
+      # Miesiąc w kluczu odświeża cache; bez cache wszystko pobiera się jak dawniej.
+      - id: wersja
+        run: echo "klucz=przegladarki-$ImageOS-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"; echo "miesiac=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/apt-pakiety/*.deb
+          key: ${{ steps.wersja.outputs.klucz }}-${{ steps.wersja.outputs.miesiac }}
+          restore-keys: ${{ steps.wersja.outputs.klucz }}-
+      - run: |
+          mkdir -p ~/apt-pakiety/partial
+          printf 'Dir::Cache::archives "%s/";\nAPT::Keep-Downloaded-Packages "true";\n' ~/apt-pakiety | sudo tee /etc/apt/apt.conf.d/99pakiety
+          npx playwright install --with-deps chromium webkit
+      # Zapis od razu, żeby padnięte testy nie kasowały pobranych plików; wystarczy jedna część.
+      - if: steps.cache.outputs.cache-hit != 'true' && matrix.shard == 1
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/apt-pakiety/*.deb
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       # CI=1 włącza retries: 1 i maxFailures: 0 z playwright.config.js
       - run: npx playwright test --shard=${{ matrix.shard }}/8
       - uses: actions/upload-artifact@v4
