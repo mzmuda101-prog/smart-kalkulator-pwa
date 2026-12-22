@@ -19,6 +19,20 @@ if git rev-parse --verify -q "$BASE" >/dev/null; then
   if [ -z "$CHANGED" ]; then rm -f "$COUNTER"; exit 0; fi
 fi
 
+# Odcisk całego kodu (pliki śledzone i nowe, bez ignorowanych), liczony na kopii indeksu, więc nie rusza repo.
+# Kod, który już raz przeszedł, nie jest sprawdzany ponownie; każda zmiana pliku daje nowy odcisk.
+PASSED="$(git rev-parse --git-path check-passed)"
+fingerprint() (
+  T="$(mktemp -d "${TMPDIR:-/tmp}/stop-odcisk.XXXXXX")" || exit 1
+  trap 'rm -rf "$T"' EXIT
+  mkdir "$T/obj" && cp -p "$(git rev-parse --git-path index)" "$T/index" || exit 1
+  GIT_ALTERNATE_OBJECT_DIRECTORIES="$(git rev-parse --path-format=absolute --git-path objects)"
+  export GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_OBJECT_DIRECTORY="$T/obj" GIT_INDEX_FILE="$T/index"
+  git add -A 2>/dev/null && git write-tree
+)
+FP="$(fingerprint)"
+if [ -n "$FP" ] && [ "$FP" = "$(cat "$PASSED" 2>/dev/null)" ]; then rm -f "$COUNTER"; exit 0; fi
+
 TRIES="$(cat "$COUNTER" 2>/dev/null || echo 0)"
 case "$TRIES" in ''|*[!0-9]*) TRIES=0 ;; esac
 if [ "$TRIES" -ge "$MAX" ]; then
@@ -30,6 +44,8 @@ OUT="$(mktemp -t on-stop.XXXXXX)"
 trap 'rm -f "$OUT"' EXIT
 if scripts/check.sh >"$OUT" 2>&1; then
   rm -f "$COUNTER"
+  # Zapisz odcisk tylko, gdy kod nie zmienił się w trakcie testów.
+  if [ -n "$FP" ] && [ "$FP" = "$(fingerprint)" ]; then echo "$FP" >"$PASSED"; fi
   exit 0
 fi
 
