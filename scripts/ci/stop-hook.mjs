@@ -33,6 +33,8 @@ try {
   writeFileSync(join(repo, 'scripts/check.sh'), `#!/usr/bin/env bash\nprintf x >>"${calls}"\n[ -n "\${EDIT:-}" ] && echo zmiana >>a.txt\nexit "\${RC:-0}"\n`, { mode: 0o755 });
   writeFileSync(join(repo, 'a.txt'), 'a\n');
   writeFileSync(join(repo, 'opis.md'), 'o\n');
+  mkdirSync(join(repo, 'js/vendor'), { recursive: true });
+  writeFileSync(join(repo, 'js/vendor/decimal.js'), 'd\n');
   git('init', '-q');
   git('add', '-A');
   git('commit', '-qm', 'start');
@@ -69,6 +71,9 @@ try {
   hook('zielone CI: pomija', { ran: false, code: 0, extra: { GREEN: sha() } });
   writeFileSync(join(repo, 'notatki.md'), 'n\n');
   hook('zielone CI i nowa notatka .md: pomija', { ran: false, code: 0, extra: { GREEN: sha() } });
+  writeFileSync(join(repo, 'js/vendor/decimal.js'), 'd\r\n'); // tak zmienia go sam npm install
+  hook('zielone CI i decimal.js po npm install: pomija', { ran: false, code: 0, extra: { GREEN: sha() } });
+  git('checkout', '-q', 'js/vendor/decimal.js');
   writeFileSync(join(repo, 'nowy.js'), 'n\n');
   hook('zielone CI i nowy plik z kodem: sprawdza', { ran: true, code: 2, extra: { GREEN: sha(), RC: '1' } });
   rmSync(join(repo, 'nowy.js'));

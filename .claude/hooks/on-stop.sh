@@ -36,7 +36,7 @@ if [ -n "$FP" ] && [ "$FP" = "$(cat "$PASSED" 2>/dev/null)" ]; then rm -f "$COUN
 # Dwa przypadki bez ponownych testów, oba tylko dla wypchniętego kodu bez niezapisanych zmian
 # (nowe pliki .md to notatki i raporty, nie idą do wydania). Każda wątpliwość = testy.
 SHA="$(git rev-parse HEAD 2>/dev/null)"
-if ST="$(git status --porcelain --untracked-files=all 2>/dev/null)" && [ -z "$(printf '%s' "$ST" | grep -vE '^\?\? .*\.md"?$')" ] && [ -n "$(git branch -r --contains HEAD 2>/dev/null)" ]; then
+if ST="$(git status --porcelain --untracked-files=all -- . ':!js/vendor/decimal.js' 2>/dev/null)" && [ -z "$(printf '%s' "$ST" | grep -vE '^\?\? .*\.md"?$')" ] && [ -n "$(git branch -r --contains HEAD 2>/dev/null)" ]; then
   # 1. Nic tu nie powstało (np. recenzja): historia HEAD tej kopii to samo przełączanie gałęzi.
   # Bez „Fast-forward”: tak wchodzi też praca z drugiej kopii repo.
   MOVES="$(git log -g --format='[%gs]' HEAD 2>/dev/null)"
