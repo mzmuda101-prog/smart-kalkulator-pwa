@@ -237,6 +237,7 @@ test.describe('odczyt wzoru w workerze', () => {
     test.setTimeout(180_000);
     await open(page);
     const run = () => page.evaluate(async () => {
+      const limit = MATM0_OCR._t.read;
       MATM0_OCR._t.read = 2000; // krótki limit: zostawiony timer zresetowałby worker w czasie testu
       const bmp = await createImageBitmap(await (await fetch('test/fixtures/formulas/frac.png')).blob());
       const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
@@ -245,6 +246,7 @@ test.describe('odczyt wzoru w workerze', () => {
       structuredClone(d.data.buffer, { transfer: [d.data.buffer] }); // bufor oddany: data.length = 0
       const bad = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }).then(() => 'ok', (e) => e.name);
       await new Promise((r) => setTimeout(r, 2600)); // dłużej niż limit
+      MATM0_OCR._t.read = limit; // pierwszy prawdziwy odczyt z rozgrzewką trwa na wolnej maszynie ponad 2 s
       const d2 = ctx.getImageData(0, 0, bmp.width, bmp.height);
       const good = await MATM0_OCR.read({ data: d2.data, width: d2.width, height: d2.height }).then((r) => r.expr, (e) => e.message);
       return { bad, good, workers: MATM0_OCR._workers() };
