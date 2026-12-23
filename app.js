@@ -462,7 +462,7 @@
             void toast.offsetWidth;
             toast.style.transition = '';
         }
-        new MutationObserver(_toastFollow).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // Notatnik, Ustawienia, wykres na pełnym ekranie
+        if (typeof MutationObserver === 'function') new MutationObserver(_toastFollow).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // Notatnik, Ustawienia, wykres na pełnym ekranie
         function _queueToastPosition() { requestAnimationFrame(_positionToast); }
         window.addEventListener('resize', _queueToastPosition);
         if (window.visualViewport) window.visualViewport.addEventListener('resize', _queueToastPosition);
