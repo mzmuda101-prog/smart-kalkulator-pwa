@@ -156,4 +156,96 @@ function defineCarryTests(test) {
     }
   });
 }
-module.exports = { defineCarryTests, type, press, shows, field };
+
+// ── Szara linijka „(120+80)·15% =” po „=” ──
+const prev = (page) => page.locator('#calcPrev');
+const equals = async (page, expr) => { await type(page, expr); await press(page, '='); };
+const layout = (page) => page.evaluate(() => {
+  const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  const hit = document.getElementById('calcPrev');
+  return {
+    prev: hit.hidden ? null : box(hit),
+    disp: box(document.querySelector('.calc-display')),
+    others: ['#calcFormula > *', '.calc-caret', '#calcResult', '#calcResultDraw', '#calcApprox', '#calcCopyBtn', '#calcExplainTip', '#calcLiveHint']
+      .flatMap((q) => [...document.querySelectorAll(q)].filter((e) => !e.closest('[hidden]') && e.getBoundingClientRect().height && !e.classList.contains('is-noroom')).map((e) => ({ q, ...box(e) }))),
+  };
+});
+
+function definePrevLineTests(test) {
+  test('linijka: pokazuje działanie, stuknięcie je przywraca, Cofnij oddaje wynik', async ({ page }) => {
+    await waitAppReady(page);
+    await equals(page, '(120+80)×15%');
+    await expect(prev(page)).toBeVisible();
+    expect((await prev(page).innerText()).replace(/\s/g, '')).toBe('(120+80)·15%=');
+    await prev(page).click();
+    await shows(page, '30', '(120+80)×15%');
+    await expect(prev(page)).toBeHidden();
+    await field(page).focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await shows(page, '30', '30');
+    // wynik oddany przez Cofnij dalej ma pełną wartość
+    await equals(page, '0,1÷3');
+    await prev(page).click();
+    await shows(page, '0,033333', '0,1÷3');
+    await page.keyboard.press('ControlOrMeta+z');
+    await press(page, '×', '3');
+    await shows(page, '0,1', '0,033333×3');
+  });
+
+  test('linijka znika przy każdym nowym działaniu i nie pokazuje się przy cudzym wyniku', async ({ page }) => {
+    await waitAppReady(page);
+    for (const k of ['×', '7', '⌫', 'AC']) {
+      await equals(page, '(120+80)×15%');
+      await expect(prev(page)).toBeVisible();
+      await press(page, k);
+      expect(await prev(page).isHidden(), k).toBe(true); // od razu, bez czekania
+    }
+    await type(page, '30');
+    await page.waitForTimeout(600); // pauza celowa: linijka wchodzi ok. 0,5 s po „=” — tu nie może wejść wcale
+    await expect(prev(page)).toBeHidden();
+    await equals(page, '99999999×123456789÷7+1'); // działanie zostaje w polu, więc linijka by je powtórzyła
+    await page.waitForTimeout(700); // pauza celowa: jw.
+    await expect(prev(page)).toBeHidden();
+  });
+
+  test('linijka na każdym ekranie: 40 px, jedna linia, na niczym nie leży, stoi w miejscu', async ({ page }) => {
+    await waitAppReady(page);
+    let seen = 0;
+    for (const [w, h] of [[320, 568], [390, 844], [820, 1180], [1440, 900]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(400); // pauza celowa: układ po zmianie rozmiaru okna
+      for (const e of ['(120+80)×15%', '12×34+56÷7−89×3+1234×5−678÷9+1111×2', '((1/2)/(3/4))/((5/6)/(7/8))', '1/2+1/3', 'rozwiąż 2x+3=7', '100 zł + 23% vat', '17 cm÷6']) {
+        await equals(page, e);
+        await page.waitForTimeout(700); // pauza celowa: linijka wchodzi po ustaniu ruchu wyniku
+        const a = await layout(page);
+        if (!a.prev) continue;
+        seen++;
+        const at = `${w}×${h} ${e}`, p = a.prev;
+        expect(p.b - p.t, at).toBeGreaterThanOrEqual(40);
+        expect(p.r - p.l, at).toBeGreaterThanOrEqual(40);
+        expect(p.l >= a.disp.l && p.r <= a.disp.r && p.t >= a.disp.t && p.b <= a.disp.b, at).toBe(true);
+        expect(a.others.filter((o) => o.l < p.r - 1 && o.r > p.l + 1 && o.t < p.b - 1 && o.b > p.t + 1).map((o) => o.q), at).toEqual([]);
+        expect(await prev(page).evaluate((b) => b.firstElementChild.getClientRects().length), at).toBe(1);
+      }
+      await equals(page, '(120+80)×15%');
+      await expect(prev(page), `${w}×${h}`).toBeVisible();
+    }
+    expect(seen).toBeGreaterThan(15);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await equals(page, '1/2+1/3'); // ułamek na małym ekranie: brak miejsca
+    await page.waitForTimeout(700); // pauza celowa: jw.
+    await expect(prev(page)).toBeHidden();
+  });
+
+  test('linijka: „ogranicz ruch” bez animacji, tryb Zdanie bez linijki (działanie jest w taśmie nad polem)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await waitAppReady(page);
+    await equals(page, '(120+80)×15%');
+    await expect(prev(page)).toBeVisible();
+    expect(await prev(page).evaluate((b) => getComputedStyle(b).animationName)).toBe('none');
+    await page.evaluate(() => document.querySelector('.calc-layout-toggle').click());
+    await expect(prev(page)).toBeHidden();
+    await expect(page.locator('.calc-tape-expr').last()).toHaveText('(120+80)×15%');
+  });
+}
+module.exports = { defineCarryTests, definePrevLineTests };

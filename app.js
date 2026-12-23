@@ -4201,12 +4201,77 @@
             }
             return Math.max(1, lines);
         }
-        function _placeInlineHint() {
-            if (!calcLiveHint || calcLiveHint.hidden || !calcLiveHint.classList.contains('is-inline') || !calcExpr || !calcResult) return;
-            var disp = calcLiveHint.closest('.calc-display'), wrap = calcExpr.parentElement, row = calcResult.closest('.calc-result-row');
-            if (!disp || !wrap || !row) return;
-            calcLiveHint.classList.remove('is-noroom', 'is-beside');
-            var d = disp.getBoundingClientRect(), w = wrap.getBoundingClientRect(), r = row.getBoundingClientRect();
+        function _placeInlineHint() { _placeHintChips(); _placePrevLine(); }
+
+        // ── Szara linijka „(120+80)·15% =” po „=” ──
+        var calcPrevBtn = document.getElementById('calcPrev'), _calcPrev = null, _prevTimer = 0, _prevSpot = ''; // [EN] _calcPrev: { field, expr, carry }, ważne tylko, póki w polu stoi ten wynik
+        var _PREV_H = 40, _PREV_GAP = 4;
+        function _keepPrevLine(expr, carry) { // [EN] po wpisaniu wyniku do pola; bez linijki, gdy działanie i tak w nim zostało
+            var e = expr.trim();
+            _calcPrev = calcExpr.value.indexOf(e) >= 0 ? null : { field: calcExpr.value, expr: expr, carry: carry };
+        }
+        function _hidePrevLine() { clearTimeout(_prevTimer); _prevSpot = ''; if (calcPrevBtn) calcPrevBtn.hidden = true; }
+        // [EN] Miejsce: pas między zapisem a wynikiem, a gdy za niski — wolna lewa strona wiersza wyniku. Kolizja z czymkolwiek
+        //      (wzór, kursor, wynik, ≈, Kroki, chipy) → linijki nie ma; sama nigdy nie zmienia układu. „Zdanie” ma to samo w taśmie nad polem.
+        function _placePrevLine(again) {
+            if (!calcPrevBtn) return;
+            if (!_calcPrev || _calcPrev.field !== calcExpr.value || _calcSentence()) { _hidePrevLine(); return; }
+            clearTimeout(_prevTimer);
+            if (calcPrevBtn.hidden && _resultAnimActive()) { _prevTimer = setTimeout(_placePrevLine, 80); return; } // [EN] wchodzi raz, na gotowy układ
+            var disp = calcExpr.closest('.calc-display'), d = disp.getBoundingClientRect(), w = calcExpr.parentElement.getBoundingClientRect();
+            var draw = document.getElementById('calcResultDraw'), q = (draw && !draw.hidden ? draw : calcResult).getBoundingClientRect();
+            var tb = _calcTextBottom(disp, w), drawn = tb.drawn;
+            var text = !drawn && tb.lines === 1 && tb.tw + tb.padX <= w.width ? w.top + tb.padT + tb.lh : tb.bottom; // [EN] pole bywa wyższe niż jedna linia tekstu
+            var caret = drawn ? calcFormula.querySelector('.calc-caret:not([hidden])') : null;
+            if (caret) text = Math.max(text, caret.getBoundingClientRect().bottom);
+            var words = _calcPrev.expr.replace(/\s+/g, ' ').trim();
+            calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
+            calcPrevBtn.lastElementChild.hidden = words.indexOf('=') >= 0; // [EN] „rozwiąż 2x+3=7” ma już swoje „=”
+            calcPrevBtn.setAttribute('aria-label', 'Przywróć działanie: ' + words);
+            calcPrevBtn.classList.toggle('is-words', /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, '')));
+            var wasHidden = calcPrevBtn.hidden;
+            calcPrevBtn.hidden = false;
+            calcPrevBtn.style.setProperty('--prev-w', 'none');
+            var need = calcPrevBtn.offsetWidth, left = w.left - (drawn ? 2 : 8); // [EN] odstęp w środku 8 px: napis równo z zapisem w polu
+            var walls = [];
+            [calcResult, draw, calcApprox, calcCopyBtn, calcExplainTip, document.getElementById('calcStepsNote'), calcLiveHint, calcExplain, calcEmptySuggest].forEach(function(el) {
+                if (!el || el.hidden || el.classList.contains('is-noroom')) return;
+                var b = el.getBoundingClientRect();
+                if (b.width > 1 && b.height > 1) walls.push(b);
+            });
+            var fits = function(top, width) {
+                if (top < text + _PREV_GAP || top + _PREV_H > d.bottom - 1 || width < Math.min(need, 120)) return false;
+                var right = left + Math.min(need, width);
+                return !walls.some(function(b) { return b.left < right && b.right > left && b.top < top + _PREV_H && b.bottom > top; });
+            };
+            var spot = [[q.top - _PREV_H, w.right - left], [(q.top + q.bottom - _PREV_H) / 2, walls.reduce(function(m, b) { return b.left > left && b.bottom > q.top ? Math.min(m, b.left) : m; }, w.right) - left - 12]]
+                .filter(function(s) { return fits(s[0], s[1]); })[0];
+            if (!spot) { _hidePrevLine(); return; }
+            if (wasHidden && !(again === true && _prevSpot === spot.join())) { // [EN] układ jeszcze się dosuwa (rząd rozpisania, skala wzoru) — pokaż, gdy po chwili miejsce jest to samo
+                _hidePrevLine(); _prevSpot = spot.join();
+                _prevTimer = setTimeout(function() { _placePrevLine(true); }, 120);
+                return;
+            }
+            calcPrevBtn.style.setProperty('--prev-top', Math.round(spot[0] - d.top - disp.clientTop) + 'px');
+            calcPrevBtn.style.setProperty('--prev-left', Math.round(left - d.left - disp.clientLeft) + 'px');
+            calcPrevBtn.style.setProperty('--prev-w', Math.floor(spot[1]) + 'px');
+            if (wasHidden) { calcPrevBtn.style.animation = 'none'; void calcPrevBtn.offsetWidth; calcPrevBtn.style.animation = ''; }
+        }
+        if (calcPrevBtn) {
+            calcPrevBtn.addEventListener('mousedown', function(e) { e.preventDefault(); }); // [EN] fokus zostaje tam, gdzie był (na telefonie nie otwiera klawiatury)
+            calcPrevBtn.addEventListener('click', function(e) {
+                var p = _calcPrev;
+                if (!p) return;
+                if (e.detail === 0) calcExpr.focus(); // [EN] Enter na linijce: przycisk zaraz zniknie, fokus wraca do pola
+                _calcCommitValue(p.expr, p.expr.length, p.expr.length, { carry: p.carry }); // [EN] zwykła zmiana pola: Cofnij oddaje wynik
+                STATE.calc.justEvaluated = false;
+                _kbSetSel(p.expr.length, p.expr.length);
+                liveEval();
+            });
+        }
+
+        // [EN] dół tego, co widać w polu (rysunek albo tekst) — pod nim jest wolne miejsce na chipy i na linijkę po „=”
+        function _calcTextBottom(disp, w) {
             var cs = getComputedStyle(calcExpr);
             var fs = parseFloat(cs.fontSize) || 16;
             var lh = parseFloat(cs.lineHeight) || fs * 1.3;
@@ -4231,6 +4296,15 @@
                 // [EN] mianownik ułamka wystaje poza pudełko rysunku — dół liczony po wszystkich częściach
                 textBottom = Math.min(w.bottom, _calcInkRect(calcFormula.firstElementChild).bottom); // [EN] bez podpórek MathLive
             }
+            return { bottom: textBottom, lines: lines, tw: tw, padX: padX, padT: padT, lh: lh, drawn: drawn };
+        }
+        function _placeHintChips() {
+            if (!calcLiveHint || calcLiveHint.hidden || !calcLiveHint.classList.contains('is-inline') || !calcExpr || !calcResult) return;
+            var disp = calcLiveHint.closest('.calc-display'), wrap = calcExpr.parentElement, row = calcResult.closest('.calc-result-row');
+            if (!disp || !wrap || !row) return;
+            calcLiveHint.classList.remove('is-noroom', 'is-beside');
+            var d = disp.getBoundingClientRect(), w = wrap.getBoundingClientRect(), r = row.getBoundingClientRect();
+            var tb = _calcTextBottom(disp, w), textBottom = tb.bottom, lines = tb.lines, tw = tb.tw, padX = tb.padX, padT = tb.padT, lh = tb.lh, drawn = tb.drawn;
             var set = function(top, left, width) { // top/left od krawędzi wewnętrznej panelu (bez ramki)
                 calcLiveHint.style.setProperty('--lh-top', Math.round(top - disp.clientTop) + 'px');
                 calcLiveHint.style.setProperty('--lh-left', Math.round(left - disp.clientLeft) + 'px');
@@ -5338,6 +5412,7 @@
 
         function liveEval() {
             _calcRejectTooLong();
+            if (_calcPrev && _calcPrev.field !== calcExpr.value) { _calcPrev = null; _hidePrevLine(); } // [EN] nowe działanie
             var empty = !calcExpr.value;
             _calcWasEmpty = empty;
             var dispEl = calcExpr && calcExpr.closest('.calc-display');
@@ -6374,7 +6449,7 @@
             var wrap = calcFormula.parentElement, kids = disp.children;
             for (var i = 0; i < kids.length; i++) {
                 var c = kids[i];
-                if (c === wrap || c.classList.contains('is-inline')) continue; // [EN] chipy przy końcu wzoru jadą razem z nim
+                if (c === wrap || c === calcPrevBtn || c.classList.contains('is-inline')) continue; // [EN] chipy przy końcu wzoru jadą razem z nim
                 var parts = c.children.length ? c.children : [c];
                 for (var j = 0; j < parts.length; j++) {
                     var o = parts[j].getBoundingClientRect();
@@ -7036,6 +7111,7 @@
                     var back = _stepsResultToField(res);
                     _equalsStepsKept = { field: back, explain: res.explain };
                     _calcCommitValue(back, back.length, back.length, { carry: _CARRY.make(back, res.value) });
+                    _keepPrevLine(expr, exprCarry);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = back;
                     STATE.calc._evalUnit = null;
@@ -7049,6 +7125,7 @@
                     STATE.calc.ans = res.bigStr;
                     var bigField = _calcFieldAfterEquals(expr, res, _calcEqualsExprText(res));
                     _calcCommitValue(bigField, bigField.length, bigField.length);
+                    _keepPrevLine(expr, exprCarry);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
@@ -7064,6 +7141,7 @@
                     var txtAns = _calcEqualsExprText(res);
                     if (txtAns) {
                         _calcCommitValue(txtAns, txtAns.length, txtAns.length, { carry: _CARRY.make(txtAns, res.value) });
+                        _keepPrevLine(expr, exprCarry);
                     }
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
@@ -7078,6 +7156,7 @@
                     STATE.calc.ans = res.value;
                     if (ansText) {
                         _calcCommitValue(ansText, ansText.length, ansText.length, { carry: _isRoundedBig(res) ? undefined : _CARRY.make(ansText, res.value) });
+                        _keepPrevLine(expr, exprCarry);
                     }
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;

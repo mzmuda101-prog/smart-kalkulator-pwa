@@ -197,6 +197,8 @@
                         <div class="autocomplete-dropdown calc-ac-dropdown" id="calcExprAC" role="listbox" aria-label="Podpowiedzi wyrażenia"></div>
                     </div>
                     <div class="calc-live-hint" id="calcLiveHint" hidden aria-live="polite"></div>
+                    <!-- Po „=”: działanie, z którego wziął się wynik w polu; stuknięcie je przywraca (_placePrevLine w app.js). -->
+                    <button class="calc-prev" id="calcPrev" type="button" data-hint="Wróć do tego działania" hidden><span></span><b>=</b></button>
                     <div class="calc-result-row">
                         <span class="calc-approx" id="calcApprox" hidden aria-label="Szczegóły wyniku"
                             data-hint data-hint-from="data-eq" data-hint-anchor="element"
