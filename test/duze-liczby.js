@@ -60,6 +60,9 @@ for (const [src, v] of [['2^1000', 2n ** 1000n], ['1000!', fact(1000n)], ['7^300
   check(`ans+1 po ${src}`, timed(`ans+1 po ${src}`, () => shown('ans+1')), String(v + 1n));
   check(`ans mod 293 po ${src}`, shown('ans mod 293'), String(v % 293n));
 }
+const total = (t) => api.summarizeNotepad(api.evalNotepadLines(t)).text;
+check('pasek Łącznie: 1000! krótko', total('masa: 1000!\n@masa'), '≈ 8,047745 · 10²⁵⁶⁷');
+check('pasek Łącznie: 18 cyfr w całości', flat(total('123456789012345678\n10')), '123456789012345688');
 // obok wielkiej liczby jest coś poza + − × ÷: uczciwy brak liczby, też od razu
 const odd = timed('9^8192 z pierwiastkiem, procentem i walutą', () => api.evalNotepadLines('masa: 9^8192\nsqrt(@masa)\n@masa - 10%\n@masa zł\n5+5'));
 odd.slice(1, 4).forEach((l, i) => check(`9^8192, linia ${i + 2}`, l.text, 'Liczba za duża'));

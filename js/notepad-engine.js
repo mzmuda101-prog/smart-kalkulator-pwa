@@ -193,7 +193,11 @@
         }
 
         function _npFormatWithUnit(value, unit) {
-            if (typeof value === 'string') { if (!unit) return _npFmt(value); value = Number(value); }
+            if (typeof value === 'string' && !unit) { // [EN] sumy w paskach: 2568 cyfr zasłaniało całą notatkę; ponad 30 cyfr krótko, jak w historii (pełna liczba jest w „razem”)
+                var sci = _numMod().bigToSci(_npFmt(value), 31);
+                return sci ? '≈ ' + sci.text : _npFmt(value);
+            }
+            value = Number(value);
             var numStr = (Math.abs(value) > Number.MAX_SAFE_INTEGER ? '≈ ' : '') + _npFormatMoneyOrNum(value, unit); // [EN] float: końcowe zera nie są prawdziwe
             if (!unit) return numStr;
             return numStr + '\u202f' + inflectDisplayUnit(value, unit);
