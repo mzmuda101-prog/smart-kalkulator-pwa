@@ -19,7 +19,7 @@
     function _bits(x) { return (x < 0n ? -x : x).toString(16).length * 4; }
     /** @typedef {{ n: bigint, d: bigint }} Rat */
     /**
-     * Dokładne + − × ÷ ^ ! ( ) na liczbach całkowitych i dziesiętnych (ułamki BigInt).
+     * Dokładne + − × ÷ mod ^ ! ( ) na liczbach całkowitych i dziesiętnych (ułamki BigInt).
      * long: liczba w zapisie ma ponad 15 cyfr znaczących; peak: po drodze był wynik ≥ 10^15 (float gubiłby cyfry).
      * null: zapis poza zakresem tej ścieżki; error: 'div0' albo 'too-big'.
      * @param {string} raw @returns {{ n: bigint, d: bigint, long: boolean, peak: boolean, error?: undefined } | { error: string } | null}
@@ -27,8 +27,8 @@
     function tryExactCalc(raw) {
         var s = String(raw == null ? '' : raw).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
         if (/\d\s+(?!\d{3}(?!\d))\d/.test(s)) return null; // „2 345678” to dwie liczby, a nie odstęp między tysiącami
-        s = s.replace(/\s+/g, '').replace(/,/g, '.');
-        if (!/^[0-9+\-*/^()!.]+$/.test(s) || !/[0-9]/.test(s)) return null;
+        s = s.replace(/\s+/g, '').replace(/,/g, '.').replace(/mod/gi, '#');
+        if (!/^[0-9+\-*/#^()!.]+$/.test(s) || !/[0-9]/.test(s)) return null;
         var i = 0, long = false, peak = false;
         function peek() { return s.charAt(i); }
         /** @param {bigint} n @param {bigint} d @returns {Rat} */
@@ -50,8 +50,14 @@
         /** @returns {Rat} */
         function parseTerm() {
             var v = parsePow();
-            while (peek() === '*' || peek() === '/') {
+            while (peek() === '*' || peek() === '/' || peek() === '#') {
                 var op = s.charAt(i++), r = parsePow();
+                if (op === '#') { // reszta matematyczna, jak w parseTerm niżej; mod 0 zostaje „nieokreślone”
+                    var m = r.n * v.d;
+                    if (m === 0n) throw new Error('na');
+                    v = mk(((v.n * r.d) % m + m) % m, v.d * r.d);
+                    continue;
+                }
                 if (op === '*') v = mk(v.n * r.n, v.d * r.d);
                 else { if (r.n === 0n) throw new Error('div0'); v = mk(v.n * r.d, v.d * r.n); }
             }
@@ -553,7 +559,11 @@
             while (peek() && peek().type === 'operator' && (peek().value === '*' || peek().value === '/' || peek().value === '#')) {
                 var op = consume().value;
                 var rhs = parseFactor();
-                // # = mod: reszta matematyczna (−7 mod 3 = 2), jak na lekcji
+                // # = mod: reszta matematyczna (−7 mod 3 = 2), jak na lekcji. Ponad 2^53 float nie zna ostatnich cyfr, więc reszta byłaby przypadkowa.
+                if (op === '#' && !(Math.abs(value) <= Number.MAX_SAFE_INTEGER && Math.abs(rhs) <= Number.MAX_SAFE_INTEGER)) {
+                    if (degrees) throw new Error('mod: za duża liczba'); // kalkulator: brak wyniku
+                    return NaN; // wykres: przerwa
+                }
                 value = op === '*' ? value * rhs : op === '/' ? value / rhs : ((value % rhs) + rhs) % rhs;
             }
             return value;

@@ -2521,10 +2521,11 @@
     function _joinThousandGroups(s) {
         // [EN] NBSP/U+202F między cyframi wstawia tylko nasz formatter (wynik po „=” w polu) — to zawsze separator,
         //      także po edycji zaburzającej trójki („1 111 111 11” po ⌫, audyt #78). Nie przed „/” (część całkowita 3 1/12).
-        s = String(s).replace(/(\d)[  ](?=\d+(?:[.,]\d+)?(?![\d\/]))/g, '$1');
-        return String(s).replace(_THOUSANDS_RE, function(_, pre, head, groups) {
+        //      Pełne trójki najpierw — inaczej z „2 210 709/52” sklejało się tylko „2210” i nie było wyniku.
+        s = String(s).replace(_THOUSANDS_RE, function(_, pre, head, groups) {
             return pre + head + groups.replace(/[   ]/g, '');
         });
+        return s.replace(/(\d)[  ](?=\d+(?:[.,]\d+)?(?![\d\/]))/g, '$1');
     }
     // W notatkach i w szybkich obliczeniach ludzie często wpisują „2x 45 eur”
     // zamiast „2 × 45 eur”. Między dwiema liczbami `x` nie może być nazwą
@@ -2670,6 +2671,8 @@
             var vatMarks = nat.vatMarks;
             var tipMarks = nat.tipMarks;
             expr = resolveCalcAnswer(expr, opts.lastAnswer);
+            var longRes = evaluateLong(expr); // „ans” potrafi wstawić tysiące cyfr
+            if (longRes) return curRes.hasCurrency ? _tooBig() : longRes;
             expr = resolveTrigDegrees(expr);
             var _NUM = _numeric();
             // Dokładne liczenie na ułamkach BigInt: długie i wielkie liczby bez gubienia cyfr. Kwoty idą floatem (kurs, grosze).
@@ -2678,12 +2681,7 @@
             if (exactErr) exact = null;
             if (exact) {
                 var ex6 = _NUM.exactToDecimal(exact, 6), exP = ex6.str.replace('-', '').split('.');
-                if (exP[0].length > 15 || (exact.long && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) {
-                    return {
-                        big: true, bigStr: ex6.str, text: _NUM.groupBigIntStr(ex6.str), kind: 'number', exact: ex6.exact,
-                        exactText: ex6.exact ? null : _NUM.groupBigIntStr(_NUM.exactToDecimal(exact, 15).str),
-                    };
-                }
+                if (exP[0].length > 15 || (exact.long && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) return _bigResult(exact, ex6);
             }
             var exprBeforeUnits = expr;
             // Mb/Gb/Tb (bity) — tabela jednostek zna tylko bajty i bez tego „100 Mb na MB” dawało
@@ -2722,8 +2720,7 @@
             if (/(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/.test(expr) || new RegExp('(^|[^a-ząćęłńóśźż])x(?=' + _FNS.alt + '|sign|sgn|sqrt|cbrt|abs)', 'i').test(expr)) return _dbgFail(opts, 'free_var', expr);
             var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr, { degrees: true }) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
-            var value = fn(0);
-            if (exact && exact.peak) value = Number(_NUM.exactToDecimal(exact, 30).str); // [EN] 10^20 + 1 − 10^20 = 1, float dawał 0
+            var value = exact && exact.peak ? Number(_NUM.exactToDecimal(exact, 30).str) : fn(0); // [EN] 10^20 + 1 − 10^20 = 1, float dawał 0
             if (!curRes.hasCurrency && unitResult.workFactor) value = value * unitResult.workFactor;
             // [EN] jawna konwersja „… w <waluta>” zawsze daje walutę docelową (także w Notatniku z keepWorkCurrency)
             if (curRes.hasCurrency && curRes.curMul && isFinite(value) && (curRes.convert || !opts.keepWorkCurrency) && !curCancels) value = value * curRes.curMul;
@@ -2925,7 +2922,30 @@
         if (longLit || v > Number.MAX_SAFE_INTEGER || cut) r.exact = false;
         return r;
     }
+    function _tooBig() { return { value: null, unit: null, error: 'overflow', text: 'Liczba za duża', kind: 'number' }; }
+    function _bigResult(exact, ex6) {
+        var N = _numeric();
+        return {
+            big: true, bigStr: ex6.str, text: N.groupBigIntStr(ex6.str), kind: 'number', exact: ex6.exact,
+            exactText: ex6.exact ? null : N.groupBigIntStr(N.exactToDecimal(exact, 15).str),
+        };
+    }
+    /* [EN] Zmienna notatnika i „ans” potrafią wstawić do działania tysiące cyfr, a wzorce walut, jednostek i procentów mają na nich
+       koszt kwadratowy (9^8192: 23 s). Długie czyste działanie liczy się więc dokładnie PRZED nimi. Gdy obok jest coś jeszcze
+       (sqrt, %, zł), a liczba ma ponad 308 cyfr, i tak nie mieści się we floacie — uczciwe „Liczba za duża”. null = zwykła droga. */
+    function evaluateLong(raw) {
+        var s = String(raw == null ? '' : raw);
+        if (s.length < 200) return null;
+        var N = _numeric(), q = N.tryExactCalc ? N.tryExactCalc(s) : null;
+        if (!q) return /\d{309}/.test(s) ? _tooBig() : null;
+        if (q.error) return q.error === 'div0' ? { value: null, unit: null, error: 'div0', text: 'Nie dzielimy przez 0', kind: 'number' } : _tooBig();
+        var ex6 = N.exactToDecimal(q, 6);
+        if (ex6.str.replace(/[-.]/g, '').length > 15) return _bigResult(q, ex6);
+        return { value: Number(N.exactToDecimal(q, 30).str), unit: null, text: null, kind: 'number', exact: ex6.exact, _exactKnown: true };
+    }
     function evaluate(raw, options) {
+        var longRes = evaluateLong(raw);
+        if (longRes) return longRes;
         return _roundedBig(raw, _evaluateAny(raw, options));
     }
     function _evaluateAny(raw, options) {
@@ -2940,6 +2960,7 @@
         buildUnitRegistry: buildUnitRegistry,
         resolveCurrencyExpression: resolveCurrencyExpression,
         dropEmptyListSlots: _dropEmptyListSlots,
+        evaluateLong: evaluateLong,
         currencyTokenMap: _currencyTokenMap,
         currencyTokenRe: _currencyTokenRe,
         currencyDisplay: _currencyDisplay,

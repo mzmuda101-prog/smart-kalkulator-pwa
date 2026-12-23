@@ -1766,6 +1766,7 @@
         function setCalcExpression(expr, opts) {
             if (!calcExpr) return null;
             var val = expr == null ? '' : String(expr);
+            if (val.length > CALC_MAX_EXPR_CHARS) { _calcLimitNotice('chars'); return calcExpr; } // pole i historia ⌘Z zostają bez zmian
             var o = opts || {};
             var ns = o.selStart != null ? o.selStart : val.length;
             var ne = o.selEnd != null ? o.selEnd : ns;
@@ -3788,6 +3789,11 @@
         var _CALC_PLAIN_NUM_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
         function evalCalcExpression(raw, opts) {
             opts = opts || {};
+            var longRes = _PARSER.evaluateLong(raw); // [EN] setki cyfr ze zmiennej notatnika — przed wzorcami kroków i parsera
+            if (longRes) {
+                if (!opts.preview) _syncCalcStateFromResult(longRes);
+                return makeVal(longRes);
+            }
             // [EN] puste □ w funkcjach z listą (mediana(2; 4; □)) to „nie wpisałem więcej” — wspólne wejście kroków i parsera (audyt #66)
             var original = _PARSER.dropEmptyListSlots(String(raw || '').trim());
             var isPlainNum = original && _CALC_PLAIN_NUM_RE.test(original);
