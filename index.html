@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.09.73"></script>
+    <script src="js/theme-init.js?v=v1.09.74"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.09.73" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.09.73" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.09.74" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.09.74" data-phase="head"></script>
 </head>
 
 <body>
@@ -1538,6 +1538,17 @@
                      więc mieszka tu, a nie w nagłówku. -->
                 <button class="settings-version-btn" id="cacheRefreshBtn" type="button"
                     title="Czyści pamięć podręczną aplikacji i przeładowuje stronę">Wyczyść cache i przeładuj</button>
+                <!-- [PL] AGPL par. 5d i 13: prawa autorskie, brak gwarancji, licencja i kod źródłowy w zasięgu ręki; tu też wymagane podpisy danych z sieci. -->
+                <div class="settings-legal" id="settingsLegal">
+                    <p>© 2026 mzmuda101-prog. Wolne oprogramowanie na licencji GNU AGPL v3: możesz je kopiować, zmieniać i rozdawać na jej warunkach. Bez żadnej gwarancji.</p>
+                    <div class="settings-backup-row">
+                        <a class="settings-version-btn" href="https://github.com/mzmuda101-prog/smart-kalkulator-pwa" target="_blank" rel="noopener">Kod źródłowy</a>
+                        <a class="settings-version-btn" href="https://github.com/mzmuda101-prog/smart-kalkulator-pwa/blob/main/LICENSE" target="_blank" rel="noopener">Licencja</a>
+                        <a class="settings-version-btn" href="https://github.com/mzmuda101-prog/smart-kalkulator-pwa/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Cudze części</a>
+                        <a class="settings-version-btn" href="https://open-meteo.com/" target="_blank" rel="noopener">Pogoda i miejsca: Open-Meteo (CC BY 4.0)</a>
+                        <a class="settings-version-btn" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Trasy: © OpenStreetMap (ODbL)</a>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -1558,73 +1569,73 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.09.73" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.09.73"></script>
-    <script defer src="js/cursor-hint.js?v=v1.09.73"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.09.73"></script>
-    <script defer src="js/nf-engine.js?v=v1.09.73"></script>
-    <script defer src="js/nf-bridge.js?v=v1.09.73"></script>
-    <script defer src="js/text-flow.js?v=v1.09.73"></script>
-    <script defer src="js/formula-flow.js?v=v1.09.73"></script>
-    <script defer src="js/result-flow.js?v=v1.09.73"></script>
-    <script defer src="js/money-decimal.js?v=v1.09.73"></script>
-    <script defer src="js/math-fns.js?v=v1.09.73"></script>
-    <script defer src="js/numeric-eval.js?v=v1.09.73"></script>
-    <script defer src="js/graph-engine.js?v=v1.09.73"></script>
-    <script defer src="js/data-tables.js?v=v1.09.73"></script>
-    <script defer src="js/format-pl.js?v=v1.09.73"></script>
-    <script defer src="js/pl-fold.js?v=v1.09.73"></script>
-    <script defer src="js/chem-elements.js?v=v1.09.73"></script>
-    <script defer src="js/chem-parse.js?v=v1.09.73"></script>
-    <script defer src="js/chem-balance.js?v=v1.09.73"></script>
-    <script defer src="js/chem-ox.js?v=v1.09.73"></script>
-    <script defer src="js/chem-redox.js?v=v1.09.73"></script>
-    <script defer src="js/smart-parser.js?v=v1.09.73"></script>
-    <script defer src="js/color-calc.js?v=v1.09.73"></script>
-    <script defer src="js/online-live.js?v=v1.09.73"></script>
-    <script defer src="js/smart-quantity.js?v=v1.09.73"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.09.73"></script>
-    <script defer src="js/synonyms.js?v=v1.09.73"></script>
-    <script defer src="js/math-ast.js?v=v1.09.73"></script>
-    <script defer src="js/math-steps.js?v=v1.09.73"></script>
-    <script defer src="js/math-calculus.js?v=v1.09.73"></script>
-    <script defer src="js/math-limits.js?v=v1.09.73"></script>
-    <script defer src="js/formula-model.js?v=v1.09.73"></script>
-    <script defer src="js/formula-tree.js?v=v1.09.73"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.09.73"></script>
-    <script defer src="js/step-formulas.js?v=v1.09.73"></script>
-    <script defer src="js/step-focus.js?v=v1.09.73"></script>
-    <script defer src="js/handbook.js?v=v1.09.73"></script>
-    <script defer src="js/step-why.js?v=v1.09.73"></script>
-    <script defer src="js/concepts.js?v=v1.09.73"></script>
-    <script defer src="js/solution-model.js?v=v1.09.73"></script>
-    <script defer src="js/math-complex.js?v=v1.09.73"></script>
-    <script defer src="js/math-matrix.js?v=v1.09.73"></script>
-    <script defer src="js/math-series.js?v=v1.09.73"></script>
-    <script defer src="js/math-ode.js?v=v1.09.73"></script>
-    <script defer src="js/solution-legacy.js?v=v1.09.73"></script>
-    <script defer src="js/solution-enrich.js?v=v1.09.73"></script>
-    <script defer src="js/solve-tree.js?v=v1.09.73"></script>
-    <script defer src="js/solve-methods.js?v=v1.09.73"></script>
-    <script defer src="js/solve-factor.js?v=v1.09.73"></script>
-    <script defer src="js/methods-limits.js?v=v1.09.73"></script>
-    <script defer src="js/chem-steps.js?v=v1.09.73"></script>
-    <script defer src="js/steps-view.js?v=v1.09.73"></script>
-    <script defer src="js/scroll-fade.js?v=v1.09.73"></script>
-    <script defer src="js/formula-keys.js?v=v1.09.73"></script>
-    <script defer src="js/latex-to-expr.js?v=v1.09.73"></script>
-    <script defer src="js/hint-rules.js?v=v1.09.73"></script>
-    <script defer src="js/model-store.js?v=v1.09.73"></script>
-    <script defer src="js/formula-ocr.js?v=v1.09.73"></script>
-    <script defer src="js/notepad-format.js?v=v1.09.73"></script>
-    <script defer src="js/notepad-engine.js?v=v1.09.73"></script>
-    <script defer src="command-definitions.js?v=v1.09.73"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.09.73"></script>
-    <script defer src="js/warsztat.js?v=v1.09.73"></script>
-    <script defer src="js/graph-ui.js?v=v1.09.73"></script>
-    <script defer src="js/notepad-ui.js?v=v1.09.73"></script>
-    <script defer src="js/calc-display-fit.js?v=v1.09.73"></script>
-    <script defer src="app.js?v=v1.09.73"></script>
+    <script src="js/cache-bust.js?v=v1.09.74" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.09.74"></script>
+    <script defer src="js/cursor-hint.js?v=v1.09.74"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.09.74"></script>
+    <script defer src="js/nf-engine.js?v=v1.09.74"></script>
+    <script defer src="js/nf-bridge.js?v=v1.09.74"></script>
+    <script defer src="js/text-flow.js?v=v1.09.74"></script>
+    <script defer src="js/formula-flow.js?v=v1.09.74"></script>
+    <script defer src="js/result-flow.js?v=v1.09.74"></script>
+    <script defer src="js/money-decimal.js?v=v1.09.74"></script>
+    <script defer src="js/math-fns.js?v=v1.09.74"></script>
+    <script defer src="js/numeric-eval.js?v=v1.09.74"></script>
+    <script defer src="js/graph-engine.js?v=v1.09.74"></script>
+    <script defer src="js/data-tables.js?v=v1.09.74"></script>
+    <script defer src="js/format-pl.js?v=v1.09.74"></script>
+    <script defer src="js/pl-fold.js?v=v1.09.74"></script>
+    <script defer src="js/chem-elements.js?v=v1.09.74"></script>
+    <script defer src="js/chem-parse.js?v=v1.09.74"></script>
+    <script defer src="js/chem-balance.js?v=v1.09.74"></script>
+    <script defer src="js/chem-ox.js?v=v1.09.74"></script>
+    <script defer src="js/chem-redox.js?v=v1.09.74"></script>
+    <script defer src="js/smart-parser.js?v=v1.09.74"></script>
+    <script defer src="js/color-calc.js?v=v1.09.74"></script>
+    <script defer src="js/online-live.js?v=v1.09.74"></script>
+    <script defer src="js/smart-quantity.js?v=v1.09.74"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.09.74"></script>
+    <script defer src="js/synonyms.js?v=v1.09.74"></script>
+    <script defer src="js/math-ast.js?v=v1.09.74"></script>
+    <script defer src="js/math-steps.js?v=v1.09.74"></script>
+    <script defer src="js/math-calculus.js?v=v1.09.74"></script>
+    <script defer src="js/math-limits.js?v=v1.09.74"></script>
+    <script defer src="js/formula-model.js?v=v1.09.74"></script>
+    <script defer src="js/formula-tree.js?v=v1.09.74"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.09.74"></script>
+    <script defer src="js/step-formulas.js?v=v1.09.74"></script>
+    <script defer src="js/step-focus.js?v=v1.09.74"></script>
+    <script defer src="js/handbook.js?v=v1.09.74"></script>
+    <script defer src="js/step-why.js?v=v1.09.74"></script>
+    <script defer src="js/concepts.js?v=v1.09.74"></script>
+    <script defer src="js/solution-model.js?v=v1.09.74"></script>
+    <script defer src="js/math-complex.js?v=v1.09.74"></script>
+    <script defer src="js/math-matrix.js?v=v1.09.74"></script>
+    <script defer src="js/math-series.js?v=v1.09.74"></script>
+    <script defer src="js/math-ode.js?v=v1.09.74"></script>
+    <script defer src="js/solution-legacy.js?v=v1.09.74"></script>
+    <script defer src="js/solution-enrich.js?v=v1.09.74"></script>
+    <script defer src="js/solve-tree.js?v=v1.09.74"></script>
+    <script defer src="js/solve-methods.js?v=v1.09.74"></script>
+    <script defer src="js/solve-factor.js?v=v1.09.74"></script>
+    <script defer src="js/methods-limits.js?v=v1.09.74"></script>
+    <script defer src="js/chem-steps.js?v=v1.09.74"></script>
+    <script defer src="js/steps-view.js?v=v1.09.74"></script>
+    <script defer src="js/scroll-fade.js?v=v1.09.74"></script>
+    <script defer src="js/formula-keys.js?v=v1.09.74"></script>
+    <script defer src="js/latex-to-expr.js?v=v1.09.74"></script>
+    <script defer src="js/hint-rules.js?v=v1.09.74"></script>
+    <script defer src="js/model-store.js?v=v1.09.74"></script>
+    <script defer src="js/formula-ocr.js?v=v1.09.74"></script>
+    <script defer src="js/notepad-format.js?v=v1.09.74"></script>
+    <script defer src="js/notepad-engine.js?v=v1.09.74"></script>
+    <script defer src="command-definitions.js?v=v1.09.74"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.09.74"></script>
+    <script defer src="js/warsztat.js?v=v1.09.74"></script>
+    <script defer src="js/graph-ui.js?v=v1.09.74"></script>
+    <script defer src="js/notepad-ui.js?v=v1.09.74"></script>
+    <script defer src="js/calc-display-fit.js?v=v1.09.74"></script>
+    <script defer src="app.js?v=v1.09.74"></script>
 </body>
 
 </html>

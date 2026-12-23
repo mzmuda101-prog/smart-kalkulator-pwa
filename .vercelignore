@@ -13,3 +13,5 @@ mockups/
 .superpowers/
 output/
 *.md
+# spis cudzych części i ich licencji musi iść razem z aplikacją
+!THIRD-PARTY-NOTICES.md
