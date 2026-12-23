@@ -652,5 +652,55 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('detectFormulaAt respektuje monkey-patch findFormulaAt', patchedHit && patchedRes && patchedRes.w === 3, patchedRes);
 }
 
+// ── inkOnWhite: obraz dla modelu bez kratki i linii zeszytu, tusz (też cienki) zostaje (zadanie „usuwanie kratki”, 2026-12-21) ──
+{
+    const { inkOnWhite } = F;
+    ok('inkOnWhite istnieje', typeof inkOnWhite === 'function');
+    /** Zdjęcie zeszytu 360×110: papier 185, kreski 2 px (jasność 150 i 165) co 24 px przechylone o ok. 3°, opcjonalnie cień z lewej.
+     * Tusz (30): „cyfry”, minus leżący na linii kratki, „=”, kropka mnożenia, przecinek, wykładnik; ołówek (100). */
+    function notebook({ grid = true, lines = false, dots = false, shadow = false } = {}) {
+        const w = 360, h = 110, im = blank(w, h, 185);
+        for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255;
+        const set = (x, y, v) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; for (let c = 0; c < 3; c++) im.data[i + c] = Math.min(im.data[i + c], v); };
+        const rowOf = (x) => Math.round(x / 20); // przechył ok. 3°
+        for (let x = 0; x < w; x++) for (let y0 = 6; y0 < h + 20; y0 += 24) {
+            if (grid || lines) { set(x, y0 - rowOf(x), 150); set(x, y0 + 1 - rowOf(x), 165); }
+        }
+        if (grid) for (let x0 = 10; x0 < w; x0 += 24) for (let y = 0; y < h; y++) { set(x0 + Math.round(y / 20), y, 150); set(x0 + 1 + Math.round(y / 20), y, 168); }
+        if (dots) for (let y0 = 6; y0 < h; y0 += 24) for (let x0 = 10; x0 < w; x0 += 24) { set(x0, y0, 150); set(x0 + 1, y0, 160); set(x0, y0 + 1, 160); }
+        const ink = (x0, y0, bw, bh, v = 30) => { for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) set(x, y, v); };
+        ink(20, 35, 6, 40); ink(40, 35, 22, 6); ink(40, 69, 22, 6); ink(56, 35, 6, 40); // „1” i „0”
+        const ly = 54 - rowOf(90); for (let x = 80; x < 104; x++) { set(x, 54 - rowOf(x), 30); set(x, 55 - rowOf(x), 30); } // minus na linii kratki
+        ink(120, 47, 24, 3); ink(120, 58, 24, 3); // „=”
+        ink(160, 52, 3, 3); // kropka mnożenia
+        ink(176, 35, 6, 40); ink(188, 74, 3, 6); ink(196, 35, 6, 40); // cyfry z przecinkiem
+        ink(214, 18, 8, 14); // wykładnik
+        ink(240, 35, 5, 40, 100); ink(255, 52, 20, 4, 100); // ołówek: kreska i minus
+        if (shadow) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, k = 0.6 + 0.4 * Math.min(1, x / 200); for (let c = 0; c < 3; c++) im.data[i + c] = Math.round(im.data[i + c] * k); }
+        return { im, ly };
+    }
+    const lum = (img, x, y) => { const i = (y * img.width + x) * 4; return Math.round(0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2]); };
+    const prep = (img) => cleanPaper(inkOnWhite(whitenBackground(img)));
+    for (const opt of [{ grid: true }, { grid: true, shadow: true }, { grid: false, lines: true }]) {
+        const name = opt.lines ? 'linie zeszytu' : opt.shadow ? 'kratka w cieniu' : 'kratka';
+        const { im, ly } = notebook(opt);
+        const r = prep(im);
+        // piksele kratki daleko od tuszu (poziome i pionowe kreski, środek pustych kratek)
+        const paper = [[300, 30 - Math.round(300 / 20)], [340, 54 - 17], [150, 78 - 7], [10, 6], [300 - 15, 90]].filter(([x, y]) => y >= 0);
+        ok(`inkOnWhite (${name}): kreski papieru białe`, paper.every(([x, y]) => lum(r, x, y) >= 250), paper.map(([x, y]) => lum(r, x, y)));
+        const ink = { jedynka: [22, 50], minus_na_linii: [92, ly], 'równa się': [130, 48], 'równa się 2': [130, 59], kropka: [161, 53], przecinek: [189, 76], wykładnik: [217, 24] };
+        ok(`inkOnWhite (${name}): cienki tusz zostaje (minus na linii, =, kropka, przecinek, wykładnik)`, Object.values(ink).every(([x, y]) => lum(r, x, y) <= 90), Object.fromEntries(Object.entries(ink).map(([k, [x, y]]) => [k, lum(r, x, y)])));
+        ok(`inkOnWhite (${name}): ołówek zostaje`, lum(r, 242, 50) <= 170 && lum(r, 265, 53) <= 170, [lum(r, 242, 50), lum(r, 265, 53)]);
+    }
+    // bez linii papieru obraz wraca bez zmian (ta sama referencja): kropki, gładka kartka z cieniem, druk z jasną kreską ułamka
+    for (const opt of [{ grid: false, dots: true }, { grid: false, shadow: true }]) {
+        const g = whitenBackground(notebook(opt).im);
+        ok(`inkOnWhite: ${opt.dots ? 'papier w kropki' : 'gładka kartka w cieniu'} bez zmian`, inkOnWhite(g) === g);
+    }
+    const pr = blank(220, 60); rect(pr, 20, 10, 14, 16, 0); rect(pr, 20, 34, 14, 16, 0); rect(pr, 10, 29, 180, 1, 170); rect(pr, 60, 20, 1, 22, 200); rect(pr, 90, 24, 40, 2, 120);
+    ok('inkOnWhite: druk z cienką jasną kreską ułamka bez zmian', inkOnWhite(pr) === pr);
+    ok('inkOnWhite: pusty i maleńki obraz bez zmian', inkOnWhite(blank(0, 0)).width === 0 && inkOnWhite(blank(5, 5)).width === 5);
+}
+
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
 process.exit(fail ? 1 : 0);

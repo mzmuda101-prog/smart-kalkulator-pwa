@@ -34,10 +34,45 @@ export function tokens(latex, keepOps = false) {
     return out;
 }
 
+const FONT = new Set(['\\mathrm', '\\mathbf', '\\mathit', '\\mathsf', '\\mathtt', '\\mathcal', '\\mathbb', '\\mathfrak', '\\mathscr', '\\boldsymbol', '\\pmb',
+    '\\bf', '\\rm', '\\it', '\\cal', '\\textbf', '\\textrm', '\\textit', '\\text', '\\mbox', '\\hbox', '\\operatorname', '\\operatorname*', '\\mathop']);
+const ALIAS = /** @type {Record<string, string>} */ ({ '\\ne': '\\neq', '\\dag': '\\dagger', '\\geqslant': '\\geq', '\\leqslant': '\\leq', '\\ldots': '\\dots', '\\infin': '\\infty' });
+const ARGS = /** @type {Record<string, number>} */ ({ '^': 1, '_': 1, '\\sqrt': 1, '\\frac': 2, '\\binom': 2, '\\overline': 1, '\\underline': 1, '\\hat': 1, '\\widehat': 1,
+    '\\tilde': 1, '\\widetilde': 1, '\\bar': 1, '\\vec': 1, '\\dot': 1, '\\ddot': 1, '\\overrightarrow': 1 });
+
+/**
+ * Tokeny jednego zapisu tej samej treści, tylko do miary (audyt testów 2026-12-21, propozycja 3): „\frac 1 2” = „\frac{1}{2}”,
+ * „\sqrt 2” = „\sqrt{2}”, „f'” = „f^{\prime}”, zbędne klamry i nazwy czcionek nie są błędem. Klamra argumentu zostaje zawsze.
+ * @param {string[]} t tokeny z tokens() @returns {string[]}
+ */
+export function sameTokens(t) {
+    /** @type {string[]} */ const s = [];
+    for (let i = 0; i < t.length; i++) {
+        if (t[i] === "'") { // f'' = f^{\prime\prime}
+            let k = 0; while (t[i + k] === "'") k++;
+            s.push('^', '{', ...Array(k).fill('\\prime'), '}'); i += k - 1;
+        } else if (!FONT.has(t[i])) s.push(ALIAS[t[i]] || t[i]);
+    }
+    let i = 0;
+    /** @returns {string[]} */ const seq = (/** @type {string} */ stop) => { const o = []; while (i < s.length && s[i] !== stop) o.push(...item(false)); i++; return o; };
+    /** @returns {string[]} */ const item = (/** @type {boolean} */ arg) => {
+        const x = s[i++];
+        if (x === '{') { const g = seq('}'); return arg || (g.length > 1 && (s[i] === '^' || s[i] === '_')) ? ['{', ...g, '}'] : g; }
+        if (x === '}') return [];
+        const o = [x];
+        if (x === '\\sqrt' && s[i] === '[') { i++; o.push('[', ...seq(']'), ']'); }
+        for (let k = 0; k < (ARGS[x] || 0) && i < s.length && s[i] !== '}'; k++) { const a = item(true); o.push(...(a[0] === '{' ? a : ['{', ...a, '}'])); }
+        return o;
+    };
+    /** @type {string[]} */ const out = [];
+    while (i < s.length) out.push(...item(false));
+    return out;
+}
+
 /** @typedef {{ dist: number, n: number, subs: string[][], del: string[], ins: string[] }} Edits */
-/** Odległość edycyjna na tokenach (etykieta → odczyt) z listą zamian, usunięć i wstawień. @returns {Edits} */
+/** Odległość edycyjna na tokenach (etykieta → odczyt) z listą zamian, usunięć i wstawień; zapis równoważny (sameTokens) nie jest błędem. @returns {Edits} */
 export function tokenEdits(/** @type {string} */ label, /** @type {string} */ read) {
-    const a = tokens(label), b = tokens(read), n = a.length, m = b.length;
+    const a = sameTokens(tokens(label)), b = sameTokens(tokens(read)), n = a.length, m = b.length;
     const d = Array.from({ length: n + 1 }, (_, i) => Int32Array.from({ length: m + 1 }, (_, j) => (i ? (j ? 0 : i) : j)));
     for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     /** @type {Edits} */ const e = { dist: d[n][m], n, subs: [], del: [], ins: [] };

@@ -119,6 +119,22 @@
         return { data: out, width: img.width, height: img.height };
     }
 
+    /**
+     * Obraz dla modelu: na papierze z liniami (kratka, linie zeszytu) zostaje tylko tusz z krawędziami, reszta = biel;
+     * bez linii papieru (druk, ekran, gładka kartka) wraca ta sama referencja. Wejście po whitenBackground, przed cleanPaper.
+     * @param {Img} img @returns {Img}
+     */
+    function inkOnWhite(img) {
+        if (img.width <= 0 || img.height <= 0) return img;
+        const w = wasmLoad(img);
+        if (typeof w.wasm_ink_on_white !== 'function') return img; // starszy .wasm z pamięci podręcznej
+        const len = w.wasm_ink_on_white(img.width, img.height);
+        if (!len) return img;
+        const out = new Uint8ClampedArray(len);
+        out.set(new Uint8Array(w.memory.buffer, w.wasm_out_u8_ptr(), len));
+        return { data: out, width: img.width, height: img.height };
+    }
+
     /** Prostuje lekko obrócony wycinek wzoru ([-12°, +12°]); prosty druk wraca bez zmian. @param {Img} img @returns {{ img: Img, angle: number }} */
     function deskew(img) {
         if (img.width <= 0 || img.height <= 0) return { img, angle: 0 };
@@ -359,7 +375,7 @@
         initWasm: initWasm, isWasmReady: isWasmReady, releaseWasm: releaseWasm,
         blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur,
         weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN,
-        inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper,
+        inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, inkOnWhite: inkOnWhite,
         deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine,
         lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens,
         findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas,

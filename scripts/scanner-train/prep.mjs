@@ -1,5 +1,5 @@
 // @ts-check
-// Przygotowanie obrazu dla modelu DOKŁADNIE kodem apki (js/formula-image.js + WASM): białe tło, czyszczenie kratki, prostowanie,
+// Przygotowanie obrazu dla modelu DOKŁADNIE kodem apki (js/formula-image.js + WASM): białe tło, czyszczenie kratki (inkOnWhite + cleanPaper), prostowanie,
 // obcięcie brzegów, wybór linii, toTensor 384×384 — jak środkowa linia w js/formula-ocr-worker.js (pierwsze podejście, bez ponownych prób).
 // Usługa na potokach, żeby Python (generator i ocena) nie liczył tego drugi raz po swojemu:
 //   wejście (stdin):  powtarzane [u32 szerokość][u32 wysokość][szer*wys*4 bajtów RGBA]
@@ -17,7 +17,7 @@ const SIZE = 384, MEAN = 0.7931, STD = 0.1738;
 
 /** @param {{ data: Uint8ClampedArray, width: number, height: number }} img @returns {Uint8Array} */
 export function prepare(img) {
-    const cleaned = F.cleanPaper(F.whitenBackground(img));
+    const cleaned = F.cleanPaper(F.inkOnWhite(F.whitenBackground(img)));
     const flat = F.deskew(cleaned);
     const cands = F.lineCandidates(F.trimEdgeBlobs(flat.img), 0.5).slice(0, 3);
     const cand = cands[0] || flat.img;
