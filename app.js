@@ -3102,11 +3102,8 @@
                 if ((k.act >= '0' && k.act <= '9') || k.act === '.') _beginFreshCalcAfterEquals();
                 else STATE.calc.justEvaluated = false;
                 var selA = _kbReadSel();
-                if (k.act >= '0' && k.act <= '9' && _calcWouldExceedDigitLimit(calcExpr.value, selA.start, selA.end, k.act)) {
-                    var nextLim = calcExpr.value.slice(0, selA.start) + k.act + calcExpr.value.slice(selA.end);
-                    _calcLimitNotice(nextLim, nextLim.length > CALC_MAX_EXPR_CHARS ? 'chars' : 'digits');
-                    return;
-                }
+                var overA = _calcExceededLimit(calcExpr.value, selA.start, selA.end, k.act);
+                if (overA) { _calcLimitNotice(overA); return; }
                 var ftA = FT ? _ftActive(true) : null;
                 if (ftA) {
                     var baseA = _ftVarSel ? FT.backspace(ftA) : ftA;
@@ -3676,16 +3673,10 @@
             loadFxRates();
         }
 
-        // ── Limity wpisywania (jak zaawansowane kalkulatory: Samsung ~15, tu więcej dzięki BigInt) ──
-        var CALC_MAX_DIGITS_BIGINT = 30; // [EN] +, −, ×, () — dokładna ścieżka BigInt
-        var CALC_MAX_DIGITS_FLOAT = 15;  // [EN] float / jednostki — sensowna precyzja JS
-        var CALC_MAX_EXPR_CHARS = 240;   // [EN] całe wyrażenie (wklejka, historia)
-        function _calcExprBigEligible(val) {
-            return /^[\s0-9+\-*()×−]+$/.test(val) && /\d/.test(val);
-        }
-        function _calcMaxDigitsPerRun(val) {
-            return _calcExprBigEligible(val) ? CALC_MAX_DIGITS_BIGINT : CALC_MAX_DIGITS_FLOAT;
-        }
+        // ── Limity wpisywania ── chronią szybkość (parser i rysunek wzoru przy każdym znaku), nie dokładność: długie liczby liczy
+        // MATM0_NUMERIC.tryExactCalc, a czego nie policzy dokładnie, dostaje „≈”. Pole nigdy nie obcina tego, co już w nim stoi.
+        var CALC_MAX_DIGITS = 30;        // [EN] jedna liczba z klawiszy
+        var CALC_MAX_EXPR_CHARS = 240;   // [EN] całe wyrażenie
         function _calcDigitRunBounds(val, idx) {
             var start = Math.max(0, Math.min(idx, val.length - 1));
             if (!val.length || !/\d/.test(val.charAt(start))) {
@@ -3700,36 +3691,35 @@
             while (end < val.length && /\d/.test(val.charAt(end))) end++;
             return { start: start, end: end, len: end - start };
         }
-        function clampCalcExprInput(val) {
-            if (!val) return val;
-            var maxD = _calcMaxDigitsPerRun(val);
-            var re = new RegExp('\\d{' + (maxD + 1) + ',}', 'g');
-            var out = val.replace(re, function(run) { return run.slice(0, maxD); });
-            if (out.length > CALC_MAX_EXPR_CHARS) out = out.slice(0, CALC_MAX_EXPR_CHARS);
-            return out;
-        }
-        // K18 — obcięcie nie może być ciche: wklejka „traciła” cyfry bez słowa, a cyfra z padu
-        // po prostu nie wchodziła. Dymek mówi dlaczego; najwyżej raz na 3 s, żeby
+        // K18 — odmowa nie może być cicha: dymek mówi dlaczego; najwyżej raz na 3 s, żeby
         // przytrzymane „9” nie zasypało ekranu komunikatami.
         var _calcLimitNoticeAt = 0;
-        function _calcLimitNotice(val, kind) {
+        function _calcLimitNotice(kind) {
             var now = Date.now();
             if (now - _calcLimitNoticeAt < 3000) return;
             _calcLimitNoticeAt = now;
-            if (kind === 'chars') showToast('Działanie skrócone do ' + CALC_MAX_EXPR_CHARS + ' znaków', '');
-            else showToast('Liczba może mieć najwyżej ' + _calcMaxDigitsPerRun(val) + ' cyfr — dalej tracimy dokładność', '');
+            if (kind === 'chars') showToast('Działanie może mieć najwyżej ' + CALC_MAX_EXPR_CHARS + ' znaków. Nic nie zmieniono.', '');
+            else showToast('Liczba może mieć najwyżej ' + CALC_MAX_DIGITS + ' cyfr', '');
         }
-        function _calcClampReason(val) {
-            if (!val) return null;
-            if (new RegExp('\\d{' + (_calcMaxDigitsPerRun(val) + 1) + ',}').test(val)) return 'digits';
-            return val.length > CALC_MAX_EXPR_CHARS ? 'chars' : null;
-        }
-        function _calcWouldExceedDigitLimit(val, start, end, ch) {
-            if (!/^\d$/.test(ch)) return false;
+        function _calcExceededLimit(val, start, end, ch) { // 'chars' | 'digits' | null — cyfra z klawisza, która się nie mieści
+            if (!/^\d$/.test(ch)) return null;
             var next = val.slice(0, start) + ch + val.slice(end);
-            if (next.length > CALC_MAX_EXPR_CHARS) return true;
-            var run = _calcDigitRunBounds(next, start + ch.length - 1);
-            return run.len > _calcMaxDigitsPerRun(next);
+            if (next.length > CALC_MAX_EXPR_CHARS) return 'chars';
+            return _calcDigitRunBounds(next, start + ch.length - 1).len > CALC_MAX_DIGITS ? 'digits' : null;
+        }
+        // [EN] Zmiana ponad limit (wklejka, klawisz w środku) cofa się w całości — obcięcie końcówki po cichu dawało inną liczbę.
+        var _calcLastFitting = '';
+        function _calcRejectTooLong() {
+            var v = calcExpr.value;
+            if (v.length <= CALC_MAX_EXPR_CHARS) { _calcLastFitting = v; return; }
+            _calcLimitNotice('chars');
+            var back = _calcLastFitting, pos = Math.min(calcExpr.selectionStart == null ? back.length : calcExpr.selectionStart, back.length);
+            if (calcExpr.selectionStart >= v.length) pos = back.length;
+            calcExpr.value = back;
+            if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(pos, pos); } catch (e) { /* pole bez zaznaczenia */ } }
+            if (_calcUndo.length && _calcUndo[_calcUndo.length - 1].v === back) _calcUndo.pop(); // odrzucona zmiana nie zajmuje kroku ⌘Z
+            _calcUndoSync({ replaceTop: true });
+            _kbSyncSel();
         }
 
         // ── Kanoniczny WYNIK silnika (pkt 1: spójność modelu wartości) ──
@@ -3856,6 +3846,20 @@
             if (res.unit) str += '\u202f' + inflectDisplayUnit(res.value, res.unit);
             return str.replace(/\n/g, ' ').trim();
         }
+        // [EN] wynik ≥ 10^15, w którym nie wszystkie cyfry są prawdziwe (float albo ułamek bez końca)
+        function _isRoundedBig(res) {
+            return !!res && res.exact === false && (res.big || Math.abs(res.value) >= 1e15);
+        }
+        // [EN] Pole po „=”. Wynik, który się w nim nie mieści albo jest tylko przybliżony, nie może tam trafić jako cyfry — dalsze
+        //      liczenie szłoby na innej liczbie. Zostaje wtedy samo działanie, w nawiasie, żeby „÷2” objęło całość: 2+2^1000 → (2+2^1000).
+        function _calcFieldAfterEquals(expr, res, txt) {
+            if (txt && txt.length <= CALC_MAX_EXPR_CHARS && !_isRoundedBig(res)) return txt;
+            var e = expr.trim(), w = '(' + e + ')';
+            if (/^(?:\d+!?|\([^()]*\))$/.test(e) || w.length > CALC_MAX_EXPR_CHARS) return e;
+            var back = evalCalcExpression(w, { preview: true });
+            return formatCalcResult(back) === formatCalcResult(res) ? w : e;
+        }
+        function _histResultText(res) { return (_isRoundedBig(res) ? '≈ ' : '') + formatCalcResult(res); }
         function _formatFxHintValue(v, unit) { // [EN] 6 miejsc — precyzja kursu, bez szumu float i bez groszy z ekranu
             if (!isFinite(v)) return null;
             var cleaned = parseFloat(Number(v).toPrecision(12));
@@ -3888,7 +3892,7 @@
                 var bt = res.text || res.bigStr || '';
                 var exB = String(expr || '').trim();
                 return {
-                    plain: res.bigStr || bt,
+                    plain: res.bigStr ? res.bigStr.replace('.', ',') : bt,
                     withUnit: bt,
                     expression: exB ? (exB + ' = ' + bt) : ('= ' + bt),
                 };
@@ -5254,6 +5258,7 @@
         var _onlineFetchTimer = 0;
 
         function liveEval() {
+            _calcRejectTooLong();
             var empty = !calcExpr.value;
             _calcWasEmpty = empty;
             var dispEl = calcExpr && calcExpr.closest('.calc-display');
@@ -5269,17 +5274,6 @@
             }
             updatePlaceholderMarquee();
             // fitCalcLayout poza zmianą pusty/aktywny tylko przy resize/zakładce (unika skakania UI).
-            // Wyrażenia z samych liczb całkowitych i +,−,×,() liczymy BigInt-em (dokładnie,
-            // do CALC_MAX_DIGITS_BIGINT cyfr). Pozostałe idą przez float — krótszy limit cyfr.
-            var rawVal = calcExpr.value;
-            var clamped = clampCalcExprInput(rawVal);
-            if (clamped !== calcExpr.value) {
-                _calcLimitNotice(rawVal, _calcClampReason(rawVal));
-                var atEnd = calcExpr.selectionStart >= calcExpr.value.length;
-                calcExpr.value = clamped;
-                if (atEnd && document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(clamped.length, clamped.length); } catch (e) {} }
-                _calcUndoSync({ replaceTop: true });
-            }
             var isReadback = STATE.calc.justEvaluated && calcExpr.value === STATE.calc._evalText;
             var readbackUnit = isReadback ? STATE.calc._evalUnit : null;
             var res = evalCalcExpression(calcExpr.value, readbackUnit ? { readbackUnit: readbackUnit } : null);
@@ -6857,11 +6851,8 @@
                     var focusedD = document.activeElement === calcExpr;
                     var sd = focusedD && calcExpr.selectionStart != null ? calcExpr.selectionStart : calcExpr.value.length;
                     var ed = focusedD && calcExpr.selectionEnd != null ? calcExpr.selectionEnd : calcExpr.value.length;
-                    if (_calcWouldExceedDigitLimit(calcExpr.value, sd, ed, action)) {
-                        var nextVal = calcExpr.value.slice(0, sd) + action + calcExpr.value.slice(ed);
-                        _calcLimitNotice(nextVal, nextVal.length > CALC_MAX_EXPR_CHARS ? 'chars' : 'digits');
-                        return;
-                    }
+                    var over = _calcExceededLimit(calcExpr.value, sd, ed, action);
+                    if (over) { _calcLimitNotice(over); return; }
                 }
                 _insertCalcExprText(action);
                 return;
@@ -6972,9 +6963,9 @@
                 }
                 // Duża liczba całkowita (BigInt) — grouped text w polu (nie surowy bigStr)
                 if (res.big) {
-                    addHistory(expr + ' = ' + res.text);
+                    addHistory(expr + ' = ' + _histResultText(res));
                     STATE.calc.ans = res.bigStr;
-                    var bigField = _calcEqualsExprText(res) || res.text;
+                    var bigField = _calcFieldAfterEquals(expr, res, _calcEqualsExprText(res));
                     _calcCommitValue(bigField, bigField.length, bigField.length);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
@@ -7000,8 +6991,8 @@
                     return;
                 }
                 if (res.value !== null) {
-                    var ansText = _calcEqualsExprText(res);
-                    addHistory(expr + ' = ' + formatCalcResult(res));
+                    var ansText = _calcFieldAfterEquals(expr, res, _calcEqualsExprText(res));
+                    addHistory(expr + ' = ' + _histResultText(res));
                     STATE.calc.ans = res.value;
                     if (ansText) {
                         _calcCommitValue(ansText, ansText.length, ansText.length);
@@ -7286,6 +7277,12 @@
             }
             // Najpierw SUROWY tekst wyniku - silnik umie go odczytac, a w polu
             // wyglada tak, jak w historii („30.1.2026 (piatek)", nie „30.1.2026(piatek)").
+            // [EN] wynik za długi na pole albo przybliżony („≈”): licz dalej na samym działaniu, nie na uciętych cyfrach
+            var resTxt = String(resultPart || '').trim();
+            if (exprPart && (resTxt.length > CALC_MAX_EXPR_CHARS || resTxt.charAt(0) === '≈')) {
+                var resH = evalCalcExpression(exprPart, { preview: true });
+                return { text: _calcFieldAfterEquals(exprPart, resH, null), isResult: true, ans: resH.big ? resH.bigStr : resH.value };
+            }
             add(resultPart);
             add(String(resultPart || '').replace(/\s*\([^)]*\)\s*$/, '')); // bez opisu w nawiasie
             add(normalizeNumberText(resultPart).replace(/\u00b2/g, '2').replace(/\u00b3/g, '3'));
@@ -9225,7 +9222,8 @@
             STATE.calc.justEvaluated = !!reuse.isResult;
             if (reuse.isResult) {
                 var n = parseFloat(reuse.text);
-                if (/^-?\d+$/.test(reuse.text) && reuse.text.replace('-', '').length > 15) STATE.calc.ans = reuse.text;
+                if (reuse.ans != null) STATE.calc.ans = reuse.ans;
+                else if (/^-?\d+$/.test(reuse.text) && reuse.text.replace('-', '').length > 15) STATE.calc.ans = reuse.text;
                 else if (isFinite(n)) STATE.calc.ans = n;
             }
             try { calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length); } catch (e) {}
