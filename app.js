@@ -400,8 +400,14 @@
            [EN] Toast Notification
            ============================================================ */
         let toastTimer = null;
+        // Kalkulator: dół ekranu to klawisze i narzędzia, więc dymek siada na górnym pasku. Notatnik, wykres na pełnym ekranie i Ustawienia zostają przy dole.
+        function _toastAtTop() {
+            var b = document.body.classList;
+            return STATE.activeTab === 'calculator' && !b.contains('notepad-open') && !b.contains('graph-fs-open') && !b.contains('settings-open');
+        }
         function _positionToast() {
             if (!toast) return;
+            if (toast.hasAttribute('data-top')) { toast.style.top = ''; toast.style.bottom = ''; return; }
             var vv = window.visualViewport;
             var viewportWidth = vv ? vv.width : window.innerWidth;
             if (viewportWidth >= 640) {
@@ -468,6 +474,7 @@
             var oldW = canMorph ? toast.getBoundingClientRect().width : 0;
             _clearToastMorph();
             toast.className = 'toast ' + (type || '');
+            toast.toggleAttribute('data-top', _toastAtTop());
             var msgSpan = document.createElement('span');
             msgSpan.className = 'toast-msg';
             msgSpan.textContent = _toastPlainText(message);
@@ -517,8 +524,10 @@
                     }, toastDur + 30);
                 }
             } else {
-                // [EN] Force reflow to restart animation
+                // [EN] Force reflow to restart animation; bez przejścia, żeby po zmianie krawędzi (góra/dół) dymek nie jechał przez cały ekran
+                toast.style.transition = 'none';
                 void toast.offsetWidth;
+                toast.style.transition = '';
                 toast.classList.add('show');
                 _positionToast();
             }

@@ -3776,6 +3776,7 @@
             font-weight: 600;
             z-index: 1000;
             pointer-events: none;
+            width: max-content; /* [EN] bez tego left: 50% zwęża dymek do połowy ekranu i łamie tekst na 4 linie */
             max-width: min(32rem, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
             text-align: center;
             white-space: normal;
@@ -5226,8 +5227,11 @@
         }
         .toast-action:active { background: rgba(255, 255, 255, 0.3); }
         @media (hover: hover) and (pointer: fine) { .toast-action:hover { background: rgba(255, 255, 255, 0.26); } }
-        .toast.success { background: var(--success); }
-        .toast.error { background: var(--danger); }
+        /* Kalkulator: dymek na górnym pasku, bo na dole zasłaniał klawisze i narzędzia (app.js _toastAtTop) */
+        .toast[data-top] { top: calc(6px + var(--safe-top)); bottom: auto; }
+        .toast[data-top]:not(.show) { transform: translateX(-50%) translateY(calc(-100% - 24px - var(--safe-top))); }
+        .toast.success, [data-theme="dark"] .toast.success { background: #047857; color: #fff; } /* biały tekst 5,5:1 w obu motywach */
+        .toast.error, [data-theme="dark"] .toast.error { background: #b91c1c; color: #fff; }
 
         /* ============================================================
            [EN] Empty State
