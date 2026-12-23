@@ -597,7 +597,12 @@
                                 var sk = _npSumKeywordVarName(exprPart, usedTotal);
                                 if (sk && sk !== vn2) _npAssignVar(vars, varUnits, sk, num, assignUnit);
                             }
-                        } else if (usedTotal && !info.isSubtotal) { info.isTotal = true; }
+                        } else if (usedTotal && !info.isSubtotal) { info.isTotal = true;
+                        } else if (res.error && !gName) { // „Liczba za duża”, dzielenie przez 0: suma bez tej linii ma o tym powiedzieć
+                            info.failed = true;
+                            skipped.push(i + 1);
+                            grandSkipped.push(i + 1);
+                        }
                     } else if (!usedTotal && !gName && /\d/.test(exprPart)) {
                         info.noResult = true;
                         // [EN] „osoby = 6” — zmienną zapisuje się z dwukropkiem; dymek „?” podaje gotowy zapis (audyt #73)
@@ -723,7 +728,7 @@
             (infos || []).forEach(function (inf, i) {
                 if (!inf) return;
                 if (inf.isHeading && inf.sectionName) { cur = { name: inf.sectionName, vals: [], units: [] }; sections.push(cur); return; }
-                if (inf.noResult) skipped.push(i + 1);
+                if (inf.noResult || inf.failed) skipped.push(i + 1);
                 if (!inf.isItem || !_npIsNum(inf.contrib)) return;
                 var u = _npNormalizeSumUnit(inf.unit);
                 vals.push(inf.contrib); units.push(u); nos.push(i + 1);
@@ -759,7 +764,7 @@
                 if (inf.isSection || inf.isGrand) { cur = null; return; }
                 if (!cur) return;
                 if (String(inf.raw || '').trim()) cur.last = i;
-                if (inf.noResult) cur.skipped.push(i + 1);
+                if (inf.noResult || inf.failed) cur.skipped.push(i + 1);
                 if (inf.isItem && _npIsNum(inf.contrib)) {
                     cur.vals.push(inf.contrib); cur.units.push(_npNormalizeSumUnit(inf.unit)); cur.nos.push(i + 1);
                 }

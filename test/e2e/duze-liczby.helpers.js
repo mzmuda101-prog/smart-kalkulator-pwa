@@ -230,6 +230,21 @@ function defineBigNumberTests(test) {
     }
   });
 
+  test('40 cen w jednej linii: suma w polu, w notatniku i w „razem”; panel zmiennych skraca wielką liczbę', async ({ page }) => {
+    await waitAppReady(page);
+    await setExpr(page, '12,99+8,49+'.repeat(20) + '1,00 zł'); // 228 znaków, mieści się w polu
+    expect((await readScreen(page)).text.replace(/[\s\u00a0\u202f]/g, '')).toBe('430,60zł');
+    await openNotepad(page);
+    await page.evaluate(() => {
+      const el = document.querySelector('textarea.np-text');
+      el.value = '12,99 zł + 8,49 zł + '.repeat(20) + '1 zł\nchleb: 5 zł\nrazem\n---\nmasa: 1000!';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect(page.locator('#npEditor .np-res').nth(0)).toHaveText(/^430,60\szł$/);
+    await expect(page.locator('#npEditor .np-res').nth(2)).toHaveText(/^435,60\szł$/);
+    await expect(page.locator('.np-var-chip[data-var="masa"] small')).toHaveText('≈ 4,023873 · 10²⁵⁶⁷');
+  });
+
   test('za długi wzór wstawiany z zewnątrz nie rusza pola', async ({ page }) => {
     await waitAppReady(page);
     for (const v of ['12+30', '']) {
