@@ -87,6 +87,7 @@ const SUITES = [
     'test/solve-methods.js',
     'test/step-focus.js',
     'test/formula-keys.js',
+    'test/result-carry.js', // [EN] pełna wartość pod wynikiem po „=”: tylko przy tej liczbie, w tym polu
     'test/result-screen-guard.js', // [EN] stan ekranika: wynik ustawia tylko showCalcScreen, rysuje tylko potok z animacją
     'test/formula-image.js',
     'test/scanner-view.js',

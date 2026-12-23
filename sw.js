@@ -32,6 +32,7 @@ const ASSETS_TO_CACHE = [
     './js/text-flow.js',
     './js/formula-flow.js',
     './js/result-flow.js',
+    './js/result-carry.js',
     './js/money-decimal.js',
     './js/math-fns.js',
     './js/numeric-eval.js',
