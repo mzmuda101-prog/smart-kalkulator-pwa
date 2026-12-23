@@ -2804,9 +2804,12 @@
             }
             // [EN] 15 cyfr floata nie pokazało całej prawdy (14 142 135 623,731) — dokładny ułamek rozstrzyga, inaczej _roundedBig w evaluate
             if (!exact && Math.abs(value) >= 1e9 && Math.abs(rawValue - value) > Math.abs(value) * 9e-16) approxNum = true;
-            if (!approxNum && exact && isFinite(value)) {
-                var shownQ = _NUM.tryExactCalc(_plainDecimalStr(value));
-                if (shownQ && !shownQ.error && shownQ.n * exact.d !== exact.n * shownQ.d) approxNum = true;
+            // [EN] znamy dokładny ułamek: „≈” wtedy i tylko wtedy, gdy różni się od liczby na ekranie — szum floata (226,200000000001) się nie liczy
+            if (exact) {
+                var shownTxt = _formatLocaleNumber(value, 6), shownQ = _NUM.tryExactCalc(shownTxt);
+                if (shownQ && !shownQ.error) approxNum = shownQ.n * exact.d !== exact.n * shownQ.d;
+                if (!approxNum) exactNumText = null;
+                else if (!exactNumText) exactNumText = _NUM.groupBigIntStr(_NUM.exactToDecimal(exact, 15).str);
             }
             return {
                 value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: !!exact,
