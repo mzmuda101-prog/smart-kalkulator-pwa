@@ -2221,7 +2221,7 @@
                     return;
                 } // [EN] Enter = następne pole macierzy albo oblicz
                 if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
-                if (e.key === 'Escape') { handleCalcAction('AC'); }
+                if (e.key === 'Escape' && !_escHadLayer) { handleCalcAction('AC'); }
                 if (ac) ac.onKeydown(e);
             });
 
@@ -7844,6 +7844,8 @@
             if (e.key === 'Escape' && document.body.classList.contains('history-open')) {
                 e.preventDefault();
                 closeHistoryDrawer();
+                e.stopImmediatePropagation();
+                return;
             }
             if (e.key === 'Escape' && document.body.classList.contains('help-open')) {
                 e.preventDefault();
@@ -9886,16 +9888,24 @@
         /* ============================================================
            [EN] Keyboard Support for Calculator
            ============================================================ */
+        // [EN] Esc zamyka to, co leży nad kalkulatorem, i nic więcej. Stan zapisujemy w fazie „capture”, bo warstwa zamyka się
+        //      własnym nasłuchem, zanim klawisz dojdzie tutaj — wtedy wyglądało, jakby nic nie było otwarte, i Esc kasował działanie.
+        var _escHadLayer = false;
+        function _layerOverCalc() {
+            var bc = document.body.classList;
+            return bc.contains('settings-open') || bc.contains('help-open') || bc.contains('history-open') || bc.contains('notepad-open') ||
+                !!(_itemMenu && !_itemMenu.hidden) || !!(_calcCopyMenu && !_calcCopyMenu.hidden) || !!_fkPop ||
+                !!(toolsSheet && !toolsSheet.hidden) || !!(calcExprAC && calcExprAC.classList.contains('open')) ||
+                !!document.querySelector('dialog[open]');
+        }
+        document.addEventListener('keydown', function(e) { _escHadLayer = e.key === 'Escape' && _layerOverCalc(); }, true);
         document.addEventListener('keydown', function(e) {
             if (STATE.activeTab !== 'calculator') return;
             // [EN] Ignore if user is typing in an input
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
             // Otwarte okno (⚙️, ściąga, historia, notatnik, menu, natywny <dialog> np. Skaner) ma własne klawisze;
             // Esc zamykał okno i jednocześnie czyścił działanie.
-            var bc = document.body.classList;
-            if (bc.contains('settings-open') || bc.contains('help-open') || bc.contains('history-open') || bc.contains('notepad-open') ||
-                (_itemMenu && !_itemMenu.hidden) || (_calcCopyMenu && !_calcCopyMenu.hidden) ||
-                document.querySelector('dialog[open]')) return;
+            if (_escHadLayer || _layerOverCalc()) return;
             // ⌘/Ctrl+Z i Shift+⌘/Ctrl+Z działają też po klikaniu klawiszy ekranowych (bez fokusu na #calcExpr).
             if ((e.metaKey || e.ctrlKey) && !e.altKey) {
                 var kl = (e.key || '').toLowerCase();
