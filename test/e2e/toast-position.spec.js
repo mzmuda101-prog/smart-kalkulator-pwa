@@ -18,9 +18,9 @@ for (const width of [390, 320]) {
     test.skip(testInfo.project.name !== 'mobile', 'kontrakt dotyczy telefonu');
     await page.setViewportSize(width === 320 ? { width, height: 568 } : { width, height: 844 });
     await NP.waitAppReady(page);
-    await page.locator('#calcExpr').fill('0.5*sin(123456789012345');
+    await page.locator('#calcExpr').fill('0.5*sin(' + '1234567890'.repeat(3));
     await page.locator('#calcGrid .calc-btn', { hasText: '7' }).first().click();
-    await expect(page.locator('#toast.show')).toContainText('najwyżej 15 cyfr');
+    await expect(page.locator('#toast.show')).toContainText('najwyżej 30 cyfr');
     // przez cały czas wysuwania, nie tylko na końcu
     for (let i = 0; i < 4; i++) { expect(await covered(page)).toEqual([]); await page.waitForTimeout(80); }
     const box = await page.locator('#toast').boundingBox();
@@ -28,6 +28,15 @@ for (const width of [390, 320]) {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
+  });
+
+  test(`dymek o za długim działaniu nie zasłania wyniku ani klawiszy (${width} px)`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'kontrakt dotyczy telefonu');
+    await page.setViewportSize(width === 320 ? { width, height: 568 } : { width, height: 844 });
+    await NP.waitAppReady(page);
+    await page.locator('#calcExpr').fill('1+'.repeat(130) + '1');
+    await expect(page.locator('#toast.show')).toContainText('240 znaków');
+    for (let i = 0; i < 4; i++) { expect(await covered(page)).toEqual([]); await page.waitForTimeout(80); }
   });
 
   test(`dymek z „Cofnij” nie przejmuje motywu i Ustawień, a po przejściu do Notatnika schodzi na dół (${width} px)`, async ({ page }, testInfo) => {

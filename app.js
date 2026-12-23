@@ -3743,7 +3743,7 @@
             var now = Date.now();
             if (now - _calcLimitNoticeAt < 3000) return;
             _calcLimitNoticeAt = now;
-            if (kind === 'chars') showToast('Działanie może mieć najwyżej ' + CALC_MAX_EXPR_CHARS + ' znaków. Nic nie zmieniono.', '');
+            if (kind === 'chars') showToast('Za długie: najwyżej ' + CALC_MAX_EXPR_CHARS + ' znaków', '');
             else showToast('Liczba może mieć najwyżej ' + CALC_MAX_DIGITS + ' cyfr', '');
         }
         function _calcExceededLimit(val, start, end, ch) { // 'chars' | 'digits' | null — cyfra z klawisza, która się nie mieści
