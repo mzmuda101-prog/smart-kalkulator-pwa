@@ -87,7 +87,7 @@ jobs:
 
   # Zachowanie Safari: WebKit na Linuksie to nie Safari, więc te testy lecą na macOS.
   webkit:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # Safari zachowuje się inaczej na Linuksie; na maszyny arm64 (macos-latest) bywa ponad 15 min kolejki i GitHub odwołuje test
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
