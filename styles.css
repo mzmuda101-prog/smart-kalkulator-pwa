@@ -1854,6 +1854,7 @@
             content-visibility: hidden; /* [EN] szuflada poza ekranem — nie renderuj treści listy */
             contain-intrinsic-size: auto 320px;
         }
+        .history-drawer.drawer-parked, .command-help-drawer.drawer-parked { box-shadow: none; } /* schowana szuflada rzucała szarą smugę na dół ekranu */
         .drawer-handle {
             width: 44px;
             height: 5px;
@@ -3299,9 +3300,12 @@
             #graphContainer.scene-eng { aspect-ratio: 16 / 11; }
             /* Mobilka: większe tap-targety paska i legendy; pasek może zejść pod tytuł. */
             .card-header { flex-wrap: wrap; row-gap: 8px; }
-            .zoom-controls { margin-left: auto; justify-content: flex-end; gap: 6px; padding: 3px; }
-            .zoom-btn { width: 38px; height: 38px; font-size: 1.2rem; }
+            .zoom-controls { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; gap: 0; padding: 0; }
+            .zoom-btn { width: 100%; height: 44px; font-size: 1.2rem; }
             .zoom-btn.zoom-reset { margin-left: 0; border-left: 0; padding-left: 0; }
+            .zoom-label { min-width: 0; }
+            .zoom-controls .zoom-btn:not(.fs-exit-btn)::after { inset: 0; } /* przyciski stykają się bokami — powiększone pola by na siebie nachodziły */
+            @media (max-width: 380px) { .zoom-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
             /* Specyficzność .graph-legend ... bije bazową regułę — zachowuje >= 44 px na mobile. */
             .graph-legend .legend-chip { min-height: 44px; font-size: 0.8125rem; padding: 6px 12px 6px 10px; }
             .graph-legend .legend-dot { width: 11px; height: 11px; }
@@ -3978,6 +3982,7 @@
         .np-export-menu [role="menuitem"] {
             display: block;
             width: 100%;
+            min-height: 40px;
             padding: 8px 12px;
             border: none;
             border-radius: 6px;
@@ -7130,7 +7135,7 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
     body.kb-open .bottom-nav { display: none; }
     .bottom-nav-btn {
         flex: 1 1 0;
-        display: flex; flex-direction: column; align-items: center; gap: 2px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
         min-height: 50px;
         border: none; border-radius: 12px; background: transparent;
         color: var(--text-muted);
@@ -7314,6 +7319,7 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
 #npVarsBtn[hidden] { display: none !important; }
 .np-export-menu { right: 44px; min-width: 240px; }
 .np-export-menu [role="menuitemcheckbox"] {
+    min-height: 40px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -7739,7 +7745,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .history-item-btn, .history-close-btn, .np-head-btn, .settings-close,
     .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .install-btn,
     .orientation-btn, .header-grip, .zoom-btn:not(.fs-exit-btn), .calc-hint-chip,
-    .cmd-resize-grip, .steps-link, .steps-q { position: relative; }
+    .steps-link, .steps-q { position: relative; } /* [EN] bez .cmd-resize-grip: ma position: absolute, które też kotwiczy ::before, a relative wyrzucało uchwyt pod pole */
     .history-item-btn::after { content: ""; position: absolute; inset: -6px -4px; }
     .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
     .settings-close::after, .update-banner-close::after, .history-close-btn::after,
@@ -7760,7 +7766,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .calc-layout-toggle, .calc-keys-toggle, .steps-mode-btn, .hb-crumb-btn { min-height: 44px; }
     .autocomplete-item { align-items: center; }
     .calc-explain-tip::after { content: ""; position: absolute; inset: -11px -8px -13px -8px; }
-    .calc-kb-util-btn::after { content: ""; position: absolute; inset: -6px -2px -3px -2px; }
+    .calc-kb-util-btn::before { content: ""; position: absolute; inset: -8px -2px 0 -2px; } /* ::before, bo ::after rysuje kropkę wariantów; dół 0: niżej zaczyna się pole zakładek */
     .calc-kb-tab::after { content: ""; position: absolute; inset: -8px -2px; }
     .history-clear-btn, .settings-seg-btn { min-height: 44px; }
     /* pola poniżej 16 px: iOS powiększa stronę przy wpisywaniu (D06) */

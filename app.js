@@ -2799,6 +2799,12 @@
                 var subFrag = document.createDocumentFragment();
                 subFrag.append(_fkInline(sub[1]), s);
                 if (sub[3]) subFrag.append(document.createTextNode('='));
+                if (sub[2].indexOf('\u25A1') < 0) { // [EN] etykieta klawisza jest flexem, a w nim vertical-align nie działa: „n” stało na linii litery
+                    var subLine = document.createElement('span');
+                    subLine.appendChild(subFrag);
+                    el.replaceChildren(subLine);
+                    return;
+                }
                 el.replaceChildren(subFrag);
                 return;
             }
