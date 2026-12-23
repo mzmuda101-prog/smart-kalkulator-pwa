@@ -2049,6 +2049,8 @@
             max-width: 100%;
             text-align: right;
         }
+        .history-item .result.is-sci { white-space: nowrap; }
+        .history-item .result.is-sci small { display: block; font-weight: 400; font-size: 0.6875rem; color: var(--text-secondary); }
         /* ── Historia: szukanie + przypnij + kopiuj ── */
         .history-search {
             flex: 0 0 auto;

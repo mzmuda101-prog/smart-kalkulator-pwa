@@ -1269,16 +1269,14 @@
         //      dokładne cyfry zostają w ans, historii i polu po „=”.
         var _bigSciCtx = null;
         function _bigSciFlat(flat, maxW, floorPx) {
-            var m = /^([−-]?)(\d{16,})$/.exec(String(flat).replace(/[\s\u00a0\u202f]/g, ''));
-            if (!m || !calcResult || !(maxW > 0)) return flat;
+            var sci = calcResult && maxW > 0 ? window.MATM0_NUMERIC.bigToSci(flat, 16) : null;
+            if (!sci) return flat;
             var cx = _bigSciCtx || (_bigSciCtx = document.createElement('canvas').getContext('2d'));
             var cs = getComputedStyle(calcResult);
             cx.font = cs.fontWeight + ' ' + floorPx + 'px ' + cs.fontFamily;
             if (cx.measureText(flat).width <= 2 * maxW * 0.95) return flat;
-            var d = m[2], e = d.length - 1, rs = ((BigInt(d.slice(0, 8)) + 5n) / 10n).toString(); // [EN] 7 cyfr, zaokrąglone
-            if (rs.length > 7) { rs = rs.slice(0, 7); e++; }
-            var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', mant = rs.charAt(0) + (rs.slice(1).replace(/0+$/, '') ? ',' + rs.slice(1).replace(/0+$/, '') : '');
-            return '≈ ' + (m[1] ? '−' : '') + mant + ' · 10' + String(e).replace(/\d/g, function (c) { return SUP.charAt(+c); });
+            var approxOn = _calcResultSiblings().some(function (el) { return !el.hidden; }); // [EN] osobny znak ≈ już stoi przed wynikiem
+            return (approxOn ? '' : '≈ ') + sci.text;
         }
         // ===== Wynik jak wzór (v1.09.50, Mateusz 2026-12-15) =====
         // [EN] Wynik silnika matematycznego (kind 'steps') ze strukturą (ułamek, potęga, pierwiastek, funkcja, indeks) rysuje MathLive

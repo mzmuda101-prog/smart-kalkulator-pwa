@@ -1858,6 +1858,9 @@
             var shown = String(info.text).replace(/\s*\((poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela)\)/, '');
             if (shown !== String(info.text)) res.dataset.eqFull = '1';
             else delete res.dataset.eqFull;
+            // [EN] 1000! ucięte krawędzią dymka wyglądało jak zwykła liczba „402 387 260 077 093”; pełna stoi w podpowiedzi („= …”)
+            var sci = window.MATM0_NUMERIC.bigToSci(shown.replace(/^≈\s*/, ''), 31);
+            if (sci) shown = '≈ ' + sci.text;
             if (info.negated) shown = '− ' + shown; // zaliczka / rabat / zwrot — odejmowane od sumy
             res.classList.toggle('np-res-minus', !!info.negated);
             res.classList.toggle('np-res-smart', !!info.smart);
@@ -2500,7 +2503,8 @@
                     var u = uRaw ? (' ' + uRaw) : '';
                     btn.appendChild(document.createTextNode((global ? '@' : '') + k + ' '));
                     var sm = document.createElement('small');
-                    var valStr = (_isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
+                    var valBig = typeof val === 'string' ? window.MATM0_NUMERIC.groupBigIntStr(val) : null, valSci = valBig && window.MATM0_NUMERIC.bigToSci(valBig, 31);
+                    var valStr = (valSci ? '≈ ' + valSci.text : valBig ? valBig : _isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
                     // Audyt #58: podpowiedź, że „razem”/„półsuma” sumuje bieżącą sekcję
                     if (!global && hasSections && /^(?:razem|suma|półsuma|polsuma)$/i.test(k)) {
                         valStr += ' · sekcja';

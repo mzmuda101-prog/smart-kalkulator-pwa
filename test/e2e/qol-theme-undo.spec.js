@@ -303,12 +303,12 @@ test('szukanie: „zl” w historii i „zywnosc” na liście notatek trafiają
   await expect(page.locator('.np-note-item')).toHaveCount(1);
 });
 
-// ── K18 — obcięcie wklejki nie jest ciche ──
-test('pole: za długa liczba zostaje skrócona z dymkiem', async ({ page }) => {
+// ── K18 — długa liczba zostaje cała, a wynik ponad 15 cyfr ma „≈” (dawniej pole ucinało ją do 15 cyfr) ──
+test('pole: długa liczba zostaje cała, kwota liczona w przybliżeniu ma „≈”', async ({ page }) => {
   await NP.waitAppReady(page);
   await page.locator('#calcExpr').fill('1234567890123456789 zł');
-  await expect(page.locator('#toast.show')).toContainText('najwyżej 15 cyfr');
-  await expect(page.locator('#calcExpr')).toHaveValue('123456789012345 zł');
+  await expect(page.locator('#calcExpr')).toHaveValue('1234567890123456789 zł');
+  await expect(page.locator('#calcApprox')).toBeVisible();
 });
 
 // ── K12 — menu pozycji i klawiatura na listach ──
