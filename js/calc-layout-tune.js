@@ -99,7 +99,7 @@ window.CALC_LAYOUT_TUNE = {
                 // Poniżej compactViewportPx — scroll palcem zamiast ściskania klawiatury do zera.
                 // Realne telefony (SE 568+, standard 667+) zwykle bez scrolla.
                 enabled: false, // wymuszone gdy visibleH < compactViewportPx lub wynik > maxPx
-                compactViewportPx: 500, // widoczna wys. panelu — próg „ekstremalnie mały"
+                compactViewportPx: 440, // widoczna wys. panelu (320×568 ma ok. 460 i mieści się dzięki ciaśniejszym paskom w styles.css) — próg „ekstremalnie mały"
                 keypadMinPx: 280, // min. wys. klawiatury gdy scroll aktywny
                 belowPx: 0,
                 belowShare: 0,

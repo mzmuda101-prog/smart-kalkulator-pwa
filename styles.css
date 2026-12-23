@@ -8179,3 +8179,20 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     body.calc-landscape-split:not(.calc-sentence) .calc-kb-page,
     body.calc-landscape-split:not(.calc-sentence) .calc-kb-scroll-grid { gap: 4px; }
 }
+
+/* Telefon: panel kalkulatora ma overflow: hidden, więc cień karty był ucięty w rogach, a cienie „=” i AC wchodziły na sąsiednie przyciski */
+@media (max-width: 639px) {
+    #panel-calculator .card { box-shadow: none; }
+    #panel-calculator .calc-btn--equals, #panel-calculator .calc-btn.clear { box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14); }
+}
+/* Mały telefon (np. 320×568): ciaśniejsze paski i karta, żeby wszystkie klawisze i narzędzia były widoczne bez przewijania, a cele miały ≥ 40 px */
+@media (max-width: 639px) and (max-height: 660px) {
+    .app-header { padding-top: calc(4px + var(--safe-top)); padding-bottom: 4px; }
+    .bottom-nav { padding-top: 2px; padding-bottom: max(2px, var(--safe-bottom)); }
+    .bottom-nav-btn { min-height: 44px; }
+    body.calc-panel-active .panels { padding-block: 4px; }
+    #panel-calculator .card { padding-block: 7px; }
+    #panel-calculator .calc-grid:not(.calc-grid--wzory) { gap: 6px; }
+    #panel-calculator .calc-tools { margin-top: 5px; padding-bottom: 0; }
+    #panel-calculator .calc-tools > * { min-height: 42px; height: 42px; }
+}

@@ -1497,7 +1497,7 @@
                         var btn = document.createElement('button');
                         btn.type = 'button';
                         btn.className = 'calc-btn calc-btn--' + row[i + 1];
-                        btn.textContent = row[i];
+                        btn.textContent = row[i] === '.' ? ',' : row[i];
                         btn.setAttribute('data-action', row[i]);
                         if (btnAria[row[i]]) btn.setAttribute('aria-label', btnAria[row[i]]);
                         calcGrid.appendChild(btn);
