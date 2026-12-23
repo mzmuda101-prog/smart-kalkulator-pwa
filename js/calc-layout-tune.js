@@ -440,10 +440,17 @@ function _resolveCalcAvailHeightDetail(panel, card, tune) {
     tune = tune || window.getCalcLayoutTuneSection();
     var isDesktop = _calcVW >= 640;
     var mode = tune.availHeightMode || (isDesktop ? 'viewport' : 'panel');
-    if (mode === 'panel' && panel && panel.clientHeight >= 120) {
+    // [EN] Przy przewijaniu panel ma height: auto i rośnie do treści; mierzony wtedy wychodził poza próg, przewijanie gasło i tak w kółko.
+    //      Miejsce, które naprawdę jest, podaje pojemnik.
+    var panelH = panel ? panel.clientHeight : 0;
+    if (mode === 'panel' && panel && panel.parentElement && document.body.classList.contains('calc-panel-scroll')) {
+        var pcs = getComputedStyle(panel.parentElement);
+        panelH = panel.parentElement.clientHeight - (parseFloat(pcs.paddingTop) || 0) - (parseFloat(pcs.paddingBottom) || 0);
+    }
+    if (mode === 'panel' && panelH >= 120) {
         return {
-            height: panel.clientHeight,
-            visibleH: panel.clientHeight,
+            height: panelH,
+            visibleH: panelH,
             overflowPx: 0,
             mode: 'panel',
             allowScrollOverflow: false,
