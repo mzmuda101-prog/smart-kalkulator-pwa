@@ -7712,6 +7712,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 [data-theme="dark"] .scanner-btn.primary,
 [data-theme="dark"] .calc-btn--equals,
 [data-theme="dark"] .calc-kb-tabs-active,
+[data-theme="dark"] .settings-nav-btn[aria-current],
 [data-theme="dark"] .calc-alt-opt.is-hot,
 [data-theme="dark"] .update-banner-btn { color: var(--bg); } /* [EN] audyt S06: „=” i „Odśwież” miały 2,24:1 */
 
@@ -8176,3 +8177,20 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
 .calc-tools .ui-icon { width: 18px; height: 18px; flex: none; }
 .calc-tools .calc-keys-toggle::after { content: none; } /* szerokość trzyma już flex */
 body.calc-sentence .calc-tools > .calc-keys-toggle { display: none; }
+
+/* Ustawienia: rząd skrótów do działów w przyklejonym nagłówku okna */
+.settings-head { flex-wrap: wrap; row-gap: 10px; }
+.settings-nav { position: relative; flex: 1 0 100%; display: flex; gap: 6px; min-width: 0; margin-inline: -18px; padding-inline: 18px; flex-basis: calc(100% + 36px); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.settings-nav::-webkit-scrollbar { display: none; }
+.settings-nav-btn { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: 600 .8rem/1 var(--font); white-space: nowrap; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+.settings-nav-btn[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); }
+.settings-nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; }
+.settings-nav-btn[aria-current]:focus-visible { outline-color: currentColor; }
+@media (hover: hover) and (pointer: fine) { .settings-nav-btn:not([aria-current]):hover { color: var(--primary); border-color: var(--primary); } }
+.settings-section { margin: 0 0 12px; font-size: 1.05rem; font-weight: 700; }
+.settings-version { border-top: 0; margin-top: 0; padding-top: 0; }
+.settings-section:not(:first-child) { padding-top: 18px; border-top: 1px solid var(--border); }
+/* iPad i komputer: wszystkie działy widać naraz, bez przewijania rzędu */
+@media (min-width: 640px) and (min-height: 600px) { .settings-modal { width: 560px; } .settings-nav { flex-wrap: wrap; overflow-x: visible; } }
+@media (min-width: 640px) and (min-height: 600px) and (pointer: fine) { .settings-nav-btn { min-height: 32px; } }
+@media (max-height: 660px) { .settings-head { padding-block: 8px; row-gap: 6px; } }

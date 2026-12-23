@@ -1332,8 +1332,10 @@
         <div class="settings-head">
             <h3 id="settingsTitle"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg> Ustawienia</h3>
             <button class="settings-close" id="settingsClose" type="button" aria-label="Zamknij"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+            <nav class="settings-nav" id="settingsNav" aria-label="Działy ustawień"></nav>
         </div>
         <div class="settings-body">
+            <h4 class="settings-section">Wygląd</h4>
             <div class="settings-field">
                 <div class="settings-toggle-row settings-theme-row">
                     <span class="settings-toggle-text"><strong>Motyw</strong><br><small>Systemowy podąża za ustawieniem telefonu/komputera. Przycisk księżyca w nagłówku wybiera jasny lub ciemny na stałe.</small></span>
@@ -1344,11 +1346,13 @@
                     </div>
                 </div>
             </div>
+            <h4 class="settings-section">Waluty</h4>
             <div class="settings-field">
                 <label for="settingDefaultCurrency">Domyślna waluta</label>
                 <p class="settings-hint">Gołe sumy walutowe (np. „20 eur + 10 usd”) pokazują wynik w tej walucie.</p>
                 <select id="settingDefaultCurrency"></select>
             </div>
+            <h4 class="settings-section">Jednostki</h4>
             <div class="settings-field">
                 <label>Domyślne jednostki</label>
                 <p class="settings-hint">Gołe sumy pokazują wynik w wybranej jednostce. Domyślnie: <strong>Czytelnie (auto-dobór)</strong> — czas jako „16 h 40 min” / „5 tyg 6 dni 16 h”, długość jako km/m itd. Jawna konwersja „X na Y” zawsze wygrywa.</p>
@@ -1379,6 +1383,7 @@
                 </select>
                 <p class="settings-hint" id="settingUnitNamesHint">Skróty zamieniają też słowa (godzin → h, litrów → l). Pełne nazwy rozwijają skróty imperialne (lb → funtów, ft → stóp). km, kg, h zostają symbolami, a mile nie mają skrótu.</p>
             </div>
+            <h4 class="settings-section">Kursy i online</h4>
             <div class="settings-field">
                 <label>Silnik kursów walut</label>
                 <p class="settings-hint">Skąd brać kursy. NBP = oficjalny kurs PL; Frankfurter = dane EBC.</p>
@@ -1411,6 +1416,7 @@
                     <span><strong>Zapytania online (pogoda, dojazd, akcje/krypto)</strong><br><small>Wysyła zapytanie dopiero po wpisaniu takiej komendy i zapisuje wynik w pamięci podręcznej. Bez sieci te komendy pokazują komunikat offline, a reszta kalkulatora działa normalnie.</small></span>
                 </label>
             </div>
+            <h4 class="settings-section">Kalkulator</h4>
             <div class="settings-field">
                 <label for="settingCalcLayout">Układ kalkulatora</label>
                 <select id="settingCalcLayout">
@@ -1449,8 +1455,8 @@
                     <span><strong>Symbole walut w wyniku</strong><br><small><code>usd</code> → <code>$</code>, <code>eur</code> → <code>€</code> (wyłącz = kody ISO).</small></span>
                 </label>
             </div>
+            <h4 class="settings-section">Notatnik</h4>
             <div class="settings-field">
-                <label>Notatnik</label>
                 <label class="settings-check">
                     <input type="checkbox" id="settingNotepadFold">
                     <span><strong>Same wyniki (zwiń działania)</strong><br><small>Linia pokazuje sam wynik zamiast działania; dotknij wiersza, by edytować, a wyniku, by zobaczyć równanie. To samo co ⋯ → Same wyniki.</small></span>
@@ -1487,8 +1493,8 @@
                 </select>
                 <p class="settings-hint" style="margin-top:8px">Ręcznie zawsze działa: <code>razem(zł)</code>, <code>razem (usd)</code>, <code>półsuma(cm)</code></p>
             </div>
+            <h4 class="settings-section">Kopia zapasowa</h4>
             <div class="settings-field">
-                <label>Kopia zapasowa</label>
                 <p class="settings-hint">Notatki, zmienne @, historia, stałe i ustawienia w jednym pliku .json. Przyda się przy zmianie telefonu albo gdy przeglądarka wyczyści dane strony.</p>
                 <div class="settings-backup-row">
                     <button type="button" class="settings-version-btn" id="settingsBackupSave">Zapisz kopię (.json)</button>
@@ -1503,8 +1509,8 @@
                     </div>
                 </div>
             </div>
+            <h4 class="settings-section">Skaner wzorów</h4>
             <div class="settings-field">
-                <label>Skaner wzorów</label>
                 <label class="settings-check">
                     <input type="checkbox" id="settingScannerHints">
                     <span><strong>Podpowiedź, gdzie są wzory</strong><br><small>Po otwarciu strony PDF lub zdjęcia przez chwilę widać obwódki wykrytych wzorów — stuknij w wzór, żeby go odczytać.</small></span>
@@ -1532,6 +1538,7 @@
                     </div>
                 </div>
             </div>
+            <h4 class="settings-section">Wersja aplikacji</h4>
             <div class="settings-version">
                 <span id="settingsVersion">Wersja —</span>
                 <button class="settings-version-btn" id="settingsCheckUpdate" type="button">Sprawdź aktualizacje</button>

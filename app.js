@@ -10580,6 +10580,43 @@
                 }, function() { showToast('Nie udało się usunąć modelu', 'error'); });
             });
         }
+        // Skróty do działów w Ustawieniach: przyciski powstają z nagłówków w treści, więc nazwy zawsze są te same.
+        var _setNav = document.getElementById('settingsNav');
+        var _setHeads = Array.from(settingsModal.querySelectorAll('.settings-section'));
+        var _setNow = -1, _setTapped = false; // po stuknięciu podświetlenie stoi na wybranym dziale, aż człowiek sam przewinie
+        function _setNavMark(i) {
+            if (i === _setNow) return;
+            _setNow = i;
+            Array.from(_setNav.children).forEach(function(b, k) { if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+            var b = _setNav.children[i];
+            _setNav.scrollTo({ left: b.offsetLeft - _setNav.offsetLeft - (_setNav.clientWidth - b.offsetWidth) / 2, behavior: _isReducedMotion() ? 'auto' : 'smooth' });
+        }
+        function _setNavSync() {
+            var head = _setNav.parentElement.offsetHeight, view = settingsModal.clientHeight - head;
+            settingsModal.style.scrollPaddingTop = head + 'px'; // Tab też nie chowa pola pod rzędem
+            if (_setTapped) return;
+            // Linia czytania zjeżdża na dół okna na ostatnim ekranie, więc krótkie działy z końca też się podświetlą.
+            var left = settingsModal.scrollHeight - settingsModal.clientHeight - settingsModal.scrollTop;
+            var line = settingsModal.scrollTop + head + 24 + Math.max(0, view - 24 - left), i = 0;
+            _setHeads.forEach(function(h, k) { if (h.offsetTop <= line) i = k; });
+            _setNavMark(i);
+        }
+        _setHeads.forEach(function(h, i) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'settings-nav-btn';
+            b.textContent = h.textContent;
+            b.addEventListener('click', function() {
+                _setTapped = true;
+                _setNavMark(i);
+                settingsModal.scrollTo({ top: h.offsetTop - _setNav.parentElement.offsetHeight - 12, behavior: _isReducedMotion() ? 'auto' : 'smooth' });
+            });
+            _setNav.appendChild(b);
+        });
+        settingsModal.addEventListener('scroll', _setNavSync, { passive: true });
+        ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function(t) {
+            settingsModal.addEventListener(t, function(e) { if (!_setNav.contains(e.target)) _setTapped = false; }, { passive: true });
+        });
         function openSettings() {
             buildCurrencyOptions();
             syncUnitProfileSelect();
@@ -10606,6 +10643,7 @@
             syncModelRow();
             if (settingsVersion) settingsVersion.textContent = 'Wersja ' + (window.APP_VERSION || '—');
             document.body.classList.add('settings-open');
+            _setTapped = false; _setNavSync();
             settingsModal.setAttribute('aria-hidden', 'false'); settingsModal.inert = false;
             dialogOpened(settingsModal, settingsClose);
             settingsBackdrop.setAttribute('aria-hidden', 'false');
