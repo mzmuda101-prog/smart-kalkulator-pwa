@@ -16,8 +16,8 @@ test('klawisze i narzędzia mieszczą się nad dolnym paskiem (Liczby i Wzory)',
     // [EN] druga strona karty „sin cos” leży za prawą krawędzią celowo (przewija się w bok)
     const nav = /** @type {HTMLElement} */ (document.getElementById('bottomNav')).getBoundingClientRect();
     return [...document.querySelectorAll('#calcGrid .calc-btn, .calc-tools > *')]
-      .map((e) => ({ name: e.getAttribute('aria-label') || e.textContent, b: e.getBoundingClientRect(), inScroller: !!e.closest('.calc-kb-scroll-grid') }))
-      .filter(({ b, inScroller }) => b.width && (b.bottom > nav.top || b.height < 40 || b.left < 0 || (b.right > 320 && !inScroller)))
+      .map((e) => ({ e, name: e.getAttribute('aria-label') || e.textContent, b: e.getBoundingClientRect(), inScroller: !!e.closest('.calc-kb-scroll-grid') }))
+      .filter(({ e, b, inScroller }) => b.width && (b.bottom > nav.top || b.height < (e.closest('.calc-tools') ? 44 : 40) || b.left < 0 || (b.right > 320 && !inScroller)))
       .map(({ name, b }) => `${name}: ${b.width}x${b.height}, dół ${b.bottom}`);
   });
   await expect.poll(bad).toEqual([]);

@@ -42,3 +42,14 @@ test('ręczne przewijanie podświetla każdy dział po kolei, także ostatni', a
   });
   expect(seen).toEqual(names);
 });
+
+test('Tab: skrót z fokusem jest widoczny w całości', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const btns = page.locator('.settings-nav-btn');
+  await page.locator('#settingsClose').focus();
+  for (let i = 0; i < await btns.count(); i++) {
+    await page.keyboard.press('Tab');
+    await expect(btns.nth(i)).toBeFocused();
+    await expect(btns.nth(i)).toBeInViewport({ ratio: 1 });
+  }
+});

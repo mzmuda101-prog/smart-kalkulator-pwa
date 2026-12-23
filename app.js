@@ -407,9 +407,21 @@
         }
         function _positionToast() {
             if (!toast) return;
-            if (toast.hasAttribute('data-top')) { toast.style.top = ''; toast.style.bottom = ''; return; }
             var vv = window.visualViewport;
             var viewportWidth = vv ? vv.width : window.innerWidth;
+            toast.style.left = ''; toast.style.maxWidth = '';
+            if (toast.hasAttribute('data-top')) {
+                toast.style.top = ''; toast.style.bottom = '';
+                // Telefon: dymek z „Cofnij” mieści się na lewo od przycisków nagłówka (motyw, Ustawienia), żeby nie przejmował ich stuknięć.
+                var firstBtn = viewportWidth < 640 && toast.classList.contains('has-action')
+                    && Array.from(document.querySelectorAll('.header-actions > button')).find(function(b) { return b.getBoundingClientRect().width > 0; });
+                if (firstBtn) {
+                    var room = Math.max(202, firstBtn.getBoundingClientRect().left);
+                    toast.style.left = room / 2 + 'px';
+                    toast.style.maxWidth = (room - 12) + 'px';
+                }
+                return;
+            }
             if (viewportWidth >= 640) {
                 toast.style.top = '';
                 toast.style.bottom = '';
@@ -440,6 +452,17 @@
             toast.style.top = '';
             toast.style.bottom = '';
         }
+        // Zmiana ekranu przy widocznym dymku: staje na nowym miejscu od razu, a „Cofnij” dalej działa.
+        function _toastFollow() {
+            if (!toast || !toast.classList.contains('show') || toast.hasAttribute('data-top') === _toastAtTop()) return;
+            _clearToastMorph();
+            toast.style.transition = 'none';
+            toast.toggleAttribute('data-top', _toastAtTop());
+            _positionToast();
+            void toast.offsetWidth;
+            toast.style.transition = '';
+        }
+        new MutationObserver(_toastFollow).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // Notatnik, Ustawienia, wykres na pełnym ekranie
         function _queueToastPosition() { requestAnimationFrame(_positionToast); }
         window.addEventListener('resize', _queueToastPosition);
         if (window.visualViewport) window.visualViewport.addEventListener('resize', _queueToastPosition);
@@ -1252,6 +1275,7 @@
             // kawałków OD RAZU (flush), żeby zakładka była kompletna; każde zadanie i tak raz.
             if (tabName !== 'calculator') flushDeferredInit();
             STATE.activeTab = tabName;
+            _toastFollow();
             var titles = {
                 calculator: 'Kalkulator — Smart Kalkulator',
                 komenda:    'Komenda — Smart Kalkulator',
@@ -10582,16 +10606,19 @@
         }
         // Skróty do działów w Ustawieniach: przyciski powstają z nagłówków w treści, więc nazwy zawsze są te same.
         var _setNav = document.getElementById('settingsNav');
-        var _setHeads = Array.from(settingsModal.querySelectorAll('.settings-section'));
+        var _setHeads = _setNav ? Array.from(settingsModal.querySelectorAll('.settings-section')) : []; // [EN] bez rzędu (starszy HTML z pamięci service workera) aplikacja ma wstać normalnie
         var _setNow = -1, _setTapped = false; // po stuknięciu podświetlenie stoi na wybranym dziale, aż człowiek sam przewinie
+        function _setNavShow(b) {
+            _setNav.scrollTo({ left: b.offsetLeft - (_setNav.clientWidth - b.offsetWidth) / 2, behavior: _smoothOrAuto() });
+        }
         function _setNavMark(i) {
             if (i === _setNow) return;
             _setNow = i;
             Array.from(_setNav.children).forEach(function(b, k) { if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-            var b = _setNav.children[i];
-            _setNav.scrollTo({ left: b.offsetLeft - _setNav.offsetLeft - (_setNav.clientWidth - b.offsetWidth) / 2, behavior: _isReducedMotion() ? 'auto' : 'smooth' });
+            _setNavShow(_setNav.children[i]);
         }
         function _setNavSync() {
+            if (!_setNav) return;
             var head = _setNav.parentElement.offsetHeight, view = settingsModal.clientHeight - head;
             settingsModal.style.scrollPaddingTop = head + 'px'; // Tab też nie chowa pola pod rzędem
             if (_setTapped) return;
@@ -10611,11 +10638,13 @@
                 _setNavMark(i);
                 settingsModal.scrollTo({ top: h.offsetTop - _setNav.parentElement.offsetHeight - 12, behavior: _isReducedMotion() ? 'auto' : 'smooth' });
             });
+            // Tab: przeglądarka dosuwa rząd tylko częściowo. Mysz i palec pomijamy, bo rząd uciekłby spod stuknięcia.
+            b.addEventListener('focus', function() { if (b.matches(':focus-visible')) requestAnimationFrame(function() { _setNavShow(b); }); });
             _setNav.appendChild(b);
         });
         settingsModal.addEventListener('scroll', _setNavSync, { passive: true });
         ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function(t) {
-            settingsModal.addEventListener(t, function(e) { if (!_setNav.contains(e.target)) _setTapped = false; }, { passive: true });
+            settingsModal.addEventListener(t, function(e) { if (t === 'wheel' || t === 'touchmove' || !_setNav || !_setNav.contains(e.target)) _setTapped = false; }, { passive: true });
         });
         function openSettings() {
             buildCurrencyOptions();

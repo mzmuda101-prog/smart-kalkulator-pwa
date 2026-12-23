@@ -27,6 +27,37 @@ for (const width of [390, 320]) {
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
+  });
+
+  test(`dymek z „Cofnij” nie przejmuje motywu i Ustawień, a po przejściu do Notatnika schodzi na dół (${width} px)`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'kontrakt dotyczy telefonu');
+    await page.setViewportSize(width === 320 ? { width, height: 568 } : { width, height: 844 });
+    await NP.waitAppReady(page);
+    await page.locator('#calcExpr').fill('1234567+7654321');
+    await page.locator('#calcExpr').blur(); // „Cofnij” po AC jest tylko bez klawiatury systemowej
+    await page.locator('#calcGrid .calc-btn', { hasText: 'AC' }).first().click();
+    const undo = page.locator('#toast.show .toast-action');
+    await expect(undo).toBeVisible();
+    await settle(page);
+    expect(await covered(page)).toEqual([]);
+    // cała powierzchnia przycisków nagłówka należy do nich
+    const stolen = await page.evaluate(() => ['themeToggleBtn', 'settingsBtn'].filter((id) => {
+      const el = document.getElementById(id), b = el.getBoundingClientRect();
+      return [[0.05, 0.5], [0.5, 0.5], [0.95, 0.5], [0.5, 0.1], [0.5, 0.9]].some(([x, y]) => !el.contains(document.elementFromPoint(b.left + b.width * x, b.top + b.height * y)));
+    }));
+    expect(stolen).toEqual([]);
+    // tekst dymka przepuszcza stuknięcie
+    expect(await page.evaluate(() => { const b = document.querySelector('.toast-msg').getBoundingClientRect(); return !!document.elementFromPoint(b.left + 8, b.top + b.height / 2).closest('#toast'); })).toBe(false);
+
+    await page.locator('.bottom-nav-btn', { hasText: 'Notatki' }).click();
+    await expect(page.locator('body')).toHaveClass(/notepad-open/);
+    const gap = () => page.evaluate(() => document.getElementById('bottomNav').getBoundingClientRect().top - document.getElementById('toast').getBoundingClientRect().bottom);
+    await expect.poll(gap).toBeGreaterThanOrEqual(12);
+    expect(await gap()).toBeLessThanOrEqual(24);
+    await undo.click();
+    await page.locator('.bottom-nav-btn', { hasText: 'Licz' }).click();
+    await expect(page.locator('#calcExpr')).toHaveValue('1234567+7654321');
   });
 }
 

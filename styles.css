@@ -5202,9 +5202,8 @@
         .toast.show { transform: translateX(-50%) translateY(0); visibility: visible; transition: transform 280ms var(--ease-out), visibility 0s linear 0s; }
         .toast { display: flex; align-items: center; justify-content: center; gap: 8px; }
         .toast-icon { width: 1.1em; height: 1.1em; flex-shrink: 0; }
-        /* Dymek z akcją (np. „Cofnij"): przyjmuje dotyk, tekst + przycisk w jednym wierszu. */
+        /* Dymek z akcją (np. „Cofnij"): tekst + przycisk w jednym wierszu. */
         .toast.has-action {
-            pointer-events: auto;
             display: flex;
             align-items: center;
             gap: 12px;
@@ -5216,7 +5215,7 @@
         .toast.is-morphing { overflow: hidden; white-space: nowrap; }
         .toast-msg.is-swap { animation: scanner-text-swap 150ms cubic-bezier(0.23, 1, 0.32, 1); }
         @media (prefers-reduced-motion: reduce) { .toast-msg.is-swap { animation: none; } }
-        .toast.has-action:not(.show) { pointer-events: none; }
+        .toast.show .toast-action { pointer-events: auto; } /* klikalny tylko przycisk — reszta dymka przepuszcza stuknięcie */
         .toast-action {
             flex-shrink: 0;
             min-height: 36px;
@@ -8128,7 +8127,7 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
         gap: 4px;
         flex-wrap: nowrap;
     }
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools > * { height: 42px; min-height: 42px; }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools > * { height: 44px; min-height: 44px; }
     body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-grid {
         grid-column: 2;
         grid-row: 1 / -1;
@@ -8162,8 +8161,8 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     body.calc-panel-active .panels { padding-block: 4px; }
     #panel-calculator .card { padding-block: 7px; }
     #panel-calculator .calc-grid:not(.calc-grid--wzory) { gap: 6px; }
-    #panel-calculator .calc-tools { margin-top: 5px; padding-bottom: 0; }
-    #panel-calculator .calc-tools > * { min-height: 42px; height: 42px; }
+    #panel-calculator .calc-tools { margin-top: 3px; padding-bottom: 0; }
+    #panel-calculator .calc-tools > * { min-height: 44px; height: 44px; }
 }
 
 /* Rząd narzędzi: ikona z podpisem, cztery przyciski tej samej szerokości i „i” bez podpisu. Licznik historii stoi obok zegara, więc go nie zasłania. */
