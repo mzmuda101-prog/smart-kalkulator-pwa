@@ -6,7 +6,7 @@
 //     Liczby ↔ Wzory, Notatnik i powrót (przy niedokończonym 2*(3+ i lim x→).
 //  3. Interaktywne błędy składni i przepełnienia na żywo (2++3, (2+3, 2+*3,
 //     1/0, 999!, 10^1000, 99999!, 10^100000) + płynny powrót do wyniku.
-//  4. Limit 240 znaków przy wklejaniu (toast) + granica 30→31 cyfr BigInt
+//  4. Limit 240 znaków przy wklejaniu (odmowa + toast) + granica 30→31 cyfr BigInt
 //     oraz przejście BigInt → float.
 // ============================================================
 const { test, expect } = require('playwright/test');
@@ -227,16 +227,15 @@ test.describe('luki po wpisaniu — kalkulator', () => {
   });
 
   // ── 4a. Limit wejścia 240 znaków przy wklejaniu ─────────────────────────
-  test('4a. wklejenie > 240 znaków skraca wejście do 240 i pokazuje toast', async ({ page }) => {
-    const longExpr = '1+'.repeat(130) + '1'; // 261 znaków
-    await setExpr(page, longExpr);
-    const val = await page.locator('#calcExpr').inputValue();
-    expect(val.length).toBeLessThanOrEqual(240);
+  test('4a. wklejenie > 240 znaków cofa się w całości (bez ucinania) i pokazuje toast', async ({ page }) => {
+    await setExpr(page, '12+30');
+    await setExpr(page, '1+'.repeat(130) + '1'); // 261 znaków
+    await expect(page.locator('#calcExpr')).toHaveValue('12+30');
     await expect(page.locator('#toast.show')).toContainText('240 znaków');
   });
 
-  // ── 4b. Granica 30→31 cyfr w BigInt + przejście BigInt → float ──────────
-  test('4b. granica 30→31 cyfr w BigInt (toast i blokada) oraz przejście BigInt → float', async ({ page }) => {
+  // ── 4b. Granica 30→31 cyfr w BigInt + dokładne dzielenie ──────────
+  test('4b. granica 30→31 cyfr w BigInt (toast i blokada) oraz dzielenie bez gubienia cyfr', async ({ page }) => {
     const expr = page.locator('#calcExpr');
     const res = page.locator('#calcResult');
 
@@ -252,15 +251,11 @@ test.describe('luki po wpisaniu — kalkulator', () => {
     await expect(expr).toHaveValue(d30);
     await expect(page.locator('#toast.show')).toContainText('30 cyfr');
 
-    // Przejście BigInt → float: dokładny BigInt (20 cyfr + 1 → …891), potem dzielenie /2
+    // Dokładny BigInt (20 cyfr + 1 → …891), potem dzielenie /2
     await setExpr(page, '12345678901234567890+1');
     await expect.poll(async () => (await res.textContent()).replace(/[\s\u00a0\u202f]/g, '')).toBe('12345678901234567891');
 
     await setExpr(page, '12345678901234567890/2');
-    await expect.poll(async () => norm(await res.textContent())).not.toBe('');
-    await expect(res).not.toContainText('Nie dzielimy');
-    await expect(res).not.toContainText('Liczba za duża');
-    const afterFloat = (await res.textContent()).replace(/[\s\u00a0\u202f]/g, '');
-    expect(afterFloat).toMatch(/^6172839450617/);
+    await expect.poll(async () => (await res.textContent()).replace(/[\s\u00a0\u202f]/g, '')).toBe('6172839450617283945');
   });
 });
