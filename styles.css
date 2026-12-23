@@ -6274,9 +6274,6 @@
     border-radius: var(--radius);
     padding: 0 12px;
 }
-@media (max-width: 330px) {
-    .calc-layout-toggle--tools span { display: none; } /* bardzo wąsko: sama ikona (opis w title) */
-}
 .calc-workspace-bar .calc-layout-toggle { margin-left: 12px; }
 
 /* ============================================================
@@ -6295,10 +6292,6 @@
 .calc-keys-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .calc-keys-toggle--tools { flex-shrink: 0; min-height: 48px; border-radius: var(--radius); padding: 0 12px; }
 .calc-workspace-bar .calc-keys-toggle { margin-left: 8px; }
-@media (max-width: 430px) { /* telefon: 4 przyciski w rzędzie — „Historia” jako ikona + licznik, napis dla czytnika */
-    .calc-tools .history-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .calc-tools .history-open-btn { position: relative; justify-content: center; }
-}
 body.calc-sentence .calc-keys-toggle { display: none; } /* tryb „Zdanie” nie ma klawiatury */
 
 /* Klawiatura matematyczna „Wzory” (spec 2026-12-02): pasek narzędzi + 4 chipy + 4 rzędy w tej samej wysokości co 4×5 */
@@ -6793,10 +6786,6 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     #panel-calculator .calc-grid.calc-grid--wzory { margin-inline: -6px; }
     .calc-kb-page--cols-6 { gap: 3px; }
     .calc-tools { gap: 4px; }
-    .calc-tools .history-open-btn { padding: 0 6px; }
-    .calc-tools .calc-help-btn { min-width: 44px; padding: 0 8px; font-size: .74rem; }
-    .calc-tools .calc-layout-toggle--tools,
-    .calc-tools .calc-keys-toggle--tools { padding: 0 6px; font-size: .74rem; }
 }
 @media (min-width: 520px) {
     .calc-kb-scroll-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -7176,17 +7165,7 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
     .tools-sheet-item small { font-size: .74rem; color: var(--text-muted); }
     .tools-sheet-item.is-active { background: var(--primary-light); }
 }
-/* Rząd Historia · Zdanie/Klawisze · Ściąga na telefonie — trzy przyciski muszą się zmieścić
-   (licznik historii nachodził na przełącznik układu) */
-@media (max-width: 639px) {
-    .calc-tools { gap: 5px; }
-    .calc-tools .history-open-btn { padding: 0 8px; gap: 5px; }
-    .calc-tools .history-count { min-width: 22px; height: 22px; padding: 0 5px; font-size: .74rem; }
-    .calc-tools .calc-scan-btn--tools { inline-size: 44px; min-width: 44px; }
-    .calc-tools .calc-help-btn { min-width: 44px; padding: 0 10px; font-size: .82rem; }
-    .calc-tools .calc-layout-toggle--tools { padding: 0 8px; font-size: .82rem; }
-    .calc-tools .calc-keys-toggle--tools { padding: 0 8px; font-size: .82rem; }
-}
+@media (max-width: 639px) { .calc-tools { gap: 5px; } }
 /* Tryb zdania na tablecie (640–1023 px): karta wypełnia wysokość jak na telefonie
    (wcześniej kończyła się w połowie ekranu, pod spodem pusto). */
 @media (min-width: 640px) and (max-width: 1023px) {
@@ -8148,18 +8127,7 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
         gap: 4px;
         flex-wrap: nowrap;
     }
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .history-label {
-        position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-    }
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .history-open-btn,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-help-btn,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-layout-toggle--tools,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-keys-toggle--tools,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-scan-btn--tools {
-        min-height: 40px;
-        padding: 0 7px;
-        font-size: 0.76rem;
-    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools > * { height: 42px; min-height: 42px; }
     body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-grid {
         grid-column: 2;
         grid-row: 1 / -1;
@@ -8196,3 +8164,15 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     #panel-calculator .calc-tools { margin-top: 5px; padding-bottom: 0; }
     #panel-calculator .calc-tools > * { min-height: 42px; height: 42px; }
 }
+
+/* Rząd narzędzi: ikona z podpisem, cztery przyciski tej samej szerokości i „i” bez podpisu. Licznik historii stoi obok zegara, więc go nie zasłania. */
+.calc-tools > * { flex: 1 1 0; min-width: 0; height: 48px; min-height: 48px; padding: 0 1px; }
+.calc-tools > .calc-help-btn { flex: 0 0 44px; min-width: 44px; }
+.calc-tools > :not(.calc-help-btn) { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 .6875rem/1 var(--font); white-space: nowrap; }
+.calc-tools > .history-open-btn { display: grid; grid-template: 18px auto / auto auto; place-content: center; gap: 4px 2px; }
+.calc-tools .history-open-btn .btn-with-icon { display: contents; }
+.calc-tools .history-label { grid-row: 2; grid-column: 1 / -1; text-align: center; }
+.calc-tools .history-count { grid-row: 1; grid-column: 2; min-width: 16px; height: 16px; padding: 0 4px; font-size: .625rem; }
+.calc-tools .ui-icon { width: 18px; height: 18px; flex: none; }
+.calc-tools .calc-keys-toggle::after { content: none; } /* szerokość trzyma już flex */
+body.calc-sentence .calc-tools > .calc-keys-toggle { display: none; }

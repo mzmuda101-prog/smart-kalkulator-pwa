@@ -26,6 +26,29 @@ test('klawisze i narzędzia mieszczą się nad dolnym paskiem (Liczby i Wzory)',
   await expect.poll(bad).toEqual([]);
 });
 
+test('podpisy narzędzi mieszczą się, a licznik 99+ nie zasłania zegara', async ({ page }) => {
+  await page.locator('#calcExpr').fill('2+3');
+  await page.locator('#calcExpr').press('Enter');
+  await expect(page.locator('#historyCount')).toHaveText('1');
+  await page.evaluate(() => {
+    const one = JSON.parse(localStorage.matm0_calc_history)[0];
+    localStorage.matm0_calc_history = JSON.stringify(Array.from({ length: 120 }, (_, i) => ({ ...one, id: `t${i}` })));
+  });
+  await page.reload();
+  await expect(page.locator('#historyCount')).toHaveText('99+');
+  await expect(page.locator('.calc-tools > *:visible')).toHaveText([/Historia/, 'Skanuj', 'Wzory', 'Zdanie', '']);
+  const r = await page.evaluate(() => {
+    const box = (/** @type {string} */ q) => /** @type {Element} */ (document.querySelector(q)).getBoundingClientRect();
+    const out = [...document.querySelectorAll('.calc-tools > *')].filter((b) => [...b.querySelectorAll('span, svg')].some((k) => {
+      const a = b.getBoundingClientRect(), c = k.getBoundingClientRect();
+      return c.width && (c.left < a.left || c.right > a.right || c.top < a.top || c.bottom > a.bottom);
+    })).map((b) => b.className);
+    return { out, gap: box('#historyCount').left - box('#openHistory svg').right };
+  });
+  expect(r.out).toEqual([]);
+  expect(r.gap).toBeGreaterThanOrEqual(0);
+});
+
 test('Ustawienia nie przewijają się w bok', async ({ page }) => {
   await page.locator('#settingsBtn').click();
   await expect.poll(() => page.locator('#settingsModal').evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);

@@ -3395,6 +3395,8 @@
                     //      z CSS, napis tylko przygasa jak klawiatura obok — sama opacity, więc na GPU także w Chromium
                     if (animate && !_isReducedMotion() && typeof lab.animate === 'function') lab.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
                 }
+                var use = b.querySelector('use');
+                if (use) use.setAttribute('href', on ? '#i-keypad' : '#i-formula');
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
                 b.title = on ? 'Wróć do prostego kalkulatora 4×5' : 'Klawiatura matematyczna: ułamki, pierwiastki, trygonometria, granice';
             });
@@ -7380,7 +7382,7 @@
 
         function renderHistory() {
             if (typeof renderCalcTape === 'function') renderCalcTape();
-            numberFlow(historyCount, String(STATE.history.length));
+            numberFlow(historyCount, STATE.history.length > 99 ? '99+' : String(STATE.history.length));
             // „Wyczyść" nieaktywne, gdy nie ma czego czyścić (puste albo same przypięte).
             if (clearHistoryBtn) clearHistoryBtn.disabled = !STATE.history.some(function(it) { return !it.pinned; });
             historyList.replaceChildren();
