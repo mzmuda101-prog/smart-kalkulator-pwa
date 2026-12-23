@@ -2500,7 +2500,7 @@
                     var u = uRaw ? (' ' + uRaw) : '';
                     btn.appendChild(document.createTextNode((global ? '@' : '') + k + ' '));
                     var sm = document.createElement('small');
-                    var valStr = (_isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
+                    var valStr = (typeof val === 'string' ? window.MATM0_NUMERIC.groupBigIntStr(val) : _isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
                     // Audyt #58: podpowiedź, że „razem”/„półsuma” sumuje bieżącą sekcję
                     if (!global && hasSections && /^(?:razem|suma|półsuma|polsuma)$/i.test(k)) {
                         valStr += ' · sekcja';
