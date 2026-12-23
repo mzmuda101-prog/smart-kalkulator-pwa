@@ -400,10 +400,28 @@
            [EN] Toast Notification
            ============================================================ */
         let toastTimer = null;
+        // Kalkulator: dół ekranu to klawisze i narzędzia, więc dymek siada na górnym pasku. Notatnik, wykres na pełnym ekranie i Ustawienia zostają przy dole.
+        function _toastAtTop() {
+            var b = document.body.classList;
+            return STATE.activeTab === 'calculator' && !b.contains('notepad-open') && !b.contains('graph-fs-open') && !b.contains('settings-open');
+        }
         function _positionToast() {
             if (!toast) return;
             var vv = window.visualViewport;
             var viewportWidth = vv ? vv.width : window.innerWidth;
+            toast.style.left = ''; toast.style.maxWidth = '';
+            if (toast.hasAttribute('data-top')) {
+                toast.style.top = ''; toast.style.bottom = '';
+                // Telefon: dymek z „Cofnij” mieści się na lewo od przycisków nagłówka (motyw, Ustawienia), żeby nie przejmował ich stuknięć.
+                var firstBtn = viewportWidth < 640 && toast.classList.contains('has-action')
+                    && Array.from(document.querySelectorAll('.header-actions > button')).find(function(b) { return b.getBoundingClientRect().width > 0; });
+                if (firstBtn) {
+                    var room = Math.max(202, firstBtn.getBoundingClientRect().left);
+                    toast.style.left = room / 2 + 'px';
+                    toast.style.maxWidth = (room - 12) + 'px';
+                }
+                return;
+            }
             if (viewportWidth >= 640) {
                 toast.style.top = '';
                 toast.style.bottom = '';
@@ -434,6 +452,17 @@
             toast.style.top = '';
             toast.style.bottom = '';
         }
+        // Zmiana ekranu przy widocznym dymku: staje na nowym miejscu od razu, a „Cofnij” dalej działa.
+        function _toastFollow() {
+            if (!toast || !toast.classList.contains('show') || toast.hasAttribute('data-top') === _toastAtTop()) return;
+            _clearToastMorph();
+            toast.style.transition = 'none';
+            toast.toggleAttribute('data-top', _toastAtTop());
+            _positionToast();
+            void toast.offsetWidth;
+            toast.style.transition = '';
+        }
+        if (typeof MutationObserver === 'function') new MutationObserver(_toastFollow).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // Notatnik, Ustawienia, wykres na pełnym ekranie
         function _queueToastPosition() { requestAnimationFrame(_positionToast); }
         window.addEventListener('resize', _queueToastPosition);
         if (window.visualViewport) window.visualViewport.addEventListener('resize', _queueToastPosition);
@@ -468,6 +497,7 @@
             var oldW = canMorph ? toast.getBoundingClientRect().width : 0;
             _clearToastMorph();
             toast.className = 'toast ' + (type || '');
+            toast.toggleAttribute('data-top', _toastAtTop());
             var msgSpan = document.createElement('span');
             msgSpan.className = 'toast-msg';
             msgSpan.textContent = _toastPlainText(message);
@@ -517,8 +547,10 @@
                     }, toastDur + 30);
                 }
             } else {
-                // [EN] Force reflow to restart animation
+                // [EN] Force reflow to restart animation; bez przejścia, żeby po zmianie krawędzi (góra/dół) dymek nie jechał przez cały ekran
+                toast.style.transition = 'none';
                 void toast.offsetWidth;
+                toast.style.transition = '';
                 toast.classList.add('show');
                 _positionToast();
             }
@@ -1243,6 +1275,7 @@
             // kawałków OD RAZU (flush), żeby zakładka była kompletna; każde zadanie i tak raz.
             if (tabName !== 'calculator') flushDeferredInit();
             STATE.activeTab = tabName;
+            _toastFollow();
             var titles = {
                 calculator: 'Kalkulator — Smart Kalkulator',
                 komenda:    'Komenda — Smart Kalkulator',
@@ -1488,7 +1521,7 @@
                         var btn = document.createElement('button');
                         btn.type = 'button';
                         btn.className = 'calc-btn calc-btn--' + row[i + 1];
-                        btn.textContent = row[i];
+                        btn.textContent = row[i] === '.' ? ',' : row[i];
                         btn.setAttribute('data-action', row[i]);
                         if (btnAria[row[i]]) btn.setAttribute('aria-label', btnAria[row[i]]);
                         calcGrid.appendChild(btn);
@@ -2790,6 +2823,12 @@
                 var subFrag = document.createDocumentFragment();
                 subFrag.append(_fkInline(sub[1]), s);
                 if (sub[3]) subFrag.append(document.createTextNode('='));
+                if (sub[2].indexOf('\u25A1') < 0) { // [EN] etykieta klawisza jest flexem, a w nim vertical-align nie działa: „n” stało na linii litery
+                    var subLine = document.createElement('span');
+                    subLine.appendChild(subFrag);
+                    el.replaceChildren(subLine);
+                    return;
+                }
                 el.replaceChildren(subFrag);
                 return;
             }
@@ -3380,6 +3419,8 @@
                     //      z CSS, napis tylko przygasa jak klawiatura obok — sama opacity, więc na GPU także w Chromium
                     if (animate && !_isReducedMotion() && typeof lab.animate === 'function') lab.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
                 }
+                var use = b.querySelector('use');
+                if (use) use.setAttribute('href', on ? '#i-keypad' : '#i-formula');
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
                 b.title = on ? 'Wróć do prostego kalkulatora 4×5' : 'Klawiatura matematyczna: ułamki, pierwiastki, trygonometria, granice';
             });
@@ -7365,7 +7406,7 @@
 
         function renderHistory() {
             if (typeof renderCalcTape === 'function') renderCalcTape();
-            numberFlow(historyCount, String(STATE.history.length));
+            numberFlow(historyCount, STATE.history.length > 99 ? '99+' : String(STATE.history.length));
             // „Wyczyść" nieaktywne, gdy nie ma czego czyścić (puste albo same przypięte).
             if (clearHistoryBtn) clearHistoryBtn.disabled = !STATE.history.some(function(it) { return !it.pinned; });
             historyList.replaceChildren();
@@ -10563,6 +10604,48 @@
                 }, function() { showToast('Nie udało się usunąć modelu', 'error'); });
             });
         }
+        // Skróty do działów w Ustawieniach: przyciski powstają z nagłówków w treści, więc nazwy zawsze są te same.
+        var _setNav = document.getElementById('settingsNav');
+        var _setHeads = _setNav ? Array.from(settingsModal.querySelectorAll('.settings-section')) : []; // [EN] bez rzędu (starszy HTML z pamięci service workera) aplikacja ma wstać normalnie
+        var _setNow = -1, _setTapped = false; // po stuknięciu podświetlenie stoi na wybranym dziale, aż człowiek sam przewinie
+        function _setNavShow(b) {
+            _setNav.scrollTo({ left: b.offsetLeft - (_setNav.clientWidth - b.offsetWidth) / 2, behavior: _smoothOrAuto() });
+        }
+        function _setNavMark(i) {
+            if (i === _setNow) return;
+            _setNow = i;
+            Array.from(_setNav.children).forEach(function(b, k) { if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+            _setNavShow(_setNav.children[i]);
+        }
+        function _setNavSync() {
+            if (!_setNav) return;
+            var head = _setNav.parentElement.offsetHeight, view = settingsModal.clientHeight - head;
+            settingsModal.style.scrollPaddingTop = head + 'px'; // Tab też nie chowa pola pod rzędem
+            if (_setTapped) return;
+            // Linia czytania zjeżdża na dół okna na ostatnim ekranie, więc krótkie działy z końca też się podświetlą.
+            var left = settingsModal.scrollHeight - settingsModal.clientHeight - settingsModal.scrollTop;
+            var line = settingsModal.scrollTop + head + 24 + Math.max(0, view - 24 - left), i = 0;
+            _setHeads.forEach(function(h, k) { if (h.offsetTop <= line) i = k; });
+            _setNavMark(i);
+        }
+        _setHeads.forEach(function(h, i) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'settings-nav-btn';
+            b.textContent = h.textContent;
+            b.addEventListener('click', function() {
+                _setTapped = true;
+                _setNavMark(i);
+                settingsModal.scrollTo({ top: h.offsetTop - _setNav.parentElement.offsetHeight - 12, behavior: _isReducedMotion() ? 'auto' : 'smooth' });
+            });
+            // Tab: przeglądarka dosuwa rząd tylko częściowo. Mysz i palec pomijamy, bo rząd uciekłby spod stuknięcia.
+            b.addEventListener('focus', function() { if (b.matches(':focus-visible')) requestAnimationFrame(function() { _setNavShow(b); }); });
+            _setNav.appendChild(b);
+        });
+        settingsModal.addEventListener('scroll', _setNavSync, { passive: true });
+        ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function(t) {
+            settingsModal.addEventListener(t, function(e) { if (t === 'wheel' || t === 'touchmove' || !_setNav || !_setNav.contains(e.target)) _setTapped = false; }, { passive: true });
+        });
         function openSettings() {
             buildCurrencyOptions();
             syncUnitProfileSelect();
@@ -10589,6 +10672,7 @@
             syncModelRow();
             if (settingsVersion) settingsVersion.textContent = 'Wersja ' + (window.APP_VERSION || '—');
             document.body.classList.add('settings-open');
+            _setTapped = false; _setNavSync();
             settingsModal.setAttribute('aria-hidden', 'false'); settingsModal.inert = false;
             dialogOpened(settingsModal, settingsClose);
             settingsBackdrop.setAttribute('aria-hidden', 'false');
