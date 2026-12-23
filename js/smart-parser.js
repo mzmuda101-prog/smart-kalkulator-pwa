@@ -1609,8 +1609,11 @@
         return null;
     }
     function resolveCalcAnswer(raw, lastAnswer) {
-        if (lastAnswer === null || !isFinite(lastAnswer)) return raw;
-        return String(raw == null ? '' : raw).replace(/\b(?:ans|wynik|poprzedni|ostatni|last|previous)\b/gi, '(' + String(lastAnswer) + ')');
+        // [EN] ans bywa zapisem BigInt (250! → Number = ∞, więc isFinite go odrzucało) albo 1.4e+22 („e” czytało się jak liczba e)
+        var big = typeof lastAnswer === 'string' && /^-?\d+(?:\.\d+)?$/.test(lastAnswer);
+        if (lastAnswer === null || (!big && !isFinite(lastAnswer))) return raw;
+        var ansTxt = big ? lastAnswer : _plainDecimalStr(lastAnswer);
+        return String(raw == null ? '' : raw).replace(/\b(?:ans|wynik|poprzedni|ostatni|last|previous)\b/gi, '(' + ansTxt + ')');
     }
     function resolveFunctionConstants(raw, options) {
         var opts = options || {};
@@ -2669,15 +2672,16 @@
             expr = resolveCalcAnswer(expr, opts.lastAnswer);
             expr = resolveTrigDegrees(expr);
             var _NUM = _numeric();
-            var bigStr = _NUM.tryBigIntCalc ? _NUM.tryBigIntCalc(expr) : null;
-            if (bigStr !== null) {
-                var bigNeeded = /\d{16,}/.test(expr.replace(/\s+/g, '')) ||
-                    bigStr.replace('-', '').length > 15;
-                if (bigNeeded) {
+            // Dokładne liczenie na ułamkach BigInt: długie i wielkie liczby bez gubienia cyfr. Kwoty idą floatem (kurs, grosze).
+            var exact = curRes.hasCurrency || !_NUM.tryExactCalc ? null : _NUM.tryExactCalc(expr);
+            var exactErr = exact && exact.error ? exact.error : null;
+            if (exactErr) exact = null;
+            if (exact) {
+                var ex6 = _NUM.exactToDecimal(exact, 6), exP = ex6.str.replace('-', '').split('.');
+                if (exP[0].length > 15 || (exact.long && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) {
                     return {
-                        big: true, bigStr: bigStr,
-                        text: _NUM.groupBigIntStr ? _NUM.groupBigIntStr(bigStr) : bigStr,
-                        kind: 'number',
+                        big: true, bigStr: ex6.str, text: _NUM.groupBigIntStr(ex6.str), kind: 'number', exact: ex6.exact,
+                        exactText: ex6.exact ? null : _NUM.groupBigIntStr(_NUM.exactToDecimal(exact, 15).str),
                     };
                 }
             }
@@ -2719,6 +2723,7 @@
             var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr, { degrees: true }) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
             var value = fn(0);
+            if (exact && exact.peak) value = Number(_NUM.exactToDecimal(exact, 30).str); // [EN] 10^20 + 1 − 10^20 = 1, float dawał 0
             if (!curRes.hasCurrency && unitResult.workFactor) value = value * unitResult.workFactor;
             // [EN] jawna konwersja „… w <waluta>” zawsze daje walutę docelową (także w Notatniku z keepWorkCurrency)
             if (curRes.hasCurrency && curRes.curMul && isFinite(value) && (curRes.convert || !opts.keepWorkCurrency) && !curCancels) value = value * curRes.curMul;
@@ -2762,9 +2767,10 @@
             // [EN] 1/0 nie ma wyniku (nie ∞): napis jak w szkole, granice 0⁺/0⁻ podpowiada chip (js/hint-rules.js).
             // shortcut: dzielenie poznajemy po znaku / ÷ : w zapisie; 1e400/2 też tu trafi — rzadkie, rozdzielić przy błędzie
             if (!isFinite(value)) {
-                var _div0 = /[\/÷:]/.test(String(raw));
+                var _div0 = exactErr ? exactErr === 'div0' : /[\/÷:]/.test(String(raw));
                 return { value: null, unit: null, error: _div0 ? 'div0' : 'overflow', text: _div0 ? 'Nie dzielimy przez 0' : 'Liczba za duża', kind: 'number' };
             }
+            var rawValue = value;
             if (Math.abs(value) < 1e308 && value !== 0 &&
                 !(Number.isInteger(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER)) {
                 value = parseFloat(value.toPrecision(15));
@@ -2796,8 +2802,14 @@
                     exactNumText = _formatLocaleNumber(value, 15) + (unit ? ' ' + unit : '');
                 }
             }
+            // [EN] 15 cyfr floata nie pokazało całej prawdy (14 142 135 623,731) — dokładny ułamek rozstrzyga, inaczej _roundedBig w evaluate
+            if (!exact && Math.abs(value) >= 1e9 && Math.abs(rawValue - value) > Math.abs(value) * 9e-16) approxNum = true;
+            if (!approxNum && exact && isFinite(value)) {
+                var shownQ = _NUM.tryExactCalc(_plainDecimalStr(value));
+                if (shownQ && !shownQ.error && shownQ.n * exact.d !== exact.n * shownQ.d) approxNum = true;
+            }
             return {
-                value: value, unit: unit, text: readableTime, kind: valKind,
+                value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: !!exact,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
                 explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat)
                     || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat) || angleExplain,
@@ -2899,7 +2911,21 @@
         }
         return null;
     }
+    /* [EN] Wynik z floata, w którym zera na końcu nie są prawdziwymi cyframi: ponad 2^53, z liczby dłuższej niż 15 cyfr
+       albo z częścią dziesiętną, na którą zabrakło miejsca w 15 cyfrach. Taki wynik dostaje „≈”. */
+    function _roundedBig(raw, r) {
+        if (!r || r.big || r.exact === false || r._exactKnown || typeof r.value !== 'number' || !isFinite(r.value) || r.text != null) return r;
+        var v = Math.abs(r.value), sig = _plainDecimalStr(v).replace('.', '').replace(/^0+|0+$/g, '').length;
+        var longLit = (String(raw).replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:[.,]\d+)?/g) || [])
+            .some(function (t) { return t.replace(/[.,]/g, '').replace(/^0+/, '').length > 15; });
+        var cut = v >= 1e9 && !Number.isInteger(v) && sig >= 15 && !(r.kind === 'money' && v < 1e13);
+        if (longLit || v > Number.MAX_SAFE_INTEGER || cut) r.exact = false;
+        return r;
+    }
     function evaluate(raw, options) {
+        return _roundedBig(raw, _evaluateAny(raw, options));
+    }
+    function _evaluateAny(raw, options) {
         var opts = options || {};
         var core = _evaluateCore(raw, opts);
         if (opts.__noSynonyms || !_isEmptyResult(core)) return core;
