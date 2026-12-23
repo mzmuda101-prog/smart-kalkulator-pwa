@@ -37,6 +37,7 @@ const SUITES = [
     'test/engine-debug.js',
     'test/baseline.js',
     // regresje obszarowe
+    'test/duze-liczby.js',
     'test/notepad-oracle.js',
     'test/notepad-worker-parity.js',
     'test/notepad-caret.js',

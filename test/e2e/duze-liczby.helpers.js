@@ -2,6 +2,7 @@
 // z niezależnego liczenia (test/fixtures/duze-liczby.py). Bez „≈” zgadza się każda cyfra, z „≈” — tyle cyfr, ile pokazano.
 const { expect } = require('playwright/test');
 const { waitAppReady } = require('./calc-ui.helpers');
+const { openNotepad } = require('./notepad-caret.helpers');
 const CASES = require('../fixtures/duze-liczby.json');
 
 const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -190,6 +191,50 @@ function defineBigNumberTests(test) {
     await waitAppReady(page);
     const got = await page.evaluate(() => window.__matm0.evalNotepadLines('masa: 123456789012345678\n10\nrazem\n@masa/2').map((l) => l.text));
     expect(got.map((t) => t.replace(/[\s\u00a0]/g, ''))).toEqual(['123456789012345678', '10', '123456789012345688', '61728394506172839']);
+  });
+
+  test('„≈” stoi tylko przy wyniku, który ekran ucina', async ({ page }) => {
+    await waitAppReady(page);
+    for (const [v, text, approx] of [
+      ['6285,18-6058,98', '226,2', false], ['404-99%', '4,04', false], ['10000-9832,39', '167,61', false],
+      ['8842355,14115387', '8842355,141154', true], ['72132841270038334102 mod 293', '123', false],
+    ]) {
+      await setExpr(page, v);
+      const s = await readScreen(page);
+      expect([v, s.text.replace(/[\s\u00a0\u202f]/g, ''), s.approx]).toEqual([v, text, approx]);
+    }
+  });
+
+  test('notatnik ze zmienną o tysiącach cyfr nie zamarza', async ({ page }) => {
+    await waitAppReady(page);
+    await openNotepad(page);
+    for (const x of ['1000!', '9^8192']) {
+      const ms = await page.evaluate((v) => {
+        const el = document.querySelector('textarea.np-text'), t = performance.now();
+        el.value = `masa: ${v}\n@masa + 1\n@masa / 3\n7000+7`;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        void document.body.offsetHeight;
+        return new Promise((done) => {
+          (function k() { // ekran żyje dopiero, gdy ostatnia linia ma wynik
+            if (/7\s?007/.test(document.getElementById('npEditor').textContent) || performance.now() - t > 20000) done(performance.now() - t);
+            else requestAnimationFrame(k);
+          })();
+        });
+      }, x);
+      console.log(`notatnik ${x}: ${Math.round(ms)} ms`);
+      expect(ms, x).toBeLessThan(1500); // przed poprawką 2,6 s i 23,5 s
+      await page.evaluate(() => { const el = document.querySelector('textarea.np-text'); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    }
+  });
+
+  test('za długi wzór wstawiany z zewnątrz nie rusza pola', async ({ page }) => {
+    await waitAppReady(page);
+    for (const v of ['12+30', '']) {
+      await setExpr(page, v);
+      await page.evaluate(() => window.__matm0.setCalcExpression('1+'.repeat(130) + '1'));
+      await expect(page.locator('#calcExpr')).toHaveValue(v);
+      await expect(page.locator('#toast.show')).toContainText('240 znaków');
+    }
   });
 }
 
