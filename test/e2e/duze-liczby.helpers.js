@@ -222,7 +222,7 @@ function defineBigNumberTests(test) {
         });
       }, x);
       console.log(`notatnik ${x}: ${Math.round(ms)} ms`);
-      expect(ms, x).toBeLessThan(1500); // przed poprawką 2,6 s i 23,5 s
+      expect(ms, x).toBeLessThan(1500); // przed poprawką 4 s i 30 s: silnik i osobny element na każdą cyfrę
       await page.evaluate(() => { const el = document.querySelector('textarea.np-text'); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
     }
   });

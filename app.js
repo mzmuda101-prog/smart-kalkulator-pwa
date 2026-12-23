@@ -1087,9 +1087,12 @@
             el.setAttribute('data-nf', '');
             if (prev === next && !first) return;
             var oldW = prevW != null ? prevW : (!first && el.hasAttribute('data-nf-w') ? el.getBoundingClientRect().width : 0);
-            var usedOfficial = _NF_BRIDGE && _NF_BRIDGE.sync(el, next, { animate: !first && !!prev, prevText: prev });
+            // [EN] setki cyfr (1000! w Notatniku) to zwykły tekst: element na każdą cyfrę blokował ekran na sekundy, a dymek i tak je ucina
+            var tooLong = Math.max(prev.length, next.length) > 120;
+            var usedOfficial = !tooLong && _NF_BRIDGE && _NF_BRIDGE.sync(el, next, { animate: !first && !!prev, prevText: prev });
             if (!usedOfficial) {
-                if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
+                if (tooLong) el.textContent = next;
+                else if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
                     el.textContent = '';
                     (markup || _flowAppendText)(el, next);
                 }
