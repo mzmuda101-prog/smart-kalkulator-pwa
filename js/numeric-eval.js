@@ -128,6 +128,20 @@
         return (neg ? '-' : '') + parts.join('\u00a0') + (p[1] ? ',' + p[1] : '');
     }
 
+    /** Wielka liczba krótko, do 7 cyfr: „10 715 086…” → { text: '1,071509 · 10³⁰¹', digits: 302 }; mniej niż minDigits cyfr albo nie sama liczba → null.
+     *  @param {string} flat @param {number} minDigits */
+    function bigToSci(flat, minDigits) {
+        var m = /^([−-]?)(\d+)(?:,\d+)?$/.exec(String(flat).replace(/[\s\u00a0\u202f]/g, ''));
+        if (!m || m[2].length < minDigits) return null;
+        var d = m[2], e = d.length - 1, rs = ((BigInt(d.slice(0, 8)) + 5n) / 10n).toString();
+        if (rs.length > 7) { rs = rs.slice(0, 7); e++; }
+        var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', tail = rs.slice(1).replace(/0+$/, '');
+        return {
+            text: (m[1] ? '−' : '') + rs.charAt(0) + (tail ? ',' + tail : '') + ' · 10' + String(e).replace(/\d/g, function (c) { return SUP.charAt(+c); }),
+            digits: d.length,
+        };
+    }
+
     function stripFunctionPrefix(raw) {
         return String(raw || '')
             .trim()
@@ -789,6 +803,7 @@
         tryExactCalc: tryExactCalc,
         exactToDecimal: exactToDecimal,
         groupBigIntStr: groupBigIntStr,
+        bigToSci: bigToSci,
         stripFunctionPrefix: stripFunctionPrefix,
         insertImplicitMultiplication: insertImplicitMultiplication,
         compileGraphExpression: compileGraphExpression,

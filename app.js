@@ -7269,6 +7269,7 @@
            „30.1 = 30.1.2026 (piątek)" → klik wstawiał „30.1.2026(piątek)" i wynik „—",
            bo opisowy nawias z nazwą dnia nie jest częścią wyrażenia.
            Kolejność prób: wynik → wynik bez opisu w nawiasie → samo działanie. */
+        function _ansOf(res) { return res.big ? res.bigStr : res.value; }
         function _historyReusableText(resultPart, exprPart) {
             var cands = [];
             function add(t) {
@@ -7281,7 +7282,7 @@
             var resTxt = String(resultPart || '').trim();
             if (exprPart && (resTxt.length > CALC_MAX_EXPR_CHARS || resTxt.charAt(0) === '≈')) {
                 var resH = evalCalcExpression(exprPart, { preview: true });
-                return { text: _calcFieldAfterEquals(exprPart, resH, null), isResult: true, ans: resH.big ? resH.bigStr : resH.value };
+                return { text: _calcFieldAfterEquals(exprPart, resH, null), isResult: true, ans: _ansOf(resH) };
             }
             add(resultPart);
             add(String(resultPart || '').replace(/\s*\([^)]*\)\s*$/, '')); // bez opisu w nawiasie
@@ -7290,7 +7291,7 @@
                 try {
                     var r = evalCalcExpression(cands[i], { preview: true });
                     if (r && !r.pendingFx && (r.value !== null || r.text != null || r.big)) {
-                        return { text: cands[i], isResult: true };
+                        return { text: cands[i], isResult: true, ans: _ansOf(r) };
                     }
                 } catch (e) { /* próbuj następnego kandydata */ }
             }
@@ -7360,6 +7361,21 @@
             return li;
         }
 
+        // P3: wynik dłuższy niż HIST_LONG_DIGITS cyfr w jednej linii („≈ 1,071509 · 10³⁰¹”, pod spodem „302 cyfry”). Pełna liczba
+        // zostaje w item.text, więc kopiowanie i szukanie widzą wszystkie cyfry.
+        var HIST_LONG_DIGITS = 30;
+        function _fillHistResult(el, resultPart, withCount) {
+            var sci = _NUMERIC.bigToSci(resultPart.replace(/^≈\s*/, ''), HIST_LONG_DIGITS + 1);
+            el.textContent = sci ? '≈ ' + sci.text : resultPart;
+            if (!sci) return;
+            el.classList.add('is-sci');
+            if (!withCount) return;
+            var n = sci.digits, few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+            var small = document.createElement('small');
+            small.textContent = ' ' + n + (few ? ' cyfry' : ' cyfr');
+            el.appendChild(small);
+        }
+
         function renderHistory() {
             if (typeof renderCalcTape === 'function') renderCalcTape();
             numberFlow(historyCount, String(STATE.history.length));
@@ -7405,7 +7421,7 @@
                 spanExpr.textContent = exprPart;
                 var spanResult = document.createElement('span');
                 spanResult.className = 'result';
-                spanResult.textContent = resultPart;
+                _fillHistResult(spanResult, resultPart, true);
                 // [EN] Wiersz historii ma DWIE polowy i kazda robi co innego:
                 // dotkniesz dzialania - wraca to, co bylo WPISANE (mozna poprawic i policzyc
                 // jeszcze raz); dotkniesz wyniku - wraca WYNIK (liczysz dalej).
@@ -7420,7 +7436,7 @@
                     spanResult.setAttribute('data-hint', 'Licz dalej na tym wyniku');
                     spanResult.setAttribute('role', 'button');
                     spanResult.setAttribute('tabindex', '0');
-                    spanResult.setAttribute('aria-label', 'Użyj wyniku: ' + resultPart);
+                    spanResult.setAttribute('aria-label', 'Użyj wyniku: ' + spanResult.textContent);
                 }
 
                 // Akcje pozycji: przypnij + kopiuj. stopPropagation, by nie odpalić reuse na klik wiersza.
@@ -7516,24 +7532,8 @@
                     }
                     // [EN] Klik w lewa polowe = wroc do DZIALANIA, w prawa = uzyj WYNIKU.
                     var onExpr = !!(e && e.target && e.target.closest && e.target.closest('.expr'));
-                    var reuse = (onExpr && exprPart)
-                        ? { text: exprPart, isResult: false }
-                        : _historyReusableText(resultPart, exprPart);
+                    var reuse = _reuseHistoryPart(exprPart, resultPart, onExpr);
                     if (reuse) {
-                        var reusedNorm = reuse.text;
-                        _calcCommitValue(reusedNorm, reusedNorm.length, reusedNorm.length);
-                        STATE.calc.justEvaluated = !!reuse.isResult;
-                        if (reuse.isResult) {
-                            var reusedNum = parseFloat(reusedNorm);
-                            // Duża liczba całkowita: trzymaj dokładny string (nie float, by nie zgubić cyfr).
-                            if (/^-?\d+$/.test(reusedNorm) && reusedNorm.replace('-', '').length > 15) {
-                                STATE.calc.ans = reusedNorm;
-                            } else if (isFinite(reusedNum)) {
-                                STATE.calc.ans = reusedNum;
-                            }
-                        }
-                        calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
-                        liveEval();
                         switchTab('calculator');
                         closeHistoryDrawer();
                         showToast(reuse.isResult ? 'Przywrócono wynik' : 'Przywrócono działanie', 'success');
@@ -7842,6 +7842,7 @@
         if (historyBackdrop) historyBackdrop.addEventListener('click', closeHistoryDrawer);
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape' && document.body.classList.contains('history-open')) {
+                e.preventDefault();
                 closeHistoryDrawer();
             }
             if (e.key === 'Escape' && document.body.classList.contains('help-open')) {
@@ -9220,12 +9221,7 @@
             if (!reuse) return false;
             _calcCommitValue(reuse.text, reuse.text.length, reuse.text.length);
             STATE.calc.justEvaluated = !!reuse.isResult;
-            if (reuse.isResult) {
-                var n = parseFloat(reuse.text);
-                if (reuse.ans != null) STATE.calc.ans = reuse.ans;
-                else if (/^-?\d+$/.test(reuse.text) && reuse.text.replace('-', '').length > 15) STATE.calc.ans = reuse.text;
-                else if (isFinite(n)) STATE.calc.ans = n;
-            }
+            if (reuse.isResult && reuse.ans != null) STATE.calc.ans = reuse.ans; // [EN] z silnika: parseFloat(„1 267 650…”) dawał 1
             try { calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length); } catch (e) {}
             liveEval();
             return reuse;
@@ -9261,8 +9257,8 @@
                 var br = document.createElement('button');
                 br.type = 'button';
                 br.className = 'calc-tape-res';
-                br.textContent = p.result;
-                br.setAttribute('aria-label', 'Użyj wyniku: ' + p.result);
+                _fillHistResult(br, p.result, false);
+                br.setAttribute('aria-label', 'Użyj wyniku: ' + br.textContent);
                 br.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, false); });
                 row.appendChild(be);
                 row.appendChild(br);
