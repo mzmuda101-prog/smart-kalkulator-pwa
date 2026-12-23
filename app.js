@@ -6328,6 +6328,8 @@
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
                 if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
                     ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
+                // [EN] kursor stanął przed zmianą skali (_syncCalcDrawn) — bez tego po „=” zostawał w środku liczby i o połowę za krótki
+                else { var crS = calcFormula.querySelector('.calc-caret'); if (crS && !crS.hidden) _placeCalcCaret(true); }
             }
             ink._fxFitGen = ink._fxGen;
             // [EN] 6 px z lewej + 10 px na kreskę z prawej — tyle samo co w sW: dopasowany wzór nie wystaje ani o piksel, więc pole
