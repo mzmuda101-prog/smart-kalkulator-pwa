@@ -1858,6 +1858,9 @@
             var shown = String(info.text).replace(/\s*\((poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela)\)/, '');
             if (shown !== String(info.text)) res.dataset.eqFull = '1';
             else delete res.dataset.eqFull;
+            // [EN] 1000! ucięte krawędzią dymka wyglądało jak zwykła liczba „402 387 260 077 093”; pełna stoi w podpowiedzi („= …”)
+            var sci = window.MATM0_NUMERIC.bigToSci(shown.replace(/^≈\s*/, ''), 31);
+            if (sci) shown = '≈ ' + sci.text;
             if (info.negated) shown = '− ' + shown; // zaliczka / rabat / zwrot — odejmowane od sumy
             res.classList.toggle('np-res-minus', !!info.negated);
             res.classList.toggle('np-res-smart', !!info.smart);

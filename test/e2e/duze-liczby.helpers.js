@@ -222,6 +222,9 @@ function defineBigNumberTests(test) {
         });
       }, x);
       console.log(`notatnik ${x}: ${Math.round(ms)} ms`);
+      const chip = page.locator('#npEditor .np-res').first();
+      await expect(chip).toHaveText(x === '1000!' ? '≈ 4,023873 · 10²⁵⁶⁷' : '≈ 1,427701 · 10⁷⁸¹⁷');
+      expect((await chip.getAttribute('data-eq')).replace(/\D/g, '').length).toBeGreaterThan(2500); // pełna liczba w podpowiedzi
       expect(ms, x).toBeLessThan(1500); // przed poprawką 4 s i 30 s: silnik i osobny element na każdą cyfrę
       await page.evaluate(() => { const el = document.querySelector('textarea.np-text'); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
     }
