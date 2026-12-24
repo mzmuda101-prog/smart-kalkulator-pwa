@@ -22,14 +22,16 @@
      * Dokładne + − × ÷ mod ^ ! ( ) na liczbach całkowitych i dziesiętnych (ułamki BigInt).
      * long: liczba w zapisie ma ponad 15 cyfr znaczących; peak: po drodze był wynik ≥ 10^15 (float gubiłby cyfry).
      * null: zapis poza zakresem tej ścieżki; error: 'div0' albo 'too-big'.
-     * @param {string} raw @returns {{ n: bigint, d: bigint, long: boolean, peak: boolean, error?: undefined } | { error: string } | null}
+     * known(liczba z kropką) — skąd jest ta liczba: undefined = wpisana, „1÷30” = licz na tym ułamku, null = przybliżenie na 15 cyfrach (rough: wynik też).
+     * @param {string} raw @param {(token: string) => string|null|undefined} [known]
+     * @returns {{ n: bigint, d: bigint, long: boolean, peak: boolean, rough: boolean, error?: undefined } | { error: string } | null}
      */
-    function tryExactCalc(raw) {
+    function tryExactCalc(raw, known) {
         var s = String(raw == null ? '' : raw).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
         if (/\d\s+(?!\d{3}(?!\d))\d/.test(s)) return null; // „2 345678” to dwie liczby, a nie odstęp między tysiącami
         s = s.replace(/\s+/g, '').replace(/,/g, '.').replace(/mod/gi, '#');
         if (!/^[0-9+\-*/#^()!.]+$/.test(s) || !/[0-9]/.test(s)) return null;
-        var i = 0, long = false, peak = false;
+        var i = 0, long = false, peak = false, rough = false;
         function peek() { return s.charAt(i); }
         /** @param {bigint} n @param {bigint} d @returns {Rat} */
         function mk(n, d) {
@@ -104,14 +106,16 @@
             var m = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(s.slice(i));
             if (!m) throw new Error('na');
             i += m[0].length;
-            var p = m[0].split('.'), dec = p[1] || '';
-            if ((p[0] + dec).replace(/^0+/, '').length > 15) long = true;
+            var p = m[0].split('.'), dec = p[1] || '', from = known && known(m[0]);
+            if (from) { var q = from.split('÷'); return mk(BigInt(q[0]), BigInt(q[1])); }
+            if (from === null) rough = true;
+            else if ((p[0] + dec).replace(/^0+/, '').length > 15) long = true;
             return mk(BigInt((p[0] || '0') + dec), 10n ** BigInt(dec.length));
         }
         try {
             var r = parseExpr();
             if (i !== s.length) return null; // niedoparsowane resztki
-            return { n: r.n, d: r.d, long: long, peak: peak };
+            return { n: r.n, d: r.d, long: long, peak: peak, rough: rough };
         } catch (e) {
             var why = /** @type {any} */ (e).message;
             return why === 'div0' || why === 'too-big' ? { error: why } : null;

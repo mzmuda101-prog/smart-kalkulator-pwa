@@ -38,6 +38,10 @@ export interface ParserEvaluateOptions {
   currencyCompactSymbols?: boolean;
   constants?: Array<{ name?: string; value?: unknown; kind?: string; unit?: string; dimensionless?: boolean }>;
   lastAnswer?: number | null;
+  /** Dokładny ułamek „ans” („1÷30”), null = przybliżenie, '' = dokładnie to, co w lastAnswer; bez tego jak ''. */
+  lastAnswerRatio?: string | null;
+  /** Liczby wstawione do działania zamiast widocznego wyniku (js/result-carry.js, open). */
+  literals?: Array<{ text: string; ratio: string | null }>;
   evalConstNumeric?: (c: { value?: unknown }) => number;
   unitDefs?: Record<string, { cat?: string; factor?: number; base?: string; custom?: boolean; dimensionless?: boolean }>;
   unitDisplay?: Record<string, string>;

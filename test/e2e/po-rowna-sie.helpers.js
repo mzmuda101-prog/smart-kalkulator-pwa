@@ -209,6 +209,86 @@ function defineCarryTests(test) {
     await shows(page, '0,1', '0,033333×3');
   });
 
+  test('klawisz z Wzorów na zaznaczonym wyniku usuwa jego wartość, a szablon wokół wyniku ją zostawia', async ({ page }) => {
+    await waitAppReady(page);
+    await page.locator('.calc-keys-toggle:visible').first().click();
+    const select = (a, b) => field(page).evaluate((el, r) => { el.focus(); el.setSelectionRange(r[0], r[1]); el.dispatchEvent(new Event('select', { bubbles: true })); }, [a, b]);
+    const result = async (expr) => { await type(page, expr); await page.keyboard.press('Enter'); };
+    for (const sentence of [false, true]) {
+      if (sentence) await page.evaluate(() => document.querySelector('.calc-layout-toggle').click()); // tu szablony idą po tekście, nie po drzewie
+      await result('4999999÷2500000');
+      await shows(page, '2', '2');
+      await caret(page, 0);
+      await page.keyboard.insertText('5+');
+      await select(0, 3);
+      await page.evaluate(() => { // klawiatura Wzorów jest w trybie Zdanie schowana, więc klawisz wciska Enter
+        const b = [...document.querySelectorAll('.calc-btn')].find((x) => (x.getAttribute('aria-label') || '').startsWith('logarytm o podstawie 2'));
+        b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+      await page.keyboard.insertText('8');
+      await shows(page, '3', 'log_2(8)');
+      await expect(page.locator('#calcApprox')).toBeHidden();
+    }
+    await page.evaluate(() => document.querySelector('.calc-layout-toggle').click());
+    await result('0,1÷3');
+    await shows(page, '0,033333', '0,033333');
+    await press(page, 'potęga', '2');
+    await append(page, '×900');
+    await shows(page, '1', '0,033333^(2)×900');
+  });
+
+  test('ułamek tylko z dokładnych liczb, długie liczby obok wyniku, ujemny wynik widoczny jako 0', async ({ page }) => {
+    await waitAppReady(page);
+    const approx = page.locator('#calcApprox');
+    for (const [chain, want, mark] of [
+      [['0,1÷3', '+123456789012345,1'], '123 456 789 012 345,133333', true], [['0,1÷3', '+12345678901234,56'], '12 345 678 901 234,593333', true],
+      [['100÷3', '+20%'], '40', false], [['1÷3', '×10%', '×3000000000000000'], '100 000 000 000 000', false], [['1000000÷3', ' tys', '×3'], '1 000 000 000', false],
+      [['3^0,5', '×2', '^2−12'], '0', false], [['sin(45)', '×2', '^2−2'], '0', false], [['cbrt(2)', '×2', '^3−16'], '0', false], [['pi', '×10^16'], '31 415 926 535 897 900', true],
+      [['-1÷10000000', '×10000000'], '-1', false], [['1÷10000000', '×10000000'], '1', false], [['-0,0000004', '×10000000'], '-4', false], [['100−100,0000001', '×10000000'], '-1', false],
+      [['-1÷10000000', '^2×100000000000000'], '1', false], [['5÷7', '−0,714286', '×10000000'], '0', false],
+    ]) {
+      await type(page, chain[0]);
+      for (const step of chain.slice(1)) { await press(page, '='); await append(page, step); }
+      await shows(page, want);
+      expect(await approx.isVisible(), chain.join(' = ')).toBe(mark);
+    }
+    // postać dokładna to jedna liczba: potęga zaraz po „=” obejmuje całość
+    for (const [sentence, keys, want] of [[false, ['^2−12'], '(2√3)^2−12'], [false, ['^', '2'], '(2√3)^2'], [true, ['^', '2'], '(2√3)^2'], [true, ['²'], '(2√3)²']]) {
+      await type(page, 'sqrt(3)');
+      await press(page, '=');
+      await append(page, '×2');
+      await press(page, '=');
+      if (sentence) await page.evaluate(() => document.querySelector('.calc-layout-toggle').click());
+      await append(page, keys[0]);
+      if (keys[1]) await page.keyboard.insertText(keys[1]);
+      await shows(page, keys.length === 1 && keys[0].length > 1 ? '0' : '12', want);
+      if (sentence) await page.evaluate(() => document.querySelector('.calc-layout-toggle').click());
+    }
+    for (const [first, then, want] of [['1÷3', 'ans×3', '1'], ['-1÷10000000', 'ans×10000000', '-1'], ['3^0,5', 'ans×2', '3,464102']]) {
+      await type(page, first);
+      await press(page, '=');
+      await type(page, then);
+      await shows(page, want);
+    }
+    await press(page, '=');
+    await append(page, '^2−12');
+    await shows(page, '0');
+    await expect(approx).toBeHidden();
+    // z historii i po skasowaniu minusa
+    await type(page, '-1÷3000000');
+    await press(page, '=');
+    await type(page, '7');
+    await page.evaluate(() => [...document.querySelectorAll('.history-item')].find((e) => e.querySelector('.expr').textContent.trim() === '-1÷3000000').querySelector('.result').click());
+    await append(page, '×3000000');
+    await shows(page, '-1', '0×3000000');
+    await type(page, '-5÷7');
+    await press(page, '=');
+    await caret(page, 0);
+    await page.keyboard.press('Delete');
+    await append(page, '−0,714286');
+    await shows(page, '0');
+  });
+
   test('historia: przypięty wpis bierze nowszą pełną wartość, a spacja na początku jej nie gubi', async ({ page }) => {
     await waitAppReady(page);
     await third(page);

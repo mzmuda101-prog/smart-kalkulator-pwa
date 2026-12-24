@@ -951,6 +951,27 @@
         return best ? { slotId: best.slotId, index: best.index } : { slotId: tree.root.id, index: tree.root.items.length };
     }
 
+    /** Dokąd po edycji drzewa trafił znak, który w tekście starego stał na pozycji pos; -1, gdy już go nie ma.
+     * @param {Tree} oldTree @param {Tree} newTree @param {number} pos @returns {number} */
+    function trackPos(oldTree, newTree, pos) {
+        /** @param {Tree} tree @param {(leaf: Item, at: number) => boolean} test @returns {{ id: string, at: number } | null} */
+        function leafWhere(tree, test) {
+            const slots = toExprMap(tree).slots;
+            /** @param {Slot} sl @returns {{ id: string, at: number } | null} */
+            const walk = (sl) => {
+                for (let i = 0; i < sl.items.length; i++) {
+                    const it = sl.items[i], at = slots[sl.id] ? slots[sl.id].offsets[i] : undefined;
+                    if (!isBlock(it)) { if (at !== undefined && test(it, at)) return { id: it.id, at: at }; continue; }
+                    for (const sub of it.slots) { const hit = walk(sub); if (hit) return hit; }
+                }
+                return null;
+            };
+            return walk(tree.root);
+        }
+        const old = leafWhere(oldTree, (it, at) => at === pos), now = old && leafWhere(newTree, (it) => it.id === old.id);
+        return now ? now.at : -1;
+    }
+
     /** Dopasowuje stabilne ID starego drzewa do odbudowanego (np. po fromExpr), aby FormulaFlow zachował ciągłość ruchu.
      * @param {Tree | null} oldTree @param {Tree | null} newTree @returns {Tree | null} */
     function reconcileIds(oldTree, newTree) {
@@ -1497,7 +1518,7 @@
         backspace: backspace, newRow: newRow, undo: undo, redo: redo,
         toLatex: toLatex, toExpr: toExpr, toExprMap: toExprMap,
         cursorToRange: cursorToRange, cursorFromRange: cursorFromRange,
-        reconcileIds: reconcileIds, fromExpr: fromExpr,
+        reconcileIds: reconcileIds, fromExpr: fromExpr, trackPos: trackPos,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FTREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

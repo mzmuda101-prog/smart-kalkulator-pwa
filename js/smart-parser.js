@@ -2546,7 +2546,7 @@
                 if (fastVal === 0) fastVal = 0;
                 return {
                     value: fastVal, unit: null, text: null, kind: 'number',
-                    exact: true, exactText: null, preciseValue: null, explain: null,
+                    exact: true, _exactKnown: true, exactText: null, preciseValue: null, explain: null,
                 };
             }
         }
@@ -2670,19 +2670,26 @@
             expr = nat.expr;
             var vatMarks = nat.vatMarks;
             var tipMarks = nat.tipMarks;
+            var beforeAns = expr;
             expr = resolveCalcAnswer(expr, opts.lastAnswer);
-            var longRes = evaluateLong(expr); // „ans” potrafi wstawić tysiące cyfr
+            var longRes = evaluateLong(expr, opts); // „ans” potrafi wstawić tysiące cyfr
             if (longRes && !curRes.hasCurrency) return longRes;
             if (longRes && _OVER_FLOAT_RE.test(expr)) return _tooBig(); // kwota liczy się floatem
             expr = resolveTrigDegrees(expr);
             var _NUM = _numeric();
             // Dokładne liczenie na ułamkach BigInt: długie i wielkie liczby bez gubienia cyfr. Kwoty idą floatem (kurs, grosze).
-            var exact = curRes.hasCurrency || !_NUM.tryExactCalc ? null : _NUM.tryExactCalc(expr);
+            var lits = (opts.literals || []).slice(), ans = opts.lastAnswer, ansRatio = opts.lastAnswerRatio;
+            if (expr !== beforeAns) {
+                var ansTxt = (typeof ans === 'number' ? _plainDecimalStr(ans) : String(ans)).replace('-', '');
+                lits.push({ text: ansTxt, ratio: ansRatio === undefined || (ansRatio === null && _digitsOf(ansTxt).length <= 12) ? '' : ansRatio });
+            }
+            var exact = curRes.hasCurrency || !_NUM.tryExactCalc ? null : _NUM.tryExactCalc(expr, _numberSource(raw, lits));
             var exactErr = exact && exact.error ? exact.error : null;
             if (exactErr) exact = null;
-            if (exact) { // [EN] fromRatio: długie liczby są z ułamka pod wynikiem (js/result-carry.js), nie z pola
+            var sure = !!exact && !exact.rough; // [EN] rough: wśród liczb jest przybliżenie na 15 cyfrach, więc ułamek nie jest prawdą
+            if (exact) {
                 var ex6 = _NUM.exactToDecimal(exact, 6), exP = ex6.str.replace('-', '').split('.');
-                if (exP[0].length > 15 || (exact.long && !opts.fromRatio && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) return _bigResult(exact, ex6);
+                if (exP[0].length > 15 || (exact.long && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) return _bigResult(exact, ex6);
             }
             var exprBeforeUnits = expr;
             // Mb/Gb/Tb (bity) — tabela jednostek zna tylko bajty i bez tego „100 Mb na MB” dawało
@@ -2802,16 +2809,16 @@
                 }
             }
             // [EN] 15 cyfr floata nie pokazało całej prawdy (14 142 135 623,731) — dokładny ułamek rozstrzyga, inaczej _roundedBig w evaluate
-            if (!exact && Math.abs(value) >= 1e9 && Math.abs(rawValue - value) > Math.abs(value) * 9e-16) approxNum = true;
+            if (!sure && Math.abs(value) >= 1e9 && Math.abs(rawValue - value) > Math.abs(value) * 9e-16) approxNum = true;
             // [EN] znamy dokładny ułamek: „≈” wtedy i tylko wtedy, gdy różni się od liczby na ekranie — szum floata (226,200000000001) się nie liczy
-            if (exact) {
+            if (sure) {
                 var shownTxt = _formatLocaleNumber(value, 6), shownQ = _NUM.tryExactCalc(shownTxt);
                 if (shownQ && !shownQ.error) approxNum = shownQ.n * exact.d !== exact.n * shownQ.d;
                 if (!approxNum) exactNumText = null;
                 else if (!exactNumText) exactNumText = _NUM.groupBigIntStr(_NUM.exactToDecimal(exact, 15).str);
             }
             return {
-                value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: !!exact, ratio: exact && approxNum ? _NUM.ratText(exact) : null,
+                value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: sure, ratio: sure && approxNum ? _NUM.ratText(exact) : null,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
                 explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat)
                     || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat) || angleExplain,
@@ -2919,17 +2926,32 @@
         if (!r || r.big || r.exact === false || r._exactKnown || typeof r.value !== 'number' || !isFinite(r.value) || r.text != null) return r;
         var v = Math.abs(r.value), sig = _plainDecimalStr(v).replace('.', '').replace(/^0+|0+$/g, '').length;
         var longLit = (String(raw).replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:[.,]\d+)?/g) || [])
-            .some(function (t) { return t.replace(/[.,]/g, '').replace(/^0+/, '').length > 15; });
+            .some(function (t) { return (/[.,]/.test(t) ? _digitsOf(t) : t.replace(/^0+/, '')).length > 15; });
         var cut = v >= 1e9 && !Number.isInteger(v) && sig >= 15 && !(r.kind === 'money' && v < 1e13);
         if (longLit || v > Number.MAX_SAFE_INTEGER || cut) r.exact = false;
         return r;
     }
     function _tooBig() { return { value: null, unit: null, error: 'overflow', text: 'Liczba za duża', kind: 'number' }; }
+    /* [EN] Skąd jest liczba w działaniu (known dla tryExactCalc). Dokładna jest wpisana przez człowieka i wynik z ułamkiem. Wynik bez ułamka
+       (√3, π), „ans” i liczby policzone po drodze (333333,333333333 tys) to przybliżenia na 15 cyfrach; do 12 cyfr zapis jest pełny.
+       lits: [{ text, ratio }] — ratio „1÷30”, null = przybliżenie, '' = dokładnie to, co w zapisie. */
+    function _digitsOf(t) { return t.replace(/[.,]/g, '').replace(/^0+|0+$/g, ''); }
+    function _numberSource(raw, lits) {
+        var typed = null;
+        return function (tok) {
+            var d = _digitsOf(tok), hit = lits.filter(function (l) { return l.text.replace(',', '.') === tok; })[0];
+            if (hit) return hit.ratio === '' ? undefined : hit.ratio;
+            if (d.length <= 12) return undefined;
+            if (lits.some(function (l) { return _digitsOf(l.text) === d; })) return null; // ten sam wynik razy 10, 100… („tys”)
+            if (!typed) typed = (String(raw).replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:[.,]\d+)?/g) || []).map(_digitsOf);
+            return typed.indexOf(d) >= 0 ? undefined : null;
+        };
+    }
     function _bigResult(exact, ex6) {
         var N = _numeric();
         return {
-            big: true, bigStr: ex6.str, text: N.groupBigIntStr(ex6.str), kind: 'number', exact: ex6.exact,
-            exactText: ex6.exact ? null : N.groupBigIntStr(N.exactToDecimal(exact, 15).str),
+            big: true, bigStr: ex6.str, text: N.groupBigIntStr(ex6.str), kind: 'number', exact: ex6.exact && !exact.rough, _exactKnown: !exact.rough,
+            exactText: ex6.exact || exact.rough ? null : N.groupBigIntStr(N.exactToDecimal(exact, 15).str),
         };
     }
     /* [EN] Zmienna notatnika i „ans” potrafią wstawić do działania tysiące cyfr, a wzorce walut, jednostek i procentów mają na nich
@@ -2937,18 +2959,18 @@
        nie działania: 40 cen w jednej linii to zwykła droga. Gdy obok jest coś jeszcze
        (sqrt, %, zł), a liczba ma ponad 308 cyfr, i tak nie mieści się we floacie — uczciwe „Liczba za duża”. null = zwykła droga. */
     var _OVER_FLOAT_RE = /(?:^|[^\d.,])\d{309}/;
-    function evaluateLong(raw) {
+    function evaluateLong(raw, options) {
         var s = String(raw == null ? '' : raw);
         if (!/\d(?:\s?\d){99}/.test(s)) return null; // także wklejona z odstępami co trzy cyfry
-        var N = _numeric(), q = N.tryExactCalc ? N.tryExactCalc(s) : null;
+        var N = _numeric(), q = N.tryExactCalc ? N.tryExactCalc(s, _numberSource(s, (options && options.literals) || [])) : null;
         if (!q) return _OVER_FLOAT_RE.test(s) ? _tooBig() : null;
         if (q.error) return q.error === 'div0' ? { value: null, unit: null, error: 'div0', text: 'Nie dzielimy przez 0', kind: 'number' } : _tooBig();
         var ex6 = N.exactToDecimal(q, 6);
         if (ex6.str.replace(/[-.]/g, '').length > 15) return _bigResult(q, ex6);
-        return { value: Number(N.exactToDecimal(q, 30).str), unit: null, text: null, kind: 'number', exact: ex6.exact, _exactKnown: true };
+        return { value: Number(N.exactToDecimal(q, 30).str), unit: null, text: null, kind: 'number', exact: ex6.exact && !q.rough, _exactKnown: !q.rough };
     }
     function evaluate(raw, options) {
-        var longRes = evaluateLong(raw);
+        var longRes = evaluateLong(raw, options);
         if (longRes) return longRes;
         return _roundedBig(raw, _evaluateAny(raw, options));
     }
