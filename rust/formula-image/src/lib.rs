@@ -1960,9 +1960,57 @@ fn remove_solid(m: &mut [u8], w: usize, h: usize, px: f64, py: f64) {
     if kill[ty * w + tx] != 0 {
         return;
     }
+    remove_surround(m, &core, w, h, (tx, ty), 2 * r);
     for (v, &k) in m.iter_mut().zip(kill.iter()) {
         if k != 0 {
             *v = 0;
+        }
+    }
+}
+
+/// Ciemne tło wokół jasnej karty: plama, która otacza celownik z czterech stron i sięga brzegu okna, znika w całości.
+/// Przy brzegu okna pełny kwadrat się nie mieści, więc bez tego zostawał pasek czytany jako „1”. Cień przy grzbiecie
+/// i palec zlewają się z literami, ale nie otaczają wzoru, więc zostają przy ostrożniejszym usuwaniu.
+fn remove_surround(m: &mut [u8], core: &[u8], w: usize, h: usize, aim: (usize, usize), near: usize) {
+    const GAP: usize = 3; // obwódka karty bywa odcięta od tła szparą 1-2 px
+    let mut seen = vec![false; w * h];
+    let mut comp: Vec<usize> = Vec::new();
+    for start in 0..w * h {
+        if core[start] == 0 || seen[start] {
+            continue;
+        }
+        comp.clear();
+        comp.push(start);
+        seen[start] = true;
+        let (mut rim, mut close) = (false, false);
+        let mut side = [false; 4];
+        let mut i = 0;
+        while i < comp.len() {
+            let (x, y) = (comp[i] % w, comp[i] / w);
+            i += 1;
+            rim |= x == 0 || y == 0 || x == w - 1 || y == h - 1;
+            // tło tuż przy celowniku = jasny wzór na ciemnym, a nie karta
+            close |= x.abs_diff(aim.0) <= near && y.abs_diff(aim.1) <= near;
+            if y == aim.1 {
+                side[(x > aim.0) as usize] = true;
+            }
+            if x == aim.0 {
+                side[2 + (y > aim.1) as usize] = true;
+            }
+            for yy in y.saturating_sub(GAP)..=(y + GAP).min(h - 1) {
+                for xx in x.saturating_sub(GAP)..=(x + GAP).min(w - 1) {
+                    let q = yy * w + xx;
+                    if m[q] != 0 && !seen[q] {
+                        seen[q] = true;
+                        comp.push(q);
+                    }
+                }
+            }
+        }
+        if rim && !close && side == [true; 4] {
+            for &k in &comp {
+                m[k] = 0;
+            }
         }
     }
 }
