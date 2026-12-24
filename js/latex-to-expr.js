@@ -462,9 +462,42 @@
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
+            // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
+            // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
+            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, check: 'suspect' };
             if (chainLim || paramLim || colonDiv || fracPost || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
+    }
+
+    /**
+     * Czy to równość samych liczb o różnych stronach („8*3=2”). Inny zapis niż + - * / ^ ( ) daje false, bo nie wiadomo.
+     * Strona zaokrąglona („1/3=0.33”) zgadza się do jednostki ostatniego miejsca.
+     * @param {string} s @returns {boolean}
+     */
+    function falseEquality(s) {
+        const sides = s.replace(/ /g, '').split('=');
+        if (sides.length !== 2 || !sides.every((x) => /^[\d.+\-*/^()]+$/.test(x))) return false;
+        const value = (/** @type {string} */ t) => {
+            let i = 0;
+            /** @returns {number} */
+            const sum = () => { let v = prod(); while (t[i] === '+' || t[i] === '-') v = t[i++] === '+' ? v + prod() : v - prod(); return v; };
+            /** @returns {number} */
+            const prod = () => { let v = sign(); while (t[i] === '*' || t[i] === '/') v = t[i++] === '*' ? v * sign() : v / sign(); return v; };
+            /** @returns {number} */
+            const sign = () => { if (t[i] === '-') { i++; return -sign(); } const v = atom(); if (t[i] !== '^') return v; i++; return v ** sign(); };
+            const atom = () => {
+                if (t[i] === '(') { i++; const v = sum(); return t[i++] === ')' ? v : NaN; }
+                const m = /^\d+(?:\.\d+)?/.exec(t.slice(i));
+                i += m ? m[0].length : 0;
+                return m ? Number(m[0]) : NaN;
+            };
+            const v = sum();
+            return i === t.length ? v : NaN;
+        };
+        const [a, b] = sides.map(value), places = sides.map((x) => (/^-?\d+\.(\d+)$/.exec(x) || ['', ''])[1].length);
+        const tol = Math.max(1e-9 * Math.max(1, Math.abs(a)), ...places.map((n) => (n ? 1.000001 * 10 ** -n : 0)));
+        return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) > tol;
     }
 
     /**
@@ -744,7 +777,7 @@
         // 5. Główny tłumacz LaTeX → wyrażenie
         const r = latexToExpr(t);
         if (!r || r.error || !r.expr || /\?/.test(r.expr)) return null;
-        return r.expr;
+        return 'full' in r && r.full ? r.full : r.expr;
     }
 
     /** Konwertuje wklejony ze schowka LaTeX, MathML, zapis ChatGPT ($…$) lub Pythona (x**2) na zapis kalkulatora.

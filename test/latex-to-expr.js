@@ -91,6 +91,19 @@ for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['
 for (const [l, want, unsure] of [
     ['7 2 \\cdot 3 - 5 =', '72*3-5', false],
     ['2 + 2 = ?', '2+2', false],
+    // „?” odczytany jako 2 albo 7 i inne równości liczb, które się nie zgadzają: nigdy pewne
+    ['8 \\times ( 4 + 2 ) - 3 \\times ( 5 - 1 ) = 2', '8*(4+2)-3*(5-1)', true],
+    ['1 2 \\cdot 5 + 8 = 7', '12*5+8', true],
+    ['2 + 2 = 5', '2+2=5', true],
+    ['\\frac { 4 } { 1 2 5 } = 0 . 1 9', '4/125=0.19', true],
+    ['- 2 ^ { 2 } = 4', '-2^2=4', true],
+    // zgodne, zaokrąglone i z niewiadomą zostają pewne
+    ['5 + 2 = 7', '5+2=7', false],
+    ['3 \\cdot 2 - 4 = 2', '3*2-4=2', false],
+    ['\\frac { 1 } { 3 } = 0 . 3 3', '1/3=0.33', false],
+    ['\\frac { 2 } { 3 } = 0 . 6 7', '2/3=0.67', false],
+    ['3 x + 1 = 7', '3x+1=7', false],
+    ['x = 2', 'x=2', false],
     ['\\frac { 7 2 } { 1 1 - 3 } + \\sqrt { 4 9 } =', '72/(11-3)+sqrt(49)', false],
     ['4 8 : 6 \\cdot ( 7 - 4 ) + \\sqrt { 6 4 } - 2 ^ { 3 } =', '48/6*(7-4)+sqrt(64)-2^3', true],
     ['x + 2 =', 'x+2', true],
@@ -414,6 +427,7 @@ if (typeof clipboardToExpr === 'function') {
         ['\\begin{cases} x^{2} & \\text{dla } x < 1 \\\\ 2x-1 & x \\ge 1 \\end{cases}', 'x^2 dla x<1; 2x-1 dla x≥1'],
         ['\\begin{aligned} x+y &= 5 \\\\ 2x-y &= 1 \\end{aligned}', 'x+y=5; 2x-y=1'],
         ['x \\neq 5', 'x≠5'],
+        ['\\frac{1}{2}+3=7', '1/2+3=7'], // wklejona 7 to naprawdę 7, nie „?” ze zdjęcia
         ['2\\cdot\\arctan(1)', '2*arctan(1)'],
         ['2**10 + x**2', '2^10 + x^2'],
         ['<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac></math>', '(a+b)/2'],
