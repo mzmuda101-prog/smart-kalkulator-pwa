@@ -52,13 +52,21 @@ for (const [l, want, unsure] of /** @type {[string, string, boolean?][]} */ ([
     const frac = (/** @type {number} */ d) => { const a = expr(d - 1), b = expr(d - 1); return { l: `\\frac { ${a.l} } { ${b.l} }`, v: a.v / b.v }; };
     /** @returns {F} */
     const atom = (/** @type {number} */ d) => {
-        const k = d <= 0 ? 9 : rnd(9);
+        const k = d <= 0 ? 12 : rnd(12);
         if (k < 3) return frac(d);
         if (k === 3) { const e = expr(d - 1); return { l: `( ${e.l} )`, v: e.v }; }
         if (k === 4) { const e = expr(d - 1); return { l: `\\sqrt { ${e.l} }`, v: Math.sqrt(e.v) }; }
         if (k === 5) { const a = frac(d); return { l: `( ${a.l} ) ^ { 2 }`, v: a.v ** 2 }; }
         if (k === 6) { const e = frac(1); return { l: `x ^ { ${e.l} }`, v: X ** e.v }; }
         if (k === 7) { const e = rnd(2) ? frac(1) : simple(), f = rnd(2); return { l: `\\${f ? 'sin' : 'cos'} ${e.l.startsWith('\\') || e.l === 'x' ? e.l : '( ' + e.l + ' )'}`, v: f ? Math.sin(e.v) : Math.cos(e.v) }; }
+        // funkcja, ułamek i dalszy czynnik bez znaku mnożenia (sin ½x, cos ⅓π), także z potęgą funkcji
+        if (k === 9) {
+            const a = num(), b = num(), f = rnd(2), sq = rnd(3) === 0, [tl, tv] = /** @type {[string, number][]} */ ([['x', X], ['\\pi', Math.PI], ['x ^ { 2 }', X * X], ['\\pi x', Math.PI * X]])[rnd(4)];
+            const v = f ? Math.sin(a.v / b.v * tv) : Math.cos(a.v / b.v * tv);
+            return { l: `\\${f ? 'sin' : 'cos'} ${sq ? '^ { 2 } ' : ''}\\frac { ${a.l} } { ${b.l} } ${tl}`, v: sq ? v * v : v };
+        }
+        // ułamek w wykładniku funkcji
+        if (k === 10) { const a = num(), b = num(); return { l: `\\sin ^ { \\frac { ${a.l} } { ${b.l} } } x`, v: Math.sin(X) ** (a.v / b.v) }; }
         return simple();
     };
     /** @returns {F} */
@@ -91,6 +99,25 @@ for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['
 for (const [l, want, unsure] of [
     ['7 2 \\cdot 3 - 5 =', '72*3-5', false],
     ['2 + 2 = ?', '2+2', false],
+    // argumentem funkcji jest ułamek razem z dalszymi czynnikami (recenzja PR 34: cos(1/3)pi było pewne)
+    ['\\cos \\frac { 1 } { 3 } \\pi', 'cos(1/3*pi)', false],
+    ['\\cos \\frac { 2 } { 3 } \\pi + 1', 'cos(2/3*pi)+1', false],
+    ['\\sin \\frac { 1 } { 2 } x \\cos \\frac { 1 } { 2 } x', 'sin(1/2*x)cos(1/2*x)', false],
+    ['\\cos ^ { 2 } \\frac { 1 } { 2 } x ^ { 2 }', 'cos^2(1/2*x^2)', false],
+    ['\\lim _ { x \\to 0 } \\frac { \\sin \\frac { 1 } { 2 } x } { x }', 'lim x→0 (sin(1/2*x))/x', false],
+    ['\\ln \\frac { 1 } { 2 } \\cdot 3', 'ln(1/2)*3', false],
+    // niejednoznaczne: nigdy pewne
+    ['\\sin \\frac { x } { 2 } y', 'sin(x/2*y)', true],
+    ['\\sin \\frac { x } { 2 } ( x + 1 )', 'sin(x/2)(x+1)', true],
+    ['\\sin \\frac { x } { 2 } \\frac { x } { 3 }', 'sin(x/2)*x/3', true],
+    ['\\ln \\frac { x } { 2 } \\sqrt { x }', 'ln(x/2)sqrt(x)', true],
+    ['2 \\div \\frac { 1 } { 2 } x', '2/(1/2)x', true],
+    // ułamek w wykładniku i w podstawie logarytmu
+    ['\\sin ^ { \\frac { 1 } { 2 } } x', 'sin^(1/2)x', false],
+    ['\\sin ^ { \\frac { 1 } { 2 } } \\left( \\frac { \\pi } { 6 } \\right)', 'sin^(1/2)((pi)/6)', false],
+    ["e ^ { \\frac { x } { 2 } } '", "e^(x/2)'", false],
+    ['\\log _ { \\frac { 1 } { 2 } } 8', 'log_(1/2)(8)', false],
+    ['0 , 5 + 0 , 5 = 2', '0,5+0,5', true],
     // „?” odczytany jako 2 albo 7 i inne równości liczb, które się nie zgadzają: nigdy pewne
     ['8 \\times ( 4 + 2 ) - 3 \\times ( 5 - 1 ) = 2', '8*(4+2)-3*(5-1)', true],
     ['1 2 \\cdot 5 + 8 = 7', '12*5+8', true],
@@ -427,6 +454,7 @@ if (typeof clipboardToExpr === 'function') {
         ['\\begin{cases} x^{2} & \\text{dla } x < 1 \\\\ 2x-1 & x \\ge 1 \\end{cases}', 'x^2 dla x<1; 2x-1 dla x≥1'],
         ['\\begin{aligned} x+y &= 5 \\\\ 2x-y &= 1 \\end{aligned}', 'x+y=5; 2x-y=1'],
         ['x \\neq 5', 'x≠5'],
+        ['\\cos\\frac{1}{3}\\pi', 'cos(1/3*pi)'],
         ['\\frac{1}{2}+3=7', '1/2+3=7'], // wklejona 7 to naprawdę 7, nie „?” ze zdjęcia
         ['2\\cdot\\arctan(1)', '2*arctan(1)'],
         ['2**10 + x**2', '2^10 + x^2'],
