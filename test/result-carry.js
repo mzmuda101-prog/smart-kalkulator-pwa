@@ -117,6 +117,20 @@ for (const [chain, want, exact] of [
   assert.strictEqual(shown(r).replace(/\s/g, ' '), want, chain.join(' = '));
   assert.strictEqual(r.exact, exact, chain.join(' = ') + ': znak „≈”');
 }
+// powyżej zakresu floata (1,797·10^308) zostaje wielka liczba z silnika, z „≈”: nie Infinity ani 0
+for (const [e, step, head, digits] of [['pi', '×10^310', '314159265358979', 311], ['-pi', '×10^310', '-314159265358979', 312], ['2^0,5', '×10^310', '141421356237', 311], ['3^0,5', '×10^400', '173205080756', 401]]) {
+  const r = P.evaluate(e, {}), field = shown(r), f = field + step, big = next(C.move(C.make(field, r.value, r.ratio, r.exact), f, f.length), f);
+  assert.deepStrictEqual([big.big, big.exact, big.bigStr.startsWith(head), big.bigStr.length], [true, false, true, digits], e + ' = ' + step);
+}
+const huge = (h) => ({ big: true, bigStr: h + '0'.repeat(293), text: h, exact: false });
+for (const [v, w] of [['1797693134862310', '1797693134862320'], ['-1797693134862310', '-1797693134862320'], ['1797693134862320', '1797693134862310']]) {
+  const edge = C.settle(huge(v), huge(w)); // na samej granicy: jedna z liczb jeszcze się mieści, druga już nie
+  assert.deepStrictEqual([edge.big, edge.bigStr, edge.exact], [true, huge(v).bigStr, false], v);
+}
+for (const [v, w] of [[1.7e308, Infinity], [1.7e308, -1.7e308], [5, NaN]]) {
+  const r = C.settle({ value: v, unit: null, exact: true }, { value: w, unit: null });
+  assert.deepStrictEqual([r.value, r.exact], [v, false], v + ' ' + w);
+}
 // ans: ułamek, przybliżenie albo dokładnie to, co w zapisie
 for (const [e, ans, ratio, want, exact] of [['ans×3', 0.333333333333333, '1÷3', 1, true], ['ans×2', 1.73205080756888, null, 3.46410161513776, false], ['ans×2', 0.25, null, 0.5, true], ['ans+1', 123456789012345, '', 123456789012346, true], ['ans+1', 123456789012345, undefined, 123456789012346, true]]) {
   const r = P.evaluate(e, { lastAnswer: ans, lastAnswerRatio: ratio });

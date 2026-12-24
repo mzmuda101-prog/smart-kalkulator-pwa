@@ -105,7 +105,7 @@
     /** @param {number} v @param {number} places */
     function _round(v, places) {
         var p = Math.pow(10, -places);
-        return (places >= 0 ? Number(v.toFixed(places)) : Math.round(v / p) * p) || 0;
+        return (places >= 0 ? Number(v.toFixed(places)) : Math.round(v / p) * p) + 0; // [EN] + 0: bez „-0”, a NaN zostaje NaN
     }
     /** Wynik policzony na przybliżeniu. Błąd = o ile zmienia go ruszenie ostatniej z 15 cyfr (near); dalej niż on cyfry nic nie znaczą.
      *  Liczba o 3 miejsca krótsza, która mieści się w błędzie, to prawdziwy wynik (√2 = ^2 → 2); inaczej wynik zostaje przybliżony („≈”).
@@ -116,6 +116,7 @@
         if (typeof v !== 'number' || typeof w !== 'number' || near.unit !== res.unit) return res;
         var err = Math.max(Math.abs(w - v), v ? Math.pow(10, Math.floor(Math.log10(Math.abs(v))) - 14) : 0);
         var places = err ? Math.floor(-Math.log10(err)) : 9, shown = _round(v, Math.min(6, places - 3)), exact = Math.abs(shown - v) <= err;
+        if (![v, w, err, shown].every(isFinite)) return Object.assign({}, res, { exact: false, ratio: null }); // [EN] ponad zakresem floata: zostaje liczba z silnika
         return Object.assign({}, res, { value: exact ? shown : v, exact: exact, ratio: null }, exact ? { exactText: null } : null, res.big ? { big: false, bigStr: null, text: null, exactText: null } : null);
     }
     /** Pełna wartość ze znakiem, gdy w polu stoi sam wynik. @param {Carry} c */
