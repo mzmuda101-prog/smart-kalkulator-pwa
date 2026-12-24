@@ -57,8 +57,8 @@ const WORKS = [
     ['ile czasu od 8:00 do 16:30', 510],     // bez konwersji — forma kanoniczna
     // odliczanie do daty w innej jednostce
     ['ile tygodni do 25.12', DAYS_TO_XMAS / 7, 'tyg'],
-    // od TERAZ do północy 25.12 (nie dni × 24) — tolerancja na sekundy między liczeniem a testem
-    ['ile godzin do 25.12', (() => { const n = new Date(); let x = new Date(n.getFullYear(), 11, 25); if (x < new Date(n.getFullYear(), n.getMonth(), n.getDate())) x = new Date(n.getFullYear() + 1, 11, 25); return (x - n) / 3600000; })(), null, 0.01],
+    // od TERAZ do północy 25.12 (nie dni × 24), a w samym dniu 25.12 zero — tolerancja na sekundy między liczeniem a testem
+    ['ile godzin do 25.12', (() => { const n = new Date(); let x = new Date(n.getFullYear(), 11, 25); if (x < new Date(n.getFullYear(), n.getMonth(), n.getDate())) x = new Date(n.getFullYear() + 1, 11, 25); return Math.max(0, x - n) / 3600000; })(), null, 0.01],
     // procent z WIELKOŚCI (jednostka musi przeżyć)
     ['20% z 5 km', 1, 'km'],
     ['60% z 2 godzin', 1.2, 'godziny'],  // jednostka echem słowa z wejścia, odmiana po wartości (1,2 godziny)

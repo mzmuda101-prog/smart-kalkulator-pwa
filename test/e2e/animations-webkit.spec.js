@@ -205,7 +205,9 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
         const ffCh = document.querySelector('#calcFormula .ff-ch');
         const line = document.querySelector('#calcFormula .ML__sqrt-line');
         const la = line ? line.getAnimations() : [];
+        const caret = document.querySelector('#calcFormula .calc-caret');
         window.__ffRec.push({
+          typing: !!(caret && caret.classList.contains('is-typing')),
           ffChAnim: !!(ffCh && ffCh.getAnimations().length > 0),
           dur: la.length && la[0].effect ? Number(la[0].effect.getTiming().duration) : 0,
         });
@@ -216,6 +218,8 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
     const rec = await page.evaluate(() => window.__ffRec);
     expect(rec.some((r) => r.ffChAnim), 'cyfra ' + d + ': brak animacji .ff-ch ' + JSON.stringify(rec)).toBe(true);
     expect(rec.some((r) => r.dur >= 240 && r.dur <= 340), 'cyfra ' + d + ': czas kreski √ poza 240–340 ms ' + JSON.stringify(rec)).toBe(true);
+    // is-typing trwa 550 ms od wpisania cyfry, więc też z chwili zmiany (na wolnym macOS w CI odczyt po tap() przychodził już po niej)
+    expect(rec.some((r) => r.typing), 'cyfra ' + d + ': kursor nie świeci stale podczas wpisywania ' + JSON.stringify(rec)).toBe(true);
     const st = await page.evaluate(() => {
       const sc = document.querySelector('#calcFormula [data-scope="rad"].is-active-scope');
       const line = document.querySelector('#calcFormula .ML__sqrt-line');
@@ -229,7 +233,6 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
         scopeAnims: sc ? sc.getAnimations().length : -1,
         bgNonZero: !!(bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent'),
         caretVisible: !!(caret && !caret.hidden && getComputedStyle(caret).opacity === '1'),
-        caretTyping: !!(caret && caret.classList.contains('is-typing')),
         ffChAnim: !!(ffCh && ffCh.getAnimations().length > 0),
         lineDuration: dur,
       };
@@ -238,7 +241,6 @@ test('WebKit: podświetlenie klocka nie miga, nowe cyfry wchodzą miękko (.ff-c
     expect(st.scopeAnims).toBe(0);
     expect(st.bgNonZero).toBe(true);
     expect(st.caretVisible).toBe(true);
-    expect(st.caretTyping).toBe(true);
   }
 
   // Po zakończeniu wejścia tymczasowy span .ff-ch sam znika (czysty DOM MathLive)
