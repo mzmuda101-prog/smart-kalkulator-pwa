@@ -348,6 +348,15 @@
             if (!sub || /→|to/.test(sub)) fail('zły indeks dolny: ' + sub);
             return /^[a-zA-Z0-9]+$/.test(sub) ? ch + '_' + sub : ch + '_(' + sub + ')';
         }
+        /** Czy całość to jeden nawias: (1/2) tak, (1/2)/(3/4) nie. */
+        function oneParen(/** @type {string} */ b) {
+            let d = 0;
+            for (let k = 0; k < b.length; k++) {
+                if (b[k] === '(') d++; else if (b[k] === ')') d--;
+                if (!d) return k > 0 && k === b.length - 1;
+            }
+            return false;
+        }
         // \log_{2}( … ) → log_2( … ); \log{_{4}} też; \log_{2} 8 → log_2(8) (kalkulator wymaga nawiasu po log_b)
         function func(/** @type {string} */ f) {
             while (SKIP.has(peek())) i++;
@@ -355,7 +364,7 @@
                 let b;
                 if (peek() === '{') { i += 2; b = arg(); if (peek() !== '}') fail('log{_…}'); i++; }
                 else { i++; b = arg(); }
-                if (b.includes('/')) b = '(' + b + ')'; // podstawa ½: log_(1/2)(x)
+                if (b.includes('/') && !oneParen(b)) b = '(' + b + ')'; // podstawa ½: log_(1/2)(x), bez drugiej pary nawiasów
                 while (SKIP.has(peek())) i++;
                 const nx = peek();
                 if (nx !== undefined && nx !== '(' && nx !== '[' && nx !== ')' && nx !== ']' && nx !== '}' && nx !== '^') {
@@ -385,20 +394,22 @@
                         s += '*' + piece;
                         open.more = true;
                         if (piece !== 'pi') open.letters++;
-                        if (open.letters > 1 || (open.inFrac && open.letters)) fnArg = true; // sin (x/2)·y czy sin(x/2·y)?
+                        if (piece === 'e' || open.letters > 1 || (open.inFrac && open.letters)) fnArg = true; // sin (x/2)·y czy sin(x/2·y)? cos ⅓π·eˣ?
                         parts++; lastFrac = lastBare = prevFrac = false;
                         continue;
                     }
                     if (open.more && piece[0] === '^') { s += piece; continue; } // sin ½x² → sin(1/2*x^2)
                     s += ')';
                     // pewne tylko, gdy zaraz po argumencie wyrażenie się kończy, idzie + - / albo znak relacji, albo następna funkcja;
-                    // nawias, |x|, pierwiastek, liczba, drugi ułamek i nieznany znak (α) mogły należeć do argumentu
+                    // nawias, |x|, pierwiastek, liczba, drugi ułamek, exp i nieznany znak (α) mogły należeć do argumentu;
+                    // „|” zamyka moduł na pewno tylko jako ostatnia kreska wzoru: |sin ½| tak, |sin ½|x|| nie
                     if (piece === '*') afterFn = !open.letters && !open.inFrac; // cos ⅔·π: rozstrzyga następny czynnik; sin(x/2)·3 jest jasne
-                    else if (!FN_START.test(piece) && !(piece === '|' ? s.split('|').length % 2 === 0 : /^[)+\-/=<>≤≥≈,.;]/.test(piece))) fnArg = true;
+                    else if (piece === 'exp' || (!FN_START.test(piece) && !(piece === '|' ? s.split('|').length % 2 === 0 && !t.slice(i).some((x) => x === '|' || WORD[x] === '|') : /^[)+\-/=<>≤≥≈,.;]/.test(piece)))) fnArg = true;
                     open = null;
                 }
                 // kreska ułamkowa trzyma ułamek w całości, a zapis „a/b” nie: 2 ÷ ½ → 2/(1/2), sin ½x → sin(1/2*x)
                 const inFn = curBare && FN_END.test(s), whole = inFn || (curBare && s.endsWith('/'));
+                if (inFn && /\^\(-1\)\s*$/.test(s)) fnArg = true; // sin⁻¹ ½ to w druku arcsin, a kalkulator liczy 1/sin
                 if (whole) piece = '(' + piece + (inFn ? '' : ')');
                 // potęga, silnia, prim albo % zaraz po ułamku dotyczą całości; w druku byłby nawias, więc odczyt do sprawdzenia
                 if (prevFrac && lastBare && /^[\^!'%]/.test(piece)) { fracPost = true; if (bare) s = s.slice(0, fracAt) + '(' + s.slice(fracAt) + ')'; }
