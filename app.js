@@ -4247,9 +4247,21 @@
         // ── Szara linijka „(120+80)·15% =” po „=” ──
         var calcPrevBtn = document.getElementById('calcPrev'), _calcPrev = null, _prevTimer = 0, _prevSpot = ''; // [EN] _calcPrev: { field, expr, carry }, ważne tylko, póki w polu stoi ten wynik
         var _PREV_H = 40, _PREV_GAP = 4;
-        function _keepPrevLine(expr, carry) { // [EN] po wpisaniu wyniku do pola; bez linijki, gdy działanie i tak w nim zostało
+        function _keepPrevLine(expr, carry) { // [EN] po wpisaniu wyniku do pola; bez linijki, gdy działanie i tak w nim zostało albo była tam sama liczba
             var e = expr.trim();
-            _calcPrev = calcExpr.value.indexOf(e) >= 0 ? null : { field: calcExpr.value, expr: expr, carry: carry };
+            _calcPrev = calcExpr.value.indexOf(e) >= 0 || _sameNumber(e, calcExpr.value) ? null : { field: calcExpr.value, expr: expr, carry: carry };
+        }
+        // [EN] Sama liczba, ewentualnie z jednostką: { n, unit }; działanie, 50%, π, data = null
+        function _loneNumber(text) {
+            var t = String(text).trim(), t0;
+            do { t0 = t; t = t.replace(/^([+\-−]?)\(\s*([^()]*|\(.*?)\s*\)?$/, '$1$2').trim(); } while (t !== t0); // [EN] (5), ((5)), niedomknięte (5
+            var m = /^([+\-−]?)\s*(\d[\d\s]*(?:[.,][\d\s]*)?|[.,]\d+)(e[+\-−]?\d+)?\s*([a-ząćęłńóśźżµμω°€$£²³/]*[23]?)$/i.exec(t);
+            return m && { n: Number((m[1] + m[2] + (m[3] || '')).replace(/\s/g, '').replace(',', '.').replace(/−/g, '-')), unit: m[4].toLowerCase() };
+        }
+        // [EN] „0,50” → „0,5”, „25,0 kg” → „25 kg”: linijka powtórzyłaby tę samą liczbę. Zamiana (1000 g → 1 kg, 5 mln → 5 000 000) zostaje
+        function _sameNumber(expr, field) {
+            var a = _loneNumber(expr), b = a && _loneNumber(field);
+            return !!a && (!a.unit || !!b && (a.n === b.n || a.unit === b.unit));
         }
         function _hidePrevLine() { clearTimeout(_prevTimer); _prevSpot = ''; if (calcPrevBtn && !calcPrevBtn.hidden) calcPrevBtn.hidden = true; }
         // [EN] Miejsce: pas między zapisem a wynikiem, a gdy za niski — wolna lewa strona wiersza wyniku. Kolizja z czymkolwiek
