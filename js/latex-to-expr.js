@@ -23,6 +23,7 @@
         .concat(...FNS.list.map((/** @type {any} */ F) => F.names)));
     const FRAC = new Set(['\\frac', '\\dfrac', '\\tfrac']);
     // funkcja (także z potęgą: cos^2, sin^(-1)) na końcu zapisu, czekająca na argument
+    const FN_START = new RegExp('^(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')');
     const FN_END = new RegExp('(?<![a-zA-Z_])(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?:\\^(?:\\d+|\\([^()]*\\)))?\\s*$');
     const FUNC_STRIP = new RegExp('sqrt|pi|' + [...FUNCS].sort((a, b) => b.length - a.length).join('|'), 'g');
     const FONT_WRAP = new Set(['\\mathrm', '\\text', '\\mathbf', '\\mathsf', '\\mathtt', '\\mathit', '\\boldsymbol', '\\textbf', '\\textit', '\\textnormal']);
@@ -368,7 +369,7 @@
             return f;
         }
         function seq(/** @type {string} */ end) {
-            let s = '', prevFrac = false, parts = 0, lastFrac = false, lastBare = false, fracAt = 0, bare = false, divided = false;
+            let s = '', prevFrac = false, parts = 0, lastFrac = false, lastBare = false, fracAt = 0, bare = false, divided = false, afterFn = false;
             // otwarty argument funkcji po ułamku: letters = litery (bez π) w ułamku i dalszych czynnikach, more = czynnik po ułamku
             /** @type {{ letters: number, inFrac: boolean, more: boolean } | null} */ let open = null;
             while (peek() !== undefined && peek() !== end) {
@@ -378,6 +379,7 @@
                 if (!piece) continue;
                 // sam ułamek a/b; ułamek w wykładniku, pod pierwiastkiem albo w podstawie logarytmu ma już swój nawias
                 const curBare = curFrac && atomBare && (head === '{' || FRAC.has(head) || FONT_WRAP.has(head));
+                if (afterFn) { afterFn = false; if (!FN_START.test(piece)) fnArg = true; }
                 if (open) {
                     if (/^(?:[a-zA-Z](?:_\w+|_\([^()]*\))?|pi)$/.test(piece)) { // cos ⅓π → cos(1/3*pi), sin ½x → sin(1/2*x)
                         s += '*' + piece;
@@ -389,8 +391,10 @@
                     }
                     if (open.more && piece[0] === '^') { s += piece; continue; } // sin ½x² → sin(1/2*x^2)
                     s += ')';
-                    // nawias, pierwiastek, liczba albo drugi ułamek zaraz po argumencie: nie wiadomo, czy do niego należą
-                    if (curFrac || /^[(\d√∛∜]|^sqrt/.test(piece) || (open.more && /^[!'%]/.test(piece))) fnArg = true;
+                    // pewne tylko, gdy zaraz po argumencie wyrażenie się kończy, idzie + - / albo znak relacji, albo następna funkcja;
+                    // nawias, |x|, pierwiastek, liczba, drugi ułamek i nieznany znak (α) mogły należeć do argumentu
+                    if (piece === '*') afterFn = !open.letters && !open.inFrac; // cos ⅔·π: rozstrzyga następny czynnik; sin(x/2)·3 jest jasne
+                    else if (!FN_START.test(piece) && !(piece === '|' ? s.split('|').length % 2 === 0 : /^[)+\-/=<>≤≥≈,.;]/.test(piece))) fnArg = true;
                     open = null;
                 }
                 // kreska ułamkowa trzyma ułamek w całości, a zapis „a/b” nie: 2 ÷ ½ → 2/(1/2), sin ½x → sin(1/2*x)
@@ -399,7 +403,7 @@
                 // potęga, silnia, prim albo % zaraz po ułamku dotyczą całości; w druku byłby nawias, więc odczyt do sprawdzenia
                 if (prevFrac && lastBare && /^[\^!'%]/.test(piece)) { fracPost = true; if (bare) s = s.slice(0, fracAt) + '(' + s.slice(fracAt) + ')'; }
                 // 2 : ½x to 2:(½x) czy (2:½)·x? Też do sprawdzenia
-                if (divided && (curFrac || /^[a-zA-Z(\d√∛∜]/.test(piece))) fracPost = true;
+                if (divided && (curFrac || /^\s*[a-zA-Z(\d√∛∜?]/.test(piece))) fracPost = true;
                 divided = whole && !inFn;
                 parts++; lastFrac = curFrac; lastBare = curBare;
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)

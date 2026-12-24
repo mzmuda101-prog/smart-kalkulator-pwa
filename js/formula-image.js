@@ -111,7 +111,8 @@
     /**
      * Jasny napis na ciemnym ekranie, którego whitenBackground nie odwróci: w ciasnej ramce litery zajmują ponad ćwierć
      * pola i histogram samego wycinka wygląda jak kartka. O tle decyduje otoczenie ramki: pas o szerokości jej wysokości,
-     * cały w obrazie i ciemny. Jasna karta na ciemnej stronie i światło na kartce wchodzą w ten pas, więc zostają bez zmian.
+     * cały w obrazie i ciemny. Jasna karta na ciemnej stronie i światło na kartce zwykle wchodzą w ten pas, a gdy mieszczą się
+     * w ramce w całości, odsiewa je kształt: litery to wiele rzadkich plam, karta, kafelki i światło to duże pełne pola.
      * @param {Img} img @param {Rect} box ramka w pikselach `img`, razem z otoczeniem @returns {boolean}
      */
     function lightOnDark(img, box) {
@@ -127,8 +128,45 @@
             let v = 0, sum = 0; while (v < 255 && sum + h[v] < n) sum += h[v++];
             return v;
         };
-        const med = at(inner, 0.5);
-        return med < 110 && at(inner, 0.99) - med > med - at(inner, 0.01) && at(inner, 0.75) >= 130 && at(ring, 0.9) < 130;
+        const med = at(inner, 0.5), top = at(inner, 0.99);
+        return med < 110 && top - med > med - at(inner, 0.01) && at(inner, 0.75) >= 130 && at(ring, 0.9) < 130
+            && looksLikeText(img, box, (med + top) / 2);
+    }
+
+    /**
+     * Czy jasne miejsca ramki (jasność >= t) to pismo: największa spójna plama ma mniej niż 0,6 światła (litery do 0,57,
+     * karta i plama światła od 0,83), a światło wypełnia mniej niż 0,45 swojego obrysu (litery do 0,39, kafelki od 0,60).
+     * @param {Img} img @param {Rect} box @param {number} t @returns {boolean}
+     */
+    function looksLikeText(img, box, t) {
+        const { w, h } = box, d = img.data, on = new Uint8Array(w * h), cols = new Uint32Array(w), rows = new Uint32Array(h);
+        let light = 0, biggest = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = ((y + box.y) * img.width + x + box.x) * 4;
+            if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] >= t) { on[y * w + x] = 1; cols[x]++; rows[y]++; light++; }
+        }
+        const stack = new Int32Array(light);
+        for (let k = 0; k < on.length; k++) {
+            if (!on[k]) continue;
+            let n = 1, size = 0;
+            stack[0] = k; on[k] = 0;
+            while (n) {
+                const p = stack[--n], x = p % w; size++;
+                if (x > 0 && on[p - 1]) { on[p - 1] = 0; stack[n++] = p - 1; }
+                if (x < w - 1 && on[p + 1]) { on[p + 1] = 0; stack[n++] = p + 1; }
+                if (p >= w && on[p - w]) { on[p - w] = 0; stack[n++] = p - w; }
+                if (p + w < on.length && on[p + w]) { on[p + w] = 0; stack[n++] = p + w; }
+            }
+            biggest = Math.max(biggest, size);
+        }
+        // obrys bez skrajnych 2% światła z każdej strony: pojedyncze jasne kropki go nie rozciągają
+        const span = (/** @type {Uint32Array} */ a) => {
+            let i = 0, j = a.length - 1;
+            for (let sum = a[0]; sum * 50 < light && i < j; sum += a[i]) i++;
+            for (let sum = a[j]; sum * 50 < light && j > i; sum += a[j]) j--;
+            return j - i + 1;
+        };
+        return biggest < 0.6 * light && light < 0.45 * span(cols) * span(rows);
     }
 
     /** Usuwa niebieską kratkę i drobne blade kropki papieru; czysty skan wraca bez zmian (ta sama referencja). @param {Img} img @returns {Img} */
