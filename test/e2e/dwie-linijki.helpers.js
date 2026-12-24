@@ -1,0 +1,286 @@
+// Długie działanie w polu na dwie linijki (v1.09.81). Miejsca, które zakładały jedną linijkę, i ich testy:
+//   rozmiar i łamanie ........ „każdy ekran”            kursor i stuknięcie ... „stuknięcie w każdy znak”
+//   pisanie i kasowanie ...... „bez migania”            strzałki .............. „strzałki”
+//   lupa i przeciąganie ...... „lupa”                   podwójne stuknięcie ... „podwójne stuknięcie”
+//   przewijanie i mgła ....... „jeden długi czynnik”    historia, szara linijka „po =”
+//   podpowiedzi .............. „chipy”                  tekst ↔ rysunek ....... „podwójne stuknięcie”
+//   ruch ..................... „ograniczony ruch”       obrót ekranu .......... „obrót”
+const { expect } = require('playwright/test');
+const { settle, waitLoupeOpen } = require('./settle.helpers');
+
+const NAGRANIE = '64·6464·64·4611·464646·46464646·46464646·6444·444·43434334·4343434·434334·4443434344';
+const osiem = NAGRANIE.split('·').slice(0, 8).join('·');
+const PRZYKLADY = {
+  osiem, nagranie: NAGRANIE, wynik1: NAGRANIE.split('·').slice(0, 6).join('+'),
+  suma: '4520+4364−4431+4627÷4480+4390+4512+4555',
+  bloki: '1234567+1/2+√(2)+7654321·(1111111+2)+2^10',
+  liczba: '1234567890'.repeat(6),
+  liczbaPlus: '12+' + '1234567890'.repeat(5),
+};
+const EKRANY = { 'telefon 320': [320, 568], 'telefon 390': [390, 844], 'telefon 430': [430, 932], 'iPad pionowo': [820, 1180], 'iPad poziomo': [1180, 820], komputer: [1440, 900] };
+
+async function open(page, w = 390, h = 844) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => {
+    const sp = document.getElementById('appSplash'), cs = sp && getComputedStyle(sp); // ukryty ekran powitalny zostaje w DOM
+    return !!window.MATM0_TEX && (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0');
+  }, null, { timeout: 20000 });
+}
+async function put(page, v) { await page.locator('#calcExpr').fill(v); await settle(page); }
+
+/** Co widać: linijki, wielkość znaków, położenie względem pola i wyniku, klocki rozcięte złamaniem. */
+const look = (page) => page.evaluate(() => {
+  const f = document.getElementById('calcFormula'), ink = f.firstElementChild, base = ink.querySelector('.ML__base');
+  const br = base.querySelector('.fx-br'), fr = f.getBoundingClientRect(), mid = br && (br.getBoundingClientRect().top + br.getBoundingClientRect().bottom) / 2;
+  const all = [...base.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+  const kids = [...base.children].filter((c) => c !== br && c.textContent.trim());
+  const draw = document.getElementById('calcResultDraw'), res = (draw.hidden ? document.getElementById('calcResult') : draw).getBoundingClientRect();
+  const s = new DOMMatrix(getComputedStyle(ink).transform).a;
+  const c = document.querySelector('.calc-caret'), cr = c && !c.hidden ? c.getBoundingClientRect() : null;
+  const chip = document.getElementById('calcLiveHint'), chr = !chip.hidden && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : null;
+  return {
+    lines: br ? 2 : 1, px: parseFloat(getComputedStyle(ink).fontSize) * s, scale: s,
+    over: f.scrollWidth - f.clientWidth, fog: [f.classList.contains('can-scroll-start'), f.classList.contains('can-scroll-end')], scroll: f.scrollLeft,
+    field: [fr.left, fr.top, fr.right, fr.bottom], ink: [Math.min(...all.map((r) => r.left)), Math.min(...all.map((r) => r.top)), Math.max(...all.map((r) => r.right)), Math.max(...all.map((r) => r.bottom))],
+    resTop: res.top, brk: mid, second: br ? br.nextElementSibling.textContent.replace(/\u200b/g, '').trim() : '',
+    cut: br ? kids.filter((k) => { const r = k.getBoundingClientRect(); return r.top + r.height * 0.3 < mid && r.bottom - r.height * 0.3 > mid; }).map((k) => k.textContent) : [],
+    caret: cr && { x: cr.left, top: cr.top, bottom: cr.bottom, y: (cr.top + cr.bottom) / 2 }, chip: chr && [chr.top, chr.bottom],
+    drawn: f.closest('.calc-display').classList.contains('is-drawn'), panel: f.closest('.calc-display').getBoundingClientRect().bottom,
+  };
+});
+const sel = (page) => page.evaluate(() => { const e = document.getElementById('calcExpr'); return [e.selectionStart, e.selectionEnd]; });
+/** Klocki najwyższego poziomu z pozycją końca w zapisie (tylko działania z samych cyfr i znaków). */
+const tokens = (page) => page.evaluate(() => {
+  let pos = 0;
+  const mid = (() => { const b = document.querySelector('#calcFormula .fx-br').getBoundingClientRect(); return (b.top + b.bottom) / 2; })();
+  return [...document.querySelectorAll('#calcFormula .ML__base > *')].filter((e) => e.textContent.trim()).map((e) => {
+    const r = e.getBoundingClientRect(), t = e.textContent.replace(/\u200b/g, '').trim();
+    pos += t.length;
+    return { t, from: pos - t.length, to: pos, left: r.left, right: r.right, y: (r.top + r.bottom) / 2, low: (r.top + r.bottom) / 2 > mid };
+  });
+});
+
+/** @param {any} test */
+function defineTwoLineTests(test) {
+  test('każdy ekran: czytelne znaki, złamanie tylko przed znakiem działania, nic na wyniku', async ({ page }) => {
+    const seen = {};
+    for (const [ekran, [w, h]] of Object.entries(EKRANY)) {
+      await open(page, w, h);
+      for (const [nazwa, q] of Object.entries(PRZYKLADY)) {
+        await put(page, q);
+        const r = await look(page), gdzie = `${ekran}, ${nazwa}: ${JSON.stringify(r)}`;
+        seen[ekran + '/' + nazwa] = r.lines;
+        expect(r.px, gdzie).toBeGreaterThanOrEqual(16);
+        expect(r.ink[3], 'wchodzi na wynik — ' + gdzie).toBeLessThanOrEqual(r.resTop + 1);
+        expect(r.ink[1], 'ucięta góra — ' + gdzie).toBeGreaterThanOrEqual(r.field[1] - 4); // pudełko czcionki √ sięga ~3 px nad sam znak
+        expect(r.ink[3], 'ucięty dół — ' + gdzie).toBeLessThanOrEqual(r.field[3] + 3); // pudełko czcionki ma ~2 px pustego dołu pod cyfrą
+        expect(r.cut, 'klocek na dwóch linijkach — ' + gdzie).toEqual([]);
+        if (r.lines === 2) {
+          expect(r.second, gdzie).toMatch(/^[+−·⋅÷=]$/);
+          expect(r.ink[2], 'druga linijka wystaje — ' + gdzie).toBeLessThanOrEqual(r.field[2]);
+          expect(r.over, gdzie).toBeLessThanOrEqual(0);
+        } else if (r.over > 2) {
+          expect(r.fog[0], 'mgła na brzegu — ' + gdzie).toBe(true);
+          expect(r.caret.x, 'kursor poza polem — ' + gdzie).toBeLessThanOrEqual(r.field[2]);
+        }
+      }
+      await put(page, '64·6464+2');
+      const krotkie = await look(page);
+      expect(krotkie.lines).toBe(1);
+      expect(krotkie.scale, ekran).toBeGreaterThan(0.95); // iPad poziomo: 0,97 od wysokości pola, jak przed zmianą
+    }
+    for (const e of ['telefon 390', 'telefon 430', 'iPad pionowo']) {
+      expect(seen[e + '/' + (e === 'iPad pionowo' ? 'nagranie' : 'osiem')], e).toBe(2);
+      expect(seen[e + '/liczba'], 'jedna liczba się nie łamie').toBe(1);
+    }
+    expect(seen['telefon 390/suma']).toBe(2);
+    expect(seen['telefon 390/bloki']).toBe(2);
+  });
+
+  test('bez migania: pisanie i kasowanie dają te same układy, a przy jednej długości układ się nie zmienia', async ({ page }) => {
+    await open(page);
+    await page.locator('#calcExpr').focus();
+    // każda klatka: ile linijek przy jakim zapisie (rysunek już dla tego zapisu)
+    await page.evaluate(() => {
+      window.__log = {};
+      const f = document.getElementById('calcFormula'), e = document.getElementById('calcExpr');
+      (function tick() {
+        const b = f.querySelector('.ML__base');
+        const drawn = b ? b.textContent.replace(/[\u200b\s□]/g, '').replace(/⋅/g, '·') : '';
+        if (b && drawn === e.value) { const l = window.__log[e.value] = window.__log[e.value] || [], v = b.querySelector('.fx-br') ? 2 : 1; if (l[l.length - 1] !== v) l.push(v); }
+        requestAnimationFrame(tick);
+      })();
+    });
+    const tam = [];
+    for (const ch of osiem) { await page.keyboard.type(ch); await settle(page, { frames: 3 }); const r = await look(page); tam.push([r.lines, r.scale.toFixed(2)].join('/')); expect(r.px).toBeGreaterThanOrEqual(16); }
+    const linie = tam.map((x) => +x[0]);
+    expect(linie.filter((l, i) => i && l !== linie[i - 1]), 'przy pisaniu jedno przejście 1 → 2: ' + tam.join(' ')).toEqual([2]);
+    for (let i = osiem.length - 1; i > 0; i--) {
+      await page.keyboard.press('Backspace'); await settle(page, { frames: 3 });
+      const r = await look(page);
+      expect([r.lines, r.scale.toFixed(2)].join('/'), 'kasowanie do ' + osiem.slice(0, i)).toBe(tam[i - 1]);
+    }
+    const log = await page.evaluate(() => window.__log);
+    for (const [q, l] of Object.entries(log)) expect(l, 'miganie przy ' + q).toHaveLength(1);
+  });
+
+  test('stuknięcie w każdy znak obu linijek i obok linijek stawia kursor tam, gdzie palec', async ({ page }) => {
+    await open(page);
+    await put(page, osiem);
+    const tap = async (x, y) => { await page.touchscreen.tap(x, y); await page.waitForTimeout(340); await settle(page, { frames: 2 }); }; // > 320 ms: osobne stuknięcia, nie podwójne
+    const toks = await tokens(page);
+    expect(toks.filter((t) => t.low).length).toBeGreaterThan(1);
+    for (const t of toks) {
+      await tap(t.right - 1, t.y);
+      expect(await sel(page), 'za „' + t.t + '”').toEqual([t.to, t.to]);
+      const c = (await look(page)).caret;
+      expect(Math.abs(c.x - t.right), 'kreska za „' + t.t + '”').toBeLessThanOrEqual(5);
+      expect(Math.abs(c.y - t.y)).toBeLessThanOrEqual(5);
+    }
+    const gorna = toks.filter((t) => !t.low), dolna = toks.filter((t) => t.low), koniec1 = gorna[gorna.length - 1];
+    await tap(koniec1.right + 25, koniec1.y); // na prawo od pierwszej linijki = jej koniec
+    expect(await sel(page)).toEqual([koniec1.to, koniec1.to]);
+    expect((await look(page)).caret.y).toBeLessThan((await look(page)).brk);
+    await tap(dolna[dolna.length - 1].right + 40, dolna[0].y); // na prawo od drugiej = koniec działania
+    expect(await sel(page)).toEqual([osiem.length, osiem.length]);
+    await tap(gorna[0].left - 5, gorna[0].y);
+    expect(await sel(page)).toEqual([0, 0]);
+    // wpis w środku drugiej linijki trafia w to miejsce
+    await tap(dolna[1].right - 1, dolna[1].y);
+    await page.keyboard.type('7');
+    await expect(page.locator('#calcExpr')).toHaveValue(osiem.slice(0, dolna[1].to) + '7' + osiem.slice(dolna[1].to));
+  });
+
+  test('strzałki: ← → przez złamanie po kolei, ↑ ↓ między linijkami', async ({ page }) => {
+    await open(page);
+    await put(page, osiem);
+    const toks = await tokens(page), pierwsza = toks.find((t) => t.low);
+    for (let p = osiem.length - 1; p >= pierwsza.from - 2; p--) {
+      await page.keyboard.press('ArrowLeft'); await settle(page, { frames: 2 });
+      expect(await sel(page)).toEqual([p, p]);
+      const r = await look(page), h = r.caret.bottom - r.caret.top;
+      expect(r.caret.y > r.brk, 'linijka przy pozycji ' + p).toBe(p > pierwsza.from); // przed znakiem działania = koniec pierwszej linijki
+      expect(h, 'kreska przez obie linijki przy ' + p).toBeLessThan(40);
+    }
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await settle(page);
+    expect(await sel(page)).toEqual([pierwsza.to, pierwsza.to]);
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await settle(page);
+    const dol = (await look(page)).caret;
+    await page.keyboard.press('ArrowUp'); await settle(page);
+    const gora = await look(page);
+    expect(gora.caret.y).toBeLessThan(gora.brk);
+    expect(Math.abs(gora.caret.x - dol.x)).toBeLessThanOrEqual(8);
+    await page.keyboard.press('ArrowDown'); await settle(page);
+    expect(Math.abs((await look(page)).caret.x - dol.x)).toBeLessThanOrEqual(8);
+    expect((await look(page)).caret.y).toBeGreaterThan(gora.brk);
+    await expect(page.locator('#calcExpr')).toHaveValue(osiem);
+  });
+
+  test('lupa: przeciąganie między linijkami, ta sama geometria w lupie', async ({ page }) => {
+    await open(page);
+    await put(page, osiem);
+    const toks = await tokens(page), a = toks.filter((t) => t.low)[1], b = toks[2];
+    await page.mouse.move(a.right - 1, a.y); await page.mouse.down(); await waitLoupeOpen(page);
+    expect(await sel(page)).toEqual([a.to, a.to]);
+    const l = await page.evaluate(() => {
+      const i = document.querySelector('#calcFormula .calc-formula-ink'), k = document.querySelector('.calc-loupe-ink');
+      const box = document.querySelector('.calc-loupe-box').getBoundingClientRect(), c = document.querySelector('.calc-loupe-caret').getBoundingClientRect();
+      return { dw: i.offsetWidth - k.offsetWidth, dh: i.offsetHeight - k.offsetHeight, br: !!k.querySelector('.fx-br'), caretIn: c.left > box.left && c.right < box.right && c.top >= box.top && c.bottom <= box.bottom };
+    });
+    expect(l).toEqual({ dw: 0, dh: 0, br: true, caretIn: true });
+    await page.mouse.move(b.right - 1, b.y, { steps: 6 }); await settle(page);
+    expect(await sel(page)).toEqual([b.to, b.to]);
+    expect((await look(page)).caret.y).toBeLessThan((await look(page)).brk);
+    await page.mouse.up(); await settle(page);
+    expect(await sel(page)).toEqual([b.to, b.to]);
+  });
+
+  test('podwójne stuknięcie zaznacza liczbę w drugiej linijce, a powrót na koniec oddaje rysunek w dwóch linijkach', async ({ page }) => {
+    await open(page);
+    await put(page, osiem);
+    const t = (await tokens(page)).filter((x) => x.low)[1];
+    const x = (t.left + t.right) / 2;
+    // w WebKit Playwright robi z dwóch stuknięć dwa osobne kliknięcia (detail = 1), prawdziwy iPhone liczy je razem — stąd dblclick
+    if (page.context().browser().browserType().name() === 'webkit') await page.mouse.dblclick(x, t.y);
+    else { await page.touchscreen.tap(x, t.y); await page.touchscreen.tap(x, t.y); }
+    await settle(page);
+    const [s, e] = await sel(page);
+    expect(osiem.slice(s, e)).toBe(t.t);
+    await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.setSelectionRange(el.value.length, el.value.length); }); await settle(page);
+    const r = await look(page);
+    expect([r.drawn, r.lines]).toEqual([true, 2]);
+    expect(r.caret.y).toBeGreaterThan(r.brk);
+  });
+
+  test('jeden długi czynnik się przewija: jedna linijka, mgła po stronie schowanej, stuknięcie po przewinięciu trafia', async ({ page }) => {
+    await open(page);
+    const q = PRZYKLADY.liczbaPlus;
+    await put(page, q);
+    const r = await look(page);
+    expect([r.lines, r.fog[0]]).toEqual([1, true]);
+    await page.mouse.move(100, r.caret.y); await page.mouse.down(); await page.mouse.move(180, r.caret.y, { steps: 5 }); await page.mouse.move(330, r.caret.y, { steps: 5 }); await page.mouse.up();
+    await settle(page);
+    const po = await look(page);
+    expect(po.scroll).toBeLessThan(r.scroll - 150);
+    expect(po.fog[1]).toBe(true);
+    await page.waitForTimeout(360); // po przesunięciu stuknięcia są przez chwilę wyciszone
+    await page.touchscreen.tap(200, r.caret.y); await settle(page);
+    const c = await look(page);
+    expect(Math.abs(c.caret.x - 200)).toBeLessThanOrEqual(8);
+  });
+
+  test('po „=”: szara linijka nie wchodzi na zapis ani wynik, stuknięcie i historia oddają działanie w dwóch linijkach', async ({ page }) => {
+    await open(page);
+    const q = PRZYKLADY.suma;
+    await put(page, q);
+    await page.keyboard.press('Enter'); await settle(page);
+    const prev = page.locator('#calcPrev');
+    await expect(prev).toBeVisible();
+    const p = await prev.boundingBox(), r = await look(page);
+    expect(p.y).toBeGreaterThanOrEqual(r.ink[3]);
+    await prev.click(); await settle(page);
+    await expect(page.locator('#calcExpr')).toHaveValue(q);
+    expect((await look(page)).lines).toBe(2);
+    await put(page, '');
+    await page.locator('#calcExpr').press('ArrowUp'); await settle(page);
+    await expect(page.locator('#calcExpr')).toHaveValue(q);
+    expect((await look(page)).lines).toBe(2);
+  });
+
+  test('chipy podpowiedzi mają swoje miejsce pod dwiema linijkami', async ({ page }) => {
+    await open(page);
+    await put(page, 'x^2+12345·x+4567890·x+1234567·x−7654321+1');
+    await page.waitForTimeout(600); await settle(page); // podpowiedź przychodzi po chwili bez pisania
+    const r = await look(page);
+    expect(r.lines).toBe(2);
+    expect(r.chip, 'chipy (Pochodna, Dziedzina…) widoczne').not.toBeNull();
+    expect(r.chip[0]).toBeGreaterThanOrEqual(r.ink[3]);
+    expect(r.chip[1]).toBeLessThanOrEqual(r.panel);
+  });
+
+  test('obrót ekranu i ograniczony ruch', async ({ page }) => {
+    await open(page);
+    await put(page, osiem);
+    expect((await look(page)).lines).toBe(2);
+    await page.setViewportSize({ width: 820, height: 1180 }); await settle(page);
+    const szeroko = await look(page);
+    expect(szeroko.lines).toBe(1);
+    expect(szeroko.caret.x).toBeGreaterThan(szeroko.ink[2] - 6);
+    await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
+    const wasko = await look(page);
+    expect(wasko.lines).toBe(2);
+    expect(wasko.caret.y).toBeGreaterThan(wasko.brk);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await put(page, osiem.slice(0, 20));
+    const ruch = await page.evaluate(async (v) => {
+      const e = document.getElementById('calcExpr'), ink = document.querySelector('.calc-formula-ink');
+      let max = 0;
+      e.value = v; e.setSelectionRange(v.length, v.length); e.dispatchEvent(new Event('input', { bubbles: true }));
+      for (let i = 0; i < 12; i++) { await new Promise((r) => requestAnimationFrame(r)); max = Math.max(max, ink.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length); }
+      return { max, lines: ink._fxLines };
+    }, osiem);
+    expect(ruch).toEqual({ max: 0, lines: 2 });
+  });
+}
+module.exports = { defineTwoLineTests };

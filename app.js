@@ -1914,7 +1914,7 @@
                         for (var piV = pathV.length - 1; piV >= 1; piV--) {
                             if (_STACKED_SCOPES[pathV[piV].slot.name]) { e.preventDefault(); return true; }
                         }
-                        return false;
+                        return _calcLineStep(e);
                     }
                     var modelV = _calcModelFor(nv);
                     if (!modelV || !window.MATM0_FMODEL) return false;
@@ -1940,7 +1940,7 @@
                         if (_STACKED_SCOPES[curSc.kind]) { e.preventDefault(); return true; }
                         curSc = curSc.parentId >= 0 ? modelV.scopes[curSc.parentId] : null;
                     }
-                    return false;
+                    return _calcLineStep(e);
                 }
                 if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
                 if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return true; }
@@ -2317,17 +2317,9 @@
                     _calcLastTap = { ts: now, x: e.clientX, y: e.clientY, ptr: ptr };
                     var isSlot = !!(pick && pick.s !== pick.e);
                     _calcTapText = !!(STATE.settings && STATE.settings.calcTextWhileEditing && !isSlot);
-                    _calcExitPos = pick && pick.exit && !_calcTapText ? pick.s : -1;
                     // [EN] w trybie Liczby po wcześniejszej lupce przywróć inputmode="text" przy zwykłym stuknięciu
                     if (_fkPage !== 'wzory' && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
-                    if (pick && pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
-                        _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
-                        _ftVarSel = false;
-                    }
-                    calcExpr.focus();
-                    try { if (pick) calcExpr.setSelectionRange(pick.s, pick.e); else calcExpr.setSelectionRange(n, n); } catch (err) {}
-                    _kbSyncSel();
-                    if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                    _calcGoToStop(pick || { s: n, e: n });
                 });
                 // [EN] v1.07.16/20: przytrzymanie (~0,28 s) i przesuwanie kursora 1:1 z lupką nad palcem (styl Photomath)
                 _exprWrap.addEventListener('contextmenu', function(e) {
@@ -5824,6 +5816,31 @@
             if (ni >= stops.length) return { pos: v.length, exit: false };
             return { pos: stops[ni].s, exit: !!stops[ni].exit };
         }
+        // [EN] ↑/↓ w działaniu na dwie linijki: do sąsiedniej linijki w tym samym miejscu; z brzegowej linijki — jak dotąd historia
+        function _calcLineStep(e) {
+            var snap = _calcSnapshotRects(), brk = snap && snap.whole.brk, down = e.key === 'ArrowDown';
+            var at = brk == null ? null : calcFormula.querySelector('.calc-caret:not([hidden]), .calc-slot--active');
+            if (!at) return false;
+            var r = at.getBoundingClientRect();
+            if (_fxLow(r, brk) === down) return false;
+            var pick = _calcPickStop((r.left + r.right) / 2, down ? snap.whole.bottom : snap.whole.top, snap);
+            if (!pick) return false;
+            e.preventDefault();
+            _calcGoToStop(pick);
+            return true;
+        }
+        // [EN] kursor na przystanek rysunku (stuknięcie, ↑/↓)
+        function _calcGoToStop(pick) {
+            _calcExitPos = pick.exit && !_calcTapText ? pick.s : -1;
+            if (pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
+                _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
+                _ftVarSel = false;
+            }
+            calcExpr.focus();
+            try { calcExpr.setSelectionRange(pick.s, pick.e); } catch (err) {}
+            _kbSyncSel();
+            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+        }
         // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie
         function _calcDrawnTap() {
             var disp = calcFormula && calcFormula.closest('.calc-display');
@@ -5893,6 +5910,7 @@
         // [EN] Strefy pionowe i rozdzielenie x przystanków (wspólne dla modelu drzewa i fallbacku DOM)
         function _calcFinishStops(stops, whole, scale) {
             var sc = Math.max(0.5, scale || 1);
+            for (var li = 0; li < stops.length; li++) stops[li].low = _fxLow(stops[li], whole.brk);
             for (var hi = 0; hi < stops.length; hi++) stops[hi].hx = stops[hi].x;
             var minGap = 5 * sc;
             for (var hi2 = 1; hi2 < stops.length; hi2++) {
@@ -6007,6 +6025,7 @@
             var idEls = ink.querySelectorAll('[data-id]');
             if (!idEls.length) return null;
             var fr = calcFormula.getBoundingClientRect(), ir = ink.getBoundingClientRect(), whole = _calcInkRect(ink);
+            whole.brk = _fxBreakY(ink);
             var fxScale = ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1;
             var idRects = Object.create(null);
             for (var i = 0; i < idEls.length; i++) {
@@ -6075,6 +6094,9 @@
                     } else if (idx === sl.items.length && L) {
                         x = L.right + (prevBlk ? 2 : 0);
                         top = L.top; bottom = L.bottom;
+                    } else if (L && R && _fxLow(R, whole.brk) && !_fxLow(L, whole.brk)) {
+                        x = L.right + (prevBlk ? 2 : 0); // [EN] złamanie linijki: kursor przed znakiem działania stoi na końcu pierwszej
+                        top = L.top; bottom = L.bottom;
                     } else if (L && R) {
                         x = R.left > L.right ? (L.right + R.left) / 2 : L.right;
                         top = prevBlk ? R.top : Math.min(L.top, R.top);
@@ -6115,6 +6137,7 @@
             var els = calcFormula.querySelectorAll('[data-at]');
             if (!els.length) return null;
             var fr = calcFormula.getBoundingClientRect(), ir = ink.getBoundingClientRect(), whole = _calcInkRect(ink);
+            whole.brk = _fxBreakY(ink);
             var items = [], leaves = [], aMin = Infinity, bMax = -Infinity;
             for (var i = 0; i < els.length; i++) {
                 var el = els[i], r = el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
@@ -6143,12 +6166,14 @@
             snap = snap || _calcSnapshotRects();
             if (!snap || !snap.stops.length) return null;
             var v = calcExpr.value, ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
-            if (sx > snap.whole.right + 6) {
+            // [EN] dwie linijki: palec wybiera linijkę, a przystanki szukane są tylko w niej (na prawo od pierwszej = jej koniec, nie koniec działania)
+            var brk = snap.whole.brk, low = _fxLow({ top: y, bottom: y }, brk);
+            if (sx > snap.whole.right + 6 && (brk == null || low)) {
                 return snap.isTree && _ftState
                     ? { s: v.length, e: v.length, exit: false, slot: false, slotId: _ftState.tree.root.id, index: _ftState.tree.root.items.length }
                     : { s: v.length, e: v.length, exit: snap.hasEndExit, slot: false };
             }
-            if (sx < snap.whole.left - 4) {
+            if (sx < snap.whole.left - 4 && !low) {
                 return snap.isTree && _ftState
                     ? { s: 0, e: 0, exit: false, slot: false, slotId: _ftState.tree.root.id, index: 0 }
                     : { s: 0, e: 0, exit: false, slot: false };
@@ -6156,7 +6181,7 @@
             // [EN] klocek (np. „lim n→∞”): stuknięcie w jego wnętrze trafia w lewą albo prawą krawędź klocka
             for (var ui = 0; ui < snap.leaves.length; ui++) {
                 var u = snap.leaves[ui];
-                if (u.unit && sx >= u.q.left && sx <= u.q.right && y >= snap.whole.top - 12 && y <= snap.whole.bottom + 36) {
+                if (u.unit && _fxLow(u.q, brk) === low && sx >= u.q.left && sx <= u.q.right && y >= snap.whole.top - 12 && y <= snap.whole.bottom + 36) {
                     var upos = (sx - u.q.left) / Math.max(1, u.q.right - u.q.left) < 0.5 ? u.a : u.b;
                     return { s: upos, e: upos, exit: false, slot: false };
                 }
@@ -6164,6 +6189,7 @@
             var best = null, bestD = Infinity;
             for (var i = 0; i < snap.stops.length; i++) {
                 var st = snap.stops[i];
+                if (st.low !== low) continue;
                 var dx = st.slot ? (sx < st.q.left ? st.q.left - sx : sx > st.q.right ? sx - st.q.right : 0) : Math.abs(sx - st.hx);
                 var dy = y < st.ht ? st.ht - y : y > st.hb ? y - st.hb : 0;
                 var d2 = dx * dx + dy * dy;
@@ -6515,21 +6541,90 @@
             }
             return s;
         }
-        function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; skala do 0,5×, dalej przewijanie w poziomie do końca
+        // ── Długie działanie w polu (v1.09.81): pełna wielkość → lekko mniejsza (0,8×) → dwie linijki → przewijanie w bok ──
+        //    Znaki nie schodzą z szerokości poniżej FX_MIN_PX. Wybór zależy tylko od działania i miejsca, nie od tego, co było
+        //    chwilę wcześniej, więc przy tej samej długości układ jest zawsze ten sam (wpisywanie i kasowanie, bez migania).
+        var FX_MIN_PX = 17, FX_LINE_SHRINK = 0.8;
+        function _fxBreakY(ink) { // [EN] granica między linijkami (px ekranu); null = jedna linijka
+            var br = ink && ink.querySelector('.fx-br'), r = br && br.getBoundingClientRect();
+            return r ? (r.top + r.bottom) / 2 : null;
+        }
+        function _fxLow(r, brk) { return brk != null && (r.top + r.bottom) / 2 > brk; } // [EN] czy leży w drugiej linijce
+        // [EN] Miejsca złamania: przed znakiem działania najwyższego poziomu. MathLive daje liczbę, ułamek, potęgę, pierwiastek i nawias
+        //      jako jedno dziecko .ML__base, więc złamanie nie ma jak wypaść w środku; minus liczby ujemnej (na początku, po znaku) odpada.
+        function _fxBreakOps(base) {
+            var out = [], afterOp = true;
+            for (var c = base.firstElementChild; c; c = c.nextElementSibling) {
+                var t = c.textContent.replace(/\u200b/g, '').trim();
+                if (!t) continue; // [EN] odstęp
+                var op = /^[+\-−±·⋅×÷=]$/.test(t);
+                if (op && !afterOp) out.push(c);
+                afterOp = op;
+            }
+            return out;
+        }
+        function _fxSetBreak(base, op, gap) { // [EN] op = null → jedna linijka
+            var br = base.querySelector('.fx-br');
+            if (br) br.remove();
+            base.classList.toggle('fx-two', !!op);
+            if (!op) return;
+            br = document.createElement('span');
+            br.className = 'fx-br';
+            br.style.height = gap + 'em';
+            base.insertBefore(br, op);
+        }
+        // [EN] Czy pod rysunkiem o tej wysokości zostaje miejsce na podpowiedzi i szarą linijkę po „=” (leżą między zapisem a wynikiem)
+        function _fxRoomBelow(disp, inkH) {
+            var need = 0, row = calcResult.closest('.calc-result-row').getBoundingClientRect();
+            if (calcLiveHint && !calcLiveHint.hidden && calcLiveHint.classList.contains('is-inline')) need = calcLiveHint.offsetHeight + 8;
+            if (_calcPrev && _calcPrev.field === calcExpr.value) need = Math.max(need, _PREV_H + _PREV_GAP);
+            var noVal = disp.classList.contains('is-faded') || calcResult.classList.contains('is-noparse');
+            var end = noVal ? row.bottom : Math.max(row.top, calcResult.getBoundingClientRect().top);
+            return end - calcFormula.getBoundingClientRect().top - 3 - inkH >= need;
+        }
+        // [EN] Dwie linijki: pierwsza zapełnia się do końca (przy pisaniu stoi w miejscu), reszta idzie do drugiej. Dwa stałe rozmiary
+        //      zamiast płynnego malenia, żeby znaki nie przeskakiwały między linijkami co klawisz. null = nie mieszczą się.
+        function _fxTwoLines(base, w, W, H, min, disp, rowsOn, oneH) {
+            var ops = _fxBreakOps(base).map(function (el) { return { el: el, x: el.offsetLeft }; });
+            var oneFits = _fxRoomBelow(disp, oneH), sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]];
+            for (var i = 0; i < sizes.length; i++) {
+                var s = sizes[i][0], cap = W / s, at = ops.filter(function (o) { return o.x <= cap; }).pop();
+                if (s < min || !at || w - at.x > cap) continue;
+                _fxSetBreak(base, at.el, sizes[i][1]);
+                var h2 = base.offsetTop + base.offsetHeight;
+                if (h2 * s + 6 <= H && (!oneFits || _fxRoomBelow(disp, h2 * s)) &&
+                    (!rowsOn || _fxObstacleScale(disp, Math.max(at.x, w - at.x), h2) >= s)) return { s: s, w: Math.max(at.x, w - at.x) };
+            }
+            _fxSetBreak(base, null);
+            return null;
+        }
+        function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; za długie: 0,8×, dwie linijki, na końcu przewijanie w bok
             if (!calcFormula || calcFormula.hidden) return;
-            var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
+            var ink = calcFormula.firstElementChild, base = ink.querySelector('.ML__base');
             var free = calcFormula.clientWidth, H = calcFormula.clientHeight;
-            if (!w || !h || !free || !H) return;
-            var fpx = parseFloat(getComputedStyle(ink).fontSize) || 20, minW = Math.max(0.5, 10 / fpx);
+            if (!base || !ink.offsetWidth || !free || !H) return;
+            if (base.classList.contains('fx-two')) _fxSetBreak(base, null); // [EN] pomiar zawsze na jednej linijce
+            var w = ink.offsetWidth, h = ink.offsetHeight;
+            var fpx = parseFloat(getComputedStyle(ink).fontSize) || 20, minW = Math.min(1, FX_MIN_PX / fpx), W = Math.max(1, free - 16);
+            // [EN] okienko-duch po „·” jest szersze od cyfry, która je zastąpi — liczone jak cyfra, żeby „12·□” i „12·4” miały ten sam układ
+            var ghost = base.querySelector('.calc-slot--ghost');
+            if (ghost && W / w < 1) w -= Math.max(0, ghost.offsetWidth - 0.5 * fpx);
             // [EN] wysoki wzór (piętrowy ułamek, lim/∫ z ułamkiem; wyżej niż 2em przed skalą) dostaje miejsce jak klamra: wynik ×0,75 (fx-rows).
             //      Naturalna wysokość nie zależy od fx-rows, więc bez pętli; zwykły ułamek (1,84em) zostaje jak był
-            var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = (_fxLatex || '').indexOf('calc-brace') >= 0 || h > 2 * fpx;
+            var brace = (_fxLatex || '').indexOf('calc-brace') >= 0;
+            var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = brace || h > 2 * fpx;
             if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
-            // [EN] Szerokie wzory trzymają podłogę 0,5× i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
+            // [EN] Szerokie wzory trzymają podłogę FX_MIN_PX i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             //      Odstępy 16 px (6 px lewy na kreskę na poz. 0 + 10 px prawy) i 6 px pion (3 px góra/dół na poświatę aktywnego klocka)
-            var sW = Math.max(minW, Math.min(1, Math.max(1, free - 16) / w));
+            var sW = Math.max(minW, Math.min(1, W / w));
             var sH = Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
             var s = Math.min(sW, sH);
+            ink._fxNeed = h * sW; // [EN] miejsce, które rysowany wynik zostawia zapisowi (js/calc-display-fit.js) — zawsze jak dla jednej linijki, bez pętli
+            var two = !brace && W / w < FX_LINE_SHRINK ? _fxTwoLines(base, w, W, H, minW, rowsDisp, rowsOn, h * s) : null;
+            if (two) { s = two.s; w = two.w; }
+            var lines = two ? 2 : 1, turned = ink._fxFitGen === ink._fxGen && ink._fxLines && ink._fxLines !== lines;
+            if (turned && window.MATM0_FORMULA_FLOW) window.MATM0_FORMULA_FLOW.fadeIn(ink); // [EN] ten sam zapis, inne miejsce (obrót, wynik na dwie linie)
+            ink._fxLines = lines;
             if (ink._fxScale !== s) {
                 var s0 = ink._fxScale, from = ink.style.transform;
                 ink._fxScale = s;
@@ -6537,7 +6632,7 @@
                 ink.style.setProperty('--fx-scale', String(s));
                 ink.style.transform = s === 1 ? 'scale(1)' : ('scale(' + s + ')');
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
-                if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
+                if (s0 && !turned && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
                     ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
                 // [EN] kursor stanął przed zmianą skali (_syncCalcDrawn) — bez tego po „=” zostawał w środku liczby i o połowę za krótki
                 else { var crS = calcFormula.querySelector('.calc-caret'); if (crS && !crS.hidden) _placeCalcCaret(true); }
@@ -6642,6 +6737,7 @@
                 var FF = window.MATM0_FORMULA_FLOW, disp = calcFormula.closest('.calc-display');
                 // [EN] FormulaFlow: tylko rysunek → rysunek (przejście tekst ↔ rysunek zostaje natychmiastowe)
                 var ffSnap = FF && !calcFormula.hidden && disp && disp.classList.contains('is-drawn') ? FF.snapshot(calcFormula.firstElementChild, _fxRaw) : null;
+                var lines0 = calcFormula.firstElementChild._fxLines, scale0 = calcFormula.firstElementChild._fxScale, sl0 = calcFormula.scrollLeft;
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
                 calcFormula.firstElementChild._fxGen = (calcFormula.firstElementChild._fxGen || 0) + 1; // [EN] nowy rysunek: skalę od razu, ruch robi FormulaFlow
                 _fxRaw = raw;
@@ -6674,7 +6770,9 @@
                 if (ffSnap) (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
                     if (_fxLatex !== latex) return;
                     var ink = calcFormula.firstElementChild;
-                    FF.play(ffSnap, ink, raw, { scale: ink._fxScale || 1, onSettle: function () { _syncCalcDrawn(); _placeInlineHint(); } });
+                    var two = lines0 === 2 || ink._fxLines === 2;
+                    var fade = two && (ink._fxLines === lines0 ? ink._fxScale !== scale0 : calcFormula.scrollLeft !== sl0);
+                    FF.play(ffSnap, ink, raw, { scale: ink._fxScale || 1, lines: two, fade: fade, onSettle: function () { _syncCalcDrawn(); _placeInlineHint(); } });
                 });
             }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _calcSyncFormulaA11y('', null); _syncCalcDrawn(); }); // [EN] offline bez cache — bez rysunku
         }

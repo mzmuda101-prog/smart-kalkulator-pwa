@@ -1342,6 +1342,11 @@
         .calc-display.is-drawn .calc-expression::selection { background: transparent; color: transparent; } /* [EN] zaznaczenie □ w niewidocznym polu nie może prześwitywać przez rysunek */
         @property --fx-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
         .calc-formula-ink { position: absolute; inset-inline-start: 6px; inset-block-start: 3px; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
+        /* [EN] długie działanie na dwie linijki (app.js _fxTwoLines; ta sama treść w lupie). Bez sztucznego limitu wysokości pola przy
+           wyniku na dwie linie: rysunek ma całe miejsce aż do wyniku (zmienna ustawiona niżej w drzewie wygrywa z każdą regułą max-height) */
+        .ML__base.fx-two { line-height: 1.1; }
+        .fx-br { display: block; }
+        .calc-display.is-drawn .calc-expr-wrap { --calc-expr-max-h: none; }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula-ink * { transform-origin: 0 100%; } /* [EN] FormulaFlow skaluje/przesuwa kawałki od lewego dołu — stała tu, w klatkach animacji same transform/opacity (GPU) */
         .calc-formula-ink .ff-ch { display: inline-block; transform-origin: 50% 65%; } /* [EN] pojedyncza nowa cyfra/litera wchodzi w miejscu (jak w Photomacie) */
