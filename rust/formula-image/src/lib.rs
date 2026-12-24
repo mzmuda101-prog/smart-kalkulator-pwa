@@ -2488,6 +2488,13 @@ impl Surface {
         })
     }
 
+    /// Czy ramka `r` z zapasem `pad` leży cała na karcie; brzeg zdjęcia granicą nie jest.
+    fn holds(&self, w: usize, r: Rect, pad: i32) -> bool {
+        let h = self.spans.len() as i32;
+        let (x0, x1) = ((r.x - pad).max(0) as usize, ((r.x + r.w + pad).max(0) as usize).min(w));
+        ((r.y - pad).max(0)..(r.y + r.h + pad).min(h)).all(|y| { let (a, b) = self.spans[y as usize]; a <= x0 && x1 <= b })
+    }
+
     /// Czy za granicą, do `gx`/`gy` od ramki `r`, stoją znaki: tekst biegnie przez granicę, więc to cień albo zgięcie, nie karta.
     /// Obwódka karty i kreska panelu to nie znaki: są wyraźnie dłuższe niż sam wzór.
     fn text_beyond(&self, w: usize, r: Rect, gx: i32, gy: i32) -> bool {
@@ -2586,11 +2593,11 @@ impl Surface {
     }
 }
 
-/// Tło karty, na której leży ramka `keep` (jak `Surface::background`), i czy pismo jest jasne; `None` = nie ma karty do wycięcia
+/// Tło karty, na której leży ramka `keep` (jak `Surface::background`), i czy pismo jest jasne; `None` = granica karty nie sięga ramki
 /// albo w ramce jest tekst także za jej granicą.
 pub fn card_background(src: &[u8], w: usize, h: usize, keep: Rect) -> Option<(Vec<u8>, bool)> {
     let s = find_surface(src, w, h, keep.x as f64 + keep.w as f64 / 2.0, keep.y as f64 + keep.h as f64 / 2.0)?;
-    if s.text_beyond(w, keep, 0, 0) {
+    if s.holds(w, keep, keep.h / 4) || s.text_beyond(w, keep, 0, 0) {
         return None;
     }
     Some((s.background(src, w, h), s.light_ink))
@@ -2616,18 +2623,19 @@ pub fn detect_formula_at_in_place(
         let mut m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
         find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)
     };
-    if let Some(s) = find_surface(slice, w, h, px, py) {
-        let mut card = slice.to_vec();
-        s.flatten(&mut card, w, h);
-        if let Some(r) = find(&mut card) {
-            // tusz za granicą, który reguła przerw (`gap_k`) dołączyłaby do wzoru: granica przecina wzór, więc jej nie używamy
-            let (gx, gy) = ((gap_k * r.h as f64) as i32, (0.3 * r.h as f64) as i32);
-            if !s.text_beyond(w, r, gx, gy) {
-                return Some(s.without_cut_line(w, r));
-            }
-        }
+    let mut card = slice.to_vec();
+    let plain = find(slice);
+    // granica z dala od wzoru (brzeg kartki, cień w rogu) niczego nie psuje: zostaje zwykła ramka
+    let Some(s) = find_surface(&card, w, h, px, py).filter(|s| !plain.is_some_and(|r| s.holds(w, r, r.h))) else { return plain };
+    s.flatten(&mut card, w, h);
+    // zwykła ramka cała na karcie: karta zastępuje ją tylko wtedy, gdy dokłada znak zgubiony przy krawędzi
+    let adds = |r: Rect| !plain.is_some_and(|p| s.holds(w, p, 0)
+        && r.x + EDGE_R as i32 >= p.x && r.y + EDGE_R as i32 >= p.y && r.x + r.w <= p.x + p.w + EDGE_R as i32 && r.y + r.h <= p.y + p.h + EDGE_R as i32);
+    match find(&mut card).filter(|&r| adds(r)) {
+        // tusz za granicą, który reguła przerw (`gap_k`) dołączyłaby do wzoru: granica przecina wzór, więc jej nie używamy
+        Some(r) if !s.text_beyond(w, r, (gap_k * r.h as f64) as i32, (0.3 * r.h as f64) as i32) => Some(s.without_cut_line(w, r)),
+        _ => plain,
     }
-    find(slice)
 }
 
 /// Złączony potok wykrywania wzoru wokół `(px, py)` bez modyfikowania wejścia `src`.

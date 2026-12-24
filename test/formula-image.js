@@ -289,6 +289,12 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
             const inked = digits(0, 0).reduce((s, g) => s + g[2] * g[3], 0);
             ok(`karta: ${name}: znaki zostają`, dark > 0.7 * (name.startsWith('minus') ? 16 * 4 + 38 * 30 : name.startsWith('kreska') ? 60 * 4 + 19 * 26 : inked), dark);
         }
+        // brzeg kartki z dala od wzoru (zeszyt na biurku) nic nie psuje, więc nic się nie zmienia: ani ramka, ani wycinek
+        {
+            const im = scene(90, 235, 20, 400, 300, digits(150, 135)), box = { x: 262, y: 187, w: 116, h: 46 }, crop = cut(im, box), r = detectFormulaAt(im, cx, cy);
+            ok('karta: krawędź daleko od wzoru: flattenCard nic nie zmienia', !F.flattenCard(crop, im, box), r);
+            ok('karta: krawędź daleko od wzoru: ramka ma same znaki', !!r && r.x >= 255 && r.x + r.w <= 384 && r.w >= 100, r);
+        }
         // zwykła kartka i cień, przez który biegnie wzór: karty nie ma, wycinek bez zmian
         const row = Array.from({ length: 14 }, (_, k) => [20 + 18 * k, 10, k % 2 ? 12 : 5, 30]);
         const plain = scene(245, 245, 20, 300, 50, row), shade = scene(245, 245, 20, 300, 50, row);
