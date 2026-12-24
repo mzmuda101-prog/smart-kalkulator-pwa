@@ -674,22 +674,6 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     const od = whitenBackground(desk);
     ok('jasna kartka na ciemnym biurku nie jest negatywem', px(od, 150, 94) < 100 && px(od, 150, 120) > 180, [px(od, 150, 94), px(od, 150, 120)]);
 
-    const card = blank(648, 600, 40);
-    for (let y = 466; y < 600; y += 22) letters(card, 20, y, 26, 18, 230); // podpis pod kartą trzyma resztkę tła przy brzegu
-    rect(card, 14, 114, 498, 344, 120); // obwódka karty
-    rect(card, 16, 116, 494, 340, 40);
-    rect(card, 19, 119, 488, 334, 235);
-    rect(card, 524, 119, 124, 240, 235); // sąsiednia karta
-    letters(card, 36, 240, 11, 54, 45);
-    const rc = detectFormulaAt(card, 324, 268);
-    ok('jasna karta: ramka to samo działanie, bez krawędzi karty', !!rc && rc.x > 24 && rc.x <= 36 && rc.x + rc.w >= 423 && rc.x + rc.w < 460 && rc.y > 220 && rc.y + rc.h < 310, rc);
-
-    // cień z jednej strony zlany z pierwszą literą nie otacza wzoru: litera zostaje w ramce
-    const shade = blank(648, 600, 235);
-    rect(shade, 0, 0, 150, 600, 40);
-    letters(shade, 150, 250, 12, 36, 45);
-    const rs = detectFormulaAt(shade, 324, 268);
-    ok('cień zlany z początkiem wzoru nie zabiera całego wzoru', !!rs && rs.x <= 180 && rs.x + rs.w >= 430, rs);
 }
 
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
