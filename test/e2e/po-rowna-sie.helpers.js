@@ -233,6 +233,81 @@ function defineCarryTests(test) {
     await page.keyboard.press('ArrowUp');
     await shows(page, '0,2', '0,033333×6');
   });
+
+  test('wielkie i małe mnożniki: nic nie jest zerowane ani ucinane, „≈” mówi prawdę', async ({ page }) => {
+    await waitAppReady(page);
+    for (const [expr, then, want, approx] of [
+      ['0,1÷3', '÷1000000', '0', true], ['1000000÷3', '÷10000000000000', '0', true], ['1÷7', '÷10000000', '0', true],
+      ['0,1÷3', '×30000000+0,00000005', '1 000 000', true], ['10000000÷3', '×3+0,00000005', '10 000 000', true],
+      ['1÷3', '×3000000−999999', '1', false], ['1÷3', '×3000000000−999999000', '1 000', false], ['0,1÷3', '×3−0,099999', '0,000001', false],
+      ['0,1÷3', '×1000000−33333', '0,333333', true], ['0,1÷3', '×10^9−10^9÷30', '0', false], ['100000000÷3', '×3', '100 000 000', false],
+      ['17 cm÷6', '×3000000−84,999999 km', '1 mm', false], ['17 cm÷6', '×6000000−169999998 mm', '2 mm', false],
+      ['0,0000014', '×1000000000000000000000', '1 400 000 000 000 000', false], ['0,001÷7', '×7000000000000000', '1 000 000 000 000', false],
+      ['100 km przy 7,1 l/100km po 6,33 zł/l', '×10', '449,40 zł', false], ['0,1÷3', ' ', '0,033333', false], ['0,1÷3', '×', '0,033333', false],
+    ]) {
+      await type(page, expr);
+      await press(page, '=');
+      await append(page, then);
+      await shows(page, want);
+      expect(await page.locator('#calcApprox').isVisible(), expr + ' = ' + then).toBe(approx);
+    }
+    // ułamek pod wynikiem ma ponad 15 cyfr, a „=” dalej wpisuje wynik do pola
+    await type(page, '645110÷13');
+    for (const [then, want] of [['', '49 623,846154'], ['×3000000000+0,9', '148 871 538 461 539'], ['×0,0005+500000000', '74 935 769 230,7697']]) {
+      if (then) await append(page, then);
+      await press(page, '=');
+      await shows(page, want, want);
+    }
+    await type(page, '1÷11');
+    await press(page, '=');
+    await append(page, '×100000000');
+    await shows(page, '9 090 909,090909');
+    await press(page, '=');
+    await append(page, '×11');
+    await shows(page, '100 000 000');
+    await type(page, '0,1÷3');
+    await press(page, '=');
+    await append(page, '÷1000000');
+    await press(page, '=');
+    await type(page, 'ans×1000000');
+    await shows(page, '0,033333');
+  });
+
+  test('nowe działanie ze skanera i podpowiedzi, inna jednostka, Cofnij po nadpisaniu, historia z ans: bez cudzej wartości', async ({ page }) => {
+    await waitAppReady(page);
+    const put = (v) => page.evaluate((x) => { window.__matm0.setCalcExpression(x, { focus: true }); }, v); // tak wstawia skaner
+    for (const [expr, next, want] of [['1-0,0000004', '1 km na mm', '1 000 000 mm'], ['1-0,0000004', '1 GB na B', '1 000 000 000 B'], ['0,1÷3', '0,033333×3', '0,099999']]) {
+      await type(page, expr);
+      await press(page, '=');
+      await put(next);
+      await shows(page, want, next);
+    }
+    for (const [cut, unit, then, want] of [[2, 'cm', '', '283,33333 mm'], [2, 'cm', '×3', '849,99999 mm'], [2, 'zł', '×30000', '849 999,99 zł'], [3, '', '×3', '84,999999']]) {
+      await type(page, '17 cm÷6');
+      await press(page, '=');
+      await caret(page, 12);
+      for (let i = 0; i < cut; i++) await page.keyboard.press('Backspace');
+      if (unit) await page.keyboard.insertText(unit);
+      if (then) await append(page, then);
+      await shows(page, want);
+      await expect(page.locator('#calcApprox')).toBeHidden();
+    }
+    await third(page);
+    await field(page).focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('0,033333');
+    await expect(page.locator('#calcPrev')).toBeHidden(); // linijka „0,1÷3 =” nie dotyczy wpisanej liczby
+    await append(page, '×3');
+    await shows(page, '0,099999');
+    await page.keyboard.press('ControlOrMeta+z');
+    await append(page, '×3');
+    await shows(page, '0,099999', '0,033333×3');
+    for (const e of ['0,1', 'ans÷3', '0,1000001']) { await type(page, e); await press(page, '='); }
+    await page.evaluate(() => [...document.querySelectorAll('.history-item')].find((e) => e.querySelector('.expr').textContent.trim() === 'ans÷3').querySelector('.result').click());
+    await shows(page, '0,033333', '0,033333');
+    await append(page, '×30000000');
+    await shows(page, '1 000 000');
+  });
 }
 
 // ── Szara linijka „(120+80)·15% =” po „=” ──

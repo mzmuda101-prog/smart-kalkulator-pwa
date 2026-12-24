@@ -125,6 +125,19 @@
         return { str: (neg && r > 0n ? '-' : '') + (r / sc).toString() + (dec ? '.' + dec : ''), exact: top % q.d === 0n };
     }
 
+    /** Najbliższa liczba float, także dla bardzo małych ułamków. @param {Rat} q */
+    function ratToNumber(q) {
+        return Number(exactToDecimal(q, 30 + Math.min(330, Math.max(0, String(q.d).length - String(q.n).length))).str);
+    }
+    /** Ułamek skrócony, bez znaku: „1÷30”; null, gdy liczby są na niego za długie (od 100 cyfr evaluateLong). @param {Rat} q @returns {string|null} */
+    function ratText(q) {
+        var n = q.n < 0n ? -q.n : q.n, a = n, b = q.d;
+        if (_bits(n) + _bits(b) > 4000) return null; // skracanie długich ułamków trwa
+        while (b) { var t = a % b; a = b; b = t; }
+        var s = n / a + '÷' + q.d / a;
+        return s.length > 99 ? null : s;
+    }
+
     // Grupowanie tysięcy dla zapisu liczby (jak pl-PL: spacją niełamliwą, przecinek dziesiętny). Liniowo —
     // wzorzec z podglądem do przodu był kwadratowy i sam wieszał ekran przy kilkudziesięciu tysiącach cyfr.
     function groupBigIntStr(/** @type {string} */ str) {
@@ -812,6 +825,8 @@
     var API = {
         tryExactCalc: tryExactCalc,
         exactToDecimal: exactToDecimal,
+        ratToNumber: ratToNumber,
+        ratText: ratText,
         groupBigIntStr: groupBigIntStr,
         bigToSci: bigToSci,
         stripFunctionPrefix: stripFunctionPrefix,

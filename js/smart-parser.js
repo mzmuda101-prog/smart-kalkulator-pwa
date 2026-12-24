@@ -2680,9 +2680,9 @@
             var exact = curRes.hasCurrency || !_NUM.tryExactCalc ? null : _NUM.tryExactCalc(expr);
             var exactErr = exact && exact.error ? exact.error : null;
             if (exactErr) exact = null;
-            if (exact) {
+            if (exact) { // [EN] fromRatio: długie liczby są z ułamka pod wynikiem (js/result-carry.js), nie z pola
                 var ex6 = _NUM.exactToDecimal(exact, 6), exP = ex6.str.replace('-', '').split('.');
-                if (exP[0].length > 15 || (exact.long && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) return _bigResult(exact, ex6);
+                if (exP[0].length > 15 || (exact.long && !opts.fromRatio && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) return _bigResult(exact, ex6);
             }
             var exprBeforeUnits = expr;
             // Mb/Gb/Tb (bity) — tabela jednostek zna tylko bajty i bez tego „100 Mb na MB” dawało
@@ -2722,7 +2722,7 @@
             var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr, { degrees: true }) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
             // [EN] float gubił tu wynik: 10^20 + 1 − 10^20 = 0 zamiast 1, 621 mod 1,8 = 1,8 zamiast 0
-            var value = exact && (exact.peak || /mod/i.test(expr)) ? Number(_NUM.exactToDecimal(exact, 30).str) : fn(0);
+            var value = exact ? _NUM.ratToNumber(exact) : fn(0);
             if (!curRes.hasCurrency && unitResult.workFactor) value = value * unitResult.workFactor;
             // [EN] jawna konwersja „… w <waluta>” zawsze daje walutę docelową (także w Notatniku z keepWorkCurrency)
             if (curRes.hasCurrency && curRes.curMul && isFinite(value) && (curRes.convert || !opts.keepWorkCurrency) && !curCancels) value = value * curRes.curMul;
@@ -2811,7 +2811,7 @@
                 else if (!exactNumText) exactNumText = _NUM.groupBigIntStr(_NUM.exactToDecimal(exact, 15).str);
             }
             return {
-                value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: !!exact,
+                value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: !!exact, ratio: exact && approxNum ? _NUM.ratText(exact) : null,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
                 explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat)
                     || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat) || angleExplain,
