@@ -223,7 +223,7 @@ async function main() {
                 const r = await page.evaluate(async ({ it, hints, dump, second }) => {
                     const S = window.MATM0_SCANNER, src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
                     const read = async (/** @type {{x:number,y:number,w:number,h:number}} */ f) => {
-                        const crop = S.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
+                        const crop = S.readCrop(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
                         const aimY = Math.min(1, Math.max(0, (it.at[1] - f.y) / f.h));
                         const k = 900 / Math.max(crop.width, 1), c = document.createElement('canvas');
                         c.width = Math.min(900, crop.width); c.height = Math.max(1, Math.round(crop.height * Math.min(1, k)));
@@ -264,7 +264,7 @@ async function main() {
             for (const row of needIdeal.filter((r) => r.it.page === n)) {
                 row.idealRead = await page.evaluate(async ({ f, at, second }) => {
                     const src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
-                    const crop = window.MATM0_SCANNER.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
+                    const crop = window.MATM0_SCANNER.readCrop(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
                     const x = await window.MATM0_OCR.read(crop, { aimY: Math.min(1, Math.max(0, (at[1] - f.y) / f.h)), second });
                     return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain, probs: x.probs };
                 }, { f: row.ideal, at: row.it.at, second: SECOND });

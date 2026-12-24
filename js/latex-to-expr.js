@@ -21,6 +21,10 @@
     const FNS = _g.MATM0_FNS || (typeof module !== 'undefined' && module.exports ? require('./math-fns.js') : { list: [] });
     const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'sign', 'sgn', 'lim']
         .concat(...FNS.list.map((/** @type {any} */ F) => F.names)));
+    const FRAC = new Set(['\\frac', '\\dfrac', '\\tfrac']);
+    // funkcja (także z potęgą: cos^2, sin^(-1)) na końcu zapisu, czekająca na argument
+    const FN_START = new RegExp('^(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')');
+    const FN_END = new RegExp('(?<![a-zA-Z_])(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?:\\^(?:\\d+|\\([^()]*\\)))?\\s*$');
     const FUNC_STRIP = new RegExp('sqrt|pi|' + [...FUNCS].sort((a, b) => b.length - a.length).join('|'), 'g');
     const FONT_WRAP = new Set(['\\mathrm', '\\text', '\\mathbf', '\\mathsf', '\\mathtt', '\\mathit', '\\boldsymbol', '\\textbf', '\\textit', '\\textnormal']);
     // jawna spacja LaTeX-owa (model rozróżnia przerwę po punkcie listy „2 . \ 5” od ułamka „2 . 5”)
@@ -199,7 +203,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false;
+        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false, fracPost = false, fnArg = false, atomBare = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -275,7 +279,7 @@
         }
 
         function atom() {
-            atomFrac = false;
+            atomFrac = atomBare = false;
             const x = t[i++];
             if (SKIP.has(x)) return '';
             if (x in WORD) { if (WORD[x] === null) fail('nieobsługiwane ' + x); return WORD[x]; }
@@ -289,7 +293,7 @@
             }
             if (x === '^') { const a = arg(); return /^'+$/.test(a) ? a : a ? '^' + wrap(a) : ''; }  // ^{\prime} = pochodna; „^” na końcu — pomijamy
             if (x === '_') fail('indeks dolny poza lim/log');
-            if (x === '\\frac' || x === '\\dfrac' || x === '\\tfrac') { const a = arg(), b = arg(); atomFrac = true; return wrap(a) + '/' + wrap(b); }
+            if (FRAC.has(x)) { const a = arg(), b = arg(); atomFrac = atomBare = true; return wrap(a) + '/' + wrap(b); }
             if (x === '\\binom' || x === '\\dbinom' || x === '\\tbinom') { const a = arg(), b = arg(); return 'C(' + a + '; ' + b + ')'; }
             if (x === '\\sum') {
                 let lo = '', hi = '';
@@ -344,6 +348,15 @@
             if (!sub || /→|to/.test(sub)) fail('zły indeks dolny: ' + sub);
             return /^[a-zA-Z0-9]+$/.test(sub) ? ch + '_' + sub : ch + '_(' + sub + ')';
         }
+        /** Czy całość to jeden nawias: (1/2) tak, (1/2)/(3/4) nie. */
+        function oneParen(/** @type {string} */ b) {
+            let d = 0;
+            for (let k = 0; k < b.length; k++) {
+                if (b[k] === '(') d++; else if (b[k] === ')') d--;
+                if (!d) return k > 0 && k === b.length - 1;
+            }
+            return false;
+        }
         // \log_{2}( … ) → log_2( … ); \log{_{4}} też; \log_{2} 8 → log_2(8) (kalkulator wymaga nawiasu po log_b)
         function func(/** @type {string} */ f) {
             while (SKIP.has(peek())) i++;
@@ -351,6 +364,7 @@
                 let b;
                 if (peek() === '{') { i += 2; b = arg(); if (peek() !== '}') fail('log{_…}'); i++; }
                 else { i++; b = arg(); }
+                if (b.includes('/') && !oneParen(b)) b = '(' + b + ')'; // podstawa ½: log_(1/2)(x), bez drugiej pary nawiasów
                 while (SKIP.has(peek())) i++;
                 const nx = peek();
                 if (nx !== undefined && nx !== '(' && nx !== '[' && nx !== ')' && nx !== ']' && nx !== '}' && nx !== '^') {
@@ -364,20 +378,58 @@
             return f;
         }
         function seq(/** @type {string} */ end) {
-            let s = '', prevFrac = false, parts = 0, lastFrac = false;
+            let s = '', prevFrac = false, parts = 0, lastFrac = false, lastBare = false, fracAt = 0, bare = false, divided = false, afterFn = false;
+            // otwarty argument funkcji po ułamku: letters = litery (bez π) w ułamku i dalszych czynnikach, more = czynnik po ułamku
+            /** @type {{ letters: number, inFrac: boolean, more: boolean } | null} */ let open = null;
             while (peek() !== undefined && peek() !== end) {
-                const piece = atom(), curFrac = atomFrac;
+                const head = peek();
+                let piece = atom();
+                const curFrac = atomFrac;
                 if (!piece) continue;
-                parts++; lastFrac = curFrac;
+                // sam ułamek a/b; ułamek w wykładniku, pod pierwiastkiem albo w podstawie logarytmu ma już swój nawias
+                const curBare = curFrac && atomBare && (head === '{' || FRAC.has(head) || FONT_WRAP.has(head));
+                if (afterFn) { afterFn = false; if (!FN_START.test(piece)) fnArg = true; }
+                if (open) {
+                    if (/^(?:[a-zA-Z](?:_\w+|_\([^()]*\))?|pi)$/.test(piece)) { // cos ⅓π → cos(1/3*pi), sin ½x → sin(1/2*x)
+                        s += '*' + piece;
+                        open.more = true;
+                        if (piece !== 'pi') open.letters++;
+                        if (piece === 'e' || open.letters > 1 || (open.inFrac && open.letters)) fnArg = true; // sin (x/2)·y czy sin(x/2·y)? cos ⅓π·eˣ?
+                        parts++; lastFrac = lastBare = prevFrac = false;
+                        continue;
+                    }
+                    if (open.more && piece[0] === '^') { s += piece; continue; } // sin ½x² → sin(1/2*x^2)
+                    s += ')';
+                    // pewne tylko, gdy zaraz po argumencie wyrażenie się kończy, idzie + - / albo znak relacji, albo następna funkcja;
+                    // nawias, |x|, pierwiastek, liczba, drugi ułamek, exp i nieznany znak (α) mogły należeć do argumentu;
+                    // „|” zamyka moduł na pewno tylko jako ostatnia kreska wzoru: |sin ½| tak, |sin ½|x|| nie
+                    if (piece === '*') afterFn = !open.letters && !open.inFrac; // cos ⅔·π: rozstrzyga następny czynnik; sin(x/2)·3 jest jasne
+                    else if (piece === 'exp' || (!FN_START.test(piece) && !(piece === '|' ? s.split('|').length % 2 === 0 && !t.slice(i).some((x) => x === '|' || WORD[x] === '|') : /^[)+\-/=<>≤≥≈,.;]/.test(piece)))) fnArg = true;
+                    open = null;
+                }
+                // kreska ułamkowa trzyma ułamek w całości, a zapis „a/b” nie: 2 ÷ ½ → 2/(1/2), sin ½x → sin(1/2*x)
+                const inFn = curBare && FN_END.test(s), whole = inFn || (curBare && s.endsWith('/'));
+                if (inFn && /\^\(-1\)\s*$/.test(s)) fnArg = true; // sin⁻¹ ½ to w druku arcsin, a kalkulator liczy 1/sin
+                if (whole) piece = '(' + piece + (inFn ? '' : ')');
+                // potęga, silnia, prim albo % zaraz po ułamku dotyczą całości; w druku byłby nawias, więc odczyt do sprawdzenia
+                if (prevFrac && lastBare && /^[\^!'%]/.test(piece)) { fracPost = true; if (bare) s = s.slice(0, fracAt) + '(' + s.slice(fracAt) + ')'; }
+                // 2 : ½x to 2:(½x) czy (2:½)·x? Też do sprawdzenia
+                if (divided && (curFrac || /^\s*[a-zA-Z(\d√∛∜?]/.test(piece))) fracPost = true;
+                divided = whole && !inFn;
+                parts++; lastFrac = curFrac; lastBare = curBare;
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
-                if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || prevFrac))
+                if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || (prevFrac && piece[0] !== '^')))
                     || (prevFrac && /^[0-9]/.test(piece))) s += '*';
                 else if ((/[a-zA-Z]$/.test(s) || /(?:sin|cos|tan|tg|cot|ctg|ln|log|sec|csc|sinh|cosh|tanh)\^\d+$/.test(s)) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
+                if (curFrac) { fracAt = s.length; bare = !whole; }
                 s += piece;
+                if (inFn) { const inFrac = /[a-zA-Z]/.test(piece.replace(/pi/g, '')); open = { letters: 0, inFrac, more: false }; }
                 prevFrac = curFrac;
             }
+            if (open) s += ')';
             if (end && peek() !== end) fail('brak ' + end);
             atomFrac = parts === 1 && lastFrac;
+            atomBare = parts === 1 && lastBare;
             return s;
         }
         try {
@@ -453,9 +505,42 @@
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
-            if (chainLim || paramLim || colonDiv || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
+            // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
+            // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
+            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv || fracPost || fnArg || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
+    }
+
+    /**
+     * Czy to równość samych liczb o różnych stronach („8*3=2”). Inny zapis niż + - * / ^ ( ) daje false, bo nie wiadomo.
+     * Strona zaokrąglona („1/3=0.33”) zgadza się do jednostki ostatniego miejsca.
+     * @param {string} s @returns {boolean}
+     */
+    function falseEquality(s) {
+        const sides = s.replace(/ /g, '').replace(/\(\d+,\d+\)|(\d),(?=\d)/g, (m, d) => (d ? d + '.' : m)).split('='); // (15,13)=195 to para (NWW), nie ułamek dziesiętny
+        if (sides.length !== 2 || !sides.every((x) => /^[\d.+\-*/^()]+$/.test(x))) return false;
+        const value = (/** @type {string} */ t) => {
+            let i = 0;
+            /** @returns {number} */
+            const sum = () => { let v = prod(); while (t[i] === '+' || t[i] === '-') v = t[i++] === '+' ? v + prod() : v - prod(); return v; };
+            /** @returns {number} */
+            const prod = () => { let v = sign(); while (t[i] === '*' || t[i] === '/') v = t[i++] === '*' ? v * sign() : v / sign(); return v; };
+            /** @returns {number} */
+            const sign = () => { if (t[i] === '-') { i++; return -sign(); } const v = atom(); if (t[i] !== '^') return v; i++; return v ** sign(); };
+            const atom = () => {
+                if (t[i] === '(') { i++; const v = sum(); return t[i++] === ')' ? v : NaN; }
+                const m = /^\d+(?:\.\d+)?/.exec(t.slice(i));
+                i += m ? m[0].length : 0;
+                return m ? Number(m[0]) : NaN;
+            };
+            const v = sum();
+            return i === t.length ? v : NaN;
+        };
+        const [a, b] = sides.map(value), places = sides.map((x) => (/^-?\d+\.(\d+)$/.exec(x) || ['', ''])[1].length);
+        const tol = Math.max(1e-9 * Math.max(1, Math.abs(a)), ...places.map((n) => (n ? 1.000001 * 10 ** -n : 0)));
+        return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) > tol;
     }
 
     /**
@@ -735,7 +820,7 @@
         // 5. Główny tłumacz LaTeX → wyrażenie
         const r = latexToExpr(t);
         if (!r || r.error || !r.expr || /\?/.test(r.expr)) return null;
-        return r.expr;
+        return 'full' in r && r.full ? r.full : r.expr;
     }
 
     /** Konwertuje wklejony ze schowka LaTeX, MathML, zapis ChatGPT ($…$) lub Pythona (x**2) na zapis kalkulatora.
