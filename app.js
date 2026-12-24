@@ -3926,8 +3926,9 @@
             var res = evalCalcExpression(full, opts);
             if (res.kind === 'steps' || (res.value === null && res.text == null)) return evalCalcExpression(expr, opts);
             // [EN] 0,0333…×3 = 0,09999999999999999 — szum ostatniej cyfry, nie zaokrąglenie: 0,1 bez „≈”
-            var clean = typeof res.value === 'number' ? Number(res.value.toPrecision(13)) : NaN;
-            if (Math.abs(clean - res.value) <= Math.abs(clean) * 1e-14) {
+            //      Poprawka zawsze poniżej tego, co widać (6 miejsc), więc nie rusza prawdziwych cyfr dużych liczb.
+            var clean = typeof res.value === 'number' && res.text == null ? Number(res.value.toPrecision(13)) : NaN, off = Math.abs(clean - res.value);
+            if (off <= Math.abs(clean) * 3e-15 && off < 1e-7) {
                 res.value = clean;
                 if (res.exact === false && Number(clean.toFixed(6)) === clean) { res.exact = true; res.exactText = null; }
             }
