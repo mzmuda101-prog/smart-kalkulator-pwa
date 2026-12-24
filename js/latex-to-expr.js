@@ -504,7 +504,7 @@
      * @param {string} s @returns {boolean}
      */
     function falseEquality(s) {
-        const sides = s.replace(/ /g, '').replace(/(\d),(?=\d)/g, '$1.').split('=');
+        const sides = s.replace(/ /g, '').replace(/\(\d+,\d+\)|(\d),(?=\d)/g, (m, d) => (d ? d + '.' : m)).split('='); // (15,13)=195 to para (NWW), nie ułamek dziesiętny
         if (sides.length !== 2 || !sides.every((x) => /^[\d.+\-*/^()]+$/.test(x))) return false;
         const value = (/** @type {string} */ t) => {
             let i = 0;

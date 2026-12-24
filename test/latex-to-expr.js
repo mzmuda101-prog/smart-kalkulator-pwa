@@ -126,6 +126,7 @@ for (const [l, want, unsure] of [
     ['- 2 ^ { 2 } = 4', '-2^2=4', true],
     // zgodne, zaokrąglone i z niewiadomą zostają pewne
     ['5 + 2 = 7', '5+2=7', false],
+    ['[ 1 5 , 1 3 ] = 1 9 5', '(15,13)=195', false],
     ['3 \\cdot 2 - 4 = 2', '3*2-4=2', false],
     ['\\frac { 1 } { 3 } = 0 . 3 3', '1/3=0.33', false],
     ['\\frac { 2 } { 3 } = 0 . 6 7', '2/3=0.67', false],

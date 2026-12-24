@@ -652,5 +652,28 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('detectFormulaAt respektuje monkey-patch findFormulaAt', patchedHit && patchedRes && patchedRes.w === 3, patchedRes);
 }
 
+// Ciasna ramka na ciemnym ekranie: o negatywie decyduje otoczenie ramki, nie sam wycinek
+{
+    /** Pięć „liter” E o wysokości 28 px i grubości 5 px. */
+    const word = (/** @type {any} */ im, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ v) => {
+        for (let i = 0; i < 5; i++) { rect(im, x + i * 26, y, 5, 28, v); for (const dy of [0, 12, 23]) rect(im, x + i * 26, y + dy, 16, 5, v); }
+        return { x, y, w: 120, h: 28 };
+    };
+    const screen = blank(400, 260, 22), tight = word(screen, 130, 110, 240);
+    ok('lightOnDark: jasny napis w ciasnej ramce na ciemnym ekranie', F.lightOnDark(screen, tight));
+    ok('lightOnDark: ramka z dużym zapasem zostaje dla whitenBackground', !F.lightOnDark(screen, { x: 115, y: 95, w: 160, h: 58 }));
+    ok('lightOnDark: ramka przy brzegu obrazu, tła nie widać', !F.lightOnDark(screen, { ...tight, y: 20 }));
+    const paper = blank(400, 260, 235);
+    ok('lightOnDark: ciemny napis na kartce', !F.lightOnDark(paper, word(paper, 130, 110, 25)));
+    // jasna karta na ciemnej stronie: sama treść i cała karta w ramce
+    const card = blank(600, 400, 20); rect(card, 60, 60, 280, 120, 245); rect(card, 400, 260, 150, 80, 245);
+    const text = word(card, 130, 104, 25);
+    ok('lightOnDark: ciemny napis na jasnej karcie', !F.lightOnDark(card, text));
+    ok('lightOnDark: cała jasna karta w ramce', !F.lightOnDark(card, { x: 55, y: 55, w: 290, h: 130 }));
+    // dwie jasne karty zachodzące do ramki: mediana ciemna, ale otoczenie jasne
+    const two = blank(600, 400, 20); rect(two, 0, 0, 260, 400, 245); rect(two, 440, 0, 160, 400, 245);
+    ok('lightOnDark: ciemna przerwa między jasnymi kartami', !F.lightOnDark(two, { x: 220, y: 180, w: 260, h: 40 }));
+}
+
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
 process.exit(fail ? 1 : 0);

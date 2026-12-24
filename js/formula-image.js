@@ -108,6 +108,29 @@
         return { data: out, width: img.width, height: img.height };
     }
 
+    /**
+     * Jasny napis na ciemnym ekranie, którego whitenBackground nie odwróci: w ciasnej ramce litery zajmują ponad ćwierć
+     * pola i histogram samego wycinka wygląda jak kartka. O tle decyduje otoczenie ramki: pas o szerokości jej wysokości,
+     * cały w obrazie i ciemny. Jasna karta na ciemnej stronie i światło na kartce wchodzą w ten pas, więc zostają bez zmian.
+     * @param {Img} img @param {Rect} box ramka w pikselach `img`, razem z otoczeniem @returns {boolean}
+     */
+    function lightOnDark(img, box) {
+        const k = box.h, d = img.data, x1 = box.x + box.w, y1 = box.y + box.h;
+        if (box.x < k || box.y < k || x1 + k > img.width || y1 + k > img.height) return false;
+        const inner = new Uint32Array(256), ring = new Uint32Array(256);
+        for (let y = box.y - k; y < y1 + k; y++) for (let x = box.x - k; x < x1 + k; x++) {
+            const i = (y * img.width + x) * 4, l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+            (x >= box.x && x < x1 && y >= box.y && y < y1 ? inner : ring)[l]++;
+        }
+        const at = (/** @type {Uint32Array} */ h, /** @type {number} */ p) => {
+            const n = h.reduce((a, b) => a + b, 0) * p;
+            let v = 0, sum = 0; while (v < 255 && sum + h[v] < n) sum += h[v++];
+            return v;
+        };
+        const med = at(inner, 0.5);
+        return med < 110 && at(inner, 0.99) - med > med - at(inner, 0.01) && at(inner, 0.75) >= 130 && at(ring, 0.9) < 130;
+    }
+
     /** Usuwa niebieską kratkę i drobne blade kropki papieru; czysty skan wraca bez zmian (ta sama referencja). @param {Img} img @returns {Img} */
     function cleanPaper(img) {
         if (img.width <= 0 || img.height <= 0) return img;
@@ -359,7 +382,7 @@
         initWasm: initWasm, isWasmReady: isWasmReady, releaseWasm: releaseWasm,
         blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur,
         weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN,
-        inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper,
+        inkBox: inkBox, whitenBackground: whitenBackground, lightOnDark: lightOnDark, cleanPaper: cleanPaper,
         deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine,
         lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens,
         findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas,

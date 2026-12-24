@@ -571,6 +571,23 @@ test.describe('ramka na zdjęciu', () => {
     await expect(page.locator('#calcExpr')).toHaveValue('1/x+1/2=1');
   });
 
+  test('readCrop: jasny napis na ciemnym ekranie trafia do modelu odwrócony, ciemny na jasnym bez zmian', async ({ page }) => {
+    await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.loadScanner);
+    const r = await page.evaluate(async () => {
+      await loadScanner();
+      const run = (bg, ink) => {
+        const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+        const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 900, 500); x.fillStyle = ink;
+        for (let i = 0; i < 6; i++) { x.fillRect(250 + i * 60, 200, 10, 70); for (const y of [200, 230, 260]) x.fillRect(250 + i * 60, y, 44, 10); }
+        const d = MATM0_SCANNER.readCrop(c, { x: 250, y: 200, w: 348, h: 70 });
+        return [d.width, d.height, d.data[0], d.data[(35 * 348 + 55) * 4], d.data[3]]; // litera, tło, alfa
+      };
+      return { dark: run('#141414', '#f0f0f0'), light: run('#f0f0f0', '#141414') };
+    });
+    expect(r).toEqual({ dark: [348, 70, 15, 235, 255], light: [348, 70, 20, 240, 255] });
+  });
+
   test('cropToImage: przycina w pikselach źródła i zmniejsza dłuższy bok do 2000', async ({ page }) => {
     await page.goto('index.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.loadScanner);
