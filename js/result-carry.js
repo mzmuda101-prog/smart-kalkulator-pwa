@@ -31,7 +31,8 @@
         var token = all[0], at = field.indexOf(token), abs = Math.abs(value);
         // [EN] tylko „liczba” albo „liczba jednostka” z tym samym znakiem; „0” (szum 1e-17) i różnica rzędu szumu float zostają, jak widać
         if (!/^[-−]?$/.test(field.slice(0, at)) || (at === 1) !== (value < 0)) return null;
-        if (!_num(token) || Math.abs(_num(token) - abs) <= abs * 1e-12) return null;
+        var diff = Math.abs(_num(token) - abs); // [EN] zaokrąglenie do 6 miejsc bywa rzędu 1e-7 także przy dużych liczbach (666 666,666667)
+        if (!_num(token) || (diff < 5e-8 && diff <= abs * 1e-12)) return null;
         var digits = abs.toFixed(22); // [EN] bez „e-7”
         digits = (abs < 1e-3 ? digits : String(abs)).replace(/0+$/, '').replace('.', ',');
         return _rounds(token, digits) ? { field: field, src: field, at: at, len: token.length, digits: digits } : null;

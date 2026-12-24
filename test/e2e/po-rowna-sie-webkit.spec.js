@@ -1,3 +1,4 @@
+// @ts-check
 // To samo co po-rowna-sie.spec.js w silniku iPhone'a i iPada.
 const { test } = require('playwright/test');
 const { defineCarryTests, definePrevLineTests } = require('./po-rowna-sie.helpers');

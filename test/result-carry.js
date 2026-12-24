@@ -12,6 +12,8 @@ for (const [f, v] of [['0,1', 0.1], ['2', 2.0000000000000004], ['0', 1.2e-16], [
 assert.strictEqual(C.apply(C.make('1\u00a0234,567891\u202fcm', 1234.56789123), '1\u00a0234,567891\u202fcm'), '1234,56789123\u202fcm');
 assert.strictEqual(C.apply(C.make('0,000001', 1.2345e-6), '0,000001'), '0,0000012345', 'bez zapisu z „e”');
 assert.strictEqual(C.make('-0,033333', -T).at, 1);
+// zaokrąglenie do 6 miejsc przy dużych liczbach to nie szum
+for (const [f, v] of [['666\u00a0666,666667', 2e6 / 3], ['333\u00a0333\u00a0333,333333', 1e9 / 3]]) assert.strictEqual(C.apply(C.make(f, v), f), String(v).replace('.', ','), f);
 
 const kept = (next, caret, want) => assert.strictEqual(C.apply(C.move(c, next, caret), next), want, next);
 const F = '0,03333333333333333';
@@ -32,5 +34,12 @@ assert.strictEqual(C.move(two, '0,033333', 8).at, 0, 'skasowana liczba wpisana r
 assert.ok(C.load(JSON.parse(JSON.stringify(c)), '0,033333×3'));
 for (const [x, f] of [[c, '0,033334×3'], [c, '0,0333339'], [{ ...c, digits: '5' }, '0,033333'], [{ ...c, digits: '0,0333333)+1' }, '0,033333'], [{ ...c, at: 'x' }, '0,033333'], [null, '0,033333'], [7, '0,033333']]) {
   assert.strictEqual(C.load(x, f), null, JSON.stringify(x) + ' | ' + f);
+}
+// liczba, która po zaokrągleniu jest zerem, nie ma minusa — wspólne formatowanie pola, wyniku, historii, jednostek i kwot
+/** @type {any} */ (globalThis).window = globalThis;
+require('../js/format-pl.js');
+const FMT = globalThis.window.MATM0_FMT;
+for (const [v, max, min, want] of [[-2.9e-7, 6, undefined, '0'], [-0, 6, undefined, '0'], [-0.004, 2, 2, '0,00'], [-0.000001, 6, undefined, '-0,000001'], [-0.005, 2, 2, '-0,01'], [-10, 6, undefined, '-10'], [-2.9e-7, 15, undefined, '-0,00000029']]) {
+  assert.strictEqual(FMT.formatLocaleNumber(v, max, min), want, String(v));
 }
 console.log('✅ result-carry: zapis pełnej wartości OK');

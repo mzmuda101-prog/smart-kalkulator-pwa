@@ -1,4 +1,4 @@
-// Po „=” (v1.09.78): dalsze liczenie idzie na pełnej wartości, a ekran i każda zmieniona cyfra zostają takie, jak widać.
+// Po „=” (v1.09.79): dalsze liczenie idzie na pełnej wartości, a ekran i każda zmieniona cyfra zostają takie, jak widać.
 const { expect } = require('playwright/test');
 const { waitAppReady } = require('./calc-ui.helpers');
 
@@ -21,6 +21,7 @@ async function press(page, ...keys) { // klawisze na ekranie (Liczby albo Wzory)
 }
 const caret = (page, pos) => field(page).evaluate((el, p) => { el.focus(); el.setSelectionRange(p, p); el.dispatchEvent(new Event('select', { bubbles: true })); }, pos);
 const nbsp = (s) => s.replace(/[\s\u00a0\u202f]/g, ' ');
+const append = async (page, v) => { await caret(page, (await field(page).inputValue()).length); await page.keyboard.insertText(v); }; // dopisanie na końcu
 async function shows(page, result, value) {
   if (value !== undefined) await expect.poll(async () => nbsp(await field(page).inputValue())).toBe(value);
   await expect.poll(async () => nbsp(await page.locator('#calcResult').textContent())).toBe(result);
@@ -155,6 +156,83 @@ function defineCarryTests(test) {
       await shows(page, want);
     }
   });
+
+  test('odjęcie widocznych cyfr daje 0 bez minusa i bez szumu w „≈”; prawdziwie mały wynik dalej ma „≈”', async ({ page }) => {
+    await waitAppReady(page);
+    const approx = page.locator('#calcApprox');
+    for (const [expr, inField, then, want] of [
+      ['5÷7', '0,714286', '−0,714286', '0'],
+      ['2÷3', '0,666667', '−0,666667', '0'],
+      ['20 cm÷3', '66,666667 mm', '−66,666667 mm', '0 mm'],
+      ['1,1÷7', '0,157143', '×7−1,1', '0'],
+      ['721 km na mile', '448,00863 mili', '−448,00863 mili', '0 mil'],
+      ['2^0,5', '1,414214', '^2', '2'],
+      ['2000000÷3', '666 666,666667', '×3', '2 000 000'],
+    ]) {
+      await type(page, expr);
+      await press(page, '=');
+      await expect.poll(async () => nbsp(await field(page).inputValue()), expr).toBe(inField);
+      await append(page, then);
+      await shows(page, want);
+      await expect(approx, expr + then).toBeHidden();
+      await press(page, '=');
+      await shows(page, want, want);
+      expect(nbsp(await page.evaluate(() => document.querySelector('.history-item .result').textContent)), expr + then).toBe(want);
+    }
+    await press(page, 'AC');
+    await type(page, '0,0000001−0,0000002');
+    await shows(page, '0');
+    await expect(approx).toBeVisible();
+    await type(page, '1÷10000000');
+    await shows(page, '0');
+    await expect(approx).toBeVisible();
+  });
+
+  test('zastąpienie zaznaczonych cyfr klawiszem na ekranie albo wklejonym LaTeX-em: liczy się to, co widać; Cofnij oddaje pełną wartość', async ({ page }) => {
+    await waitAppReady(page);
+    const select = (a, b) => field(page).evaluate((el, r) => { el.focus(); el.setSelectionRange(r[0], r[1]); el.dispatchEvent(new Event('select', { bubbles: true })); }, [a, b]);
+    await third(page);
+    await press(page, '×', '3');
+    await select(7, 8);
+    await press(page, '3');
+    await shows(page, '0,099999', '0,033333×3');
+    await third(page);
+    await select(0, 8);
+    await field(page).evaluate((el) => {
+      const d = new DataTransfer(); d.setData('text/plain', '0{,}033333 \\cdot 3');
+      const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: d }); el.dispatchEvent(e);
+    });
+    await shows(page, '0,099999');
+    await page.keyboard.press('ControlOrMeta+z');
+    await shows(page, '0,033333', '0,033333');
+    await append(page, '×3');
+    await shows(page, '0,1', '0,033333×3');
+  });
+
+  test('historia: przypięty wpis bierze nowszą pełną wartość, a spacja na początku jej nie gubi', async ({ page }) => {
+    await waitAppReady(page);
+    await third(page);
+    await press(page, '×', '3', '=');
+    await shows(page, '0,1', '0,1');
+    await page.evaluate(() => [...document.querySelectorAll('.history-item button')].find((b) => /^Przypnij/.test(b.getAttribute('aria-label') || '')).click());
+    await type(page, '0,1000001÷3');
+    await press(page, '=', '×', '3', '=');
+    await shows(page, '0,1', '0,1');
+    await page.evaluate(() => [...document.querySelectorAll('.history-item .expr')].find((e) => e.textContent.trim() === '0,033333×3').click());
+    await shows(page, '0,1', '0,033333×3');
+    await append(page, '×1000000');
+    await shows(page, '100 000,1');
+    // spacja przed wynikiem, potem strzałka w górę
+    await third(page);
+    await caret(page, 0);
+    await page.keyboard.insertText(' ');
+    await append(page, '×6');
+    await press(page, '=');
+    await shows(page, '0,2');
+    await type(page, '7');
+    await page.keyboard.press('ArrowUp');
+    await shows(page, '0,2', '0,033333×6');
+  });
 }
 
 // ── Szara linijka „(120+80)·15% =” po „=” ──
@@ -193,6 +271,9 @@ function definePrevLineTests(test) {
     // klawisz „,” wpisuje kropkę, a linijka pisze jak reszta ekranu; data zostaje datą
     await press(page, 'AC', '0', ',', '1', '÷', '3', '=');
     await expect(prev(page)).toHaveText('0,1÷3=');
+    await third(page); // przecinek z wyniku obok kropki z klawisza
+    await press(page, '−', '0', ',', '5', '=');
+    await expect(prev(page)).toHaveText('0,033333−0,5=');
     await equals(page, '25.12.2026 - 1.12.2026');
     await expect(prev(page)).toHaveText('25.12.2026 − 1.12.2026=');
   });

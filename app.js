@@ -1997,9 +1997,8 @@
             });
 
             // [EN] wpisanie albo wklejenie w miejsce zaznaczonego wyniku (nawet tych samych cyfr) to nowa liczba — liczy się to, co widać
-            calcExpr.addEventListener('beforeinput', function() {
-                var c = _carryNow(), s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
-                if (c && s !== en && s < c.at + c.len && en > c.at) _calcCarry = null;
+            calcExpr.addEventListener('beforeinput', function(e) {
+                if (!/^history/.test(e.inputType || '') && _carryReplaced(calcExpr.selectionStart, calcExpr.selectionEnd)) _calcCarry = null; // [EN] Cofnij/Ponów mają zapis w swoim stosie
             });
 
             // 2. paste — konwersja LaTeX / MathML ze schowka
@@ -2019,7 +2018,7 @@
                 var en = calcExpr.selectionEnd != null ? calcExpr.selectionEnd : s;
                 if (STATE.calc.justEvaluated && s === 0 && en === v.length) STATE.calc.justEvaluated = false;
                 var next = v.slice(0, s) + conv + v.slice(en);
-                _calcCommitValue(next, s + conv.length, s + conv.length);
+                _calcCommitValue(next, s + conv.length, s + conv.length, _carryReplaced(s, en));
                 _kbSyncSel();
                 liveEval();
             });
@@ -3161,7 +3160,7 @@
                 }
                 var insA = _calcExitPrefix(k.act) + k.act;
                 var resA = FK.insertTemplate(calcExpr.value, selA.start, selA.end, { label: k.label, ins: insA });
-                _calcCommitValue(resA.value, resA.selStart, resA.selEnd, { skipSel: true });
+                _calcCommitValue(resA.value, resA.selStart, resA.selEnd, Object.assign({ skipSel: true }, _carryReplaced(selA.start, selA.end)));
                 _fkApplySel(resA.selStart, resA.selEnd, keepFocus);
                 liveEval();
                 return;
@@ -3909,29 +3908,34 @@
         }
         // [EN] Pole po „=”. Wynik, który się w nim nie mieści albo jest tylko przybliżony, nie może tam trafić jako cyfry — dalsze
         //      liczenie szłoby na innej liczbie. Zostaje wtedy samo działanie, w nawiasie, żeby „÷2” objęło całość: 2+2^1000 → (2+2^1000).
-        function _calcFieldAfterEquals(expr, res, txt) {
+        function _calcFieldAfterEquals(expr, res, txt, carry) { // [EN] carry — z historii; bez niego zapis z pola
             if (txt && txt.length <= CALC_MAX_EXPR_CHARS && !_isRoundedBig(res)) return txt;
             var e = expr.trim(), w = '(' + e + ')';
             if (/^(?:\d+!?|\([^()]*\))$/.test(e) || w.length > CALC_MAX_EXPR_CHARS) return e;
-            var back = evalCalcExpression('(' + _CARRY.apply(_calcCarry, expr).trim() + ')', { preview: true });
+            var back = evalCalcExpression('(' + _CARRY.apply(carry || _calcCarry, expr).trim() + ')', { preview: true });
             return formatCalcResult(back) === formatCalcResult(res) ? w : e;
         }
         // ── Pełna wartość pod wynikiem w polu (js/result-carry.js) ──
         var _CARRY = window.MATM0_CARRY, _calcCarry = null; // [EN] _calcCarry.field = tekst pola, dla którego zapis jest ważny
         function _carryNow() { return _calcCarry && calcExpr && _calcCarry.field === calcExpr.value ? _calcCarry : null; }
+        // [EN] opts dla _calcCommitValue, gdy nowy tekst zastępuje zaznaczenie z cyframi wyniku: to już nowa liczba, nawet z tych samych cyfr
+        function _carryReplaced(s, en) {
+            var c = _carryNow();
+            return c && s !== en && s < c.at + c.len && en > c.at ? { carry: null } : undefined;
+        }
         // [EN] Działanie z pola, w którym wynik po „=” liczy się w całości. Zadania z krokami liczą to, co widać — kroki pokazują te same cyfry.
         function _evalCalcField(expr, opts) {
             var full = _CARRY.apply(_calcCarry, expr);
             if (full === expr) return evalCalcExpression(expr, opts);
             var res = evalCalcExpression(full, opts);
             if (res.kind === 'steps' || (res.value === null && res.text == null)) return evalCalcExpression(expr, opts);
-            // [EN] 0,0333…×3 = 0,09999999999999999 — szum ostatniej cyfry, nie zaokrąglenie: 0,1 bez „≈”
-            //      Poprawka zawsze poniżej tego, co widać (6 miejsc), więc nie rusza prawdziwych cyfr dużych liczb.
-            var clean = typeof res.value === 'number' && res.text == null ? Number(res.value.toPrecision(13)) : NaN, off = Math.abs(clean - res.value);
-            if (off <= Math.abs(clean) * 3e-15 && off < 1e-7) {
-                res.value = clean;
-                if (res.exact === false && Number(clean.toFixed(6)) === clean) { res.exact = true; res.exactText = null; }
-            }
+            // [EN] 5÷7 = −0,714286: człowiek odjął dokładnie to, co widział, więc 0 w tej samej jednostce, a nie „0 ≈ −0,000000285714” ani „−0,6 mm”
+            if (evalCalcExpression(expr, { preview: true }).value === 0) return evalCalcExpression(expr, opts);
+            if (typeof res.value !== 'number' || res.text != null || !(Math.abs(res.value) < 1e15)) return res;
+            // [EN] Szum ostatnich cyfr, nie zaokrąglenie: 0,0333…×3 = 0,09999999999999999 → 0,1 bez „≈”, 1,1÷7 = ×7−1,1 → 0. Zmienia tylko to, czego i tak nie widać.
+            var shown = Number(res.value.toFixed(6)) || 0, off = Math.abs(shown - res.value);
+            var size = shown || Math.max.apply(null, full.replace(/[ \u00a0\u202f]/g, '').replace(/,/g, '.').match(/\d+(?:\.\d+)?/g).map(Number));
+            if (off < 1e-7 && off <= Math.abs(size) * 1e-13) { res.value = shown; res.exact = true; res.exactText = null; }
             return res;
         }
         function _histResultText(res) { return (_isRoundedBig(res) ? '≈ ' : '') + formatCalcResult(res); }
@@ -4211,7 +4215,7 @@
             var e = expr.trim();
             _calcPrev = calcExpr.value.indexOf(e) >= 0 ? null : { field: calcExpr.value, expr: expr, carry: carry };
         }
-        function _hidePrevLine() { clearTimeout(_prevTimer); _prevSpot = ''; if (calcPrevBtn) calcPrevBtn.hidden = true; }
+        function _hidePrevLine() { clearTimeout(_prevTimer); _prevSpot = ''; if (calcPrevBtn && !calcPrevBtn.hidden) calcPrevBtn.hidden = true; }
         // [EN] Miejsce: pas między zapisem a wynikiem, a gdy za niski — wolna lewa strona wiersza wyniku. Kolizja z czymkolwiek
         //      (wzór, kursor, wynik, ≈, Kroki, chipy) → linijki nie ma; sama nigdy nie zmienia układu. „Zdanie” ma to samo w taśmie nad polem.
         function _placePrevLine(again) {
@@ -4226,7 +4230,8 @@
             var caret = drawn ? calcFormula.querySelector('.calc-caret:not([hidden])') : null;
             if (caret) text = Math.max(text, caret.getBoundingClientRect().bottom);
             var words = _calcPrev.expr.replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
-            if (!named && words.indexOf(',') < 0) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3'); // [EN] klawisz „,” wpisuje kropkę; daty 25.12.2026 i max(1.5, 2) bez zmian
+            // [EN] klawisz „,” wpisuje kropkę, a wynik ma przecinek; bez zmian: daty 25.12.2026 i lista po przecinku, np. log(2.5, 8)
+            if (!named && !/(?:^|[^a-z])(?!(?:sqrt|sin|cos|tan|ctg|tg|ln)\()[a-z]+\([^()]*,|\[/i.test(words)) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3');
             calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
             calcPrevBtn.lastElementChild.hidden = words.indexOf('=') >= 0; // [EN] „rozwiąż 2x+3=7” ma już swoje „=”
             calcPrevBtn.setAttribute('aria-label', 'Przywróć działanie: ' + words);
@@ -4876,7 +4881,7 @@
             var end   = focused && input.selectionEnd   != null ? input.selectionEnd   : input.value.length;
             var next  = input.value.slice(0, start) + text + input.value.slice(end);
             if (input === calcExpr) {
-                _calcCommitValue(next, start + text.length, start + text.length);
+                _calcCommitValue(next, start + text.length, start + text.length, _carryReplaced(start, end));
             } else {
                 input.value = next;
                 try { input.setSelectionRange(start + text.length, start + text.length); } catch(e) {}
@@ -4957,8 +4962,8 @@
         function _calcHistoryExprs() {
             var out = [];
             STATE.history.forEach(function(it) {
-                var ex = String(it && it.text || '').split(' = ')[0].trim();
-                if (ex && (!out.length || out[out.length - 1].text !== ex)) out.push({ text: ex, carry: _CARRY.load(it.carry, ex) });
+                var raw = String(it && it.text || '').split(' = ')[0], ex = raw.trim(), c = it && it.carry;
+                if (ex && (!out.length || out[out.length - 1].text !== ex)) out.push({ text: ex, carry: _CARRY.load(c && Object.assign({}, c, { at: c.at - raw.indexOf(ex) }), ex) });
             });
             return out;
         }
@@ -7448,7 +7453,8 @@
             var resTxt = String(resultPart || '').trim();
             if (exprPart && (resTxt.length > CALC_MAX_EXPR_CHARS || resTxt.charAt(0) === '≈')) {
                 var resH = evalCalcExpression(fullExpr, { preview: true });
-                return { text: _calcFieldAfterEquals(exprPart, resH, null), isResult: true, ans: _ansOf(resH) };
+                var again = _calcFieldAfterEquals(exprPart, resH, null, exprCarry);
+                return { text: again, isResult: true, ans: _ansOf(resH), carry: _CARRY.move(_CARRY.load(exprCarry, exprPart), again, null) };
             }
             add(resultPart);
             add(String(resultPart || '').replace(/\s*\([^)]*\)\s*$/, '')); // bez opisu w nawiasie
@@ -7476,6 +7482,7 @@
             STATE.history.forEach(function(it) { if (!dup && it.text === entry) dup = it; });
             if (dup && dup.pinned) {
                 dup.ts = now;
+                dup.carry = _histNormalize({ text: entry, carry: carry }).carry; // [EN] te same cyfry mogły powstać z innej liczby — ważne ostatnie liczenie
             } else {
                 if (dup) STATE.history.splice(STATE.history.indexOf(dup), 1);
                 STATE.history.unshift(_histNormalize({ text: entry, pinned: false, ts: now, carry: carry }));
@@ -9392,7 +9399,7 @@
         function _reuseHistoryPart(exprPart, resultPart, onExpr, exprCarry) {
             var reuse = (onExpr && exprPart) ? { text: exprPart, isResult: false } : _historyReusableText(resultPart, exprPart, exprCarry);
             if (!reuse) return false;
-            _calcCommitValue(reuse.text, reuse.text.length, reuse.text.length, { carry: reuse.carry || _CARRY.load(exprCarry, reuse.text) });
+            _calcCommitValue(reuse.text, reuse.text.length, reuse.text.length, { carry: reuse.isResult ? reuse.carry || null : _CARRY.load(exprCarry, reuse.text) });
             STATE.calc.justEvaluated = !!reuse.isResult;
             if (reuse.isResult && reuse.ans != null) STATE.calc.ans = reuse.ans; // [EN] z silnika: parseFloat(„1 267 650…”) dawał 1
             try { calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length); } catch (e) {}
