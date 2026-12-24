@@ -32,6 +32,19 @@
         return { data: d.data, width: tw, height: th };
     }
 
+    /** Wycinek `crop` ramki `r` gotowy do odczytu: jasny napis na ciemnym ekranie odwraca (w miejscu) na ciemny na jasnym.
+     * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {Img} [crop] @returns {Img} */
+    function readCrop(src, r, crop = cropToImage(src, r)) {
+        const x = Math.max(0, r.x - 1.1 * r.h), y = Math.max(0, r.y - 1.1 * r.h), w = r.x + r.w + 1.1 * r.h - x, h = r.y + 2.1 * r.h - y;
+        const k = Math.min(1, Math.sqrt(1e6 / (w * h)));
+        const box = { x: Math.round((r.x - x) * k), y: Math.round((r.y - y) * k), w: Math.round(r.w * k), h: Math.round(r.h * k) };
+        if (win.MATM0_FIMG.lightOnDark(cropToImage(src, { x, y, w, h }, k), box)) {
+            const d = crop.data;
+            for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 - d[i];
+        }
+        return crop;
+    }
+
     /** @param {string} tag @param {string} [cls] @param {string} [text] */
     function el(tag, cls, text) {
         const e = document.createElement(tag);
@@ -734,9 +747,9 @@
         try {
             const c = content(u), crossY = c.h > 0 ? (c.sh / 2 - c.y) / c.h : 0.5;
             const aimY = r.h > 0 ? Math.min(1, Math.max(0, (crossY - r.y) / r.h)) : 0.5;
-            const crop = bestCrop(cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
+            const px = { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }, crop = bestCrop(cropToImage(v, px));
             if (!crop) { st.autoBusy = false; syncReading(u); return; } // nic nowego: czekamy na następny tick
-            res = await win.MATM0_OCR.read({ ...crop, data: crop.data.slice() }, { debug: DEBUG, aimY, second: secondOn() }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
+            res = await win.MATM0_OCR.read(readCrop(v, px, { ...crop, data: crop.data.slice() }), { debug: DEBUG, aimY, second: secondOn() }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
             secondDeclined(res);
         } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
         st.autoBusy = false; syncReading(u);
@@ -1573,7 +1586,7 @@
             const src = st.source.snapshot(), f = st.f;
             // ramka znormalizowana do widocznego obrazu = ułamek pikseli źródła (letterboxing już odjęty w content())
             // wycinek z obrazu strony 2×; render ramki z PDF-u w 3–6× czytał się gorzej (pomiar 2026-11-30: 2× 69/69, 3× 67, 4–6× 66)
-            const crop = cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
+            const crop = readCrop(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
             const aimY = st.aim && f.h > 0 ? Math.min(1, Math.max(0, (st.aim.y - f.y) / f.h)) : 0.5;
             if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — odsuń trochę telefon i zrób ponownie', 'blur');
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG, aimY, second: secondOn() }); // białe tło i skrawki: w workerze
@@ -1836,7 +1849,7 @@
     }
 
     win.MATM0_SCANNER = {
-        open, cropToImage,
+        open, cropToImage, readCrop,
         /** Tylko do testów: ramka w ułamkach widocznego obrazu. */
         _setFrame(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) {
             if (!ui) return; st.f = { x, y, w, h }; st.manualFrame = true; st.aim = null; layout(ui);

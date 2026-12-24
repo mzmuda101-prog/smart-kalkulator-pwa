@@ -21,6 +21,74 @@ function ok(name, cond, got) {
     console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
 }
 
+// Ułamek z kreską jest całością (zgłoszenie 2026-12-23: „÷ \frac{1}{2}” → „/1/2” dawało 71 zamiast 80, a przy samym „2 ÷ ½” 1 zamiast 4,
+// bez żadnego „sprawdź”). Nawias tylko tam, gdzie bez niego zmienia się wartość.
+for (const [l, want, unsure] of /** @type {[string, string, boolean?][]} */ ([
+    ['1 2 \\cdot 5 + 3 \\cdot ( 4 ^ { 2 } \\div 4 ) \\div 2 \\div \\frac { 1 } { 2 } + 8 = ?', '12*5+3*(4^2/4)/2/(1/2)+8', true],
+    ['2 \\div \\frac { 1 } { 2 }', '2/(1/2)'],
+    ['8 \\div { \\dfrac { 3 } { 4 } } \\div \\frac { 1 } { 2 }', '8/(3/4)/(1/2)'],
+    ['\\frac { 1 } { 2 } \\div \\frac { 3 } { 4 }', '1/2/(3/4)'],
+    ['\\sin \\frac { x } { 2 }', 'sin(x/2)'],
+    ['\\cos ^ { 2 } \\frac { x } { 2 }', 'cos^2(x/2)'],
+    ['\\frac { x } { y } ^ { 2 }', '(x/y)^2', true],
+    ['8 \\div \\frac { 1 } { 2 } ^ { 2 }', '8/(1/2)^2', true],
+    ['\\frac { 6 } { 2 } !', '(6/2)!', true],
+    ['5 - \\frac { 1 } { 2 }', '5-1/2'],
+    ['3 \\cdot \\frac { 1 } { 2 }', '3*1/2'],
+    ['2 ^ { \\frac { 1 } { 2 } }', '2^(1/2)'],
+    ['\\frac { \\frac { 1 } { 2 } } { \\frac { 3 } { 4 } }', '(1/2)/(3/4)'],
+])) {
+    const r = latexToExpr(l);
+    ok('ułamek w całości: ' + l, r.expr === want && !!r.uncertain === !!unsure, r);
+}
+// To samo liczbowo: 1000 losowych wzorów, wartość liczy sam generator (nie apka). Pewny odczyt musi mieć tę samą wartość.
+{
+    let seed = 20261223;
+    const rnd = (/** @type {number} */ n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    const X = 1.7, num = () => { const n = 2 + rnd(18); return { l: [...String(n)].join(' '), v: n }; };
+    const simple = () => (rnd(3) ? num() : { l: 'x', v: X });
+    /** @typedef {{ l: string, v: number }} F */
+    /** @returns {F} */
+    const frac = (/** @type {number} */ d) => { const a = expr(d - 1), b = expr(d - 1); return { l: `\\frac { ${a.l} } { ${b.l} }`, v: a.v / b.v }; };
+    /** @returns {F} */
+    const atom = (/** @type {number} */ d) => {
+        const k = d <= 0 ? 12 : rnd(12);
+        if (k < 3) return frac(d);
+        if (k === 3) { const e = expr(d - 1); return { l: `( ${e.l} )`, v: e.v }; }
+        if (k === 4) { const e = expr(d - 1); return { l: `\\sqrt { ${e.l} }`, v: Math.sqrt(e.v) }; }
+        if (k === 5) { const a = frac(d); return { l: `( ${a.l} ) ^ { 2 }`, v: a.v ** 2 }; }
+        if (k === 6) { const e = frac(1); return { l: `x ^ { ${e.l} }`, v: X ** e.v }; }
+        if (k === 7) { const e = rnd(2) ? frac(1) : simple(), f = rnd(2); return { l: `\\${f ? 'sin' : 'cos'} ${e.l.startsWith('\\') || e.l === 'x' ? e.l : '( ' + e.l + ' )'}`, v: f ? Math.sin(e.v) : Math.cos(e.v) }; }
+        // funkcja, ułamek i dalszy czynnik bez znaku mnożenia (sin ½x, cos ⅓π), także z potęgą funkcji
+        if (k === 9) {
+            const a = num(), b = num(), f = rnd(2), sq = rnd(3) === 0, [tl, tv] = /** @type {[string, number][]} */ ([['x', X], ['\\pi', Math.PI], ['x ^ { 2 }', X * X], ['\\pi x', Math.PI * X]])[rnd(4)];
+            const v = f ? Math.sin(a.v / b.v * tv) : Math.cos(a.v / b.v * tv);
+            return { l: `\\${f ? 'sin' : 'cos'} ${sq ? '^ { 2 } ' : ''}\\frac { ${a.l} } { ${b.l} } ${tl}`, v: sq ? v * v : v };
+        }
+        // ułamek w wykładniku funkcji
+        if (k === 10) { const a = num(), b = num(); return { l: `\\sin ^ { \\frac { ${a.l} } { ${b.l} } } x`, v: Math.sin(X) ** (a.v / b.v) }; }
+        return simple();
+    };
+    /** @returns {F} */
+    const term = (/** @type {number} */ d) => { let a = atom(d); for (let n = rnd(3); n > 0; n--) { const b = atom(d), div = rnd(2); a = { l: `${a.l} ${div ? '\\div' : '\\cdot'} ${b.l}`, v: div ? a.v / b.v : a.v * b.v }; } return a; };
+    /** @returns {F} */
+    function expr(/** @type {number} */ d) { let a = term(d); for (let n = rnd(2); n > 0; n--) { const b = term(d), sub = rnd(2); a = { l: `${a.l} ${sub ? '-' : '+'} ${b.l}`, v: sub ? a.v - b.v : a.v + b.v }; } return a; }
+    let n = 0, sure = 0, unread = 0; /** @type {string[]} */ const bad = [];
+    while (n < 1000) {
+        const w = expr(2);
+        if (!Number.isFinite(w.v) || Math.abs(w.v) > 1e9 || Math.abs(w.v) < 1e-9) continue;
+        n++;
+        const r = latexToExpr(w.l);
+        let v = NaN;
+        try { v = C.evalExpr(C.fromAst(S._core.parse(r.expr, { calculus: true })), { x: X }); } catch { /* brak wartości */ }
+        if (!Number.isFinite(v)) { unread++; continue; } // błąd tłumacza albo zapis, którego kroki nie liczą
+        if (Math.abs(v - w.v) <= 1e-6 * Math.max(1, Math.abs(w.v))) { if (!r.uncertain) sure++; } else bad.push(`${r.uncertain ? '(sprawdź) ' : 'PEWNY '}${w.l} → ${r.expr} = ${v}, a wzór = ${w.v}`);
+    }
+    if (process.argv.includes('--licz')) console.log(`losowe wzory: ${n}, pewne i dobre ${sure}, zła wartość ${bad.length} (pewnych ${bad.filter((b) => b.startsWith('PEWNY')).length}), bez wartości ${unread}`);
+    ok('1000 losowych wzorów: wartość zapisu = wartość wzoru', !bad.length, bad.sort((a, b) => a.length - b.length).slice(0, 3));
+    ok('losowe wzory: większość da się policzyć', unread < 100, unread);
+}
+
 // „:” = dzielenie (polska szkoła, zgłoszenia 2026-12-12), ale zawsze do sprawdzenia: model czyta też kropkę mnożenia jako „:”
 for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['4 8 : 6 \\cdot ( 7 - 4 ) + \\sqrt { 6 4 }', '48/6*(7-4)+sqrt(64)']]) {
     const r = latexToExpr(l);
@@ -31,6 +99,66 @@ for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['
 for (const [l, want, unsure] of [
     ['7 2 \\cdot 3 - 5 =', '72*3-5', false],
     ['2 + 2 = ?', '2+2', false],
+    // argumentem funkcji jest ułamek razem z dalszymi czynnikami (recenzja PR 34: cos(1/3)pi było pewne)
+    ['\\cos \\frac { 1 } { 3 } \\pi', 'cos(1/3*pi)', false],
+    ['\\cos \\frac { 2 } { 3 } \\pi + 1', 'cos(2/3*pi)+1', false],
+    ['\\sin \\frac { 1 } { 2 } x \\cos \\frac { 1 } { 2 } x', 'sin(1/2*x)cos(1/2*x)', false],
+    ['\\cos ^ { 2 } \\frac { 1 } { 2 } x ^ { 2 }', 'cos^2(1/2*x^2)', false],
+    ['\\lim _ { x \\to 0 } \\frac { \\sin \\frac { 1 } { 2 } x } { x }', 'lim x→0 (sin(1/2*x))/x', false],
+    ['\\ln \\frac { 1 } { 2 } \\cdot 3', 'ln(1/2)*3', true],
+    // niejednoznaczne: nigdy pewne
+    ['\\sin \\frac { x } { 2 } y', 'sin(x/2*y)', true],
+    ['\\sin \\frac { x } { 2 } ( x + 1 )', 'sin(x/2)(x+1)', true],
+    ['\\sin \\frac { x } { 2 } \\frac { x } { 3 }', 'sin(x/2)*x/3', true],
+    ['\\ln \\frac { x } { 2 } \\sqrt { x }', 'ln(x/2)sqrt(x)', true],
+    ['\\sin \\frac { 1 } { 2 } \\alpha', 'sin(1/2)', true],
+    ['2 \\cos \\frac { 1 } { 2 } { \\alpha }', '2cos(1/2)', true],
+    ['\\sin \\frac { 1 } { 2 } x \\beta', 'sin(1/2*x)', true],
+    ['\\sin \\frac { 1 } { 2 } | x |', 'sin(1/2)|x|', true],
+    ['\\cos \\frac { 2 } { 3 } \\cdot \\pi', 'cos(2/3)*pi', true],
+    ['\\sin ^ { - 1 } \\frac { 1 } { 2 }', 'sin^(-1)(1/2)', true],
+    ['\\cos ^ { - 1 } \\frac { 1 } { 2 }', 'cos^(-1)(1/2)', true],
+    ['\\tan ^ { - 1 } \\frac { x } { 2 }', 'tan^(-1)(x/2)', true],
+    ['\\cos \\frac { 1 } { 3 } \\pi e ^ x', 'cos(1/3*pi*e^x)', true],
+    ['\\sin \\frac { 1 } { 2 } e ^ { x }', 'sin(1/2*e^x)', true],
+    ['\\ln \\frac { 1 } { 2 } e ^ { x }', 'ln(1/2*e^x)', true],
+    ['\\sin \\frac { 1 } { 2 } e', 'sin(1/2*e)', true],
+    ['\\sin \\frac { 1 } { 2 } \\exp ( x )', 'sin(1/2)exp(x)', true],
+    ['| \\sin \\frac { 1 } { 2 } | x | |', '|sin(1/2)|x||', true],
+    ['| \\sin \\frac { 1 } { 2 } | x | + 1 |', '|sin(1/2)|x|+1|', true],
+    // kropka przed następną funkcją i koniec argumentu są jednoznaczne
+    ['2 \\sin \\frac { x } { 2 } \\cdot \\cos \\frac { x } { 2 }', '2sin(x/2)*cos(x/2)', false],
+    ['\\sin \\frac { x } { 2 } \\times 3', 'sin(x/2)*3', false],
+    ['\\sin \\frac { 1 } { 2 } \\div 3', 'sin(1/2)/3', false],
+    ['| x | + | \\sin \\frac { x } { 2 } |', '|x|+|sin(x/2)|', false],
+    ['| \\sin \\frac { x } { 2 } | + 1', '|sin(x/2)|+1', false],
+    ['\\sin \\frac { x } { 2 } = \\frac { 1 } { 2 }', 'sin(x/2)=1/2', false],
+    ['2 \\div \\frac { 1 } { 2 } x', '2/(1/2)x', true],
+    ['2 \\div \\frac { 1 } { 2 } \\alpha', '2/(1/2)', true],
+    // ułamek w wykładniku i w podstawie logarytmu
+    ['\\sin ^ { \\frac { 1 } { 2 } } x', 'sin^(1/2)x', false],
+    ['\\sin ^ { \\frac { 1 } { 2 } } \\left( \\frac { \\pi } { 6 } \\right)', 'sin^(1/2)((pi)/6)', false],
+    ["e ^ { \\frac { x } { 2 } } '", "e^(x/2)'", false],
+    ['\\log _ { \\frac { 1 } { 2 } } 8', 'log_(1/2)(8)', false],
+    ['\\log _ { ( \\frac { 1 } { 2 } ) } 8', 'log_(1/2)(8)', false],
+    ['\\log _ { ( 1 / 2 ) } 8', 'log_(1/2)(8)', false],
+    ['\\log _ { \\left( \\frac { 1 } { 2 } \\right) } ( x )', 'log_(1/2)(x)', false],
+    ['\\log _ { ( 1 / 2 ) / ( 3 / 4 ) } 8', 'log_((1/2)/(3/4))(8)', false],
+    ['0 , 5 + 0 , 5 = 2', '0,5+0,5', true],
+    // „?” odczytany jako 2 albo 7 i inne równości liczb, które się nie zgadzają: nigdy pewne
+    ['8 \\times ( 4 + 2 ) - 3 \\times ( 5 - 1 ) = 2', '8*(4+2)-3*(5-1)', true],
+    ['1 2 \\cdot 5 + 8 = 7', '12*5+8', true],
+    ['2 + 2 = 5', '2+2=5', true],
+    ['\\frac { 4 } { 1 2 5 } = 0 . 1 9', '4/125=0.19', true],
+    ['- 2 ^ { 2 } = 4', '-2^2=4', true],
+    // zgodne, zaokrąglone i z niewiadomą zostają pewne
+    ['5 + 2 = 7', '5+2=7', false],
+    ['[ 1 5 , 1 3 ] = 1 9 5', '(15,13)=195', false],
+    ['3 \\cdot 2 - 4 = 2', '3*2-4=2', false],
+    ['\\frac { 1 } { 3 } = 0 . 3 3', '1/3=0.33', false],
+    ['\\frac { 2 } { 3 } = 0 . 6 7', '2/3=0.67', false],
+    ['3 x + 1 = 7', '3x+1=7', false],
+    ['x = 2', 'x=2', false],
     ['\\frac { 7 2 } { 1 1 - 3 } + \\sqrt { 4 9 } =', '72/(11-3)+sqrt(49)', false],
     ['4 8 : 6 \\cdot ( 7 - 4 ) + \\sqrt { 6 4 } - 2 ^ { 3 } =', '48/6*(7-4)+sqrt(64)-2^3', true],
     ['x + 2 =', 'x+2', true],
@@ -354,6 +482,8 @@ if (typeof clipboardToExpr === 'function') {
         ['\\begin{cases} x^{2} & \\text{dla } x < 1 \\\\ 2x-1 & x \\ge 1 \\end{cases}', 'x^2 dla x<1; 2x-1 dla x≥1'],
         ['\\begin{aligned} x+y &= 5 \\\\ 2x-y &= 1 \\end{aligned}', 'x+y=5; 2x-y=1'],
         ['x \\neq 5', 'x≠5'],
+        ['\\cos\\frac{1}{3}\\pi', 'cos(1/3*pi)'],
+        ['\\frac{1}{2}+3=7', '1/2+3=7'], // wklejona 7 to naprawdę 7, nie „?” ze zdjęcia
         ['2\\cdot\\arctan(1)', '2*arctan(1)'],
         ['2**10 + x**2', '2^10 + x^2'],
         ['<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac></math>', '(a+b)/2'],
