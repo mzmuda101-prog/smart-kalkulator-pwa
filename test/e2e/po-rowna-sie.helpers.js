@@ -190,6 +190,11 @@ function definePrevLineTests(test) {
     await page.keyboard.press('ControlOrMeta+z');
     await press(page, '×', '3');
     await shows(page, '0,1', '0,033333×3');
+    // klawisz „,” wpisuje kropkę, a linijka pisze jak reszta ekranu; data zostaje datą
+    await press(page, 'AC', '0', ',', '1', '÷', '3', '=');
+    await expect(prev(page)).toHaveText('0,1÷3=');
+    await equals(page, '25.12.2026 - 1.12.2026');
+    await expect(prev(page)).toHaveText('25.12.2026 − 1.12.2026=');
   });
 
   test('linijka znika przy każdym nowym działaniu i nie pokazuje się przy cudzym wyniku', async ({ page }) => {

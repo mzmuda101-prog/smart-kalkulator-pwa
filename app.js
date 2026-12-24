@@ -4225,11 +4225,12 @@
             var text = !drawn && tb.lines === 1 && tb.tw + tb.padX <= w.width ? w.top + tb.padT + tb.lh : tb.bottom; // [EN] pole bywa wyższe niż jedna linia tekstu
             var caret = drawn ? calcFormula.querySelector('.calc-caret:not([hidden])') : null;
             if (caret) text = Math.max(text, caret.getBoundingClientRect().bottom);
-            var words = _calcPrev.expr.replace(/\s+/g, ' ').trim();
+            var words = _calcPrev.expr.replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
+            if (!named && words.indexOf(',') < 0) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3'); // [EN] klawisz „,” wpisuje kropkę; daty 25.12.2026 i max(1.5, 2) bez zmian
             calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
             calcPrevBtn.lastElementChild.hidden = words.indexOf('=') >= 0; // [EN] „rozwiąż 2x+3=7” ma już swoje „=”
             calcPrevBtn.setAttribute('aria-label', 'Przywróć działanie: ' + words);
-            calcPrevBtn.classList.toggle('is-words', /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, '')));
+            calcPrevBtn.classList.toggle('is-words', named);
             var wasHidden = calcPrevBtn.hidden;
             calcPrevBtn.hidden = false;
             calcPrevBtn.style.setProperty('--prev-w', 'none');
