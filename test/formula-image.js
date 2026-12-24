@@ -652,5 +652,29 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('detectFormulaAt respektuje monkey-patch findFormulaAt', patchedHit && patchedRes && patchedRes.w === 3, patchedRes);
 }
 
+// Zdjęcia ekranu 2026-12-23: ciasna ramka z jasnym napisem na ciemnym tle i jasna karta na ciemnej stronie
+{
+    const letters = (im, x0, y0, n, h, v) => { // „cyfry” z kresek grubości h/6
+        const t = Math.round(h / 6);
+        for (let i = 0; i < n; i++) {
+            const x = x0 + i * 4 * t;
+            rect(im, x, y0, t, h, v);
+            for (const y of [0, (h - t) >> 1, h - t]) rect(im, x, y0 + y, 3 * t, t, v);
+        }
+    };
+    for (const bg of [0, 30, 60, 90]) {
+        const im = blank(195, 36, bg);
+        letters(im, 3, 2, 8, 32, 240);
+        const out = whitenBackground(im);
+        ok(`ciasny jasny napis na tle ${bg}: tło białe, litery ciemne`, px(out, 0, 0) > 200 && px(out, 5, 20) < 60, [px(out, 0, 0), px(out, 5, 20)]);
+    }
+    const desk = blank(300, 200, 45);
+    rect(desk, 50, 40, 200, 120, 225);
+    rect(desk, 80, 90, 140, 8, 30);
+    const od = whitenBackground(desk);
+    ok('jasna kartka na ciemnym biurku nie jest negatywem', px(od, 150, 94) < 100 && px(od, 150, 120) > 180, [px(od, 150, 94), px(od, 150, 120)]);
+
+}
+
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
 process.exit(fail ? 1 : 0);

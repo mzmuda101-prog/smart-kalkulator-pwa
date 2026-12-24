@@ -112,6 +112,35 @@ fn stretched_threshold_x1000(data: &[u8], limit: f64) -> u32 {
 // 2. Czysta logika przetwarzania obrazu (zero `unsafe`)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Ciasny wycinek z jasnym pismem na ciemnym tle: brzeg jest ciemny (tam prawie nie ma liter), a jasne piksele to kreski,
+/// które wypełniają mniej niż 60% swojego obrysu. Jasna karta albo kartka na ciemnym biurku wypełnia go prawie cała
+/// (pomiar 2026-12-24: pismo do 0,41, karty od 0,74) i negatywu nie dostaje.
+fn light_text_on_dark(d: &[u8], w: usize, h: usize) -> bool {
+    let (mut cols, mut rows) = (vec![0_usize; w], vec![0_usize; h]);
+    let (mut rim, mut rim_light, mut light) = (0_usize, 0_usize, 0_usize);
+    for (i, px) in d.chunks_exact(4).enumerate() {
+        let (x, y, l) = (i % w, i / w, luma_round_u8(px[0], px[1], px[2]));
+        if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+            rim += 1;
+            rim_light += (l >= 110) as usize;
+        }
+        if l >= 130 {
+            cols[x] += 1;
+            rows[y] += 1;
+            light += 1;
+        }
+    }
+    // obrys bez skrajnych 2% jasnych pikseli z każdej strony (pojedynczy odblask nie rozciąga go na cały wycinek)
+    let span = |c: &[usize]| -> usize {
+        let trim = |it: &mut dyn Iterator<Item = &usize>| {
+            let mut acc = 0;
+            it.take_while(|&&v| { acc += v; acc * 50 < light }).count()
+        };
+        c.len().saturating_sub(trim(&mut c.iter()) + trim(&mut c.iter().rev()))
+    };
+    rim_light * 4 < rim && light * 5 < span(&cols) * span(&rows) * 3
+}
+
 /// Rdzeń `whiten_background`: wykonuje kroki 1–4 w miejscu na `buf` i zwraca opcjonalną tablicę LUT
 /// rozciągnięcia kontrastu (krok 5), którą złączony potok może wpleść w przebieg `clean_paper`.
 fn whiten_background_core(buf: &mut [u8], w: usize, h: usize) -> Option<[u8; 256]> {
@@ -144,7 +173,8 @@ fn whiten_background_core(buf: &mut [u8], w: usize, h: usize) -> Option<[u8; 256
     let p99 = q(0.99);
 
     // Dla ciemnego motywu robimy negatyw w miejscu — bez kopiowania 4 MB!
-    if med < 110 && p75 < 130 && (p99 - med) > (med - p1) {
+    // W ciasnej ramce litery zajmują nawet 1/3 pikseli i p75 wypada już na nich (zgłoszenie 2026-12-23: „3x + 7 = 22” → „E”).
+    if med < 110 && (p99 - med) > (med - p1) && (p75 < 130 || light_text_on_dark(d, w, h)) {
         for px in d.chunks_exact_mut(4) {
             px[0] = 255 - px[0];
             px[1] = 255 - px[1];
@@ -3234,6 +3264,48 @@ mod tests {
         let r = whiten_background(&im, 300, 90);
         assert!(r[(5 * 300 + 5) * 4] >= 240);
         assert!(r[(32 * 300 + 50) * 4] <= 60);
+    }
+
+    /// „Napis” z kresek szerokości 1/6 wysokości, rzędami jak cyfry: ok. 40% pikseli wycinka.
+    fn tight_text(w: usize, h: usize, bg: u8, ink: u8) -> Vec<u8> {
+        let (mut d, t) = (blank(w, h, bg), h / 6);
+        let mut x = t / 2;
+        while x + 4 * t < w {
+            draw_rect(&mut d, w, x, 2, t, h - 4, ink);
+            for y in [2, h / 2 - t / 2, h - 2 - t] {
+                draw_rect(&mut d, w, x, y, 3 * t, t, ink);
+            }
+            x += 4 * t;
+        }
+        d
+    }
+    fn mean_luma(d: &[u8]) -> f64 {
+        d.chunks_exact(4).map(|p| luma_round_u8(p[0], p[1], p[2]) as f64).sum::<f64>() / (d.len() / 4) as f64
+    }
+
+    #[test]
+    fn test_whiten_tight_light_text_on_dark_is_inverted() {
+        for bg in [0_u8, 30, 60, 90] {
+            let out = whiten_background(&tight_text(195, 36, bg, 240), 195, 36);
+            assert!(out[0] > 200, "tło {bg} ma być białe, jest {}", out[0]);
+            assert!(mean_luma(&out) > 100.0 && out.chunks_exact(4).any(|p| p[0] < 60), "litery mają być ciemne (tło {bg})");
+        }
+        // ciemne pismo na jasnym w tej samej ramce zostaje ciemne na jasnym
+        let out = whiten_background(&tight_text(195, 36, 230, 30), 195, 36);
+        assert!(out[0] > 200 && out.chunks_exact(4).any(|p| p[0] < 60));
+    }
+
+    #[test]
+    fn test_light_card_on_dark_desk_is_not_inverted() {
+        // jasna karta z ciemnym wzorem zajmuje ok. 40% ciemnego kadru: pismo ma zostać ciemniejsze od karty
+        let (w, h) = (300, 200);
+        let mut d = blank(w, h, 45);
+        draw_rect(&mut d, w, 50, 40, 200, 120, 225);
+        draw_rect(&mut d, w, 80, 90, 140, 8, 30);
+        assert!(!light_text_on_dark(&d, w, h));
+        let out = whiten_background(&d, w, h);
+        let at = |x: usize, y: usize| out[(y * w + x) * 4];
+        assert!(at(150, 94) < 100 && at(150, 120) > 180, "pismo {} karta {}", at(150, 94), at(150, 120));
     }
 
     #[test]
