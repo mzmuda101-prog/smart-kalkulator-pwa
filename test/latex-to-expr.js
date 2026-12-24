@@ -21,6 +21,66 @@ function ok(name, cond, got) {
     console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
 }
 
+// Ułamek z kreską jest całością (zgłoszenie 2026-12-23: „÷ \frac{1}{2}” → „/1/2” dawało 71 zamiast 80, a przy samym „2 ÷ ½” 1 zamiast 4,
+// bez żadnego „sprawdź”). Nawias tylko tam, gdzie bez niego zmienia się wartość.
+for (const [l, want, unsure] of /** @type {[string, string, boolean?][]} */ ([
+    ['1 2 \\cdot 5 + 3 \\cdot ( 4 ^ { 2 } \\div 4 ) \\div 2 \\div \\frac { 1 } { 2 } + 8 = ?', '12*5+3*(4^2/4)/2/(1/2)+8', true],
+    ['2 \\div \\frac { 1 } { 2 }', '2/(1/2)'],
+    ['8 \\div { \\dfrac { 3 } { 4 } } \\div \\frac { 1 } { 2 }', '8/(3/4)/(1/2)'],
+    ['\\frac { 1 } { 2 } \\div \\frac { 3 } { 4 }', '1/2/(3/4)'],
+    ['\\sin \\frac { x } { 2 }', 'sin(x/2)'],
+    ['\\cos ^ { 2 } \\frac { x } { 2 }', 'cos^2(x/2)'],
+    ['\\frac { x } { y } ^ { 2 }', '(x/y)^2', true],
+    ['8 \\div \\frac { 1 } { 2 } ^ { 2 }', '8/(1/2)^2', true],
+    ['\\frac { 6 } { 2 } !', '(6/2)!', true],
+    ['5 - \\frac { 1 } { 2 }', '5-1/2'],
+    ['3 \\cdot \\frac { 1 } { 2 }', '3*1/2'],
+    ['2 ^ { \\frac { 1 } { 2 } }', '2^(1/2)'],
+    ['\\frac { \\frac { 1 } { 2 } } { \\frac { 3 } { 4 } }', '(1/2)/(3/4)'],
+])) {
+    const r = latexToExpr(l);
+    ok('ułamek w całości: ' + l, r.expr === want && !!r.uncertain === !!unsure, r);
+}
+// To samo liczbowo: 1000 losowych wzorów, wartość liczy sam generator (nie apka). Pewny odczyt musi mieć tę samą wartość.
+{
+    let seed = 20261223;
+    const rnd = (/** @type {number} */ n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    const X = 1.7, num = () => { const n = 2 + rnd(18); return { l: [...String(n)].join(' '), v: n }; };
+    const simple = () => (rnd(3) ? num() : { l: 'x', v: X });
+    /** @typedef {{ l: string, v: number }} F */
+    /** @returns {F} */
+    const frac = (/** @type {number} */ d) => { const a = expr(d - 1), b = expr(d - 1); return { l: `\\frac { ${a.l} } { ${b.l} }`, v: a.v / b.v }; };
+    /** @returns {F} */
+    const atom = (/** @type {number} */ d) => {
+        const k = d <= 0 ? 9 : rnd(9);
+        if (k < 3) return frac(d);
+        if (k === 3) { const e = expr(d - 1); return { l: `( ${e.l} )`, v: e.v }; }
+        if (k === 4) { const e = expr(d - 1); return { l: `\\sqrt { ${e.l} }`, v: Math.sqrt(e.v) }; }
+        if (k === 5) { const a = frac(d); return { l: `( ${a.l} ) ^ { 2 }`, v: a.v ** 2 }; }
+        if (k === 6) { const e = frac(1); return { l: `x ^ { ${e.l} }`, v: X ** e.v }; }
+        if (k === 7) { const e = rnd(2) ? frac(1) : simple(), f = rnd(2); return { l: `\\${f ? 'sin' : 'cos'} ${e.l.startsWith('\\') || e.l === 'x' ? e.l : '( ' + e.l + ' )'}`, v: f ? Math.sin(e.v) : Math.cos(e.v) }; }
+        return simple();
+    };
+    /** @returns {F} */
+    const term = (/** @type {number} */ d) => { let a = atom(d); for (let n = rnd(3); n > 0; n--) { const b = atom(d), div = rnd(2); a = { l: `${a.l} ${div ? '\\div' : '\\cdot'} ${b.l}`, v: div ? a.v / b.v : a.v * b.v }; } return a; };
+    /** @returns {F} */
+    function expr(/** @type {number} */ d) { let a = term(d); for (let n = rnd(2); n > 0; n--) { const b = term(d), sub = rnd(2); a = { l: `${a.l} ${sub ? '-' : '+'} ${b.l}`, v: sub ? a.v - b.v : a.v + b.v }; } return a; }
+    let n = 0, sure = 0, unread = 0; /** @type {string[]} */ const bad = [];
+    while (n < 1000) {
+        const w = expr(2);
+        if (!Number.isFinite(w.v) || Math.abs(w.v) > 1e9 || Math.abs(w.v) < 1e-9) continue;
+        n++;
+        const r = latexToExpr(w.l);
+        let v = NaN;
+        try { v = C.evalExpr(C.fromAst(S._core.parse(r.expr, { calculus: true })), { x: X }); } catch { /* brak wartości */ }
+        if (!Number.isFinite(v)) { unread++; continue; } // błąd tłumacza albo zapis, którego kroki nie liczą
+        if (Math.abs(v - w.v) <= 1e-6 * Math.max(1, Math.abs(w.v))) { if (!r.uncertain) sure++; } else bad.push(`${r.uncertain ? '(sprawdź) ' : 'PEWNY '}${w.l} → ${r.expr} = ${v}, a wzór = ${w.v}`);
+    }
+    if (process.argv.includes('--licz')) console.log(`losowe wzory: ${n}, pewne i dobre ${sure}, zła wartość ${bad.length} (pewnych ${bad.filter((b) => b.startsWith('PEWNY')).length}), bez wartości ${unread}`);
+    ok('1000 losowych wzorów: wartość zapisu = wartość wzoru', !bad.length, bad.sort((a, b) => a.length - b.length).slice(0, 3));
+    ok('losowe wzory: większość da się policzyć', unread < 100, unread);
+}
+
 // „:” = dzielenie (polska szkoła, zgłoszenia 2026-12-12), ale zawsze do sprawdzenia: model czyta też kropkę mnożenia jako „:”
 for (const [l, want] of [['3 6 : ( 4 + 2 ) \\cdot 3 + 1 4', '36/(4+2)*3+14'], ['4 8 : 6 \\cdot ( 7 - 4 ) + \\sqrt { 6 4 }', '48/6*(7-4)+sqrt(64)']]) {
     const r = latexToExpr(l);

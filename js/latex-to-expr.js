@@ -21,6 +21,8 @@
     const FNS = _g.MATM0_FNS || (typeof module !== 'undefined' && module.exports ? require('./math-fns.js') : { list: [] });
     const FUNCS = new Set(['sin', 'cos', 'tan', 'tg', 'cot', 'ctg', 'ln', 'log', 'exp', 'arcsin', 'arccos', 'arctan', 'arctg', 'sinh', 'cosh', 'tanh', 'sign', 'sgn', 'lim']
         .concat(...FNS.list.map((/** @type {any} */ F) => F.names)));
+    // funkcja (także z potęgą: cos^2, sin^(-1)) na końcu zapisu, czekająca na argument
+    const FN_END = new RegExp('(?<![a-zA-Z_])(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?:\\^(?:\\d+|\\([^()]*\\)))?\\s*$');
     const FUNC_STRIP = new RegExp('sqrt|pi|' + [...FUNCS].sort((a, b) => b.length - a.length).join('|'), 'g');
     const FONT_WRAP = new Set(['\\mathrm', '\\text', '\\mathbf', '\\mathsf', '\\mathtt', '\\mathit', '\\boldsymbol', '\\textbf', '\\textit', '\\textnormal']);
     // jawna spacja LaTeX-owa (model rozróżnia przerwę po punkcie listy „2 . \ 5” od ułamka „2 . 5”)
@@ -199,7 +201,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false;
+        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false, fracPost = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -364,15 +366,22 @@
             return f;
         }
         function seq(/** @type {string} */ end) {
-            let s = '', prevFrac = false, parts = 0, lastFrac = false;
+            let s = '', prevFrac = false, parts = 0, lastFrac = false, fracAt = 0, bare = false;
             while (peek() !== undefined && peek() !== end) {
-                const piece = atom(), curFrac = atomFrac;
+                let piece = atom();
+                const curFrac = atomFrac;
                 if (!piece) continue;
+                // kreska ułamkowa trzyma ułamek w całości, a zapis „a/b” nie: 2 ÷ ½ → 2/(1/2), sin ½x → sin(x/2)
+                const whole = curFrac && (s.endsWith('/') || FN_END.test(s));
+                if (whole) piece = '(' + piece + ')';
+                // potęga, silnia, prim albo % zaraz po ułamku dotyczą całości; w druku byłby nawias, więc odczyt do sprawdzenia
+                if (prevFrac && /^[\^!'%]/.test(piece)) { fracPost = true; if (bare) s = s.slice(0, fracAt) + '(' + s.slice(fracAt) + ')'; }
                 parts++; lastFrac = curFrac;
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
                 if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || prevFrac))
                     || (prevFrac && /^[0-9]/.test(piece))) s += '*';
                 else if ((/[a-zA-Z]$/.test(s) || /(?:sin|cos|tan|tg|cot|ctg|ln|log|sec|csc|sinh|cosh|tanh)\^\d+$/.test(s)) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
+                if (curFrac) { fracAt = s.length; bare = !whole; }
                 s += piece;
                 prevFrac = curFrac;
             }
@@ -453,7 +462,7 @@
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
                 || /[a-zA-Z)]\d/.test(noFn);
-            if (chainLim || paramLim || colonDiv || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv || fracPost || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
