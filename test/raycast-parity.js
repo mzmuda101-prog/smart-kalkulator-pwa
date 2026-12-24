@@ -52,7 +52,6 @@ matches('za 3 dni', /^\d{1,2}\.\d{1,2}\.\d{4} \(/);
 matches('25 Dec', /^25\.12\.\d{4} \(/);
 matches('August 5', /^5\.8\.\d{4} \(/);
 matches('August 5 + 5', /^10\.8\.\d{4} \(/);               // goła liczba przy dacie = DNI
-matches('days until 25 Dec', /^\d+ dni$/);
 // …a zwykła arytmetyka dziesiętna NIE może stać się datą
 eq('2.5 + 5', '7.5');
 eq('1.5 + 2', '3.5');
@@ -183,6 +182,11 @@ eq('molar mass of Ca(OH)2', '74,092 g/mol');
     eq('days until friday', '6 dni');
     eq('do soboty', '7 dni');
     eq('today - 11/04/26', '217 dni');
+    // odliczanie wokół samej daty: „1 dzień” w przeddzień, 0 w tym dniu, potem następny rok
+    [[24, '1 dzień'], [25, '0 dni'], [26, '364 dni'], [31, '359 dni']].forEach(([d, want]) => {
+        P.setTodayForTests(new Date(2026, 11, d));
+        eq('days until 25 Dec', want);
+    });
     P.clearTodayForTests(); P.clearNowForTests();
 }
 
