@@ -169,6 +169,29 @@
         return biggest < 0.6 * light && light < 0.45 * span(cols) * span(rows);
     }
 
+    /**
+     * Wycinek `crop` ramki `box` bez tego, co leży poza kartą albo panelem ze wzorem (krawędź karty czytana jako „1”, 2026-12-23):
+     * na karcie ciemne pismo na równym białym tle, poza nią biel. Znaków przy krawędzi nie rusza.
+     * @param {Img} crop zmieniany w miejscu @param {Img} img ramka z otoczeniem @param {Rect} box ramka w pikselach `img`
+     * @returns {boolean} false = nie ma krawędzi w pobliżu (albo tekst biegnie przez nią dalej), wycinek bez zmian
+     */
+    function flattenCard(crop, img, box) {
+        if (img.width <= 0 || img.height <= 0) return false;
+        const w = wasmLoad(img);
+        const kind = w.wasm_card_background(img.width, img.height, box.x, box.y, box.w, box.h);
+        if (!kind) return false;
+        const bg = new Uint8Array(w.memory.buffer, w.wasm_out_u8_ptr(), img.width * img.height * 4), d = crop.data;
+        const sx = box.w / crop.width, sy = box.h / crop.height, flip = kind === 2 ? 255 : 0;
+        for (let y = 0, i = 0; y < crop.height; y++) {
+            const row = Math.min(img.height - 1, box.y + Math.floor((y + 0.5) * sy)) * img.width;
+            for (let x = 0; x < crop.width; x++, i += 4) {
+                const b = (row + Math.min(img.width - 1, box.x + Math.floor((x + 0.5) * sx))) * 4;
+                for (let c = 0; c < 3; c++) d[i + c] = bg[b + 3] ? (d[i + c] ^ flip) * 255 / bg[b + c] : 255;
+            }
+        }
+        return true;
+    }
+
     /** Usuwa niebieską kratkę i drobne blade kropki papieru; czysty skan wraca bez zmian (ta sama referencja). @param {Img} img @returns {Img} */
     function cleanPaper(img) {
         if (img.width <= 0 || img.height <= 0) return img;
@@ -420,7 +443,7 @@
         initWasm: initWasm, isWasmReady: isWasmReady, releaseWasm: releaseWasm,
         blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur,
         weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN,
-        inkBox: inkBox, whitenBackground: whitenBackground, lightOnDark: lightOnDark, cleanPaper: cleanPaper,
+        inkBox: inkBox, whitenBackground: whitenBackground, lightOnDark: lightOnDark, flattenCard: flattenCard, cleanPaper: cleanPaper,
         deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine,
         lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens,
         findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas,

@@ -32,13 +32,15 @@
         return { data: d.data, width: tw, height: th };
     }
 
-    /** Wycinek `crop` ramki `r` gotowy do odczytu: jasny napis na ciemnym ekranie odwraca (w miejscu) na ciemny na jasnym.
+    /** Wycinek `crop` ramki `r` gotowy do odczytu (zmieniany w miejscu): bez krawędzi karty, na której leży wzór, a jasny napis na
+     * ciemnym ekranie odwrócony na ciemny na jasnym.
      * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {Img} [crop] @returns {Img} */
     function readCrop(src, r, crop = cropToImage(src, r)) {
         const x = Math.max(0, r.x - 1.1 * r.h), y = Math.max(0, r.y - 1.1 * r.h), w = r.x + r.w + 1.1 * r.h - x, h = r.y + 2.1 * r.h - y;
         const k = Math.min(1, Math.sqrt(1e6 / (w * h)));
         const box = { x: Math.round((r.x - x) * k), y: Math.round((r.y - y) * k), w: Math.round(r.w * k), h: Math.round(r.h * k) };
-        if (win.MATM0_FIMG.lightOnDark(cropToImage(src, { x, y, w, h }, k), box)) {
+        const around = cropToImage(src, { x, y, w, h }, k);
+        if (!win.MATM0_FIMG.flattenCard(crop, around, box) && win.MATM0_FIMG.lightOnDark(around, box)) {
             const d = crop.data;
             for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 - d[i];
         }

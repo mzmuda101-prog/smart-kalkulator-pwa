@@ -2311,6 +2311,291 @@ pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
     find_all_formulas_with_gap(src, w, h, GAP_K)
 }
 
+/// Powierzchnia, na której leży wzór: karta, panel, kartka albo tło strony wokół celownika.
+struct Surface {
+    /// Kolumny `[a, b)` powierzchni w każdym wierszu; puste (0, 0) poza nią.
+    spans: Vec<(usize, usize)>,
+    /// Cienkie znaki każdej biegunowości (ciemne na jasnym i jasne na ciemnym).
+    ink: Vec<u8>,
+    /// Czyste tło powierzchni (bez znaków i granic): z niego liczy się jasność karty w każdym miejscu.
+    plain: Vec<u8>,
+    /// Jasne pismo na ciemnej powierzchni.
+    light_ink: bool,
+}
+
+const EDGE_R: usize = 4; // domknięcie usuwa kreski do 8 px: cienki tusz i kratkę, a zostawia przerwę między kartami
+const EDGE_D: usize = 3; // granica = skok jasności na odcinku 2·EDGE_D; miękki cień rośnie wolniej
+const EDGE_T: u8 = 18;
+const INK_T: u8 = 30;
+
+/// Otoczka wypukła (wypukła powłoka górna i dolna) skrajnych punktów wierszy.
+fn convex_spans(ext: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let rows: Vec<usize> = (0..ext.len()).filter(|&y| ext[y].1 > ext[y].0).collect();
+    let mut out = vec![(0, 0); ext.len()];
+    let chain = |right: bool| -> Vec<(i64, i64)> {
+        let mut c: Vec<(i64, i64)> = Vec::new();
+        for &y in &rows {
+            let p = (if right { ext[y].1 as i64 - 1 } else { -(ext[y].0 as i64) }, y as i64);
+            while c.len() > 1 {
+                let (a, b) = (c[c.len() - 2], c[c.len() - 1]);
+                if (b.0 - a.0) * (p.1 - a.1) > (p.0 - a.0) * (b.1 - a.1) { break; }
+                c.pop();
+            }
+            c.push(p);
+        }
+        c
+    };
+    let (l, r) = (chain(false), chain(true));
+    let at = |c: &[(i64, i64)], y: i64| -> i64 {
+        let i = c.partition_point(|p| p.1 < y);
+        if c[i].1 == y { return c[i].0; }
+        let (a, b) = (c[i - 1], c[i]);
+        a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1)
+    };
+    if let (Some(&y0), Some(&y1)) = (rows.first(), rows.last()) {
+        for (y, o) in out.iter_mut().enumerate().take(y1 + 1).skip(y0) {
+            *o = ((-at(&l, y as i64)) as usize, at(&r, y as i64) as usize + 1);
+        }
+    }
+    out
+}
+
+/// Szuka powierzchni wokół `(px, py)`; `None`, gdy wypełnia całe okno albo nie wygląda jak karta.
+/// Cienkie znaki znikają przed szukaniem granic, więc cyfra tuż przy krawędzi (albo dotykająca jej) nie psuje kształtu.
+fn find_surface(src: &[u8], w: usize, h: usize, px: f64, py: f64) -> Option<Surface> {
+    let n = w * h;
+    if w < 48 || h < 24 {
+        return None;
+    }
+    let l: Vec<u8> = src[..n * 4].chunks_exact(4).map(|p| luma_round_u8(p[0], p[1], p[2]) as u8).collect();
+    let inv: Vec<u8> = l.iter().map(|&v| 255 - v).collect();
+    let (ax, ay) = ((px.max(0.0) as usize).min(w - 1), (py.max(0.0) as usize).min(h - 1));
+    let mut tmp = vec![0u8; n];
+    // domknięcie: maksimum, potem minimum (maksimum negatywu) w kwadracie 2r+1
+    let mut closing = |a: &[u8]| -> Vec<u8> {
+        let mut c = vec![0u8; n];
+        max_filter_1d(a, &mut tmp, w, h, 1, w, EDGE_R);
+        max_filter_1d(&tmp, &mut c, h, w, w, 1, EDGE_R);
+        for v in c.iter_mut() { *v = 255 - *v; }
+        max_filter_1d(&c, &mut tmp, w, h, 1, w, EDGE_R);
+        max_filter_1d(&tmp, &mut c, h, w, w, 1, EDGE_R);
+        for v in c.iter_mut() { *v = 255 - *v; }
+        c
+    };
+    // tło bez cienkich znaków: ciemnych (0) i jasnych (1); liczone raz na biegunowość
+    let mut closed: [Option<Vec<u8>>; 2] = [None, None];
+    // najpierw samo otoczenie celownika (ciasna karta), potem szerzej (celownik w grubym znaku albo w dużej przerwie)
+    for rad in [16usize, 32, 60] {
+        let (bx, by) = (ax.saturating_sub(rad)..(ax + rad + 1).min(w), ay.saturating_sub(rad)..(ay + rad + 1).min(h));
+        let mut near: Vec<u8> = by.clone().flat_map(|y| l[y * w + bx.start..y * w + bx.end].iter().copied()).collect();
+        near.sort_unstable();
+        let q = |f: usize| near[(near.len() - 1) * f / 100] as i32;
+        if q(98) - q(2) < 40 && rad < 60 {
+            continue; // sama pusta kartka: nie wiadomo, jaki jest tusz
+        }
+        let light_ink = q(98) - q(50) > q(50) - q(2);
+        let k = light_ink as usize;
+        if closed[k].is_none() {
+            closed[k] = Some(closing(if light_ink { &inv } else { &l }));
+        }
+        let c = closed[k].as_ref().unwrap();
+        // spójne pola bez granic; wygrywa to, którego najwięcej jest przy celowniku
+        let mut lab = vec![0u32; n];
+        for y in 0..h {
+            let (yu, yd) = (y.saturating_sub(EDGE_D) * w, (y + EDGE_D).min(h - 1) * w);
+            for x in 0..w {
+                let (xl, xr) = (x.saturating_sub(EDGE_D), (x + EDGE_D).min(w - 1));
+                if c[y * w + xl].abs_diff(c[y * w + xr]) >= EDGE_T || c[yu + x].abs_diff(c[yd + x]) >= EDGE_T {
+                    lab[y * w + x] = u32::MAX;
+                }
+            }
+        }
+        let (mut best, mut best_near, mut next) = (0u32, 0usize, 1u32);
+        let mut stack: Vec<usize> = Vec::new();
+        for y in by.clone() {
+            for x in bx.clone() {
+                if lab[y * w + x] != 0 { continue; }
+                lab[y * w + x] = next;
+                stack.push(y * w + x);
+                let mut cnt = 0usize;
+                while let Some(k) = stack.pop() {
+                    let (kx, ky) = (k % w, k / w);
+                    cnt += (bx.contains(&kx) && by.contains(&ky)) as usize;
+                    let mut go = |j: usize| if lab[j] == 0 { lab[j] = next; stack.push(j); };
+                    if kx > 0 { go(k - 1); }
+                    if kx + 1 < w { go(k + 1); }
+                    if ky > 0 { go(k - w); }
+                    if ky + 1 < h { go(k + w); }
+                }
+                if cnt > best_near { best_near = cnt; best = next; }
+                next += 1;
+            }
+        }
+        if best == 0 {
+            continue;
+        }
+        let (mut ext, mut area) = (vec![(0usize, 0usize); h], 0usize);
+        for (y, e) in ext.iter_mut().enumerate() {
+            let row = &lab[y * w..(y + 1) * w];
+            if let Some(a) = row.iter().position(|&v| v == best) {
+                *e = (a, row.iter().rposition(|&v| v == best).unwrap() + 1);
+                area += row.iter().filter(|&&v| v == best).count();
+            }
+        }
+        let spans = convex_spans(&ext);
+        let hull: usize = spans.iter().map(|s| s.1 - s.0).sum();
+        if hull == n {
+            return None; // zwykła kartka albo strona na całe okno
+        }
+        let tall = spans.iter().filter(|s| s.1 > s.0).count();
+        let inside = ax >= spans[ay].0 && ax < spans[ay].1;
+        // kawałek litery, oczko kratki, tło strony między kartami (niewypukłe): szukaj szerzej
+        if !inside || tall < 24 || hull < 24 * 48 || 2 * area < hull {
+            continue;
+        }
+        let light = closed[1].take().unwrap_or_else(|| closing(&inv));
+        let dark = closed[0].take().unwrap_or_else(|| closing(&l));
+        let ink: Vec<u8> = (0..n)
+            .map(|i| (dark[i].saturating_sub(l[i]) >= INK_T || light[i].saturating_sub(inv[i]) >= INK_T) as u8)
+            .collect();
+        let plain = (0..n).map(|i| (lab[i] == best && ink[i] == 0) as u8).collect();
+        return Some(Surface { spans, ink, plain, light_ink });
+    }
+    None
+}
+
+impl Surface {
+    /// Spójny kawałek tuszu od piksela `k`: (x0, x1, y0, y1, liczba pikseli).
+    fn piece(&self, w: usize, k: usize, seen: &mut [bool]) -> (usize, usize, usize, usize, usize) {
+        let (mut x0, mut x1, mut y0, mut y1, mut cnt) = (k % w, k % w, k / w, k / w, 0usize);
+        let mut stack = vec![k];
+        seen[k] = true;
+        while let Some(k) = stack.pop() {
+            let (kx, ky) = (k % w, k / w);
+            (x0, x1, y0, y1, cnt) = (x0.min(kx), x1.max(kx), y0.min(ky), y1.max(ky), cnt + 1);
+            for j in [k.wrapping_sub(1), k + 1, k.wrapping_sub(w), k + w] {
+                if j < seen.len() && self.ink[j] != 0 && !seen[j] && (j % w).abs_diff(kx) <= 1 { seen[j] = true; stack.push(j); }
+            }
+        }
+        (x0, x1, y0, y1, cnt)
+    }
+
+    /// Czy `(x, y)` leży na karcie dalej niż `d` od jej granicy (w wierszu i w pionie); brzeg zdjęcia granicą nie jest.
+    fn deep(&self, w: usize, x: usize, y: usize, d: usize) -> bool {
+        [y.saturating_sub(d), y, (y + d).min(self.spans.len() - 1)].iter().all(|&v| {
+            let (a, b) = self.spans[v];
+            (a == 0 || x >= a + d) && (b == w || x + d < b) && b > a
+        })
+    }
+
+    /// Czy za granicą, do `gx`/`gy` od ramki `r`, stoją znaki: tekst biegnie przez granicę, więc to cień albo zgięcie, nie karta.
+    /// Obwódka karty i kreska panelu to nie znaki: są wyraźnie dłuższe niż sam wzór.
+    fn text_beyond(&self, w: usize, r: Rect, gx: i32, gy: i32) -> bool {
+        const RIM: usize = 2 * EDGE_D; // sama granica i znak, który jej dotyka
+        let h = self.spans.len();
+        let c = |v: i32, m: usize| (v.max(0) as usize).min(m);
+        let (max_w, max_h) = ((3 * r.w / 2).max(3 * r.h) as usize, (8 * r.h / 5) as usize);
+        let mut seen = vec![false; self.ink.len()];
+        let mut text = 0usize;
+        for (gx, gy) in [(gx, 0), (0, gy)] {
+            for y in c(r.y - gy, h)..c(r.y + r.h + gy, h) {
+                let near = [y.saturating_sub(RIM), y, (y + RIM).min(h - 1)].map(|v| self.spans[v]);
+                for x in c(r.x - gx, w)..c(r.x + r.w + gx, w) {
+                    let k = y * w + x;
+                    if self.ink[k] == 0 || seen[k] || near.iter().any(|&(a, b)| x + RIM >= a && x < b + RIM) { continue; }
+                    let (x0, x1, y0, y1, cnt) = self.piece(w, k, &mut seen);
+                    if x1 - x0 < max_w && y1 - y0 < max_h { text += cnt; }
+                }
+            }
+        }
+        text >= 12
+    }
+
+    /// Ramka bez samych poziomych kresek pod wzorem tuż przy dolnej krawędzi karty: to wierzch następnego, uciętego wiersza.
+    fn without_cut_line(&self, w: usize, r: Rect) -> Rect {
+        let mut seen = vec![false; self.ink.len()];
+        let (mut bars, mut bottom) = (Vec::new(), 0usize);
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                let k = y as usize * w + x as usize;
+                if self.ink[k] == 0 || seen[k] { continue; }
+                let (x0, x1, y0, y1, cnt) = self.piece(w, k, &mut seen);
+                if cnt < 12 { continue; }
+                if x1 - x0 >= 5 * (y1 - y0 + 1) {
+                    bars.push((x0, x1, y0, y1));
+                } else if self.deep(w, (x0 + x1) / 2, (y0 + y1) / 2, 1) {
+                    bottom = bottom.max(y1);
+                }
+            }
+        }
+        let under = bars.iter().filter(|b| b.2 > bottom);
+        match under.clone().map(|b| b.2 as i32).min() {
+            Some(top) if bottom > 0 && under.clone().all(|b| !self.deep(w, (b.0 + b.1) / 2, b.3, 4 * EDGE_D)) => Rect { h: top - r.y, ..r },
+            _ => r,
+        }
+    }
+
+    /// Jasność czystego tła karty w każdym pikselu (średnia z otoczenia, bez znaków): R, G, B i alfa = 255, a poza kartą same zera.
+    /// Przy jasnym piśmie to tło po odwróceniu kolorów.
+    fn background(&self, src: &[u8], w: usize, h: usize) -> Vec<u8> {
+        const R: usize = 24;
+        let flip = if self.light_ink { 255 } else { 0 };
+        let w1 = w + 1;
+        let mut integ = vec![[0u32; 4]; w1 * (h + 1)];
+        for y in 0..h {
+            let mut row = [0u32; 4];
+            for x in 0..w {
+                let i = y * w + x;
+                if self.plain[i] != 0 {
+                    for k in 0..3 { row[k] += (src[i * 4 + k] ^ flip) as u32; }
+                    row[3] += 1;
+                }
+                let up = integ[y * w1 + x + 1];
+                integ[(y + 1) * w1 + x + 1] = [0, 1, 2, 3].map(|k| up[k] + row[k]);
+            }
+        }
+        let all = integ[w1 * (h + 1) - 1];
+        let mut out = vec![0u8; w * h * 4];
+        for y in 0..h {
+            // o piksel szerzej: znak tuż przy krawędzi nie traci brzegu
+            let (a, b) = [y.saturating_sub(1), y, (y + 1).min(h - 1)].iter().map(|&v| self.spans[v]).filter(|s| s.1 > s.0)
+                .fold((w, 0), |m, s| (m.0.min(s.0.saturating_sub(1)), m.1.max((s.1 + 1).min(w))));
+            let (y0, y1) = (y.saturating_sub(R), (y + R + 1).min(h));
+            for x in a..b.max(a) {
+                let (x0, x1) = (x.saturating_sub(R), (x + R + 1).min(w));
+                let (p, q, r, s) = (integ[y1 * w1 + x1], integ[y0 * w1 + x0], integ[y0 * w1 + x1], integ[y1 * w1 + x0]);
+                let mut v = [0, 1, 2, 3].map(|k| p[k].wrapping_add(q[k]).wrapping_sub(r[k]).wrapping_sub(s[k]));
+                if v[3] == 0 { v = all; }
+                let o = (y * w + x) * 4;
+                for k in 0..3 { out[o + k] = (v[k] / v[3].max(1)).max(1) as u8; }
+                out[o + 3] = 255;
+            }
+        }
+        out
+    }
+
+    /// Sama karta w `buf`: ciemne pismo na równym białym tle, wszystko poza nią białe.
+    fn flatten(&self, buf: &mut [u8], w: usize, h: usize) {
+        let flip = if self.light_ink { 255 } else { 0 };
+        let bg = self.background(buf, w, h);
+        for (p, b) in buf.chunks_exact_mut(4).zip(bg.chunks_exact(4)) {
+            for k in 0..3 {
+                p[k] = if b[3] == 0 { 255 } else { ((p[k] ^ flip) as u32 * 255 / b[k] as u32).min(255) as u8 };
+            }
+        }
+    }
+}
+
+/// Tło karty, na której leży ramka `keep` (jak `Surface::background`), i czy pismo jest jasne; `None` = nie ma karty do wycięcia
+/// albo w ramce jest tekst także za jej granicą.
+pub fn card_background(src: &[u8], w: usize, h: usize, keep: Rect) -> Option<(Vec<u8>, bool)> {
+    let s = find_surface(src, w, h, keep.x as f64 + keep.w as f64 / 2.0, keep.y as f64 + keep.h as f64 / 2.0)?;
+    if s.text_beyond(w, keep, 0, 0) {
+        return None;
+    }
+    Some((s.background(src, w, h), s.light_ink))
+}
+
 /// Złączony potok wykrywania wzoru w miejscu: `whiten_background` → `clean_paper` → `find_formula_at_with_gap`.
 /// Modyfikuje bufor `buf` w miejscu (zero pośrednich alokacji RGBA i bez powtórnego przeliczania `luma`).
 pub fn detect_formula_at_in_place(
@@ -2326,9 +2611,23 @@ pub fn detect_formula_at_in_place(
         return None;
     }
     let slice = &mut buf[..n * 4];
-    let lut = whiten_background_core(slice, w, h);
-    let mut m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
-    find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)
+    let find = |slice: &mut [u8]| {
+        let lut = whiten_background_core(slice, w, h);
+        let mut m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
+        find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)
+    };
+    if let Some(s) = find_surface(slice, w, h, px, py) {
+        let mut card = slice.to_vec();
+        s.flatten(&mut card, w, h);
+        if let Some(r) = find(&mut card) {
+            // tusz za granicą, który reguła przerw (`gap_k`) dołączyłaby do wzoru: granica przecina wzór, więc jej nie używamy
+            let (gx, gy) = ((gap_k * r.h as f64) as i32, (0.3 * r.h as f64) as i32);
+            if !s.text_beyond(w, r, gx, gy) {
+                return Some(s.without_cut_line(w, r));
+            }
+        }
+    }
+    find(slice)
 }
 
 /// Złączony potok wykrywania wzoru wokół `(px, py)` bez modyfikowania wejścia `src`.
@@ -3090,6 +3389,18 @@ mod wasm_abi {
                 s.out_i32.clear();
                 s.out_i32.extend_from_slice(&[r.x, r.y, r.w, r.h]);
                 1
+            }
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn wasm_card_background(w: usize, h: usize, x: i32, y: i32, rw: i32, rh: i32) -> i32 {
+        let s = scratch_mut();
+        match card_background(&s.input[..w * h * 4], w, h, Rect { x, y, w: rw, h: rh }) {
+            None => 0,
+            Some((bg, light_ink)) => {
+                s.out_u8 = bg;
+                1 + light_ink as i32
             }
         }
     }
