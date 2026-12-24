@@ -244,6 +244,67 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const r = detectFormulaAt(png(fs.readFileSync(path.join(root, 'test', 'fixtures', 'formulas', name + '.png'))), px, py);
         ok(`detectFormulaAt(${name}): cały ułamek`, !!r && r.y <= 65 && r.h >= 100 && r.h <= 130, r);
     }
+    // karta albo panel na innym tle (zgłoszenie 2026-12-23: krawędź karty czytana jako „1”, 12·5 → 112·5): ramka obejmuje same znaki,
+    // a wycinek nie ma krawędzi. Znaki stoją 4 px od niej, bo poprzednia próba usuwania krawędzi gubiła właśnie takie.
+    {
+        const W = 640, H = 420, cx = 320, cy = 210;
+        /** Tło, na nim karta obrócona o `deg`, na niej znaki `[x, y, w, h]` od lewego górnego rogu karty. */
+        const scene = (/** @type {number} */ bg, /** @type {number} */ card, /** @type {number} */ ink, /** @type {number} */ cw, /** @type {number} */ ch, /** @type {number[][]} */ glyphs, deg = 0) => {
+            const im = blank(W, H, bg), c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const u = (x - cx) * c + (y - cy) * s + cw / 2, v = (y - cy) * c - (x - cx) * s + ch / 2;
+                if (u < 0 || v < 0 || u >= cw || v >= ch) continue;
+                const on = glyphs.some(([gx, gy, gw, gh]) => u >= gx && u < gx + gw && v >= gy && v < gy + gh);
+                rect(im, x, y, 1, 1, on ? ink : card);
+            }
+            return blur(im, 1);
+        };
+        const cut = (/** @type {any} */ im, /** @type {any} */ b) => { const o = blank(b.w, b.h);
+            for (let y = 0; y < b.h; y++) o.data.set(im.data.subarray(((y + b.y) * W + b.x) * 4, ((y + b.y) * W + b.x + b.w) * 4), y * b.w * 4);
+            return o; };
+        const digits = (/** @type {number} */ x0, /** @type {number} */ y0, n = 5) => Array.from({ length: n }, (_, k) => [x0 + 24 * k, y0, k % 2 ? 14 : 5, 30]);
+        const cw = 2 * 4 + 24 * 4 + 5, minus = [[4, 23, 16, 4], ...digits(28, 10, 4)], frac = [[30, 4, 5, 26], [4, 36, 60, 4], [30, 46, 14, 26]];
+        /** @type {[string, any, number[]][]} nazwa, zdjęcie, ramka znaków [x0, y0, x1, y1] */
+        const cards = [
+            ['„1” 4 px od lewej i prawej krawędzi', scene(40, 245, 20, cw, 50, digits(4, 10)), [272, 195, 368, 225]],
+            ['minus 4 px od lewej krawędzi', scene(40, 245, 20, 160, 50, minus), [244, 195, 354, 225]],
+            ['kreska ułamka i licznik 4 px od krawędzi', scene(40, 245, 20, 68, 76, frac), [290, 176, 350, 244]],
+            ['ciemna karta z jasnym pismem na jasnym tle', scene(235, 35, 240, cw, 50, digits(4, 10)), [272, 195, 368, 225]],
+            ['jasna karta na trochę ciemniejszym tle', scene(205, 250, 30, cw, 50, digits(4, 10)), [272, 195, 368, 225]],
+            ['karta przechylona o 6°', scene(40, 245, 20, cw + 20, 60, digits(14, 15), 6), [271, 190, 369, 230]]];
+        for (const [name, im, [x0, y0, x1, y1]] of cards) {
+            const r = detectFormulaAt(im, cx, cy + 6);
+            ok(`karta: ${name}: ramka ma wszystkie znaki`, !!r && r.x <= x0 + 1 && r.y <= y0 + 1 && r.x + r.w >= x1 - 1 && r.y + r.h >= y1 - 1, r);
+            ok(`karta: ${name}: ramka nie bierze tła`, !!r && r.x >= x0 - 16 && r.y >= y0 - 16 && r.x + r.w <= x1 + 16 && r.y + r.h <= y1 + 16, r);
+            // luźna ramka z kawałkiem tła: po flattenCard brzegi są białe, a znaki stoją
+            const box = { x: x0 - 20, y: y0 - 20, w: x1 - x0 + 40, h: y1 - y0 + 40 }, crop = cut(im, box);
+            ok(`karta: ${name}: flattenCard działa`, F.flattenCard(crop, im, box));
+            let rim = 255, dark = 0;
+            for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
+                const v = px(crop, x, y);
+                if (x < 8 || y < 8 || x >= box.w - 8 || y >= box.h - 8) rim = Math.min(rim, v);
+                if (v < 110) dark++;
+            }
+            ok(`karta: ${name}: poza kartą biało`, rim > 235, rim);
+            const inked = digits(0, 0).reduce((s, g) => s + g[2] * g[3], 0);
+            ok(`karta: ${name}: znaki zostają`, dark > 0.7 * (name.startsWith('minus') ? 16 * 4 + 38 * 30 : name.startsWith('kreska') ? 60 * 4 + 19 * 26 : inked), dark);
+        }
+        // brzeg kartki z dala od wzoru (zeszyt na biurku) nic nie psuje, więc nic się nie zmienia: ani ramka, ani wycinek
+        {
+            const im = scene(90, 235, 20, 400, 300, digits(150, 135)), box = { x: 262, y: 187, w: 116, h: 46 }, crop = cut(im, box), r = detectFormulaAt(im, cx, cy);
+            ok('karta: krawędź daleko od wzoru: flattenCard nic nie zmienia', !F.flattenCard(crop, im, box), r);
+            ok('karta: krawędź daleko od wzoru: ramka ma same znaki', !!r && r.x >= 255 && r.x + r.w <= 384 && r.w >= 100, r);
+        }
+        // zwykła kartka i cień, przez który biegnie wzór: karty nie ma, wycinek bez zmian
+        const row = Array.from({ length: 14 }, (_, k) => [20 + 18 * k, 10, k % 2 ? 12 : 5, 30]);
+        const plain = scene(245, 245, 20, 300, 50, row), shade = scene(245, 245, 20, 300, 50, row);
+        for (let y = 0; y < H; y++) for (let x = 0; x < cx; x++) for (let c = 0; c < 3; c++) shade.data[(y * W + x) * 4 + c] *= 0.7;
+        for (const [name, im] of /** @type {[string, any][]} */ ([['zwykła kartka', plain], ['cień w połowie wzoru', shade]])) {
+            const box = { x: 180, y: 185, w: 270, h: 50 }, crop = cut(im, box), was = crop.data.slice(), r = detectFormulaAt(im, cx + 10, cy);
+            ok(`karta: ${name}: flattenCard nic nie zmienia`, !F.flattenCard(crop, im, box) && crop.data.every((v, i) => v === was[i]));
+            ok(`karta: ${name}: ramka ma cały wzór`, !!r && r.x <= 192 && r.x + r.w >= 434, r);
+        }
+    }
     // removeSolid: celownik w środku pełnej plamy (zdjęcie ciemnego ekranu bez negatywu, klatka 23) — plama to tło, zostaje;
     // celownik na tekście obok — plama znika z maski
     {

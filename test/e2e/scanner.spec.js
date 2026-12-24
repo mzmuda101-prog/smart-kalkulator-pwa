@@ -588,6 +588,24 @@ test.describe('ramka na zdjęciu', () => {
     expect(r).toEqual({ dark: [348, 70, 15, 235, 255], light: [348, 70, 20, 240, 255] });
   });
 
+  test('readCrop: krawędź jasnej karty nie trafia do modelu, a znak tuż przy niej zostaje (12·5 czytane jako 112·5)', async ({ page }) => {
+    await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.loadScanner);
+    const r = await page.evaluate(async () => {
+      await loadScanner();
+      const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+      const x = c.getContext('2d'); x.fillStyle = '#202428'; x.fillRect(0, 0, 900, 500);
+      x.fillStyle = '#f4f4f4'; x.fillRect(240, 170, 420, 130); x.fillStyle = '#141414';
+      for (let i = 0; i < 6; i++) { x.fillRect(246 + i * 60, 200, 10, 70); for (const y of [200, 230, 260]) x.fillRect(246 + i * 60, y, 44, 10); }
+      const d = MATM0_SCANNER.readCrop(c, { x: 200, y: 190, w: 400, h: 90 }), at = (px, py) => d.data[(py * 400 + px) * 4];
+      return { outside: at(10, 45), edge: at(37, 45), glyph: at(50, 45), paper: at(120, 20) };
+    });
+    expect(r.outside).toBe(255);
+    expect(r.edge).toBeGreaterThan(235);
+    expect(r.glyph).toBeLessThan(60);
+    expect(r.paper).toBeGreaterThan(235);
+  });
+
   test('cropToImage: przycina w pikselach źródła i zmniejsza dłuższy bok do 2000', async ({ page }) => {
     await page.goto('index.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.loadScanner);
