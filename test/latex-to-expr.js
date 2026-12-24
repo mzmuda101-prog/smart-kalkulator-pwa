@@ -21,6 +21,41 @@ function ok(name, cond, got) {
     console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
 }
 
+// Liczba mieszana (zdjęcie 2026-12-23: 3½ czytane jako 3·½, pewne 1,5): w druku 3½ to 3+½. Trzecie pole: wartość policzona ręcznie
+// (przy x podstawione x = 2), null = tylko zapis; czwarte: „sprawdź”.
+for (const [l, want, val, unsure] of /** @type {[string, string, number|null, boolean?][]} */ ([
+    ['3 \\frac { 1 } { 2 }', '3+1/2', 3.5],
+    ['1 2 \\frac { 3 } { 4 }', '12+3/4', 12.75],
+    ['2 { \\textstyle \\frac { 1 } { 3 } } + 1 { \\textstyle \\frac { 1 } { 2 } }', '(2+1/3)+(1+1/2)', 23 / 6],
+    ['4 \\frac { 3 } { 4 } - 1 \\frac { 1 } { 2 }', '(4+3/4)-(1+1/2)', 3.25],
+    ['- 1 { \\frac { 1 } { 2 } }', '-(1+1/2)', -1.5],
+    ['2 \\div 3 \\frac { 1 } { 2 }', '2/(3+1/2)', 4 / 7],
+    ['5 \\frac { 2 } { 5 } \\cdot 2', '(5+2/5)*2', 10.8],
+    ['\\frac { 3 \\frac { 1 } { 2 } } { 2 }', '(3+1/2)/2', 1.75],
+    ['\\sqrt { 2 \\frac { 1 } { 4 } }', 'sqrt(2+1/4)', null],
+    ['x = 2 \\frac { 1 } { 3 }', 'x=(2+1/3)', null],
+    ['3 { \\textstyle \\frac { 1 } { 2 } } \\, \\mathbf { c m }', '3.5 cm', null, true],
+    ['2 \\frac { 1 } { 3 } x', '(2+1/3)x', null, true],
+    ['2 \\frac { 1 } { 3 } ( x + 1 )', '(2+1/3)(x+1)', null, true],
+    ['2 \\frac { 1 } { 3 } \\frac { 3 } { 4 }', '(2+1/3)*3/4', 1.75, true],
+    ['2 \\frac { 1 } { 2 } ^ { 2 }', '(2+1/2)^2', null, true],
+    ['\\sin 3 \\frac { 1 } { 2 }', 'sin(3+1/2)', null, true],
+    ['3 \\quad \\frac { 1 } { 2 }', '3+1/2', 3.5, true],
+    // zostaje mnożeniem
+    ['2 \\cdot \\frac { 1 } { 3 } x', '2*1/3x', null],
+    ['3 \\cdot \\frac { 1 } { 2 }', '3*1/2', 1.5],
+    ['x \\frac { 1 } { 2 }', 'x*1/2', 1],
+    ['\\left( 3 \\right) \\frac { 1 } { 2 }', '(3)1/2', null, true],
+    ['( 3 ) \\frac { 1 } { 2 }', '1/2', 0.5, true],
+    ['a _ { 3 } \\frac { 1 } { 2 }', 'a_3*1/2', null],
+    ['3 \\frac { 5 } { 2 }', '3*5/2', 7.5, true],
+    ['3 . 5 \\frac { 1 } { 2 }', '3.5*1/2', 1.75, true],
+    ['2 \\frac { x } { 3 }', '2x/3', null],
+])) {
+    const r = latexToExpr(l), v = val === null ? null : Function('x', 'return ' + r.expr)(2);
+    ok('liczba mieszana: ' + l, r.expr === want && !!r.uncertain === !!unsure && (val === null || Math.abs(v - val) < 1e-12), [r, v]);
+}
+
 // Ułamek z kreską jest całością (zgłoszenie 2026-12-23: „÷ \frac{1}{2}” → „/1/2” dawało 71 zamiast 80, a przy samym „2 ÷ ½” 1 zamiast 4,
 // bez żadnego „sprawdź”). Nawias tylko tam, gdzie bez niego zmienia się wartość.
 for (const [l, want, unsure] of /** @type {[string, string, boolean?][]} */ ([
@@ -424,7 +459,7 @@ for (const [l, e] of [
 ]) { const r = latexToExpr(l); ok('bez ścinania prawdziwego wzoru: ' + l, r.expr === e && !r.uncertain, r); }
 // Ciche sklejanie ułamków / logarytmów / dzielenia / procentów (audyt 2026-12-11)
 for (const [l, e] of [
-    ['2 \\frac { 1 } { 3 }', '2*1/3'],
+    ['2 \\frac { 1 } { 3 }', '2+1/3'],
     ['\\frac { 1 } { 2 } 3', '1/2*3'],
     ['\\frac { 1 } { 2 } \\frac { 3 } { 4 }', '1/2*3/4'],
     ['x \\frac { 1 } { 2 } = 3', 'x*1/2=3'],
