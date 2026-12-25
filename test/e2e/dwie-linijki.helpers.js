@@ -61,6 +61,17 @@ const tokens = (page) => page.evaluate(() => {
   });
 });
 
+/** Czy pole ucina znaki górą albo dołem: paski tuż nad i pod polem zmieniają się po zdjęciu przycinania (pudełko czcionki bywa wyższe niż znak). */
+async function uciete(page, [l, t, r, b]) {
+  const paski = async () => Buffer.concat([await page.screenshot({ clip: { x: l, y: t - 8, width: r - l, height: 8 }, caret: 'hide' }), await page.screenshot({ clip: { x: l, y: b, width: r - l, height: 6 }, caret: 'hide' })]);
+  const style = await page.addStyleTag({ content: '.calc-caret { visibility: hidden !important; }' });
+  const przed = await paski();
+  const bez = await page.addStyleTag({ content: '#calcFormula, .calc-expr-wrap { overflow: visible !important; -webkit-mask: none !important; mask: none !important; contain: none !important; clip-path: none !important; }' });
+  const po = await paski();
+  for (const x of [bez, style]) await x.evaluate((e) => e.remove());
+  return !przed.equals(po);
+}
+
 /** @param {any} test */
 function defineTwoLineTests(test) {
   test('każdy ekran: czytelne znaki, złamanie tylko przed znakiem działania, nic na wyniku', async ({ page }) => {
@@ -73,8 +84,7 @@ function defineTwoLineTests(test) {
         seen[ekran + '/' + nazwa] = r.lines;
         expect(r.px, gdzie).toBeGreaterThanOrEqual(16);
         expect(r.ink[3], 'wchodzi na wynik — ' + gdzie).toBeLessThanOrEqual(r.resTop + 1);
-        expect(r.ink[1], 'ucięta góra — ' + gdzie).toBeGreaterThanOrEqual(r.field[1] - 4); // pudełko czcionki √ sięga ~3 px nad sam znak
-        expect(r.ink[3], 'ucięty dół — ' + gdzie).toBeLessThanOrEqual(r.field[3] + 3); // pudełko czcionki ma ~2 px pustego dołu pod cyfrą
+        if (r.ink[1] < r.field[1] || r.ink[3] > r.field[3]) expect(await uciete(page, r.field), 'ucięte znaki — ' + gdzie).toBe(false);
         expect(r.cut, 'klocek na dwóch linijkach — ' + gdzie).toEqual([]);
         if (r.lines === 2) {
           expect(r.second, gdzie).toMatch(/^[+−·⋅÷=]$/);

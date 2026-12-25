@@ -802,7 +802,7 @@ test('potęga bez nawiasów (4n^4+5n^3): kreska za 4 i za 3 jest mała przy wyk�
   await page.waitForSelector('#calcFormula [data-at="17-18"]');
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await settle(page);
-  await caretAt(page, 16); // znaki nie maleją poniżej 17 px, więc na telefonie ten wzór się przewija — kursor tutaj odsłania jego początek
+  await caretAt(page, 0); // znaki nie maleją poniżej 17 px, więc na telefonie ten wzór się przewija; widok na początek, bo przy brzegu lupa sama przesuwa wzór
   const b4 = await atBox(page, '17-18'), bn = await atBox(page, '15-16');
   await page.mouse.move((bn.l + bn.r) / 2, (bn.t + bn.b) / 2);
   await page.mouse.down();
