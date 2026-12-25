@@ -82,6 +82,20 @@
         return b.substr(at, c.len) === other && a.slice(at + c.len) === b.slice(at + c.len) ? place(c, a, at) : null;
     }
 
+    /** Działanie w częściach: cała liczba, nazwa, znak. Nawiasów i spacji nie ma, różne zapisy tego samego znaku są jednym. @param {string} text */
+    function _parts(text) {
+        return (text.match(/\d*[.,]?\d+|\p{L}+|[^\s()[\]{}]/gu) || []).map(function (p) {
+            return /\d/.test(p) ? p.replace(',', '.') : /[·⋅∙×]/.test(p) ? '*' : /[−–]/.test(p) ? '-' : /[:÷]/.test(p) ? '/' : p;
+        });
+    }
+    /** Czy znaki niepewnego odczytu ze skanera nadal stoją w polu w tej samej kolejności (znaczek „?”). Dopiski dookoła i w środku nie szkodzą.
+     *  @param {string} read @param {string} field */
+    function stands(read, field) {
+        var want = _parts(read), at = 0;
+        _parts(field).forEach(function (p) { if (p === want[at]) at++; });
+        return at === want.length;
+    }
+
     /** Czy to wynik odjęty od siebie (0,714286 − 0,714286): zostaje, jak widać, bo ma wyjść 0. @param {Carry} c @param {string} field */
     function _cancels(c, field) {
         var n = _flat(c.src).replace(/^-/, ''), f = _flat(field);
@@ -131,7 +145,7 @@
             ? { field: field, src: typeof c.src === 'string' ? c.src : '', at: c.at, len: c.len, digits: c.digits, ratio: q && q[0] } : null;
     }
 
-    var API = { make: make, place: place, move: move, follow: follow, open: open, settle: settle, apply: apply, value: value, load: load };
+    var API = { make: make, place: place, move: move, follow: follow, stands: stands, open: open, settle: settle, apply: apply, value: value, load: load };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_CARRY = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

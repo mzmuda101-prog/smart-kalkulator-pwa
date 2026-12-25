@@ -167,4 +167,62 @@ for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'],
   }
 }
 assert.ok(tried > 5000 && stayed > 1000, tried + ' ' + stayed);
+
+// ── Znaczek „?”: znaki niepewnego odczytu nadal stoją w polu w tej samej kolejności ──
+for (const [read, on, off] of [
+  ['125+37', ['125+37', '125+(37)/(5)', '125*2+37', '(125+37)/5', '125+37+5', '5+125+37', '−125+37', '√(125+37)', '(125+37)^(2)', '125 + 37', '125,+37', 'lim x→0 125+37', 'd^2/dx^2 125+37'], ['125+375', '125-37', '5125+37', '125+38', '125+3', '1925+37', '37+125', '125,5+37', '']],
+  ['162', ['162+5', '162×2', '(162)/(□)', '162 zł'], ['1625', '1162', '16', '167']],
+  ['7?2', ['7?2', '7?2+1'], ['7*2', '7+2', '72']],
+  ['12+12+12', ['12+12+(12)/(5)', '12+(12)^(2)+12'], ['12+12', '12+1212']],
+  ['-5', ['-(5)/(2)', '−5×2', '-5'], ['5', '-52']],
+  ['1/3+1/7', ['(1)/(3)+(1)/(7)', '1÷3+1:7', '((1)/(3)+(1)/(7))²'], ['1/3−1/7', '1/3+1/17']],
+  ['17 911,03', ['17 911.03+2', '(17 911,03)/(2)'], ['17 911,035', '17 912,03']],
+  ['2·x−sin(x)', ['2*x-sin(x)', '2×x−3sin(x)'], ['2·xy−sin(x)', '2·x−cos(x)']],
+  [',5', ['.5', ',5+1'], ['5', ',55']],
+]) {
+  for (const f of on) assert.ok(C.stands(read, f), `${read} → ${f}: znaczek ma być`);
+  for (const f of off) assert.ok(!C.stands(read, f), `${read} → ${f}: znaczka ma nie być`);
+}
+/** Ta sama reguła napisana drugi raz inaczej: czytnik znak po znaku i najdłuższy wspólny podciąg. */
+const SAME = { '·': '*', '×': '*', '⋅': '*', '−': '-', '–': '-', ':': '/', '÷': '/' };
+function pieces(s) {
+  const out = [], dig = (c) => c >= '0' && c <= '9', sep = (c) => c === ',' || c === '.', let_ = (c) => !!c && c.toLowerCase() !== c.toUpperCase();
+  for (let i = 0; i < s.length;) {
+    if (dig(s[i]) || (sep(s[i]) && dig(s[i + 1]))) {
+      let t = '';
+      while (dig(s[i])) t += s[i++];
+      if (sep(s[i]) && dig(s[i + 1])) { t += '.'; i++; while (dig(s[i])) t += s[i++]; }
+      out.push(t);
+    } else if (let_(s[i])) { let t = ''; while (let_(s[i])) t += s[i++]; out.push(t); }
+    else { if (!' ()[]'.includes(s[i])) out.push(SAME[s[i]] || s[i]); i++; }
+  }
+  return out;
+}
+function rule(read, field) {
+  const a = pieces(read), b = pieces(field), t = a.map(() => b.map(() => 0));
+  a.forEach((x, i) => b.forEach((y, j) => { t[i][j] = x === y ? 1 + (i && j ? t[i - 1][j - 1] : 0) : Math.max(i ? t[i - 1][j] : 0, j ? t[i][j - 1] : 0); }));
+  return !a.length || (b.length > 0 && t[a.length - 1][b.length - 1] === a.length);
+}
+const pick = (l) => l[rnd(l.length)];
+const seen = [0, 0];
+for (const read of ['125+37', '162', '-5', '12+12+12', '7?2', '1/3+1/7', '(1)/(3)+(1)/(7)', '17 911,03', '2·x−sin(x)', '8 cm', '√(50)']) for (let run = 0; run < 250; run++) {
+  let v = read;
+  for (let i = 0; i < 12; i++) {
+    const s0 = rnd(v.length + 1), e0 = rnd(3) ? s0 : Math.min(v.length, s0 + 1 + rnd(3)), how = rnd(4);
+    v = how === 0 ? FK.smartBackspace(v, s0, e0).value : how === 1 ? FK.insertTemplate(v, s0, e0, pick(keys)).value : how === 2 && rnd(2) ? read : v.slice(0, s0) + pick([...'0123757+−-*×·/÷:,.() x²%', ' + ', '12', 'sin(', '*2']) + v.slice(e0);
+    const want = rule(read, v);
+    assert.strictEqual(C.stands(read, v), want, `${read} → ${v}`);
+    seen[+want]++;
+  }
+}
+assert.ok(Math.min(...seen) > 5000, seen.join(' '));
+// Klawisz wstawiony między znaki (nie w liczbę ani nazwę) bez zaznaczenia nie gubi ostrzeżenia, chyba że jego znak skleja się z liczbą albo nazwą obok.
+for (const read of ['125+37', '12+12+12', '-5', '(1)/(3)+(1)/(7)', '1/3+1/7', '2·x−sin(x)']) for (let p = 0; p <= read.length; p++) {
+  const same = (c, d) => !!c && !!d && (/[\d,.]/.test(c) ? /[\d,.]/ : /\p{L}/u.test(c) ? /\p{L}/u : /^$/).test(d), before = read.slice(0, p), after = read.slice(p);
+  if (same(before.slice(-1), after[0])) continue;
+  for (const k of keys) {
+    const a = FK.insertTemplate(read, p, p, k).value, glued = (a.endsWith(after) && same(a[a.length - after.length - 1], after[0])) || (a.startsWith(before) && same(before.slice(-1), a[p]));
+    assert.ok(glued || C.stands(read, a), `${read} [${p}] ${k.label} → ${a}`);
+  }
+}
 console.log('✅ result-carry: zapis pełnej wartości OK');
