@@ -155,6 +155,9 @@ for (const [name, len, cutOff] of [['margines przez całą kartkę', 9, true], [
         try { a = S.readCrop(src, r); } catch (e) { err += ' ' + e.message; }
         ok('ramka ' + name, a && b ? same(a, b) : !a && !b, err || (a && b && sizes(a, b)));
     }
+    // pusta, jednolita ramka obok brzegu karty: nic w niej nie stoi, więc nie ma czego gubić (próg pisma spadał do zera i każdy piksel był „pismem”)
+    const empty = paper(400, 200, 240); rect(empty, 0, 0, 100, 200, 60);
+    ok('pusta ramka obok krawędzi karty', F.edgeNear({ data: empty.d, width: 400, height: 200 }, { x: 120, y: 70, w: 100, h: 40 }) === null);
     // ramka wystająca w lewo: ucięcie liczone od widocznej części, pismo zostaje
     const side = paper(400, 300); rect(side, 0, 0, 40, 300, 50); write(side, '2+x', 60, 130, { h: 40, t: 0.1 });
     const cut = S.readCrop(side, { x: -30, y: 120, w: 230, h: 60 });

@@ -273,7 +273,7 @@
         const lost = (/** @type {number} */ from, /** @type {number} */ to) => {
             const dir = Math.sign(to - from);
             let first = 0, last = 0;
-            for (let x = from, n = 1; dir * (to - x) > wide; x += dir, n++) if (inked(x, box.y, by1, 0.4 * span)) { first = first || n; last = n; }
+            for (let x = from, n = 1; dir * (to - x) > wide; x += dir, n++) if (inked(x, box.y, by1, Math.max(10, 0.4 * span))) { first = first || n; last = n; }
             return first > 0 && first < H && Math.abs(to - from) - last < H;
         };
         const left = L.filter((l) => l.step && l.x < box.x).pop(), right = L.find((l) => l.step && l.x > bx1);
