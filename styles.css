@@ -6946,6 +6946,17 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     background: color-mix(in srgb, var(--primary) 14%, transparent);
     border-radius: 3px;
 }
+/* [EN] działanie na kilka linijek: tło okienka □ i aktywnego klocka zaczyna się przy znaku, nie od góry pudełka czcionki — inaczej wchodziło
+   na cyfry linijki wyżej. Samo tło, układ bez zmian */
+:is(.calc-formula, .calc-loupe) .fx-two .calc-slot--active,
+:is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope {
+    --fx-hl: color-mix(in srgb, var(--primary) 14%, transparent);
+    background: linear-gradient(var(--fx-hl), var(--fx-hl)) 0 100% / 100% calc(100% - 0.25em) no-repeat;
+    box-shadow: none;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; /* [EN] klocek na kilku linijkach: każda osobno */
+}
+:is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 10%, transparent); }
+[data-theme="dark"] :is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 16%, transparent); }
 /* [EN] Kreska ułamkowa zawsze nad tłem aktywnego okienka □ w liczniku (ML__vlist maluje licznik po kresce) */
 :is(.calc-formula, .calc-loupe) .ML__vlist > span:has(> .ML__frac-line) { z-index: 2; }
 :is(.calc-formula, .calc-loupe) .ML__frac-line,

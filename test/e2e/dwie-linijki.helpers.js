@@ -487,6 +487,21 @@ function defineTwoLineTests(test) {
     expect((await linie()).sel).toBe(po.sel);
   });
 
+  test('podświetlenie licznika w drugiej linijce nie dotyka cyfr nad nim', async ({ page }) => {
+    await open(page);
+    await put(page, '1234567+7654321+4444444+9876543+1111111');
+    await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(24, 24); });
+    for (const k of ['/', '3']) { // puste okienko, potem licznik z cyfrą
+      await page.keyboard.type(k); await settle(page);
+      const b = await page.evaluate(() => { const r = document.querySelector('#calcFormula .calc-slot--active, #calcFormula .is-active-scope').getBoundingClientRect(); return { x: r.left - 3, y: Math.floor(r.top) - 3, width: r.width + 6, height: 5 }; });
+      const bezKreski = await page.addStyleTag({ content: '.calc-caret { visibility: hidden !important; }' });
+      const jest = await page.screenshot({ clip: b });
+      const bezTla = await page.addStyleTag({ content: '#calcFormula .calc-slot--active, #calcFormula .is-active-scope { background: none !important; box-shadow: none !important; transition: none !important; }' });
+      expect(jest.equals(await page.screenshot({ clip: b })), 'tło na cyfrach linijki wyżej po „' + k + '”').toBe(true);
+      for (const x of [bezTla, bezKreski]) await x.evaluate((e) => e.remove());
+    }
+  });
+
   test('to samo działanie wpisane w różnym tempie stawia wynik w tym samym miejscu', async ({ page }) => {
     await open(page);
     await page.locator('#calcExpr').focus();
