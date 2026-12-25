@@ -514,7 +514,7 @@ test.describe('ramka na zdjęciu', () => {
 
   test('okno „sprawdź” pokazuje odczyt rysunkiem wzoru, „?” jako okienko □, zapis dla czytnika ekranu', async ({ page }) => {
     await openScanner(page);
-    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{2x+1}{x-3}', expr: '(2x+1)/(x-3)', uncertain: true, check: 'suspect', ms: 1 }); });
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{2x+1}{x-3}', expr: '(2x+1)/(x-3)', uncertain: true, cut: true, ms: 1 }); });
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
     const ink = page.locator('.scanner-error-expr');
@@ -543,17 +543,6 @@ test.describe('ramka na zdjęciu', () => {
     expect(await field.evaluate((f) => f.selectionStart === f.value.length)).toBe(true);
   });
 
-  test('słaby obraz (check weak): „Obraz słaby — sprawdź odczyt”, nic bez stuknięcia', async ({ page }) => {
-    await openScanner(page);
-    await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
-    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: 'x', expr: 'lim x→3 (x-3)/(∜(x+1)-2)', uncertain: true, check: 'weak', ms: 1 }); });
-    await pickFile(page, fixtureBuf('frac'));
-    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
-    await expect(page.locator('.scanner-error')).toContainText('Obraz słaby — sprawdź odczyt:');
-    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
-    await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
-  });
-
   test('krawędź karty przy wzorze: odczyt dostaje znacznik edge, a pewny wynik wymaga sprawdzenia', async ({ page }) => {
     await openScanner(page);
     await page.evaluate(() => window.loadScanner());
@@ -572,25 +561,29 @@ test.describe('ramka na zdjęciu', () => {
     await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '125+37', expr: '125+37', uncertain: true, check: 'edge', ms: 1 }); });
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
-    await expect(page.locator('.scanner-error')).toContainText('Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak:');
-    await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
+    await expect(page.locator('#calcExpr')).toHaveValue('125+37');
+    await expect(page.locator('#calcDoubtSr')).toHaveText('Niepewny odczyt. Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak.');
   });
 
-  test('bramka składni: śmieć OCR nie zamyka okna po cichu, a poprawny (nawet nierozwiązywany) wzór wchodzi', async ({ page }) => {
+  test('bramka składni: śmieć OCR wchodzi ze znaczkiem „?”, a poprawny (nawet nierozwiązywany) wzór bez niego', async ({ page }) => {
     const { dlg } = await openScanner(page);
     await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
-    // zepsuta składnia udająca „pewny” odczyt → zatrzymana w oknie skanera z „Wstaw i sprawdź”
+    // zepsuta składnia udająca „pewny” odczyt → wchodzi do pola ze znaczkiem „?”
     await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '4.x^2-5x+6=0', expr: '4.x^2-5x+6=0', ms: 1 }); });
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
-    await expect(page.locator('.scanner-error')).toContainText('zapis wygląda nietypowo');
-    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
-    await expect(dlg).toBeVisible();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator('#calcExpr')).toHaveValue('4.x^2-5x+6=0');
+    await expect(page.locator('#calcDoubt')).toBeVisible();
+    await expect(page.locator('#calcDoubtSr')).toContainText('Zapis wygląda nietypowo');
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click(); // to samo zdjęcie wraca
+    await expect(page.locator('.scanner-frame')).toBeVisible();
     // poprawna składnia (choć kalkulator jeszcze nie rozwiązuje równania wymiernego 1/x+1/2=1) → wchodzi normalnie
     await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{1}{x}+\\frac{1}{2}=1', expr: '1/x+1/2=1', ms: 1 }); });
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
     await expect(dlg).toBeHidden();
     await expect(page.locator('#calcExpr')).toHaveValue('1/x+1/2=1');
+    await expect(page.locator('#calcDoubt')).toBeHidden();
   });
 
   test('readCrop: jasny napis na ciemnym ekranie trafia do modelu odwrócony, ciemny na jasnym bez zmian', async ({ page }) => {

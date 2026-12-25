@@ -175,8 +175,9 @@
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
-    function open(/** @type {{source?: 'camera'|'file', opener?: HTMLElement}} */ opts) {
+    function open(/** @type {{source?: 'camera'|'file', opener?: HTMLElement, photo?: any}} */ opts) {
         opts = opts || {};
+        if (opts.photo) st.last = opts.photo; // „Pokaż zdjęcie” przy niepewnym odczycie
         if (!ui) { ui = build(); wire(ui); }
         const u = ui;
         const opener = opts.opener || /** @type {HTMLElement|null} */ (document.activeElement);
@@ -823,9 +824,9 @@
         k.box.setAttribute('aria-label', 'Złapany wzór: ' + c.expr);
         drawInk(k.ink, c.expr, () => my === st.caughtId); // karta zamknięta/zastąpiona w trakcie rysowania
         k.note.textContent = unsure ? unsureText(c.cut, c.otherLine, c.check || '') : ''; k.note.hidden = !unsure;
-        k.insert.textContent = unsure ? unsureLabel(c.cut || c.otherLine || !!c.check) : 'Wstaw';
+        k.insert.textContent = 'Wstaw'; // niepewny: znaczek „?” przy wyniku zostaje po wstawieniu
         k.again.onclick = () => autoHandOn(); // „Jeszcze raz”: karta znika, podgląd wraca, ta sama nieruchoma klatka nie łapie od nowa
-        k.insert.onclick = () => commitExpr(u, c.expr, unsure);
+        k.insert.onclick = () => commitExpr(u, c.expr, unsure ? doubtOf(c) : null, needsFix(c));
         k.box.hidden = false;
         u.frame.classList.remove('is-caught'); void u.frame.offsetWidth; u.frame.classList.add('is-caught'); // błysk 240 ms (CSS; bez animacji przy reduced motion)
         if (navigator.vibrate) navigator.vibrate(15);
@@ -1547,48 +1548,59 @@
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
         return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'edge' ? 'Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'retry' ? 'Odczytałem dopiero za drugim podejściem — sprawdź:' :check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
     }
-    const unsureLabel = (/** @type {boolean} */ checking) => checking ? 'Wstaw i sprawdź' : 'Wstaw i popraw';
+    /** @typedef {{ why: string, ok: boolean, photo: any }} Doubt niepewność odczytu, przypięta w app.js do działania w polu (_calcDoubt); photo = wpis st.last */
+    /** @typedef {{ expr: string, cut?: boolean, otherLine?: boolean, check?: string }} Read */
+    /** Brakuje znaku albo to nie ten wzór: samo spojrzenie na wynik nie wystarczy, trzeba poprawić zapis. */
+    const needsFix = (/** @type {Read} */ r) => r.expr.includes('?') || !!r.cut || !!r.otherLine;
+    /** Ten sam powód co na ekranie skanera, bez wstępu i dwukropka. @param {Read} r @returns {Doubt} */
+    function doubtOf(r) {
+        const t = unsureText(!!r.cut, !!r.otherLine, r.check || '').replace(/^Odczytałem(?:, ale| —) /, '').replace(/:$/, '.');
+        return { why: t[0].toUpperCase() + t.slice(1), ok: false, photo: null };
+    }
 
-    /** Wstawia odczyt i zamyka okno; przy niepewnym kursor stoi na „?” (albo na końcu uciętego wzoru). */
-    function commitExpr(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, unsure = false) {
-        const field = insertExpr(expr);
-        closeDlg(u);
-        if (!unsure || !field) return;
+    /** Wstawia odczyt i zamyka okno; przy zapisie do poprawienia (fix) kursor stoi na „?” albo na końcu uciętego wzoru. */
+    function commitExpr(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, /** @type {Doubt|null} */ doubt = null, fix = false) {
+        const field = insertExpr(expr, { doubt });
+        if (u.debug && !fix) { remember(doubt); return; } // diagnostyka: okno zostaje, żeby było widać odczyt
+        closeDlg(u, doubt);
+        if (!fix || !field) return;
         const at = expr.indexOf('?');
         field.focus();
         if (at < 0) field.setSelectionRange(expr.length, expr.length); // ucięty koniec: kursor na końcu
         else field.setSelectionRange(at, at + 1); // zaznaczony „?” — wystarczy wpisać właściwy znak
     }
 
-    /** Odczyt z „?” w miejscu nieznanego znaku: pokazujemy go i wstawiamy dopiero po „Wstaw i popraw”. */
-    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, cut = false, other = false, check = '') {
+    /** Odczyt do poprawienia (needsFix): pokazujemy go i wstawiamy dopiero po stuknięciu. */
+    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {Read} */ r) {
+        const expr = r.expr;
         showError(u, '');
         u.error.classList.add('is-unsure');
-        const text = el('span', 'scanner-error-text', unsureText(cut, other, check));
+        const text = el('span', 'scanner-error-text', unsureText(!!r.cut, !!r.otherLine, r.check || ''));
         const ink = el('span', 'scanner-error-expr'); ink.setAttribute('aria-hidden', 'true');
         text.append(ink, el('span', 'sr-only', expr)); // czytnik ekranu dostaje zapis, oko — rysunek
         u.error.append(text);
         drawInk(ink, expr, () => ink.isConnected); // nowy komunikat (showError) wymienia zawartość — spóźniony rysunek nie wraca
-        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', unsureLabel(cut || other || !!check))); fix.type = 'button';
-        fix.addEventListener('click', () => commitExpr(u, expr, true));
+        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', r.cut || r.otherLine ? 'Wstaw i sprawdź' : 'Wstaw i popraw')); fix.type = 'button';
+        fix.addEventListener('click', () => commitExpr(u, expr, doubtOf(r), true));
         u.error.append(fix);
     }
 
     /** Zamknięcie okna ze stroną PDF albo zdjęciem na scenie: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji).
      * Zdjęcie z „Zrób” nie ma pliku: JPEG z u.canvas (kopia canvasa do 4096 px to dziesiątki MB obok modelu OCR). */
-    function remember() {
+    function remember(/** @type {Doubt|null} */ doubt = null) { // doubt: odczyt z tego zdjęcia („Pokaż zdjęcie” wraca do niego, nawet gdy później wczytano inne)
+        const keep = (/** @type {NonNullable<typeof st.last>} */ last) => { st.last = last; if (doubt) doubt.photo = last; };
         const u = ui;
         if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
         const view = { ...st.view }, f = { ...st.f };
         // dane ostatniego zgłoszenia wracają razem ze zdjęciem (bez PNG — powstaje na nowo z obrazu po powrocie)
         const shot = st.lastShot ? (({ png: _p, ready: _r, ...m }) => m)(st.lastShot) : null;
-        if (st.pdf) { if (st.file && st.pageNo) st.last = { file: st.file, page: st.pageNo, view, f, shot }; return; }
-        if (st.file) { st.last = { file: st.file, page: 0, view, f, shot }; return; }
+        if (st.pdf) { if (st.file && st.pageNo) keep({ file: st.file, page: st.pageNo, view, f, shot }); return; }
+        if (st.file) { keep({ file: st.file, page: 0, view, f, shot }); return; }
         // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia
-        u.canvas.toBlob((b) => { if (b && !u.dlg.open) st.last = { file: b, page: 0, view, f, shot }; }, 'image/jpeg', 0.95);
+        u.canvas.toBlob((b) => { if (b && !u.dlg.open) keep({ file: b, page: 0, view, f, shot }); }, 'image/jpeg', 0.95);
     }
-    function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
-        remember(); st.resetGestures();
+    function closeDlg(/** @type {NonNullable<typeof ui>} */ u, /** @type {Doubt|null} */ doubt = null) {
+        remember(doubt); st.resetGestures();
         st.token++; st.readId++; clearBusy(u); stopCamera(u); leavePdf(u);
         if (u.dlg.open) u.dlg.close();
         const o = st.opener; if (o && o.isConnected) o.focus();
@@ -1620,11 +1632,9 @@
             const eff = badSyntax ? { ...res, uncertain: true, check: 'suspect' } : res;
             noteRead(eff);
             if (u.debug) showDebug(u.debug, eff);
-            if (eff && eff.expr && !eff.error && eff.uncertain) showUnsure(u, eff.expr, !!eff.cut, !!eff.otherLine, eff.check || ''); // do pola dopiero po stuknięciu
-            else if (eff && eff.expr && !eff.error) {
-                insertExpr(eff.expr);
-                if (!u.debug) closeDlg(u); // diagnostyka: okno zostaje, żeby było widać odczyt
-            } else showError(u, 'Nie odczytałem wzoru. Ustaw ramkę ciaśniej wokół jednego wzoru.');
+            if (eff && eff.expr && !eff.error && eff.uncertain && needsFix(eff)) showUnsure(u, eff); // do pola dopiero po stuknięciu
+            else if (eff && eff.expr && !eff.error) commitExpr(u, eff.expr, eff.uncertain ? doubtOf(eff) : null);
+            else showError(u, 'Nie odczytałem wzoru. Ustaw ramkę ciaśniej wokół jednego wzoru.');
         } catch (e) {
             if (!done()) return;
             const errObj = /** @type {any} */ (e);

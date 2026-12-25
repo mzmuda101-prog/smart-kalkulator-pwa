@@ -1430,6 +1430,33 @@
             max-width: 100%;
             overflow: visible;
         }
+        /* Niepewny odczyt ze skanera: spokojny znaczek przed wynikiem; ::before powiększa cel dotyku do 44 px bez ruszania układu */
+        .calc-doubt {
+            position: relative;
+            flex: 0 0 auto;
+            inline-size: 26px;
+            block-size: 26px;
+            padding: 0;
+            display: grid;
+            place-items: center;
+            border: 1.5px solid var(--warning);
+            border-radius: 50%;
+            background: color-mix(in srgb, var(--warning) 16%, transparent);
+            color: color-mix(in srgb, var(--warning) 45%, var(--text));
+            font: 700 0.9375rem/1 var(--font);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 140ms var(--ease-out), opacity 160ms var(--ease-out);
+        }
+        .calc-doubt::before { content: ""; position: absolute; inset: -10.5px -7.5px -10.5px -13.5px; }
+        .calc-doubt[hidden] { display: none; }
+        .calc-display.is-faded .calc-doubt { order: 1; } /* bez wyniku: przy prawej krawędzi, lewa strona wiersza zostaje dla podpowiedzi */
+        .calc-doubt:active { transform: scale(0.95); }
+        .calc-doubt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @starting-style { .calc-doubt { opacity: 0; transform: scale(0.9); } }
+        @media (hover: hover) { .calc-doubt:hover { background: color-mix(in srgb, var(--warning) 28%, transparent); } }
+        @media (prefers-reduced-motion: reduce) { .calc-doubt { transition: opacity 120ms ease; } .calc-doubt, .calc-doubt:active { transform: none; } }
         .calc-approx {
             flex: 0 0 auto;
             align-self: center;
@@ -6870,6 +6897,12 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 
 /* Paleta liter pod przytrzymaniem abc: ten sam dymek i przyciski co warianty klawiszy (.calc-alt-pop/.calc-alt-opt), tylko siatka 7×4 */
 .calc-alt-pop.calc-abc-pop { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-inline-size: none; inline-size: min(24rem, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+/* Dymek znaczka „?” (niepewny odczyt ze skanera): powierzchnia i ruch jak warianty klawiszy, w środku powód i dwa przyciski */
+.calc-alt-pop.calc-doubt-pop { display: block; inline-size: min(19rem, calc(100vw - 16px)); padding: 12px; color: var(--text); }
+.calc-doubt-pop strong { font-size: 0.9375rem; }
+.calc-doubt-pop p { margin: 4px 0 12px; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.4; }
+.calc-doubt-pop div { display: flex; flex-wrap: wrap; gap: 8px; }
+.calc-doubt-pop .calc-alt-opt { flex: 1 1 auto; font-size: 0.875rem; }
 .calc-abc-pop .calc-alt-opt { min-inline-size: 0; padding: 0; }
 @media (max-width: 359px) { .calc-alt-pop.calc-abc-pop { grid-template-columns: repeat(6, minmax(0, 1fr)); } } /* [EN] ≥ 40 px na przycisk także na 320 px */
 

@@ -245,6 +245,18 @@ test.describe('aparat na żywo', () => {
     expect(await live(page)).toBe(0);
   });
 
+  test('łap sam, niepewny odczyt: karta podaje powód i ma zwykłe „Wstaw”, po wstawieniu jest znaczek „?” bez „Pokaż zdjęcie”', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await openCamera(page);
+    await page.evaluate((expr) => { MATM0_OCR.read = async () => ({ latex: '', expr, ms: 1, uncertain: true, check: 'weak' }); }, FRAC_EXPR);
+    const card = page.locator('.scanner-caught');
+    await expect(card).toContainText('Obraz słaby', { timeout: 10_000 });
+    await card.getByRole('button', { name: 'Wstaw', exact: true }).click();
+    await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
+    await page.locator('#calcDoubt').click();
+    await expect(page.locator('.calc-doubt-pop button')).toHaveText(['Jest dobrze']); // podgląd na żywo nie zostawia zdjęcia
+  });
+
   test('łap sam z prawdziwym modelem: karta pokazuje wzór z dwóch odczytów, „Zrób” wyłączone, „Wstaw” wstawia', async ({ page }, testInfo) => {
     desktopOnly(testInfo);
     test.setTimeout(180_000);
@@ -838,8 +850,8 @@ test.describe('aparat Androida (atrapa)', () => {
     await page.addInitScript(fakeCamera, { photo: 'reject' });
     await openScanner(page);
     await shootAndRead(page);
-    // drugi odczyt (niepewny: okno zostaje) po stuknięciu w lewą część wzoru
-    await page.evaluate(() => { MATM0_OCR.read = async () => ({ latex: 'x', expr: 'x', uncertain: true, ms: 1 }); });
+    // drugi odczyt (ucięty: okno zostaje) po stuknięciu w lewą część wzoru
+    await page.evaluate(() => { MATM0_OCR.read = async () => ({ latex: 'x', expr: 'x', uncertain: true, cut: true, ms: 1 }); });
     const fr = await page.locator('.scanner-frame').boundingBox();
     await page.mouse.click(fr.x + fr.width * 0.2, fr.y + fr.height / 2);
     const btn = page.locator('.scanner-report');

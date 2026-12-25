@@ -1808,7 +1808,7 @@
             var ne = o.selEnd != null ? o.selEnd : ns;
             if (!o.keepEvalState) _clearCalcEvalState();
             _ftVarSel = false;
-            _calcCommitValue(val, ns, ne, { noUndo: !!o.noUndo, skipSel: !o.focus, carry: o.carry, edit: o.edit });
+            _calcCommitValue(val, ns, ne, { noUndo: !!o.noUndo, skipSel: !o.focus, carry: o.carry, edit: o.edit, doubt: o.doubt });
             if (o.focus) {
                 try { calcExpr.focus({ preventScroll: !!o.preventScroll }); } catch (err) { try { calcExpr.focus(); } catch (e2) {} }
                 try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
@@ -3375,15 +3375,18 @@
             });
             document.body.appendChild(pop);
             _fkBalancePop(pop);
-            _fkPop = pop;
+            _fkPlacePop(pop, h.btn);
             if (h.inScroll && !_fkDocMoveBound) {
                 _fkDocMoveBound = true;
                 document.addEventListener('pointermove', _fkPointerMove);
             }
-            var r = h.btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+        }
+        function _fkPlacePop(pop, btn, below) {
+            _fkPop = pop;
+            var r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
             var left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
-            var above = r.top - ph - 8 >= 8;
-            var top = above ? r.top - ph - 8 : r.bottom + 8; // nad klawiszem, a gdy brak miejsca — pod
+            var above = !below && r.top - ph - 8 >= 8;
+            var top = above ? r.top - ph - 8 : below ? Math.max(8, Math.min(r.bottom + 10, window.innerHeight - ph - 8)) : r.bottom + 8; // nad klawiszem, a gdy brak miejsca — pod
             var originX = Math.max(12, Math.min(pw - 12, Math.round(r.left + r.width / 2 - left)));
             pop.style.left = Math.round(left) + 'px';
             pop.style.top = Math.round(top) + 'px';
@@ -3422,10 +3425,11 @@
                 document.removeEventListener('pointermove', _fkPointerMove);
             }
             if (_fkPop) { _fkPop.remove(); _fkPop = null; }
+            calcDoubtBtn.setAttribute('aria-expanded', 'false');
             if (!keepHold && _fkHold) { if (_fkHold.timer) clearTimeout(_fkHold.timer); _fkHold = null; }
         }
         document.addEventListener('pointerdown', function(e) { // [EN] stuknięcie poza dymkiem i klawiszem zamyka dymek
-            if (_fkPop && !_fkPop.contains(e.target) && !(_fkHold && _fkHold.btn.contains(e.target))) _fkClosePop();
+            if (_fkPop && !_fkPop.contains(e.target) && !(_fkHold && _fkHold.btn.contains(e.target)) && !calcDoubtBtn.contains(e.target)) _fkClosePop();
         }, true);
         document.addEventListener('pointerup', function(e) {
             if (!_fkHold) return;
@@ -3780,15 +3784,16 @@
             return _calcDigitRunBounds(next, start + ch.length - 1).len > CALC_MAX_DIGITS ? 'digits' : null;
         }
         // [EN] Zmiana ponad limit (wklejka, klawisz w środku) cofa się w całości — obcięcie końcówki po cichu dawało inną liczbę.
-        var _calcLastFitting = '', _calcLastFitCarry = null;
+        var _calcLastFitting = '', _calcLastFitCarry = null, _calcLastFitDoubt = null;
         function _calcRejectTooLong() {
             var v = calcExpr.value;
-            if (v.length <= CALC_MAX_EXPR_CHARS) { _calcLastFitting = v; _calcLastFitCarry = _carryNow(); return; }
+            if (v.length <= CALC_MAX_EXPR_CHARS) { _calcLastFitting = v; _calcLastFitCarry = _carryNow(); _calcLastFitDoubt = _doubtNow(); return; }
             _calcLimitNotice('chars');
             var back = _calcLastFitting, pos = Math.min(calcExpr.selectionStart == null ? back.length : calcExpr.selectionStart, back.length);
             if (calcExpr.selectionStart >= v.length) pos = back.length;
             calcExpr.value = back;
             _calcCarry = _calcLastFitCarry;
+            _setDoubt(_calcLastFitDoubt);
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(pos, pos); } catch (e) { /* pole bez zaznaczenia */ } }
             if (_calcUndo.length && _calcUndo[_calcUndo.length - 1].v === back) _calcUndo.pop(); // odrzucona zmiana nie zajmuje kroku ⌘Z
             _calcUndoSync({ replaceTop: true });
@@ -4244,12 +4249,64 @@
         }
         function _placeInlineHint() { _placeHintChips(); _placePrevLine(); }
 
+        // ── Niepewny odczyt ze skanera: znaczek „?” przy wyniku ──
+        // [EN] Jedyny stan niepewności. Ważny tylko dla dokładnie tego tekstu pola; idzie przez Cofnij razem z tekstem, jak _calcCarry.
+        //      scan = { why, ok, photo } z js/scanner.js — wspólny dla działania i jego wyniku, więc „Jest dobrze” (ok) gasi oba naraz.
+        var calcDoubtBtn = document.getElementById('calcDoubt'), calcDoubtSr = document.getElementById('calcDoubtSr'), _calcDoubt = null; // { field, scan }
+        function _doubtNow() { return _calcDoubt && !_calcDoubt.scan.ok && calcExpr && _calcDoubt.field === calcExpr.value ? _calcDoubt.scan : null; }
+        function _setDoubt(scan) { _calcDoubt = scan && !scan.ok ? { field: calcExpr.value, scan: scan } : null; }
+        function _syncDoubt() {
+            var d = _doubtNow(), say = d ? 'Niepewny odczyt. ' + d.why : '';
+            if (calcDoubtBtn.hidden === !!d) calcDoubtBtn.hidden = !d;
+            if (calcDoubtSr.textContent !== say) calcDoubtSr.textContent = say;
+            if (_fkPop && _fkPop._doubt && _fkPop._doubt !== d) _fkClosePop();
+        }
+        function _openDoubtPop(byKey) {
+            var d = _doubtNow();
+            if (!d) return;
+            _fkClosePop();
+            var pop = document.createElement('div'), name = document.createElement('strong'), why = document.createElement('p'), foot = document.createElement('div');
+            pop.className = 'calc-alt-pop calc-doubt-pop';
+            pop.setAttribute('role', 'dialog');
+            pop.setAttribute('aria-label', 'Niepewny odczyt');
+            pop._doubt = d;
+            name.textContent = 'Niepewny odczyt';
+            why.textContent = d.why;
+            var add = function(label, cls, run) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'calc-alt-opt no-haptic' + cls;
+                b.textContent = label;
+                b.addEventListener('click', function() { _fkClosePop(); run(); });
+                foot.appendChild(b);
+            };
+            if (d.photo) add('Pokaż zdjęcie', '', function() {
+                window.loadScanner().then(function() { window.MATM0_SCANNER.open({ opener: calcDoubtBtn, photo: d.photo }); }, function() { showToast('Nie udało się wczytać skanera. Sprawdź połączenie.', 'error'); });
+            });
+            add('Jest dobrze', ' calc-alt-opt--primary', function() {
+                d.ok = true;
+                _syncDoubt();
+                fitCalcDisplay();
+                if (byKey) calcExpr.focus(); // [EN] znaczek zniknął, fokus wraca do pola
+            });
+            pop.append(name, why, foot);
+            pop.addEventListener('mousedown', function(e) { e.preventDefault(); });
+            pop.addEventListener('keydown', function(e) { if (e.key === 'Escape') calcDoubtBtn.focus(); });
+            document.body.appendChild(pop);
+            _fkPlacePop(pop, calcDoubtBtn, true); // [EN] pod znaczkiem: działanie i wynik mają być widać do porównania
+            calcDoubtBtn.setAttribute('aria-expanded', 'true');
+            if (byKey) foot.firstElementChild.focus();
+        }
+        calcDoubtBtn.addEventListener('mousedown', function(e) { e.preventDefault(); }); // [EN] fokus zostaje w polu (klawiatura telefonu nie znika)
+        calcDoubtBtn.addEventListener('click', function(e) { if (_fkPop && _fkPop._doubt) _fkClosePop(); else _openDoubtPop(e.detail === 0); });
+        window.addEventListener('resize', function() { if (_fkPop && _fkPop._doubt) _fkClosePop(); });
+
         // ── Szara linijka „(120+80)·15% =” po „=” ──
         var calcPrevBtn = document.getElementById('calcPrev'), _calcPrev = null, _prevTimer = 0, _prevSpot = ''; // [EN] _calcPrev: { field, expr, carry }, ważne tylko, póki w polu stoi ten wynik
         var _PREV_H = 40, _PREV_GAP = 4;
-        function _keepPrevLine(expr, carry) { // [EN] po wpisaniu wyniku do pola; bez linijki, gdy działanie i tak w nim zostało albo była tam sama liczba
+        function _keepPrevLine(expr, carry, doubt) { // [EN] po wpisaniu wyniku do pola; bez linijki, gdy działanie i tak w nim zostało albo była tam sama liczba
             var e = expr.trim();
-            _calcPrev = calcExpr.value.indexOf(e) >= 0 || _sameNumber(e, calcExpr.value) ? null : { field: calcExpr.value, expr: expr, carry: carry };
+            _calcPrev = calcExpr.value.indexOf(e) >= 0 || _sameNumber(e, calcExpr.value) ? null : { field: calcExpr.value, expr: expr, carry: carry, doubt: doubt };
         }
         // [EN] Sama liczba, ewentualnie z jednostką: { n, unit }; działanie, 50%, π, data = null
         function _loneNumber(text) {
@@ -4289,7 +4346,7 @@
             calcPrevBtn.style.setProperty('--prev-w', 'none');
             var need = calcPrevBtn.offsetWidth, left = w.left - (drawn ? 2 : 8); // [EN] odstęp w środku 8 px: napis równo z zapisem w polu
             var walls = [];
-            [calcResult, draw, calcApprox, calcCopyBtn, calcExplainTip, document.getElementById('calcStepsNote'), calcLiveHint, calcExplain, calcEmptySuggest].forEach(function(el) {
+            [calcResult, draw, calcApprox, calcDoubtBtn, calcCopyBtn, calcExplainTip, document.getElementById('calcStepsNote'), calcLiveHint, calcExplain, calcEmptySuggest].forEach(function(el) {
                 if (!el || el.hidden || el.classList.contains('is-noroom')) return;
                 var b = el.getBoundingClientRect();
                 if (b.width > 1 && b.height > 1) walls.push(b);
@@ -4318,7 +4375,7 @@
                 var p = _calcPrev;
                 if (!p) return;
                 if (e.detail === 0) calcExpr.focus(); // [EN] Enter na linijce: przycisk zaraz zniknie, fokus wraca do pola
-                _calcCommitValue(p.expr, p.expr.length, p.expr.length, { carry: p.carry }); // [EN] zwykła zmiana pola: Cofnij oddaje wynik
+                _calcCommitValue(p.expr, p.expr.length, p.expr.length, { carry: p.carry, doubt: p.doubt }); // [EN] zwykła zmiana pola: Cofnij oddaje wynik
                 STATE.calc.justEvaluated = false;
                 _kbSetSel(p.expr.length, p.expr.length);
                 liveEval();
@@ -4378,6 +4435,7 @@
                 var availLeft = !faded && resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
                 var fc = calcLiveHint.firstElementChild;
                 var minNeed = fc ? Math.min(w.width, fc.offsetWidth + 4) : 120;
+                if (!calcDoubtBtn.hidden) { availLeft = Math.min(availLeft, calcDoubtBtn.getBoundingClientRect().left - w.left - 14); minNeed = Math.min(minNeed, 120); } // [EN] węższy rząd przewija się w bok
                 if (availLeft >= minNeed) {
                     set(r.bottom - d.top - chipH, w.left - d.left, availLeft);
                     return;
@@ -4806,8 +4864,8 @@
         }
         function _calcUndoPushSnap(snap) {
             var top = _calcUndo.length ? _calcUndo[_calcUndo.length - 1] : null;
-            if (top && top.v === snap.v && top.s === snap.s && top.e === snap.e) { top.c = snap.c || null; return; }
-            _calcUndo.push({ v: snap.v, s: snap.s, e: snap.e, c: snap.c || null });
+            if (top && top.v === snap.v && top.s === snap.s && top.e === snap.e) { top.c = snap.c || null; top.d = snap.d || null; return; }
+            _calcUndo.push({ v: snap.v, s: snap.s, e: snap.e, c: snap.c || null, d: snap.d || null });
             if (_calcUndo.length > _CALC_UNDO_MAX) _calcUndo.shift();
         }
         function _calcUndoSync(opts) {
@@ -4816,16 +4874,17 @@
             var sel = _calcReadCurSel();
             var now = Date.now();
             _calcCarry = _CARRY.move(_calcCarry, cur, sel.e);
+            if (!_doubtNow()) _calcDoubt = null;
             if (opts && opts.reset) {
                 _calcUndo = [];
                 _calcRedo = [];
                 _calcFreshCleared = false;
-                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0, c: _calcCarry };
+                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0, c: _calcCarry, d: _doubtNow() };
                 return;
             }
             if (opts && opts.replaceTop) {
                 _calcFreshCleared = false;
-                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0, c: _calcCarry };
+                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0, c: _calcCarry, d: _doubtNow() };
                 return;
             }
             if (cur === _calcUndoSnap.v) {
@@ -4845,7 +4904,7 @@
                 _calcRedo = [];
             }
             _calcFreshCleared = false;
-            _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: native, dir: dir, c: _calcCarry };
+            _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: native, dir: dir, c: _calcCarry, d: _doubtNow() };
         }
         function _calcCommitValue(nextVal, nextStart, nextEnd, opts) {
             _calcLastTap.ts = 0;
@@ -4853,7 +4912,7 @@
             var cur = calcExpr.value;
             var ns = nextStart != null ? nextStart : nextVal.length;
             var ne = nextEnd != null ? nextEnd : ns;
-            var carry = _carryNow();
+            var carry = _carryNow(), doubt = _doubtNow();
             if (nextVal !== cur || (_calcFreshCleared && nextVal !== _calcUndoSnap.v)) {
                 if (!(opts && opts.noUndo)) {
                     var before;
@@ -4861,9 +4920,9 @@
                         before = _calcUndoSnap;
                     } else if (cur === _calcUndoSnap.v) {
                         var cs = _calcReadCurSel();
-                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null, c: carry };
+                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null, c: carry, d: doubt };
                     } else {
-                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null, c: carry };
+                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null, c: carry, d: doubt };
                     }
                     if (before.v !== nextVal) {
                         _calcUndoPushSnap(before);
@@ -4875,7 +4934,8 @@
             _calcFreshCleared = false;
             // [EN] Nowy tekst nie ma pełnej wartości, chyba że poda ją „=”, historia albo szablon (carry) lub jest to edycja obok wyniku (edit)
             _calcCarry = opts && opts.edit ? _CARRY.move(carry, nextVal, ne) : (opts && opts.carry) || null;
-            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0, ft: (opts && opts.ftNext) || null, c: _calcCarry };
+            _setDoubt(opts && opts.doubt); // [EN] każda zmiana tekstu gasi znaczek, chyba że wołający go poda (skaner, „=”, powrót do działania)
+            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0, ft: (opts && opts.ftNext) || null, c: _calcCarry, d: _doubtNow() };
             if (!(opts && opts.skipSel) && document.activeElement === calcExpr) {
                 try { calcExpr.setSelectionRange(ns, ne); } catch (e) {}
             }
@@ -4895,12 +4955,13 @@
             if (!from.length) return false;
             var curSel = _calcReadCurSel();
             var curFt = (_ftState && _ftExact && _ftExpr === calcExpr.value) ? { tree: _ftState.tree, cursor: _ftState.cursor } : null;
-            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e, ft: curFt, c: _carryNow() });
+            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e, ft: curFt, c: _carryNow(), d: _doubtNow() });
             if (to.length > _CALC_UNDO_MAX) to.shift();
             var target = from.pop();
             calcExpr.value = target.v;
             _calcCarry = target.c || null;
-            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0, ft: target.ft || null, c: _calcCarry };
+            _setDoubt(target.d);
+            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0, ft: target.ft || null, c: _calcCarry, d: _doubtNow() };
             _clearCalcEvalState();
             _calcExitPos = -1;
             _calcTapText = false;
@@ -5013,7 +5074,7 @@
         // ↑ działa w pierwszej linii pola, ↓ w ostatniej — wielolinijkowe wyrażenie
         // dalej da się przechodzić strzałkami. Własna edycja pola kończy przeglądanie,
         // a ↓ za najnowszym wpisem oddaje to, co było wpisane przed pierwszym ↑.
-        var _calcHistNav = { idx: -1, draft: '', draftCarry: null, shown: null };
+        var _calcHistNav = { idx: -1, draft: '', draftCarry: null, draftDoubt: null, shown: null };
         function _calcHistoryExprs() {
             var out = [];
             STATE.history.forEach(function(it) {
@@ -5033,10 +5094,10 @@
             var next = _calcHistNav.idx + dir;
             if (dir > 0 && next >= list.length) return list.length > 0 && _calcHistNav.idx >= 0; // koniec listy: zostań
             if (dir < 0 && _calcHistNav.idx < 0) return false;
-            if (_calcHistNav.idx < 0) { _calcHistNav.draft = val; _calcHistNav.draftCarry = _carryNow(); }
+            if (_calcHistNav.idx < 0) { _calcHistNav.draft = val; _calcHistNav.draftCarry = _carryNow(); _calcHistNav.draftDoubt = _doubtNow(); }
             _calcHistNav.idx = next;
-            var item = next < 0 ? { text: _calcHistNav.draft, carry: _calcHistNav.draftCarry } : list[next];
-            _calcEditRange(0, val.length, item.text, { carry: item.carry });
+            var item = next < 0 ? { text: _calcHistNav.draft, carry: _calcHistNav.draftCarry, doubt: _calcHistNav.draftDoubt } : list[next];
+            _calcEditRange(0, val.length, item.text, { carry: item.carry, doubt: item.doubt });
             // execCommand wywołuje „input”, a ten otwiera autouzupełnianie — kolejne ↑
             // trafiłoby w listę zamiast w historię.
             if (calcExprAC) calcExprAC.classList.remove('open');
@@ -5054,6 +5115,7 @@
             _calcFreshCleared = true; // [EN] trzyma poprzedni wynik w _calcUndoSnap, więc „5 → nowy wpis” jest 1 krokiem ⌘Z
             calcExpr.value = '';
             _calcCarry = null;
+            _calcDoubt = null;
             _ftReset();
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(0, 0); } catch (e) {} }
             _clearCalcEvalState();
@@ -5474,6 +5536,7 @@
 
         function liveEval() {
             _calcRejectTooLong();
+            _syncDoubt(); // [EN] przed pomiarem wyniku: znaczek zajmuje miejsce w jego wierszu
             if (_calcPrev && _calcPrev.field !== calcExpr.value) { _calcPrev = null; _hidePrevLine(); } // [EN] nowe działanie
             var empty = !calcExpr.value;
             _calcWasEmpty = empty;
@@ -6592,7 +6655,7 @@
             var need = 0, row = calcResult.closest('.calc-result-row').getBoundingClientRect();
             if (calcLiveHint && !calcLiveHint.hidden && calcLiveHint.classList.contains('is-inline')) need = calcLiveHint.offsetHeight + 8;
             if (_calcPrev && _calcPrev.field === calcExpr.value) need = Math.max(need, _PREV_H + _PREV_GAP);
-            var noVal = disp.classList.contains('is-faded') || calcResult.classList.contains('is-noparse');
+            var noVal = calcDoubtBtn.hidden && (disp.classList.contains('is-faded') || calcResult.classList.contains('is-noparse')); // [EN] ze znaczkiem „?” wiersz wyniku nie jest pusty
             var end = noVal ? row.bottom : Math.max(row.top, calcResult.getBoundingClientRect().top);
             return end - calcFormula.getBoundingClientRect().top - 3 - inkH >= need;
         }
@@ -7026,6 +7089,7 @@
             //      w linii wyniku pływa tylko znak ≈ tuż przed liczbą.
             var arr = [];
             if (calcApprox) arr.push(calcApprox);
+            if (!calcDoubtBtn.hidden) arr.push(calcDoubtBtn);
             return arr;
         }
         function renderCalcResult(prev, next, beforeMutate) {
@@ -7234,7 +7298,7 @@
             }
 
             if (action === 'AC') {
-                var clearedExpr = calcExpr.value, clearedCarry = _carryNow();
+                var clearedExpr = calcExpr.value, clearedCarry = _carryNow(), clearedDoubt = _doubtNow();
                 var wasResult = STATE.calc.justEvaluated;
                 var hasOsKb = document.activeElement === calcExpr && calcExpr.getAttribute('inputmode') !== 'none';
                 if (clearedExpr) _calcEditRange(0, clearedExpr.length, '');
@@ -7243,7 +7307,7 @@
                         action: 'Cofnij',
                         onAction: function() {
                             if (calcExpr.value) return; // użytkownik zaczął już nowe działanie
-                            _calcCommitValue(clearedExpr, clearedExpr.length, clearedExpr.length, { carry: clearedCarry });
+                            _calcCommitValue(clearedExpr, clearedExpr.length, clearedExpr.length, { carry: clearedCarry, doubt: clearedDoubt });
                             liveEval();
                         }
                     });
@@ -7264,7 +7328,7 @@
 
             if (action === '=') {
                 _calcTapText = false; _calcExitPos = -1;
-                var res = _evalCalcField(expr), exprCarry = _carryNow();
+                var res = _evalCalcField(expr), exprCarry = _carryNow(), doubt = _doubtNow(); // [EN] wynik niepewnego odczytu jest tak samo niepewny
                 if (!expr.trim()) return;
                 // [EN] „=” nie czeka na przerwę w pisaniu: błąd albo brak wartości widać od razu (stan ekranika, showCalcScreen)
                 _calcHoldSkip = expr;
@@ -7292,8 +7356,8 @@
                     if (res.value === null || !isFinite(res.value)) { STATE.calc.justEvaluated = true; return; } // [EN] równanie, pochodna, ∞: zadanie zostaje
                     var back = _stepsResultToField(res);
                     _equalsStepsKept = { field: back, explain: res.explain };
-                    _calcCommitValue(back, back.length, back.length, { carry: _carryOf(back, res) });
-                    _keepPrevLine(expr, exprCarry);
+                    _calcCommitValue(back, back.length, back.length, { carry: _carryOf(back, res), doubt: doubt });
+                    _keepPrevLine(expr, exprCarry, doubt);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = back;
                     STATE.calc._evalUnit = null;
@@ -7306,8 +7370,8 @@
                     addHistory(expr + ' = ' + _histResultText(res), exprCarry, res);
                     _setAns(res.bigStr, _ansRatio(res));
                     var bigField = _calcFieldAfterEquals(expr, res, _calcEqualsExprText(res));
-                    _calcCommitValue(bigField, bigField.length, bigField.length, { carry: _carryKept(exprCarry, expr, bigField) }); // [EN] za długi wynik zostawia w polu działanie
-                    _keepPrevLine(expr, exprCarry);
+                    _calcCommitValue(bigField, bigField.length, bigField.length, { carry: _carryKept(exprCarry, expr, bigField), doubt: doubt }); // [EN] za długi wynik zostawia w polu działanie
+                    _keepPrevLine(expr, exprCarry, doubt);
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
@@ -7322,8 +7386,8 @@
                     var rawResText = String(res.text).replace(/\n/g, ' ').trim();
                     var txtAns = _calcEqualsExprText(res);
                     if (txtAns) {
-                        _calcCommitValue(txtAns, txtAns.length, txtAns.length, { carry: _carryOf(txtAns, res) });
-                        _keepPrevLine(expr, exprCarry);
+                        _calcCommitValue(txtAns, txtAns.length, txtAns.length, { carry: _carryOf(txtAns, res), doubt: doubt });
+                        _keepPrevLine(expr, exprCarry, doubt);
                     }
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
@@ -7337,8 +7401,8 @@
                     addHistory(expr + ' = ' + _histResultText(res), exprCarry, res);
                     _setAns(res.value, _ansRatio(res));
                     if (ansText) {
-                        _calcCommitValue(ansText, ansText.length, ansText.length, { carry: _isRoundedBig(res) ? _carryKept(exprCarry, expr, ansText) : _carryOf(ansText, res) });
-                        _keepPrevLine(expr, exprCarry);
+                        _calcCommitValue(ansText, ansText.length, ansText.length, { carry: _isRoundedBig(res) ? _carryKept(exprCarry, expr, ansText) : _carryOf(ansText, res), doubt: doubt });
+                        _keepPrevLine(expr, exprCarry, doubt);
                     }
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
@@ -7379,7 +7443,7 @@
                 var flat = function (t) { return String(t || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, function (c) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c); }).replace(/[^0-9a-ząćęłńóśźżπ]/gi, ''); };
                 if (simp && simp.kind === 'steps' && simp.explain && simp.text && flat(simp.text) !== flat(expr)) {
                     var cmd = 'uprość ' + expr;
-                    _calcCommitValue(cmd, cmd.length, cmd.length);
+                    _calcCommitValue(cmd, cmd.length, cmd.length, { doubt: _doubtNow() });
                     liveEval();
                     return;
                 }
@@ -10598,6 +10662,7 @@
                 localStorage.setItem(STORAGE_KEYS.session, JSON.stringify({
                     expr: calcExpr ? calcExpr.value : '',
                     carry: _carryNow(),
+                    doubt: _doubtNow() ? _doubtNow().why : null,
                     graphCmd: graphCommand ? graphCommand.value : '',
                     tab: STATE.activeTab || 'calculator',
                     notes: document.body.classList.contains('notepad-open'),
@@ -10612,6 +10677,7 @@
             if (typeof ses.expr === 'string' && ses.expr && calcExpr && !calcExpr.value) {
                 calcExpr.value = ses.expr.slice(0, 2000);
                 _calcCarry = _CARRY.load(ses.carry, calcExpr.value);
+                _setDoubt(typeof ses.doubt === 'string' && ses.expr === calcExpr.value ? { why: ses.doubt.slice(0, 200), ok: false, photo: null } : null); // [EN] zdjęcie żyje tylko do zamknięcia aplikacji
                 _calcUndoSync({ reset: true });
                 liveEval();
             }
