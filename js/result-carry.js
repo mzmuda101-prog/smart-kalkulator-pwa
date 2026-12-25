@@ -3,7 +3,6 @@
    [EN] Pełna wartość pod wynikiem, który „=” wpisało do pola (0,1÷3 → w polu 0,033333, pod spodem 0,03333333333333333).
    Zapis (Carry) jest ważny tylko dla dokładnie tego tekstu pola (field), a każda edycja przechodzi przez move() albo place():
    liczba nietknięta → zapis idzie z nią; zmieniona albo doklejona cyfra, inna jednostka → null i liczy się to, co widać.
-   Tą samą drogą (trace) idzie niepewny odczyt ze skanera, czyli znaczek „?” przy wyniku.
    ============================================================ */
 (function () {
     'use strict';
@@ -20,8 +19,8 @@
         return Math.abs(_num(token) - full) <= 0.5 * Math.pow(10, -places) + Math.abs(full) * 1e-14;
     }
     /** @param {string} field @param {number} at @param {number} len */
-    function _standsAlone(field, at, len) { // [EN] obok cyfry na brzegu nie ma cyfry ani przecinka — inaczej to już inna liczba
-        return !(/\d/.test(field.charAt(at)) && /[\d.,]\s*$/.test(field.slice(0, at))) && !(/\d/.test(field.charAt(at + len - 1)) && /^(?:[.,]|\s*\d)/.test(field.slice(at + len)));
+    function _standsAlone(field, at, len) { // [EN] obok nie ma cyfry ani przecinka — inaczej to już inna liczba
+        return !/[\d.,]\s*$/.test(field.slice(0, at)) && !/^(?:[.,]|\s*\d)/.test(field.slice(at + len));
     }
 
     /** Liczba dodatnia bez „e-7”. @param {number} x */
@@ -62,19 +61,15 @@
         return _standsAlone(next, at, c.len) && _sameUnit(c, next.slice(at + c.len))
             ? { field: next, src: c.src, at: at, len: c.len, digits: c.digits, ratio: c.ratio } : null;
     }
-    /** Edycja w jednym miejscu: znaki od from do end zastąpiono nowymi; null, gdy kursor do niej nie pasuje. @param {string} old @param {string} next @param {number} caret */
-    function _diff(old, next, caret) {
-        var end = old.length - (next.length - caret), from = 0, max = Math.min(end, caret);
-        if (end < 0 || old.slice(end) !== next.slice(caret)) return null;
-        while (from < max && old.charAt(from) === next.charAt(from)) from++;
-        return { from: from, end: end };
-    }
     /** Zapis po wpisaniu, wklejeniu albo skasowaniu czegoś w jednym miejscu; caret = kursor po edycji, mówi, które z takich samych cyfr zmieniono.
      *  @param {Carry|null} c @param {string} next @param {number|null} caret @returns {Carry|null} */
     function move(c, next, caret) {
         if (!c || next === c.field) return c;
-        var e = caret == null ? null : _diff(c.field, next, caret);
-        return e && place(c, next, e.from >= c.at + c.len ? c.at : e.end <= c.at ? c.at + next.length - c.field.length : -1);
+        var old = c.field, end = caret == null ? -1 : old.length - (next.length - caret);
+        if (caret == null || end < 0 || old.slice(end) !== next.slice(caret)) return null;
+        var from = 0, max = Math.min(end, caret);
+        while (from < max && old.charAt(from) === next.charAt(from)) from++;
+        return place(c, next, from >= c.at + c.len ? c.at : end <= c.at ? c.at + caret - end : -1);
     }
     /** Zapis po klawiszu z szablonem albo mądrym ⌫ (edit: tekst pola → nowy tekst). To samo działanie na polu z innymi cyframi wyniku
      *  różni się tylko nimi, i to jest miejsce wyniku; gdy choć jednej nie widać w różnicy, wynik został zastąpiony.
@@ -87,38 +82,18 @@
         return b.substr(at, c.len) === other && a.slice(at + c.len) === b.slice(at + c.len) ? place(c, a, at) : null;
     }
 
-    /** @typedef {{ field: string, at: number, len: number, text: string, scan: any }} Doubt
-     *  niepewny odczyt w polu: text — jego znaki, at/len — miejsce, gdzie stoją albo stały (zmienione czekają na powrót), scan — powód ze skanera */
-    /** Czy niepewne znaki stoją w polu nieruszone. @param {Doubt|null} d */
-    function shown(d) { return !!d && d.field.substr(d.at, d.len) === d.text && _standsAlone(d.field, d.at, d.len); }
-    /** Miejsca, w których text stoi w polu osobno. @param {string} field @param {string} text */
-    function _spots(field, text) {
-        var out = [];
-        for (var i = field.indexOf(text); i >= 0; i = field.indexOf(text, i + 1)) if (_standsAlone(field, i, text.length)) out.push(i);
-        return out;
+    /** Działanie w częściach: cała liczba, nazwa, znak. Nawiasów i spacji nie ma, różne zapisy tego samego znaku są jednym. @param {string} text */
+    function _parts(text) {
+        return (text.match(/\d*[.,]?\d+|\p{L}+|[^\s()[\]{}]/gu) || []).map(function (p) {
+            return /\d/.test(p) ? p.replace(',', '.') : /[·⋅∙×]/.test(p) ? '*' : /[−–]/.test(p) ? '-' : /[:÷]/.test(p) ? '/' : p;
+        });
     }
-    /** Niepewny odczyt po dowolnej zmianie pola: edycja obok go przesuwa, edycja w środku zmienia jego miejsce, a znaki wpisane z powrotem oddają.
-     *  @param {Doubt|null} d @param {string} next @param {number|null} caret kursor po edycji @returns {Doubt|null} */
-    function trace(d, next, caret) {
-        if (!d || !next) return null;
-        var old = d.field, grow = next.length - old.length, at = d.at, stop = d.at + d.len;
-        if (next === old) return d;
-        var e = caret == null ? null : _diff(old, next, caret);
-        if (!e) { // [EN] szablon albo podmiana, kursor niczego nie mówi: bierzemy każde miejsce, w którym ta zmiana mogła zajść
-            var most = Math.min(old.length, next.length), head = 0, tail = 0;
-            while (head < most && old.charAt(head) === next.charAt(head)) head++;
-            while (tail < most && old.charAt(old.length - 1 - tail) === next.charAt(next.length - 1 - tail)) tail++;
-            e = { from: Math.min(head, most - tail), end: old.length - Math.min(tail, most - head) };
-        }
-        var edge = d.len < d.text.length ? 1 : 0; // [EN] brakuje znaków: wpisane na brzegu do niego należą
-        if (e.end + edge <= at) { at += grow; stop += grow; }
-        else if (e.from < stop + edge) { at = Math.min(at, e.from); stop = Math.max(stop, e.end) + grow; }
-        if (next.slice(at, stop) !== d.text) {
-            var now = _spots(next, d.text), mine = now[_spots(old, d.text).indexOf(d.at)]; // [EN] z takich samych cyfr ta, która jest tą samą z kolei
-            var inside = now.filter(function (i) { return i >= at && i + d.text.length <= stop; });
-            if (inside.length) { at = inside.indexOf(mine) >= 0 ? mine : inside[0]; stop = at + d.text.length; }
-        }
-        return { field: next, at: at, len: stop - at, text: d.text, scan: d.scan };
+    /** Czy znaki niepewnego odczytu ze skanera nadal stoją w polu w tej samej kolejności (znaczek „?”). Dopiski dookoła i w środku nie szkodzą.
+     *  @param {string} read @param {string} field */
+    function stands(read, field) {
+        var want = _parts(read), at = 0;
+        _parts(field).forEach(function (p) { if (p === want[at]) at++; });
+        return at === want.length;
     }
 
     /** Czy to wynik odjęty od siebie (0,714286 − 0,714286): zostaje, jak widać, bo ma wyjść 0. @param {Carry} c @param {string} field */
@@ -170,7 +145,7 @@
             ? { field: field, src: typeof c.src === 'string' ? c.src : '', at: c.at, len: c.len, digits: c.digits, ratio: q && q[0] } : null;
     }
 
-    var API = { make: make, place: place, move: move, follow: follow, trace: trace, shown: shown, open: open, settle: settle, apply: apply, value: value, load: load };
+    var API = { make: make, place: place, move: move, follow: follow, stands: stands, open: open, settle: settle, apply: apply, value: value, load: load };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_CARRY = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

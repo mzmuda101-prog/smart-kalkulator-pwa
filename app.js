@@ -3784,16 +3784,15 @@
             return _calcDigitRunBounds(next, start + ch.length - 1).len > CALC_MAX_DIGITS ? 'digits' : null;
         }
         // [EN] Zmiana ponad limit (wklejka, klawisz w środku) cofa się w całości — obcięcie końcówki po cichu dawało inną liczbę.
-        var _calcLastFitting = '', _calcLastFitCarry = null, _calcLastFitDoubt = null;
+        var _calcLastFitting = '', _calcLastFitCarry = null;
         function _calcRejectTooLong() {
             var v = calcExpr.value;
-            if (v.length <= CALC_MAX_EXPR_CHARS) { _calcLastFitting = v; _calcLastFitCarry = _carryNow(); _calcLastFitDoubt = _calcDoubt; return; }
+            if (v.length <= CALC_MAX_EXPR_CHARS) { _calcLastFitting = v; _calcLastFitCarry = _carryNow(); return; }
             _calcLimitNotice('chars');
             var back = _calcLastFitting, pos = Math.min(calcExpr.selectionStart == null ? back.length : calcExpr.selectionStart, back.length);
             if (calcExpr.selectionStart >= v.length) pos = back.length;
             calcExpr.value = back;
             _calcCarry = _calcLastFitCarry;
-            _calcDoubt = _calcLastFitDoubt;
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(pos, pos); } catch (e) { /* pole bez zaznaczenia */ } }
             if (_calcUndo.length && _calcUndo[_calcUndo.length - 1].v === back) _calcUndo.pop(); // odrzucona zmiana nie zajmuje kroku ⌘Z
             _calcUndoSync({ replaceTop: true });
@@ -4250,19 +4249,17 @@
         function _placeInlineHint() { _placeHintChips(); _placePrevLine(); }
 
         // ── Niepewny odczyt ze skanera: znaczek „?” przy wyniku ──
-        // [EN] Jedyny stan niepewności: które znaki pola są niepewne (js/result-carry.js, trace). Sam idzie za każdą zmianą pola, a znaczek widać,
-        //      dopóki te znaki stoją nieruszone. opts.doubt podaje tylko ten, kto wstawia nowe działanie albo wynik.
+        // [EN] Jedyny stan niepewności: { read, scan }, czyli odczyt i powód. Znaczek widać, gdy odczyt stoi w polu (MATM0_CARRY.stands), więc edycje
+        //      niczego nie pilnują. opts.doubt podaje tylko ten, kto wstawia nowe działanie albo wynik; Cofnij oddaje odczyt razem z tekstem.
         //      scan = { why, ok, photo } z js/scanner.js — wspólny dla działania i jego wyniku, więc „Jest dobrze” (ok) gasi oba naraz.
         var calcDoubtBtn = document.getElementById('calcDoubt'), calcDoubtSr = document.getElementById('calcDoubtSr'), _calcDoubt = null;
-        function _doubtNow() { return _CARRY.shown(_calcDoubt) && !_calcDoubt.scan.ok && _calcDoubt.field === calcExpr.value ? _calcDoubt : null; }
-        // [EN] d — zapis dla tego tekstu, a powód ze skanera albo zapis działania („=”) czyni niepewnym cały tekst
-        function _doubtFor(d, field) { return !d || !field ? null : d.field === field ? d : { field: field, at: 0, len: field.length, text: field, scan: d.scan || d }; }
+        function _doubtNow() { return _calcDoubt && !_calcDoubt.scan.ok && _CARRY.stands(_calcDoubt.read, calcExpr.value) ? _calcDoubt : null; }
         function _syncDoubt() {
-            _calcDoubt = _CARRY.trace(_calcDoubt, calcExpr.value, null);
+            if (!calcExpr.value) _calcDoubt = null;
             var d = _doubtNow(), say = d ? 'Niepewny odczyt. ' + d.scan.why : '';
             if (calcDoubtBtn.hidden === !!d) calcDoubtBtn.hidden = !d;
             if (calcDoubtSr.textContent !== say) calcDoubtSr.textContent = say;
-            if (_fkPop && _fkPop._doubt && _fkPop._doubt !== d) _fkClosePop(); // [EN] inny tekst w polu to inny zapis
+            if (_fkPop && _fkPop._doubt && (!d || _fkPop._doubt !== calcExpr.value)) _fkClosePop();
         }
         function _openDoubtPop(byKey) {
             var d = _doubtNow();
@@ -4272,7 +4269,7 @@
             pop.className = 'calc-alt-pop calc-doubt-pop';
             pop.setAttribute('role', 'dialog');
             pop.setAttribute('aria-label', 'Niepewny odczyt');
-            pop._doubt = d;
+            pop._doubt = calcExpr.value;
             name.textContent = 'Niepewny odczyt';
             why.textContent = d.scan.why;
             var add = function(label, cls, run) {
@@ -4877,7 +4874,6 @@
             var sel = _calcReadCurSel();
             var now = Date.now();
             _calcCarry = _CARRY.move(_calcCarry, cur, sel.e);
-            _calcDoubt = _CARRY.trace(_calcDoubt, cur, sel.e);
             if (opts && opts.reset) {
                 _calcUndo = [];
                 _calcRedo = [];
@@ -4915,7 +4911,7 @@
             var cur = calcExpr.value;
             var ns = nextStart != null ? nextStart : nextVal.length;
             var ne = nextEnd != null ? nextEnd : ns;
-            var carry = _carryNow(), doubt = _CARRY.trace(_calcDoubt, cur, null);
+            var carry = _carryNow();
             if (nextVal !== cur || (_calcFreshCleared && nextVal !== _calcUndoSnap.v)) {
                 if (!(opts && opts.noUndo)) {
                     var before;
@@ -4923,9 +4919,9 @@
                         before = _calcUndoSnap;
                     } else if (cur === _calcUndoSnap.v) {
                         var cs = _calcReadCurSel();
-                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null, c: carry, d: doubt };
+                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null, c: carry, d: _calcDoubt };
                     } else {
-                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null, c: carry, d: doubt };
+                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null, c: carry, d: _calcDoubt };
                     }
                     if (before.v !== nextVal) {
                         _calcUndoPushSnap(before);
@@ -4937,7 +4933,7 @@
             _calcFreshCleared = false;
             // [EN] Nowy tekst nie ma pełnej wartości, chyba że poda ją „=”, historia albo szablon (carry) lub jest to edycja obok wyniku (edit)
             _calcCarry = opts && opts.edit ? _CARRY.move(carry, nextVal, ne) : (opts && opts.carry) || null;
-            _calcDoubt = opts && opts.doubt !== undefined ? _doubtFor(opts.doubt, nextVal) : _CARRY.trace(doubt, nextVal, ne);
+            if (opts && opts.doubt !== undefined) _calcDoubt = opts.doubt && !opts.doubt.scan ? { read: nextVal, scan: opts.doubt } : opts.doubt; // [EN] sam powód: niepewny jest cały nowy tekst
             _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0, ft: (opts && opts.ftNext) || null, c: _calcCarry, d: _calcDoubt };
             if (!(opts && opts.skipSel) && document.activeElement === calcExpr) {
                 try { calcExpr.setSelectionRange(ns, ne); } catch (e) {}
@@ -7334,7 +7330,7 @@
                 _calcTapText = false; _calcExitPos = -1;
                 var res = _evalCalcField(expr), exprCarry = _carryNow(), doubt = _doubtNow();
                 var putResult = function(text, carry) {
-                    _calcCommitValue(text, text.length, text.length, { carry: carry, doubt: doubt }); // [EN] wynik niepewnego odczytu jest tak samo niepewny
+                    _calcCommitValue(text, text.length, text.length, { carry: carry, doubt: doubt && doubt.scan }); // [EN] wynik niepewnego odczytu jest tak samo niepewny
                     _keepPrevLine(expr, exprCarry, doubt);
                 };
                 if (!expr.trim()) return;
@@ -10662,7 +10658,7 @@
                 localStorage.setItem(STORAGE_KEYS.session, JSON.stringify({
                     expr: calcExpr ? calcExpr.value : '',
                     carry: _carryNow(),
-                    doubt: _doubtNow() ? { why: _calcDoubt.scan.why, at: _calcDoubt.at, text: _calcDoubt.text } : null,
+                    doubt: _calcDoubt && !_calcDoubt.scan.ok ? { read: _calcDoubt.read, why: _calcDoubt.scan.why } : null,
                     graphCmd: graphCommand ? graphCommand.value : '',
                     tab: STATE.activeTab || 'calculator',
                     notes: document.body.classList.contains('notepad-open'),
@@ -10678,7 +10674,7 @@
                 calcExpr.value = ses.expr.slice(0, 2000);
                 _calcCarry = _CARRY.load(ses.carry, calcExpr.value);
                 var sd = ses.doubt;
-                _calcDoubt = sd && typeof sd.why === 'string' && sd.text && typeof sd.text === 'string' ? { field: calcExpr.value, at: +sd.at || 0, len: sd.text.length, text: sd.text, scan: { why: sd.why.slice(0, 200), ok: false, photo: null } } : null; // [EN] zdjęcie żyje tylko do zamknięcia aplikacji
+                _calcDoubt = sd && typeof sd.why === 'string' && typeof sd.read === 'string' ? { read: sd.read, scan: { why: sd.why.slice(0, 200), ok: false, photo: null } } : null; // [EN] zdjęcie żyje tylko do zamknięcia aplikacji
                 _calcUndoSync({ reset: true });
                 liveEval();
             }

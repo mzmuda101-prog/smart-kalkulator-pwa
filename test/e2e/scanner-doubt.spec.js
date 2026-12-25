@@ -155,14 +155,51 @@ test('dopisek przed odczytem, zmiana w środku i powrót, Cofnij i Ponów po dro
   await at(2, '1', '5+125+37', true);
   await at(4, '9', '5+1295+37', false);
   await at(5, '', '5+125+37', true);
+  await at(5, '*2', '5+125*2+37', true); // dopisek w środku nie rusza odczytanych cyfr
+  await at(7, '', '5+125*+37', true);
+  await at(6, '', '5+125+37', true);
   const seen = [];
   const note = async () => seen.push([await field(page).inputValue(), await badge(page).isVisible()]);
   for (let i = 0; i < 6; i++) { await page.keyboard.press('Control+z'); await note(); }
   for (let i = 0; i < 6; i++) { await page.keyboard.press('Control+Shift+z'); await note(); }
   expect(new Set(seen.map(([v]) => v)).size).toBeGreaterThan(3);
-  for (const [v, on] of seen) expect([v, on]).toEqual([v, /(^|[^\d])125\+37$/.test(v)]);
+  for (const [v, on] of seen) expect([v, on]).toEqual([v, /(^|\D)125\D(.*\D)?37$/.test(v)]);
   await page.reload(); // sesja pamięta, które cyfry są niepewne
   await expect(field(page)).toHaveValue('5+125+37');
+  await expect(badge(page)).toBeVisible();
+  await at(4, '', '5+15+37', false);
+  await page.reload(); // zmieniony odczyt też czeka na powrót
+  await expect(field(page)).toHaveValue('5+15+37');
+  await expect(badge(page)).toBeHidden();
+  await at(3, '2', '5+125+37', true);
+});
+
+test('ułamek z Wzorów w środku odczytu i przy ujemnym wyniku zostawia znaczek', async ({ page }) => {
+  await start(page, 390, 844);
+  const { open, key } = WAYS.Wzory;
+  await doubtful(page);
+  await open(page);
+  for (const [first, k, frac, result] of [[[], '5', '125+(37)/(5)', '662/5'], [['12−17', '='], '2', '-(5)/(2)', null]]) {
+    if (first.length) { await doubtful(page, { ...WEAK, expr: first[0] }); await key(page, first[1]); }
+    await key(page, 'ułamek');
+    await key(page, k);
+    await expect(field(page)).toHaveValue(frac);
+    await expect(badge(page), frac).toBeVisible();
+    await key(page, '=');
+    if (result) await expect(field(page)).toHaveValue(result); else await expect(field(page)).not.toHaveValue(frac);
+    await expect(badge(page), frac + ' =').toBeVisible();
+  }
+});
+
+test('po AC ten sam tekst wpisany od nowa jest bez znaczka, a Cofnij do odczytu go oddaje', async ({ page }) => {
+  await start(page, 390, 844);
+  await doubtful(page);
+  await press(page, 'AC');
+  for (const k of ['1', '2', '5', '+', '3', '7']) await press(page, k);
+  await expect(field(page)).toHaveValue('125+37');
+  await expect(badge(page)).toBeHidden();
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Control+z');
+  await expect(field(page)).toHaveValue('125+37');
   await expect(badge(page)).toBeVisible();
 });
 

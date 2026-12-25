@@ -140,8 +140,6 @@ for (const [e, ans, ratio, want, exact] of [['ans×3', 0.333333333333333, '1÷3'
 // Każdy klawisz z szablonem i ⌫, z każdym zaznaczeniem: wynik jest tam, gdzie trafiły jego cyfry, a zastąpiony znika. Wzorzec: to samo z wynikiem o cyfrach, których nie ma nigdzie indziej.
 const FK = require('../js/formula-keys.js'), FT = require('../js/formula-tree.js');
 const keys = [...Object.values(FK.PAGES).flat().flatMap((k) => [k, ...(k.alts || [])]).filter((k) => k && (k.tpl || k.smart || k.ins)), { label: '√□', tpl: '√(□)' }, { label: 'log₂', tpl: 'log_2(□)' }, { label: '1/□', tpl: '1/(□)' }, { label: '□/□', smart: 'frac' }, { label: '^', smart: 'pow' }, { label: '2', ins: '2' }, { label: '3', ins: '3' }, { label: '(□)', tpl: '(□)' }, { label: '÷', ins: '÷' }];
-/** Niepewny odczyt w polu (trace/shown), idzie za tą samą edycją co wynik. */
-const doubt = (field, at, text) => ({ field, at, len: text.length, text, scan: {} });
 let tried = 0, stayed = 0;
 for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'], ['√(', ')'], ['(2)/(', ')'], ['', '^(2)']]) {
   for (const [token, unique] of [['2', '9'], ['0,033333', '0,099999']]) {
@@ -156,9 +154,6 @@ for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'],
       const alone = at >= 0 && !/[\d.,]\s*$/.test(m.slice(0, at)) && !/^(?:[.,]|\s*\d)/.test(m.slice(at + unique.length));
       assert.strictEqual(got ? got.at : -1, alone ? at : -1, `${field} [${s0},${e0}] ${name} → ${a}`);
       tried++; if (got) stayed++;
-      const d = C.trace(doubt(field, pre.length, token), a, null); // stoi: znaczek jest, na tych samych cyfrach; nie stoi: najwyżej te same cyfry wpisane od nowa
-      if (alone) assert.ok(C.shown(d) && (a.split(token).length > 2 || d.at === at), `znaczek ${field} [${s0},${e0}] ${name} → ${a}`);
-      else assert.ok(!C.shown(d) || a.includes(token), `znaczek ${field} [${s0},${e0}] ${name} → ${a}`);
     }
     const tree = FT.fromExpr(field);
     if (!tree || FT.toExpr(tree) !== field) continue;
@@ -171,23 +166,63 @@ for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'],
     if (!post) assert.strictEqual(FT.trackPos(tree, FT.insertChar(FT.backspace(st), token.slice(-1)).tree, at0), -1, 'ta sama cyfra wpisana od nowa to już nie wynik');
   }
 }
-// Znaczek: zapis znak po znaku, jak z klawiatury. „|” to kursor, „!” po polu: znaczek ma być zgaszony.
-for (const [at, text, steps] of [
-  [0, '125+37', ['125+375|!', '125+37|', '125+3|!', '125+|!', '125|!', '125+|!', '125+3|!', '125+37|', '125+37+|', '125+37+5|']],
-  [0, '125+37', ['125+38|!', '125+3|!', '125+37|', '1|25+37', '19|25+37!', '1|25+37', '|25+37!', '1|25+37', '9|125+37!', '9+|125+37', '9+(|125+37']],
-  [0, '125+37', ['125+3×|!', '125+3×4|!', '125+3×|!', '125+3|!', '125+37|']],
-  [0, '5', ['5+|', '5+5|', '|+5!', '7|+5!', '|+5!', '5|+5']],
-  [0, '(2+3)', ['(2+3)5|', '(2+3)|', '(2+4|)!', '(2+3|)']],
-  [0, '162', ['162|', '(162)/(|□)', '(162)/(5|)', '16|/5!']],
+assert.ok(tried > 5000 && stayed > 1000, tried + ' ' + stayed);
+
+// ── Znaczek „?”: znaki niepewnego odczytu nadal stoją w polu w tej samej kolejności ──
+for (const [read, on, off] of [
+  ['125+37', ['125+37', '125+(37)/(5)', '125*2+37', '(125+37)/5', '125+37+5', '5+125+37', '−125+37', '√(125+37)', '(125+37)^(2)', '125 + 37', '125,+37', 'lim x→0 125+37', 'd^2/dx^2 125+37'], ['125+375', '125-37', '5125+37', '125+38', '125+3', '1925+37', '37+125', '125,5+37', '']],
+  ['162', ['162+5', '162×2', '(162)/(□)', '162 zł'], ['1625', '1162', '16', '167']],
+  ['7?2', ['7?2', '7?2+1'], ['7*2', '7+2', '72']],
+  ['12+12+12', ['12+12+(12)/(5)', '12+(12)^(2)+12'], ['12+12', '12+1212']],
+  ['-5', ['-(5)/(2)', '−5×2', '-5'], ['5', '-52']],
+  ['1/3+1/7', ['(1)/(3)+(1)/(7)', '1÷3+1:7', '((1)/(3)+(1)/(7))²'], ['1/3−1/7', '1/3+1/17']],
+  ['17 911,03', ['17 911.03+2', '(17 911,03)/(2)'], ['17 911,035', '17 912,03']],
+  ['2·x−sin(x)', ['2*x-sin(x)', '2×x−3sin(x)'], ['2·xy−sin(x)', '2·x−cos(x)']],
+  [',5', ['.5', ',5+1'], ['5', ',55']],
 ]) {
-  let d = doubt(text, at, text);
-  for (const st of steps) {
-    const off = st.endsWith('!'), v = off ? st.slice(0, -1) : st, caret = v.indexOf('|'), next = v.replace('|', '');
-    d = C.trace(d, next, caret);
-    assert.strictEqual(C.shown(d), !off, text + ' → ' + st);
+  for (const f of on) assert.ok(C.stands(read, f), `${read} → ${f}: znaczek ma być`);
+  for (const f of off) assert.ok(!C.stands(read, f), `${read} → ${f}: znaczka ma nie być`);
+}
+/** Ta sama reguła napisana drugi raz inaczej: czytnik znak po znaku i najdłuższy wspólny podciąg. */
+const SAME = { '·': '*', '×': '*', '⋅': '*', '−': '-', '–': '-', ':': '/', '÷': '/' };
+function pieces(s) {
+  const out = [], dig = (c) => c >= '0' && c <= '9', sep = (c) => c === ',' || c === '.', let_ = (c) => !!c && c.toLowerCase() !== c.toUpperCase();
+  for (let i = 0; i < s.length;) {
+    if (dig(s[i]) || (sep(s[i]) && dig(s[i + 1]))) {
+      let t = '';
+      while (dig(s[i])) t += s[i++];
+      if (sep(s[i]) && dig(s[i + 1])) { t += '.'; i++; while (dig(s[i])) t += s[i++]; }
+      out.push(t);
+    } else if (let_(s[i])) { let t = ''; while (let_(s[i])) t += s[i++]; out.push(t); }
+    else { if (!' ()[]'.includes(s[i])) out.push(SAME[s[i]] || s[i]); i++; }
+  }
+  return out;
+}
+function rule(read, field) {
+  const a = pieces(read), b = pieces(field), t = a.map(() => b.map(() => 0));
+  a.forEach((x, i) => b.forEach((y, j) => { t[i][j] = x === y ? 1 + (i && j ? t[i - 1][j - 1] : 0) : Math.max(i ? t[i - 1][j] : 0, j ? t[i][j - 1] : 0); }));
+  return !a.length || (b.length > 0 && t[a.length - 1][b.length - 1] === a.length);
+}
+const pick = (l) => l[rnd(l.length)];
+const seen = [0, 0];
+for (const read of ['125+37', '162', '-5', '12+12+12', '7?2', '1/3+1/7', '(1)/(3)+(1)/(7)', '17 911,03', '2·x−sin(x)', '8 cm', '√(50)']) for (let run = 0; run < 250; run++) {
+  let v = read;
+  for (let i = 0; i < 12; i++) {
+    const s0 = rnd(v.length + 1), e0 = rnd(3) ? s0 : Math.min(v.length, s0 + 1 + rnd(3)), how = rnd(4);
+    v = how === 0 ? FK.smartBackspace(v, s0, e0).value : how === 1 ? FK.insertTemplate(v, s0, e0, pick(keys)).value : how === 2 && rnd(2) ? read : v.slice(0, s0) + pick([...'0123757+−-*×·/÷:,.() x²%', ' + ', '12', 'sin(', '*2']) + v.slice(e0);
+    const want = rule(read, v);
+    assert.strictEqual(C.stands(read, v), want, `${read} → ${v}`);
+    seen[+want]++;
   }
 }
-assert.strictEqual(C.trace(doubt('5+5', 2, '5'), '(5+5)/(□)', 7).at, 3, 'z dwóch takich samych cyfr niepewna zostaje ta druga');
-assert.strictEqual(C.trace(doubt('162', 0, '162'), '', 0), null, 'puste pole kończy niepewność');
-assert.ok(tried > 5000 && stayed > 1000, tried + ' ' + stayed);
+assert.ok(Math.min(...seen) > 5000, seen.join(' '));
+// Klawisz wstawiony między znaki (nie w liczbę ani nazwę) bez zaznaczenia nie gubi ostrzeżenia, chyba że jego znak skleja się z liczbą albo nazwą obok.
+for (const read of ['125+37', '12+12+12', '-5', '(1)/(3)+(1)/(7)', '1/3+1/7', '2·x−sin(x)']) for (let p = 0; p <= read.length; p++) {
+  const same = (c, d) => !!c && !!d && (/[\d,.]/.test(c) ? /[\d,.]/ : /\p{L}/u.test(c) ? /\p{L}/u : /^$/).test(d), before = read.slice(0, p), after = read.slice(p);
+  if (same(before.slice(-1), after[0])) continue;
+  for (const k of keys) {
+    const a = FK.insertTemplate(read, p, p, k).value, glued = (a.endsWith(after) && same(a[a.length - after.length - 1], after[0])) || (a.startsWith(before) && same(before.slice(-1), a[p]));
+    assert.ok(glued || C.stands(read, a), `${read} [${p}] ${k.label} → ${a}`);
+  }
+}
 console.log('✅ result-carry: zapis pełnej wartości OK');
