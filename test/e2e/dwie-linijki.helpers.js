@@ -487,6 +487,22 @@ function defineTwoLineTests(test) {
     expect((await linie()).sel).toBe(po.sel);
   });
 
+  test('to samo działanie wpisane w różnym tempie stawia wynik w tym samym miejscu', async ({ page }) => {
+    await open(page);
+    await page.locator('#calcExpr').focus();
+    for (const q of ['2/3+1', '12·', '+++3']) {
+      const miejsca = [];
+      for (let i = 0; i < 18; i++) {
+        await page.evaluate(() => { const f = document.getElementById('calcExpr'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); });
+        await page.waitForTimeout(120 + i * 7); // pauza celowa: błąd zależał od chwili, w której przychodzi klawisz
+        await page.keyboard.type(q, { delay: [0, 20, 60, 120][i % 4] });
+        await settle(page);
+        miejsca.push(await page.evaluate(() => [document.getElementById('calcResult').getBoundingClientRect().top, document.getElementById('calcFormula').clientHeight].map(Math.round).join('/')));
+      }
+      expect([...new Set(miejsca)], q).toHaveLength(1);
+    }
+  });
+
   test('historia, „=” i Cofnij oddają średnią w całości', async ({ page }) => {
     await open(page);
     for (const nazwa of ['dziel', 'ulamek']) {

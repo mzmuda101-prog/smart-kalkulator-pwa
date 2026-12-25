@@ -5559,6 +5559,12 @@
                 gap: var(--calc-display-gap, 6px);
                 grid-template-rows: auto minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
             }
+            /* [EN] przy rysunku ten sam podział co „auto auto” (wolne miejsce po połowie), ale policzony wprost: „auto” zależy od treści, a Safari brał
+               wiersz zapisu raz od 44 px, raz od poprzedniej wysokości, więc to samo działanie wpisane w innym tempie stawiało wynik 8 px niżej */
+            #panel-calculator .calc-display.is-drawn {
+                --row-min: var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1));
+                grid-template-rows: calc((100% - var(--calc-display-gap, 6px) + var(--calc-expr-min, 44px) - var(--row-min)) / 2) minmax(var(--row-min), 1fr);
+            }
             #panel-calculator .calc-display.calc-result-wrap,
             #panel-calculator .calc-display.has-draw,
             #panel-calculator .calc-display.fx-rows { /* [EN] klamra: wolne miejsce bierze wzór, nie pas wokół wyniku */
