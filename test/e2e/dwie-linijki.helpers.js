@@ -375,5 +375,165 @@ function defineTwoLineTests(test) {
     }, osiem);
     expect(ruch).toEqual({ max: 0, lines: 2 });
   });
+
+  // ── Długa część w nawiasie, liczniku albo mianowniku (v1.09.86) ──
+  test('średnia z dziesięciu pomiarów widać w całości: ÷, ułamek, mianownik, potęga, niedomknięty nawias', async ({ page }) => {
+    for (const [ekran, [w, h]] of Object.entries(EKRANY)) {
+      await open(page, w, h);
+      for (const [nazwa, q] of Object.entries(WEWNATRZ)) {
+        await put(page, q);
+        const r = await inside(page), gdzie = `${ekran}, ${nazwa}: ${JSON.stringify(r)}`;
+        expect(r.px, gdzie).toBeGreaterThanOrEqual(16);
+        expect(r.zle, 'złamanie tylko przed znakiem działania, nigdy przed minusem liczby — ' + gdzie).toEqual([]);
+        expect(r.pietra, 'licznik nad kreską, mianownik pod — ' + gdzie).toBe(true);
+        if (w < 390 || (ekran === 'iPad poziomo' && nazwa === 'zagniezdzony')) continue; // za mało miejsca: 320 px szerokości, pole 38 px wysokości
+        expect(r.over, 'widać całość — ' + gdzie).toBeLessThanOrEqual(0);
+        expect(r.poza, 'znaki poza polem — ' + gdzie).toEqual([]);
+        expect(r.naWyniku, 'znaki na wyniku — ' + gdzie).toEqual([]);
+        if (w < 500) expect(r.br, gdzie).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  for (const nazwa of ['dziel', 'ulamek']) test(`pisanie i kasowanie znak po znaku (${nazwa}): całość zawsze widoczna, układ zależy tylko od zapisu`, async ({ page }) => {
+    await open(page);
+    await page.locator('#calcExpr').focus();
+    const q = WEWNATRZ[nazwa], tam = [], uklad = (r) => [r.br, r.px, r.top].join('/');
+    const val = () => page.locator('#calcExpr').inputValue();
+    for (const ch of q) {
+      await page.keyboard.type(ch); await settle(page, { frames: 3 });
+      const r = await inside(page);
+      expect(r.over, (await val()) + ' ' + JSON.stringify(r)).toBeLessThanOrEqual(0);
+      expect(r.poza, await val()).toEqual([]);
+      tam.push([await val(), uklad(r)]);
+    }
+    const linie = tam.map((t) => +t[1].split('/')[0]);
+    if (nazwa === 'dziel') expect(linie, 'przy pisaniu linijek nie ubywa').toEqual([...linie].sort());
+    for (let i = q.length - 1; i > 0; i--) {
+      await page.keyboard.press('Backspace'); await settle(page, { frames: 3 });
+      const z = await val(), wczesniej = tam.find((t) => t[0] === z);
+      if (wczesniej) expect(uklad(await inside(page)), 'kasowanie do ' + z).toBe(wczesniej[1]);
+    }
+  });
+
+  test('kursor i stuknięcie w nawiasie i ułamku: każda pozycja w swojej linijce, stuknięcie w kreskę wraca w to samo miejsce', async ({ page }) => {
+    await open(page);
+    for (const nazwa of ['dziel', 'ulamek', 'mianownik', 'potega']) for (const jak of ['wklejone', 'pisane']) {
+      const q = WEWNATRZ[nazwa];
+      if (jak === 'wklejone') await put(page, q); else { await put(page, ''); await page.locator('#calcExpr').focus(); await page.keyboard.type(q); await settle(page); }
+      const n = await page.evaluate(() => document.getElementById('calcExpr').value.length);
+      const wynik = await page.evaluate(async (n) => {
+        const e = document.getElementById('calcExpr'), wrap = e.parentElement, zle = []; let sprawdzone = 0;
+        const klatka = () => new Promise((r) => requestAnimationFrame(r));
+        const caret = () => { const c = document.querySelector('.calc-caret'); if (!c || c.hidden) return null; const r = c.getBoundingClientRect(); return { x: r.left + 1, y: (r.top + r.bottom) / 2, h: r.height }; };
+        for (let p = 1; p < n; p++) {
+          if (!/[0-9]/.test(e.value[p - 1]) || !/[0-9.,+]/.test(e.value[p] || '')) continue; // pozycje w liczbach i przed plusem
+          e.focus(); e.setSelectionRange(p, p); document.dispatchEvent(new Event('selectionchange')); await klatka(); await klatka();
+          const c = caret();
+          if (!c) { zle.push([p, 'brak kreski']); continue; }
+          if (c.h > 40) zle.push([p, 'kreska przez kilka linijek', c.h]);
+          e.setSelectionRange(0, 0);
+          wrap.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: c.x, clientY: c.y, detail: 1 })); await klatka();
+          if (e.selectionStart !== p) zle.push([p, 'stuknięcie daje', e.selectionStart]);
+          const d = caret();
+          if (!d || Math.abs(d.x - c.x) > 5 || Math.abs(d.y - c.y) > 5) zle.push([p, 'kreska gdzie indziej', c, d]);
+          sprawdzone++;
+        }
+        return { zle, sprawdzone };
+      }, n);
+      expect(wynik.zle, `${nazwa} ${jak}`).toEqual([]);
+      expect(wynik.sprawdzone, `${nazwa} ${jak}`).toBeGreaterThan(20);
+    }
+  });
+
+  test('strzałki i lupa w złamanym liczniku: ← → po kolei, ↓ przez obie linijki do mianownika', async ({ page }) => {
+    await open(page);
+    await page.locator('#calcExpr').focus();
+    await page.keyboard.type(WEWNATRZ.ulamek); await settle(page);
+    const linie = () => page.evaluate(() => { const c = document.querySelector('.calc-caret').getBoundingClientRect(), k = document.querySelector('#calcFormula .ML__frac-line').getBoundingClientRect(); return { x: c.left, y: (c.top + c.bottom) / 2, kreska: k.top, br: [...document.querySelectorAll('#calcFormula .fx-br')].map((b) => b.getBoundingClientRect().top), sel: document.getElementById('calcExpr').selectionStart }; });
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowLeft'); }
+    await settle(page);
+    let r = await linie();
+    expect(r.y, 'z mianownika wstecz = koniec licznika').toBeLessThan(r.kreska);
+    expect(r.y).toBeGreaterThan(r.br[r.br.length - 1]);
+    let x = r.x, poprz = r.sel;
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('ArrowLeft'); await settle(page, { frames: 1 }); const n = await linie();
+      expect(n.sel, 'co jeden znak').toBe(poprz - 1);
+      poprz = n.sel;
+    }
+    r = await linie();
+    expect(r.y, 'po cofnięciu przez złamanie: pierwsza linijka').toBeLessThan(r.br[0]);
+    x = r.x;
+    for (let i = 0; i < r.br.length; i++) {
+      await page.keyboard.press('ArrowDown'); await settle(page); const n = await linie();
+      expect(n.y).toBeGreaterThan(r.br[i]); expect(n.y).toBeLessThan(r.kreska);
+      expect(Math.abs(n.x - x)).toBeLessThanOrEqual(12);
+    }
+    await page.keyboard.press('ArrowDown'); await settle(page);
+    expect((await linie()).y, 'z ostatniej linijki licznika do mianownika').toBeGreaterThan(r.kreska);
+    await page.keyboard.press('ArrowUp'); await settle(page);
+    const wrocil = await linie();
+    expect(wrocil.y).toBeLessThan(wrocil.kreska);
+    // lupa: przytrzymanie w pierwszej linijce i przeciągnięcie do drugiej
+    await page.mouse.move(120, r.br[0] - 12); await page.mouse.down(); await waitLoupeOpen(page);
+    expect((await linie()).y).toBeLessThan(r.br[0]);
+    const zgodna = await page.evaluate(() => { const i = document.querySelector('.calc-formula-ink'), k = document.querySelector('.calc-loupe-ink'); return [i.offsetWidth - k.offsetWidth, i.offsetHeight - k.offsetHeight]; });
+    expect(zgodna).toEqual([0, 0]);
+    await page.mouse.move(120, r.br[0] + 12, { steps: 5 }); await settle(page);
+    const po = await linie();
+    expect(po.y).toBeGreaterThan(r.br[0]); expect(po.y).toBeLessThan(r.kreska);
+    await page.mouse.up(); await settle(page);
+    expect((await linie()).sel).toBe(po.sel);
+  });
+
+  test('historia, „=” i Cofnij oddają średnią w całości', async ({ page }) => {
+    await open(page);
+    for (const nazwa of ['dziel', 'ulamek']) {
+      await page.locator('#calcExpr').focus();
+      await put(page, ''); await page.keyboard.type(WEWNATRZ[nazwa]); await settle(page);
+      const przed = await inside(page), q = await page.locator('#calcExpr').inputValue();
+      await page.keyboard.press('Enter'); await settle(page);
+      const prev = page.locator('#calcPrev');
+      await expect(prev).toBeVisible();
+      const p = await prev.boundingBox(), poRowna = await inside(page);
+      expect(p.y, 'szara linijka pod zapisem').toBeGreaterThanOrEqual(poRowna.dol - 1);
+      expect(poRowna.over).toBeLessThanOrEqual(0);
+      await put(page, '');
+      await page.locator('#calcExpr').press('ArrowUp'); await settle(page);
+      await expect(page.locator('#calcExpr')).toHaveValue(q);
+      const po = await inside(page);
+      expect([po.br > 0, po.over <= 0, po.poza]).toEqual([true, true, []]);
+      expect(po.px).toBe(przed.px);
+    }
+  });
 }
+const POMIARY = '4.512+4.498+4.633+4.520+4.693+4.508+4.461+4.511+4.441+4.627';
+const WEWNATRZ = {
+  dziel: `(${POMIARY})÷10`, ulamek: `(${POMIARY})/10`, mianownik: `5/(${POMIARY})`, otwarty: `(${POMIARY}`,
+  zagniezdzony: `2·((${POMIARY})^2+3)`, potega: '(−4.512+4.498−4.633·(−4.520)+4.693+4.508−4.461+4.511)^2',
+  oba: `(${POMIARY})/(${POMIARY})`, obok: `5+(${POMIARY})/10`, funkcja: `sin(${POMIARY})`,
+};
+/** Rysunek ze złamaniem w środku: czy widać całość, gdzie wypadły złamania i czy piętra ułamka się nie mieszają. */
+const inside = (page) => page.evaluate(() => {
+  const f = document.getElementById('calcFormula'), ink = f.firstElementChild, fr = f.getBoundingClientRect(), txt = (e) => e.textContent.replace(/\u200b/g, '').trim();
+  const lisc = [...ink.querySelectorAll('.ML__base *')].filter((e) => !e.firstElementChild && txt(e) && e.getBoundingClientRect().width);
+  const draw = document.getElementById('calcResultDraw'), res = (draw.hidden ? document.getElementById('calcResult') : draw).getBoundingClientRect();
+  const R = (e) => e.getBoundingClientRect(), mid = (r) => (r.top + r.bottom) / 2;
+  const zle = [...ink.querySelectorAll('.fx-br')].filter((b) => {
+    const i = lisc.findIndex((e) => b.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return !/^[+−\-·⋅÷=]$/.test(txt(lisc[i])) || /[(+−\-·⋅÷=]$/.test(txt(lisc[i - 1]));
+  }).length;
+  const pietra = [...ink.querySelectorAll('.ML__mfrac')].every((m) => {
+    const k = R(m.querySelector('.ML__frac-line')).top, [d, , l] = m.querySelector('.ML__vlist').children;
+    const cy = (e) => [...e.querySelectorAll('*')].filter((x) => lisc.includes(x)).map((x) => mid(R(x)));
+    return cy(l).every((y) => y < k - 3) && cy(d).every((y) => y > k + 3);
+  });
+  return {
+    br: ink.querySelectorAll('.fx-br').length, px: +(parseFloat(getComputedStyle(ink).fontSize) * new DOMMatrix(getComputedStyle(ink).transform).a).toFixed(1),
+    over: f._fxOver, top: Math.round(res.top), dol: Math.max(...lisc.map((e) => mid(R(e)))) + 6, zle: Array(zle).fill('zły podział'), pietra,
+    poza: lisc.filter((e) => { const r = R(e); return r.left < fr.left - 1 || r.right > fr.right + 1 || mid(r) - 5 < fr.top || mid(r) + 5 > fr.bottom; }).map(txt),
+    naWyniku: lisc.filter((e) => { const r = R(e); return mid(r) + 5 > res.top && r.right > res.left && mid(r) - 5 < res.bottom; }).map(txt),
+  };
+});
 module.exports = { defineTwoLineTests };
