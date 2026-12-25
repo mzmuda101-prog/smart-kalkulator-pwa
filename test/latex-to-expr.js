@@ -111,7 +111,7 @@ for (const [before, val] of /** @type {[string, number][]} */ ([['10-', 6.5], ['
         ok('wklejenie ' + tex + ' w polu po „' + before + '”', Function('return ' + e)() === val, e);
     }
 }
-// MathML: niewidoczny plus (U+2064) między liczbą a ułamkiem to liczba mieszana, tak samo jak zapis bez znaku; gdzie indziej zwykły plus
+// MathML: niewidoczny plus (U+2064) między liczbą a ułamkiem to liczba mieszana, tak samo jak zapis bez znaku; gdzie indziej cały zapis zostaje jak przed v1.09.82
 const MN = (/** @type {number|string} */ n) => '<mn>' + n + '</mn>', MO = (/** @type {string} */ o) => '<mo>' + o + '</mo>';
 const MF = (/** @type {number|string} */ a, /** @type {number|string} */ b) => '<mfrac>' + MN(a) + MN(b) + '</mfrac>';
 for (const sep of ['', MO('&#x2064;')]) {
@@ -130,7 +130,17 @@ for (const sep of ['', MO('&#x2064;')]) {
 for (const [xml, want] of [
     [MN(2) + MO('&#x2062;') + MF(1, 3), '2*1/3'], [MN(2) + MO('&#x2062;') + MF(1, 3) + MO('+') + MN(1) + MF(1, 2), '2*1/3+(1+1/2)'],
     [MN(2) + MO('&#x2062;') + '<mfrac><mi>x</mi>' + MN(3) + '</mfrac>', '2x/3'],
-    ['<mi>x</mi>' + MO('&#x2064;') + MN(3), 'x+3'], [MN(2) + MO('&#x2064;') + MF(5, 3), '2+5/3'],
+    // recenzja 2 PR 38: nieużyty U+2064 nigdy nie staje się gołym plusem
+    [MN(2) + MO('&#x2062;') + '<mrow>' + MN(3) + MO('&#x2064;') + MF(1, 2) + '</mrow>', '23*1/2'],
+    [MN(3) + MO('&#x2064;') + MF(1, 2) + MO('+') + MN(2) + MO('&#x2062;') + MN(3) + MO('&#x2064;') + MF(1, 4), '3*1/2+23*1/4'],
+    [MN(1) + '<mspace width="1em"/>' + MN(2) + MO('&#x2064;') + MF(1, 3), '12*1/3'], [MN(1) + '<mtext>&nbsp;</mtext>' + MN(2) + MO('&#x2064;') + MF(1, 3), '12*1/3'],
+    [MO('-') + MN(1) + MO('&#x2064;') + MF(3, 2), '-1*3/2'], [MN(5) + MO('-') + MN(1) + MO('&#x2064;') + MF(5, 2), '5-1*5/2'],
+    [MN(5) + MO('-') + MN(1) + MN(2) + MO('&#x2064;') + MF(1, 3), '5-12*1/3'], [MN(2) + MO('×') + MN(1) + MN(2) + MO('&#x2064;') + MF(1, 3), '2*12*1/3'],
+    [MN(2) + MO('&#x2064;') + MF(5, 3), '2*5/3'], [MN('3.5') + MO('&#x2064;') + MF(1, 2), '3.5*1/2'],
+    [MN(1) + MF(1, 2) + MO('+') + MN(2) + MO('&#x2064;') + MF(5, 3), '1*1/2+2*5/3'], ['<mi>x</mi>' + MO('&#x2064;') + '<mi>y</mi>' + MO('+') + MN(1) + MF(1, 2), 'x y+1*1/2'],
+    ['<msqrt>' + MN(6) + MN(6) + MF(1, 8) + '</msqrt>', 'sqrt(66*1/8)'], ['<msqrt>' + MN(2) + MF(1, 4) + '</msqrt>', 'sqrt(2+1/4)'],
+    // 2·5 z niewidocznym znakiem między cyframi skleja się w 25, więc reszta też zostaje jak była
+    [MN(1) + MF(1, 2) + MO('+') + MN(2) + MO('&#x2062;') + MN(5), '1*1/2+25'],
     [MN(3) + '<mspace width="2em"/>' + MF(1, 2), '3*1/2'], [MN(3) + '<mtext>&nbsp;</mtext>' + MF(1, 2), '3*1/2'], [MN(3) + MO('&#x2063;') + MF(1, 2), '3*1/2'],
 ]) {
     const r = clipboardToExpr('<math>' + xml + '</math>');

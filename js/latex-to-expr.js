@@ -650,7 +650,7 @@
     const PASTE_TEX_CMD_RE = /\\(?:[dtc]?frac|sqrt|lim|int|sum|binom|left|right|cdot|times|div|pm|leqslant?|geqslant?|leq?|geq?|neq?|ne\b|approx|to\b|rightarrow|longrightarrow|implies|sin|cos|tan|cot|tg|ctg|arcsin|arccos|arctan|arctg|sinh|cosh|tanh|ln|log|begin|mathrm|mathbf|mathsf|operatorname|pi\b|infty|displaystyle|textstyle)\b/;
 
     function _unescapeXml(s) {
-        const named = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0', minus: '-', times: '×', divide: '÷', middot: '·', plusmn: '±', le: '≤', ge: '≥', ne: '≠', rarr: '→', infin: '∞', pi: 'π' };
+        const named = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ', minus: '-', times: '×', divide: '÷', middot: '·', plusmn: '±', le: '≤', ge: '≥', ne: '≠', rarr: '→', infin: '∞', pi: 'π' };
         return s.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, function (_, e) {
             if (e[0] === '#') {
                 const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
@@ -718,8 +718,9 @@
             (m, n, a, a1, b, b1) => (Number(a || a1) < Number(b || b1) ? n + MIXED_MARK + '{' + n + '} ' : m));
     }
 
-    /** @param {string} xml @param {boolean} [mark] zapis ze znacznikami markMixed zamiast zwykłego */
+    /** @param {string} xml @param {boolean} [mark] zapis ze znacznikami markMixed zamiast zwykłego ('' = wątpliwy) */
     function _mathmlToLatex(xml, mark) {
+        if (mark) xml = xml.replace(/&nbsp;/g, '&#xa0;'); // zwykła spacja nic nie znaczy, a ta to przerwa
         const ann = /<annotation\b[^>]*encoding=["'](?:application\/x-tex|TeX|LaTeX)["'][^>]*>([\s\S]*?)<\/annotation>/i.exec(xml);
         if (ann && ann[1].trim()) { const tex = _unescapeXml(ann[1]).trim(); return mark ? markMixed(tex) : tex; }
         const root = { tag: 'root', attrs: '', children: [] };
@@ -731,7 +732,7 @@
             if (m[4] != null) {
                 const raw = _unescapeXml(m[4]);
                 // przy szukaniu liczb mieszanych odstęp i niewidoczne znaki zostają do końca (U+2063 = przerwa)
-                const txt = mark ? raw.replace(/[\u00a0\u2000-\u200b\u202f\u205f\u2061\u3000]/g, '\u2063') : raw.replace(/[\u2061-\u2063]/g, '');
+                const txt = mark ? raw.replace(/[\u00a0\u2000-\u200b\u202f\u205f\u2061\u3000]/g, '\u2063') : raw.replace(/[\u2061-\u2064]/g, '');
                 if (txt.trim()) top.children.push({ text: txt });
                 continue;
             }
@@ -751,13 +752,13 @@
         function emit(n) {
             if (n.text != null) return mapSym(n.text);
             if (n.tag === 'annotation' || n.tag === 'annotation-xml') return '';
-            const k = n.children.map(emit);
+            const k = n.children.map(emit), glue = mark ? ' ' : ''; // osobne <mn>6</mn><mn>6</mn> nie mogą wyglądać jak 66
             const rawTxt = () => n.children.map(function (c) { return c.text != null ? c.text : emit(c); }).join('').trim();
             switch (n.tag) {
                 case 'mi': case 'mn': case 'mo': case 'mtext': case 'ms': return mapSym(rawTxt());
                 case 'mspace': return mark ? '\u2063' : k.join(' ');
                 case 'mfrac': return k.length >= 2 ? '\\frac{' + k[0] + '}{' + k[1] + '}' : k.join('');
-                case 'msqrt': return '\\sqrt{' + k.join('') + '}';
+                case 'msqrt': return '\\sqrt{' + k.join(glue) + '}';
                 case 'mroot': return k.length >= 2 ? '\\sqrt[' + k[1] + ']{' + k[0] + '}' : '\\sqrt{' + k.join('') + '}';
                 case 'msup': {
                     const b = (k[0] || '').trim(), e = (k[1] || '').trim();
@@ -786,15 +787,19 @@
                 }
                 case 'mtable': return '\\begin{cases}' + k.join(' \\\\ ') + '\\end{cases}';
                 case 'mtr': return k.join(' & ');
-                case 'mtd': return k.join('');
+                case 'mtd': return k.join(glue);
                 default: return k.join(' ');
             }
         }
-        // niewidoczny plus U+2064 w liczbie mieszanej znika (nawias dopisze tłumacz), gdzie indziej to zwykły plus;
-        // niewidoczne mnożenie U+2062 przed ułamkiem z cyfr to na pewno iloczyn, więc nie budzi wątpliwości
-        const tex = emit(root), marked = markMixed(tex);
-        return (mark ? marked.replace(/(\d)\s*\u2062\s*(?=\\frac\{\s*\d+\s*\}\{\s*\d+\s*\})/g, '$1 \\cdot ').replace(/[\u2062\u2063]/g, '')
-            : marked.replace(/\\mixednum\{\d+\}/g, '')).replace(/\u2064/g, '+').replace(/\s+/g, ' ').trim();
+        let tex = emit(root);
+        if (mark) {
+            tex = markMixed(tex);
+            // nieużyty niewidoczny plus albo znak niewidoczny czy przerwa między cyframi (2·3 skleiłoby się w 23): bez liczb mieszanych
+            if (/\u2064|[\d}]\s*[\u2062\u2063][\s\u2062\u2063]*\d/.test(tex)) return '';
+            // niewidoczne mnożenie U+2062 przed ułamkiem z cyfr to na pewno iloczyn, więc nie budzi wątpliwości
+            tex = tex.replace(/(\d)\s*\u2062\s*(?=\\frac\{\s*\d+\s*\}\{\s*\d+\s*\})/g, '$1 \\cdot ').replace(/[\u2062\u2063]/g, '');
+        }
+        return tex.replace(/\s+/g, ' ').trim();
     }
 
     function _unwrapPasteTeX(s) {
@@ -911,9 +916,12 @@
     }
 
     /** Zapis sprzed v1.09.82, chyba że surowy zapis ma jednoznaczne liczby mieszane, a tłumacz nie zgłasza wątpliwości.
+     * Nowy odczyt może się różnić od dawnego tylko liczbą mieszaną w nawiasie: (3+1/2) zamiast 3*1/2.
      * @param {string} tex @param {string} marked ten sam zapis po markMixed */
     function _pasteTex(tex, marked) {
-        return (marked.includes(MIXED_MARK) && _pasteTexToExpr(marked, 'marked')) || _pasteTexToExpr(tex, 'none');
+        const old = _pasteTexToExpr(tex, 'none'), r = old && marked.includes(MIXED_MARK) && _pasteTexToExpr(marked, 'marked');
+        const same = (/** @type {string} */ s) => s.replace(/\((\d+)\+(\d+\/\d+)\)/g, '$1*$2').replace(/[()]/g, '');
+        return r && same(r) === same(old) ? r : old;
     }
 
     /** Konwertuje wklejony ze schowka LaTeX, MathML, zapis ChatGPT ($…$) lub Pythona (x**2) na zapis kalkulatora.
