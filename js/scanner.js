@@ -13,7 +13,7 @@
     const DEBUG = new URLSearchParams(location.search).get('debug') === '1'; // diagnostyka odczytu tylko z ?debug=1
     const CORNER_PL = { nw: 'lewy górny', ne: 'prawy górny', sw: 'lewy dolny', se: 'prawy dolny' };
 
-    /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
+    /** @typedef {{ data: Uint8ClampedArray, width: number, height: number, edge?: { y: number, h: number } }} Img edge: przy wzorze biegnie krawędź karty (odczyt do sprawdzenia); y, h = która część wysokości ramki została */
 
     /** Przycina canvas do prostokąta w pikselach źródła (RGBA). Dłuższy bok > 2000 px zmniejsza.
      * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {number} [scale] @returns {Img} */
@@ -32,9 +32,28 @@
         return { data: d.data, width: tw, height: th };
     }
 
-    /** Wycinek `crop` ramki `r` gotowy do odczytu: jasny napis na ciemnym ekranie odwraca (w miejscu) na ciemny na jasnym.
+    /** Część `p` (ułamki) wycinka przy krawędzi karty. @param {Img} img @param {{x:number,y:number,w:number,h:number}} p @returns {Img} */
+    function cutPart(img, p) {
+        const x = Math.round(p.x * img.width), y = Math.round(p.y * img.height), w = Math.min(img.width - x, Math.round(p.w * img.width)), h = Math.min(img.height - y, Math.round(p.h * img.height));
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let k = 0; k < h; k++) data.set(img.data.subarray(((y + k) * img.width + x) * 4, ((y + k) * img.width + x + w) * 4), k * w * 4);
+        return { data, width: w, height: h, edge: { y: p.y, h: p.h } };
+    }
+
+    /** Wycinek `crop` ramki `r` gotowy do odczytu: jasny napis na ciemnym ekranie odwraca (w miejscu) na ciemny na jasnym,
+     * a gdy przy wzorze biegnie krawędź karty, oznacza go `edge` i zostawia samą część ramki bez krawędzi.
      * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {Img} [crop] @returns {Img} */
     function readCrop(src, r, crop = cropToImage(src, r)) {
+        const sw = 'videoWidth' in src ? src.videoWidth : src.width, sh = 'videoHeight' in src ? src.videoHeight : src.height;
+        const ex = Math.max(0, r.x - 3 * r.h), ey = Math.max(0, r.y - 0.3 * r.h), ew = Math.min(sw, r.x + r.w + 3 * r.h) - ex, eh = Math.min(sh, r.y + 1.3 * r.h) - ey;
+        const ek = Math.min(1, Math.sqrt(4e5 / (ew * eh)));
+        const inPass = { x: Math.round((r.x - ex) * ek), y: Math.round((r.y - ey) * ek), w: Math.round(r.w * ek), h: Math.round(r.h * ek) };
+        const part = win.MATM0_FIMG.edgeNear(cropToImage(src, { x: ex, y: ey, w: ew, h: eh }, ek), inPass);
+        if (part) {
+            const p = { x: (part.x - inPass.x) / inPass.w, y: (part.y - inPass.y) / inPass.h, w: part.w / inPass.w, h: part.h / inPass.h };
+            crop = cutPart(crop, p);
+            r = { x: r.x + p.x * r.w, y: r.y + p.y * r.h, w: p.w * r.w, h: p.h * r.h };
+        }
         const x = Math.max(0, r.x - 1.1 * r.h), y = Math.max(0, r.y - 1.1 * r.h), w = r.x + r.w + 1.1 * r.h - x, h = r.y + 2.1 * r.h - y;
         const k = Math.min(1, Math.sqrt(1e6 / (w * h)));
         const box = { x: Math.round((r.x - x) * k), y: Math.round((r.y - y) * k), w: Math.round(r.w * k), h: Math.round(r.h * k) };
@@ -1521,7 +1540,7 @@
     /** Jedno miejsce na ostrzeżenia o niepewnym odczycie (okno odczytu i karta złapanego wzoru). */
     function unsureText(/** @type {boolean} */ cut, /** @type {boolean} */ other, /** @type {string} */ check) {
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
-        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'retry' ? 'Odczytałem dopiero za drugim podejściem — sprawdź:' :check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
+        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'edge' ? 'Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'retry' ? 'Odczytałem dopiero za drugim podejściem — sprawdź:' :check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
     }
     const unsureLabel = (/** @type {boolean} */ checking) => checking ? 'Wstaw i sprawdź' : 'Wstaw i popraw';
 

@@ -690,5 +690,33 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('lightOnDark: cyfry na jasnych kafelkach', !F.lightOnDark(tiles, { x: 110, y: 95, w: 262, h: 60 }));
 }
 
+// Krawędź karty przy wzorze: długa linia wyższa niż wzór = „sprawdź”; znaki, nawias, |x|, kratka i dalekie linie = bez zmian
+{
+    const box = { x: 194, y: 110, w: 132, h: 50 };
+    /** Kartka ze słowem z pięciu liter 28 px w ramce `box`. */
+    const page = (/** @type {number} */ bg, /** @type {(im: any) => void} */ under = () => {}) => {
+        const im = blank(520, 270, bg); under(im);
+        for (let i = 0; i < 4; i++) { rect(im, 212 + i * 26, 120, 4, 28, 25); for (const dy of [0, 12, 24]) rect(im, 212 + i * 26, 120 + dy, 16, 4, 25); }
+        return im;
+    };
+    const edge = (/** @type {any} */ im, b = box) => F.edgeNear(im, b);
+    ok('edgeNear: zwykła kartka', !edge(page(235)));
+    const left = edge(page(235, (im) => rect(im, 0, 0, 201, 270, 60)));
+    ok('edgeNear: brzeg panelu z lewej w ramce, wycinek zaczyna się między nim a pismem', left && left.x > 202 && left.x < 212 && left.x + left.w === box.x + box.w, left);
+    ok('edgeNear: brzeg panelu z prawej w ramce', edge(page(235, (im) => rect(im, 320, 0, 200, 270, 190))));
+    ok('edgeNear: ciemna linia na całą wysokość', edge(page(235, (im) => rect(im, 200, 0, 3, 270, 30))));
+    ok('edgeNear: jasna karta na ciemnym tle, przechylona', edge(page(30, (im) => { for (let y = 0; y < 270; y++) rect(im, Math.round(196 + y * 0.04), y, 260, 1, 235); })));
+    ok('edgeNear: brzeg panelu poza ramką', !edge(page(235, (im) => rect(im, 0, 0, 170, 270, 60))));
+    ok('edgeNear: |x| i nawias nie wychodzą poza ramkę', !edge(page(235, (im) => { rect(im, 201, 113, 3, 44, 25); rect(im, 318, 113, 3, 44, 25); })));
+    ok('edgeNear: kratka zeszytu', !edge(page(235, (im) => { for (let x = 14; x < 520; x += 31) rect(im, x, 0, 2, 270, 120); for (let y = 10; y < 270; y += 31) rect(im, 0, y, 520, 2, 120); })));
+    ok('edgeNear: tabela wokół wzoru', edge(page(235, (im) => { for (const x of [60, 200, 322, 462]) rect(im, x, 90, 2, 90, 60); rect(im, 60, 90, 404, 2, 60); rect(im, 60, 180, 404, 2, 60); })));
+    ok('edgeNear: ramka zgubiła pierwszą literę przy brzegu karty', edge(page(30, (im) => rect(im, 196, 0, 250, 270, 235)), { x: 236, y: 110, w: 90, h: 50 }));
+    const card = edge(page(30, (im) => rect(im, 190, 80, 150, 110, 235)), { x: 184, y: 74, w: 162, h: 122 });
+    ok('edgeNear: cała karta w ramce, wycinek to samo pismo na karcie', card && card.x > 190 && card.x + card.w < 340 && card.y > 80 && card.y < 120 && card.y + card.h > 148 && card.y + card.h < 190, card);
+    ok('edgeNear: pusty albo znikomy wycinek nie wywraca odczytu', !edge(blank(20, 5, 255), { x: 2, y: 1, w: 10, h: 3 }) && !edge(blank(60, 40, 255), { x: 10, y: 10, w: 40, h: 20 }));
+    const im = page(235, (q) => rect(q, 0, 0, 201, 270, 60)), snap = im.data.slice(); edge(im);
+    ok('edgeNear nie zmienia obrazu', im.data.every((/** @type {number} */ v, /** @type {number} */ i) => v === snap[i]));
+}
+
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
 process.exit(fail ? 1 : 0);
