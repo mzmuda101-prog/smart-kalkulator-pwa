@@ -178,15 +178,16 @@
      * @returns {Rect|null} null = nie ma krawędzi; inaczej część ramki bez krawędzi (cała ramka, gdy nie ma czego odciąć)
      */
     function edgeNear(img, box) {
-        const { data: p, width: w, height: h } = img, H = box.h, bx0 = Math.max(2, box.x), bx1 = Math.min(w - 2, box.x + box.w), by1 = Math.min(h, box.y + H);
-        if (H < 8 || bx1 - bx0 < 8) return null;
+        const { data: p, width: w, height: h } = img, H = box.h, bx0 = Math.max(2, box.x), bx1 = Math.min(w - 2, box.x + box.w), by1 = box.y + H, ext = Math.max(4, Math.round(0.15 * H));
+        // bez zapasu obrazu nad i pod ramką |, [ i 1 z ciasnego zrzutu wyglądają jak linia wyższa niż wzór
+        if (!(H >= 8 && bx1 - bx0 >= 8 && box.y >= ext && by1 + ext < h)) return null;
         const g = new Float32Array(w * h);
         for (let i = 0; i < g.length; i++) g[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2];
         const seen = new Float32Array(Math.ceil((by1 - box.y) / 2) * Math.ceil((bx1 - bx0) / 2));
         let k = 0;
         for (let y = box.y; y < by1; y += 2) for (let x = bx0; x < bx1; x += 2) seen[k++] = g[y * w + x];
         seen.sort();
-        const span = seen[Math.floor(k * 0.98)] - seen[Math.floor(k * 0.02)], T = Math.max(10, 0.15 * span), wide = Math.max(6, 0.06 * H);
+        const span = seen[Math.floor(k * 0.98)] - seen[Math.floor(k * 0.02)], T = Math.max(10, 0.15 * span), wide = Math.max(6, Math.round(0.06 * H));
         const dx = (/** @type {number} */ x, /** @type {number} */ y) => x < 2 || x >= w - 2 ? 0 : g[y * w + x + 2] - g[y * w + x - 2];
         const inked = (/** @type {number} */ x, /** @type {number} */ ya, /** @type {number} */ yb, t = T) => {
             let n = 0;
@@ -213,10 +214,13 @@
                 if (Math.abs(a) > 0.2 || bend > 1.2 + 0.003 * n) continue; // skos do ok. 11° i prosta
                 const at = a * (box.y + H / 2) + c;
                 if (out.some((o) => o.s === s && Math.abs(o.x - at) < 3)) continue;
-                const diff = [];
-                for (let y = ya; y <= yb; y += 2) { const q = Math.round(a * y + c); diff.push(s * (g[y * w + Math.min(w - 1, q + off)] - g[y * w + Math.max(0, q - off)])); }
-                diff.sort((m, o) => m - o);
-                out.push({ x: at, a, s, v: sv / N, step: diff[diff.length >> 1] >= 0.6 * sv / N });
+                const differs = (/** @type {number} */ from, /** @type {number} */ to) => { // w większości wierszy inna jasność po obu stronach
+                    let yes = 0;
+                    for (let y = from; y <= to; y++) { const q = Math.round(a * y + c); if (s * (g[y * w + Math.min(w - 1, q + off)] - g[y * w + Math.max(0, q - off)]) >= 0.6 * Math.max(T, s * dx(q, y))) yes++; }
+                    return 2 * yes > to - from + 1;
+                };
+                const end = Math.round(0.11 * n); // także nad i pod pismem: tam sąsiedni znak nie udaje brzegu karty
+                out.push({ x: at, a, s, v: sv / N, step: differs(ya, yb) && differs(ya, ya + end) && differs(yb - end, yb) });
             }
             out.sort((a, b) => a.x - b.x);
             /** @type {{ x: number, a: number, step: boolean, pale: boolean }[]} */ const res = [];
@@ -249,11 +253,22 @@
             return { x: x0, y: ya, w: x1 - x0, h: yb - ya };
         };
 
-        // 1. linia biegnie przez ramkę ponad wzór i pod niego
-        const ext = Math.max(4, Math.round(0.15 * H)), L = lines(Math.max(0, box.y - ext), Math.min(h - 1, by1 + ext));
+        // 1. linia biegnie przez ramkę ponad wzór i pod niego: brzeg karty odcinamy; cienka kreska może być znakiem (wyznacznik, |x|), więc odcinamy ją tylko, gdy biegnie daleko i sama
+        const L = lines(box.y - ext, by1 + ext);
         if (L.length && isGrid(L, 0)) return null;
         const through = L.filter((l) => !l.pale && inBox(l));
-        if (through.length) return inside(through, box.y, by1);
+        if (through.length) {
+            const far = box.y >= H && by1 + H < h && through.some((l) => !l.step) ? lines(box.y - H, by1 + H) : [];
+            /** Kreska biegnie o wysokość ramki nad i pod wzór i nic jej nie dotyka (znak stojący na linii kratki, sama kratka). */
+            const alone = (/** @type {{ x: number, a: number }} */ l) => {
+                const rows = Array.from({ length: 3 * H }, (_, k) => { const y = box.y - H + k; return y * w + Math.min(w - 1 - wide, Math.max(wide, Math.round(l.x + l.a * (y - box.y - H / 2)))); });
+                const mid = (/** @type {number[]} */ q) => q.sort((m, o) => m - o)[q.length >> 1], bg = mid(rows.flatMap((i) => [g[i - wide], g[i + wide]]));
+                const ink = rows.map((i) => { let n = 0; for (let x = -wide; x <= wide; x++) n += Math.abs(g[i + x] - bg); return n; }), usual = mid(ink);
+                return ink[ink.length - 3] < 1.4 * usual;
+            };
+            const cut = through.filter((l) => l.step || far.some((o) => !o.step && Math.abs(o.x - l.x) < 3) && alone(l));
+            return cut.length ? inside(cut, box.y, by1) : box;
+        }
         // 2. karta kończy się za ramką, a między ramką i jej brzegiem stoi pismo: zgubiony znak
         const lost = (/** @type {number} */ from, /** @type {number} */ to) => {
             const dir = Math.sign(to - from);
