@@ -554,6 +554,28 @@ test.describe('ramka na zdjęciu', () => {
     await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
   });
 
+  test('krawędź karty przy wzorze: odczyt dostaje znacznik edge, a pewny wynik wymaga sprawdzenia', async ({ page }) => {
+    await openScanner(page);
+    await page.evaluate(() => window.loadScanner());
+    const got = await page.evaluate(() => [60, 235].map((side) => {
+      const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+      const x = c.getContext('2d'); x.fillStyle = '#ebebeb'; x.fillRect(0, 0, 900, 500);
+      x.fillStyle = `rgb(${side},${side},${side})`; x.fillRect(0, 0, 262, 500);
+      x.fillStyle = '#191919'; x.font = '60px Arial'; x.fillText('25+37', 300, 270);
+      const r = window.MATM0_SCANNER.readCrop(c, { x: 250, y: 205, w: 230, h: 90 });
+      return [!!r.edge, r.width, r.height];
+    }));
+    expect(got[1]).toEqual([false, 230, 90]); // bez krawędzi wycinek jak dotąd
+    expect(got[0][0]).toBe(true);
+    expect(got[0][1]).toBeGreaterThan(195); // krawędź (12 px od lewej) odcięta, cyfry zostają
+    expect(got[0][1]).toBeLessThan(218);
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '125+37', expr: '125+37', uncertain: true, check: 'edge', ms: 1 }); });
+    await pickFile(page, fixtureBuf('frac'));
+    await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
+    await expect(page.locator('.scanner-error')).toContainText('Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak:');
+    await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
+  });
+
   test('bramka składni: śmieć OCR nie zamyka okna po cichu, a poprawny (nawet nierozwiązywany) wzór wchodzi', async ({ page }) => {
     const { dlg } = await openScanner(page);
     await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });

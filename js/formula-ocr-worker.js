@@ -156,7 +156,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // prostowania lineCandidates skleja nagłówek ze wzorem (zgłoszenie 2026-12-01, ?debug=1).
             const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img));
             const flat = g.MATM0_FIMG.deskew(cleaned);
-            const baseAim = typeof m.aimY === 'number' && Number.isFinite(m.aimY) ? m.aimY : 0.5;
+            const frameAim = typeof m.aimY === 'number' && Number.isFinite(m.aimY) ? m.aimY : 0.5;
+            const baseAim = m.img.edge ? Math.min(1, Math.max(0, (frameAim - m.img.edge.y) / m.img.edge.h)) : frameAim; // wycinek przy krawędzi karty bywa niższy od ramki
             // deskew zmienia wysokość płótna przy obrocie — rzutujemy aimY względem środka na nową wysokość
             const aimY = flat.angle && flat.img.height > 0
                 ? Math.min(1, Math.max(0, 0.5 + (baseAim - 0.5) * (cleaned.height / flat.img.height) * Math.cos(flat.angle * Math.PI / 180)))
@@ -245,6 +246,9 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // Gdy prostowanie poszło przed podziałem linii, mierzymy ostrość przed obrotem (obrót dwuliniowy lekko zmiękcza ostry obraz).
             if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(blur, result.expr))
                 result = { ...result, uncertain: true, check: 'weak' };
+            // krawędź karty tuż przy wzorze (scanner.js readCrop) bywa pewną cyfrą „1”: 25+37 → 125+37 w obu modelach naraz (pomiar 2026-12-25);
+            // wycinek jest już bez niej, ale mogła zabrać znak, więc odczyt zawsze do sprawdzenia
+            if (m.img.edge && !result.error && !result.uncertain) result = { ...result, uncertain: true, check: 'edge' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
             // drugi model (Texo) na tym samym końcowym wycinku — głosowanie, wariant B (decyzja Mateusza 2026-12-12, pomiar B0/B1):
             // zgoda zostawia nasz odczyt, jaki był (nie podnosi „sprawdź” do pewnego); różne zapisy = nasz + „sprawdź”;

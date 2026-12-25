@@ -100,7 +100,7 @@
         return p;
     }
 
-    /** @param {Worker} w @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] */
+    /** @param {Worker} w @param {{data: Uint8ClampedArray, width: number, height: number, edge?: { y: number, h: number }}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] */
     function send(w, img, opt) {
         return new Promise((resolve, reject) => {
             const id = ++seq;
@@ -114,7 +114,7 @@
 
     /** Worker sam wybiela tło i przycina skrawki; debug: wynik niesie też ten obraz (img).
      * Gdy worker padnie w trakcie odczytu (np. ubicie przez iOS), raz uruchamia go od nowa na zachowanej kopii wycinka.
-     * @param {{data: Uint8ClampedArray, width: number, height: number}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
+     * @param {{data: Uint8ClampedArray, width: number, height: number, edge?: { y: number, h: number }}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
     async function read(img, opt) {
         const backup = img && img.data && img.data.byteLength > 0 ? img.data.slice() : null;
         const w = await start();
@@ -129,7 +129,7 @@
             if (!backup || !(err && /** @type {any} */ (err).workerDied)) throw err;
             if (isIos()) await new Promise((r) => setTimeout(r, 150)); // chwila dla WebKit na zwolnienie pamięci po ubitym workerze
             const w2 = await start();
-            return send(w2, { data: backup, width: img.width, height: img.height }, opt);
+            return send(w2, { ...img, data: backup }, opt);
         }
     }
 
