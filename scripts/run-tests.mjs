@@ -91,6 +91,7 @@ const SUITES = [
     'test/result-screen-guard.js', // [EN] stan ekranika: wynik ustawia tylko showCalcScreen, rysuje tylko potok z animacją
     'test/formula-image.js',
     'test/scanner-crop.js', // [EN] wzór bez krawędzi: wycinek dla modelu co do bajtu jak bez szukania krawędzi
+    'test/scanner-rereads.mjs', // [EN] powtórne odczyty wycinka: z dwukropkiem jeden zamiast pięciu
     'test/scanner-view.js',
     'test/scanner-auto.js',
     'test/formula-model-manifest.js',
