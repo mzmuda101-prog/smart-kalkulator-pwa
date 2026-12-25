@@ -9,7 +9,8 @@
         '\\biggl', '\\biggr', '\\Biggl', '\\Biggr', '~', '\\limits', '\\nolimits',
         '\\bf', '\\rm', '\\sf', '\\tt', '\\it', '\\boldmath']);
     // jawny odstęp: między cyframi znaczy, że model widział przerwę (zwykła spacja nic nie znaczy, bo rozdziela każdy znak)
-    const GAP = new Set(['\\,', '\\;', '\\:', '\\ ', '\\quad', '\\qquad', '~']);
+    const RE_GAPS = /(?<!\\)(?:\\[ ,;:]|\\q?quad(?![a-zA-Z])|~)(?:\s|\\[ ,;:]|\\q?quad(?![a-zA-Z])|~)*/g;
+    const RE_STYLE = /\\(?:math|text|display|script|bold|bf|rm|sf|tt|it)[a-z]*|\\!/g;
     const WORD = { '\\infty': '∞', '\\to': '→', '\\rightarrow': '→', '\\longrightarrow': '→', '\\cdot': '*', '\\times': '*', '\\ast': '*',
         '\\div': '/', '\\%': '%', '\\vert': '|',
         '\\pi': 'pi', '\\{': '(', '\\}': ')', '\\lbrace': '(', '\\rbrace': ')', '\\lbrack': '(', '\\rbrack': ')',
@@ -52,6 +53,35 @@
             if (next !== s) return next;
         }
         return s;
+    }
+
+    /** Czy zdjęta etykieta mogła być częścią działania. 2: na pewno do sprawdzenia („3, 5+2” to też 3,5+2, „,5·8” to resztka 2,5·8; „(2x) (x+1)” i „(x) (x+1)” to iloczyny);
+     * 1: do sprawdzenia, chyba że dalej stoi równanie („2. 5x = 3”, „(1) 4+3 = 7” to zwykłe numery zadań); 0: zwykła etykieta („a)”, „(ii)”, „1. x”).
+     * @param {string} label @param {string} rest */
+    function labelDoubt(label, rest) {
+        const core = label.replace(/\\[a-zA-Z]+\*?|\\.|[\s{}~]/g, '');
+        if (/^\d*[.,]$/.test(core)) return !/^\d/.test(bare(rest)) ? 0 : core.endsWith(',') ? 2 : 1;
+        const inside = (/\((\w+)\)\.?$/.exec(core) || ['', ''])[1];
+        return /^\d+$/.test(inside) ? 1 : /^[xyz]$|^(?![ivx]+$)\w{2,}$/.test(inside) ? 2 : 0;
+    }
+
+    /** Sama treść bez klamer, czcionek i spacji; granica dwóch grup „}{” zostaje jako „|”, przerwa jako „_”. @param {string} s */
+    const bare = (s) => s.replace(RE_GAPS, '_').replace(RE_STYLE, '').replace(/\}\s*\{/g, '|').replace(/[\s{}]/g, '').replace(/([.,])_/g, '$1;').replace(/(?<!\d)_/g, '');
+
+    /** Jedna postać przerwy, zanim zajrzy tu którakolwiek reguła: Texo pisze „~”, nasz model „\\ ”. Zostaje tylko tam, gdzie coś znaczy:
+     * po numerze zadania, przed ułamkiem i między cyframi, które nie są poprawnym zapisem tysięcy. @param {string} latex */
+    function oneGap(latex) {
+        return latex.replace(RE_GAPS, (gap, at) => {
+            const l = bare(latex.slice(0, at)), r = bare(latex.slice(at + gap.length));
+            const keep = /\d$/.test(l) && /^\d/.test(r) ? !isThousands(l, r) : (/\d$/.test(l) && /^\\[dt]?frac/.test(r)) || (/[.,)]$/.test(l) && /^(?!\\right|[)\]])./.test(r));
+            return keep ? (gap.includes('quad') ? ' \\quad ' : ' \\ ') : ' ';
+        });
+    }
+
+    /** Przerwa w zapisie tysięcy: po prawej dokładnie 3 cyfry, po lewej 1 do 3, a dokładnie 3, gdy przed nimi też jest przerwa albo przecinek dziesiętny.
+     * W parze (1 000, 2 000) przecinek dzieli liczby. @param {string} l @param {string} r */
+    function isThousands(l, r) {
+        return /^\d{3}(?!\d)/.test(r) && (/[_.,]\d{3}$|(?:^|[^\d_.,])[1-9]\d{0,2}$/.test(l) || (/\(\d{1,3}(?:_\d{3})+,[1-9]\d{0,2}$/.test(l) && /^\d{3}(?:_\d{3})*\)/.test(r)));
     }
 
     /** Odczyt odciętego lewego kawałka ma budowę wzoru (granica, suma, całka, ułamek, pierwiastek, indeks, potęga, relacja):
@@ -125,6 +155,7 @@
      *  v1.09.82), 'marked' = liczba mieszana tylko tam, gdzie markMixed zostawił znacznik */
     function latexToExpr(latex, mode) {
         const noMixed = mode === 'none';
+        if (!mode) latex = oneGap(latex); // wklejanie nie pokaże „?” ani „sprawdź”, więc tam przerwy nic nie znaczą
         // znane potknięcia modelu: \\left, \\(, „sqrt” bez ukośnika; głowa granicy ze zdjęcia pod kątem
         // (\mathop\{ {lim} }, {mathop\mathrm{lim}}, \ operatorname\* {l i i}, \mathop\underset…) → \lim; reszta bez zmian
         // na początku same litery/polecenia (bez cyfr, nawiasów, \\frac, \\sqrt), potem _{x \\to …} — to zawsze granica
@@ -139,11 +170,15 @@
         // „=” na końcu (zeszyt 2026-12-12: „48:6·(7−4)+√64−2³=”) = „policz to”; z niewiadomą prawa strona mogła się urwać (niżej)
         const trailEq = /[^\s=<>]\s*=\s*\??\s*$/.test(latex);
         if (trailEq) latex = latex.replace(/\s*=\s*\??\s*$/, '');
-        let head = stripLabelPrefix(latex)
+        const unlabeled = stripLabelPrefix(latex), label = latex.slice(0, latex.length - unlabeled.length);
+        let doubt = labelDoubt(label, unlabeled);
+        // „x \\lim …”: litera bez nawiasu przed granicą to raczej czynnik niż zniekształcona etykieta „(f)”
+        const lostHead = (/** @type {string} */ p) => { if (!/[()]/.test(p) && /[a-zA-Z]/.test(p.replace(/\\?(?:math|text|display|operatorname)[a-z]*/g, ''))) doubt = 2; return ''; };
+        let head = unlabeled
             // zniekształcona etykieta „(f)” przed głową granicy: „\\ mathrm (( operatorname) ) \\ \\operatorname*{l i m}_{n \\to …”
             // (ramka z etykietą, 2026-11-30) — przedrostek bez cyfr i bez struktury (frac, sqrt, left) przed lim_{zmienna \\to} znika
-            .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}()*~\\a-zA-Z]{1,60}?(?=\\?(?:operatorname|lim|mathop)(?![a-zA-Z])[^_()]{0,40}_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, '')
-            .replace(/^(?:\s|[),*!.:;]|\\[,;:! _])+/, '')
+            .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}()*~\\a-zA-Z]{1,60}?(?=\\?(?:operatorname|lim|mathop)(?![a-zA-Z])[^_()]{0,40}_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, lostHead)
+            .replace(/^(?:\s|[),*!.:;]|\\[,;:! _])+/, (p, _at, all) => { doubt = Math.max(doubt, labelDoubt(p, all.slice(p.length))); return ''; })
             .replace(/^\|(?=[\s\\{]*(?:\\lim|\\mathop|\\operatorname|\\mathrm|operatorname|\\underset))/, '')
             .replace(/^(?![^_]*\\(?:frac|sqrt|left|begin))[\s{}*~\\a-zA-Z]{0,60}?[\s}]*(?=_[\s,]*\{+\s*[a-z]\s*\\(?:to|rightarrow)(?![a-zA-Z]))/, '\\lim')
             .replace(/^\\lim\s*_[\s,]+\{/, '\\lim_{').replace(/^\s*\\mathop\s*(?=\\underset)/, '');
@@ -169,7 +204,7 @@
             if (inner.error) return inner;
             const ord2 = !!derHead[1], dv = derHead[2].toLowerCase();
             const expr = ord2 ? 'pochodna druga ' + inner.expr : (dv === 'x' ? 'pochodna ' + inner.expr : 'pochodna ' + inner.expr + ' po ' + dv);
-            return Object.assign({}, inner, { expr });
+            return Object.assign({}, inner, { expr }, !mode && doubt && !inner.uncertain ? { uncertain: true, check: 'suspect' } : {});
         }
         // cały wzór w „\\left[ … \\right]” (granice 6c, 6d przy ponownym odczycie) — nawias wokół granicy znika
         head = head.replace(/^\s*\\left\s*\[\s*(?=\\(?:operatorname|lim|mathop))([\s\S]*?)\\right\s*\]\s*[.,]?\s*$/, '$1');
@@ -404,18 +439,12 @@
             return f;
         }
         /** Czy cyfra kończąca s i cyfra zaczynająca kawałek od tokenu `at` to dwie liczby bez znaku między nimi: „7 \\ 2”, „x ^ { 2 } 3”.
-         * Przerwa w poprawnym zapisie tysięcy (1 234, 12 345 678,9) nie rozdziela liczby. */
+         * Przerwy w poprawnym zapisie tysięcy zdjął już oneGap. */
         function lostSign(/** @type {string} */ s, /** @type {number} */ at) {
-            if (/[\^_]\d+$/.test(s)) return true; // potęga albo indeks już się skończył
-            const digit = (/** @type {number} */ k) => /^\d$/.test(t[k]), inNumber = (/** @type {number} */ k) => GAP.has(t[k]) || /^[\d.,]$/.test(t[k] || '');
             let a = at - 1, b = at;
-            while (!digit(a)) a--;
-            while (!digit(b)) b++;
-            if (!t.slice(a, b).some((x) => GAP.has(x))) return false;
-            for (a = at; inNumber(a - 1); a--);
-            for (b = at; inNumber(b); b++);
-            const number = t.slice(a, b).map((x) => (GAP.has(x) ? ' ' : x)).join('').replace(/ +/g, ' ').replace(/^[ .,]+|[ .,]+$/g, '');
-            return !/^[1-9]\d{0,2}(?: \d{3})+(?:[.,]\d+)?$/.test(number);
+            while (a > 0 && !/^\d$/.test(t[a])) a--;
+            while (b < t.length && !/^\d$/.test(t[b])) b++;
+            return /[\^_]\d+$/.test(s) || t.slice(a, b).some((x) => x === '\\ ' || x === '\\quad'); // potęga albo indeks już się skończył
         }
         function seq(/** @type {string} */ end) {
             let s = '', prevFrac = false, parts = 0, lastFrac = false, lastBare = false, fracAt = 0, bare = false, divided = false, afterFn = false;
@@ -493,7 +522,7 @@
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
                 if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || (prevFrac && piece[0] !== '^')))
                     || (prevFrac && /^[0-9]/.test(piece))) s += '*';
-                else if (!mode && /\d$/.test(s) && /^\d/.test(piece)) { // wklejanie nie pokaże „?” ani „sprawdź”, więc tam bez zmian
+                else if (!mode && /\d$/.test(s) && /^\d/.test(piece)) { // wklejanie nie pokaże „?”
                     if (FN_END.test(s)) s += ' '; // cos² 2x → cos^2 2x, nie cos^22x
                     else if (lostSign(s, from)) { unsure = true; numAt = /^\d+$/.test(piece) ? s.length + 1 : -1; piece = '?' + piece; }
                 }
@@ -590,7 +619,7 @@
             // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
             // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
             if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, check: 'suspect' };
-            if (mixedDoubt) return { expr: s, uncertain: true, check: 'suspect' };
+            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, check: 'suspect' };
             if (chainLim || paramLim || colonDiv || fracPost || fnArg || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
@@ -642,14 +671,14 @@
     }
 
     /**
-     * Dwa odczyty dają ten sam zapis (głosowanie dwóch modeli w workerze): bez spacji i znaków mnożenia (poza tym między cyframi), bez nawiasów
+     * Dwa odczyty dają ten sam zapis (głosowanie dwóch modeli w workerze): bez spacji i znaków mnożenia (poza tymi między cyframi), bez nawiasów
      * wokół całości i podwójnych „((…))”. Celowo nie sprawdza równoważności matematycznej — „4/125=0.19” i „24/125=0.19”
      * mają ten sam zbiór rozwiązań, a to inne odczyty (pomiar B2 2026-12-12).
      * @param {string} a @param {string} b @returns {boolean}
      */
     function sameRead(a, b) {
         const canon = (/** @type {string} */ x) => {
-            const t = String(x || '').replace(/\s+/g, '').replace(/(?<!\d)[*·]|[*·](?!\d)/g, ''); // 7*2 i 72 to różne odczyty
+            const t = String(x || '').replace(/·/g, '*').replace(/\s+/g, ' ').replace(/(?<!\d) | (?!\d)/g, '').replace(/(?<!\d)\*|\*(?!\d)/g, ''); // 7*2 i 72, cos^2 2x i cos^22x to różne odczyty
             /** @type {number[]} */ const match = [], stack = [];
             for (let i = 0; i < t.length; i++) {
                 if (t[i] === '(') stack.push(i);
