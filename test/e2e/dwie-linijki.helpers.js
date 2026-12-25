@@ -383,7 +383,8 @@ function defineTwoLineTests(test) {
       for (const [nazwa, q] of Object.entries(WEWNATRZ)) {
         await put(page, q);
         const r = await inside(page), gdzie = `${ekran}, ${nazwa}: ${JSON.stringify(r)}`;
-        expect(r.px, gdzie).toBeGreaterThanOrEqual(16);
+        expect(r.px, gdzie).toBeGreaterThanOrEqual(15); // ułamek może lekko zmaleć, żeby zmieścić się w dwóch linijkach
+        expect(r.wPietrze, 'licznik i mianownik: najwyżej dwie linijki — ' + gdzie).toBeLessThanOrEqual(1);
         expect(r.zle, 'złamanie tylko przed znakiem działania, nigdy przed minusem liczby — ' + gdzie).toEqual([]);
         expect(r.pietra, 'licznik nad kreską, mianownik pod — ' + gdzie).toBe(true);
         if (w < 390 || (ekran === 'iPad poziomo' && nazwa === 'zagniezdzony')) continue; // za mało miejsca: 320 px szerokości, pole 38 px wysokości
@@ -502,6 +503,15 @@ function defineTwoLineTests(test) {
     }
   });
 
+  test('licznik na trzy linijki to za dużo: zostaje jedna linijka i przesuwanie, a cofnięcie na początek pokazuje początek', async ({ page }) => {
+    await open(page);
+    await put(page, `(${POMIARY}+4.512+4.498+4.633+4.520+4.693)/15`);
+    const r = await inside(page);
+    expect([r.br, r.over > 0, r.px]).toEqual([0, true, 17]);
+    await page.evaluate(() => { const e = document.getElementById('calcExpr'); e.focus(); e.setSelectionRange(1, 1); }); await settle(page);
+    expect((await look(page)).scroll).toBeLessThanOrEqual(1);
+  });
+
   test('to samo działanie wpisane w różnym tempie stawia wynik w tym samym miejscu', async ({ page }) => {
     await open(page);
     await page.locator('#calcExpr').focus();
@@ -543,7 +553,7 @@ const POMIARY = '4.512+4.498+4.633+4.520+4.693+4.508+4.461+4.511+4.441+4.627';
 const WEWNATRZ = {
   dziel: `(${POMIARY})÷10`, ulamek: `(${POMIARY})/10`, mianownik: `5/(${POMIARY})`, otwarty: `(${POMIARY}`,
   zagniezdzony: `2·((${POMIARY})^2+3)`, potega: '(−4.512+4.498−4.633·(−4.520)+4.693+4.508−4.461+4.511)^2',
-  oba: `(${POMIARY})/(${POMIARY})`, obok: `5+(${POMIARY})/10`, funkcja: `sin(${POMIARY})`,
+  oba: `(${POMIARY})/(${POMIARY})`, obok: `5+(${POMIARY.slice(0, 47)})/8`, funkcja: `sin(${POMIARY})`,
 };
 /** Rysunek ze złamaniem w środku: czy widać całość, gdzie wypadły złamania i czy piętra ułamka się nie mieszają. */
 const inside = (page) => page.evaluate(() => {
@@ -561,7 +571,7 @@ const inside = (page) => page.evaluate(() => {
     return cy(l).every((y) => y < k - 3) && cy(d).every((y) => y > k + 3);
   });
   return {
-    br: ink.querySelectorAll('.fx-br').length, px: +(parseFloat(getComputedStyle(ink).fontSize) * new DOMMatrix(getComputedStyle(ink).transform).a).toFixed(1),
+    br: ink.querySelectorAll('.fx-br').length, wPietrze: Math.max(0, ...[...ink.querySelectorAll('.fx-num, .fx-den')].map((c) => c.querySelectorAll('.fx-br').length)), px: +(parseFloat(getComputedStyle(ink).fontSize) * new DOMMatrix(getComputedStyle(ink).transform).a).toFixed(1),
     over: f._fxOver, top: Math.round(res.top), dol: Math.max(...lisc.map((e) => mid(R(e)))) + 6, zle: Array(zle).fill('zły podział'), pietra,
     poza: lisc.filter((e) => { const r = R(e); return r.left < fr.left - 1 || r.right > fr.right + 1 || mid(r) - 5 < fr.top || mid(r) + 5 > fr.bottom; }).map(txt),
     naWyniku: lisc.filter((e) => { const r = R(e); return mid(r) + 5 > res.top && r.right > res.left && mid(r) - 5 < res.bottom; }).map(txt),

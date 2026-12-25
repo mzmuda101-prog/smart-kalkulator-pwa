@@ -6642,7 +6642,7 @@
         // ── Długie działanie w polu (v1.09.81): pełna wielkość → lekko mniejsza (0,8×) → dwie linijki → przewijanie w bok ──
         //    Znaki nie schodzą z szerokości poniżej FX_MIN_PX. Wybór zależy tylko od działania i miejsca, nie od tego, co było
         //    chwilę wcześniej, więc przy tej samej długości układ jest zawsze ten sam (wpisywanie i kasowanie, bez migania).
-        var FX_MIN_PX = 17, FX_LINE_SHRINK = 0.8;
+        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_LINE_SHRINK = 0.8;
         // [EN] Granice między linijkami (px ekranu) odczytane z rysunku. Każda działa w swoim obszarze: w całym polu albo w liczniku/mianowniku.
         function _fxBreaks(ink) {
             return Array.prototype.map.call(ink.querySelectorAll('.fx-br'), function (br) {
@@ -6753,7 +6753,7 @@
             var rest = [w - wide, cells.length ? cells[0].side : 0]; // [EN] miejsce w linijce poza licznikiem: reszta działania albo same brzegi ułamka
             for (var i = 0; wide && i < rest.length; i++) {
                 _fxUnbreak(base);
-                var plan = cells.filter(function (c) { return c.w > cap - rest[i]; }).map(function (c) { return { c: c, f: _fxPick(_fxOps(c.el), c.w, cap - rest[i], capMin - rest[i], n, true) }; });
+                var plan = cells.filter(function (c) { return c.w > cap - rest[i]; }).map(function (c) { return { c: c, f: _fxPick(_fxOps(c.el), c.w, cap - rest[i], capMin - rest[i], 2, true) }; }); // [EN] piętro ułamka: najwyżej dwie linijki (Mateusz 2026-12-25), dalej przewijanie w bok
                 if (!plan.length || plan.some(function (p) { return !p.f; })) continue;
                 plan.forEach(function (p) { _fxBreakCell(p.c, p.f.at, gap); });
                 var w1 = w - (w0 - ink.offsetWidth);
@@ -6770,14 +6770,14 @@
             for (var n = 2; n <= 3; n++) if (_fxLayoutAt(base, w, W, min, min, 0, n) != null) {
                 var h = _fxHigh(base) * min;
                 _fxUnbreak(base);
-                return { n: n, h: h };
+                return { n: n, h: h, min: min };
             }
             return null;
         }
         // [EN] Dwa stałe rozmiary zamiast płynnego malenia, żeby znaki nie przeskakiwały między linijkami co klawisz. null = nie mieszczą się.
-        //      Trzecia linijka tylko wtedy, gdy dwie nie wystarczą, a wynik i podpowiedzi nic nie tracą.
-        function _fxTwoLines(base, tight, w, W, H, min, disp, rowsOn, oneH) {
-            var n = tight.n, need = n === 2 ? Math.ceil(tight.h) + 2 : 0; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
+        //      Trzecia linijka (nie w ułamku) tylko wtedy, gdy dwie nie wystarczą, a wynik i podpowiedzi nic nie tracą.
+        function _fxTwoLines(base, tight, w, W, H, disp, rowsOn, oneH) {
+            var n = tight.n, min = tight.min, need = n === 2 ? Math.ceil(tight.h) + 2 : 0; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
             var sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]], oneFits = _fxRoomBelow(disp, oneH);
             for (var i = 0; i < sizes.length; i++) {
                 var s = sizes[i][0], w2 = s < min ? null : _fxLayoutAt(base, w, W, min, s, sizes[i][1], n);
@@ -6805,6 +6805,8 @@
             //      Naturalna wysokość nie zależy od fx-rows, więc bez pętli; zwykły ułamek (1,84em) zostaje jak był
             var brace = (_fxLatex || '').indexOf('calc-brace') >= 0;
             var rowsDisp = calcFormula.closest('.calc-display'), tight = !brace && W / w < FX_LINE_SHRINK ? _fxTight(base, w, W, minW) : null;
+            // [EN] licznikowi brakuje odrobiny do dwóch linijek: lekko mniejsze znaki zamiast przewijania
+            if (!tight && !brace && W / w < FX_LINE_SHRINK && base.querySelector('.ML__mfrac')) tight = _fxTight(base, w, W, Math.min(1, FX_FRAC_MIN_PX / fpx));
             // [EN] złamany ułamek wyższy niż trzy zwykłe linijki też jest wysokim wzorem
             var rowsOn = brace || h > 2 * fpx || (!!tight && tight.h > 2.6 * fpx);
             if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
@@ -6813,7 +6815,7 @@
             var sW = Math.max(minW, Math.min(1, W / w));
             var sH = Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
             var s = Math.min(sW, sH);
-            var two = tight ? _fxTwoLines(base, tight, w, W, H, minW, rowsDisp, rowsOn, h * s) : null, need2 = two ? two.need : 0;
+            var two = tight ? _fxTwoLines(base, tight, w, W, H, rowsDisp, rowsOn, h * s) : null, need2 = two ? two.need : 0;
             ink._fxNeed = need2 || h * sW; // [EN] miejsce, które rysowany wynik zostawia zapisowi (js/calc-display-fit.js); nie zależy od H, więc bez pętli
             if (ink._fxNeed2 !== need2) { ink._fxNeed2 = need2; if (rowsDisp && rowsDisp.classList.contains('has-draw')) requestAnimationFrame(fitCalcDisplay); }
             if (two && !two.s) two = null;
