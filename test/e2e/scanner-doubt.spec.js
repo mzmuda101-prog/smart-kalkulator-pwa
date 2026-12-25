@@ -203,6 +203,33 @@ test('po AC ten sam tekst wpisany od nowa jest bez znaczka, a Cofnij do odczytu 
   await expect(badge(page)).toBeVisible();
 });
 
+test('„()” przed istniejącym nawiasem przesuwa tylko kursor, więc znaczek zostaje', async ({ page }) => {
+  await start(page, 390, 844);
+  await doubtful(page, { ...WEAK, expr: '(2+3)' });
+  await field(page).evaluate((e) => { e.focus(); e.setSelectionRange(4, 4); });
+  await press(page, '()');
+  await expect(field(page)).toHaveValue('(2+3)');
+  expect(await field(page).evaluate((e) => e.selectionStart)).toBe(5);
+  await expect(badge(page)).toBeVisible();
+});
+
+// Prawdziwy tłumacz: zapis modelu → pole. Zgubiony znak („?”) czeka na stuknięcie, wątpliwa etykieta wchodzi od razu; oba ze zrozumiałym powodem.
+for (const [latex, expr, why] of [['4 + 7 \\ 2', '4+7?2', 'Odczytałem z niepewnym miejscem (?).'], ['3 , \\ 5 + 2', null, 'Zapis wygląda nietypowo — sprawdź.']]) test(`zapis modelu ${latex}: w polu ze znaczkiem i powodem`, async ({ page }) => {
+  await start(page, 390, 844);
+  const res = await page.evaluate((l) => window.MATM0_LATEX.latexToExpr(l), latex);
+  expect(res.uncertain).toBe(true);
+  if (expr) expect(res.expr).toBe(expr);
+  await scan(page, res);
+  if (expr) await page.getByRole('button', { name: 'Wstaw i popraw' }).click();
+  await expect(page.locator('dialog.scanner-dialog')).toBeHidden();
+  await expect(field(page)).toHaveValue(res.expr);
+  await badge(page).click();
+  await expect(pop(page).locator('p')).toHaveText(why);
+  if (!expr) return;
+  await field(page).fill('4+7*2'); // poprawiony znak kończy ostrzeżenie
+  await expect(badge(page)).toBeHidden();
+});
+
 test('nowe działanie w miejscu niepewnego: bez znaczka, nawet gdy ma te same cyfry', async ({ page }) => {
   await start(page, 390, 844);
   await field(page).fill('2+7');
@@ -317,7 +344,7 @@ for (const [w, h] of [[320, 568], [390, 844], [1180, 820]]) test(`układ ${w}×$
     expect(off.badge, expr).toBeNull();
     expect(on.hit.every((v) => v >= 44), expr).toBe(true);
     expect([on.display, on.grid].flat().map(Math.round), expr + ': układ').toEqual([off.display, off.grid].flat().map(Math.round));
-    expect(b[0] >= on.display[0] && b[1] >= on.display[1] && b[3] <= on.display[3], expr + ': w ekraniku').toBe(true);
+    expect(b[0] >= on.display[0] && b[1] >= on.display[1] && b[2] <= on.display[2] && b[3] <= on.display[3], expr + ': w ekraniku').toBe(true);
     expect(on.others.filter((o) => o[1] < b[2] - 0.5 && o[3] > b[0] + 0.5 && o[2] < b[3] - 0.5 && o[4] > b[1] + 0.5), expr + ': zasłonięte').toEqual([]);
   }
 });

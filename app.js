@@ -4280,6 +4280,7 @@
                 b.addEventListener('click', function() { _fkClosePop(); run(); });
                 foot.appendChild(b);
             };
+            if (!d.scan.photo) d.scan.onPhoto = function() { if (_fkPop === pop) _openDoubtPop(pop.contains(document.activeElement)); }; // [EN] zdjęcie z „Zrób” zapisuje się chwilę po odczycie
             if (d.scan.photo) add('Pokaż zdjęcie', '', function() {
                 window.loadScanner().then(function() { window.MATM0_SCANNER.open({ opener: calcDoubtBtn, photo: d.scan.photo }); }, function() { showToast('Nie udało się wczytać skanera. Sprawdź połączenie.', 'error'); });
             });

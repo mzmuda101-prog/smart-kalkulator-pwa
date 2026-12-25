@@ -1548,7 +1548,7 @@
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
         return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'edge' ? 'Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'retry' ? 'Odczytałem dopiero za drugim podejściem — sprawdź:' :check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
     }
-    /** @typedef {{ why: string, ok: boolean, photo: any }} Doubt niepewność odczytu, przypięta w app.js do działania w polu (_calcDoubt); photo = wpis st.last */
+    /** @typedef {{ why: string, ok: boolean, photo: any, onPhoto?: () => void }} Doubt niepewność odczytu, przypięta w app.js do działania w polu (_calcDoubt); photo = wpis st.last, onPhoto = otwarty dymek czeka na zdjęcie */
     /** @typedef {{ expr: string, cut?: boolean, otherLine?: boolean, check?: string }} Read */
     /** Brakuje znaku albo to nie ten wzór: samo spojrzenie na wynik nie wystarczy, trzeba poprawić zapis. */
     const needsFix = (/** @type {Read} */ r) => r.expr.includes('?') || !!r.cut || !!r.otherLine;
@@ -1588,7 +1588,7 @@
     /** Zamknięcie okna ze stroną PDF albo zdjęciem na scenie: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji).
      * Zdjęcie z „Zrób” nie ma pliku: JPEG z u.canvas (kopia canvasa do 4096 px to dziesiątki MB obok modelu OCR). */
     function remember(/** @type {Doubt|null} */ doubt = null) { // doubt: odczyt z tego zdjęcia („Pokaż zdjęcie” wraca do niego, nawet gdy później wczytano inne)
-        const keep = (/** @type {NonNullable<typeof st.last>} */ last, back = true) => { if (back) st.last = last; if (doubt) doubt.photo = last; };
+        const keep = (/** @type {NonNullable<typeof st.last>} */ last, back = true) => { if (back) st.last = last; if (doubt) { doubt.photo = last; if (doubt.onPhoto) doubt.onPhoto(); } };
         const u = ui;
         if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
         const view = { ...st.view }, f = { ...st.f };
