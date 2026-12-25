@@ -449,6 +449,27 @@ function definePrevLineTests(test) {
     await expect(prev(page)).toBeHidden();
   });
 
+  test('linijka tylko po działaniu: sama liczba, także inaczej zapisana, jej nie pokazuje', async ({ page }) => {
+    test.setTimeout(90000);
+    await waitAppReady(page);
+    // [EN] po kolei na zmianę: po działaniu linijka jest, więc jej brak przy liczbie nie jest starym stanem
+    const liczby = ['0,50', '1 000', '5.', '(5)', '((5))', '(5', '−(5)', '(−5,0)', '007', '1e3', '123456789012345678901234567890', '25,0 kg', '90 min', '1,50 m2', '100,00 zł', '12,3456789123 kg'];
+    const dzialania = ['2+3', '√4', '5!', '50%', 'π', '3 km na m', '(5)(6)', '5pi', '1000 g', '−5+10', '2·(5)', '(2)+(3)'];
+    const oneLine = () => page.evaluate(() => { const f = document.getElementById('calcFormula'); return f.hidden ? null : f.firstElementChild._fxLines; });
+    for (let i = 0; i < liczby.length; i++) {
+      const d = dzialania[i % dzialania.length];
+      await equals(page, d);
+      await expect(prev(page), d).toBeVisible();
+      await equals(page, liczby[i]);
+      await page.waitForTimeout(700); // pauza celowa: linijka wchodzi ok. 0,5 s po „=”
+      expect(await prev(page).isHidden(), liczby[i]).toBe(true);
+      expect(await oneLine(), liczby[i]).not.toBe(2);
+    }
+    await equals(page, '1/2'); // [EN] ułamek zostaje w polu, więc linijka by go powtórzyła (jak dotąd)
+    await page.waitForTimeout(700); // pauza celowa: jw.
+    await expect(prev(page)).toBeHidden();
+  });
+
   test('linijka na każdym ekranie: 40 px, jedna linia, na niczym nie leży, stoi w miejscu', async ({ page }) => {
     await waitAppReady(page);
     let seen = 0;

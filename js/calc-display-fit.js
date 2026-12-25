@@ -1327,7 +1327,7 @@
             if (calcResultDraw) { calcResultDraw.hidden = true; calcResultDraw.textContent = ''; }
         }
         // [EN] Wysokość dla wyniku: wnętrze panelu minus pozostałe wiersze siatki, odstępy i to, czego potrzebuje wzór w swojej skali,
-        //      (jak _fitCalcFormula: skala z szerokości, nie mniej niż 0,5). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
+        //      (_fxNeed z _fitCalcFormula w app.js: jedna linijka w skali z szerokości albo dwie, gdy zapis się na nie łamie). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
         function _resultDrawAvailH(row, disp, basePx) {
             if (_calcSentence()) return basePx * 4; // [EN] „Zdanie”: panel rośnie razem z wynikiem
             var wrap = calcExpr && calcExpr.parentElement, cs = getComputedStyle(disp), gap = parseFloat(cs.rowGap) || 0;
@@ -1340,8 +1340,8 @@
             }
             var need = 44;
             if (calcFormula && !calcFormula.hidden && calcFormula.firstElementChild) {
-                var ink = calcFormula.firstElementChild, w = ink.offsetWidth, fpx = parseFloat(getComputedStyle(ink).fontSize) || 20;
-                need = ink.offsetHeight * (w ? Math.max(Math.max(0.5, 10 / fpx), Math.min(1, Math.max(1, calcFormula.clientWidth - 16) / w)) : 1) + 6;
+                var ink = calcFormula.firstElementChild;
+                need = (ink._fxNeed || ink.offsetHeight) + 6;
             }
             free -= Math.max(0, n - 1) * gap;
             return Math.max(free / 2, free - need); // [EN] gdy obu brakuje miejsca, wynik bierze do połowy panelu, a wzór (wysoki: lim, ∫ z ułamkiem) oddaje resztę
