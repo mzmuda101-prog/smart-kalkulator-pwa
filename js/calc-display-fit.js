@@ -1058,13 +1058,16 @@
             // 1 234 567,89 przy 36 px). Mały zapas przy już złamanym wyniku — bez migotania 1↔2 przy kasowaniu.
             var fsLine = _largestLineFitPx(maxW, floorPx, basePx, line, row);
             var wrapCap = _wrapFontCapPx();
+            // [EN] znaczek „?” zabiera miejsce, ale sam nie łamie liczby: próg liczymy jak dla wiersza bez niego
+            var mark = row.querySelector && row.querySelector('#calcDoubt');
+            var shrink = RESULT_SHRINK * (maxW / (maxW + (mark && !mark.hidden ? mark.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0) : 0)));
             var lineKey = line + '|' + maxW + '|' + basePx + '|' + window.innerHeight; // [EN] inna wysokość (klawiatura, podział ekranu) = decyzja od nowa
             var lineFits = !_calcResultOverflows(maxW, row, line, fsLine, true, false);
             // [EN] Poza trybem 2 linii pułap jest szacunkiem; po złamaniu ekranik oddaje miejsce rysunkowi wzoru i prawdziwy
             //      pułap bywa dużo niższy (reakcja na iPhonie 13: szacunek 31,8 px, po złamaniu 23 px). Gdy wynik po złamaniu
             //      wrócił przez to do 1 linii, pamiętamy to dla tej treści — inaczej łamał i prostował się co ~300 ms bez końca.
             if (lineFits && !liveWrap && _oneLineAfterWrapKey === lineKey) return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
-            if (fsLine >= wrapCap * (liveWrap ? RESULT_SHRINK + 0.06 : RESULT_SHRINK) && lineFits) { // [EN] łam dopiero, gdy 1 wiersz musiałby zmaleć o > 20%
+            if (fsLine >= wrapCap * (liveWrap ? shrink + 0.06 : shrink) && lineFits) { // [EN] łam dopiero, gdy 1 wiersz musiałby zmaleć o > 20%
                 if (liveWrap) _oneLineAfterWrapKey = lineKey;
                 if (!_resultAnimActive()) { _calcResultWrapLines = 1; _syncResultWhiteSpace(); }
                 return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };

@@ -140,6 +140,8 @@ for (const [e, ans, ratio, want, exact] of [['ans×3', 0.333333333333333, '1÷3'
 // Każdy klawisz z szablonem i ⌫, z każdym zaznaczeniem: wynik jest tam, gdzie trafiły jego cyfry, a zastąpiony znika. Wzorzec: to samo z wynikiem o cyfrach, których nie ma nigdzie indziej.
 const FK = require('../js/formula-keys.js'), FT = require('../js/formula-tree.js');
 const keys = [...Object.values(FK.PAGES).flat().flatMap((k) => [k, ...(k.alts || [])]).filter((k) => k && (k.tpl || k.smart || k.ins)), { label: '√□', tpl: '√(□)' }, { label: 'log₂', tpl: 'log_2(□)' }, { label: '1/□', tpl: '1/(□)' }, { label: '□/□', smart: 'frac' }, { label: '^', smart: 'pow' }, { label: '2', ins: '2' }, { label: '3', ins: '3' }, { label: '(□)', tpl: '(□)' }, { label: '÷', ins: '÷' }];
+/** Niepewny odczyt w polu (trace/shown), idzie za tą samą edycją co wynik. */
+const doubt = (field, at, text) => ({ field, at, len: text.length, text, scan: {} });
 let tried = 0, stayed = 0;
 for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'], ['√(', ')'], ['(2)/(', ')'], ['', '^(2)']]) {
   for (const [token, unique] of [['2', '9'], ['0,033333', '0,099999']]) {
@@ -154,6 +156,9 @@ for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'],
       const alone = at >= 0 && !/[\d.,]\s*$/.test(m.slice(0, at)) && !/^(?:[.,]|\s*\d)/.test(m.slice(at + unique.length));
       assert.strictEqual(got ? got.at : -1, alone ? at : -1, `${field} [${s0},${e0}] ${name} → ${a}`);
       tried++; if (got) stayed++;
+      const d = C.trace(doubt(field, pre.length, token), a, null); // stoi: znaczek jest, na tych samych cyfrach; nie stoi: najwyżej te same cyfry wpisane od nowa
+      if (alone) assert.ok(C.shown(d) && (a.split(token).length > 2 || d.at === at), `znaczek ${field} [${s0},${e0}] ${name} → ${a}`);
+      else assert.ok(!C.shown(d) || a.includes(token), `znaczek ${field} [${s0},${e0}] ${name} → ${a}`);
     }
     const tree = FT.fromExpr(field);
     if (!tree || FT.toExpr(tree) !== field) continue;
@@ -166,5 +171,23 @@ for (const [pre, post] of [['', ''], ['2+', ''], ['2×', '+3'], ['2×(', '+2)'],
     if (!post) assert.strictEqual(FT.trackPos(tree, FT.insertChar(FT.backspace(st), token.slice(-1)).tree, at0), -1, 'ta sama cyfra wpisana od nowa to już nie wynik');
   }
 }
+// Znaczek: zapis znak po znaku, jak z klawiatury. „|” to kursor, „!” po polu: znaczek ma być zgaszony.
+for (const [at, text, steps] of [
+  [0, '125+37', ['125+375|!', '125+37|', '125+3|!', '125+|!', '125|!', '125+|!', '125+3|!', '125+37|', '125+37+|', '125+37+5|']],
+  [0, '125+37', ['125+38|!', '125+3|!', '125+37|', '1|25+37', '19|25+37!', '1|25+37', '|25+37!', '1|25+37', '9|125+37!', '9+|125+37', '9+(|125+37']],
+  [0, '125+37', ['125+3×|!', '125+3×4|!', '125+3×|!', '125+3|!', '125+37|']],
+  [0, '5', ['5+|', '5+5|', '|+5!', '7|+5!', '|+5!', '5|+5']],
+  [0, '(2+3)', ['(2+3)5|', '(2+3)|', '(2+4|)!', '(2+3|)']],
+  [0, '162', ['162|', '(162)/(|□)', '(162)/(5|)', '16|/5!']],
+]) {
+  let d = doubt(text, at, text);
+  for (const st of steps) {
+    const off = st.endsWith('!'), v = off ? st.slice(0, -1) : st, caret = v.indexOf('|'), next = v.replace('|', '');
+    d = C.trace(d, next, caret);
+    assert.strictEqual(C.shown(d), !off, text + ' → ' + st);
+  }
+}
+assert.strictEqual(C.trace(doubt('5+5', 2, '5'), '(5+5)/(□)', 7).at, 3, 'z dwóch takich samych cyfr niepewna zostaje ta druga');
+assert.strictEqual(C.trace(doubt('162', 0, '162'), '', 0), null, 'puste pole kończy niepewność');
 assert.ok(tried > 5000 && stayed > 1000, tried + ' ' + stayed);
 console.log('✅ result-carry: zapis pełnej wartości OK');

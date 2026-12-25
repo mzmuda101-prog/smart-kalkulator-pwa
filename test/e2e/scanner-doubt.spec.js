@@ -109,6 +109,98 @@ test('po „=” i cyfrze zaczyna się nowe działanie bez znaczka; ten sam teks
   await expect(badge(page)).toBeHidden();
 });
 
+// Znaczek trwa, dopóki w polu stoją nieruszone niepewne cyfry (odczyt albo jego wynik po „=”). Trzy drogi zapisu pola: klawisze, Wzory, klawiatura systemowa.
+const KEY = { '+': 'plus', '=': 'wynik', '⌫': 'Usuń znak' }, SYS = { '=': 'Enter', '⌫': 'Backspace' };
+const WAYS = {
+  Liczby: { open: async () => {}, key: press },
+  Wzory: { open: (page) => page.locator('.calc-keys-toggle:visible').first().click(), key: (page, k) => page.locator(`#calcGrid button[aria-label^="${KEY[k] || k}"]:visible`).first().click() },
+  'klawiatura systemowa': { open: (page) => field(page).focus(), key: (page, k) => page.keyboard.press(SYS[k] || k) },
+};
+for (const [way, { open, key }] of Object.entries(WAYS)) test(`${way}: dopisane działanie zostawia znaczek, dopisana cyfra gasi, a powrót oddaje`, async ({ page }) => {
+  await start(page, 390, 844);
+  const step = async (keys, value, on) => {
+    for (const k of keys) await key(page, k);
+    await expect(field(page)).toHaveValue(value);
+    await expect(badge(page), `${value}: znaczek`).toBeVisible({ visible: on });
+  };
+  await doubtful(page);
+  await open(page);
+  await step(['5'], '125+375', false);
+  await step(['⌫'], '125+37', true);
+  await step(['⌫'], '125+3', false);
+  await step(['7'], '125+37', true);
+  await step(['+', '5'], '125+37+5', true);
+  await step(['⌫', '⌫', '='], '162', true);
+  await step(['+'], '162+', true);
+  await step(['5'], '162+5', true);
+  await step(['='], '167', true);
+  await page.locator('#calcPrev').click(); // szara linijka „162+5 =”
+  await step([], '162+5', true);
+  await page.keyboard.press('Control+z');
+  await step([], '167', true);
+});
+
+test('dopisek przed odczytem, zmiana w środku i powrót, Cofnij i Ponów po drodze', async ({ page }) => {
+  await start(page, 390, 844);
+  await doubtful(page);
+  const at = async (pos, text, value, on) => {
+    await field(page).evaluate((e, p) => { e.focus(); e.setSelectionRange(p, p); }, pos);
+    if (text) await page.keyboard.type(text); else await page.keyboard.press('Backspace');
+    await expect(field(page)).toHaveValue(value);
+    await expect(badge(page), `${value}: znaczek`).toBeVisible({ visible: on });
+  };
+  await at(0, '5', '5125+37', false); // cyfra tuż przed to już inna liczba
+  await at(1, '+', '5+125+37', true);
+  await at(3, '', '5+25+37', false);
+  await at(2, '1', '5+125+37', true);
+  await at(4, '9', '5+1295+37', false);
+  await at(5, '', '5+125+37', true);
+  const seen = [];
+  const note = async () => seen.push([await field(page).inputValue(), await badge(page).isVisible()]);
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('Control+z'); await note(); }
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('Control+Shift+z'); await note(); }
+  expect(new Set(seen.map(([v]) => v)).size).toBeGreaterThan(3);
+  for (const [v, on] of seen) expect([v, on]).toEqual([v, /(^|[^\d])125\+37$/.test(v)]);
+  await page.reload(); // sesja pamięta, które cyfry są niepewne
+  await expect(field(page)).toHaveValue('5+125+37');
+  await expect(badge(page)).toBeVisible();
+});
+
+test('nowe działanie w miejscu niepewnego: bez znaczka, nawet gdy ma te same cyfry', async ({ page }) => {
+  await start(page, 390, 844);
+  await field(page).fill('2+7');
+  await press(page, '=');
+  await field(page).blur();
+  await doubtful(page, { expr: '7', uncertain: true, check: 'weak' });
+  await page.locator('#openHistory').click();
+  await page.locator('.history-item', { hasText: '2+7' }).first().click();
+  await expect(badge(page)).toBeHidden();
+});
+
+test('„=” z klawiatury zamyka dymek; dymek nie zasłania wyniku w dwóch linijkach', async ({ page }) => {
+  for (const [w, h, expr, sentence] of [[390, 844, '2^90'], [320, 568, '5/0'], [390, 844, '5/0', true]]) {
+    await start(page, w, h);
+    if (sentence) await page.evaluate(() => document.querySelector('.calc-layout-toggle--tools').click());
+    await page.evaluate((e) => window.__matm0.setCalcExpression(e, { focus: true, doubt: { why: 'Obraz słaby — sprawdź odczyt.', ok: false, photo: null } }), expr);
+    await page.waitForTimeout(900);
+    await badge(page).click();
+    await page.waitForTimeout(300);
+    const ink = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('calcResult')); return r.getBoundingClientRect().bottom; });
+    expect((await pop(page).boundingBox()).y, `${expr} ${w}`).toBeGreaterThanOrEqual(ink - 1);
+    await page.keyboard.press('Enter');
+    await expect(pop(page)).toHaveCount(0);
+  }
+});
+
+test('„Zdanie” 390: znaczek nie łamie liczby, która bez niego mieści się w linijce', async ({ page }) => {
+  await start(page, 390, 844);
+  await page.evaluate(() => document.querySelector('.calc-layout-toggle--tools').click());
+  await page.evaluate(() => window.__matm0.setCalcExpression('4520+4364−4431+4627÷4480+4390+4512+4555', { doubt: { why: 'Obraz słaby.', ok: false, photo: null } }));
+  await expect(badge(page)).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(await page.locator('#calcResult').evaluate((e) => e.textContent)).not.toContain('\n');
+});
+
 test('szara linijka po „=” i ponowne otwarcie aplikacji zachowują ostrzeżenie', async ({ page }) => {
   await start(page, 390, 844);
   await doubtful(page);
@@ -170,7 +262,7 @@ for (const [w, h] of [[320, 568], [390, 844], [1180, 820]]) test(`układ ${w}×$
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const expr of EXPRS) {
     const look = async (doubt) => {
-      await page.evaluate(([e, d]) => window.__matm0.setCalcExpression(e, d ? { doubt: { why: 'Obraz słaby.', ok: false, photo: null } } : {}), [expr, doubt]);
+      await page.evaluate(([e, d]) => window.__matm0.setCalcExpression(e, d ? { doubt: { why: 'Obraz słaby.', ok: false, photo: null } } : { doubt: null }), [expr, doubt]);
       await page.waitForTimeout(expr.includes('?') ? 1500 : 700); // „Nie rozumiem…” wchodzi po chwili bezczynności
       return page.evaluate(() => {
         const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };

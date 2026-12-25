@@ -1588,7 +1588,7 @@
     /** Zamknięcie okna ze stroną PDF albo zdjęciem na scenie: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji).
      * Zdjęcie z „Zrób” nie ma pliku: JPEG z u.canvas (kopia canvasa do 4096 px to dziesiątki MB obok modelu OCR). */
     function remember(/** @type {Doubt|null} */ doubt = null) { // doubt: odczyt z tego zdjęcia („Pokaż zdjęcie” wraca do niego, nawet gdy później wczytano inne)
-        const keep = (/** @type {NonNullable<typeof st.last>} */ last) => { st.last = last; if (doubt) doubt.photo = last; };
+        const keep = (/** @type {NonNullable<typeof st.last>} */ last, back = true) => { if (back) st.last = last; if (doubt) doubt.photo = last; };
         const u = ui;
         if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
         const view = { ...st.view }, f = { ...st.f };
@@ -1596,8 +1596,8 @@
         const shot = st.lastShot ? (({ png: _p, ready: _r, ...m }) => m)(st.lastShot) : null;
         if (st.pdf) { if (st.file && st.pageNo) keep({ file: st.file, page: st.pageNo, view, f, shot }); return; }
         if (st.file) { keep({ file: st.file, page: 0, view, f, shot }); return; }
-        // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia
-        u.canvas.toBlob((b) => { if (b && !u.dlg.open) keep({ file: b, page: 0, view, f, shot }); }, 'image/jpeg', 0.95);
+        // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia, ale znaczek „?” dalej je pokazuje
+        u.canvas.toBlob((b) => { if (b) keep({ file: b, page: 0, view, f, shot }, !u.dlg.open); }, 'image/jpeg', 0.95);
     }
     function closeDlg(/** @type {NonNullable<typeof ui>} */ u, /** @type {Doubt|null} */ doubt = null) {
         remember(doubt); st.resetGestures();
