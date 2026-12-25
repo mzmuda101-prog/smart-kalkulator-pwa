@@ -42,7 +42,8 @@ test.describe('wynik jak wzór na telefonie', () => {
     const st = await state(page);
     expect(st.drawn).toBe(true);
     expect(st.text).toContain('f′(x) = ');
-    expect(st.scale).toBeGreaterThanOrEqual(0.79);
+    // miarą jest ukryty tekst wyniku, a jego rozmiar ustala się do ok. 0,6 s po wpisaniu — dłużej niż widoczny układ
+    await expect.poll(async () => (await state(page)).scale).toBeGreaterThanOrEqual(0.79);
     expect(st.scrolls).toBe(true);
     expect(st.fogEnd).toBe(true);
     expect(st.inPanel).toBe(true);
