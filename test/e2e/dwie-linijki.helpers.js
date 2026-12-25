@@ -53,7 +53,7 @@ const sel = (page) => page.evaluate(() => { const e = document.getElementById('c
 /** Klocki najwyższego poziomu z pozycją końca w zapisie (tylko działania z samych cyfr i znaków). */
 const tokens = (page) => page.evaluate(() => {
   let pos = 0;
-  const mid = (() => { const b = document.querySelector('#calcFormula .fx-br').getBoundingClientRect(); return (b.top + b.bottom) / 2; })();
+  const mid = (() => { const e = document.querySelector('#calcFormula .fx-br'), b = e && e.getBoundingClientRect(); return b ? (b.top + b.bottom) / 2 : Infinity; })();
   return [...document.querySelectorAll('#calcFormula .ML__base > *')].filter((e) => e.textContent.trim()).map((e) => {
     const r = e.getBoundingClientRect(), t = e.textContent.replace(/\u200b/g, '').trim();
     pos += t.length;
@@ -267,6 +267,89 @@ function defineTwoLineTests(test) {
     expect(r.chip, 'chipy (Pochodna, Dziedzina…) widoczne').not.toBeNull();
     expect(r.chip[0]).toBeGreaterThanOrEqual(r.ink[3]);
     expect(r.chip[1]).toBeLessThanOrEqual(r.panel);
+  });
+
+  test('obrót: kursor zostaje na końcu działania przy każdej zmianie układu, także bez zmiany skali', async ({ page }) => {
+    await open(page);
+    const S = '1234567+7654321+4444444+9876543+1111111', uklady = new Set();
+    for (const q of [S, S + '+2222222+3333333', S + '+2222222+3333333+4444444+5555555', '64·6464']) {
+      await put(page, q);
+      for (const [w, h] of [[844, 390], [390, 844], [320, 568], [390, 844], [430, 932], [390, 844]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await settle(page);
+        await page.waitForTimeout(350); // pauza celowa: układ po obrocie dopasowuje się po 150 ms
+        const r = await look(page), t = (await tokens(page)).pop(), gdzie = `${w}×${h} ${q} ${JSON.stringify(r)}`;
+        uklady.add(r.lines + (r.over > 2 ? 'p' : ''));
+        expect(Math.abs(r.caret.x - t.right), 'kreska za ostatnim znakiem — ' + gdzie).toBeLessThanOrEqual(5);
+        expect(Math.abs(r.caret.y - t.y), gdzie).toBeLessThanOrEqual(5);
+        expect(r.caret.x, 'kreska poza polem — ' + gdzie).toBeLessThanOrEqual(r.field[2] + 1);
+      }
+    }
+    expect([...uklady].sort()).toEqual(['1', '1p', '2']);
+  });
+
+  test('równanie z ułamkiem w wyniku: całość w dwóch linijkach, wynik oddaje brakujące miejsce', async ({ page }) => {
+    for (const [w, h] of [[390, 844], [430, 932]]) {
+      await open(page, w, h);
+      for (const q of ['1234567·x+7654321−4444444=9876543·x+1111111', '12345·x+7654321−4444444=98765·x+1111111', '1234567·x+7654321−4444444=9876543·x+1111111']) {
+        await put(page, q);
+        await page.waitForTimeout(500); // pauza celowa: wynik rysowany dosuwa się po zapisie
+        const r = await look(page), gdzie = `${w} ${q} ${JSON.stringify(r)}`;
+        expect([r.lines, r.over <= 0], gdzie).toEqual([2, true]);
+        expect(r.px, gdzie).toBeGreaterThanOrEqual(16);
+        expect(r.ink[3], 'wchodzi na wynik — ' + gdzie).toBeLessThanOrEqual(r.resTop + 1);
+        const res = await page.evaluate(() => { const d = document.getElementById('calcResultDraw'), i = d.firstElementChild.getBoundingClientRect(), b = d.getBoundingClientRect(); return { top: i.top - b.top, bottom: b.bottom - i.bottom, px: parseFloat(getComputedStyle(d.firstElementChild).fontSize) }; });
+        expect(Math.min(res.top, res.bottom), 'ucięty wynik — ' + gdzie).toBeGreaterThanOrEqual(-1);
+        expect(res.px, 'wynik dalej duży — ' + gdzie).toBeGreaterThanOrEqual(24);
+      }
+    }
+  });
+
+  test('równanie: pisanie i kasowanie dają przy każdej długości tyle samo linijek', async ({ page }) => {
+    await open(page);
+    const q = '1234567·x+7654321−4444444=9876543·x+1111111', tam = {}, wroc = {};
+    await put(page, q.slice(0, 20));
+    for (const k of q.slice(20)) { await page.keyboard.type(k); await settle(page); const r = await look(page); tam[q.slice(0, 20).length + Object.keys(tam).length + 1] = r.lines; }
+    for (let n = q.length; n > 21; n--) { wroc[n] = (await look(page)).lines; await page.keyboard.press('Backspace'); await settle(page); }
+    for (const n of Object.keys(wroc)) expect([n, wroc[n]]).toEqual([n, tam[n]]);
+    expect(Object.values(tam).filter((l, i, a) => i && l !== a[i - 1]).length, 'jedna zmiana układu').toBe(1);
+  });
+
+  test('„Uzupełnij licznik” i „Uzupełnij mianownik” są widoczne pod złamanym działaniem', async ({ page }) => {
+    await open(page);
+    await put(page, '1234567+7654321+4444444+9876543+1111111');
+    await page.evaluate(() => { const el = document.getElementById('calcExpr'); el.focus(); el.setSelectionRange(24, 24); });
+    await settle(page);
+    const hint = page.locator('#calcLiveHint');
+    for (const [klawisz, napis] of [['/', 'Uzupełnij licznik'], ['3', 'Uzupełnij mianownik']]) {
+      await page.keyboard.type(klawisz);
+      await expect(hint).toHaveText(napis);
+      await settle(page);
+      await expect(hint).not.toHaveClass(/is-noroom/);
+      const r = await page.evaluate(() => {
+        const k = document.querySelector('#calcLiveHint > *').getBoundingClientRect();
+        const slots = [...document.querySelectorAll('#calcFormula .calc-slot')].map((s) => s.getBoundingClientRect().bottom);
+        return { top: k.top, bottom: k.bottom, slot: Math.max(...slots), res: document.getElementById('calcResult').getBoundingClientRect().top };
+      });
+      expect((await look(page)).lines).toBe(2);
+      expect(r.top, 'podpowiedź na okienku — ' + JSON.stringify(r)).toBeGreaterThanOrEqual(r.slot);
+      expect(r.bottom).toBeLessThanOrEqual(r.res);
+    }
+  });
+
+  test('złamanie najpierw przed + − =, a przed · tylko w samym iloczynie', async ({ page }) => {
+    await open(page);
+    for (const q of ['1234567·x+7654321·x+4444444·x+9876543·x+11111·x', '4520·4364−4431·4627+4390·4512+4555·12', '64·6464+64·4611+464646·46464646·12']) {
+      await put(page, q);
+      const r = await look(page);
+      expect(r.lines, q).toBe(2);
+      expect(r.second, q).toMatch(/^[+−=]$/);
+    }
+    await put(page, osiem);
+    expect((await look(page)).second).toMatch(/^[·⋅]$/);
+    await put(page, '12+' + osiem); // pierwszy plus za wcześnie: reszta nie wejdzie do drugiej linijki
+    const r = await look(page);
+    expect([r.lines, /^[·⋅]$/.test(r.second)]).toEqual([2, true]);
   });
 
   test('obrót ekranu i ograniczony ruch', async ({ page }) => {

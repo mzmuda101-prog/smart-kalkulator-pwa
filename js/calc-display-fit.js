@@ -1327,7 +1327,7 @@
             if (calcResultDraw) { calcResultDraw.hidden = true; calcResultDraw.textContent = ''; }
         }
         // [EN] Wysokość dla wyniku: wnętrze panelu minus pozostałe wiersze siatki, odstępy i to, czego potrzebuje wzór w swojej skali,
-        //      (_fxNeed z _fitCalcFormula w app.js: jedna linijka w skali z szerokości). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
+        //      (_fxNeed z _fitCalcFormula w app.js: jedna linijka w skali z szerokości albo dwie, gdy zapis się na nie łamie). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
         function _resultDrawAvailH(row, disp, basePx) {
             if (_calcSentence()) return basePx * 4; // [EN] „Zdanie”: panel rośnie razem z wynikiem
             var wrap = calcExpr && calcExpr.parentElement, cs = getComputedStyle(disp), gap = parseFloat(cs.rowGap) || 0;

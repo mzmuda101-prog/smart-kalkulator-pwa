@@ -4383,7 +4383,9 @@
                     return;
                 }
             }
-            if (resTop - textBottom >= chipH + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
+            // [EN] dwie linijki: do 6 px pustego marginesu podpowiedzi (widoczna pigułka jest niższa) może zajść na puste pudełko czcionki okienka □
+            var slack = drawn && calcFormula.firstElementChild._fxLines === 2 ? 6 : 0;
+            if (resTop - textBottom + slack >= chipH + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
                 set(resTop - d.top - chipH - 4, w.left - d.left, w.width);
                 return;
             }
@@ -6596,19 +6598,29 @@
         }
         // [EN] Dwie linijki: pierwsza zapełnia się do końca (przy pisaniu stoi w miejscu), reszta idzie do drugiej. Dwa stałe rozmiary
         //      zamiast płynnego malenia, żeby znaki nie przeskakiwały między linijkami co klawisz. null = nie mieszczą się.
+        //      Najpierw przed + − =; przed · ÷ dopiero, gdy inaczej się nie da (żeby „4444444·x” nie rozpadło się na dwie linijki).
+        //      need = wysokość najciaśniejszego układu na dwie linijki: zależy tylko od zapisu i szerokości, więc wynik może oddać to miejsce bez pętli.
         function _fxTwoLines(base, w, W, H, min, disp, rowsOn, oneH) {
             var ops = _fxBreakOps(base).map(function (el) { return { el: el, x: el.offsetLeft }; });
+            var fit = function (list, s) { var cap = W / s, at = list.filter(function (o) { return o.x <= cap; }).pop(); return at && w - at.x <= cap ? at : null; };
+            var sums = ops.filter(function (o) { return /[+\-−±=]/.test(o.el.textContent); });
+            var all = ops;
+            if (fit(sums, min)) ops = sums;
+            var tight = fit(ops, min);
+            if (!tight) return null;
+            _fxSetBreak(base, tight.el, 0);
+            var need = Math.ceil((base.offsetTop + base.offsetHeight) * min) + 2; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
             var oneFits = _fxRoomBelow(disp, oneH), sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]];
             for (var i = 0; i < sizes.length; i++) {
-                var s = sizes[i][0], cap = W / s, at = ops.filter(function (o) { return o.x <= cap; }).pop();
-                if (s < min || !at || w - at.x > cap) continue;
+                var s = sizes[i][0], at = s < min ? null : fit(ops, s);
+                if (!at) continue;
                 _fxSetBreak(base, at.el, sizes[i][1]);
-                var h2 = base.offsetTop + base.offsetHeight;
+                var h2 = base.offsetTop + base.offsetHeight, w2 = Math.max(at.x, w - at.x);
                 if (h2 * s + 6 <= H && (!oneFits || _fxRoomBelow(disp, h2 * s)) &&
-                    (!rowsOn || _fxObstacleScale(disp, Math.max(at.x, w - at.x), h2) >= s)) return { s: s, w: Math.max(at.x, w - at.x) };
+                    (!rowsOn || _fxObstacleScale(disp, w2, h2) >= s)) return { s: s, w: w2, key: all.indexOf(at) + '/' + sizes[i][1], need: need };
             }
             _fxSetBreak(base, null);
-            return null;
+            return { s: 0, need: need };
         }
         function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; za długie: 0,8×, dwie linijki, na końcu przewijanie w bok
             if (!calcFormula || calcFormula.hidden) return;
@@ -6631,24 +6643,28 @@
             var sW = Math.max(minW, Math.min(1, W / w));
             var sH = Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
             var s = Math.min(sW, sH);
-            ink._fxNeed = h * sW; // [EN] miejsce, które rysowany wynik zostawia zapisowi (js/calc-display-fit.js) — zawsze jak dla jednej linijki, bez pętli
-            var two = !brace && W / w < FX_LINE_SHRINK ? _fxTwoLines(base, w, W, H, minW, rowsDisp, rowsOn, h * s) : null;
+            var two = !brace && W / w < FX_LINE_SHRINK ? _fxTwoLines(base, w, W, H, minW, rowsDisp, rowsOn, h * s) : null, need2 = two ? two.need : 0;
+            ink._fxNeed = need2 || h * sW; // [EN] miejsce, które rysowany wynik zostawia zapisowi (js/calc-display-fit.js); nie zależy od H, więc bez pętli
+            if (ink._fxNeed2 !== need2) { ink._fxNeed2 = need2; if (rowsDisp && rowsDisp.classList.contains('has-draw')) requestAnimationFrame(fitCalcDisplay); }
+            if (two && !two.s) two = null;
             if (two) { s = two.s; w = two.w; }
-            var lines = two ? 2 : 1, turned = ink._fxFitGen === ink._fxGen && ink._fxLines && ink._fxLines !== lines;
+            var layout = two ? two.key : '1', moved = ink._fxLayout !== layout, turned = moved && ink._fxFitGen === ink._fxGen && !!ink._fxLayout, glide = false;
             if (turned && window.MATM0_FORMULA_FLOW) window.MATM0_FORMULA_FLOW.fadeIn(ink); // [EN] ten sam zapis, inne miejsce (obrót, wynik na dwie linie)
-            ink._fxLines = lines;
+            ink._fxLayout = layout;
+            ink._fxLines = two ? 2 : 1;
             if (ink._fxScale !== s) {
                 var s0 = ink._fxScale, from = ink.style.transform;
-                ink._fxScale = s;
+                ink._fxScale = s; moved = true;
                 // [EN] Bezpośredni transform + nie-dziedziczone @property --fx-scale: 0 RecalcStyle na 50–96 dzieciach MathLive
                 ink.style.setProperty('--fx-scale', String(s));
                 ink.style.transform = s === 1 ? 'scale(1)' : ('scale(' + s + ')');
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
-                if (s0 && !turned && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
-                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
-                // [EN] kursor stanął przed zmianą skali (_syncCalcDrawn) — bez tego po „=” zostawał w środku liczby i o połowę za krótki
-                else { var crS = calcFormula.querySelector('.calc-caret'); if (crS && !crS.hidden) _placeCalcCaret(true); }
+                glide = !!s0 && !turned && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches);
+                if (glide) ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
             }
+            // [EN] kursor stanął przed zmianą układu (_syncCalcDrawn): po każdej zmianie skali, liczby linijek albo miejsca złamania stawiamy go
+            //      od nowa. Bez tego po „=” zostawał w środku liczby, a po obrocie telefonu poza ekranem (ta sama skala, inne linijki)
+            if (moved && !glide) { var crS = calcFormula.querySelector('.calc-caret'); if (crS && !crS.hidden) _placeCalcCaret(true); }
             ink._fxFitGen = ink._fxGen;
             // [EN] 6 px z lewej + 10 px na kreskę z prawej — tyle samo co w sW: dopasowany wzór nie wystaje ani o piksel, więc pole
             //      nie przewija się przy każdym znaku i nie miga mgłą (iPhone gubił wtedy cały rysunek na czas animacji, nagranie 2026-12-13)
