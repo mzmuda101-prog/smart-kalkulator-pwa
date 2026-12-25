@@ -588,11 +588,30 @@ for (const l of [
 // odcięty lewy kawałek: część wzoru czy etykieta (worker po stripLeftLabel, pomiar 2026-12-12; małe etykiety model czyta byle jak)
 for (const l of ['\\operatorname* { l i m } _ { x \\to 2 ^ { - } }', 'K _ { 3 6 5 } =', '\\lim', '\\sum _ { k = 1 } ^ { n }', '\\frac { 1 } { 2 }', 'x ^ { 2 }']) ok('część wzoru: ' + l, isFormulaPart(l));
 for (const l of ['( a )', 'a )', '8 .', '1', '\\ \\mathbf { o } ,', '\\mathrm { ( f ) }', '\\left( d \\right)', '']) ok('nie część wzoru (etykieta / szum): ' + l, !isFormulaPart(l));
+// Zgubiony znak między cyframi (zdjęcie 2026-12-25: „7·2” czytane jako „7 \ 2”, pewne 72): zwykła spacja nic nie znaczy, a jawny odstęp
+// to przerwa, którą model widział. Liczbą zostaje tylko poprawny zapis tysięcy, każda inna przerwa to „?” i „sprawdź”.
+for (const gap of ['\\ ', '\\,', '\\;', '\\:', '~', '\\quad', '\\qquad', '\\ \\ ', '\\, ~']) {
+    for (const [l, e] of [['4 + 7 G 2', '4+7?2'], ['( 3 ^ { 2 } + 1 5 ) : 4 + 7 G 2 =', '(3^2+15)/4+7?2'], ['1 3 , 2 G 9', '13,2?9'], ['1 2 G 5 + 3', '12?5+3'],
+        ['\\sqrt { 7 G 2 }', 'sqrt(7?2)'], ['\\frac { 7 G 2 } { 3 }', '(7?2)/3'], ['9 G 3 ^ { 2 }', '9?3^2'], ['x ^ { 2 } G 3', 'x^2?3'], ['a _ { 1 } G 3', 'a_1?3'],
+        ['{ 7 } G { 2 }', '7?2'], ['7 G \\mathrm { 2 }', '7?2'], ['{ 7 G } 2', '7?2'], ['7 { G 2 }', '7?2'], ['1 2 3 4 G 5 6 7', '1234?567'], ['0 G 1 2 3', '0?123'], ['3 , 5 G 2 0 0', '3,5?200'], ['1 G 2 3 4 5', '1?2345'],
+        ['1 G 2 3 4 G 5 6', '1?234?56'], ['7 G 2 \\frac { 1 } { 2 }', '7?(2+1/2)'], ['2 ^ { 3 G 4 }', '2^(3?4)'], ['x _ { 1 G 2 }', 'x_(1?2)']]) {
+        const r = latexToExpr(l.replace('G', () => gap).replace('G', () => gap)); ok('przerwa między cyframi: ' + l + ' [' + gap + ']', r.expr === e && r.uncertain === true, r);
+    }
+    for (const [l, e] of [['1 G 2 3 4', '1234'], ['1 2 G 3 4 5 G 6 7 8', '12345678'], ['x + 1 0 G 0 0 0 = 3', 'x+10000=3'], ['1 G 2 3 4 , 5 6', '1234,56'], ['\\frac { 1 G 0 0 0 } { 2 }', '1000/2'], ['7 G x', '7x'], ['7 G + 2', '7+2'], ['7 G \\cdot G 2', '7*2'], ['x G + 1 2', 'x+12']]) {
+        const r = latexToExpr(l.replace(/G/g, () => gap)); ok('odstęp nie przeszkadza: ' + l + ' [' + gap + ']', r.expr === e && !r.uncertain, r);
+    }
+}
+ok('zwykła spacja nic nie znaczy', latexToExpr('4 + 7 2').expr === '4+72' && !latexToExpr('4 + 7 2').uncertain);
+// znak zgubiony bez śladu za klamrą: x²·3 → „x ^ { 2 } 3” nie może się stać x^23 ani a₁·3 → a_13
+for (const [l, e] of [['\\cos ^ { 2 } 2 x', 'cos^2 2x'], ['\\sin ^ { 2 } \\, 3 x + 1', 'sin^2 3x+1']]) { const r = latexToExpr(l); ok('potęga funkcji nie skleja się z argumentem: ' + l, r.expr === e && !r.uncertain, r); }
+for (const [l, e] of [['x ^ { 2 } 3', 'x^2?3'], ['a _ { 1 } 3', 'a_1?3'], ['x ^ 2 3 + 1', 'x^2?3+1']]) { const r = latexToExpr(l); ok('cyfra za indeksem górnym albo dolnym: ' + l, r.expr === e && r.uncertain === true, r); }
 // głosowanie dwóch modeli: ten sam zapis mimo nawiasów/spacji; inne liczby nigdy (pomiar B2: sameMath brał je za równe)
-for (const [x, y] of [['(n(n+1))/2+1', '((n(n+1))/2+1)'], ['10((10x-20)/2-(10x+10)/5)=30', '10((10x-20)/2-((10x+10))/5)=30'], ['2 * x + 1', '2x+1'], ['lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ (2n+1)/(6n+5)']]) ok('sameRead: ' + x, sameRead(x, y));
-for (const [x, y] of [['4/125=0.19', '24/125=0.19'], ['21/39<24/39', '20/39<24/39'], ['(a+b)(c)', 'a+b(c)'], ['(x+1)(x-1)', 'x+1)(x-1'], ['x', '']]) ok('nie sameRead: ' + x + ' | ' + y, !sameRead(x, y));
+for (const [x, y] of [['(n(n+1))/2+1', '((n(n+1))/2+1)'], ['10((10x-20)/2-(10x+10)/5)=30', '10((10x-20)/2-((10x+10))/5)=30'], ['2 * x + 1', '2x+1'], ['2*(x+1)*3', '2(x+1)3'], ['lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ (2n+1)/(6n+5)']]) ok('sameRead: ' + x, sameRead(x, y));
+for (const [x, y] of [['4/125=0.19', '24/125=0.19'], ['21/39<24/39', '20/39<24/39'], ['(a+b)(c)', 'a+b(c)'], ['(x+1)(x-1)', 'x+1)(x-1'], ['4+7*2', '4+72'], ['3^2*5', '3^25'], ['1,5*2', '1,52'], ['x', '']]) ok('nie sameRead: ' + x + ' | ' + y, !sameRead(x, y));
 
 // Paczka A: inteligentne wklejanie ze schowka (clipboardToExpr: LaTeX, MathML, ChatGPT $…$, ** , całki, pochodne, cases)
+// wklejanie nie pokaże „sprawdź”, więc odstęp między cyframi zostaje jak dotąd
+for (const [clip, want] of [['$$7\\ 2+\\frac{1}{2}$$', '72+1/2'], ['$x^{2}\\,3$', 'x^23'], ['$$1\\,234+\\frac{1}{2}$$', '1234+1/2'], ['$$\\frac{7\\:2}{3}$$', '72/3'], ['$$\\frac{7~2}{3}$$', '72/3']]) ok('wklejanie bez zmian: ' + clip, clipboardToExpr(clip) === want, clipboardToExpr(clip));
 ok('clipboardToExpr istnieje', typeof clipboardToExpr === 'function');
 if (typeof clipboardToExpr === 'function') {
     for (const [clip, want] of [

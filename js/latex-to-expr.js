@@ -8,6 +8,8 @@
         '\\scriptstyle', '\\left', '\\right', '\\big', '\\Big', '\\bigg', '\\Bigg', '\\bigl', '\\bigr', '\\Bigl', '\\Bigr',
         '\\biggl', '\\biggr', '\\Biggl', '\\Biggr', '~', '\\limits', '\\nolimits',
         '\\bf', '\\rm', '\\sf', '\\tt', '\\it', '\\boldmath']);
+    // jawny odstęp: między cyframi znaczy, że model widział przerwę (zwykła spacja nic nie znaczy, bo rozdziela każdy znak)
+    const GAP = new Set(['\\,', '\\;', '\\:', '\\ ', '\\quad', '\\qquad', '~']);
     const WORD = { '\\infty': '∞', '\\to': '→', '\\rightarrow': '→', '\\longrightarrow': '→', '\\cdot': '*', '\\times': '*', '\\ast': '*',
         '\\div': '/', '\\%': '%', '\\vert': '|',
         '\\pi': 'pi', '\\{': '(', '\\}': ')', '\\lbrace': '(', '\\rbrace': ')', '\\lbrack': '(', '\\rbrack': ')',
@@ -401,6 +403,20 @@
             }
             return f;
         }
+        /** Czy cyfra kończąca s i cyfra zaczynająca kawałek od tokenu `at` to dwie liczby bez znaku między nimi: „7 \\ 2”, „x ^ { 2 } 3”.
+         * Przerwa w poprawnym zapisie tysięcy (1 234, 12 345 678,9) nie rozdziela liczby. */
+        function lostSign(/** @type {string} */ s, /** @type {number} */ at) {
+            if (/[\^_]\d+$/.test(s)) return true; // potęga albo indeks już się skończył
+            const digit = (/** @type {number} */ k) => /^\d$/.test(t[k]), inNumber = (/** @type {number} */ k) => GAP.has(t[k]) || /^[\d.,]$/.test(t[k] || '');
+            let a = at - 1, b = at;
+            while (!digit(a)) a--;
+            while (!digit(b)) b++;
+            if (!t.slice(a, b).some((x) => GAP.has(x))) return false;
+            for (a = at; inNumber(a - 1); a--);
+            for (b = at; inNumber(b); b++);
+            const number = t.slice(a, b).map((x) => (GAP.has(x) ? ' ' : x)).join('').replace(/ +/g, ' ').replace(/^[ .,]+|[ .,]+$/g, '');
+            return !/^[1-9]\d{0,2}(?: \d{3})+(?:[.,]\d+)?$/.test(number);
+        }
         function seq(/** @type {string} */ end) {
             let s = '', prevFrac = false, parts = 0, lastFrac = false, lastBare = false, fracAt = 0, bare = false, divided = false, afterFn = false;
             // otwarty argument funkcji po ułamku: letters = litery (bez π) w ułamku i dalszych czynnikach, more = czynnik po ułamku
@@ -409,7 +425,7 @@
             // wide = odstęp \\quad, unitEnd = s kończy się jednostką
             let numAt = -1, mixedAt = -1, wide = false, unitEnd = false, marked = '';
             while (peek() !== undefined && peek() !== end) {
-                const head = peek(), u = mixedAt >= 0 && unit();
+                const head = peek(), from = i, u = mixedAt >= 0 && unit();
                 if (mode === 'marked' && head === MIXED_MARK) { i++; marked = arg(); continue; }
                 if (u) { // kalkulator nie zna „(3+1/2) cm”, więc przy jednostce liczba dziesiętna
                     const dec = decimal(s.slice(mixedAt)) + ' ' + u, before = s.slice(0, mixedAt);
@@ -464,7 +480,7 @@
                 if (mix) {
                     const before = s.slice(0, Math.max(0, numAt)), fn = FN_END.test(before);
                     if (numAt >= 0 && direct && /^[1-9]/.test(s.slice(numAt)) && Number(mix[1]) > 0 && Number(mix[1]) < Number(mix[2])
-                        && (fn || (before.endsWith('|') ? before.split('|').length % 2 === 0 : /(?:^|[+\-*/=<>≤≥≈(]|^lim \S+ |Σ\(\S+\) )$/.test(before)))) {
+                        && (fn || (before.endsWith('|') ? before.split('|').length % 2 === 0 : /(?:^|[+\-*/=<>≤≥≈(?]|^lim \S+ |Σ\(\S+\) )$/.test(before)))) {
                         if (fn || wide) mixedDoubt = true; // sin 3½, „3   ½” z dużą przerwą
                         s = before + '(' + s.slice(numAt) + '+' + piece + ')';
                         mixedAt = before.length; numAt = -1; prevFrac = wide = lastBare = lastFrac = false;
@@ -477,6 +493,10 @@
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
                 if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || (prevFrac && piece[0] !== '^')))
                     || (prevFrac && /^[0-9]/.test(piece))) s += '*';
+                else if (!mode && /\d$/.test(s) && /^\d/.test(piece)) { // wklejanie nie pokaże „?” ani „sprawdź”, więc tam bez zmian
+                    if (FN_END.test(s)) s += ' '; // cos² 2x → cos^2 2x, nie cos^22x
+                    else if (lostSign(s, from)) { unsure = true; numAt = /^\d+$/.test(piece) ? s.length + 1 : -1; piece = '?' + piece; }
+                }
                 else if ((/[a-zA-Z]$/.test(s) || /(?:sin|cos|tan|tg|cot|ctg|ln|log|sec|csc|sinh|cosh|tanh)\^\d+$/.test(s)) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
                 if (curFrac) { fracAt = s.length; bare = !whole; }
                 if (curMixed) mixedAt = s.length;
@@ -622,14 +642,14 @@
     }
 
     /**
-     * Dwa odczyty dają ten sam zapis (głosowanie dwóch modeli w workerze): bez spacji i znaków mnożenia, bez nawiasów
+     * Dwa odczyty dają ten sam zapis (głosowanie dwóch modeli w workerze): bez spacji i znaków mnożenia (poza tym między cyframi), bez nawiasów
      * wokół całości i podwójnych „((…))”. Celowo nie sprawdza równoważności matematycznej — „4/125=0.19” i „24/125=0.19”
      * mają ten sam zbiór rozwiązań, a to inne odczyty (pomiar B2 2026-12-12).
      * @param {string} a @param {string} b @returns {boolean}
      */
     function sameRead(a, b) {
         const canon = (/** @type {string} */ x) => {
-            const t = String(x || '').replace(/\s+/g, '').replace(/[*·]/g, '');
+            const t = String(x || '').replace(/\s+/g, '').replace(/(?<!\d)[*·]|[*·](?!\d)/g, ''); // 7*2 i 72 to różne odczyty
             /** @type {number[]} */ const match = [], stack = [];
             for (let i = 0; i < t.length; i++) {
                 if (t[i] === '(') stack.push(i);
