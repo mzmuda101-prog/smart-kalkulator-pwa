@@ -193,7 +193,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                 // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „8.”): po błędzie pełnej linii albo gdy
                 // odczyt ma niepewny śmieć na samym początku (np. „8.” odczytane jako „? ,log_3(x-1)=2”)
                 // także pewny odczyt z etykietą „(d)f(x)=…” (tłumacz bierze ją za mnożenie; kartki ćwiczeń 2026-12-14: 8 z 15 cicho złych)
-                const badStart = result && (result.error || (result.uncertain && /^\s*[?(]/.test(result.expr || '')) || LABEL_EXPR.test(result.expr || ''));
+                const badStart = result && (result.error || (result.uncertain && /^\s*(?:\?|\((?!\d+\+\d+\/))/.test(result.expr || '')) || LABEL_EXPR.test(result.expr || ''));
                 if (c === 0 && badStart && g.MATM0_FIMG.stripLeftLabel) {
                     const stripped = g.MATM0_FIMG.stripLeftLabel(cand, NUM_LABEL_LATEX.test(result.latex || '') ? 3 : undefined);
                     if (stripped) {

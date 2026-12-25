@@ -21,6 +21,133 @@ function ok(name, cond, got) {
     console.log('  ✗', name, got === undefined ? '' : '→ ' + JSON.stringify(got));
 }
 
+// Liczba mieszana (zdjęcie 2026-12-23: 3½ czytane jako 3·½, pewne 1,5): w druku 3½ to 3+½. Trzecie pole: wartość policzona ręcznie
+// (przy x podstawione x = 2), null = tylko zapis; czwarte: „sprawdź”.
+for (const [l, want, val, unsure] of /** @type {[string, string, number|null, boolean?][]} */ ([
+    ['3 \\frac { 1 } { 2 }', '3+1/2', 3.5],
+    ['1 2 \\frac { 3 } { 4 }', '12+3/4', 12.75],
+    ['2 { \\textstyle \\frac { 1 } { 3 } } + 1 { \\textstyle \\frac { 1 } { 2 } }', '(2+1/3)+(1+1/2)', 23 / 6],
+    ['4 \\frac { 3 } { 4 } - 1 \\frac { 1 } { 2 }', '(4+3/4)-(1+1/2)', 3.25],
+    ['- 1 { \\frac { 1 } { 2 } }', '-(1+1/2)', -1.5],
+    ['2 \\div 3 \\frac { 1 } { 2 }', '2/(3+1/2)', 4 / 7],
+    ['5 \\frac { 2 } { 5 } \\cdot 2', '(5+2/5)*2', 10.8],
+    ['\\frac { 3 \\frac { 1 } { 2 } } { 2 }', '(3+1/2)/2', 1.75],
+    ['\\sqrt { 2 \\frac { 1 } { 4 } }', 'sqrt(2+1/4)', null],
+    ['x = 2 \\frac { 1 } { 3 }', 'x=(2+1/3)', null],
+    ['3 { \\textstyle \\frac { 1 } { 2 } } \\, \\mathbf { c m }', '3.5 cm', null, true],
+    ['2 \\frac { 1 } { 3 } x', '(2+1/3)x', null, true],
+    ['2 \\frac { 1 } { 3 } ( x + 1 )', '(2+1/3)(x+1)', null, true],
+    ['2 \\frac { 1 } { 3 } \\frac { 3 } { 4 }', '(2+1/3)*3/4', 1.75, true],
+    ['2 \\frac { 1 } { 2 } ^ { 2 }', '(2+1/2)^2', null, true],
+    ['\\sin 3 \\frac { 1 } { 2 }', 'sin(3+1/2)', null, true],
+    ['3 \\quad \\frac { 1 } { 2 }', '3+1/2', 3.5, true],
+    ['( 1 \\frac { 1 } { 2 } ) ^ { 2 }', '(1+1/2)^2', null],
+    ['\\lim _ { x \\to 2 } 3 \\frac { 1 } { 2 } + x', 'lim x→2 (3+1/2)+x', null],
+    ['2 \\frac { 1 } { 2 } 3 \\frac { 1 } { 4 }', '(2+1/2)*(3+1/4)', 8.125, true],
+    ['2 \\frac { 1 } { 2 } 3 \\frac { 1 } { 4 } \\mathrm { c m }', '(2+1/2)*3.25 cm', null, true],
+    ['1 \\frac { 7 } { 50 } \\mathrm { c m }', '1.14 cm', null, true],
+    ['1 \\frac { 1 } { 128 } \\mathrm { k g }', '1.0078125 kg', null, true],
+    ['\\sin 3 \\frac { 1 } { 2 } \\mathrm { c m }', 'sin(3.5 cm)', null, true],
+    ['2 \\div 3 \\frac { 1 } { 2 } \\mathrm { c m }', '2/3.5 cm', null, true],
+    ['\\sum _ { k = 1 } ^ { 3 \\frac { 1 } { 2 } } k', 'Σ(k=1..(3+1/2)) k', null, true],
+    // cyfra przed klamrą albo \\mathbf mogła należeć do liczby: 23¼ czy 2·3¼
+    ['2 { 3 \\frac { 1 } { 4 } }', '2(3+1/4)', null, true],
+    ['2 \\mathbf { 3 \\frac { 1 } { 4 } }', '2(3+1/4)', null, true],
+    ['{ 3 \\frac { 1 } { 2 } } x', '(3+1/2)x', null, true],
+    ['2 { 3 \\frac { 1 } { 4 } } \\mathrm { c m }', '2*3.25 cm', null, true],
+    ['1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 \\frac { 1 } { 2 } \\mathrm { c m }', '123456789012345678.5 cm', null, true],
+    ['3 \\frac { 1 } { 2 } | x |', '(3+1/2)|x|', null, true],
+    ['| 1 \\frac { 1 } { 2 } - 4 | + | 2 \\frac { 1 } { 2 } |', '|(1+1/2)-4|+|(2+1/2)|', null],
+    // zostaje mnożeniem
+    ['2 \\cdot \\frac { 1 } { 3 } x', '2*1/3x', null],
+    ['3 \\cdot \\frac { 1 } { 2 }', '3*1/2', 1.5],
+    ['x \\frac { 1 } { 2 }', 'x*1/2', 1],
+    ['\\left( 3 \\right) \\frac { 1 } { 2 }', '(3)1/2', null, true],
+    ['( 3 ) \\frac { 1 } { 2 }', '1/2', 0.5, true],
+    ['a _ { 3 } \\frac { 1 } { 2 }', 'a_3*1/2', null],
+    ['3 \\frac { 5 } { 2 }', '3*5/2', 7.5, true],
+    ['0 \\frac { 1 } { 2 }', '0*1/2', 0, true],
+    ['0 \\frac { 3 } { 4 } + 1', '0*3/4+1', 1, true],
+    ['3 . 5 \\frac { 1 } { 2 }', '3.5*1/2', 1.75, true],
+    ['2 \\frac { x } { 3 }', '2x/3', null],
+])) {
+    const r = latexToExpr(l), v = val === null ? null : Function('x', 'return ' + r.expr)(2);
+    ok('liczba mieszana: ' + l, r.expr === want && !!r.uncertain === !!unsure && (val === null || Math.abs(v - val) < 1e-12), [r, v]);
+}
+
+ok('liczba mieszana: 2⅓ cm nie ma skończonego zapisu', !!latexToExpr('2 \\frac { 1 } { 3 } \\mathrm { c m }').error);
+ok('nawias zapisany wprost to nie liczba mieszana: x(3+26/7) bez „sprawdź”', !latexToExpr('x ( 3 + \\frac { 26 } { 7 } ) \\cdot 30').uncertain);
+ok('nawias wpisany wprost zostaje: (3½) i (3+½)', latexToExpr('( 3 \\frac { 1 } { 2 } )').expr === '(3+1/2)' && latexToExpr('( 3 + \\frac { 1 } { 2 } )').expr === '(3+1/2)');
+// Wklejanie nie ma jak pokazać „sprawdź”, więc 3½ to liczba mieszana tylko przy jednoznacznym zapisie źródłowym; w innym
+// razie wynik jest dokładnie taki jak przed v1.09.82. Trzecie pole: wartość policzona ręcznie (recenzje PR 38).
+const HALF = '\\frac{1}{2}';
+for (const [tex, want, val] of /** @type {[string, string|null, number?][]} */ ([
+    // jednoznaczne: nawias zawsze, bo wklejenie trafia w miejsce kursora
+    ['3' + HALF, '(3+1/2)', 3.5], ['(3' + HALF + ')', '(3+1/2)', 3.5], ['(3+' + HALF + ')', '(3+1/2)', 3.5], ['3\\tfrac12', '(3+1/2)', 3.5],
+    ['2\\div 1' + HALF, '2/(1+1/2)', 4 / 3], ['5-1' + HALF, '5-(1+1/2)', 3.5], ['2' + HALF + '=\\frac{5}{2}', '(2+1/2)=5/2'],
+    ['\\begin{cases} x=1' + HALF + ' \\\\ y=2 \\end{cases}', 'x=(1+1/2); y=2'], ['\\int_{0}^{1' + HALF + '} x \\, dx', 'całka x od 0 do (1+1/2)'],
+    // dwuznaczne otoczenie
+    ['2\\frac{1}{3}x', '2*1/3x'], ['0' + HALF, '0*1/2'], ['3\\frac{5}{2}', '3*5/2'], ['2{3\\frac{1}{4}}', '23*1/4'], ['2' + HALF + ' 3\\frac{1}{4}', '2*1/2*3*1/4'],
+    ['2' + HALF + ' 3\\frac{1}{4}\\mathrm{cm}', null], ['3' + HALF + '\\mathrm{cm}', null], ['1' + HALF + '+2\\frac{1}{3}x', '1*1/2+2*1/3x'], ['\\sqrt3' + HALF, 'sqrt(3)1/2'],
+    // z nowym odczytem równość byłaby fałszywa
+    ['2' + HALF + '^2=' + HALF, '2*(1/2)^2=1/2'], ['2' + HALF + ' 3\\frac{1}{4}=\\frac{3}{4}', '2*1/2*3*1/4=3/4'], ['8' + HALF + '=4', '8*1/2=4'],
+    ['2\\frac{1}{3}\\frac{3}{4}=' + HALF, '2*1/3*3/4=1/2'], ['2' + HALF + '\\frac{2}{5}=\\frac{2}{5}', '2*1/2*2/5=2/5'],
+    ['3\\quad' + HALF + '=\\frac{3}{2}', '3*1/2=3/2'], ['3 \\quad ' + HALF + ' = 1.5', '3*1/2=1.5'],
+    ['\\sqrt{8' + HALF + '}=2', 'sqrt(8*1/2)=2'], ['\\sqrt{2\\frac{1}{4}}=1.5', 'sqrt(2+1/4)=1.5'], ['|1' + HALF + '-4|=3.5', '|1*1/2-4|=3.5'], ['|1' + HALF + '-4|=2.5', '|(1+1/2)-4|=2.5'],
+    ['\\sqrt[3]{3\\frac{3}{8}}=1.5', '∛(3+3/8)=1.5'], ['\\sqrt[3]{16' + HALF + '}=2', '∛(16*1/2)=2'],
+    // przerwa albo klamra między liczbą a ułamkiem, także ta, którą wklejanie potem usuwa
+    ['3 \\quad ' + HALF, '3*1/2'], ['1\\quad 2' + HALF, '12*1/2'], ['3\\quad{' + HALF + '}', '3*1/2'], ['3\\quad{\\textstyle' + HALF + '}', '3*1/2'],
+    ['3\\quad\\,' + HALF, '3*1/2'], ['3\\,\\quad' + HALF, '3*1/2'], ['{3}\\quad' + HALF, '3*1/2'], ['3\\,' + HALF, '3*1/2'],
+    ['3\\quad' + HALF + '+1' + HALF, '3*1/2+1*1/2'],
+    ['3' + HALF + '+3\\quad' + HALF, '3*1/2+3*1/2'], ['3' + HALF + '+{3}' + HALF, '3*1/2+3*1/2'], // ta sama liczba drugi raz, już z przerwą
+    ['\\begin{pmatrix}3 & ' + HALF + '\\\\1 & 2\\end{pmatrix}', '3*1/2; 12'], ['\\begin{pmatrix}1 & 2' + HALF + '\\\\1 & 2\\end{pmatrix}', '12*1/2; 12'],
+])) {
+    const r = clipboardToExpr('$$' + tex + '$$');
+    ok('wklejanie liczby mieszanej: ' + tex, r === want && (val === undefined || Math.abs(Function('return ' + r)() - val) < 1e-12), r);
+}
+for (const [before, val] of /** @type {[string, number][]} */ ([['10-', 6.5], ['2*', 7], ['7/', 2]])) {
+    for (const tex of ['3' + HALF, '(3' + HALF + ')', '(3+' + HALF + ')']) {
+        const e = before + clipboardToExpr('$$' + tex + '$$');
+        ok('wklejenie ' + tex + ' w polu po „' + before + '”', Function('return ' + e)() === val, e);
+    }
+}
+// MathML: niewidoczny plus (U+2064) między liczbą a ułamkiem to liczba mieszana, tak samo jak zapis bez znaku; gdzie indziej cały zapis zostaje jak przed v1.09.82
+const MN = (/** @type {number|string} */ n) => '<mn>' + n + '</mn>', MO = (/** @type {string} */ o) => '<mo>' + o + '</mo>';
+const MF = (/** @type {number|string} */ a, /** @type {number|string} */ b) => '<mfrac>' + MN(a) + MN(b) + '</mfrac>';
+for (const sep of ['', MO('&#x2064;')]) {
+    for (const [xml, want, val] of /** @type {[string, string, number?][]} */ ([
+        [MN(2) + sep + MF(1, 3), '(2+1/3)', 7 / 3], [MN(4) + MO('-') + MN(2) + sep + MF(1, 3), '4-(2+1/3)', 5 / 3],
+        [MN(2) + sep + MF(1, 3) + MO('⋅') + MN(3), '(2+1/3)*3', 7], [MN(7) + MO('÷') + MN(2) + sep + MF(1, 3), '7/(2+1/3)', 3],
+        [MO('-') + MN(2) + sep + MF(1, 3), '-(2+1/3)', -7 / 3], [MO('−') + MN(3) + sep + MF(1, 2), '-(3+1/2)', -3.5],
+        [MN(5) + MO('-') + '<mrow>' + MN(1) + sep + MF(1, 2) + '</mrow>', '5-(1+1/2)', 3.5], [MN(2) + MO('÷') + MN(3) + sep + MF(1, 2), '2/(3+1/2)', 4 / 7],
+        [MN(3) + sep + MF(1, 2) + MO('×') + MN(2), '(3+1/2)*2', 7], [MN(2) + MO('×') + MN(3) + sep + MF(1, 2), '2*(3+1/2)', 7],
+        [MN(2) + sep + MF(1, 3) + '<mi>x</mi>', '2*1/3x'],
+    ])) {
+        const r = clipboardToExpr('<math>' + xml + '</math>');
+        ok('MathML ' + xml, r === want && (val === undefined || Math.abs(Function('return ' + r)() - val) < 1e-12), r);
+    }
+}
+for (const [xml, want] of [
+    [MN(2) + MO('&#x2062;') + MF(1, 3), '2*1/3'], [MN(2) + MO('&#x2062;') + MF(1, 3) + MO('+') + MN(1) + MF(1, 2), '2*1/3+(1+1/2)'],
+    [MN(2) + MO('&#x2062;') + '<mfrac><mi>x</mi>' + MN(3) + '</mfrac>', '2x/3'],
+    // recenzja 2 PR 38: nieużyty U+2064 nigdy nie staje się gołym plusem
+    [MN(2) + MO('&#x2062;') + '<mrow>' + MN(3) + MO('&#x2064;') + MF(1, 2) + '</mrow>', '23*1/2'],
+    [MN(3) + MO('&#x2064;') + MF(1, 2) + MO('+') + MN(2) + MO('&#x2062;') + MN(3) + MO('&#x2064;') + MF(1, 4), '3*1/2+23*1/4'],
+    [MN(1) + '<mspace width="1em"/>' + MN(2) + MO('&#x2064;') + MF(1, 3), '12*1/3'], [MN(1) + '<mtext>&nbsp;</mtext>' + MN(2) + MO('&#x2064;') + MF(1, 3), '12*1/3'],
+    [MO('-') + MN(1) + MO('&#x2064;') + MF(3, 2), '-1*3/2'], [MN(5) + MO('-') + MN(1) + MO('&#x2064;') + MF(5, 2), '5-1*5/2'],
+    [MN(5) + MO('-') + MN(1) + MN(2) + MO('&#x2064;') + MF(1, 3), '5-12*1/3'], [MN(2) + MO('×') + MN(1) + MN(2) + MO('&#x2064;') + MF(1, 3), '2*12*1/3'],
+    [MN(2) + MO('&#x2064;') + MF(5, 3), '2*5/3'], [MN('3.5') + MO('&#x2064;') + MF(1, 2), '3.5*1/2'],
+    [MN(1) + MF(1, 2) + MO('+') + MN(2) + MO('&#x2064;') + MF(5, 3), '1*1/2+2*5/3'], ['<mi>x</mi>' + MO('&#x2064;') + '<mi>y</mi>' + MO('+') + MN(1) + MF(1, 2), 'x y+1*1/2'],
+    ['<msqrt>' + MN(6) + MN(6) + MF(1, 8) + '</msqrt>', 'sqrt(66*1/8)'], ['<msqrt>' + MN(2) + MF(1, 4) + '</msqrt>', 'sqrt(2+1/4)'],
+    // 2·5 z niewidocznym znakiem między cyframi skleja się w 25, więc reszta też zostaje jak była
+    [MN(1) + MF(1, 2) + MO('+') + MN(2) + MO('&#x2062;') + MN(5), '1*1/2+25'],
+    [MN(3) + '<mspace width="2em"/>' + MF(1, 2), '3*1/2'], [MN(3) + '<mtext>&nbsp;</mtext>' + MF(1, 2), '3*1/2'], [MN(3) + MO('&#x2063;') + MF(1, 2), '3*1/2'],
+]) {
+    const r = clipboardToExpr('<math>' + xml + '</math>');
+    ok('MathML ' + xml, r === want, r);
+}
+ok('MathML 2⁢x zostaje 2x', clipboardToExpr('<math><mn>2</mn><mo>&#x2062;</mo><mi>x</mi><mo>+</mo><mn>1</mn></math>') === '2x+1');
+
 // Ułamek z kreską jest całością (zgłoszenie 2026-12-23: „÷ \frac{1}{2}” → „/1/2” dawało 71 zamiast 80, a przy samym „2 ÷ ½” 1 zamiast 4,
 // bez żadnego „sprawdź”). Nawias tylko tam, gdzie bez niego zmienia się wartość.
 for (const [l, want, unsure] of /** @type {[string, string, boolean?][]} */ ([
@@ -424,7 +551,7 @@ for (const [l, e] of [
 ]) { const r = latexToExpr(l); ok('bez ścinania prawdziwego wzoru: ' + l, r.expr === e && !r.uncertain, r); }
 // Ciche sklejanie ułamków / logarytmów / dzielenia / procentów (audyt 2026-12-11)
 for (const [l, e] of [
-    ['2 \\frac { 1 } { 3 }', '2*1/3'],
+    ['2 \\frac { 1 } { 3 }', '2+1/3'],
     ['\\frac { 1 } { 2 } 3', '1/2*3'],
     ['\\frac { 1 } { 2 } \\frac { 3 } { 4 }', '1/2*3/4'],
     ['x \\frac { 1 } { 2 } = 3', 'x*1/2=3'],
