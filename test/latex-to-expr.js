@@ -41,6 +41,19 @@ for (const [l, want, val, unsure] of /** @type {[string, string, number|null, bo
     ['2 \\frac { 1 } { 2 } ^ { 2 }', '(2+1/2)^2', null, true],
     ['\\sin 3 \\frac { 1 } { 2 }', 'sin(3+1/2)', null, true],
     ['3 \\quad \\frac { 1 } { 2 }', '3+1/2', 3.5, true],
+    ['( 1 \\frac { 1 } { 2 } ) ^ { 2 }', '(1+1/2)^2', null],
+    ['\\lim _ { x \\to 2 } 3 \\frac { 1 } { 2 } + x', 'lim x→2 (3+1/2)+x', null],
+    ['2 \\frac { 1 } { 2 } 3 \\frac { 1 } { 4 }', '(2+1/2)*(3+1/4)', 8.125, true],
+    ['2 \\frac { 1 } { 2 } 3 \\frac { 1 } { 4 } \\mathrm { c m }', '(2+1/2)*3.25 cm', null, true],
+    ['1 \\frac { 7 } { 50 } \\mathrm { c m }', '1.14 cm', null, true],
+    ['1 \\frac { 1 } { 128 } \\mathrm { k g }', '1.0078125 kg', null, true],
+    ['\\sin 3 \\frac { 1 } { 2 } \\mathrm { c m }', 'sin(3.5 cm)', null, true],
+    ['2 \\div 3 \\frac { 1 } { 2 } \\mathrm { c m }', '2/3.5 cm', null, true],
+    ['\\sum _ { k = 1 } ^ { 3 \\frac { 1 } { 2 } } k', 'Σ(k=1..(3+1/2)) k', null, true],
+    // cyfra przed klamrą albo \\mathbf mogła należeć do liczby: 23¼ czy 2·3¼
+    ['2 { 3 \\frac { 1 } { 4 } }', '2(3+1/4)', null, true],
+    ['2 \\mathbf { 3 \\frac { 1 } { 4 } }', '2(3+1/4)', null, true],
+    ['{ 3 \\frac { 1 } { 2 } } x', '(3+1/2)x', null, true],
     // zostaje mnożeniem
     ['2 \\cdot \\frac { 1 } { 3 } x', '2*1/3x', null],
     ['3 \\cdot \\frac { 1 } { 2 }', '3*1/2', 1.5],
@@ -49,12 +62,29 @@ for (const [l, want, val, unsure] of /** @type {[string, string, number|null, bo
     ['( 3 ) \\frac { 1 } { 2 }', '1/2', 0.5, true],
     ['a _ { 3 } \\frac { 1 } { 2 }', 'a_3*1/2', null],
     ['3 \\frac { 5 } { 2 }', '3*5/2', 7.5, true],
+    ['0 \\frac { 1 } { 2 }', '0*1/2', 0, true],
+    ['0 \\frac { 3 } { 4 } + 1', '0*3/4+1', 1, true],
     ['3 . 5 \\frac { 1 } { 2 }', '3.5*1/2', 1.75, true],
     ['2 \\frac { x } { 3 }', '2x/3', null],
 ])) {
     const r = latexToExpr(l), v = val === null ? null : Function('x', 'return ' + r.expr)(2);
     ok('liczba mieszana: ' + l, r.expr === want && !!r.uncertain === !!unsure && (val === null || Math.abs(v - val) < 1e-12), [r, v]);
 }
+
+ok('liczba mieszana: 2⅓ cm nie ma skończonego zapisu', !!latexToExpr('2 \\frac { 1 } { 3 } \\mathrm { c m }').error);
+ok('nawias zapisany wprost to nie liczba mieszana: x(3+26/7) bez „sprawdź”', !latexToExpr('x ( 3 + \\frac { 26 } { 7 } ) \\cdot 30').uncertain);
+// Wklejanie nie ma jak pokazać „sprawdź”, więc przy wątpliwości zostaje zapis bez liczby mieszanej (jak przed v1.09.82).
+for (const [tex, want] of /** @type {[string, string|null][]} */ ([
+    ['3\\frac{1}{2}', '3+1/2'], ['2\\div 1\\frac{1}{2}', '2/(1+1/2)'],
+    ['2\\frac{1}{3}x', '2*1/3x'], ['0\\frac{1}{2}', '0*1/2'], ['2{3\\frac{1}{4}}', '23*1/4'], ['3 \\quad \\frac{1}{2}', '3*1/2'],
+    ['2\\frac{1}{2} 3\\frac{1}{4}', '2*1/2*3*1/4'], ['2\\frac{1}{2} 3\\frac{1}{4}\\mathrm{cm}', null], ['3\\frac{1}{2}\\mathrm{cm}', null],
+])) ok('wklejanie liczby mieszanej: ' + tex, clipboardToExpr('$' + tex + '$') === want, clipboardToExpr('$' + tex + '$'));
+// MathML: niewidoczne mnożenie (U+2062) i niewidoczny plus (U+2064) rozstrzygają, czym jest 2⅓
+for (const [sep, want] of [['<mo>&#x2062;</mo>', '2*1/3'], ['<mo>&#x2064;</mo>', '2+1/3'], ['', '2+1/3']]) {
+    const r = clipboardToExpr('<math><mn>2</mn>' + sep + '<mfrac><mn>1</mn><mn>3</mn></mfrac></math>');
+    ok('MathML 2⅓ z „' + sep + '”', r === want, r);
+}
+ok('MathML 2⁢x zostaje 2x', clipboardToExpr('<math><mn>2</mn><mo>&#x2062;</mo><mi>x</mi><mo>+</mo><mn>1</mn></math>') === '2x+1');
 
 // Ułamek z kreską jest całością (zgłoszenie 2026-12-23: „÷ \frac{1}{2}” → „/1/2” dawało 71 zamiast 80, a przy samym „2 ÷ ½” 1 zamiast 4,
 // bez żadnego „sprawdź”). Nawias tylko tam, gdzie bez niego zmienia się wartość.

@@ -119,8 +119,8 @@
         return out;
     }
 
-    /** @param {string} latex */
-    function latexToExpr(latex) {
+    /** @param {string} latex @param {boolean} [noMixed] 3½ zostaje iloczynem 3*1/2 (zapis sprzed v1.09.82) */
+    function latexToExpr(latex, noMixed) {
         // znane potknięcia modelu: \\left, \\(, „sqrt” bez ukośnika; głowa granicy ze zdjęcia pod kątem
         // (\mathop\{ {lim} }, {mathop\mathrm{lim}}, \ operatorname\* {l i i}, \mathop\underset…) → \lim; reszta bez zmian
         // na początku same litery/polecenia (bez cyfr, nawiasów, \\frac, \\sqrt), potem _{x \\to …} — to zawsze granica
@@ -161,7 +161,7 @@
         // operator pochodnej \frac{d}{dx} … / \frac{d^2}{dx^2} … również w głównym tłumaczu (skaner + wklejanie)
         const derHead = /^\\(?:[dt]?frac)\s*\{\s*(?:\\mathrm\s*\{\s*d\s*\}|d)(\s*\^\s*\{?\s*2\s*\}?)?\s*\}\s*\{\s*(?:\\mathrm\s*\{\s*d\s*\}|d)\s*([a-zA-Z])(?:\s*\^\s*\{?\s*2\s*\}?)?\s*\}\s*([\s\S]+)$/.exec(head.trim());
         if (derHead) {
-            const inner = latexToExpr(derHead[3]);
+            const inner = latexToExpr(derHead[3], noMixed);
             if (inner.error) return inner;
             const ord2 = !!derHead[1], dv = derHead[2].toLowerCase();
             const expr = ord2 ? 'pochodna druga ' + inner.expr : (dv === 'x' ? 'pochodna ' + inner.expr : 'pochodna ' + inner.expr + ' po ' + dv);
@@ -205,7 +205,7 @@
         // model podwaja ukośnik: \\\\frac, \\\\left, \\\\( → \\frac, \\left, (
         const t = tokenize(head.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\([()])/g, '$1').replace(/\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/g, '\\$1') // \\fracfrac
             .replace(/(^|[^\\a-zA-Z])(sqrt|frac)(?![a-zA-Z])/g, '$1\\$2'));
-        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false, fracPost = false, fnArg = false, mixedDoubt = false, atomBare = false;
+        let i = 0, unsure = false, atomFrac = false, chainLim = false, paramLim = false, colonDiv = false, fracPost = false, fnArg = false, mixedDoubt = false, atomBare = false, atomMixed = false;
         const peek = () => t[i];
         const fail = (/** @type {string} */ why) => { throw new Error(why); };
 
@@ -259,6 +259,14 @@
             i = j + 1;
             return name;
         }
+        /** „(1+7/50)” → „1.14”; ułamek okresowy (2⅓ cm) nie ma skończonego zapisu. */
+        function decimal(/** @type {string} */ mixed) {
+            const [whole, num, den] = (mixed.match(/\d+/g) || []).map(Number);
+            for (let k = 1, pow = 10; k <= 9; k++, pow *= 10) {
+                if ((num * pow) % den === 0) return whole + '.' + String(num * pow / den).padStart(k, '0');
+            }
+            return fail('ułamek okresowy z jednostką');
+        }
         // bez nawiasu tylko jedna liczba albo jedna litera: 1/(2n), n^(2n)
         // pierwiastek z jednym nawiasem obejmującym całość też jest atomem: x/sqrt(…)
         const isCall = (/** @type {string} */ s) => {
@@ -271,7 +279,7 @@
             }
             return false;
         };
-        const MIXED = /^\((\d+\+\d+\/\d+)\)$/; // sama liczba mieszana, już w nawiasie
+        const MIXED = noMixed ? /(?!)/ : /^\((\d+\+\d+\/\d+)\)$/; // sama liczba mieszana, już w nawiasie
         const wrap = (/** @type {string} */ s) => /^(\d+(\.\d+)?|[a-z]|∞)$/.test(s) || MIXED.test(s) || isCall(s) ? s : '(' + s + ')';
 
         function limit() {
@@ -292,7 +300,7 @@
         }
 
         function atom() {
-            atomFrac = atomBare = false;
+            atomFrac = atomBare = atomMixed = false;
             const x = t[i++];
             if (SKIP.has(x)) return '';
             if (x in WORD) { if (WORD[x] === null) fail('nieobsługiwane ' + x); return WORD[x]; }
@@ -317,6 +325,7 @@
                 }
                 const sm = /^([a-z])=(.+)$/.exec(lo);
                 if (!sm || !hi) fail('niepełna suma sigma');
+                if (/\(\d+\+\d+\/\d+\)/.test(lo + hi)) mixedDoubt = true; // Σ do 3½
                 return 'Σ(' + sm[1] + '=' + sm[2] + '..' + hi + ') ';
             }
             if (x === '\\sqrt') {
@@ -394,29 +403,25 @@
             let s = '', prevFrac = false, parts = 0, lastFrac = false, lastBare = false, fracAt = 0, bare = false, divided = false, afterFn = false;
             // otwarty argument funkcji po ułamku: letters = litery (bez π) w ułamku i dalszych czynnikach, more = czynnik po ułamku
             /** @type {{ letters: number, inFrac: boolean, more: boolean } | null} */ let open = null;
-            // liczba mieszana: numAt = początek liczby z samych cyfr kończącej s (-1: brak), mixed = s kończy się na „(3+1/2)”, wide = odstęp \\quad
-            let numAt = -1, mixed = false, wide = false;
+            // liczba mieszana: numAt = początek liczby z samych cyfr kończącej s (-1: brak), mixedAt = początek „(3+1/2)” kończącego s (-1: brak),
+            // wide = odstęp \\quad, unitEnd = s kończy się jednostką
+            let numAt = -1, mixedAt = -1, wide = false, unitEnd = false;
             while (peek() !== undefined && peek() !== end) {
-                const head = peek();
-                if (mixed || /\d$/.test(s)) {
-                    const u = unit();
-                    // kalkulator nie zna „(3+1/2) cm”, więc przy jednostce liczba dziesiętna; 2⅓ cm nie ma skończonego zapisu
-                    if (u) {
-                        if (mixed) {
-                            const [a, b, c] = (s.slice(numAt).match(/\d+/g) || []).map(Number), v = a + b / c;
-                            if (Number(v.toFixed(6)) !== v) fail('ułamek okresowy z jednostką');
-                            s = s.slice(0, numAt) + v;
-                        }
-                        s += ' ' + u; mixedDoubt = true; mixed = false; numAt = -1; parts++; lastFrac = lastBare = prevFrac = false;
-                        continue;
-                    }
+                const head = peek(), u = mixedAt >= 0 && unit();
+                if (u) { // kalkulator nie zna „(3+1/2) cm”, więc przy jednostce liczba dziesiętna
+                    const dec = decimal(s.slice(mixedAt)) + ' ' + u, before = s.slice(0, mixedAt);
+                    s = before + (FN_END.test(before) ? '(' + dec + ')' : dec);
+                    mixedDoubt = unitEnd = true; mixedAt = -1; parts++; lastFrac = lastBare = prevFrac = false;
+                    continue;
                 }
                 let piece = atom();
-                const curFrac = atomFrac;
+                const curFrac = atomFrac, curMixed = atomMixed && (head === '{' || FONT_WRAP.has(head));
                 if (!piece) { wide = wide || /quad$/.test(head || ''); continue; }
                 // po 2⅓ pewny jest tylko koniec, znak działania, relacja albo zamknięcie: 2⅓x, 2⅓(x+1), 2⅓² są dwuznaczne
-                if (mixed && !/^[)+\-*/=<>≤≥≈|,.;]/.test(piece)) { mixedDoubt = true; if (/^\d/.test(piece)) s += '*'; }
-                mixed = false;
+                if (mixedAt >= 0 && !/^[)+\-*/=<>≤≥≈|,.;]/.test(piece)) { mixedDoubt = true; if (/^\d/.test(piece)) s += '*'; }
+                if (unitEnd && /^[\da-zA-Z]/.test(piece)) s += '*'; // „3,5 cm 2” to nie cm²
+                if (curMixed && /[a-zA-Z\d)]$/.test(s)) mixedDoubt = true; // 2{3¼}: 23¼ czy 2·3¼
+                mixedAt = -1; unitEnd = false;
                 // sam ułamek a/b; ułamek w wykładniku, pod pierwiastkiem albo w podstawie logarytmu ma już swój nawias
                 const curBare = curFrac && atomBare && (head === '{' || FRAC.has(head) || FONT_WRAP.has(head));
                 if (afterFn) { afterFn = false; if (!FN_START.test(piece)) fnArg = true; }
@@ -448,17 +453,18 @@
                 if (divided && (curFrac || /^\s*[a-zA-Z(\d√∛∜?]/.test(piece))) fracPost = true;
                 divided = whole && !inFn;
                 parts++; lastFrac = curFrac; lastBare = curBare;
-                // 3½ w druku to 3+½, nie 3·½; całkowita stoi po działaniu, relacji, nawiasie, | albo na początku
-                const mix = curBare && /^(\d+)\/(\d+)$/.exec(piece);
-                if (mix && !prevFrac && /\d$/.test(s)) {
-                    const fn = FN_END.test(s.slice(0, Math.max(0, numAt)));
-                    if (numAt >= 0 && Number(mix[1]) > 0 && Number(mix[1]) < Number(mix[2]) && (fn || /(^|[+\-*/=<>≤≥≈(|])$/.test(s.slice(0, numAt)))) {
+                // 3½ w druku to 3+½, nie 3·½; całkowita stoi po działaniu, relacji, nawiasie, otwierającej kresce |, nagłówku lim/Σ albo na początku
+                const mix = !noMixed && curBare && !prevFrac && /\d$/.test(s) && /^(\d+)\/(\d+)$/.exec(piece);
+                if (mix) {
+                    const before = s.slice(0, Math.max(0, numAt)), fn = FN_END.test(before);
+                    if (numAt >= 0 && /^[1-9]/.test(s.slice(numAt)) && Number(mix[1]) > 0 && Number(mix[1]) < Number(mix[2])
+                        && (fn || (before.endsWith('|') ? before.split('|').length % 2 === 0 : /(?:^|[+\-*/=<>≤≥≈(]|^lim \S+ |Σ\(\S+\) )$/.test(before)))) {
                         if (fn || wide) mixedDoubt = true; // sin 3½, „3   ½” z dużą przerwą
-                        s = s.slice(0, numAt) + '(' + s.slice(numAt) + '+' + piece + ')';
-                        mixed = true; prevFrac = wide = false; lastBare = lastFrac = false;
+                        s = before + '(' + s.slice(numAt) + '+' + piece + ')';
+                        mixedAt = before.length; numAt = -1; prevFrac = wide = lastBare = lastFrac = false;
                         continue;
                     }
-                    if (!/[_^]\(?\w*$/.test(s)) mixedDoubt = true; // 3 5/2, 3,5 ½: ani mnożenie, ani liczba mieszana nie jest pewna
+                    if (!/[_^]\(?\w*$/.test(s)) mixedDoubt = true; // 3 5/2, 3,5 ½, 0 ½: ani mnożenie, ani liczba mieszana nie jest pewna
                 }
                 if (/^\d+$/.test(piece)) { if (numAt < 0 || wide) numAt = /[\d.,]$/.test(s) ? -1 : s.length; } else numAt = -1;
                 wide = false;
@@ -467,6 +473,7 @@
                     || (prevFrac && /^[0-9]/.test(piece))) s += '*';
                 else if ((/[a-zA-Z]$/.test(s) || /(?:sin|cos|tan|tg|cot|ctg|ln|log|sec|csc|sinh|cosh|tanh)\^\d+$/.test(s)) && /^[a-zA-Z∛∜]/.test(piece)) s += ' ';
                 if (curFrac) { fracAt = s.length; bare = !whole; }
+                if (curMixed) mixedAt = s.length;
                 s += piece;
                 if (inFn) { const inFrac = /[a-zA-Z]/.test(piece.replace(/pi/g, '')); open = { letters: 0, inFrac, more: false }; }
                 prevFrac = curFrac;
@@ -475,11 +482,13 @@
             if (end && peek() !== end) fail('brak ' + end);
             atomFrac = parts === 1 && lastFrac;
             atomBare = parts === 1 && lastBare;
+            atomMixed = mixedAt === 0;
             return s;
         }
         try {
-            let s = seq('').trim().replace(/[.,;^]+$/, '').trim().replace(MIXED, '$1');
-            if (/^\d+\/\d+$/.test(s) && /^\s*\(\s*\d+\s*\)/.test(latex)) mixedDoubt = true; // samo (3)½: numer zadania czy mnożenie
+            let s = seq('').trim().replace(/[.,;^]+$/, '').trim();
+            if (!noMixed) s = s.replace(/\((\(\d+\+\d+\/\d+\))\)/g, '$1').replace(MIXED, '$1'); // ((1+1/2))^2, a na końcu bez nawiasu wokół całości
+            if (!noMixed && /^\d+\/\d+$/.test(s) && /^\s*\(\s*\d+\s*\)/.test(latex)) mixedDoubt = true; // samo (3)½: numer zadania czy mnożenie
             if (unsure) {
                 s = s.replace(/\s{2,}/g, ' ').replace(/\( \?/g, '(?').replace(/\? \)/g, '?)').replace(/[\s?.,;]+$/, '').trim(); // „?” na końcu: śmieć po wzorze
                 const q = (s.match(/\?/g) || []).length;
@@ -520,7 +529,7 @@
             const alien = /[^a-zA-Z0-9 +\-*/^().,;_?!|%→∞√∛∜=<>≤≥Σ']/.exec(s);
             if (alien) fail('obcy znak w zapisie: ' + alien[0]);
             // najwyżej jeden znak relacji (pomijając „=” wewnątrz nagłówka Σ(k=…)), na poziomie 0 nawiasów, z treścią po obu stronach
-            const relStr = s.replace(/Σ\([a-z]=[^)]+\)/g, 'Σ');
+            const relStr = s.replace(/Σ\([a-z]=(?:\(\d+\+\d+\/\d+\)|[^)])+\)/g, 'Σ');
             // kropka poza liczbą dziesiętną („4.x”, „x.”, „2..5”, „1.2.3”) albo wielokrotny przecinek („3,13,39”) to zawsze błąd składni
             if (/(^|[^0-9])\.|\.(?![0-9])|\d+\.\d+\./.test(relStr)) fail('błędna kropka w zapisie');
             if (/\d+,\d+,/.test(relStr)) fail('błędny przecinek w zapisie');
@@ -554,7 +563,8 @@
             // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
             // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
             if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, check: 'suspect' };
-            if (chainLim || paramLim || colonDiv || fracPost || fnArg || mixedDoubt || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
+            if (mixedDoubt) return { expr: s, uncertain: true, check: 'suspect', mixed: true };
+            if (chainLim || paramLim || colonDiv || fracPost || fnArg || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
@@ -696,7 +706,7 @@
         while ((m = tokRe.exec(xml))) {
             const top = stack[stack.length - 1];
             if (m[4] != null) {
-                const txt = _unescapeXml(m[4]).replace(/[\u2061-\u2064]/g, '');
+                const txt = _unescapeXml(m[4]).replace(/[\u2061\u2063]/g, '').replace(/\u2064/g, '+'); // U+2064 = niewidoczny plus
                 if (txt.trim()) top.children.push({ text: txt });
                 continue;
             }
@@ -754,7 +764,8 @@
                 default: return k.join(' ');
             }
         }
-        return emit(root).replace(/\s+/g, ' ').trim();
+        // niewidoczne mnożenie U+2062: między liczbą a ułamkiem musi zostać (inaczej 2·⅓ to 2⅓), gdzie indziej 2x zapisuje się bez znaku
+        return emit(root).replace(/(\d)\s*\u2062\s*(?=\\frac)/g, '$1 \\cdot ').replace(/\u2062/g, '').replace(/\s+/g, ' ').trim();
     }
 
     function _unwrapPasteTeX(s) {
@@ -768,7 +779,8 @@
         }
         return t
             .replace(/\\(?:display|text|script)style\b/g, ' ')
-            .replace(/\\(?:allowbreak|quad|qquad|big[lr]?|Big[lr]?|bigg[lr]?|Bigg[lr]?)\b/g, ' ')
+            .replace(/(?<!\d\s*)\\q?quad\b|\\q?quad\b(?!\s*\\[dtc]?frac)/g, ' ') // „3 \\quad ½” zostaje: duża przerwa to wątpliwość
+            .replace(/\\(?:allowbreak|big[lr]?|Big[lr]?|bigg[lr]?|Bigg[lr]?)\b/g, ' ')
             .replace(/\\left\s*\./g, ' ').replace(/\\right\s*\./g, ' ')
             .replace(/\\[,;!]/g, ' ')
             .replace(/\\(?:d|t|c)frac\b/g, '\\frac')
@@ -864,7 +876,9 @@
         }
 
         // 5. Główny tłumacz LaTeX → wyrażenie
-        const r = latexToExpr(t);
+        let r = latexToExpr(t);
+        // wklejanie nie ma jak pokazać „sprawdź”: przy wątpliwej liczbie mieszanej zostaje zapis bez niej
+        if (r && 'mixed' in r) r = latexToExpr(t, true);
         if (!r || r.error || !r.expr || /\?/.test(r.expr)) return null;
         return 'full' in r && r.full ? r.full : r.expr;
     }
