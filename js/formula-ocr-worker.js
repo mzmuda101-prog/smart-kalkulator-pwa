@@ -107,9 +107,9 @@ async function readSecond(/** @type {any} */ img) {
         if (best === M.eosId) { ended = true; break; }
         ids.push(best); tok = best;
     }
-    // słownik Texo → zwykły LaTeX (\rarr, \infin, ~ jako odstęp)
+    // słownik Texo → zwykły LaTeX (\rarr, \infin); „~” (przerwa) zostaje, tłumacz na wejściu zamienia ją na postać naszego modelu
     const latex = ids.filter((t) => t >= M.firstTextId).map((t) => vocab[t]).join(' ')
-        .replace(/\\rarr\b/g, '\\to ').replace(/\\infin\b/g, '\\infty ').replace(/~/g, ' ');
+        .replace(/\\rarr\b/g, '\\to ').replace(/\\infin\b/g, '\\infty ');
     const parsed = ended ? g.MATM0_LATEX.latexToExpr(latex) : { error: 'zapętlony odczyt' };
     return { latex, ...parsed, ms: Math.round(performance.now() - t0) };
 }

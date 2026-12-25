@@ -82,7 +82,7 @@ function sameExpr(aStr, bStr, limAt = '') {
  * @param {string} expected @param {string} got @returns {boolean} */
 export function sameMath(expected, got) {
     if (!expected || !got) return false;
-    const norm = (/** @type {string} */ x) => x.replace(/\s+/g, '').replace(/,/g, '.').replace(/<=/g, '≤').replace(/>=/g, '≥');
+    const norm = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').replace(/(?<!\d) | (?!\d)/g, '').replace(/,/g, '.').replace(/<=/g, '≤').replace(/>=/g, '≥');
     if (norm(expected) === norm(got)) return true;
 
     const le = LIM_RE.exec(expected), lg = LIM_RE.exec(got);

@@ -94,13 +94,13 @@ function loadGt() {
     return { pdf: pdfLine ? pdfLine.slice(6).trim() : '', photos: photoLine ? path.resolve(ROOT, photoLine.slice(10).trim()) : '', items };
 }
 
-const norm1 = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/⁻/g, '-').replace(/⁺/g, '+').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')  // „x→2⁻” we wzorcu = „x→2-” z tłumacza
+const norm1 = (/** @type {string} */ s) => String(s || '').replace(/·/g, '*').replace(/\s+/g, ' ').replace(/(?<!\d) | (?!\d)/g, '').replace(/⁻/g, '-').replace(/⁺/g, '+').replace(/,/g, '.').replace(/(?<!\d)\*|\*(?!\d)/g, '').replace(/\.$/, '')  // 7·2 to nie 72, a cos^2 2x to nie cos^22x; „x→2⁻” we wzorcu = „x→2-” z tłumacza
     .replace(/sqrt\(/g, '√(').replace(/cbrt\(/g, '∛(').replace(/\barc(sin|cos|tg|ctg)/g, 'arc$1').replace(/arctan/g, 'arctg')
     // nawias wokół jednego składnika nic nie zmienia: √(3)=√3, (n^2)=n^2, sin(x)=sinx, (-2)=-2
     .replace(/(?:)/, '');
 const norm = (/** @type {string} */ s) => { let a = norm1(s), b; do { b = a; a = a.replace(/(\((-?[a-z0-9πe]+(\^[a-z0-9]+)?!?)\))/gi, '$2'); } while (a !== b); return a; };
 /** Odczyt zgodny ze wzorcem: równoważny matematycznie, ten sam zapis albo łańcuch zaczynający się od wzorca („A = B = …”). */
-function matches(/** @type {string[]} */ alts, /** @type {string} */ got) {
+export function matches(/** @type {string[]} */ alts, /** @type {string} */ got) {
     const g = norm(got);
     // ogniwo łańcucha ze wzorca („K_1=K+K·p=K·(1+p)” → „K+K·p”) też jest dobrym odczytem; same liczby i nazwy nie
     const links = alts.flatMap((a) => a.split(/=|≈|<|>|≤|≥/).map((x) => x.trim()).filter((x) => /[+\-*/^√∛'(]|lim/.test(x) && !/^[a-zA-Z](_\w+)?(\(\w*\))?$/.test(x)));
@@ -393,4 +393,4 @@ ${[...rows].sort((a, b) => order(a) - order(b)).map((r) => `<tr><td>${esc(r.it.i
     console.log('\nRaport: ' + path.join(OUT, 'raport.html'));
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((e) => { console.error(e); process.exit(1); });

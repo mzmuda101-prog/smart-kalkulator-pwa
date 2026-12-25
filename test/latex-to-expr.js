@@ -588,11 +588,75 @@ for (const l of [
 // odcięty lewy kawałek: część wzoru czy etykieta (worker po stripLeftLabel, pomiar 2026-12-12; małe etykiety model czyta byle jak)
 for (const l of ['\\operatorname* { l i m } _ { x \\to 2 ^ { - } }', 'K _ { 3 6 5 } =', '\\lim', '\\sum _ { k = 1 } ^ { n }', '\\frac { 1 } { 2 }', 'x ^ { 2 }']) ok('część wzoru: ' + l, isFormulaPart(l));
 for (const l of ['( a )', 'a )', '8 .', '1', '\\ \\mathbf { o } ,', '\\mathrm { ( f ) }', '\\left( d \\right)', '']) ok('nie część wzoru (etykieta / szum): ' + l, !isFormulaPart(l));
+// Zgubiony znak między cyframi (zdjęcie 2026-12-25: „7·2” czytane jako „7 \ 2”, pewne 72): zwykła spacja nic nie znaczy, a jawny odstęp
+// to przerwa, którą model widział. Liczbą zostaje tylko poprawny zapis tysięcy, każda inna przerwa to „?” i „sprawdź”.
+for (const gap of ['\\ ', '\\,', '\\;', '\\:', '~', '\\quad', '\\qquad', '\\ \\ ', '\\, ~']) {
+    for (const [l, e] of [['4 + 7 G 2', '4+7?2'], ['( 3 ^ { 2 } + 1 5 ) : 4 + 7 G 2 =', '(3^2+15)/4+7?2'], ['1 3 , 2 G 9', '13,2?9'], ['1 2 G 5 + 3', '12?5+3'],
+        ['\\sqrt { 7 G 2 }', 'sqrt(7?2)'], ['\\frac { 7 G 2 } { 3 }', '(7?2)/3'], ['9 G 3 ^ { 2 }', '9?3^2'], ['x ^ { 2 } G 3', 'x^2?3'], ['a _ { 1 } G 3', 'a_1?3'],
+        ['{ 7 } G { 2 }', '7?2'], ['7 G \\mathrm { 2 }', '7?2'], ['{ 7 G } 2', '7?2'], ['7 { G 2 }', '7?2'], ['1 2 3 4 G 5 6 7', '1234?567'], ['0 G 1 2 3', '0?123'], ['3 , 5 G 2 0 0', '3,5?200'], ['1 G 2 3 4 5', '1?2345'],
+        ['1 G 2 3 4 G 5 6', '1234?56'], ['7 G 2 \\frac { 1 } { 2 }', '7?(2+1/2)'], ['2 ^ { 3 G 4 }', '2^(3?4)'], ['x _ { 1 G 2 }', 'x_(1?2)']]) {
+        const r = latexToExpr(l.replace('G', () => gap).replace('G', () => gap)); ok('przerwa między cyframi: ' + l + ' [' + gap + ']', r.expr === e && r.uncertain === true, r);
+    }
+    for (const [l, e] of [['1 G 2 3 4', '1234'], ['1 2 G 3 4 5 G 6 7 8', '12345678'], ['x + 1 0 G 0 0 0 = 3', 'x+10000=3'], ['1 G 2 3 4 , 5 6', '1234,56'], ['\\frac { 1 G 0 0 0 } { 2 }', '1000/2'], ['7 G x', '7x'], ['7 G + 2', '7+2'], ['7 G \\cdot G 2', '7*2'], ['x G + 1 2', 'x+12']]) {
+        const r = latexToExpr(l.replace(/G/g, () => gap)); ok('odstęp nie przeszkadza: ' + l + ' [' + gap + ']', r.expr === e && !r.uncertain, r);
+    }
+}
+// Przerwa ma w tłumaczu jedną postać: Texo pisze „~”, nasz model „\ ”; żadna reguła dalej nie widzi różnicy (recenzje PR 41)
+for (const gap of ['\\ ', '~', '\\,', '\\quad']) {
+    const g = (/** @type {string} */ l) => latexToExpr(l.replace(/G/g, () => gap));
+    for (const [l, e] of [['G \\frac{d}{dx} x^{2}', 'pochodna x^2'], ['\\frac { d } { d x G } x ^ { 2 }', 'pochodna x^2'], ['2 + 3 = G', '2+3'], ['3 + 4 = G ?', '3+4'], ['3 + 4 G = ? G', '3+4'],
+        ['\\left( x + 1 \\right. G', '(x+1)'], ['G ) G x + 1 = 0', 'x+1=0'], ['\\left( 6 n G , G \\right)', '(6n)'], ['G \\begin{array}{r} x + 1 \\end{array} G', 'x+1'], ['\\sqrt G [ 3 ] { x }', '∛(x)'],
+        ['a G ) G x + 1 = 0', 'x+1=0'], ['1 G . G x + 1 = 0', 'x+1=0'], ['2 . G 5 x = 3', '5x=3'], ['a ) G x', 'x'], ['1 . G 5 x + 3 = 0', '5x+3=0'], ['( h ) G x + 1', 'x+1'], ['( i v ) G x + 1', 'x+1'],
+        // tysiące w klamrach, czcionkach, z odstępem przy przecinku, w parze i po przecinku dziesiętnym
+        ['{ 1 } G 2 3 4', '1234'], ['1 G { 2 3 4 }', '1234'], ['\\mathrm{1} G 2 3 4', '1234'], ['1 G \\mathrm{2 3 4}', '1234'], ['1 G \\mathbf{2 3 4}', '1234'], ['1 G \\textstyle 2 3 4', '1234'],
+        ['1 G 2 3 4 , G 5 6', '1234,56'], ['1 G 2 3 4 G , 5 6', '1234,56'], ['1 G 2 3 4 . G 5 6', '1234.56'], ['( 1 G 0 0 0 , 2 G 0 0 0 )', '(1000,2000)'], ['( 1 G 0 0 0 , G 2 G 0 0 0 )', '(1000,2000)'],
+        ['3 , 1 4 1 G 5 9 2', '3,141592'], ['3 , 1 4 1 G 5 9 2 G 6 5 3 G 5 8 9', '3,141592653589'], ['0 , 1 2 3 G 4 5 6', '0,123456'],
+        ['\\frac { 1 } { 2 3 4 G 5 6 7 }', '1/234567'], ['\\frac { 1 G 2 3 4 } { 5 }', '1234/5'], ['x + G 1 2 G 3 4 5', 'x+12345']]) { const r = g(l); ok('przerwa [' + gap + '] nie przeszkadza: ' + l, r.expr === e && !r.uncertain, r); }
+    { const r = g('x + 1 } G'); ok('klamra i przerwa na końcu [' + gap + ']', r.expr === 'x+1' && r.uncertain === true, r); }
+    // zdjęty początek, który razem z resztą tworzy liczbę albo iloczyn, nigdy nie daje pewnego odczytu
+    for (const l of ['3 , G 5 + 2', '1 2 , G 5 \\cdot 2', '1 , G 5 x = 3', '2 . G 5 + 1', '2 . G 5 + 1 =', '3 , G { 5 } + 2', '2 . { 5 } + 1', '( 2 ) G 3', '( 2 ) G ( x + 1 )', '( 1 2 ) G x', '( 2 x ) G ( x + 1 )', '( 2 x ) G ( x + 1 ) = 0', '( 2 ) \\sqrt { 3 }', '( 2 ) G \\frac{d}{dx} x^{2}', ', 5 \\cdot 8', 'x G \\lim _ { n \\to \\infty } n', '\\sin G \\lim _ { n \\to \\infty } n']) { const r = g(l); ok('niepewna etykieta [' + gap + ']: ' + l, !!r.expr && r.uncertain === true, r); }
+}
+// Para odczytów: oba modele oddają ten sam zapis z przerwą w każdym możliwym miejscu (nasz „\ ”, Texo „~”), także zamiast zgubionego znaku mnożenia.
+// Nie ma tu numeru zadania przed równaniem („2 . \\ 5 x = 3”): to z założenia etykieta. Głosowanie jak w workerze; pewny wynik musi mieć wartość policzoną z oryginału ręcznie albo przez math.js, nie przez tłumacza.
+{
+    const math = require('mathjs'), X = 0.37;
+    /** wartość zapisu z tłumacza: równanie i para jako lista stron @param {string} e */
+    const value = (e) => e.replace(/ /g, '').replace(/^lim[^(]*→∞/, '').replace(/log_2\(/g, 'log2(').replace(/(\d),(\d)/g, (m, a, b) => (/^\(\d+,\d+\)$/.test(e) ? a + '=' + b : a + '.' + b)).replace(/^\((.*=.*)\)$/, '$1').replace(/\?/g, 'NaN').split('=')
+        .map((s) => Number(math.evaluate(s.replace(/pi/g, '(pi)').replace(/cos\^2(\d*x|\d+)/g, '(cos($1)^2)').replace(/√/g, 'sqrt'), { x: X })));
+    let par = 0;
+    /** @type {[string, number[]][]} */ const CASES = [
+        ['4 + 7 2', [76]], ['4 + 7 \\cdot 2', [18]], ['1 2 , 5 \\cdot 2', [25]], ['3 , 5 + 2', [5.5]], ['2 . 5 x + 1', [2.5 * X + 1]], ['1 , 5 x = 3', [1.5 * X, 3]], ['( 2 ) \\cdot 3', [6]], ['( 2 x ) ( x + 1 )', [2 * X * (X + 1)]],
+        ['( 2 ) ( x + 1 )', [2 * (X + 1)]], ['( 1 2 ) \\cdot x', [12 * X]], ['( x ) ( x + 1 )', [X * (X + 1)]], ['3 \\cdot ( 2 ) + 5', [11]], ['1 2 3 4 , 5 6 + 1', [1235.56]], ['3 , 1 4 1 5 9 2', [3.141592]], ['1 2 3 4 5 6 7 - 1', [1234566]], ['( 1 0 0 0 , 2 0 0 0 )', [1000, 2000]],
+        ['\\frac { 1 2 3 4 } { 5 6 }', [1234 / 56]], ['\\sqrt { 1 2 3 4 } + 1', [Math.sqrt(1234) + 1]], ['x ^ { 2 } \\cdot 3 + 5', [3 * X * X + 5]], ['x ^ { 1 0 } \\cdot 1 2 3', [123 * X ** 10]], ['\\cos ^ { 2 } 2 x + 1', [Math.cos(2 * X) ** 2 + 1]],
+        ['\\log _ { 2 } 8 + 1 0', [13]], ['{ 7 } \\cdot { 2 }', [14]], ['\\mathrm { 1 2 } \\cdot \\mathbf { 3 4 }', [408]], ['\\left( x + 1 2 \\right) \\cdot 2', [2 * (X + 12)]], ['5 x + 3 = 1 2', [5 * X + 3, 12]], ['1 2 \\cdot 3 4 = 4 0 8', [408, 408]], ['2 0 0 0 0 0 0', [2000000]],
+    ];
+    for (const [l, want] of CASES) {
+        const t = l.match(/\\[a-z]+|\\.|\S/gi) || [], set = new Set([l]);
+        for (let k = 0; k <= t.length; k++) for (let j = k; j <= t.length; j++) set.add([...t.slice(0, k), 'G', ...t.slice(k, j), ...(j > k ? ['G'] : []), ...t.slice(j)].join(' ')); // jedna i dwie przerwy
+        t.forEach((x, k) => { if (x === '\\cdot' && !/^\d \d \d(?! \d)/.test(t.slice(k + 1).join(' '))) for (let j = 0; j <= t.length; j++) { const u = t.map((y, n) => (n === k ? 'G' : y)); u.splice(j, 0, 'G'); set.add(u.join(' ')); } });
+        for (const v of set) {
+            const a = latexToExpr(v.replace(/G/g, () => '\\ ')), b = latexToExpr(v.replace(/G/g, () => '~'));
+            par++;
+            if (JSON.stringify(a) !== JSON.stringify(b)) { ok('para: „\\ ” i „~” dają to samo: ' + v, false, [a, b]); continue; }
+            if (a.error || a.uncertain || !b.expr || !sameRead(a.expr, b.expr)) continue; // błąd albo „sprawdź”
+            let got; try { got = value(a.expr); } catch (e) { got = [NaN]; }
+            if (got.length !== want.length || got.some((x, k) => !(Math.abs(x - want[k]) < 1e-9 * Math.max(1, Math.abs(want[k]))))) ok('para: pewny odczyt ma wartość oryginału: ' + v, false, [a, got, want]);
+        }
+        const r = latexToExpr(l); ok('para bez przerwy jest pewna i dobra: ' + l, !!r.expr && !r.uncertain && value(r.expr).every((x, k) => Math.abs(x - want[k]) < 1e-9 * Math.max(1, Math.abs(want[k]))), r);
+    }
+    ok('para: sprawdzone zapisy', par > 1000, par);
+}
+ok('zwykła spacja nic nie znaczy', latexToExpr('4 + 7 2').expr === '4+72' && !latexToExpr('4 + 7 2').uncertain);
+// znak zgubiony bez śladu za klamrą: x²·3 → „x ^ { 2 } 3” nie może się stać x^23 ani a₁·3 → a_13
+for (const [l, e] of [['\\cos ^ { 2 } 2 x', 'cos^2 2x'], ['\\sin ^ { 2 } \\, 3 x + 1', 'sin^2 3x+1']]) { const r = latexToExpr(l); ok('potęga funkcji nie skleja się z argumentem: ' + l, r.expr === e && !r.uncertain, r); }
+for (const [l, e] of [['x ^ { 2 } 3', 'x^2?3'], ['a _ { 1 } 3', 'a_1?3'], ['x ^ 2 3 + 1', 'x^2?3+1']]) { const r = latexToExpr(l); ok('cyfra za indeksem górnym albo dolnym: ' + l, r.expr === e && r.uncertain === true, r); }
 // głosowanie dwóch modeli: ten sam zapis mimo nawiasów/spacji; inne liczby nigdy (pomiar B2: sameMath brał je za równe)
-for (const [x, y] of [['(n(n+1))/2+1', '((n(n+1))/2+1)'], ['10((10x-20)/2-(10x+10)/5)=30', '10((10x-20)/2-((10x+10))/5)=30'], ['2 * x + 1', '2x+1'], ['lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ (2n+1)/(6n+5)']]) ok('sameRead: ' + x, sameRead(x, y));
-for (const [x, y] of [['4/125=0.19', '24/125=0.19'], ['21/39<24/39', '20/39<24/39'], ['(a+b)(c)', 'a+b(c)'], ['(x+1)(x-1)', 'x+1)(x-1'], ['x', '']]) ok('nie sameRead: ' + x + ' | ' + y, !sameRead(x, y));
+for (const [x, y] of [['(n(n+1))/2+1', '((n(n+1))/2+1)'], ['10((10x-20)/2-(10x+10)/5)=30', '10((10x-20)/2-((10x+10))/5)=30'], ['2 * x + 1', '2x+1'], ['2*(x+1)*3', '2(x+1)3'], ['2·3', '2*3'], ['2·10^3', '2 * 10^3'], ['cos^2 2x', 'cos^2  2x'], ['lim n→∞ (2n+1)/(6n+5)', 'lim n→∞ (2n+1)/(6n+5)']]) ok('sameRead: ' + x, sameRead(x, y));
+for (const [x, y] of [['4/125=0.19', '24/125=0.19'], ['21/39<24/39', '20/39<24/39'], ['(a+b)(c)', 'a+b(c)'], ['(x+1)(x-1)', 'x+1)(x-1'], ['4+7*2', '4+72'], ['3^2*5', '3^25'], ['1,5*2', '1,52'], ['cos^2 2x', 'cos^22 x'], ['lim x→2 3x', 'lim x→23 x'], ['x', '']]) ok('nie sameRead: ' + x + ' | ' + y, !sameRead(x, y));
 
 // Paczka A: inteligentne wklejanie ze schowka (clipboardToExpr: LaTeX, MathML, ChatGPT $…$, ** , całki, pochodne, cases)
+// wklejanie nie pokaże „sprawdź”, więc odstęp między cyframi zostaje jak dotąd
+for (const [clip, want] of [['$$7\\ 2+\\frac{1}{2}$$', '72+1/2'], ['$x^{2}\\,3$', 'x^23'], ['$$1\\,234+\\frac{1}{2}$$', '1234+1/2'], ['$$\\frac{7\\:2}{3}$$', '72/3'], ['$$\\frac{7~2}{3}$$', '72/3']]) ok('wklejanie bez zmian: ' + clip, clipboardToExpr(clip) === want, clipboardToExpr(clip));
 ok('clipboardToExpr istnieje', typeof clipboardToExpr === 'function');
 if (typeof clipboardToExpr === 'function') {
     for (const [clip, want] of [
