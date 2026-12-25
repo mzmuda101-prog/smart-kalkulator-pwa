@@ -78,6 +78,18 @@
         });
     }
 
+    /** Widoczna przerwa (poza pojedynczym \\, ze składu) między dwoma czynnikami: „9 \\ (−9)” to iloczyn albo suma ze zgubionym plusem (arkusz-01).
+     * Po nagłówku granicy, nazwie funkcji i etykiecie „(a)” przerwa jest zwykła. @param {string} latex */
+    function gapBetweenFactors(latex) {
+        latex = latex.slice(Math.max(0, latex.lastIndexOf('\\to'), latex.lastIndexOf('\\rightarrow'))); // przed granicą stoi tylko etykieta
+        for (const m of latex.matchAll(RE_GAPS)) {
+            const left = latex.slice(0, m.index), l = bare(left), r = bare(latex.slice(m.index + m[0].length));
+            if (m[0].trim() === '\\,' || !/[\da-zA-Z)]$/.test(l) || /\\[a-zA-Z]+\s*$/.test(left) || /\\(?:to|rightarrow)[+-]?[\w.\\]*(?:\^[+-])?$|lim$|^_*(?:\\left)?\(?\w?\)$/.test(l) || FN_END.test(l)) continue;
+            if (/^(?:[a-zA-Z(]|\\(?:left\(|[dt]?frac|sqrt|pi|log)(?![a-zA-Z]))/.test(r) || (/^\\[a-z]+/.test(r) && FN_START.test(r.slice(1)))) return true;
+        }
+        return false;
+    }
+
     /** Przerwa w zapisie tysięcy: po prawej dokładnie 3 cyfry, po lewej 1 do 3, a dokładnie 3, gdy przed nimi też jest przerwa albo przecinek dziesiętny.
      * W parze (1 000, 2 000) przecinek dzieli liczby. @param {string} l @param {string} r */
     function isThousands(l, r) {
@@ -155,6 +167,7 @@
      *  v1.09.82), 'marked' = liczba mieszana tylko tam, gdzie markMixed zostawił znacznik */
     function latexToExpr(latex, mode) {
         const noMixed = mode === 'none';
+        const gapped = !mode && gapBetweenFactors(stripLabelPrefix(latex));
         if (!mode) latex = oneGap(latex); // wklejanie nie pokaże „?” ani „sprawdź”, więc tam przerwy nic nie znaczą
         // znane potknięcia modelu: \\left, \\(, „sqrt” bez ukośnika; głowa granicy ze zdjęcia pod kątem
         // (\mathop\{ {lim} }, {mathop\mathrm{lim}}, \ operatorname\* {l i i}, \mathop\underset…) → \lim; reszta bez zmian
@@ -184,7 +197,7 @@
             .replace(/^\\lim\s*_[\s,]+\{/, '\\lim_{').replace(/^\s*\\mathop\s*(?=\\underset)/, '');
         // dublowane tokeny z dekodowania (PDF 2026-11-30): \\left((, \\\\(((, \\Big(( — nadmiarowe „(” tuż po otwarciu,
         // tylko gdy nawiasy się nie bilansują; \\fracfrac = obok mogło się zdublować coś jeszcze („x x^3”) → odczyt niepewny
-        let dup = /\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/.test(head);
+        let dup = /\\(frac|sqrt)(?:\1)+(?![a-zA-Z])/.test(head) || (!mode && /\\sqrt\s*\\sqrt/.test(head)); // prawdziwy √√3 to \\sqrt { \\sqrt { 3 } }
         const bal = (x) => (x.match(/\(/g) || []).length - (x.match(/\)/g) || []).length;
         if (bal(head) > 0) {
             const fixed = head.replace(/(\\(?:left|[Bb]igg?l?)\s*\(|\\\\\(|(?:^|[^\\])\()(\s*\()+/g, (m0, open) => open);
@@ -521,7 +534,10 @@
                 wide = false;
                 // oddzielenie ułamka od sąsiedniej cyfry/litery/ułamka: 2\frac{1}{3} → 2*1/3 (nie 21/3), \frac{1}{2}3 → 1/2*3 (nie 1/23)
                 if ((curFrac && ((/[0-9a-zA-Z]$/.test(s) && /^[0-9]/.test(piece)) || (prevFrac && piece[0] !== '^')))
-                    || (prevFrac && /^[0-9]/.test(piece))) s += '*';
+                    || (prevFrac && /^[0-9]/.test(piece))) {
+                    s += '*';
+                    if (!mode && !curFrac) fracPost = true; // ½ 3: w druku stałby tu znak, więc model go zgubił
+                }
                 else if (!mode && /\d$/.test(s) && /^\d/.test(piece)) { // wklejanie nie pokaże „?”
                     if (FN_END.test(s)) s += ' '; // cos² 2x → cos^2 2x, nie cos^22x
                     else if (lostSign(s, from)) { unsure = true; numAt = /^\d+$/.test(piece) ? s.length + 1 : -1; piece = '?' + piece; }
@@ -553,6 +569,11 @@
                 unsure = q > 0;
             }
             if (!s || /^[\s?]*$/.test(s)) fail('pusty odczyt');
+            const twoRels = !mode && /[=≈]\s*[=≈<>≤≥]/.test(s.replace(/^(?:[\d.]+\.)?\s*[a-zA-Z](?:\([a-z]\))?\s*[=≈]\s*(?==)/, '')); // „a = = b”: łańcuch po cichu gubił prawą stronę (w „y = = b” nie ma czego zgubić)
+            // to nie są zapisy: „=” wewnątrz |…| (kreski to krawędzie karty nad i pod wzorem) i średnik poza nawiasem (źle odczytany dwukropek, 24:6 → 24;6)
+            let flatText = s; // bez wnętrza nawiasów
+            for (let p = ''; p !== flatText;) { p = flatText; flatText = p.replace(/\([^()]*\)/g, ''); }
+            const notMath = !mode && (/;/.test(flatText) || s.split(/[=≈<>≤≥]/).some((side) => (side.split('|').length - 1) % 2 === 1));
             const ch = pickChainLink(s);
             // przecinek poza liczbą i nawiasem = kilka wzorów w linii („dy/dz=3z², dz/du=cos u, …”, podręcznik 2026-12-14), nie łańcuch
             // jednego zadania: ogniwo nigdy pewne (odrzucona reszta zabierała przecinek, który niżej daje „sprawdź”)
@@ -615,13 +636,16 @@
             const noArg = new RegExp('(?<![a-zA-Z])(?:' + [...FUNCS].filter((f) => f !== 'lim').sort((a, b) => b.length - a.length).join('|') + ')(?:\\^(?:\\d+|\\([^)]+\\)))?(?=\\s*(?:$|[)+\\-*/=,<>≤≥]))').test(s.replace(/\blog_\w+|\blog_\([^)]*\)/g, 'L'));
             const suspect = noArg || /^\|\s*lim/.test(s) || /(^|[^0-9.])1(?=[a-zA-Z∛∜√(])/.test(s) || /\(\+/.test(s)
                 || /(^|[^0-9]),|,(?![0-9])/.test(s) || /(^|[^a-zA-Z0-9.])[0-9]+\^[0-9]/.test(s)
-                || /[a-zA-Z)]\d/.test(noFn);
+                || /[a-zA-Z)]\d/.test(noFn)
+                || (!mode && /(^|[^\d.,])0\d/.test(s)); // „022”: zgubiony przecinek
+            // dwukropek jest zawsze „sprawdź”, więc powtórny odczyt, który go znów zobaczy, niczego nie zmieni (worker go wtedy nie robi)
+            const colon = colonDiv ? { colon: true } : {};
             // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
             // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
-            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, check: 'suspect' };
-            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, check: 'suspect' };
-            if (chainLim || paramLim || colonDiv || fracPost || fnArg || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, check: 'suspect' };
-            return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
+            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, ...colon, check: 'suspect' };
+            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, ...colon, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv || fracPost || fnArg || gapped || twoRels || notMath || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, ...colon, check: 'suspect' };
+            return cut ? { expr: s, uncertain: true, ...colon, cut: true } : unsure ? { expr: s, uncertain: true, ...colon } : dup ? { expr: s, uncertain: true, ...colon, cut: true } : rootCheck ? { expr: s, uncertain: true, ...colon, check: 'root' } : suspect ? { expr: s, uncertain: true, ...colon, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
 
