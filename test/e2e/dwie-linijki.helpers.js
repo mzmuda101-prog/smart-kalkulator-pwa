@@ -620,6 +620,58 @@ function defineTwoLineTests(test) {
     }
   });
 
+  test('stuknięcie kilka px za złamanym ułamkiem, także gdy linijka niżej jest szersza: koniec pierwszej linijki licznika', async ({ page }) => {
+    const e = page.locator('#calcExpr'), pol = POMIARY.slice(0, 41);
+    for (const [ekran, q] of [['telefon 390', WEWNATRZ.ulamek], ['telefon 430', `(${pol})/10+(${pol})/10`]]) {
+      await open(page, ...EKRANY[ekran]);
+      await put(page, q);
+      expect((await inside(page)).wPietrze, q).toBe(1);
+      for (const dx of [7, 12]) {
+        const k = await tapAt(page, 0, -10, 1, dx);
+        expect(k.linia, `${q} +${dx} px: ${JSON.stringify(k)}`).toBe(0);
+        expect((await e.inputValue())[k.sel], `${q} +${dx} px`).toBe('+');
+        expect(k.h, 'kreska w linijce, nie na cały ułamek').toBeLessThan(35);
+      }
+    }
+  });
+
+  test('↑ ↓ przy małym ułamku w złamanym piętrze: najpierw jego licznik i mianownik, potem następna linijka', async ({ page }) => {
+    await open(page);
+    const e = page.locator('#calcExpr'), suma = POMIARY.slice(0, 35);
+    const stan = () => page.evaluate(() => {
+      const top = document.querySelector('#calcFormula .ML__mfrac'), kreska = top.querySelector(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist > span > .ML__frac-line').getBoundingClientRect().top;
+      const c = document.querySelector('.calc-caret:not([hidden])').getBoundingClientRect(), y = (c.top + c.bottom) / 2, zl = document.querySelector('#calcFormula .fx-br').getBoundingClientRect();
+      return { licznik: y < kreska, druga: y > (zl.top + zl.bottom) / 2, sel: document.getElementById('calcExpr').selectionStart, h: c.height };
+    });
+    const klawisz = async (k) => { await page.keyboard.press(k); await settle(page); return stan(); };
+    for (const jak of ['wklejone', 'pisane']) {
+      const wpisz = async (q) => { await e.focus(); await put(page, ''); if (jak === 'pisane') { const [a, b] = q.split('1/2+'); await page.keyboard.type(b ? a + '1/2' : q); if (b) { await page.keyboard.press('ArrowRight'); await page.keyboard.type('+' + b); } } else await put(page, q); await settle(page); expect((await inside(page)).br, q).toBe(1); }; // → wychodzi z małego mianownika
+      const ustaw = async (tekst, za) => { const v = await e.inputValue(); await e.evaluate((el, p) => { el.focus(); el.setSelectionRange(p, p); document.dispatchEvent(new Event('selectionchange')); }, v.indexOf(tekst) + za); await settle(page); };
+      // 1/2 w pierwszej linijce mianownika: kreska wewnętrznego ułamka nie jest kreską całego
+      await wpisz(`5/(1/2+${suma})`);
+      await ustaw('4.498', 3);
+      let s = await stan();
+      expect([s.licznik, s.druga], jak).toEqual([false, false]);
+      s = await klawisz('ArrowDown'); expect([s.licznik, s.druga], jak + ' ↓ do drugiej linijki mianownika').toEqual([false, true]);
+      s = await klawisz('ArrowUp'); expect([s.licznik, s.druga], jak + ' ↑ do pierwszej linijki mianownika').toEqual([false, false]);
+      s = await klawisz('ArrowUp'); expect(s.sel, jak + ' ↑ do licznika').toBeLessThan((await e.inputValue()).indexOf('/') + 1); // miejsce w zapisie: przed „5” to zarazem początek działania, tam kursor rysuje się przed ułamkiem
+      // 1/2 w pierwszej linijce licznika: 1 → 2 → druga linijka
+      await wpisz(`(1/2+${suma})/10`);
+      const v = await e.inputValue(), jeden = v.indexOf('1') + 1, dwa = v.indexOf('2') + 1;
+      await ustaw('1', 1);
+      s = await klawisz('ArrowDown'); expect([s.sel, s.druga], jak + ' ↓ z 1 do 2').toEqual([dwa, false]);
+      s = await klawisz('ArrowUp'); expect(s.sel, jak + ' ↑ z 2 do 1').toBe(jeden);
+      await klawisz('ArrowDown'); s = await klawisz('ArrowDown');
+      expect([s.licznik, s.druga], jak + ' ↓ z 2 do drugiej linijki').toEqual([true, true]);
+      // 1/2 w drugiej linijce licznika: ↑ z 2 do 1
+      await wpisz(`(${suma}+1/2)/10`);
+      const w = await e.inputValue(), a = w.lastIndexOf('+') + 1, j2 = w.indexOf('1', a) + 1, d2 = w.indexOf('2', a) + 1;
+      await ustaw(w.slice(a), d2 - a);
+      s = await klawisz('ArrowUp'); expect([s.sel, s.druga], jak + ' ↑ z 2 do 1 w drugiej linijce').toEqual([j2, true]);
+      s = await klawisz('ArrowUp'); expect([s.licznik, s.druga], jak + ' ↑ z 1 do pierwszej linijki').toEqual([true, false]);
+    }
+  });
+
   test('znaki obok ułamka nie schodzą poniżej 17 px', async ({ page }) => {
     await open(page);
     for (const q of [`1/2+${POMIARY}+4.555+4.601+4.499`, `1/2+${POMIARY}`, WEWNATRZ.obok, `${POMIARY}+4.555+4.601+1/2`]) {

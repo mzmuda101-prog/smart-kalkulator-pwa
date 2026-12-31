@@ -5890,7 +5890,7 @@
             var x = (r.left + r.right) / 2, pick;
             if (cell) {
                 var b = brk.find(function (k) { return _fxInCell(k, r) && _fxBelow(k, r) !== down; });
-                pick = b && _fxCellStop(b, down, x, snap);
+                pick = b && !_fxInnerStep(b, r, down) && _fxCellStop(b, down, x, snap);
             } else {
                 var ys = brk.filter(function (k) { return !k.cell && _fxBelow(k, r) !== down; }).map(function (k) { return k.y; });
                 if (!ys.length) return false;
@@ -6268,7 +6268,13 @@
                     : { s: 0, e: 0, exit: false, slot: false };
             }
             // [EN] obok złamanego licznika/mianownika: brzeg trafionej linijki, a nie miejsce przed całym ułamkiem albo za nim
-            var beside = (sx > snap.whole.right + 6 || sx < snap.whole.left - 4) && brk.find(function (b) { return b.cell && _fxIn(b, pt); });
+            //      (na prawo od pierwszej, na lewo od drugiej; tylko gdy w tej linijce działania nic więcej z tej strony nie stoi)
+            var sameLine = function (r) { return !brk.some(function (k) { return !k.cell && _fxBelow(k, r) !== _fxBelow(k, pt); }); };
+            var beside = brk.find(function (b) {
+                var right = sx > b.r;
+                return b.cell && (right ? sx > b.r + 6 : sx < b.l - 6) && y >= b.t && y <= b.b && _fxBelow(b, pt) !== right && sameLine({ top: b.y, bottom: b.y }) &&
+                    !snap.stops.some(function (st) { return sameLine(st) && (right ? st.hx > b.r + 10 : st.hx < b.l - 10); });
+            });
             var edge = beside && _fxCellStop(beside, _fxBelow(beside, pt), sx, snap);
             if (edge) return edge;
             // [EN] klocek (np. „lim n→∞”): stuknięcie w jego wnętrze trafia w lewą albo prawą krawędź klocka
@@ -6655,8 +6661,19 @@
                 var r = br.getBoundingClientRect(), cell = br.closest('.fx-num, .fx-den'), y = (r.top + r.bottom) / 2;
                 if (!cell) return { y: y, cell: false, l: -Infinity, r: Infinity, t: -Infinity, b: Infinity };
                 var c = cell.getBoundingClientRect(), f = cell.closest('.ML__mfrac').getBoundingClientRect(), num = cell.classList.contains('fx-num');
-                var bar = cell.closest('.ML__mfrac').querySelector('.ML__frac-line').getBoundingClientRect().top;
-                return { y: y, cell: true, num: num, bar: bar, ft: f.top, fb: f.bottom, l: f.left, r: f.right, t: num ? -Infinity : c.top, b: num ? c.bottom : Infinity };
+                var bar = _fxBar(cell.closest('.ML__mfrac'));
+                return { y: y, cell: true, el: cell, num: num, bar: bar, ft: f.top, fb: f.bottom, l: f.left, r: f.right, t: num ? -Infinity : c.top, b: num ? c.bottom : Infinity };
+            });
+        }
+        function _fxBar(f) { // [EN] własna kreska ułamka, nie kreska ułamka stojącego w jego mianowniku (ten jest w DOM wcześniej)
+            return f.querySelector(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist > span > .ML__frac-line').getBoundingClientRect().top;
+        }
+        // [EN] Czy kursor stoi w mniejszym ułamku tego piętra i ↑/↓ ma w nim drugie piętro (1/2 w liczniku): ono jest bliżej niż następna linijka
+        function _fxInnerStep(b, r, down) {
+            var x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            return Array.prototype.some.call(b.el.querySelectorAll('.ML__mfrac'), function (f) {
+                var q = f.getBoundingClientRect(), bar = _fxBar(f);
+                return x >= q.left - 3 && x <= q.right + 3 && y > q.top - 6 && y < q.bottom + 6 && (y < bar) === down && !(r.top < bar - 8 && r.bottom > bar + 8);
             });
         }
         function _fxIn(b, r) { var x = r.x != null ? r.x : (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return x >= b.l - 6 && x <= b.r + 6 && y >= b.t && y <= b.b; }
