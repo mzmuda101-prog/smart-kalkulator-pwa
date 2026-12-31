@@ -1363,7 +1363,7 @@
             active.scrollIntoView({
                 inline: 'nearest',
                 block: 'nearest',
-                behavior: smooth && !_prefersReducedMotion ? 'smooth' : 'auto',
+                behavior: smooth && !_isReducedMotion() ? 'smooth' : 'auto',
             });
         }
         if (tabNav) {
@@ -2237,7 +2237,7 @@
                         if (mPath && mPath.some(function(f) { return f.parentBlock && f.parentBlock.kind === 'matrix'; })) {
                             var nxtM = window.MATM0_FTREE.nextPlaceholder(_ftState, { wrap: false });
                             if (nxtM && nxtM.cursor.slotId !== _ftState.cursor.slotId) {
-                                _ftApply(nxtM);
+                                _ftCommit(nxtM, { keepFocus: true });
                                 return;
                             }
                         }
@@ -6668,8 +6668,12 @@
                 return { y: y, cell: true, el: cell, num: num, bar: bar, ft: f.top, fb: f.bottom, l: f.left, r: f.right, t: num ? -Infinity : c.top, b: num ? c.bottom : Infinity };
             });
         }
+        /** @param {Element} f */
         function _fxBar(f) { // [EN] własna kreska ułamka, nie kreska ułamka stojącego w jego mianowniku (ten jest w DOM wcześniej)
-            return f.querySelector(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist > span > .ML__frac-line').getBoundingClientRect().top;
+            var line = f.querySelector(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist > span > .ML__frac-line');
+            if (line) return line.getBoundingClientRect().top;
+            var r = f.getBoundingClientRect(); // [EN] symbol Newtona C(n;k) to ułamek bez kreski: granicą pięter jest jego środek
+            return (r.top + r.bottom) / 2;
         }
         // [EN] Czy kursor stoi w mniejszym ułamku tego piętra i ↑/↓ ma w nim drugie piętro (1/2 w liczniku): ono jest bliżej niż następna linijka
         function _fxInnerStep(b, r, down) {
