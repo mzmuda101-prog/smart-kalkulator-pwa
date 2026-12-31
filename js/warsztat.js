@@ -922,6 +922,49 @@
             renderAll();
         }
 
+        /* ── Stan pól do zapisu sesji (K15, app.js) ── */
+        /** Pola z id, bez wyszukiwarki. @returns {(HTMLInputElement | HTMLSelectElement)[]} */
+        function stateFields() {
+            return Array.from(document.querySelectorAll('#panel-warsztat input[id]:not([type="search"]), #panel-warsztat select[id]'));
+        }
+        /** Przełączniki (jednostka, kształt, tryb): przyciski w kontenerze z id. @returns {HTMLElement[]} */
+        function stateToggles() {
+            return Array.from(document.querySelectorAll('#panel-warsztat .unit-toggle[id], #panel-warsztat .axis-toggle[id], #panel-warsztat .mode-toggle[id]'));
+        }
+        /** Przelicznik poznajemy po pierwszym polu, bo <details> nie mają id. @param {Element} d */
+        function toolKey(d) { var f = d.querySelector('input[id]'); return f ? f.id : ''; }
+
+        function getState() {
+            /** @type {{ f: Record<string, string | boolean>, t: Record<string, number>, open: string[] }} */
+            var s = { f: {}, t: {}, open: [] };
+            stateFields().forEach(function (el) { s.f[el.id] = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value; });
+            stateToggles().forEach(function (box) { s.t[box.id] = Array.from(box.querySelectorAll('button')).findIndex(function (b) { return b.classList.contains('active'); }); });
+            document.querySelectorAll('#panel-warsztat details[open]').forEach(function (d) { s.open.push(toolKey(d)); });
+            return s;
+        }
+        /** Po init(). Dane pochodzą z localStorage: nieznane albo złe wartości są pomijane. @param {any} s */
+        function setState(s) {
+            if (!s || typeof s !== 'object') return;
+            var f = s.f || {}, t = s.t || {}, open = Array.isArray(s.open) ? s.open : [];
+            // najpierw przełączniki: zmieniają listy jednostek i domyślne napięcie, a wpisane wartości mają wygrać
+            stateToggles().forEach(function (box) {
+                var btn = box.querySelectorAll('button')[Number(t[box.id])];
+                if (btn && !btn.classList.contains('active')) btn.click();
+            });
+            stateFields().forEach(function (el) {
+                var v = f[el.id];
+                if (el instanceof HTMLInputElement && el.type === 'checkbox') { if (typeof v === 'boolean') el.checked = v; return; }
+                if (typeof v !== 'string') return;
+                var before = el.value;
+                el.value = v.slice(0, 200);
+                if (v && !el.value) el.value = before; // np. litery w polu liczbowym albo jednostka spoza listy
+            });
+            document.querySelectorAll('#panel-warsztat details').forEach(function (d) {
+                if (open.indexOf(toolKey(d)) !== -1) /** @type {HTMLDetailsElement} */ (d).open = true;
+            });
+            if (engLength) engLength.dispatchEvent(new Event('input', { bubbles: true })); // przelicza Kreator i wszystkie wyniki
+        }
+
         // Wiązania niezależne od opóźnionego init() (tak samo jak wcześniej w app.js)
         bindKreatorEvents();
         bindWarsztatSelectOnFocus();
@@ -930,6 +973,8 @@
         return {
             init: init,
             filter: filterWarsztat,
+            getState: getState,
+            setState: setState,
             updateKreatorModeUI: updateKreatorModeUI,
             updateKreatorPreview: updateKreatorPreview,
             generateCommandFromForm: generateCommandFromForm,

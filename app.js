@@ -226,7 +226,8 @@
             notepad: 'matm0_notepad',     // (legacy: pojedyncza notatka — migrowana do notepads)
             notepads: 'matm0_notepads',   // wiele notatek: { notes:[{id,text,updatedAt}], currentId }
             notepadGlobals: 'matm0_notepad_globals', // zmienne DZIELONE między notatkami (@nazwa)
-            session: 'matm0_session',     // K15: wyrażenie w polu + ostatni widok (iOS ubija PWA w tle)
+            session: 'matm0_session',     // K15: wyrażenie w polu, ostatni widok, pozycja notatki, pola Warsztatu (iOS ubija PWA w tle)
+            sessionTry: 'matm0_session_try', // ile razy z rzędu odtwarzanie sesji nie dotrwało do końca
             handbookLast: 'matm0_handbook_last', // Audyt #30: ostatnio czytane hasło/dział w Podręczniku
         };
 
@@ -10654,8 +10655,13 @@
            i widok wracał do kalkulatora. Zapis przy ukryciu strony, odczyt przy starcie;
            starsza niż doba sesja jest pomijana (wczorajsze działanie już nikomu nie pomaga). */
         var SESSION_MAX_AGE = 24 * 3600 * 1000;
+        var SESSION_MAX_TRIES = 2;
+        var _wsSaved = null; // pola Warsztatu z poprzedniego uruchomienia, zanim initWarsztat je nałoży
+        function _sessionRestored() { try { localStorage.removeItem(STORAGE_KEYS.sessionTry); } catch (e) {} }
         function saveSession() {
+            _sessionRestored(); // strona działa, skoro doszła tutaj
             try {
+                var np = _getNotepadUI(), ws = _getWarsztat();
                 localStorage.setItem(STORAGE_KEYS.session, JSON.stringify({
                     expr: calcExpr ? calcExpr.value : '',
                     carry: _carryNow(),
@@ -10663,12 +10669,33 @@
                     graphCmd: graphCommand ? graphCommand.value : '',
                     tab: STATE.activeTab || 'calculator',
                     notes: document.body.classList.contains('notepad-open'),
+                    npScroll: np ? np.getScroll() : null,
+                    ws: _wsSaved || (ws ? ws.getState() : null),
                     ts: Date.now(),
                 }));
             } catch (e) {}
         }
+        /* Bezpiecznik: zapis, który wiesza albo wywraca start, odtwarzałby się w kółko. Licznik rośnie przed odtworzeniem
+           i znika, gdy strona przeżyje; po SESSION_MAX_TRIES nieudanych startach sesja idzie do kopii _corrupt. */
+        function _sessionLoops() {
+            var raw = localStorage.getItem(STORAGE_KEYS.session);
+            var tries = Number(localStorage.getItem(STORAGE_KEYS.sessionTry)) || 0;
+            if (raw && tries >= SESSION_MAX_TRIES) {
+                _pruneCorrupt(STORAGE_KEYS.session, 2);
+                localStorage.removeItem(STORAGE_KEYS.session);
+                _sessionRestored();
+                try { localStorage.setItem(STORAGE_KEYS.session + '_corrupt_' + Date.now(), raw); } catch (e) {}
+                return true;
+            }
+            if (raw) {
+                localStorage.setItem(STORAGE_KEYS.sessionTry, String(tries + 1));
+                setTimeout(_sessionRestored, 3000);
+            }
+            return false;
+        }
         function restoreSession() {
             var ses = null;
+            try { if (_sessionLoops()) return; } catch (e) {}
             try { ses = JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null'); } catch (e) {}
             if (!ses || typeof ses !== 'object' || !(Date.now() - (ses.ts || 0) < SESSION_MAX_AGE)) return;
             if (typeof ses.expr === 'string' && ses.expr && calcExpr && !calcExpr.value) {
@@ -10683,7 +10710,10 @@
                 graphCommand.value = ses.graphCmd.slice(0, 2000);
                 if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(graphCommand.value.trim());
             }
-            if (ses.tab && ses.tab !== 'calculator' && panels[ses.tab]) switchTab(ses.tab);
+            _wsSaved = ses.ws || null; // przed switchTab: wejście w inną zakładkę od razu uruchamia initWarsztat
+            var np = _getNotepadUI();
+            if (np) np.restoreScroll(ses.npScroll);
+            if (ses.tab && ses.tab !== 'calculator' && Object.prototype.hasOwnProperty.call(panels, ses.tab)) switchTab(ses.tab);
             if (ses.notes) setTimeout(function() { if (!document.body.classList.contains('notepad-open')) openNotepad(); }, 0);
         }
         document.addEventListener('visibilitychange', function() {
@@ -11787,7 +11817,11 @@
         // Warsztat przeniesiony do js/warsztat.js (MATM0_WARSZTAT)
         function initWarsztat() {
             var ws = _getWarsztat();
-            if (ws) ws.init();
+            if (!ws) return;
+            ws.init();
+            var saved = _wsSaved;
+            _wsSaved = null;
+            if (saved) ws.setState(saved);
         }
 
         // Ekran ładowania (logo) — chowamy gdy kalkulator gotowy, ale z minimalnym czasem
@@ -11831,7 +11865,7 @@
                 applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
                 setupPlaceholderMarquee();
                 bindCalcInputController();
-                restoreSession();
+                try { restoreSession(); } catch (e) { console.warn('[EN] session restore failed:', e); } // zły zapis nie może zatrzymać startu
                 localizeModKeys(document);
                 function _onCalcAssistViewport() { // [EN] przełącz mobile bubble ↔ desktop chips przy resize
                     if (_calcAssistWide()) _hideCalcAssistBubble();

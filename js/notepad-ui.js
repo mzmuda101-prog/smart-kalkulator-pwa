@@ -1771,6 +1771,19 @@
             if (r.bottom > er.bottom - pad) npEditor.scrollTop += Math.ceil(r.bottom - (er.bottom - pad));
             else if (r.top < er.top + pad) npEditor.scrollTop -= Math.ceil((er.top + pad) - r.top);
         }
+        /** Po restarcie apki kreska stoi na końcu notatki i fokus przewinąłby tam widok: przenosi ją do pierwszej widocznej linii. */
+        function _npCaretToView() {
+            if (!npEditor || !npBody) return;
+            var top = npEditor.getBoundingClientRect().top + 8, pos = 0;
+            while (pos < npBody.value.length) {
+                var r = _npCaretRectFromMirror(npBody, pos);
+                if (!r || r.top >= top) break;
+                var nl = npBody.value.indexOf('\n', pos);
+                if (nl === -1) break;
+                pos = nl + 1;
+            }
+            try { npBody.setSelectionRange(pos, pos); } catch (e) {}
+        }
         function _npSyncEditorScroll() {
             if (!npEditor) return;
             var st = npEditor.scrollTop;
@@ -3172,8 +3185,8 @@
             npHideTip();
             _npBindViewport();   // kurcz nakładkę do obszaru nad klawiaturą (telefon)
             _npSyncViewport();   // ekran Notatek kończy się nad dolnym paskiem
-            var memo = _npCurrentId && _npScrollMemo[_npCurrentId];
-            if (memo) requestAnimationFrame(function() { requestAnimationFrame(function() { _npResetEditorScroll(memo); }); });
+            var memo = _npCurrentId && _npScrollMemo[_npCurrentId], restarted = _npScrollPending;
+            if (memo) requestAnimationFrame(function() { requestAnimationFrame(function() { _npScrollPending = false; _npResetEditorScroll(memo); }); });
             // Ekran Notatek (dotyk) NIE dostaje fokusu sam — to przełączenie widoku, nie „pisz”.
             // Dotyczy też PUSTEJ notatki: iOS nie wysuwa klawiatury przy fokusie z setTimeout
             // (poza gestem), a fokus i tak włączał kb-open → znikał dolny pasek, podpowiedź
@@ -3185,6 +3198,7 @@
             setTimeout(function() {
                 if (!document.body.classList.contains('notepad-open')) return;
                 if (npBody) {
+                    if (memo && restarted) { _npResetEditorScroll(memo); _npCaretToView(); }
                     npBody.focus({ preventScroll: !!memo });
                     var L = npBody.value.length;
                     try { if (!memo) npBody.setSelectionRange(L, L); } catch (_) {}
@@ -3192,6 +3206,19 @@
             }, 60);
         }
         var _npScrollMemo = {}; // przewinięcie per notatka — powrót z „Licz” zostawia notatkę tam, gdzie była
+        var _npScrollPending = false; // pozycja z poprzedniego uruchomienia jeszcze nie nałożona: edytor stoi na 0, liczy się memo
+        /** Pozycja bieżącej notatki do zapisu sesji (K15). @returns {{id: string, y: number} | null} */
+        function getScroll() {
+            if (!_npCurrentId) return null;
+            var live = npEditor && !_npScrollPending && document.body.classList.contains('notepad-open');
+            return { id: _npCurrentId, y: Math.round((live ? npEditor.scrollTop : _npScrollMemo[_npCurrentId]) || 0) };
+        }
+        /** @param {any} pos */
+        function restoreScroll(pos) {
+            if (!pos || pos.id !== _npCurrentId || !(pos.y > 0) || !isFinite(pos.y)) return;
+            _npScrollMemo[pos.id] = pos.y;
+            _npScrollPending = true;
+        }
         function closeNotepad() {
             // KOLEJNOŚĆ KLUCZOWA dla a11y: najpierw fokus POZA modal (do przycisku otwierającego),
             // dopiero potem aria-hidden — inaczej ostrzeżenie „aria-hidden na elemencie z fokusem".
@@ -3421,6 +3448,8 @@
             insertTextFromHelp: insertTextFromHelp,
             createAndOpenNote: createAndOpenNote,
             freezePersist: freezePersist,
+            getScroll: getScroll,
+            restoreScroll: restoreScroll,
             npEngine: _npEngine,
             npListVars: _npListVars,
             npRebuildGlobals: _npRebuildGlobals,
