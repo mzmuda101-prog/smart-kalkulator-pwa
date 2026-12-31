@@ -153,7 +153,7 @@
     }
     /** Apka w tle: bezczynny worker (~195 MB) znika od razu, żeby system rzadziej ubijał apkę; odczyt w toku kończy się normalnie
      * i dopiero po nim worker znika. Następny odczyt uruchomi go od nowa z modelu zapisanego w telefonie. */
-    function release() { if (worker && !active) reset(new Error('idle')); }
+    function release() { if (worker && !active) { clearTimeout(idleTimer); reset(new Error('idle')); } }
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') release(); });
     window.addEventListener('pagehide', release); // starsze iOS nie zawsze wysyła visibilitychange przy zamykaniu
 

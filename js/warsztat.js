@@ -934,7 +934,9 @@
         /** Przelicznik poznajemy po pierwszym polu, bo <details> nie mają id. @param {Element} d */
         function toolKey(d) { var f = d.querySelector('input[id]'); return f ? f.id : ''; }
 
+        /** Przed init() listy jednostek są puste, więc nie ma czego zapisywać. */
         function getState() {
+            if (!_initialized) return null;
             /** @type {{ f: Record<string, string | boolean>, t: Record<string, number>, open: string[] }} */
             var s = { f: {}, t: {}, open: [] };
             stateFields().forEach(function (el) { s.f[el.id] = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value; });
@@ -948,7 +950,7 @@
             var f = s.f || {}, t = s.t || {}, open = Array.isArray(s.open) ? s.open : [];
             // najpierw przełączniki: zmieniają listy jednostek i domyślne napięcie, a wpisane wartości mają wygrać
             stateToggles().forEach(function (box) {
-                var btn = box.querySelectorAll('button')[Number(t[box.id])];
+                var i = t[box.id], btn = Number.isInteger(i) && box.querySelectorAll('button')[i];
                 if (btn && !btn.classList.contains('active')) btn.click();
             });
             stateFields().forEach(function (el) {
@@ -957,7 +959,7 @@
                 if (typeof v !== 'string') return;
                 var before = el.value;
                 el.value = v.slice(0, 200);
-                if (v && !el.value) el.value = before; // np. litery w polu liczbowym albo jednostka spoza listy
+                if (!el.value && (v || el instanceof HTMLSelectElement)) el.value = before; // np. litery w polu liczbowym albo jednostka spoza listy
             });
             document.querySelectorAll('#panel-warsztat details').forEach(function (d) {
                 if (open.indexOf(toolKey(d)) !== -1) /** @type {HTMLDetailsElement} */ (d).open = true;

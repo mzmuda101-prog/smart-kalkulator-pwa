@@ -249,6 +249,11 @@
             mine.sort(function(a, b) { return Number(b.slice(key.length + 9)) - Number(a.slice(key.length + 9)); });
             mine.slice(keep).forEach(function(k) { localStorage.removeItem(k); });
         }
+        /** Odkłada uszkodzony zapis; razem z nim zostają najwyżej 3 kopie (test/e2e/qol-theme-undo.spec.js). Rzuca, gdy brak miejsca. */
+        function _keepCorrupt(key, raw) {
+            _pruneCorrupt(key, 2);
+            localStorage.setItem(key + '_corrupt_' + Date.now(), raw);
+        }
         function _loadStoredJSON(key, apply, onFail) {
             var raw = null;
             try { raw = localStorage.getItem(key); } catch (e) { return; }
@@ -256,7 +261,7 @@
             try {
                 apply(JSON.parse(raw));
             } catch (e) {
-                try { _pruneCorrupt(key, 2); localStorage.setItem(key + '_corrupt_' + Date.now(), raw); } catch (e2) {}
+                try { _keepCorrupt(key, raw); } catch (e2) {}
                 _storageCorruptKeys.push(key);
                 if (onFail) onFail();
             }
@@ -10656,48 +10661,67 @@
            starsza niż doba sesja jest pomijana (wczorajsze działanie już nikomu nie pomaga). */
         var SESSION_MAX_AGE = 24 * 3600 * 1000;
         var SESSION_MAX_TRIES = 2;
-        var _wsSaved = null; // pola Warsztatu z poprzedniego uruchomienia, zanim initWarsztat je nałoży
-        function _sessionRestored() { try { localStorage.removeItem(STORAGE_KEYS.sessionTry); } catch (e) {} }
+        // Odtwarzanie idzie na raty (Warsztat w bezczynności, notatnik po starcie). Czego jeszcze nie nałożono, to zapis przepisuje bez zmian.
+        var _wsSaved = null, _notesSaved = false;
+        var _sesRaw = null;    // odtwarzany zapis: gdy coś rzuci błędem, idzie do kopii _corrupt
+        var _sesTries = 0;     // nieudane starty przed tym
+        var _sesLocked = false; // kopia się nie zmieściła: nie nadpisuj jedynego egzemplarza
+        function _setSessionTries(n) {
+            try { if (n) localStorage.setItem(STORAGE_KEYS.sessionTry, String(n)); else localStorage.removeItem(STORAGE_KEYS.sessionTry); } catch (e) {}
+        }
+        function _sessionSettled() {
+            if (_wsSaved || _notesSaved) { setTimeout(_sessionSettled, 1000); return; } // jeszcze nie wszystko nałożone
+            _sesRaw = null;
+            _setSessionTries(0);
+        }
+        /** Zapis, który psuje odtwarzanie, próbujemy tylko raz: idzie do kopii, a apka dalej zapisuje bieżący stan. */
+        function _sessionFailed(e) {
+            console.warn('[EN] session restore failed:', e);
+            _wsSaved = null; _notesSaved = false;
+            if (_sesRaw) _sessionSetAside(_sesRaw);
+            _sesRaw = null;
+        }
+        function _sessionSetAside(raw) {
+            try { _keepCorrupt(STORAGE_KEYS.session, raw); } catch (e) { _sesLocked = true; return; } // zostaje oryginał i licznik
+            try { localStorage.removeItem(STORAGE_KEYS.session); } catch (e) {}
+            _setSessionTries(0);
+        }
         function saveSession() {
-            _sessionRestored(); // strona działa, skoro doszła tutaj
+            if (_sesLocked) return;
+            _setSessionTries(_wsSaved || _notesSaved ? _sesTries : 0); // strona działa, skoro doszła tutaj: ten start się nie liczy
             try {
-                var np = _getNotepadUI(), ws = _getWarsztat();
+                var np = _getNotepadUI();
                 localStorage.setItem(STORAGE_KEYS.session, JSON.stringify({
                     expr: calcExpr ? calcExpr.value : '',
                     carry: _carryNow(),
                     doubt: _calcDoubt && !_calcDoubt.scan.ok ? { read: _calcDoubt.read, why: _calcDoubt.scan.why } : null,
                     graphCmd: graphCommand ? graphCommand.value : '',
                     tab: STATE.activeTab || 'calculator',
-                    notes: document.body.classList.contains('notepad-open'),
+                    notes: _notesSaved || document.body.classList.contains('notepad-open'),
                     npScroll: np ? np.getScroll() : null,
-                    ws: _wsSaved || (ws ? ws.getState() : null),
+                    ws: _wsSaved || (_warsztatApi ? _warsztatApi.getState() : null),
                     ts: Date.now(),
                 }));
             } catch (e) {}
         }
         /* Bezpiecznik: zapis, który wiesza albo wywraca start, odtwarzałby się w kółko. Licznik rośnie przed odtworzeniem
-           i znika, gdy strona przeżyje; po SESSION_MAX_TRIES nieudanych startach sesja idzie do kopii _corrupt. */
+           i znika, gdy strona przeżyje 3 s z całym zapisem; po SESSION_MAX_TRIES nieudanych startach sesja idzie do kopii _corrupt. */
         function _sessionLoops() {
             var raw = localStorage.getItem(STORAGE_KEYS.session);
-            var tries = Number(localStorage.getItem(STORAGE_KEYS.sessionTry)) || 0;
-            if (raw && tries >= SESSION_MAX_TRIES) {
-                _pruneCorrupt(STORAGE_KEYS.session, 2);
-                localStorage.removeItem(STORAGE_KEYS.session);
-                _sessionRestored();
-                try { localStorage.setItem(STORAGE_KEYS.session + '_corrupt_' + Date.now(), raw); } catch (e) {}
-                return true;
-            }
-            if (raw) {
-                localStorage.setItem(STORAGE_KEYS.sessionTry, String(tries + 1));
-                setTimeout(_sessionRestored, 3000);
-            }
+            if (!raw) return false;
+            _sesTries = Number(localStorage.getItem(STORAGE_KEYS.sessionTry)) || 0;
+            if (_sesTries >= SESSION_MAX_TRIES) { _sessionSetAside(raw); return true; }
+            _sesRaw = raw;
+            _setSessionTries(_sesTries + 1);
+            setTimeout(_sessionSettled, 3000);
             return false;
         }
         function restoreSession() {
             var ses = null;
             try { if (_sessionLoops()) return; } catch (e) {}
             try { ses = JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null'); } catch (e) {}
-            if (!ses || typeof ses !== 'object' || !(Date.now() - (ses.ts || 0) < SESSION_MAX_AGE)) return;
+            var age = ses && typeof ses === 'object' ? Date.now() - Number(ses.ts) : NaN;
+            if (!(age >= 0 && age < SESSION_MAX_AGE)) return;
             if (typeof ses.expr === 'string' && ses.expr && calcExpr && !calcExpr.value) {
                 calcExpr.value = ses.expr.slice(0, 2000);
                 _calcCarry = _CARRY.load(ses.carry, calcExpr.value);
@@ -10714,7 +10738,11 @@
             var np = _getNotepadUI();
             if (np) np.restoreScroll(ses.npScroll);
             if (ses.tab && ses.tab !== 'calculator' && Object.prototype.hasOwnProperty.call(panels, ses.tab)) switchTab(ses.tab);
-            if (ses.notes) setTimeout(function() { if (!document.body.classList.contains('notepad-open')) openNotepad(); }, 0);
+            _notesSaved = !!ses.notes;
+            if (_notesSaved) setTimeout(function() {
+                if (!_notesSaved) return; // odtwarzanie padło po drodze
+                try { if (!document.body.classList.contains('notepad-open')) openNotepad(); _notesSaved = false; } catch (e) { _sessionFailed(e); }
+            }, 0);
         }
         document.addEventListener('visibilitychange', function() {
             if (document.visibilityState === 'hidden') {
@@ -11819,9 +11847,8 @@
             var ws = _getWarsztat();
             if (!ws) return;
             ws.init();
-            var saved = _wsSaved;
-            _wsSaved = null;
-            if (saved) ws.setState(saved);
+            if (!_wsSaved) return;
+            try { ws.setState(_wsSaved); _wsSaved = null; } catch (e) { _sessionFailed(e); }
         }
 
         // Ekran ładowania (logo) — chowamy gdy kalkulator gotowy, ale z minimalnym czasem
@@ -11865,7 +11892,7 @@
                 applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
                 setupPlaceholderMarquee();
                 bindCalcInputController();
-                try { restoreSession(); } catch (e) { console.warn('[EN] session restore failed:', e); } // zły zapis nie może zatrzymać startu
+                try { restoreSession(); } catch (e) { _sessionFailed(e); } // zły zapis nie może zatrzymać startu
                 localizeModKeys(document);
                 function _onCalcAssistViewport() { // [EN] przełącz mobile bubble ↔ desktop chips przy resize
                     if (_calcAssistWide()) _hideCalcAssistBubble();
