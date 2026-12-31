@@ -1,6 +1,6 @@
 // Powrót z tła — Chromium (Android, komputer). Lista zagrożeń i testów: powrot-z-tla.helpers.js.
 const { test, expect } = require('playwright/test');
-const { defineReturnTests, go, setHidden, workers } = require('./powrot-z-tla.helpers');
+const { defineReturnTests, go, seed, session, copies, ls, setHidden, workers } = require('./powrot-z-tla.helpers');
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'desktop', 'jeden przebieg wystarczy: ekrany ustawia sam test'); });
@@ -8,6 +8,27 @@ defineReturnTests(test);
 
 test('manifest: ikona otwiera już działające okno', async ({ request }) => {
   expect((await (await request.get('manifest.json')).json()).launch_handler).toEqual({ client_mode: 'focus-existing' });
+});
+
+test('stan: padająca karta: dwa prawdziwe zderzenia przy starcie, trzeci start czysty', async ({ context }) => {
+  const zapis = session({ expr: '125+37' });
+  const first = await context.newPage();
+  await seed(first, { matm0_session: zapis });
+  await first.close();
+  for (let i = 1; i <= 2; i++) { // karta ginie bez pagehide, jak po ubiciu przez system
+    const page = await context.newPage();
+    await page.goto('index.html', { waitUntil: 'load' });
+    await expect(page.locator('#calcExpr')).toHaveValue('125+37');
+    expect(await ls(page, 'matm0_session_try')).toBe(String(i));
+    const crashed = page.waitForEvent('crash');
+    (await context.newCDPSession(page)).send('Page.crash').catch(() => {});
+    await crashed;
+    await page.close();
+  }
+  const page = await context.newPage();
+  await go(page);
+  await expect(page.locator('#calcExpr')).toHaveValue('');
+  expect(await copies(page)).toEqual([zapis]);
 });
 
 test('OCR: prawdziwy model czyta tak samo po powrocie z tła, bez ponownej zgody', async ({ page }) => {
