@@ -11796,6 +11796,8 @@
         function hideSplash() {
             var el = document.getElementById('appSplash');
             if (!el || el.hidden) return;
+            if (document.documentElement.hasAttribute('data-no-splash')) { el.hidden = true; return; } // js/theme-init.js: grał w ostatnich 12 h
+            try { localStorage.setItem('matm0_splash_ts', String(Date.now())); } catch (e) {}
             var MIN_SHOW = 450;
             var go = function () {
                 el.classList.add('is-hiding');

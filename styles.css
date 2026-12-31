@@ -255,7 +255,7 @@
             transition: opacity 0.45s ease;
         }
         .app-splash.is-hiding { opacity: 0; }
-        .app-splash[hidden] { display: none; }
+        .app-splash[hidden], [data-no-splash] .app-splash { display: none; }
         .app-splash-logo {
             position: relative;
             display: grid;
