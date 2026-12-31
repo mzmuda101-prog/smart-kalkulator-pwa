@@ -76,12 +76,10 @@ try {
             const bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
             const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
             const W = cv ? cv.w : bmp.width, H = cv ? cv.h : bmp.height;
-            const x0 = Math.round(box.x * W), y0 = Math.round(box.y * H);
-            const w = Math.max(1, Math.round(box.w * W)), h = Math.max(1, Math.round(box.h * H));
-            const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(w, h).getContext('2d'));
-            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(bmp, x0, y0, w, h, 0, 0, w, h);
-            const d = ctx.getImageData(0, 0, w, h);
-            const x = await window.MATM0_OCR.read({ data: d.data, width: w, height: h }, { debug: true, aimY, second });
+            const c = new OffscreenCanvas(W, H), ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d'));
+            ctx.drawImage(bmp, 0, 0, W, H, 0, 0, W, H); // bez paska z opisem
+            const crop = window.MATM0_SCANNER.readCrop(c, { x: box.x * W, y: box.y * H, w: box.w * W, h: box.h * H });
+            const x = await window.MATM0_OCR.read(crop, { debug: true, aimY, second });
             let png = '';
             if (x.img) {
                 const c = new OffscreenCanvas(x.img.width, x.img.height);

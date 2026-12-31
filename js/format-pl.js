@@ -21,7 +21,8 @@
             useGrouping: true,
         };
         if (minDigits != null && minDigits >= 0) opts.minimumFractionDigits = minDigits; // [EN] waluty: zawsze 00,00
-        return rounded.toLocaleString('pl-PL', opts);
+        var str = rounded.toLocaleString('pl-PL', opts);
+        return /[1-9]/.test(str) ? str : str.replace(/^[-−]/, ''); // [EN] −0,0000003 na ekranie to „0”, nie „-0”
     }
 
     function formatMoneyNumber(num) { // [EN] grosze — zawsze 2 miejsca (90,40 nie 90,4; 300,00 nie 300)

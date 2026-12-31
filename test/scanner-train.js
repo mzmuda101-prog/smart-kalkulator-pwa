@@ -21,6 +21,9 @@ import(path.join(__dirname, '../scripts/scanner-train/block.mjs')).then(async ({
     const { soloWorker } = await import(path.join(__dirname, '../scripts/scanner-bench/texo-route.mjs'));
     const solo = soloWorker(fs.readFileSync(path.join(__dirname, '../js/formula-ocr-worker.js'), 'utf8')); // rzuca, gdy worker się zmienił
     ok('tryb „samo Texo”: każdy odczyt robi Texo, głosowania nie ma', solo.includes('readSecond(cand, pad, sharp)') && !solo.includes('if (m.second &&'));
+    const { matches } = await import(path.join(__dirname, '../scripts/scanner-bench/doc.mjs'));
+    for (const [w, g] of [['a_1=2·3', 'a_1=2*3'], ['Σ(k=1..5) 2·3', 'Σ(k=1..5) 2*3'], ['C(5; 2)=5·4/2', 'C(5; 2)=5*4/2'], ['2·x', '2x']]) ok('wzorzec dokumentu, ten sam zapis: ' + w, matches([w], g));
+    for (const [w, g] of [['a_1=7·2', 'a_1=72'], ['cos^2 2x', 'cos^22 x'], ['lim x→2 3x', 'lim x→23 x']]) ok('wzorzec dokumentu, inny zapis: ' + w, !matches([w], g));
     const { pickThreshold, auc, signTest } = await import(path.join(__dirname, '../scripts/scanner-bench/pewnosc.mjs'));
     const low = (/** @type {number[]} */ p) => Math.min(...p), rd = (/** @type {boolean} */ good, /** @type {number} */ p, unsure = false) => ({ good, unsure, probs: [1, p] });
     const reads = [rd(true, 0.9), rd(true, 0.5), rd(false, 0.4), rd(false, 0.6), rd(false, 0.95, true)];

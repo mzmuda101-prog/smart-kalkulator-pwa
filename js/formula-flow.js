@@ -211,14 +211,23 @@
         };
     }
 
+    /** Inny układ całego zapisu (dwie linijki ↔ przewijanie, inny rozmiar dwóch linijek, obrót): linijki musiałyby przejechać po sobie,
+     *  więc zapis rozjaśnia się od razu na nowym miejscu; bez przesunięć kursor mierzy prawdziwe położenie. @param {HTMLElement} ink */
+    function fadeIn(ink) {
+        if ((REDUCED && REDUCED.matches) || typeof ink.animate !== 'function') return;
+        ink.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: MS_MIN, easing: EASE_FRESH });
+    }
+
     var _settleTimer = 0;
     /**
      * Po podmianie rysunku: zostające kawałki dojeżdżają, kreski i ograniczniki rozciągają się, nowe znaki miękko wchodzą.
-     * @param {ReturnType<typeof snapshot>} snap @param {HTMLElement} ink @param {string} raw @param {{ scale?: number, onSettle?: () => void }} [opts]
+     * @param {ReturnType<typeof snapshot>} snap @param {HTMLElement} ink @param {string} raw @param {{ scale?: number, lines?: boolean, fade?: boolean, onSettle?: () => void }} [opts]
+     *   lines: działanie na dwie linijki; fade: cały układ inny (patrz fadeIn)
      */
     function play(snap, ink, raw, opts) {
         if (!snap || !ink || (REDUCED && REDUCED.matches) || typeof ink.animate !== 'function') return;
         opts = opts || {};
+        if (opts.fade) { fadeIn(ink); return; }
         var now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
         var burst = _lastPlayTs > 0 && (now - _lastPlayTs) <= BURST_GAP_MS;
         _lastPlayTs = now;
@@ -311,6 +320,11 @@
             var nr = /** @type {Box} */ (x.nr);
             // [EN] punkt zaczepienia transform-origin: 0 100% (lewy dół) — dla pionowego rozciągania (sy ≠ 1) liczymy dy po dolnej krawędzi
             var dx = (o.left - nr.left) / s;
+            // [EN] dwie linijki: kawałek, który przeszedł do innej linijki na drugi brzeg, pojawia się w miejscu zamiast lecieć przez cały zapis
+            if (opts.lines && !box && Math.abs(o.top - nr.top) > Math.max(o.height, nr.height) * 0.7 && Math.abs(dx) > 48) {
+                cand.push({ el: el, box: false, oldPiece: false, frames: [{ opacity: 0 }, { opacity: 1 }], duration: MS_MIN, easing: EASE_FRESH });
+                return;
+            }
             var sx = box && nr.width > 0.5 ? o.width / nr.width : 1;
             var sy = box && nr.height > 0.5 ? o.height / nr.height : 1;
             var dy = Math.abs(sy - 1) >= 0.01
@@ -351,7 +365,7 @@
         }
     }
 
-    var api = { snapshot: snapshot, play: play };
+    var api = { snapshot: snapshot, play: play, fadeIn: fadeIn };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) /** @type {any} */ (root).MATM0_FORMULA_FLOW = api;
 })(typeof window !== 'undefined' ? window : null);

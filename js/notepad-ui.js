@@ -179,7 +179,7 @@
                 n.updatedAt = Date.now();
                 flushNotepadPersist();
             }
-            if (opts.open) openNotepad();
+            if (opts.open) openNotepad(true);
             if (!opts.silent) showToast('Dodano do notatnika', 'success');
             return true;
         }
@@ -651,6 +651,7 @@
             document.addEventListener('selectionchange', function() {
                 if (document.activeElement === npBody) _npOnFmtSelectionLive();
             });
+            ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(function(ev) { npEditor.addEventListener(ev, _npCancelScrollTo, { passive: true }); });
             npEditor.addEventListener('scroll', function() { _npSyncEditorScroll(); npHideTip(); _npScheduleSelectionFmtMenu(); _npUpdateVisualCaret(); });
             npBody.addEventListener('focus', function() {
                 if (npEditor) npEditor.classList.add('np-editing');
@@ -1761,7 +1762,7 @@
         // przewijanego .np-editor, więc iOS NIE przewija za kursorem sam — po wysunięciu klawiatury
         // (nakładka kurczy się do visualViewport) edytowana linia lądowała pod klawiaturą.
         function _npEnsureCaretVisible() {
-            if (!npEditor || !npBody || document.activeElement !== npBody) return;
+            if (!npEditor || !npBody || document.activeElement !== npBody || _npScrollTo) return; // najpierw pozycja, na którą notatka czeka
             var a = npBody.selectionStart, b = npBody.selectionEnd;
             if (a == null || b == null || a !== b) return;
             var r = _npCaretRectFromMirror(npBody, a);
@@ -1770,6 +1771,35 @@
             var pad = 8;
             if (r.bottom > er.bottom - pad) npEditor.scrollTop += Math.ceil(r.bottom - (er.bottom - pad));
             else if (r.top < er.top + pad) npEditor.scrollTop -= Math.ceil((er.top + pad) - r.top);
+        }
+        /** Pozycja otwieranej notatki. Czeka, aż wiersze staną (od 120 linii liczy je worker, ok. 1 s): wcześniej przeglądarka przycięłaby ją do 0.
+         * Gaśnie po nałożeniu, gdy układ się uspokoi albo gdy użytkownik sam ruszy edytor. caret: przenieś kreskę do widocznego miejsca.
+         * y null: użytkownik przewinął sam, zostało tylko przenieść kreskę.
+         * @type {{ id: string, y: number | null, caret: boolean, ready: boolean } | null} */
+        var _npScrollTo = null;
+        /** @param {Event} [e] */
+        function _npCancelScrollTo(e) {
+            if (e && e.type === 'wheel' && _npScrollTo && _npScrollTo.caret) _npScrollTo.y = null;
+            else _npScrollTo = null;
+        }
+        /** @param {boolean} [last] układ stoi: dalej się nie przewinie (np. węższy ekran niż przed restartem), zostaje najbliższe miejsce */
+        function _npApplyScrollTo(last) {
+            var p = _npScrollTo;
+            if (!p || !p.ready || p.id !== _npCurrentId || !npEditor || !npBody) return;
+            var y = p.y == null ? npEditor.scrollTop : p.y;
+            _npResetEditorScroll(y);
+            if (!last && Math.abs(npEditor.scrollTop - y) > 1) return;
+            _npScrollTo = null;
+            if (!p.caret) return;
+            // Po restarcie kreska stoi na końcu notatki i pierwszy klawisz przewinąłby tam widok.
+            var top = npEditor.getBoundingClientRect().top + 8, line = _npLineBounds(_npLogicalLineAtClientY(npBody, top + _npLineHeightPx()));
+            var pos = line.start, hi = line.end; // długi akapit zaczyna się nad widokiem: pierwszy znak w pełni widocznego wiersza (połowienie, bo każdy pomiar kosztuje)
+            while (pos < hi) {
+                var mid = (pos + hi) >> 1, r = _npCaretClientRect(npBody, mid);
+                if (r && r.top < top) pos = mid + 1; else hi = mid;
+            }
+            try { npBody.setSelectionRange(pos, pos); } catch (e) {}
+            _npResetEditorScroll(y);
         }
         function _npSyncEditorScroll() {
             if (!npEditor) return;
@@ -1858,6 +1888,9 @@
             var shown = String(info.text).replace(/\s*\((poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela)\)/, '');
             if (shown !== String(info.text)) res.dataset.eqFull = '1';
             else delete res.dataset.eqFull;
+            // [EN] 1000! ucięte krawędzią dymka wyglądało jak zwykła liczba „402 387 260 077 093”; pełna stoi w podpowiedzi („= …”)
+            var sci = window.MATM0_NUMERIC.bigToSci(shown.replace(/^≈\s*/, ''), 31);
+            if (sci) shown = '≈ ' + sci.text;
             if (info.negated) shown = '− ' + shown; // zaliczka / rabat / zwrot — odejmowane od sumy
             res.classList.toggle('np-res-minus', !!info.negated);
             res.classList.toggle('np-res-smart', !!info.smart);
@@ -2040,6 +2073,7 @@
                         if (npBody.value.split('\n').length !== snap.lines.length) return;
                         _npLayoutLineChrome(snap.lines, snap.infos);
                     } finally { _npLayoutPending--; }
+                    if (!_npLayoutPending) _npApplyScrollTo(true);
                 }, ms);
             });
         }
@@ -2110,6 +2144,7 @@
                 npBody.style.height = 'auto';
                 npBody.style.height = Math.max(npMirror.scrollHeight, 48) + 'px';
                 _npSyncEditorScroll();
+                _npApplyScrollTo();
                 _npLayoutSeq++;
                 return;
             }
@@ -2236,6 +2271,7 @@
             npBody.style.height = 'auto';
             npBody.style.height = Math.max(npMirror.scrollHeight, 48) + 'px';
             _npSyncEditorScroll();
+            _npApplyScrollTo();
             // Chipy wyników powstają TU (w rAF, po przeliczeniu) — dymki trzeba podpiąć po zbudowaniu
             // kolumny. Wcześniej npBindHints() szło za wcześnie i żaden chip nie miał dymka
             // (na telefonie nie dało się zobaczyć pełnego, uciętego wyniku ani rozpisania).
@@ -2402,6 +2438,7 @@
         }
         function _npFinishRecompute(text, infos) {
             var lines = text.split('\n');
+            if (_npScrollTo) _npScrollTo.ready = true;
             // Waluty bez kursów: notatnik sam je pobiera (wcześniej robił to tylko kalkulator,
             // więc „100 eur na zł” zostawało „—”, dopóki ktoś nie wpisał waluty w kalkulatorze).
             if ((infos || []).some(function(inf) { return inf && inf.pendingFx; })) ensureFxRates();
@@ -2500,7 +2537,8 @@
                     var u = uRaw ? (' ' + uRaw) : '';
                     btn.appendChild(document.createTextNode((global ? '@' : '') + k + ' '));
                     var sm = document.createElement('small');
-                    var valStr = (_isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
+                    var valBig = typeof val === 'string' ? window.MATM0_NUMERIC.groupBigIntStr(val) : null, valSci = valBig && window.MATM0_NUMERIC.bigToSci(valBig, 31);
+                    var valStr = (valSci ? '≈ ' + valSci.text : valBig ? valBig : _isCurrencyDisplayUnit(uRaw) ? formatMoneyNumber(val) : formatLocaleNumber(val, 10)) + u;
                     // Audyt #58: podpowiedź, że „razem”/„półsuma” sumuje bieżącą sekcję
                     if (!global && hasSections && /^(?:razem|suma|półsuma|polsuma)$/i.test(k)) {
                         valStr += ' · sekcja';
@@ -2662,7 +2700,9 @@
             npTitleBtn.hidden = false;
             npRenderTitle();
         }
-        function _npLoadCurrent() {
+        /** @param {typeof _npScrollTo} [scrollTo] bez niego notatka zaczyna od góry */
+        function _npLoadCurrent(scrollTo) {
+            _npScrollTo = scrollTo || null;
             _npRebuildGlobals();   // świeże globalne (@nazwa z innych notatek) jako seed
             var n = _npCurrentNote();
             npBuildRows(n ? n.text : '');
@@ -3154,7 +3194,8 @@
             if (npKbBar) npKbBar.hidden = true;
             _npHideCtxMenu();
         }
-        function openNotepad() {
+        /** @param {any} [atEnd] true: po dopisaniu, kreska i widok na końcu (listenery podają tu zdarzenie) */
+        function openNotepad(atEnd) {
             if (!notepadModal) return;
             if (typeof _stopGraphParamAnim === 'function') _stopGraphParamAnim();
             document.body.classList.add('notepad-open');
@@ -3163,38 +3204,57 @@
             if (npBackdrop) npBackdrop.setAttribute('aria-hidden', 'false');
             npCloseList();
             updateFoldBtn();
-            _npLoadCurrent();
-            _npSyncGutterHidden();
-            npHideTip();
-            _npBindViewport();   // kurcz nakładkę do obszaru nad klawiaturą (telefon)
-            _npSyncViewport();   // ekran Notatek kończy się nad dolnym paskiem
-            var memo = _npCurrentId && _npScrollMemo[_npCurrentId];
-            if (memo) requestAnimationFrame(function() { requestAnimationFrame(function() { _npResetEditorScroll(memo); }); });
             // Ekran Notatek (dotyk) NIE dostaje fokusu sam — to przełączenie widoku, nie „pisz”.
             // Dotyczy też PUSTEJ notatki: iOS nie wysuwa klawiatury przy fokusie z setTimeout
             // (poza gestem), a fokus i tak włączał kb-open → znikał dolny pasek, podpowiedź
             // i „Przykład: wyjazd”, został pusty ekran bez wyjścia. Desktop dostaje fokus jak dotąd.
             var touchScreen = _npIsScreenMode() && window.matchMedia('(pointer: coarse)').matches;
+            var cur = _npCurrentNote(), openedId = cur && cur.id, y = atEnd === true ? NP_SCROLL_END : (openedId && _npScrollMemo[openedId]) || 0;
+            var toEnd = !y || y === NP_SCROLL_END;
+            _npLoadCurrent(openedId && y ? { id: openedId, y: y, caret: !toEnd && !touchScreen && _npRestoredId === openedId, ready: false } : null);
+            _npRestoredId = null;
+            _npSyncGutterHidden();
+            npHideTip();
+            _npBindViewport();   // kurcz nakładkę do obszaru nad klawiaturą (telefon)
+            _npSyncViewport();   // ekran Notatek kończy się nad dolnym paskiem
             if (touchScreen) return;
             // Fokus odroczony (po animacji). Guard: jeśli zamknięto w międzyczasie — nie fokusuj
             // ukrytego pola (inaczej aria-hidden + fokus = ostrzeżenie a11y).
             setTimeout(function() {
-                if (!document.body.classList.contains('notepad-open')) return;
+                if (!document.body.classList.contains('notepad-open') || _npCurrentId !== openedId) return;
                 if (npBody) {
-                    npBody.focus({ preventScroll: !!memo });
+                    npBody.focus({ preventScroll: !toEnd });
                     var L = npBody.value.length;
-                    try { if (!memo) npBody.setSelectionRange(L, L); } catch (_) {}
+                    try { if (toEnd) npBody.setSelectionRange(L, L); } catch (_) {}
                 }
             }, 60);
         }
         var _npScrollMemo = {}; // przewinięcie per notatka — powrót z „Licz” zostawia notatkę tam, gdzie była
+        /** @type {string | null} */
+        var _npRestoredId = null; // notatka z pozycją z poprzedniego uruchomienia, jeszcze nieotwierana
+        var NP_SCROLL_END = 1e9;
+        /** Pozycja bieżącej notatki do zapisu sesji (K15). @returns {{id: string, y: number} | null} */
+        function getScroll() {
+            if (!_npCurrentId) return null;
+            var y = _npScrollTo && _npScrollTo.id === _npCurrentId && _npScrollTo.y != null ? _npScrollTo.y
+                : npEditor && document.body.classList.contains('notepad-open') ? npEditor.scrollTop : _npScrollMemo[_npCurrentId];
+            return { id: _npCurrentId, y: Math.round(y || 0) };
+        }
+        /** @param {any} pos */
+        function restoreScroll(pos) {
+            if (!pos || pos.id !== _npCurrentId || !(pos.y > 0) || !isFinite(pos.y)) return;
+            _npScrollMemo[pos.id] = pos.y;
+            _npRestoredId = pos.id;
+        }
         function closeNotepad() {
             // KOLEJNOŚĆ KLUCZOWA dla a11y: najpierw fokus POZA modal (do przycisku otwierającego),
             // dopiero potem aria-hidden — inaczej ostrzeżenie „aria-hidden na elemencie z fokusem".
             npHideTip();
             _npUnbindViewport();   // przywróć pełną wysokość nakładki
             _npStashCurrent(); flushNotepadPersist();   // zapisz bieżącą treść przy wyjściu
-            if (_npCurrentId && npEditor) _npScrollMemo[_npCurrentId] = npEditor.scrollTop;
+            var pos = getScroll();
+            if (pos) _npScrollMemo[pos.id] = pos.y;
+            _npScrollTo = null;
             setTimeout(function() { if (typeof _syncBottomNav === 'function') _syncBottomNav(); }, 0);
             npCloseList();
             var active = document.activeElement;
@@ -3417,6 +3477,8 @@
             insertTextFromHelp: insertTextFromHelp,
             createAndOpenNote: createAndOpenNote,
             freezePersist: freezePersist,
+            getScroll: getScroll,
+            restoreScroll: restoreScroll,
             npEngine: _npEngine,
             npListVars: _npListVars,
             npRebuildGlobals: _npRebuildGlobals,

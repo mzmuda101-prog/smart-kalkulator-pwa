@@ -8,6 +8,7 @@
   "dir": "ltr",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "browser"],
+  "launch_handler": { "client_mode": "focus-existing" },
   "orientation": "portrait",
   "background_color": "#f1f5f9",
   "theme_color": "#2563eb",

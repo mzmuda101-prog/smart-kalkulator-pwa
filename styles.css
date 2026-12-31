@@ -255,7 +255,7 @@
             transition: opacity 0.45s ease;
         }
         .app-splash.is-hiding { opacity: 0; }
-        .app-splash[hidden] { display: none; }
+        .app-splash[hidden], [data-no-splash] .app-splash { display: none; }
         .app-splash-logo {
             position: relative;
             display: grid;
@@ -1205,6 +1205,41 @@
         @media (min-width: 600px) {
             .calc-display { grid-template-rows: minmax(0, 1fr) auto var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)) auto; }
         }
+        /* [EN] Szara linijka z poprzednim działaniem po „=” — leży w wolnym miejscu ekranika (JS: _placePrevLine), poza układem,
+           więc niczego nie przesuwa ani nie zmniejsza. Cel dotyku 40 px, napis jedna linia z wielokropkiem. */
+        .calc-prev {
+            position: absolute;
+            grid-area: auto !important;
+            z-index: 2;
+            top: var(--prev-top, 0);
+            left: var(--prev-left, 0);
+            max-width: var(--prev-w, 100%);
+            height: 40px;
+            min-width: 40px;
+            margin: 0;
+            padding: 0 8px;
+            display: flex;
+            align-items: center;
+            border: 0;
+            border-radius: 10px;
+            background: none;
+            color: var(--text-secondary);
+            transition: transform 140ms var(--ease-out), color 140ms ease;
+            font: 400 1.0625rem/1.2 KaTeX_Main, var(--font);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            animation: calcFadeIn 180ms var(--ease-out);
+        }
+        .calc-prev[hidden] { display: none; }
+        .calc-prev.is-words { font-family: var(--font); font-size: .9375rem; } /* KaTeX nie ma polskich liter */
+        .calc-prev span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .calc-prev b { flex: none; margin-left: .28em; font-weight: 400; } /* „=” zostaje także za wielokropkiem */
+        .calc-prev b[hidden] { display: none; }
+        .calc-prev:active { color: var(--primary); transform: scale(0.97); }
+        .calc-prev:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+        @media (hover: hover) { .calc-prev:hover { color: var(--text); } }
+        @media (prefers-reduced-motion: reduce) { .calc-prev { animation: none; transition: none; } .calc-prev:active { transform: none; } }
         .calc-suggest-btn {
             border: none;
             background: none;
@@ -1307,6 +1342,15 @@
         .calc-display.is-drawn .calc-expression::selection { background: transparent; color: transparent; } /* [EN] zaznaczenie □ w niewidocznym polu nie może prześwitywać przez rysunek */
         @property --fx-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
         .calc-formula-ink { position: absolute; inset-inline-start: 6px; inset-block-start: 3px; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
+        /* [EN] długie działanie na dwie linijki (app.js _fxTwoLines; ta sama treść w lupie). Bez sztucznego limitu wysokości pola przy
+           wyniku na dwie linie: rysunek ma całe miejsce aż do wyniku (zmienna ustawiona niżej w drzewie wygrywa z każdą regułą max-height) */
+        .fx-two { line-height: 1.1; }
+        .fx-br { display: block; }
+        .fx-flow { display: inline !important; } /* [EN] nawias złamany w środku: „(” w pierwszej linijce, „)” w ostatniej */
+        .fx-num, .fx-den { block-size: auto !important; text-align: start; }
+        .fx-den { display: inline-table !important; } /* [EN] linia pisma = pierwsza linijka, więc mianownik rośnie w dół, a licznik (inline-block: ostatnia) w górę */
+        .fx-pad { box-sizing: content-box; }
+        .calc-display.is-drawn .calc-expr-wrap { --calc-expr-max-h: none; }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula-ink * { transform-origin: 0 100%; } /* [EN] FormulaFlow skaluje/przesuwa kawałki od lewego dołu — stała tu, w klatkach animacji same transform/opacity (GPU) */
         .calc-formula-ink .ff-ch { display: inline-block; transform-origin: 50% 65%; } /* [EN] pojedyncza nowa cyfra/litera wchodzi w miejscu (jak w Photomacie) */
@@ -1390,6 +1434,33 @@
             max-width: 100%;
             overflow: visible;
         }
+        /* Niepewny odczyt ze skanera: spokojny znaczek przed wynikiem; ::before powiększa cel dotyku do 44 px bez ruszania układu */
+        .calc-doubt {
+            position: relative;
+            flex: 0 0 auto;
+            inline-size: 26px;
+            block-size: 26px;
+            padding: 0;
+            display: grid;
+            place-items: center;
+            border: 1.5px solid var(--warning);
+            border-radius: 50%;
+            background: color-mix(in srgb, var(--warning) 16%, transparent);
+            color: color-mix(in srgb, var(--warning) 45%, var(--text));
+            font: 700 0.9375rem/1 var(--font);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 140ms var(--ease-out), opacity 160ms var(--ease-out);
+        }
+        .calc-doubt::before { content: ""; position: absolute; inset: -10.5px -7.5px -10.5px -13.5px; }
+        .calc-doubt[hidden] { display: none; }
+        .calc-display.is-faded .calc-doubt { order: 1; } /* bez wyniku: przy prawej krawędzi, lewa strona wiersza zostaje dla podpowiedzi */
+        .calc-doubt:active { transform: scale(0.95); }
+        .calc-doubt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @starting-style { .calc-doubt { opacity: 0; transform: scale(0.9); } }
+        @media (hover: hover) { .calc-doubt:hover { background: color-mix(in srgb, var(--warning) 28%, transparent); } }
+        @media (prefers-reduced-motion: reduce) { .calc-doubt { transition: opacity 120ms ease; } .calc-doubt, .calc-doubt:active { transform: none; } }
         .calc-approx {
             flex: 0 0 auto;
             align-self: center;
@@ -1854,6 +1925,7 @@
             content-visibility: hidden; /* [EN] szuflada poza ekranem — nie renderuj treści listy */
             contain-intrinsic-size: auto 320px;
         }
+        .history-drawer.drawer-parked, .command-help-drawer.drawer-parked { box-shadow: none; } /* schowana szuflada rzucała szarą smugę na dół ekranu */
         .drawer-handle {
             width: 44px;
             height: 5px;
@@ -2048,6 +2120,8 @@
             max-width: 100%;
             text-align: right;
         }
+        .history-item .result.is-sci { white-space: nowrap; }
+        .history-item .result.is-sci small { display: block; font-weight: 400; font-size: 0.6875rem; color: var(--text-secondary); }
         /* ── Historia: szukanie + przypnij + kopiuj ── */
         .history-search {
             flex: 0 0 auto;
@@ -3299,9 +3373,12 @@
             #graphContainer.scene-eng { aspect-ratio: 16 / 11; }
             /* Mobilka: większe tap-targety paska i legendy; pasek może zejść pod tytuł. */
             .card-header { flex-wrap: wrap; row-gap: 8px; }
-            .zoom-controls { margin-left: auto; justify-content: flex-end; gap: 6px; padding: 3px; }
-            .zoom-btn { width: 38px; height: 38px; font-size: 1.2rem; }
+            .zoom-controls { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; gap: 0; padding: 0; }
+            .zoom-btn { width: 100%; height: 44px; font-size: 1.2rem; }
             .zoom-btn.zoom-reset { margin-left: 0; border-left: 0; padding-left: 0; }
+            .zoom-label { min-width: 0; }
+            .zoom-controls .zoom-btn:not(.fs-exit-btn)::after { inset: 0; } /* przyciski stykają się bokami — powiększone pola by na siebie nachodziły */
+            @media (max-width: 380px) { .zoom-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
             /* Specyficzność .graph-legend ... bije bazową regułę — zachowuje >= 44 px na mobile. */
             .graph-legend .legend-chip { min-height: 44px; font-size: 0.8125rem; padding: 6px 12px 6px 10px; }
             .graph-legend .legend-dot { width: 11px; height: 11px; }
@@ -3776,6 +3853,7 @@
             font-weight: 600;
             z-index: 1000;
             pointer-events: none;
+            width: max-content; /* [EN] bez tego left: 50% zwęża dymek do połowy ekranu i łamie tekst na 4 linie */
             max-width: min(32rem, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
             text-align: center;
             white-space: normal;
@@ -3977,6 +4055,7 @@
         .np-export-menu [role="menuitem"] {
             display: block;
             width: 100%;
+            min-height: 40px;
             padding: 8px 12px;
             border: none;
             border-radius: 6px;
@@ -4974,7 +5053,11 @@
             font-size: 1rem;
             border: 1.5px solid var(--border);
             border-radius: var(--radius-sm);
-            background: var(--bg);
+            background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237b8494' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center;
+            padding-right: 36px;
+            overflow: hidden; /* [EN] WebKit: długa opcja rozpychała okno w bok i zapalała mgłę js/scroll-fade.js */
+            text-overflow: ellipsis;
+            white-space: nowrap;
             color: var(--text);
             -webkit-appearance: none;
             appearance: none;
@@ -5083,6 +5166,11 @@
             box-shadow: var(--shadow-sm);
         }
         .settings-seg-btn:active { transform: scale(0.97); }
+        @media (max-width: 430px) {
+            .settings-toggle-row { flex-wrap: wrap; }
+            .settings-toggle-text { flex-basis: 100%; }
+        }
+        @media (max-width: 360px) { .settings-seg-3 .settings-seg-btn { padding-inline: 8px; } .np-font-settings { flex-wrap: wrap; } }
         .settings-fxstatus {
             margin: 4px 0 0;
             font-size: 0.8rem;
@@ -5190,9 +5278,8 @@
         .toast.show { transform: translateX(-50%) translateY(0); visibility: visible; transition: transform 280ms var(--ease-out), visibility 0s linear 0s; }
         .toast { display: flex; align-items: center; justify-content: center; gap: 8px; }
         .toast-icon { width: 1.1em; height: 1.1em; flex-shrink: 0; }
-        /* Dymek z akcją (np. „Cofnij"): przyjmuje dotyk, tekst + przycisk w jednym wierszu. */
+        /* Dymek z akcją (np. „Cofnij"): tekst + przycisk w jednym wierszu. */
         .toast.has-action {
-            pointer-events: auto;
             display: flex;
             align-items: center;
             gap: 12px;
@@ -5204,7 +5291,7 @@
         .toast.is-morphing { overflow: hidden; white-space: nowrap; }
         .toast-msg.is-swap { animation: scanner-text-swap 150ms cubic-bezier(0.23, 1, 0.32, 1); }
         @media (prefers-reduced-motion: reduce) { .toast-msg.is-swap { animation: none; } }
-        .toast.has-action:not(.show) { pointer-events: none; }
+        .toast.show .toast-action { pointer-events: auto; } /* klikalny tylko przycisk — reszta dymka przepuszcza stuknięcie */
         .toast-action {
             flex-shrink: 0;
             min-height: 36px;
@@ -5220,8 +5307,11 @@
         }
         .toast-action:active { background: rgba(255, 255, 255, 0.3); }
         @media (hover: hover) and (pointer: fine) { .toast-action:hover { background: rgba(255, 255, 255, 0.26); } }
-        .toast.success { background: var(--success); }
-        .toast.error { background: var(--danger); }
+        /* Kalkulator: dymek na górnym pasku, bo na dole zasłaniał klawisze i narzędzia (app.js _toastAtTop) */
+        .toast[data-top] { top: calc(6px + var(--safe-top)); bottom: auto; }
+        .toast[data-top]:not(.show) { transform: translateX(-50%) translateY(calc(-100% - 24px - var(--safe-top))); }
+        .toast.success, [data-theme="dark"] .toast.success { background: #047857; color: #fff; } /* biały tekst 5,5:1 w obu motywach */
+        .toast.error, [data-theme="dark"] .toast.error { background: #b91c1c; color: #fff; }
 
         /* ============================================================
            [EN] Empty State
@@ -5471,6 +5561,12 @@
                 overflow: hidden;
                 gap: var(--calc-display-gap, 6px);
                 grid-template-rows: auto minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
+            }
+            /* [EN] przy rysunku ten sam podział co „auto auto” (wolne miejsce po połowie), ale policzony wprost: „auto” zależy od treści, a Safari brał
+               wiersz zapisu raz od 44 px, raz od poprzedniej wysokości, więc to samo działanie wpisane w innym tempie stawiało wynik 8 px niżej */
+            #panel-calculator .calc-display.is-drawn {
+                --row-min: var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1));
+                grid-template-rows: max(var(--calc-expr-min, 44px), (100% - var(--calc-display-gap, 6px) + var(--calc-expr-min, 44px) - var(--row-min)) / 2) minmax(var(--row-min), 1fr);
             }
             #panel-calculator .calc-display.calc-result-wrap,
             #panel-calculator .calc-display.has-draw,
@@ -6259,9 +6355,6 @@
     border-radius: var(--radius);
     padding: 0 12px;
 }
-@media (max-width: 330px) {
-    .calc-layout-toggle--tools span { display: none; } /* bardzo wąsko: sama ikona (opis w title) */
-}
 .calc-workspace-bar .calc-layout-toggle { margin-left: 12px; }
 
 /* ============================================================
@@ -6280,10 +6373,6 @@
 .calc-keys-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .calc-keys-toggle--tools { flex-shrink: 0; min-height: 48px; border-radius: var(--radius); padding: 0 12px; }
 .calc-workspace-bar .calc-keys-toggle { margin-left: 8px; }
-@media (max-width: 430px) { /* telefon: 4 przyciski w rzędzie — „Historia” jako ikona + licznik, napis dla czytnika */
-    .calc-tools .history-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .calc-tools .history-open-btn { position: relative; justify-content: center; }
-}
 body.calc-sentence .calc-keys-toggle { display: none; } /* tryb „Zdanie” nie ma klawiatury */
 
 /* Klawiatura matematyczna „Wzory” (spec 2026-12-02): pasek narzędzi + 4 chipy + 4 rzędy w tej samej wysokości co 4×5 */
@@ -6778,10 +6867,6 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     #panel-calculator .calc-grid.calc-grid--wzory { margin-inline: -6px; }
     .calc-kb-page--cols-6 { gap: 3px; }
     .calc-tools { gap: 4px; }
-    .calc-tools .history-open-btn { padding: 0 6px; }
-    .calc-tools .calc-help-btn { min-width: 44px; padding: 0 8px; font-size: .74rem; }
-    .calc-tools .calc-layout-toggle--tools,
-    .calc-tools .calc-keys-toggle--tools { padding: 0 6px; font-size: .74rem; }
 }
 @media (min-width: 520px) {
     .calc-kb-scroll-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -6825,6 +6910,12 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 
 /* Paleta liter pod przytrzymaniem abc: ten sam dymek i przyciski co warianty klawiszy (.calc-alt-pop/.calc-alt-opt), tylko siatka 7×4 */
 .calc-alt-pop.calc-abc-pop { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-inline-size: none; inline-size: min(24rem, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+/* Dymek znaczka „?” (niepewny odczyt ze skanera): powierzchnia i ruch jak warianty klawiszy, w środku powód i dwa przyciski */
+.calc-alt-pop.calc-doubt-pop { display: block; inline-size: min(19rem, calc(100vw - 16px)); padding: 12px; color: var(--text); }
+.calc-doubt-pop strong { font-size: 0.9375rem; }
+.calc-doubt-pop p { margin: 4px 0 12px; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.4; }
+.calc-doubt-pop div { display: flex; flex-wrap: wrap; gap: 8px; }
+.calc-doubt-pop .calc-alt-opt { flex: 1 1 auto; font-size: 0.875rem; }
 .calc-abc-pop .calc-alt-opt { min-inline-size: 0; padding: 0; }
 @media (max-width: 359px) { .calc-alt-pop.calc-abc-pop { grid-template-columns: repeat(6, minmax(0, 1fr)); } } /* [EN] ≥ 40 px na przycisk także na 320 px */
 
@@ -6858,6 +6949,18 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     background: color-mix(in srgb, var(--primary) 14%, transparent);
     border-radius: 3px;
 }
+/* [EN] działanie na kilka linijek: tło okienka □ i aktywnego klocka zaczyna się przy znaku, nie od góry pudełka czcionki — inaczej wchodziło
+   na cyfry linijki wyżej. Samo tło, układ bez zmian */
+:is(.calc-formula, .calc-loupe) .fx-two .calc-slot--active,
+:is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope {
+    --fx-hl: color-mix(in srgb, var(--primary) 14%, transparent);
+    background: linear-gradient(var(--fx-hl), var(--fx-hl)) 0 100% / 100% calc(100% - 0.25em) no-repeat;
+    box-shadow: none;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; /* [EN] klocek na kilku linijkach: każda osobno */
+}
+:is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 10%, transparent); }
+[data-theme="dark"] :is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 16%, transparent); }
+.calc-formula.is-resting .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 7%, transparent); }
 /* [EN] Kreska ułamkowa zawsze nad tłem aktywnego okienka □ w liczniku (ML__vlist maluje licznik po kresce) */
 :is(.calc-formula, .calc-loupe) .ML__vlist > span:has(> .ML__frac-line) { z-index: 2; }
 :is(.calc-formula, .calc-loupe) .ML__frac-line,
@@ -7120,7 +7223,7 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
     body.kb-open .bottom-nav { display: none; }
     .bottom-nav-btn {
         flex: 1 1 0;
-        display: flex; flex-direction: column; align-items: center; gap: 2px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
         min-height: 50px;
         border: none; border-radius: 12px; background: transparent;
         color: var(--text-muted);
@@ -7161,17 +7264,7 @@ body.calc-sentence .calc-display { --tape-bg: var(--surface-2, #f6f8fb); }
     .tools-sheet-item small { font-size: .74rem; color: var(--text-muted); }
     .tools-sheet-item.is-active { background: var(--primary-light); }
 }
-/* Rząd Historia · Zdanie/Klawisze · Ściąga na telefonie — trzy przyciski muszą się zmieścić
-   (licznik historii nachodził na przełącznik układu) */
-@media (max-width: 639px) {
-    .calc-tools { gap: 5px; }
-    .calc-tools .history-open-btn { padding: 0 8px; gap: 5px; }
-    .calc-tools .history-count { min-width: 22px; height: 22px; padding: 0 5px; font-size: .74rem; }
-    .calc-tools .calc-scan-btn--tools { inline-size: 44px; min-width: 44px; }
-    .calc-tools .calc-help-btn { min-width: 44px; padding: 0 10px; font-size: .82rem; }
-    .calc-tools .calc-layout-toggle--tools { padding: 0 8px; font-size: .82rem; }
-    .calc-tools .calc-keys-toggle--tools { padding: 0 8px; font-size: .82rem; }
-}
+@media (max-width: 639px) { .calc-tools { gap: 5px; } }
 /* Tryb zdania na tablecie (640–1023 px): karta wypełnia wysokość jak na telefonie
    (wcześniej kończyła się w połowie ekranu, pod spodem pusto). */
 @media (min-width: 640px) and (max-width: 1023px) {
@@ -7304,6 +7397,7 @@ body.kb-open.notepad-open .np-head { padding-top: 8px; padding-bottom: 8px; }
 #npVarsBtn[hidden] { display: none !important; }
 .np-export-menu { right: 44px; min-width: 240px; }
 .np-export-menu [role="menuitemcheckbox"] {
+    min-height: 40px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -7717,6 +7811,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 [data-theme="dark"] .scanner-btn.primary,
 [data-theme="dark"] .calc-btn--equals,
 [data-theme="dark"] .calc-kb-tabs-active,
+[data-theme="dark"] .settings-nav-btn[aria-current],
 [data-theme="dark"] .calc-alt-opt.is-hot,
 [data-theme="dark"] .update-banner-btn { color: var(--bg); } /* [EN] audyt S06: „=” i „Odśwież” miały 2,24:1 */
 
@@ -7729,7 +7824,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .history-item-btn, .history-close-btn, .np-head-btn, .settings-close,
     .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .install-btn,
     .orientation-btn, .header-grip, .zoom-btn:not(.fs-exit-btn), .calc-hint-chip,
-    .cmd-resize-grip, .steps-link, .steps-q { position: relative; }
+    .steps-link, .steps-q { position: relative; } /* [EN] bez .cmd-resize-grip: ma position: absolute, które też kotwiczy ::before, a relative wyrzucało uchwyt pod pole */
     .history-item-btn::after { content: ""; position: absolute; inset: -6px -4px; }
     .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
     .settings-close::after, .update-banner-close::after, .history-close-btn::after,
@@ -7750,7 +7845,7 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .calc-layout-toggle, .calc-keys-toggle, .steps-mode-btn, .hb-crumb-btn { min-height: 44px; }
     .autocomplete-item { align-items: center; }
     .calc-explain-tip::after { content: ""; position: absolute; inset: -11px -8px -13px -8px; }
-    .calc-kb-util-btn::after { content: ""; position: absolute; inset: -6px -2px -3px -2px; }
+    .calc-kb-util-btn::before { content: ""; position: absolute; inset: -8px -2px 0 -2px; } /* ::before, bo ::after rysuje kropkę wariantów; dół 0: niżej zaczyna się pole zakładek */
     .calc-kb-tab::after { content: ""; position: absolute; inset: -8px -2px; }
     .history-clear-btn, .settings-seg-btn { min-height: 44px; }
     /* pola poniżej 16 px: iOS powiększa stronę przy wpisywaniu (D06) */
@@ -8132,18 +8227,7 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
         gap: 4px;
         flex-wrap: nowrap;
     }
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .history-label {
-        position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-    }
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .history-open-btn,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-help-btn,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-layout-toggle--tools,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-keys-toggle--tools,
-    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools .calc-scan-btn--tools {
-        min-height: 40px;
-        padding: 0 7px;
-        font-size: 0.76rem;
-    }
+    body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-tools > * { height: 44px; min-height: 44px; }
     body.calc-landscape-split:not(.calc-sentence) #panel-calculator .calc-grid {
         grid-column: 2;
         grid-row: 1 / -1;
@@ -8163,3 +8247,49 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     body.calc-landscape-split:not(.calc-sentence) .calc-kb-page,
     body.calc-landscape-split:not(.calc-sentence) .calc-kb-scroll-grid { gap: 4px; }
 }
+
+/* Telefon: panel kalkulatora ma overflow: hidden, więc cień karty był ucięty w rogach, a cienie „=” i AC wchodziły na sąsiednie przyciski */
+@media (max-width: 639px) {
+    #panel-calculator .card { box-shadow: none; }
+    #panel-calculator .calc-btn--equals, #panel-calculator .calc-btn.clear { box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14); }
+}
+/* Mały telefon (np. 320×568): ciaśniejsze paski i karta, żeby wszystkie klawisze i narzędzia były widoczne bez przewijania, a cele miały ≥ 40 px */
+@media (max-width: 639px) and (max-height: 660px) {
+    .app-header { padding-top: calc(4px + var(--safe-top)); padding-bottom: 4px; }
+    .bottom-nav { padding-top: 2px; padding-bottom: max(2px, var(--safe-bottom)); }
+    .bottom-nav-btn { min-height: 44px; }
+    body.calc-panel-active .panels { padding-block: 4px; }
+    #panel-calculator .card { padding-block: 7px; }
+    #panel-calculator .calc-grid:not(.calc-grid--wzory) { gap: 6px; }
+    #panel-calculator .calc-tools { margin-top: 3px; padding-bottom: 0; }
+    #panel-calculator .calc-tools > * { min-height: 44px; height: 44px; }
+}
+
+/* Rząd narzędzi: ikona z podpisem, cztery przyciski tej samej szerokości i „i” bez podpisu. Licznik historii stoi obok zegara, więc go nie zasłania. */
+.calc-tools > * { flex: 1 1 0; min-width: 0; height: 48px; min-height: 48px; padding: 0 1px; }
+.calc-tools > .calc-help-btn { flex: 0 0 44px; min-width: 44px; }
+.calc-tools > :not(.calc-help-btn) { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 .6875rem/1 var(--font); white-space: nowrap; }
+.calc-tools > .history-open-btn { display: grid; grid-template: 18px auto / auto auto; place-content: center; gap: 4px 2px; }
+.calc-tools .history-open-btn .btn-with-icon { display: contents; }
+.calc-tools .history-label { grid-row: 2; grid-column: 1 / -1; text-align: center; }
+.calc-tools .history-count { grid-row: 1; grid-column: 2; min-width: 16px; height: 16px; padding: 0 4px; font-size: .625rem; }
+.calc-tools .ui-icon { width: 18px; height: 18px; flex: none; }
+.calc-tools .calc-keys-toggle::after { content: none; } /* szerokość trzyma już flex */
+body.calc-sentence .calc-tools > .calc-keys-toggle { display: none; }
+
+/* Ustawienia: rząd skrótów do działów w przyklejonym nagłówku okna */
+.settings-head { flex-wrap: wrap; row-gap: 10px; }
+.settings-nav { position: relative; flex: 1 0 100%; display: flex; gap: 6px; min-width: 0; margin-inline: -18px; padding-inline: 18px; flex-basis: calc(100% + 36px); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.settings-nav::-webkit-scrollbar { display: none; }
+.settings-nav-btn { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: 600 .8rem/1 var(--font); white-space: nowrap; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+.settings-nav-btn[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--text-on-accent); }
+.settings-nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; }
+.settings-nav-btn[aria-current]:focus-visible { outline-color: currentColor; }
+@media (hover: hover) and (pointer: fine) { .settings-nav-btn:not([aria-current]):hover { color: var(--primary); border-color: var(--primary); } }
+.settings-section { margin: 0 0 12px; font-size: 1.05rem; font-weight: 700; }
+.settings-version { border-top: 0; margin-top: 0; padding-top: 0; }
+.settings-section:not(:first-child) { padding-top: 18px; border-top: 1px solid var(--border); }
+/* iPad i komputer: wszystkie działy widać naraz, bez przewijania rzędu */
+@media (min-width: 640px) and (min-height: 600px) { .settings-modal { width: 560px; } .settings-nav { flex-wrap: wrap; overflow-x: visible; } }
+@media (min-width: 640px) and (min-height: 600px) and (pointer: fine) { .settings-nav-btn { min-height: 32px; } }
+@media (max-height: 660px) { .settings-head { padding-block: 8px; row-gap: 6px; } }

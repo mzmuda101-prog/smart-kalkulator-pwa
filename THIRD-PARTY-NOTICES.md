@@ -24,6 +24,8 @@ MIT (Expat), ISC i Apache-2.0 są zgodne z GPLv3, a więc i z AGPLv3 (par. 13); 
 
 `js/wasm/formula-image.wasm` powstaje z kodu w `rust/formula-image/`, który nie używa żadnych zewnętrznych pakietów.
 Oryginalne wagi Texo (przed kwantyzacją) są pod adresem <https://huggingface.co/alephpi/FormulaNet>.
+Wagi w `models/texo-int8/` zostają na AGPL-3.0. Osobno, 2026-12-22, Sicheng Mao zgodził się na udostępnienie w tej aplikacji douczonych wag Texo
+na CC BY-NC-SA 4.0 (z autorstwem Sichenga Mao i Texo); takiego modelu aplikacja dziś nie zawiera. Szczegóły: [notatka](docs/superpowers/research/licencje-modelu-2026-12.md).
 Biblioteki w `vendor/` i `js/vendor/` porównano sumą SHA-256 z paczkami npm: są identyczne.
 
 ## 2. Dane w aplikacji i z sieci
@@ -44,13 +46,14 @@ Biblioteki w `vendor/` i `js/vendor/` porównano sumą SHA-256 z paczkami npm: s
 | Stopnie utlenienia do testów | `test/fixtures/chem-ox-states.json` | krótkie fakty z OpenStax Chemistry 2e; książka jest dziś na CC BY-NC-SA 4.0, tekstu z niej nie kopiujemy |
 | Narzędzia npm (Biome, TypeScript, Playwright, math.js, fast-check) | `package.json` | pobierane przez npm, nie są w repozytorium |
 
+Logo (`assets/img/logo-*.png`, chmury i litera „M”) oraz lista zadań na zdjęciach `test/fixtures/formulas/klatka*.png`
+(przykłady z niej są też w `scripts/limits-reference/zestaw-listopad.txt`) są w całości autora aplikacji.
+
 Zdjęcia pisma w `docs/` i zrzuty ekranu w `docs/images/` pochodzą z tej aplikacji i od jej autora.
 
 ## 4. Czego nie udało się potwierdzić
 
 - `assets/svg/rotation-unlock-svgrepo-com.svg`: ikona z SVG Repo. Strona nie podała licencji przy sprawdzaniu. Aplikacja jej nie używa.
-- `assets/img/logo-*.png`: skąd są tło z chmurami i krój litery „M” w logo.
-- `test/fixtures/formulas/klatka*.png` i `scripts/limits-reference/zestaw-listopad.txt`: fragmenty i przykłady z listy zadań na granice; autor listy nieznany. W aplikacji ich nie ma.
 - Warunki korzystania z danych Yahoo Finance, Coinbase, NBP i Frankfurtera.
 - Pełny skład pliku `ort-wasm-simd-threaded.wasm`. Podajemy oficjalne zestawienie Microsoftu dla tej wersji.
 

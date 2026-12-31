@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "mzmuda101-prog/**": false } },
   "headers": [
     {
       "source": "/(.*)",

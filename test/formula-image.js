@@ -652,5 +652,71 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
     ok('detectFormulaAt respektuje monkey-patch findFormulaAt', patchedHit && patchedRes && patchedRes.w === 3, patchedRes);
 }
 
+// Ciasna ramka na ciemnym ekranie: o negatywie decyduje otoczenie ramki, nie sam wycinek
+{
+    /** Pięć „liter” E o wysokości 28 px i grubości 4 px. */
+    const word = (/** @type {any} */ im, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ v) => {
+        for (let i = 0; i < 5; i++) { rect(im, x + i * 26, y, 4, 28, v); for (const dy of [0, 12, 24]) rect(im, x + i * 26, y + dy, 16, 4, v); }
+        return { x, y, w: 120, h: 28 };
+    };
+    const screen = blank(400, 260, 22), tight = word(screen, 130, 110, 240);
+    ok('lightOnDark: jasny napis w ciasnej ramce na ciemnym ekranie', F.lightOnDark(screen, tight));
+    ok('lightOnDark: ramka z dużym zapasem zostaje dla whitenBackground', !F.lightOnDark(screen, { x: 115, y: 95, w: 160, h: 58 }));
+    ok('lightOnDark: ramka przy brzegu obrazu, tła nie widać', !F.lightOnDark(screen, { ...tight, y: 20 }));
+    const paper = blank(400, 260, 235);
+    ok('lightOnDark: ciemny napis na kartce', !F.lightOnDark(paper, word(paper, 130, 110, 25)));
+    // jasna karta na ciemnej stronie: sama treść i cała karta w ramce
+    const card = blank(600, 400, 20); rect(card, 60, 60, 280, 120, 245); rect(card, 400, 260, 150, 80, 245);
+    const text = word(card, 130, 104, 25);
+    ok('lightOnDark: ciemny napis na jasnej karcie', !F.lightOnDark(card, text));
+    ok('lightOnDark: cała jasna karta w ramce', !F.lightOnDark(card, { x: 55, y: 55, w: 290, h: 130 }));
+    // dwie jasne karty zachodzące do ramki: mediana ciemna, ale otoczenie jasne
+    const two = blank(600, 400, 20); rect(two, 0, 0, 260, 400, 245); rect(two, 440, 0, 160, 400, 245);
+    ok('lightOnDark: ciemna przerwa między jasnymi kartami', !F.lightOnDark(two, { x: 220, y: 180, w: 260, h: 40 }));
+    // cała karta, plama światła albo kafelki w ramce z ciemnym zapasem: otoczenie jest ciemne, ale jasne pola to nie litery
+    const inFrame = blank(600, 400, 22); rect(inFrame, 210, 170, 164, 48, 235); word(inFrame, 230, 180, 25);
+    ok('lightOnDark: karta z ciemnym zapasem w ramce', !F.lightOnDark(inFrame, { x: 195, y: 152, w: 194, h: 84 }));
+    const tilted = blank(500, 400, 22), glyphs = blank(500, 400, 235); word(glyphs, 190, 186, 25);
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 500; x++) { // obrót o 12° wokół środka
+        const c = Math.cos(0.21), s = Math.sin(0.21), u = Math.round((x - 250) * c + (y - 200) * s), v = Math.round((y - 200) * c - (x - 250) * s);
+        if (Math.abs(u) < 90 && Math.abs(v) < 26) rect(tilted, x, y, 1, 1, px(glyphs, u + 250, v + 200));
+    }
+    ok('lightOnDark: przechylona karta w ramce', !F.lightOnDark(tilted, { x: 152, y: 152, w: 196, h: 96 }));
+    const spot = blank(400, 260, 70); word(spot, 130, 110, 15); // cień i mocniejszy tusz
+    for (let y = 0; y < 260; y++) for (let x = 0; x < 400; x++) if (Math.hypot((x - 190) / 48, (y - 124) / 26) < 1 && px(spot, x, y) === 70) rect(spot, x, y, 1, 1, 235);
+    ok('lightOnDark: plama światła na zacienionej kartce', !F.lightOnDark(spot, { x: 126, y: 100, w: 128, h: 48 }));
+    const tiles = blank(500, 260, 22);
+    for (let i = 0; i < 5; i++) { rect(tiles, 120 + i * 52, 105, 34, 40, 235); rect(tiles, 133 + i * 52, 112, 6, 26, 25); }
+    ok('lightOnDark: cyfry na jasnych kafelkach', !F.lightOnDark(tiles, { x: 110, y: 95, w: 262, h: 60 }));
+}
+
+// Krawędź karty przy wzorze: długa linia wyższa niż wzór = „sprawdź”; znaki, nawias, |x|, kratka i dalekie linie = bez zmian
+{
+    const box = { x: 194, y: 110, w: 132, h: 50 };
+    /** Kartka ze słowem z pięciu liter 28 px w ramce `box`. */
+    const page = (/** @type {number} */ bg, /** @type {(im: any) => void} */ under = () => {}) => {
+        const im = blank(520, 270, bg); under(im);
+        for (let i = 0; i < 4; i++) { rect(im, 212 + i * 26, 120, 4, 28, 25); for (const dy of [0, 12, 24]) rect(im, 212 + i * 26, 120 + dy, 16, 4, 25); }
+        return im;
+    };
+    const edge = (/** @type {any} */ im, b = box) => F.edgeNear(im, b);
+    ok('edgeNear: zwykła kartka', !edge(page(235)));
+    const left = edge(page(235, (im) => rect(im, 0, 0, 201, 270, 60)));
+    ok('edgeNear: brzeg panelu z lewej w ramce, wycinek zaczyna się między nim a pismem', left && left.x > 202 && left.x < 212 && left.x + left.w === box.x + box.w, left);
+    ok('edgeNear: brzeg panelu z prawej w ramce', edge(page(235, (im) => rect(im, 320, 0, 200, 270, 190))));
+    ok('edgeNear: ciemna linia na całą wysokość', edge(page(235, (im) => rect(im, 200, 0, 3, 270, 30))));
+    ok('edgeNear: jasna karta na ciemnym tle, przechylona', edge(page(30, (im) => { for (let y = 0; y < 270; y++) rect(im, Math.round(196 + y * 0.04), y, 260, 1, 235); })));
+    ok('edgeNear: brzeg panelu poza ramką', !edge(page(235, (im) => rect(im, 0, 0, 170, 270, 60))));
+    ok('edgeNear: |x| i nawias nie wychodzą poza ramkę', !edge(page(235, (im) => { rect(im, 201, 113, 3, 44, 25); rect(im, 318, 113, 3, 44, 25); })));
+    ok('edgeNear: kratka zeszytu', !edge(page(235, (im) => { for (let x = 14; x < 520; x += 31) rect(im, x, 0, 2, 270, 120); for (let y = 10; y < 270; y += 31) rect(im, 0, y, 520, 2, 120); })));
+    ok('edgeNear: tabela wokół wzoru', edge(page(235, (im) => { for (const x of [60, 200, 322, 462]) rect(im, x, 90, 2, 90, 60); rect(im, 60, 90, 404, 2, 60); rect(im, 60, 180, 404, 2, 60); })));
+    ok('edgeNear: ramka zgubiła pierwszą literę przy brzegu karty', edge(page(30, (im) => rect(im, 196, 0, 250, 270, 235)), { x: 236, y: 110, w: 90, h: 50 }));
+    const card = edge(page(30, (im) => rect(im, 190, 80, 150, 110, 235)), { x: 184, y: 74, w: 162, h: 122 });
+    ok('edgeNear: cała karta w ramce, wycinek to samo pismo na karcie', card && card.x > 190 && card.x + card.w < 340 && card.y > 80 && card.y < 120 && card.y + card.h > 148 && card.y + card.h < 190, card);
+    ok('edgeNear: pusty albo znikomy wycinek nie wywraca odczytu', !edge(blank(20, 5, 255), { x: 2, y: 1, w: 10, h: 3 }) && !edge(blank(60, 40, 255), { x: 10, y: 10, w: 40, h: 20 }));
+    const im = page(235, (q) => rect(q, 0, 0, 201, 270, 60)), snap = im.data.slice(); edge(im);
+    ok('edgeNear nie zmienia obrazu', im.data.every((/** @type {number} */ v, /** @type {number} */ i) => v === snap[i]));
+}
+
 console.log(fail ? `❌ formula-image: ${fail} błędów (${pass} OK)` : `✅ formula-image: ${pass} OK`);
 process.exit(fail ? 1 : 0);

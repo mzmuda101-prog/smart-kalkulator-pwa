@@ -2,6 +2,16 @@
 
 **To nie jest porada prawna.** To zestawienie tekstów licencji i oficjalnych stanowisk, zrobione bez prawnika.
 
+## Aktualizacja 2026-12-22: zgoda autora Texo
+Sicheng Mao, autor Texo, odpowiedział na prośbę Mateusza: „I'm OK with that”. To zmienia drogę 1 z tabeli niżej z pytania w otrzymaną zgodę.
+
+- **Czego dotyczy:** udostępnienia w Smart Kalkulatorze douczonych wag Texo na licencji CC BY-NC-SA 4.0, także uśrednionych z oryginalnymi oraz skwantyzowanych lub przekonwertowanych do ONNX, uczonych z użyciem Google MathWriting (CC BY-NC-SA 4.0).
+- **Warunki:** autorstwo Sichenga Mao i Texo jest podane, a własny kod aplikacji zostaje na AGPL-3.0.
+- **Oryginalne wagi Texo, które są dziś w aplikacji, zostają na AGPL-3.0.**
+- **Model z próby 2 nie jest jeszcze dołączany.** Gdy kiedyś wejdzie, będzie tylko do użytku niekomercyjnego (CC BY-NC-SA 4.0), na podstawie tej zgody.
+
+Reszta dokumentu to analiza z 2026-12-21, sprzed tej zgody: „lepiej nie wydawać” i rekomendacja opisują tamten stan.
+
 ## Krótka odpowiedź
 - **Dziś lepiej nie wydawać** ani próby 2, ani mieszanki 0,15 (zawiera wagi próby 1, też uczonej na MathWriting).
 - Powód: przy ostrożnym czytaniu model musiałby być naraz na dwóch licencjach, których nie da się pogodzić: AGPL-3.0 (z wag Texo) i CC BY-NC-SA 4.0 (z danych MathWriting).

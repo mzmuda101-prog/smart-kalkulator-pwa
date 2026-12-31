@@ -2,7 +2,7 @@
 # Szybka bramka przed PR: lint, typy i testy Node (bez przeglądarki, ok. 2 min).
 # Uruchamia wszystkie kroki, na końcu drukuje listę porażek; kod != 0, gdy cokolwiek padło.
 # Używana lokalnie, w Stop hooku agenta i w CI (.github/workflows/check.yml).
-# Poza bramką (celowo): npm run test:e2e (Playwright, wolne, są znane porażki — patrz skill verify)
+# Poza bramką (celowo): npm run test:e2e (Playwright, wolne; pełny zestaw robi CI — patrz skill verify)
 # i npm run check:steps (wymaga SymPy w .venv; odpalaj ręcznie po zmianach w krokach).
 set -u
 cd "$(dirname "$0")/.."

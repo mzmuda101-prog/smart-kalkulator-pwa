@@ -13,14 +13,19 @@
     const DEBUG = new URLSearchParams(location.search).get('debug') === '1'; // diagnostyka odczytu tylko z ?debug=1
     const CORNER_PL = { nw: 'lewy górny', ne: 'prawy górny', sw: 'lewy dolny', se: 'prawy dolny' };
 
-    /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
+    /** @typedef {{ data: Uint8ClampedArray, width: number, height: number, edge?: { y: number, h: number } }} Img edge: przy wzorze biegnie krawędź karty (odczyt do sprawdzenia); y, h = która część wysokości ramki została */
+
+    /** Ramka przycięta do obrazu; sw, sh = wymiary obrazu. @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r */
+    function inSource(src, r) {
+        const sw = /** @type {any} */ (src).videoWidth || src.width, sh = /** @type {any} */ (src).videoHeight || src.height; // <video>: wymiary klatki
+        const x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y));
+        return { x, y, w: Math.max(1, Math.min(sw - x, Math.round(r.w))), h: Math.max(1, Math.min(sh - y, Math.round(r.h))), sw, sh };
+    }
 
     /** Przycina canvas do prostokąta w pikselach źródła (RGBA). Dłuższy bok > 2000 px zmniejsza.
      * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {number} [scale] @returns {Img} */
     function cropToImage(src, r, scale = 0) {
-        const sw = /** @type {any} */ (src).videoWidth || src.width, sh = /** @type {any} */ (src).videoHeight || src.height; // <video>: wymiary klatki
-        const x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y));
-        const w = Math.max(1, Math.min(sw - x, Math.round(r.w))), h = Math.max(1, Math.min(sh - y, Math.round(r.h)));
+        const { x, y, w, h } = inSource(src, r);
         const k = scale || Math.min(1, MAX_SIDE / Math.max(w, h)); // scale: wykrywanie po stuknięciu (okno zmniejszone)
         const tw = Math.max(1, Math.round(w * k)), th = Math.max(1, Math.round(h * k));
         const c = document.createElement('canvas'); c.width = tw; c.height = th;
@@ -30,6 +35,38 @@
         ctx.drawImage(src, x, y, w, h, 0, 0, tw, th);
         const d = ctx.getImageData(0, 0, tw, th);
         return { data: d.data, width: tw, height: th };
+    }
+
+    /** Część `p` (ułamki) wycinka przy krawędzi karty. @param {Img} img @param {{x:number,y:number,w:number,h:number}} p @returns {Img} */
+    function cutPart(img, p) {
+        const x = Math.min(img.width - 1, Math.round(p.x * img.width)), y = Math.min(img.height - 1, Math.round(p.y * img.height)), w = Math.max(1, Math.min(img.width - x, Math.round(p.w * img.width))), h = Math.max(1, Math.min(img.height - y, Math.round(p.h * img.height)));
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let k = 0; k < h; k++) data.set(img.data.subarray(((y + k) * img.width + x) * 4, ((y + k) * img.width + x + w) * 4), k * w * 4);
+        return { data, width: w, height: h, edge: { y: p.y, h: p.h } };
+    }
+
+    /** Wycinek `crop` ramki `r` gotowy do odczytu: jasny napis na ciemnym ekranie odwraca (w miejscu) na ciemny na jasnym,
+     * a gdy przy wzorze biegnie krawędź karty, oznacza go `edge` i zostawia samą część ramki bez krawędzi.
+     * @param {HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement} src @param {{x:number,y:number,w:number,h:number}} r @param {Img} [crop] @returns {Img} */
+    function readCrop(src, r, crop = cropToImage(src, r)) {
+        const { sw, sh, ...f } = inSource(src, r); // ta sama część obrazu co w `crop`
+        const ex = Math.max(0, f.x - 3 * f.h), ey = Math.max(0, f.y - 1.1 * f.h), ew = Math.min(sw, f.x + f.w + 3 * f.h) - ex, eh = Math.min(sh, f.y + 2.1 * f.h) - ey;
+        const ek = Math.min(1, Math.sqrt(7e5 / (ew * eh)));
+        const inPass = { x: Math.round((f.x - ex) * ek), y: Math.round((f.y - ey) * ek), w: Math.round(f.w * ek), h: Math.round(f.h * ek) };
+        const part = f.w >= 8 && f.h >= 8 && ew > 0 && eh > 0 ? win.MATM0_FIMG.edgeNear(cropToImage(src, { x: ex, y: ey, w: ew, h: eh }, ek), inPass) : null;
+        if (part) {
+            const p = { x: (part.x - inPass.x) / inPass.w, y: (part.y - inPass.y) / inPass.h, w: part.w / inPass.w, h: part.h / inPass.h };
+            crop = cutPart(crop, p);
+            r = { x: f.x + p.x * f.w, y: f.y + p.y * f.h, w: p.w * f.w, h: p.h * f.h };
+        }
+        const x = Math.max(0, r.x - 1.1 * r.h), y = Math.max(0, r.y - 1.1 * r.h), w = r.x + r.w + 1.1 * r.h - x, h = r.y + 2.1 * r.h - y;
+        const k = Math.min(1, Math.sqrt(1e6 / (w * h)));
+        const box = { x: Math.round((r.x - x) * k), y: Math.round((r.y - y) * k), w: Math.round(r.w * k), h: Math.round(r.h * k) };
+        if (win.MATM0_FIMG.lightOnDark(cropToImage(src, { x, y, w, h }, k), box)) {
+            const d = crop.data;
+            for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 - d[i];
+        }
+        return crop;
     }
 
     /** @param {string} tag @param {string} [cls] @param {string} [text] */
@@ -138,8 +175,9 @@
     }
 
     /** Sprawdza jednorazowo, że dialog zbudowany; reszta stanu żyje w open(). */
-    function open(/** @type {{source?: 'camera'|'file', opener?: HTMLElement}} */ opts) {
+    function open(/** @type {{source?: 'camera'|'file', opener?: HTMLElement, photo?: any}} */ opts) {
         opts = opts || {};
+        if (opts.photo) st.last = opts.photo; // „Pokaż zdjęcie” przy niepewnym odczycie
         if (!ui) { ui = build(); wire(ui); }
         const u = ui;
         const opener = opts.opener || /** @type {HTMLElement|null} */ (document.activeElement);
@@ -734,9 +772,9 @@
         try {
             const c = content(u), crossY = c.h > 0 ? (c.sh / 2 - c.y) / c.h : 0.5;
             const aimY = r.h > 0 ? Math.min(1, Math.max(0, (crossY - r.y) / r.h)) : 0.5;
-            const crop = bestCrop(cropToImage(v, { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
+            const px = { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }, crop = bestCrop(cropToImage(v, px));
             if (!crop) { st.autoBusy = false; syncReading(u); return; } // nic nowego: czekamy na następny tick
-            res = await win.MATM0_OCR.read({ ...crop, data: crop.data.slice() }, { debug: DEBUG, aimY, second: secondOn() }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
+            res = await win.MATM0_OCR.read(readCrop(v, px, { ...crop, data: crop.data.slice() }), { debug: DEBUG, aimY, second: secondOn() }); // kopia: read oddaje bufor workerowi, a bufor serii musi zostać cały
             secondDeclined(res);
         } catch (e) { err = (e && /** @type {Error} */ (e).message) || 'error'; }
         st.autoBusy = false; syncReading(u);
@@ -786,9 +824,9 @@
         k.box.setAttribute('aria-label', 'Złapany wzór: ' + c.expr);
         drawInk(k.ink, c.expr, () => my === st.caughtId); // karta zamknięta/zastąpiona w trakcie rysowania
         k.note.textContent = unsure ? unsureText(c.cut, c.otherLine, c.check || '') : ''; k.note.hidden = !unsure;
-        k.insert.textContent = unsure ? unsureLabel(c.cut || c.otherLine || !!c.check) : 'Wstaw';
+        k.insert.textContent = 'Wstaw'; // niepewny: znaczek „?” przy wyniku zostaje po wstawieniu
         k.again.onclick = () => autoHandOn(); // „Jeszcze raz”: karta znika, podgląd wraca, ta sama nieruchoma klatka nie łapie od nowa
-        k.insert.onclick = () => commitExpr(u, c.expr, unsure);
+        k.insert.onclick = () => commitExpr(u, c.expr, unsure ? doubtOf(c) : null, needsFix(c));
         k.box.hidden = false;
         u.frame.classList.remove('is-caught'); void u.frame.offsetWidth; u.frame.classList.add('is-caught'); // błysk 240 ms (CSS; bez animacji przy reduced motion)
         if (navigator.vibrate) navigator.vibrate(15);
@@ -1508,50 +1546,61 @@
     /** Jedno miejsce na ostrzeżenia o niepewnym odczycie (okno odczytu i karta złapanego wzoru). */
     function unsureText(/** @type {boolean} */ cut, /** @type {boolean} */ other, /** @type {string} */ check) {
         // cut: model urwał koniec (np. przy „)” na krawędzi) — nawias dopisany, ale mógł zginąć np. wykładnik
-        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'retry' ? 'Odczytałem dopiero za drugim podejściem — sprawdź:' :check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
+        return other ? 'Środkowego wzoru nie odczytałem — to sąsiedni, sprawdź:' : check === 'root' ? 'Odczytałem — sprawdź stopień pierwiastka:' : check === 'edge' ? 'Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak:' : check === 'weak' ? 'Obraz słaby — sprawdź odczyt:' : check === 'second' ? 'Dwa modele odczytały to różnie — sprawdź:' : check === 'retry' ? 'Odczytałem dopiero za drugim podejściem — sprawdź:' :check === 'suspect' ? 'Odczytałem, ale zapis wygląda nietypowo — sprawdź:' : cut ? 'Odczytałem, ale koniec wzoru mógł się uciąć — sprawdź:' : 'Odczytałem z niepewnym miejscem (?):';
     }
-    const unsureLabel = (/** @type {boolean} */ checking) => checking ? 'Wstaw i sprawdź' : 'Wstaw i popraw';
+    /** @typedef {{ why: string, ok: boolean, photo: any, onPhoto?: () => void }} Doubt niepewność odczytu, przypięta w app.js do działania w polu (_calcDoubt); photo = wpis st.last, onPhoto = otwarty dymek czeka na zdjęcie */
+    /** @typedef {{ expr: string, cut?: boolean, otherLine?: boolean, check?: string }} Read */
+    /** Brakuje znaku albo to nie ten wzór: samo spojrzenie na wynik nie wystarczy, trzeba poprawić zapis. */
+    const needsFix = (/** @type {Read} */ r) => r.expr.includes('?') || !!r.cut || !!r.otherLine;
+    /** Ten sam powód co na ekranie skanera, bez wstępu i dwukropka. @param {Read} r @returns {Doubt} */
+    function doubtOf(r) {
+        const t = unsureText(!!r.cut, !!r.otherLine, r.check || '').replace(/^Odczytałem(?:, ale| —) /, '').replace(/:$/, '.');
+        return { why: t[0].toUpperCase() + t.slice(1), ok: false, photo: null };
+    }
 
-    /** Wstawia odczyt i zamyka okno; przy niepewnym kursor stoi na „?” (albo na końcu uciętego wzoru). */
-    function commitExpr(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, unsure = false) {
-        const field = insertExpr(expr);
-        closeDlg(u);
-        if (!unsure || !field) return;
+    /** Wstawia odczyt i zamyka okno; przy zapisie do poprawienia (fix) kursor stoi na „?” albo na końcu uciętego wzoru. */
+    function commitExpr(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, /** @type {Doubt|null} */ doubt = null, fix = false) {
+        const field = insertExpr(expr, { doubt });
+        if (u.debug && !fix) { remember(doubt); return; } // diagnostyka: okno zostaje, żeby było widać odczyt
+        closeDlg(u, doubt);
+        if (!fix || !field) return;
         const at = expr.indexOf('?');
         field.focus();
         if (at < 0) field.setSelectionRange(expr.length, expr.length); // ucięty koniec: kursor na końcu
         else field.setSelectionRange(at, at + 1); // zaznaczony „?” — wystarczy wpisać właściwy znak
     }
 
-    /** Odczyt z „?” w miejscu nieznanego znaku: pokazujemy go i wstawiamy dopiero po „Wstaw i popraw”. */
-    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {string} */ expr, cut = false, other = false, check = '') {
+    /** Odczyt do poprawienia (needsFix): pokazujemy go i wstawiamy dopiero po stuknięciu. */
+    function showUnsure(/** @type {NonNullable<typeof ui>} */ u, /** @type {Read} */ r) {
+        const expr = r.expr;
         showError(u, '');
         u.error.classList.add('is-unsure');
-        const text = el('span', 'scanner-error-text', unsureText(cut, other, check));
+        const text = el('span', 'scanner-error-text', unsureText(!!r.cut, !!r.otherLine, r.check || ''));
         const ink = el('span', 'scanner-error-expr'); ink.setAttribute('aria-hidden', 'true');
         text.append(ink, el('span', 'sr-only', expr)); // czytnik ekranu dostaje zapis, oko — rysunek
         u.error.append(text);
         drawInk(ink, expr, () => ink.isConnected); // nowy komunikat (showError) wymienia zawartość — spóźniony rysunek nie wraca
-        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', unsureLabel(cut || other || !!check))); fix.type = 'button';
-        fix.addEventListener('click', () => commitExpr(u, expr, true));
+        const fix = /** @type {HTMLButtonElement} */ (el('button', 'scanner-btn', r.cut || r.otherLine ? 'Wstaw i sprawdź' : 'Wstaw i popraw')); fix.type = 'button';
+        fix.addEventListener('click', () => commitExpr(u, expr, doubtOf(r), true));
         u.error.append(fix);
     }
 
     /** Zamknięcie okna ze stroną PDF albo zdjęciem na scenie: zapamiętaj plik, stronę, widok i ramkę (powrót w tej sesji).
      * Zdjęcie z „Zrób” nie ma pliku: JPEG z u.canvas (kopia canvasa do 4096 px to dziesiątki MB obok modelu OCR). */
-    function remember() {
+    function remember(/** @type {Doubt|null} */ doubt = null) { // doubt: odczyt z tego zdjęcia („Pokaż zdjęcie” wraca do niego, nawet gdy później wczytano inne)
+        const keep = (/** @type {NonNullable<typeof st.last>} */ last, back = true) => { if (back) st.last = last; if (doubt) { doubt.photo = last; if (doubt.onPhoto) doubt.onPhoto(); } };
         const u = ui;
         if (!u || st.picking || !st.source || st.source.el !== u.canvas) return;
         const view = { ...st.view }, f = { ...st.f };
         // dane ostatniego zgłoszenia wracają razem ze zdjęciem (bez PNG — powstaje na nowo z obrazu po powrocie)
         const shot = st.lastShot ? (({ png: _p, ready: _r, ...m }) => m)(st.lastShot) : null;
-        if (st.pdf) { if (st.file && st.pageNo) st.last = { file: st.file, page: st.pageNo, view, f, shot }; return; }
-        if (st.file) { st.last = { file: st.file, page: 0, view, f, shot }; return; }
-        // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia
-        u.canvas.toBlob((b) => { if (b && !u.dlg.open) st.last = { file: b, page: 0, view, f, shot }; }, 'image/jpeg', 0.95);
+        if (st.pdf) { if (st.file && st.pageNo) keep({ file: st.file, page: st.pageNo, view, f, shot }); return; }
+        if (st.file) { keep({ file: st.file, page: 0, view, f, shot }); return; }
+        // okno otwarte ponownie, zanim JPEG gotowy (~0,1 s): ta sesja już nie dotyczy tego zdjęcia, ale znaczek „?” dalej je pokazuje
+        u.canvas.toBlob((b) => { if (b) keep({ file: b, page: 0, view, f, shot }, !u.dlg.open); }, 'image/jpeg', 0.95);
     }
-    function closeDlg(/** @type {NonNullable<typeof ui>} */ u) {
-        remember(); st.resetGestures();
+    function closeDlg(/** @type {NonNullable<typeof ui>} */ u, /** @type {Doubt|null} */ doubt = null) {
+        remember(doubt); st.resetGestures();
         st.token++; st.readId++; clearBusy(u); stopCamera(u); leavePdf(u);
         if (u.dlg.open) u.dlg.close();
         const o = st.opener; if (o && o.isConnected) o.focus();
@@ -1573,7 +1622,7 @@
             const src = st.source.snapshot(), f = st.f;
             // ramka znormalizowana do widocznego obrazu = ułamek pikseli źródła (letterboxing już odjęty w content())
             // wycinek z obrazu strony 2×; render ramki z PDF-u w 3–6× czytał się gorzej (pomiar 2026-11-30: 2× 69/69, 3× 67, 4–6× 66)
-            const crop = cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
+            const crop = readCrop(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
             const aimY = st.aim && f.h > 0 ? Math.min(1, Math.max(0, (st.aim.y - f.y) / f.h)) : 0.5;
             if (checkBlur && win.MATM0_FIMG.blurScore(crop) < win.MATM0_FIMG.BLUR_MIN) setHint(u, 'Rozmazane — odsuń trochę telefon i zrób ponownie', 'blur');
             const res = await win.MATM0_OCR.read(crop, { debug: DEBUG, aimY, second: secondOn() }); // białe tło i skrawki: w workerze
@@ -1583,11 +1632,9 @@
             const eff = badSyntax ? { ...res, uncertain: true, check: 'suspect' } : res;
             noteRead(eff);
             if (u.debug) showDebug(u.debug, eff);
-            if (eff && eff.expr && !eff.error && eff.uncertain) showUnsure(u, eff.expr, !!eff.cut, !!eff.otherLine, eff.check || ''); // do pola dopiero po stuknięciu
-            else if (eff && eff.expr && !eff.error) {
-                insertExpr(eff.expr);
-                if (!u.debug) closeDlg(u); // diagnostyka: okno zostaje, żeby było widać odczyt
-            } else showError(u, 'Nie odczytałem wzoru. Ustaw ramkę ciaśniej wokół jednego wzoru.');
+            if (eff && eff.expr && !eff.error && eff.uncertain && needsFix(eff)) showUnsure(u, eff); // do pola dopiero po stuknięciu
+            else if (eff && eff.expr && !eff.error) commitExpr(u, eff.expr, eff.uncertain ? doubtOf(eff) : null);
+            else showError(u, 'Nie odczytałem wzoru. Ustaw ramkę ciaśniej wokół jednego wzoru.');
         } catch (e) {
             if (!done()) return;
             const errObj = /** @type {any} */ (e);
@@ -1836,7 +1883,7 @@
     }
 
     win.MATM0_SCANNER = {
-        open, cropToImage,
+        open, cropToImage, readCrop,
         /** Tylko do testów: ramka w ułamkach widocznego obrazu. */
         _setFrame(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) {
             if (!ui) return; st.f = { x, y, w, h }; st.manualFrame = true; st.aim = null; layout(ui);

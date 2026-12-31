@@ -37,4 +37,5 @@ Czysty JavaScript, HTML i CSS, bez frameworka i bez budowania, więc to, co leż
 - Miary: `npm run bench:scanner -- --full` (cicho złe nie więcej niż 37 bez drugiego modelu) i `npm run bench:scanner-doc -- --name=wyklad`.
 
 ## Kod
-- Nowe pliki zaczynaj od `// @ts-check`; `npm run check` (TypeScript) sprawdza tylko takie pliki, a `npm run lint` (Biome) łapie tylko reguły na prawdziwe błędy.
+- `npm run check` (TypeScript, `checkJs`) sprawdza cały kod aplikacji; zostajemy przy `.js`, a typy opisuje JSDoc, `globals.d.ts` i `js/smart-parser.d.ts`. Błędu nie wyciszaj przez `@ts-ignore`, `@ts-nocheck` ani `any`, tylko popraw kod albo opis. Pliki w `scripts/` i `test/` sprawdzane są tylko w edytorze i tylko z `// @ts-check`, więc zaczynaj od niego nowe.
+- `scripts/ci/null-check.mjs` nie pozwala, żeby przybyło miejsc z niesprawdzonym `null`. `npm run lint` (Biome) łapie tylko reguły na prawdziwe błędy.

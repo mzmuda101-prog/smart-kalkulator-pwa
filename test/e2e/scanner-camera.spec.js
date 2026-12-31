@@ -245,6 +245,18 @@ test.describe('aparat na żywo', () => {
     expect(await live(page)).toBe(0);
   });
 
+  test('łap sam, niepewny odczyt: karta podaje powód i ma zwykłe „Wstaw”, po wstawieniu jest znaczek „?” bez „Pokaż zdjęcie”', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await openCamera(page);
+    await page.evaluate((expr) => { MATM0_OCR.read = async () => ({ latex: '', expr, ms: 1, uncertain: true, check: 'weak' }); }, FRAC_EXPR);
+    const card = page.locator('.scanner-caught');
+    await expect(card).toContainText('Obraz słaby', { timeout: 10_000 });
+    await card.getByRole('button', { name: 'Wstaw', exact: true }).click();
+    await expect(page.locator('#calcExpr')).toHaveValue(FRAC_EXPR);
+    await page.locator('#calcDoubt').click();
+    await expect(page.locator('.calc-doubt-pop button')).toHaveText(['Jest dobrze']); // podgląd na żywo nie zostawia zdjęcia
+  });
+
   test('łap sam z prawdziwym modelem: karta pokazuje wzór z dwóch odczytów, „Zrób” wyłączone, „Wstaw” wstawia', async ({ page }, testInfo) => {
     desktopOnly(testInfo);
     test.setTimeout(180_000);
@@ -838,8 +850,8 @@ test.describe('aparat Androida (atrapa)', () => {
     await page.addInitScript(fakeCamera, { photo: 'reject' });
     await openScanner(page);
     await shootAndRead(page);
-    // drugi odczyt (niepewny: okno zostaje) po stuknięciu w lewą część wzoru
-    await page.evaluate(() => { MATM0_OCR.read = async () => ({ latex: 'x', expr: 'x', uncertain: true, ms: 1 }); });
+    // drugi odczyt (ucięty: okno zostaje) po stuknięciu w lewą część wzoru
+    await page.evaluate(() => { MATM0_OCR.read = async () => ({ latex: 'x', expr: 'x', uncertain: true, cut: true, ms: 1 }); });
     const fr = await page.locator('.scanner-frame').boundingBox();
     await page.mouse.click(fr.x + fr.width * 0.2, fr.y + fr.height / 2);
     const btn = page.locator('.scanner-report');
@@ -873,6 +885,41 @@ test.describe('aparat Androida (atrapa)', () => {
       expect(r.seen.w / r.seen.h).toBeGreaterThan(2.5);
     });
   }
+
+  // zdjęcie z „Zrób” koduje się po zamknięciu okna; tu trzymamy je, aż test powie
+  for (const reopen of [false, true]) test(`„Zrób”, niepewny odczyt: „Pokaż zdjęcie” dochodzi po zapisie zdjęcia, ${reopen ? 'także gdy skaner otwarto ponownie wcześniej' : 'także do otwartego dymka'}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'jedna przeglądarka wystarczy');
+    await page.addInitScript(fakeCamera, {});
+    await openScanner(page);
+    await expect(page.getByRole('button', { name: 'Zrób', exact: true })).toBeEnabled();
+    await page.evaluate(() => {
+      MATM0_OCR.read = async () => ({ latex: 'x', expr: '125+37', uncertain: true, check: 'weak', ms: 1 });
+      const orig = HTMLCanvasElement.prototype.toBlob;
+      window.__held = [];
+      HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { orig.call(this, (b) => window.__held.push(() => cb(b)), ...a); };
+    });
+    await page.getByRole('button', { name: 'Zrób', exact: true }).click();
+    const badge = page.locator('#calcDoubt'), buttons = page.getByRole('dialog', { name: 'Niepewny odczyt' }).getByRole('button'), dlg = page.locator('dialog.scanner-dialog');
+    await expect(badge).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__held.length)).toBeGreaterThan(0);
+    const release = () => page.evaluate(() => window.__held.splice(0).forEach((f) => f()));
+    if (reopen) {
+      await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click();
+      await expect(dlg).toBeVisible();
+      await release();
+      await page.keyboard.press('Escape');
+      await expect(dlg).toBeHidden();
+      await badge.click();
+    } else {
+      await badge.click();
+      await expect(buttons).toHaveText(['Jest dobrze']);
+      await release();
+    }
+    await expect(buttons).toHaveText(['Pokaż zdjęcie', 'Jest dobrze']);
+    await buttons.first().click();
+    await expect(dlg).toBeVisible();
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+  });
 
   // słaby aparat (Samsung M21): obraz stoi, ale nie dochodzi do progu ostrości — ramka i tak ma pokazać, że widzi wzór pod krzyżykiem
   test('lekko nieostry, nieruchomy obraz: podpowiedź „Nieostro” i ramka dociąga się do wzoru', async ({ page }, testInfo) => {

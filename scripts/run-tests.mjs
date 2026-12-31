@@ -37,6 +37,7 @@ const SUITES = [
     'test/engine-debug.js',
     'test/baseline.js',
     // regresje obszarowe
+    'test/duze-liczby.js',
     'test/notepad-oracle.js',
     'test/notepad-worker-parity.js',
     'test/notepad-caret.js',
@@ -86,8 +87,10 @@ const SUITES = [
     'test/solve-methods.js',
     'test/step-focus.js',
     'test/formula-keys.js',
+    'test/result-carry.js', // [EN] pełna wartość pod wynikiem po „=”: tylko przy tej liczbie, w tym polu
     'test/result-screen-guard.js', // [EN] stan ekranika: wynik ustawia tylko showCalcScreen, rysuje tylko potok z animacją
     'test/formula-image.js',
+    'test/scanner-crop.js', // [EN] wzór bez krawędzi: wycinek dla modelu co do bajtu jak bez szukania krawędzi
     'test/scanner-view.js',
     'test/scanner-auto.js',
     'test/formula-model-manifest.js',

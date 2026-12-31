@@ -153,7 +153,9 @@
             if (mp && unitLookup(mp[1])) return [{ t: 'unit', v: mp[1] }, { t: '^' }, { t: 'num', v: Number(mp[2]) }];
             return null;
         }
-        var toks = [], i = 0, sawUnit = false, sawElec = false;
+        /** @type {any[] & {sawUnit?: boolean, sawElec?: boolean, unkCounts?: Record<string, number>}} */
+        var toks = [];
+        var i = 0, sawUnit = false, sawElec = false;
         var unkCounts = {};
         var NUM = /^(\d+(?:[.,]\d+)?|[.,]\d+)/;
         var WORD = /^[A-Za-zÀ-ſ°µΩ€$£¥₺₹₽₴][A-Za-zÀ-ſ0-9°µΩ€$£¥₺₹₽₴]*(?:\/[A-Za-zÀ-ſΩ][A-Za-zÀ-ſ0-9Ω]*)?/;

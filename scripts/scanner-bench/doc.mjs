@@ -94,13 +94,13 @@ function loadGt() {
     return { pdf: pdfLine ? pdfLine.slice(6).trim() : '', photos: photoLine ? path.resolve(ROOT, photoLine.slice(10).trim()) : '', items };
 }
 
-const norm1 = (/** @type {string} */ s) => String(s || '').replace(/\s+/g, '').replace(/⁻/g, '-').replace(/⁺/g, '+').replace(/,/g, '.').replace(/[·*]/g, '').replace(/\.$/, '')  // „x→2⁻” we wzorcu = „x→2-” z tłumacza
+const norm1 = (/** @type {string} */ s) => String(s || '').replace(/·/g, '*').replace(/\s+/g, ' ').replace(/(?<!\d) | (?!\d)/g, '').replace(/⁻/g, '-').replace(/⁺/g, '+').replace(/,/g, '.').replace(/(?<!\d)\*|\*(?!\d)/g, '').replace(/\.$/, '')  // 7·2 to nie 72, a cos^2 2x to nie cos^22x; „x→2⁻” we wzorcu = „x→2-” z tłumacza
     .replace(/sqrt\(/g, '√(').replace(/cbrt\(/g, '∛(').replace(/\barc(sin|cos|tg|ctg)/g, 'arc$1').replace(/arctan/g, 'arctg')
     // nawias wokół jednego składnika nic nie zmienia: √(3)=√3, (n^2)=n^2, sin(x)=sinx, (-2)=-2
     .replace(/(?:)/, '');
 const norm = (/** @type {string} */ s) => { let a = norm1(s), b; do { b = a; a = a.replace(/(\((-?[a-z0-9πe]+(\^[a-z0-9]+)?!?)\))/gi, '$2'); } while (a !== b); return a; };
 /** Odczyt zgodny ze wzorcem: równoważny matematycznie, ten sam zapis albo łańcuch zaczynający się od wzorca („A = B = …”). */
-function matches(/** @type {string[]} */ alts, /** @type {string} */ got) {
+export function matches(/** @type {string[]} */ alts, /** @type {string} */ got) {
     const g = norm(got);
     // ogniwo łańcucha ze wzorca („K_1=K+K·p=K·(1+p)” → „K+K·p”) też jest dobrym odczytem; same liczby i nazwy nie
     const links = alts.flatMap((a) => a.split(/=|≈|<|>|≤|≥/).map((x) => x.trim()).filter((x) => /[+\-*/^√∛'(]|lim/.test(x) && !/^[a-zA-Z](_\w+)?(\(\w*\))?$/.test(x)));
@@ -223,7 +223,7 @@ async function main() {
                 const r = await page.evaluate(async ({ it, hints, dump, second }) => {
                     const S = window.MATM0_SCANNER, src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
                     const read = async (/** @type {{x:number,y:number,w:number,h:number}} */ f) => {
-                        const crop = S.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
+                        const crop = S.readCrop(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
                         const aimY = Math.min(1, Math.max(0, (it.at[1] - f.y) / f.h));
                         const k = 900 / Math.max(crop.width, 1), c = document.createElement('canvas');
                         c.width = Math.min(900, crop.width); c.height = Math.max(1, Math.round(crop.height * Math.min(1, k)));
@@ -264,7 +264,7 @@ async function main() {
             for (const row of needIdeal.filter((r) => r.it.page === n)) {
                 row.idealRead = await page.evaluate(async ({ f, at, second }) => {
                     const src = /** @type {HTMLCanvasElement} */ (document.querySelector('.scanner-stage > canvas'));
-                    const crop = window.MATM0_SCANNER.cropToImage(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
+                    const crop = window.MATM0_SCANNER.readCrop(src, { x: f.x * src.width, y: f.y * src.height, w: f.w * src.width, h: f.h * src.height });
                     const x = await window.MATM0_OCR.read(crop, { aimY: Math.min(1, Math.max(0, (at[1] - f.y) / f.h)), second });
                     return { expr: x.expr || '', latex: x.latex || '', error: x.error || '', uncertain: !!x.uncertain, probs: x.probs };
                 }, { f: row.ideal, at: row.it.at, second: SECOND });
@@ -393,4 +393,4 @@ ${[...rows].sort((a, b) => order(a) - order(b)).map((r) => `<tr><td>${esc(r.it.i
     console.log('\nRaport: ' + path.join(OUT, 'raport.html'));
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((e) => { console.error(e); process.exit(1); });
