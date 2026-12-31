@@ -1869,7 +1869,6 @@
             }
 
             // [EN] strzałki + Tab w rysunku (komputer, iPad) — model 2D i skoki między okienkami □
-            var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, lhs: 1, rhs: 1, order: 1, deg: 1, n: 1, k: 1 };
             function _handleFormulaKeydown(e) {
                 if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return false;
                 var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE, nv = calcExpr.value;
@@ -1902,46 +1901,9 @@
                 if (e.shiftKey) return false;
                 if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !acOpenK) {
                     if (!_calcDrawnEdit() || !_calcFormulaCover()) return false;
-                    if (_calcLineStep(e, true)) return true;
-                    var ftV = _ftActive(true);
-                    if (ftV && FT && !FT.isTreeEmpty(ftV.tree)) {
-                        var nextV = e.key === 'ArrowUp' ? FT.moveUp(ftV) : FT.moveDown(ftV);
-                        if (nextV !== ftV) {
-                            e.preventDefault();
-                            _ftCommit(nextV, { keepFocus: true });
-                            return true;
-                        }
-                        var pathV = FT.findPath(ftV.tree, ftV.cursor.slotId) || [];
-                        for (var piV = pathV.length - 1; piV >= 1; piV--) {
-                            if (_STACKED_SCOPES[pathV[piV].slot.name]) { e.preventDefault(); return true; }
-                        }
-                        return _calcLineStep(e);
-                    }
-                    var modelV = _calcModelFor(nv);
-                    if (!modelV || !window.MATM0_FMODEL) return false;
-                    var vDir = e.key === 'ArrowDown' ? 1 : -1;
-                    if (typeof window.MATM0_FMODEL.stepVertical === 'function') {
-                        var mv = window.MATM0_FMODEL.stepVertical(modelV, s0, e0, _calcExitPos === s0 && s0 === e0, vDir);
-                        if (mv) {
-                            e.preventDefault();
-                            _calcExitPos = mv.exit ? mv.selStart : -1;
-                            try { calcExpr.setSelectionRange(mv.selStart, mv.selEnd); } catch (err) {}
-                            _kbSyncSel();
-                            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
-                            return true;
-                        }
-                    }
-                    // [EN] Wewnątrz piętra ułamka / granic / wierszy klamry na krawędzi: nie nadpisuj wzoru historią
-                    var curSc = window.MATM0_FMODEL.activeScope(modelV, s0, e0, _calcExitPos === s0 && s0 === e0);
-                    if (!curSc && s0 !== e0 && modelV.stops) {
-                        var slSt = modelV.stops.find(function(st) { return st.slot && st.pos === s0 && st.end === e0; });
-                        curSc = slSt ? modelV.scopes[slSt.scopeId] : null;
-                    }
-                    while (curSc && curSc.kind !== 'root') {
-                        if (_STACKED_SCOPES[curSc.kind]) { e.preventDefault(); return true; }
-                        curSc = curSc.parentId >= 0 ? modelV.scopes[curSc.parentId] : null;
-                    }
-                    return _calcLineStep(e);
+                    if (!_calcVertical(e.key === 'ArrowDown')) return false;
+                    e.preventDefault();
+                    return true;
                 }
                 if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
                 if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return true; }
@@ -2580,23 +2542,7 @@
             if (id === 'ac') { handleCalcAction('AC'); _kbSetSel(0, 0); return; }
             if (id === 'right' && _calcChemPlus(_kbReadSel(), keepFocus)) return;
             if (id === 'up' || id === 'down') {
-                var ftU = _ftActive(true);
-                if (ftU && window.MATM0_FTREE && !window.MATM0_FTREE.isTreeEmpty(ftU.tree)) {
-                    var ftU2 = id === 'up' ? window.MATM0_FTREE.moveUp(ftU) : window.MATM0_FTREE.moveDown(ftU);
-                    if (ftU2 !== ftU) _ftCommit(ftU2, { keepFocus: keepFocus });
-                    return;
-                }
-                var vsel = _kbReadSel(), vdir = id === 'down' ? 1 : -1;
-                var vmodel = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
-                var vmv = vmodel && window.MATM0_FMODEL && typeof window.MATM0_FMODEL.stepVertical === 'function'
-                    ? window.MATM0_FMODEL.stepVertical(vmodel, vsel.start, vsel.end, _calcExitPos === vsel.start && vsel.start === vsel.end, vdir)
-                    : null;
-                if (vmv) {
-                    _calcExitPos = vmv.exit ? vmv.selStart : -1;
-                    _fkApplySel(vmv.selStart, vmv.selEnd, keepFocus);
-                    _fkRefreshFormulaSlot();
-                    _syncCalcDrawn();
-                }
+                _calcVertical(id === 'down', { keepFocus: keepFocus });
                 return;
             }
             if (id === 'left' || id === 'right') {
@@ -5894,34 +5840,83 @@
             if (ni >= stops.length) return { pos: v.length, exit: false };
             return { pos: stops[ni].s, exit: !!stops[ni].exit };
         }
-        // [EN] ↑/↓ w działaniu na kilka linijek: do sąsiedniej linijki w tym samym miejscu; z brzegowej linijki — jak dotąd (historia).
-        //      cell: tylko linijki licznika/mianownika — mają pierwszeństwo przed przejściem licznik ↔ mianownik
-        function _calcLineStep(e, cell) {
-            var snap = _calcSnapshotRects(), brk = snap ? snap.whole.brk : [], down = e.key === 'ArrowDown';
-            var at = brk.length ? calcFormula.querySelector('.calc-caret:not([hidden]), .calc-slot--active') : null;
-            if (!at) return false;
-            var r = at.getBoundingClientRect();
-            var ys = brk.filter(function (b) { return b.cell === !!cell && _fxIn(b, r) && _fxBelow(b, r) !== down; }).map(function (b) { return b.y; });
-            if (!ys.length) return false;
-            ys.sort(function (a, b) { return down ? a - b : b - a; });
-            // [EN] dalszy brzeg sąsiedniej linijki; w ułamku tuż za złamaniem, żeby nie trafić w drugie piętro
-            var y = cell ? ys[0] + (down ? 2 : -2) : ys.length > 1 ? ys[1] + (down ? -2 : 2) : down ? snap.whole.bottom : snap.whole.top;
-            var pick = _calcPickStop((r.left + r.right) / 2, y, snap);
+        var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, lhs: 1, rhs: 1, order: 1, deg: 1, n: 1, k: 1 };
+        // [EN] ↑/↓ z klawiatury i z pada Wzory (pad = { keepFocus }): linijka licznika/mianownika → piętro wzoru → linijka działania.
+        //      true = obsłużone; na krawędzi ułamka, granic i klamry też, żeby historia nie nadpisała wzoru
+        function _calcVertical(down, pad) {
+            if (_calcLineStep(down, true, pad)) return true;
+            var FT = window.MATM0_FTREE, FM = window.MATM0_FMODEL, from = _calcCaretRect(), ft = _ftActive(true);
+            if (ft && FT && !FT.isTreeEmpty(ft.tree)) {
+                var next = down ? FT.moveDown(ft) : FT.moveUp(ft);
+                if (next !== ft) {
+                    _ftCommit(next, { keepFocus: !pad || pad.keepFocus });
+                    _calcEnterCell(from, down, pad);
+                    return true;
+                }
+                if ((FT.findPath(ft.tree, ft.cursor.slotId) || []).some(function (p, i) { return i > 0 && _STACKED_SCOPES[p.slot.name]; })) return true;
+                return _calcLineStep(down, false, pad);
+            }
+            var sel = _kbReadSel(), model = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
+            if (!model || !FM) return false;
+            var exit = _calcExitPos === sel.start && sel.start === sel.end;
+            var mv = typeof FM.stepVertical === 'function' ? FM.stepVertical(model, sel.start, sel.end, exit, down ? 1 : -1) : null;
+            if (mv) {
+                _calcGoToStop({ s: mv.selStart, e: mv.selEnd, exit: mv.exit }, pad);
+                _calcEnterCell(from, down, pad);
+                return true;
+            }
+            var sc = FM.activeScope(model, sel.start, sel.end, exit);
+            if (!sc && sel.start !== sel.end && model.stops) {
+                var sl = model.stops.find(function (st) { return st.slot && st.pos === sel.start && st.end === sel.end; });
+                sc = sl ? model.scopes[sl.scopeId] : null;
+            }
+            for (; sc && sc.kind !== 'root'; sc = sc.parentId >= 0 ? model.scopes[sc.parentId] : null) if (_STACKED_SCOPES[sc.kind]) return true;
+            return _calcLineStep(down, false, pad);
+        }
+        function _calcCaretRect() {
+            var at = calcFormula.querySelector('.calc-caret:not([hidden]), .calc-slot--active');
+            return at && at.getBoundingClientRect();
+        }
+        // [EN] Do sąsiedniej linijki w tym samym miejscu; z brzegowej linijki false. cell: linijki licznika/mianownika
+        function _calcLineStep(down, cell, pad) {
+            var snap = _calcSnapshotRects(), brk = snap ? snap.whole.brk : [], r = brk.length ? _calcCaretRect() : null;
+            if (!r) return false;
+            var x = (r.left + r.right) / 2, pick;
+            if (cell) {
+                var b = brk.find(function (k) { return _fxInCell(k, r) && _fxBelow(k, r) !== down; });
+                pick = b && _fxCellStop(b, down, x, snap);
+            } else {
+                var ys = brk.filter(function (k) { return !k.cell && _fxBelow(k, r) !== down; }).map(function (k) { return k.y; });
+                if (!ys.length) return false;
+                ys.sort(function (a, c) { return down ? a - c : c - a; });
+                pick = _calcPickStop(x, ys.length > 1 ? ys[1] + (down ? -2 : 2) : down ? snap.whole.bottom : snap.whole.top, snap); // [EN] dalszy brzeg sąsiedniej linijki
+            }
             if (!pick) return false;
-            e.preventDefault();
-            _calcGoToStop(pick);
+            _calcGoToStop(pick, pad);
             return true;
         }
-        // [EN] kursor na przystanek rysunku (stuknięcie, ↑/↓)
-        function _calcGoToStop(pick) {
+        // [EN] Po przejściu licznik ↔ mianownik: w złamanym piętrze staje w linijce przy kresce, w tym samym miejscu, a nie na końcu piętra
+        function _calcEnterCell(from, down, pad) {
+            var snap = from && _calcSnapshotRects(), spot = snap && snap.whole.brk.length ? _calcCaretSpot(_kbReadSel().start, snap) : null;
+            if (!spot) return;
+            var q = { left: spot.x, right: spot.x, top: spot.top, bottom: spot.bottom };
+            var b = snap.whole.brk.find(function (k) { return _fxInCell(k, q) && !_fxInCell(k, from); });
+            var pick = b && _fxCellStop(b, !down, (from.left + from.right) / 2, snap);
+            if (pick) _calcGoToStop(pick, pad);
+        }
+        // [EN] kursor na przystanek rysunku (stuknięcie, ↑/↓); pad = strzałka z ekranu: bez wysuwania klawiatury systemu
+        function _calcGoToStop(pick, pad) {
             _calcExitPos = pick.exit && !_calcTapText ? pick.s : -1;
             if (pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
                 _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
                 _ftVarSel = false;
             }
-            calcExpr.focus();
-            try { calcExpr.setSelectionRange(pick.s, pick.e); } catch (err) {}
-            _kbSyncSel();
+            if (pad) _fkApplySel(pick.s, pick.e, pad.keepFocus);
+            else {
+                calcExpr.focus();
+                try { calcExpr.setSelectionRange(pick.s, pick.e); } catch (err) {}
+                _kbSyncSel();
+            }
             if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
         }
         // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie
@@ -6254,7 +6249,7 @@
             if (!snap || !snap.stops.length) return null;
             var v = calcExpr.value, ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
             // [EN] kilka linijek: palec wybiera linijkę, a przystanki szukane są tylko w niej (na prawo od pierwszej = jej koniec, nie koniec działania)
-            var brk = snap.whole.brk, pt = { x: sx, top: y, bottom: y };
+            var brk = snap.whole.brk, pt = { x: Math.max(snap.whole.left, Math.min(snap.whole.right, sx)), top: y, bottom: y };
             var last = !brk.some(function (b) { return _fxIn(b, pt) && !_fxBelow(b, pt); }), first = !brk.some(function (b) { return _fxIn(b, pt) && _fxBelow(b, pt); });
             if (sx > snap.whole.right + 6 && last) {
                 return snap.isTree && _ftState
@@ -6266,6 +6261,10 @@
                     ? { s: 0, e: 0, exit: false, slot: false, slotId: _ftState.tree.root.id, index: 0 }
                     : { s: 0, e: 0, exit: false, slot: false };
             }
+            // [EN] obok złamanego licznika/mianownika: brzeg trafionej linijki, a nie miejsce przed całym ułamkiem albo za nim
+            var beside = (sx > snap.whole.right + 6 || sx < snap.whole.left - 4) && brk.find(function (b) { return b.cell && _fxIn(b, pt); });
+            var edge = beside && _fxCellStop(beside, _fxBelow(beside, pt), sx, snap);
+            if (edge) return edge;
             // [EN] klocek (np. „lim n→∞”): stuknięcie w jego wnętrze trafia w lewą albo prawą krawędź klocka
             for (var ui = 0; ui < snap.leaves.length; ui++) {
                 var u = snap.leaves[ui];
@@ -6304,8 +6303,9 @@
             if (!brs.length) return q;
             var leaves = all.filter(function (e) { return !e.firstElementChild && e.className !== 'fx-br'; }), at = function (e) { return all.indexOf(e); };
             var a = at(brs[0]), b = at(brs[brs.length - 1]);
-            q.head = _calcUnionRect(leaves.filter(function (e) { return at(e) < a; }));
-            q.tail = _calcUnionRect(leaves.filter(function (e) { return at(e) > b; }));
+            var part = function (f) { var u = _calcUnionRect(leaves.filter(f)); return isFinite(u.left) ? u : q; };
+            q.head = part(function (e) { return at(e) < a; });
+            q.tail = part(function (e) { return at(e) > b; });
             return q;
         }
         function _calcUnionRect(els, own) {
@@ -6649,11 +6649,26 @@
                 var r = br.getBoundingClientRect(), cell = br.closest('.fx-num, .fx-den'), y = (r.top + r.bottom) / 2;
                 if (!cell) return { y: y, cell: false, l: -Infinity, r: Infinity, t: -Infinity, b: Infinity };
                 var c = cell.getBoundingClientRect(), f = cell.closest('.ML__mfrac').getBoundingClientRect(), num = cell.classList.contains('fx-num');
-                return { y: y, cell: true, l: f.left, r: f.right, t: num ? -Infinity : c.top, b: num ? c.bottom : Infinity };
+                var bar = cell.closest('.ML__mfrac').querySelector('.ML__frac-line').getBoundingClientRect().top;
+                return { y: y, cell: true, num: num, bar: bar, ft: f.top, fb: f.bottom, l: f.left, r: f.right, t: num ? -Infinity : c.top, b: num ? c.bottom : Infinity };
             });
         }
         function _fxIn(b, r) { var x = r.x != null ? r.x : (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return x >= b.l - 6 && x <= b.r + 6 && y >= b.t && y <= b.b; }
         function _fxBelow(b, r) { return (r.top + r.bottom) / 2 > b.y; }
+        // [EN] Czy r (kursor, przystanek) stoi w tym liczniku/mianowniku. Miejsca przed ułamkiem i za nim są wysokie na cały ułamek: przecinają kreskę
+        function _fxInCell(b, r) {
+            var x = r.x != null ? r.x : (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            return b.cell && x >= b.l - 6 && x <= b.r + 6 && (b.num ? y < b.bar && y > b.ft - 6 : y > b.bar && y < b.fb + 6) && !(r.top < b.bar - 8 && r.bottom > b.bar + 8);
+        }
+        function _fxCellStop(b, low, x, snap) { // [EN] najbliższy przystanek w linijce tego piętra (low = druga)
+            var best = null, bestD = Infinity;
+            snap.stops.forEach(function (st) {
+                if (!_fxInCell(b, st) || _fxBelow(b, st) !== low) return;
+                var d = Math.abs(st.hx - x) + Math.abs((st.top + st.bottom) / 2 - b.y) / 10;
+                if (d < bestD) { bestD = d; best = st; }
+            });
+            return best;
+        }
         function _fxSplit(brks, p, q) { // [EN] czy między p i q przebiega złamanie linijki
             return brks.some(function (b) { return _fxIn(b, p) && _fxIn(b, q) && _fxBelow(b, p) !== _fxBelow(b, q); });
         }
@@ -6668,7 +6683,8 @@
                     if (/^[+\-−±·⋅×÷=]$/.test(t)) {
                         if (!afterOp) out.push({ el: c, x: _fxLeft(c) - x0, top: top, sum: /[+\-−±=]/.test(t) });
                         afterOp = true;
-                    } else if (c.classList.contains('ML__left-right') || (c.firstElementChild && !/ML__/.test(c.className))) walk(c, false);
+                    } else if (c.hasAttribute('data-unit')) afterOp = false; // [EN] klocek (np. „lim x→−∞”): całość
+                    else if (c.classList.contains('ML__left-right') || (c.firstElementChild && !/ML__/.test(c.className))) walk(c, false);
                     else afterOp = c.classList.contains('ML__open');
                 }
             })(root, true);
@@ -6677,6 +6693,10 @@
         function _fxLeft(el) { // [EN] położenie w układzie, bez transformacji (w trakcie animacji FormulaFlow prostokąty kłamią)
             for (var x = 0; el && el !== calcFormula; el = el.offsetParent) x += el.offsetLeft;
             return x;
+        }
+        function _fxTop(el) {
+            for (var y = 0; el && el !== calcFormula; el = el.offsetParent) y += el.offsetTop;
+            return y;
         }
         // [EN] Linijki zapełniają się po kolei do końca. force = co najmniej jedno złamanie; null = nie mieści się w n linijkach
         function _fxFill(ops, total, cap, n, force) {
@@ -6700,10 +6720,14 @@
         }
         function _fxBreakAt(root, at, gap) {
             root.classList.add('fx-two');
-            at.forEach(function (o) {
+            // [EN] dwa ułamki jeden pod drugim wypełniają linijki po brzegi: bez odstępu mianownik styka się z licznikiem niżej
+            var x0 = _fxLeft(root), fracs = Array.prototype.map.call(root.querySelectorAll('.ML__mfrac'), function (f) { return _fxLeft(f) - x0; });
+            var has = function (a, b) { return fracs.some(function (x) { return x >= a && x < b; }); };
+            var gaps = at.map(function (o, i) { return has(i ? at[i - 1].x : 0, o.x) && has(o.x, at[i + 1] ? at[i + 1].x : Infinity) ? Math.max(gap, 0.25) : gap; });
+            at.forEach(function (o, i) {
                 var br = document.createElement('span');
                 br.className = 'fx-br';
-                br.style.height = gap + 'em';
+                br.style.height = gaps[i] + 'em';
                 o.el.parentNode.insertBefore(br, o.el);
                 for (var p = o.el.parentNode; p !== root; p = p.parentNode) if (p.classList.contains('ML__left-right')) p.classList.add('fx-flow');
             });
@@ -6713,11 +6737,12 @@
             base.querySelectorAll('.fx-pad').forEach(function (e) { e.style.padding = ''; e.classList.remove('fx-pad'); });
             [base].concat(Array.prototype.slice.call(base.querySelectorAll('.fx-two, .fx-flow'))).forEach(function (e) { if (e.classList.contains('fx-num')) e.style.marginTop = ''; e.classList.remove('fx-two', 'fx-flow', 'fx-num', 'fx-den'); });
         }
-        // [EN] Liczniki i mianowniki ułamków stojących w linijce (nie w potędze, pierwiastku ani w innym ułamku)
+        // [EN] Liczniki i mianowniki ułamków stojących w linijce (nie w potędze, pierwiastku ani w innym ułamku; w nawiasie też nie, bo
+        //      MathLive daje nawiasowi stałą wysokość jednej linijki)
         function _fxCells(base) {
             var out = [];
             base.querySelectorAll('.ML__mfrac').forEach(function (f) {
-                if (f.parentElement.closest('.ML__vlist-t')) return;
+                if (f.parentElement.closest('.ML__vlist-t, .ML__left-right')) return;
                 var rows = f.querySelectorAll(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist'), mid = rows[0] ? rows[0].querySelectorAll(':scope > .ML__center') : [];
                 if (rows.length < 2 || mid.length !== 2) return;
                 [mid[1], mid[0]].forEach(function (c, i) { out.push({ el: c.lastElementChild, num: !i, grow: rows[i], w: c.lastElementChild.offsetWidth, side: f.offsetWidth - rows[0].offsetWidth }); });
@@ -6725,13 +6750,16 @@
             return out;
         }
         function _fxBreakCell(c, at, gap) { // [EN] licznik rośnie w górę, mianownik w dół; kreska zostaje na osi
+            var h = c.el.offsetHeight; // [EN] przed klasami: one same podnoszą pudełko (block-size: auto)
             c.el.classList.add('fx-two', c.num ? 'fx-num' : 'fx-den');
-            var h = c.el.offsetHeight;
             _fxBreakAt(c.el, at, gap);
-            h = c.el.offsetHeight - h;
+            if (c.num) c.el.style.marginTop = h - c.el.offsetHeight + 'px'; // [EN] dla MathLive licznik ma dalej wysokość jednej linijki — wyższy niż podpórka (3em) zsuwałby się na kreskę
+            // [EN] odstęp = tyle, ile piętro naprawdę wystaje poza tabelkę ułamka (przyrost wysokości myli się przy ułamku w liczniku)
+            var out = _fxTop(c.grow) - _fxTop(c.el);
+            if (!c.num) out = -out + c.el.offsetHeight - c.grow.offsetHeight;
+            else if (!c.el.querySelector('.ML__vlist-t')) out -= 0.3 * parseFloat(getComputedStyle(c.el).fontSize); // [EN] nad samymi cyframi linijka ma puste miejsce
             c.grow.classList.add('fx-pad');
-            c.grow.style[c.num ? 'paddingTop' : 'paddingBottom'] = h + 'px';
-            if (c.num) c.el.style.marginTop = -h + 'px'; // [EN] dla MathLive licznik ma dalej wysokość jednej linijki — wyższy niż podpórka (3em) zsuwałby się na kreskę
+            c.grow.style[c.num ? 'paddingTop' : 'paddingBottom'] = Math.max(0, out) + 'px';
         }
         // [EN] Czy pod rysunkiem o tej wysokości zostaje miejsce na podpowiedzi i szarą linijkę po „=” (leżą między zapisem a wynikiem)
         function _fxRoomBelow(disp, inkH) {
@@ -6805,17 +6833,23 @@
             //      Naturalna wysokość nie zależy od fx-rows, więc bez pętli; zwykły ułamek (1,84em) zostaje jak był
             var brace = (_fxLatex || '').indexOf('calc-brace') >= 0;
             var rowsDisp = calcFormula.closest('.calc-display'), tight = !brace && W / w < FX_LINE_SHRINK ? _fxTight(base, w, W, minW) : null;
-            // [EN] licznikowi brakuje odrobiny do dwóch linijek: lekko mniejsze znaki zamiast przewijania
-            if (!tight && !brace && W / w < FX_LINE_SHRINK && base.querySelector('.ML__mfrac')) tight = _fxTight(base, w, W, Math.min(1, FX_FRAC_MIN_PX / fpx));
+            // [EN] licznikowi brakuje odrobiny do dwóch linijek: lekko mniejsze znaki zamiast przewijania. Tylko sam ułamek: znaki obok niego nie schodzą poniżej FX_MIN_PX
+            var frac = base.querySelector('.ML__mfrac'), ink0 = function (e) { return e.textContent.replace(/[\s\u200b]/g, ''); };
+            if (!tight && !brace && W / w < FX_LINE_SHRINK && frac && ink0(frac) === ink0(base)) tight = _fxTight(base, w, W, Math.min(1, FX_FRAC_MIN_PX / fpx));
             // [EN] złamany ułamek wyższy niż trzy zwykłe linijki też jest wysokim wzorem
-            var rowsOn = brace || h > 2 * fpx || (!!tight && tight.h > 2.6 * fpx);
-            if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
+            var rowsWas = !!rowsDisp && rowsDisp.classList.contains('fx-rows'), rowsTall = !(brace || h > 2 * fpx) && !!tight && tight.h > 2.6 * fpx, rowsOn = brace || h > 2 * fpx || rowsTall;
+            var setRows = function (on) { if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== on) { rowsDisp.classList.toggle('fx-rows', on); return true; } return false; };
+            if (setRows(rowsOn) && rowsTall) H = calcFormula.clientHeight;
             // [EN] Szerokie wzory trzymają podłogę FX_MIN_PX i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             //      Odstępy 16 px (6 px lewy na kreskę na poz. 0 + 10 px prawy) i 6 px pion (3 px góra/dół na poświatę aktywnego klocka)
             var sW = Math.max(minW, Math.min(1, W / w));
-            var sH = Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
-            var s = Math.min(sW, sH);
+            var oneS = function () { return Math.min(sW, Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1))); };
+            var s = oneS();
             var two = tight ? _fxTwoLines(base, tight, w, W, H, rowsDisp, rowsOn, h * s) : null, need2 = two ? two.need : 0;
+            // [EN] złamany ułamek nie wszedł nawet z miejscem oddanym przez wynik: zostaje jedna linijka, więc wynik wraca do pełnej wielkości.
+            //      Zawsze liczone od układu z fx-rows, więc bez skakania tam i z powrotem
+            if (rowsTall && !two.s) { rowsOn = false; setRows(false); H = calcFormula.clientHeight; s = oneS(); }
+            if (rowsOn !== rowsWas) requestAnimationFrame(fitCalcDisplay);
             ink._fxNeed = need2 || h * sW; // [EN] miejsce, które rysowany wynik zostawia zapisowi (js/calc-display-fit.js); nie zależy od H, więc bez pętli
             if (ink._fxNeed2 !== need2) { ink._fxNeed2 = need2; if (rowsDisp && rowsDisp.classList.contains('has-draw')) requestAnimationFrame(fitCalcDisplay); }
             if (two && !two.s) two = null;

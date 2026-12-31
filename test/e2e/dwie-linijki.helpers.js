@@ -528,6 +528,120 @@ function defineTwoLineTests(test) {
     }
   });
 
+  test('ułamek w nawiasie, w liczniku i dwa ułamki obok siebie: nic nie jest ucięte ani na sobie', async ({ page }) => {
+    const pol = POMIARY.slice(0, 41), podSoba = `(${POMIARY.slice(0, 23)})/10+(${POMIARY.slice(0, 23)})/10`;
+    for (const [w, h] of [EKRANY['telefon 390'], EKRANY['telefon 430']]) for (const q of [`((${POMIARY})/10)`, `sin((${POMIARY})/10)`, `(1/2+${POMIARY.slice(0, 35)})/10`, `(${pol})/10+(${pol})/10`, podSoba, WEWNATRZ.ulamek, WEWNATRZ.oba]) {
+      if (page.viewportSize().width !== w || page.url() === 'about:blank') {
+        await open(page, w, h);
+        await page.addStyleTag({ content: '#calcFormula .is-active-scope { background: none !important; box-shadow: none !important; transition: none !important; }' }); // liczą się znaki, nie tło
+      }
+      await put(page, q);
+      const r = await inside(page), v = await look(page);
+      if (r.over <= 0) expect(r.poza, q).toEqual([]);
+      expect(r.pietra, q).toBe(true);
+      expect(await uciete(page, v.field), 'ucięte znaki: ' + q).toBe(false);
+      const luki = await page.evaluate(() => { // znaki kolejnych pięter w tej samej kolumnie: odstęp w pionie
+        const f = [...document.querySelectorAll('#calcFormula .ML__mfrac')].filter((e) => !e.parentElement.closest('.ML__vlist-t')).map((e) => {
+          const k = e.querySelectorAll('.ML__frac-line'), kreska = k[k.length - 1].getBoundingClientRect().top;
+          const y = [...e.querySelectorAll('*')].filter((x) => !x.firstElementChild && x.textContent.replace(/\u200b/g, '').trim()).map((x) => x.getBoundingClientRect()).filter((b) => b.width).map((b) => (b.top + b.bottom) / 2);
+          return { l: e.getBoundingClientRect().left, r: e.getBoundingClientRect().right, gora: Math.min(...y), dol: Math.max(...y), kreska };
+        });
+        return f.slice(1).filter((b, i) => b.l < f[i].r && b.r > f[i].l).map((b, i) => Math.round(b.gora - f[i].dol));
+      });
+      if (q === podSoba) expect(luki, 'ułamki stoją jeden pod drugim').toHaveLength(1);
+      for (const l of luki) expect(l, 'odstęp między ułamkami: ' + q).toBeGreaterThanOrEqual(14);
+    }
+  });
+
+  test('↑ ↓ w ułamku z dwiema linijkami na obu piętrach: linijka po linijce, w tym samym miejscu, bez wyjścia z ułamka', async ({ page }) => {
+    await open(page);
+    const e = page.locator('#calcExpr');
+    for (const jak of ['pisane', 'wklejone']) {
+      await e.focus(); await put(page, '');
+      if (jak === 'pisane') await page.keyboard.type(WEWNATRZ.oba); else await put(page, WEWNATRZ.oba);
+      await settle(page);
+      expect((await inside(page)).br, jak).toBe(2);
+      const start = await tapAt(page, 0, -10, 0.3);
+      expect(start.linia, jak).toBe(0);
+      const ida = [start];
+      for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) { await page.keyboard.press(k); await settle(page); ida.push(await gdzieKreska(page)); }
+      expect(ida.map((k) => k.linia), jak + JSON.stringify(ida)).toEqual([0, 1, 2, 3, 2, 1, 0]);
+      for (const k of ida) expect(Math.abs(k.x - start.x), jak + JSON.stringify(ida)).toBeLessThanOrEqual(16);
+      // z końca mianownika w górę: koniec linijki wyżej, nie miejsce za ułamkiem
+      await tapAt(page, 1, 10, 0.98);
+      const gora = [];
+      for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowUp'); await settle(page); gora.push((await gdzieKreska(page)).linia); }
+      expect(gora, jak).toEqual([2, 1, 0]);
+    }
+  });
+
+  test('strzałki ↑ ↓ z ekranu (Wzory) chodzą po linijkach tak samo jak z klawiatury', async ({ page }) => {
+    await open(page);
+    await page.locator('.calc-keys-toggle:visible').first().click();
+    const strzalka = async (dol) => { // przytrzymanie ← albo → i puszczenie na wariancie z dymka
+      const b = await page.locator(`#calcGrid .calc-kb-util-btn[data-kb-util="${dol ? 'left' : 'right'}"]`).boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+      const opt = page.locator('.calc-alt-pop .calc-alt-opt').last();
+      await expect(opt).toBeVisible();
+      const o = await opt.boundingBox();
+      await page.mouse.move(o.x + o.width / 2, o.y + o.height / 2, { steps: 4 }); await page.mouse.up();
+      await expect(page.locator('.calc-alt-pop')).toHaveCount(0); await settle(page);
+      return gdzieKreska(page);
+    };
+    for (const nazwa of ['ulamek', 'dziel', 'oba']) {
+      await put(page, WEWNATRZ[nazwa]);
+      const n = (await inside(page)).br, ile = nazwa === 'oba' ? 3 : 2;
+      expect(n, nazwa).toBeGreaterThan(0);
+      const start = await tapAt(page, 0, -10, 0.3), tam = [start.linia];
+      for (let i = 0; i < ile; i++) tam.push((await strzalka(true)).linia);
+      for (let i = 0; i < ile; i++) tam.push((await strzalka(false)).linia);
+      expect(tam, nazwa).toEqual([...Array(ile + 1).keys(), ...[...Array(ile).keys()].reverse()]);
+    }
+  });
+
+  test('stuknięcie obok linijki złamanego licznika: brzeg tej linijki, nie początek ani koniec działania', async ({ page }) => {
+    await open(page);
+    for (const nazwa of ['ulamek', 'obok']) for (const jak of ['wklejone', 'pisane']) {
+      const e = page.locator('#calcExpr');
+      await e.focus(); await put(page, '');
+      if (jak === 'pisane') await page.keyboard.type(WEWNATRZ[nazwa]); else await put(page, WEWNATRZ[nazwa]);
+      await settle(page);
+      expect((await inside(page)).br, nazwa).toBeGreaterThan(0);
+      const zlam = await page.evaluate(() => { const b = document.querySelector('#calcFormula .fx-br').nextElementSibling; return b.textContent.trim(); });
+      expect(zlam).toBe('+');
+      const prawo = await tapAt(page, 0, -10, 1, 12);
+      expect(prawo.linia, `${nazwa} ${jak}: na prawo od pierwszej ${JSON.stringify(prawo)}`).toBe(0);
+      const v = await e.inputValue();
+      expect(v[prawo.sel], 'koniec linijki = tuż przed znakiem, od którego zaczyna się druga').toBe('+');
+      if (nazwa === 'obok') continue; // po lewej stoi „5+”
+      const lewo = await tapAt(page, 0, 10, 0, -8);
+      expect(lewo.linia, `${jak}: na lewo od drugiej ${JSON.stringify(lewo)}`).toBe(1);
+      expect(lewo.sel).toBeGreaterThan(prawo.sel); expect(lewo.sel).toBeLessThanOrEqual(prawo.sel + 2);
+    }
+  });
+
+  test('znaki obok ułamka nie schodzą poniżej 17 px', async ({ page }) => {
+    await open(page);
+    for (const q of [`1/2+${POMIARY}+4.555+4.601+4.499`, `1/2+${POMIARY}`, WEWNATRZ.obok, `${POMIARY}+4.555+4.601+1/2`]) {
+      await put(page, q);
+      expect((await inside(page)).px, q).toBeGreaterThanOrEqual(17);
+    }
+  });
+
+  test('niski ekran: gdy ułamek zostaje w jednej linijce, wynik ma pełną wielkość', async ({ page }) => {
+    await open(page, 390, 560);
+    const stan = async () => ({ br: (await inside(page)).br, ...await page.evaluate(() => ({ rows: document.querySelector('.calc-display').classList.contains('fx-rows'), font: parseFloat(getComputedStyle(document.getElementById('calcResult')).fontSize) })) });
+    await put(page, '1+2');
+    const pelny = (await stan()).font;
+    await put(page, WEWNATRZ.oba);
+    const proby = [];
+    for (let i = 0; i < 6; i++) { await settle(page, { frames: 4 }); proby.push(JSON.stringify(await stan())); }
+    expect([...new Set(proby)], 'układ stoi w miejscu').toHaveLength(1);
+    expect(JSON.parse(proby[0])).toEqual({ br: 0, rows: false, font: pelny });
+    await page.setViewportSize({ width: 390, height: 844 }); // więcej miejsca: znowu dwie linijki
+    await expect.poll(async () => (await stan()).br).toBe(2);
+  });
+
   test('to samo działanie wklejone drugi raz: kreska stoi za mianownikiem, nie przy liczniku', async ({ page }) => {
     await open(page);
     const wklej = async () => {
@@ -595,4 +709,21 @@ const inside = (page) => page.evaluate(() => {
     naWyniku: lisc.filter((e) => { const r = R(e); return mid(r) + 5 > res.top && r.right > res.left && mid(r) - 5 < res.bottom; }).map(txt),
   };
 });
+/** Kreska: miejsce i numer linijki od góry (złamania i kreska ułamkowa liczą się jako granice). */
+const gdzieKreska = (page) => page.evaluate(() => {
+  const c = document.querySelector('.calc-caret:not([hidden]), .calc-slot--active').getBoundingClientRect(), y = (c.top + c.bottom) / 2;
+  const kreska = document.querySelector('#calcFormula .ML__frac-line');
+  const granice = [...document.querySelectorAll('#calcFormula .fx-br')].concat(kreska || []).map((b) => { const r = b.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+  return { x: c.left, y, h: c.height, linia: granice.filter((g) => g < y).length, sel: document.getElementById('calcExpr').selectionStart };
+});
+/** Stuknięcie dy px od złamania nr i, w ułamku szerokości (0–1) złamanego piętra albo całego zapisu, plus dx px. */
+async function tapAt(page, i, dy, ile, dx = 0) {
+  const p = await page.evaluate(([i, ile]) => {
+    const b = [...document.querySelectorAll('#calcFormula .fx-br')].sort((a, c) => a.getBoundingClientRect().top - c.getBoundingClientRect().top)[i], r = b.getBoundingClientRect(), f = (b.closest('.ML__mfrac') || document.querySelector('#calcFormula .ML__base')).getBoundingClientRect();
+    return { x: f.left + f.width * ile, y: (r.top + r.bottom) / 2 };
+  }, [i, ile]);
+  await page.evaluate(([x, y]) => document.getElementById('calcExpr').parentElement.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y, detail: 1 })), [p.x + dx, p.y + dy]);
+  await settle(page);
+  return gdzieKreska(page);
+}
 module.exports = { defineTwoLineTests };

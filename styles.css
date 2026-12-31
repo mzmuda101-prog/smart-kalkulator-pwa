@@ -5563,7 +5563,7 @@
                wiersz zapisu raz od 44 px, raz od poprzedniej wysokości, więc to samo działanie wpisane w innym tempie stawiało wynik 8 px niżej */
             #panel-calculator .calc-display.is-drawn {
                 --row-min: var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1));
-                grid-template-rows: calc((100% - var(--calc-display-gap, 6px) + var(--calc-expr-min, 44px) - var(--row-min)) / 2) minmax(var(--row-min), 1fr);
+                grid-template-rows: max(var(--calc-expr-min, 44px), (100% - var(--calc-display-gap, 6px) + var(--calc-expr-min, 44px) - var(--row-min)) / 2) minmax(var(--row-min), 1fr);
             }
             #panel-calculator .calc-display.calc-result-wrap,
             #panel-calculator .calc-display.has-draw,
@@ -6957,6 +6957,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 }
 :is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 10%, transparent); }
 [data-theme="dark"] :is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 16%, transparent); }
+.calc-formula.is-resting .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 7%, transparent); }
 /* [EN] Kreska ułamkowa zawsze nad tłem aktywnego okienka □ w liczniku (ML__vlist maluje licznik po kresce) */
 :is(.calc-formula, .calc-loupe) .ML__vlist > span:has(> .ML__frac-line) { z-index: 2; }
 :is(.calc-formula, .calc-loupe) .ML__frac-line,
