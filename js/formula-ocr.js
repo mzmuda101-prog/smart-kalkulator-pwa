@@ -10,6 +10,7 @@
     const T = { read: 60000, init: 60000, idle: 60000 };
     /** @type {ReturnType<typeof setTimeout>|undefined} */ let idleTimer;
     let liveWorkers = 0; // do testów: ile workerów żyje
+    let active = 0; // odczyty w toku, razem ze startem workera i pobieraniem modelu (pending widzi tylko wysłane wiadomości)
     /** @type {Map<number,{resolve:(v:any)=>void,reject:(e:Error)=>void}>} */
     const pending = new Map();
     /** Worker, w którym siedzi już drugi model (nowy worker po bezczynności = wczytanie od nowa). @type {WeakMap<Worker, Promise<void>>} */
@@ -116,6 +117,13 @@
      * Gdy worker padnie w trakcie odczytu (np. ubicie przez iOS), raz uruchamia go od nowa na zachowanej kopii wycinka.
      * @param {{data: Uint8ClampedArray, width: number, height: number, edge?: { y: number, h: number }}} img @param {{debug?: boolean, weakCheck?: boolean, aimY?: number, second?: boolean}} [opt] weakCheck (domyślnie tak): warstwa 2, słaby wycinek z pewnym odczytem → „sprawdź” */
     async function read(img, opt) {
+        active++;
+        try { return await readOnce(img, opt); }
+        finally { active--; if (document.visibilityState === 'hidden') release(); } // skończył się już w tle
+    }
+
+    /** @type {typeof read} */
+    async function readOnce(img, opt) {
         const backup = img && img.data && img.data.byteLength > 0 ? img.data.slice() : null;
         const w = await start();
         /** @type {string} */ let secondError = '';
@@ -139,10 +147,15 @@
     function idle() {
         clearTimeout(idleTimer);
         idleTimer = setTimeout(function tick() {
-            if (pending.size || (starting && !worker)) { idleTimer = setTimeout(tick, T.idle); return; } // trwa odczyt albo start
+            if (active) { idleTimer = setTimeout(tick, T.idle); return; } // trwa odczyt albo start
             if (worker) reset(new Error('idle'));
         }, T.idle);
     }
+    /** Apka w tle: bezczynny worker (~195 MB) znika od razu, żeby system rzadziej ubijał apkę; odczyt w toku kończy się normalnie
+     * i dopiero po nim worker znika. Następny odczyt uruchomi go od nowa z modelu zapisanego w telefonie. */
+    function release() { if (worker && !active) reset(new Error('idle')); }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') release(); });
+    window.addEventListener('pagehide', release); // starsze iOS nie zawsze wysyła visibilitychange przy zamykaniu
 
     /** @type {any} */ (window).MATM0_OCR = { read, keep, idle, _workers: () => liveWorkers, _t: T };
 })();
