@@ -58,6 +58,7 @@
             //   fxBackup — dla trybów 'nbp'/'frankfurter': gdy główny silnik padnie, dobierz z drugiego.
             //   defaultUnits — domyślna jednostka WYŚWIETLANIA per kategoria; '__auto__' = czytelny autodobór.
             settings: { defaultCurrency: 'PLN', fxEngine: 'auto', fxBackup: true, onlineQueries: true,
+                        /** @type {Record<string, string>} */
                         defaultUnits: { speed: '__auto__', length: '__auto__', mass: '__auto__', volume: '__auto__',
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
@@ -101,6 +102,7 @@
             constants: [],
             // History
             history: [],
+            /** @type {{graph?: any[], engineering?: any[]}} */
             recentCommands: {
                 graph: [], // unified (was: engineering + graph)
             },
@@ -588,11 +590,11 @@
         (function _initDetailsAccordionFallback() {
             if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('interpolate-size', 'allow-keywords')) return;
             document.addEventListener('click', function(e) {
-                var target = e.target;
+                var target = /** @type {Element} */ (e.target);
                 if (!target || !target.closest) return;
                 var summary = target.closest('details.command-panel > summary, details.section-panel > summary');
                 if (!summary) return;
-                var det = summary.parentElement;
+                var det = /** @type {HTMLDetailsElement & {_detAnim?: Animation}} */ (summary.parentElement);
                 if (!det || det.tagName !== 'DETAILS' || typeof det.animate !== 'function' || _isReducedMotion()) return;
                 e.preventDefault();
                 if (det._detAnim) {
@@ -733,6 +735,7 @@
             }
         }
 
+        /** @returns {Promise<void>} */
         function copyText(text) {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 return navigator.clipboard.writeText(text);
@@ -1179,11 +1182,11 @@
 
         document.addEventListener('pointerdown', function(e) {
             /* Sprawdź czy element jest na liście wykluczeń */
-            var skip = NO_HAPTIC.some(function(sel) { return !!e.target.closest(sel); });
+            var skip = NO_HAPTIC.some(function(sel) { return !!(/** @type {Element} */ (e.target)).closest(sel); });
             if (skip) return;
 
             /* Sprawdź czy element w ogóle powinien wibrować */
-            if (!e.target.closest('button, .history-item, .calc-result, input[type="button"]')) return;
+            if (!(/** @type {Element} */ (e.target)).closest('button, .history-item, .calc-result, input[type="button"]')) return;
 
             /* Zapamiętaj pozycję palca/kursora */
             _hapticDown = { x: e.clientX, y: e.clientY };
@@ -1379,7 +1382,7 @@
         function syncWideLayout() {
             var wide = _wideMQ && _wideMQ.matches;
             // 1) Panel WEJŚCIA komendy domyślnie rozwinięty (sterowanie od razu widoczne obok wykresu).
-            var kc = document.getElementById('komendaInputCard');
+            var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
             if (kc && wide) kc.open = true;
             // 2) Historia jako STAŁY panel boczny kalkulatora (dok) zamiast wysuwanej szuflady.
             //    Przenosimy <aside> do #panel-calculator; CSS .history-drawer w środku panelu robi z niej
@@ -2338,7 +2341,7 @@
                     _calcDragMove(d);
                 });
                 ['pointerup', 'pointercancel'].forEach(function(ev) {
-                    window.addEventListener(ev, function(e) {
+                    window.addEventListener(ev, function(/** @type {PointerEvent} */ e) {
                         var d = _calcDrag;
                         if (!d || (e.pointerId != null && e.pointerId !== d.id)) return;
                         _calcDragEnd(true);
@@ -2469,7 +2472,7 @@
             });
             pop.addEventListener('mousedown', function(ev) { ev.preventDefault(); });
             pop.addEventListener('click', function(ev) {
-                var o = ev.target.closest('.calc-abc-opt');
+                var o = (/** @type {Element} */ (ev.target)).closest('.calc-abc-opt');
                 if (!o) return;
                 _fkClosePop();
                 _fkDo({ label: o.textContent, ins: o.textContent, fresh: true });
@@ -3320,7 +3323,7 @@
             });
             pop.addEventListener('mousedown', function(e) { e.preventDefault(); });
             pop.addEventListener('click', function(e) {
-                var o = e.target.closest('.calc-alt-opt');
+                var o = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.calc-alt-opt'));
                 if (!o || !_fkHold) return;
                 var choice = _fkResolvePopChoice(_fkHold.key, o.dataset.alt);
                 _fkClosePop();
@@ -3382,7 +3385,7 @@
             if (!keepHold && _fkHold) { if (_fkHold.timer) clearTimeout(_fkHold.timer); _fkHold = null; }
         }
         document.addEventListener('pointerdown', function(e) { // [EN] stuknięcie poza dymkiem i klawiszem zamyka dymek
-            if (_fkPop && !_fkPop.contains(e.target) && !(_fkHold && _fkHold.btn.contains(e.target)) && !calcDoubtBtn.contains(e.target)) _fkClosePop();
+            if (_fkPop && !_fkPop.contains(/** @type {Node} */ (e.target)) && !(_fkHold && _fkHold.btn.contains(/** @type {Node} */ (e.target))) && !calcDoubtBtn.contains(/** @type {Node} */ (e.target))) _fkClosePop();
         }, true);
         document.addEventListener('pointerup', function(e) {
             if (!_fkHold) return;
@@ -3396,7 +3399,7 @@
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && _fkPop) _fkClosePop(); });
         function _syncCalcKeysToggles(animate) {
             var on = _fkPage !== 'calc', label = on ? 'Liczby' : 'Wzory';
-            document.querySelectorAll('.calc-keys-toggle').forEach(function(b) {
+            document.querySelectorAll('.calc-keys-toggle').forEach(function(/** @type {HTMLElement} */ b) {
                 var lab = b.querySelector('.calc-keys-toggle-label') || b;
                 if (lab.textContent !== label) {
                     lab.textContent = label;
@@ -3435,7 +3438,7 @@
         // Temperatura jest skalą afiniczną (offset) → osobna obsługa niżej.
         // Tablice danych przeniesione do js/data-tables.js (clean look) — czytamy z namespace.
         var CALC_UNIT_CATEGORIES = (window.MATM0_DATA || {}).UNIT_CATEGORIES || {};
-        var _PARSER = (typeof window !== 'undefined' && window.MATM0_PARSER) || {}; // [EN] single parser handle for units + currency + time
+        var _PARSER = /** @type {import('./js/smart-parser').Matm0Parser} */ ((typeof window !== 'undefined' && window.MATM0_PARSER) || {}); // [EN] single parser handle for units + currency + time
         var _NUMERIC = (typeof window !== 'undefined' && window.MATM0_NUMERIC) || {}; // [EN] faza 3 — BigInt + compileExpression
         function groupBigIntStr(str) { return _NUMERIC.groupBigIntStr(str); }
         function compileGraphExpression(raw) { return _NUMERIC.compileGraphExpression(raw); }
@@ -4218,7 +4221,7 @@
             var d = _doubtNow();
             if (!d) return;
             _fkClosePop();
-            var pop = document.createElement('div'), name = document.createElement('strong'), why = document.createElement('p'), foot = document.createElement('div');
+            var pop = /** @type {HTMLDivElement & {_doubt?: string}} */ (document.createElement('div')), name = document.createElement('strong'), why = document.createElement('p'), foot = document.createElement('div');
             pop.className = 'calc-alt-pop calc-doubt-pop';
             pop.setAttribute('role', 'dialog');
             pop.setAttribute('aria-label', 'Niepewny odczyt');
@@ -4249,7 +4252,7 @@
             document.body.appendChild(pop);
             _fkPlacePop(pop, calcDoubtBtn, Math.max.apply(null, [calcDoubtBtn, calcResult, document.getElementById('calcResultDraw')].map(function(el) { return el ? el.getBoundingClientRect().bottom : 0; }))); // [EN] pod znaczkiem i wynikiem (bywa w 2 linijkach): działanie i wynik mają być widać do porównania
             calcDoubtBtn.setAttribute('aria-expanded', 'true');
-            if (byKey) foot.firstElementChild.focus();
+            if (byKey) (/** @type {HTMLElement} */ (foot.firstElementChild)).focus();
         }
         calcDoubtBtn.addEventListener('mousedown', function(e) { e.preventDefault(); }); // [EN] fokus zostaje w polu (klawiatura telefonu nie znika)
         calcDoubtBtn.addEventListener('click', function(e) { if (_fkPop && _fkPop._doubt) _fkClosePop(); else _openDoubtPop(e.detail === 0); });
@@ -4292,7 +4295,7 @@
             // [EN] klawisz „,” wpisuje kropkę, a wynik ma przecinek; bez zmian: daty 25.12.2026 i lista po przecinku, np. log(2.5, 8)
             if (!named && !/(?:^|[^a-z])(?!(?:sqrt|sin|cos|tan|ctg|tg|ln)\()[a-z]+\([^()]*,|\[/i.test(words)) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3');
             calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
-            calcPrevBtn.lastElementChild.hidden = words.indexOf('=') >= 0; // [EN] „rozwiąż 2x+3=7” ma już swoje „=”
+            (/** @type {HTMLElement} */ (calcPrevBtn.lastElementChild)).hidden = words.indexOf('=') >= 0; // [EN] „rozwiąż 2x+3=7” ma już swoje „=”
             calcPrevBtn.setAttribute('aria-label', 'Przywróć działanie: ' + words);
             calcPrevBtn.classList.toggle('is-words', named);
             var wasHidden = calcPrevBtn.hidden;
@@ -4450,7 +4453,7 @@
                     graphCommand.value = c.graph;
                     if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(c.graph);
                     // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
-                    var kc = document.getElementById('komendaInputCard');
+                    var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
                     if (kc && !(_wideMQ && _wideMQ.matches)) kc.open = false;
                     switchTab('komenda');
                     if (panelsEl) panelsEl.scrollTop = 0;
@@ -5381,8 +5384,8 @@
             _invalidateCalcMaxWCache();
             var panel = document.getElementById('panel-calculator');
             if (!panel || !calcGrid) return;
-            var card = panel.querySelector('.card');
-            var display = card && card.querySelector('.calc-display');
+            var card = /** @type {HTMLElement|null} */ (panel.querySelector('.card'));
+            var display = /** @type {HTMLElement|null} */ (card && card.querySelector('.calc-display'));
             if (!card || !display) return;
             document.body.classList.remove('calc-expr-focused');
             calcGrid.style.removeProperty('display');
@@ -7595,7 +7598,7 @@
             if (FK && expr.indexOf(FK.SLOT) >= 0) {
                 var nx = FK.nextSlot(expr, 0, 0, 1);
                 if (nx) { try { calcExpr.setSelectionRange(nx.selStart, nx.selEnd); } catch (e) { /* pole bez zaznaczenia */ } _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn(); }
-                var pill = document.querySelector('.calc-incomplete-hint');
+                var pill = /** @type {HTMLElement|null} */ (document.querySelector('.calc-incomplete-hint'));
                 if (pill) { pill.classList.remove('is-nudge'); void pill.offsetWidth; pill.classList.add('is-nudge'); }
                 return;
             }
@@ -7603,7 +7606,7 @@
             if (HINT && typeof HINT.isFunctionOfX === 'function' && HINT.isFunctionOfX(expr)) {
                 var simp = null;
                 try { simp = evalCalcExpression('uprość ' + expr); } catch (e) { simp = null; }
-                var flat = function (t) { return String(t || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, function (c) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c); }).replace(/[^0-9a-ząćęłńóśźżπ]/gi, ''); };
+                var flat = function (t) { return String(t || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, function (c) { return String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)); }).replace(/[^0-9a-ząćęłńóśźżπ]/gi, ''); };
                 if (simp && simp.kind === 'steps' && simp.explain && simp.text && flat(simp.text) !== flat(expr)) {
                     var cmd = 'uprość ' + expr;
                     _calcCommitValue(cmd, cmd.length, cmd.length);
@@ -7827,6 +7830,7 @@
             var diff = Math.round((day0(now) - day0(d)) / 86400000);
             if (diff === 0) return 'Dziś';
             if (diff === 1) return 'Wczoraj';
+            /** @type {Intl.DateTimeFormatOptions} */
             var opts = { day: 'numeric', month: 'short' };
             if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
             return d.toLocaleDateString('pl-PL', opts);
@@ -7985,7 +7989,7 @@
                     if (!only) historyList.appendChild(_histGroupHeader(group));
                     lastGroup = group;
                 }
-                var li = document.createElement('li');
+                var li = /** @type {HTMLLIElement & {_swipeHandled?: boolean, _swipeJustOpened?: number}} */ (document.createElement('li'));
                 li.className = 'history-item' + (item.pinned ? ' is-pinned' : '');
                 var parts = item.text.split(' = ');
                 var exprPart = parts[0] || item.text;
@@ -8110,7 +8114,7 @@
                         return;
                     }
                     // [EN] Klik w lewa polowe = wroc do DZIALANIA, w prawa = uzyj WYNIKU.
-                    var onExpr = !!(e && e.target && e.target.closest && e.target.closest('.expr'));
+                    var onExpr = !!(e && e.target && (/** @type {Element} */ (e.target)).closest('.expr'));
                     var reuse = _reuseHistoryPart(exprPart, resultPart, onExpr, item);
                     if (reuse) {
                         switchTab('calculator');
@@ -8144,7 +8148,7 @@
                 }, 'Wpis historii');
                 // Połówki mają role=button — Enter/spacja działa jak klik; Delete usuwa wpis.
                 content.addEventListener('keydown', function(e) {
-                    var half = e.target.closest && e.target.closest('.expr, .result');
+                    var half = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.expr, .result'));
                     if (half && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); half.click(); }
                     else if (_isDeleteKey(e)) { e.preventDefault(); _histDeleteWithUndo(item, true); }
                 });
@@ -8672,7 +8676,7 @@
             if (commandHelpDrawer) commandHelpDrawer.setAttribute('aria-hidden', 'false');
             if (commandHelpTitle) commandHelpTitle.textContent = _HELP_DRAWER_TITLES[activeCommandTarget] || 'Instrukcja';
 
-            document.querySelectorAll('.help-section').forEach(function(section) {
+            document.querySelectorAll('.help-section').forEach(function(/** @type {HTMLElement} */ section) {
                 var type = section.getAttribute('data-help');
                 var visible;
                 if (activeCommandTarget === 'komenda') {
@@ -9344,10 +9348,10 @@
             }
             _helpSecs = [];
             var keys = [], labels = {}, seenTitle = {};
-            document.querySelectorAll('.help-section').forEach(function(hs) {
+            document.querySelectorAll('.help-section').forEach(function(/** @type {HTMLElement} */ hs) {
                 if (hs.style.display === 'none') return;
                 var type = hs.getAttribute('data-help');
-                hs.querySelectorAll(':scope > section').forEach(function(sec) {
+                hs.querySelectorAll(':scope > section').forEach(function(/** @type {HTMLElement} */ sec) {
                     var h = sec.querySelector('h4'), title = h ? h.textContent : '';
                     var key = sec.dataset.group || (type + '|' + title), label = sec.dataset.group || title;
                     if (!sec.dataset.group && seenTitle[title] && seenTitle[title] !== type) label = title + (type === 'graph' ? ' · wykresy' : ' · inżynieria');
@@ -9423,9 +9427,9 @@
                 s.el.hidden = !inView || (searching && !hits);
             });
             var startShown = !searching && _helpView === 'start';
-            document.querySelectorAll('.help-start, .help-legend').forEach(function(el) { el.hidden = !startShown; });
+            document.querySelectorAll('.help-start, .help-legend').forEach(function(/** @type {HTMLElement} */ el) { el.hidden = !startShown; });
             var bar = document.getElementById('helpChips');
-            if (bar) bar.querySelectorAll('.help-chip').forEach(function(b) {
+            if (bar) bar.querySelectorAll('.help-chip').forEach(function(/** @type {HTMLElement} */ b) {
                 b.setAttribute('aria-pressed', String(b.dataset.go === _helpView));
                 var n = b.dataset.go === 'start' ? Object.keys(counts).reduce(function(a, k) { return a + counts[k]; }, 0) : (counts[b.dataset.go] || 0);
                 b.querySelector('.help-chip-n').textContent = searching ? String(n) : '';
@@ -9553,7 +9557,7 @@
 
             var helpContent = document.querySelector('.command-help-content');
             if (helpContent) helpContent.addEventListener('click', function(e) {
-                var go = e.target.closest('[data-go]');
+                var go = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('[data-go]'));
                 if (go && helpContent.contains(go)) {
                     _helpView = go.dataset.go;
                     if (go.classList.contains('help-card-title') || go.classList.contains('help-card-all')) {
@@ -9566,7 +9570,7 @@
                     helpContent.scrollTop = 0;
                     return;
                 }
-                var item = e.target.closest('.help-command');
+                var item = (/** @type {Element} */ (e.target)).closest('.help-command');
                 if (!item || !helpContent.contains(item)) return;
                 (function() {
 
@@ -9600,9 +9604,9 @@
                 })();
 
             });
-            helpContent.addEventListener('keydown', function(e) {
+            helpContent.addEventListener('keydown', function(/** @type {KeyboardEvent} */ e) {
                 if (e.key !== 'Enter' && e.key !== ' ') return;
-                var item = e.target.closest('.help-command[data-command]');
+                var item = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.help-command[data-command]'));
                 if (!item || !helpContent.contains(item)) return;
                 e.preventDefault();
                 item.click();
@@ -9750,7 +9754,7 @@
         }
         function _syncCalcLayoutToggles() {
             var on = _calcSentence();
-            document.querySelectorAll('.calc-layout-toggle').forEach(function(b) {
+            document.querySelectorAll('.calc-layout-toggle').forEach(function(/** @type {HTMLElement} */ b) {
                 var icon = on ? 'keypad' : 'text-cursor';
                 var label = on ? 'Klawisze' : (b.classList.contains('calc-layout-toggle--tools') ? 'Zdanie' : 'Tryb zdania');
                 b.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#i-' + icon + '"/></svg><span>' + label + '</span>';
@@ -9873,7 +9877,7 @@
             var notesOpen = document.body.classList.contains('notepad-open');
             var which = notesOpen ? 'notes' : (tab === 'calculator' ? 'calc' : 'tools');
             // Bez górnych zakładek (telefon) podtytuł nagłówka mówi, gdzie jesteś.
-            var sub = document.querySelector('.app-header .subtitle');
+            var sub = /** @type {HTMLElement|null} */ (document.querySelector('.app-header .subtitle'));
             if (sub) {
                 if (!sub.dataset.tagline) sub.dataset.tagline = sub.textContent;
                 var names = { komenda: 'Komenda · wykresy i podziały', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
@@ -9937,7 +9941,7 @@
         }
         document.addEventListener('pointerdown', function(e) {
             if (!toolsSheet || toolsSheet.hidden) return;
-            if (e.target.closest('#toolsSheet, #bottomNav')) return;
+            if ((/** @type {Element} */ (e.target)).closest('#toolsSheet, #bottomNav')) return;
             closeToolsSheet();
         }, true);
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeToolsSheet(); });
@@ -10180,12 +10184,12 @@
                     var uEdit = document.createElement('button');
                     uEdit.type = 'button';
                     uEdit.className = 'btn btn-sm btn-secondary edit-const';
-                    uEdit.setAttribute('data-idx', idx);
+                    uEdit.setAttribute('data-idx', String(idx));
                     uEdit.appendChild(_uiIcon('i-edit')); uEdit.setAttribute('aria-label', 'Edytuj jednostkę');
                     var uDel = document.createElement('button');
                     uDel.type = 'button';
                     uDel.className = 'btn btn-sm btn-danger del-const';
-                    uDel.setAttribute('data-idx', idx);
+                    uDel.setAttribute('data-idx', String(idx));
                     uDel.appendChild(_uiIcon('i-trash')); uDel.setAttribute('aria-label', 'Usuń jednostkę');
                     uActions.appendChild(uEdit);
                     uActions.appendChild(uDel);
@@ -10218,18 +10222,18 @@
                 var useBtn = document.createElement('button');
                 useBtn.type = 'button';
                 useBtn.className = 'btn btn-sm btn-primary use-const';
-                useBtn.setAttribute('data-idx', idx);
+                useBtn.setAttribute('data-idx', String(idx));
                 useBtn.textContent = 'Użyj';
                 var editBtn = document.createElement('button');
                 editBtn.type = 'button';
                 editBtn.className = 'btn btn-sm btn-secondary edit-const';
-                editBtn.setAttribute('data-idx', idx);
+                editBtn.setAttribute('data-idx', String(idx));
                 editBtn.appendChild(_uiIcon('i-edit')); editBtn.setAttribute('aria-label', 'Edytuj stałą');
                 editBtn.title = 'Edytuj stałą';
                 var delBtn = document.createElement('button');
                 delBtn.type = 'button';
                 delBtn.className = 'btn btn-sm btn-danger del-const';
-                delBtn.setAttribute('data-idx', idx);
+                delBtn.setAttribute('data-idx', String(idx));
                 delBtn.appendChild(_uiIcon('i-trash')); delBtn.setAttribute('aria-label', 'Usuń stałą');
                 actionsDiv.appendChild(useBtn);
                 actionsDiv.appendChild(editBtn);
@@ -10481,8 +10485,9 @@
         document.addEventListener('keydown', function(e) { _escHadLayer = e.key === 'Escape' && _layerOverCalc(); }, true);
         document.addEventListener('keydown', function(e) {
             if (STATE.activeTab !== 'calculator') return;
+            var el = /** @type {HTMLElement} */ (e.target);
             // [EN] Ignore if user is typing in an input
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
+            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return;
             // Otwarte okno (⚙️, ściąga, historia, notatnik, menu, natywny <dialog> np. Skaner) ma własne klawisze;
             // Esc zamykał okno i jednocześnie czyścił działanie.
             if (_escHadLayer || _layerOverCalc()) return;
@@ -10496,9 +10501,9 @@
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             // Enter/spacja na przycisku poza padem (⚙️, Historia, Ściąga…) mają go nacisnąć,
             // a nie liczyć „=”. Przycisk padu z fokusem dalej działa jak klawiatura kalkulatora.
-            if ((e.key === 'Enter' || e.key === ' ') && e.target.closest &&
-                e.target.closest('button, a[href], [role="button"], [role="menuitem"], [role="tab"]') &&
-                !e.target.closest('#calcGrid')) return;
+            if ((e.key === 'Enter' || e.key === ' ') && el.closest &&
+                el.closest('button, a[href], [role="button"], [role="menuitem"], [role="tab"]') &&
+                !el.closest('#calcGrid')) return;
 
             var key = e.key;
             if (key >= '0' && key <= '9') { handleCalcAction(key); return; }
@@ -10624,6 +10629,7 @@
             updateBanner.setAttribute('aria-hidden', 'true'); updateBanner.inert = true; // ukryte = poza Tabem i czytnikiem
             swSoftUpdateVersion = null;
         }
+        /** @returns {Promise<any>} */
         function purgeAppCaches() { // [EN] wyczyść Cache Storage przed przeładowaniem po update (model OCR zostaje)
             if (!('caches' in window)) return Promise.resolve();
             return caches.keys().then(function(keys) {
@@ -10647,6 +10653,7 @@
                 });
             });
         }
+        /** @returns {Promise<any>} */
         function unregisterAllServiceWorkers() {
             if (!('serviceWorker' in navigator)) return Promise.resolve();
             return navigator.serviceWorker.getRegistrations().then(function(regs) {
@@ -10663,10 +10670,11 @@
             var qs = params.toString();
             window.location.replace(path + (qs ? '?' + qs : '') + hash);
         }
+        var _hardRefreshBusy = false;
         function forceHardCacheRefresh(opts) { // [EN] przycisk odśwież — pełne czyszczenie SW + cache + reload
             opts = opts || {};
-            if (forceHardCacheRefresh._busy) return;
-            forceHardCacheRefresh._busy = true;
+            if (_hardRefreshBusy) return;
+            _hardRefreshBusy = true;
             var btn = cacheRefreshBtn;
             if (btn && !opts.silent) btn.classList.add('spinning');
             swRefreshing = true;
@@ -11251,7 +11259,7 @@
             syncUnitProfileSelect();
             buildUnitOptions();
             // Zaznacz aktualny silnik.
-            var radios = document.querySelectorAll('#settingFxEngine input[name="fxEngine"]');
+            var radios = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#settingFxEngine input[name="fxEngine"]'));
             radios.forEach(function(r) { r.checked = (r.value === STATE.settings.fxEngine); });
             syncFxBackupRow();
             if (settingOnlineQueries) settingOnlineQueries.checked = STATE.settings.onlineQueries !== false;
@@ -11422,7 +11430,7 @@
             });
         });
 
-        var fxEngineRadios = document.querySelectorAll('#settingFxEngine input[name="fxEngine"]');
+        var fxEngineRadios = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#settingFxEngine input[name="fxEngine"]'));
         fxEngineRadios.forEach(function(radio) {
             radio.addEventListener('change', function() {
                 if (!radio.checked) return;
@@ -11478,9 +11486,10 @@
             });
         }
         _applyFormulaRoom(); // [EN] start: od razu wyższe okienko
+        var _roomTimer = 0;
         window.addEventListener('resize', function () { // [EN] obrót / inny ekran — limit miejsca zależy od wysokości
-            clearTimeout(_applyFormulaRoom._r);
-            _applyFormulaRoom._r = setTimeout(function () { _applyFormulaRoom(); _fitCalcFormula(); }, 150);
+            clearTimeout(_roomTimer);
+            _roomTimer = window.setTimeout(function () { _applyFormulaRoom(); _fitCalcFormula(); }, 150);
         });
         _bindAssistSetting(settingCurrencyCompactSymbols, 'currencyCompactSymbols', function () { liveEval(); });
         if (settingUnitNames) {
@@ -11644,7 +11653,7 @@
                przewijane w bok (przykłady na pustym ekranie, pasek skrótów, chipy podpowiedzi,
                zakładki, pasek notatnika) dostawały preventDefault i nie dało się ich przesunąć
                palcem. Na komputerze (kółko/trackpad) tego nie widać. */
-            var el = e.target;
+            var el = /** @type {Element} */ (e.target);
             while (el && el !== document.body) {
                 var style = window.getComputedStyle(el);
                 if (_isScrollableAxis(style, el, 'y') || _isScrollableAxis(style, el, 'x')) {

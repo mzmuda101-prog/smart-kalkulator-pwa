@@ -44,7 +44,7 @@
     function _escRe(ch) { return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
     function _scanOrder() {
-        return INLINE.concat(HEADING).slice().sort(function (a, b) { return b.open.length - a.open.length; });
+        return [...INLINE, ...HEADING].sort(function (a, b) { return b.open.length - a.open.length; });
     }
 
     function _markerCharSet() {

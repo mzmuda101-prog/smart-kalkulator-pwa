@@ -15,19 +15,31 @@ export interface EvaluateResult {
   value?: number | null;
   unit?: string | null;
   text?: string | null;
+  /** „ile % dnia / roku”: czego dotyczy procent */
+  label?: string;
+  /** np. '∞', 'div0', 'overflow' */
   error?: string | null;
   kind?: EvaluateKind;
   exact?: boolean;
   exactText?: string | null;
+  /** Rozpisanie podatku / pensji: [podpis, kwota albo tekst] */
+  explain?: { title: string; rows: Array<Array<string | number>> };
   preciseValue?: number | null;
   pendingFx?: boolean;
   big?: boolean;
   bigStr?: string | null;
+  /** app zeruje STATE.calc.lastResult (strefy czasowe) */
   _stateClear?: boolean;
+  /** wynik z algebry wymiarowej (js/quantity-algebra.js) */
+  _qalg?: boolean;
+  /** wiadomo, czy wynik jest dokładny (rachunek na ułamkach) */
+  _exactKnown?: boolean;
   /** Tylko gdy `options.debug === true` */
   _debugCode?: string | null;
   _debugDetail?: string | null;
 }
+
+export interface UnitDef { cat?: string; factor?: number; base?: string; custom?: boolean; dimensionless?: boolean }
 
 export interface ParserEvaluateOptions {
   firstUnitWins?: boolean;
@@ -43,7 +55,7 @@ export interface ParserEvaluateOptions {
   /** Liczby wstawione do działania zamiast widocznego wyniku (js/result-carry.js, open). */
   literals?: Array<{ text: string; ratio: string | null }>;
   evalConstNumeric?: (c: { value?: unknown }) => number;
-  unitDefs?: Record<string, { cat?: string; factor?: number; base?: string; custom?: boolean; dimensionless?: boolean }>;
+  unitDefs?: Record<string, UnitDef>;
   unitDisplay?: Record<string, string>;
   unitNamesRe?: string;
   defaultUnits?: Record<string, string>;
@@ -62,8 +74,14 @@ export interface CurrencyResolveResult {
 
 export interface Matm0Parser {
   evaluate(raw: string, options?: ParserEvaluateOptions): EvaluateResult;
+  /** Bardzo długie liczby (≥ 100 cyfr) liczone dokładnie; null = zwykła droga. */
+  evaluateLong: (raw: string, options?: ParserEvaluateOptions) => EvaluateResult | null;
+  dropEmptyListSlots: (s: string) => string;
+  classifyConstValue: (val: unknown) => { mode: 'func' | 'simple' | 'op' | 'expr'; sub: string; norm: string };
+  isFuncConst: (c: { value?: unknown } | null) => boolean;
+  knownConstUnit: (u: string, options?: ParserEvaluateOptions) => string | null;
   buildUnitRegistry: (unitCategories?: Record<string, unknown>) => {
-    units: Record<string, unknown>;
+    units: Record<string, UnitDef>;
     exact?: Record<string, unknown>;
     display: Record<string, string>;
   };

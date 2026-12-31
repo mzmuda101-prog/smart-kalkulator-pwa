@@ -131,7 +131,7 @@ const ASSETS_TO_CACHE = [
 /* [EN] Install — pre-cache assetów. NIE robimy skipWaiting() automatycznie:
    nowa wersja czeka (stan „waiting"), a strona pyta usera banerem „Odśwież".
    Pierwsza instalacja (brak aktywnego SW) aktywuje się sama. */
-self.addEventListener('install', function(event) {
+self.addEventListener('install', function(/** @type {ExtendableEvent} */ event) {
     console.log('[SW] Install', CACHE_NAME);
     event.waitUntil(
         caches.open(CACHE_NAME).then(function(cache) {
@@ -141,7 +141,7 @@ self.addEventListener('install', function(event) {
 });
 
 /* [EN] Activate event — clean old caches */
-self.addEventListener('activate', function(event) {
+self.addEventListener('activate', function(/** @type {ExtendableEvent} */ event) {
     console.log('[SW] Activate');
     event.waitUntil(
         caches.keys().then(function(cacheNames) {
@@ -207,7 +207,7 @@ function staleWhileRevalidate(request, navigateFallback) {
     });
 }
 
-self.addEventListener('fetch', function(event) {
+self.addEventListener('fetch', function(/** @type {FetchEvent} */ event) {
     if (event.request.method !== 'GET') return;
 
     const url = new URL(event.request.url);
@@ -241,7 +241,7 @@ self.addEventListener('fetch', function(event) {
 });
 
 /* [EN] Message listener — allows page to trigger skipWaiting + cache purge */
-self.addEventListener('message', function(event) {
+self.addEventListener('message', function(/** @type {ExtendableMessageEvent} */ event) {
     if (event.data && event.data.action === 'skip-waiting') {
         console.log('[SW] Received skip-waiting — activating now');
         self.skipWaiting();
