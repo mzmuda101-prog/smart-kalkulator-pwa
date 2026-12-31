@@ -1344,8 +1344,12 @@
         .calc-formula-ink { position: absolute; inset-inline-start: 6px; inset-block-start: 3px; font-size: var(--fx-font, 1.6rem); line-height: 1; white-space: nowrap; transform-origin: left top; transform: scale(var(--fx-scale, 1)); }
         /* [EN] długie działanie na dwie linijki (app.js _fxTwoLines; ta sama treść w lupie). Bez sztucznego limitu wysokości pola przy
            wyniku na dwie linie: rysunek ma całe miejsce aż do wyniku (zmienna ustawiona niżej w drzewie wygrywa z każdą regułą max-height) */
-        .ML__base.fx-two { line-height: 1.1; }
+        .fx-two { line-height: 1.1; }
         .fx-br { display: block; }
+        .fx-flow { display: inline !important; } /* [EN] nawias złamany w środku: „(” w pierwszej linijce, „)” w ostatniej */
+        .fx-num, .fx-den { block-size: auto !important; text-align: start; }
+        .fx-den { display: inline-table !important; } /* [EN] linia pisma = pierwsza linijka, więc mianownik rośnie w dół, a licznik (inline-block: ostatnia) w górę */
+        .fx-pad { box-sizing: content-box; }
         .calc-display.is-drawn .calc-expr-wrap { --calc-expr-max-h: none; }
         /* kursor na końcu rysunku (w okienku □ zamiast kreski świeci samo okienko) */
         .calc-formula-ink * { transform-origin: 0 100%; } /* [EN] FormulaFlow skaluje/przesuwa kawałki od lewego dołu — stała tu, w klatkach animacji same transform/opacity (GPU) */
@@ -5555,6 +5559,12 @@
                 gap: var(--calc-display-gap, 6px);
                 grid-template-rows: auto minmax(var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1)), auto);
             }
+            /* [EN] przy rysunku ten sam podział co „auto auto” (wolne miejsce po połowie), ale policzony wprost: „auto” zależy od treści, a Safari brał
+               wiersz zapisu raz od 44 px, raz od poprzedniej wysokości, więc to samo działanie wpisane w innym tempie stawiało wynik 8 px niżej */
+            #panel-calculator .calc-display.is-drawn {
+                --row-min: var(--calc-result-row-min, calc(var(--calc-result-font, 2.5rem) * 1.1));
+                grid-template-rows: max(var(--calc-expr-min, 44px), (100% - var(--calc-display-gap, 6px) + var(--calc-expr-min, 44px) - var(--row-min)) / 2) minmax(var(--row-min), 1fr);
+            }
             #panel-calculator .calc-display.calc-result-wrap,
             #panel-calculator .calc-display.has-draw,
             #panel-calculator .calc-display.fx-rows { /* [EN] klamra: wolne miejsce bierze wzór, nie pas wokół wyniku */
@@ -6936,6 +6946,18 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
     background: color-mix(in srgb, var(--primary) 14%, transparent);
     border-radius: 3px;
 }
+/* [EN] działanie na kilka linijek: tło okienka □ i aktywnego klocka zaczyna się przy znaku, nie od góry pudełka czcionki — inaczej wchodziło
+   na cyfry linijki wyżej. Samo tło, układ bez zmian */
+:is(.calc-formula, .calc-loupe) .fx-two .calc-slot--active,
+:is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope {
+    --fx-hl: color-mix(in srgb, var(--primary) 14%, transparent);
+    background: linear-gradient(var(--fx-hl), var(--fx-hl)) 0 100% / 100% calc(100% - 0.25em) no-repeat;
+    box-shadow: none;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; /* [EN] klocek na kilku linijkach: każda osobno */
+}
+:is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 10%, transparent); }
+[data-theme="dark"] :is(.calc-formula, .calc-loupe) .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 16%, transparent); }
+.calc-formula.is-resting .fx-two [data-scope].is-active-scope { --fx-hl: color-mix(in srgb, var(--primary) 7%, transparent); }
 /* [EN] Kreska ułamkowa zawsze nad tłem aktywnego okienka □ w liczniku (ML__vlist maluje licznik po kresce) */
 :is(.calc-formula, .calc-loupe) .ML__vlist > span:has(> .ML__frac-line) { z-index: 2; }
 :is(.calc-formula, .calc-loupe) .ML__frac-line,
