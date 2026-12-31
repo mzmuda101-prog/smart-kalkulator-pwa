@@ -528,6 +528,24 @@ function defineTwoLineTests(test) {
     }
   });
 
+  test('to samo działanie wklejone drugi raz: kreska stoi za mianownikiem, nie przy liczniku', async ({ page }) => {
+    await open(page);
+    const wklej = async () => {
+      await put(page, ''); await page.locator('#calcExpr').focus();
+      await page.evaluate((t) => { // LaTeX: zapis wstawia aplikacja, nie przeglądarka
+        const d = new DataTransfer(); d.setData('text/plain', t);
+        document.getElementById('calcExpr').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+      }, `\\frac{${POMIARY}}{10}`);
+      await settle(page);
+      await expect(page.locator('#calcExpr')).toHaveValue(WEWNATRZ.ulamek);
+      return page.evaluate(() => {
+        const c = document.querySelector('.calc-caret').getBoundingClientRect(), k = document.querySelector('#calcFormula .ML__frac-line').getBoundingClientRect();
+        return { podKreska: (c.top + c.bottom) / 2 > k.top, odSrodka: Math.abs(c.left - (k.left + k.right) / 2) < 30 };
+      });
+    };
+    for (let i = 0; i < 3; i++) expect(await wklej(), `wklejenie ${i + 1}`).toEqual({ podKreska: true, odSrodka: true });
+  });
+
   test('historia, „=” i Cofnij oddają średnią w całości', async ({ page }) => {
     await open(page);
     for (const nazwa of ['dziel', 'ulamek']) {

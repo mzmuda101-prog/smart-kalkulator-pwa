@@ -6820,7 +6820,7 @@
             if (ink._fxNeed2 !== need2) { ink._fxNeed2 = need2; if (rowsDisp && rowsDisp.classList.contains('has-draw')) requestAnimationFrame(fitCalcDisplay); }
             if (two && !two.s) two = null;
             if (two) { s = two.s; w = two.w; }
-            var layout = two ? two.key : '1', moved = ink._fxLayout !== layout, turned = moved && ink._fxFitGen === ink._fxGen && !!ink._fxLayout, glide = false;
+            var layout = two ? two.key : '1', moved = ink._fxLayout !== layout || (!!two && ink._fxFitGen !== ink._fxGen), turned = moved && ink._fxFitGen === ink._fxGen && !!ink._fxLayout, glide = false;
             if (turned && window.MATM0_FORMULA_FLOW) window.MATM0_FORMULA_FLOW.fadeIn(ink); // [EN] ten sam zapis, inne miejsce (obrót, wynik na dwie linie)
             ink._fxLayout = layout;
             ink._fxLines = two ? 2 : 1; // [EN] 2 = złamane (także na trzy)
@@ -6835,7 +6835,7 @@
                 if (glide) ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
             }
             // [EN] kursor stanął przed zmianą układu (_syncCalcDrawn): po każdej zmianie skali, liczby linijek albo miejsca złamania stawiamy go
-            //      od nowa. Bez tego po „=” zostawał w środku liczby, a po obrocie telefonu poza ekranem (ta sama skala, inne linijki)
+            //      od nowa; także w nowym rysunku o tym samym układzie (to samo działanie wklejone drugi raz). Bez tego po „=” zostawał w środku liczby, a po obrocie telefonu poza ekranem (ta sama skala, inne linijki)
             if (moved && !glide) { var crS = calcFormula.querySelector('.calc-caret'); if (crS && !crS.hidden) _placeCalcCaret(true); }
             ink._fxFitGen = ink._fxGen;
             // [EN] 6 px z lewej + 10 px na kreskę z prawej — tyle samo co w sW: dopasowany wzór nie wystaje ani o piksel, więc pole
