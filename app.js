@@ -2208,18 +2208,7 @@
                     copyCurrentCalcResult();
                     return;
                 }
-                if (STATE.calc.justEvaluated && !e.metaKey && !e.ctrlKey && !e.altKey) {
-                    // Fizyczna klawiatura ma te same zasady co pad: cyfra/tekst zaczyna nową
-                    // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole powyżej
-                    // wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
-                    if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(e.key) !== -1) {
-                        STATE.calc.justEvaluated = false;
-                    } else if (e.key !== '=' && e.key.length === 1) {
-                        _beginFreshCalcAfterEquals();
-                    } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                        STATE.calc.justEvaluated = false;
-                    }
-                }
+                if (!e.metaKey && !e.ctrlKey && !e.altKey) _calcKeyAfterEquals(e.key);
                 if (e.defaultPrevented) return;
                 var acOpen = !!(calcExprAC && calcExprAC.classList.contains('open'));
                 if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !acOpen) {
@@ -5075,6 +5064,26 @@
             _ftReset();
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(0, 0); } catch (e) {} }
             _clearCalcEvalState();
+        }
+
+        // Fizyczna klawiatura ma te same zasady co pad: po „=” cyfra/tekst zaczyna nową
+        // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
+        function _calcKeyAfterEquals(key) {
+            if (!STATE.calc.justEvaluated) return;
+            if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(key) !== -1) {
+                STATE.calc.justEvaluated = false;
+            } else if (key !== '=' && key.length === 1) {
+                _beginFreshCalcAfterEquals();
+            } else if (key === 'Backspace' || key === 'Delete') {
+                STATE.calc.justEvaluated = false;
+            }
+        }
+
+        // Pisanie bez kursora w polu: fokus w keydown, bez preventDefault — przeglądarka wstawia ten sam znak już do pola,
+        // więc idzie tą samą drogą co zwykłe pisanie (nawiasy, ułamki, potęgi, litery), bez osobnej listy dozwolonych znaków.
+        function _calcTypeIntoField(key) {
+            _calcKeyAfterEquals(key);
+            calcExpr.focus({ preventScroll: true });
         }
 
         // Placeholder: na wąsko — marquee; gdy jest miejsce w pionie — zawijanie (2 linie, wyrównane do prawej).
@@ -10501,8 +10510,9 @@
                 if (kl === 'z' && !e.shiftKey) { if (_calcApplyUndo(false)) e.preventDefault(); return; }
                 if ((kl === 'z' && e.shiftKey) || (kl === 'y' && !e.shiftKey)) { if (_calcApplyUndo(true)) e.preventDefault(); return; }
             }
-            // Skróty z modyfikatorem (⌘C, Ctrl+R…) nie są klawiszami kalkulatora — „c” z ⌘ robiło AC.
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            // Skróty z modyfikatorem (⌘C, Ctrl+R…) nie są pisaniem. Wyjątek: „zł” — polskie litery to Alt (Mac) albo AltGr (Windows).
+            var typedWithAlt = e.altKey && !e.metaKey && (!e.ctrlKey || e.getModifierState('AltGraph')) && /^[ąćęłńóśźż€]$/i.test(e.key);
+            if ((e.metaKey || e.ctrlKey || e.altKey) && !typedWithAlt) return;
             // Enter/spacja na przycisku poza padem (⚙️, Historia, Ściąga…) mają go nacisnąć,
             // a nie liczyć „=”. Przycisk padu z fokusem dalej działa jak klawiatura kalkulatora.
             if ((e.key === 'Enter' || e.key === ' ') && el.closest &&
@@ -10510,17 +10520,10 @@
                 !el.closest('#calcGrid')) return;
 
             var key = e.key;
-            if (key >= '0' && key <= '9') { handleCalcAction(key); return; }
-            if (key === '.') { handleCalcAction('.'); return; }
-            if (key === '+') { handleCalcAction('+'); e.preventDefault(); return; }
-            if (key === '-') { handleCalcAction('−'); e.preventDefault(); return; }
-            if (key === '*') { handleCalcAction('×'); e.preventDefault(); return; }
-            if (key === '/') { handleCalcAction('÷'); e.preventDefault(); return; }
             if (key === 'Enter') { handleCalcAction('='); e.preventDefault(); return; }
-            if (key === '=') { _insertCalcExprText('='); e.preventDefault(); return; } // [EN] klawiatura — wpisz =, nie evaluate
-            if (key === 'Escape' || key === 'c' || key === 'C') { handleCalcAction('AC'); return; }
+            if (key === 'Escape') { handleCalcAction('AC'); return; }
             if (key === 'Backspace') { handleCalcAction('⌫'); e.preventDefault(); return; }
-            if (key === '%') { handleCalcAction('%'); return; }
+            if (key.length === 1 && !e.defaultPrevented) _calcTypeIntoField(key);
         });
 
         /* ============================================================
