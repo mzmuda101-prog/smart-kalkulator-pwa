@@ -9,6 +9,9 @@
 (function () {
     'use strict';
 
+    /** @typedef {{ n: bigint, d: bigint }} Rat ułamek dokładny (js/math-ast.js) */
+    /** @typedef {{ k: string, v?: any, a?: any, b?: any, paren?: boolean, implicit?: boolean }} MNode węzeł drzewa działania */
+    /** @typedef {{ label: string, math: string, formula?: { id: string, here?: string } }} Step krok rozwiązania */
     var MAX_INPUT = 160, MAX_POW = 12, MAX_TERMS = 400, MAX_DEG = 24;
     var UNSUPPORTED = 'Jeszcze tego nie rozwiążę';
 
@@ -358,6 +361,7 @@
     }
 
     // ── Pierwiastki postaci (P ± Q√t)/D ──────────────────────
+    /** @param {Rat} delta */
     function simplifiedRoot(delta) { // [EN] √(n/d) = (s/d)·√t
         var nd = delta.n * delta.d, s = 1n, t = nd;
         for (var f = 2n; f * f <= t && f < 100000n; f++) {
@@ -369,6 +373,7 @@
         var a = isInt(q) ? (q.n === 1n ? '' : q.n === -1n ? '−' : fmt(q)) : fmt(q);
         return a + '√' + t.toString();
     }
+    /** @param {Rat} p @param {Rat} q @param {bigint} t @param {number} sign */
     function surdRoot(p, q, t, sign) { // [EN] dokładny tekst p ± q√t + wartość
         var qq = sign < 0 ? neg(q) : q;
         var den = (p.d * q.d) / gcd(p.d, q.d);
@@ -663,7 +668,8 @@
         return done(title, text, null, steps);
     }
     // [EN] łączenie serii (wielokrotności π): x = kπ i x = kπ/2 → x = kπ/2; π/6, 5π/6, 7π/6, 11π/6 + 2kπ → ±π/6 + kπ
-    function modR(x, L) { var t = div(x, L), f = t.n / t.d; if (t.n < 0n && t.n % t.d !== 0n) f -= 1n; return sub(x, mul(R(f), L)); }
+    /** @param {Rat} x @param {Rat} L */
+    function modR(x, L) { var t = /** @type {Rat} */ (div(x, L)), f = t.n / t.d; if (t.n < 0n && t.n % t.d !== 0n) f -= 1n; return sub(x, mul(R(f), L)); }
     function mergeSeries(fams) { // [EN] [{b, k}] → krótsza lista albo null
         if (fams.length < 2) return null;
         var L = fams.reduce(function (acc, f) { return R(acc.n / gcd(acc.n, f.k.n) * f.k.n, gcd(acc.d, f.k.d)); }, fams[0].k);
@@ -786,7 +792,7 @@
         if (!fs[0] || !fs[1]) return null;
         var S = fs[0].T.f === 'sin' ? fs[0] : fs[1].T.f === 'sin' ? fs[1] : null, Cc = S === fs[0] ? fs[1] : fs[0];
         if (!S || Cc.T.f !== 'cos' || show(S.T.a, {}) !== show(Cc.T.a, {})) return null;
-        var qv = -Cc.kv / S.kv, TAB = [['1', 1], ['√3', Math.sqrt(3)], ['√3/3', Math.sqrt(3) / 3]], hit = null;
+        var qv = -Cc.kv / S.kv, TAB = /** @type {[string, number][]} */ ([['1', 1], ['√3', Math.sqrt(3)], ['√3/3', Math.sqrt(3) / 3]]), hit = null;
         TAB.forEach(function (t) { if (Math.abs(Math.abs(qv) - t[1]) < 1e-12) hit = (qv < 0 ? '−' : '') + t[0]; });
         if (!hit) return null;
         var u = plain(S.T.a, ctx), sinT = 'sin(' + u + ')', cosT = 'cos(' + u + ')';
@@ -942,7 +948,7 @@
     function trigDenSeries(w, v) {
         var parts = signedParts(Object.assign({}, w, { paren: false }), 1, []), varParts = parts.filter(function (p) { return hasVars(p.n); }), constParts = parts.filter(function (p) { return !hasVars(p.n); });
         if (varParts.length !== 1) return null;
-        var vp = varParts[0], n = vp.n, fnNode = null, coefNode = { k: 'num', v: ONE };
+        var vp = varParts[0], n = vp.n, fnNode = null, coefNode = /** @type {MNode} */ ({ k: 'num', v: ONE });
         if (n.k === 'fn') fnNode = n;
         else if (n.k === 'mul' && n.b.k === 'fn' && !hasVars(n.a)) { fnNode = n.b; coefNode = n.a; }
         else if (n.k === 'mul' && n.a.k === 'fn' && !hasVars(n.b)) { fnNode = n.a; coefNode = n.b; }
@@ -1590,7 +1596,7 @@
                 c = add(c, p.s < 0 ? neg(cv) : cv);
                 continue;
             }
-            var n = p.n, fnN = null, coefN = { k: 'num', v: ONE };
+            var n = p.n, fnN = null, coefN = /** @type {MNode} */ ({ k: 'num', v: ONE });
             if (n.k === 'fn') fnN = n;
             else if (n.k === 'mul' && n.b.k === 'fn' && !hasVars(n.a)) { fnN = n.b; coefN = n.a; }
             else if (n.k === 'mul' && n.a.k === 'fn' && !hasVars(n.b)) { fnN = n.a; coefN = n.b; }
@@ -1941,7 +1947,7 @@
             return { k: 'div', a: { k: op, a: sw.a.a, b: bb, paren: true }, b: numN(R(2n)) };
         };
         var f1 = f === 'sin' ? (minus ? 'cos' : 'sin') : (minus ? 'sin' : 'cos'), f2 = f === 'sin' ? (minus ? 'sin' : 'cos') : (minus ? 'sin' : 'cos');
-        var raw = mulN(mulN(numN(R(2n)), fnN(f1, half('add'))), fnN(f2, half('sub')));
+        var raw = /** @type {MNode} */ (mulN(mulN(numN(R(2n)), fnN(f1, half('add'))), fnN(f2, half('sub'))));
         if (f === 'cos' && minus) raw = { k: 'neg', a: raw };
         var head = { label: 'Wyrażenie', math: show(ast, ctx) }, res = show(prod, ctx), all = [ast, raw, prod];
         var m1 = [head,
@@ -2198,6 +2204,7 @@
         t.forEach(function (q) { var ks = Object.keys(q.e); if (ks.length > 1 || (ks.length && (ks[0] !== v || q.e[v] !== 1))) throw new NotSupported(); });
         return t;
     }
+    /** @param {Rat} q @param {bigint} g @returns {number|null} */
     function powerOf(q, g) { // [EN] q = g^k (k całkowite) → k, inaczej null; 1/8 = 2^(−3)
         if (q.n <= 0n) return null;
         var top = q.n, bot = q.d, k = 0;
@@ -3209,7 +3216,8 @@
         };
         var ord = ['pierwszego', 'drugiego'];
         // ── podstawianie: niewiadoma ze współczynnikiem ±1, najlepiej y z pierwszego ──
-        var pick = [[0, 'b'], [0, 'a'], [1, 'b'], [1, 'a']].filter(function (q) { var c0 = lin[q[0]][q[1]]; return eq(c0, ONE) || eq(c0, neg(ONE)); })[0] || [0, isZero(A.b) ? 'a' : 'b'];
+        /** @type {[number, string]} */
+        var pick = /** @type {[number, string][]} */ ([[0, 'b'], [0, 'a'], [1, 'b'], [1, 'a']]).filter(function (q) { var c0 = lin[q[0]][q[1]]; return eq(c0, ONE) || eq(c0, neg(ONE)); })[0] || [0, isZero(A.b) ? 'a' : 'b'];
         var I = pick[0], key = pick[1], W = key === 'b' ? Y : X, O = key === 'b' ? X : Y, oKey = key === 'b' ? 'a' : 'b';
         var row = lin[I], other = lin[1 - I], kw = row[key];
         var oe = {}; oe[O] = 1;
@@ -3764,7 +3772,7 @@
             var side = function (c, name) {
                 var sf = schoolFactor(c, v, ctx);
                 if (sf) {
-                    sf.steps.forEach(function (st) { var o = {}; for (var key in st) o[key] = st[key]; o.label += name; steps.push(o); });
+                    sf.steps.forEach(function (st) { var o = /** @type {typeof st} */ ({}); for (var key in st) o[key] = st[key]; o.label += name; steps.push(o); });
                     // [EN] nawiasy o całkowitych, względnie pierwszych współczynnikach i dodatnim początku (2x − 1, nie x − 1/2); liczba idzie do k
                     var kp = sf.k, lv = sf.leaves.map(function (l) {
                         var L = l.c.reduce(function (a, x) { return (a * x.d) / gcd(a, x.d); }, 1n);
@@ -4341,8 +4349,9 @@
         });
         return res;
     }
+    /** @returns {Record<string, Rat>} */
     function surdEval(n, steps, ctx) {
-        var one = function (c) { return { 1: c }; };
+        var one = /** @returns {Record<string, Rat>} */ function (c) { return { 1: c }; };
         switch (n.k) {
             case 'num': return isZero(n.v) ? {} : one(n.v);
             case 'add': return sAdd(surdEval(n.a, steps, ctx), surdEval(n.b, steps, ctx));
@@ -4408,12 +4417,12 @@
             var node = findReducible(tree);
             if (!node || !OP_LABEL[node.k]) throw new NotSupported();
             var label = node.paren ? 'Najpierw nawias: ' + OP_LABEL[node.k].toLowerCase() : OP_LABEL[node.k];
-            var value = evalExact(node, {});
+            var value = /** @type {Rat} */ (evalExact(node, {}));
             var fracs = !ctx.dec && (node.k === 'add' || node.k === 'sub') && !isInt(node.a.v) && !isInt(node.b.v);
             if (fracs && node.a.v.d !== node.b.v.d) {
-                var lcm = (node.a.v.d * node.b.v.d) / gcd(node.a.v.d, node.b.v.d);
+                var dA = /** @type {bigint} */ (node.a.v.d), dB = /** @type {bigint} */ (node.b.v.d), lcm = (dA * dB) / gcd(dA, dB);
                 // [EN] widać rozszerzanie: (1 · 3)/(2 · 3), nie gotowe 3/6
-                var widen = function (q) { var f = lcm / q.d; return f === 1n ? fmt(q) : '(' + fmt(R(q.n)) + ' · ' + f + ')/(' + q.d + ' · ' + f + ')'; };
+                var widen = function (/** @type {Rat} */ q) { var f = lcm / q.d; return f === 1n ? fmt(q) : '(' + fmt(R(q.n)) + ' · ' + f + ')/(' + q.d + ' · ' + f + ')'; };
                 var op = node.k === 'add' ? ' + ' : ' − ';
                 steps.push({
                     dens: [node.a.v.d.toString(), node.b.v.d.toString(), lcm.toString()], // [EN] do zdania „dlaczego”: 12 dzieli 4 i 6
@@ -4442,7 +4451,7 @@
             if (fracs && node === tree && value.d === den) whole = counted.replace(/ = [^=]*$/, '') + ' = ' + fmt(value); // [EN] bez skracania
             var fr = !ctx.dec && node === tree && (node.k === 'mul' || node.k === 'div') && node.a.k === 'num' && node.b.k === 'num' && !(isInt(node.a.v) && isInt(node.b.v));
             if (fr) { // [EN] 2/3 · 9/4 = (2 · 9)/(3 · 4) = 18/12 = 3/2; dzielenie: mnożę przez odwrotność
-                var A = node.a.v, B = node.k === 'div' ? div(ONE, node.b.v) : node.b.v;
+                var A = /** @type {Rat} */ (node.a.v), B = /** @type {Rat} */ (node.k === 'div' ? div(ONE, node.b.v) : node.b.v);
                 var piece = function (x, y) { return x === 1n ? fmt(R(y)) : y === 1n ? fmt(R(x)) : fmt(R(x)) + ' · ' + fmt(R(y)); };
                 var topN = A.n * B.n, botN = A.d * B.d;
                 var prod = '(' + piece(A.n, B.n) + ')/' + (A.d === 1n || B.d === 1n ? piece(A.d, B.d) : '(' + piece(A.d, B.d) + ')');
@@ -4593,7 +4602,7 @@
         var maps = fs.map(count), primes = Object.keys(Object.assign.apply(null, [{}].concat(maps))).map(BigInt).sort(function (a, b) { return a < b ? -1 : 1; });
         var pick = [];
         primes.forEach(function (p) {
-            var ks = maps.map(function (m) { return m[p] || 0; }), k = mode === 'gcd' ? Math.min.apply(null, ks) : Math.max.apply(null, ks);
+            var ks = maps.map(function (m) { return m[String(p)] || 0; }), k = mode === 'gcd' ? Math.min.apply(null, ks) : Math.max.apply(null, ks);
             for (var j = 0; j < k; j++) pick.push(p);
         });
         var value = pick.reduce(function (a, b) { return a * b; }, 1n);
@@ -4719,6 +4728,7 @@
         var n1 = BigInt(I + A), n2 = BigInt(I + A + P), N = n2 - n1, M = m2 - m1;
         var x = R(sign ? -N : N, M), mx = function (m) { return m === 1n ? 'x' : m + 'x'; };
         var mi = sign ? '−' : '', dec = function (whole) { return mi + whole + ',(' + P + ')'; }; // [EN] z minusem cały rachunek z minusem: x = −0,(6), 10x = −6,(6)
+        /** @type {Step[]} */
         var steps = [{ label: 'Oznaczam liczbę przez x', formula: { id: 'ulamek-okresowy' }, math: 'x = ' + mi + I + ',' + A + '(' + P + ')' }];
         var lines = (k ? [mx(m1) + ' = ' + dec(n1.toString())] : []).concat([mx(m2) + ' = ' + dec(n2.toString())]);
         steps.push({ label: 'Przesuwam przecinek za okres', math: lines.join('\n'), formula: { id: 'ulamek-okresowy' } });
@@ -4732,6 +4742,7 @@
         steps.push({ label: 'Odpowiedź', math: 'x = ' + text });
         return done('Ułamek okresowy', text, toNum(x), steps);
     }
+    /** @type {[number, string][]} */
     var ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
     function romanParts(n) {
         var parts = [];
@@ -4841,6 +4852,7 @@
         for (var i = 1n; i <= k; i++) C = C * (n - k + i) / i;
         var P = mul(R(C), mul(powR(p, Number(k)), powR(q, Number(n - k))));
         var pw = function (r, e) { return fmtParen(r, ctx).replace(/^(\d+)\/(\d+)$/, '($1/$2)') + (e === 1n ? '' : sup(e.toString())); };
+        /** @type {Step[]} */
         var steps = [{ label: 'Dane', formula: { id: 'bernoulli' }, math: 'n = ' + n + ', k = ' + k + ', p = ' + fmt(p, ctx) + '\nq = 1 − p = ' + fmt(q, ctx) }];
         var mid = C + ' · ' + fmtParen(powR(p, Number(k)), ctx) + ' · ' + fmtParen(powR(q, Number(n - k)), ctx);
         steps.push({ label: 'Wstawiam do wzoru Bernoulliego', formula: { id: 'bernoulli', here: 'n = ' + n + ', k = ' + k + ', p = ' + fmt(p, ctx) },

@@ -438,7 +438,7 @@
         if (wh !== null) return _adaptChipSpacing(wh, hasTrailSpace);
         if (hasCompleteTransform(n)) return [];
         for (var i = 0; i < LIVE_RULES.length; i++) {
-            if (LIVE_RULES[i].test(n, raw)) return _adaptChipSpacing(LIVE_RULES[i].chips(raw, n) || [], hasTrailSpace);
+            if (LIVE_RULES[i].test(n)) return _adaptChipSpacing(LIVE_RULES[i].chips(raw, n) || [], hasTrailSpace);
         }
         return isFunctionOfX(raw) ? functionChips(raw) : [];
     }

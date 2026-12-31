@@ -595,7 +595,7 @@ window.previewCalcDisplayCurve = function previewCalcDisplayCurve(from, to, step
     step = step != null ? step : 40;
     var rows = [];
     for (var h = from; h <= to; h += step) {
-        var b = resolveCalcDisplayBudget(h, false, t);
+        var b = window.resolveCalcDisplayBudget(h, false, t);
         rows.push({
             panelPx: h,
             mode: b.heightMode,
@@ -623,7 +623,7 @@ window.plotCalcDisplayCurve = function plotCalcDisplayCurve(from, to, width, sec
     var yMax = c.maxPx != null ? c.maxPx : 200;
     var lines = ['displayCurve (' + (c.heightMode || 'share') + ')', ''];
     for (var h = from; h <= to; h += Math.round((to - from) / 10) || 40) {
-        var b = resolveCalcDisplayBudget(h, false, t);
+        var b = window.resolveCalcDisplayBudget(h, false, t);
         var n = Math.round((b.height - yMin) / (yMax - yMin) * width);
         lines.push(String(h).padStart(4) + ' |' + '#'.repeat(Math.max(0, Math.min(width, n))).padEnd(width)
             + '| ' + b.height + 'px ' + b.sharePct + ' (' + b.limit + ')');
@@ -646,7 +646,7 @@ window.previewKeypadFontCurve = function previewKeypadFontCurve(from, to, step, 
     var rows = [];
     for (var h = from; h <= to; h += step) {
         var rowH = Math.round((h * 0.65) / 5);
-        var scale = resolveKeypadFontScale(h, rowH / rowBase, t);
+        var scale = window.resolveKeypadFontScale(h, rowH / rowBase, t);
         rows.push({
             panelPx: h,
             estRowPx: rowH,
@@ -671,17 +671,18 @@ window.previewCurrentCalcLayout = function previewCurrentCalcLayout() {
         : { height: window.resolveCalcAvailHeight(panel, card, t), visibleH: 0, overflowPx: 0 };
     var availH = availDetail.height;
     var calcResultEl = document.getElementById('calcResult');
-    var isTyping = !!(document.getElementById('calcExpr') && document.getElementById('calcExpr').value);
+    var exprEl = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('calcExpr'));
+    var isTyping = !!(exprEl && exprEl.value);
     var wrapLines = calcResultEl && calcResultEl.textContent
         ? (calcResultEl.textContent.match(/\n/g) || []).length + 1
         : 1;
-    var budget = resolveCalcDisplayBudget(availH, isTyping, t, {
+    var budget = window.resolveCalcDisplayBudget(availH, isTyping, t, {
         resultExtraLines: Math.max(0, wrapLines - 1),
         resultLinePx: display && display.clientHeight > 0 && wrapLines > 1
             ? Math.ceil(display.clientHeight / wrapLines) : 0,
     });
     var rowH = btn ? Math.round(btn.getBoundingClientRect().height) : 0;
-    var btnScale = resolveKeypadFontScale(availH, rowH / (t.btnRowBase || 56), t);
+    var btnScale = window.resolveKeypadFontScale(availH, rowH / (t.btnRowBase || 56), t);
     var baseRem = t.keypadFont && t.keypadFont.baseRem != null ? t.keypadFont.baseRem : 1.35;
     var cardH = card ? card.clientHeight : 0;
     var gapResolved = _resolveResultGaps((window.CALC_LAYOUT_TUNE && window.CALC_LAYOUT_TUNE.resultGaps) || {});
