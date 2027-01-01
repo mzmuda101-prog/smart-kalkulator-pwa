@@ -495,8 +495,8 @@
         // („2000 w / 230 v na a” → a, „2 j na w * s” → w * s)
         var sepRe = /\s(?:na|do|in|to|w)(?=\s)/gi, seps = [], sm;
         while ((sm = sepRe.exec(src))) seps.push({ at: sm.index, end: sepRe.lastIndex });
-        while (seps.length && !target) {
-            var sep = seps.pop(), label = src.slice(sep.end).trim();
+        for (var si = seps.length - 1; si >= 0 && !target; si--) {
+            var sep = seps[si], label = src.slice(sep.end).trim();
             var tToks = tokenize(label, unitLookup, { isTarget: true });
             var tEval = tToks && makeEvaluator(tToks, unitLookup).unitExprOnly();
             if (tEval && sep.at > 0) { target = { dim: tEval.dim, cf: tEval.cf, label: label }; body = src.slice(0, sep.at); }
