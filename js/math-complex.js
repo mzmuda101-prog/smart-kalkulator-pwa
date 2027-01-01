@@ -587,7 +587,7 @@
             if (n.v === 'i') return { reN: 0, imN: 1 };
             throw new (/** @type {any} */ (NotSupported))();
         }
-        if (n.k === 'neg') { var v0 = evalAstFloat(n.a); return { reN: -v0.reN, imN: -v0.imN }; }
+        if (n.k === 'neg') { var v0 = evalAstFloat(n.a); return { reN: 0 - v0.reN, imN: 0 - v0.imN }; } // 0 − x: bez ujemnego zera, bo atan2(−0, −1) = −π
         if (n.k === 'add') { var a1 = evalAstFloat(n.a), b1 = evalAstFloat(n.b); return { reN: a1.reN + b1.reN, imN: a1.imN + b1.imN }; }
         if (n.k === 'sub') { var a2 = evalAstFloat(n.a), b2 = evalAstFloat(n.b); return { reN: a2.reN - b2.reN, imN: a2.imN - b2.imN }; }
         if (n.k === 'mul') {
@@ -612,7 +612,7 @@
             var vc = evalAstFloat(n.a);
             if (n.v === 're') return { reN: vc.reN, imN: 0 };
             if (n.v === 'im') return { reN: vc.imN, imN: 0 };
-            if (n.v === 'conj') return { reN: vc.reN, imN: -vc.imN };
+            if (n.v === 'conj') return { reN: vc.reN, imN: 0 - vc.imN };
             if (n.v === 'arg') {
                 if (Math.hypot(vc.reN, vc.imN) < 1e-12) throw new (/** @type {any} */ (NotSupported))();
                 var ag = Math.atan2(vc.imN, vc.reN);
@@ -632,7 +632,7 @@
             }
             var r0 = Math.hypot(ba.reN, ba.imN);
             if (r0 === 0) throw new (/** @type {any} */ (NotSupported))();
-            var ph0 = Math.atan2(ba.imN, ba.reN), lnr = Math.log(r0);
+            var ph0 = Math.atan2(ba.imN + 0, ba.reN), lnr = Math.log(r0);
             var mag = Math.exp(ex.reN * lnr - ex.imN * ph0);
             var ang = ex.reN * ph0 + ex.imN * lnr;
             return { reN: mag * Math.cos(ang), imN: mag * Math.sin(ang) };
@@ -648,7 +648,7 @@
             if (n.f === 'ln') {
                 var rl = Math.hypot(vf.reN, vf.imN);
                 if (rl === 0) throw new (/** @type {any} */ (NotSupported))();
-                return { reN: Math.log(rl), imN: Math.atan2(vf.imN, vf.reN) };
+                return { reN: Math.log(rl), imN: Math.atan2(vf.imN + 0, vf.reN) }; // „+ 0” gasi ujemne zero: ln(−1) = +πi
             }
             if (n.f === 'tan') {
                 var sn = { reN: Math.sin(vf.reN) * Math.cosh(vf.imN), imN: Math.cos(vf.reN) * Math.sinh(vf.imN) };
@@ -886,6 +886,8 @@
     // ── Pomocniki pokazujące rachunek ────────────────────────
     /** znak między działaniem a wynikiem: „≈”, gdy liczbę zaokrąglono @param {CVal} z */
     function eqOf(z) { return z.exact ? ' = ' : ' ≈ '; }
+    /** znak przy module: „=” tylko dla dokładnej wartości @param {{ qs: any }} abs */
+    function absEq(abs) { return abs.qs ? ' = ' : ' ≈ '; }
     /** wynik zaokrąglony: kalkulator sam stawia przed nim „≈” @param {any} res @param {boolean} exact */
     function markExact(res, exact) { if (!exact) res.exact = false; return res; }
     /** suma napisów ze znakami: ['3', '−i'] → „3 − i” @param {string[]} terms */
@@ -942,6 +944,8 @@
         var l = plainTerm(n.a), r = plainTerm(n.b);
         return !!l && !!r && l !== r;
     }
+    /** „1 + √2 + i = 1 + √2 + i” — krok, który niczego nie zmienia @param {any} t */
+    function sameSides(t) { var p = String(t || '').replace(/[⟦⟧]/g, '').split(' = '); return p.length === 2 && p[0] === p[1]; }
     /** kroki rachunku zapisu, który nie jest jeszcze postacią a + bi (do „Pokaż, jak” i przed właściwym zadaniem)
      * @param {any} ast @returns {any[]} */
     function innerSteps(ast) {
@@ -949,7 +953,7 @@
         var r = solveArith(showAst(ast));
         var list = r.explain.solution.sposoby;
         var best = list.filter(function (/** @type {any} */ s) { return s.polecany; })[0] || list[0];
-        return best.elementy.filter(function (/** @type {any} */ e) { return !e.stwierdzenie; }).map(function (/** @type {any} */ e) {
+        return best.elementy.filter(function (/** @type {any} */ e) { return !e.stwierdzenie && !sameSides(e.po.zapis); }).map(function (/** @type {any} */ e) {
             /** @type {any} */ var c = { co: e.co, po: e.po, relacja: e.relacja, reguła: e.reguła, dlaczego: e.dlaczego };
             if (e.zmiana) c.zmiana = e.zmiana;
             return c;
@@ -1021,6 +1025,12 @@
         return front ? front + '(' + body + ')' : body;
     }
 
+    /** czy czynnik przed e^(iφ) jest już zaokrąglony: e^i · e^(iπ/3) @param {any} ast */
+    function roundedFactor(ast) {
+        if (ast.k !== 'mul') return false;
+        var second = ast.b.k === 'pow' && ast.b.a.k === 'const' && ast.b.a.v === 'e';
+        return !evalAstExact(second ? ast.a : ast.b).exact;
+    }
     /** kąt przez arcus tangens, gdy nie jest znaną wielokrotnością π: „π − arctg(4/3)”; '' gdy współrzędne nie są dokładne
      * @param {CVal} z @param {ArgVal} arg @returns {string} */
     function atanForm(z, arg) {
@@ -1098,7 +1108,7 @@
             b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
-        return finish('Liczby zespolone', 'sprzężenie ' + cleanExprDisplay(src), outStr, [m.sposob], approx);
+        return markExact(finish('Liczby zespolone', 'sprzężenie ' + cleanExprDisplay(src), outStr, [m.sposob], approx), z.exact);
     }
 
     /** @param {string} src @returns {any} */
@@ -1124,14 +1134,14 @@
             pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 1, co: 'Liczę moduł liczby zespolonej',
-                po: { zapis: '⟦|' + zStr + '| = √(' + sqWrap(aStr) + '² + ' + sqWrap(bStr) + '²)⟧' + sumSq + ' = ' + outStr },
+                po: { zapis: '⟦|' + zStr + '| = √(' + sqWrap(aStr) + '² + ' + sqWrap(bStr) + '²)⟧' + sumSq + absEq(abs) + outStr },
                 relacja: ':', reguła: 'zesp-modul',
                 dlaczego: 'Moduł to odległość punktu $(a,b)$ od początku układu, stąd twierdzenie Pitagorasa.',
             });
             b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
-        return finish('Liczby zespolone', '|' + cleanExprDisplay(src) + '|', outStr, [m.sposob], abs.num);
+        return markExact(finish('Liczby zespolone', '|' + cleanExprDisplay(src) + '|', outStr, [m.sposob], abs.num), !!abs.qs && z.exact);
     }
 
     /** @param {string} src @returns {any} */
@@ -1157,13 +1167,14 @@
             pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 0, co: 'Liczę moduł liczby zespolonej',
-                po: { zapis: '⟦r = |' + zStr + '| = ' + rStr + '⟧' },
+                po: { zapis: '⟦r = |' + zStr + '|' + absEq(abs) + rStr + '⟧' },
                 relacja: ':', reguła: 'zesp-modul',
                 dlaczego: 'Potrzebujemy modułu $r$, żeby podzielić przez niego $a$ i $b$.',
             });
             var argEq = arg.exact ? ' = ' : ' ≈ ';
             // „1/√2 = √2/2”, ale bez „3/5 = 3/5”
-            var over = function (/** @type {string} */ top, /** @type {string} */ val) { var q = (/[ /·]/.test(top) ? '(' + top + ')' : top) + '/' + rStr; return q === val ? q : q + (cosExact && sinExact ? ' = ' : ' ≈ ') + val; };
+            var par = function (/** @type {string} */ t) { return /[ /·]|\d√/.test(t) ? '(' + t + ')' : t; };
+            var over = function (/** @type {string} */ top, /** @type {string} */ val) { var q = par(top) + '/' + par(rStr); return q === val ? q : q + (cosExact && sinExact ? ' = ' : ' ≈ ') + val; };
             b.krok({
                 etap: 1, co: 'Wyznaczam argument główny',
                 po: { zapis: '⟦cos(φ) = ' + over(aStr, cosStr) + ',  sin(φ) = ' + over(bStr, sinStr) + '⟧\nφ' + (atanForm(z, arg) ? ' = ' + atanForm(z, arg) : '') + argEq + phiStr },
@@ -1196,7 +1207,7 @@
             pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 0, co: 'Liczę moduł liczby zespolonej',
-                po: { zapis: '⟦r = |' + zStr + '| = ' + rStr + '⟧' },
+                po: { zapis: '⟦r = |' + zStr + '|' + absEq(abs) + rStr + '⟧' },
                 relacja: ':', reguła: 'zesp-modul',
                 dlaczego: 'Moduł $r$ stoi przed nawiasem w postaci trygonometrycznej i przed $e$ w wykładniczej.',
             });
@@ -1296,7 +1307,7 @@
             pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 0, co: 'Liczę moduł liczby zespolonej',
-                po: { zapis: '⟦r = |' + zStr + '| = ' + rStr + '⟧' },
+                po: { zapis: '⟦r = |' + zStr + '|' + absEq(info.abs) + rStr + '⟧' },
                 relacja: ':', reguła: 'zesp-modul',
                 dlaczego: 'Każdy z pierwiastków ma ten sam moduł równy pierwiastkowi stopnia $' + n + '$ z $r$.',
             });
@@ -1413,7 +1424,7 @@
                     b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                     b.wynik({ zapis: outStr });
                 });
-                return finish('Liczby zespolone', exprStr, outStr, [mDiv.sposob], approx);
+                return markExact(finish('Liczby zespolone', exprStr, outStr, [mDiv.sposob], approx), z.exact);
             }
         }
 
@@ -1441,7 +1452,7 @@
                         pushParts(b, [ast.a], 0);
                         b.krok({
                             etap: 0, co: 'Liczę moduł liczby zespolonej',
-                            po: { zapis: '⟦r = |' + baseS + '| = ' + rB + '⟧' },
+                            po: { zapis: '⟦r = |' + baseS + '|' + absEq(absB) + rB + '⟧' },
                             relacja: ':', reguła: 'zesp-modul',
                             dlaczego: 'Do wzoru de Moivre’a potrzebujemy modułu $r$ podstawy.',
                         });
@@ -1469,7 +1480,7 @@
                         });
                         b.krok({
                             etap: 1, co: 'Liczę potęgę modułu i nowy kąt',
-                            po: { zapis: rP + '^(' + nS + ')' + rEqS + '⟦' + rnStr + '⟧\n' + nP + ' · ' + phiP + eqA + '⟦' + nPhiStr + '⟧' + (rest && turns ? ' = ' + joinTerms([fmtPiMult(R(2 * turns)), rIsZero(rest) ? '' : restS].filter(Boolean)) : '') },
+                            po: { zapis: rP + '^(' + nS + ')' + rEqS + '⟦' + rnStr + '⟧\n' + nP + ' · ' + phiP + eqA + '⟦' + nPhiStr + '⟧' + (rest && turns ? ' = ' + joinTerms([fmtPiMult(R(2 * turns)), restS]) : '') },
                             relacja: ':', reguła: 'zesp-de-moivre',
                             dlaczego: turns ? 'Pełne obroty o $2\\pi$ nie zmieniają cosinusa ani sinusa, więc zostaje sama reszta kąta.' : 'Potęgę modułu i iloczyn kąta liczę osobno, żeby potem wstawić gotowe liczby.',
                         });
@@ -1513,7 +1524,7 @@
                 }
                 if (sposoby.length) {
                     if (!sposoby.some(function (s) { return s.polecany; })) sposoby[0].polecany = true;
-                    return finish('Liczby zespolone', exprStr, outStr, sposoby, approx);
+                    return markExact(finish('Liczby zespolone', exprStr, outStr, sposoby, approx), z.exact);
                 }
             }
         }
@@ -1530,7 +1541,7 @@
                 var mid = eulerForm(ast);
                 b.krok({
                     etap: 0, co: 'Stosuję wzór Eulera',
-                    po: { zapis: showAst(ast) + (mid ? ' = ⟦' + mid + '⟧' : eqOf(z) + '⟦' + outStr + '⟧') },
+                    po: { zapis: showAst(ast) + (mid ? (roundedFactor(ast) ? ' ≈ ' : ' = ') + '⟦' + mid + '⟧' : eqOf(z) + '⟦' + outStr + '⟧') },
                     relacja: ':', reguła: 'zesp-trygonometryczna',
                     dlaczego: 'Zamieniam $e^{i\\varphi}$ na $\\cos\\varphi+i\\sin\\varphi$.',
                 });
@@ -1561,12 +1572,12 @@
                     else terms.push({ n: n, minus: false });
                 })(ast);
                 pushParts(b, terms.map(function (t) { return t.n; }), 0);
-                var onlyAdd = terms.every(function (t) { return !t.minus; });
+                var onlyAdd = terms.every(function (t) { return !t.minus; }), mixed = !onlyAdd && terms.slice(1).some(function (t) { return !t.minus; });
                 b.krok({
-                    etap: 1, co: onlyAdd ? 'Dodaję liczby zespolone' : 'Odejmuję liczby zespolone',
+                    etap: 1, co: onlyAdd ? 'Dodaję liczby zespolone' : mixed ? 'Dodaję i odejmuję liczby zespolone' : 'Odejmuję liczby zespolone',
                     po: { zapis: terms.map(function (t, k) { return (k ? (t.minus ? ' − ' : ' + ') : '') + addend(evalAstExact(t.n)); }).join('') + eqOf(z) + '⟦' + outStr + '⟧' },
                     relacja: ':', reguła: 'zesp-dzialania',
-                    dlaczego: 'Osobno ' + (onlyAdd ? 'dodaję' : 'odejmuję') + ' części rzeczywiste oraz części urojone.',
+                    dlaczego: 'Osobno ' + (onlyAdd ? 'dodaję' : mixed ? 'dodaję i odejmuję' : 'odejmuję') + ' części rzeczywiste oraz części urojone.',
                 });
             } else if (ast.k === 'mul') {
                 pushParts(b, [ast.a, ast.b], 0);
@@ -1716,7 +1727,7 @@
                 });
                 builder.krok({
                     etap: 2, co: 'Wyznaczam rozwiązania zespolone',
-                    po: { zapis: [['₁', ' − ', x1], ['₂', ' + ', x2]].map(function (/** @type {any[]} */ t) { return v + t[0] + ' = (' + (rIsZero(b) ? (t[1] === ' − ' ? '−' : '') : qsFmt(qsFromRat(rNeg(b))) + t[1]) + sqDeltaI + ')/' + (twoA.n < 0n ? '(' + qsFmt(qsFromRat(twoA)) + ')' : qsFmt(qsFromRat(twoA))) + ' = ⟦' + fmtComplex(t[2]) + '⟧'; }).join('\n') },
+                    po: { zapis: (twoA.n < 0n ? [['₁', ' + ', x1], ['₂', ' − ', x2]] : [['₁', ' − ', x1], ['₂', ' + ', x2]]).map(function (/** @type {any[]} */ t) { return v + t[0] + ' = (' + (rIsZero(b) ? (t[1] === ' − ' ? '−' : '') : qsFmt(qsFromRat(rNeg(b))) + t[1]) + sqDeltaI + ')/' + (twoA.n < 0n || !rIsInt(twoA) ? '(' + qsFmt(qsFromRat(twoA)) + ')' : qsFmt(qsFromRat(twoA))) + ' = ⟦' + fmtComplex(t[2]) + '⟧'; }).join('\n') },
                     relacja: ':', reguła: 'zesp-kwadratowe',
                     dlaczego: 'Wstawiam $-b$, $2a$ oraz $i\\sqrt{-\\Delta}$ do wzorów na oba pierwiastki sprzężone.',
                 });

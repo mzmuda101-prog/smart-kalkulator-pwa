@@ -310,6 +310,25 @@ for (const [sample, mustContain] of [
     ok('regresja sqrt(9) = 3', api.evalCalcExpression('sqrt(9)').value === 3);
 }
 
+// ── Regresje z recenzji PR #53 (wartości z mpmath) ──
+/** wszystkie linijki kroków, razem z rozpisaniem „jak” @param {string} q @returns {string} */
+const allLines = (q) => JSON.stringify(run(q).explain);
+{
+    /** @type {Array<[string, string]>} */
+    const CASES = [
+        ['ln(-1)+i', '4,1416i'], ['(-1)^i', '0,0432'], ['ln(-1)*i', '−3,1416'],
+        ['-z^2 + 2z - 5 = 0 w C', '1 − 2i'], ['x^2/4+1=0 w C', '2i']
+    ];
+    CASES.forEach(([q, want]) => ok(q + ' → ' + want, String(text(q)).includes(want), text(q)));
+    // „z₁ = (licznik)/(mianownik)”: znak pierwiastka i nawiasy przy ujemnym albo ułamkowym 2a
+    ok('−z² + 2z − 5: mianownik w nawiasie', /\/\(−2\)/.test(allLines('-z^2 + 2z - 5 = 0 w C')), allLines('-z^2 + 2z - 5 = 0 w C'));
+    ok('x²/4 + 1: mianownik w nawiasie', /\/\(1\/2\)/.test(allLines('x^2/4+1=0 w C')), allLines('x^2/4+1=0 w C'));
+    ['arg(2+2i)', 'arg(3-3i)', 'arg(1+i/2)'].forEach((q) => ok(q + ': mianownik z pierwiastkiem w nawiasie', !/\/\d+√/.test(allLines(q)), allLines(q)));
+    ['conj(e^i)', '|1+e^i|', '(1+i)/(cos(pi/5)+i*sin(pi/5))', '(e^i)^2', 'e^i * e^(i*pi/3)'].forEach((q) => ok(q + ': wynik przybliżony', run(q).exact === false, run(q)));
+    ['conj(2+3i)', '|3+4i|', '(1+i)/(1-i)', '(1+i)^8', '(2+3i)*(1-i)'].forEach((q) => ok(q + ': wynik dokładny bez „≈”', run(q).exact !== false && !allLines(q).includes('≈'), run(q)));
+    ok('(1+i)^8: bez „= 2π = 2π”', !/= 2π = 2π/.test(allLines('(1+i)^8')), allLines('(1+i)^8'));
+}
+
 assert(AST && typeof AST.R === 'function', 'MATM0_AST obecny');
 console.log(`math-complex: ${pass} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
