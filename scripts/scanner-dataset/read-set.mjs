@@ -46,7 +46,7 @@ async function main() {
         browser = await chromium.launch();
         const ctx = await browser.newContext({ serviceWorkers: 'block' });
         if (BOTH) {
-            const w = fs.readFileSync(path.join(ROOT, 'js/formula-ocr-worker.js'), 'utf8'), a = 'if (m.second && (result.error || !result.uncertain)) {';
+            const w = fs.readFileSync(path.join(ROOT, 'js/formula-ocr-worker.js'), 'utf8'), a = 'if (m.second && (result.error || !result.uncertain || shaky)) {';
             if (w.split(a).length !== 2) throw new Error('worker zmieniony: zaktualizuj podmianę --both w read-set.mjs');
             await ctx.route('**/js/formula-ocr-worker.js*', async (r) => r.fulfill({ response: await r.fetch(), body: w.replace(a, 'if (m.second) {') }));
         }

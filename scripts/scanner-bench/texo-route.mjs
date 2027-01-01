@@ -22,7 +22,7 @@ export function soloWorker(src) {
         ['return { latex, ...parsed, ms: Math.round(performance.now() - t0) };', 'return { latex, ...parsed, probs };'],
         ['const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {',
             'const readOne = async (/** @type {any} */ cand, /** @type {number} */ pad) => {\n                if (second) { const r = await readSecond(cand, pad, sharp); return { ...r, ...(pad ? { retry: pad } : {}) }; }'],
-        ['if (m.second && (result.error || !result.uncertain)) {', 'if (false) {'],
+        ['if (m.second && (result.error || !result.uncertain || shaky)) {', 'if (false) {'],
     ]);
     for (const [a, b] of swaps) src = replaceOnce(src, a, b);
     return src;

@@ -840,6 +840,7 @@ if (typeof clipboardToExpr === 'function') {
         ['\\begin{cases} 3x \\ 2y=12 \\\\ x+4y=-10 \\end{cases}', '3x2y=12; x+4y=-10'],
         ['\\begin{cases} x+y=7 \\ 2 \\\\ x-y=1 \\end{cases}', 'x+y=7?2; x-y=1'],
         ['\\left\\{ \\begin{array}{l} 3x-2y=12 \\\\ x+4y=-10 \\end{array} \\right', TWO],
+        ['\\begin{cases} (1) x+y=3 \\\\ (2) x-y=1 \\end{cases}', '(1)x+y=3; (2)x-y=1'], // numery równań, nie mnożenie
     ]) { const r = latexToExpr(l); ok('układ do sprawdzenia: ' + l, r.expr === want && r.uncertain === true, r); }
     ok('urwane \\right przy układzie: cut', latexToExpr('\\left\\{ \\begin{array}{l} x+y=1 \\\\ x-y=3 \\end{array} \\right').cut === true);
     // funkcja przedziałami, macierze, niepełne wiersze: nigdy układ równań
@@ -859,7 +860,7 @@ if (typeof clipboardToExpr === 'function') {
     for (const bad of ['12; x+4y=-10', '24;6', 'x+y=5; x-', 'x+y=5; ', 'x+y=5; (x-y=1']) ok('składnia układu odrzuca: ' + bad, !isValidMathSyntax(bad));
 }
 // urwane \right zostaje „ucięte”, także gdy wcześniej zadziała inny powód niepewności (PR #46)
-for (const l of ['\\left( 9 \\ x \\right', '\\left( x + 1 : 2 \\right', '\\left( 2 \\frac { 1 } { 3 } x \\right', '\\left( 8 \\cdot 3 \\right) = \\left( 2 \\right'])
+for (const l of ['\\frac { d } { d x } \\left( x ^ { 2 } + 1 \\right', '\\left( 9 \\ x \\right', '\\left( x + 1 : 2 \\right', '\\left( 2 \\frac { 1 } { 3 } x \\right', '\\left( 8 \\cdot 3 \\right) = \\left( 2 \\right'])
     { const r = latexToExpr(l); ok('ucięte i niepewne: ' + l, r.uncertain === true && r.cut === true, r); }
 ok('domknięte \\right nie jest ucięte', latexToExpr('\\left( 9 \\ x \\right)').cut === undefined, latexToExpr('\\left( 9 \\ x \\right)'));
 

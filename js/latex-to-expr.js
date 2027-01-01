@@ -258,7 +258,8 @@
             // „x², x<1”, „x² x<1”: wzór z warunkiem, czyli funkcja przedziałami
             if (/(^|[^0-9]),|,(?![0-9])/.test(r.expr) || (rels[0] !== '=' && r.uncertain)) return wrong('wiersz z warunkiem');
             names.forEach((n) => vars.add(n));
-            reads.push(r);
+            // „(2) x-y=1”, „x-y=1 (2)”: numer równania wyszedłby jako mnożenie przez 2
+            reads.push(!r.uncertain && /^\(\d+\)[a-zA-Z(]|[\da-zA-Z)]\(\d+\)$/.test(r.expr) ? { ...r, uncertain: true, check: 'suspect' } : r);
         }
         if (!brace && vars.size < 2) return null;
         const expr = reads.map((r) => r.expr).join('; '), first = reads.find((r) => r.uncertain);
