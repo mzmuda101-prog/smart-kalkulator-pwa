@@ -5,7 +5,7 @@
 `100 zł + 23% vat` · `ile dni do 25.12` · `czas w Tokio` · `2 kg na lb` · `rozwiąż x^2 - 5x + 6 = 0` · `całka x * e^x`
 
 PWA bez frameworka i bez etapu budowania: czysty JavaScript, HTML i CSS. To, co leży w repo,
-dostają użytkownicy. Wersja: **v1.09.73**. Demo: <https://kalkulator-by-matm0.vercel.app>
+dostają użytkownicy. Wersja: **v1.09.74**. Demo: <https://kalkulator-by-matm0.vercel.app>
 
 <p align="center">
   <img src="docs/images/screenshot-desktop.png" alt="Całka przez części rozpisana krok po kroku" width="820">
@@ -90,12 +90,29 @@ Szczegóły są w `docs/JAKOSC.md`.
 
 ## Wersjonowanie
 
-Jedno źródło prawdy: `version.js` → `APP_VERSION` (np. `v1.09.73`), czyli cache service workera i
+Jedno źródło prawdy: `version.js` → `APP_VERSION` (np. `v1.09.74`), czyli cache service workera i
 napis w ustawieniach. Modele skanera mają osobny `MODELS_CACHE` (`matm0-models-v1`), bumpowany
 przy zmianie modelu.
 
 Po zmianie wersji uruchom **`npm run sync-version`**. Wpisuje `SW_FINGERPRINT` do `sw.js`,
 bo przeglądarka instaluje nowy service worker tylko wtedy, gdy plik `sw.js` się zmieni.
+
+## Licencja
+
+Smart Kalkulator jest wolnym oprogramowaniem na licencji **GNU AGPL w wersji 3** (`AGPL-3.0-only`, pełny tekst: [`LICENSE`](LICENSE)).
+
+Copyright (c) 2026 mzmuda101-prog
+
+- Wolno używać aplikacji, kopiować ją, zmieniać i rozdawać, także zarobkowo.
+- Kto rozdaje swoją wersję albo wystawia ją w internecie, musi pokazać jej kod źródłowy na tej samej licencji i zostawić
+  informacje o autorach.
+- Aplikacja działa bez żadnej gwarancji.
+- Prawa autorskie do własnego kodu zostają przy autorze, więc może go w przyszłości wydać też na innej licencji.
+  To, co już wyszło na AGPL, zostaje na AGPL.
+
+Skąd AGPL: aplikacja zawiera wagi modelu Texo, które są na tej licencji. Biblioteki, fonty, ikony i modele innych autorów
+mają własne licencje; ich spis i teksty są w [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+Aplikacja jest darmowa. To streszczenie nie zastępuje tekstu licencji.
 
 ## Dokumentacja wewnętrzna
 
