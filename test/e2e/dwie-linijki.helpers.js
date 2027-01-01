@@ -778,4 +778,4 @@ async function tapAt(page, i, dy, ile, dx = 0) {
   await settle(page);
   return gdzieKreska(page);
 }
-module.exports = { defineTwoLineTests };
+module.exports = { defineTwoLineTests, open, put, look };
