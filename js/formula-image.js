@@ -273,7 +273,7 @@
         const lost = (/** @type {number} */ from, /** @type {number} */ to) => {
             const dir = Math.sign(to - from);
             let first = 0, last = 0;
-            for (let x = from, n = 1; dir * (to - x) > wide; x += dir, n++) if (inked(x, box.y, by1, 0.4 * span)) { first = first || n; last = n; }
+            for (let x = from, n = 1; dir * (to - x) > wide; x += dir, n++) if (inked(x, box.y, by1, Math.max(10, 0.4 * span))) { first = first || n; last = n; }
             return first > 0 && first < H && Math.abs(to - from) - last < H;
         };
         const left = L.filter((l) => l.step && l.x < box.x).pop(), right = L.find((l) => l.step && l.x > bx1);
@@ -382,7 +382,8 @@
     }
 
     /**
-     * Złączony potok wykrywania wzoru w jednym wywołaniu WASM (whitenBackground → cleanPaper → findFormulaAt):
+     * Złączony potok wykrywania wzoru w jednym wywołaniu WASM: whitenBackground → cleanPaper → findFormulaAt, a gdy w ramce jest
+     * tło, a nie samo pismo (jasna karta na ciemnym, brzeg panelu), jeszcze drugie podejście bez tła, którego ścieżka krokowa nie ma;
      * kopiuje bufor RGBA do WASM tylko raz (bez pośrednich buforów w JS). Gdy któryś krok został podmieniony
      * (np. w testach) lub starszy .wasm nie ma eksportu, bezpiecznie schodzi na ścieżkę krokową.
      * @param {Img} img @param {number} px @param {number} py @returns {Rect|null}

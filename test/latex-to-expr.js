@@ -552,7 +552,6 @@ for (const [l, e] of [
 // Ciche sklejanie ułamków / logarytmów / dzielenia / procentów (audyt 2026-12-11)
 for (const [l, e] of [
     ['2 \\frac { 1 } { 3 }', '2+1/3'],
-    ['\\frac { 1 } { 2 } 3', '1/2*3'],
     ['\\frac { 1 } { 2 } \\frac { 3 } { 4 }', '1/2*3/4'],
     ['x \\frac { 1 } { 2 } = 3', 'x*1/2=3'],
     ['\\log _ { 2 } 8', 'log_2(8)'],
@@ -597,7 +596,7 @@ for (const gap of ['\\ ', '\\,', '\\;', '\\:', '~', '\\quad', '\\qquad', '\\ \\ 
         ['1 G 2 3 4 G 5 6', '1234?56'], ['7 G 2 \\frac { 1 } { 2 }', '7?(2+1/2)'], ['2 ^ { 3 G 4 }', '2^(3?4)'], ['x _ { 1 G 2 }', 'x_(1?2)']]) {
         const r = latexToExpr(l.replace('G', () => gap).replace('G', () => gap)); ok('przerwa między cyframi: ' + l + ' [' + gap + ']', r.expr === e && r.uncertain === true, r);
     }
-    for (const [l, e] of [['1 G 2 3 4', '1234'], ['1 2 G 3 4 5 G 6 7 8', '12345678'], ['x + 1 0 G 0 0 0 = 3', 'x+10000=3'], ['1 G 2 3 4 , 5 6', '1234,56'], ['\\frac { 1 G 0 0 0 } { 2 }', '1000/2'], ['7 G x', '7x'], ['7 G + 2', '7+2'], ['7 G \\cdot G 2', '7*2'], ['x G + 1 2', 'x+12']]) {
+    for (const [l, e] of [['1 G 2 3 4', '1234'], ['1 2 G 3 4 5 G 6 7 8', '12345678'], ['x + 1 0 G 0 0 0 = 3', 'x+10000=3'], ['1 G 2 3 4 , 5 6', '1234,56'], ['\\frac { 1 G 0 0 0 } { 2 }', '1000/2'], ['7 G + 2', '7+2'], ['7 G \\cdot G 2', '7*2'], ['x G + 1 2', 'x+12']]) {
         const r = latexToExpr(l.replace(/G/g, () => gap)); ok('odstęp nie przeszkadza: ' + l + ' [' + gap + ']', r.expr === e && !r.uncertain, r);
     }
 }
@@ -645,6 +644,121 @@ for (const gap of ['\\ ', '~', '\\,', '\\quad']) {
         const r = latexToExpr(l); ok('para bez przerwy jest pewna i dobra: ' + l, !!r.expr && !r.uncertain && value(r.expr).every((x, k) => Math.abs(x - want[k]) < 1e-9 * Math.max(1, Math.abs(want[k]))), r);
     }
     ok('para: sprawdzone zapisy', par > 1000, par);
+}
+// Zgubiony znak przy ułamku i między czynnikami, zdublowane „=” i pierwiastek, zgubiony przecinek „0 2 2”: zapis zostaje, ale nigdy jako pewny
+for (const [l, e] of [['\\frac { 1 } { 2 } 3', '1/2*3'], ['\\frac { 8 } { 9 } 8 = 1 0', '8/9*8=10'], ['7 \\ x', '7x'], ['x ~ x', 'x x'], ['- 7 + 9 \\ ( - 9 )', '-7+9(-9)'], ['( 2 + 3 ) \\quad ( 4 + 5 )', '(2+3)(4+5)'], ['a + b \\quad a', 'a+b a'],
+    ['5 \\; \\sqrt { 3 }', '5sqrt(3)'], ['2 \\ \\sin x', '2sin x'], ['x + 1 = = 3', 'x+1'], ['x = = 2 x + 1', '2x+1'], ['x = = x ^ { 2 } - 6', 'x^2-6'], ['a = = b + 1', 'b+1'], ['y = = 2 y + 1', '2y+1'], ['\\sqrt \\sqrt { 3 }', 'sqrt(sqrt(3))'], ['0 2 2 + 1', '022+1'],
+    // przerwa za nagłówkiem granicy, pochodnej, w dowolnym ogniwie łańcucha i przy każdym rodzaju nawiasu (recenzja PR 46)
+    ['\\lim _ { x \\to 0 } 3 \\ x', 'lim x→0 3x'], ['\\lim _ { x \\to 0 } x \\ ( x + 1 )', 'lim x→0 x(x+1)'], ['\\lim _ { x \\to \\infty } 3 \\ \\frac { 1 } { x }', 'lim x→∞ 3*1/x'],
+    ['\\lim _ { x \\to 0 } 7 \\ x = \\lim _ { x \\to 0 } 7 x', 'lim x→0 7x'], ['\\frac { d } { d x } 7 \\ x', 'pochodna 7x'], ['\\frac { d } { d x } 9 \\ ( x - 9 )', 'pochodna 9(x-9)'], ['\\log _ { 2 } x \\ ( x + 1 )', 'log_2(x)(x+1)'],
+    ['9 \\ \\Big( - 9 \\Big)', '9(-9)'], ['9 \\ [ x + 1 ]', '9(x+1)'], ['[ 2 + 3 ] \\ ( 4 + 5 )', '(2+3)(4+5)'], ['\\pi \\ x', 'pi x'], ['\\pi \\ ( x + 1 )', 'pi(x+1)'], ['x \\ | x + 1 |', 'x|x+1|'], ['| x | \\ ( x + 1 )', '|x|(x+1)'],
+    ['2 4 ; 6', '24;6'], ['\\vert 2 x + 1 = 1 1 \\vert', '|2x+1=11|']]) { const r = latexToExpr(l); ok('zgubiony albo zdublowany znak: ' + l, r.expr === e && r.uncertain === true, r); }
+for (const [l, e] of [['0 , 6 4 \\, t ^ { 2 }', '0,64t^2'], ['\\sqrt { \\sqrt { 3 } }', 'sqrt(sqrt(3))'], ['\\lim _ { x \\to - 1 } \\; \\frac { x } { 2 }', 'lim x→-1 x/2'], ['2 \\sin ~ x', '2sin x'], ['z = \\mathrm { t g } ~ u', 'z=tg u'], ['1 , 0 5 + 0', '1,05+0'], ['( a ) \\ x + 1 = 0', 'x+1=0'],
+    ['1 0 \\ 0 0 5', '10005'], ['7 \\, x', '7x'],
+    ['\\log _ { 2 } \\ x', 'log_2(x)'], ['\\log _ { 2 } ~ ( x + 1 )', 'log_2(x+1)'], ['\\log _ { 1 0 } \\; x', 'log_10(x)'], ['\\operatorname { s i n } ~ x', 'sin x'], ['\\operatorname { t g } \\ x', 'tg x'], ['\\sum _ { k = 1 } ^ { n } \\ k ^ { 2 }', 'Σ(k=1..n) k^2'],
+    ['f \\ ( x ) = 2 x', 'f(x)=2x'], ['\\frac { d } { d x } \\ x ^ { 2 }', 'pochodna x^2'], ['\\lim _ { x \\to \\infty } \\ \\frac { 1 } { x }', 'lim x→∞ 1/x'], ['\\begin { array } { r } ( a ) \\ x + 1 = 0 \\end { array }', 'x+1=0'], ['| x \\ | + 2', '|x|+2'],
+    ['| \\sum _ { k = 1 } ^ { n } k |', '|Σ(k=1..n) k|'], ['\\left| \\sum _ { k = 1 } ^ { 5 } k ^ { 2 } \\right|', '|Σ(k=1..5) k^2|'], ['f ( x ) = = 2 x + 1', '2x+1'], ['C ( 5 ; 2 )', 'C(5;2)'], ['| x - 1 | = | x + 2 |', '|x-1|=|x+2|'], ['| x + 1 | \\leq 3', '|x+1|≤3'], ['x = 5 ;', 'x=5'], ['y = = 2 x + 1', '2x+1'], ['1 . 6 6 8 . \\ y = = 2 x + 1', '2x+1']]) { const r = latexToExpr(l); ok('zwykły zapis dalej pewny: ' + l, r.expr === e && !r.uncertain, r); }
+// Psucie wzoru: losowe działania z jedną usterką odczytu. Wynik ma być dobry albo niepewny, nigdy zły i pewny. Gdy zepsuty zapis jest sam w sobie
+// poprawnym, innym wzorem („7 · 2” bez kropki to „7 2”, czyli 72), tłumacz nie ma jak tego poznać (to rola drugiego modelu), więc liczymy je osobno.
+// Sędzia `strict` czyta zwykły LaTeX znak po znaku i niczego nie naprawia; nie korzysta z tłumacza.
+{
+    const math = require('mathjs'), X = 0.37;
+    let seed = 20261225;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const int = (/** @type {number} */ a, /** @type {number} */ b) => a + Math.floor(rnd() * (b - a + 1)), pick = (/** @type {any[]} */ a) => a[int(0, a.length - 1)], dig = (/** @type {number} */ n) => String(n).split('').join(' ');
+    const num = () => (rnd() < 0.18 ? `${dig(int(0, 40))} , ${dig(int(1, 99))}` : dig(pick([int(2, 9), int(2, 9), int(10, 99), int(100, 2500)])));
+    /** @type {(d: number) => string} */ const atom = (d) => {
+        const r = rnd();
+        if (d <= 0 || r < 0.55) return num();
+        if (r < 0.72) return pick(['x', 'x', '2 x', '5 x']);
+        if (r < 0.82) return `( ${sum(d - 1)} )`;
+        if (r < 0.9) return `\\frac { ${sum(d - 2)} } { ${sum(d - 2)} }`;
+        return r < 0.95 ? `\\sqrt { ${sum(d - 2)} }` : `${pick(['x', `( ${sum(d - 2)} )`])} ^ { ${int(2, 4)} }`;
+    };
+    const prod = (/** @type {number} */ d) => { let s = atom(d); for (let k = pick([0, 0, 1, 1, 2]); k > 0; k--) s += ` ${pick(['\\cdot', '\\cdot', '\\times', '\\div'])} ${atom(d)}`; return s; };
+    const sum = (/** @type {number} */ d) => { let s = (rnd() < 0.1 ? '- ' : '') + prod(d); for (let k = pick([0, 1, 1, 2]); k > 0; k--) s += ` ${pick(['+', '-'])} ${prod(d)}`; return s; };
+    /** Wartości stron zapisu albo null, gdy to nie jest poprawny wzór. @param {string} l @returns {number[]|null} */
+    const strict = (l) => {
+        // przerwa przy znaku, na początku i na końcu nic nie znaczy; „1 \ 234” to tysiące; każda inna czyni zapis niepoprawnym
+        const OP = '\\+|-|=|\\\\cdot|\\\\times|\\\\div';
+        l = l.replace(new RegExp(`(^|(?:${OP}|[({]) )\\\\ {2}`, 'g'), '$1').replace(new RegExp(` \\\\ (?= (?:${OP}|[)}])|$)`, 'g'), '').replace(/(?<!\d )((?:\d ){1,3})\\ {2}((?:\d ){2}\d)(?! \d)/g, '$1$2');
+        const t = l.match(/\\[a-zA-Z]+|\\.|\S/g) || [], digit = (/** @type {string} */ c) => /^\d$/.test(c || '');
+        let i = 0;
+        const eat = (/** @type {string} */ c) => { if (t[i++] !== c) throw new SyntaxError(l); };
+        const group = () => { eat('{'); const v = S(); eat('}'); return v; };
+        /** @returns {number} */ const base = () => {
+            const c = t[i];
+            if (digit(c)) {
+                let s = '';
+                while (digit(t[i])) s += t[i++];
+                if (t[i] === ',') { i++; s += '.'; if (!digit(t[i])) throw new SyntaxError(l); while (digit(t[i])) s += t[i++]; }
+                if (/^0\d/.test(s)) throw new SyntaxError(l);
+                const fr = /^\\frac\{(\d+)\}\{(\d+)\}/.exec(t.slice(i).join('')); // 3½ = 3+½
+                if (!fr || s.includes('.') || Number(s) < 1 || Number(fr[1]) >= Number(fr[2])) return Number(s);
+                i++;
+                return Number(s) + group() / group();
+            }
+            i++;
+            if (c === 'x') return X;
+            if (c === '(') { const v = S(); eat(')'); return v; }
+            if (c === '\\frac') return group() / group();
+            if (c === '\\sqrt') return Math.sqrt(t[i] === '\\sqrt' ? NaN : group());
+            throw new SyntaxError(l);
+        };
+        const power = () => { const v = base(); if (t[i] !== '^') return v; i++; return v ** group(); };
+        const P = () => {
+            let v = power();
+            for (;;) {
+                if (t[i] === '\\cdot' || t[i] === '\\times') { i++; v *= power(); } else if (t[i] === '\\div') { i++; v /= power(); } else if (['x', '(', '\\frac', '\\sqrt'].includes(t[i])) v *= power(); else return v;
+            }
+        };
+        /** @returns {number} */ function S() { let v; if (t[i] === '-') { i++; v = -P(); } else v = P(); while (t[i] === '+' || t[i] === '-') v = t[i++] === '+' ? v + P() : v - P(); return v; }
+        try { const out = [S()]; while (t[i] === '=') { i++; out.push(S()); } return i < t.length ? null : out; } catch (e) { if (e instanceof SyntaxError) return null; throw e; }
+    };
+    const value = (/** @type {string} */ e) => e.replace(/ (?=x|sqrt)/g, '*').replace(/(\d),(\d)/g, '$1.$2').replace(/([\dx)])(?=sqrt|x|\()/g, '$1*').split('=').map((s) => { try { return Number(math.evaluate(s, { x: X })); } catch { return NaN; } });
+    const same = (/** @type {number[]} */ a, /** @type {number[]|null} */ b) => !!b && a.length === b.length && a.every((v, k) => Object.is(v, b[k]) || Math.abs(v - b[k]) <= 1e-9 * Math.max(1, Math.abs(b[k])));
+    const SIGN = ['+', '-', '\\cdot', '\\times', '\\div', ',', '='], isDigit = (/** @type {string} */ x) => /^\d$/.test(x || '');
+    /** Usterka w losowym miejscu, które pasuje do `where`. @param {string[]} t @param {(x: string, next: string) => boolean} where @param {(x: string) => string[]} put */
+    const spoil = (t, where, put) => { const at = t.flatMap((x, k) => (where(x, t[k + 1]) ? [k] : [])); if (!at.length) return ''; const k = pick(at); return [...t.slice(0, k), ...put(t[k]), ...t.slice(k + 1)].join(' '); };
+    /** @type {Record<string, (t: string[]) => string>} */ const FAULTS = {
+        'zgubiony znak': (t) => spoil(t, (x) => SIGN.includes(x), () => []),
+        'zgubiony znak, została przerwa': (t) => spoil(t, (x) => SIGN.includes(x), () => ['\\ ']),
+        'przerwa między cyframi': (t) => spoil(t, (x, next) => isDigit(x) && isDigit(next), (x) => [x, '\\ ']),
+        'przerwa po przecinku': (t) => spoil(t, (x) => x === ',', (x) => [x, '\\ ']),
+        'zdublowany znak': (t) => spoil(t, () => true, (x) => [x, x]),
+    };
+    let sure = 0, plain = 0, wrapped = 0, doubled = 0;
+    /** @type {Record<string, { razem: number, bezpieczne: number, dobre: number, inny: number }>} */ const stats = {};
+    for (let n = 0; n < 4000; n++) {
+        const l = sum(2) + (rnd() < 0.2 ? ' = ' + sum(1) : ''), want = strict(l);
+        if (!want || !want.every(Number.isFinite) || /^\( [\d ]+\)/.test(l)) continue; // dzielenie przez zero, pierwiastek z ujemnej; „(4) x” na początku to numer zadania
+        const r0 = latexToExpr(l);
+        plain++;
+        if (r0.expr && !r0.uncertain) { sure++; if (!same(value(r0.expr), want)) ok('wzór bez usterki: ' + l, false, r0); }
+        for (const [kind, fault] of Object.entries(FAULTS)) {
+            const bad = fault(l.split(' '));
+            if (!bad) continue;
+            const r = latexToExpr(bad), c = stats[kind] || (stats[kind] = { razem: 0, bezpieczne: 0, dobre: 0, inny: 0 });
+            c.razem++;
+            if (r.error || r.uncertain) { c.bezpieczne++; continue; }
+            const got = value(r.expr);
+            if (same(got, want)) c.dobre++;
+            else if (same(got, strict(bad))) c.inny++;
+            else ok(kind + ': zły i pewny odczyt „' + bad + '” (było „' + l + '”)', false, r);
+        }
+        // ta sama usterka dalej jest niepewna za nagłówkiem granicy i pochodnej, a „x = = …” nigdy nie gubi po cichu lewej strony
+        if (l.includes('=')) continue;
+        const gap = FAULTS['zgubiony znak, została przerwa'](l.split(' ')), plainGap = gap && latexToExpr(gap);
+        if (plainGap && plainGap.uncertain) for (const head of ['\\lim _ { x \\to 0 }', '\\frac { d } { d x }']) {
+            const r = latexToExpr(head + ' ' + gap); wrapped++;
+            if (!r.error && !r.uncertain) ok('przerwa za nagłówkiem: pewne „' + head + ' ' + gap + '”', false, r);
+        }
+        for (const name of ['x', 'a']) { const r = latexToExpr(`${name} = = ${l}`); doubled++; if (!r.error && !r.uncertain) ok(`zdublowane „=”: pewne „${name} = = ${l}”`, false, r); }
+    }
+    console.log('psucie wzoru:', Object.entries(stats).map(([k, c]) => `${k}: ${c.razem}, w tym błąd albo „sprawdź” ${c.bezpieczne}, dobre ${c.dobre}, inny poprawny wzór ${c.inny}`).join('; '));
+    ok('nagłówki i zdublowane „=”: sprawdzone zapisy', wrapped > 2000 && doubled > 2000, [wrapped, doubled]);
+    ok('wzory bez usterki są pewne', plain > 3000 && sure > 0.95 * plain, [plain, sure]);
+    ok('przerwa nigdy nie daje innego pewnego wzoru, poza zapisem tysięcy i przerwą na początku', ['zgubiony znak, została przerwa', 'przerwa między cyframi', 'przerwa po przecinku'].every((k) => stats[k].inny < 0.1 * stats[k].razem), stats);
 }
 ok('zwykła spacja nic nie znaczy', latexToExpr('4 + 7 2').expr === '4+72' && !latexToExpr('4 + 7 2').uncertain);
 // znak zgubiony bez śladu za klamrą: x²·3 → „x ^ { 2 } 3” nie może się stać x^23 ani a₁·3 → a_13
