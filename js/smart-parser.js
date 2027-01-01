@@ -1614,9 +1614,12 @@
     // ── Stałe + ans + koszt trasy (faza 4) ──
     var _CONST_SIMPLE_RE = /^-?[\d.,]+%?$/;
     function valueIsFunc(val) {
-        var v = String(val == null ? '' : val).trim().replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '').toLowerCase();
-        if (!/(^|[^a-z])x([^a-z]|$)/.test(v)) return false;
-        try { _numeric().compileGraphExpression(v); return true; } catch (e) { return false; }
+        var v = String(val == null ? '' : val).trim().replace(/×/g, '*').replace(/÷/g, '/').toLowerCase(); // spacje zostają: „sin 3x cos 7x” to dwie funkcje
+        if (!/(^|[^a-z])x([^a-z]|$)/.test(v.replace(/\s+/g, '')) && !/(^|[^a-z])x([^a-z]|$)/.test(v)) return false;
+        var fn;
+        try { fn = _numeric().compileGraphExpression(v); } catch (e) { return false; }
+        // [EN] składnia wychodzi dopiero przy liczeniu („sin(x”); x! nie liczy się w 1,37, ale jest funkcją
+        try { fn(1.37); return true; } catch (e) { return /Silnia/.test(String(e && e.message)); }
     }
     function isFuncConst(c) { return !!c && valueIsFunc(c.value); }
     function funcConstBody(c) { return String(c.value).trim().replace(/×/g, '*').replace(/÷/g, '/'); }
@@ -1665,8 +1668,9 @@
                 catch (e) { return; }
                 var nm = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 var B = '(?![\\p{L}\\p{N}_])';
-                var ARG = '(-?[\\d.,]+|[\\p{L}\\p{N}_]+)';
+                var ARG = '([-−]?[\\d.,]+|[\\p{L}\\p{N}_]+)';
                 function argNum(s) {
+                    s = s.replace('−', '-'); // minus z klawiatury aplikacji
                     if (/^-?[\d.,]+$/.test(s)) { var n = parseFloat(s.replace(',', '.')); return isFinite(n) ? n : null; }
                     var k = constants.filter(function(d) { return !isFuncConst(d); })
                         .filter(function(d) { return d.name && d.name.toLowerCase() === s.toLowerCase(); })[0];
@@ -1676,13 +1680,16 @@
                     }
                     return null;
                 }
-                function out(a) { var v = fn(a); return isFinite(v) ? '(' + v + ')' : null; }
+                function out(a) { try { var v = fn(a); return isFinite(v) ? '(' + _plainDecimalStr(v) + ')' : null; } catch (e) { return null; } } // „1e-7” czytałoby się w równaniu jak 1·e−7
                 result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_])' + nm + B + '\\s*\\(\\s*' + ARG + '\\s*\\)', 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
-                result = result.replace(new RegExp('(^|[-+*/^(]\\s*)' + nm + B + '\\s+' + ARG, 'giu'),
+                var unitLike = !!knownConstUnit(c.name, opts);
+                result = result.replace(new RegExp('(^|[-+*^(' + (unitLike ? '' : '/') + ']\\s*)' + nm + B + '\\s+' + ARG, 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
-                result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_)])' + ARG + '\\s+' + nm + B + '(?=\\s*(?:$|[-+*/^)]))', 'giu'),
-                    function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
+                // [EN] nazwa funkcji = nazwa jednostki („g”, „h”, „m”): „300 g” to gramy, a nie g(300) — ta sama zasada co dla stałych;
+                //      K, C, F (temperatura) i d (dni) nie stoją w tabeli jednostek
+                if (!unitLike) result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_)])' + ARG + '\\s+(' + nm + ')' + B + '(?=\\s*(?:$|[-+*/^)]))', 'giu'),
+                    function(m, pre, arg, typed) { if (/^[KCFd]$/.test(typed)) return m; var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
             });
             if (result === before) break;
         }

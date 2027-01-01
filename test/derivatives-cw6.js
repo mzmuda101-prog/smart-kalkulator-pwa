@@ -256,7 +256,7 @@ for (const [id, q, _tex, fnJs, pts] of CW6) {
     const fx = 'f(x) = ' + body;
     const chips = H.getLiveHints(fx);
     const chipNames = chips.map(c => c.label).join(',');
-    ok(`chipy f(x)= (${id}): ${fx}`, H.isFunctionOfX(fx) && chipNames === 'Pochodna,Dziedzina,Miejsca zerowe,Wykres', chipNames);
+    ok(`chipy f(x)= (${id}): ${fx}`, H.isFunctionOfX(fx) && chipNames === (/x/.test(body) ? 'Pochodna,Wykres,Zapisz f(x),Dziedzina,Miejsca zerowe' : 'Pochodna,Wykres,Dziedzina,Miejsca zerowe'), chipNames);
     const pChip = chips.find(c => c.label === 'Pochodna');
     const rChip = pChip ? S.run(pChip.replace) : null;
     ok(`chip Pochodna liczy (${id})`, !!rChip && !!rChip.text && rChip.text !== NOPE, rChip && rChip.text);

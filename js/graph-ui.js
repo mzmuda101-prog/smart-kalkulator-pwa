@@ -1525,6 +1525,22 @@
             .filter(Boolean);
     }
 
+    // [EN] zapisana funkcja f: „f(2x)” → jej wzór z (2x) w miejscu x. Nagłówek „f(t) = …” to nowa definicja, a samo „f” bez nawiasu
+    //      to zwykła litera (oś, parametr, opcja „u=m”) — jedno i drugie zostaje bez zmian.
+    function expandFunctionCalls(text, escapedName, body) {
+        var re = new RegExp('(^|[^\\p{L}\\p{N}_])' + escapedName + '\\s*\\(', 'giu'), out = '', from = 0, m;
+        while ((m = re.exec(text))) {
+            var start = re.lastIndex, end = start, depth = 1;
+            for (; end < text.length && depth > 0; end++) { if (text[end] === '(') depth++; else if (text[end] === ')') depth--; }
+            if (depth > 0) break; // niedomknięty nawias: jeszcze się pisze
+            var arg = text.slice(start, end - 1);
+            if (!arg.trim() || (/^\s*[a-z]\s*$/i.test(arg) && /^\s*=/.test(text.slice(end)))) continue;
+            out += text.slice(from, m.index) + m[1] + '(' + window.MATM0_FNS.swapVar(window.MATM0_NUMERIC.explicitArgs(body, ['x']), 'x', '((' + arg + '))') + ')';
+            from = re.lastIndex = end;
+        }
+        return out + text.slice(from);
+    }
+
     // Stała może też trzymać WYRYWEK KOMENDY (np. belka = „x=120/4 ,, @edges"). W komendach
     // podstawiamy DOSŁOWNIE (bez owijania w nawias — inaczej składnia komendy by się rozsypała),
     // z tymi samymi granicami słowa odpornymi na polskie znaki. Iteracja: stała w stałej.
@@ -1541,6 +1557,7 @@
                 var wrap = !/,,|;;|@|\|=|\s/.test(val) && /[+\-*/]/.test(val) && !/^\(.*\)$/.test(val) && !looksLikeCommand(val);
                 var sub = wrap ? '(' + val + ')' : val;
                 var escaped = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                if (window.MATM0_PARSER.isFuncConst(c)) { result = expandFunctionCalls(result, escaped, val); return; }
                 var re = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?![\\p{L}\\p{N}_])', 'giu');
                 result = result.replace(re, function(_m, pre) { return pre + sub; });
             });
@@ -1563,6 +1580,8 @@
         var series = splitCommandSeries(raw);
         return [].concat.apply([], series.map(function(part) {
             var item = naturalGeometry(part.replace(CMD_LEAD_RE, ''));
+            var def = window.MATM0_HINT && window.MATM0_HINT.functionDef(item); // „h(t) = sin(t)”: wykres zna tylko x; samo „x(t) = …” to połowa krzywej
+            if (def && def.v !== 'x' && !/^[xy]$/i.test(def.name)) item = 'f(x)=' + def.bodyX;
             var one = parseCommandItem(item);
             return one.type === 'unknown' ? explainUnknown(item, one) : [one];
         }));

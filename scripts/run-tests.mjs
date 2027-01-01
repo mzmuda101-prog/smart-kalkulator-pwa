@@ -57,6 +57,7 @@ const SUITES = [
     'test/math-calculus.js',
     'test/derivatives-cw6.js',
     'test/math-fns.js',
+    'test/function-actions.js', // [EN] f(x) = …, h(t) = …: polecenia pod polem liczą, zapisana funkcja nie psuje jednostek
     'test/graph-eval.js',
     'test/graph-engine.js',
     'test/math-limits.js',

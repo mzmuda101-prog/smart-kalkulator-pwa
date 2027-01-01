@@ -193,7 +193,7 @@
                     { prose: '<strong>Własna jednostka:</strong> dodaj samą <code>j.m.</code> bez wartości (np. <code>os.</code>) — potem jedzie z liczbą i sumuje się z samą sobą: <code>3 os. + 2 os.</code> = 5 os.' },
                     { prose: '<strong>Bezwymiarowa vs wymiarowa</strong> (checkbox przy dodawaniu): bezwymiarowa nie kłóci się z walutą — wygrywa „realna" jednostka: <code>3 os. × 180 zł</code> = 540 zł. Wymiarowa blokuje mieszanie (jak <code>kg</code> + <code>zł</code>).' },
                     { prose: '<strong>Operacja</strong> — wartość zaczyna się od operatora (<code>× ÷ * / + ^</code>): <code>marża</code> = <code>×5+2</code> → <code>100 marża</code> = 502.' },
-                    { prose: '<strong>Funkcja</strong> — gdy wartość stałej zawiera <code>x</code>, stała staje się wzorem. <code>stała(k)</code> w nawiasach (najpewniejsze); <code>stała k</code> lub <code>k stała</code> krótko. Operand z obu stron (<code>5 stała 3</code>) celowo nie liczy — użyj nawiasów.' },
+                    { prose: '<strong>Funkcja</strong> — gdy wartość stałej zawiera <code>x</code>, stała staje się wzorem. Najszybciej: wpisz w kalkulatorze <code>f(x)=x^2+1</code>, stuknij „Zapisz f(x)”, potem <code>f(2)</code> = 5. <code>stała(k)</code> w nawiasach (najpewniejsze); <code>stała k</code> lub <code>k stała</code> krótko. Operand z obu stron (<code>5 stała 3</code>) celowo nie liczy — użyj nawiasów.' },
                 ],
             },
             {
