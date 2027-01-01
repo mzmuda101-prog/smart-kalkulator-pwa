@@ -181,10 +181,104 @@
         return out;
     }
 
+    /** Dzieli LaTeX na znaczniku poza klamrami i zagnieżdżonymi środowiskami; null = nawiasy nie do pary.
+     * @param {string} s @param {RegExp} sep jaki token dzieli @returns {string[]|null} */
+    function splitOuter(s, sep) {
+        const out = [];
+        let d = 0, last = 0;
+        for (const m of s.matchAll(/\\[a-zA-Z]+|\\[\s\S]|[{}&]/g)) {
+            if (d === 0 && sep.test(m[0])) { out.push(s.slice(last, m.index)); last = m.index + m[0].length; }
+            else if (m[0] === '{' || m[0] === '\\begin') d++;
+            else if ((m[0] === '}' || m[0] === '\\end') && --d < 0) return null;
+        }
+        out.push(s.slice(last));
+        return d ? null : out;
+    }
+
+    /** Zdejmuje klamry grupy { … } wokół całości. @param {string} s */
+    function ungroup(s) {
+        for (let g; (g = _readBraced(s, 0)) && !s.slice(g.end).trim();) s = g.inner;
+        return s.trim();
+    }
+
+    /** Wiersz układu bez znaczników kolumn. null = między kolumnami nie ma znaku: „x² & x<1” (wzór i warunek funkcji przedziałami),
+     * „3x & 2y=12” (zgubiony znak), „x+y=5 & (1)”. @param {string} row */
+    function joinColumns(row) {
+        const cells = (splitOuter(ungroup(row), /^(?:&|\\q?quad)$/) || []).filter((c) => bare(c));
+        let out = cells[0] || '';
+        for (const c of cells.slice(1)) {
+            const l = bare(out), r = bare(c);
+            // znak między kolumnami; w nierówności minus po kolumnie mógł zacząć warunek („x & −x > 0”)
+            if (!(new RegExp(BIN_OP + '$').test(l) || new RegExp('^' + BIN_OP).test(r)) || (/^-.*(?:[<>]|\\[lg])/.test(r) && !RE_ROW_REL.test(l))) return null;
+            out += ' ' + c;
+        }
+        return out;
+    }
+    const RE_ROW_REL = /[=<>]|\\(?:leq?|geq?|leqslant|geqslant|lt|gt)(?![a-zA-Z])/;
+
+    /**
+     * Układ równań w klamrze (\\left\\{ \\begin{array} … \\right., \\begin{cases}; zdjęcie 2027-01-01) → „3x-2y=12; x+4y=-10”, jak w polu.
+     * Każdy wiersz czyta ten sam tłumacz; wiersz bez relacji, bez niewiadomej albo z błędem odrzuca całość. Bez klamry mogą to być
+     * dwa zadania pod sobą albo przekształcenia, więc wtedy tylko przy kilku niewiadomych i zawsze „sprawdź”.
+     * @param {string} latex @returns {Read|null} null = to nie układ, czyta zwykły tłumacz
+     */
+    function readSystem(latex) {
+        let s = latex, brace = false, cut = false, doubt = 0, rows = null;
+        while (!rows) {
+            s = ungroup(s);
+            const body = stripLabelPrefix(s).trim();
+            doubt = Math.max(doubt, labelDoubt(s.slice(0, s.length - stripLabelPrefix(s).length), body));
+            const open = !brace && /^(\\left\s*)?\\(?:\{|lbrace(?![a-zA-Z]))([\s\S]*?)(\\right\s*\.?)?[\s.,;]*$/.exec(body);
+            if (open) { brace = true; cut = !!open[1] && !/\.$/.test(open[3] || ''); s = open[2]; continue; }
+            // \\begin{array}{l l}: opis kolumn tylko z liter l, c, r
+            const env = /^\\begin\s*\{\s*(?:(d?cases)|array\s*\}\s*\{[lcr|\s]*|(matrix)|aligned|align\s*\*?|gathered|split)\s*\}([\s\S]*)\\end\s*\{[a-z\s*]+\}[\s.,;]*$/.exec(body);
+            const parts = env || brace ? splitOuter(env ? env[3] : body, /^\\\\$/) : null;
+            if (!parts || (!env && parts.length < 2)) return null;
+            if (env && env[1]) brace = true;
+            if (env && env[2] && !brace) return null; // macierz
+            if (parts.length > 1 && !parts[parts.length - 1].trim()) parts.pop(); // „\\\\” po ostatnim wierszu
+            if (parts.length === 1) s = parts[0]; // tablica z jednym wierszem wokół klamry (tak pisze Texo)
+            else rows = parts;
+        }
+        // klamra wczytana do pierwszego wiersza: „{ \\{ 3x-2y=12 } \\\\ { x+4y=-10 }”, także \\left\\{ … \\right. i \\left. … \\right. w każdym wierszu osobno
+        const inRow = !brace && /^(?:\\left\s*)?\\(?:\{|lbrace(?![a-zA-Z]))(?![\s\S]*\\(?:\}|rbrace(?![a-zA-Z])))/.exec(ungroup(rows[0]));
+        if (inRow) {
+            brace = true;
+            rows = rows.map((row, k) => ungroup(row).slice(k ? 0 : inRow[0].length).replace(/^\\left\s*\./, '').replace(/\\right\s*\.\s*$/, ''));
+        }
+        const wrong = (/** @type {string} */ why) => (brace ? { error: 'układ: ' + why } : null);
+        if (rows.length > 6) return wrong('za dużo wierszy'); // tyle przyjmuje kalkulator
+        /** @type {Read[]} */ const reads = [], vars = new Set();
+        for (const row of rows) {
+            const joined = /\\begin(?![a-zA-Z])/.test(row) ? null : joinColumns(row);
+            const r = joined === null ? { error: 'kolumny bez znaku między nimi' } : latexToExpr(joined);
+            if (r.error || !r.expr) return wrong(r.error || 'pusty wiersz');
+            const rels = splitRelations(r.expr).rels, names = r.expr.replace(FUNC_STRIP, ' ').match(/[a-zA-Z](?:_\w+)?/g);
+            if (rels.length !== 1 || rels[0] === '≈' || !names) return wrong('wiersz nie jest równaniem');
+            // „x², x<1”, „x² x<1”: wzór z warunkiem, czyli funkcja przedziałami
+            if (/(^|[^0-9]),|,(?![0-9])/.test(r.expr) || (rels[0] !== '=' && r.uncertain)) return wrong('wiersz z warunkiem');
+            names.forEach((n) => vars.add(n));
+            reads.push(r);
+        }
+        if (!brace && vars.size < 2) return null;
+        const expr = reads.map((r) => r.expr).join('; '), first = reads.find((r) => r.uncertain);
+        if ((expr.match(/\?/g) || []).length > 2) return wrong('za dużo niepewnych miejsc');
+        cut = cut || reads.some((r) => r.cut);
+        const colon = reads.some((r) => r.colon) ? { colon: true } : {};
+        // askSecond: w niepewnym układzie worker pyta drugi model (zgubiona klamra bywa razem ze zgubioną cyfrą: „{3x” → „x”)
+        if (first || cut) return { expr, uncertain: true, askSecond: true, ...colon, ...(cut ? { cut: true } : {}), ...(first && first.check ? { check: first.check } : {}) };
+        // więcej liter niż równań: zwykle jedna litera czytana na dwa sposoby (y i g)
+        return !brace || doubt === 2 || vars.size > rows.length ? { expr, uncertain: true, askSecond: true, check: 'suspect' } : { expr };
+    }
+
+    /** @typedef {{ expr?: string, full?: string, error?: string, uncertain?: boolean, cut?: boolean, colon?: boolean, askSecond?: boolean, check?: string }} Read */
     /** @param {string} latex @param {'none' | 'marked'} [mode] tylko dla wklejania: 'none' = 3½ zostaje iloczynem 3*1/2 (zapis sprzed
-     *  v1.09.82), 'marked' = liczba mieszana tylko tam, gdzie markMixed zostawił znacznik */
+     *  v1.09.82), 'marked' = liczba mieszana tylko tam, gdzie markMixed zostawił znacznik
+     *  @returns {Read} */
     function latexToExpr(latex, mode) {
         const noMixed = mode === 'none';
+        const system = mode ? null : readSystem(latex);
+        if (system) return system;
         const raw = latex;
         if (!mode) latex = oneGap(latex); // wklejanie nie pokaże „?” ani „sprawdź”, więc tam przerwy nic nie znaczą
         // znane potknięcia modelu: \\left, \\(, „sqrt” bez ukośnika; głowa granicy ze zdjęcia pod kątem
@@ -236,7 +330,7 @@
             if (inner.error) return inner;
             const ord2 = !!derHead[1], dv = derHead[2].toLowerCase();
             const expr = ord2 ? 'pochodna druga ' + inner.expr : (dv === 'x' ? 'pochodna ' + inner.expr : 'pochodna ' + inner.expr + ' po ' + dv);
-            return Object.assign({}, inner, { expr }, !mode && (doubt || gapped) && !inner.uncertain ? { uncertain: true, check: 'suspect' } : {});
+            return Object.assign({}, inner, { expr }, !mode && (doubt || gapped) && !inner.uncertain ? { uncertain: true, check: 'suspect' } : {}, cut ? { uncertain: true, cut: true } : {});
         }
         // cały wzór w „\\left[ … \\right]” (granice 6c, 6d przy ponownym odczycie) — nawias wokół granicy znika
         head = head.replace(/^\s*\\left\s*\[\s*(?=\\(?:operatorname|lim|mathop))([\s\S]*?)\\right\s*\]\s*[.,]?\s*$/, '$1');
@@ -658,12 +752,13 @@
                 || /[a-zA-Z)]\d/.test(noFn)
                 || (!mode && /(^|[^\d.,])0\d/.test(s)); // „022”: zgubiony przecinek
             // dwukropek jest zawsze „sprawdź”, więc powtórny odczyt, który go znów zobaczy, niczego nie zmieni (worker go wtedy nie robi)
-            const colon = colonDiv ? { colon: true } : {};
+            // urwane \\right zostaje „ucięte” przy każdym powodzie niepewności: bez tego zapis szedł do pola bez zgody
+            const marks = { ...(colonDiv ? { colon: true } : {}), ...(cut ? { cut: true } : {}) };
             // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
             // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
-            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, ...colon, check: 'suspect' };
-            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, ...colon, check: 'suspect' };
-            if (chainLim || paramLim || colonDiv || fracPost || fnArg || gapped || twoRels || notMath || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, ...colon, check: 'suspect' };
+            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, ...marks, check: 'suspect' };
+            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, ...marks, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv || fracPost || fnArg || gapped || twoRels || notMath || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, ...marks, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }

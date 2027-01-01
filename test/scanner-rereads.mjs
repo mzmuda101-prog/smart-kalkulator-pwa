@@ -8,7 +8,7 @@ const ok = (/** @type {string} */ n, /** @type {boolean} */ c, /** @type {unknow
 /** @typedef {{ expr?: string, error?: string, uncertain?: boolean }} Read */
 /** @typedef {{ type?: string, id?: number, error?: string, result?: Read }} Reply odpowiedź workera */
 /** @typedef {{ data: Uint8ClampedArray, width: number, height: number }} Img */
-/** @typedef {{ type: 'init', parts: ArrayBuffer[], singleThread: boolean } | { type: 'read', id: number, img: Img }} Request */
+/** @typedef {{ type: 'init', parts: ArrayBuffer[], singleThread: boolean } | { type: 'init-second', id: number, parts: ArrayBuffer[] } | { type: 'read', id: number, img: Img, second?: boolean }} Request */
 /** @typedef {{ self: WorkerScope, onmessage: (e: { data: Request }) => void, postMessage: (m: Reply) => void, fetch: (u: string | URL) => Promise<Response> }} WorkerScope */
 const g = /** @type {WorkerScope} */ (/** @type {unknown} */ (globalThis));
 g.self = g;
@@ -52,6 +52,38 @@ for (const [name, list, times, expr, label] of /** @type {[string, string[], num
 ])) {
     const r = await read(list, label);
     ok(name, r.asked === times && r.expr === expr && !!r.uncertain === (name !== 'pewny odczyt'), r);
+}
+
+// Głosowanie dwóch modeli na układzie równań (zdjęcie 2027-01-01). Texo podstawione tak samo: koder nic nie liczy, dekoder oddaje gotowe znaki.
+const texo = JSON.parse(fs.readFileSync(new URL('../models/texo-int8/vocab.json', import.meta.url), 'utf8'));
+const texoIds = (/** @type {string} */ latex) => latex.split(' ').map((w) => { const k = texo.indexOf(w); if (k < 0) throw new Error('Texo nie zna znaku ' + w); return k; });
+/** @type {number[]} */ let texoRead = [];
+let step = 0, texoAsked = 0;
+/** @type {{ create: unknown }} */ (/** @type {unknown} */ (ort.InferenceSession)).create = async () => ({
+    inputNames: [], outputNames: ['h'],
+    run: async (/** @type {Record<string, unknown>} */ input) => {
+        if (!('input_ids' in input)) { step = 0; texoAsked++; return { h: null }; }
+        const data = new Float32Array(texo.length);
+        data[step < texoRead.length ? texoRead[step++] : 2] = 1; // 2 = koniec (manifest.eosId)
+        return { logits: { data, dims: [1, 1, texo.length] } };
+    },
+});
+ok('start drugiego modelu', !(await call({ type: 'init-second', id: 2, parts: [] })).error);
+const ONE = '\\left\\{ \\begin{array} { l l } { 3 x - 2 y = 1 2 } \\\\ { x + 4 y = - 1 0 } \\end{array} \\right.', BAD = ONE.replace('{ x', '{ ( x');
+const TWO = '\\begin{array} { l } { \\left \\{ \\begin{array} { l } { 3 x - 2 y = 1 2 } \\\\ { x + 4 y = - 1 0 } \\end{array} \\right . } \\end{array}', WANT = '3x-2y=12; x+4y=-10';
+for (const [name, first, other, expr, unsure, votes] of /** @type {[string, string, string, string|undefined, boolean, number][]} */ ([
+    ['oba modele tak samo', ONE, TWO, WANT, false, 1],
+    ['pierwszy z błędem składni', BAD, TWO, WANT, true, 1],
+    ['drugi widzi inną liczbę', ONE, TWO.replace('1 2', '1 3'), WANT, true, 1],
+    ['drugi gubi klamrę i wiersz', ONE, '3 x - 2 y = 1 2', WANT, true, 1],
+    ['pierwszy gubi klamrę i cyfrę', '\\begin{array} { r } { \\ x - 2 y = 1 2 } \\\\ { \\ x + 4 y = - 1 0 } \\end{array}', TWO, WANT, true, 1],
+    ['oba bez klamry zostają przy pierwszym', '\\begin{array} { l } { x - 2 y = 1 2 } \\\\ { x + 4 y = - 1 0 } \\end{array}', '\\begin{array} { l } { 3 x - 2 y = 1 2 } \\\\ { x + 4 y = - 1 0 } \\end{array}', 'x-2y=12; x+4y=-10', true, 1],
+    ['zwykły niepewny wzór nie pyta Texo', '7 \\ 2', '7 + 2', '7?2', true, 0],
+    ['oba z błędem składni', BAD, TWO.replace('{ x', '{ ( x'), undefined, false, 1],
+])) {
+    reads = [first]; asked = texoAsked = 0; texoRead = texoIds(other);
+    const { result: r } = await call({ type: 'read', id: 3, img: crop(), second: true });
+    ok('głosowanie: ' + name, !!r && r.expr === expr && !!r.uncertain === unsure && texoAsked === votes && !!r.error === !expr, r);
 }
 
 if (fail) { console.log('❌ scanner-rereads:', fail, 'błędów'); process.exit(1); }

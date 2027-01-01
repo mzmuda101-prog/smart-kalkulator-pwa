@@ -257,13 +257,15 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // drugi model (Texo) na tym samym końcowym wycinku — głosowanie, wariant B (decyzja Mateusza 2026-12-12, pomiar B0/B1):
             // zgoda zostawia nasz odczyt, jaki był (nie podnosi „sprawdź” do pewnego); różne zapisy = nasz + „sprawdź”;
             // nasz bez wyniku, Texo z wynikiem = Texo + „sprawdź”; Texo nie zadziałał (np. brak pamięci) = nasz + „sprawdź”.
-            // niepewny nasz zostaje „sprawdź” bez względu na Texo — wtedy go nie pytamy (krócej na telefonie)
-            if (m.second && (result.error || !result.uncertain)) {
+            // niepewny nasz zostaje „sprawdź” bez względu na Texo — wtedy go nie pytamy (krócej na telefonie);
+            // wyjątek: układ równań niepewny już w tłumaczu (askSecond) ustępuje pewnemu układowi z Texo, też jako „sprawdź”
+            const shaky = !result.error && result.askSecond && !result.otherLine;
+            if (m.second && (result.error || !result.uncertain || shaky)) {
                 /** @type {any} */ let s2;
                 try { s2 = second ? await readSecond(img) : { error: 'brak drugiego modelu' }; }
                 catch (err) { s2 = { error: String(err && /** @type {Error} */ (err).message || err) }; }
                 const ok2 = !s2.error && !!s2.expr;
-                if (!result.error) {
+                if (!result.error && !(shaky && ok2 && !s2.uncertain)) {
                     if (!result.uncertain && !(ok2 && g.MATM0_LATEX.sameRead(result.expr, s2.expr))) result = { ...result, uncertain: true, check: 'second' };
                 } else if (ok2) result = { latex: s2.latex, expr: s2.expr, uncertain: true, check: 'second', fromSecond: true, ms: result.ms };
                 result.second = s2;
