@@ -665,7 +665,8 @@
             var cd = CAT_DIM[cat];
             var baseValue = res.n / cd.cf;                 // w jednostce bazowej kategorii
             var pick = defaultUnits[cat];
-            pick = ((typeof window !== 'undefined' && window.MATM0_DATA && window.MATM0_DATA.SI_CASE) || {})[pick] || pick; // mW ≠ MW
+            var DATA = (typeof window !== 'undefined' && window.MATM0_DATA) || (typeof self !== 'undefined' && self.MATM0_DATA) || {};
+            pick = (DATA.SI_CASE || {})[pick] || pick; // mW ≠ MW
             var factor = null, unitKey = null;
             if (pick && pick !== '__auto__' && QTY && QTY.unitInfo) {
                 var pi = QTY.unitInfo(String(pick)) || QTY.unitInfo(String(pick).toLowerCase());

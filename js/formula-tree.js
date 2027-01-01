@@ -1187,13 +1187,13 @@
     /** „max(1, 2)” w komórce macierzy → „max(1; 2)”: drzewo nie pamięta spacji, a „1,2” w komórce to liczba 1,2. Długość bez zmian.
      * @param {string} s @returns {string} */
     function argSemis(s) {
-        if (!/\[.*\b(?:max|min)\(/i.test(s)) return s;
+        if (!/\[[\s\S]*(?:max|min)\(/i.test(s)) return s;
         /** @type {boolean[]} */ const fn = [];
         let out = '', cell = 0;
         for (let i = 0; i < s.length; i++) {
             const c = s[i];
             if (c === '[') cell++; else if (c === ']') cell--;
-            else if (c === '(') fn.push(/\b(?:max|min)$/i.test(s.slice(0, i)));
+            else if (c === '(') fn.push(/(?:^|[^a-zA-ZÀ-ſ_])(?:max|min)$/i.test(s.slice(0, i)));
             else if (c === ')') fn.pop();
             out += c === ',' && cell > 0 && fn[fn.length - 1] && /\s/.test(s.charAt(i + 1)) ? ';' : c;
         }

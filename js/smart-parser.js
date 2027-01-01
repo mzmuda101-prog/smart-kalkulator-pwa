@@ -51,7 +51,7 @@
     function _siAlt(ok) { return Object.keys(SI_CASE).filter(ok).sort(function (a, b) { return b.length - a.length; }).join('|') || '(?!)'; }
     // Po samej spacji („pi mW”) tylko symbole z małą literą na początku: „MA”, „MN”, „Mg” w zdaniu bywa słowem albo pierwiastkiem.
     var ANS_WORDS = 'ans|wynik|poprzedni|ostatni|last|previous';
-    var _SI_CASE_RE = new RegExp('([\\d.()/*·×÷%]\\s*|\\b(?:' + ANS_WORDS + ')\\s+|\\s(?:[nN][aA]|[dD][oO]|[iI][nN]|[tT][oO]|[wW])\\s+)(' + _siAlt(function () { return true; }) + ')(?![A-Za-zÀ-ſ0-9])' +
+    var _SI_CASE_RE = new RegExp('([\\d.()/*·×÷%]\\s*|\\b(?:' + ANS_WORDS.replace(/[a-z]/g, function (c) { return '[' + c + c.toUpperCase() + ']'; }) + ')\\s+|\\s(?:[nN][aA]|[dD][oO]|[iI][nN]|[tT][oO]|[wW])\\s+)(' + _siAlt(function () { return true; }) + ')(?![A-Za-zÀ-ſ0-9])' +
         '|(^|\\s)(' + _siAlt(function (k) { return /^[a-z]/.test(k); }) + ')(?![A-Za-zÀ-ſ0-9])', 'g');
     /* „5 mW” → „5 miliwat”, zanim tekst straci wielkość liter; „m^(2)” z klawiatury → „m^2”, bo inaczej 5 m^(2) = (5 m)². */
     function _normalizeUnits(raw) {
@@ -3018,18 +3018,24 @@
         var div = opts.notepad ? null : _colonAsDivision(String(raw || '')); // w Notatniku „16:9” zostaje tekstem i nie wchodzi do sumy
         return div ? _evaluateCore(div, opts) : core;
     }
-    /* Koniec jednego czynnika od miejsca i: liczba, nawias albo funkcja, także sklejone („2π”, „2(1+2)”), z potęgą, silnią i %. -1 = brak. */
+    /* Koniec jednego czynnika od miejsca i: liczba, stała, nawias, |…|, pierwiastek albo funkcja, także mnożone bez znaku
+       („2π”, „2 π”, „2(1+2)”), z potęgą, silnią i %. Liczba po spacji to już nie ten czynnik. -1 = brak. */
     function _factorEnd(s, i) {
         i += (/^\s*/.exec(s.slice(i)) || [''])[0].length;
         var from = i, m, k, d;
         for (;;) {
-            m = /^(?:\d[\d.,]*(?:e[+\-−]?\d+)?|[.,]\d+|π|pi(?![a-z]))/i.exec(s.slice(i));
+            if ((m = /^\s+(?=[^\s\d.,])/.exec(s.slice(i)))) { k = i; i += m[0].length; } else k = -1;
+            if ((m = /^[⁰¹²³⁴⁵⁶⁷⁸⁹]*[√∛∜]\s*/.exec(s.slice(i)))) i += m[0].length; // „√4”: pierwiastek bierze następny czynnik
+            m = /^(?:\d[\d.,]*(?:e[+\-−]?\d+)?|[.,]\d+|π|(?:pi|e)(?![a-z(])|\|[^|]+\|)/i.exec(s.slice(i));
             if (m) i += m[0].length;
             else if ((m = /^(?:[a-zA-Z√∛∜]+\d*(?:_\d+)?(?:\^\(?\d+\)?)?)?\(/.exec(s.slice(i)))) {
                 for (k = i + m[0].length, d = 1; k < s.length && d; k++) d += s[k] === '(' ? 1 : s[k] === ')' ? -1 : 0;
                 if (d) return -1;
                 i = k;
-            } else break;
+            } else {
+                if (k >= 0) i = k; // spacja przed działaniem albo słowem zostaje poza czynnikiem
+                break;
+            }
             i += (/^[!²³%°]*/.exec(s.slice(i)) || [''])[0].length;
             if ((m = /^\s*\^\s*[+\-−]?/.exec(s.slice(i)))) {
                 i = _factorEnd(s, i + m[0].length);
@@ -3042,12 +3048,15 @@
        proporcji (3:4=x:8) ani kilku „:” obok siebie (1:2:3, 10:2,5:2). Ułamek za „:” dzieli w całości, tak jak jest narysowany:
        1/2:1/4 = 2, także (1)/(4), −1/4, 1,5/3 i 2/3^2. */
     function _colonAsDivision(s) {
-        if (!/[\dπ)a-zÀ-ſ²³!%€$£]\s*:\s*[\d(π√a-z.,+\-−]/i.test(s) || /=/.test(s) || /(?:^|[^\d.,\/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d(?!\d)/.test(s)) return null;
-        var seen = [0], i;
+        if (!/[\dπ)|a-zÀ-ſ²³!%€$£]\s*:\s*[\d(π√∛∜|a-z.,+\-−]/i.test(s) || /=/.test(s) || /(?:^|[^\d.,\/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d(?!\d)/.test(s)) return null;
+        // licznik „:” osobno dla każdego nawiasu i |…|; dwuargumentowe + − zaczyna nowy składnik (6:2 + 8:4), znak liczby (10:−2:5, 2e-3) nie
+        var seen = [0], open = [''], i, top;
         for (i = 0; i < s.length; i++) {
-            if (s[i] === '(') seen.push(0);
-            else if (s[i] === ')' && seen.length > 1) seen.pop();
-            else if (s[i] === ':' && ++seen[seen.length - 1] > 1) return null;
+            top = seen.length - 1;
+            if (s[i] === '(' || (s[i] === '|' && open[top] !== '|')) { seen.push(0); open.push(s[i]); }
+            else if (top && (s[i] === ')' || s[i] === '|')) { seen.pop(); open.pop(); }
+            else if (/[+\-−]/.test(s[i])) { if (!/(?:^|[+\-−*×·÷/:^(|]|\d[eE])$/.test(s.slice(0, i).replace(/\s+$/, ''))) seen[top] = 0; }
+            else if (s[i] === ':' && ++seen[top] > 1) return null;
         }
         for (i = s.length - 1; i > 0; i--) {
             if (s[i] !== ':') continue;

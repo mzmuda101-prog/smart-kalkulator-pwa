@@ -295,7 +295,7 @@ for (const [sym, base] of [['mW', 'W'], ['MW', 'W'], ['mJ', 'J'], ['MJ', 'J'], [
     for (const na of ['NA', 'Na', 'W', 'DO']) expect('3 ' + base + ' ' + na + ' ' + sym, math.evaluate('number(3 ' + base + ', ' + sym + ')'));
     for (const [tpl, n] of [['5 tys. @', 5000], ['2 mln. @', 2e6], ['5% @', 0.05], ['10 @ + 5 tys. @', 5010], ['100 @ + 5% @', 100.05]]) expect(tpl.replace(/@/g, sym) + ' na ' + base, math.evaluate('number(' + n + ' ' + sym + ', ' + base + ')'));
     api.state.calc.ans = 5;
-    for (const tpl of ['ans @', 'wynik @', '(ans) @']) expect(tpl.replace('@', sym) + ' na ' + base, math.evaluate('number(5 ' + sym + ', ' + base + ')'));
+    for (const tpl of ['ans @', 'wynik @', '(ans) @', 'ANS @', 'WYNIK @', 'Ans @']) expect(tpl.replace('@', sym) + ' na ' + base, math.evaluate('number(5 ' + sym + ', ' + base + ')'));
     api.state.calc.ans = null;
 }
 expectText('masa molowa Mg', '24,305 g/mol'); expect('5 tys. kN', 5000, 'kN'); expect('5 kn', 9.26, 'km/h');

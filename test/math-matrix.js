@@ -270,7 +270,7 @@ for (const [q, want, numVal] of RANKS) {
     for (const [q, want] of same) ok('przecinek: ' + q, text(q) === want, text(q));
     for (const q of ['[[1,5; 2], [3; 4]] * [[2,5], [1,5]]', 'gauss [[1,5; 2], [3; 4]] = [2,5]']) ok('średniki w jednej, przecinki w drugiej: ' + q, /kropki/.test(text(q) || ''), text(q));
     for (const q of ['[[max(1;2), 2], [3, 4]] + [[1,2],[3,4]]', '[[1,2],[3,4]] + [[max(1;(2)), 2], [3, 4]]']) ok('średnik w funkcji to nie średnik macierzy: ' + q, text(q) === '[[3, 4], [6, 8]]', text(q));
-    for (const [q, want] of [['det([[max(1,5; 1/2; 1), 2], [min(3; -4), 4]])', '14'], ['[[max(1, 2), min(max(1;3); 5)]] * 2', '[[4, 6]]']]) ok('min/max w komórce: ' + q, text(q) === want, text(q));
+    for (const [q, want] of [['det([[max(1,5; 1/2; 1), 2], [min(3; -4), 4]])', '14'], ['[[max(1, 2), min(max(1;3); 5)]] * 2', '[[4, 6]]'], ['[[2max(1;2)]]*2', '[[8]]'], ['[[1+3min(4;2), 1]]*2', '[[14, 2]]']]) ok('min/max w komórce: ' + q, text(q) === want, text(q));
     for (const [q, name] of [['[[max(1), 2], [3, 4]] * 2', 'NotSupported'], ['[[max(1; 2, 2], [3, 4]] * 2', 'SyntaxError']]) { // pierwsze daje komunikat „Jeszcze tego nie rozwiążę”, drugie to zapis w trakcie pisania
         let got = ''; try { got = String(text(q)); } catch (e) { got = e.constructor.name; }
         ok('max( bez dwóch liczb albo niedomknięte: ' + q, got === name, got);
