@@ -4271,7 +4271,7 @@
             var text = !drawn && tb.lines === 1 && tb.tw + tb.padX <= w.width ? w.top + tb.padT + tb.lh : tb.bottom; // [EN] pole bywa wyższe niż jedna linia tekstu
             var caret = drawn ? calcFormula.querySelector('.calc-caret:not([hidden])') : null;
             if (caret) text = Math.max(text, caret.getBoundingClientRect().bottom);
-            var words = _calcPrev.expr.replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
+            var words = _prettyExpr(_calcPrev.expr).replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
             // [EN] klawisz „,” wpisuje kropkę, a wynik ma przecinek; bez zmian: daty 25.12.2026 i lista po przecinku, np. log(2.5, 8)
             if (!named && !/(?:^|[^a-z])(?!(?:sqrt|sin|cos|tan|ctg|tg|ln)\()[a-z]+\([^()]*,|\[/i.test(words)) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3');
             calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
@@ -7876,6 +7876,7 @@
            „30.1 = 30.1.2026 (piątek)" → klik wstawiał „30.1.2026(piątek)" i wynik „—",
            bo opisowy nawias z nazwą dnia nie jest częścią wyrażenia.
            Kolejność prób: wynik → wynik bez opisu w nawiasie → samo działanie. */
+        function _prettyExpr(s) { var FT = window.MATM0_FTREE; return FT ? FT.prettyExpr(s) : s; } // [EN] tylko do pokazania i kopiowania; w polu i we wpisie zostaje pełny zapis
         function _ansOf(res) { return res.big ? res.bigStr : res.value; }
         function _historyReusableText(resultPart, exprPart, item) {
             var cands = [], exprCarry = item.carry || null;
@@ -7907,7 +7908,7 @@
             return exprPart ? { text: exprPart, isResult: false } : null;
         }
         // [EN] do notatki idzie pełna liczba — tam nie ma „wartości pod spodem”, a wynik ma wyjść ten sam co w historii
-        function _histFullExpr(item) { return _CARRY.apply(item.carry || null, _splitHistEntry(item.text).expr); }
+        function _histFullExpr(item) { return _prettyExpr(_CARRY.apply(item.carry || null, _splitHistEntry(item.text).expr)); }
         // Powtórka tego samego działania nie dubluje wpisu: nieprzypięty wraca na górę,
         // przypięty zostaje na swoim miejscu (tylko odświeża czas).
         function addHistory(entry, carry, res) { // [EN] carry — pełna wartość liczby z działania, które zaczęło się od wyniku; res — policzony wynik
@@ -8004,7 +8005,7 @@
             var ordered = pinned.concat(rest);
             // „zlot” znajduje „złoty” — porównanie bez polskich znaków (K20).
             var q = _plFold(_historyQuery || '');
-            if (q) ordered = ordered.filter(function(it) { return _plFold(it.text).indexOf(q) !== -1; });
+            if (q) ordered = ordered.filter(function(it) { return _plFold(it.text).indexOf(q) !== -1 || _plFold(_prettyExpr(it.text)).indexOf(q) !== -1; });
             if (ordered.length === 0) {
                 historyList.appendChild(_histEmptyState('i-search', 'Brak wyników dla „' + _historyQuery + '”'));
                 return;
@@ -8030,7 +8031,7 @@
                 // [EN] Safe DOM creation — no innerHTML, no XSS
                 var spanExpr = document.createElement('span');
                 spanExpr.className = 'expr';
-                spanExpr.textContent = exprPart;
+                spanExpr.textContent = _prettyExpr(exprPart);
                 var spanResult = document.createElement('span');
                 spanResult.className = 'result';
                 _fillHistResult(spanResult, resultPart, true);
@@ -8042,7 +8043,7 @@
                     spanExpr.setAttribute('data-hint', 'Wróć do tego działania');
                     spanExpr.setAttribute('role', 'button');
                     spanExpr.setAttribute('tabindex', '0');
-                    spanExpr.setAttribute('aria-label', 'Przywróć działanie: ' + exprPart);
+                    spanExpr.setAttribute('aria-label', 'Przywróć działanie: ' + spanExpr.textContent);
                 }
                 if (resultPart) {
                     spanResult.setAttribute('data-hint', 'Licz dalej na tym wyniku');
@@ -8076,7 +8077,7 @@
                 copyBtn.setAttribute('aria-label', 'Kopiuj pozycję');
                 copyBtn.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    copyText(item.text).then(function() { _toastCopied(item.text); })
+                    copyText(_prettyExpr(item.text)).then(function() { _toastCopied(_prettyExpr(item.text)); })
                         .catch(function() { showToast('Nie udało się skopiować', 'error'); });
                 });
                 var npBtn = document.createElement('button');
@@ -8130,7 +8131,7 @@
                 li.appendChild(content);
                 li.appendChild(confirm);
 
-                bindLongPressCopy(content, function() { return item.text; });
+                bindLongPressCopy(content, function() { return _prettyExpr(item.text); });
                 content.addEventListener('click', function(e) {
                     if (content.dataset.longPressed === 'true') {
                         delete content.dataset.longPressed;
@@ -9866,8 +9867,8 @@
                 var be = document.createElement('button');
                 be.type = 'button';
                 be.className = 'calc-tape-expr';
-                be.textContent = p.expr;
-                be.setAttribute('aria-label', 'Wróć do działania: ' + p.expr);
+                be.textContent = _prettyExpr(p.expr);
+                be.setAttribute('aria-label', 'Wróć do działania: ' + be.textContent);
                 be.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, true, item); });
                 var br = document.createElement('button');
                 br.type = 'button';
