@@ -160,6 +160,11 @@ for (const e of CORPUS.filter((x) => x.out)) {
         check(at.every(([a, b]) => 0 <= a && a < b && b <= x.length), '„' + x + '”: zakres poza wpisem');
     }
     check(drawn > 1100, 'rysunków w polu tylko ' + drawn);
+    // słowo polecenia z dwukropkiem: cały dwukropek w klocku, także bez spacji po nim
+    for (const word of ['uzgodnij:', 'uzgodnij', 'uzgodnij reakcję:']) for (const gap of word.endsWith(':') ? ['', ' '] : [' ']) {
+        const tex = String(C.drawLatex(word + gap + 'Fe + O2 => Fe2O3'));
+        check(tex.startsWith('\\htmlData{at=0-' + word.length + ',unit=1}{\\text{' + word + '}}'), '„' + word + gap + '”: słowo z dwukropkiem jednym klockiem: ' + tex.slice(0, 60));
+    }
     // ładunek to jeden kawałek u góry, nie cyfra w indeksie: Zn²⁺ (cyfra i znak razem), [Cu(NH₃)₄]²⁺
     check(/\^\{\\htmlData\{at=2-4\}\{2\{\+\}\}\}/.test(String(C.drawLatex('Zn2+ -> Zn'))), 'Zn2+: ładunek 2+ jednym kawałkiem: ' + C.drawLatex('Zn2+ -> Zn'));
 }

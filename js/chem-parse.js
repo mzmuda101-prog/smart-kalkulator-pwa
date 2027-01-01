@@ -203,7 +203,7 @@
             if (sIdx < to && nm.map[sIdx] && nm.map[to - 1]) mediumSpan = [nm.map[sIdx][0], nm.map[to - 1][1]];
             to = from + mm.index;
         }
-        return { s: nm.s.slice(from, Math.max(from, to)), map: nm.map.slice(from, Math.max(from, to)), word: p ? [nm.map[0][0], nm.map[p[0].length - 2][1]] : null, medium, mediumSpan };
+        return { s: nm.s.slice(from, Math.max(from, to)), map: nm.map.slice(from, Math.max(from, to)), word: p ? [nm.map[0][0], nm.map[p[0].trimEnd().length - 1][1]] : null, medium, mediumSpan };
     }
     /** @param {string} s @param {Tok[]|null} tk @param {Medium|null} [medium] @returns {Reaction|null} */
     function reactionIn(s, tk, medium = null) {

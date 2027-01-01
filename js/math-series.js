@@ -536,8 +536,8 @@
         var den = ast.k === 'div' ? ast.b : ast.k === 'pow' ? ast.a : null, f = den && hasV(den, v) ? ratFn(den, v) : null;
         if (f) {
             var far = rootBound(f.n);
-            if (far > MAX_SCAN) return ast.k === 'div' || negAt(far);
-            for (var n = n0; n <= far; n++) if (isZero(pAt(f.n, R(n))) && (ast.k === 'div' || negAt(n))) return true;
+            if (far > MAX_SCAN && (ast.k === 'div' || negAt(far))) return true;
+            for (var n = n0; n <= far && far <= MAX_SCAN; n++) if (isZero(pAt(f.n, R(n))) && (ast.k === 'div' || negAt(n))) return true;
         }
         return hasPole(ast.a, v, n0) || hasPole(ast.b, v, n0);
     }

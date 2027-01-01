@@ -235,6 +235,8 @@ for (const q of CONV.map((c) => c[0]).concat(SUMS.map((c) => c[0]), TAY.map((c) 
     TAYLOR.forEach(([q, want]) => { const t = run('szereg Taylora ' + q).text; ok('Taylor ' + q, t === want, t); });
     ok('Maclaurin sin(x) do rzędu 0: nie zmienia się po cichu w rząd 5', run('szereg Maclaurina sin(x) do rzędu 0').text === NOPE, run('szereg Maclaurina sin(x) do rzędu 0').text);
     { const t = run('szereg Taylora arctg(x^2)^3').text; ok('arctg(x^2)^3: x^6 albo odmowa, bez wyjątku', t === NOPE || /^x\^6/.test(t), t); }
+    { const t = run('zbieżność szeregu Σ(n=10..∞) ((n+10001)/(n-410))^2/n^2').text; ok('biegun w podstawie potęgi z dalekim pierwiastkiem licznika', t === NOPE, t); }
+    { const t = run('zbieżność szeregu Σ(n=411..∞) ((n+10001)/(n-410))^2/n^2').text; ok('ten sam szereg od n = 411 jest zbieżny', t === 'zbieżny', t); }
     { const t = run('zbieżność szeregu ((n-401)/(n-401.001))^(-n^2)').text; ok('biegun z ujemnego wykładnika n²', t === NOPE, t); }
     // u wpisane przez użytkownika to nie podstawienie: pochodne nazywają się f, nie g
     const lines = JSON.stringify(run('szereg Taylora sin(u)').explain);
