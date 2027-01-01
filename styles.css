@@ -1076,12 +1076,10 @@
                 overscroll-behavior-x: contain;
                 scrollbar-width: none;
                 -webkit-overflow-scrolling: touch;
-                -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
-                mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
-            }
+            } /* mgłę daje js/scroll-fade.js i tylko po stronie, w którą jest co przewinąć */
             .calc-start::-webkit-scrollbar { display: none; }
         }
-        .calc-start-track { display: flex; align-items: center; gap: 6px; padding: 2px 28px 2px 12px; width: max-content; }
+        .calc-start-track { display: flex; align-items: center; gap: 6px; padding: 2px 28px 2px 0; width: max-content; }
         /* [EN] Ciągłość (2026-12-08): pusty ekran nie wskakuje w jednej klatce — przykłady i podpowiedź pola wchodzą,
            wynik po pierwszym znaku przygasa do pełna. Animacja odpala się sama przy zmianie display/klasy. */
         @keyframes calcEnterUp { from { opacity: 0; transform: translateY(4px); } }
@@ -1108,10 +1106,8 @@
                 overflow-x: auto;
                 overflow-y: hidden;
                 max-height: none;
-                -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 24px), transparent 100%);
-                mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 24px), transparent 100%);
             }
-            .calc-display.fx-room .calc-start-track { flex-wrap: nowrap; width: max-content; padding: 2px 24px 2px 10px; }
+            .calc-display.fx-room .calc-start-track { flex-wrap: nowrap; width: max-content; padding: 2px 24px 2px 0; }
             .calc-display.fx-room .calc-start-cat { display: none; } /* ikonka kategorii zostawała sama na końcu rzędu */
         }
         .calc-start-cat { display: inline-flex; color: var(--primary); margin-left: 6px; }
@@ -2123,7 +2119,7 @@
         /* ── Historia: szukanie + przypnij + kopiuj ── */
         .history-search {
             flex: 0 0 auto;
-            padding: 0 12px 8px;
+            padding: 0 0 8px;
         }
         .history-search-input {
             width: 100%;
