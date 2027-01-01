@@ -48,6 +48,13 @@
     "Dodaję liczniki",
     "Odejmuję liczniki"
   ],
+  "^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie (fałszywe|prawdziwe)$|^Rozwiązuję równanie liniowe$ → obie-strony": [
+    "Dodaję #v do obu stron: zostało zdanie fałszywe",
+    "Odejmuję #v od obu stron: zostało zdanie fałszywe",
+    "Odejmuję #v od obu stron: zostało zdanie prawdziwe",
+    "Odejmuję v od obu stron: zostało zdanie fałszywe",
+    "Rozwiązuję równanie liniowe"
+  ],
   "^(Odkładam minus|Dzielę przez kolejne liczby pierwsze|Zbieram czynniki pierwsze)$ → czynniki-pierwsze": [
     "Dzielę przez kolejne liczby pierwsze",
     "Odkładam minus",
@@ -186,6 +193,9 @@
   "^Liczymy osobno granicę wyrażenia pod logarytmem$ → ciaglosc-logarytmu": [
     "Liczymy osobno granicę wyrażenia pod logarytmem"
   ],
+  "^Liczę obie strony$ → kolejnosc-dzialan": [
+    "Liczę obie strony"
+  ],
   "^Liczę pierwiastek z delty (w liczniku|w mianowniku)$ → delta": [
     "Liczę pierwiastek z delty w liczniku",
     "Liczę pierwiastek z delty w mianowniku"
@@ -235,11 +245,12 @@
   "^Porównuję argumenty logarytmów$ → rownosc-logarytmow": [
     "Porównuję argumenty logarytmów"
   ],
-  "^Przenoszę ([a-z] na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$ → przenoszenie": [
+  "^Przenoszę ([a-z][₀-₉ₙₖᵢⱼ]* na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$ → przenoszenie": [
     "Przenoszę liczby na prawo",
     "Przenoszę liczbę na prawo",
     "Przenoszę v na lewo",
     "Przenoszę v na lewo, liczby na prawo",
+    "Przenoszę v₁ na lewo, liczby na prawo",
     "Przenoszę wszystko na lewą stronę"
   ],
   "^Przenoszę cosinus na prawo$ → przenoszenie": [
@@ -269,9 +280,14 @@
   "^Rozwiązuję podwójną nierówność$ → wartosc-bezwzgledna": [
     "Rozwiązuję podwójną nierówność"
   ],
-  "^Skracam (ułamek|\\(.+\\))$ → skracanie-ulamka": [
+  "^Różniczkuję wynik$ → sprawdzenie-calki": [
+    "Różniczkuję wynik"
+  ],
+  "^Skracam (ułamek|\\(.+\\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉ₙₖᵢⱼ]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$ → skracanie-ulamka": [
     "Skracam (…)",
-    "Skracam ułamek"
+    "Skracam (…)²",
+    "Skracam ułamek",
+    "Skracam v"
   ],
   "^Skracam przez (sin|cos)\\( → skracanie-ulamka": [
     "Skracam przez cos(…)",
@@ -282,7 +298,9 @@
     "Skracamy (…)²"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → postac-iloczynowa": [
-    "Składam całość"
+    "Składam całość",
+    "Składam całość w liczniku",
+    "Składam całość w mianowniku"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → skladanie-rozkladu": [
     "Składam całość",
@@ -328,7 +346,7 @@
   "^Wyznaczam miejsca zerowe$ → iloczyn-rowny-zero": [
     "Wyznaczam miejsca zerowe"
   ],
-  "^Wyłączam [a-z] przed nawias$ → wylaczanie-przed-nawias": [
+  "^Wyłączam [a-z][₀-₉ₙₖᵢⱼ]* przed nawias$ → wylaczanie-przed-nawias": [
     "Wyłączam v przed nawias"
   ],
   "^Wyłączam wspólny czynnik przed nawias$ → wylaczanie-przed-nawias": [

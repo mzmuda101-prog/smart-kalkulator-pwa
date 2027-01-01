@@ -32,7 +32,7 @@ const leaks = (/** @type {string} */ t) => {
 const COVER = [
     ['rozwiąż x^2 - 5x + 6 = 0', 'delta', 'a = 1, b = −5, c = 6'],
     ['rozwiąż x^2 - 5x + 6 = 0', 'wzory-x12', 'a = 1, b = −5, Δ = 1'],
-    ['rozwiąż -x^2 + 7x - 6 = 0', 'delta', 'a = −1, b = 7, c = −6'],
+    ['rozwiąż -x^2 + 7x - 6 = 0', 'delta', 'a = 1, b = −7, c = 6'],
     ['rozwiąż x^2 - 4x + 4 = 0', 'wzor-x0', 'a = 1, b = −4, c = 4'],
     ['wierzchołek 2x^2 + 3x - 2', 'wierzcholek', 'a = 2, b = 3'],
     ['pochodna x^2*e^x', 'pochodna-iloczynu', 'u = x², v = e^x'],

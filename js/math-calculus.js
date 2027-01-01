@@ -1369,7 +1369,10 @@
             }, { out: [], skip: -1 }).out;
         } catch (x) { rowsD = []; }
         if (rowsD.length > 99) rowsD = []; // shortcut: bardzo długie sprawdzenie zostaje jednym wierszem, rozwinąć przy przeglądzie ucznia
-        steps.push({ label: 'Sprawdzenie', math: (rowsD.length ? rowsD.join('\n') + '\n' : '') + '(' + show(F) + ')′ = ' + show(e) + ' ✓' });
+        // [EN] dłuższe różniczkowanie (od 3 linii) siedzi pod „Pokaż, jak”; na wierzchu sam wniosek
+        var fin = '(' + show(F) + ')′ = ' + show(e) + ' ✓';
+        steps.push(rowsD.length > 2 ? { label: 'Sprawdzenie', math: fin, how: [{ label: 'Różniczkuję wynik', math: rowsD.join('\n') }] }
+            : { label: 'Sprawdzenie', math: rowsD.concat(fin).join('\n') });
         if (d.from == null) {
             var text = show(F) + ' + C';
             steps.push({ label: 'Wynik', math: text });
@@ -1402,7 +1405,7 @@
         if (minusNeg && a && b && a.d === b.d && b.d > 1n && fmt(R(b.n - a.n, b.d)) !== (b.n - a.n) + '/' + b.d) minusNeg += ' = ' + (b.n - a.n) + '/' + b.d; // [EN] 8/3 + 1/3 = 9/3 = 3
         steps.push({
             label: 'Liczę F(b) − F(a)', formula: { id: 'newton-leibniz' },
-            math: 'F(' + v + ') = ' + show(F) + (vals.length ? '\n' + vals.join(',  ') : '') + '\nF(' + hi.text + ') − F(' + lo.text + ') = ⟦' + putHi + ' − ' + putLo + '⟧ = '
+            math: 'F(' + v + ') = ' + show(F) + (vals.length ? '\n' + vals.join(',  ') : '') + '\nF(' + hi.text + ') − F(' + lo.text + ') = ⟦' + putHi + ' − ' + putLo + (/^≈/.test(res) ? '⟧ ≈ ' : '⟧ = ')
                 + bT + ' − ' + aT.replace(/^−(.*)$/, '(−$1)') + minusNeg + (/^≈/.test(res) ? ' ' : ' = ') + res
         });
         steps.push({ label: 'Wynik', math: res });

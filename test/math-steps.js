@@ -198,7 +198,7 @@ pass += 3;
     const Y = 'rozwiąż 5 = 2x - 7';
     ok('3g: x tylko po prawej — zamieniam strony', has(Y, 'Zamieniam strony', '2x − 7 = 5') && has(Y, 'Przenoszę liczby na prawo', '2x = 5 + 7') && !st(Y).some(x => /−2x/.test(x.math)), st(Y));
     const Z = 'rozwiąż x/2 + 1 = 3';
-    ok('3g: x/2 — bez pustego kroku, mnożę przez 2', !has(Z, 'Porządkuję i redukuję wyrazy podobne') && has(Z, 'Mnożę obie strony przez 2', 'x = 2 · 2 = 4'), st(Z));
+    ok('3g: x/2 + 1 = 3 — bez pustego kroku, od razu mnożę przez 2', !has(Z, 'Porządkuję i redukuję wyrazy podobne') && st(Z)[1].label === 'Mnożę obie strony przez 2' && /x \+ 2 = 6$/.test(st(Z)[1].math), st(Z));
     ok('3g: (2/3)x = 4 — mnożę przez 3/2', has('rozwiąż 2x/3 = 4', 'Mnożę obie strony przez 3/2', 'x = 4 · 3/2 = 6'), st('rozwiąż 2x/3 = 4'));
     ok('3g: −x = 4 — zmieniam znak, nie dzielę przez −1', has('rozwiąż 7 = 3 - x', 'Zmieniam znak obu stron', 'x = −4'), st('rozwiąż 7 = 3 - x'));
     ok('3g: Bezout — przejście do drugiego czynnika', S.run('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').explain.methods[1].steps.some(x => x.label === 'Przyrównuję każdy czynnik do zera' && x.math === 'x − 1 = 0 lub x² − 5x + 6 = 0\nx = 1 lub x² − 5x + 6 = 0'));
@@ -303,7 +303,7 @@ pass += 3;
     ok('4d: 2^x = 8', T('rozwiąż 2^x = 8') === 'x = 3' && has('rozwiąż 2^x = 8', 'Zapisuję obie strony jako potęgi 2', '8 = 2³\n2^x = 2³')
         && has('rozwiąż 2^x = 8', 'Porównuję wykładniki', '⟦x⟧ = ⟦3⟧'), st('rozwiąż 2^x = 8'));
     ok('4d: 3^(x+1) = 27', T('rozwiąż 3^(x+1) = 27') === 'x = 2' && has('rozwiąż 3^(x+1) = 27', 'Porównuję wykładniki', '⟦x + 1⟧ = ⟦3⟧'), st('rozwiąż 3^(x+1) = 27'));
-    ok('4d: 4^x = 2^(x+3) — wspólna podstawa 2', T('rozwiąż 4^x = 2^(x+3)') === 'x = 3' && has('rozwiąż 4^x = 2^(x+3)', 'Zapisuję obie strony jako potęgi 2', '(2²)^x = 2^(x + 3)\n2^(2x) = 2^(x + 3)'), st('rozwiąż 4^x = 2^(x+3)'));
+    ok('4d: 4^x = 2^(x+3) — wspólna podstawa 2', T('rozwiąż 4^x = 2^(x+3)') === 'x = 3' && has('rozwiąż 4^x = 2^(x+3)', 'Zapisuję obie strony jako potęgi 2', '4 = 2²\n(2²)^x = 2^(x + 3)\n2^(2x) = 2^(x + 3)'), st('rozwiąż 4^x = 2^(x+3)'));
     ok('4d: 2^x = 1/8 — ujemny wykładnik', T('rozwiąż 2^x = 1/8') === 'x = −3', T('rozwiąż 2^x = 1/8'));
     ok('2c S42: drugi kąt sinusa π − π/6 = 5π/6', st('rozwiąż sin(x) = 1/2').some(x => x.label === 'Zapisuję wszystkie rozwiązania' && x.math.startsWith('π − π/6 = 5π/6\n')), st('rozwiąż sin(x) = 1/2'));
     ok('2c S33: dziedzina do końca i odrzucenie przez D', st('rozwiąż √(x+3) = x - 3').some(x => x.label === 'Wyznaczam dziedzinę' && x.math === 'x + 3 ≥ 0\nx ≥ −3\nx − 3 ≥ 0\nx ≥ 3\nD = ⟨3, +∞)')
@@ -646,7 +646,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S165: reguła kąta ujemnego w zdaniu', /sin\(-\\alpha\)=-\\sin\\alpha/.test(w('rozwiąż sin(x) = -1/2', /tablicy/)) && /cos\(\\pi-\\alpha\)=-\\cos\\alpha/.test(w('rozwiąż cos(x) = -1/2', /tablicy/)), [w('rozwiąż sin(x) = -1/2', /tablicy/), w('rozwiąż cos(x) = -1/2', /tablicy/)]);
     const second = E('rozłóż x^2-0.25').methods[1].steps;
     ok('S165: 0,25(2x − 1)(2x + 1) bez hasła o (x − x₁)', second.find(x => x.label === 'Składam całość').formula.id === 'skladanie-rozkladu', second.map(x => x.formula));
-    ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę' && x.math === '7/5 + (1/3)y = 2') && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
+    ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę obie strony przez 15' && /21 \+ 5y = 30$/.test(x.math)) && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
     ok('S165: 0,25 = 0,5 · 0,5', second[second.length - 1].math.includes('\n↳1 0,25 = 0,5 · 0,5\n'), second[second.length - 1].math);
 }
 // ── S167: pary kolorów tam, gdzie fragment przechodzi do następnego kroku ──
