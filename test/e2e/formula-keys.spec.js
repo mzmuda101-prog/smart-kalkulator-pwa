@@ -411,15 +411,17 @@ test('tryb „Zdanie” chowa przełącznik, a klawiatura fizyczna obsługuje ch
   await expect(page.locator('.calc-keys-toggle:visible')).toHaveCount(0);
 });
 
-test('aparat poza polem tekstowym (≥44×44) i szerszy przycisk kasowania ⌫', async ({ page }) => {
+test('aparat poza polem tekstowym (≥44×44, na pasku komputera 40×40) i szerszy przycisk kasowania ⌫', async ({ page }) => {
   await open(page);
   // Aparat nie leży już wewnątrz .calc-expr-wrap i dokładnie 1 przycisk jest widoczny
   await expect(page.locator('.calc-expr-wrap .calc-scan-btn')).toHaveCount(0);
   const cam = page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' });
   await expect(cam).toHaveCount(1);
   const camBox = await cam.boundingBox();
-  expect(camBox.width).toBeGreaterThanOrEqual(44);
-  expect(camBox.height).toBeGreaterThanOrEqual(44);
+  // komputer z myszą: trzy przyciski paska mają po 40 px (decyzja Mateusza, przegląd „ludzkie oko”); palec dalej 44 px
+  const min = await page.evaluate(() => innerWidth >= 1024 && !matchMedia('(pointer: coarse)').matches) ? 40 : 44;
+  expect(camBox.width).toBeGreaterThanOrEqual(min);
+  expect(camBox.height).toBeGreaterThanOrEqual(min);
 
   // W trybie Wzory przycisk ⌫ jest wyraźnie szerszy niż strzałki ←/→
   await toggle(page).click();

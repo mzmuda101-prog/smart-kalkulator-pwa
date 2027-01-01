@@ -558,6 +558,7 @@ window.applyCalcLayoutTuneTokens = function applyCalcLayoutTuneTokens(card, tune
     var exprMin = tune.exprMinHeight != null ? tune.exprMinHeight : 44;
     var padY = tune.displayPadY != null ? tune.displayPadY : 12;
     var padX = tune.displayPadX != null ? tune.displayPadX : 14;
+    if (window.calcViewportWidth() < 360) padX = Math.min(padX, 10); // [EN] najwęższy telefon: 8 px więcej na długie działanie w dwóch linijkach po 16 px
     card.style.setProperty('--calc-expr-min', exprMin + 'px');
     card.style.setProperty('--calc-display-gap', (tune.exprResultGap != null ? tune.exprResultGap : 6) + 'px');
     card.style.setProperty('--calc-grid-gap', (tune.gridGapPx != null ? tune.gridGapPx : 8) + 'px');

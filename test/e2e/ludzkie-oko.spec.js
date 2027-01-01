@@ -14,7 +14,7 @@ test('320 px: długi ułamek i nawias widać od początku, w dwóch linijkach', 
     expect(k.over, v).toBeLessThanOrEqual(0);
     expect(k.ink[0], v).toBeGreaterThanOrEqual(k.field[0]);
     expect(k.ink[3], v + ': nie wchodzi na wynik').toBeLessThanOrEqual(k.resTop + 1);
-    expect(k.px, v).toBeGreaterThanOrEqual(11 - 0.01);
+    expect(k.px, v).toBeGreaterThanOrEqual((v.startsWith('3') ? 16 : 11) - 0.01); // tylko długi ułamek schodzi poniżej 16 px
   }
 });
 

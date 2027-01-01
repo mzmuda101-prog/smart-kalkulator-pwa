@@ -6692,7 +6692,7 @@
         // ── Długie działanie w polu (v1.09.81): pełna wielkość → lekko mniejsza (0,8×) → dwie linijki → przewijanie w bok ──
         //    Znaki nie schodzą z szerokości poniżej FX_MIN_PX. Wybór zależy tylko od działania i miejsca, nie od tego, co było
         //    chwilę wcześniej, więc przy tej samej długości układ jest zawsze ten sam (wpisywanie i kasowanie, bez migania).
-        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_SHORT_MIN_PX = 11, FX_LINE_SHRINK = 0.8;
+        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_SHORT_PX = 16, FX_SHORT_FRAC_PX = 11, FX_LINE_SHRINK = 0.8;
         // [EN] Granice między linijkami (px ekranu) odczytane z rysunku. Każda działa w swoim obszarze: w całym polu albo w liczniku/mianowniku.
         function _fxBreaks(ink) {
             return Array.prototype.map.call(ink.querySelectorAll('.fx-br'), function (br) {
@@ -6863,7 +6863,7 @@
             for (var n = 2; n <= 3; n++) if (_fxLayoutAt(base, w, W, min, min, 0, n) != null) {
                 var h = _fxHigh(base) * min;
                 _fxUnbreak(base);
-                return { n: n, h: h, min: min, gap: 0 };
+                return { n: n, h: h, min: min, gap: 0, H: 0 };
             }
             return null;
         }
@@ -6871,7 +6871,7 @@
         //      Trzecia linijka (nie w ułamku) tylko wtedy, gdy dwie nie wystarczą, a wynik i podpowiedzi nic nie tracą.
         function _fxTwoLines(base, tight, w, W, H, disp, rowsOn, oneH) {
             var n = tight.n, min = tight.min, need = n === 2 ? Math.ceil(tight.h) + 2 : 0; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
-            var sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, tight.gap]], oneFits = _fxRoomBelow(disp, oneH);
+            var sizes = tight.H ? [[min, tight.gap]] : [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]], oneFits = _fxRoomBelow(disp, oneH);
             for (var i = 0; i < sizes.length; i++) {
                 var s = sizes[i][0], w2 = s < min ? null : _fxLayoutAt(base, w, W, min, s, sizes[i][1], n);
                 if (w2 == null) continue;
@@ -6884,7 +6884,7 @@
             return { s: 0, need: need };
         }
         // [EN] Najmniejszy telefon (320 px): dwie linijki w FX_MIN_PX są wyższe niż pole, więc początek działania uciekał za krawędź.
-        //      Wynik oddaje wtedy 1/4 wysokości (fx-rows), a znaki schodzą najwyżej do FX_SHORT_MIN_PX. H z pełnej wielkości wyniku,
+        //      Wynik oddaje wtedy 1/4 wysokości (fx-rows), a znaki schodzą do FX_SHORT_PX, w samych długich ułamkach do FX_SHORT_FRAC_PX. H z pełnej wielkości wyniku,
         //      nie z bieżącej, więc bez skakania tam i z powrotem. null = zwykłe dopasowanie.
         function _fxShort(base, w, W, fpx, disp) {
             var fit = _getCalcFit(), row = calcResult.closest('.calc-result-row').getBoundingClientRect();
@@ -6893,8 +6893,8 @@
             var room = row.bottom - calcFormula.getBoundingClientRect().top - 6;
             if (room - full >= 3.2 * FX_MIN_PX) return null; // [EN] zwykłe dwie linijki mieszczą się bez tego
             var H = Math.floor(room - full * 0.75);
-            for (var i = 0; i < 2; i++) for (var px = FX_MIN_PX; px >= FX_SHORT_MIN_PX; px -= 0.5) {
-                var s = px / fpx, gap = i ? 0 : 0.25; // [EN] z odstępem licznik z drugiej linijki nie wchodzi na pierwszą
+            for (var i = 0; i < (base.querySelector('.ML__mfrac') ? 4 : 2); i++) for (var px = i < 2 ? FX_MIN_PX : FX_SHORT_PX - 0.5; px >= (i < 2 ? FX_SHORT_PX : FX_SHORT_FRAC_PX); px -= 0.5) {
+                var s = px / fpx, gap = i % 2 ? 0 : 0.25; // [EN] z odstępem licznik z drugiej linijki nie wchodzi na pierwszą
                 if (W / w >= s) return { n: 1, h: 0, min: s, H: H, gap: 0 };
                 if (_fxLayoutAt(base, w, W, s, s, gap, 2) == null) continue;
                 var h = _fxHigh(base) * s;

@@ -329,13 +329,15 @@ async function pickFile(page, buffer) {
 test.describe('ramka na zdjęciu', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('ikona w polu ma cel co najmniej 44x44, Escape zamyka okno i oddaje fokus ikonie', async ({ page }) => {
+  test('ikona ma cel co najmniej 44x44 (na pasku komputera 40x40), Escape zamyka okno i oddaje fokus ikonie', async ({ page }) => {
     const { icon, dlg } = await openScanner(page);
     await expect(dlg).toBeVisible();
     await expect(dlg).toContainText('Stuknij we wzór albo ustaw ramkę');
     const box = await icon.boundingBox();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    // komputer z myszą: trzy przyciski paska po 40 px (decyzja Mateusza, przegląd „ludzkie oko”)
+    const min = await page.evaluate(() => innerWidth >= 1024 && !matchMedia('(pointer: coarse)').matches) ? 40 : 44;
+    expect(box.width).toBeGreaterThanOrEqual(min);
+    expect(box.height).toBeGreaterThanOrEqual(min);
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
     await expect(icon).toBeFocused();
