@@ -1541,8 +1541,13 @@
                 var wrap = !/,,|;;|@|\|=|\s/.test(val) && /[+\-*/]/.test(val) && !/^\(.*\)$/.test(val) && !looksLikeCommand(val);
                 var sub = wrap ? '(' + val + ')' : val;
                 var escaped = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                var re = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?![\\p{L}\\p{N}_])', 'giu');
-                result = result.replace(re, function(_m, pre) { return pre + sub; });
+                // [EN] zapisana funkcja f: „f(x) = …” to nowa definicja (nagłówek zostaje), a „f(x)” we wzorze to cały jej wzór, nie f·x
+                var isFn = window.MATM0_PARSER.isFuncConst(c);
+                var re = new RegExp('(^|[^\\p{L}\\p{N}_])(' + escaped + ')(?![\\p{L}\\p{N}_])' + (isFn ? '(\\s*\\(\\s*x\\s*\\)(\\s*=)?)?' : ''), 'giu');
+                result = result.replace(re, function(m, pre, _n, call, eq) {
+                    if (!isFn || !call) return pre + sub;
+                    return eq ? m : pre + '(' + val + ')';
+                });
             });
             if (result === before) break;
         }

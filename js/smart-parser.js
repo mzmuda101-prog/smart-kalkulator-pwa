@@ -1614,8 +1614,8 @@
     // ── Stałe + ans + koszt trasy (faza 4) ──
     var _CONST_SIMPLE_RE = /^-?[\d.,]+%?$/;
     function valueIsFunc(val) {
-        var v = String(val == null ? '' : val).trim().replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '').toLowerCase();
-        if (!/(^|[^a-z])x([^a-z]|$)/.test(v)) return false;
+        var v = String(val == null ? '' : val).trim().replace(/×/g, '*').replace(/÷/g, '/').toLowerCase(); // spacje zostają: „sin 3x cos 7x” to dwie funkcje
+        if (!/(^|[^a-z])x([^a-z]|$)/.test(v.replace(/\s+/g, '')) && !/(^|[^a-z])x([^a-z]|$)/.test(v)) return false;
         try { _numeric().compileGraphExpression(v); return true; } catch (e) { return false; }
     }
     function isFuncConst(c) { return !!c && valueIsFunc(c.value); }
@@ -1676,12 +1676,13 @@
                     }
                     return null;
                 }
-                function out(a) { var v = fn(a); return isFinite(v) ? '(' + v + ')' : null; }
+                function out(a) { var v = fn(a); return isFinite(v) ? '(' + _plainDecimalStr(v) + ')' : null; } // „1e-7” czytałoby się w równaniu jak 1·e−7
                 result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_])' + nm + B + '\\s*\\(\\s*' + ARG + '\\s*\\)', 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
                 result = result.replace(new RegExp('(^|[-+*/^(]\\s*)' + nm + B + '\\s+' + ARG, 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
-                result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_)])' + ARG + '\\s+' + nm + B + '(?=\\s*(?:$|[-+*/^)]))', 'giu'),
+                // [EN] nazwa funkcji = nazwa jednostki („g”, „h”, „m”): „300 g” to gramy, a nie g(300) — ta sama zasada co dla stałych
+                if (!knownConstUnit(c.name, opts)) result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_)])' + ARG + '\\s+' + nm + B + '(?=\\s*(?:$|[-+*/^)]))', 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
             });
             if (result === before) break;

@@ -226,7 +226,7 @@ test('mobile: „Nie rozumiem…" znika, gdy wyrażenie zaczyna się liczyć', a
 
 
 // [EN] v1.08.69 (nagranie Mateusza 2026-12-11): sama funkcja z x to zadanie bez polecenia — chipy poleceń zamiast „Nie rozumiem”
-test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres, bez „Nie rozumiem”, chip liczy', async ({ page }) => {
+test('sama funkcja z x: chipy Pochodna · Wykres · Dziedzina, bez „Nie rozumiem”, chip liczy', async ({ page }) => {
     await H.clearCalc(page);
     const setExpr = (v) => page.evaluate((val) => {
         const el = document.getElementById('calcExpr');
@@ -237,7 +237,7 @@ test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres,
     for (const q of ['log_3(x-1)', 'sin(x)', 'x^2-1', 'f(x) = √(cos x)', 'f(x) = x^2√(x∛x)', 'f(x) = log₂ x', 'f(x) = sin 3x cos 7x']) {
         await setExpr(q);
         const chips = await visibleChips();
-        expect(chips.join(' · '), q).toContain('Pochodna · Dziedzina · Miejsca zerowe · Wykres');
+        expect(chips.join(' · '), q).toContain('Pochodna · Wykres');
         expect(chips.join(' '), q).not.toMatch(/Nie rozumiem|Zapis jest dobry/);
     }
     await setExpr('f(x) = √(cos x)');

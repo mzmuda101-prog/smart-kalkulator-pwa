@@ -3824,7 +3824,7 @@
             if (!r) return makeVal({});
             // [EN] gołe „2x + 3 = 7” — tylko gdy parser nic z tego nie zrobił
             if (stepsApi && r.value == null && r.text == null && !r.pendingFx) {
-                var bareSteps = stepsApi.runBare(original);
+                var bareSteps = stepsApi.runBare(_PARSER.resolveFunctionConstants(original, _parserEvaluateOpts(opts))); // [EN] f zapisana w Moich Stałych: „f(2) = 5” to nie f·2 = 5
                 if (bareSteps) return makeVal(bareSteps);
             }
             // [PL] Zapytania online na żądanie (pogoda, dojazd, akcje/krypto) — tylko gdy offline parser nic nie zwrócił.
@@ -4435,15 +4435,54 @@
             updateGraph();
         }
 
+        // [EN] chipy samej funkcji: tylko te, które po stuknięciu dadzą wynik (bez „Jeszcze tego nie rozwiążę”)
+        var _chipWorksFor = '', _chipWorks = {};
+        function _workingChips(chips) {
+            if (!chips.some(function (c) { return c.graph; })) return chips;
+            if (_chipWorksFor !== calcExpr.value) { _chipWorksFor = calcExpr.value; _chipWorks = {}; }
+            return chips.filter(function (c) {
+                if (c.save) {
+                    var old = _savedConstAt(c.save.name);
+                    return _isFuncConst(c.save) && !(old >= 0 && STATE.constants[old].value === c.save.value);
+                }
+                if (!c.replace) return true;
+                if (!(c.replace in _chipWorks)) {
+                    var r = evalCalcExpression(c.replace, { preview: true });
+                    _chipWorks[c.replace] = r.kind === 'steps' && !!r.text && r.text !== _UNSUPPORTED_TXT;
+                }
+                return _chipWorks[c.replace];
+            });
+        }
+        function _savedConstAt(name) {
+            return STATE.constants.findIndex(function (c) { return !!c && String(c.name).toLowerCase() === name.toLowerCase(); });
+        }
+        function _constsChanged() { saveConstants(); registerCustomUnits(); renderConstants(); liveEval(); }
+        // [EN] chip „Zapisz f(x)”: funkcja trafia do Moich Stałych, ta sama nazwa jest podmieniana, a Cofnij oddaje poprzedni wpis
+        function _saveFunctionConst(fn) {
+            var at = _savedConstAt(fn.name), old = STATE.constants[at], entry = { name: fn.name, value: fn.value, unit: '' };
+            if (at >= 0) STATE.constants[at] = entry; else STATE.constants.push(entry);
+            _constsChanged();
+            showToast((old ? 'Zmieniono ' : 'Zapisano ') + fn.name + '(x), użyj np. ' + fn.name + '(2)', 'success', {
+                action: 'Cofnij',
+                onAction: function () {
+                    var now = STATE.constants.indexOf(entry);
+                    if (now < 0) return;
+                    if (old) STATE.constants[now] = old; else STATE.constants.splice(now, 1);
+                    _constsChanged();
+                }
+            });
+        }
+
         function _makeLiveHintChip(c) {
             var btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'calc-hint-chip' + (c.replace != null ? ' calc-hint-chip--suggest' : ''); // długi podpis → wielokropek, nie wyjazd za ekran
+            btn.className = 'calc-hint-chip' + (c.replace != null || c.graph || c.save ? ' calc-hint-chip--suggest' : ''); // długi podpis → wielokropek, nie wyjazd za ekran
             btn.textContent = c.label || c;
             if (c.title) { btn.title = c.title; btn.setAttribute('aria-label', c.title); }
             btn.addEventListener('mousedown', function (e) { e.preventDefault(); }); // fokus zostaje w polu
             btn.addEventListener('click', function () {
                 if (!calcExpr) return;
+                if (c.save) { _saveFunctionConst(c.save); return; }
                 if (c.graph && graphCommand) { _openGraphWith(c.graph); return; } // [EN] chip „Wykres” przy samej funkcji
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
                     _calcCommitValue(c.replace, c.replace.length, c.replace.length);
@@ -4516,7 +4555,7 @@
                 _scheduleAssistLayout();
                 return;
             }
-            var chips = HINT.getLiveHints(calcExpr ? calcExpr.value : '');
+            var chips = _workingChips(HINT.getLiveHints(calcExpr ? calcExpr.value : ''));
 
             if (_calcChipsInline()) { // klawisze — chipy w panelu (_showInlineHint), nie dymek nad kartą ani rząd pod wynikiem
                 if (_calcAssistBubbleKind === 'live') _hideCalcAssistBubble();
@@ -4708,6 +4747,12 @@
                         if (out) return { label: 'Rozumiem to jako: ' + cand + ' = ' + out, applyValue: cand, kind: 'intent' };
                     }
                 }
+            }
+            // [EN] „f(2) = 5” przy zapisanej f: równości nie ma czego rozwiązywać, ale wartość f(2) jest policzalna
+            var call = /^([^=<>≤≥≠]+)=[^=<>≤≥≠]*$/.exec(exprSnap), lhs = call ? call[1].trim() : '';
+            if (lhs && _PARSER.resolveFunctionConstants(lhs, _parserEvaluateOpts({})) !== lhs) {
+                var fv = evalCalcExpression(lhs, { preview: true });
+                if (fv && fv.value !== null) return { label: 'Rozumiem to jako: ' + lhs + ' = ' + formatCalcResult(fv), applyValue: lhs, kind: 'intent' };
             }
             // [EN] Fallback — korekta literówki znanej komendy (Warstwa A).
             if (HINT && typeof HINT.fuzzySuggest === 'function') {
@@ -7684,7 +7729,8 @@
                     liveEval();
                     return;
                 }
-                showToast('Wyrażenie z x nie ma jednej wartości. Dopisz „= 0”, żeby rozwiązać, albo wybierz polecenie pod wynikiem.', '');
+                showToast(HINT.functionDef(expr) ? 'To wzór funkcji, więc nie ma jednej wartości. Wybierz polecenie pod wzorem.'
+                    : 'Wyrażenie z x nie ma jednej wartości. Dopisz „= 0”, żeby rozwiązać, albo wybierz polecenie pod wynikiem.', '');
             }
         }
 

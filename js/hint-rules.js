@@ -390,7 +390,11 @@
     /* [EN] v1.08.69: sam wzór funkcji zmiennej x (sin(x), x^2-1, log_3(x-1)) to nie błąd zapisu, tylko zadanie bez polecenia.
        Rozpoznaje go ten sam kompilator, który rysuje wykresy — jedno źródło prawdy o tym, co jest funkcją. */
     function isFunctionOfX(expr) {
-        var raw = String(expr || '').trim(), N = typeof window !== 'undefined' && window.MATM0_NUMERIC;
+        var raw = String(expr || '').trim();
+        return !!functionDef(raw) || _compilesInX(raw);
+    }
+    function _compilesInX(raw) {
+        var N = typeof window !== 'undefined' && window.MATM0_NUMERIC;
         if (!raw || !N || !/(?:^|[^a-z])x(?![a-z])/i.test(raw)) return false;
         try {
             var fn = N.compileGraphExpression(raw);
@@ -401,19 +405,37 @@
             return true;
         } catch (_e) { return false; }
     }
-    // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę)
+    // [EN] „f(x) = …”, „h(t) = …”, „y = …” → { name, v, body, bodyX }; bodyX = wzór w zmiennej x, bo tylko taką znają wykres i Moje Stałe.
+    //      name = '' dla „y = …”. Zapis, którego nie da się policzyć, albo druga zmienna („h(t) = t·x”) → null.
+    function functionDef(expr) {
+        var raw = String(expr || '').trim(), FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || (typeof require === 'function' ? require('./math-fns.js') : null);
+        var m = /^([a-z](?:_?\d+|[₀-₉]+)?)\s*\(\s*([a-z])\s*\)\s*=([^=<>≤≥≠]+)$/i.exec(raw) || /^()y(\s*)=([^=<>≤≥≠]+)$/i.exec(raw);
+        if (!m || !FNS) return null;
+        var v = m[1] ? m[2] : 'x', body = m[3].trim(), bodyX = body, fn = '(?:' + FNS.alt + '|sqrt|cbrt|abs)';
+        if (!body || /^[ei]$/i.test(v) || (!m[1] && !/x/i.test(body))) return null;
+        if (v !== 'x') {
+            if (/(?:^|[^a-z])x(?![a-z])/.test(body)) return null;
+            bodyX = body.replace(new RegExp('(^|[^a-zA-Z])' + v + '(?![a-zA-Z])|(^|[^a-zA-Z])' + v + '(?=' + fn + ')', 'g'), function (_m, a, b) { return (a || b || '') + 'x'; });
+        }
+        bodyX = bodyX.replace(/:/g, '/');
+        if (!_compilesInX('f(x)=' + bodyX)) bodyX = bodyX.replace(new RegExp('x(?=' + fn + ')', 'g'), 'x*').replace(new RegExp('(^|[^a-z])((?!log)(?:' + FNS.alt + '))(?=\\d)', 'gi'), '$1$2 '); // „sin5xcos4x” = sin 5x · cos 4x, jak w krokach
+        return _compilesInX('f(x)=' + bodyX) ? /[A-Z]/.test(v) ? { name: m[1], v: 'x', body: bodyX, bodyX: bodyX } : { name: m[1], v: v, body: body, bodyX: bodyX } : null;
+    }
+    // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę).
+    //      Najpierw to, co działa niemal zawsze; Dziedzinę i Miejsca zerowe ekranik chowa, gdy silnik ich nie policzy (app.js _workingChips)
     function functionChips(raw) {
-        var trimmed = String(raw || '').trim();
-        var hasFnHead = /^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i.test(trimmed);
-        var clean = trimmed.replace(/^[a-z](?:_?\d+)?\s*\(\s*x\s*\)\s*=|^y\s*=/i, '').trim() || raw;
-        var graphCmd = hasFnHead ? trimmed : 'f(x)=' + raw;
-        return [
+        var trimmed = String(raw || '').trim(), d = functionDef(trimmed), clean = d ? d.body : trimmed;
+        // [EN] kroki znają tylko nagłówki f, g, h (i „y =”), wykres tylko zmienną x — inny zapis („s(t) = …”) idzie jako f
+        var known = /^(?:[fghFGH]\s*\(\s*[a-z]\s*\)|[yY])\s*=/.test(trimmed);
+        /** @type {any[]} */ var chips = [
             // [EN] audyt #87: dla f(x)=… zachowaj f(x)=…, żeby rysunek pokazał f′(x)=… zamiast gołego (…)′
-            { label: 'Pochodna', replace: 'pochodna ' + (hasFnHead ? trimmed : clean) },
-            { label: 'Dziedzina', replace: 'dziedzina ' + clean },
-            { label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + clean },
-            { label: 'Wykres', graph: graphCmd },
+            { label: 'Pochodna', replace: 'pochodna ' + (!d || known ? trimmed : 'f(' + d.v + ')=' + clean) },
+            { label: 'Wykres', graph: known && d && d.bodyX === d.body ? trimmed : 'f(x)=' + (d ? d.bodyX : trimmed) },
         ];
+        if (d && d.name && /x/i.test(d.bodyX) && !/^[ceipv]$/i.test(d.name)) chips.push({ label: 'Zapisz ' + d.name + '(x)', save: { name: d.name, value: d.bodyX } });
+        if (clean.indexOf('!') < 0) chips.push({ label: 'Dziedzina', replace: 'dziedzina ' + clean }); // silnia: silnik podaje D = ∅, co nie jest prawdą
+        chips.push({ label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + clean });
+        return chips;
     }
 
     function _adaptChipSpacing(chips, hasTrailSpace) {
@@ -601,6 +623,7 @@
         getLiveHints: getLiveHints,
         getIncompleteNlHint: getIncompleteNlHint,
         isFunctionOfX: isFunctionOfX,
+        functionDef: functionDef,
         fuzzySuggest: fuzzySuggest,
         matchIntent: matchIntent,
         normalizeIntent: normalizeIntent,
