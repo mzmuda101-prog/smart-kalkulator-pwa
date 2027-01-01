@@ -181,7 +181,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], bestIdx = 0, result = null;
             // koniec powtórek: odczyt pewny albo z dwukropkiem (zawsze „sprawdź”, a niepewny ustępuje tylko pewnemu, czyli takiemu, który dwukropek zgubił)
-            const settled = (/** @type {any} */ r) => !r.error && (!r.uncertain || r.colon);
+            const settled = (/** @type {{ error?: string, uncertain?: boolean, colon?: boolean }} */ r) => !r.error && (!r.uncertain || r.colon);
             /** @type {string[]} */ let seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
                 // gdy cały wycinek był już prostowany, nie obracamy drugi raz; gdy nie (np. kwadrat z 2 liniami), prostujemy wybraną linię
@@ -196,8 +196,10 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                 // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „8.”): po błędzie pełnej linii albo gdy
                 // odczyt ma niepewny śmieć na samym początku (np. „8.” odczytane jako „? ,log_3(x-1)=2”)
                 // także pewny odczyt z etykietą „(d)f(x)=…” (tłumacz bierze ją za mnożenie; kartki ćwiczeń 2026-12-14: 8 z 15 cicho złych)
-                const badStart = result && (result.error || (result.uncertain && /^\s*(?:\?|\((?!\d+\+\d+\/))/.test(result.expr || '')) || LABEL_EXPR.test(result.expr || ''));
-                if (c === 0 && badStart && !result.colon && g.MATM0_FIMG.stripLeftLabel) {
+                // przy dwukropku (zawsze niepewny) sam nawias na początku to jeszcze nie etykieta: „(3+15):4+7”
+                const labelled = (/** @type {{ expr?: string, uncertain?: boolean, colon?: boolean }} */ r) => LABEL_EXPR.test(r.expr || '') || (r.uncertain && (r.colon ? /^\s*(?:\?|\(\w{1,2}\)(?![+\-*/^=]))/ : /^\s*(?:\?|\((?!\d+\+\d+\/))/).test(r.expr || ''));
+                const badStart = result && (result.error || labelled(result));
+                if (c === 0 && badStart && g.MATM0_FIMG.stripLeftLabel) {
                     const stripped = g.MATM0_FIMG.stripLeftLabel(cand, NUM_LABEL_LATEX.test(result.latex || '') ? 3 : undefined);
                     if (stripped) {
                         /** @type {string[]} */ const seenStripped = [];
@@ -206,11 +208,11 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                             seenStripped.push(r.latex);
                             const accept = result.error
                                 ? (!r.error && (!result || result.error || (result.uncertain && !r.uncertain)))
-                                : (!r.error && !r.uncertain && !/^\s*[+*/=^]/.test(r.expr || ''));
+                                : (!r.error && (!r.uncertain || (r.colon && !labelled(r))) && !/^\s*[+*/=^]/.test(r.expr || ''));
                             if (accept) {
                                 result = r; img = stripped; bestIdx = 0; seen = seenStripped;
                             }
-                            if (settled(result)) break;
+                            if (settled(result) && (accept || !result.uncertain)) break;
                         }
                         // odcięty kawałek bywa częścią wzoru: geometria bierze też „lim x→2⁻” i „K₃₆₅ =” za etykietę (pomiar 2026-12-12:
                         // 4 z 8 cicho złych na wykładzie) — wtedy okrojony wynik tylko „do sprawdzenia”
