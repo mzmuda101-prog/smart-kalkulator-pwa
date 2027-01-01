@@ -6687,7 +6687,7 @@
         // ── Długie działanie w polu (v1.09.81): pełna wielkość → lekko mniejsza (0,8×) → dwie linijki → przewijanie w bok ──
         //    Znaki nie schodzą z szerokości poniżej FX_MIN_PX. Wybór zależy tylko od działania i miejsca, nie od tego, co było
         //    chwilę wcześniej, więc przy tej samej długości układ jest zawsze ten sam (wpisywanie i kasowanie, bez migania).
-        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_LINE_SHRINK = 0.8;
+        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_SHORT_MIN_PX = 11, FX_LINE_SHRINK = 0.8;
         // [EN] Granice między linijkami (px ekranu) odczytane z rysunku. Każda działa w swoim obszarze: w całym polu albo w liczniku/mianowniku.
         function _fxBreaks(ink) {
             return Array.prototype.map.call(ink.querySelectorAll('.fx-br'), function (br) {
@@ -6858,7 +6858,7 @@
             for (var n = 2; n <= 3; n++) if (_fxLayoutAt(base, w, W, min, min, 0, n) != null) {
                 var h = _fxHigh(base) * min;
                 _fxUnbreak(base);
-                return { n: n, h: h, min: min };
+                return { n: n, h: h, min: min, gap: 0 };
             }
             return null;
         }
@@ -6866,7 +6866,7 @@
         //      Trzecia linijka (nie w ułamku) tylko wtedy, gdy dwie nie wystarczą, a wynik i podpowiedzi nic nie tracą.
         function _fxTwoLines(base, tight, w, W, H, disp, rowsOn, oneH) {
             var n = tight.n, min = tight.min, need = n === 2 ? Math.ceil(tight.h) + 2 : 0; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
-            var sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]], oneFits = _fxRoomBelow(disp, oneH);
+            var sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, tight.gap]], oneFits = _fxRoomBelow(disp, oneH);
             for (var i = 0; i < sizes.length; i++) {
                 var s = sizes[i][0], w2 = s < min ? null : _fxLayoutAt(base, w, W, min, s, sizes[i][1], n);
                 if (w2 == null) continue;
@@ -6877,6 +6877,26 @@
             }
             _fxUnbreak(base);
             return { s: 0, need: need };
+        }
+        // [EN] Najmniejszy telefon (320 px): dwie linijki w FX_MIN_PX są wyższe niż pole, więc początek działania uciekał za krawędź.
+        //      Wynik oddaje wtedy 1/4 wysokości (fx-rows), a znaki schodzą najwyżej do FX_SHORT_MIN_PX. H z pełnej wielkości wyniku,
+        //      nie z bieżącej, więc bez skakania tam i z powrotem. null = zwykłe dopasowanie.
+        function _fxShort(base, w, W, fpx, disp) {
+            var fit = _getCalcFit(), row = calcResult.closest('.calc-result-row').getBoundingClientRect();
+            if (!fit || !disp || _calcSentence() || (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) >= 360) return null;
+            var full = fit.resultBaseFontPx() / (disp.classList.contains('fx-rows') ? 0.75 : 1) * 1.1;
+            var room = row.bottom - calcFormula.getBoundingClientRect().top - 6;
+            if (room - full >= 3.2 * FX_MIN_PX) return null; // [EN] zwykłe dwie linijki mieszczą się bez tego
+            var H = Math.floor(room - full * 0.75);
+            for (var i = 0; i < 2; i++) for (var px = FX_MIN_PX; px >= FX_SHORT_MIN_PX; px -= 0.5) {
+                var s = px / fpx, gap = i ? 0 : 0.25; // [EN] z odstępem licznik z drugiej linijki nie wchodzi na pierwszą
+                if (W / w >= s) return { n: 1, h: 0, min: s, H: H, gap: 0 };
+                if (_fxLayoutAt(base, w, W, s, s, gap, 2) == null) continue;
+                var h = _fxHigh(base) * s;
+                _fxUnbreak(base);
+                if (h + 6 <= H) return { n: 2, h: h, min: s, H: H, gap: gap };
+            }
+            return null;
         }
         function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; za długie: 0,8×, dwie linijki, na końcu przewijanie w bok
             if (!calcFormula || calcFormula.hidden) return;
@@ -6896,10 +6916,13 @@
             // [EN] licznikowi brakuje odrobiny do dwóch linijek: lekko mniejsze znaki zamiast przewijania. Tylko sam ułamek: znaki obok niego nie schodzą poniżej FX_MIN_PX
             var frac = base.querySelector('.ML__mfrac'), ink0 = function (e) { return e.textContent.replace(/[\s\u200b]/g, ''); };
             if (!tight && !brace && W / w < FX_LINE_SHRINK && frac && ink0(frac) === ink0(base)) tight = _fxTight(base, w, W, Math.min(1, FX_FRAC_MIN_PX / fpx));
+            var short = !brace && W / w < minW ? _fxShort(base, w, W, fpx, rowsDisp) : null;
+            if (short) { minW = short.min; tight = short.n === 2 ? short : null; }
             // [EN] złamany ułamek wyższy niż trzy zwykłe linijki też jest wysokim wzorem
-            var rowsWas = !!rowsDisp && rowsDisp.classList.contains('fx-rows'), rowsTall = !(brace || h > 2 * fpx) && !!tight && tight.h > 2.6 * fpx, rowsOn = brace || h > 2 * fpx || rowsTall;
+            var rowsWas = !!rowsDisp && rowsDisp.classList.contains('fx-rows'), rowsTall = !(brace || h > 2 * fpx) && !!tight && (!!short || tight.h > 2.6 * fpx), rowsOn = brace || h > 2 * fpx || rowsTall;
             var setRows = function (on) { if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== on) { rowsDisp.classList.toggle('fx-rows', on); return true; } return false; };
             if (setRows(rowsOn) && rowsTall) H = calcFormula.clientHeight;
+            if (short) H = Math.max(H, short.H); // [EN] wynik zmaleje w najbliższej klatce
             // [EN] Szerokie wzory trzymają podłogę FX_MIN_PX i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             //      Odstępy 16 px (6 px lewy na kreskę na poz. 0 + 10 px prawy) i 6 px pion (3 px góra/dół na poświatę aktywnego klocka)
             var sW = Math.max(minW, Math.min(1, W / w));
@@ -7104,6 +7127,14 @@
             var u = unit === undefined ? 'zł' : String(unit || '');
             return (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + (u ? ' ' + u : '');
         }
+        // [EN] pasek pod wynikiem („Kroki” / „Rozpisz” / brak): na niskim telefonie zmniejsza wynik, więc zmiana paska = nowe dopasowanie
+        function _setTipClass(disp, cls) {
+            if (!disp) return;
+            var was = disp.className;
+            disp.classList.toggle('has-steps-tip', cls === 'has-steps-tip');
+            disp.classList.toggle('has-breakdown-tip', cls === 'has-breakdown-tip');
+            if (disp.className !== was) requestAnimationFrame(fitCalcDisplay);
+        }
         function renderCalcExplain(explain) {
             if (!calcExplain) return;
             var key = explain ? JSON.stringify(explain) : '';
@@ -7127,14 +7158,6 @@
                 calcExplain.textContent = '';
                 if (calcExplainTip) { delete calcExplainTip.dataset.eq; calcExplainTip.hidden = false; }
                 _setTipClass(disp, 'has-steps-tip');
-        // [EN] pasek pod wynikiem („Kroki” / „Rozpisz” / brak): na niskim telefonie zmniejsza wynik, więc zmiana paska = nowe dopasowanie
-        function _setTipClass(disp, cls) {
-            if (!disp) return;
-            var was = disp.className;
-            disp.classList.toggle('has-steps-tip', cls === 'has-steps-tip');
-            disp.classList.toggle('has-breakdown-tip', cls === 'has-breakdown-tip');
-            if (disp.className !== was) requestAnimationFrame(fitCalcDisplay);
-        }
                 _scheduleAssistLayout(true);
                 return;
             }

@@ -1531,6 +1531,7 @@
             invalidateMaxWCache: _invalidateCalcMaxWCache,
             markResultAnim: _markResultAnim,
             resultAnimActive: _resultAnimActive,
+            resultBaseFontPx: _calcResultBaseFontPx,
             resetCalcResultFont: _resetCalcResultFont,
             syncResultWrapLayout: _syncResultWrapLayout,
             calcResultFullText: _calcResultFullText,

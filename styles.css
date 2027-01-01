@@ -1554,10 +1554,10 @@
             width: var(--calc-txt-sep, 0.26em);
             overflow: hidden;
         }
-        .calc-display.calc-result-wrap .calc-result number-flow::part(space) {
-            width: auto;
         /* w czcionce o stałej szerokości przecinek ma pole całej cyfry i zostawia za sobą dziurę („21, 39”) */
         .calc-result number-flow::part(decimal) { margin-inline: -0.06em -0.14em; }
+        .calc-display.calc-result-wrap .calc-result number-flow::part(space) {
+            width: auto;
             overflow: visible;
         }
         /* [EN] v1.07.19–20: ułamek piętrowy w wyniku (−1/8, √2/2, 1 1/2) — czytelny rozmiar uczniowski, 0 px skoku ekranika */
@@ -5829,10 +5829,10 @@
                 gap: 0 18px;                 /* odstęp w pionie dają marginesy kart: przy „span 50” przerwy pustych wierszy dokładały ~900 px pustego przewijania */
                 align-items: start;
             }
-            #panel-komenda > .komenda-graph-card {
-                grid-column: 2;
             #panel-komenda > .card { margin-bottom: 18px; }
             #panel-komenda > #komendaInputCard { border-radius: var(--radius-xl); } /* para z kartą wykresu: te same rogi i góra */
+            #panel-komenda > .komenda-graph-card {
+                grid-column: 2;
                 grid-row: 1 / span 50;       /* trzyma wykres w prawej kolumnie (lewe karty w kol. 1) */
                 position: sticky;
                 top: 0;                      /* 8px spychało kartę poniżej sąsiedniej już w spoczynku */
@@ -6150,18 +6150,18 @@
                 color: var(--text-muted);
                 font-size: .76rem;
             }
-            .calc-workspace-mode {
-                color: var(--text);
-                font-size: .88rem;
-                font-weight: 720;
-                letter-spacing: -.02em;
-            }
             /* trzy przyciski = jedna grupa po prawej, wszystkie tej samej wysokości (palec: 44 px) */
             .calc-workspace-bar { --bar-btn: 40px; }
             @media (pointer: coarse) { .calc-workspace-bar { --bar-btn: 44px; } }
             .calc-workspace-bar > button { box-sizing: border-box; height: var(--bar-btn); min-height: 0; padding: 0 14px; }
             .calc-workspace-bar > .calc-scan-btn { width: var(--bar-btn); padding: 0; }
             .calc-workspace-live { margin: 0 auto 0 4px; }
+            .calc-workspace-mode {
+                color: var(--text);
+                font-size: .88rem;
+                font-weight: 720;
+                letter-spacing: -.02em;
+            }
             .calc-workspace-live::before {
                 content: "";
                 display: inline-block;
@@ -6990,9 +6990,9 @@ body.calc-sentence #panel-calculator .calc-display {
 body.calc-sentence .calc-display .calc-expr-wrap { grid-row: 1; }
 body.calc-sentence .calc-display .calc-live-hint { grid-row: 2; }
 body.calc-sentence .calc-display .calc-result-row { grid-row: 3; justify-content: flex-start; flex-wrap: wrap; }
+body.calc-sentence .calc-copy-btn { order: 1; } /* wynik od lewej, więc „Kopiuj” za nim */
 /* szeroki ekran ma własne reguły #panel-calculator … (wyrównanie do prawej) — przebijamy je tu */
 body.calc-sentence #panel-calculator .calc-result-row { justify-content: flex-start !important; }
-body.calc-sentence .calc-copy-btn { order: 1; } /* wynik od lewej, więc „Kopiuj” za nim */
 body.calc-sentence #panel-calculator .calc-expression,
 body.calc-sentence #panel-calculator .calc-ph,
 body.calc-sentence #panel-calculator .calc-result,
