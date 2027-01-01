@@ -2628,7 +2628,7 @@
             max-height: min(82dvh, 680px);
             display: flex;
             flex-direction: column;
-            padding: 10px 16px calc(16px + var(--safe-bottom));
+            padding: 10px 16px 0; /* odstęp od dołu ma przewijana treść — inaczej tekst ucinał się 16 px nad krawędzią */
             background: var(--card-bg);
             border: 1px solid var(--border);
             border-bottom: none;
@@ -2660,7 +2660,7 @@
             display: grid;
             grid-auto-rows: max-content; /* wiersz z overflow (pasek chipów) nie może się ściskać */
             gap: 14px;
-            padding-right: 4px;
+            padding: 0 4px calc(16px + var(--safe-bottom)) 0;
         }
         .command-help-drawer.is-steps .help-search,
         .command-help-drawer.is-steps .help-chips,
@@ -2714,7 +2714,7 @@
         .steps-why { margin: 2px 0 0; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.45; }
         .steps-why .steps-tex { font-size: 1.15em; } /* wzór w zdaniu czytelny, nie drobniejszy od tekstu */
         .steps-math {
-            margin-top: 4px;
+            margin-top: 10px; /* niebieskie tło fragmentu (.steps-hl) wystaje nad wzór */
             color: var(--text);
             font-size: 1.1rem;
             font-weight: 600;
