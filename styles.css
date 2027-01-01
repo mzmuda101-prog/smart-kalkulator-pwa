@@ -31,7 +31,6 @@
             --bg: #f1f5f9;
             --card-bg: #ffffff;
             --eq-rel: #8a5f6a; /* [EN] „=” równania (wariant spod przytrzymania „=”): stonowany szaroróżowy, 5,4:1 na białym */
-            --eq-rel-on-key: #f4c3d0; /* [EN] mały „=” w rogu niebieskiego klawisza „=” */
             /* [EN] Powierzchnie pochodne — ztokenizowane, by tryb dark mógł je nadpisać jednym miejscem.
                --surface = wyniesiona (panele otwarte, modale, focus, aktywne przełączniki).
                --surface-2 = wklęsła/drugorzędna (pola, chipy, listy, panele zwinięte). */
@@ -130,7 +129,6 @@
             --bg: #0e1217;
             --card-bg: #171d26;
             --eq-rel: #c9a3ad; /* [EN] ciemny motyw: ten sam odcień, jaśniejszy (ok. 7:1) */
-            --eq-rel-on-key: #6b3f4b; /* [EN] na jasnoniebieskim klawiszu „=” ciemniejszy */
             --surface: #1c232e;
             --surface-2: #131922;
             --text: #e8edf3;
@@ -6638,7 +6636,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 }
 .calc-btn-alt--tr { inset-inline-end: 5px; }
 .calc-btn--operator .calc-btn-alt { color: currentColor; opacity: 0.78; }
-.calc-btn--equals .calc-btn-alt { color: var(--eq-rel-on-key); opacity: 1; } /* [EN] ten sam „=” co wariant spod przytrzymania */
+.calc-btn--equals .calc-btn-alt { color: currentColor; opacity: 1; } /* [EN] „x=”: znak do równania, nie drugie „policz” */
 /* Kropkowane pole □ i piętrowe symbole matematyczne na klawiszach (app.js _fkSetLabel) */
 .fk-slot {
     position: relative;
