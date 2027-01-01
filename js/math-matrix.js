@@ -157,6 +157,15 @@
     function parseRatCell(src) {
         var s = String(src || '').trim();
         if (!s || s.indexOf('□') >= 0) throw new SyntaxError('pusta komórka');
+        for (var fm; (fm = /\b(max|min)\(/i.exec(s));) { // max(1;2) w komórce: najpierw sama liczba
+            var open = fm.index + fm[0].length - 1, close = findMatching(s, open), args = s.slice(open + 1, close);
+            var parts = splitTop(args, ';');
+            if (parts.length < 2) parts = splitTop(args.replace(/,\s/g, ';'), ';');
+            if (close < 0 || parts.length < 2) throw new SyntaxError('max/min: jedna liczba'); // „max(1,5)”: 1,5 czy 1 i 5?
+            var vals = parts.map(parseRatCell), best = vals[0], big = fm[1].toLowerCase() === 'max';
+            vals.forEach(function (v) { if (big ? v.n * best.d > best.n * v.d : v.n * best.d < best.n * v.d) best = v; });
+            s = s.slice(0, fm.index) + '(' + best.n + '/' + best.d + ')' + s.slice(close + 1);
+        }
         s = s.replace(/−/g, '-').replace(/×|·/g, '*').replace(/÷/g, '/').replace(/,/g, '.');
         var ast = AST.parse(s, {});
         return evalRatAst(ast);
