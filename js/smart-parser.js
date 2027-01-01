@@ -47,11 +47,16 @@
     }
     var UNIT_CATS = DATA.UNIT_CATEGORIES || {};
     var SI_CASE = DATA.SI_CASE || {};
-    var _SI_CASE_RE = new RegExp('([\\d()/*·×÷]\\s*|\\s(?:na|do|in|to|w)\\s+)(' + Object.keys(SI_CASE).sort(function (a, b) { return b.length - a.length; }).join('|') + ')(?![A-Za-zÀ-ſ0-9])', 'g');
+    /** @param {(k: string) => boolean} ok @returns {string} alternatywa symboli, najdłuższe najpierw */
+    function _siAlt(ok) { return Object.keys(SI_CASE).filter(ok).sort(function (a, b) { return b.length - a.length; }).join('|') || '(?!)'; }
+    // Po samej spacji („pi mW”) tylko symbole z małą literą na początku: „MA”, „MN”, „Mg” w zdaniu bywa słowem albo pierwiastkiem.
+    var ANS_WORDS = 'ans|wynik|poprzedni|ostatni|last|previous';
+    var _SI_CASE_RE = new RegExp('([\\d.()/*·×÷%]\\s*|\\b(?:' + ANS_WORDS + ')\\s+|\\s(?:[nN][aA]|[dD][oO]|[iI][nN]|[tT][oO]|[wW])\\s+)(' + _siAlt(function () { return true; }) + ')(?![A-Za-zÀ-ſ0-9])' +
+        '|(^|\\s)(' + _siAlt(function (k) { return /^[a-z]/.test(k); }) + ')(?![A-Za-zÀ-ſ0-9])', 'g');
     /* „5 mW” → „5 miliwat”, zanim tekst straci wielkość liter; „m^(2)” z klawiatury → „m^2”, bo inaczej 5 m^(2) = (5 m)². */
     function _normalizeUnits(raw) {
-        return String(raw == null ? '' : raw).replace(_SI_CASE_RE, function (_, pre, sym) { return pre + (SI_CASE[sym] || sym); })
-            .replace(/([\d)/*·×]\s*[A-Za-zΩ\u2126]{1,3})\^\(([1-9])\)(?![\d.,])/g, '$1^$2');
+        return String(raw == null ? '' : raw).replace(_SI_CASE_RE, function (_, pre, sym, pre2, sym2) { return sym ? pre + SI_CASE[sym] : pre2 + SI_CASE[sym2]; })
+            .replace(/([\d)/*·×]\s*|\s(?:na|do|in|to|w)\s+)([A-Za-zÀ-ſΩ\u2126]+)\s*\^\s*\(\s*([1-9])\s*\)(?!\s*[\d.,(])/gi, '$1$2^$3');
     }
     function _unitKey(u) { var s = String(u == null ? '' : u).trim(); return SI_CASE[s] || s.toLowerCase(); }
     var CUR_ALIAS = DATA.CUR_ALIAS || {};
@@ -270,7 +275,7 @@
         function _prefDisplay(cat) {
             var name = defaultUnits[cat];
             if (!name || name === '__auto__') return null;
-            var key = String(name).toLowerCase();
+            var key = _unitKey(name);
             var def = unitDefs[key];
             if (!def || def.cat !== cat) return null;
             return { label: unitDisplay[key] || name, factor: def.factor };
@@ -1634,7 +1639,7 @@
         var big = typeof lastAnswer === 'string' && /^-?\d+(?:\.\d+)?$/.test(lastAnswer);
         if (lastAnswer === null || (!big && !isFinite(lastAnswer))) return raw;
         var ansTxt = big ? lastAnswer : _plainDecimalStr(lastAnswer);
-        return String(raw == null ? '' : raw).replace(/\b(?:ans|wynik|poprzedni|ostatni|last|previous)\b/gi, '(' + ansTxt + ')');
+        return String(raw == null ? '' : raw).replace(new RegExp('\\b(?:' + ANS_WORDS + ')\\b', 'gi'), '(' + ansTxt + ')');
     }
     function resolveFunctionConstants(raw, options) {
         var opts = options || {};
@@ -2373,7 +2378,10 @@
         if (!res || !isFinite(res.value)) return null;
         var oldDim = unitResult && unitResult.unit !== null && unitResult.cat
             ? QALG.catDimKey(unitResult.cat) : null;
-        if (oldDim && oldDim === res.dimKey && !/[a-zA-ZÀ-ſ]/.test(String(unitResult.expr || ''))) return null;   // stara ścieżka jest zgodna → jej wynik
+        var oldExpr = String((unitResult && unitResult.expr) || '');
+        // „5 m^2 / 2 m” → „5^2 / 2” w starej ścieżce: wymiar przypadkiem się zgadza, a potęga przeszła z jednostki na liczbę
+        var lostPow = oldExpr.indexOf('^') >= 0 && /[A-Za-zÀ-ſΩ\u2126]\s*\^/.test(expr);
+        if (oldDim && oldDim === res.dimKey && !lostPow && !/[a-zA-ZÀ-ſ]/.test(oldExpr)) return null;   // stara ścieżka jest zgodna → jej wynik
         var value = res.value;
         if (Math.abs(value) < 1e308 && value !== 0 &&
             !(Number.isInteger(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER)) {
@@ -2692,7 +2700,7 @@
             var vatMarks = nat.vatMarks;
             var tipMarks = nat.tipMarks;
             var beforeAns = expr;
-            expr = resolveCalcAnswer(expr, opts.lastAnswer);
+            expr = resolveCalcAnswer(expr, opts.lastAnswer); // dopiero tu: tysiące cyfr z „ans” nie przechodzą przez wzorce walut i jednostek
             var longRes = evaluateLong(expr, opts); // „ans” potrafi wstawić tysiące cyfr
             if (longRes && !curRes.hasCurrency) return longRes;
             if (longRes && _OVER_FLOAT_RE.test(expr)) return _tooBig(); // kwota liczy się floatem
@@ -3010,11 +3018,45 @@
         var div = opts.notepad ? null : _colonAsDivision(String(raw || '')); // w Notatniku „16:9” zostaje tekstem i nie wchodzi do sumy
         return div ? _evaluateCore(div, opts) : core;
     }
+    /* Koniec jednego czynnika od miejsca i: liczba, nawias albo funkcja, także sklejone („2π”, „2(1+2)”), z potęgą, silnią i %. -1 = brak. */
+    function _factorEnd(s, i) {
+        i += (/^\s*/.exec(s.slice(i)) || [''])[0].length;
+        var from = i, m, k, d;
+        for (;;) {
+            m = /^(?:\d[\d.,]*(?:e[+\-−]?\d+)?|[.,]\d+|π|pi(?![a-z]))/i.exec(s.slice(i));
+            if (m) i += m[0].length;
+            else if ((m = /^(?:[a-zA-Z√∛∜]+\d*(?:_\d+)?(?:\^\(?\d+\)?)?)?\(/.exec(s.slice(i)))) {
+                for (k = i + m[0].length, d = 1; k < s.length && d; k++) d += s[k] === '(' ? 1 : s[k] === ')' ? -1 : 0;
+                if (d) return -1;
+                i = k;
+            } else break;
+            i += (/^[!²³%°]*/.exec(s.slice(i)) || [''])[0].length;
+            if ((m = /^\s*\^\s*[+\-−]?/.exec(s.slice(i)))) {
+                i = _factorEnd(s, i + m[0].length);
+                if (i < 0) return -1;
+            }
+        }
+        return i > from ? i : -1;
+    }
     /* Szkolne „:” to dzielenie (1/2:4 = 0,125), ale dopiero gdy nic innego nie dało wyniku. Nie ruszamy godzin (14:30),
-       proporcji (3:4=x:8) ani 1:2:3. Ułamek za „:” dzieli w całości, tak jak jest narysowany: 1/2:1/4 = 2. */
+       proporcji (3:4=x:8) ani kilku „:” obok siebie (1:2:3, 10:2,5:2). Ułamek za „:” dzieli w całości, tak jak jest narysowany:
+       1/2:1/4 = 2, także (1)/(4), −1/4, 1,5/3 i 2/3^2. */
     function _colonAsDivision(s) {
-        if (!/[\dπ)a-zÀ-ſ²³!%€$£]\s*:\s*[\d(π√a-z.,+\-−]/i.test(s) || /=|\d\s*:\s*\d+\s*:/.test(s) || /(?:^|[^\d.,\/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d(?!\d)/.test(s)) return null;
-        return s.replace(/:\s*(\d+\s*\/\s*\d+)(?![\d.,])/g, ':($1)').replace(/:/g, '/');
+        if (!/[\dπ)a-zÀ-ſ²³!%€$£]\s*:\s*[\d(π√a-z.,+\-−]/i.test(s) || /=/.test(s) || /(?:^|[^\d.,\/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d(?!\d)/.test(s)) return null;
+        var seen = [0], i;
+        for (i = 0; i < s.length; i++) {
+            if (s[i] === '(') seen.push(0);
+            else if (s[i] === ')' && seen.length > 1) seen.pop();
+            else if (s[i] === ':' && ++seen[seen.length - 1] > 1) return null;
+        }
+        for (i = s.length - 1; i > 0; i--) {
+            if (s[i] !== ':') continue;
+            var from = i + 1 + (/^\s*[+\-−]?/.exec(s.slice(i + 1)) || [''])[0].length, mixed = /^\s*\d+ \d+ ?\/ ?\d+(?![\d.,])/.exec(s.slice(from));
+            var end = mixed ? from + mixed[0].length : _factorEnd(s, from), frac = !!mixed, sl, e;
+            while (!mixed && end > 0 && (sl = /^\s*\//.exec(s.slice(end))) && (e = _factorEnd(s, end + sl[0].length)) > 0) { end = e; frac = true; }
+            s = s.slice(0, i) + '/' + (frac ? '(' + s.slice(i + 1, end).trim() + ')' + s.slice(end) : s.slice(i + 1));
+        }
+        return s;
     }
 
     var API = {

@@ -253,7 +253,8 @@
        - „a / b jednostka” ze spacjami po „*” to dzielenie (100 km * 3 / 2 h), chyba że sens ma tylko ułamek,
        - „a/(b jednostka)” to zawsze dzielenie przez wielkość z nawiasu.
        mode: 0 = jak wyżej; gdy wynik nie ma znanego wymiaru albo nie pasuje do celu „na …”, próbujemy
-       1 = ułamek także ze spacjami, 2 = zawsze zwykłe dzielenie od lewej. */
+       1 = ułamek także ze spacjami, 2 = zwykłe dzielenie od lewej, tylko zbity ułamek w nawiasie „(4/2 m^3)” zostaje ułamkiem,
+       3 = dzielenie także tam: gdy jest cel „na …” albo wynik byłby bez sensu („(60/2 h) * 3 h” to nie h²). */
     function knownDim(d) {
         var k = dimKey(d);
         return !k || !!DIM_CAT[k] || k === 'C1' || k === 'I1 T1' || k === 'L1 M1 T-1' || k === 'L1 T-2' || k === 'L-3 M1'; // kwota, ładunek, pęd, przyspieszenie, gęstość
@@ -265,7 +266,7 @@
     }
     function makeEvaluator(toks, unitLookup, mode) {
         var p = 0, depth = 0;
-        var failed = false, inverse = false, parenFrac = false;
+        var failed = false, inverse = false;
         function fail() { failed = true; return Q(NaN, {}); }
         function peek() { return toks[p] || null; }
         function at(t) { var x = peek(); return x && x.t === t; }
@@ -281,6 +282,9 @@
             var exp = 1;
             if (at('^') && toks[p + 1] && toks[p + 1].t === 'num' && Number.isInteger(toks[p + 1].v)) {
                 p += 1; exp = toks[p].v; p++;
+            } else if (at('^') && toks[p + 1] && toks[p + 1].t === '(' && toks[p + 2] && toks[p + 2].t === 'num' &&
+                Number.isInteger(toks[p + 2].v) && toks[p + 3] && toks[p + 3].t === ')') {   // „m^(2)” z klawiatury
+                exp = toks[p + 2].v; p += 4;
             }
             return { dim: dimScale(info.dim, exp), cf: Math.pow(info.cf, exp) };
         }
@@ -364,7 +368,8 @@
         }
         /* x * a / d, gdzie a to goła liczba, a d = „b jednostka” → czy „a/b” to ułamek tej jednostki? */
         function isFraction(x, d, tight) {
-            if (d.per === undefined || mode === 2) return false;
+            if (d.per === undefined || mode === 3) return false;
+            if (mode === 2) return !!depth && !!tight && !x.typed;
             if (!x.typed || mode === 1) return true;
             var quot = dimCombine(x.dim, d.dim, -1);
             var frac = knownDim(dimCombine(x.dim, d.dim, 1));
@@ -395,20 +400,18 @@
                     continue;
                 }
                 if (at('/')) {
-                    var loose = !toks[p++].tight, dParen = at('('), lead = v.n;
+                    var loose = !toks[p++].tight, dParen = at('(');
                     if (loose) chain = false;
                     var d = power();
                     if (!v.typed) {
-                        if (!isFraction(v, d)) { v = divide(v, d); continue; }
-                        // (1/2 m^3) i (3/2 m^3) to ułamki, a „(60/2 h) * 3 km” dalej może być stawką 60 na 2 h
-                        if (depth && (Math.abs(lead) < Math.abs(d.per) || (!loose && lead % d.per !== 0))) parenFrac = true;
+                        if (!isFraction(v, d, !loose)) { v = divide(v, d); continue; }
                         v = fraction(v, d);
                         continue;
                     }
                     // „60 km / 1/2 h” i „60km/(1)/(2)h” z klawiatury = przez pół godziny; zbite „10km/2/5h” liczymy od lewej
                     if (!d.typed && at('/') && toks[p].tight) {
                         p++;
-                        var glue = !chain && mode !== 2 && (loose || (dParen && at('(')));
+                        var glue = !chain && mode < 2 && (loose || (dParen && at('(')));
                         var den = power();
                         if (!glue || den.per === undefined) { v = divide(divide(v, d), den); chain = true; continue; }   // bez cofania: w zagnieżdżeniach podwajałoby czas
                         d = fraction(d, den);
@@ -444,7 +447,6 @@
                 var v = expr();
                 if (failed || p !== toks.length) return null;
                 v.inverse = inverse;
-                v.parenFrac = parenFrac;
                 return v;
             },
             unitExprOnly: function () {
@@ -532,9 +534,8 @@
             return null;
         };
         var res = null;
-        for (var mode = 0; mode < 3; mode++) {
-            // „(1/2) kg * (1/2 m^3)” = 0,25 m³·kg: iloczyn bez własnej nazwy to nie powód, by z ułamka w nawiasie zrobić dzielenie przez m³
-            if (mode === 2 && !target && res && res.parenFrac && !absurdDim(res.dim)) break;
+        for (var mode = 0; mode < 4; mode++) {
+            if (mode === 3 && !target && res && !absurdDim(res.dim)) break;
             var cand = makeEvaluator(toks, evalLookup, mode).run();
             if (!cand || !isFinite(cand.n)) continue;
             if (target ? dimEq(target.dim, cand.dim) : knownDim(cand.dim)) { res = cand; break; }
@@ -564,7 +565,8 @@
 
         if (target) {
             if (!dimEq(target.dim, res.dim)) return null;
-            var tDisp = unitDisplay[target.label.toLowerCase()] || target.label;
+            // w złożonym celu „kiloniuton/m^2” każda nazwa dostaje swój symbol
+            var tDisp = unitDisplay[target.label.toLowerCase()] || target.label.replace(/[A-Za-zÀ-ſ]{3,}/g, function (w) { return unitDisplay[w.toLowerCase()] || w; });
             return {
                 value: res.n / target.cf, unit: pretty(tDisp), dim: res.dim,
                 dimKey: dimKey(res.dim), cat: DIM_CAT[dimKey(res.dim)] || null, explicitConvert: true,
@@ -663,6 +665,7 @@
             var cd = CAT_DIM[cat];
             var baseValue = res.n / cd.cf;                 // w jednostce bazowej kategorii
             var pick = defaultUnits[cat];
+            pick = ((typeof window !== 'undefined' && window.MATM0_DATA && window.MATM0_DATA.SI_CASE) || {})[pick] || pick; // mW ≠ MW
             var factor = null, unitKey = null;
             if (pick && pick !== '__auto__' && QTY && QTY.unitInfo) {
                 var pi = QTY.unitInfo(String(pick)) || QTY.unitInfo(String(pick).toLowerCase());
