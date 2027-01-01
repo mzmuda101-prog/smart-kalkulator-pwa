@@ -507,8 +507,15 @@
         if (!expr) return true;
         var body = String(expr).trim();
         // układ „3x-2y=12; x+4y=-10”: każdy wiersz to osobna relacja; „;” w nawiasie (C(5;2)) to nie wiersze
-        var rows = body.replace(/\([^()]*\)/g, '').indexOf(';') < 0 ? [body] : body.split(';');
-        if (rows.length > 1) return rows.length <= 6 && rows.every(function (r) { return /[=<>≤≥]/.test(r) && isValidMathSyntax(r); });
+        var rows = [], depth = 0, start = 0;
+        for (var q = 0; q < body.length; q++) {
+            if (body[q] === '(') depth++;
+            else if (body[q] === ')') depth--;
+            else if (body[q] === ';' && depth === 0) { rows.push(body.slice(start, q)); start = q + 1; }
+        }
+        if (rows.length) return rows.length < 6 && rows.concat(body.slice(start)).every(function (r) {
+            return /[=<>≤≥]/.test(r.replace(/Σ\([^)]*\)/g, '')) && isValidMathSyntax(r); // „=” w nagłówku Σ(k=1..5) to nie relacja
+        });
         body = body.replace(/\blim\s+[a-z]\s*→\s*-?(?:[\d.]+|∞)[+-]?\s+/g, '');
         if (/^\(.*\)'$/.test(body)) body = body.slice(1, -2); // „(x^4)'” = pochodna całości (prim z wykładu): sprawdzamy środek
         var sm = /^Σ\(([a-z])=([^)]+)\.\.([^)]+)\)\s*(.*)$/.exec(body);

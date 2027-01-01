@@ -180,8 +180,9 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], bestIdx = 0, result = null;
-            // koniec powtórek: odczyt pewny albo z dwukropkiem (zawsze „sprawdź”, a niepewny ustępuje tylko pewnemu, czyli takiemu, który dwukropek zgubił)
-            const settled = (/** @type {{ error?: string, uncertain?: boolean, colon?: boolean }} */ r) => !r.error && (!r.uncertain || r.colon);
+            // koniec powtórek: odczyt pewny albo z dwukropkiem (zawsze „sprawdź”, a niepewny ustępuje tylko pewnemu, czyli takiemu, który dwukropek zgubił);
+            // urwany czyta dalej, bo pomniejszony wycinek może odzyskać koniec
+            const settled = (/** @type {{ error?: string, uncertain?: boolean, colon?: boolean, cut?: boolean }} */ r) => !r.error && (!r.uncertain || (r.colon && !r.cut));
             /** @type {string[]} */ let seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
                 // gdy cały wycinek był już prostowany, nie obracamy drugi raz; gdy nie (np. kwadrat z 2 liniami), prostujemy wybraną linię
@@ -258,16 +259,19 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // zgoda zostawia nasz odczyt, jaki był (nie podnosi „sprawdź” do pewnego); różne zapisy = nasz + „sprawdź”;
             // nasz bez wyniku, Texo z wynikiem = Texo + „sprawdź”; Texo nie zadziałał (np. brak pamięci) = nasz + „sprawdź”.
             // niepewny nasz zostaje „sprawdź” bez względu na Texo — wtedy go nie pytamy (krócej na telefonie);
-            // wyjątek: układ równań niepewny już w tłumaczu (askSecond) ustępuje pewnemu układowi z Texo, też jako „sprawdź”
+            // wyjątek: układ równań niepewny już w tłumaczu (askSecond) ustępuje pewnemu układowi z Texo, który ma co najmniej tyle wierszy, też jako „sprawdź”;
+            // pierwszy odczyt zostaje wtedy w first (pomiary)
             const shaky = !result.error && result.askSecond && !result.otherLine;
             if (m.second && (result.error || !result.uncertain || shaky)) {
                 /** @type {any} */ let s2;
                 try { s2 = second ? await readSecond(img) : { error: 'brak drugiego modelu' }; }
                 catch (err) { s2 = { error: String(err && /** @type {Error} */ (err).message || err) }; }
                 const ok2 = !s2.error && !!s2.expr;
-                if (!result.error && !(shaky && ok2 && !s2.uncertain)) {
+                const replaced = shaky && ok2 && !s2.uncertain && s2.system >= result.system;
+                if (!result.error && !replaced) {
                     if (!result.uncertain && !(ok2 && g.MATM0_LATEX.sameRead(result.expr, s2.expr))) result = { ...result, uncertain: true, check: 'second' };
-                } else if (ok2) result = { latex: s2.latex, expr: s2.expr, uncertain: true, check: 'second', fromSecond: true, ms: result.ms };
+                } else if (ok2) result = { latex: s2.latex, expr: s2.expr, uncertain: true, check: 'second', fromSecond: true, ms: result.ms,
+                    ...(s2.cut ? { cut: true } : {}), ...(replaced ? { first: { latex: result.latex, expr: result.expr } } : {}) };
                 result.second = s2;
             }
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model

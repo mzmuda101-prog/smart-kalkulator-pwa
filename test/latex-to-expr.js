@@ -859,6 +859,46 @@ if (typeof clipboardToExpr === 'function') {
     ]) { const r = latexToExpr(l); ok('to nie układ równań: ' + l, !!r.error && !r.expr, r); }
     for (const bad of ['12; x+4y=-10', '24;6', 'x+y=5; x-', 'x+y=5; ', 'x+y=5; (x-y=1']) ok('składnia układu odrzuca: ' + bad, !isValidMathSyntax(bad));
 }
+// Recenzje PR #50: układ nigdy nie jest pewny, gdy wiersz mógł zgubić początek, znak albo warunek
+{
+    const { isValidMathSyntax } = require(path.join(root, 'js', 'math-ast.js'));
+    const cases = (/** @type {string[]} */ ...rows) => '\\begin{cases} ' + rows.join(' \\\\ ') + ' \\end{cases}';
+    for (const l of [
+        // wzór i warunek w osobnych kolumnach albo po cienkiej przerwie
+        cases('2 \\, & x < 1', '3 \\, & x \\geq 1'), cases('x^{2} \\, & x < 1', '2x-3 \\, & x \\geq 1'), cases('3x + 2 \\, & y = 12', 'x + 4y = -10'),
+        cases('3x + 2 ~ & y = 12', 'x + 4y = -10'), cases('x^2 & +x > 0', 'x & +x \\leq 0'), cases('x ^ { 2 } \\, x < 1', '2 \\, x \\geq 1'),
+        cases('{ x + 1 , 0 < x }', '{ 2 , 0 \\geq x }'), cases('{ 1 , 0 < x }', '{ 2 , 0 \\geq x }'),
+        '\\frac{d}{dx} ' + cases('x+y=1', 'x-y=3'), '\\begin{cases} x+y=1 \\\\ x-y=3 \\end{array}',
+    ]) { const r = latexToExpr(l); ok('to nie układ równań: ' + l, !!r.error && !r.expr, r); }
+    for (const [l, want] of [
+        ['2 . x + y = 7', 'x+y=7'], ['2 . \\ 5 x + y = 3', '5x+y=3'], ['. 5 x + y = 3', '5x+y=3'], ['x ) y = 3', 'y=3'], ['2 x ) + y = 3', '+y=3'], ['{ 2 . x + y = 7 }', 'x+y=7'],
+        ['(1) -x+y=3', '(1)-x+y=3'], ['(1) \\ -x+y=3', '(1)-x+y=3'], ['(1) +x+y=3', '(1)+x+y=3'], ['(1) \\frac{1}{2}x+y=3', null], ['(1) \\sqrt{2}x+y=3', null],
+        ['2 \\, x = 0', '2x=0'],
+    ]) for (const at of [0, 1]) {
+        const r = latexToExpr(at ? cases('x-y=1', l) : cases(l, 'x-y=1'));
+        ok('początek wiersza do sprawdzenia: ' + l, r.uncertain === true && r.askSecond === true && (!want || r.expr === (at ? 'x-y=1; ' + want : want + '; x-y=1')), r);
+    }
+    for (const [l, want] of [
+        [cases('x : 2 > 1', 'x < 5'), 'x/2>1; x<5'], [cases('1x > 1', 'x < 5'), '1x>1; x<5'], [cases('x + 1 , 5 < 3', 'x > 0'), 'x+1,5<3; x>0'], [cases('x + 1 , 2 x < 3', 'x > 0'), 'x+1,2x<3; x>0'],
+        [cases('2 \\, - x > 0', 'x \\geq 1'), '2-x>0; x≥1'], [cases('2 ~ + x > 0', 'x \\geq 1'), '2+x>0; x≥1'],
+    ]) { const r = latexToExpr(l); ok('nierówności do sprawdzenia: ' + l, r.expr === want && r.uncertain === true, r); }
+    for (const [l, want] of [
+        [cases('x+y=3', '(x+1)-y=1'), 'x+y=3; (x+1)-y=1'], [cases('3x & + 2y = 12', 'x & - \\log y = 1'), '3x+2y=12; x-log y=1'], [cases('3 x & - 2 x & < 3', 'x > 0'), '3x-2x<3; x>0'],
+        [cases('x+y=3 \\\\[2mm] x-y=1'), 'x+y=3; x-y=1'], ['\\left\\{ \\begin{array}{l} x+y=3 \\\\ [ 4 p t ] x-y=1 \\end{array} \\right.', 'x+y=3; x-y=1'],
+        ['3 . \\left\\{ \\begin{array}{l} x+y=3 \\\\ x-y=1 \\end{array} \\right.', 'x+y=3; x-y=1'],
+    ]) { const r = latexToExpr(l); ok('układ pewny jak dotąd: ' + l, r.expr === want && !r.uncertain, r); }
+    // wzór w klamrach { } z podwojonym ukośnikiem modelu to nie układ
+    for (const [l, want] of [
+        ['\\{ \\\\frac{1}{2} + x \\}', '(1/2+x)'], ['\\left\\{ 2 \\\\cdot x + 1 \\right\\}', '(2*x+1)'], ['\\{ x + \\\\sqrt{2} \\}', '(x+sqrt(2))'], ['\\left\\{ \\\\left( x + 1 \\\\right) \\right\\}', '((x+1))'],
+    ]) { const r = latexToExpr(l); ok('wzór w klamrach: ' + l, r.expr === want && !r.uncertain, r); }
+    for (const l of ['{ \\left\\{ 3x-2y=12 \\right } \\\\ { x+4y=-10 }', '{ \\left\\{ 3x-2y=12 } \\\\ { x+4y=-10 }', '{ \\left\\{ 3x-2y=12 \\right. } \\\\ { \\left. x+4y=-10 \\right }']) {
+        const r = latexToExpr('\\begin{array}{l} ' + l + ' \\end{array}');
+        ok('klamra w wierszu, urwane \\right: ' + l, r.expr === '3x-2y=12; x+4y=-10' && r.uncertain === true && r.cut === true, r);
+    }
+    for (const good of ['C((n+1); 2)', 'C(sqrt(n); 2)', 'C(2(n+1); 3) = 10', '2*C((n-1); (k-1))', 'C((4+2)/2; 2)', 'C(7; 2(1+1))', 'x = 1; C(5; 2) = y', 'C(5; 2)x + y = 12; x - y = 1', 'Σ(k=1..5) k = x; x=1'])
+        ok('składnia przepuszcza: ' + good, isValidMathSyntax(good));
+    for (const bad of ['Σ(k=1..5) k; x=1', 'x=1; C(5; 2)', 'x=1; ;y=2', 'x=1)); (y=2']) ok('składnia odrzuca: ' + bad, !isValidMathSyntax(bad));
+}
 // urwane \right zostaje „ucięte”, także gdy wcześniej zadziała inny powód niepewności (PR #46)
 for (const l of ['\\frac { d } { d x } \\left( x ^ { 2 } + 1 \\right', '\\left( 9 \\ x \\right', '\\left( x + 1 : 2 \\right', '\\left( 2 \\frac { 1 } { 3 } x \\right', '\\left( 8 \\cdot 3 \\right) = \\left( 2 \\right'])
     { const r = latexToExpr(l); ok('ucięte i niepewne: ' + l, r.uncertain === true && r.cut === true, r); }
