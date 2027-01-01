@@ -1241,7 +1241,9 @@
                 const lo = m[1] != null ? pieceTex(m[1], fid) : '', hi = m[2] != null ? pieceTex(m[2], fid) : '';
                 if (lo == null || hi == null) return null;
                 const lim = m[1] != null ? '_{' + lo + '}^{' + hi + '}' : '';
-                s += hold('\\int' + lim + ' ' + inner + '\\,d' + m[4]); i += m[0].length; continue;
+                // ∫ (x + 1) dx: nawias wokół sumy zostaje (rysunek zewnętrzny nawias zdejmuje, a tu bez niego dx mnożyłoby tylko ostatni składnik)
+                const body = m[3].trim(), core = body.slice(1, -1), sum = body[0] === '(' && body.slice(-1) === ')' && !/^[^(]*\)/.test(core) && (topIndex(core, ' + ') > 0 || topIndex(core, ' − ') > 0);
+                s += hold('\\int' + lim + ' ' + (sum && !/^\\left\(/.test(inner) ? '\\left(' + inner + '\\right)' : inner) + '\\,d' + m[4]); i += m[0].length; continue;
             }
             if (c === 'd' && /^d[a-z](?![a-z])/.test(p.slice(i)) && !/[a-zA-Z]/.test(p[i - 1] || '')) { s += hold((i ? '\\,' : '') + 'd' + p[i + 1]); i += 2; continue; } // dx, dv — różniczka, nie d·x
             if (c === '⁺' || c === '⁻') { s += '^' + hold(c === '⁺' ? '+' : '-'); i++; continue; }

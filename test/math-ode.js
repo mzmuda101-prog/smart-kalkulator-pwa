@@ -127,5 +127,39 @@ for (const [q, want] of BIG) {
     ok('explain.ode: warunki', JSON.stringify(o.conds) === '[{"k":0,"at":"0","val":"1"},{"k":1,"at":"0","val":"0"}]', o.conds);
 }
 
+// ── 6. Audyt 2027-01: kroki bez skoków ──
+{
+    /** @param {string} q @returns {any[]} */
+    const steps = (q) => run(q).explain.steps;
+    /** @param {string} q @returns {string} */
+    const allText = (q) => steps(q).map((/** @type {any} */ s) => s.label + ': ' + (s.math || s.text || '')).join('\n');
+    // zapis Leibniza = ten sam wynik co z primem; wyniki niezależnie: SymPy dsolve
+    for (const [a, b] of [['dy/dx = 2xy', "y' = 2x*y"], ['dy/dx + y = sin(x)', "y' + y = sin(x)"], ['(dy)/(dx) = x*y, y(0) = 1', "y' = x*y, y(0) = 1"],
+        ['d^2y/dx^2 + y = sin(x)', "y'' + y = sin(x)"], ['d²y/dx² = x', "y'' = x"]])
+        ok(a + ' = ' + b, !!run(a) && run(a).text === run(b).text, run(a) && run(a).text);
+    ok('dy/dt: zmienna t', run('dy/dt = 2y').text === 'y = C · e^(2t)', run('dy/dt = 2y'));
+    ok('dy/dx ze zmienną t po prawej: nie zgadujemy', !run('dy/dx = 2t') || run('dy/dx = 2t').value === null);
+    ok('pochodna d/dx to nie równanie', !(run('d/dx x^2')?.explain || {}).ode);
+    // warunki widoczne w zadaniu i w pierwszym kroku
+    {
+        const r = run("y' = x*y, y(0) = 1").explain;
+        ok('warunek w zadaniu', r.solution.zadanie.zapis === 'y′ = x · y, y(0) = 1', r.solution.zadanie.zapis);
+        ok('warunek w kroku Równanie', /y\(0\) = 1/.test(allText("y' = x*y, y(0) = 1").split('\n').slice(0, 2).join(' ')), allText("y' = x*y, y(0) = 1").split('\n').slice(0, 2).join(' '));
+    }
+    // przewidywanie: pochodne i podstawienie
+    {
+        const t = allText("y'' + y = sin(x)");
+        ok('przewidywanie: y_s′ i y_s″', /y_s′ = .*\n?.*y_s″ = /s.test(t), t);
+        ok('przewidywanie: podstawienie przed układem', t.indexOf('y_s″ + y_s = 2B · cos(x) − 2A · sin(x)') > 0 && t.indexOf('y_s″ + y_s = ') < t.indexOf('2B = 0'), t);
+    }
+    // y″ = g(x): dwa całkowania, bez równania charakterystycznego (SymPy: C1 + C2*x + x**3/6 itd.)
+    for (const [q, w] of [["y'' = x", 'y = x³/6 + C₁x + C₂'], ["y'' = sin(x)", 'y = −sin(x) + C₁x + C₂'], ["y'' = 0", 'y = C₁x + C₂'],
+        ["y'' = sin(x), y(0) = 1, y'(0) = 2", 'y = 3x − sin(x) + 1']]) {
+        ok(q, run(q).text === w, run(q).text);
+        ok(q + ': bez równania charakterystycznego', !rules(run(q)).includes('rr-charakterystyczne') && rules(run(q)).includes('tablica-calek'));
+    }
+    ok("y' = cos(x): bez dzielenia przez 1", !/Wyznaczam y/.test(allText("y' = cos(x)")) && /Wyznaczam y/.test(allText("2y' = cos(x)") + allText("y' = 2y")), allText("y' = cos(x)"));
+}
+
 console.log(fail ? `❌ math-ode: ${fail} błędów, ${pass} ok` : `✅ math-ode: ${pass} ok`);
 process.exit(fail ? 1 : 0);
