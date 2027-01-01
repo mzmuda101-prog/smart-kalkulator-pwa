@@ -460,6 +460,12 @@
             return '(' + (num / a).toString() + '/' + (den / a).toString() + ')';
         });
     }
+    /* Słowo tak, jak je wpisano: po wycięciu spacji i ogonków z „foo x” zostaje „foox”, a z „prostokąt” „prostok”. */
+    function typedWord(/** @type {string} */ raw, /** @type {string} */ bad) {
+        var words = raw.toLowerCase().match(/[a-zà-ž]+/g) || [];
+        return words.filter(function (w) { return w.length > 1 ? w.indexOf(bad) >= 0 || (bad.indexOf(w) >= 0 && !FNS.id(w) && _FN_NAMES.indexOf(w) < 0) : false; })[0]
+            || words.filter(function (w) { return bad.indexOf(w) >= 0 && !/^[xyte]$/.test(w); })[0] || bad;
+    }
     /** @param {string} raw @param {{ degrees?: boolean, vars?: string[], rawExpr?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
     function compileGraphExpression(raw, opts) {
         var degrees = !!(opts && opts.degrees);
@@ -505,7 +511,7 @@
         var names = expr.match(/[a-z]+/g) || [];
         for (var i = 0; i < names.length; i++) {
             if (!Object.prototype.hasOwnProperty.call(allowedNames, names[i])) {
-                throw new Error('Nieznana nazwa: ' + names[i]);
+                throw new Error('Nieznana nazwa: ' + typedWord(baseStr, names[i]));
             }
         }
 
