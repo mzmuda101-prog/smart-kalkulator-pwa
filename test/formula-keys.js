@@ -961,6 +961,10 @@ for (const [typed, want] of [
     ['2 3/4+1/3', 37 / 12],              // liczba mieszana z klawiatury jak z klawisza □ □/□
     ['(2+3)/5', 1],
     ['sqrt(16)+1', 5],
+    ['100/4+20', 45], ['1/2*3', 1.5], ['1/2-3', -2.5], ['12/3/2', 2], ['2^-3*8', 1],
+    ['(2+3)/(4+1)+1', 2], ['1/(2+3)*10', 2], // nawias człowieka kończy mianownik przy następnym znaku
+    ['2/(2+3)^2', 0.08], ['2^(3)^2', 512],   // ale potęga za nim należy jeszcze do nawiasu
+    ['2^(3)4', 32], ['1/2^2+1', 1.25], ['1/3!+1', 7 / 6], ['1/sqrt(4)+1', 1.5], ['8^(1/3)+1', 3], ['1/(1+1/(1+1))+1', 5 / 3],
 ]) {
     const got = typePhysical(typed);
     ok('fizycznie „' + typed + '” → ' + want, near(val(got), want), got + ' = ' + val(got));
@@ -972,10 +976,22 @@ for (const [typed, want] of [
     ['3/4+2/5', '3/(4)+2/(5)'],                     // było 3/(4+2/(5)) = 15/22 zamiast 23/20
     ['x^n+1', 'x^(n+1)'],                           // symbol zostaje w wykładniku (paczka A)
     ['1/x+1', '1/(x+1)'],                           // tak samo w mianowniku
+    ['2^x=8', '2^(x)=8'],                           // relacja w wykładniku nie ma sensu, więc kończy też symbol
+    ['1/(x+1)+2', '1/((x+1))+2'],                   // zamknięty nawias kończy pole także ze zmienną
+    ['max(1/2;3)', 'max(1/(2);3)'],
 ]) {
     const got = typePhysical(typed);
     ok('fizycznie „' + typed + '” → ' + want, got === want, got);
 }
+
+// Jedna reguła końca pola dla obu ścieżek (tekst i drzewo): co kończy pole, a co w nim zostaje
+for (const [kind, text, ch, want] of [
+    ['den', '4', '+', true], ['den', '-4,5', '*', true], ['den', 'π', '+', true], ['den', '2^(3)', '/', true], ['den', '(x+1)^(2)', '-', true], ['den', '|2', '+', false],
+    ['den', 'x', '+', false], ['den', '2x', '*', false], ['den', 'sin(x)', '+', false], ['den', 'x^(2)', '+', false], ['den', '2+3', '*', false], ['den', '-', '3', false],
+    ['den', 'exp(2)', '+', true], ['den', 'C(5;2)', '+', true], ['den', 'ln(2)', '+', true], ['den', 'log_2(8)', '+', true], ['den', '∛(8)', '+', true], ['den', 'exp(x)', '+', false],
+    ['den', 'x(2)', '+', false], ['den', '□', '+', false], ['den', '', '+', false], ['den', '2+', '=', false], ['den', 'x', '=', true], ['den', 'x', ' ', true],
+    ['den', '4', '^', false], ['den', '(2+3)', '^', false], ['den', '(2+3)', '4', false], ['exp', '(3)', '4', true], ['exp', '3', '4', false], ['exp', '2', '(', true], ['exp', 'x', '(', false],
+]) ok('fieldEnds ' + kind + ' „' + text + '” + „' + ch + '” → ' + want, K.fieldEnds(kind, text, ch) === want);
 
 // ── Tabela ⌫ (2026-12-16): jedna ścieżka kasowania dla klawiszy ekranowych, fizycznych i systemowych (_calcSmartBackspace).
 //    Zapis: „|” = kursor, „[…]” = zaznaczenie. Każda kategoria: potęgi, indeksy, ułamki, pierwiastki, nawiasy, funkcje, puste □, zaznaczenie.

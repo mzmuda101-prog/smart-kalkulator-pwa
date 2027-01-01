@@ -517,6 +517,33 @@
         if (top.slotIdx > 0) { const p = top.parentBlock.slots[top.slotIdx - 1]; return withCursor(st, { slotId: p.id, index: p.items.length }); }
         return withCursor(st, { slotId: top.grandSlot.id, index: top.blockIdx });
     }
+    /** Pisanie liniowe: wychodzi z kolejnych mianowników, wykładników i indeksów, na których końcu stoi kursor, póki ends mówi, że są skończone.
+     * @param {EditorState} st @param {(kind: 'den'|'exp'|'sub', text: string) => boolean} ends @returns {EditorState} */
+    function exitFields(st, ends) {
+        const path = findPath(st.tree, st.cursor.slotId);
+        if (!path || path.length < 2) return st;
+        const m = toExprMap(st.tree);
+        let cur = st.cursor;
+        for (let i = path.length - 1; i >= 1; i--) {
+            const fr = path[i], name = fr.slot.name, pk = fr.parentBlock && fr.parentBlock.kind, sp = m.slots[fr.slot.id];
+            const kind = pk === 'frac' && name === 'den' ? 'den' : pk === 'pow' && name === 'exp' ? 'exp' : pk === 'sub' && name === 'sub' ? 'sub' : null;
+            if (!kind || !fr.grandSlot || cur.index !== fr.slot.items.length || !ends(kind, m.expr.slice(sp.start, sp.end))) break;
+            cur = { slotId: fr.grandSlot.id, index: fr.blockIdx + 1 };
+        }
+        return cur === st.cursor ? st : withCursor(st, cur);
+    }
+    /** Odwrotność exitFields: po skasowaniu znaku, który wyprowadził kursor z pola, wraca na jego koniec (100/4+⌫0 = 100/40).
+     * @param {EditorState} st @param {(kind: 'den'|'exp'|'sub', text: string) => boolean} ends @returns {EditorState} */
+    function reenterFields(st, ends) {
+        let inner = st;
+        for (;;) {
+            const sl = findSlot(inner.tree, inner.cursor.slotId), it = sl && sl.items[inner.cursor.index - 1];
+            if (!it || (it.kind !== 'frac' && it.kind !== 'pow' && it.kind !== 'sub')) break;
+            inner = moveLeft(inner);
+        }
+        const out = exitFields(inner, ends).cursor;
+        return out.slotId === st.cursor.slotId && out.index === st.cursor.index ? inner : st;
+    }
     /** @param {EditorState} st @param {'up'|'down'} dir @returns {EditorState} */
     function moveVertical(st, dir) {
         const path = findPath(st.tree, st.cursor.slotId);
@@ -1513,7 +1540,7 @@
         createTree: createTree, createState: createState, cloneTree: cloneTree, isTreeEmpty: isTreeEmpty,
         findSlot: findSlot, findPath: findPath, setCursor: withCursor,
         insertChar: insertChar, insertText: insertText, insertNode: insertNode, insertTemplate: insertTemplate,
-        moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown,
+        moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown, exitFields: exitFields, reenterFields: reenterFields,
         nextPlaceholder: nextPlaceholder, prevPlaceholder: prevPlaceholder,
         backspace: backspace, newRow: newRow, undo: undo, redo: redo,
         toLatex: toLatex, toExpr: toExpr, toExprMap: toExprMap,

@@ -1,0 +1,83 @@
+// [EN] Ułamki i potęgi z fizycznej klawiatury, znak po znaku w #calcExpr: wynik ma być taki, jak zapis czytany liniowo.
+//      Testy Node wołają same funkcje, a błąd z 2026-12-17 siedział w app.js przed nimi, dlatego ten zestaw pisze w prawdziwym polu.
+const { expect } = require('playwright/test');
+const { waitAppReady } = require('./calc-ui.helpers');
+
+/** Działanie (⟨Klawisz⟩ = klawisz specjalny) i wynik na ekranie. Wartości policzone poza aplikacją. */
+const CASES = [
+    ['100/4+20', '45'], ['3/4+2/5', '1,15'], ['1/2*3', '1,5'], ['1/2-3', '-2,5'], ['1/2/3', '0,166667'], ['12/3/2', '2'], ['1/2/3/4', '0,041667'],
+    ['2^3*4', '32'], ['2^3+1', '9'], ['2^-3', '0,125'], ['2^-3*8', '1'], ['2^(-3)*8', '1'], ['2^3^2+1', '513'], ['2^(3)4', '32'],
+    ['(2+3)/(4+1)+1', '2'], ['1/(2+3)*10', '2'], ['2/(2+3)^2', '0,08'], ['1/(1+1/(1+1))+1', '1,666667'], ['((2+3)/(4+1))*2', '2'],
+    ['1/2^2+1', '1,25'], ['1/3!+1', '1,166667'], ['1/sqrt(4)+1', '1,5'], ['1/pi+1', '1,31831'], ['1/|2-5|+1', '1,333333'], ['8^(1/3)+1', '3'],
+    ['2 3/4+1/3', '3,083333'], ['1/.5+2', '4'], ['max(1/2;3)', '3'],
+    ['2^x=8', 'x=3'], ['x/(1+2)=5', 'x=15'],
+    // dopisywanie w środku, poprawki i cofanie
+    ['100/4+⟨Backspace⟩0', '2,5'], ['2^3*⟨Backspace⟩1', '2147483648'], ['1/(2+3)*⟨Backspace⟩+1', '1,2'],
+    ['6*5⟨ArrowLeft⟩⟨ArrowLeft⟩/4', '7,5'], ['1/2+5⟨ArrowLeft⟩⟨ArrowLeft⟩*4', '7'], ['1/2+⟨ControlOrMeta+z⟩*3', '1,5'],
+];
+/** Symbol zostaje w polu (paczka A) — to świadome zachowanie, nie błąd. */
+const SYMBOLS = [['1/x+1', '(1)/(x+1)'], ['x^n+1', 'x^(n+1)'], ['1/2x+3', '(1)/(2x+3)'], ['1/sin(x)+1', '(1)/(sin(x)+1)'], ['1/(x+1)+2', '(1)/((x+1))+2']];
+
+const field = (page) => page.locator('#calcExpr');
+async function typeIn(page, text) {
+    await field(page).focus();
+    await page.keyboard.press('Escape');
+    await expect(field(page)).toHaveValue('');
+    for (const k of text.match(/⟨[^⟩]+⟩|[\s\S]/g) || []) {
+        if (k.length > 1) await page.keyboard.press(k.slice(1, -1)); else await page.keyboard.type(k);
+    }
+}
+const evalJs = (t) => Function('return (' + t.replace(/,/g, '.').replace(/\^/g, '**') + ')')();
+
+/** Losowe zwykłe działania, stałe ziarno; co czwarty znak z pomyłką (zbędny znak i ⌫) albo krokiem strzałkami. */
+function randomCases(count, seed) {
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
+    const num = () => (rnd() < 0.2 ? pick(['1,5', '0,25', '12,75']) : String(1 + Math.floor(rnd() * 40)));
+    const atom = (d) => { const a = d && rnd() < 0.3 ? '(' + expr(d - 1) + ')' : num(); return rnd() < 0.2 ? a + '^' + pick(['2', '3', '-1', '(2)']) : a; };
+    const expr = (d) => { let s = atom(d); for (let i = 1 + Math.floor(rnd() * 3); i > 0; i--) s += pick(['+', '-', '*', '/', '/']) + atom(d); return s; };
+    const typo = (c) => (!/\d/.test(c) || rnd() > 0.25 ? c : c + pick(['7⟨Backspace⟩', '+⟨Backspace⟩', '*⟨Backspace⟩', '⟨ArrowLeft⟩⟨ArrowRight⟩']));
+    return Array.from({ length: count }, () => { const clean = expr(2); return { clean, typed: clean.split('').map(typo).join('') }; });
+}
+
+function keyboardFractionsSuite(test) {
+    test.beforeEach(async ({ page }) => { await waitAppReady(page); });
+
+    test('działania z ułamkami i potęgami liczą się jak zapis liniowy', async ({ page }) => {
+        for (const [typed, want] of CASES) {
+            await typeIn(page, typed);
+            await expect.poll(() => page.evaluate(() => document.getElementById('calcResult').textContent.replace(/\s+/g, '').replace('−', '-')), { message: typed }).toBe(want);
+        }
+    });
+
+    test('symbol zostaje w mianowniku i wykładniku, zamknięty nawias go kończy', async ({ page }) => {
+        for (const [typed, want] of SYMBOLS) {
+            await typeIn(page, typed);
+            await expect(field(page), typed).toHaveValue(want);
+        }
+    });
+
+    for (const seed of [1, 2, 3]) test(`losowe działania z pomyłkami i strzałkami (${seed}): zapis w polu ma wartość zapisu liniowego`, async ({ page }) => {
+        for (const { clean, typed } of randomCases(20, seed)) {
+            await typeIn(page, typed);
+            const got = evalJs(await field(page).inputValue()), want = evalJs(clean);
+            expect(Math.abs(got - want) <= 1e-9 * Math.max(1, Math.abs(want)) || got === want, `${typed} → ${await field(page).inputValue()} = ${got}, ma być ${want}`).toBe(true);
+        }
+    });
+
+    test('Enter liczy, a klawisze ekranowe Wzorów dalej piszą w mianowniku', async ({ page }) => {
+        await typeIn(page, '100/4+20');
+        await page.keyboard.press('Enter');
+        await expect(field(page)).toHaveValue('45');
+        await page.keyboard.type('/9+1');
+        await expect(field(page)).toHaveValue('(45)/(9)+1');
+        await page.keyboard.press('Escape');
+        await page.locator('.calc-keys-toggle:visible').first().click();
+        for (const label of ['1', '□/□', '2', '+', '3']) {
+            await page.locator('#calcGrid .calc-kb-keys .calc-btn').filter({ has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + label.replace('+', '\\+') + '$') }) }).first().click();
+        }
+        await expect(field(page)).toHaveValue('(1)/(2+3)');
+    });
+}
+
+module.exports = { keyboardFractionsSuite };

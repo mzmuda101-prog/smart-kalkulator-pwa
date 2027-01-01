@@ -2018,7 +2018,9 @@
                     var ftBk = FT ? _ftActive(true) : null;
                     if (ftBk && !FT.isTreeEmpty(ftBk.tree) && (bs === be || (be === bs + 1 && bv.charAt(bs) === FT.SLOT) || _ftVarSel)) {
                         e.preventDefault();
-                        _ftCommit(FT.backspace(ftBk), { keepFocus: true });
+                        var bkSl = FT.findSlot(ftBk.tree, ftBk.cursor.slotId), bkIt = bkSl && bkSl.items[ftBk.cursor.index - 1], bkNext = FT.backspace(ftBk);
+                        if (FK && bkIt && bkIt.value) bkNext = FT.reenterFields(bkNext, function(kind, text) { return FK.fieldEnds(kind, text, bkIt.value); });
+                        _ftCommit(bkNext, { keepFocus: true });
                         return;
                     }
                     if (!FK) return;
@@ -2040,6 +2042,8 @@
                             _ftCommit(FT.insertChar(FT.backspace(ftIn), chIn), { keepFocus: true });
                             return;
                         }
+                        // [EN] 100/4+20: pole skończone wpisanym znakiem zostawiamy za sobą — reguła wspólna ze ścieżką tekstową niżej
+                        if (FK) ftIn = FT.exitFields(ftIn, function(kind, text) { return FK.fieldEnds(kind, text, chIn); });
                         var curSl = FT.findSlot(ftIn.tree, ftIn.cursor.slotId);
                         var prevIt = curSl && ftIn.cursor.index > 0 ? curSl.items[ftIn.cursor.index - 1] : null;
                         var prevVal = prevIt && (prevIt.kind === 'ch' || prevIt.kind === 'sym') ? prevIt.value : '';
@@ -2065,19 +2069,6 @@
                             _ftCommit(FT.insertChar(FT.backspace(ftIn), '→'), { keepFocus: true });
                             return;
                         }
-                        if (chIn === '+' || chIn === '-' || chIn === '−') {
-                            var ftOp = ftIn;
-                            var pOp = FT.findPath(ftIn.tree, ftIn.cursor.slotId);
-                            var topOp = pOp && pOp[pOp.length - 1];
-                            if (topOp && topOp.parentBlock && topOp.parentBlock.kind === 'pow' && topOp.slot.name === 'exp' &&
-                                ftIn.cursor.index === topOp.slot.items.length && topOp.slot.items.length > 0 &&
-                                topOp.slot.items.every(function(it) { return (it.kind === 'ch' || it.kind === 'sym') && /^[0-9.,]$/.test(it.value); })) {
-                                ftOp = FT.moveRight(ftOp);
-                            }
-                            e.preventDefault();
-                            _ftCommit(FT.insertChar(ftOp, chIn), { keepFocus: true });
-                            return;
-                        }
                         if (chIn === '=') {
                             var ovEq = _ftOvertypeEq(ftIn);
                             if (ovEq) {
@@ -2086,7 +2077,7 @@
                                 return;
                             }
                         }
-                        if (/^[0-9.,*×÷=]$/.test(chIn)) {
+                        if (/^[0-9.,+\-−*×÷=]$/.test(chIn)) {
                             e.preventDefault();
                             _ftCommit(FT.insertChar(ftIn, chIn), { keepFocus: true });
                             return;
@@ -2095,8 +2086,8 @@
                 }
                 if (!FK || e.inputType !== 'insertText' || !e.data) return;
                 var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
-                if (s == null || s !== en) return;
                 var v = calcExpr.value;
+                if (s == null || (s !== en && !(en === s + 1 && v.charAt(s) === FK.SLOT))) return; // [EN] zaznaczone puste □ to też kursor: „(” ma dać (□), nie samo „(”
                 var exitPre = _calcExitPrefix(e.data);
                 if (e.cancelable && !e.isComposing && (exitPre || e.data.length === 1)) {
                     var onSlot = v.charAt(s) === FK.SLOT || (s > 0 && v.charAt(s - 1) === FK.SLOT);
