@@ -662,53 +662,64 @@
         for (;;) {
             const c = _enclosingClose(v, pos);
             if (c < 0) return null;
-            if (_isFieldOpen(v, _matchingOpen(v, c))) { pos = c + 1; crossed = true; continue; }
+            const open = _matchingOpen(v, c);
+            if (_isFieldOpen(v, open) && !/log_$/i.test(v.slice(0, open))) { pos = c + 1; crossed = true; continue; } // [EN] log_( pisze człowiek
             return crossed ? c + 1 : null;
         }
     }
 
-    /** Działanie bez gołej zmiennej, które pisząc liniowo uważa się za skończone: 2, −3, 2^(3), 3!, sqrt(4), (x+1)^(2).
+    /** Zapis naukowy jak w silniku: 2e-3, 1,6E5. SCI_OPEN_RE: w trakcie pisania (2e|), więc „−” należy jeszcze do liczby. */
+    const SCI_RE = /(^|[^\w.,])\d+(?:[.,]\d+)?e[+−-]?\d+(?![\w.,])/gi;
+    const SCI_OPEN_RE = /(?:^|[^\w.,])\d+(?:[.,]\d+)?e$/i;
+    /** Iloraz gotowych wartości: liczby i „#”, z potęgą, silnią i %. (?![\d.,]) — jedna liczba pasuje w jeden sposób, więc długa nie zawiesza pola. */
+    const FINISHED_RE = (() => {
+        const value = '(?:(?:\\d+(?:[.,]\\d*)?|[.,]\\d+)(?![\\d.,])|#)';
+        const product = '[−-]?(?:' + value + '(?:[!%°²³]|\\^[−-]?' + value + ')*)+';
+        return new RegExp('^' + product + '(?:/' + product + ')*$');
+    })();
+
+    /** Działanie bez gołej zmiennej, które pisząc liniowo uważa się za skończone: 2, −3, 2e-3, 2^(3), 3!, sqrt(4), (1)/(3), (x+1)^(2).
      *  Nawias człowieka zamyka też zmienną, sama zmienna (x, 2x, sin(x)) albo działanie w polu (2+3) — nie.
      * @param {string} text */
     function _isFinishedOperand(text) {
+        // [EN] # = gotowa wartość, ? = zmienna poza nawiasem człowieka
+        let s = text.replace(SCI_RE, '$1#').replace(/[a-ząćęłńóśźż]+/gi, (w) => (/^(?:pi|inf|e)$/i.test(w) ? '#' : w)).replace(/[π∞]/g, '#'), prev = '';
         /** @param {string} t */
-        const hasVar = (t) => /[a-ząćęłńóśźż?]/i.test(t.replace(/pi|inf|e/gi, ''));
-        let s = text, prev = '';
-        while (s !== prev) { // [EN] od najgłębszego nawiasu: # = gotowa wartość, ? = zmienna poza nawiasem człowieka
+        const sign = (t) => (/[a-ząćęłńóśźż?]/i.test(t) ? '?' : '#');
+        while (s !== prev) { // [EN] od najgłębszego nawiasu; najpierw wszystkie potęgi i podstawy, żeby sin^(2)(30) i log_(1/(2))(8) były funkcją
             prev = s;
-            s = s.replace(/([a-z√∛∜]+(?:_(?:\d+|#))?(?:\^(?:\d+|#))?|[\^_/])?\(([^()]*)\)(?=(\/?))/gi, (_m, pre = '', inner, slash) => {
-                if (!pre && !slash) return '#';
-                const isField = /^[\^_/]$/.test(pre);
-                if (hasVar(inner) || (pre && !isField && !/^(?:[CVP]|[a-z]{3,}|ln|tg|tr|[√∛∜])(?![a-z])/i.test(pre))) return '?';
-                return (isField ? pre : '') + '#';
-            });
+            s = s.replace(/([\^_/])\(([^()]*)\)/g, (_m, op, inner) => op + sign(inner));
+            if (s !== prev) continue;
+            s = s.replace(/(?:\b[CVP]|(?:[a-zA-Z]{3,}|ln|tg|tr|[√∛∜])(?:_(?:\d+|#))?(?:\^(?:\d+|#))?)\(([^()]*)\)/g, (_m, inner) => sign(inner))
+                .replace(/\(([^()]*)\)(\/?)/g, (_m, inner, slash) => (slash ? sign(inner) : '#') + slash);
         }
-        return /^[−-]?(?:(?:[\d.,]+|pi|[πe∞#])(?:[!%°²³]|\^[−-]?(?:\d+|pi|[πe#]))*)+$/i.test(s);
+        return FINISHED_RE.test(s);
     }
 
     /** Czy znak ch wpisany z klawiatury na końcu pola wychodzi z niego (jedna reguła dla tekstu i drzewa MATM0_FTREE).
      *  Działanie kończy pole z gotową liczbą albo nawiasem człowieka: 3/(4|)+2/5 → 3/4 + 2/5, a symbol zostaje: x^(n|)+1 → x^(n+1).
      *  Spacja, relacja i „;” kończą każde niepuste pole, bo w ułamku ani w potędze nie mają sensu (2^(x|)=8).
      *  Klawisze na ekranie zostają przy okienkach (□/□ + „+” pisze w mianowniku) — tam człowiek widzi, gdzie pisze.
-     * @param {'exp'|'den'|'sub'} kind @param {string} text treść pola @param {string} ch */
-    function fieldEnds(kind, text, ch) {
+     * @param {'exp'|'den'|'sub'} kind @param {string} text treść pola @param {string} ch
+     * @param {boolean} [midEdit] człowiek wrócił kursorem do pola, za którym coś już stoi: (1)/(2|)+5 — działanie dopisuje się w polu */
+    function fieldEnds(kind, text, ch, midEdit) {
         const t = text.trim();
         if (!t || t.indexOf(SLOT) >= 0 || /[+\-−×·*÷:/^(=<>≤≥≠,;]$/.test(t)) return false;
         if (/^[\s=<>≤≥≠;]$/.test(ch)) return true;
-        if (/^[+\-−*×·÷:/]$/.test(ch)) return _isFinishedOperand(t);
+        if (/^[+\-−*×·÷:/]$/.test(ch)) return !midEdit && !(/[+\-−]/.test(ch) && SCI_OPEN_RE.test(t)) && _isFinishedOperand(t);
         if (ch === '(' && kind !== 'den' && /^[−-]?\d+(?:[.,]\d+)?$/.test(t)) return true;
         return kind === 'exp' && /^[(\da-ząćęłńóśźżπ]$/i.test(ch) && t.charAt(0) === '(' && _matchingClose(t, 0) === t.length - 1; // [EN] e^(2)x
     }
 
     /** Miejsce za ostatnim polem, które znak ch kończy (= s, gdy nie ma czego opuścić).
-     * @param {string} v @param {number} s @param {string} ch */
-    function _physicalFieldExit(v, s, ch) {
+     * @param {string} v @param {number} s @param {string} ch @param {boolean} [moved] kursor przyszedł tu strzałką albo stuknięciem, nie pisaniem */
+    function _physicalFieldExit(v, s, ch, moved) {
         let to = s;
         while (v.charAt(to) === ')') {
             const open = _matchingOpen(v, to);
             if (!_isFieldOpen(v, open) || (ch !== ' ' && /log_$/i.test(v.slice(0, open)))) break;
-            const p = v.charAt(open - 1);
-            if (!fieldEnds(p === '^' ? 'exp' : p === '/' ? 'den' : 'sub', v.slice(open + 1, to), ch)) break;
+            const p = v.charAt(open - 1), hasNext = /^\s*[^\s);]/.test(v.slice(to + 1));
+            if (!fieldEnds(p === '^' ? 'exp' : p === '/' ? 'den' : 'sub', v.slice(open + 1, to), ch, moved && hasNext)) break;
             to++;
         }
         return to;
@@ -1189,7 +1200,7 @@
 
     /** Skróty klawiatury fizycznej (/ ^ _ ( | oraz <= >= != ->) z ochroną jednostek, chemii i zwykłego tekstu.
      * @param {string} value @param {number} selStart @param {number} selEnd @param {string} data
-     * @param {{ isSentence?: boolean, isChem?: boolean, isChemPrefix?: boolean }} [opts]
+     * @param {{ isSentence?: boolean, isChem?: boolean, isChemPrefix?: boolean, moved?: boolean }} [opts]
      * @returns {{ value: string, selStart: number, selEnd: number } | null} */
     function physicalBeforeInput(value, selStart, selEnd, data, opts) {
         const v = String(value || '');
@@ -1201,8 +1212,9 @@
 
         if (s === e) {
             if (ch === '=' && s > 0 && INLINE_EQ_MAP[v.charAt(s - 1)]) {
-                const op = INLINE_EQ_MAP[v.charAt(s - 1)];
-                return { value: v.slice(0, s - 1) + op + v.slice(e), selStart: s, selEnd: s };
+                const op = INLINE_EQ_MAP[v.charAt(s - 1)], left = v.slice(0, s - 1) + v.slice(s);
+                const at = _physicalFieldExit(left, s - 1, op); // [EN] 2^x!=8: „!” nie było silnią, relacja staje za polem
+                return { value: left.slice(0, at) + op + left.slice(at), selStart: at + 1, selEnd: at + 1 };
             }
             const overEq = _tryOvertypeEq(v, s, ch);
             if (overEq) return overEq;
@@ -1216,7 +1228,7 @@
                 const to = _physicalCloseParen(v, s);
                 if (to != null) return { value: v, selStart: to, selEnd: to };
             }
-            const to = _physicalFieldExit(v, s, ch);
+            const to = _physicalFieldExit(v, s, ch, o.moved);
             if (to > s) {
                 if (ch === ' ') return { value: v.slice(0, to) + ' ' + v.slice(to), selStart: to + 1, selEnd: to + 1 };
                 return insertTemplate(v, to, to, ch === '(' ? { label: '(□)', tpl: '(□)' }

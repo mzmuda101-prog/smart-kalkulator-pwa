@@ -964,6 +964,9 @@ for (const [typed, want] of [
     ['100/4+20', 45], ['1/2*3', 1.5], ['1/2-3', -2.5], ['12/3/2', 2], ['2^-3*8', 1],
     ['(2+3)/(4+1)+1', 2], ['1/(2+3)*10', 2], // nawias człowieka kończy mianownik przy następnym znaku
     ['2/(2+3)^2', 0.08], ['2^(3)^2', 512],   // ale potęga za nim należy jeszcze do nawiasu
+    ['1/2e-3', 500], ['1/2E-3', 500], ['1/2e+3', 0.0005], ['2^3e-1', 2 ** 0.3], ['6/3e-2+1', 201], ['1/1,6e-3', 625], // „−” po 2e należy do liczby
+    ['1/e+1', 1 / Math.E + 1], // a samo e to stała Eulera
+    ['1/sin^2(30)+1', 5], ['1/cos^2(60)+1', 5], ['1/log_2(8)+1', 4 / 3], ['1/log_(1/2)(8)+1', 2 / 3],
     ['2^(3)4', 32], ['1/2^2+1', 1.25], ['1/3!+1', 7 / 6], ['1/sqrt(4)+1', 1.5], ['8^(1/3)+1', 3], ['1/(1+1/(1+1))+1', 5 / 3],
 ]) {
     const got = typePhysical(typed);
@@ -979,6 +982,8 @@ for (const [typed, want] of [
     ['2^x=8', '2^(x)=8'],                           // relacja w wykładniku nie ma sensu, więc kończy też symbol
     ['1/(x+1)+2', '1/((x+1))+2'],                   // zamknięty nawias kończy pole także ze zmienną
     ['max(1/2;3)', 'max(1/(2);3)'],
+    ['2^x!=8', '2^(x)≠8'], ['1/x!=2', '1/(x)≠2'], ['1/2!=3', '1/(2)≠3'], ['2^x<=8', '2^(x)≤8'], // dwuznakowa relacja też kończy pole
+    ['1/3!+1', '1/(3!)+1'],                         // a silnia zostaje silnią
 ]) {
     const got = typePhysical(typed);
     ok('fizycznie „' + typed + '” → ' + want, got === want, got);
@@ -991,7 +996,19 @@ for (const [kind, text, ch, want] of [
     ['den', 'exp(2)', '+', true], ['den', 'C(5;2)', '+', true], ['den', 'ln(2)', '+', true], ['den', 'log_2(8)', '+', true], ['den', '∛(8)', '+', true], ['den', 'exp(x)', '+', false],
     ['den', 'x(2)', '+', false], ['den', '□', '+', false], ['den', '', '+', false], ['den', '2+', '=', false], ['den', 'x', '=', true], ['den', 'x', ' ', true],
     ['den', '4', '^', false], ['den', '(2+3)', '^', false], ['den', '(2+3)', '4', false], ['exp', '(3)', '4', true], ['exp', '3', '4', false], ['exp', '2', '(', true], ['exp', 'x', '(', false],
+    ['den', '2e', '-', false], ['den', '2e', '+', false], ['den', '2E', '−', false], ['den', '2e', '*', true], ['den', '2e-3', '+', true], ['den', '1,6e-19', '*', true], ['den', 'e', '+', true], ['den', '2e-', '3', false],
+    ['den', 'sin^(2)(30)', '+', true], ['den', 'sin^(2)(x)', '+', false], ['den', 'log_(1/2)(8)', '+', true], ['den', 'log_(1/(2))(8)', '+', true], ['den', 'log_(x)(8)', '+', false],
+    ['exp', '(1)/(3)', '+', true], ['exp', '1/(3)', '+', true], ['exp', '(1)/(x)', '+', false], ['exp', '1,5', '*', true], ['den', '2^(1,5)', '+', true], ['den', '2^1,5', '+', true],
+    ['den', '.', '+', false], ['den', ',', '+', false], ['den', '.5', '+', true], ['den', 'pie', '+', false], ['den', 'pi', '+', true], ['den', 'c(2)', '+', false],
 ]) ok('fieldEnds ' + kind + ' „' + text + '” + „' + ch + '” → ' + want, K.fieldEnds(kind, text, ch) === want);
+// Powrót strzałką do pola, za którym coś stoi: działanie dopisuje się w polu, relacja dalej je kończy
+ok('fieldEnds po powrocie strzałką: + zostaje w polu', K.fieldEnds('den', '2', '+', true) === false);
+ok('fieldEnds po powrocie strzałką: = kończy pole', K.fieldEnds('den', '2', '=', true) === true);
+// Reguła działa przy każdym znaku, więc długi zapis nie może zawiesić pola
+for (const text of ['1'.repeat(200) + 'x', '1,'.repeat(100) + 'x', '1e1'.repeat(70) + 'x', '('.repeat(200), 'a'.repeat(200) + '(', '2!'.repeat(100) + 'x', '#^'.repeat(100) + 'x']) {
+    const t0 = performance.now(), got = K.fieldEnds('den', text, '+'), ms = performance.now() - t0;
+    ok('fieldEnds szybkie na „' + text.slice(0, 8) + '…” (' + text.length + ' znaków)', got === false && ms < 50, got + ', ' + ms.toFixed(1) + ' ms');
+}
 
 // ── Tabela ⌫ (2026-12-16): jedna ścieżka kasowania dla klawiszy ekranowych, fizycznych i systemowych (_calcSmartBackspace).
 //    Zapis: „|” = kursor, „[…]” = zaznaczenie. Każda kategoria: potęgi, indeksy, ułamki, pierwiastki, nawiasy, funkcje, puste □, zaznaczenie.

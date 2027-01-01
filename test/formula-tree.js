@@ -1168,22 +1168,34 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
     }
 }
 
-// Pisanie liniowe: exitFields wychodzi z pól skończonych znakiem, reenterFields po ⌫ wraca dokładnie tam, skąd znak wyszedł
+// Pisanie liniowe: exitFields wychodzi z pól skończonych znakiem
 {
     const all = () => true, none = () => false;
-    for (const [src, kinds] of [['(1)/(2)', 1], ['(1)/(2^(3))', 2], ['a_1', 1], ['x^(2^(3))', 2]]) {
+    for (const [src, kinds] of [['(1)/(2)', 1], ['(1)/(2^(3))', 2], ['a_1', 1], ['x^(2^(3))', 2], ['2 3/4', 1]]) {
         let st = FT.createState(FT.fromExpr(src));
         for (let i = 0; i < kinds; i++) st = FT.moveLeft(st);
         const out = FT.exitFields(st, all);
         ok('exitFields ' + src + ' wychodzi na koniec', out.cursor.slotId === out.tree.root.id && out.cursor.index === out.tree.root.items.length, out.cursor);
         ok('exitFields ' + src + ' bez zgody reguły zostaje', FT.exitFields(st, none) === st);
-        ok('reenterFields ' + src + ' wraca w to samo miejsce', cursorKey(FT.reenterFields(out, all).cursor) === cursorKey(st.cursor));
-        ok('reenterFields ' + src + ' bez zgody reguły zostaje', FT.reenterFields(out, none) === out);
         const mid = FT.moveLeft(st);
         ok('exitFields ' + src + ' ze środka pola nie wychodzi', FT.exitFields(mid, all) === mid);
     }
     const sqrt = FT.moveLeft(FT.createState(FT.fromExpr('sqrt(4)')));
     ok('exitFields nie wychodzi z pierwiastka', FT.exitFields(sqrt, all) === sqrt);
+
+    for (const [src, lefts, want] of /** @type {[string, number, boolean][]} */ ([['(1)/(2)', 1, false], ['(1)/(2)+5', 3, true]])) { // reguła wie, czy za polem coś stoi
+        let st = FT.createState(FT.fromExpr(src));
+        for (let i = 0; i < lefts; i++) st = FT.moveLeft(st);
+        /** @type {unknown[]} */ const seen = [];
+        FT.exitFields(st, (_kind, text, next) => { seen.push(text, next); return true; });
+        ok('exitFields ' + src + ' mówi, czy za polem coś stoi', seen[0] === '2' && seen[1] === want, seen);
+    }
+
+    // Licznik kreski: liczba w zapisie naukowym i funkcja z potęgą to jeden składnik
+    for (const [src, want] of [['2e-3', '(2e-3)/(□)'], ['5-2e3', '5-(2e3)/(□)'], ['(ln^(2)(5))/(3)', '((ln^(2)(5))/(3))/(□)'], ['3*ln^(2)(5)', '3*(ln^(2)(5))/(□)'], ['x^(2)(3)', 'x^(2)(3)/(□)']]) {
+        const st = FT.insertNode(FT.createState(FT.fromExpr(src)), 'frac');
+        ok('kreska po ' + src + ' → ' + want, FT.toExpr(st.tree) === want, FT.toExpr(st.tree));
+    }
 }
 
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);

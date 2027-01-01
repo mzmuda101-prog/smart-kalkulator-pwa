@@ -1729,6 +1729,11 @@
             if (changed) liveEval();
             else { _syncCalcDrawn(); _placeInlineHint(); }
         }
+        /** Znak (nie klocek) tuż przed kursorem w drzewie albo ''. */
+        function _ftPrevVal(st) {
+            var sl = window.MATM0_FTREE.findSlot(st.tree, st.cursor.slotId), it = sl && sl.items[st.cursor.index - 1];
+            return (it && it.value) || '';
+        }
         function _ftOvertypeEq(st) {
             var FT = window.MATM0_FTREE;
             if (!FT || !st) return null;
@@ -1841,8 +1846,7 @@
             // [EN] helper wspólnej ścieżki edycji diffem dla beforeinput (pamięta 1 krok ⌘Z tylko przy realnej zmianie)
             function _calcApplyEditDiff(v, nextVal, ns, ne, edit) { // [EN] edit(tekst) → { value }: ta sama zmiana, do odszukania wyniku po „=”
                 if (nextVal === v) {
-                    try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
-                    _kbSyncSel();
+                    _calcPlaceCaret(ns, ne);
                     if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
                     return;
                 }
@@ -1850,8 +1854,7 @@
                 while (ia < ibc && ia < ibn && v.charAt(ia) === nextVal.charAt(ia)) ia++;
                 while (ibc > ia && ibn > ia && v.charAt(ibc - 1) === nextVal.charAt(ibn - 1)) { ibc--; ibn--; }
                 _calcEditRange(ia, ibc, nextVal.slice(ia, ibn), edit && { carry: _carryFollow(edit) });
-                try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
-                _kbSyncSel();
+                _calcPlaceCaret(ns, ne);
                 _ftSyncFromField({ syncCursor: true, sel: { start: ns, end: ne } });
                 liveEval();
                 if (!_fxLatex) _syncCalcDrawn();
@@ -2018,17 +2021,23 @@
                     var ftBk = FT ? _ftActive(true) : null;
                     if (ftBk && !FT.isTreeEmpty(ftBk.tree) && (bs === be || (be === bs + 1 && bv.charAt(bs) === FT.SLOT) || _ftVarSel)) {
                         e.preventDefault();
-                        var bkSl = FT.findSlot(ftBk.tree, ftBk.cursor.slotId), bkIt = bkSl && bkSl.items[ftBk.cursor.index - 1], bkNext = FT.backspace(ftBk);
-                        if (FK && bkIt && bkIt.value) bkNext = FT.reenterFields(bkNext, function(kind, text) { return FK.fieldEnds(kind, text, bkIt.value); });
+                        var bkNext = FT.backspace(ftBk);
+                        if (_ftPrevVal(ftBk)) {
+                            var bkAt = _calcCaretBefore(FT.toExpr(bkNext.tree), FT.cursorToRange(bkNext.tree, bkNext.cursor).start);
+                            if (bkAt >= 0) bkNext = FT.setCursor(bkNext, FT.cursorFromRange(bkNext.tree, bkAt));
+                        }
                         _ftCommit(bkNext, { keepFocus: true });
                         return;
                     }
                     if (!FK) return;
                     // [EN] przejmujemy tylko, gdy mądre kasowanie robi coś innego niż zwykłe (□, klocek lim, powrót □ w „()”)
                     var plain = bs !== be ? bv.slice(0, bs) + bv.slice(be) : bv.slice(0, Math.max(0, bs - 1)) + bv.slice(bs);
-                    if (FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be)) return;
+                    var isPlain = FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be);
+                    var backAt = isPlain && bs === be ? _calcCaretBefore(plain, bs - 1) : -1;
+                    if (isPlain && (backAt < 0 || backAt === bs - 1)) return;
                     e.preventDefault();
                     _calcSmartBackspace(bs, be);
+                    if (backAt >= 0) _calcPlaceCaret(backAt, backAt);
                     liveEval();
                     return;
                 }
@@ -2042,12 +2051,21 @@
                             _ftCommit(FT.insertChar(FT.backspace(ftIn), chIn), { keepFocus: true });
                             return;
                         }
+                        var prevVal = _ftPrevVal(ftIn);
                         // [EN] 100/4+20: pole skończone wpisanym znakiem zostawiamy za sobą — reguła wspólna ze ścieżką tekstową niżej
-                        if (FK) ftIn = FT.exitFields(ftIn, function(kind, text) { return FK.fieldEnds(kind, text, chIn); });
+                        var exitFt = function(st, ch) {
+                            return FK ? FT.exitFields(st, function(kind, text, hasNext) { return FK.fieldEnds(kind, text, ch, hasNext && _calcCaretMoved()); }) : st;
+                        };
+                        if (chIn === '=' && (prevVal === '<' || prevVal === '>' || prevVal === '!')) {
+                            e.preventDefault();
+                            var relCh = prevVal === '<' ? '≤' : prevVal === '>' ? '≥' : '≠';
+                            _ftCommit(FT.insertChar(exitFt(FT.backspace(ftIn), relCh), relCh), { keepFocus: true });
+                            return;
+                        }
+                        ftIn = exitFt(ftIn, chIn);
                         var curSl = FT.findSlot(ftIn.tree, ftIn.cursor.slotId);
                         var prevIt = curSl && ftIn.cursor.index > 0 ? curSl.items[ftIn.cursor.index - 1] : null;
-                        var prevVal = prevIt && (prevIt.kind === 'ch' || prevIt.kind === 'sym') ? prevIt.value : '';
-                        var isUnitPre = /(?:^|\d\s*)[a-zA-Z]{1,3}$/.test(ftv.slice(0, fts));
+                        var isUnitPre = /(?:^|\d\s*)[a-zA-Z]{1,3}$/.test(ftv.slice(0, FT.cursorToRange(ftIn.tree, ftIn.cursor).start));
                         if (chIn === '/' && !isUnitPre && (!prevIt || prevIt.kind !== 'fn')) {
                             e.preventDefault();
                             _ftCommit(FT.insertNode(ftIn, 'frac'), { keepFocus: true });
@@ -2056,12 +2074,6 @@
                         if (chIn === '^' && !isUnitPre) {
                             e.preventDefault();
                             _ftCommit(FT.insertNode(ftIn, 'pow'), { keepFocus: true });
-                            return;
-                        }
-                        if (chIn === '=' && (prevVal === '<' || prevVal === '>' || prevVal === '!')) {
-                            e.preventDefault();
-                            var relCh = prevVal === '<' ? '≤' : prevVal === '>' ? '≥' : '≠';
-                            _ftCommit(FT.insertChar(FT.backspace(ftIn), relCh), { keepFocus: true });
                             return;
                         }
                         if (chIn === '>' && prevVal === '-') {
@@ -2103,11 +2115,13 @@
                                 return !!(C.parseSpecies && C.parseSpecies(tk));
                             });
                         })());
+                        var moved = _calcCaretMoved();
                         var editP = function(t) {
                             return FK.physicalBeforeInput(t, s, en, e.data, {
                                 isSentence: document.body.classList.contains('calc-sentence'),
                                 isChem: isChem || isChemPre,
-                                isChemPrefix: isChemPre
+                                isChemPrefix: isChemPre,
+                                moved: moved
                             });
                         };
                         var phys = editP(v);
@@ -4841,6 +4855,25 @@
             }
             _calcFreshCleared = false;
             _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: native, dir: dir, c: _calcCarry, d: _calcDoubt };
+        }
+        /** Kursor przestawiony pisaniem (np. „)” przechodzi za nawias), nie strzałką — zapamiętany jak po edycji. */
+        function _calcPlaceCaret(s, e) {
+            try { calcExpr.setSelectionRange(s, e); } catch (err) {}
+            _kbSyncSel();
+            if (calcExpr.value === _calcUndoSnap.v) { _calcUndoSnap.s = s; _calcUndoSnap.e = e; }
+        }
+        /** Czy od ostatniej edycji kursor przestawiono strzałką albo stuknięciem (wtedy człowiek celowo wszedł do pola). */
+        function _calcCaretMoved() {
+            var sel = _calcReadCurSel();
+            return calcExpr.value === _calcUndoSnap.v && (sel.s !== _calcUndoSnap.s || sel.e !== _calcUndoSnap.e);
+        }
+        /** ⌫ po znaku, który wyszedł z pola (100/4+⌫0): gdzie stał kursor, zanim ten znak wpisano; −1 = nie wiadomo albo to nie koniec pola. */
+        function _calcCaretBefore(text, at) {
+            for (var i = _calcUndo.length - 1; i >= 0; i--) {
+                var u = _calcUndo[i];
+                if (u.v === text) return u.s === u.e && u.s <= at && /^\)*$/.test(text.slice(u.s, at)) ? u.s : -1;
+            }
+            return -1;
         }
         function _calcCommitValue(nextVal, nextStart, nextEnd, opts) {
             _calcLastTap.ts = 0;

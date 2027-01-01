@@ -1,3 +1,4 @@
+// @ts-check
 // [EN] Ułamki i potęgi z fizycznej klawiatury, znak po znaku w #calcExpr: wynik ma być taki, jak zapis czytany liniowo.
 //      Testy Node wołają same funkcje, a błąd z 2026-12-17 siedział w app.js przed nimi, dlatego ten zestaw pisze w prawdziwym polu.
 const { expect } = require('playwright/test');
@@ -11,14 +12,23 @@ const CASES = [
     ['1/2^2+1', '1,25'], ['1/3!+1', '1,166667'], ['1/sqrt(4)+1', '1,5'], ['1/pi+1', '1,31831'], ['1/|2-5|+1', '1,333333'], ['8^(1/3)+1', '3'],
     ['2 3/4+1/3', '3,083333'], ['1/.5+2', '4'], ['max(1/2;3)', '3'],
     ['2^x=8', 'x=3'], ['x/(1+2)=5', 'x=15'],
+    // zapis naukowy, funkcja z potęgą albo podstawą, liczba mieszana
+    ['1/2e-3', '500'], ['1/2E-3', '500'], ['1/2e+3', '0,0005'], ['6/3e-2+1', '201'], ['2e-3/4+1', '1,0005'], ['2e-3^2*1e6', '4'], ['1/2e1^2+1', '1,0025'], ['1/e+1', '1,367879'],
+    ['1/sin^2(30)+1', '5'], ['1/cos^2(60)+1', '5'], ['1/log_(1/2)(8)+1', '0,666667'], ['ln^2(5)/1,5/2', '0,86343'], ['2 3/4*2', '5,5'],
     // dopisywanie w środku, poprawki i cofanie
+    ['1/2 + 100/4+⟨Backspace⟩0', '3'], ['1/2^3⟨ArrowRight⟩+⟨Backspace⟩4', '0,03125'],
+    ['1/2+5⟨ArrowLeft⟩⟨ArrowLeft⟩⟨ArrowLeft⟩+3', '5,2'], ['100+20⟨ArrowLeft⟩⟨ArrowLeft⟩⟨ArrowLeft⟩/4*3', '95'],
     ['100/4+⟨Backspace⟩0', '2,5'], ['2^3*⟨Backspace⟩1', '2147483648'], ['1/(2+3)*⟨Backspace⟩+1', '1,2'],
     ['6*5⟨ArrowLeft⟩⟨ArrowLeft⟩/4', '7,5'], ['1/2+5⟨ArrowLeft⟩⟨ArrowLeft⟩*4', '7'], ['1/2+⟨ControlOrMeta+z⟩*3', '1,5'],
 ];
 /** Symbol zostaje w polu (paczka A) — to świadome zachowanie, nie błąd. */
-const SYMBOLS = [['1/x+1', '(1)/(x+1)'], ['x^n+1', 'x^(n+1)'], ['1/2x+3', '(1)/(2x+3)'], ['1/sin(x)+1', '(1)/(sin(x)+1)'], ['1/(x+1)+2', '(1)/((x+1))+2']];
+const SYMBOLS = [['1/x+1', '(1)/(x+1)'], ['x^n+1', 'x^(n+1)'], ['1/2x+3', '(1)/(2x+3)'], ['1/sin(x)+1', '(1)/(sin(x)+1)'], ['1/(x+1)+2', '(1)/((x+1))+2'], ['1/x+1=3', '(1)/(x+1)=3'],
+    ['2^x!=8', '2^(x)≠8'], ['1/x!=2', '(1)/(x)≠2'], ['1/2!=3', '(1)/(2)≠3'], ['x/2+⟨Backspace⟩0', 'x/(20)'], ['2 3/4+1/3', '2 3/4+(1)/(3)'],
+    ['1/2+5⟨ArrowLeft⟩⟨ArrowLeft⟩⟨ArrowLeft⟩+3', '(1)/(2+3)+5']];
 
+/** @param {import('playwright/test').Page} page */
 const field = (page) => page.locator('#calcExpr');
+/** Pisze od pustego pola, znak po znaku. @param {import('playwright/test').Page} page @param {string} text */
 async function typeIn(page, text) {
     await field(page).focus();
     await page.keyboard.press('Escape');
@@ -27,19 +37,23 @@ async function typeIn(page, text) {
         if (k.length > 1) await page.keyboard.press(k.slice(1, -1)); else await page.keyboard.type(k);
     }
 }
+/** Stuknięcie klawisza ekranowego Wzorów. @param {import('playwright/test').Page} page @param {string} label */
+const tapKey = (page, label) => page.locator('#calcGrid .calc-kb-keys .calc-btn').filter({ has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + label.replace('+', '\\+') + '$') }) }).first().click();
+/** @param {string} t */
 const evalJs = (t) => Function('return (' + t.replace(/,/g, '.').replace(/\^/g, '**') + ')')();
 
-/** Losowe zwykłe działania, stałe ziarno; co czwarty znak z pomyłką (zbędny znak i ⌫) albo krokiem strzałkami. */
+/** Losowe zwykłe działania, stałe ziarno; co czwarty znak z pomyłką (zbędny znak i ⌫) albo krokiem strzałkami. @param {number} count @param {number} seed */
 function randomCases(count, seed) {
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
-    const num = () => (rnd() < 0.2 ? pick(['1,5', '0,25', '12,75']) : String(1 + Math.floor(rnd() * 40)));
+    const num = () => (rnd() < 0.2 ? pick(['1,5', '0,25', '12,75', '2e-3', '1,5E2']) : String(1 + Math.floor(rnd() * 40)));
     const atom = (d) => { const a = d && rnd() < 0.3 ? '(' + expr(d - 1) + ')' : num(); return rnd() < 0.2 ? a + '^' + pick(['2', '3', '-1', '(2)']) : a; };
     const expr = (d) => { let s = atom(d); for (let i = 1 + Math.floor(rnd() * 3); i > 0; i--) s += pick(['+', '-', '*', '/', '/']) + atom(d); return s; };
     const typo = (c) => (!/\d/.test(c) || rnd() > 0.25 ? c : c + pick(['7⟨Backspace⟩', '+⟨Backspace⟩', '*⟨Backspace⟩', '⟨ArrowLeft⟩⟨ArrowRight⟩']));
     return Array.from({ length: count }, () => { const clean = expr(2); return { clean, typed: clean.split('').map(typo).join('') }; });
 }
 
+/** @param {typeof import('playwright/test').test} test */
 function keyboardFractionsSuite(test) {
     test.beforeEach(async ({ page }) => { await waitAppReady(page); });
 
@@ -73,10 +87,24 @@ function keyboardFractionsSuite(test) {
         await expect(field(page)).toHaveValue('(45)/(9)+1');
         await page.keyboard.press('Escape');
         await page.locator('.calc-keys-toggle:visible').first().click();
-        for (const label of ['1', '□/□', '2', '+', '3']) {
-            await page.locator('#calcGrid .calc-kb-keys .calc-btn').filter({ has: page.locator('.calc-btn-label', { hasText: new RegExp('^' + label.replace('+', '\\+') + '$') }) }).first().click();
-        }
+        for (const label of ['1', '□/□', '2', '+', '3']) await tapKey(page, label);
         await expect(field(page)).toHaveValue('(1)/(2+3)');
+    });
+
+    test('ułamek z klawisza ekranowego w wykładniku kończy się znakiem z klawiatury', async ({ page }) => {
+        await typeIn(page, '8^');
+        await page.locator('.calc-keys-toggle:visible').first().click();
+        for (const label of ['□/□', '1']) await tapKey(page, label);
+        await page.locator('#calcGrid [data-kb-util="right"]:visible').first().click();
+        await tapKey(page, '3');
+        await page.keyboard.type('+1');
+        await expect(field(page)).toHaveValue('8^((1)/(3))+1');
+        await expect(page.locator('#calcResult')).toHaveText('3');
+    });
+
+    test('liczba mieszana: działanie nie wpada do jej mianownika na rysunku', async ({ page }) => {
+        await typeIn(page, '2 3/4*2');
+        await expect(page.locator('[data-scope="den"]:visible')).toHaveText(['4']);
     });
 }
 

@@ -1,4 +1,5 @@
-const { test, devices } = require('playwright/test');
+// @ts-check
+const { test } = require('playwright/test');
 const { keyboardFractionsSuite } = require('./keyboard-fractions.helpers');
 
 // Fizyczna klawiatura: tylko komputer, reszta projektów pominięta.

@@ -1,3 +1,4 @@
+// @ts-check
 const { test } = require('playwright/test');
 const { keyboardFractionsSuite } = require('./keyboard-fractions.helpers');
 
