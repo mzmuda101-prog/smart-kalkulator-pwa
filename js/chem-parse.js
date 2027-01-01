@@ -368,7 +368,42 @@
         return 'Nie umiem przeczytać wzoru ' + bad;
     }
 
-    const API = { NONMETALS, whyNot, normalize, parseReaction, drawCe, drawLatex, chargeTail, parseSpecies, molarMass, speciesCe, speciesText, reactionCe, reactionText, allTerms };
+    /** małe litery, które po poprawieniu dają symbole pierwiastków: „h2o”, „fe2o3”, „ca(oh)2” @param {string} w */
+    const lowerFormula = (w) => {
+        const words = /^[a-z][a-z\d()]*$/.test(w) ? w.match(/[a-z]+/g) || [] : [];
+        // ok[i] = reszta od i dzieli się na symbole; od końca, bo rekurencja na „cococo…z” rosła wykładniczo i zamrażała kartę
+        const splits = (/** @type {string} */ s) => {
+            const ok = new Array(s.length + 1).fill(false);
+            ok[s.length] = true;
+            for (let i = s.length - 1; i >= 0; i--) ok[i] = [1, 2].some((n) => i + n <= s.length && ok[i + n] && EL()[s[i].toUpperCase() + s.slice(i + 1, i + n)]);
+            return ok[0];
+        };
+        return words.length > 0 && words.every(splits);
+    };
+    /**
+     * wpis, który prawie jest chemią i nic innego go nie policzyło: „Fe + O2 = Fe2O3”, „fe + o2 -> fe2o3”, „masa molowa h2o”.
+     * „+” i brak indeksu 1 odróżniają reakcję od wzorów z fizyki (P1V1 = P2V2) @param {string} raw
+     */
+    function nearMiss(raw) {
+        const say = (/** @type {string} */ text) => ({ value: null, unit: null, text, kind: 'chem', error: 'chem' });
+        const mass = /^(?:masa molowa|molar mass)(?: (?:of|z|dla))? (\S+)$/i.exec(raw);
+        if (mass) return lowerFormula(mass[1]) ? say('Symbole pierwiastków piszemy wielką literą, np. H2O, NaCl') : null;
+        if (raw.indexOf('+') < 0) return null;
+        const eq = raw.split('=');
+        if (eq.length === 2 && !/[<>]/.test(raw) && !/[A-Za-z]1(?!\d)/.test(raw)) {
+            const fixed = eq[0].trim() + ' -> ' + eq[1].trim(), r = parseReaction(fixed);
+            const terms = r ? allTerms(r) : [], isCompound = (/** @type {Species} */ t) => Object.keys(t.atoms).length > 1;
+            // znak rozpoznawczy: związek z indeksem (Fe2O3) albo związek i cząsteczka pierwiastka (Na + Cl2 = NaCl); „A + B = C” i „F = m*a” nie mają żadnego
+            if (terms.some((t) => isCompound(t) && /\d/.test(t.formula)) || (terms.some(isCompound) && terms.some((t) => /^(?:H|N|O|F|Cl|Br|I)2$/.test(t.formula)))) return say('Użyj strzałki -> zamiast =');
+        }
+        const sides = raw.split(/\s*(?:<=>|->|=>|→|⇌)\s*/);
+        const toks = sides.join(' + ').split(/\s*\+\s*/).map((x) => x.replace(/^\d+ ?/, ''));
+        return sides.length === 2 && toks.some((x) => /\d/.test(x)) && toks.every(lowerFormula) ? say('Symbole pierwiastków piszemy wielką literą, np. Fe, O2, H2O') : null;
+    }
+    /** składniki masy molowej w kolejności ze wzoru @param {Species} sp */
+    const massParts = (sp) => Object.keys(sp.atoms).map((el) => ({ el, n: sp.atoms[el], mass: EL()[el].mass }));
+
+    const API = { NONMETALS, nearMiss, massParts, whyNot, normalize, parseReaction, drawCe, drawLatex, chargeTail, parseSpecies, molarMass, speciesCe, speciesText, reactionCe, reactionText, allTerms };
     g.MATM0_CHEM = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

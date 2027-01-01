@@ -1861,6 +1861,9 @@
         if (/^(?:σ|sigma|lim|granica|pochodna|calka|dziedzina|zbior|asymptot|monotonicznosc|ekstrema|pole|parzystosc|odwrotna|funkcja|okres|styczna|ciaglosc|ciag)\b/i.test(low)) return null;
         if (/->|→|⇌|⇄/.test(orig)) return null;
 
+        // „zamień 1+i na postać trygonometryczną”: czasownik przed znaną formą
+        if ((m = /^(?:zamien|przeksztalc|zapisz|przedstaw)\s+(?:liczbe\s+)?(?=.+\s(?:na|w|do)\s+postac)/.exec(low))) return detect(orig.slice(m[0].length));
+
         // 1. Równania kwadratowe w ℂ (wyłącznie gdy użytkownik jawnie poprosi o ℂ / zespolone)
         if ((m = /^(?:(?:rozwiaz|solve)\s+)?(.+=.+?)\s+(?:w\s+(?:c|ℂ)|zespolon[ey]|w\s+zespolonych)\s*$/i.exec(low))) {
             var eqBody = m[1].trim();
@@ -1887,6 +1890,11 @@
             var deg3 = parseDegreeWord(m[1]);
             var body3 = orig.slice(orig.toLowerCase().indexOf(' z ') + 3).replace(/\s+w\s+(?:c|ℂ)\s*$/i, '').trim();
             if (deg3 && isComplexOrRealConst(body3)) return { mode: 'roots', n: deg3, src: body3 };
+        }
+        // „pierwiastki z -1”: oba pierwiastki kwadratowe; „pierwiastek z 9” zostaje zwykłym 3, więc pojedynczy tylko dla zespolonych i ujemnych
+        if ((m = /^pierwiast(ki|ek)(?:\s+kwadratowy)?\s+z\s+(.+)$/i.exec(low))) {
+            var bodySq = orig.slice(orig.length - m[2].length).trim();
+            if (m[1] === 'ki' ? isComplexOrRealConst(bodySq) : isPureComplexExpr(bodySq) || /^[−-]\s*\d+(?:[.,]\d+)?$/.test(bodySq)) return { mode: 'roots', n: 2, src: bodySq };
         }
         // sqrt(-9), √(-9), sqrt(i), √(3+4i), √i — pierwiastki kwadratowe w ℂ
         if ((m = /^(?:sqrt|√)\s*\((.+)\)$/.exec(orig)) || (m = /^√\s*([−-]?\d+(?:[.,]\d+)?|i)$/.exec(orig))) {
@@ -1942,7 +1950,7 @@
             var bTr = orig.slice(orig.length - m[1].length).trim();
             if (bTr && isComplexOrRealConst(bTr)) return { mode: 'trig', src: bTr };
         }
-        if ((m = /^(.+?)\s+(?:na|w)\s+postac[i]?\s+trygonometryczn[aeą]$/i.exec(low))) {
+        if ((m = /^(.+?)\s+(?:na|w|do)\s+postac[i]?\s+trygonometryczn(?:[aeą]|ej)$/i.exec(low))) {
             var bTr2 = orig.slice(0, m[1].length).trim();
             if (bTr2 && isComplexOrRealConst(bTr2)) return { mode: 'trig', src: bTr2 };
         }
@@ -1950,7 +1958,7 @@
             var bEx = orig.slice(orig.length - m[1].length).trim();
             if (bEx && isComplexOrRealConst(bEx)) return { mode: 'exp', src: bEx };
         }
-        if ((m = /^(.+?)\s+(?:na|w)\s+postac[i]?\s+wykladnicz[aeą]$/i.exec(low))) {
+        if ((m = /^(.+?)\s+(?:na|w|do)\s+postac[i]?\s+wykladnicz(?:[aeą]|ej)$/i.exec(low))) {
             var bEx2 = orig.slice(0, m[1].length).trim();
             if (bEx2 && isComplexOrRealConst(bEx2)) return { mode: 'exp', src: bEx2 };
         }

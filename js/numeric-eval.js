@@ -460,6 +460,15 @@
             return '(' + (num / a).toString() + '/' + (den / a).toString() + ')';
         });
     }
+    /* Słowo tak, jak je wpisano: po wycięciu spacji i ogonków z „foo x” zostaje „foox”, z „oś” samo „o”. Szukamy wśród słów,
+       których aplikacja nie zna (known), po ich kawałkach bez ogonków, dłuższe przed jednoliterowymi. */
+    function typedWord(/** @type {string} */ raw, /** @type {string} */ bad, /** @type {Record<string, boolean>} */ known) {
+        var words = (raw.toLowerCase().match(/[a-zà-öø-ž]+/g) || []).filter(function (w) {
+            return !Object.prototype.hasOwnProperty.call(known, w) && !FNS.id(w) && _FN_NAMES.indexOf(w) < 0
+                && w.split(/[^a-z]+/).some(function (f) { return f && (bad.indexOf(f) >= 0 || f.indexOf(bad) >= 0); });
+        });
+        return words.filter(function (w) { return w.length > 1; })[0] || words[0] || bad;
+    }
     /** @param {string} raw @param {{ degrees?: boolean, vars?: string[], rawExpr?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
     function compileGraphExpression(raw, opts) {
         var degrees = !!(opts && opts.degrees);
@@ -505,7 +514,7 @@
         var names = expr.match(/[a-z]+/g) || [];
         for (var i = 0; i < names.length; i++) {
             if (!Object.prototype.hasOwnProperty.call(allowedNames, names[i])) {
-                throw new Error('Nieznana nazwa: ' + names[i]);
+                throw new Error('Nieznana nazwa: ' + typedWord(baseStr, names[i], allowedNames));
             }
         }
 

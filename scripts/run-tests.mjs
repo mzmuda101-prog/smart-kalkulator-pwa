@@ -48,6 +48,7 @@ const SUITES = [
     'test/timezone-regression.js',
     'test/hint-rules.js',
     'test/synonyms.js',
+    'test/natural-input.js', // [EN] zwykłe zdania i podpowiedzi zamiast ślepych zaułków (audyt 2027-01)
     'test/math-steps.js',
     'test/algebra-native.js', // [EN] algebra na natywnym modelu kroków: walidator, plan, opisy, „Pokaż przejście”, karty błędów
     'test/steps-human.js', // [EN] treść kroków jak u korepetytora: NWW, skracanie z dziedziną, sprawdzenia, zdania

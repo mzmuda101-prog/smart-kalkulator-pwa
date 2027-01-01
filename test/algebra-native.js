@@ -121,7 +121,8 @@ for (const q of ['2^(2x) - 5*2^x + 4 = 0', '4^x - 3*2^x + 2 = 0', '9^x - 4*3^x +
 }
 for (const q of ['(x-1)(x^2+1) = 0', 'x^3 + x = 0', 'x^4 + x^2 - 6 = 0']) ok('po „lub” nie znika reszta rozwiązań: ' + q, deep(cards('rozwiąż ' + q)).every((k) => !k.przed || !/ lub /.test(k.przed.zapis)));
 ok('układ z kwadratem: przejście z jednego równania', plain(krok('rozwiąż x^2 + y^2 = 25; x + y = 7', /^Wyznaczam y/)[0].przed.zapis) === 'x + y = 7');
-ok('dodawanie równań nie udaje przejścia całego układu', krok('rozwiąż x + y = 5; x - y = 1', /^Dodaję równania/).every((k) => !k.przed));
+const dodaję = krok('rozwiąż x + y = 5; x - y = 1', /^Dodaję równania/);
+ok('dodawanie równań nie udaje przejścia całego układu', dodaję.length > 0 && dodaję.every((k) => !k.przed), dodaję.length);
 /** @param {string} q @param {RegExp} co */
 const zmiana = (q, co) => { const k = krok(q, co)[0]; return k && k.przed ? [plain(k.przed.zapis), k.relacja] : null; };
 for (const [q, co, from0, rel] of /** @type {[string, RegExp, string, string][]} */ ([ // [EN] dziedzina nie kasuje postaci równania, a krok warunkowy nie dostaje ⇔
@@ -136,7 +137,8 @@ const czemu = (q, co) => krok('rozwiąż ' + q, co).map((k) => k.dlaczego).join(
 ok('układ nierówności: znak w opisie', /ujemna/.test(czemu('x^2 - 5x < -6; x > 0', /wszystko na lewą/)) && !/coś = 0/.test(czemu('x^2 - 5x < -6; x > 0', /wszystko na lewą/)), czemu('x^2 - 5x < -6; x > 0', /wszystko na lewą/));
 ok('układ mieszany: przypadki nierówności i równania', /nierówność/.test(czemu('|x-2| > 3; x > 0', /oba przypadki/)) && /równanie/.test(czemu('|x-2| = 3; x > 0', /oba przypadki/)));
 ok('podwójna nierówność: trzy części', /trzech częściach/.test(czemu('|x-2| < 3', /podwójną nierówność$/)) && /trzech częściach/.test(czemu('|x-2| < 3; x > 0', /^Rozwiązuję podwójną/)));
-ok('układ 3 × 3: sprawdzenie mówi o wszystkich równaniach', !/obu/.test(czemu('x+y+z=6; x-y+z=2; 2x+y-z=1', /^Sprawdzenie/)) && /obu/.test(czemu('x+y=5; x-y=1', /^Sprawdzenie/)));
+const spr3 = krok('rozwiąż x+y+z=6; x-y+z=2; 2x+y-z=1', /^Sprawdzenie/), opis3 = czemu('x+y+z=6; x-y+z=2; 2x+y-z=1', /^Sprawdzenie/);
+ok('układ 3 × 3: sprawdzenie mówi o wszystkich równaniach', spr3.length > 0 && /każdego z równań/.test(opis3) && !/obu/.test(opis3) && /obu/.test(czemu('x+y=5; x-y=1', /^Sprawdzenie/)), [spr3.length, opis3]);
 ok('indeks: wstawiam liczbę, nie wyrażenie', /Znam już jedną niewiadomą/.test(czemu('x_1 + x_2 = 5; x_1 - x_2 = 1', /do pierwszego równania/)));
 for (const q of ['2x^2 - 5x + 1 = 0', '-2x^2 + 3x + 1 = 0', 'x^2 - 3x + 1 = 0', 'x^2/2 - 3x + 1 = 0', 'x^2/2 - 3x/2 + 1 = 0', '2x^2 - 7x + 3 = 0']) {
     const l = krok('rozwiąż ' + q, /^Liczę dwa/).flatMap((k) => plain(k.po.zapis).split('\n')).map((t) => t.split(/ [=≈] /));

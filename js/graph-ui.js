@@ -750,7 +750,7 @@
         var unk = parsed.filter(function(p) { return p.type === 'unknown'; })[0];
         if (unk) { // [EN] w trakcie pisania („sin(”, „x^”) to nie błąd — dopiero pełny, nieznany tekst
             var open = (unk.raw.match(/\(/g) || []).length - (unk.raw.match(/\)/g) || []).length;
-            return open > 0 || /[+\-*\/^=(]\s*$/.test(unk.raw) ? 'Tryb: komenda niekompletna…' : 'Tryb: nie rozumiem tej komendy';
+            return open > 0 || unk.hint || /[+\-*\/^=(]\s*$/.test(unk.raw) ? 'Tryb: komenda niekompletna…' : 'Tryb: nie rozumiem tej komendy';
         }
         if (parsed.length > 1) return 'Tryb: wieloseria ' + parsed.length + '×';
         switch (parsed[0].type) {
@@ -1039,7 +1039,7 @@
     function cmdSyntaxFor(raw, caret) {
         if (!raw || !raw.trim()) return null;
         if (caret == null || caret < 0 || caret > raw.length) caret = raw.length;
-        raw = raw.replace(/(^|;;)(\s*wykres(?:\s+funkcji)?\s+)(?=\S)/gi, function(_m, sep, w) { return sep + ' '.repeat(w.length); }); // [EN] jak parseCommandSeries; spacje trzymają pozycję kursora
+        raw = raw.split(';;').map(function(p) { return p.replace(CMD_LEAD_RE, function(w) { return ' '.repeat(w.length); }); }).join(';;'); // [EN] jak parseCommandSeries; spacje trzymają pozycję kursora
         // 1) seria pod kursorem
         var sr = rangeAtCaret(splitRanges(raw, /;;/g), caret).r;
         var seriesText = raw.slice(sr[0], sr[1]);
@@ -1561,13 +1561,105 @@
         // _noConst=true pomija rozwijanie (używane w looksLikeCommand, by uniknąć rekurencji).
         if (!_noConst) raw = resolveCommandConstants(raw, STATE.constants);
         var series = splitCommandSeries(raw);
-        return series.map(function(item) {
-            item = item.replace(/^\s*wykres(?:\s+funkcji)?\s+(?=\S)/i, ''); // [EN] „wykres x^2-3”: słowo opcjonalne, inaczej sklejało się w „wykresx”
+        return [].concat.apply([], series.map(function(part) {
+            var item = naturalGeometry(part.replace(CMD_LEAD_RE, ''));
+            var one = parseCommandItem(item);
+            return one.type === 'unknown' ? explainUnknown(item, one) : [one];
+        }));
+    }
+
+    // Słowo przed wzorem jest opcjonalne: „wykres x^2-3”, „narysuj wykres funkcji y=x^2”, „plot sin(x)”.
+    // „plot + x”, „wykres - x”: to nazwa w działaniu, nie polecenie; po „wykres funkcji” minus należy już do wzoru.
+    var CMD_LEAD_RE = /^\s*(?:(?:na)?rysuj|plot|wykresy?)(?:(?:\s+wykresy?(?:\s+funkcj[ięe])?|\s+funkcj[ięe])(?:\s*:\s*|\s+(?![\s:*/^=]|\+\s))|(?:\s*:\s*|\s+(?![\s:*/^=]|[+\-−]\s)))(?=\S)/i;
+    // Figura po polsku bez „=”: „prostokąt 100x50” → „prostokąt=100x50”, „okrąg r=50” → „okrąg=50”.
+    function naturalGeometry(item) {
+        return item
+            .replace(/^(rect|prostok[aą]t)\s+(\d+(?:[.,]\d+)?)\s*(?:x|×|na)\s*(\d+(?:[.,]\d+)?)(?=\s*(?:$|,,|\|))/i, '$1=$2x$3')
+            .replace(/^(circle|okr[aą]g|ko[lł]o)\s+(?:o\s+promieniu\s+|r\s*=?\s*)?(\d+(?:[.,]\d+)?)(?=\s*(?:$|,,|\|))/i, '$1=$2');
+    }
+    /** „trójkąt 3 4 5”: trzy boki; null, gdy to nie ten zapis */
+    function triangleFromSides(item) {
+        // goły przecinek to ułamek („3,4 5,6” = dwa boki); oddziela dopiero ze spacją albo w trzech całkowitych „3,4,5”
+        var m = /^(?:triangle|tr[oó]jk[aą]t)\s+(?:o\s+bokach\s+)?(\d+(?:[.,]\d+)?)(?:\s*[;x×]\s*|,?\s+)(\d+(?:[.,]\d+)?)(?:\s*[;x×]\s*|,?\s+)(\d+(?:[.,]\d+)?)\s*$/i.exec(item)
+            || /^(?:triangle|tr[oó]jk[aą]t)\s+(?:o\s+bokach\s+)?(\d+),(\d+),(\d+)\s*$/i.exec(item);
+        if (!m) return null;
+        var a = parseGraphNumber(m[1], 0), b = parseGraphNumber(m[2], 0), c = parseGraphNumber(m[3], 0);
+        if (!(a + b > c && a + c > b && b + c > a)) {
+            return { type: 'trojkat', error: 'Z boków ' + [a, b, c].map(formatNum).join(', ') + ' nie da się zbudować trójkąta: suma dwóch boków musi być większa od trzeciego.' };
+        }
+        var px = (b * b + c * c - a * a) / (2 * c);
+        return { type: 'trojkat', vertices: [{ x: 0, y: 0 }, { x: c, y: 0 }, { x: px, y: Math.sqrt(Math.max(0, b * b - px * px)) }], ox: 0, oy: 0, label: '', oz: 0 };
+    }
+    var FIGURE_HINTS = [
+        [/^(?:rect|prostok[aą]t)(?![a-zà-ż])/i, 'Prostokąt zapisz tak: prostokąt=100x50'],
+        [/^(?:circle|okr[aą]g|ko[lł]o)(?![a-zà-ż])/i, 'Okrąg zapisz tak: okrąg=50 (50 to promień)'],
+        [/^(?:triangle|tr[oó]jk[aą]t)(?![a-zà-ż])/i, 'Trójkąt zapisz bokami: trójkąt 3 4 5, albo wierzchołkami: trójkąt=0;0/4;0/0;3'],
+        [/^punkt(?![a-zà-ż])/i, 'Punkt zapisz tak: punkt=10;20'],
+        [/^(?:siatka|grid)(?![a-zà-ż])/i, 'Siatkę zapisz tak: siatka=400x300 ,, co=100x100'],
+        [/^(?:wielok[aą]t|poly)(?![a-zà-ż])/i, 'Wielokąt zapisz tak: wielokąt=6;50 (6 boków, promień 50)'],
+    ];
+    /** Podział na najwyższym poziomie nawiasów; „1,5” to liczba, nie dwa kawałki. @param {string} s @param {RegExp} sepRe */
+    function splitTop(s, sepRe) {
+        var out = [], depth = 0, from = 0, m;
+        for (var i = 0; i < s.length; i++) {
+            var c = s.charAt(i);
+            if ('([{'.indexOf(c) >= 0) depth++;
+            else if (')]}'.indexOf(c) >= 0) depth--;
+            else if (depth === 0 && (m = sepRe.exec(s.slice(i))) && !(c === ',' && /\d$/.test(s.slice(0, i)) && /^,\d/.test(s.slice(i)))) {
+                out.push(s.slice(from, i)); i += m[0].length - 1; from = i + 1;
+            }
+        }
+        return out.concat(s.slice(from)).map(function(p) { return p.trim(); }).filter(Boolean);
+    }
+    /** „x>0”, „x<5” → „0<x<5”; gdy warunków nie da się złożyć, ogólny wzór, a nie ich część. @param {string[]} conds @param {number[]} xs policzone granice */
+    function joinBounds(conds, xs) {
+        if (conds.length === 1) return conds[0];
+        var lo = null, hi = null;
+        for (var i = 0; i < conds.length; i++) {
+            var m = /^x\s*(<=|>=|[<>≤≥])\s*([^<>=≤≥]+)$/i.exec(conds[i]);
+            var side = m && { num: m[2].trim(), val: xs[i], op: /=|≤|≥/.test(m[1]) ? '<=' : '<' };
+            if (side && m && /[>≥]/.test(m[1]) && !lo) lo = side;
+            else if (side && m && /[<≤]/.test(m[1]) && !hi) hi = side;
+            else return '0 <= x <= 5';
+        }
+        return lo && hi && !(lo.val >= hi.val) ? lo.num + lo.op + 'x' + hi.op + hi.num : '0 <= x <= 5';
+    }
+    /* Wpis, którego parser nie zna: najpierw próba dwóch wykresów („sin(x); cos(x)”, „sin(x), cos(x)”, „sin(x) i cos(x)”),
+       potem podpowiedź właściwego zapisu. Wołane tylko po błędzie, więc przedziały, krzywe (x(t); y(t)) i parametry zostają nietknięte. */
+    function explainUnknown(item, one) {
+        var hint = function(/** @type {string} */ msg) { return [{ type: 'unknown', raw: item, error: msg, hint: true }]; };
+        if (/^(?:(?:na)?rysuj|plot|wykres(?:y)?)(?:\s+wykres(?:y)?)?(?:\s+funkcj[ięe])?$/i.test(item)) return hint('Dopisz wzór, np. wykres x^2 - 3');
+        var tri = triangleFromSides(item);
+        if (tri) return [{ type: 'geometry', raw: item, data: tri }];
+        for (var i = 0; i < FIGURE_HINTS.length; i++) {
+            if (/** @type {RegExp} */ (FIGURE_HINTS[i][0]).test(item)) return hint(/** @type {string} */ (FIGURE_HINTS[i][1]));
+        }
+        if (/(?:^|[^a-z])t(?![a-z])/i.test(item)) return [one]; // krzywa parametryczna z błędem, nie dwa wykresy
+        if (/[^\s;,|&]\s*[a-z]\(x\)\s*=/i.test(item)) return [one]; // złożenie „f(g(x)) f(x)=x^2, g(x)=x+1”
+        var soft = splitTop(item, /^(?:[;,]|\s(?:i|oraz|and)\s)/i);
+        var parts = soft.length > 1 ? soft : splitTop(item, /^(?:\|+|&+|,,)/);
+        var hasX = function(/** @type {string} */ p) { return /(?:^|[^a-z])[xy](?![a-wz])/i.test(p); };
+        if (soft.length === 1 && soft[0] !== item) return [parseCommandItem(soft[0])]; // „sin(x);”
+        if (parts.length < 2 || !parts.every(hasX)) return [one];
+        var parsed = parts.map(parseCommandItem);
+        if (!parsed.every(function(p) { return p.type === 'function' || p.type === 'vertical'; })) return [one];
+        if (parsed[0].type === 'function' && parsed.slice(1).every(function(p) { return p.type === 'vertical' && p.ineq; })) {
+            return hint('Przedział zapisz w klamrach: ' + parts[0] + ' {' + joinBounds(parts.slice(1), parsed.slice(1).map(function(p) { return p.x; })) + '}');
+        }
+        return soft.length > 1 ? parsed : hint('Dwa wykresy rozdziel ;; albo Enterem: ' + parts.join(' ;; '));
+    }
+
+    /** @param {string} item @returns {any} */
+    function parseCommandItem(item) {
             var geo = parseGeometryCommand(item);
             if (geo) return { type: 'geometry', raw: item, data: geo };
 
-            var division = parseDivisionCommand(item);
-            if (division) return { type: 'division', raw: item, data: division };
+            try {
+                var division = parseDivisionCommand(item);
+                if (division) return { type: 'division', raw: item, data: division };
+            } catch (e) {
+                return { type: 'unknown', raw: item, error: (e && e.message) || 'Nieprawidłowa komenda', hint: true };
+            }
 
             // Prosta pionowa: x = c albo półpłaszczyzna x < c / x >= c; funkcje + nierówności + dziedzina + parametry
             var GE = window.MATM0_GRAPH_ENGINE;
@@ -1599,7 +1691,6 @@
                 return { type: 'unknown', raw: item, error: (e && e.message) || 'Nieprawidłowa komenda' };
             }
             return { type: 'function', raw: item, data: item };
-        });
     }
 
     function parsePipeCommand(command) {
@@ -1608,6 +1699,9 @@
 
         var parts = _splitCmdParts(raw);
         var head = parts.shift() || '';
+        // tylko jawny podział: z parametrami, z nazwą „(d)” albo „x=120/-3”; „120/-3” i „y=120/-3” to zwykła stała −40
+        var negCount = /^(?:([xy])\s*(\([^)]*\))?\s*[:=]\s*)?(\d+(?:[.,]\d+)?)\s*\/\s*[-−]\s*\d+$/i.exec(head);
+        if (negCount && (parts.length || negCount[2] || (/x/i.test(negCount[1] || '') && parseGraphNumber(negCount[3], 0) > 12))) throw new Error('Liczba części musi być dodatnia, np. x=120/4.');
         var headMatch = head.match(/^(?:([xy])\s*(?:\(\s*([^)]+)\s*\))?\s*[:=]\s*)?(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?$/i);
         if (!headMatch) return null;
         // [EN] Gołe „y = 5”, „x = 3”, „5” bez /N, nazwy (d) ani parametrów ,,/| to funkcja/prosta, nie belka 1D.
@@ -3737,6 +3831,7 @@
             // --- Wieloseria: wspólny parser komend ---
             var parsedSeries = parseCommandSeries(command);
             var unknownCmd = parsedSeries.filter(function(p) { return p.type === 'unknown'; })[0];
+            if (unknownCmd && unknownCmd.hint) throw new Error(unknownCmd.error);
             if (unknownCmd) throw new Error('Nie rozumiem: „' + unknownCmd.raw + '” (' + unknownCmd.error + ').');
 
             // Inteligentny routing: podział 1D → belka drewniana
@@ -3820,7 +3915,9 @@
                 if (item.type === 'vertical') {
                     hasFunction = true;
                     vertLines.push({ x: item.x, ineq: item.ineq || null, dashed: !!item.dashed, spec: item.spec || null, cmd: s, color: color, si: si });
-                    resultLines.push(item.ineq ? s : ('x = ' + formatNum(item.x)));
+                    // krótkie „x=10/4” to prosta; podział odcinka tej długości ma zapis z nazwą osi
+                    var frac = /^x\s*=\s*(\d+)\s*\/\s*(\d+)$/i.exec(s);
+                    resultLines.push(item.ineq ? s : ('x = ' + formatNum(item.x) + (frac && +frac[1] > +frac[2] ? ' (podział odcinka: x(d)=' + frac[1] + '/' + frac[2] + ')' : '')));
                     return;
                 }
 
