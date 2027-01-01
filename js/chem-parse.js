@@ -188,7 +188,7 @@
     /** napis do odczytu: normalize bez słowa „zbilansuj”/„uzgodnij”, środowiska na końcu i końcowego „=”/„?” („… -> H2O =”) @param {string} raw */
     function prep(raw) {
         const nm = normalizeMap(raw);
-        const p = /^(?:zbilansuj|zbilansować|bilansuj|uzgodnij|balance):? (?:(?:reakcj[eę]|r[oó]wnanie(?: reakcji)?):? )?/i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
+        const p = /^(?:zbilansuj|zbilansować|bilansuj|uzgodnij|balance)(?:: ?| )(?:(?:reakcj[eę]|r[oó]wnanie(?: reakcji)?)(?:: ?| ))?/i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
         const from = p ? p[0].length : 0;
         let to = t ? t.index : nm.s.length;
         /** @type {Medium|null} */ let medium = null;

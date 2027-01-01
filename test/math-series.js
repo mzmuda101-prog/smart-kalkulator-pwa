@@ -233,6 +233,9 @@ for (const q of CONV.map((c) => c[0]).concat(SUMS.map((c) => c[0]), TAY.map((c) 
         ['ln(x^2)', 'Funkcja nie istnieje w x = 0, wybierz inny punkt'], ['1/x^2', 'Funkcja nie istnieje w x = 0, wybierz inny punkt']
     ];
     TAYLOR.forEach(([q, want]) => { const t = run('szereg Taylora ' + q).text; ok('Taylor ' + q, t === want, t); });
+    ok('Maclaurin sin(x) do rzędu 0: nie zmienia się po cichu w rząd 5', run('szereg Maclaurina sin(x) do rzędu 0').text === NOPE, run('szereg Maclaurina sin(x) do rzędu 0').text);
+    { const t = run('szereg Taylora arctg(x^2)^3').text; ok('arctg(x^2)^3: x^6 albo odmowa, bez wyjątku', t === NOPE || /^x\^6/.test(t), t); }
+    { const t = run('zbieżność szeregu ((n-401)/(n-401.001))^(-n^2)').text; ok('biegun z ujemnego wykładnika n²', t === NOPE, t); }
     // u wpisane przez użytkownika to nie podstawienie: pochodne nazywają się f, nie g
     const lines = JSON.stringify(run('szereg Taylora sin(u)').explain);
     ok('sin(u): f, nie g', /f\(0\)|f′/.test(lines) && !/g\(0\)|g′/.test(lines), lines);

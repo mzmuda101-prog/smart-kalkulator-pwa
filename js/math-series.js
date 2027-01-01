@@ -370,7 +370,7 @@
         if ((m = /^(?:(?:szereg|rozwiniecie|wielomian|wzor)\s+(taylora|maclaurina)|(taylor|maclaurin)(?:\s+series)?)\s+(?:funkcji\s+)?(.+?)(?:\s+(?:w\s+punkcie|wokol|w|dla|around|at)\s+(?:x0?\s*=\s*|x₀\s*=\s*)?([^\s]+))?(?:\s+(?:do\s+rzedu|rzedu|stopnia|do\s+stopnia|do|order|n\s*=)\s*(\d+))?$/.exec(s))) {
             var mac = /^maclaurin/.test(m[1] || m[2]);
             if (mac && m[4] != null) return null;
-            return { mode: 'taylor', src: m[3].trim(), at: m[4] || '0', order: m[5] ? +m[5] : 0 };
+            return { mode: 'taylor', src: m[3].trim(), at: m[4] || '0', order: m[5] ? +m[5] : null };
         }
         // [EN] zbieżność: „zbieżność szeregu …”, „czy szereg … jest zbieżny”
         var conv = /^(?:zbadaj\s+)?zbieznosc\s+(?:szeregu\s+)?(.+)$/.exec(s) || /^czy\s+szereg\s+(.+?)\s+jest\s+zbiezny\s*\??$/.exec(s) || /^(?:convergence|converges)\s+(?:of\s+)?(.+)$/.exec(s);
@@ -531,11 +531,13 @@
     /** czy jakiś mianownik zeruje się dla całkowitego n ≥ n0 (1/(n − 401)² w n = 401), także poza próbką z definedFrom @param {any} ast @param {string} v @param {number} n0 @returns {boolean} */
     function hasPole(ast, v, n0) {
         if (!ast || typeof ast !== 'object') return false;
-        var den = ast.k === 'div' ? ast.b : ast.k === 'pow' && !hasV(ast.b, v) && K.evalNum(ast.b, {}) < 0 ? ast.a : null, f = den && hasV(den, v) ? ratFn(den, v) : null;
+        /** @param {number} n ujemny wykładnik, także zależny od n: ((n − 401)/(n + 1))^(−n²) */
+        var negAt = function (n) { var o = {}; o[v] = n; return K.evalNum(ast.b, o) < 0; };
+        var den = ast.k === 'div' ? ast.b : ast.k === 'pow' ? ast.a : null, f = den && hasV(den, v) ? ratFn(den, v) : null;
         if (f) {
             var far = rootBound(f.n);
-            if (far > MAX_SCAN) return true;
-            for (var n = n0; n <= far; n++) if (isZero(pAt(f.n, R(n)))) return true;
+            if (far > MAX_SCAN) return ast.k === 'div' || negAt(far);
+            for (var n = n0; n <= far; n++) if (isZero(pAt(f.n, R(n))) && (ast.k === 'div' || negAt(n))) return true;
         }
         return hasPole(ast.a, v, n0) || hasPole(ast.b, v, n0);
     }
@@ -1029,9 +1031,9 @@
     function polyAt(coefs, h) { return coefs.reduceRight(function (acc, c) { return acc * h + c.f; }, 0); }
     /** @param {Coef[]} coefs */
     function nonZero(coefs) { return coefs.filter(function (c) { return c.r ? !isZero(c.r) : Math.abs(c.f) > 1e-14; }).length; }
-    /** @param {{ src: string, at: string, order: number }} task */
+    /** @param {{ src: string, at: string, order: number | null }} task rząd null = nie podano */
     function taylor(task) {
-        var n = task.order || 5, astF = K.parse(task.src);
+        var n = task.order == null ? 5 : task.order, astF = K.parse(task.src);
         if (n < 1 || n > 10) fail();
         var vars = /** @type {string[]} */ ([]); (function walkV(/** @type {any} */ a) { if (!a || typeof a !== 'object') return; if (a.k === 'var' && vars.indexOf(a.v) < 0) vars.push(a.v); walkV(a.a); walkV(a.b); })(astF);
         if (vars.length !== 1) fail();
@@ -1052,7 +1054,7 @@
                 m = Math.max(1, Math.floor(n / inside.k));
                 ex = expand(inside.ast, 'u', m);
                 while (!task.order && typeof ex !== 'string' && nonZero(ex.coefs) < 2 && m < 5) ex = expand(inside.ast, 'u', ++m); // [EN] bez podanego rzędu: tyle, żeby było widać co najmniej dwa wyrazy
-            } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+            } catch (e) { if (!(e instanceof NotSupported)) throw e; ex = null; }
             if (!ex || typeof ex === 'string') { inside = null; ex = null; } // [EN] √(x⁴) = x²: w zmiennej u nie ma pochodnej, w x jest; komunikat też ma mówić o x
             else if (!task.order) n = Math.max(n, m * inside.k);
         }

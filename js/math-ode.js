@@ -167,8 +167,8 @@
                 return pre + (o1 && !c1 ? '(' : '') + prime + (c2 && !o2 ? ')' : '');
             };
         };
-        s = s.replace(/(^|[^a-zA-Z(])(\(\s*)?d\s*(?:\^?\s*2|²)\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\s*(?:\^?\s*2|²)(\s*\))?/g, leibniz("y''"))
-            .replace(/(^|[^a-zA-Z(])(\(\s*)?d\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\b(\s*\))?/g, leibniz("y'"));
+        s = s.replace(/(^|[^a-zA-Z(]|(?=\())(\(\s*)?d\s*(?:\^?\s*2|²)\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\s*(?:\^?\s*2|²)(\s*\))?/g, leibniz("y''"))
+            .replace(/(^|[^a-zA-Z(]|(?=\())(\(\s*)?d\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\b(\s*\))?/g, leibniz("y'"));
         if (!s || s.length > K.MAX_INPUT || !/y\s*'/.test(s) || !/=/.test(s) || /x.*t|t.*x/.test(by)) return null;
         s = s.replace(/^(?:rozwiąż|rozwiaz|solve)\s+/i, '').replace(/^(?:równanie|rownanie)(?:\s+(?:różniczkowe|rozniczkowe))?\s*:?\s*/i, '');
         s = s.replace(/y\s*('*)\s*\(\s*([xt])\s*\)/g, 'y$1'); // [EN] y(x), y′(x) w równaniu = y, y′

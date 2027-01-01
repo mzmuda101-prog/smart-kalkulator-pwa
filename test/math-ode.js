@@ -142,6 +142,14 @@ for (const [q, want] of BIG) {
     // recenzja PR #53: cyfra przed dy/dx i nawias wokół ułamka (SymPy: x²/4 + C, x² + C)
     for (const [q, want] of [['2dy/dx = x', 'y = x²/4 + C'], ['(dy/dx) = 2x', 'y = x² + C'], ['x*(dy/dx) = y', 'y = C · x'], ['2(d^2y/dx^2) = x', 'y = x³/12 + C₁x + C₂']])
         ok(q, !!run(q) && run(q).text === want, run(q) && run(q).text);
+    for (const [q, want] of [['((dy)/(dx)) = 2x', 'y = x² + C'], ['((d²y)/(dx²)) = x', 'y = x³/6 + C₁x + C₂'], ['x(dy)/(dx) = y', 'y = C · x'], ['2((dy)/(dx)) = x', 'y = x²/4 + C']])
+        ok(q, !!run(q) && run(q).text === want, run(q) && run(q).text);
+    { // pod całką nawias całej sumy zostaje, także gdy jej pierwszy składnik sam zaczyna się od nawiasu
+        const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+        const tex = (/** @type {string} */ m) => stepToLatex(m).join('');
+        ok('∫ ((x + 1)^(3/2) + 1) dx', /\\int \\left\(\\left\(x\+1\\right\)\^.*\+1\\right\)\\,dx/.test(tex('∫ ((x + 1)^(3/2) + 1) dx')), tex('∫ ((x + 1)^(3/2) + 1) dx'));
+        ok('∫ (x + 1) dx: jeden nawias', tex('∫ (x + 1) dx') === '\\int \\left(x+1\\right)\\,dx', tex('∫ (x + 1) dx'));
+    }
     ok('bdy/dx: litera przed d to nie pochodna', !(run('bdy/dx = 2')?.explain || {}).ode);
     // siedem stałych w przewidywaniu (A, B, D, F, G, H, K, L): litera i x zawsze jako iloczyn, rysunek bez zapasowego tekstu
     {

@@ -3777,6 +3777,7 @@
             extra = extra || {};
             return {
                 firstUnitWins: !!extra.firstUnitWins,
+                notepad: !!extra.notepad,
                 keepWorkCurrency: !!extra.keepWorkCurrency,
                 fxRates: (STATE.fx && STATE.fx.rates) || {},
                 fxReady: _fxReady(),

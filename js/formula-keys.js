@@ -721,8 +721,76 @@
             const p = v.charAt(open - 1), hasNext = /^\s*[^\s);]/.test(v.slice(to + 1));
             if (!fieldEnds(p === '^' ? 'exp' : p === '/' ? 'den' : 'sub', v.slice(open + 1, to), ch, moved && hasNext)) break;
             to++;
+            if (p === '/' && v.charAt(to) === ')') { // osłona ułamka po „:” — 6 : ((3)/(4|)) kończy się razem z mianownikiem
+                const wrap = _matchingOpen(v, to);
+                if (_isColonShield(v, wrap, to)) to++;
+            }
         }
         return to;
+    }
+
+    /** Nawias open…close to osłona ułamka za „:” — 6 : ((3)/(4)). @param {string} v @param {number} open @param {number} close */
+    function _isColonShield(v, open, close) {
+        return open > 0 && /:\s*[−-]?\s*$/.test(v.slice(0, open)) && _isWrappedFrac(v.slice(open + 1, close).trimEnd());
+    }
+
+    /** Czy w bieżącym składniku sumy jest jednostka: „2000 W ”, „60 km / 1 ” — tam spacje rozstrzygają o kolejności działań.
+     *  Sklejona litera (2x, 3a) to zmienna, chyba że to jednostka m, s, h, g, l, t; funkcja (2 sin(x)) też nie jest jednostką.
+     * @param {string} before */
+    function _unitInTerm(before) {
+        let d = 0, i = before.length - 1;
+        for (; i >= 0; i--) {
+            const c = before.charAt(i);
+            if (c === ')') d++;
+            else if (c === '(' && --d < 0) break;
+            else if (!d && /[+\-−=<>≤≥≠;]/.test(c)) break;
+        }
+        return /[\d)²³]\s*(?:[°€£$Ωω\u2126%]|(?!pi\b)[a-zA-ZÀ-ſ]{2,}(?![a-zA-ZÀ-ſ(_]|\^\([^()]*\)\()|[A-Z](?![a-zA-ZÀ-ſ])|[mshglt](?![a-zA-ZÀ-ſ]))|[\d)²³]\s+[a-wł](?![a-zA-ZÀ-ſ])/.test(before.slice(i + 1));
+    }
+
+    /** „3 / 2 ^ 2”: potęga należy do ostatniej liczby, więc wraca do pola, z którego wyszła spacja: 3/(2) → 3/(2^(□)), 2^(3) → 2^(3^(□)).
+     * @param {string} b tekst do kursora, bez spacji na końcu @param {string} after
+     * @returns {{ value: string, selStart: number, selEnd: number } | null} */
+    function _powerInsideField(b, after) {
+        let at = b.length, open = -1;
+        while (b.charAt(at - 1) === ')') {
+            const o = _matchingOpen(b, at - 1);
+            if (o < 1 || !/[/^]/.test(b.charAt(o - 1))) break;
+            open = o;
+            at--;
+        }
+        if (open < 0) return null;
+        let text = b;
+        const inner = b.slice(open + 1, at);
+        let d = 0, op = false;
+        for (let i = 0; i < inner.length; i++) {
+            const c = inner.charAt(i);
+            if (c === '(') d++; else if (c === ')') d--;
+            else if (!d && i && /[+\-−*×·÷:/]/.test(c)) op = true;
+        }
+        if (op) { text = b.slice(0, open) + '((' + inner + ')' + b.slice(at); at += 2; } // wklejone 3/(2+1) ^ 2 = 3/((2+1)^2)
+        return insertTemplate(text + after, at, at, { label: '□^□', smart: 'pow' });
+    }
+
+    /** Ułamek za „:” dostaje osłonę jak z drzewa wzorów: 6 : 3 + „/” → 6 : ((3)/(□)), inaczej rysunek i wynik znaczą co innego. Godzina 14:30 zostaje.
+     * @param {string} v @param {number} s @param {number} e
+     * @returns {{ value: string, selStart: number, selEnd: number } | null} */
+    function _fracAfterColon(v, s, e) {
+        const b = v.slice(0, s);
+        if (/(?:^|[^\d.,/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d$/.test(b) || /[=;]/.test(b)) return null;
+        let d = 0, i = b.length - 1;
+        for (; i >= 0; i--) {
+            const c = b.charAt(i);
+            if (c === ')') d++;
+            else if (c === '(') { if (--d < 0) return null; }
+            else if (!d && c === ':') break;
+        }
+        if (i < 0) return null;
+        const lead = /^\s*[−-]?\s*/.exec(b.slice(i + 1)), from = i + 1 + (lead ? lead[0].length : 0), num = b.slice(from);
+        if (!num || num.indexOf(SLOT) >= 0 || /[\s+\-−*×·÷]/.test(num.replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '')) || !_endsWithAtom(num)) return null;
+        const full = num.charAt(0) === '(' && _matchingClose(num, 0) === num.length - 1;
+        const head = b.slice(0, from) + '(' + (full ? num : '(' + num + ')') + '/(';
+        return { value: head + SLOT + '))' + v.slice(e), selStart: head.length, selEnd: head.length + 1 };
     }
 
     function insertTemplate(value, selStart, selEnd, key) {
@@ -1228,9 +1296,20 @@
                 const to = _physicalCloseParen(v, s);
                 if (to != null) return { value: v, selStart: to, selEnd: to };
             }
-            const to = _physicalFieldExit(v, s, ch, o.moved);
+            // [EN] „6 : 3 / 2 ” — spacja stoi jeszcze w osłonie ułamka: potęga wraca do mianownika, każdy inny znak wychodzi za osłonę.
+            //      Za osłoną stoi kursor po nawiasie człowieka: 6:(3/2) ^ 2 podnosi cały ułamek.
+            const lead = v.slice(0, s).trimEnd();
+            if (lead.length < s && lead.endsWith(')') && v.charAt(s) === ')' && _isColonShield(v, _matchingOpen(v, s), s)) {
+                if (ch === ' ') return { value: v, selStart: s, selEnd: s };
+                if (ch === '^') return _powerInsideField(lead, v.slice(s));
+                const out = lead + ') ', rest = v.slice(s + 1), at = out.length;
+                return physicalBeforeInput(out + rest, at, at, ch, o) || { value: out + ch + rest, selStart: at + 1, selEnd: at + 1 };
+            }
+            let to = _physicalFieldExit(v, s, ch, o.moved);
             if (to > s) {
+                if (ch === ' ' && _isColonShield(v, _matchingOpen(v, to - 1), to - 1)) to--;
                 if (ch === ' ') return { value: v.slice(0, to) + ' ' + v.slice(to), selStart: to + 1, selEnd: to + 1 };
+                if (ch === '/') { const colon = _fracAfterColon(v, to, to); if (colon) return colon; }
                 return insertTemplate(v, to, to, ch === '(' ? { label: '(□)', tpl: '(□)' }
                     : ch === '/' ? { label: '□/□', smart: 'frac' } // [EN] 1/2/3 = (1/2)/3, x^2/2 = (x²)/2 — kreska ułamkowa za polem, nie w nim
                     : { label: ch, ins: ch });
@@ -1247,15 +1326,32 @@
         }
 
         const before = v.slice(0, s);
+        // [EN] „1 / 2” ze spacjami: działanie należy do liczby sprzed spacji, inaczej obok niej stawał pusty ułamek „1 (2)/(□)”.
+        //      Przy jednostce („2000 W / 230 V”) i w celu granicy zostaje zwykły znak: spacje rozstrzygają tam o kolejności działań.
+        if ((ch === '/' || ch === '^') && s === e && /\S\s+$/.test(before) && !/[+\-−*×·÷:/^(=<>≤≥≠,;]\s+$/.test(before)) {
+            if (_unitInTerm(before) || /(?:->|→)\s*\S+\s+$/.test(before)) return null;
+            const at = before.trimEnd().length;
+            if (ch === '/') { // [EN] „(60 / 2 h) * 3 km”: w nawiasie człowieka spacje zostają, bo odróżniają stawkę od ułamka „(1/2 h)”
+                const c = _enclosingClose(v, s), o = c < 0 ? -1 : _matchingOpen(v, c);
+                if (o >= 0 && !_isFieldOpen(v, o) && !/[a-zA-Z√∛∜]$/.test(v.slice(0, o))) return null;
+            }
+            if (ch === '^') {
+                const inside = _powerInsideField(v.slice(0, at), v.slice(s));
+                if (inside) return inside;
+            }
+            return physicalBeforeInput(v.slice(0, at) + v.slice(s), at, at, ch, o);
+        }
+        if (ch === ' ' && /[/^]\(?$/.test(before) && v.charAt(s) === SLOT) return { value: v, selStart: s, selEnd: e };
         if (ch === '/') {
+            if (/\d\s*[a-zA-ZÀ-ſΩω]+\s+\/\s*\d[\d.,]*$/.test(before)) return null; // „60 km / 1/2 h”: dalszy ciąg zwykłego zapisu
             // [EN] liczba mieszana „2 3/4” zostaje zwykłym ukośnikiem, jak z klawisza □ □/□ (pole „2 3/(4)” parser odrzuca)
             if (/(?:^|[^\d.,\s])\s*\d+\s+\d+$/.test(before) ||
                 /(?:^|[\s(;])d(?:\^\(?\d+\)?)?$/.test(before) || // [EN] Leibniz d/dx, d^2/dx^2 jak z klawisza (było d/(dx) → „Nie rozumiem”)
-                /\d\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1,6}$/.test(before) ||
+                /\d\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{1,6}$/.test(before) || /[Ωω\u2126]$/.test(before) ||
                 /(?:^|[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ])(?!pi$|inf$)[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{2,}$/i.test(before)) {
                 return null;
             }
-            return insertTemplate(v, s, e, { label: '□/□', smart: 'frac' });
+            return _fracAfterColon(v, s, e) || insertTemplate(v, s, e, { label: '□/□', smart: 'frac' });
         }
         if (ch === '^') {
             if (o.isChem || /(?:->|→|⇌)/.test(v)) return null;

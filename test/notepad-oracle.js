@@ -281,6 +281,14 @@ try {
 restoreEnv(env0);
 
 // ── Raport ──────────────────────────────────────────────────────────────────
+{ // suma miliwatów zostaje miliwatami (była etykieta MW)
+  const sum = np('5 mW\n7 mW\nrazem')[2];
+  check('suma mW', sum.text.replace(/\s/g, ' ') === '12 mW', { got: sum.text, expected: '12 mW' });
+}
+{ // „:” w Notatniku zostaje proporcją, nie dzieleniem
+  const r = np('16:9\n3:2\n5\nrazem').map((l) => l.text);
+  check('„:” bez dzielenia', r.join('|') === '||5|5', { got: r.join('|'), expected: '||5|5' });
+}
 console.log(`\n=== NOTEPAD ORACLE: ${pass} checks, ${fail} FAIL ===`);
 if (fails.length) {
   console.log('\nNIEPRZESZŁE:');
