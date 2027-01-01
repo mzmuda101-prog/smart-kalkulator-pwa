@@ -570,7 +570,7 @@
 
                 var angDeg = ang * 180 / Math.PI;
                 if (Math.abs(Math.cos(ang)) < 1e-9) { // tan(90°) nie istnieje: pion nie ma spadku w % ani długości w poziomie
-                    setWsResult(el, 'Spadek: pionowo\nKąt: ' + wsNum(angDeg) + ' °', true);
+                    setWsResult(el, 'Kąt: ' + wsNum(angDeg) + ' °\nSpadek: pionowo', true);
                     return;
                 }
                 var skos = Math.sqrt(L * L + H * H);
@@ -807,7 +807,7 @@
             bindToggle('#wsVdPhaseToggle', 'data-vdphase', function (v) {
                 wsState.vdPhase = v;
                 var volt = $input('#wsVdVoltage');
-                if (volt && /^(?:230|400)?$/.test(volt.value.trim())) volt.value = v === '3' ? '400' : '230'; // własne napięcie zostaje
+                if (volt && (!volt.value.trim() || (!volt.dataset.userEdited && /^(?:230|400)$/.test(volt.value.trim())))) volt.value = v === '3' ? '400' : '230'; // własne napięcie zostaje
                 renderVd();
             });
             bindToggle('#wsConvCatToggle', 'data-convcat', function (v) { wsState.convCat = v; populateConvSelects(); renderConv(); });
@@ -818,7 +818,7 @@
             panel.addEventListener('input', function (e) {
                 var t = /** @type {HTMLElement | null} */ (e.target);
                 if (!t || !t.matches('input')) return;
-                if (t.id === 'wsCovUnit' && e.isTrusted) t.dataset.userEdited = '1';
+                if ((t.id === 'wsCovUnit' || t.id === 'wsVdVoltage') && e.isTrusted) t.dataset.userEdited = '1';
                 renderAll();
             });
             panel.addEventListener('change', function (e) {

@@ -1360,7 +1360,7 @@
         var t = String(raw || '').trim().replace(/\s+/g, ' ');
         var s = _plFold(t), m, v;
         // ── masa molowa: „masa molowa C6H12O6”, „molar mass of H2O” (wzór czytany z wielkością liter)
-        if ((m = t.match(/^(?:masa\s+molowa|molar\s+mass)(?:\s+(?:of|z|dla))?\s+(\S+)$/i) || t.match(/^M ?\( ?([A-Z[(]\S*) ?\)$/))) {
+        if ((m = t.match(/^(?:masa\s+molowa|molar\s+mass)(?:\s+(?:of|z|dla))?\s+(\S+)$/i))) {
             var ch = _chem(), sp = ch ? ch.P.parseSpecies(m[1]) : null; // [EN] hydraty (CuSO4·5H2O), jony, nawiasy [] — tabela CIAAW
             v = sp ? ch.P.molarMass(sp) : null;
             if (ch && v != null) {
@@ -2960,39 +2960,42 @@
     }
     /* ── ZWYKŁE ZDANIA (audyt 2027-01) ── ten sam kontrakt co synonimy: tylko gdy nic innego nie dało wyniku, wzorzec obejmuje cały wpis,
        a wynik liczy istniejąca reguła (forma kanoniczna). Dni roboczych „od dziś” celowo nie ma: bez kalendarza świąt data byłaby zła. */
-    var _N = '\\d+(?:[.,]\\d+)?', _A = '(' + _N + '(?:\\s*(?:z[lł]|pln|eur|euro|usd|€|\\$))?)', _P = '(' + _N + ')\\s*(?:%|procent[a-z]*)';
+    var _N = '\\d+(?:[.,]\\d+)?', _A = '(' + _N + '(?:\\s*(?:z[lł]|pln|eur|euro|usd|€|\\$))?)', _PCT = '(?:%|procent[a-zó]*)', _P = '(' + _N + ')\\s*' + _PCT;
     var _LEN = '(mm|cm|dm|m|km)', _ROOM = '(?:(?:pok[oó]j|[sś]ciana|pod[lł]oga|sufit|dzia[lł]ka|salon|kuchnia|[lł]azienka|pole|powierzchnia|wymiary)\\s+(?:ma\\s+)?)?';
     var _ASK_GROSS = '(?:na|to ile|ile|ile to|ile to jest|a ile to)\\s+brutto';
+    var _NATURAL_PCT = 3; // tyle pierwszych reguł daje goły procent ze zdania; Notatnik ich nie stosuje, żeby nie weszły do sumy
     /** @type {Array<[RegExp, (m: RegExpMatchArray) => string]>} */
     var _NATURAL = [
         [_P + '\\s+ze?\\s+' + _A, function (m) { return m[1] + '% z ' + m[2]; }],
         [_P + '\\s+to\\s+' + _A + '\\s*,?\\s+(?:to\\s+)?ile\\s+(?:to|jest|wynosi)\\s+(' + _N + ')\\s*%', function (m) { return m[1] + '% to ' + m[2] + ', ile ' + m[3] + '%'; }],
-        ['(?:cena|kwota|koszt)\\s+(' + _N + '.*%)', function (m) { return m[1]; }],
-        [_A + '\\s+(minus|plus)\\s+' + _P, function (m) { return m[1] + (m[2].toLowerCase() === 'plus' ? ' + ' : ' - ') + m[3] + '%'; }],
         ['r[oó][zż]nica\\s+procentowa\\s+(' + _N + ')\\s+(?:i|a|oraz)\\s+(' + _N + ')', function (m) { return 'różnica procentowa między ' + m[1] + ' a ' + m[2]; }],
+        [_A + '\\s+(minus|plus)\\s+' + _P, function (m) { return m[1] + (m[2].toLowerCase() === 'plus' ? ' + ' : ' - ') + m[3] + '%'; }],
         // VAT: słowa netto/brutto mówią, czym JEST kwota
-        [_A + '\\s+netto\\s*(?:\\+|plus)\\s*(?:(' + _N + ')\\s*%\\s*)?vat(?:\\s+(' + _N + ')\\s*%)?', function (m) { return m[1] + ' netto ile to brutto' + _vatTail(m[2] || m[3]); }],
-        [_A + '\\s+brutto\\s*(?:bez|minus|-|−)\\s*(?:(' + _N + ')\\s*%\\s*)?vat(?:\\s+(' + _N + ')\\s*%)?', function (m) { return m[1] + ' brutto ile to netto' + _vatTail(m[2] || m[3]); }],
+        [_A + '\\s+netto\\s*(?:\\+|plus)\\s*(?:(' + _N + ')\\s*%\\s*)?vat(?:\\s+(' + _N + ')\\s*%)?', function (m) { return _vatAsk(m, ' netto ile to brutto'); }],
+        [_A + '\\s+brutto\\s*(?:bez|minus|-|−)\\s*(?:(' + _N + ')\\s*%\\s*)?vat(?:\\s+(' + _N + ')\\s*%)?', function (m) { return _vatAsk(m, ' brutto ile to netto'); }],
         ['netto\\s+z\\s+' + _A + '\\s+brutto(?:\\s+(?:przy\\s+|vat\\s+)?(' + _N + ')\\s*%)?', function (m) { return m[1] + ' brutto ile to netto' + _vatTail(m[2]); }],
         ['brutto\\s+z\\s+' + _A + '\\s+netto(?:\\s+(?:przy\\s+|vat\\s+)?(' + _N + ')\\s*%)?', function (m) { return m[1] + ' netto ile to brutto' + _vatTail(m[2]); }],
         // pensja: „na rękę” albo słowo „pensja” rozstrzyga, że to nie VAT
         [_A + '\\s+na\\s+r[eę]k[eę]\\s+' + _ASK_GROSS, function (m) { return 'brutto z ' + m[1] + ' na rękę'; }],
         ['(?:pensja|wyp[lł]ata|wynagrodzenie)\\s+' + _A + '\\s+(?:netto|na\\s+r[eę]k[eę])\\s+' + _ASK_GROSS, function (m) { return 'brutto z ' + m[1] + ' na rękę'; }],
         ['(?:pensja|wyp[lł]ata|wynagrodzenie)\\s+' + _A + '\\s+brutto\\s+(?:na|to ile|ile|ile to)\\s+(?:netto|na\\s+r[eę]k[eę])', function (m) { return 'pensja ' + m[1] + ' brutto'; }],
-        ['(?:za\\s+)?(' + _N + ')\\s+([a-ząćęłńóśźż]+)\\s+od\\s+(dzi[sś]|dzisiaj|teraz|jutra|\\d{1,2}\\.\\d{1,2}\\.\\d{4})', function (m) {
+        ['(?:za\\s+)?(\\d+)\\s+([a-ząćęłńóśźż]+)\\s+od\\s+(dzi[sś]|dzisiaj|teraz|jutra|\\d{1,2}\\.\\d{1,2}\\.\\d{4})', function (m) {
             return _isDateUnit(_plFold(m[2])) ? (/^jutra$/i.test(m[3]) ? 'jutro' : m[3]) + ' + ' + m[1] + ' ' + m[2] : '';
         }],
         [_ROOM + '(' + _N + ')\\s*' + _LEN + '?\\s*[x×]\\s*(' + _N + ')\\s*' + _LEN + '(?:\\s*,?\\s*(?:to\\s+)?ile\\s+(?:to\\s+)?(m2|m²|m\\^2|metr[oó]w(?:\\s+kwadratowych)?))?', function (m) {
             return m[1] + ' ' + (m[2] || m[4]) + ' * ' + m[3] + ' ' + m[4] + (m[5] ? ' na m2' : '');
         }],
         [_ROOM + '(' + _N + ')\\s*' + _LEN + '?\\s*[x×]\\s*(' + _N + ')\\s*' + _LEN + '?\\s*[x×]\\s*(' + _N + ')\\s*' + _LEN, function (m) {
-            return m[1] + ' ' + (m[2] || m[6]) + ' * ' + m[3] + ' ' + (m[4] || m[6]) + ' * ' + m[5] + ' ' + m[6];
+            if (!m[4] && m[2] && m[2] !== m[6]) return ''; // „4 cm x 5 x 2 m”: nie wiadomo, czego jest 5
+            return m[1] + ' ' + (m[2] || m[4] || m[6]) + ' * ' + m[3] + ' ' + (m[4] || m[6]) + ' * ' + m[5] + ' ' + m[6];
         }],
         [_A + '\\s*[/:÷]\\s*(\\d+)\\s*(?:osoby|os[oó]b|os\\.?|ludzi)', function (m) { return m[1] + ' / ' + m[2]; }],
     ].map(function (r) { return [new RegExp('^' + r[0] + '$', 'i'), /** @type {(m: RegExpMatchArray) => string} */ (r[1])]; });
+    /* dwie różne stawki w jednym zdaniu: nie zgadujemy, którą wybrać */
+    function _vatAsk(/** @type {RegExpMatchArray} */ m, /** @type {string} */ ask) { return m[2] && m[3] && m[2] !== m[3] ? '' : m[1] + ask + _vatTail(m[2] || m[3]); }
     function _vatTail(/** @type {string|undefined} */ r) { return r ? ' ' + r + '%' : ''; }
     /* „wzrost z 80 na 100”, „o ile % spadło z 200 do 150”: zmiana względem wartości początkowej, spadek z minusem */
-    var _CHANGE_RE = new RegExp('^(?:o\\s+ile\\s+(?:%|procent[a-z]*)\\s+)?(?:wzrost|wzros[lł][aoy]|wzr[oó]s[lł]|spadek|spad[lł][aoy]?|zmiana|podwy[zż]ka|obni[zż]ka|zdro[zż]a[lł][aoy]?|potania[lł][aoy]?)(?:\\s+(?:procentow[ay]|ceny|cena))?\\s+(?:z|ze|od)\\s+' + _A + '\\s+(?:na|do)\\s+' + _A + '$', 'i');
+    var _CHANGE_RE = new RegExp('^(?:o\\s+ile\\s+' + _PCT + '\\s+)?(?:wzrost|wzros[lł][aoy]|wzr[oó]s[lł]|spadek|spad[lł][aoy]?|zmiana|podwy[zż]ka|obni[zż]ka|zdro[zż]a[lł][aoy]?|potania[lł][aoy]?)(?:\\s+(?:procentow[ay]|ceny|cena))?\\s+(?:z|ze|od)\\s+' + _A + '\\s+(?:na|do)\\s+' + _A + '$', 'i');
     /* „2000 W przez 3 godziny po 1,10 zł za kWh” — bez flagi i: mW i MW to inne jednostki */
     var _ENERGY_RE = new RegExp('^(' + _N + ')\\s*([kK]?[wW])\\s+przez\\s+(' + _N + ')\\s*(h|godz[a-zęy]*\\.?|min[a-zęy]*\\.?)\\s+(?:po|przy\\s+cenie)\\s+(' + _N + ')\\s*(?:zł|zl|pln|PLN)\\s*(?:za|\\/)\\s*(?:1\\s*)?[kK][wW][hH]$');
     /** @param {string} raw @returns {EvaluateResult|null} */
@@ -3002,12 +3005,15 @@
         var num = function (/** @type {string} */ x) { return parseFloat(x.replace(',', '.')); };
         var note = !!(opts && opts.notepad); // notatka to też zwykły tekst: procent ze zdania nie może wejść do sumy
         if (!note && (m = s.match(_CHANGE_RE))) {
-            var unitOf = function (/** @type {string} */ x) { return _plFold(x.replace(/[\d.,\s]/g, '')); };
+            var codes = _currencyTokenMap((opts && opts.fxRates) || {});
+            var unitOf = function (/** @type {string} */ x) { var u = x.replace(/[\d.,\s]/g, '').toLowerCase(); return codes[u] || u; };
+            // mała zmiana ma być widoczna: 0,001%, nie 0%
+            var show = function (/** @type {number} */ x, /** @type {number} */ digits) { return _formatLocaleNumber(x, Math.abs(x) < 0.01 ? 15 : digits); };
             if (unitOf(m[1]) !== unitOf(m[2]) && unitOf(m[1]) && unitOf(m[2])) return null; // 80 zł → 100 eur: to nie ta sama skala
             var a = num(m[1]), b = num(m[2]), ch = _pctDiff(String(a), String(b));
             if (!ch) return null;
             var word = b < a ? 'Spadek o ' : b > a ? 'Wzrost o ' : 'Bez zmian: ';
-            var how = { title: word + _formatLocaleNumber(Math.abs(ch.value || 0), 2) + '%', textRows: [['Różnica', _formatLocaleNumber(b - a, 6).replace('-', '−')], ['Liczone od', _formatLocaleNumber(a, 6) + ' (wartość początkowa)']], rows: [] };
+            var how = { title: word + show(Math.abs(ch.value || 0), 2) + '%', textRows: [['Różnica', show(parseFloat((b - a).toPrecision(12)), 6).replace('-', '−')], ['Liczone od', show(a, 6) + ' (wartość początkowa)']], rows: [] };
             ch.explain = how;
             return ch;
         }
@@ -3015,7 +3021,16 @@
             var kwh = num(m[1]) * (/^k/i.test(m[2]) ? 1 : 0.001) * num(m[3]) / (/^min/.test(m[4]) ? 60 : 1), cost = _roundMoney(parseFloat((kwh * num(m[5])).toPrecision(12)));
             return { value: cost, unit: 'zł', kind: 'money', text: _formatMoneyNumber(cost) + ' zł (energia: ' + _formatLocaleNumber(kwh, 3) + ' kWh)' };
         }
-        for (var i = 0; i < _NATURAL.length; i++) {
+        // „M(H2O)” dopiero tutaj: gdy M to stała albo funkcja użytkownika, wygrywa ona
+        var own = ((opts && opts.constants) || []).some(function (/** @type {{ name?: string }} */ c) { return /^M(?:\(|$)/.test(c.name || ''); });
+        if (!note && !own && (m = s.match(/^M ?\( ?([A-Z[(]\S*) ?\)$/))) return /** @type {EvaluateResult|null} */ (evalScience('masa molowa ' + m[1]));
+        var bare = s.replace(/^(?:cena|kwota|koszt)\s+(?=\d)/i, '');
+        if (bare !== s && /%$/.test(bare)) {
+            var priced = _evaluateAny(bare, Object.assign({}, opts, { __noNatural: true }));
+            if (!_isEmptyResult(priced)) return priced;
+        }
+        s = bare;
+        for (var i = note ? _NATURAL_PCT : 0; i < _NATURAL.length; i++) {
             if (!(m = s.match(_NATURAL[i][0]))) continue;
             var expr = _NATURAL[i][1](m);
             if (!expr || expr === s) continue;

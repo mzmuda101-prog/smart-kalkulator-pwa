@@ -371,7 +371,13 @@
     /** małe litery, które po poprawieniu dają symbole pierwiastków: „h2o”, „fe2o3”, „ca(oh)2” @param {string} w */
     const lowerFormula = (w) => {
         const words = /^[a-z][a-z\d()]*$/.test(w) ? w.match(/[a-z]+/g) || [] : [];
-        const splits = (/** @type {string} */ s) => !s || [1, 2].some((n) => s.length >= n && EL()[s[0].toUpperCase() + s.slice(1, n)] && splits(s.slice(n)));
+        // ok[i] = reszta od i dzieli się na symbole; od końca, bo rekurencja na „cococo…z” rosła wykładniczo i zamrażała kartę
+        const splits = (/** @type {string} */ s) => {
+            const ok = new Array(s.length + 1).fill(false);
+            ok[s.length] = true;
+            for (let i = s.length - 1; i >= 0; i--) ok[i] = [1, 2].some((n) => i + n <= s.length && ok[i + n] && EL()[s[i].toUpperCase() + s.slice(i + 1, i + n)]);
+            return ok[0];
+        };
         return words.length > 0 && words.every(splits);
     };
     /**
@@ -386,7 +392,9 @@
         const eq = raw.split('=');
         if (eq.length === 2 && !/[<>]/.test(raw) && !/[A-Za-z]1(?!\d)/.test(raw)) {
             const fixed = eq[0].trim() + ' -> ' + eq[1].trim(), r = parseReaction(fixed);
-            if (r && allTerms(r).some((t) => Object.keys(t.atoms).length > 1 && /\d/.test(t.formula))) return say('Użyj strzałki -> zamiast =');
+            const terms = r ? allTerms(r) : [], isCompound = (/** @type {Species} */ t) => Object.keys(t.atoms).length > 1;
+            // znak rozpoznawczy: związek z indeksem (Fe2O3) albo związek i cząsteczka pierwiastka (Na + Cl2 = NaCl); „A + B = C” i „F = m*a” nie mają żadnego
+            if (terms.some((t) => isCompound(t) && /\d/.test(t.formula)) || (terms.some(isCompound) && terms.some((t) => /^(?:H|N|O|F|Cl|Br|I)2$/.test(t.formula)))) return say('Użyj strzałki -> zamiast =');
         }
         const sides = raw.split(/\s*(?:<=>|->|=>|→|⇌)\s*/);
         const toks = sides.join(' + ').split(/\s*\+\s*/).map((x) => x.replace(/^\d+ ?/, ''));
