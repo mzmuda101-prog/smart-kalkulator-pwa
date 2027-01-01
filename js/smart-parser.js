@@ -554,6 +554,7 @@
         // [EN] ZNAK: `Math.abs` zjadał minus — „-90 min" pokazywało się jako
         // „1 h 30 min", czyli dokładnie odwrotnie niż jest.
         var neg = sec < 0;
+        if (Math.abs(sec) < 59.9999995 && sec % 1) return _formatLocaleNumber(sec, 6) + ' s'; // pół sekundy to 0,5 s, nie „1 s”
         sec = Math.round(Math.abs(sec));
         var sign = neg && sec ? '-' : '';
         if (sec < 60) return sign + sec + ' s';
@@ -2336,6 +2337,16 @@
     }
     // [EN] faza 5 — orkiestrator pipeline evalCalcExpression (plain object, bez STATE)
     /** @typedef {import('./smart-parser').EvaluateResult} EvaluateResult opis pól: js/smart-parser.d.ts */
+    /* [PL] „(1/2) h” → „((1/2)*1 h)”: jednostka po nawiasie liczy się jak przy liczbie, więc dostaje tę samą odmianę
+       i czytelny czas („60% z 2 godzin” = 1,2 godziny). Przed „^” nie ruszamy: (1/2) m^2 to nie kwadrat całości. */
+    function _unitAfterParen(expr, unitNamesRe) {
+        if (!unitNamesRe || expr.indexOf(')') < 0) return expr;
+        return expr.replace(new RegExp('(\\([\\d.,\\s+\\-*\\/×÷−]+\\))\\s*(' + unitNamesRe + ')(?=\\s*(?:$|[+\\-*\\/)×÷−])|\\s+(?:na|do|to|in|w)\\s)', 'gi'), function (m, par, unit, off) {
+            // przed „(” musi stać działanie: sqrt(4) m i 2^(3) m to nie zwykły nawias (lookbehindu nie zna starsze Safari)
+            var before = expr.slice(0, off).replace(/\s+$/, '');
+            return /(?:^|[(+\-*\/×÷−])$/.test(before) && !/\^\s*[+\-−]$/.test(before) ? '(' + par + '*1 ' + unit + ')' : m;
+        });
+    }
     /* [EN] ALGEBRA WYMIAROWA — wchodzi tylko tam, gdzie stringowa ścieżka nie umie
        albo gubi wymiar (5 km * 5 km → „25 km”). Jeśli stara ścieżka trafiła w ten sam
        wymiar, oddajemy jej pierwszeństwo — ma za sobą baseline + oracle. */
@@ -2352,6 +2363,7 @@
                 qty: _qty(),
             });
         } catch (e) { return null; }
+        if (res && res.refuse) return {};
         if (!res || !isFinite(res.value)) return null;
         var oldDim = unitResult && unitResult.unit !== null && unitResult.cat
             ? QALG.catDimKey(unitResult.cat) : null;
@@ -2699,7 +2711,7 @@
             // 100 MB zamiast 12,5. Cichy zły wynik jest gorszy niż brak. (Transfer „1 TB przy 100 Mbps” ma własną trasę wyżej.)
             // shortcut: odmowa zamiast przeliczania bitów; dodać bity do tabeli, gdy ktoś o nie poprosi
             if (/(?:\d|\b(?:na|w|to|in))\s*[KMGTP]b(?:\/s|ps)?(?![A-Za-z])/.test(original)) return _dbgFail(opts, 'bits_unsupported');
-            var unitResult = resolveUnitsExpression(expr, unitOpts);
+            var unitResult = resolveUnitsExpression(curRes.hasCurrency ? expr : _unitAfterParen(expr, unitOpts.unitNamesRe), unitOpts);
             if (!curRes.hasCurrency && !firstUnitWins) {
                 var qalgOut = _tryQuantityAlgebra(exprBeforeUnits, unitResult, unitOpts);
                 if (qalgOut) return qalgOut;

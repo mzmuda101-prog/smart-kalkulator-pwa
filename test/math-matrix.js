@@ -250,5 +250,30 @@ for (const [q, want, numVal] of RANKS) {
     }
 }
 
+// ── Polski przecinek dziesiętny: albo jednoznacznie, albo wcale ──
+{
+    const same = [
+        ['det([[1,2],[3,4]])', '−2'],                 // bez spacji przecinek dalej oddziela
+        ['det([[1,2], [3, 4]])', '−2'],
+        ['det([[1,-2],[3,4]])', '10'],
+        ['det([[1,5; 2], [3,5; 4]])', '−1'],          // 1,5·4 − 2·3,5
+        ['gauss [[1,5; 1 | 3,5], [1; -1 | 1]]', 'x₁ = 9/5, x₂ = 4/5'],
+        ['gauss [[1, 2], [3, 4]] = [1,5; 2]', 'x₁ = −1, x₂ = 5/4'],
+        ['1,5 * [[1,2],[3,4]]', '[[3/2, 3], [9/2, 6]]'],
+        ['det([[1.5,2.5, 3.5], [0, 1, 0], [0, 0, 1]])', '3/2'],   // przy kropkach przecinek na pewno oddziela
+        ['gauss [[2, 1 | 3,5], [1, -1 | 1]]', 'x₁ = 3/2, x₂ = 1/2'],
+        ['gauss [[1 | 3,5]]', 'x₁ = 7/2'],
+        ['[[1,5; 2], [3; 4]] * [[2.5], [1.5]]', '[[27/4], [27/2]]'],
+        ['[[1,5; 2], [3; 4]] * [[(2,5)], [(1,5)]]', '[[27/4], [27/2]]'],   // przecinek w nawiasie jest dziesiętny
+        ['det([[(1,5), 2], [3, 4]])', '0'],
+    ];
+    for (const [q, want] of same) ok('przecinek: ' + q, text(q) === want, text(q));
+    for (const q of ['[[1,5; 2], [3; 4]] * [[2,5], [1,5]]', 'gauss [[1,5; 2], [3; 4]] = [2,5]']) ok('średniki w jednej, przecinki w drugiej: ' + q, /kropki/.test(text(q) || ''), text(q));
+    for (const q of ['det([[1,5, 2], [3,5, 4], [1, 1, 1]])', '[[1,5, 2], [3, 4]]', 'det([[1, 2,5], [3, 4]])', 'det([[1,5 , 2], [3, 4]])',
+        'det([[1,5; 2],[3,4]])', 'gauss [[1,5, 1 | 3], [1, -1 | 1]]', 'gauss [[1, 2], [3, 4]] = [1,5, 2]']) {
+        ok('przecinek niejednoznaczny → podpowiedź, nie wynik: ' + q, /średnikiem/.test(text(q) || ''), text(q));
+    }
+}
+
 console.log(`math-matrix: ${pass} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
