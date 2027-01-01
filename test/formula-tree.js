@@ -1154,6 +1154,7 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         ok('matrix: średniki → siatka 2×2', !!semiTree && FT.toExpr(semiTree) === '[[1.5, 2], [3.5, 4]]', semiTree && FT.toExpr(semiTree));
         ok('matrix: „1,5, 2” bez siatki', FT.fromExpr('det([[1,5, 2], [3,5, 4], [1, 1, 1]])') === null);
         ok('średnik w max(1;2) nie robi z macierzy „ze średnikami”', !!FT.fromExpr('[[max(1;2), 2], [3, 4]] + [[1,2],[3,4]]'));
+        for (const [q, want] of [['[[max(1, 2), min(max(1;3); 5)]] * 2', '[[max(1; 2), min(max(1; 3); 5)]]*2'], ['[[max(1,5, 2), 3]]', '[[max(1.5; 2), 3]]'], ['6:-3/4', '6:-((3)/(4))']]) { const tr = FT.fromExpr(q); ok('zapis z drzewa: ' + q, !!tr && FT.toExpr(tr) === want, tr && FT.toExpr(tr)); }
         ok('średnik w funkcji i w komórkach: dalej bez drzewa', FT.fromExpr('[[max(1;2); 2]; [3; 4]] + [[1,5],[3,4]]') === null);
         for (const q of ['2000 W / 230 V', '2000 W/230 V', '12 V / 4 A', '10 m / 2 s', '(10 m + 5 m) / 3 s', '5 m^(2) / 2 m']) ok('jednostki ze zwykłym „/” bez mylącego rysunku: ' + q, FT.fromExpr(q) === null);
         for (const q of ['(1)/(2) h', '2000W/(230V)', '2x / 3', 'lim n→∞ 3n/2n', '10 m/s', 'x/2=4 m']) ok('rysunek zostaje: ' + q, !!FT.fromExpr(q));

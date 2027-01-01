@@ -897,7 +897,7 @@
                 const it = sl.items[i];
                 if (!isBlock(it)) { out += it.value === 'mod' ? ' mod ' : it.value; continue; }
                 let s = NODE_SPECS[it.kind].toExpr(it, renderSlot);
-                if (it.kind === 'frac' && i > 0 && !isBlock(sl.items[i - 1]) && /^[/÷:^]$/.test(/** @type {LeafNode} */ (sl.items[i - 1]).value)) s = '(' + s + ')';
+                if (it.kind === 'frac' && /(?:[/÷:^]|:[−-])$/.test(sl.items.slice(Math.max(0, i - 2), i).map((x) => (isBlock(x) ? 'B' : x.value)).join(''))) s = '(' + s + ')';
                 out += s;
             }
             out += MK_OPEN + 'A:' + sl.id + ':' + sl.items.length + MK_CLOSE + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
@@ -1184,10 +1184,26 @@
         return hit;
     }
 
+    /** „max(1, 2)” w komórce macierzy → „max(1; 2)”: drzewo nie pamięta spacji, a „1,2” w komórce to liczba 1,2. Długość bez zmian.
+     * @param {string} s @returns {string} */
+    function argSemis(s) {
+        if (!/\[.*\b(?:max|min)\(/i.test(s)) return s;
+        /** @type {boolean[]} */ const fn = [];
+        let out = '', cell = 0;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '[') cell++; else if (c === ']') cell--;
+            else if (c === '(') fn.push(/\b(?:max|min)$/i.test(s.slice(0, i)));
+            else if (c === ')') fn.pop();
+            out += c === ',' && cell > 0 && fn[fn.length - 1] && /\s/.test(s.charAt(i + 1)) ? ';' : c;
+        }
+        return out;
+    }
+
     /** @param {string} raw @returns {Tree | null} */
     function fromExpr(raw) {
         if (raw == null) return null;
-        const src = String(raw).trim();
+        const src = argSemis(String(raw).trim());
         if (!src) return createTree();
         if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.unitSlash(src) || FNS.mixedCommas(src)) return null;
 
