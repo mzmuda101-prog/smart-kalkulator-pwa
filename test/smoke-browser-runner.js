@@ -53,6 +53,9 @@
                 { name: 'geometria siatka', command: 'siatka=400x300 | co=100x100', expect: 'geometry' },
                 { name: 'funkcja sinus', command: 'f(x)=sin(x)', expect: 'function' },
                 { name: 'słowo „wykres” opcjonalne', command: 'wykres x^2-3', expect: 'function' },
+                { name: 'narysuj', command: 'narysuj x^2 - 3', expect: 'function' },
+                { name: 'dwa wykresy po średniku', command: 'sin(x); cos(x)', expectCount: 2 },
+                { name: 'prostokąt bez „=”', command: 'prostokąt 100x50', expect: 'geometry' },
                 // audyt #65: tekst, którego nie rozumiemy, nie udaje funkcji (był „Tryb: funkcja” i pusty wykres)
                 { name: 'nieznany tekst = unknown', command: 'podziel 240 cm na 5', expect: 'unknown' },
                 { name: 'nieznany tekst w wieloserii', command: 'f(x)=x^2 ;; pole koła r=30 cm', expectCount: 2, expectLast: 'unknown' },
@@ -1547,6 +1550,12 @@
                 { expr: 'H2+O2->H2O', text: '2H₂ + O₂ → 2H₂O' }, // plus bez spacji to plus, nie ładunek; reakcja tylko ze strzałką
                 { expr: 'MnO4^- + Fe^2+ + H^+ -> Mn^2+ + Fe^3+ + H2O', text: 'MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O' }, // jony: bilans ładunku
                 { expr: 'Na + Cl2 -> NaBr', text: 'Nie da się zbilansować: Cl jest tylko po lewej stronie' }, // komunikat zamiast zgadywania
+                { expr: 'M(H2O)', value: 18.015 }, // audyt 2027-01
+                { expr: '20 procent ze 150', value: 30 },
+                { expr: 'wzrost z 80 na 100', value: 25 },
+                { expr: '5000 na rękę na brutto', value: 6850.14 },
+                { expr: '4 m x 5 m', value: 20 },
+                { expr: '2000 W przez 3 godziny po 1,10 zł za kWh', value: 6.6 },
                 { expr: 'masa molowa CuSO4*5H2O', value: 249.677 }, // hydrat, masy CIAAW
                 { expr: 'stopnie utlenienia K2Cr2O7', text: 'K\u00a0+I, Cr\u00a0+VI, O\u00a0−II' }, // chemia K2a: reguły IUPAC, jon Cr₂O₇²⁻ osobno
                 { expr: 'stopnie utlenienia NH4NO3', text: 'N\u00a0−III\u00a0(NH₄⁺), N\u00a0+V\u00a0(NO₃⁻), H\u00a0+I, O\u00a0−II' }, // ten sam pierwiastek w dwóch jonach
