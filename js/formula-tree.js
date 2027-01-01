@@ -10,6 +10,7 @@
     'use strict';
 
     const SLOT_CH = '\u25A1'; // □
+    const FNS = /** @type {any} */ (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js');
 
     /**
      * @typedef {'frac'|'pow'|'sub'|'sqrt'|'nroot'|'abs'|'paren'|'fn'|'logb'|'lim'|'deriv'|'integral'|'sum'|'prod'|'comb'|'mixed'|'rows'|'cmd'|'seq'|'dms'|'matrix'} BlockKind
@@ -393,7 +394,7 @@
                     /** @type {string[]} */ const cells = [];
                     for (let ci = 0; ci < cols; ci++) {
                         const sl = n.slots[ri * cols + ci];
-                        if (sl) cells.push(r(sl));
+                        if (sl) cells.push(r(sl).replace(CELL_COMMA_RE, '$1.')); // „1,5” w polu to jedna liczba, a przecinek w zapisie oddziela pola
                     }
                     rowStrs.push('[' + cells.join(', ') + ']');
                 }
@@ -869,6 +870,7 @@
     /** @typedef {{ start: number, end: number, empty: boolean, offsets: number[] }} SlotExprSpan */
     const MK_OPEN = '\uE000';
     const MK_CLOSE = '\uE001';
+    const CELL_COMMA_RE = /(\d(?:\uE000[^\uE001]*\uE001)*),(?=(?:\uE000[^\uE001]*\uE001)*\d)/g; // „1,5” ze znacznikami pozycji między znakami
 
     /** Buduje tekst wyrażenia oraz dokładne mapowanie pozycji każdego slotu i indeksu (jedno źródło prawdy).
      * @param {Tree} tree @returns {{ expr: string, slots: Record<string, SlotExprSpan> }} */
@@ -1297,7 +1299,8 @@
                         const matInner = s.slice(i + 1, cl).trim();
                         const rowStrs = splitTopLevel(matInner, ',').map((r) => r.trim());
                         if (rowStrs.length >= 1 && rowStrs.length <= 6 && rowStrs.every((r) => r.startsWith('[') && findClose(r, 0) === r.length - 1)) {
-                            const parsedRows = rowStrs.map((r) => splitTopLevel(r.slice(1, -1), ','));
+                            const parsedRows = FNS.matrixCells(rowStrs.map((r) => r.slice(1, -1)));
+                            if (!parsedRows) return null; // „1,5, 2”: drzewo zgubiłoby spację i z 1,5 zrobiło 1 i 5
                             const cols = parsedRows[0].length;
                             if (cols >= 1 && cols <= 6 && parsedRows.every((pr) => pr.length === cols)) {
                                 /** @type {Slot[]} */ const mSlots = [];
@@ -1316,6 +1319,7 @@
                             }
                         }
                     }
+                    if (c === '[' && !FNS.matrixCells([s.slice(i + 1, cl)])) return null; // wektor „[1,5, 2]”, jak wyżej
                     const inner = parseSlotItems(s.slice(i + 1, cl));
                     if (!inner) return null;
                     i = cl + 1;

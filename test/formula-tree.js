@@ -1146,6 +1146,15 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         const mTex = FT.toLatex(sm.tree, sm.cursor);
         ok('matrix 2×2: toLatex ma \\begin{pmatrix} i \\end{pmatrix}', mTex.includes('\\begin{pmatrix}') && mTex.includes('\\end{pmatrix}'), mTex);
 
+        // „1,5” wpisane w pole siatki to jedna liczba, a tekst niejednoznaczny nie dostaje siatki (zgubiłaby spację i policzyła 1 i 5)
+        let sd = FT.insertNode(FT.createState(), 'matrix', { rows: 1, cols: 2 });
+        for (const ch of '1,5') sd = FT.insertChar(sd, ch);
+        ok('matrix: 1,5 w polu → [[1.5, □]]', FT.toExpr(sd.tree) === '[[1.5, □]]', FT.toExpr(sd.tree));
+        const semiTree = FT.fromExpr('[[1,5; 2], [3,5; 4]]');
+        ok('matrix: średniki → siatka 2×2', !!semiTree && FT.toExpr(semiTree) === '[[1.5, 2], [3.5, 4]]', semiTree && FT.toExpr(semiTree));
+        ok('matrix: „1,5, 2” bez siatki', FT.fromExpr('det([[1,5, 2], [3,5, 4], [1, 1, 1]])') === null);
+        ok('wektor „[1,5, 2]” bez drzewa', FT.fromExpr('gauss [[1, 2], [3, 4]] = [1,5, 2]') === null);
+
         // Round-trip fromExpr → toExpr dla macierzy i wyrażeń macierzowych
         for (const expr of [
             '[[1, 2], [3, 4]]',

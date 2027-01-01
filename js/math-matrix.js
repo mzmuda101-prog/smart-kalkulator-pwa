@@ -14,6 +14,7 @@
     var g = /** @type {any} */ (typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis));
     var AST = g.MATM0_AST || (typeof module !== 'undefined' && module.exports ? require('./math-ast.js') : null);
     var SOL = g.MATM0_SOLUTION || (typeof module !== 'undefined' && module.exports ? require('./solution-model.js') : null);
+    var FNS = g.MATM0_FNS || (typeof module !== 'undefined' && module.exports ? require('./math-fns.js') : null);
     if (!AST) throw new Error('math-matrix: brak MATM0_AST');
 
     var R = AST.R, ZERO = AST.ZERO, ONE = AST.ONE, NotSupported = AST.NotSupported;
@@ -194,12 +195,12 @@
         return -1;
     }
 
-    /** Dzieli jeden wiersz macierzy na komórki (obsługuje przecinek lub średnik).
-     * @param {string} inner @returns {string[]} */
-    function splitRowCells(inner) {
-        var semi = splitTop(inner, ';');
-        if (semi.length > 1) return semi;
-        return splitTop(inner, ',');
+    /** Dzieli wiersze macierzy na komórki; niejednoznaczny przecinek („1,5, 2”) to błąd, nie zgadywanie.
+     * @param {string[]} rows @returns {string[][]} */
+    function splitCells(rows) {
+        var cells = FNS.matrixCells(rows);
+        if (!cells) failMatrix('Nie wiem, czy przecinek oddziela liczby, czy jest dziesiętny. Oddziel liczby średnikiem, np. [[1,5; 2], [3; 4]], albo użyj kropki: 1.5');
+        return cells;
     }
 
     /** Parsuje literał macierzy `[[a, b], [c, d]]`.
@@ -218,14 +219,18 @@
         }
         /** @type {Rat[][]} */ var data = [];
         var cols = -1;
-        for (var i = 0; i < rowStrs.length; i++) {
-            var rs = rowStrs[i].trim();
+        var inners = rowStrs.map(function (row) {
+            var rs = row.trim();
             if (rs.length < 2 || rs[0] !== '[' || findMatching(rs, 0) !== rs.length - 1) {
                 throw new SyntaxError('niepoprawny wiersz macierzy');
             }
             var rInner = rs.slice(1, -1).trim();
             if (rInner.indexOf('|') >= 0) throw new SyntaxError('macierz rozszerzona wymaga gauss/cramer');
-            var cells = splitRowCells(rInner);
+            return rInner;
+        });
+        var allCells = splitCells(inners);
+        for (var i = 0; i < allCells.length; i++) {
+            var cells = allCells[i];
             if (cells.length < 1 || cells.length > MAX_DIM) {
                 failMatrix('Obsługujemy macierze od 1×1 do ' + MAX_DIM + '×' + MAX_DIM);
             }
@@ -254,16 +259,22 @@
         /** @type {Rat[][]} */ var aData = [];
         /** @type {Rat[]} */ var bVec = [];
         var cols = -1;
-        for (var i = 0; i < rowStrs.length; i++) {
-            var rs = rowStrs[i].trim();
+        var rowSides = rowStrs.map(function (row) {
+            var rs = row.trim();
             if (rs.length < 2 || rs[0] !== '[' || findMatching(rs, 0) !== rs.length - 1) {
                 throw new SyntaxError('niepoprawny wiersz macierzy rozszerzonej');
             }
             var rInner = rs.slice(1, -1).trim();
             var sides = splitTop(rInner, '|');
             if (sides.length !== 2) throw new SyntaxError('każdy wiersz macierzy rozszerzonej musi mieć jeden znak |');
-            var leftCells = splitRowCells(sides[0].trim()).map(parseRatCell);
-            var rightCells = splitRowCells(sides[1].trim()).map(parseRatCell);
+            return sides.map(function (x) { return x.trim(); });
+        });
+        var leftAll = splitCells(rowSides.map(function (x) { return x[0]; }));
+        var semi = rowSides.some(function (x) { return splitTop(x[0], ';').length > 1; });
+        for (var i = 0; i < leftAll.length; i++) {
+            var leftCells = leftAll[i].map(parseRatCell);
+            // po średnikach z lewej przecinek po prawej jest dziesiętny („2; 1 | 3,5”)
+            var rightCells = (semi ? splitTop(rowSides[i][1], ';') : splitTop(rowSides[i][1], ',')).map(parseRatCell);
             if (rightCells.length !== 1) failMatrix('Prawa strona macierzy rozszerzonej musi mieć jedną kolumnę wyrazów wolnych');
             if (leftCells.length < 1 || leftCells.length > MAX_DIM) failMatrix('Obsługujemy do ' + MAX_DIM + ' niewiadomych');
             if (cols < 0) cols = leftCells.length;
@@ -287,7 +298,7 @@
         if (s.length < 3 || s[0] !== '[' || findMatching(s, 0) !== s.length - 1) {
             throw new SyntaxError('niepoprawny wektor');
         }
-        return splitRowCells(s.slice(1, -1)).map(parseRatCell);
+        return splitCells([s.slice(1, -1)])[0].map(parseRatCell);
     }
 
     /** Ekstrakcja liniowej kombinacji `c0 + Σ c_v · v` z AST.
@@ -1750,7 +1761,7 @@
                 i += fnM[0].length;
                 continue;
             }
-            var numM = /^\d+(?:\.\d+)?/.exec(s.slice(i));
+            var numM = /^\d+(?:[.,]\d+)?/.exec(s.slice(i));
             if (numM) {
                 toks.push({ t: 'num', v: parseRatCell(numM[0]) });
                 i += numM[0].length;

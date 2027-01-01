@@ -282,7 +282,7 @@
             {
                 title: 'Macierze i wyznaczniki — krok po kroku', group: 'Równania', keywords: 'macierz, macierze, wyznacznik, det, odwrotna, transpozycja, ślad, tr, rząd, rank, Gauss, Cramer, Sarrus, Laplace, układ równań',
                 items: [
-                    { prose: 'Macierze wpisuj wierszami <code>[[a, b], [c, d]]</code> lub wstaw gotową siatkę z klawiatury <strong>Wzory → lim ∫</strong> (klawisz <code>[2×2]</code>, pod przytrzymaniem <code>[3×3]</code>, <code>det</code>, <code>A⁻¹</code>). Cała arytmetyka działa dokładnie na ułamkach (bez błędów zaokrągleń).' },
+                    { prose: 'Macierze wpisuj wierszami <code>[[a, b], [c, d]]</code> lub wstaw gotową siatkę z klawiatury <strong>Wzory → lim ∫</strong> (klawisz <code>[2×2]</code>, pod przytrzymaniem <code>[3×3]</code>, <code>det</code>, <code>A⁻¹</code>). Cała arytmetyka działa dokładnie na ułamkach (bez błędów zaokrągleń). Liczby z przecinkiem oddzielaj średnikiem: <code>[[1,5; 2], [3; 4]]</code>.' },
                     { syntax: 'A + B, A − B, k · A', syntaxAlt: '3 * [[1, -2], [0, 4]]', command: '[[1, 2], [3, 4]] + [[5, 6], [7, 8]]', yields: '[[6, 8], [10, 12]]', description: 'dodawanie, odejmowanie i mnożenie przez liczbę (dokładne ułamki)' },
                     { syntax: 'A · B, A^n', syntaxAlt: '[[1, 2], [3, 4]]^2', command: '[[1, 2], [3, 4]] * [[5, 6], [7, 8]]', yields: '[[19, 22], [43, 50]]', description: 'mnożenie macierzy wiersz × kolumna oraz potęgowanie całkowite' },
                     { syntax: 'A^T, tr(A)', syntaxAlt: ['transpozycja [[1,2],[3,4]]', 'ślad [[1,2],[3,4]]'], command: '[[1, 2, 3], [4, 5, 6]]^T', yields: '[[1, 4], [2, 5], [3, 6]]', description: 'transpozycja (zamiana wierszy z kolumnami) i ślad (suma przekątnej)' },

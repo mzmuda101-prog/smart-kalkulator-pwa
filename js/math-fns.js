@@ -96,11 +96,44 @@
         return m[1] ? -v : v;
     }
 
+    /** podział na poziomie 0 nawiasów @param {string} s @param {string} sep @returns {string[]} */
+    function splitFlat(s, sep) {
+        /** @type {string[]} */ var out = [];
+        var d = 0, start = 0;
+        for (var i = 0; i < s.length; i++) {
+            var c = s[i];
+            if ('([{'.indexOf(c) >= 0) d++;
+            else if (')]}'.indexOf(c) >= 0) d--;
+            else if (c === sep && d === 0) { out.push(s.slice(start, i)); start = i + 1; }
+        }
+        out.push(s.slice(start));
+        return out;
+    }
+    /** [PL] Wiersze macierzy (bez nawiasów) → komórki. Średnik oddziela zawsze, a przecinek jest wtedy dziesiętny („1,5; 2”).
+     *  Bez średników przecinek oddziela („1,2” to dwie komórki). „1,5, 2” jest niejednoznaczne (1,5 i 2 czy 1, 5 i 2?) → null, bez zgadywania.
+     * @param {string[]} rows @returns {string[][] | null} */
+    function matrixCells(rows) {
+        var semi = rows.some(function (r) { return splitFlat(r, ';').length > 1; });
+        var clear = true;
+        var out = rows.map(function (r) {
+            var bySemi = splitFlat(r, ';');
+            if (bySemi.length > 1) return bySemi;
+            var cells = splitFlat(r, ','), tight = false, loose = false;
+            for (var k = 1; k < cells.length; k++) {
+                if (/\d$/.test(cells[k - 1]) && /^\d/.test(cells[k])) tight = true;
+                if (/\s$/.test(cells[k - 1]) || /^\s/.test(cells[k])) loose = true;
+            }
+            if (tight && (loose || semi)) clear = false;
+            return cells;
+        });
+        return clear ? out : null;
+    }
+
     var API = {
         list: LIST, byId: BY_ID, names: NAMES,
         /** alternatywa wszystkich nazw do RegExp, najdłuższe najpierw */
         alt: ALT,
-        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum,
+        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum, matrixCells: matrixCells,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FNS = API;
     if (typeof self !== 'undefined') /** @type {any} */ (self).MATM0_FNS = API;

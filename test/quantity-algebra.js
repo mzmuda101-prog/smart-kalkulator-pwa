@@ -128,6 +128,66 @@ expect('12 V * 2,5 A * 4 h', 120, 'Wh');
 expect('5 kN na N', 5000, 'N');
 expect('2500 mA na A', 2.5, 'A');
 
+// ── Ułamek przy jednostce: „a/b jednostka” z gołymi liczbami = (a/b) jednostki ──
+expect('100 km/h * 1/2 h', 50, 'km');
+expect('1/2 h * 100 km/h', 50, 'km');
+expect('100 km/h * (1/2) h', 50, 'km');
+expect('100 km/h * (1)/(2) h', 50, 'km');     // tak zapisuje ułamek z klawiatury
+expect('100 km/h * 1/2 h + 10 km', 60, 'km');
+expect('2000 W * 1/2 h', 1, 'kWh');
+expect('1000 W * 1/3 h', 1000 / 3, 'Wh');
+expect('10 m * 1/2 m', 5, 'm²');
+expect('1/2 m * 1/2 m', 2500, 'cm²');         // = 0,25 m², ta sama jednostka co przy 0,5 m * 0,5 m
+expect('1/2 m * 1/2 m na m2', 0.25, 'm²');
+expect('60 km / (1/2 h)', 120, 'km/h');
+expect('2 1/4 kg', 2.25, 'kg');
+expect('(1/2) kg + 500 g', 1, 'kg');
+expect('1/2 kg + 500 g', 1, 'kg');
+expect('10/4 kg + 1 kg', 3.5, 'kg');
+expect('2 kg * 1/2 m * 3 m/s^2', 3, 'J');     // o ułamku decyduje dopiero wymiar całości
+expect('100 zł/h * 1/2 h', 50, 'zł');
+expectText('1/2 s', '1 s');                   // pół sekundy; spacje nic tu nie zmieniają
+expect('1/2 s', 0.5, 's');
+expect('1 / 2 s', 0.5, 's');
+// …ale gdy przed „/” stoi jednostka, kreska dzieli przez wielkość
+expect('100 m / 10 s', 10, 'm/s');
+expect('10 m / (2 s)', 5, 'm/s');
+expect('100 km * 3 / 2 h', 150, 'km/h');
+expect('50 MB * 2 / 5 s', 2e7, 'B/s');
+expect('10 m * 6 / 2 m', 30, null);           // ile kawałków po 2 m z sześciu desek
+expect('12 V * 3 / 2 A', 18, 'Ω');            // oba odczyty mają sens: ze spacjami dzielenie…
+expect('12 V * 3/2 A', 18, 'W');              // …a zbity zapis to ułamek
+expect('60 / 2 h * 3 h', 90, null);
+
+// ── Rozwinięcie bez końca nie zostaje w najmniejszej jednostce ──
+expect('2000 W / 230 V', 2000 / 230, 'A');
+expect('10000 W / 230 V', 10000 / 230, 'A');
+expect('230 V / 7 ohm', 230 / 7, 'A');
+expect('230 V / 7 Ω', 230 / 7, 'A');
+expect('230 V / 7 \u2126', 230 / 7, 'A');     // osobny znak „om” z niektórych klawiatur
+expect('10 m * 10 m / 3', 100 / 3, 'm²');
+expect('100 km / 70 km/h', 10 / 7, 'h');
+expect('100 km / 7 h', 100 / 7, 'km/h');
+expect('2 kW * 3 h', 6, 'kWh');
+
+// ── Jawna konwersja, gdy w działaniu stoi „W” (po zmianie na małe litery wygląda jak polskie „w”) ──
+expect('2000 W / 230 V na A', 2000 / 230, 'A');
+expect('1000 W * 5 h na kWh', 5, 'kWh');
+expect('1000 W * 5 h na J', 18e6, 'J');
+expect('12 V / 2 A na Ω', 6, 'Ω');
+expect('230 V * 3 A w W', 690, 'W');
+
+// ── Niezależny tor: math.js czyta „a/b jednostka” tak samo ──
+const math = require('mathjs');
+for (const [a, b] of [[1, 2], [1, 3], [3, 4], [7, 5], [6, 3]]) {
+    for (const [left, unit, target, js] of [['90 km/h', 'h', 'km', 'km'], ['12 m/s', 'min', 'm', 'm'], ['1500 W', 'h', 'kWh', 'kWh'], ['20 N', 'm', 'J', 'J'], ['8 m^2', 'm', 'm3', 'm^3']]) {
+        const jsUnit = unit === 'min' ? 'minute' : unit;
+        const want = math.evaluate('number((' + left + ') * (' + a + '/' + b + ' ' + jsUnit + '), ' + js + ')');
+        expect(left + ' * ' + a + '/' + b + ' ' + unit + ' na ' + target, want);
+        expect(a + '/' + b + ' ' + unit + ' * ' + left + ' na ' + target, want);
+    }
+}
+
 console.log('');
 if (fail) {
     console.error('=== QUANTITY-ALGEBRA: ' + pass + '/' + (pass + fail) + ' PASS ===');
