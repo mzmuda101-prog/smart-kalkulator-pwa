@@ -226,7 +226,7 @@ test('mobile: „Nie rozumiem…" znika, gdy wyrażenie zaczyna się liczyć', a
 
 
 // [EN] v1.08.69 (nagranie Mateusza 2026-12-11): sama funkcja z x to zadanie bez polecenia — chipy poleceń zamiast „Nie rozumiem”
-test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres, bez „Nie rozumiem”, chip liczy', async ({ page }) => {
+test('sama funkcja z x: chipy Pochodna · Wykres · Dziedzina, bez „Nie rozumiem”, chip liczy', async ({ page }) => {
     await H.clearCalc(page);
     const setExpr = (v) => page.evaluate((val) => {
         const el = document.getElementById('calcExpr');
@@ -234,11 +234,13 @@ test('sama funkcja z x: chipy Pochodna · Dziedzina · Miejsca zerowe · Wykres,
         el.dispatchEvent(new Event('input', { bubbles: true }));
     }, v);
     const visibleChips = () => page.evaluate(() => [...document.querySelectorAll('.calc-hint-chip')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()));
-    for (const q of ['log_3(x-1)', 'sin(x)', 'x^2-1', 'f(x) = √(cos x)', 'f(x) = x^2√(x∛x)', 'f(x) = log₂ x', 'f(x) = sin 3x cos 7x']) {
+    const P = 'Pochodna', W = 'Wykres', Z = 'Zapisz f(x)', D = 'Dziedzina', M = 'Miejsca zerowe';
+    for (const [q, want] of [
+        ['log_3(x-1)', [P, W, D, M]], ['sin(x)', [P, W, D, M]], ['x^2-1', [P, W, D, M]], ['f(x) = √(cos x)', [P, W, Z]],
+        ['f(x) = x^2√(x∛x)', [P, W, Z]], ['f(x) = log₂ x', [P, W, Z, D, M]], ['f(x) = sin 3x cos 7x', [P, W, Z, D]],
+    ]) {
         await setExpr(q);
-        const chips = await visibleChips();
-        expect(chips.join(' · '), q).toContain('Pochodna · Dziedzina · Miejsca zerowe · Wykres');
-        expect(chips.join(' '), q).not.toMatch(/Nie rozumiem|Zapis jest dobry/);
+        expect(await visibleChips(), q).toEqual(want);
     }
     await setExpr('f(x) = √(cos x)');
     await page.locator('.calc-hint-chip', { hasText: 'Pochodna' }).first().click();

@@ -135,7 +135,7 @@ for (const F of FNS.list) for (const [gid, c] of Object.entries(F.pair || {})) {
 const H = global.window.MATM0_HINT;
 for (const q of FNS.list.map(F => F.show + '(x-1)').concat(['log_3(x-1)', 'x^2-1', '2^x', '√(x+2)', '|x|-3'])) {
     const chips = H.getLiveHints(q);
-    ok('chipy funkcji: ' + q, H.isFunctionOfX(q) && chips.map(c => c.label).join() === 'Pochodna,Dziedzina,Miejsca zerowe,Wykres', chips.map(c => c.label));
+    ok('chipy funkcji: ' + q, H.isFunctionOfX(q) && chips.map(c => c.label).join() === 'Pochodna,Wykres,Dziedzina,Miejsca zerowe', chips.map(c => c.label));
     const d = txt('pochodna ' + q);
     if (q !== '|x|-3') ok('chip Pochodna liczy: ' + q, /^f′\(x\) = /.test(d), d); // [EN] |x| nie ma pochodnej w 0 — uczciwe „nie rozwiążę”
 }

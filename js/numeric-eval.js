@@ -356,7 +356,9 @@
                         continue;
                     }
                 }
-                out += '^' + digits;
+                // [EN] „sin²3x” to sin^2(3x), a „x²3” to x^2·3 — bez rozdzielenia wychodziła potęga 23
+                var glue = /\d/.test(s.charAt(rEnd)) ? (/[a-z]{2}$/.test(out) ? ' ' : '*') : '';
+                out += '^' + digits + glue;
                 i = rEnd;
                 continue;
             }
@@ -470,19 +472,24 @@
         return words.filter(function (w) { return w.length > 1; })[0] || words[0] || bad;
     }
     /** @param {string} raw @param {{ degrees?: boolean, vars?: string[], rawExpr?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
-    function compileGraphExpression(raw, opts) {
-        var degrees = !!(opts && opts.degrees);
-        var varList = (opts && Array.isArray(opts.vars) && opts.vars.length) ? opts.vars : ['x'];
-        var varMap = {};
-        varList.forEach(function (v) { varMap[v] = true; });
-        var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
+    /** Zapis szkolny → taki, w którym każda funkcja ma nawias: „sin 3x” → „sin(3x)”. Bez tego nie wolno wstawiać argumentu w miejsce x.
+     * @param {string} baseStr @param {string[]} varList @returns {string} */
+    function explicitArgs(baseStr, varList) {
         var expr = FNS.joinSpaced(baseStr.toLowerCase());
         expr = rewriteNthRootCalls(expr);
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = schoolSymbols(expr, varList);
         expr = rewriteLogBase(expr, varList);
-        expr = wrapBareFnArgs(expr, varList);
+        return wrapBareFnArgs(expr, varList);
+    }
+    function compileGraphExpression(raw, opts) {
+        var degrees = !!(opts && opts.degrees);
+        var varList = (opts && Array.isArray(opts.vars) && opts.vars.length) ? opts.vars : ['x'];
+        var varMap = {};
+        varList.forEach(function (v) { varMap[v] = true; });
+        var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
+        var expr = explicitArgs(baseStr, varList);
         expr = expr.replace(/\s+/g, '');
         // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, |x|, mod — log_b(x) już wyżej; okresowe po logach (log_0.5(4) ≠ 0.5444…), przed mnożeniem domyślnym
         expr = expandPeriodicDecimals(expr).replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
@@ -845,6 +852,7 @@
         stripFunctionPrefix: stripFunctionPrefix,
         insertImplicitMultiplication: insertImplicitMultiplication,
         compileGraphExpression: compileGraphExpression,
+        explicitArgs: explicitArgs,
         compileExpression: compileGraphExpression, // [EN] alias — jeden kompilator dla calc + graph
         graphShouldBreakSegment: graphShouldBreakSegment,
     };

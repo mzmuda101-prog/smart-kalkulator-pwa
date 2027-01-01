@@ -98,7 +98,7 @@ test('#87: chipy pod wynikiem bez ucięcia, Pochodna zachowuje f′(x), Wykres o
       };
     });
   });
-  expect(chips.map((c) => c.text)).toEqual(['Pochodna', 'Dziedzina', 'Miejsca zerowe', 'Wykres']);
+  expect(chips.map((c) => c.text)).toEqual(['Pochodna', 'Wykres', 'Zapisz f(x)', 'Dziedzina', 'Miejsca zerowe']);
   for (const ch of chips) {
     expect(ch.overR, `napis chipa "${ch.text}" ucięty`).toBeLessThanOrEqual(0.5);
     expect(ch.chipW, `chip "${ch.text}" zgnieciony`).toBeGreaterThanOrEqual(ch.textW + 8);
