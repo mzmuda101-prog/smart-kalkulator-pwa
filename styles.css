@@ -1193,7 +1193,7 @@
         .calc-live-hint.is-inline .calc-hint-chip--suggest:only-child { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
         .calc-live-hint.is-inline .calc-hint-chip--suggest.is-unknown { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
         .calc-suggest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-        .calc-info-icon { width: 14px; height: 14px; flex-shrink: 0; }
+        .calc-info-icon { width: 14px; height: 14px; flex-shrink: 0; color: var(--primary); }
         @keyframes calcInlineHintIn { from { opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .calc-display .calc-live-hint.is-inline:not([hidden]) { animation: none; } }
         @media (min-width: 600px) {

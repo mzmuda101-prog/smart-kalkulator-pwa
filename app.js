@@ -4758,7 +4758,9 @@
                     if (kind === 'unknown') {
                         var txt = document.createElement('span');
                         txt.className = 'calc-suggest-text';
-                        txt.textContent = label;
+                        // [EN] telefon: sam sedno, bo pełne zdanie urywało się na „Nie rozumiem sło…”; do instrukcji prowadzi ikona „i”
+                        txt.textContent = _isCalcMobileLayout() ? label.replace(/ (?:słowa|jednostki) (?=„)/, ' ').replace('. Zobacz instrukcję', '') : label;
+                        btn.setAttribute('aria-label', label);
                         btn.appendChild(txt);
                         btn.appendChild(_makeInfoIcon());
                     } else {
