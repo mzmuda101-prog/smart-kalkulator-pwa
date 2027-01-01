@@ -33,8 +33,8 @@
     /** @type {Record<string, string>} */
     var NP_WS_LABELS = {
         wsAreaResult: 'Pole netto', wsCovResult: 'Pokrycie', wsVolResult: 'Objętość',
-        wsGridResult: 'Siatka', wsSlResult: 'Nachylenie', wsPyResult: 'Piramida',
-        wsFovResult: 'FOV', wsFovNeedResult: 'FOV potrzebny', wsElResult: 'Przewód',
+        wsGridResult: 'Siatka', wsSlResult: 'Nachylenie', wsPyResult: 'Pitagoras',
+        wsFovResult: 'FOV', wsFovNeedResult: 'FOV potrzebny', wsElResult: 'Prawo Ohma',
         wsEnResult: 'Energia', wsVdResult: 'Spadek napięcia', wsConvResult: 'Konwersja',
     };
 
@@ -569,6 +569,10 @@
                 else { H = v; ang = Math.atan2(H, L); pct = H / L * 100; }
 
                 var angDeg = ang * 180 / Math.PI;
+                if (Math.abs(Math.cos(ang)) < 1e-9) { // tan(90°) nie istnieje: pion nie ma spadku w % ani długości w poziomie
+                    setWsResult(el, 'Kąt: ' + wsNum(angDeg) + ' °\nSpadek: pionowo', true);
+                    return;
+                }
                 var skos = Math.sqrt(L * L + H * H);
                 var lines = [];
                 lines.push('Spadek: ' + wsNum(pct) + ' %');
@@ -802,7 +806,11 @@
             bindToggle('#wsVdMatToggle', 'data-vdmat', function (v) { wsState.vdMat = v; renderVd(); });
             bindToggle('#wsVdPhaseToggle', 'data-vdphase', function (v) {
                 wsState.vdPhase = v;
-                var volt = $input('#wsVdVoltage'); if (volt) volt.value = v === '3' ? '400' : '230';
+                var volt = $input('#wsVdVoltage');
+                if (volt && (!volt.value.trim() || (!volt.dataset.userEdited && /^(?:230|400)$/.test(volt.value.trim())))) { // własne napięcie zostaje
+                    volt.value = v === '3' ? '400' : '230';
+                    delete volt.dataset.userEdited;
+                }
                 renderVd();
             });
             bindToggle('#wsConvCatToggle', 'data-convcat', function (v) { wsState.convCat = v; populateConvSelects(); renderConv(); });
@@ -813,7 +821,7 @@
             panel.addEventListener('input', function (e) {
                 var t = /** @type {HTMLElement | null} */ (e.target);
                 if (!t || !t.matches('input')) return;
-                if (t.id === 'wsCovUnit' && e.isTrusted) t.dataset.userEdited = '1';
+                if ((t.id === 'wsCovUnit' || t.id === 'wsVdVoltage') && e.isTrusted) t.dataset.userEdited = '1';
                 renderAll();
             });
             panel.addEventListener('change', function (e) {

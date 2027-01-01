@@ -48,6 +48,7 @@ const SUITES = [
     'test/timezone-regression.js',
     'test/hint-rules.js',
     'test/synonyms.js',
+    'test/natural-input.js', // [EN] zwykłe zdania i podpowiedzi zamiast ślepych zaułków (audyt 2027-01)
     'test/math-steps.js',
     'test/steps-human.js', // [EN] treść kroków jak u korepetytora: NWW, skracanie z dziedziną, sprawdzenia, zdania
     'test/school-factor.js',
