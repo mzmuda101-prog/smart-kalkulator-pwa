@@ -462,7 +462,10 @@
         }
         // Zmiana ekranu przy widocznym dymku: staje na nowym miejscu od razu, a „Cofnij” dalej działa.
         function _toastFollow() {
-            if (!toast || !toast.classList.contains('show') || toast.hasAttribute('data-top') === _toastAtTop()) return;
+            if (!toast || !toast.classList.contains('show')) return;
+            // [EN] rada o klawiszach dotyczy tylko ekranu z klawiszami: na innym znika, zamiast iść za użytkownikiem
+            if (toast.classList.contains('is-key-tip') && !_toastAtTop()) { clearTimeout(toastTimer); _clearToastMorph(); toast.classList.remove('show'); return; }
+            if (toast.hasAttribute('data-top') === _toastAtTop()) return;
             _clearToastMorph();
             toast.style.transition = 'none';
             toast.toggleAttribute('data-top', _toastAtTop());
@@ -3276,7 +3279,7 @@
             _fkClosePop();
             if (releasedOnKey && !_fkSlideTipShown) {
                 _fkSlideTipShown = true;
-                showToast('Przesuń palec na wariant i puść');
+                showToast('Przesuń palec na wariant i puść', 'is-key-tip');
             }
         }
         function _fkPointerCancel(e) {
@@ -3401,7 +3404,7 @@
             if (calcGrid && !_isReducedMotion() && typeof calcGrid.animate === 'function') calcGrid.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
             if (STATE.settings.calcKeys === 'wzory' && !STATE.settings.calcKeysTip) {
                 STATE.settings.calcKeysTip = true;
-                showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.');
+                showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.', 'is-key-tip');
             }
             saveSettings();
         }
