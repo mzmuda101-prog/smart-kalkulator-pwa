@@ -199,6 +199,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     'suma szeregu 1/n^2', 'suma szeregu (-1)^n/n', 'zbieżność szeregu (-1)^n*n/(n^2+1)', 'zbieżność szeregu (n/(n+1))^(n^2)', 'zbieżność szeregu (1-1/n)^(n^2)',
     'zbieżność szeregu sin(1/n)', 'suma szeregu sin(1/n^2)', 'szereg Taylora 1/(1+x^2)', 'szereg Maclaurina arctan(x)', 'szereg Taylora sin(x^2)', 'rozwiń sin(x) w szereg Taylora',
     'zbieżność szeregu arctg(3/(n^2+1))',
+    // algebra na natywnym modelu (v1.10.03): zadania ze zdjęcia, grupowanie przy a ≠ 1, potęgi o różnych podstawach, skracanie funkcji
+    'rozwiąż 3x - 2y = 12; x + 4y = -10', 'rozwiąż 3x + 2y = 7; 5x - 3y = 1', 'rozwiąż 2x^2 - 7x + 3 = 0', 'rozwiąż 6x^2 + x - 2 = 0', 'rozwiąż 3x^2 + 10x + 3 = 0', 'rozwiąż 4x^2 - 4x - 3 = 0', 'rozwiąż 6x^2 - 13x + 6 = 0', 'rozwiąż x^2 - x/2 - 3 = 0',
+    'rozwiąż 3^(2x-1) = 27^(x-2)', 'rozwiąż 4^(x+1) = 8^(x-1)', 'rozwiąż 9^x = 1/27', 'uprość 1/(√3 - 1)', 'uprość 2/(√5 + √2)', 'uprość 3/√6', 'uprość sin(2x)/cos(x)', 'uprość sin(2x)/sin(x)', 'uprość (1 - cos(x)^2)/sin(x)', 'uprość (1 - sin(x)^2)/cos(x)',
+    'rozwiąż z^2 + 2z + 5 = 0', 'rozwiąż -2x + 3 > 7', 'rozwiąż -x/2 + 1 <= 4', 'rozwiąż 5x - 7 = 2x + 8',
     // recenzja PR #53
     'ln(-1)+i', '(-1)^i', '-z^2 + 2z - 5 = 0 w C', 'x^2/4+1=0 w C', 'arg(2+2i)', 'arg(3-3i)', 'arg(1+i/2)', 'conj(e^i)', '|1+e^i|', '(1+i)/(cos(pi/5)+i*sin(pi/5))', '(e^i)^2', 'e^i * e^(i*pi/3)', '(1+i)^8', 'suma szeregu (1-n)/(n^3+1)', 'suma szeregu (-1-1)/n^2', 'suma szeregu (1-2/n)^(n^2)', 'suma szeregu (-1)^n*(1-2/n)/n^2', 'suma szeregu (n-7)^2/n^4', 'suma szeregu Σ(n=600..∞) 1/n^5', 'szereg Taylora x^3 w 100', 'szereg Taylora 1000000*x^2+x', 'szereg Taylora e^(20x) do rzędu 1', 'szereg Taylora sin(x^2) do rzędu 1', 'szereg Taylora e^(x^6)', 'szereg Taylora sqrt(x^4)', 'szereg Taylora sin(u^2)', "y'' + y = e^x + e^(2x) + e^(3x) + e^(4x) + e^(5x) + e^(6x) + sin(x)", '[[1,2],[3,4]]^3', '2dy/dx = x', '(dy/dx) = 2x'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)

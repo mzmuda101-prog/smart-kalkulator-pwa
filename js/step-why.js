@@ -6,7 +6,7 @@
     // Reguła: [wzorzec etykiety, zdanie | (krok, tytuł) => zdanie, tytuł zadania (opcjonalnie)].
     // Kawałki między $…$ to LaTeX (rysowane jak na kartce). Kroki-stwierdzenia (Wynik, Równanie…) — bez zdania.
 
-    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string}, snake?: any, horner?: any, parabola?: any, trig?: any, dens?: any, outer?: any, partsU?: any, rest?: boolean}} Step rest: 1^∞, jedynka wyciągnięta z ułamka */
+    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string}, snake?: any, horner?: any, parabola?: any, trig?: any, dens?: any, outer?: any, partsU?: any, rest?: boolean, akcja?: string, par?: Record<string, any>}} Step rest: 1^∞, jedynka wyciągnięta z ułamka */
     // [EN] sprzężenie = ten sam nawias z przeciwnym znakiem (raz suma, raz różnica); powód zależy od celu granicy
     // [EN] bez powtarzania wzoru — wzór jest w dymku pod kolorowym fragmentem (bez dubli)
     // [EN] przy kroku z dymkiem: zdanie mówi o tym zadaniu, dymek o regule (test/step-why.js pilnuje dubli)
@@ -134,7 +134,6 @@
             : 'Ten nawias zerował licznik i mianownik naraz, stąd bierze się symbol $\\frac{0}{0}$. Po skróceniu wystarczy wstawić liczbę.'],
         [/^Skracamy /, 'Po skróceniu zostają same składniki, w których zmienna stoi na dole.'],
         [/^Wyłączam minus przed nawias$/, 'Wyłączamy minus, żeby nawias wyglądał tak samo jak w drugiej części ułamka. Wtedy da się go skrócić, a minus zostaje przed całością.'],
-        [/^Zastrzegam dziedzinę$/, 'Przez zero nie wolno dzielić, więc pierwotny mianownik nie może być zerem. To zastrzeżenie zostaje także po skróceniu.'],
         [/^Skracam ułamek$/, (s) => /\(\d+ · \d+\)\/\(\d+ · \d+\)/.test(s.math) ? 'Licznik i mianownik mają wspólny dzielnik, więc dzielę przez niego oba i ułamek ma tę samą wartość.'
             : /[a-z]/i.test(s.math) ? 'Licznik i mianownik dzielę przez wspólny czynnik, więc ułamek upraszcza się bez zmiany wartości.'
             : 'Licznik i mianownik dzielę przez tę samą liczbę, więc ułamek ma tę samą wartość.'],
@@ -156,15 +155,12 @@
                 : 'Na górę daję równanie z najprostszą liczbą przy pierwszej niewiadomej, żeby odejmować bez ułamków.';
         }],
         [/^Usuwam \w z równań II i III$/, 'Do równania II i III dobieram taką wielokrotność pierwszego, żeby po odjęciu albo dodaniu stronami ta niewiadoma zniknęła.'],
-        [/^Usuwam \w z równania (II|III)[′″]*$/, 'Łączę to równanie z drugim z nowych równań tak, żeby ta niewiadoma się skróciła. Zostaje jedna litera.'],
+        [/^Usuwam \w z równania (II|III)[′″]*(: wychodzi zdanie (fałszywe|prawdziwe))?$/, 'Łączę to równanie z drugim z nowych równań tak, żeby ta niewiadoma się skróciła. Zostaje jedna litera.'],
         [/^Zapisuję układ schodkowy$/, 'Przy każdej linii stoi nazwa równania. W ostatniej została jedna litera, więc zaczynam od niej.'],
         [/^Wyliczam \w z równania (II|III|I)[′″]*$/, 'W tym równaniu została jedna niewiadoma, więc dzielę przez liczbę, która przy niej stoi.'],
-        [/^Wstawiam .* do równania (III|II|I)[′″]*$/, 'Znane już liczby wpisuję w miejsce liter. Zostaje równanie z jedną niewiadomą.'],
         [/^Liczę wyznacznik główny W$/, 'Biorę tylko liczby stojące przy niewiadomych. Gdy wynik nie jest zerem, wiem, że rozwiązanie jest jedno.'],
         [/^Liczę W\w i W\w$/, 'Liczę tak samo jak W, mnożąc po przekątnych. Liczby z prawej strony równań podpisałem jako c₁ i c₂.'],
         [/^Dzielę przez W$/, 'Każdą niewiadomą dostaję, dzieląc jej wyznacznik przez wyznacznik główny: x = Wx : W, y = Wy : W.'],
-        [/^Zamieniam iloraz na iloczyn$/, 'Nie mnożę przez mianownik, bo jego znak zależy od $x$. Iloczyn ma ten sam znak co ułamek, a mianownik odpada z dziedziny.'],
-        [/^Wyznaczam miejsca zerowe$/, 'Każdy nawias jest zerem w jednym punkcie i tylko tam wielomian może zmienić znak.'],
         [/^Rysuję wężyk i odczytuję znaki$/, (s) => s.snake && s.snake.roots.some(r => r.n % 2 === 0)
             ? 'Nawias do kwadratu nigdy nie jest ujemny, więc przy podwójnym zerze znak całości zostaje, a przy pojedynczym się zmienia.'
             : 'Liczba przy najwyższej potędze daje znak dla dużych $x$. Każdy nawias z pojedynczym zerem odwraca znak całości.'],
@@ -281,15 +277,7 @@
         [/^Przyrównuję granicę i wartość$/, 'Ciągłość wymaga tej samej liczby z obu stron i w punkcie, więc różne wyrażenia przyrównujemy.'],
         [/^Usuwamy niewymierność z mianownika$/, 'Wynik zapisujemy bez pierwiastka w mianowniku, tak jak w szkole.'],
         // ── równania ──
-        [/^Opuszczam nawiasy$/, (s) => /\)\(/.test(s.math) || /\)²/.test(s.math) ? 'Każdy wyraz jednego nawiasu mnożę przez każdy wyraz drugiego.'
-            : 'Bez nawiasów widać, które wyrazy są podobne, i można je potem zebrać.'],
         [/^Przenoszę (\w[₀-₉ₙₖᵢⱼ]*|liczby|liczbę) /, 'Chcę mieć niewiadomą po jednej stronie, a liczby po drugiej. Przeniesiony wyraz zmienia znak.'],
-        [/^Przenoszę wszystko na lewą stronę$/, (s) => {
-            const r = /([<>≤≥]) 0$/.exec(s.math); // [EN] nierówność: dalej badam znak, nie współczynniki
-            return r ? 'Po prawej zostaje 0, więc pytam już tylko o znak: gdzie lewa strona jest ' + { '<': 'ujemna', '≤': 'ujemna albo równa 0', '>': 'dodatnia', '≥': 'dodatnia albo równa 0' }[r[1]] + '.'
-                : 'Po prawej zostaje 0, a z postaci „coś = 0” łatwo odczytać współczynniki.';
-        }],
-        [/^Porządkuję i redukuję wyrazy podobne$/, 'Porządkuję wyrazy: te z niewiadomą razem, liczby razem.'],
         [/^Redukuję wyrazy podobne$/, 'Dodaję wyrazy tego samego rodzaju: niewiadome z niewiadomymi, liczby z liczbami.'],
         [/^Skracam ułamek$/, 'Licznik i mianownik dzielą się przez tę samą liczbę, więc ułamek zapisuję prościej.'],
         [/^Dzielę obie strony przez (\(.+\)|\d*)cos\(/, 'Dzielę przez cosinus, żeby zamiast dwóch funkcji została jedna: tangens.'],
@@ -302,29 +290,19 @@
                 : 'Wstawiam wynik do równania: lewa strona (L) i prawa (P) muszą dać to samo.'],
         [/^Odczytuję współczynniki$/, 'Wzory na deltę i rozwiązania potrzebują liczb $a$, $b$, $c$ z postaci $ax^{2}+bx+c=0$.'],
         [/^Liczę deltę$/, 'Wstawiam $a$, $b$, $c$ z tego równania do wzoru na [[delta|deltę]].'],
-        [/^Upraszczam pierwiastek z delty$/, 'Wyciągamy spod pierwiastka pełny kwadrat, żeby wynik był prostszy.'],
-        [/^Liczę pierwiastek z delty$/, 'Pierwiastek z delty wchodzi do wzoru na rozwiązania.'],
         [/^Liczę dwa rozwiązania$/, 'Wstawiam liczby: raz odejmuję $\\sqrt{\\Delta}$, raz dodaję, i tak dostaję $x_{1}$ oraz $x_{2}$.'],
         [/^Liczę jedno rozwiązanie$/, 'Tu $\\Delta=0$, więc zostaje tylko $-b$ podzielone przez $2a$.'],
-        [/^Delta ujemna: ten czynnik/, 'Pierwiastka z liczby ujemnej nie ma, więc ten czynnik nigdy nie jest zerem. Rozwiązania z pozostałych czynników zostają.'],
         [/^Delta ujemna/, 'Delta jest ujemna, a pierwiastka z liczby ujemnej nie ma, więc równanie nie ma rozwiązań.'],
         [/^Szukam miejsc zerowych$/, (_s, title) => title === 'Nierówność' || title === 'Pole'
             ? 'Miejsca zerowe dzielą oś na części, w których wyrażenie nie zmienia znaku.'
             : 'Miejsca zerowe to liczby, dla których wyrażenie jest zerem. Z nich zbudujemy nawiasy.'],
-        [/^Brak miejsc zerowych$/, 'Wyrażenie nigdy nie jest zerem, więc wykres nie przecina osi.'],
         [/^Zapisuję postać iloczynową$/, 'Mam już rozwiązania z poprzedniego kroku, więc składam z nich wynik.'],
         [/^Rozkładam różnicę kwadratów$/, 'Oba wyrazy są kwadratami, więc od razu widać, co wstawić do wzoru.'],
         [/^Rozpisuję kwadrat (sumy|różnicy)$/, (s) => s.formula && s.formula.here ? 'Nawias do kwadratu pasuje do wzoru, a tu ' + s.formula.here.replace(/([ab]) = ([^,]+)/g, '$$$1=$2$$') + '. Wstawiam je do wzoru.' : 'Po rozpisaniu nawiasu można zredukować wyrazy podobne.'],
         [/^Mnożę(, potęguję i redukuję wyrazy podobne| i potęguję)$/, 'Liczę iloczyn $2ab$ i kwadraty, a wyrazy z tą samą potęgą zbieram razem.'],
         [/^Δ < 0, więc dopełniam/, 'Delta jest ujemna, więc wyrażenia nie da się rozłożyć. Zapisujemy je jako kwadrat plus liczba.'],
         [/^Δ = /, (s) => s.formula ? 'Wstawiam $a$, $b$, $c$ do wzoru na deltę.' : 'Delta mówi, ile jest rozwiązań: dodatnia daje dwa, zero jedno, ujemna żadnego.'],
-        [/^Kwadrat nie może być ujemny$/, 'Każda liczba podniesiona do kwadratu daje wynik dodatni albo zero.'],
-        [/^Pierwiastkuję obie strony/, 'Dwie liczby dają ten sam kwadrat: dodatnia i ujemna, np. $3^{2}=(-3)^{2}=9$.'],
         [/^Nie ma wyrazu z /, 'Niewiadoma występuje tylko w kwadracie, więc zostawiamy ją samą po jednej stronie.'],
-        [/^Wyłączam \w[₀-₉ₙₖᵢⱼ]* przed nawias$/, 'Nie ma wyrazu bez niewiadomej, więc każdy wyraz dzieli się przez nią.'],
-        [/^Przyrównuję każdy czynnik do zera$/, 'Iloczyn jest zerem tylko wtedy, gdy któryś czynnik jest zerem.'],
-        [/^Zmieniam znak obu stron$/, 'Po lewej jest niewiadoma z minusem, a szukam jej bez minusa.'],
-        [/^Dzielę przez .* i odwracam znak$/, 'Przy niewiadomej stoi minus, więc razem z dzieleniem obracam też znak.'],
         [/^Odczytuję znak z paraboli$/, (s) => {
             const p = s.parabola;
             if (!p) return 'Znak trójmianu zależy od tego, czy ramiona paraboli idą w górę, czy w dół.';
@@ -335,37 +313,14 @@
             return arms + ': wartości ' + sign + ' są ' + (p.between ? 'między miejscami zerowymi.' : 'na zewnątrz miejsc zerowych.');
         }],
         [/^Zapisuję ułamki przy niewiadomych jako liczby$/, 'Teraz od razu widać, jaka liczba stoi przy każdej niewiadomej.'],
-        [/^Porządkuję równania$/, 'Ustawiam oba równania tak samo: niewiadome po lewej w tej samej kolejności, liczba po prawej.'],
-        [/^Podstawiam do (pierwszego|drugiego) równania$/, 'Zamiast tej litery wpisuję to, co wyszło w poprzednim kroku.'],
-        [/^Wstawiam \w = .* do (pierwszego|drugiego) równania$/, 'Znam już jedną niewiadomą, więc z dowolnego równania wyliczę drugą.'],
         [/^Wstawiam \w = [^ ]+$/, 'Policzoną liczbę wstawiam do wyrażenia wyznaczonego na początku i dostaję drugą wartość.'],
-        [/^Mnożę (pierwsze|drugie) przez/, 'Chcę, żeby przy jednej niewiadomej stały przeciwne liczby. Wtedy po dodaniu równań ta niewiadoma zniknie.'],
-        [/^Dodaję równania stronami$/, 'Lewą stronę dodaję do lewej, prawą do prawej. Przeciwne wyrazy się znoszą i zostaje jedna niewiadoma.'],
-        [/^Lewe strony są proporcjonalne$/, 'Drugie równanie po lewej to pierwsze pomnożone przez liczbę, więc oba opisują tę samą prostą albo proste równoległe.'],
-        [/^Prawe strony też/, 'Oba równania mówią to samo, więc każda para liczb spełniająca jedno spełnia też drugie.'],
         [/^Prawe strony nie/, 'Te same lewe strony nie mogą dać różnych wyników, więc żadna para liczb nie spełni obu równań.'],
-        [/^Sprawdzam .* w \S+ nierówności$/, (s) => / ✗$/.test(s.math)
-            ? 'Ta liczba spełnia równanie, ale nie tę nierówność, więc odpada: rozwiązanie układu musi pasować do wszystkiego naraz.'
-            : 'Liczba z równania musi spełniać też nierówność, więc wstawiam ją i porównuję obie strony.'],
-        [/^Część wspólna zbiorów$/, (s) => / = ∅$/.test(s.math || '')
-            ? 'Te zbiory nigdzie na osi się nie nakładają, więc nie ma liczby pasującej do całego układu.'
-            : 'Na osi szukam kawałka leżącego pod wszystkimi zbiorami; domknięty koniec zostaje, jeśli należy do każdego z nich.'],
-        [/^Sprawdzam .* w \S+ równaniu$/, (s) => / ✗$/.test(s.math)
-            ? 'Ten wynik nie pasuje do tego równania, więc nie jest rozwiązaniem układu: rozwiązanie musi spełniać wszystkie równania naraz. Gdy nie pasuje żaden wynik, układ jest sprzeczny.'
-            : 'Rozwiązanie układu musi spełniać wszystkie równania naraz, więc wstawiam je też do równania, którego jeszcze nie użyłem.'],
-        [/^Rozbijam na dwa przypadki$/, (s) => / lub /.test(s.math) && /[<>≤≥]/.test(s.math)
-            ? 'Wartość bezwzględna jest duża, gdy liczba w środku jest daleko od zera: albo bardzo ujemna, albo bardzo dodatnia.'
-            : 'Wartość bezwzględna to odległość od zera, więc w środku może stać liczba dodatnia albo ujemna.'],
-        [/^Rozwiązuję oba przypadki$/, 'Każdy przypadek to zwykłe równanie liniowe; oba wyniki są rozwiązaniami.'],
         [/^Zamieniam na podwójną nierówność$/, 'Odległość od zera mniejsza niż liczba oznacza, że wnętrze leży między tą liczbą ze znakiem minus i plus.'],
         [/^Rozwiązuję podwójną nierówność$/, 'Te same działania wykonuję na wszystkich trzech częściach naraz.'],
         [/^Wartość bezwzględna nie jest ujemna$/, 'Odległość od zera nigdy nie jest ujemna, a to rozstrzyga nierówność bez liczenia.'],
         [/^Wartość bezwzględna jest zerem tylko dla zera$/, 'Odległość od zera wynosi zero tylko wtedy, gdy wnętrze jest zerem.'],
         [/^Wartość bezwzględna jest dodatnia poza zerem$/, 'Odległość od zera jest dodatnia wszędzie, poza punktem, w którym wnętrze jest zerem.'],
         [/^Pierwiastek nie jest ujemny$/, 'Pierwiastek kwadratowy nigdy nie daje liczby ujemnej, więc równanie nie ma rozwiązań.'],
-        [/^Podnoszę obie strony do kwadratu$/, 'Lewa i prawa część są równe, więc po podniesieniu do potęgi 2 nadal będą równe.'],
-        [/^Odrzucam fałszywe rozwiązanie$/, 'Ta liczba spełnia równanie po podniesieniu do kwadratu, ale w oryginale pierwiastek równałby się liczbie ujemnej.'],
-        [/^Sprawdzam rozwiązania$/, 'Wstawiam każdą liczbę do równania z pierwiastkiem: lewa i prawa strona wychodzą równe.'],
         [/^(Sinus|Cosinus) przyjmuje wartości od −1 do 1$/, 'Ta liczba leży poza przedziałem od −1 do 1, więc żaden kąt jej nie daje.'],
         [/^Odczytuję kąt z tablicy$/, (s) => { // [EN] S152: kąt także w stopniach
             const m = /^⟦\w+\((−?)(\d*)π(?:\/(\d+))?\)⟧/.exec(s.math);
@@ -477,11 +432,7 @@
         [/^Zapisuję część jako ułamek$/, 'Część dzielona przez całość mówi, jaki to kawałek całości.'],
         [/^Zamieniam ułamek na procent$/, 'Ułamek razy 100% daje procent: ile setnych części całości to jest.'],
         [/^Zamieniam strony$/, 'Równość działa w obie strony, a niewiadomą wygodniej mieć po lewej.'],
-        [/^Zapisuję ułamek przy x jako liczbę razy x$/, 'Przy $x$ widać wtedy jedną liczbę, przez którą potem podzielę albo pomnożę obie strony.'],
-        [/^Liczę prawą stronę$/, 'Lewa strona się nie zmienia, więc liczę tylko prawą stronę.'],
-        [/^Upraszczam lewą stronę$/, 'Prawa strona się nie zmienia, a lewą zapisuję krócej: to ta sama wartość.'],
         [/^Upraszczam obie strony$/, 'Liczę to, co da się policzyć po obu stronach, żeby zostało krótkie równanie.'],
-        [/^Mnożę obie strony przez −1$/, 'Przy najwyższej potędze stoi minus. Po zmianie wszystkich znaków łatwiej wstawiać liczby do wzorów.'],
         [/^Mnożę obie strony przez /, (s) => s.dens ? (s.dens.length > 1 ? 'Mianowniki to ' + s.dens.join(', ').replace(/, (\d+)$/, ' i $1') + '. Mnożę przez ich najmniejszą wspólną wielokrotność, żeby zniknęły wszystkie ułamki.'
             : 'W mianowniku stoi ' + s.dens[0] + ', więc po pomnożeniu każdego wyrazu przez tę liczbę ułamki znikają.')
             : /przez .*[a-z(]/.test(s.label)
@@ -496,18 +447,7 @@
             : /\)\^/.test(s.math) ? 'Jedna strona to potęga podniesiona do potęgi. Zamieniam ją na zwykłą potęgę, mnożąc oba wykładniki.'
             : 'Chcę tę samą podstawę po obu stronach, bo wtedy wystarczy porównać wykładniki.'],
         [/^Liczę wykładnik ze wzoru skróconego$/, 'Podstawa $f$ jest prawie jedynką, więc o wyniku decyduje $g$ razy $(f-1)$, a nie sam wykładnik.'],
-        [/^Porównuję wykładniki$/, 'Na dole po obu stronach stoi teraz ta sama liczba, więc wystarczy przyrównać to, co na górze.'],
-        [/^Zapisuję wykładnik jako logarytm$/, 'Prawej strony nie zamienię na potęgę z prostym wykładnikiem, więc wynik zostaje w postaci logarytmu.'],
-        [/^Zamieniam sumę logarytmów na logarytm iloczynu$/, 'Jeden logarytm zamiast dwóch pozwoli za chwilę skorzystać z definicji. Prawa strona się nie zmienia.'],
-        [/^Rozwiązuję równanie liniowe$/, 'Po skróceniu zostało proste równanie: niewiadome zbieram po lewej, a liczby po prawej.'],
-        [/^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie/, (s) => 'Ten sam wyraz stoi po lewej i po prawej, więc znika z obu naraz. ' + (/prawdziwe/.test(s.label) ? 'Zostaje prawda, dlatego pasuje każda liczba.' : 'Zostaje nieprawda, dlatego nie pasuje żadna liczba.')],
-        [/^Liczę obie strony$/, 'Wstawiam wynik w miejsce niewiadomej i liczę po kolei, najpierw lewą, potem prawą.'],
         [/^Różniczkuję wynik$/, 'Liczę pochodną po kawałku: najpierw każdy składnik osobno, na końcu zbieram wszystko razem.'],
-        [/^Porównuję argumenty logarytmów$/, 'Logarytmy o tej samej podstawie są równe tylko wtedy, gdy równe są liczby pod nimi.'],
-        [/^Korzystam z definicji logarytmu$/, 'Pozbywam się logarytmu: zostaje zwykłe równanie, które umiem rozwiązać.'],
-        [/^Mnożę na krzyż$/, 'Dwa ułamki są równe, gdy licznik pierwszego razy mianownik drugiego daje to samo co na odwrót.'],
-        [/^Sprawdzam dziedzinę$/, 'Rozwiązanie musi należeć do dziedziny, inaczej wyjściowe równanie nie miałoby dla niego sensu.'],
-        [/^Odrzucam rozwiązanie spoza dziedziny$/, 'Ta liczba nie należy do dziedziny, więc wyjściowe równanie nie ma dla niej sensu.'],
         [/^Dzielę schematem Hornera$/, (s, _t, c) => {
             const br = / w (liczniku|mianowniku)$/.test(s.label) && !(c.prev && /^Szukam pierwiastka/.test(c.prev.label)) && /: \(([^)]*)\)⟧/.exec(s.math);
             // [EN] w granicy pierwiastek znamy z 0/0 — bez szukania wśród dzielników
@@ -526,7 +466,6 @@
         [/^Rozkładam (różnicę|sumę) sześcianów$/, 'Liczbę zapisuję jako trzecią potęgę, więc od razu widzę, co wstawić za $a$ i $b$.'],
         [/^Grupuję wyrazy w pary$/, 'Patrzę na pierwsze dwa i ostatnie dwa wyrazy osobno: po wyjęciu z nich czegoś zostaje ten sam nawias.'],
         [/^Wyłączam wspólny nawias$/, 'Oba składniki mają ten sam nawias, więc wyciągam go przed nawias jak zwykłą liczbę.'],
-        [/^Zapisuję potęgi przez /, 'Każdą potęgę wyrażam przez tę jedną, bo wtedy po podstawieniu zostanie równanie z jedną literą.'],
         [/^Podstawiam [tu] w miejsce /, (s) => /\^|sin|cos|tg/.test(s.label) ? 'Całe wyrażenie zastępuję jedną literą. Zostaje zwykłe równanie, a warunek mówi, jakie wartości ta litera może mieć.'
             : 'Tu największa potęga to podwojona środkowa, więc po zamianie zostaje trójmian, który już umiem rozłożyć.'],
         [/^(Sprawdzam warunek|Odrzucam [tu] spoza warunku) /, (s) => /> 0/.test(s.label) ? 'Potęga liczby dodatniej jest zawsze dodatnia, więc liczba ujemna albo zero odpada.'
@@ -544,7 +483,6 @@
         [/^Dzielę przez kolejne liczby pierwsze$/, 'Dzielę przez najmniejszą liczbę pierwszą, przez którą się da, aż zostanie 1.'],
         [/^Zbieram czynniki pierwsze$/, 'Liczby, przez które dzieliłem, dają razem wyjściową liczbę; powtórzone zapisuję jako potęgę.'],
         [/^Nie ma wspólnego czynnika/, 'Żaden czynnik nie powtarza się we wszystkich wyrazach.'],
-        [/^Zmienna się skróciła/, (s) => /prawdziwe/.test(s.label) ? 'Po uproszczeniu zostało zdanie prawdziwe, więc każda liczba spełnia równanie.' : 'Po uproszczeniu zostało zdanie fałszywe, więc żadna liczba nie spełnia równania.'],
         [/^Brak rozwiązań$/, 'Żadna liczba nie spełnia równania.'],
         [/^Wyznaczam (?!A i B$)/, 'Chcę mieć tę niewiadomą samą po jednej stronie.'],
         [/^Mianownik jest kwadratem$/, 'Kwadrat nie jest ujemny, więc wystarczy sprawdzić, kiedy jest zerem.'],
@@ -745,6 +683,143 @@
         [/^Porównuję z funkcją blisko x₀$/, 'Liczę funkcję i wielomian w pobliskim punkcie: wyniki niemal się pokrywają, więc przybliżenie działa.'],
     ];
 
+    // ── Rejestr opisów kroków algebry ──
+    // Klucz „dział|akcja” (albo „*|akcja” dla każdego działu), a parametry w `par` kroku. Opis wybiera więc to, CO silnik zrobił i na jakich
+    // liczbach, a nie brzmienie etykiety: zmiana nazwy kroku nie gubi już zdania. Brak wpisu → stare reguły po etykiecie (RULES).
+    /** @param {any} q liczba wymierna @returns {string} */
+    /** @typedef {string | ((p: any, s: any, c: Ctx) => string)} Opis */
+    /** @type {Record<string, Opis>} */
+    const OPISY = {
+        '*|zadanie': '', '*|odpowiedź': '', '*|wynik': '', '*|przybliżenie': '', '*|wiersz-układu': '', '*|z-równania': '',
+        // porządkowanie i przenoszenie
+        '*|nawiasy': (_p, s) => /\)\(/.test(s.math) || /\)²/.test(s.math) ? 'Każdy wyraz jednego nawiasu mnożę przez każdy wyraz drugiego.' : 'Bez nawiasów widać, które wyrazy są podobne, i można je potem zebrać.',
+        '*|porządkuję': 'Porządkuję wyrazy: te z niewiadomą razem, liczby razem.',
+        '*|redukuję': 'Dodaję wyrazy tego samego rodzaju: niewiadome z niewiadomymi, liczby z liczbami.',
+        'upraszczanie|redukuję': 'Dodaję wyrazy tego samego rodzaju, a różnych, np. $x^{2}$ i $x$, nie łączę.',
+        '*|mnożę': 'Liczę to, co da się policzyć od razu, żeby przy niewiadomej i obok niej stały pojedyncze liczby.',
+        '*|przenoszę': 'Chcę mieć niewiadomą po jednej stronie, a liczby po drugiej. Przeniesiony wyraz zmienia znak.',
+        '*|wszystko-na-lewo': 'Po prawej zostaje 0, a z postaci „coś = 0” łatwo odczytać współczynniki.',
+        'nierówność|wszystko-na-lewo': (_p, s) => {
+            const r = /([<>≤≥]) 0$/.exec(s.math);
+            return 'Po prawej zostaje 0, więc pytam już tylko o znak: gdzie lewa strona jest ' + { '<': 'ujemna', '≤': 'ujemna albo równa 0', '>': 'dodatnia', '≥': 'dodatnia albo równa 0' }[r ? r[1] : '<'] + '.';
+        },
+        '*|zamieniam-strony': 'Równość działa w obie strony, a niewiadomą wygodniej mieć po lewej.',
+        '*|liczę-stronę': (_p, s) => /^Zapisuję/.test(s.label) ? 'Przy $x$ widać wtedy jedną liczbę, przez którą potem podzielę albo pomnożę obie strony.'
+            : /lewą/.test(s.label) ? 'Prawa strona się nie zmienia, a lewą zapisuję krócej: to ta sama wartość.'
+                : /obie/.test(s.label) ? 'Liczę to, co da się policzyć po obu stronach, żeby zostało krótkie równanie.' : 'Lewa strona się nie zmienia, więc liczę tylko prawą stronę.',
+        '*|liczę-strony': 'Wstawiam wynik w miejsce niewiadomej i liczę po kolei, najpierw lewą, potem prawą.',
+        '*|mianowniki': (_p, s) => s.dens.length > 1 ? 'Mianowniki to ' + s.dens.join(', ').replace(/, (\d+)$/, ' i $1') + '. Mnożę przez ich najmniejszą wspólną wielokrotność, żeby zniknęły wszystkie ułamki.'
+            : 'W mianowniku stoi ' + s.dens[0] + ', więc po pomnożeniu każdego wyrazu przez tę liczbę ułamki znikają.',
+        '*|odwrotność': (_p, s) => /przez \d+$/.test(s.label) ? 'Niewiadoma jest podzielona przez ' + s.label.replace(/^.* /, '') + ', więc mnożenie przez tę liczbę cofa dzielenie i niewiadoma zostaje sama.'
+            : 'Przy niewiadomej stoi ułamek. Mnożę przez ten ułamek odwrócony, bo ich iloczyn to 1 i niewiadoma zostaje sama.',
+        '*|dzielę': 'Przy niewiadomej stoi jeszcze liczba, a po tym kroku niewiadoma zostaje sama i widać wynik.',
+        'nierówność|dzielę': 'Dzielę przez liczbę dodatnią, więc znak nierówności zostaje bez zmian.',
+        '*|odwracam-znak': 'Przy niewiadomej stoi minus, więc razem z dzieleniem obracam też znak.',
+        '*|zmieniam-znak': 'Po lewej jest niewiadoma z minusem, a szukam jej bez minusa.',
+        '*|rozwiązuję': (_p, s) => /^Rozwiązuję/.test(s.label) ? 'Zostało proste równanie: niewiadome zbieram po lewej, a liczby po prawej.' : 'Została jedna niewiadoma, więc to zwykłe równanie liniowe.',
+        '*|zdanie': (p, s) => s.formula && s.formula.id === 'obie-strony' ? 'Ten sam wyraz stoi po lewej i po prawej, więc znika z obu naraz. ' + (p.zawsze ? 'Zostaje prawda, dlatego pasuje każda liczba.' : 'Zostaje nieprawda, dlatego nie pasuje żadna liczba.')
+            : 'Po uproszczeniu zostało zdanie ' + (p.zawsze ? 'prawdziwe, więc każda liczba jest rozwiązaniem.' : 'fałszywe, więc żadna liczba nie jest rozwiązaniem.'),
+        // równanie kwadratowe
+        '*|współczynniki': 'Wzory na deltę i rozwiązania potrzebują liczb $a$, $b$, $c$ z postaci $ax^{2}+bx+c=0$.',
+        '*|delta': 'Wstawiam $a$, $b$, $c$ z tego równania do wzoru na [[delta|deltę]].',
+        '*|pierwiastek-delty': 'Pierwiastek z delty wchodzi do wzoru na rozwiązania.',
+        '*|pierwiastek-delty-prościej': 'Wyciągamy spod pierwiastka pełny kwadrat, żeby wynik był prostszy.',
+        '*|x0': 'Tu $\\Delta=0$, więc zostaje tylko $-b$ podzielone przez $2a$.',
+        '*|x12': (p) => /^−/.test(p.b || '') ? 'Tu $b=' + tex(p.b) + '$, więc $-b=-(' + tex(p.b) + ')=' + tex(p.b.slice(1)) + '$. Raz odejmuję $\\sqrt{\\Delta}$, raz dodaję.'
+            : 'Wstawiam liczby: raz odejmuję $\\sqrt{\\Delta}$, raz dodaję, i tak dostaję $x_{1}$ oraz $x_{2}$.',
+        '*|delta-ujemna': 'Delta jest ujemna, a pierwiastka z liczby ujemnej nie ma, więc równanie nie ma rozwiązań rzeczywistych.',
+        'równanie|delta-ujemna': (p) => 'Delta jest ujemna, a pierwiastka z liczby ujemnej nie ma, więc rozwiązań rzeczywistych brak.' + (p.wC ? ' Dopisz na końcu „w C”, a policzę rozwiązania zespolone.' : ''),
+        '*|delta-ujemna-czynnik': 'Pierwiastka z liczby ujemnej nie ma, więc ten czynnik nigdy nie jest zerem. Rozwiązania z pozostałych czynników zostają.',
+        '*|kwadrat-ujemny': (p) => 'Każda liczba podniesiona do kwadratu daje wynik dodatni albo zero.' + (p.wC ? ' Dopisz na końcu „w C”, a policzę rozwiązania zespolone.' : ''),
+        '*|razy-minus-jeden': 'Przy najwyższej potędze stoi minus. Po zmianie wszystkich znaków łatwiej wstawiać liczby do wzorów.',
+        '*|pierwiastkuję': 'Dwie liczby dają ten sam kwadrat: dodatnia i ujemna, np. $3^{2}=(-3)^{2}=9$.',
+        '*|wyłączam-x': 'Nie ma wyrazu bez niewiadomej, więc każdy wyraz dzieli się przez nią.',
+        '*|zero': 'Iloczyn jest zerem tylko wtedy, gdy któryś czynnik jest zerem.',
+        '*|suma-iloczyn': 'Sprawdzam pary dzielników wyrazu wolnego, aż zgodzi się też suma.',
+        '*|postać-iloczynowa': 'Mam już rozwiązania z poprzedniego kroku, więc składam z nich wynik.',
+        '*|szukam-pary': (p) => 'Suma ma dać liczbę przy $x$, czyli ' + p.b + ', a iloczyn $a\\cdot c$, czyli ' + p.ac + '. Tymi liczbami zastąpię środkowy wyraz.',
+        '*|rozbijam-środek': 'To nadal to samo równanie, bo te dwa wyrazy razem dają środkowy. Teraz są cztery wyrazy, czyli dwie pary.',
+        '*|wyłączam-z-par': 'Z pierwszej pary i z drugiej pary wyjmuję tyle, żeby został identyczny nawias.',
+        '*|wspólny-nawias': 'Oba składniki mają ten sam nawias, więc wyciągam go przed nawias jak zwykłą liczbę.',
+        // dziedzina, równania wymierne, z pierwiastkiem, wykładnicze, logarytmiczne, z modułem
+        '*|dziedzina': (_p, s) => / ≥ 0/.test(s.math) ? ((s.math.match(/ ≥ 0/g) || []).length > 1 ? 'Pod pierwiastkiem i po drugiej stronie nie może być liczby ujemnej. Oba warunki muszą zachodzić naraz, więc biorę ich część wspólną.' : 'Pierwiastek kwadratowy liczymy tylko z liczb nieujemnych i sam nie jest ujemny.')
+            : / > 0/.test(s.math) ? 'Logarytm istnieje tylko dla liczb dodatnich, więc argument musi być większy od zera.' : 'Przez zero dzielić nie wolno, więc wykluczam liczby, które zerują mianownik.',
+        '*|w-dziedzinie': 'Rozwiązanie musi należeć do dziedziny, inaczej wyjściowe równanie nie miałoby dla niego sensu.',
+        '*|odrzucam': 'Ta liczba nie należy do dziedziny, więc wyjściowe równanie nie ma dla niej sensu.',
+        '*|usuwam-mianownik': 'Po pomnożeniu niewiadoma wychodzi z dołu ułamka, a liczby spoza dziedziny odrzucę na końcu.',
+        '*|na-krzyż': 'Dwa ułamki są równe, gdy licznik pierwszego razy mianownik drugiego daje to samo co na odwrót.',
+        '*|do-kwadratu': 'Lewa i prawa część są równe, więc po podniesieniu do potęgi 2 nadal będą równe.',
+        '*|odrzucam-fałszywe': 'Ta liczba spełnia równanie po podniesieniu do kwadratu, ale w oryginale pierwiastek równałby się liczbie ujemnej.',
+        '*|sprawdzam-rozwiązania': 'Wstawiam każdą liczbę do równania z pierwiastkiem: lewa i prawa strona wychodzą równe.',
+        '*|wykładniki': 'Na dole po obu stronach stoi teraz ta sama liczba, więc wystarczy przyrównać to, co na górze.',
+        '*|wykładnik-logarytm': 'Prawej strony nie zamienię na potęgę z prostym wykładnikiem, więc wynik zostaje w postaci logarytmu.',
+        '*|suma-logarytmów': 'Jeden logarytm zamiast dwóch pozwoli za chwilę skorzystać z definicji. Prawa strona się nie zmienia.',
+        '*|definicja-logarytmu': 'Pozbywam się logarytmu: zostaje zwykłe równanie, które umiem rozwiązać.',
+        '*|argumenty': 'Logarytmy o tej samej podstawie są równe tylko wtedy, gdy równe są liczby pod nimi.',
+        '*|przez-jedną-potęgę': 'Każdą potęgę wyrażam przez tę jedną, bo wtedy po podstawieniu zostanie równanie z jedną literą.',
+        '*|dwa-przypadki': (_p, s) => /[<>≤≥]/.test(s.math) ? 'Wartość bezwzględna jest duża, gdy liczba w środku jest daleko od zera: albo bardzo ujemna, albo bardzo dodatnia.'
+            : 'Wartość bezwzględna to odległość od zera, więc w środku może stać liczba dodatnia albo ujemna.',
+        'nierówność|oba-przypadki': 'Każdy warunek rozwiązuję jak zwykłą nierówność, aż po jednej stronie zostanie sama niewiadoma.',
+        'równanie|oba-przypadki': 'Każdy przypadek to zwykłe równanie liniowe; oba wyniki są rozwiązaniami.',
+        // nierówności
+        '*|szukam-zer': 'Miejsca zerowe dzielą oś na części, w których wyrażenie nie zmienia znaku.',
+        '*|brak-zer': 'Wyrażenie nigdy nie jest zerem, więc wykres nie przecina osi.',
+        '*|miejsca-zerowe': 'Każdy nawias jest zerem w jednym punkcie i tylko tam wielomian może zmienić znak.',
+        '*|iloraz-iloczyn': 'Nie mnożę przez mianownik, bo jego znak zależy od $x$. Iloczyn ma ten sam znak co ułamek, a mianownik odpada z dziedziny.',
+        '*|część-wspólna': (_p, s) => / = ∅$/.test(s.math) ? 'Te zbiory nigdzie na osi się nie nakładają, więc nie ma liczby pasującej do całego układu.'
+            : 'Na osi szukam kawałka leżącego pod wszystkimi zbiorami; domknięty koniec zostaje, jeśli należy do każdego z nich.',
+        // układy równań
+        'układ|porządkuję-układ': 'Ustawiam wszystkie równania tak samo: niewiadome po lewej w tej samej kolejności, liczba po prawej.',
+        'układ|wyznaczam': 'Chcę mieć tę niewiadomą samą po jednej stronie.',
+        'układ|podstawiam': 'Zamiast tej litery wpisuję to, co wyszło w poprzednim kroku. Zostaje jedna niewiadoma.',
+        'układ|wstawiam': (p, s) => p.doWzoru ? 'Policzoną liczbę wstawiam do wyrażenia wyznaczonego na początku i dostaję drugą wartość.'
+            : s.formula && s.formula.id === 'uklad-przeciwne' ? 'Znam już jedną niewiadomą, więc z dowolnego równania wyliczę drugą.'
+                : s.formula && s.formula.id === 'gauss' ? 'Znane już liczby wpisuję w miejsce liter. Zostaje równanie z jedną niewiadomą.' : 'Zamiast litery wpisuję wyznaczone wyrażenie, więc w tym równaniu zostaje jedna niewiadoma.',
+        'układ|mnożę-równania': 'Chcę, żeby przy jednej niewiadomej stały przeciwne liczby. Wtedy po dodaniu równań ta niewiadoma zniknie.',
+        'układ|dodaję-równania': 'Lewą stronę dodaję do lewej, prawą do prawej. Przeciwne wyrazy się znoszą i zostaje jedna niewiadoma.',
+        'układ|druga-niewiadoma': 'Każda znaleziona liczba daje własną parę, więc drugą niewiadomą liczę osobno dla każdej.',
+        'układ|sprawdzenie': 'Wstawiam obie liczby do obu równań: każde musi wyjść prawdziwe.',
+        'układ|lewe-proporcjonalne': 'Drugie równanie po lewej to pierwsze pomnożone przez liczbę, więc oba opisują tę samą prostą albo proste równoległe.',
+        'układ|prawe-strony': (p) => p.zawsze ? 'Oba równania mówią to samo, więc każda para liczb spełniająca jedno spełnia też drugie.' : 'Te same lewe strony nie mogą dać różnych wyników, więc żadna para liczb nie spełni obu równań.',
+        'układ|ostatnie-równanie': (p) => p.zawsze ? 'To równanie nic nowego nie mówi, więc jedną niewiadomą można wybrać dowolnie.' : 'Zero nie równa się innej liczbie, więc żadna trójka liczb nie spełni wszystkich równań.',
+        'układ|sprawdzam-wiersz': (p) => p.pasuje ? (p.nierówność ? 'Liczba z równania musi spełniać też nierówność, więc wstawiam ją i porównuję obie strony.' : 'Rozwiązanie układu musi spełniać wszystkie równania naraz, więc wstawiam je też do równania, którego jeszcze nie użyłem.')
+            : p.nierówność ? 'Ta liczba spełnia równanie, ale nie tę nierówność, więc odpada: rozwiązanie układu musi pasować do wszystkiego naraz.'
+                : 'Ten wynik nie pasuje do tego równania, więc odpada. Gdy nie pasuje żaden wynik, układ jest sprzeczny.',
+        // upraszczanie
+        '*|zastrzegam': (_p, s) => /sin|cos/.test(s.math) ? 'Tej funkcji nie może być na dole równej zeru. Skrócony zapis jest równy wyjściowemu tylko przy tym warunku.'
+            : 'Przez zero nie wolno dzielić, więc pierwotny mianownik nie może być zerem. To zastrzeżenie zostaje także po skróceniu.',
+        '*|potęga-dodatnia': 'Dodatnia liczba podniesiona do dowolnej potęgi nigdy nie daje zera ani liczby ujemnej, więc nie ma czego szukać.',
+        '*|jedynka': 'Gdy od jedynki odejmę kwadrat jednej funkcji, zostaje kwadrat drugiej. Góra ma teraz to samo co dół, więc da się skracać.',
+        '*|jedynka-reszta': 'Gdy od jedynki odejmę kwadrat jednej funkcji, zostaje kwadrat drugiej. Z dwóch wyrazów robi się jeden.',
+        '*|skracam-funkcję': 'Ten sam czynnik stoi na górze i na dole, więc zostaje z nich jedynka. Wolno, bo z zastrzeżenia nie jest zerem.',
+        '*|sprzężenie': (p) => p.dwa ? 'Mnożę górę i dół przez to samo, tylko ze zmienionym znakiem w środku. Na dole pierwiastki znikną, a wartość ułamka się nie zmieni.'
+            : 'Mnożę górę i dół przez ten sam pierwiastek. Na dole zostanie zwykła liczba, a wartość ułamka się nie zmieni.',
+        '*|mianownik-różnica': 'Nawiasy różnią się tylko znakiem, więc na dole zostają same kwadraty, a kwadrat pierwiastka to zwykła liczba.',
+        '*|mianownik-kwadrat': 'Pierwiastek razy ten sam pierwiastek daje liczbę, która stała pod nim.',
+        '*|wynik-dzielenia': 'Na dole stoi już zwykła liczba, więc zapisuję wynik w najprostszej postaci.',
+    };
+    /** najczęstsze szkolne pomyłki, tylko tam, gdzie w tym zadaniu naprawdę można je zrobić @type {Record<string, Opis>} */
+    const BŁĘDY = {
+        '*|dziedzina': (_p, s) => / ≥ 0/.test(s.math) ? '' : / > 0/.test(s.math) ? 'Bez tego warunku można podać wynik, dla którego pod logarytmem stoi zero albo liczba ujemna.'
+            : 'Pominięcie dziedziny. Liczba zerująca mianownik może wyjść z poprawnego rachunku, a i tak nie jest rozwiązaniem.',
+        '*|odrzucam': 'Wpisanie tej liczby do odpowiedzi, bo „wyszła z rachunku”. Każdy wynik trzeba porównać z dziedziną.',
+        '*|odrzucam-fałszywe': 'Podanie obu liczb bez sprawdzenia. Podnoszenie do kwadratu może dołożyć wynik, który nie pasuje do wyjściowego równania.',
+        '*|odwracam-znak': (p) => 'Zostawienie starego znaku: $' + tex(p.źle) + '$. Dzielę przez liczbę ujemną, więc poprawnie jest $' + tex(p.dobrze) + '$.',
+        '*|iloraz-iloczyn': 'Pomnożenie obu stron przez mianownik jak w równaniu. Gdy jest ujemny, znak nierówności trzeba odwrócić, a tu nie wiadomo, czy jest.',
+        '*|x12': (p) => minusB(p.b), '*|x0': (p) => minusB(p.b),
+    };
+    /** zapis linii kroku → LaTeX do zdania (liczby, litery, ułamki a/b i znaki nierówności) @param {string} t */
+    const tex = (t) => t.replace(/−/g, '-').replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}').replace(/,/g, '{,}').replace(/≤/g, '\\le').replace(/≥/g, '\\ge').replace(/([a-z])([₀-₉]+)/g, '$1');
+    /** @param {string} [b] współczynnik b jako tekst @returns {string} podwójny minus przy −b */
+    const minusB = (b) => b && /^−/.test(b) ? 'Wpisanie samego $b$ zamiast $-b$. Tu $b=' + tex(b) + '$, więc minus i minus dają plus: $-b=' + tex(b.slice(1)) + '$.' : '';
+    /** @param {string} title */
+    const dział = (title) => /^Układ/.test(title) ? 'układ' : /^Nierówność/.test(title) ? 'nierówność' : /^Upraszczanie/.test(title) ? 'upraszczanie' : 'równanie';
+    /** wpis rejestru dla kroku; undefined = brak @param {Record<string, Opis>} table @param {any} step @param {string} title @param {Ctx} ctx @returns {string | undefined} */
+    function zRejestru(table, step, title, ctx) {
+        const w = table[dział(title) + '|' + step.akcja] ?? table['*|' + step.akcja];
+        return typeof w === 'function' ? w(step.par || {}, step, ctx) : w;
+    }
+
     /**
      * @param {Step} step @param {string} [title] tytuł zadania (Granica, Pochodna, Całka…)
      * @param {{steps: Step[]}} [explain] całe rozwiązanie — kontekst (granica w ±∞, kroki obok) @param {number} [i] numer kroku
@@ -755,6 +830,8 @@
         const head = /lim\(\w→([^)]*)\)/.exec(all[0] ? all[0].math : step.math);
         /** @type {Ctx} */
         const ctx = { atInf: !!head && /∞/.test(head[1]), prev: k > 0 ? all[k - 1] : null, next: k >= 0 && k + 1 < all.length ? all[k + 1] : null, steps: all };
+        const own = step.akcja ? zRejestru(OPISY, step, title || '', ctx) : undefined;
+        if (own !== undefined) return own;
         const label = step.label.replace(/ w (liczniku|mianowniku)$/, ''); // [EN] rozkład szkolny w granicy: ten sam krok, tylko podpisana strona ułamka
         for (const [re, why] of RULES) {
             if (!re.test(label)) continue;
@@ -763,10 +840,15 @@
         }
         return '';
     }
+    /** zdanie „dlaczego” i karta częstego błędu do kroku rozwiązania natywnego @param {any} step @param {string} title @param {{steps: Step[]}} explain @param {number} i */
+    function describe(step, title, explain, i) {
+        const ctx = /** @type {Ctx} */ ({ atInf: false, prev: explain.steps[i - 1] || null, next: explain.steps[i + 1] || null, steps: explain.steps });
+        return { dlaczego: whyFor(step, title, explain, i), błąd: (step.akcja && zRejestru(BŁĘDY, step, title, ctx)) || '' };
+    }
     /** czy etykieta to krok-stwierdzenie (bez zdania „dlaczego”) @param {string} label */
     const isStatement = (label) => RULES[0][0].test(label);
 
-    const API = { whyFor: whyFor, isStatement: isStatement, TAG: TAG };
+    const API = { whyFor: whyFor, describe: describe, OPISY: OPISY, BŁĘDY: BŁĘDY, isStatement: isStatement, TAG: TAG };
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     g.MATM0_WHY = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
