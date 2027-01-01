@@ -807,7 +807,10 @@
             bindToggle('#wsVdPhaseToggle', 'data-vdphase', function (v) {
                 wsState.vdPhase = v;
                 var volt = $input('#wsVdVoltage');
-                if (volt && (!volt.value.trim() || (!volt.dataset.userEdited && /^(?:230|400)$/.test(volt.value.trim())))) volt.value = v === '3' ? '400' : '230'; // własne napięcie zostaje
+                if (volt && (!volt.value.trim() || (!volt.dataset.userEdited && /^(?:230|400)$/.test(volt.value.trim())))) { // własne napięcie zostaje
+                    volt.value = v === '3' ? '400' : '230';
+                    delete volt.dataset.userEdited;
+                }
                 renderVd();
             });
             bindToggle('#wsConvCatToggle', 'data-convcat', function (v) { wsState.convCat = v; populateConvSelects(); renderConv(); });

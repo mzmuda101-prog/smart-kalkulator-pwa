@@ -463,7 +463,7 @@
     /* Słowo tak, jak je wpisano: po wycięciu spacji i ogonków z „foo x” zostaje „foox”, z „oś” samo „o”. Szukamy wśród słów,
        których aplikacja nie zna (known), po ich kawałkach bez ogonków, dłuższe przed jednoliterowymi. */
     function typedWord(/** @type {string} */ raw, /** @type {string} */ bad, /** @type {Record<string, boolean>} */ known) {
-        var words = (raw.toLowerCase().match(/[a-zà-ž]+/g) || []).filter(function (w) {
+        var words = (raw.toLowerCase().match(/[a-zà-öø-ž]+/g) || []).filter(function (w) {
             return !Object.prototype.hasOwnProperty.call(known, w) && !FNS.id(w) && _FN_NAMES.indexOf(w) < 0
                 && w.split(/[^a-z]+/).some(function (f) { return f && (bad.indexOf(f) >= 0 || f.indexOf(bad) >= 0); });
         });

@@ -1569,7 +1569,8 @@
     }
 
     // Słowo przed wzorem jest opcjonalne: „wykres x^2-3”, „narysuj wykres funkcji y=x^2”, „plot sin(x)”.
-    var CMD_LEAD_RE = /^\s*(?:(?:na)?rysuj|plot|wykres(?:y)?)(?:\s+wykres(?:y)?)?(?:\s+funkcj[ięe])?(?:\s*:\s*(?=\S)|\s+(?![\s:*/^=]|[+\-−]\s)(?=\S))/i; // „plot + x”: plot to nazwa w działaniu, nie polecenie
+    // „plot + x”, „wykres - x”: to nazwa w działaniu, nie polecenie; po „wykres funkcji” minus należy już do wzoru.
+    var CMD_LEAD_RE = /^\s*(?:(?:na)?rysuj|plot|wykresy?)(?:(?:\s+wykresy?(?:\s+funkcj[ięe])?|\s+funkcj[ięe])(?:\s*:\s*|\s+(?![\s:*/^=]|\+\s))|(?:\s*:\s*|\s+(?![\s:*/^=]|[+\-−]\s)))(?=\S)/i;
     // Figura po polsku bez „=”: „prostokąt 100x50” → „prostokąt=100x50”, „okrąg r=50” → „okrąg=50”.
     function naturalGeometry(item) {
         return item
@@ -1610,18 +1611,18 @@
         }
         return out.concat(s.slice(from)).map(function(p) { return p.trim(); }).filter(Boolean);
     }
-    /** „x>0”, „x<5” → „0<x<5”; gdy warunków nie da się złożyć, ogólny wzór, a nie ich część. @param {string[]} conds */
-    function joinBounds(conds) {
+    /** „x>0”, „x<5” → „0<x<5”; gdy warunków nie da się złożyć, ogólny wzór, a nie ich część. @param {string[]} conds @param {number[]} xs policzone granice */
+    function joinBounds(conds, xs) {
         if (conds.length === 1) return conds[0];
         var lo = null, hi = null;
         for (var i = 0; i < conds.length; i++) {
             var m = /^x\s*(<=|>=|[<>≤≥])\s*([^<>=≤≥]+)$/i.exec(conds[i]);
-            var side = m && { num: m[2].trim(), op: /=|≤|≥/.test(m[1]) ? '<=' : '<' };
+            var side = m && { num: m[2].trim(), val: xs[i], op: /=|≤|≥/.test(m[1]) ? '<=' : '<' };
             if (side && m && /[>≥]/.test(m[1]) && !lo) lo = side;
             else if (side && m && /[<≤]/.test(m[1]) && !hi) hi = side;
             else return '0 <= x <= 5';
         }
-        return lo && hi && !(parseGraphNumber(lo.num, 0) >= parseGraphNumber(hi.num, 0)) ? lo.num + lo.op + 'x' + hi.op + hi.num : '0 <= x <= 5';
+        return lo && hi && !(lo.val >= hi.val) ? lo.num + lo.op + 'x' + hi.op + hi.num : '0 <= x <= 5';
     }
     /* Wpis, którego parser nie zna: najpierw próba dwóch wykresów („sin(x); cos(x)”, „sin(x), cos(x)”, „sin(x) i cos(x)”),
        potem podpowiedź właściwego zapisu. Wołane tylko po błędzie, więc przedziały, krzywe (x(t); y(t)) i parametry zostają nietknięte. */
@@ -1643,7 +1644,7 @@
         var parsed = parts.map(parseCommandItem);
         if (!parsed.every(function(p) { return p.type === 'function' || p.type === 'vertical'; })) return [one];
         if (parsed[0].type === 'function' && parsed.slice(1).every(function(p) { return p.type === 'vertical' && p.ineq; })) {
-            return hint('Przedział zapisz w klamrach: ' + parts[0] + ' {' + joinBounds(parts.slice(1)) + '}');
+            return hint('Przedział zapisz w klamrach: ' + parts[0] + ' {' + joinBounds(parts.slice(1), parsed.slice(1).map(function(p) { return p.x; })) + '}');
         }
         return soft.length > 1 ? parsed : hint('Dwa wykresy rozdziel ;; albo Enterem: ' + parts.join(' ;; '));
     }

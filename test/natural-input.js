@@ -77,6 +77,16 @@ for (const [text, t] of NOTES) { const l = api.evalNotepadLines(text); ok('Notat
 for (const q of ['różnica procentowa 80 i 100', '20 procent ze 150', 'M(H2O)']) ok('Notatnik: bez wyniku ' + q, api.evalNotepadLines(q)[0].value == null, api.evalNotepadLines(q)[0].value);
 const bar = api.summarizeNotepad(api.evalNotepadLines('# Metraż\npokój 4m x 5m\n# Zakupy\nfarba 200 zł\nwałek 30 zł'));
 ok('pasek Łącznie: same kwoty, sekcja metrów bez „zł”', bar.value === 230 && bar.sections.length === 1, bar);
+const mix = api.summarizeNotepad(api.evalNotepadLines('# Parametry\n2 kg\n3 m\n# Osoby\nosoby: 6\n# Zakupy\n200 zł\n30 zł'));
+ok('pasek Łącznie: sekcja kg i m ani gołych liczb nie dostaje „zł”', mix.value === 230 && mix.sections.map((/** @type {any} */ s) => s.name).join() === 'Zakupy', mix);
+/* panel Zmienne pokazuje to samo co wynik linii, także gdy dziedziczenie jednostki jest wyłączone */
+const npSettings = api.state.settings, inherit = npSettings.notepadSumUnit;
+for (const [mode, unit] of [['inherit', 'zł'], ['none', null]]) {
+    npSettings.notepadSumUnit = mode;
+    const text = 'mąka: 2 kg\nfarba 200 zł\nkoszt: razem / 2', line = api.evalNotepadLines(text)[2], vars = api._smoke.npListVars(text);
+    ok('zmienna z razem, jednostka ' + mode, line.value === 100 && vars.locals.koszt === 100 && vars.localUnits.koszt === unit && /zł$/.test(line.text) === !!unit, [line.text, vars]);
+}
+npSettings.notepadSumUnit = inherit;
 
 // M(…) użytkownika wygrywa z masą molową
 const saved = api.state.constants;
@@ -109,7 +119,7 @@ ok('prostokąt 100x50', cmd('prostokąt 100x50')[0].data.w === 100 && cmd('prost
 ok('okrąg r=50', cmd('okrąg r=50')[0].data.r === 50, cmd('okrąg r=50'));
 for (const q of ['trójkąt 3,4 5,6', 'trójkąt 3,4,5,6', 'plot + x', 'wykres - x', 'rysuj * x']) ok('bez zgadywania: ' + q, shape(q) === 'unknown', cmd(q));
 for (const q of ['trójkąt 3,5 4,5 5,5', 'trójkąt 3,4,5', 'trójkąt 3, 4, 5', 'trójkąt 3;4;5', 'trójkąt 3x4x5']) ok(q, shape(q) === 'geometry' && !cmd(q)[0].data.error, cmd(q));
-for (const q of ['120/-3', 'y=120/-3', 'narysuj funkcję x^2', 'wykres -x', 'wykres (x+1)/x', 'Wykresy: x^2', 'plot +x']) ok(q, shape(q) === 'function', cmd(q));
+for (const q of ['120/-3', 'y=120/-3', 'narysuj funkcję x^2', 'wykres -x', 'wykres funkcji - x', 'narysuj wykres - x', 'wykres funkcji: - x', 'wykres (x+1)/x', 'Wykresy: x^2', 'plot +x']) ok(q, shape(q) === 'function', cmd(q));
 ok('120/-3 ;; x^2', shape('120/-3 ;; x^2') === 'function,function');
 const tri = cmd('trójkąt 3 4 5')[0].data.vertices, side = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 ok('trójkąt 3 4 5', [[1, 2, 3], [0, 2, 4], [0, 1, 5]].every(([a, b, d]) => near(side(tri[a], tri[b]), d)), tri);
@@ -118,12 +128,13 @@ const err = (s) => { const p = cmd(s); return p.length === 1 && p[0].type === 'u
 for (const [q, e] of [
     ['foo x', 'Nieznana nazwa: foo'], ['zażółć x', 'Nieznana nazwa: zażółć'], ['prostokąt', 'Prostokąt zapisz tak: prostokąt=100x50'], ['wykres', 'Dopisz wzór, np. wykres x^2 - 3'],
     ['sin(x) | cos(x)', 'Dwa wykresy rozdziel ;; albo Enterem: sin(x) ;; cos(x)'], ['y=x^2, x>0', 'Przedział zapisz w klamrach: y=x^2 {x>0}'],
-    ['cos(x) + oś', 'Nieznana nazwa: oś'], ['sin(x) + siła', 'Nieznana nazwa: siła'], ['sin(x) + in', 'Nieznana nazwa: in'], ['pi + i', 'Nieznana nazwa: i'], ['żółw x', 'Nieznana nazwa: żółw'], ['ósemka x', 'Nieznana nazwa: ósemka'], ['pi x bla', 'Nieznana nazwa: bla'], ['plot + x', 'Nieznana nazwa: plot'],
+    ['cos(x) + oś', 'Nieznana nazwa: oś'], ['sin(x) + siła', 'Nieznana nazwa: siła'], ['sin(x) + in', 'Nieznana nazwa: in'], ['pi + i', 'Nieznana nazwa: i'], ['żółw x', 'Nieznana nazwa: żółw'], ['ósemka x', 'Nieznana nazwa: ósemka'], ['pi x bla', 'Nieznana nazwa: bla'], ['pi÷pi + pip', 'Nieznana nazwa: pip'], ['plot + x', 'Nieznana nazwa: plot'],
     ['y=x^2, x>0, x<5', 'Przedział zapisz w klamrach: y=x^2 {0<x<5}'], ['x^2, x>=0, x<5', 'Przedział zapisz w klamrach: x^2 {0<=x<5}'], ['y=x^2, x>5, x<0', 'Przedział zapisz w klamrach: y=x^2 {0 <= x <= 5}'],
+    ['y=x^2, x>-pi, x<pi', 'Przedział zapisz w klamrach: y=x^2 {-pi<x<pi}'], ['y=x^2, x>1, x<5/2', 'Przedział zapisz w klamrach: y=x^2 {1<x<5/2}'], ['y=x^2, x>3, x<5/2', 'Przedział zapisz w klamrach: y=x^2 {0 <= x <= 5}'],
     ['x=120/−3', 'Liczba części musi być dodatnia, np. x=120/4.'], ['x(d)=10/-3', 'Liczba części musi być dodatnia, np. x=120/4.'],
     ['x=120/0', 'Dopisz liczbę punktów, np. x=120/4.'], ['x=120/-3', 'Liczba części musi być dodatnia, np. x=120/4.'],
 ]) ok(q, err(q) === e, err(q));
-for (const q of ['y=x^2 {x>0}', 'y=x^2 {0<x<5}', 'x^2 {0<=x<5}', 'y=x^2 {0 <= x <= 5}']) ok('podpowiedziany przedział działa: ' + q, shape(q) === 'function', cmd(q));
+for (const q of ['y=x^2 {x>0}', 'y=x^2 {0<x<5}', 'x^2 {0<=x<5}', 'y=x^2 {-pi<x<pi}', 'y=x^2 {1<x<5/2}', 'y=x^2 {0 <= x <= 5}']) ok('podpowiedziany przedział działa: ' + q, shape(q) === 'function', cmd(q));
 ok('x=10/4 to prosta, x=120/4 to podział', shape('x=10/4') === 'vertical' && shape('x(d)=10/4') === 'division' && shape('x=120/4') === 'division');
 
 console.log((fail ? '❌' : '✅') + ' natural-input: ' + pass + ' ok' + (fail ? ', ' + fail + ' błędów' : ''));

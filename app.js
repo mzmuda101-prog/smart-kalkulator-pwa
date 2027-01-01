@@ -4693,8 +4693,8 @@
             var HINT = window.MATM0_HINT;
 
             // [EN] „wykres x^2-3”: wykresy rysuje druga zakładka — jedno stuknięcie przenosi tam z gotowym wzorem
-            var gr = /^\s*(?:(?:na)?rysuj|plot|wykresy?)(?:\s+wykresy?)?(?:\s+funkcj[ięe])?(?:\s*:\s*(.*)|\s+(?![\s:*/^=]|[+\-−]\s)(.*)|\s*)$/i.exec(exprSnap); // ten sam wzór co CMD_LEAD_RE w js/graph-ui.js
-            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: (gr[1] || gr[2] || '').trim(), kind: 'graph' };
+            var gr = /^\s*(?:(?:na)?rysuj|plot|wykresy?)(?:(?:\s+wykresy?(?:\s+funkcj[ięe])?|\s+funkcj[ięe])?\s*:?\s*|(?:(?:\s+wykresy?(?:\s+funkcj[ięe])?|\s+funkcj[ięe])(?:\s*:\s*|\s+(?![\s:*/^=]|\+\s))|(?:\s*:\s*|\s+(?![\s:*/^=]|[+\-−]\s)))(\S.*))$/i.exec(exprSnap); // ten sam wzór co CMD_LEAD_RE w js/graph-ui.js
+            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: (gr[1] || '').trim(), kind: 'graph' };
 
             // [EN] Warstwa B / B3 — najpierw spróbuj ZROZUMIEĆ swobodne zdanie: znormalizuj
             // („ile to 5 plus 5" → „5 + 5") i POLICZ na podgląd. Pokaż tylko, gdy realnie

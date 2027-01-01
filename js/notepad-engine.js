@@ -669,7 +669,12 @@
                     var sumUnitHint = sumLine ? _npSumUnitForLine(exprPart, itemUnits) : null;
                     var evalStr = _npSubVars(exprPart, vars, null, varUnits);
                     var listParts = _npSumParts(itemVals, itemUnits, undefined, sumLine && sumLine.manualUnit ? sumUnitHint : null);
-                    evalStr = _npReplaceSumWords(evalStr, function () { usedTotal = true; return '(' + listParts.sum + ')'; });
+                    var listUnit = _depSettings().notepadSumUnit === 'inherit' ? listParts.unit : null;
+                    evalStr = _npReplaceSumWords(evalStr, function (m, kw, suffix) { // jednostka i dopisek jak w evalLines: „razem / 2” to 100 zł
+                        usedTotal = true;
+                        var explicit = suffix && /\(/.test(suffix);
+                        return '(' + listParts.sum + (listUnit && !explicit && !sumLine ? ' ' + listUnit : '') + ')' + (explicit ? '' : (suffix || ''));
+                    });
                     if (autoMode === 'full') evalStr = _npStripProse(evalStr);
                     try {
                         var res = null;
@@ -752,7 +757,7 @@
                 skipped: skipped,
                 excluded: all.excluded,
                 sections: sections.map(function (sct) { return { name: sct.name, parts: _npSumParts(sct.vals, sct.units) }; })
-                    .filter(function (sct) { return sct.parts.items.length > 0 && (!sct.parts.unit || sct.parts.unit === all.unit); }) // sekcja samych m² nie dostaje „zł”
+                    .filter(function (sct) { return sct.parts.items.length > 0 && sct.parts.unit === all.unit; }) // sekcja m², miksu kg i m albo gołych liczb nie dostaje „zł”
                     .map(function (sct) {
                         return { name: sct.name, value: sct.parts.sum, text: _npFormatWithUnit(sct.parts.sum, all.unit) };
                     })
