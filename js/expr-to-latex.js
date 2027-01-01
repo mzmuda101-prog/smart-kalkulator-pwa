@@ -1237,7 +1237,7 @@
             if (/[A-Z]/.test(c) && !/[a-zA-Z]/.test(p[i + 1] || '')) { s += hold(c); i++; continue; } // L, P (lewa/prawa strona)
             if (c === '∫') { // ∫ … dx (do najbliższego „ dx” na tym samym poziomie); ∫(0→1) … dx — z granicami
                 const m = /^∫(?:\(([^→)]*)→([^)]*)\))?\s*([\s\S]*?)\s+d([a-z])(?![a-z])/.exec(p.slice(i)), inner = m && pieceTex(m[3], fid);
-                if (inner == null) return null;
+                if (!m || inner == null) return null;
                 const lo = m[1] != null ? pieceTex(m[1], fid) : '', hi = m[2] != null ? pieceTex(m[2], fid) : '';
                 if (lo == null || hi == null) return null;
                 const lim = m[1] != null ? '_{' + lo + '}^{' + hi + '}' : '';
