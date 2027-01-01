@@ -74,9 +74,16 @@
     "Wniosek o zbieżności"
   ],
   "^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$ → podstawienie-w-calce": [
+    "Podstawienie: u = v + #",
+    "Podstawienie: u = v^v",
+    "Podstawienie: u = v² + #",
     "Podstawienie: v = #v",
     "Podstawienie: v = #v + #",
+    "Podstawienie: v = sin(…) + #",
+    "Podstawienie: v = v^v",
     "Podstawienie: v = v²",
+    "Podstawienie: v = v² + #",
+    "Podstawienie: v = v³",
     "Wracam do zmiennej v"
   ],
   "^(Redukuję|Porządkuję i redukuję) wyrazy podobne$ → wyrazy-podobne": [
@@ -272,6 +279,9 @@
   ],
   "^Redukujemy wyrazy podobne w (liczniku|mianowniku)$ → wyrazy-podobne": [
     "Redukujemy wyrazy podobne w mianowniku"
+  ],
+  "^Rozkładam mianownik$ → skladanie-rozkladu": [
+    "Rozkładam mianownik"
   ],
   "^Rozkładam na czynniki pierwsze$ → nwd-nww": [
     "Rozkładam na czynniki pierwsze"

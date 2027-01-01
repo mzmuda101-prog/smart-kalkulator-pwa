@@ -163,7 +163,8 @@ for (const [q, fin] of [['całka x*ln(x)', 'x · ln(x) ✓'], ['całka x*e^(x^2)
 }
 {
     const c = cards('całka e^x*sin(x)', 1), k = card(c, 'Sprawdzenie');
-    ok('gotowy wzór: sprawdzenie też ma rachunek', k.jak.length >= 1, k);
+    ok('gotowy wzór: sprawdzenie też ma rachunek', k.jak.map((/** @type {any} */ j) => j.co).join(' | ') === 'Rozbijam na sumę pochodnych | Różniczkuję wynik: pierwszy składnik | Różniczkuję wynik: drugi składnik | Zbieram wszystko razem'
+        && k.jak[3].math === '(e^x · sin(x)/2 + e^x · cos(x)/2) + (e^x · sin(x)/2 − e^x · cos(x)/2) = e^x · sin(x)' && k.math === '(e^x · sin(x)/2 − e^x · cos(x)/2)′ = e^x · sin(x) ✓', k);
     const q = card(cards('rozwiąż 2x^2-7x+3=0'), 'Sprawdzenie');
     ok('#2 długi rachunek zwinięty, L i P na wierzchu', q.math === 'x = 1/2:  L = 0,  P = 0 ✓\nx = 3:  L = 0,  P = 0 ✓' && q.jak.length === 1, q);
     ok('krótkie sprawdzenie zostaje na wierzchu', card(cards('rozwiąż 2x+3=7'), 'Sprawdzenie').math === 'x = 2:  L = 2 · 2 + 3 = 4 + 3 = 7,  P = 7 ✓', card(cards('rozwiąż 2x+3=7'), 'Sprawdzenie'));

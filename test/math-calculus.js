@@ -222,7 +222,7 @@ pass += 2;
     const s124 = st('całka (x^2+1)/x').find(x => /^Dzielę każdy wyraz licznika/.test(x.label));
     ok('S124: (x² + 1)/x = x²/x + 1/x', !!s124 && s124.math === '∫ (x² + 1)/x dx = ∫ (x²/x + 1/x) dx = ∫ (x + 1/x) dx', s124);
     ok('S125: 8/3 − (−1/3) = 8/3 + 1/3 = 9/3 = 3', st('całka x^2 od -1 do 2').some(x => /8\/3 − \(−1\/3\) = 8\/3 \+ 1\/3 = 9\/3 = 3$/.test(x.math)), show('całka x^2 od -1 do 2'));
-    ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').filter(x => /^(Różniczkuję wynik|Zbieram)/.test(x.label)).flatMap(x => x.math.split('\n'));
+    ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').filter(x => /^(Rozbijam na sumę|Różniczkuję wynik|Zbieram)/.test(x.label)).flatMap(x => x.math.split('\n'));
         return c.includes('(ln|x + 1|)′ = 1/(x + 1) · (x + 1)′ = 1/(x + 1) · 1 = 1/(x + 1)') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
 ok('S170/U10: A · (−1), bez (−1 − 0)', S.run('całka 1/(x^2+x)').explain.steps.some(x => x.math.includes('1 = A(−1 + 1) + B · (−1) = −B') && !x.math.includes('− 0)')));

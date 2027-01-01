@@ -427,6 +427,8 @@ def same(a: Expr, b: Expr, var: Symbol, ctx) -> bool | None:
     if a.has(Integral) and not all(i.limits and len(i.limits[0]) == 3 for i in a.atoms(Integral)) or \
        b.has(Integral) and not all(i.limits and len(i.limits[0]) == 3 for i in b.atoms(Integral)):
         a, b = diff(a.doit(), var), diff(b.doit(), var)  # ∫ … dx = F: pochodne muszą się zgadzać
+    if not ctx.get("complex"):  # x rzeczywiste: |eˣ| SymPy zapisuje jako e^re(x), a pochodna re(x) wpada w nieskończoną rekurencję
+        a, b = (e.subs({sym_re(var): var, sym_im(var): 0}) if e.has(sym_re, sym_im) else e for e in (a, b))
     a, b = value(a.doit(), var), value(b.doit(), var)
     if a.has(oo, -oo, zoo) or b.has(oo, -oo, zoo):
         return a == b
