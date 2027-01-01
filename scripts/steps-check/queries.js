@@ -191,7 +191,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)",
     // [EN] audyt 2027-01 (v1.10.01): liczby zespolone — rozpisane mnożenia, kąty przez arctg, zaokrąglenia
     '(1+2i)/(3-i)', '1/(2i)', '(1+i)^10', '(1+2i)^3', '(2+i)^5', 'Re(1/(1+i))', 'Im((2+i)^2)', '1/i + i^3', 'e^i', 'e^(1+i)', '2*(cos(pi/3)+i*sin(pi/3))',
-    'postać trygonometryczna 3+4i', 'postać trygonometryczna -3-4i', 'arg(-3+4i)', 'pierwiastki 4 stopnia z 1+i', '(1+i)^2*(1-i)/(2+i)', '((1+i)/(1-i))^10', 'rozwiąż w C: z^2 + 2z + 5 = 0'];
+    'postać trygonometryczna 3+4i', 'postać trygonometryczna -3-4i', 'arg(-3+4i)', 'pierwiastki 4 stopnia z 1+i', '(1+i)^2*(1-i)/(2+i)', '((1+i)/(1-i))^10', 'rozwiąż w C: z^2 + 2z + 5 = 0',
+    // macierze: podwyznaczniki, sumy Sarrusa, dopełnienia, mnożenia w potędze, liczby po wyznaczniku
+    'det([[2,1,3],[1,1,4],[3,2,6]])', 'det([[-1,2,-3],[4,-5,6],[7,8,-9]])', 'det([[1,2],[3,4]])+5', '2*det([[1,2],[3,4]])-tr([[1,2],[3,4]])', '[[1,2],[3,4]]^3', '[[1,2],[3,4]]^(-2)', '[[1,1],[0,1]]^6',
+    'odwrotna [[2,1,1],[1,3,2],[1,0,0]]'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))
