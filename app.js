@@ -4693,7 +4693,7 @@
             var HINT = window.MATM0_HINT;
 
             // [EN] „wykres x^2-3”: wykresy rysuje druga zakładka — jedno stuknięcie przenosi tam z gotowym wzorem
-            var gr = /^\s*wykres(?:\s+funkcji)?(?:\s+(.*))?$/i.exec(exprSnap);
+            var gr = /^\s*(?:(?:na)?rysuj|plot|wykres)(?:\s+wykres)?(?:\s+funkcji)?(?:\s+(.*))?$/i.exec(exprSnap);
             if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: (gr[1] || '').trim(), kind: 'graph' };
 
             // [EN] Warstwa B / B3 — najpierw spróbuj ZROZUMIEĆ swobodne zdanie: znormalizuj
@@ -7156,8 +7156,8 @@
             }
             if (calcExplainTip) {
                 calcExplainTip.classList.toggle('is-steps', !!_calcStepsExplain);
-                calcExplainTip.textContent = _calcStepsExplain ? 'Kroki' : 'Rozpisz';
-                calcExplainTip.setAttribute('aria-label', _calcStepsExplain ? 'Pokaż rozwiązanie krok po kroku' : 'Rozpisz wynik');
+                calcExplainTip.textContent = _calcStepsExplain ? 'Kroki' : (explain && explain.tip) || 'Rozpisz';
+                calcExplainTip.setAttribute('aria-label', _calcStepsExplain ? 'Pokaż rozwiązanie krok po kroku' : (explain && explain.tip) || 'Rozpisz wynik');
             }
             if (_calcStepsExplain) { // [EN] kroki bywają długie — szuflada zamiast dymku
                 calcExplain.hidden = true;
