@@ -188,7 +188,10 @@ const EXTRA = [// [EN] paczka B: wężyk
     "y' + y = x", "y' + y = x, y(0) = 1", "y' + y/x = x^2", "y' - 2y = e^x", "y' + 2y = 4", "y' + 2x*y = x", "y' = y/x", "y' = y/x, y(-1) = 2", "y'' + 100y = 0", "y'' - 100y = 0, y(0) = 1, y'(0) = -10",
     "y'' + 3y' + 2y = 0", "y'' - 4y' + 4y = 0", "y'' + 2y' + 5y = 0", "y'' + 4y = 0", "y'' - 2y = 0", "2y'' + y' - y = 0", "y'' + 2y' + 3y = 0",
     "y'' - 3y' + 2y = e^x", "y'' + y = sin(x)", "y'' + y = x^2", "y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0", "y'' - y = x*e^x",
-    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)"];
+    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)",
+    // [EN] audyt 2027-01 (v1.10.01): liczby zespolone — rozpisane mnożenia, kąty przez arctg, zaokrąglenia
+    '(1+2i)/(3-i)', '1/(2i)', '(1+i)^10', '(1+2i)^3', '(2+i)^5', 'Re(1/(1+i))', 'Im((2+i)^2)', '1/i + i^3', 'e^i', 'e^(1+i)', '2*(cos(pi/3)+i*sin(pi/3))',
+    'postać trygonometryczna 3+4i', 'postać trygonometryczna -3-4i', 'arg(-3+4i)', 'pierwiastki 4 stopnia z 1+i', '(1+i)^2*(1-i)/(2+i)', '((1+i)/(1-i))^10', 'rozwiąż w C: z^2 + 2z + 5 = 0'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

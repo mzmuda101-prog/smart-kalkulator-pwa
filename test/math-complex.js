@@ -239,9 +239,42 @@ for (const q of SOL_SAMPLES) {
                 return close(p.reN, /** @type {number} */ (zRe), 1e-6) && close(p.imN, /** @type {number} */ (zIm), 1e-6);
             }), rr && rr.text);
     }
-    ok('dzielenie przez 0 bezpiecznie odrzucone: 1/(0+0i)', (() => {
-        try { run('1/(0+0i)'); return false; } catch { return true; }
-    })());
+    ok('dzielenie przez 0 → jasny komunikat: 1/(0+0i)', /dzielić przez zero/.test(text('1/(0+0i)') || '') && run('1/(0+0i)').value === null, text('1/(0+0i)'));
+}
+
+// ── 9b. Audyt 2027-01: kroki bez skoków, „≈” przy zaokrągleniu, komunikaty zamiast wyjątku ──
+{
+    /** wszystkie zapisy kroków polecanego sposobu, z „Pokaż, jak” @param {string} q @returns {string} */
+    const zapisy = (q) => {
+        const r = run(q), sp = r.explain.solution.sposoby.find((/** @type {any} */ s) => s.polecany);
+        const walk = (/** @type {any[]} */ els) => els.flatMap((/** @type {any} */ e) => [e.po.zapis, e.dlaczego].concat(e.zmiana && e.zmiana.jak ? walk(e.zmiana.jak) : []));
+        return walk(sp.elementy).join('\n').replace(/[⟦⟧]/g, '');
+    };
+    for (const [q, ...parts] of [
+        ['(1+2i)/(3-i)', '(1 + 2i) · (3 + i) = 3 + i + 6i + 2i² = 1 + 7i', '(3 − i) · (3 + i) = 9 − i² = 9 + 1 = 10', '(1 + 7i)/10 = 1/10 + 7/10 · i'],
+        ['(1+i)^10', '(√2)^(10) = 32', '10 · π/4 = 5π/2 = 2π + π/2', 'cos(π/2) = 0,  sin(π/2) = 1', 'w I ćwiartce'],
+        ['(1+2i)^3', '(√5)^(3) · (cos(3 · arctg(2)) + i · sin(3 · arctg(2)))', '3 · arctg(2) ≈ 3,3214'],
+        ['Re(1/(1+i))', 'Re(1/(1 + i))', '(1 − i)/2 = 1/2 − 1/2 · i', 'Re(1/2 − 1/2 · i) = 1/2'],
+        ['Im((2+i)^2)', '(2 + i) · (2 + i) = 4 + 2i + 2i + i² = 3 + 4i', 'Im(3 + 4i) = 4'],
+        ['1/i + i^3', '1/i = −i', 'i^3 = −i', '(−i) + (−i) = −2i'],
+        ['e^i', 'e^(i) = cos(1 rad) + i · sin(1 rad)', 'cos(1 rad) + i · sin(1 rad) ≈ 0,5403 + 0,8415i'],
+        ['postać trygonometryczna 3+4i', 'arg(3 + 4i) = arctg(4/3) ≈ 0,9273', '3 + 4i ≈ 5 · (cos(0,9273 rad) + i · sin(0,9273 rad))'],
+        ['arg(-3+4i)', 'φ = π − arctg(4/3) ≈ 2,2143', 'w II ćwiartce'],
+        ['pierwiastki 3 stopnia z -8', '(1 + √3 · i)³ = −8 ✓', '(−2)³ = −8 ✓', '(1 − √3 · i)³ = −8 ✓'],
+        ['rozwiąż w C: z^2 + 2z + 5 = 0', 'z₁ = (−2 − 4i)/2 = −1 − 2i', 'z₂ = (−2 + 4i)/2 = −1 + 2i'],
+    ]) {
+        const all = zapisy(q);
+        for (const p of parts) ok('krok ' + q + ' pokazuje: ' + p, all.includes(p), all);
+        ok('krok ' + q + ' bez „na: … ćwiartka”', !/na: /.test(all), all);
+        const errs = SOL.validateSolution(run(q).explain.solution, { rules: FORMULAS, concepts: CONCEPTS });
+        ok('solution-model valid: ' + q, errs.length === 0, errs);
+    }
+    for (const q of ['e^i', 'postać trygonometryczna 3+4i', 'arg(3+4i)']) ok('zaokrąglony wynik ma exact=false: ' + q, run(q).exact === false, run(q).exact);
+    for (const q of ['e^(i*pi)', '(1+i)^10', 'arg(1+i)']) ok('dokładny wynik bez „≈”: ' + q, run(q).exact !== false);
+    ok('pierwiastki zaokrąglone mają „≈”', /^w₀ ≈ 1,0696 \+ 0,2127i/.test(text('pierwiastki 4 stopnia z 1+i') || ''), text('pierwiastki 4 stopnia z 1+i'));
+    ok('sin(i): komunikat, nie wyjątek', /jeszcze nie liczę/.test(text('sin(i)') || ''), text('sin(i)'));
+    ok('sin(30)+i: stopnie, więc nie liczymy tego jak radianów', /Jeszcze tego nie rozwiążę/.test(text('sin(30)+i') || ''), text('sin(30)+i'));
+    ok('sin(π/6)+i = 1/2 + i', text('sin(pi/6)+i') === '1/2 + i', text('sin(pi/6)+i'));
 }
 
 // ── 10. Renderowanie kroków zespolonych do LaTeX (stepToLatex) ──
@@ -252,6 +285,7 @@ for (const [sample, mustContain] of [
     ['Re(2 + 3i) = 2', '\\operatorname{Re}'],
     ['conj(3 + 4i) = 3 − 4i', '\\overline{3+4i}'],
     ['arg(1 + i) = π/4', '\\operatorname{arg}'],
+    ['cos(1 rad) + i · sin(1 rad)', '\\cos 1+i\\cdot \\sin 1'],
 ]) {
     const tex = stepToLatex(sample, 'zesp-dzialania').join('');
     ok('stepToLatex(' + sample + ') zawiera ' + mustContain, tex.includes(mustContain) && !tex.includes('\\text{' + sample), tex);

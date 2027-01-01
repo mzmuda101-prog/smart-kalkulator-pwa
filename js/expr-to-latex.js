@@ -271,6 +271,8 @@
         }
         return { src: b.n + '/' + b.d, tex: '\\frac{' + b.n + '}{' + b.d + '}' };
     }
+    /** krok mówi wprost „cos(1 rad)” (liczby zespolone, js/math-complex.js): kąt w radianach, więc bez bladego „°” */
+    let RADIANS = false;
     const ANGLE_FN = new Set(['sin', 'cos', 'tg', 'tan', 'ctg', 'cot', 'sec', 'csc', 'cosec']);
     /** poddrzewo z samych liczb (bez zmiennych, π, e i funkcji) @param {any} a @returns {boolean} */
     const onlyNums = (a) => !!a && ((a.k === 'num' && !(SLOT_NUMS && a.v && SLOT_NUMS.has(String(a.v.n)))) || (a.k !== 'var' && a.k !== 'const' && a.k !== 'fn' && a.a != null && onlyNums(a.a) && (a.b == null || onlyNums(a.b))));
@@ -290,7 +292,7 @@
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
         const argIn = branchIn(a, true);
         // [EN] goła liczba w sin/cos/tg… to stopnie (silnik: bez π, rad i liter) — blady „°” mówi to tam, gdzie się pisze (audyt #81)
-        const deg = ANGLE_FN.has(n.f) && onlyNums(a) ? '\\htmlClass{calc-ghost-deg}{{}^{\\circ}}' : '';
+        const deg = !RADIANS && ANGLE_FN.has(n.f) && onlyNums(a) ? '\\htmlClass{calc-ghost-deg}{{}^{\\circ}}' : '';
         return name + sup + (simple && !a.paren ? ' ' + scopeWrap('arg', argIn, node(a)) + deg : big(scopeWrap('arg', argIn, unwrapped(a)) + deg));
     }
 
@@ -1278,6 +1280,12 @@
      * @returns {string[]}
      */
     function stepToLatex(math, fid) {
+        const plain = String(math || '').replace(/((?:sin|cos)\([^()]*\d) rad\)/g, '$1)');
+        RADIANS = plain !== String(math || '');
+        try { return linesToLatex(plain, fid); } finally { RADIANS = false; }
+    }
+    /** @param {string} math @param {string} [fid] @returns {string[]} */
+    function linesToLatex(math, fid) {
         if (!S || !math) return [];
         let k = 0; // fragmenty ⟪…⟫ numerowane po kolei w kroku: n-ty ⟪ ↔ linie „↳n …”
         const numbered = String(math).replace(/⟪/g, () => '⟪' + (++k) + '|');

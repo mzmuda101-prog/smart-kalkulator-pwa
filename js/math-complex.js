@@ -29,6 +29,9 @@
 
     var BIG_LIMIT = 10n ** 28n;
 
+    /** Zadanie bez wyniku, o którym da się powiedzieć wprost (1/0, arg(0)): zdanie zamiast „Jeszcze tego nie rozwiążę”. */
+    class ComplexError extends Error { }
+
     // ── Podstawowe pomocniki na QuadSurd i CVal ──────────────
     /** @param {QuadSurd} x @returns {boolean} */
     function qsIsZero(x) { return rIsZero(x.p) && rIsZero(x.q); }
@@ -131,7 +134,7 @@
     }
     /** @param {CVal} a @param {CVal} b @returns {CVal} */
     function cDiv(a, b) {
-        if (cIsZero(b)) throw new (/** @type {any} */ (NotSupported))();
+        if (cIsZero(b)) throw new ComplexError('Nie można dzielić przez zero');
         var denF = b.reN * b.reN + b.imN * b.imN;
         if (!isFinite(denF) || denF === 0) throw new (/** @type {any} */ (NotSupported))();
         var reF = (a.reN * b.reN + a.imN * b.imN) / denF;
@@ -269,19 +272,19 @@
 
     /** @param {CVal} z @returns {ArgVal} */
     function cArgExact(z) {
-        if (cIsZero(z)) throw new (/** @type {any} */ (NotSupported))();
+        if (cIsZero(z)) throw new ComplexError('arg(0) nie istnieje: zero nie ma kierunku');
         var rad = Math.atan2(z.imN, z.reN);
         if (Math.abs(rad + Math.PI) < 1e-12) rad = Math.PI; // (−π, π]
         if (Math.abs(rad) < 1e-12) rad = 0;
         var deg = rad * 180 / Math.PI;
 
         var quad = '';
-        if (cIsReal(z)) quad = z.reN > 0 ? 'oś rzeczywista dodatnia' : 'oś rzeczywista ujemna';
-        else if (cIsPureImag(z)) quad = z.imN > 0 ? 'oś urojona dodatnia' : 'oś urojona ujemna';
-        else if (z.reN > 0 && z.imN > 0) quad = 'I ćwiartka';
-        else if (z.reN < 0 && z.imN > 0) quad = 'II ćwiartka';
-        else if (z.reN < 0 && z.imN < 0) quad = 'III ćwiartka';
-        else quad = 'IV ćwiartka';
+        if (cIsReal(z)) quad = z.reN > 0 ? 'na dodatniej półosi rzeczywistej' : 'na ujemnej półosi rzeczywistej';
+        else if (cIsPureImag(z)) quad = z.imN > 0 ? 'na dodatniej półosi urojonej' : 'na ujemnej półosi urojonej';
+        else if (z.reN > 0 && z.imN > 0) quad = 'w I ćwiartce';
+        else if (z.reN < 0 && z.imN > 0) quad = 'w II ćwiartce';
+        else if (z.reN < 0 && z.imN < 0) quad = 'w III ćwiartce';
+        else quad = 'w IV ćwiartce';
 
         /** @type {Rat | null} */
         var piMult = null;
@@ -338,8 +341,8 @@
         return qsFmt(absB) + ' · i';
     }
 
-    /** @param {CVal} z @returns {string} */
-    function fmtComplex(z) {
+    /** @param {CVal} z @param {number} [digits] @returns {string} */
+    function fmtComplex(z, digits) {
         if (z.exact && z.re && z.im) {
             if (qsIsZero(z.im)) return qsFmt(z.re);
             var negIm = qsNum(z.im) < 0;
@@ -350,12 +353,12 @@
         }
         var re = cleanZero(z.reN, Math.hypot(z.reN, z.imN));
         var im = cleanZero(z.imN, Math.hypot(z.reN, z.imN));
-        if (im === 0) return fmtFloat(re);
+        if (im === 0) return fmtFloat(re, digits);
         var negI = im < 0;
         var absI = Math.abs(im);
-        var imStr = Math.abs(absI - 1) < 1e-9 ? 'i' : fmtFloat(absI) + 'i';
+        var imStr = Math.abs(absI - 1) < 1e-9 ? 'i' : fmtFloat(absI, digits) + 'i';
         if (re === 0) return (negI ? '−' : '') + imStr;
-        return fmtFloat(re) + (negI ? ' − ' : ' + ') + imStr;
+        return fmtFloat(re, digits) + (negI ? ' − ' : ' + ') + imStr;
     }
 
     /** Czy zapis z potrzebuje nawiasu w iloczynie lub pod potęgą. @param {CVal} z @returns {boolean} */
@@ -384,6 +387,9 @@
         return arg.exact && arg.piMult ? fmtPiMult(arg.piMult) : fmtFloat(arg.rad);
     }
 
+    /** kąt wewnątrz cos i sin: „rad” przy liczbie, bo sam „cos(1)” w kalkulatorze znaczy stopnie @param {ArgVal} arg */
+    function fmtTrigAngle(arg) { return fmtAngleRad(arg) + (arg.exact ? '' : ' rad'); }
+
     /** @param {ArgVal} arg @returns {string} */
     function fmtArgResult(arg) {
         var degStr = Number.isInteger(Math.round(arg.deg * 1e6) / 1e6) && Math.abs(arg.deg - Math.round(arg.deg)) < 1e-6
@@ -401,7 +407,7 @@
     /** @param {AbsVal} abs @param {ArgVal} arg @returns {string} */
     function fmtTrigForm(abs, arg) {
         var rStr = fmtAbs(abs);
-        var phi = fmtAngleRad(arg);
+        var phi = fmtTrigAngle(arg);
         var body = 'cos(' + phi + ') + i · sin(' + phi + ')';
         if (rStr === '1') return body;
         var rWrap = abs.qs && qsIsCompound(abs.qs) ? '(' + rStr + ')' : rStr;
@@ -633,15 +639,18 @@
         }
         if (n.k === 'fn') {
             var vf = evalAstFloat(n.a);
-            if (n.v === 'sin') return { reN: Math.sin(vf.reN) * Math.cosh(vf.imN), imN: Math.cos(vf.reN) * Math.sinh(vf.imN) };
-            if (n.v === 'cos') return { reN: Math.cos(vf.reN) * Math.cosh(vf.imN), imN: -Math.sin(vf.reN) * Math.sinh(vf.imN) };
-            if (n.v === 'exp') { var e0 = Math.exp(vf.reN); return { reN: e0 * Math.cos(vf.imN), imN: e0 * Math.sin(vf.imN) }; }
-            if (n.v === 'ln') {
+            // shortcut: sin, cos, tg i ln tylko z liczby rzeczywistej; dla zespolonej potrzebne kroki z cosh i sinh
+            if (Math.abs(vf.imN) > 1e-12 && n.f !== 'exp') throw new ComplexError('sin, cos, tg i ln z liczby zespolonej jeszcze nie liczę');
+            if (n.f !== 'exp' && n.f !== 'ln' && piMultipleOf(n.a) == null) throw new (/** @type {any} */ (NotSupported))(); // goła liczba to w kalkulatorze stopnie
+            if (n.f === 'sin') return { reN: Math.sin(vf.reN) * Math.cosh(vf.imN), imN: Math.cos(vf.reN) * Math.sinh(vf.imN) };
+            if (n.f === 'cos') return { reN: Math.cos(vf.reN) * Math.cosh(vf.imN), imN: -Math.sin(vf.reN) * Math.sinh(vf.imN) };
+            if (n.f === 'exp') { var e0 = Math.exp(vf.reN); return { reN: e0 * Math.cos(vf.imN), imN: e0 * Math.sin(vf.imN) }; }
+            if (n.f === 'ln') {
                 var rl = Math.hypot(vf.reN, vf.imN);
                 if (rl === 0) throw new (/** @type {any} */ (NotSupported))();
                 return { reN: Math.log(rl), imN: Math.atan2(vf.imN, vf.reN) };
             }
-            if (n.v === 'tan') {
+            if (n.f === 'tan') {
                 var sn = { reN: Math.sin(vf.reN) * Math.cosh(vf.imN), imN: Math.cos(vf.reN) * Math.sinh(vf.imN) };
                 var cs = { reN: Math.cos(vf.reN) * Math.cosh(vf.imN), imN: -Math.sin(vf.reN) * Math.sinh(vf.imN) };
                 var d = cs.reN * cs.reN + cs.imN * cs.imN;
@@ -705,12 +714,12 @@
                 }
             }
         } else if (n.k === 'fn') {
-            if (n.v === 'cos' || n.v === 'sin') {
+            if (n.f === 'cos' || n.f === 'sin') {
                 var pm = piMultipleOf(n.a);
                 var tr2 = pm ? exactTrig(pm) : null;
-                if (tr2) res = cFromQS(n.v === 'cos' ? tr2.cos : tr2.sin, qsFromRat(ZERO));
+                if (tr2) res = cFromQS(n.f === 'cos' ? tr2.cos : tr2.sin, qsFromRat(ZERO));
                 else { var rf4 = evalAstFloat(n); res = cFromNum(rf4.reN, rf4.imN); }
-            } else if (n.v === 'exp') {
+            } else if (n.f === 'exp') {
                 var ipm2 = imagPiMultipleOf(n.a);
                 var tr3 = ipm2 ? exactTrig(ipm2) : null;
                 if (tr3) res = cFromQS(tr3.cos, tr3.sin);
@@ -874,6 +883,159 @@
         };
     }
 
+    // ── Pomocniki pokazujące rachunek ────────────────────────
+    /** znak między działaniem a wynikiem: „≈”, gdy liczbę zaokrąglono @param {CVal} z */
+    function eqOf(z) { return z.exact ? ' = ' : ' ≈ '; }
+    /** wynik zaokrąglony: kalkulator sam stawia przed nim „≈” @param {any} res @param {boolean} exact */
+    function markExact(res, exact) { if (!exact) res.exact = false; return res; }
+    /** suma napisów ze znakami: ['3', '−i'] → „3 − i” @param {string[]} terms */
+    function joinTerms(terms) {
+        return terms.reduce(function (acc, t) { return !acc ? t : t.charAt(0) === '−' ? acc + ' − ' + t.slice(1) : acc + ' + ' + t; }, '') || '0';
+    }
+    /** (a + bi)(c + di) wyraz po wyrazie, przed wstawieniem i² = −1: „3 + i + 6i + 2i²”; '' gdy nie ma czego rozpisać
+     * @param {CVal} x @param {CVal} y @returns {string} */
+    function expandProduct(x, y) {
+        if (!x.exact || !y.exact || !x.re || !x.im || !y.re || !y.im || (cIsReal(x) && cIsReal(y))) return '';
+        var O = qsFromRat(ZERO);
+        var rr = qsMul(x.re, y.re), ri = qsMul(x.re, y.im), ir = qsMul(x.im, y.re), ii = qsMul(x.im, y.im);
+        if (!rr || !ri || !ir || !ii) return '';
+        /** @type {string[]} */ var t = [];
+        if (!qsIsZero(rr)) t.push(qsFmt(rr));
+        if (!qsIsZero(ri)) t.push(fmtComplex(cFromQS(O, ri)));
+        if (!qsIsZero(ir)) t.push(fmtComplex(cFromQS(O, ir)));
+        if (!qsIsZero(ii)) t.push(fmtComplex(cFromQS(O, ii)) + '²');
+        return joinTerms(t);
+    }
+    /** „(1 + 2i) · (3 + i) = 3 + i + 6i + 2i² = 1 + 7i” @param {CVal} x @param {CVal} y @param {CVal} out */
+    function productLine(x, y, out) {
+        var mid = expandProduct(x, y), res = fmtComplex(out);
+        return fmtComplexParen(x) + ' · ' + fmtComplexParen(y) + (mid && mid !== res ? ' = ' + mid : '') + eqOf(out) + '⟦' + res + '⟧';
+    }
+
+    /** „(3 − i) · (3 + i) = 3² − i² = 9 + 1 = 10” @param {CVal} x @param {CVal} cj @param {CVal} out */
+    function conjProductLine(x, cj, out) {
+        var head = fmtComplexParen(x) + ' · ' + fmtComplexParen(cj);
+        var a2 = x.re && qsMul(x.re, x.re), b2 = x.im && qsMul(x.im, x.im);
+        if (!a2 || !b2) return head + eqOf(out) + '⟦' + fmtComplex(out) + '⟧';
+        var bi = fmtComplex(cFromQS(qsFromRat(ZERO), b2)) + '²';
+        return qsIsZero(a2) ? head + ' = −' + bi + ' = ⟦' + fmtComplex(out) + '⟧'
+            : head + ' = ' + qsFmt(a2) + ' − ' + bi + ' = ' + qsFmt(a2) + ' + ' + qsFmt(b2) + ' = ⟦' + fmtComplex(out) + '⟧';
+    }
+
+    /** jeden wyraz postaci a + bi: liczba albo liczba razy i @param {any} n @returns {'re' | 'im' | null} */
+    function plainTerm(n) {
+        if (n.k === 'num' || n.k === 'const') return 're';
+        if (n.k === 'var') return 'im';
+        if (n.k === 'neg') return plainTerm(n.a);
+        if (n.k === 'sqrt') return plainTerm(n.a) === 're' ? 're' : null;
+        if (n.k === 'mul' || n.k === 'div') {
+            var l = plainTerm(n.a), r = plainTerm(n.b);
+            if (!l || !r || r === 'im' && (l === 'im' || n.k === 'div')) return null;
+            return l === 'im' || r === 'im' ? 'im' : 're';
+        }
+        return null;
+    }
+    /** czy zapis jest już postacią a + bi, więc nie ma czego upraszczać @param {any} n @returns {boolean} */
+    function isPlain(n) {
+        if (plainTerm(n)) return true;
+        if (n.k !== 'add' && n.k !== 'sub') return false;
+        var l = plainTerm(n.a), r = plainTerm(n.b);
+        return !!l && !!r && l !== r;
+    }
+    /** kroki rachunku zapisu, który nie jest jeszcze postacią a + bi (do „Pokaż, jak” i przed właściwym zadaniem)
+     * @param {any} ast @returns {any[]} */
+    function innerSteps(ast) {
+        if (isPlain(ast) || ast.k === 'fn') return []; // sin(π/6) = 1/2 to odczyt z tabeli, nie rachunek do rozpisania
+        var r = solveArith(showAst(ast));
+        var list = r.explain.solution.sposoby;
+        var best = list.filter(function (/** @type {any} */ s) { return s.polecany; })[0] || list[0];
+        return best.elementy.filter(function (/** @type {any} */ e) { return !e.stwierdzenie; }).map(function (/** @type {any} */ e) {
+            /** @type {any} */ var c = { co: e.co, po: e.po, relacja: e.relacja, reguła: e.reguła, dlaczego: e.dlaczego };
+            if (e.zmiana) c.zmiana = e.zmiana;
+            return c;
+        });
+    }
+    /** dokłada kroki wnętrza do etapu 0 zadania, np. Re(1/(1 + i)) @param {any} b @param {any} ast */
+    function pushInner(b, ast) {
+        innerSteps(ast).forEach(function (e) { b.krok(Object.assign({ etap: 0 }, e)); });
+    }
+    /** krok „Liczba”; zapis złożony najpierw sprowadza do a + bi @param {any} b @param {any} ast @param {CVal} z */
+    function pushNumber(b, ast, z) {
+        if (!isPlain(ast)) {
+            b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + showAst(ast) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushInner(b, ast);
+        }
+        b.krok({ etap: 0, co: isPlain(ast) ? 'Liczba' : 'Liczba w postaci a + bi', po: { zapis: 'z' + eqOf(z) + fmtComplex(z) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+    }
+    /** składnik sumy: nawias tylko przy minusie i przy dwóch wyrazach @param {CVal} v */
+    function addend(v) { var t = fmtComplex(v); return /^−| [+−] /.test(t) ? '(' + t + ')' : t; }
+    /** „1/i = −i” dla każdej części, która nie jest jeszcze postacią a + bi @param {any} b @param {any[]} parts @param {number} etap */
+    function pushParts(b, parts, etap) {
+        var todo = parts.filter(function (n) { return !isPlain(n); });
+        if (!todo.length) return;
+        /** @type {any[]} */ var jak = [].concat.apply([], /** @type {any} */ (todo.map(innerSteps)));
+        b.krok(Object.assign({
+            etap: etap, co: todo.length > 1 ? 'Liczę każdą część osobno' : 'Najpierw upraszczam jedną część',
+            po: { zapis: todo.map(function (n) { var v = evalAstExact(n); return showAst(n) + eqOf(v) + '⟦' + fmtComplex(v) + '⟧'; }).join('\n') },
+            relacja: ':', reguła: 'zesp-dzialania',
+            dlaczego: 'Każdą część sprowadzam do postaci $a+bi$, bo tylko takie liczby łatwo złożyć w całość.',
+        }, jak.length ? { zmiana: { jak: jak } } : {}));
+    }
+
+    /** drzewo z powrotem na zapis, np. składnik „(2 + i)^2” @param {any} n @returns {string} */
+    function showAst(n) {
+        /** @param {any} x @param {boolean} tight */
+        var wrap = function (x, tight) {
+            var t = showAst(x);
+            return x.k === 'add' || x.k === 'sub' || x.k === 'neg' || (tight && (x.k === 'mul' || x.k === 'div' || (x.k === 'num' && !rIsInt(x.v)) || x.k === 'pow')) ? '(' + t + ')' : t;
+        };
+        if (n.k === 'num') return qsFmt(qsFromRat(n.v));
+        if (n.k === 'const') return n.v === 'pi' ? 'π' : n.v;
+        if (n.k === 'var') return n.v;
+        if (n.k === 'neg') return '−' + wrap(n.a, false);
+        if (n.k === 'add') return showAst(n.a) + ' + ' + (n.b.k === 'neg' ? '(' + showAst(n.b) + ')' : showAst(n.b));
+        if (n.k === 'sub') return showAst(n.a) + ' − ' + wrap(n.b, false);
+        if (n.k === 'mul') return n.a.k === 'num' && rIsInt(n.a.v) && n.b.k === 'var' ? showAst(n.a) + n.b.v : wrap(n.a, false) + ' · ' + wrap(n.b, n.b.k === 'div');
+        if (n.k === 'div') return wrap(n.a, true) + '/' + wrap(n.b, true);
+        if (n.k === 'pow') return wrap(n.a, true) + '^' + (n.b.k === 'num' && rIsInt(n.b.v) && n.b.v.n >= 0n ? showAst(n.b) : '(' + showAst(n.b) + ')');
+        if (n.k === 'sqrt') return '√(' + showAst(n.a) + ')';
+        if (n.k === 'abs') return '|' + showAst(n.a) + '|';
+        if (n.k === 'cfn') return (n.v === 're' ? 'Re' : n.v === 'im' ? 'Im' : n.v) + '(' + showAst(n.a) + ')';
+        if (n.k === 'fn') return (n.f === 'tan' ? 'tg' : n.f) + '(' + showAst(n.a) + ')';
+        throw new (/** @type {any} */ (NotSupported))();
+    }
+
+    /** r · e^(a + iφ) → „r · e^a · (cos(φ) + i · sin(φ))”; '' gdy wykładnika nie da się tak rozpisać @param {any} ast @returns {string} */
+    function eulerForm(ast) {
+        var isE = function (/** @type {any} */ n) { return n.k === 'pow' && n.a.k === 'const' && n.a.v === 'e'; };
+        var p = isE(ast) ? ast : isE(ast.b) ? ast.b : ast.a, k = p === ast ? null : p === ast.b ? ast.a : ast.b;
+        var mult = imagPiMultipleOf(p.b), phi = '', grow = '';
+        if (mult) phi = fmtPiMult(mult);
+        else {
+            /** @type {CVal} */ var v = evalAstExact(p.b);
+            if (!v.exact || !v.re || !v.im || qsIsZero(v.im)) return '';
+            phi = qsFmt(v.im) + ' rad';
+            if (!qsIsZero(v.re)) grow = 'e^(' + qsFmt(v.re) + ') · ';
+        }
+        var body = 'cos(' + phi + ') + i · sin(' + phi + ')', front = (k ? fmtComplexParen(evalAstExact(k)) + ' · ' : '') + grow;
+        return front ? front + '(' + body + ')' : body;
+    }
+
+    /** kąt przez arcus tangens, gdy nie jest znaną wielokrotnością π: „π − arctg(4/3)”; '' gdy współrzędne nie są dokładne
+     * @param {CVal} z @param {ArgVal} arg @returns {string} */
+    function atanForm(z, arg) {
+        if (arg.exact || !z.exact || !z.re || !z.im) return '';
+        var q = qsDiv(z.im, z.re);
+        if (!q) return '';
+        var t = 'arctg(' + qsFmt(qsNum(q) < 0 ? qsNeg(q) : q) + ')';
+        return z.reN > 0 ? (z.imN > 0 ? t : '−' + t) : (z.imN > 0 ? 'π − ' + t : t + ' − π');
+    }
+    /** „arg(3 + 4i) = arctg(4/3) ≈ 0,9273” @param {CVal} z @param {ArgVal} arg */
+    function argLine(z, arg) {
+        var t = atanForm(z, arg);
+        return 'arg(' + fmtComplex(z) + ')' + (t ? ' = ' + t : '') + (arg.exact ? ' = ' : ' ≈ ') + fmtAngleRad(arg);
+    }
+
     // ── Solvery zadań (z krokami w solution-model.js) ────────
 
     /** Formatuje węzeł AST z powrotem na czytelny zapis (do kroku „Wyrażenie”).
@@ -897,11 +1059,12 @@
             opis: 'Odczyt z postaci algebraicznej a + bi', polecany: true,
             plan: ['Postać algebraiczna', 'Odczyt wyniku'],
         }, function (b) {
-            b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: fnName + '(' + zStr + ')' }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: fnName + '(' + (isPlain(ev.ast) ? zStr : showAst(ev.ast)) + ')' }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushInner(b, ev.ast);
             b.krok({
                 etap: 1,
                 co: isRe ? 'Odczytuję część rzeczywistą' : 'Odczytuję część urojoną',
-                po: { zapis: '⟦' + fnName + '(' + zStr + ') = ' + outStr + '⟧' },
+                po: { zapis: '⟦' + fnName + '(' + zStr + ')' + eqOf(z) + outStr + '⟧' },
                 relacja: ':', reguła: 'zesp-dzialania',
                 dlaczego: isRe
                     ? 'W postaci $a+bi$ część rzeczywista to liczba $a$ bez jednostki urojonej $i$.'
@@ -910,7 +1073,7 @@
             b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
-        return finish('Liczby zespolone', fnName + '(' + cleanExprDisplay(src) + ')', outStr, [m.sposob], partN);
+        return markExact(finish('Liczby zespolone', fnName + '(' + cleanExprDisplay(src) + ')', outStr, [m.sposob], partN), z.exact);
     }
 
     /** @param {string} src @returns {any} */
@@ -925,7 +1088,7 @@
             id: 'zesp-sprzezenie', nazwa: 'Sprzężenie', opis: 'Zmiana znaku przy części urojonej', polecany: true,
             plan: ['Liczba zespolona', 'Zmiana znaku przy i'],
         }, function (b) {
-            b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + zStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 1, co: 'Zmieniam znak części urojonej',
                 po: { zapis: '⟦conj(' + zStr + ') = ' + outStr + '⟧' },
@@ -958,7 +1121,7 @@
             id: 'zesp-modul', nazwa: 'Moduł ze wzoru', opis: 'Pierwiastek z sumy kwadratów a² + b²', polecany: true,
             plan: ['Część rzeczywista i urojona', 'Obliczenie modułu'],
         }, function (b) {
-            b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + zStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 1, co: 'Liczę moduł liczby zespolonej',
                 po: { zapis: '⟦|' + zStr + '| = √(' + sqWrap(aStr) + '² + ' + sqWrap(bStr) + '²)⟧' + sumSq + ' = ' + outStr },
@@ -991,7 +1154,7 @@
             id: 'zesp-argument', nazwa: 'Argument główny', opis: 'Moduł, układ cos φ i sin φ oraz ćwiartka', polecany: true,
             plan: ['Moduł', 'Kąt i ćwiartka', 'Wynik'],
         }, function (b) {
-            b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + zStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 0, co: 'Liczę moduł liczby zespolonej',
                 po: { zapis: '⟦r = |' + zStr + '| = ' + rStr + '⟧' },
@@ -999,16 +1162,18 @@
                 dlaczego: 'Potrzebujemy modułu $r$, żeby podzielić przez niego $a$ i $b$.',
             });
             var argEq = arg.exact ? ' = ' : ' ≈ ';
+            // „1/√2 = √2/2”, ale bez „3/5 = 3/5”
+            var over = function (/** @type {string} */ top, /** @type {string} */ val) { var q = (/[ /·]/.test(top) ? '(' + top + ')' : top) + '/' + rStr; return q === val ? q : q + (cosExact && sinExact ? ' = ' : ' ≈ ') + val; };
             b.krok({
                 etap: 1, co: 'Wyznaczam argument główny',
-                po: { zapis: '⟦cos(φ) = ' + aStr + '/' + rStr + ' = ' + cosStr + ',  sin(φ) = ' + bStr + '/' + rStr + ' = ' + sinStr + '⟧\nφ' + argEq + phiStr },
+                po: { zapis: '⟦cos(φ) = ' + over(aStr, cosStr) + ',  sin(φ) = ' + over(bStr, sinStr) + '⟧\nφ' + (atanForm(z, arg) ? ' = ' + atanForm(z, arg) : '') + argEq + phiStr },
                 relacja: ':', reguła: 'zesp-argument',
-                dlaczego: 'Punkt leży na: ' + arg.quadrant + ', więc z układu wyznaczamy kąt w przedziale $(-\\pi, \\pi]$.',
+                dlaczego: 'Punkt leży ' + arg.quadrant + ', więc z układu wyznaczamy kąt w przedziale $(-\\pi, \\pi]$.',
             });
-            b.krok({ etap: 2, co: 'Wynik', po: { zapis: 'arg(' + zStr + ')' + argEq + phiStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            b.krok({ etap: 2, co: 'Wynik', po: { zapis: argLine(z, arg) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
-        return finish('Liczby zespolone', 'arg(' + cleanExprDisplay(src) + ')', outStr, [m.sposob], arg.rad);
+        return markExact(finish('Liczby zespolone', 'arg(' + cleanExprDisplay(src) + ')', outStr, [m.sposob], arg.rad), arg.exact);
     }
 
     /** @param {string} src @param {'trig' | 'exp'} kind @returns {any} */
@@ -1028,7 +1193,7 @@
             opis: 'Moduł r, argument φ i podstawienie do wzoru', polecany: true,
             plan: ['Moduł', 'Argument', 'Zapis postaci'],
         }, function (b) {
-            b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + zStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 0, co: 'Liczę moduł liczby zespolonej',
                 po: { zapis: '⟦r = |' + zStr + '| = ' + rStr + '⟧' },
@@ -1037,14 +1202,14 @@
             });
             b.krok({
                 etap: 1, co: 'Wyznaczam argument główny',
-                po: { zapis: '⟦φ = arg(' + zStr + ') = ' + phiStr + '⟧' },
+                po: { zapis: '⟦φ = ' + argLine(z, arg) + '⟧' },
                 relacja: ':', reguła: 'zesp-argument',
-                dlaczego: 'Położenie liczby (' + arg.quadrant + ') wyznacza jednoznacznie kąt główny $\\varphi$.',
+                dlaczego: 'Liczba leży ' + arg.quadrant + ', co wyznacza jednoznacznie kąt główny $\\varphi$.',
             });
             b.krok({
                 etap: 2,
                 co: kind === 'trig' ? 'Zapisuję postać trygonometryczną' : 'Zapisuję postać wykładniczą',
-                po: { zapis: zStr + ' = ⟦' + outStr + '⟧' },
+                po: { zapis: zStr + (arg.exact && abs.qs ? ' = ' : ' ≈ ') + '⟦' + outStr + '⟧' },
                 relacja: ':', reguła: 'zesp-trygonometryczna',
                 dlaczego: kind === 'trig'
                     ? 'Wstawiam wyznaczone $r$ i $\\varphi$ do postaci trygonometrycznej.'
@@ -1057,7 +1222,7 @@
         if (!cClose(cFromNum(abs.num * Math.cos(arg.rad), abs.num * Math.sin(arg.rad)), z, 1e-8)) {
             throw new (/** @type {any} */ (NotSupported))();
         }
-        return finish('Liczby zespolone', (kind === 'trig' ? 'postać trygonometryczna ' : 'postać wykładnicza ') + cleanExprDisplay(src), outStr, [m.sposob], null);
+        return markExact(finish('Liczby zespolone', (kind === 'trig' ? 'postać trygonometryczna ' : 'postać wykładnicza ') + cleanExprDisplay(src), outStr, [m.sposob], null), arg.exact && !!abs.qs);
     }
 
     /** @param {string} src @param {number} n @returns {any} */
@@ -1066,7 +1231,7 @@
         var z = ev.val;
         var zStr = fmtComplex(z);
         var info = complexRoots(z, n);
-        var outStr = info.roots.map(function (w, k) { return 'w' + AST.sub_(k) + ' = ' + fmtComplex(w); }).join(', ');
+        var outStr = info.roots.map(function (w, k) { return 'w' + AST.sub_(k) + eqOf(w) + fmtComplex(w); }).join(', ');
 
         if (cIsZero(z)) {
             var mz = makeMethod({
@@ -1092,7 +1257,7 @@
                 opis: 'Układ dla x + yi przy (x + yi)² = z', polecany: true,
                 plan: ['Moduł', 'Części x i y', 'Oba pierwiastki'],
             }, function (b) {
-                b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + zStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                pushNumber(b, ev.ast, z);
                 b.krok({
                     etap: 0, co: 'Liczę moduł liczby zespolonej',
                     po: { zapis: '⟦r = |' + zStr + '| = ' + rS + '⟧' },
@@ -1111,7 +1276,7 @@
                     relacja: ':', reguła: 'sprawdzenie',
                     dlaczego: 'Kwadrat każdego wyznaczonego pierwiastka musi odtworzyć wyjściową liczbę $z$.',
                 });
-                b.krok({ etap: 2, co: 'Odpowiedź', po: { zapis: info.roots.map(function (w, k) { return 'w' + AST.sub_(k) + ' = ' + fmtComplex(w); }).join('\n') }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                b.krok({ etap: 2, co: 'Odpowiedź', po: { zapis: info.roots.map(function (w, k) { return 'w' + AST.sub_(k) + eqOf(w) + fmtComplex(w); }).join('\n') }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.wynik({ zapis: outStr });
             });
             var resAlg = finish('Liczby zespolone', 'pierwiastki kwadratowe z ' + cleanExprDisplay(src), outStr, [mAlg.sposob], null);
@@ -1128,7 +1293,7 @@
             opis: 'Moduł, argument i n pierwiastków dla k = 0, …, n − 1', polecany: true,
             plan: ['Moduł i argument', 'Wzór na pierwiastki', 'Sprawdzenie i wynik'],
         }, function (b) {
-            b.krok({ etap: 0, co: 'Liczba', po: { zapis: 'z = ' + zStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            pushNumber(b, ev.ast, z);
             b.krok({
                 etap: 0, co: 'Liczę moduł liczby zespolonej',
                 po: { zapis: '⟦r = |' + zStr + '| = ' + rStr + '⟧' },
@@ -1137,31 +1302,31 @@
             });
             b.krok({
                 etap: 0, co: 'Wyznaczam argument główny',
-                po: { zapis: '⟦φ = arg(' + zStr + ') = ' + phiStr + '⟧' },
+                po: { zapis: '⟦φ = ' + argLine(z, arg) + '⟧' },
                 relacja: ':', reguła: 'zesp-argument',
                 dlaczego: 'Kąt początkowy $\\varphi$ dzielimy przez $' + n + '$, a kolejne pierwiastki leżą co $\\frac{2\\pi}{' + n + '}$.',
             });
             var lines = info.roots.map(function (w, k) {
-                var angK = info.angles[k] ? fmtPiMult(/** @type {Rat} */ (info.angles[k])) : fmtFloat(info.radAngles[k]);
+                var angK = info.angles[k] ? fmtPiMult(/** @type {Rat} */ (info.angles[k])) : fmtFloat(info.radAngles[k]) + ' rad';
                 var rPref = rhoStr === '1' ? '' : rhoStr + ' · ';
-                return 'w' + AST.sub_(k) + ' = ' + rPref + '(cos(' + angK + ') + i · sin(' + angK + ')) = ' + fmtComplex(w);
+                return 'w' + AST.sub_(k) + (info.rhoQS && info.angles[k] ? ' = ' : ' ≈ ') + rPref + '(cos(' + angK + ') + i · sin(' + angK + '))' + (w.exact ? ' = ' : ' ≈ ') + '⟦' + fmtComplex(w) + '⟧';
             });
             b.krok({
                 etap: 1, co: 'Wyznaczam pierwiastki ze wzoru de Moivre’a',
-                po: { zapis: '⟦' + lines[0] + '⟧' + (lines.length > 1 ? '\n' + lines.slice(1).join('\n') : '') },
+                po: { zapis: lines.join('\n') },
                 relacja: ':', reguła: 'zesp-pierwiastki',
                 dlaczego: 'Dla kolejnych $k=0,\\ldots,' + (n - 1) + '$ wstawiam kąty do wzoru na pierwiastki i wyliczam cosinus oraz sinus.',
             });
-            var checkLine = info.roots.slice(0, 2).map(function (w) {
-                return fmtComplexParen(w) + AST.sup(n) + ' = ' + zStr + ' ✓';
-            }).join(',  ');
+            var checkLine = info.roots.map(function (w) {
+                return (w.exact ? fmtComplexParen(w) : '(' + fmtComplex(w, 6) + ')') + AST.sup(n) + eqOf(w) + zStr + ' ✓';
+            }).join('\n');
             b.krok({
                 etap: 2, co: 'Sprawdzam pierwiastki przez podniesienie do potęgi',
                 po: { zapis: checkLine },
                 relacja: ':', reguła: 'sprawdzenie',
                 dlaczego: 'Podniesienie każdego pierwiastka do potęgi $' + n + '$ odtwarza wyjściową liczbę $z$.',
             });
-            b.krok({ etap: 2, co: 'Odpowiedź', po: { zapis: info.roots.map(function (w, k) { return 'w' + AST.sub_(k) + ' = ' + fmtComplex(w); }).join('\n') }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+            b.krok({ etap: 2, co: 'Odpowiedź', po: { zapis: info.roots.map(function (w, k) { return 'w' + AST.sub_(k) + eqOf(w) + fmtComplex(w); }).join('\n') }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
         var res = finish('Liczby zespolone', 'pierwiastki ' + n + ' stopnia z ' + cleanExprDisplay(src), outStr, [mDM.sposob], null);
@@ -1194,9 +1359,9 @@
                     b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: powLabel }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                     b.krok({
                         etap: 0, co: 'Korzystam z cykliczności potęg i',
-                        po: { zapis: powLabel + ' = ⟦i^(' + (4 * q >= 0 ? '4 · ' + q : '4 · (' + q + ')').replace(/-/g, '−') + ' + ' + rem + ') = i^(' + rem + ')⟧ = ' + outStr },
+                        po: { zapis: q === 0 ? 'i^' + n + ' = ⟦' + (n > 1 ? (n === 2 ? 'i²' : 'i² · i') + ' = ' : '') + outStr + '⟧' : powLabel + ' = ⟦i^(' + (4 * q >= 0 ? '4 · ' + q : '4 · (' + q + ')').replace(/-/g, '−') + ' + ' + rem + ') = i^(' + rem + ')⟧' + (rem > 1 ? ' = ' + (rem === 2 ? 'i²' : 'i² · i') : '') + ' = ' + outStr },
                         relacja: ':', reguła: 'zesp-jednostka',
-                        dlaczego: 'Potęgi jednostki urojonej powtarzają się co 4, bo $i^{4}=1$. Zostaje reszta $' + rem + '$.',
+                        dlaczego: q === 0 ? 'Wystarczy pamiętać, że $i^{2}=-1$, a potęga zerowa każdej liczby to $1$.' : 'Potęgi jednostki urojonej powtarzają się co 4, bo $i^{4}=1$. Zostaje reszta $' + rem + '$.',
                     });
                     b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                     b.wynik({ zapis: outStr });
@@ -1218,18 +1383,32 @@
                     opis: 'Usunięcie jednostki urojonej z mianownika', polecany: true,
                     plan: ['Sprzężenie mianownika', 'Wymnożenie i uproszczenie'],
                 }, function (b) {
-                    b.krok({ etap: 0, co: 'Działanie', po: { zapis: numS + '/' + denS }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                    b.krok({ etap: 0, co: 'Działanie', po: { zapis: isPlain(ast.a) && isPlain(ast.b) ? numS + '/' + denS : showAst(ast) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                    pushParts(b, [ast.a, ast.b], 0);
                     b.krok({
                         etap: 0, co: 'Mnożę licznik i mianownik przez sprzężenie mianownika',
                         po: { zapis: numS + '/' + denS + ' = ⟦(' + numS + ' · ' + cjS + ')/(' + denS + ' · ' + cjS + ')⟧' },
                         relacja: ':', reguła: 'zesp-dzielenie',
                         dlaczego: 'Iloczyn liczby przez jej sprzężenie usuwa $i$ z mianownika i daje liczbę rzeczywistą.',
                     });
+                    var one = numS === '1' ? ' · ' : '';
                     b.krok({
-                        etap: 1, co: 'Wymnażam licznik i mianownik',
-                        po: { zapis: '(' + numS + ' · ' + cjS + ')/(' + denS + ' · ' + cjS + ') = ⟦(' + fmtComplex(topProd) + ')/' + fmtComplex(den2) + '⟧ = ' + outStr },
+                        etap: 1, co: 'Wymnażam licznik',
+                        po: { zapis: one ? '1 · ' + cjS + ' = ⟦' + fmtComplex(topProd) + '⟧' : productLine(numV, cj, topProd) },
                         relacja: ':', reguła: 'zesp-dzialania',
-                        dlaczego: 'Wymnażam nawiasy, wstawiam $i^{2}=-1$ i dzielę osobno część rzeczywistą oraz urojoną przez mianownik.',
+                        dlaczego: one ? 'Mnożenie przez $1$ niczego nie zmienia, więc w liczniku zostaje samo sprzężenie.' : 'Każdy składnik mnożę przez każdy, a potem zamieniam $i^{2}$ na $-1$ i zbieram wyrazy podobne.',
+                    });
+                    b.krok({
+                        etap: 1, co: 'Wymnażam mianownik',
+                        po: { zapis: conjProductLine(denV, cj, den2) },
+                        relacja: ':', reguła: 'zesp-sprzezenie',
+                        dlaczego: denV.exact && denV.re && qsIsZero(denV.re) ? 'Wstawiam $i^{2}=-1$, więc z mianownika znika $i$.' : 'To różnica kwadratów, a $-i^{2}=1$, więc z mianownika znika $i$.',
+                    });
+                    if (fmtComplex(den2) !== '1') b.krok({
+                        etap: 1, co: 'Dzielę obie części przez mianownik',
+                        po: { zapis: '(' + fmtComplex(topProd) + ')/' + (/[ /]/.test(fmtComplex(den2)) ? '(' + fmtComplex(den2) + ')' : fmtComplex(den2)) + eqOf(z) + '⟦' + outStr + '⟧' },
+                        relacja: ':', reguła: 'zesp-dzielenie',
+                        dlaczego: 'Osobno dzielę część rzeczywistą i osobno część przy $i$.',
                     });
                     b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                     b.wynik({ zapis: outStr });
@@ -1258,7 +1437,8 @@
                         polecany: useDMFirst,
                         plan: ['Moduł i argument', 'Wzór de Moivre’a', 'Wynik'],
                     }, function (b) {
-                        b.krok({ etap: 0, co: 'Działanie', po: { zapis: baseP + '^(' + String(nExp).replace('-', '−') + ')' }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                        b.krok({ etap: 0, co: 'Działanie', po: { zapis: isPlain(ast.a) ? baseP + '^(' + String(nExp).replace('-', '−') + ')' : showAst(ast) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                        pushParts(b, [ast.a], 0);
                         b.krok({
                             etap: 0, co: 'Liczę moduł liczby zespolonej',
                             po: { zapis: '⟦r = |' + baseS + '| = ' + rB + '⟧' },
@@ -1267,15 +1447,39 @@
                         });
                         b.krok({
                             etap: 0, co: 'Wyznaczam argument główny',
-                            po: { zapis: '⟦φ = arg(' + baseS + ') = ' + phiB + '⟧' },
+                            po: { zapis: '⟦φ = ' + argLine(baseV, argB) + '⟧' },
                             relacja: ':', reguła: 'zesp-argument',
-                            dlaczego: 'Położenie podstawy (' + argB.quadrant + ') daje kąt główny $\\varphi$.',
+                            dlaczego: 'Podstawa leży ' + argB.quadrant + ', stąd kąt główny $\\varphi$.',
                         });
+                        var nS = String(nExp).replace('-', '−'), nP = nExp < 0 ? '(' + nS + ')' : nS;
+                        var phiE = atanForm(baseV, argB) || phiB; // arctg(2) zamiast zaokrąglonego 1,1071
+                        var phiP = /[ −]/.test(phiE) ? '(' + phiE + ')' : phiE, angR = phiE !== phiB || argB.exact ? '' : ' rad', rP = /^\d+$/.test(rB) ? rB : '(' + rB + ')';
+                        // kąt po odjęciu pełnych obrotów: 5π/2 = 2π + π/2
+                        var full = argB.exact && argB.piMult ? rMul(argB.piMult, R(nExp)) : null;
+                        var turns = full ? Math.ceil(rToNum(full) / 2 - 0.5) : 0;
+                        var rest = full ? rSub(full, R(2 * turns)) : null;
+                        var rad = argB.exact ? '' : ' rad', restS = rest ? fmtPiMult(rest) : nPhiStr + rad;
+                        var vals = rest ? exactTrig(rest) : null;
+                        var eqA = argB.exact ? ' = ' : ' ≈ ', rEqS = rnVal ? ' = ' : ' ≈ ';
                         b.krok({
                             etap: 1, co: 'Stosuję wzór de Moivre’a',
-                            po: { zapis: baseP + '^(' + String(nExp).replace('-', '−') + ') = ⟦' + rnStr + ' · (cos(' + nPhiStr + ') + i · sin(' + nPhiStr + '))⟧ = ' + outStr },
+                            po: { zapis: baseP + '^(' + nS + ')' + (!angR && absB.qs ? ' = ' : ' ≈ ') + '⟦' + rP + '^(' + nS + ') · (cos(' + nP + ' · ' + phiP + angR + ') + i · sin(' + nP + ' · ' + phiP + angR + '))⟧' },
                             relacja: ':', reguła: 'zesp-de-moivre',
-                            dlaczego: 'Moduł podnosimy do potęgi $' + nExp + '$, a kąt mnożymy przez $' + nExp + '$, potem wracamy do postaci algebraicznej.',
+                            dlaczego: 'Moduł podnosimy do potęgi $' + nExp + '$, a kąt mnożymy przez $' + nExp + '$.',
+                        });
+                        b.krok({
+                            etap: 1, co: 'Liczę potęgę modułu i nowy kąt',
+                            po: { zapis: rP + '^(' + nS + ')' + rEqS + '⟦' + rnStr + '⟧\n' + nP + ' · ' + phiP + eqA + '⟦' + nPhiStr + '⟧' + (rest && turns ? ' = ' + joinTerms([fmtPiMult(R(2 * turns)), rIsZero(rest) ? '' : restS].filter(Boolean)) : '') },
+                            relacja: ':', reguła: 'zesp-de-moivre',
+                            dlaczego: turns ? 'Pełne obroty o $2\\pi$ nie zmieniają cosinusa ani sinusa, więc zostaje sama reszta kąta.' : 'Potęgę modułu i iloczyn kąta liczę osobno, żeby potem wstawić gotowe liczby.',
+                        });
+                        b.krok({
+                            etap: 2, co: 'Wstawiam wartości cosinusa i sinusa',
+                            po: { zapis: (vals ? 'cos(' + restS + ') = ' + qsFmt(vals.cos) + ',  sin(' + restS + ') = ' + qsFmt(vals.sin)
+                                : 'cos(' + restS + ') ≈ ' + fmtFloat(Math.cos(nExp * argB.rad)) + ',  sin(' + restS + ') ≈ ' + fmtFloat(Math.sin(nExp * argB.rad)))
+                                + '\n' + rnStr + ' · (cos(' + restS + ') + i · sin(' + restS + '))' + (vals && z.exact ? ' = ' : ' ≈ ') + '⟦' + outStr + '⟧' },
+                            relacja: ':', reguła: 'zesp-trygonometryczna',
+                            dlaczego: 'Odczytuję obie wartości, mnożę je przez moduł i wracam do zapisu $a+bi$.',
                         });
                         b.krok({ etap: 2, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                         b.wynik({ zapis: outStr });
@@ -1289,14 +1493,15 @@
                         polecany: !useDMFirst,
                         plan: ['Wymnażanie potęgi', 'Wynik'],
                     }, function (b) {
-                        b.krok({ etap: 0, co: 'Działanie', po: { zapis: baseP + AST.sup(nExp) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                        b.krok({ etap: 0, co: 'Działanie', po: { zapis: isPlain(ast.a) ? baseP + AST.sup(nExp) : showAst(ast) }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                        pushParts(b, [ast.a], 0);
                         var acc = baseV;
                         for (var step = 2; step <= nExp; step++) {
-                            var prevS = fmtComplexParen(acc);
+                            var prev = acc;
                             acc = cMul(acc, baseV);
                             b.krok({
                                 etap: 0, co: 'Wymnażam liczby zespolone',
-                                po: { zapis: prevS + ' · ' + baseP + ' = ⟦' + fmtComplex(acc) + '⟧' },
+                                po: { zapis: productLine(prev, baseV, acc) },
                                 relacja: ':', reguła: 'zesp-dzialania',
                                 dlaczego: 'Wymnażam każdy wyraz przez każdy i podstawiam $i^{2}=-1$.',
                             });
@@ -1322,16 +1527,23 @@
                 plan: ['Wzór Eulera', 'Wynik'],
             }, function (b) {
                 b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: exprStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
+                var mid = eulerForm(ast);
                 b.krok({
                     etap: 0, co: 'Stosuję wzór Eulera',
-                    po: { zapis: '⟦' + exprStr + ' = ' + outStr + '⟧' },
+                    po: { zapis: showAst(ast) + (mid ? ' = ⟦' + mid + '⟧' : eqOf(z) + '⟦' + outStr + '⟧') },
                     relacja: ':', reguła: 'zesp-trygonometryczna',
-                    dlaczego: 'Zamieniam $e^{i\\varphi}$ na $\\cos\\varphi+i\\sin\\varphi$ i wyliczam wartości funkcji trygonometrycznych.',
+                    dlaczego: 'Zamieniam $e^{i\\varphi}$ na $\\cos\\varphi+i\\sin\\varphi$.',
+                });
+                if (mid) b.krok({
+                    etap: 1, co: 'Liczę cosinus i sinus',
+                    po: { zapis: mid + eqOf(z) + '⟦' + outStr + '⟧' },
+                    relacja: ':', reguła: 'zesp-trygonometryczna',
+                    dlaczego: z.exact ? 'To kąt z tabeli, więc obie wartości znam dokładnie.' : 'Kąt liczę w radianach, a obie wartości zaokrąglam do czterech miejsc.',
                 });
                 b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.wynik({ zapis: outStr });
             });
-            return finish('Liczby zespolone', exprStr, outStr, [mEuler.sposob], approx);
+            return markExact(finish('Liczby zespolone', exprStr, outStr, [mEuler.sposob], approx), z.exact);
         }
 
         // Przypadek 5: ogólne działanie algebraiczne (+, −, *, złożone)
@@ -1342,26 +1554,33 @@
         }, function (b) {
             b.krok({ etap: 0, co: 'Działanie', po: { zapis: exprStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             if (ast.k === 'add' || ast.k === 'sub') {
-                var lv = evalAstExact(ast.a), rv = evalAstExact(ast.b);
-                var opS = ast.k === 'add' ? ' + ' : ' − ';
+                // 1/i + i^3 − 2 → lista składników; gotowe a + bi zostaje jednym składnikiem
+                /** @type {{ n: any, minus: boolean }[]} */ var terms = [];
+                (function walk(/** @type {any} */ n) {
+                    if ((n.k === 'add' || n.k === 'sub') && (n === ast || !isPlain(n))) { walk(n.a); terms.push({ n: n.b, minus: n.k === 'sub' }); }
+                    else terms.push({ n: n, minus: false });
+                })(ast);
+                pushParts(b, terms.map(function (t) { return t.n; }), 0);
+                var onlyAdd = terms.every(function (t) { return !t.minus; });
                 b.krok({
-                    etap: 1, co: ast.k === 'add' ? 'Dodaję liczby zespolone' : 'Odejmuję liczby zespolone',
-                    po: { zapis: fmtComplexParen(lv) + opS + fmtComplexParen(rv) + ' = ⟦' + outStr + '⟧' },
+                    etap: 1, co: onlyAdd ? 'Dodaję liczby zespolone' : 'Odejmuję liczby zespolone',
+                    po: { zapis: terms.map(function (t, k) { return (k ? (t.minus ? ' − ' : ' + ') : '') + addend(evalAstExact(t.n)); }).join('') + eqOf(z) + '⟦' + outStr + '⟧' },
                     relacja: ':', reguła: 'zesp-dzialania',
-                    dlaczego: 'Osobno ' + (ast.k === 'add' ? 'dodaję' : 'odejmuję') + ' części rzeczywiste oraz części urojone.',
+                    dlaczego: 'Osobno ' + (onlyAdd ? 'dodaję' : 'odejmuję') + ' części rzeczywiste oraz części urojone.',
                 });
             } else if (ast.k === 'mul') {
-                var lv2 = evalAstExact(ast.a), rv2 = evalAstExact(ast.b);
+                pushParts(b, [ast.a, ast.b], 0);
                 b.krok({
                     etap: 1, co: 'Wymnażam liczby zespolone',
-                    po: { zapis: fmtComplexParen(lv2) + ' · ' + fmtComplexParen(rv2) + ' = ⟦' + outStr + '⟧' },
+                    po: { zapis: productLine(evalAstExact(ast.a), evalAstExact(ast.b), z) },
                     relacja: ':', reguła: 'zesp-dzialania',
                     dlaczego: 'Wymnażam każdy składnik przez każdy i zastępuję $i^{2}$ przez $-1$.',
                 });
             } else {
+                if (ast.a) pushParts(b, [ast.a], 0);
                 b.krok({
                     etap: 1, co: 'Upraszczam wyrażenie zespolone',
-                    po: { zapis: exprStr + ' = ⟦' + outStr + '⟧' },
+                    po: { zapis: showAst(ast) + eqOf(z) + '⟦' + outStr + '⟧' },
                     relacja: ':', reguła: 'zesp-dzialania',
                     dlaczego: 'Wykonuję kolejno działania zespolone i redukuję wyrazy z $i^{2}=-1$.',
                 });
@@ -1369,7 +1588,7 @@
             b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });
         });
-        return finish('Liczby zespolone', exprStr, outStr, [mGen.sposob], approx);
+        return markExact(finish('Liczby zespolone', exprStr, outStr, [mGen.sposob], approx), z.exact);
     }
 
     // ── Równania kwadratowe (i liniowe) w ℂ ──────────────────
@@ -1497,7 +1716,7 @@
                 });
                 builder.krok({
                     etap: 2, co: 'Wyznaczam rozwiązania zespolone',
-                    po: { zapis: '⟦' + v + '₁ = ' + fmtComplex(x1) + ',  ' + v + '₂ = ' + fmtComplex(x2) + '⟧' },
+                    po: { zapis: [['₁', ' − ', x1], ['₂', ' + ', x2]].map(function (/** @type {any[]} */ t) { return v + t[0] + ' = (' + (rIsZero(b) ? (t[1] === ' − ' ? '−' : '') : qsFmt(qsFromRat(rNeg(b))) + t[1]) + sqDeltaI + ')/' + (twoA.n < 0n ? '(' + qsFmt(qsFromRat(twoA)) + ')' : qsFmt(qsFromRat(twoA))) + ' = ⟦' + fmtComplex(t[2]) + '⟧'; }).join('\n') },
                     relacja: ':', reguła: 'zesp-kwadratowe',
                     dlaczego: 'Wstawiam $-b$, $2a$ oraz $i\\sqrt{-\\Delta}$ do wzorów na oba pierwiastki sprzężone.',
                 });
@@ -1638,7 +1857,7 @@
                 return { mode: 'quadC', src: eqBody };
             }
         }
-        if ((m = /^(?:(?:rozwiaz|solve)\s+(?:w\s+(?:c|ℂ)|zespolon[ey]|w\s+zespolonych)|pierwiastki\s+zespolone)\s+(.+=.+)$/i.exec(low))) {
+        if ((m = /^(?:(?:rozwiaz|solve)\s+(?:w\s+(?:c|ℂ)|zespolon[ey]|w\s+zespolonych)|pierwiastki\s+zespolone)\s*:?\s+(.+=.+)$/i.exec(low))) {
             return { mode: 'quadC', src: m[1].trim() };
         }
 
@@ -1765,6 +1984,14 @@
     /** Uruchamia rozpoznane zadanie zespolone. @param {any} task @returns {any} */
     function run(task) {
         if (!task || !task.mode) return null;
+        try { return solveTask(task); } catch (e) {
+            if (e instanceof ComplexError) return { value: null, text: e.message, error: e.message, kind: 'steps' };
+            if (e instanceof (/** @type {any} */ (NotSupported))) return { value: null, text: 'Jeszcze tego nie rozwiążę', explain: null };
+            throw e;
+        }
+    }
+    /** @param {any} task @returns {any} */
+    function solveTask(task) {
         if (task.mode === 're') return solveReIm(task.src, 're');
         if (task.mode === 'im') return solveReIm(task.src, 'im');
         if (task.mode === 'conj') return solveConj(task.src);
