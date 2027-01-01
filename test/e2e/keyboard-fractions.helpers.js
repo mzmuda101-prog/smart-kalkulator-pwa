@@ -14,6 +14,9 @@ const CASES = [
     ['2^x=8', 'x=3'], ['x/(1+2)=5', 'x=15'],
     // „:” dzieli jak „/”, a godzina i proporcja zostają sobą
     ['1/2:4', '0,125'], ['1/2:4+1', '1,125'], ['2^3:4', '2'], ['1/2:1/4', '2'], ['6:3', '2'], ['1/2:10', '0,05'], ['14:30', '14:30'], ['3:4=x:8', 'x=6'],
+    ['1/2 : 1/4', '2'], ['1 / 2 : 1 / 4', '2'], ['6 : 3 / 4', '8'], ['6 : 3 / 4 + 1', '9'], ['1/2:-1/4', '-2'], ['6:(3/2) ^ 2', '2,666667'], ['6:3/2 ^ 2', '8'],
+    // spacje nie zmieniają wartości: potęga należy do ostatniej liczby
+    ['3 / 2 ^ 2', '0,75'], ['3/2 ^ 2', '0,75'], ['10 / 5 ^ 2', '0,4'], ['6 / 3 ^ 2 + 1', '1,666667'], ['12 / 2 ^ 2 / 3', '1'], ['2 ^ 3 ^ 2', '512'], ['2 ^ 1 / 2 ^ 2', '0,5'], ['9 / (1 + 2) ^ 2', '1'], ['x / 2 ^ 2 = 1', 'x=4'],
     // zapis naukowy, funkcja z potęgą albo podstawą, liczba mieszana
     ['1/2e-3', '500'], ['1/2E-3', '500'], ['1/2e+3', '0,0005'], ['6/3e-2+1', '201'], ['2e-3/4+1', '1,0005'], ['2e-3^2*1e6', '4'], ['1/2e1^2+1', '1,0025'], ['1/e+1', '1,367879'],
     ['1/sin^2(30)+1', '5'], ['1/cos^2(60)+1', '5'], ['1/log_(1/2)(8)+1', '0,666667'], ['ln^2(5)/1,5/2', '0,86343'], ['2 3/4*2', '5,5'],
@@ -33,7 +36,8 @@ const UNITS = [['2000 W / 230 V', '2000 W / 230 V', '8,695652A'], ['2000 W/230 V
     ['100 km / 2 h', '100 km / 2 h', '50km/h'], ['60 km / 1/2 h', '60 km / 1/2 h', '120km/h'], ['6 kg / 2 m^3', '6 kg / 2 m^(3)', '3kg/m³'], ['5 m^2', '5 m^(2)', '5m²'],
     ['5 mW', '5 mW', '5mW'], ['5 MW', '5 MW', '5MW'], ['2000 w / 230 v na a', '2000 w / 230 v na a', '8,695652A'],
     ['10/4 kg + 1 kg', '(10)/(4) kg + 1 kg', '3,5kg'], ['10 / 4 kg + 1 kg', '10/(4) kg + 1 kg', '3,5kg'],
-    ['1 / 2', '1/(2)', '0,5'], ['1 / 2 + 3', '1/(2) + 3', '3,5'], ['1 / 2 / 4', '1/(2)/(4)', '0,125'], ['2 ^ 3 + 1', '2^(3) + 1', '9'], ['2 3 / 4', '2 3 / 4', '2,75'], ['(1 + 2) / 3', '(1 + 2)/(3)', '1']];
+    ['1 / 2', '1/(2)', '0,5'], ['1 / 2 + 3', '1/(2) + 3', '3,5'], ['1 / 2 / 4', '1/(2)/(4)', '0,125'], ['2 ^ 3 + 1', '2^(3) + 1', '9'], ['2 3 / 4', '2 3 / 4', '2,75'], ['(1 + 2) / 3', '(1 + 2)/(3)', '1'],
+    ['2000 Ω/2', '2000 Ω/2', '1000Ω'], ['2000 mΩ/2', '2000 mΩ/2', '1000mΩ'], ['2x + 1 / 2 = 1', '2x + 1/(2) = 1', 'x=1/4'], ['(60 / 2 h) * 3 km', '(60 / 2 h) * 3 km', '25m/s'], ['(4/2 m^3) * 2 kg', '((4)/(2) m^(3)) * 2 kg', '4m³·kg'], ['5 tys. kN', '5 tys. kN', '5000kN']];
 
 /** @param {import('playwright/test').Page} page */
 const field = (page) => page.locator('#calcExpr');
@@ -90,6 +94,15 @@ function keyboardFractionsSuite(test) {
 
     for (const seed of [1, 2, 3]) test(`losowe działania z pomyłkami i strzałkami (${seed}): zapis w polu ma wartość zapisu liniowego`, async ({ page }) => {
         for (const { clean, typed } of randomCases(20, seed)) {
+            await typeIn(page, typed);
+            const got = evalJs(await field(page).inputValue()), want = evalJs(clean);
+            expect(Math.abs(got - want) <= 1e-9 * Math.max(1, Math.abs(want)) || got === want, `${typed} → ${await field(page).inputValue()} = ${got}, ma być ${want}`).toBe(true);
+        }
+    });
+
+    test('losowe działania ze spacjami: zapis w polu ma wartość zapisu liniowego', async ({ page }) => {
+        for (const { clean } of randomCases(20, 7)) {
+            const typed = clean.replace(/(?<=[\d)])([+*/^-])/g, ' $1 ').replace(/(e|E) - /g, '$1-');
             await typeIn(page, typed);
             const got = evalJs(await field(page).inputValue()), want = evalJs(clean);
             expect(Math.abs(got - want) <= 1e-9 * Math.max(1, Math.abs(want)) || got === want, `${typed} → ${await field(page).inputValue()} = ${got}, ma być ${want}`).toBe(true);
