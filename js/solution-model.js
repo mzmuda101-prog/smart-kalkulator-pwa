@@ -29,6 +29,8 @@
         const b = {
             /** @param {Krok} k */
             krok(k) { list.push(k); return b; },
+            /** gotowy element (krok albo rozwidlenie), np. z withVariants @param {Element} e */
+            dodaj(e) { list.push(e); return b; },
             /** @param {string} pytanie @param {...[string, (b: any) => void]} warianty */
             rozwidlenie(pytanie, ...warianty) {
                 list.push({ pytanie, warianty: warianty.map(([nazwa, fn]) => { const v = createBuilder(); fn(v); return { nazwa, elementy: v.gotowe().elementy }; }) });
@@ -71,6 +73,23 @@
         };
         walk(elementy);
         return out;
+    }
+
+    const plural = (/** @type {number} */ n) => n === 2 ? 'dwa sposoby' : n === 3 ? 'trzy sposoby' : n === 4 ? 'cztery sposoby' : n + ' sposobów';
+    /**
+     * kilka wariantów tego samego sposobu → elementy: wspólny początek, potem rozwidlenie; warianty od najkrótszego (remis: kolejność silnika)
+     * @param {{nazwa: string, kroki: {krok: Krok, key: string}[]}[]} warianty @returns {Element[]}
+     */
+    function withVariants(warianty) {
+        const v = warianty.map((w, i) => ({ w, i })).sort((a, b) => a.w.kroki.length - b.w.kroki.length || a.i - b.i).map((x) => x.w);
+        const lists = v.map((w) => w.kroki);
+        if (lists.length === 1) return lists[0].map((x) => x.krok);
+        let fork = Infinity;
+        for (const l of lists.slice(1)) { let k = 0; while (k < l.length && k < lists[0].length && l[k].key === lists[0][k].key) k++; fork = Math.min(fork, k); }
+        return [...lists[0].slice(0, fork).map((x) => x.krok), {
+            pytanie: 'Dalej można na ' + plural(lists.length),
+            warianty: v.map((w) => ({ nazwa: w.nazwa || (w.kroki[fork] || w.kroki[w.kroki.length - 1]).krok.co, elementy: w.kroki.slice(fork).map((x) => x.krok) })),
+        }];
     }
 
     /** liczba kroków na liście przy domyślnych wariantach (rachunek pod „Pokaż, jak” się nie liczy) @param {Sposob} s */
@@ -201,7 +220,7 @@
         return err;
     }
 
-    const API = { createBuilder, validateSolution, validateRuleExtras, childrenOf, nodeAt, flattenVariant, isFork, visibleCount, orderSposoby, RELACJE, RODZAJE };
+    const API = { createBuilder, withVariants, validateSolution, validateRuleExtras, childrenOf, nodeAt, flattenVariant, isFork, visibleCount, orderSposoby, RELACJE, RODZAJE };
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     g.MATM0_SOLUTION = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

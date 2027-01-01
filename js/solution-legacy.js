@@ -21,12 +21,6 @@
         "Granica|de l'Hospital": { rodzaj: 'studia' },
         'Granica|Dwie granice z e': { rodzaj: 'studia' },
         'Granica|Znana granica': { rodzaj: 'studia' },
-        'Równanie|Delta': { rodzaj: 'szkoła', polecany: true },
-        'Równanie|Suma i iloczyn': { rodzaj: 'szkoła' },
-        'Równanie|Rozkład na czynniki': { rodzaj: 'szkoła' },
-        'Układ równań|Podstawianie': { rodzaj: 'szkoła' },
-        'Układ równań|Przeciwne współczynniki': { rodzaj: 'szkoła' },
-        'Układ równań|Wyznaczniki': { rodzaj: 'studia' },
         'Rozkład na czynniki|Suma i iloczyn': { rodzaj: 'szkoła' },
         'Rozkład na czynniki|Delta': { rodzaj: 'szkoła' },
         'Rozkład na czynniki|Wzór od razu': { rodzaj: 'szkoła' },
@@ -35,7 +29,7 @@
 
     /** @param {string} s */
     const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sposob';
-    const plural = (/** @type {number} */ n) => n === 2 ? 'dwa sposoby' : n === 3 ? 'trzy sposoby' : n === 4 ? 'cztery sposoby' : n + ' sposobów';
+    const model = () => /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_SOLUTION || require('./solution-model.js');
 
     /** stary krok → Krok (bez podkroków) @param {any} s @param {string} why */
     function toKrok(s, why) {
@@ -91,22 +85,7 @@
             while (ids.has(id)) id += '-2';
             ids.add(id);
             const kind = METHOD_KINDS[title + '|' + nazwa] || { rodzaj: g[0].extra ? 'studia' : 'inne' };
-            // warianty od najkrótszego (widoczne kroki; remis → kolejność silnika) — domyślny wariant 0 to najkrótsza droga
-            const byLen = g.map((m) => ({ m, l: toItems(m.steps, title) })).map((x, i) => Object.assign(x, { i }))
-                .sort((a, b) => a.l.length - b.l.length || a.i - b.i);
-            g = byLen.map((x) => x.m);
-            const lists = byLen.map((x) => x.l);
-            let elementy;
-            if (lists.length === 1) elementy = lists[0].map((x) => x.krok);
-            else {
-                // wspólny początek wszystkich wariantów, dalej rozwidlenie (spłaszczony wariant i = stara metoda i)
-                let fork = Infinity;
-                for (const l of lists.slice(1)) { let k = 0; while (k < l.length && k < lists[0].length && l[k].key === lists[0][k].key) k++; fork = Math.min(fork, k); }
-                elementy = lists[0].slice(0, fork).map((x) => x.krok).concat([{
-                    pytanie: 'Dalej można na ' + plural(lists.length),
-                    warianty: lists.map((l, i) => ({ nazwa: String(g[i].variant || (l[fork] || l[l.length - 1]).krok.co), elementy: l.slice(fork).map((x) => x.krok) })),
-                }]);
-            }
+            const elementy = model().withVariants(g.map((m) => ({ nazwa: String(m.variant || ''), kroki: toItems(m.steps, title) })));
             /** @type {any} */
             const sp = { id, nazwa, opis: '', rodzaj: kind.rodzaj, plan: ['Kroki'], elementy, ściąga: [], zapis: [] };
             if (kind.polecany) sp.polecany = true;
