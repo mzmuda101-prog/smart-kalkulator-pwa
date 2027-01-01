@@ -1364,7 +1364,7 @@
             if (!active) return;
             if (tabNav.scrollWidth - tabNav.clientWidth <= 2) return; // nie ma czego przewijać
             active.scrollIntoView({
-                inline: 'nearest',
+                inline: 'center', // [EN] jak scroll-snap-align w styles.css; „nearest” stawało obok punktu przyciągania i pasek dociągał się do sąsiada, ucinając aktywną
                 block: 'nearest',
                 behavior: smooth && !_isReducedMotion() ? 'smooth' : 'auto',
             });
@@ -4693,7 +4693,7 @@
 
             // [EN] „wykres x^2-3”: wykresy rysuje druga zakładka — jedno stuknięcie przenosi tam z gotowym wzorem
             var gr = /^\s*wykres(?:\s+funkcji)?(?:\s+(.*))?$/i.exec(exprSnap);
-            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: _prettyExpr((gr[1] || '').trim()), kind: 'graph' };
+            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: (gr[1] || '').trim(), kind: 'graph' };
 
             // [EN] Warstwa B / B3 — najpierw spróbuj ZROZUMIEĆ swobodne zdanie: znormalizuj
             // („ile to 5 plus 5" → „5 + 5") i POLICZ na podgląd. Pokaż tylko, gdy realnie
@@ -7917,7 +7917,7 @@
            „30.1 = 30.1.2026 (piątek)" → klik wstawiał „30.1.2026(piątek)" i wynik „—",
            bo opisowy nawias z nazwą dnia nie jest częścią wyrażenia.
            Kolejność prób: wynik → wynik bez opisu w nawiasie → samo działanie. */
-        function _prettyExpr(s) { var FT = window.MATM0_FTREE; return FT ? FT.prettyExpr(s) : s; } // [EN] tylko do pokazania i kopiowania; w polu i we wpisie zostaje pełny zapis
+        function _prettyExpr(s) { var FT = window.MATM0_FTREE; return FT ? FT.prettyExpr(s) : s; } // [EN] tylko do pokazania; w polu, we wpisie, przy kopiowaniu i w notatce zostaje pełny zapis
         function _ansOf(res) { return res.big ? res.bigStr : res.value; }
         function _historyReusableText(resultPart, exprPart, item) {
             var cands = [], exprCarry = item.carry || null;
@@ -7949,7 +7949,7 @@
             return exprPart ? { text: exprPart, isResult: false } : null;
         }
         // [EN] do notatki idzie pełna liczba — tam nie ma „wartości pod spodem”, a wynik ma wyjść ten sam co w historii
-        function _histFullExpr(item) { return _prettyExpr(_CARRY.apply(item.carry || null, _splitHistEntry(item.text).expr)); }
+        function _histFullExpr(item) { return _CARRY.apply(item.carry || null, _splitHistEntry(item.text).expr); }
         // Powtórka tego samego działania nie dubluje wpisu: nieprzypięty wraca na górę,
         // przypięty zostaje na swoim miejscu (tylko odświeża czas).
         function addHistory(entry, carry, res) { // [EN] carry — pełna wartość liczby z działania, które zaczęło się od wyniku; res — policzony wynik
@@ -8118,7 +8118,7 @@
                 copyBtn.setAttribute('aria-label', 'Kopiuj pozycję');
                 copyBtn.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    copyText(_prettyExpr(item.text)).then(function() { _toastCopied(_prettyExpr(item.text)); })
+                    copyText(item.text).then(function() { _toastCopied(item.text); })
                         .catch(function() { showToast('Nie udało się skopiować', 'error'); });
                 });
                 var npBtn = document.createElement('button');
@@ -8172,7 +8172,7 @@
                 li.appendChild(content);
                 li.appendChild(confirm);
 
-                bindLongPressCopy(content, function() { return _prettyExpr(item.text); });
+                bindLongPressCopy(content, function() { return item.text; });
                 content.addEventListener('click', function(e) {
                     if (content.dataset.longPressed === 'true') {
                         delete content.dataset.longPressed;

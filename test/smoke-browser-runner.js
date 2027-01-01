@@ -52,6 +52,7 @@
                 { name: 'kamera pozycyjna + kat HxV', command: 'kamera=0;0;4 | kąt=90;55 | cel=-1,5;10 | zasięg=30', expect: 'geometry' },
                 { name: 'geometria siatka', command: 'siatka=400x300 | co=100x100', expect: 'geometry' },
                 { name: 'funkcja sinus', command: 'f(x)=sin(x)', expect: 'function' },
+                { name: 'słowo „wykres” opcjonalne', command: 'wykres x^2-3', expect: 'function' },
                 // audyt #65: tekst, którego nie rozumiemy, nie udaje funkcji (był „Tryb: funkcja” i pusty wykres)
                 { name: 'nieznany tekst = unknown', command: 'podziel 240 cm na 5', expect: 'unknown' },
                 { name: 'nieznany tekst w wieloserii', command: 'f(x)=x^2 ;; pole koła r=30 cm', expectCount: 2, expectLast: 'unknown' },

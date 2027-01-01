@@ -1547,7 +1547,9 @@
         return String(s || '').replace(/\(([0-9]+(?:[.,][0-9]+)?|[a-zπ])\)/gi, (m, v, at, all) => {
             const prev = all.slice(0, at).trimEnd().slice(-1), rest = all.slice(at + m.length);
             if (prev && !/[-+−*×·÷/=<>≤≥≠(;^]/.test(prev)) return m;
-            return /^[\p{L}\p{N}_(.,°√∛∜□]/u.test(prev === '^' ? rest : rest.trimStart()) ? m : v;
+            // silnik zjada spacje: „2^(3) 3” → „2^33”, „x^(n) x” → „x^nx”; „x^(2) dx” zostaje czytelne
+            const tight = prev === '^' && /[0-9]/.test(v) && !/^\s+[0-9.,]/.test(rest);
+            return /^[\p{L}\p{N}_(.,°√∛∜□'′]/u.test(tight ? rest : rest.trimStart()) ? m : v;
         });
     }
 

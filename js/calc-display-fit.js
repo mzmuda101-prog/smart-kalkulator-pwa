@@ -904,7 +904,7 @@
             var dispR = calcResult && calcResult.closest('.calc-display');
             if (dispR && dispR.classList.contains('fx-rows')) rem *= 0.75;
             // [EN] najmniejszy telefon z paskiem „Kroki”/„Rozpisz” pod wynikiem: bez tego wynik prawie na nim leży (ta sama reguła w styles.css)
-            else if (!drawn && dispR && /has-(steps|breakdown)-tip/.test(dispR.className) && window.matchMedia('(max-width: 359px) and (max-height: 700px)').matches) rem *= 0.85;
+            else if (!drawn && !document.body.classList.contains('calc-sentence') && dispR && /has-(steps|breakdown)-tip/.test(dispR.className) && window.matchMedia('(max-width: 359px) and (max-height: 700px)').matches) rem *= 0.85;
             return rem * rootFs;
         }
         function _isDefaultResultFlat(flat) {

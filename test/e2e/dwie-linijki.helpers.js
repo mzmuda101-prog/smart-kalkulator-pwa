@@ -383,8 +383,8 @@ function defineTwoLineTests(test) {
       for (const [nazwa, q] of Object.entries(WEWNATRZ)) {
         await put(page, q);
         const r = await inside(page), gdzie = `${ekran}, ${nazwa}: ${JSON.stringify(r)}`;
-        // ułamek może lekko zmaleć, żeby zmieścić się w dwóch linijkach; na 320 px bardziej, bo wcześniej ginął początek działania
-        expect(r.px, gdzie).toBeGreaterThanOrEqual(ekran === 'telefon 320' ? 11 : 15);
+        // ułamek może lekko zmaleć, żeby zmieścić się w dwóch linijkach; na 320 px długi ułamek bardziej, bo wcześniej ginął początek działania
+        expect(r.px, gdzie).toBeGreaterThanOrEqual(ekran !== 'telefon 320' ? 15 : /^(otwarty|funkcja)$/.test(nazwa) ? 16 : 11);
         expect(r.wPietrze, 'licznik i mianownik: najwyżej dwie linijki — ' + gdzie).toBeLessThanOrEqual(1);
         expect(r.zle, 'złamanie tylko przed znakiem działania, nigdy przed minusem liczby — ' + gdzie).toEqual([]);
         expect(r.pietra, 'licznik nad kreską, mianownik pod — ' + gdzie).toBe(true);

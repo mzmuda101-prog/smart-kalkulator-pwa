@@ -1,9 +1,10 @@
+// @ts-check
 // Przegląd „ludzkie oko” v1.09.90: rzeczy, które było widać gołym okiem na telefonie 320 px, 390 px i komputerze.
 const { test, expect } = require('playwright/test');
 const { open, put, look } = require('./dwie-linijki.helpers');
 
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'mobile', 'rozmiar ekranu ustawia test'); });
-const box = (page, sel) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
+const box = (/** @type {import('playwright/test').Page} */ page, /** @type {string} */ sel) => page.locator(sel).first().evaluate((/** @type {Element} */ e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
 
 test('320 px: długi ułamek i nawias widać od początku, w dwóch linijkach', async ({ page }) => {
   await open(page, 320, 568);
@@ -35,6 +36,12 @@ test('„wykres x^2-3” w kalkulatorze: jedno stuknięcie rysuje w „Wykresy i
   await page.locator('.calc-hint-chip', { hasText: 'Narysuj w „Wykresy i komendy”' }).click();
   await expect(page.locator('#panel-komenda')).toHaveClass(/active/);
   await expect(page.locator('#panel-komenda')).toContainText('f(x) = x^2-3');
+  await page.locator('#komendaInputCard > summary').click();
+  const podpowiedz = page.locator('#graphCmdSyntax .cs-head');
+  for (const v of ['sin(x)', 'wykres sin(x)']) {
+    await page.locator('#graphCommand').fill(v);
+    await expect(podpowiedz, v).toHaveText('f(x)=');
+  }
 });
 
 test('historia pokazuje 10/4, a nie (10)/(4)', async ({ page }) => {
@@ -61,8 +68,21 @@ test('komputer: trzy przyciski paska w jednej grupie, „0” i wynik na tej sam
   expect((await box(page, '#calcCopyBtn')).r).toBeLessThan((await box(page, '#calcResult')).l);
 
   await page.locator('.tab-btn[data-tab="komenda"]').click();
-  const card = (sel) => page.locator(sel).evaluate((e) => [Math.round(e.getBoundingClientRect().top), getComputedStyle(e).borderRadius]);
+  const card = (/** @type {string} */ sel) => page.locator(sel).evaluate((e) => [Math.round(e.getBoundingClientRect().top), getComputedStyle(e).borderRadius]);
   expect(await card('#komendaInputCard')).toEqual(await card('.komenda-graph-card'));
   const p = await page.locator('.panels').evaluate((e) => e.scrollHeight - e.clientHeight);
   expect(p, 'bez pustego przewijania pod kartami').toBeLessThan(100);
+});
+
+test('szeroka czcionka: wybrana zakładka widać w całości na każdej szerokości', async ({ page }) => {
+  await open(page, 660, 844);
+  await page.addStyleTag({ content: 'html { font-size: 24px !important } .tab-btn { font-family: Arial !important }' });
+  for (const w of [640, 660, 680]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    for (const t of ['calculator', 'constants', 'komenda']) {
+      const btn = page.locator(`.tab-btn[data-tab="${t}"]`);
+      await btn.evaluate((/** @type {HTMLElement} */ b) => b.click());
+      await expect(btn, `${w} ${t}`).toBeInViewport({ ratio: 0.99 });
+    }
+  }
 });
