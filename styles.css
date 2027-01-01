@@ -1303,6 +1303,8 @@
         }
         /* [EN] 2 linie — ten sam wąski odstęp tysięcy co w 1 linii (wcześniej pełna spacja: ta sama liczba
            wyglądała inaczej po złamaniu). height:1em — inline-block nie podbija wysokości linii (line-height 1). */
+        /* spacja z overflow:hidden siada dołem na linii bazowej i podnosi wiersz o ~15% — ma nie zmieniać jego wysokości */
+        .calc-display:not(.calc-result-wrap) .calc-result :is(.num-grp-sep, .txt-sep, .eq-sep) { vertical-align: top; }
         .calc-display.calc-result-wrap .num-grp-sep { height: 1em; }
         .calc-display.calc-result-wrap .txt-sep,
         .calc-display.calc-result-wrap .eq-sep {
@@ -8084,6 +8086,10 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     body:not(.calc-sentence) #panel-calculator .calc-explain-tip {
         bottom: 4px; min-height: 32px; padding: 4px 12px;
     }
+}
+@media (max-width: 359px) and (max-height: 700px) {
+    /* wynik nad paskiem „Kroki”/„Rozpisz” ciut mniejszy (ten sam mnożnik w js/calc-display-fit.js) */
+    body:not(.calc-sentence) #panel-calculator .calc-display:is(.has-steps-tip, .has-breakdown-tip):not(.fx-rows) .calc-result { font-size: calc(var(--calc-result-font, 2.5rem) * 0.85); }
 }
 /* Oddech po nagłówku granicy „lim n→∞” przed sin/cos/ułamkiem (audyt #53) — wspólny dla pola i lupki, żeby kursor się nie rozjeżdżał. */
 :is(.calc-formula, .calc-loupe) [data-unit="1"] { margin-inline-end: 0.22em; }

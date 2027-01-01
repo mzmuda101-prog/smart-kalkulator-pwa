@@ -7126,7 +7126,15 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { delete calcExplainTip.dataset.eq; calcExplainTip.hidden = false; }
-                if (disp) { disp.classList.add('has-steps-tip'); disp.classList.remove('has-breakdown-tip'); }
+                _setTipClass(disp, 'has-steps-tip');
+        // [EN] pasek pod wynikiem („Kroki” / „Rozpisz” / brak): na niskim telefonie zmniejsza wynik, więc zmiana paska = nowe dopasowanie
+        function _setTipClass(disp, cls) {
+            if (!disp) return;
+            var was = disp.className;
+            disp.classList.toggle('has-steps-tip', cls === 'has-steps-tip');
+            disp.classList.toggle('has-breakdown-tip', cls === 'has-breakdown-tip');
+            if (disp.className !== was) requestAnimationFrame(fitCalcDisplay);
+        }
                 _scheduleAssistLayout(true);
                 return;
             }
@@ -7136,11 +7144,11 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { calcExplainTip.hidden = true; delete calcExplainTip.dataset.eq; }
-                if (disp) { disp.classList.remove('has-steps-tip', 'has-breakdown-tip'); }
+                _setTipClass(disp, '');
                 _scheduleAssistLayout(true);
                 return;
             }
-            if (disp) { disp.classList.remove('has-steps-tip'); disp.classList.add('has-breakdown-tip'); }
+            _setTipClass(disp, 'has-breakdown-tip');
             if (hasTextRows || (explain && explain.color)) {
                 var tRows = explain.textRows || [];
                 if (calcExplainTip) {
