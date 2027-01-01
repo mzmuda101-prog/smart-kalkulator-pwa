@@ -199,7 +199,7 @@
      * @param {string[]} rows @returns {string[][]} */
     function splitCells(rows) {
         var cells = FNS.matrixCells(rows);
-        if (!cells) failMatrix('Nie wiem, czy przecinek oddziela liczby, czy jest dziesiętny. Oddziel liczby średnikiem, np. [[1,5; 2], [3; 4]], albo użyj kropki: 1.5');
+        if (!cells) failMatrix('Oddziel liczby średnikiem: [[1,5; 2], [3; 4]]');
         return cells;
     }
 
