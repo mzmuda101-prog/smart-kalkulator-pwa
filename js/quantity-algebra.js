@@ -374,9 +374,11 @@
         function fraction(a, d) { return mk(a.n / d.per * (d.n / d.per), d.dim, true); }
         function term() {
             var v = power();
+            var chain = false;                                     // poprzednie „/” weszło w łańcuch a/b/c, a nie w ułamek
             for (;;) {
                 if (at('*')) {
                     p++;
+                    chain = false;
                     var r = power();
                     if (!r.typed && at('/')) {
                         var tight = toks[p++].tight;
@@ -388,14 +390,15 @@
                     continue;
                 }
                 if (at('/')) {
-                    p++;
+                    var loose = !toks[p++].tight, dParen = at('(');
                     var d = power();
                     if (!v.typed) { v = isFraction(v, d) ? fraction(v, d) : divide(v, d); continue; }
-                    if (!d.typed && at('/') && toks[p].tight) {        // „60 km / 1/2 h” = 60 km przez pół godziny
-                        var back = p;
-                        p++;
+                    // „60 km / 1/2 h” i „60km/(1)/(2)h” z klawiatury = przez pół godziny; zbite „10km/2/5h” liczymy od lewej
+                    if (!d.typed && at('/') && toks[p].tight) {
+                        var back = p++;
+                        var glue = !chain && mode !== 2 && (loose || (dParen && at('(')));
                         var den = power();
-                        if (den.per !== undefined && mode !== 2) d = fraction(d, den); else p = back;
+                        if (glue && den.per !== undefined) d = fraction(d, den); else { p = back; chain = true; }
                     }
                     v = divide(v, d);
                     continue;

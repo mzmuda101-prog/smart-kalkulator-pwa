@@ -210,6 +210,22 @@ expect('10 m / 2 m / 2 s * 3 m/s', 7.5, 'm/s²');
 // dzielenie przez ułamek
 expect('60 km / 1/2 h', 120, 'km/h');
 expect('60km/(1)/(2)h', 120, 'km/h');
+// zbity łańcuch dzieleń idzie od lewej
+expect('10km/2/5h', 1, 'km/h');
+expect('10 km/2/5 h', 1, 'km/h');
+expect('60 km / 1/2/3 h', 10, 'km/h');
+expect('60km/(1)/(2)/(3)h', 10, 'km/h');
+// jednostka po nawiasie w mianowniku, gdy wynik ma ten sam wymiar co składniki
+expect('100 cm / (1/2) m * 2 cm', 4, 'cm');
+expect('10 m / (1/2) cm * 1 m', 2000, 'm');
+expect('1 h / (1/2) min * 1 min', 2, 'h');
+expect('1000 m / (1/2) km * 1 m', 2, 'm');
+// Notatnik w trybie „pierwsza jednostka wygrywa”
+const first = api.evalCalcExpression('100 cm / (1/2) m', { firstUnitWins: true }) || {};
+if (near(first.value, 2) && first.unit === 'cm') pass++;
+else { fail++; fails.push({ expr: '100 cm / (1/2) m (firstUnitWins)', want: '2 cm', got: first.value + ' ' + first.unit }); }
+expectText('59,9999999 s', '1 min');
+expectText('59,5 s', '59,5 s');
 expect('1/2 km / 1/4 h', 2, 'km/h');
 expect('10 km / 2 / 5 h', 1, 'km/h');
 expect('1 / 2 / 4 km', 0.125, 'km');

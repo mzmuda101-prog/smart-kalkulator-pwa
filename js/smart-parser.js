@@ -554,7 +554,7 @@
         // [EN] ZNAK: `Math.abs` zjadał minus — „-90 min" pokazywało się jako
         // „1 h 30 min", czyli dokładnie odwrotnie niż jest.
         var neg = sec < 0;
-        if (Math.abs(sec) < 60 && sec % 1) return _formatLocaleNumber(sec, 6) + ' s'; // pół sekundy to 0,5 s, nie „1 s”
+        if (Math.abs(sec) < 59.9999995 && sec % 1) return _formatLocaleNumber(sec, 6) + ' s'; // pół sekundy to 0,5 s, nie „1 s”
         sec = Math.round(Math.abs(sec));
         var sign = neg && sec ? '-' : '';
         if (sec < 60) return sign + sec + ' s';
@@ -2344,7 +2344,7 @@
         return expr.replace(new RegExp('(\\([\\d.,\\s+\\-*\\/×÷−]+\\))\\s*(' + unitNamesRe + ')(?=\\s*(?:$|[+\\-*\\/)×÷−])|\\s+(?:na|do|to|in|w)\\s)', 'gi'), function (m, par, unit, off) {
             // przed „(” musi stać działanie: sqrt(4) m i 2^(3) m to nie zwykły nawias (lookbehindu nie zna starsze Safari)
             var before = expr.slice(0, off).replace(/\s+$/, '');
-            return /(?:^|[(+\-*\/×÷−])$/.test(before) && !/\^\s*[+\-−]$/.test(before) ? par.slice(0, -1) + ')*1 ' + unit : m;
+            return /(?:^|[(+\-*\/×÷−])$/.test(before) && !/\^\s*[+\-−]$/.test(before) ? '(' + par + '*1 ' + unit + ')' : m;
         });
     }
     /* [EN] ALGEBRA WYMIAROWA — wchodzi tylko tam, gdzie stringowa ścieżka nie umie
