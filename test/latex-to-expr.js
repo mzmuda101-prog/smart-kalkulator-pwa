@@ -647,10 +647,17 @@ for (const gap of ['\\ ', '~', '\\,', '\\quad']) {
 }
 // Zgubiony znak przy ułamku i między czynnikami, zdublowane „=” i pierwiastek, zgubiony przecinek „0 2 2”: zapis zostaje, ale nigdy jako pewny
 for (const [l, e] of [['\\frac { 1 } { 2 } 3', '1/2*3'], ['\\frac { 8 } { 9 } 8 = 1 0', '8/9*8=10'], ['7 \\ x', '7x'], ['x ~ x', 'x x'], ['- 7 + 9 \\ ( - 9 )', '-7+9(-9)'], ['( 2 + 3 ) \\quad ( 4 + 5 )', '(2+3)(4+5)'], ['a + b \\quad a', 'a+b a'],
-    ['5 \\; \\sqrt { 3 }', '5sqrt(3)'], ['2 \\ \\sin x', '2sin x'], ['x + 1 = = 3', 'x+1'], ['\\sqrt \\sqrt { 3 }', 'sqrt(sqrt(3))'], ['0 2 2 + 1', '022+1'],
+    ['5 \\; \\sqrt { 3 }', '5sqrt(3)'], ['2 \\ \\sin x', '2sin x'], ['x + 1 = = 3', 'x+1'], ['x = = 2 x + 1', '2x+1'], ['x = = x ^ { 2 } - 6', 'x^2-6'], ['a = = b + 1', 'b+1'], ['y = = 2 y + 1', '2y+1'], ['\\sqrt \\sqrt { 3 }', 'sqrt(sqrt(3))'], ['0 2 2 + 1', '022+1'],
+    // przerwa za nagłówkiem granicy, pochodnej, w dowolnym ogniwie łańcucha i przy każdym rodzaju nawiasu (recenzja PR 46)
+    ['\\lim _ { x \\to 0 } 3 \\ x', 'lim x→0 3x'], ['\\lim _ { x \\to 0 } x \\ ( x + 1 )', 'lim x→0 x(x+1)'], ['\\lim _ { x \\to \\infty } 3 \\ \\frac { 1 } { x }', 'lim x→∞ 3*1/x'],
+    ['\\lim _ { x \\to 0 } 7 \\ x = \\lim _ { x \\to 0 } 7 x', 'lim x→0 7x'], ['\\frac { d } { d x } 7 \\ x', 'pochodna 7x'], ['\\frac { d } { d x } 9 \\ ( x - 9 )', 'pochodna 9(x-9)'], ['\\log _ { 2 } x \\ ( x + 1 )', 'log_2(x)(x+1)'],
+    ['9 \\ \\Big( - 9 \\Big)', '9(-9)'], ['9 \\ [ x + 1 ]', '9(x+1)'], ['[ 2 + 3 ] \\ ( 4 + 5 )', '(2+3)(4+5)'], ['\\pi \\ x', 'pi x'], ['\\pi \\ ( x + 1 )', 'pi(x+1)'], ['x \\ | x + 1 |', 'x|x+1|'], ['| x | \\ ( x + 1 )', '|x|(x+1)'],
     ['2 4 ; 6', '24;6'], ['\\vert 2 x + 1 = 1 1 \\vert', '|2x+1=11|']]) { const r = latexToExpr(l); ok('zgubiony albo zdublowany znak: ' + l, r.expr === e && r.uncertain === true, r); }
 for (const [l, e] of [['0 , 6 4 \\, t ^ { 2 }', '0,64t^2'], ['\\sqrt { \\sqrt { 3 } }', 'sqrt(sqrt(3))'], ['\\lim _ { x \\to - 1 } \\; \\frac { x } { 2 }', 'lim x→-1 x/2'], ['2 \\sin ~ x', '2sin x'], ['z = \\mathrm { t g } ~ u', 'z=tg u'], ['1 , 0 5 + 0', '1,05+0'], ['( a ) \\ x + 1 = 0', 'x+1=0'],
-    ['1 0 \\ 0 0 5', '10005'], ['C ( 5 ; 2 )', 'C(5;2)'], ['| x - 1 | = | x + 2 |', '|x-1|=|x+2|'], ['| x + 1 | \\leq 3', '|x+1|≤3'], ['x = 5 ;', 'x=5'], ['y = = 2 x + 1', '2x+1'], ['1 . 6 6 8 . \\ y = = 2 x + 1', '2x+1']]) { const r = latexToExpr(l); ok('zwykły zapis dalej pewny: ' + l, r.expr === e && !r.uncertain, r); }
+    ['1 0 \\ 0 0 5', '10005'], ['7 \\, x', '7x'],
+    ['\\log _ { 2 } \\ x', 'log_2(x)'], ['\\log _ { 2 } ~ ( x + 1 )', 'log_2(x+1)'], ['\\log _ { 1 0 } \\; x', 'log_10(x)'], ['\\operatorname { s i n } ~ x', 'sin x'], ['\\operatorname { t g } \\ x', 'tg x'], ['\\sum _ { k = 1 } ^ { n } \\ k ^ { 2 }', 'Σ(k=1..n) k^2'],
+    ['f \\ ( x ) = 2 x', 'f(x)=2x'], ['\\frac { d } { d x } \\ x ^ { 2 }', 'pochodna x^2'], ['\\lim _ { x \\to \\infty } \\ \\frac { 1 } { x }', 'lim x→∞ 1/x'], ['\\begin { array } { r } ( a ) \\ x + 1 = 0 \\end { array }', 'x+1=0'], ['| x \\ | + 2', '|x|+2'],
+    ['| \\sum _ { k = 1 } ^ { n } k |', '|Σ(k=1..n) k|'], ['\\left| \\sum _ { k = 1 } ^ { 5 } k ^ { 2 } \\right|', '|Σ(k=1..5) k^2|'], ['f ( x ) = = 2 x + 1', '2x+1'], ['C ( 5 ; 2 )', 'C(5;2)'], ['| x - 1 | = | x + 2 |', '|x-1|=|x+2|'], ['| x + 1 | \\leq 3', '|x+1|≤3'], ['x = 5 ;', 'x=5'], ['y = = 2 x + 1', '2x+1'], ['1 . 6 6 8 . \\ y = = 2 x + 1', '2x+1']]) { const r = latexToExpr(l); ok('zwykły zapis dalej pewny: ' + l, r.expr === e && !r.uncertain, r); }
 // Psucie wzoru: losowe działania z jedną usterką odczytu. Wynik ma być dobry albo niepewny, nigdy zły i pewny. Gdy zepsuty zapis jest sam w sobie
 // poprawnym, innym wzorem („7 · 2” bez kropki to „7 2”, czyli 72), tłumacz nie ma jak tego poznać (to rola drugiego modelu), więc liczymy je osobno.
 // Sędzia `strict` czyta zwykły LaTeX znak po znaku i niczego nie naprawia; nie korzysta z tłumacza.
@@ -720,7 +727,7 @@ for (const [l, e] of [['0 , 6 4 \\, t ^ { 2 }', '0,64t^2'], ['\\sqrt { \\sqrt { 
         'przerwa po przecinku': (t) => spoil(t, (x) => x === ',', (x) => [x, '\\ ']),
         'zdublowany znak': (t) => spoil(t, () => true, (x) => [x, x]),
     };
-    let sure = 0, plain = 0;
+    let sure = 0, plain = 0, wrapped = 0, doubled = 0;
     /** @type {Record<string, { razem: number, bezpieczne: number, dobre: number, inny: number }>} */ const stats = {};
     for (let n = 0; n < 4000; n++) {
         const l = sum(2) + (rnd() < 0.2 ? ' = ' + sum(1) : ''), want = strict(l);
@@ -739,8 +746,17 @@ for (const [l, e] of [['0 , 6 4 \\, t ^ { 2 }', '0,64t^2'], ['\\sqrt { \\sqrt { 
             else if (same(got, strict(bad))) c.inny++;
             else ok(kind + ': zły i pewny odczyt „' + bad + '” (było „' + l + '”)', false, r);
         }
+        // ta sama usterka dalej jest niepewna za nagłówkiem granicy i pochodnej, a „x = = …” nigdy nie gubi po cichu lewej strony
+        if (l.includes('=')) continue;
+        const gap = FAULTS['zgubiony znak, została przerwa'](l.split(' ')), plainGap = gap && latexToExpr(gap);
+        if (plainGap && plainGap.uncertain) for (const head of ['\\lim _ { x \\to 0 }', '\\frac { d } { d x }']) {
+            const r = latexToExpr(head + ' ' + gap); wrapped++;
+            if (!r.error && !r.uncertain) ok('przerwa za nagłówkiem: pewne „' + head + ' ' + gap + '”', false, r);
+        }
+        for (const name of ['x', 'a']) { const r = latexToExpr(`${name} = = ${l}`); doubled++; if (!r.error && !r.uncertain) ok(`zdublowane „=”: pewne „${name} = = ${l}”`, false, r); }
     }
     console.log('psucie wzoru:', Object.entries(stats).map(([k, c]) => `${k}: ${c.razem}, w tym błąd albo „sprawdź” ${c.bezpieczne}, dobre ${c.dobre}, inny poprawny wzór ${c.inny}`).join('; '));
+    ok('nagłówki i zdublowane „=”: sprawdzone zapisy', wrapped > 2000 && doubled > 2000, [wrapped, doubled]);
     ok('wzory bez usterki są pewne', plain > 3000 && sure > 0.95 * plain, [plain, sure]);
     ok('przerwa nigdy nie daje innego pewnego wzoru, poza zapisem tysięcy i przerwą na początku', ['zgubiony znak, została przerwa', 'przerwa między cyframi', 'przerwa po przecinku'].every((k) => stats[k].inny < 0.1 * stats[k].razem), stats);
 }
