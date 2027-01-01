@@ -5824,14 +5824,16 @@
             #panel-komenda.active {
                 display: grid;
                 grid-template-columns: minmax(340px, 440px) 1fr;
-                gap: 18px;
+                gap: 0 18px;                 /* odstęp w pionie dają marginesy kart: przy „span 50” przerwy pustych wierszy dokładały ~900 px pustego przewijania */
                 align-items: start;
             }
             #panel-komenda > .komenda-graph-card {
                 grid-column: 2;
+            #panel-komenda > .card { margin-bottom: 18px; }
+            #panel-komenda > #komendaInputCard { border-radius: var(--radius-xl); } /* para z kartą wykresu: te same rogi i góra */
                 grid-row: 1 / span 50;       /* trzyma wykres w prawej kolumnie (lewe karty w kol. 1) */
                 position: sticky;
-                top: 8px;
+                top: 0;                      /* 8px spychało kartę poniżej sąsiedniej już w spoczynku */
                 margin-bottom: 0;
                 align-self: start;           /* karta hug-uje treść; bez tego rozciągała się na
                                                 całą (wysoką) komórkę grid → biała „podłoga" pod wykresem */
