@@ -6990,6 +6990,7 @@ body.calc-sentence .calc-display .calc-live-hint { grid-row: 2; }
 body.calc-sentence .calc-display .calc-result-row { grid-row: 3; justify-content: flex-start; flex-wrap: wrap; }
 /* szeroki ekran ma własne reguły #panel-calculator … (wyrównanie do prawej) — przebijamy je tu */
 body.calc-sentence #panel-calculator .calc-result-row { justify-content: flex-start !important; }
+body.calc-sentence .calc-copy-btn { order: 1; } /* wynik od lewej, więc „Kopiuj” za nim */
 body.calc-sentence #panel-calculator .calc-expression,
 body.calc-sentence #panel-calculator .calc-ph,
 body.calc-sentence #panel-calculator .calc-result,

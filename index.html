@@ -200,6 +200,9 @@
                     <!-- Po „=”: działanie, z którego wziął się wynik w polu; stuknięcie je przywraca (_placePrevLine w app.js). -->
                     <button class="calc-prev" id="calcPrev" type="button" data-hint="Wróć do tego działania" hidden><span></span><b>=</b></button>
                     <div class="calc-result-row">
+                        <!-- Przed wynikiem: liczba stoi zawsze przy prawej krawędzi, także gdy „Kopiuj” jest schowane. -->
+                        <button class="calc-copy-btn" id="calcCopyBtn" type="button" title="Kopiuj wynik (⌘ Enter)"
+                            aria-label="Kopiuj wynik"><span aria-hidden="true">⧉</span> Kopiuj</button>
                         <!-- Niepewny odczyt ze skanera (_calcDoubt w app.js): stuknięcie otwiera dymek z powodem. -->
                         <button class="calc-doubt no-haptic" id="calcDoubt" type="button" aria-label="Niepewny odczyt: pokaż powód" aria-haspopup="dialog" aria-expanded="false" hidden><span aria-hidden="true">?</span></button>
                         <span class="calc-approx" id="calcApprox" hidden aria-label="Szczegóły wyniku"
@@ -212,8 +215,6 @@
                         <div class="sr-only calc-formula-mathml" id="calcFormulaSr"></div>
                         <!-- Pusty ekran (< 1024 px): przykłady z kategoriami zamiast samotnego „0”. -->
                         <div class="calc-start" id="calcStart" role="group" aria-label="Przykłady na start"></div>
-                        <button class="calc-copy-btn" id="calcCopyBtn" type="button" title="Kopiuj wynik (⌘ Enter)"
-                            aria-label="Kopiuj wynik"><span aria-hidden="true">⧉</span> Kopiuj</button>
                     </div>
                     <span class="calc-steps-note" id="calcStepsNote" hidden></span>
                     <button class="calc-explain-tip" id="calcExplainTip" type="button" hidden
