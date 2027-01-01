@@ -49,6 +49,7 @@ const SUITES = [
     'test/hint-rules.js',
     'test/synonyms.js',
     'test/math-steps.js',
+    'test/steps-human.js', // [EN] treść kroków jak u korepetytora: NWW, skracanie z dziedziną, sprawdzenia, zdania
     'test/school-factor.js',
     'test/math-calculus.js',
     'test/derivatives-cw6.js',

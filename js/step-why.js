@@ -139,6 +139,7 @@
             : /[a-z]/i.test(s.math) ? 'Licznik i mianownik dzielę przez wspólny czynnik, więc ułamek upraszcza się bez zmiany wartości.'
             : 'Licznik i mianownik dzielę przez tę samą liczbę, więc ułamek ma tę samą wartość.'],
         [/^Skracam /, (_s, _t, c) => 'Ten sam nawias jest na górze i na dole, więc zostaje z nich tylko jedynka.'
+            + (c.steps.some(x => x.label === 'Wyznaczam dziedzinę') ? ' Wolno, bo dziedzina wyklucza zero w mianowniku.' : '')
             + (c.steps.some(x => x.label === 'Zastrzegam dziedzinę') ? ' Wynik dotyczy tylko x z zastrzeżenia.' : '')],
         [/^Mnożymy przez sprzężenie$/, (s, _t, c) => {
             const id = s.formula && s.formula.id;
@@ -283,7 +284,11 @@
         [/^Opuszczam nawiasy$/, (s) => /\)\(/.test(s.math) || /\)²/.test(s.math) ? 'Każdy wyraz jednego nawiasu mnożę przez każdy wyraz drugiego.'
             : 'Bez nawiasów widać, które wyrazy są podobne, i można je potem zebrać.'],
         [/^Przenoszę (\w|liczby|liczbę) /, 'Chcę mieć niewiadomą po jednej stronie, a liczby po drugiej. Przeniesiony wyraz zmienia znak.'],
-        [/^Przenoszę wszystko na lewą stronę$/, 'Po prawej zostaje 0, a z postaci „coś = 0” łatwo odczytać współczynniki.'],
+        [/^Przenoszę wszystko na lewą stronę$/, (s) => {
+            const r = /([<>≤≥]) 0$/.exec(s.math); // [EN] nierówność: dalej badam znak, nie współczynniki
+            return r ? 'Po prawej zostaje 0, więc pytam już tylko o znak: gdzie lewa strona jest ' + { '<': 'ujemna', '≤': 'ujemna albo równa 0', '>': 'dodatnia', '≥': 'dodatnia albo równa 0' }[r[1]] + '.'
+                : 'Po prawej zostaje 0, a z postaci „coś = 0” łatwo odczytać współczynniki.';
+        }],
         [/^Porządkuję i redukuję wyrazy podobne$/, 'Porządkuję wyrazy: te z niewiadomą razem, liczby razem.'],
         [/^Redukuję wyrazy podobne$/, 'Dodaję wyrazy tego samego rodzaju: niewiadome z niewiadomymi, liczby z liczbami.'],
         [/^Skracam ułamek$/, 'Licznik i mianownik dzielą się przez tę samą liczbę, więc ułamek zapisuję prościej.'],
@@ -476,7 +481,10 @@
         [/^Liczę prawą stronę$/, 'Lewa strona się nie zmienia, więc liczę tylko prawą stronę.'],
         [/^Upraszczam lewą stronę$/, 'Prawa strona się nie zmienia, a lewą zapisuję krócej: to ta sama wartość.'],
         [/^Upraszczam obie strony$/, 'Liczę to, co da się policzyć po obu stronach, żeby zostało krótkie równanie.'],
-        [/^Mnożę obie strony przez /, (s) => /przez .*[a-z(]/.test(s.label)
+        [/^Mnożę obie strony przez −1$/, 'Przy najwyższej potędze stoi minus. Po zmianie wszystkich znaków łatwiej wstawiać liczby do wzorów.'],
+        [/^Mnożę obie strony przez /, (s) => s.dens ? (s.dens.length > 1 ? 'Mianowniki to ' + s.dens.join(', ').replace(/, (\d+)$/, ' i $1') + '. Mnożę przez ich najmniejszą wspólną wielokrotność, żeby zniknęły wszystkie ułamki.'
+            : 'W mianowniku stoi ' + s.dens[0] + ', więc po pomnożeniu każdego wyrazu przez tę liczbę ułamki znikają.')
+            : /przez .*[a-z(]/.test(s.label)
             ? 'Po pomnożeniu niewiadoma wychodzi z dołu ułamka, a liczby spoza dziedziny odrzucę na końcu.'
             : /przez \d+$/.test(s.label) ? 'Niewiadoma jest podzielona przez ' + /przez (\d+)$/.exec(s.label)[1] + ', więc mnożenie przez tę liczbę cofa dzielenie i niewiadoma zostaje sama.'
             : 'Przy niewiadomej stoi ułamek. Mnożę przez ten ułamek odwrócony, bo ich iloczyn to 1 i niewiadoma zostaje sama.'],
@@ -484,11 +492,17 @@
             : / > 0/.test(s.math) ? 'Logarytm istnieje tylko dla liczb dodatnich, więc argument musi być większy od zera.'
             : 'Przez zero dzielić nie wolno, więc wykluczam liczby, które zerują mianownik.'],
         [/^Zapisuję obie strony jako potęgi /, (s) => /= 1\//.test(s.math) ? 'Chcę tę samą podstawę po obu stronach. Ułamek z jedynką w liczniku to potęga z minusem: $\\frac{1}{a^{n}}=a^{-n}$.'
+            : /^\d+ = \d+[²³⁴⁵⁶⁷⁸⁹]/.test(s.math) && /\)\^/.test(s.math) ? '$' + s.math.split('\n')[0].replace(/ /g, '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/, (u) => '^{' + [...u].map(ch => SUP.indexOf(ch)).join('') + '}') + '$, więc na dole z obu stron może stać ta sama liczba. Liczby na górze wtedy mnożę.'
             : /\)\^/.test(s.math) ? 'Jedna strona to potęga podniesiona do potęgi. Zamieniam ją na zwykłą potęgę, mnożąc oba wykładniki.'
             : 'Chcę tę samą podstawę po obu stronach, bo wtedy wystarczy porównać wykładniki.'],
         [/^Liczę wykładnik ze wzoru skróconego$/, 'Podstawa $f$ jest prawie jedynką, więc o wyniku decyduje $g$ razy $(f-1)$, a nie sam wykładnik.'],
         [/^Porównuję wykładniki$/, 'Na dole po obu stronach stoi teraz ta sama liczba, więc wystarczy przyrównać to, co na górze.'],
         [/^Zapisuję wykładnik jako logarytm$/, 'Prawej strony nie zamienię na potęgę z prostym wykładnikiem, więc wynik zostaje w postaci logarytmu.'],
+        [/^Zamieniam sumę logarytmów na logarytm iloczynu$/, 'Jeden logarytm zamiast dwóch pozwoli za chwilę skorzystać z definicji. Prawa strona się nie zmienia.'],
+        [/^Rozwiązuję równanie liniowe$/, 'Po skróceniu zostało proste równanie: niewiadome zbieram po lewej, a liczby po prawej.'],
+        [/^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie/, (s) => 'Ten sam wyraz stoi po lewej i po prawej, więc znika z obu naraz. ' + (/prawdziwe/.test(s.label) ? 'Zostaje prawda, dlatego pasuje każda liczba.' : 'Zostaje nieprawda, dlatego nie pasuje żadna liczba.')],
+        [/^Liczę obie strony$/, 'Wstawiam wynik w miejsce niewiadomej i liczę po kolei, najpierw lewą, potem prawą.'],
+        [/^Różniczkuję wynik$/, 'Liczę pochodną po kawałku: najpierw każdy składnik osobno, na końcu zbieram wszystko razem.'],
         [/^Porównuję argumenty logarytmów$/, 'Logarytmy o tej samej podstawie są równe tylko wtedy, gdy równe są liczby pod nimi.'],
         [/^Korzystam z definicji logarytmu$/, 'Pozbywam się logarytmu: zostaje zwykłe równanie, które umiem rozwiązać.'],
         [/^Mnożę na krzyż$/, 'Dwa ułamki są równe, gdy licznik pierwszego razy mianownik drugiego daje to samo co na odwrót.'],
@@ -577,7 +591,10 @@
         [/^Składam wynik$/, 'Wstawiam policzone części do wzoru i zapisuję całość.'],
         // ── całki ──
         [/^Całka sumy/, 'Każdy wyraz osobno ma swój gotowy wzór, a razem nie. Rozdzielam więc wyrazy i liczę je po kolei.'],
-        [/^Stałą wyłączam przed całkę$/, 'Czynnik liczbowy odsuwam na bok, a całkuję samo wyrażenie z $x$.'],
+        [/^Stałą wyłączam przed całkę$/, (s) => {
+            const v = / d([a-z])(?= |$)/.exec(s.math); // [EN] po podstawieniu zmienną całkowania jest t, nie x
+            return 'Czynnik liczbowy odsuwam na bok, a całkuję samo wyrażenie ' + (v ? 'z $' + v[1] + '$.' : 'pod całką.');
+        }],
         [/^Mnożę przez wyłączoną stałą$/, 'Na końcu mnożę wynik przez liczbę, którą wcześniej wyłączyłem przed całkę.'],
         [/^Całkuję stałą$/, 'Całka z liczby $k$ to $k\\cdot x$, bo $(k\\cdot x)^{\\prime}=k$.'],
         [/^Całkuję przez części$/, (s, _t, c) => c.next && c.next.label === 'Całkuję przez części drugi raz'

@@ -48,6 +48,13 @@
     "Dodaję liczniki",
     "Odejmuję liczniki"
   ],
+  "^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie (fałszywe|prawdziwe)$|^Rozwiązuję równanie liniowe$ → obie-strony": [
+    "Dodaję #v do obu stron: zostało zdanie fałszywe",
+    "Odejmuję #v od obu stron: zostało zdanie fałszywe",
+    "Odejmuję #v od obu stron: zostało zdanie prawdziwe",
+    "Odejmuję v od obu stron: zostało zdanie fałszywe",
+    "Rozwiązuję równanie liniowe"
+  ],
   "^(Odkładam minus|Dzielę przez kolejne liczby pierwsze|Zbieram czynniki pierwsze)$ → czynniki-pierwsze": [
     "Dzielę przez kolejne liczby pierwsze",
     "Odkładam minus",
@@ -186,6 +193,9 @@
   "^Liczymy osobno granicę wyrażenia pod logarytmem$ → ciaglosc-logarytmu": [
     "Liczymy osobno granicę wyrażenia pod logarytmem"
   ],
+  "^Liczę obie strony$ → kolejnosc-dzialan": [
+    "Liczę obie strony"
+  ],
   "^Liczę pierwiastek z delty (w liczniku|w mianowniku)$ → delta": [
     "Liczę pierwiastek z delty w liczniku",
     "Liczę pierwiastek z delty w mianowniku"
@@ -268,6 +278,9 @@
   ],
   "^Rozwiązuję podwójną nierówność$ → wartosc-bezwzgledna": [
     "Rozwiązuję podwójną nierówność"
+  ],
+  "^Różniczkuję wynik$ → sprawdzenie-calki": [
+    "Różniczkuję wynik"
   ],
   "^Skracam (ułamek|\\(.+\\))$ → skracanie-ulamka": [
     "Skracam (…)",
@@ -367,9 +380,5 @@
   ],
   "^Zastrzegam cos\\(.+\\) ≠ 0$ → tg-iloraz": [
     "Zastrzegam cos(…) ≠ #"
-  ],
-  "^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$ → wyrazy-podobne": [
-    "Zmienna się skróciła, a zostało zdanie fałszywe",
-    "Zmienna się skróciła, a zostało zdanie prawdziwe"
   ]
 }

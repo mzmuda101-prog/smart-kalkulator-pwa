@@ -1398,13 +1398,24 @@
         'podstawienie-w-granicy': {
             name: 'Podstawienie w granicy: t = aₙ',
             tex: '\\lim_{n\\to\\infty}F(a_{n})=\\lim_{t\\to\\infty}F(t)\\quad\\text{gdy}\\ a_{n}\\to\\infty',
-            why: 'Zmienna występuje tylko w jednym kawałku, który rośnie bez końca. Oznaczamy go jedną literą $t$ i liczymy prostszą granicę przy $t\\to\\infty$.',
+            why: 'Powtarzający się kawałek oznaczamy jedną literą $t$. Sprawdzamy, do czego dąży $t$, i liczymy prostszą granicę. Najczęściej kawałek rośnie bez końca i wtedy $t\\to\\infty$.',
             level: 'Studia: analiza matematyczna, granice ciągów i funkcji',
             more: [
                 'Przykład z wykładu: $\\left(1+\\frac{e}{n!}\\right)^{n!}$. Podstawiamy $t=n!$, a $n!\\to\\infty$, więc liczymy $\\left(1+\\frac{e}{t}\\right)^{t}\\to e^{e}$.',
                 'Tak działa twierdzenie z wykładu: $\\left(1+\\frac{1}{a_{n}}\\right)^{a_{n}}\\to e$ dla dowolnego ciągu $a_{n}\\to\\pm\\infty$, np. $a_{n}=n^{2}$ albo $a_{n}=\\sqrt[3]{n+1}$.',
                 'Skąd wzór: gdy $n$ rośnie, $t=a_{n}$ też rośnie bez końca, więc wartości $F(a_{n})$ są wartościami $F(t)$ dla coraz większych $t$. Jeśli $F(t)$ zbliża się do liczby $L$, to $F(a_{n})$ też.',
                 'Uwaga: podstawiamy cały kawałek naraz. Po podstawieniu w wyrażeniu nie może zostać żadne $n$.',
+            ],
+        },
+        'ciag-jako-funkcja': {
+            name: 'Granica ciągu przez granicę funkcji',
+            tex: '\\lim_{x\\to\\infty}f(x)=L\\ \\Rightarrow\\ \\lim_{n\\to\\infty}f(n)=L',
+            why: 'Ciąg $a_{n}=f(n)$ to wartości funkcji $f$ w liczbach naturalnych. Jeśli cała funkcja zbliża się do $L$, to te wartości też.',
+            level: 'Studia: analiza matematyczna, granice ciągów i funkcji',
+            more: [
+                'Przykład: $\\lim_{x\\to\\infty}\\frac{2x+3}{x+1}=2$, więc także $\\lim_{n\\to\\infty}\\frac{2n+3}{n+1}=2$.',
+                'Uwaga: w drugą stronę to nie działa. Ciąg $\\sin(\\pi n)$ to same zera, a funkcja $\\sin(\\pi x)$ nie ma granicy w nieskończoności.',
+                'Po co: pochodną i regułę de l\'Hospitala mamy dla funkcji, a nie dla ciągów.',
             ],
         },
         'monotonicznosc-ciagu': {
@@ -2479,6 +2490,7 @@
         'suma-na-iloczyn': ['trygonometria', 'lr', ['różnica sinusów', 'suma sinusów', 'suma cosinusów', 'na iloczyn', 'sin a − sin b'], 'lim t→0 (sin(x+t)-sin(x))/t', 'cos(x)', ['sinu', 'podstawienie-odwrotnosc']],
         'podstawienie-odwrotnosc': ['granice', 'st', ['podstawienie t = 1/x', 'jeden przez x', 'x sin 1/x', 'odwrotność'], 'lim x→∞ x*sin(1/x)', '1', ['sinu', 'podstawienie-w-granicy', 'lhospital']],
         'podstawienie-w-granicy': ['granice', 'st', ['podstawienie w granicy', 'silnia w granicy', 'dowolny ciąg do nieskończoności', 'zamiana zmiennej'], 'lim n→∞ 5/(3+n!)', '0', ['e', 'granice-podstawowe', 'podstawienie-t']],
+        'ciag-jako-funkcja': ['granice', 'st', ['granica ciągu', 'ciąg a funkcja', 'zamiana n na x', 'de l\'Hospital dla ciągu'], 'lim n→∞ n^2/e^n', '0', ['lhospital', 'podstawienie-w-granicy', 'granice-podstawowe']],
         'monotonicznosc-ciagu': ['ciagi-kombinatoryka', 'lp', ['monotoniczność', 'ciąg rosnący', 'ciąg malejący', 'różnica kolejnych wyrazów', 'niemalejący', 'nierosnący'], 'monotoniczność (2n+5)/(3n+1)', 'ciąg malejący, ograniczony', ['ograniczonosc-ciagu', 'ciag-arytmetyczny', 'wspolny-mianownik']],
         'ograniczonosc-ciagu': ['ciagi-kombinatoryka', 'st', ['ciąg ograniczony', 'ograniczoność', 'monotoniczny i ograniczony', 'zbieżny'], 'ograniczoność n/(2n+1)', 'ciąg rosnący, ograniczony', ['monotonicznosc-ciagu', 'granice-podstawowe', 'e']],
         'potega-przez-e': ['granice', 'st', ['potęga przez e', 'logarytmowanie', 'e do ln', 'jeden do nieskończoności'], 'lim n→∞ (1+2/n)^n', 'e²', ['e-skrocony', 'lhospital', 'ln1u']],
@@ -2872,6 +2884,11 @@
             pytania: [['Dlaczego 0 z plusem?', 'Dla dużych dodatnich $x$ odwrotność $\\frac{1}{x}$ jest mała i dodatnia, więc zbliża się do 0 od prawej strony.']],
         },
         'podstawienie-w-granicy': {
+            prościej: 'Kawałek, który przeszkadza, zastępujemy jedną literą $t$. Zapis robi się krótszy, a granica wychodzi ta sama.',
+            kiedyWolno: 'Gdy po podstawieniu nie zostaje stara zmienna i wiemy, do czego dąży $t$.',
+            pytania: [['Skąd wiadomo, do czego dąży t?', 'Wstawiamy cel starej zmiennej do wzoru na $t$. Na przykład dla $t=\\sqrt{x-5}$ i $x\\to 9$ mamy $t\\to\\sqrt{4}=2$.']],
+        },
+        'ciag-jako-funkcja': {
             prościej: 'Zamiast ciągu liczymy granicę funkcji o tym samym wzorze. Gdy funkcja ma granicę, ciąg dąży do tego samego.',
             kiedyWolno: 'Gdy granica funkcji przy $x\\to\\infty$ istnieje. Ciąg to ta sama funkcja oglądana tylko w liczbach naturalnych.',
             pytania: [['Po co zamieniać n na x?', 'Pochodne liczy się dla funkcji zmiennej rzeczywistej, a ciąg ma tylko wartości w punktach $1, 2, 3$ i tak dalej. Funkcja o tym samym wzorze łączy te punkty.']],
@@ -3085,6 +3102,9 @@
         { re: /^Opuszczam nawiasy$/, id: 'opuszczanie-nawiasow' },
         { re: /^Przenoszę ([a-z] na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$/, id: 'przenoszenie' },
         // [EN] tylko przez liczbę: mnożenie przez wyrażenie z x ma własne hasło (rownanie-wymierne) od silnika
+        { re: /^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie (fałszywe|prawdziwe)$|^Rozwiązuję równanie liniowe$/, id: 'obie-strony' },
+        { re: /^Liczę obie strony$/, id: 'kolejnosc-dzialan' },
+        { re: /^Różniczkuję wynik$/, id: 'sprawdzenie-calki' },
         { re: /^(Dzielę|Mnożę) obie strony przez [−-]?\d[\d,/]*$/, id: 'obie-strony', here: s => 'c = ' + s.label.replace(/^.* przez /, '') },
         { re: /^(Zmieniam znak obu stron|Zamieniam strony)$/, id: 'obie-strony' },
         { re: /^Pierwiastkuję obie strony/, id: 'pierwiastkowanie-obu-stron' },

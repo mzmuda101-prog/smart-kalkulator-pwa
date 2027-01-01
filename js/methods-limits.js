@@ -606,6 +606,18 @@
     }
     /** tekst po rozkładzie (do porównania wariantów) @param {any} p */
     const t3 = (p) => T().treeText(p.N.tree) + '|' + T().treeText(p.D.tree);
+    /** zdanie o liczeniu po wstawieniu: wymienia tylko działania, które naprawdę stoją w zapisie, 1/(√(9 − 5) + 2) → pierwiastek, dodawanie, dzielenie @param {any} X */
+    const rootsThen = (X) => {
+        const ops = new Set();
+        (function walk(/** @type {any} */ n) { if (!n || n.k === 'sqrt' || n.k === 'num') return; if (n.k !== 'pow') { ops.add(n.k); walk(n.a); walk(n.b); } else if (n.b.k === 'num' && n.b.v.d === 1n) walk(n.a); })(X);
+        const rest = [['mul', 'mnożymy'], ['add', 'dodajemy'], ['sub', 'odejmujemy'], ['div', 'dzielimy']].filter((o) => ops.has(o[0])).map((o) => o[1]);
+        return 'Najpierw liczymy [[pierwiastki|pierwiastki]]' + (rest.length ? ', potem ' + rest.join(', ').replace(/, ([^,]+)$/, ' i $1') : '') + '.';
+    };
+    /** zdanie o wstawieniu liczby; ułamek już skrócony pokazujemy raz, bez „1/4 = 1/4” @param {any} p @param {any} q @param {any} L */
+    const putNumber = (p, q, L) => {
+        const raw = '\\frac{' + texR(p) + '}{' + texR(q) + '}';
+        return 'Mianownik nie jest już zerem, więc wstawiamy liczbę' + (raw === texR(L) ? ' i wychodzi $' : ': $' + raw + '=') + texR(L) + '$.';
+    };
     /** rozkład → skracanie → podstawienie albo biegun c/0 @param {any} b @param {any} x @param {any} p plan z cancelPlan */
     function factorSteps(b, x, p) {
         const t = T(), F = FA(), v = x.v;
@@ -622,7 +634,7 @@
             dlaczego: 'Przy $' + v + '\\to ' + tgtTex(x) + '$ nawias $' + tex(F.leafTree(p.lin, v)) + '$ nie jest zerem (zmienna tylko się zbliża), więc wolno go skrócić.' });
         if (p.pole) { poleAfterSteps(b, x, reduced, p.pole, 2); return; }
         b.krok({ etap: 2, co: 'Podstawiamy $' + v + '=' + tgtTex(x) + '$', przed: W(po2), po: W(t.N(x.L)), relacja: '=', reguła: 'granica-ciaglosc',
-            dlaczego: 'Mianownik nie jest już zerem, więc wstawiamy liczbę: $\\frac{' + texR(p.pa) + '}{' + texR(p.qa) + '}=' + texR(x.L) + '$.' });
+            dlaczego: putNumber(p.pa, p.qa, x.L) });
     }
 
     /** @type {any[]} */
@@ -687,7 +699,7 @@
                 }
                 if (u !== x.v) {
                     const po = limX(x, u, t.div(t.polyTree(P, u), t.polyTree(Q, u)));
-                    b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'podstawienie-w-granicy',
+                    b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'ciag-jako-funkcja',
                         dlaczego: 'Reguła de l\'Hospitala działa dla funkcji, a nie dla ciągów. Gdy granica funkcji przy $x\\to\\infty$ istnieje, ciąg dąży do tego samego.' });
                     cur = po;
                 }
@@ -717,7 +729,7 @@
                 } else {
                     const pa = t.pAt(P, x.a), qa = t.pAt(Q, x.a);
                     b.krok({ etap: 2, co: 'Podstawiamy $' + u + '=' + tgtTex(x) + '$', przed: W(cur), po: W(res), relacja: '=', reguła: 'granica-ciaglosc',
-                        dlaczego: 'Mianownik nie jest już zerem, więc wstawiamy liczbę: $\\frac{' + texR(pa) + '}{' + texR(qa) + '}=' + texR(x.L) + '$.' });
+                        dlaczego: putNumber(pa, qa, x.L) });
                 }
                 ratResult(b, x, 2);
             },
@@ -1172,7 +1184,7 @@
             dlaczego: 'Mianownik nie jest już zerem, więc [[granice|granica]] to po prostu wartość w punkcie.' });
         const fin = t.surdTree(x.L);
         if (t.treeText(fin) !== t.treeText(Xs)) b.krok({ etap: 2, co: 'Liczymy', przed: W(Xs), po: W(fin), relacja: '=', reguła: 'kolejnosc-dzialan',
-            dlaczego: 'Liczymy [[pierwiastki|pierwiastki]] (spod każdego wychodzi kwadrat liczby), potem mnożymy i dzielimy.' });
+            dlaczego: rootsThen(Xs) });
     }
 
     /** krok-diagnoza dla pierwiastków @param {any} b @param {any} x */
@@ -1677,7 +1689,7 @@
             dlaczego: 'Mianownik nie jest już zerem, więc [[granice|granica]] to po prostu wartość w punkcie.' });
         const fin = t.surdTree(x.L);
         if (t.treeText(fin) !== t.treeText(Xs)) b.krok({ etap: 2, co: 'Liczymy', przed: W(Xs), po: W(fin), relacja: '=', reguła: 'kolejnosc-dzialan',
-            dlaczego: 'Liczymy [[pierwiastki|pierwiastki]] (spod każdego wychodzi dokładna potęga liczby), potem mnożymy i dzielimy.' });
+            dlaczego: rootsThen(Xs) });
     }
 
     /** @param {any} x @param {any} b */
@@ -2594,7 +2606,7 @@
             if (u !== v) {
                 fr = renameVar(fr, v, u);
                 const po = limX(x, u, fr);
-                b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'podstawienie-w-granicy',
+                b.krok({ etap: 0, co: 'Przechodzimy do funkcji zmiennej $x$', przed: W(cur), po: W(po), relacja: '=', reguła: 'ciag-jako-funkcja',
                     dlaczego: 'Reguła de l\'Hospitala działa dla funkcji, a nie dla ciągów. Gdy granica funkcji przy $x\\to\\infty$ istnieje, ciąg dąży do tego samego.' });
                 cur = po;
             }

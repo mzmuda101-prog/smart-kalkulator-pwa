@@ -108,7 +108,7 @@ t('bramka coś sprawdza', () => assert.ok(tasks > 150 && groups > 200, tasks + '
 // [EN] bramka (zrzut Mateusza 2026-12-02): wiersz-uzasadnienie „X = … = Y” nie stoi pod krokiem, gdy Y użyto już wyżej —
 // ma być szczegółem ↳ pod linią, która Y używa. Wszystkie działy. Wyjątki: sprawdzenie i odpowiedź z natury kończą się znaną wartością,
 // a przepisanie równania ma po prawej tę samą stronę.
-const OK_LATE = /^(Sprawdzenie|Odpowiedź|Zapisuję obie strony)/;
+const OK_LATE = /^(Sprawdzenie|Różniczkuję wynik|Odpowiedź|Zapisuję obie strony)/;
 const norm = (/** @type {string} */ x) => x.replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫\s]/g, '');
 const late = [];
 for (const q of queries) {
