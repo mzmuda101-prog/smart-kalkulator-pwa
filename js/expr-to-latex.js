@@ -271,6 +271,8 @@
         }
         return { src: b.n + '/' + b.d, tex: '\\frac{' + b.n + '}{' + b.d + '}' };
     }
+    /** krok mówi wprost „cos(1 rad)” (liczby zespolone, js/math-complex.js): kąt w radianach, więc bez bladego „°” */
+    let RADIANS = false;
     const ANGLE_FN = new Set(['sin', 'cos', 'tg', 'tan', 'ctg', 'cot', 'sec', 'csc', 'cosec']);
     /** poddrzewo z samych liczb (bez zmiennych, π, e i funkcji) @param {any} a @returns {boolean} */
     const onlyNums = (a) => !!a && ((a.k === 'num' && !(SLOT_NUMS && a.v && SLOT_NUMS.has(String(a.v.n)))) || (a.k !== 'var' && a.k !== 'const' && a.k !== 'fn' && a.a != null && onlyNums(a.a) && (a.b == null || onlyNums(a.b))));
@@ -290,7 +292,7 @@
         const a = n.a, simple = a.k === 'var' || a.k === 'num' || a.k === 'const';
         const argIn = branchIn(a, true);
         // [EN] goła liczba w sin/cos/tg… to stopnie (silnik: bez π, rad i liter) — blady „°” mówi to tam, gdzie się pisze (audyt #81)
-        const deg = ANGLE_FN.has(n.f) && onlyNums(a) ? '\\htmlClass{calc-ghost-deg}{{}^{\\circ}}' : '';
+        const deg = !RADIANS && ANGLE_FN.has(n.f) && onlyNums(a) ? '\\htmlClass{calc-ghost-deg}{{}^{\\circ}}' : '';
         return name + sup + (simple && !a.paren ? ' ' + scopeWrap('arg', argIn, node(a)) + deg : big(scopeWrap('arg', argIn, unwrapped(a)) + deg));
     }
 
@@ -1236,11 +1238,13 @@
             if (/[A-Z]/.test(c) && !/[a-zA-Z]/.test(p[i + 1] || '')) { s += hold(c); i++; continue; } // L, P (lewa/prawa strona)
             if (c === '∫') { // ∫ … dx (do najbliższego „ dx” na tym samym poziomie); ∫(0→1) … dx — z granicami
                 const m = /^∫(?:\(([^→)]*)→([^)]*)\))?\s*([\s\S]*?)\s+d([a-z])(?![a-z])/.exec(p.slice(i)), inner = m && pieceTex(m[3], fid);
-                if (inner == null) return null;
+                if (!m || inner == null) return null;
                 const lo = m[1] != null ? pieceTex(m[1], fid) : '', hi = m[2] != null ? pieceTex(m[2], fid) : '';
                 if (lo == null || hi == null) return null;
                 const lim = m[1] != null ? '_{' + lo + '}^{' + hi + '}' : '';
-                s += hold('\\int' + lim + ' ' + inner + '\\,d' + m[4]); i += m[0].length; continue;
+                // ∫ (x + 1) dx: nawias wokół sumy zostaje (rysunek zewnętrzny nawias zdejmuje, a tu bez niego dx mnożyłoby tylko ostatni składnik)
+                const body = m[3].trim(), core = body.slice(1, -1), sum = body[0] === '(' && body.slice(-1) === ')' && !/^[^(]*\)/.test(core) && (topIndex(core, ' + ') > 0 || topIndex(core, ' − ') > 0);
+                s += hold('\\int' + lim + ' ' + (sum && !wrappedTex(inner) ? '\\left(' + inner + '\\right)' : inner) + '\\,d' + m[4]); i += m[0].length; continue;
             }
             if (c === 'd' && /^d[a-z](?![a-z])/.test(p.slice(i)) && !/[a-zA-Z]/.test(p[i - 1] || '')) { s += hold((i ? '\\,' : '') + 'd' + p[i + 1]); i += 2; continue; } // dx, dv — różniczka, nie d·x
             if (c === '⁺' || c === '⁻') { s += '^' + hold(c === '⁺' ? '+' : '-'); i++; continue; }
@@ -1279,6 +1283,18 @@
      * @returns {string[]}
      */
     function stepToLatex(math, fid) {
+        const plain = String(math || '').replace(/((?:sin|cos)\((?:[^()]|\([^()]*\))*(?:\d|\([^()]*\))) rad\)/g, '$1)');
+        RADIANS = plain !== String(math || '');
+        try { return linesToLatex(plain, fid); } finally { RADIANS = false; }
+    }
+    /** czy pierwszy „\\left(” zamyka się dopiero na końcu, czyli jeden nawias obejmuje całość @param {string} tex */
+    function wrappedTex(tex) {
+        let d = 0;
+        for (const m of tex.matchAll(/\\(left|right)(?![a-z])/g)) { d += m[1] === 'left' ? 1 : -1; if (!d) return tex.startsWith('\\left(') && /^\\right\)$/.test(tex.slice(m.index)); }
+        return false;
+    }
+    /** @param {string} math @param {string} [fid] @returns {string[]} */
+    function linesToLatex(math, fid) {
         if (!S || !math) return [];
         let k = 0; // fragmenty ⟪…⟫ numerowane po kolei w kroku: n-ty ⟪ ↔ linie „↳n …”
         const numbered = String(math).replace(/⟪/g, () => '⟪' + (++k) + '|');

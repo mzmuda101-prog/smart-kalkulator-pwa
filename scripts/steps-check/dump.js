@@ -45,6 +45,10 @@ const queries = require('./queries.js');
 
 /** równanie różniczkowe (js/math-ode.js) w LaTeX-u: p = y′, q = y″; rozwiązanie lhs = rhs @param {any} o */
 const odeTex = (o) => ({ v: o.v, order: o.order, eq: stepToLatex(o.eq, 'f'), lhs: stepToLatex(o.sol.lhs, 'f')[0], rhs: stepToLatex(o.sol.rhs, 'f')[0], conds: o.conds.map((/** @type {any} */ c) => ({ k: c.k, at: stepToLatex(c.at, 'f')[0], val: stepToLatex(c.val, 'f')[0] })) });
+const M = require(path.join(root, 'js', 'solution-model.js'));
+/** @param {any[]} els @returns {any[]} */
+const allSteps = (els) => els.flatMap((e) => M.isFork(e) ? e.warianty.flatMap((/** @type {any} */ w) => allSteps(w.elementy))
+    : [e].concat(e.zmiana && e.zmiana.jak ? allSteps(e.zmiana.jak) : []));
 const out = [];
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
@@ -59,17 +63,20 @@ for (const q of queries) {
         })),
         ...(r.explain.ode ? { ode: odeTex(r.explain.ode) } : {}), // równanie różniczkowe: check.py sprawdza checkodesol
     });
+    // „Pokaż, jak” (zmiana.jak) w krokach z napisami: na ekranie są, a w płaskich krokach wyżej ich nie ma
+    for (const sp of (r.explain.solution && r.explain.solution.sposoby) || []) {
+        const steps = allSteps(sp.elementy).filter((k) => !sp.elementy.includes(k) && typeof k.po.zapis === 'string')
+            // „c₁₁ = 1 · 1 + 2 · 3 = 7”: nazwa pola to nie wartość, SymPy ma porównać rachunek z wynikiem
+            .map((k) => ({ label: k.co, math: k.po.zapis, lines: linesOf(stepToLatex(withNames(k.po.zapis.replace(/^[a-zA-Z][₀-₉]+ = (?=.* = )/gm, '')), 'f')) }));
+        if (steps.length) out.push({ q: q + ' [jak: ' + sp.nazwa + ']', title: r.explain.title, steps });
+    }
 }
 
 // Sposoby natywne (plan 2026-12-05-kroki-e2): czytamy MODEL, nie napisy — każdy krok „=” (z podkrokami i wariantami)
 // jako para przed = po z treeToLatex. SymPy sprawdza też granicę i wynik (krok „Wynik”: zadanie = wynik).
-const M = require(path.join(root, 'js', 'solution-model.js'));
 const { treeToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
 const NAT = require(path.join(root, 'js', 'solve-methods.js'));
 require(path.join(root, 'js', 'methods-limits.js'));
-/** @param {any[]} els @returns {any[]} */
-const allSteps = (els) => els.flatMap((e) => M.isFork(e) ? e.warianty.flatMap((/** @type {any} */ w) => allSteps(w.elementy))
-    : [e].concat(e.zmiana && e.zmiana.jak ? allSteps(e.zmiana.jak) : []));
 // e^{lim X} → lim e^{X} (funkcja wykładnicza jest ciągła): check.py czyta granicę tylko na początku kawałka
 /** @param {any} t */
 const hoist = (t) => t.k === 'pow' && t.a.k === 'const' && t.a.v === 'e' && t.b.k === 'lim' ? { k: 'lim', v: t.b.v, t: t.b.t, a: { k: 'pow', a: t.a, b: t.b.a } } : t;

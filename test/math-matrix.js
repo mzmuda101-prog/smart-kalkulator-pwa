@@ -281,5 +281,29 @@ for (const [q, want, numVal] of RANKS) {
     }
 }
 
+// ── Audyt 2027-01: rachunek bez skoków (podwyznaczniki, sumy Sarrusa, dopełnienia, potęgi) ──
+{
+    const { FORMULAS } = require(path.join(root, 'js', 'step-formulas.js'));
+    /** zapisy kroków wszystkich sposobów, z „Pokaż, jak” @param {string} q @returns {string} */
+    const zapisy = (q) => {
+        const walk = (/** @type {any[]} */ els) => els.flatMap((/** @type {any} */ e) => [e.po.zapis, e.dlaczego].concat(e.zmiana && e.zmiana.jak ? walk(e.zmiana.jak) : []));
+        return run(q).explain.solution.sposoby.flatMap((/** @type {any} */ s) => [s.opis].concat(walk(s.elementy))).join('\n').replace(/[⟦⟧]/g, '');
+    };
+    for (const [q, ...parts] of [
+        ['det([[2,1,3],[1,1,4],[3,2,6]])', 'det([[1, 4], [2, 6]]) = 1 · 6 − 4 · 2 = 6 − 8 = −2', '= 2 · (−2) − 1 · (−6) + 3 · (−1) = −4 + 6 − 3 = −1', 'Wybieramy 1. wiersz (żadna linia nie ma zer)', 'Żadna linia nie ma zer'],
+        ['det([[1,2,3],[4,5,6],[7,8,9]])', 'S₁ = 45 + 84 + 96 = 225', 'S₂ = 105 + 48 + 72 = 225', '= 225 − 225 = 0'],
+        ['odwrotna [[1, 2, 3], [0, 1, 4], [5, 6, 0]]', 'S₁ = 0 + 40 + 0 = 40', 'D₁₂ = −det([[0, 4], [5, 0]]) = −(0 · 0 − 4 · 5) = 20', 'D₃₃ = det([[1, 2], [0, 1]]) = 1 · 1 − 2 · 0 = 1', '(A^D)^T = [[−24, 20, −5]', '(1/det A) · (A^D)^T'],
+        ['det([[1,2],[3,4]])+5', '1 · 4 − 2 · 3 = 4 − 6 = −2', '−2 + 5 = 3'],
+        ['[[1,2],[3,4]]^3', 'c₁₁ = 7 · 1 + 10 · 3 = 37'],
+        ['[[1,1],[0,1]]^6', '[[1, 5], [0, 1]] · [[1, 1], [0, 1]] = [[1, 6], [0, 1]]'],
+    ]) {
+        const all = zapisy(q);
+        for (const p of parts) ok('krok ' + q + ' pokazuje: ' + p, all.includes(p), all);
+        const errs = SOL.validateSolution(run(q).explain.solution, { rules: FORMULAS });
+        ok('solution-model + rules OK: ' + q, errs.length === 0, errs);
+    }
+    ok('0 zer: bez „najwięcej zer”', !/najwięcej zer|liczbą zer/.test(zapisy('det([[2,1,3],[1,1,4],[3,2,6]])')));
+}
+
 console.log(`math-matrix: ${pass} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

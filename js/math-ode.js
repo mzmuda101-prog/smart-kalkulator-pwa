@@ -156,7 +156,20 @@
     /** @param {string} raw */
     function detect(raw) {
         var s = String(raw || '').replace(/[’`´]/g, "'").replace(/‴/g, "'''").replace(/″/g, "''").replace(/′/g, "'").replace(/\s+/g, ' ').trim();
-        if (!s || s.length > K.MAX_INPUT || !/y\s*'/.test(s) || !/=/.test(s)) return null;
+        // zapis Leibniza: d²y/dx² = y″, dy/dx = y′ (ułamek z klawiatury wzorów: (dy)/(dx)); mianownik mówi, jaka jest zmienna
+        var by = '';
+        // [EN] „2dy/dx”: przed d może stać cyfra, byle nie litera; nawias wokół całego ułamka, (dy/dx), zostaje
+        /** @param {string} prime */
+        var leibniz = function (prime) {
+            return function (/** @type {string} */ all, /** @type {string} */ pre, /** @type {string} */ o1, /** @type {string} */ c1, /** @type {string} */ o2, /** @type {string} */ v, /** @type {string} */ c2) {
+                if (c1 && !o1 || o2 && !c2) return all;
+                by += v;
+                return pre + (o1 && !c1 ? '(' : '') + prime + (c2 && !o2 ? ')' : '');
+            };
+        };
+        s = s.replace(/(^|[^a-zA-Z(]|(?=\())(\(\s*)?d\s*(?:\^?\s*2|²)\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\s*(?:\^?\s*2|²)(\s*\))?/g, leibniz("y''"))
+            .replace(/(^|[^a-zA-Z(]|(?=\())(\(\s*)?d\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\b(\s*\))?/g, leibniz("y'"));
+        if (!s || s.length > K.MAX_INPUT || !/y\s*'/.test(s) || !/=/.test(s) || /x.*t|t.*x/.test(by)) return null;
         s = s.replace(/^(?:rozwiąż|rozwiaz|solve)\s+/i, '').replace(/^(?:równanie|rownanie)(?:\s+(?:różniczkowe|rozniczkowe))?\s*:?\s*/i, '');
         s = s.replace(/y\s*('*)\s*\(\s*([xt])\s*\)/g, 'y$1'); // [EN] y(x), y′(x) w równaniu = y, y′
         var parts = s.split(/\s*(?:[;,]|\s(?:dla|gdy|przy|oraz|i)\s)\s*(?=y\s*'*\s*\()/);
@@ -172,14 +185,14 @@
             if (!m) return null;
             conds.push({ k: m[1].length, at: m[2], val: m[3] });
         }
-        return { mode: 'ode', eq: eqn, conds: conds };
+        return { mode: 'ode', eq: eqn, conds: conds, by: by[0] || '' };
     }
 
     /** @param {string} t */
     function exactNum(t) {
         try { var e = C.fromAst(K.parse(t.replace(/,/g, '.'))); return isNum(e) ? C.numberOf(e) : null; } catch (_e) { return null; }
     }
-    /** @param {{ eq: string, conds: { k: number, at: string, val: string }[] }} t */
+    /** @param {{ eq: string, conds: { k: number, at: string, val: string }[], by?: string }} t */
     function run(t) {
         var sides = t.eq.split('=');
         /** @param {string} x */
@@ -189,7 +202,7 @@
         // [EN] litery z zapisu: tylko y i jedna zmienna niezależna (x albo t); v, w to nasze znaczniki pochodnych
         var plain = sides.map(function (x) { return x.replace(/y\s*'+/g, '(1)'); }).join('-(') + ')';
         var vars = varsOf(K.parse(plain), []);
-        var X = vars.indexOf('t') >= 0 && vars.indexOf('x') < 0 ? 't' : 'x';
+        var X = t.by ? t.by : vars.indexOf('t') >= 0 && vars.indexOf('x') < 0 ? 't' : 'x';
         if (vars.some(function (v) { return v !== 'y' && v !== X; })) fail();
         var conds = t.conds.map(function (c) {
             var x0 = exactNum(c.at), val = exactNum(c.val);
@@ -203,6 +216,10 @@
         var task = { x: X, lhs: lhs, rhs: rhs, F: F, order: order, conds: conds,
             eqText: t.eq.replace(/''/g, '″').replace(/'/g, '′').replace(/\s*=\s*/, ' = ').replace(/\s*\*\s*/g, ' · ').replace(/ - /g, ' − ') };
         if (task.eqText.indexOf(' = ') < 0) task.eqText = task.eqText.replace('=', ' = ');
+        // warunki zostają widoczne w zadaniu i w pierwszym kroku; eqText to samo równanie (czyta je też bramka SymPy)
+        var ct = conds.map(function (c) { return 'y' + (c.k ? '′' : '') + '(' + fmt(c.x0R) + ') = ' + fmt(c.val); }).join(', ');
+        task.fullText = task.eqText + (ct && ', ' + ct);
+        task.stepText = task.eqText + (ct && (conds.length > 1 ? '\nz warunkami ' : '\nz warunkiem ') + ct);
         var res = order === 2 ? secondOrder(task) : firstOrder(task);
         if (!res) fail();
         return res;
@@ -236,7 +253,7 @@
         out = pretty(out); sol = { lhs: pretty(sol.lhs), rhs: pretty(sol.rhs) };
         var title = 'Równanie różniczkowe';
         /** @type {any} */
-        var solution = { zadanie: { zapis: task.eqText }, wynik: { zapis: out }, tytuł: title, sposoby: [sp] };
+        var solution = { zadanie: { zapis: task.fullText }, wynik: { zapis: out }, tytuł: title, sposoby: [sp] };
         var steps = SOL.flattenVariant(sp.elementy).map(function (/** @type {any} */ k) {
             /** @type {any} */
             var st = { label: k.co, math: k.po && k.po.zapis != null ? k.po.zapis : '' };
@@ -258,7 +275,10 @@
             sum = C.cAdd(sum, C.cMul(coef[2], Y2));
         }
         var L = lhsText(coef, task.order), got = tidy(sum);
-        if (show(got) === show(tidy(rhs))) lines.push(L + ' = ' + show(got));
+        if (show(got) === show(tidy(rhs))) {
+            var last = L + ' = ' + show(got);
+            if (lines[lines.length - 1] !== last) lines.push(last); // y′ = cos(x) stoi już wyżej
+        }
         else lines.push('w punktach ' + X + ' = 0,37; 0,81; 1,23 lewa strona równa się prawej');
         return { etap: 2, co: 'Sprawdzam, wstawiając do równania', zapis: lines.join('\n'), rule: 'rr-sprawdzenie' };
     }
@@ -320,13 +340,13 @@
         var Fx = C.integrate(f, X);
         C.setVar(X);
         var gT = show(gy), fT = show(f), pure = isNum(gy) && eq(C.numberOf(gy), ONE);
-        steps.push({ etap: 0, co: 'Równanie', zapis: task.eqText, stmt: true });
+        steps.push({ etap: 0, co: 'Równanie', zapis: task.stepText, stmt: true });
         var ig = show(inv(gy)), dyT = pure ? 'dy' : /^1\//.test(ig) ? 'dy/' + den(ig.slice(2).replace(/^\((.*)\)$/, '$1')) : wrap(ig) + ' dy';
         steps.push({ etap: 0, co: pure ? 'Zapisuję y′ jako dy/dx' : 'Rozdzielam zmienne', rule: 'rr-rozdzielone',
             zapis: 'dy/d' + X + ' = ' + show(C.cMul(f, gy)) + '\n' + dyT + ' = ' + (fT === '1' ? '' : wrap(fT) + ' ') + 'd' + X,
             why: pure ? 'Prawa strona zależy tylko od $' + X + '$, więc wystarczy ją scałkować.' : 'Wszystko z $y$ przenoszę na lewą stronę do $dy$, a wszystko z $' + X + '$ na prawą do $d' + X + '$.' });
         steps.push({ etap: 1, co: 'Całkuję obie strony', rule: 'rr-rozdzielone',
-            zapis: '∫ ' + wrap(show(inv(gy))) + ' dy = ∫ ' + wrap(fT) + ' d' + X + '\n' + show(Gy) + ' = ' + show(C.cAdd(Fx, V('C'))),
+            zapis: '∫ ' + (pure ? '' : wrap(show(inv(gy))) + ' ') + 'dy = ∫ ' + wrap(fT) + ' d' + X + '\n' + show(Gy) + ' = ' + show(C.cAdd(Fx, V('C'))),
             why: 'Obie strony są różniczkami, więc całkuję każdą po jej zmiennej; stałe całkowania łączę w jedno $C$.' });
         // [EN] postać jawna, gdy G jest c·ln|y|, c·y, c/y, c·arctg(y); inaczej rozwiązanie uwikłane
         var form = explicitForm(Gy);
@@ -343,7 +363,7 @@
             } else {
                 var inner = C.cAdd(Fc, Cv);
                 Y = form.kind === 'lin' ? inner : form.kind === 'rec' ? C.cMul(N(c), inv(C.cAdd(Fx, Cv))) : C.cFn('tan', inner);
-                steps.push({ etap: 1, co: 'Wyznaczam y', rule: 'rr-rozdzielone', zapis: 'y = ' + show(Y),
+                if (form.kind !== 'lin' || !eq(c, ONE)) steps.push({ etap: 1, co: 'Wyznaczam y', rule: 'rr-rozdzielone', zapis: 'y = ' + show(Y),
                     why: form.kind === 'tan' ? 'Odwracam arcus tangens funkcją tangens.' : form.kind === 'rec' ? 'Odwracam ułamek: $y$ to odwrotność prawej strony.' : 'Dzielę przez współczynnik przy $y$.' });
             }
         }
@@ -416,7 +436,7 @@
     /** y′ + P(x)·y = Q(x) @param {any} task @param {Ex} P @param {Ex} Q @param {Ex} a0 @param {Ex} a1 */
     function linear1(task, P, Q, a0, a1) {
         var X = task.x, steps = [];
-        steps.push({ etap: 0, co: 'Równanie', zapis: task.eqText, stmt: true });
+        steps.push({ etap: 0, co: 'Równanie', zapis: task.stepText, stmt: true });
         var normal = isNum(a1) && eq(C.numberOf(a1), ONE);
         steps.push({ etap: 0, co: 'Zapisuję postać y′ + P(x)y = Q(x)', rule: 'rr-liniowe-1',
             zapis: (normal ? '' : 'dzielę przez ' + show(a1) + ':\n') + lhsText([P, N(ONE)], 1) + ' = ' + show(Q) + '\nP(' + X + ') = ' + show(P) + ',  Q(' + X + ') = ' + show(Q),
@@ -481,31 +501,48 @@
         var A2 = C.numberOf(a2), a = div(C.numberOf(a1), A2), b = div(C.numberOf(a0), A2);
         var gx = tidy(C.cNeg(over(rest, a2))); // [EN] y″ + a·y′ + b·y = g(x)
         var steps = [];
-        steps.push({ etap: 0, co: 'Równanie', zapis: task.eqText, stmt: true });
+        steps.push({ etap: 0, co: 'Równanie', zapis: task.stepText, stmt: true });
         var normT = lhsText([N(b), N(a), N(ONE)], 2) + ' = ' + show(gx);
         if (!eq(A2, ONE)) steps.push({ etap: 0, co: 'Dzielę przez współczynnik przy y″', rule: 'rr-charakterystyczne', zapis: normT,
             why: 'Przy $y″$ ma stać $1$, wtedy współczynniki wchodzą wprost do równania charakterystycznego.' });
-        var charT = polyR(['r²', 'r', ''], [ONE, a, b]) + ' = 0';
-        steps.push({ etap: 0, co: 'Zapisuję równanie charakterystyczne', rule: 'rr-charakterystyczne', zapis: charT,
-            why: 'Szukam rozwiązań postaci $y=e^{r' + X + '}$; po wstawieniu $e^{r' + X + '}$ skraca się i zostaje równanie kwadratowe na $r$.' });
-        // [EN] pierwiastki r² + a·r + b = 0
-        var delta = sub(mul(a, a), mul(R(4), b));
-        var dT = 'Δ = ' + (isZero(a) ? '−4 · ' + par(b) : par(a) + '² − 4 · ' + par(b)) + ' = ' + fmt(delta);
-        var h = rootsOf(a, b, delta, X);
-        steps.push({ etap: 0, co: 'Liczę pierwiastki równania charakterystycznego', rule: h.rule, zapis: dT + '\n' + h.rootsText, why: h.why });
-        steps.push({ etap: 1, co: 'Zapisuję rozwiązanie równania jednorodnego', rule: h.rule, zapis: 'y_o = ' + pretty(show(h.yo)), why: h.yoWhy });
-        var Y = h.yo, yp = /** @type {Ex} */ ([]);
-        if (gx.length) {
-            var part = particular(gx, a, b, delta, X);
-            steps.push({ etap: 1, co: 'Przewiduję postać rozwiązania szczególnego', rule: 'rr-przewidywanie', zapis: 'y_s = ' + part.guess,
-                why: part.why });
-            steps.push({ etap: 1, co: 'Wyznaczam współczynniki', rule: 'rr-przewidywanie',
-                zapis: 'wstawiam y_s do równania i porównuję współczynniki:\n' + part.eqs.join('\n') + '\n' + part.vals.join(',  '),
-                why: 'Po wstawieniu $y_s$ obie strony muszą być równe dla każdego $' + X + '$, więc współczynniki przy tych samych funkcjach są równe.' });
-            yp = part.yp;
-            steps.push({ etap: 1, co: 'Składam rozwiązanie ogólne', rule: 'rr-przewidywanie', zapis: 'y_s = ' + show(yp) + '\ny = y_o + y_s = ' + pretty(plus(show(h.yo), show(yp))),
-                why: 'Rozwiązanie ogólne równania niejednorodnego to rozwiązanie jednorodnego plus jedno rozwiązanie szczególne.' });
-            Y = C.cAdd(h.yo, yp);
+        /** @type {any} */ var h = null;
+        var Y = /** @type {Ex} */ ([]), yp = /** @type {Ex} */ ([]), twice = isZero(a) && isZero(b) ? integrateTwice(gx, X) : null;
+        if (twice) { // y″ = g(x): bez równania charakterystycznego, wystarczy dwa razy scałkować
+            h = { yo: C.cAdd(C.cMul(V(C1), V(X)), V(C2)) };
+            yp = twice.g2; Y = C.cAdd(yp, h.yo);
+            steps.push({ etap: 1, co: 'Całkuję pierwszy raz', rule: 'tablica-calek', zapis: 'y′ = ∫ ' + wrap(show(gx)) + ' d' + X + ' = ' + twice.t1,
+                why: 'Prawa strona zależy tylko od $' + X + '$, więc $y′$ to całka z $y″$; dochodzi pierwsza stała.' });
+            steps.push({ etap: 1, co: 'Całkuję drugi raz', rule: 'tablica-calek', zapis: 'y = ∫ ' + wrap(twice.t1) + ' d' + X + ' = ' + twice.t2,
+                why: 'Jeszcze raz to samo: $y$ to całka z $y′$, a stała $C_1$ daje składnik $C_1' + X + '$.' });
+        } else {
+            var charT = polyR(['r²', 'r', ''], [ONE, a, b]) + ' = 0';
+            steps.push({ etap: 0, co: 'Zapisuję równanie charakterystyczne', rule: 'rr-charakterystyczne', zapis: charT,
+                why: 'Szukam rozwiązań postaci $y=e^{r' + X + '}$; po wstawieniu $e^{r' + X + '}$ skraca się i zostaje równanie kwadratowe na $r$.' });
+            // [EN] pierwiastki r² + a·r + b = 0
+            var delta = sub(mul(a, a), mul(R(4), b));
+            var dT = 'Δ = ' + (isZero(a) ? '−4 · ' + par(b) : par(a) + '² − 4 · ' + par(b)) + ' = ' + fmt(delta);
+            h = rootsOf(a, b, delta, X);
+            steps.push({ etap: 0, co: 'Liczę pierwiastki równania charakterystycznego', rule: h.rule, zapis: dT + '\n' + h.rootsText, why: h.why });
+            steps.push({ etap: 1, co: 'Zapisuję rozwiązanie równania jednorodnego', rule: h.rule, zapis: 'y_o = ' + pretty(show(h.yo)), why: h.yoWhy });
+            Y = h.yo;
+            if (gx.length) {
+                var part = particular(gx, a, b, delta, X);
+                steps.push({ etap: 1, co: 'Przewiduję postać rozwiązania szczególnego', rule: 'rr-przewidywanie', zapis: 'y_s = ' + part.guess,
+                    why: part.why });
+                var s1 = tidy(d(part.ys, X)), s2 = tidy(d(s1, X)), put = tidy(C.cAdd(C.cAdd(s2, C.cMul(N(a), s1)), C.cMul(N(b), part.ys)));
+                steps.push({ etap: 1, co: 'Liczę pochodne przewidywania', rule: 'rr-przewidywanie', zapis: 'y_s′ = ' + letters(show(s1)) + '\ny_s″ = ' + letters(show(s2)),
+                    why: 'Równanie zawiera pochodne, więc różniczkuję $y_s$ dwa razy; litery to na razie nieznane stałe.' });
+                steps.push({ etap: 1, co: 'Wstawiam przewidywanie do równania', rule: 'rr-przewidywanie',
+                    zapis: lhsText([N(b), N(a), N(ONE)], 2).replace(/y/g, 'y_s') + ' = ' + letters(show(put)) + '\n' + letters(show(put)) + ' = ' + show(gx),
+                    why: 'Po wstawieniu $y_s$ i jego pochodnych redukuję wyrazy podobne; ma wyjść prawa strona równania.' });
+                steps.push({ etap: 1, co: 'Wyznaczam współczynniki', rule: 'rr-przewidywanie',
+                    zapis: part.eqs.join('\n') + '\n' + part.vals.join(',  '),
+                    why: 'Obie strony mają być równe dla każdego $' + X + '$, więc liczby przy tych samych funkcjach też są równe.' });
+                yp = part.yp;
+                steps.push({ etap: 1, co: 'Składam rozwiązanie ogólne', rule: 'rr-przewidywanie', zapis: 'y_s = ' + show(yp) + '\ny = y_o + y_s = ' + pretty(plus(show(h.yo), show(yp))),
+                    why: 'Rozwiązanie ogólne równania niejednorodnego to rozwiązanie jednorodnego plus jedno rozwiązanie szczególne.' });
+                Y = C.cAdd(h.yo, yp);
+            }
         }
         var out, sol, Ys = Y;
         if (task.conds.length) {
@@ -531,11 +568,26 @@
             if (!satisfies(task, Ys, []) || !meetsConds(task, Ys)) fail();
         } else if (!satisfies(task, Y, [C1, C2])) fail();
         steps.push(checkStep(task, Ys, [N(b), N(a), N(ONE)], gx));
-        var yT = pretty(task.conds.length || !gx.length ? show(Ys) : plus(show(h.yo), show(yp)));
+        var yT = pretty(twice && !task.conds.length ? twice.t2 : task.conds.length || !gx.length ? show(Ys) : plus(show(h.yo), show(yp)));
         out = 'y = ' + yT; sol = { lhs: 'y', rhs: yT };
+        if (twice) return finish(task, method('rr-dwa-calkowania', 'Dwukrotne całkowanie', ['Równanie', 'Dwa całkowania', 'Wynik'], steps, out), out, sol);
         var sp = method('rr-charakterystyczne', gx.length ? 'Równanie charakterystyczne i przewidywanie' : 'Równanie charakterystyczne',
-            ['Równanie charakterystyczne', 'Rozwiązanie ogólne', 'Wynik'], steps, out);
+            ['Równanie na r', 'Rozwiązanie ogólne', 'Wynik'], steps, out);
         return finish(task, sp, out, sol);
+    }
+    /** Ax → A · x: nieznana stała przy zmiennej jako iloczyn, inaczej rysunek wzoru bierze „Ax” za słowo @param {string} t */
+    function letters(t) { return t.replace(/([A-Z])(?=[xt])/g, '$1 · '); }
+    /** y″ = g(x) → całki z g z nazwami stałych; null, gdy silnik którejś nie umie @param {Ex} gx @param {string} X */
+    function integrateTwice(gx, X) {
+        try {
+            var g1 = gx.length ? C.integrate(gx, X) : [], g2 = g1.length ? C.integrate(g1, X) : [];
+            C.setVar(X);
+            return { g2: g2, t1: (g1.length ? show(g1) + ' + ' : '') + C1, t2: (g2.length ? show(g2) + ' + ' : '') + C1 + X + ' + ' + C2 };
+        } catch (e) {
+            C.setVar(X);
+            if (!(e instanceof K.NotSupported)) throw e;
+            return null;
+        }
     }
     /** wielomian ze współczynnikami wymiernymi: c₀·n₀ + c₁·n₁ + … @param {string[]} names @param {Rat[]} cs */
     function polyR(names, cs) {
@@ -635,7 +687,7 @@
             var gr = groups[key], mono = []; for (var i = 0; i < m; i++) mono.push(ZERO); mono.push(c);
             if (kind === 's' && !isZero(be)) gr.Q = pAdd(gr.Q, mono); else gr.P = pAdd(gr.P, mono);
         });
-        var li = 0, guessT = [], eqs = [], vals = [], yp = /** @type {Ex} */ ([]), whys = [];
+        var li = 0, guessT = [], eqs = [], vals = [], yp = /** @type {Ex} */ ([]), ys = /** @type {Ex} */ ([]), whys = [];
         order.forEach(function (key) {
             var gr = groups[key], al = gr.al, be = gr.be, trig = !isZero(be);
             var m = Math.max(gr.P.length, gr.Q.length) - 1;
@@ -691,17 +743,16 @@
             var head = [pre, ex].filter(Boolean).join(' · ');
             guessT.push(!head ? body : /^[A-Z]$/.test(body) ? body + ' · ' + head : head + ' · (' + body + ')');
             basis.forEach(function (bs, k) {
-                if (isZero(sol[k])) return;
-                var tm = C.cMul(N(sol[k]), C.cPow(V(X), R(bs.pow)));
-                if (!bs.pow) tm = N(sol[k]);
+                var tm = bs.pow ? C.cPow(V(X), R(bs.pow)) : N(ONE);
                 if (!isZero(al)) tm = C.cMul(tm, expE(C.cMul(N(al), V(X))));
                 if (trig) tm = C.cMul(tm, C.cFn(bs.part ? 'sin' : 'cos', C.cMul(N(be), V(X))));
-                yp = C.cAdd(yp, tm);
+                ys = C.cAdd(ys, C.cMul(V(letters[k]), tm)); // y_s z literami, do pokazania pochodnych
+                if (!isZero(sol[k])) yp = C.cAdd(yp, C.cMul(N(sol[k]), tm));
             });
-            whys.push(s ? 'Liczba $' + (trig ? texR(al) + '+' + texR(be) + 'i' : texR(al)) + '$ jest ' + (s === 2 ? 'podwójnym ' : '') + 'pierwiastkiem równania charakterystycznego, więc przewidywanie mnożę przez $' + (s === 2 ? X + '^{2}' : X) + '$ (rezonans).'
+            whys.push(s ? 'Liczba $' + (trig ? (isZero(al) ? '' : texR(al) + '+') + (eq(be, ONE) ? '' : texR(be)) + 'i' : texR(al)) + '$ jest ' + (s === 2 ? 'podwójnym ' : '') + 'pierwiastkiem równania charakterystycznego, więc przewidywanie mnożę przez $' + (s === 2 ? X + '^{2}' : X) + '$ (rezonans).'
                 : 'Prawa strona ma postać ' + (trig ? 'z sinusem i cosinusem' : isZero(al) ? 'wielomianu' : 'wielomianu razy $e^{' + texR(al) + X + '}$') + ', więc $y_s$ przewiduję w tej samej postaci z nieznanymi współczynnikami' + (trig ? ' (zawsze oba: sinus i cosinus).' : '.'));
         });
-        return { guess: guessT.join(' + '), eqs: eqs, vals: vals, yp: yp, why: whys.join(' ') };
+        return { guess: guessT.join(' + '), eqs: eqs, vals: vals, yp: yp, ys: ys, why: whys.join(' ') };
     }
     /** układ liniowy nad ℚ: jedno rozwiązanie albo NotSupported @param {Rat[][]} M @param {Rat[]} rhs @param {number} n @returns {Rat[]} */
     function solveLin(M, rhs, n) {

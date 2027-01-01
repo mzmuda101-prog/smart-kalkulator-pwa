@@ -279,6 +279,8 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
         raise Skip("słowa")
     if re.search(r"(?<![a-zA-Z\\])f\s*(?:\^\{[^}]*\})?\s*(?:\\left)?\(", t) and str(var) != "f":
         raise Skip("f(a)")  # wartość funkcji (też f′(a), f⁽⁴⁾(a)) w punkcie, nie iloczyn f·(…): f(0) czytane jako f·0 = 0 dawało fałsz
+    if re.search(r"(?<![a-zA-Z\\])g\s*(?:\^\{[^}]*\})?\s*\\left\((?:0|u)\\right\)", t):
+        raise Skip("f(a)")  # g(0), g′(0), g(u): funkcja pomocnicza w Taylorze (podstawienie u = x²)
     def periodic(m):  # 0{,}1(6) → (16 − 1)/90: ułamek okresowy (okres w nawiasie to nie mnożenie)
         i, a, p = m.group(1), m.group(2), m.group(3)
         return "(%d/%d)" % (int(i + a + p) - int(i + a), 10 ** (len(a) + len(p)) - 10 ** len(a))

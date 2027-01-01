@@ -1051,21 +1051,47 @@
         return finish('Macierze', zadanie, rS, [m.sposob], null);
     }
 
+    // ── „Pokaż, jak”: rachunek schowany w kroku ──────────────
+    /** „c₁₁ = 1 · 5 + 2 · 7 = 19” dla każdego pola iloczynu @param {Matrix} A @param {Matrix} B @param {Matrix} res @returns {string[]} */
+    function mulLines(A, B, res) {
+        /** @type {string[]} */ var lines = [];
+        for (var i = 0; i < A.rows; i++) {
+            for (var j = 0; j < B.cols; j++) {
+                /** @type {string[]} */ var terms = [];
+                for (var k = 0; k < A.cols; k++) terms.push(rFmtParen(A.data[i][k]) + ' · ' + rFmtParen(B.data[k][j]));
+                lines.push('c' + subNum(i + 1) + subNum(j + 1) + ' = ' + terms.join(' + ') + ' = ' + rFmt(res.data[i][j]));
+            }
+        }
+        return lines;
+    }
+    /** @param {Matrix} A @param {Matrix} B @param {Matrix} res */
+    function mulHow(A, B, res) {
+        return { jak: [{
+            co: 'Mnożę wiersze pierwszej macierzy przez kolumny drugiej', po: { zapis: mulLines(A, B, res).join('\n') }, relacja: ':', reguła: 'macierz-mnozenie',
+            dlaczego: 'Pole $c_{ij}$ powstaje z wiersza $i$ pierwszej macierzy i kolumny $j$ drugiej.',
+        }] };
+    }
+    /** rachunek polecanego sposobu innego zadania, np. wyznacznika wewnątrz wyrażenia @param {any} res wynik solveDet, solveInverse, solveRank… */
+    function howOf(res) {
+        var list = res.explain.solution.sposoby;
+        var best = list.filter(function (/** @type {any} */ s) { return s.polecany; })[0] || list[0];
+        return { jak: best.elementy.filter(function (/** @type {any} */ e) { return !e.stwierdzenie; }).map(function (/** @type {any} */ e) {
+            return Object.assign({ co: e.co, po: e.po, relacja: e.relacja, reguła: e.reguła, dlaczego: e.dlaczego }, e.zmiana ? { zmiana: e.zmiana } : {});
+        }) };
+    }
+    /** „1 · 6 − 4 · 2 = 6 − 8 = −2” @param {Matrix} M macierz 2×2 */
+    function det2Calc(M) {
+        var d = M.data, p = rMul(d[0][0], d[1][1]), q = rMul(d[0][1], d[1][0]);
+        return rFmtParen(d[0][0]) + ' · ' + rFmtParen(d[1][1]) + ' − ' + rFmtParen(d[0][1]) + ' · ' + rFmtParen(d[1][0])
+            + ' = ' + rFmt(p) + ' − ' + rFmtParen(q) + ' = ' + rFmt(rSub(p, q));
+    }
+
     /** @param {Matrix} A @param {Matrix} B */
     function solveMul(A, B) {
         var res = matMul(A, B);
         var aS = fmtMatrix(A), bS = fmtMatrix(B), rS = fmtMatrix(res);
         var zadanie = aS + ' · ' + bS;
-        /** @type {string[]} */ var calcLines = [];
-        for (var i = 0; i < A.rows; i++) {
-            for (var j = 0; j < B.cols; j++) {
-                /** @type {string[]} */ var terms = [];
-                for (var k = 0; k < A.cols; k++) {
-                    terms.push(rFmtParen(A.data[i][k]) + ' · ' + rFmtParen(B.data[k][j]));
-                }
-                calcLines.push('c' + subNum(i + 1) + subNum(j + 1) + ' = ' + terms.join(' + ') + ' = ' + rFmt(res.data[i][j]));
-            }
-        }
+        var calcLines = mulLines(A, B, res);
         var m = makeMethod({
             id: 'macierz-mnozenie', nazwa: 'Iloczyn macierzy (wiersz × kolumna)',
             opis: 'Każdy wiersz pierwszej mnożymy przez każdą kolumnę drugiej', polecany: true,
@@ -1074,7 +1100,7 @@
             b.krok({ etap: 0, co: 'Działanie', po: { zapis: zadanie }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.krok({
                 etap: 1, co: 'Mnożę wiersze pierwszej macierzy przez kolumny drugiej',
-                po: { zapis: '⟦' + calcLines.slice(0, 9).join('\n') + '⟧' },
+                po: { zapis: calcLines.join('\n') },
                 relacja: ':', reguła: 'macierz-mnozenie',
                 dlaczego: 'Wymiary $' + A.rows + '\\times ' + A.cols + '$ i $' + B.rows + '\\times ' + B.cols + '$ dają macierz $' + res.rows + '\\times ' + res.cols + '$.',
             });
@@ -1119,23 +1145,14 @@
                 });
             } else if (n > 1) {
                 var cur = matClone(A);
-                var stepCount = Math.min(n, 4);
-                for (var p = 2; p <= stepCount; p++) {
-                    var prevS = fmtMatrix(cur);
+                for (var p = 2; p <= n; p++) {
+                    var prev = cur, prevS = fmtMatrix(cur);
                     cur = matMul(cur, A);
                     b.krok({
                         etap: 1, co: 'Mnożę kolejną potęgę macierzy',
                         po: { zapis: '⟦' + prevS + ' · ' + aS + ' = ' + fmtMatrix(cur) + '⟧' },
                         relacja: ':', reguła: 'macierz-potega',
-                        dlaczego: 'Wyznaczamy potęgę stopnia ' + p + ', mnożąc poprzedni wynik przez macierz wejściową.',
-                    });
-                }
-                if (n > stepCount) {
-                    b.krok({
-                        etap: 1, co: 'Kończę potęgowanie macierzy',
-                        po: { zapis: '⟦' + zadanie + ' = ' + rS + '⟧' },
-                        relacja: ':', reguła: 'macierz-potega',
-                        dlaczego: 'Dalsze szybkie potęgowanie daje dokładną macierz stopnia ' + n + '.',
+                        dlaczego: 'Wyznaczamy potęgę stopnia ' + p + ', mnożąc poprzedni wynik przez macierz wejściową.', zmiana: mulHow(prev, A, cur),
                     });
                 }
             } else {
@@ -1145,13 +1162,13 @@
                     etap: 1, co: 'Wyznaczam macierz odwrotną',
                     po: { zapis: '⟦' + aS + '^(−1) = ' + invS + '⟧' },
                     relacja: ':', reguła: 'macierz-odwrotna',
-                    dlaczego: 'Ujemna potęga oznacza najpierw odwrócenie macierzy, a potem podniesienie jej do potęgi ' + (-n) + '.',
+                    dlaczego: 'Ujemna potęga oznacza najpierw odwrócenie macierzy, a potem podniesienie jej do potęgi ' + (-n) + '.', zmiana: howOf(solveInverse(A)),
                 });
                 b.krok({
                     etap: 1, co: 'Podnoszę macierz odwrotną do potęgi',
                     po: { zapis: '⟦' + invS + '^' + (-n) + ' = ' + rS + '⟧' },
                     relacja: ':', reguła: 'macierz-potega',
-                    dlaczego: 'Mnożymy wyznaczoną macierz odwrotną przez siebie ' + (-n) + ' razy.',
+                    dlaczego: 'Mnożymy ' + (-n) + ' takie same czynniki: wyznaczoną macierz odwrotną.', zmiana: howOf(solvePow(inv, -n)),
                 });
             }
             b.krok({ etap: 1, co: 'Wynik', po: { zapis: rS }, relacja: ':', stwierdzenie: true, dlaczego: '' });
@@ -1236,9 +1253,6 @@
         }
 
         if (n === 2) {
-            var a = A.data[0][0], b0 = A.data[0][1], c = A.data[1][0], d = A.data[1][1];
-            var p1 = rMul(a, d), p2 = rMul(b0, c);
-            var expr2 = rFmtParen(a) + ' · ' + rFmtParen(d) + ' − ' + rFmtParen(b0) + ' · ' + rFmtParen(c);
             var m2 = makeMethod({
                 id: 'macierz-det-2x2', nazwa: 'Wzór na krzyż (ad − bc)',
                 opis: 'Iloczyn głównej przekątnej minus iloczyn drugiej przekątnej', polecany: true,
@@ -1247,7 +1261,7 @@
                 b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: zadanie }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.krok({
                     etap: 0, co: 'Mnożę na krzyż i odejmuję przekątne',
-                    po: { zapis: '⟦' + zadanie + ' = ' + expr2 + ' = ' + rFmt(p1) + ' − ' + rFmtParen(p2) + ' = ' + dS + '⟧' },
+                    po: { zapis: zadanie + ' = ' + det2Calc(A).replace(/ = ([^=]*)$/, ' = ⟦$1⟧') },
                     relacja: ':', reguła: 'macierz-wyznacznik-2x2',
                     dlaczego: 'Od iloczynu głównej przekątnej odejmujemy iloczyn drugiej przekątnej.',
                 });
@@ -1276,8 +1290,10 @@
             var pTermStr = function (/** @type {Rat} */ x, /** @type {Rat} */ y, /** @type {Rat} */ z) {
                 return rFmtParen(x) + ' · ' + rFmtParen(y) + ' · ' + rFmtParen(z);
             };
-            var sarrusExpr = pTermStr(M3[0][0], M3[1][1], M3[2][2]) + ' + ' + pTermStr(M3[0][1], M3[1][2], M3[2][0]) + ' + ' + pTermStr(M3[0][2], M3[1][0], M3[2][1])
-                + ' − ' + pTermStr(M3[0][2], M3[1][1], M3[2][0]) + ' − ' + pTermStr(M3[0][0], M3[1][2], M3[2][1]) + ' − ' + pTermStr(M3[0][1], M3[1][0], M3[2][2]);
+            // dwie krótkie sumy zamiast jednej długiej linii, która na telefonie nie mieściła się w karcie
+            var sarrusUp = pTermStr(M3[0][0], M3[1][1], M3[2][2]) + ' + ' + pTermStr(M3[0][1], M3[1][2], M3[2][0]) + ' + ' + pTermStr(M3[0][2], M3[1][0], M3[2][1]);
+            var sarrusDown = pTermStr(M3[0][2], M3[1][1], M3[2][0]) + ' + ' + pTermStr(M3[0][0], M3[1][2], M3[2][1]) + ' + ' + pTermStr(M3[0][1], M3[1][0], M3[2][2]);
+            var sumOf = function (/** @type {Rat[]} */ t, /** @type {Rat} */ total) { return rFmt(t[0]) + ' + ' + rFmtParen(t[1]) + ' + ' + rFmtParen(t[2]) + ' = ' + rFmt(total); };
 
             var mSarrus = makeMethod({
                 id: 'macierz-sarrus', nazwa: 'Reguła Sarrusa',
@@ -1287,15 +1303,16 @@
                 b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: zadanie }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.krok({
                     etap: 0, co: 'Stosuję regułę Sarrusa',
-                    po: { zapis: '⟦' + zadanie + ' = ' + sarrusExpr + '⟧' },
+                    po: { zapis: 'S₁ = ⟦' + sarrusUp + '⟧\nS₂ = ⟦' + sarrusDown + '⟧' },
                     relacja: ':', reguła: 'macierz-sarrus',
-                    dlaczego: 'Dodajemy trzy iloczyny wzdłuż przekątnych w dół i odejmujemy trzy wzdłuż przekątnych w górę.',
+                    dlaczego: '$S_1$ to trzy iloczyny po przekątnych w dół, a $S_2$ trzy po przekątnych w górę.',
                 });
                 b.krok({
                     etap: 1, co: 'Sumuję iloczyny przekątnych',
-                    po: { zapis: '⟦' + zadanie + ' = ' + rFmt(sarrusPlus) + ' − ' + rFmtParen(sarrusMinus) + ' = ' + dS + '⟧' },
+                    po: { zapis: 'S₁ = ' + sumOf([pos1, pos2, pos3], sarrusPlus) + '\nS₂ = ' + sumOf([neg1, neg2, neg3], sarrusMinus)
+                        + '\n' + zadanie + ' = S₁ − S₂ = ' + rFmt(sarrusPlus) + ' − ' + rFmtParen(sarrusMinus) + ' = ⟦' + dS + '⟧' },
                     relacja: ':', reguła: 'macierz-sarrus',
-                    dlaczego: 'Zbieramy osobno część dodatnią i ujemną, a następnie odejmujemy.',
+                    dlaczego: 'Liczymy sześć iloczynów, zbieramy je w dwie sumy i od pierwszej odejmujemy drugą.',
                 });
                 b.krok({ etap: 1, co: 'Wynik', po: { zapis: dS }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.wynik({ zapis: dS });
@@ -1305,6 +1322,8 @@
             var axisLabel = (line.axis === 'row' ? 'wiersza ' : 'kolumny ') + (line.index + 1);
             /** @type {string[]} */ var lapTerms = [];
             /** @type {string[]} */ var lapVals = [];
+            /** @type {string[]} */ var lapPut = [];
+            /** @type {string[]} */ var minorLines = [];
             for (var k = 0; k < 3; k++) {
                 var rr = line.axis === 'row' ? line.index : k;
                 var cc = line.axis === 'row' ? k : line.index;
@@ -1316,6 +1335,8 @@
                 var termVal = rMul(signedEl, mDet);
                 lapTerms.push((lapTerms.length ? (signedEl.n < 0n ? ' − ' : ' + ') : (signedEl.n < 0n ? '−' : ''))
                     + rFmtParen(rAbs(signedEl)) + ' · det(' + fmtMatrix(minor) + ')');
+                minorLines.push('det(' + fmtMatrix(minor) + ') = ' + det2Calc(minor));
+                lapPut.push((lapPut.length ? (signedEl.n < 0n ? ' − ' : ' + ') : (signedEl.n < 0n ? '−' : '')) + rFmtParen(rAbs(signedEl)) + ' · ' + rFmtParen(mDet));
                 lapVals.push((lapVals.length ? (termVal.n < 0n ? ' − ' : ' + ') : (termVal.n < 0n ? '−' : ''))
                     + rFmt(rAbs(termVal)));
             }
@@ -1324,22 +1345,28 @@
 
             var mLaplace = makeMethod({
                 id: 'macierz-laplace', nazwa: 'Rozwinięcie Laplace’a',
-                opis: 'Wybieramy ' + (line.axis === 'row' ? 'wiersz' : 'kolumnę') + ' z największą liczbą zer (' + line.zeros + ')',
+                opis: line.zeros ? 'Wybieramy ' + (line.axis === 'row' ? 'wiersz' : 'kolumnę') + ' z największą liczbą zer (' + line.zeros + ')' : 'Wybieramy 1. wiersz (żadna linia nie ma zer)',
                 polecany: preferLaplace,
                 plan: ['Wybór linii z zerami', 'Wyznaczniki 2×2 i suma'],
             }, function (b) {
                 b.krok({ etap: 0, co: 'Wyrażenie', po: { zapis: zadanie }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.krok({
                     etap: 0, co: 'Rozwijam wyznacznik względem ' + axisLabel,
-                    po: { zapis: '⟦' + zadanie + ' = ' + lapExpr + '⟧' },
+                    po: { zapis: zadanie + ' = ⟦' + lapExpr + '⟧' },
                     relacja: ':', reguła: 'macierz-laplace',
-                    dlaczego: 'Ta linia ma najwięcej zer, więc omijamy zbędne minory i liczymy mniej wyznaczników $2\\times 2$.',
+                    dlaczego: line.zeros ? 'Ta linia ma najwięcej zer, więc omijamy zbędne minory i liczymy mniej wyznaczników $2\\times 2$.' : 'Żadna linia nie ma zer, więc bierzemy pierwszy wiersz. Każda inna linia dałaby ten sam wynik.',
+                });
+                if (minorLines.length) b.krok({
+                    etap: 1, co: 'Liczę wyznaczniki podmacierzy 2×2',
+                    po: { zapis: minorLines.join('\n') },
+                    relacja: ':', reguła: 'macierz-wyznacznik-2x2',
+                    dlaczego: 'Każdy mały wyznacznik liczymy na krzyż: główna przekątna minus druga.',
                 });
                 b.krok({
-                    etap: 1, co: 'Liczę wyznaczniki podmacierzy 2×2',
-                    po: { zapis: '⟦' + zadanie + ' = ' + lapValExpr + ' = ' + dS + '⟧' },
-                    relacja: ':', reguła: 'macierz-wyznacznik-2x2',
-                    dlaczego: 'Każdy mały wyznacznik liczymy na krzyż, mnożymy przez współczynnik i dodajemy.',
+                    etap: 1, co: 'Wstawiam podwyznaczniki i sumuję',
+                    po: { zapis: zadanie + ' = ' + (lapPut.length ? lapPut.join('') : '0') + (lapVals.length > 1 ? ' = ' + lapValExpr : '') + (lapPut.length ? ' = ⟦' + dS + '⟧' : '') },
+                    relacja: ':', reguła: 'macierz-laplace',
+                    dlaczego: 'Policzone wartości mnożę przez wyrazy linii z ich znakami i dodaję.',
                 });
                 b.krok({ etap: 1, co: 'Wynik', po: { zapis: dS }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.wynik({ zapis: dS });
@@ -1402,6 +1429,7 @@
                     po: { zapis: '⟦det(' + aS + ') = 0⟧' },
                     relacja: ':', reguła: 'macierz-odwrotna',
                     dlaczego: 'Macierz kwadratowa jest odwracalna wtedy i tylko wtedy, gdy jej wyznacznik jest różny od zera.',
+                    zmiana: howOf(solveDet(A)),
                 });
                 b.krok({ etap: 1, co: 'Wynik', po: { zapis: singMsg }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.wynik({ zapis: singMsg });
@@ -1425,6 +1453,7 @@
                 po: { zapis: '⟦det(' + aS + ') = ' + dS + ' ≠ 0⟧' },
                 relacja: ':', reguła: 'macierz-odwrotna',
                 dlaczego: 'Wyznacznik jest niezerowy, więc macierz odwrotna istnieje i jest wyznaczona jednoznacznie.',
+                zmiana: howOf(solveDet(A)),
             });
             b.krok({
                 etap: 0, co: 'Buduję macierz blokową [A | I]',
@@ -1458,9 +1487,9 @@
             var mAdj = makeMethod({
                 id: A.rows === 2 ? 'macierz-odwrotna-2x2' : 'macierz-odwrotna-dopelnienia',
                 nazwa: A.rows === 2 ? 'Wzór dla macierzy 2×2' : 'Macierz dopełnień algebraicznych',
-                opis: A.rows === 2 ? 'Zamiana przekątnej, zmiana znaków i dzielenie przez det(A)' : 'A⁻¹ = (1/det A) · (A^D)',
+                opis: A.rows === 2 ? 'Zamiana przekątnej, zmiana znaków i dzielenie przez det(A)' : 'A⁻¹ = (1/det A) · (A^D)^T, gdzie A^D to macierz dopełnień',
                 polecany: A.rows === 2,
-                plan: ['Wyznacznik det(A)', 'Macierz dołączona i skalowanie', 'Sprawdzenie A · A⁻¹ = I'],
+                plan: ['Wyznacznik det(A)', 'Macierz dołączona (A^D)^T i skalowanie', 'Sprawdzenie A · A⁻¹ = I'],
             }, function (b) {
                 b.krok({ etap: 0, co: 'Macierz', po: { zapis: zadanie }, relacja: ':', stwierdzenie: true, dlaczego: '' });
                 b.krok({
@@ -1468,13 +1497,30 @@
                     po: { zapis: '⟦det(' + aS + ') = ' + dS + ' ≠ 0⟧' },
                     relacja: ':', reguła: A.rows === 2 ? 'macierz-wyznacznik-2x2' : 'macierz-sarrus',
                     dlaczego: 'Wyznacznik jest niezerowy, więc możemy podzielić przez niego macierz dołączoną.',
+                    zmiana: howOf(solveDet(A)),
                 });
                 if (A.rows === 3) {
                     b.krok({
-                        etap: 1, co: 'Wyznaczam macierz dopełnień i transponuję',
-                        po: { zapis: '⟦' + fmtMatrix(adjInfo.cof) + '^T = ' + fmtMatrix(adjInfo.adj) + '⟧' },
+                        etap: 1, co: 'Liczę dziewięć dopełnień algebraicznych',
+                        po: { zapis: 'A^D = ⟦' + fmtMatrix(adjInfo.cof) + '⟧' },
+                        relacja: ':', reguła: 'macierz-laplace',
+                        dlaczego: 'Dopełnienie $D_{ij}=(-1)^{i+j}\\cdot M_{ij}$ to wyznacznik po skreśleniu wiersza $i$ i kolumny $j$, ze znakiem.',
+                        zmiana: { jak: [0, 1, 2].map(function (i) { return {
+                            co: 'Dopełnienia z wiersza ' + (i + 1),
+                            po: { zapis: [0, 1, 2].map(function (j) {
+                                var mn = matMinor(A, i, j), odd = (i + j) % 2 === 1, v = adjInfo.cof.data[i][j];
+                                return 'D' + subNum(i + 1) + subNum(j + 1) + ' = ' + (odd ? '−' : '') + 'det(' + fmtMatrix(mn) + ') = '
+                                    + (odd ? '−(' + det2Calc(mn).split(' = ')[0] + ')' : det2Calc(mn).split(' = ')[0]) + ' = ' + rFmt(v);
+                            }).join('\n') },
+                            relacja: ':', reguła: 'macierz-wyznacznik-2x2',
+                            dlaczego: 'Minus stoi tam, gdzie suma numerów wiersza i kolumny jest nieparzysta.',
+                        }; }) },
+                    });
+                    b.krok({
+                        etap: 1, co: 'Transponuję macierz dopełnień',
+                        po: { zapis: '(A^D)^T = ' + fmtMatrix(adjInfo.cof) + '^T = ⟦' + fmtMatrix(adjInfo.adj) + '⟧' },
                         relacja: ':', reguła: 'macierz-transpozycja',
-                        dlaczego: 'Każde dopełnienie to wyznacznik podmacierzy ze znakiem $(-1)^{i+j}$, potem zamieniamy wiersze z kolumnami.',
+                        dlaczego: 'Zamieniamy wiersze z kolumnami i dostajemy macierz dołączoną.',
                     });
                 }
                 b.krok({
@@ -1887,7 +1933,17 @@
 
     /** @typedef {{ kind: 'mat', v: Matrix } | { kind: 'num', v: Rat }} MVal */
 
-    /** @param {MNode} node @param {Array<{ co: string, math: string, rule: string, why: string }>} log @returns {MVal} */
+    /** działanie na liczbach w wyrażeniu z macierzami: „−2 + 5 = 3”; samych liczb wpisanych przez ucznia (1/2) nie komentujemy
+     * @param {any} node @param {Rat} x @param {Rat} y @param {string} sym @param {Rat} out @param {any[]} log @returns {MVal} */
+    function numStep(node, x, y, sym, out, log) {
+        var v = checkRat(out);
+        if (node.a.k !== 'num' || node.b.k !== 'num') {
+            log.push({ co: 'Działam na otrzymanych liczbach', math: (sym === ' + ' || sym === ' − ' ? rFmt(x) : rFmtParen(x)) + sym + rFmtParen(y) + ' = ⟦' + rFmt(v) + '⟧', rule: 'kolejnosc-dzialan', why: 'Macierzy już tu nie ma, zostało zwykłe działanie na liczbach.' });
+        }
+        return { kind: 'num', v: v };
+    }
+
+    /** @param {MNode} node @param {Array<{ co: string, math: string, rule: string, why: string, how?: any }>} log @returns {MVal} */
     function evalMNode(node, log) {
         if (node.k === 'mat') return { kind: 'mat', v: node.v };
         if (node.k === 'num') return { kind: 'num', v: node.v };
@@ -1915,6 +1971,7 @@
                 math: '⟦' + fmtMatrix(ap.v) + '^(' + eStr + ') = ' + fmtMatrix(pm) + '⟧',
                 rule: node.exp === -1 ? 'macierz-odwrotna' : 'macierz-potega',
                 why: node.exp === -1 ? 'Wyznaczamy macierz odwrotną spełniającą $A\\cdot A^{-1}=I$.' : 'Wykonujemy mnożenie macierzy przez samą siebie.',
+                how: howOf(solvePow(ap.v, node.exp)),
             });
             return { kind: 'mat', v: pm };
         }
@@ -1923,7 +1980,7 @@
             if (af.kind !== 'mat') failMatrix('Funkcja ' + node.name + ' wymaga macierzy');
             if (node.name === 'det' || node.name === 'wyznacznik') {
                 var dv = matDet(af.v);
-                log.push({ co: 'Liczę wyznacznik macierzy', math: '⟦det(' + fmtMatrix(af.v) + ') = ' + rFmt(dv) + '⟧', rule: af.v.rows === 2 ? 'macierz-wyznacznik-2x2' : 'macierz-laplace', why: 'Wyznaczamy dokładną wartość wyznacznika tej macierzy.' });
+                log.push({ co: 'Liczę wyznacznik macierzy', math: '⟦det(' + fmtMatrix(af.v) + ') = ' + rFmt(dv) + '⟧', rule: af.v.rows === 2 ? 'macierz-wyznacznik-2x2' : 'macierz-laplace', why: 'Wyznaczamy dokładną wartość wyznacznika tej macierzy.', how: howOf(solveDet(af.v)) });
                 return { kind: 'num', v: dv };
             }
             if (node.name === 'tr' || node.name === 'trace' || node.name === 'slad') {
@@ -1939,19 +1996,19 @@
             if (node.name === 'odwrotna' || node.name === 'inv') {
                 var invM = matInv(af.v);
                 if (!invM) failMatrix('Macierz osobliwa (det = 0) — odwrotna nie istnieje');
-                log.push({ co: 'Wyznaczam macierz odwrotną', math: '⟦' + fmtMatrix(af.v) + '^(−1) = ' + fmtMatrix(invM) + '⟧', rule: 'macierz-odwrotna', why: 'Wyznaczamy macierz odwrotną spełniającą $A\\cdot A^{-1}=I$.' });
+                log.push({ co: 'Wyznaczam macierz odwrotną', math: '⟦' + fmtMatrix(af.v) + '^(−1) = ' + fmtMatrix(invM) + '⟧', rule: 'macierz-odwrotna', why: 'Wyznaczamy macierz odwrotną spełniającą $A\\cdot A^{-1}=I$.', how: howOf(solveInverse(af.v)) });
                 return { kind: 'mat', v: invM };
             }
             if (node.name === 'rzad' || node.name === 'rank') {
                 var rk = R(matRankVerified(af.v).rank);
-                log.push({ co: 'Wyznaczam rząd macierzy', math: '⟦rząd(' + fmtMatrix(af.v) + ') = ' + rFmt(rk) + '⟧', rule: 'macierz-rzad', why: 'Liczba niezerowych wierszy po schodkowaniu daje rząd.' });
+                log.push({ co: 'Wyznaczam rząd macierzy', math: '⟦rząd(' + fmtMatrix(af.v) + ') = ' + rFmt(rk) + '⟧', rule: 'macierz-rzad', why: 'Liczba niezerowych wierszy po schodkowaniu daje rząd.', how: howOf(solveRank(af.v)) });
                 return { kind: 'num', v: rk };
             }
             failMatrix('Nieznana operacja macierzowa: ' + node.name);
         }
         var l = evalMNode(node.a, log), r = evalMNode(node.b, log);
         if (node.k === 'add' || node.k === 'sub') {
-            if (l.kind === 'num' && r.kind === 'num') return { kind: 'num', v: checkRat(node.k === 'add' ? rAdd(l.v, r.v) : rSub(l.v, r.v)) };
+            if (l.kind === 'num' && r.kind === 'num') return numStep(node, l.v, r.v, node.k === 'add' ? ' + ' : ' − ', node.k === 'add' ? rAdd(l.v, r.v) : rSub(l.v, r.v), log);
             if (l.kind !== 'mat' || r.kind !== 'mat') failMatrix('Nie można dodawać ani odejmować liczby i macierzy');
             var sr = node.k === 'add' ? matAdd(l.v, r.v) : matSub(l.v, r.v);
             var sym = node.k === 'add' ? ' + ' : ' − ';
@@ -1964,7 +2021,7 @@
             return { kind: 'mat', v: sr };
         }
         if (node.k === 'mul') {
-            if (l.kind === 'num' && r.kind === 'num') return { kind: 'num', v: checkRat(rMul(l.v, r.v)) };
+            if (l.kind === 'num' && r.kind === 'num') return numStep(node, l.v, r.v, ' · ', rMul(l.v, r.v), log);
             if (l.kind === 'num' && r.kind === 'mat') {
                 var scL = matScale(l.v, r.v);
                 log.push({ co: 'Mnożę każdy element macierzy przez liczbę', math: '⟦' + rFmtParen(l.v) + ' · ' + fmtMatrix(r.v) + ' = ' + fmtMatrix(scL) + '⟧', rule: 'macierz-skalar', why: 'Mnożymy każdą komórkę macierzy przez skalar.' });
@@ -1976,13 +2033,13 @@
                 return { kind: 'mat', v: scR };
             }
             var mm = matMul(/** @type {Matrix} */ (l.v), /** @type {Matrix} */ (r.v));
-            log.push({ co: 'Mnożę macierze', math: '⟦' + fmtMatrix(/** @type {Matrix} */ (l.v)) + ' · ' + fmtMatrix(/** @type {Matrix} */ (r.v)) + ' = ' + fmtMatrix(mm) + '⟧', rule: 'macierz-mnozenie', why: 'Mnożymy kolejne wiersze pierwszej macierzy przez kolumny drugiej.' });
+            log.push({ co: 'Mnożę macierze', math: '⟦' + fmtMatrix(/** @type {Matrix} */ (l.v)) + ' · ' + fmtMatrix(/** @type {Matrix} */ (r.v)) + ' = ' + fmtMatrix(mm) + '⟧', rule: 'macierz-mnozenie', why: 'Mnożymy kolejne wiersze pierwszej macierzy przez kolumny drugiej.', how: mulHow(/** @type {Matrix} */ (l.v), /** @type {Matrix} */ (r.v), mm) });
             return { kind: 'mat', v: mm };
         }
         if (node.k === 'div') {
             if (r.kind !== 'num') failMatrix('Dzielenie przez macierz zapisz jako mnożenie przez macierz odwrotną A^(-1)');
             if (rIsZero(r.v)) failMatrix('Dzielenie przez zero');
-            if (l.kind === 'num') return { kind: 'num', v: checkRat(rDiv(l.v, r.v)) };
+            if (l.kind === 'num') return numStep(node, l.v, r.v, '/', rDiv(l.v, r.v), log);
             var invSc = rDiv(ONE, r.v);
             var divM = matScale(invSc, l.v);
             log.push({ co: 'Dzielę każdy element macierzy przez liczbę', math: '⟦' + rFmtParen(invSc) + ' · ' + fmtMatrix(l.v) + ' = ' + fmtMatrix(divM) + '⟧', rule: 'macierz-skalar', why: 'Dzielenie macierzy przez liczbę to mnożenie każdego elementu przez jej odwrotność.' });
@@ -2039,7 +2096,7 @@
             return finish('Macierze', mS, mS, [mSolo.sposob], null);
         }
 
-        /** @type {Array<{ co: string, math: string, rule: string, why: string }>} */ var log = [];
+        /** @type {Array<{ co: string, math: string, rule: string, why: string, how?: any }>} */ var log = [];
         var out = evalMNode(ast, log);
         var outStr = out.kind === 'mat' ? fmtMatrix(out.v) : rFmt(out.v);
         var numVal = out.kind === 'num' ? rToNum(out.v) : null;
@@ -2051,7 +2108,7 @@
         }, function (b) {
             b.krok({ etap: 0, co: 'Działanie', po: { zapis: cleanZad }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             for (var li = 0; li < log.length; li++) {
-                b.krok({ etap: 1, co: log[li].co, po: { zapis: log[li].math }, relacja: ':', reguła: log[li].rule, dlaczego: log[li].why });
+                b.krok({ etap: 1, co: log[li].co, po: { zapis: log[li].math }, relacja: ':', reguła: log[li].rule, dlaczego: log[li].why, ...(log[li].how ? { zmiana: log[li].how } : {}) });
             }
             b.krok({ etap: 1, co: 'Wynik', po: { zapis: outStr }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             b.wynik({ zapis: outStr });

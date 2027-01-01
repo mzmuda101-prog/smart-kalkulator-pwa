@@ -146,9 +146,10 @@
         b.krok({ etap: 0, co: 'Zapisujemy schemat reakcji', po: state(r, ts.map(() => q(1n))), relacja: ':', stwierdzenie: true, dlaczego: SCHEMAT + givenNote(r) });
         const a = anchorOf(r);
         coef[a] = q(1n);
-        const tie = ts.filter((/** @type {any} */ t) => size(t) === size(ts[a])).length > 1;
+        const big = ts.filter((/** @type {any} */ t) => size(t) === size(ts[a])), names = big.map((/** @type {any} */ t) => C().speciesText(t));
         b.krok({ etap: 0, co: 'Zaczynamy od ' + name(a), po: state(r, coef, new Set([a])), relacja: ':', stwierdzenie: true,
-            dlaczego: (tie ? 'Żaden wzór nie ma więcej atomów od pozostałych, więc zaczynamy od pierwszego.'
+            dlaczego: (big.length === ts.length ? 'Wszystkie wzory mają tyle samo atomów, więc zaczynamy od pierwszego.'
+                : big.length > 1 ? 'Najwięcej atomów (po ' + size(ts[a]) + ') mają ' + names.slice(0, -1).join(', ') + ' i ' + names[names.length - 1] + ', więc bierzemy pierwszy z nich.'
                 : 'To wzór z największą liczbą atomów, więc ustala najwięcej pierwiastków naraz.') + ' Przyjmujemy przed nim 1, a resztę liczymy od niego.' });
         const ints = closeByInspection(r, coef, ctx.coefs, b, 1);
         const fin = finalState(r, ints);
@@ -215,7 +216,7 @@
         val[a] = q(1n);
         b.krok({ etap: 1, co: 'Przyjmujemy ' + L[a] + ' = 1', po: { zapis: L[a] + ' = 1' }, relacja: ':', stwierdzenie: true,
             dlaczego: 'Całą reakcję można pomnożyć przez dowolną liczbę, więc jedną literę ustalamy sami. Bierzemy tę przy wzorze ' + C().speciesText(ts[a])
-                + (ts.filter((/** @type {any} */ t) => size(t) === size(ts[a])).length > 1 ? ', pierwszym z równie prostych.' : ', bo ma najwięcej atomów.') });
+                + (ts.filter((/** @type {any} */ t) => size(t) === size(ts[a])).length > 1 ? ', pierwszym z tych, które mają najwięcej atomów.' : ', bo ma najwięcej atomów.') });
         let guard = 0;
         while (val.some((v) => !v) && guard++ < ts.length * els.length) {
             const el = els.find((e) => ts.map((_t, i) => i).filter((i) => cnt(ts[i], e) && !val[i]).length === 1);
@@ -567,13 +568,25 @@
         b.wynik(fin);
     }
 
+    /**
+     * spalanie pierwiastka albo związku C, H, O w tlenie do tlenków i synteza jednego związku z pierwiastków (bez jonów) @param {any} r
+     * @returns {boolean}
+     */
+    function simpleBurning(r) {
+        const kinds = (/** @type {any} */ t) => Object.keys(t.atoms), pure = (/** @type {any} */ t) => kinds(t).length === 1;
+        if (C().allTerms(r).some((/** @type {any} */ t) => t.charge || t.electron)) return false;
+        if (r.right.length === 1 && r.left.length > 1 && r.left.every(pure)) return true;
+        const o2 = r.left.find((/** @type {any} */ t) => pure(t) && t.atoms.O === 2), fuel = r.left.filter((/** @type {any} */ t) => t !== o2);
+        return !!o2 && fuel.length === 1 && (pure(fuel[0]) || kinds(fuel[0]).every((e) => /^[CHO]$/.test(e)))
+            && r.right.every((/** @type {any} */ t) => kinds(t).length === 2 && t.atoms.O || t.atoms.C === 1 && pure(t));
+    }
     /** „Po kolei” zostaje dla reakcji bez redoksu (decyzja 5 planu K2) @param {{zadanie: string, tytuł: string}} task */
     function pasujeInspection(task) {
         const res = resolveTask(task);
         if (!res || res.many || (res.addedLeft && res.addedLeft.length) || (res.addedRight && res.addedRight.length)) return null;
         if (res.rx && res.rx.changes && res.rx.changes.length) {
-            // Jeśli Bilans elektronowy albo Połówka obsługuje ten redoks, „Po kolei” ustępuje miejsca (decyzja 5)
-            if (RX().electronBalance(res.r, res.rx) || RX().analyzeHalfInput(res.r, res.coefs)) return null;
+            // Jeśli Bilans elektronowy albo Połówka obsługuje ten redoks, „Po kolei” ustępuje miejsca (decyzja 5); proste spalanie i syntezę szkoła uzgadnia po kolei
+            if (!simpleBurning(res.r) && (RX().electronBalance(res.r, res.rx) || RX().analyzeHalfInput(res.r, res.coefs))) return null;
         }
         return res;
     }
@@ -649,7 +662,7 @@
     function oxSpecies(task) {
         if (task.tytuł !== 'Stopnie utlenienia') return null;
         const cmd = OX().command(task.zadanie);
-        if (!cmd || /(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target)) return null;
+        if (!cmd || /(?:->|=>|→|⇒|⟶|<=>|⇌|⇄)/.test(cmd.target)) return null;
         const sp = C().parseSpecies(cmd.target), a = sp && OX().analyze(sp);
         return a ? { sp, a, el: cmd.el } : null;
     }
@@ -685,7 +698,7 @@
     function oxReaction(task) {
         if (task.tytuł !== 'Stopnie utlenienia') return null;
         const cmd = OX().command(task.zadanie);
-        const r = cmd && /(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target) ? C().parseReaction(cmd.target) : null, rx = r && OX().redox(r);
+        const r = cmd && /(?:->|=>|→|⇒|⟶|<=>|⇌|⇄)/.test(cmd.target) ? C().parseReaction(cmd.target) : null, rx = r && OX().redox(r);
         return rx ? { r, rx } : null;
     }
     /** @param {{r: any, rx: any}} ctx @param {any} b */
@@ -773,7 +786,7 @@
             const sposoby = nat.sposoby.filter((/** @type {any} */ s) => s.id === 'chem-stopnie' || s.id === 'chem-redoks');
             if (!sposoby.length || !nat.wynik) return null;
             sposoby[0].polecany = true;
-            const r = /(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target) ? C().parseReaction(cmd.target) : null, sp = r ? null : C().parseSpecies(cmd.target);
+            const r = /(?:->|=>|→|⇒|⟶|<=>|⇌|⇄)/.test(cmd.target) ? C().parseReaction(cmd.target) : null, sp = r ? null : C().parseSpecies(cmd.target);
             const zad = r ? { ce: C().reactionCe(r, C().allTerms(r).map((/** @type {any} */ t) => t.coef)), tekst: C().reactionText(r, C().allTerms(r).map((/** @type {any} */ t) => t.coef || '1')) }
                 : { ce: C().speciesCe(sp), tekst: C().speciesText(sp) };
             return { zadanie: zad, wynik: nat.wynik, tytuł: 'Stopnie utlenienia', sposoby };

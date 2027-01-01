@@ -14,7 +14,7 @@ const LIMITY = {
   'app.js': 58,
   'js/calc-display-fit.js': 5,
   'js/cursor-hint.js': 5,
-  'js/expr-to-latex.js': 8,
+  'js/expr-to-latex.js': 1,
   'js/graph-engine.js': 17,
   'js/graph-ui.js': 19,
   'js/latex-to-expr.js': 4,

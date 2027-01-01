@@ -188,7 +188,19 @@ const EXTRA = [// [EN] paczka B: wężyk
     "y' + y = x", "y' + y = x, y(0) = 1", "y' + y/x = x^2", "y' - 2y = e^x", "y' + 2y = 4", "y' + 2x*y = x", "y' = y/x", "y' = y/x, y(-1) = 2", "y'' + 100y = 0", "y'' - 100y = 0, y(0) = 1, y'(0) = -10",
     "y'' + 3y' + 2y = 0", "y'' - 4y' + 4y = 0", "y'' + 2y' + 5y = 0", "y'' + 4y = 0", "y'' - 2y = 0", "2y'' + y' - y = 0", "y'' + 2y' + 3y = 0",
     "y'' - 3y' + 2y = e^x", "y'' + y = sin(x)", "y'' + y = x^2", "y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0", "y'' - y = x*e^x",
-    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)"];
+    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)",
+    // [EN] audyt 2027-01 (v1.10.01): liczby zespolone — rozpisane mnożenia, kąty przez arctg, zaokrąglenia
+    '(1+2i)/(3-i)', '1/(2i)', '(1+i)^10', '(1+2i)^3', '(2+i)^5', 'Re(1/(1+i))', 'Im((2+i)^2)', '1/i + i^3', 'e^i', 'e^(1+i)', '2*(cos(pi/3)+i*sin(pi/3))',
+    'postać trygonometryczna 3+4i', 'postać trygonometryczna -3-4i', 'arg(-3+4i)', 'pierwiastki 4 stopnia z 1+i', '(1+i)^2*(1-i)/(2+i)', '((1+i)/(1-i))^10', 'rozwiąż w C: z^2 + 2z + 5 = 0',
+    // macierze: podwyznaczniki, sumy Sarrusa, dopełnienia, mnożenia w potędze, liczby po wyznaczniku
+    'det([[2,1,3],[1,1,4],[3,2,6]])', 'det([[-1,2,-3],[4,-5,6],[7,8,-9]])', 'det([[1,2],[3,4]])+5', '2*det([[1,2],[3,4]])-tr([[1,2],[3,4]])', '[[1,2],[3,4]]^3', '[[1,2],[3,4]]^(-2)', '[[1,1],[0,1]]^6',
+    'odwrotna [[2,1,1],[1,3,2],[1,0,0]]',
+    'dy/dx = 2xy', 'dy/dx + y = sin(x)', "y'' = x", "y'' = sin(x), y(0) = 1, y'(0) = 2", "y'' + 4y = sin(2x)", "y' = cos(x)", 'd^2y/dx^2 - y = e^x',
+    'suma szeregu 1/n^2', 'suma szeregu (-1)^n/n', 'zbieżność szeregu (-1)^n*n/(n^2+1)', 'zbieżność szeregu (n/(n+1))^(n^2)', 'zbieżność szeregu (1-1/n)^(n^2)',
+    'zbieżność szeregu sin(1/n)', 'suma szeregu sin(1/n^2)', 'szereg Taylora 1/(1+x^2)', 'szereg Maclaurina arctan(x)', 'szereg Taylora sin(x^2)', 'rozwiń sin(x) w szereg Taylora',
+    'zbieżność szeregu arctg(3/(n^2+1))',
+    // recenzja PR #53
+    'ln(-1)+i', '(-1)^i', '-z^2 + 2z - 5 = 0 w C', 'x^2/4+1=0 w C', 'arg(2+2i)', 'arg(3-3i)', 'arg(1+i/2)', 'conj(e^i)', '|1+e^i|', '(1+i)/(cos(pi/5)+i*sin(pi/5))', '(e^i)^2', 'e^i * e^(i*pi/3)', '(1+i)^8', 'suma szeregu (1-n)/(n^3+1)', 'suma szeregu (-1-1)/n^2', 'suma szeregu (1-2/n)^(n^2)', 'suma szeregu (-1)^n*(1-2/n)/n^2', 'suma szeregu (n-7)^2/n^4', 'suma szeregu Σ(n=600..∞) 1/n^5', 'szereg Taylora x^3 w 100', 'szereg Taylora 1000000*x^2+x', 'szereg Taylora e^(20x) do rzędu 1', 'szereg Taylora sin(x^2) do rzędu 1', 'szereg Taylora e^(x^6)', 'szereg Taylora sqrt(x^4)', 'szereg Taylora sin(u^2)', "y'' + y = e^x + e^(2x) + e^(3x) + e^(4x) + e^(5x) + e^(6x) + sin(x)", '[[1,2],[3,4]]^3', '2dy/dx = x', '(dy/dx) = 2x'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))
