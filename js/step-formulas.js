@@ -3079,7 +3079,7 @@
         { re: /^Liczę pierwiastek z delty$/, id: 'delta' },
         { re: /^Składam całość( w (liczniku|mianowniku))?$/, id: 'postac-iloczynowa', when: allLinear }, // [EN] z czynnikiem kwadratowym (x² + 1) hasło by kłamało
         { re: /^Składam całość( w (liczniku|mianowniku))?$/, id: 'skladanie-rozkladu' }, // [EN] reszta: czynnik kwadratowy zostaje
-        { re: /^Wyłączam [a-z] przed nawias$/, id: 'wylaczanie-przed-nawias' },
+        { re: /^Wyłączam [a-z][₀-₉ₙₖᵢⱼ]* przed nawias$/, id: 'wylaczanie-przed-nawias' },
         { re: /^Zapisuję część jako ułamek$/, id: 'jaki-procent' },
         { re: /^(Mnożę ułamek przez liczbę|Liczę procent z liczby)$/, id: 'procent-z-liczby' },
         { re: /^(Najpierw nawias: )?(dodaję|odejmuję|Dodaję|Odejmuję) liczniki$/, id: 'wspolny-mianownik' },
@@ -3100,7 +3100,7 @@
         // podstawy równań (zadanie 3)
         { re: /^(Redukuję|Porządkuję i redukuję) wyrazy podobne$/, id: 'wyrazy-podobne' },
         { re: /^Opuszczam nawiasy$/, id: 'opuszczanie-nawiasow' },
-        { re: /^Przenoszę ([a-z] na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$/, id: 'przenoszenie' },
+        { re: /^Przenoszę ([a-z][₀-₉ₙₖᵢⱼ]* na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$/, id: 'przenoszenie' },
         // [EN] tylko przez liczbę: mnożenie przez wyrażenie z x ma własne hasło (rownanie-wymierne) od silnika
         { re: /^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie (fałszywe|prawdziwe)$|^Rozwiązuję równanie liniowe$/, id: 'obie-strony' },
         { re: /^Liczę obie strony$/, id: 'kolejnosc-dzialan' },
@@ -3158,7 +3158,7 @@
         { re: /^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$/, id: 'podstawienie-w-calce' },
         { re: /^Sprawdzenie$/, id: 'sprawdzenie-calki', when: s => /′/.test(s.math) },
         { re: /^(Najpierw nawias: (dodaję|odejmuję|mnożę|dzielę|potęguję)|Dodaję|Odejmuję|Mnożę|Dzielę|Potęguję|Liczę prawą stronę|Upraszczam lewą stronę|Upraszczam obie strony)$/, id: 'kolejnosc-dzialan' },
-        { re: /^Skracam (ułamek|\(.+\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$/, id: 'skracanie-ulamka' },
+        { re: /^Skracam (ułamek|\(.+\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉ₙₖᵢⱼ]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$/, id: 'skracanie-ulamka' },
         // [EN] „Szukam miejsc zerowych” i „Odczytuję znak z paraboli” dostają hasło od silnika (zależy od liczby miejsc zerowych)
         { re: /^Brak miejsc zerowych$/, id: 'znak-trojmianu' },
         { re: /^Granice jednostronne są (różne|równe)$/, id: 'granica-jednostronna' },

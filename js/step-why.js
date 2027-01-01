@@ -283,7 +283,7 @@
         // ── równania ──
         [/^Opuszczam nawiasy$/, (s) => /\)\(/.test(s.math) || /\)²/.test(s.math) ? 'Każdy wyraz jednego nawiasu mnożę przez każdy wyraz drugiego.'
             : 'Bez nawiasów widać, które wyrazy są podobne, i można je potem zebrać.'],
-        [/^Przenoszę (\w|liczby|liczbę) /, 'Chcę mieć niewiadomą po jednej stronie, a liczby po drugiej. Przeniesiony wyraz zmienia znak.'],
+        [/^Przenoszę (\w[₀-₉ₙₖᵢⱼ]*|liczby|liczbę) /, 'Chcę mieć niewiadomą po jednej stronie, a liczby po drugiej. Przeniesiony wyraz zmienia znak.'],
         [/^Przenoszę wszystko na lewą stronę$/, (s) => {
             const r = /([<>≤≥]) 0$/.exec(s.math); // [EN] nierówność: dalej badam znak, nie współczynniki
             return r ? 'Po prawej zostaje 0, więc pytam już tylko o znak: gdzie lewa strona jest ' + { '<': 'ujemna', '≤': 'ujemna albo równa 0', '>': 'dodatnia', '≥': 'dodatnia albo równa 0' }[r[1]] + '.'
@@ -321,7 +321,7 @@
         [/^Kwadrat nie może być ujemny$/, 'Każda liczba podniesiona do kwadratu daje wynik dodatni albo zero.'],
         [/^Pierwiastkuję obie strony/, 'Dwie liczby dają ten sam kwadrat: dodatnia i ujemna, np. $3^{2}=(-3)^{2}=9$.'],
         [/^Nie ma wyrazu z /, 'Niewiadoma występuje tylko w kwadracie, więc zostawiamy ją samą po jednej stronie.'],
-        [/^Wyłączam \w przed nawias$/, 'Nie ma wyrazu bez niewiadomej, więc każdy wyraz dzieli się przez nią.'],
+        [/^Wyłączam \w[₀-₉ₙₖᵢⱼ]* przed nawias$/, 'Nie ma wyrazu bez niewiadomej, więc każdy wyraz dzieli się przez nią.'],
         [/^Przyrównuję każdy czynnik do zera$/, 'Iloczyn jest zerem tylko wtedy, gdy któryś czynnik jest zerem.'],
         [/^Zmieniam znak obu stron$/, 'Po lewej jest niewiadoma z minusem, a szukam jej bez minusa.'],
         [/^Dzielę przez .* i odwracam znak$/, 'Przy niewiadomej stoi minus, więc razem z dzieleniem obracam też znak.'],

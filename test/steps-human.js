@@ -87,6 +87,7 @@ const maths = (/** @type {any[]} */ c) => c.map((k) => k.math.replace(/[⟦⟧]/
         ['rozwiąż (x^2-9)/(-x^2+5x-6) = 2', 'x = 1/3'], ['rozwiąż (x^2-x-6)/(-x^2+4x-3) = -3', 'x = 5/2'], ['rozwiąż (x^2-4)/(6-x-x^2) = 2', 'x = −8/3'],
         ['rozwiąż (9-x^2)/(x^2-4x+3)=2', 'x = −1/3'], ['rozwiąż x^2-4x+3 = (x^2-x-6)/(-x^2-3x-2)', 'x₁ = 0, x₂ = 3'],
         ['rozwiąż x_1/2 + x_1/3 = 5', 'x₁ = 6'], ['rozwiąż (2x_1 - 3)/4 + 5 = (x_1 + 7)/3', 'x₁ = −23/2'], ['rozwiąż 2(x_1/3+1)=5', 'x₁ = 9/2'],
+        ['rozwiąż x_n/2+1=3', 'xₙ = 4'], ['rozwiąż 2(a_k/3+1)=5', 'aₖ = 9/2'],
         ['rozwiąż (x^2-1)/(2x-2)=1/x', 'x = −2'], ['rozwiąż 3^x=(3*3)^4', 'x = 8'], ['rozwiąż (x-3)/(x-3)=2', 'Brak rozwiązań'],
     ]) ok(q + ' → ' + res, text(q) === res, [text(q), maths(cards(q))]);
     for (const [q, co, line] of [
@@ -111,6 +112,10 @@ const maths = (/** @type {any[]} */ c) => c.map((k) => k.math.replace(/[⟦⟧]/
     ok('dwa pierwiastki sumy logarytmów: rachunek zwinięty', lg.math === 'x = 0:  L = 1,  P = 1 ✓\nx = 3:  L = 1,  P = 1 ✓' && lg.jak[0].math.includes('log(5 · 2)'), lg);
     ok('1024 = 2¹⁰: zdanie o wspólnej podstawie', /1024=2\^\{10\}/.test(cards('rozwiąż 4^x=1024')[1].why), cards('rozwiąż 4^x=1024')[1]);
     for (const v of ['t', 'u', 's', 'x']) { const w = card(cards('całka 5 d' + v), 'Całkuję stałą').why; ok('całka stałej po ' + v, w.includes('k\\cdot ' + v + '$') && w.split('cdot ').length === 3 && !(v !== 'x' && /cdot x/.test(w)), w); }
+}
+{ // po zmianie znaku „suma i iloczyn” szuka pary dzielników; bez limitu 100 mln prób blokowało ekran na sekundy
+    const t0 = Date.now(), r = text('rozwiąż -x^2+200000044x-10000004400000259=0'), ms = Date.now() - t0;
+    ok('ogromny iloczyn: wynik bez zawieszenia', r === 'x₁ = 100000007, x₂ = 100000037' && ms < 500, [r, ms]);
 }
 // ── 3. teksty ──
 {
@@ -165,7 +170,7 @@ for (const [q, fin] of [['całka x*ln(x)', 'x · ln(x) ✓'], ['całka x*e^(x^2)
     ok('#3 układ bez zmian', text('rozwiąż 3x - 2y = 12; x + 4y = -10') === 'x = 2, y = −3', text('rozwiąż 3x - 2y = 12; x + 4y = -10'));
 }
 // ── każdy nowy krok ma zdanie i regułę, a surowe pole `how` nie wycieka ──
-for (const q of ['rozwiąż (2x-3)/4 + 5 = (x+7)/3', 'rozwiąż (x^2-9)/(x-3) = 2x-1', 'rozwiąż log_2(x)+log_2(x+2)=3', 'rozwiąż 3^(2x-1)=27^(x-2)', 'całka x*ln(x)', 'rozwiąż 2x^2-7x+3=0']) {
+for (const q of ['rozwiąż (2x-3)/4 + 5 = (x+7)/3', 'rozwiąż (2x_1 - 3)/4 + 5 = (x_1 + 7)/3', 'rozwiąż x_n^2/2=x_n', 'rozwiąż (x^2-9)/(x-3) = 2x-1', 'rozwiąż log_2(x)+log_2(x+2)=3', 'rozwiąż 3^(2x-1)=27^(x-2)', 'całka x*ln(x)', 'rozwiąż 2x^2-7x+3=0']) {
     const flat = cards(q).flatMap((/** @type {any} */ k) => k.jak.concat(k)).filter((/** @type {any} */ k) => !/^(Równanie|Całka|Wynik|Odpowiedź)$/.test(k.co));
     ok(q + ': każdy krok ma „dlaczego” i regułę', flat.every((/** @type {any} */ k) => k.why && k.rule), flat.filter((/** @type {any} */ k) => !k.why || !k.rule));
     ok(q + ': bez pola how', !S.run(q).explain.steps.some((/** @type {any} */ s) => s.how));

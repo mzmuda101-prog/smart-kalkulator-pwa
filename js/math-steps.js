@@ -2800,7 +2800,7 @@
             var rw = solveEquation(whole.lhs, whole.rhs), exW = rw.explain.steps, lastW = exW[exW.length - 1];
             steps = steps.concat(whole.steps, exW.filter(function (st, i) { return i && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; }));
             if (lastW.label !== 'Odpowiedź') return done('Równanie', rw.text, null, steps); // [EN] sprzeczność albo tożsamość
-            var xW = evalExact(parseTokens(tokenize(lastW.math.replace(/^[a-z][₀-₉]*\s*=\s*/, '').replace(/−/g, '-'), {})), {});
+            var xW = evalExact(parseTokens(tokenize(lastW.math.replace(/^[a-z][₀-₉ₙₖᵢⱼ]*\s*=\s*/, '').replace(/−/g, '-'), {})), {});
             return finishSolutions([{ r: xW }], whole.v, lhs, rhs, steps, ctx);
         }
         // [EN] 5 = 2x − 7 → 2x − 7 = 5: niewiadoma po lewej, bez dwóch minusów (raport E, R2)
@@ -2919,7 +2919,7 @@
         var tries = [], P = prod.n < 0n ? -prod.n : prod.n, found = false;
         var why = prod.n > 0n ? (sum.n > 0n ? 'iloczyn > 0 i suma > 0, więc obie liczby dodatnie' : 'iloczyn > 0 i suma < 0, więc obie liczby ujemne') : 'iloczyn < 0, więc liczby mają różne znaki';
         if (isInt(sum) && isInt(prod)) {
-            for (var dd = 1n; dd * dd <= P && !found && tries.length < 8; dd++) {
+            for (var dd = 1n; dd <= 10000n && dd * dd <= P && !found && tries.length < 8; dd++) {
                 if (P % dd) continue;
                 var pairs = prod.n > 0n ? (sum.n > 0n ? [[dd, P / dd]] : [[-dd, -(P / dd)]]) : [[dd, -(P / dd)], [-dd, P / dd]];
                 for (var k = 0; k < pairs.length && !found; k++) {

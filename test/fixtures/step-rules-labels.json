@@ -245,11 +245,12 @@
   "^Porównuję argumenty logarytmów$ → rownosc-logarytmow": [
     "Porównuję argumenty logarytmów"
   ],
-  "^Przenoszę ([a-z] na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$ → przenoszenie": [
+  "^Przenoszę ([a-z][₀-₉ₙₖᵢⱼ]* na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$ → przenoszenie": [
     "Przenoszę liczby na prawo",
     "Przenoszę liczbę na prawo",
     "Przenoszę v na lewo",
     "Przenoszę v na lewo, liczby na prawo",
+    "Przenoszę v₁ na lewo, liczby na prawo",
     "Przenoszę wszystko na lewą stronę"
   ],
   "^Przenoszę cosinus na prawo$ → przenoszenie": [
@@ -282,7 +283,7 @@
   "^Różniczkuję wynik$ → sprawdzenie-calki": [
     "Różniczkuję wynik"
   ],
-  "^Skracam (ułamek|\\(.+\\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$ → skracanie-ulamka": [
+  "^Skracam (ułamek|\\(.+\\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉ₙₖᵢⱼ]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$ → skracanie-ulamka": [
     "Skracam (…)",
     "Skracam (…)²",
     "Skracam ułamek",
@@ -345,7 +346,7 @@
   "^Wyznaczam miejsca zerowe$ → iloczyn-rowny-zero": [
     "Wyznaczam miejsca zerowe"
   ],
-  "^Wyłączam [a-z] przed nawias$ → wylaczanie-przed-nawias": [
+  "^Wyłączam [a-z][₀-₉ₙₖᵢⱼ]* przed nawias$ → wylaczanie-przed-nawias": [
     "Wyłączam v przed nawias"
   ],
   "^Wyłączam wspólny czynnik przed nawias$ → wylaczanie-przed-nawias": [
