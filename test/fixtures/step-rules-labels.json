@@ -19,18 +19,22 @@
     "Lewe strony są proporcjonalne",
     "Prawe strony też — to jedno równanie"
   ],
-  "^(Liczę W[a-z] i W[a-z]|Dzielę przez W)$ → cramer": [
+  "^(Liczę W[a-z][₀-₉]* i W[a-z][₀-₉]*|Dzielę przez W)$ → cramer": [
     "Dzielę przez W",
-    "Liczę Wx i Wy"
+    "Liczę Wx i Wx₁",
+    "Liczę Wx i Wy",
+    "Liczę Wx₁ i Wx₂"
   ],
   "^(Liczę q|Zapisuję postać kanoniczną)$ → wierzcholek": [
     "Zapisuję postać kanoniczną"
   ],
-  "^(Mnożę (pierwsze|drugie) przez .+|Wstawiam [a-z] = \\S+ do (pierwszego|drugiego) równania)$ → uklad-przeciwne": [
+  "^(Mnożę (pierwsze|drugie) przez .+|Wstawiam [a-z][₀-₉]* = \\S+ do (pierwszego|drugiego) równania)$ → uklad-przeciwne": [
     "Mnożę drugie przez #",
     "Mnożę pierwsze przez #",
     "Mnożę pierwsze przez #, drugie przez #",
-    "Wstawiam v = # do pierwszego równania"
+    "Wstawiam v = # do drugiego równania",
+    "Wstawiam v = # do pierwszego równania",
+    "Wstawiam v₁ = # do pierwszego równania"
   ],
   "^(Mnożę ułamek przez liczbę|Liczę procent z liczby)$ → procent-z-liczby": [
     "Liczę procent z liczby",
@@ -53,6 +57,7 @@
     "Odejmuję #v od obu stron: zostało zdanie fałszywe",
     "Odejmuję #v od obu stron: zostało zdanie prawdziwe",
     "Odejmuję v od obu stron: zostało zdanie fałszywe",
+    "Odejmuję v od obu stron: zostało zdanie prawdziwe",
     "Rozwiązuję równanie liniowe"
   ],
   "^(Odkładam minus|Dzielę przez kolejne liczby pierwsze|Zbieram czynniki pierwsze)$ → czynniki-pierwsze": [
@@ -108,10 +113,13 @@
     "Podstawiamy v → ∞",
     "Wyrazy z v w mianowniku dążą do #"
   ],
-  "^(Wyznaczam [a-z] z (pierwszego|drugiego) równania|Wstawiam [a-z] = \\S+)$ → uklad-podstawianie": [
+  "^(Wyznaczam [a-z][₀-₉]* z (pierwszego|drugiego) równania|Wstawiam [a-z][₀-₉]* = \\S+)$ → uklad-podstawianie": [
     "Wstawiam v = #",
+    "Wstawiam v₁ = #",
     "Wyznaczam v z drugiego równania",
-    "Wyznaczam v z pierwszego równania"
+    "Wyznaczam v z pierwszego równania",
+    "Wyznaczam v₁ z pierwszego równania",
+    "Wyznaczam v₂ z pierwszego równania"
   ],
   "^(Wyznaczam aₙ₊₁|Badam znak różnicy|Wniosek o monotoniczności)$ → monotonicznosc-ciagu": [
     "Badam znak różnicy",
@@ -229,6 +237,9 @@
   ],
   "^Permutacje$ → permutacje": [
     "Permutacje"
+  ],
+  "^Pierwiastek nie jest ujemny$ → rownanie-z-pierwiastkiem": [
+    "Pierwiastek nie jest ujemny"
   ],
   "^Pierwiastkuję obie strony → pierwiastkowanie-obu-stron": [
     "Pierwiastkuję obie strony (…)"

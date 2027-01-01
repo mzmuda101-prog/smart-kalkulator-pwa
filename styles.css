@@ -2754,8 +2754,8 @@
         /* miejsce użycia wzoru (decyzja Mateusza 2026-11-22): kolor akcentu zamiast podkreślenia — podkreślenie mieszało
            się z kreskami ułamków i pierwiastków; kursor + cel dotykowy, tło przy otwartym dymku i przy najechaniu */
         /* [PL] para kolorów: ten sam fragment w kolejnych krokach; w kroku z „Pokaż, jak” (.has-how) stukalny */
-        .steps-ink [data-pair="a"], .steps-pop-here-ink [data-pair="a"] { color: var(--pair-a); }
-        .steps-ink [data-pair="b"], .steps-pop-here-ink [data-pair="b"] { color: var(--pair-b); }
+        .steps-ink [data-pair="a"], .steps-from [data-pair="a"], .steps-pop-here-ink [data-pair="a"] { color: var(--pair-a); }
+        .steps-ink [data-pair="b"], .steps-from [data-pair="b"], .steps-pop-here-ink [data-pair="b"] { color: var(--pair-b); }
         .steps-ink [data-pair="c"], .steps-pop-here-ink [data-pair="c"] { color: var(--pair-c); }
         .steps-ink [data-formula] { color: var(--primary); cursor: pointer; -webkit-tap-highlight-color: transparent; } /* tło: .steps-hl (markBoxes) */
         .steps-math:has(.steps-formula-sr:focus-visible) .steps-hl:not(.is-how) { outline: 2px solid var(--primary); outline-offset: 1px; }
@@ -2863,6 +2863,7 @@
 .steps-math.has-from > .steps-from, .steps-math.has-from > .steps-ink { grid-area: 1 / 1; transition: opacity 350ms ease, transform 350ms var(--steps-ease); }
 .steps-math.has-from > .steps-from { opacity: 0; transform: translateY(-8px); pointer-events: none; }
 .steps-from.is-drawn { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; font-weight: 400; font-size: 1.15rem; color: var(--steps-change); }
+.steps-from.is-drawn:has([data-pair]) { color: inherit; } /* kolor ma tylko to, co się zmienia */
 .steps-math.has-from.is-morph > .steps-from { opacity: 1; transform: none; }
 .steps-math.has-from.is-morph > .steps-ink { opacity: 0; transform: translateY(8px); }
 .steps-approx-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; }

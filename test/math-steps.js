@@ -142,7 +142,7 @@ ok('3e: wielomian W(1) = 0', st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').some(x => 
 // uwagi „słabego ucznia” (3e-1)
 ok('3e: 4/6 + 5/6 → 9/6 → skracam do 3/2', has('kroki 2/3 + 5/6', 'Dodaję liczniki', '⦃4/6⦄ + ⦅5/6⦆ = (⦃4⦄ + ⦅5⦆)/6 = 9/6') && has('kroki 2/3 + 5/6', 'Skracam ułamek', '9/6 = (3 · 3)/(3 · 2) = 3/2'), st('kroki 2/3 + 5/6'));
 ok('3e: bez (5 · 1)/(6 · 1)', !st('kroki 2/3 + 5/6').some(x => x.math.includes('· 1)')), st('kroki 2/3 + 5/6'));
-ok('3e: rozwiązania z pierwiastkiem — podstawienie podkreślone', st('rozwiąż x^2 - 2x - 1 = 0').some(x => x.math.includes('x₁ = ⟦(2 − 2√2) / (2 · 1)⟧ = 1 − √2')), st('rozwiąż x^2 - 2x - 1 = 0'));
+ok('3e: rozwiązania z pierwiastkiem — podstawienie podkreślone', st('rozwiąż x^2 - 2x - 1 = 0').some(x => x.math.includes('x₁ = ⟦(−(−2) − 2√2) / (2 · 1)⟧ = (2 − 2√2)/2 = 1 − √2')), st('rozwiąż x^2 - 2x - 1 = 0'));
 ok('2c S50: kwadrat sumy ze wzoru, kolor bez + 2x, dymek z a i b', has('uprość (x + 1)^2 + 2x', 'Rozpisuję kwadrat sumy', '(x + 1)² = ⟦x² + 2 · x · 1 + 1²⟧\n(x + 1)² + 2x = x² + 2 · x · 1 + 1² + 2x')
     && st('uprość (x + 1)^2 + 2x').some(x => x.formula && x.formula.here === 'a = x, b = 1'), st('uprość (x + 1)^2 + 2x'));
 ok('3e: x² + 1 = 0 — przeniesienie nazwane', has('rozwiąż x^2 + 1 = 0', 'Przenoszę liczbę na prawo', 'x² = −1'), st('rozwiąż x^2 + 1 = 0'));
@@ -207,7 +207,7 @@ pass += 3;
         && has(W, 'Przyrównuję każdy czynnik do zera', 'x = 0 lub x − 3 = 0\nx = 0 lub x = 3'), st(W));
     ok('3g: delta z rachunkiem 25 − 24', has(q2, 'Liczę deltę', 'Δ = ⟦(−5)² − 4 · 1 · 6⟧ = 25 − 24 = 1'), st(q2));
     ok('3g: √Δ = √1 = 1', has(q2, 'Liczę pierwiastek z delty', '√Δ = √1 = 1'), st(q2));
-    ok('3g: rozwiązania z ułamkiem przed wynikiem', has(q2, 'Liczę dwa rozwiązania', 'x₁ = ⟦(5 − 1) / (2 · 1)⟧ = 4/2 = 2\nx₂ = ⟦(5 + 1) / (2 · 1)⟧ = 6/2 = 3'), st(q2));
+    ok('3g: rozwiązania z ułamkiem przed wynikiem', has(q2, 'Liczę dwa rozwiązania', 'x₁ = ⟦(−(−5) − 1) / (2 · 1)⟧ = (5 − 1)/2 = 4/2 = 2\nx₂ = ⟦(−(−5) + 1) / (2 · 1)⟧ = (5 + 1)/2 = 6/2 = 3'), st(q2));
     ok('3g: delta z ujemnym c: 4 + 4', has('rozwiąż x^2 - 2x - 1 = 0', 'Liczę deltę', 'Δ = ⟦(−2)² − 4 · 1 · (−1)⟧ = 4 + 4 = 8'), st('rozwiąż x^2 - 2x - 1 = 0'));
 }
 
@@ -388,7 +388,7 @@ pass += 3;
     ok('2+3: suma i iloczyn — para liczb i dymek z liczbami', !!vs && /⟦/.test(vs.math) && /2 \+ 3 = 5/.test(vs.math) && /2 · 3 = 6/.test(vs.math) && vs.formula.here === 'a = 1, b = −5, c = 6', vs);
     ok('2+3: ta sama odpowiedź, krócej', !!mq && mq[1].steps[mq[1].steps.length - 1].math === mq[0].steps[mq[0].steps.length - 1].math && mq[1].steps.length < mq[0].steps.length, mq && mq.map(m => m.steps.length));
     ok('2+3: x² + x − 12 — ujemny pierwiastek', meth('rozwiąż x^2 + x - 12 = 0').length === 2, meth('rozwiąż x^2 + x - 12 = 0'));
-    ok('2+3: bez sumy i iloczynu przy niewymiernych, a ≠ 1, podwójnym', meth('rozwiąż x^2 - 2x - 1 = 0').length === 0 && meth('rozwiąż 2x^2 - 6x + 4 = 0').length === 0 && meth('rozwiąż x^2 - 4x + 4 = 0').length === 0);
+    ok('2+3: bez sumy i iloczynu przy niewymiernych, a ≠ 1 (tam grupowanie), podwójnym', meth('rozwiąż x^2 - 2x - 1 = 0').length === 0 && JSON.stringify(meth('rozwiąż 2x^2 - 6x + 4 = 0')) === JSON.stringify(['Delta', 'Grupowanie']) && meth('rozwiąż x^2 - 4x + 4 = 0').length === 0);
     const C = st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0'), labs = C.map(x => x.label);
     const hi = labs.indexOf('Dzielę schematem Hornera'), h = C[hi];
     ok('2+3: kolejność — pierwiastek, Horner, iloczyn', hi > 0 && labs[hi - 1] === 'Szukam pierwiastka wśród dzielników' && labs[hi + 1] === 'Zapisuję iloczyn', labs);

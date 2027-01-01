@@ -3095,8 +3095,8 @@
         { re: /^(Odrzucam fałszywe rozwiązanie|Sprawdzam rozwiązania)$/, id: 'rownanie-z-pierwiastkiem' }, // [EN] tylko po podniesieniu do kwadratu
         { re: /^Wartość bezwzględna jest zerem tylko dla zera$/, id: 'wartosc-bezwzgledna' },
         // układ: sposób „Podstawianie” wstawia bez „do …”, sposób „Przeciwne współczynniki” — „do pierwszego/drugiego równania”
-        { re: /^(Wyznaczam [a-z] z (pierwszego|drugiego) równania|Wstawiam [a-z] = \S+)$/, id: 'uklad-podstawianie' },
-        { re: /^(Mnożę (pierwsze|drugie) przez .+|Wstawiam [a-z] = \S+ do (pierwszego|drugiego) równania)$/, id: 'uklad-przeciwne' },
+        { re: /^(Wyznaczam [a-z][₀-₉]* z (pierwszego|drugiego) równania|Wstawiam [a-z][₀-₉]* = \S+)$/, id: 'uklad-podstawianie' },
+        { re: /^(Mnożę (pierwsze|drugie) przez .+|Wstawiam [a-z][₀-₉]* = \S+ do (pierwszego|drugiego) równania)$/, id: 'uklad-przeciwne' },
         // podstawy równań (zadanie 3)
         { re: /^(Redukuję|Porządkuję i redukuję) wyrazy podobne$/, id: 'wyrazy-podobne' },
         { re: /^Opuszczam nawiasy$/, id: 'opuszczanie-nawiasow' },
@@ -3168,13 +3168,14 @@
         { re: /^Liczymy osobno granicę wyrażenia pod logarytmem$/, id: 'ciaglosc-logarytmu' },
         { re: /^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$/, id: 'wyrazy-podobne' },
         { re: /^Wartość bezwzględna nie jest ujemna$/, id: 'wartosc-bezwzgledna' },
+        { re: /^Pierwiastek nie jest ujemny$/, id: 'rownanie-z-pierwiastkiem' },
         // [EN] układ zależny: jedno równanie to drugie pomnożone przez liczbę
         { re: /^(Lewe strony są proporcjonalne|Prawe strony też — to jedno równanie)$/, id: 'obie-strony' },
         { re: /^(Wymnażam nawiasy|Wymnażamy licznik)$/, id: 'opuszczanie-nawiasow' },
         { re: /^Łączymy wyrazy podobne w liczniku$/, id: 'wyrazy-podobne' },
         { re: /^Zapisujemy ułamek z policzonym licznikiem$/, id: 'wspolny-mianownik' },
         { re: /^Wyznaczam miejsca zerowe$/, id: 'iloczyn-rowny-zero' },
-        { re: /^(Liczę W[a-z] i W[a-z]|Dzielę przez W)$/, id: 'cramer' },
+        { re: /^(Liczę W[a-z][₀-₉]* i W[a-z][₀-₉]*|Dzielę przez W)$/, id: 'cramer' },
         { re: /^Mnożę(, potęguję i redukuję wyrazy podobne| i potęguję)$/, id: 'kolejnosc-dzialan' },
         { re: /^Redukujemy wyrazy podobne w (liczniku|mianowniku)$/, id: 'wyrazy-podobne' },
         { re: /^Mnożymy ułamki$/, id: 'mnozenie-ulamkow' },
