@@ -411,15 +411,20 @@
         var raw = String(expr || '').trim(), FNS = (typeof window !== 'undefined' && window.MATM0_FNS) || (typeof require === 'function' ? require('./math-fns.js') : null);
         var m = /^([a-z](?:_?\d+|[₀-₉]+)?)\s*\(\s*([a-z])\s*\)\s*=([^=<>≤≥≠]+)$/i.exec(raw) || /^()y(\s*)=([^=<>≤≥≠]+)$/i.exec(raw);
         if (!m || !FNS) return null;
-        var v = m[1] ? m[2] : 'x', body = m[3].trim(), bodyX = body, fn = '(?:' + FNS.alt + '|sqrt|cbrt|abs)';
+        var v = m[1] ? m[2] : 'x', body = m[3].trim(), bodyX, fn = '(?:' + FNS.alt + '|sqrt|cbrt|abs)';
         if (!body || /^[ei]$/i.test(v) || (!m[1] && !/x/i.test(body))) return null;
-        if (v !== 'x') {
-            if (/(?:^|[^a-z])x(?![a-z])/.test(body)) return null;
-            bodyX = body.replace(new RegExp('(^|[^a-zA-Z])' + v + '(?![a-zA-Z])|(^|[^a-zA-Z])' + v + '(?=' + fn + ')', 'g'), function (_m, a, b) { return (a || b || '') + 'x'; });
-        }
-        bodyX = bodyX.replace(/:/g, '/');
-        if (!_compilesInX('f(x)=' + bodyX)) bodyX = bodyX.replace(new RegExp('x(?=' + fn + ')', 'g'), 'x*').replace(new RegExp('(^|[^a-z])((?!log)(?:' + FNS.alt + '))(?=\\d)', 'gi'), '$1$2 '); // „sin5xcos4x” = sin 5x · cos 4x, jak w krokach
+        // [EN] druga zmienna („h(t) = t + X”, „h(t) = xsin(t)”) → to nie jest funkcja jednej zmiennej
+        if (v.toLowerCase() !== 'x' && FNS.swapVar(body.toLowerCase(), 'x', '') !== body.toLowerCase()) return null;
+        body = body.replace(/:/g, '/');
+        bodyX = FNS.swapVar(body, v, 'x');
+        // [EN] druga próba, jak czytają to kroki: „sin5xcos4x” = sin 5x · cos 4x, „πr^2” = π·r^2; „sin2(x)” zostaje nierozpoznane, bo jest niejednoznaczne
+        if (!_compilesInX('f(x)=' + bodyX)) bodyX = bodyX.replace(new RegExp('x(?=' + fn + ')', 'g'), 'x*').replace(/π(?=[a-z(√])/gi, 'π*')
+            .replace(new RegExp('(^|[^a-z])((?!log)(?:' + FNS.alt + '))(?=\\d[\\d.,]*(?![\\d.,(]))', 'gi'), '$1$2 ');
         return _compilesInX('f(x)=' + bodyX) ? /[A-Z]/.test(v) ? { name: m[1], v: 'x', body: bodyX, bodyX: bodyX } : { name: m[1], v: v, body: body, bodyX: bodyX } : null;
+    }
+    // [EN] x! nie ma wartości między liczbami naturalnymi, więc nie ma czego rysować
+    function _graphable(bodyX) {
+        try { window.MATM0_NUMERIC.compileGraphExpression('f(x)=' + bodyX)(1.37); return true; } catch (_e) { return false; }
     }
     // [EN] polecenia dla samej funkcji: stuknięcie podmienia zapis na „polecenie + wzór” (wykres otwiera Komendę).
     //      Najpierw to, co działa niemal zawsze; Dziedzinę i Miejsca zerowe ekranik chowa, gdy silnik ich nie policzy (app.js _workingChips)
@@ -430,11 +435,10 @@
         /** @type {any[]} */ var chips = [
             // [EN] audyt #87: dla f(x)=… zachowaj f(x)=…, żeby rysunek pokazał f′(x)=… zamiast gołego (…)′
             { label: 'Pochodna', replace: 'pochodna ' + (!d || known ? trimmed : 'f(' + d.v + ')=' + clean) },
-            { label: 'Wykres', graph: known && d && d.bodyX === d.body ? trimmed : 'f(x)=' + (d ? d.bodyX : trimmed) },
         ];
-        if (d && d.name && /x/i.test(d.bodyX) && !/^[ceipv]$/i.test(d.name)) chips.push({ label: 'Zapisz ' + d.name + '(x)', save: { name: d.name, value: d.bodyX } });
-        if (clean.indexOf('!') < 0) chips.push({ label: 'Dziedzina', replace: 'dziedzina ' + clean }); // silnia: silnik podaje D = ∅, co nie jest prawdą
-        chips.push({ label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + clean });
+        if (_graphable(d ? d.bodyX : trimmed)) chips.push({ label: 'Wykres', graph: known && d && d.v === 'x' && trimmed.slice(-d.bodyX.length) === d.bodyX ? trimmed : 'f(x)=' + (d ? d.bodyX : trimmed) });
+        if (d && d.name && /x/i.test(d.bodyX) && !/^[ceipvxy]$/i.test(d.name)) chips.push({ label: 'Zapisz ' + d.name + '(' + d.v + ')', save: { name: d.name, v: d.v, value: d.bodyX } }); // c(2), e(2), x(t) znaczą już co innego
+        chips.push({ label: 'Dziedzina', replace: 'dziedzina ' + clean }, { label: 'Miejsca zerowe', replace: 'miejsca zerowe ' + clean });
         return chips;
     }
 

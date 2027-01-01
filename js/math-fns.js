@@ -167,7 +167,17 @@
     /** @param {string} src @returns {boolean} */
     function unitSlash(src) { return !/[a-ząćęłńóśźż]{3}|[=→]/i.test(src) && UNIT_SLASH_RE.test(src); }
 
+    // [EN] całe nazwy, których nie wolno rozciąć przy podmianie zmiennej: „atan(a)” to arctg, a nie a·tan(a)
+    var WHOLE = ALT.split('|').concat(['ctan', 'sqrt', 'cbrt', 'nthroot', 'root', 'abs', 'floor', 'ceil', 'round', 'sign', 'sgn', 'logb', 'binom', 'min', 'max', 'mod', 'phi', 'pi'])
+        .sort(function (a, b) { return b.length - a.length; }).join('|');
+    /** Podmienia samodzielną zmienną (także sklejoną: „tsin(t)”), nazw funkcji nie rusza.
+     * @param {string} expr @param {string} v @param {string} to @returns {string} */
+    function swapVar(expr, v, to) {
+        return expr.replace(new RegExp(WHOLE + '|[a-z]', 'gi'), function (t) { return t === v ? to : t; });
+    }
+
     var API = {
+        swapVar: swapVar,
         list: LIST, byId: BY_ID, names: NAMES,
         /** alternatywa wszystkich nazw do RegExp, najdłuższe najpierw */
         alt: ALT,

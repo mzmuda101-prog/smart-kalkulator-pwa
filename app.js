@@ -387,8 +387,10 @@
         function saveConstants() {
             try {
                 localStorage.setItem(STORAGE_KEYS.constants, JSON.stringify(STATE.constants));
+                return true;
             } catch (e) {
                 showToast('Brak miejsca na stałe', 'error');
+                return false;
             }
         }
 
@@ -3807,6 +3809,11 @@
             }
         }
         var _CALC_PLAIN_NUM_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
+        function _callsSavedFunction(src) {
+            return src.indexOf('(') >= 0 && (STATE.constants || []).some(function (c) {
+                return c && c.name && new RegExp('(^|[^\\p{L}_])' + c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(', 'iu').test(src) && _isFuncConst(c);
+            });
+        }
         function evalCalcExpression(raw, opts) {
             opts = opts || {};
             var longRes = _PARSER.evaluateLong(raw, opts); // [EN] setki cyfr ze zmiennej notatnika — przed wzorcami kroków i parsera
@@ -3824,7 +3831,9 @@
             if (!r) return makeVal({});
             // [EN] gołe „2x + 3 = 7” — tylko gdy parser nic z tego nie zrobił
             if (stepsApi && r.value == null && r.text == null && !r.pendingFx) {
-                var bareSteps = stepsApi.runBare(_PARSER.resolveFunctionConstants(original, _parserEvaluateOpts(opts))); // [EN] f zapisana w Moich Stałych: „f(2) = 5” to nie f·2 = 5
+                // [EN] f zapisana w Moich Stałych: „f(2) = 5” to nie f·2 = 5; gdy wywołania nie umiemy policzyć (f(1/2)), lepiej brak wyniku niż zły
+                var bareSrc = _PARSER.resolveFunctionConstants(original, _parserEvaluateOpts(opts));
+                var bareSteps = _callsSavedFunction(bareSrc) ? null : stepsApi.runBare(bareSrc);
                 if (bareSteps) return makeVal(bareSteps);
             }
             // [PL] Zapytania online na żądanie (pogoda, dojazd, akcje/krypto) — tylko gdy offline parser nic nie zwrócił.
@@ -4437,18 +4446,18 @@
 
         // [EN] chipy samej funkcji: tylko te, które po stuknięciu dadzą wynik (bez „Jeszcze tego nie rozwiążę”)
         var _chipWorksFor = '', _chipWorks = {};
-        function _workingChips(chips) {
-            if (!chips.some(function (c) { return c.graph; })) return chips;
-            if (_chipWorksFor !== calcExpr.value) { _chipWorksFor = calcExpr.value; _chipWorks = {}; }
+        function _workingChips(chips, raw) {
+            if (!window.MATM0_HINT.isFunctionOfX(raw)) return chips;
+            if (_chipWorksFor !== raw) { _chipWorksFor = raw; _chipWorks = {}; }
             return chips.filter(function (c) {
                 if (c.save) {
-                    var old = _savedConstAt(c.save.name);
-                    return _isFuncConst(c.save) && !(old >= 0 && STATE.constants[old].value === c.save.value);
+                    var old = STATE.constants[_savedConstAt(c.save.name)];
+                    return _isFuncConst(c.save) && !_nameTaken(c.save.name) && !(old && _noSpaces(old.value) === _noSpaces(c.save.value));
                 }
                 if (!c.replace) return true;
                 if (!(c.replace in _chipWorks)) {
                     var r = evalCalcExpression(c.replace, { preview: true });
-                    _chipWorks[c.replace] = r.kind === 'steps' && !!r.text && r.text !== _UNSUPPORTED_TXT;
+                    _chipWorks[c.replace] = r.kind === 'steps' && !!r.text && r.text !== _UNSUPPORTED_TXT && !(r.text === 'D = ∅' && _hasValueSomewhere(raw));
                 }
                 return _chipWorks[c.replace];
             });
@@ -4456,20 +4465,39 @@
         function _savedConstAt(name) {
             return STATE.constants.findIndex(function (c) { return !!c && String(c.name).toLowerCase() === name.toLowerCase(); });
         }
-        function _constsChanged() { saveConstants(); registerCustomUnits(); renderConstants(); liveEval(); }
+        function _noSpaces(s) { return String(s).replace(/\s+/g, ''); }
+        // [EN] literę zajmuje stała liczbowa („F = 96485”) albo własna jednostka: funkcja nie może jej po cichu skasować
+        function _nameTaken(name) {
+            var low = name.toLowerCase();
+            return STATE.constants.some(function (c) {
+                return !!c && (String(c.name).toLowerCase() === low || (c.kind === 'unit' && String(c.unit).toLowerCase() === low)) && (c.kind === 'unit' || !_isFuncConst(c));
+            });
+        }
+        // [EN] silnik podaje dla floor, round i x! dziedzinę pustą, choć funkcja ma wartości — takiej odpowiedzi nie proponujemy
+        function _hasValueSomewhere(raw) {
+            var d = window.MATM0_HINT.functionDef(raw), fn = window.MATM0_NUMERIC.compileGraphExpression(d ? d.bodyX : raw);
+            return [-2.3, 0.4, 1.37, 5, 20].some(function (x) { try { return isFinite(fn(x)); } catch (e) { return false; } });
+        }
+        function _constsChanged() { var saved = saveConstants(); registerCustomUnits(); renderConstants(); liveEval(); return saved; }
         // [EN] chip „Zapisz f(x)”: funkcja trafia do Moich Stałych, ta sama nazwa jest podmieniana, a Cofnij oddaje poprzedni wpis
         function _saveFunctionConst(fn) {
+            if (_nameTaken(fn.name)) return;
             var at = _savedConstAt(fn.name), old = STATE.constants[at], entry = { name: fn.name, value: fn.value, unit: '' };
             if (at >= 0) STATE.constants[at] = entry; else STATE.constants.push(entry);
-            _constsChanged();
-            showToast((old ? 'Zmieniono ' : 'Zapisano ') + fn.name + '(x), użyj np. ' + fn.name + '(2)', 'success', {
+            var back = function () {
+                var now = STATE.constants.indexOf(entry);
+                if (now < 0) return;
+                if (old) STATE.constants[now] = old; else STATE.constants.splice(now, 1);
+                _constsChanged();
+            };
+            if (!_constsChanged()) { // [EN] brak miejsca: komunikat błędu zostaje, a lista wraca do tego, co naprawdę jest zapisane
+                if (old) STATE.constants[at] = old; else STATE.constants.pop();
+                registerCustomUnits(); renderConstants(); liveEval();
+                return;
+            }
+            showToast((old ? 'Zmieniono ' : 'Zapisano ') + fn.name + '(' + fn.v + '), użyj np. ' + fn.name + '(2)', 'success', {
                 action: 'Cofnij',
-                onAction: function () {
-                    var now = STATE.constants.indexOf(entry);
-                    if (now < 0) return;
-                    if (old) STATE.constants[now] = old; else STATE.constants.splice(now, 1);
-                    _constsChanged();
-                }
+                onAction: back
             });
         }
 
@@ -4555,7 +4583,8 @@
                 _scheduleAssistLayout();
                 return;
             }
-            var chips = _workingChips(HINT.getLiveHints(calcExpr ? calcExpr.value : ''));
+            var exprNow = calcExpr ? calcExpr.value : '';
+            var chips = _workingChips(HINT.getLiveHints(exprNow), exprNow);
 
             if (_calcChipsInline()) { // klawisze — chipy w panelu (_showInlineHint), nie dymek nad kartą ani rząd pod wynikiem
                 if (_calcAssistBubbleKind === 'live') _hideCalcAssistBubble();
@@ -12306,6 +12335,8 @@
                 buildCopyFormats: buildCopyFormats,
                 appendToNotepad: appendToNotepad,
                 npExport: npExport,
+                workingChips: function (expr) { return _workingChips(window.MATM0_HINT.getLiveHints(expr), expr); },
+                saveFunctionConst: _saveFunctionConst,
                 getLiveHints: function (expr) { var H = window.MATM0_HINT; return H && H.getLiveHints ? H.getLiveHints(expr) : []; },
                 fuzzySuggest: function (expr) { var H = window.MATM0_HINT; return H && H.fuzzySuggest ? H.fuzzySuggest(expr) : null; },
                 acFilterStdSuggestions: acFilterStdSuggestions,

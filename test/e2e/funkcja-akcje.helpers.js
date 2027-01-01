@@ -21,7 +21,7 @@ const chip = (page, t) => chips(page).filter({ hasText: t });
 /** @param {import('playwright/test').Page} page */
 const resultNumber = (page) => page.locator('#calcResult').textContent().then((t) => Number(String(t).replace(/[\s\u00a0\u202f]/g, '').replace('−', '-').replace(',', '.')));
 
-/** @param {any} test */
+/** @param {typeof import('playwright/test').test} test */
 function functionActionsSuite(test) {
   for (const width of [390, 320]) {
     test(`${width} px: pochodna, wykres i zapis mieszczą się bez przewijania i bez „nie rozwiążę”`, async ({ page }) => {
@@ -47,7 +47,7 @@ function functionActionsSuite(test) {
     await expect(page.locator('#calcExpr')).toHaveValue('pochodna ' + MATEUSZ);
     await expect(page.locator('#calcResult')).toContainText('f′');
     await expect(page.locator('#calcResult')).not.toContainText('nie rozwiążę');
-    expect(await page.evaluate(() => /** @type {any} */ (window).__matm0.evalCalcExpression(/** @type {any} */ (document.getElementById('calcExpr')).value).explain.steps.length)).toBeGreaterThan(2);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__matm0.evalCalcExpression(/** @type {HTMLTextAreaElement} */ (document.getElementById('calcExpr')).value).explain.steps.length)).toBeGreaterThan(2);
   });
 
   test('Wykres się rysuje, także gdy f jest już zapisana i dla h(t)', async ({ page }) => {
@@ -61,7 +61,7 @@ function functionActionsSuite(test) {
       await expect(page.locator('#graphCommand')).toHaveValue(cmd);
       const drawn = await page.evaluate(() => {
         const w = /** @type {any} */ (window);
-        const s = w.__matm0.parseCommandSeries(/** @type {any} */ (document.getElementById('graphCommand')).value)[0];
+        const s = w.__matm0.parseCommandSeries(/** @type {HTMLTextAreaElement} */ (document.getElementById('graphCommand')).value)[0];
         const c = /** @type {HTMLCanvasElement} */ (document.getElementById('graphCanvas'));
         const px = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).getImageData(0, 0, c.width, c.height).data;
         let line = 0; // niebieska linia wykresu na płótnie
@@ -88,6 +88,8 @@ function functionActionsSuite(test) {
     await type(page, 'f(x)=x^2+1');
     await chip(page, 'Zapisz f(x)').tap();
     await expect(page.locator('#toast')).toContainText('Zmieniono f(x)');
+    await type(page, 'f(1)');
+    await expect.poll(() => resultNumber(page)).toBe(2);
     await page.locator('#toast .toast-action').tap();
     await type(page, 'f(1)');
     await expect.poll(() => resultNumber(page)).toBeCloseTo(F(1), 5);
