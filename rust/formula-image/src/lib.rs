@@ -31,6 +31,11 @@ pub struct DeskewResult {
 const GAP_K: f64 = 0.6;
 const COMMA_K: f64 = 0.35;
 const ROW_K: f64 = 0.05;
+/// `frame_without_flat`: pół okna domknięcia (kreska do ok. 30 px w oknie stuknięcia) i kontrast, od którego piksel jest pismem.
+const FLAT_R: usize = 15;
+const FLAT_MIN: u8 = 32;
+/// Papier po wybieleniu: na równo oświetlonej karcie co najmniej 241, w cieniu grzbietu książki poniżej 225 (zdjęcia 2026-12-23).
+const PAPER_MIN: u8 = 232;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Pomocnicze zaokrąglenia i szybka jasność (zgodność 1:1 z JS)
@@ -768,10 +773,11 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
 /// Złączony krok (opcjonalny LUT z `whiten_background`) + `clean_paper_in_place` + `ink_mask`:
 /// wybiela niebieską kratkę i blade kropki w miejscu, jednocześnie budując dokładną tablicę `luma`,
 /// histogram i `lo/hi` dla `ink_mask_from_luma` (eliminuje 3 pełne przebiegi po 4 MB RGBA i drugą alokację `luma`).
-fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Option<&[u8; 256]>) -> Vec<u8> {
+/// Oddaje maskę tuszu i jasność po czyszczeniu.
+fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Option<&[u8; 256]>) -> (Vec<u8>, Vec<u8>) {
     let n = w * h;
     if n == 0 {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let slice = &mut buf[..n * 4];
     let mut luma = vec![0_u8; n];
@@ -895,7 +901,7 @@ fn clean_paper_and_ink_mask_in_place(buf: &mut [u8], w: usize, h: usize, lut: Op
     if contrast_cut(&mut m, &luma, &hist, w, h) {
         remove_edges_and_specks(&mut m, w, h);
     }
-    m
+    (m, luma)
 }
 
 /// Prostuje lekko przechylony wycinek wzoru (zakres `[-12°, +12°]`).
@@ -2058,7 +2064,7 @@ fn ink_w(m: &[u8], w: usize, x0: usize, x1: usize, q: (usize, usize)) -> usize {
 }
 
 /// Czy grupa `[x0, xl]` kończy się przecinkiem przed przerwą `d` px (jak `commaEnd` w JS): składowa spójna od
-/// najniższego tuszu w ostatniej kolumnie ≤ 0,4·d, co najmniej 3 px szerokości i wyższa niż szeroka. Wynik nie zależy od
+/// najniższego tuszu w ostatniej kolumnie ≤ 0,4·d, co najmniej 3 px szerokości, wyższa niż szeroka i przy znaku po lewej. Wynik nie zależy od
 /// kolejności zalewania — przerwanie oznacza, że ramka składowej już przekroczyła limit.
 fn comma_end(m: &[u8], w: usize, y0: usize, y1: usize, x0: usize, xl: usize, d: f64) -> bool {
     let mut sy: i64 = -1;
@@ -2089,7 +2095,10 @@ fn comma_end(m: &[u8], w: usize, y0: usize, y1: usize, x0: usize, xl: usize, d: 
         }
     }
     let (cw, ch) = ((xl - bx0 + 1) as f64, (by1 - by0 + 1) as f64);
-    cw >= 3.0 && ch >= 1.2 * cw
+    // przecinek przylega do znaku po lewej; okrągły znak z odstępem z obu stron to kropka mnożenia: 5×6 px dzieliło „3 + 4 · (7 − 2)”
+    let near = bx0.saturating_sub((0.4 * d) as usize).max(x0);
+    let dot = ch < 1.5 * cw && (y0..y1).all(|y| m[y * w + near..y * w + bx0].iter().all(|&v| v == 0));
+    cw >= 3.0 && ch >= 1.2 * cw && !dot
 }
 
 /// Grupy kolumn w paśmie `[xa, xb)` z tuszem w wierszach `[y0, y1)` linii wysokości `lh`: rozdziela przerwa > gap_k·lh,
@@ -2311,8 +2320,252 @@ pub fn find_all_formulas(src: &[u8], w: usize, h: usize) -> Vec<Rect> {
     find_all_formulas_with_gap(src, w, h, GAP_K)
 }
 
-/// Złączony potok wykrywania wzoru w miejscu: `whiten_background` → `clean_paper` → `find_formula_at_with_gap`.
-/// Modyfikuje bufor `buf` w miejscu (zero pośrednich alokacji RGBA i bez powtórnego przeliczania `luma`).
+// Płaszczyzny robocze `frame_without_flat`: po wykryciu tuszu obraz RGBA nie jest już potrzebny, więc jego cztery bajty na piksel
+// niosą jasność, kontrast i znaczniki. Dzięki temu drugie podejście nie podnosi szczytu pamięci (w iOS obok modelu liczy się każdy MB).
+const LUMA: usize = 0;
+const CONTRAST: usize = 1;
+const MARK: usize = 2;
+const INK: u8 = 1;
+const SEEN: u8 = 2;
+/// Tło, a nie pismo.
+const WALL: u8 = 4;
+/// Z tego: duże płaszczyzny i obwódki.
+const BIG: u8 = 8;
+/// I jeszcze długie, wąskie pasy.
+const PLANE: u8 = 16;
+/// Da się tu dojść od celownika bez wchodzenia na tło.
+const HERE: u8 = 32;
+/// Tuż przy dużej płaszczyźnie.
+const ALONG: u8 = 64;
+const DONE: u8 = 128;
+
+/// Ramka składowej, końce włącznie: `(x0, y0, x1, y1)`.
+type Span = (usize, usize, usize, usize);
+
+/// Zalewa odcinkami obszar od `start` (`diag` = 1 także po skosie): ustawia bity `set`, zdejmuje `clear`, woła `visit(piksel, x, y)`.
+/// Po zalaniu piksel nie może już spełniać `open`. Na stosie są tylko początki odcinków, nie każdy piksel. Oddaje ramkę obszaru.
+#[allow(clippy::too_many_arguments)]
+fn flood(p: &mut [u8], w: usize, h: usize, start: usize, diag: usize, open: impl Fn(&[u8]) -> bool, set: u8, clear: u8, mut visit: impl FnMut(&[u8], usize, usize)) -> Span {
+    let mut stack = vec![start as u32];
+    let mut b = (w, h, 0usize, 0usize);
+    while let Some(i) = stack.pop() {
+        let y = i as usize / w;
+        let row = &mut p[y * w * 4..(y + 1) * w * 4];
+        let (mut x0, mut x1) = (i as usize % w, i as usize % w);
+        if !open(&row[x0 * 4..x0 * 4 + 4]) {
+            continue;
+        }
+        while x0 > 0 && open(&row[x0 * 4 - 4..x0 * 4]) {
+            x0 -= 1;
+        }
+        while x1 + 1 < w && open(&row[x1 * 4 + 4..x1 * 4 + 8]) {
+            x1 += 1;
+        }
+        for x in x0..=x1 {
+            row[x * 4 + MARK] = row[x * 4 + MARK] & !clear | set;
+            visit(&row[x * 4..x * 4 + 4], x, y);
+        }
+        b = (b.0.min(x0), b.1.min(y), b.2.max(x1), b.3.max(y));
+        for yy in [y.wrapping_sub(1), y + 1] {
+            if yy >= h {
+                continue;
+            }
+            let mut before = false;
+            for x in x0.saturating_sub(diag)..=(x1 + diag).min(w - 1) {
+                let at = (yy * w + x) * 4;
+                let now = open(&p[at..at + 4]);
+                if now && !before {
+                    stack.push((yy * w + x) as u32);
+                }
+                before = now;
+            }
+        }
+    }
+    b
+}
+
+/// Kontrast w prostokącie `q`: o ile piksel jest ciemniejszy od domknięcia jasności (max, potem min w oknie 2·FLAT_R+1). Pismo jest węższe
+/// od okna i ciemniejsze od obu stron, więc domknięcie je zakrywa; ciemna płaszczyzna i jej brzeg mają kontrast 0.
+fn flat_contrast(p: &mut [u8], w: usize, q: Span) {
+    let (cw, ch) = (q.2 - q.0 + 1, q.3 - q.1 + 1);
+    let mut a = Vec::with_capacity(cw * ch);
+    for row in p.chunks_exact(4 * w).skip(q.1).take(ch) {
+        a.extend(row[4 * q.0..4 * (q.0 + cw)].chunks_exact(4).map(|v| v[LUMA]));
+    }
+    let mut b = vec![0u8; cw * ch];
+    for _ in 0..2 {
+        max_filter_1d(&a, &mut b, cw, ch, 1, cw, FLAT_R);
+        max_filter_1d(&b, &mut a, ch, cw, cw, 1, FLAT_R);
+        a.iter_mut().for_each(|v| *v = 255 - *v); // min = max odwróconego
+    }
+    for (row, top) in p.chunks_exact_mut(4 * w).skip(q.1).zip(a.chunks_exact(cw)) {
+        for (v, &t) in row[4 * q.0..].chunks_exact_mut(4).zip(top) {
+            v[CONTRAST] = t.saturating_sub(v[LUMA]);
+        }
+    }
+}
+
+/// Drugie podejście do ramki, gdy w pierwszej (`ra`) jest tło, a nie tylko pismo: ciemna strona wokół jasnej karty albo brzeg panelu
+/// o innym odcieniu tuż pod wzorem (karty 2026-12-23). Składowe tuszu bez kontrastu (`flat_contrast`) to tło: wypadają całe, a pismo
+/// zostaje co do piksela. Nowa ramka wchodzi tylko wtedy, gdy nie gubi niczego, co może być znakiem; w razie wątpliwości zostaje `ra`.
+/// `p` to płaszczyzny robocze z wypełnionym `LUMA` i `INK`.
+fn frame_without_flat(p: &mut [u8], w: usize, h: usize, px: f64, py: f64, gap_k: f64, ra: Rect) -> Rect {
+    let k = 2 * FLAT_R + 1;
+    if w < k || h < k {
+        return ra;
+    }
+    let flat = |q: &[u8]| q[CONTRAST] < FLAT_MIN;
+    // zwykła kartka: w ramce samo pismo, więc nie ma czego poprawiać i nie liczymy całego okna
+    let (x0, y0, x1, y1) = (ra.x as usize, ra.y as usize, (ra.x + ra.w) as usize, (ra.y + ra.h) as usize);
+    let pad = 2 * FLAT_R;
+    flat_contrast(p, w, (x0.saturating_sub(pad), y0.saturating_sub(pad), (x1 + pad).min(w) - 1, (y1 + pad).min(h) - 1));
+    if (y0..y1).all(|y| p[(y * w + x0) * 4..(y * w + x1) * 4].chunks_exact(4).all(|q| q[MARK] & INK == 0 || !flat(q))) {
+        return ra;
+    }
+    flat_contrast(p, w, (0, 0, w - 1, h - 1));
+
+    let (tx, ty) = ((px.max(0.0) as usize).min(w - 1), (py.max(0.0) as usize).min(h - 1));
+    let mut frames: Vec<Span> = Vec::new();
+    let mut kept: Vec<(Span, usize, usize)> = Vec::new(); // ramka, piksel startowy, liczba pikseli
+    let mut dropped = false;
+    for start in 0..w * h {
+        if p[start * 4 + MARK] & (INK | SEEN) != INK {
+            continue;
+        }
+        let (mut n, mut n_flat, mut side) = (0usize, 0usize, [false; 4]); // side: z której strony celownika jest ten tusz
+        let q = flood(p, w, h, start, 1, |v| v[MARK] & (INK | SEEN) == INK, SEEN, 0, |v, x, y| {
+            n += 1;
+            n_flat += flat(v) as usize;
+            side[0] |= x == tx && y <= ty;
+            side[1] |= x == tx && y > ty;
+            side[2] |= y == ty && x <= tx;
+            side[3] |= y == ty && x > tx;
+        });
+        let (cw, ch) = (q.2 - q.0 + 1, q.3 - q.1 + 1);
+        let on_ra = q.2 as i32 >= ra.x && q.3 as i32 >= ra.y && (q.0 as i32) < ra.x + ra.w && (q.1 as i32) < ra.y + ra.h;
+        let flat_part = 2 * n_flat > n;
+        // otwarty kształt (√, nawias) widać z celownika najwyżej z dwóch stron, obwódkę i otoczenie karty co najmniej z trzech
+        let round = side.iter().filter(|&&s| s).count() >= 3;
+        if !flat_part && !(round && 2 * cw >= w && 2 * ch >= h) {
+            kept.push((q, start, n));
+            continue;
+        }
+        let big = cw >= k && ch >= k;
+        let page = (2 * cw >= w || 2 * ch >= h) && (q.0 == 0 || q.1 == 0 || q.2 + 1 == w || q.3 + 1 == h);
+        if on_ra && big && !page {
+            if !round {
+                return ra; // litera grubsza niż 2·FLAT_R w środku też wygląda jak tło
+            }
+            frames.push(q);
+        }
+        dropped |= on_ra && (flat_part || n_flat >= k * k);
+        let set = WALL | if big { BIG } else { 0 } | if big || n_flat >= k * k { PLANE } else { 0 };
+        flood(p, w, h, start, 1, |v| v[MARK] & (INK | WALL) == INK, set, 0, |_, _, _| ());
+    }
+    let tap = ty * w + tx;
+    // karta ma w środku pismo
+    let cards = frames.iter().all(|f| {
+        kept.iter().any(|(q, _, _)| q.0 > f.0 && q.1 > f.1 && q.2 < f.2 && q.3 < f.3 && (q.2 - q.0).max(q.3 - q.1) >= 8)
+    });
+    if !dropped || !cards || p[tap * 4 + MARK] & WALL != 0 {
+        return ra;
+    }
+    // resztki obwódki leżą wzdłuż tła; pismo najwyżej o nie zahacza
+    {
+        let mut a: Vec<u8> = p.chunks_exact(4).map(|q| q[MARK] & BIG).collect();
+        let mut b = vec![0u8; w * h];
+        max_filter_1d(&a, &mut b, w, h, 1, w, FLAT_R / 2);
+        max_filter_1d(&b, &mut a, h, w, w, 1, FLAT_R / 2);
+        p.chunks_exact_mut(4).zip(&a).filter(|(_, &v)| v != 0).for_each(|(q, _)| q[MARK] |= ALONG);
+    }
+    // pismo z sąsiedniej karty (za ciemnym tłem) to nie ten wzór: zostaje to, do czego da się dojść od celownika bez wchodzenia na tło
+    flood(p, w, h, tap, 0, |v| v[MARK] & (WALL | HERE) == 0, HERE, 0, |_, _, _| ());
+    let mut rim: Vec<Span> = Vec::new();
+    kept.retain(|&(q, start, n)| {
+        let on = p[start * 4 + MARK] & HERE != 0;
+        let mut near = 0usize;
+        flood(p, w, h, start, 1, |v| v[MARK] & (INK | WALL | DONE) == INK, DONE, 0, |v, _, _| near += (v[MARK] & ALONG != 0) as usize);
+        let keep = on && 2 * near < n;
+        if !keep {
+            flood(p, w, h, start, 1, |v| v[MARK] & (INK | WALL) == INK, 0, INK, |_, _, _| ());
+            if on {
+                rim.push(q);
+            }
+        }
+        keep
+    });
+    let rb = {
+        let mut ink: Vec<u8> = p.chunks_exact(4).map(|q| (q[MARK] & (INK | WALL) == INK) as u8).collect();
+        find_formula_at_from_mask(&mut ink, w, h, px, py, gap_k)
+    };
+    let Some(rb) = rb else { return ra };
+    if (rb.w as i64) * (rb.h as i64) >= (ra.w as i64) * (ra.h as i64) {
+        return ra;
+    }
+
+    // Odstęp składowej od nowej ramki w poziomie i w pionie; ujemny = zachodzą na siebie.
+    let gaps = |q: &Span| {
+        ((rb.x - 1 - q.2 as i32).max(q.0 as i32 - rb.x - rb.w), (rb.y - 1 - q.3 as i32).max(q.1 as i32 - rb.y - rb.h))
+    };
+    let sticks_out = |q: &Span| (q.0 as i32) < rb.x || (q.1 as i32) < rb.y || q.2 as i32 >= rb.x + rb.w || q.3 as i32 >= rb.y + rb.h;
+    let like_sign = |q: &Span| {
+        let size = (q.2 - q.0).max(q.3 - q.1) as f64;
+        size >= 0.3 * rb.h as f64 && size <= 1.5 * rb.h as f64
+    };
+    // coś wielkości znaku tuż obok wzoru zostało za ramką: „1” leżąca wzdłuż cienia albo znak po szerszym odstępie („1  + 2”)
+    let beside = |q: &Span| like_sign(q) && (0..=rb.h).contains(&gaps(q).0) && gaps(q).1 < 0;
+    if kept.iter().any(|(q, _, _)| beside(q) || (gaps(q).0 < 0 && gaps(q).1 < 0 && sticks_out(q))) || rim.iter().any(beside) {
+        return ra;
+    }
+    // znak, który wypadł razem z tłem: blady (ołówek, wykładnik) albo napisany na płaszczyźnie (mianownik na brzegu panelu). Płaszczyzna
+    // sama w sobie nie ma kontrastu, więc każdy jej kontrastowy kawałek wielkości znaku to pismo
+    let lost = |v: &[u8]| v[MARK] & (WALL | DONE) == WALL && (!flat(v) || v[MARK] & PLANE == 0);
+    for y in (rb.y - rb.h / 2).max(0)..(rb.y + rb.h + rb.h / 2).min(h as i32) {
+        for x in (rb.x - rb.h).max(0)..(rb.x + rb.w + rb.h).min(w as i32) {
+            let i = y as usize * w + x as usize;
+            if !lost(&p[i * 4..i * 4 + 4]) {
+                continue;
+            }
+            let q = flood(p, w, h, i, 1, lost, DONE, 0, |_, _, _| ());
+            let (gx, gy) = gaps(&q);
+            if like_sign(&q) && sticks_out(&q) && ((gx <= rb.h && gy < 0) || (gx < 0 && gy <= rb.h / 2)) {
+                return ra;
+            }
+        }
+    }
+    let plane = |x: i32, y: i32| x >= 0 && y >= 0 && x < w as i32 && y < h as i32 && p[(y as usize * w + x as usize) * 4 + MARK] & PLANE != 0;
+    // płaszczyzna tuż za ramką z każdej strony: to sama karta w odwróconej jasności, a „pismo” to wnętrze zamkniętej cyfry (0, 6, 8)
+    let (cx, cy) = (rb.x + rb.w / 2, rb.y + rb.h / 2);
+    if (1..=rb.h / 2).any(|d| plane(rb.x - d, cy)) && (1..=rb.h / 2).any(|d| plane(rb.x + rb.w - 1 + d, cy))
+        && (1..=rb.h / 2).any(|d| plane(cx, rb.y - d)) && (1..=rb.h / 2).any(|d| plane(cx, rb.y + rb.h - 1 + d)) {
+        return ra;
+    }
+    // cień na kartce też wygląda jak tło, ale może mieć w sobie litery tego samego wzoru (podręcznik: „y = eᵃˣ” w cieniu grzbietu). Brzeg karty
+    // jest w każdym wierszu tak samo ciemny; cień z literami raz jasny, raz czarny
+    let shaded = [-1i32, 1].into_iter().any(|dir| {
+        let from = if dir < 0 { rb.x } else { rb.x + rb.w - 1 };
+        let (mut lo, mut hi) = (255u8, 0u8);
+        for y in rb.y..rb.y + rb.h {
+            if let Some(d) = (1..=rb.h).find(|&d| plane(from + dir * d, y)) {
+                let low = (d..d + 8).map(|d| from + dir * d).filter(|&x| x >= 0 && x < w as i32).map(|x| p[(y as usize * w + x as usize) * 4 + LUMA]).min().unwrap_or(255);
+                (lo, hi) = (lo.min(low), hi.max(low));
+            }
+        }
+        lo <= 64 && hi - lo >= 40
+    });
+    // przygaszony papier w samej ramce: cień leży na wzorze, maska gubi w nim znaki i ramka objęłaby tylko te ocalałe
+    let (mut paper, mut dim) = (0usize, 0usize);
+    for y in rb.y as usize..(rb.y + rb.h) as usize {
+        for q in p[(y * w + rb.x as usize) * 4..(y * w + (rb.x + rb.w) as usize) * 4].chunks_exact(4).filter(|q| flat(q)) {
+            paper += 1;
+            dim += (q[LUMA] < PAPER_MIN) as usize;
+        }
+    }
+    if shaded || 10 * dim > paper { ra } else { rb }
+}
+
+/// Złączony potok wykrywania wzoru w miejscu: `whiten_background` → `clean_paper` → `find_formula_at_with_gap` → `frame_without_flat`
+/// (tego ostatniego nie ma ani ścieżka krokowa, ani wykrywanie wszystkich wzorów). Bufor `buf` służy potem za pamięć roboczą: po powrocie nie jest już obrazem.
 pub fn detect_formula_at_in_place(
     buf: &mut [u8],
     w: usize,
@@ -2327,8 +2580,15 @@ pub fn detect_formula_at_in_place(
     }
     let slice = &mut buf[..n * 4];
     let lut = whiten_background_core(slice, w, h);
-    let mut m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
-    find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)
+    let (mut m, luma) = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
+    for ((q, &ink), &l) in slice.chunks_exact_mut(4).zip(&m).zip(&luma) {
+        q[LUMA] = l;
+        q[MARK] = if ink != 0 { INK } else { 0 };
+    }
+    drop(luma);
+    let ra = find_formula_at_from_mask(&mut m, w, h, px, py, gap_k)?;
+    drop(m);
+    Some(frame_without_flat(slice, w, h, px, py, gap_k, ra))
 }
 
 /// Złączony potok wykrywania wzoru wokół `(px, py)` bez modyfikowania wejścia `src`.
@@ -2350,7 +2610,7 @@ pub fn detect_all_formulas_in_place(buf: &mut [u8], w: usize, h: usize, gap_k: f
     }
     let slice = &mut buf[..n * 4];
     let lut = whiten_background_core(slice, w, h);
-    let m = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
+    let (m, _) = clean_paper_and_ink_mask_in_place(slice, w, h, lut.as_ref());
     find_all_formulas_from_mask(&m, w, h, gap_k)
 }
 
@@ -3466,7 +3726,7 @@ mod tests {
         // Złączona maska tuszu (clean_paper + ink_mask + kontrast/krawędzie/okruchy) musi być bitowo identyczna dla wszystkich gałęzi (lo/hi)
         let mut mask_buf = photo.clone();
         let lut = whiten_background_core(&mut mask_buf, w, h);
-        let fused_mask = clean_paper_and_ink_mask_in_place(&mut mask_buf, w, h, lut.as_ref());
+        let (fused_mask, _) = clean_paper_and_ink_mask_in_place(&mut mask_buf, w, h, lut.as_ref());
         assert_eq!(fused_mask, stepped_photo_mask(&step_clean, w, h), "maska tuszu złączonego potoku musi być bitowo identyczna");
 
         for &(px, py, gk) in &[
