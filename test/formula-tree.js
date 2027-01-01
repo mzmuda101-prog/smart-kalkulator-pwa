@@ -1153,6 +1153,7 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         const semiTree = FT.fromExpr('[[1,5; 2], [3,5; 4]]');
         ok('matrix: średniki → siatka 2×2', !!semiTree && FT.toExpr(semiTree) === '[[1.5, 2], [3.5, 4]]', semiTree && FT.toExpr(semiTree));
         ok('matrix: „1,5, 2” bez siatki', FT.fromExpr('det([[1,5, 2], [3,5, 4], [1, 1, 1]])') === null);
+        ok('średniki w jednej, przecinki w drugiej macierzy: bez drzewa', FT.fromExpr('[[1,5; 2], [3; 4]] * [[2,5], [1,5]]') === null);
         ok('wektor „[1,5, 2]” bez drzewa', FT.fromExpr('gauss [[1, 2], [3, 4]] = [1,5, 2]') === null);
 
         // Round-trip fromExpr → toExpr dla macierzy i wyrażeń macierzowych

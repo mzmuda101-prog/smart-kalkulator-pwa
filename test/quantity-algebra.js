@@ -151,7 +151,8 @@ expect('1/2 kg + 500 g', 1, 'kg');
 expect('10/4 kg + 1 kg', 3.5, 'kg');
 expect('2 kg * 1/2 m * 3 m/s^2', 3, 'J');     // o ułamku decyduje dopiero wymiar całości
 expect('100 zł/h * 1/2 h', 50, 'zł');
-expectText('1/2 s', '1 s');                   // pół sekundy; spacje nic tu nie zmieniają
+expectText('1/2 s', '0,5 s');                 // nie „1 s”
+expectText('(1/2) s', '0,5 s');
 expect('1/2 s', 0.5, 's');
 expect('1 / 2 s', 0.5, 's');
 // …ale gdy przed „/” stoi jednostka, kreska dzieli przez wielkość
@@ -182,6 +183,61 @@ expect('1000 W * 5 h na J', 18e6, 'J');
 expect('12 V / 2 A na Ω', 6, 'Ω');
 expect('230 V * 3 A w W', 690, 'W');
 
+// ── Recenzja PR 49: nawias w mianowniku to zawsze dzielenie przez wielkość ──
+expect('12 V * 3/(2 A)', 18, 'Ω');
+expect('12 V * 3/+2 A', 18, 'Ω');
+expect('5 m/s * 1/(2 s)', 2.5, 'm/s²');
+expect('10 m/s * 1 / (2 s)', 5, 'm/s²');
+expect('10 m * 3/(2 m)', 15, null);
+expect('1/(2 A) * 12 V', 6, 'Ω');
+expectEmpty('1/(2 s)');                       // 0,5 1/s, na pewno nie 0,5 s
+expectEmpty('10/(2 m)');
+expectEmpty('1/(2 s) na s');
+// wymiar nie zależy od tego, czy a dzieli się przez b
+for (const [l, r, unit, k] of [['12 V', 'A', 'W', 12], ['10 m', 'm', 'm²', 10], ['5 m^2', 'm', 'm³', 5]]) {
+    for (const n of [3, 4]) {
+        expect(l + ' * ' + n + '/2 ' + r, k * n / 2, unit);
+        expect(l + '*(' + n + ')/(2)' + r, k * n / 2, unit);
+    }
+}
+// ułamek w środku wzoru; skrócenie jednostek nie wygrywa z ułamkiem
+expect('10 m/s * 3 / 2 s', 15, 'm/s²');
+for (const to of ['', ' na W']) { expect('10 A * 1/2 A * 5 Ω' + to, 25, 'W'); expect('10 V * 1/2 V / 5 Ω' + to, 1, 'W'); }
+for (const to of ['', ' na J']) expect('10 m/s * 1/2 m/s * 4 kg' + to, 20, 'J');
+expect('12 V * 3 / 2 A na W', 18, 'W');       // cel rozstrzyga
+// skrócone jednostki to nie goła liczba
+expect('10 m / 2 m / 2 s * 3 m/s', 7.5, 'm/s²');
+// dzielenie przez ułamek
+expect('60 km / 1/2 h', 120, 'km/h');
+expect('60km/(1)/(2)h', 120, 'km/h');
+expect('1/2 km / 1/4 h', 2, 'km/h');
+expect('10 km / 2 / 5 h', 1, 'km/h');
+expect('1 / 2 / 4 km', 0.125, 'km');
+
+// ── Próg awansu: duża liczba przechodzi wyżej, mała zostaje ──
+expect('230 V / 16 Ω', 14.375, 'A');
+expect('1000 W / 128 V', 7.8125, 'A');
+expect('10 m * 10 m / 32', 3.125, 'm²');
+expect('2 V / 3 Ω', 2000 / 3, 'mA');
+expect('36 km/h * 100,8 s', 1008, 'm');       // nie „1,008 km”
+expect('5 mA', 5, 'mA');
+expect('2 * 100 m / 2 m/s', 100, 's');        // nie 1,67 min
+expect('85 mm / 3', 85 / 3, 'mm');            // nie 2,83 cm (e2e po-rowna-sie)
+
+// ── Funkcja i potęga przed nawiasem: jednostka nie wchodzi do środka ──
+for (const e of ['sqrt(4) m * 3 m', '50 cm + sqrt(4) m', '50 cm + sqrt (4) m', '1 km + 2^(3) m', '1 min + sin(30) h', '3^(2) m * 2 m', '6 m / sqrt(9) m']) expectEmpty(e);
+expect('2*(1/2) h', 1, 'h');
+expect('100 m + (1/2) km', 600, 'm');
+
+// ── „W” jako wat w celu konwersji ──
+expect('2 J na W * s', 2);
+expect('2 A na W / V', 2);
+
+// znak „om” U+2126 także bez zamiany liter przez parser (stałe użytkownika)
+const REG = global.window.MATM0_PARSER.buildUnitRegistry(global.window.MATM0_DATA.UNIT_CATEGORIES);
+if (global.window.MATM0_QALG.isUnitExpr('\u2126', { unitDefs: REG.units, unitExact: REG.exact })) pass++;
+else { fail++; fails.push({ expr: 'isUnitExpr(U+2126)', want: 'true', got: 'false' }); }
+
 // ── Niezależny tor: math.js czyta „a/b jednostka” tak samo ──
 const math = require('mathjs');
 for (const [a, b] of [[1, 2], [1, 3], [3, 4], [7, 5], [6, 3]]) {
@@ -191,6 +247,8 @@ for (const [a, b] of [[1, 2], [1, 3], [3, 4], [7, 5], [6, 3]]) {
         expect(left + ' * ' + a + '/' + b + ' ' + unit + ' na ' + target, want);
         expect(a + '/' + b + ' ' + unit + ' * ' + left + ' na ' + target, want);
     }
+    expect('60 km / ' + a + '/' + b + ' h na km/h', math.evaluate('number(60 km / (' + a + '/' + b + ' h), km/h)'));
+    expect('12 V / ' + a + '/' + b + ' A na ohm', math.evaluate('number(12 V / (' + a + '/' + b + ' A), ohm)'));
 }
 
 console.log('');

@@ -270,17 +270,15 @@
             return sides.map(function (x) { return x.trim(); });
         });
         var leftAll = splitCells(rowSides.map(function (x) { return x[0]; }));
-        var semi = rowSides.some(function (x) { return splitTop(x[0], ';').length > 1; });
         for (var i = 0; i < leftAll.length; i++) {
             var leftCells = leftAll[i].map(parseRatCell);
-            // po średnikach z lewej przecinek po prawej jest dziesiętny („2; 1 | 3,5”)
-            var rightCells = (semi ? splitTop(rowSides[i][1], ';') : splitTop(rowSides[i][1], ',')).map(parseRatCell);
-            if (rightCells.length !== 1) failMatrix('Prawa strona macierzy rozszerzonej musi mieć jedną kolumnę wyrazów wolnych');
+            // po prawej stoi jedna liczba, więc „3,5” bez spacji to przecinek dziesiętny
+            if (/;|,\s|\s,/.test(rowSides[i][1])) failMatrix('Prawa strona macierzy rozszerzonej musi mieć jedną kolumnę wyrazów wolnych');
             if (leftCells.length < 1 || leftCells.length > MAX_DIM) failMatrix('Obsługujemy do ' + MAX_DIM + ' niewiadomych');
             if (cols < 0) cols = leftCells.length;
             else if (leftCells.length !== cols) failMatrix('Wiersze macierzy mają różną liczbę kolumn');
             aData.push(leftCells);
-            bVec.push(rightCells[0]);
+            bVec.push(parseRatCell(rowSides[i][1]));
         }
         return { A: makeMatrix(aData), b: bVec };
     }
@@ -2167,6 +2165,7 @@
     function run(task) {
         if (!task || !task.mode) return null;
         try {
+            if (FNS.mixedCommas(task.src)) failMatrix('Użyj kropki: 2.5 albo średnika: 2; 5');
             if (task.mode === 'det') return solveDet(parseMatrix(task.src));
             if (task.mode === 'inv') return solveInverse(parseMatrix(task.src));
             if (task.mode === 'trans') return solveTranspose(parseMatrix(task.src));

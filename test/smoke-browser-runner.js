@@ -1562,8 +1562,8 @@
                 var r = evalCalcExpression(t.expr) || {};
                 var pass = 'text' in t && t.text !== null ? r.text === t.text
                     : t.value === null ? r.value == null && !r.text
-                    : r.value != null && Math.abs(r.value - t.value) < 1e-6;
-                results.push({ expr: t.expr + ' (sens wyniku)', pass: pass, got: r.text || r.value });
+                    : r.value != null && Math.abs(r.value - t.value) <= (t.tol || 1e-6) && (!('unit' in t) || r.unit === t.unit);
+                results.push({ expr: t.expr + ' (sens wyniku)', pass: pass, got: r.text || r.value + ' ' + r.unit });
             });
             // PIT / pensja (parametry 2026, _TAX_PL). Wartości pensji = publikowane kalkulatory
             // wynagrodzeń (2026 min. 4 806 → 3 605,85; 2025 min. 4 666 → 3 510,92).

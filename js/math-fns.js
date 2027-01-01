@@ -109,6 +109,8 @@
         out.push(s.slice(start));
         return out;
     }
+    // „1,5” bez spacji; przy kropkach („1.5,2.5”) przecinek na pewno oddziela
+    var TIGHT_COMMA_RE = /(?:^|[^.\d])\d+,\d+(?![.\d])/;
     /** [PL] Wiersze macierzy (bez nawiasów) → komórki. Średnik oddziela zawsze, a przecinek jest wtedy dziesiętny („1,5; 2”).
      *  Bez średników przecinek oddziela („1,2” to dwie komórki). „1,5, 2” jest niejednoznaczne (1,5 i 2 czy 1, 5 i 2?) → null, bez zgadywania.
      * @param {string[]} rows @returns {string[][] | null} */
@@ -120,7 +122,7 @@
             if (bySemi.length > 1) return bySemi;
             var cells = splitFlat(r, ','), tight = false, loose = false;
             for (var k = 1; k < cells.length; k++) {
-                if (/\d$/.test(cells[k - 1]) && /^\d/.test(cells[k])) tight = true;
+                if (TIGHT_COMMA_RE.test(cells[k - 1] + ',' + cells[k])) tight = true;
                 if (/\s$/.test(cells[k - 1]) || /^\s/.test(cells[k])) loose = true;
             }
             if (tight && (loose || semi)) clear = false;
@@ -129,11 +131,26 @@
         return clear ? out : null;
     }
 
+    /** [PL] Jedna macierz ze średnikami, a w innej „2,5” bez spacji: [[1,5; 2], [3; 4]] * [[2,5], [1,5]] → nie wiadomo, 2,5 czy 2 i 5.
+     * @param {string} src @returns {boolean} */
+    function mixedCommas(src) {
+        var semi = false, tight = false, d = 0, start = 0;
+        for (var i = 0; i < src.length; i++) {
+            if (src[i] === '[' && d++ === 0) start = i;
+            else if (src[i] === ']' && d > 0 && --d === 0) {
+                var lit = src.slice(start, i + 1);
+                if (lit.indexOf(';') >= 0) semi = true;
+                else if (TIGHT_COMMA_RE.test(lit)) tight = true;
+            }
+        }
+        return semi && tight;
+    }
+
     var API = {
         list: LIST, byId: BY_ID, names: NAMES,
         /** alternatywa wszystkich nazw do RegExp, najdłuższe najpierw */
         alt: ALT,
-        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum, matrixCells: matrixCells,
+        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum, matrixCells: matrixCells, mixedCommas: mixedCommas,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FNS = API;
     if (typeof self !== 'undefined') /** @type {any} */ (self).MATM0_FNS = API;

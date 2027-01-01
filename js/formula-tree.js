@@ -1189,7 +1189,7 @@
         if (raw == null) return null;
         const src = String(raw).trim();
         if (!src) return createTree();
-        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src)) return null;
+        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.mixedCommas(src)) return null;
 
         /** @param {string} s @returns {Item[] | null} */
         function parseSlotItems(s) {
