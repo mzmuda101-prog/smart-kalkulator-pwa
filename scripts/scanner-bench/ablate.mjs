@@ -21,7 +21,7 @@ export const STEPS = /** @type {Record<string, [string, string][]>} */ ({
     neighbors: [['aimY).slice(0, 3)', 'aimY).slice(0, 1)']],
     pads: [['for (const pad of c ? [0] : [0, 0.15, 0.3])', 'for (const pad of [0])'], ['for (const pad of [0, 0.15])', 'for (const pad of [0])']],
     sharpen: [['sharp = blur < g.MATM0_FIMG.WEAK_HARD ? g.MATM0_FIMG.SHARPEN : {}', 'sharp = {}']],
-    strip: [['if (c === 0 && badStart && !result.colon && g.MATM0_FIMG.stripLeftLabel)', 'if (false)']],
+    strip: [['if (c === 0 && badStart && g.MATM0_FIMG.stripLeftLabel)', 'if (false)']],
     numLabel: [['if (leadNum && g.MATM0_FIMG.stripLeadingNumLabel)', 'if (false)']],
     rootLost: [['if (!result.error && !result.uncertain && bestIdx === 0 && g.MATM0_LATEX.rootLost(', 'if (false && g.MATM0_LATEX.rootLost(']],
     weak: [['if (m.weakCheck !== false && result.expr', 'if (false && result.expr']],

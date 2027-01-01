@@ -692,6 +692,44 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
             ok(`gruba litera ${t} px, stuknięcie x=${x}: ramka bez zmian`, JSON.stringify(r) === JSON.stringify(old), [r, old]);
         }
     }
+    // mała jasna karta na ciemnym tle: jasność się odwraca i „tuszem” jest karta, a pismem wydają się oczka cyfr 0, 6, 8 (recenzja PR 46)
+    for (const [dw, dh, t, n, x0, y0] of [[26, 44, 5, 6, 222, 278], [32, 56, 6, 5, 222, 270]]) for (const edge of [0, 1]) {
+        const im = blank(650, 600, 35), step = dw + 10, y1 = edge ? 500 : y0, end = x0 + (n - 1) * step + dw;
+        rect(im, 162, y1 - 60, end - 162 + 60, edge ? 600 - y1 + 60 : dh + 120, 240); // edge: karta wychodzi za dolny brzeg okna
+        for (let k = 0; k < n; k++) { const X = x0 + k * step; rect(im, X, y1, t, dh, 30); rect(im, X + dw - t, y1, t, dh, 30); rect(im, X, y1, dw, t, 30); rect(im, X, y1 + dh - t, dw, t, 30); }
+        for (const x of [x0 + (dw >> 1), x0 + step + (dw >> 1), x0 + step + 2]) {
+            const r = detectFormulaAt(im, x, y1 + (dh >> 1));
+            ok(`stuknięcie w oczko cyfry ${dh} px na małej karcie (${edge}), x=${x}: cały wzór`, !!r && r.x <= x0 && r.x + r.w >= end && r.y <= y1 && r.y + r.h >= y1 + dh, r);
+        }
+    }
+    // blady wykładnik ma mniej kontrastu niż FLAT_MIN, ale to dalej znak; otwarty gruby √ to nie karta
+    {
+        const im = blank(500, 300, 240); digits(im, 100, 140, 4, 20, 34, 4, 185); rect(im, 210, 128, 12, 14, 214);
+        const r = detectFormulaAt(im, 130, 157); ok('bledszy wykładnik zostaje w ramce', !!r && r.x + r.w >= 222 && r.y <= 128, [r, steps3(im, 130, 157)]);
+    }
+    {
+        const im = blank(600, 400, 245); rect(im, 100, 80, 36, 180, 30); rect(im, 100, 80, 200, 36, 30); digits(im, 180, 160, 1, 12, 16, 3, 30);
+        const r = detectFormulaAt(im, 186, 168), old = steps3(im, 186, 168); ok('gruby √ z literą w środku: ramka bez zmian', JSON.stringify(r) === JSON.stringify(old), [r, old]);
+    }
+    // mianownik napisany już na panelu zlewa się z nim i wypada razem z tłem: ramka nie może zostać z samym licznikiem
+    {
+        const im = blank(650, 500, 245);
+        for (let y = 285; y < 500; y++) for (let x = 0; x < 650; x++) rect(im, x, y, 1, 1, Math.min(235, 195 + 0.3 * (y - 285)) - (y < 300 && (x * x * 7 + y * 131 + x * 29) % 23 === 0 ? 25 : 0));
+        digits(im, 260, 240, 4, 20, 30, 4, 30); rect(im, 254, 276, 110, 2, 30); digits(im, 270, 286, 3, 20, 30, 4, 30);
+        const r = detectFormulaAt(im, 310, 255); ok('mianownik na brzegu panelu zostaje w ramce', !!r && r.y + r.h >= 316, r);
+    }
+    // drugie podejście nie podnosi szczytu pamięci: okno stuknięcia 2 MP na karcie tyle samo co na czystej kartce (wasm nie oddaje pamięci)
+    {
+        const peak = (/** @type {number} */ page) => {
+            const im = blank(1600, 1250, page); if (page < 200) rect(im, 200, 300, 1200, 650, 240); digits(im, 500, 600, 12, 30, 50, 5, 30);
+            const { memory, ...w } = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.join(root, 'js', 'wasm', 'formula-image.wasm')))).exports;
+            const at = w.wasm_input_ptr(im.data.length); // powiększa pamięć, więc przed sięgnięciem po memory.buffer
+            new Uint8Array(memory.buffer, at, im.data.length).set(im.data);
+            ok('okno 2 MP: jest ramka', w.wasm_detect_formula_at(1600, 1250, 515, 620, 0.6) === 1);
+            return memory.buffer.byteLength / 1e6;
+        };
+        const plain = peak(245), card = peak(35); ok('okno 2 MP: szczyt pamięci wasm najwyżej 24 MB', plain <= 24 && card <= 24, [plain, card]);
+    }
     const expAll = findAllFormulas(stepClean);
     const fusAll = detectAllFormulas(scene);
     ok('detectAllFormulas === 3-krokowy', JSON.stringify(fusAll) === JSON.stringify(expAll) && fusAll.length === 3, [fusAll, expAll]);
