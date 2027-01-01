@@ -4760,8 +4760,13 @@
                         txt.className = 'calc-suggest-text';
                         // [EN] telefon: samo sedno, bo pełne zdanie urywało się na „Nie rozumiem sło…”; do instrukcji prowadzi ikona „i”
                         txt.textContent = _isCalcMobileLayout() ? label.replace(/ (?:słowa|jednostki) (?=„)/, ' ').replace('. Zobacz instrukcję', '') : label;
-                        btn.setAttribute('aria-label', label);
                         btn.appendChild(txt);
+                        if (txt.textContent !== label) { // [EN] czytnik ekranu słyszy też, dokąd prowadzi stuknięcie
+                            var more = document.createElement('span');
+                            more.className = 'sr-only';
+                            more.textContent = '. Zobacz instrukcję';
+                            btn.appendChild(more);
+                        }
                         btn.appendChild(_makeInfoIcon());
                     } else {
                         btn.textContent = label;
