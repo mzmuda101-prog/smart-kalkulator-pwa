@@ -264,8 +264,33 @@ const REG = global.window.MATM0_PARSER.buildUnitRegistry(global.window.MATM0_DAT
 if (global.window.MATM0_QALG.isUnitExpr('\u2126', { unitDefs: REG.units, unitExact: REG.exact })) pass++;
 else { fail++; fails.push({ expr: 'isUnitExpr(U+2126)', want: 'true', got: 'false' }); }
 
+// ── Ułamek w nawiasie zostaje ułamkiem, także gdy iloczyn nie ma własnej nazwy (było 0,25 kg/m³) ──
+expect('(1/2) kg * (1/2 m^3)', 0.25, 'm³·kg');
+expect('(1/2 m^3) * (1/2) kg', 0.25, 'm³·kg');
+expect('((1)/(2)) kg * (1/(2) m^(3))', 0.25, 'm³·kg');   // ten sam wpis z klawiatury
+expect('(3/2 m^3) * 2 kg', 3, 'm³·kg');
+expect('60 / 2 h * 3 h', 90, null);
+expect('(60 / 2 h) * 3 h', 90, null);
+expect('6 kg / (2 m^3)', 3, 'kg/m³');
+// ── Potęga z klawiatury „m^(3)” wiąże się z jednostką, nie z całą liczbą ──
+expect('5 m^(2)', 5, 'm²');
+expect('6 kg / 2 m^(3)', 3, 'kg/m³');
+expect('(5 m)^(2)', 25, 'm²');
+
 // ── Niezależny tor: math.js czyta „a/b jednostka” tak samo ──
 const math = require('mathjs');
+// ── Wielkość litery w przedrostku: 5 mW ≠ 5 MW (było 10⁹ razy za dużo). Wartości z math.js. ──
+for (const [sym, base] of [['mW', 'W'], ['MW', 'W'], ['mJ', 'J'], ['MJ', 'J'], ['mPa', 'Pa'], ['MPa', 'Pa'], ['mN', 'N'], ['MN', 'N'], ['mV', 'V'], ['MV', 'V'], ['mA', 'A'], ['MA', 'A'], ['kN', 'N'], ['Mg', 'kg']]) {
+    for (const tpl of ['5 @', '5@', '(5 @)', '(10/2) @']) expect(tpl.replace('@', sym) + ' na ' + base, math.evaluate('number(5 ' + sym + ', ' + base + ')'), base);
+    expect('3 ' + base + ' na ' + sym, math.evaluate('number(3 ' + base + ', ' + sym + ')'));
+}
+expect('5 mΩ na Ω', 0.005, 'Ω'); expect('5 m\u2126 na Ω', 0.005, 'Ω'); expect('5 MΩ na Ω', 5e6, 'Ω'); expect('5 mOhm na ohm', 0.005);
+expect('5 mWh na J', 18, 'J'); expect('5 MWh na J', 1.8e10, 'J');
+expect('5 mW', 5, 'mW'); expect('5 MW', 5, 'MW'); expect('2 mW * 3', 6, 'mW'); expect('3 W + 5 mW', 3.005, 'W');
+expect('5 mW / 5 V', 1, 'mA'); expect('0,5 W', 0.5, 'W');
+// zapis potoczny małymi literami bez zmian
+expect('5 mw', 5, 'MW'); expect('5 mwh na kwh', 5000, 'kWh'); expect('5 mj na j', 5e6, 'J'); expect('5 mpa na bar', 50); expect('5 mohm', 5, 'MΩ');
+expect('5 ma na a', 0.005, 'A'); expect('2000 w / 230 v na a', 2000 / 230, 'A');
 for (const [a, b] of [[1, 2], [1, 3], [3, 4], [7, 5], [6, 3]]) {
     for (const [left, unit, target, js] of [['90 km/h', 'h', 'km', 'km'], ['12 m/s', 'min', 'm', 'm'], ['1500 W', 'h', 'kWh', 'kWh'], ['20 N', 'm', 'J', 'J'], ['8 m^2', 'm', 'm3', 'm^3']]) {
         const jsUnit = unit === 'min' ? 'minute' : unit;

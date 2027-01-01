@@ -1089,7 +1089,7 @@
     /** @param {string} s */
     const fold = (s) => String(s || '').toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => PL_FOLD[c] || c);
     const NL_NON_MATH_RE = /\d{1,2}:\d{2}|(?:^|[^a-z])(?:pogoda|prognoza|weather|forecast|temperatura|odczuwalna|dojazd|trasa|jutro|pojutrze|wczoraj|dzis|dzisiaj|czas|godzina|akcje|gielda|kurs|dni|godzin|minut|tygodni|miesiecy|lat|brutto|netto|vat|pit|pensja|rabat|rabatu|napiwek|przelicz|zamien|podziel)(?![a-z])/;
-    const UNIT_RE = /(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i;
+    const UNIT_RE = /(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|Wh|kJ|MJ|GJ|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i;
     const FN_LIST = [
         'arccosec', 'arccsc', 'arcsec', 'arcsin', 'arccos', 'arcctg', 'arccot', 'arctgh', 'arcoth', 'arctg', 'arctan',
         'arsinh', 'arcosh', 'artgh', 'artanh', 'arsech', 'arcsch', 'odchylenie', 'wariancja', 'mediana', 'nthroot',
@@ -1189,7 +1189,7 @@
         if (raw == null) return null;
         const src = String(raw).trim();
         if (!src) return createTree();
-        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.mixedCommas(src)) return null;
+        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.unitSlash(src) || FNS.mixedCommas(src)) return null;
 
         /** @param {string} s @returns {Item[] | null} */
         function parseSlotItems(s) {

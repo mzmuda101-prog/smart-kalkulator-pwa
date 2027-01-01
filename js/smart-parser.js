@@ -46,6 +46,14 @@
         return F && F.foldLower ? F.foldLower(s) : String(s || '').toLowerCase();
     }
     var UNIT_CATS = DATA.UNIT_CATEGORIES || {};
+    var SI_CASE = DATA.SI_CASE || {};
+    var _SI_CASE_RE = new RegExp('([\\d()/*·×÷]\\s*|\\s(?:na|do|in|to|w)\\s+)(' + Object.keys(SI_CASE).sort(function (a, b) { return b.length - a.length; }).join('|') + ')(?![A-Za-zÀ-ſ0-9])', 'g');
+    /* „5 mW” → „5 miliwat”, zanim tekst straci wielkość liter; „m^(2)” z klawiatury → „m^2”, bo inaczej 5 m^(2) = (5 m)². */
+    function _normalizeUnits(raw) {
+        return String(raw == null ? '' : raw).replace(_SI_CASE_RE, function (_, pre, sym) { return pre + (SI_CASE[sym] || sym); })
+            .replace(/([\d)/*·×]\s*[A-Za-zΩ\u2126]{1,3})\^\(([1-9])\)(?![\d.,])/g, '$1^$2');
+    }
+    function _unitKey(u) { var s = String(u == null ? '' : u).trim(); return SI_CASE[s] || s.toLowerCase(); }
     var CUR_ALIAS = DATA.CUR_ALIAS || {};
     var CUR_DISPLAY_SYM = DATA.CUR_DISPLAY_SYM || {};
     // [EN] Build flat unit registry from category tables (shared by app.js + parser tenants).
@@ -334,7 +342,7 @@
         function _emitUnit(numStr, factor, catName, base, unitKey) {
             if (workFactor == null) {
                 workFactor = factor;
-                var uk = String(unitKey || base).toLowerCase();
+                var uk = _unitKey(unitKey || base);
                 workUnitLabel = unitDisplay[uk] || unitKey || base;
             }
             cat = catName; baseUnit = base; hasUnits = true;
@@ -2113,9 +2121,7 @@
     function parseNaturalShortcutsWithMarks(raw) {
         var vatMarks = [];
         var tipMarks = [];
-        // [PL] Rozróżnienie „kN” (kiloniuton) od „kn” (węzeł) zanim _plFold zmieni wielkość liter.
-        raw = String(raw == null ? '' : raw).replace(/(^|[\d\s/(*])kN(?![A-Za-zÀ-ſ0-9])/g, '$1kiloniuton');
-        raw = _plFold(raw);
+        raw = _plFold(_normalizeUnits(raw)); // [EN] kN ≠ kn, mW ≠ MW: przed zgubieniem wielkości liter
         raw = _FNS.joinSpaced(raw); // [EN] „arc tg(1)” z wykładu = arctg(1)
         raw = raw.replace(/−/g, '-').replace(/[·∙⋅]/g, '×'); // [EN] kropka mnożenia z wyników kroków („2^x · ln(2)”) da się wkleić z powrotem
         raw = raw.replace(/([\d.,]+)\s+procent[a-z]*/gi, function(_, n) { return n + '%'; });
@@ -2573,7 +2579,7 @@
         // Agregaty („suma z 100 200 300”) to LISTY liczb — tam spacja rozdziela pozycje.
         var original = _expandPhysConstants(_expandBaseLiterals(_normalizeCompactMultiplier(_joinThousandGroups(tolerated))));
         // liczba mieszana: „3 1/2” = 3,5, „2 1/4 kg” = 2,25 kg (było 31/2 = 15,5 po zjedzeniu spacji)
-        original = original.replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
+        original = original.replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+) ?\/ ?(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
         // okresowe w wyrażeniach („0.(3) + 1/3”, „0,1(6) + 5/6”); sama komenda „zamień 0.(3) na ułamek” zostaje dla math-steps
         if (!/^(?:zamie[nń]\s+)?[-−]?\d+[.,]\d*\(\d+\)(?:\s+(?:na|jako|w)\s+u[łl]amek(?:\s+zwyk[łl]y)?)?$/i.test(original.trim())) {
             original = original.replace(/(?<![a-zA-Z0-9_])(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
@@ -2651,7 +2657,7 @@
             var expr = original;
             expr = resolveCalcConstants(expr, constOpts);
             expr = expandNumericShorthands(expr);
-            expr = expandCurrencyShorthands(expr, { fxRates: fxRates });
+            expr = _normalizeUnits(expandCurrencyShorthands(expr, { fxRates: fxRates }));
             var unitMix = firstUnitWins ? analyzeUnitMix(expr, {
                 fxRates: fxRates,
                 unitDefs: unitOpts.unitDefs,
@@ -2761,7 +2767,7 @@
             // Po „=” aplikacja wkłada wynik z powrotem do pola. Gdy wynik był
             // jawną konwersją, zachowujemy jej jednostkę w tym jednym odczycie;
             // w przeciwnym razie auto-dobór zmieniał np. „4,409245 pounds” na mg.
-            var _readbackKey = opts.readbackUnit ? String(opts.readbackUnit).toLowerCase() : '';
+            var _readbackKey = opts.readbackUnit ? _unitKey(opts.readbackUnit) : '';
             var _readbackDef = _readbackKey && unitOpts.unitDefs[_readbackKey];
             var _keepReadbackUnit = !curRes.hasCurrency && _readbackDef &&
                 _readbackDef.cat === unitResult.cat && isFinite(valueBase);
@@ -3000,7 +3006,15 @@
         var core = _evaluateCore(raw, opts);
         if (opts.__noSynonyms || !_isEmptyResult(core)) return core;
         var alt = _trySynonyms(raw, opts);
-        return alt || core;
+        if (alt) return alt;
+        var div = opts.notepad ? null : _colonAsDivision(String(raw || '')); // w Notatniku „16:9” zostaje tekstem i nie wchodzi do sumy
+        return div ? _evaluateCore(div, opts) : core;
+    }
+    /* Szkolne „:” to dzielenie (1/2:4 = 0,125), ale dopiero gdy nic innego nie dało wyniku. Nie ruszamy godzin (14:30),
+       proporcji (3:4=x:8) ani 1:2:3. Ułamek za „:” dzieli w całości, tak jak jest narysowany: 1/2:1/4 = 2. */
+    function _colonAsDivision(s) {
+        if (!/[\dπ)a-zÀ-ſ²³!%€$£]\s*:\s*[\d(π√a-z.,+\-−]/i.test(s) || /=|\d\s*:\s*\d+\s*:/.test(s) || /(?:^|[^\d.,\/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d(?!\d)/.test(s)) return null;
+        return s.replace(/:\s*(\d+\s*\/\s*\d+)(?![\d.,])/g, ':($1)').replace(/:/g, '/');
     }
 
     var API = {
@@ -3032,6 +3046,7 @@
         isFuncConst: isFuncConst,
         funcConstBody: funcConstBody,
         knownConstUnit: knownConstUnit,
+        unitKey: _unitKey,
         resolveCalcAnswer: resolveCalcAnswer,
         resolveCalcConstants: resolveCalcConstants,
         resolveFunctionConstants: resolveFunctionConstants,

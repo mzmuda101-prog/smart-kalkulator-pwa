@@ -191,7 +191,7 @@
                 if (hit) {
                     var hInfo = unitLookup(hit);
                     var hLow = hit.toLowerCase();
-                    if (hInfo && (hInfo.cat === 'power' || hInfo.cat === 'voltage' || hInfo.cat === 'current' || hInfo.cat === 'resistance' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh')) sawElec = true;
+                    if (hInfo && (hInfo.cat === 'power' || hInfo.cat === 'voltage' || hInfo.cat === 'current' || hInfo.cat === 'resistance' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh' || hLow === 'miliwatogodzina')) sawElec = true;
                     toks.push({ t: 'unit', v: hit });
                     i += word.length;
                     continue;
@@ -258,9 +258,14 @@
         var k = dimKey(d);
         return !k || !!DIM_CAT[k] || k === 'C1' || k === 'I1 T1' || k === 'L1 M1 T-1' || k === 'L1 T-2' || k === 'L-3 M1'; // kwota, ładunek, pęd, przyspieszenie, gęstość
     }
+    /* Kwadrat czasu/masy/danych nie ma sensu użytkowego: „8h * 22 dni” to „8 h dziennie przez 22 dni” (176 h),
+       a nie 5,47e10 s². Pole i objętość (L², L³) mają sens, więc długość jest wyjątkiem. */
+    function absurdDim(d) {
+        return Object.keys(d).some(function (k) { return k === 'L' ? d[k] > 3 : d[k] >= 2; });
+    }
     function makeEvaluator(toks, unitLookup, mode) {
-        var p = 0;
-        var failed = false, inverse = false;
+        var p = 0, depth = 0;
+        var failed = false, inverse = false, parenFrac = false;
         function fail() { failed = true; return Q(NaN, {}); }
         function peek() { return toks[p] || null; }
         function at(t) { var x = peek(); return x && x.t === t; }
@@ -303,10 +308,10 @@
         function mk(n, dim, typed, paren) { var q = Q(n, dim); q.typed = !!typed; q.paren = !!paren; return q; }
         function primary() {
             if (at('(')) {
-                p++;
+                p++; depth++;
                 var v = expr();
                 if (!at(')')) return fail();
-                p++;
+                p++; depth--;
                 if (at('unit') && !v.typed) return withUnit(v.n);   // „(1/2) h”
                 return mk(v.n, v.dim, v.typed, true);               // bez `per`: „1/(2 h)” to nie „1/2 h”
             }
@@ -390,10 +395,16 @@
                     continue;
                 }
                 if (at('/')) {
-                    var loose = !toks[p++].tight, dParen = at('(');
+                    var loose = !toks[p++].tight, dParen = at('('), lead = v.n;
                     if (loose) chain = false;
                     var d = power();
-                    if (!v.typed) { v = isFraction(v, d) ? fraction(v, d) : divide(v, d); continue; }
+                    if (!v.typed) {
+                        if (!isFraction(v, d)) { v = divide(v, d); continue; }
+                        // (1/2 m^3) i (3/2 m^3) to ułamki, a „(60/2 h) * 3 km” dalej może być stawką 60 na 2 h
+                        if (depth && (Math.abs(lead) < Math.abs(d.per) || (!loose && lead % d.per !== 0))) parenFrac = true;
+                        v = fraction(v, d);
+                        continue;
+                    }
                     // „60 km / 1/2 h” i „60km/(1)/(2)h” z klawiatury = przez pół godziny; zbite „10km/2/5h” liczymy od lewej
                     if (!d.typed && at('/') && toks[p].tight) {
                         p++;
@@ -433,6 +444,7 @@
                 var v = expr();
                 if (failed || p !== toks.length) return null;
                 v.inverse = inverse;
+                v.parenFrac = parenFrac;
                 return v;
             },
             unitExprOnly: function () {
@@ -521,6 +533,8 @@
         };
         var res = null;
         for (var mode = 0; mode < 3; mode++) {
+            // „(1/2) kg * (1/2 m^3)” = 0,25 m³·kg: iloczyn bez własnej nazwy to nie powód, by z ułamka w nawiasie zrobić dzielenie przez m³
+            if (mode === 2 && !target && res && res.parenFrac && !absurdDim(res.dim)) break;
             var cand = makeEvaluator(toks, evalLookup, mode).run();
             if (!cand || !isFinite(cand.n)) continue;
             if (target ? dimEq(target.dim, cand.dim) : knownDim(cand.dim)) { res = cand; break; }
@@ -541,15 +555,7 @@
         var pos = Object.keys(res.dim).some(function (k) { return res.dim[k] > 0; });
         if (!pos) return res.inverse ? { refuse: true } : null;   // „1/(2 s)”: nawias mówi wprost, że to nie 0,5 s
 
-        /* Kwadrat czasu/masy/danych nie ma sensu użytkowego: „8h * 22 dni” to
-           „8 h dziennie przez 22 dni” (176 h), a nie 5,47e10 s². Pole i objętość
-           (L², L³) mają sens, więc długość jest wyjątkiem — reszta z dodatnim
-           wykładnikiem ≥ 2 wraca do starego silnika. */
-        var absurd = Object.keys(res.dim).some(function (k) {
-            var e = res.dim[k];
-            return k === 'L' ? e > 3 : e >= 2;
-        });
-        if (absurd) return null;
+        if (absurdDim(res.dim)) return null;                       // wraca do starego silnika
 
         /* Waluta jako wymiar (audyt #62): kwota ze stawki („85 zł/h * 8 h” = 680 zł) albo stawka
            („100 zł / 4 h” = 25 zł/h). Kwotę oddajemy w PLN (cf = kurs) — walutę wyniku, grosze

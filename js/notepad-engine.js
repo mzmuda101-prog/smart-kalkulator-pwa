@@ -98,7 +98,7 @@
         function _npFmt(v) { return typeof v === 'string' ? _numMod().groupBigIntStr(v) : formatLocaleNumber(v, 10); }
 
         function _npEvalOpts() { // [EN] notepad-only eval flags from settings
-            var opts = { keepWorkCurrency: true, preview: true }; // [EN] @var z USD zostaje w USD, nie w domyślnym zł; preview: nie nadpisuj STATE.calc
+            var opts = { notepad: true, keepWorkCurrency: true, preview: true }; // [EN] @var z USD zostaje w USD, nie w domyślnym zł; preview: nie nadpisuj STATE.calc
             if (_depSettings().notepadUnitMix === 'first') opts.firstUnitWins = true;
             if (_activeLocalUnits) {
                 opts.unitDefs = _activeLocalUnits.units;
@@ -120,7 +120,8 @@
             if (!raw) return null;
             var s = String(raw).trim();
             if (!s) return null;
-            var k = s.toLowerCase();
+            var si = ((typeof self !== 'undefined' && self.MATM0_DATA) || (typeof window !== 'undefined' && window.MATM0_DATA) || {}).SI_CASE || {};
+            var k = si[s] || s.toLowerCase(); // [EN] suma w mW to nie MW
             if (currencyTokenMap()[k]) return currencyDisplay(currencyTokenMap()[k]);
             var units = _activeUnits();
             var disp = _activeDisplay();

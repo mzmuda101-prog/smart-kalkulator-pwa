@@ -30,6 +30,11 @@ expect('10 km / 2 km', 5, null);     // iloraz tej samej jednostki = bezwymiarow
 expect('5 km * 2 km', 10, 'km²');   // km·km = km², nie km
 expect('10 m / 5 m', 2, null);       // j.w. — 2, nie „2 m”
 expect('6 km / 2', 3, 'km');
+// szkolne „:” = dzielenie, gdy to nie godzina ani proporcja; ułamek za „:” dzieli w całości
+for (const [q, v, u] of [['1/2:4', 0.125, null], ['(1)/(2):4', 0.125, null], ['1/2:1/4', 2, null], ['6:3/4', 8, null], ['2+6:3', 4, null], ['1,5:0,5', 3, null], ['1/2:10', 0.05, null], ['10 kg : 4', 2.5, 'kg'], ['10 m : 2 s', 5, 'm/s']]) expect(q, v, u);
+for (const [q, t] of [['14:30', '14:30'], ['12:30 - 8:15', '4 h 15 min'], ['3:4=x:8', 'x = 6']]) if ((api.evalCalcExpression(q) || {}).text !== t) { fail++; console.error('  ✗ „:” zmieniło ' + q); } else pass++;
+if ((api.evalCalcExpression('1:2:3') || {}).value != null) { fail++; console.error('  ✗ 1:2:3 nie ma wyniku'); } else pass++;
+expect('10/4 kg + 1 kg', 3.5, 'kg');
 expect('5 km + 300 m', 5.3, 'km');
 expect('12 km - 12 km', 0, 'km');
 expect('19m + 47%', 27.93, 'm');
