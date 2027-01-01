@@ -264,6 +264,8 @@ for (const [q, want, numVal] of RANKS) {
         ['gauss [[2, 1 | 3,5], [1, -1 | 1]]', 'x₁ = 3/2, x₂ = 1/2'],
         ['gauss [[1 | 3,5]]', 'x₁ = 7/2'],
         ['[[1,5; 2], [3; 4]] * [[2.5], [1.5]]', '[[27/4], [27/2]]'],
+        ['[[1,5; 2], [3; 4]] * [[(2,5)], [(1,5)]]', '[[27/4], [27/2]]'],   // przecinek w nawiasie jest dziesiętny
+        ['det([[(1,5), 2], [3, 4]])', '0'],
     ];
     for (const [q, want] of same) ok('przecinek: ' + q, text(q) === want, text(q));
     for (const q of ['[[1,5; 2], [3; 4]] * [[2,5], [1,5]]', 'gauss [[1,5; 2], [3; 4]] = [2,5]']) ok('średniki w jednej, przecinki w drugiej: ' + q, /kropki/.test(text(q) || ''), text(q));

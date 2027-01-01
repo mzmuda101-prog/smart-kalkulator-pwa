@@ -215,6 +215,16 @@ expect('10km/2/5h', 1, 'km/h');
 expect('10 km/2/5 h', 1, 'km/h');
 expect('60 km / 1/2/3 h', 10, 'km/h');
 expect('60km/(1)/(2)/(3)h', 10, 'km/h');
+expect('60km*1/(2)/(3)/(4)h', 2.5, 'km/h');
+expect('60 km/2/3 / 1/2 h', 20, 'km/h');      // luźne „/” zaczyna nowy mianownik
+// zagnieżdżony mianownik liczy się raz: każde cofnięcie parsera podwajałoby czas (22 poziomy = sekundy); najlepszy z 3 pomiarów
+{
+    const deep = '1 m / 1/('.repeat(22) + '1 m' + ')'.repeat(22);
+    let best = Infinity;
+    for (let k = 0; k < 3 && best >= 100; k++) { const t0 = performance.now(); api.evalCalcExpression(deep); best = Math.min(best, performance.now() - t0); }
+    if (best < 100) pass++;
+    else { fail++; fails.push({ expr: '22 zagnieżdżone mianowniki', want: '< 100 ms', got: Math.round(best) + ' ms' }); }
+}
 // jednostka po nawiasie w mianowniku, gdy wynik ma ten sam wymiar co składniki
 expect('100 cm / (1/2) m * 2 cm', 4, 'cm');
 expect('10 m / (1/2) cm * 1 m', 2000, 'm');
@@ -246,8 +256,8 @@ expect('2*(1/2) h', 1, 'h');
 expect('100 m + (1/2) km', 600, 'm');
 
 // ── „W” jako wat w celu konwersji ──
-expect('2 J na W * s', 2);
-expect('2 A na W / V', 2);
+expect('2 J na W * s', 2, 'w * s');     // etykieta celu małą literą, jak na main
+expect('2 A na W / V', 2, 'w / v');
 
 // znak „om” U+2126 także bez zamiany liter przez parser (stałe użytkownika)
 const REG = global.window.MATM0_PARSER.buildUnitRegistry(global.window.MATM0_DATA.UNIT_CATEGORIES);

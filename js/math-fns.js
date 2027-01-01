@@ -111,6 +111,16 @@
     }
     // „1,5” bez spacji; przy kropkach („1.5,2.5”) przecinek na pewno oddziela
     var TIGHT_COMMA_RE = /(?:^|[^.\d])\d+,\d+(?![.\d])/;
+    /** przecinki w nawiasach okrągłych pomijamy: w „(1,5)” i „log(2,8)” nie oddzielają komórek @param {string} s */
+    function hasTightComma(s) {
+        var flat = '', d = 0;
+        for (var i = 0; i < s.length; i++) {
+            if (s[i] === '(' && d++ === 0) flat += '(';
+            if (d === 0) flat += s[i];
+            else if (s[i] === ')') d--;
+        }
+        return TIGHT_COMMA_RE.test(flat);
+    }
     /** [PL] Wiersze macierzy (bez nawiasów) → komórki. Średnik oddziela zawsze, a przecinek jest wtedy dziesiętny („1,5; 2”).
      *  Bez średników przecinek oddziela („1,2” to dwie komórki). „1,5, 2” jest niejednoznaczne (1,5 i 2 czy 1, 5 i 2?) → null, bez zgadywania.
      * @param {string[]} rows @returns {string[][] | null} */
@@ -122,7 +132,7 @@
             if (bySemi.length > 1) return bySemi;
             var cells = splitFlat(r, ','), tight = false, loose = false;
             for (var k = 1; k < cells.length; k++) {
-                if (TIGHT_COMMA_RE.test(cells[k - 1] + ',' + cells[k])) tight = true;
+                if (hasTightComma(cells[k - 1] + ',' + cells[k])) tight = true;
                 if (/\s$/.test(cells[k - 1]) || /^\s/.test(cells[k])) loose = true;
             }
             if (tight && (loose || semi)) clear = false;
@@ -140,7 +150,7 @@
             else if (src[i] === ']' && d > 0 && --d === 0) {
                 var lit = src.slice(start, i + 1);
                 if (lit.indexOf(';') >= 0) semi = true;
-                else if (TIGHT_COMMA_RE.test(lit)) tight = true;
+                else if (hasTightComma(lit)) tight = true;
             }
         }
         return semi && tight;

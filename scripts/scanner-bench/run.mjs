@@ -127,7 +127,7 @@ async function main() {
         await routeTexo(ctx, TEXO);
         const page = await ctx.newPage();
         await page.goto(base + 'index.html', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => !!window.MATM0_OCR && !!window.MATM0_MODELS && !!window.MATM0_STEPS);
+        await page.waitForFunction(() => !!window.MATM0_OCR && !!window.MATM0_MODELS && !!window.MATM0_AST);
         // pobierz/sprawdź model (okno zgody pojawia się raz)
         for (const name of ['formulanet-s', ...(second ? ['texo-int8'] : [])]) {
             await page.evaluate((n) => { window.__benchInit = window.MATM0_MODELS.ensure(n).then(() => 'ok', (e) => e.message); }, name);
@@ -150,22 +150,8 @@ async function main() {
                 ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, bmp.width, bmp.height); ctx.drawImage(bmp, 0, 0);
                 const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
                 const x = await window.MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { debug: dump, second });
-                // ta sama bramka składni co w js/scanner.js (MATM0_STEPS._core.parse)
-                let badSyntax = false;
-                if (x && x.expr && !x.error && !x.uncertain && window.MATM0_STEPS && window.MATM0_STEPS._core) {
-                    const parse = window.MATM0_STEPS._core.parse;
-                    const check = (/** @type {string} */ expr) => {
-                        let body = String(expr).trim().replace(/\blim\s+[a-z]\s*→\s*-?(?:[\d.]+|∞)[+-]?\s+/g, '');
-                        const sm = /^Σ\(([a-z])=([^)]+)\.\.([^)]+)\)\s*(.*)$/.exec(body);
-                        if (sm) return check(sm[2]) && check(sm[3]) && (!sm[4].trim() || check(sm[4]));
-                        body = body.replace(/\bC\(([^;()]+);([^;()]+)\)/g, '(($1)+($2))').replace(/(\d+(?:[.,]\d+)?)%/g, '($1/100)');
-                        const parts = body.split(/<=|>=|[=<>≤≥]/);
-                        if (parts.length > 2) return false;
-                        for (const p of parts) { if (!p.trim()) return false; try { parse(p, { calculus: true }); } catch { return false; } }
-                        return true;
-                    };
-                    badSyntax = !check(x.expr);
-                }
+                // ta sama bramka składni co w js/scanner.js
+                const badSyntax = !!(x && x.expr && !x.error && !x.uncertain && !window.MATM0_AST.isValidMathSyntax(x.expr));
                 return {
                     latex: x.latex || '',
                     expr: x.expr || '',

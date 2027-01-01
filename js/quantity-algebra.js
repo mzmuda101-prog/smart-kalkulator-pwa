@@ -384,21 +384,23 @@
                         var tight = toks[p++].tight;
                         var b = power();
                         if (isFraction(v, b, tight)) r = fraction(r, b);
-                        else { v = divide(multiply(v, r), b); continue; }
+                        else { v = divide(multiply(v, r), b); chain = true; continue; }
                     }
                     v = multiply(v, r);
                     continue;
                 }
                 if (at('/')) {
                     var loose = !toks[p++].tight, dParen = at('(');
+                    if (loose) chain = false;
                     var d = power();
                     if (!v.typed) { v = isFraction(v, d) ? fraction(v, d) : divide(v, d); continue; }
                     // „60 km / 1/2 h” i „60km/(1)/(2)h” z klawiatury = przez pół godziny; zbite „10km/2/5h” liczymy od lewej
                     if (!d.typed && at('/') && toks[p].tight) {
-                        var back = p++;
+                        p++;
                         var glue = !chain && mode !== 2 && (loose || (dParen && at('(')));
                         var den = power();
-                        if (glue && den.per !== undefined) d = fraction(d, den); else { p = back; chain = true; }
+                        if (!glue || den.per === undefined) { v = divide(divide(v, d), den); chain = true; continue; }   // bez cofania: w zagnieżdżeniach podwajałoby czas
+                        d = fraction(d, den);
                     }
                     v = divide(v, d);
                     continue;

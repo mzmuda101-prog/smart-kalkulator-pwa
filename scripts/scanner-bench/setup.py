@@ -33,29 +33,16 @@ USER_AGENT = "matm0-scanner-bench"
 
 
 def latex_to_expr_batch(latex_list):
-    """Przepuszcza listę LaTeX-ów przez prawdziwy js/latex-to-expr.js i parser składni math-steps."""
+    """Przepuszcza listę LaTeX-ów przez prawdziwy js/latex-to-expr.js i bramkę składni skanera (js/math-ast.js)."""
     code = r"""
 const fs = require('fs');
 const { latexToExpr } = require('./js/latex-to-expr.js');
-const S = require('./js/math-steps.js');
+const { isValidMathSyntax } = require('./js/math-ast.js');
 const items = JSON.parse(fs.readFileSync(0, 'utf8'));
-function validSyntax(expr) {
-  let body = String(expr || '').trim().replace(/\blim\s+[a-z]\s*→\s*-?(?:[\d.]+|∞)[+-]?\s+/g, '');
-  const sm = /^Σ\(([a-z])=([^)]+)\.\.([^)]+)\)\s*(.*)$/.exec(body);
-  if (sm) return validSyntax(sm[2]) && validSyntax(sm[3]) && (!sm[4].trim() || validSyntax(sm[4]));
-  body = body.replace(/\bC\(([^;()]+);([^;()]+)\)/g, '(($1)+($2))').replace(/(\d+(?:[.,]\d+)?)%/g, '($1/100)');
-  const parts = body.split(/<=|>=|[=<>≤≥]/);
-  if (parts.length > 2) return false;
-  for (const p of parts) {
-    if (!p.trim()) return false;
-    try { S._core.parse(p, { calculus: true }); } catch { return false; }
-  }
-  return true;
-}
 const out = items.map((l) => {
   const r = latexToExpr(l || '');
   if (r.error || r.uncertain || !r.expr) return null;
-  if (!validSyntax(r.expr)) return null;
+  if (!isValidMathSyntax(r.expr)) return null;
   return r.expr;
 });
 process.stdout.write(JSON.stringify(out));

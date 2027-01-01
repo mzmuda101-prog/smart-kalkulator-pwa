@@ -805,5 +805,104 @@ if (typeof clipboardToExpr === 'function') {
     }
 }
 
+// Układy równań z klamrą (zdjęcie 2027-01-01): oba modele czytały dobrze, tłumacz odrzucał „nieobsługiwane \begin”.
+{
+    const TWO = '3x-2y=12; x+4y=-10', { isValidMathSyntax } = require(path.join(root, 'js', 'math-ast.js'));
+    const PHOTO1 = '\\left\\{ \\begin{array} { l l } { 3 x - 2 y = 1 2 } \\\\ { ( x + 4 y = - 1 0 } \\end{array} \\right.';
+    const PHOTO2 = '\\begin{array} { l } { \\left\\{ \\begin{array} { l } { 3 x - 2 y = 1 2 } \\\\ { x + 4 y = - 1 0 } \\end{array} \\right . } \\end{array}';
+    ok('układ ze zdjęcia, model 1: zbędny „(” to błąd, nie zgadywanie', !!latexToExpr(PHOTO1).error && !latexToExpr(PHOTO1).expr, latexToExpr(PHOTO1));
+    for (const [l, want, answer] of [
+        [PHOTO2, TWO, 'x = 2, y = −3'],
+        [PHOTO1.replace('( x', 'x'), TWO, 'x = 2, y = −3'],
+        // to samo zdjęcie, inna ramka: klamra wchodzi do pierwszego wiersza albo nie ma środowiska w środku
+        ['\\begin{array} { r } { \\{ 3 x - 2 y = 1 2 } \\\\ { x + 4 y = - 1 0 } \\end{array}', TWO, 'x = 2, y = −3'],
+        ['\\begin{array} { r } { \\{ 3 x - 2 y = 1 2 \\ \\\\ { x + 4 y = - 1 0 } \\ } \\end{array}', TWO, 'x = 2, y = −3'],
+        ['\\begin{array} { l } { \\left \\{ 3 x - 2 y = 1 2 \\right . } \\\\ { \\left . x + 4 y = - 1 0 \\right . } \\end{array}', TWO, 'x = 2, y = −3'],
+        ['\\begin{cases} 3x-2y=12 \\\\ x+4y=-10 \\end{cases}', TWO, 'x = 2, y = −3'],
+        ['\\begin{cases} 3x - 2y &= 12 \\\\ x + 4y &= -10 \\\\ \\end{cases}', TWO, 'x = 2, y = −3'],
+        ['\\left\\{ \\begin{aligned} 3x - 2y &= 12 \\\\ x + 4y &= -10 \\end{aligned} \\right.', TWO, 'x = 2, y = −3'],
+        ['\\{ \\begin{array}{rcl} 3 x & - & 2 y & = & 1 2 \\\\ x & + & 4 y & = & - 1 0 \\end{array}', TWO, 'x = 2, y = −3'],
+        ['3 . \\ \\left\\{ \\begin{array}{l} 3x-2y=12 , \\\\ x+4y=-10 . \\end{array} \\right.', TWO, 'x = 2, y = −3'],
+        ['\\left\\{ \\begin{array} { l } { x + y + z = 6 } \\\\ { x - y + z = 2 } \\\\ { 2 x + y - z = 1 } \\end{array} \\right.', 'x+y+z=6; x-y+z=2; 2x+y-z=1', 'x = 1, y = 2, z = 3'],
+        ['\\begin{cases} \\frac{x}{2} + \\frac{y}{3} = 1 \\\\ x - y = 1 \\end{cases}', 'x/2+y/3=1; x-y=1', 'x = 8/5, y = 3/5'],
+        ['\\begin{cases} x ^ { 2 } + y ^ { 2 } = 2 5 \\\\ x + y = 7 \\end{cases}', 'x^2+y^2=25; x+y=7', 'x = 3, y = 4 lub x = 4, y = 3'],
+        ['\\begin{cases} x > 1 \\\\ x \\leq 4 \\end{cases}', 'x>1; x≤4', 'x ∈ (1, 4⟩'],
+    ]) {
+        const r = latexToExpr(l), s = r.expr && S.runBare(r.expr);
+        ok('układ: ' + l, r.expr === want && !r.uncertain && isValidMathSyntax(r.expr), r);
+        ok('układ rozwiązany: ' + l, !!s && s.text === answer && s.explain.steps.length > 3, s && s.text);
+    }
+    // czytelne, ale nie na pewno: pokazujemy „sprawdź”
+    for (const [l, want] of [
+        ['\\begin{aligned} 3x - 2y &= 12 \\\\ x + 4y &= -10 \\end{aligned}', TWO], // bez klamry mogą to być dwa osobne zadania
+        ['\\begin{cases} 3x-2y=12 \\\\ x+4g=-10 \\end{cases}', '3x-2y=12; x+4g=-10'], // więcej liter niż równań: „y” czytane jako „g”
+        ['\\begin{cases} 3x-2y=12 \\\\ 1x+4y=-10 \\end{cases}', '3x-2y=12; 1x+4y=-10'],
+        ['\\begin{cases} 3x \\ 2y=12 \\\\ x+4y=-10 \\end{cases}', '3x2y=12; x+4y=-10'],
+        ['\\begin{cases} x+y=7 \\ 2 \\\\ x-y=1 \\end{cases}', 'x+y=7?2; x-y=1'],
+        ['\\left\\{ \\begin{array}{l} 3x-2y=12 \\\\ x+4y=-10 \\end{array} \\right', TWO],
+        ['\\begin{cases} (1) x+y=3 \\\\ (2) x-y=1 \\end{cases}', '(1)x+y=3; (2)x-y=1'], // numery równań, nie mnożenie
+    ]) { const r = latexToExpr(l); ok('układ do sprawdzenia: ' + l, r.expr === want && r.uncertain === true, r); }
+    ok('urwane \\right przy układzie: cut', latexToExpr('\\left\\{ \\begin{array}{l} x+y=1 \\\\ x-y=3 \\end{array} \\right').cut === true);
+    // funkcja przedziałami, macierze, niepełne wiersze: nigdy układ równań
+    for (const l of [
+        'f ( x ) = \\begin{cases} x^{2} & x < 1 \\\\ 2x-1 & x \\geq 1 \\end{cases}', 'f(x)=\\left\\{ \\begin{array}{ll} x+1 , & x < 1 \\\\ 2 , & x \\geq 1 \\end{array} \\right.',
+        '\\begin{cases} x^{2} & x < 1 \\\\ 2x-1 & x \\geq 1 \\end{cases}', '\\begin{cases} x^{2}, & x < 1 \\\\ 2x-1, & x \\geq 1 \\end{cases}',
+        '\\begin{cases} x^{2} , x < 1 \\\\ 2x-1 , x \\geq 1 \\end{cases}', '\\begin{cases} { x^{2} \\quad x < 1 } \\\\ { 2x-1 \\quad x \\geq 1 } \\end{cases}',
+        '\\begin{cases} x^{2} \\ x < 1 \\\\ 2x-1 \\ x \\geq 1 \\end{cases}', '\\begin{cases} x & - x > 0 \\\\ 1 & - x < 0 \\end{cases}', '\\begin{cases} 1 & x = 0 \\\\ 0 & x = 1 \\end{cases}',
+        '\\begin{cases} x^{2} \\text{ dla } x < 1 \\\\ 2x-1 \\text{ dla } x \\geq 1 \\end{cases}',
+        '\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}', '\\begin{bmatrix} x = 1 \\\\ y = 2 \\end{bmatrix}', '\\begin{array}{cc} 1 & 2 \\\\ 3 & 4 \\end{array}', '\\left( \\begin{array}{c} x=1 \\\\ y=2 \\end{array} \\right)',
+        '\\begin{cases} 3x-2y=12 \\\\ x+4y= \\end{cases}', '\\begin{cases} 3x-2y=12 \\\\ x+4y \\end{cases}', '\\begin{cases} 3x-2y=12 \\\\ { } \\\\ x+4y=-10 \\end{cases}',
+        '\\begin{cases} 3x & 2y = 12 \\\\ x+4y=-10 \\end{cases}', '\\begin{cases} x=y=2 \\\\ x+y=4 \\end{cases}', '\\begin{cases} 3x-2y=12 \\\\ 2+2=4 \\end{cases}', '\\begin{cases} 3x-2y=12 \\end{cases} x+4y=-10',
+        '\\begin{array}{l} \\{ x + 1 \\} = 3 \\\\ 2x = 4 \\end{array}', '\\{ 3x-2y=12', '\\{ x = 1 , y = 2 \\}',
+        '\\begin{cases} 3x-2y=12 \\\\ x+4y=-10', '\\begin{array}{l} 2x+1=5 \\\\ 2x=4 \\end{array}', // przekształcenia jednego równania pod sobą
+        '\\begin{cases} x=1 \\\\ y=2 \\end{cases} \\begin{cases} x=3 \\\\ y=4 \\end{cases}',
+    ]) { const r = latexToExpr(l); ok('to nie układ równań: ' + l, !!r.error && !r.expr, r); }
+    for (const bad of ['12; x+4y=-10', '24;6', 'x+y=5; x-', 'x+y=5; ', 'x+y=5; (x-y=1']) ok('składnia układu odrzuca: ' + bad, !isValidMathSyntax(bad));
+}
+// Recenzje PR #50: układ nigdy nie jest pewny, gdy wiersz mógł zgubić początek, znak albo warunek
+{
+    const { isValidMathSyntax } = require(path.join(root, 'js', 'math-ast.js'));
+    const cases = (/** @type {string[]} */ ...rows) => '\\begin{cases} ' + rows.join(' \\\\ ') + ' \\end{cases}';
+    for (const l of [
+        // wzór i warunek w osobnych kolumnach albo po cienkiej przerwie
+        cases('2 \\, & x < 1', '3 \\, & x \\geq 1'), cases('x^{2} \\, & x < 1', '2x-3 \\, & x \\geq 1'), cases('3x + 2 \\, & y = 12', 'x + 4y = -10'),
+        cases('3x + 2 ~ & y = 12', 'x + 4y = -10'), cases('x^2 & +x > 0', 'x & +x \\leq 0'), cases('x ^ { 2 } \\, x < 1', '2 \\, x \\geq 1'),
+        cases('{ x + 1 , 0 < x }', '{ 2 , 0 \\geq x }'), cases('{ 1 , 0 < x }', '{ 2 , 0 \\geq x }'),
+        '\\frac{d}{dx} ' + cases('x+y=1', 'x-y=3'), '\\begin{cases} x+y=1 \\\\ x-y=3 \\end{array}',
+    ]) { const r = latexToExpr(l); ok('to nie układ równań: ' + l, !!r.error && !r.expr, r); }
+    for (const [l, want] of [
+        ['2 . x + y = 7', 'x+y=7'], ['2 . \\ 5 x + y = 3', '5x+y=3'], ['. 5 x + y = 3', '5x+y=3'], ['x ) y = 3', 'y=3'], ['2 x ) + y = 3', '+y=3'], ['{ 2 . x + y = 7 }', 'x+y=7'],
+        ['(1) -x+y=3', '(1)-x+y=3'], ['(1) \\ -x+y=3', '(1)-x+y=3'], ['(1) +x+y=3', '(1)+x+y=3'], ['(1) \\frac{1}{2}x+y=3', null], ['(1) \\sqrt{2}x+y=3', null],
+        ['2 \\, x = 0', '2x=0'],
+    ]) for (const at of [0, 1]) {
+        const r = latexToExpr(at ? cases('x-y=1', l) : cases(l, 'x-y=1'));
+        ok('początek wiersza do sprawdzenia: ' + l, r.uncertain === true && r.askSecond === true && (!want || r.expr === (at ? 'x-y=1; ' + want : want + '; x-y=1')), r);
+    }
+    for (const [l, want] of [
+        [cases('x : 2 > 1', 'x < 5'), 'x/2>1; x<5'], [cases('1x > 1', 'x < 5'), '1x>1; x<5'], [cases('x + 1 , 5 < 3', 'x > 0'), 'x+1,5<3; x>0'], [cases('x + 1 , 2 x < 3', 'x > 0'), 'x+1,2x<3; x>0'],
+        [cases('2 \\, - x > 0', 'x \\geq 1'), '2-x>0; x≥1'], [cases('2 ~ + x > 0', 'x \\geq 1'), '2+x>0; x≥1'],
+    ]) { const r = latexToExpr(l); ok('nierówności do sprawdzenia: ' + l, r.expr === want && r.uncertain === true, r); }
+    for (const [l, want] of [
+        [cases('x+y=3', '(x+1)-y=1'), 'x+y=3; (x+1)-y=1'], [cases('3x & + 2y = 12', 'x & - \\log y = 1'), '3x+2y=12; x-log y=1'], [cases('3 x & - 2 x & < 3', 'x > 0'), '3x-2x<3; x>0'],
+        [cases('x+y=3 \\\\[2mm] x-y=1'), 'x+y=3; x-y=1'], ['\\left\\{ \\begin{array}{l} x+y=3 \\\\ [ 4 p t ] x-y=1 \\end{array} \\right.', 'x+y=3; x-y=1'],
+        ['3 . \\left\\{ \\begin{array}{l} x+y=3 \\\\ x-y=1 \\end{array} \\right.', 'x+y=3; x-y=1'],
+    ]) { const r = latexToExpr(l); ok('układ pewny jak dotąd: ' + l, r.expr === want && !r.uncertain, r); }
+    // wzór w klamrach { } z podwojonym ukośnikiem modelu to nie układ
+    for (const [l, want] of [
+        ['\\{ \\\\frac{1}{2} + x \\}', '(1/2+x)'], ['\\left\\{ 2 \\\\cdot x + 1 \\right\\}', '(2*x+1)'], ['\\{ x + \\\\sqrt{2} \\}', '(x+sqrt(2))'], ['\\left\\{ \\\\left( x + 1 \\\\right) \\right\\}', '((x+1))'],
+    ]) { const r = latexToExpr(l); ok('wzór w klamrach: ' + l, r.expr === want && !r.uncertain, r); }
+    for (const l of ['{ \\left\\{ 3x-2y=12 \\right } \\\\ { x+4y=-10 }', '{ \\left\\{ 3x-2y=12 } \\\\ { x+4y=-10 }', '{ \\left\\{ 3x-2y=12 \\right. } \\\\ { \\left. x+4y=-10 \\right }']) {
+        const r = latexToExpr('\\begin{array}{l} ' + l + ' \\end{array}');
+        ok('klamra w wierszu, urwane \\right: ' + l, r.expr === '3x-2y=12; x+4y=-10' && r.uncertain === true && r.cut === true, r);
+    }
+    for (const good of ['C((n+1); 2)', 'C(sqrt(n); 2)', 'C(2(n+1); 3) = 10', '2*C((n-1); (k-1))', 'C((4+2)/2; 2)', 'C(7; 2(1+1))', 'x = 1; C(5; 2) = y', 'C(5; 2)x + y = 12; x - y = 1', 'Σ(k=1..5) k = x; x=1'])
+        ok('składnia przepuszcza: ' + good, isValidMathSyntax(good));
+    for (const bad of ['Σ(k=1..5) k; x=1', 'x=1; C(5; 2)', 'x=1; ;y=2', 'x=1)); (y=2']) ok('składnia odrzuca: ' + bad, !isValidMathSyntax(bad));
+}
+// urwane \right zostaje „ucięte”, także gdy wcześniej zadziała inny powód niepewności (PR #46)
+for (const l of ['\\frac { d } { d x } \\left( x ^ { 2 } + 1 \\right', '\\left( 9 \\ x \\right', '\\left( x + 1 : 2 \\right', '\\left( 2 \\frac { 1 } { 3 } x \\right', '\\left( 8 \\cdot 3 \\right) = \\left( 2 \\right'])
+    { const r = latexToExpr(l); ok('ucięte i niepewne: ' + l, r.uncertain === true && r.cut === true, r); }
+ok('domknięte \\right nie jest ucięte', latexToExpr('\\left( 9 \\ x \\right)').cut === undefined, latexToExpr('\\left( 9 \\ x \\right)'));
+
 console.log(fail ? '❌ ' + fail + ' błędów, ' + pass + ' ok' : '✅ ' + pass + ' ok');
 process.exit(fail ? 1 : 0);
