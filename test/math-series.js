@@ -54,6 +54,15 @@ const CONV = [
     ['zbieżność szeregu ln(n)/n^2', 'zbieżny', 'kryterium-porownawcze'],
     ['zbieżność szeregu 1/ln(n)', 'rozbieżny', 'kryterium-porownawcze'],
     ['zbieżność szeregu Σ(n=1..∞) 1/n^2', 'zbieżny', 'szereg-p'],
+    // audyt 2027-01: wykładnik n² (granica pierwiastka e^c) i mały kąt
+    ['zbieżność szeregu (n/(n+1))^(n^2)', 'zbieżny', 'kryterium-cauchyego'],
+    ['zbieżność szeregu (1-1/n)^(n^2)', 'zbieżny', 'kryterium-cauchyego'],
+    ['zbieżność szeregu (1+1/n)^(n^2)', 'rozbieżny', 'kryterium-cauchyego'],
+    ['zbieżność szeregu (1+1/n)^(-n^2)', 'zbieżny', 'kryterium-cauchyego'],
+    ['zbieżność szeregu sin(1/n)', 'rozbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu sin(1/n^2)', 'zbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu arctg(3/(n^2+1))', 'zbieżny', 'kryterium-porownawcze'],
+    ['zbieżność szeregu (-1)^n*n/(n^2+1)', 'zbieżny warunkowo', 'kryterium-leibniza'],
 ];
 for (const [q, want, rule] of CONV) {
     const r = run(q);
@@ -73,7 +82,13 @@ const SUMS = [
     ['suma szeregu 1/(4n^2-1)', '1/2', 0.5],
     ['Σ(n=1..∞) 1/(n^2+5n+6)', '1/3', 1 / 3],
     ['Σ(n=1..∞) 2^n', 'szereg rozbieżny', null],
-    ['Σ(n=1..∞) 1/n^2', 'szereg zbieżny', null],
+    ['Σ(n=1..∞) 1/n^2', 'szereg zbieżny, S ≈ 1,64493', null], // mpmath nsum: 1.6449340668
+    ['suma szeregu 1/n^3', 'szereg zbieżny, S ≈ 1,20206', null], // 1.2020569032
+    ['suma szeregu (-1)^n/n', 'szereg zbieżny, S ≈ −0,693147', null],
+    ['suma szeregu sin(1/n^2)', 'szereg zbieżny, S ≈ 1,48352', null],
+    ['suma szeregu (n+1)/(n^3+2)', 'szereg zbieżny, S ≈ 1,42471', null],
+    ['suma szeregu ln(n)/n^2', 'szereg zbieżny, S ≈ 0,937548', null], // −ζ′(2)
+    ['suma szeregu 1/(n ln(n)^2)', 'szereg zbieżny, bez wzoru na sumę', null], // ogon maleje za wolno: nie zgadujemy cyfr
 ];
 for (const [q, want, val] of SUMS) {
     const r = run(q);
@@ -118,7 +133,7 @@ ok('2ⁿ·(n/(2n+1))^(2n): g = 1/2 → zbieżny', (run('zbieżność szeregu 2^n
 ok('sum(n=1..200, n) nie zmienia zachowania', run('sum(n=1..200, n)') === null, run('sum(n=1..200, n)'));
 
 // ── 5. Bez sprawdzenia nie pokazujemy: czego nie umiemy, to uczciwe „nie rozwiążę” ──
-for (const q of ['zbieżność szeregu sin(n)/n^2', 'zbieżność szeregu (sqrt(n+1)-sqrt(n))', 'zbieżność szeregu n^(n^2)/2^n', 'szereg Maclaurina arctg(x) do rzędu 5'])
+for (const q of ['zbieżność szeregu sin(n)/n^2', 'zbieżność szeregu (sqrt(n+1)-sqrt(n))', 'zbieżność szeregu n^(n^2)/2^n'])
     ok(q + ': nie zgaduje', (run(q) || {}).text === NOPE, (run(q) || {}).text);
 
 // ── 6. Taylor / Maclaurin (SymPy series) ──
@@ -134,6 +149,16 @@ const TAY = [
     ['szereg Taylora e^x w 1 rzędu 3', 'e + e(x − 1) + e(x − 1)^2/2 + e(x − 1)^3/6', 'Szereg Taylora'],
     ['szereg Taylora sqrt(x) w 4 do rzędu 2', '2 + (x − 4)/4 − (x − 4)^2/64', 'Szereg Taylora'],
     ['szereg Taylora cos(x) w punkcie pi do rzędu 4', '−1 + (x − π)^2/2 − (x − π)^4/24', 'Szereg Taylora'],
+    ['szereg Taylora sin(x^2)', 'x^2 − x^6/6', 'Szereg Maclaurina'],
+    ['szereg Taylora cos(x^2)', '1 − x^4/2', 'Szereg Maclaurina'],
+    ['szereg Maclaurina e^(-x^2) do rzędu 6', '1 − x^2 + x^4/2 − x^6/6', 'Szereg Maclaurina'],
+    ['szereg Maclaurina 1/(1+x^2)', '1 − x^2 + x^4', 'Szereg Maclaurina'],
+    ['szereg Maclaurina arctan(x)', 'x − x^3/3 + x^5/5', 'Szereg Maclaurina'],
+    ['szereg Maclaurina arctg(x) do rzędu 9', 'x − x^3/3 + x^5/5 − x^7/7 + x^9/9', 'Szereg Maclaurina'],
+    ['szereg Maclaurina arctg(x^2)', 'x^2 − x^6/3', 'Szereg Maclaurina'],
+    ['rozwiń sin(x) w szereg Taylora', 'x − x^3/6 + x^5/120', 'Szereg Maclaurina'],
+    ['rozwiń w szereg Maclaurina funkcję e^x do rzędu 2', '1 + x + x^2/2', 'Szereg Maclaurina'],
+    ['rozwiń ln(x) w szereg Taylora w punkcie 1 do rzędu 2', '(x − 1) − (x − 1)^2/2', 'Szereg Taylora'],
     ['szereg Taylora sin(x) w punkcie 1 do rzędu 3', '0,841471 + 0,540302(x − 1) − 0,420735(x − 1)^2 − 0,0900504(x − 1)^3', 'Szereg Taylora'],
 ];
 for (const [q, want, title] of TAY) {
@@ -143,7 +168,11 @@ for (const [q, want, title] of TAY) {
     ok(q + ': reguła szereg-taylora', rules(r).includes('szereg-taylora'), rules(r));
 }
 ok('Taylor domyślnie rzędu 5', (run('szereg Maclaurina sin(x)') || {}).text === 'x − x^3/6 + x^5/120', (run('szereg Maclaurina sin(x)') || {}).text);
-ok('Taylor: funkcja nieokreślona w x₀ → nie zgaduje', (run('szereg Maclaurina ln(x) do rzędu 3') || {}).text === NOPE);
+for (const q of ['szereg Maclaurina ln(x) do rzędu 3', 'szereg Taylora ln(x) w punkcie x=0', 'szereg Taylora 1/x w x=0']) {
+    const r = run(q);
+    ok(q + ': mówi, że punkt jest zły', r.text === 'Funkcja nie istnieje w x = 0, wybierz inny punkt' && r.error === r.text && r.value === null, r.text);
+}
+ok('√x w zerze: brak pochodnej', /^Brak pochodnej/.test(run('szereg Taylora sqrt(x) w x=0').text));
 
 // ── 7. Każdy krok ma dymek albo jest stwierdzeniem; model rozwiązania jest poprawny ──
 const SOL = require(path.join(root, 'js', 'solution-model.js'));
@@ -154,6 +183,18 @@ for (const q of CONV.map((c) => c[0]).concat(SUMS.map((c) => c[0]), TAY.map((c) 
     ok(q + ': model bez błędów', !errs || !errs.length, errs);
     const bare = r.explain.steps.filter((/** @type {any} */ s) => !s.formula && !/^(Wyrażenie|Wynik|Funkcja)$/.test(s.label));
     ok(q + ': każdy krok z regułą', bare.length === 0, bare.map((/** @type {any} */ s) => s.label));
+}
+
+// ── 8. Audyt 2027-01: kolejność etapów, zapis bez „1n”, bez powtórek ──
+for (const q of CONV.map((c) => c[0]).concat(SUMS.map((c) => c[0]), TAY.map((c) => c[0]))) {
+    /** @type {number[]} */
+    const et = SOL.flattenVariant(run(q).explain.solution.sposoby[0].elementy).map((/** @type {any} */ k) => k.etap);
+    ok(q + ': etapy po kolei', et.every((e, i) => !i || e >= et[i - 1]), et);
+    ok(q + ': bez „1n”', !run(q).explain.steps.some((/** @type {any} */ s) => /(^|[^\d,])1n/.test(s.math)), q);
+}
+{
+    const lines = run('szereg Maclaurina e^x').explain.steps.find((/** @type {any} */ s) => s.label === 'Liczę kolejne pochodne').math.split('\n');
+    ok('(e^x)′ = e^x tylko raz', lines.length === 2 && lines[0] === '(e^x)′ = e^x', lines);
 }
 
 console.log(fail ? `❌ math-series: ${fail} błędów, ${pass} ok` : `✅ math-series: ${pass} ok`);
