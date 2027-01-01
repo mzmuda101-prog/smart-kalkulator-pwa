@@ -147,7 +147,7 @@
                 if (y.s === 0) return x;
                 var big = x.l >= y.l ? x : y, small = big === x ? y : x;
                 var rest = big.s + small.s * Math.exp(small.l - big.l);
-                return rest === 0 ? { l: -Infinity, s: 0 } : { l: big.l + Math.log(Math.abs(rest)), s: rest < 0 ? -big.s : big.s };
+                return rest === 0 ? { l: -Infinity, s: 0 } : { l: big.l + Math.log(Math.abs(rest)), s: rest < 0 ? -1 : 1 }; // rest ma już znak big.s
             case 'pow':
                 var b = evalLog(a.a, v, n), e = direct(a.b, v, n);
                 if (!isFinite(e)) return lv(NaN);
@@ -417,7 +417,7 @@
         if (task.auto) { // [EN] start od pierwszego n, od którego wyraz jest określony (1/(n ln n) od n = 2)
             while (n0 < 12 && !definedFrom(ast, v, n0)) n0++;
         }
-        if (!definedFrom(ast, v, n0)) fail();
+        if (!definedFrom(ast, v, n0) || hasPole(ast, v, n0)) fail();
         var head = sumText(v, n0, text(ast));
         var a = special(ast, v, n0), sig = a ? null : decompose(ast, v);
         if (!a) a = analyse(ast, /** @type {Sig} */ (sig), n0);
@@ -460,17 +460,20 @@
                 while (row.length > 1) row = row.slice(1).map(function (y, k) { return (y + row[k]) / 2; });
                 return row[0];
             }
-            var T = 400, steps = 8000, h = T / steps, tail = 0; // [EN] x = N·eᵗ: ogon maleje wykładniczo
-            for (i = 0; i <= steps; i++) {
-                var x = N * Math.exp(i * h), y = f(x) * x;
+            // [EN] x = N·eᵗ, t = e^(u − e^(−u)) (kwadratura podwójnie wykładnicza): dokładna i dla 1/n^1,1, i dla 1/n²⁰
+            var h = 1 / 64, tail = 0, top = 0, y = 0;
+            for (var u = -4; u <= 6; u += h) {
+                var t = Math.exp(u - Math.exp(-u)), x = N * Math.exp(t);
+                y = f(x) * x;
                 if (!isFinite(y)) return NaN;
-                tail += y * (i === 0 || i === steps ? 1 : i % 2 ? 4 : 2);
-                if (i === steps && Math.abs(y) > 1e-12) return NaN; // [EN] ogon nie zdążył zgasnąć (1/(n ln² n))
+                top = Math.max(top, Math.abs(y));
+                tail += y * t * (1 + Math.exp(-u));
             }
-            return s + tail * h / 3 + f(N) / 2 - (f(N + 0.5) - f(N - 0.5)) / 12;
+            if (Math.abs(y) > 1e-12 * top) return NaN; // [EN] ogon nie zdążył zgasnąć (1/(n ln² n))
+            return s + tail * h + f(N) / 2 - (f(N + 0.5) - f(N - 0.5)) / 12;
         };
-        var a = upTo(200), b = upTo(500);
-        return Math.abs(a - b) <= 1e-8 * Math.max(1, Math.abs(b)) ? b : null;
+        var a = upTo(n0 + 200), b = upTo(n0 + 500);
+        return Math.abs(a - b) <= 1e-8 * Math.abs(b) ? b : null;
     }
     /** wyrazy spoza rozkładu na czynniki: (P/Q)^(k·n²) i sin, tg, arctg z ułamka malejącego do 0 @param {any} ast @param {string} v @param {number} n0 @returns {any} */
     function special(ast, v, n0) {
@@ -504,7 +507,10 @@
         if (!u || !u.n.length) return null;
         var p = pDeg(u.d) - pDeg(u.n), C0 = div(pLead(u.n), pLead(u.d));
         if (p < 1 || C0.n < 0n) return null;
-        for (var n = n0; n < n0 + 400; n++) { var x = direct(ast.a, v, n); if (!(x > 0 && x < 1.57)) return null; } // [EN] wyrazy dodatnie
+        // [EN] wszystkie wyrazy dodatnie i poniżej π/2: sprawdzam każde n aż za ostatni pierwiastek licznika, mianownika i równania u = 1,57
+        var far = Math.max(n0 + 400, rootBound(u.n), rootBound(u.d), rootBound(pAdd(u.n, pMul(u.d, [R(-157, 100)]))));
+        if (far > MAX_SCAN) return null;
+        for (var n = n0; n <= far; n++) { var x = toNum(pAt(u.n, R(n))) / toNum(pAt(u.d, R(n))); if (!(x > 0 && x < 1.57)) return null; }
         checkDecay(ast, v, n0, -p, 0);
         var uT = text(ast.a), A = text(ast), ref = invPow(v, p), conv = p > 1, steps = [];
         steps.push({ label: 'Porównuję z szeregiem 1/n^p', rule: 'kryterium-porownawcze',
@@ -514,6 +520,24 @@
             math: 'Σ ' + ref + ':  p = ' + p + (conv ? ' > 1, zbieżny' : ' ≤ 1, rozbieżny'),
             why: 'Szereg $\\sum\\frac{1}{n^{p}}$ jest zbieżny dokładnie wtedy, gdy $p>1$.' });
         return { conv: conv, method: 'porownawcze', name: 'Kryteria porównawcze', steps: steps };
+    }
+    var MAX_SCAN = 20000; // shortcut: dalej nie szukam pierwiastków mianownika, tylko odmawiam
+    /** żaden pierwiastek wielomianu nie leży dalej (oszacowanie Fujiwary) @param {Poly} p */
+    function rootBound(p) {
+        var n = pDeg(p), m = 0;
+        for (var i = 0; i < n; i++) m = Math.max(m, Math.pow(Math.abs(toNum(div(p[i], p[n]))), 1 / (n - i)));
+        return Math.ceil(2 * m);
+    }
+    /** czy jakiś mianownik zeruje się dla całkowitego n ≥ n0 (1/(n − 401)² w n = 401), także poza próbką z definedFrom @param {any} ast @param {string} v @param {number} n0 @returns {boolean} */
+    function hasPole(ast, v, n0) {
+        if (!ast || typeof ast !== 'object') return false;
+        var den = ast.k === 'div' ? ast.b : ast.k === 'pow' && !hasV(ast.b, v) && K.evalNum(ast.b, {}) < 0 ? ast.a : null, f = den && hasV(den, v) ? ratFn(den, v) : null;
+        if (f) {
+            var far = rootBound(f.n);
+            if (far > MAX_SCAN) return true;
+            for (var n = n0; n <= far; n++) if (isZero(pAt(f.n, R(n)))) return true;
+        }
+        return hasPole(ast.a, v, n0) || hasPole(ast.b, v, n0);
     }
     /** @param {any} ast @param {string} v @param {number} n0 */
     function definedFrom(ast, v, n0) {
@@ -660,14 +684,22 @@
         var N = n0 + 20000, lr = evalLog(ast, v, N + 1).l - evalLog(ast, v, N).l, r = Math.exp(lr);
         if (L === Infinity ? r < 50 : L === 0 ? r > 0.01 : Math.abs(r - L) > 2e-3 * Math.max(1, L)) fail();
     }
-    /** suma przybliżona szeregu zbieżnego z d'Alemberta (wyrazy szybko maleją) @param {any} ast @param {string} v @param {number} n0 */
+    /**
+     * suma szeregu, którego wyrazy maleją geometrycznie; kończę, gdy oszacowany ogon |aₙ|·r/(1 − r) (r = największy z ostatnich ilorazów)
+     * cztery razy z rzędu nie zmienia sumy. Pojedynczy zerowy wyraz ((n − 7)²/n⁴) niczego nie kończy, próg jest względny (małe sumy)
+     * @param {any} ast @param {string} v @param {number} n0
+     */
     function fastSum(ast, v, n0) {
-        var s = 0;
+        var s = 0, prev = 0, quiet = 0, ratios = /** @type {number[]} */ ([]);
         for (var n = n0; n < n0 + 5000; n++) {
-            var x = termAt(ast, v, n);
+            var x = termAt(ast, v, n), ax = Math.abs(x);
             if (!isFinite(x)) return null;
             s += x;
-            if (n > n0 + 5 && Math.abs(x) < 1e-16 * Math.max(1, Math.abs(s))) return s;
+            if (ax === 0) { if (prev === 0 || ratios.length < 6) continue; } else { if (prev) ratios.push(ax / prev); prev = ax; }
+            if (ratios.length > 6) ratios.shift();
+            var r = Math.max.apply(null, ratios);
+            quiet = ratios.length === 6 && r < 1 && s !== 0 && ax * r / (1 - r) < 1e-15 * Math.abs(s) ? quiet + 1 : 0;
+            if (quiet >= 4) return s;
         }
         return null;
     }
@@ -778,16 +810,16 @@
         if (!l && isMonomial(sig) && !sig.root) { // [EN] wprost p-szereg
             var conv = p > 1;
             steps.push({ label: 'Rozpoznaję szereg harmoniczny rzędu p', rule: 'szereg-p',
-                math: pre + bT + (Math.abs(ld.C) === 1 ? '' : ' = ' + numText(Math.abs(ld.C)) + ' · ' + invPow(v, p)) + '\np = ' + fmtDeg(p) + (conv ? ' > 1' : ' ≤ 1') + ', więc ' + which + ' jest ' + (conv ? 'zbieżny' : 'rozbieżny'), final: !alt || conv,
+                math: pre + bT + ((alt ? Math.abs(ld.C) : ld.C) === 1 ? '' : ' = ' + numText(alt ? Math.abs(ld.C) : ld.C) + ' · ' + invPow(v, p)) + '\np = ' + fmtDeg(p) + (conv ? ' > 1' : ' ≤ 1') + ', więc ' + which + ' jest ' + (conv ? 'zbieżny' : 'rozbieżny'), final: !alt || conv,
                 why: 'Szereg $\\sum\\frac{1}{n^{p}}$ jest zbieżny dokładnie wtedy, gdy $p>1$.' });
             return conv;
         }
         if (!l) { // [EN] ilorazowe z 1/n^p
-            var CT = ld.Cr ? fmt(ld.Cr.n < 0n ? neg(ld.Cr) : ld.Cr) : numText(Math.abs(ld.C));
+            var CT = ld.Cr ? fmt(alt && ld.Cr.n < 0n ? neg(ld.Cr) : ld.Cr) : numText(alt ? Math.abs(ld.C) : ld.C), minus = !alt && ld.C < 0;
             var conv2 = p > 1;
             steps.push({ label: 'Porównuję z szeregiem 1/n^p', rule: 'kryterium-porownawcze',
-                math: pre + 'lim(' + v + '→∞) (' + bT + ') · ' + v + (p === 1 ? '' : '^' + par(fmtDeg(p))) + ' = ' + CT + '\n0 < ' + CT + ' < ∞, więc oba szeregi zachowują się tak samo',
-                why: 'Iloraz wyrazów dąży do liczby dodatniej, więc oba szeregi są jednocześnie zbieżne albo rozbieżne.' });
+                math: pre + 'lim(' + v + '→∞) (' + bT + ') · ' + v + (p === 1 ? '' : '^' + par(fmtDeg(p))) + ' = ' + CT + (minus ? '\ngranica jest skończona i różna od zera, więc oba szeregi zachowują się tak samo' : '\n0 < ' + CT + ' < ∞, więc oba szeregi zachowują się tak samo'),
+                why: minus ? 'Wyrazy są od pewnego miejsca ujemne; minus przed szeregiem nie zmienia tego, czy jest zbieżny.' : 'Iloraz wyrazów dąży do liczby dodatniej, więc oba szeregi są jednocześnie zbieżne albo rozbieżne.' });
             steps.push({ label: 'Rozpoznaję szereg harmoniczny rzędu p', rule: 'szereg-p',
                 math: 'Σ ' + invPow(v, p) + ':  p = ' + fmtDeg(p) + (conv2 ? ' > 1, zbieżny' : ' ≤ 1, rozbieżny'), final: !alt || conv2,
                 why: 'Szereg $\\sum\\frac{1}{n^{p}}$ jest zbieżny dokładnie wtedy, gdy $p>1$.' });
@@ -797,10 +829,11 @@
             var qq = -l, mono = isMonomial(sig), x = 'x';
             var fx = '1/(' + x + (qq === 1 ? ' ln(x)' : ' ln(x)^' + qq) + ')';
             if (qq < 0) fx = 'ln(x)' + (qq === -1 ? '' : '^' + (-qq)) + '/' + x;
-            if (!mono || Math.abs(Math.abs(ld.C) - 1) > 1e-12) {
+            var C1 = alt ? Math.abs(ld.C) : ld.C;
+            if (!mono || Math.abs(C1 - 1) > 1e-12) {
                 steps.push({ label: 'Porównuję z prostszym szeregiem', rule: 'kryterium-porownawcze',
-                    math: pre + 'lim(' + v + '→∞) (' + bT + ') / (' + fx.replace(/x/g, v) + ') = ' + numText(Math.abs(ld.C)),
-                    why: 'Iloraz dąży do liczby dodatniej, więc wystarczy zbadać prostszy szereg.' });
+                    math: pre + 'lim(' + v + '→∞) (' + bT + ') / (' + fx.replace(/x/g, v) + ') = ' + numText(C1),
+                    why: 'Iloraz dąży do liczby różnej od zera, więc wystarczy zbadać prostszy szereg.' });
             }
             var a = Math.max(n0, qq < 0 ? 3 : 2), conv3 = qq > 1;
             /** @param {string} u */
@@ -890,8 +923,8 @@
 
     // ── Wielomian Taylora ──
     var SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-    /** f, f′, f″, f‴, f⁽⁴⁾ … (g, gdy rozwijam funkcję zmiennej u) @param {number} k @param {string} x */
-    function fName(k, x) { var f = x === 'u' ? 'g' : 'f'; return k < 4 ? f + ['', '′', '″', '‴'][k] : f + '⁽' + String(k).replace(/\d/g, function (dg) { return SUPS[+dg]; }) + '⁾'; }
+    /** f, f′, f″, f‴, f⁽⁴⁾ … (g, gdy rozwijam funkcję zmiennej podstawionej u) @param {number} k @param {boolean} isSub */
+    function fName(k, isSub) { var f = isSub ? 'g' : 'f'; return k < 4 ? f + ['', '′', '″', '‴'][k] : f + '⁽' + String(k).replace(/\d/g, function (dg) { return SUPS[+dg]; }) + '⁾'; }
     /** @param {string} msg */
     function refuse(msg) { return { value: null, text: msg, error: msg, kind: 'steps' }; }
     /** zmienna tylko w jednej potędze xᵏ (k ≥ 2): f(x) = g(xᵏ) → g ze zmienną u @param {any} ast @param {string} x @returns {{ ast: any, k: number } | null} */
@@ -930,8 +963,8 @@
                 dlaczego: 'Całka z pochodnej oddaje funkcję, a stałą wyznacza wartość w punkcie $0$.' });
         } };
     }
-    /** pochodne w punkcie i silnie; string = powód odmowy @param {any} ast @param {string} x @param {number} x0 @param {string} x0T @param {number} n @returns {Expansion | string} */
-    function derivativeExpansion(ast, x, x0, x0T, n) {
+    /** pochodne w punkcie i silnie; string = powód odmowy @param {any} ast @param {string} x @param {number} x0 @param {string} x0T @param {number} n @param {boolean} isSub @returns {Expansion | string} */
+    function derivativeExpansion(ast, x, x0, x0T, n, isSub) {
         var e0 = C.fromAst(ast);
         var env = function (/** @type {number} */ t) { var o = {}; o[x] = t; return o; };
         var ders = [e0], vals = [];
@@ -970,15 +1003,15 @@
                 var ln = '(' + C.show(ders[i - 1]) + ')′ = ' + C.show(ders[i]);
                 if (i > 1 && ln === dl[dl.length - 1]) same = i; else dl.push(ln);
             }
-            if (same) dl.push('tak samo aż do ' + fName(same, x) + '(' + x + ') = ' + C.show(ders[same])); // [EN] (e^x)′ = e^x raz, nie pięć razy
+            if (same) dl.push('tak samo aż do ' + fName(same, isSub) + '(' + x + ') = ' + C.show(ders[same])); // [EN] (e^x)′ = e^x raz, nie pięć razy
             b.krok({ etap: 0, co: 'Liczę kolejne pochodne', po: { zapis: dl.join('\n') }, relacja: ':', reguła: 'szereg-taylora',
                 dlaczego: 'Wzór Taylora rzędu ' + n + ' potrzebuje pochodnych do rzędu ' + n + ' włącznie.' });
             var vl = [];
             for (var j = 0; j <= n; j++) {
                 var cj = coefs[j], vT = cj.r ? coefText(mul(cj.r, R(factorial(j))), cj.b) : dec(vals[j], 6);
-                vl.push(fName(j, x) + '(' + x0T + ')' + (cj.r ? ' = ' : ' ≈ ') + vT);
+                vl.push(fName(j, isSub) + '(' + x0T + ')' + (cj.r ? ' = ' : ' ≈ ') + vT);
             }
-            b.krok({ etap: 1, co: 'Wstawiam ' + (x === 'u' ? 'u₀' : 'x₀') + ' do pochodnych', po: { zapis: vl.join('\n') }, relacja: ':', reguła: 'szereg-taylora',
+            b.krok({ etap: 1, co: 'Wstawiam ' + (isSub ? 'u₀' : 'x₀') + ' do pochodnych', po: { zapis: vl.join('\n') }, relacja: ':', reguła: 'szereg-taylora',
                 dlaczego: 'Wartości pochodnych w punkcie $' + x + '_{0}=' + texNum(x0T) + '$ to liczniki kolejnych współczynników.' });
             var cl = [];
             for (var k2 = 0; k2 <= n; k2++) {
@@ -1009,14 +1042,21 @@
         var x0T = text(atAst), zero = Math.abs(x0) < 1e-15;
         var env = function (/** @type {number} */ t) { var o = {}; o[x] = t; return o; };
         // [EN] f(x) = g(xᵏ) w zerze: rozwijam g(u) i wstawiam u = xᵏ (sin(x²) → x² − x⁶/6), pochodne wprost rosną lawinowo
-        var inside = zero && x !== 'u' ? powerInside(astF, x) : null, gAst = inside ? inside.ast : astF, gx = inside ? 'u' : x;
-        /** @param {number} m @returns {Expansion | string} */
-        var expand = function (m) { return zero && gAst.k === 'fn' && gAst.f === 'atan' && gAst.a.k === 'var' ? arctanExpansion(gx, m) : derivativeExpansion(gAst, gx, x0, x0T, m); };
-        var m = inside ? Math.floor(n / inside.k) : n, ex = m < 1 ? fail() : expand(m);
-        if (inside && !task.order) { // [EN] bez podanego rzędu: tyle, żeby było widać co najmniej dwa wyrazy
-            while (typeof ex !== 'string' && nonZero(ex.coefs) < 2 && m < 5) ex = expand(++m);
-            n = Math.max(n, m * inside.k);
+        var inside = zero && x !== 'u' ? powerInside(astF, x) : null;
+        if (inside && task.order && task.order < inside.k) inside = null; // [EN] sin(x²) do rzędu 1: w tym rzędzie nie ma jeszcze żadnej potęgi u
+        /** @param {any} f @param {string} t @param {number} m @returns {Expansion | string} */
+        var expand = function (f, t, m) { return zero && f.k === 'fn' && f.f === 'atan' && f.a.k === 'var' ? arctanExpansion(t, m) : derivativeExpansion(f, t, x0, x0T, m, !!inside); };
+        var m = n, ex = /** @type {Expansion | string | null} */ (null);
+        if (inside) {
+            try {
+                m = Math.max(1, Math.floor(n / inside.k));
+                ex = expand(inside.ast, 'u', m);
+                while (!task.order && typeof ex !== 'string' && nonZero(ex.coefs) < 2 && m < 5) ex = expand(inside.ast, 'u', ++m); // [EN] bez podanego rzędu: tyle, żeby było widać co najmniej dwa wyrazy
+            } catch (e) { if (!(e instanceof NotSupported)) throw e; }
+            if (!ex || typeof ex === 'string') { inside = null; ex = null; } // [EN] √(x⁴) = x²: w zmiennej u nie ma pochodnej, w x jest; komunikat też ma mówić o x
+            else if (!task.order) n = Math.max(n, m * inside.k);
         }
+        if (!ex) ex = expand(astF, x, n);
         if (typeof ex === 'string') return refuse(ex);
         var inner = /** @type {Expansion} */ (ex), coefs = inner.coefs;
         if (inside) {
@@ -1025,9 +1065,15 @@
         }
         var base = zero ? x : x0 < 0 ? '(' + x + ' + ' + text(absAst(atAst)) + ')' : '(' + x + ' − ' + x0T + ')';
         var poly = polyText(coefs, base), fT = C.show(C.fromAst(astF));
-        // [EN] bezpiecznik całości: błąd T maleje co najmniej jak hⁿ (połowa kroku → dużo mniejszy błąd)
-        var gap = function (/** @type {number} */ h) { return Math.abs(K.evalNum(astF, env(x0 + h)) - polyAt(coefs, h)); };
-        [0.2, -0.2].forEach(function (h) { var big = gap(h), small = gap(h / 2); if (isFinite(big) && !(small <= big * 0.75 * Math.pow(0.5, Math.min(n, 2)) + 1e-12)) fail(); });
+        // [EN] bezpiecznik podstawienia i arcusa (zwykłą drogę sprawdza reszta Lagrange'a): błąd T maleje co najmniej jak h² dla któregoś małego h
+        [1, -1].forEach(function (sg) {
+            var tries = [0.2, 0.05, 0.01].map(function (h) {
+                var f1 = K.evalNum(astF, env(x0 + sg * h)), f2 = K.evalNum(astF, env(x0 + sg * h / 2));
+                var big = Math.abs(f1 - polyAt(coefs, sg * h)), small = Math.abs(f2 - polyAt(coefs, sg * h / 2));
+                return isFinite(big) && isFinite(small) ? small <= big * 0.75 * Math.pow(0.5, Math.min(n, 2)) + 1e-12 * Math.max(1, Math.abs(f1)) : null;
+            });
+            if ((inside || astF.f === 'atan') && tries.indexOf(true) < 0) fail();
+        });
         var h1 = 0.1, fvh = K.evalNum(astF, env(x0 + h1)), tvh = polyAt(coefs, h1);
         var title = zero ? 'Szereg Maclaurina' : 'Szereg Taylora';
         var zad = 'Taylor ' + fT + ', ' + x + '₀ = ' + x0T + ', n = ' + n;
@@ -1035,11 +1081,11 @@
             b.krok({ etap: 0, co: 'Funkcja', po: { zapis: 'f(' + x + ') = ' + fT + ',  ' + x + '₀ = ' + x0T + ',  n = ' + n }, relacja: ':', stwierdzenie: true, dlaczego: '' });
             if (inside) {
                 C.setVar('u');
-                b.krok({ etap: 0, co: 'Wprowadzam zmienną u', po: { zapis: 'u = ' + x + '^' + inside.k + '\ng(u) = ' + C.show(C.fromAst(gAst)) }, relacja: ':', reguła: 'szereg-taylora',
+                b.krok({ etap: 0, co: 'Wprowadzam zmienną u', po: { zapis: 'u = ' + x + '^' + inside.k + '\ng(u) = ' + C.show(C.fromAst(inside.ast)) }, relacja: ':', reguła: 'szereg-taylora',
                     dlaczego: 'Zmienna stoi tylko w potędze $' + x + '^{' + inside.k + '}$, więc rozwijam prostszą funkcję zmiennej $u$.' });
             }
             inner.build(b);
-            if (inside) b.krok({ etap: 2, co: 'Składam wielomian zmiennej u', po: { zapis: C.show(C.fromAst(gAst)) + ' ≈ ' + polyText(inner.coefs, 'u') }, relacja: ':', reguła: 'szereg-taylora',
+            if (inside) b.krok({ etap: 2, co: 'Składam wielomian zmiennej u', po: { zapis: C.show(C.fromAst(inside.ast)) + ' ≈ ' + polyText(inner.coefs, 'u') }, relacja: ':', reguła: 'szereg-taylora',
                 dlaczego: 'To zwykły wielomian Taylora w punkcie $u=0$.' });
             C.setVar(x);
             b.krok({ etap: 2, co: inside ? 'Wracam do zmiennej ' + x : 'Składam wielomian Taylora', po: { zapis: fT + ' ≈ ' + poly }, relacja: ':', reguła: 'szereg-taylora',

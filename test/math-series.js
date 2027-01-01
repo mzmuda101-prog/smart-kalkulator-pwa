@@ -197,5 +197,46 @@ for (const q of CONV.map((c) => c[0]).concat(SUMS.map((c) => c[0]), TAY.map((c) 
     ok('(e^x)′ = e^x tylko raz', lines.length === 2 && lines[0] === '(e^x)′ = e^x', lines);
 }
 
+// ── Regresje z recenzji PR #53 (sumy z mpmath: nsum, zeta Hurwitza) ──
+{
+    /** @type {Array<[string, number]>} */
+    const SUMS = [
+        ['(1-n)/(n^3+1)', -0.4251405958854424], ['(1-2/n)^(n^2)', -0.9999305541676191], ['(n-5)/(n^3+1)', -2.320872773469053],
+        ['(-1-1)/n^2', -3.289868133696453], ['(-1)^n*(1-2/n)/n^2', 0.9806183213152782],
+        ['(n-7)^2/n^4', 37.84997587445968], ['(n-50)/2^n', -48], ['n*(19/20)^n', 380], ['(n-1000)/n^4', -1081.1211768079786],
+        ['Σ(n=600..∞) 1/n^5', 1.9354513174266222e-12], ['Σ(n=1000..∞) 1/n^5', 2.50500416666375e-13], ['Σ(n=1000..∞) 1/n^20', 5.313324560742064e-59],
+        ['Σ(n=300..∞) 1/n^2', 0.0033388950617146777], ['1/(10^15*n^2)', 1.6449340668482264e-15], ['1/n^1.1', 10.584448464950801],
+        ['sin(1/n^2)', 1.48352281730955]
+    ];
+    SUMS.forEach(([q, want]) => {
+        const r = run('suma szeregu ' + q), m = /S (?:=|≈) ([−\d,]+(?:e-?\d+)?)/.exec(r.text);
+        const got = m ? Number(m[1].replace('−', '-').replace(',', '.')) : NaN;
+        ok('suma ' + q + ' ≈ ' + want, Math.abs(got - want) <= 1e-5 * Math.abs(want), r.text);
+    });
+    // biegun dalej niż próbka 400 wyrazów: szereg nie jest określony
+    ['Σ(n=1..∞) sin(1/(n-401)^2)', 'Σ(n=1..∞) 1/(n-401)^2', 'Σ(n=1..∞) (n-900)^(-2)'].forEach((q) => {
+        const t = run('zbieżność szeregu ' + q).text;
+        ok(q + ': bez „zbieżny”', t === NOPE, t);
+    });
+    ok('Σ(n=402..∞) sin(1/(n-401)^2) zbieżny', run('zbieżność szeregu Σ(n=402..∞) sin(1/(n-401)^2)').text === 'zbieżny');
+    // wyrazy ujemne: granica ilorazu ma znak
+    ok('(1-n)/(n^3+1): granica ilorazu −1', /−1/.test(run('zbieżność szeregu (1-n)/(n^3+1)').explain.steps.map((/** @type {any} */ s) => s.math).filter((/** @type {string} */ m) => /lim/.test(m)).join('\n')));
+    /** @type {Array<[string, string]>} */
+    const TAYLOR = [
+        ['x^3 w 100', '1000000 + 30000(x − 100) + 300(x − 100)^2 + (x − 100)^3'],
+        ['x^2 w 100', '10000 + 200(x − 100) + (x − 100)^2'],
+        ['x^4 w 10', '10000 + 4000(x − 10) + 600(x − 10)^2 + 40(x − 10)^3 + (x − 10)^4'],
+        ['x^5 w 20', '3200000 + 800000(x − 20) + 80000(x − 20)^2 + 4000(x − 20)^3 + 100(x − 20)^4 + (x − 20)^5'],
+        ['1000000*x^2+x', 'x + 1000000x^2'], ['e^(20x) do rzędu 1', '1 + 20x'],
+        ['sin(x^2) do rzędu 1', '0'], ['cos(x^2) do rzędu 1', '1'], ['e^(x^2) do rzędu 1', '1'], ['cos(x^3) do rzędu 2', '1'],
+        ['sin(x^6)', 'x^6 − x^18/6'], ['e^(x^6)', '1 + x^6'], ['sqrt(x^4)', 'x^2'],
+        ['ln(x^2)', 'Funkcja nie istnieje w x = 0, wybierz inny punkt'], ['1/x^2', 'Funkcja nie istnieje w x = 0, wybierz inny punkt']
+    ];
+    TAYLOR.forEach(([q, want]) => { const t = run('szereg Taylora ' + q).text; ok('Taylor ' + q, t === want, t); });
+    // u wpisane przez użytkownika to nie podstawienie: pochodne nazywają się f, nie g
+    const lines = JSON.stringify(run('szereg Taylora sin(u)').explain);
+    ok('sin(u): f, nie g', /f\(0\)|f′/.test(lines) && !/g\(0\)|g′/.test(lines), lines);
+}
+
 console.log(fail ? `❌ math-series: ${fail} błędów, ${pass} ok` : `✅ math-series: ${pass} ok`);
 process.exit(fail ? 1 : 0);
