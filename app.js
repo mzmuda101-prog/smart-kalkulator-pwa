@@ -6887,10 +6887,10 @@
         //      Wynik oddaje wtedy 1/4 wysokości (fx-rows), a znaki schodzą do FX_SHORT_PX, w samych długich ułamkach do FX_SHORT_FRAC_PX. H z pełnej wielkości wyniku,
         //      nie z bieżącej, więc bez skakania tam i z powrotem. null = zwykłe dopasowanie.
         function _fxShort(base, w, W, fpx, disp) {
-            var fit = _getCalcFit(), row = calcResult.closest('.calc-result-row').getBoundingClientRect();
-            if (!fit || !disp || _calcSentence() || (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) >= 360) return null;
+            var fit = _getCalcFit(), row = calcResult.closest('.calc-result-row');
+            if (!fit || !row || !disp || _calcSentence() || (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) >= 360) return null;
             var full = fit.resultBaseFontPx() / (disp.classList.contains('fx-rows') ? 0.75 : 1) * 1.1;
-            var room = row.bottom - calcFormula.getBoundingClientRect().top - 6;
+            var room = row.getBoundingClientRect().bottom - calcFormula.getBoundingClientRect().top - 6;
             if (room - full >= 3.2 * FX_MIN_PX) return null; // [EN] zwykłe dwie linijki mieszczą się bez tego
             var H = Math.floor(room - full * 0.75);
             for (var i = 0; i < (base.querySelector('.ML__mfrac') ? 4 : 2); i++) for (var px = i < 2 ? FX_MIN_PX : FX_SHORT_PX - 0.5; px >= (i < 2 ? FX_SHORT_PX : FX_SHORT_FRAC_PX); px -= 0.5) {
