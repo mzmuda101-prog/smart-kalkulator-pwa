@@ -3308,7 +3308,7 @@
             pop.addEventListener('click', function(e) {
                 var o = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.calc-alt-opt'));
                 if (!o || !_fkHold) return;
-                var choice = _fkHold.key.alts[+o.dataset.alt];
+                var choice = _fkHold.key.alts[Number(o.dataset.alt)];
                 _fkClosePop();
                 _fkDo(choice);
             });
