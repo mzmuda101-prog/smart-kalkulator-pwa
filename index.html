@@ -151,7 +151,7 @@
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-calc"/></svg></span> Standard
         </button>
         <button class="tab-btn" data-tab="komenda" role="tab" id="tab-komenda" aria-controls="panel-komenda" aria-selected="false">
-            <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg></span> Komenda
+            <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg></span> Wykresy i komendy
         </button>
         <button class="tab-btn" data-tab="warsztat" role="tab" id="tab-warsztat" aria-controls="panel-warsztat" aria-selected="false">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-wrench"/></svg></span> Warsztat
@@ -288,7 +288,7 @@
 
             <!-- Card 1: Command input -->
                 <details class="command-panel card" id="komendaInputCard" open>
-                    <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span> Komenda</summary>
+                    <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span> Wykresy i komendy</summary>
 
                     <div class="input-group">
                         <div id="graphCmdModeBadge" class="cmd-mode-badge">
@@ -326,7 +326,7 @@
 
                     <div class="komenda-actions">
                         <button class="btn btn-primary" id="graphDrawBtn" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> Uruchom</button>
-                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button" aria-label="Instrukcja komendy i wykresów"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
+                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button" aria-label="Instrukcja: wykresy i komendy"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
                     </div>
 
                     
@@ -875,7 +875,7 @@
                 </svg>
 
                 <div class="eng-result ws-result" id="wsFovResult" aria-live="polite">Podaj kąt i zasięg…</div>
-                <p class="ws-hint">„Szerokość na wprost” = jak szeroką scenę obejmiesz na końcu zasięgu (2·zasięg·tan(kąt/2)). Działa też dla czujnika ruchu, reflektora czy zraszacza. Pełne rozmieszczenie z kierunkiem na planie zrobisz w „Komenda” (kamera=…).</p>
+                <p class="ws-hint">„Szerokość na wprost” = jak szeroką scenę obejmiesz na końcu zasięgu (2·zasięg·tan(kąt/2)). Działa też dla czujnika ruchu, reflektora czy zraszacza. Pełne rozmieszczenie z kierunkiem na planie zrobisz w „Wykresy i komendy” (kamera=…).</p>
 
                 <h3 class="ws-subhead">Dobór kąta — ile potrzebujesz?</h3>
                 <div class="input-row">
@@ -1111,7 +1111,7 @@
     <div class="tools-sheet" id="toolsSheet" hidden role="menu" aria-label="Narzędzia">
         <button type="button" role="menuitem" class="tools-sheet-item" data-tab="komenda">
             <svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg>
-            <span><strong>Komenda</strong><small>wykresy, podziały, geometria</small></span>
+            <span><strong>Wykresy i komendy</strong><small>funkcje, podziały, geometria</small></span>
         </button>
         <button type="button" role="menuitem" class="tools-sheet-item" data-tab="warsztat">
             <svg class="ui-icon" aria-hidden="true"><use href="#i-wrench"/></svg>

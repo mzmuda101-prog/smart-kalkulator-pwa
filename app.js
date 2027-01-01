@@ -1290,7 +1290,7 @@
             _toastFollow();
             var titles = {
                 calculator: 'Kalkulator — Smart Kalkulator',
-                komenda:    'Komenda — Smart Kalkulator',
+                komenda:    'Wykresy i komendy — Smart Kalkulator',
                 warsztat:   'Warsztat — Smart Kalkulator',
                 constants:  'Moje Stałe — Smart Kalkulator',
                 podrecznik: 'Podręcznik — Smart Kalkulator',
@@ -8689,7 +8689,7 @@
             return _warsztatApi;
         }
 
-        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — komenda', graph: 'Instrukcja — komenda' };
+        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — wykresy i komendy', graph: 'Instrukcja — wykresy i komendy' };
 
         function openCommandHelp() {
             _resetStepsDrawerContent(); // [EN] instrukcja, nie kroki (zamknięcie kroków przełącza treść dopiero po zjeździe)
@@ -9542,7 +9542,7 @@
                 missingSection.appendChild(missingTitle);
                 var intro = document.createElement('p');
                 intro.className = 'parser-gap-note';
-                intro.textContent = 'Polecenia działające w Komendzie, poza główną listą powyżej.';
+                intro.textContent = 'Polecenia działające w zakładce „Wykresy i komendy”, poza główną listą powyżej.';
                 missingSection.appendChild(intro);
                 allMissing.forEach(function(item) {
                     missingSection.appendChild(createHelpCommandRow(item));
@@ -9903,7 +9903,7 @@
             var sub = /** @type {HTMLElement|null} */ (document.querySelector('.app-header .subtitle'));
             if (sub) {
                 if (!sub.dataset.tagline) sub.dataset.tagline = sub.textContent;
-                var names = { komenda: 'Komenda · wykresy i podziały', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
+                var names = { komenda: 'Wykresy i komendy', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
                 sub.textContent = (window.innerWidth < 640 && names[tab]) ? names[tab] : sub.dataset.tagline;
             }
             bottomNav.querySelectorAll('.bottom-nav-btn').forEach(function(b) {

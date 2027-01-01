@@ -55,7 +55,7 @@ Zapytania sieciowe idą tylko na jawne żądanie użytkownika, z cache (TTL) i p
 15% napiwku od 80 zł        tydzień 44 2026           16:00 CET na UTC
 5:00 min/km na km/h         1 TB przy 100 Mbps        masa molowa C6H12O6
 rozwiąż x^2 - 5x + 6 = 0    pochodna x^3 * sin(x)     całka x^2 od 0 do 1
-f(x)=sin(x) ;; x^2+y^2=25   (zakładka Komenda: dwa wykresy naraz)
+f(x)=sin(x) ;; x^2+y^2=25   (zakładka Wykresy i komendy: dwa wykresy naraz)
 ```
 
 Pole wyrażenia rotuje przykładami tego, co silnik potrafi. Każdy z nich pilnuje

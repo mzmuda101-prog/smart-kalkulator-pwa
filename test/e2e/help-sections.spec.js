@@ -71,7 +71,7 @@ test('instrukcja Komendy i Notatnika: ikony info, brak słowa Ściąga i działa
   const cmdHelpBtn = page.locator('#graphCommandHelpOpen');
   await expect(cmdHelpBtn).toContainText('Instrukcja');
   await cmdHelpBtn.click();
-  await expect(page.locator('#commandHelpTitle')).toHaveText('Instrukcja — komenda');
+  await expect(page.locator('#commandHelpTitle')).toHaveText('Instrukcja — wykresy i komendy');
   const cmdChips = page.locator('#helpChips .help-chip');
   await expect(cmdChips).toHaveCount(5);
 
