@@ -35,7 +35,7 @@ for (const e of CORPUS) {
 
 // ── to nie reakcje: zwykła matematyka, jednostki, tekst, fizyka z gwiazdką
 for (const s of ['x + y = 2', 'B + C = BC', 'a = 5', 'Ala = Ola', 'P = UI', 'P = U*I', 'S = U*I', 'B*C = BC', 'C*H = O', '300 K -> C', '5 MPa -> kPa', '2 + 3 = 5', 'F = ma',
-    'E = mc2', 'CO2 = 44', 'H2 + O2 = H2O', 'Fe + S = FeS', 'N2 + H2 <-> NH3', 'A ↔ B', 'C6H6 ↔ C6H6', 'H2 + O2 => H2O', 'NaCl = 58.44', 'H2O', 'C3H8 + O2 ->', '-> H2O', 'Xy2 + O2 -> XyO', 'co2 + h2o = c6h12o6', 'H2 + O2 -> H2O -> H2']) {
+    'E = mc2', 'CO2 = 44', 'H2 + O2 = H2O', 'Fe + S = FeS', 'N2 + H2 <-> NH3', 'A ↔ B', 'C6H6 ↔ C6H6', 'NaCl = 58.44', 'H2O', 'C3H8 + O2 ->', '-> H2O', 'Xy2 + O2 -> XyO', 'co2 + h2o = c6h12o6', 'H2 + O2 -> H2O -> H2']) {
     check(C.parseReaction(s) === null, '„' + s + '” wzięte za reakcję');
 }
 
@@ -56,6 +56,8 @@ const cases = [
     ['NaCl(aq) + AgNO3(aq) -> AgCl(s) + NaNO3(aq)', 'NaCl(aq) | AgNO3(aq) | AgCl(s) | NaNO3(aq)'],
     ['N2 + 3H2 <=> 2NH3', 'N2 | H2 | NH3'],
     ['N2 + H2 ⇌ NH3', 'N2 | H2 | NH3'],
+    ['Fe + O2 => Fe2O3', 'Fe | O2 | Fe2O3'], // „=>” to też strzałka, a „=” dalej zostaje dla matematyki (audyt 2027-01)
+    ['H2+O2=>H2O', 'H2 | O2 | H2O'],
     ['SO4^{2-} + Ba^{2+} -> BaSO4↓', 'SO4^-2 | Ba^2 | BaSO4'],
     ['Fe + S -> FeS', 'Fe | S | FeS'],
     ['Cu2+ + NH3 -> [Cu(NH3)4]2+', 'Cu^2 | NH3 | [Cu(NH3)4]^2'], // nawias kwadratowy na cały wzór, cyfry i znak: ładunek jonu kompleksowego
@@ -191,6 +193,21 @@ for (const [s, re] of [['H2S+HNO3 -> H2SO4 + NO + Xy', /pierwiastka Xy/], ['NaOH
 // ── powody „nie da się”: pierwiastek tylko po jednej stronie
 const none = /** @type {any} */ (B.balance(/** @type {any} */ (C.parseReaction('Na + Cl2 -> NaBr'))));
 check(none.kind === 'none' && none.element === 'Cl' && none.side === 'left', 'powód: Cl tylko po lewej, jest ' + JSON.stringify(none));
+
+// ── audyt 2027-01: „uzgodnij”, „=>”, kolejność sposobów i zdanie o wzorze startowym (współczynniki: uzgodnione ręcznie)
+for (const [s, text] of [['uzgodnij Fe + O2 => Fe2O3', '4Fe + 3O₂ → 2Fe₂O₃'], ['uzgodnij reakcję: CH4 + O2 -> CO2 + H2O', 'CH₄ + 2O₂ → CO₂ + 2H₂O'], ['zbilansuj C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O']])
+    check(/** @type {any} */ (B.evaluate(s)).text === text, s + ' → ' + JSON.stringify(/** @type {any} */ (B.evaluate(s)).text));
+for (const s of ['x => 5', 'a => b', 'p => q']) check(C.parseReaction(s) === null, '„' + s + '” wzięte za reakcję');
+/** @param {string} q */
+const ids = (q) => /** @type {any} */ (STEPS.solution(q)).sposoby.map((/** @type {any} */ sp) => sp.id).join();
+for (const q of ['C3H8 + O2 -> CO2 + H2O', 'CH4 + O2 -> CO2 + H2O', 'Fe + O2 -> Fe2O3', 'N2 + H2 -> NH3', 'C2H5OH + O2 -> CO2 + H2O', 'C + O2 -> CO'])
+    check(ids(q).startsWith('chem-po-kolei,chem-bilans-e'), q + ': po kolei pierwsze, bilans elektronowy obok → ' + ids(q));
+for (const q of ['Cu + HNO3 -> Cu(NO3)2 + NO + H2O', 'NH3 + O2 -> NO + H2O', 'FeS2 + O2 -> Fe2O3 + SO2', 'Zn + HCl -> ZnCl2 + H2'])
+    check(ids(q).startsWith('chem-bilans-e'), q + ': prawdziwy redoks dalej zaczyna od elektronów → ' + ids(q));
+/** @param {string} q */
+const start = (q) => M.flattenVariant(/** @type {any} */ (STEPS.solution(q)).sposoby[0].elementy)[1].dlaczego;
+check(/^Najwięcej atomów \(po 7\) mają H₂SO₄ i Na₂SO₄, więc bierzemy pierwszy z nich\./.test(start('NaOH + H2SO4 -> Na2SO4 + H2O')), start('NaOH + H2SO4 -> Na2SO4 + H2O'));
+check(/^To wzór z największą liczbą atomów/.test(start('C3H8 + O2 -> CO2 + H2O')), start('C3H8 + O2 -> CO2 + H2O'));
 
 console.log('chem: zestaw ' + CORPUS.length + ' reakcji' + (fails ? ', BŁĘDY: ' + fails : ', OK'));
 process.exit(fails ? 1 : 0);

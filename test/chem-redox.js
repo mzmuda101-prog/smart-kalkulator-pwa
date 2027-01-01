@@ -132,6 +132,7 @@ const REDOX_CASES = [
 
 check(REDOX_CASES.length >= 35, 'zestaw testowy ma mieć >= 35 reakcji, ma ' + REDOX_CASES.length);
 
+const SIMPLE = new Set(['C3H8 + O2 -> CO2 + H2O']);
 for (const tc of REDOX_CASES) {
     const ev = B.evaluate(tc.in);
     check(!!ev && !ev.error && typeof ev.text === 'string', tc.in + ': evaluate → ' + JSON.stringify(ev));
@@ -192,7 +193,9 @@ for (const tc of REDOX_CASES) {
         } else {
             check(!ids.includes('chem-jonowo'), tc.in + ': reakcja cząsteczkowa nie powinna mieć Jonowo-elektronowo');
             const ord = M.orderSposoby(sol.sposoby).map((/** @type {any} */ s) => s.id);
-            check(ord[0] === 'chem-bilans-e', tc.in + ': Bilans elektronowy ma być pierwszy (' + ord.join(' -> ') + ')');
+            // proste spalanie i synteza: „Po kolei” pierwsze, bilans elektronowy obok (audyt 2027-01)
+            const want = SIMPLE.has(tc.in) ? 'chem-po-kolei,chem-bilans-e' : 'chem-bilans-e';
+            check(ord.join().startsWith(want), tc.in + ': kolejność sposobów ma zaczynać się od ' + want + ' (' + ord.join(' -> ') + ')');
         }
         check(sol.sposoby.filter((/** @type {any} */ s) => s.polecany).length === 1, tc.in + ': dokładnie jeden polecany sposób');
         for (const sp of sol.sposoby) {

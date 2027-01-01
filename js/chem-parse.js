@@ -19,7 +19,7 @@
 
     const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
     // tylko strzałki (Mateusz 2026-12-13): „=” zostaje dla matematyki; bez „-->” („OH-->” to jon OH⁻ i strzałka), bez „↔” (rezonans, nie równowaga)
-    const ARROW_AT = /^\s*(<=>|⇌|⇄|->|→|⟶)\s*/;
+    const ARROW_AT = /^\s*(<=>|⇌|⇄|->|=>|→|⇒|⟶)\s*/; // „=>” i „⇒” to zwykła strzałka (audyt 2027-01)
     // niemetale i półmetale: „O2-” może być O²⁻ albo O₂⁻ (pytamy), a w „po kolei” idą po metalach
     const NONMETALS = new Set(['H', 'He', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Si', 'P', 'S', 'Cl', 'Ar', 'As', 'Se', 'Br', 'Kr', 'Te', 'I', 'Xe', 'At', 'Rn']);
 
@@ -185,10 +185,10 @@
 
     // środowisko na końcu wpisu (K2c): „w środowisku kwaśnym / zasadowym / obojętnym”, „acidic / basic / neutral”
     const MEDIUM_TAIL = /(?:\s*[,;]\s*|\s+)(?:(?:w\s+)?[sś]rodowisk[uo]\s+|in\s+)?(kwa[sś]n(?:ym|e)|zasadow(?:ym|e)|oboj[eę]tn(?:ym|e)|acidic|basic|alkaline|neutral)(?:\s+(?:medium|solution))?$/i;
-    /** napis do odczytu: normalize bez słowa „zbilansuj”, środowiska na końcu i końcowego „=”/„?” („… -> H2O =”) @param {string} raw */
+    /** napis do odczytu: normalize bez słowa „zbilansuj”/„uzgodnij”, środowiska na końcu i końcowego „=”/„?” („… -> H2O =”) @param {string} raw */
     function prep(raw) {
         const nm = normalizeMap(raw);
-        const p = /^(?:zbilansuj|zbilansować|bilansuj|balance) /i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
+        const p = /^(?:zbilansuj|zbilansować|bilansuj|uzgodnij|balance) (?:(?:reakcj[eę]|r[oó]wnanie(?: reakcji)?):? )?/i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
         const from = p ? p[0].length : 0;
         let to = t ? t.index : nm.s.length;
         /** @type {Medium|null} */ let medium = null;
