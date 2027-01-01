@@ -282,9 +282,11 @@
   "^Różniczkuję wynik$ → sprawdzenie-calki": [
     "Różniczkuję wynik"
   ],
-  "^Skracam (ułamek|\\(.+\\))$ → skracanie-ulamka": [
+  "^Skracam (ułamek|\\(.+\\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$ → skracanie-ulamka": [
     "Skracam (…)",
-    "Skracam ułamek"
+    "Skracam (…)²",
+    "Skracam ułamek",
+    "Skracam v"
   ],
   "^Skracam przez (sin|cos)\\( → skracanie-ulamka": [
     "Skracam przez cos(…)",
@@ -295,7 +297,9 @@
     "Skracamy (…)²"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → postac-iloczynowa": [
-    "Składam całość"
+    "Składam całość",
+    "Składam całość w liczniku",
+    "Składam całość w mianowniku"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → skladanie-rozkladu": [
     "Składam całość",
@@ -380,5 +384,9 @@
   ],
   "^Zastrzegam cos\\(.+\\) ≠ 0$ → tg-iloraz": [
     "Zastrzegam cos(…) ≠ #"
+  ],
+  "^Zmienna się skróciła, a zostało zdanie (fałszywe|prawdziwe)$ → wyrazy-podobne": [
+    "Zmienna się skróciła, a zostało zdanie fałszywe",
+    "Zmienna się skróciła, a zostało zdanie prawdziwe"
   ]
 }

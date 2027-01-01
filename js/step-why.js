@@ -138,7 +138,7 @@
         [/^Skracam ułamek$/, (s) => /\(\d+ · \d+\)\/\(\d+ · \d+\)/.test(s.math) ? 'Licznik i mianownik mają wspólny dzielnik, więc dzielę przez niego oba i ułamek ma tę samą wartość.'
             : /[a-z]/i.test(s.math) ? 'Licznik i mianownik dzielę przez wspólny czynnik, więc ułamek upraszcza się bez zmiany wartości.'
             : 'Licznik i mianownik dzielę przez tę samą liczbę, więc ułamek ma tę samą wartość.'],
-        [/^Skracam /, (_s, _t, c) => 'Ten sam nawias jest na górze i na dole, więc zostaje z nich tylko jedynka.'
+        [/^Skracam /, (s, _t, c) => 'Ten sam ' + (/\(/.test(s.label) ? 'nawias' : 'czynnik') + ' jest na górze i na dole, więc zostaje z nich tylko jedynka.'
             + (c.steps.some(x => x.label === 'Wyznaczam dziedzinę') ? ' Wolno, bo dziedzina wyklucza zero w mianowniku.' : '')
             + (c.steps.some(x => x.label === 'Zastrzegam dziedzinę') ? ' Wynik dotyczy tylko x z zastrzeżenia.' : '')],
         [/^Mnożymy przez sprzężenie$/, (s, _t, c) => {
@@ -492,7 +492,7 @@
             : / > 0/.test(s.math) ? 'Logarytm istnieje tylko dla liczb dodatnich, więc argument musi być większy od zera.'
             : 'Przez zero dzielić nie wolno, więc wykluczam liczby, które zerują mianownik.'],
         [/^Zapisuję obie strony jako potęgi /, (s) => /= 1\//.test(s.math) ? 'Chcę tę samą podstawę po obu stronach. Ułamek z jedynką w liczniku to potęga z minusem: $\\frac{1}{a^{n}}=a^{-n}$.'
-            : /^\d+ = \d+[²³⁴⁵⁶⁷⁸⁹]/.test(s.math) && /\)\^/.test(s.math) ? '$' + s.math.split('\n')[0].replace(/ /g, '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/, (u) => '^{' + [...u].map(ch => SUP.indexOf(ch)).join('') + '}') + '$, więc na dole z obu stron może stać ta sama liczba. Liczby na górze wtedy mnożę.'
+            : /^\d+ = \d+[¹²³⁴⁵⁶⁷⁸⁹]/.test(s.math) && /\)\^/.test(s.math) ? '$' + s.math.split('\n')[0].replace(/ /g, '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/, (u) => '^{' + [...u].map(ch => SUP.indexOf(ch)).join('') + '}') + '$, więc na dole z obu stron może stać ta sama liczba. Liczby na górze wtedy mnożę.'
             : /\)\^/.test(s.math) ? 'Jedna strona to potęga podniesiona do potęgi. Zamieniam ją na zwykłą potęgę, mnożąc oba wykładniki.'
             : 'Chcę tę samą podstawę po obu stronach, bo wtedy wystarczy porównać wykładniki.'],
         [/^Liczę wykładnik ze wzoru skróconego$/, 'Podstawa $f$ jest prawie jedynką, więc o wyniku decyduje $g$ razy $(f-1)$, a nie sam wykładnik.'],
@@ -596,7 +596,10 @@
             return 'Czynnik liczbowy odsuwam na bok, a całkuję samo wyrażenie ' + (v ? 'z $' + v[1] + '$.' : 'pod całką.');
         }],
         [/^Mnożę przez wyłączoną stałą$/, 'Na końcu mnożę wynik przez liczbę, którą wcześniej wyłączyłem przed całkę.'],
-        [/^Całkuję stałą$/, 'Całka z liczby $k$ to $k\\cdot x$, bo $(k\\cdot x)^{\\prime}=k$.'],
+        [/^Całkuję stałą$/, (s) => {
+            const v = (/ d([a-z])(?= |$)/.exec(s.math) || ['', 'x'])[1];
+            return 'Całka z liczby $k$ to $k\\cdot ' + v + '$, bo $(k\\cdot ' + v + ')^{\\prime}=k$.';
+        }],
         [/^Całkuję przez części$/, (s, _t, c) => c.next && c.next.label === 'Całkuję przez części drugi raz'
             ? 'Pochodne $e^{ax}$ i sinusa nie upraszczają się, tylko krążą. Liczymy przez części dwa razy, aż wróci ta sama całka.'
             : /^(ln|log|arctg|arcsin)/.test(s.partsU || '')

@@ -81,6 +81,37 @@ const maths = (/** @type {any[]} */ c) => c.map((k) => k.math.replace(/[⟦⟧]/
     ok('a < 0: mnożę przez −1 przed deltą', n[1].co === 'Mnożę obie strony przez −1' && n[1].math === 'x² − 7x + 12 = 0' && card(n, 'Odczytuję współczynniki').math === 'a = 1, b = −7, c = 12', n);
     ok('a < 0: zdanie o znaku, nie o ułamku', /minus/.test(n[1].why) && !/ułam/.test(n[1].why), n[1]);
 }
+// ── 2b. po recenzji PR 48: minus przed ułamkiem, samo x, ułamkowa delta, indeksy, 2(x) ──
+{
+    for (const [q, res] of [
+        ['rozwiąż (x^2-9)/(-x^2+5x-6) = 2', 'x = 1/3'], ['rozwiąż (x^2-x-6)/(-x^2+4x-3) = -3', 'x = 5/2'], ['rozwiąż (x^2-4)/(6-x-x^2) = 2', 'x = −8/3'],
+        ['rozwiąż (9-x^2)/(x^2-4x+3)=2', 'x = −1/3'], ['rozwiąż x^2-4x+3 = (x^2-x-6)/(-x^2-3x-2)', 'x₁ = 0, x₂ = 3'],
+        ['rozwiąż x_1/2 + x_1/3 = 5', 'x₁ = 6'], ['rozwiąż (2x_1 - 3)/4 + 5 = (x_1 + 7)/3', 'x₁ = −23/2'], ['rozwiąż 2(x_1/3+1)=5', 'x₁ = 9/2'],
+        ['rozwiąż (x^2-1)/(2x-2)=1/x', 'x = −2'], ['rozwiąż 3^x=(3*3)^4', 'x = 8'], ['rozwiąż (x-3)/(x-3)=2', 'Brak rozwiązań'],
+    ]) ok(q + ' → ' + res, text(q) === res, [text(q), maths(cards(q))]);
+    for (const [q, co, line] of [
+        ['rozwiąż (x^2 + 3x)/x = 5', 'Skracam x', '(x² + 3x)/x = x(x + 3)/x = x + 3\nx + 3 = 5'],
+        ['rozwiąż (x^2-x)/(2x)=3', 'Skracam x', '(x² − x)/(2x) = x(x − 1)/(2x) = (x − 1)/2\n(x − 1)/2 = 3'],
+        ['rozwiąż (x^3-3x^2+3x-1)/(x-1)^2=4', 'Skracam (x − 1)²', '(x³ − 3x² + 3x − 1)/(x − 1)² = (x − 1)³/(x − 1)² = x − 1\nx − 1 = 4'],
+    ]) {
+        const k = card(cards(q), co);
+        ok(q + ': ' + co, k.rule === 'skracanie-ulamka' && k.math === line && /nawias/.test(k.why) === /\(/.test(co), k);
+        ok(q + ': podkroki z regułą, bez „(dla …)” i „2(x)”', k.jak.every((/** @type {any} */ j) => j.rule && j.why && !/\(dla |\d\(x\)/.test(j.math)), k.jak);
+    }
+    const f = maths(cards('rozwiąż (x^2-1)/(2x-2)=1/x'));
+    ok('iloczyn ułamka i x bez „/2x”', f.includes('((x + 1)/2) · x = 1') && !f.some((t) => /\/2[x(]/.test(t.replace('/(2(x − 1))', ''))), f);
+    ok('ułamkowa delta w nawiasach', f.includes('√Δ = √(9/4) = 3/2') && f.some((t) => t.startsWith('Δ = (1/2)² − 4 · 1/2 · (−1)')), f);
+    const s = maths(cards('rozwiąż x^2/2+x/2=2'));
+    ok('√(17/4) = √17/2', s.includes('√Δ = √(17/4) = √17/2'), s);
+    for (const [q, line] of [['rozwiąż 2(x)+1=1', 'x = 0:  L = 2 · 0 + 1 = 0 + 1 = 1,  P = 1 ✓'], ['rozwiąż 2(x)/3+x/2=7', 'x = 6:  L = 2 · 6/3 + 6/2 = 4 + 3 = 7,  P = 7 ✓'], ['rozwiąż 4x/12=2(x)/8', 'x = 0:  L = 4 · 0/12 = 0,  P = 2 · 0/8 = 0 ✓']])
+        ok(q + ': 2(x) nie skleja się w 20', card(cards(q), 'Sprawdzenie').math === line, card(cards(q), 'Sprawdzenie'));
+    ok('(3 · 3)⁴ w sprawdzeniu', card(cards('rozwiąż 3^x=(3*3)^4'), 'Sprawdzenie').math === 'x = 8:  L = 3⁸,  P = (3 · 3)⁴ = 9⁴ = (3²)⁴ = 3⁸ ✓', card(cards('rozwiąż 3^x=(3*3)^4'), 'Sprawdzenie'));
+    ok('0,5 = 2^(−1) w nawiasie', maths(cards('rozwiąż 0.5^(x+1)=8^x'))[1].includes('(2^(−1))^(x + 1) = (2³)^x'), cards('rozwiąż 0.5^(x+1)=8^x')[1]);
+    const lg = card(cards('rozwiąż log(5-x)+log(x+2)=1'), 'Sprawdzenie');
+    ok('dwa pierwiastki sumy logarytmów: rachunek zwinięty', lg.math === 'x = 0:  L = 1,  P = 1 ✓\nx = 3:  L = 1,  P = 1 ✓' && lg.jak[0].math.includes('log(5 · 2)'), lg);
+    ok('1024 = 2¹⁰: zdanie o wspólnej podstawie', /1024=2\^\{10\}/.test(cards('rozwiąż 4^x=1024')[1].why), cards('rozwiąż 4^x=1024')[1]);
+    for (const v of ['t', 'u', 's', 'x']) { const w = card(cards('całka 5 d' + v), 'Całkuję stałą').why; ok('całka stałej po ' + v, w.includes('k\\cdot ' + v + '$') && w.split('cdot ').length === 3 && !(v !== 'x' && /cdot x/.test(w)), w); }
+}
 // ── 3. teksty ──
 {
     const g = NAT.solveNative({ zadanie: 'lim x→9 (sqrt(x-5)-2)/(x-9)', tytuł: 'Granica' }).sposoby;

@@ -371,9 +371,10 @@
         return { q: R(s, delta.d), t: t };
     }
     function surdText(q, t) { // [EN] q·√t
-        var a = isInt(q) ? (q.n === 1n ? '' : q.n === -1n ? '−' : fmt(q)) : fmt(q);
-        return a + '√' + t.toString();
+        var a = q.n === 1n ? '' : q.n === -1n ? '−' : fmt(R(q.n));
+        return a + '√' + t.toString() + (isInt(q) ? '' : '/' + q.d); // [EN] √17/2, nie 1/2√17
     }
+    function rootOf(q, ctx) { var t = fmt(q, ctx); return '√' + (/\//.test(t) ? '(' + t + ')' : t); } // [EN] √(9/4), nie √9/4
     /** @param {Rat} p @param {Rat} q @param {bigint} t @param {number} sign */
     function surdRoot(p, q, t, sign) { // [EN] dokładny tekst p ± q√t + wartość
         var qq = sign < 0 ? neg(q) : q;
@@ -474,7 +475,7 @@
         steps.push({ // [EN] wzór w dymku (słownik: delta), nie w etykiecie
             label: 'Liczę deltę',
             // [EN] 25 − 24 przed wynikiem; przy c < 0 widać 4 + 4 (minus razy minus)
-            math: 'Δ = ⟦' + fmtParen(b, ctx) + '² − 4 · ' + fmtParen(a, ctx) + ' · ' + fmtParen(k, ctx) + '⟧ = ' + fmt(mul(b, b), ctx)
+            math: 'Δ = ⟦' + (/\//.test(fmt(b, ctx)) ? '(' + fmt(b, ctx) + ')' : fmtParen(b, ctx)) + '² − 4 · ' + fmtParen(a, ctx) + ' · ' + fmtParen(k, ctx) + '⟧ = ' + fmt(mul(b, b), ctx)
                 + (mul(a, k).n < 0n ? ' + ' + fmt(neg(mul(R(4), mul(a, k))), ctx) : ' − ' + fmt(mul(R(4), mul(a, k)), ctx)) + ' = ' + fmt(delta, ctx),
             formula: { id: 'delta', here: abc }
         });
@@ -495,7 +496,7 @@
         var root = sqrtExact(delta);
         if (root) {
             var x1 = div(sub(minusB, root), twoA), x2 = div(add(minusB, root), twoA);
-            steps.push({ label: 'Liczę pierwiastek z delty', math: '√Δ = √' + fmt(delta, ctx) + ' = ' + fmt(root, ctx) });
+            steps.push({ label: 'Liczę pierwiastek z delty', math: '√Δ = ' + rootOf(delta, ctx) + ' = ' + fmt(root, ctx) });
             var den2 = ' / (2 · ' + fmtParen(a, ctx) + ')'; // [EN] 2a widać jako 2 · a, nie gotowe 2
             steps.push({
                 label: 'Liczę dwa rozwiązania',
@@ -511,7 +512,7 @@
         var r1 = surdRoot(p, q, s.t, -1), r2 = surdRoot(p, q, s.t, 1);
         // [EN] skąd 2√2 (S41): największy kwadrat dzielący deltę, √8 = √(4 · 2) = √4 · √2 = 2√2
         var sqMid = isInt(delta) && isInt(s.q) && s.q.n > 1n ? ' = √(' + (s.q.n * s.q.n) + ' · ' + s.t + ') = √' + (s.q.n * s.q.n) + ' · √' + s.t : '';
-        if (!eq(s.q, ONE)) steps.push({ label: 'Upraszczam pierwiastek z delty', math: '√Δ = √' + fmt(delta, ctx) + sqMid + ' = ' + surdText(s.q, s.t) }); // [EN] √21 się nie upraszcza — bez pustego kroku
+        if (!eq(s.q, ONE)) steps.push({ label: 'Upraszczam pierwiastek z delty', math: '√Δ = ' + rootOf(delta, ctx) + sqMid + ' = ' + surdText(s.q, s.t) }); // [EN] √21 się nie upraszcza — bez pustego kroku
         steps.push({
             label: 'Liczę dwa rozwiązania', formula: { id: 'wzory-x12', here: abD },
             // [EN] podkreślone podstawienie do wzoru, potem wynik (nie sam gotowy wynik)
@@ -2264,7 +2265,7 @@
             var rows = [show(plugIn(n, v, q), ctx)], end = g + sup(String(total));
             if (n.k === 'pow') {
                 var k = powerOf(evalExact(n.a, env), g), e = sup(fmt(evalExact(n.b, env), ctx));
-                if (k !== null && k > 1) rows.push(fmt(n.a.v, ctx) + e, '(' + g + sup(String(k)) + ')' + e);
+                if (k !== null && k > 1) rows.push(fmt(evalExact(n.a, env), ctx) + e, '(' + g + sup(String(k)) + ')' + e);
             }
             return rows.concat(end).filter(function (r, i, all) { return !i || r !== all[i - 1]; }).join(' = ');
         };
@@ -2333,7 +2334,7 @@
             if (!good.length) { steps.push({ label: 'Odpowiedź', math: 'Brak rozwiązań' }); return done('Równanie', 'Brak rozwiązań', null, steps); }
             if (good.length === 1) return finish(good[0], fmt(good[0], ctx), toNum(good[0]));
             var both = good.map(function (x, i) { return v + sub_(String(i + 1)) + ' = ' + fmt(x, ctx); }).join(', ');
-            steps.push({ label: 'Sprawdzenie', math: good.map(function (x) { return v + ' = ' + fmt(x, ctx) + ':  L = ' + logSide(lhs, x) + ',  P = ' + logSide(rhs, x) + ' ✓'; }).join('\n') });
+            steps.push(checkStep(good.map(function (x) { return { head: v + ' = ' + fmt(x, ctx), L: logSide(lhs, x), P: logSide(rhs, x) }; })));
             steps.push({ label: 'Odpowiedź', math: both });
             return done('Równanie', both, null, steps);
         }
@@ -2452,7 +2453,7 @@
             if (eT !== v) throw new NotSupported(); // shortcut: logarytm tylko przy samym x w wykładniku, rozszerzyć o x + 1 = log₂(5), gdy ktoś o to poprosi
             return finish(null, logT + ' ≈ ' + fmtApprox(lv), lv);
         }
-        var sideTxt = function (s, k) { return s.exp ? (eq(s.base, R(g)) ? powTxt(expText(1, s.exp)) : '(' + gs + sup(String(k)) + ')' + '^' + (expText(1, s.exp).length > 1 ? '(' + expText(1, s.exp) + ')' : expText(1, s.exp))) : powTxt(String(k)); };
+        var sideTxt = function (s, k) { return s.exp ? (eq(s.base, R(g)) ? powTxt(expText(1, s.exp)) : '(' + (k < 0 ? powTxt(String(k)) : gs + sup(String(k))) + ')^' + (expText(1, s.exp).length > 1 ? '(' + expText(1, s.exp) + ')' : expText(1, s.exp))) : powTxt(String(k)); };
         var raw = sideTxt(P, kP) + ' = ' + sideTxt(Q, kQ);
         var flat = (P.exp ? powTxt(expText(kP, P.exp)) : powTxt(String(kP))) + ' = ' + (Q.exp ? powTxt(expText(kQ, Q.exp)) : powTxt(String(kQ)));
         // [EN] liczba jako potęga z rachunkiem: 8 = 2³, 1/8 = 1/2³ = 2^(−3) (S35)
@@ -2486,6 +2487,10 @@
     function fracOf(n) { // [EN] cała strona to jeden ułamek z x w mianowniku albo wielomian; inne postacie — później
         if (n.k === 'div' && !n.colon && hasVars(n.b) && !hasVarDen(n.a) && !hasVarDen(n.b)) return { num: n.a, den: n.b };
         if (!hasVarDen(n)) return { num: n, den: null };
+        if (n.k === 'neg' && n.a.k === 'div') { // [EN] −(x + 3)/(x − 2): minus idzie do licznika
+            var f = fracOf(n.a);
+            return { num: { k: 'neg', a: Object.assign({}, f.num, { paren: f.num.k === 'add' || f.num.k === 'sub' }) }, den: f.den };
+        }
         throw new NotSupported();
     }
     function rootsOf(n, v) { // [EN] miejsca zerowe wielomianu, tylko gdy rozkłada się na czynniki liniowe o pierwiastkach wymiernych
@@ -2500,7 +2505,7 @@
         if (!v || varsOf(collect(termsOf(A.num)).concat(collect(termsOf(B.num)))).some(function (w) { return w !== v; })) throw new NotSupported();
         var steps = [{ label: 'Równanie', math: show(lhs, ctx) + ' = ' + show(rhs, ctx) }];
         var bare = function (n) { return show(Object.assign({}, n, { paren: false }), ctx); }; // [EN] bez nawiasu z wpisu: (x − 2), nie ((x − 2))
-        var wrap = function (n) { return n.k === 'add' || n.k === 'sub' || n.k === 'neg' ? '(' + bare(n) + ')' : bare(n); };
+        var wrap = function (n) { return n.k === 'add' || n.k === 'sub' || n.k === 'neg' || (n.k === 'div' && hasVars(n)) ? '(' + bare(n) + ')' : bare(n); };
         var bad = [], lines = [];
         dens.forEach(function (d) {
             if (lines.indexOf(bare(d) + ' ≠ 0') >= 0) return;
@@ -2517,7 +2522,7 @@
             var red = cut && s.den ? simplifyFraction({ k: 'div', a: s.num, b: s.den }, ctx) : null;
             if (!red) return;
             var clean = function (t) { return t.replace(/[⟦⟧]/g, '').replace(/ \(dla [^()]*\)/, ''); };
-            var cuts = red.explain.steps.filter(function (st) { return /^Skracam \(/.test(st.label); }), how = red.explain.steps.filter(function (st, i) { return i && cuts.indexOf(st) < 0 && st.label !== 'Zastrzegam dziedzinę'; });
+            var cuts = red.explain.steps.filter(function (st) { return /^Skracam /.test(st.label); }), how = red.explain.steps.filter(function (st, i) { return i && cuts.indexOf(st) < 0 && st.label !== 'Zastrzegam dziedzinę'; });
             var chain = [show({ k: 'div', a: s.num, b: s.den }, ctx)];
             cuts.forEach(function (st) { chain = chain.concat(clean(st.math).split(' = ')); });
             var now = fracOf(parseTokens(tokenize(clean(red.text).replace(/−/g, '-').replace(/·/g, '*'), {})));
@@ -2529,7 +2534,7 @@
         var times = function (a, b) { // [EN] 3(x − 2), x(x + 1), (x + 1)(x − 2) — bez zbędnej jedynki
             if (a.k === 'num' && eq(a.v, ONE)) return bare(b);
             var left = wrap(a), right = wrap(b);
-            return left + (/^\(/.test(right) || (/[\d)]$/.test(left) && /^[a-z]/.test(right)) ? '' : ' · ') + right;
+            return left + (a.k !== 'div' && (/^\(/.test(right) || (/[\d)]$/.test(left) && /^[a-z]/.test(right))) ? '' : ' · ') + right;
         };
         var cleared;
         if (!A.den && !B.den) cleared = bare(A.num) + ' = ' + bare(B.num);
@@ -2747,7 +2752,7 @@
         if (all.some(function (t) { return hasFraction(t.body); })) { // [EN] ułamek w środku nawiasu: 2(x/3 + 1) = 5 → najpierw (2/3)x + 2 = 5
             var opened = [showTerms(tl, ctx, true), showTerms(tr, ctx, true)];
             pre.push({ label: 'Opuszczam nawiasy', math: opened.join(' = ') });
-            sides = opened.map(function (t) { return read(parseTokens(tokenize(t.replace(/−/g, '-'), {}))); });
+            sides = opened.map(function (t) { return read(collapseIdxVars(parseTokens(tokenize(t.replace(/−/g, '-'), {})))); });
             all = sides[0].concat(sides[1]);
         }
         if (!all.some(function (t) { return t.body && !isInt(t.q); })) return null; // [EN] x + 1/2 = 3/4: samo przeniesienie jest krótsze
@@ -2775,7 +2780,7 @@
         };
         var math = [before, after].map(function (f) { return join(sides[0], f) + ' = ' + join(sides[1], f); });
         var pr = parseEquationParts(math[1].replace(/−/g, '-').replace(/·/g, '*'), {});
-        return { lhs: pr.lhs, rhs: pr.rhs, v: vs[0], steps: pre.concat({ label: 'Mnożę obie strony przez ' + mT, dens: dens.map(String), math: math.join('\n') }) };
+        return { lhs: collapseIdxVars(pr.lhs), rhs: collapseIdxVars(pr.rhs), v: vs[0], steps: pre.concat({ label: 'Mnożę obie strony przez ' + mT, dens: dens.map(String), math: math.join('\n') }) };
     }
 
     function solveEquation(lhs, rhs) {
@@ -2795,7 +2800,7 @@
             var rw = solveEquation(whole.lhs, whole.rhs), exW = rw.explain.steps, lastW = exW[exW.length - 1];
             steps = steps.concat(whole.steps, exW.filter(function (st, i) { return i && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; }));
             if (lastW.label !== 'Odpowiedź') return done('Równanie', rw.text, null, steps); // [EN] sprzeczność albo tożsamość
-            var xW = evalExact(parseTokens(tokenize(lastW.math.replace(/^[a-z]\s*=\s*/, '').replace(/−/g, '-'), {})), {});
+            var xW = evalExact(parseTokens(tokenize(lastW.math.replace(/^[a-z][₀-₉]*\s*=\s*/, '').replace(/−/g, '-'), {})), {});
             return finishSolutions([{ r: xW }], whole.v, lhs, rhs, steps, ctx);
         }
         // [EN] 5 = 2x − 7 → 2x − 7 = 5: niewiadoma po lewej, bez dwóch minusów (raport E, R2)
@@ -3841,7 +3846,7 @@
         Object.keys(n).forEach(function (key) { out[key] = n[key]; });
         out.a = plugIn(n.a, v, r);
         if (n.b) out.b = plugIn(n.b, v, r);
-        if (n.k === 'mul' && n.implicit && (leftVar(n.b, v) || (n.a.k === 'var' && n.a.v === v))) out.implicit = false;
+        if (n.k === 'mul' && n.implicit && ((out.b.k === 'num' && !out.b.paren) || leftVar(n.b, v) || (n.a.k === 'var' && n.a.v === v))) out.implicit = false;
         return out;
     }
     function leftVar(n, v) { // [EN] czy zapis zaczyna się od zmiennej v (6x² → 6 · 1², nie 61²)
@@ -3938,7 +3943,11 @@
                         var gg = l.c.reduce(function (a, x) { return gcd(a, mul(x, R(L)).n); }, 0n), u = R(l.c[l.c.length - 1].n < 0n ? -gg : gg, L);
                         kp = mul(kp, powR(u, l.n));
                         return { c: l.c.map(function (x) { return div(x, u); }), n: l.n };
-                    });
+                    }).reduce(function (out, l) { // [EN] (x − 1)(x − 1)² z Hornera to jeden czynnik (x − 1)³, inaczej skróciłby się tylko raz
+                        var twin = out.filter(function (o) { return o.c.length === l.c.length && o.c.every(function (x, j) { return eq(x, l.c[j]); }); })[0];
+                        if (twin) twin.n += l.n; else out.push(l);
+                        return out;
+                    }, /** @type {{c: Rat[], n: number}[]} */ ([]));
                     var was = sfText(sf.k, sf.leaves, v, ctx), now = sfText(kp, lv, v, ctx);
                     if (now !== was) steps.push({ label: 'Porządkuję czynniki' + name, math: was + ' = ' + now });
                     return { k: kp, f: lv };
@@ -3947,7 +3956,7 @@
                 if (c.length === 2) { // [EN] liniowy: liczba (lub minus) przed nawias jawnie, nie po cichu
                     var den0 = c.reduce(function (l, x) { return (l * x.d) / gcd(l, x.d); }, 1n);
                     var g = c.reduce(function (acc, x) { return gcd(acc, mul(x, R(den0)).n); }, 0n), head = R(top.n < 0n ? -g : g, den0);
-                    if (!eq(head, ONE)) {
+                    if (!eq(head, ONE) && !isZero(c[0])) { // [EN] samo 2x: „2x = 2(x)” niczego nie pokazuje
                         var minus = eq(head, neg(ONE)), restC = c.map(function (x) { return div(x, head); });
                         steps.push({ label: (minus ? 'Wyłączam minus przed nawias' : 'Wyłączam wspólny czynnik przed nawias') + name,
                             math: (name === ' w mianowniku' ? den0Text : polyText(c, v, ctx)) + ' = ⟦' + sfK(head, ctx) + '(' + polyText(restC, v, ctx) + ')⟧',
@@ -4814,7 +4823,7 @@
         var a = c[2], b = c[1], k = c[0], b2 = mul(b, b), ac4 = mul(R(4), mul(a, k)), D = sub(b2, ac4);
         var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + polyText(c, v, ctx) }];
         steps.push({ label: 'Odczytuję współczynniki', math: 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) + ', c = ' + fmt(k, ctx) });
-        steps.push({ label: 'Liczę deltę', math: 'Δ = ⟦' + fmtParen(b, ctx) + '² − 4 · ' + fmtParen(a, ctx) + ' · ' + fmtParen(k, ctx) + '⟧ = '
+        steps.push({ label: 'Liczę deltę', math: 'Δ = ⟦' + (/\//.test(fmt(b, ctx)) ? '(' + fmt(b, ctx) + ')' : fmtParen(b, ctx)) + '² − 4 · ' + fmtParen(a, ctx) + ' · ' + fmtParen(k, ctx) + '⟧ = '
             + fmt(b2, ctx) + (ac4.n < 0n ? ' + ' + fmt(neg(ac4), ctx) : ' − ' + fmt(ac4, ctx)) + ' = ' + fmt(D, ctx), formula: { id: 'delta', here: 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) + ', c = ' + fmt(k, ctx) } });
         var how = D.n > 0n ? 'Δ > 0, więc są dwa miejsca zerowe' : D.n === 0n ? 'Δ = 0, więc jest jedno miejsce zerowe' : 'Δ < 0, więc nie ma miejsc zerowych';
         steps.push({ label: 'Odczytuję znak delty', math: how, formula: { id: 'delta' } });

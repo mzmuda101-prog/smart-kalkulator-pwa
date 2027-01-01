@@ -3158,7 +3158,7 @@
         { re: /^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$/, id: 'podstawienie-w-calce' },
         { re: /^Sprawdzenie$/, id: 'sprawdzenie-calki', when: s => /′/.test(s.math) },
         { re: /^(Najpierw nawias: (dodaję|odejmuję|mnożę|dzielę|potęguję)|Dodaję|Odejmuję|Mnożę|Dzielę|Potęguję|Liczę prawą stronę|Upraszczam lewą stronę|Upraszczam obie strony)$/, id: 'kolejnosc-dzialan' },
-        { re: /^Skracam (ułamek|\(.+\))$/, id: 'skracanie-ulamka' },
+        { re: /^Skracam (ułamek|\(.+\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$/, id: 'skracanie-ulamka' },
         // [EN] „Szukam miejsc zerowych” i „Odczytuję znak z paraboli” dostają hasło od silnika (zależy od liczby miejsc zerowych)
         { re: /^Brak miejsc zerowych$/, id: 'znak-trojmianu' },
         { re: /^Granice jednostronne są (różne|równe)$/, id: 'granica-jednostronna' },

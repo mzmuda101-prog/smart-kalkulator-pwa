@@ -115,7 +115,7 @@ for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
     if (!r || !r.explain) continue;
     for (const m of r.explain.methods || [r.explain]) for (const s of m.steps) {
-        if (OK_LATE.test(s.label)) continue;
+        if (OK_LATE.test(s.label) || (/^rozwiąż /.test(q) && /^Skracam /.test(s.label))) continue; // skrócony ułamek wraca do równania: to przepisanie, nie uzasadnienie
         const lines = String(s.math).split('\n').filter((l) => !/^↳/.test(l));
         for (let i = 1; i < lines.length; i++) {
             const pcs = lines[i].split(' = ');
