@@ -793,7 +793,7 @@
             box-sizing: border-box;
         }
         .calc-scan-btn--tools { inline-size: 46px; block-size: 48px; min-height: 48px; }
-        .calc-scan-btn--bar { margin-left: 8px; border-radius: 999px; background: transparent; }
+        .calc-scan-btn--bar { border-radius: 999px; background: transparent; }
         .calc-scan-btn .ui-icon { inline-size: 20px; block-size: 20px; }
         .calc-scan-btn:active { transform: scale(0.95); color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
         @media (hover: hover) and (pointer: fine) { .calc-scan-btn:hover { color: var(--primary); border-color: var(--primary); } }
@@ -6137,7 +6137,7 @@
             .calc-workspace-bar {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
+                gap: 8px;
                 flex: 0 0 auto;
                 min-height: 30px;
                 margin-bottom: 26px;
@@ -6150,6 +6150,12 @@
                 font-weight: 720;
                 letter-spacing: -.02em;
             }
+            /* trzy przyciski = jedna grupa po prawej, wszystkie tej samej wysokości (palec: 44 px) */
+            .calc-workspace-bar { --bar-btn: 40px; }
+            @media (pointer: coarse) { .calc-workspace-bar { --bar-btn: 44px; } }
+            .calc-workspace-bar > button { box-sizing: border-box; height: var(--bar-btn); min-height: 0; padding: 0 14px; }
+            .calc-workspace-bar > .calc-scan-btn { width: var(--bar-btn); padding: 0; }
+            .calc-workspace-live { margin: 0 auto 0 4px; }
             .calc-workspace-live::before {
                 content: "";
                 display: inline-block;
@@ -6334,7 +6340,6 @@
     border-radius: var(--radius);
     padding: 0 12px;
 }
-.calc-workspace-bar .calc-layout-toggle { margin-left: 12px; }
 
 /* ============================================================
    Klawiatura „Wzory” (plan 2026-11-22, etap 2b): 5 kolumn × 6 rzędów, ta sama wysokość co kalkulator.
@@ -6351,7 +6356,6 @@
 @media (hover: hover) and (pointer: fine) { .calc-keys-toggle:hover { color: var(--primary); border-color: var(--primary); } }
 .calc-keys-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .calc-keys-toggle--tools { flex-shrink: 0; min-height: 48px; border-radius: var(--radius); padding: 0 12px; }
-.calc-workspace-bar .calc-keys-toggle { margin-left: 8px; }
 body.calc-sentence .calc-keys-toggle { display: none; } /* tryb „Zdanie” nie ma klawiatury */
 
 /* Klawiatura matematyczna „Wzory” (spec 2026-12-02): pasek narzędzi + 4 chipy + 4 rzędy w tej samej wysokości co 4×5 */
