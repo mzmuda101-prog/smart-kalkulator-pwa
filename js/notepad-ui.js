@@ -1916,7 +1916,7 @@
         }
         // [EN] gołe liczby przy kwotach (osoby: 6) nie wchodzą do sumy — mówimy to wprost (audyt #64, notepad-engine _npSumParts)
         function _npExcludedNote(nos) {
-            return 'Bez linii nr ' + nos.join(', ') + ' — liczba bez jednostki to parametr, nie kwota';
+            return 'Bez linii nr ' + nos.join(', ') + ' — to nie kwota (liczba bez jednostki albo w innej jednostce)';
         }
         function _npApplySectionChipMeta(res, sec) {
             var eq = 'Suma sekcji „' + sec.name + '”: ' + sec.count + ' ' + _npPlural(sec.count, 'pozycja', 'pozycje', 'pozycji');
