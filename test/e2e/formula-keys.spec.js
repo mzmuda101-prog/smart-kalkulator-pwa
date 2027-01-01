@@ -127,13 +127,14 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await expect(key(page, 'lim_{x→□⁻}').locator('.calc-btn-alt--tr')).toHaveText('0⁻');
   await tab(page, 'basic').click();
 
-  // Przytrzymanie √□ otwiera poziomy dymek z głównym √□ na 1. pozycji i wariantami obok
+  // Przytrzymanie √□ otwiera poziomy dymek z samymi wariantami (bez powtórki √□)
   const sq = await key(page, '√□').boundingBox();
   await page.mouse.move(sq.x + sq.width / 2, sq.y + sq.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  await expect(page.locator('.calc-alt-pop .calc-alt-opt').first()).toHaveText('√□');
-  const cube = await page.locator('.calc-alt-pop .calc-alt-opt').nth(1).boundingBox(); // ∛ rysowany jako √ z małym stopniem (bez znaku ∛)
+  await expect(page.locator('.calc-alt-pop .calc-alt-opt')).toHaveCount(3);
+  await expect(page.locator('.calc-alt-opt[aria-label="pierwiastek kwadratowy"]')).toHaveCount(0);
+  const cube = await page.locator('.calc-alt-pop .calc-alt-opt').first().boundingBox(); // ∛ rysowany jako √ z małym stopniem (bez znaku ∛)
   await page.mouse.move(cube.x + cube.width / 2, cube.y + cube.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('∛(□)');
@@ -271,7 +272,7 @@ test('Liczby → Wzory i przytrzymanie = w Liczby nie gubi pozycji kursora (brak
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  const opt = await page.locator('.calc-alt-opt', { hasText: /^=$/ }).boundingBox();
+  const opt = await page.locator('.calc-alt-opt', { hasText: /^x=$/ }).boundingBox();
   await page.mouse.move(opt.x + opt.width / 2, opt.y + opt.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('7=');
@@ -322,7 +323,7 @@ test('„=”: stuknięcie liczy, przytrzymanie i przesunięcie wstawia znak =, 
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
     await expect(page.locator('.calc-alt-pop')).toBeVisible();
-    const opt = await page.locator('.calc-alt-opt', { hasText: /^=$/ }).boundingBox();
+    const opt = await page.locator('.calc-alt-opt', { hasText: /^x=$/ }).boundingBox();
     await page.mouse.move(opt.x + opt.width / 2, opt.y + opt.height / 2, { steps: 4 });
     await page.mouse.up();
   };

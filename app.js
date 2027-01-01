@@ -3247,10 +3247,6 @@
             var opt = el && el.closest ? el.closest('.calc-alt-opt') : null;
             _fkSetHot(h, opt && _fkPop.contains(opt) ? opt : null);
         }
-        function _fkResolvePopChoice(key, altAttr) {
-            if (altAttr === 'primary') return key;
-            return key.alts && key.alts[+altAttr];
-        }
         function _fkPointerUp(e) {
             var h = _fkHold;
             if (!h) return;
@@ -3264,7 +3260,7 @@
                 return;
             }
             if (h.timer) { clearTimeout(h.timer); _fkHold = null; _fkDo(h.key); return; } // krótkie stuknięcie = główny znak
-            if (h.hot) { var choice = _fkResolvePopChoice(h.key, h.hot.dataset.alt); _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
+            if (h.hot) { var choice = h.key.alts[+h.hot.dataset.alt]; _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
             // [EN] pomysł Mateusza 2026-11-29: „=” przytrzymane i puszczone na klawiszu (bez przesunięcia na znak „=”) — kroki od razu
             if (h.key.steps && el && h.btn.contains(el)) { // [EN] każdy „=” (także EQ_PLAIN na kartach f(x), sin, lim — audyt #63)
@@ -3294,17 +3290,7 @@
             pop.className = 'calc-alt-pop';
             pop.setAttribute('role', 'group');
             pop.setAttribute('aria-label', 'Warianty klawisza ' + (h.key.aria || h.key.label));
-            // Główny znak na pierwszej pozycji (jak akcenty iOS) — poza „=”, gdzie samo puszczenie otwiera Kroki
-            if (!h.key.steps) {
-                var pBtn = document.createElement('button');
-                pBtn.type = 'button';
-                pBtn.className = 'calc-alt-opt calc-alt-opt--primary no-haptic';
-                pBtn.dataset.alt = 'primary';
-                if (h.key.icon) pBtn.appendChild(_fkMakeSvg(h.key.icon)); // [EN] ← → w dymku tą samą ikoną co na klawiszu
-                else _fkSetLabel(pBtn, h.key.label);
-                if (h.key.aria) pBtn.setAttribute('aria-label', h.key.aria);
-                pop.appendChild(pBtn);
-            }
+            // [EN] decyzja Mateusza 2027-01-01: bez powtórki głównego znaku, bo stuknięcie i tak go wstawia, a puszczenie poza wariantami anuluje
             h.key.alts.forEach(function(a, i) {
                 var o = document.createElement('button');
                 o.type = 'button';
@@ -3319,7 +3305,7 @@
             pop.addEventListener('click', function(e) {
                 var o = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.calc-alt-opt'));
                 if (!o || !_fkHold) return;
-                var choice = _fkResolvePopChoice(_fkHold.key, o.dataset.alt);
+                var choice = _fkHold.key.alts[+o.dataset.alt];
                 _fkClosePop();
                 _fkDo(choice);
             });
