@@ -142,6 +142,11 @@ expect('1/2 m * 1/2 m na m2', 0.25, 'm²');
 expect('60 km / (1/2 h)', 120, 'km/h');
 expect('2 1/4 kg', 2.25, 'kg');
 expect('(1/2) kg + 500 g', 1, 'kg');
+expect('(1/2) kg', 0.5, 'kg');                // jak 1/2 kg
+expectText('(1/2) h', '30 min');
+expectText('60% z 2 godzin', '1 h 12 min');
+expect('(1/2) m^2 na m2', 0.5, 'm²');
+expect('(1/2) h na min', 30, 'min');
 expect('1/2 kg + 500 g', 1, 'kg');
 expect('10/4 kg + 1 kg', 3.5, 'kg');
 expect('2 kg * 1/2 m * 3 m/s^2', 3, 'J');     // o ułamku decyduje dopiero wymiar całości
