@@ -138,7 +138,20 @@ for (const [q, want] of BIG) {
         ['d^2y/dx^2 + y = sin(x)', "y'' + y = sin(x)"], ['d²y/dx² = x', "y'' = x"]])
         ok(a + ' = ' + b, !!run(a) && run(a).text === run(b).text, run(a) && run(a).text);
     ok('dy/dt: zmienna t', run('dy/dt = 2y').text === 'y = C · e^(2t)', run('dy/dt = 2y'));
-    ok('dy/dx ze zmienną t po prawej: nie zgadujemy', !run('dy/dx = 2t') || run('dy/dx = 2t').value === null);
+    ok('dy/dx ze zmienną t po prawej: nie zgadujemy', !run('dy/dx = 2t') || run('dy/dx = 2t').text === NOPE, run('dy/dx = 2t'));
+    // recenzja PR #53: cyfra przed dy/dx i nawias wokół ułamka (SymPy: x²/4 + C, x² + C)
+    for (const [q, want] of [['2dy/dx = x', 'y = x²/4 + C'], ['(dy/dx) = 2x', 'y = x² + C'], ['x*(dy/dx) = y', 'y = C · x'], ['2(d^2y/dx^2) = x', 'y = x³/12 + C₁x + C₂']])
+        ok(q, !!run(q) && run(q).text === want, run(q) && run(q).text);
+    ok('bdy/dx: litera przed d to nie pochodna', !(run('bdy/dx = 2')?.explain || {}).ode);
+    // siedem stałych w przewidywaniu (A, B, D, F, G, H, K, L): litera i x zawsze jako iloczyn, rysunek bez zapasowego tekstu
+    {
+        const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+        const q = "y'' + y = e^x + e^(2x) + e^(3x) + e^(4x) + e^(5x) + e^(6x) + sin(x)", t = steps(q).map((/** @type {any} */ s) => s.math);
+        ok('siedem stałych: bez „Kx”, „Lx”', !/(^|[^A-Za-z])[A-Z][xt]/.test(t.join('\n')), t);
+        ok('siedem stałych: rysunek bez \\text', !t.some((/** @type {string} */ m) => stepToLatex(m).join('').includes('\\text{')), t.map((/** @type {string} */ m) => stepToLatex(m)));
+        ok('cos(3 · (−1) rad): „rad” znika i przy nawiasie w środku', !stepToLatex('cos(3 · (−1) rad)').join('').includes('rad'), stepToLatex('cos(3 · (−1) rad)'));
+    }
+    ok('dwa warunki: „z warunkami”', /z warunkami y\(0\) = 1, y′\(0\) = 2/.test(allText("y'' + y = 0, y(0) = 1, y'(0) = 2")));
     ok('pochodna d/dx to nie równanie', !(run('d/dx x^2')?.explain || {}).ode);
     // warunki widoczne w zadaniu i w pierwszym kroku
     {

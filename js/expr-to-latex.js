@@ -1282,7 +1282,7 @@
      * @returns {string[]}
      */
     function stepToLatex(math, fid) {
-        const plain = String(math || '').replace(/((?:sin|cos)\([^()]*\d) rad\)/g, '$1)');
+        const plain = String(math || '').replace(/((?:sin|cos)\((?:[^()]|\([^()]*\))*(?:\d|\([^()]*\))) rad\)/g, '$1)');
         RADIANS = plain !== String(math || '');
         try { return linesToLatex(plain, fid); } finally { RADIANS = false; }
     }

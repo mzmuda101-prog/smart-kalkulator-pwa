@@ -195,7 +195,7 @@ const none = /** @type {any} */ (B.balance(/** @type {any} */ (C.parseReaction('
 check(none.kind === 'none' && none.element === 'Cl' && none.side === 'left', 'powód: Cl tylko po lewej, jest ' + JSON.stringify(none));
 
 // ── audyt 2027-01: „uzgodnij”, „=>”, kolejność sposobów i zdanie o wzorze startowym (współczynniki: uzgodnione ręcznie)
-for (const [s, text] of [['uzgodnij Fe + O2 => Fe2O3', '4Fe + 3O₂ → 2Fe₂O₃'], ['uzgodnij reakcję: CH4 + O2 -> CO2 + H2O', 'CH₄ + 2O₂ → CO₂ + 2H₂O'], ['zbilansuj C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O']])
+for (const [s, text] of [['uzgodnij Fe + O2 => Fe2O3', '4Fe + 3O₂ → 2Fe₂O₃'], ['uzgodnij: Fe + O2 => Fe2O3', '4Fe + 3O₂ → 2Fe₂O₃'], ['Zbilansuj: H2 + O2 -> H2O', '2H₂ + O₂ → 2H₂O'], ['uzgodnij reakcję: CH4 + O2 -> CO2 + H2O', 'CH₄ + 2O₂ → CO₂ + 2H₂O'], ['zbilansuj C3H8 + O2 -> CO2 + H2O', 'C₃H₈ + 5O₂ → 3CO₂ + 4H₂O']])
     check(/** @type {any} */ (B.evaluate(s)).text === text, s + ' → ' + JSON.stringify(/** @type {any} */ (B.evaluate(s)).text));
 for (const s of ['x => 5', 'a => b', 'p => q']) check(C.parseReaction(s) === null, '„' + s + '” wzięte za reakcję');
 /** @param {string} q */

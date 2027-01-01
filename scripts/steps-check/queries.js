@@ -198,7 +198,9 @@ const EXTRA = [// [EN] paczka B: wężyk
     'dy/dx = 2xy', 'dy/dx + y = sin(x)', "y'' = x", "y'' = sin(x), y(0) = 1, y'(0) = 2", "y'' + 4y = sin(2x)", "y' = cos(x)", 'd^2y/dx^2 - y = e^x',
     'suma szeregu 1/n^2', 'suma szeregu (-1)^n/n', 'zbieżność szeregu (-1)^n*n/(n^2+1)', 'zbieżność szeregu (n/(n+1))^(n^2)', 'zbieżność szeregu (1-1/n)^(n^2)',
     'zbieżność szeregu sin(1/n)', 'suma szeregu sin(1/n^2)', 'szereg Taylora 1/(1+x^2)', 'szereg Maclaurina arctan(x)', 'szereg Taylora sin(x^2)', 'rozwiń sin(x) w szereg Taylora',
-    'zbieżność szeregu arctg(3/(n^2+1))'];
+    'zbieżność szeregu arctg(3/(n^2+1))',
+    // recenzja PR #53
+    'ln(-1)+i', '(-1)^i', '-z^2 + 2z - 5 = 0 w C', 'x^2/4+1=0 w C', 'arg(2+2i)', 'arg(3-3i)', 'arg(1+i/2)', 'conj(e^i)', '|1+e^i|', '(1+i)/(cos(pi/5)+i*sin(pi/5))', '(e^i)^2', 'e^i * e^(i*pi/3)', '(1+i)^8', 'suma szeregu (1-n)/(n^3+1)', 'suma szeregu (-1-1)/n^2', 'suma szeregu (1-2/n)^(n^2)', 'suma szeregu (-1)^n*(1-2/n)/n^2', 'suma szeregu (n-7)^2/n^4', 'suma szeregu Σ(n=600..∞) 1/n^5', 'szereg Taylora x^3 w 100', 'szereg Taylora 1000000*x^2+x', 'szereg Taylora e^(20x) do rzędu 1', 'szereg Taylora sin(x^2) do rzędu 1', 'szereg Taylora e^(x^6)', 'szereg Taylora sqrt(x^4)', 'szereg Taylora sin(u^2)', "y'' + y = e^x + e^(2x) + e^(3x) + e^(4x) + e^(5x) + e^(6x) + sin(x)", '[[1,2],[3,4]]^3', '2dy/dx = x', '(dy/dx) = 2x', 'uzgodnij: Fe + O2 => Fe2O3'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

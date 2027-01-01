@@ -158,8 +158,17 @@
         var s = String(raw || '').replace(/[’`´]/g, "'").replace(/‴/g, "'''").replace(/″/g, "''").replace(/′/g, "'").replace(/\s+/g, ' ').trim();
         // zapis Leibniza: d²y/dx² = y″, dy/dx = y′ (ułamek z klawiatury wzorów: (dy)/(dx)); mianownik mówi, jaka jest zmienna
         var by = '';
-        s = s.replace(/(\(\s*)?\bd\s*(?:\^?\s*2|²)\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\s*(?:\^?\s*2|²)(\s*\))?/g, function (all, o1, c1, o2, v, c2) { if (!o1 !== !c1 || !o2 !== !c2) return all; by += v; return "y''"; })
-            .replace(/(\(\s*)?\bd\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\b(\s*\))?/g, function (all, o1, c1, o2, v, c2) { if (!o1 !== !c1 || !o2 !== !c2) return all; by += v; return "y'"; });
+        // [EN] „2dy/dx”: przed d może stać cyfra, byle nie litera; nawias wokół całego ułamka, (dy/dx), zostaje
+        /** @param {string} prime */
+        var leibniz = function (prime) {
+            return function (/** @type {string} */ all, /** @type {string} */ pre, /** @type {string} */ o1, /** @type {string} */ c1, /** @type {string} */ o2, /** @type {string} */ v, /** @type {string} */ c2) {
+                if (c1 && !o1 || o2 && !c2) return all;
+                by += v;
+                return pre + (o1 && !c1 ? '(' : '') + prime + (c2 && !o2 ? ')' : '');
+            };
+        };
+        s = s.replace(/(^|[^a-zA-Z(])(\(\s*)?d\s*(?:\^?\s*2|²)\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\s*(?:\^?\s*2|²)(\s*\))?/g, leibniz("y''"))
+            .replace(/(^|[^a-zA-Z(])(\(\s*)?d\s*y\s*(\)\s*)?\/\s*(\(\s*)?d\s*([xt])\b(\s*\))?/g, leibniz("y'"));
         if (!s || s.length > K.MAX_INPUT || !/y\s*'/.test(s) || !/=/.test(s) || /x.*t|t.*x/.test(by)) return null;
         s = s.replace(/^(?:rozwiąż|rozwiaz|solve)\s+/i, '').replace(/^(?:równanie|rownanie)(?:\s+(?:różniczkowe|rozniczkowe))?\s*:?\s*/i, '');
         s = s.replace(/y\s*('*)\s*\(\s*([xt])\s*\)/g, 'y$1'); // [EN] y(x), y′(x) w równaniu = y, y′
@@ -210,7 +219,7 @@
         // warunki zostają widoczne w zadaniu i w pierwszym kroku; eqText to samo równanie (czyta je też bramka SymPy)
         var ct = conds.map(function (c) { return 'y' + (c.k ? '′' : '') + '(' + fmt(c.x0R) + ') = ' + fmt(c.val); }).join(', ');
         task.fullText = task.eqText + (ct && ', ' + ct);
-        task.stepText = task.eqText + (ct && '\nz warunkiem ' + ct);
+        task.stepText = task.eqText + (ct && (conds.length > 1 ? '\nz warunkami ' : '\nz warunkiem ') + ct);
         var res = order === 2 ? secondOrder(task) : firstOrder(task);
         if (!res) fail();
         return res;
@@ -567,7 +576,7 @@
         return finish(task, sp, out, sol);
     }
     /** Ax → A · x: nieznana stała przy zmiennej jako iloczyn, inaczej rysunek wzoru bierze „Ax” za słowo @param {string} t */
-    function letters(t) { return t.replace(/([A-H])(?=[xt])/g, '$1 · '); }
+    function letters(t) { return t.replace(/([A-Z])(?=[xt])/g, '$1 · '); }
     /** y″ = g(x) → całki z g z nazwami stałych; null, gdy silnik którejś nie umie @param {Ex} gx @param {string} X */
     function integrateTwice(gx, X) {
         try {

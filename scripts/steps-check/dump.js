@@ -66,7 +66,8 @@ for (const q of queries) {
     // „Pokaż, jak” (zmiana.jak) w krokach z napisami: na ekranie są, a w płaskich krokach wyżej ich nie ma
     for (const sp of (r.explain.solution && r.explain.solution.sposoby) || []) {
         const steps = allSteps(sp.elementy).filter((k) => !sp.elementy.includes(k) && typeof k.po.zapis === 'string')
-            .map((k) => ({ label: k.co, math: k.po.zapis, lines: linesOf(stepToLatex(withNames(k.po.zapis), 'f')) }));
+            // „c₁₁ = 1 · 1 + 2 · 3 = 7”: nazwa pola to nie wartość, SymPy ma porównać rachunek z wynikiem
+            .map((k) => ({ label: k.co, math: k.po.zapis, lines: linesOf(stepToLatex(withNames(k.po.zapis.replace(/^[a-zA-Z][₀-₉]+ = (?=.* = )/gm, '')), 'f')) }));
         if (steps.length) out.push({ q: q + ' [jak: ' + sp.nazwa + ']', title: r.explain.title, steps });
     }
 }
