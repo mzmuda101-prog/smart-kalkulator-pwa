@@ -88,8 +88,9 @@
     const RE_LOG_INDEX = new RegExp(`(\\\\log)\\s*_\\s*(?:${GROUP}|\\w)`, 'g');
 
     /** Widoczna przerwa (poza pojedynczym \\, ze składu) między dwoma czynnikami: „9 \\ (−9)” to iloczyn albo suma ze zgubionym plusem (arkusz-01).
-     * Po poleceniu, które czeka na argument (lim, Σ, log₂, sin, d/dx), przerwa jest zwykła. @param {string} latex bez etykiety zadania */
-    function gapBetweenFactors(latex) {
+     * Po poleceniu, które czeka na argument (lim, Σ, log₂, sin, d/dx), przerwa jest zwykła. @param {string} latex bez etykiety zadania
+     * @param {boolean} [thin] liczy też \\, (wiersz układu: „x² \\, x<1” to wzór i warunek) */
+    function gapBetweenFactors(latex, thin) {
         latex = latex.replace(/\\(?:begin|end)\s*\{\s*array\s*\}(?:\s*\{[clr|\s]*\})?/g, ' ')
             .replace(RE_FN_GROUP, (all, name) => (FUNCS.has(name.replace(/\s+/g, '')) ? `\\${name.replace(/\s+/g, '')} ` : all))
             .replace(RE_GAPS, (gap, at, all) => (/^\s*\}/.test(all.slice(at + gap.length)) ? ' ' : gap))
@@ -100,13 +101,16 @@
         for (const m of latex.matchAll(RE_GAPS)) {
             const left = latex.slice(0, m.index), l = bare(left), r = bare(latex.slice(m.index + m[0].length));
             const inBars = (l.split('¦').length - 1) % 2 === 1; // kreska |…| na lewo jest jeszcze otwarta
-            if (m[0].trim() === '\\,' || !(/[\da-zA-Z)]$/.test(l) || (l.endsWith('¦') && !inBars))) continue;
+            if ((!thin && m[0].trim() === '\\,') || !(/[\da-zA-Z)]$/.test(l) || (l.endsWith('¦') && !inBars))) continue;
             if (/\\(?!pi(?![a-zA-Z]))[a-zA-Z]+[\s}]*$/.test(left) || /lim$|^_*\(?\w?\)$/.test(l) || FN_END.test(l)) continue;
             if (/(?:^|[^a-zA-Z\\])[fgh]'*$/.test(l) && /^\([a-z]\)/.test(r)) continue; // f (x)
             if (/^(?:[a-zA-Z(]|\\(?:[dt]?frac|sqrt|pi|log)(?![a-zA-Z]))/.test(r) || (r[0] === '¦' && !inBars) || (/^\\[a-z]+/.test(r) && FN_START.test(r.slice(1)))) return true;
         }
         return false;
     }
+
+    /** Przerwa między treścią a znakiem + albo −. @param {string} s */
+    const gapBeforeSign = (s) => [...s.matchAll(RE_GAPS)].some((m) => bare(s.slice(0, m.index)) && /^[+-]/.test(bare(s.slice(m.index + m[0].length))));
 
     /** Przerwa w zapisie tysięcy: po prawej dokładnie 3 cyfry, po lewej 1 do 3, a dokładnie 3, gdy przed nimi też jest przerwa albo przecinek dziesiętny.
      * W parze (1 000, 2 000) przecinek dzieli liczby. @param {string} l @param {string} r */
@@ -181,10 +185,120 @@
         return out;
     }
 
+    /** Dzieli LaTeX na znaczniku poza klamrami i zagnieżdżonymi środowiskami; null = nawiasy nie do pary.
+     * @param {string} s @param {RegExp} sep jaki token dzieli @returns {string[]|null} */
+    function splitOuter(s, sep) {
+        const out = [];
+        let d = 0, last = 0;
+        for (const m of s.matchAll(/\\[a-zA-Z]+|\\[\s\S]|[{}&]/g)) {
+            if (d === 0 && sep.test(m[0])) { out.push(s.slice(last, m.index)); last = m.index + m[0].length; }
+            else if (m[0] === '{' || m[0] === '\\begin') d++;
+            else if ((m[0] === '}' || m[0] === '\\end') && --d < 0) return null;
+        }
+        out.push(s.slice(last));
+        return d ? null : out;
+    }
+
+    /** Zdejmuje klamry grupy { … } wokół całości. @param {string} s */
+    function ungroup(s) {
+        for (let g; (g = _readBraced(s, 0)) && !s.slice(g.end).trim();) s = g.inner;
+        return s.trim();
+    }
+
+    /** Wiersz układu bez znaczników kolumn. null = między kolumnami nie ma znaku: „x² & x<1” (wzór i warunek funkcji przedziałami),
+     * „3x & 2y=12” (zgubiony znak), „x+y=5 & (1)”. @param {string} row */
+    function joinColumns(row) {
+        const cells = (splitOuter(ungroup(row), /^(?:&|\\q?quad)$/) || []).filter((c) => bare(c));
+        let out = cells[0] || '';
+        for (const c of cells.slice(1)) {
+            const l = bare(out).replace(/_+$/, ''), r = bare(c).replace(/^_+/, ''); // „_” to ślad przerwy
+            // znak między kolumnami; w nierówności znak po kolumnie mógł zacząć warunek („x & −x > 0”)
+            if (!(RE_COL_END.test(l) || RE_COL_START.test(r)) || (/^[+-]/.test(r) && RE_INEQ.test(r) && !/=/.test(l) && !RE_INEQ.test(l))) return null;
+            out += ' ' + c;
+        }
+        return out;
+    }
+    const COL_OP = '(?:[+\\-*/=<>]|\\\\(?:cdot|times|ast|div|pm|mp|leq?|geq?|leqslant|geqslant|lt|gt|neq?)(?![a-zA-Z]))';
+    const RE_COL_END = new RegExp(COL_OP + '$'), RE_COL_START = new RegExp('^' + COL_OP);
+    const RE_INEQ = /[<>]|\\(?:leq?|geq?|leqslant|geqslant|lt|gt)(?![a-zA-Z])/;
+    // „\\\\[2mm]”: dodatkowy odstęp pod wierszem
+    const RE_ROW_SKIP = /\\\\\s*\[\s*-?[\d.\s]+(?:p\s*[tc]|[mc]\s*m|e\s*[mx]|i\s*n)\s*\]/g;
+
+    /**
+     * Układ równań w klamrze (\\left\\{ \\begin{array} … \\right., \\begin{cases}; zdjęcie 2027-01-01) → „3x-2y=12; x+4y=-10”, jak w polu.
+     * Każdy wiersz czyta ten sam tłumacz; wiersz bez relacji, bez niewiadomej albo z błędem odrzuca całość. Bez klamry mogą to być
+     * dwa zadania pod sobą albo przekształcenia, więc wtedy tylko przy kilku niewiadomych i zawsze „sprawdź”.
+     * @param {string} latex @returns {Read|null} null = to nie układ, czyta zwykły tłumacz
+     */
+    function readSystem(latex) {
+        let s = latex, brace = false, cut = false, doubt = 0, rows = null;
+        while (!rows) {
+            s = ungroup(s);
+            const unlabeled = stripLabelPrefix(s), body = unlabeled.trim();
+            doubt = Math.max(doubt, labelDoubt(s.slice(0, s.length - unlabeled.length), body));
+            // „\\{ x + 1 \\}” to wzór w nawiasach klamrowych, nie układ
+            const open = !brace && !/\\(?:\}|rbrace(?![a-zA-Z]))[\s.,;]*$/.test(body) && /^(\\left\s*)?\\(?:\{|lbrace(?![a-zA-Z]))([\s\S]*?)(\\right\s*\.?)?[\s.,;]*$/.exec(body);
+            if (open) { brace = true; cut = !!open[1] && !/\.$/.test(open[3] || ''); s = open[2]; continue; }
+            // \\begin{array}{l l}: opis kolumn tylko z liter l, c, r
+            const env = /^\\begin\s*\{\s*(d?cases|array(?=\s*\}\s*\{[lcr|\s]*\})|matrix|aligned|align|gathered|split)\s*\*?\s*\}([\s\S]*)\\end\s*\{\s*\1\s*\*?\s*\}[\s.,;]*$/.exec(body);
+            if (!env && !brace) return null;
+            // bez środowiska „\\\\” tuż przed literą albo nawiasem to podwojony ukośnik modelu (\\\\frac), jak w latexToExpr
+            const inside = env ? (env[1] === 'array' ? env[2].replace(/^\s*\{[^}]*\}/, '') : env[2]) : body.replace(/\\\\(?=[a-zA-Z])/g, '\\').replace(/\\\\(?=[()])/g, '');
+            const parts = splitOuter(inside.replace(RE_ROW_SKIP, '\\\\ '), /^\\\\$/);
+            if (!parts || (!env && parts.length < 2)) return null;
+            if (env && /cases/.test(env[1])) brace = true;
+            if (env && env[1] === 'matrix' && !brace) return null; // macierz
+            if (parts.length > 1 && !parts[parts.length - 1].trim()) parts.pop(); // „\\\\” po ostatnim wierszu
+            if (parts.length === 1) s = parts[0]; // tablica z jednym wierszem wokół klamry (tak pisze Texo)
+            else rows = parts;
+        }
+        // klamra wczytana do pierwszego wiersza: „{ \\{ 3x-2y=12 } \\\\ { x+4y=-10 }”, także \\left\\{ … \\right. i \\left. … \\right. w każdym wierszu osobno
+        const inRow = !brace && /^(?:\\left\s*)?\\(?:\{|lbrace(?![a-zA-Z]))(?![\s\S]*\\(?:\}|rbrace(?![a-zA-Z])))/.exec(ungroup(rows[0]));
+        if (inRow) {
+            brace = true;
+            const bodies = rows.map(ungroup), count = (/** @type {RegExp} */ re) => bodies.filter((b) => re.test(b)).length;
+            // każde \\left musi mieć swoje \\right. z kropką, inaczej koniec wiersza mógł się uciąć
+            cut = count(/\\right\s*$/) > 0 || count(/^\\left(?![a-zA-Z])\s*(?:\.|\\\{|\\lbrace)/) > count(/\\right\s*\.\s*$/);
+            rows = bodies.map((b, k) => b.slice(k ? 0 : inRow[0].length).replace(/^\\left\s*\./, '').replace(/\\right\s*\.?\s*$/, ''));
+        }
+        const wrong = (/** @type {string} */ why) => (brace ? { error: 'układ: ' + why } : null);
+        if (rows.length > 6) return wrong('za dużo wierszy'); // tyle przyjmuje kalkulator
+        /** @type {Read[]} */ const reads = [], vars = new Set();
+        for (const row of rows) {
+            const joined = /\\begin(?![a-zA-Z])/.test(row) ? null : joinColumns(row);
+            const source = ungroup(joined || '');
+            const r = joined === null ? { error: 'kolumny bez znaku między nimi' } : latexToExpr(joined);
+            if (r.error || !r.expr) return wrong(r.error || 'pusty wiersz');
+            const rels = splitRelations(r.expr).rels, names = r.expr.replace(FUNC_STRIP, ' ').match(/[a-zA-Z](?:_\w+)?/g);
+            if (rels.length !== 1 || rels[0] === '≈' || !names) return wrong('wiersz nie jest równaniem');
+            const ineq = rels[0] !== '=', left = r.expr.split(/[=<>≤≥]/)[0], gap = gapBetweenFactors(source, true);
+            // „x², x<1”, „x² x<1”, „1, 0<x” (czytane jako 1,0): wzór z warunkiem, czyli funkcja przedziałami
+            if (/(^|[^0-9]),|,(?![0-9])/.test(r.expr) || (ineq && (gap || /,0$/.test(left)))) return wrong('wiersz z warunkiem');
+            names.forEach((n) => vars.add(n));
+            // zdjęty „numer zadania” w środku układu to raczej czynnik (2·x czytane „2.x”); „(2) x-y=1”, „x-y=1 (2)”: numer równania
+            // wyszedłby jako mnożenie przez 2; przecinek albo przerwa przed nierównością („2 \\, −x>0”) mogły oddzielać wzór od warunku
+            const shaky = gap || stripLabelPrefix(source) !== source || /^(?:\s|~|\\[,;:! ])*[),*!.:;]/.test(source) || /^\(\d+\)(?![*/^=<>≤≥])|[\da-zA-Z)]\(\d+\)$/.test(r.expr) || (ineq && (left.includes(',') || gapBeforeSign(source.split(RE_INEQ)[0])));
+            reads.push(!r.uncertain && shaky ? { ...r, uncertain: true, check: 'suspect' } : r);
+        }
+        if (!brace && vars.size < 2) return null;
+        const expr = reads.map((r) => r.expr).join('; '), first = reads.find((r) => r.uncertain);
+        if ((expr.match(/\?/g) || []).length > 2) return wrong('za dużo niepewnych miejsc');
+        cut = cut || reads.some((r) => r.cut);
+        const colon = reads.some((r) => r.colon) ? { colon: true } : {};
+        // askSecond: w niepewnym układzie worker pyta drugi model (zgubiona klamra bywa razem ze zgubioną cyfrą: „{3x” → „x”)
+        if (first || cut) return { expr, system: rows.length, uncertain: true, askSecond: true, ...colon, ...(cut ? { cut: true } : {}), ...(first && first.check ? { check: first.check } : {}) };
+        // więcej liter niż równań: zwykle jedna litera czytana na dwa sposoby (y i g)
+        return !brace || doubt === 2 || vars.size > rows.length ? { expr, system: rows.length, uncertain: true, askSecond: true, check: 'suspect' } : { expr, system: rows.length };
+    }
+
+    /** @typedef {{ expr?: string, full?: string, error?: string, uncertain?: boolean, cut?: boolean, colon?: boolean, askSecond?: boolean, system?: number, check?: string }} Read system = liczba wierszy układu */
     /** @param {string} latex @param {'none' | 'marked'} [mode] tylko dla wklejania: 'none' = 3½ zostaje iloczynem 3*1/2 (zapis sprzed
-     *  v1.09.82), 'marked' = liczba mieszana tylko tam, gdzie markMixed zostawił znacznik */
+     *  v1.09.82), 'marked' = liczba mieszana tylko tam, gdzie markMixed zostawił znacznik
+     *  @returns {Read} */
     function latexToExpr(latex, mode) {
         const noMixed = mode === 'none';
+        const system = mode ? null : readSystem(latex);
+        if (system) return system;
         const raw = latex;
         if (!mode) latex = oneGap(latex); // wklejanie nie pokaże „?” ani „sprawdź”, więc tam przerwy nic nie znaczą
         // znane potknięcia modelu: \\left, \\(, „sqrt” bez ukośnika; głowa granicy ze zdjęcia pod kątem
@@ -234,9 +348,10 @@
         if (derHead) {
             const inner = latexToExpr(derHead[3], mode);
             if (inner.error) return inner;
+            if (inner.system) return { error: 'pochodna układu' };
             const ord2 = !!derHead[1], dv = derHead[2].toLowerCase();
             const expr = ord2 ? 'pochodna druga ' + inner.expr : (dv === 'x' ? 'pochodna ' + inner.expr : 'pochodna ' + inner.expr + ' po ' + dv);
-            return Object.assign({}, inner, { expr }, !mode && (doubt || gapped) && !inner.uncertain ? { uncertain: true, check: 'suspect' } : {});
+            return Object.assign({}, inner, { expr }, !mode && (doubt || gapped) && !inner.uncertain ? { uncertain: true, check: 'suspect' } : {}, cut ? { uncertain: true, cut: true } : {});
         }
         // cały wzór w „\\left[ … \\right]” (granice 6c, 6d przy ponownym odczycie) — nawias wokół granicy znika
         head = head.replace(/^\s*\\left\s*\[\s*(?=\\(?:operatorname|lim|mathop))([\s\S]*?)\\right\s*\]\s*[.,]?\s*$/, '$1');
@@ -658,12 +773,13 @@
                 || /[a-zA-Z)]\d/.test(noFn)
                 || (!mode && /(^|[^\d.,])0\d/.test(s)); // „022”: zgubiony przecinek
             // dwukropek jest zawsze „sprawdź”, więc powtórny odczyt, który go znów zobaczy, niczego nie zmieni (worker go wtedy nie robi)
-            const colon = colonDiv ? { colon: true } : {};
+            // urwane \\right zostaje „ucięte” przy każdym powodzie niepewności: bez tego zapis szedł do pola bez zgody
+            const marks = { ...(colonDiv ? { colon: true } : {}), ...(cut ? { cut: true } : {}) };
             // równość samych liczb, która się nie zgadza, to zły odczyt, nawet gdy oba modele widzą to samo (karta 2026-12-23:
             // „6×(4+2)−3×(5−1) = ?” → „8×… = 2”); samotne 2 albo 7 to wtedy zwykle „?”, więc zostaje samo działanie (full: całość, dla wklejania ze schowka)
-            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, ...colon, check: 'suspect' };
-            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, ...colon, check: 'suspect' };
-            if (chainLim || paramLim || colonDiv || fracPost || fnArg || gapped || twoRels || notMath || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, ...colon, check: 'suspect' };
+            if (falseEquality(s)) return { expr: s.replace(/=[27]$/, ''), full: s, uncertain: true, ...marks, check: 'suspect' };
+            if (mixedDoubt || (!mode && (doubt === 2 || (doubt === 1 && !splitRelations(s).rels.length)))) return { expr: s, uncertain: true, ...marks, check: 'suspect' };
+            if (chainLim || paramLim || colonDiv || fracPost || fnArg || gapped || twoRels || notMath || (trailEq && /[a-zA-Z]/.test(noFn))) return { expr: s, uncertain: true, ...marks, check: 'suspect' };
             return cut ? { expr: s, uncertain: true, cut: true } : unsure ? { expr: s, uncertain: true } : dup ? { expr: s, uncertain: true, cut: true } : rootCheck ? { expr: s, uncertain: true, check: 'root' } : suspect ? { expr: s, uncertain: true, check: 'suspect' } : { expr: s };
         } catch (e) { return { error: /** @type {Error} */ (e).message }; }
     }
