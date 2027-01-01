@@ -83,9 +83,10 @@
     function withVariants(warianty) {
         const v = warianty.map((w, i) => ({ w, i })).sort((a, b) => a.w.kroki.length - b.w.kroki.length || a.i - b.i).map((x) => x.w);
         const lists = v.map((w) => w.kroki);
-        if (lists.length === 1) return lists[0].map((x) => x.krok);
+        if (!lists.length) return [];
         let fork = Infinity;
         for (const l of lists.slice(1)) { let k = 0; while (k < l.length && k < lists[0].length && l[k].key === lists[0][k].key) k++; fork = Math.min(fork, k); }
+        if (lists.every((l) => l.length <= fork)) return lists[0].map((x) => x.krok); // [EN] jeden wariant albo same jednakowe: nie ma czego rozwidlać
         return [...lists[0].slice(0, fork).map((x) => x.krok), {
             pytanie: 'Dalej można na ' + plural(lists.length),
             warianty: v.map((w) => ({ nazwa: w.nazwa || (w.kroki[fork] || w.kroki[w.kroki.length - 1]).krok.co, elementy: w.kroki.slice(fork).map((x) => x.krok) })),

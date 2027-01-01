@@ -472,7 +472,10 @@
         var delta = sub(mul(b, b), mul(R(4), mul(a, k)));
         var abc = 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) + ', c = ' + fmt(k, ctx); // [EN] dymek: liczby z zadania przy literach wzoru
         var abD = 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) + ', Δ = ' + fmt(delta, ctx);
-        var mB = b.n < 0n ? '−(' + fmt(b, ctx) + ')' : fmt(neg(b), ctx), open = function (q) { return b.n < 0n ? '(' + fmt(neg(b), ctx) + q + ')/' + fmtDen(mul(R(2), a), ctx) + ' = ' : ''; }; // [EN] −(−7) widać przed 7
+        var mB = b.n < 0n ? '−(' + fmt(b, ctx) + ')' : fmt(neg(b), ctx), open = function (q, next) { // [EN] −(−7) widać przed 7; bez tego, co zaraz i tak stoi w wyniku, i bez dzielenia przez 1
+            var den = mul(R(2), a), mid = '(' + fmt(neg(b), ctx) + q + ')/' + fmtDen(den, ctx);
+            return b.n < 0n && !eq(den, ONE) && mid !== next ? mid + ' = ' : '';
+        };
         steps.push({ // [EN] wzór w dymku (słownik: delta), nie w etykiecie
             akcja: 'delta', label: 'Liczę deltę',
             // [EN] 25 − 24 przed wynikiem; przy c < 0 widać 4 + 4 (minus razy minus)
@@ -517,8 +520,8 @@
         steps.push({
             akcja: 'x12', label: 'Liczę dwa rozwiązania', par: { b: fmt(b, ctx) }, formula: { id: 'wzory-x12', here: abD },
             // [EN] podkreślone podstawienie do wzoru, potem wynik (nie sam gotowy wynik)
-            math: v + '₁ = ⟦(' + mB + ' − ' + surdText(s.q, s.t) + ') / (2 · ' + fmtParen(a, ctx) + ')⟧ = ' + open(' − ' + surdText(s.q, s.t)) + r1.text + ' ≈ ' + fmtApprox(r1.value) +
-                '\n' + v + '₂ = ⟦(' + mB + ' + ' + surdText(s.q, s.t) + ') / (2 · ' + fmtParen(a, ctx) + ')⟧ = ' + open(' + ' + surdText(s.q, s.t)) + r2.text + ' ≈ ' + fmtApprox(r2.value)
+            math: v + '₁ = ⟦(' + mB + ' − ' + surdText(s.q, s.t) + ') / (2 · ' + fmtParen(a, ctx) + ')⟧ = ' + open(' − ' + surdText(s.q, s.t), r1.text) + r1.text + ' ≈ ' + fmtApprox(r1.value) +
+                '\n' + v + '₂ = ⟦(' + mB + ' + ' + surdText(s.q, s.t) + ') / (2 · ' + fmtParen(a, ctx) + ')⟧ = ' + open(' + ' + surdText(s.q, s.t), r2.text) + r2.text + ' ≈ ' + fmtApprox(r2.value)
         });
         sol.push({ text: r1.text, value: r1.value }, { text: r2.text, value: r2.value });
     }
@@ -2694,7 +2697,9 @@
         var subs = good.map(function (s) {
             var pr = parseEquationParts((T + ' = ' + s.text).replace(/−/g, '-').replace(/tg\(/, 'tan('), {}), r = solveEquation(pr.lhs, pr.rhs);
             if (!r.explain || /Brak rozwiązań/.test(r.text)) throw new NotSupported();
-            steps = steps.concat(r.explain.steps.filter(function (st, i) { return i && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; }));
+            var own = r.explain.steps.filter(function (st, i) { return i && st.label !== 'Sprawdzenie' && st.label !== 'Odpowiedź'; });
+            if (own.length) own[0] = Object.assign({}, own[0], { od: T + ' = ' + s.text }); // [EN] każda gałąź zaczyna od swojego 2^x = 4, nie od wyniku poprzedniej
+            steps = steps.concat(own);
             return r;
         });
         if (isExp) {
@@ -2795,17 +2800,23 @@
 
     /** rodzaj zadania: z niego biorą się opis sposobu i plan etapów (PLANY) */
     function typ(res, name) { if (res && res.explain) res.explain.typ = name; return res; }
+    /** zadania, w których silnik poszedł krótszą drogą niż zwykle: opis i plan mają mówić o niej, a nie o sposobie ogólnym */
+    var KRÓTSZE = { 'wykładnik-logarytm': 'wykładnicze-logarytm', 'potęga-dodatnia': 'znak-potęgi', 'moduł-nieujemny': 'znak-modułu', 'moduł-zero': 'moduł-zero', 'pierwiastek-nieujemny': 'znak-pierwiastka' };
+    function typDrogi(res, name) {
+        var hit = res && res.explain && res.explain.steps.filter(function (st) { return KRÓTSZE[st.akcja]; })[0];
+        return typ(res, hit ? KRÓTSZE[hit.akcja] : name);
+    }
     function solveEquation(lhs, rhs) {
         var ctx = { dec: hasDecimal(lhs) || hasDecimal(rhs) };
         var plan = substPlan(lhs, rhs), viaT = plan && solveSubstT(lhs, rhs, plan, ctx);
         if (viaT) return typ(viaT, 'podstawienie');
         if (hasVarDen(lhs) || hasVarDen(rhs)) return typ(solveRational(lhs, rhs, ctx), 'wymierne');
-        if (hasExpLog(lhs) || hasExpLog(rhs)) { var el = solveExpLog(lhs, rhs, ctx); return typ(el, el.explain.steps.some(function (st) { return st.akcja === 'dziedzina'; }) ? 'logarytmiczne' : 'wykładnicze'); }
-        if (hasKind(lhs, 'abs') || hasKind(rhs, 'abs')) return typ(solveAbs(lhs, rhs, ctx), 'moduł');
+        if (hasExpLog(lhs) || hasExpLog(rhs)) { var el = solveExpLog(lhs, rhs, ctx); return el.explain.steps.some(function (st) { return st.akcja === 'dziedzina'; }) ? typ(el, 'logarytmiczne') : typDrogi(el, 'wykładnicze'); }
+        if (hasKind(lhs, 'abs') || hasKind(rhs, 'abs')) return typDrogi(solveAbs(lhs, rhs, ctx), 'moduł');
         var trigR = solveSameTrig(lhs, rhs, ctx) || solveSinCos(lhs, rhs, ctx) || solveLinearTrig(lhs, rhs, ctx);
         if (trigR) return trigR;
         if (isTrig(lhs) || isTrig(rhs)) return solveTrig(lhs, rhs, ctx);
-        if (hasVarSqrt(lhs) || hasVarSqrt(rhs)) return typ(solveRadical(lhs, rhs, ctx), 'pierwiastek');
+        if (hasVarSqrt(lhs) || hasVarSqrt(rhs)) return typDrogi(solveRadical(lhs, rhs, ctx), 'pierwiastek');
         var steps = [{ akcja: 'zadanie', label: 'Równanie', math: show(lhs, ctx) + ' = ' + show(rhs, ctx) }];
         var whole = clearFractions(lhs, rhs, ctx);
         if (whole) {
@@ -3087,7 +3098,7 @@
                 dbl.push(sh(neg(c)) + ' ' + rel + ' ' + px + ' ' + rel + ' ' + sh(c));
                 if (!eq(p, ONE)) dbl.push(fmt(sub(neg(c), q), ctx) + ' ' + rel + ' ' + px + ' ' + rel + ' ' + fmt(sub(c, q), ctx));
             }
-            steps.push({ akcja: 'oba-przypadki', label: 'Rozwiązuję podwójną nierówność', math: dbl.concat([lo.text + ' ' + rel + ' ' + v + ' ' + rel + ' ' + hi.text]).join('\n') });
+            steps.push({ akcja: 'podwójna-rozwiązuję', label: 'Rozwiązuję podwójną nierówność', math: dbl.concat([lo.text + ' ' + rel + ' ' + v + ' ' + rel + ' ' + hi.text]).join('\n') });
             parts = [{ lo: lo, hi: hi, loIn: closed, hiIn: closed }];
         } else {
             var lessRel = closed ? '≤' : '<';
@@ -3259,8 +3270,8 @@
         var ctx = { dec: hasDecimal(lhs) || hasDecimal(rhs) };
         if (rhs.k === 'abs' && lhs.k !== 'abs') return solveInequality(rhs, FLIP[rel], lhs); // [EN] 3 > |x − 2| → |x − 2| < 3
         var steps = [{ akcja: 'zadanie', label: 'Nierówność', math: show(lhs, ctx) + ' ' + rel + ' ' + show(rhs, ctx) }];
-        if (lhs.k === 'abs') return typ(absInequality(lhs, rel, rhs, ctx, steps), 'nierówność-moduł');
-        if (hasExpLog(lhs) || hasExpLog(rhs)) return typ(expInequality(lhs, rel, rhs, ctx, steps), 'nierówność-wykładnicza');
+        if (lhs.k === 'abs') return typDrogi(absInequality(lhs, rel, rhs, ctx, steps), 'nierówność-moduł');
+        if (hasExpLog(lhs) || hasExpLog(rhs)) return typDrogi(expInequality(lhs, rel, rhs, ctx, steps), 'nierówność-wykładnicza');
         if (lhs.k === 'div' && hasVars(lhs.b)) { // [EN] zmienna w mianowniku: nierówność wymierna
             var ri = rationalInequality(lhs, rel, rhs, ctx, steps);
             var rText = ri.v + ' ∈ ' + setText(ri.parts, function (e) { return e.text; });
@@ -3485,7 +3496,7 @@
         var into = isZero(A[eKey]) ? 1 : 0, back2 = put(lin[into][keep], fmtParen(vVal, ctx), true);
         var withV = (keep === 'a' ? back2 + put(lin[into][eKey], U, !back2) : put(lin[into][eKey], U, true) + put(lin[into][keep], fmtParen(vVal, ctx), false)) + ' = ' + fmt(lin[into].c, ctx);
         var inV = inner(withV, U, U === X ? xv : yv);
-        elSteps = elSteps.concat([{ akcja: 'wstawiam', label: 'Wstawiam ' + V + ' = ' + fmt(vVal, ctx) + ' do ' + ord[into] + ' równania', przed: eqText(lin[into]).replace(V, '⦃' + V + '⦄'), math: inV.math }], inV.rest, [check, { akcja: 'odpowiedź', label: 'Odpowiedź', math: ans, final: true }]);
+        elSteps = elSteps.concat([{ akcja: 'wstawiam', par: { liczba: true }, label: 'Wstawiam ' + V + ' = ' + fmt(vVal, ctx) + ' do ' + ord[into] + ' równania', przed: eqText(lin[into]).replace(V, '⦃' + V + '⦄'), math: inV.math }], inV.rest, [check, { akcja: 'odpowiedź', label: 'Odpowiedź', math: ans, final: true }]);
         var text = X + ' = ' + fmt(xv, ctx) + ', ' + Y + ' = ' + fmt(yv, ctx);
         var res = done('Układ równań', text, null, subSteps);
         // ── wyznaczniki (wzory Cramera, rozszerzenie/studia): W, Wx, Wy z rachunkiem, potem x = Wx/W, y = Wy/W ──
@@ -3502,7 +3513,7 @@
             { akcja: 'dzielę-wyznaczniki', label: 'Dzielę przez W', math: X + ' = ' + frac(wx, det) + '\n' + Y + ' = ' + frac(wy, det) },
             check, { akcja: 'odpowiedź', label: 'Odpowiedź', math: ans, final: true }
         ]);
-        typ(res, 'układ-2').explain.par = { jeden: eq(kw, ONE) || eq(kw, neg(ONE)) };
+        typ(res, 'układ-2').explain.par = { jeden: eq(kw, ONE) || eq(kw, neg(ONE)), całe: isInt(vT.c) && isInt(cT.c) };
         res.explain.methods = [{ label: 'Podstawianie', steps: subSteps }, { label: 'Przeciwne współczynniki', steps: elSteps }, { label: 'Wyznaczniki', steps: crSteps, extra: true }];
         return res;
     }
@@ -3694,6 +3705,7 @@
             return [head].concat(steps.slice(1).filter(function (st) { return st.label !== 'Odpowiedź'; }), tail.map(function (st) { return Object.assign({}, st); }));
         };
         var out = done('Układ równań', text, null, swap(res.explain.steps));
+        out.explain.typ = res.explain.typ; out.explain.par = res.explain.par; // [EN] opisy metod i „dodatkowy” zależą od rodzaju układu
         if (res.explain.methods) out.explain.methods = res.explain.methods.map(function (m) { return Object.assign({}, m, { steps: swap(m.steps) }); });
         return out;
     }
@@ -3726,12 +3738,12 @@
             if (out.k === 'mul' && out.implicit && (out.b === exprN || out.a === exprN)) out.implicit = !(out.a === exprN && out.b !== exprN) && out.a.k === 'num';
             return out;
         };
-        var NAME = ['I', 'II'], other = parts[1 - li];
-        var steps = [{ akcja: 'zadanie', label: 'Układ równań', math: parts.map(function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); }).join('; ') }];
-        steps.push({ akcja: 'wyznaczam', label: 'Wyznaczam ' + W + ' z równania ' + NAME[li], math: W + ' = ' + exprT, formula: { id: 'uklad-podstawianie' } });
+        var NAME = ['I', 'II'], other = parts[1 - li], eqOf = function (p) { return show(p.lhs, ctx) + ' = ' + show(p.rhs, ctx); };
+        var steps = [{ akcja: 'zadanie', label: 'Układ równań', math: parts.map(eqOf).join('; ') }];
+        steps.push({ akcja: 'wyznaczam', label: 'Wyznaczam ' + W + ' z równania ' + NAME[li], przed: eqOf(parts[li]), math: W + ' = ' + exprT, formula: { id: 'uklad-podstawianie' } });
         var bareSide = function (n) { return n === exprN ? Object.assign({}, exprN, { paren: false }) : n; }; // [EN] y = … po lewej: bez nawiasu
         var nl = bareSide(subst(other.lhs)), nr = bareSide(subst(other.rhs));
-        steps.push({ akcja: 'wstawiam', label: 'Wstawiam do równania ' + NAME[1 - li], math: show(nl, ctx) + ' = ' + show(nr, ctx), formula: { id: 'uklad-podstawianie' } });
+        steps.push({ akcja: 'wstawiam', label: 'Wstawiam do równania ' + NAME[1 - li], przed: eqOf(other), math: show(nl, ctx) + ' = ' + show(nr, ctx), formula: { id: 'uklad-podstawianie' } });
         var r = solveEquation(nl, nr);
         if (!r.explain) throw new NotSupported();
         var all = r.explain.steps, last = all[all.length - 1];
@@ -4572,7 +4584,7 @@
         var res = sScale(sMul(a, conj), div(ONE, den));
         var par = function (x) { return /[ /]/.test(x) ? '(' + x + ')' : x; };
         var A = par(sText(a)), B = par(sText(b)), C = par(sText(conj)), two = keys.length === 2;
-        var abs1 = function (q) { return q.n < 0n ? neg(q) : q; }, under = /^\d.*√/.test(B) ? '(' + B + ')' : B; // [EN] 3/(2√5), nie 3/2√5
+        var abs1 = function (q) { return q.n < 0n ? neg(q) : q; }, under = /^[−\d].*√/.test(B) ? '(' + B + ')' : B; // [EN] 3/(2√5) i 3/(−2√5), nie 3/2√5
         steps.push({
             akcja: 'sprzężenie', par: { dwa: two }, label: 'Usuwamy niewymierność z mianownika', formula: { id: two ? 'sprzezenie' : 'usuwanie-niewymiernosci' },
             math: A + '/' + under + ' = ⟦' + A + '·' + C + '/(' + B + '·' + C + ')⟧'
@@ -5831,6 +5843,16 @@
             ['Wyznaczam dziedzinę', 'dziedzina'], ['Usuwam mianownik', 'skracam', 'usuwam-mianownik', 'na-krzyż'], ['Rozwiązuję równanie', 'rozwiązuję', 'nawiasy', 'porządkuję', 'przenoszę', 'wszystko-na-lewo', 'dzielę', 'współczynniki', 'mnożę', 'zamieniam-strony', 'zdanie', 'pierwiastkuję']],
         'wykładnicze': ['Zapisuję obie strony jako potęgi tej samej liczby. Wtedy wystarczy porównać wykładniki.', 'szkoła',
             ['Szukam wspólnej podstawy'], ['Porównuję wykładniki', 'wykładniki', 'wykładnik-logarytm', 'potęga-dodatnia'], ['Rozwiązuję równanie', 'rozwiązuję', 'przenoszę', 'dzielę', 'odwrotność', 'zmieniam-znak', 'redukuję']],
+        'wykładnicze-logarytm': ['Prawa strona nie jest potęgą tej samej liczby, więc wykładnik zapisuję jako logarytm.', 'szkoła',
+            ['Zostawiam samą potęgę'], ['Zapisuję logarytm', 'wykładnik-logarytm'], ['Wyliczam niewiadomą', 'rozwiązuję', 'przenoszę', 'dzielę', 'odwrotność', 'zmieniam-znak', 'redukuję']],
+        'znak-potęgi': ['Potęga liczby dodatniej zawsze jest większa od zera. Wystarczy porównać z tym drugą stronę, bez przekształceń.', 'szkoła',
+            ['Porównuję znaki stron']],
+        'znak-modułu': ['Wartość bezwzględna nigdy nie jest ujemna. Wystarczy porównać z tym drugą stronę, bez rozpatrywania przypadków.', 'szkoła',
+            ['Porównuję znaki stron']],
+        'znak-pierwiastka': ['Pierwiastek kwadratowy nigdy nie jest ujemny. Wystarczy porównać z tym drugą stronę, bez podnoszenia do kwadratu.', 'szkoła',
+            ['Porównuję znaki stron']],
+        'moduł-zero': ['Tylko zero leży w odległości 0 od zera, więc zamiast dwóch przypadków mam jeden: w środku stoi 0.', 'szkoła',
+            ['Przyrównuję środek do zera'], ['Wyliczam niewiadomą', 'rozwiązuję', 'przenoszę', 'dzielę', 'odwrotność', 'zmieniam-znak', 'redukuję']],
         'logarytmiczne': ['Najpierw pilnuję, żeby pod logarytmem stała liczba dodatnia. Potem pozbywam się logarytmu i rozwiązuję zwykłe równanie.', 'szkoła',
             ['Wyznaczam dziedzinę', 'dziedzina'], ['Usuwam logarytm', 'suma-logarytmów', 'definicja-logarytmu', 'argumenty'], ['Rozwiązuję równanie', 'rozwiązuję', 'nawiasy', 'porządkuję', 'przenoszę', 'wszystko-na-lewo', 'dzielę', 'współczynniki', 'mnożę']],
         'moduł': ['Wartość bezwzględna to odległość od zera, więc rozpatruję dwa przypadki: liczbę dodatnią i ujemną w środku.', 'szkoła',
@@ -5843,7 +5865,11 @@
             ['Porządkuję równanie'], ['Wyznaczam niewiadomą', 'wyznaczam', 'dzielę']],
         'trygonometryczne': ['Sprowadzam równanie do jednej funkcji kąta, odczytuję kąt z tablicy i dopisuję okres.', 'szkoła',
             ['Przekształcam równanie'], ['Odczytuję kąt', 'kąt'], ['Dopisuję okres', 'okres']],
-        'układ-2|Podstawianie': [function (p) { return p && p.jeden ? 'Najlepszy tutaj: przy jednej niewiadomej stoi 1 albo −1, więc wyznaczam ją bez ułamków i wstawiam do drugiego równania.' : 'Najlepszy, gdy przy niewiadomej stoi 1. Tu tak nie jest, więc pojawią się ułamki i prostsze są przeciwne współczynniki.'; }, 'szkoła',
+        'układ-2|Podstawianie': [function (p) {
+            if (p && p.całe) return 'Najlepszy tutaj: ' + (p.jeden ? 'przy jednej niewiadomej stoi 1 albo −1' : 'po podzieleniu równania przez liczbę przy niewiadomej wszystko jest całkowite') + ', więc wyznaczam ją bez ułamków i wstawiam do drugiego równania.';
+            return p && p.jeden ? 'Przy jednej niewiadomej stoi 1 albo −1, więc wyznaczam ją bez dzielenia. Ułamek z tego równania przechodzi do drugiego.'
+                : 'Najlepszy, gdy przy niewiadomej stoi 1. Tu tak nie jest, więc pojawią się ułamki i prostsze są przeciwne współczynniki.';
+        }, 'szkoła',
             ['Wyznaczam niewiadomą'], ['Podstawiam i liczę', 'podstawiam'], ['Liczę drugą niewiadomą', 'wstawiam']],
         'układ-2|Przeciwne współczynniki': ['Najlepszy, gdy przy tej samej niewiadomej łatwo zrobić przeciwne liczby, np. $2y$ i $-2y$. Po dodaniu równań ona znika.', 'szkoła',
             ['Przygotowuję równania'], ['Dodaję równania', 'dodaję-równania'], ['Liczę drugą niewiadomą', 'wstawiam']],
@@ -5862,7 +5888,7 @@
         'nierówność-wymierna': ['Nie mnożę przez mianownik, bo nie znam jego znaku. Zamieniam ułamek na iloczyn i rysuję wężyk.', 'szkoła',
             ['Wyznaczam dziedzinę', 'dziedzina'], ['Zamieniam na iloczyn', 'wszystko-na-lewo', 'wspólny-mianownik', 'iloraz-iloczyn'], ['Rysuję wężyk', 'miejsca-zerowe', 'wężyk']],
         'nierówność-moduł': ['Wartość bezwzględna to odległość od zera: mniejsza niż liczba daje przedział w środku, większa dwa przedziały na zewnątrz.', 'szkoła',
-            ['Opuszczam moduł'], ['Rozwiązuję', 'oba-przypadki']],
+            ['Opuszczam moduł'], ['Rozwiązuję', 'oba-przypadki', 'podwójna-rozwiązuję']],
         'nierówność-wykładnicza': ['Zapisuję obie strony jako potęgi tej samej liczby większej od 1. Wtedy znak zostaje i porównuję wykładniki.', 'szkoła',
             ['Szukam wspólnej podstawy'], ['Porównuję wykładniki', 'wykładniki', 'potęga-dodatnia']],
         'upraszczanie': ['Opuszczam nawiasy i zbieram wyrazy tego samego rodzaju, żeby zapis był jak najkrótszy.', 'szkoła',
@@ -5886,7 +5912,9 @@
     /** kroki, po których równanie (układ, nierówność) ma nową postać: tylko one mają „Pokaż przejście” */
     var PRZEJŚCIA = ['nawiasy', 'porządkuję', 'redukuję', 'mnożę', 'przenoszę', 'wszystko-na-lewo', 'razy-minus-jeden', 'mianowniki', 'odwrotność', 'dzielę', 'zmieniam-znak', 'zamieniam-strony', 'liczę-stronę',
         'pierwiastkuję', 'wyłączam-x', 'zero', 'dwa-przypadki', 'do-kwadratu', 'usuwam-mianownik', 'na-krzyż', 'ta-sama-podstawa', 'wykładniki', 'wykładnik-logarytm', 'definicja-logarytmu', 'argumenty',
-        'porządkuję-układ', 'liczby-przy-x', 'mnożę-równania', 'dodaję-równania', 'odwracam-znak', 'podwójna-nierówność', 'iloraz-iloczyn', 'rozwiązuję', 'rozbijam-środek', 'wyłączam-z-par', 'wspólny-nawias', 'wyznaczam', 'mnożę-potęguję'];
+        'porządkuję-układ', 'liczby-przy-x', 'mnożę-równania', 'odwracam-znak', 'podwójna-nierówność', 'iloraz-iloczyn', 'suma-logarytmów', 'rozwiązuję', 'rozbijam-środek', 'wyłączam-z-par', 'wspólny-nawias', 'wyznaczam', 'mnożę-potęguję'];
+    /** przejścia, po których nowa postać jest równoważna starej tylko w dziedzinie albo wcale (kwadrat): bez ⇔ */
+    var WARUNKOWE = ['do-kwadratu', 'usuwam-mianownik', 'na-krzyż', 'suma-logarytmów', 'definicja-logarytmu', 'argumenty', 'iloraz-iloczyn'];
     var ZNAKI = /[⟦⟧⦃⦄⦅⦆]/g;
 
     /** wyrazy sumy na wierzchu strony: 2x − 7 → [{op: '', t: '2x'}, {op: '−', t: '7'}] @param {string} side */
@@ -5894,7 +5922,7 @@
         var out = [], depth = 0, cur = '', op = /^−/.test(side) ? '−' : '';
         for (var i = op ? 1 : 0; i < side.length; i++) {
             var ch = side[i];
-            if (ch === '(' || ch === '|') depth += ch === '(' ? 1 : 0; else if (ch === ')') depth--;
+            if (ch === '(') depth++; else if (ch === ')') depth--;
             if (!depth && (side.substr(i, 3) === ' + ' || side.substr(i, 3) === ' − ')) { out.push({ op: op, t: cur }); op = side[i + 1] === '−' ? '−' : ''; cur = ''; i += 2; } else cur += ch;
         }
         return out.concat({ op: op, t: cur });
@@ -5941,19 +5969,25 @@
     function nativeItems(list, title, def, W) {
         var items = [], pend = [], state = '', stage = 0;
         var strip = function (t) { return t.replace(ZNAKI, ''); }, lastLine = function (t) { return t.split('\n').pop(); };
+        var ile = function (t, sep) { return t.split(sep).length; };
+        // [EN] z „x = 1 lub x² + 1 = 0” nie przechodzi się do samego x² = −1, a z układu do jednego równania: to tylko część poprzedniej postaci
+        var gubi = function (a, b) { return ile(a, '; ') !== ile(b, '; ') || ile(a, ' lub ') > ile(b, ' lub ') || / 0 = 0$/.test(b); };
         var toKrok = function (st, i) {
             var math = String(st.math), d = W.describe(st, title, { steps: list }, i), akcja = st.akcja || '';
             var k = { etap: 0, co: st.label, po: { zapis: math }, relacja: ':', dlaczego: d.dlaczego };
             if (st.formula) k.reguła = st.formula.id; else k.stwierdzenie = true;
             if (d.błąd) k.błąd = d.błąd;
-            var before = st.przed || (PRZEJŚCIA.indexOf(akcja) >= 0 ? state : ''), line = lastLine(math);
+            if (st.od) state = strip(st.od);
+            var przejście = PRZEJŚCIA.indexOf(akcja) >= 0, line = lastLine(math), before = st.przed || (przejście && !gubi(state, strip(line)) ? state : '');
             if (before && strip(before) !== strip(line) && strip(math).indexOf(strip(before)) !== 0) {
                 var two = st.przed ? [st.przed, line] : markChange(before, line);
                 k.przed = { zapis: two[0] };
                 k.po = { zapis: math.split('\n').slice(0, -1).concat(two[1]).join('\n') };
-                k.relacja = '⇔';
+                k.relacja = !/[=<>≤≥]/.test(line) ? '=' : przejście && WARUNKOWE.indexOf(akcja) < 0 ? '⇔' : '→'; // [EN] wstawianie korzysta z drugiego równania, więc samo nie jest równoważne
             }
-            if (akcja === 'zadanie' || akcja === 'wiersz-układu' || akcja === 'z-równania' || PRZEJŚCIA.indexOf(akcja) >= 0 || st.przed) state = strip(line); else state = '';
+            if (akcja === 'zero') state = ''; // [EN] dalej rozwiązuję już tylko jeden z czynników
+            else if (przejście || st.przed || ['zadanie', 'wiersz-układu', 'z-równania', 'dodaję-równania'].indexOf(akcja) >= 0) state = strip(line);
+            else if (akcja !== 'dziedzina') state = ''; // [EN] dziedzina niczego w równaniu nie zmienia
             var keep = {};
             ['horner', 'trig', 'parabola', 'snake', 'focus', 'final', 'linkColor'].forEach(function (f) { if (st[f] !== undefined) keep[f] = st[f]; });
             if (/[⦃⦅]/.test(k.po.zapis)) delete keep.linkColor;
@@ -5972,6 +6006,7 @@
                 last.krok.co += ' i ' + st.łącz;
                 last.krok.po = { zapis: last.krok.po.zapis + '\n' + strip(k.po.zapis) };
                 if (k.zmiana) last.krok.zmiana = k.zmiana;
+                if (k.błąd && !last.krok.błąd) last.krok.błąd = k.błąd;
                 last.key += JSON.stringify(st);
                 return;
             }
@@ -6040,10 +6075,11 @@
         withSolution(res);
     }
 
-    /** równanie kwadratowe bez rozwiązań rzeczywistych: wniosek podpowiada dopisek „w C” (js/math-complex.js liczy tylko równania kwadratowe) */
+    /** równanie kwadratowe bez rozwiązań rzeczywistych: wniosek podpowiada dopisek „w C” (js/math-complex.js liczy tylko równania kwadratowe;
+     * niewiadomej z indeksem nie zna, a i to dla niego jednostka urojona) */
     function hintComplex(res) {
         var ex = res && res.explain, last = ex && ex.steps[ex.steps.length - 1];
-        if (ex && /^kwadratowe/.test(ex.typ || '') && (last.akcja === 'delta-ujemna' || last.akcja === 'kwadrat-ujemny')) last.par = { wC: true };
+        if (last && /^kwadratowe/.test(ex.typ || '') && !/[i₀-₉ₙₖᵢⱼ]/.test(ex.steps[0].math) && (last.akcja === 'delta-ujemna' || last.akcja === 'kwadrat-ujemny')) last.par = { wC: true };
         return res;
     }
     var _last = { key: null, value: null }; // [EN] liveEval woła to przy każdym znaku

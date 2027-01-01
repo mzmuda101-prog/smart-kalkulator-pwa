@@ -4,6 +4,7 @@
 const S = require('../js/math-steps.js');
 ['math-calculus', 'math-limits', 'math-complex', 'math-matrix', 'math-series', 'math-ode'].forEach((m) => require('../js/' + m + '.js'));
 const V = require('../js/solution-model.js'), { FORMULAS } = require('../js/step-formulas.js'), { CONCEPTS } = require('../js/concepts.js'), X = require('../js/expr-to-latex.js');
+const WHY = require('../js/step-why.js');
 const QUERIES = require('../scripts/steps-check/queries.js');
 
 let pass = 0, fail = 0;
@@ -24,8 +25,14 @@ const raws = [...new Set((Array.isArray(QUERIES) ? QUERIES : Object.values(QUERI
 let n = 0, from = 0, how = 0;
 for (const q of raws) {
     const r = /** @type {any} */ (S.run(q) || S.runBare(q));
+    // [EN] zadanie z listy, które straciło kroki, ma być błędem, a nie cichym pominięciem
+    if (/^(rozwiąż|uprość)/.test(q)) ok('zadanie ma kroki: ' + q, !!r && !!r.explain && r.explain.steps.length > 1, r && r.text);
     if (!r || !r.explain || !ALG.test(r.explain.title) || r.explain.steps.length < 2) continue;
     n++;
+    for (const m of r.explain.methods || [r.explain]) for (const [i, st] of m.steps.entries()) {
+        if (!st.akcja || WHY.isStatement(st.label) || /^(wynik|przybliżenie|wiersz-układu|z-równania)$/.test(st.akcja)) continue;
+        ok('każda akcja ma „dlaczego”: ' + q + ' / ' + st.label, WHY.describe(st, r.explain.title, m, i).dlaczego !== '');
+    }
     const s = r.explain.solution;
     if (!s) { ok('natywne: ' + q, false); continue; }
     const e = V.validateSolution(s, { rules: FORMULAS, concepts: CONCEPTS });
@@ -38,6 +45,10 @@ for (const q of raws) {
         for (const k of deep(ks)) {
             if (k.reguła && !k.dlaczego && ks.includes(k)) ok('dlaczego: ' + q + ' / ' + k.co, false);
             if (k.przed) { from++; ok('przejście naprawdę coś zmienia: ' + q + ' / ' + k.co, plain(k.przed.zapis) !== plain(k.po.zapis) && !/\\text\{.*[⟦⦃⦅]/.test(X.stepToLatex(k.przed.zapis, '')), [k.przed.zapis, k.po.zapis]); }
+            if (k.przed) { // [EN] z „A lub B” nie wolno zgubić gałęzi, a z układu równania
+                const A = plain(k.przed.zapis), B = plain(k.po.zapis).split('\n').pop() || '', ile = (/** @type {string} */ t, /** @type {string} */ c) => t.split(c).length;
+                ok('przejście niczego nie gubi: ' + q + ' / ' + k.co, ile(A, '; ') === ile(B, '; ') && ile(A, ' lub ') <= ile(B, ' lub '), [A, B]);
+            }
             if (!ks.includes(k)) how++;
         }
     }
@@ -95,6 +106,53 @@ ok('dzielenie przez dodatnią bez karty o znaku', bad('rozwiąż 2x + 3 > 7') ==
 // 4. „Pokaż przejście”: kolor ma to, co przeszło na drugą stronę
 const M = deep(cards('rozwiąż 5x - 7 = 2x + 8')).find((k) => /^Przenoszę/.test(k.co));
 ok('przejście: przeniesione wyrazy w kolorze po obu stronach', !!M && M.przed.zapis === '5x − ⦅7⦆ = ⦃2x⦄ + 8' && M.po.zapis === '5x − ⦃2x⦄ = 8 + ⦅7⦆', M && [M.przed.zapis, M.po.zapis]);
+
+// 5. regresje z recenzji
+for (const [q, t] of [['uprość 3/(-2√5)', '\\frac{3}{-2\\sqrt{5}}'], ['uprość 1/(-√3)', '\\frac{1}{-\\sqrt{3}}'], ['uprość 3/(2√5)', '\\frac{3}{2\\sqrt{5}}']]) { // [EN] pierwiastek zostaje w mianowniku, także po minusie
+    const z = plain(cards(q)[1].po.zapis), tex = String([/** @type {any} */ (X.stepToLatex(z, ''))].flat()[0]).replace(/\\left|\\right|\s/g, '').replace(/[()]/g, '');
+    ok('pierwiastek w mianowniku: ' + q, tex === t, [z, tex]);
+}
+
+/** @param {string} q @param {RegExp} co */
+const krok = (q, co) => deep(sol(q).sposoby.flatMap((/** @type {any} */ w) => V.flattenVariant(w.elementy))).filter((k) => co.test(k.co));
+for (const q of ['2^(2x) - 5*2^x + 4 = 0', '4^x - 3*2^x + 2 = 0', '9^x - 4*3^x + 3 = 0']) {
+    const w = cards('rozwiąż ' + q), i = w.findIndex((k) => /^Wracam/.test(k.co)), od = deep(w.slice(i + 1)).filter((k) => k.przed).map((k) => plain(k.przed.zapis));
+    ok('podstawienie: druga gałąź nie zaczyna od wyniku pierwszej: ' + q, od.length > 1 && !od.includes('x = 0') && od.some((t) => /^\d\^x = [^1]/.test(t)), od);
+}
+for (const q of ['(x-1)(x^2+1) = 0', 'x^3 + x = 0', 'x^4 + x^2 - 6 = 0']) ok('po „lub” nie znika reszta rozwiązań: ' + q, deep(cards('rozwiąż ' + q)).every((k) => !k.przed || !/ lub /.test(k.przed.zapis)));
+ok('układ z kwadratem: przejście z jednego równania', plain(krok('rozwiąż x^2 + y^2 = 25; x + y = 7', /^Wyznaczam y/)[0].przed.zapis) === 'x + y = 7');
+ok('dodawanie równań nie udaje przejścia całego układu', krok('rozwiąż x + y = 5; x - y = 1', /^Dodaję równania/).every((k) => !k.przed));
+/** @param {string} q @param {RegExp} co */
+const zmiana = (q, co) => { const k = krok(q, co)[0]; return k && k.przed ? [plain(k.przed.zapis), k.relacja] : null; };
+for (const [q, co, from0, rel] of /** @type {[string, RegExp, string, string][]} */ ([ // [EN] dziedzina nie kasuje postaci równania, a krok warunkowy nie dostaje ⇔
+    ['rozwiąż √(x+3) = x - 3', /do kwadratu/, '√(x + 3) = x − 3', '→'], ['rozwiąż 1/x = 2/(x+1)', /na krzyż/, '1/x = 2/(x + 1)', '→'],
+    ['rozwiąż log_2(x+1) = 3', /definicji logarytmu/, 'log₂(x + 1) = 3', '→'], ['rozwiąż (x+1)/(x-2) = 3', /^Mnożę obie strony przez/, '(x + 1)/(x − 2) = 3', '→'],
+    ['rozwiąż 2x + 3 = 7', /^Przenoszę/, '2x + 3 = 7', '⇔']])) {
+    const z = zmiana(q, co); ok('przejście: ' + q + ' ' + co, !!z && z[0] === from0 && z[1] === rel, z);
+}
+
+/** @param {string} q @param {RegExp} co */
+const czemu = (q, co) => krok('rozwiąż ' + q, co).map((k) => k.dlaczego).join(' ');
+ok('układ nierówności: znak w opisie', /ujemna/.test(czemu('x^2 - 5x < -6; x > 0', /wszystko na lewą/)) && !/coś = 0/.test(czemu('x^2 - 5x < -6; x > 0', /wszystko na lewą/)), czemu('x^2 - 5x < -6; x > 0', /wszystko na lewą/));
+ok('układ mieszany: przypadki nierówności i równania', /nierówność/.test(czemu('|x-2| > 3; x > 0', /oba przypadki/)) && /równanie/.test(czemu('|x-2| = 3; x > 0', /oba przypadki/)));
+ok('podwójna nierówność: trzy części', /trzech częściach/.test(czemu('|x-2| < 3', /podwójną nierówność$/)) && /trzech częściach/.test(czemu('|x-2| < 3; x > 0', /^Rozwiązuję podwójną/)));
+ok('układ 3 × 3: sprawdzenie mówi o wszystkich równaniach', !/obu/.test(czemu('x+y+z=6; x-y+z=2; 2x+y-z=1', /^Sprawdzenie/)) && /obu/.test(czemu('x+y=5; x-y=1', /^Sprawdzenie/)));
+ok('indeks: wstawiam liczbę, nie wyrażenie', /Znam już jedną niewiadomą/.test(czemu('x_1 + x_2 = 5; x_1 - x_2 = 1', /do pierwszego równania/)));
+for (const q of ['2x^2 - 5x + 1 = 0', '-2x^2 + 3x + 1 = 0', 'x^2 - 3x + 1 = 0', 'x^2/2 - 3x + 1 = 0', 'x^2/2 - 3x/2 + 1 = 0', '2x^2 - 7x + 3 = 0']) {
+    const l = krok('rozwiąż ' + q, /^Liczę dwa/).flatMap((k) => plain(k.po.zapis).split('\n')).map((t) => t.split(/ [=≈] /));
+    ok('delta: żadna wartość dwa razy pod rząd i bez „/1”: ' + q, l.length > 1 && l.every((p) => p.every((t, i) => t !== p[i - 1] && !/\/1$/.test(t))), l);
+}
+const nad = sol('rozwiąż x + y = 3; x - y = 1; 2x + y = 5').sposoby;
+ok('układ nadokreślony: metody mają własne opisy i rodzaj', new Set(nad.map((/** @type {any} */ w) => w.opis)).size === 3 && nad.find((/** @type {any} */ w) => w.nazwa === 'Wyznaczniki').rodzaj === 'studia', nad.map((/** @type {any} */ w) => [w.opis, w.rodzaj]));
+for (const q of ['x_1^2 + 1 = 0', 'i^2 + 1 = 0']) ok('bez obietnicy „w C”, której nie spełnię: ' + q, !/w C/.test(last('rozwiąż ' + q)));
+ok('karta błędu zachowuje indeks', /\$x_\{1\} > -2\$/.test(bad('rozwiąż -2x_1 + 3 > 7')), bad('rozwiąż -2x_1 + 3 > 7'));
+for (const [q, nie] of /** @type {[string, RegExp][]} */ ([['2^x = 7', /tej samej liczby. Wtedy|Porównuję wykładniki/], ['e^x = -2', /wspóln|wykładnik/i], ['2^x < -1', /wspóln|wykładnik/i], ['|x| = -1', /dwa przypadki|na przypadki/], ['√x = -1', /^Podnoszę|dziedzin/]])) {
+    const w = sol('rozwiąż ' + q).sposoby[0]; ok('opis i plan zgodne z krokami: ' + q, !nie.test(w.opis) && !nie.test(w.plan.join(' ')), [w.opis, w.plan]);
+}
+const pod = (/** @type {string} */ q) => sol('rozwiąż ' + q).sposoby[0].opis;
+ok('podstawianie: ułamki tylko tam, gdzie naprawdę są', /bez ułamków/.test(pod('2x + 2y = 10; 3x - 5y = 2')) && !/bez ułamków/.test(pod('x/2 + y = 3; x - 2y = 1')) && /bez ułamków/.test(pod('x + y = 5; x - y = 1')));
+ok('same pierwiastki: opis bez $x$', cards('uprość 1/(√2-1) + 1/(√2+1)').every((k) => !/x/.test((k.dlaczego || '').replace(/[a-ząćęłńóśźż]{2,}/gi, ''))));
+ok('warianty: pusta lista i same jednakowe', V.withVariants([]).length === 0 && V.withVariants([0, 1].map(() => ({ nazwa: '', kroki: [{ krok: /** @type {any} */ ({ co: 'a' }), key: 'a' }] }))).length === 1);
 
 console.log((fail ? '❌ ' + fail + ' błędów, ' : '✅ algebra-native: ') + pass + ' ok (zadań ' + n + ', przejść ' + from + ', podkroków ' + how + ')');
 process.exit(fail ? 1 : 0);
