@@ -517,6 +517,22 @@
         if (top.slotIdx > 0) { const p = top.parentBlock.slots[top.slotIdx - 1]; return withCursor(st, { slotId: p.id, index: p.items.length }); }
         return withCursor(st, { slotId: top.grandSlot.id, index: top.blockIdx });
     }
+    /** Pisanie liniowe: wychodzi z kolejnych mianowników, wykładników i indeksów, na których końcu stoi kursor, póki ends mówi, że są skończone.
+     * @param {EditorState} st @param {(kind: 'den'|'exp'|'sub', text: string, hasNext: boolean) => boolean} ends hasNext: za blokiem coś już stoi @returns {EditorState} */
+    function exitFields(st, ends) {
+        const path = findPath(st.tree, st.cursor.slotId);
+        if (!path || path.length < 2) return st;
+        const m = toExprMap(st.tree);
+        let cur = st.cursor;
+        for (let i = path.length - 1; i >= 1; i--) {
+            const fr = path[i], name = fr.slot.name, pk = fr.parentBlock && fr.parentBlock.kind, sp = m.slots[fr.slot.id];
+            const kind = (pk === 'frac' || pk === 'mixed') && name === 'den' ? 'den' : pk === 'pow' && name === 'exp' ? 'exp' : pk === 'sub' && name === 'sub' ? 'sub' : null;
+            if (!kind || !fr.grandSlot || cur.index !== fr.slot.items.length) break;
+            if (!ends(kind, m.expr.slice(sp.start, sp.end), fr.blockIdx + 1 < fr.grandSlot.items.length)) break;
+            cur = { slotId: fr.grandSlot.id, index: fr.blockIdx + 1 };
+        }
+        return cur === st.cursor ? st : withCursor(st, cur);
+    }
     /** @param {EditorState} st @param {'up'|'down'} dir @returns {EditorState} */
     function moveVertical(st, dir) {
         const path = findPath(st.tree, st.cursor.slotId);
@@ -591,12 +607,23 @@
     function pullPrevCount(items, idx, mode) {
         if (idx <= 0) return 0;
         const last = items[idx - 1];
-        if (isBlock(last)) return NON_WRAP_KINDS.has(last.kind) ? 0 : 1;
+        if (isBlock(last)) {
+            const pw = mode === 'term' && last.kind === 'paren' ? items[idx - 2] : null, base = pw && isBlock(pw) && pw.kind === 'pow' ? pw.slots[0].items : [];
+            if (base.length === 1 && !isBlock(base[0])) { // [EN] sin^(2)(30)/2: licznikiem jest cała funkcja, nie sam nawias
+                let k = idx - 2, word = base[0].value;
+                while (k > 0 && !isBlock(items[k - 1]) && /^[a-z]$/i.test(/** @type {LeafNode} */ (items[k - 1]).value)) word = /** @type {LeafNode} */ (items[--k]).value + word;
+                if (FN_LIST.includes(word.toLowerCase())) return idx - k;
+            }
+            return NON_WRAP_KINDS.has(last.kind) ? 0 : 1;
+        }
         if (OP_STOP_RE.test(last.value)) return 0;
         if (/^[0-9.,]$/.test(last.value)) {
             let k = idx - 1;
             while (k > 0 && !isBlock(items[k - 1]) && /^[0-9.,]$/.test(/** @type {LeafNode} */ (items[k - 1]).value)) k--;
-            return idx - k;
+            // [EN] zapis naukowy to jedna liczba: 2e-3/4 = (2e-3)/4, 2e-3^2 = (2e-3)^2
+            const tail = items.slice(0, k).map((it) => (isBlock(it) ? ' ' : it.value)).join('|');
+            const sci = /(?:^|[^\w.,|]\|)(\d(?:\|[\d.,])*\|e(?:\|[+-])?)$/i.exec(tail);
+            return idx - k + (sci ? sci[1].split('|').length : 0);
         }
         if (mode === 'term') {
             let k = idx - 1;
@@ -1513,7 +1540,7 @@
         createTree: createTree, createState: createState, cloneTree: cloneTree, isTreeEmpty: isTreeEmpty,
         findSlot: findSlot, findPath: findPath, setCursor: withCursor,
         insertChar: insertChar, insertText: insertText, insertNode: insertNode, insertTemplate: insertTemplate,
-        moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown,
+        moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown, exitFields: exitFields,
         nextPlaceholder: nextPlaceholder, prevPlaceholder: prevPlaceholder,
         backspace: backspace, newRow: newRow, undo: undo, redo: redo,
         toLatex: toLatex, toExpr: toExpr, toExprMap: toExprMap,
