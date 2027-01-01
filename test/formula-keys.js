@@ -794,6 +794,14 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         ok('!= → ≠', pNe && pNe.value === 'x≠' && pNe.selStart === 2, pNe);
         const pArr = K.physicalBeforeInput('lim x-', 6, 6, '>');
         ok('-> w granicy → →', pArr && pArr.value === 'lim x→' && pArr.selStart === 6, pArr);
+        // Spacje wokół „/” i „^”: działanie bierze liczbę sprzed spacji, a przy jednostce zostaje zwykły znak
+        for (const [v, ch, want] of [['1 ', '/', '1/(□)'], ['2 + 3 ', '/', '2 + 3/(□)'], ['(1 + 2) ', '/', '(1 + 2)/(□)'], ['x ', '^', 'x^(□)'], ['2 ', '^', '2^(□)'],
+            ['2000 W ', '/', null], ['100 zł ', '/', null], ['(100)/(4) m ', '/', null], ['60 km / 1', '/', null], ['50% ', '/', null], ['lim x→2 ', '/', null], ['5 m ', '^', null], ['2 3 ', '/', null]]) {
+            const r = K.physicalBeforeInput(v, v.length, v.length, ch);
+            ok('spacja przed „' + ch + '”: ' + v, want === null ? r === null : !!r && r.value === want && r.value.slice(r.selStart, r.selEnd) === '□', r);
+        }
+        const pSp = K.physicalBeforeInput('1/(□)', 3, 4, ' ');
+        ok('spacja w pustym mianowniku nic nie wpisuje', pSp && pSp.value === '1/(□)' && pSp.selStart === 3 && pSp.selEnd === 4, pSp);
         // Ochrona jednostek, chemii, zdań i polskich słów
         ok('100 km + / nie robi ułamka', K.physicalBeforeInput('100 km', 6, 6, '/') === null);
         ok('100 m + / nie robi ułamka', K.physicalBeforeInput('100 m', 5, 5, '/') === null);

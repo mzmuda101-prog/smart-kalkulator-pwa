@@ -1247,7 +1247,16 @@
         }
 
         const before = v.slice(0, s);
+        // [EN] „1 / 2” ze spacjami: działanie należy do liczby sprzed spacji, inaczej obok niej stawał pusty ułamek „1 (2)/(□)”.
+        //      Przy jednostce („2000 W / 230 V”) i w celu granicy zostaje zwykły znak: spacje rozstrzygają tam o kolejności działań.
+        if ((ch === '/' || ch === '^') && s === e && /\S\s+$/.test(before) && !/[+\-−*×·÷:/^(=<>≤≥≠,;]\s+$/.test(before)) {
+            if (/[\d)]\s*[a-zA-ZÀ-ſ°€£$Ωω%]|(?:->|→)\s*\S+\s+$/.test(before)) return null;
+            const at = before.trimEnd().length;
+            return physicalBeforeInput(v.slice(0, at) + v.slice(s), at, at, ch, o);
+        }
+        if (ch === ' ' && /[/^]\(?$/.test(before) && v.charAt(s) === SLOT) return { value: v, selStart: s, selEnd: e };
         if (ch === '/') {
+            if (/\d\s*[a-zA-ZÀ-ſΩω]+\s+\/\s*\d[\d.,]*$/.test(before)) return null; // „60 km / 1/2 h”: dalszy ciąg zwykłego zapisu
             // [EN] liczba mieszana „2 3/4” zostaje zwykłym ukośnikiem, jak z klawisza □ □/□ (pole „2 3/(4)” parser odrzuca)
             if (/(?:^|[^\d.,\s])\s*\d+\s+\d+$/.test(before) ||
                 /(?:^|[\s(;])d(?:\^\(?\d+\)?)?$/.test(before) || // [EN] Leibniz d/dx, d^2/dx^2 jak z klawisza (było d/(dx) → „Nie rozumiem”)

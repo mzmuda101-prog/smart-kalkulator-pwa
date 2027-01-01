@@ -12,6 +12,8 @@ const CASES = [
     ['1/2^2+1', '1,25'], ['1/3!+1', '1,166667'], ['1/sqrt(4)+1', '1,5'], ['1/pi+1', '1,31831'], ['1/|2-5|+1', '1,333333'], ['8^(1/3)+1', '3'],
     ['2 3/4+1/3', '3,083333'], ['1/.5+2', '4'], ['max(1/2;3)', '3'],
     ['2^x=8', 'x=3'], ['x/(1+2)=5', 'x=15'],
+    // „:” dzieli jak „/”, a godzina i proporcja zostają sobą
+    ['1/2:4', '0,125'], ['1/2:4+1', '1,125'], ['2^3:4', '2'], ['1/2:1/4', '2'], ['6:3', '2'], ['1/2:10', '0,05'], ['14:30', '14:30'], ['3:4=x:8', 'x=6'],
     // zapis naukowy, funkcja z potęgą albo podstawą, liczba mieszana
     ['1/2e-3', '500'], ['1/2E-3', '500'], ['1/2e+3', '0,0005'], ['6/3e-2+1', '201'], ['2e-3/4+1', '1,0005'], ['2e-3^2*1e6', '4'], ['1/2e1^2+1', '1,0025'], ['1/e+1', '1,367879'],
     ['1/sin^2(30)+1', '5'], ['1/cos^2(60)+1', '5'], ['1/log_(1/2)(8)+1', '0,666667'], ['ln^2(5)/1,5/2', '0,86343'], ['2 3/4*2', '5,5'],
@@ -25,6 +27,13 @@ const CASES = [
 const SYMBOLS = [['1/x+1', '(1)/(x+1)'], ['x^n+1', 'x^(n+1)'], ['1/2x+3', '(1)/(2x+3)'], ['1/sin(x)+1', '(1)/(sin(x)+1)'], ['1/(x+1)+2', '(1)/((x+1))+2'], ['1/x+1=3', '(1)/(x+1)=3'],
     ['2^x!=8', '2^(x)≠8'], ['1/x!=2', '(1)/(x)≠2'], ['1/2!=3', '(1)/(2)≠3'], ['x/2+⟨Backspace⟩0', 'x/(20)'], ['2 3/4+1/3', '2 3/4+(1)/(3)'],
     ['1/2+5⟨ArrowLeft⟩⟨ArrowLeft⟩⟨ArrowLeft⟩+3', '(1)/(2+3)+5']];
+
+/** Działanie ze spacjami albo jednostką, zapis w polu, wynik bez odstępów. */
+const UNITS = [['2000 W / 230 V', '2000 W / 230 V', '8,695652A'], ['2000 W/230 V', '2000 W/230 V', '8,695652A'], ['2000W/230V', '2000W/(230V)', '8,695652A'],
+    ['100 km / 2 h', '100 km / 2 h', '50km/h'], ['60 km / 1/2 h', '60 km / 1/2 h', '120km/h'], ['6 kg / 2 m^3', '6 kg / 2 m^(3)', '3kg/m³'], ['5 m^2', '5 m^(2)', '5m²'],
+    ['5 mW', '5 mW', '5mW'], ['5 MW', '5 MW', '5MW'], ['2000 w / 230 v na a', '2000 w / 230 v na a', '8,695652A'],
+    ['10/4 kg + 1 kg', '(10)/(4) kg + 1 kg', '3,5kg'], ['10 / 4 kg + 1 kg', '10/(4) kg + 1 kg', '3,5kg'],
+    ['1 / 2', '1/(2)', '0,5'], ['1 / 2 + 3', '1/(2) + 3', '3,5'], ['1 / 2 / 4', '1/(2)/(4)', '0,125'], ['2 ^ 3 + 1', '2^(3) + 1', '9'], ['2 3 / 4', '2 3 / 4', '2,75'], ['(1 + 2) / 3', '(1 + 2)/(3)', '1']];
 
 /** @param {import('playwright/test').Page} page */
 const field = (page) => page.locator('#calcExpr');
@@ -68,6 +77,14 @@ function keyboardFractionsSuite(test) {
         for (const [typed, want] of SYMBOLS) {
             await typeIn(page, typed);
             await expect(field(page), typed).toHaveValue(want);
+        }
+    });
+
+    test('spacje i jednostki: zapis zostaje czytelny, wynik dobry', async ({ page }) => {
+        for (const [typed, value, want] of UNITS) {
+            await typeIn(page, typed);
+            await expect(field(page), typed).toHaveValue(value);
+            await expect.poll(() => page.evaluate(() => document.getElementById('calcResult').textContent.replace(/\s+/g, '')), { message: typed }).toBe(want);
         }
     });
 
