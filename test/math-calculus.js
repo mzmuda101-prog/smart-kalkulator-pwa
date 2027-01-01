@@ -167,7 +167,7 @@ pass += 2;
     // partia 2b, S34: wykładnik policzony osobno (x^(1/2 − 1)), potem ułamek
     ok('2b S34: (3/x²)′ = 3 · (1/x²)′ przed zamianą na potęgę', has('pochodna 3/x^2', 'Stała zostaje przed pochodną', '(3/x²)′ = 3 · (1/x²)′'), show('pochodna 3/x^2'));
     // partia 2b, S5/S17: sprawdzenie całki z rachunkiem pochodnej; stała przed iloczynem osobno
-    { const ch = q => st(q).filter(x => x.label === 'Różniczkuję wynik' || x.label === 'Sprawdzenie').map(x => x.math).join('\n'); // długi rachunek siedzi w „Pokaż, jak”
+    { const ch = q => st(q).filter(x => /^(Różniczkuję wynik|Zbieram wszystko razem|Sprawdzenie)/.test(x.label)).map(x => x.math).join('\n'); // długi rachunek siedzi w „Pokaż, jak”
       ok('2b S17: x · eˣ − eˣ: iloczyn i suma w sprawdzeniu', ch('całka x*e^x').includes('u′ · v + u · v′ = 1 · e^x + x · e^x = x · e^x + e^x') && ch('całka x*e^x').includes('(x · e^x + e^x) − e^x = x · e^x'), ch('całka x*e^x'));
       ok('2b S5: arctg(x/2)/2: pochodna złożona w sprawdzeniu', ch('całka 1/(x^2+4)').includes('u = x/2,  (arctg(u))′ = 1/(u² + 1)'), ch('całka 1/(x^2+4)'));
       ok('2b S5: x√x: potęga 3/2 w sprawdzeniu', ch('całka √x').includes('(x^(3/2))′ = 3/2 · x^(3/2 − 1)'), ch('całka √x'));
@@ -186,8 +186,13 @@ pass += 2;
     ok('3g: tablica (środek = x) bez mnożenia', !has('pochodna sin(x)', 'Mnożę przez pochodną środka'), show('pochodna sin(x)'));
     ok('3g: stała — ostatnie mnożenie 5 · 3x²', has('pochodna 5x^3', 'Mnożę przez stałą', '5 · 3x² = 15x²'), show('pochodna 5x^3'));
     ok('3g: stała — a · 2t', has('pochodna a * t^2 po t', 'Mnożę przez stałą', 'a · 2t = 2at'), show('pochodna a * t^2 po t'));
-    ok('3g: iloraz — licznik wymnożony przed uproszczeniem', st('pochodna (x^2+1)/(x-1)').some(x => x.label === 'Wstawiam do wzoru' && x.math.includes(' = (2x² − 2x − x² − 1)/(x − 1)² = (x² − 2x − 1)/(x − 1)²')), show('pochodna (x^2+1)/(x-1)'));
-    ok('3g: iloraz — x/(x+1) z wymnożonym licznikiem', st(Q).some(x => x.label === 'Wstawiam do wzoru' && x.math.endsWith(' = (x + 1 − x)/(x + 1)² = 1/(x + 1)²')), show(Q));
+    ok('3g: iloraz — licznik wymnożony przed uproszczeniem', (() => { // [EN] rachunek licznika siedzi w „Pokaż, jak” tuż przed krokiem z wynikiem
+        const s = st('pochodna (x^2+1)/(x-1)'), i = s.findIndex(x => x.label === 'Wstawiam do wzoru');
+        return s[i - 2].sub && s[i - 2].math === '2x · (x − 1) − (x² + 1) · 1 = 2x² − 2x − x² − 1' && s[i - 1].sub && s[i - 1].math === '2x² − 2x − x² − 1 = x² − 2x − 1'
+            && s[i].math === '(u′ · v − u · v′)/v² = ⟦(2x · (x − 1) − (x² + 1) · 1)/(x − 1)²⟧ = (x² − 2x − 1)/(x − 1)²';
+    })(), show('pochodna (x^2+1)/(x-1)'));
+    ok('3g: iloraz — x/(x+1) z wymnożonym licznikiem', st(Q).some(x => x.sub && x.math === '1 · (x + 1) − x · 1 = x + 1 − x') && st(Q).some(x => x.sub && x.math === 'x + 1 − x = 1') && st(Q).some(x => x.label === 'Wstawiam do wzoru' && x.math.endsWith('⟧ = 1/(x + 1)²')), show(Q));
+    ok('iloraz z potęgą w mianowniku: (x²)², nie x²²', st('pochodna ln(x)/x^2').every(x => !/²²/.test(x.math)) && st('pochodna ln(x)/x^2').some(x => x.math.includes('/(x²)²')), show('pochodna ln(x)/x^2'));
     ok('3g: całka √x przez x^(1/2)', has('całka √x', 'Całkuję potęgę', '√x = x^(1/2)\n⟦∫ x^(1/2) dx⟧ = x^(1/2 + 1)/(1/2 + 1) = x^(3/2)/(3/2) = 2/3 · x^(3/2) = 2x√x/3\nx^(3/2) = x · x^(1/2) = x√x'), show('całka √x'));
     ok('3g: całka 1/x² przez x^(−2)', has('całka 1/x^2', 'Całkuję potęgę', '1/x² = x^(−2)\n⟦∫ x^(−2) dx⟧ = x^(−2 + 1)/(−2 + 1) = x^(−1)/(−1) = −1 · x^(−1) = −1/x'), show('całka 1/x^2'));
     ok('3g: ujemny czynnik w nawiasie przy stałej całki', has('całka 3/x^3', 'Mnożę przez wyłączoną stałą', '3 · (−1/(2x²)) = −3/(2x²)'), show('całka 3/x^3'));
@@ -217,11 +222,11 @@ pass += 2;
     const s124 = st('całka (x^2+1)/x').find(x => /^Dzielę każdy wyraz licznika/.test(x.label));
     ok('S124: (x² + 1)/x = x²/x + 1/x', !!s124 && s124.math === '∫ (x² + 1)/x dx = ∫ (x²/x + 1/x) dx = ∫ (x + 1/x) dx', s124);
     ok('S125: 8/3 − (−1/3) = 8/3 + 1/3 = 9/3 = 3', st('całka x^2 od -1 do 2').some(x => /8\/3 − \(−1\/3\) = 8\/3 \+ 1\/3 = 9\/3 = 3$/.test(x.math)), show('całka x^2 od -1 do 2'));
-    ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').find(x => x.label === 'Różniczkuję wynik').math.split('\n');
+    ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').filter(x => /^(Rozbijam na sumę|Różniczkuję wynik|Zbieram)/.test(x.label)).flatMap(x => x.math.split('\n'));
         return c.includes('(ln|x + 1|)′ = 1/(x + 1) · (x + 1)′ = 1/(x + 1) · 1 = 1/(x + 1)') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
 ok('S170/U10: A · (−1), bez (−1 − 0)', S.run('całka 1/(x^2+x)').explain.steps.some(x => x.math.includes('1 = A(−1 + 1) + B · (−1) = −B') && !x.math.includes('− 0)')));
-ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Różniczkuję wynik').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = (x + 1 − x)/(x² + x) = 1/(x² + x)'));
+ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Zbieram wszystko razem').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = (x + 1 − x)/(x² + x) = 1/(x² + x)'));
 { // S122: pochodna złożona wewnątrz iloczynu — inna litera niż u i v z iloczynu
     const st = S.run('pochodna x^2*sin(2x)').explain.steps, c = st.find(x => x.label === 'Liczę pochodną złożoną');
     ok('S122: litera t w złożonej, gdy u i v są zajęte', !!c && c.math.startsWith('t = 2x,  (sin(t))′ = cos(t)'), c && c.math);

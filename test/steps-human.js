@@ -159,11 +159,12 @@ const maths = (/** @type {any[]} */ c) => c.map((k) => k.math.replace(/[⟦⟧]/
 for (const [q, fin] of [['całka x*ln(x)', 'x · ln(x) ✓'], ['całka x*e^(x^2)', 'x · e^(x²) ✓'], ['całka x*ln(x) od 1 do 2', 'x · ln(x) ✓']]) {
     const k = card(cards(q), 'Sprawdzenie');
     ok(q + ': na wierzchu jedna linia', !k.math.includes('\n') && k.math.endsWith(' = ' + fin), k.math);
-    ok(q + ': różniczkowanie pod „Pokaż, jak”', k.jak.length === 1 && k.jak[0].math.split('\n').length >= 5 && k.jak[0].why, k.jak);
+    ok(q + ': różniczkowanie pod „Pokaż, jak”', k.jak.length >= 1 && k.jak.flatMap((/** @type {any} */ j) => j.math.split('\n')).length >= 5 && k.jak.every((/** @type {any} */ j) => j.why && j.math.split('\n').length <= 7), k.jak); // suma: osobna karta na każdy składnik
 }
 {
     const c = cards('całka e^x*sin(x)', 1), k = card(c, 'Sprawdzenie');
-    ok('gotowy wzór: sprawdzenie też ma rachunek', k.jak.length === 1, k);
+    ok('gotowy wzór: sprawdzenie też ma rachunek', k.jak.map((/** @type {any} */ j) => j.co).join(' | ') === 'Rozbijam na sumę pochodnych | Różniczkuję wynik: pierwszy składnik | Różniczkuję wynik: drugi składnik | Zbieram wszystko razem'
+        && k.jak[3].math === '(e^x · sin(x)/2 + e^x · cos(x)/2) + (e^x · sin(x)/2 − e^x · cos(x)/2) = e^x · sin(x)' && k.math === '(e^x · sin(x)/2 − e^x · cos(x)/2)′ = e^x · sin(x) ✓', k);
     const q = card(cards('rozwiąż 2x^2-7x+3=0'), 'Sprawdzenie');
     ok('#2 długi rachunek zwinięty, L i P na wierzchu', q.math === 'x = 1/2:  L = 0,  P = 0 ✓\nx = 3:  L = 0,  P = 0 ✓' && q.jak.length === 1, q);
     ok('krótkie sprawdzenie zostaje na wierzchu', card(cards('rozwiąż 2x+3=7'), 'Sprawdzenie').math === 'x = 2:  L = 2 · 2 + 3 = 4 + 3 = 7,  P = 7 ✓', card(cards('rozwiąż 2x+3=7'), 'Sprawdzenie'));

@@ -798,6 +798,81 @@
         '*|mianownik-różnica': 'Nawiasy różnią się tylko znakiem, więc na dole zostają same kwadraty, a kwadrat pierwiastka to zwykła liczba.',
         '*|mianownik-kwadrat': 'Pierwiastek razy ten sam pierwiastek daje liczbę, która stała pod nim.',
         '*|wynik-dzielenia': 'Na dole stoi już zwykła liczba, więc zapisuję wynik w najprostszej postaci.',
+        // ── pochodne (js/math-calculus.js); w całkach te same akcje ma sprawdzenie wyniku ──
+        '*|d-funkcja': '', '*|d-rząd': '', '*|d-wynik': '',
+        '*|d-wyrazy': (p) => 'Pochodną sumy liczę wyraz po wyrazie.' + (p.stała ? ' Liczba bez zmiennej się nie zmienia, więc jej pochodna to 0.' : ''),
+        '*|d-suma': 'Pochodna sumy to suma pochodnych, więc każdy składnik mogę policzyć osobno.',
+        '*|d-stała': (p) => p.litera ? 'Czynnik bez zmiennej $' + p.v + '$ odsuwam na bok. Inna litera też jest tu zwykłą stałą.' : 'Ta liczba niczego nie utrudnia, więc zapisuję ją z przodu i wracam do niej na końcu.',
+        '*|d-razy-stała': 'Dokładam z powrotem czynnik, który wcześniej odsunąłem na bok.',
+        '*|d-potęga': (p) => !p.n ? 'Wykładnik jest stały, więc schodzi przed zmienną, a potęga maleje o 1.'
+            : p.n === '1' ? 'Tu $n=1$, bo $' + p.v + '=' + p.v + '^{1}$, a $' + p.v + '^{0}=1$.' : 'Tu $n=' + tex(p.n) + '$, a nowy wykładnik to $' + tex(p.m) + '$.',
+        '*|d-tablica': (p) => 'W środku funkcji stoi samo $' + p.v + '$, więc wynik od razu przepisuję z tablicy.',
+        '*|d-przez-e': (p) => '$' + p.v + '$ stoi i na dole, i w wykładniku. Po zapisaniu przez $e$ zostaje tylko w wykładniku, a taką pochodną umiem policzyć.',
+        '*|d-złożona': (p) => p.u ? 'W środku stoi $' + wzór(p.środek) + '$, a nie samo $' + p.v + '$. Nazywam ten środek $' + p.u + '$ i widzę, jaki wzór z tablicy pasuje do części zewnętrznej.'
+            : 'W środku stoi $' + wzór(p.środek) + '$, a nie samo $' + p.v + '$, więc sama tablica nie wystarczy.',
+        '*|d-środek': (p) => 'Środek też się zmienia, dlatego mnożę jeszcze przez jego pochodną, czyli przez $' + wzór(p.d) + '$.',
+        '*|d-iloczyn': (p) => 'Mnożą się dwie funkcje. Nazywam je $' + p.u + '$ i $' + p.v + '$, żeby łatwo wstawić je do wzoru.',
+        '*|d-iloczyn-wzór': (p) => 'Raz zmienia się pierwsza funkcja, raz druga. Dlatego dodaję $' + p.u + "'" + p.v + '$ i $' + p.u + p.v + "'$.",
+        '*|d-iloraz': (p) => 'Funkcja to ułamek: licznik nazywam $' + p.u + '$, a mianownik $' + p.v + '$, bo takich liter używa wzór na pochodną ilorazu.',
+        '*|d-iloraz-wzór': (p) => 'Mam już $' + p.u + '$, $' + p.v + '$ i ich pochodne. Wstawiam je w tej samej kolejności co we wzorze, a mianownik podnoszę do kwadratu.',
+        '*|d-licznik': (p) => p.przed ? 'Liczę oba iloczyny z licznika. Drugi odejmuję w całości, więc każdy jego wyraz dostaje przeciwny znak.' : 'Liczę oba iloczyny z licznika, żeby zobaczyć wyrazy podobne.',
+        '*|d-redukuję': 'Dodaję wyrazy tego samego rodzaju. Mianownika nie wymnażam, bo w tej postaci jest prostszy.',
+        '*|d-ułamek': 'Ta sama wartość, tylko zapisana krócej.',
+        '*|d-punkt': (p) => 'Pochodna jest gotowa dla każdego $' + p.v + '$, więc teraz wystarczy wpisać $' + wzór(p.a) + '$ w jego miejsce.',
+        '*|s-wartość': (p) => 'Styczna dotyka wykresu w tym punkcie, więc muszę wiedzieć, na jakiej wysokości leży on dla $' + p.v + '=' + wzór(p.a) + '$.',
+        '*|s-nachylenie': 'Wstawiam punkt do pochodnej. Tak dostaję nachylenie stycznej w tym miejscu.',
+        '*|s-wzór': 'Mam punkt i nachylenie, a to wystarczy, żeby zapisać równanie prostej.',
+        // ── całki ──
+        '*|c-zadanie': '', '*|c-wynik': '', '*|c-liczba': '', '*|p-zadanie': '',
+        '*|c-stała-sama': (p) => 'Całka z liczby $k$ to $k\\cdot ' + p.v + '$, bo $(k\\cdot ' + p.v + ')^{\\prime}=k$.',
+        '*|c-suma': 'Każdy wyraz osobno ma swój gotowy wzór, a razem nie. Rozdzielam więc wyrazy i liczę je po kolei.',
+        '*|c-stała-przed': (p) => p.litera ? 'Czynnik bez zmiennej $' + p.v + '$ odsuwam na bok. Inna litera też jest tu zwykłą stałą.' : 'Czynnik liczbowy odsuwam na bok, a całkuję samo wyrażenie z $' + p.v + '$.',
+        '*|c-razy-stała': (p) => p.litera ? 'Wracam do stałej odsuniętej na początku i mnożę przez nią wynik.' : 'Wracam do liczby odsuniętej na początku i mnożę przez nią wynik.',
+        '*|c-potęga': (p) => 'Tu $n=' + tex(p.n) + '$, więc w wyniku jest $' + p.v + '^{' + tex(p.m) + '}$ i dzielenie przez $' + tex(p.m) + '$.',
+        '*|c-tablica': (p) => p.ln ? 'To jedyna potęga, do której nie pasuje wzór na potęgę: trzeba by dzielić przez 0. Zamiast tego jest logarytm.' : 'Ta funkcja jest w tablicy całek, więc wynik od razu przepisuję.',
+        '*|c-tożsamość': (p) => p.f === 'tan' ? 'Po zamianie nie ma już kwadratu tangensa, a obie części umiem scałkować.' : 'Po zamianie zostają dwie łatwe całki: ze stałej i z $\\cos 2' + p.v + '$.',
+        '*|c-każda-część': (p) => p.kąt ? 'W $\\cos 2' + p.v + '$ w środku stoi $2' + p.v + '$, więc całkując, dzielę jeszcze przez 2.' : 'Obie części są w tablicy całek, więc wyniki od razu przepisuję.',
+        '*|c-podstawienie': (p) => p.samo ? 'Zastępuję $' + wzór(p.g) + '$ literą $' + p.t + '$. Ma pochodną 1, więc $d' + p.t + '=d' + p.v + '$ i nic więcej się nie zmienia.'
+            : p.stała ? 'Zastępuję $' + wzór(p.g) + '$ literą $' + p.t + '$. Pochodna tego wyrażenia to liczba, więc $d' + p.v + '$ różni się od $d' + p.t + '$ tylko stałą.'
+                : 'Zastępuję $' + wzór(p.g) + '$ literą $' + p.t + '$, bo obok stoi już pochodna tego wyrażenia. Całka zależy teraz tylko od $' + p.t + '$.',
+        '*|c-wracam': (p) => (p.cel ? 'Zadanie było o $' : 'Najpierw wracam do $') + p.v + '$, więc w miejsce $' + p.t + '$ wpisuję z powrotem $' + wzór(p.g) + '$.',
+        '*|c-części': (p) => p.log ? 'Za $u$ biorę $' + wzór(p.u) + '$: tej całki nie znam, a pochodna jest prostym ułamkiem.'
+            : 'Za $u$ biorę $' + wzór(p.u) + '$, bo po zróżniczkowaniu potęga maleje. Drugą część łatwo scałkować i nie robi się trudniejsza.',
+        '*|c-części-wzór': (p) => 'Wstawiam $u$, $v$ i $du$ do wzoru.' + (p.plus ? ' Minus ze wzoru i minus w środku całki dają razem plus.' : ' Zostaje jeszcze jedna całka, ale prostsza od początkowej.'),
+        '*|c-części-koniec': (p) => 'Mała całka jest już policzona, więc wpisuję wynik na jej miejsce.' + (p.nawias ? ' Minus dotyczy całego nawiasu.' : ''),
+        '*|c-cykl-1': (p) => 'Pochodne $e^{a' + p.v + '}$ i ' + p.f + ' nie upraszczają się, tylko krążą. Liczę przez części dwa razy, aż wróci ta sama całka.',
+        '*|c-cykl-2': (p) => 'Za $u$ znów biorę funkcję trygonometryczną, a za $dv$ to samo $e^{a' + p.v + '}\\,d' + p.v + '$. Wtedy po prawej pojawia się wyjściowa całka.',
+        '*|c-cykl-równanie': 'Drugą całkę zastępuję tym, co właśnie wyszło. Po prawej znów stoi wyjściowa całka, więc traktuję ją jak niewiadomą.',
+        '*|c-cykl-lewo': 'Obie kopie całki zbieram po lewej, tak jak niewiadomą w równaniu. Przeniesiony wyraz zmienia znak.',
+        '*|c-cykl-dzielę': 'Dzielę obie strony przez liczbę stojącą przy całce, żeby została sama całka.',
+        '*|c-gotowy-wzór': 'Wzór jest wynikiem tego samego rachunku co dwa razy przez części, tylko dla dowolnych $a$ i $b$. Wystarczy wstawić liczby.',
+        '*|c-dzielę': (p) => 'Po podzieleniu zostaje zwykły wielomian' + (p.reszta ? ' i mały ułamek, z którym łatwiej sobie poradzić.' : ', a taką całkę liczy się wyraz po wyrazie.'),
+        '*|c-mianownik': 'Od nawiasów w mianowniku zależy, na jakie ułamki rozbiję całkę.',
+        '*|c-ułamki': 'Szukam liczb $A$ i $B$. Mnożę obie strony przez mianownik, żeby pozbyć się ułamków.',
+        '*|c-AB': (p) => 'Biorę miejsca zerowe mianownika, czyli $' + p.v + '=' + wzór(p.r1) + '$ i $' + p.v + '=' + wzór(p.r2) + '$, bo przy nich zostaje tylko jedna niewiadoma.',
+        '*|c-wstawiam-AB': 'Z policzonymi $A$ i $B$ ułamek rozpada się na dwa proste, z których każdy umiem scałkować.',
+        '*|c-logarytmy': 'Każdy z tych ułamków ma w mianowniku tylko jeden nawias, a całka z takiego ułamka to logarytm.',
+        '*|c-kwadrat': 'Oba miejsca zerowe mianownika są takie same, dlatego wychodzi kwadrat jednego nawiasu.',
+        '*|c-rozdzielam': (p) => p.pochodna ? 'Mianownik ma pochodną $' + wzór(p.pochodna) + '$. Wydzielam ją w liczniku, bo taki ułamek od razu daje logarytm.' : 'Dwa prostsze ułamki umiem scałkować, a jednego złożonego nie ma w tablicy.',
+        '*|c-całkuję-kwadrat': (p) => p.ln && p.kwadrat ? 'Pierwszy ułamek daje logarytm, a drugi to potęga o wykładniku $-2$.' : p.kwadrat ? 'To potęga o wykładniku $-2$, więc nowy wykładnik to $-1$.' : 'Po skróceniu zostaje jeden nawias na dole, a to daje logarytm.',
+        '*|c-dopełniam': 'Delta jest ujemna, więc mianownika nie da się rozłożyć. Zapisuję go jako kwadrat plus liczba, bo taki kształt ma wzór z tablicy.',
+        '*|c-ln-mianownik': 'Licznik jest dokładnie pochodną mianownika, a taka całka to logarytm z mianownika.',
+        '*|c-arctg': 'To nie jest gotowy wynik do przepisania: odczytuję $a$ z mianownika i wstawiam je w dwa miejsca wzoru.',
+        '*|c-wymnażam': 'Mnożę każdy wyraz z jednego nawiasu przez każdy wyraz z drugiego.',
+        '*|c-dzielę-wyrazy': 'W mianowniku jest jeden wyraz, więc dzielę przez niego każdy wyraz licznika osobno i skracam.',
+        '*|c-sprawdzenie': 'Tak wyłapię pomyłkę w rachunku: po zróżniczkowaniu musi wyjść dokładnie to, co było w zadaniu.',
+        '*|c-spr-wynik': 'Idę w drugą stronę: od tego, co wyszło, z powrotem do treści zadania.',
+        '*|c-spr-suma': 'Wynik jest sumą, więc pochodną każdego składnika liczę osobno.',
+        '*|c-spr-składnik': 'Używam zwykłych wzorów na pochodne, tylko dla tego jednego składnika.',
+        '*|c-spr-razem': 'Łączę policzone pochodne. Po uproszczeniu zostaje dokładnie to, co stało pod całką.',
+        '*|c-granice': (p) => 'Najpierw liczę dla $' + p.v + '=' + wzór(p.b) + '$, potem dla $' + p.v + '=' + wzór(p.a) + '$. Kolejność jest ważna, bo odejmuję.',
+        // ── pole ──
+        '*|p-przecięcia': 'Pole ograniczają punkty, w których wykresy się spotykają. Przyrównuję funkcje do siebie i rozwiązuję równanie.',
+        '*|p-zera': 'W miejscu zerowym funkcja może zmienić znak, więc tam dzielę obszar na kawałki i każdy liczę osobno.',
+        '*|p-wyżej': 'Między dwoma punktami przecięcia wykresy się nie mijają, więc wystarczy jeden punkt, np. środek. Całkuję „wyższa minus niższa”, żeby pole wyszło dodatnie.',
+        '*|p-pod-osią': 'Pod osią całka z funkcji wychodzi ujemna, a pole jest zawsze dodatnie. Dlatego całkuję minus funkcję.',
+        '*|p-całka': 'Pole kawałka to całka oznaczona: funkcja pierwotna w górnej granicy minus w dolnej.',
+        '*|p-dodaję': 'Całe pole to suma pól wszystkich kawałków, każdy policzony jako liczba dodatnia.',
     };
     /** najczęstsze szkolne pomyłki, tylko tam, gdzie w tym zadaniu naprawdę można je zrobić @type {Record<string, Opis>} */
     const BŁĘDY = {
@@ -808,6 +883,29 @@
         '*|odwracam-znak': (p) => 'Zostawienie starego znaku: $' + tex(p.źle) + '$. Dzielę przez liczbę ujemną, więc poprawnie jest $' + tex(p.dobrze) + '$.',
         '*|iloraz-iloczyn': 'Pomnożenie obu stron przez mianownik jak w równaniu. Gdy jest ujemny, znak nierówności trzeba odwrócić, a tu nie wiadomo, czy jest.',
         '*|x12': (p) => minusB(p.b), '*|x0': (p) => minusB(p.b),
+        // pochodne i całki
+        '*|d-środek': (p) => 'Zapomnienie o pochodnej środka. Samo $' + wzór(p.bez) + '$ to za mało: trzeba jeszcze pomnożyć przez $(' + wzór(p.środek) + ')^{\\prime}=' + wzór(p.d) + '$.',
+        '*|d-iloczyn-wzór': (p) => 'Pomnożenie samych pochodnych. $' + p.u + "'\\cdot " + p.v + "'$ to nie jest pochodna iloczynu.",
+        '*|d-iloraz-wzór': (p) => 'Plus zamiast minusa albo odwrotna kolejność. Pierwsze jest zawsze $' + p.u + "'" + p.v + '$, a od niego odejmuję $' + p.u + p.v + "'$.",
+        '*|d-licznik': (p) => !p.przed ? '' : 'Zmiana znaku tylko w pierwszym wyrazie. Minus dotyczy całego nawiasu'
+            + ((p.przed + p.po).length > 34 ? ', więc każdy wyraz w nim zmienia znak.' : ': $' + wzór(p.przed) + '=' + wzór(p.po) + '$.'), // długi wzór nie mieści się w karcie na telefonie
+        '*|d-punkt': (p) => 'Wstawienie liczby przed liczeniem pochodnej. Wtedy zostaje stała, a jej pochodna to zawsze 0, więc $' + p.v + '=' + wzór(p.a) + '$ wpisuję dopiero na końcu.',
+        '*|c-tablica': (p) => p.ln && p.goły ? 'Opuszczenie modułu. Pod logarytmem musi stać liczba dodatnia, a $' + p.v + '$ może być ujemne.' : '',
+        '*|c-podstawienie': (p) => p.samo ? '' : 'Zamiana samego $' + wzór(p.g) + '$, a zostawienie $d' + p.v + '$. ' + (p.zamiana ? 'Tu $' + wzór(p.zamiana) + '$.' : 'Tu $d' + p.t + '=' + wzór(p.dt) + '$.'),
+        '*|c-wracam': (p) => !p.granice || (p.granice.a === p.granice.ta && p.granice.b === p.granice.tb) ? ''
+            : 'Wstawienie granic od razu do wyrażenia z $' + p.t + '$. Liczby $' + wzór(p.granice.a) + '$ i $' + wzór(p.granice.b) + '$ dotyczą $' + p.v + '$; dla $' + p.t + '$ granice byłyby inne: $'
+                + wzór(p.granice.ta) + '$ i $' + wzór(p.granice.tb) + '$.',
+        '*|c-części': (p) => 'Zamiana ról $u$ i $dv$. ' + (p.log ? 'Gdyby $dv$ zawierało $' + wzór(p.u) + '$, trzeba by od razu znać całkę, której szukam.' : 'Gdyby $dv$ zawierało $' + wzór(p.u) + '$, potęga by rosła i całka byłaby trudniejsza.'),
+        '*|c-części-koniec': (p) => p.nawias ? 'Zgubienie nawiasu. Minus przed całką zmienia znak każdego wyrazu, nie tylko pierwszego.' : '',
+        '*|c-wynik': 'Zapomnienie o $+C$. Pochodna każdej stałej to 0, więc funkcji pierwotnych jest nieskończenie wiele.',
+        '*|c-granice': (p) => p.a === '0' && p.Fa !== '0' ? 'Pominięcie dolnej granicy, bo „z zera wychodzi zero”. Tu $F(0)' + (p.równe ? '=' : '\\approx ') + wzór(p.Fa) + '$, więc trzeba to odjąć.'
+            : 'Odwrotna kolejność odejmowania. Od wartości w górnej granicy odejmuję wartość w dolnej, inaczej wynik ma zły znak.',
+    };
+    /** zapis kalkulatora (x², √x, 1/x) → LaTeX do zdania @param {string} t @returns {string} */
+    const wzór = (t) => {
+        if (/^≈/.test(t)) return '\\approx ' + wzór(t.replace(/^≈\s*/, ''));
+        const X = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis).MATM0_TEX || (typeof require === 'function' && require('./expr-to-latex.js'));
+        return X ? [].concat(X.stepToLatex(t, '')).join('') : tex(t);
     };
     /** zapis linii kroku → LaTeX do zdania (liczby, litery, ułamki a/b i znaki nierówności) @param {string} t */
     const tex = (t) => t.replace(/−/g, '-').replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}').replace(/,/g, '{,}').replace(/≤/g, '\\le').replace(/≥/g, '\\ge').replace(/[₀-₉]+/g, (d) => '_{' + [...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'.indexOf(c)).join('') + '}');

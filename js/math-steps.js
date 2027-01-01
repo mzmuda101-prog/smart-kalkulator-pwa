@@ -5973,7 +5973,8 @@
         // [EN] z „x = 1 lub x² + 1 = 0” nie przechodzi się do samego x² = −1, a z układu do jednego równania: to tylko część poprzedniej postaci
         var gubi = function (a, b) { return ile(a, '; ') !== ile(b, '; ') || ile(a, ' lub ') > ile(b, ' lub ') || / 0 = 0$/.test(b); };
         var toKrok = function (st, i) {
-            var math = String(st.math), d = W.describe(st, title, { steps: list }, i), akcja = st.akcja || '';
+            // [EN] po: ten sam zapis co math, tylko z kolorem zmiany (rachunek różniczkowy); rel: relacja przejścia podana przez silnik
+            var math = String(st.po || st.math), d = W.describe(st, title, { steps: list }, i), akcja = st.akcja || '';
             var k = { etap: 0, co: st.label, po: { zapis: math }, relacja: ':', dlaczego: d.dlaczego };
             if (st.formula) k.reguła = st.formula.id; else k.stwierdzenie = true;
             if (d.błąd) k.błąd = d.błąd;
@@ -5983,7 +5984,7 @@
                 var two = st.przed ? [st.przed, line] : markChange(before, line);
                 k.przed = { zapis: two[0] };
                 k.po = { zapis: math.split('\n').slice(0, -1).concat(two[1]).join('\n') };
-                k.relacja = !/[=<>≤≥]/.test(line) ? '=' : przejście && WARUNKOWE.indexOf(akcja) < 0 ? '⇔' : '→'; // [EN] wstawianie korzysta z drugiego równania, więc samo nie jest równoważne
+                k.relacja = st.rel || (!/[=<>≤≥]/.test(line) ? '=' : przejście && WARUNKOWE.indexOf(akcja) < 0 ? '⇔' : '→'); // [EN] wstawianie korzysta z drugiego równania, więc samo nie jest równoważne
             }
             if (akcja === 'zero') state = ''; // [EN] dalej rozwiązuję już tylko jeden z czynników
             else if (przejście || st.przed || ['zadanie', 'wiersz-układu', 'z-równania', 'dodaję-równania'].indexOf(akcja) >= 0) state = strip(line);
@@ -6000,7 +6001,7 @@
             if (pend.length) state = pend[0].przed ? strip(pend[0].przed.zapis) : ''; // [EN] karta nad podkrokami zaczyna od postaci sprzed nich
             var k = toKrok(st, i), last = items[items.length - 1];
             if (pend.length) { k.zmiana = { jak: pend }; pend = []; }
-            for (var q = stage + 1; q < def.length; q++) if (def[q].indexOf(st.akcja) > 0) { stage = q; break; }
+            for (var q = stage + 1; q < def.length; q++) if (def[q].indexOf(st.klucz || st.akcja) > 0) { stage = q; break; } // [EN] klucz: etap inny niż sama akcja (krok wewnątrz większego rachunku)
             k.etap = stage;
             if (st.łącz && last) { // [EN] „Podstawiam do drugiego równania i liczę y”: wstawienie i jego rachunek to jedna karta
                 last.krok.co += ' i ' + st.łącz;
@@ -6015,6 +6016,31 @@
         return items;
     }
 
+    /**
+     * kroki z etapami → plan (tylko etapy, które mają kroki) i elementy sposobu; wspólne dla algebry, pochodnych i całek
+     * @param {any} M @param {any[][]} def etapy [nazwa, klucze…] @param {{nazwa: string, kroki: any[]}[]} lists warianty sposobu
+     * @param {string} start nazwa etapu z samym zadaniem @param {(kroki: any[]) => {from: number, nazwa: string}} koniec od którego kroku zaczyna się ostatni etap
+     */
+    function planuj(M, def, lists, start, koniec) {
+        var end = '';
+        lists.forEach(function (l) {
+            var k = koniec(l.kroki);
+            if (!end) end = k.nazwa;
+            l.kroki.forEach(function (x, i) { if (i >= k.from) x.krok.etap = def.length; });
+            if (l.kroki.length > 1) l.kroki[0].krok.etap = l.kroki[1].krok.etap; // [EN] samo zadanie należy do pierwszego etapu, w którym coś robię
+        });
+        var names = def.map(function (d) { return d[0]; }).concat(end), used = names.map(function (_n, e) { return lists.some(function (l) { return l.kroki.some(function (x) { return x.krok.etap === e; }); }); });
+        if (used.filter(Boolean).length === 1) { // [EN] jeden etap to nie plan: zadanie dostaje własny
+            names.unshift(start); used.unshift(true);
+            lists.forEach(function (l) { l.kroki.forEach(function (x, i) { if (i) x.krok.etap++; else x.krok.etap = 0; }); });
+        }
+        var at = []; used.forEach(function (u, e) { at[e] = u ? used.slice(0, e).filter(Boolean).length : -1; });
+        lists.forEach(function (l) { l.kroki.forEach(function (x) { x.krok.etap = at[x.krok.etap]; }); });
+        var b = M.createBuilder();
+        M.withVariants(lists).forEach(function (e) { b.dodaj(e); });
+        return { plan: names.filter(function (_n, e) { return used[e]; }), elementy: b.gotowe().elementy };
+    }
+
     /** @param {any} res wynik silnika @returns {any} Rozwiązanie natywne albo undefined (wtedy kroki pokazuje adapter starych kroków) */
     function algebraSolution(res) {
         var ex = res.explain, W = (_G && _G.MATM0_WHY) || (typeof require === 'function' && require('./step-why.js')), M = (_G && _G.MATM0_SOLUTION) || (typeof require === 'function' && require('./solution-model.js'));
@@ -6024,27 +6050,15 @@
         var sposoby = groups.map(function (g, gi) {
             var nazwa = g[0].label || ex.title, def0 = PLANY[name + '|' + nazwa] || PLANY[name] || PLANY[name + '|Delta'] || PLANY[TYP_TYTUŁU[ex.title]], def = def0.slice(2);
             var lists = g.map(function (m) { return { nazwa: m.variant || '', kroki: nativeItems(m.steps, ex.title, def, W) }; });
-            var end = '';
-            lists.forEach(function (l) { // [EN] koniec rozwiązania to osobny etap: sprawdzenie i odpowiedź albo sam wniosek
-                var n = l.kroki.length, from = n;
-                while (from > 1 && KONIEC.indexOf(l.kroki[from - 1].akcja) >= 0) from--;
+            var body = planuj(M, def, lists, simpl ? 'Odczytuję wyrażenie' : 'Odczytuję zadanie', function (kroki) { // [EN] koniec rozwiązania to osobny etap: sprawdzenie i odpowiedź albo sam wniosek
+                var n = kroki.length, from = n;
+                while (from > 1 && KONIEC.indexOf(kroki[from - 1].akcja) >= 0) from--;
                 if (from === n && !simpl) from = n - 1;
-                if (!end) end = l.kroki.slice(from).some(function (x) { return x.akcja === 'sprawdzenie' || x.akcja === 'sprawdzam-wiersz' || x.akcja === 'sprawdzam-rozwiązania' || x.akcja === 'odrzucam-fałszywe'; }) ? 'Sprawdzam wynik'
-                    : l.kroki[n - 1].akcja === 'odpowiedź' ? 'Zapisuję odpowiedź' : 'Wyciągam wniosek';
-                l.kroki.forEach(function (x, i) { if (i >= from) x.krok.etap = def.length; });
-                if (n > 1) l.kroki[0].krok.etap = l.kroki[1].krok.etap; // [EN] samo zadanie należy do pierwszego etapu, w którym coś robię
+                return { from: from, nazwa: kroki.slice(from).some(function (x) { return x.akcja === 'sprawdzenie' || x.akcja === 'sprawdzam-wiersz' || x.akcja === 'sprawdzam-rozwiązania' || x.akcja === 'odrzucam-fałszywe'; }) ? 'Sprawdzam wynik'
+                    : kroki[n - 1].akcja === 'odpowiedź' ? 'Zapisuję odpowiedź' : 'Wyciągam wniosek' };
             });
-            var names = def.map(function (d) { return d[0]; }).concat(end), used = names.map(function (_n, e) { return lists.some(function (l) { return l.kroki.some(function (x) { return x.krok.etap === e; }); }); });
-            if (used.filter(Boolean).length === 1) { // [EN] jeden etap to nie plan: zadanie dostaje własny
-                names.unshift(simpl ? 'Odczytuję wyrażenie' : 'Odczytuję zadanie'); used.unshift(true);
-                lists.forEach(function (l) { l.kroki.forEach(function (x, i) { if (i) x.krok.etap++; else x.krok.etap = 0; }); });
-            }
-            var at = []; used.forEach(function (u, e) { at[e] = u ? used.slice(0, e).filter(Boolean).length : -1; });
-            lists.forEach(function (l) { l.kroki.forEach(function (x) { x.krok.etap = at[x.krok.etap]; }); });
-            var b = M.createBuilder();
-            M.withVariants(lists).forEach(function (e) { b.dodaj(e); });
             /** @type {any} */
-            var sp = { id: 'algebra-' + (gi + 1), nazwa: nazwa, opis: typeof def0[0] === 'function' ? def0[0](ex.par) : def0[0], rodzaj: def0[1], plan: names.filter(function (_n, e) { return used[e]; }), elementy: b.gotowe().elementy, ściąga: [], zapis: [] };
+            var sp = { id: 'algebra-' + (gi + 1), nazwa: nazwa, opis: typeof def0[0] === 'function' ? def0[0](ex.par) : def0[0], rodzaj: def0[1], plan: body.plan, elementy: body.elementy, ściąga: [], zapis: [] };
             if (nazwa === 'Delta') sp.polecany = true;
             if (g[0].extra) sp.dodatkowy = true;
             return sp;
@@ -6057,7 +6071,7 @@
     }
     function withSolution(res) { // [EN] leniwie: liveEval woła silnik przy każdym znaku, a kroki otwiera się rzadko
         var ex = res && res.explain;
-        if (!ex || ex.solution || !TYP_TYTUŁU[ex.title] || !ex.steps.length || ex.steps.length < 2 || !ex.steps.some(function (st) { return st.akcja; })) return;
+        if (!ex || !TYP_TYTUŁU[ex.title] || ex.solution || !ex.steps.length || ex.steps.length < 2 || !ex.steps.some(function (st) { return st.akcja; })) return;
         var made = false, sol;
         Object.defineProperty(ex, 'solution', { configurable: true, get: function () { if (!made) { made = true; sol = algebraSolution(res); } return sol; } });
     }
@@ -6106,7 +6120,7 @@
         var l = _limits && _limits.detect(raw);
         if (l) return memo('l:' + raw, function () { return _limits.run(l); });
         var c = _calculus && _calculus.detect(raw);
-        if (c) return memo('d:' + raw, function () { return _calculus.run(c); });
+        if (c) return memo('d:' + raw, function () { return _calculus.run(c, raw); });
         var mx = _matrix && _matrix.detect(raw);
         if (mx) return memo('m:' + raw, function () { return _matrix.run(mx); });
         var z = _complex && _complex.detect(raw);
@@ -6151,7 +6165,7 @@
             mul: mul, div: div, isZero: isZero, isInt: isInt, eq: eq, toNum: toNum, powR: powR,
             sqrtExact: sqrtExact, sup: sup, sub_: sub_, fmt: fmt, fmtApprox: fmtApprox, fold: fold, done: done,
             parseLogBase: parseLogBase,
-            MAX_INPUT: MAX_INPUT, evalNum: evalNum, hornerHere: hornerHere, schoolFactor: schoolFactor, sfStage: sfStage, // [EN] sfStage: jedna próba rozkładu (cegiełka natywna solve-factor.js)
+            MAX_INPUT: MAX_INPUT, evalNum: evalNum, hornerHere: hornerHere, schoolFactor: schoolFactor, sfStage: sfStage, nativeItems: nativeItems, planuj: planuj, // [EN] sfStage: jedna próba rozkładu (cegiełka natywna solve-factor.js)
              polyText: polyText, factorText: sfText,
             polyCoefs: function (src) { // [EN] wielomian z tekstu → {c, v} tak jak w factorize; null przy kilku zmiennych
                 var t = collect(termsOf(parseTokens(tokenize(src, {})))), vs = varsOf(t);

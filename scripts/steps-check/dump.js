@@ -69,6 +69,12 @@ for (const q of queries) {
             // „c₁₁ = 1 · 1 + 2 · 3 = 7”: nazwa pola to nie wartość, SymPy ma porównać rachunek z wynikiem
             .map((k) => ({ label: k.co, math: k.po.zapis, lines: linesOf(stepToLatex(withNames(k.po.zapis.replace(/^[a-zA-Z][₀-₉]+ = (?=.* = )/gm, '')), 'f')) }));
         if (steps.length) out.push({ q: q + ' [jak: ' + sp.nazwa + ']', title: r.explain.title, steps });
+        // „Pokaż przejście” z „=”: wzór sprzed kroku równa się temu, co stoi na końcu kroku (suma całek w kilku wierszach to jedno wyrażenie)
+        const moves = allSteps(sp.elementy).filter((k) => k.relacja === '=' && k.przed && typeof k.przed.zapis === 'string' && typeof k.po.zapis === 'string').map((k) => {
+            const end = (k.po.zapis.replace(/\n(?=[+−] )/g, ' ').split('\n').pop() || '').split(' = ').pop() || '', math = k.przed.zapis + ' = ' + end;
+            return { label: k.co + ' (przejście)', math, lines: linesOf(stepToLatex(math.replace(/[⟦⟧⦃⦄⦅⦆]/g, ''), 'f')) };
+        });
+        if (moves.length) out.push({ q: q + ' [przejścia: ' + sp.nazwa + ']', title: r.explain.title, steps: moves });
     }
 }
 
