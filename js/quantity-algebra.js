@@ -191,7 +191,7 @@
                 if (hit) {
                     var hInfo = unitLookup(hit);
                     var hLow = hit.toLowerCase();
-                    if (hInfo && (hInfo.cat === 'power' || hInfo.cat === 'voltage' || hInfo.cat === 'current' || hInfo.cat === 'resistance' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh')) sawElec = true;
+                    if (hInfo && (hInfo.cat === 'power' || hInfo.cat === 'voltage' || hInfo.cat === 'current' || hInfo.cat === 'resistance' || hLow === 'wh' || hLow === 'kwh' || hLow === 'mwh' || hLow === 'miliwatogodzina')) sawElec = true;
                     toks.push({ t: 'unit', v: hit });
                     i += word.length;
                     continue;
@@ -253,13 +253,19 @@
        - „a / b jednostka” ze spacjami po „*” to dzielenie (100 km * 3 / 2 h), chyba że sens ma tylko ułamek,
        - „a/(b jednostka)” to zawsze dzielenie przez wielkość z nawiasu.
        mode: 0 = jak wyżej; gdy wynik nie ma znanego wymiaru albo nie pasuje do celu „na …”, próbujemy
-       1 = ułamek także ze spacjami, 2 = zawsze zwykłe dzielenie od lewej. */
+       1 = ułamek także ze spacjami, 2 = zwykłe dzielenie od lewej, tylko zbity ułamek w nawiasie „(4/2 m^3)” zostaje ułamkiem,
+       3 = dzielenie także tam: gdy jest cel „na …” albo wynik byłby bez sensu („(60/2 h) * 3 h” to nie h²). */
     function knownDim(d) {
         var k = dimKey(d);
         return !k || !!DIM_CAT[k] || k === 'C1' || k === 'I1 T1' || k === 'L1 M1 T-1' || k === 'L1 T-2' || k === 'L-3 M1'; // kwota, ładunek, pęd, przyspieszenie, gęstość
     }
+    /* Kwadrat czasu/masy/danych nie ma sensu użytkowego: „8h * 22 dni” to „8 h dziennie przez 22 dni” (176 h),
+       a nie 5,47e10 s². Pole i objętość (L², L³) mają sens, więc długość jest wyjątkiem. */
+    function absurdDim(d) {
+        return Object.keys(d).some(function (k) { return k === 'L' ? d[k] > 3 : d[k] >= 2; });
+    }
     function makeEvaluator(toks, unitLookup, mode) {
-        var p = 0;
+        var p = 0, depth = 0;
         var failed = false, inverse = false;
         function fail() { failed = true; return Q(NaN, {}); }
         function peek() { return toks[p] || null; }
@@ -276,6 +282,9 @@
             var exp = 1;
             if (at('^') && toks[p + 1] && toks[p + 1].t === 'num' && Number.isInteger(toks[p + 1].v)) {
                 p += 1; exp = toks[p].v; p++;
+            } else if (at('^') && toks[p + 1] && toks[p + 1].t === '(' && toks[p + 2] && toks[p + 2].t === 'num' &&
+                Number.isInteger(toks[p + 2].v) && toks[p + 3] && toks[p + 3].t === ')') {   // „m^(2)” z klawiatury
+                exp = toks[p + 2].v; p += 4;
             }
             return { dim: dimScale(info.dim, exp), cf: Math.pow(info.cf, exp) };
         }
@@ -303,10 +312,10 @@
         function mk(n, dim, typed, paren) { var q = Q(n, dim); q.typed = !!typed; q.paren = !!paren; return q; }
         function primary() {
             if (at('(')) {
-                p++;
+                p++; depth++;
                 var v = expr();
                 if (!at(')')) return fail();
-                p++;
+                p++; depth--;
                 if (at('unit') && !v.typed) return withUnit(v.n);   // „(1/2) h”
                 return mk(v.n, v.dim, v.typed, true);               // bez `per`: „1/(2 h)” to nie „1/2 h”
             }
@@ -359,7 +368,8 @@
         }
         /* x * a / d, gdzie a to goła liczba, a d = „b jednostka” → czy „a/b” to ułamek tej jednostki? */
         function isFraction(x, d, tight) {
-            if (d.per === undefined || mode === 2) return false;
+            if (d.per === undefined || mode === 3) return false;
+            if (mode === 2) return !!depth && !!tight && !x.typed;
             if (!x.typed || mode === 1) return true;
             var quot = dimCombine(x.dim, d.dim, -1);
             var frac = knownDim(dimCombine(x.dim, d.dim, 1));
@@ -393,11 +403,15 @@
                     var loose = !toks[p++].tight, dParen = at('(');
                     if (loose) chain = false;
                     var d = power();
-                    if (!v.typed) { v = isFraction(v, d) ? fraction(v, d) : divide(v, d); continue; }
+                    if (!v.typed) {
+                        if (!isFraction(v, d, !loose)) { v = divide(v, d); continue; }
+                        v = fraction(v, d);
+                        continue;
+                    }
                     // „60 km / 1/2 h” i „60km/(1)/(2)h” z klawiatury = przez pół godziny; zbite „10km/2/5h” liczymy od lewej
                     if (!d.typed && at('/') && toks[p].tight) {
                         p++;
-                        var glue = !chain && mode !== 2 && (loose || (dParen && at('(')));
+                        var glue = !chain && mode < 2 && (loose || (dParen && at('(')));
                         var den = power();
                         if (!glue || den.per === undefined) { v = divide(divide(v, d), den); chain = true; continue; }   // bez cofania: w zagnieżdżeniach podwajałoby czas
                         d = fraction(d, den);
@@ -520,7 +534,8 @@
             return null;
         };
         var res = null;
-        for (var mode = 0; mode < 3; mode++) {
+        for (var mode = 0; mode < 4; mode++) {
+            if (mode === 3 && !target && res && !absurdDim(res.dim)) break;
             var cand = makeEvaluator(toks, evalLookup, mode).run();
             if (!cand || !isFinite(cand.n)) continue;
             if (target ? dimEq(target.dim, cand.dim) : knownDim(cand.dim)) { res = cand; break; }
@@ -541,15 +556,7 @@
         var pos = Object.keys(res.dim).some(function (k) { return res.dim[k] > 0; });
         if (!pos) return res.inverse ? { refuse: true } : null;   // „1/(2 s)”: nawias mówi wprost, że to nie 0,5 s
 
-        /* Kwadrat czasu/masy/danych nie ma sensu użytkowego: „8h * 22 dni” to
-           „8 h dziennie przez 22 dni” (176 h), a nie 5,47e10 s². Pole i objętość
-           (L², L³) mają sens, więc długość jest wyjątkiem — reszta z dodatnim
-           wykładnikiem ≥ 2 wraca do starego silnika. */
-        var absurd = Object.keys(res.dim).some(function (k) {
-            var e = res.dim[k];
-            return k === 'L' ? e > 3 : e >= 2;
-        });
-        if (absurd) return null;
+        if (absurdDim(res.dim)) return null;                       // wraca do starego silnika
 
         /* Waluta jako wymiar (audyt #62): kwota ze stawki („85 zł/h * 8 h” = 680 zł) albo stawka
            („100 zł / 4 h” = 25 zł/h). Kwotę oddajemy w PLN (cf = kurs) — walutę wyniku, grosze
@@ -558,7 +565,8 @@
 
         if (target) {
             if (!dimEq(target.dim, res.dim)) return null;
-            var tDisp = unitDisplay[target.label.toLowerCase()] || target.label;
+            // w złożonym celu „kiloniuton/m^2” każda nazwa dostaje swój symbol
+            var tDisp = unitDisplay[target.label.toLowerCase()] || target.label.replace(/[A-Za-zÀ-ſ]{3,}/g, function (w) { return unitDisplay[w.toLowerCase()] || w; });
             return {
                 value: res.n / target.cf, unit: pretty(tDisp), dim: res.dim,
                 dimKey: dimKey(res.dim), cat: DIM_CAT[dimKey(res.dim)] || null, explicitConvert: true,
@@ -657,6 +665,8 @@
             var cd = CAT_DIM[cat];
             var baseValue = res.n / cd.cf;                 // w jednostce bazowej kategorii
             var pick = defaultUnits[cat];
+            var DATA = (typeof window !== 'undefined' && window.MATM0_DATA) || (typeof self !== 'undefined' && self.MATM0_DATA) || {};
+            pick = (DATA.SI_CASE || {})[pick] || pick; // mW ≠ MW
             var factor = null, unitKey = null;
             if (pick && pick !== '__auto__' && QTY && QTY.unitInfo) {
                 var pi = QTY.unitInfo(String(pick)) || QTY.unitInfo(String(pick).toLowerCase());

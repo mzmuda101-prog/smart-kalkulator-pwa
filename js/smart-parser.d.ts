@@ -43,6 +43,8 @@ export interface UnitDef { cat?: string; factor?: number; base?: string; custom?
 
 export interface ParserEvaluateOptions {
   firstUnitWins?: boolean;
+  /** Linia Notatnika: „16:9” zostaje tekstem, bez dzielenia. */
+  notepad?: boolean;
   keepWorkCurrency?: boolean;
   fxRates?: Record<string, number>;
   fxReady?: boolean;

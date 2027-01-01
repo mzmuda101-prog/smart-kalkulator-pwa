@@ -897,7 +897,7 @@
                 const it = sl.items[i];
                 if (!isBlock(it)) { out += it.value === 'mod' ? ' mod ' : it.value; continue; }
                 let s = NODE_SPECS[it.kind].toExpr(it, renderSlot);
-                if (it.kind === 'frac' && i > 0 && !isBlock(sl.items[i - 1]) && /^[/÷:^]$/.test(/** @type {LeafNode} */ (sl.items[i - 1]).value)) s = '(' + s + ')';
+                if (it.kind === 'frac' && /(?:[/÷:^]|:[−-])$/.test(sl.items.slice(Math.max(0, i - 2), i).map((x) => (isBlock(x) ? 'B' : x.value)).join(''))) s = '(' + s + ')';
                 out += s;
             }
             out += MK_OPEN + 'A:' + sl.id + ':' + sl.items.length + MK_CLOSE + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
@@ -1089,7 +1089,7 @@
     /** @param {string} s */
     const fold = (s) => String(s || '').toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => PL_FOLD[c] || c);
     const NL_NON_MATH_RE = /\d{1,2}:\d{2}|(?:^|[^a-z])(?:pogoda|prognoza|weather|forecast|temperatura|odczuwalna|dojazd|trasa|jutro|pojutrze|wczoraj|dzis|dzisiaj|czas|godzina|akcje|gielda|kurs|dni|godzin|minut|tygodni|miesiecy|lat|brutto|netto|vat|pit|pensja|rabat|rabatu|napiwek|przelicz|zamien|podziel)(?![a-z])/;
-    const UNIT_RE = /(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i;
+    const UNIT_RE = /(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|Wh|kJ|MJ|GJ|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i;
     const FN_LIST = [
         'arccosec', 'arccsc', 'arcsec', 'arcsin', 'arccos', 'arcctg', 'arccot', 'arctgh', 'arcoth', 'arctg', 'arctan',
         'arsinh', 'arcosh', 'artgh', 'artanh', 'arsech', 'arcsch', 'odchylenie', 'wariancja', 'mediana', 'nthroot',
@@ -1184,12 +1184,28 @@
         return hit;
     }
 
+    /** „max(1, 2)” w komórce macierzy → „max(1; 2)”: drzewo nie pamięta spacji, a „1,2” w komórce to liczba 1,2. Długość bez zmian.
+     * @param {string} s @returns {string} */
+    function argSemis(s) {
+        if (!/\[[\s\S]*(?:max|min)\(/i.test(s)) return s;
+        /** @type {boolean[]} */ const fn = [];
+        let out = '', cell = 0;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '[') cell++; else if (c === ']') cell--;
+            else if (c === '(') fn.push(/(?:^|[^a-zA-ZÀ-ſ_])(?:max|min)$/i.test(s.slice(0, i)));
+            else if (c === ')') fn.pop();
+            out += c === ',' && cell > 0 && fn[fn.length - 1] && /\s/.test(s.charAt(i + 1)) ? ';' : c;
+        }
+        return out;
+    }
+
     /** @param {string} raw @returns {Tree | null} */
     function fromExpr(raw) {
         if (raw == null) return null;
-        const src = String(raw).trim();
+        const src = argSemis(String(raw).trim());
         if (!src) return createTree();
-        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.mixedCommas(src)) return null;
+        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.unitSlash(src) || FNS.mixedCommas(src)) return null;
 
         /** @param {string} s @returns {Item[] | null} */
         function parseSlotItems(s) {

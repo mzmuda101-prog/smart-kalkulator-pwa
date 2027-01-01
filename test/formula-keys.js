@@ -794,6 +794,24 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         ok('!= → ≠', pNe && pNe.value === 'x≠' && pNe.selStart === 2, pNe);
         const pArr = K.physicalBeforeInput('lim x-', 6, 6, '>');
         ok('-> w granicy → →', pArr && pArr.value === 'lim x→' && pArr.selStart === 6, pArr);
+        // Spacje wokół „/” i „^”: działanie bierze liczbę sprzed spacji, a przy jednostce zostaje zwykły znak
+        for (const [v, ch, want] of [['1 ', '/', '1/(□)'], ['2 + 3 ', '/', '2 + 3/(□)'], ['(1 + 2) ', '/', '(1 + 2)/(□)'], ['x ', '^', 'x^(□)'], ['2 ', '^', '2^(□)'],
+            ['2000 W ', '/', null], ['100 zł ', '/', null], ['(100)/(4) m ', '/', null], ['60 km / 1', '/', null], ['50% ', '/', null], ['lim x→2 ', '/', null], ['5 m ', '^', null], ['2 3 ', '/', null],
+            // potęga wraca do ostatniej liczby (2 / 3 ^ 2 = 2/(3²)), zmienna 2x i funkcja to nie jednostka, ułamek za „:” ma osłonę
+            ['3/(2) ', '^', '3/(2^(□))'], ['2^(3) ', '^', '2^(3^(□))'], ['2^(3^(2)) ', '^', '2^(3^(2^(□)))'], ['9/((1 + 2)) ', '^', '9/((1 + 2)^(□))'], ['3/(2+1) ', '^', '3/((2+1)^(□))'], ['(1/(2)) ', '^', '(1/(2))^(□)'],
+            ['2x + 1 ', '/', '2x + 1/(□)'], ['2x ', '^', '2x^(□)'], ['3a + 1 ', '/', '3a + 1/(□)'], ['50% + 1 ', '/', '50% + 1/(□)'], ['2 sin(30) + 1 ', '/', '2 sin(30) + 1/(□)'], ['60 km / 1 ', '/', null], ['5 m^(2) ', '/', null], ['5 \u2126 ', '/', null],
+            ['6 : 3 ', '/', '6 : ((3)/(□))'], ['6 : -3 ', '/', '6 : -((3)/(□))'], ['6 : (1 + 2) ', '/', '6 : ((1 + 2)/(□))'], ['14:30 ', '/', '14:30/(□)'], ['6 : 2 * 3 ', '/', '6 : 2 * 3/(□)']]) {
+            const r = K.physicalBeforeInput(v, v.length, v.length, ch);
+            ok('spacja przed „' + ch + '”: ' + v, want === null ? r === null : !!r && r.value === want && r.value.slice(r.selStart, r.selEnd) === '□', r);
+        }
+        for (const q of ['2000 Ω', '2000 mΩ', '2000Ω', '2000 m\u2126']) ok(q + ' + / bez ułamka', K.physicalBeforeInput(q, q.length, q.length, '/') === null);
+        ok('(60 / 2 h): w nawiasie człowieka spacje zostają', K.physicalBeforeInput('(60 )', 4, 4, '/') === null);
+        // pisanie znak po znaku samą ścieżką tekstową; bez podmiany znak wchodzi zwyczajnie
+        const typeText = (t) => [...t].reduce((st, c) => K.physicalBeforeInput(st.value, st.selStart, st.selEnd, c) || (c === ')' && st.value[st.selStart] === ')' ? { value: st.value, selStart: st.selStart + 1, selEnd: st.selStart + 1 } : null) || { value: st.value.slice(0, st.selStart) + c + st.value.slice(st.selEnd), selStart: st.selStart + 1, selEnd: st.selStart + 1 }, { value: '', selStart: 0, selEnd: 0 }).value;
+        for (const [t, want] of [['6 / 3 ^ 2 + 1', '6/(3^(2)) + 1'], ['12 / 2 ^ 2 / 3', '12/(2^(2))/(3)'], ['2 ^ 1 / 2 ^ 2', '2^(1)/(2^(2))'], ['6 : 3 / 4 + 1', '6 : ((3)/(4)) + 1'], ['6 : 3 / 2 ^ 2 + 1', '6 : ((3)/(2^(2))) + 1'],
+            ['6 : ((1 + 2)/4) ^ 2', '6 : ((1 + 2)/(4))^(2)'], ['6 : 3 / 4 / 2', '6 : (((3)/(4))/(2))']]) ok('pisane ze spacjami: ' + t, typeText(t) === want, typeText(t));
+        const pSp = K.physicalBeforeInput('1/(□)', 3, 4, ' ');
+        ok('spacja w pustym mianowniku nic nie wpisuje', pSp && pSp.value === '1/(□)' && pSp.selStart === 3 && pSp.selEnd === 4, pSp);
         // Ochrona jednostek, chemii, zdań i polskich słów
         ok('100 km + / nie robi ułamka', K.physicalBeforeInput('100 km', 6, 6, '/') === null);
         ok('100 m + / nie robi ułamka', K.physicalBeforeInput('100 m', 5, 5, '/') === null);

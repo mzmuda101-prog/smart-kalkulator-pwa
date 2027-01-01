@@ -144,23 +144,34 @@
     /** [PL] Jedna macierz ze średnikami, a w innej „2,5” bez spacji: [[1,5; 2], [3; 4]] * [[2,5], [1,5]] → nie wiadomo, 2,5 czy 2 i 5.
      * @param {string} src @returns {boolean} */
     function mixedCommas(src) {
-        var semi = false, tight = false, d = 0, start = 0;
+        var semi = false, tight = false, d = 0, par = 0, start = 0, litSemi = false;
         for (var i = 0; i < src.length; i++) {
-            if (src[i] === '[' && d++ === 0) start = i;
+            if (src[i] === '(') par++;
+            else if (src[i] === ')') par--;
+            else if (src[i] === ';' && d > 0 && par === 0) litSemi = true; // średnik w max(1;2) rozdziela argumenty, nie komórki
+            else if (src[i] === '[' && d++ === 0) { start = i; par = 0; litSemi = false; }
             else if (src[i] === ']' && d > 0 && --d === 0) {
                 var lit = src.slice(start, i + 1);
-                if (lit.indexOf(';') >= 0) semi = true;
+                if (litSemi) semi = true;
                 else if (hasTightComma(lit)) tight = true;
             }
         }
         return semi && tight;
     }
 
+    // Zwykły „/” w zapisie z jednostkami: „2000 W / 230 V” czytane jak algebra rysowało się (2000W/230)·V. „1/2 h” i „2000W/(230V)” rysują się dobrze.
+    var U_POW = '(?:\\^\\(?\\d\\)?|[²³])?\\s*', U_CAP = '[WVANJΩ\\u2126]';
+    var UNIT_SLASH_RE = new RegExp('(?:[\\d)]\\s*' + U_CAP + '|[\\d)]\\s+[wvmshglj])' + U_POW + '[/÷]\\s*(?:\\d|$)' +
+        '|\\d[mshgl]' + U_POW + '[/÷]\\s*\\d[\\d.,]*\\s*[mshgl](?![\\wÀ-ſ(])' +
+        '|(?:' + U_CAP + '|\\s[wvmshglj])\\s*\\)\\s*[/÷]\\s*\\d[\\d.,]*\\s*(?:' + U_CAP + '|[wvmshglj])(?![\\wÀ-ſ(])');
+    /** @param {string} src @returns {boolean} */
+    function unitSlash(src) { return !/[a-ząćęłńóśźż]{3}|[=→]/i.test(src) && UNIT_SLASH_RE.test(src); }
+
     var API = {
         list: LIST, byId: BY_ID, names: NAMES,
         /** alternatywa wszystkich nazw do RegExp, najdłuższe najpierw */
         alt: ALT,
-        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum, matrixCells: matrixCells, mixedCommas: mixedCommas,
+        id: id, show: show, joinSpaced: joinSpaced, piText: piText, endNum: endNum, matrixCells: matrixCells, mixedCommas: mixedCommas, unitSlash: unitSlash,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FNS = API;
     if (typeof self !== 'undefined') /** @type {any} */ (self).MATM0_FNS = API;

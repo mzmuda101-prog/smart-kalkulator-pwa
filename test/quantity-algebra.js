@@ -264,8 +264,48 @@ const REG = global.window.MATM0_PARSER.buildUnitRegistry(global.window.MATM0_DAT
 if (global.window.MATM0_QALG.isUnitExpr('\u2126', { unitDefs: REG.units, unitExact: REG.exact })) pass++;
 else { fail++; fails.push({ expr: 'isUnitExpr(U+2126)', want: 'true', got: 'false' }); }
 
+// ── Ułamek w nawiasie zostaje ułamkiem, także gdy iloczyn nie ma własnej nazwy (było 0,25 kg/m³) ──
+expect('(1/2) kg * (1/2 m^3)', 0.25, 'm³·kg');
+expect('(1/2 m^3) * (1/2) kg', 0.25, 'm³·kg');
+expect('((1)/(2)) kg * (1/(2) m^(3))', 0.25, 'm³·kg');   // ten sam wpis z klawiatury
+expect('(3/2 m^3) * 2 kg', 3, 'm³·kg');
+expect('60 / 2 h * 3 h', 90, null);
+expect('(60 / 2 h) * 3 h', 90, null);
+expect('6 kg / (2 m^3)', 3, 'kg/m³');
+// zbity ułamek w nawiasie nie zależy od podzielności, a spacje znaczą stawkę
+for (const a of [2, 3, 4, 6]) for (const t of ['(@/2 m^3) * 2 kg', '2 kg * (@/2 m^3)', '((@)/(2) m^(3)) * 2 kg', '(@/(2) m^(3)) * 2 kg']) expect(t.replace('@', a), a, 'm³·kg');
+expect('(4/2 l) * 3 kg', 0.006, 'm³·kg');
+expect('(60/2 h) * 3 h', 90, null); expect('(60 / 2 h) * 3 km', 25, 'm/s'); expect('(60/2 h) * 3 km na m/s', 25, 'm/s');
+expect('((1/2 m)/(1/2 m)) * (6 / 2 m^3) * 3 kg', 9, 'kg/m³');   // ułamek obok nie zmienia sensu stawki
+expect('60 km/h * (4/2 h)', 120, 'km');
+// ── Potęga z klawiatury „m^(3)” wiąże się z jednostką, nie z całą liczbą ──
+expect('5 m^(2)', 5, 'm²');
+expect('6 kg / 2 m^(3)', 3, 'kg/m³');
+expect('(5 m)^(2)', 25, 'm²');
+for (const t of ['5 m^(2) / 2 m', '5 m^2 / 2 m', '5 metr^(2) / 2 metry', '5 m^(3) / 2 m^(2)']) expect(t, 2.5, 'm');
+expect('5 m ^ (2)', 5, 'm²'); expect('5 metr^(2)', 5, 'm²'); expect('5 m^(2) na cm^(2)', 50000, 'cm^2'); expect('2^3 * 5 m', 40, 'm');
+expect('1000 N/m^2 na kN/m^2', 1, 'kN/m^2'); expect('1 W/m^2 na mW/m^2', 1000, 'mW/m^2');
+
 // ── Niezależny tor: math.js czyta „a/b jednostka” tak samo ──
 const math = require('mathjs');
+// ── Wielkość litery w przedrostku: 5 mW ≠ 5 MW (było 10⁹ razy za dużo). Wartości z math.js. ──
+for (const [sym, base] of [['mW', 'W'], ['MW', 'W'], ['mJ', 'J'], ['MJ', 'J'], ['mPa', 'Pa'], ['MPa', 'Pa'], ['mN', 'N'], ['MN', 'N'], ['mV', 'V'], ['MV', 'V'], ['mA', 'A'], ['MA', 'A'], ['kN', 'N'], ['Mg', 'kg']]) {
+    for (const tpl of ['5 @', '5@', '(5 @)', '(10/2) @']) expect(tpl.replace('@', sym) + ' na ' + base, math.evaluate('number(5 ' + sym + ', ' + base + ')'), base);
+    expect('3 ' + base + ' na ' + sym, math.evaluate('number(3 ' + base + ', ' + sym + ')'));
+    for (const na of ['NA', 'Na', 'W', 'DO']) expect('3 ' + base + ' ' + na + ' ' + sym, math.evaluate('number(3 ' + base + ', ' + sym + ')'));
+    for (const [tpl, n] of [['5 tys. @', 5000], ['2 mln. @', 2e6], ['5% @', 0.05], ['10 @ + 5 tys. @', 5010], ['100 @ + 5% @', 100.05]]) expect(tpl.replace(/@/g, sym) + ' na ' + base, math.evaluate('number(' + n + ' ' + sym + ', ' + base + ')'));
+    api.state.calc.ans = 5;
+    for (const tpl of ['ans @', 'wynik @', '(ans) @', 'ANS @', 'WYNIK @', 'Ans @']) expect(tpl.replace('@', sym) + ' na ' + base, math.evaluate('number(5 ' + sym + ', ' + base + ')'));
+    api.state.calc.ans = null;
+}
+expectText('masa molowa Mg', '24,305 g/mol'); expect('5 tys. kN', 5000, 'kN'); expect('5 kn', 9.26, 'km/h');
+expect('5 mΩ na Ω', 0.005, 'Ω'); expect('5 m\u2126 na Ω', 0.005, 'Ω'); expect('5 MΩ na Ω', 5e6, 'Ω'); expect('5 mOhm na ohm', 0.005);
+expect('5 mWh na J', 18, 'J'); expect('5 MWh na J', 1.8e10, 'J');
+expect('5 mW', 5, 'mW'); expect('5 MW', 5, 'MW'); expect('2 mW * 3', 6, 'mW'); expect('3 W + 5 mW', 3.005, 'W');
+expect('5 mW / 5 V', 1, 'mA'); expect('0,5 W', 0.5, 'W');
+// zapis potoczny małymi literami bez zmian
+expect('5 mw', 5, 'MW'); expect('5 mwh na kwh', 5000, 'kWh'); expect('5 mj na j', 5e6, 'J'); expect('5 mpa na bar', 50); expect('5 mohm', 5, 'MΩ');
+expect('5 ma na a', 0.005, 'A'); expect('2000 w / 230 v na a', 2000 / 230, 'A');
 for (const [a, b] of [[1, 2], [1, 3], [3, 4], [7, 5], [6, 3]]) {
     for (const [left, unit, target, js] of [['90 km/h', 'h', 'km', 'km'], ['12 m/s', 'min', 'm', 'm'], ['1500 W', 'h', 'kWh', 'kWh'], ['20 N', 'm', 'J', 'J'], ['8 m^2', 'm', 'm3', 'm^3']]) {
         const jsUnit = unit === 'min' ? 'minute' : unit;

@@ -72,6 +72,7 @@ function createDeps(ctx) {
         extra = extra || {};
         return {
             firstUnitWins: !!extra.firstUnitWins,
+            notepad: !!extra.notepad,
             keepWorkCurrency: !!extra.keepWorkCurrency,
             fxRates: ctx.fxRates || {},
             fxReady: !!ctx.fxReady,
