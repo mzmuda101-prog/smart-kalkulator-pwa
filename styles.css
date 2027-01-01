@@ -7050,8 +7050,6 @@ body.calc-sentence .calc-display.is-empty .calc-start {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
 }
 
 /* Pasek skrótów: w karcie pod ekranikiem; na telefonie z otwartą klawiaturą — przyklejony nad nią. */
@@ -7804,15 +7802,20 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .install-btn,
     .orientation-btn, .header-grip, .zoom-btn:not(.fs-exit-btn), .calc-hint-chip,
     .steps-link, .steps-q { position: relative; } /* [EN] bez .cmd-resize-grip: ma position: absolute, które też kotwiczy ::before, a relative wyrzucało uchwyt pod pole */
-    .history-item-btn::after { content: ""; position: absolute; inset: -6px -4px; }
-    .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
+    /* ikony stoją blisko siebie, więc ≥ 40 px szerokości ma sam przycisk, a niewidoczne pole rośnie tylko w pionie (sąsiad nie zabiera stuknięć) */
+    .history-item-btn, .np-head .np-head-btn { min-width: 40px; min-height: 40px; }
+    .history-item-btn::after, .np-head-btn::after { content: ""; position: absolute; inset: -4px 0; }
+    .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
+    .np-head .np-title-btn, .calc-start-chip { min-height: 40px; }
     .settings-close::after, .update-banner-close::after, .history-close-btn::after,
     .toast-action::after, .fs-exit-btn::after { content: ""; position: absolute; inset: -6px; }
     .settings-btn::after, .install-btn::after, .orientation-btn::after { content: ""; position: absolute; inset: -2px; }
     .zoom-btn:not(.fs-exit-btn)::after { content: ""; position: absolute; inset: -3px -2px; }
     .cmd-resize-grip::before { content: ""; position: absolute; inset: -7px; }
     .steps-link::after, .steps-q::after { content: ""; position: absolute; inset: -4px -2px; }
-    .header-grip::after { content: ""; position: absolute; inset: -15px -8px; }
+    .header-grip::after { content: ""; position: absolute; inset: -24px -8px -15px; }
+    body.header-collapsed .app-header { overflow: visible; min-height: 0; }
+    body.header-collapsed .header-grip { position: absolute; } /* zwinięty pasek ma 22 px, a uchwyt (wyżej „relative”) spadał pod niego i nie dało się go stuknąć */
     .calc-hint-chip::after { content: ""; position: absolute; inset: -10px -4px; }
     /* [EN] W ekraniku .calc-live-hint.is-inline ma overflow-y: hidden — wyższy pasek i chip dają nieucięty cel dotykowy */
     .calc-display .calc-live-hint.is-inline:not([hidden]) { height: 36px; }
