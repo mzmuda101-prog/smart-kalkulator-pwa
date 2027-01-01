@@ -1554,6 +1554,8 @@
         }
         .calc-display.calc-result-wrap .calc-result number-flow::part(space) {
             width: auto;
+        /* w czcionce o stałej szerokości przecinek ma pole całej cyfry i zostawia za sobą dziurę („21, 39”) */
+        .calc-result number-flow::part(decimal) { margin-inline: -0.06em -0.14em; }
             overflow: visible;
         }
         /* [EN] v1.07.19–20: ułamek piętrowy w wyniku (−1/8, √2/2, 1 1/2) — czytelny rozmiar uczniowski, 0 px skoku ekranika */
