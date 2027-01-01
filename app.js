@@ -4107,7 +4107,7 @@
         // Wyliczanie rodzajów było powtórzone w 3 miejscach i przy dodaniu 'unknown'
         // jedno z nich zostało nieuzupełnione — stąd ten helper.
         function _isEmptySuggestBubble(k) {
-            return k === 'fuzzy' || k === 'intent' || k === 'unknown';
+            return k === 'fuzzy' || k === 'intent' || k === 'graph' || k === 'unknown';
         }
         var _assistLayoutRaf = 0;
 
@@ -4420,6 +4420,17 @@
             });
         }
 
+        function _openGraphWith(cmd) { // [EN] z kalkulatora do „Wykresy i komendy” z gotowym wzorem (chip „Wykres” i wpisane „wykres …”)
+            graphCommand.value = cmd;
+            updateGraphCmdBadge(cmd);
+            // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
+            var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
+            if (kc && cmd && !(_wideMQ && _wideMQ.matches)) kc.open = false;
+            switchTab('komenda');
+            if (panelsEl) panelsEl.scrollTop = 0;
+            updateGraph();
+        }
+
         function _makeLiveHintChip(c) {
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -4429,17 +4440,7 @@
             btn.addEventListener('mousedown', function (e) { e.preventDefault(); }); // fokus zostaje w polu
             btn.addEventListener('click', function () {
                 if (!calcExpr) return;
-                if (c.graph && graphCommand) { // [EN] chip „Wykres” przy samej funkcji: ta sama droga co kreator (Komenda + updateGraph)
-                    graphCommand.value = c.graph;
-                    if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(c.graph);
-                    // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
-                    var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
-                    if (kc && !(_wideMQ && _wideMQ.matches)) kc.open = false;
-                    switchTab('komenda');
-                    if (panelsEl) panelsEl.scrollTop = 0;
-                    updateGraph();
-                    return;
-                }
+                if (c.graph && graphCommand) { _openGraphWith(c.graph); return; } // [EN] chip „Wykres” przy samej funkcji
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
                     _calcCommitValue(c.replace, c.replace.length, c.replace.length);
                 } else {
@@ -4687,6 +4688,10 @@
         function _buildEmptySuggest(exprSnap) {
             var HINT = window.MATM0_HINT;
 
+            // [EN] „wykres x^2-3”: wykresy rysuje druga zakładka — jedno stuknięcie przenosi tam z gotowym wzorem
+            var gr = /^\s*wykres(?:\s+funkcji)?(?:\s+(.*))?$/i.exec(exprSnap);
+            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: _prettyExpr((gr[1] || '').trim()), kind: 'graph' };
+
             // [EN] Warstwa B / B3 — najpierw spróbuj ZROZUMIEĆ swobodne zdanie: znormalizuj
             // („ile to 5 plus 5" → „5 + 5") i POLICZ na podgląd. Pokaż tylko, gdy realnie
             // się liczy — zła interpretacja = brak podglądu, nigdy cichy błąd.
@@ -4733,6 +4738,7 @@
                     openCommandHelp();
                     return;
                 }
+                if (kind === 'graph') { _calcAssistBubbleKind = null; _openGraphWith(applyValue); return; }
                 _calcCommitValue(applyValue, applyValue.length, applyValue.length);
                 _calcAssistBubbleKind = null;
                 liveEval();

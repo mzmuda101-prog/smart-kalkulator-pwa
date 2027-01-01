@@ -32,7 +32,7 @@
         })));
         // [EN] „po”, „druga” były w szablonach „pochodna □ po □” / „pochodna druga □” — klawisze wstawiają dziś d/d□ □ i d^2/dx^2 □,
         //      a ludzie dalej tak piszą; „dx” z szablonu d/dx □ to różniczka, nie słowo
-        ['czynniki', 'rozwiń', 'oct', 'rzymskie', 'arabskie', 'gdy', 'przy', 'przez', 'punkcie', 'funkcji', 'wykresu', 'we', 'ze', 'po', 'druga'].forEach((w) => set.add(w));
+        ['czynniki', 'rozwiń', 'oct', 'rzymskie', 'arabskie', 'gdy', 'przy', 'przez', 'punkcie', 'funkcji', 'wykres', 'wykresu', 'we', 'ze', 'po', 'druga'].forEach((w) => set.add(w));
         set.delete('dx');
         FN_ALT.split('|').concat(['lim', 'sum', 'avg', 'min', 'max', 'round', 'floor', 'ceil', 'mediana', 'odchylenie', 'wariancja', 'nwd', 'nww', 'sqrt', 'abs', 'det', 'tr', 'rank', 'inv'])
             .forEach((f) => set.delete(f.toLowerCase()));

@@ -1561,6 +1561,7 @@
         if (!_noConst) raw = resolveCommandConstants(raw, STATE.constants);
         var series = splitCommandSeries(raw);
         return series.map(function(item) {
+            item = item.replace(/^\s*wykres(?:\s+funkcji)?\s+(?=\S)/i, ''); // [EN] „wykres x^2-3”: słowo opcjonalne, inaczej sklejało się w „wykresx”
             var geo = parseGeometryCommand(item);
             if (geo) return { type: 'geometry', raw: item, data: geo };
 
