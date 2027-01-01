@@ -1528,6 +1528,10 @@
                 { expr: '2 cups to ml', value: 473.176473 },   // audyt #55 kuchnia EN
                 { expr: '2 szklanki na ml', value: 500 },      // audyt #55 kuchnia PL
                 { expr: '12 V * 2,5 A', value: 30 },           // audyt #56 elektryka V*A=W
+                { expr: '100 km/h * 1/2 h', value: 50, unit: 'km' },          // ułamek przy jednostce: pół godziny
+                { expr: '100 km / 2 h', value: 50, unit: 'km/h' },            // tu kreska dzieli przez 2 h
+                { expr: '2000 W / 230 V', value: 8.695652, unit: 'A', tol: 1e-5 }, // nie 8695,652 mA
+                { expr: '2000 W / 230 V na A', value: 8.695652, unit: 'A', tol: 1e-5 },
                 { expr: '500 N / 2 m^2', value: 250 },         // audyt #56 ciśnienie N/m²=Pa
                 { expr: '100 kPa na bar', value: 1 },          // audyt #56 ciśnienie kPa→bar
                 { expr: '180 zł + 15% napiwku na 4 osoby', value: 51.75 }, // audyt #57 rachunek z napiwkiem
@@ -1558,8 +1562,8 @@
                 var r = evalCalcExpression(t.expr) || {};
                 var pass = 'text' in t && t.text !== null ? r.text === t.text
                     : t.value === null ? r.value == null && !r.text
-                    : r.value != null && Math.abs(r.value - t.value) < 1e-6;
-                results.push({ expr: t.expr + ' (sens wyniku)', pass: pass, got: r.text || r.value });
+                    : r.value != null && Math.abs(r.value - t.value) <= (t.tol || 1e-6) && (!('unit' in t) || r.unit === t.unit);
+                results.push({ expr: t.expr + ' (sens wyniku)', pass: pass, got: r.text || r.value + ' ' + r.unit });
             });
             // PIT / pensja (parametry 2026, _TAX_PL). Wartości pensji = publikowane kalkulatory
             // wynagrodzeń (2026 min. 4 806 → 3 605,85; 2025 min. 4 666 → 3 510,92).

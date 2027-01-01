@@ -142,7 +142,7 @@
         var s = String(src == null ? '' : src)
             .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
             // [EN] indeks górny przy jednostce = jej potęga: „m/s²” → „m/s^2”, „km²” → „km^2” (audyt #62)
-            .replace(/([A-Za-zÀ-ſµΩ])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, function (_, c, sup) {
+            .replace(/([A-Za-zÀ-ſµΩω\u2126])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, function (_, c, sup) {
                 return c + '^' + sup.replace(/./g, function (d) { return String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(d)); });
             });
         if (/['"]/.test(s)) return null;                  // 5' / 5" — stopy/cale, zostaw starej ścieżce
@@ -158,13 +158,13 @@
         var i = 0, sawUnit = false, sawElec = false;
         var unkCounts = {};
         var NUM = /^(\d+(?:[.,]\d+)?|[.,]\d+)/;
-        var WORD = /^[A-Za-zÀ-ſ°µΩ€$£¥₺₹₽₴][A-Za-zÀ-ſ0-9°µΩ€$£¥₺₹₽₴]*(?:\/[A-Za-zÀ-ſΩ][A-Za-zÀ-ſ0-9Ω]*)?/;
+        var WORD = /^[A-Za-zÀ-ſ°µΩω\u2126€$£¥₺₹₽₴][A-Za-zÀ-ſ0-9°µΩω\u2126€$£¥₺₹₽₴]*(?:\/[A-Za-zÀ-ſΩω\u2126][A-Za-zÀ-ſ0-9Ωω\u2126]*)?/;
         while (i < s.length) {
             var ch = s.charAt(i);
             // [EN] Apka wypisuje liczby z waska spacja nierozdzielajaca (U+202F)
             // i U+00A0 - bez tego silnik nie umial odczytac wlasnego wyniku.
             if (/\s/.test(ch)) { i++; continue; }
-            if ('+-*/^()'.indexOf(ch) >= 0) { toks.push({ t: ch }); i++; continue; }
+            if ('+-*/^()'.indexOf(ch) >= 0) { toks.push({ t: ch, tight: /\S/.test(s.charAt(i - 1)) && /\S/.test(s.charAt(i + 1)) }); i++; continue; }
             var rest = s.slice(i);
             var mNum = rest.match(NUM);
             if (mNum) {
@@ -247,10 +247,20 @@
         return toks;
     }
 
-    /* ---------- parser + ewaluator ---------- */
-    function makeEvaluator(toks, unitLookup) {
+    /* ---------- parser + ewaluator ----------
+       UŁAMEK PRZY JEDNOSTCE: „a/b jednostka” z gołymi liczbami to (a/b) jednostki: 1/2 h = pół godziny.
+       - na początku działania zawsze; po „*” i „/” zapis zbity („* 1/2 A”, „/ 1/2 h”, z klawiatury „(1)/(2) h”),
+       - „a / b jednostka” ze spacjami po „*” to dzielenie (100 km * 3 / 2 h), chyba że sens ma tylko ułamek,
+       - „a/(b jednostka)” to zawsze dzielenie przez wielkość z nawiasu.
+       mode: 0 = jak wyżej; gdy wynik nie ma znanego wymiaru albo nie pasuje do celu „na …”, próbujemy
+       1 = ułamek także ze spacjami, 2 = zawsze zwykłe dzielenie od lewej. */
+    function knownDim(d) {
+        var k = dimKey(d);
+        return !k || !!DIM_CAT[k] || k === 'C1' || k === 'I1 T1' || k === 'L1 M1 T-1' || k === 'L1 T-2' || k === 'L-3 M1'; // kwota, ładunek, pęd, przyspieszenie, gęstość
+    }
+    function makeEvaluator(toks, unitLookup, mode) {
         var p = 0;
-        var failed = false;
+        var failed = false, inverse = false;
         function fail() { failed = true; return Q(NaN, {}); }
         function peek() { return toks[p] || null; }
         function at(t) { var x = peek(); return x && x.t === t; }
@@ -289,43 +299,51 @@
             return acc;
         }
 
+        /* Wynik z pamięcią: `typed` = w środku była jednostka (10 m / 2 m to nie goła liczba), `paren` = wielkość z nawiasu. */
+        function mk(n, dim, typed, paren) { var q = Q(n, dim); q.typed = !!typed; q.paren = !!paren; return q; }
         function primary() {
             if (at('(')) {
                 p++;
                 var v = expr();
                 if (!at(')')) return fail();
                 p++;
-                return v;
+                if (at('unit') && !v.typed) return withUnit(v.n);   // „(1/2) h”
+                return mk(v.n, v.dim, v.typed, true);               // bez `per`: „1/(2 h)” to nie „1/2 h”
             }
             if (at('num')) {
                 var n = toks[p].v; p++;
-                var u = at('unit') ? unitExpr() : null;
-                if (at('unit')) return fail();            // jednostka, której nie złożyliśmy
-                if (!u) return Q(n, {});
-                var accN = n * u.cf;
-                var lastCf = u.cf;
-                // [PL] Sąsiadujące wielkości tego samego prostego wymiaru w kolejności malejącej
-                // („3 h 30 min”, „1 km 500 m”) to jedna zgrupowana suma: 2 kW * 3 h 30 min = 7 kWh.
-                if (dimIsSimple(u.dim)) {
-                    while (at('num') && toks[p + 1] && toks[p + 1].t === 'unit') {
-                        var peekInfo = unitLookup(toks[p + 1].v);
-                        if (!peekInfo || !dimEq(peekInfo.dim, u.dim) || !(peekInfo.cf < lastCf)) break;
-                        // Jeśli za kolejną jednostką stoi „/” lub „^”, nie kleimy jej w sumę (to stawka/potęga)
-                        var after = toks[p + 2];
-                        if (after && (after.t === '^' || (after.t === '/' && toks[p + 3] && toks[p + 3].t === 'unit'))) break;
-                        var n2 = toks[p].v;
-                        p += 2;
-                        accN += n2 * peekInfo.cf;
-                        lastCf = peekInfo.cf;
-                    }
-                }
-                return Q(accN, u.dim);
+                return at('unit') ? withUnit(n) : mk(n, {});
             }
             return fail();
         }
+        /* n + jednostka; `per` = sama liczba sprzed jednostki, żeby „a / n jednostka” dało się złożyć w ułamek */
+        function withUnit(n) {
+            var u = unitExpr();
+            if (!u || at('unit')) return fail();      // jednostka, której nie złożyliśmy
+            var accN = n * u.cf;
+            var lastCf = u.cf;
+            // [PL] Sąsiadujące wielkości tego samego prostego wymiaru w kolejności malejącej
+            // („3 h 30 min”, „1 km 500 m”) to jedna zgrupowana suma: 2 kW * 3 h 30 min = 7 kWh.
+            if (dimIsSimple(u.dim)) {
+                while (at('num') && toks[p + 1] && toks[p + 1].t === 'unit') {
+                    var peekInfo = unitLookup(toks[p + 1].v);
+                    if (!peekInfo || !dimEq(peekInfo.dim, u.dim) || !(peekInfo.cf < lastCf)) break;
+                    // Jeśli za kolejną jednostką stoi „/” lub „^”, nie kleimy jej w sumę (to stawka/potęga)
+                    var after = toks[p + 2];
+                    if (after && (after.t === '^' || (after.t === '/' && toks[p + 3] && toks[p + 3].t === 'unit'))) break;
+                    var n2 = toks[p].v;
+                    p += 2;
+                    accN += n2 * peekInfo.cf;
+                    lastCf = peekInfo.cf;
+                }
+            }
+            var q = mk(accN, u.dim, true);
+            if (lastCf === u.cf) q.per = n;
+            return q;
+        }
         function unary() {
-            if (at('-')) { p++; var v = unary(); return Q(-v.n, v.dim); }
-            if (at('+')) { p++; return unary(); }
+            if (at('-')) { p++; var v = unary(); return mk(-v.n, v.dim, v.typed, v.paren); }
+            if (at('+')) { p++; var w = unary(); return mk(w.n, w.dim, w.typed, w.paren); }
             return primary();
         }
         function power() {
@@ -335,15 +353,58 @@
                 var e = power();
                 if (!dimIsEmpty(e.dim)) return fail();     // wykładnik z jednostką = bez sensu
                 if (!dimIsEmpty(base.dim) && !Number.isInteger(e.n)) return fail();
-                return Q(Math.pow(base.n, e.n), dimScale(base.dim, e.n));
+                return mk(Math.pow(base.n, e.n), dimScale(base.dim, e.n), base.typed || e.typed, base.paren);
             }
             return base;
         }
+        /* x * a / d, gdzie a to goła liczba, a d = „b jednostka” → czy „a/b” to ułamek tej jednostki? */
+        function isFraction(x, d, tight) {
+            if (d.per === undefined || mode === 2) return false;
+            if (!x.typed || mode === 1) return true;
+            var quot = dimCombine(x.dim, d.dim, -1);
+            var frac = knownDim(dimCombine(x.dim, d.dim, 1));
+            // zbity ułamek ustępuje tylko prawdziwej wielkości (100km*3/2h = prędkość), nie samemu skróceniu (10 A * 1/2 A)
+            return tight ? frac || dimIsEmpty(quot) || !knownDim(quot) : frac && !knownDim(quot);
+        }
+        function multiply(a, b) { return mk(a.n * b.n, dimCombine(a.dim, b.dim, 1), a.typed || b.typed); }
+        function divide(a, b) {
+            if (!a.typed && b.typed && b.paren) inverse = true;
+            return mk(a.n / b.n, dimCombine(a.dim, b.dim, -1), a.typed || b.typed);
+        }
+        function fraction(a, d) { return mk(a.n / d.per * (d.n / d.per), d.dim, true); }
         function term() {
             var v = power();
+            var chain = false;                                     // poprzednie „/” weszło w łańcuch a/b/c, a nie w ułamek
             for (;;) {
-                if (at('*')) { p++; var r = power(); v = Q(v.n * r.n, dimCombine(v.dim, r.dim, 1)); continue; }
-                if (at('/')) { p++; var d = power(); v = Q(v.n / d.n, dimCombine(v.dim, d.dim, -1)); continue; }
+                if (at('*')) {
+                    p++;
+                    chain = false;
+                    var r = power();
+                    if (!r.typed && at('/')) {
+                        var tight = toks[p++].tight;
+                        var b = power();
+                        if (isFraction(v, b, tight)) r = fraction(r, b);
+                        else { v = divide(multiply(v, r), b); chain = true; continue; }
+                    }
+                    v = multiply(v, r);
+                    continue;
+                }
+                if (at('/')) {
+                    var loose = !toks[p++].tight, dParen = at('(');
+                    if (loose) chain = false;
+                    var d = power();
+                    if (!v.typed) { v = isFraction(v, d) ? fraction(v, d) : divide(v, d); continue; }
+                    // „60 km / 1/2 h” i „60km/(1)/(2)h” z klawiatury = przez pół godziny; zbite „10km/2/5h” liczymy od lewej
+                    if (!d.typed && at('/') && toks[p].tight) {
+                        p++;
+                        var glue = !chain && mode !== 2 && (loose || (dParen && at('(')));
+                        var den = power();
+                        if (!glue || den.per === undefined) { v = divide(divide(v, d), den); chain = true; continue; }   // bez cofania: w zagnieżdżeniach podwajałoby czas
+                        d = fraction(d, den);
+                    }
+                    v = divide(v, d);
+                    continue;
+                }
                 /* sąsiedztwo bez operatora („1 dzień 3 h”) = suma w starym silniku, nie iloczyn */
                 if (at('num') || at('(')) return fail();
                 break;
@@ -356,12 +417,12 @@
                 if (at('+')) {
                     p++; var a = term();
                     if (!dimEq(v.dim, a.dim)) return fail();
-                    v = Q(v.n + a.n, v.dim); continue;
+                    v = mk(v.n + a.n, v.dim, v.typed || a.typed); continue;
                 }
                 if (at('-')) {
                     p++; var b = term();
                     if (!dimEq(v.dim, b.dim)) return fail();
-                    v = Q(v.n - b.n, v.dim); continue;
+                    v = mk(v.n - b.n, v.dim, v.typed || b.typed); continue;
                 }
                 break;
             }
@@ -371,6 +432,7 @@
             run: function () {
                 var v = expr();
                 if (failed || p !== toks.length) return null;
+                v.inverse = inverse;
                 return v;
             },
             unitExprOnly: function () {
@@ -434,11 +496,15 @@
 
         /* jawna konwersja: „<wyrażenie> na <jednostka>” */
         var target = null, body = src;
-        var conv = src.match(/^(.+?)\s+(?:na|do|in|to|w)\s+([^\s].*?)\s*$/i);
-        if (conv) {
-            var tToks = tokenize(conv[2], unitLookup, { isTarget: true });
+        // od OSTATNIEGO „na/w…”: po _plFold wat to „w”, więc przyimkiem jest dopiero to, za którym stoi sama jednostka
+        // („2000 w / 230 v na a” → a, „2 j na w * s” → w * s)
+        var sepRe = /\s(?:na|do|in|to|w)(?=\s)/gi, seps = [], sm;
+        while ((sm = sepRe.exec(src))) seps.push({ at: sm.index, end: sepRe.lastIndex });
+        for (var si = seps.length - 1; si >= 0 && !target; si--) {
+            var sep = seps[si], label = src.slice(sep.end).trim();
+            var tToks = tokenize(label, unitLookup, { isTarget: true });
             var tEval = tToks && makeEvaluator(tToks, unitLookup).unitExprOnly();
-            if (tEval) { target = { dim: tEval.dim, cf: tEval.cf, label: conv[2].trim() }; body = conv[1]; }
+            if (tEval && sep.at > 0) { target = { dim: tEval.dim, cf: tEval.cf, label: label }; body = src.slice(0, sep.at); }
         }
 
         var toks = tokenize(body, unitLookup, { allowUnknown: true });
@@ -453,8 +519,14 @@
             }
             return null;
         };
-        var res = makeEvaluator(toks, evalLookup).run();
-        if (!res || !isFinite(res.n)) return null;
+        var res = null;
+        for (var mode = 0; mode < 3; mode++) {
+            var cand = makeEvaluator(toks, evalLookup, mode).run();
+            if (!cand || !isFinite(cand.n)) continue;
+            if (target ? dimEq(target.dim, cand.dim) : knownDim(cand.dim)) { res = cand; break; }
+            res = res || cand;
+        }
+        if (!res) return null;
         // Nieznane jednostki wolno użyć TYLKO gdy całkowicie się skróciły w wyniku.
         if (Object.keys(res.dim).some(function (k) { return k.indexOf('U:') === 0; })) return null;
 
@@ -467,7 +539,7 @@
         /* Sam odwrotny wymiar (1/km) to prawie zawsze „100 / 4 km” rozumiane jako
            (100/4) km, a nie 25 m⁻¹ — oddajemy staremu silnikowi. */
         var pos = Object.keys(res.dim).some(function (k) { return res.dim[k] > 0; });
-        if (!pos) return null;
+        if (!pos) return res.inverse ? { refuse: true } : null;   // „1/(2 s)”: nawias mówi wprost, że to nie 0,5 s
 
         /* Kwadrat czasu/masy/danych nie ma sensu użytkowego: „8h * 22 dni” to
            „8 h dziennie przez 22 dni” (176 h), a nie 5,47e10 s². Pole i objętość
@@ -560,10 +632,16 @@
         var abs = Math.abs(baseValue);
         if (!(abs > 0)) return ladder[0];
         var best = ladder[0];
+        /* Brzydki ułamek nie zatrzymuje awansu, gdy liczba i tak jest za duża: 2000 W / 230 V = 8,7 A, nie 8695,652174 mA,
+           ale 28,33 mm zostaje. „1008 m” nie staje się „1,008 km” (jak MATM0_QTY.chooseUnit), czas kończy na godzinach. */
         for (var i = 0; i < ladder.length; i++) {
             var disp = abs / ladder[i].factor;
             if (disp < 1) break;                            // poniżej 1 nie awansujemy
-            if (i > 0 && !isCleanDisplay(disp)) break;      // awans psułby czytelność
+            if (i > 0 && !isCleanDisplay(disp)) {           // awans psułby czytelność
+                var cur = abs / best.factor;
+                if (cat === 'speed' || (cat === 'time' && ladder[i].factor > 3600)) break;
+                if (ladder[i].u === 'km' ? cur < 10000 || isCleanDisplay(cur) : cur < (ladder[i].u === 'h' ? 60 : 1000)) break;
+            }
             best = ladder[i];
         }
         return best;

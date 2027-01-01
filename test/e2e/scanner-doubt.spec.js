@@ -307,6 +307,7 @@ test('„Pokaż zdjęcie” otwiera skaner ze zdjęciem i ramką tego odczytu, a
 for (const [name, res, text, button] of [
   ['brak znaku', { expr: '5 ? 8', uncertain: true }, 'niepewnym miejscem', 'Wstaw i popraw'],
   ['ucięty koniec', { expr: '(5+8)', uncertain: true, cut: true }, 'koniec wzoru mógł się uciąć', 'Wstaw i sprawdź'],
+  ['ucięty koniec i nietypowy zapis', { expr: '(5+8)', uncertain: true, cut: true, check: 'suspect' }, 'koniec wzoru mógł się uciąć', 'Wstaw i sprawdź'],
   ['sąsiedni wzór', { expr: '5+8', uncertain: true, otherLine: true }, 'to sąsiedni', 'Wstaw i sprawdź'],
 ]) test(`${name}: ekran skanera zostaje, po wstawieniu jest znaczek`, async ({ page }) => {
   await start(page);

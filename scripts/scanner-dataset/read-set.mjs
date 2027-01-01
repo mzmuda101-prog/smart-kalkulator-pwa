@@ -46,7 +46,7 @@ async function main() {
         browser = await chromium.launch();
         const ctx = await browser.newContext({ serviceWorkers: 'block' });
         if (BOTH) {
-            const w = fs.readFileSync(path.join(ROOT, 'js/formula-ocr-worker.js'), 'utf8'), a = 'if (m.second && (result.error || !result.uncertain)) {';
+            const w = fs.readFileSync(path.join(ROOT, 'js/formula-ocr-worker.js'), 'utf8'), a = 'if (m.second && (result.error || !result.uncertain || shaky)) {';
             if (w.split(a).length !== 2) throw new Error('worker zmieniony: zaktualizuj podmianę --both w read-set.mjs');
             await ctx.route('**/js/formula-ocr-worker.js*', async (r) => r.fulfill({ response: await r.fetch(), body: w.replace(a, 'if (m.second) {') }));
         }
@@ -74,7 +74,7 @@ async function main() {
                 const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
                 const x = await window.MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }, { second });
                 const t = x.second || {};
-                return { got: x.latex || '', expr: x.expr || '', error: x.error || '', unsure: !!x.uncertain, probs: x.probs, ms: x.ms || 0, fromSecond: !!x.fromSecond, texo: t.latex || '', texoError: t.error || (x.secondError || '') };
+                return { got: x.latex || '', expr: x.expr || '', error: x.error || '', unsure: !!x.uncertain, probs: x.probs, ms: x.ms || 0, fromSecond: !!x.fromSecond, first: x.first ? x.first.latex : '', texo: t.latex || '', texoError: t.error || (x.secondError || '') };
             }, { s: b64, second: SECOND });
             rows.push({ id: it.id, latex: it.latex, ...r });
             if ((i + 1) % 50 === 0 || i + 1 === items.length) process.stdout.write(`  ${i + 1}/${items.length} (${Math.round((Date.now() - t0) / 1000)} s)\r`);
@@ -82,7 +82,7 @@ async function main() {
         process.stdout.write('\n');
         fs.mkdirSync(OUT, { recursive: true });
         const per = BOTH
-            ? [['FormulaNet-S sam', rows.map((r) => (r.fromSecond ? { ...r, got: '', error: 'brak' } : r))], ['Texo sam', rows.map((r) => ({ ...r, got: r.texo, error: r.texoError, unsure: false }))], ['głosowanie (jak w apce)', rows]]
+            ? [['FormulaNet-S sam', rows.map((r) => (r.first ? { ...r, got: r.first } : r.fromSecond ? { ...r, got: '', error: 'brak' } : r))], ['Texo sam', rows.map((r) => ({ ...r, got: r.texo, error: r.texoError, unsure: false }))], ['głosowanie (jak w apce)', rows]]
             : [[TEXO.solo ? 'samo Texo' : SECOND ? 'z głosowaniem' : 'sam model', rows]];
         fs.writeFileSync(path.join(OUT, SAVE + '.json'), JSON.stringify({ at: new Date().toISOString(), set: SET, second: SECOND, both: BOTH, sec: Math.round((Date.now() - t0) / 1000), summary: Object.fromEntries(per.map(([k, v]) => [k, summarize(/** @type {any} */ (v))])), rows }, null, 1));
         const list = (/** @type {Record<string, number>} */ o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([k, v]) => `${k} ${v}×`).join(', ') || '—';

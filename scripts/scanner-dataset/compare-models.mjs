@@ -28,10 +28,11 @@ function table(rows, key) {
 
 for (const set of process.argv.slice(2)) {
     const res = JSON.parse(fs.readFileSync(path.join(ROOT, 'output/scanner-set', set, 'oba.json'), 'utf8'));
-    // FormulaNet sam = odczyt przed głosowaniem; gdy sam nie dał wyniku, a Texo tak (fromSecond), liczymy jako pusty
+    // FormulaNet sam = odczyt przed głosowaniem; gdy sam nie dał wyniku, a Texo tak (fromSecond), liczymy jako pusty;
+    // first = odczyt FormulaNet-S niepewnego układu, który ustąpił układowi z Texo
     // zapętlony odczyt (model nie skończył) apka odrzuca jako błąd, więc liczymy go jak pusty — inaczej jedno zapętlenie (setki „0”) zawyża CER
     const loop = (/** @type {string} */ e) => /zapętlony/.test(e || '');
-    const rows = res.rows.map((/** @type {any} */ r) => ({ ...r, ours: r.fromSecond || loop(r.error) ? '' : r.got, texo: loop(r.texoError) ? '' : r.texo }));
+    const rows = res.rows.map((/** @type {any} */ r) => ({ ...r, ours: r.first ? r.first : r.fromSecond || loop(r.error) ? '' : r.got, texo: loop(r.texoError) ? '' : r.texo }));
     console.log(`\n### ${set} (n=${rows.length})\n`);
     console.log(table(rows, () => 'RAZEM'));
     console.log('\nWedług długości wzoru (tokeny etykiety):\n');
