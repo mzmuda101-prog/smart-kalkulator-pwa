@@ -890,7 +890,8 @@
             var minRem = df.resultShrinkMinRem != null ? df.resultShrinkMinRem : 1.2;
             return Math.max(12, rootFs * minRem * RESULT_SHRINK); // [EN] jeden próg — bez drugiego „hard min"
         }
-        function _calcResultBaseFontPx() {
+        /** @param {boolean} [drawn] wynik-rysunek ma własny zapas wysokości, pasek pod nim go nie zmniejsza */
+        function _calcResultBaseFontPx(drawn) {
             var rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
             var df = _displayFontTune();
             var rem = df.resultRem != null ? df.resultRem : (_isCalcMobileLayout() ? 2.5 : 3);
@@ -902,6 +903,8 @@
             // [EN] klamra w polu (fx-rows): wynik mniejszy o ~1/4, żeby wiersze nie spadały do 0,36× — z umiarem, wynik dalej duży
             var dispR = calcResult && calcResult.closest('.calc-display');
             if (dispR && dispR.classList.contains('fx-rows')) rem *= 0.75;
+            // [EN] najmniejszy telefon z paskiem „Kroki”/„Rozpisz” pod wynikiem: bez tego wynik prawie na nim leży (ta sama reguła w styles.css)
+            else if (!drawn && !document.body.classList.contains('calc-sentence') && dispR && /has-(steps|breakdown)-tip/.test(dispR.className) && window.matchMedia('(max-width: 359px) and (max-height: 700px)').matches) rem *= 0.85;
             return rem * rootFs;
         }
         function _isDefaultResultFlat(flat) {
@@ -1364,7 +1367,7 @@
             calcResult.classList.remove('is-overflow');
             row.classList.add('has-draw'); disp.classList.add('has-draw');
             calcResultDraw.hidden = false;
-            var basePx = _calcResultBaseFontPx(), W = _calcResultMaxWidth(row), H = _resultDrawAvailH(row, disp, basePx);
+            var basePx = _calcResultBaseFontPx(true), W = _calcResultMaxWidth(row), H = _resultDrawAvailH(row, disp, basePx);
             var key = tex + '|' + W + '|' + Math.round(H) + '|' + basePx;
             if (key === _drawKey) return true;
             _drawKey = key;
@@ -1528,6 +1531,7 @@
             invalidateMaxWCache: _invalidateCalcMaxWCache,
             markResultAnim: _markResultAnim,
             resultAnimActive: _resultAnimActive,
+            resultBaseFontPx: _calcResultBaseFontPx,
             resetCalcResultFont: _resetCalcResultFont,
             syncResultWrapLayout: _syncResultWrapLayout,
             calcResultFullText: _calcResultFullText,

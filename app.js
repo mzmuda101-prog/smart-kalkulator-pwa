@@ -462,7 +462,10 @@
         }
         // Zmiana ekranu przy widocznym dymku: staje na nowym miejscu od razu, a „Cofnij” dalej działa.
         function _toastFollow() {
-            if (!toast || !toast.classList.contains('show') || toast.hasAttribute('data-top') === _toastAtTop()) return;
+            if (!toast || !toast.classList.contains('show')) return;
+            // [EN] rada o klawiszach dotyczy tylko ekranu z klawiszami: na innym znika, zamiast iść za użytkownikiem
+            if (toast.classList.contains('is-key-tip') && !_toastAtTop()) { clearTimeout(toastTimer); _clearToastMorph(); toast.classList.remove('show'); return; }
+            if (toast.hasAttribute('data-top') === _toastAtTop()) return;
             _clearToastMorph();
             toast.style.transition = 'none';
             toast.toggleAttribute('data-top', _toastAtTop());
@@ -1290,7 +1293,7 @@
             _toastFollow();
             var titles = {
                 calculator: 'Kalkulator — Smart Kalkulator',
-                komenda:    'Komenda — Smart Kalkulator',
+                komenda:    'Wykresy i komendy — Smart Kalkulator',
                 warsztat:   'Warsztat — Smart Kalkulator',
                 constants:  'Moje Stałe — Smart Kalkulator',
                 podrecznik: 'Podręcznik — Smart Kalkulator',
@@ -1361,7 +1364,7 @@
             if (!active) return;
             if (tabNav.scrollWidth - tabNav.clientWidth <= 2) return; // nie ma czego przewijać
             active.scrollIntoView({
-                inline: 'nearest',
+                inline: 'center', // [EN] jak scroll-snap-align w styles.css; „nearest” stawało obok punktu przyciągania i pasek dociągał się do sąsiada, ucinając aktywną
                 block: 'nearest',
                 behavior: smooth && !_isReducedMotion() ? 'smooth' : 'auto',
             });
@@ -3247,10 +3250,6 @@
             var opt = el && el.closest ? el.closest('.calc-alt-opt') : null;
             _fkSetHot(h, opt && _fkPop.contains(opt) ? opt : null);
         }
-        function _fkResolvePopChoice(key, altAttr) {
-            if (altAttr === 'primary') return key;
-            return key.alts && key.alts[+altAttr];
-        }
         function _fkPointerUp(e) {
             var h = _fkHold;
             if (!h) return;
@@ -3264,7 +3263,7 @@
                 return;
             }
             if (h.timer) { clearTimeout(h.timer); _fkHold = null; _fkDo(h.key); return; } // krótkie stuknięcie = główny znak
-            if (h.hot) { var choice = _fkResolvePopChoice(h.key, h.hot.dataset.alt); _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
+            if (h.hot) { var choice = h.key.alts[+h.hot.dataset.alt]; _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
             // [EN] pomysł Mateusza 2026-11-29: „=” przytrzymane i puszczone na klawiszu (bez przesunięcia na znak „=”) — kroki od razu
             if (h.key.steps && el && h.btn.contains(el)) { // [EN] każdy „=” (także EQ_PLAIN na kartach f(x), sin, lim — audyt #63)
@@ -3280,7 +3279,7 @@
             _fkClosePop();
             if (releasedOnKey && !_fkSlideTipShown) {
                 _fkSlideTipShown = true;
-                showToast('Przesuń palec na wariant i puść');
+                showToast('Przesuń palec na wariant i puść', 'is-key-tip');
             }
         }
         function _fkPointerCancel(e) {
@@ -3294,17 +3293,7 @@
             pop.className = 'calc-alt-pop';
             pop.setAttribute('role', 'group');
             pop.setAttribute('aria-label', 'Warianty klawisza ' + (h.key.aria || h.key.label));
-            // Główny znak na pierwszej pozycji (jak akcenty iOS) — poza „=”, gdzie samo puszczenie otwiera Kroki
-            if (!h.key.steps) {
-                var pBtn = document.createElement('button');
-                pBtn.type = 'button';
-                pBtn.className = 'calc-alt-opt calc-alt-opt--primary no-haptic';
-                pBtn.dataset.alt = 'primary';
-                if (h.key.icon) pBtn.appendChild(_fkMakeSvg(h.key.icon)); // [EN] ← → w dymku tą samą ikoną co na klawiszu
-                else _fkSetLabel(pBtn, h.key.label);
-                if (h.key.aria) pBtn.setAttribute('aria-label', h.key.aria);
-                pop.appendChild(pBtn);
-            }
+            // [EN] decyzja Mateusza 2027-01-01: bez powtórki głównego znaku, bo stuknięcie i tak go wstawia, a puszczenie poza wariantami anuluje
             h.key.alts.forEach(function(a, i) {
                 var o = document.createElement('button');
                 o.type = 'button';
@@ -3319,7 +3308,7 @@
             pop.addEventListener('click', function(e) {
                 var o = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.calc-alt-opt'));
                 if (!o || !_fkHold) return;
-                var choice = _fkResolvePopChoice(_fkHold.key, o.dataset.alt);
+                var choice = _fkHold.key.alts[Number(o.dataset.alt)];
                 _fkClosePop();
                 _fkDo(choice);
             });
@@ -3415,7 +3404,7 @@
             if (calcGrid && !_isReducedMotion() && typeof calcGrid.animate === 'function') calcGrid.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
             if (STATE.settings.calcKeys === 'wzory' && !STATE.settings.calcKeysTip) {
                 STATE.settings.calcKeysTip = true;
-                showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.');
+                showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.', 'is-key-tip');
             }
             saveSettings();
         }
@@ -4121,7 +4110,7 @@
         // Wyliczanie rodzajów było powtórzone w 3 miejscach i przy dodaniu 'unknown'
         // jedno z nich zostało nieuzupełnione — stąd ten helper.
         function _isEmptySuggestBubble(k) {
-            return k === 'fuzzy' || k === 'intent' || k === 'unknown';
+            return k === 'fuzzy' || k === 'intent' || k === 'graph' || k === 'unknown';
         }
         var _assistLayoutRaf = 0;
 
@@ -4285,7 +4274,7 @@
             var text = !drawn && tb.lines === 1 && tb.tw + tb.padX <= w.width ? w.top + tb.padT + tb.lh : tb.bottom; // [EN] pole bywa wyższe niż jedna linia tekstu
             var caret = drawn ? calcFormula.querySelector('.calc-caret:not([hidden])') : null;
             if (caret) text = Math.max(text, caret.getBoundingClientRect().bottom);
-            var words = _calcPrev.expr.replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
+            var words = _prettyExpr(_calcPrev.expr).replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
             // [EN] klawisz „,” wpisuje kropkę, a wynik ma przecinek; bez zmian: daty 25.12.2026 i lista po przecinku, np. log(2.5, 8)
             if (!named && !/(?:^|[^a-z])(?!(?:sqrt|sin|cos|tan|ctg|tg|ln)\()[a-z]+\([^()]*,|\[/i.test(words)) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3');
             calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
@@ -4434,6 +4423,17 @@
             });
         }
 
+        function _openGraphWith(cmd) { // [EN] z kalkulatora do „Wykresy i komendy” z gotowym wzorem (chip „Wykres” i wpisane „wykres …”)
+            graphCommand.value = cmd;
+            updateGraphCmdBadge(cmd);
+            // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
+            var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
+            if (kc && cmd && !(_wideMQ && _wideMQ.matches)) kc.open = false;
+            switchTab('komenda');
+            if (panelsEl) panelsEl.scrollTop = 0;
+            updateGraph();
+        }
+
         function _makeLiveHintChip(c) {
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -4443,17 +4443,7 @@
             btn.addEventListener('mousedown', function (e) { e.preventDefault(); }); // fokus zostaje w polu
             btn.addEventListener('click', function () {
                 if (!calcExpr) return;
-                if (c.graph && graphCommand) { // [EN] chip „Wykres” przy samej funkcji: ta sama droga co kreator (Komenda + updateGraph)
-                    graphCommand.value = c.graph;
-                    if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(c.graph);
-                    // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
-                    var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
-                    if (kc && !(_wideMQ && _wideMQ.matches)) kc.open = false;
-                    switchTab('komenda');
-                    if (panelsEl) panelsEl.scrollTop = 0;
-                    updateGraph();
-                    return;
-                }
+                if (c.graph && graphCommand) { _openGraphWith(c.graph); return; } // [EN] chip „Wykres” przy samej funkcji
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
                     _calcCommitValue(c.replace, c.replace.length, c.replace.length);
                 } else {
@@ -4701,6 +4691,10 @@
         function _buildEmptySuggest(exprSnap) {
             var HINT = window.MATM0_HINT;
 
+            // [EN] „wykres x^2-3”: wykresy rysuje druga zakładka — jedno stuknięcie przenosi tam z gotowym wzorem
+            var gr = /^\s*wykres(?:\s+funkcji)?(?:\s+(.*))?$/i.exec(exprSnap);
+            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: (gr[1] || '').trim(), kind: 'graph' };
+
             // [EN] Warstwa B / B3 — najpierw spróbuj ZROZUMIEĆ swobodne zdanie: znormalizuj
             // („ile to 5 plus 5" → „5 + 5") i POLICZ na podgląd. Pokaż tylko, gdy realnie
             // się liczy — zła interpretacja = brak podglądu, nigdy cichy błąd.
@@ -4747,6 +4741,7 @@
                     openCommandHelp();
                     return;
                 }
+                if (kind === 'graph') { _calcAssistBubbleKind = null; _openGraphWith(applyValue); return; }
                 _calcCommitValue(applyValue, applyValue.length, applyValue.length);
                 _calcAssistBubbleKind = null;
                 liveEval();
@@ -4763,8 +4758,15 @@
                     if (kind === 'unknown') {
                         var txt = document.createElement('span');
                         txt.className = 'calc-suggest-text';
-                        txt.textContent = label;
+                        // [EN] telefon: samo sedno, bo pełne zdanie urywało się na „Nie rozumiem sło…”; do instrukcji prowadzi ikona „i”
+                        txt.textContent = _isCalcMobileLayout() ? label.replace(/ (?:słowa|jednostki) (?=„)/, ' ').replace('. Zobacz instrukcję', '') : label;
                         btn.appendChild(txt);
+                        if (txt.textContent !== label) { // [EN] czytnik ekranu słyszy też, dokąd prowadzi stuknięcie
+                            var more = document.createElement('span');
+                            more.className = 'sr-only';
+                            more.textContent = '. Zobacz instrukcję';
+                            btn.appendChild(more);
+                        }
                         btn.appendChild(_makeInfoIcon());
                     } else {
                         btn.textContent = label;
@@ -6690,7 +6692,7 @@
         // ── Długie działanie w polu (v1.09.81): pełna wielkość → lekko mniejsza (0,8×) → dwie linijki → przewijanie w bok ──
         //    Znaki nie schodzą z szerokości poniżej FX_MIN_PX. Wybór zależy tylko od działania i miejsca, nie od tego, co było
         //    chwilę wcześniej, więc przy tej samej długości układ jest zawsze ten sam (wpisywanie i kasowanie, bez migania).
-        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_LINE_SHRINK = 0.8;
+        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_SHORT_PX = 16, FX_SHORT_FRAC_PX = 11, FX_LINE_SHRINK = 0.8;
         // [EN] Granice między linijkami (px ekranu) odczytane z rysunku. Każda działa w swoim obszarze: w całym polu albo w liczniku/mianowniku.
         function _fxBreaks(ink) {
             return Array.prototype.map.call(ink.querySelectorAll('.fx-br'), function (br) {
@@ -6861,7 +6863,7 @@
             for (var n = 2; n <= 3; n++) if (_fxLayoutAt(base, w, W, min, min, 0, n) != null) {
                 var h = _fxHigh(base) * min;
                 _fxUnbreak(base);
-                return { n: n, h: h, min: min };
+                return { n: n, h: h, min: min, gap: 0, H: 0 };
             }
             return null;
         }
@@ -6869,7 +6871,7 @@
         //      Trzecia linijka (nie w ułamku) tylko wtedy, gdy dwie nie wystarczą, a wynik i podpowiedzi nic nie tracą.
         function _fxTwoLines(base, tight, w, W, H, disp, rowsOn, oneH) {
             var n = tight.n, min = tight.min, need = n === 2 ? Math.ceil(tight.h) + 2 : 0; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
-            var sizes = [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]], oneFits = _fxRoomBelow(disp, oneH);
+            var sizes = tight.H ? [[min, tight.gap]] : [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]], oneFits = _fxRoomBelow(disp, oneH);
             for (var i = 0; i < sizes.length; i++) {
                 var s = sizes[i][0], w2 = s < min ? null : _fxLayoutAt(base, w, W, min, s, sizes[i][1], n);
                 if (w2 == null) continue;
@@ -6880,6 +6882,26 @@
             }
             _fxUnbreak(base);
             return { s: 0, need: need };
+        }
+        // [EN] Najmniejszy telefon (320 px): dwie linijki w FX_MIN_PX są wyższe niż pole, więc początek działania uciekał za krawędź.
+        //      Wynik oddaje wtedy 1/4 wysokości (fx-rows), a znaki schodzą do FX_SHORT_PX, w samych długich ułamkach do FX_SHORT_FRAC_PX. H z pełnej wielkości wyniku,
+        //      nie z bieżącej, więc bez skakania tam i z powrotem. null = zwykłe dopasowanie.
+        function _fxShort(base, w, W, fpx, disp) {
+            var fit = _getCalcFit(), row = calcResult.closest('.calc-result-row');
+            if (!fit || !row || !disp || _calcSentence() || (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) >= 360) return null;
+            var full = fit.resultBaseFontPx() / (disp.classList.contains('fx-rows') ? 0.75 : 1) * 1.1;
+            var room = row.getBoundingClientRect().bottom - calcFormula.getBoundingClientRect().top - 6;
+            if (room - full >= 3.2 * FX_MIN_PX) return null; // [EN] zwykłe dwie linijki mieszczą się bez tego
+            var H = Math.floor(room - full * 0.75);
+            for (var i = 0; i < (base.querySelector('.ML__mfrac') ? 4 : 2); i++) for (var px = i < 2 ? FX_MIN_PX : FX_SHORT_PX - 0.5; px >= (i < 2 ? FX_SHORT_PX : FX_SHORT_FRAC_PX); px -= 0.5) {
+                var s = px / fpx, gap = i % 2 ? 0 : 0.25; // [EN] z odstępem licznik z drugiej linijki nie wchodzi na pierwszą
+                if (W / w >= s) return { n: 1, h: 0, min: s, H: H, gap: 0 };
+                if (_fxLayoutAt(base, w, W, s, s, gap, 2) == null) continue;
+                var h = _fxHigh(base) * s;
+                _fxUnbreak(base);
+                if (h + 6 <= H) return { n: 2, h: h, min: s, H: H, gap: gap };
+            }
+            return null;
         }
         function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; za długie: 0,8×, dwie linijki, na końcu przewijanie w bok
             if (!calcFormula || calcFormula.hidden) return;
@@ -6899,10 +6921,13 @@
             // [EN] licznikowi brakuje odrobiny do dwóch linijek: lekko mniejsze znaki zamiast przewijania. Tylko sam ułamek: znaki obok niego nie schodzą poniżej FX_MIN_PX
             var frac = base.querySelector('.ML__mfrac'), ink0 = function (e) { return e.textContent.replace(/[\s\u200b]/g, ''); };
             if (!tight && !brace && W / w < FX_LINE_SHRINK && frac && ink0(frac) === ink0(base)) tight = _fxTight(base, w, W, Math.min(1, FX_FRAC_MIN_PX / fpx));
+            var short = !brace && W / w < minW ? _fxShort(base, w, W, fpx, rowsDisp) : null;
+            if (short) { minW = short.min; tight = short.n === 2 ? short : null; }
             // [EN] złamany ułamek wyższy niż trzy zwykłe linijki też jest wysokim wzorem
-            var rowsWas = !!rowsDisp && rowsDisp.classList.contains('fx-rows'), rowsTall = !(brace || h > 2 * fpx) && !!tight && tight.h > 2.6 * fpx, rowsOn = brace || h > 2 * fpx || rowsTall;
+            var rowsWas = !!rowsDisp && rowsDisp.classList.contains('fx-rows'), rowsTall = !(brace || h > 2 * fpx) && !!tight && (!!short || tight.h > 2.6 * fpx), rowsOn = brace || h > 2 * fpx || rowsTall;
             var setRows = function (on) { if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== on) { rowsDisp.classList.toggle('fx-rows', on); return true; } return false; };
             if (setRows(rowsOn) && rowsTall) H = calcFormula.clientHeight;
+            if (short) H = Math.max(H, short.H); // [EN] wynik zmaleje w najbliższej klatce
             // [EN] Szerokie wzory trzymają podłogę FX_MIN_PX i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             //      Odstępy 16 px (6 px lewy na kreskę na poz. 0 + 10 px prawy) i 6 px pion (3 px góra/dół na poświatę aktywnego klocka)
             var sW = Math.max(minW, Math.min(1, W / w));
@@ -7107,6 +7132,14 @@
             var u = unit === undefined ? 'zł' : String(unit || '');
             return (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + (u ? ' ' + u : '');
         }
+        // [EN] pasek pod wynikiem („Kroki” / „Rozpisz” / brak): na niskim telefonie zmniejsza wynik, więc zmiana paska = nowe dopasowanie
+        function _setTipClass(disp, cls) {
+            if (!disp) return;
+            var was = disp.className;
+            disp.classList.toggle('has-steps-tip', cls === 'has-steps-tip');
+            disp.classList.toggle('has-breakdown-tip', cls === 'has-breakdown-tip');
+            if (disp.className !== was) requestAnimationFrame(fitCalcDisplay);
+        }
         function renderCalcExplain(explain) {
             if (!calcExplain) return;
             var key = explain ? JSON.stringify(explain) : '';
@@ -7129,7 +7162,7 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { delete calcExplainTip.dataset.eq; calcExplainTip.hidden = false; }
-                if (disp) { disp.classList.add('has-steps-tip'); disp.classList.remove('has-breakdown-tip'); }
+                _setTipClass(disp, 'has-steps-tip');
                 _scheduleAssistLayout(true);
                 return;
             }
@@ -7139,11 +7172,11 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { calcExplainTip.hidden = true; delete calcExplainTip.dataset.eq; }
-                if (disp) { disp.classList.remove('has-steps-tip', 'has-breakdown-tip'); }
+                _setTipClass(disp, '');
                 _scheduleAssistLayout(true);
                 return;
             }
-            if (disp) { disp.classList.remove('has-steps-tip'); disp.classList.add('has-breakdown-tip'); }
+            _setTipClass(disp, 'has-breakdown-tip');
             if (hasTextRows || (explain && explain.color)) {
                 var tRows = explain.textRows || [];
                 if (calcExplainTip) {
@@ -7884,6 +7917,7 @@
            „30.1 = 30.1.2026 (piątek)" → klik wstawiał „30.1.2026(piątek)" i wynik „—",
            bo opisowy nawias z nazwą dnia nie jest częścią wyrażenia.
            Kolejność prób: wynik → wynik bez opisu w nawiasie → samo działanie. */
+        function _prettyExpr(s) { var FT = window.MATM0_FTREE; return FT ? FT.prettyExpr(s) : s; } // [EN] tylko do pokazania; w polu, we wpisie, przy kopiowaniu i w notatce zostaje pełny zapis
         function _ansOf(res) { return res.big ? res.bigStr : res.value; }
         function _historyReusableText(resultPart, exprPart, item) {
             var cands = [], exprCarry = item.carry || null;
@@ -8012,7 +8046,7 @@
             var ordered = pinned.concat(rest);
             // „zlot” znajduje „złoty” — porównanie bez polskich znaków (K20).
             var q = _plFold(_historyQuery || '');
-            if (q) ordered = ordered.filter(function(it) { return _plFold(it.text).indexOf(q) !== -1; });
+            if (q) ordered = ordered.filter(function(it) { return _plFold(it.text).indexOf(q) !== -1 || _plFold(_prettyExpr(it.text)).indexOf(q) !== -1; });
             if (ordered.length === 0) {
                 historyList.appendChild(_histEmptyState('i-search', 'Brak wyników dla „' + _historyQuery + '”'));
                 return;
@@ -8038,7 +8072,7 @@
                 // [EN] Safe DOM creation — no innerHTML, no XSS
                 var spanExpr = document.createElement('span');
                 spanExpr.className = 'expr';
-                spanExpr.textContent = exprPart;
+                spanExpr.textContent = _prettyExpr(exprPart);
                 var spanResult = document.createElement('span');
                 spanResult.className = 'result';
                 _fillHistResult(spanResult, resultPart, true);
@@ -8050,7 +8084,7 @@
                     spanExpr.setAttribute('data-hint', 'Wróć do tego działania');
                     spanExpr.setAttribute('role', 'button');
                     spanExpr.setAttribute('tabindex', '0');
-                    spanExpr.setAttribute('aria-label', 'Przywróć działanie: ' + exprPart);
+                    spanExpr.setAttribute('aria-label', 'Przywróć działanie: ' + spanExpr.textContent);
                 }
                 if (resultPart) {
                     spanResult.setAttribute('data-hint', 'Licz dalej na tym wyniku');
@@ -8703,7 +8737,7 @@
             return _warsztatApi;
         }
 
-        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — komenda', graph: 'Instrukcja — komenda' };
+        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — wykresy i komendy', graph: 'Instrukcja — wykresy i komendy' };
 
         function openCommandHelp() {
             _resetStepsDrawerContent(); // [EN] instrukcja, nie kroki (zamknięcie kroków przełącza treść dopiero po zjeździe)
@@ -9556,7 +9590,7 @@
                 missingSection.appendChild(missingTitle);
                 var intro = document.createElement('p');
                 intro.className = 'parser-gap-note';
-                intro.textContent = 'Polecenia działające w Komendzie, poza główną listą powyżej.';
+                intro.textContent = 'Polecenia działające w zakładce „Wykresy i komendy”, poza główną listą powyżej.';
                 missingSection.appendChild(intro);
                 allMissing.forEach(function(item) {
                     missingSection.appendChild(createHelpCommandRow(item));
@@ -9874,8 +9908,8 @@
                 var be = document.createElement('button');
                 be.type = 'button';
                 be.className = 'calc-tape-expr';
-                be.textContent = p.expr;
-                be.setAttribute('aria-label', 'Wróć do działania: ' + p.expr);
+                be.textContent = _prettyExpr(p.expr);
+                be.setAttribute('aria-label', 'Wróć do działania: ' + be.textContent);
                 be.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, true, item); });
                 var br = document.createElement('button');
                 br.type = 'button';
@@ -9917,7 +9951,7 @@
             var sub = /** @type {HTMLElement|null} */ (document.querySelector('.app-header .subtitle'));
             if (sub) {
                 if (!sub.dataset.tagline) sub.dataset.tagline = sub.textContent;
-                var names = { komenda: 'Komenda · wykresy i podziały', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
+                var names = { komenda: 'Wykresy i komendy', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
                 sub.textContent = (window.innerWidth < 640 && names[tab]) ? names[tab] : sub.dataset.tagline;
             }
             bottomNav.querySelectorAll('.bottom-nav-btn').forEach(function(b) {

@@ -1539,6 +1539,20 @@
         return rootItems ? { root: makeSlot('root', rootItems) } : null;
     }
 
+    /** Zapis do POKAZANIA (historia, szary wiersz, wykres): „(10)/(4)” → „10/4”, „x^(2)” → „x^2”. Nawias znika tylko wokół jednej liczby
+     *  lub litery i tylko tam, gdzie nic nie skleja: nie po liczbie, literze, nawiasie (mnożenie, argument funkcji) i nie przed nimi.
+     *  toExpr zostaje z nawiasami, bo od niego liczą się pozycje kursora.
+     * @param {string} s @returns {string} */
+    function prettyExpr(s) {
+        return String(s || '').replace(/\(([0-9]+(?:[.,][0-9]+)?|[a-zπ])\)/gi, (m, v, at, all) => {
+            const prev = all.slice(0, at).trimEnd().slice(-1), rest = all.slice(at + m.length);
+            if (prev && !/[-+−*×·÷/=<>≤≥≠(;^]/.test(prev)) return m;
+            // silnik zjada spacje: „2^(3) 3” → „2^33”, „x^(n) x” → „x^nx”; „x^(2) dx” zostaje czytelne
+            const tight = prev === '^' && /[0-9]/.test(v) && !/^\s+[0-9.,]/.test(rest);
+            return /^[\p{L}\p{N}_(.,°√∛∜□'′]/u.test(tight ? rest : rest.trimStart()) ? m : v;
+        });
+    }
+
     const API = {
         SLOT: SLOT_CH, NODE_SPECS: NODE_SPECS,
         createTree: createTree, createState: createState, cloneTree: cloneTree, isTreeEmpty: isTreeEmpty,
@@ -1549,7 +1563,7 @@
         backspace: backspace, newRow: newRow, undo: undo, redo: redo,
         toLatex: toLatex, toExpr: toExpr, toExprMap: toExprMap,
         cursorToRange: cursorToRange, cursorFromRange: cursorFromRange,
-        reconcileIds: reconcileIds, fromExpr: fromExpr, trackPos: trackPos,
+        reconcileIds: reconcileIds, fromExpr: fromExpr, trackPos: trackPos, prettyExpr: prettyExpr,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FTREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

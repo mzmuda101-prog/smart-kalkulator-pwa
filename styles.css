@@ -31,7 +31,6 @@
             --bg: #f1f5f9;
             --card-bg: #ffffff;
             --eq-rel: #8a5f6a; /* [EN] „=” równania (wariant spod przytrzymania „=”): stonowany szaroróżowy, 5,4:1 na białym */
-            --eq-rel-on-key: #f4c3d0; /* [EN] mały „=” w rogu niebieskiego klawisza „=” */
             /* [EN] Powierzchnie pochodne — ztokenizowane, by tryb dark mógł je nadpisać jednym miejscem.
                --surface = wyniesiona (panele otwarte, modale, focus, aktywne przełączniki).
                --surface-2 = wklęsła/drugorzędna (pola, chipy, listy, panele zwinięte). */
@@ -130,7 +129,6 @@
             --bg: #0e1217;
             --card-bg: #171d26;
             --eq-rel: #c9a3ad; /* [EN] ciemny motyw: ten sam odcień, jaśniejszy (ok. 7:1) */
-            --eq-rel-on-key: #6b3f4b; /* [EN] na jasnoniebieskim klawiszu „=” ciemniejszy */
             --surface: #1c232e;
             --surface-2: #131922;
             --text: #e8edf3;
@@ -795,7 +793,7 @@
             box-sizing: border-box;
         }
         .calc-scan-btn--tools { inline-size: 46px; block-size: 48px; min-height: 48px; }
-        .calc-scan-btn--bar { margin-left: 8px; border-radius: 999px; background: transparent; }
+        .calc-scan-btn--bar { border-radius: 999px; background: transparent; }
         .calc-scan-btn .ui-icon { inline-size: 20px; block-size: 20px; }
         .calc-scan-btn:active { transform: scale(0.95); color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
         @media (hover: hover) and (pointer: fine) { .calc-scan-btn:hover { color: var(--primary); border-color: var(--primary); } }
@@ -1078,12 +1076,10 @@
                 overscroll-behavior-x: contain;
                 scrollbar-width: none;
                 -webkit-overflow-scrolling: touch;
-                -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
-                mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
-            }
+            } /* mgłę daje js/scroll-fade.js i tylko po stronie, w którą jest co przewinąć */
             .calc-start::-webkit-scrollbar { display: none; }
         }
-        .calc-start-track { display: flex; align-items: center; gap: 6px; padding: 2px 28px 2px 12px; width: max-content; }
+        .calc-start-track { display: flex; align-items: center; gap: 6px; padding: 2px 28px 2px 0; width: max-content; }
         /* [EN] Ciągłość (2026-12-08): pusty ekran nie wskakuje w jednej klatce — przykłady i podpowiedź pola wchodzą,
            wynik po pierwszym znaku przygasa do pełna. Animacja odpala się sama przy zmianie display/klasy. */
         @keyframes calcEnterUp { from { opacity: 0; transform: translateY(4px); } }
@@ -1110,10 +1106,8 @@
                 overflow-x: auto;
                 overflow-y: hidden;
                 max-height: none;
-                -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 24px), transparent 100%);
-                mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 24px), transparent 100%);
             }
-            .calc-display.fx-room .calc-start-track { flex-wrap: nowrap; width: max-content; padding: 2px 24px 2px 10px; }
+            .calc-display.fx-room .calc-start-track { flex-wrap: nowrap; width: max-content; padding: 2px 24px 2px 0; }
             .calc-display.fx-room .calc-start-cat { display: none; } /* ikonka kategorii zostawała sama na końcu rzędu */
         }
         .calc-start-cat { display: inline-flex; color: var(--primary); margin-left: 6px; }
@@ -1199,7 +1193,7 @@
         .calc-live-hint.is-inline .calc-hint-chip--suggest:only-child { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
         .calc-live-hint.is-inline .calc-hint-chip--suggest.is-unknown { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
         .calc-suggest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-        .calc-info-icon { width: 14px; height: 14px; flex-shrink: 0; }
+        .calc-info-icon { width: 14px; height: 14px; flex-shrink: 0; color: var(--primary); }
         @keyframes calcInlineHintIn { from { opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .calc-display .calc-live-hint.is-inline:not([hidden]) { animation: none; } }
         @media (min-width: 600px) {
@@ -1309,6 +1303,8 @@
         }
         /* [EN] 2 linie — ten sam wąski odstęp tysięcy co w 1 linii (wcześniej pełna spacja: ta sama liczba
            wyglądała inaczej po złamaniu). height:1em — inline-block nie podbija wysokości linii (line-height 1). */
+        /* spacja z overflow:hidden siada dołem na linii bazowej i podnosi wiersz o ~15% — ma nie zmieniać jego wysokości */
+        .calc-display:not(.calc-result-wrap) .calc-result :is(.num-grp-sep, .txt-sep, .eq-sep) { vertical-align: top; }
         .calc-display.calc-result-wrap .num-grp-sep { height: 1em; }
         .calc-display.calc-result-wrap .txt-sep,
         .calc-display.calc-result-wrap .eq-sep {
@@ -1558,6 +1554,8 @@
             width: var(--calc-txt-sep, 0.26em);
             overflow: hidden;
         }
+        /* w czcionce o stałej szerokości przecinek ma pole całej cyfry i zostawia za sobą dziurę („21, 39”) */
+        .calc-result number-flow::part(decimal) { margin-inline: -0.06em -0.14em; }
         .calc-display.calc-result-wrap .calc-result number-flow::part(space) {
             width: auto;
             overflow: visible;
@@ -1989,7 +1987,7 @@
         }
         .history-clear-btn:not(:disabled):active { background: #fee2e2; color: var(--danger); border-color: var(--danger); }
         .history-clear-btn:disabled { opacity: 0.45; cursor: default; }
-        .history-close-btn {
+        .history-close-btn, .settings-close { /* jeden krzyżyk zamykania: Historia, Kroki, Instrukcja, Ustawienia, Notatnik */
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -1999,12 +1997,13 @@
             border-radius: var(--radius-sm);
             background: var(--bg);
             color: var(--text-secondary);
-            font-size: 1.4rem;
-            line-height: 1;
+            padding: 0;
             cursor: pointer;
-            transition: background-color var(--transition), color var(--transition), border-color var(--transition), transform var(--transition), opacity var(--transition);
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 110ms var(--ease-out), background-color 140ms ease, color 140ms ease;
         }
-        .history-close-btn:active {
+        .history-close-btn .ui-icon, .settings-close .ui-icon { width: 20px; height: 20px; }
+        .history-close-btn:active, .settings-close:active {
             background: var(--primary-light);
             color: var(--primary);
             transform: scale(0.94);
@@ -2125,7 +2124,7 @@
         /* ── Historia: szukanie + przypnij + kopiuj ── */
         .history-search {
             flex: 0 0 auto;
-            padding: 0 12px 8px;
+            padding: 0 0 8px;
         }
         .history-search-input {
             width: 100%;
@@ -2633,7 +2632,7 @@
             max-height: min(82dvh, 680px);
             display: flex;
             flex-direction: column;
-            padding: 10px 16px calc(16px + var(--safe-bottom));
+            padding: 10px 16px 0; /* odstęp od dołu ma przewijana treść — inaczej tekst ucinał się 16 px nad krawędzią */
             background: var(--card-bg);
             border: 1px solid var(--border);
             border-bottom: none;
@@ -2665,7 +2664,7 @@
             display: grid;
             grid-auto-rows: max-content; /* wiersz z overflow (pasek chipów) nie może się ściskać */
             gap: 14px;
-            padding-right: 4px;
+            padding: 0 4px calc(16px + var(--safe-bottom)) 0;
         }
         .command-help-drawer.is-steps .help-search,
         .command-help-drawer.is-steps .help-chips,
@@ -2719,7 +2718,7 @@
         .steps-why { margin: 2px 0 0; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.45; }
         .steps-why .steps-tex { font-size: 1.15em; } /* wzór w zdaniu czytelny, nie drobniejszy od tekstu */
         .steps-math {
-            margin-top: 4px;
+            margin-top: 10px; /* niebieskie tło fragmentu (.steps-hl) wystaje nad wzór */
             color: var(--text);
             font-size: 1.1rem;
             font-weight: 600;
@@ -5010,22 +5009,6 @@
             border-bottom: 1px solid var(--border);
         }
         .settings-head h3 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
-        .settings-close {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 40px;
-            min-height: 40px;
-            border: none;
-            background: transparent;
-            color: var(--text-muted);
-            font-size: 1.1rem;
-            cursor: pointer;
-            padding: 4px 8px;
-            border-radius: var(--radius-sm);
-            -webkit-tap-highlight-color: transparent;
-        }
-        .settings-close:active { background: var(--primary-light); color: var(--primary); }
         .settings-body { padding: 16px 18px calc(18px + var(--safe-bottom)); }
         .settings-field { margin-bottom: 22px; }
         .settings-field > label {
@@ -5843,14 +5826,16 @@
             #panel-komenda.active {
                 display: grid;
                 grid-template-columns: minmax(340px, 440px) 1fr;
-                gap: 18px;
+                gap: 0 18px;                 /* odstęp w pionie dają marginesy kart: przy „span 50” przerwy pustych wierszy dokładały ~900 px pustego przewijania */
                 align-items: start;
             }
+            #panel-komenda > .card { margin-bottom: 18px; }
+            #panel-komenda > #komendaInputCard { border-radius: var(--radius-xl); } /* para z kartą wykresu: te same rogi i góra */
             #panel-komenda > .komenda-graph-card {
                 grid-column: 2;
                 grid-row: 1 / span 50;       /* trzyma wykres w prawej kolumnie (lewe karty w kol. 1) */
                 position: sticky;
-                top: 8px;
+                top: 0;                      /* 8px spychało kartę poniżej sąsiedniej już w spoczynku */
                 margin-bottom: 0;
                 align-self: start;           /* karta hug-uje treść; bez tego rozciągała się na
                                                 całą (wysoką) komórkę grid → biała „podłoga" pod wykresem */
@@ -6158,13 +6143,19 @@
             .calc-workspace-bar {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
+                gap: 8px;
                 flex: 0 0 auto;
                 min-height: 30px;
                 margin-bottom: 26px;
                 color: var(--text-muted);
                 font-size: .76rem;
             }
+            /* trzy przyciski = jedna grupa po prawej, wszystkie tej samej wysokości (palec: 44 px) */
+            .calc-workspace-bar { --bar-btn: 40px; }
+            @media (pointer: coarse) { .calc-workspace-bar { --bar-btn: 44px; } }
+            .calc-workspace-bar > button { box-sizing: border-box; height: var(--bar-btn); min-height: 0; padding: 0 14px; }
+            .calc-workspace-bar > .calc-scan-btn { width: var(--bar-btn); padding: 0; }
+            .calc-workspace-live { margin: 0 auto 0 4px; }
             .calc-workspace-mode {
                 color: var(--text);
                 font-size: .88rem;
@@ -6355,7 +6346,6 @@
     border-radius: var(--radius);
     padding: 0 12px;
 }
-.calc-workspace-bar .calc-layout-toggle { margin-left: 12px; }
 
 /* ============================================================
    Klawiatura „Wzory” (plan 2026-11-22, etap 2b): 5 kolumn × 6 rzędów, ta sama wysokość co kalkulator.
@@ -6372,7 +6362,6 @@
 @media (hover: hover) and (pointer: fine) { .calc-keys-toggle:hover { color: var(--primary); border-color: var(--primary); } }
 .calc-keys-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .calc-keys-toggle--tools { flex-shrink: 0; min-height: 48px; border-radius: var(--radius); padding: 0 12px; }
-.calc-workspace-bar .calc-keys-toggle { margin-left: 8px; }
 body.calc-sentence .calc-keys-toggle { display: none; } /* tryb „Zdanie” nie ma klawiatury */
 
 /* Klawiatura matematyczna „Wzory” (spec 2026-12-02): pasek narzędzi + 4 chipy + 4 rzędy w tej samej wysokości co 4×5 */
@@ -6638,7 +6627,7 @@ body.calc-split-active #panel-calculator .calc-grid.calc-grid--wzory,
 }
 .calc-btn-alt--tr { inset-inline-end: 5px; }
 .calc-btn--operator .calc-btn-alt { color: currentColor; opacity: 0.78; }
-.calc-btn--equals .calc-btn-alt { color: var(--eq-rel-on-key); opacity: 1; } /* [EN] ten sam „=” co wariant spod przytrzymania */
+.calc-btn--equals .calc-btn-alt { color: currentColor; opacity: 1; } /* [EN] „x=”: znak do równania, nie drugie „policz” */
 /* Kropkowane pole □ i piętrowe symbole matematyczne na klawiszach (app.js _fkSetLabel) */
 .fk-slot {
     position: relative;
@@ -7001,6 +6990,7 @@ body.calc-sentence #panel-calculator .calc-display {
 body.calc-sentence .calc-display .calc-expr-wrap { grid-row: 1; }
 body.calc-sentence .calc-display .calc-live-hint { grid-row: 2; }
 body.calc-sentence .calc-display .calc-result-row { grid-row: 3; justify-content: flex-start; flex-wrap: wrap; }
+body.calc-sentence .calc-copy-btn { order: 1; } /* wynik od lewej, więc „Kopiuj” za nim */
 /* szeroki ekran ma własne reguły #panel-calculator … (wyrównanie do prawej) — przebijamy je tu */
 body.calc-sentence #panel-calculator .calc-result-row { justify-content: flex-start !important; }
 body.calc-sentence #panel-calculator .calc-expression,
@@ -7071,8 +7061,6 @@ body.calc-sentence .calc-display.is-empty .calc-start {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
 }
 
 /* Pasek skrótów: w karcie pod ekranikiem; na telefonie z otwartą klawiaturą — przyklejony nad nią. */
@@ -7825,15 +7813,20 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
     .update-banner-close, .np-kb-btn, .toast-action, .settings-btn, .install-btn,
     .orientation-btn, .header-grip, .zoom-btn:not(.fs-exit-btn), .calc-hint-chip,
     .steps-link, .steps-q { position: relative; } /* [EN] bez .cmd-resize-grip: ma position: absolute, które też kotwiczy ::before, a relative wyrzucało uchwyt pod pole */
-    .history-item-btn::after { content: ""; position: absolute; inset: -6px -4px; }
-    .np-head-btn::after, .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
+    /* ikony stoją blisko siebie, więc ≥ 40 px szerokości ma sam przycisk, a niewidoczne pole rośnie tylko w pionie (sąsiad nie zabiera stuknięć) */
+    .history-item-btn, .np-head .np-head-btn { min-width: 40px; min-height: 40px; }
+    .history-item-btn::after, .np-head-btn::after { content: ""; position: absolute; inset: -4px 0; }
+    .np-kb-btn::after { content: ""; position: absolute; inset: -8px -4px; }
+    .np-head .np-title-btn, .calc-start-chip { min-height: 40px; }
     .settings-close::after, .update-banner-close::after, .history-close-btn::after,
     .toast-action::after, .fs-exit-btn::after { content: ""; position: absolute; inset: -6px; }
     .settings-btn::after, .install-btn::after, .orientation-btn::after { content: ""; position: absolute; inset: -2px; }
     .zoom-btn:not(.fs-exit-btn)::after { content: ""; position: absolute; inset: -3px -2px; }
     .cmd-resize-grip::before { content: ""; position: absolute; inset: -7px; }
     .steps-link::after, .steps-q::after { content: ""; position: absolute; inset: -4px -2px; }
-    .header-grip::after { content: ""; position: absolute; inset: -15px -8px; }
+    .header-grip::after { content: ""; position: absolute; inset: -24px -8px -15px; }
+    body.header-collapsed .app-header { overflow: visible; min-height: 0; }
+    body.header-collapsed .header-grip { position: absolute; } /* zwinięty pasek ma 22 px, a uchwyt (wyżej „relative”) spadał pod niego i nie dało się go stuknąć */
     .calc-hint-chip::after { content: ""; position: absolute; inset: -10px -4px; }
     /* [EN] W ekraniku .calc-live-hint.is-inline ma overflow-y: hidden — wyższy pasek i chip dają nieucięty cel dotykowy */
     .calc-display .calc-live-hint.is-inline:not([hidden]) { height: 36px; }
@@ -7862,8 +7855,8 @@ body.kb-open.notepad-open .np-total-bar { margin-top: 6px; padding-top: 2px; pad
 body.history-open .history-drawer, body.help-open .command-help-drawer { transition-duration: 280ms; }
 .settings-modal { transition: transform 180ms var(--ease-out), opacity 150ms ease; }
 body.settings-open .settings-modal { transition: transform 240ms var(--ease-out), opacity 200ms ease; }
-.settings-close, .fs-exit-btn { transition: transform 110ms var(--ease-out), background-color 140ms ease, color 140ms ease; }
-.settings-close:active, .fs-exit-btn:active { transform: scale(0.94); }
+.fs-exit-btn { transition: transform 110ms var(--ease-out), background-color 140ms ease, color 140ms ease; }
+.fs-exit-btn:active { transform: scale(0.94); }
 .scanner-torch { transition: transform 110ms var(--ease-out), background-color 140ms ease; }
 .scanner-torch:active { transform: scale(0.97); }
 /* [EN] Etap 4 (emil-design-eng): spójny odzew :active scale(0.97) na klikalnych elementach UI */
@@ -8093,6 +8086,10 @@ body:not(.calc-sentence) #panel-calculator.active .calc-ph { justify-content: fl
     body:not(.calc-sentence) #panel-calculator .calc-explain-tip {
         bottom: 4px; min-height: 32px; padding: 4px 12px;
     }
+}
+@media (max-width: 359px) and (max-height: 700px) {
+    /* wynik nad paskiem „Kroki”/„Rozpisz” ciut mniejszy (ten sam mnożnik w js/calc-display-fit.js) */
+    body:not(.calc-sentence) #panel-calculator .calc-display:is(.has-steps-tip, .has-breakdown-tip):not(.fx-rows) .calc-result { font-size: calc(var(--calc-result-font, 2.5rem) * 0.85); }
 }
 /* Oddech po nagłówku granicy „lim n→∞” przed sin/cos/ułamkiem (audyt #53) — wspólny dla pola i lupki, żeby kursor się nie rozjeżdżał. */
 :is(.calc-formula, .calc-loupe) [data-unit="1"] { margin-inline-end: 0.22em; }

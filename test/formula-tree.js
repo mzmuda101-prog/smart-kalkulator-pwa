@@ -1208,5 +1208,12 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
     }
 }
 
+// Zapis do pokazania: bez nawiasów wokół jednej liczby, ale nigdy tam, gdzie nawias coś znaczy
+for (const [src, want] of [['(10)/(4)', '10/4'], ['x^(2)-3', 'x^2-3'], ['((7250)/(4)+999)/(3+90)', '(7250/4+999)/(3+90)'], ['(1)/(x)+1', '1/x+1'], ['2^(3)*4', '2^3*4'], ['całka x^(2) dx', 'całka x^2 dx'],
+    ['sin(3)', 'sin(3)'], ['2(3)', '2(3)'], ['(5)(6)', '(5)(6)'], ['6(1)/(2)', '6(1)/2'], ['(1)/(2)x', '1/(2)x'], ['x^(2)3', 'x^(2)3'], ['10/(-4)', '10/(-4)'], ['(2+3)/(4)', '(2+3)/4'], ['log_(2)(8)', 'log_(2)(8)'], ['f(x)=x^(2)', 'f(x)=x^2'], ['2 (3)', '2 (3)'], ['(10)/(4) km', '10/(4) km'],
+    ["(x)'", "(x)'"], ['(x)′', '(x)′'], ['2^(3) 3*x', '2^(3) 3*x'], ['2^(3) 100', '2^(3) 100'], ['x^(n) x', 'x^(n) x'], ['x^(2) + 3', 'x^2 + 3']]) {
+    ok('prettyExpr ' + src, FT.prettyExpr(src) === want, FT.prettyExpr(src));
+}
+
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);
 process.exit(fail ? 1 : 0);

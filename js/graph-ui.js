@@ -1039,6 +1039,7 @@
     function cmdSyntaxFor(raw, caret) {
         if (!raw || !raw.trim()) return null;
         if (caret == null || caret < 0 || caret > raw.length) caret = raw.length;
+        raw = raw.replace(/(^|;;)(\s*wykres(?:\s+funkcji)?\s+)(?=\S)/gi, function(_m, sep, w) { return sep + ' '.repeat(w.length); }); // [EN] jak parseCommandSeries; spacje trzymają pozycję kursora
         // 1) seria pod kursorem
         var sr = rangeAtCaret(splitRanges(raw, /;;/g), caret).r;
         var seriesText = raw.slice(sr[0], sr[1]);
@@ -1561,6 +1562,7 @@
         if (!_noConst) raw = resolveCommandConstants(raw, STATE.constants);
         var series = splitCommandSeries(raw);
         return series.map(function(item) {
+            item = item.replace(/^\s*wykres(?:\s+funkcji)?\s+(?=\S)/i, ''); // [EN] „wykres x^2-3”: słowo opcjonalne, inaczej sklejało się w „wykresx”
             var geo = parseGeometryCommand(item);
             if (geo) return { type: 'geometry', raw: item, data: geo };
 
