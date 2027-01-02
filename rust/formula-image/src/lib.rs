@@ -838,15 +838,14 @@ fn dilate_square(m: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
 /// z pokryciem dostępnego przekroju o LINE_COV większym niż środkowy bin (na ziarnistym papierze szum sam daje pokrycie 0,6),
 /// z kandydatami przy obu końcach przekroju.
 fn paper_lines(d: &[u8], near: &[u8], w: usize, h: usize, thr: u8) -> (usize, usize) {
-    let cand: Vec<(u32, u32)> = (0..w * h)
-        .filter(|&i| d[i] > INK_FLOOR && d[i] < thr && near[i] == 0)
-        .map(|i| ((i % w) as u32, (i / w) as u32))
-        .collect();
-    if cand.is_empty() {
+    let pale = |i: usize| d[i] > INK_FLOOR && d[i] < thr && near[i] == 0;
+    let total = (0..w * h).filter(|&i| pale(i)).count();
+    if total == 0 {
         return (0, 0);
     }
+    // kąt wystarczy oszacować na próbce (czas i pamięć na dużym wycinku)
+    let cand: Vec<(u32, u32)> = (0..w * h).filter(|&i| pale(i)).step_by(total.div_ceil(2048)).map(|i| ((i % w) as u32, (i / w) as u32)).collect();
     let maxth = 3_usize.max((0.03 * w.min(h) as f64).round() as usize);
-    let stride = cand.len().div_ceil(2048).max(1); // kąt wystarczy oszacować na próbce (czas na dużym wycinku)
     let mut res = [0_usize; 2];
     for (fam, out) in res.iter_mut().enumerate() {
         // rodzina 0 (poziome): rho ~ y, wzdłuż ~ x; rodzina 1 (pionowe): na odwrót
@@ -861,7 +860,7 @@ fn paper_lines(d: &[u8], near: &[u8], w: usize, h: usize, thr: u8) -> (usize, us
             let hi = corners.iter().map(|&(x, y)| rho(x, y)).fold(f64::MIN, f64::max);
             let nb = (hi - lo) as usize + 1;
             let mut cnt = vec![0_u64; nb];
-            for &(x, y) in cand.iter().step_by(stride) {
+            for &(x, y) in &cand {
                 cnt[(rho(x, y) - lo) as usize] += 1;
             }
             let sc: f64 = cnt.iter().map(|&v| (v * v) as f64).sum();
@@ -887,7 +886,7 @@ fn paper_lines(d: &[u8], near: &[u8], w: usize, h: usize, thr: u8) -> (usize, us
                 q1[k] = q1[k].max(along);
                 if near[i] == 0 {
                     av[k] += 1;
-                    if d[i] > INK_FLOOR && d[i] < thr {
+                    if pale(i) {
                         cnt[k] += 1;
                         p0[k] = p0[k].min(along);
                         p1[k] = p1[k].max(along);
