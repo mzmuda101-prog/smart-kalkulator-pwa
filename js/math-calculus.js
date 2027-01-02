@@ -277,7 +277,7 @@
     }
     function showFactor(f) {
         var a = f.b, e = f.e;
-        if (eq(e, ONE)) return a.k === 'num' ? '√' + fmt(a.v).replace('^', '') : showAtom(a);
+        if (eq(e, ONE)) return a.k === 'num' ? '√' + (isInt(a.v) ? fmt(a.v).replace('^', '') : '(' + fmt(a.v) + ')') : showAtom(a); // [EN] √(5/3), nie √5/3
         if (eq(e, R(1, 2)) || eq(e, R(1, 3)) || eq(e, R(1, 4))) {
             var body = showAtom(a), mark = eq(e, R(1, 2)) ? '√' : (eq(e, R(1, 3)) ? '∛' : '∜');
             return mark + (a.k === 'var' || a.k === 'num' || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
@@ -595,7 +595,7 @@
         var putU = '';
         if (U && new RegExp(U[2] + '[²³⁴]').test(U[1])) {
             var inner = showInner(u), withU = U[1].replace(new RegExp(U[2] + '(?![a-z])', 'g'), '(' + inner + ')');
-            var fr = /^([a-z])\/(\d+|√\d+)$/.exec(inner), mid = '';
+            var fr = /^([a-z])\/(\d+|√\d+|√\(\d+\/\d+\))$/.exec(inner), mid = '';
             if (fr) { var c2 = /^√/.test(fr[2]) ? fr[2].slice(1) : String(Number(fr[2]) * Number(fr[2])); mid = U[1].replace(new RegExp(U[2] + '²', 'g'), fr[1] + '²/' + c2); }
             if (withU !== show(outer)) putU = U[1] + ' = ' + withU + (mid && mid !== show(outer) ? ' = ' + mid : '') + ' = ' + show(outer) + '\n';
         }
@@ -1070,7 +1070,7 @@
                 line(log, 'Licznik to pochodna mianownika', mT + '∫ ' + paren(dQ) + '/' + paren(Qm) + ' d' + v + ' = ' + show(lnPart), 'tablica-calek', null, { akcja: 'c-ln-mianownik' });
             }
             // [EN] k/a · arctg(x/a), dopiero potem uproszczone: widać, gdzie trafia a
-            var over = function (t) { return /^√?\d+$/.test(t) ? t : '(' + t + ')'; };
+            var over = function (t) { return /^(√?\d+|√\(\d+\/\d+\))$/.test(t) ? t : '(' + t + ')'; };
             var raw = !plainAt && aT === '1' ? show(atanPart) : over(fmt(k)) + '/' + over(aT) + ' · arctg(' + (isZero(shiftP) ? v : '(' + show(inside) + ')') + '/' + over(aT) + ')';
             if (!isZero(k)) line(log, 'Korzystam z tablicy całek', fmt(s2) + ' = ' + aSq + ',  a = ' + aT + ':  ∫ ' + (plainAt ? '1/(' + v + '² + a²)' : (isInt(k) ? fmt(k) : '(' + fmt(k) + ')') + '/(' + sQ + ')') + ' d' + v + ' = ⟦' + raw + '⟧'
                 + (raw !== show(atanPart) ? ' = ' + show(atanPart) : ''), 'calka-arctg', null, { akcja: 'c-arctg' });
@@ -1145,6 +1145,7 @@
             var dOrd = +m[1];
             if (dOrd < 1 || dOrd > 6) return null;
             var dBody = m[3].trim(), dAt = null, dBodyAt = lead(m[3], s.length - m[3].length), dAtAt = null;
+    var BY_HEAD = /^(?:po|wzgledem|with respect to)\s+([a-z])\s+(?:(?:z|of)\s+(?![+*/^·×÷=]|[−-]\s))?(?:funkcji\s+)?(?=\S)/;
             var dPt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(dBody);
             if (dPt) { dAt = dPt[1]; dAtAt = dBodyAt + dBody.length - dPt[1].length; dBody = dBody.slice(0, dPt.index).trim(); }
             return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt, bodyAt: dBodyAt, atAt: dAtAt } : null;
@@ -1200,6 +1201,9 @@
                 var _dChanged = false;
                 if (at == null) {
                     var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
+            // [EN] „pochodna po t z t²·sin(t)”: zmienna przed wzorem — to samo co „… po t” na końcu
+            var byHead = BY_HEAD.exec(body0);
+            if (byHead) { vD = byHead[1]; body0 = body0.slice(byHead[0].length); b0At += byHead[0].length; }
                     if (pt) { at = pt[1]; ptAt = b0At + body0.length - pt[1].length; body0 = body0.slice(0, pt.index); _dChanged = true; }
                 }
                 if (vD == null) {
@@ -1224,7 +1228,10 @@
         }
         m = /^(?:oblicz\s+)?(?:(?:calka|calke|calkuj|integral|integrate)(?:\s+(?:nieoznaczona|oznaczona))?(?:\s+of)?(?:\s+z(?=\s))?|∫)\s*(.*)$/.exec(s);
         if (!m || !m[1]) return null;
-        var body = m[1], from = null, to = null, iAt = s.length - m[1].length, fromAt = null, toAt = null;
+        var body = m[1], from = null, to = null, iAt = s.length - m[1].length, fromAt = null, toAt = null, v = null;
+        var iBy = BY_HEAD.exec(body); // [EN] „całka po t z …”
+        if (iBy) { v = iBy[1]; body = body.slice(iBy[0].length); iAt += iBy[0].length; }
+        var iSrc = body;
         var head = /^(?:od|from)\s+(\S+)\s+(?:do|to)\s+(\S+)\s+(.+)$/.exec(body);
         var tail = /^(.+?)\s+(?:od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/.exec(body);
         if (head) {
@@ -1237,11 +1244,10 @@
             if (hOf) iAt += hOf[0].length;
         } else if (tail) {
             body = tail[1]; from = tail[2]; to = tail[3];
-            fromAt = iAt + /^(.+?)\s+(?:od|from)\s+/.exec(m[1])[0].length;
-            toAt = iAt + m[1].length - tail[3].length;
+            fromAt = iAt + /^(.+?)\s+(?:od|from)\s+/.exec(iSrc)[0].length;
+            toAt = iAt + iSrc.length - tail[3].length;
         }
-        var dx = /\s*d([a-z])$/.exec(body);
-        var v = null;
+        var dx = /\s*d([a-z])$/.exec(body) || /\s+(?:po|wzgledem)\s+([a-z])$/.exec(body);
         if (dx) { v = dx[1]; body = body.slice(0, dx.index); }
         return body.trim() ? { kind: 'i', src: body.trim(), v: v, from: from, to: to, bodyAt: lead(body, iAt), fromAt: fromAt, toAt: toAt } : null;
     }

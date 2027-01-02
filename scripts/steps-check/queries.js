@@ -12,6 +12,9 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] v1.10.06: √ z ułamka w nawiasie, zmienna przed wzorem, litery dymku zajęte przez zadanie
+    'całka 1/(3x^2+5)', 'całka 1/(2x^2+3)', 'całka 1/(5x^2+2)', 'całka 1/(4x^2+5)', 'całka 1/(x^2+x+1)', 'całka (x+1)/(2x^2+3)', 'pochodna f(x) = sin(3x)/(x^2 + sin(5x)cos(4x))',
+    'pochodna po t z t^2*sin(t)', 'druga pochodna po t z t^2*sin(t)', 'pochodna po u z u*sin(3u)', 'całka po t z t^2*sin(t)', 'całka u*e^u du', 'całka v*sin(v) dv', 'całka 1/(a^2-1) da', 'pochodna sin(u*x) po x', 'rozłóż b^2-9', 'rozwiąż (t-1)(t-2)^2(t+3)>0', 'lim u→0 sin(3u)/u',
     // [EN] v1.10.05: rachunek na natywnym modelu — licznik liniowy przy Δ<0 i Δ=0, stała przed ilorazem, granice po podstawieniu
     'całka (3x+5)/(x^2+2x+5)', 'całka (2x+3)/(x^2+2x+1)', 'całka x*e^(x^2) od 1 do 2', 'pochodna ln(x)/x^2', 'pochodna 3x/(x+1)', 'pochodna 5*x*sin(x)', 'pochodna (x^2+1)/(x-1)', 'pochodna ((x^2+1)^2)^3',
     // [EN] po recenzji PR 57: kwadrat mianownika w nawiasie, dzielenie bez reszty, suma w środku wyniku, ułamki proste przy a ≠ 1, stała przed ujemną pochodną

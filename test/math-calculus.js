@@ -304,5 +304,19 @@ ok('limit bezpieczeństwa rzędu pochodnej: pochodna rzędu 7 z x^8', S.run('poc
     const rPlain = S.run('d/dx (x^2)');
     ok('#86 d/dx (x²) bez paramNote', !(rPlain && rPlain.explain && rPlain.explain.paramNote), rPlain && rPlain.explain && rPlain.explain.paramNote);
 }
+// v1.10.06: pierwiastek z ułamka ma nawias — √5/3 czyta się jak (√5)/3
+for (const [q, k] of [['całka 1/(3x^2+5)', '5/3'], ['całka 1/(2x^2+3)', '3/2'], ['całka 1/(5x^2+2)', '2/5'], ['całka 1/(4x^2+5)', '5/4'], ['całka 1/(x^2+x+1)', '3/4'], ['całka (x+1)/(2x^2+3)', '3/2']]) {
+    const r = S.run(q), all = r.text + '\n' + r.explain.steps.map(x => x.math).join('\n');
+    ok('√(' + k + ') w kroku i wyniku: ' + q, all.includes(k + ' = (√(' + k + '))²,  a = √(' + k + ')') && r.text.includes('√(' + k + ')') && !all.includes('√' + k), all);
+}
+ok('całka 1/(3x²+5): wynik', S.run('całka 1/(3x^2+5)').text === 'arctg(x/√(5/3))/(3√(5/3)) + C', S.run('całka 1/(3x^2+5)').text);
+// v1.10.06: zmienna przed wzorem znaczy to samo co za nim
+for (const [q, same] of [['pochodna po t z t^2*sin(t)', 'pochodna t^2*sin(t) po t'], ['druga pochodna po t z t^2*sin(t)', 'druga pochodna t^2*sin(t) po t'], ['pochodna po u z u*sin(3u)', 'pochodna u*sin(3u) po u'], ['pochodna funkcji x*t^2 po t', 'pochodna po t z x*t^2'],
+    ['pochodna po z z^2', 'pochodna z^2 po z'], ['pochodna po z z z^2', 'pochodna z^2 po z'], ['pochodna po x z*x^2', 'pochodna z*x^2 po x'], ['pochodna po t z t^3 w t=2', 'pochodna t^3 w t=2'],
+    ['całka po t z t^2*sin(t)', 'całka t^2*sin(t) dt'], ['całka x*t^2 po t', 'całka x*t^2 dt'], ['całka po t z t^2 od 0 do 1', 'całka t^2 dt od 0 do 1'], ['całka po t od 0 do 1 z t^2', 'całka od 0 do 1 t^2 dt']]) {
+    const a = S.run(q), b = S.run(same);
+    ok(q + ' = ' + same, !!a && !!b && a.text === b.text && !/f′\([op]\)/.test(a.text), [a && a.text, b && b.text]);
+}
+ok('pozycja wzoru za „po t z” (rysunek i kursor)', ['pochodna po t z t^2*sin(t)', 'całka po t z t^2*sin(t)'].every(q => { const d = require(path.join(__dirname, '..', 'js', 'math-calculus.js')).detect(q); return d.v === 't' && q.slice(d.bodyAt) === 't^2*sin(t)'; }));
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
