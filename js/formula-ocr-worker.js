@@ -154,7 +154,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // tu, nie na stronie: wątek główny wolny. Najpierw białe tło (na szarym tle przycinanie brało całe tło za tusz),
             // potem prostowanie całego wycinka — na przechylonym zdjęciu dwie linie zachodzą na siebie w pionie i bez wcześniejszego
             // prostowania lineCandidates skleja nagłówek ze wzorem (zgłoszenie 2026-12-01, ?debug=1).
-            const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img));
+            const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.inkOnWhite(g.MATM0_FIMG.whitenBackground(m.img)));
             const flat = g.MATM0_FIMG.deskew(cleaned);
             const frameAim = typeof m.aimY === 'number' && Number.isFinite(m.aimY) ? m.aimY : 0.5;
             const baseAim = m.img.edge ? Math.min(1, Math.max(0, (frameAim - m.img.edge.y) / m.img.edge.h)) : frameAim; // wycinek przy krawędzi karty bywa niższy od ramki

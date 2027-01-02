@@ -38,6 +38,13 @@ Promise.all([import(path.join(__dirname, '../scripts/scanner-dataset/score.mjs')
     ok('puste = 0', tokenEdits('', '').dist === 0);
     const g = tokenEdits('4\\cdot 3', '4 3');
     ok('zgubiona kropka = usunięcie \\cdot', g.dist === 1 && same(g.del, ['\\cdot']), g);
+    // zapis równoważny nie jest błędem (audyt testów 2026-12-21): \frac 1 2, \sqrt 2, ', zbędne klamry, czcionki
+    for (const [x, y] of [['\\frac 1 2', '\\frac{1}{2}'], ['\\sqrt 2', '\\sqrt{2}'], ["f'(x)", 'f^{\\prime}(x)'], ["f''", 'f^{\\prime\\prime}'], ['{x}^{2}+{1}', 'x^2+1'],
+        ['\\mathbf{6.1}\\,y', '6.1y'], ['\\bf x', 'x'], ['a\\ne b', 'a\\neq b'], ['\\sqrt[3]{x}', '\\sqrt [ 3 ] x'], ['x^{\\frac{1}{2}}', 'x^{\\frac 1 2}']]) {
+        ok(`równoważny zapis: ${x} = ${y}`, tokenEdits(x, y).dist === 0, tokenEdits(x, y));
+    }
+    ok('różna treść nadal błędem: {a+b}^2 ≠ a+b^2', tokenEdits('{a+b}^2', 'a+b^2').dist > 0);
+    ok('różna treść nadal błędem: \\sqrt{2}x ≠ \\sqrt{2x}', tokenEdits('\\sqrt{2}x', '\\sqrt{2x}').dist > 0);
     const h = tokenEdits('', '1 2');
     ok('pusta etykieta: same wstawienia', h.dist === 2 && same(h.ins, ['1', '2']), h);
 
