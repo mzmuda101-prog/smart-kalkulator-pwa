@@ -76,6 +76,7 @@
   "^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$ → podstawienie-w-calce": [
     "Podstawienie: u = v + #",
     "Podstawienie: u = v^v",
+    "Podstawienie: u = v²",
     "Podstawienie: u = v² + #",
     "Podstawienie: v = #v",
     "Podstawienie: v = #v + #",
@@ -255,6 +256,7 @@
     "Pilnujemy znaku dla v → −∞"
   ],
   "^Podstawiamy [a-z] =  → granica-ciaglosc": [
+    "Podstawiamy u = #",
     "Podstawiamy v = #"
   ],
   "^Porządkuję równania$ → przenoszenie": [

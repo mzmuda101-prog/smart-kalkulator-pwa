@@ -493,7 +493,7 @@
         }
         if (isZero(delta)) {
             var x0 = div(minusB, twoA);
-            steps.push({ akcja: 'x0', label: 'Liczę jedno rozwiązanie', par: { b: fmt(b, ctx) }, math: v + '₀ = ⟦' + mB + ' / (2 · ' + fmtParen(a, ctx) + ')⟧ = ' + overThen(minusB, twoA, ctx), formula: { id: 'wzor-x0', here: abc } });
+            steps.push({ akcja: 'x0', label: 'Liczę jedno rozwiązanie', par: { b: fmt(b, ctx) }, math: v + '₀ = ⟦' + mB + ' / (2 · ' + fmtParen(a, ctx) + ')⟧ = ' + overThen(minusB, twoA, ctx), formula: { id: 'wzor-x0', here: 'a = ' + fmt(a, ctx) + ', b = ' + fmt(b, ctx) } });
             sol.push({ r: x0 });
             return;
         }
@@ -1881,15 +1881,15 @@
             terms.push({ T: T, p: L.p, base: base, per: div(base, ap) });
         });
         if (!terms.length) throw new NotSupported();
-        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], seen = {};
+        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], seen = {}, aL = v === 'a' ? 'k' : 'a'; // [EN] okres sin(2a): a to już zmienna
         terms.forEach(function (t) {
             var key = show(t.T, ctx);
             if (seen[key]) return;
             seen[key] = true;
             var pT = t.p.n < 0n ? '|' + fmt(t.p, ctx) + '|' : fmtDen(t.p, ctx), bT = eq(t.base, ONE) ? 'π' : '2π';
             var mid = eq(t.p, ONE) ? '' : ' = ' + bT + '/' + pT; // [EN] bez „2π/1” i bez powtórki „π/3 = π/3”
-            steps.push({ label: 'Okres funkcji ' + key, math: 'T = ⟦' + bT + '/|a|⟧' + (bT + '/' + pT === piText(t.per) ? mid : mid + ' = ' + piText(t.per)),
-                formula: { id: 'okres-funkcji', here: 'a = ' + fmt(t.p, ctx) } });
+            steps.push({ label: 'Okres funkcji ' + key, math: 'T = ⟦' + bT + '/|' + aL + '|⟧' + (bT + '/' + pT === piText(t.per) ? mid : mid + ' = ' + piText(t.per)),
+                formula: { id: 'okres-funkcji', here: aL + ' = ' + fmt(t.p, ctx), litery: { x: v, a: aL } } });
         });
         var T = terms.reduce(function (acc, t) { return lcmR(acc, t.per); }, terms[0].per);
         var pers = terms.map(function (t) { return piText(t.per); }).filter(function (x, i, all) { return all.indexOf(x) === i; });
@@ -2128,8 +2128,9 @@
         return done('Równanie', text, sols.length === 1 ? sols[0].value : null, steps);
     }
     function absFormula(A, c, ctx) { // [EN] |x − a| = r: liczby z zadania tylko dla samego x ± liczba (litery jak we wzorze hasła)
-        var m = /^[a-z](?: ([−+]) (\d+(?:,\d+)?))?$/.exec(A), f = { id: 'wartosc-bezwzgledna' };
-        if (m) f.here = 'a = ' + (!m[1] ? '0' : m[1] === '−' ? m[2] : '−' + m[2]) + ', r = ' + fmt(c, ctx);
+        var m = /^[a-z](?: ([−+]) (\d+(?:,\d+)?))?$/.exec(A), f = { id: 'wartosc-bezwzgledna' }, a = A[0] === 'a' ? 'c' : 'a', r = A[0] === 'r' ? 's' : 'r'; // [EN] |a − 2| = 3: litera a jest już niewiadomą
+        if (m) f.litery = { x: A[0], a: a, r: r };
+        if (m) f.here = a + ' = ' + (!m[1] ? '0' : m[1] === '−' ? m[2] : '−' + m[2]) + ', ' + r + ' = ' + fmt(c, ctx);
         return f;
     }
     function firstVar(n) { if (!n) return null; if (n.k === 'var') return n.v; return firstVar(n.a) || firstVar(n.b); }
@@ -3155,9 +3156,10 @@
             cells.push({ lo: lo, hi: hi, sign: val(probe) > 0 ? 1 : -1 });
         }
         var lead = c[c.length - 1], iv = function (cl) { return (cl.lo === null ? '(−∞' : '(' + fmt(cl.lo.r, ctx)) + ', ' + (cl.hi === null ? '+∞)' : fmt(cl.hi.r, ctx) + ')'); };
+        var wn = v.length > 1 || v === 'a' || v === 'k' ? 'x' : v; // [EN] miejsca zerowe nazwane jak we wzorze: x₁, x₂…, a krotność k₁
         steps.push({ akcja: 'wężyk', label: 'Rysuję wężyk i odczytuję znaki',
             math: 'a = ' + fmt(lead, ctx) + (lead.n > 0n ? ' > 0' : ' < 0') + '\n' + cells.map(function (cl) { return iv(cl) + ': ' + (cl.sign > 0 ? '+' : '−'); }).join(',  '),
-            formula: { id: 'wezyk', here: 'a = ' + fmt(lead, ctx) + ', miejsca zerowe: ' + roots.map(function (q) { return fmt(q.r, ctx) + (q.n > 1 ? ' (' + q.n + '×)' : ''); }).join(', ') },
+            formula: { id: 'wezyk', here: ['a = ' + fmt(lead, ctx)].concat(roots.map(function (q, i) { return wn + sub_(i + 1) + ' = ' + fmt(q.r, ctx) + (q.n > 1 ? ', k' + sub_(i + 1) + ' = ' + q.n : ''); })).join(', ') },
             snake: { up: lead.n > 0n, roots: roots.map(function (q) { return { text: fmt(q.r, ctx), value: toNum(q.r), n: q.n }; }) } });
         // [EN] przedziały spełniające nierówność; przy ≤, ≥ końce domknięte, odosobnione miejsca zerowe jako punkty
         var want = rel === '>' || rel === '≥' ? 1 : -1, closed = !strict(rel), parts = [];
@@ -3359,7 +3361,7 @@
         var named = sol.map(function (q) { return q.r ? fmt(q.r, ctx) : q.text; });
         var sign = { akcja: 'znak-paraboli', label: 'Odczytuję znak z paraboli', math: 'a = ' + fmt(c[2], ctx) + (up ? ' > 0' : ' < 0'), parabola: { up: up, between: wantNeg, roots: roots.length } };
         if (roots.length === 2 && named.length === 2) {
-            var rn = v.length > 1 ? 'x' : v;
+            var rn = v.length > 1 || /[abc]/.test(v) ? 'x' : v; // [EN] a, b, c to we wzorze współczynniki
             sign.math = 'a = ⟦' + fmt(c[2], ctx) + '⟧' + (up ? ' > 0' : ' < 0');
             sign.formula = { id: 'nierownosc-kwadratowa', here: rn + '₁ = ' + named[0] + ', ' + rn + '₂ = ' + named[1] + ', a = ' + fmt(c[2], ctx) };
         } else sign.formula = { id: 'znak-trojmianu', here: 'a = ' + fmt(c[2], ctx) }; // [EN] Δ ≤ 0: znak wszędzie jak a, bez x₁ < x < x₂
@@ -5993,6 +5995,7 @@
             ['horner', 'trig', 'parabola', 'snake', 'focus', 'final', 'linkColor'].forEach(function (f) { if (st[f] !== undefined) keep[f] = st[f]; });
             if (/[⦃⦅]/.test(k.po.zapis)) delete keep.linkColor;
             if (st.formula && st.formula.here) keep.here = st.formula.here;
+            if (st.formula && st.formula.litery) keep.litery = st.formula.litery;
             if (Object.keys(keep).length) k.dawne = keep;
             return k;
         };
@@ -6082,7 +6085,7 @@
         (res.explain.methods || []).concat([res.explain]).forEach(function (m) { expandHow(m.steps); });
         var F = (_G && _G.MATM0_FORMULAS) || (typeof require === 'function' && require('./step-formulas.js'));
         if (!F || !F.attachRule) return; // [EN] w przeglądarce bez słownika kroki zostają bez dymków z tabeli
-        (res.explain.methods || []).concat([res.explain]).forEach(function (m) { m.steps.forEach(F.attachRule); });
+        (res.explain.methods || []).concat([res.explain]).forEach(function (m) { m.steps.forEach(F.attachRule); F.fitSteps(m.steps); });
         // [EN] kroki-fragmenty pod krokiem z całością (js/step-focus.js); po dymkach, bo krok główny bierze wzór z kroku „Wstawiamy”
         var Fo = (_G && _G.MATM0_FOCUS) || (typeof require === 'function' && require('./step-focus.js'));
         if (Fo && Fo.groupFocus) Fo.groupFocus(res);

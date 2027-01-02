@@ -83,6 +83,7 @@ const SUITES = [
     'test/chem-redox.js',
     'test/handbook.js',
     'test/step-popovers.js',
+    'test/formula-popups.js', // [EN] litery pod „W tym zadaniu:” = litery wzoru w dymku, w całej bazie zadań
     'test/results-unchanged.js',
     'test/step-why.js',
     'test/step-coverage.js',

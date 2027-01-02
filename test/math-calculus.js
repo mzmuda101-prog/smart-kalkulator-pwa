@@ -304,5 +304,44 @@ ok('limit bezpieczeństwa rzędu pochodnej: pochodna rzędu 7 z x^8', S.run('poc
     const rPlain = S.run('d/dx (x^2)');
     ok('#86 d/dx (x²) bez paramNote', !(rPlain && rPlain.explain && rPlain.explain.paramNote), rPlain && rPlain.explain && rPlain.explain.paramNote);
 }
+// v1.10.06: pierwiastek z ułamka ma nawias — √5/3 czyta się jak (√5)/3
+for (const [q, k] of [['całka 1/(3x^2+5)', '5/3'], ['całka 1/(2x^2+3)', '3/2'], ['całka 1/(5x^2+2)', '2/5'], ['całka 1/(4x^2+5)', '5/4'], ['całka 1/(x^2+x+1)', '3/4'], ['całka (x+1)/(2x^2+3)', '3/2']]) {
+    const r = S.run(q), all = r.text + '\n' + r.explain.steps.map(x => x.math).join('\n');
+    ok('√(' + k + ') w kroku i wyniku: ' + q, all.includes(k + ' = (√(' + k + '))²,  a = √(' + k + ')') && r.text.includes('√(' + k + ')') && !all.includes('√' + k), all);
+}
+ok('całka 1/(3x²+5): wynik', S.run('całka 1/(3x^2+5)').text === 'arctg(x/√(5/3))/(3√(5/3)) + C', S.run('całka 1/(3x^2+5)').text);
+const MC = require(path.join(__dirname, '..', 'js', 'math-calculus.js'));
+// v1.10.06: zmienna przed wzorem znaczy to samo co za nim
+for (const [q, same] of [['pochodna po t z t^2*sin(t)', 'pochodna t^2*sin(t) po t'], ['druga pochodna po t z t^2*sin(t)', 'druga pochodna t^2*sin(t) po t'], ['pochodna po u z u*sin(3u)', 'pochodna u*sin(3u) po u'], ['pochodna funkcji x*t^2 po t', 'pochodna po t z x*t^2'],
+    ['pochodna po z z^2', 'pochodna z^2 po z'], ['pochodna po z z z^2', 'pochodna z^2 po z'], ['pochodna po x z*x^2', 'pochodna z*x^2 po x'], ['pochodna po t z t^3 w t=2', 'pochodna t^3 w t=2'],
+    ['całka po t z t^2*sin(t)', 'całka t^2*sin(t) dt'], ['całka x*t^2 po t', 'całka x*t^2 dt'], ['całka po t z t^2 od 0 do 1', 'całka t^2 dt od 0 do 1'], ['całka po t od 0 do 1 z t^2', 'całka od 0 do 1 t^2 dt']]) {
+    const a = S.run(q), b = S.run(same);
+    ok(q + ' = ' + same, !!a && !!b && a.text === b.text && !/f′\([op]\)/.test(a.text), [a && a.text, b && b.text]);
+}
+// v1.10.06, po recenzji: zmienna za granicami, „ze”, dwukropek, dwie sprzeczne zmienne
+for (const [q, want] of [['całka od 0 do 1 po t z t^2', '1/3'], ['całka od 0 do 1 po t t^2', '1/3'], ['całka oznaczona od 0 do 1 po t z t^2', '1/3'], ['całka po t z t^2 od 0 do 1', '1/3'], ['całka t^2 with respect to t', 't³/3 + C'],
+    ['pochodna po t ze sin(t)', 'f′(t) = cos(t)'], ['pochodna po t z: t^2', 'f′(t) = 2t'], ['pochodna f(x) = x^2 po x', 'f′(x) = 2x'], ['pochodna po t z t^2 po t', 'f′(t) = 2t']]) ok(q + ' = ' + want, (S.run(q) || {}).text === want, S.run(q));
+ok('całka od 0 do 1 po t z t·e^(t²) = (e − 1)/2', Math.abs(S.run('całka od 0 do 1 po t z t*e^(t^2)').value - (Math.E - 1) / 2) < 1e-9, S.run('całka od 0 do 1 po t z t*e^(t^2)'));
+for (const q of ['całka od 0 do 1 po t z t^2', 'całka od 0 do 1 po t t^2']) ok('pozycja wzoru: ' + q, q.slice(MC.detect(q).bodyAt) === 't^2', MC.detect(q));
+for (const q of ['pochodna po t z t^2 po x', 'całka po t z t^2 dx', 'całka od 0 do 1 po t z t^2 dx']) ok('dwie różne zmienne to odmowa: ' + q, MC.detect(q) === null && !/opt/.test(String((S.run(q) || {}).text)), S.run(q));
+// wynik zależy od litery, której wartości nie znamy: odmowa zamiast liczby z 1,37 w środku
+for (const q of ['całka a*x^2 od 0 do 1', 'całka po t z x*t^2 od 0 do 1', 'całka t*x^2 od 0 do 1']) { const r = S.run(q); ok('całka oznaczona z parametrem to odmowa: ' + q, !r || (r.value == null && !/\d/.test(r.text)), r && r.text); }
+// zajęte litery: nowa nazwa zamiast „undefined”, całka po a nie pisze a² + a²
+{
+    const all = (/** @type {string} */ q) => S.run(q).explain.steps.map(s => s.math).join('\n');
+    for (const q of ['pochodna sin((u+t+w+z+s+r+y)*x) po x', 'pochodna sin((u+t+w+z+s+r+y+p+q+m+n+k)*x) po x']) ok('litera środka zawsze jest: ' + q, !/undefined/.test(JSON.stringify(S.run(q).explain)), all(q));
+    for (const q of ['całka 1/(a^2+3) da', 'całka 1/(3a^2+5) da']) ok('a² + c², nie a² + a²: ' + q, !/a² \+ a²/.test(all(q)) && /c = √/.test(all(q)), all(q));
+    ok('całka e^a·sin(a): w opisie nie ma e^{aa}', !/\{aa\}/.test(JSON.stringify(S.run('całka e^a*sin(a) da').explain.solution)));
+}
+// przykład z ilorazem sinusów: SymPy się na nim zawiesza, więc pilnuje go pochodna numeryczna
+{
+    const r = S.run('pochodna f(x) = sin(3x)/(x^2 + sin(5x)cos(4x))'), f = (/** @type {number} */ x) => Math.sin(3 * x) / (x * x + Math.sin(5 * x) * Math.cos(4 * x));
+    const sup = (/** @type {string} */ t) => t.replace(/²/g, '^2').replace(/−/g, '-').replace(/·/g, '*'), d = S._core.parse(sup(r.text.split(' = ')[1]));
+    for (const x of [0.37, 1.21, -2.3, 3.77, 5.5]) { // wzór pięciopunktowy: błąd rzędu h⁴
+        const h = 1e-3, num = (f(x - 2 * h) - 8 * f(x - h) + 8 * f(x + h) - f(x + 2 * h)) / (12 * h), got = S._core.evalNum(d, { x });
+        ok('iloraz sinusów: pochodna w x = ' + x, Math.abs(got - num) < 1e-6 * (1 + Math.abs(num)), [got, num]);
+    }
+}
+ok('pozycja wzoru za „po t z” (rysunek i kursor)', ['pochodna po t z t^2*sin(t)', 'całka po t z t^2*sin(t)'].every(q => { const d = MC.detect(q); return d.v === 't' && q.slice(d.bodyAt) === 't^2*sin(t)'; }));
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);
